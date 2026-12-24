@@ -3,20 +3,14 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { settle } from './settle'
 
 const world = vi.hoisted(() => ({ readable: false, asked: [] as number[] }))
-vi.mock('../../src/lib/pdf/src/api', async (actual) => {
-  const real = await actual<typeof import('../../src/lib/pdf/src/api')>()
-  return {
-    ...real,
-    holdPaper: () => () => undefined,
-    paperEdition: () => 0,
-    paperOf: (_at: unknown, number: number) => {
-      world.asked.push(number)
-      return Promise.resolve(
-        world.readable ? { width: 600, height: 800, image: { width: 60, height: 80, close: () => undefined } } : null,
-      )
-    },
-  }
-})
+vi.mock('../../src/lib/pdf/src/api', () => ({
+  paperOf: (_at: unknown, number: number) => {
+    world.asked.push(number)
+    return Promise.resolve(
+      world.readable ? { width: 600, height: 800, image: { width: 60, height: 80, close: () => undefined } } : null,
+    )
+  },
+}))
 const CanvasPdf = (await import('../../src/lib/canvas/src/CanvasPdf.svelte')).default
 let close: (() => void) | undefined
 afterEach(() => {

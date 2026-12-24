@@ -1,8 +1,6 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { type PickedFile, providePort } from '@orden/contracts'
-vi.stubGlobal('localStorage', memoryStorage())
 const readOnly = new SpaceRoles()
 
 const crate = {
@@ -30,7 +28,9 @@ const crate = {
     path.includes('.') ? Promise.reject(new Error('not a folder')) : Promise.resolve({ path, cut: false, entries: [] }),
   ),
 }
-vi.mock('./commands', async (original) => ({ ...(await original<object>()), ...crate }))
+vi.mock('./commands', () => ({
+  ...crate,
+}))
 const recorded: unknown[] = []
 const workspace = {
   tabs: [],

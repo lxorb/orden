@@ -1,7 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, expect, test, vi } from 'vitest'
+import { afterEach, expect, test } from 'vitest'
 
-vi.mock('../../src/lib/pane-tree/src/Pane.svelte', () => ({ default: () => undefined }))
 HTMLElement.prototype.getBoundingClientRect = () => new DOMRect(0, 0, 1000, 800)
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const PaneTree = (await import('../../src/lib/pane-tree/src/PaneTree.svelte')).default

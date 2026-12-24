@@ -4,26 +4,31 @@ import { emptyCanvas, readCanvas } from '@orden/markdown/canvas'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import type { NoteDoc } from '../../documents/src/api'
 import type { Said } from '../../platform/src/api'
+import type { Windows } from '../../platform/src/windows'
 import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
-import { memoryStorage } from '../../../../test/disk'
 import { noteOf } from '../test/note-of'
 import { forgiven, owesWords, settled } from '../test/owes'
 import { freshDevice } from '../test/sim-device'
 import { listing, testWorld } from '../test/test-world'
 import { locksOf } from '../test/window-pair'
 
+const beside = vi.hoisted(() => ({}) as Record<'other' | 'third', Windows>)
 vi.mock('../../platform/src/windows', async (original) => {
   const real = await original<typeof import('../../platform/src/windows')>()
   const end = (await import('../test/window-pair')).lineHub()
-  const [windows, other, third] = [end(), end(), end()].map((line) => new real.Windows(() => line))
-  return { ...real, windows, other, third }
+  const window = () => {
+    const line = end()
+    return new real.Windows(() => line)
+  }
+  const windows = window()
+  Object.assign(beside, { other: window(), third: window() })
+  return { windows }
 })
 const opening = vi.hoisted(() => ({
   open: (_account: string): Promise<unknown> => Promise.reject(new Error('the store refused')),
   forgotten: [] as string[],
 }))
-vi.mock('./store', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./store')>()),
+vi.mock('./store', () => ({
   openSyncStore: (account: string) => opening.open(account),
   forgetSyncStore: (account: string) => {
     opening.forgotten.push(account)
@@ -32,13 +37,8 @@ vi.mock('./store', async (importOriginal) => ({
 }))
 const worlds = vi.hoisted(() => ({ made: (): unknown => null }))
 vi.mock('./app-world', () => ({ appWorld: () => worlds.made() }))
-vi.mock('./index-store', async (original) => ({
-  ...(await original<object>()),
-  openIndex: () => Promise.reject(new Error('no index here')),
-}))
 const leaving = vi.hoisted(() => ({ asked: 0 }))
-vi.mock('./left', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('./left', () => ({
   leaveUnsent: () => {
     leaving.asked += 1
     return Promise.resolve(false)
@@ -56,7 +56,6 @@ vi.mock('./binding', async (original) => {
   }
   const real = await original<{ attach: (engine: Holder, id: string, ...rest: unknown[]) => unknown }>()
   return {
-    ...real,
     attach: async (engine: Holder, id: string, ...rest: unknown[]) => {
       if (joining.real) return real.attach(engine, id, ...rest)
       await engine.hold(id)
@@ -65,10 +64,8 @@ vi.mock('./binding', async (original) => {
     },
   }
 })
-vi.stubGlobal('localStorage', memoryStorage())
-const channel = await import('../../platform/src/windows')
-const { windows } = channel
-const { other, third } = channel as unknown as Record<'other' | 'third', typeof windows>
+const { windows } = await import('../../platform/src/windows')
+const { other, third } = beside
 const { MemoryDisk, MemoryStore, runner } = await import('./api')
 const { account } = await import('../../accounts/src/api')
 const { workspace } = await import('../../workspace/src/api')
@@ -126,7 +123,7 @@ afterEach(async () => {
   await runner.stop()
   await forgiven('a')
   vi.unstubAllGlobals()
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
 })
 describe('a window with no engine and nobody who has one', () => {
   test('after an engine that would not start, a pass answers at once', async () => {

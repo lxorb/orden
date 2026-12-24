@@ -3,26 +3,12 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { elapse } from '../../../../test/effects/settle'
 
 const system = vi.hoisted(() => ({ asked: [] as unknown[][], answer: null as string | null }))
-vi.mock('./updater', () => ({ restartToUpdate: () => Promise.resolve() }))
 vi.mock('./system-update', () => ({
   updateBySystem: (...args: unknown[]) => {
     system.asked.push(args)
     return Promise.resolve(system.answer)
   },
 }))
-vi.mock('./app-place', () => ({
-  stuck: () => Promise.resolve(false),
-  moveToApplications: () => Promise.resolve(),
-}))
-Element.prototype.animate = () =>
-  ({
-    cancel: () => undefined,
-    finished: Promise.resolve(),
-    effect: { getComputedTiming: () => ({ delay: 0, duration: 0 }) },
-    set onfinish(then: (() => void) | null) {
-      queueMicrotask(() => then?.())
-    },
-  }) as unknown as Animation
 const UpdateNotice = (await import('./UpdateNotice.svelte')).default
 let target: HTMLElement
 let app: ReturnType<typeof mount> | null = null

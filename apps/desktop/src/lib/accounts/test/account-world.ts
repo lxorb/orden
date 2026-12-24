@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto'
 import { vi } from 'vitest'
 import type { Dice } from '../../../../test/dice'
 import { fakeLocks } from '../../../../test/fake-locks'
+import { memoryStorage } from '../../../../test/storage'
 
 type Reply = [number, unknown]
 interface Session {
@@ -184,11 +185,10 @@ export class Device {
         })
       }
     }
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => kept.get(key) ?? null,
-      setItem: (key: string, value: string) => wrote(key, value),
-      removeItem: (key: string) => wrote(key, null),
-    })
+    const told = memoryStorage(kept)
+    told.setItem = wrote
+    told.removeItem = (key) => wrote(key, null)
+    vi.stubGlobal('localStorage', told)
     vi.stubGlobal('navigator', { locks: this.lockManager() })
     vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => this.fetched(url, init))
   }

@@ -16,8 +16,7 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({
     return world.held ?? Promise.resolve(world.chosen)
   },
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isNative: true,
   isMobile: false,
   isDesktop: true,

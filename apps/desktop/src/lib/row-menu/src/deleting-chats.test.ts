@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { providePort } from '@orden/contracts'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 
 const held = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(held))

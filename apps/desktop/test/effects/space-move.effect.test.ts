@@ -9,8 +9,8 @@ const SPACES = [
   { name: 'Home', path: '/spaces/Home' },
   { name: 'Uni', path: '/spaces/Uni' },
 ]
-vi.mock('../../src/lib/platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../src/lib/platform/src/tauri', () =>
+  machine({
     isDesktop: false,
     invoke: (command: string, args?: Record<string, unknown>) => {
       if (command === 'list_spaces') return Promise.resolve(SPACES)
@@ -26,6 +26,12 @@ const { workspace } = await import('../../src/lib/workspace/src/api')
 await (await (await import('../../src/lib/workspace/src/api')).acrossStarting()).startAcross()
 await import('../../src/lib/workspace-ports')
 await firstStart(workspace)
+workspace.changeSpaces(() => [
+  { id: 'work', name: 'Work', root: '/spaces/Work' },
+  { id: 'home', name: 'Home', root: '/spaces/Home' },
+  { id: 'uni', name: 'Uni', root: '/spaces/Uni' },
+])
+await workspace.showSpace('work')
 await import('../../src/lib/workspace/src/sets.svelte')
 const { pane } = await import('../../src/lib/panes/src/api')
 const { moveToSpace } = await import('../../src/lib/workspace/src/moving-space')
@@ -58,11 +64,6 @@ beforeEach(async () => {
   disk.folders.add('/spaces/Home')
   histories.length = 0
   vi.spyOn(prompt, 'choose').mockResolvedValue('file')
-  workspace.changeSpaces(() => [
-    { id: 'work', name: 'Work', root: '/spaces/Work' },
-    { id: 'home', name: 'Home', root: '/spaces/Home' },
-    { id: 'uni', name: 'Uni', root: '/spaces/Uni' },
-  ])
   await workspace.showSpace('work')
   for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)
   const first = pane('first')

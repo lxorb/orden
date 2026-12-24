@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-vi.mock('../../../ai-providers/src/keys', async (original) => ({
-  ...(await original<typeof import('../../../ai-providers/src/keys')>()),
+vi.mock('../../../ai-providers/src/keys', () => ({
   readKey: () => Promise.resolve('AIza-test'),
 }))
 const { createApiEngine } = await import('./engine')

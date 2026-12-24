@@ -1,8 +1,7 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { render } from 'svelte/server'
 import { panels } from '../../session/src/api'
 
-vi.mock('../../collab/src/api', () => ({ rooms: { present: {}, following: null } }))
 const { workspace } = await import('../../workspace/src/api')
 type Entry = import('../../workspace/src/api').Entry
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')

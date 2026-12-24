@@ -9,11 +9,9 @@ const world = vi.hoisted(() => ({
   refuse: vi.fn(),
 }))
 vi.mock('../../ai-chat/src/quick.svelte', () => ({
-  side: { open: false, of: null },
   quick: {
     open: true,
     ready: true,
-    question: '',
     turns: [
       { role: 'you', text: 'Where do herons nest?' },
       {
@@ -21,7 +19,6 @@ vi.mock('../../ai-chat/src/quick.svelte', () => ({
         text: 'In reeds, says [[Birds]], and [the list](Lists/Nests.md) and [a page](https://example.com).',
       },
     ],
-    running: false,
     asked: [] as unknown[],
     thread: null,
     trouble: null,
@@ -32,16 +29,14 @@ vi.mock('../../ai-chat/src/quick.svelte', () => ({
     refuse: world.refuse,
   },
 }))
-vi.mock('../../link-index/src/api', async (original) => ({
-  ...(await original<typeof import('../../link-index/src/api')>()),
+vi.mock('../../link-index/src/api', () => ({
   links: {
     targetOf: (_from: string | null, link: { target: string }) => (link.target === 'Birds' ? 'Birds.md' : null),
     index: () => [],
     version: 0,
   },
 }))
-vi.mock('../../workspace/src/api', async (original) => ({
-  ...(await original<typeof import('../../workspace/src/api')>()),
+vi.mock('../../workspace/src/api', () => ({
   followNote: (jump: { path: string | null }) => world.followed.push(jump.path),
   followHref: (href: string) => world.hrefs.push(href),
 }))

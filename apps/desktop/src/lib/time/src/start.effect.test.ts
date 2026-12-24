@@ -9,11 +9,8 @@ vi.mock('./time.svelte', () => ({
       opened.push({ owner: how.owner, server: how.server !== null })
       return Promise.resolve()
     },
-    exchange: () => Promise.resolve(),
   },
 }))
-vi.mock('./sense.svelte', () => ({}))
-vi.mock('./reminding', () => ({}))
 await import('./start.svelte')
 test('started offline while signed in, the account’s own time records open, not the signed-out ones', async () => {
   const account = await signedInOffline('u_ana')

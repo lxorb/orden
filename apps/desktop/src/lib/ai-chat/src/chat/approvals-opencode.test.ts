@@ -10,8 +10,7 @@ const sent = (args: unknown[], into: unknown[][]) => {
 vi.mock('../../../opencode-client/src/api', () => ({
   opencode: { reply: (...args: unknown[]) => sent(args, replied) },
 }))
-vi.mock('../../../platform/src/api', async (actual) => ({
-  ...(await actual<typeof import('../../../platform/src/api')>()),
+vi.mock('../../../platform/src/api', () => ({
   invoke: (...args: unknown[]) => sent(args, invoked),
 }))
 const { crateAnswers } = await import('./approvals')

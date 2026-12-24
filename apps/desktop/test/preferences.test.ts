@@ -1,8 +1,6 @@
 import { expect, onTestFinished, test, vi } from 'vitest'
 import type { Pane } from '../src/lib/settings/src/fields'
-import { memoryStorage } from './disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const { preferences } = await import('../src/lib/settings/src/preferences')
 const { search } = await import('../src/lib/settings/src/settings-search')
@@ -54,8 +52,7 @@ test('the release channel is offered only where Orden can install a version, the
   const shown = (panes: Pane[]) => ['Release channel', 'Web version'].map((label) => named(panes, label)?.initial)
   expect(shown(preferences())).toEqual([undefined, 'stable'])
   vi.resetModules()
-  vi.doMock('../src/lib/platform/src/tauri', async (original) => ({
-    ...(await original<typeof import('../src/lib/platform/src/tauri')>()),
+  vi.doMock('../src/lib/platform/src/tauri', () => ({
     isDesktop: true,
     isNative: true,
   }))

@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 const listeners: ((event: { key: string }) => void)[][] = []
 async function aWindow() {
@@ -22,7 +21,7 @@ function storageMoved(except: number) {
 }
 beforeEach(() => {
   listeners.length = 0
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
   vi.stubGlobal('document', {
     documentElement: {
       style: { setProperty: () => undefined },

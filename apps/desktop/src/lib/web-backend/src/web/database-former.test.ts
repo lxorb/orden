@@ -6,7 +6,6 @@ const dumped = vi.hoisted((): string[] => [])
 vi.mock('../../../handoff/src/api', async (real) => {
   const handoff = await real<typeof import('../../../handoff/src/api')>()
   return {
-    ...handoff,
     dump: (name: string) => {
       dumped.push(name)
       return handoff.dump(name)

@@ -3,8 +3,7 @@ import { expect, test, vi } from 'vitest'
 const order: string[] = []
 vi.stubGlobal('window', {})
 vi.stubGlobal('requestAnimationFrame', (go: () => void) => setTimeout(go, 0))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: async (command: string) => {
     if (command === 'web_open') order.push('web_open')
@@ -13,8 +12,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
 }))
 let release: () => void = () => undefined
 const slow = new Promise<void>((go) => (release = go))
-vi.mock('../../windows/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../windows/src/api')>()),
+vi.mock('../../windows/src/api', () => ({
   hearHere: async (name: string) => {
     if (order.length === 0) await slow
     order.push(name)

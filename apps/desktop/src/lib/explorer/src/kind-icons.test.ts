@@ -3,8 +3,7 @@ import { render } from 'svelte/server'
 import { settle as settled } from '../../../../test/effects/settle'
 
 const askedOf: string[] = []
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: (command: string, args: { ending: string }) => {
     if (command === 'explorer_icon') askedOf.push(args.ending)

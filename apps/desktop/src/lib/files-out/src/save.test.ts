@@ -1,17 +1,11 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
-
-vi.stubGlobal('localStorage', memoryStorage())
 
 const calls: { command: string; args: Record<string, unknown> }[] = []
 const onDisk = new Set<string>()
 let typed = ''
 vi.mock('../../platform/src/tauri', () => ({
   isNative: true,
-  isMobile: false,
   isDesktop: true,
-  folderOf: (path: string) => path.replace(/[\\/][^\\/]*$/, ''),
-  joinPath: (dir: string, relative: string) => `${dir}/${relative}`,
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     if (command === 'look_note') return Promise.resolve({ kind: 'unread' })
     const fresh = typeof args.fresh === 'string'

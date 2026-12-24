@@ -2,9 +2,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { EditorView } from '@orden/editor'
 import type { By } from '../../accounts/src/api'
 import { familyName } from './modes.svelte'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const styled = new Map<string, string>()
 const root = {
   style: { setProperty: (name: string, value: string) => void styled.set(name, value) },
@@ -26,7 +24,6 @@ const crate = vi.hoisted(() => ({ refuses: false, asked: [] as unknown[] }))
 vi.mock('../../platform/src/tauri', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../platform/src/tauri')>()
   return {
-    ...real,
     invoke: (command: string, args?: Record<string, unknown>) => {
       if (command !== 'interface_zoom_choose') return real.invoke(command, args)
       crate.asked.push(args?.factor)
@@ -34,8 +31,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => {
     },
   }
 })
-vi.mock('@orden/editor', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@orden/editor')>()),
+vi.mock('@orden/editor', () => ({
   setReadOnlyMode: (view: unknown, on: boolean) => {
     told.calls.push({ mode: 'read-only', on })
     told.views.push({ view, mode: 'read-only', on })
@@ -72,8 +68,7 @@ interface Held {
   canvasTurns?: boolean
   canvasTurnSnaps?: boolean
 }
-vi.mock('../../accounts/src/client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/client')>()),
+vi.mock('../../accounts/src/client', () => ({
   api,
 }))
 function surface() {

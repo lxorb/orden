@@ -7,8 +7,7 @@ const disk = new Map([
   ['/s/Work/Own.chat', `{"v":1,"chat":"${chat('b')}"}\n`],
 ])
 const pointer = (path: string) => ({ name: path.slice(path.lastIndexOf('/') + 1), path, is_dir: false, children: [] })
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: (command: string, args: { root?: string } = {}) =>
     Promise.resolve(
       command === 'read_tree' && {

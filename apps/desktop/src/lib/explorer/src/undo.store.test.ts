@@ -1,6 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { OutsideStep, OutsideTicket } from '../../file-undo/src/api'
-import { memoryStorage } from '../../../../test/disk'
 
 const files = new Map<string, string>()
 const trash = new Map<string, string>()
@@ -69,7 +68,6 @@ vi.stubGlobal('window', {
   __TAURI_INTERNALS__: { invoke },
   __TAURI_OS_PLUGIN_INTERNALS__: { platform: 'linux' },
 })
-vi.stubGlobal('localStorage', memoryStorage())
 await import('../../workspace-ports')
 const { failed, workspace } = await import('../../workspace/src/api')
 const { redoOutside } = await import('./api')

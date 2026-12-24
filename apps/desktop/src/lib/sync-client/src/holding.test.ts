@@ -1,9 +1,7 @@
 import '../../sync-ports'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import { sha256 } from '../../platform/src/bytes'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { runner } = await import('./runner.svelte')
 const disk = new Map<string, string>()
 interface Entry {

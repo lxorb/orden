@@ -18,8 +18,7 @@ const held = vi.hoisted(() => ({
   printed: 0,
   desktop: false,
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   fileBytes: () => Promise.resolve(held.bytes),
   get isDesktop() {
     return held.desktop
@@ -31,14 +30,11 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
 vi.mock('../../pdf/src/api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../pdf/src/api')>()
   return {
-    ...real,
     svgToPng: async (svg: string, _width: number, _height: number, under: (() => unknown) | null = null) => {
       held.drawn.push(svg)
       held.under.push(under ? await under() : null)
       return new Uint8Array([1])
     },
-    cssColour: (colour: string) => colour,
-    sharpness: (_width: number, _height: number, wanted: number) => wanted,
     paperIsLocked: () => Promise.resolve(held.locked),
     paperBytesOf: async (...[at, reach]: Parameters<typeof real.paperBytesOf>) => {
       if (!(await real.paperInReach(at, reach))) return null
@@ -64,12 +60,10 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({
     return Promise.resolve(null)
   },
 }))
-vi.mock('../../downloads/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../downloads/src/api')>()),
+vi.mock('../../downloads/src/api', () => ({
   giveOut: () => Promise.resolve(true),
 }))
-vi.mock('../../files-out/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../files-out/src/api')>()),
+vi.mock('../../files-out/src/api', () => ({
   zipOf: (entries: { path: string; body: unknown }[]) => {
     held.zipped = entries
     return Promise.resolve(new Uint8Array())

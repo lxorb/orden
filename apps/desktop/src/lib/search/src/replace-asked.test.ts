@@ -14,8 +14,7 @@ vi.mock('./space', () => ({
   searchSpace: async (_ask: unknown, hear: (found: { hits: Hit[]; loose: Hit[] }) => void) =>
     hear({ hits: [hit('/space/Garden.md')], loose: [] }),
 }))
-vi.mock('../../scratchpad/src/api', async (original) => ({
-  ...(await original<typeof import('../../scratchpad/src/api')>()),
+vi.mock('../../scratchpad/src/api', () => ({
   scratchpadHits: async () => [],
 }))
 const { workspace } = await import('../../workspace/src/api')

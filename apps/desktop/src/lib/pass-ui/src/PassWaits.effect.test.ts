@@ -6,8 +6,7 @@ import { pass } from '../test/opened'
 import type { Account } from '../../accounts/src/routes'
 import { idle } from '../../../../test/effects/settle'
 
-vi.mock('../../gates/src/api', async (original) => ({
-  ...(await original<typeof import('../../gates/src/api')>()),
+vi.mock('../../gates/src/api', () => ({
   passOn: () => true,
 }))
 const { account } = await import('../../accounts/src/account.svelte')

@@ -19,7 +19,6 @@ vi.mock('../../workspace/src/api', () => ({
 }))
 vi.mock('../../link-index/src/api', () => ({
   links: {
-    spaceRead: async () => undefined,
     reachedOf: (from: string, link: { target: string }) => desk.notes.get(from)?.[link.target] ?? null,
   },
 }))

@@ -7,8 +7,7 @@ import type { Engine } from './engine'
 import { firstPass } from './migrate'
 
 const at = vi.hoisted(() => ({ list: (): unknown[] => [] }))
-vi.mock('../../crate/src/api', async (original) => ({
-  ...(await original<typeof import('../../crate/src/api')>()),
+vi.mock('../../crate/src/api', () => ({
   scanSpace: () => Promise.resolve(at.list()),
 }))
 const { scanned } = await import('./watching')

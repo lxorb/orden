@@ -5,8 +5,7 @@ import { typing } from './terminal'
 
 const asked: { command: string; args: Record<string, unknown> }[] = []
 const machine = { busy: false, here: '/home/me' as string | null }
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
+vi.mock('../../src/lib/platform/src/tauri', () => ({
   isDesktop: true,
   isNative: true,
   platform: () => 'linux',

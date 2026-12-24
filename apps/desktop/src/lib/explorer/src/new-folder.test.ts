@@ -2,8 +2,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { listing } from '../test/listing'
 
 const disk = vi.hoisted(() => new Set<string>())
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: { path: string }) => {
     if (command === 'explorer_list') {
       const names = [...disk].map((path) => path.slice('/space/'.length))

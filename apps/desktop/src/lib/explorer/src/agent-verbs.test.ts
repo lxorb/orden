@@ -98,8 +98,7 @@ vi.mock('./open', () => ({
   },
 }))
 const asked: { command: string; args: Record<string, unknown> }[] = []
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   platform: () => 'linux',
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     if (command === 'agents_paths') {

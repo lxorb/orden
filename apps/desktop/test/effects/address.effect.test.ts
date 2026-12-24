@@ -9,8 +9,6 @@ vi.mock('../../src/lib/link-index/src/api', () => ({
   links: {
     rootOf: () => '/space',
     websitesHere: new Map([['Uni/Moodle.url', { address: 'https://moodle.example/my/', favicon: null }]]),
-    faviconOf: () => null,
-    shortcutOf: () => null,
     iconOf: () => null,
     tintOf: () => null,
   },

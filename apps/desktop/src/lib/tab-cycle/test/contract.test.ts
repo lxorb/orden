@@ -11,17 +11,6 @@ const world = vi.hoisted((): World => ({
   used: [],
 }))
 vi.stubGlobal('window', { addEventListener: () => undefined, removeEventListener: () => undefined })
-const held = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => held.get(key) ?? null,
-  setItem: (key: string, value: string) => void held.set(key, value),
-  removeItem: (key: string) => void held.delete(key),
-  key: (index: number) => [...held.keys()][index] ?? null,
-  get length() {
-    return held.size
-  },
-  clear: () => held.clear(),
-})
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     tabsIn: () => world.tabs.map((id) => ({ id })),
@@ -67,9 +56,9 @@ describe('stepping through the tabs', () => {
   test('keeps the chosen order', () => {
     tabCycle.setByUse(true)
     expect(tabCycle.byUse).toBe(true)
-    expect(held.get('orden:tab-order')).toBe('use')
+    expect(localStorage.getItem('orden:tab-order')).toBe('use')
     tabCycle.setByUse(false)
-    expect(held.get('orden:tab-order')).toBe('strip')
+    expect(localStorage.getItem('orden:tab-order')).toBe('strip')
   })
 })
 describe('stepping in the order the tabs were used', () => {

@@ -1,7 +1,5 @@
-import { beforeEach, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { beforeEach, expect, test } from 'vitest'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { placeOf, placeKept } = await import('./place')
 beforeEach(() => {
   localStorage.clear()

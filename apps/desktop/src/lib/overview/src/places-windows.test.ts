@@ -1,5 +1,4 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 type Places = typeof import('./places.svelte').places
 async function window(slot: number): Promise<Places> {
@@ -11,7 +10,7 @@ async function window(slot: number): Promise<Places> {
 const tab = (id: string, path: string) => ({ id, kind: 'note', path, shown: path })
 const box = (x: number) => ({ x, y: 0, w: 100, h: 80 })
 beforeEach(() => {
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
 })
 test('two windows keep their own laid out windows, so neither forgets the other', async () => {
   const first = await window(0)

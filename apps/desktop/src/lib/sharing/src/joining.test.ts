@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { comesBack, goesAway } from '../../../../test/away'
-import { memoryStorage } from '../../../../test/disk'
 import { elapse } from '../../../../test/effects/settle'
 import type { SignIn } from '../../accounts/src/api'
 
@@ -64,7 +63,6 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../accounts/src/client')>()
   const said = original.through((token) => Promise.resolve(token))
   return {
-    ...original,
     api: {
       invitation: () =>
         world.blocked
@@ -104,7 +102,6 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
         }
         return Promise.resolve()
       },
-      signOut: () => Promise.resolve(),
       verifyCode: (email: string) => Promise.resolve({ token: 'session', user: { id: 'u1', email, name: null } }),
       me: () => Promise.resolve({ guest: { id: 'g1', name: 'Windows wren' } }),
       listSpaces: () => Promise.resolve({ spaces: [], deleted: [] }),
@@ -129,14 +126,10 @@ const shown = vi.hoisted(() => ({
   },
 }))
 vi.mock('../../workspace/src/api', () => ({ workspace: shown }))
-vi.mock('../../ui-kit/src/message', () => ({
-  message: (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback),
-}))
 vi.mock('../../collab/src/api', () => ({ deviceName: () => 'Windows' }))
 vi.mock('../../platform/src/api', async (original) =>
   (await import('../../../../test/away')).awayFrom(await original<typeof import('../../platform/src/api')>()),
 )
-vi.stubGlobal('localStorage', memoryStorage())
 class Page extends EventTarget {
   get location() {
     return { pathname: world.path }

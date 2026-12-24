@@ -1,8 +1,6 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { changesIn } from '../../../../test/changes'
-vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
 
 const { written, listed, moved, plan, before, writing, ran, shut, disk } = vi.hoisted(() => ({
@@ -16,8 +14,7 @@ const { written, listed, moved, plan, before, writing, ran, shut, disk } = vi.ho
   moved: [] as string[],
   plan: { folder: '' },
 }))
-vi.mock('@orden/bases', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@orden/bases')>()),
+vi.mock('@orden/bases', () => ({
   repeatDue: (note: { made?: unknown }) => (note.made === '2026-10-24' ? null : { day: '2026-10-24', missed: [] }),
   readBase: (text: string) => {
     const base = { text, orden: { id: 'tasks' }, filters: text === 'broken' ? 'status == (' : undefined, extra: {} }
@@ -38,8 +35,7 @@ vi.mock('./automate', () => ({
     }
   },
 }))
-vi.mock('./act', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./act')>()),
+vi.mock('./act', () => ({
   writeEachUnasked: async (pairs: { change: { note?: unknown } }[]) => {
     writing.now++
     writing.most = Math.max(writing.most, writing.now)
@@ -84,8 +80,7 @@ vi.mock('./templates', () => ({
   templatesFolder: async () => 'Templates',
   templateWords: async () => '# Daily\n',
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: async () => undefined,
   fileThere: async () => true,
   readText: async (path: string) => (
@@ -93,10 +88,9 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
     { 'Round.base': 'round', 'Broken.base': 'broken' }[path.split('/').at(-1) ?? ''] ?? disk.read
   ),
 }))
-vi.mock('../../file-writes/src/api', async (original) => {
+vi.mock('../../file-writes/src/api', () => {
   const changes = changesIn(written)
   return {
-    ...(await original<typeof import('../../file-writes/src/api')>()),
     ...changes,
     writeIfAbsent: (path: string, text: string) =>
       disk.full ? Promise.reject(new Error('no space left on device')) : changes.writeIfAbsent(path, text),

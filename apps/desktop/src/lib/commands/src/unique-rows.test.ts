@@ -1,6 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
 
-vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 const { appCommands } = await import('./api')
 afterEach(() => vi.restoreAllMocks())

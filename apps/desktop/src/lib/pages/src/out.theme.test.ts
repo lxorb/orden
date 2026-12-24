@@ -4,20 +4,12 @@ import { describe, expect, test, vi } from 'vitest'
 import { added, emptyPages } from '@orden/markdown/pages'
 import type { Canvas, CanvasNode, PageNode } from '@orden/markdown/canvas'
 
-vi.mock('../../platform/src/bytes', () => ({ fileBytes: () => Promise.resolve(null) }))
 const layout = vi.hoisted(() => ({ schemes: new Map<string, string>() }))
 vi.mock('./laid', () => ({
   laidOut: (cards: { id: string }[], _context: unknown, schemeOf: (card: { id: string }) => string = () => 'light') => {
     for (const card of cards) layout.schemes.set(card.id, schemeOf(card))
     return Promise.resolve(new Map())
   },
-  localFaces: () => '',
-}))
-vi.mock('../../pdf/src/raster', () => ({
-  svgToPng: () => Promise.resolve(null),
-  cssColour: (colour: string) => colour,
-  sharpness: (_width: number, _height: number, wanted: number) => wanted,
-  paperPicture: () => Promise.resolve(null),
 }))
 const { laidOf, pageSvg } = await import('./out')
 const { paperPalette } = await import('../../plane/src/api')

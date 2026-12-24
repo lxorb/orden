@@ -1,30 +1,18 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
-import { withLook } from '../../../../test/look'
+import { disk as drive, machine } from '../../../../test/machine'
 
-vi.stubGlobal('localStorage', memoryStorage())
-const files = new Map<string, string>()
+const { files } = drive
 const cleared: unknown[] = []
 const asked: string[] = []
 let meanwhile = () => undefined as unknown
-let reads = 0
 let rows: { label: string; run: () => void }[] = []
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  invoke: withLook((command: string, args: Record<string, unknown>) => {
-    if (command === 'read_note') {
-      reads += 1
-      const text = files.get(String(args.path))
-      return text === undefined ? Promise.reject(new Error('missing')) : Promise.resolve(text)
-    }
-    if (command === 'file_there') return Promise.resolve(String(args.path) === '/s/Locked.url')
-    if (command === 'write_note') files.set(String(args.path), String(args.content))
-    if (command === 'web_drop') return Promise.resolve(cleared.push(args.store) > 1)
-    return Promise.resolve(undefined)
+vi.mock('../../platform/src/tauri', () =>
+  machine({
+    invoke: (command: string, args: Record<string, unknown>) =>
+      command === 'web_drop' ? Promise.resolve(cleared.push(args.store) > 1) : drive.invoke(command, args),
   }),
-}))
-vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../ui-kit/src/api')>()),
+)
+vi.mock('../../ui-kit/src/api', () => ({
   menu: { replace: (next: typeof rows) => (rows = next) },
   prompt: {
     confirm: (said: { title: string }) => {
@@ -34,22 +22,17 @@ vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
     },
   },
 }))
-vi.mock('./clearing', () => ({ sitesSince: () => [] }))
 let moving = Promise.resolve()
 vi.mock('./pages.svelte', () => ({ pages: { rehouse: () => moving } }))
 const copying = new Set<string>()
 vi.mock('./web-data.svelte', () => ({
   isCopying: (own: string) => copying.has(own),
-  freshOwn: () => 'fedcba9876543210',
-  ownStore: (own: string | null) => (own ? `note_${own}` : null),
-  webData: { history: () => 'orden:web-visits' },
 }))
 const tabs: { kind: string; path: string | null; apart: string | null; id: string }[] = []
 const listed: { path: string; name: string }[] = []
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     documentAt: () => null,
-    takesWritesAt: () => Promise.resolve(true),
     get tabs() {
       return tabs
     },
@@ -68,8 +51,8 @@ async function setGlobal(path: string, until = () => expect(files.get(path)).not
   await new Promise((done) => setTimeout(done, 0))
 }
 beforeEach(() => {
-  files.clear()
-  reads = 0
+  drive.reset()
+  drive.folders.add('/s/Locked.url')
   cleared.length = 0
   asked.length = 0
   tabs.length = 0
@@ -89,7 +72,7 @@ test('a note given other web data while the question was open keeps that data, a
   const other = SEPARATE.replace('0123456789abcdef', 'aaaaaaaaaaaaaaaa')
   files.set('/s/A.url', SEPARATE)
   meanwhile = () => files.set('/s/A.url', other)
-  await setGlobal('/s/A.url', () => expect(reads).toBe(3))
+  await setGlobal('/s/A.url', () => expect(drive.asked('read_note')).toHaveLength(3))
   expect(files.get('/s/A.url')).toBe(other)
   expect(cleared).toEqual([])
 })

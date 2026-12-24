@@ -2,7 +2,7 @@ import { SpaceRoles } from './roles'
 import { providePort } from '@orden/contracts'
 import { mergedOn } from '@orden/sync-core'
 import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
-import { freshAnswer, memoryStorage } from './disk'
+import { freshAnswer } from './disk'
 import { tokenOf, withLook } from './look'
 const theirs = new SpaceRoles()
 
@@ -41,8 +41,7 @@ const answers: Record<string, (args: Record<string, unknown>, path: string) => u
     )
   },
 }
-vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
+vi.mock('../src/lib/platform/src/tauri', () => ({
   isDesktop: true,
   isNative: true,
   invoke: withLook(async (command: string, args: Record<string, unknown> = {}) => {
@@ -50,7 +49,6 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
     return answers[command]?.(args, text(args.path))
   }),
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, acrossStarting } = await import('../src/lib/workspace/src/api')
 await (await acrossStarting()).startAcross()
 await import('../src/lib/sync-client/src/api')

@@ -5,8 +5,7 @@ let refuses = false
 let mac = false
 let full = false
 let deaf = false
-vi.mock('../../platform/src/api', async (actual) => ({
-  ...(await actual<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isMobile: false,
   isDesktop: true,
   platform: () => (mac ? 'macos' : 'linux'),

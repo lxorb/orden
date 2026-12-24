@@ -2,12 +2,11 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 const written: { path: string; content: string }[] = []
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => {
+vi.mock('../../src/lib/platform/src/tauri', async () => {
   const { Disk } = await import('../disk')
   const disk = new Disk()
   disk.folders.add('/space')
   return {
-    ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
     isDesktop: false,
     isNative: false,
     invoke: (command: string, args?: Record<string, unknown>) => {
@@ -24,12 +23,6 @@ window.matchMedia = ((query: string) => ({
   addEventListener: () => undefined,
   removeEventListener: () => undefined,
 })) as unknown as typeof window.matchMedia
-Element.prototype.animate = () =>
-  ({
-    cancel: () => undefined,
-    finished: Promise.resolve(),
-    effect: { getComputedTiming: () => ({ delay: 0, duration: 0 }) },
-  }) as unknown as Animation
 const { workspace } = await import('../../src/lib/workspace/src/api')
 await (await (await import('../../src/lib/workspace/src/api')).acrossStarting()).startAcross()
 const { overlays } = await import('../../src/lib/ui-kit/src/overlays')

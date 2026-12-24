@@ -82,17 +82,13 @@ describe('a link out of the app', () => {
   })
   test('on a desktop is Orden’s own to hand over, so the browser starts without what Orden set for itself', async () => {
     const asked: unknown[][] = []
-    vi.doMock('../../crate/src/api', () => ({
-      invoke: (command: string, args: unknown) => {
-        asked.push([command, args])
-        return Promise.resolve()
-      },
-    }))
     vi.doMock('@tauri-apps/plugin-opener', () => ({ openUrl: () => Promise.reject(new Error('not the plugin')) }))
     const { openExternal } = await onTauri({ platform: 'linux' })
+    Object.assign((window as unknown as { __TAURI_INTERNALS__: object }).__TAURI_INTERNALS__, {
+      invoke: (command: string, args: unknown) => Promise.resolve(void asked.push([command, args])),
+    })
     expect(await openExternal('https://example.com/site')).toBe(true)
     expect(asked).toEqual([['open_address', { address: 'https://example.com/site' }]])
-    vi.doUnmock('../../crate/src/api')
   })
   test('in a browser is a new tab', async () => {
     const tabs: unknown[][] = []

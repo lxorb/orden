@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../../test/disk'
 
 function stubs() {
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
   vi.stubGlobal('document', {
     documentElement: {
       dataset: {},

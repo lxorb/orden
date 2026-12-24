@@ -1,7 +1,5 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 import { describe, expect, test, vi } from 'vitest'
-vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
 theirs.add('/home/me/Orden/Shared')
 
@@ -28,14 +26,13 @@ vi.mock('../../platform/src/tauri', () => ({
     if (command === 'explorer_delete') there.clear()
     return Promise.resolve('')
   },
-  isDesktop: false,
-  joinPath: (...parts: string[]) => parts.join('/'),
   platform: () => 'linux',
 }))
-vi.mock('./follow', async (original) => ({ ...(await original<object>()), went: () => undefined }))
+vi.mock('./follow', () => ({
+  went: () => undefined,
+}))
 vi.mock('./open', () => ({ inASpace: (path: string) => path.startsWith('/home/me/Orden/') }))
-vi.mock('./changes', async (original) => ({
-  ...(await original<object>()),
+vi.mock('./changes', () => ({
   carry: () => Promise.resolve(),
 }))
 const record = vi.fn()

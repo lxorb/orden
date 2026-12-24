@@ -9,7 +9,8 @@ vi.mock('@tauri-apps/api/core', async (original) => ({
   ...(await original<object>()),
   invoke: (command: string, args?: Record<string, unknown>) => disk.current?.invoke(command, args),
 }))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
+const { Disk } = await import('../../../../test/disk')
+const { memoryStorage } = await import('../../../../test/storage')
 const hard = new Disk()
 disk.current = hard
 const store = new Map<string, string>()

@@ -1,8 +1,6 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { serveSyncStore } from '../../../../test/sync-store'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { BOOKMARK_KINDS } = await import('@orden/contracts')
 serveSyncStore()
 const { Bookmarks, bookmarkList, isBookmark, located, mergeBookmarks, MOST_BOOKMARKS, sameBookmark } =

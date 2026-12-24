@@ -1,7 +1,5 @@
-import { expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../../test/disk'
+import { expect, test } from 'vitest'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { openCodeSessions } = await import('./sessions.svelte')
 test('a chat from before the OpenCode switch, with no session, is an earlier chat; one answered by OpenCode is not (#2470)', () => {
   const since = openCodeSessions.since()

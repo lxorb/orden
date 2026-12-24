@@ -1,5 +1,5 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'

@@ -1,19 +1,8 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-const held = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => held.get(key) ?? null,
-  setItem: (key: string, value: string) => void held.set(key, value),
-  removeItem: (key: string) => void held.delete(key),
-  key: (index: number) => [...held.keys()][index] ?? null,
-  get length() {
-    return held.size
-  },
-  clear: () => held.clear(),
-})
 let api: typeof import('../src/api')
 beforeEach(async () => {
-  held.clear()
+  localStorage.clear()
   vi.resetModules()
   api = await import('../src/api')
 })
@@ -33,7 +22,7 @@ describe('the auto-tidy api', () => {
   })
   test('keeps what was seen in storage, bounded, and forgets it all when turned on', () => {
     api.seen.stamp(['/a.md'], 5)
-    expect(JSON.parse(held.get('orden:auto-tidy-seen') ?? '{}')).toEqual({ '/a.md': 5 })
+    expect(JSON.parse(localStorage.getItem('orden:auto-tidy-seen') ?? '{}')).toEqual({ '/a.md': 5 })
     api.seen.stamp(
       Array.from({ length: api.MOST_SEEN + 5 }, (_, at) => `/n${at}.md`),
       10,
@@ -41,7 +30,7 @@ describe('the auto-tidy api', () => {
     expect(api.seen.size).toBe(api.MOST_SEEN)
     api.autoTidy.set(true)
     expect(api.seen.size).toBe(0)
-    expect(held.get('orden:auto-tidy')).toBe('yes')
+    expect(localStorage.getItem('orden:auto-tidy')).toBe('yes')
     api.autoTidy.set(false)
   })
   test('puts its two rows in the Tabs group of the general settings, the time only while on', async () => {

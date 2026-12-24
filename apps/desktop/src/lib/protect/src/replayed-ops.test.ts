@@ -1,12 +1,10 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import '../test/storage'
 
 const { rehomes, moves } = vi.hoisted(() => ({
   rehomes: [] as (() => void)[],
   moves: [] as { from: string; to: string }[],
 }))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   readDisk: () => Promise.resolve({ kind: 'there', value: [{ id: 'trash-1' }] }),
   invoke: (command: string, args: { from: string; to: string }) => {
     if (command !== 'rehome_snapshots') return Promise.reject(new Error('no backend'))

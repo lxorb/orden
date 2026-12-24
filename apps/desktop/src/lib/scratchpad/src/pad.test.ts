@@ -1,18 +1,16 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 
 const PAD = '/app/Scratchpad.md'
 const WRITING = 'orden:scratchpad-writing'
-vi.mock('../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../platform/src/tauri', () =>
+  machine({
     invoke: (command: string, args?: Record<string, unknown>) => {
       if (command === 'scratchpad_path') return Promise.resolve(PAD)
       return disk.invoke(command, args)
     },
   }),
 )
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, acrossStarting } = await import('../../workspace/src/api')
 const { takeLeftBehind } = await import('./left-behind')
 const { scratchpad } = await import('./pad')

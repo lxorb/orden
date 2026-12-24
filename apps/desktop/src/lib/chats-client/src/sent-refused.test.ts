@@ -4,8 +4,7 @@ const answer = vi.hoisted(() => ({ refusal: new Error('not yet') }))
 vi.mock('../../accounts/src/account.svelte', () => ({
   account: { signIn: 'session', forgetWithSession: () => undefined },
 }))
-vi.mock('../../accounts/src/client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/client')>()),
+vi.mock('../../accounts/src/client', () => ({
   request: () => Promise.reject(answer.refusal),
 }))
 const { ApiError } = await import('../../accounts/src/client')

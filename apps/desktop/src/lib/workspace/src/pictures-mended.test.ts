@@ -29,8 +29,7 @@ vi.mock('../../link-index/src/api', async () => {
     },
   }
 })
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: { target?: string; path?: string } = {}) => {
     if (command === 'agent_work_picture') {
       const bytes = state.work.get(args.target ?? '')

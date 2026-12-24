@@ -8,8 +8,7 @@ const NOTES: Record<string, string> = {
   'Projects/Beta/Beta.md': '# Beta\n\n![](cover.jpg)\n',
 }
 const FILES = ['Projects/Alpha/cover.jpg', 'Projects/Beta/cover.jpg']
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args?: { path?: string }) =>
     Promise.resolve(
       command === 'held_at'

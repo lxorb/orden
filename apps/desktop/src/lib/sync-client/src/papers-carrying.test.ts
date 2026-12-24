@@ -8,10 +8,8 @@ const world = vi.hoisted(() => ({
   happened: [] as string[],
   answer: (): Promise<unknown> => Promise.resolve({}),
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   fileBytes: () => Promise.resolve(new Uint8Array(3)),
-  sha256: () => Promise.resolve('hash'),
   isNative: true,
   joinPath: (root: string, path: string) => `${root}/${path}`,
   readDisk: (_command: string, { path }: { path: string }) =>
@@ -22,8 +20,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
   readText: () => Promise.resolve(writeCanvas(pagesFromPdf('New.pages.pdf', [{ width: 595, height: 842 }]))),
   writeBytesOver: (_send: unknown, path: string) => Promise.resolve(world.happened.push(path)),
 }))
-vi.mock('../../accounts/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/api')>()),
+vi.mock('../../accounts/src/api', () => ({
   account: world.account,
   api: {
     putBlob: () => {
@@ -34,8 +31,7 @@ vi.mock('../../accounts/src/api', async (importOriginal) => ({
     notePaper: () => Promise.resolve(new Uint8Array(3)),
   },
 }))
-vi.mock('./ports', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./ports')>()),
+vi.mock('./ports', () => ({
   workspace: () => ({ loadTree: () => Promise.resolve(world.happened.push('list read')) }),
 }))
 const { ApiError } = await import('../../accounts/src/api')

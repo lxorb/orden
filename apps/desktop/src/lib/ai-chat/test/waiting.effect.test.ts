@@ -26,14 +26,11 @@ const engine = vi.hoisted(() => ({
   context: () => Promise.resolve(),
   answer: () => new Promise<Response>(() => undefined),
 }))
-vi.mock('../../workspace/src/api', () => ({ workspace: place, agentMarks: { open: null } }))
+vi.mock('../../workspace/src/api', () => ({ workspace: place }))
 vi.mock('../../protect/src/api', () => ({
-  noteBehind: () => null,
-  protection: { any: true, agentsMay: (path?: string) => !path || !shut.has(path), agentsMayAll: () => true },
+  protection: { agentsMay: (path?: string) => !path || !shut.has(path) },
 }))
-vi.mock('../../sharing/src/api', () => ({ reachedByOthers: () => false, reachedByOthersIn: () => false }))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/api', () => ({
   isNative: true,
   isDesktop: true,
   invoke: async (command: string, { id, body }: { id: string; body: string }) => {
@@ -44,11 +41,10 @@ vi.mock('../../platform/src/api', async (original) => ({
     return command === 'ai_thread_read' ? (shelf.get(id) ?? null) : null
   },
 }))
-vi.mock('../../ai-providers/src/api', async (original) => {
+vi.mock('../../ai-providers/src/api', async () => {
   const provider = { id: 'p', kind: 'compatible', model: 'm', name: 'Fake', baseUrl: 'http://fake' }
   return {
-    ...(await original<object>()),
-    ai: { providerFor: () => provider, provider: () => provider },
+    ai: { provider: () => provider },
     providerFetch: async (url: string, { body }: { body?: string }) => {
       if (url.includes('/models')) return Response.json({ data: [{ id: 'm' }] })
       const { messages } = JSON.parse(String(body)) as { messages: { role: string; content: string }[] }
@@ -57,8 +53,7 @@ vi.mock('../../ai-providers/src/api', async (original) => {
     },
   }
 })
-vi.mock('../../ui-kit/src/api', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../ui-kit/src/api', () => ({
   prompt: { confirm: () => Promise.resolve(true) },
 }))
 function answered(): Response {

@@ -1,12 +1,9 @@
 import { expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 const opened = vi.hoisted(() => ({ hrefs: [] as string[], paths: [] as string[] }))
-vi.mock('../../workspace/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../workspace/src/api')>()),
+vi.mock('../../workspace/src/api', () => ({
   openHref: (href: string) => opened.hrefs.push(href),
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { run } = await import('./actions')
 const { CanvasStore } = await import('./store.svelte')
 const { NoteDoc, Tab } = await import('../../documents/src/api')

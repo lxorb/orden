@@ -4,7 +4,6 @@ const on = vi.hoisted(() => ({ explorer: true, twins: new Map<string, { kind: st
 vi.mock('../../gates/src/api', () => ({ explorerOn: () => on.explorer }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
-    activeSpace: { root: '/spaces/Lab' },
     twinOf: (id: string) => on.twins.get(id) ?? null,
     turn: (...args: unknown[]) => void on.turned.push(args),
   },

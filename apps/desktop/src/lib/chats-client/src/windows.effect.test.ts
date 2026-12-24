@@ -1,8 +1,5 @@
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test } from 'vitest'
 
-vi.mock('../../accounts/src/account.svelte', () => ({
-  account: { me: null, holdsSession: true, forgetWithSession: () => undefined, holdsNoAccount: () => undefined },
-}))
 const { hush } = await import('./hush.svelte')
 const { priorities } = await import('./priorities.svelte')
 function anotherWindowWrote(key: string, value: unknown) {

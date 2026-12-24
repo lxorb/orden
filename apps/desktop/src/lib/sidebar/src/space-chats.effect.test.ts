@@ -10,14 +10,12 @@ vi.mock('../../accounts/src/client', async (actual) => {
     return Promise.resolve({ chats: on })
   }
   return {
-    ...real,
     api: new Proxy(real.api, {
       get: (held, name, through) =>
         name === 'setSpaceChats' ? setSpaceChats : (Reflect.get(held, name, through) as unknown),
     }),
   }
 })
-vi.mock('../../collab/src/api', () => ({ rooms: { present: {}, following: null } }))
 const { workspace } = await import('../../workspace/src/api')
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
 const { account } = await import('../../accounts/src/api')

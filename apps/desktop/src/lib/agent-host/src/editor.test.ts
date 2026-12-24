@@ -1,12 +1,10 @@
 import { NEVER_OVER } from '@orden/contracts'
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 // @vitest-environment jsdom
 import { EditorState, EditorView } from '@orden/editor'
 import { select } from '@orden/editor/agent-hands'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { callerOf } from '../../automation/src/api'
-vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
 
 interface FakeTab {
@@ -57,16 +55,13 @@ const views = {
     this.onPut?.(pane, view)
   },
 }
-vi.mock('../../panes/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../panes/src/api')>()),
+vi.mock('../../panes/src/api', () => ({
   views,
 }))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   reachedAt: (reach: (path: string) => boolean, path: string) => Promise.resolve(reach(path) ? path : null),
 }))
-vi.mock('../../agent-verbs/src/api', async (original) => ({
-  ...(await original<typeof import('../../agent-verbs/src/api')>()),
+vi.mock('../../agent-verbs/src/api', () => ({
   namedTab: (call: { args: { tab?: unknown } }) => {
     const tab = tabs.find((one) => one.id === call.args.tab)
     if (!tab) throw new Error('no tab')

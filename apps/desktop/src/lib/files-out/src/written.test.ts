@@ -8,8 +8,7 @@ const world = vi.hoisted(() => ({
   native: true,
   printed: 0,
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   get isDesktop() {
     return world.native
   },

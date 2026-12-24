@@ -8,17 +8,14 @@ const read = (_root: string, _query: unknown, _terms: string[], _limit: number, 
   told({ hits: rows, loose: rows })
   return Promise.resolve('whole')
 }
-vi.mock('../../platform/src/api', async (actual) => ({
-  ...(await actual<object>()),
+vi.mock('../../platform/src/api', () => ({
   isNative: false,
   internal: { routed: false },
 }))
-vi.mock('../../pdf/src/api', async (actual) => ({
-  ...(await actual<object>()),
+vi.mock('../../pdf/src/api', () => ({
   papers: () => Promise.resolve({ papersFor: () => Promise.resolve(), searchPapers: () => [row('/space/Team.chat')] }),
 }))
-vi.mock('../../web-backend/src/api', async (actual) => ({
-  ...(await actual<object>()),
+vi.mock('../../web-backend/src/api', () => ({
   searchInWorker: (...asked: Parameters<typeof read>) => read(...asked),
 }))
 vi.mock('../../away/src/api', () => ({

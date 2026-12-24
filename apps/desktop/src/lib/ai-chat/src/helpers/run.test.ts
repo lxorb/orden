@@ -6,31 +6,23 @@ const CODEX: Provider = { id: 'codex', kind: 'codex', name: '', model: '' }
 const world = vi.hoisted(() => ({ turns: 0 }))
 vi.mock('../store/chat.svelte', () => ({
   chat: {
-    threadOf: () => null,
     loadModels: (provider: { id: string }) =>
       provider.id === 'codex' ? new Promise(() => undefined) : Promise.resolve([]),
-    adopt: () => undefined,
     turn: () => {
       world.turns += 1
       return new Promise(() => undefined)
     },
   },
 }))
-vi.mock('../commands/found', () => ({
-  rootOfSpace: () => '/n',
-  foundNamed: () => Promise.resolve(null),
-  wordsOf: () => Promise.resolve(''),
-}))
 vi.mock('../../../workspace/src/api', () => ({
-  workspace: { spaces: [{ id: 'Notes', root: '/n' }], activeSpace: { id: 'Notes' } },
+  workspace: { activeSpace: { id: 'Notes' } },
 }))
-vi.mock('../../../ai-providers/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../ai-providers/src/api')>()),
+vi.mock('../../../ai-providers/src/api', () => ({
   ai: { providers: [CLAUDE, CODEX] },
-  usable: () => true,
 }))
 const { agentResult, runAgent } = await import('./run')
 const { helpers } = await import('./helpers.svelte')
+await runAgent({ prompt: 'Warm up.' }, { thread: null, mode: 'auto' }, AbortSignal.abort())
 const ENDPOINT_PATIENCE = 30_000
 const DELIVERY = 5000
 function deadlineIn(ms: number): AbortSignal {

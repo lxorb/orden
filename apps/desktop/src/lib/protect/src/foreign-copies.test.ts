@@ -1,12 +1,10 @@
-import { beforeEach, describe, expect, test } from 'vitest'
-import '../test/storage'
+import { describe, expect, test } from 'vitest'
 
 const { Protection } = await import('./protection.svelte')
 const ROOT = '/space'
 const NOTE = `${ROOT}/Diary.md`
 const DROPBOX = `${ROOT}/Diary (Laptop's conflicted copy 2026-11-15).md`
 const SYNCTHING = `${ROOT}/Diary.sync-conflict-20261115-101010-ABCDEFG.md`
-beforeEach(() => localStorage.clear())
 const beside = (protection: InstanceType<typeof Protection>) => protection.seesFiles(() => [NOTE, DROPBOX, SYNCTHING])
 describe('a foreign sync tool copy beside a locked note', () => {
   test('stays locked when the locked note is renamed or moved into another folder', () => {

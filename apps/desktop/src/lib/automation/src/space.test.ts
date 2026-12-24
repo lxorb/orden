@@ -11,7 +11,6 @@ vi.mock('../../workspace/src/api', () => ({
     get active() {
       return open
     },
-    showSpace: () => Promise.resolve(),
     noteText: (path: string) => Promise.resolve(texts[path] ?? null),
   },
 }))

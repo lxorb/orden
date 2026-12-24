@@ -35,6 +35,7 @@ vi.mock('../../../platform/src/tauri', () => ({
     }
   },
 }))
+const beside = vi.hoisted(() => ({}) as { other: import('../../../platform/src/windows').Windows })
 vi.mock('../../../platform/src/windows', async (original) => {
   const { Windows } = await original<typeof import('../../../platform/src/windows')>()
   const ends: {
@@ -54,12 +55,11 @@ vi.mock('../../../platform/src/windows', async (original) => {
     return line
   }
   const [mine, theirs] = [end(), end()]
-  return { Windows, windows: new Windows(() => mine), other: new Windows(() => theirs) }
+  beside.other = new Windows(() => theirs)
+  return { windows: new Windows(() => mine) }
 })
-const { other } = (await import('../../../platform/src/windows')) as unknown as {
-  other: typeof import('../../../platform/src/api').windows
-}
 const { answerFreed, claimAnswer, unclaimAnswer } = await import('./claims')
+const { other } = beside
 const { headOf, threadIn } = await import('./thread-file')
 const {
   branchThread,

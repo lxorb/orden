@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const world = vi.hoisted(() => ({
   spaces: [] as { id: string; name: string; root: string }[],
   made: [] as string[],
@@ -24,7 +22,6 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
   const original = await importOriginal<typeof import('../../accounts/src/client')>()
   const { ApiError } = original
   return {
-    ...original,
     api: {
       signOut: () => Promise.resolve({ ok: true as const }),
       createSpace: async (_token: string, name: string) => {
@@ -65,7 +62,6 @@ vi.mock('../../platform/src/tauri', () => ({
   isNative: true,
   isDesktop: true,
   platform: () => 'windows',
-  joinPath: (...parts: string[]) => parts.join('/'),
 }))
 vi.mock('../../seeded/src/api', () => ({
   seedSpaceRoot: () => world.seed,

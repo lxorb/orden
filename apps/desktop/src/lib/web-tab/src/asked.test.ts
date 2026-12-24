@@ -1,13 +1,10 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { settle } from '../../../../test/effects/settle'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const calls: { command: string; args: Record<string, unknown> }[] = []
 let holding = false
 let answer = (): void => undefined
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     calls.push({ command, args })
     if (holding && command === 'web_menu_pick') return new Promise((done) => (answer = () => done(undefined)))

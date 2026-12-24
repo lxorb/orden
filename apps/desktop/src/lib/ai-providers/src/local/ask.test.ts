@@ -13,7 +13,9 @@ vi.mock('./session', () => ({
   },
 }))
 vi.mock('../store.svelte', () => ({ ai: { login: () => Promise.resolve('claude-code/its-own') } }))
-vi.mock('../../../platform/src/api', async (original) => ({ ...(await original<object>()), isDesktop: true }))
+vi.mock('../../../platform/src/api', () => ({
+  isDesktop: true,
+}))
 const { askLocal } = await import('./ask')
 const provider = { id: 'claude-code', name: 'Claude Code', kind: 'claude-code' as const, model: '' }
 const asked = () => askLocal({ provider, model: '', messages: [{ role: 'user', content: 'Why?' }] })

@@ -1,7 +1,5 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 
-const { memoryStorage } = await import('../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 const { protection } = await import('../../protect/src/api')
 const { unlockedAll } = await import('./api')
 const ROOT = '/space'

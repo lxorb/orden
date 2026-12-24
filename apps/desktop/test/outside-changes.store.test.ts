@@ -1,11 +1,10 @@
 import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import { disk, machine } from './machine'
-import { memoryStorage } from './disk'
 
 const versions: string[] = []
 const writes: string[] = []
-vi.mock('../src/lib/platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../src/lib/platform/src/tauri', () =>
+  machine({
     invoke: (command: string, args?: Record<string, unknown>) => {
       if (command === 'snapshot_note') versions.push(String(args?.content))
       if (command === 'write_note') writes.push(String(args?.content))
@@ -14,7 +13,6 @@ vi.mock('../src/lib/platform/src/tauri', (original) =>
   }),
 )
 const { files } = disk
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../src/lib/workspace/src/api')
 await import('../src/lib/workspace-ports')
 await (await import('../src/lib/workspace/src/across')).startAcross()
@@ -96,7 +94,7 @@ describe('a file another program wrote', () => {
     await opened('one\r\ntwo\r\n')
     typed('three\n')
     await workspace.writeNow()
-    expect([files.get(N), versions[0]]).toEqual(['one\ntwo\nthree\n', 'one\r\ntwo\r\n'])
+    expect([files.get(N), versions[0]]).toEqual(['one\r\ntwo\r\nthree\r\n', 'one\r\ntwo\r\n'])
   })
 })
 describe('a file that went', () => {

@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 let Rebind: typeof import('./rebind.svelte').Rebind
 let shortcuts: typeof import('../../shortcuts/src/shortcuts.svelte').shortcuts

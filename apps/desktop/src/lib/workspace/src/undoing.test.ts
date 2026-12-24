@@ -13,7 +13,6 @@ const shut = new Set<string>()
 const inShut = (path: string) => [...shut].some((root) => path === root || path.startsWith(`${root}/`))
 vi.mock('../../platform/src/tauri', () => ({
   isNative: true,
-  joinPath: (dir: string, rest: string) => `${dir}/${rest}`,
   platform: () => 'linux',
   invoke: withLook((command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''

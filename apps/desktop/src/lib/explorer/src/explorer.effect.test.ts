@@ -14,8 +14,7 @@ const DISK: Record<string, string[]> = {
 const opened: string[] = []
 const peeked: string[] = []
 const listedPaths: string[] = []
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     switch (command) {
       case 'explorer_rename': {

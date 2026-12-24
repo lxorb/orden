@@ -1,13 +1,11 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Tab } from '../../documents/src/api'
-import { memoryStorage } from '../../../../test/disk'
 
 interface Call {
   command: string
   args: Record<string, unknown>
 }
 const calls: Call[] = []
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('window', {})
 const turn = (): Promise<void> => new Promise((go) => setTimeout(go, 0))
 vi.stubGlobal('requestAnimationFrame', (go: () => void) => setTimeout(go, 0))
@@ -35,13 +33,11 @@ const lateBy = new Map<string, number>()
 const onSent = new Map<string, () => void>()
 let opensAtOnce = false
 let passes = false
-vi.mock('../../gates/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../gates/src/api')>()),
+vi.mock('../../gates/src/api', () => ({
   passOn: () => passes,
 }))
 const closing = new Set<string>()
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: async (command: string, args?: Record<string, unknown>) => {
     calls.push({ command, args: args ?? {} })
@@ -71,8 +67,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   },
 }))
 const heard = new Map<string, (event: { payload: unknown }) => void>()
-vi.mock('../../windows/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../windows/src/api')>()),
+vi.mock('../../windows/src/api', () => ({
   hearHere: (name: string, tell: (event: { payload: unknown }) => void) => {
     heard.set(name, tell)
     return Promise.resolve(() => undefined)

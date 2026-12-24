@@ -1,12 +1,7 @@
 import { expect, test, vi } from 'vitest'
 
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isMobile: true,
-}))
-vi.mock('../../platform/src/mobile-bridge', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/mobile-bridge')>()),
-  frameWord: () => Promise.resolve(''),
 }))
 const store = {
   secretRead: vi.fn(() => 'sk-kept'),
@@ -15,9 +10,7 @@ const store = {
 }
 vi.stubGlobal('__ORDEN_SYSTEM__', store)
 const { NoWord } = await import('../../platform/src/mobile-bridge')
-const { memoryStorage } = await import('../../../../test/disk')
 const account = { id: 'openai', kind: 'openai', name: '', model: '' }
-vi.stubGlobal('localStorage', memoryStorage())
 const EARLIER = JSON.stringify({ version: 1, accounts: [account] })
 localStorage.setItem('orden:ai-accounts', EARLIER)
 const { ai, ...keys } = await import('./api')

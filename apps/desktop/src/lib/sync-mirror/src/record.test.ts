@@ -2,7 +2,6 @@ import '../../no-workspace-ports'
 import { conflictPath } from '@orden/markdown/paths'
 import { needPort, providePort, workspaceView } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { tokenOf, withLook } from '../../../../test/look'
 import { serveSyncStore } from '../../../../test/sync-store'
 import type { Clash } from './conflicts'
@@ -21,8 +20,7 @@ providePort('sync.workspace', {
   },
 })
 const invoked: { command: string; path: string }[] = []
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: withLook((command: string, args: Record<string, unknown>) => {
     const was = args.was as { token?: string } | 'none' | undefined
     if (command === 'write_note' && was !== undefined && was !== 'none') {
@@ -40,7 +38,6 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   }),
 }))
 const { record } = await import('./record.svelte')
-vi.stubGlobal('localStorage', memoryStorage())
 function aClash(path: string): Clash {
   return { path, id: 'note-id', version: 2, theirs: 'what the other device wrote', at: 1 }
 }

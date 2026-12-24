@@ -3,8 +3,7 @@ import { EditorState, EditorView } from '@orden/editor'
 import { flushSync } from 'svelte'
 
 const calls = vi.hoisted(() => [] as string[])
-vi.mock('@tauri-apps/api/window', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@tauri-apps/api/window')>()),
+vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
     label: 'main',
     isFocused: () => Promise.resolve(true),

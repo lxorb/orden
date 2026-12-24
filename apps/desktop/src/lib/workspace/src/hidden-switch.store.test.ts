@@ -6,8 +6,7 @@ const world = vi.hoisted(() => ({
   asked: 0,
   answer: (_said: string): void => undefined,
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   isNative: true,
   invoke: (command: string, args: Record<string, unknown> = {}) => {
@@ -21,8 +20,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
     return world.disk.invoke(command, args).catch(() => undefined)
   },
 }))
-vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../ui-kit/src/api')>()),
+vi.mock('../../ui-kit/src/api', () => ({
   prompt: {
     choose: () => {
       world.asked += 1
@@ -30,11 +28,10 @@ vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
     },
   },
 }))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
+const { Disk } = await import('../../../../test/disk')
 const { settle } = await import('../../../../test/effects/settle')
 world.disk = new Disk()
 world.disk.folders.add('/spaces/Work').add('/spaces/Food')
-vi.stubGlobal('localStorage', memoryStorage())
 const { spaceSets, workspace } = await import('./api')
 const { hiddenTabs } = await import('./late')
 const { pages } = await import('../../web-tab/src/api')

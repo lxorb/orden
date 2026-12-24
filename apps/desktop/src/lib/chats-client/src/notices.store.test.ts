@@ -12,8 +12,7 @@ const world = vi.hoisted(() => {
 })
 vi.mock('./store.svelte', () => ({ chats: world.chats }))
 vi.mock('../../sync-client/src/api', () => ({ deviceActivity: () => ({ active: true }), hub: world.hub }))
-vi.mock('./http', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('./http', () => ({
   listReminders: () => Promise.resolve(world.answer),
 }))
 afterEach(() => vi.useRealTimers())

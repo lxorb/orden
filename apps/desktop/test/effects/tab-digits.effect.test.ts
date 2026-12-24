@@ -1,24 +1,17 @@
 import { createEditor, type EditorView } from '@orden/editor'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { withLook } from '../look'
+import { disk, machine } from '../machine'
 
 const NAMES = ['One', 'Two', 'Three', 'Four', 'Five']
+const MORE = ['Six', 'Seven', 'Eight', 'Nine', 'Ten']
+for (const name of [...NAMES, ...MORE]) disk.files.set(`/space/${name}.md`, `# ${name}`)
 vi.hoisted(() => {
   Object.defineProperty(navigator, 'userAgent', {
     value: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)',
     configurable: true,
   })
 })
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: withLook((command: string, args?: Record<string, unknown>) => {
-    const path = typeof args?.path === 'string' ? args.path : ''
-    if (command === 'read_note') return Promise.resolve(`# ${path}`)
-    return Promise.resolve(undefined)
-  }),
-}))
+vi.mock('../../src/lib/platform/src/tauri', () => machine())
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { roving } = await import('../../src/lib/ui-kit/src/api')
 const { shortcuts } = await import('../../src/lib/shortcuts/src/api')
@@ -98,9 +91,7 @@ test('a place past the end is nothing, as it is in Chrome', () => {
   expect(ninth.defaultPrevented).toBe(true)
 })
 test('the ninth is the ninth, not the last', async () => {
-  for (const name of ['Six', 'Seven', 'Eight', 'Nine', 'Ten']) {
-    await workspace.open(`/space/${name}.md`)
-  }
+  for (const name of MORE) await workspace.open(`/space/${name}.md`)
   altDigit(document.body, 9)
   expect(inFront()).toBe('Nine')
   altDigit(document.body, 0)

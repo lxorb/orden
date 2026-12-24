@@ -2,16 +2,13 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { providePort } from '@orden/contracts'
 
 const repository = vi.hoisted(() => ({ at: '/s/Work/site', whole: true }))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   onDisk: (path: string) => {
     const git = `${repository.at}/.git`
     const inside = ['HEAD', 'objects', 'refs'].map((one) => `${git}/${one}`)
     return Promise.resolve(path === git || (repository.whole && inside.includes(path)) ? 'there' : 'gone')
   },
 }))
-const { memoryStorage } = await import('../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 providePort('backend.web', { invoke: <T>() => Promise.resolve(0 as T) })
 await import('../../terminal-ports')
 const { answerTheCrate } = await import('./crate')

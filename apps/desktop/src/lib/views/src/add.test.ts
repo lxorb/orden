@@ -7,10 +7,8 @@ const theirs = { id: 'theirs', name: 'Theirs', root: '/theirs' }
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     spaces: [theirs],
-    notes: [],
     activeSpace: theirs,
     freeNameOnDisk: (_dir: string, wanted: string) => Promise.resolve(wanted),
-    loadTree: () => Promise.resolve(),
   },
 }))
 vi.mock('../../file-writes/src/api', () => ({

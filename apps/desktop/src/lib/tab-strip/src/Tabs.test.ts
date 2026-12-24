@@ -5,14 +5,12 @@ const asked: string[] = []
 vi.mock('../../marks/src/api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../marks/src/api')>()
   return {
-    ...real,
     TabMark: (...drawn: Parameters<typeof real.TabMark>) => {
       asked.push('mark')
       return real.TabMark(...drawn)
     },
   }
 })
-vi.mock('../../collab/src/api', () => ({ rooms: { present: {}, seen: {}, following: null } }))
 const { workspace } = await import('../../workspace/src/api')
 const Tabs = (await import('./Tabs.svelte')).default
 function strip(count: number) {

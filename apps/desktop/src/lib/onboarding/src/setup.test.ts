@@ -1,8 +1,6 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { describe, expect, test, vi } from 'vitest'
 
 const KEY = 'orden:setup'
-vi.stubGlobal('localStorage', memoryStorage())
 async function relaunched() {
   vi.resetModules()
   const [{ gate }, { setup }] = await Promise.all([import('./gate.svelte'), import('./setup-state.svelte')])
@@ -10,7 +8,6 @@ async function relaunched() {
   if (gate.showing) setup.resume()
   return { gate, setup }
 }
-beforeEach(() => localStorage.clear())
 describe('the first-launch setup', () => {
   test('opens where one is owed, at the log in or past it when signed in, and is over for good once finished', async () => {
     const { gate, setup } = await relaunched()

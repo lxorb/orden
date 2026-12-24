@@ -1,7 +1,6 @@
 import { agentVerbNames, providePort, type ReaderSaid } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 
-vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const asked: { name: string; args: unknown }[] = []
 const ask = (name: string) => (args: ReaderSaid) => {

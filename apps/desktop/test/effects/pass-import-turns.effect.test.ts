@@ -9,7 +9,6 @@ interface Asked {
 }
 const asked: Asked[] = []
 vi.mock('../../src/lib/pass-sync/src/import-file', () => ({
-  isSealed: () => false,
   importedFrom: (_source: string, name: string) =>
     new Promise((resolve, reject) => {
       asked.push({
@@ -19,12 +18,8 @@ vi.mock('../../src/lib/pass-sync/src/import-file', () => ({
       })
     }),
 }))
-vi.mock('../../src/lib/pass-sync/src/store.svelte', () => ({
-  pass: { vaults: [], importItems: async () => ({ added: 0 }) },
-}))
 const chooser: ((files: File[]) => void)[] = []
-vi.mock('../../src/lib/ui-controls/src/choose-files', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../src/lib/ui-controls/src/choose-files', () => ({
   chooseFiles: () => new Promise<File[]>((answer) => chooser.push(answer)),
 }))
 const { default: SettingsImport } = await import('../../src/lib/pass-ui/src/SettingsImport.svelte')

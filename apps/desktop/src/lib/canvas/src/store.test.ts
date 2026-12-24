@@ -1,23 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { linearly } from '../../../../../../scripts/growth'
 
-vi.stubGlobal('localStorage', {
-  getItem: () => null,
-  setItem: () => undefined,
-  removeItem: () => undefined,
-  clear: () => undefined,
-  key: () => null,
-  length: 0,
-})
 const exporting = vi.hoisted(() => ({ fails: false }))
-vi.mock('../../plane/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../plane/src/api')>()),
+vi.mock('../../plane/src/api', () => ({
   exportCanvasPng: () => (exporting.fails ? Promise.reject(new Error('the disk is full')) : Promise.resolve(null)),
 }))
 type CropPicture = typeof import('../../picture-crop/src/api').cropPicture
 const cropping = vi.hoisted(() => ({ asked: [] as unknown as Parameters<CropPicture> }))
-vi.mock('../../picture-crop/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../picture-crop/src/api')>()),
+vi.mock('../../picture-crop/src/api', () => ({
   cropPicture: (...asked: Parameters<CropPicture>) => {
     cropping.asked = asked
     return Promise.resolve()

@@ -1,7 +1,4 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
-
-vi.stubGlobal('localStorage', memoryStorage())
 
 interface Node {
   name: string
@@ -41,8 +38,7 @@ function tree(root: string, hidden: boolean): Node {
   }
   return top
 }
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: (command: string, asked: { root?: string; path?: string; options?: { showHidden?: boolean } }) => {
     if (command === 'read_tree') {
       return disk.treeFails
@@ -60,7 +56,6 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     spaces: [] as { id: string; name: string; root: string }[],
-    fileOps: { follow: () => undefined },
     spacesKnown() {
       this.spaces = [{ id: 'space-1', name: 'Space', root: '/space' }]
       return Promise.resolve()
@@ -70,7 +65,6 @@ vi.mock('../../workspace/src/api', () => ({
 vi.mock('../../accounts/src/api', async (importOriginal) => {
   const accounts = await importOriginal<typeof import('../../accounts/src/api')>()
   return {
-    ...accounts,
     request: (path: string, options: { method?: string }) => {
       if (options.method !== 'DELETE') return Promise.resolve(path === '/v2/chats' ? { chats: [] } : {})
       disk.ended.push(path)

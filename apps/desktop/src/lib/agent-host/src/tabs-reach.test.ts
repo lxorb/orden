@@ -40,35 +40,16 @@ const tabs = [
 ]
 const moved: string[] = []
 vi.mock('../../workspace/src/api', () => ({
-  agentMarks: { opened: {}, on: {} },
-  openAgentSession: () => undefined,
   workspace: {
     spaces: [spaceA, spaceB],
     activeSpace: spaceA,
     tabs,
     activeTabId: 'ta',
-    previewTabId: null,
-    spaceOf: (doc: { home: string }) => doc.home,
     showing: (pane: string) => (pane === 'p1' ? tabs[0] : null),
-    outside: () => false,
-    webAddressOf: (tab: { address?: string }) => tab.address ?? null,
     panes: { at: (id: string) => (id === 'p1' ? { id } : null), focusedId: 'p1', frame: {} },
     moveTab: (id: string) => moved.push(id),
-    split: () => undefined,
   },
 }))
-vi.mock('@orden/contracts', async (original) => ({
-  ...(await original<typeof import('@orden/contracts')>()),
-  webPages: () => ({ addressOf: () => null }),
-  agentTabKindParts: () => ({}),
-}))
-vi.mock('../../panes/src/api', () => ({
-  views: { of: () => undefined },
-  panesIn: () => [{ id: 'p1' }],
-  paneToward: () => null,
-}))
-vi.mock('./docs', () => ({ notes: {} }))
-vi.mock('./tree', () => ({ entryIn: vi.fn(), moveFile: vi.fn() }))
 const { workspaceTabs } = await import('./tabs')
 const caller = () =>
   callerOf({

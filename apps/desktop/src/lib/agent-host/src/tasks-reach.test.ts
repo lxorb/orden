@@ -2,8 +2,6 @@ import { NEVER_OVER } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { callerOf } from '../../automation/src/api'
 
-const spaceA = { id: 'a', root: '/s/A', name: 'A' }
-const spaceB = { id: 'b', root: '/s/B', name: 'B' }
 const todo = (id: string, space: string | null, title: string) => ({
   id,
   title,
@@ -21,31 +19,21 @@ const todo = (id: string, space: string | null, title: string) => ({
 const held = [todo('t1', 'a', 'Work item'), todo('t2', 'b', 'Divorce lawyer')]
 const updates: { id: string; patch: unknown }[] = []
 const added: unknown[] = []
-vi.mock('../../workspace/src/api', () => ({
-  workspace: { spaces: [spaceA, spaceB], activeSpace: spaceA, tabs: [] },
-}))
-vi.mock('./notes', () => ({ at: vi.fn(), made: vi.fn(), noteOf: vi.fn() }))
-vi.mock('./docs', () => ({ notes: {} }))
-vi.mock('../../tasks-model/src/api', async (original) => {
-  const real = await original<typeof import('../../tasks-model/src/api')>()
-  return {
-    ...real,
-    todos: {
-      todos: held,
-      ready: () => Promise.resolve(true),
-      todo: (id: string) => held.find((one) => one.id === id),
-      add: async (fields: Record<string, unknown>) => {
-        added.push(fields)
-        return { ok: true, value: { ...todo('t3', null, String(fields.title)), ...fields } }
-      },
-      update: async (id: string, patch: Record<string, unknown>) => {
-        updates.push({ id, patch })
-        const was = held.find((one) => one.id === id)
-        return { ok: true, value: { ...was, ...patch } }
-      },
+vi.mock('../../tasks-model/src/api', () => ({
+  todos: {
+    todos: held,
+    todo: (id: string) => held.find((one) => one.id === id),
+    add: async (fields: Record<string, unknown>) => {
+      added.push(fields)
+      return { ok: true, value: { ...todo('t3', null, String(fields.title)), ...fields } }
     },
-  }
-})
+    update: async (id: string, patch: Record<string, unknown>) => {
+      updates.push({ id, patch })
+      const was = held.find((one) => one.id === id)
+      return { ok: true, value: { ...was, ...patch } }
+    },
+  },
+}))
 const { addTask, listTasks, updateTask } = await import('./tasks')
 const caller = (spaces: string[] | 'all') =>
   callerOf({

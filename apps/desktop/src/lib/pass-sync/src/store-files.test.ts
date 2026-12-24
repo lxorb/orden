@@ -3,7 +3,6 @@ import { blank } from '@orden/pass/envelope'
 import { FILE_PART } from '@orden/pass/file-sizes'
 import type { Alias } from '@orden/pass/types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import '../test/no-device'
 import { NotHere } from './attachments'
 import { deviceRows } from './device-rows'
@@ -16,7 +15,7 @@ const FAST = { m: 64, t: 1, p: 1 }
 configurePass({ kdf: FAST, pinKdf: FAST })
 beforeEach(async () => {
   await forgetLocal()
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
 })
 afterEach(() => {
   vi.unstubAllGlobals()

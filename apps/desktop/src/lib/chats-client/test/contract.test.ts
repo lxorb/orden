@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import '../src/view/host-here'
 import { join } from 'node:path'
-import { afterAll, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { type AccountDouble, type Me, userCalled } from '../../accounts/test/fakes'
 import { headingAbove, sentWords } from '../src/sent-words'
 import { levelWord } from '../src/level-words'
@@ -17,8 +17,7 @@ const server = vi.hoisted(() => {
   const settings: Record<string, Record<string, unknown>> = {}
   return { settings, offline: false, asked: [] as string[] }
 })
-vi.mock('../../accounts/src/client', async (importOriginal) => ({
-  ...(await importOriginal<object>()),
+vi.mock('../../accounts/src/client', () => ({
   api: {
     saveSettings: (me: Me, patch: Record<string, unknown>) =>
       me.ask((token) => {
@@ -30,14 +29,11 @@ vi.mock('../../accounts/src/client', async (importOriginal) => ({
   },
 }))
 vi.mock('../../gates/src/api', () => ({ chatsIn: () => true, chatsOn: () => true }))
-vi.mock('../../sharing/src/api', () => ({ canWriteAt: () => true }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     activeSpace: { root: '/spaces/Lab' },
     showPanel: (panel: string) => asked.panels.push(panel),
     startNaming: () => ++asked.namings,
-    freeName: () => 'Chat.chat',
-    loadTree: () => Promise.resolve(),
   },
 }))
 vi.mock('../src/view/source.svelte', () => ({
@@ -120,20 +116,6 @@ describe('what one account leaves behind (#2167)', () => {
   })
 })
 describe('the notification hours, previews and sound of another account (#2367)', () => {
-  const kept = new Map<string, string>()
-  beforeAll(() => {
-    vi.stubGlobal('localStorage', {
-      getItem: (key: string) => kept.get(key) ?? null,
-      setItem: (key: string, value: string) => void kept.set(key, value),
-      removeItem: (key: string) => void kept.delete(key),
-      key: (index: number) => [...kept.keys()][index] ?? null,
-      get length() {
-        return kept.size
-      },
-      clear: () => kept.clear(),
-    })
-  })
-  afterAll(() => vi.unstubAllGlobals())
   const passedTo = (who: string) => {
     if (!held.account) throw new Error('no account')
     held.account.token = `token-${who}`

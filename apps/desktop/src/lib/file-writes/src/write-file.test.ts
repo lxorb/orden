@@ -8,7 +8,6 @@ let there = false
 let appears = false
 vi.mock('../../platform/src/tauri', () => ({
   platform: () => 'linux',
-  isNative: false,
   invoke: (command: string, args?: { taken?: string; fresh?: string }) => {
     order.push(command)
     if (command === 'look_note') return Promise.resolve({ kind: 'unread' })
@@ -17,7 +16,6 @@ vi.mock('../../platform/src/tauri', () => ({
     if (command === 'write_note' && args?.fresh !== undefined) return Promise.resolve(freshAnswer(args))
     return Promise.resolve(command === 'path_exists' ? there : undefined)
   },
-  joinPath: (dir: string, rest: string) => `${dir}/${rest}`,
 }))
 vi.mock('../../platform/src/windows', () => ({
   windows: {

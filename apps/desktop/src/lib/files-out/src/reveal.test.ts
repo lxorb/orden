@@ -6,13 +6,8 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 const opened: string[] = []
 const shown: string[] = []
 const state = { explorer: false, shows: true, gone: false }
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
-}))
-vi.mock('../../web-backend/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../web-backend/src/api')>()),
-  diskPathOf: (path: string) => Promise.resolve(path),
 }))
 vi.mock('@tauri-apps/plugin-opener', () => ({
   revealItemInDir: (path: string) => {

@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { freePath } from '@orden/markdown/paths'
 import { withLook } from '../../../../test/look'
 
@@ -63,8 +62,7 @@ function claimed(wanted: string, file: boolean): string {
   if (!file) folders.add(`${folder}/${name}`)
   return `${folder}/${name}`
 }
-vi.mock('./tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./tauri')>()),
+vi.mock('./tauri', () => ({
   isDesktop: true,
   isNative: true,
   invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
@@ -186,8 +184,7 @@ vi.mock('./tauri', async (importOriginal) => ({
     }
   }),
 }))
-vi.mock('../../pdf/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../pdf/src/api')>()),
+vi.mock('../../pdf/src/api', () => ({
   pageSizes: (path: string) =>
     (files.get(path) ?? outside.get(path))?.startsWith('%PDF')
       ? Promise.resolve([
@@ -209,11 +206,6 @@ vi.mock('../../ui-kit/src/prompt.svelte', () => ({
     },
   },
 }))
-vi.mock('../../save-place/src/api', () => ({
-  askPlace: () => undefined,
-  saveFront: () => undefined,
-}))
-vi.stubGlobal('localStorage', memoryStorage())
 const { nameFault } = await import('./naming')
 const { workspace } = await import('../../workspace/src/api')
 await (await (await import('../../workspace/src/api')).acrossStarting()).startAcross()

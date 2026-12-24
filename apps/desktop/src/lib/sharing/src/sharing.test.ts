@@ -44,7 +44,6 @@ interface World {
   trees: Record<string, SharedTree>
   files: Record<string, string>
   delivered: string[]
-  followers: ((op: FileOp) => unknown)[]
   opened: { id: string; name: string; path: string; text: string }[]
   closed: string[]
   showing: string[]
@@ -75,7 +74,6 @@ const world = vi.hoisted((): World => ({
   trees: {},
   files: {},
   delivered: [],
-  followers: [],
   opened: [],
   closed: [],
   showing: [],
@@ -95,7 +93,6 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
   }
   const about = (item: string) => (item ? ` about ${item}` : '')
   return {
-    ...original,
     api: {
       sharing: (_token: string, id: string, item = '') =>
         answer(`read ${id}${about(item)}`, world.sharingOf[item] ?? world.sharing),
@@ -195,10 +192,6 @@ providePort('workspace.view', {
   openShared: (item, text) => world.opened.push({ id: item.id, name: item.name, path: item.path, text }),
   sharedAs: (id, name) => name === null && world.closed.push(id),
   showingShared: (id) => world.showing.includes(id),
-  follow: (follower) => {
-    world.followers.push(follower)
-    return () => undefined
-  },
 })
 vi.mock('../../platform/src/api', async (original) =>
   (await import('../../../../test/away')).awayFrom(await original<typeof import('../../platform/src/api')>()),
@@ -208,6 +201,7 @@ vi.mock('../../ui-kit/src/message', () => ({
 }))
 import { account } from '../../accounts/src/account.svelte'
 import { rooms } from '../../collab/src/api'
+import { workspace } from '../../workspace/src/api'
 import { accentFor } from '../../theme/src/accents'
 import {
   addressesIn,
@@ -236,8 +230,7 @@ import type { SyncPairing } from '@orden/contracts'
 import { pairSpaces } from '../../space-pairing/src/api'
 import type { RemoteSpace, Seat, SharedItem, SharedTree } from '../../accounts/src/routes'
 import type { NoteDoc } from '../../documents/src/api'
-import type { FileOp } from '../../file-ops/src/api'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 const storage = memoryStorage()
 vi.stubGlobal('localStorage', storage)
 function rolesOnDevice(roles: Record<string, unknown>) {
@@ -488,9 +481,7 @@ describe('what may be done before the account has listed its spaces', () => {
     account.spaces = [remote('space-1', 'owner', true)]
     await account.loadSpaces()
     world.mirrors = { Crew: 'space-1' }
-    for (const follow of world.followers) {
-      follow({ op: 'moved', kind: 'space', from: 'Team', to: 'Crew', root: null })
-    }
+    await workspace.fileOps.tell({ op: 'moved', kind: 'space', from: 'Team', to: 'Crew', root: null })
     account.spaces = []
     account.listed = false
     account.user = null
@@ -504,9 +495,7 @@ describe('what may be done before the account has listed its spaces', () => {
     account.spaces = [remote('space-1', 'read', true)]
     await account.loadSpaces()
     world.mirrors = {}
-    for (const follow of world.followers) {
-      follow({ op: 'removed', kind: 'space', path: 'Theirs', root: null })
-    }
+    await workspace.fileOps.tell({ op: 'removed', kind: 'space', path: 'Theirs', root: null })
     account.spaces = []
     account.listed = false
     account.user = null

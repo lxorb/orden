@@ -1,7 +1,4 @@
 import { expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../../test/disk'
-
-vi.stubGlobal('localStorage', memoryStorage())
 
 vi.mock('../../../opencode-client/src/api', () => ({
   opencode: {

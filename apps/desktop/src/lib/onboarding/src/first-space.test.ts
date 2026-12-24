@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Listed } from '../../space-pairing/src/seed-space'
-import { freshAnswer, memoryStorage } from '../../../../test/disk'
+import { freshAnswer } from '../../../../test/disk'
 import { settle } from '../../../../test/effects/settle'
 import { withLook } from '../../../../test/look'
 
@@ -13,8 +13,7 @@ const disk = vi.hoisted(() => ({
 const off = () => new Error('the power is off')
 const { notes, made } = disk
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   isNative: true,
   invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
@@ -58,7 +57,6 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   }),
 }))
 vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { WELCOME, WELCOME_NAME, WELCOME_SPACE, isUntouchedWelcome } = await import('@orden/contracts')
 const welcome = `/spaces/${WELCOME_SPACE}/${WELCOME_NAME}`
 async function launched() {

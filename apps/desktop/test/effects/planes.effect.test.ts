@@ -11,8 +11,7 @@ import Pages from '../../src/lib/pages/src/Pages.svelte'
 import { elapse, settle } from './settle'
 
 const stored = vi.hoisted(() => ({ pictures: 0 }))
-vi.mock('../../src/lib/workspace/src/api', async (actual) => ({
-  ...(await actual<typeof import('../../src/lib/workspace/src/api')>()),
+vi.mock('../../src/lib/workspace/src/api', () => ({
   storeImage: () => {
     stored.pictures += 1
     return Promise.resolve('/space/assets/shot.png')

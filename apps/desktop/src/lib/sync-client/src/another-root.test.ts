@@ -32,8 +32,7 @@ const listedNow = () => {
   during?.()
   return listed
 }
-vi.mock('../../crate/src/api', async (original) => ({
-  ...(await original<typeof import('../../crate/src/api')>()),
+vi.mock('../../crate/src/api', () => ({
   scanSpace: () => Promise.resolve(listedNow()),
 }))
 const words = (name: string) => `words of ${name}\n`

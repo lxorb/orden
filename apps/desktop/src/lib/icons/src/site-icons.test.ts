@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { AccountDouble } from '../../accounts/test/fakes'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 
 const kept = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(kept))
@@ -16,8 +16,7 @@ const server = vi.hoisted(() => ({
   calls: 0,
   held: null as Promise<void> | null,
 }))
-vi.mock('../../accounts/src/client', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../accounts/src/client', () => ({
   api: {
     siteIcons: async () => {
       server.calls++

@@ -1,12 +1,10 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import '../test/storage'
 
 const server = vi.hoisted(() => ({
   answer: undefined as object | undefined,
   sent: [] as { path: string; body: unknown }[],
 }))
-vi.mock('../../accounts/src/client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/client')>()),
+vi.mock('../../accounts/src/client', () => ({
   request: (path: string, options: { method?: string; body?: unknown } = {}) => {
     if (options.method === 'PUT') {
       server.sent.push({ path, body: options.body })

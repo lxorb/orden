@@ -10,10 +10,6 @@ vi.mock('./space', () => ({
       ends.push(done)
     }),
 }))
-vi.mock('../../scratchpad/src/api', async (original) => ({
-  ...(await original<typeof import('../../scratchpad/src/api')>()),
-  scratchpadHits: async () => [],
-}))
 const { workspace } = await import('../../workspace/src/api')
 const { search } = await import('./panel.svelte')
 const hit = (path: string): Hit => ({ path, name: path, line: 1, text: 'tulip', ranges: [] })

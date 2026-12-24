@@ -18,18 +18,13 @@ const fake = vi.hoisted(() => ({
   hub: { device: 'device', on: vi.fn(), opened: vi.fn() },
 }))
 vi.mock('../../accounts/src/account.svelte', () => ({ account: fake.account }))
-vi.mock('../../accounts/src/client', () => ({ BASE: 'http://hub.test', request: vi.fn() }))
-vi.mock('../../platform/src/log', () => ({ log: vi.fn() }))
 vi.mock('../../platform/src/api', async (original) =>
   (await import('../../../../test/away')).awayFrom(await original<typeof import('../../platform/src/api')>()),
 )
 vi.mock('../../gates/src/api', () => ({ passOn: () => true }))
 vi.mock('../../sync-client/src/api', () => ({ hub: fake.hub }))
-vi.mock('./device-rows', () => ({ deviceRows: {} }))
 vi.mock('./exchange', () => ({ syncOnce: fake.syncOnce }))
 vi.mock('./store.svelte', () => ({ pass: fake.pass }))
-vi.mock('./sync', () => ({ PassApi: vi.fn() }))
-vi.mock('./synced', () => ({ invitesOf: () => Promise.resolve([]) }))
 afterEach(() => {
   vi.useRealTimers()
 })

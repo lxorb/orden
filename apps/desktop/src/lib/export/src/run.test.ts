@@ -6,47 +6,38 @@ const handed: Payload[] = []
 const printed = vi.hoisted(() => [] as string[])
 const given = vi.hoisted(() => [] as unknown[])
 const pdf = vi.hoisted(() => ({ supported: false }))
-vi.mock('../../platform/src/tauri', async (original) => {
-  const tauri = await original<typeof import('../../platform/src/tauri')>()
-  return {
-    ...tauri,
-    isNative: true,
-    isMobile: false,
-    get isDesktop() {
-      return pdf.supported
-    },
-  }
-})
+vi.mock('../../platform/src/tauri', () => ({
+  isNative: true,
+  isMobile: false,
+  get isDesktop() {
+    return pdf.supported
+  },
+}))
 vi.mock('./image', () => ({ toImages: () => Promise.resolve([new Uint8Array([1])]) }))
-vi.mock('../../files-out/src/api', async (original) => ({
-  ...(await original<typeof import('../../files-out/src/api')>()),
+vi.mock('../../files-out/src/api', () => ({
   deliver: (_name: string, _extension: string, _label: string, payload: Payload, answer: unknown) => {
     handed.push(payload)
     given.push(answer)
     return Promise.resolve('/out/Trip.md')
   },
 }))
-vi.mock('../../files-out/src/save', async (original) => ({
-  ...(await original<typeof import('../../files-out/src/save')>()),
+vi.mock('../../files-out/src/save', () => ({
   chooseTarget: (...args: unknown[]) => {
     given.push(args[3])
     return Promise.resolve(null)
   },
 }))
-vi.mock('../../files-out/src/frame', async (original) => ({
-  ...(await original<typeof import('../../files-out/src/frame')>()),
+vi.mock('../../files-out/src/frame', () => ({
   printInFrame: (sheet: string) => {
     printed.push(sheet)
     return Promise.resolve()
   },
 }))
-vi.mock('../../platform/src/bytes', async (original) => ({
-  ...(await original<typeof import('../../platform/src/bytes')>()),
+vi.mock('../../platform/src/bytes', () => ({
   fileBytes: (path: string) =>
     path.includes('gone') ? Promise.reject(new Error('gone')) : Promise.resolve(new Uint8Array([1])),
 }))
-vi.mock('./pictures', async (original) => ({
-  ...(await original<typeof import('./pictures')>()),
+vi.mock('./pictures', () => ({
   readPictures: (sources: readonly string[]) =>
     Promise.resolve(
       sources

@@ -3,12 +3,10 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { draw, panel, press } from '../test/stage.svelte'
 
 vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await import('../test/stage.svelte')).panel }))
-vi.mock('../../gates/src/api', async (actual) => ({
-  ...(await actual<typeof import('../../gates/src/api')>()),
+vi.mock('../../gates/src/api', () => ({
   opencodeOn: () => true,
 }))
-vi.mock('../../opencode-client/src/api', async (actual) => ({
-  ...(await actual<typeof import('../../opencode-client/src/api')>()),
+vi.mock('../../opencode-client/src/api', () => ({
   opencode: {
     agents: () =>
       Promise.resolve([

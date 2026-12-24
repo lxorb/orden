@@ -1,19 +1,13 @@
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, test } from 'vitest'
+import { code, walk } from '../../../../test/files'
 import { Layout, radiusOf } from '../src/api'
 
 const HERE = join(import.meta.dirname, '..')
 const SRC = join(HERE, 'src')
-function sources(folder: string): string[] {
-  return readdirSync(folder).flatMap((name) => {
-    const path = join(folder, name)
-    if (statSync(path).isDirectory()) return sources(path)
-    return /\.(ts|svelte)$/.test(name) && !name.includes('.test.') ? [path] : []
-  })
-}
 test('the module stands on its own no file under src waits on a door, so the site script bundles it as one IIFE', () => {
-  const doors = sources(SRC).filter((file) => /\bimport\(/.test(readFileSync(file, 'utf8')))
+  const doors = walk(SRC, code).filter((file) => /\bimport\(/.test(readFileSync(file, 'utf8')))
   expect(doors.map((file) => relative(SRC, file))).toEqual([])
 })
 type Graph = ConstructorParameters<typeof Layout>[0]

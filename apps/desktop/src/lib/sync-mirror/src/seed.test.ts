@@ -132,12 +132,10 @@ const fake = vi.hoisted(() => {
   }
   return { addRemote, api, calls, disk, invoke, remote, reset }
 })
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: withLook(fake.invoke),
 }))
-vi.mock('../../accounts/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/api')>()),
+vi.mock('../../accounts/src/api', () => ({
   api: fake.api,
 }))
 const { newMirror } = await import('./mirror')

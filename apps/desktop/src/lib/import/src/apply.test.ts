@@ -1,10 +1,8 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 import { type NoteIndex, resolveFile, resolveNote, resolveRelative } from '@orden/editor'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer } from '../../../../test/disk'
 import type { ImportPlan, Planned } from './plan'
-vi.stubGlobal('localStorage', memoryStorage())
 const readOnly = new SpaceRoles()
 
 const wrote: { command: string; path: string }[] = []
@@ -92,8 +90,7 @@ vi.mock('../../workspace/src/api', () => ({
   },
 }))
 const heard: string[] = []
-vi.mock('../../link-index/src/api', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../link-index/src/api', () => ({
   links: {
     noteSaved: (path: string) => void heard.push(`saved ${path}`),
     cameBack: (path: string) => void heard.push(`came back ${path}`),

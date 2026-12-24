@@ -1,9 +1,7 @@
-import { expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 import { CALM, simulate, type Step } from '@orden/sync-core/sim'
 import { EngineDevice } from '../test/sim-device'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { protection } = await import('../../protect/src/api')
 const { calledAlso, landing } = await import('./revived')
 const settle: Step = { t: 'wait', ticks: 40 }

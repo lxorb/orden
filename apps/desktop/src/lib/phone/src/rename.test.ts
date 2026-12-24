@@ -1,9 +1,7 @@
 import { SpaceRoles } from '../../../../test/roles'
 import { afterEach, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 const theirs = new SpaceRoles()
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { prompt } = await import('../../ui-kit/src/api')
 const { workspace } = await import('../../workspace/src/api')
 const { renameShown } = await import('./rename')

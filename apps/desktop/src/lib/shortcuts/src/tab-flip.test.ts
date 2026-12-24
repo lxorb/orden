@@ -1,17 +1,13 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const ran = vi.hoisted(() => [] as string[])
-vi.mock('@orden/contracts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@orden/contracts')>()),
+vi.mock('@orden/contracts', () => ({
   runCommand: (id: string) => {
     ran.push(id)
     return Promise.resolve(true)
   },
 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
 }))
 const { hiddenKinds, KINDS_KEY, EXPERIMENTAL_WORD, EXPLORER_WORD } = await import('../../gates/src/api')

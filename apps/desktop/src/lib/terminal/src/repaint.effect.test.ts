@@ -20,8 +20,7 @@ globalThis.ResizeObserver = class {
   }
 } as unknown as typeof ResizeObserver
 Object.defineProperty(document, 'fonts', { value: { load: () => Promise.resolve([]) } })
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: () => Promise.resolve(null),
 }))
 const { workspace } = await import('../../workspace/src/api')

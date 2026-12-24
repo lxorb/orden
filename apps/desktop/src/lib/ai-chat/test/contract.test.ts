@@ -12,22 +12,11 @@ const LOCAL = {
 const world = vi.hoisted((): { parent: unknown; children: unknown[] } => ({ parent: null, children: [] }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
-    active: null,
     spaces: [{ id: 'Notes', root: '/n' }],
-    activeSpace: { id: 'Notes' },
-    activeSpaceId: 'Notes',
-    notes: [],
-    documents: [],
-    leftOutOf: () => [],
-    noteText: () => Promise.resolve(null),
-    fileOps: { follow: () => () => undefined },
   },
-  agentMarks: { open: null },
 }))
-vi.mock('../../gates/src/api', () => ({ chatsOn: () => true }))
 const programs = vi.hoisted(() => ({ released: [] as string[] }))
-vi.mock('../src/store/setup', async (original) => ({
-  ...(await original<Record<string, unknown>>()),
+vi.mock('../src/store/setup', () => ({
   engineOf: () =>
     Promise.resolve({
       models: () => Promise.resolve([]),
@@ -39,8 +28,7 @@ vi.mock('../src/store/setup', async (original) => ({
 }))
 const providerFetched = vi.hoisted(() => [] as string[])
 const invoked = vi.hoisted(() => [] as { command: string; args: Record<string, unknown> }[])
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<Record<string, unknown>>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: (command: string, args: Record<string, unknown>) => {
     invoked.push({ command, args })
     if (command === 'agents_answer' && args.id === 'q-gone') return Promise.reject(new Error('no such question'))
@@ -61,17 +49,7 @@ const PROGRAM_ANSWER = vi.hoisted(() => [
   }),
   JSON.stringify({ type: 'result', subtype: 'success', is_error: false }),
 ])
-vi.mock('../../crate/src/native', () => ({
-  Channel: class {
-    onmessage: (value: unknown) => void = () => undefined
-  },
-}))
-vi.mock('../../ai-providers/src/keys', async (original) => ({
-  ...(await original<Record<string, unknown>>()),
-  readKey: () => Promise.resolve('sk-test'),
-}))
-vi.mock('../../ai-providers/src/api', async (original) => ({
-  ...(await original<Record<string, unknown>>()),
+vi.mock('../../ai-providers/src/api', () => ({
   providerFetch: (url: string, init?: RequestInit) => {
     providerFetched.push(url)
     return fetch(url, init)
@@ -81,7 +59,6 @@ vi.mock('../../ai-providers/src/api', async (original) => ({
     const login = () => Promise.resolve('claude-code/')
     return { providers: [local], provider: () => local, providerFor: () => local, login }
   })(),
-  usable: () => true,
 }))
 const rewinds = vi.hoisted(() => [] as unknown[])
 vi.mock('../src/review/index', () => ({
@@ -89,16 +66,9 @@ vi.mock('../src/review/index', () => ({
   openRewind: (...args: unknown[]) => void rewinds.push(args),
   switchBranch: () => true,
 }))
-vi.mock('../src/commands/found', () => ({
-  rootOfSpace: () => '/n',
-  foundNamed: () => Promise.resolve(null),
-  wordsOf: () => Promise.resolve(''),
-}))
 vi.mock('../src/store/chat.svelte', () => ({
   chat: {
     threadOf: (id: string) => ((world.parent as { id: string } | null)?.id === id ? world.parent : null),
-    loadModels: () => Promise.resolve([]),
-    adopt: () => undefined,
     turn: (thread: unknown) => {
       world.children.push(thread)
       return Promise.resolve({ stop: 'end', turn: null })
@@ -225,9 +195,9 @@ describe('a helper', () => {
   })
 })
 describe('a chat that runs', () => {
-  const real = () => vi.importActual<typeof import('../src/store/chat.svelte')>('../src/store/chat.svelte')
   async function opened() {
-    const { chat } = await real()
+    const { chat } = await import('../src/store/chat.svelte')
+    Reflect.deleteProperty(chat, 'adopt')
     const { newThread } = await import('../src/chat/threads')
     const thread = newThread('Notes', LOCAL.id, 'llama', 'auto', 'approve')
     thread.turns = [{ id: 'u1', role: 'you', at: 1, parts: [], draft: { text: 'Herons?', attachments: [] } }]

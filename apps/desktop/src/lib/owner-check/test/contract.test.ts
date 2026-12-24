@@ -2,8 +2,7 @@ import { expect, test, vi } from 'vitest'
 import { deviceCan, deviceSays } from '../src/api'
 
 const machine = vi.hoisted(() => ({ asked: [] as string[], can: null as boolean | null }))
-vi.mock('../../platform/src/api', async (actual) => ({
-  ...(await actual<object>()),
+vi.mock('../../platform/src/api', () => ({
   isMobile: false,
   invoke: (command: string) => {
     machine.asked.push(command)

@@ -1,10 +1,9 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from './machine'
-import { memoryStorage } from './disk'
 
 const assets: unknown[] = []
-vi.mock('../src/lib/platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../src/lib/platform/src/tauri', () =>
+  machine({
     invoke: (command: string, args?: Record<string, unknown>) => {
       if (command !== 'save_asset') return disk.invoke(command, args)
       assets.push(args?.folder, args?.bytes instanceof Uint8Array)
@@ -13,8 +12,7 @@ vi.mock('../src/lib/platform/src/tauri', (original) =>
   }),
 )
 const searched: string[] = []
-vi.mock('../src/lib/search/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/search/src/api')>()),
+vi.mock('../src/lib/search/src/api', () => ({
   searched: (root: string) => {
     searched.push(root)
     const hit = { path: `${root}/Plan.md`, name: 'Plan', line: 0, text: '# Plan here', ranges: [] }
@@ -22,7 +20,6 @@ vi.mock('../src/lib/search/src/api', async (importOriginal) => ({
   },
 }))
 const { files } = disk
-vi.stubGlobal('localStorage', memoryStorage())
 await import('../src/lib/chats-client/src/view/host-here')
 const { workspace, storeBeside } = await import('../src/lib/workspace/src/api')
 const { links, notePicture, serveLinks } = await import('../src/lib/link-index/src/api')

@@ -1,7 +1,5 @@
-import { beforeEach, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { beforeEach, expect, test } from 'vitest'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { grants, siteOf } = await import('./permissions.svelte')
 beforeEach(() => {
   for (const site of ['a.example', 'b.example']) grants.forget(site)
