@@ -9,7 +9,7 @@ import { sealPuts, tombstoneOf, versionsOf, type Held, type Put } from './rows'
 import { isOwn, vaultForNew } from './share-rules'
 import type { SyncWorld } from './sync-world'
 import { itemBaseOf, type ItemBase } from './synced'
-import { newVaultRow } from './vault-made'
+import { ownVaultRow } from './vault-made'
 
 type World = Pick<SyncWorld, 'rows' | 'files' | 'defaultVault'>
 type Written = Pick<OpenedItem, 'envelope' | 'itemKey'>
@@ -20,12 +20,10 @@ interface Copy {
   waiting: FileWaiting[]
 }
 async function ownVault({ defaultVault }: World, held: Held, gone: ReadonlySet<string>): Promise<[string, VaultRow[]]> {
-  const all = [...held.vaults.values()].map((one) => one.vault)
-  const own = all.filter((one) => isOwn(one) && !gone.has(one.id))
+  const own = [...held.vaults.values()].map((one) => one.vault).filter((one) => isOwn(one) && !gone.has(one.id))
   const found = vaultForNew(own, defaultVault?.() ?? null)
-  if (found) return [found, []]
-  const name = all.some((one) => one.name === 'Personal') ? 'Private' : 'Personal'
-  const made = await newVaultRow(held.opened, { name, color: 'purple', icon: 'home' })
+  if (found !== null) return [found, []]
+  const made = await ownVaultRow(held)
   return [made.id, [made]]
 }
 async function intoOwnVault(

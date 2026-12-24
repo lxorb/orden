@@ -9,8 +9,7 @@ import { pass } from './store.svelte'
 export async function newAlias(hostname: string): Promise<Item | null> {
   if (pass.state !== 'open') return null
   const account = await pass.aliasProvider()
-  const vault = pass.vaultForNew()
-  if (!account || !vault) return null
+  if (!account) return null
   const client = aliasClient(account.provider, account.key)
   const options = await client.options(hostname)
   if (!options.canCreate) return null
@@ -20,11 +19,11 @@ export async function newAlias(hostname: string): Promise<Item | null> {
       ? await client.random(hostname, hostname)
       : await client.create({ ...ask, note: hostname }, hostname)
   const title = siteOf(`https://${hostname}`) ?? hostname
-  return await kept(client, vault, aliasContentOf(made, account.provider, title))
+  return await kept(client, pass.vaultForNew(), aliasContentOf(made, account.provider, title))
 }
 async function kept(
   client: AliasClient,
-  vault: string,
+  vault: string | null,
   content: Alias,
   folder?: string | null,
   id?: string,

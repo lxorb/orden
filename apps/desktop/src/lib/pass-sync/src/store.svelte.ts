@@ -353,15 +353,15 @@ export class PassStore {
   moveAll(from: string, to: string): Promise<void> {
     return this.changing((held) => changes.movedItems(held, (item) => item.vault === from, to, null))
   }
-  vaultForNew(wanted: string | null = null): string {
+  vaultForNew(wanted: string | null = null): string | null {
     return vaultForNew(this.vaults, wanted, this.settings.defaultVault)
   }
-  create(vault: string, content: Content, folder: string | null = null, id = newId()): Promise<Item> {
+  create(vault: string | null, content: Content, folder: string | null = null, id = newId()): Promise<Item> {
     return this.serial((held) => {
       if (held.items.has(id))
         return changes.changedItem(held, id, (item) => ({ content, ...(item.vault === vault && { folder }) }))
       const envelope = { ...newEnvelope(content, Date.now()), folder }
-      return changes.putOne(held, { vault, id, envelope, fresh: true })
+      return changes.putNew(held, vault, { id, envelope, fresh: true })
     })
   }
   update(id: string, make: (now: Content) => Content): Promise<Item> {

@@ -22,15 +22,21 @@ import {
   type Put,
 } from './rows'
 import { mayEdit, mayManage } from './share-rules'
-import { changedVaultRow, newVaultRow } from './vault-made'
+import { changedVaultRow, newVaultRow, ownVaultRow } from './vault-made'
 
 type Which = (item: Item) => boolean
 type Make = (now: Item) => Partial<Envelope>
-export async function putOne(held: Held, put: Put): Promise<Done<Item>> {
+async function putOne(held: Held, put: Put): Promise<Done<Item>> {
   const { change, made } = await sealPuts(deviceRows, held, [put])
   const [answer] = made
   if (!answer) throw new Error('pass: the item was not written')
   return { change, answer }
+}
+export async function putNew(held: Held, vault: string | null, put: Omit<Put, 'vault'>): Promise<Done<Item>> {
+  if (vault !== null) return await putOne(held, { ...put, vault })
+  const made = await ownVaultRow(held)
+  const { change, answer } = await putOne(await heldWith(held, { vaults: [made] }), { ...put, vault: made.id })
+  return { change: { ...change, vaults: [made] }, answer }
 }
 export async function changedItem(held: Held, id: string, make: Make): Promise<Done<Item>> {
   const { item } = heldItem(held, id)
@@ -108,9 +114,9 @@ export async function deletedItems(held: Held): Promise<Item[]> {
   }
   return found
 }
-export async function deletedBack(held: Held, item: Item, vault: string): Promise<Done<Item>> {
+export async function deletedBack(held: Held, item: Item, vault: string | null): Promise<Done<Item>> {
   const envelope = { ...envelopeOf(item), attachments: [], trashed: null, modified: Date.now() }
-  const { change, answer } = await putOne(held, { vault, id: newId(), envelope, fresh: true })
+  const { change, answer } = await putNew(held, vault, { id: newId(), envelope, fresh: true })
   return { change: { ...change, dropVersions: [{ vault: item.vault, id: item.id }] }, answer }
 }
 export interface Brought {

@@ -7,7 +7,7 @@ import { ITEM_TOO_LONG, MOST_ITEM_BYTES, MOST_VAULTS, TOO_MANY_VAULTS } from '@o
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { fake } from '../test/fake-device'
 import { deviceRows } from './device-rows'
-import { forgetLocal } from './local'
+import { forgetLocal, inPassTurn } from './local'
 import { newId, sealPuts } from './rows'
 import { configurePass, PassStore } from './store.svelte'
 import { newVaultRow } from './vault-made'
@@ -354,6 +354,17 @@ describe('items', () => {
     expect(versions[0]?.content.title).toBe('v32')
     expect(versions.at(-1)?.content.title).toBe('v3')
   })
+})
+test('what names no vault goes into one that nobody else reads, made where there is none', async () => {
+  const { store } = await fresh()
+  const family = personal(store)
+  const [row] = await deviceRows.vaults()
+  await inPassTurn(() => Promise.resolve({ answer: null, change: { vaults: [{ ...row!, members: 2 }] } }))
+  const again = await reopened()
+  const saved = await again.create(again.vaultForNew(), login('Bank'))
+  expect(saved.vault).not.toBe(family)
+  expect(again.vaults.find((one) => one.id === saved.vault)).toMatchObject({ name: 'Private', shared: false })
+  expect(again.vaultForNew()).toBe(saved.vault)
 })
 describe('matching a page', () => {
   test('is the active logins whose websites match, best rule first, then most used', async () => {

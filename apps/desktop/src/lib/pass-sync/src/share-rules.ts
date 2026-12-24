@@ -15,9 +15,9 @@ export function mayEdit(vault: Pick<Vault, 'role'> | null | undefined): boolean 
 export function mayEditItem(item: Pick<Item, 'vault'>, vaults: readonly Vault[]): boolean {
   return mayEdit(vaults.find((one) => one.id === item.vault))
 }
-export function vaultForNew(vaults: readonly Vault[], ...wanted: (string | null)[]): string {
+export function vaultForNew(vaults: readonly Vault[], ...wanted: (string | null)[]): string | null {
   const open = vaults.filter(mayEdit).map((one) => one.id)
-  return wanted.find((one) => one !== null && open.includes(one)) ?? open[0] ?? ''
+  return wanted.find((one) => one !== null && open.includes(one)) ?? vaults.find(isOwn)?.id ?? null
 }
 export function mayManage(vault: Pick<Vault, 'role'>): boolean {
   return atLeast(vault.role, 'manager')

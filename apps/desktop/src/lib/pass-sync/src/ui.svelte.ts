@@ -5,7 +5,7 @@ import type { Tab } from '../../documents/src/api'
 import type { Picked } from './attachments'
 import type { Scope } from './list'
 import { newId } from './rows'
-import { mayEditItem } from './share-rules'
+import { mayEdit, mayEditItem } from './share-rules'
 import { pass, type Sealer } from './store.svelte'
 import { sure } from './sure'
 import { type Page, type PassView, type SettingsTab, viewIn, writeView } from './view'
@@ -132,7 +132,7 @@ export class PassUi {
     this.flag = null
     const { scope } = this.view
     const shown = scope.kind === 'vault' ? scope : { vault: null, folder: null }
-    const vault = pass.vaultForNew(shown.vault)
+    const vault = pass.vaultForNew(shown.vault) ?? pass.vaults.find(mayEdit)?.id ?? ''
     const folder = vault === shown.vault ? shown.folder : null
     this.begin({ id: newId(), fresh: true, content, vault, folder })
   }

@@ -153,8 +153,6 @@ export class Autofill {
       await this.store.update(item.id, (now) => ({ ...now, password: pending.password }))
       return
     }
-    const vault = this.store.vaultForNew()
-    if (vault === '') return
     const username = pending.username ?? ''
     const asUsername = this.store.settings.showUsernameField && !username.includes('@')
     const content: Login = {
@@ -165,7 +163,7 @@ export class Autofill {
       password: pending.password,
       websites: [{ url: normalizeUrl(pending.origin) ?? pending.origin, match: 'domain' }],
     }
-    await this.store.create(vault, content)
+    await this.store.create(this.store.vaultForNew(), content)
   }
   never(tab: string): void {
     const pending = this.saveTaken(tab)
