@@ -1,8 +1,7 @@
 <script lang="ts">
   import { onMount, tick } from 'svelte'
   import { fade, LAYER } from '../../platform/src/api'
-  import { DIVIDER, layer, type MenuEntry, walkableRows } from '../../ui-kit/src/api'
-  import { spendClick } from '../../ui-controls/src/api'
+  import { DIVIDER, layer, type MenuEntry, spendClick, walkableRows } from '../../ui-kit/src/api'
 
   const {
     rows,

@@ -64,6 +64,8 @@ function dragging(kind: string, y = 0): Event {
   })
   return event
 }
+const touch = (type: string, clientY: number, on: EventTarget = window) =>
+  on.dispatchEvent(new PointerEvent(type, { pointerType: 'touch', clientX: 10, clientY, buttons: 1, bubbles: true }))
 const lineOf = (rows: readonly HTMLElement[]) => {
   const at = rows.findIndex((one) => one.dataset.drop)
   return at === -1 ? null : { at, side: rows[at]?.dataset.drop }
@@ -130,22 +132,16 @@ describe('a list the person puts in their own order', () => {
     vi.useFakeTimers()
     document.elementFromPoint = () => null
     open = made()
-    const touch = (kind: string, y: number, on: EventTarget) => {
-      const event = new Event(kind, { bubbles: true, cancelable: true })
-      const touches = kind === 'touchend' ? [] : [{ clientX: 10, clientY: y }]
-      Object.defineProperty(event, 'touches', { value: touches })
-      on.dispatchEvent(event)
-    }
     const row = open.rows()[0]
     if (!row) throw new Error('no row')
-    touch('touchstart', 20, row)
+    touch('pointerdown', 20, row)
     vi.advanceTimersByTime(300)
-    touch('touchmove', 60, window)
-    touch('touchmove', 125, window)
+    touch('pointermove', 60)
+    touch('pointermove', 125)
     const line = lineOf(open.rows())
     expect(line).toEqual({ at: 3, side: 'before' })
     expect('carried' in row.dataset).toBe(true)
-    touch('touchend', 125, window)
+    touch('pointerup', 125)
     expect(open.order).toEqual(['B', 'C', 'A', 'D', 'E'])
     expect(document.querySelectorAll('.carried')).toHaveLength(0)
   })
@@ -154,12 +150,8 @@ describe('a list the person puts in their own order', () => {
     open = made()
     const row = open.rows()[0]
     if (!row) throw new Error('no row')
-    const touchstart = new Event('touchstart', { bubbles: true })
-    Object.defineProperty(touchstart, 'touches', { value: [{ clientX: 10, clientY: 20 }] })
-    row.dispatchEvent(touchstart)
-    const touchmove = new Event('touchmove', { bubbles: true })
-    Object.defineProperty(touchmove, 'touches', { value: [{ clientX: 10, clientY: 80 }] })
-    row.dispatchEvent(touchmove)
+    touch('pointerdown', 20, row)
+    touch('pointermove', 80)
     vi.advanceTimersByTime(300)
     expect('carried' in row.dataset).toBe(false)
     expect(document.querySelectorAll('.carried')).toHaveLength(0)
