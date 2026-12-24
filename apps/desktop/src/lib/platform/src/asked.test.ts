@@ -1,7 +1,7 @@
 import { providePort, WriteRefused } from '@orden/contracts'
 import { beforeEach, expect, test } from 'vitest'
 import { brokeAsMeant } from '../../../../test/invariants'
-import { asked, quietly, SHARED_TO_READ } from './api'
+import { asked, quietly, recentLog, SHARED_TO_READ } from './api'
 
 const said: string[] = []
 providePort('shell.notice', { say: (words: string) => said.push(words) })
@@ -25,9 +25,13 @@ test('any other failure stays the caller’s, untold here', async () => {
   await expect(asked(() => Promise.reject(new Error('the disk is full')))).rejects.toThrow('the disk is full')
   expect(said).toEqual([])
 })
-test('a background write caught quietly tells nothing, and an unplain path still breaks the invariant', async () => {
+test('a background write caught quietly is in the log without its path or words, and an unplain path still breaks the invariant', async () => {
   quietly(new WriteRefused('/Theirs/a.md', 'read'))
-  quietly(new Error('the disk is full'))
+  quietly(new Error('/Mine/Diary.md: the disk is full'))
+  quietly('/Mine/Diary.md is locked')
+  const kept = recentLog().slice(-3)
+  expect(kept.every((one) => one.includes('went on without it'))).toBe(true)
+  expect(kept.join()).not.toMatch(/Mine|Theirs|Diary|disk|locked/)
   expect(() => quietly(new WriteRefused('/a/../b.md', 'unclear'))).toThrow('invariant broken')
   brokeAsMeant('a write names its place plainly')
   expect(said).toEqual([])
