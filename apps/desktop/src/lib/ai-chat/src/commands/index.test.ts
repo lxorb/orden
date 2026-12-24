@@ -163,11 +163,17 @@ describe('the menu', () => {
     expect(effortIn('')).toBe('next')
   })
   test('sets a goal, starts its first turn on the condition, and stops it with /stop', async () => {
-    const { panel, calls } = fakePanel(thread)
+    const { panel } = fakePanel(thread)
+    const begun = new Promise<string>((done) => {
+      panel.turn = (_on, text) => {
+        done(text)
+        return new Promise(() => undefined)
+      }
+    })
     const rows = commands(panel)
     await run(rows, 'goal', 'Inbox is empty', panel)
     expect(thread.goal).toMatchObject({ condition: 'Inbox is empty', state: 'pursuing' })
-    expect(calls).toContain('turn(open,"Inbox is empty",{"signal":{}})')
+    expect(await begun).toBe('Inbox is empty')
     expect(tasks.of(thread.id).map((one) => one.kind)).toEqual(['goal'])
     await run(rows, 'stop', '', panel)
     expect(tasks.of(thread.id)).toEqual([])

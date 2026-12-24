@@ -23,7 +23,7 @@ import { owes, writing } from '../../../parting/src/api'
 import { workspace, agentMarks } from '../../../workspace/src/api'
 import { unlisted } from '../chat/catalogue'
 import { nextEffort, within } from '../chat/effort'
-import { answerFreed, claimAnswer, isPursued, unclaimAnswer } from '../chat/claims'
+import { answerFreed, claimAnswer, goalFreed, unclaimAnswer } from '../chat/claims'
 import { noticeWords } from '../chat/notices'
 import { headOf as listedHeadOf, wordsOf } from '../chat/thread-file'
 import {
@@ -627,6 +627,7 @@ class Chat implements Panel {
         read = await from().catch(() => null)
       } while (this.writtenThere.has(id))
       this.reading.delete(id)
+      if (read?.goal?.state === 'pursuing') this.awaitFreed(id, goalFreed)
       return read
     })()
     this.reading.set(id, reading)
@@ -979,13 +980,14 @@ class Chat implements Panel {
     this.step(id, { type: 'unwait' })
     if (thread) this.move(thread, { type: 'end', stop: 'error', busy: false })
   }
-  private readonly awaiting = new Set<string>()
-  private awaitFreed(id: string): void {
-    if (this.awaiting.has(id)) return
-    this.awaiting.add(id)
-    void answerFreed(id).then((freed) => {
-      this.awaiting.delete(id)
-      if (freed) void this.readAgain(id)
+  private readonly awaiting = new Map([answerFreed, goalFreed].map((freed) => [freed, new Set<string>()]))
+  private awaitFreed(id: string, freed = answerFreed): void {
+    const awaiting = this.awaiting.get(freed)
+    if (!awaiting || awaiting.has(id)) return
+    awaiting.add(id)
+    void freed(id).then((over) => {
+      awaiting.delete(id)
+      if (over) void this.readAgain(id)
     })
   }
   private yielded(thread: Thread, send?: Queued): void {
@@ -1410,9 +1412,6 @@ class Chat implements Panel {
     if (!this.live.has(id)) {
       const read = await this.read(id, () => latestThread(this.spaceOf(id), id))
       if (!read || isDeleted(id)) return null
-      const { goal } = read
-      const alone = goal?.state === 'pursuing' && !(await isPursued(id))
-      if (alone && !tasks.of(id).some((one) => one.kind === 'goal')) goal.state = 'paused'
       if (!this.live.has(id)) this.live.set(id, this.settledRead(read))
     }
     return this.live.get(id) ?? null

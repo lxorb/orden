@@ -19,7 +19,7 @@ import {
   type Thread,
   type ThreadHead,
 } from '../../../ai-providers/src/api'
-import { answerFreed, claimAnswer, isLost, stillAnswering, unclaimAnswer, whoAnswers } from './claims'
+import { answerFreed, claimAnswer, isLost, isPursued, stillAnswering, unclaimAnswer, whoAnswers } from './claims'
 import { forgetLeft, leaveTurns, withLeft } from './left'
 import { eachAlone, owes } from '../../../parting/src/api'
 import { aliveIn, answeredLately, asWritten, headIn, headOf, threadIn } from './thread-file'
@@ -374,8 +374,9 @@ export async function readThread(space: string, id: string): Promise<Thread | nu
   const kept = keeps.get(id) ?? 0
   const file = await fileOf(space, id)
   if (!file) return null
-  keeps.set(id, keeps.get(id) ?? 0)
   const { thread, value, text } = file
+  if (thread.goal?.state === 'pursuing' && !(await isPursued(id))) thread.goal.state = 'paused'
+  keeps.set(id, keeps.get(id) ?? 0)
   if (thread.elsewhere) readHere.set(id, ownFields(thread))
   else readHere.delete(id)
   putFields(thread, asked.get(id)?.fields ?? {})

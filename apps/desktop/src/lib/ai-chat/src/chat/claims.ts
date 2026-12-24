@@ -1,4 +1,4 @@
-import { answerFor, freed, locksHere, stillHeld } from '../../../platform/src/api'
+import { answerFor, freed, inTurn, locksHere, stillHeld } from '../../../platform/src/api'
 
 interface Claim {
   release: () => void
@@ -66,17 +66,25 @@ export async function whoAnswers(): Promise<(id: string) => Answering> {
   return (id) => (claims.has(id) ? 'nowhere' : !held ? 'unknown' : held.includes(answerKey(id)) ? 'there' : 'nowhere')
 }
 const goalKey = (id: string) => `orden-ai-goal:${id}`
+const pursuing = new Set<{ readonly id: string }>()
 export async function whilePursuing(id: string, work: () => Promise<void>): Promise<void> {
-  const locks = await locksHere()
-  if (locks) await locks.request(goalKey(id), { mode: 'shared' }, work)
-  else await work()
+  const mine = { id }
+  pursuing.add(mine)
+  try {
+    await inTurn(() => goalKey(id), work)
+  } finally {
+    pursuing.delete(mine)
+  }
 }
-export const isPursued = async (id: string): Promise<boolean> => !!(await locksHeld())?.includes(goalKey(id))
-export const answerFreed = (id: string): Promise<boolean> =>
-  freed(answerKey(id)).then(
+export const isPursued = async (id: string): Promise<boolean> =>
+  [...pursuing].some((one) => one.id === id) || !!(await locksHeld())?.includes(goalKey(id))
+const letGo = (key: string): Promise<boolean> =>
+  freed(key).then(
     () => true,
     () => false,
   )
+export const goalFreed = (id: string): Promise<boolean> => letGo(goalKey(id))
+export const answerFreed = (id: string): Promise<boolean> => letGo(answerKey(id))
 export function unclaimAnswer(id: string): void {
   claims.get(id)?.release()
   claims.delete(id)
