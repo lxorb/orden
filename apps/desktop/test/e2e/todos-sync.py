@@ -45,7 +45,7 @@ def todos_made_before_the_account_go_into_it(browser: Any) -> None:
 @DRIVE.part(bare=True)
 def one_week_ticked_on_two_offline_devices_moves_on_once(browser: Any) -> None:
     one, other = two_devices(browser, "two-devices@example.com")
-    one.evaluate("(start) => window.ordenApp.tasks().then(({ todos }) => todos.add({ title: 'Pay rent', start, repeat: 'every week' }))", day(-1))
+    one.evaluate("(start) => window.ordenApp.tasks().then(({ todos }) => todos.add(null, { title: 'Pay rent', start, repeat: 'every week' }))", day(-1))
     for page in (one, other):
         comes(page, "(all) => all.length === 1", "the repeating todo on both devices")
         DRIVE.preload(page, harness.WORKER_DIST)

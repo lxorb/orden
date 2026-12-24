@@ -44,7 +44,7 @@ TODOS = """async (titles) => {
   ws.showPanel('tasks')
   for (let tries = 0; todos.openedFor === undefined && tries < 200; tries += 1) await new Promise((go) => setTimeout(go, 50))
   for (const title of titles) {
-    const made = await todos.add({ title })
+    const made = await todos.add(null, { title })
     if (!made.ok) throw new Error(`the todo ${title} was not added: ${JSON.stringify(made)}`)
   }
 }"""

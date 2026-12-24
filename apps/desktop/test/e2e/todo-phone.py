@@ -15,7 +15,7 @@ FIELD = f"{QUICK} [data-todos-add]"
 TODAY = "[data-todos-phone=today]"
 SCREEN = "document.querySelector('[data-todo-app]')?.dataset.todoApp"
 LONG = f"""(async () => {{
-  for (let at = 0; at < {ROWS}; at++) await {TODOS}.add({{ title: `Row ${{at}} of the long list`, labels: ['long'] }})
+  for (let at = 0; at < {ROWS}; at++) await {TODOS}.add(null, {{ title: `Row ${{at}} of the long list`, labels: ['long'] }})
 }})()"""
 DAY = """((ahead) => { const at = new Date(); at.setDate(at.getDate() + ahead);
   return `${at.getFullYear()}-${String(at.getMonth() + 1).padStart(2, '0')}-${String(at.getDate()).padStart(2, '0')}` })"""
@@ -121,7 +121,7 @@ def boots() -> None:
 def a_reminder_outlives_a_restart() -> None:
     today()
     page = PHONE.page
-    page.evaluate(f"void {TODOS}.update({held('Call the dentist')}.id, {{ deadline: {DAY}(2) }})")
+    page.evaluate(f"void {TODOS}.change(null, {held('Call the dentist')}.id, {{ deadline: {DAY}(2) }})")
     due = page.evaluate(f"{DAY}(new Date().getHours() < 9 ? 0 : 2)")
     check(until(30, lambda: rings() == [due], 2), f"the next reminder is on {due}, and the exact alarms are {rings()}")
     stops()
@@ -148,7 +148,7 @@ def reminders_ring_open_closed_and_late() -> None:
     cases = [("open", 5, 5), ("in the background", 6, 6), ("closed", 7, 7), ("told a day late", 8, 9), ("off until the phone started", 10, 11), ("closed by force", 12, 21)]
     stamps = [page.evaluate(f"{RING}({when})") for _, _, when in cases]
     for what, ahead, _ in [*cases, ("last", 30, 30)]:
-        page.evaluate(f"void {TODOS}.add({{ title: 'Ring {what}', deadline: {DAY}({ahead}) }})")
+        page.evaluate(f"void {TODOS}.add(null, {{ title: 'Ring {what}', deadline: {DAY}({ahead}) }})")
     told = lambda: adb("shell", "run-as", PHONE.package, "cat", "shared_prefs/orden.reminders.xml", check=False)
     check(until(30, lambda: all(f"Ring {what}" in told() for what, _, _ in cases), 2), "the phone was not told of every reminder")
     try:
