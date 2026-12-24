@@ -66,7 +66,7 @@
     writeNew,
     pull,
   } from './lib/workspace/src/api'
-  import { assetUrl, invoke, isDesktop, isNative, platform, storedText } from './lib/platform/src/api'
+  import { assetUrl, invoke, isDesktop, platform, storedText } from './lib/platform/src/api'
   import { chrome, theme } from './lib/theme/src/api'
   import { paintCodePalette } from './lib/highlight/src/api'
   import { pages } from './lib/pages/src/api'
@@ -123,7 +123,7 @@
   import { type TabKind, TAB_KINDS } from './lib/tab-kinds/src/api'
   import { hear, shortcuts } from './lib/shortcuts/src/api'
   import type { AppContext } from './lib/shortcuts/src/api'
-  import { firstSpaceDoor, gate, loadGuide, loadSetup, SetupShell } from './lib/onboarding/src/api'
+  import { firstStart, gate, loadGuide, loadSetup, SetupShell } from './lib/onboarding/src/api'
 
   if (renamed.showing) void renameNotice.ask()
   if (__AI__ && isDesktop) {
@@ -240,21 +240,7 @@
       views.onSelection = null
     }
   })
-  $effect(() => {
-    if (workspace.restored && workspace.spaces.length && !gate.showing) gate.letGo()
-    if (!workspace.restored || workspace.spaces.length) return
-    const now = {
-      native: isNative,
-      plugin: false,
-      restored: true,
-      spaces: 0,
-      restoring: account.restoring,
-      signedIn: account.signedIn,
-      invited: joining.invitation !== null || joining.step !== null,
-      tabs: workspace.tabs.length,
-    }
-    void firstSpaceDoor().then(({ firstSpace }) => firstSpace.start(now))
-  })
+  $effect(() => firstStart())
   $effect(() => watchTextSize())
   $effect(() => workspace.onePane())
   $effect(() => {

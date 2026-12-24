@@ -383,13 +383,16 @@ test('a command the browser lacks hides its feature, and one nobody stood in for
   await expect(webInvoke('open_the_pod_bay_doors')).rejects.toThrow()
 })
 describe('the welcome note', () => {
-  test('is written on a first visit alone, into the default space', async () => {
-    await seed()
+  test('is written on a first visit alone, into the default space, once the setup is noted as owed', async () => {
+    const first: (string | null)[] = []
+    const owe = () => void first.push(localStorage.getItem('orden:seeded'))
+    await seed(owe)
     const [path] = Object.keys(await held())
     expect(path).toMatch(new RegExp(`^${seedSpaceRoot()}/`))
     await webInvoke('delete_note', { path })
-    await seed()
+    await seed(owe)
     expect(await held()).toEqual({})
+    expect(first).toEqual([null])
   })
   test('is not written to a device that already had notes, nor once that is empty, nor where a lasting store knows it was', async () => {
     await write('/Notes/Mine.md', 'mine')

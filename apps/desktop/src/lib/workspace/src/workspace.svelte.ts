@@ -866,10 +866,7 @@ class Workspace {
   private async readSitting() {
     if (!isNative) {
       try {
-        if (await seed()) {
-          ;(await import('./first-visit.svelte')).firstVisit.seeded()
-          await services().beginSetup(account.signedIn)
-        }
+        if (await seed(() => services().beginSetup())) (await import('./first-visit.svelte')).firstVisit.seeded()
       } catch (error) {
         log('warn', `first visit: nothing seeded - ${String(error)}`)
       }

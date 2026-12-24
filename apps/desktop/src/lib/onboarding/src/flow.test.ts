@@ -18,7 +18,7 @@ import {
   typedName,
   worksAlone,
 } from './flow'
-import { keptProgress } from './kept'
+import { progressIn } from './kept'
 
 const answers = (change: Partial<Answers> = {}): Answers => ({
   browser: null,
@@ -161,42 +161,11 @@ describe('the lists', () => {
     expect(typedName('  netscape navigator ')).toBe('Netscape Navigator')
   })
 })
-describe('what the setup keeps', () => {
-  test('reads a step, its answers and the way there back', () => {
-    expect(
-      keptProgress({
-        step: 'notes',
-        answers: { browser: 'safari', notes: null, code: 'no' },
-        trail: ['appearance', 'heard', 'browser', 'notes'],
-        signedIn: true,
-      }),
-    ).toEqual({
-      step: 'notes',
-      answers: { browser: 'safari', notes: null, code: 'no' },
-      trail: ['appearance', 'heard', 'browser', 'notes'],
-      signedIn: true,
-    })
-  })
-  test('lays every earlier step behind a step kept without its way there', () => {
-    expect(keptProgress({ step: 'heard', answers: {} })).toMatchObject({
-      trail: ['account', 'appearance', 'heard'],
-      signedIn: false,
-    })
-    expect(keptProgress({ step: 'heard', trail: ['account', 'nowhere', 'notes'] })).toMatchObject({
-      trail: ['account', 'appearance', 'heard'],
-    })
-  })
-  test('shows nothing to people who never started it', () => {
-    expect(keptProgress('done')).toBe('done')
-    expect(keptProgress(null)).toBeNull()
-    expect(keptProgress({ step: 'nowhere' })).toBeNull()
-  })
-  test('drops answers it cannot read', () => {
-    expect(keptProgress({ step: 'ai', answers: { browser: 4, code: 'maybe' } })).toMatchObject({
-      step: 'ai',
-      answers: { browser: null, notes: null, code: null },
-    })
-  })
+test('of a kept setup, the steps and answers that can be read are taken, and nothing where there is no step', () => {
+  expect(
+    progressIn({ trail: ['account', 'nowhere', 'ai'], answers: { browser: 4, notes: 'bear', code: 'maybe' } }),
+  ).toEqual({ trail: ['account', 'ai'], answers: { browser: null, notes: 'bear', code: null }, signedIn: false })
+  for (const none of ['done', null, { trail: ['nowhere'] }]) expect(progressIn(none)).toBeNull()
 })
 describe('the first screen of a phone app (#2286)', () => {
   test('is the log in for the apps that hold one part of Orden, and the notice for the whole Orden', () => {
