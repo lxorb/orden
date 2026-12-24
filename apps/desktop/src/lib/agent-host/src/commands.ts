@@ -14,6 +14,7 @@ import {
   readersOwn,
   type Call,
   done,
+  inTime,
   maybe,
   need,
   needScope,
@@ -162,6 +163,7 @@ export async function runCommand(call: Call): Promise<AgentAnswer> {
   await permitted(on, category, found.label)
   sameFront(front, id)
   await keptOut(call, id, scopes ?? [])
+  inTime(call, `${id} ran`)
   if (path === null) {
     found.run(undefined, agentReach(call))
     return done({ id, label: found.label })
