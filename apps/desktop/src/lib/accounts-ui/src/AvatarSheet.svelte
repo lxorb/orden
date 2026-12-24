@@ -2,8 +2,8 @@
   import { dropOver, message } from '../../ui-kit/src/api'
   import { onMount } from 'svelte'
   import { type CropBox, Cropper, middleBox, MOST_ZOOM, Sheet, zoomedBox, zoomOf } from '../../ui-controls/src/api'
-  import { faceMaking } from '../../accounts/src/api'
-  import { wearFace } from '../../accounts/src/api'
+  import { InOrder } from '../../platform/src/api'
+  import { faceMaking, wearFace } from '../../accounts/src/api'
 
   const {
     source,
@@ -14,6 +14,7 @@
   } = $props()
   const EMPTY = { width: 1, height: 1 }
   const MIDDLE = { x: 0.5, y: 0.5 }
+  const pictures = new InOrder()
   let made: Awaited<ReturnType<typeof faceMaking>> | null = null
   let bitmap = $state<ImageBitmap | null>(null)
   let turns = $state(0)
@@ -27,10 +28,15 @@
   const size = $derived(picture ?? EMPTY)
   const zoom = $derived(zoomOf(box, size))
   async function take(file: Blob) {
+    const newest = pictures.ask()
     wrong = null
     try {
       made ??= await faceMaking()
       const decoded = await made.decode(file)
+      if (!newest()) {
+        decoded.close()
+        return
+      }
       stopCamera()
       bitmap?.close()
       bitmap = decoded
@@ -38,7 +44,7 @@
       picture = made.prepared(decoded, 0)
       box = middleBox(picture, 1)
     } catch (error) {
-      wrong = message(error, 'that picture could not be opened')
+      if (newest()) wrong = message(error, 'that picture could not be opened')
     }
   }
   function turn() {
@@ -102,6 +108,7 @@
     if ('file' in source) void take(source.file)
     else stopCamera = openCamera()
     return () => {
+      pictures.past()
       stopCamera()
       bitmap?.close()
     }
