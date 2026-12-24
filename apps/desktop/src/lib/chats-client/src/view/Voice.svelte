@@ -2,7 +2,7 @@
   import { elapsed } from '../../../platform/src/api'
   import type { FileRef } from '@orden/chats'
   import { WAVE_BARS } from '@orden/chats/limits'
-  import { message as errorWords } from '../../../ui-kit/src/api'
+  import { drags, type Grip, message as errorWords } from '../../../ui-kit/src/api'
   import { barsIn, coarse, heardShare, seekAt, steppedTo } from './media'
   import { Glyph } from '../../../chat-kit/src/api'
   import { fileUrl } from './urls.svelte'
@@ -18,7 +18,6 @@
   let heard = $state.raw<{ words: string } | { failed: string } | null>(null)
   let hearing = $state(false)
   let dragging = $state(false)
-  let bars = $state<HTMLElement>()
   const seconds = $derived(length > 0 ? length : (file.seconds ?? 0))
   let wide = $state(0)
   const wave = $derived(
@@ -35,27 +34,27 @@
     if (audio) audio.currentTime = to
     at = to
   }
-  function seek(event: PointerEvent) {
-    if (!bars) return
-    const box = bars.getBoundingClientRect()
-    jump(seekAt(event.clientX, box.left, box.width) * seconds)
-  }
-  function drag(event: PointerEvent) {
-    const node = bars
-    if (event.button !== 0 || !node) return
-    node.setPointerCapture(event.pointerId)
-    dragging = true
-    seek(event)
-    const move = (one: PointerEvent) => seek(one)
-    node.addEventListener('pointermove', move)
-    node.addEventListener(
-      'lostpointercapture',
-      () => {
+  const seeks: Grip = {
+    lift(down, bars) {
+      const was = at
+      const move = ({ clientX }: PointerEvent) => {
+        const box = bars.getBoundingClientRect()
+        jump(seekAt(clientX, box.left, box.width) * seconds)
+      }
+      const drop = () => {
         dragging = false
-        node.removeEventListener('pointermove', move)
-      },
-      { once: true },
-    )
+      }
+      dragging = true
+      move(down)
+      return {
+        move,
+        drop,
+        undone() {
+          jump(was)
+          drop()
+        },
+      }
+    },
   }
   function step() {
     rate = RATES[(RATES.indexOf(rate) + 1) % RATES.length] ?? 1
@@ -84,7 +83,6 @@
   </button>
   <div
     class="bars"
-    bind:this={bars}
     bind:clientWidth={wide}
     role="slider"
     tabindex="0"
@@ -93,7 +91,7 @@
     aria-valuemax={Math.round(seconds)}
     aria-valuenow={Math.round(at)}
     aria-valuetext={elapsed(at)}
-    onpointerdown={drag}
+    use:drags={seeks}
     onkeydown={(event) => {
       const to = steppedTo(at, seconds, event.key)
       if (to === null) return
