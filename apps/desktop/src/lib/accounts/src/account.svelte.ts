@@ -16,7 +16,6 @@ import {
   keep,
   amend,
   localDate,
-  parsed,
   stored,
   storedText,
   waited,
@@ -157,6 +156,7 @@ class Holder {
   }
   private keepHeld(held: Held | null) {
     this.held = held
+    if (!this.holdsSession) return
     amend(LAST_KNOWN, () => held ?? undefined)
     for (const key of [CHAT_SPACES, ...BEFORE_KNOWN]) forget(key)
   }
@@ -265,28 +265,29 @@ class Holder {
     this.mayLeave = ask
   }
   private following = false
-  private hearing: string | null = null
   private followElsewhere() {
     if (this.following) return
     this.following = true
-    heardElsewhere([STORAGE_KEY], () => void this.heardSession())
+    heardElsewhere([STORAGE_KEY], () => this.goWithDevice())
     if (typeof window !== 'undefined') window.addEventListener('online', () => this.backOnline())
   }
   private backOnline() {
     if (this.owesEngine && !this.restoring && this.token) this.askAgain(this.token, 0)
   }
-  private async heardSession() {
-    const stored = storedText(STORAGE_KEY)
-    if (!stored || stored === this.token || stored === this.hearing) return
-    this.hearing = stored
-    try {
-      const who = await api.me(stored).catch(() => null)
-      if (storedText(STORAGE_KEY) !== stored || this.token === stored) return
-      if (who?.user || who?.guest) await this.arrive(stored, who, { heard: true })
-      if (who?.user && this.token === stored) await this.follow(stored, who.user.id)
-    } finally {
-      if (this.hearing === stored) this.hearing = null
-    }
+  private goWithDevice() {
+    const saved = storedText(STORAGE_KEY)
+    if (saved === this.token) return
+    this.became.reread()
+    this.leaveFor(saved, saved && heldIn(stored(LAST_KNOWN), saved)?.who)
+    if (!saved) return
+    this.holder = null
+    this.visitor = null
+    this.wishes = []
+    this.lastChange = Promise.resolve()
+    this.letGoOfSettling()
+    this.settling = false
+    this.entered()
+    unawaited(this.lookForSession())
   }
   async restore() {
     this.followElsewhere()
@@ -304,7 +305,7 @@ class Holder {
       this.heardNoAccount()
       return
     }
-    this.held = heldIn(parsed(storedText(LAST_KNOWN)), saved)
+    this.held = heldIn(stored(LAST_KNOWN), saved)
     this.token = saved
     this.lookedFor()
     for (const pause of [0, ...TRIES]) {
@@ -329,7 +330,9 @@ class Holder {
     } catch (error) {
       if (!rejected(error)) return false
       if (await locksWork()) await locks()?.request(JOINING, () => undefined)
-      if (this.token === token) this.forget('expired')
+      if (this.token !== token) return true
+      if (this.holdsSession) this.forget('expired')
+      else this.goWithDevice()
       return true
     }
     await this.loadSpaces().catch(() => undefined)
@@ -414,34 +417,37 @@ class Holder {
     const who = (await api.me(token).catch(() => null))?.user
     return who?.id === user.id ? who : user
   }
-  private leaveFor(token: string, next: string | null) {
-    if (!this.token || this.token === token) return
+  private leaveFor(token: string | null, next: string | null | undefined) {
     const { who } = this
-    if (who === null || this.ownerNow(who) !== next) this.forget('expired')
+    if (!this.token || this.token === token || (who !== null && this.ownerNow(who) === next)) return
+    this.forget(who !== null && this.isGone(who) ? 'deleted' : 'expired')
   }
-  async arrive(
-    token: string,
-    { user, guest }: SignedIn,
-    { heard = false, staying = false, was }: { heard?: boolean; staying?: boolean; was?: string | undefined } = {},
-  ) {
-    if (user) user = await this.whole(token, user)
-    if (heard) this.became.reread()
-    else if (user) {
-      const { id } = user
-      this.became.change((names) => ({ ...without(names, id), ...(was ? { [was]: id } : {}) }))
-    }
-    if (was) keep(GUEST_WAS, was.slice(GUEST.length))
-    this.leaveFor(token, user?.id ?? (guest ? guestId(guest) : null))
+  private entered() {
     this.resend.stop()
-    if (user && !heard) this.holdSettling(user.id)
-    if (user) this.settling = true
-    this.signedInAs(token, { user, guest })
-    keep(STORAGE_KEY, token)
-    this.staying = staying
     this.open = false
     this.step = 'email'
     this.email = ''
     arriving.begin()
+  }
+  async arrive(
+    token: string,
+    { user, guest }: SignedIn,
+    { staying = false, was }: { staying?: boolean; was?: string | undefined } = {},
+  ) {
+    if (user) user = await this.whole(token, user)
+    if (user) {
+      const { id } = user
+      this.became.change((names) => ({ ...without(names, id), ...(was ? { [was]: id } : {}) }))
+      if (was) keep(GUEST_WAS, was.slice(GUEST.length))
+    }
+    this.leaveFor(token, user?.id ?? (guest ? guestId(guest) : null))
+    if (user) this.holdSettling(user.id)
+    if (user) this.settling = true
+    this.signedInAs(token, { user, guest })
+    amend(LAST_KNOWN, () => this.held ?? undefined)
+    keep(STORAGE_KEY, token)
+    this.staying = staying
+    this.entered()
     this.askLater(token)
     await this.loadSpaces().catch(() => undefined)
   }
@@ -524,7 +530,7 @@ class Holder {
     this.lockedSpaces = listed.locked ?? []
     this.listed = true
     const chats = listed.spaces.filter((one) => one.chats === true).map((one) => one.id)
-    if (this.held && this.holdsSession) this.keepHeld({ ...this.held, chats })
+    if (this.held) this.keepHeld({ ...this.held, chats })
     const sharing = portOf('sharing.spaces')
     if (sharing.ok) await sharing.value.listed(() => signIn.stands())
     if (!signIn.stands()) return
