@@ -838,9 +838,9 @@ mod tests {
             let elsewhere = || json!(["C:/elsewhere/orden.exe", "mcp"]);
             let start =
                 |with: Value| orden_base::paths::put(&kept, with.to_string()).expect("kept");
-            let on = || enroll::enroll(&program, tool, dir.path(), &orden, Some(&home));
-            let off = || enroll::unenroll(&program, tool, dir.path(), &orden, Some(&home));
-            let carry = || enroll::carry_over(&program, tool, dir.path(), &orden, Some(&home));
+            let (folder, orden) = (dir.path().to_path_buf(), orden.clone());
+            let entry = enroll::Entry { program, tool, folder, orden, home: Some(home.clone()) };
+            let (on, off) = (|| entry.enroll(), || entry.unenroll());
             let holds = |want: Value| assert_eq!(servers(), want, "{tool:?}");
             std::fs::remove_file(&kept).ok();
             on();
@@ -855,7 +855,7 @@ mod tests {
             holds(theirs);
             let aside = json!({ "other": ours() });
             start(aside.clone());
-            carry();
+            entry.carry_over();
             holds(aside);
             on();
             holds(json!({ "other": ours(), "orden": ours() }));

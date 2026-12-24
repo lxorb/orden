@@ -1,6 +1,5 @@
-use std::ffi::OsString;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 
 use serde::{Deserialize, Serialize};
 use tauri::AppHandle;
@@ -37,44 +36,6 @@ fn offered(app: &AppHandle) -> bool {
             && orden_placement::placement::away().is_none()
             && !orden_system::app_place::app_stuck())
 }
-fn get_args(name: &str) -> Vec<OsString> {
-    ["mcp", "get", name].map(OsString::from).to_vec()
-}
-fn add_args(tool: Tool, orden: &Path) -> Vec<OsString> {
-    let mut args: Vec<OsString> = match tool {
-        Tool::ClaudeCode | Tool::Gemini => vec!["mcp", "add", "--scope", "user", NAME, "--"],
-        Tool::Codex => vec!["mcp", "add", NAME, "--"],
-    }
-    .into_iter()
-    .map(OsString::from)
-    .collect();
-    args.extend([orden.as_os_str().to_owned(), OsString::from("mcp")]);
-    args
-}
-fn remove_args(tool: Tool, name: &str) -> Vec<OsString> {
-    match tool {
-        Tool::ClaudeCode | Tool::Gemini => vec!["mcp", "remove", "--scope", "user", name],
-        Tool::Codex => vec!["mcp", "remove", name],
-    }
-    .into_iter()
-    .map(OsString::from)
-    .collect()
-}
-fn homed(program: &Program, args: &[OsString], folder: &Path, home: Option<&Path>) -> Command {
-    let mut command = super::command(program, args, folder, None);
-    if let Some(home) = home {
-        command
-            .env("HOME", home)
-            .env("USERPROFILE", home)
-            .env("CLAUDE_CONFIG_DIR", home.join(".claude"))
-            .env("CODEX_HOME", home.join(".codex"));
-    }
-    command
-}
-fn entry(program: &Program, name: &str, folder: &Path, home: Option<&Path>) -> Option<String> {
-    let said = run_to_end(homed(program, &get_args(name), folder, home), TELLING).ok()?;
-    (said.ended.code == Some(0)).then_some(said.out)
-}
 #[derive(Debug, PartialEq, Eq)]
 enum Held {
     None,
@@ -82,54 +43,75 @@ enum Held {
     Older,
     Theirs,
 }
-fn held(program: &Program, name: &str, folder: &Path, orden: &Path, home: Option<&Path>) -> Held {
-    match entry(program, name, folder, home) {
-        None => Held::None,
-        Some(said) if said.contains(orden.to_string_lossy().as_ref()) => Held::Ours,
-        Some(said)
-            if crate::mcp::program::command_in(&said)
-                .is_some_and(|command| crate::mcp::program::older_copy(command, orden)) =>
-        {
-            Held::Older
-        }
-        Some(_) => Held::Theirs,
-    }
+pub struct Entry {
+    pub program: Program,
+    pub tool: Tool,
+    pub folder: PathBuf,
+    pub orden: PathBuf,
+    pub home: Option<PathBuf>,
 }
-fn remove(program: &Program, tool: Tool, name: &str, folder: &Path, home: Option<&Path>) {
-    let _ = run_to_end(homed(program, &remove_args(tool, name), folder, home), TELLING);
-}
-fn add(program: &Program, tool: Tool, folder: &Path, orden: &Path, home: Option<&Path>) {
-    let _ = run_to_end(homed(program, &add_args(tool, orden), folder, home), TELLING);
-}
-pub fn carry_over(program: &Program, tool: Tool, folder: &Path, orden: &Path, home: Option<&Path>) {
-    if held(program, NAME, folder, orden, home) == Held::Older {
-        remove(program, tool, NAME, folder, home);
-        add(program, tool, folder, orden, home);
-    }
-}
-pub fn enroll(program: &Program, tool: Tool, folder: &Path, orden: &Path, home: Option<&Path>) {
-    carry_over(program, tool, folder, orden, home);
-    if entry(program, NAME, folder, home).is_none() {
-        add(program, tool, folder, orden, home);
-    }
-}
-pub fn unenroll(program: &Program, tool: Tool, folder: &Path, orden: &Path, home: Option<&Path>) {
-    if matches!(held(program, NAME, folder, orden, home), Held::Ours | Held::Older) {
-        remove(program, tool, NAME, folder, home);
-    }
-}
-fn each(app: &AppHandle, act: fn(&Program, Tool, &Path, &Path, Option<&Path>)) {
-    let Ok(folder) = super::workroom(app) else {
-        return;
+fn args<'a>(tool: Tool, what: &'a str, rest: &[&'a OsStr]) -> Vec<&'a OsStr> {
+    let own = match (what, tool) {
+        ("get", _) | (_, Tool::Codex) => vec!["mcp", what, NAME],
+        _ => vec!["mcp", what, "--scope", "user", NAME],
     };
-    let Ok(orden) = crate::mcp::program::program() else {
+    own.into_iter().map(OsStr::new).chain(rest.iter().copied()).collect()
+}
+impl Entry {
+    fn mcp(&self, what: &str, rest: &[&OsStr]) -> Option<String> {
+        let args = args(self.tool, what, rest);
+        let mut command = super::command(&self.program, &args, &self.folder, None);
+        if let Some(home) = &self.home {
+            command
+                .env("HOME", home)
+                .env("USERPROFILE", home)
+                .env("CLAUDE_CONFIG_DIR", home.join(".claude"))
+                .env("CODEX_HOME", home.join(".codex"));
+        }
+        let said = run_to_end(command, TELLING).ok()?;
+        (said.ended.code == Some(0)).then_some(said.out)
+    }
+    fn held(&self) -> Held {
+        let Some(said) = self.mcp("get", &[]) else {
+            return Held::None;
+        };
+        let older = |command| crate::mcp::program::older_copy(command, &self.orden);
+        match crate::mcp::program::command_in(&said) {
+            _ if said.contains(self.orden.to_string_lossy().as_ref()) => Held::Ours,
+            Some(command) if older(command) => Held::Older,
+            _ => Held::Theirs,
+        }
+    }
+    fn add(&self) {
+        self.mcp("add", &[OsStr::new("--"), self.orden.as_os_str(), OsStr::new("mcp")]);
+    }
+    pub fn carry_over(&self) {
+        if self.held() == Held::Older {
+            self.mcp("remove", &[]);
+            self.add();
+        }
+    }
+    pub fn enroll(&self) {
+        self.carry_over();
+        if self.held() == Held::None {
+            self.add();
+        }
+    }
+    pub fn unenroll(&self) {
+        if matches!(self.held(), Held::Ours | Held::Older) {
+            self.mcp("remove", &[]);
+        }
+    }
+}
+fn each(app: &AppHandle, act: fn(&Entry)) {
+    let (Ok(folder), Ok(orden)) = (super::workroom(app), crate::mcp::program::program()) else {
         return;
     };
     orden_base::lane::aside(move || {
-        let home = test_home();
         for tool in [Tool::ClaudeCode, Tool::Codex] {
-            if let Some(found) = tool.find() {
-                act(&found, tool, &folder, &orden, home.as_deref());
+            if let Some(program) = tool.find() {
+                let (folder, orden) = (folder.clone(), orden.clone());
+                act(&Entry { program, tool, folder, orden, home: test_home() });
             }
         }
     });
@@ -138,7 +120,7 @@ pub fn keep_enrolled(app: &AppHandle) {
     let app = app.clone();
     orden_base::lane::aside(move || {
         if offered(&app) {
-            each(&app, if is_on(&app) { enroll } else { carry_over });
+            each(&app, if is_on(&app) { Entry::enroll } else { Entry::carry_over });
         }
     });
 }
@@ -156,7 +138,7 @@ pub fn turned(app: &AppHandle, on: bool) -> Result<(), String> {
         Ok(())
     })?;
     if offered(app) {
-        each(app, if on { enroll } else { unenroll });
+        each(app, if on { Entry::enroll } else { Entry::unenroll });
     }
     Ok(())
 }
@@ -166,18 +148,17 @@ mod tests {
 
     #[test]
     fn each_program_is_added_the_way_it_adds_a_server_itself() {
-        let orden = Path::new("C:/Orden/orden.exe");
-        let line = |args: Vec<OsString>| {
-            args.iter().map(|one| one.to_string_lossy().into_owned()).collect::<Vec<_>>().join(" ")
-        };
-        assert_eq!(
-            line(add_args(Tool::ClaudeCode, orden)),
-            "mcp add --scope user orden -- C:/Orden/orden.exe mcp"
-        );
-        assert_eq!(line(add_args(Tool::Codex, orden)), "mcp add orden -- C:/Orden/orden.exe mcp");
-        assert_eq!(line(remove_args(Tool::ClaudeCode, NAME)), "mcp remove --scope user orden");
-        assert_eq!(line(remove_args(Tool::Codex, NAME)), "mcp remove orden");
-        assert_eq!(line(get_args(NAME)), "mcp get orden");
+        for (tool, what, rest, line) in [
+            (Tool::ClaudeCode, "add", &["--", "x"][..], "mcp add --scope user orden -- x"),
+            (Tool::Codex, "add", &["--", "x"], "mcp add orden -- x"),
+            (Tool::ClaudeCode, "remove", &[], "mcp remove --scope user orden"),
+            (Tool::Codex, "remove", &[], "mcp remove orden"),
+            (Tool::ClaudeCode, "get", &[], "mcp get orden"),
+            (Tool::Codex, "get", &[], "mcp get orden"),
+        ] {
+            let rest: Vec<&OsStr> = rest.iter().map(OsStr::new).collect();
+            assert_eq!(args(tool, what, &rest).join(OsStr::new(" ")), OsStr::new(line));
+        }
     }
     #[test]
     fn the_switch_is_on_unless_turned_off_or_not_known_to_be_on() {
