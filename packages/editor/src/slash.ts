@@ -12,8 +12,10 @@ export interface SlashBlock {
   markdown?: string
   ready?: (view: EditorView) => boolean
 }
-let loadRows: () => Promise<() => SlashBlock[]> = () => Promise.resolve(() => [])
+let rows: (() => SlashBlock[]) | null = null
+let loadRows = (): Promise<() => SlashBlock[]> => Promise.resolve(() => [])
 export function setBlocks(next: typeof loadRows) {
+  rows = null
   loadRows = next
 }
 export type ListScrollbar = (list: HTMLElement, host: HTMLElement) => () => void
@@ -34,12 +36,18 @@ const insert = (block: SlashBlock) => (view: EditorView, _completion: Completion
   })
   block.run(view)
 }
-export async function slashCompletions(context: CompletionContext): Promise<CompletionResult | null> {
+export function slashCompletions(
+  context: CompletionContext,
+): CompletionResult | Promise<CompletionResult | null> | null {
   const view = context.view
   const line = context.state.doc.lineAt(context.pos)
   const typed = SLASH_TYPED.exec(line.text.slice(0, context.pos - line.from))
   if (!typed || inCode(context.state, context.pos, -1)) return null
-  const rows = await loadRows()
+  if (!rows)
+    return loadRows().then((loaded) => {
+      rows = loaded
+      return slashCompletions(context)
+    })
   const blocks = rows().filter((block) => !view || !block.ready || block.ready(view))
   if (!blocks.length) return null
   const groups = [...new Set(blocks.flatMap((block) => (block.group ? [block.group] : [])))]
@@ -57,6 +65,5 @@ export async function slashCompletions(context: CompletionContext): Promise<Comp
       shapes.set(option, block.icon ?? null)
       return option
     }),
-    validFor: /^[\w-]*$/,
   }
 }

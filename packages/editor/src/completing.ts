@@ -2,9 +2,10 @@ import {
   autocompletion,
   closeBrackets,
   closeBracketsKeymap,
-  closeCompletion,
   type Completion,
+  CompletionContext,
   completionKeymap,
+  type CompletionResult,
   completionStatus,
   currentCompletions,
 } from '@codemirror/autocomplete'
@@ -16,21 +17,45 @@ import { once } from './once'
 import { isSlash, listScrollbar, SLASH_TYPED, slashCompletions, slashShape } from './slash'
 import { snippetCompletions } from './snippets'
 import { tagCompletions } from './tags'
-import { wikilinkCompletions } from './wikilink/complete'
+import { type NoteRow, wikilinkCompletions } from './wikilink/complete'
 
 const PROSE_PAIRS = Prec.lowest(
   EditorState.languageData.of(() => [{ closeBrackets: { brackets: ['(', '[', '{', '"'] } }]),
 )
-const popupKeys = [
-  ...completionKeymap.filter(({ key }) => key !== 'Ctrl-Space' && key !== 'Escape'),
-  {
-    key: 'Escape',
+const SOURCES = [slashCompletions, emojiCompletions, snippetCompletions, wikilinkCompletions, tagCompletions]
+function together(found: readonly Found[]): Found {
+  const first = found.reduce((least, one) => (one && (!least || one.from < least.from) ? one : least), null)
+  return first ? { ...first, options: found.flatMap((one) => (one?.from === first.from ? one.options : [])) } : null
+}
+const rowKey = (row: Completion | NoteRow) => [row.label, row.detail, 'path' in row && row.path].join('\n')
+type Found = CompletionResult | null
+const isHere = (found: readonly (Found | Promise<Found>)[]): found is readonly Found[] =>
+  !found.some((one) => one instanceof Promise)
+function offered(context: CompletionContext): Found | Promise<Found> {
+  const found = SOURCES.map((source) => source(context))
+  const live = (all: readonly Found[]): Found => {
+    const result = together(all)
+    return result && { ...result, update }
+  }
+  return isHere(found) ? live(found) : Promise.all(found.map((one) => Promise.resolve(one))).then(live)
+  function update(was: CompletionResult, from: number, _to: number, { state, pos }: CompletionContext) {
+    const now = offered(new CompletionContext(state, pos, context.explicit, context.view))
+    if (now instanceof Promise) return null
+    const known = new Map(was.options.map((row) => [rowKey(row), row]))
+    return now ? { ...now, options: now.options.map((row) => known.get(rowKey(row)) ?? row) } : { from, options: [] }
+  }
+}
+const onScreen = (view: EditorView) => view.dom.querySelector('.cm-tooltip-autocomplete') !== null
+const popupKeys = completionKeymap
+  .filter(({ key }) => key !== 'Ctrl-Space')
+  .map((binding) => ({
+    ...binding,
     run: (view: EditorView) => {
-      const shown = shownList(view.state)
-      return closeCompletion(view) && shown
+      const shown = onScreen(view)
+      const done = binding.run?.(view) ?? false
+      return shown ? done || completionStatus(view.state) === 'pending' : done && binding.key !== 'Escape'
     },
-  },
-]
+  }))
 function iconOf(completion: Completion): Node | null {
   const shape = slashShape(completion)
   if (shape === undefined) return null
@@ -86,7 +111,7 @@ const listBar = ViewPlugin.fromClass(
 )
 export const completing = once((pairs: boolean): Extension => [
   autocompletion({
-    override: [slashCompletions, emojiCompletions, snippetCompletions, wikilinkCompletions, tagCompletions],
+    override: [offered],
     icons: false,
     defaultKeymap: false,
     addToOptions: [{ render: iconOf, position: 20 }],

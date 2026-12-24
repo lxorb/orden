@@ -88,8 +88,11 @@ function folderOf(path: string): string | undefined {
   const at = path.lastIndexOf('/')
   return at === -1 ? undefined : path.slice(0, at)
 }
-function rowsFor(index: NoteIndex, note: NoteRef, needle: string): Completion[] {
-  const rows: Completion[] = []
+export interface NoteRow extends Completion {
+  path: string
+}
+function rowsFor(index: NoteIndex, note: NoteRef, needle: string): NoteRow[] {
+  const rows: NoteRow[] = []
   const folder = folderOf(note.path)
   const archived = note.archived === true
   const detail = archived ? 'Archived' : folder
@@ -98,6 +101,7 @@ function rowsFor(index: NoteIndex, note: NoteRef, needle: string): Completion[] 
     const shown = shownNote(note)
     rows.push({
       label,
+      path: note.path,
       ...(shown === label ? {} : { displayLabel: shown }),
       ...(detail === undefined ? {} : { detail }),
       apply: insert(about(index, note)),
@@ -109,6 +113,7 @@ function rowsFor(index: NoteIndex, note: NoteRef, needle: string): Completion[] 
     if (archived ? foldName(alias) !== needle : needle && !foldName(alias).includes(needle)) continue
     rows.push({
       label: alias,
+      path: note.path,
       detail: shownNote(note),
       apply: insert(
         resolveNote(index, alias)?.path === note.path
@@ -120,9 +125,9 @@ function rowsFor(index: NoteIndex, note: NoteRef, needle: string): Completion[] 
   }
   return rows
 }
-function noteOptions(index: NoteIndex, typed: string): { rows: Completion[]; all: boolean } {
+function noteOptions(index: NoteIndex, typed: string): NoteRow[] {
   const needle = foldName(typed.trim())
-  const rows: Completion[] = []
+  const rows: NoteRow[] = []
   for (const note of index.notes) {
     rows.push(...rowsFor(index, note, needle))
     if (!needle && rows.length > MOST_SHOWN) break
@@ -222,15 +227,16 @@ const name =
       })
       .catch(() => undefined)
   }
-function spaceHeadings(index: NoteIndex, typed: string): { rows: Completion[]; all: boolean } {
+function spaceHeadings(index: NoteIndex, typed: string): NoteRow[] {
   const needle = foldName(typed.trim())
-  const rows: Completion[] = []
+  const rows: NoteRow[] = []
   for (const note of index.notes) {
     if (note.archived) continue
     for (const heading of note.headings) {
       if (!fuzzy(heading, needle)) continue
       rows.push({
         ...headingLabel(heading),
+        path: note.path,
         detail: shownNote(note),
         apply: insert({ ...about(index, note), fragment: heading }),
         type: 'keyword',
@@ -240,14 +246,15 @@ function spaceHeadings(index: NoteIndex, typed: string): { rows: Completion[]; a
   }
   return bestShown(rows, needle, MOST_SHOWN)
 }
-function namedBlocks(index: NoteIndex, needle: string): Completion[] {
-  const rows: Completion[] = []
+function namedBlocks(index: NoteIndex, needle: string): NoteRow[] {
+  const rows: NoteRow[] = []
   for (const note of index.notes) {
     if (note.archived) continue
     for (const id of note.blocks) {
       if (!fuzzy(id, needle)) continue
       rows.push({
         label: `^${id}`,
+        path: note.path,
         detail: shownNote(note),
         apply: insert({ ...about(index, note), fragment: `^${id}` }),
         type: 'property',
@@ -277,13 +284,13 @@ function foundBlock(index: NoteIndex, block: SpaceBlock, heading: string | null)
     type: 'property',
   }
 }
-async function spaceBlocks(index: NoteIndex, typed: string): Promise<{ rows: Completion[]; all: boolean }> {
-  const needle = foldName(typed.trim())
-  const ids = bestShown(namedBlocks(index, needle), needle, MOST_SHOWN)
-  const rows = ids.rows
+async function foundBlocks(
+  index: NoteIndex,
+  ids: readonly Completion[],
+  found: readonly SpaceBlock[],
+): Promise<Completion[]> {
+  const rows = [...ids]
   const named = new Set(rows.map((row) => row.label))
-  if (!index.searchBlocks || needle.length < LEAST_SEARCHED) return ids
-  const found = await index.searchBlocks(needle, MOST_SHOWN).catch(() => [])
   for (const block of found) {
     if (!block.text.trim()) continue
     if (block.path === index.path) continue
@@ -291,8 +298,10 @@ async function spaceBlocks(index: NoteIndex, typed: string): Promise<{ rows: Com
     rows.push(foundBlock(index, block, await foundHeading(index, block)))
     if (rows.length >= MOST_SHOWN) break
   }
-  return { rows, all: false }
+  return rows
 }
+const offer = (from: number, options: Completion[]): CompletionResult | null =>
+  options.length ? { from, options } : null
 export function wikilinkCompletions(
   context: CompletionContext,
 ): CompletionResult | Promise<CompletionResult | null> | null {
@@ -302,21 +311,20 @@ export function wikilinkCompletions(
   const inner = typed.text.slice(2)
   const hash = inner.indexOf('#')
   const across = typed.from + 2 + MARKER
-  if (inner.startsWith('##')) {
-    const { rows: options, all } = spaceHeadings(index, inner.slice(MARKER))
-    if (!options.length) return null
-    return { from: across, options, ...(all ? { validFor: /^[^[\]\n#|^]*$/ } : {}) }
-  }
+  if (inner.startsWith('##')) return offer(across, spaceHeadings(index, inner.slice(MARKER)))
   if (inner.startsWith('^^')) {
-    return spaceBlocks(index, inner.slice(MARKER)).then(({ rows: options, all }) =>
-      options.length ? { from: across, options, ...(all ? { validFor: /^[^[\]\n#|^]*$/ } : {}) } : null,
-    )
+    const needle = foldName(inner.slice(MARKER).trim())
+    const ids = bestShown(namedBlocks(index, needle), needle, MOST_SHOWN)
+    if (!index.searchBlocks || needle.length < LEAST_SEARCHED) return offer(across, ids)
+    return index
+      .searchBlocks(needle, MOST_SHOWN)
+      .catch(() => [])
+      .then((found) => foundBlocks(index, ids, found))
+      .then((options) => offer(across, options))
   }
   if (hash === -1) {
-    const { rows: options, all } = noteOptions(index, inner)
-    if (!options.length) return null
-    if (inner.includes('/')) return { from: typed.from + 2, options, filter: false }
-    return { from: typed.from + 2, options, ...(all ? { validFor: /^[^[\]\n#|]*$/ } : {}) }
+    const found = offer(typed.from + 2, noteOptions(index, inner))
+    return found && inner.includes('/') ? { ...found, filter: false } : found
   }
   const named = inner.slice(0, hash).trim()
   const note = named ? resolveNote(index, named) : (index.notes.find((one) => one.path === index.path) ?? null)
@@ -329,11 +337,9 @@ export function wikilinkCompletions(
     from: index.path,
     file: nameFor(index, note),
   }
-  if (!after.startsWith('^')) {
-    const options = headingOptions(target, note, after)
-    return options.length ? { from, options, validFor: /^[^[\]\n|^]*$/ } : null
-  }
-  return blockOptions(index, target, note, after.slice(1)).then((options) =>
-    options.length ? { from: from + 1, options, validFor: /^[^[\]\n|^]*$/ } : null,
-  )
+  if (!after.startsWith('^')) return offer(from, headingOptions(target, note, after))
+  return blockOptions(index, target, note, after.slice(1)).then((options) => {
+    const found = offer(from + 1, options)
+    return found && options.length < MOST_SHOWN ? { ...found, validFor: /^[^[\]\n|^]*$/ } : found
+  })
 }

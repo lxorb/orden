@@ -10,7 +10,6 @@ const NAME = TAG_NAME
 const TYPED = new RegExp(String.raw`(?:^|[\s(])#(${NAME})?$`, 'u')
 const VALUE = new RegExp(String.raw`(?:^|[\s,[])(${NAME})?$`, 'u')
 const TAIL = new RegExp(String.raw`(${NAME})?$`, 'u')
-const STILL_A_NAME = new RegExp(String.raw`^${NAME}$`, 'u')
 const TAGLESS = new Set([...NOT_PROSE, 'PercentComment'])
 const KEY = /^tags?:/i
 const ITEM = /^\s*-\s/
@@ -26,7 +25,7 @@ function inFrontMatterTags(context: CompletionContext): boolean {
   }
   return false
 }
-function rowsFor(tags: readonly SpaceTag[], needle: string): { rows: Completion[]; all: boolean } {
+function rowsFor(tags: readonly SpaceTag[], needle: string): Completion[] {
   const rows: Completion[] = []
   for (const { tag, notes } of tags) {
     if (!fuzzy(tag, needle)) continue
@@ -46,7 +45,6 @@ export function tagCompletions(context: CompletionContext): CompletionResult | n
   const from = context.pos - name.length
   const line = context.state.doc.lineAt(context.pos)
   if (!front && !name && line.text.slice(0, from - 1 - line.from).trim() === '') return null
-  const { rows, all } = rowsFor(tags, name.toLowerCase())
-  if (!rows.length) return null
-  return { from, options: rows, ...(all ? { validFor: STILL_A_NAME } : {}) }
+  const options = rowsFor(tags, name.toLowerCase())
+  return options.length ? { from, options } : null
 }
