@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import {
   api,
   account,
@@ -9,6 +10,7 @@ import {
 import { message } from '../../ui-kit/src/api'
 
 export const NOT_PUBLISHED = 'Protected notes are not published.'
+const UNREACHED = 'could not reach the server'
 interface Noted {
   published: Published | null | undefined
   working: boolean
@@ -37,10 +39,14 @@ class Publishing {
     const { me } = account
     const asked = this.of(note)
     if (!me || asked.working) return
-    const found = await api.notePublished(me, space, note).catch(() => null)
-    if (!found || !me.stands() || this.of(note) !== asked) return
+    const found = await api.notePublished(me, space, note).catch(quietly)
+    if (!me.stands() || this.of(note) !== asked) return
+    if (!found) {
+      if (asked.published === undefined && !asked.error) this.set(note, { error: UNREACHED })
+      return
+    }
     const held = asked.published ?? null
-    const stayed = JSON.stringify(found.published) === JSON.stringify(held)
+    const stayed = JSON.stringify(found.published) === JSON.stringify(held) && asked.error !== UNREACHED
     this.set(note, stayed ? { published: held } : { published: found.published, error: null })
   }
   private async work(synced: Synced, run: (me: SignIn) => Promise<{ published: Published | null }>) {
@@ -51,11 +57,11 @@ class Publishing {
     try {
       const { published } = await run(me)
       this.set(note, { published })
-      await account.loadSpaces().catch(() => undefined)
+      await account.loadSpaces().catch(quietly)
       if (me.stands()) this.set(note, { working: false })
     } catch (error) {
       if (!me.stands()) return
-      this.set(note, { working: false, error: message(error, 'could not reach the server') })
+      this.set(note, { working: false, error: message(error, UNREACHED) })
       await this.lookAgain(synced)
     }
   }

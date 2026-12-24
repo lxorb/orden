@@ -81,6 +81,14 @@ test('with no server to ask, the error stands until the state is seen to have ch
   await publishing.lookAgain(NOTE)
   expect(publishing.of('note')).toEqual({ published: PAGE, working: false, error: null })
 })
+test('a note whose state could not be asked says so instead of passing for one that is not published', async () => {
+  world.refuse = true
+  await publishing.look(NOTE)
+  expect(publishing.of('note')).toEqual({ published: undefined, working: false, error: 'could not reach the server' })
+  world.refuse = false
+  await publishing.look(NOTE)
+  expect(publishing.of('note')).toEqual({ published: null, working: false, error: null })
+})
 test('a look answered after the note was unpublished does not show it as published', async () => {
   let answer = () => undefined as unknown
   world.look = new Promise((done) => (answer = () => done()))
