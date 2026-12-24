@@ -1364,6 +1364,14 @@ describe('a page the overview opens over (lxorb/orden-issues#2899)', () => {
     pages.clearWay()
     await vi.waitFor(() => expect(last('web_place')).toMatchObject(AWAY))
   })
+  test('is pictured too when it was not in its place yet', async () => {
+    Object.assign(pages.of('a'), { sent: null, said: null, shown: false })
+    const holding = pages.holdStill()
+    landed()
+    await holding
+    expect(pages.of('a').shot).toBe('data:image/jpeg;base64,now')
+    expect(last('web_place')).toMatchObject(AWAY)
+  })
   test('gives its place up when no picture of it can be had', async () => {
     photo = null
     const holding = pages.holdStill()
