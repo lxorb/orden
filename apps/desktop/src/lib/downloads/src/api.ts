@@ -15,7 +15,7 @@ function heard(event: PointerEvent | MouseEvent) {
     target,
     x: keyed ? null : event.clientX,
     y: keyed ? null : event.clientY,
-    at: performance.now(),
+    at: event.timeStamp,
   }
 }
 let watching = false
