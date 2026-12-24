@@ -311,6 +311,13 @@ def a_tablet_opens_its_sides() -> None:
                 page.press(f"[data-side-toggle={side}]")
                 page.wait_for(f"({opened}) === {json.dumps(turn)}", f"{shape}: a press on the {side} sidebar's button", 15)
     PHONE.in_shapes("sides", {"tablet-across": phone_kit.SHAPES["tablet-across"]}, each)
+INKED = """(() => {
+  const sheet = document.querySelector('.pages .sheet canvas.there')
+  if (!sheet) return false
+  const copy = new OffscreenCanvas(sheet.width, sheet.height).getContext('2d')
+  copy.drawImage(sheet, 0, 0)
+  return copy.getImageData(0, 0, sheet.width, sheet.height).data.some((one, at) => at % 4 === 0 && one < 128)
+})()"""
 def an_old_engine_opens_a_pdf() -> None:
     shows(SPACE)
     page = PHONE.page
@@ -321,7 +328,8 @@ def an_old_engine_opens_a_pdf() -> None:
     engine = page.evaluate("Number(navigator.userAgent.match(/Chrome\\/(\\d+)/)?.[1] ?? 999)")
     check(engine < 119, f"this step needs an engine without Promise.withResolvers, before Chrome 119, and ran on {engine}")
     page.evaluate(f"void {WS}.openPdf({json.dumps(root + '/Plover.pdf')}, 1)")
-    page.wait_for("window.ordenApp.pages.current?.store.count === 3", f"a PDF of three pages open on Chrome {engine}")
+    page.wait_for("window.ordenApp.pages.current?.store.pages.length === 3", f"a PDF of three pages open on Chrome {engine}")
+    page.wait_for(INKED, f"the words of a PDF drawn on Chrome {engine}")
 def opens_and_closes() -> None:
     opens("Heron")
     PHONE.page.evaluate(f"void {WS}.closeActive()")
