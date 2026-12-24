@@ -9,8 +9,8 @@ export interface Written {
   text: string
 }
 export function written(runs: readonly (readonly string[])[]): Written {
-  const texts = runs.map((run) => run.join(''))
-  return { runs, sizes: texts.map((text) => text.length), text: texts.join('') }
+  const sizes = runs.map((run) => run.reduce((size, piece) => size + piece.length, 0))
+  return { runs, sizes, text: runs.flat().join('') }
 }
 export function changesBetween(before: Written, after: readonly (readonly string[])[]): Replacement[] | null {
   if (before.runs.length !== after.length) return null

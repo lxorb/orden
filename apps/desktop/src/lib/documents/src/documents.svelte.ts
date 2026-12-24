@@ -17,6 +17,18 @@ export function inEditorCount(before: string, edits: readonly Edit[]): { words: 
   const one = oneEdit(before, unixLines(applied(before, edits)))
   return { words: before, edits: one ? [one] : [] }
 }
+function leadsTo(from: string, changes: readonly Edit[], text: string): boolean {
+  let at = 0
+  let to = 0
+  for (const one of changes) {
+    const kept = one.from - at
+    if (kept < 0 || from.slice(at, one.from) !== text.slice(to, to + kept)) return false
+    if (!text.startsWith(one.insert, to + kept)) return false
+    at = one.to
+    to += kept + one.insert.length
+  }
+  return from.slice(at) === text.slice(to)
+}
 export type Unsent = { read: string } | { update: string; kept: string }
 export interface Lent {
   id: string
@@ -175,8 +187,11 @@ export class NoteDoc {
     changed?: { from: string; changes: readonly { from: number; to: number; insert: string }[] },
   ) {
     const text = unixLines(written)
-    const known = this.text === changed?.from
-    const put = () => this.live.replace(text, edit, known ? changed.changes : undefined)
+    const known = this.text === changed?.from && leadsTo(changed.from, changed.changes, text)
+    const put = () => {
+      if (!this.live.replace(text, edit, known ? changed.changes : undefined)) return
+      this.said = { at: this.revision, of: this.live.text, words: text }
+    }
     if (edit) put()
     else this.quietly(put)
     this.draw()
