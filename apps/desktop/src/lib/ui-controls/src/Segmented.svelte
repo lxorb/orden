@@ -11,7 +11,6 @@
     tight = false,
     still = false,
     data,
-    mark,
     after,
     onpick,
   }: {
@@ -23,7 +22,6 @@
     tight?: boolean
     still?: boolean
     data?: `data-${string}`
-    mark?: Snippet<[Value]>
     after?: Snippet<[Value]>
     onpick: (value: Value, from: HTMLElement) => void
   } = $props()
@@ -33,7 +31,6 @@
 <div
   class="orden-segmented"
   class:has-names={named}
-  class:is-marks={mark}
   class:is-tight={tight}
   role={tabs ? 'tablist' : 'radiogroup'}
   aria-label={label}
@@ -47,15 +44,12 @@
       class:on
       aria-checked={tabs ? undefined : on}
       aria-selected={tabs ? on : undefined}
-      aria-label={mark && one.label}
       disabled={one.disabled}
-      title={mark ? one.label : one.title}
+      title={one.title}
       {...data && { [data]: one.value }}
       onclick={(event) => onpick(one.value, event.currentTarget)}
     >
-      {#if mark}
-        {@render mark(one.value)}
-      {:else if after}
+      {#if after}
         <span>{one.label}</span>
         {@render after(one.value)}
       {:else}
