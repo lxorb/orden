@@ -30,8 +30,8 @@
       null,
   )
   const texts = loadedFor(
-    () => picked,
-    (one) => textOf(one).catch(() => null),
+    () => (picked ? `${path}\n${keyOf(picked)}` : null),
+    async () => (picked ? textOf(picked).catch(() => null) : null),
   )
   const shown = $derived(texts.now?.value)
   $effect(() => {
