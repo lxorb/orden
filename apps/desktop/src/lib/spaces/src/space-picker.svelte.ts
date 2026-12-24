@@ -1,6 +1,7 @@
 import { askSheet } from '@orden/contracts'
-import { openSpaces, type Space, workspace } from '../../workspace/src/api'
+import { openSpaces, type Space } from '../../workspace/src/api'
 import { viewport } from '../../ui-kit/src/api'
+import { goTo } from './api'
 
 class SpacePicker {
   open = $state(false)
@@ -18,7 +19,7 @@ class SpacePicker {
   }
   choose(space: Space): void {
     this.dismiss()
-    if (space.id !== workspace.activeSpaceId) void workspace.showSpace(space.id)
+    goTo(space)
   }
   dismiss(): void {
     this.open = false

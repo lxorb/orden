@@ -95,7 +95,7 @@ describe('a space put away', () => {
     expect(workspace.shownSpaces.map((one) => one.name)).toEqual(['Notes', 'Work', 'Local'])
     expect(archive.archivedSpaces().map((one) => one.name)).toEqual(['Old'])
     expect(workspace.spaces).toHaveLength(4)
-    await archive.unarchiveSpace(at(2))
+    archive.unarchiveSpace(at(2))
     expect(workspace.shownSpaces.map((one) => one.name)).toEqual(['Notes', 'Work', 'Old', 'Local'])
   })
   test('is remembered by this device across a restart', async () => {
@@ -156,7 +156,7 @@ describe('the account', () => {
     await archive.archiveSpace(at(1))
     server.offline = false
     double.signInAs('b')
-    await archive.unarchiveSpace(at(1))
+    archive.unarchiveSpace(at(1))
     await archive.archiveSpace(at(2))
     await settled()
     expect(last()).toEqual({ archivedSpaces: ['id-Old'] })
