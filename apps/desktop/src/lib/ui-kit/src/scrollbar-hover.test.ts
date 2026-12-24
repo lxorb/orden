@@ -62,18 +62,31 @@ describe('an auto-hiding scrollbar shows by hand only (lxorb/orden-issues#3103)'
     expect(lit()).toBe(true)
   })
   test.each(['wheel', 'touchmove', 'keydown', 'pointerdown', 'dragover'])(
-    'after a %s it shows once something scrolls, and once that rests the app alone does not show it again',
+    'after a %s it shows once something scrolls, and an app that scrolls on from there does not keep it shown',
     (type) => {
       const { list, lit } = scrolled()
       list.dispatchEvent(new Event(type, { bubbles: true }))
       expect(lit()).toBe(false)
       list.dispatchEvent(new Event('scroll'))
       expect(lit()).toBe(true)
-      vi.advanceTimersByTime(2_000)
-      list.dispatchEvent(new Event('scroll'))
+      for (let piece = 0; piece < 5; piece++) {
+        list.dispatchEvent(new Event('scrollend'))
+        vi.advanceTimersByTime(400)
+        list.dispatchEvent(new Event('scroll'))
+      }
       expect(lit()).toBe(false)
     },
   )
+  test('hears a key while nothing has the focus, and none that goes to another part of the page', () => {
+    const { list, lit } = scrolled()
+    const field = document.body.appendChild(document.createElement('input'))
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }))
+    list.dispatchEvent(new Event('scroll'))
+    expect(lit()).toBe(false)
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'PageDown', bubbles: true }))
+    list.dispatchEvent(new Event('scroll'))
+    expect(lit()).toBe(true)
+  })
 })
 describe('an auto-hiding scrollbar under the pointer (lxorb/orden-issues#1930)', () => {
   test('shows when the pointer comes over its strip, without any scroll, and stays while it rests there', () => {

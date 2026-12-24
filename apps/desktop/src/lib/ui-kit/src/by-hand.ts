@@ -15,15 +15,16 @@ export function byHand(on: HTMLElement, told: (acting: boolean) => void): Hand {
   const drags = (event: PointerEvent) => {
     if (event.buttons) acts()
   }
+  const keyed = ({ target }: KeyboardEvent) => {
+    if (target === document.body || on.contains(target as Node)) acts()
+  }
+  const how = { capture: true, passive: true }
   return {
     acts,
     stop: together(
       () => rests.cancel(),
-      hear(
-        on,
-        { ...each(['wheel', 'touchmove', 'keydown', 'pointerdown', 'dragover'], acts), pointermove: drags },
-        { capture: true, passive: true },
-      ),
+      hear(on, { ...each(['wheel', 'touchmove', 'pointerdown', 'dragover'], acts), pointermove: drags }, how),
+      hear(window, { keydown: keyed }, how),
     ),
   }
 }

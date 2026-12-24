@@ -153,6 +153,9 @@ function barOn(host: HTMLElement, surface: Surface, placed: () => Placed, over =
     soon()
     if (acting) light()
   }
+  const ended = () => {
+    acting &&= ear.matches(':active')
+  }
   const hovered = (on: boolean) => {
     if (on === near) return
     near = on
@@ -199,6 +202,7 @@ function barOn(host: HTMLElement, surface: Surface, placed: () => Placed, over =
   soon()
   return {
     scrolled,
+    ended,
     redraw: soon,
     stop: () => {
       grip.destroy()
@@ -234,7 +238,7 @@ export function overlayScrollbar(scroller: HTMLElement, host: HTMLElement, ear =
     scroller,
     ear,
   )
-  const unheard = hear(scroller, { scroll: bar.scrolled }, { passive: true })
+  const unheard = hear(scroller, { scroll: bar.scrolled, scrollend: bar.ended }, { passive: true })
   const watching = new ResizeObserver(() => bar.redraw())
   watching.observe(scroller)
   return {
