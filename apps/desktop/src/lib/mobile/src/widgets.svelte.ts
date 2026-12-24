@@ -12,38 +12,17 @@ export interface WidgetRow {
 export interface TodayRow {
   text: string
   at: string
-  occurrence?: string
+  occurrence?: string | undefined
 }
-interface WidgetState {
-  title: string
-  empty: string
-  notes: WidgetRow[]
-  today: { title: string; empty: string; tasks: TodayRow[] }
+export const todayRows = (tasks: readonly TodayRow[]): TodayRow[] =>
+  tasks.slice(0, MOST).map(({ text, at, occurrence }) => ({ text: shownWords(text), at, occurrence }))
+export function widgetRows(notes: readonly Entry[], kept: readonly string[]): WidgetRow[] {
+  const found = kept.flatMap((path) => notes.find((one) => one.path === path) ?? [])
+  const first = found.filter((one, at) => found.indexOf(one) === at)
+  const newest = notes.filter((one) => !first.includes(one)).sort((a, b) => b.modified - a.modified)
+  return [...first, ...newest].slice(0, MOST).map(({ name, path }) => ({ name: shownName(name), path }))
 }
-export function todayRows(
-  tasks: readonly { text: string; at: string; occurrence?: string }[],
-  most = MOST,
-): TodayRow[] {
-  return tasks.slice(0, most).map((one) => ({
-    text: shownWords(one.text),
-    at: one.at,
-    ...(one.occurrence === undefined ? {} : { occurrence: one.occurrence }),
-  }))
-}
-export function widgetRows(notes: readonly Entry[], kept: readonly string[], most = MOST): WidgetRow[] {
-  const rows: WidgetRow[] = []
-  const add = (entry: Entry) => {
-    if (rows.length >= most || rows.some((one) => one.path === entry.path)) return
-    rows.push({ name: shownName(entry.name), path: entry.path })
-  }
-  for (const path of kept) {
-    const found = notes.find((one) => one.path === path)
-    if (found) add(found)
-  }
-  for (const one of [...notes].sort((a, b) => b.modified - a.modified)) add(one)
-  return rows
-}
-function widgetState(today: TodayRow[]): WidgetState {
+function widgetState(today: TodayRow[]) {
   const root = workspace.activeSpace?.root
   const kept = root ? workspace.bookmarks.list.filter(isTile).map((one) => insideSpace(root, one.path)) : []
   return {
@@ -70,9 +49,8 @@ export function watchWidgets(): () => void {
   void read()
   const stop = $effect.root(() => {
     $effect(() => {
-      const held = __ORDEN_APP__ === 'orden' ? todos.todos.length : 0
-      if (!workspace.protection.seen || held < 0) return
-      reread()
+      const held = __ORDEN_APP__ === 'orden' && todos.todos
+      if (held && workspace.protection.seen) reread()
     })
     $effect(() => tell(widgetState(today)))
   })
