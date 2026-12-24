@@ -30,8 +30,16 @@ export const alike = (one: Kept | null | undefined, other: Kept): boolean =>
 export function joined(was: Kept | null | undefined, item: Kept): Kept {
   if (!was) return item
   const { fields, stamps } = mergedInbox(was, item)
-  const sent = (key: string) => [was, item].some((one) => one.stamps[key] === stamps[key] && !one.dirty.includes(key))
+  const sent = (key: string) => {
+    const told = [was, item].filter((one) => one.stamps[key] === stamps[key] && !one.dirty.includes(key))
+    return told.length > 0 && told.every((one) => JSON.stringify(one.fields[key]) === JSON.stringify(fields[key]))
+  }
   return { id: item.id, fields, stamps, dirty: Object.keys(stamps).filter((key) => !sent(key)) }
+}
+function readOver(memory: Kept, disk: Kept): Kept {
+  const { fields, stamps } = mergedInbox(disk, memory)
+  const holder = (key: string) => (disk.stamps[key] === stamps[key] ? disk : memory)
+  return { id: disk.id, fields, stamps, dirty: Object.keys(stamps).filter((key) => holder(key).dirty.includes(key)) }
 }
 const MOST_PAGES = 50
 export class TodoRecords {
@@ -65,7 +73,7 @@ export class TodoRecords {
     let changed = false
     for (const one of items) {
       const was = this.held.get(one.id)
-      const now = was ? joined(one, was) : one
+      const now = was ? readOver(was, one) : one
       changed ||= !alike(was, now)
       this.held.set(one.id, now)
     }
