@@ -226,10 +226,9 @@ export function otherWindowDeleted(listener: (id: string) => void): () => void {
   return windows.hear('thread-deleted', (said) => {
     const { id, space } = said
     if (!isString(id) || !isString(space)) return
-    removed.add(id)
+    removed.set(id, null)
     paid(id, false)
-    const held = writing.get(id)
-    if (held) void held.done.catch(() => undefined).then(() => deleted(space, id).catch(() => undefined))
+    if (writing.has(id)) void deleted(space, id).catch(() => undefined)
     listener(id)
   })
 }
@@ -259,30 +258,35 @@ function changedHere(thread: Thread): Fields {
     ...gone.map((name) => [name, null] as const),
   ])
 }
-async function web(space: string) {
+const listIn = (read: unknown): unknown[] => (Array.isArray(read) ? read : [])
+interface Shelf {
+  heads: () => Promise<unknown>
+  read: (id: string) => Promise<string | null | undefined>
+  put: (id: string, body: string | null, head: readonly unknown[]) => Promise<unknown>
+}
+async function shelf(space: string): Promise<Shelf> {
+  if (isNative)
+    return {
+      heads: () => invoke('ai_threads_list', { space }),
+      read: (id) => invoke('ai_thread_read', { space, id }),
+      put: (id, body) =>
+        body === null ? invoke('ai_thread_delete', { space, id }) : invoke('ai_thread_write', { space, id, body }),
+    }
   const meta = await webMeta()
   const list = `ai-threads:${space}`
   const threadKey = (id: string) => `ai-thread:${space}:${id}`
+  const headsIn = (raw: string | undefined) => listIn(parsed(raw ?? null))
   return {
-    heads: async (): Promise<unknown[]> => headsIn(await meta.get(list)),
-    read: (id: string) => meta.get(threadKey(id)),
-    put: (id: string, body: string | null, head: readonly unknown[]) =>
-      meta.change(
-        list,
-        (raw) => JSON.stringify([...headsIn(raw).filter((one) => !isRecord(one) || one.id !== id), ...head]),
-        {
-          [threadKey(id)]: body,
-        },
-      ),
+    heads: async () => headsIn(await meta.get(list)),
+    read: (id) => meta.get(threadKey(id)),
+    put: (id, body, head) => {
+      const others = (raw: string | undefined) => headsIn(raw).filter((one) => !isRecord(one) || one.id !== id)
+      return meta.change(list, (raw) => JSON.stringify([...others(raw), ...head]), { [threadKey(id)]: body })
+    },
   }
 }
-function headsIn(raw: string | undefined): unknown[] {
-  const read = parsed(raw ?? null)
-  return Array.isArray(read) ? (read as unknown[]) : []
-}
 export async function listThreads(space: string): Promise<ThreadHead[]> {
-  const read = isNative ? await invoke<unknown>('ai_threads_list', { space }) : await (await web(space)).heads()
-  const lines: unknown[] = Array.isArray(read) ? read : []
+  const lines = listIn(await (await shelf(space)).heads())
   const marked = lines.some((one) => isRecord(one) && isNumber(one.answeringAt))
   const answering = marked ? await whoAnswers() : () => 'nowhere' as const
   const heads = lines.map((one) => headIn(one, answering)).filter((one) => one !== null)
@@ -295,7 +299,7 @@ export async function listEveryThread(spaces: readonly string[]): Promise<Listed
       (await listThreads(space).catch(() => [])).map((head) => ({ ...head, space })),
     ),
   )
-  return each.flat().sort((a, b) => b.updated - a.updated)
+  return each.flat()
 }
 export async function findParents(space: string): Promise<number> {
   const threads = new Map<string, Thread & { helpers?: unknown }>()
@@ -304,14 +308,12 @@ export async function findParents(space: string): Promise<number> {
     if (thread) threads.set(thread.id, thread)
   }
   const holders = new Map<string, string[]>()
-  for (const thread of threads.values()) {
-    const under = Array.isArray(thread.helpers) ? thread.helpers.filter(isString) : []
-    for (const child of under) {
-      const gathered = holders.get(child)
-      if (gathered) gathered.push(thread.id)
-      else holders.set(child, [thread.id])
+  for (const { id, helpers } of threads.values())
+    for (const child of listIn(helpers).filter(isString)) {
+      const above = holders.get(child) ?? []
+      above.push(id)
+      holders.set(child, above)
     }
-  }
   const depth = (id: string) => holders.get(id)?.length ?? 0
   let wrote = 0
   for (const [id, above] of holders) {
@@ -340,7 +342,7 @@ export function unreadOf(heads: readonly ThreadHead[]): Set<string> {
 }
 const OWN_PREFIX = /^(?:mcp__orden__|orden[.:_]{1,2})/
 function carryAlways(value: unknown, text: string, thread: Thread): void {
-  const kept = isRecord(value) && Array.isArray(value.always) ? value.always.filter(isString) : []
+  const kept = isRecord(value) ? listIn(value.always).filter(isString) : []
   if (!kept.length || !isNative || thread.elsewhere) return
   const kinds = kept.map((one) => one.replace(OWN_PREFIX, ''))
   void invoke('agents_keep_always', { thread: thread.id, kinds })
@@ -351,10 +353,8 @@ function carryAlways(value: unknown, text: string, thread: Thread): void {
     })
     .catch(() => undefined)
 }
-export async function threadText(space: string, id: string): Promise<string | null> {
-  if (isNative) return await invoke<string | null>('ai_thread_read', { space, id })
-  return (await (await web(space)).read(id)) ?? null
-}
+export const threadText = async (space: string, id: string): Promise<string | null> =>
+  (await (await shelf(space)).read(id)) ?? null
 async function fileOf(space: string, id: string): Promise<{ thread: Thread; value: unknown; text: string } | null> {
   let over: string | null = null
   for (;;) {
@@ -418,7 +418,7 @@ export async function latestThread(space: string, id: string): Promise<Thread | 
   return owedThread(id) ?? (await readThread(space, id))
 }
 export async function storedThread(space: string, id: string): Promise<Thread | null> {
-  await writing.get(id)?.done.catch(() => undefined)
+  await writing.get(id)?.catch(() => undefined)
   return readThread(space, id)
 }
 const KEEP_AGAIN = 30_000
@@ -432,59 +432,66 @@ function keepLater(): void {
 }
 export function keepOwed(): Promise<void>[] {
   return [
-    ...[...owed.values()].map(({ thread }) => writing.get(thread.id)?.done ?? keepThread(thread)),
+    ...[...owed.values()].map(({ thread }) => writing.get(thread.id) ?? keepThread(thread)),
     ...[...asked.values()].map((one) => one.done),
   ]
 }
 export async function writeThread(given: Thread): Promise<void> {
   const thread = asWritten(given)
   const body = jsonOf(thread)
-  if (isNative) {
-    await invoke<null>('ai_thread_write', { space: thread.space, id: thread.id, body })
-    return
-  }
-  await (await web(thread.space)).put(thread.id, body, [{ ...headOf(thread), ...aliveIn(thread) }])
+  await (await shelf(thread.space)).put(thread.id, body, [{ ...headOf(thread), ...aliveIn(thread) }])
 }
-const removed = new Set<string>()
-export function isDeleted(id: string): boolean {
-  return removed.has(id)
-}
-const deleting = new Map<string, Promise<void>>()
+const removed = new Map<string, Promise<void> | null>()
+export const isDeleted = (id: string): boolean => removed.has(id)
 export async function staysDeleted(id: string): Promise<boolean> {
-  await deleting.get(id)?.catch(() => undefined)
+  await removed.get(id)?.catch(() => undefined)
   return removed.has(id)
+}
+async function deleted(space: string, id: string): Promise<void> {
+  await writing.get(id)?.catch(() => undefined)
+  await (await shelf(space)).put(id, null, [])
 }
 export function deleteThread(space: string, id: string): Promise<void> {
-  removed.add(id)
-  const done = (async () => {
-    try {
-      await writing.get(id)?.done.catch(() => undefined)
-      await deleted(space, id)
+  const done = deleted(space, id).then(
+    () => {
+      removed.set(id, null)
       paid(id, false)
       windows.say('thread-deleted', { id, space })
-    } catch (error) {
+    },
+    (error: unknown) => {
       removed.delete(id)
       const left = owedThread(id)
       if (left) unawaited(keepThread(left).catch(() => undefined))
       throw error
-    } finally {
-      deleting.delete(id)
-    }
-  })()
-  deleting.set(id, done)
+    },
+  )
+  removed.set(id, done)
   return done
 }
-async function deleted(space: string, id: string): Promise<void> {
-  if (isNative) await invoke<null>('ai_thread_delete', { space, id })
-  else await (await web(space)).put(id, null, [])
-}
-const writing = new Map<string, { next: boolean; thread: Thread; done: Promise<void> }>()
-function again(entry: { next: boolean }): boolean {
-  return entry.next
+const writing = new Map<string, Promise<void>>()
+async function writeOwed(thread: Thread): Promise<void> {
+  const { id } = thread
+  try {
+    let at: number | undefined
+    let written: boolean
+    do {
+      at = keeps.get(id)
+      written = await stillAnswering(id)
+      if (!written) continue
+      await writeThread(owedThread(id) ?? thread)
+      windows.say('thread-written', { id })
+    } while (keeps.get(id) !== at && !removed.has(id))
+    writing.delete(id)
+    if (keeps.get(id) === at) paid(id, written)
+  } catch (error) {
+    writing.delete(id)
+    keepLater()
+    throw error
+  }
 }
 export function keepThread(thread: Thread): Promise<void> {
   if (removed.has(thread.id)) {
-    if (deleting.has(thread.id)) owe(thread)
+    if (removed.get(thread.id)) owe(thread)
     return Promise.resolve()
   }
   isHere(thread)
@@ -495,32 +502,7 @@ export function keepThread(thread: Thread): Promise<void> {
     return Promise.resolve()
   }
   owe(thread)
-  const held = writing.get(thread.id)
-  if (held) {
-    held.next = true
-    held.thread = thread
-    return held.done
-  }
-  const entry = { next: false, thread, done: Promise.resolve() }
-  entry.done = (async () => {
-    let written: boolean
-    try {
-      do {
-        entry.next = false
-        const latest = entry.thread
-        written = await stillAnswering(latest.id)
-        if (!written) continue
-        await writeThread(latest)
-        windows.say('thread-written', { id: latest.id })
-      } while (again(entry) && !removed.has(thread.id))
-      writing.delete(thread.id)
-      if (!again(entry)) paid(thread.id, written)
-    } catch (error) {
-      writing.delete(thread.id)
-      keepLater()
-      throw error
-    }
-  })()
-  writing.set(thread.id, entry)
-  return entry.done
+  const done = writing.get(thread.id) ?? writeOwed(thread)
+  writing.set(thread.id, done)
+  return done
 }
