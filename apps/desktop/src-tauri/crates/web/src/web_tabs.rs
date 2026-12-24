@@ -799,12 +799,6 @@ pub async fn web_look(
     })
 }
 #[tauri::command]
-pub fn web_scroll(app: AppHandle, tab: String, x: f64, y: f64) -> Result<(), String> {
-    found(&app, &tab)?
-        .eval(format!("window.scrollTo({x}, {y})"))
-        .map_err(|error| format!("that page could not be scrolled: {error}"))
-}
-#[tauri::command]
 pub fn web_zoom(app: AppHandle, tab: String, factor: f64) -> Result<(), String> {
     found(&app, &tab)?
         .set_zoom(crate::page_scale::web(factor))

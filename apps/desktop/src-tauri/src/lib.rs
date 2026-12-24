@@ -363,7 +363,6 @@ macro_rules! desktop_commands {
             orden_web::web_pass::web_pass_fill,
             orden_web::web_tabs::web_close,
             orden_web::web_tabs::web_look,
-            orden_web::web_tabs::web_scroll,
             orden_web::web_tabs::web_zoom,
             orden_web::web_tabs::web_print,
             orden_web::web_tabs::web_devtools,

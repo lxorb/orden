@@ -16,6 +16,7 @@ import time
 import urllib.error
 import urllib.request
 from ctypes import wintypes
+from devtools import Session, targets
 from fresh_app import fresh
 from native_app import config_of, endpoint
 from probe_app import run_probe, sized
@@ -191,18 +192,12 @@ def place(app: App, tab: str) -> object:
 })()"""
         % tab
     )
-def scroll(app: App, tab: str, down: int) -> object:
-    return app.ask(
-        """(async () => {
-  try {
-    await window.__TAURI_INTERNALS__.invoke('web_scroll', { tab: '%s', x: 0, y: %d })
-    return JSON.stringify({ ok: true })
-  } catch (error) {
-    return JSON.stringify({ error: String(error) })
-  }
-})()"""
-        % (tab, down)
-    )
+def scroll(debug: int, url: str, down: int) -> object:
+    page = Session(next(one for one in targets(debug) if one["url"] == url))
+    try:
+        return page.value(f"window.scrollTo(0, {down}), window.scrollY")
+    finally:
+        page.close()
 def lit(app: App) -> object:
     return app.ask(
         "JSON.stringify(!document.querySelector('.webbar button[aria-label=\"Back\"]').disabled)"
@@ -256,6 +251,8 @@ def main() -> int:
     wipe(args.identifier)
     port = free_port()
     server = serve(port)
+    debug = free_port()
+    os.environ["ORDEN_CEF_DEBUG_PORT"] = str(debug)
     made = space(port)
     said: dict[str, object] = {}
     running = None
@@ -279,7 +276,7 @@ def main() -> int:
         said["cold ms"] = until_live(app, web, 90)
         said["cold total ms"] = (time.perf_counter() - began) * 1000
         time.sleep(2)
-        said["scrolled"] = scroll(app, web, DOWN)
+        said["scrolled"] = scroll(debug, f"http://127.0.0.1:{port}/page", DOWN)
         time.sleep(1)
         said["the place"] = place(app, web)
         app.open(f"{NOTE}.md")
