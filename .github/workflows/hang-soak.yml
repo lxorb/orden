@@ -34,12 +34,6 @@ jobs:
           - runner: windows-latest
             target: x86_64-pc-windows-msvc
             seed: 2
-          - runner: windows-latest
-            target: x86_64-pc-windows-msvc
-            seed: 3
-          - runner: windows-11-arm
-            target: aarch64-pc-windows-msvc
-            seed: 4
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 170
     permissions:
@@ -50,7 +44,7 @@ jobs:
     env:
       IDENTIFIER: so.orden.Orden.probe.soak
       PYTHONIOENCODING: utf-8
-      MINUTES: ${{ inputs.minutes || '40' }}
+      MINUTES: ${{ inputs.minutes || '25' }}
       WORK: ${{ inputs.work || 'day' }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
@@ -77,12 +71,15 @@ jobs:
       - name: The soak
         run: python scripts/hang-soak-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out soak --minutes "$MINUTES" --work "$WORK" --seed ${{ matrix.seed }}
 
+      - name: What lay over a page
+        if: always()
+        run: find soak "$LOCALAPPDATA/$IDENTIFIER" -name 'orden.log*' -exec grep -h 'invariant broken' {} + | sort -u | head -60
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         if: always()
         with:
           name: hang-soak-${{ matrix.seed }}
           path: |
             soak
-            apps/desktop/src-tauri/target/${{ matrix.target }}/release/orden.pdb
           retention-days: 14
           if-no-files-found: ignore

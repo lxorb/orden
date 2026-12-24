@@ -202,7 +202,7 @@
     if (!page.live) page.own = apart
     const showing = pages.show(tab.id, address, box, { cut, shaded, dimmed, frame: frameOf(), corner })
     const stranger = hole && !dimmed ? strangerOver(hole) : null
-    stands(stranger === null, 'everything over a web page that shows is a layer', stranger ?? '')
+    stands(stranger === null, 'everything over a web page that shows is a layer', stranger ? `${stranger} | ${innerWidth}x${innerHeight} hole ${JSON.stringify(hole?.getBoundingClientRect())} live ${page.live} stand ${page.stand} shown ${shown} hidden ${document.hidden}` : '')
     stands(!held, 'a layer is hidden only by itself or by leaving')
     return showing
   }

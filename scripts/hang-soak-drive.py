@@ -551,6 +551,7 @@ def main() -> int:
             done = 0
             while time.monotonic() < stop:
                 name = rng.choice(STEPS)
+                print(f"step {name} {time.strftime('%H:%M:%S', time.gmtime())}.{int(time.time() * 1000) % 1000:03d}", flush=True)
                 started = threading.Thread(target=lambda: step(run, rng, name), daemon=True)
                 started.start()
                 while started.is_alive():
