@@ -250,7 +250,7 @@ describe('an edit to a closed note', () => {
     await changeNote(desk, anAgent(), LOG, (words) => `${words}!`)
     expect(fileOf('log.md')).toBe('two!')
     changedOnce()
-    expect(await refusal(writeNote(desk, anAgent(), LOG, 'mine', revOf('one')))).toBe('rev_changed')
+    expect(await refusal(writeNote(desk, anAgent(), LOG, 'mine', revOf('two!')))).toBe('rev_changed')
     expect(fileOf('log.md')).toBe('two')
   })
   test('is resolved against the words with one line ending, whatever the file has', async () => {

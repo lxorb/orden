@@ -3,9 +3,8 @@ import { memoryStorage } from './disk'
 import { providePort, runAgentVerb, settingsWindow, webPages } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer } from './disk'
-import { callerOf, type Caller } from '../src/lib/automation/src/api'
-import { answeredWithin } from '../src/lib/automation/src/life'
-import { tellAgents } from '../src/lib/automation/test/fakes'
+import { answeredWithin, callerOf, type Caller, stopHeard } from '../src/lib/automation/src/api'
+import { hearAgents, tellAgents } from '../src/lib/automation/test/fakes'
 vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
 
@@ -102,6 +101,7 @@ vi.mock('../src/lib/platform/src/tauri', async (original) => ({
   },
 }))
 vi.mock('../src/lib/automation/src/agent-events', () => import('../src/lib/automation/test/fakes'))
+void hearAgents(stopHeard)
 providePort('agents.reader', {
   knows: () => Promise.resolve(false),
   waiting: () => Promise.resolve(0),
@@ -119,6 +119,7 @@ vi.mock('../src/lib/agent-docs/src/api', async (original) => ({
   ...(await original<typeof import('../src/lib/agent-docs/src/api')>()),
   agentDocs: () => Promise.resolve({ notes: docs }),
 }))
+const { revOf } = await import('../src/lib/agent-docs/src/api')
 providePort('web.pages', { ...webPages(), addressOf: () => null })
 vi.mock('../src/lib/panes/src/api', async (original) => ({
   ...(await original<typeof import('../src/lib/panes/src/api')>()),
@@ -223,7 +224,7 @@ vi.mock('../src/lib/terminal/src/sessions.svelte', () => ({
       agentBlocked: blocked,
       ready: (_patience: number, signal: AbortSignal) =>
         isOnline && online.blocked?.lasting === false
-          ? new Promise((go) => signal.addEventListener('abort', go))
+          ? new Promise((go) => (signal.aborted ? go(null) : signal.addEventListener('abort', go)))
           : Promise.resolve(),
       agentTyped: (data: string) => blocked()?.why ?? (typeIn(data), null),
     }
@@ -364,7 +365,7 @@ describe('a tab an agent makes', () => {
       expect(await inTabs('new', args)).toMatchObject({ result: made })
       expect(open).toHaveBeenLastCalledWith(...how)
     }
-    expect(docs.writeNote.mock.lastCall?.slice(1)).toEqual([{ path: '', tab: 'new-note' }, 'Hi'])
+    expect(docs.writeNote.mock.lastCall?.slice(1)).toEqual([{ path: '', tab: 'new-note' }, 'Hi', revOf('')])
     expect(workspace.activate).not.toHaveBeenCalled()
   })
   test.each([

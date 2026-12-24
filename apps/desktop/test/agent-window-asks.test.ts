@@ -1,8 +1,7 @@
 import { NEVER_OVER, providePort } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { callerOf } from '../src/lib/automation/src/api'
-import { answeredWithin } from '../src/lib/automation/src/life'
-import { tellAgents } from '../src/lib/automation/test/fakes'
+import { answeredWithin, callerOf, stopHeard } from '../src/lib/automation/src/api'
+import { hearAgents, tellAgents } from '../src/lib/automation/test/fakes'
 
 type Args = Record<string, unknown>
 const asked: { command: string; args: Args }[] = []
@@ -39,6 +38,7 @@ const { clipboard } = await import('../src/lib/agent-host/src/clipboard')
 const { askReader } = await import('../src/lib/agent-host/src/ask')
 const { asking } = await import('../src/lib/agents/src/api')
 vi.mock('../src/lib/automation/src/agent-events', () => import('../src/lib/automation/test/fakes'))
+void hearAgents(stopHeard)
 providePort('agents.reader', {
   knows: (agent, id, thread) => Promise.resolve(asking.knows(agent, id, thread)),
   waiting: (agent) => Promise.resolve(asking.of(agent).length),

@@ -1,12 +1,11 @@
-import { EditorState, EditorView } from '@orden/editor'
+import { ChangeSet, EditorSelection, EditorState, EditorView } from '@orden/editor'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { elapse } from './settle'
 
 const { workspace } = await import('../../src/lib/workspace/src/api')
-const { callerOf } = await import('../../src/lib/automation/src/api')
+const { answeredWithin, callerOf, stopHeard } = await import('../../src/lib/automation/src/api')
 await import('../agent-verbs-wired')
 const { runAgentVerb } = await import('@orden/contracts')
-const { answeredWithin, stopHeard } = await import('../../src/lib/automation/src/life')
 const { agentMarks } = await import('../../src/lib/workspace/src/api')
 const agent = callerOf({
   id: 'claude',
@@ -96,14 +95,21 @@ test('nothing an agent does moves the reader’s tab, keyboard, selection or scr
 test('an edit that waits for the reader never begins once they stopped the agent', async () => {
   vi.useFakeTimers()
   const tab = reading()
-  view?.dispatch(view.state.replaceSelection('beta!'), { userEvent: 'input.type' })
-  const words = view?.state.doc.toString()
+  const { live } = tab.note
+  const at = live.text.toString().indexOf('beta') + 4
+  live.local(
+    ChangeSet.of({ from: at, insert: '!' }, live.text.length),
+    EditorSelection.single(at + 1),
+    null,
+    'input.type',
+  )
+  const words = live.text.toString()
   const edit = asks('edit_note', { tab: tab.id, edits: [{ at: { quote: 'beta!' }, replace: 'delta' }] })
   await elapse(100)
   stopHeard({ kind: 'paused', agent: 'claude' })
   await elapse(30_000)
   expect(await edit).toMatchObject({ code: 'stopped' })
-  expect(view?.state.doc.toString()).toBe(words)
+  expect(live.text.toString()).toBe(words)
 })
 test('a whole note goes only over the words that stood when it was asked for', async () => {
   const tab = reading()
