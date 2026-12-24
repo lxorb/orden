@@ -24,7 +24,7 @@ const unread = (path: string) => new Error(`${path} will not read, so nothing is
 async function waiting(add: Add): Promise<number> {
   const all = await crate('shortcuts_added').catch(quietly)
   let count = 0
-  for (const one of Array.isArray(all) ? (all as unknown[]) : []) {
+  for (const one of all ?? []) {
     if (!isRecord(one) || !isString(one.id) || !isString(one.text)) continue
     if (!(await add(one.text))) break
     await crate('shortcuts_added_taken', { id: one.id }).catch(quietly)
