@@ -1,5 +1,5 @@
 import { renderMarkdown } from '@orden/markdown'
-import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { sourceOf } from './sources'
 import {
   clockOf,
@@ -13,181 +13,102 @@ import {
   tagOf,
 } from './todoist'
 
-const RECORDED: Record<string, unknown[]> = {
-  '/projects': [
-    {
-      results: [
-        { id: 'p-in', name: 'Inbox', inbox_project: true, parent_id: null, is_shared: false },
-        { id: 'p-work', name: 'Work', inbox_project: false, parent_id: null, is_shared: true },
-      ],
-      next_cursor: 'c1',
-    },
-    {
-      results: [
-        { id: 'p-thesis', name: 'Thesis', parent_id: 'p-work', is_shared: false },
-        { id: 'p-old', name: 'Old', is_archived: true },
-      ],
-      next_cursor: null,
-    },
-  ],
-  '/sections': [
-    {
-      results: [{ id: 's-1', project_id: 'p-work', name: 'Errands', section_order: 1 }],
-      next_cursor: null,
-    },
-  ],
-  '/tasks': [
-    {
-      results: [
-        {
-          id: 't-1',
-          project_id: 'p-work',
-          section_id: null,
-          parent_id: null,
-          content: 'Call the bank',
-          description: 'Their number is on the card.',
-          priority: 4,
-          due: {
-            date: '2026-10-06T16:00:00',
-            string: 'Oct 6 4pm',
-            is_recurring: false,
-            lang: 'en',
-          },
-          deadline: { date: '2026-10-10', lang: 'en' },
-          duration: { amount: 30, unit: 'minute' },
-          labels: ['admin', 'phone calls'],
-          child_order: 1,
-          checked: false,
-          note_count: 1,
-          responsible_uid: 'u-2',
-        },
-        {
-          id: 't-2',
-          project_id: 'p-work',
-          parent_id: 't-1',
-          content: 'Find the card',
-          description: '',
-          priority: 1,
-          labels: [],
-          child_order: 1,
-          checked: false,
-          note_count: 0,
-        },
-        {
-          id: 't-3',
-          project_id: 'p-work',
-          section_id: 's-1',
-          content: 'Water the plants',
-          description: '',
-          priority: 2,
-          due: { date: '2026-10-04', string: 'every! 3 days', is_recurring: true, lang: 'en' },
-          labels: [],
-          child_order: 2,
-          checked: false,
-          note_count: 0,
-        },
-        {
-          id: 't-4',
-          project_id: 'p-in',
-          content: 'Renew the gym',
-          description: '',
-          priority: 3,
-          due: {
-            date: '2026-10-08T07:00:00Z',
-            string: 'every other tuesday starting oct 8',
-            is_recurring: true,
-            timezone: 'Europe/Zurich',
-          },
-          labels: [],
-          child_order: 1,
-          checked: false,
-          note_count: 0,
-        },
-      ],
-      next_cursor: null,
-    },
-  ],
-  '/reminders': [
-    {
-      results: [
-        { id: 'r-1', item_id: 't-1', type: 'relative', minute_offset: 15 },
-        { id: 'r-2', item_id: 't-1', type: 'absolute', due: { date: '2026-10-06T09:00:00' } },
-      ],
-      next_cursor: null,
-    },
-  ],
-  '/projects/p-work/collaborators': [
-    { results: [{ id: 'u-2', name: 'Lucile', email: 'l@example.com' }], next_cursor: null },
-  ],
-  '/comments?task_id=t-1': [
-    {
-      results: [
-        {
-          id: 'n-1',
-          content: 'Asked at the counter',
-          posted_at: '2026-10-01T10:00:00Z',
-          file_attachment: {
-            file_name: 'card.png',
-            file_url: 'https://files.todoist.com/card.png',
-          },
-        },
-      ],
-      next_cursor: null,
-    },
-  ],
-  '/tasks/completed/by_completion_date': [
-    {
-      items: [
-        {
-          id: 't-5',
-          project_id: 'p-in',
-          content: 'Pay rent',
-          description: '',
-          priority: 1,
-          labels: [],
-          child_order: 2,
-          checked: true,
-          completed_at: '2026-10-01T08:00:00Z',
-          note_count: 0,
-        },
-      ],
-      next_cursor: null,
-    },
-  ],
-}
-function recorded() {
+const NOW = new Date('2026-10-04T12:00:00Z')
+const task = (id: string, project: string, content: string, more: object = {}) => ({
+  ...{ id, project_id: project, section_id: null, parent_id: null, content, description: '', priority: 1 },
+  ...{ labels: [], child_order: 1, checked: false, note_count: 0, ...more },
+})
+function served(answers: Record<string, unknown[][]>) {
   const asked: { url: string; auth: string }[] = []
-  const served = new Map<string, number>()
   const get: Fetch = (url, init) => {
     asked.push({ url, auth: init.headers.Authorization ?? '' })
-    const path = url.replace('https://api.todoist.com/api/v1', '').replace(/[?&](limit|cursor|since|until)=[^&]*/g, '')
-    const key = Object.keys(RECORDED).find((one) => one === path || one === path.replace(/\?$/, ''))
-    const pages = key ? RECORDED[key] : undefined
-    const at = served.get(path) ?? 0
-    served.set(path, at + 1)
-    const page = pages?.[at]
-    return Promise.resolve({
-      ok: !!page,
-      status: init.headers.Authorization === 'Bearer wrong' ? 401 : page ? 200 : 404,
-      json: () => Promise.resolve(page),
-    })
+    const { pathname, searchParams } = new URL(url)
+    const about = searchParams.get('task_id')
+    const pages = answers[pathname.replace('/api/v1', '') + (about ? `?task_id=${about}` : '')] ?? [[]]
+    const at = Number(searchParams.get('cursor') ?? 0)
+    const page = { results: pages[at], items: pages[at], next_cursor: at + 1 < pages.length ? String(at + 1) : null }
+    const status = init.headers.Authorization === 'Bearer wrong' ? 401 : 200
+    return Promise.resolve({ ok: status === 200, status, json: () => Promise.resolve(page) })
   }
   return { get, asked }
 }
-const NOW = new Date('2026-10-04T12:00:00Z')
+function textOf(plan: ReturnType<typeof planOf>, path = plan.files[0]?.path): string {
+  const found = plan.files.find((one) => one.path === path)
+  return found?.kind === 'note' ? found.text : ''
+}
+const ACCOUNT = {
+  '/projects': [
+    [
+      { id: 'p-in', name: 'Inbox', inbox_project: true, parent_id: null, is_shared: false },
+      { id: 'p-work', name: 'Work', inbox_project: false, parent_id: null, is_shared: true },
+    ],
+    [
+      { id: 'p-thesis', name: 'Thesis', parent_id: 'p-work', is_shared: false },
+      { id: 'p-old', name: 'Old', is_archived: true },
+    ],
+  ],
+  '/sections': [[{ id: 's-1', project_id: 'p-work', name: 'Errands', section_order: 1 }]],
+  '/tasks': [
+    [
+      task('t-1', 'p-work', 'Call the bank', {
+        description: 'Their number is on the card.',
+        priority: 4,
+        due: { date: '2026-10-06T16:00:00', string: 'Oct 6 4pm', is_recurring: false, lang: 'en' },
+        deadline: { date: '2026-10-10', lang: 'en' },
+        duration: { amount: 30, unit: 'minute' },
+        labels: ['admin', 'phone calls'],
+        note_count: 1,
+        responsible_uid: 'u-2',
+      }),
+      task('t-2', 'p-work', 'Find the card', { parent_id: 't-1' }),
+      task('t-3', 'p-work', 'Water the plants', {
+        section_id: 's-1',
+        priority: 2,
+        due: { date: '2026-10-04', string: 'every! 3 days', is_recurring: true, lang: 'en' },
+        child_order: 2,
+      }),
+      task('t-4', 'p-in', 'Renew the gym', {
+        priority: 3,
+        due: {
+          date: '2026-10-08T07:00:00Z',
+          string: 'every other tuesday starting oct 8',
+          is_recurring: true,
+          timezone: 'Europe/Zurich',
+        },
+      }),
+    ],
+  ],
+  '/reminders': [
+    [
+      { id: 'r-1', item_id: 't-1', type: 'relative', minute_offset: 15 },
+      { id: 'r-2', item_id: 't-1', type: 'absolute', due: { date: '2026-10-06T09:00:00' } },
+    ],
+  ],
+  '/projects/p-work/collaborators': [[{ id: 'u-2', name: 'Lucile', email: 'l@example.com' }]],
+  '/comments?task_id=t-1': [
+    [
+      {
+        id: 'n-1',
+        content: 'Asked at the counter',
+        posted_at: '2026-10-01T10:00:00Z',
+        file_attachment: { file_name: 'card.png', file_url: 'https://files.todoist.com/card.png' },
+      },
+    ],
+  ],
+  '/tasks/completed/by_completion_date': [
+    [task('t-5', 'p-in', 'Pay rent', { checked: true, completed_at: '2026-10-01T08:00:00Z' })],
+  ],
+}
 describe('from the account', () => {
+  const { get, asked } = served(ACCOUNT)
   test('every project a note, in its parent', async () => {
-    const { get, asked } = recorded()
     const plan = planOf(await readTodoistAccount(get, 'secret', { completed: true, now: NOW }))
     expect(plan.files.map((one) => one.path)).toEqual(['Inbox.md', 'Work/Work.md', 'Work/Thesis.md'])
     expect(asked.every((one) => one.auth === 'Bearer secret')).toBe(true)
-    expect(asked.some((one) => one.url.includes('cursor=c1'))).toBe(true)
   })
   test('a task with all it carries, priority turned round, sub-task under it', async () => {
-    const { get } = recorded()
     const plan = planOf(await readTodoistAccount(get, 'secret', { now: NOW }))
-    const work = plan.files.find((one) => one.path === 'Work/Work.md')
-    expect(work?.kind === 'note' ? work.text : '').toBe(
+    expect(textOf(plan, 'Work/Work.md')).toBe(
       [
         '- [ ] Call the bank [time:: 16:00] [duration:: 30m] [deadline:: 2026-10-10] [remind:: 15m, 2026-10-06 09:00] [assignee:: Lucile] #admin #phone-calls 🔺 🛫 2026-10-06',
         '  Their number is on the card.',
@@ -202,43 +123,21 @@ describe('from the account', () => {
     )
   })
   test('a fixed time in its zone, a rule with a start, done tasks if asked', async () => {
-    const { get } = recorded()
     const plan = planOf(await readTodoistAccount(get, 'secret', { completed: true, now: NOW }))
-    const inbox = plan.files.find((one) => one.path === 'Inbox.md')
-    const text = inbox?.kind === 'note' ? inbox.text : ''
-    expect(text).toContain(
+    expect(textOf(plan, 'Inbox.md')).toContain(
       '- [ ] Renew the gym [time:: 09:00 Europe/Zurich] ⏫ 🔁 every 2 weeks on Tuesday 🛫 2026-10-08',
     )
-    expect(text).toContain('- [x] Pay rent ✅ 2026-10-01')
+    expect(textOf(plan, 'Inbox.md')).toContain('- [x] Pay rent ✅ 2026-10-01')
     expect(plan.lost).toEqual([])
   })
   test('a token Todoist does not take says so, and nothing is planned', async () => {
-    const { get } = recorded()
     await expect(readTodoistAccount(get, 'wrong')).rejects.toThrow('Todoist did not take that token.')
   })
-  const ANSWERED: Record<string, unknown> = {
-    '/projects': {
-      results: [{ id: 'p-1', name: 'Home', description: 'Everything about the flat.' }],
-      next_cursor: null,
-    },
-    '/sections': { results: [], next_cursor: null },
-    '/tasks': {
-      results: [
-        {
-          id: 't-1',
-          project_id: 'p-1',
-          content: 'Fix the tap',
-          priority: 1,
-          labels: [],
-          child_order: 1,
-          checked: false,
-          note_count: 1,
-        },
-      ],
-      next_cursor: null,
-    },
-    '/reminders': {
-      results: [
+  const flat = served({
+    '/projects': [[{ id: 'p-1', name: 'Home', description: 'Everything about the flat.' }]],
+    '/tasks': [[task('t-1', 'p-1', 'Fix the tap', { note_count: 1 })]],
+    '/reminders': [
+      [
         { item_id: 't-1', type: 'relative', minute_offset: 30, is_deleted: false },
         { item_id: 't-1', type: 'relative', minute_offset: 45, is_deleted: true },
         {
@@ -248,49 +147,22 @@ describe('from the account', () => {
           is_deleted: false,
         },
       ],
-      next_cursor: null,
-    },
-    '/comments?task_id=t-1': {
-      results: [
+    ],
+    '/comments?task_id=t-1': [
+      [
         {
           content: 'The plumber said',
-          posted_at: '2026-10-02T10:00:00Z',
+          posted_at: '2026-10-02T03:00:00.000000Z',
           file_attachment: { resource_type: 'url', url: 'https://example.com/taps', title: 'Taps' },
         },
       ],
-      next_cursor: null,
-    },
-    '/tasks/completed/by_completion_date': {
-      items: [
-        {
-          id: 't-2',
-          project_id: 'p-gone',
-          content: 'Pack the boxes',
-          priority: 1,
-          labels: [],
-          child_order: 1,
-          completed_at: '2026-10-01T08:00:00Z',
-        },
-      ],
-      next_cursor: null,
-    },
-  }
-  const answering: Fetch = (url) => {
-    const path = url
-      .replace('https://api.todoist.com/api/v1', '')
-      .replace(/[?&](limit|since|until)=[^&]*/g, '')
-      .replace(/\?$/, '')
-    const page = ANSWERED[path]
-    return Promise.resolve({
-      ok: !!page,
-      status: page ? 200 : 404,
-      json: () => Promise.resolve(page),
-    })
-  }
+    ],
+    '/tasks/completed/by_completion_date': [
+      [task('t-2', 'p-gone', 'Pack the boxes', { checked: undefined, completed_at: '2026-10-01T02:00:00Z' })],
+    ],
+  }).get
   test("a project's description over its tasks, a link a comment points to, reminders that are still set at their zone's time", async () => {
-    const plan = planOf(await readTodoistAccount(answering, 'secret'))
-    const home = plan.files.find((one) => one.path === 'Home.md')
-    expect(home?.kind === 'note' ? home.text : '').toBe(
+    expect(textOf(planOf(await readTodoistAccount(flat, 'secret')), 'Home.md')).toBe(
       [
         'Everything about the flat.',
         '',
@@ -301,71 +173,18 @@ describe('from the account', () => {
     )
   })
   test('a done task is done though it does not say checked, and kept though its project was not read', async () => {
-    const plan = planOf(await readTodoistAccount(answering, 'secret', { completed: true, now: NOW }))
-    const kept = plan.files.find((one) => one.path === 'Todoist.md')
-    expect(kept?.kind === 'note' ? kept.text : '').toBe('- [x] Pack the boxes ✅ 2026-10-01\n')
+    const plan = planOf(await readTodoistAccount(flat, 'secret', { completed: true, now: NOW }))
+    expect(textOf(plan, 'Todoist.md')).toBe('- [x] Pack the boxes ✅ 2026-10-01\n')
   })
-})
-describe('a task done and a comment posted in the evening, west of Greenwich', () => {
-  beforeAll(() => {
+  test("west of Greenwich, what was done and said in the evening has that evening's day, not the UTC day after it", async () => {
     vi.stubEnv('TZ', 'America/Los_Angeles')
-  })
-  afterAll(() => {
-    vi.unstubAllEnvs()
-  })
-  const LATE: Record<string, unknown> = {
-    '/projects': { results: [{ id: 'p-1', name: 'Home' }], next_cursor: null },
-    '/sections': { results: [], next_cursor: null },
-    '/tasks': {
-      results: [
-        {
-          id: 't-1',
-          project_id: 'p-1',
-          content: 'Fix the tap',
-          priority: 1,
-          labels: [],
-          note_count: 1,
-        },
-      ],
-      next_cursor: null,
-    },
-    '/reminders': { results: [], next_cursor: null },
-    '/comments?task_id=t-1': {
-      results: [{ content: 'The plumber said', posted_at: '2026-10-02T03:00:00.000000Z' }],
-      next_cursor: null,
-    },
-    '/tasks/completed/by_completion_date': {
-      items: [
-        {
-          id: 't-2',
-          project_id: 'p-1',
-          content: 'Pack the boxes',
-          priority: 1,
-          labels: [],
-          completed_at: '2026-10-01T02:00:00.000000Z',
-        },
-      ],
-      next_cursor: null,
-    },
-  }
-  const late: Fetch = (url) => {
-    const path = url
-      .replace('https://api.todoist.com/api/v1', '')
-      .replace(/[?&](limit|since|until)=[^&]*/g, '')
-      .replace(/\?$/, '')
-    const page = LATE[path]
-    return Promise.resolve({
-      ok: !!page,
-      status: page ? 200 : 404,
-      json: () => Promise.resolve(page),
-    })
-  }
-  test("are dated by that evening's day, not by the UTC day after it", async () => {
-    const plan = planOf(await readTodoistAccount(late, 'secret', { completed: true, now: NOW }))
-    const home = plan.files.find((one) => one.path === 'Home.md')
-    const text = home?.kind === 'note' ? home.text : ''
-    expect(text).toContain('  2026-10-01: The plumber said')
-    expect(text).toContain('- [x] Pack the boxes ✅ 2026-09-30')
+    try {
+      const plan = planOf(await readTodoistAccount(flat, 'secret', { completed: true, now: NOW }))
+      expect(textOf(plan, 'Home.md')).toContain('  2026-10-01: The plumber said')
+      expect(textOf(plan, 'Todoist.md')).toContain('- [x] Pack the boxes ✅ 2026-09-30')
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 })
 const CSV = [
@@ -385,9 +204,8 @@ describe('from a CSV', () => {
   test('nests by indent, a section a heading, a note a comment, priorities as people count', () => {
     const plan = planOf(csvProject('Launch', CSV, 0))
     expect(plan.lost).toEqual(['Some repeating dates stay as words under their tasks'])
-    const note = plan.files[0]
-    expect(note?.path).toBe('Launch.md')
-    expect(note?.kind === 'note' ? note.text : '').toBe(
+    expect(plan.files[0]?.path).toBe('Launch.md')
+    expect(textOf(plan)).toBe(
       [
         '- [ ] Plan the launch #work [duration:: 1h] [deadline:: 2026-10-09] 🔺 🛫 2026-10-06',
         '  Everything for Monday',
@@ -426,8 +244,7 @@ describe('from a CSV', () => {
       'task,Book it,,4,1,,,2026-02-30,en,,,,,,,',
     ].join('\r\n')
     const plan = planOf(csvProject('Moving', csv, 0))
-    const note = plan.files[0]
-    expect(note?.kind === 'note' ? note.text : '').toBe(
+    expect(textOf(plan)).toBe(
       [
         'A comment on the project',
         '',
@@ -467,8 +284,7 @@ describe('a broken answer', () => {
       sections: [],
       tasks: [task('A', 'B'), task('B', 'A'), task('C', 'C'), task('D', 'A')],
     })
-    const note = plan.files[0]
-    expect(note?.kind === 'note' ? note.text : '').toBe(['- [ ] A', '  - [ ] B', '  - [ ] D', '- [ ] C', ''].join('\n'))
+    expect(textOf(plan)).toBe(['- [ ] A', '  - [ ] B', '  - [ ] D', '- [ ] C', ''].join('\n'))
   })
   test('an answer that is not JSON is Todoist not being reached', async () => {
     const page: Fetch = () =>
@@ -499,8 +315,7 @@ describe('words that look like something else', () => {
         },
       ],
     })
-    const note = plan.files[0]
-    expect(note?.kind === 'note' ? note.text : '').toBe(
+    expect(textOf(plan)).toBe(
       [
         '',
         '---',
@@ -540,8 +355,7 @@ describe('words that look like something else', () => {
         },
       ],
     })
-    const note = plan.files[0]
-    const text = note?.kind === 'note' ? note.text : ''
+    const text = textOf(plan)
     expect(text).not.toMatch(/(?<!\\)<\/?(img|style|iframe)/)
     expect(text).toContain('Shop **now** \\<img src=https://t.example/p.gif>')
     expect(text).toContain('## Room \\<style>')
@@ -555,8 +369,7 @@ describe('words that look like something else', () => {
       'task,Move the piano,,4,1,,,,,,,,,,,',
       'note,"[[file {""file_name"":""a\\\\<b> [c].pdf"",""file_url"":""https://files.todoist.com/a.pdf""}]]",,,,,,,,,,,,,,',
     ].join('\r\n')
-    const note = planOf(csvProject('Moving', csv, 0)).files[0]
-    const text = note?.kind === 'note' ? note.text : ''
+    const text = textOf(planOf(csvProject('Moving', csv, 0)))
     expect(text).toContain('  [a\\\\\\<b> \\[c\\].pdf](https://files.todoist.com/a.pdf)')
     expect(renderMarkdown(text)).toContain('>a\\&lt;b&gt; [c].pdf</a>')
   })
