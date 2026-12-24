@@ -1543,6 +1543,15 @@ describe('chats', () => {
       expect(rowOf(copied)).toEqual({ file_id: copy, ended_at: null })
       expect(rowOf(carried)).toEqual({ file_id: stayed, ended_at: null })
       expect((await listed('owner')).sort()).toEqual([copied, carried].sort())
+      await deleteFile(copy)
+      await ask('owner', `/v1/trash/notes/${copy}`, undefined, 'DELETE')
+      env.NOTES.get = async (key: string) => {
+        env.NOTES.get = get
+        await pointer('Written while the space is read', copied)
+        return get(key)
+      }
+      await sweepChats(env, T0 + 8 * A_DAY)
+      expect(rowOf(copied)).toMatchObject({ ended_at: null })
     })
   })
   describe('its pointer, on sync v1', () => {
