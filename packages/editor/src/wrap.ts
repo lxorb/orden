@@ -1,4 +1,4 @@
-import { EditorSelection, type Extension, Prec } from '@codemirror/state'
+import { EditorSelection, type Extension, Prec, type SelectionRange } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { rangeWrittenAsIs } from './code'
 import { inside, spansLines } from './commands'
@@ -12,9 +12,11 @@ export const wrapIn =
     const { state } = view
     if (!MARKS.has(typed) || state.readOnly) return false
     if (state.selection.ranges.some((range) => range.empty)) return false
-    if (state.selection.ranges.some((range) => rangeWrittenAsIs(state, range))) return false
+    const wrapped = ({ from, to }: SelectionRange) =>
+      state.sliceDoc(from - 1, from) === typed && state.sliceDoc(to, to + 1) === typed
+    if (state.selection.ranges.some((range) => !wrapped(range) && rangeWrittenAsIs(state, range))) return false
     if (state.selection.ranges.some((range) => spansLines(state, range))) return marksAcross(typed, true)(view)
-    const wrapped = state.changeByRange((range) => {
+    const change = state.changeByRange((range) => {
       const { from, to } = inside(state, range.from, range.to)
       const forward = range.head >= range.anchor
       return {
@@ -25,7 +27,7 @@ export const wrapIn =
         range: forward ? EditorSelection.range(from + 1, to + 1) : EditorSelection.range(to + 1, from + 1),
       }
     })
-    view.dispatch(state.update(wrapped, { scrollIntoView: true, userEvent: 'input.type' }))
+    view.dispatch(state.update(change, { scrollIntoView: true, userEvent: 'input.type' }))
     return true
   }
 export const wrapSelection = (): Extension =>

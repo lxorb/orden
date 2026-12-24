@@ -214,7 +214,7 @@ describe('a mark typed over a selection', () => {
     expect(type('one «two» three', mark)).toBe(`one ${mark}«two»${mark} three`)
     expect(type('one‸ two', mark)).toBe(`one${mark}‸ two`)
     expect(type('```\none «two»\n```', mark)).toBe(`\`\`\`\none ${mark}‸\n\`\`\``)
-    if (mark !== '`') expect(type(`a ${mark}«word»${mark} b`, mark)).toBe(`a ${mark}${mark}«word»${mark}${mark} b`)
+    expect(type(`a ${mark}«word»${mark} b`, mark)).toBe(`a ${mark}${mark}«word»${mark}${mark} b`)
   })
   test.each([
     ['one «two» three', '(', 'one («two») three'],
