@@ -81,7 +81,7 @@ async function opened(device: 'phone' | 'tablet' = 'phone', right: string[] = []
     return {
       pulled: drawer.at,
       pulledRight: rightDrawer.at,
-      lift: () => host.listeners.get('touchend')?.(moment(to, y, (at += 16)) as never),
+      lift: (kind = 'touchend') => host.listeners.get(kind)?.({ touches: [], timeStamp: (at += 16) } as never),
     }
   }
   return { drawer, followDrawers, rightDrawer, workspace, swipe, stop, host }
@@ -103,6 +103,15 @@ describe('the drag that opens the drawer', () => {
     expect(drawer.held).toBe(true)
     drag.lift()
     expect(drawer.held).toBe(false)
+  })
+  test('a finger the phone takes away leaves the drawer as it was, shut or open', async () => {
+    const { swipe, workspace, drawer } = await opened()
+    swipe(prose, 30, 260).lift('touchcancel')
+    expect(workspace.panel).toBe(null)
+    expect(drawer.held).toBe(false)
+    swipe(prose, 30, 260).lift()
+    swipe(prose, 260, 20).lift('touchcancel')
+    expect(workspace.panel).toBe('tree')
   })
   test('a scroll up the note is not a pull, however far it goes', async () => {
     const { drawer, followDrawers, workspace } = await opened()
