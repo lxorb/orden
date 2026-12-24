@@ -11,7 +11,7 @@ use orden_base::Held as _;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Arc, LazyLock, Mutex};
+use std::sync::{mpsc, Arc, Condvar, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
@@ -38,22 +38,28 @@ const IDLE: Duration = Duration::from_secs(600);
 const TELLING: Duration = Duration::from_secs(30);
 const GONE: &str = "the page that asked has gone";
 #[derive(Default)]
-pub struct Asks(Mutex<All>);
+pub struct Asks(Mutex<All>, Condvar);
 #[derive(Default)]
 struct All {
     closing: bool,
     last: u64,
-    open: HashMap<String, Open>,
+    places: HashMap<String, Placed>,
     hosts: HashMap<HostKey, Arc<Host>>,
 }
-struct Open {
+struct Placed {
     owner: String,
     home: Option<Home>,
     opening: u64,
-    on: Option<(Arc<On>, Option<Loan>)>,
+    stands: Stands,
+}
+enum Stands {
+    Busy { gone: bool },
+    Open(Arc<On>, Option<Loan>),
+    Leaving,
 }
 struct Place<'a> {
     asks: &'a Asks,
+    home: Option<Home>,
     id: String,
     opening: u64,
 }
@@ -79,63 +85,106 @@ impl On {
         }
     }
 }
+impl All {
+    fn taken(&mut self, mine: impl Fn(&str, &Placed) -> bool) -> Vec<(String, Placed)> {
+        let taken = self.places.extract_if(|id, one| {
+            let mine = mine(id, one);
+            if let Stands::Busy { gone } = &mut one.stands {
+                *gone |= mine;
+            }
+            mine && matches!(one.stands, Stands::Open(..))
+        });
+        taken.collect()
+    }
+}
 impl Asks {
     fn place(
         &self,
         owner: &str,
-        home: Option<&Home>,
+        home: Option<Home>,
         id: Option<String>,
+    ) -> Result<Place<'_>, String> {
+        self.placed(owner, home, id, Stands::Busy { gone: false })
+    }
+    fn placed(
+        &self,
+        owner: &str,
+        home: Option<Home>,
+        id: Option<String>,
+        stands: Stands,
     ) -> Result<Place<'_>, String> {
         let mut all = self.0.held();
         if all.closing {
             return Err(GONE.to_owned());
         }
+        let leaves = |one: &Placed| matches!(one.stands, Stands::Leaving) && one.home == home;
+        if all.places.values().any(leaves) {
+            return Err("signed out".to_owned());
+        }
         all.last += 1;
         let opening = all.last;
         let id = id.unwrap_or_else(|| format!("/{opening}"));
-        if all.open.contains_key(&id) {
+        if all.places.contains_key(&id) {
             return Err(format!("{id} is already open"));
         }
-        let (owner, home) = (owner.to_owned(), home.cloned());
-        all.open.insert(id.clone(), Open { owner, home, opening, on: None });
-        Ok(Place { asks: self, id, opening })
+        let owner = owner.to_owned();
+        all.places.insert(id.clone(), Placed { owner, home: home.clone(), opening, stands });
+        Ok(Place { asks: self, home, id, opening })
     }
-    fn on(&self, owner: &str, id: &str) -> Result<Arc<On>, String> {
-        let all = self.0.held();
-        let mine = all.open.get(id).filter(|one| one.owner == owner);
-        let on = mine.and_then(|one| one.on.as_ref()).map(|(on, _)| Arc::clone(on));
-        on.ok_or_else(|| format!("{id} is not open"))
+    fn leave(&self, owner: &str, home: &Home) -> Result<Place<'_>, String> {
+        let place = self.placed(owner, Some(home.clone()), None, Stands::Leaving)?;
+        self.stop_where(|_, _, one| one == Some(home));
+        let here = |one: &Placed| one.home.as_ref() == Some(home);
+        let busy = |one: &Placed| here(one) && matches!(one.stands, Stands::Busy { .. });
+        let all = self.1.wait_while(self.0.held(), |all| all.places.values().any(busy));
+        drop(all.unwrap_or_else(PoisonError::into_inner));
+        Ok(place)
+    }
+    fn on(&self, owner: &str, id: &str) -> Result<(Arc<On>, Place<'_>), String> {
+        let (on, home) = match self.0.held().places.get(id) {
+            Some(Placed { owner: one, home, stands: Stands::Open(on, _), .. }) if one == owner => {
+                (Arc::clone(on), home.clone())
+            }
+            _ => return Err(format!("{id} is not open")),
+        };
+        Ok((on, self.place(owner, home, None)?))
     }
     fn ended(&self, id: &str, opening: u64) {
-        let gone = {
-            let mut all = self.0.held();
-            let mine = all.open.get(id).is_some_and(|one| one.opening == opening);
-            mine.then(|| all.open.remove(id))
-        };
+        let gone = self.0.held().taken(|one, placed| one == id && placed.opening == opening);
         drop(gone);
     }
     fn close(&self, owner: &str, id: &str) {
         self.stop_where(|one, name, _| one == owner && name == Some(id));
     }
     fn stop_where(&self, mine: impl Fn(&str, Option<&str>, Option<&Home>) -> bool) {
-        let (open, hosts): (Vec<_>, Vec<_>) = {
+        let (open, hosts): (_, Vec<_>) = {
             let mut all = self.0.held();
-            let open = all.open.extract_if(|id, one| mine(&one.owner, Some(id), one.home.as_ref()));
-            let open = open.collect();
+            let open = all.taken(|id, one| mine(&one.owner, Some(id), one.home.as_ref()));
             let hosts = all.hosts.extract_if(|key, _| mine(&key.owner, None, key.home.as_ref()));
-            (open, hosts.map(|(_, host)| host).collect())
+            (open, hosts.collect())
         };
         for (id, one) in open {
-            if let Some((on, _loan)) = one.on {
+            if let Stands::Open(on, _loan) = one.stands {
                 on.end(&id);
             }
         }
-        for host in hosts {
+        for (_, host) in hosts {
             host.stop();
         }
     }
 }
 impl Place<'_> {
+    fn made(&self) -> Result<(), String> {
+        self.home.as_ref().map_or(Ok(()), Home::made)
+    }
+    fn command(
+        &self,
+        program: &Program,
+        args: &[impl AsRef<std::ffi::OsStr>],
+        folder: &Path,
+    ) -> Command {
+        command(program, args, folder, self.home.as_ref())
+    }
     fn output(&self, app: &AppHandle, output: Channel<Value>) -> Output {
         let (app, id, opening) = (app.clone(), self.id.clone(), self.opening);
         Arc::new(move |message: Message| {
@@ -152,30 +201,38 @@ impl Place<'_> {
             }
         })
     }
-    fn mine<'a>(&self, all: &'a mut All) -> Option<&'a mut Open> {
-        all.open.get_mut(&self.id).filter(|one| one.opening == self.opening)
+    fn wanted<'a>(&self, all: &'a mut All) -> Option<&'a mut Stands> {
+        let stands = all.places.get_mut(&self.id).map(|one| &mut one.stands);
+        stands.filter(|one| matches!(one, Stands::Busy { gone: false }))
     }
     fn filled(self, on: On, loan: Option<Loan>) {
         let on = Arc::new(on);
         let mut all = self.asks.0.held();
-        if let Some(open) = self.mine(&mut all) {
-            open.on = Some((on, loan));
+        if let Some(stands) = self.wanted(&mut all) {
+            *stands = Stands::Open(on, loan);
             return;
         }
         drop(all);
         on.end(&self.id);
     }
-    fn host(&self, key: HostKey, program: &Program, folder: &Path) -> Result<Arc<Host>, String> {
+    fn host(
+        &self,
+        owner: &str,
+        agent: Option<(String, Mode)>,
+        program: &Program,
+        folder: &Path,
+    ) -> Result<Arc<Host>, String> {
+        let key = HostKey { owner: owner.to_owned(), agent, home: self.home.clone() };
         let alive = |all: &All| all.hosts.get(&key).filter(|host| host.alive()).cloned();
         if let Some(host) = alive(&self.asks.0.held()) {
             return Ok(host);
         }
-        let command = command(program, &args::codex_server(), folder, key.home.as_ref());
+        let command = self.command(program, &args::codex_server(), folder);
         let orden = crate::mcp::program::program()?;
         let host = Host::start(command, IDLE, orden, folder.to_path_buf())
             .map_err(|error| format!("codex could not be started: {error}"))?;
         let mut all = self.asks.0.held();
-        let kept = match (self.mine(&mut all).is_some(), alive(&all)) {
+        let kept = match (self.wanted(&mut all).is_some(), alive(&all)) {
             (true, None) => {
                 let host = Arc::new(host);
                 all.hosts.insert(key, Arc::clone(&host));
@@ -192,9 +249,12 @@ impl Place<'_> {
 impl Drop for Place<'_> {
     fn drop(&mut self) {
         let mut all = self.asks.0.held();
-        if self.mine(&mut all).is_some_and(|open| open.on.is_none()) {
-            all.open.remove(&self.id);
+        let open = |one: &Placed| matches!(one.stands, Stands::Open(..));
+        if all.places.get(&self.id).is_some_and(|one| one.opening == self.opening && !open(one)) {
+            all.places.remove(&self.id);
         }
+        drop(all);
+        self.asks.1.notify_all();
     }
 }
 pub fn page_gone(app: &AppHandle, label: &str) {
@@ -266,10 +326,12 @@ pub async fn ai_cli_status(
             return Ok(None);
         };
         let home = home::named(webview.app_handle(), tool, home.as_deref())?;
+        let asks = webview.state::<Asks>();
+        let place = asks.place(webview.label(), home, None)?;
         let folder = workroom(webview.app_handle())?;
-        let mut said = standing(&program, tool, &folder, home.as_ref())?;
+        let mut said = standing(&program, tool, &folder, place.home.as_ref())?;
         if tool == Tool::Gemini && !said.ended.timed_out {
-            said.out = gemini::standing(home.as_ref()).to_string();
+            said.out = gemini::standing(place.home.as_ref()).to_string();
         }
         Ok(Some(Status { program: program.exe.to_string_lossy().into_owned(), said }))
     })
@@ -295,8 +357,10 @@ pub fn ai_cli_home(
 ) -> Result<Option<PathBuf>, String> {
     offered(tool)?;
     let home = home::named(webview.app_handle(), tool, home.as_deref())?;
-    home.as_ref().map_or(Ok(()), Home::made)?;
-    Ok(home.map(|one| one.dir().to_path_buf()))
+    let asks = webview.state::<Asks>();
+    let place = asks.place(webview.label(), home, None)?;
+    place.made()?;
+    Ok(place.home.as_ref().map(|one| one.dir().to_path_buf()))
 }
 pub fn keep_enrolled(app: &AppHandle) {
     enroll::keep_enrolled(app);
@@ -315,16 +379,14 @@ pub async fn ai_cli_forget(webview: Webview, tool: Tool, home: String) -> Result
         offered(tool)?;
         let root = orden_store::ai_accounts::root(webview.app_handle())?;
         let home = home::under(&root, tool, &home)?;
-        webview.state::<Asks>().stop_where(|_, _, one| one == Some(&home));
+        let asks = webview.state::<Asks>();
+        let place = asks.leave(webview.label(), &home)?;
         if !home.dir().is_dir() {
             return Ok(());
         }
         if let Some(program) = tool.find().filter(|_| !args::logout(tool).is_empty()) {
             let folder = workroom(webview.app_handle())?;
-            let _ = run::run_to_end(
-                command(&program, args::logout(tool), &folder, Some(&home)),
-                TELLING,
-            );
+            let _ = run::run_to_end(place.command(&program, args::logout(tool), &folder), TELLING);
         }
         home::removed(&home)
     })
@@ -352,14 +414,14 @@ pub async fn ai_cli_ask(
         let app = webview.app_handle();
         let home = home::named(app, tool, home.as_deref())?;
         let asks = webview.state::<Asks>();
-        let place = asks.place(webview.label(), home.as_ref(), Some(id))?;
+        let place = asks.place(webview.label(), home, Some(id))?;
         let program = tool.find().ok_or_else(|| "missing".to_owned())?;
-        home.as_ref().map_or(Ok(()), Home::made)?;
+        place.made()?;
         let folder = workroom(app)?;
         let model = model.filter(|one| !one.trim().is_empty());
         let args = args::ask(model.as_deref(), &caps_of(&program, &folder))?;
         let output = place.output(app, output);
-        let command = command(&program, &args, &folder, home.as_ref());
+        let command = place.command(&program, &args, &folder);
         let started = run::start(command, prompt.into_bytes(), ASKING, move |heard| {
             output(match heard {
                 Heard::Line(line) => Message::Line { line },
@@ -428,29 +490,24 @@ pub async fn ai_cli_open(
         let app = webview.app_handle();
         let home = home::named(app, tool, opening.home.as_deref())?;
         let asks = webview.state::<Asks>();
-        let place = asks.place(webview.label(), home.as_ref(), Some(id.clone()))?;
+        let place = asks.place(webview.label(), home, Some(id.clone()))?;
         let program = tool.find().ok_or_else(|| "missing".to_owned())?;
         let folder = workroom(app)?;
         let model = opening.model.as_deref().filter(|one| !one.trim().is_empty());
         let model = args::checked_model(model)?;
         let lent = chat.map(|chat| crate::ai_agent::lend(app, &opening.agent, chat)).transpose()?;
         let token = lent.as_ref().map(Loan::token);
-        home.as_ref().map_or(Ok(()), Home::made)?;
+        place.made()?;
         let output = place.output(app, output);
         let on = match tool {
             Tool::ClaudeCode => {
-                let command =
-                    claude_command(&program, &folder, &opening, model, token, home.as_ref())?;
+                let command = claude_command(&place, &program, &folder, &opening, model, token)?;
                 let claude = Claude::start(command, IDLE, move |message| output(message));
                 On::Claude(claude.map_err(|error| not_started(tool, &error))?)
             }
             Tool::Codex => {
-                let key = HostKey {
-                    owner: webview.label().to_owned(),
-                    agent: opening.mode.map(|mode| (opening.agent.id.clone(), mode)),
-                    home,
-                };
-                let host = place.host(key, &program, &folder)?;
+                let agent = opening.mode.map(|mode| (opening.agent.id.clone(), mode));
+                let host = place.host(webview.label(), agent, &program, &folder)?;
                 let from = codex_app::From {
                     fork_of: opening.fork_of.as_deref(),
                     token,
@@ -465,7 +522,7 @@ pub async fn ai_cli_open(
                 }
                 let orden = opening.mode.map(|_| crate::mcp::program::program()).transpose()?;
                 let caps = caps_of(&program, &folder);
-                let room = folder.clone();
+                let (room, home) = (folder.clone(), place.home.clone());
                 let launch = gemini::Launch {
                     base: Box::new(move |args: &[String]| {
                         command(&program, args, &room, home.as_ref())
@@ -486,12 +543,12 @@ pub async fn ai_cli_open(
     .await
 }
 fn claude_command(
+    place: &Place<'_>,
     program: &Program,
     folder: &Path,
     opening: &Opening,
     model: Option<&str>,
     token: Option<&str>,
-    home: Option<&Home>,
 ) -> Result<Command, String> {
     let caps = caps_of(program, folder);
     let config = folder.join("orden-mcp.json");
@@ -504,7 +561,7 @@ fn claude_command(
     }
     let shape =
         Shape { mode: opening.mode, model, effort: opening.effort, without: &opening.without };
-    let mut command = command(program, &args::claude_session(shape, &caps, &config)?, folder, home);
+    let mut command = place.command(program, &args::claude_session(shape, &caps, &config)?, folder);
     command.envs(args::CLAUDE_SESSION_ENV);
     if let Some(token) = token {
         command.env(args::TOKEN_VAR, token);
@@ -515,7 +572,9 @@ fn claude_command(
 #[tauri::command(async)]
 pub fn ai_cli_say(webview: Webview, id: String, say: Value) -> Result<(), String> {
     let say = serde_json::from_value::<Say>(say).map_err(|error| error.to_string())?.checked()?;
-    match &*webview.state::<Asks>().on(webview.label(), &id)? {
+    let asks = webview.state::<Asks>();
+    let (on, _place) = asks.on(webview.label(), &id)?;
+    match &*on {
         On::Asked(_) => Err(format!("{id} takes one question")),
         On::Claude(claude) => claude.say(&say),
         On::Codex(host) => host.say(&id, say),
@@ -564,18 +623,22 @@ async fn ask_program(
         let program = tool.find().ok_or_else(|| "missing".to_owned())?;
         let app = webview.app_handle();
         let home = home::named(app, tool, home.as_deref())?;
-        if home.as_ref().is_some_and(|home| !home.ready()) {
+        let asks = webview.state::<Asks>();
+        let place = asks.place(webview.label(), home, None)?;
+        if place.home.as_ref().is_some_and(|home| !home.ready()) {
             return Ok(Value::Null);
         }
         let folder = workroom(app)?;
         match tool {
             Tool::ClaudeCode => {
                 let caps = caps_of(&program, &folder);
-                let claude = Claude::start(
-                    command(&program, &args::claude_listing(&caps), &folder, home.as_ref()),
-                    TELLING,
-                    |_| {},
-                )
+                let command = place.command(&program, &args::claude_listing(&caps), &folder);
+                let (sent, over) = mpsc::channel();
+                let claude = Claude::start(command, TELLING, move |message| {
+                    if let Message::End(_) = message {
+                        let _ = sent.send(());
+                    }
+                })
                 .map_err(|error| error.to_string())?;
                 let subtype = match asking {
                     Asking::Models => "list_models",
@@ -583,13 +646,11 @@ async fn ask_program(
                 };
                 let listed = claude.ask(serde_json::json!({ "subtype": subtype }), TELLING);
                 claude.close_input();
+                let _ = over.recv();
                 listed
             }
             Tool::Codex => {
-                let asks = webview.state::<Asks>();
-                let place = asks.place(webview.label(), home.as_ref(), None)?;
-                let key = HostKey { owner: webview.label().to_owned(), agent: None, home };
-                let host = place.host(key, &program, &folder)?;
+                let host = place.host(webview.label(), None, &program, &folder)?;
                 match asking {
                     Asking::Models => host.models(TELLING),
                     Asking::Usage => host.limits(TELLING),
@@ -605,7 +666,7 @@ mod tests {
     use super::run::{run_to_end, start, Ended, Heard};
     use super::*;
     use serde_json::json;
-    use std::sync::mpsc::{self, Receiver};
+    use std::sync::mpsc::Receiver;
     use std::time::Instant;
 
     fn fake_script() -> PathBuf {
@@ -619,7 +680,7 @@ mod tests {
     fn a_start_from_a_page_since_reloaded_or_an_app_quitting_is_refused() {
         let asks = Asks::default();
         let place = |id: &str| asks.place("orden-1", None, Some(id.to_owned()));
-        let open = |id: &str| asks.0.held().open.contains_key(id);
+        let open = |id: &str| asks.0.held().places.contains_key(id);
         let quiet = || {
             let started = start(Command::new("node"), Vec::new(), TELLING, |_| {}).expect("node");
             On::Asked(started)
@@ -1094,7 +1155,7 @@ mod tests {
                 crate::ai_agent::lent_as("orden-sessions".into(), chat, false).expect("lent");
             let token = lent.token().to_owned();
             let home = home::under(Path::new("ai"), Tool::Codex, id).ok();
-            let place = self.asks.place("main", home.as_ref(), Some(id.into())).expect("a place");
+            let place = self.asks.place("main", home, Some(id.into())).expect("a place");
             place.filled(On::Codex(Arc::clone(&self.host)), Some(lent));
             token
         }
@@ -1131,7 +1192,7 @@ mod tests {
         let lending = Lending::new();
         let ending = lending.open("s-end", in_thread("end-a"));
         let other = lending.open("s-other", in_thread("end-b"));
-        let opening = lending.asks.0.held().open.get("s-end").map(|one| one.opening);
+        let opening = lending.asks.0.held().places.get("s-end").map(|one| one.opening);
         let opening = opening.expect("open");
         lending.asks.ended("s-end", opening + 1);
         assert!(lent(&ending));
@@ -1144,10 +1205,40 @@ mod tests {
         let forgotten = lending.open("s-forgotten", in_thread("home-a"));
         let other = lending.open("s-other", in_thread("home-b"));
         let home = home::under(Path::new("ai"), Tool::Codex, "s-forgotten").expect("a home");
-        lending.asks.stop_where(|_, _, one| one == Some(&home));
+        drop(lending.asks.leave("main", &home).expect("it leaves"));
         assert!(!lent(&forgotten) && lent(&other));
         lending.asks.stop_where(|owner, _, _| owner == "main");
         assert!(!lent(&other));
+    }
+    #[test]
+    fn a_home_leaves_only_when_no_start_is_under_way_in_it_and_none_begins_meanwhile() {
+        let asks = Arc::new(Asks::default());
+        let home = home::under(Path::new("ai"), Tool::Codex, "leaving").expect("a home");
+        let starting = asks.place("main", Some(home.clone()), None).expect("a place");
+        let (left, heard) = mpsc::channel();
+        let (go, gate) = mpsc::channel::<()>();
+        let leaving = orden_base::lane::beside({
+            let (asks, home) = (Arc::clone(&asks), home.clone());
+            move || {
+                let _place = asks.leave("main", &home).expect("it leaves");
+                left.send(()).expect("the test");
+                gate.recv().expect("the test");
+            }
+        });
+        while starting.wanted(&mut asks.0.held()).is_some() {
+            std::thread::yield_now();
+        }
+        assert!(heard.try_recv().is_err(), "it left while a start was under way");
+        assert!(asks.place("main", Some(home.clone()), None).is_err());
+        drop(starting);
+        heard.recv_timeout(TELLING).expect("it leaves once the start is over");
+        asks.stop_where(|_, _, _| true);
+        assert!(asks.place("main", Some(home.clone()), None).is_err(), "it still leaves");
+        assert!(asks.leave("other", &home).is_err(), "it leaves once");
+        assert!(asks.place("main", None, None).is_ok(), "nobody else waits for it");
+        go.send(()).expect("the home is gone");
+        leaving.join();
+        assert!(asks.place("main", Some(home), None).is_ok());
     }
     #[test]
     fn nothing_on_the_command_line_comes_from_the_window_but_what_it_names() {
