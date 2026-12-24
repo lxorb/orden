@@ -20,6 +20,11 @@ const ONLY_IN: Law[] = [
     only: ['lib/platform/src/stored.ts'],
   },
   {
+    law: 'the browser is asked to keep what is here in one place, which knows whether that asks the person',
+    pattern: /navigator\??\.storage(?!\??\.estimate)\b/,
+    only: ['lib/kept-for-good/src/kept-for-good.svelte.ts'],
+  },
+  {
     law: 'a module loaded when asked for goes through a door, which forgets a load that failed',
     pattern: /(?:\?\?|\|\|)=\s*import\(/,
     wrong: ["loading ??= import('./part')"],
