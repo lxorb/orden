@@ -1,6 +1,5 @@
 import { loadFor } from '@orden/markdown/engines'
 import { numbered } from '@orden/markdown/paths'
-import type { FoundLink } from '@orden/markdown/links'
 import { buildBody, buildStyles, type HtmlOptions, renderNote } from './render'
 import { prepareNote } from '../../fences/src/api'
 import {
@@ -23,7 +22,7 @@ import { DEFAULT_PAGE_SETUP, type DialogAnswer } from '@orden/contracts'
 import { nameOf, isKeptPicture } from '../../platform/src/api'
 import { documentOf, picturesIn } from './document'
 import { type Exportable, EXPORT_FORMATS, EXPORT_VARIANTS, extensionFor, TEXTPACK } from '../../export-formats/src/api'
-import { toMarkdown } from './markdown'
+import { type FileOf, linksWritten, toMarkdown } from './markdown'
 import { isRemote, itself, type Picture, readPictures, sourcesIn } from './pictures'
 import { toPlainText } from './text'
 import { bundleFiles, noteFiles } from './textbundle'
@@ -38,7 +37,7 @@ export interface Note {
 }
 export interface RunOptions extends HtmlOptions {
   resolveImage?: Resolve
-  link?: (link: FoundLink) => string | null
+  link?: FileOf
   picturesWritten?: (source: string) => string
   background?: string
   now?: string
@@ -161,6 +160,7 @@ async function payloadFor(id: Exclude<Exportable, 'pdf'>, note: Note, options: R
   }
 }
 const WRITES_PICTURES = new Set<Exportable>(['md', 'textbundle', 'md-assets', 'docx', 'rtf'])
+const MARKDOWN = new Set<Exportable>(['md', 'textbundle', 'md-assets'])
 const KEEPS_ADDRESSES = new Set<Exportable>(['pdf', 'html', 'md', 'textbundle', 'md-assets'])
 const keepsPictures = (note: Note): boolean => picturesIn(documentOf(note.source, note.name)).some(isKeptPicture)
 async function written(id: Exportable, note: Note, options: Running, answer: DialogAnswer | undefined) {
@@ -177,7 +177,8 @@ export async function runExport(
 ): Promise<string | null> {
   const missing = new Set<string>()
   const read = await readied(given)
-  const source = (WRITES_PICTURES.has(id) ? options.picturesWritten?.(read.source) : null) ?? read.source
+  const pictured = (WRITES_PICTURES.has(id) ? options.picturesWritten?.(read.source) : null) ?? read.source
+  const source = MARKDOWN.has(id) ? pictured : linksWritten(pictured, options.link)
   const out = await written(id, { ...read, source }, { ...options, missing }, answer)
   const gone = [...missing].filter((src) => !KEEPS_ADDRESSES.has(id) || !isRemote(src) || isKeptPicture(src))
   if (out !== null && gone.length) busy.failed(attachmentsMissing(gone.length))

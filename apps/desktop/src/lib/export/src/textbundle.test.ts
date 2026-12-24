@@ -54,7 +54,7 @@ describe('a TextBundle', () => {
     const resolved = bundleFiles(CORPUS, [], {
       link: (link) => (link.target === 'Another note' ? 'Another note.md' : null),
     })
-    expect(String(resolved[1]?.body)).toContain('[Another note](Another%20note.md)')
+    expect(String(resolved[1]?.body)).toContain('[Another note](../Another%20note.md)')
   })
   test('leaves a picture the caller could not read pointing where the note wrote', () => {
     const none = bundleFiles('![A](assets/gone.png)\n', [])
@@ -116,12 +116,12 @@ describe('a picture however it was written', () => {
       { link: () => '../elsewhere/x.png' },
     )
     expect(resolved.find((file) => file.path === 'text.md')?.body).toBe(
-      '![](assets/photo.png) and [Note](../elsewhere/x.png)\n',
+      '![](assets/photo.png) and [Note](../../elsewhere/x.png)\n',
     )
   })
   test('an embed whose picture did not come along is still a link', () => {
     const resolved = bundleFiles('![[gone.png]]\n', [], { link: () => '../gone.png' })
-    expect(resolved.find((file) => file.path === 'text.md')?.body).toBe('[gone.png](../gone.png)\n')
+    expect(resolved.find((file) => file.path === 'text.md')?.body).toBe('[gone.png](../../gone.png)\n')
   })
   test('parentheses in the source', () => {
     expect(asked('![a](photo(1).png)\n', 'photo(1).png', 'photo1.png')).toBe('![a](assets/photo1.png)\n')
@@ -168,9 +168,10 @@ describe('a picture however it was written', () => {
     expect(asked('[a]: b.png\n[r]: pic.png\n', 'pic.png', 'p.png')).toBe('[a]: b.png\n[r]: assets/p.png\n')
     expect(asked('> q\n>\n> [r]: pic.png\n', 'pic.png', 'p.png')).toBe('> q\n>\n> [r]: assets/p.png\n')
   })
-  test('front matter is the note’s own, whatever it looks like', () => {
-    const front = '---\nref: "[r]: pic.png"\nalt: ![a](pic.png)\ncover: "![[pic.png]]"\n---\n'
-    expect(asked(`${front}\n![a](pic.png)\n`, 'pic.png', 'p.png')).toBe(`${front}\n![a](assets/p.png)\n`)
+  test('front matter is the note’s own, whatever it looks like, but the cover names the file that came along', () => {
+    const front = (cover: string) => `---\nref: "[r]: pic.png"\nalt: ![a](pic.png)\ncover: ${cover}\n---\n`
+    const written = asked(`${front('"![[pic.png]]"')}\n![a](pic.png)\n`, 'pic.png', 'p.png')
+    expect(written).toBe(`${front('assets/p.png')}\n![a](assets/p.png)\n`)
   })
   test('an escaped parenthesis is the parenthesis', () => {
     expect(asked('![x](pic\\(1\\).png)\n', 'pic(1).png', 'p.png')).toBe('![x](assets/p.png)\n')
