@@ -1,3 +1,4 @@
+import { underWay } from '../../parting/src/api'
 import { inTurn, lockManager, locksHere, TURN_HUNG_AFTER, type Turn } from './locks'
 import { pathKey } from './space-paths'
 
@@ -111,7 +112,7 @@ const FILE_TURN_AT_MOST = 3_000
 const turnAt =
   (kind: string) =>
   <T>(path: string, run: (turn: Turn) => Promise<T>): Promise<T> =>
-    inTurn(() => `orden:${kind}:${pathKey(path)}`, run, FILE_TURN_AT_MOST, TURN_HUNG_AFTER)
+    underWay(inTurn(() => `orden:${kind}:${pathKey(path)}`, run, FILE_TURN_AT_MOST, TURN_HUNG_AFTER))
 export const oneWriteAt = turnAt('file')
 export const oneLandingAt = turnAt('landing')
 export function turnsAt<T>(paths: readonly string[], run: (turn: Turn) => Promise<T>): Promise<T> {
