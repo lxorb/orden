@@ -1,8 +1,9 @@
+import { pressLoaded } from '@orden/contracts'
 import { accentFor, theme } from '../../../theme/src/api'
 import type { TabAct } from '../../../workspace/src/api'
 import { workspace } from '../../../workspace/src/api'
 import type { AgentEvent, Approval } from '../../../agent-protocol/src/api'
-import { agentDocs, touchedBy } from '../../../agent-docs/src/api'
+import { touchedBy } from '../../../agent-docs/src/api'
 import { isThisWindow } from '../../../platform/src/api'
 import type { Crate } from '../crate'
 import { keepInNote } from './keep'
@@ -114,6 +115,7 @@ export class Activity {
   async undo(agent: string): Promise<void> {
     const path = this.undoable(agent)
     if (path === null) return
-    await agentDocs.undoSomeIn({ id: agent, name: this.nameOf(agent) }, path, null)
+    const { undoSomeIn } = await pressLoaded(() => import('../../../agent-docs/src/late'))
+    await undoSomeIn({ id: agent, name: this.nameOf(agent) }, path, null)
   }
 }

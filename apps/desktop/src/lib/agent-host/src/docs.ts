@@ -1,3 +1,1 @@
-import { agentDocs } from '../../agent-docs/src/api'
-
-export const { notes, whereIn } = agentDocs
+export { notes, whereIn } from '../../agent-docs/src/late'
