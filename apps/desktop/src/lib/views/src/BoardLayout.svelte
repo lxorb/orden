@@ -3,7 +3,7 @@
   import EyeOff from 'lucide/dist/esm/icons/eye-off.mjs'
   import Hash from 'lucide/dist/esm/icons/hash.mjs'
   import X from 'lucide/dist/esm/icons/x.mjs'
-  import { keyElsewhere, menu, type MenuEntry, viewport } from '../../ui-kit/src/api'
+  import { drags, type Grip, keyElsewhere, menu, type MenuEntry, viewport } from '../../ui-kit/src/api'
   import {
     type Answer,
     cellValue,
@@ -42,7 +42,7 @@
   import { toneColour, valueText } from './chips'
   import { EDITOR_ICONS } from './column-menu'
   import { type Editor, editorOf, isWhen, keyWritten, optionAt, optionsAt } from './columns'
-  import { dragging, droppable, placeAmong, type Point, type Taken, takenBy } from './drag.svelte'
+  import { droppable, placeAmong, type Point, type Taken, takenBy } from './drag.svelte'
   import { dropInto, inOne } from './drop'
   import {
     addOption,
@@ -406,21 +406,22 @@
   }
   let showing = $state<string | null>(null)
   const phoneColumn = $derived(called(shownGroups, showing) ?? shownGroups[0])
-  let swipeFrom: { x: number; y: number; id: number } | null = null
-  function swipeStart(event: PointerEvent) {
-    swipeFrom = isFinger(event.pointerType) ? { x: event.clientX, y: event.clientY, id: event.pointerId } : null
-  }
-  function swipeEnd(event: PointerEvent) {
-    const from = swipeFrom
-    swipeFrom = null
-    if (from?.id !== event.pointerId || dragging.row) return
-    if (drawer.held || rightDrawer.held) return
-    const dx = event.clientX - from.x
-    const dy = event.clientY - from.y
-    if (Math.abs(dx) < 64 || !claimsGesture(dx, dy)) return
-    const at = phoneColumn ? shownGroups.indexOf(phoneColumn) : -1
-    const next = shownGroups[at + (dx < 0 ? 1 : -1)]
-    if (next) showing = groupName(next.key)
+  const turns: Grip = {
+    slop: 12,
+    along: 'x',
+    takes: ({ pointerType }) => isFinger(pointerType),
+    lift: (down) => ({
+      move: () => undefined,
+      undone: () => undefined,
+      drop(event) {
+        if (drawer.held || rightDrawer.held) return
+        const dx = event.clientX - down.clientX
+        if (Math.abs(dx) < 64 || !claimsGesture(dx, event.clientY - down.clientY)) return
+        const at = phoneColumn ? shownGroups.indexOf(phoneColumn) : -1
+        const next = shownGroups[at + (dx < 0 ? 1 : -1)]
+        if (next) showing = groupName(next.key)
+      },
+    }),
   }
   let naming = $state(false)
   function addGroup(words: string | null) {
@@ -551,13 +552,7 @@
       {/each}
     </div>
     {#if phoneColumn}
-      <div
-        class="one"
-        data-turns-pages
-        onpointerdown={swipeStart}
-        onpointerup={swipeEnd}
-        onpointercancel={() => (swipeFrom = null)}
-      >
+      <div class="one" data-turns-pages use:drags={turns}>
         {@render column(phoneColumn, undefined, phoneColumn.rows)}
       </div>
     {/if}
