@@ -405,6 +405,19 @@ describe('what had the keyboard being taken away', () => {
     expect(document.activeElement).toBe(pane)
     expect(told).toHaveBeenCalledOnce()
   })
+  test('is not a page handing it to the app, which keeps it for what the key opens', async () => {
+    await pageTookIt()
+    await windowFocused()
+    expect(document.activeElement).toBe(document.body)
+    key('a')
+    expect(document.activeElement).toBe(document.body)
+  })
+  test('while another program had it gives it to the pane shown as the window comes back', async () => {
+    crate.inPage = false
+    await windowBlurred()
+    await windowFocused()
+    await vi.waitFor(() => expect(document.activeElement).toBe(pane))
+  })
   test('leaves it nowhere when a press put it there', async () => {
     const field = control('<input aria-label="Find">')
     field.focus()
