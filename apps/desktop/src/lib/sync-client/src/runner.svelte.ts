@@ -1828,7 +1828,7 @@ class Runner {
     if (this.told.has(key)) return
     this.told.add(key)
     log('warn', `sync2: ${path} is open as another kind than it syncs as`)
-    void unsyncedToast(path.split(/[\\/]/).pop() ?? path)
+    unsyncedToast(path.split(/[\\/]/).pop() ?? path)
   }
   private readonly said = new Map<string, string>()
   private outside(key: string, path: string, why: string) {
