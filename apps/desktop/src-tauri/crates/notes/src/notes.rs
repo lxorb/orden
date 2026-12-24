@@ -1,11 +1,9 @@
-use base64::engine::general_purpose::STANDARD as BASE64;
-use base64::Engine as _;
 use std::borrow::Cow;
 use std::fs;
 use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
-use tauri::ipc::{InvokeBody, Request};
+use tauri::ipc::Request;
 use tauri::AppHandle;
 
 #[cfg(any(target_os = "macos", test))]
@@ -15,9 +13,9 @@ use orden_base::carry::{copy_whole, into_itself, move_whole, rename_new, respell
 use orden_base::clock;
 use orden_base::paths::{
     at_most, at_most_stamped, below, below_spaces, cannot, chosen, claimed_as, copy_held,
-    drop_held, in_spaces, is_pdf, made, made_new, move_held, move_paper, named_for_every_machine,
-    openable, opened_file, opened_to_pour, paper_in_the_way, pour_into, same_entry, spaces_dir,
-    write_in_place,
+    drop_held, if_there, in_spaces, is_pdf, made, made_new, move_held, move_paper,
+    named_for_every_machine, openable, opened_file, opened_to_pour, paper_in_the_way, pour_into,
+    same_entry, slashed, spaces_dir, write_in_place,
 };
 use orden_base::trees::trees_of;
 use sha2::{Digest as _, Sha256};
@@ -306,15 +304,12 @@ fn note_written(spaces: &Path, target: &Path, shown: &str, content: &str) -> Res
         .map(|()| Wrote::Landed(None))
 }
 fn aside_unless_gone(spaces: &Path, target: &Path) -> Result<(), String> {
-    match crate::trash::set_aside(spaces, target) {
-        Err(_)
-            if fs::symlink_metadata(target)
-                .is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound) =>
-        {
-            Ok(())
+    crate::trash::set_aside(spaces, target).or_else(|refused| {
+        match if_there(fs::symlink_metadata(target)) {
+            Ok(None) => Ok(()),
+            _ => Err(refused),
         }
-        done => done.map(drop),
-    }
+    })
 }
 #[derive(serde::Deserialize)]
 struct Written {
@@ -325,15 +320,6 @@ struct Written {
 }
 #[tauri::command]
 pub async fn write_bytes(app: AppHandle, request: Request<'_>) -> Result<Wrote, String> {
-    if let InvokeBody::Json(serde_json::Value::Object(args)) = request.body() {
-        let (path, base64, was) = coded(args)?;
-        return trees_of(&app, &[&path])
-            .held_off(move || -> Result<Wrote, String> {
-                let target = chosen(&app, &path)?;
-                bytes_written(&target, &path, &base64, was.as_ref())
-            })
-            .await;
-    }
     let (Written { path, fresh, taken, was }, bytes) =
         orden_base::sent::raw_sent(request.headers(), request.body())?;
     let bytes = bytes.into_owned();
@@ -349,37 +335,6 @@ pub async fn write_bytes(app: AppHandle, request: Request<'_>) -> Result<Wrote, 
             }
         })
         .await
-}
-fn coded(
-    args: &serde_json::Map<String, serde_json::Value>,
-) -> Result<(String, String, Option<Was>), String> {
-    let path = args
-        .get("path")
-        .and_then(serde_json::Value::as_str)
-        .ok_or("a write needs the path it goes to")?
-        .to_owned();
-    let base64 = args
-        .get("base64")
-        .and_then(serde_json::Value::as_str)
-        .ok_or_else(|| format!("{path} was handed nothing to write"))?
-        .to_owned();
-    if args.contains_key("fresh") {
-        return Err(format!("{path} is new, so it has to come as bytes"));
-    }
-    let was = serde_json::from_value(args.get("was").cloned().unwrap_or_default())
-        .map_err(|error| format!("{path} came with a was that is not understood: {error}"))?;
-    Ok((path, base64, was))
-}
-fn bytes_written(
-    target: &Path,
-    shown: &str,
-    base64: &str,
-    was: Option<&Was>,
-) -> Result<Wrote, String> {
-    let bytes = BASE64
-        .decode(base64.as_bytes())
-        .map_err(|error| format!("{shown} was handed something that is not base64: {error}"))?;
-    bytes_over(target, shown, &bytes, was, held)
 }
 pub fn bytes_over(
     target: &Path,
@@ -422,14 +377,7 @@ pub fn fresh_written(
         }
         inside?
     };
-    Ok(made.map(|made| {
-        below(folder, &made)
-            .unwrap_or(&made)
-            .components()
-            .map(|one| one.as_os_str().to_string_lossy())
-            .collect::<Vec<_>>()
-            .join("/")
-    }))
+    Ok(made.map(|made| slashed(below(folder, &made).unwrap_or(&made))))
 }
 fn write_file(target: &Path, shown: &str, bytes: &[u8]) -> Result<(), String> {
     let parent = target.parent().ok_or_else(|| format!("{shown} has no folder to write into"))?;
@@ -716,7 +664,6 @@ pub fn stamp_of(target: &Path) -> Result<Option<Stamp>, String> {
 #[cfg(test)]
 mod tests {
     use super::{copied, folder_made, move_entry, renamed, respelled, Stamp};
-    use base64::Engine;
     use std::fs;
     use std::path::Path;
 
@@ -880,15 +827,6 @@ mod tests {
         let (super::Written { was, .. }, _) =
             orden_base::sent::raw_sent::<super::Written>(&headers, &body).expect("understood");
         assert_eq!(was, nothing);
-        let coded = |args: serde_json::Value| {
-            super::coded(args.as_object().expect("an object")).map(|(_, _, was)| was)
-        };
-        let sent = serde_json::json!({ "path": "/a.png", "base64": "", "was": "none" });
-        assert_eq!(coded(sent), Ok(nothing));
-        assert_eq!(
-            coded(serde_json::json!({ "path": "/a.png", "base64": "", "was": null })),
-            Ok(None)
-        );
         let dir = tempfile::tempdir().expect("a temp folder");
         let note = dir.path().join("a.md");
         orden_base::paths::put(&note, "words").expect("a note");
@@ -904,8 +842,8 @@ mod tests {
     fn path(dir: &tempfile::TempDir, name: &str) -> String {
         dir.path().join(name).to_string_lossy().to_string()
     }
-    fn write_bytes(path: String, base64: String) -> Result<(), String> {
-        super::bytes_written(Path::new(&path), &path, &base64, None).map(drop)
+    fn write_bytes(path: &str) -> Result<(), String> {
+        super::bytes_over(Path::new(path), path, PNG, None, super::held).map(drop)
     }
     fn write_note(path: String, content: String) -> Result<(), String> {
         let target = Path::new(&path);
@@ -1132,28 +1070,18 @@ mod tests {
     #[test]
     fn writes_bytes_untouched_into_the_folders_it_needs() {
         let dir = tempfile::tempdir().expect("a temp folder");
-        let target = path(&dir, "picture.png");
-        write_bytes(target.clone(), super::BASE64.encode(PNG)).expect("the write to land");
-        assert_eq!(fs::read(&target).expect("the file back"), PNG);
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let target = path(&dir, "Exports/deep/picture.png");
-        write_bytes(target.clone(), super::BASE64.encode(PNG)).expect("the write to land");
-        assert_eq!(fs::read(&target).expect("the file back"), PNG);
-        let error = write_bytes("/".to_string(), super::BASE64.encode(PNG))
-            .expect_err("a root that is not a file");
+        for name in ["picture.png", "Exports/deep/picture.png"] {
+            write_bytes(&path(&dir, name)).expect("the write to land");
+            assert_eq!(fs::read(dir.path().join(name)).expect("the file back"), PNG);
+        }
+        let error = write_bytes("/").expect_err("a root that is not a file");
         assert!(error.contains("has no folder to write into"), "{error}");
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let target = path(&dir, "picture.png");
-        let error = write_bytes(target.clone(), "not base64!!".to_string())
-            .expect_err("nonsense to be refused");
-        assert!(error.contains("not base64"), "{error}");
-        assert!(!std::path::Path::new(&target).exists(), "nothing was written");
     }
     #[test]
     fn leaves_no_temp_file_behind() {
         let dir = tempfile::tempdir().expect("a temp folder");
         write_note(path(&dir, "note.md"), "hello".to_string()).expect("the write to land");
-        write_bytes(path(&dir, "picture.png"), super::BASE64.encode(PNG)).expect("the write");
+        write_bytes(&path(&dir, "picture.png")).expect("the write");
         let left: Vec<String> = fs::read_dir(dir.path())
             .expect("the folder")
             .filter_map(Result::ok)

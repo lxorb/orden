@@ -14,7 +14,6 @@ orden-base = { path = "../base" }
 tauri.workspace = true
 serde.workspace = true
 serde_json.workspace = true
-base64.workspace = true
 notify.workspace = true
 sha2.workspace = true
 
@@ -30,5 +29,6 @@ file-id.workspace = true
 winapi-util.workspace = true
 
 [dev-dependencies]
+base64.workspace = true
 orden-base = { path = "../base", features = ["testing"] }
 tempfile.workspace = true
