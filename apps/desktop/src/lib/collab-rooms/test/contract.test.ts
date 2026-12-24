@@ -1,21 +1,9 @@
 import { describe, expect, test } from 'vitest'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
-import { replace, replacements } from '../src/bind'
+import { replacements } from '../src/bind'
 import { Hands } from '../src/hands'
-import { peersIn, relative } from '../src/peers'
 
-const NOTE = 'note'
-function pair(words: string) {
-  const one = new Y.Doc()
-  const two = new Y.Doc()
-  one.getText(NOTE).insert(0, words)
-  Y.applyUpdate(two, Y.encodeStateAsUpdate(one))
-  return {
-    one: { doc: one, text: one.getText(NOTE), awareness: new Awareness(one) },
-    two: { doc: two, text: two.getText(NOTE), awareness: new Awareness(two) },
-  }
-}
 describe('edits between a shared text and a note', () => {
   test('a yjs delta becomes replacements in the positions the note held before any, neighbours folded into one', () => {
     expect(replacements([{ retain: 2 }, { insert: 'ab' }, { delete: 1 }, { insert: 'c' }])).toEqual([
@@ -30,7 +18,8 @@ describe('edits between a shared text and a note', () => {
 })
 describe('a hand on a canvas', () => {
   test('is a rounded point, with the stroke it is drawing when it draws', () => {
-    const { doc, awareness } = pair('').one
+    const doc = new Y.Doc()
+    const awareness = new Awareness(doc)
     const say = (field: string, value: () => unknown) => awareness.setLocalStateField(field, value())
     const hands = new Hands(awareness, doc, { say, moved: say }, { moving: (here) => [...here] })
     hands.moved({ x: 1.26, y: 2.04 }, null)

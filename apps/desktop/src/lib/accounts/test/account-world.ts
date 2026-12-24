@@ -1,6 +1,7 @@
 import { AsyncLocalStorage, AsyncResource } from 'node:async_hooks'
 import { createHash } from 'node:crypto'
 import { vi } from 'vitest'
+import type { Dice } from '../../../../test/dice'
 import { fakeLocks } from '../../../../test/fake-locks'
 
 type Reply = [number, unknown]

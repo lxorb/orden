@@ -121,7 +121,7 @@ describe('a note bound to a room', () => {
       const file = 'abcdefghijklmnop'
       const one = Device.opening(file)
       const devices = [one, Device.joining(one, file), Device.joining(one, file)]
-      const left = new Set(file)
+      const left = new Set(file.split(''))
       for (let step = 0; step < 40; step += 1) {
         const device = dice.pick(devices)
         const at = dice.below(device.words.length + 1)
@@ -136,7 +136,7 @@ describe('a note bound to a room', () => {
         } else device.hear(dice.pick(devices).updateFor(device))
       }
       for (const from of [...devices, ...devices]) for (const to of devices) to.hear(from.updateFor(to))
-      expect([...one.words].sort()).toEqual([...left].sort())
+      expect(one.words.split('').sort()).toEqual([...left].sort())
       for (const device of devices) {
         expect([device.words, device.shared]).toEqual([one.words, one.words])
         device.close()
