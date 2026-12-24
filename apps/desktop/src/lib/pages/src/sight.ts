@@ -4,13 +4,9 @@ interface Laid {
   y: number
   height: number
 }
-export function inSight(
-  pages: readonly Laid[],
-  camera: Camera,
-  height: number,
-  spare = height,
-): { from: number; to: number } {
-  const reach = (height / 2 + Math.max(0, spare)) / camera.scale
+const SCREENS = 1.5
+export function inSight(pages: readonly Laid[], camera: Camera, height: number): { from: number; to: number } {
+  const reach = (height * SCREENS) / camera.scale
   const top = camera.y - reach
   const bottom = camera.y + reach
   let from = pages.length

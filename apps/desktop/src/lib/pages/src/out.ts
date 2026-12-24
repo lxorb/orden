@@ -109,7 +109,6 @@ export const pagesOutOf = (
   trusted: open.trusted ?? false,
 })
 const stem = (name: string): string => stemOf(name) || 'Pages'
-const numbered = (at: number, of: number): string => String(at).padStart(String(of).length, '0')
 const inkOn = (canvas: Canvas, page: PageNode): InkStroke[] => canvas.ink.filter((stroke) => onPage(stroke, page))
 const cardsOn = (canvas: Canvas, page: PageNode): CanvasNode[] =>
   canvas.nodes.filter((node) => node.type !== 'page' && overlaps(node, page))
@@ -208,21 +207,28 @@ const moved = (stroke: InkStroke, byX: number, byY: number): InkStroke => ({
   ...stroke,
   points: stroke.points.map((point) => ({ ...point, x: point.x + byX, y: point.y + byY })),
 })
-const zipped = async (name: string, entries: Parameters<typeof zipOf>[0], answer: DialogAnswer | undefined) =>
-  deliver(`${name} pages.zip`, 'zip', 'ZIP', { bytes: await zipOf(entries), mime: 'application/zip' }, answer)
-export async function exportPagesSvg(given: PagesOut, answer: DialogAnswer | undefined) {
-  const pages = sheetsOf(pagesOf(given.canvas))
-  if (!pages.length) return
-  const out = await facedOf(given)
+async function zipped(
+  out: PagesOut,
+  type: 'svg' | 'png',
+  answer: DialogAnswer | undefined,
+  drawn: (page: PageNode, number: number) => Promise<string | Uint8Array | null>,
+) {
+  const pages = sheetsOf(pagesOf(out.canvas))
   const name = stem(out.name)
-  const entries: { path: string; body: string }[] = []
+  const entries: { path: string; body: string | Uint8Array }[] = []
   for (const [at, page] of pages.entries()) {
-    entries.push({
-      path: `${name}/${name} ${numbered(at + 1, pages.length)}.svg`,
-      body: await inlinedSvg(pageSvg(out, page, at + 1, false, await paperBehind(out, page)), out.reach),
-    })
+    const body = await drawn(page, at + 1)
+    const number = String(at + 1).padStart(String(pages.length).length, '0')
+    if (body) entries.push({ path: `${name}/${name} ${number}.${type}`, body })
   }
-  return zipped(name, entries, answer)
+  if (!entries.length) return
+  return deliver(`${name} pages.zip`, 'zip', 'ZIP', { bytes: await zipOf(entries), mime: 'application/zip' }, answer)
+}
+export async function exportPagesSvg(given: PagesOut, answer: DialogAnswer | undefined) {
+  const out = await facedOf(given)
+  return zipped(out, 'svg', answer, async (page, number) =>
+    inlinedSvg(pageSvg(out, page, number, false, await paperBehind(out, page)), out.reach),
+  )
 }
 async function sheetPng(out: PagesOut, page: PageNode, number: number): Promise<Uint8Array | null> {
   const paper = await paperAt(out, page)
@@ -238,17 +244,7 @@ export async function pagePng(given: PagesOut, number: number): Promise<{ bytes:
 }
 export async function exportPagesPng(given: PagesOut, answer: DialogAnswer | undefined) {
   const out = await laidOf(given)
-  const pages = sheetsOf(pagesOf(out.canvas))
-  if (!pages.length) return
-  const name = stem(out.name)
-  const entries: { path: string; body: Uint8Array }[] = []
-  for (const [at, page] of pages.entries()) {
-    const bytes = await sheetPng(out, page, at + 1)
-    if (!bytes) continue
-    entries.push({ path: `${name}/${name} ${numbered(at + 1, pages.length)}.png`, body: bytes })
-  }
-  if (!entries.length) return
-  return zipped(name, entries, answer)
+  return zipped(out, 'png', answer, (page, number) => sheetPng(out, page, number))
 }
 export async function exportPagesPdf(out: PagesOut, answer: DialogAnswer | undefined) {
   const bytes = await pagesPdf(out)

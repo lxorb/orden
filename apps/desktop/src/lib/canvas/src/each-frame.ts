@@ -11,6 +11,15 @@ export function atRest(ms: number, run: () => void): () => void {
   frame = requestAnimationFrame(drawn)
   return () => cancelAnimationFrame(frame)
 }
+export function arriving<T>(coming: Promise<T>, take: (arrived: T) => void): () => void {
+  let awaited = true
+  void coming.then((arrived) => {
+    if (awaited) take(arrived)
+  })
+  return () => {
+    awaited = false
+  }
+}
 export interface EachFrame {
   now(): void
   cancel(): void

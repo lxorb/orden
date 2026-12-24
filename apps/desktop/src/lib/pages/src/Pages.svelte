@@ -12,6 +12,7 @@
   import { said, surfaceScrollbar, tabKeys, viewport, menu, type MenuEntry } from '../../ui-kit/src/api'
   import { untrack } from 'svelte'
   import {
+    arriving,
     barOver,
     boxStyle,
     type BarRoom,
@@ -49,7 +50,7 @@
   import { PATTERN_ICONS } from './templates'
   import PagesSlot from './PagesSlot.svelte'
   import PagesZoom from './PagesZoom.svelte'
-  import { ctrlWheelZoom, heldGestures, NOTCH, pinching, turnOf, wheelEase } from '../../camera/src/api'
+  import { ctrlWheelZoom, heldGestures, NOTCH, pinching, wheelEase } from '../../camera/src/api'
   import {
     type Asked,
     type Hit,
@@ -119,7 +120,7 @@
   const trusted = $derived(trustsHtmlIn(tab.note))
   const cards = $derived(canvas.nodes.filter((node) => node.type !== 'page'))
   const slot = $derived(store.slot)
-  const sight = $derived(inSight(pages, camera, turnOf(camera) ? Math.hypot(width, height) : height))
+  const sight = $derived(inSight(pages, camera, height))
   const near = $derived(pages.slice(sight.from, sight.to))
   const sheetsOfPaper = $derived(pages.filter(isPaper))
   const STILL = 250
@@ -130,9 +131,8 @@
     return atRest(STILL, () => (still = true))
   })
   const seen = $derived.by(() => {
-    const turned = turnOf(camera) ? Math.hypot(width, height) : 0
-    const across = (turned || width) / camera.scale / 2
-    const down = (turned || height) / camera.scale / 2
+    const across = width / camera.scale / 2
+    const down = height / camera.scale / 2
     return { x: camera.x - across, y: camera.y - down, width: across * 2, height: down * 2 }
   })
   $effect(() => {
@@ -221,13 +221,7 @@
   $effect(() => {
     if (!finding || !backed) return
     paperEdition(backed)
-    let mine = true
-    void textsOf(backed).then((read) => {
-      if (mine) texts = read
-    })
-    return () => {
-      mine = false
-    }
+    return arriving(textsOf(backed), (read) => (texts = read))
   })
   const paperHits = $derived.by((): PaperHit[] => {
     const wanted = term.trim()
@@ -289,18 +283,15 @@
   $effect(() => {
     const [file, at] = [backing, backed]
     if (!file || !at) return
-    let mine = true
     paperEdition(at)
-    void outlineOf(at).then((rows) => {
-      if (!mine) return
+    const leaveRows = arriving(outlineOf(at), (rows) => {
       if (!sameOutline(store.outline, rows)) store.outline = rows
       store.outlineOf = file
     })
-    void paperPathOf(at).then((path) => {
-      if (mine) paperPath = path
-    })
+    const leavePath = arriving(paperPathOf(at), (path) => (paperPath = path))
     return () => {
-      mine = false
+      leaveRows()
+      leavePath()
     }
   })
   let paperPath = $state<string | null>(null)
@@ -308,12 +299,9 @@
     const path = paperPath
     if (!path) return
     follows(marksFromOutside(path))
-    let mine = true
-    void loadHighlights(forReader(path)).then((sheet) => {
-      if (mine) store.marks = sheet.highlights
-    })
+    const leave = arriving(loadHighlights(forReader(path)), (sheet) => (store.marks = sheet.highlights))
     return () => {
-      mine = false
+      leave()
       if (paperPath !== path) store.marks = []
     }
   })

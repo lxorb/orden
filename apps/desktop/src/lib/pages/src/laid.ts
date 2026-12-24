@@ -62,26 +62,31 @@ export async function laidOut(
   return laid
 }
 const graphemes = new Intl.Segmenter(undefined, { granularity: 'grapheme' })
+function* textsIn(element: Element): Generator<Text> {
+  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+  while (walker.nextNode()) yield walker.currentNode as Text
+}
+const fontOf = (style: CSSStyleDeclaration) => ({
+  size: Number.parseFloat(style.fontSize),
+  family: style.fontFamily,
+  weight: Number.parseInt(style.fontWeight, 10) || 400,
+  colour: style.color,
+})
 function runsOf(host: HTMLElement): Run[] {
   const node = host.querySelector<HTMLElement>('.node')
   const card = node?.querySelector<HTMLElement>('.card')
   if (!node || !card) return []
   const origin = node.getBoundingClientRect()
   const runs: Run[] = []
-  const walker = document.createTreeWalker(card, NodeFilter.SHOW_TEXT)
   const range = document.createRange()
-  for (let text = walker.nextNode() as Text | null; text; text = walker.nextNode() as Text | null) {
+  for (const text of textsIn(card)) {
     const parent = text.parentElement
     if (!parent || !text.data.trim()) continue
     const style = getComputedStyle(parent)
-    const size = Number.parseFloat(style.fontSize)
     const font = {
-      size,
-      family: style.fontFamily,
-      weight: Number.parseInt(style.fontWeight, 10) || 400,
+      ...fontOf(style),
       italic: style.fontStyle === 'italic' || style.fontStyle.startsWith('oblique'),
       mono: /mono|courier|consolas|menlo/i.test(style.fontFamily),
-      colour: style.color,
     }
     const ascent = ascentOf(style)
     let run: {
@@ -112,7 +117,7 @@ function runsOf(host: HTMLElement): Run[] {
       if (!rect) continue
       if (rect.top > origin.bottom) break
       const blank = !one.segment.trim()
-      if (run && Math.abs(rect.top - run.top) > size / 2) close()
+      if (run && Math.abs(rect.top - run.top) > font.size / 2) close()
       if (!run) {
         if (blank) continue
         run = {
@@ -168,30 +173,26 @@ function markersOf(card: HTMLElement, origin: DOMRect): Run[] {
     const first = item.firstChild ? firstLine(item) : null
     if (!list || !first) continue
     const style = getComputedStyle(item)
-    const size = Number.parseFloat(style.fontSize)
+    const font = fontOf(style)
     const ordered = list.tagName === 'OL'
     const start = list instanceof HTMLOListElement ? list.start : 1
     const text = ordered ? `${start + Array.from(list.children).indexOf(item)}.` : '•'
-    const width = text.length * size * 0.55
+    const width = text.length * font.size * 0.55
     runs.push({
+      ...font,
       text,
-      x: first.left - origin.left - size * 0.5 - width,
+      x: first.left - origin.left - font.size * 0.5 - width,
       y: first.top - origin.top + ascentOf(style),
       width,
-      size,
-      family: style.fontFamily,
-      weight: Number.parseInt(style.fontWeight, 10) || 400,
       italic: false,
       mono: false,
-      colour: style.color,
     })
   }
   return runs
 }
 function firstLine(element: Element): DOMRect | null {
-  const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
   const range = document.createRange()
-  for (let text = walker.nextNode() as Text | null; text; text = walker.nextNode() as Text | null) {
+  for (const text of textsIn(element)) {
     const at = text.data.search(/\S/)
     if (at < 0) continue
     range.setStart(text, at)
