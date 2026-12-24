@@ -11,9 +11,10 @@ fn read(name: &str) -> Option<(String, Vec<&str>)> {
 }
 fn language(name: &str) -> Option<String> {
     let (mut said, mut parts) = read(name)?;
-    if parts.first().is_some_and(|one| one.len() == 4 && is_word(one)) {
-        let (first, rest) = parts.remove(0).split_at(1);
+    let script = parts.first().copied().filter(|one| one.len() == 4 && is_word(one));
+    if let Some((first, rest)) = script.and_then(|one| one.split_at_checked(1)) {
         said = format!("{said}-{}{}", first.to_uppercase(), rest.to_lowercase());
+        parts.remove(0);
     }
     if let Some(country) = parts.first().filter(|one| is_country(one)) {
         said = format!("{said}-{}", country.to_uppercase());

@@ -38,23 +38,16 @@ pub fn data_dirs() -> Vec<PathBuf> {
 }
 #[cfg(target_os = "linux")]
 fn current() -> String {
+    use orden_base::printed::words;
+
     let read = |file: &str, group: &str, key: &str| {
         let text = std::fs::read_to_string(dirs::config_dir()?.join(file)).ok()?;
         groups(&text).remove(group)?.remove(key).filter(|one| !one.is_empty())
     };
     let kde = || read("kdeglobals", "Icons", "Theme");
     let gnome = || {
-        let out = orden_base::printed::output(
-            orden_base::outside::command("gsettings").args([
-                "get",
-                "org.gnome.desktop.interface",
-                "icon-theme",
-            ]),
-            std::time::Duration::from_secs(3),
-        )
-        .ok()?;
-        let name = String::from_utf8(out.stdout).ok()?.trim().trim_matches('\'').to_owned();
-        (out.status.success() && !name.is_empty()).then_some(name)
+        let said = words("gsettings", &["get", "org.gnome.desktop.interface", "icon-theme"])?;
+        Some(said.trim_matches('\'').to_owned()).filter(|one| !one.is_empty())
     };
     let gtk = || {
         ["gtk-4.0/settings.ini", "gtk-3.0/settings.ini"]
@@ -205,7 +198,7 @@ fn sort(dirs: &mut [Dir]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::icons::tests::png_of;
+    use crate::icons::png_of;
 
     #[test]
     fn an_icon_is_read_from_the_theme_its_parents_hicolor_and_pixmaps_nearest_to_its_size() {
@@ -217,7 +210,7 @@ mod tests {
             orden_base::paths::put(file, bytes).expect("a file");
         };
         let [small, right, large, kind, plain, loose, whole] =
-            [1, 2, 3, 4, 5, 6, 7].map(|shade| png_of(&[shade, 0, 0, 255], 1, 1));
+            [1, 2, 3, 4, 5, 6, 7].map(|shade| png_of(&[shade, 0, 0, 255], 1, 1).expect("a png"));
         put(
             "icons/Mine/index.theme",
             b"# mine\n[Icon Theme]\nInherits=Parent\nDirectories=16x16/apps,256x256/apps,64x64/apps,48x48/mimetypes,scalable/apps\n\
