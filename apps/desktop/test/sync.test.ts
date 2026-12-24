@@ -230,6 +230,7 @@ vi.mock('../src/lib/accounts/src/client', async (importOriginal) => ({
   api: fake.api,
 }))
 vi.mock('../src/lib/collab/src/api', () => ({
+  whoHere: () => ({ name: 'Here', accent: 'blue' }),
   rooms: {
     carries: (noteId: string) => fake.rooms.has(noteId),
     letGoUnreached: (noteId: string) => fake.remote.lettingGo.push(noteId),
