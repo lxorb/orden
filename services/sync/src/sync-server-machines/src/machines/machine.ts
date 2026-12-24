@@ -134,6 +134,7 @@ export interface Viewer {
   name?: string
   hold?: boolean
   parked?: boolean
+  met?: boolean
   lost?: boolean
 }
 type Keys = Extract<MachineFrame, { t: 'in' }>
@@ -389,6 +390,7 @@ export class Machine implements DurableObject {
       case 'start':
         if (!maySocketType(viewer)) this.say(socket, { t: 'refused', error: 'role' })
         else {
+          this.again(viewer)
           this.ensureOpen(viewer)
           this.rouse(socket, viewer)
         }
@@ -420,8 +422,10 @@ export class Machine implements DurableObject {
     if (me) await audit(this.env, me.id, 'close', { who: viewer.who, device: viewer.device })
   }
   private async hello(socket: WebSocket, read?: number, shell?: string): Promise<void> {
-    const viewer = amend(socket, { seen: Date.now() })
+    const met = viewerOf(socket)?.met
+    const viewer = amend(socket, { seen: Date.now(), met: true })
     if (!viewer) return
+    if (!met && read === undefined && shell === undefined) this.again(viewer)
     const since = shell === undefined || shell === this.shells.get(viewer.session) ? read : undefined
     this.next.set(socket, since ?? -1)
     this.ensureOpen(viewer)
@@ -501,6 +505,7 @@ export class Machine implements DurableObject {
       if (this.takes(session)) this.tell({ t: 'in', session, data, key: { ...key, line: `${viewer.who}/${key.line}` } })
       else this.say(socket, { t: 'back', line: key.line, n: key.n })
     } else {
+      this.again(viewer)
       this.ensureOpen(viewer)
       if (!this.key(viewer.who, { t: 'in', session, data })) this.say(socket, { t: 'refused', error: 'large' })
       this.rouse(socket, viewer)
@@ -598,16 +603,18 @@ export class Machine implements DurableObject {
     this.tell({ t: 'callback', session: viewer.session, url })
   }
   private opened = new Set<string>()
+  private again(viewer: Viewer): void {
+    if (maySocketType(viewer)) delete this.news.get(viewer.session)?.ended
+  }
   private ensureOpen(viewer: Viewer): void {
     if (this.link?.readyState !== OPEN || this.restoring || this.opened.has(viewer.session)) return
+    if (this.news.get(viewer.session)?.ended) return
     const size = this.sizeFor(viewer)
     if (!maySocketType(viewer)) {
-      if (this.news.get(viewer.session)?.ended) return
       this.tell({ t: 'open', session: viewer.session, ...size, watching: true })
       return
     }
     this.opened.add(viewer.session)
-    delete this.news.get(viewer.session)?.ended
     this.tell({ t: 'open', session: viewer.session, ...size })
     const typists = this.viewers(viewer.session).filter(
       (one) => one.socket.readyState === OPEN && maySocketType(one.viewer),
@@ -675,7 +682,7 @@ export class Machine implements DurableObject {
       const data: unknown = event.data
       const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : data instanceof Uint8Array ? data : null
       const frame = bytes ? ordendFrameOf(bytes) : null
-      if (frame) aside('machine ordend', this.fromOrdend(frame))
+      if (frame && (frame.t !== 'ended' || this.link === link)) aside('machine ordend', this.fromOrdend(frame))
     })
     link.addEventListener('close', () => {
       if (this.link === link) aside('machine recover', this.recover())
@@ -753,7 +760,6 @@ export class Machine implements DurableObject {
         const { session, ...ended } = frame
         this.news.set(session, { ...this.news.get(session), ended })
         this.opened.delete(session)
-        this.shells.delete(session)
         this.toSession(session, ended)
         const me = await this.me()
         if (me) await askHub(this.env, me.user, 'terms')

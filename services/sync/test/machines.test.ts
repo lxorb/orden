@@ -797,6 +797,8 @@ describe('a machine', () => {
     expect((running.host.link_?.take() ?? []).filter((frame) => frame.t === 'open')).toEqual([])
     expect(reader.of('ended')).toEqual([{ t: 'ended', code: 0 }])
     await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
+    expect((running.host.link_?.take() ?? []).filter((frame) => frame.t === 'open')).toEqual([])
+    await say(running, await ownerIn(running), { t: 'hello', cols: 80, rows: 24 })
     expect((running.host.link_?.take() ?? []).filter((frame) => frame.t === 'open')).toEqual([
       { t: 'open', session: 'session-1', cols: 80, rows: 24 },
     ])
@@ -1922,6 +1924,41 @@ describe('a machine on a server of its own', () => {
     expect(running.host.link_?.sent.some((frame) => frame.t === 'restart')).toBe(true)
     expect(events()).toEqual(expect.arrayContaining(['relink', 'restart silent']))
     expect(await running.machine.state()).toBe('awake')
+  })
+  test('a shell that ended stays ended when the link comes back, until somebody starts it (lxorb/orden-issues#3034)', async () => {
+    const running = await server()
+    const owner = await ownerIn(running)
+    const opens = () => (running.host.link_?.take() ?? []).filter((frame) => frame.t === 'open').length
+    const relinked = async () => {
+      const links = running.host.calls.length
+      running.host.link_?.close()
+      await vi.waitFor(() => expect(running.host.calls.length).toBeGreaterThan(links))
+      await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
+    }
+    await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
+    expect(opens()).toBe(1)
+    await relinked()
+    expect(opens()).toBe(1)
+    await ordend(running, { t: 'ended', session: 'session-1', code: 0 })
+    await relinked()
+    expect(opens()).toBe(0)
+    await say(running, await ownerIn(running), { t: 'hello', cols: 80, rows: 24, since: 0 })
+    await say(running, await ownerIn(running), { t: 'hello', cols: 80, rows: 24, shell: 'shell-1' })
+    expect(opens()).toBe(0)
+    await say(running, owner, { t: 'start' })
+    expect(opens()).toBe(1)
+  })
+  test('a shell stopped with its machine is not one that ended', async () => {
+    const running = await machine(env, ID, user)
+    const owner = await ownerIn(running)
+    await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
+    const before = running.host.link_
+    await running.machine.sleep('idle')
+    before?.say({ t: 'ended', session: 'session-1', code: null })
+    await pass(0)
+    await say(running, owner, { t: 'start' })
+    await vi.waitFor(async () => expect(await running.machine.state()).toBe('awake'))
+    expect(owner.of('ended')).toEqual([])
   })
   test('a ordend that ended is linked again within seconds of being back', async () => {
     const running = await server()

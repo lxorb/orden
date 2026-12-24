@@ -52,9 +52,9 @@ export class Link {
     )
   }
   private hello(): void {
-    const since =
-      this.since === null ? {} : { since: this.since, ...(this.shell === null ? {} : { shell: this.shell }) }
-    this.say({ t: 'hello', ...this.size, ...since, hold: true })
+    const since = this.since === null ? {} : { since: this.since }
+    const shell = this.shell === null ? {} : { shell: this.shell }
+    this.say({ t: 'hello', ...this.size, ...since, ...shell, hold: true })
   }
   private hear(said: string | Uint8Array): void {
     if (typeof said !== 'string') {
