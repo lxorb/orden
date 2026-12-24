@@ -81,6 +81,7 @@ def walk(app: Driven, args: Any) -> None:
         since = len(site.said)
         if hand:
             hand.click(*at)
+            print("UNDER", hand.under(), app.pid, flush=True)
             if not site.heard("pointerdown", since):
                 raise SystemExit(f"the page never heard a click at {at}, {when}; {hand.under()}, and the app is process {app.pid}")
     clicked("before its renderer ended")
