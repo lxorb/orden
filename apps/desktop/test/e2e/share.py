@@ -377,7 +377,7 @@ def same_tree(browser) -> None:
     empty = {"t": "mkdir", "name": "Empty"}
     sheet = {"t": "create", "kind": "file", "name": "Sheet.pdf", "hash": digest}
     ops = [{"op": uuid.uuid4().hex, "id": uuid.uuid4().hex, "parent": None, "seen": 0, **one} for one in (empty, sheet)]
-    WORKER.request(f"/v2/spaces/{space}/ops", ann, {"ops": ops})
+    WORKER.request(f"/v2/spaces/{space}/ops", WORKER.account("hugo@example.com"), {"ops": ops})
     wanted = {"/Tree/Empty", "/Tree/Sheet.pdf", "/Tree/Links", "/Tree/Plan.md"}
     for page in (owner, member):
         WORKER.until(page, lambda page=page: wanted <= set(listing(page)), "the folder and the PDF")
