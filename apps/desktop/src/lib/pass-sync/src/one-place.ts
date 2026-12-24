@@ -14,7 +14,7 @@ import { itemBaseOf, type ItemBase } from './synced'
 export type Side = Pick<OpenedItem, 'envelope' | 'itemKey'> & Pick<ItemRow, 'at' | 'body'>
 export async function accountHolds({ rows, gone }: Exchange, ref: ItemRef): Promise<ItemBase | null> {
   const base = await itemBaseOf(rows, ref.vault, ref.id)
-  return base?.body && !gone.has(refOf(ref)) ? base : null
+  return gone.has(refOf(ref)) ? null : base
 }
 export async function mergedRow(
   { key, row: { id: vault, keyVersion } }: HeldVault,

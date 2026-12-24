@@ -23,7 +23,7 @@ export async function itemsBack(rows: DeviceRows, vault: string): Promise<ItemRo
     if (one.vault !== vault || !one.pending || !one.deleted) continue
     if (all.some((other) => other.id === one.id && !other.deleted)) continue
     const base = await itemBaseOf(rows, vault, one.id)
-    back.push(base?.body ? { ...one, ...base, deleted: false, pending: false } : { ...one, pending: false })
+    back.push(base ? { ...one, ...base, deleted: false, pending: false } : { ...one, pending: false })
   }
   return back
 }

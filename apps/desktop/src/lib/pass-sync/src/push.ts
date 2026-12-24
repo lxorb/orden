@@ -1,5 +1,4 @@
 import { mergedKeyring } from '@orden/pass/keyring'
-import { sealedRevOf } from '@orden/pass/keys'
 import type { Attachment } from '@orden/pass/types'
 import type { ItemRow as WireItem, KeyringRow as AccountKeyring } from '@orden/pass/wire'
 import { itemRowIn, keyringRowIn, vaultRowIn } from '@orden/pass/wire'
@@ -10,17 +9,7 @@ import { accountHolds, mergedRow } from './one-place'
 import { keptAnew, keptUnsent } from './own-vault'
 import { mergedMeta } from './pull'
 import { itemsBack } from './removed'
-import {
-  historyUnder,
-  holdsAll,
-  isReplayed,
-  keptUnder,
-  openedRow,
-  openedVault,
-  replacedIn,
-  tombstoneOf,
-  versionsOf,
-} from './rows'
+import { historyUnder, holdsAll, keptUnder, openedRow, openedVault, replacedIn, tombstoneOf, versionsOf } from './rows'
 import type { Landed } from './sync'
 import { NO_SUCH_ITEM, NOT_YOUR_ROLE, OWNER_STAYS, ROTATED, saidOf, STALE, TAKEN } from './sync'
 import type { Exchange, SyncWorld } from './sync-world'
@@ -32,6 +21,7 @@ import {
   itemAskedOf,
   itemBaseMeta,
   itemBaseOf,
+  pastSeen,
   keyringBaseMeta,
   keyringBaseOf,
   supersededMeta,
@@ -104,6 +94,11 @@ async function mergedVault(world: SyncWorld, sent: VaultRow, theirs: VaultBase):
     const vaults = [{ ...box.row, rev: theirs.rev + 1, meta }]
     return { change: { vaults, meta: [vaultBaseMeta(sent.id, base)] }, answer: 'again' }
   })
+}
+async function pastSeenHere(world: SyncWorld, row: WireItem): Promise<number> {
+  const past = await pastSeen(world.rows, row)
+  if (past < 0) world.distrusted?.({ vault: row.vault, item: row.id, reason: 'replayed' })
+  return past
 }
 const readAgain = (world: SyncWorld) => cursorMeta({ account: world.account, seq: 0 })
 async function vaultGivenBack(world: SyncWorld, id: string): Promise<Sent> {
@@ -187,7 +182,7 @@ async function settledItem(world: SyncWorld, sent: ItemRow, landed: Landed): Pro
 async function settledTombstone(world: SyncWorld, sent: ItemRow, rev: number | null): Promise<Sent> {
   return await world.exclusive(async () => {
     const isKnown = await itemBaseOf(world.rows, sent.vault, sent.id)
-    const meta = [...itemBaseMeta(sent.vault, sent.id, null), ...(isKnown ? [] : [readAgain(world)])]
+    const meta = [...itemBaseMeta(sent.vault, sent.id, 'deleted'), ...(isKnown ? [] : [readAgain(world)])]
     const now = await world.rows.item(sent.vault, sent.id)
     const items = now?.pending && now.deleted ? [{ ...now, rev: rev ?? now.rev, pending: false }] : []
     return { change: { meta, items }, answer: 'sent' }
@@ -206,8 +201,7 @@ async function mergedItem(world: Exchange, sent: ItemRow, theirs: WireItem, at: 
     const yours = await openedRow(from.key, current)
     if (!ours || !yours) return { answer: 'again' }
     const base = await itemBaseOf(rows, at.vault, at.id)
-    const isOld = base !== null && isReplayed(base.body, current.body)
-    if (isOld) world.distrusted?.({ vault: at.vault, item: at.id, reason: 'replayed' })
+    const isOld = (await pastSeenHere(world, current)) < 0
     const was = base ? await openedRow(from.key, { ...current, ...base }) : null
     const isMoved = at.vault !== sent.vault
     const there = isMoved ? { ...yours.envelope, folder: ours.envelope.folder } : yours.envelope
@@ -221,7 +215,7 @@ async function mergedItem(world: Exchange, sent: ItemRow, theirs: WireItem, at: 
     const kept = replacedIn(envelope, mine)
     if (lost === 'theirs') kept.push(other)
     const versions = await versionsOf(rows, box.key, sent, kept)
-    const meta = itemBaseMeta(at.vault, at.id, isOld ? { ...base, rev: current.rev } : baseOf(current))
+    const meta = itemBaseMeta(at.vault, at.id, { ...baseOf(isOld && base ? base : current), rev: current.rev })
     return { change: { items: [row], versions, meta }, answer: 'again' }
   })
 }
@@ -235,7 +229,7 @@ async function answered(world: Exchange, at: ItemRow, asked: ItemBase): Promise<
     throw error
   })
   const there = all.find((one) => one.id === at.id && !one.deleted)
-  if (there?.rev === 1 && there.body !== asked.body) {
+  if (there?.rev === 1 && there.body !== asked.body && (await pastSeenHere(world, there)) > 0) {
     await revived(world, at, there)
     return
   }
@@ -294,7 +288,7 @@ async function lastedAnew(world: Exchange, sent: ItemRow): Promise<Sent> {
     const mine = box && (await openedRow(box.key, now))
     if (!held || !mine) return { answer: 'stuck' }
     const { meta = [], ...change } = await keptAnew(world, held, now, mine)
-    return { change: { ...change, meta: [...meta, ...itemBaseMeta(sent.vault, sent.id, null)] }, answer: 'again' }
+    return { change: { ...change, meta: [...meta, ...itemBaseMeta(sent.vault, sent.id, 'deleted')] }, answer: 'again' }
   })
 }
 async function metItem(
@@ -321,10 +315,6 @@ async function revived(world: SyncWorld, sent: ItemRow, current: WireItem): Prom
     return { change: { items: [{ ...current, pending: false }], meta }, answer: 'sent' }
   })
 }
-function isRekeyed(known: string, current: string): boolean {
-  const rev = sealedRevOf(known)
-  return rev !== null && sealedRevOf(current) === rev
-}
 async function pushedTombstone(world: Exchange, row: ItemRow): Promise<Sent> {
   const base = await accountHolds(world, row)
   if (!base) return await settledTombstone(world, row, null)
@@ -336,8 +326,9 @@ async function pushedTombstone(world: Exchange, row: ItemRow): Promise<Sent> {
   const current = itemRowIn(answer.current)
   if (!current || current.deleted) return await settledTombstone(world, row, current?.rev ?? null)
   const isOwn = (await itemAskedOf(world.rows, row))?.body === current.body
-  if (!isOwn && !isRekeyed(base.body, current.body)) return await revived(world, row, current)
-  const meta = itemBaseMeta(row.vault, row.id, baseOf(current))
+  const past = await pastSeenHere(world, current)
+  if (!isOwn && past > 0) return await revived(world, row, current)
+  const meta = itemBaseMeta(row.vault, row.id, { ...baseOf(past < 0 ? base : current), rev: current.rev })
   return await world.exclusive(() => Promise.resolve({ change: { meta }, answer: 'again' }))
 }
 interface Leaving {

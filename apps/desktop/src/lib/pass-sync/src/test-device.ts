@@ -3,7 +3,8 @@ import type { KdfParams } from '@orden/pass/kdf'
 import { newKeyring, openWithPassword, withSigner } from '@orden/pass/keys'
 import { jsonIn } from '@orden/pass/shape'
 import type { Content, Envelope, Item, Vault } from '@orden/pass/types'
-import { refOf, type Change, type Done, type ItemRow, type KeyringRow, type VaultRow, type VersionRow } from './local'
+import { refOf, valueAfter, type Change, type Done, type ItemRow } from './local'
+import type { KeyringRow, VaultRow, VersionRow } from './local'
 import { removedVault } from './removed'
 import type { Held, Put } from './rows'
 import { envelopeOf, heldItem, heldWith, newId, nothingHeld, sealPuts, tombstoneOf, unlockedAll } from './rows'
@@ -43,7 +44,7 @@ class MemoryRows implements DeviceRows {
   }
   write(change: Change): void {
     if (change.keyring) this.keyringRow = structuredClone(change.keyring)
-    for (const [key, value] of change.meta ?? []) this.keep(key, value)
+    for (const [key, value] of change.meta ?? []) this.keep(key, valueAfter(this.meta.get(key), value))
     for (const row of change.vaults ?? []) this.vaultRows.set(row.id, { ...row })
     for (const row of change.items ?? []) this.itemRows.set(refOf(row), { ...row })
     for (const ref of change.dropVersions ?? []) {

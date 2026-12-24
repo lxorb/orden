@@ -13,8 +13,10 @@ import {
   heldVault,
   heldWith,
   importedPuts,
+  keptUnder,
   newId,
   openVersions,
+  openedVersions,
   sealPuts,
   type Held,
   type Put,
@@ -75,8 +77,11 @@ export async function historyOf(held: Held, id: string): Promise<Item[]> {
   return await openVersions(deviceRows, heldVault(held, heldItem(held, id).item.vault), id)
 }
 export async function versionBack(held: Held, id: string, rev: number): Promise<Done<Item>> {
-  const version = (await historyOf(held, id)).find((one) => one.rev === rev)
-  if (!version) throw new Error('pass: no such version')
+  const { key: itemKey, row } = heldItem(held, id)
+  const history = await openedVersions(deviceRows, heldVault(held, row.vault).key, row)
+  const found = history.find((one) => one.row.rev === rev)
+  if (!found) throw new Error('pass: no such version')
+  const { envelope: version } = await keptUnder(id, found, itemKey)
   const unsent = await unsentFiles(deviceRows, id)
   return await changedItem(held, id, ({ attachments }) => {
     const isBack = (file: string) => unsent.has(file) && !attachments.some((one) => one.id === file)

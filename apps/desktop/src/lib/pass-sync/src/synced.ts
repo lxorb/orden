@@ -1,4 +1,5 @@
 import { type Keyring, type Way, waysIn } from '@orden/pass/keyring'
+import { sealedRevOf } from '@orden/pass/keys'
 import { count, eachIn, type Of, orNull, shaped, string } from '@orden/pass/shape'
 import type { Invite, KeyringRow as AccountKeyring } from '@orden/pass/wire'
 import { inviteIn, itemRowIn, keyringRowIn } from '@orden/pass/wire'
@@ -14,6 +15,7 @@ export interface DeviceRows {
   change(key: string, make: (now: unknown) => unknown): Promise<void>
 }
 const itemBase = orNull(shaped({ rev: count, key: string, body: string, keyVersion: count }))
+const seenAt = orNull(shaped({ body: string, seen: (value) => (typeof value === 'number' ? value : undefined) }))
 const vaultBase = orNull(shaped({ rev: count, meta: string }))
 const cursor = orNull(shaped({ account: string, seq: count, owes: (value) => (value === true ? value : undefined) }))
 export type ItemBase = Of<typeof itemBase>
@@ -22,6 +24,7 @@ export interface Cursor {
   account: string
   seq: number
 }
+const NOWHERE: ItemBase = { rev: 0, key: '', body: '', keyVersion: 0 }
 export function baseOf({ rev, key, body, keyVersion }: ItemBase): ItemBase {
   return { rev, key, body, keyVersion }
 }
@@ -42,7 +45,19 @@ export function cursorMeta(now: Cursor | null): Meta {
   return [CURSOR, now && { ...now, owes: true }]
 }
 export async function itemBaseOf(rows: DeviceRows, vault: string, id: string): Promise<ItemBase | null> {
-  return itemBase(await rows.read(itemKey(vault, id)))
+  const base = itemBase(await rows.read(itemKey(vault, id)))
+  return base?.body ? base : null
+}
+function seenIn(kept: unknown): number | null {
+  const now = seenAt(kept)
+  return now && (now.seen ?? sealedRevOf(now.body))
+}
+export async function seenOf(rows: DeviceRows, { vault, id }: ItemRef): Promise<number | null> {
+  return seenIn(await rows.read(itemKey(vault, id)))
+}
+export async function pastSeen(rows: DeviceRows, row: ItemRef & Pick<ItemRow, 'body'>): Promise<number> {
+  const seen = await seenOf(rows, row)
+  return seen === null ? 1 : (sealedRevOf(row.body) ?? -1) - seen
 }
 export async function itemAskedOf(rows: DeviceRows, { vault, id }: ItemRef): Promise<ItemBase | null> {
   return itemBase(await rows.read(askedKey(vault, id)))
@@ -50,9 +65,17 @@ export async function itemAskedOf(rows: DeviceRows, { vault, id }: ItemRef): Pro
 export function itemAskedMeta({ vault, id }: ItemRef, asked: ItemBase): Meta {
   return [askedKey(vault, id), asked]
 }
-export function itemBaseMeta(vault: string, id: string, base: ItemBase | null): Meta[] {
+export function itemBaseMeta(vault: string, id: string, base: ItemBase | 'deleted' | null): Meta[] {
+  const here = base === 'deleted' ? null : base
+  const after = (kept: unknown) => {
+    const last = seenIn(kept)
+    const now = here && sealedRevOf(here.body)
+    const past = base === 'deleted' && last !== null ? Math.floor(last) + 0.5 : last
+    const seen = now === null || past === null ? (now ?? past) : Math.max(now, past)
+    return here || seen !== null ? { ...baseOf(here ?? NOWHERE), ...(seen !== null && { seen }) } : null
+  }
   return [
-    [itemKey(vault, id), base],
+    [itemKey(vault, id), after],
     [askedKey(vault, id), null],
   ]
 }

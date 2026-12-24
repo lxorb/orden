@@ -70,6 +70,9 @@ export interface FilePartRow {
   bytes: Uint8Array<ArrayBuffer>
 }
 export type Meta = readonly [key: string, value: unknown]
+export function valueAfter(now: unknown, value: unknown): unknown {
+  return typeof value === 'function' ? (value as (now: unknown) => unknown)(now) : value
+}
 export interface Change {
   keyring?: KeyringRow
   device?: null
@@ -221,7 +224,16 @@ function write({ keyring, versions = [], ...change }: Change): Promise<void> {
     for (const ref of touched.values()) prune(store('versions'), ref)
     for (const { item, file } of change.dropFiles ?? []) store('files').delete(partsOf(item, file))
     for (const row of change.files ?? []) store('files').put(row)
-    for (const [key, value] of change.meta ?? []) put(store('meta'), value, key)
+    const wanted = new Map<string, unknown[]>()
+    for (const [key, value] of change.meta ?? []) {
+      const values = wanted.get(key) ?? []
+      values.push(value)
+      wanted.set(key, values)
+    }
+    for (const [key, values] of wanted) {
+      const reading: IDBRequest<unknown> = store('meta').get(key)
+      reading.onsuccess = () => put(store('meta'), values.reduce(valueAfter, reading.result), key)
+    }
   })
 }
 function isEmpty(change: Change): boolean {

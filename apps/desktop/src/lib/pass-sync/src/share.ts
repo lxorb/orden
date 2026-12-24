@@ -1,5 +1,5 @@
 import { newKey } from '@orden/pass/crypto'
-import { openVault, ownKey, sealItem, sealVault, unwrapVaultKey, wrapVaultKey } from '@orden/pass/keys'
+import { openVault, ownKey, sealVault, unwrapVaultKey, wrapVaultKey } from '@orden/pass/keys'
 import { recordIn } from '@orden/pass/shape'
 import type { Signer } from '@orden/pass/sign'
 import {
@@ -17,13 +17,13 @@ import {
   vouchFor,
 } from '@orden/pass/trust'
 import type { Role, Roster, VaultMeta } from '@orden/pass/types'
-import type { Invite, ItemRow as WireItem, Member, MemberState, VaultRow as WireVault } from '@orden/pass/wire'
+import type { Invite, Member, MemberState, VaultRow as WireVault } from '@orden/pass/wire'
 import { vaultRowIn } from '@orden/pass/wire'
 import { passing } from '../../platform/src/api'
-import { attachmentsUnder } from './item-keys'
 import type { Person, PersonKey } from './people'
 import { checkedKey, PersonChanged, personOf, seenPerson } from './people'
-import { heldVault, openedRow, type Held, type HeldVault } from './rows'
+import { renewedItem } from './rekey'
+import { heldVault, type Held, type HeldVault } from './rows'
 import { refusalOf, type Resealed, type Rotation, type ShareApi } from './share-api'
 import { mayManage } from './share-rules'
 import { Refused, STALE } from './sync'
@@ -289,20 +289,6 @@ async function wrappedToEveryone(
   }
   return keys
 }
-async function renewedItem(
-  row: WireItem,
-  from: Uint8Array<ArrayBuffer>,
-  to: Uint8Array<ArrayBuffer>,
-  keyVersion: number,
-): Promise<Resealed> {
-  const opened = await openedRow(from, row)
-  if (!opened) throw new Error('pass: an item in the vault could not be opened')
-  const itemKey = newKey()
-  const envelope = await attachmentsUnder(opened.envelope, row.id, opened.itemKey, itemKey)
-  const at = { keyVersion, rev: opened.rev ?? row.rev }
-  const { key, body } = await sealItem(to, row.vault, row.id, envelope, at, itemKey)
-  return { key, body, rev: row.rev }
-}
 async function rotationOf(sharing: Sharing, vault: string, from: KeyAt, gone: string): Promise<Rotation | null> {
   const [members, rows] = await Promise.all([sharing.api.members(vault), sharing.api.allVaultItems(vault)])
   const owners = await ownersHeld(sharing, vault)
@@ -320,7 +306,9 @@ async function rotationOf(sharing: Sharing, vault: string, from: KeyAt, gone: st
   const items: Record<string, Resealed> = {}
   for (const row of rows) {
     if (row.deleted || row.keyVersion !== from.keyVersion) continue
-    items[row.id] = await renewedItem(row, from.key, next, keyVersion)
+    const renewed = await renewedItem(from.key, next, keyVersion, row)
+    if (!renewed) throw new Error('pass: an item in the vault could not be opened')
+    items[row.id] = { ...renewed, rev: row.rev }
   }
   return {
     rev: from.rev,

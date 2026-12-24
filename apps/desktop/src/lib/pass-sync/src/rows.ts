@@ -10,7 +10,7 @@ import { refOf, type Change, type ItemRef, type ItemRow, type VaultRow, type Ver
 import { same } from './merge'
 import { isOwn, mayEdit } from './share-rules'
 import { NOT_YOUR_ROLE } from './sync'
-import { replacedMeta, replacedOf, type DeviceRows, type ItemBase } from './synced'
+import { replacedMeta, replacedOf, seenOf, type DeviceRows, type ItemBase } from './synced'
 
 export interface HeldVault {
   key: Uint8Array<ArrayBuffer>
@@ -97,14 +97,8 @@ export function pendingRow(
 export function nextRevOf(rev: number, ...bodies: string[]): number {
   return bodies.reduce((high, one) => Math.max(high, (sealedRevOf(one) ?? 0) + 1), rev)
 }
-export function isReplayed(had: string, incoming: string): boolean {
-  const kept = sealedRevOf(had)
-  return kept !== null && (sealedRevOf(incoming) ?? -1) < kept
-}
-export async function openedRow(
-  vaultKey: Uint8Array<ArrayBuffer>,
-  row: Omit<ItemBase, 'rev'> & ItemRef,
-): Promise<OpenedItem | null> {
+export type SealedRow = Omit<ItemBase, 'rev'> & ItemRef
+export async function openedRow(vaultKey: Uint8Array<ArrayBuffer>, row: SealedRow): Promise<OpenedItem | null> {
   if (row.body === '') return null
   try {
     return await openItem(vaultKey, row.vault, row.id, row.key, row.body, row.keyVersion)
@@ -138,7 +132,7 @@ export async function replacedVersion(
   rows: DeviceRows,
   { key }: HeldVault,
   was: ItemRow,
-  now: Omit<ItemBase, 'rev'> & ItemRef,
+  now: SealedRow,
 ): Promise<VersionRow[]> {
   const old = await openedRow(key, was)
   const next = await openedRow(key, now)
@@ -323,7 +317,8 @@ export async function sealPuts(rows: DeviceRows, held: Held, puts: readonly Put[
     const envelope = from && renewed ? await attachmentsUnder(put.envelope, id, from.key, renewed) : put.envelope
     const { keyVersion } = box.row
     const rev = Math.max(prior?.rev ?? 0, was?.row.rev ?? 0) + 1
-    const sealing = { keyVersion, rev: nextRevOf(rev, prior?.body ?? '', was?.row.body ?? '') }
+    const past = fresh ? 0 : Math.floor((await seenOf(rows, put)) ?? -1) + 1
+    const sealing = { keyVersion, rev: nextRevOf(Math.max(rev, past), prior?.body ?? '', was?.row.body ?? '') }
     const sealed = await sealItem(box.key, vault, id, envelope, sealing, put.itemKey ?? renewed ?? was?.key)
     const row = pendingRow(put, { rev, keyVersion, at }, sealed)
     if (from) {

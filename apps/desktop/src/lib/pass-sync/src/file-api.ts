@@ -55,8 +55,8 @@ export function fileApi(
   const bytesOf = async (response: Response) => new Uint8Array(await response.arrayBuffer())
   const idsOf = async (response: Response) =>
     eachIn(recordIn(jsonIn(await response.text()))?.files, (one) => {
-      const id = recordIn(one)?.id
-      return typeof id === 'string' ? id : null
+      const { id, complete } = recordIn(one) ?? {}
+      return typeof id === 'string' && complete === true ? id : null
     })
   return {
     put: (vault, item, file, part, parts, bytes) =>

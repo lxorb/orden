@@ -1,3 +1,4 @@
+import type { Login } from '@orden/pass/types'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { type TestEnv, testEnv } from './harness'
 import { content, type Device, FAST, Flow, kit, type Kit, names, PASSWORD } from './pass-flow'
@@ -133,7 +134,15 @@ describe('a vault key the account hands out', () => {
   })
 })
 describe('an item the account hands out', () => {
-  async function older(also: string): Promise<{ a: Device; b: Device; vault: string; id: string }> {
+  interface Older {
+    a: Device
+    b: Device
+    vault: string
+    id: string
+    given: () => void
+    left: Uint8Array<ArrayBuffer>[]
+  }
+  async function older(also = ''): Promise<Older> {
     const { a, vault, id } = await flow.family()
     const b = await flow.joined(a, vault, bob, 'editor')
     const attachments = [{ id: anId(), name: 'scan.pdf', size: 1, type: '', key: '' }]
@@ -143,19 +152,23 @@ describe('an item the account hands out', () => {
     const old = rowOf('select key, body from pass_items where vault_id = ? and id = ?', vault, id)
     await b.change(id, (one) => ({ ...one, attachments: [] }))
     await edited(b, bob, id, 'two')
+    const left: Uint8Array<ArrayBuffer>[] = []
     if (also.includes('renewed')) {
-      await flow.joined(a, vault, cy, 'editor')
+      const c = await flow.joined(a, vault, cy, 'editor')
+      left.push(c.held!.items.get(id)!.key)
       expect(await flow.synced(b, bob)).toBe('synced')
     }
-    asTheAccount(
-      `update pass_items set key = ?, body = ?, rev = rev + 1, seq = ${SEQ}
-        where vault_id = ? and id = ?`,
-      old.key ?? null,
-      old.body ?? null,
-      vault,
-      id,
-    )
-    return { a, b, vault, id }
+    const given = () => {
+      asTheAccount(
+        `update pass_items set key = ?, body = ?, deleted_at = null, rev = rev + 1, seq = ${SEQ}
+          where vault_id = ? and id = ?`,
+        old.key ?? null,
+        old.body ?? null,
+        vault,
+        id,
+      )
+    }
+    return { a, b, vault, id, given, left }
   }
   test.each([
     '',
@@ -163,7 +176,8 @@ describe('an item the account hands out', () => {
     ' and the device has an edit to send',
     ' and the key of the vault was renewed',
   ])('is refused when it is older than the one the device holds, which goes to the account%s', async (also) => {
-    const { a, b, vault, id } = await older(also)
+    const { a, b, vault, id, given, left } = await older(also)
+    given()
     if (also.includes('passed')) {
       const { seq } = rowOf('select seq from pass_seq')
       b.rows.meta.set('sync', { account: bob.id, seq })
@@ -186,6 +200,60 @@ describe('an item the account hands out', () => {
       expect(await one.unlock(PASSWORD)).toBe(true)
       expect(one.item(id)).toMatchObject({ content: { username, password: 'two' }, attachments: [] })
     }
+    const [row] = await flow.apiOf(ada).allVaultItems(vault)
+    for (const key of left) {
+      await expect(k.openItemBody(key, vault, id, row!.body, row!.keyVersion)).rejects.toThrow()
+    }
+  })
+  test('that is older waits for the password on a locked device, which keeps what it last had', async () => {
+    const { a, b, vault, id, given } = await older()
+    b.lock()
+    given()
+    await flow.synced(b, bob)
+    expect(b.held).toBeNull()
+    expect(await flow.synced(a, ada)).toBe('synced')
+    await edited(a, ada, id, 'three')
+    await flow.synced(b, bob)
+    expect(await b.unlock(PASSWORD)).toBe(true)
+    expect(await flow.synced(b, bob)).toBe('synced')
+    expect(content(b, id).password).toBe('three')
+    const kept = await Promise.all(
+      b.rows.versionRows.map((one) => k.openVersion(keyOf(b, vault), vault, id, one.rev, one.key, one.body)),
+    )
+    expect(kept.map((one) => (one.envelope.content as Login).password)).toContain('two')
+  })
+  test.each(['', ' and the account had taken'])(
+    'that is older does not bring back what this device deleted%s',
+    async (also) => {
+      const { b, vault, id, given } = await older()
+      await b.remove(id)
+      if (also) expect(await flow.synced(b, bob)).toBe('synced')
+      given()
+      expect(await flow.synced(b, bob)).toBe('synced')
+      expect(reasons(b)).toContain('replayed')
+      expect(b.items).toEqual([])
+      const all = await flow.apiOf(bob).allVaultItems(vault)
+      expect(all.find((one) => one.id === id && !one.deleted)).toBeUndefined()
+    },
+  )
+  test('that is older deletes nothing in a vault this device left and joined again', async () => {
+    const { a, b, vault, id, given } = await older()
+    expect(await flow.synced(a, ada)).toBe('synced')
+    await b.removeVault(vault)
+    expect(await flow.synced(b, bob)).toBe('synced')
+    expect(await flow.synced(a, ada)).toBe('synced')
+    await flow.invited(a, vault, bob.email, 'editor')
+    expect(await flow.synced(b, bob)).toBe('synced')
+    given()
+    await flow.accepted(b, bob, vault)
+    for (const [one, who] of [
+      [b, bob],
+      [a, ada],
+      [b, bob],
+    ] as const) {
+      expect(await flow.synced(one, who)).toBe('synced')
+    }
+    for (const one of [a, b]) expect(content(one, id).password).toBe('two')
   })
 })
 describe('after somebody is removed', () => {
