@@ -1,7 +1,8 @@
 import { portOf } from '@orden/contracts'
 import type { FileDrawing } from '@orden/editor'
 import { decodeTarget } from '@orden/markdown/links'
-import { forReader, nameOf, joinPath, readText } from '../../platform/src/api'
+import { links } from '../../link-index/src/api'
+import { forReader, joinPath, nameOf, readText, samePath } from '../../platform/src/api'
 
 export interface Drawn extends FileDrawing {
   root: string
@@ -12,22 +13,59 @@ const FALLBACK_WIDTH = 640
 const MOST_PIXELS = 4 * 1024 * 1024
 const DRAWN = 'embed-drawn'
 const SHEET = 'embed-sheet'
+const fills = new WeakMap<HTMLElement, number>()
 export function drawFile(card: HTMLElement, file: Drawn): () => void {
-  if (card.classList.contains(DRAWN)) return () => undefined
-  let stopped = false
+  let near = false
+  let due = !card.classList.contains(DRAWN)
+  const follow = () =>
+    following(file, () => {
+      due = true
+      look()
+    })
+  let unfollow = due ? null : follow()
+  function look() {
+    if (!near || !due) return
+    due = false
+    unfollow ??= follow()
+    const mine = (fills.get(card) ?? 0) + 1
+    fills.set(card, mine)
+    void fill(card, file, () => mine === fills.get(card) && card.isConnected)
+  }
   const seen = new IntersectionObserver(
     (entries) => {
-      if (stopped || !entries.some((entry) => entry.isIntersecting)) return
-      seen.disconnect()
-      card.classList.add(DRAWN)
-      void fill(card, file, () => !stopped && card.isConnected)
+      near = entries.at(-1)?.isIntersecting ?? near
+      look()
     },
     { rootMargin: AHEAD },
   )
   seen.observe(card)
   return () => {
-    stopped = true
+    unfollow?.()
     seen.disconnect()
+  }
+}
+function following(file: Drawn, changed: () => void): () => void {
+  if (file.kind === 'canvas') {
+    const path = joinPath(file.root, file.path)
+    return links.hearSaves((saved) => {
+      if (samePath(saved, path)) changed()
+    })
+  }
+  let stop: (() => void) | null = null
+  let stopped = false
+  void import('../../pdf/src/api').then(({ paperEdition }) => {
+    if (stopped) return
+    const edition = () => paperEdition({ file: file.path, note: null, root: file.root })
+    const first = edition()
+    stop = $effect.root(() => {
+      $effect(() => {
+        if (edition() !== first) changed()
+      })
+    })
+  })
+  return () => {
+    stopped = true
+    stop?.()
   }
 }
 export function inlineFiles(surface: HTMLElement, root: string | null): () => void {
@@ -53,11 +91,10 @@ function askedBy(card: HTMLElement, root: string): Drawn | null {
 async function fill(card: HTMLElement, file: Drawn, showing: () => boolean): Promise<void> {
   const width = Math.round(card.clientWidth) || FALLBACK_WIDTH
   const drawing = await (file.kind === 'pdf' ? paperPage(file, width) : plane(file)).catch(() => null)
-  if (drawing === null || !showing()) {
-    card.classList.remove(DRAWN)
-    return
-  }
-  into(card).append(drawing)
+  if (drawing === null || !showing()) return
+  const sheet = card.querySelector(`.${SHEET}`) ?? into(card)
+  sheet.replaceChildren(drawing)
+  card.classList.add(DRAWN)
 }
 function into(card: HTMLElement): HTMLElement {
   const named = card.querySelector('a[href]')

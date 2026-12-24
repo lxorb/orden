@@ -6,7 +6,7 @@ import { idle } from './settle'
 const ROW = 24
 const WORDS = 18
 let top = 0
-vi.mock('../../src/lib/reading/src/drawn', () => ({ inlineFiles: () => () => undefined }))
+vi.mock('../../src/lib/reading/src/drawn.svelte', () => ({ inlineFiles: () => () => undefined }))
 vi.mock('../../src/lib/reading/src/render', () => ({
   readingHtml: async (source: { text: string }) => {
     await Promise.resolve()
