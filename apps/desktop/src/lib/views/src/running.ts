@@ -222,7 +222,7 @@ async function makeRepeats(turn: Turn) {
     const due = repeatDue(note, today)
     const to = folderAt(space.root, typeof note.folder === 'string' ? note.folder.trim() : '')
     if (!due || to === null) continue
-    await turn.write(async () => {
+    const make = async () => {
       await invoke('create_folder', { path: to }).catch(quietly)
       const title = `${row.file.basename} ${due.day}`
       const at = joinPath(to, `${title}.md`)
@@ -231,17 +231,18 @@ async function makeRepeats(turn: Turn) {
       const listed = workspace.freeName(to, `${title}.md`) !== `${title}.md`
       if (
         !listed &&
-        (await writeIfAbsent(at, due.missed.length ? withProperties(words, { missed: due.missed }) : words).catch(
-          quietly,
-        ))
+        (await writeIfAbsent(at, due.missed.length ? withProperties(words, { missed: due.missed }) : words))
       ) {
         await workspace.fileCame(at, 'file', null)
       }
-      await changeText(workspace, path, (now) => withProperties(now, { made: due.day })).catch((error: unknown) => {
+      await changeText(workspace, path, (now) => withProperties(now, { made: due.day }))
+    }
+    await turn.write(() =>
+      make().catch((error: unknown) => {
         quietly(error)
         log('warn', `repeat: ${path} does not say ${due.day} was made, so it is asked again - ${String(error)}`)
-      })
-    })
+      }),
+    )
   }
   await workspace.loadTree()
 }

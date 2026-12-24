@@ -6,7 +6,7 @@ vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
 
 const { written, listed, moved, plan, before, writing, ran, shut, disk } = vi.hoisted(() => ({
-  disk: { read: '', reads: 0 },
+  disk: { read: '', reads: 0, full: false },
   shut: new Set<string>(),
   ran: [] as { base: { guarded?: boolean; text?: string } }[][],
   writing: { pairs: [] as unknown[], now: 0, most: 0, hold: Promise.resolve() },
@@ -92,10 +92,15 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
     { 'Round.base': 'round', 'Broken.base': 'broken' }[path.split('/').at(-1) ?? ''] ?? disk.read
   ),
 }))
-vi.mock('../../file-writes/src/api', async (original) => ({
-  ...(await original<typeof import('../../file-writes/src/api')>()),
-  ...changesIn(written),
-}))
+vi.mock('../../file-writes/src/api', async (original) => {
+  const changes = changesIn(written)
+  return {
+    ...(await original<typeof import('../../file-writes/src/api')>()),
+    ...changes,
+    writeIfAbsent: (path: string, text: string) =>
+      disk.full ? Promise.reject(new Error('no space left on device')) : changes.writeIfAbsent(path, text),
+  }
+})
 vi.mock('../../protect/src/api', () => ({
   protection: { locked: (path: string) => [...shut].some((one) => path.startsWith(one)) },
 }))
@@ -227,6 +232,16 @@ describe("a repeating template's note", () => {
     }
     expect([...written.keys()]).toEqual([TEMPLATE])
     expect(written.get(TEMPLATE)).not.toContain('made')
+  })
+  test('is made the next time where it could not be written, and until then its template does not say it was', async () => {
+    names('Journal')
+    disk.full = true
+    await repeatTemplates()
+    disk.full = false
+    expect(written.get(TEMPLATE)).not.toContain('made')
+    await repeatTemplates()
+    expect(written.has('/s/Shared/Journal/Daily 2026-10-24.md')).toBe(true)
+    expect(written.get(TEMPLATE)).toContain('made: 2026-10-24')
   })
   test('is not made where that folder climbs out of the space', async () => {
     names('../Private')
