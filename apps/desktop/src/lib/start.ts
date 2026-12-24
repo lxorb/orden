@@ -5,6 +5,7 @@ import { installAiRunner } from './ai-chat/src/api'
 import { joining } from './sharing/src/api'
 import {
   collectErrors,
+  every,
   forget,
   log,
   isDesktop,
@@ -102,8 +103,7 @@ export function start(): () => void {
   void untilLoaded(() => import('./quitting/src/api')).then(({ residency }) => residency.apply())
   void untilLoaded(() => import('./trash/src/api')).then(({ trash }) => {
     void trash.sweep()
-    const sweeper = setInterval(() => void trash.sweep(), DAY)
-    stops.keep(() => clearInterval(sweeper))
+    stops.keep(every(() => void trash.sweep(), DAY))
   })
   whileWaiting((until) => void busy.run('Waiting for another window', () => until))
   void untilLoaded(() => import('./history/src/api')).then(({ recovery }) => stops.keep(recovery.start()))

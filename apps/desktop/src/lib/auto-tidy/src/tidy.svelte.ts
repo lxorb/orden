@@ -1,6 +1,7 @@
 import { type TabKind, webPages } from '@orden/contracts'
 import { tick } from 'svelte'
 import { viewport } from '../../ui-kit/src/api'
+import { every } from '../../platform/src/api'
 import { agentMarks, type Tab, workspace } from '../../workspace/src/api'
 import { autoTidy } from './choice.svelte'
 import { seen } from './seen'
@@ -89,17 +90,17 @@ export interface Tidying {
   readonly now?: () => number
   readonly every?: number
 }
-export function startAutoTidy({ now = Date.now, every = 60_000 }: Tidying = {}): () => void {
+export function startAutoTidy({ now = Date.now, every: ms = 60_000 }: Tidying = {}): () => void {
   const stopWatching = watch(now)
   const tidy = () => void sweep(now())
   const back = () => {
     if (document.visibilityState === 'visible') tidy()
   }
-  const timer = setInterval(tidy, every)
+  const stopTidying = every(tidy, ms)
   window.addEventListener('focus', tidy)
   document.addEventListener('visibilitychange', back)
   return () => {
-    clearInterval(timer)
+    stopTidying()
     window.removeEventListener('focus', tidy)
     document.removeEventListener('visibilitychange', back)
     stopWatching()

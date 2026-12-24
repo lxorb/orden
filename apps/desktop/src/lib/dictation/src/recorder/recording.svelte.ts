@@ -1,5 +1,5 @@
 import { account } from '../../../accounts/src/api'
-import { log } from '../../../platform/src/api'
+import { every, log } from '../../../platform/src/api'
 import { busy, message, reloading } from '../../../ui-kit/src/api'
 import { askSheet, sayNotice, unawaited } from '@orden/contracts'
 import { dropOf, finish } from './finish'
@@ -15,7 +15,7 @@ class Recorder {
   readonly on = $derived(this.now.at === 'opening' || this.now.at === 'recording')
   readonly saving = $derived(this.now.at === 'saving')
   elapsed = $state(0)
-  private ticking: ReturnType<typeof setInterval> | undefined
+  private ticking: (() => void) | undefined
   toggle() {
     if (this.on) {
       void this.stop()
@@ -37,7 +37,7 @@ class Recorder {
       const stopAsked = this.stopWasAsked()
       this.now = { at: 'recording', take: held }
       const at = performance.now()
-      this.ticking = setInterval(() => {
+      this.ticking = every(() => {
         this.elapsed = (performance.now() - at) / 1000
       }, TICK)
       if (stopAsked) unawaited(this.stop())
@@ -71,7 +71,7 @@ class Recorder {
   }
   private async end(held: Take, work: () => Promise<unknown>) {
     this.now = { at: 'saving' }
-    clearInterval(this.ticking)
+    this.ticking?.()
     try {
       await work()
     } finally {
