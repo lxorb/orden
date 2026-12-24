@@ -23,7 +23,7 @@ vi.mock('../../accounts/src/account.svelte', () => ({
     user: { id: 'me' },
     spaces: [{ id: 's1', name: 'Plans', role: 'owner' }],
     forgetWithSession: () => undefined,
-    settled: () => (world.settled += 1),
+    settling: { done: () => (world.settled += 1) },
   },
 }))
 vi.mock('../../platform/src/stored', async (importOriginal) => ({

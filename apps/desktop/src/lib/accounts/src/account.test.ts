@@ -102,9 +102,9 @@ describe('signing in with a code', () => {
   })
   test('an accepted one signs in and holds syncing back until the notes here are settled', async () => {
     expect(await account.form.verify('123456')).toBe(true)
-    expect(account).toMatchObject({ signedIn: true, settling: true, syncable: false, form: { staying: false } })
+    expect(account).toMatchObject({ signedIn: true, settling: { on: true }, syncable: false, form: { staying: false } })
     expect(saved()).toBe('session')
-    account.settled()
+    account.settling.done()
     expect(account.syncable).toBe(true)
   })
   test('one that cancelled a pending deletion says so and forgets the day kept here, until signed out', async () => {
@@ -258,7 +258,7 @@ test('a nickname taken back is gone from my own messages at once', async () => {
 })
 test('signing out forgets the session, and a listing of its spaces that comes back later is not kept', async () => {
   await account.form.verify('123456')
-  account.settled()
+  account.settling.done()
   let release: (said: Said) => void = () => undefined
   server.spaces = () => new Promise<Said>((done) => (release = done))
   const loading = account.loadSpaces().catch(() => undefined)
@@ -397,7 +397,7 @@ test('a guest is signed in with no account behind it, so nothing it changes is o
   expect(account).toMatchObject({ signedIn: true, user: null, me: null, name: 'Windows wren', noAccountForSure: true })
   expect(told).toBe(1)
   await account.arrive('link-session', { guest: { id: 'g1', name: 'Windows wren' } })
-  expect(account).toMatchObject({ settling: false, syncable: true })
+  expect(account).toMatchObject({ settling: { on: false }, syncable: true })
 })
 test('a window that hears late that its account was left takes nothing of the next one from the device', async () => {
   await account.form.verify('123456')

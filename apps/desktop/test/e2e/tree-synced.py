@@ -29,7 +29,7 @@ ARRIVE = """async (token) => {
   const { account } = window.ordenApp
   const who = await (await fetch('/v1/me', { headers: { authorization: `Bearer ${token}` } })).json()
   await account.arrive(token, who)
-  await account.settled()
+  await account.settling.done()
 }"""
 Held = dict[str, dict[str, str]]
 def account(who: str, spaces: Held) -> str:

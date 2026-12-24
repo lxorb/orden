@@ -27,10 +27,10 @@ test('in a browser the setup waits for an account and what its sign-in asks, so 
   gate.awaitAccount()
   expect(gate.showing).toBe(false)
   expect(localStorage.getItem(KEY)).toBe('"waiting"')
-  account.settling = true
+  account.settling.begin('me')
   await signIn(account)
   expect(gate.showing).toBe(false)
-  account.settled()
+  account.settling.done()
   await settle()
   expect(gate.showing).toBe(true)
   setup.resume()

@@ -19,9 +19,9 @@ test('the sign-in stands before the app, greets who came in, settles the account
   await vi.waitFor(() => expect(shows()).toEqual([true, false]))
   vi.useFakeTimers()
   account.token = 'session'
-  account.settling = true
+  account.settling.begin('me')
   flushSync()
-  expect([shows(), account.settling]).toEqual([[true, false], false])
+  expect([shows(), account.settling.on]).toEqual([[true, false], false])
   await elapse(2500)
   expect(shows()).toEqual([false, true])
   account.heardGuest({ id: 'g', name: 'Wren' })
