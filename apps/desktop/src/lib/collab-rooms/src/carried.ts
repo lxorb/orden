@@ -40,7 +40,7 @@ class CarryingDoor extends RoomDoor {
     return this.meeting ? syncStep1Of(this.meeting.knew) : super.question()
   }
   protected override sending(): boolean {
-    return !this.meeting
+    return !this.meeting && this.speaks()
   }
   protected override hear(message: Uint8Array): boolean {
     const news = roomNews(message)

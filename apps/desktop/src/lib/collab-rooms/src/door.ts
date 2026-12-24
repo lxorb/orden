@@ -123,7 +123,7 @@ export class RoomDoor {
     this.visit = { at: 'asked', reads: false }
     this.line.send(this.question())
   }
-  private speaks(): boolean {
+  protected speaks(): boolean {
     return this.visit !== null && this.visit.at !== 'asked' && !this.reads
   }
   private came(message: Uint8Array) {
