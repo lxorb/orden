@@ -1,6 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb'
 import { beforeEach, expect, test, vi } from 'vitest'
-import { receive, syncStep1, TEXT } from '@orden/rooms'
+import { readingFrame, receive, syncStep1, TEXT } from '@orden/rooms'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
 import { Disk } from '../../../../test/disk'
@@ -76,7 +76,7 @@ async function launch() {
   return window
 }
 const latest = () => Line.last
-async function answered({ rooms, follow }: Window, doc: Y.Doc) {
+async function answered({ rooms, follow }: Window, doc: Y.Doc, reads = false) {
   await rooms.reach()
   Line.last = null
   follow()
@@ -89,7 +89,9 @@ async function answered({ rooms, follow }: Window, doc: Y.Doc) {
   }
   line.readyState = Line.OPEN
   line.onopen?.()
+  if (reads) line.say(readingFrame())
   line.say(syncStep1(doc))
+  if (reads) return line
   await vi.waitFor(() => expect(rooms.carries(ITEM.id)).toBe(true))
   return line
 }
@@ -174,6 +176,39 @@ test('a note that is no longer shared keeps what was typed and not sent as an un
   expect(tabs()).toEqual([['Renamed', TYPED, true, ITEM.id]])
   workspace.sharedAs(ITEM.id, null)
   expect(tabs()).toEqual([['Renamed', TYPED, true, null]])
+})
+test.each([false, true])(
+  'words typed in a note that may only be read by now are an unsaved note, joined before: %s (lxorb/orden-issues#2732)',
+  async (joined) => {
+    const window = await typedBy(person('ada'))
+    const doc = room('# Plan\n')
+    if (joined) {
+      window.type('# Plan\n')
+      const line = await answered(window, doc)
+      line.cut()
+      window.rooms.clear()
+      window.type(TYPED)
+    }
+    await answered(window, doc, true)
+    const tabs = () => window.workspace.tabs.map(({ note }) => [note.text, note.dirty, note.shared])
+    await vi.waitFor(() => expect(tabs()).toEqual([[TYPED, true, null]]))
+    expect(doc.getText(TEXT).toJSON()).toBe('# Plan\n')
+  },
+)
+test('words the room took are no unsaved note when the right goes before it said that it kept them', async () => {
+  const window = await typedBy(person('ada'))
+  const doc = room('# Plan\n')
+  window.type('# Plan\n')
+  const line = await answered(window, doc)
+  window.type(TYPED)
+  await vi.waitFor(() => expect(doc.getText(TEXT).toJSON()).toBe(TYPED))
+  line.cut()
+  window.rooms.clear()
+  await answered(window, doc, true)
+  await vi.waitFor(() => expect(window.rooms.carries(ITEM.id)).toBe(true))
+  expect(window.workspace.tabs.map(({ note }) => [note.text, note.dirty, note.shared])).toEqual([
+    [TYPED, false, ITEM.id],
+  ])
 })
 test('two versions of one shared note are both kept when the closed one comes back', async () => {
   const { workspace, type } = await typedBy(person('ada'))

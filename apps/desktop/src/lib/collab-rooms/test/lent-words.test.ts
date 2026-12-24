@@ -99,7 +99,7 @@ class Window {
       this.leave()
       this.enter()
     }
-    return new LentWords(this.live, unsent, { stored: (all) => (this.dirty = !all), again })
+    return new LentWords(this.live, unsent, { stored: (all) => (this.dirty = !all), again, keeps: () => false })
   }
   private enter() {
     const nothing = () => undefined

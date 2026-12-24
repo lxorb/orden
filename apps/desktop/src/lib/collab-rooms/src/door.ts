@@ -28,6 +28,7 @@ export interface Opening {
   refused: () => void
   shut: (signedOut: boolean) => void
   demoted: () => void
+  writes: () => void
 }
 interface Visit {
   at: 'asked' | 'answered' | 'meeting' | 'together'
@@ -185,6 +186,7 @@ export class RoomDoor {
     return true
   }
   protected together() {
+    if (!this.reads) this.opening.writes()
     this.sayLater()
     this.opening.present()
   }

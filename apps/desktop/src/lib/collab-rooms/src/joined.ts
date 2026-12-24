@@ -16,6 +16,7 @@ export interface Entering {
   refused: () => void
   shut: (signedOut: boolean) => void
   demoted?: () => void
+  writes?: () => void
 }
 export abstract class JoinedRoom {
   protected readonly door: RoomDoor
@@ -47,6 +48,7 @@ export abstract class JoinedRoom {
         if (entering.demoted) entering.demoted()
         else entering.gone()
       },
+      writes: () => entering.writes?.(),
     })
   }
   get settled(): boolean {

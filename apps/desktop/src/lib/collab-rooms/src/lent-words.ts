@@ -46,11 +46,11 @@ export class LentWords extends LentDoc {
   override unsent(): Unsent {
     return this.joined ? super.unsent() : { read: this.read }
   }
-  protected join(reads: boolean) {
-    this.meet(reads ? this.note.roomWords.toString() : this.read)
+  protected join() {
+    this.meet(this.read)
   }
-  protected startOver(reads: boolean) {
-    this.read = reads ? this.note.roomWords.toString() : wordsAt(this.doc, this.ledger.kept)
+  protected startOver() {
+    this.read = wordsAt(this.doc, this.ledger.kept)
     this.unbind()
   }
   private meet(base: string) {
