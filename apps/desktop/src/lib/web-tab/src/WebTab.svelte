@@ -51,7 +51,6 @@
   import { asideFor, isMuted, zoomOf } from './sites'
   import { movedOn } from './used'
   import { visited } from './visited'
-  import { webData } from './web-data.svelte'
   import { apartOf } from '@orden/scan/shortcut'
   import { clearingAsked } from './clearing-asked.svelte'
   import { passBubbles } from '../../pass-sync/src/api'
@@ -217,7 +216,6 @@
       page.icon = null
     })
   })
-  const book = webData.history()
   const apart = $derived(apartOf(tab))
   $effect(() => {
     const now = apart
@@ -424,7 +422,7 @@
     event.preventDefault()
     const { urls, at } = await pages.trail(tab.id)
     const rows = trailSteps(urls, at, forward).map(({ url, by }) => ({
-      label: visited.titleOf(book, url) || shownAddress(url),
+      label: visited.titleOf(url) || shownAddress(url),
       icon: forward ? ArrowRight : ArrowLeft,
       run: () => void walkTo(url, forward ? at + by : at - by),
     }))
@@ -492,7 +490,6 @@
       ground={chrome.barOf(tab.id)}
       theme={chrome.barTheme(tab.id)}
       {focused}
-      {book}
       onstep={(step: Step, press?: MouseEvent) => {
         const ask = press ? tabAsk(press) : 'plain'
         if (step === 'back') workspace.goBack(tab.id, ask)
@@ -511,7 +508,7 @@
           return
         }
 
-        if (!page.inPrivate) visited.typed(book, url)
+        if (!page.inPrivate) visited.typed(url)
         const upgrade = upgradeOf(typed || said, url)
         if (aside) {
           const opened = workspace.openPage(url, 'front', tab.id)
@@ -643,7 +640,6 @@
   {:else if own}
     {#await webHistory() then WebHistory}
       <WebHistory
-        {book}
         {focused}
         {shown}
         onopen={(url: string, ask: TabAsk) => {

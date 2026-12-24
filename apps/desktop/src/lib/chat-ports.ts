@@ -89,8 +89,8 @@ if (__ORDEN_APP__ === 'orden') {
     },
     readerStore: async () => {
       const { webDataStores } = await import('./web-tab/src/api')
-      const { webData } = await webDataStores()
-      return webData.store(null)
+      await (await webDataStores()).merged()
+      return null
     },
   })
 }

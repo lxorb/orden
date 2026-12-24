@@ -10,55 +10,47 @@
   import { Mascot } from '../../mascot/src/api'
   import { tabAsk, type TabAsk } from '../../workspace/src/api'
   import { menu } from '../../ui-kit/src/api'
-  import { dayName, historyRows, onScreen, type HistoryRow } from './history-list'
+  import { dayName, historyRows, onScreen } from './history-list'
   import { shownHost } from '@orden/scan/web-address'
   import { siteMark } from './pages.svelte'
-  import { type Book, visited } from './visited'
+  import { visited } from './visited'
   import type { Visit } from '@orden/scan/visits'
 
   const {
-    book,
     focused,
     shown: inSight = true,
     onopen,
     onclear,
   }: {
-    book: Book
     focused: boolean
     shown?: boolean
     onopen: (url: string, ask: TabAsk) => void
     onclear: () => void
   } = $props()
-  let all = $state.raw(visited.all(untrack(() => book)))
-  let now = $state(Date.now())
+  const { kept } = visited
+  const list = $derived({ all: kept.value, now: Date.now() })
   let typed = $state('')
   let scrolled = $state(0)
   let height = $state(0)
   let rowHeight = $state(28)
-  let list = $state<HTMLElement>()
+  let box = $state<HTMLElement>()
   let field = $state<HTMLInputElement>()
-  const rows = $derived(historyRows(all, typed))
+  const rows = $derived(historyRows(list.all, typed))
   const shown = $derived(onScreen(scrolled, height, rowHeight, rows.length))
   $effect(() => atTop(typed))
   function atTop(_search: string) {
     untrack(() => {
-      if (list) list.scrollTop = 0
+      if (box) box.scrollTop = 0
       scrolled = 0
     })
   }
   const CLOCK: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' }
   onMount(() => {
-    const stop = visited.watch((which) => {
-      if (which !== book) return
-      all = visited.all(book)
-      now = Date.now()
-    })
-    if (list) {
-      const said = Number.parseFloat(getComputedStyle(list).getPropertyValue('--row-height'))
+    if (box) {
+      const said = Number.parseFloat(getComputedStyle(box).getPropertyValue('--row-height'))
       if (said > 0) rowHeight = said
     }
     if (focused && inSight) field?.focus({ preventScroll: true })
-    return stop
   })
   let wasShown = untrack(() => inSight)
   $effect(() => {
@@ -67,17 +59,11 @@
     wasShown = on
     if (on && untrack(() => focused)) untrack(() => field?.focus({ preventScroll: true }))
   })
-  function visitOf(row: HistoryRow): Visit | null {
-    return row.kind === 'visit' ? row.visit : null
-  }
-  function dayAt(row: HistoryRow): number {
-    return row.kind === 'day' ? row.day : 0
-  }
   function titleOf(visit: Visit): string {
     return visit.title === '' ? shownHost(visit.url) : visit.title
   }
   function remove(visit: Visit) {
-    visited.remove(book, visit.url)
+    visited.remove(visit.url)
   }
   function rowMenu(event: MouseEvent, visit: Visit) {
     event.preventDefault()
@@ -105,15 +91,15 @@
   function focusRow(index: number) {
     let at = Math.min(index, rows.length - 1)
     while (at > 0 && rows[at]?.kind === 'day') at--
-    const box = list
-    if (at < 0 || !box) return
+    const room = box
+    if (at < 0 || !room) return
     const top = at * rowHeight
-    if (top < box.scrollTop) box.scrollTop = top
-    else if (top + rowHeight > box.scrollTop + box.clientHeight) {
-      box.scrollTop = top + rowHeight - box.clientHeight
+    if (top < room.scrollTop) room.scrollTop = top
+    else if (top + rowHeight > room.scrollTop + room.clientHeight) {
+      room.scrollTop = top + rowHeight - room.clientHeight
     }
-    scrolled = box.scrollTop
-    requestAnimationFrame(() => box.querySelector<HTMLElement>(`[data-row="${String(at)}"]`)?.focus())
+    scrolled = room.scrollTop
+    requestAnimationFrame(() => room.querySelector<HTMLElement>(`[data-row="${String(at)}"]`)?.focus())
   }
 </script>
 
@@ -146,25 +132,22 @@
   <div
     class="list"
     role="list"
-    bind:this={list}
+    bind:this={box}
     bind:clientHeight={height}
     onscroll={() => {
-      if (list) scrolled = list.scrollTop
+      if (box) scrolled = box.scrollTop
     }}
   >
     {#if rows.length}
       <div class="room" style:height={`${String(rows.length * rowHeight)}px`}>
         {#each rows.slice(shown.from, shown.to) as row, offset (row.key)}
           {@const index = shown.from + offset}
-          {@const visit = visitOf(row)}
-          {#if visit === null}
+          {#if row.kind === 'day'}
             <p class="day" style:top={`${String(index * rowHeight)}px`}>
-              {dayName(dayAt(row), now, region(), {
-                today: 'Today',
-                yesterday: 'Yesterday',
-              })}
+              {dayName(row.day, list.now, region())}
             </p>
-          {:else}
+          {:else if row.kind === 'visit'}
+            {@const { visit } = row}
             {@const mark = siteMark(null, visit.url)}
             <div class="line" role="listitem" style:top={`${String(index * rowHeight)}px`}>
               <button

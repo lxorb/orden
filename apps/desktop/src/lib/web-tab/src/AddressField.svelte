@@ -35,7 +35,7 @@
   import { links } from '../../link-index/src/api'
   import { dotCom, type HalfTyped } from '@orden/scan/typed'
   import { shownAddress, type Visit } from '@orden/scan/visits'
-  import { type Book, visited } from './visited'
+  import { visited } from './visited'
   import { offeredInline } from './bar-keys'
   import { leads, noteKey, webNotesFor, webNotesOf, type WebNote } from './web-notes'
 
@@ -44,7 +44,6 @@
   const {
     resting,
     address,
-    book,
     onenter,
     ontyping,
     onnote,
@@ -52,7 +51,6 @@
   }: {
     resting: string
     address: string
-    book: Book
     onenter: (said: string, aside: boolean, typed: string) => void
     ontyping: (on: boolean) => void
     onnote?: ((path: string) => void) | undefined
@@ -75,7 +73,7 @@
     return offer.kind === 'note' ? offer.note.url : offer.visit.url
   }
   function offersFor(said: string): Offer[] {
-    const pages = visited.suggest(book, said)
+    const pages = visited.suggest(said)
     const root = links.rootOf()
     if (!onnote || root === null) return pages.map((visit) => ({ kind: 'page', visit }))
     const notes = webNotesFor(
@@ -141,7 +139,7 @@
   let holding = false
   function onFocus() {
     if (!here() || !field) return
-    visited.wake(book)
+    visited.all()
     holding = true
     held.keyboard = 'address'
     editing = true
@@ -181,7 +179,7 @@
   function finish() {
     const box = field
     if (!box) return
-    const offer = visited.complete(book, typed)
+    const offer = visited.complete(typed)
     if (!offer || offer.text.length <= typed.length) return
     box.value = offer.text
     box.setSelectionRange(typed.length, offer.text.length)
@@ -200,7 +198,7 @@
     finish()
   }
   function resolved(said: string): string {
-    const offer = visited.complete(book, said)
+    const offer = visited.complete(said)
     return offer?.text === said ? offer.url : said
   }
   function move(step: 1 | -1) {
@@ -257,7 +255,7 @@
     const row = rows[active]
     if (listing && row?.kind === 'page' && event.key === 'Delete' && event.shiftKey) {
       event.preventDefault()
-      visited.remove(book, row.visit.url)
+      visited.remove(row.visit.url)
       rows = offersFor(typed)
       active = Math.min(active, rows.length - 1)
       const next = rows[active]

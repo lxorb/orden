@@ -1,5 +1,5 @@
 import { door } from '@orden/markdown/door'
-export const HISTORY = 'orden:web-visits'
+
 const OWN = 'note_'
 export function ownStore(own: string | null | undefined): string | null {
   return own ? `${OWN}${own}` : null
@@ -26,17 +26,4 @@ export async function copyingOut<T>(own: string, copy: () => Promise<T>): Promis
     else copying.delete(own)
   }
 }
-class WebData {
-  private readonly merging = door(() => import('./merged').then((one) => one.mergeOld()))
-  async store(own: string | null | undefined): Promise<string | null> {
-    await this.merged()
-    return ownStore(own)
-  }
-  history(): typeof HISTORY {
-    return HISTORY
-  }
-  merged(): Promise<void> {
-    return this.merging()
-  }
-}
-export const webData = new WebData()
+export const merged = door(() => import('./merged').then((one) => one.mergeOld()))

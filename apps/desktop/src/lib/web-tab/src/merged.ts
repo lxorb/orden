@@ -1,9 +1,8 @@
-import { forget, isRecord, keep, stored, storedText, invoke, isDesktop } from '../../platform/src/api'
+import { forget, isRecord, keep, stored, storedText, invoke, isDesktop, type KeyFor } from '../../platform/src/api'
 import { hostOf, type Visit } from '@orden/scan/visits'
 import { isWebData, originOf, siteOf, storeName, type WebData } from './web-data'
-import type { Book } from './visited'
-import { HISTORY } from './web-data.svelte'
-import { bounded } from './visits'
+import { VISITS, visited } from './visited'
+import { bounded, visitsFrom } from './visits'
 
 const OLD = 'orden:web-data'
 const OLD_UP = 'orden:web-data-up'
@@ -20,8 +19,8 @@ export function oldChoices(saved: unknown): Record<string, Exclude<WebData, 'glo
   }
   return out
 }
-export function oldHistory(space: string): Book {
-  return `${HISTORY}:${space}`
+export function oldHistory(space: string): KeyFor<typeof VISITS> {
+  return `${VISITS}:${space}`
 }
 export function planned(
   choices: Record<string, Exclude<WebData, 'global'>>,
@@ -85,10 +84,11 @@ export async function mergeOld(): Promise<void> {
     keep(MERGED, new Date().toISOString())
     return
   }
-  const [{ visited }, { getDomain }] = await Promise.all([import('./visited'), import('tldts')])
+  const { getDomain } = await import('tldts')
+  const old = new Map(spaces.map((space) => [space, visitsFrom(stored(oldHistory(space)))]))
   const plan = planned(
     choices,
-    (space) => visited.all(oldHistory(space)),
+    (space) => old.get(space) ?? [],
     (host) => getDomain(host, { allowPrivateDomains: true }),
   )
   let whole = true
@@ -101,9 +101,8 @@ export async function mergeOld(): Promise<void> {
     }
   }
   if (!whole) return
-  for (const space of spaces) {
-    visited.fold(oldHistory(space), HISTORY, folded)
-  }
+  visited.kept.change((rows) => [...old.values()].reduce(folded, rows))
+  for (const space of spaces) forget(oldHistory(space))
   forget(OLD)
   forget(OLD_UP)
   keep(MERGED, new Date().toISOString())

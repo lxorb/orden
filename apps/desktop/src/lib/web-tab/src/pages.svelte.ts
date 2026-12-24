@@ -326,8 +326,8 @@ class Pages {
     page.pane = pane
     try {
       await this.closing.get(tabId)
-      const { ownStore, webData } = await stores()
-      await webData.merged()
+      const { ownStore, merged } = await stores()
+      await merged()
       const pass = (await import('../../gates/src/api')).passOn()
       const ground = (await still()).groundNow()
       const kept = placeOf(page.path)
@@ -632,8 +632,7 @@ class Pages {
   }
   private async saw(tabId: string, url: string, title: string): Promise<void> {
     if (this.held.get(tabId)?.inPrivate) return
-    const [visited, { webData }] = await Promise.all([history(), stores()])
-    visited.saw(webData.history(), tabId, url, title)
+    ;(await history()).saw(tabId, url, title)
   }
   apart(): string[] {
     return [...this.held.values()].map((page) => page.own).filter((one) => one !== null)

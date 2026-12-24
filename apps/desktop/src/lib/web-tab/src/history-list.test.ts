@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { shownHost } from '@orden/scan/web-address'
 import { midnightOf } from '../../platform/src/api'
-import { answers, dayName, historyRows, onScreen } from './history-list'
+import { dayName, historyRows, onScreen } from './history-list'
 import type { Visit } from '@orden/scan/visits'
 
 const NOW = new Date(2026, 9, 3, 12, 0).getTime()
@@ -30,18 +30,15 @@ describe('the History page', () => {
   })
   test('finds a page by every word, in its title or its address, any case', () => {
     const one = visit('https://svelte.dev/docs/runes', NOW, 'Runes • Svelte docs')
-    expect(answers(one, 'svelte RUNES')).toBe(true)
-    expect(answers(one, 'docs runes')).toBe(true)
-    expect(answers(one, 'svelte react')).toBe(false)
-    expect(answers(one, '   ')).toBe(true)
-    expect(historyRows([one, visit('https://react.dev/', NOW)], 'svelte')).toHaveLength(2)
+    const other = visit('https://react.dev/', NOW)
+    const found = (typed: string) => historyRows([one, other], typed).filter((row) => row.kind === 'visit').length
+    expect(['svelte RUNES', 'docs runes', 'svelte react', '   '].map(found)).toEqual([1, 1, 0, 2])
   })
   test('calls today and yesterday by name, and the rest by date', () => {
-    const words = { today: 'Today', yesterday: 'Yesterday' }
-    expect(dayName(midnightOf(NOW), NOW, 'en', words)).toBe('Today')
-    expect(dayName(midnightOf(NOW - 24 * HOUR), NOW, 'en', words)).toBe('Yesterday')
-    expect(dayName(midnightOf(NOW - 72 * HOUR), NOW, 'en', words)).toBe('Wednesday, September 30')
-    expect(dayName(midnightOf(new Date(2025, 0, 2).getTime()), NOW, 'en', words)).toContain('2025')
+    expect(dayName(midnightOf(NOW), NOW, 'en')).toBe('Today')
+    expect(dayName(midnightOf(NOW - 24 * HOUR), NOW, 'en')).toBe('Yesterday')
+    expect(dayName(midnightOf(NOW - 72 * HOUR), NOW, 'en')).toBe('Wednesday, September 30')
+    expect(dayName(midnightOf(new Date(2025, 0, 2).getTime()), NOW, 'en')).toContain('2025')
   })
   test('shows the host without www, as the list reads it', () => {
     expect(shownHost('https://www.bbc.co.uk/news')).toBe('bbc.co.uk')

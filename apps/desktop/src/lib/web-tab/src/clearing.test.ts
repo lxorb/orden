@@ -14,7 +14,7 @@ const forgotten = vi.hoisted(() => [] as number[])
 vi.mock('../../icons/src/site-icons.svelte', () => ({
   siteIcons: { forgetSince: (since: number) => void forgotten.push(since) },
 }))
-const { clearData, reach, sinceFor, sitesSince } = await import('./clearing')
+const { clearData, sinceFor, sitesSince, storesOf } = await import('./clearing')
 const { visited } = await import('./visited')
 const { placeKept, placeOf } = await import('./place')
 const NOW = Date.UTC(2026, 9, 3, 12)
@@ -31,25 +31,23 @@ describe("Chrome's time ranges", () => {
   })
 })
 describe('whose data', () => {
-  test('the store every page shares, and its one history', () => {
-    expect(reach([])).toEqual({ stores: [null], books: ['orden:web-visits'] })
-  })
-  test('and the own store of each web note kept apart that is open, once each', () => {
-    expect(reach(['3f9a0c17e2b4d685', null, '3f9a0c17e2b4d685', '0123456789abcdef'])).toEqual({
-      stores: [null, 'note_3f9a0c17e2b4d685', 'note_0123456789abcdef'],
-      books: ['orden:web-visits'],
-    })
+  test('the store every page shares, and the own store of each web note kept apart that is open, once each', () => {
+    expect(storesOf([])).toEqual([null])
+    expect(storesOf(['3f9a0c17e2b4d685', null, '3f9a0c17e2b4d685', '0123456789abcdef'])).toEqual([
+      null,
+      'note_3f9a0c17e2b4d685',
+      'note_0123456789abcdef',
+    ])
   })
 })
 describe('the clearing', () => {
   test("asks the engine to clear the range and names the range's sites, then forgets the range's history", async () => {
-    const book = 'orden:web-visits'
-    visited.saw(book, 'old', 'https://old.example/page', 'Old')
-    visited.saw(book, 'new', 'https://new.example/page', 'New')
+    visited.saw('old', 'https://old.example/page', 'Old')
+    visited.saw('new', 'https://new.example/page', 'New')
     const rows = visited
-      .all(book)
+      .all()
       .map((one) => (one.url.includes('old') ? { ...one, last: NOW - 24 * HOUR } : { ...one, last: NOW }))
-    localStorage.setItem(book, JSON.stringify(rows))
+    localStorage.setItem('orden:web-visits', JSON.stringify(rows))
     vi.resetModules()
     const fresh = await import('./clearing')
     const { visited: again } = await import('./visited')
@@ -63,24 +61,24 @@ describe('the clearing', () => {
       clearing: { since: NOW - HOUR, site: true, cache: false },
       sites: ['https://new.example'],
     })
-    expect(again.all(book).map((one) => one.url)).toEqual(['https://old.example/page'])
+    expect(again.all().map((one) => one.url)).toEqual(['https://old.example/page'])
     expect(places.placeOf('/Notes/New.url')).toBeNull()
     expect(places.placeOf('/Notes/Old.url')?.y).toBe(80)
   })
   test('all time names every site the history has, and nothing that is not a web page', async () => {
-    const book = 'orden:web-visits:sites'
-    visited.saw(book, 'a', 'https://a.example/one', 'A')
-    visited.saw(book, 'b', 'https://a.example/two', 'A again')
-    visited.saw(book, 'c', 'http://b.example:8080/', 'B')
-    visited.saw(book, 'd', 'orden://home', 'Home')
-    expect(sitesSince([book], 0).sort()).toEqual(['http://b.example:8080', 'https://a.example'])
-    expect(sitesSince([book], Date.now() + HOUR)).toEqual([])
+    visited.removeSince(0)
+    visited.saw('a', 'https://a.example/one', 'A')
+    visited.saw('b', 'https://a.example/two', 'A again')
+    visited.saw('c', 'http://b.example:8080/', 'B')
+    visited.saw('d', 'orden://home', 'Home')
+    expect(sitesSince(0).sort()).toEqual(['http://b.example:8080', 'https://a.example'])
+    expect(sitesSince(Date.now() + HOUR)).toEqual([])
   })
   test('history alone never reaches the engine, and all time forgets every place', async () => {
     placeKept('/Notes/A.url', { url: 'https://a.example/', x: 0, y: 1 })
     await clearData({ range: 'all', history: true, site: false, cache: false }, [], NOW)
     expect(asked.some((one) => one.command === 'web_clear')).toBe(false)
-    expect(visited.all('orden:web-visits')).toEqual([])
+    expect(visited.all()).toEqual([])
     expect(placeOf('/Notes/A.url')).toBeNull()
   })
   test("the history's range takes the account's Web icons with it, and nothing else does", async () => {
