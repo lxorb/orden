@@ -6,6 +6,7 @@ import { embedSize, endsAs, findLinks, foldName } from '@orden/markdown/links'
 import { type LinkFormat, linkTo, linkWriting } from '../../link-format/src/api'
 import { grouped, type Paths, rewriting, type Written } from '../../link-index/src/api'
 import { folderOf, isMarkdownPath, nameOf, withoutExtension } from '../../platform/src/api'
+import type { FormatId } from './plan'
 
 const { aboutIn, inTableRow, pathsAs, reachedIn, retargetLinks } = await rewriting()
 export interface Export {
@@ -16,7 +17,7 @@ export interface Export {
 }
 const calledAs = (path: string) => foldName(nameOf(withoutExtension(path)))
 const noteOf = (path: string) => path.replace(/\.textbundle\/text\.[^./]+$/i, '.md')
-export function exportOf(placed: readonly { source: { path: string }; to: string }[]): Export {
+export function exportOf(placed: readonly { source: { path: string }; to: string }[], format: FormatId): Export {
   const landed = new Map(placed.map(({ source, to }) => [noteOf(source.path), to]))
   for (const { source, to } of placed) {
     const path = noteOf(source.path)
@@ -24,7 +25,8 @@ export function exportOf(placed: readonly { source: { path: string }; to: string
     for (const name of [note, ordenPath(note)]) if (!landed.has(name)) landed.set(name, to)
   }
   const there = pathsAs([...landed.keys()])
-  const called = grouped(there.notes, ({ path }) => [calledAs(path)])
+  const spelled = format === 'markdown' ? [] : there.notes
+  const called = grouped(spelled, ({ path }) => [calledAs(path)])
   return { there, here: pathsAs(placed.map(({ to }) => to)), landed, called }
 }
 const partsOf = (target: string) => target.split('/').filter((part) => part && !/^\.{1,2}$/.test(part))

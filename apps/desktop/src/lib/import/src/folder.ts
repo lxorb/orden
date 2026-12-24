@@ -29,7 +29,7 @@ export async function folderPlan(sources: readonly Source[], options: FolderOpti
     placed.push({ source, to: placement.to, read: placement.read })
     if (placement.to !== source.path) renamed.set(source.path, placement.to)
   }
-  const all = exportOf(placed)
+  const all = exportOf(placed, options.format)
   const written: Planned[] = []
   const failed: Trouble[] = []
   for (const one of placed) {
