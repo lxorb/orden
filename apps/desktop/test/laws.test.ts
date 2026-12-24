@@ -287,7 +287,6 @@ const ONLY_IN: Law[] = [
       'lib/titlebar/src/Titlebar.svelte',
       'lib/ui-controls/src/Cropper.svelte',
       'lib/ui-controls/src/Hint.svelte',
-      'lib/ui-controls/src/SideGrips.svelte',
       'lib/ui-controls/src/typing-pointer.ts',
       'lib/ui-kit/src/drags.ts',
       'lib/ui-kit/src/follows.ts',
