@@ -647,7 +647,7 @@ class Workspace {
         (one) => this.saving.edited(one),
         (one) => {
           this.scheduleSession()
-          unawaited(untrack(() => this.seeFolder(one)))
+          return untrack(() => this.seeFolder(one))
         },
       )
     },
