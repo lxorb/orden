@@ -8,6 +8,7 @@ import {
   argsOf,
   type Ask,
   type Ending,
+  endingOf,
   type Heard,
   PartsReader,
   type Reader,
@@ -19,6 +20,11 @@ import {
 export const PER_MESSAGE_BETA = 'mid-conversation-output-config-2026-07-01'
 const FAST_BETA = 'fast-mode-2026-02-01'
 const MOST_TOKENS = 32_000
+const ENDINGS: Record<string, Ending> = {
+  max_tokens: 'max_tokens',
+  model_context_window_exceeded: 'max_tokens',
+  refusal: 'refusal',
+}
 type Block = Record<string, unknown>
 interface Message {
   role: string
@@ -64,7 +70,7 @@ export function messagesOf(steps: readonly Step[]): Message[] {
               type: 'tool_use',
               id: one.id,
               name: one.name,
-              input: typeof one.args === 'object' && one.args !== null ? one.args : {},
+              input: record(one.args),
             })),
           ],
         })
@@ -257,19 +263,13 @@ class AnthropicReader extends PartsReader implements Reader {
     const calls: Call[] = this.blocks
       .filter((one) => one.type === 'tool_use')
       .map((one) => ({ id: text(one.id), name: text(one.name), args: one.input ?? {} }))
-    const content = this.blocks.filter((one) => one.type !== 'text' || text(one.text))
+    const content = this.blocks.map((one) => ('input' in one ? { ...one, input: record(one.input) } : one))
+    const paused = this.stop === 'pause_turn' && !calls.length ? 'pause' : undefined
     return {
       messages: content.length ? [{ role: 'assistant', content }] : [],
       calls,
-      ending: endingOf(this.stop, calls.length > 0),
+      ending: endingOf(ENDINGS[this.stop] ?? paused, calls),
       ...(this.category ? { refusal: this.category } : {}),
     }
   }
-}
-function endingOf(stop: string, calls: boolean): Ending {
-  if (stop === 'tool_use' && calls) return 'tool'
-  if (stop === 'max_tokens' || stop === 'model_context_window_exceeded') return 'max_tokens'
-  if (stop === 'refusal') return 'refusal'
-  if (stop === 'pause_turn') return 'pause'
-  return 'end'
 }

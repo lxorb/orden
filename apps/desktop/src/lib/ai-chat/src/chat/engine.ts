@@ -17,6 +17,7 @@ import {
   type Turn,
   type Usage,
 } from '../../../ai-providers/src/api'
+import { isRecord } from '../../../platform/src/api'
 import { anthropic } from './anthropic'
 import { type Answers, askedAt, askedResult, ASKS, crateAnswers } from './approvals'
 import { catalogue, unlisted, windowIn } from './catalogue'
@@ -357,10 +358,12 @@ export function createApiEngine(setup: Setup): Engine {
       .catch(() => null)
     const ran = Promise.all(
       calls.map(async (call) => {
-        const ask = (args = call.args): Promise<ToolOutput> =>
-          allows(thread, call.name)
-            ? tools.call(provider, thread.mode, call.name, args, thread)
-            : Promise.resolve(keptOut(call.name))
+        const ask = async (args = call.args): Promise<ToolOutput> => {
+          if (!isRecord(args)) return { text: 'These arguments are not a JSON object.', images: [], error: true }
+          return allows(thread, call.name)
+            ? await tools.call(provider, thread.mode, call.name, args, thread)
+            : keptOut(call.name)
+        }
         let output = await ask()
         for (let asked = 0; output.approval && asked < MOST_ASKS; asked++) {
           const approval = output.approval

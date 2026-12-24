@@ -3,9 +3,22 @@ import { wireEffort } from './effort'
 import { learnt } from './learned'
 import { outputText, type Call, type Step } from './transcript'
 import { completionsUsage } from './usage'
-import { type Answer, argsOf, type Ask, type Heard, PartsReader, type Reader, record, text, type Wire } from './wire'
+import {
+  type Answer,
+  argsOf,
+  type Ask,
+  type Ending,
+  endingOf,
+  type Heard,
+  PartsReader,
+  type Reader,
+  record,
+  text,
+  type Wire,
+} from './wire'
 
 type Message = Record<string, unknown>
+const ENDINGS: Record<string, Ending> = { length: 'max_tokens', content_filter: 'refusal' }
 function userMessage(step: Extract<Step, { role: 'user' }>): Message {
   if (!step.images.length) return { role: 'user', content: step.text }
   return {
@@ -30,7 +43,7 @@ function assistantMessage(words: string, calls: readonly Call[]): Message {
             type: 'function',
             function: {
               name: one.name,
-              arguments: typeof one.args === 'string' ? one.args : JSON.stringify(one.args ?? {}),
+              arguments: JSON.stringify(record(one.args)),
             },
           })),
         }
@@ -171,13 +184,7 @@ class CompletionsReader extends PartsReader implements Reader {
     return {
       messages: this.words || calls.length ? [message] : [],
       calls,
-      ending: calls.length
-        ? 'tool'
-        : this.finish === 'length'
-          ? 'max_tokens'
-          : this.finish === 'content_filter'
-            ? 'refusal'
-            : 'end',
+      ending: endingOf(ENDINGS[this.finish], calls),
     }
   }
 }

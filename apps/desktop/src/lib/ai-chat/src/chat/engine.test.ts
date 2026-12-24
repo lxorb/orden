@@ -597,6 +597,16 @@ describe('a send that ends early', () => {
     expect(parts.find((one) => one.kind === 'tool')).toMatchObject({ state: 'error' })
     expect(parts.at(-1)).toMatchObject({ kind: 'notice', code: 'max_tokens' })
   })
+  test('a call whose arguments were cut in half never runs, whatever the server calls the end', async () => {
+    const call = { index: 0, id: 'c', function: { name: 'read_note', arguments: '{"path":"Bi' } }
+    const half = (finish_reason: string) => lines({ choices: [{ delta: { tool_calls: [call] }, finish_reason }] })
+    answers = [half('length'), half('tool_calls'), lines({ choices: [{ delta: { content: 'No.' } }] })]
+    const thread = newThread('space', 'compatible-1', 'llama', 'auto', 'full')
+    expect((await send(thread, 'Read it')).at(-1)).toEqual({ type: 'done', stop: 'max_tokens' })
+    expect((await send(thread, 'Read it')).at(-1)).toEqual({ type: 'done', stop: 'end' })
+    expect(calls).toEqual([])
+    expect(JSON.stringify(sent.at(-1)?.body)).toContain('not a JSON object')
+  })
   test('a refusal is the provider’s words, in the thread and on the event', async () => {
     answers = [
       json(401, {
