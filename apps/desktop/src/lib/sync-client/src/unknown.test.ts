@@ -50,7 +50,7 @@ async function spaceOf(files: Record<string, string>) {
   const pass = () => engine.pass('sim')
   const live = async () => new Set((await account.view()).entries.map((one) => one.id))
   const move = (from: string, to: string) => disk.move(`${ROOT}/${from}`, `${ROOT}/${to}`)
-  return { device, engine, disk, folders, shut, look, pass, live, move }
+  return { account, device, engine, disk, folders, shut, look, pass, live, move }
 }
 async function synced(files: Record<string, string>) {
   const space = await spaceOf(files)
@@ -82,6 +82,27 @@ test.each(CASES)(
     shut.clear()
     await look()
     await pass()
+    for (const id of notes) expect(await live()).toContain(id)
+  },
+)
+test.each<[string, Way]>([
+  ['lost+found', 'will not stat'],
+  ['lost+found', 'will not list'],
+  ['old.md', 'will not read'],
+])(
+  'while %s never reads and a note is missing, a new note still reaches the account (lxorb/orden-issues#3040)',
+  async (place, way) => {
+    const { account, disk, shut, look, pass, live } = await synced(FILES)
+    const notes = await live()
+    if (way === 'will not read') await disk.typed(`${ROOT}/${place}`, 'in an old encoding')
+    else disk.folders.add(`${ROOT}/${place}`)
+    shut.set(`${ROOT}/${place}`, way)
+    disk.files.delete(`${ROOT}/c.md`)
+    await disk.typed(`${ROOT}/New.md`, 'made while Orden was closed')
+    await look()
+    await pass()
+    const after = await account.view()
+    expect(Object.values(after.texts).join('')).toContain('made while Orden was closed')
     for (const id of notes) expect(await live()).toContain(id)
   },
 )
