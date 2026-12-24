@@ -17,15 +17,17 @@ class CountingPath {
     return undefined
   }
 }
-const filling = vi.hoisted(() => ({ strokes: [] as InkStroke[] }))
+const filling = vi.hoisted(() => ({ strokes: [] as InkStroke[], sum: 0 }))
+const strokesFilled = () => filling.sum
 vi.mock('../../plane/src/api', async (original) => {
   const paint = await original<typeof import('../../plane/src/api')>()
   return {
     ...paint,
     fillInk: (...args: Parameters<typeof paint.fillInk>) => {
-      const [ctx, strokes, palette, rank] = args
+      const [ctx, strokes, palette, order] = args
       filling.strokes = [...strokes]
-      paint.fillInk(ctx, filling.strokes, palette, rank)
+      filling.sum += filling.strokes.length
+      paint.fillInk(ctx, filling.strokes, palette, order)
     },
   }
 })
@@ -35,7 +37,7 @@ beforeAll(() => {
 })
 const { BLEED, FILE_WEIGHT, FILLED_A_FRAME, InkTiles, OUTLINE_WEIGHT, SIDE, TILE } = await import('./tiles')
 const { InkIndex } = await import('./ink-grid')
-const { PICKED_REACH, strokesFilled } = await import('../../plane/src/api')
+const { PICKED_REACH } = await import('../../plane/src/api')
 interface Rect {
   left: number
   top: number

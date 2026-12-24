@@ -9,6 +9,7 @@ const { readCanvas } = await import('@orden/markdown/canvas')
 const { inkOnPaper, isPaper, onPaper, paperInk, paperPalette, strokeOnPaper } = await import('./ground')
 const { canvasSvg } = await import('./picture')
 const { paletteOf } = await import('./palette')
+const plainly = { path: null, root: null, plain: true }
 const TOKENS = readFileSync(join(import.meta.dirname, '../../../../../../packages/themes/src/tokens.css'), 'utf8')
 const sheet = document.createElement('style')
 beforeAll(() => {
@@ -112,17 +113,17 @@ describe('bare words drawn in the dark', () => {
     const light = paletteOf('light')
     expect(dark.text).toBe('#dde2ea')
     expect(light.text).toBe('#1a1d23')
-    const drawn = fills(canvasSvg(plane(), dark, null, null, true))
+    const drawn = fills(canvasSvg(plane(), dark, plainly))
     expect(drawn['on the paper']?.fill).toBe(light.text)
     expect(drawn['on the plane']?.fill).toBe(dark.text)
     expect(contrast(drawn['on the paper']?.fill ?? '', '#ffffff')).toBeGreaterThan(4.5)
     expect(contrast(dark.text ?? '', '#ffffff')).toBeLessThan(1.5)
   })
   test('carry a halo of their own ground, so a picture under them never swallows them', () => {
-    const drawn = fills(canvasSvg(plane(), paletteOf('dark'), null, null, true))
+    const drawn = fills(canvasSvg(plane(), paletteOf('dark'), plainly))
     expect(drawn['on the paper']?.halo).toBe(paperPalette().bg)
     expect(drawn['on the plane']?.halo).toBe('#0e1013')
-    const html = canvasSvg(plane(), paletteOf('dark'), null, null, false)
+    const html = canvasSvg(plane(), paletteOf('dark'), { ...plainly, plain: false })
     expect(html).toMatch(/style="color:#1a1d23;text-shadow:0 0 2px #ffffff/)
     expect(html).toMatch(/style="color:#dde2ea;text-shadow:0 0 2px #0e1013/)
   })
@@ -173,7 +174,7 @@ describe('the default ink of a pen, written in the dark', () => {
       ),
       ink: [stroke('on', 100, 100), stroke('off', 900, 100)],
     }
-    const svg = canvasSvg(plane, paletteOf('dark'), null, null, true)
+    const svg = canvasSvg(plane, paletteOf('dark'), plainly)
     const fills = [...svg.matchAll(/<path d="[^"]+" fill="([^"]+)" fill-opacity/g)].map((match) => match[1])
     expect(fills).toEqual([paletteOf('light').ink, paletteOf('dark').ink])
   })

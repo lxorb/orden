@@ -51,8 +51,7 @@ function context() {
 beforeAll(() => {
   vi.stubGlobal('Path2D', CountingPath)
 })
-const { fillInk, firstSeen, origin, outlinePicked, paintLive, PICKED_REACH, paintSketch, strokesFilled } =
-  await import('./paint')
+const { fillInk, firstSeen, origin, outlinePicked, paintLive, PICKED_REACH, paintSketch } = await import('./paint')
 function stroke(id: string, x: number, overrides: Partial<InkStroke> = {}): InkStroke {
   return {
     id,
@@ -82,15 +81,13 @@ describe('one fill of some strokes', () => {
     strokes[7] = { ...strokes[7]!, tool: 'fountain' }
     strokes[9] = { ...strokes[9]!, color: 'red' }
     const { ctx, fills } = context()
-    const before = strokesFilled()
-    fillInk(ctx, strokes, {}, () => 0)
+    fillInk(ctx, strokes, {}, new Map())
     expect(fills).toHaveLength(3)
     expect(fills.reduce((sum, one) => sum + one.strokes, 0)).toBe(300)
-    expect(strokesFilled() - before).toBe(300)
   })
   test('two opacities of one pen are two fills, so neither comes out at the other', () => {
     const { ctx, fills } = context()
-    fillInk(ctx, [stroke('a', 0), stroke('b', 10, { opacity: 0.4 })], {}, () => 0)
+    fillInk(ctx, [stroke('a', 0), stroke('b', 10, { opacity: 0.4 })], {}, new Map())
     expect(fills.map((one) => one.alpha).sort()).toEqual([0.4, 1])
   })
   test('fills the kinds in the order it is given, not the order it meets them', () => {
@@ -103,7 +100,7 @@ describe('one fill of some strokes', () => {
       ctx,
       [stroke('word', 0), stroke('mark', 0, { tool: 'highlighter', color: 'yellow' })],
       { yellow: 'Y', ink: 'I' },
-      (kind) => order.get(kind) ?? order.size,
+      order,
     )
     expect(fills.map((one) => one.colour)).toEqual(['Y', 'I'])
     expect(fills[0]?.blend).toBe('multiply')

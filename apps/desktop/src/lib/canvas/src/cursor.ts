@@ -41,37 +41,32 @@ export function cursorFor(look: Look): string {
   if (look.over) return PULLS[look.over]
   return 'default'
 }
-export function nibCursor(size: number, colour: string): string {
-  const across = Math.min(BIGGEST, Math.max(6, Math.round(size)))
+function ringed(across: number, body: string, edge: { grown: number; look: string }): string {
   const room = across + 4
   const middle = room / 2
+  const circle = (radius: number, look: string) => `<circle cx="${middle}" cy="${middle}" r="${radius}" ${look}/>`
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${room}" height="${room}">` +
-    `<circle cx="${middle}" cy="${middle}" r="${across / 2}" fill="${escaped(colour)}"` +
-    ` stroke="#fff" stroke-width="1" stroke-opacity="0.85"/>` +
-    `<circle cx="${middle}" cy="${middle}" r="${across / 2 + 1}" fill="none"` +
-    ` stroke="#000" stroke-width="0.75" stroke-opacity="0.4"/>` +
-    `</svg>`
-  return `${drawn(svg)} ${Math.round(middle)} ${Math.round(middle)}, crosshair`
+    `${circle(across / 2, body)}${circle(across / 2 + edge.grown, `fill="none" ${edge.look}`)}</svg>`
+  const at = Math.round(middle)
+  return `url("data:image/svg+xml,${encodeURIComponent(svg)}") ${at} ${at}, crosshair`
 }
+export const nibCursor = (size: number, colour: string): string =>
+  ringed(
+    Math.min(BIGGEST, Math.max(6, Math.round(size))),
+    `fill="${escaped(colour)}" stroke="#fff" stroke-width="1" stroke-opacity="0.85"`,
+    { grown: 1, look: 'stroke="#000" stroke-width="0.75" stroke-opacity="0.4"' },
+  )
 export function rubAcross(rub: { size: number; whole: boolean }): number {
   return Math.max(rub.whole ? 12 : 6, rub.size * 2)
 }
 export function rubCursor(rub: { size: number; whole: boolean }): string {
-  const across = Math.min(BIGGEST, Math.round(rubAcross(rub)))
-  const room = across + 4
-  const middle = room / 2
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="${room}" height="${room}">` +
-    `<circle cx="${middle}" cy="${middle}" r="${across / 2}" fill="#fff" fill-opacity="0.18"` +
-    ` stroke="#000" stroke-width="2" stroke-opacity="0.45"${rub.whole ? ' stroke-dasharray="3 2"' : ''}/>` +
-    `<circle cx="${middle}" cy="${middle}" r="${across / 2 - 1}" fill="none"` +
-    ` stroke="#fff" stroke-width="1" stroke-opacity="0.9"${rub.whole ? ' stroke-dasharray="3 2"' : ''}/>` +
-    `</svg>`
-  return `${drawn(svg)} ${Math.round(middle)} ${Math.round(middle)}, crosshair`
-}
-function drawn(svg: string): string {
-  return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`
+  const dashes = rub.whole ? ' stroke-dasharray="3 2"' : ''
+  return ringed(
+    Math.min(BIGGEST, Math.round(rubAcross(rub))),
+    `fill="#fff" fill-opacity="0.18" stroke="#000" stroke-width="2" stroke-opacity="0.45"${dashes}`,
+    { grown: -1, look: `stroke="#fff" stroke-width="1" stroke-opacity="0.9"${dashes}` },
+  )
 }
 function escaped(colour: string): string {
   return colour.replace(/[^#a-zA-Z0-9(),.%\s-]/g, '')

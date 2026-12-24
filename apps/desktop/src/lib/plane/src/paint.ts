@@ -25,16 +25,12 @@ function grainOf(ctx: Paintable, colour: string): CanvasPattern | null {
   tile.width = GRAIN
   tile.height = GRAIN
   const paint = tile.getContext('2d', { willReadFrequently: true })
-  if (!paint) {
-    grains.set(colour, null)
-    return null
-  }
-  paint.fillStyle = colour
-  for (let one = 0; one < GRAIN * GRAIN * 0.62; one++) {
+  if (paint) paint.fillStyle = colour
+  for (let one = 0; paint && one < GRAIN * GRAIN * 0.62; one++) {
     paint.globalAlpha = 0.35 + Math.random() * 0.65
     paint.fillRect(Math.random() * GRAIN, Math.random() * GRAIN, 1, 1)
   }
-  const pattern = ctx.createPattern(tile, 'repeat')
+  const pattern = paint && ctx.createPattern(tile, 'repeat')
   grains.set(colour, pattern)
   return pattern
 }
@@ -61,25 +57,16 @@ function place(ctx: Paintable, view: View) {
   ctx.setTransform(scale, 0, 0, scale, at.x, at.y)
 }
 export function seen(view: View): Box {
-  const { camera, width, height } = view
-  return {
-    x: camera.x - width / 2 / camera.scale,
-    y: camera.y - height / 2 / camera.scale,
-    width: width / camera.scale,
-    height: height / camera.scale,
-  }
+  const { x, y, scale } = view.camera
+  const [width, height] = [view.width / scale, view.height / scale]
+  return { x: x - width / 2, y: y - height / 2, width, height }
 }
 function inkStyle(ctx: Paintable, stroke: InkStroke, palette: Palette) {
   const style = INK_STYLES[stroke.tool]
   const colour = inkColour(stroke.color, palette)
   ctx.globalAlpha = inkOpacity(stroke)
   ctx.globalCompositeOperation = style.multiply ? 'multiply' : 'source-over'
-  if (style.grain) {
-    const grain = grainOf(ctx, colour)
-    ctx.fillStyle = grain ?? colour
-  } else {
-    ctx.fillStyle = colour
-  }
+  ctx.fillStyle = (style.grain ? grainOf(ctx, colour) : null) ?? colour
 }
 export function plain(ctx: Paintable) {
   ctx.setTransform(1, 0, 0, 1, 0, 0)
@@ -100,33 +87,26 @@ ${inkOpacity(stroke)}`
   kinds.set(stroke, kind)
   return kind
 }
-let filled = 0
-export function strokesFilled(): number {
-  return filled
-}
-export function fillInk(
-  ctx: Paintable,
+export type Order = ReadonlyMap<string, number>
+function batched(
   strokes: Iterable<InkStroke>,
-  palette: Palette,
-  rank: (kind: string) => number,
-) {
+  order: Order,
+  batchOf: (stroke: InkStroke) => string,
+  add: (path: Path2D, stroke: InkStroke) => void,
+): { stroke: InkStroke; path: Path2D }[] {
   const batches = new Map<string, { stroke: InkStroke; path: Path2D }>()
   for (const stroke of strokes) {
-    const kind = inkKind(stroke)
-    const batch = batches.get(kind)
-    if (batch) batch.path.addPath(pathOf(stroke))
-    else {
-      const path = new Path2D()
-      path.addPath(pathOf(stroke))
-      batches.set(kind, { stroke, path })
-    }
-    filled++
+    const key = batchOf(stroke)
+    const batch = batches.get(key) ?? { stroke, path: new Path2D() }
+    batches.set(key, batch)
+    add(batch.path, stroke)
   }
-  const order = [...batches].sort(([one], [other]) => rank(one) - rank(other))
-  for (const [, batch] of order) {
-    inkStyle(ctx, batch.stroke, palette)
-    ctx.fill(batch.path, 'nonzero')
-  }
+  const rank = ({ stroke }: { stroke: InkStroke }) => order.get(inkKind(stroke)) ?? order.size
+  return [...batches.values()].sort((one, other) => rank(one) - rank(other))
+}
+export function fillInk(ctx: Paintable, strokes: Iterable<InkStroke>, palette: Palette, order: Order) {
+  const batches = batched(strokes, order, inkKind, (path, stroke) => path.addPath(pathOf(stroke)))
+  for (const { stroke, path } of batches) paintLive(ctx, stroke, path, palette)
 }
 function sketch(path: Path2D, stroke: InkStroke, step: number) {
   const [first] = stroke.points
@@ -147,23 +127,16 @@ export function paintSketch(ctx: Paintable, strokes: readonly InkStroke[], view:
   place(ctx, view)
   const step = 1 / (view.camera.scale * view.ratio)
   const box = seen(view)
-  const order = firstSeen(strokes)
-  const batches = new Map<string, { stroke: InkStroke; path: Path2D }>()
-  for (const stroke of strokes) {
-    if (!overlaps(strokeBox(stroke), box)) continue
-    const kind = `${inkKind(stroke)}\n${stroke.size}`
-    let batch = batches.get(kind)
-    if (!batch) {
-      batch = { stroke, path: new Path2D() }
-      batches.set(kind, batch)
-    }
-    sketch(batch.path, stroke, step)
-  }
-  const rank = (stroke: InkStroke) => order.get(inkKind(stroke)) ?? order.size
-  const ranked = [...batches.values()].sort((one, other) => rank(one.stroke) - rank(other.stroke))
+  const near = strokes.filter((stroke) => overlaps(strokeBox(stroke), box))
+  const batches = batched(
+    near,
+    firstSeen(strokes),
+    (stroke) => `${inkKind(stroke)}\n${stroke.size}`,
+    (path, stroke) => sketch(path, stroke, step),
+  )
   ctx.lineCap = 'round'
   ctx.lineJoin = 'round'
-  for (const { stroke, path } of ranked) {
+  for (const { stroke, path } of batches) {
     inkStyle(ctx, stroke, palette)
     ctx.strokeStyle = ctx.fillStyle
     ctx.lineWidth = stroke.size
@@ -171,7 +144,7 @@ export function paintSketch(ctx: Paintable, strokes: readonly InkStroke[], view:
   }
   plain(ctx)
 }
-export function firstSeen(strokes: readonly InkStroke[]): Map<string, number> {
+export function firstSeen(strokes: readonly InkStroke[]): Order {
   const order = new Map<string, number>()
   for (const stroke of strokes) {
     const kind = inkKind(stroke)

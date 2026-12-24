@@ -33,7 +33,6 @@ const WRITE_DELAY = 1_200
 const WRITE_AT_MOST = 10_000
 const LATE_DELAY = 50
 const PRINTED_AT_ONCE = 10_000
-const FEW_PICKED = 16
 const writingOf = (id: string): string => `writing:${id}`
 export interface Sighted {
   x: number
@@ -387,26 +386,13 @@ export class CanvasStore implements PlaneSurface {
   }
   keepPicked() {
     if (!this.picked.length && this.editing === null) return
-    const held = this.holds()
-    const kept = this.picked.filter(held)
-    if (kept.length !== this.picked.length) this.picked = kept
-    if (this.editing !== null && !held(this.editing)) this.editing = null
-  }
-  private holds(): (id: string) => boolean {
     const { nodes, edges, ink } = this.canvas
-    if (this.picked.length <= FEW_PICKED) {
-      return (id) =>
-        nodes.some((node) => node.id === id && !node.locked) ||
-        edges.some((edge) => edge.id === id) ||
-        ink.some((stroke) => stroke.id === id)
-    }
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read within this call and thrown away; nothing renders from it
-    const all = new Set([
-      ...nodes.filter((node) => !node.locked).map((node) => node.id),
-      ...edges.map((edge) => edge.id),
-      ...ink.map((stroke) => stroke.id),
-    ])
-    return (id) => all.has(id)
+    const wanted = idSet([...this.picked, this.editing ?? ''])
+    const idsHeld = (things: readonly { id: string }[]) => things.flatMap(({ id }) => (wanted.has(id) ? [id] : []))
+    const held = idSet([...idsHeld(nodes.filter((node) => !node.locked)), ...idsHeld(edges), ...idsHeld(ink)])
+    const kept = this.picked.filter((id) => held.has(id))
+    if (kept.length !== this.picked.length) this.picked = kept
+    if (this.editing !== null && !held.has(this.editing)) this.editing = null
   }
   isPicked(id: string): boolean {
     return this.pickedSet.has(id)
@@ -446,25 +432,14 @@ export class CanvasStore implements PlaneSurface {
     const wanted = idSet(ids)
     return this.canvas.edges.filter((edge) => wanted.has(edge.id)).flatMap((edge) => [edge.fromNode, edge.toNode])
   }
-  private framingTurned(
-    box: { x: number; y: number; width: number; height: number },
-    width: number,
-    height: number,
-  ): Camera {
+  private framingTurned(box: Sighted, width: number, height: number): Camera {
     const turn = turnOf(this.camera)
-    if (!turn) return framingBox(box, width, height, PADDING)
-    const cos = Math.abs(Math.cos(turn))
-    const sin = Math.abs(Math.sin(turn))
+    const [cos, sin] = [Math.abs(Math.cos(turn)), Math.abs(Math.sin(turn))]
     const across = box.width * cos + box.height * sin
     const down = box.width * sin + box.height * cos
-    const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-    const framed = framingBox(
-      { x: middle.x - across / 2, y: middle.y - down / 2, width: across, height: down },
-      width,
-      height,
-      PADDING,
-    )
-    return { ...framed, turn }
+    const [x, y] = [box.x + (box.width - across) / 2, box.y + (box.height - down) / 2]
+    const framed = framingBox({ x, y, width: across, height: down }, width, height, PADDING)
+    return turn ? { ...framed, turn } : framed
   }
   frame(width: number, height: number) {
     this.frameOver(this.picked, width, height)

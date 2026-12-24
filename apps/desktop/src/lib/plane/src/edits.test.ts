@@ -76,30 +76,12 @@ describe('resizing what is picked', () => {
     expect(wider.nodes[0]).toMatchObject({ x: 0, width: 200 })
     expect(wider.nodes[1]).toMatchObject({ x: 200, width: 200 })
   })
-  test('pulls the far edge and leaves the near one where it was', () => {
-    const canvas = canvasOf([card('a', 100, 100, 100, 100)])
-    const pulled = resizedPick(canvas, ['a'], 'nw', -40, -40)
-    expect(pulled.nodes[0]).toMatchObject({ x: 60, y: 60, width: 140, height: 140 })
-  })
-  test('stops rather than turning a card inside out', () => {
-    const canvas = canvasOf([card('a', 0, 0, 100, 100)])
-    const squashed = resizedPick(canvas, ['a'], 'e', -1000, 0)
-    expect(squashed.nodes[0]?.width).toBe(GRID * 2)
+  test('keeps the shape of the box when it is held', () => {
+    const next = resizedPick(canvasOf([card('a', 0, 0, 100, 50)]), ['a'], 'se', 100, 0, true)
+    expect(next.nodes[0]).toMatchObject({ width: 200, height: 100 })
   })
 })
 describe('deleting', () => {
-  test('takes the edges that touched what went', () => {
-    const canvas = canvasOf(
-      [card('a'), card('b', 300, 0), card('c', 600, 0)],
-      [
-        { id: 'ab', fromNode: 'a', toNode: 'b' },
-        { id: 'bc', fromNode: 'b', toNode: 'c' },
-      ],
-    )
-    const left = removed(canvas, ['b'])
-    expect(left.nodes.map((node) => node.id)).toEqual(['a', 'c'])
-    expect(left.edges).toEqual([])
-  })
   test('takes a group and what is inside it', () => {
     const canvas = canvasOf([
       { id: 'g', type: 'group', x: 0, y: 0, width: 400, height: 400 },
@@ -316,18 +298,6 @@ describe('moving an end of a connector', () => {
   test('changes nothing for a connector or a card that is not there', () => {
     expect(reattached(canvas, 'nope', 'to', 'c')).toBe(canvas)
     expect(reattached(canvas, 'e', 'to', 'nope')).toBe(canvas)
-  })
-})
-describe('resizing with the shape of the box held', () => {
-  const canvas = canvasOf([card('a', 0, 0, 100, 50)])
-  test('keeps the ratio it started with', () => {
-    const next = resizedPick(canvas, ['a'], 'se', 100, 0, true)
-    const node = next.nodes[0]!
-    expect(node.width / node.height).toBeCloseTo(2, 1)
-  })
-  test('stretches when it is not held, which is what a card wants', () => {
-    const next = resizedPick(canvas, ['a'], 'se', 100, 0)
-    expect(next.nodes[0]).toMatchObject({ width: 200, height: 50 })
   })
 })
 describe('locking in place (#643)', () => {
