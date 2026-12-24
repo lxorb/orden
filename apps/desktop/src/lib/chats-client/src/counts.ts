@@ -36,9 +36,8 @@ export class Counts {
     if (!me || after === undefined) return
     const all = await this.cache.unread(chat, after, me).catch(() => 0)
     const unread = all && this.of.hidden().size ? Math.max(0, all - (await this.hiddenAfter(chat, after, me))) : all
-    const before = this.counts.get(chat)?.unread
     this.counts.set(chat, { after, unread })
-    if (before !== unread) this.of.draw()
+    this.of.draw()
   }
   private async hiddenAfter(chat: string, after: number, me: Who): Promise<number> {
     const hidden = this.of.hidden()

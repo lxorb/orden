@@ -2,6 +2,8 @@ import type { Message, Who } from '@orden/chats'
 import type { ChatList } from '@orden/chats/wire'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/disk'
+import { settle } from '../../../../test/effects/settle'
+import { MemoryCache } from './cache'
 
 const ME: Who = 'user:me'
 const ANA: Who = 'user:ana'
@@ -9,6 +11,7 @@ const BEN: Who = 'user:ben'
 const settings = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(settings))
 const { MemoryServer } = await import('./memory-server')
+const { storeOn } = await import('./store.svelte')
 let server: InstanceType<typeof MemoryServer>
 let chats: Awaited<ReturnType<(typeof server)['store']>>
 let chat: string
@@ -73,6 +76,24 @@ test('what a blocked person wrote is not counted as unread, not found by a searc
   await vi.waitFor(() => expect(heard).toEqual(['See you at one']))
   stop()
   view.close()
+})
+test('a chat read to its end has no mark in the list once its messages have come (lxorb/orden-issues#2785)', async () => {
+  await server.postRead(chat, 3)
+  const page = await server.stateOf(chat)
+  let come = (_page: typeof page): void => undefined
+  vi.spyOn(server, 'stateOf').mockReturnValueOnce(new Promise((answer) => (come = answer)))
+  const cache = new MemoryCache()
+  const other = storeOn({
+    server,
+    me: () => ME,
+    places: () => Promise.resolve(null),
+    cache: () => Promise.resolve(cache),
+  })
+  await other.start('me')
+  await settle()
+  expect(other.entry(chat)?.unread).toBe(1)
+  come(page)
+  await vi.waitFor(() => expect(other.entry(chat)?.unread).toBe(0))
 })
 test('the list of blocked people comes from the account, so another device’s block hides here too', async () => {
   await server.putBlock(BEN)
