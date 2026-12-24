@@ -188,11 +188,11 @@ export abstract class SharedBySpace<Own extends object, Went = never> extends Ke
     try {
       const { answered, reached, refreshed } = await import('./pushing')
       for (;;) {
-        const { said: was, account } = now()
+        const { said: was, account, tried } = now()
         const way = this.owes(root, now()) ? reached(root, this.readers) : null
         if (!way || !was || account === null) return
         const own = this.bare(now())
-        const question = (over: Said) => JSON.stringify([account, own, over])
+        const question = (over: Said) => JSON.stringify([way.spaceId, account, own, over])
         if (this.refused.get(root) === question(was)) return
         this.alter(root, (held) => {
           const based = this.with(root, held, was)
@@ -201,6 +201,7 @@ export abstract class SharedBySpace<Own extends object, Went = never> extends Ke
         const answer = await answered(way, this.body(own, was))
         if (!answer || now().account !== account) return
         if (answer === 'refused') {
+          this.alter(root, (held) => ({ ...held, tried }))
           this.refused.set(root, question(was))
           continue
         }
