@@ -80,6 +80,7 @@ export function heard(seen: Seen, event: AgentEvent, now: number): void {
     case 'connected':
       seen.connected = event.agents
       return
+    case 'show':
     case 'ended':
       return
   }

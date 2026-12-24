@@ -194,11 +194,34 @@ pub fn ask_unoffered(app: &AppHandle, unoffered: Unoffered, asking: Asking<'_>) 
 fn told(app: &AppHandle) -> impl FnOnce(Event) + '_ {
     move |event| crate::shell::tell(app, event)
 }
+fn told_showing<'a>(app: &'a AppHandle, by: Option<&'a str>) -> impl FnOnce(Event) + 'a {
+    move |event| {
+        let host = || orden_base::labels::host(app).map(|window| window.label().to_owned());
+        let show = showing(&event, by, host);
+        told(app)(event);
+        if let Some(show) = show {
+            told(app)(show);
+        }
+    }
+}
+fn showing(
+    event: &Event,
+    by: Option<&str>,
+    host: impl FnOnce() -> Option<String>,
+) -> Option<Event> {
+    let Event::Answered { approval } = event else {
+        return None;
+    };
+    let yes = approval.answer == ApprovalAnswer::Allowed && approval.category == Category::Showing;
+    let tab = approval.tab.clone().filter(|_| yes)?;
+    let window = by.map(str::to_owned).or_else(host)?;
+    Some(Event::Show { window, tab, front: by.is_some() })
+}
 pub fn granted(app: &AppHandle, asking: Asking<'_>, answer: ApprovalAnswer) -> Approval {
     let one = asking.held(answer, Spent::By(None));
     let approval = one.approval.clone();
     held().push(one);
-    told(app)(Event::Answered { approval: approval.clone() });
+    told_showing(app, None)(Event::Answered { approval: approval.clone() });
     approval
 }
 pub fn ask(app: &AppHandle, asking: Asking<'_>) -> Option<Answer> {
@@ -233,11 +256,12 @@ fn ask_telling(asking: Asking<'_>, tell: impl FnOnce(Event)) -> Answer {
 }
 pub fn answer(
     app: &AppHandle,
+    window: &str,
     id: &str,
     allow: bool,
     keep: impl FnOnce(&Approval),
 ) -> Result<Approval, String> {
-    answer_telling(id, allow, keep, told(app))
+    answer_telling(id, allow, keep, told_showing(app, Some(window)))
 }
 pub fn answer_telling(
     id: &str,
@@ -417,6 +441,30 @@ mod tests {
         assert!(
             matches!(unless_allowed_telling(asking(), |_| {}), Some(Answer::NeedsApproval { approval: fresh, .. }) if fresh != approval)
         );
+    }
+    #[test]
+    fn a_shown_tab_opens_in_the_one_window_that_said_yes_or_else_the_host() {
+        let grant = Grant::own("showing-agent".into(), "Showing");
+        let told = |category, answer| {
+            let asking = Asking {
+                tab: Some("a7".into()),
+                ..Asking::of(&grant, category, "Show".into(), key("browser_show", &["a7"]))
+            };
+            Event::Answered { approval: asking.held(answer, Spent::No).approval }
+        };
+        let host = || Some("main".to_owned());
+        let shown = |window: &str, front| {
+            Some(Event::Show { window: window.into(), tab: "a7".into(), front })
+        };
+        let yes = told(Category::Showing, ApprovalAnswer::Allowed);
+        assert_eq!(showing(&yes, Some("orden-2"), host), shown("orden-2", true));
+        assert_eq!(showing(&yes, None, host), shown("main", false));
+        assert_eq!(showing(&yes, None, || None), None);
+        for answer in [ApprovalAnswer::Denied, ApprovalAnswer::Expired] {
+            assert_eq!(showing(&told(Category::Showing, answer), Some("main"), host), None);
+        }
+        let paid = told(Category::Paying, ApprovalAnswer::Allowed);
+        assert_eq!(showing(&paid, Some("main"), host), None);
     }
     #[test]
     fn a_thread_ended_lets_its_questions_lapse_and_no_other_threads() {

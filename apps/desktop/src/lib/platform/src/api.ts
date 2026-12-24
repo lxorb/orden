@@ -104,6 +104,7 @@ export {
   currentWindow,
   livingWindows,
   windowNumber,
+  isThisWindow,
   internal,
   isDesktop,
   isMobile,

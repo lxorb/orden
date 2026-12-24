@@ -124,7 +124,7 @@ pub fn agents_answer(
 ) -> Result<Approval, String> {
     orden_base::labels::from_the_app(&webview)?;
     let mut kept = always.is_none();
-    let approval = approvals::answer(&app, &id, allow, |approval| {
+    let approval = approvals::answer(&app, webview.label(), &id, allow, |approval| {
         kept |= always.is_some_and(|always| keep_always(&app, approval, always));
     })?;
     if allow && !kept {
