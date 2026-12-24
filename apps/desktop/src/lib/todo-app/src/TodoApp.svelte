@@ -4,7 +4,7 @@
   import { PhoneApp, signedIn } from '../../phone-app/src/api'
   import { PhoneBar, PhoneHeader, PushStack } from '../../phone-kit/src/api'
   import { dayIn, startTodos, tickTask, type Todo, todos } from '../../tasks-model/src/api'
-  import { shellWorld, Shown, TodoEditor, TodosBoard, Travel } from '../../tasks-views/src/api'
+  import { shellWorld, TodoEditor, TodosBoard, Travel } from '../../tasks-views/src/api'
   import { BottomSheet } from '../../ui-controls/src/api'
   import { BackLayer, TASKS_MARK } from '../../ui-kit/src/api'
   import { pageOf, type TodoPage as Page, type TodoScreen, TodoNav, WIDE } from './nav.svelte'
@@ -16,6 +16,7 @@
   import Sorting from './Sorting.svelte'
   import TodoList from './TodoList.svelte'
   import TodoPage from './TodoPage.svelte'
+  import { shownIn } from './views'
 
   const { nav = new TodoNav() }: { nav?: TodoNav } = $props()
   const SCREENS: readonly { id: TodoScreen; label: string; mark: string }[] = [
@@ -25,7 +26,7 @@
   const SORT_MARK = 'M2 3.5h9M3.5 6.5h6M5 9.5h3'
   startTodos()
   const world = shellWorld(() => todos.todos)
-  const shown = $derived(new Shown(world, nav.screen === 'board' ? 'board' : 'panel'))
+  const shown = $derived(shownIn(world, nav))
   const reminders = new Reminders()
   let wide = $state(0)
   const today = $derived(dayIn(world.now()))

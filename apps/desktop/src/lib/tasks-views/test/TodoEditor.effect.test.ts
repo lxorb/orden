@@ -5,6 +5,7 @@ import { reactive } from '../../../../test/effects/runes.svelte'
 import { dayOf } from '../../platform/src/api'
 import { type Todo, todos } from '../../tasks-model/src/api'
 import { todoOf } from '../../tasks-model/test/fakes'
+import { shellWorld, Shown } from '../src/shown.svelte'
 
 const TodoEditor = (await import('../src/TodoEditor.svelte')).default
 const todo = (over: Partial<Todo>) =>
@@ -31,7 +32,7 @@ function editor(first: Todo) {
       get todo() {
         return props.todo
       },
-      shown: { labels: [], space: null },
+      shown: new Shown(shellWorld(() => [])),
       onclose: () => undefined,
     },
   })

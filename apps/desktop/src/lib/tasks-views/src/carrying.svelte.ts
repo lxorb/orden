@@ -92,12 +92,13 @@ export class Carrying {
       const now = shown.filter.now
       const left = Object.fromEntries(moving.map(({ todo: { id }, from }) => [id, from]))
       await patchTodos(
+        shown,
         Object.keys(left),
         (held) => movedPatch(held, grouping, left[held.id] ?? null, spot.column, now) ?? {},
       )
       if (shown.sort !== 'manual') return
     } else if (placed.length === list.length && placed.every((one, index) => one.id === list[index]?.id)) return
-    if (await this.mayReorder(placed)) await placeTodos(placed, going)
+    if (await this.mayReorder(placed)) await placeTodos(shown, placed, going)
   }
   private async mayReorder(placed: readonly Todo[]): Promise<boolean> {
     const shown = this.host.shown
@@ -118,7 +119,7 @@ export class Carrying {
     if (at === -1 || to < 0 || to >= list.length || !moving) return
     list.splice(at, 1)
     list.splice(to, 0, moving)
-    if (await this.mayReorder(list)) await placeTodos(list, [id])
+    if (await this.mayReorder(list)) await placeTodos(this.host.shown, list, [id])
   }
   card = (node: HTMLElement, given: { todo: Todo; column: string }) => {
     let { todo, column } = given
@@ -154,6 +155,7 @@ export class Carrying {
         event.stopPropagation()
         this.taking = null
         void linkNotes(
+          this.host.shown,
           todo,
           dragged(event.dataTransfer)
             .filter((one) => /\.md$/i.test(one))
