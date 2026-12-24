@@ -16,6 +16,7 @@ interface Open {
 let opened: Open[] = []
 let answer: (open: Open, said: Record<string, unknown>) => string[] = () => []
 let listed: unknown = null
+let steering = Promise.resolve()
 const line = (channel: FakeChannel, text: string) => channel.onmessage({ kind: 'line', line: text })
 async function fakeInvoke(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
   if (command === 'ai_cli_models') return listed
@@ -39,6 +40,7 @@ async function fakeInvoke(command: string, args: Record<string, unknown> = {}): 
   if (command === 'ai_cli_say') {
     const said = args.say as Record<string, unknown>
     open.said.push(said)
+    if (said.kind === 'steer') await steering
     setTimeout(() => {
       for (const one of answer(open, said)) line(open.channel, one)
     }, 0)
@@ -628,6 +630,21 @@ describe('a Codex thread', () => {
       { kind: 'fast', on: true },
       { kind: 'turn', text: 'again', images: [] },
     ])
+  })
+  test('words steered as the answer ends are not taken, and leave the chat as it ended', async () => {
+    answer = () => []
+    const built = engine(CODEX)
+    const on = thread(CODEX)
+    const sending = send(CODEX, on, 'long', built)
+    await vi.waitFor(() => expect(opened[0]?.said).toHaveLength(1))
+    let taken: () => void = () => undefined
+    steering = new Promise((resolve) => (taken = resolve))
+    const took = built.steer(on, 'shorter')
+    for (const one of codexTurn('Whole.')) if (opened[0]) line(opened[0].channel, one)
+    expect((await sending).at(-1)).toEqual({ type: 'done', stop: 'end' })
+    taken()
+    expect(await took).toBe(false)
+    expect(on.turns.map((one) => one.role)).toEqual(['you', 'model'])
   })
   test('a thread Codex would not start ends in its words', async () => {
     answer = () => []
