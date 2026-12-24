@@ -463,6 +463,8 @@ class Driven(App):
             raise SystemExit(f"{identifier} is not a probe identifier")
         super().__init__(0, secrets.token_hex(32), config=config_of(identifier))
         fresh(config_of(identifier), real=real)
+        self.written = places(identifier)["logs"] / "orden.log"
+        self.before = self.written.stat().st_size if self.written.is_file() else 0
         self.exe, self.cwd, self.wrong = exe, exe.parent, list[str]()
         self.under: list[str] = []
         self.output: IO[bytes] | None = None
@@ -513,6 +515,9 @@ class Driven(App):
         if not isinstance(folder, str):
             raise SystemExit(f"the app named no log: {folder}")
         return pathlib.Path(folder), pathlib.Path(folder).stat().st_size if pathlib.Path(folder).is_file() else 0
+    def unloaded(self) -> list[str]:
+        said = self.written.read_bytes()[self.before :].decode("utf-8", "replace") if self.written.is_file() else ""
+        return [line for line in said.splitlines() if "a part of the app did not load" in line]
     def spells(self, asked: list[str]) -> None:
         if (said := self.eval(f"await window.__TAURI_INTERNALS__.invoke('spell_languages', {{ languages: {json.dumps(asked)} }}); return true", 30)) is not True:
             raise SystemExit(f"the engine was not asked for other dictionaries: {said}")
@@ -681,6 +686,7 @@ def run(walk: Callable[[Driven, argparse.Namespace], object], more: Callable[[ar
                 end()
             except Exception as why:
                 app.wrong.append(f"the drive did not end cleanly: {type(why).__name__}: {why}")
+        app.wrong += app.unloaded()
         for one in app.wrong:
             print(f"::error::{one}", flush=True)
     print("wrong" if app.wrong else "nothing was wrong", flush=True)

@@ -34,6 +34,7 @@ pub mod trees;
 #[cfg(desktop)]
 pub mod usage;
 pub mod watched;
+pub mod window;
 pub mod wire;
 pub mod words;
 

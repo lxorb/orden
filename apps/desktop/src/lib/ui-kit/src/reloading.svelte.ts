@@ -1,7 +1,7 @@
 import { providePort } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
-import { found, reload } from '../../platform/src/api'
+import { found, log, reload } from '../../platform/src/api'
 import { each, hear, together } from './hear'
 
 const PRESSES = ['pointerdown', 'pointerup', 'pointercancel'] as const
@@ -116,6 +116,7 @@ class Reloading {
       hear(window, {
         'vite:preloadError': ({ payload }) => {
           if (!unloaded(payload)) return
+          log('warn', `a part of the app did not load: ${String(payload)}`)
           this.strays.add(payload)
           ask()
         },

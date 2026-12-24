@@ -785,7 +785,7 @@ fn ready(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     }
     #[cfg(not(desktop))]
     if let Some(config) = handle.config().app.windows.first() {
-        tauri::WebviewWindowBuilder::from_config(handle, config)?.build()?.show()?;
+        orden_base::window::configured(handle, config)?.build()?.show()?;
     }
     #[cfg(desktop)]
     if let Some(pending) = handle.try_state::<launch::Pending>() {

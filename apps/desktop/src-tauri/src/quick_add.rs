@@ -2,7 +2,7 @@ use orden_base::Held as _;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-use tauri::{AppHandle, Manager as _, Webview, WebviewUrl, WebviewWindowBuilder};
+use tauri::{AppHandle, Manager as _, Webview, WebviewUrl};
 
 pub(crate) const LABEL: &str = "orden-quick-add";
 const WIDTH: f64 = 600.0;
@@ -68,7 +68,7 @@ fn bring_up(app: &AppHandle) {
     orden_placement::placement::keyboard_to(window.as_ref());
 }
 fn quick_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow<orden_base::Engine>> {
-    let builder = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("quick-add.html".into()))
+    let builder = orden_base::window::named(app, LABEL, WebviewUrl::App("quick-add.html".into()))
         .initialization_script(orden_carry::old_home::script())
         .initialization_script(orden_system::region::script())
         .title("Orden")

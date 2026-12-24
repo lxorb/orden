@@ -331,7 +331,7 @@ fn window_builder<'a>(
     app: &'a AppHandle,
     label: &str,
 ) -> WebviewWindowBuilder<'a, orden_base::Engine, AppHandle> {
-    let builder = WebviewWindowBuilder::new(app, label, WebviewUrl::default())
+    let builder = orden_base::window::named(app, label, WebviewUrl::default())
         .initialization_script(orden_carry::old_home::script())
         .title("Orden")
         .inner_size(1180.0, 760.0)
@@ -556,8 +556,8 @@ mod tests {
         for (name, path) in crate::sources() {
             let text = std::fs::read_to_string(&path).unwrap_or_default();
             let text = text.split("#[cfg(test)]").next().unwrap_or_default();
-            let built = text.matches("WebviewWindowBuilder::new(").count()
-                + text.matches("WebviewWindowBuilder::from_config(").count()
+            let built = text.matches("window::named(").count()
+                + text.matches("window::configured(").count()
                 + text.matches("WebviewBuilder::new(").count();
             if text.matches(".disable_drag_drop_handler()").count() < built {
                 taken.push(name);

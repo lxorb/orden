@@ -11,6 +11,7 @@ from native_app import Driven, at_prompt, gone, quit_as_a_person, run, shells_en
 WINDOWS = sys.platform == "win32"
 WORDS = "words typed just before the quit"
 KEY = "quit-drive"
+HIDDEN, SHOWN = ".orden-moving-1abc-", "Shown again.md"
 COMMAND = "import os, pathlib, time\npathlib.Path(__file__).with_name('pid').write_text(str(os.getpid()))\ntime.sleep(7200)\n"
 SHELL = f"return (await orden.invoke('terminal_sessions')).find((one) => one.key === {json.dumps(KEY)})?.shell ?? null"
 def started(app: Driven, reports: pathlib.Path) -> str:
@@ -50,6 +51,10 @@ def on_disk(app: Driven) -> bool:
             if one.is_file() and WORDS in one.read_text(encoding="utf-8"):
                 return True
     return False
+def shown_again(app: Driven, root: str) -> None:
+    read = f"return await orden.invoke('read_note', {{ path: {json.dumps(os.path.join(root, SHOWN))} }}).catch(() => null)"
+    if (said := app.until(read, 30)) != WORDS:
+        app.wrong.append(f"a note an earlier version left at a hidden name was not shown again: {said!r}")
 def reaped(ran: list[int]) -> None:
     for one in ran:
         if not gone(one):
@@ -62,6 +67,7 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
     ran = busy_terminal(app)
     app.ends.append(lambda: reaped(ran))
     typed(app, root)
+    app.eval(f"await orden.invoke('write_note', {{ path: {json.dumps(os.path.join(root, HIDDEN + SHOWN))}, content: {json.dumps(WORDS)}, was: 'none' }}); return true", 30)
     before = on_disk(app)
     quits(app, reports)
     if not on_disk(app):
@@ -70,6 +76,7 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
     if lost := [one for one in ran if gone(one)]:
         app.wrong.append(f"a kept terminal did not outlive the quit: of shell and command {ran}, {lost} ended")
     started(app, reports)
+    shown_again(app, root)
     if (again := app.eval(SHELL)) != ran[0]:
         app.wrong.append(f"started again, the app does not find the terminal's shell {ran[0]}: {again}")
     if left := shells_ended(app.eval):

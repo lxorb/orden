@@ -97,7 +97,7 @@ where
     let (done, waited) = mpsc::channel::<Result<Vec<u8>, String>>();
     let print = Arc::new(Mutex::new(Some(print)));
     let building =
-        WebviewWindowBuilder::new(app, format!("{PRINT}{job}"), WebviewUrl::External(url));
+        orden_base::window::named(app, format!("{PRINT}{job}"), WebviewUrl::External(url));
     let building = match ENGINE.get() {
         Some(engine) => (engine.profile)(app, building),
         None => building,

@@ -9,7 +9,8 @@ fn a_command_on_the_window_s_thread_waits_for_nothing_itself() {
         ".wait(",
         ".wait_timeout(",
         ".join()",
-        "WebviewWindowBuilder::",
+        "window::named(",
+        "window::configured(",
         "WebviewBuilder::",
         ".slowly()",
     ];
@@ -109,8 +110,7 @@ fn every_window_is_built_where_the_run_sends_them() {
     let mut unplaced = Vec::new();
     for (name, path) in crate::sources() {
         let text = std::fs::read_to_string(&path).unwrap_or_default();
-        let builds = text.contains("WebviewWindowBuilder::new(")
-            || text.contains("WebviewWindowBuilder::from_config(");
+        let builds = text.contains("window::named(") || text.contains("window::configured(");
         let placed = text.contains("placement::built(") || text.contains("placement::built_away(");
         if builds
             && !placed
@@ -121,6 +121,24 @@ fn every_window_is_built_where_the_run_sends_them() {
         }
     }
     assert!(unplaced.is_empty(), "built past `placement::built`: {unplaced:?}");
+}
+#[test]
+fn every_window_is_made_where_the_files_of_the_app_are_typed_by_name() {
+    let makes = ["WebviewWindowBuilder::new(", "::from_config(", "on_web_resource_request("];
+    let mut places = Vec::new();
+    for (name, path) in crate::sources() {
+        let text = std::fs::read_to_string(path).unwrap_or_default();
+        let foreign = |made: &str| {
+            made.split(';').next().is_some_and(|one| one.contains("WebviewUrl::External("))
+        };
+        let within = text.split("[cfg(test)]").next().unwrap_or_default();
+        if makes.iter().any(|one| text.contains(one))
+            || !within.split("WebviewBuilder::new(").skip(1).all(foreign)
+        {
+            places.push(name);
+        }
+    }
+    assert_eq!(places, ["crates/base/src/window.rs"], "say orden_base::window");
 }
 #[test]
 fn nothing_takes_the_keyboard_or_the_front_past_the_guard() {
