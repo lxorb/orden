@@ -244,6 +244,7 @@ impl Session {
             fresh,
             stream: Arc::clone(&stream),
         };
+        session.resize(cols, rows);
         let started = Started { reader, writer: socket, queue, stream };
         Ok((session, started))
     }
@@ -750,9 +751,11 @@ mod tests {
         let (first, first_heard) = opened(&place, "shared", 80, 24);
         line(&first, SAYS_OK);
         let _ = printed_until(&first, &first_heard, "orden-ok");
-        let (second, second_heard) = opened(&place, "shared", 80, 24);
+        let (second, second_heard) = opened(&place, "shared", 100, 30);
+        let sized = |cols| soon(|| listed(&place).first().is_some_and(|one| one.cols == cols));
         assert_eq!(writer_said(&first_heard), Some(false), "the first still typed");
         assert_eq!(listed(&place)[0].clients, 2);
+        assert!(sized(100), "the shell is not as wide as the tab that types");
         line(&first, &says("lost"));
         line(&second, &says("second"));
         let (said, _) = printed_until(&first, &first_heard, "orden-second");
@@ -761,8 +764,13 @@ mod tests {
         first.held().as_ref().expect("running").take();
         assert_eq!(writer_said(&first_heard), Some(true));
         assert_eq!(writer_said(&second_heard), Some(false));
+        assert!(sized(80), "the shell kept the width of the other tab");
+        second.held().as_ref().expect("running").take();
+        assert_eq!(writer_said(&first_heard), Some(false));
+        taken(&second).detach();
+        assert_eq!(writer_said(&first_heard), Some(true), "nobody types once the writer left");
+        assert!(sized(80), "the shell kept the width of a tab that left");
         taken(&first).end();
-        drop(taken(&second));
     }
     #[cfg(unix)]
     #[test]
