@@ -57,6 +57,7 @@
     "./streamed": "./src/streamed.ts",
     "./table-row": "./src/table-row.ts",
     "./tags": "./src/tags.ts",
+    "./values": "./src/values.ts",
     "./task-dates": "./src/task-dates.ts",
     "./task-edits": "./src/task-edits.ts",
     "./task-line": "./src/task-line.ts",

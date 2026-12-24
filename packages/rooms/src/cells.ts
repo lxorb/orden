@@ -1,3 +1,4 @@
+import { inMatter, trimmed, valueAt } from '@orden/markdown/values'
 import * as Y from 'yjs'
 
 const BEFORE = /(^|\n)[\s>]*([-*+]|\d+[.)])[ \t]+\[$/
@@ -31,7 +32,32 @@ function isBox(cell: readonly Y.Item[]): boolean {
   if (!first || !last || !cell.every((one) => /^[^[\]\n]$/.test(said(one)))) return false
   return BEFORE.test(beside(first, 'left', LEAD)) && AFTER.test(beside(last, 'right', 2))
 }
-export function oneMark(turn: Y.Transaction): boolean {
+const KEYED = /^([^\s#-][^\n]*?):(?: [^\n]*)?\n$/
+function keysIn(cell: readonly Y.Item[], come: Come): (string | undefined)[] {
+  const runs: Y.Item[][] = []
+  for (const one of cell) {
+    const last = runs.at(-1)
+    if (last?.[0] && come(last[0]) === come(one)) last.push(one)
+    else runs.push([one])
+  }
+  return runs.flatMap((run) => run.map(() => KEYED.exec(run.map(said).join(''))?.[1]))
+}
+function overwritten(cell: readonly Y.Item[], mine: Y.Item, come: Come): Y.Item[] {
+  const [first, last] = [cell[0], cell.at(-1)]
+  if (!first || !last) return []
+  const region = cell.map(said).join('')
+  const before = beside(first, 'left', Infinity)
+  const text = before + region + beside(last, 'right', Infinity)
+  const all = { from: before.length, to: before.length + region.length }
+  if (!inMatter(text, all)) return []
+  const keys = keysIn(cell, come)
+  const key = keys[cell.indexOf(mine)]
+  if (key) return cell.filter((_, at) => keys[at] === key)
+  const written = trimmed(text, all)
+  const value = valueAt(text, written)
+  return value?.from === written.from && value.to === written.to ? [...cell] : []
+}
+export function oneWriting(turn: Y.Transaction): boolean {
   const { store } = turn.doc
   const come: Come = ({ id }) => id.clock >= (turn.beforeState.get(id.client) ?? 0)
   let ruled = false
@@ -41,10 +67,12 @@ export function oneMark(turn: Y.Transaction): boolean {
     for (const mine of items.slice(Y.findIndexSS(items, from))) {
       if (!(mine instanceof Y.Item) || mine.parentSub !== null || !said(mine)) continue
       const cell = reach(mine, come)
-      const unseen = cell.filter((one) => !come(one))
-      if (!unseen.length || !isBox(cell)) continue
-      for (const one of unseen) one.delete(turn)
-      ruled = true
+      if (cell.every(come)) continue
+      for (const one of isBox(cell) ? cell : overwritten(cell, mine, come)) {
+        if (come(one)) continue
+        one.delete(turn)
+        ruled = true
+      }
     }
   }
   return ruled

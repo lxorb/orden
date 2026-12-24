@@ -1,5 +1,5 @@
 import * as Y from 'yjs'
-import { oneMark } from './boxes'
+import { oneWriting } from './cells'
 import { fold } from './fold'
 import { buriedOf, planeOf } from './plane'
 
@@ -142,7 +142,7 @@ export function rule(doc: Y.Doc, update: Uint8Array, origin: unknown): Uint8Arra
       const ended = endedBy(doc, update, turn)
       stand(doc, ended)
       fill(doc, ended)
-      return oneMark(turn) || ended.length > 0
+      return oneWriting(turn) || ended.length > 0
     }, origin)
     return decided ? said : null
   } finally {
