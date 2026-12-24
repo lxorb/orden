@@ -87,6 +87,7 @@ beforeEach(async () => {
   workspace.openBlank('Mountain hut', '# Mountain hut')
   await workspace.loadTree()
   localStorage.clear()
+  for (const key of frecency.latest('', 400)) frecency.forget(key)
   scope.reread()
   workspace.archivedSpaces.set(OLD.root, false)
   target = document.createElement('div')
