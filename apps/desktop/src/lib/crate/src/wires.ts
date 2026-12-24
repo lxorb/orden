@@ -388,6 +388,7 @@ export interface Commands {
   extension_popup_close: { args: { label?: string | null | undefined }; gives: undefined }
   extension_popup_open: { args: { id: string; tab: string; rect: RectIn }; gives: string | null }
   extension_popup_place: { args: { rect: RectIn }; gives: undefined }
+  extension_press: { args: { id: string; tab: string }; gives: boolean }
   extensions_install: { args: { link: string; anyway?: boolean | null | undefined }; gives: Done }
   extensions_list: { args: {  }; gives: ExtensionsShown[] }
   extensions_named: { args: { link: string }; gives: [LinkStore, string] | null }

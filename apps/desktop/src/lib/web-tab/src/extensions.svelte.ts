@@ -116,7 +116,7 @@ class Extensions {
   }
   async press(one: Extension, tab: string): Promise<string | null> {
     try {
-      if (one.action && (await invoke<boolean>('extension_press', { id: one.id, tab }))) return null
+      if (one.action && (await invoke('extension_press', { id: one.id, tab }))) return null
     } catch (error) {
       this.change(one.id, { problem: saidBy(error) })
       return null
