@@ -1,14 +1,14 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { settle } from '../../../../../test/effects/settle'
+import { settle } from '../../../../test/effects/settle'
 
-vi.mock('../../../protect/src/password', async (original) => {
-  const real = await original<typeof import('../../../protect/src/password')>()
+vi.mock('../../protect/src/password', async (original) => {
+  const real = await original<typeof import('../../protect/src/password')>()
   return { ...real, hashPassword: (words: string) => real.hashPassword(words, { n: 16, r: 1, p: 1 }) }
 })
 
 const owner = vi.hoisted(() => ({ says: 'yes' }))
-vi.mock('../../../protect/src/device', () => ({
+vi.mock('../../owner-check/src/device', () => ({
   deviceCan: () => Promise.resolve(true),
   deviceName: () => 'Windows Hello',
   deviceSays: () =>
@@ -16,10 +16,10 @@ vi.mock('../../../protect/src/device', () => ({
       ? Promise.reject(new Error('Windows Hello is not set up for this account'))
       : Promise.resolve(owner.says === 'yes'),
 }))
-const { busy } = await import('../../../ui-kit/src/busy.svelte')
-const { workspace } = await import('../../../workspace/src/api')
+const { busy } = await import('../../ui-kit/src/busy.svelte')
+const { workspace } = await import('../../workspace/src/api')
 const { protect } = await import('./unlocking')
-const PromptSheet = (await import('../../../surfaces/src/PromptSheet.svelte')).default
+const PromptSheet = (await import('../../surfaces/src/PromptSheet.svelte')).default
 const ROOT = '/space'
 const NOTE = `${ROOT}/Plans.md`
 let shown: ReturnType<typeof mount> | undefined

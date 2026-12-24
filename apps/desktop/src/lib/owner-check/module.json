@@ -1,0 +1,5 @@
+{
+  "name": "owner-check",
+  "layer": "foundation",
+  "dependsOn": ["platform"]
+}

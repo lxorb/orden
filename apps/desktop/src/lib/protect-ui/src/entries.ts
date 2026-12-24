@@ -1,9 +1,9 @@
 import Bot from 'lucide/dist/esm/icons/bot.mjs'
 import LockOpen from 'lucide/dist/esm/icons/lock-open.mjs'
 import { workspaceView } from '@orden/contracts'
-import { LOCK_MARK, type MenuItem } from '../../../ui-kit/src/api'
-import { relativeTo, samePath, spaceHolding, within } from '../../../platform/src/api'
-import { unlocks, protection } from '../../../protect/src/api'
+import { LOCK_MARK, type MenuItem } from '../../ui-kit/src/api'
+import { relativeTo, samePath, spaceHolding, within } from '../../platform/src/api'
+import { unlocks, protection } from '../../protect/src/api'
 
 const unlocking = () => import('./unlocking')
 export type ProtectRow = MenuItem & {

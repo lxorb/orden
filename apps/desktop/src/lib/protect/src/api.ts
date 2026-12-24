@@ -1,4 +1,3 @@
-export const ownerCheck = () => import('./device')
 export { buried, noteBehind, protection } from './protection.svelte'
 export type { Protection } from './protection.svelte'
 export type { Way } from './ways'

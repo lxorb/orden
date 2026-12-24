@@ -1,24 +1,24 @@
 import { mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { registerCommandRows } from '@orden/contracts'
-import { idle } from '../../../../../test/effects/settle'
+import { idle } from '../../../../test/effects/settle'
 
-vi.mock('../../../history/src/versions', () => ({
+vi.mock('../../history/src/versions', () => ({
   versionsOf: () => Promise.resolve([{ at: 1, size: 20, path: null, by: '' }]),
   versionText: () => Promise.resolve('what nobody may read'),
 }))
-const { workspace } = await import('../../../workspace/src/api')
-const { unlocks } = await import('../../../protect/src/unlocked.svelte')
-const { appCommands } = await import('../../../commands/src/api')
-const { exportCommands } = await import('../../../export/src/api')
+const { workspace } = await import('../../workspace/src/api')
+const { unlocks } = await import('../../protect/src/unlocked.svelte')
+const { appCommands } = await import('../../commands/src/api')
+const { exportCommands } = await import('../../export/src/api')
 registerCommandRows('export', () => Promise.resolve(exportCommands))
-const appMenu = await (await import('../../../native-menu/src/api')).appMenuRows()
-const { openTarget } = await import('../../../export/src/context')
-const { choices } = await import('../../../modes/src/api')
-const { menu } = await import('../../../ui-kit/src/api')
-const { DIVIDER } = await import('../../../ui-kit/src/menu-item')
-const History = (await (await import('../../../history/src/api')).loadHistory()).default
-type MenuItem = import('../../../ui-kit/src/menu-item').MenuItem
+const appMenu = await (await import('../../native-menu/src/api')).appMenuRows()
+const { openTarget } = await import('../../export/src/context')
+const { choices } = await import('../../modes/src/api')
+const { menu } = await import('../../ui-kit/src/api')
+const { DIVIDER } = await import('../../ui-kit/src/menu-item')
+const History = (await (await import('../../history/src/api')).loadHistory()).default
+type MenuItem = import('../../ui-kit/src/menu-item').MenuItem
 const ROOT = '/space'
 const NOTE = `${ROOT}/Diary.md`
 const LOCK = { root: ROOT, key: 'Diary.md', way: 'password' as const }
@@ -68,7 +68,7 @@ describe('a shut note in front', () => {
   })
   test('takes away the editor menu that was open when it locked', async () => {
     unlocks.unlock([LOCK])
-    const { showEditorMenu } = await import('../../../editor-menu/src/api')
+    const { showEditorMenu } = await import('../../editor-menu/src/api')
     showEditorMenu(new MouseEvent('contextmenu'), undefined, NOTE)
     expect(menu.open).toBe(true)
     unlocks.close([LOCK])

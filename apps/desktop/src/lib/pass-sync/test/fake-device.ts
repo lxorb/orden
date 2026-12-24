@@ -23,7 +23,7 @@ vi.mock('../../platform/src/secrets', () => ({
     return Promise.resolve()
   },
 }))
-vi.mock('../../protect/src/device', () => ({
+vi.mock('../../owner-check/src/device', () => ({
   deviceCan: () => Promise.resolve(fake.can),
   deviceSays: (reason: string) => {
     fake.asked.push(reason)

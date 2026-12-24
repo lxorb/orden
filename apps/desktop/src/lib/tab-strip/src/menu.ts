@@ -25,7 +25,7 @@ import { runEntry, shortcuts } from '../../shortcuts/src/api'
 import { shownName, nameOf, withinSpace } from '../../platform/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
-import { protectRows } from '../../sharing/src/api'
+import { protectEntries } from '../../protect-ui/src/api'
 import { isUnsaved } from '../../documents/src/api'
 import { askPlace } from '../../save-place/src/api'
 import { duplicateTab, moveToOtherPane, renameFromTab, renamesFromTab } from './ops'
@@ -33,7 +33,6 @@ import { spaceEntry } from './to-space'
 import { pickedUnloadEntries, unloadEntries } from './unloading.svelte'
 import { chosen, moveManyToOtherPane } from './picking.svelte'
 
-const { protectEntries } = await protectRows()
 function movedToSpace(tabs: readonly Tab[]): MenuEntry[] {
   return viewport.touch ? spaceEntry(tabs) : []
 }

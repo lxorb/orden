@@ -5,6 +5,7 @@
     "contracts",
     "accounts",
     "files-out",
+    "owner-check",
     "pass",
     "pass-sync",
     "platform",

@@ -20,6 +20,7 @@
     "link-index",
     "documents",
     "protect",
+    "protect-ui",
     "workspace",
     "markdown",
     "modes",

@@ -1,0 +1,5 @@
+{
+  "name": "protect-ui",
+  "layer": "foundation",
+  "dependsOn": ["contracts", "glyphs", "owner-check", "platform", "protect", "ui-controls", "ui-kit"]
+}

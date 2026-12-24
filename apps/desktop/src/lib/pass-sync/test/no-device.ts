@@ -6,7 +6,7 @@ vi.mock('../../platform/src/secrets', () => ({
   writeSecret: () => Promise.resolve(),
   forgetSecret: () => Promise.resolve(),
 }))
-vi.mock('../../protect/src/device', () => ({
+vi.mock('../../owner-check/src/device', () => ({
   deviceCan: () => Promise.resolve(false),
   deviceSays: () => Promise.resolve(false),
   deviceName: () => 'Touch ID',

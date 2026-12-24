@@ -15,7 +15,8 @@ import { showUpdates } from '../../history/src/api'
 import { links } from '../../link-index/src/api'
 import { pageLock } from '../../page-lock/src/api'
 import { isMarkdownPath } from '../../platform/src/api'
-import { canWriteAt, protectRows } from '../../sharing/src/api'
+import { protectEntries } from '../../protect-ui/src/api'
+import { canWriteAt } from '../../sharing/src/api'
 import { LOCK_MARK } from '../../ui-kit/src/api'
 import { noteCovers, workspace } from '../../workspace/src/api'
 import { lockKeeping } from './focus-back'
@@ -27,7 +28,6 @@ export interface Row {
   checked?: boolean
   run: () => void
 }
-const { protectEntries } = await protectRows()
 const PROTECT_ICONS: Record<string, IconNode> = { lock: KeyRound, agents: Bot, unprotect: ShieldOff }
 export function noteHeadRows(path: string, kind: string, typed: boolean, done: (run: () => void) => () => void): Row[] {
   const writes = canWriteAt(path)
