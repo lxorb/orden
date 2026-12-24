@@ -1,5 +1,4 @@
 use orden_base::Held as _;
-use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -7,13 +6,12 @@ use std::time::{Duration, Instant};
 use tauri::AppHandle;
 use tauri::Manager as _;
 
-use orden_base::clock::millis;
+use crate::crashes::freeze::Freeze;
 use orden_base::logs::say;
 
 const STALL: Duration = Duration::from_secs(1);
 const HUNG: Duration = Duration::from_secs(5);
 const LOOK: Duration = Duration::from_millis(500);
-const MARKER: &str = "not-responding.json";
 static DOING: Mutex<Vec<String>> = Mutex::new(Vec::new());
 const PAGE: &str = "main";
 static PAGE_UP: AtomicBool = AtomicBool::new(false);
@@ -38,23 +36,13 @@ pub fn each_doing_now(mut each: impl FnMut(&str)) {
         }
     }
 }
-fn now_doing() -> String {
-    doing_now().unwrap_or_else(|| "nothing of Orden's own".to_owned())
-}
 pub fn start(app: &AppHandle) {
     let app = app.clone();
     let watched = Watched::this_thread(&app);
-    orden_base::lane::aside(move || {
-        if let Some(dir) = marker_dir(&app) {
-            if let Some(said) = last_run(&dir.join(MARKER)) {
-                say(&app, "warn", &said);
-            }
-        }
-        loop {
-            std::thread::sleep(LOOK);
-            let answers = watch_once(&app, &watched);
-            crate::crashes::tick(answers);
-        }
+    orden_base::lane::aside(move || loop {
+        std::thread::sleep(LOOK);
+        let answers = watch_once(&app, &watched);
+        crate::crashes::tick(answers);
     });
 }
 fn watch_once(app: &AppHandle, watched: &Watched) -> bool {
@@ -64,37 +52,18 @@ fn watch_once(app: &AppHandle, watched: &Watched) -> bool {
         Answer::Gone => return false,
         Answer::Late(how) => how,
     };
+    let doing = doing_now().unwrap_or_else(|| "nothing of Orden's own".to_owned());
     let what = match how {
-        Late::Stuck => now_doing(),
-        Late::Nested => format!("{}, in a nested loop", now_doing()),
-        Late::Page => format!("{}, its page not answering", now_doing()),
+        Late::Stuck => doing,
+        Late::Nested => format!("{doing}, in a nested loop"),
+        Late::Page => format!("{doing}, its page not answering"),
     };
     say(app, "warn", &format!("stall: the window has not answered for 1 s ({what})"));
-    let marker = marker_dir(app).map(|dir| dir.join(MARKER));
-    let since = orden_base::clock::now().saturating_sub(millis(asked.elapsed()));
-    let mut written = false;
-    let mut freeze: Option<crate::crashes::freeze::Freeze> = None;
+    let mut freeze = None;
     while matches!(watched.answers(STALL), Answer::Late(_)) {
         let held = asked.elapsed();
         if held >= HUNG {
-            if let Some(marker) = &marker {
-                let _ = orden_base::paths::write_atomically(
-                    marker,
-                    marked(since, held, &what).as_bytes(),
-                );
-            }
-            written = true;
-            if let Some(freeze) = freeze.as_mut() {
-                freeze.still(held);
-            } else {
-                let mut began = crate::crashes::freeze::began(&what, held);
-                if how == Late::Page {
-                    if let Some(stack) = crate::crashes::page_stack(PAGE) {
-                        began.page_stack(stack);
-                    }
-                }
-                freeze = Some(began);
-            }
+            freeze.get_or_insert_with(|| began(&what, held, how)).still(held);
         }
     }
     if let Some(freeze) = freeze {
@@ -105,36 +74,16 @@ fn watch_once(app: &AppHandle, watched: &Watched) -> bool {
         "warn",
         &format!("stall: the window answered after {} ({what})", seconds(asked.elapsed())),
     );
-    if written {
-        if let Some(marker) = &marker {
-            let _ = std::fs::remove_file(marker);
-        }
-    }
     false
 }
-fn marker_dir(app: &AppHandle) -> Option<PathBuf> {
-    orden_base::paths::log_dir(app).ok()
-}
-#[derive(serde::Serialize, serde::Deserialize)]
-struct Marked {
-    since: u64,
-    held: u64,
-    doing: String,
-}
-fn marked(since: u64, held: Duration, doing: &str) -> String {
-    serde_json::to_string(&Marked { since, held: millis(held), doing: doing.to_owned() })
-        .unwrap_or_default()
-}
-fn last_run(marker: &Path) -> Option<String> {
-    let text = std::fs::read_to_string(marker).ok()?;
-    let _ = std::fs::remove_file(marker);
-    let left: Marked = serde_json::from_str(&text).ok()?;
-    Some(format!(
-        "stall: Orden was not responding for {} when it was ended ({}), since {}",
-        seconds(Duration::from_millis(left.held)),
-        left.doing,
-        orden_base::clock::iso(left.since)
-    ))
+fn began(what: &str, held: Duration, how: Late) -> Freeze {
+    let mut freeze = crate::crashes::freeze::began(what, held);
+    if how == Late::Page {
+        if let Some(stack) = crate::crashes::page_stack(PAGE) {
+            freeze.page_stack(stack);
+        }
+    }
+    freeze
 }
 fn seconds(span: Duration) -> String {
     let tenths = span.as_millis() / 100;
@@ -332,7 +281,7 @@ fn pumps(thread: u32, within: Duration) -> Answer {
 }
 #[cfg(test)]
 mod tests {
-    use super::{doing, held, last_run, late_page, marked, now_doing, seconds, Answer, Late};
+    use super::{held, late_page, seconds, Answer, Late};
     use std::time::Duration;
 
     #[test]
@@ -357,33 +306,6 @@ mod tests {
         assert_eq!(seconds(Duration::from_millis(3460)), "3.4 s");
         assert_eq!(seconds(Duration::from_secs(41)), "41.0 s");
         assert_eq!(seconds(Duration::from_secs(75)), "75 s");
-    }
-    #[test]
-    fn what_is_running_is_said_innermost_first_and_ends_with_its_guard() {
-        let outer = doing("web_open");
-        {
-            let _inner = doing("web_place");
-            assert_eq!(now_doing(), "web_place < web_open");
-        }
-        assert_eq!(now_doing(), "web_open");
-        drop(outer);
-        assert_eq!(now_doing(), "nothing of Orden's own");
-    }
-    #[test]
-    fn a_hang_the_last_run_ended_in_is_said_once() {
-        let dir = tempfile::tempdir().expect("a folder");
-        let marker = dir.path().join("not-responding.json");
-        orden_base::paths::put(
-            &marker,
-            marked(1_791_065_463_685, Duration::from_secs(41), "web_open"),
-        )
-        .expect("written");
-        assert_eq!(
-            last_run(&marker).as_deref(),
-            Some("stall: Orden was not responding for 41.0 s when it was ended (web_open), since 2026-10-03T22:11:03.685Z")
-        );
-        assert!(!marker.exists());
-        assert_eq!(last_run(&marker), None);
     }
     #[cfg(windows)]
     #[test]
