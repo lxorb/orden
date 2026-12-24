@@ -358,6 +358,36 @@ describe('a call that asks the reader first', () => {
       result: { text: 'The reader said no.' },
     })
   })
+  test.each(['shown', 'still on its way'])('a Stop puts away a question that is %s', async (when) => {
+    answers = [stream('anthropic-1')]
+    const halt = new AbortController()
+    const given: [string, boolean][] = []
+    const asks = { text: 'Read Birds.md', images: [], error: false, approval: 'q1', category: 'writing' }
+    const stopped = createApiEngine({
+      provider: () => PROVIDERS.anthropic ?? null,
+      tools: {
+        ...tools,
+        call: async () => {
+          if (when !== 'shown') halt.abort()
+          return Promise.resolve(asks)
+        },
+      },
+      answers: {
+        answer: (id, allow) => Promise.resolve(given.push([id, allow]) > 0),
+        answered: () => {
+          halt.abort()
+          return new Promise(() => undefined)
+        },
+        asked: () => Promise.resolve(() => undefined),
+      },
+    })
+    const thread = newThread('space', 'anthropic', 'claude-opus-5-5', 'high', 'approve')
+    await stopped.send(thread, { text: 'What is in Birds.md?', attachments: [] }, () => undefined, halt.signal)
+    await vi.waitFor(() => expect(given).toEqual([['q1', false]]))
+    const row = thread.turns[1]?.parts.find((part) => part.kind === 'tool')
+    expect(row).toMatchObject({ state: 'error' })
+    expect(row).not.toHaveProperty('result')
+  })
 })
 describe('where the reader is', () => {
   test('goes with every message, as Orden’s own verbs said it, and stays with it', async () => {
