@@ -354,7 +354,7 @@
               {#if row.entry}
                 <FileMark mark={markOf(row)} path={(row.own ?? row.entry).path} />
               {:else}
-                <svg class="orden-row-mark" viewBox="0 0 13 13"
+                <svg class="orden-row-mark orden-stroked" viewBox="0 0 13 13"
                   ><path d={row.mark.kind === 'graph' ? GRAPH_MARK : SEARCH_MARK} /></svg
                 >
               {/if}
@@ -403,11 +403,7 @@
     opacity: 0.45;
   }
   svg {
-    fill: none;
-    stroke: currentColor;
     stroke-width: 1.4;
-    stroke-linecap: round;
-    stroke-linejoin: round;
     opacity: 0.8;
   }
 </style>

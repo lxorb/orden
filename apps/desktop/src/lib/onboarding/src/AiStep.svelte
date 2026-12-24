@@ -225,7 +225,7 @@
   }
   .skip {
     color: var(--accent);
-    font-size: 15px;
+    font-size: var(--text-base);
   }
   @media (prefers-reduced-motion: reduce) {
     .spin {

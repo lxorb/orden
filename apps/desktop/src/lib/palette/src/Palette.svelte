@@ -372,8 +372,8 @@
                     >{:else}{piece.text}{/if}{/each}</span
               >
               {#if tab && (isDraft(tab.note) || pageLock.strayed(tab))}<UnsavedDot />{/if}
-              {#if where}<span class="where">{where}</span>{/if}
-              {#if from}<span class="where from"
+              {#if where}<span class="where orden-one-line">{where}</span>{/if}
+              {#if from}<span class="where from orden-one-line"
                   ><span><SpaceMark id={from.id} name={from.name} /></span>{from.name}</span
                 >{/if}
               {#if setting && setting.switched() !== null}
@@ -381,7 +381,7 @@
                   ><span class="orden-switch" class:on={setting.switched()}></span></span
                 >
               {:else if setting?.value()}
-                <span class="value">{setting.value()}</span>
+                <span class="value orden-one-line">{setting.value()}</span>
               {:else if row.hint && !viewport.touch}
                 <Caps shown={row.hint} />
               {/if}
@@ -392,7 +392,7 @@
     {:else if mode === 'headings' && !headings.length}
       <p class="nothing">No headings in this note</p>
     {:else if term}
-      <div class="nothing found">
+      <div class="nothing orden-nothing">
         <Mascot mood="shrug" size={28} />
         <p>Nothing found</p>
       </div>
@@ -487,13 +487,9 @@
   }
   .where,
   .value {
-    min-width: 0;
     flex: 0 1 auto;
-    overflow: hidden;
     color: var(--muted);
     font-size: var(--text-xs);
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .value {
     margin-inline-start: auto;
@@ -517,15 +513,6 @@
     padding: var(--space-4);
     color: var(--muted);
     font-size: var(--text-row);
-  }
-  .found {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: var(--space-2);
-  }
-  .found p {
-    margin: 0;
   }
   :global([data-touch]) .palette {
     top: 0;

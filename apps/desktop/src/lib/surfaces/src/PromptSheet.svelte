@@ -104,7 +104,7 @@
 
       {#if matches.length}
         <div class="found-box" style:max-height="{MOST_SHOWN * height}px">
-          <ul class="found" bind:this={list}>
+          <ul class="found orden-plain-list" bind:this={list}>
             <li class="gap" style:height="{view.above}px" aria-hidden="true"></li>
             {#each drawn as { at: index, option, away } (option.id)}
               <li data-row={index} class:away style:top={away ? `${offsetOf(index, rows)}px` : undefined}>
@@ -116,13 +116,13 @@
                   onclick={() => prompt.pick(option.id)}
                 >
                   {#if option.space}
-                    <span class="space"><SpaceMark {...option.space} /></span>
+                    <span class="space orden-initial"><SpaceMark {...option.space} /></span>
                   {:else if option.picture}
                     <img class="picture" src={option.picture} alt="" draggable="false" decoding="async" />
                   {:else if option.mark}
                     <FileMark mark={option.mark} path={option.id} />
                   {/if}
-                  <span class="found-label">{option.label}</span>
+                  <span class="orden-one-line">{option.label}</span>
                 </button>
               </li>
             {/each}
@@ -182,9 +182,6 @@
   }
   .found {
     position: relative;
-    list-style: none;
-    margin: 0;
-    padding: 0;
   }
   .found .away {
     position: absolute;
@@ -210,13 +207,6 @@
       color var(--dur-instant) var(--ease-out);
   }
   .space {
-    display: grid;
-    place-items: center;
-    width: var(--icon-md);
-    height: var(--icon-md);
-    flex: none;
-    font-size: var(--text-xs);
-    font-weight: var(--weight-strong);
     color: var(--muted);
   }
   .picture {
@@ -224,11 +214,6 @@
     height: var(--icon-md);
     flex: none;
     object-fit: contain;
-  }
-  .found-label {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .found-row.at {
     background: var(--accent-soft);

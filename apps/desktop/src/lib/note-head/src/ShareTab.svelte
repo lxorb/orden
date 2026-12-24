@@ -62,7 +62,7 @@
 
 {#snippet given(name: string, role: string)}
   <div class="via-person">
-    <span class="via-name">{name}</span>
+    <span class="via-name orden-one-line">{name}</span>
     <span class="via-role">{ROLE_WORDS[role] ?? ''}</span>
   </div>
 {/snippet}
@@ -145,10 +145,6 @@
   }
   .via-name {
     flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     color: var(--text-strong);
   }
   .via-role,

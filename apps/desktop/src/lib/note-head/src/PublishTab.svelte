@@ -42,14 +42,14 @@
 
 <span class="anchor" bind:this={root} hidden></span>
 {#if kept}
-  <p class="kept">{NOT_PUBLISHED}</p>
+  <p class="orden-quiet">{NOT_PUBLISHED}</p>
 {:else if error}
   <p class="wrong">{error}</p>
 {/if}
 {#if published}
   <div class="live">Published<small>{agoShort(published.publishedAt, 'en')}</small></div>
   <div class="orden-field url">
-    <span class="addr">{published.url.replace(/^https?:\/\//, '')}</span>
+    <span class="addr orden-one-line">{published.url.replace(/^https?:\/\//, '')}</span>
     <button
       class="icon"
       type="button"
@@ -69,7 +69,7 @@
     {#await page then html}
       {#if html}<iframe title="Preview" srcdoc={html} sandbox="" tabindex="-1"></iframe>{/if}
     {:catch}
-      <span class="quiet">No preview</span>
+      <span class="orden-quiet">No preview</span>
     {/await}
   </div>
 {/if}
@@ -80,7 +80,7 @@
       <Switch on={published.options[key]} {label} disabled={still} onchange={(on: boolean) => publish({ [key]: on })} />
     </div>
   {/each}
-  <div class="foot">
+  <div class="foot orden-acts">
     {#if drawn}
       <button
         class="orden-button is-quiet is-soft unpublish"
@@ -107,12 +107,6 @@
 {/if}
 
 <style>
-  .kept,
-  .quiet {
-    margin: 0;
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
   .live {
     display: flex;
     align-items: center;
@@ -134,10 +128,6 @@
   }
   .addr {
     flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     color: var(--text-strong);
     font-size: var(--text-sm);
   }
@@ -194,9 +184,6 @@
     font-size: var(--text-row);
   }
   .foot {
-    display: flex;
-    justify-content: flex-end;
-    gap: var(--space-2);
     margin-top: var(--space-3);
     padding-top: var(--space-3);
     border-top: 1px solid var(--line);

@@ -127,7 +127,7 @@
     <div class="names">
       <div class="corner"></div>
       {#each bars as bar (rowKey(bar.row))}
-        <button type="button" class="name" onclick={(event) => kit.open(bar.row, linkModifier(event))}>
+        <button type="button" class="name orden-one-line" onclick={(event) => kit.open(bar.row, linkModifier(event))}>
           {bar.row.task ? plain(bar.row.task.text) : bar.row.file.basename}
         </button>
       {/each}
@@ -169,7 +169,7 @@
               {@attach opens(bar)}
             >
               <span class="edge start" use:drags={pulls(bar, 'start')}></span>
-              <span class="words">{long >= NAMED ? words : ''}</span>
+              <span class="words orden-one-line">{long >= NAMED ? words : ''}</span>
               <span class="edge end" use:drags={pulls(bar, 'end')}></span>
             </div>
             {#if long < NAMED}
@@ -224,14 +224,11 @@
     width: 100%;
     height: 32px;
     padding: 0 var(--space-3);
-    overflow: hidden;
     border: none;
     background: none;
     color: var(--text);
     font: inherit;
     text-align: start;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     cursor: default;
   }
   @media (hover: hover) {
@@ -308,11 +305,7 @@
   }
   .words {
     flex: 1;
-    min-width: 0;
     padding: 0 var(--space-2);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     pointer-events: none;
   }
   .beside {
