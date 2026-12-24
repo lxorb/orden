@@ -1,5 +1,6 @@
 import { flushSync } from 'svelte'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 import { sidebarParts } from '../../ai-chat/src/api'
 import { ai } from '../../ai-providers/src/api'
 import { runEntry, shortcuts } from '../../shortcuts/src/api'
@@ -57,8 +58,9 @@ describe('the approve and deny keys answer only the chat drawn where they are pr
     expect(sideField).not.toBeNull()
     expect(allow(sideField)).toEqual([])
   })
-  test('a tab still opening its own chat neither draws nor answers the chat another panel shows', () => {
-    panel.openThread.mockReturnValue(new Promise(() => undefined))
+  test('a tab still opening its own chat neither draws nor answers the chat another panel shows', async () => {
+    const opens: (() => void)[] = []
+    panel.openThread.mockReturnValue(new Promise<void>((done) => opens.push(done)))
     const tab = { id: 'tab-1', paneId: 'pane-1', address: 'its-own', name: 'Its own chat' }
     const { target } = draw(ChatPanel, { tab, wide: true })
     target.querySelector('.ask')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
@@ -67,6 +69,8 @@ describe('the approve and deny keys answer only the chat drawn where they are pr
     expect(target.textContent).not.toContain('Main chat')
     expect(target.querySelector('.main-field')).toBeNull()
     expect(allow(target.querySelector('.ask'))).toEqual([])
+    for (const open of opens) open()
+    await settle()
   })
 })
 test('a tab whose chat was still opening when another was chosen keeps it, and lets go only of a chat that is gone', async () => {
@@ -88,6 +92,33 @@ test('a tab whose chat was still opening when another was chosen keeps it, and l
   expect(panel.newThread).not.toHaveBeenCalled()
   await opened(null, 'tab-1')
   expect(panel.newThread).toHaveBeenCalledOnce()
+})
+test('chat tabs flipped faster than their chats open each keep their own', async () => {
+  let latest = 0
+  const opens: (() => void)[] = []
+  panel.openThread.mockImplementation((id: string) => {
+    const choice = ++latest
+    return new Promise<void>((done) =>
+      opens.push(() => {
+        if (choice === latest) panel.head = { id, kept: true, title: id }
+        done()
+      }),
+    )
+  })
+  panel.threadOf = () => ({})
+  panel.head = { id: 'one', kept: true, title: 'one' }
+  const [one, two] = ['one', 'two'].map((id) => {
+    const tab = { id: `tab-${id}`, paneId: 'pane-1', address: id, name: id }
+    const { target } = draw(ChatPanel, { tab, wide: true })
+    const press = () => target.querySelector('.ask')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    return { tab, press }
+  })
+  one?.press()
+  two?.press()
+  one?.press()
+  for (const open of opens) open()
+  await settle()
+  expect([one?.tab.address, two?.tab.address, panel.head.id]).toEqual(['one', 'two', 'one'])
 })
 test('Ask pressed again in the panel lists its chats, also once a chat tab came and went', () => {
   const { target } = draw(ChatPanel)
