@@ -128,6 +128,16 @@ describe('a theme that follows the account', () => {
     await one.hear()
     expect(one.worn).toEqual(DARK_GLASS)
   })
+  test.each([null, 'a'])('picked offline in v0.23.4, which kept only whose it was (%s), is sent', async (who) => {
+    server.settings.a = { look: LIGHT_ROSE }
+    kept.set('orden:look-holder', 'a')
+    kept.set('orden:settings-heard', JSON.stringify({ who: 'a', settings: { look: LIGHT_ROSE } }))
+    kept.set(OWED, JSON.stringify({ who }))
+    const updated = device(DARK_GLASS)
+    await updated.hear()
+    await sent()
+    expect([updated.worn, lookOf('a')]).toMatchObject([DARK_GLASS, DARK_GLASS])
+  })
   test('is the account’s own: the next account on the device starts on the first look, given and not picked, and the first gets its own back', async () => {
     const one = device(CLASSIC)
     await one.hear()
