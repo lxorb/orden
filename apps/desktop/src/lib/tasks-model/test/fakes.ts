@@ -1,6 +1,7 @@
 import { mergedInbox, type InboxHeld } from '@orden/sync-core'
-import { type StoreWorld, type Todo, TodoStore } from '../src/api'
+import type { Todo } from '../src/api'
 import { alike, joined, type Kept, type TodoDisk, type TodoServer } from '../src/records'
+import { type StoreWorld, TodoStore } from '../src/store.svelte'
 
 export const todoOf = (over: Partial<Todo> = {}): Todo => ({
   id: 'x',
