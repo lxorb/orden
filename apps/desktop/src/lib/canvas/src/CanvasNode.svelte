@@ -9,8 +9,8 @@
     type NoteJump,
     setReadOnlyMode,
     SharedDoc,
-    type Text,
   } from '@orden/editor'
+  import { oneEdit } from '@orden/markdown/edits'
   import type { CanvasNode } from '@orden/markdown/canvas'
   import {
     cardHtml,
@@ -143,7 +143,7 @@
   let editor: EditorView | undefined
   function edit(host: HTMLElement, said = '') {
     const live = new SharedDoc(said)
-    live.onChange = (now: Text) => ontext?.(now.toString())
+    live.onChange = () => ontext?.(live.roomWords.toString())
     const view = createEditor({
       parent: host,
       shared: live,
@@ -186,7 +186,10 @@
     view.focus()
     views.hold(view)
     return {
-      update: (now = '') => void live.replace(now, false),
+      update: (now = '') => {
+        const change = oneEdit(live.roomWords.toString(), now)
+        if (change) live.arrived([change])
+      },
       destroy: () => {
         host.removeEventListener('contextmenu', menu)
         host.removeEventListener('pointerdown', pressed)
