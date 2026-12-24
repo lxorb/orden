@@ -3,7 +3,7 @@ import * as Y from 'yjs'
 import { type Canvas, emptyCanvas, type InkStroke, packed, type PageNode, unpacked } from '@orden/markdown/canvas'
 import { added, moved, newPage, pageAt, pagesOf, removed } from '@orden/markdown/pages'
 import { stamped } from '@orden/markdown/canvas-stamp'
-import { PINS, planeOf, pushPlane, readPlane, rootsOf, seedPlane, stepPlane } from './plane'
+import { planeOf, pushPlane, readPlane, rootsOf, seedPlane } from './plane'
 import { take } from './take'
 import { walked } from './walk'
 
@@ -38,7 +38,7 @@ class Device {
     seedPlane(this.doc, canvas)
     this.doc.clientID = client
     this.doc.on('afterTransaction', (turn: Y.Transaction) => {
-      if (turn.origin === 'here' || turn.origin === PINS || turn.origin === null) return
+      if (turn.origin === 'here' || turn.origin === null) return
       const ids = new Set<string>()
       for (const [type, keys] of turn.changed) {
         for (const key of type._item ? [type._item.parentSub] : keys) if (key !== null) ids.add(key)
@@ -59,7 +59,7 @@ class Device {
     walked(this.doc, this.history, way, 'walked')
   }
   protected write(before: Canvas, after: Canvas) {
-    stepPlane(this.doc, before, after, 'here')
+    this.doc.transact(() => pushPlane(this.doc, before, after), 'here')
   }
 }
 class OldDevice extends Device {

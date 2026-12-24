@@ -24,7 +24,6 @@ import {
   lowestOf,
   moved,
   newPage,
-  onPage,
   pageAt,
   pageCount,
   pagesFromPdf,
@@ -207,7 +206,7 @@ describe('a notebook with many pages and strokes', () => {
     return across > 0 && down > 0 ? across * down : 0
   }
   function askingEvery(pages: readonly PageNode[], box: Box, at: { x: number; y: number }): string | undefined {
-    const held = pages.find((one) => onPage({ points: [at] }, one))
+    const held = pages.find((one) => pageAt([one], at))
     const most = pages.reduce((best, one) => (shared(box, one) > shared(box, best) ? one : best))
     return held?.id ?? (shared(box, most) ? most.id : undefined)
   }
@@ -240,7 +239,7 @@ describe('a notebook with many pages and strokes', () => {
         ...canvas.nodes
           .filter((node) => node.id !== sheet.id && shared(node, sheet))
           .map((node) => node.y + node.height),
-        ...canvas.ink.filter((one) => onPage(one, sheet)).map((one) => boxOf(one).y + boxOf(one).height),
+        ...canvas.ink.filter((one) => pageAt([sheet], one.points[0]!)).map((one) => boxOf(one).y + boxOf(one).height),
       )
     expect(lowestOf(canvas, boxOf)).toEqual(new Map(long.map((sheet) => [sheet.id, reach(sheet)])))
   })
