@@ -374,14 +374,17 @@ class Holder {
   async verify(code: string): Promise<boolean> {
     this.busy = true
     this.error = null
-    const held = this.guest ? this.token : null
-    const joining = held && (await locksWork()) ? locks() : null
-    return joining ? await joining.request(JOINING, () => this.verified(code, held)) : await this.verified(code, held)
+    const email = this.email.trim()
+    const turn = () => this.verified(email, code)
+    const joining = (await locksWork()) ? locks() : null
+    return joining ? await joining.request(JOINING, turn) : await turn()
   }
-  private async verified(code: string, held: string | null): Promise<boolean> {
+  private async verified(email: string, code: string): Promise<boolean> {
+    const { token: held, who } = this
+    const was = who?.startsWith(GUEST) ? who : undefined
     let session
     try {
-      session = await api.verifyCode(this.email.trim(), code, held ?? undefined)
+      session = await api.verifyCode(email, code, was && held ? held : undefined)
     } catch (error) {
       this.error = error instanceof ApiError ? error.message : 'could not reach the server'
       return false
@@ -396,7 +399,7 @@ class Holder {
     const staying = !!session.deletionCancelled
     if (staying) forget(LEAVING)
     unawaited(import('../../kept-for-good/src/api').then((one) => one.keptForGood.ask()))
-    await this.arrive(token, { user }, { staying })
+    await this.arrive(token, { user }, { staying, was })
     return true
   }
   askForCode(email: string, resendIn: number) {
@@ -413,18 +416,22 @@ class Holder {
   }
   private leaveFor(token: string, next: string | null) {
     if (!this.token || this.token === token) return
-    if (this.who === null || this.who !== next) this.forget('expired')
+    const { who } = this
+    if (who === null || this.ownerNow(who) !== next) this.forget('expired')
   }
-  async arrive(token: string, { user, guest }: SignedIn, { heard = false, staying = false } = {}) {
+  async arrive(
+    token: string,
+    { user, guest }: SignedIn,
+    { heard = false, staying = false, was }: { heard?: boolean; staying?: boolean; was?: string | undefined } = {},
+  ) {
     if (user) user = await this.whole(token, user)
-    const { guest: was } = this
     if (heard) this.became.reread()
     else if (user) {
       const { id } = user
-      this.became.change((names) => ({ ...without(names, id), ...(was ? { [guestId(was)]: id } : {}) }))
+      this.became.change((names) => ({ ...without(names, id), ...(was ? { [was]: id } : {}) }))
     }
-    if (was && this.ownerNow(guestId(was)) === user?.id) keep(GUEST_WAS, was.id)
-    else this.leaveFor(token, user?.id ?? (guest ? guestId(guest) : null))
+    if (was) keep(GUEST_WAS, was.slice(GUEST.length))
+    this.leaveFor(token, user?.id ?? (guest ? guestId(guest) : null))
     this.resend.stop()
     if (user && !heard) this.holdSettling(user.id)
     if (user) this.settling = true
