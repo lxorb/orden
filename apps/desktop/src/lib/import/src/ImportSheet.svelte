@@ -5,32 +5,13 @@
   import { dur, fade } from '../../platform/src/api'
   import { onMac } from './folder-name'
   import { importing } from './importing.svelte'
-  import type { FormatId } from './plan'
+  import { FORMATS } from './plan'
   import type { Rows } from './table'
 
   const ROWS = [
     { value: 'table', label: 'As a table' },
     { value: 'notes', label: 'One note per row' },
   ] as const
-  const FORMATS: Record<FormatId, string> = {
-    notion: 'Notion',
-    evernote: 'Evernote',
-    keep: 'Google Keep',
-    bear: 'Bear',
-    logseq: 'Logseq',
-    roam: 'Roam',
-    craft: 'Craft',
-    obsidian: 'Obsidian',
-    onenote: 'OneNote',
-    tomboy: 'Tomboy',
-    'apple-notes': 'Apple Notes',
-    journal: 'Apple Journal',
-    table: 'A table',
-    markdown: 'Markdown files',
-    pandoc: 'A document',
-    'pdf-pages': 'A PDF, as pages to write on',
-    todoist: 'Todoist',
-  }
   let over = $state(false)
   const plan = $derived(importing.plan)
   const counts = $derived(importing.counts)
@@ -89,7 +70,7 @@
     {#if onMac()}
       <div class="card">
         <div class="row">
-          <span class="name">{FORMATS['apple-notes']}</span>
+          <span class="name">{FORMATS['apple-notes'].name}</span>
           <button class="orden-chip" onclick={() => void importing.readMac()} disabled={importing.stage === 'reading'}>
             Read them from this Mac
           </button>
@@ -103,7 +84,7 @@
 
     <div class="card">
       <div class="row">
-        <span class="name">{FORMATS.todoist}</span>
+        <span class="name">{FORMATS.todoist.name}</span>
         <input
           class="field"
           type="password"
@@ -133,7 +114,7 @@
   {:else}
     <div class="card" in:fade={{ duration: dur(130) }}>
       <div class="row">
-        <span class="name">{importing.format ? FORMATS[importing.format] : ''}</span>
+        <span class="name">{importing.format ? FORMATS[importing.format].name : ''}</span>
         <span class="hint"><Facts parts={said} /></span>
       </div>
     </div>
