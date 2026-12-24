@@ -68,7 +68,6 @@ fn mac(at: &Install) -> Option<&'static str> {
         .any(|room| PACKAGES.iter().any(|cask| (at.exists)(&format!("{room}/{cask}"))))
         .then_some("brew")
 }
-#[tauri::command(async)]
 pub fn install_manager() -> Option<&'static str> {
     let exe = std::env::current_exe().ok()?;
     let env = |name: &str| std::env::var(name).ok().filter(|value| !value.is_empty());

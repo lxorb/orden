@@ -10,7 +10,6 @@ fn held_by(read: impl Fn(&str) -> Option<String>) -> bool {
     read(SWITCH).is_some_and(|value| value.trim().eq_ignore_ascii_case("off"))
         || RUNNERS.into_iter().any(set)
 }
-#[tauri::command]
 pub fn usage_held() -> bool {
     held_by(|name| std::env::var(name).ok())
 }

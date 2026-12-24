@@ -1,5 +1,4 @@
-import { door } from '@orden/markdown/door'
-import { invoke, isDesktop, isNative, isString, waited } from '../../platform/src/api'
+import { invoke, isDesktop, isNative, isString, thisApp, waited } from '../../platform/src/api'
 import { GIVE_UP, settleUp, wordsKept, writeOwed, written } from '../../parting/src/api'
 
 const CHANNELS = ['stable', 'unstable'] as const
@@ -17,8 +16,7 @@ export async function switchWebChannel(to: Channel): Promise<void> {
   if (to === webChannel) return
   location.href = `?channel=${to}`
 }
-const keeper = door(async () => (await invoke<string | null>('install_manager')) ?? null)
-export const managedBy = (): Promise<string | null> => keeper().catch(() => null)
+export const managedBy = async (): Promise<string | null> => (await thisApp().catch(() => null))?.manager ?? null
 const SYSTEM = new Set(['apt', 'dnf'])
 export const updatedBySystem = (manager: string | null) => manager !== null && SYSTEM.has(manager)
 export async function look(channel: Channel): Promise<string | null> {

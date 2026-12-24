@@ -12,7 +12,6 @@ vi.mock('../../platform/src/api', () => ({
   invoke: (command: string, args?: unknown) => {
     world.asked.push([command, args])
     if (command === world.fails) return Promise.reject(new Error('gone'))
-    if (command === 'install_manager') return Promise.resolve('apt')
     if (command === 'update_look') return Promise.resolve('1.4.0')
     if (command === 'update_install') return Promise.resolve(world.installed)
     if (command === 'system_update') {
@@ -28,12 +27,6 @@ beforeEach(async () => {
   Object.assign(world, { asked: [], fails: '', installed: true, notUpdated: null })
   vi.resetModules()
   updater = await import('./updater')
-})
-describe('where a package manager keeps the install', () => {
-  test('asks which manager once', async () => {
-    expect([await updater.managedBy(), await updater.managedBy()]).toEqual(['apt', 'apt'])
-    expect(names()).toEqual(['install_manager'])
-  })
 })
 describe('where the system updates the install', () => {
   test('is apt and dnf, and no other manager', () => {

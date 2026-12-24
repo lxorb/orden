@@ -25,6 +25,8 @@ mod shortcuts;
 mod siri;
 #[cfg(desktop)]
 mod spelling;
+#[cfg(desktop)]
+mod this_app;
 mod uris;
 #[cfg(desktop)]
 mod window_drag;
@@ -315,12 +317,9 @@ macro_rules! desktop_commands {
             orden_pty::terminal::picture::remote_image,
             orden_pty::terminal::picture::remote_shell,
             orden_system::updates::update_look,
-            orden_system::usage_held::usage_held,
             orden_system::system_update::system_update,
-            engine::sandbox::sandbox_blocked,
+            this_app::this_app,
             engine::sandbox::sandbox_allow,
-            orden_system::package_manager::install_manager,
-            orden_system::app_place::app_stuck,
             orden_system::app_place::move_to_applications,
             shortcuts::shortcuts_offered,
             shortcuts::open_shortcuts,

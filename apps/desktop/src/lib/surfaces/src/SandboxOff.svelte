@@ -1,13 +1,13 @@
 <script lang="ts">
-  import { invoke, keep, log } from '../../platform/src/api'
+  import { invoke, keep, log, thisApp } from '../../platform/src/api'
   import { SANDBOX_DISMISSED } from './api'
   import Notice from './Notice.svelte'
 
   let showing = $state(false)
   let asking = false
   const failed = (error: unknown) => log('error', `sandbox: ${String(error)}`)
-  void invoke<boolean>('sandbox_blocked')
-    .then((blocked) => (showing = blocked))
+  void thisApp()
+    .then((app) => (showing = app.sandboxBlocked))
     .catch(failed)
   function dismiss() {
     showing = false

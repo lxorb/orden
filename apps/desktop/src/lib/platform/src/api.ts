@@ -53,6 +53,7 @@ export type { KeyFor, KeyWith, StoredKey } from './keys'
 export const storedKinds = () => untilLoaded(() => import('./keys'))
 export * from './space-paths'
 export * from './space-relative'
+export { thisApp } from './this-app'
 export * from './stored'
 export {
   assetPath,
