@@ -93,7 +93,7 @@ export const exportSpace = async (
   root: string,
   name: string,
   metaOf: (path: string) => ItemMeta | null,
-  leftOut: (path: string) => boolean,
+  leftOut: (path: string, dir: boolean) => boolean,
   answer: DialogAnswer | undefined,
 ): Promise<string | null> =>
   __WEB_BACKEND__ ? (await import('./internal/export')).exportSpace(root, name, metaOf, leftOut, answer) : absent()

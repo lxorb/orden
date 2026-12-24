@@ -12,7 +12,6 @@ import {
   nameOf,
   type RootId,
   samePath,
-  VAULT_MARK,
 } from '../../../platform/src/api'
 import { invoke as crate } from '../../../crate/src/api'
 import { arrivingFrom, below, contents, folderBytes, freeIn, fromDisk, notRead, whole } from './bytes'
@@ -39,7 +38,7 @@ interface Told {
 }
 const quiet: Told = { progress: () => undefined, failed: () => undefined }
 const FAILED_SHOWN = 20000
-const VAULT = [VAULT_MARK, '.obsidian/app.json', '.obsidian/workspace.json', '.obsidian/core-plugins.json']
+const VAULT = ['.obsidian/app.json', '.obsidian/workspace.json', '.obsidian/core-plugins.json']
 const AT_ONCE = 500
 async function carry(from: string, into: InternalFolder, told: Told, known?: RootId | null): Promise<void> {
   const all = whole(await contents(from, VAULT))
@@ -155,7 +154,7 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
       into = await InternalFolder.open(folder, bytes, world)
     }
     const named = new Set((await into.list()).map((one) => one.entry.key))
-    const landed = await below(joinPath(folder, '.entries'), true).catch(() => ({ all: [] }))
+    const landed = await below(joinPath(folder, '.entries')).catch(() => ({ all: [] }))
     if ('all' in landed) for (const { path } of landed.all) if (!named.has(path)) await bytes.remove(path)
     const before = await rootIdentity(from)
     await carry(from, into, told)

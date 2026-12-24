@@ -7,6 +7,8 @@ describe('what an app or a system keeps for itself', () => {
     '.obsidian/plugins/dataview/main.js',
     'Old vault/.obsidian/graph.json',
     '.trash/Old.md',
+    '.orden/Notes/.index.0.json',
+    'Notes/.Plan.md.123-0.orden.tmp',
     '.Trash-1000/files/Old.md',
     '.git/HEAD',
     'Submodule/.git',

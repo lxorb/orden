@@ -1,4 +1,5 @@
 import { type Read, sentWas, type WroteOver } from '@orden/contracts'
+import { isHousekeeping } from '@orden/markdown/housekeeping'
 import { invoke } from '../../../crate/src/api'
 import { asRead, joinPath, mustRead } from '../../../platform/src/api'
 import { MOST_NOTE_BYTES } from '../web/commands'
@@ -31,21 +32,22 @@ interface Listed {
   unlisted?: boolean
   children?: Listed[]
 }
-interface Found {
+export interface Found {
   path: string
   dir: boolean
 }
 export type Below = { all: Found[] } | { some: Found[]; unread: string[] }
-export async function below(root: string, showHidden: boolean): Promise<Below> {
-  const options = { every: true, papers: true, showHidden }
+export const isTheirs = ({ path, dir }: Found): boolean => !isHousekeeping(dir ? `${path}/` : path)
+export async function below(root: string, wanted: (one: Found) => boolean = () => true): Promise<Below> {
+  const options = { every: true, papers: true, showHidden: true }
   const unread: string[] = []
   const base = root.replace(/\\/g, '/').replace(/\/+$/, '')
   const walk = (node: Listed): Found[] => {
     if (node.unlisted) unread.push(node.path)
-    return (node.children ?? []).flatMap((child) => [
-      { path: child.path.replace(/\\/g, '/').slice(base.length + 1), dir: child.is_dir },
-      ...walk(child),
-    ])
+    return (node.children ?? []).flatMap((child) => {
+      const one = { path: child.path.replace(/\\/g, '/').slice(base.length + 1), dir: child.is_dir }
+      return wanted(one) ? [one, ...walk(child)] : []
+    })
   }
   const found = walk(await invoke<Listed>('read_tree', { root, options }))
   return unread.length ? { some: found, unread } : { all: found }
@@ -56,9 +58,9 @@ export function whole(found: Below): Found[] {
   throw notRead(found.unread)
 }
 export async function contents(root: string, beside: readonly string[]): Promise<Below> {
-  const found = await below(root, false)
+  const found = await below(root, isTheirs)
   const out = 'all' in found ? found.all : found.some
-  for (const path of ['.Inbox.md', ...beside]) {
+  for (const path of beside) {
     if (await mustRead('file_stamp', { path: joinPath(root, path) }, invoke)) out.push({ path, dir: false })
   }
   return found
