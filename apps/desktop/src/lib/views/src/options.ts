@@ -30,9 +30,8 @@ export function valuesOf(rows: readonly Row[], property: string, most = 50): str
   }
   return seen
 }
-const TONES = ['1', '2', '3', '4', '5', '6']
 export const optionsFor = (values: readonly string[]): SelectOption[] =>
-  values.map((value, at) => ({ value, tone: TONES[at % TONES.length] ?? '1' }))
+  values.map((value, at) => ({ value, tone: String((at % 6) + 1) }))
 function replacedIn(base: Base, row: Row, property: string, from: string, to: string | null): RowChange | null {
   const key = bare(property)
   const value = held(row.note, key)

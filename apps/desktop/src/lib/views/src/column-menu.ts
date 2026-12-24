@@ -54,6 +54,7 @@ import {
   columnsOf,
   type Editor,
   editorOf,
+  formatKey,
   formatOf,
   isNoteProperty,
   knownProperties,
@@ -113,7 +114,6 @@ function currencyName(code: string): string {
     return code
   }
 }
-const keyOf = (column: string) => (column.startsWith('formula.') ? column.slice(8) : bare(column))
 function additions(kit: Kit, columns: readonly string[]): MenuEntry[] {
   const live = kit.live
   const base = live.base
@@ -235,12 +235,12 @@ export function columnMenu(kit: Kit, column: string, columns: readonly string[],
           label: 'None',
           icon: CircleOff,
           checked: format === undefined,
-          run: () => kit.changeBase(setProperty, keyOf(column), { format: undefined }),
+          run: () => kit.changeBase(setProperty, formatKey(column), { format: undefined }),
         },
         ...FORMATS.map((one) => ({
           ...(FORMAT_LOOKS[one] ?? { label: currencyName(one.replace('currency:', '')), icon: Coins }),
           checked: format === one,
-          run: () => kit.changeBase(setProperty, keyOf(column), { format: one }),
+          run: () => kit.changeBase(setProperty, formatKey(column), { format: one }),
         })),
       ]),
     formula !== undefined && {

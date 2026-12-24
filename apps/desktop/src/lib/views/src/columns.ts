@@ -122,12 +122,11 @@ function noteHolds(base: Base, key: string, rows: readonly Row[]): Holds | undef
     if (typeof value === 'boolean') return 'truth'
     if (typeof value === 'number') return 'number'
     if (isLinkValue(value)) link = true
-    else if (typeof value === 'string' || Array.isArray(value)) other = true
-    else if (typeof value === 'object' && 'kind' in value && value.kind === 'date') other = true
+    else if (typeof value === 'string' || Array.isArray(value) || ('kind' in value && value.kind === 'date'))
+      other = true
     else return undefined
   }
-  if (!link && !other) return undefined
-  return link && !other ? 'link' : 'other'
+  return other ? 'other' : link ? 'link' : undefined
 }
 export function holdsOf(base: Base, rows: readonly Row[]): HoldsOf {
   const known = new Map<string, Holds | undefined>()
@@ -300,10 +299,10 @@ export function knownProperties(base: Base, kinds: RowKinds, rows: readonly Row[
 }
 export const noteKeys = (base: Base | null, rows: readonly Row[]): string[] =>
   base ? knownProperties(base, 'notes', rows).filter(isNoteProperty).map(bare) : []
-export function formatOf(base: Base, property: string): string | undefined {
-  const key = property.startsWith('formula.') ? property.slice(8) : bare(property)
-  return base.orden.properties[key]?.format
-}
+export const formatKey = (property: string): string =>
+  property.startsWith('formula.') ? property.slice(8) : bare(property)
+export const formatOf = (base: Base, property: string): string | undefined =>
+  base.orden.properties[formatKey(property)]?.format
 function holdsLink(value: Value | undefined): boolean {
   if (Array.isArray(value)) return value.some(holdsLink)
   return isLinkValue(value)
