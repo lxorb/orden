@@ -109,19 +109,6 @@
     flex-direction: column;
     gap: 14px;
   }
-  .setup :global(.o-grid) {
-    width: 100%;
-    display: grid;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: var(--space-3);
-  }
-  .setup :global(.o-scroll) {
-    max-height: min(40vh, 330px);
-    overflow-y: auto;
-    padding: 4px 4px 28px;
-    margin: calc(-1 * var(--space-1));
-    mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
-  }
   .setup :global(.o-end) {
     margin-inline-start: auto;
     min-width: 74px;
@@ -182,8 +169,60 @@
     color: var(--text);
     text-align: start;
   }
-  .setup :global(button.o-row) {
+  .setup :global(button.o-row:not([role='radio'])) {
     cursor: pointer;
+  }
+  .setup :global(.o-card) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    border-radius: 16px;
+    border: 1.5px solid transparent;
+    cursor: pointer;
+    background: var(--card);
+    box-shadow:
+      var(--shadow-sm),
+      0 8px 24px rgb(16 24 40 / 0.08);
+    color: var(--text);
+    font-family: inherit;
+    font-weight: 500;
+    line-height: inherit;
+    transition:
+      border-color 0.25s var(--ease-out),
+      transform 0.25s var(--ease-out);
+  }
+  .setup :global(.o-card:hover) {
+    transform: translateY(-2px);
+  }
+  .setup :global(.o-card[aria-checked='true']) {
+    border-color: var(--accent);
+  }
+  .setup :global(.o-ring) {
+    border-radius: 50%;
+    border: 1.5px solid var(--line-strong);
+    display: grid;
+    place-items: center;
+  }
+  .setup :global([aria-checked='true'] .o-ring) {
+    background: var(--accent);
+    border-color: var(--accent);
+  }
+  .setup :global([aria-checked='true'] .o-ring::after) {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #fff;
+  }
+  .setup :global(.o-ico) {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+    display: grid;
+    place-items: center;
+    background: var(--surface-2);
+    flex: none;
   }
   .setup :global(.o-toggle) {
     width: 44px;
@@ -212,12 +251,6 @@
   }
   .setup :global([aria-checked='true'] > .o-toggle::after) {
     transform: translateX(18px);
-  }
-  @media (max-width: 640px) {
-    .setup :global(.o-grid) {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: var(--space-2);
-    }
   }
   @media (prefers-reduced-motion: reduce) {
     .setup :global(.pane-in) {

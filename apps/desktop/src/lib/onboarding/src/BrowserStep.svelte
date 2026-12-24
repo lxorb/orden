@@ -1,11 +1,11 @@
 <script lang="ts">
-  import { BROWSERS, type Preset, SETTING_NAMES } from './catalog'
+  import { type Browser, BROWSERS, type Preset, SETTING_NAMES } from './catalog'
   import { Picking } from './picking.svelte'
   import RequestRow from './RequestRow.svelte'
   import Screen from './Screen.svelte'
-  import SearchField from './SearchField.svelte'
   import { applyPreset, currentSettings, settingsBefore, settingsIn, setup } from './setup-state.svelte'
   import Tile from './Tile.svelte'
+  import Tiles from './Tiles.svelte'
 
   const TITLE = 'Which browser do you use now?'
   const CUSTOM = 'custom'
@@ -43,29 +43,9 @@
   }}
   quiet={{ label: 'Skip', onclick: () => leave(null, null) }}
 >
-  {#if !pick.others}
-    <div class="o-grid rise" role="radiogroup" aria-label={TITLE}>
-      {#each pick.main as one (one.id)}
-        <Tile {...one} checked={pick.id === one.id} onpick={pick.take} />
-      {/each}
-      <Tile name="Other" glyph={globe} onpick={() => pick.turn(true)} />
-    </div>
-  {:else}
-    <div class="o-pane pane-in">
-      <SearchField of={pick} label={TITLE} />
-      <div class="o-scroll">
-        <div class="o-grid" role="radiogroup" aria-label={TITLE}>
-          {#each pick.found as one (one.id)}
-            <Tile {...one} later={one.preset ? '' : 'Not yet'} checked={pick.id === one.id} onpick={pick.take} />
-          {/each}
-          {#if pick.asked}
-            <Tile {...pick.asked} later="Request" checked={pick.id === pick.asked.id} onpick={pick.take} />
-          {/if}
-          <Tile id={CUSTOM} name="Custom" glyph={sliders} checked={pick.id === CUSTOM} onpick={pick.take} />
-        </div>
-      </div>
-    </div>
-  {/if}
+  <Tiles {pick} label={TITLE} other={globe} known={(one: Browser) => one.preset !== null}>
+    <Tile id={CUSTOM} name="Custom" glyph={sliders} checked={pick.id === CUSTOM} onpick={pick.take} />
+  </Tiles>
 
   {#if pick.id === CUSTOM}
     <div class="o-list pane-in">
