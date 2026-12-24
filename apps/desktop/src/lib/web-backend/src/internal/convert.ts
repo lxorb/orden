@@ -135,6 +135,7 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
   if ((await keptFrom()).includes(from)) return false
   let into: InternalFolder | null = null
   let half: Half | null = null
+  const done = { converted: false }
   try {
     const seen = contents(from, VAULT).then(whole)
     if ((await seen.catch(() => null))?.every((one) => one.dir)) {
@@ -159,22 +160,25 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
     if ('all' in landed) for (const { path } of landed.all) if (!named.has(path)) await bytes.remove(path)
     const before = await rootIdentity(from)
     await carry(from, into, told)
-    const [filling, done] = [into, { converted: false }]
+    const filling = into
     await ws.holdingUnder(from, async () => {
       await carry(from, filling, quiet, before)
       filling.close()
-      half = null
       const root = await mountKept(folder, name, from)
+      done.converted = true
       ws.changeSpaces((all) => all.map((one) => (one.id === space.id ? { ...one, name, root } : one)))
       await ws.fileMoved(from, root, 'space')
       await crate('rehome_snapshots', { from, to: root }).catch(() => 0)
-      done.converted = true
     })
     if (!done.converted) return false
     ws.persist()
     await ws.loadTree()
     return true
   } catch (error) {
+    if (done.converted) {
+      log('error', `${space.name} was moved, and then: ${String(error)}`)
+      return true
+    }
     log('error', `${space.name} stays a folder: ${String(error)}`)
     const why = String(error)
       .replace(/\s+/g, ' ')
