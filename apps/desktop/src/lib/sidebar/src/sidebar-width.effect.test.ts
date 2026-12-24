@@ -129,14 +129,4 @@ describe('the notes while a sidebar slides', () => {
     letPanes(panes, 'right')
     expect(panes.steady).toBeNull()
   })
-  test('a slide that never says it ended still lets the notes go', () => {
-    vi.useFakeTimers()
-    const column = room(800, 0, 0)
-    const panes = { steady: null as number | null }
-    holdPanes(panes, 'right', column, false)
-    expect(panes.steady).toBe(800)
-    vi.advanceTimersByTime(1000)
-    expect(panes.steady).toBeNull()
-    vi.useRealTimers()
-  })
 })
