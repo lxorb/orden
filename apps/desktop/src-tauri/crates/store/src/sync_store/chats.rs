@@ -9,7 +9,7 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
-use super::store::{files_of, migrated_with, set_aside, Refused};
+use super::store::{files_of, migrated_with, set_aside, waits_for_disk, Refused};
 use orden_base::paths::{cannot, made};
 
 const MIGRATIONS: [&str; 1] = [include_str!("chats.sql")];
@@ -177,7 +177,7 @@ impl ChatStore {
         let conn = Connection::open(path)?;
         conn.busy_timeout(PATIENCE)?;
         conn.pragma_update(None, "journal_mode", "wal")?;
-        conn.pragma_update(None, "synchronous", "normal")?;
+        waits_for_disk(&conn, true)?;
         migrated_with(&conn, &MIGRATIONS)?;
         Ok(Self { conn })
     }
@@ -190,6 +190,16 @@ impl ChatStore {
         Ok(answers)
     }
     fn write(&mut self, changes: &[Change]) -> Result<(), Failed> {
+        let held_by_the_account = |one: &Change| {
+            matches!(
+                one,
+                Change::Chat { .. }
+                    | Change::Message { .. }
+                    | Change::Unmessage { .. }
+                    | Change::Forget { .. }
+            )
+        };
+        waits_for_disk(&self.conn, !changes.iter().all(held_by_the_account))?;
         let batch = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
         for change in changes {
             apply(&batch, change)?;
@@ -669,6 +679,28 @@ mod tests {
         assert_eq!(ask(&mut again, json!({ "t": "drafts" }))[0]["text"], json!("half a thought"));
         write(&mut again, json!([{ "t": "undraft", "chat": "c" }]));
         assert_eq!(ask(&mut again, json!({ "t": "drafts" })), json!([]));
+    }
+    #[test]
+    fn what_only_this_device_holds_waits_for_the_disk() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let mut store = opened(&dir.path().join("a.chats.db"));
+        let queued =
+            json!({ "t": "queue", "id": "e", "chat": "c", "event": "{}", "madeAt": 1, "tries": 0 });
+        for (change, waits) in [
+            (queued, 2),
+            (message("c", 1, "hello"), 1),
+            (json!({ "t": "draft", "chat": "c", "text": "half", "at": 5 }), 2),
+            (json!({ "t": "forget", "chat": "c" }), 1),
+            (json!({ "t": "unqueue", "id": "e" }), 2),
+        ] {
+            write(&mut store, json!([message("c", 2, "too"), change]));
+            let said = |pragma: &str| {
+                let value = store.conn.query_row(pragma, [], |row| row.get::<_, i64>(0));
+                value.expect("how it syncs")
+            };
+            assert_eq!(said("pragma synchronous"), waits, "{change}");
+            assert_eq!(said("pragma fullfsync"), 1);
+        }
     }
     #[test]
     fn a_mark_changes_a_waiting_row_and_never_brings_back_one_let_go() {

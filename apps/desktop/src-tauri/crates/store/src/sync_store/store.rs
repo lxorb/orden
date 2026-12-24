@@ -101,7 +101,7 @@ impl Store {
                 "the sync store could not keep a write-ahead log ({mode})"
             )));
         }
-        conn.pragma_update(None, "fullfsync", true)?;
+        waits_for_disk(&conn, true)?;
         let schema = migrated_with(&conn, &MIGRATIONS)?;
         let device = device(&conn, preferred)?;
         let was_clean = mark_clean(&conn, false)?;
@@ -327,7 +327,8 @@ fn device(conn: &Connection, preferred: Option<&str>) -> Result<String, Refused>
     conn.execute("insert into meta (key, value) values ('device', ?1)", [&made])?;
     Ok(made)
 }
-fn waits_for_disk(conn: &Connection, waits: bool) -> Result<(), rusqlite::Error> {
+pub fn waits_for_disk(conn: &Connection, waits: bool) -> Result<(), rusqlite::Error> {
+    conn.pragma_update(None, "fullfsync", true)?;
     conn.pragma_update(None, "synchronous", if waits { "full" } else { "normal" })
 }
 fn mark_clean(conn: &Connection, clean: bool) -> Result<bool, rusqlite::Error> {
