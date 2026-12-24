@@ -188,8 +188,9 @@ async function attempt(
   }
   const depth = (path: string) => path.split('/').length
   for (const stray of strays.filter((one) => one.dir).sort((a, b) => depth(a.path) - depth(b.path))) {
-    if (space.folderAt(stray.path) !== undefined || space.leavesOut(stray.path)) continue
-    await made(core, space, { path: stray.path, folder: true })
+    const own = idOf(stray.path)
+    if (space.folderAt(stray.path) !== undefined || (!own.id && space.leavesOut(stray.path))) continue
+    await made(core, space, { path: stray.path, folder: true, ...own })
   }
   const vacated = new Set<string>()
   const unknown = [...mine.filter((one) => one.dir), ...strays].flatMap((one) => (one.unlisted ? [one.path] : []))
