@@ -146,16 +146,20 @@ function blockedPost(sql: SqlStorage, post: Post, who: Who): 'settled' | 'invali
   if (takenBack(sql, post.message, who)) return 'settled'
   const placed = sql
     .exec<{ author: string; body: string }>(
-      "select author, body from events where message = ? and kind = 'post'",
+      "select author, body from events where (message = ? or id = ?) and kind = 'post'",
       post.message,
+      post.id,
     )
     .toArray()[0]
   if (placed) return placed.author === who && samePost(JSON.parse(placed.body) as Post, post) ? 'settled' : 'invalid'
   return heldByOther(sql, post.message, who) ? 'invalid' : null
 }
-export function placedEvent(sql: SqlStorage, id: string): Logged | null {
-  const row = sql.exec<EventRow>('select * from events where id = ?', id).toArray()[0]
-  return row ? loggedOf(row) : null
+export function placedEvent(sql: SqlStorage, event: Event, who: Who): Logged | null {
+  const row = sql.exec<EventRow>('select * from events where id = ?', event.id).toArray()[0]
+  if (!row) return null
+  const had = loggedOf(row)
+  if (had.kind !== 'post' || event.kind !== 'post') return had
+  return had.author === who && samePost(had, event) ? had : null
 }
 export function place(
   sql: SqlStorage,

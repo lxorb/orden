@@ -564,9 +564,11 @@ describe('chats', () => {
       const later = postOf('old words')
       await send('writer', chat, heldUntil(260_000, later))
       await fireAt(260_000, chat)
-      const rewritten = postOf('new words', { message: later.message })
-      expect(await sent('writer', chat, heldUntil(900_000, rewritten))).toMatchObject({ refused: 'invalid' })
-      expect(await sent('writer', chat, rewritten)).toMatchObject({ refused: 'invalid' })
+      for (const rewritten of [postOf('new words', { message: later.message }), { ...later, body: 'new words' }]) {
+        expect(await sent('writer', chat, heldUntil(900_000, rewritten))).toMatchObject({ refused: 'invalid' })
+        expect(await sent('writer', chat, rewritten)).toMatchObject({ refused: 'invalid' })
+      }
+      expect(await sent('writer', chat, { ...later, mentions: ['everyone'] })).toMatchObject({ seq: 1 })
       expect(await sent('writer', chat, { ...later, id: id() })).toMatchObject(settled)
       expect((await messages(chat)).map((one) => one.body)).toEqual(['old words'])
       expect(await scheduled(chat)).toEqual([])
