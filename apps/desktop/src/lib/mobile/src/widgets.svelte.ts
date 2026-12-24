@@ -1,3 +1,4 @@
+import { untilLoaded } from '@orden/contracts'
 import { shownWords } from '@orden/markdown/escapes'
 import { shownName, insideSpace, afterQuiet, telling } from '../../platform/src/api'
 import { todos } from '../../tasks-model/src/api'
@@ -41,7 +42,7 @@ export function watchWidgets(): () => void {
   let today = $state.raw<TodayRow[]>([])
   const read = async () => {
     if (__ORDEN_APP__ !== 'orden') return
-    const { listed } = await import('../../tasks-model/src/api')
+    const { listed } = await untilLoaded(() => import('../../tasks-model/src/api'))
     const { tasks } = await listed()
     today = todayRows(tasks)
   }

@@ -341,9 +341,13 @@ describe('work behind a piece that did not arrive', () => {
   test('is the last thing pressed when Retry is pressed', async () => {
     const { reloading, pressLoaded, did, lost, works } = await offline()
     const { load, arrives } = lost()
-    for (const name of ['first', 'second']) void pressLoaded(load).then(works(name))
+    const { busy } = await import('./busy.svelte')
+    busy.start('Exporting', () => pressLoaded(load).then(works('first')), 'export')
     await after(HANDS_OFF)
-    expect(reloading.shown).toBe(true)
+    expect(busy.active).toBe(true)
+    void pressLoaded(load).then(works('second'))
+    await after(HANDS_OFF)
+    expect([busy.active, busy.trouble, reloading.shown]).toEqual([false, null, true])
     arrives()
     reloading.again()
     await after(HANDS_OFF)
@@ -352,10 +356,11 @@ describe('work behind a piece that did not arrive', () => {
   test('is not asked about any more once the person pressed again and it worked', async () => {
     const { reloading, pressLoaded, did, lost, works } = await offline()
     const { load, arrives } = lost()
-    void pressLoaded(load).then(works('first'))
+    const first = pressLoaded(load).then(works('first'))
     await after(HANDS_OFF)
     arrives()
     void pressLoaded(load).then(works('second'))
+    await expect(first).rejects.toThrow('pressed')
     await after(HANDS_OFF)
     reloading.again()
     await after(HANDS_OFF)
@@ -378,6 +383,18 @@ describe('work behind a piece that did not arrive', () => {
     reloading.again()
     await after(HANDS_OFF)
     expect([did, reloading.shown]).toEqual([['older', 'newer'], false])
+  })
+  test('lets go of what it holds when the piece went with a newer build, so the page can load again', async () => {
+    const { reloading, pressLoaded, untilLoaded, did, lost, works } = await offline(() =>
+      Promise.resolve(new Response(page('/assets/index-new.js'))),
+    )
+    const { busy } = await import('./busy.svelte')
+    reloading.watch(() => Promise.resolve(!busy.active))
+    busy.start('Exporting', () => pressLoaded(lost().load).then(works('exported')))
+    busy.start('Closing', () => untilLoaded(lost().load).then(works('closed')))
+    await after(HANDS_OFF * 2)
+    expect([did, busy.active]).toEqual([[], false])
+    expect(reload).toHaveBeenCalled()
   })
   test('fails at once and once when the piece is there and the work itself fails', async () => {
     const { untilLoaded } = await offline()

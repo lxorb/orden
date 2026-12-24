@@ -8,9 +8,9 @@ export const baseMounting = () => import('./mount')
 export const rowsCopied = () => import('./running')
 const todosEntry = () => import('./todos-entry')
 export const createDatabase: typeof import('./new-database').createDatabase = (...args) =>
-  import('./new-database').then((one) => one.createDatabase(...args))
+  pressLoaded(() => import('./new-database')).then((one) => one.createDatabase(...args))
 export const pickTemplate: typeof import('./templates').pickTemplate = () =>
-  import('./templates').then((one) => one.pickTemplate())
+  pressLoaded(() => import('./templates')).then((one) => one.pickTemplate())
 export const viewCommands = {
   'views.new-database': () => void createDatabase(),
   'views.pick-template': () => void pickTemplate(),

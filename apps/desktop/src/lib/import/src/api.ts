@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 export { converted } from './convert'
 export { folderNameFor, onMac } from './folder-name'
 export { dayOf, noteText } from './meta'
@@ -16,14 +17,14 @@ export const loadImportSheet = () => import('./ImportSheet.svelte')
 export const loadImportTab = () => import('./ImportTab.svelte')
 export const loadImportMark = () => import('./ImportMark.svelte')
 async function showImport() {
-  const { importing } = await importingStore()
+  const { importing } = await pressLoaded(importingStore)
   importing.show()
 }
 async function convertSyntax() {
-  await (await import('./convert-syntax')).convertSyntax()
+  await (await pressLoaded(() => import('./convert-syntax'))).convertSyntax()
 }
 async function migrate(from: 'obsidian' | 'files' | 'zen') {
-  const { migrating } = await migratingStore()
+  const { migrating } = await pressLoaded(migratingStore)
   await migrating[from]()
 }
 export const importCommands = {

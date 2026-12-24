@@ -77,8 +77,7 @@ providePort('voice', {
 })
 if (__ORDEN_APP__ === 'orden') {
   async function unlending(tab: string) {
-    const { webLending } = await import('./web-tab/src/api')
-    ;(await webLending()).unlend(tab)
+    ;(await untilLoaded(() => import('./web-tab/src/api').then((one) => one.webLending()))).unlend(tab)
   }
   providePort('web.lending', {
     lend: async (tab, as) => {

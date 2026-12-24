@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untilLoaded } from '@orden/contracts'
   import { segmented } from '../../ui-kit/src/api'
   import { untrack } from 'svelte'
   import Eye from 'lucide/dist/esm/icons/eye.mjs'
@@ -38,7 +39,7 @@
   const group = $derived(chosen ?? (own !== '' ? own : (groups[0] ?? '')))
   const list = $derived(openCode && group ? listed.filter((one) => prefixOf(one.id) === group) : listed)
   async function nameGroups() {
-    const { opencode } = await import('../../opencode-client/src/api')
+    const { opencode } = await untilLoaded(() => import('../../opencode-client/src/api'))
     const given = await opencode.providers().catch(() => null)
     if (given) named = Object.fromEntries(given.all.map((one) => [one.id, one.name]))
   }

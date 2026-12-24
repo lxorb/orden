@@ -1,5 +1,5 @@
 import { door } from '@orden/markdown/door'
-import { askSheet, unawaited } from '@orden/contracts'
+import { askSheet, unawaited, pressLoaded } from '@orden/contracts'
 import { documentOf, type EditorView, type SharedDoc, type Text } from '@orden/editor'
 import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -168,7 +168,17 @@ class Quick {
     const context = thread ? null : this.context
     if (!thread) this.context = null
     this.loading = true
-    const chat = await chatStore().finally(() => (this.loading = false))
+    const back = () => {
+      this.question = [question, this.question].filter((one) => one.trim()).join('\n\n')
+      this.texts = [...texts, ...this.texts]
+      if (!thread) this.context = context
+    }
+    const chat = await pressLoaded(chatStore)
+      .catch((error: unknown) => {
+        if (session === this.session) back()
+        throw error
+      })
+      .finally(() => (this.loading = false))
     this.chat = chat
     const here = session === this.session
     let asked: Thread
@@ -195,12 +205,10 @@ class Quick {
       return
     }
     this.failed = end.error
-    this.question = [question, this.question].filter((one) => one.trim()).join('\n\n')
-    this.texts = [...texts, ...this.texts]
+    back()
     if (thread) return
     chat.unwatch(asked)
     this.thread = null
-    this.context = context
   }
   async continueInPanel() {
     const thread = this.thread

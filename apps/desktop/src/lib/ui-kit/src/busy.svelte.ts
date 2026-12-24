@@ -1,4 +1,5 @@
 import { whenQuiet } from '../../platform/src/api'
+import { DROPPED } from './reloading.svelte'
 
 const TROUBLE_SHOWN = 5000
 class Busy {
@@ -58,8 +59,10 @@ class Busy {
     return this.run(label, work)
       .then(() => null)
       .catch((error: unknown) => {
-        console.error(error)
-        this.failed(`${label}: ${error instanceof Error ? error.message : String(error)}`)
+        if (error !== DROPPED) {
+          console.error(error)
+          this.failed(`${label}: ${error instanceof Error ? error.message : String(error)}`)
+        }
         return error instanceof Error ? error : new Error(String(error))
       })
       .finally(() => {

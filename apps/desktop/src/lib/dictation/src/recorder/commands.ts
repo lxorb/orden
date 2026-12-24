@@ -51,7 +51,7 @@ async function transcribeEmbed(view: EditorView, at: number) {
   const target = recordingAt(view, at)
   const note = workspace.active?.note
   if (!target || !note) return
-  const { transcribeInto } = await import('./transcribing')
+  const { transcribeInto } = await pressLoaded(() => import('./transcribing'))
   await workspace.whileHeld(note, () => transcribeInto(view, at, target))
 }
 export function transcribeRows(spot?: object): CommandExtension[] {

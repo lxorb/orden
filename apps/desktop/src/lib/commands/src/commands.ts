@@ -94,7 +94,7 @@ export function accountCommands(): Command[] {
 const opened = async (path: 'custom_css_path' | 'snippets_path') => workspace.open(await invoke<string>(path))
 async function revealed(dir: 'log_dir' | 'theme_dir') {
   const path = await invoke<string>(dir)
-  const { reveal } = await import('../../files-out/src/api')
+  const { reveal } = await pressLoaded(() => import('../../files-out/src/api'))
   await reveal(path)
 }
 function importCommands(): Command[] {
@@ -216,7 +216,8 @@ function moveCommand(): Command[] {
     const into = await prompt.find({ title: 'Move to', options: targets })
     if (!into) return
     const space = workspace.spaces.find((one) => samePath(one.root, into))
-    if (space && space.id !== workspace.activeSpaceId) await (await tabToSpace()).toSpace([note.id], space.id)
+    if (space && space.id !== workspace.activeSpaceId)
+      await (await pressLoaded(tabToSpace)).toSpace([note.id], space.id)
     else await workspace.moveMany([path], into)
   }
   return [act('move-note', 'Move this note', () => void moved())]
@@ -295,7 +296,7 @@ function lookCommands(view?: EditorView): Command[] {
     act(id, label, () => modes.step(key, by, view))
   const turnFrame = async () => {
     const restart = await modes.setFrame(modes.frame === 'system' ? 'orden' : 'system')
-    if (restart) (await import('../../settings/src/api')).settings.show('appearance')
+    if (restart) (await pressLoaded(() => import('../../settings/src/api'))).settings.show('appearance')
   }
   return [
     toggled('reading', 'app.reading', 'Leave reading'),

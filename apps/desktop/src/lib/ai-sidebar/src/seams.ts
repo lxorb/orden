@@ -1,8 +1,9 @@
+import { untilLoaded } from '@orden/contracts'
 import { chatCommands } from '../../ai-chat/src/api'
 import type { Panel, PanelCommand } from './chat-parts'
 
 export async function commandsFor(panel: Panel): Promise<readonly PanelCommand[]> {
-  return (await chatCommands()).commands(panel)
+  return (await untilLoaded(chatCommands)).commands(panel)
 }
 const bare = (word: string) => word.toLowerCase().replace(/-/g, '')
 export function matching(rows: readonly PanelCommand[], typed: string): PanelCommand[] {

@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import { handOutDownloads, handsOut, isDesktop } from '../../platform/src/api'
 
 export interface Press {
@@ -44,9 +45,10 @@ export const giveOut = (
   handed: Blob | (() => Promise<Blob>),
   from: Origin = {},
   key: string = name,
-): Promise<string | null> => import('./give-out').then((one) => one.giveOut(name, handed, from, key))
+): Promise<string | null> => pressLoaded(() => import('./give-out')).then((one) => one.giveOut(name, handed, from, key))
 export const chooseSaveTarget = (
   file: string,
   filters?: { name: string; extensions: string[] }[],
-): Promise<string | null> => import('./give-out').then((one) => one.chooseSaveTarget(file, filters))
-export const savedTo = (target: string): Promise<void> => import('./give-out').then((one) => one.savedTo(target))
+): Promise<string | null> => pressLoaded(() => import('./give-out')).then((one) => one.chooseSaveTarget(file, filters))
+export const savedTo = (target: string): Promise<void> =>
+  pressLoaded(() => import('./give-out')).then((one) => one.savedTo(target))

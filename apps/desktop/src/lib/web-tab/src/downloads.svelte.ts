@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import { downloadStarted } from '../../downloads/src/api'
 import { invoke, isRecord, isString, opensFromOutside } from '../../platform/src/api'
 
@@ -77,11 +78,11 @@ class Downloads {
       return
     }
     if (!inOrden) return
-    const { showPdfs } = await (await import('../../pdf/src/api')).handed()
+    const { showPdfs } = await pressLoaded(() => import('../../pdf/src/api').then((one) => one.handed()))
     await showPdfs([one.path])
   }
   async show(one: Download): Promise<void> {
-    const { reveal } = await import('../../files-out/src/api')
+    const { reveal } = await pressLoaded(() => import('../../files-out/src/api'))
     await reveal(one.path)
   }
   async cancel(id: number): Promise<void> {

@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import { type Base, pressed, readButtons, type Row } from '@orden/bases'
 import { openOutside } from '../../workspace/src/api'
 import { writeRow } from './act'
@@ -9,7 +10,9 @@ export async function pressButton(base: Base, name: string, row: Row): Promise<v
   const press = pressed(button, { title: row.file.basename, ...clockHere() })
   await writeRow(row, { note: press.set })
   if (press.command !== undefined) {
-    const { runCommand } = await (await import('../../automation/src/api')).automationActs()
+    const { runCommand } = await pressLoaded(() =>
+      import('../../automation/src/api').then((one) => one.automationActs()),
+    )
     try {
       await runCommand({ id: press.command }, 'link')
     } catch {

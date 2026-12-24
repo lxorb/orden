@@ -1,5 +1,5 @@
 import type { TypedTodo } from '@orden/bases/language'
-import { type Result, sayNotice } from '@orden/contracts'
+import { type Result, sayNotice, pressLoaded } from '@orden/contracts'
 import {
   fittedDescription,
   occurrenceOf,
@@ -101,5 +101,8 @@ export async function linkNotes(todo: Todo, names: readonly string[]): Promise<v
 export const distinct = (listed: readonly Todo[]): Todo[] => [...new Map(listed.map((one) => [one.id, one])).values()]
 export async function doWithAi(todo: Todo, space: string | null): Promise<boolean> {
   if (!__AI__ || __ORDEN_APP__ !== 'orden') return false
-  return (await (await import('../../ai-chat/src/api')).todoWithAi()).doWithAi(todo, space ?? '')
+  return (await pressLoaded(() => import('../../ai-chat/src/api').then((one) => one.todoWithAi()))).doWithAi(
+    todo,
+    space ?? '',
+  )
 }

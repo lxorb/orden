@@ -1,3 +1,4 @@
+import { untilLoaded } from '@orden/contracts'
 import { writing } from '../../parting/src/api'
 import { termOf } from '@orden/online/term'
 import { isOnlineTab } from '../../online-terms/src/api'
@@ -46,7 +47,7 @@ function unkeptOnline(closing: readonly Tab[], every: readonly Tab[]): Tab[] {
 }
 async function endSessions(tabs: readonly Tab[]): Promise<void> {
   if (!tabs.length) return
-  const { endSession } = await import('./online/calls')
+  const { endSession } = await untilLoaded(() => import('./online/calls'))
   const sessions = tabs.flatMap((tab) => termOf(tab.doc)?.session ?? [])
   await Promise.all(sessions.map((one) => endSession(one).catch(() => undefined)))
 }

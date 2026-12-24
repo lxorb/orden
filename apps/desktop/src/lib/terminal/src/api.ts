@@ -39,17 +39,17 @@ export const renameTerminal = async (...args: Parameters<typeof Rename.renameTer
 export const scrollbackOf = async (...args: Parameters<typeof Previews.scrollbackOf>) =>
   (await previews()).scrollbackOf(...args)
 export const openOnline = async (...args: Parameters<typeof OnlineOpen.openOnline>) =>
-  (await onlineOpening()).openOnline(...args)
+  (await pressLoaded(onlineOpening)).openOnline(...args)
 export const madeOnline = async (...args: Parameters<typeof OnlineOpen.madeOnline>) =>
-  (await onlineOpening()).madeOnline(...args)
+  (await pressLoaded(onlineOpening)).madeOnline(...args)
 export const openTerm = async (...args: Parameters<typeof OnlineOpen.openTerm>) =>
-  (await onlineOpening()).openTerm(...args)
+  (await pressLoaded(onlineOpening)).openTerm(...args)
 export const openRemote = async (...args: Parameters<typeof RemoteOpen.openRemote>) =>
-  (await remoteOpening()).openRemote(...args)
+  (await pressLoaded(remoteOpening)).openRemote(...args)
 export const openAll = async (...args: Parameters<typeof RemoteOpen.openAll>) =>
-  (await remoteOpening()).openAll(...args)
+  (await pressLoaded(remoteOpening)).openAll(...args)
 export const connectTo = async (...args: Parameters<typeof RemoteOpen.connectTo>) =>
-  (await remoteOpening()).connectTo(...args)
+  (await pressLoaded(remoteOpening)).connectTo(...args)
 export const terminalGoing = () => import('./sessions.svelte').then((one) => one.goTo)
 export const terminalAgent = () => import('./agent/verbs')
 export const terminalTabKind = () => import('./tab-kind').then((one) => one.terminalTabKind)
@@ -57,11 +57,11 @@ export const loadTerminalTab = () => import('./TerminalTab.svelte')
 export const loadTerminalMark = () => import('./TerminalMark.svelte')
 export const loadHostPicker = () => import('./remote/HostPicker.svelte')
 async function pickHost() {
-  const { hostPicker } = await hostPicking()
+  const { hostPicker } = await pressLoaded(hostPicking)
   hostPicker.toggle()
 }
 async function machineTo(on: boolean) {
-  const { machine } = await onlineMachine()
+  const { machine } = await pressLoaded(onlineMachine)
   const refused = await machine.startStop(on)
   const why = refused && refusalWords(refused)
   if (why) notify('Online terminal', why, 'online-machine')

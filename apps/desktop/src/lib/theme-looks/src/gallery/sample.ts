@@ -1,3 +1,4 @@
+import { untilLoaded } from '@orden/contracts'
 import type { Palette, StoreTheme } from './registry'
 import { scan, tokensOn } from './css'
 
@@ -13,7 +14,7 @@ export function rescoped(css: string, surface = SURFACE): string {
     .join('\n')
 }
 export async function miniatureCss(): Promise<string> {
-  const { proseCss, tokensCss } = await import('@orden/themes/raw')
+  const { proseCss, tokensCss } = await untilLoaded(() => import('@orden/themes/raw'))
   return `${tokensOn(`.${FRAME}`, tokensCss)}
 
 ${rescoped(proseCss)}

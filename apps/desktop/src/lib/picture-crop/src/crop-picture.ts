@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import { mount, unmount } from 'svelte'
 import { isKeptPicture, isRemote } from '../../platform/src/api'
 import { unlocks } from '../../protect/src/api'
@@ -18,7 +19,7 @@ export async function cropPicture(
     notePath,
     place,
   }
-  const { default: CropPicture } = await import('./CropPicture.svelte')
+  const { default: CropPicture } = await pressLoaded(() => import('./CropPicture.svelte'))
   if (until.aborted) return
   let shown: ReturnType<typeof mount> | null = null
   const onclose = () => {

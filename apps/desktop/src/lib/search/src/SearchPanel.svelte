@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untilLoaded } from '@orden/contracts'
+  import { untilLoaded, pressLoaded } from '@orden/contracts'
   import type { Entry } from '@orden/contracts'
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
@@ -131,7 +131,7 @@
     event.preventDefault()
     event.stopPropagation()
     const words = taskWordsOf(hit)
-    const hash = words === null ? undefined : (await import('@orden/bases')).taskHash(words)
+    const hash = words === null ? undefined : (await pressLoaded(() => import('@orden/bases'))).taskHash(words)
     if (await workspace.toggleTaskAt(hit.path, hit.line, hash)) search.ask(search.text)
   }
   async function openHit(hit: Hit, press: MouseEvent) {
