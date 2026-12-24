@@ -126,6 +126,7 @@ export class Core {
   readonly touched = new Unsent()
   readonly stampWaiting = new Map<string, { mtime: number; size: number }>()
   readonly unreadFor = new Map<string, number>()
+  readonly toldToStay = new Set<string>()
   readonly unfolded = new Set<string>()
   readonly refusedBytes = new Map<string, Refusal>()
   readonly events: Partial<CoreEvents> = {}

@@ -36,6 +36,11 @@ export function trouble(core: Core, words: string): void {
 export function readOnlyMoved(core: Core, path: string): void {
   trouble(core, `You can only read this space, so your change to ${shownPath(path)} went to Recently deleted`)
 }
+export function staysHere(core: Core, entry: EntryRow | undefined): void {
+  if (!entry || entry.kind === 'folder' || core.toldToStay.has(entry.id)) return
+  core.toldToStay.add(entry.id)
+  trouble(core, `You can only read this space, so ${shownName(entry.name)} stays on this device`)
+}
 export function readRefused(core: Core, entry: EntryRow): void {
   const times = (core.unreadFor.get(entry.id) ?? 0) + 1
   core.unreadFor.set(entry.id, times)

@@ -27,7 +27,7 @@ import type { Doc } from './docs'
 import { HeldList, type Names } from './held'
 import { holdsDocument } from './kinds'
 import { holderOf } from '@orden/markdown/pages'
-import { claimed, restNoLonger, waitsForBytes } from './files'
+import { claimed, restNoLonger, waitsForBytes, waitsForRight } from './files'
 import { foldedOut, foldIn, hashWritten, type Landing, landing } from './ingest'
 import { away, awayUnder, type LettingGo, trim, used } from './keeping'
 import { isLocal, localPass } from './local'
@@ -118,9 +118,10 @@ export class Engine implements AskedEngine {
   waiting(spaceId: string): boolean {
     const space = this.core.spaces.get(spaceId)
     if (!space) return false
-    if (space.outbox.some((one) => !waitsForBytes(this.core, space, one))) return true
+    if (space.outbox.some((one) => !waitsForBytes(this.core, space, one) && !waitsForRight(space, one))) return true
     for (const entry of space.entries.values()) {
-      if (this.core.hasPending(entry.id) && !this.core.isHeld(entry.id) && !resting(this.core, entry.id)) return true
+      if (entry.seq === null || this.core.isHeld(entry.id) || resting(this.core, entry.id)) continue
+      if (this.core.hasPending(entry.id)) return true
     }
     return false
   }

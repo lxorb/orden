@@ -4,6 +4,7 @@ import {
   holdUnread,
   goes,
   lostBytes,
+  madeBy,
   type Making,
   nextOps,
   recoverLost,
@@ -50,7 +51,7 @@ import { deleted, dropUnmade, makes, type Ready, readied, unstackedNames } from 
 import { wordsThere } from './early'
 import { type Outboxed, settle, type SpaceState } from './places'
 import { keptHere } from './keeping'
-import { notWritten, project, setAside, trouble } from './project'
+import { notWritten, project, setAside, staysHere, trouble } from './project'
 import { type OpRecord, withBase } from './records'
 import { isOwnFile as carriedOwn, withBlocksOf as withTasksOf } from '@orden/sync-core'
 import { keepLosers, rejoin } from './rejoin'
@@ -137,7 +138,7 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
   for (let round = 0; round < 1000; round += 1) {
     if (!(await bringMade(core, space, alive, room, making))) return false
     await holdUnread(core, space, making)
-    if (!space.outbox.some((one) => goes(one, making))) return true
+    if (!space.outbox.some((one) => goes(space, one, making))) return true
     const waiting = space.outbox.filter((one) => one.record.t === 'op' && !one.record.sent)
     const folded = fitted(
       space,
@@ -226,6 +227,12 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
         again(one, { t: 'op', op: { ...op, op: core.nextId('o'), seen: space.row.cursor } })
         making.held.add(op.id)
         room.unanswered.set(op.id, hash)
+        continue
+      }
+      if ('refused' in result && result.refused === 'role' && madeBy(op)) {
+        again(one, { t: 'op', op: { ...op, op: core.nextId('o') } })
+        making.held.add(op.id)
+        staysHere(core, space.entries.get(op.id))
         continue
       }
       if ('refused' in result && result.refused === 'edited' && op.t === 'delete' && op.seen < one.row.seen) {
@@ -408,12 +415,7 @@ export function refused(core: Core, space: SpaceState, op: Op, why: string, read
     return
   }
   if (why === 'gone' && carried(op) && remaking(space, op.id)) again({ ...op, op: core.nextId('o') })
-  else if ((op.t === 'create' || op.t === 'mkdir') && why === 'role') {
-    const name = space.entries.get(op.id)?.name
-    if (op.t === 'create' && name)
-      trouble(core, `You can only read this space, so ${shownName(name)} stays on this device`)
-    core.drop(space, op.id)
-  } else if (why === 'gone' && makesAnew(op)) madeAnew(core, space, op, ready)
+  else if (why === 'gone' && makesAnew(op)) madeAnew(core, space, op, ready)
   else if (why === 'gone' && op.t === 'create') {
     again({ ...op, op: core.nextId('o'), parent: null, seen: space.row.cursor })
   }
