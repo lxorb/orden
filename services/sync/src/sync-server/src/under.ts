@@ -21,6 +21,10 @@ export const under = (space: string, item: string, note: string): string =>
   `(${item} = ${note} or exists (
      select 1 from notes under_root join notes under_note on under_note.id = ${note}
       where under_root.id = ${item} and under_root.space_id = ${space} and ${beneath(sharesAlone('under_note'))}))`
+export const UNTIL_THE_NEXT_APP_RELEASE = { wholeSpaceGuestsFromBefore: Date.parse('2027-02-01') }
+export const guestIsIn = (g: string): string =>
+  `(${g}.joined_at is not null
+    and (${g}.item <> '' or ${g}.created_at < ${String(UNTIL_THE_NEXT_APP_RELEASE.wholeSpaceGuestsFromBefore)}))`
 const heldItems = (guest: boolean, holder: string, space: string, note: string, held: string): string =>
   `${guest ? 'guest_members' : 'space_members'} held_share
        join notes under_root on under_root.id = held_share.item and under_root.space_id = held_share.space_id
@@ -29,11 +33,14 @@ const heldItems = (guest: boolean, holder: string, space: string, note: string, 
         and ${guest ? `held_share.guest_id = ${holder} and held_share.joined_at is not null` : `held_share.email = ${holder}`}
         and ${held}`
 const ITSELF_OR_BENEATH = `(under_root.id = under_note.id or ${beneath(sharesAlone('under_note'))})`
+const wholeSpace = (guest: string, space: string): string =>
+  `union all select whole.rowid, whole.role = 'write', 1 from guest_members whole
+    where whole.space_id = ${space} and whole.guest_id = ${guest} and whole.item = '' and ${guestIsIn('whole')}`
 export const heldUnder = (alias: string, guest: boolean, holder: string, space: string, note: string): string =>
-  `${alias}.rowid = (
-     select held_share.rowid
+  `${alias}.rowid = (select at from (
+     select held_share.rowid as at, held_share.role = 'write' as writes, 0 as whole
        from ${heldItems(guest, holder, space, note, ITSELF_OR_BENEATH)}
-      order by held_share.role = 'write' desc limit 1)`
+     ${guest ? wholeSpace(holder, space) : ''}) order by writes desc, whole desc limit 1)`
 export const writesUnder = (user: string, space: string, note: string): string => {
   const email = `(select email from users where id = ${user})`
   return `exists (select 1 from ${heldItems(false, email, space, note, `held_share.role = 'write' and ${ITSELF_OR_BENEATH}`)})`

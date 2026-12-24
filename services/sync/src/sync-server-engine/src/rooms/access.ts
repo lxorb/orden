@@ -9,7 +9,8 @@ reached as (
               when 'write' in (coalesce(ms.role, ''), coalesce(mi.role, ''), coalesce(gi.role, '')) then 'write'
               when ms.role is not null or mi.role is not null or gi.role is not null then 'read'
               end as role,
-         case when sp.user_id = me.user_id or ms.role = 'write' then 1 else 0 end as whole
+         case when sp.user_id = me.user_id or ms.role = 'write' or (gi.item = '' and gi.role = 'write')
+              then 1 else 0 end as whole
     from me
     join notes n on n.id = ?3
     join spaces sp on sp.id = n.space_id

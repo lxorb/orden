@@ -3,6 +3,7 @@ import {
   call,
   invitation,
   mail,
+  PAST_GUEST_SINCE,
   type Reply,
   signIn,
   testEnv,
@@ -70,9 +71,9 @@ const guests = () => env.db.prepare('select id from guests').all().length
 const guestRow = (guest: string, item: string, role: Given) =>
   env.db
     .prepare(
-      'insert into guest_members (space_id, guest_id, item, role, joined_at, created_at) values (?, ?, ?, ?, 1, 1)',
+      'insert into guest_members (space_id, guest_id, item, role, joined_at, created_at) values (?, ?, ?, ?, 1, ?)',
     )
-    .run(space, guest, item, role)
+    .run(space, guest, item, role, PAST_GUEST_SINCE)
 async function walkedIn(link: string, email: string, guest?: string) {
   let asked: Reply | undefined
   const sent = await mail(async () => {

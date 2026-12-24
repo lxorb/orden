@@ -81,6 +81,7 @@ export { ITEM_HEADER, OPEN_HEADER, openAnswer, openIn, PUSHER_HEADER, sweepOpene
 export { LONGEST_PATH, staysInside } from './paths'
 export {
   folderOf,
+  guestIsIn,
   heldUnder,
   holdsFile,
   inFolderOf,

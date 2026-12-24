@@ -1,11 +1,12 @@
 import type { Context } from 'hono'
 import { note } from '../failed'
 import type { Env } from '../types'
+import { guestIsIn } from '../under'
 import { tellHubs } from './reach'
 
 const REACHING = `select user_id as id from spaces where id = ?1
   union select u.id from space_members m join users u on u.email = m.email where m.space_id = ?1
-  union select guest_id from guest_members where space_id = ?1 and item <> '' and joined_at is not null`
+  union select g.guest_id from guest_members g where g.space_id = ?1 and ${guestIsIn('g')}`
 type Later = Pick<ExecutionContext, 'waitUntil'>
 export function pokeSpace(env: Env, later: Later, spaceId: string, seq: number, from?: string): Promise<void> {
   if (env.HUB) later.waitUntil(poking(env, spaceId, seq, from ?? ''))
