@@ -1,6 +1,6 @@
 import { WriteRefused } from '@orden/contracts'
 import { stands } from './invariant'
-import { toldRefused } from './log'
+import { log, toldRefused } from './log'
 
 export async function asked<T>(run: () => Promise<T>): Promise<T | null> {
   try {
@@ -12,5 +12,17 @@ export async function asked<T>(run: () => Promise<T>): Promise<T | null> {
 }
 export function quietly(error: unknown): undefined {
   stands(!(error instanceof WriteRefused && error.why === 'unclear'), 'a write names its place plainly')
-  return undefined
+  log('warn', `went on without it: ${kindOf(error)}`)
+}
+function kindOf(error: unknown): string {
+  if (!(error instanceof Error)) return 'an answer of the app itself'
+  const at = /[\w-]+\.js:\d+:\d+/.exec(error.stack?.replace(error.message, '') ?? '')
+  return [error.name, ...(at ?? [])].join(' at ')
+}
+export function tried<T>(read: () => T, ..._later: T extends PromiseLike<unknown> ? [never] : []): T | null {
+  try {
+    return read()
+  } catch {
+    return null
+  }
 }
