@@ -6,11 +6,21 @@ import type { Core } from './core'
 import { type Doc, MINE } from './docs'
 import { holdsDocument, type Shape, shapeOf, turn, unixLines } from './kinds'
 import { listedOnly } from './keeping'
-import { folderOf, hiddenPath, joined, leftBehind, nameOf, SEP, type SpaceState } from './places'
+import {
+  folderOf,
+  hiddenPath,
+  joined,
+  leftBehind,
+  nameOf,
+  type Outboxed,
+  type Queued,
+  SEP,
+  type SpaceState,
+} from './places'
 import { foldedOut } from './ingest'
 import { project, staysHere, wrote, wroteNow } from './project'
 import { wordsToKeep } from './world'
-import { GONE_KEPT } from './records'
+import { GONE_KEPT, madeBy } from './records'
 import type { Absent } from '../../platform/src/api'
 import type { EntryRow } from './store'
 
@@ -147,11 +157,11 @@ export function makes(core: Core, space: SpaceState, { what, kind, text, digest,
   return id
 }
 export function mergeableAfter(space: SpaceState, entry: EntryRow, text: string): void {
-  const one = space.outbox.find(
-    (op) => op.record.t === 'op' && !op.record.sent && op.record.op.t === 'create' && op.record.op.id === entry.id,
-  )
-  if (one?.record.t !== 'op' || one.record.op.t !== 'create') return
-  space.reword(one, { t: 'op', op: { ...one.record.op, mergeable: { text } } })
+  for (const { one, op, sent } of space.ops(entry.id)) {
+    if (sent || op.t !== 'create') continue
+    space.reword(one, { t: 'op', op: { ...op, mergeable: { text } } })
+    return
+  }
 }
 export function atOrUnder(space: SpaceState, path: string): EntryRow[] {
   const key = space.key(path)
@@ -227,12 +237,9 @@ export function dropUnmade(core: Core, space: SpaceState, ids: Iterable<string>)
     const entry = space.entries.get(id)
     if (entry?.seq !== null || entry.local_path || entry.deleted) continue
     if ([...space.gone.values()].some((went) => went.paths.has(id))) continue
-    const named = space.outbox.some(({ record }) =>
-      record.t === 'op'
-        ? record.op.id === id
-        : record.t === 'merge' && (record.merge.mine === id || record.merge.into === id),
-    )
-    if (named) continue
+    const merges = ({ record }: Outboxed) =>
+      record.t === 'merge' && (record.merge.mine === id || record.merge.into === id)
+    if (space.ops(id).length || space.outbox.some(merges)) continue
     core.drop(space, id)
   }
 }
@@ -268,11 +275,10 @@ export function removed(core: Core, space: SpaceState, path: string, by: 'person
   const shown = space.shown().entries
   const shownIn = (id: string | null, depth = 0): boolean =>
     id !== null && depth <= shown.size && (id === entry.id || shownIn(shown.get(id)?.parent ?? null, depth + 1))
-  for (const { row, record } of space.outbox) {
-    if (record.t !== 'op' || record.op.t !== 'delete') continue
-    if (!ids.has(record.op.id) && !shownIn(record.op.id)) continue
-    heard = Math.min(heard, row.seen)
-    read = Math.min(read, record.op.seen)
+  for (const { one, op } of space.ops()) {
+    if (op.t !== 'delete' || (!ids.has(op.id) && !shownIn(op.id))) continue
+    heard = Math.min(heard, one.row.seen)
+    read = Math.min(read, op.seen)
   }
   for (const one of under) {
     if (!fileShows(core, space, one)) read = 0
@@ -315,27 +321,19 @@ function heldByAnother(space: SpaceState, path: string, entry: EntryRow): boolea
   return holder !== null && holder !== entry
 }
 function making(space: SpaceState, id: string, unsent = false): boolean {
-  return space.outbox.some(
-    (one) =>
-      one.record.t === 'op' &&
-      one.record.op.id === id &&
-      (one.record.op.t === 'create' || one.record.op.t === 'mkdir') &&
-      !(unsent && one.record.sent),
-  )
+  return space.ops(id).some(({ op, sent }) => madeBy(op) && !(unsent && sent))
 }
 function unsent(space: SpaceState, id: string): boolean {
-  const one = space.outbox.find(
-    (op) => op.record.t === 'op' && !op.record.sent && op.record.op.t === 'delete' && op.record.op.id === id,
-  )
-  if (one) space.outbox = space.outbox.filter((other) => other !== one)
-  return !!one
+  const deletes = space.ops(id).find(({ op, sent }) => !sent && op.t === 'delete')
+  if (deletes) space.unqueue([deletes.one])
+  return !!deletes
 }
 function itself(space: SpaceState, id: string, name: string): void {
-  for (const one of space.outbox) {
-    if (one.record.t !== 'op' || one.record.sent || one.record.op.id !== id || !('name' in one.record.op)) continue
-    const op = { ...one.record.op, name }
-    if (op.t === 'mkdir') delete op.mergeable
-    space.reword(one, { t: 'op', op })
+  for (const { one, op, sent } of space.ops(id)) {
+    if (sent || !('name' in op)) continue
+    const named = { ...op, name }
+    if (named.t === 'mkdir') delete named.mergeable
+    space.reword(one, { t: 'op', op: named })
   }
   space.changed()
 }
@@ -402,7 +400,7 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
     if (entry.kind === 'file') core.touched.add(entry.id)
     const folded = unmade && unsent(space, entry.id)
     if (folded) itself(space, entry.id, nameOf(at))
-    const deleting = space.outbox.some(({ record }) => record.t === 'op' && record.op.t === 'delete')
+    const deleting = space.ops().some(({ op }) => op.t === 'delete')
     if (never) {
       space.put(entry, { parent: folderFor(core, space, folderOf(at)), name: nameOf(at) })
       queue(core, space, creating(space, core.nextId('o'), entry))
@@ -463,18 +461,15 @@ async function movedOn(
   await project(core, space, entry, doc)
   return true
 }
-function naming(space: SpaceState, id: string): boolean {
-  return space.outbox.some(
-    ({ record }) => record.t === 'op' && !record.sent && record.op.id === id && 'name' in record.op,
-  )
-}
+const naming = ({ op, sent }: Queued) => !sent && 'name' in op
 const unstacking = new WeakMap<SpaceState, Set<string>>()
 export function unstackedNames(core: Core, space: SpaceState): void {
   if (space.row.role === 'read') return
   const tried = unstacking.get(space) ?? new Set<string>()
   unstacking.set(space, tried)
+  const named = new Set(space.ops().flatMap((one) => (naming(one) ? [one.op.id] : [])))
   for (const entry of space.shown().entries.values()) {
-    if (entry.deleted || tried.has(entry.id) || !space.entries.has(entry.id) || !naming(space, entry.id)) continue
+    if (entry.deleted || tried.has(entry.id) || !space.entries.has(entry.id) || !named.has(entry.id)) continue
     const name = unstacked(entry.name)
     if (name === entry.name) continue
     tried.add(entry.id)

@@ -109,6 +109,7 @@ export interface KeepRecord {
   keep: KeepRequest
   at?: string
 }
+export const madeBy = (op: Op): op is Extract<Op, { t: 'create' | 'mkdir' }> => op.t === 'create' || op.t === 'mkdir'
 export type Outgoing = OpRecord | KeepRecord | { t: 'merge'; merge: Merging }
 export const keepRecord = (keep: KeepRequest, at: unknown): KeepRecord =>
   typeof at === 'string' ? { t: 'keep', keep, at } : { t: 'keep', keep }

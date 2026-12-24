@@ -6,7 +6,7 @@ import { kindOfName, made, type Ready } from './create'
 import { holdsDocument, unixLines } from './kinds'
 import { madeAnew, readiedAnew, refused, settleDisk, type Passed, unfiled, unpassed } from './pass'
 import type { SpaceState } from './places'
-import { carriedKey } from './records'
+import { carriedKey, madeBy } from './records'
 import { loserKeptHere } from './rejoin'
 import { get, scan, type SyncStore } from './store'
 import { Turn, unlessOver } from './turn'
@@ -76,7 +76,7 @@ async function passing(turn: Turn, passed: Passed): Promise<void> {
   const { core, space } = turn
   core.flush()
   await turn.commit()
-  for (let round = 0; round < ROUNDS && space.outbox.some((one) => !round || one.record.t === 'op'); round += 1) {
+  for (let round = 0; round < ROUNDS && (round ? space.ops() : space.outbox).length; round += 1) {
     await applied(core, space)
     await turn.commit()
   }
@@ -87,16 +87,14 @@ async function passing(turn: Turn, passed: Passed): Promise<void> {
   turn.goesOn()
   passed.finished = true
 }
-const makes = (op: Op) => op.t === 'create' || op.t === 'mkdir'
 function applying(core: Core, space: SpaceState) {
   const state = space.confirmed()
   const device = core.device
   for (const entry of state.entries.values()) entry.by = device
   const refusals: [Op, string][] = []
-  for (const { record } of space.outbox) {
-    if (record.t !== 'op') continue
-    const op = { ...record.op, seen: state.cursor }
-    if (op.t === 'create' || op.t === 'mkdir') delete op.mergeable
+  for (const queued of space.ops()) {
+    const op = { ...queued.op, seen: state.cursor }
+    if (madeBy(op)) delete op.mergeable
     const result = applyOp(state, op, { role: 'owner', device })
     if ('refused' in result) refusals.push([op, result.refused])
   }
@@ -105,13 +103,12 @@ function applying(core: Core, space: SpaceState) {
 async function applied(core: Core, space: SpaceState): Promise<void> {
   for (const one of [...space.outbox]) {
     if (one.record.t !== 'keep') continue
-    if (!(await loserKeptHere(space, one.record))) continue
-    space.outbox = space.outbox.filter((other) => other !== one)
+    if (await loserKeptHere(space, one.record)) space.unqueue([one])
   }
   const ready = new Map<string, Ready | null>()
   const unready = () =>
     applying(core, space).refusals.find(
-      ([op, why]) => why === 'gone' && (makes(op) || op.t === 'restore') && !ready.has(op.op),
+      ([op, why]) => why === 'gone' && (madeBy(op) || op.t === 'restore') && !ready.has(op.op),
     )
   for (let next = unready(); next; next = unready()) ready.set(next[0].op, await readiedAnew(core, space, next[0]))
   const { state, refusals } = applying(core, space)
@@ -125,7 +122,7 @@ async function applied(core: Core, space: SpaceState): Promise<void> {
   space.says({ cursor: state.cursor })
   space.changed()
   for (const [op, why] of refusals) {
-    if (why === 'gone' && makes(op)) madeAnew(core, space, op, ready.get(op.op) ?? null)
+    if (why === 'gone' && madeBy(op)) madeAnew(core, space, op, ready.get(op.op) ?? null)
     else refused(core, space, op, why, ready.get(op.op) ?? null)
   }
   space.changed()

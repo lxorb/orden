@@ -33,6 +33,8 @@ import {
   goneKey,
   goneRow,
   type Keeping,
+  madeBy,
+  type OpRecord,
   keepingRow,
   keepKey,
   type Ordering,
@@ -54,6 +56,10 @@ export interface Outboxed {
   readonly row: OutboxRow
   readonly record: Outgoing
 }
+export interface Queued extends OpRecord {
+  one: Outboxed
+}
+export const opIn = (one: Outboxed): Queued[] => (one.record.t === 'op' ? [{ one, ...one.record }] : [])
 function sentFirst(ones: readonly Outboxed[]): Outboxed[] {
   const sent = ({ record }: Outboxed) => record.t === 'op' && record.sent === true
   return [...ones.filter(sent), ...ones.filter((one) => !sent(one))]
@@ -351,6 +357,14 @@ export class SpaceState {
     this.waiting = sentFirst(ones)
     this.changed()
   }
+  ops(id?: string): Queued[] {
+    const about = ({ record }: Outboxed) => id === undefined || (record.t === 'op' && record.op.id === id)
+    return this.waiting.filter(about).flatMap(opIn)
+  }
+  unqueue(ones: Iterable<Outboxed>): void {
+    const done = new Set(ones)
+    this.outbox = this.waiting.filter((one) => !done.has(one))
+  }
   reword(one: Outboxed, record: Outgoing, op_id = one.row.op_id): void {
     const op = outgoingBytes(record)
     const { row } = one
@@ -413,14 +427,13 @@ export class SpaceState {
   shown(): TreeState {
     if (this.shownCache) return this.shownCache
     const state = this.confirmed()
-    for (const one of this.outbox) this.showing(state, one)
+    for (const { op } of this.ops()) this.showing(state, op)
     this.shownCache = state
     return state
   }
-  private showing(state: TreeState, one: Outboxed) {
-    if (one.record.t !== 'op') return
-    const op: Op = { ...one.record.op }
-    if (op.t === 'create' || op.t === 'mkdir') delete op.mergeable
+  private showing(state: TreeState, queued: Op) {
+    const op = { ...queued }
+    if (madeBy(op)) delete op.mergeable
     applyOp(state, op, { role: 'owner', device: this.device })
   }
   paths(): Map<string, string> {
@@ -656,9 +669,9 @@ export class SpaceState {
     const loose = this.loose
     this.changed()
     if (!shown) return
-    this.showing(shown, one)
+    this.showing(shown, op)
     this.shownCache = shown
-    if (!paths || !names || (op.t !== 'create' && op.t !== 'mkdir')) return
+    if (!paths || !names || !madeBy(op)) return
     this.namesAt = names
     if (!this.pathed(paths, shown, op.id)) {
       this.namesAt = null
@@ -718,9 +731,7 @@ export class SpaceState {
 }
 function positionAfter(op: Op, had: string | undefined, before: string | null, after: string | null) {
   if (op.t === 'place') return op.pos
-  if ((op.t === 'move' || op.t === 'mkdir' || op.t === 'create') && op.pos !== undefined) {
-    return op.pos
-  }
+  if ((op.t === 'move' || madeBy(op)) && op.pos !== undefined) return op.pos
   if (op.t === 'move' && before !== after) return undefined
   return had
 }

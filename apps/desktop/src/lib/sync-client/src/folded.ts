@@ -1,6 +1,6 @@
 import { uncounted } from '@orden/markdown/paths'
 import { nameKey, type Op } from '@orden/sync-core'
-import { folderOf, leftBehind, type Outboxed, type SpaceState } from './places'
+import { folderOf, leftBehind, type Queued, type SpaceState } from './places'
 import type { Outgoing } from './records'
 import type { EntryRow } from './store'
 
@@ -17,14 +17,9 @@ function movedKey<T>(map: Map<string, T>, mine: string, into: string): boolean {
   if (!map.has(into)) map.set(into, had)
   return true
 }
-export function actedOn(space: SpaceState, id: string): Outboxed | undefined {
-  return space.outbox.find(
-    ({ record }) =>
-      record.t === 'op' &&
-      !record.sent &&
-      record.op.id === id &&
-      (record.op.t === 'rename' || record.op.t === 'move' || record.op.t === 'delete'),
-  )
+const acts = (op: Op) => op.t === 'rename' || op.t === 'move' || op.t === 'delete'
+export function actedOn(space: SpaceState, id: string): Queued | undefined {
+  return space.ops(id).find(({ op, sent }) => !sent && acts(op))
 }
 export function heldBeside(space: SpaceState, made: Op, into: EntryRow | undefined): boolean {
   if (made.t !== 'mkdir' || !into || into.id === made.id || into.deleted || into.seq === null) return false
@@ -45,7 +40,6 @@ export function ownFolders(space: SpaceState, ops: readonly Op[]): Op[] {
   })
 }
 export function numberedApart(space: SpaceState, ops: readonly Op[]): Op[] {
-  const sent = space.outbox.flatMap(({ record }) => (record.t === 'op' && record.sent ? [record.op] : []))
   const stem = (name: string) => nameKey(uncounted(name))
   const mayBeNumbered = new Set<string>()
   const named = (op: Op): string | undefined => {
@@ -58,7 +52,7 @@ export function numberedApart(space: SpaceState, ops: readonly Op[]): Op[] {
     const name = named(op)
     if (name !== undefined) mayBeNumbered.add(stem(name))
   }
-  sent.forEach(note)
+  for (const { op, sent } of space.ops()) if (sent) note(op)
   return ops.map((op) => {
     if (op.t === 'mkdir' && op.mergeable && uncounted(op.name) !== op.name && mayBeNumbered.has(stem(op.name))) {
       const own = { ...op }

@@ -46,7 +46,7 @@ function mayLetGo(core: Core, space: SpaceState, entry: EntryRow): boolean {
   const { id } = entry
   if (core.pinned.has(id) || core.hasPending(id) || core.isHeld(id)) return false
   if (core.carried.has(id) || core.inHand.has(id) || core.asked.has(id)) return false
-  return !space.outbox.some((one) => one.record.t === 'op' && one.record.op.id === id)
+  return !space.ops(id).length
 }
 export interface LettingGo {
   drop(path: string): Promise<void>

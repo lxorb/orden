@@ -2,9 +2,8 @@ import { rowName, shownName } from '../../platform/src/api'
 import {
   bringMade,
   holdUnread,
-  goes,
+  going,
   lostBytes,
-  madeBy,
   type Making,
   nextOps,
   recoverLost,
@@ -48,10 +47,10 @@ import { foldedOut, foldIn, owedFolded } from './ingest'
 import { fileOfUpdates, holdsDocument, judge, shapeOf, turn, unixLines } from './kinds'
 import { deleted, dropUnmade, makes, type Ready, readied, unstackedNames } from './create'
 import { wordsThere } from './early'
-import { hiddenPath, type Outboxed, settle, type SpaceState } from './places'
+import { hiddenPath, opIn, type Outboxed, type Queued, settle, type SpaceState } from './places'
 import { keptHere, listedOnly } from './keeping'
 import { notWritten, project, setAside, staysHere, trouble } from './project'
-import { type OpRecord, withBase } from './records'
+import { madeBy, type OpRecord, withBase } from './records'
 import { isOwnFile as carriedOwn, withBlocksOf as withTasksOf } from '@orden/sync-core'
 import { keepLosers, loserKeptHere, rejoin } from './rejoin'
 import type { EntryRow } from './store'
@@ -119,7 +118,7 @@ async function sendKeeps(turn: Turn, room: Room): Promise<void> {
       if (!(await loserKeptHere(space, one.record))) continue
       turn.goesOn()
     }
-    space.outbox = space.outbox.filter((other) => other !== one)
+    space.unqueue([one])
     await turn.commit()
   }
 }
@@ -129,60 +128,46 @@ async function sendOps(turn: Turn, room: Room): Promise<void> {
   for (let round = 0; round < 1000; round += 1) {
     await bringMade(turn, room, making)
     await holdUnread(core, space, making)
-    if (!space.outbox.some((one) => goes(space, one, making))) return
-    const waiting = space.outbox.filter((one) => one.record.t === 'op' && !one.record.sent)
-    const folded = fitted(
-      space,
-      numberedApart(
-        space,
-        ownFolders(
-          space,
-          coalesce(
-            waiting.flatMap((one) => (one.record.t === 'op' ? [one.record.op] : [])),
-            (id) => space.entries.get(id)?.deleted === true,
-          ),
-        ),
-      ),
+    if (!going(space, making).length) return
+    const waiting = space.ops().filter((one) => !one.sent)
+    const last = coalesce(
+      waiting.map(({ op }) => op),
+      (id) => space.entries.get(id)?.deleted === true,
     )
-    const kept = new Map(folded.map((op) => [op.op, op]))
-    const queue: Outboxed[] = []
-    for (const one of space.outbox) {
-      if (one.record.t !== 'op' || one.record.sent) {
-        queue.push(one)
-        continue
-      }
-      const op = kept.get(one.record.op.op)
-      if (!op) continue
-      space.reword(one, withBase({ t: 'op', op }, one.record.base))
-      queue.push(one)
+    const folded = new Map(fitted(space, numberedApart(space, ownFolders(space, last))).map((op) => [op.op, op]))
+    for (const { one, op: was, base } of waiting) {
+      const op = folded.get(was.op)
+      if (op) space.reword(one, withBase({ t: 'op', op }, base))
     }
-    space.outbox = queue
-    unmade(core, space, waiting, folded)
+    space.unqueue(waiting.flatMap(({ one, op }) => (folded.has(op.op) ? [] : [one])))
+    const left = new Set([...folded.values()].map((op) => op.id))
+    dropUnmade(
+      core,
+      space,
+      waiting.flatMap(({ op }) => (madeBy(op) && !left.has(op.id) ? [op.id] : [])),
+    )
     const next = nextOps(space, making)
     const bases = new Map<string, { base?: string; hash?: string }>()
-    for (const { record } of next) {
-      const op = record.t === 'op' ? record.op : null
-      if (op?.t !== 'create' || op.mergeable || op.hash !== undefined || !shapeOf(op.kind)) continue
+    for (const { op } of next) {
+      if (op.t !== 'create' || op.mergeable || op.hash !== undefined || !shapeOf(op.kind)) continue
       const base = (await core.doc(op.id))?.text()
       if (base) bases.set(op.op, { base, hash: await core.world.digest(base) })
     }
-    const batch = next.filter((one) => space.outbox.includes(one))
-    for (const one of batch) {
-      if (one.record.t !== 'op') continue
-      const { op } = one.record
-      const { base = one.record.base, hash } = bases.get(op.op) ?? {}
+    const batch = next.map(({ one }) => one).filter((one) => space.outbox.includes(one))
+    const sent = batch.flatMap(opIn).map(({ one, op, base: had }) => {
+      const { base = had, hash } = bases.get(op.op) ?? {}
       const named = op.t === 'create' && hash !== undefined ? { ...op, hash } : op
       space.reword(one, withBase({ t: 'op', op: named, sent: true }, base))
-    }
+      return named
+    })
     space.changed()
     await turn.commit(true)
-    if (!batch.length) continue
-    const sent = batch.flatMap((one) => (one.record.t === 'op' ? [one.record.op] : []))
+    if (!sent.length) continue
     let reply: unknown
     try {
       reply = await turn.ask('ops', { ops: sent })
     } catch (error) {
-      if (!(error instanceof Refused) || !unplaced(space, batch, error)) throw error
+      if (!(error instanceof Refused) || !unplaced(space, batch.flatMap(opIn), error)) throw error
       await core.commit()
       continue
     }
@@ -197,29 +182,27 @@ async function sendOps(turn: Turn, room: Room): Promise<void> {
     const restored = new Set<Outboxed>()
     let byOp = opsOf(space)
     const apart = new Set<string | null>()
-    const last = lastPlaced(sent)
-    const again = (one: Outboxed, record: OpRecord) =>
-      space.reword(one, withBase(record, one.record.t === 'op' ? one.record.base : undefined), record.op.op)
+    const lasting = lastPlaced(sent)
     const answered = new Set<Outboxed>()
     const leave = () => {
-      if (!answered.size) return
-      space.outbox = space.outbox.filter((other) => !answered.has(other))
+      if (answered.size) space.unqueue(answered)
       answered.clear()
     }
     for (const result of answer.results) {
-      const one = byOp.get(result.op)
-      if (one?.record.t !== 'op') continue
-      const op = one.record.op
+      const queued = byOp.get(result.op)
+      if (!queued) continue
+      const { one, op, base } = queued
+      const again = (record: OpRecord) => space.reword(one, withBase(record, base), record.op.op)
       byOp.delete(result.op)
       const hash = op.t === 'create' && 'refused' in result ? lost.get(op.id) : undefined
       if (hash !== undefined) {
-        again(one, { t: 'op', op: { ...op, op: core.nextId('o'), seen: space.row.cursor } })
+        again({ t: 'op', op: { ...op, op: core.nextId('o'), seen: space.row.cursor } })
         making.held.add(op.id)
         room.unanswered.set(op.id, hash)
         continue
       }
       if ('refused' in result && result.refused === 'role' && madeBy(op)) {
-        again(one, { t: 'op', op: { ...op, op: core.nextId('o') } })
+        again({ t: 'op', op: { ...op, op: core.nextId('o') } })
         making.held.add(op.id)
         staysHere(core, space.entries.get(op.id))
         continue
@@ -238,13 +221,13 @@ async function sendOps(turn: Turn, room: Room): Promise<void> {
       const acted = folds ? actedOn(space, op.id) : undefined
       if ('merged' in result && (within || acted || heldBeside(space, op, space.entries.get(result.merged)))) {
         apart.add(op.id)
-        again(one, madeApart(op, core.nextId('o'), space.row.cursor))
+        again(madeApart(op, core.nextId('o'), space.row.cursor))
         continue
       }
-      if (within && 'ok' in result && last.has(op.op)) {
+      if (within && 'ok' in result && lasting.has(op.op)) {
         space.answered(op, result)
         const move: Op = { op: core.nextId('o'), t: 'move', id: op.id, parent: op.parent, seen: space.row.cursor }
-        again(one, { t: 'op', op: move })
+        again({ t: 'op', op: move })
         continue
       }
       answered.add(one)
@@ -256,14 +239,13 @@ async function sendOps(turn: Turn, room: Room): Promise<void> {
         continue
       }
       if ('merged' in result && op.t === 'create') {
-        if (deleting(space, op.id)) continue
-        const base = one.record.base
+        if (space.ops(op.id).some((other) => other.op.t === 'delete')) continue
         const create = op.mergeable || base === undefined ? op : { ...op, mergeable: { text: base } }
         core.queue(space, { t: 'merge', merge: { mine: op.id, into: result.merged, create } })
         continue
       }
       if ('refused' in result) {
-        refused(core, space, op, result.refused, ready.get(op.op) ?? null, one.record.base)
+        refused(core, space, op, result.refused, ready.get(op.op) ?? null, base)
         byOp = opsOf(space)
         continue
       }
@@ -274,7 +256,7 @@ async function sendOps(turn: Turn, room: Room): Promise<void> {
     await turn.commit()
     for (const { one, op } of unread) await deletedAsRead(turn, one, op)
     if (!restored.size) continue
-    space.outbox = space.outbox.filter((other) => !restored.has(other))
+    space.unqueue(restored)
     space.changed()
     await core.commit()
   }
@@ -305,37 +287,30 @@ async function deletedAsRead(turn: Turn, sent: Outboxed, op: Op & { t: 'delete' 
     const next = core.nextId('o')
     space.reword(sent, { t: 'op', op: { ...op, op: next, seen } }, next)
   } else {
-    space.outbox = space.outbox.filter((other) => other !== sent)
+    space.unqueue([sent])
     for (const id of goes) deleted(core, space, id, seen, 'person')
     refused(core, space, op, 'edited', null)
   }
   space.changed()
   await turn.commit()
 }
-function deleting(space: SpaceState, id: string): boolean {
-  return space.outbox.some(({ record }) => record.t === 'op' && record.op.t === 'delete' && record.op.id === id)
-}
 export function handing(space: SpaceState, id: string): Outboxed | undefined {
   return space.outbox.find(({ record }) => record.t === 'merge' && record.merge.mine === id)
 }
-function remaking(space: SpaceState, id: string): boolean {
-  return space.outbox.some(({ record }) => record.t === 'op' && record.op.t === 'create' && record.op.id === id)
-}
 function handedOn(space: SpaceState, mine: string, into: string): void {
-  for (const one of space.outbox) {
-    if (one.record.t !== 'op' || one.record.op.id !== mine || !follows(one.record.op)) continue
-    space.reword(one, { ...one.record, op: { ...one.record.op, id: into } })
+  for (const { one, ...record } of space.ops(mine)) {
+    if (follows(record.op)) space.reword(one, { ...record, op: { ...record.op, id: into } })
   }
 }
-const follows = (op: Op) => op.t !== 'create' && op.t !== 'mkdir' && op.t !== 'delete'
+const follows = (op: Op) => !madeBy(op) && op.t !== 'delete'
 const carried = (op: Op) => op.t === 'rename' || op.t === 'move' || op.t === 'place' || op.t === 'meta'
-function opsOf(space: SpaceState): Map<string, Outboxed> {
-  const out = new Map<string, Outboxed>()
-  for (const one of space.outbox) {
-    if (one.record.t === 'op' && !out.has(one.record.op.op)) out.set(one.record.op.op, one)
-  }
-  return out
-}
+const opsOf = (space: SpaceState) =>
+  new Map(
+    space
+      .ops()
+      .reverse()
+      .map((one) => [one.op.op, one] as const),
+  )
 function fitted(space: SpaceState, ops: Op[]): Op[] {
   const { on, describes } = space.ordering
   if (on && describes) return ops
@@ -343,7 +318,7 @@ function fitted(space: SpaceState, ops: Op[]): Op[] {
     if (op.t === 'meta') return describes ? [op] : []
     if (on) return [op]
     if (op.t === 'place') return []
-    if ((op.t === 'move' || op.t === 'mkdir' || op.t === 'create') && op.pos !== undefined) {
+    if ((op.t === 'move' || madeBy(op)) && op.pos !== undefined) {
       const bare = { ...op }
       delete bare.pos
       return [bare]
@@ -351,31 +326,18 @@ function fitted(space: SpaceState, ops: Op[]): Op[] {
     return [op]
   })
 }
-function unplaced(space: SpaceState, batch: readonly Outboxed[], error: Refused) {
+function unplaced(space: SpaceState, batch: readonly Queued[], error: Refused) {
   if (error.status !== 400) return false
-  const placing = (op: Op) =>
-    op.t === 'place' || ((op.t === 'move' || op.t === 'mkdir' || op.t === 'create') && op.pos !== undefined)
-  const ops = batch.flatMap((one) => (one.record.t === 'op' ? [one.record.op] : []))
-  const places = space.ordering.on && ops.some(placing)
-  const describes = space.ordering.describes && ops.some((op) => op.t === 'meta')
+  const placing = ({ op }: Queued) => op.t === 'place' || ((op.t === 'move' || madeBy(op)) && op.pos !== undefined)
+  const places = space.ordering.on && batch.some(placing)
+  const describes = space.ordering.describes && batch.some(({ op }) => op.t === 'meta')
   if (!places && !describes) return false
   if (places) space.ordering.on = false
   if (describes) space.ordering.describes = false
   space.reordered()
-  for (const one of batch) {
-    if (one.record.t === 'op') space.reword(one, withBase({ t: 'op', op: one.record.op }, one.record.base))
-  }
+  for (const { one, op, base } of batch) space.reword(one, withBase({ t: 'op', op }, base))
   space.changed()
   return true
-}
-function unmade(core: Core, space: SpaceState, waiting: readonly Outboxed[], folded: readonly Op[]): void {
-  const left = new Set(folded.map((op) => op.id))
-  const ids = waiting.flatMap(({ record }) =>
-    record.t === 'op' && (record.op.t === 'create' || record.op.t === 'mkdir') && !left.has(record.op.id)
-      ? [record.op.id]
-      : [],
-  )
-  dropUnmade(core, space, ids)
 }
 export function refused(core: Core, space: SpaceState, op: Op, why: string, ready: Ready | null, base?: string): void {
   const again = (next: Op) => core.queue(space, withBase({ t: 'op', op: next }, base))
@@ -395,7 +357,8 @@ export function refused(core: Core, space: SpaceState, op: Op, why: string, read
     if (carried(op)) space.reword(held, { t: 'merge', merge: { ...merge, after: [...(merge.after ?? []), op] } })
     return
   }
-  if (why === 'gone' && carried(op) && remaking(space, op.id)) again({ ...op, op: core.nextId('o') })
+  if (why === 'gone' && carried(op) && space.ops(op.id).some((one) => one.op.t === 'create'))
+    again({ ...op, op: core.nextId('o') })
   else if (why === 'gone' && makesAnew(op)) madeAnew(core, space, op, ready)
   else if (why === 'gone' && op.t === 'create') {
     again({ ...op, op: core.nextId('o'), parent: null, seen: space.row.cursor })
@@ -638,7 +601,7 @@ async function mergeDays(core: Core, space: SpaceState) {
     if (one.record.t !== 'merge') continue
     const { mine, into, create, after } = one.record.merge
     const ours = await core.doc(mine)
-    const done = () => (space.outbox = space.outbox.filter((other) => other !== one))
+    const done = () => space.unqueue([one])
     if (!ours) {
       done()
       await core.commit()

@@ -4,7 +4,8 @@ import type { Core, Refusal } from './core'
 import { shownName } from '../../platform/src/api'
 import { project, readFine, readOnlyMoved, readRefused, saidUnsynced, trouble } from './project'
 import { holdsDocument, shapeOf, unixLines } from './kinds'
-import type { Outboxed, SpaceState } from './places'
+import { opIn, type Queued, type SpaceState } from './places'
+import { madeBy } from './records'
 import type { RootDisk } from './root-disk'
 import type { EntryRow } from './store'
 import { Over, type Turn } from './turn'
@@ -122,25 +123,20 @@ export interface Making {
   readonly held: Set<string>
   readonly looked: Set<string>
 }
-function makesFile(one: Outboxed): CreateOp | null {
-  if (one.record.t !== 'op' || one.record.sent) return null
-  const op = one.record.op
-  return op.t === 'create' && op.kind === 'file' ? op : null
+const makesFile = ({ op, sent }: Queued): CreateOp | null =>
+  !sent && op.t === 'create' && op.kind === 'file' ? op : null
+export function going(space: SpaceState, making: Making): Queued[] {
+  return space.ops().filter((one) => one.sent === true || !(making.held.has(one.op.id) || waitsForRight(space, one)))
 }
-export function goes(space: SpaceState, one: Outboxed, making: Making): boolean {
-  if (one.record.t !== 'op') return false
-  return one.record.sent === true || !(making.held.has(one.record.op.id) || waitsForRight(space, one))
+export function waitsForRight(space: SpaceState, { op, sent }: Queued): boolean {
+  return space.row.role === 'read' && !sent && waitingCreate(space, op.id)
 }
-export function waitsForRight(space: SpaceState, { record }: Outboxed): boolean {
-  return space.row.role === 'read' && record.t === 'op' && !record.sent && waitingCreate(space, record.op.id)
-}
-export function nextOps(space: SpaceState, making: Making): Outboxed[] {
-  const batch: Outboxed[] = []
-  const sent = (one: Outboxed) => one.record.t === 'op' && one.record.sent === true
-  const unanswered = space.outbox.some(sent)
-  for (const one of space.outbox) {
+export function nextOps(space: SpaceState, making: Making): Queued[] {
+  const batch: Queued[] = []
+  const unanswered = space.ops().some((one) => one.sent)
+  for (const one of going(space, making)) {
     if (batch.length === OPS_BATCH) break
-    if (!goes(space, one, making) || (unanswered && !sent(one))) continue
+    if (unanswered && !one.sent) continue
     const create = makesFile(one)
     if (create && !making.ready.has(create.op)) break
     batch.push(one)
@@ -179,10 +175,8 @@ async function raised(
   return taken(core, entry, read.hash, stored, room)
 }
 export async function holdUnread(core: Core, space: SpaceState, making: Making): Promise<void> {
-  for (const one of space.outbox) {
-    if (one.record.t !== 'op' || one.record.sent) continue
-    const op = one.record.op
-    if (op.t !== 'create' || !shapeOf(op.kind) || making.held.has(op.id) || making.looked.has(op.id)) continue
+  for (const { op, sent } of space.ops()) {
+    if (sent || op.t !== 'create' || !shapeOf(op.kind) || making.held.has(op.id) || making.looked.has(op.id)) continue
     making.looked.add(op.id)
     const entry = space.entries.get(op.id)
     if (!entry?.local_path || (await core.doc(op.id))?.text()) continue
@@ -193,12 +187,11 @@ export async function holdUnread(core: Core, space: SpaceState, making: Making):
 }
 export async function bringMade(turn: Turn, room: Room, making: Making): Promise<void> {
   const { core, space } = turn
-  const due = space.outbox
-    .filter((one) => goes(space, one, making))
+  const due = going(space, making)
     .slice(0, OPS_BATCH)
-    .flatMap((one) => {
-      const op = makesFile(one)
-      return op && !making.ready.has(op.op) ? [{ one, op }] : []
+    .flatMap((queued) => {
+      const op = makesFile(queued)
+      return op && !making.ready.has(op.op) ? [{ one: queued.one, op }] : []
     })
   const asked = due.flatMap(({ op }) => (op.hash && !rests(core, op.id) ? [op.hash] : []))
   const kept = (stalled(room) ? null : await keptOf(core, space, asked)) ?? new Set<string>()
@@ -232,7 +225,7 @@ export async function bringMade(turn: Turn, room: Room, making: Making): Promise
     if (!kept.has(read.hash)) sent += read.bytes.byteLength
     kept.add(read.hash)
     making.ready.add(op.op)
-    const now = makesFile(one)
+    const [now] = opIn(one).map(makesFile)
     if (now && now.hash !== read.hash) {
       space.reword(one, { t: 'op', op: { ...now, hash: read.hash } })
       space.put(entry, { written_hash: read.hash, size: read.bytes.byteLength })
@@ -446,18 +439,10 @@ function taken(core: Core, entry: EntryRow, hash: string, stored: boolean | 'ful
   trouble(core, full ? `No room on the account for ${named}` : `The account would not take ${named}`)
   return false
 }
-export function waitsForBytes(core: Core, space: SpaceState, one: Outboxed): boolean {
-  return (
-    one.record.t === 'op' &&
-    !one.record.sent &&
-    core.refusedBytes.has(one.record.op.id) &&
-    waitingCreate(space, one.record.op.id)
-  )
+export function waitsForBytes(core: Core, space: SpaceState, { op, sent }: Queued): boolean {
+  return !sent && core.refusedBytes.has(op.id) && waitingCreate(space, op.id)
 }
-export const madeBy = (op: Op) => op.t === 'create' || op.t === 'mkdir'
-function waitingCreate(space: SpaceState, id: string): boolean {
-  return space.outbox.some(({ record }) => record.t === 'op' && madeBy(record.op) && record.op.id === id)
-}
+const waitingCreate = (space: SpaceState, id: string) => space.ops(id).some(({ op }) => madeBy(op))
 export async function claimed(
   core: Core,
   space: SpaceState,

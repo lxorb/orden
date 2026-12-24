@@ -133,7 +133,8 @@ export class Engine implements AskedEngine {
   waiting(spaceId: string): boolean {
     const space = this.core.spaces.get(spaceId)
     if (!space) return false
-    if (space.outbox.some((one) => !waitsForBytes(this.core, space, one) && !waitsForRight(space, one))) return true
+    const waits = space.ops().filter((one) => waitsForBytes(this.core, space, one) || waitsForRight(space, one))
+    if (space.outbox.length > waits.length) return true
     for (const entry of space.entries.values()) {
       if (entry.seq === null || this.core.isHeld(entry.id) || resting(this.core, entry.id)) continue
       if (this.core.hasPending(entry.id)) return true
