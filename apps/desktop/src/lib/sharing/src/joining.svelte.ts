@@ -1,5 +1,5 @@
 import { api, type Asked, fromServer, type Invitation, type Joined, account, turnedDown } from '../../accounts/src/api'
-import { forget, inFront, keep, retrying, shownName, storedText } from '../../platform/src/api'
+import { forget, inFront, keep, quietly, retrying, shownName, storedText } from '../../platform/src/api'
 import { message } from '../../ui-kit/src/api'
 import { deviceName } from '../../collab/src/api'
 import { settling } from '../../sync-mirror/src/api'
@@ -124,7 +124,10 @@ class Joining {
     this.token = held
     this.closed = true
     this.nowWaiting()
-    this.invitation = await api.invitation(held).catch(() => null)
+    this.invitation = await api.invitation(held).catch((error: unknown) => {
+      quietly(error)
+      return null
+    })
     await this.walkThrough()
   }
   async tell() {
