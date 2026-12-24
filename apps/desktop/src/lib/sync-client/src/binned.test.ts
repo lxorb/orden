@@ -203,6 +203,34 @@ describe('a note the account never had, deleted before its last words were in th
     for (const one of [here, there]) expect(await one.disk.read(full(one, path))).toBe('first and last')
   })
 })
+test('a note put back out of a deleted folder stays when the delete of that folder is sent again (lxorb/orden-issues#2584)', async () => {
+  const { account, network, here, there } = await two()
+  await here.disk.mkdir(full(here, 'Work'))
+  await here.engine.created(full(here, 'Work'), true)
+  await move(here, 'Plan.md', 'Work/Plan.md')
+  await passes(here, there)
+  const theirs = await bin(there, 'Work/Plan.md')
+  await binned(here, 'Work/Plan.md', 'before')
+  await passes(here, there)
+  await theirs('')
+  await passes(there, here)
+  const words = (await there.disk.read(full(there, 'Work/Plan.md'))) ?? ''
+  for (const text of [`${words}more`, words]) {
+    await there.disk.typed(full(there, 'Work/Plan.md'), text)
+    await there.engine.foreign(full(there, 'Work/Plan.md'))
+    await passes(there)
+  }
+  network.pull = false
+  await here.engine.pass('sim')
+  const back = await bin(here, 'Work/Plan.md')
+  await bin(here, 'Work')
+  await here.disk.mkdir(full(here, 'Work'))
+  await back('')
+  network.pull = true
+  await passes(here, there)
+  expect(Object.values((await account.view()).texts)).toContain(words)
+  for (const one of [here, there]) expect(await one.disk.read(full(one, 'Work/Plan.md'))).toBe(words)
+})
 describe('a folder the account kept because another device wrote in it (lxorb/orden-issues#2029)', () => {
   test('restored, holds every note it held', async () => {
     const { account, here, there } = await two()

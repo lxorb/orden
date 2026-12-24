@@ -284,24 +284,22 @@ async function deletedAsRead(
   alive: () => boolean,
 ): Promise<boolean> {
   const { seen } = sent.row
-  const gone = [...space.gone.values()]
-  const went = new Set(gone.flatMap((one) => [...one.paths.keys()]))
-  const hashes = new Map(gone.flatMap((one) => [...one.hashes]))
   const inside = (id: string) => [...space.entries.values()].filter((one) => one.parent === id && !one.deleted)
   const under = (one: EntryRow): EntryRow[] => [one, ...inside(one.id).flatMap(under)]
-  const top = [...space.entries.values()].filter((one) => one.id === op.id)
-  const documents = top
+  const top = () => [...space.entries.values()].filter((one) => one.id === op.id)
+  const documents = top()
     .flatMap(under)
-    .filter((entry) => hashes.has(entry.id) && shapeOf(entry.kind))
+    .filter((entry) => entry.written_hash && shapeOf(entry.kind))
     .map((entry) => ({ entry, item: { epoch: core.epochs.get(entry.id) ?? 1 } }))
   const words = await wordsThere(core, space, documents, alive)
   if (!words || !alive()) return false
   if (!space.outbox.includes(sent)) return true
-  const had = (one: EntryRow) => hashes.has(one.id) && (words.get(one.id) ?? one.file_key) === hashes.get(one.id)
+  const went = new Set([...space.gone.values()].flatMap((one) => [...one.paths.keys()]))
+  const had = (one: EntryRow) => !!one.written_hash && (words.get(one.id) ?? one.file_key) === one.written_hash
   const hers = (one: EntryRow): boolean =>
-    one.kind === 'folder' ? went.has(one.id) && inside(one.id).every(hers) : had(one)
+    !one.local_path && (one.kind === 'folder' ? went.has(one.id) && inside(one.id).every(hers) : had(one))
   const parts = (one: EntryRow): string[] => (hers(one) ? [one.id] : inside(one.id).flatMap(parts))
-  const goes = top.flatMap(parts)
+  const goes = top().flatMap(parts)
   if (goes.includes(op.id)) {
     const next = core.nextId('o')
     space.reword(sent, { t: 'op', op: { ...op, op: next, seen } }, next)
