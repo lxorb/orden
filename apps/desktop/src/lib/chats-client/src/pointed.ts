@@ -1,7 +1,7 @@
 import { unawaited } from '@orden/contracts'
 import type { ChatRow } from '@orden/chats/wire'
 import type { ChatPlace, ChatPlaces } from '@orden/contracts'
-import { inFront, samePath, within } from '../../platform/src/api'
+import { inFront, oneAtATime, samePath, within } from '../../platform/src/api'
 import type { OwnPointers } from './places'
 
 const LOOK_FIRST = 2000
@@ -18,6 +18,7 @@ export class Pointed {
   private lookWait = LOOK_FIRST
   private missing = false
   private stopped = false
+  private changes = 0
   constructor(
     readonly where: ChatPlaces,
     private readonly own: OwnPointers,
@@ -57,7 +58,14 @@ export class Pointed {
     const own = this.own.of(chat)
     return home + (own !== null && samePath(own, place.path) ? 1 : 0)
   }
-  async look(): Promise<void> {
+  changed(): void {
+    this.changes += 1
+  }
+  readonly look = oneAtATime(async () => {
+    while (!(await this.read()));
+  })
+  private async read(): Promise<boolean> {
+    const { changes } = this
     const ranked = new Map<string, Map<string, number>>()
     const unread: string[] = []
     const found = await this.where
@@ -70,7 +78,8 @@ export class Pointed {
         (root) => unread.push(root),
       )
       .catch(() => null)
-    if (!found || this.stopped) return
+    if (!found || this.stopped) return true
+    if (changes !== this.changes) return false
     const mayBeThere = (path: string) => unread.some((root) => within(root, path) !== null)
     for (const [chat, place] of found) {
       const own = this.own.of(chat)
@@ -88,6 +97,7 @@ export class Pointed {
     if (went.length) unawaited(this.rows.refresh())
     if ([...found.keys()].some((chat) => !this.rows.row(chat))) await this.rows.refresh()
     this.rows.draw()
+    return true
   }
   seen(root: string | null, paths: readonly string[]): void {
     const placed = [...this.places.values()]
@@ -98,12 +108,14 @@ export class Pointed {
     if (came || went) void this.look()
   }
   async made(place: ChatPlace): Promise<void> {
+    this.changed()
     const chat = await this.where.read(place.path)
     if (!chat) return
     this.places.set(chat, place)
     this.own.keep(chat, place.path)
   }
   async moved(from: string | null, to: string | null): Promise<void> {
+    this.changed()
     const before = [...this.places].find(([, place]) => from !== null && place.path === from)?.[0]
     const chat = to ? await this.where.read(to) : null
     if (this.stopped) return
