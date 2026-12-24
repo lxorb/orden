@@ -1,149 +1,81 @@
+import { grouped } from '../../link-index/src/api'
+import { asRecord } from '../../platform/src/api'
+import { list, type Said, text, written } from './said'
 import type { Sidebar } from './sidebar'
-import { WORDS, isObject, list, Made, type Said, text } from './sidebar-made'
+import { BOOKMARKS, dateAt, Made, WORDS } from './sidebar-made'
 
 export interface SafariFiles {
-  bookmarks: unknown
-  tabs: unknown
-  session: unknown
+  bookmarks?: unknown
+  tabs?: unknown
+  session?: unknown
 }
 const PINNED = 'TopScopedBookmarkList'
 const LOCAL = 'Local'
 const PRIVATE = new Set(['private', 'privatepinned'])
-const BAR = 'BookmarksBar'
-const MENU = 'BookmarksMenu'
+const ROOTS: Record<string, string> = { BookmarksBar: WORDS.favorites, BookmarksMenu: WORDS.menu }
 const READING_LIST = 'com.apple.ReadingList'
 const FOLDER = 1
 const TAB = 0
 export function safariSidebar(files: SafariFiles, name: string): Sidebar {
   const made = new Made()
-  if (Array.isArray(files.tabs)) readTabs(files.tabs.filter(isObject), made)
-  else if (isObject(files.session)) readSession(files.session, made)
-  if (isObject(files.bookmarks)) readBookmarks(files.bookmarks, made)
+  if (Array.isArray(files.tabs)) readTabs(list(files.tabs), made)
+  else readSession(asRecord(files.session), made)
+  readBookmarks(asRecord(files.bookmarks), made)
   return made.sidebar(name)
-}
-interface Row {
-  id: number
-  parent: number | null
-  type: number | null
-  title: string
-  url: string
-}
-function rowOf(said: Said): Row | null {
-  if (said.deleted === true || typeof said.id !== 'number') return null
-  return {
-    id: said.id,
-    parent: typeof said.parent === 'number' ? said.parent : null,
-    type: typeof said.type === 'number' ? said.type : null,
-    title: text(said.title) ?? '',
-    url: text(said.url) ?? '',
-  }
 }
 const DEEPEST = 16
 function readTabs(said: Said[], made: Made) {
-  const rows = said.map(rowOf).filter((one): one is Row => one !== null)
+  const rows = said.filter((one) => one.deleted !== true && typeof one.id === 'number')
   const ids = new Set(rows.map((one) => one.id))
-  const inside = new Map<number | null, Row[]>()
-  for (const row of rows) {
-    const parent = row.parent !== null && ids.has(row.parent) ? row.parent : null
-    const gathered = inside.get(parent)
-    if (gathered) gathered.push(row)
-    else inside.set(parent, [row])
-  }
-  const tabsIn = (folder: Row) => (inside.get(folder.id) ?? []).filter((one) => one.type === TAB)
-  const walk = (parent: number | null, depth: number) => {
+  const inside = grouped(rows, (one) => [String(ids.has(one.parent) ? one.parent : '')])
+  const walk = (parent: string, depth: number) => {
     if (depth > DEEPEST) return
-    for (const folder of inside.get(parent) ?? []) {
-      if (folder.type !== FOLDER || folder.title.startsWith('com.apple.')) continue
-      if (PRIVATE.has(folder.title.toLowerCase())) continue
-      if (folder.title === PINNED) {
-        for (const tab of tabsIn(folder)) page(made, tab, { essential: true })
-        continue
-      }
-      const tabs = tabsIn(folder)
-      if (tabs.length && folder.title !== LOCAL) {
-        const id = `group:${String(folder.id)}`
-        made.folder(id, folder.title || WORDS.group, null)
-        for (const tab of tabs) page(made, tab, { folder: id })
-      } else {
-        for (const tab of tabs) page(made, tab, {})
-      }
-      walk(folder.id, depth + 1)
+    for (const row of inside.get(parent) ?? []) {
+      const title = text(row.title) ?? ''
+      if (row.type !== FOLDER || title.startsWith('com.apple.') || PRIVATE.has(title.toLowerCase())) continue
+      const id = String(row.id)
+      const tabs = (inside.get(id) ?? []).filter((one) => one.type === TAB)
+      const pinned = title === PINNED
+      const folder = pinned || title === LOCAL ? null : `group:${id}`
+      if (folder) made.folder(folder, title || WORDS.group, null)
+      for (const tab of tabs) page(made, text(tab.title), tab.url, { pinned, essential: pinned, folder })
+      if (!pinned) walk(id, depth + 1)
     }
   }
-  walk(null, 0)
+  walk('', 0)
 }
-function page(made: Made, tab: Row, where: { folder?: string; essential?: boolean }) {
-  if (!tab.url) return
-  made.tab({
-    title: tab.title,
-    url: tab.url,
-    icon: null,
-    pinned: where.essential ?? false,
-    essential: where.essential ?? false,
-    folder: where.folder ?? null,
-    container: 0,
-  })
+function page(
+  made: Made,
+  title: string | null,
+  said: unknown,
+  where: { pinned: boolean; essential: boolean; folder?: string | null },
+) {
+  const url = text(said)
+  if (url) made.tab({ title: title ?? '', url, ...where })
 }
 function readSession(session: Said, made: Made) {
   for (const window of list(session.SessionWindows)) {
     if (window.IsPrivateWindow === true) continue
     for (const tab of list(window.TabStates)) {
-      const url = text(tab.TabURL)
-      if (!url) continue
       const pinned = tab.IsAppTab === true
-      made.tab({
-        title: text(tab.TabTitle) ?? url,
-        url,
-        icon: null,
-        pinned,
-        essential: pinned,
-        folder: null,
-        container: 0,
-      })
+      page(made, text(tab.TabTitle), tab.TabURL, { pinned, essential: pinned })
     }
   }
 }
 function readBookmarks(root: Said, made: Made) {
   const lists = list(root.Children).filter((one) => one.WebBookmarkType === 'WebBookmarkTypeList')
-  const named = (title: string | null) =>
-    title === BAR ? WORDS.favorites : title === MENU ? WORDS.menu : (title ?? WORDS.other)
+  const read = (node: Said) => ({
+    title: text(node.Title) ?? text(asRecord(node.URIDictionary).title),
+    url: node.WebBookmarkType === 'WebBookmarkTypeLeaf' ? text(node.URLString) : null,
+    added: dateAt(Date.parse(written(asRecord(node.ReadingList).DateAdded))),
+    key: text(node.WebBookmarkUUID),
+    ...(node.WebBookmarkType === 'WebBookmarkTypeList' ? { inside: list(node.Children) } : {}),
+  })
   for (const one of lists.filter((each) => text(each.Title) !== READING_LIST)) {
-    made.folder('bookmarks', WORDS.bookmarks, null)
-    const id = `bookmark:${text(one.WebBookmarkUUID) ?? named(text(one.Title))}`
-    made.folder(id, named(text(one.Title)), 'bookmarks')
-    walk(one, id, made, 0)
+    const title = text(one.Title)
+    const name = ROOTS[title ?? ''] ?? title ?? WORDS.other
+    made.marks(list(one.Children), [BOOKMARKS, { key: `bookmark:${text(one.WebBookmarkUUID) ?? name}`, name }], read)
   }
   const reading = lists.find((each) => text(each.Title) === READING_LIST)
-  if (reading) {
-    made.folder('reading', WORDS.readingList, null)
-    walk(reading, 'reading', made, 0)
-  }
-}
-function walk(folder: Said, id: string, made: Made, depth: number) {
-  if (depth > DEEPEST) return
-  list(folder.Children).forEach((node, at) => {
-    if (node.WebBookmarkType === 'WebBookmarkTypeLeaf') {
-      const url = text(node.URLString)
-      if (!url) return
-      const titled = isObject(node.URIDictionary) ? text(node.URIDictionary.title) : null
-      made.tab({
-        title: titled ?? url,
-        url,
-        icon: null,
-        pinned: false,
-        folder: id,
-        container: 0,
-        ...addedOf(isObject(node.ReadingList) ? node.ReadingList.DateAdded : undefined),
-      })
-    } else if (node.WebBookmarkType === 'WebBookmarkTypeList') {
-      const inner = `bookmark:${text(node.WebBookmarkUUID) ?? `${id}/${String(at)}`}`
-      made.folder(inner, text(node.Title) ?? WORDS.other, id)
-      walk(node, inner, made, depth + 1)
-    }
-  })
-}
-function addedOf(value: unknown): { added?: Date } {
-  if (typeof value !== 'string') return {}
-  const when = new Date(value)
-  return Number.isNaN(when.getTime()) ? {} : { added: when }
+  made.marks(list(reading?.Children), [{ key: 'reading', name: WORDS.readingList }], read)
 }

@@ -60,3 +60,7 @@ export const browserFile = async (profile: BrowserProfile, file: string): Promis
   })
     .then(fromBase64)
     .catch(() => null)
+export const browserJson = (command: string, args: Record<string, unknown> = {}): Promise<unknown> =>
+  invoke<string>(command, args)
+    .then((said) => JSON.parse(said) as unknown)
+    .catch(() => null)

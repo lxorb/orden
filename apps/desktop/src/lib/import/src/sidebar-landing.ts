@@ -1,4 +1,4 @@
-import { folderOf, relativeTo, joinPath, safeName, withinSpace, readText } from '../../platform/src/api'
+import { folderOf, nameOf, relativeTo, joinPath, safeName, withinSpace, readText } from '../../platform/src/api'
 import { readShortcut } from '@orden/scan/shortcut'
 import { type Space, workspace } from '../../workspace/src/api'
 import { applyImport, UNWRITABLE } from './apply'
@@ -49,7 +49,7 @@ async function landSpace(plan: SpacePlan, told: Arriving): Promise<Space | null>
   if (!held) {
     for (const [folder, names] of Object.entries(plan.order)) {
       const inside = (name: string) => (folder ? `${folder}/${name}` : name)
-      const named = names.map((name) => went.get(inside(name))?.split('/').pop() ?? name)
+      const named = names.map((name) => nameOf(went.get(inside(name)) ?? name))
       workspace.arranged.set(at(folder), named)
     }
     workspace.sorting.settle(root)
