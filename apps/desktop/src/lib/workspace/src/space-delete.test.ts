@@ -16,6 +16,7 @@ const account = vi.hoisted(() => ({
   signedIn: true,
   spaces: [] as { id: string; role: string }[],
   deletedSpaces: [] as string[],
+  forgetWithSession: () => undefined,
 }))
 vi.mock('../../accounts/src/account.svelte', () => ({ account }))
 const remote = new Map<string, string>()

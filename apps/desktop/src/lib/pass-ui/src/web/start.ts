@@ -1,4 +1,4 @@
-import { account, connectors } from '../../../accounts/src/api'
+import { account } from '../../../accounts/src/api'
 import { collectErrors } from '../../../platform/src/api'
 import { choices } from '../../../modes/src/api'
 import { shortcuts } from '../../../shortcuts/src/api'
@@ -13,7 +13,6 @@ export function startPassWeb(): () => void {
   theme.init()
   void import('../../../theme-looks/src/api').then((one) => one.syncLook())
   shortcuts.restore()
-  connectors.restore()
   choices.restore()
   void account.restore()
   startPassSync()

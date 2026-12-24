@@ -14,6 +14,7 @@ const world = vi.hoisted(() => ({
 }))
 vi.mock('../../accounts/src/account.svelte', () => ({
   account: {
+    forgetWithSession: () => undefined,
     get me() {
       return world.token
     },

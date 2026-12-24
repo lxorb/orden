@@ -29,11 +29,7 @@ class People {
   private readonly orders = new Map<string, InOrder>()
   private readonly watchers = new Set<() => readonly string[]>()
   private ticking: ReturnType<typeof setInterval> | undefined
-  private hook(): void {
-    account.forgetWithSession(this.forget)
-  }
   of(id: string): Person | undefined {
-    this.hook()
     const mine = this.mine
     if (mine?.id === id) return mine
     const known = this.known[id]
@@ -41,7 +37,6 @@ class People {
     return known
   }
   refresh(id: string, space?: string | null): void {
-    this.hook()
     if (space && this.spacesAsked.has(space)) void this.askNicks(space)
     if (this.mine?.id === id) return
     this.asked.delete(id)
@@ -55,7 +50,6 @@ class People {
     return this.of(id)?.name
   }
   nickIn(space: string): Record<string, string> {
-    this.hook()
     if (!this.spacesAsked.has(space)) {
       this.spacesAsked.add(space)
       queueMicrotask(() => void this.askNicks(space))
@@ -63,7 +57,6 @@ class People {
     return this.nicknames[space] ?? {}
   }
   watch(ids: () => readonly string[]): () => void {
-    this.hook()
     this.watchers.add(ids)
     queueMicrotask(() => void this.tick())
     this.ticking ??= setInterval(() => void this.tick(), PRESENCE_EVERY)
@@ -143,7 +136,7 @@ class People {
     }
     if (changed) this.known = next
   }
-  private readonly forget = () => {
+  forget(): void {
     this.known = {}
     this.nicknames = {}
     this.asked.clear()
@@ -153,3 +146,4 @@ class People {
   }
 }
 export const people = new People()
+account.forgetWithSession(() => people.forget())

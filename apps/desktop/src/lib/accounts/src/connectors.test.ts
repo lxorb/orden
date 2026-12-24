@@ -78,7 +78,6 @@ beforeEach(async () => {
   switchTo('session')
   vi.resetModules()
   ;({ connectors } = await import('./connectors.svelte'))
-  connectors.restore()
 })
 describe('taking a client off the account', () => {
   test('goes at once and stays gone', async () => {

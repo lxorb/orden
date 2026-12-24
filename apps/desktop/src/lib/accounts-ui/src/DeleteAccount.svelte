@@ -1,10 +1,9 @@
 <script lang="ts">
   import { unawaited } from '@orden/contracts'
   import { onMount } from 'svelte'
-  import { account, fromServer, request, type SignIn } from '../../accounts/src/api'
+  import { account, Countdown, fromServer, markLeaving, request, type SignIn } from '../../accounts/src/api'
   import { dur, fade, region } from '../../platform/src/api'
   import { message } from '../../ui-kit/src/api'
-  import { markLeaving } from './leaving'
 
   const { onend }: { onend: () => void } = $props()
   const shared = $derived(
@@ -17,7 +16,7 @@
   let code = $state('')
   let busy = $state(false)
   let wrong = $state<string | null>(null)
-  let resendIn = $state(0)
+  const resend = new Countdown()
   let field = $state<HTMLInputElement | null>(null)
   let ticket: string | null = null
   async function step(otherwise: string, run: (me: SignIn) => Promise<void>) {
@@ -39,7 +38,7 @@
         body: {},
       })
       keptDays = typeof sent.keptDays === 'number' && sent.keptDays > 0 ? sent.keptDays : 0
-      countDown(sent.resendIn)
+      resend.from(sent.resendIn)
       field?.focus()
     })
   const prove = () =>
@@ -48,40 +47,32 @@
       ticket = proved.ticket
       stage = 'sure'
     })
-  async function leave() {
-    const { me } = account
-    const email = account.user?.email
-    if (!me || !email || !ticket || busy) return
-    busy = true
-    wrong = null
-    try {
-      const set = await me.lend((token) =>
-        request<{ ok: true; deleteAfter?: unknown }>('/v1/account', { method: 'DELETE', token, body: { ticket } }),
-      )
-      markLeaving(email, set.deleteAfter)
-    } catch (error) {
-      if (!(fromServer(error) && error.status === 401)) {
-        wrong = message(error, 'that did not work')
-        busy = false
-        return
-      }
-      const went = await wentWith(ticket)
-      const gone = went?.gone ?? null
-      if (gone === true) markLeaving(email, went?.on)
-      else {
-        await account.recheck()
-        account.error =
-          gone === false
+  const leave = () =>
+    step('that did not work', async (me) => {
+      const email = account.user?.email
+      if (!email || !ticket) return
+      try {
+        const set = await me.lend((token) =>
+          request<{ ok: true; deleteAfter?: unknown }>('/v1/account', { method: 'DELETE', token, body: { ticket } }),
+        )
+        markLeaving(email, set.deleteAfter)
+      } catch (error) {
+        if (!(fromServer(error) && error.status === 401)) throw error
+        const went = await wentWith(ticket)
+        if (!went?.gone) {
+          await account.recheck()
+          account.error = went
             ? 'Signed out elsewhere; the account was not deleted. Sign in again to delete it.'
             : 'Signed out; sign in again to see whether the account is still there.'
-        account.open = true
-        onend()
-        return
+          account.open = true
+          onend()
+          return
+        }
+        markLeaving(email, went.on)
       }
-    }
-    if (me.stands() || !account.signIn) unawaited(account.signOut('deleted'))
-    onend()
-  }
+      if (me.stands() || !account.signIn) unawaited(account.signOut('deleted'))
+      onend()
+    })
   async function wentWith(held: string): Promise<{ gone: boolean; on: unknown } | null> {
     try {
       const asked = await request<{ gone?: unknown; deleteAfter?: unknown }>('/v1/account/left', {
@@ -92,18 +83,9 @@
       return null
     }
   }
-  let timer: ReturnType<typeof setInterval> | undefined
-  function countDown(seconds: number) {
-    clearInterval(timer)
-    resendIn = seconds
-    timer = setInterval(() => {
-      resendIn -= 1
-      if (resendIn <= 0) clearInterval(timer)
-    }, 1000)
-  }
   onMount(() => {
     void mail()
-    return () => clearInterval(timer)
+    return () => resend.stop()
   })
 </script>
 
@@ -129,8 +111,8 @@
         />
       </label>
       <div class="orden-setting setting">
-        <button type="button" class="orden-chip resend" disabled={busy || resendIn > 0} onclick={() => void mail()}>
-          {resendIn > 0 ? `Resend in ${resendIn}s` : 'Send a new code'}
+        <button type="button" class="orden-chip resend" disabled={busy || resend.left > 0} onclick={() => void mail()}>
+          {resend.left > 0 ? `Resend in ${resend.left}s` : 'Send a new code'}
         </button>
         <button type="button" class="orden-chip" onclick={onend}>Cancel</button>
         <button type="submit" class="orden-chip" disabled={busy || !code.trim()}> Continue </button>

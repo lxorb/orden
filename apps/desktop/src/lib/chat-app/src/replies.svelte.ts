@@ -47,8 +47,8 @@ export function watchReplies(chats: Answering): { take: () => void; stop: () => 
       else await chats.answer(chat, draft).catch(waits)
       return true
     })
-  account.forgetWithSession((_kept, gone, user) => {
-    if (gone) next(({ as = user }) => Promise.resolve(as === user))
+  account.forgetWithSession((how, user) => {
+    if (how === 'deleted') next(({ as = user }) => Promise.resolve(as === user))
   })
   const stop = $effect.root(() => {
     $effect(() => {

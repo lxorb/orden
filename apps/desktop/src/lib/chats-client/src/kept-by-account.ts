@@ -25,9 +25,9 @@ export class KeptByAccount<T> {
       forget(key)
     }
     this.here = new Kept(key, (one) => (one === null ? null : read(one)), { form: { read: parsed, text } })
-    account.forgetWithSession((_kept, _gone, user, pressed) => {
+    account.forgetWithSession((how, user) => {
       const one = account.holdsSession ? this.here.now : null
-      if (user !== null && pressed) this.away.change((all) => without(all, user))
+      if (user !== null && how !== 'expired') this.away.change((all) => without(all, user))
       else if (user !== null && one !== null) this.away.change((all) => ({ ...all, [user]: one }))
       if (account.holdsSession) this.here.change(() => null)
     })

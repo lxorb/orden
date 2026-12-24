@@ -29,30 +29,18 @@ export async function fetchPresence(token: By, list: readonly string[]): Promise
   const said = isRecord(answer) && isRecord(answer.presence) ? answer.presence : {}
   return Object.fromEntries(Object.entries(said).map(([id, state]) => [id, readPresence(state)]))
 }
-export async function saveProfile(token: By, changes: ProfileChanges): Promise<OwnProfile> {
-  const { profile } = await request<{ profile: OwnProfile }>('/v2/me/profile', {
-    method: 'PUT',
-    token,
-    body: changes,
-  })
-  return profile
+async function profileOf(path: string, options: Parameters<typeof request>[1]): Promise<OwnProfile> {
+  return (await request<{ profile: OwnProfile }>(path, options)).profile
 }
+export const saveProfile = (token: By, body: ProfileChanges) =>
+  profileOf('/v2/me/profile', { method: 'PUT', token, body })
 export async function sendPicture(token: By, { type, bytes }: { type: string; bytes: ArrayBuffer }): Promise<string> {
   const hash = await sha256(bytes)
   await api.putBlob(token, hash, type, bytes)
   return hash
 }
-export async function saveAvatar(token: By, body: Avatar): Promise<OwnProfile> {
-  const { profile } = await request<{ profile: OwnProfile }>('/v2/me/avatar', { method: 'PUT', token, body })
-  return profile
-}
-export async function dropAvatar(token: By): Promise<OwnProfile> {
-  const { profile } = await request<{ profile: OwnProfile }>('/v2/me/avatar', {
-    method: 'DELETE',
-    token,
-  })
-  return profile
-}
+export const saveAvatar = (token: By, body: Avatar) => profileOf('/v2/me/avatar', { method: 'PUT', token, body })
+export const dropAvatar = (token: By) => profileOf('/v2/me/avatar', { method: 'DELETE', token })
 export async function fetchNicks(token: By, space: string): Promise<Record<string, string>> {
   const answer = await request<unknown>(`/v2/spaces/${encodeURIComponent(space)}/nicks`, {
     token,
