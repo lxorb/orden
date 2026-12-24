@@ -2,17 +2,15 @@
   import type { Coding } from './flow'
   import Card from './Card.svelte'
   import Screen from './Screen.svelte'
-  import { settleCoding, settleMarkdown, setup } from './setup-state.svelte'
+  import { settleMarkdown, setup } from './setup-state.svelte'
 
   const PROMPT = '~/orden'
   const TYPED = 'git pull'
   const ANSWERED = 'up to date'
   let picked = $state<Coding>(setup.answers.code)
-  async function done() {
-    if (picked === null) return
-    await settleCoding(picked === 'yes', setup.answers.code === null)
+  function done() {
+    setup.code(picked === 'yes')
     settleMarkdown(setup.answers.notes)
-    setup.answer({ code: picked })
     setup.next('code')
   }
   function skip() {
@@ -23,7 +21,7 @@
 
 <Screen
   title="Do you write code?"
-  primary={{ label: 'Continue', disabled: picked === null, onclick: () => void done() }}
+  primary={{ label: 'Continue', disabled: picked === null, onclick: done }}
   quiet={{ label: 'Skip', onclick: skip }}
 >
   <div class="cards rise" role="radiogroup" aria-label="Do you write code?">

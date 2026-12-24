@@ -3,18 +3,19 @@
   import Logo from './Logo.svelte'
 
   interface Props {
+    id?: string
     name: string
     icon?: string | null
     colour?: string | null
-    checked: boolean
+    checked?: boolean
     later?: string
     glyph?: Snippet
-    onpick: () => void
+    onpick: (id: string) => void
   }
-  const { name, icon = null, colour = null, checked, later = '', glyph, onpick }: Props = $props()
+  const { id = '', name, icon = null, colour = null, checked = false, later = '', glyph, onpick }: Props = $props()
 </script>
 
-<button class="tile" class:later={!!later} type="button" role="radio" aria-checked={checked} onclick={onpick}>
+<button class="tile" class:later={!!later} type="button" role="radio" aria-checked={checked} onclick={() => onpick(id)}>
   <span class="ring" aria-hidden="true"></span>
   <span class="mark">
     {#if glyph}{@render glyph()}{:else}<Logo {name} {icon} {colour} />{/if}

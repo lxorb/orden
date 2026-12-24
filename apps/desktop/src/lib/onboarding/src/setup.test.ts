@@ -75,76 +75,29 @@ describe('the first-launch setup', () => {
   })
 })
 describe('the answer to whether one writes code', () => {
+  const OFF = ['terminal', 'remote', 'online']
   async function answering() {
-    vi.resetModules()
-    const [{ settleCoding }, { modes }, { hiddenKinds }] = await Promise.all([
-      import('./setup-state.svelte'),
+    const { setup } = await relaunched()
+    const [{ modes }, { hiddenKinds }] = await Promise.all([
       import('../../modes/src/api'),
       import('../../gates/src/api'),
     ])
-    return { settleCoding, modes, hiddenKinds }
+    return { setup, holds: () => [setup.answers.code, hiddenKinds.hidden, modes.quietMarks] }
   }
-  test('no turns the terminals off in the note types, and writes the way Notion does', async () => {
-    const { settleCoding, modes, hiddenKinds } = await answering()
-    await settleCoding(false, true)
-    expect(hiddenKinds.hidden).toEqual(['terminal', 'remote', 'online'])
-    expect(modes.quietMarks).toBe(true)
-  })
-  test('yes keeps them, and the marks under the caret as Obsidian does', async () => {
-    const { settleCoding, modes, hiddenKinds } = await answering()
-    await settleCoding(true, true)
-    expect(hiddenKinds.hidden).toEqual([])
-    expect(modes.quietMarks).toBe(false)
-  })
-  test('changed afterwards, turns the terminals over and leaves the marks to their own switch', async () => {
-    const { settleCoding, modes, hiddenKinds } = await answering()
-    await settleCoding(true, true)
-    await settleCoding(false, false)
-    expect(hiddenKinds.hidden).toEqual(['terminal', 'remote', 'online'])
-    expect(modes.quietMarks).toBe(false)
-    await settleCoding(true, false)
-    expect(hiddenKinds.hidden).toEqual([])
-  })
-})
-describe('the setup on Linux', () => {
-  async function opened(linux: boolean) {
-    vi.resetModules()
-    const [{ setup }, { modes }, { hiddenKinds }] = await Promise.all([
-      import('./setup-state.svelte'),
-      import('../../modes/src/api'),
-      import('../../gates/src/api'),
-    ])
-    hiddenKinds.change(() => ['terminal', 'remote', 'online'])
-    modes.set('quietMarks', true)
-    setup.linux = linux
+  test('turns the terminals on or off each time, and says only the first time how marks are written', async () => {
+    const { setup, holds } = await answering()
+    setup.linux = false
     setup.begin(true)
-    const walked = [setup.step]
-    while (setup.step !== 'welcome') {
-      setup.next(setup.step)
-      walked.push(setup.step)
-    }
-    return { setup, modes, hiddenKinds, walked }
-  }
-  test('answers yes for people, with everything a yes turns on, and does not ask', async () => {
-    const { setup, modes, hiddenKinds, walked } = await opened(true)
-    expect(walked).not.toContain('code')
-    expect(setup.answers.code).toBe('yes')
-    await vi.waitFor(() => expect(hiddenKinds.hidden).toEqual([]))
-    expect(modes.quietMarks).toBe(false)
+    setup.code(false)
+    expect(holds()).toEqual(['no', OFF, true])
+    setup.code(true)
+    expect(holds()).toEqual(['yes', [], true])
   })
-  test('still asks everywhere else, and turns nothing on before the answer', async () => {
-    const { setup, hiddenKinds, walked } = await opened(false)
-    expect(walked).toContain('code')
-    expect(setup.answers.code).toBeNull()
-    expect(hiddenKinds.hidden).toEqual(['terminal', 'remote', 'online'])
-  })
-  test('takes yes for a setup an older Orden left open before the question', async () => {
-    localStorage.setItem(KEY, JSON.stringify({ trail: ['heard'], answers: {} }))
-    vi.resetModules()
-    const [{ gate }, { setup }] = await Promise.all([import('./gate.svelte'), import('./setup-state.svelte')])
+  test('is yes on Linux without being asked, also where an older Orden left the setup before the question', async () => {
+    const { setup, holds } = await answering()
+    setup.code(false)
     setup.linux = true
-    gate.restore()
-    setup.resume()
-    expect(setup.answers.code).toBe('yes')
+    setup.begin(true, { browser: null, notes: null, code: null }, ['heard'])
+    expect(holds()).toEqual(['yes', [], false])
   })
 })

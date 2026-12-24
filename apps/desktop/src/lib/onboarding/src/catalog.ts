@@ -14,7 +14,6 @@ export const SETTING_NAMES: Record<PresetSetting, string> = {
   byUse: 'Ctrl+Tab in order of use',
   swipe: 'Swipe between pages',
 }
-export const CUSTOM_SETTINGS: readonly PresetSetting[] = ['fitTabs', 'iconTabs', 'byUse', 'swipe']
 const LIKE_CHROME: Preset = { fitTabs: true, iconTabs: false, byUse: false }
 const LIKE_SAFARI: Preset = { fitTabs: false, iconTabs: false, swipe: true }
 const LIKE_ZEN: Preset = { iconTabs: true, byUse: true }
@@ -45,15 +44,12 @@ export const BROWSERS: readonly Browser[] = [
   browser('librewolf', 'LibreWolf', 'librewolf', '#00ACFF', LIKE_CHROME),
   browser('floorp', 'Floorp', 'floorp', '#1F8FFF', LIKE_CHROME),
   browser('tor', 'Tor', 'torbrowser', '#7D4698', LIKE_CHROME),
-]
-export const MAIN_BROWSERS = ['chrome', 'safari', 'edge', 'firefox'] as const
-export const LATER_BROWSERS: readonly Brand[] = [
-  { id: 'orion', name: 'Orion', icon: null, colour: '#5856D6' },
-  { id: 'dia', name: 'Dia', icon: null, colour: '#1C1C1C' },
-  { id: 'sigmaos', name: 'SigmaOS', icon: null, colour: '#6E56CF' },
-  { id: 'ladybird', name: 'Ladybird', icon: null, colour: '#2D7FF9' },
-  { id: 'samsung', name: 'Samsung Internet', icon: null, colour: '#1428A0' },
-  { id: 'yandex', name: 'Yandex', icon: null, colour: '#FC3F1D' },
+  browser('orion', 'Orion', null, '#5856D6', null),
+  browser('dia', 'Dia', null, '#1C1C1C', null),
+  browser('sigmaos', 'SigmaOS', null, '#6E56CF', null),
+  browser('ladybird', 'Ladybird', null, '#2D7FF9', null),
+  browser('samsung', 'Samsung Internet', null, '#1428A0', null),
+  browser('yandex', 'Yandex', null, '#FC3F1D', null),
 ]
 export interface NotesApp extends Brand {
   bring: NotesFrom | null
@@ -87,7 +83,6 @@ export const NOTES_APPS: readonly NotesApp[] = [
   app('tana', 'Tana', null, '#1C1C1C', null),
   app('workflowy', 'Workflowy', null, '#1C1C1C', null),
 ]
-export const MAIN_NOTES = ['obsidian', 'notion', 'apple', 'markdown'] as const
 export type Plan = 'claude' | 'chatgpt' | 'gemini'
 export const PLANS: readonly (Brand & { id: Plan })[] = [
   { id: 'claude', name: 'Claude', icon: 'claude', colour: '#D97757' },

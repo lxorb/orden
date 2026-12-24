@@ -12,7 +12,7 @@
   import BrowserStep from './BrowserStep.svelte'
   import CodeStep from './CodeStep.svelte'
   import HeardStep from './HeardStep.svelte'
-  import { continuesOn, phoneFirst, phoneName, worksAlone } from './flow'
+  import { continuesOn, PHONE_NAMES } from './flow'
   import ImportStep from './ImportStep.svelte'
   import McpStep from './McpStep.svelte'
   import MobileStep from './MobileStep.svelte'
@@ -41,7 +41,7 @@
     void setup.look()
   })
   const elsewhere = $derived(continuesOn(viewport.device, deviceName()))
-  const signsIn = $derived(elsewhere !== null && phoneFirst(app) === 'sign-in')
+  const phone = $derived(elsewhere && PHONE_NAMES[app])
   const Shown = $derived(SCREENS[setup.step])
   const wide = $derived(elsewhere !== null || setup.step === 'account' || setup.step === 'welcome')
   const way = $derived(setup.forward ? 1 : -1)
@@ -50,7 +50,7 @@
 <div
   class="setup"
   data-covers="all"
-  data-step={signsIn ? 'account' : elsewhere ? 'mobile' : setup.step}
+  data-step={phone ? 'account' : elsewhere ? 'mobile' : setup.step}
   role="dialog"
   aria-modal="true"
   aria-label="Orden"
@@ -58,8 +58,8 @@
   transition:fade={{ duration: dur(500) }}
 >
   <Ground {wide}>
-    {#if signsIn}
-      <div class="stage"><AccountStep phone alone={worksAlone(app)} name={phoneName(app)} /></div>
+    {#if phone}
+      <div class="stage"><AccountStep {phone} alone={app === 'notes'} /></div>
     {:else if elsewhere}
       <div class="stage"><MobileStep device={elsewhere} /></div>
     {:else}
