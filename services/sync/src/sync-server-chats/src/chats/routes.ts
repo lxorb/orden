@@ -7,6 +7,7 @@ import {
   A_DAY,
   askHub,
   guestIsIn,
+  inRounds,
   isHash,
   newId,
   now,
@@ -45,7 +46,6 @@ import { reminders } from './reminders'
 import { safety } from './safety'
 
 const NOT_ITS_SPACE = 'this chat was shared with you, not its space'
-const MOST_SEARCHED = 50
 const MOST_HITS = 100
 export const chats = new Hono<App>()
 function passed(answer: Response | null): Response {
@@ -386,11 +386,14 @@ function dayIn(zone: string | undefined): (at: number) => string {
   }
   return (at) => format.format(new Date(at))
 }
+interface Searchable extends Reached {
+  name: string
+}
 export async function searched(
   env: Env,
   who: Whoever,
   query: (name: string) => string | undefined,
-  picked: readonly Reached[],
+  picked: readonly Searchable[],
 ): Promise<{ chat: string; message: Message }[]> {
   const dayOf = dayIn(query('zone'))
   const said = query('q') ?? ''
@@ -407,30 +410,29 @@ export async function searched(
   }
   const from = new Set(asked.from.map(folded))
   const inChats = new Set(asked.in.map(folded))
-  const found = await Promise.all(
-    picked.map(async (reached) => {
-      const id = reached.chat
-      const chat = await chatName(env, id)
-      if (inChats.size && !inChats.has(folded(chat))) return []
-      const names = new Map((await membersOf(env, id)).map((one) => [one.who, one.name ?? '']))
-      const namesOf = (person: Who) => [names.get(person) ?? ''].filter(Boolean)
-      const named = [...names].filter(([, name]) => from.has(folded(name))).map(([person]) => person)
-      const authors = from.size ? [...named, ...(from.has('me') ? [me] : [])] : null
-      const hits: { chat: string; message: Message }[] = []
-      let before: number | undefined = Number.MAX_SAFE_INTEGER
-      while (before !== undefined && hits.length < MOST_HITS) {
-        const body = JSON.stringify({ ...wanted, authors, before } satisfies Candidates)
-        const answer: Response | null = await askChat(env, id, 'search', asking(reached), { body })
-        if (!answer?.ok) break
-        const { messages, next } = await answer.json<{ messages: unknown[]; next?: number }>()
-        for (const message of messages.flatMap((one) => messageOf(one) ?? [])) {
-          if (matches(asked, { message, chat, me, namesOf, dayOf })) hits.push({ chat: id, message })
-        }
-        before = next
+  const namesPeople = [...asked.from, ...asked.mentions].some((name) => name.toLowerCase() !== 'me')
+  const chosen = picked.filter((one) => !inChats.size || inChats.has(folded(one.name)))
+  const found = await inRounds(chosen, async (reached) => {
+    const id = reached.chat
+    const members = namesPeople ? await membersOf(env, id) : []
+    const names = new Map(members.map((one) => [one.who, one.name ?? '']))
+    const namesOf = (person: Who) => [names.get(person) ?? ''].filter(Boolean)
+    const named = [...names].filter(([, name]) => from.has(folded(name))).map(([person]) => person)
+    const authors = from.size ? [...named, ...(from.has('me') ? [me] : [])] : null
+    const hits: { chat: string; message: Message }[] = []
+    let before: number | undefined = Number.MAX_SAFE_INTEGER
+    while (before !== undefined && hits.length < MOST_HITS) {
+      const body = JSON.stringify({ ...wanted, authors, before } satisfies Candidates)
+      const answer: Response | null = await askChat(env, id, 'search', asking(reached), { body })
+      if (!answer?.ok) break
+      const { messages, next } = await answer.json<{ messages: unknown[]; next?: number }>()
+      for (const message of messages.flatMap((one) => messageOf(one) ?? [])) {
+        if (matches(asked, { message, chat: reached.name, me, namesOf, dayOf })) hits.push({ chat: id, message })
       }
-      return hits
-    }),
-  )
+      before = next
+    }
+    return hits.slice(0, MOST_HITS)
+  })
   return found
     .flat()
     .sort((a, b) => b.message.at - a.message.at)
@@ -444,17 +446,19 @@ async function chatName(env: Env, chat: string): Promise<string> {
     .first<{ path: string }>()
   return nameIn(row?.path ?? null) ?? ''
 }
-export async function searchable(env: Env, who: Whoever, all: readonly { id: string }[]): Promise<Reached[]> {
-  const reached = await Promise.all(all.slice(0, MOST_SEARCHED).map((one) => reachChat(env, who, one.id)))
-  return reached.filter((one) => one !== null)
+export async function searchable(env: Env, who: Whoever): Promise<Searchable[]> {
+  const asker = who.kind === 'user' ? { id: who.user.id, guest: false } : { id: who.guest.id, guest: true }
+  const rows = await listed(env, who, null)
+  return rows.map(({ id, space, role, name }) => ({ ...asker, chat: id, space, role, name: name ?? '' }))
 }
 chats.get('/search', async (context) => {
   const who = context.get('who')
-  const picked = await searchable(context.env, who, await listed(context.env, who, null))
+  const picked = await searchable(context.env, who)
   return context.json({ hits: await searched(context.env, who, context.req.query.bind(context.req), picked) })
 })
 const searchOne = inChat(async (context, reached) => {
-  const hits = await searched(context.env, context.get('who'), context.req.query.bind(context.req), [reached])
+  const picked = [{ ...reached, name: await chatName(context.env, reached.chat) }]
+  const hits = await searched(context.env, context.get('who'), context.req.query.bind(context.req), picked)
   return context.json({ hits: hits.map((one) => one.message) })
 })
 chats.get('/:chat/search', searchOne)
