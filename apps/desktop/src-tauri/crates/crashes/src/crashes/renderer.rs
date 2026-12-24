@@ -45,7 +45,9 @@ impl Pages {
     pub fn gone(&mut self, label: &str) -> Option<Seen> {
         let page = self.pages.remove(label)?;
         let (since, mut report) = page.hung?;
-        report.held = Some(millis(since.elapsed() + HUNG));
+        let held = millis(since.elapsed() + HUNG);
+        report.held = Some(held);
+        report.summary = summary(&page.whose, held);
         report.reason = Some("closed while unresponsive".to_owned());
         Some(Seen::Answered(report))
     }
