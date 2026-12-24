@@ -1482,6 +1482,15 @@ describe('somebody who stops being in the space while the file is open', () => {
     expect(socket.closed).toBe(true)
     expect(socket.closedWith?.code).toBe(1008)
   })
+  test('has the socket closed before a note written past the room is read into it', async () => {
+    const socket = await signedIn(writer, writerId)
+    env.db.prepare('delete from space_members where space_id = ? and email = ?').run(spaceId, WRITER)
+    const { room: made } = live.of(noteId)
+    await aMinuteLater(async () => {
+      await made.fetch(new Request(`https://rooms.invalid/${noteId}`, { headers: { 'x-orden-written': 'yes' } }))
+    })
+    expect(socket.closedWith?.code).toBe(1008)
+  })
   test('has the socket made a reader within a minute where no revocation reached it', async () => {
     const socket = await signedIn(writer, writerId)
     env.db.prepare("update space_members set role = 'read' where space_id = ? and email = ?").run(spaceId, WRITER)

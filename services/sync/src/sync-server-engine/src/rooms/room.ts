@@ -257,12 +257,13 @@ export class NoteRoom implements DurableObject {
     if (request.headers.get('x-orden-erase')) return await this.erase()
     const openOf = request.headers.get(OPEN_HEADER)
     if (openOf) return openAnswer(this.hasSocketOf(openOf))
+    const revoked = request.headers.get('x-orden-revoked')
+    if (revoked) return await this.revoke(revoked, request.headers.get('x-orden-role') ?? 'none')
+    await this.askSignIns()
     if (request.headers.get(WRITTEN_HEADER)) {
       await this.writtenPast()
       return new Response(null, { status: 204 })
     }
-    const revoked = request.headers.get('x-orden-revoked')
-    if (revoked) return await this.revoke(revoked, request.headers.get('x-orden-role') ?? 'none')
     const noteId = request.headers.get('x-orden-note')
     const spaceId = request.headers.get('x-orden-space')
     if (!noteId || !spaceId) return new Response('no note', { status: 400 })
@@ -271,7 +272,6 @@ export class NoteRoom implements DurableObject {
     const asked = request.headers.get('x-orden-doc')
     if (asked === 'push' || asked === 'pull' || asked === 'ingest') {
       const body = new Uint8Array(await request.arrayBuffer())
-      await this.askSignIns()
       await this.arrive(held)
       await this.caughtUpWithEpoch(epochIn(request.headers.get('x-orden-epoch')))
       if (asked === 'pull') return octets(await this.pull(body))
