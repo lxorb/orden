@@ -1,6 +1,7 @@
 import type { FormatId, ImportPlan } from './plan'
 import type { Source } from './sources'
 import { isHousekeeping } from '@orden/markdown/housekeeping'
+import { isNoteFile } from './folder'
 import { hasNotionId, isHidden, looksLikePapers } from './names'
 import { atVaultTop, lostInVault } from './obsidian'
 import { ownSources } from './own'
@@ -28,7 +29,7 @@ export async function detect(given: readonly Source[]): Promise<FormatId | null>
   if (has(/(^|\/)Keep\/[^/]+\.json$/i)) return 'keep'
   const json = await jsonKind(sources)
   if (json) return json
-  if (has(/^([^/]+\/)?logseq\//i) || has(/^([^/]+\/)?pages\//)) return 'logseq'
+  if (has(/^([^/]+\/)?logseq\//i) || allPages(paths)) return 'logseq'
   if (looksLikeNotion(paths)) return 'notion'
   const markdown = paths.filter((one) => /\.(md|markdown|txt)$/i.test(one))
   const html = paths.filter((one) => /\.html?$/i.test(one))
@@ -41,6 +42,11 @@ export async function detect(given: readonly Source[]): Promise<FormatId | null>
   if (html.length) return 'markdown'
   if (has(PANDOC)) return 'pandoc'
   return null
+}
+function allPages(paths: readonly string[]): boolean {
+  const notes = paths.filter(isNoteFile)
+  const pages = (path: string) => /^([^/]+\/)?pages\//.test(path)
+  return notes.some(pages) && notes.every((path) => pages(path) || /^([^/]+\/)?journals\//i.test(path))
 }
 function looksLikeNotion(paths: readonly string[]): boolean {
   const named = (path: string) => hasNotionId((path.split('/').pop() ?? path).replace(/_all(\.csv)$/i, '$1'))
