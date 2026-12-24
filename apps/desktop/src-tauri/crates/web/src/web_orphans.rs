@@ -51,6 +51,7 @@ pub fn app_reloaded(app: &AppHandle, window: &str) {
         }
         crate::page_hide::out_of_sight(&view);
         let _ = view.hide();
+        crate::keyboard::placed(app, &view, false);
     }
     if KEPT.held().pages.is_empty() {
         return;

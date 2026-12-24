@@ -117,12 +117,6 @@ fn front(app: &AppHandle, window: &str) -> bool {
 fn give_in_front(app: &AppHandle, window: &str, given: &Give) -> bool {
     *given != Give::Nothing && front(app, window) && give(app, window, given)
 }
-fn seen(given: Give) -> Give {
-    match given {
-        Give::Page(page) if !native::seen(&page) => Give::Nothing,
-        given => given,
-    }
-}
 fn own_may_take(window: &str) -> bool {
     !cfg!(windows) || native::holding(window).is_some()
 }
@@ -260,7 +254,7 @@ pub fn keyboard_pressed(webview: Webview) {
 #[tauri::command]
 pub fn keyboard_released(webview: Webview) {
     if let Some(window) = own_window(&webview) {
-        give(webview.app_handle(), &window, &seen(step(&window, Event::Up)));
+        give(webview.app_handle(), &window, &step(&window, Event::Up));
     }
 }
 #[tauri::command]
@@ -306,7 +300,7 @@ pub fn keyboard_back(webview: Webview, tab: Option<String>) -> bool {
     let page = tab.and_then(|tab| crate::web_tabs::label_of(&tab));
     let front = front(app, &window);
     let given = step(&window, Event::Back(page.as_deref(), front));
-    front && (give(app, &window, &seen(given)) || keyboard(&window, |one| one.due))
+    front && (give(app, &window, &given) || keyboard(&window, |one| one.due))
 }
 mod native {
     use orden_base::Held as _;
@@ -367,7 +361,7 @@ mod native {
             [whole.left, whole.top, whole.right, whole.bottom],
         )
     }
-    #[cfg(not(windows))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     pub fn seen(_label: &str) -> bool {
         true
     }
@@ -463,6 +457,10 @@ mod tests {
                         assert!(paid || matches!(event, Event::Front), "{told}");
                     }
                     assert!(!now.down || press_holds, "{told}");
+                    if matches!(event, Event::Up) && before.due {
+                        let page = before.wants.clone().unwrap_or_default();
+                        assert!(now.due || given == Give::Page(page), "{told}");
+                    }
                     assert!(!now.due || now.down || !now.wants.as_ref().is_some_and(may), "{told}");
                     assert!(!now.due || now.wants.is_some(), "{told}");
                     if matches!(event, Event::Here | Event::Own | Event::Down) {
