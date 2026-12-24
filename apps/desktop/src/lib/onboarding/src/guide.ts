@@ -1,6 +1,14 @@
+export interface Window {
+  notes: boolean
+  writing: boolean
+  bars: boolean
+  left: boolean
+  right: boolean
+}
 export interface Stop {
   at?: string
   marks?: string
+  of: (now: Window) => boolean
   does: 'read' | 'press' | 'write'
   text: readonly string[]
 }
@@ -9,8 +17,9 @@ const shut = (side: 'left' | 'right') => `[data-side-toggle="${side}"][aria-pres
 const open = (side: string) => `[data-sidebar]${side}:not([inert] *)`
 const NOTE = '[data-pane] [data-region="editor"]:has(.cm-content)'
 export const STOPS: readonly [Stop, ...Stop[]] = [
-  { at: `${SUN} .quarter`, does: 'read', text: ['Orden has a lot of note types.'] },
+  { at: `${SUN} .quarter`, of: () => true, does: 'read', text: ['Orden has a lot of note types.'] },
   {
+    of: (now) => now.notes && !now.writing,
     at: `${SUN} [data-line="notes"] .shape`,
     marks: `${SUN} :is([data-line="notes"] .quarter:not(.open), [data-line="notes"]:has(.open) [data-kind="note"] .shape)`,
     does: 'press',
@@ -18,11 +27,13 @@ export const STOPS: readonly [Stop, ...Stop[]] = [
   },
   {
     at: NOTE,
+    of: (now) => now.writing,
     does: 'write',
     text: ['Awesome!', "Why not write a short sentence about a thought, idea or simply how you're feeling?"],
   },
   {
     at: NOTE,
+    of: (now) => now.writing,
     does: 'read',
     text: [
       'Writing about stuff that wanders in your mind can make your life a lot more organized and helps you to focus on what actually matters.',
@@ -30,17 +41,25 @@ export const STOPS: readonly [Stop, ...Stop[]] = [
   },
   {
     at: shut('left'),
+    of: (now) => now.bars && !now.left,
     does: 'press',
     text: ["Once you've written about a few things, you can find your notes right here"],
   },
-  { at: open(':not(.right)'), does: 'read', text: ['This is where your notes will live.'] },
-  { at: shut('right'), does: 'press', text: ['Oh, and one last thing'] },
+  {
+    at: open(':not(.right)'),
+    of: (now) => now.bars && now.left,
+    does: 'read',
+    text: ['This is where your notes will live.'],
+  },
+  { at: shut('right'), of: (now) => now.bars && !now.right, does: 'press', text: ['Oh, and one last thing'] },
   {
     at: open('.right'),
+    of: (now) => now.bars && now.right,
     does: 'read',
     text: ["Need more tools? You'll find them here, no matter what space you're in."],
   },
   {
+    of: () => true,
     does: 'read',
     text: [
       "That's it! Now, start writing down your inner chaos.",
@@ -48,9 +67,22 @@ export const STOPS: readonly [Stop, ...Stop[]] = [
     ],
   },
 ]
-export function stopAfter(at: number, shows: (stop: Stop) => boolean): number {
-  const next = STOPS.findIndex((stop, index) => index > at && shows(stop))
+export function stopAfter(at: number, now: Window): number {
+  const next = STOPS.findIndex((stop, index) => index > at && stop.of(now))
   return next < 0 ? STOPS.length : next
+}
+export interface Walk {
+  at: number
+  to: number | null
+  since: number
+}
+export const PATIENCE = 8000
+export function walked({ at, to, since }: Walk, now: Window, drawn: (stop: Stop) => boolean, time: number): Walk {
+  if (STOPS[at]?.does === 'press') to = STOPS[at + 1]?.of(now) ? at + 1 : null
+  if (to === null) return { at, to, since: time }
+  const stop = STOPS[to]
+  if (!stop || drawn(stop)) return { at: to, to: null, since: time }
+  return time - since > PATIENCE ? { at: stopAfter(to, now), to: null, since: time } : { at, to, since }
 }
 export interface Size {
   width: number
