@@ -261,9 +261,9 @@ const UNITS: Record<string, { ms: number; months: number }> = {
 }
 export function readDuration(written: string): DurationValue | null {
   const source = written.trim()
-  if (source === '') return null
   const sign = source.startsWith('-') ? -1 : 1
   const body = source.replace(/^[+-]\s*/, '')
+  if (body === '') return null
   const pattern = /(\d+(?:\.\d+)?)\s*([a-zA-Z]+)\s*,?\s*/y
   let ms = 0
   let months = 0
