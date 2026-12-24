@@ -642,7 +642,8 @@ export class SpaceState {
   }
   leavesOut(path: string): boolean {
     const owned = (at: string) => this.isLive(this.heldAt(at)?.id ?? '') || this.wantedAt(at).length > 0
-    return unownedNames(path, owned).some(isForeignCopy)
+    const leaves = (is: (at: string) => boolean) => unownedNames(path, is).some(isForeignCopy)
+    return leaves(() => false) && leaves(owned)
   }
   isLive(id: string): boolean {
     const entry = this.shown().entries.get(id)

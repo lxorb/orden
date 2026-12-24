@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { nextStep, type Place } from '../src/api'
+import { Layout, nextStep, type Place } from '../src/api'
 
 const key = (name: string) => name.toLowerCase()
 const FOLDERS = ['f', 'g']
@@ -59,14 +59,17 @@ test('brings every small disk to every tree wanted of it, or says who is held up
     for (const from of disks) {
       if (!isTree(wanted, (id) => from.has(id)) || IDS.some((id) => !wanted.has(id) && !from.has(id))) continue
       const disk: Tree = new Map(from)
+      const layout = new Layout(key)
+      for (const [id, one] of disk) layout.lies(id, one)
+      for (const [id, to] of wanted) layout.wants(id, to)
       let left = 1.5 * [...wanted].filter(([id, to]) => !isHome(disk, id, to)).length
-      for (let step = nextStep(disk, wanted, key); ; step = nextStep(disk, wanted, key)) {
+      for (let step = nextStep(layout); ; step = nextStep(layout)) {
         if (step.do === 'rest') {
           const held = heldUp(disk, wanted)
           for (const [id, to] of wanted) {
             expect(step.stuck.has(id)).toBe(!isHome(disk, id, to))
             const by = step.stuck.get(id)?.by
-            if (by !== undefined) expect([held.has(id), held.has(by)]).toEqual([true, true])
+            if (by !== undefined) expect([held.has(id), wanted.has(by)]).toEqual([true, false])
           }
           break
         }
@@ -77,10 +80,34 @@ test('brings every small disk to every tree wanted of it, or says who is held up
           expect([wanted.get(id), [...disk.values()].some((one) => one.in === id)]).toEqual(['bin', false])
           disk.delete(id)
         } else disk.set(id, { in: step.in, name: step.name, folder: id !== 'x' })
+        layout.lies(id, disk.get(id))
+        if (step.do !== 'bin') expect(layout.at(step.in, step.name)).toContain(id)
         expect(isTree(disk, () => false)).toBe(true)
       }
       walked += 1
     }
   }
   expect(walked).toBeGreaterThan(10_000)
+})
+test('steps aside to a name that nobody has', () => {
+  const layout = new Layout(key)
+  const root = (name: string): Place => ({ in: null, name, folder: false })
+  for (const [id, name] of ['a', 'b', 'Moving 1 a', 'moving 1 b'].entries()) layout.lies(String(id), root(name))
+  layout.wants('0', root('b'))
+  layout.wants('1', root('a'))
+  expect(nextStep(layout)).toMatchObject({ do: 'carry', name: expect.stringMatching(/^moving 2 [ab]$/) as string })
+})
+test('works out 2,000 steps without going through everybody for each', () => {
+  let asked = 0
+  const layout = new Layout((name) => {
+    asked += 1
+    return name
+  })
+  const at = (n: number): Place => ({ in: null, name: String(n), folder: false })
+  for (let n = 0; n < 2000; n++) layout.lies(`x${String(n)}`, at(n))
+  for (let n = 0; n < 2000; n++) layout.wants(`x${String(n)}`, at((n + 1) % 2000))
+  for (let step = nextStep(layout); step.do !== 'rest'; step = nextStep(layout))
+    if (step.do !== 'bin') layout.lies(step.id, { in: step.in, name: step.name, folder: false })
+  expect(layout.on.get('x7')).toEqual(at(8))
+  expect(asked).toBeLessThan(20 * 2000)
 })

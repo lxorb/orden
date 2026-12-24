@@ -347,6 +347,20 @@ describe('a folder deleted on another device while it waits aside', () => {
     expect(rows.map((one) => one.local_path)).toEqual(['', '', ''])
   })
 })
+test('a folder thought to stand where one is wanted, and long gone with all in it, is made anew', async () => {
+  const disk = new MemoryDisk()
+  disk.folders.add('/r')
+  const folder = row('X', 'folder', null, 'A', '')
+  const space = new SpaceState(spaceRow('s', '/r', 9), [folder], [], 'd', {
+    platform: 'linux',
+    foldsCase: true,
+    disk,
+    join: (a: string, b: string) => `${a}/${b}`,
+  } as never)
+  for (const one of ['a', 'a/c', 'a/c/d']) space.emptied.add(one)
+  await settle(space, { keeps: () => false, judged: looks(disk), forget: () => undefined })
+  expect([folder.local_path, [...disk.folders], [...space.emptied]]).toEqual(['A', ['/r', '/r/A'], []])
+})
 describe('a folder the tree shows with nothing of it on this disk', () => {
   test('is the folder a note made or moved there goes into, not a new one of the same name', () => {
     const space = new SpaceState(
