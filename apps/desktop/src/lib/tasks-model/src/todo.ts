@@ -100,7 +100,7 @@ export function todoOf(id: string, fields: InboxFields): Todo | null {
     ...todoTimes(fields),
     priority: isPriority(priority) ? priority : 0,
     done: fields.done === true,
-    doneAt: typeof fields.doneAt === 'number' ? fields.doneAt : null,
+    doneAt: fields.done === true && typeof fields.doneAt === 'number' ? fields.doneAt : null,
     subtasks: texts(fields.subtasks)
       .map(subtaskOf)
       .filter((one): one is Subtask => one !== null),
