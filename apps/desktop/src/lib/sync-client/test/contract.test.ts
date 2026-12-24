@@ -1171,7 +1171,7 @@ describe('what is done in Orden before the first pass of its space is done (lxor
       const account = new ReferenceAccount(new Clock(), SEEDED)
       const here = await freshDevice(account, 'here', { 'Private.md': 'mine alone\n' })
       const { core } = here.engine
-      const talk = core.world.account
+      const talk = (core.world as World).account
       const ask = talk.ask.bind(talk)
       talk.ask = async (route, body, space) => {
         if (when.startsWith(route)) {

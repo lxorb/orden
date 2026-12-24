@@ -33,7 +33,7 @@ export function freshId(random: () => number): string {
   return part() + part() + part() + part()
 }
 type Told<T> = T extends { t: 'delete' } ? never : Omit<T, 'op' | 'seen'>
-function queue(core: Core, space: SpaceState, what: Told<Op>, op = core.nextId('o')): void {
+export function queue(core: Core, space: SpaceState, what: Told<Op>, op = core.nextId('o')): void {
   core.queue(space, { t: 'op', op: { op, seen: space.row.cursor, ...what } as Op })
 }
 export function deleted(

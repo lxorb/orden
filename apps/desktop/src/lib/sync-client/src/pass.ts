@@ -45,7 +45,7 @@ import { Core } from './core'
 import type { Doc } from './docs'
 import { foldedOut, foldIn, owedFolded } from './ingest'
 import { fileOfUpdates, holdsDocument, shapeOf, unixLines } from './kinds'
-import { deleted, dropUnmade, makes, type Ready, readied, unstackedNames } from './create'
+import { deleted, dropUnmade, makes, queue, type Ready, readied, unstackedNames } from './create'
 import { wordsThere } from './early'
 import { hiddenPath, opIn, type Outboxed, type Queued, settle, type SpaceState } from './places'
 import { keptHere, listedOnly } from './keeping'
@@ -172,7 +172,7 @@ async function sendOps(turn: Turn, room: Room): Promise<void> {
     }
     const gone = new Set(answer.results.flatMap((one) => ('refused' in one && one.refused === 'gone' ? [one.op] : [])))
     const refusedGone = sent.filter((op) => gone.has(op.op))
-    const lost = await lostBytes(core, space, refusedGone)
+    const lost = await lostBytes(turn, refusedGone)
     const ready = new Map<string, Ready | null>()
     for (const op of refusedGone) if (makesAnew(op)) ready.set(op.op, await readiedAnew(core, space, op))
     const unread: { one: Outboxed; op: Op & { t: 'delete' } }[] = []
@@ -702,8 +702,7 @@ async function pushDocs(turn: Turn): Promise<number> {
         doc.land()
         refusedAgain(core, space, entry, one.refused)
         if (one.refused === 'gone' && entry.deleted) {
-          const restore: Op = { op: core.nextId('o'), t: 'restore', id: one.id, seen: space.row.cursor }
-          core.queue(space, { t: 'op', op: restore })
+          queue(core, space, { t: 'restore', id: one.id })
         }
         continue
       }

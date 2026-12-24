@@ -28,7 +28,7 @@ import { MemoryStore } from './memory-store'
 import { put, remove, scan, StoreError, type Change } from './store'
 import { wroteNow } from './project'
 import { type Doing, doingKey, GONE_KEPT, rootKey, rootOf, rootRow, wantedOf, wantedRow } from './records'
-import { ChangedSince } from './world'
+import { ChangedSince, type World } from './world'
 import { noteOf } from '../test/note-of'
 import { pageSaves } from '../test/page-saves'
 import { noteRows, seededStore, spaceRow } from '../test/sim-device'
@@ -1009,7 +1009,7 @@ describe('a held note', () => {
 describe('a push the account refuses', () => {
   async function refusing(why: DocRefusal) {
     const one = await device()
-    const world = one.engine.core.world
+    const world = one.engine.core.world as World
     const ask = world.account.ask.bind(world.account)
     let clock = 1000
     const said = { why: why as DocRefusal | null }
@@ -1058,7 +1058,7 @@ describe('a push the account refuses', () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const reader = await device(account, 'd0')
     const owner = await device(account, 'd1')
-    const world = reader.engine.core.world
+    const world = reader.engine.core.world as World
     const ask = world.account.ask.bind(world.account)
     world.account.ask = async (route, body, space) => {
       if (route !== 'push') return await ask(route, body, space)
@@ -1150,7 +1150,7 @@ describe('a push the account refuses', () => {
   test('a note made without the right waits, and goes up by itself once the right is back (lxorb/orden-issues#2772)', async () => {
     const { one, said, told } = await refusing('role')
     said.why = null
-    const { account } = one.engine.core.world
+    const { account } = one.engine.core.world as World
     const ask = account.ask.bind(account)
     let asked = 0
     account.ask = async (route, body, space) => {
@@ -2680,7 +2680,7 @@ describe('a note another device renames', () => {
   test('or this one is not written again at its old name, when the account takes no words from here (lxorb/orden-issues#2530)', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const reader = await device(account, 'd0')
-    const { account: talk } = reader.engine.core.world
+    const { account: talk } = reader.engine.core.world as World
     const ask = talk.ask.bind(talk)
     const [from, to] = [`${ROOT}/Plan.md`, `${ROOT}/Renamed.md`]
     let ended: () => void = () => undefined
@@ -2828,7 +2828,7 @@ describe('a note made here with the words of the account’s, whose answer was l
     const here = await device(account, 'd1')
     await here.disk.typed(`${ROOT}/Copy.md`, SAME)
     await here.engine.created(`${ROOT}/Copy.md`, false, SAME)
-    const world = here.engine.core.world
+    const world = here.engine.core.world as World
     const ask = world.account.ask.bind(world.account)
     let lost = false
     world.account.ask = async (route, body, space) => {
@@ -2921,7 +2921,7 @@ describe('a note with the words of the account’s, deleted and put back before 
 describe('a note the account has started again on a new epoch', () => {
   async function restarted(after: 'refused' | 'answered') {
     const one = await device()
-    const world = one.engine.core.world
+    const world = one.engine.core.world as World
     const ask = world.account.ask.bind(world.account)
     const asked: PullRequest['docs'][number][] = []
     world.account.ask = async (route, body, space) => {
@@ -3146,7 +3146,7 @@ describe('a note the account refuses as gone is made anew', () => {
         return (await here.engine.created(`${ROOT}/${name}`, false, `${name} words\n`)) ?? ''
       }
       const [first] = [await makes('Alpha.md'), await makes('Beta.md')]
-      const { account: asked } = here.engine.core.world
+      const { account: asked } = here.engine.core.world as World
       const ask = asked.ask.bind(asked)
       const alpha = `${ROOT}/Alpha.md`
       const outside = how === 'saved by another program'
@@ -3197,7 +3197,7 @@ describe('a note the account refuses as gone is made anew', () => {
     await other.disk.remove(file)
     await other.engine.removed(file)
     await other.engine.pass(SPACE)
-    const { account: asked } = here.engine.core.world
+    const { account: asked } = here.engine.core.world as World
     const ask = asked.ask.bind(asked)
     let purged = false
     asked.ask = async (route, body, space) => {

@@ -17,7 +17,7 @@ import { ChangedSince, type Disk, type FileKind, type InList, type Kept, type Wo
 
 export const LEFT: Read = { kind: 'unread' }
 export type Bare = Pick<World, 'disk' | 'blobs' | 'list' | 'drives' | 'rootIdentity'>
-export type Diskless = Omit<World, keyof Bare> & { blobs?: Omit<Blobs, 'read' | 'write' | 'size' | 'hashOf'> }
+export type Diskless = Omit<World, keyof Bare | 'account'> & { blobs?: Pick<Blobs, 'hash'> }
 interface Rooted {
   readonly row: { readonly root: string }
   readonly rootId: RootId | null

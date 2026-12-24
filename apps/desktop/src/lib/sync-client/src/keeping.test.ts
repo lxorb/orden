@@ -227,7 +227,7 @@ describe('a browser that keeps only the words it uses', () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const browser = await fresh(account, 'b')
     await browser.engine.pass(SPACE)
-    const { account: talk } = browser.engine.core.world
+    const { account: talk } = browser.engine.core.world as World
     const ask = talk.ask.bind(talk)
     let answered!: () => void
     const answering = new Promise<void>((go) => (answered = go))

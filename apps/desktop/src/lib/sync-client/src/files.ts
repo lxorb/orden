@@ -142,8 +142,7 @@ export function nextOps(space: SpaceState, making: Making): Queued[] {
   }
   return batch
 }
-async function keptOf(core: Core, space: SpaceState, hashes: Iterable<string>): Promise<Set<string> | null> {
-  const blobs = core.world.blobs
+async function keptOf({ blobs, space }: Turn, hashes: Iterable<string>): Promise<Set<string> | null> {
   const asked = [...new Set(hashes)]
   const kept = new Set<string>()
   for (let from = 0; from < asked.length; from += ASKED_AT_ONCE) {
@@ -154,8 +153,7 @@ async function keptOf(core: Core, space: SpaceState, hashes: Iterable<string>): 
   return kept
 }
 async function raised(
-  core: Core,
-  space: SpaceState,
+  { core, space, blobs }: Turn,
   entry: EntryRow,
   read: { bytes: Uint8Array; hash: string },
   room: Room,
@@ -165,7 +163,7 @@ async function raised(
   if (stalled(room) || resting(core, entry.id, read.hash, room)) return false
   const size = read.bytes.byteLength
   const fits = room.least === undefined || size < room.least
-  const stored = fits ? await core.world.blobs?.up(read.hash, read.bytes, space.id) : 'full'
+  const stored = fits ? await blobs?.up(read.hash, read.bytes, space.id) : 'full'
   if (stored === null || stored === undefined) {
     room.unanswered.set(entry.id, read.hash)
     return false
@@ -193,8 +191,7 @@ export async function bringMade(turn: Turn, room: Room, making: Making): Promise
       return op && !making.ready.has(op.op) ? [{ one: queued.one, op }] : []
     })
   const asked = due.flatMap(({ op }) => (op.hash && !rests(core, op.id) ? [op.hash] : []))
-  const kept = (stalled(room) ? null : await keptOf(core, space, asked)) ?? new Set<string>()
-  turn.goesOn()
+  const kept = (stalled(room) ? null : await keptOf(turn, asked)) ?? new Set<string>()
   let sent = 0
   for (const { one, op } of due) {
     if (sent >= LARGEST) break
@@ -215,9 +212,7 @@ export async function bringMade(turn: Turn, room: Room, making: Making): Promise
       continue
     }
     readFine(core, op.id)
-    const there = await raised(core, space, entry, read, room, kept)
-    turn.goesOn()
-    if (!there) {
+    if (!(await raised(turn, entry, read, room, kept))) {
       making.held.add(op.id)
       continue
     }
@@ -232,33 +227,32 @@ export async function bringMade(turn: Turn, room: Room, making: Making): Promise
     }
   }
 }
-export async function lostBytes(core: Core, space: SpaceState, ops: readonly Op[]): Promise<Map<string, string>> {
+export async function lostBytes(turn: Turn, ops: readonly Op[]): Promise<Map<string, string>> {
+  const { space, blobs } = turn
   const lost = new Map<string, string>()
-  if (!core.world.blobs?.have) return lost
+  if (!blobs?.have) return lost
   for (const op of ops) {
     const path = space.entries.get(op.id)?.local_path
     if (op.t !== 'create' || op.kind !== 'file' || !op.hash || !path) continue
     if (await space.disk.exists(space.full(path))) lost.set(op.id, op.hash)
   }
-  const kept = await keptOf(core, space, lost.values())
+  const kept = await keptOf(turn, lost.values())
   for (const [id, hash] of lost) if (kept?.has(hash)) lost.delete(id)
   return lost
 }
 export async function settleFiles(turn: Turn, room: Room): Promise<void> {
-  const { core, space } = turn
-  const blobs = core.world.blobs
+  const { core, space, blobs } = turn
   if (!blobs || !(await space.disk.here())) return
   const sent = async (entry: EntryRow, hash: string): Promise<Replaced | null> => {
     if (stalled(room) || resting(core, entry.id, hash, room)) return null
-    const kept = await keptOf(core, space, [hash])
+    const kept = await keptOf(turn, [hash])
     const read = await readBytes(core, space, entry.local_path)
     if (read === 'large') {
       saidUnsynced(core, entry)
       rest(core, entry.id, hash, 'refused')
     }
     if (!read || typeof read === 'string' || read.hash !== hash) return null
-    if (!(await raised(core, space, entry, read, room, kept))) return null
-    turn.goesOn()
+    if (!(await raised(turn, entry, read, room, kept))) return null
     const answer = await blobs.replace(space.id, entry.id, hash, entry.file_key ?? '')
     if (answer) space.put(entry, { size: read.bytes.byteLength })
     else room.unanswered.set(entry.id, hash)
@@ -294,7 +288,6 @@ export async function settleFiles(turn: Turn, room: Room): Promise<void> {
       await holdFile(core, entry, here.hash)
     } else if (changedHere) {
       const answer = await sent(entry, here.hash)
-      turn.goesOn()
       if (!answer) continue
       if ('ok' in answer) {
         core.refusedBytes.delete(entry.id)
@@ -331,7 +324,7 @@ export async function settleFiles(turn: Turn, room: Room): Promise<void> {
       const coming = entry.file_key ?? ''
       if (stalled(room) || resting(core, entry.id, coming, room)) continue
       const bytes = await blobs.down(space.id, entry.id)
-      const hash = bytes instanceof Uint8Array ? await blobs.hash(bytes) : ''
+      const hash = bytes instanceof Uint8Array ? ((await core.world.blobs?.hash(bytes)) ?? '') : ''
       turn.goesOn()
       if (bytes === null || (bytes !== 'gone' && coming && hash !== coming)) {
         room.unanswered.set(entry.id, coming)
@@ -357,8 +350,7 @@ export async function settleFiles(turn: Turn, room: Room): Promise<void> {
   }
 }
 export async function recoverLost(turn: Turn, room: Room): Promise<void> {
-  const { core, space } = turn
-  const blobs = core.world.blobs
+  const { core, space, blobs } = turn
   if (!blobs?.have || core.world.now() - space.lostCheckedAt < LOST_EVERY) return
   if (!(await space.disk.here())) return
   space.lostCheckedAt = core.world.now()
@@ -376,14 +368,12 @@ export async function recoverLost(turn: Turn, room: Room): Promise<void> {
   for (let from = 0; from < inStep.length; from += ASKED_AT_ONCE) {
     const batch = inStep.slice(from, from + ASKED_AT_ONCE)
     const kept = await blobs.have(space.id, [...new Set(batch.map((entry) => entry.file_key ?? ''))])
-    turn.goesOn()
     if (kept === null) return
     for (const entry of batch) {
       if (entry.file_key === null || kept.has(entry.file_key)) continue
       const here = await readBytes(core, space, entry.local_path)
       if (!here || typeof here === 'string' || here.hash !== entry.file_key) continue
       const stored = await blobs.up(here.hash, here.bytes, space.id)
-      turn.goesOn()
       if (stored === null) throw new Over()
       if (taken(core, entry, here.hash, stored, room)) core.refusedBytes.delete(entry.id)
     }
