@@ -54,7 +54,7 @@ function spacesAt(line: string, at: number): number {
   while (line.charAt(at + over) === ' ') over++
   return over
 }
-const MATHS_MARK = /^ {0,3}\$\$(?:[ \t]+\^[A-Za-z0-9-]+)?[ \t]*$/
+export const MATHS_MARK = /^ {0,3}\$\$(?:[ \t]+\^[A-Za-z0-9-]+)?[ \t]*$/
 const RAW_OPEN = /^ {0,3}<(pre|script|style|textarea)(?:[\s>]|$)/i
 const closesRaw = (rest: string, tag: string): boolean => new RegExp(`</${tag}>`, 'i').test(rest)
 export class CodeBlocks {
@@ -181,7 +181,7 @@ export class CodeBlocks {
     }
     return this.open(rest)
   }
-  private opensBlock(rest: string): boolean {
+  opensBlock(rest: string): boolean {
     const indent = spacesAt(rest, 0)
     if (indent > 3) return false
     const text = rest.slice(indent)

@@ -20,18 +20,26 @@ function closerEnd(line: Line, mark: number, length: number): number {
   if (line.skipSpace(pos) === line.text.length) return pos
   return fenceName(line.text.slice(line.pos)) === null ? -1 : line.text.trimEnd().length
 }
-export const insideContainers = (cx: BlockContext, line: Line): boolean =>
-  (line as Line & { depth: number }).depth >= cx.depth
+export const depthOf = (line: Line): number => (line as Line & { depth: number }).depth
+export const insideContainers = (cx: BlockContext, line: Line): boolean => depthOf(line) >= cx.depth
 interface LineReadingState {
   line: Line
   stack: object[]
 }
 const unclosed = new WeakMap<BlockContext, Map<number, number>>()
-function closerAhead(cx: BlockContext, line: Line, mark: number, length: number): boolean {
+export function closerAhead(
+  cx: BlockContext,
+  line: Line,
+  mark: number,
+  length: number,
+  goesOn: typeof insideContainers,
+  closes: () => boolean,
+): boolean {
+  const at = cx.lineStart + line.pos
   const atTop = cx.depth === 1
   const shortest = atTop ? unclosed.get(cx)?.get(mark) : undefined
-  if (shortest !== undefined && length >= shortest) return false
-  const found = scanForCloser(cx, line, mark, length)
+  const found = (shortest === undefined || length < shortest) && scanForCloser(cx, line, goesOn, closes)
+  if (!found) declining?.push(at)
   if (!found && atTop) {
     const seen = unclosed.get(cx) ?? new Map<number, number>()
     seen.set(mark, Math.min(seen.get(mark) ?? length, length))
@@ -39,14 +47,14 @@ function closerAhead(cx: BlockContext, line: Line, mark: number, length: number)
   }
   return found
 }
-function scanForCloser(cx: BlockContext, line: Line, mark: number, length: number): boolean {
+function scanForCloser(cx: BlockContext, line: Line, goesOn: typeof insideContainers, closes: () => boolean): boolean {
   const state = cx as unknown as LineReadingState
   const context = { ...state }
   const { markers, ...fields } = state.line
   const savedMarkers = markers.slice()
   const blocks = state.stack.map((block) => ({ ...block }))
   try {
-    while (cx.nextLine() && insideContainers(cx, line)) if (closerEnd(line, mark, length) >= 0) return true
+    while (cx.nextLine() && goesOn(cx, line)) if (closes()) return true
     return false
   } finally {
     Object.assign(state, context)
@@ -231,10 +239,8 @@ const FencedCode: MarkdownConfig = {
         if (end < 0) return false
         const mark = line.next
         const length = end - line.pos
-        if (!closerAhead(cx, line, mark, length)) {
-          declining?.push(cx.lineStart + line.pos)
-          return false
-        }
+        const closes = () => closerEnd(line, mark, length) >= 0
+        if (!closerAhead(cx, line, mark, length, insideContainers, closes)) return false
         const from = cx.lineStart + line.pos
         const infoFrom = line.skipSpace(end)
         let infoTo = line.text.length

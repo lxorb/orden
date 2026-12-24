@@ -2,11 +2,12 @@ import type { Input } from '@lezer/common'
 import { tags } from '@lezer/highlight'
 import type { BlockContext, BlockParser, Element, InlineContext, Line, MarkdownConfig } from '@lezer/markdown'
 import { stripLine } from '@orden/markdown/comments'
+import { CodeBlocks, MATHS_MARK } from '@orden/markdown/fences'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { parseWikilink, shownSpan } from '@orden/markdown/links'
 import { tagAt } from '@orden/markdown/tags'
 import { commentsAt } from './comment-state'
-import { insideContainers } from './fences'
+import { closerAhead, depthOf, insideContainers } from './fences'
 import { markTags } from './tags'
 import {
   BACKSLASH,
@@ -209,15 +210,27 @@ const InlineMath: MarkdownConfig = {
 }
 const ONE_LINE = /^\$\$(?![\s$])[^\n]*?(?<![\s$])\$\$$/
 const restOf = (line: Line) => line.text.slice(line.pos).trimEnd()
-const opensBlockMath = (rest: string): boolean => ONE_LINE.test(rest) || rest.trim() === '$$'
-const CLOSES_MATH = /^\$\$(?:[ \t]+\^[A-Za-z0-9-]+)?\s*$/
+const closesFormula = (line: Line): boolean => MATHS_MARK.test(line.text.slice(line.basePos))
+function goesOn(cx: BlockContext, line: Line): boolean {
+  if (insideContainers(cx, line)) return true
+  const rest = line.text.slice(line.basePos)
+  if (rest.trim() === '' || new CodeBlocks().opensBlock(rest)) return false
+  for (let depth = depthOf(line); depth < cx.depth; depth++)
+    if (cx.parentType(depth).name === 'Blockquote') return false
+  return true
+}
+function closesBelow(cx: BlockContext, line: Line): boolean {
+  let lines = 0
+  return closerAhead(cx, line, DOLLAR, 2, goesOn, () => ++lines > 1 && closesFormula(line))
+}
 const BlockMath: MarkdownConfig = {
   defineNodes: [{ name: 'BlockMath', block: true, style: markTags.math }],
   parseBlock: [
     {
       name: 'BlockMath',
       before: 'HorizontalRule',
-      endLeaf: (_cx: BlockContext, line: Line) => line.next === DOLLAR && opensBlockMath(restOf(line)),
+      endLeaf: (_cx: BlockContext, line: Line) =>
+        line.next === DOLLAR && (ONE_LINE.test(restOf(line)) || MATHS_MARK.test(restOf(line))),
       parse(cx: BlockContext, line: Line) {
         const rest = restOf(line)
         if (ONE_LINE.test(rest)) {
@@ -229,20 +242,19 @@ const BlockMath: MarkdownConfig = {
           cx.nextLine()
           return true
         }
-        if (rest.trim() !== '$$') return false
+        if (!MATHS_MARK.test(rest) || !closesBelow(cx, line)) return false
         const from = cx.lineStart + line.pos
         const marks = [cx.elt('MathMark', from, from + 2)]
         let to = from + 2
-        while (cx.nextLine() && (insideContainers(cx, line) || line.text.trim() !== '')) {
+        for (let lines = 1; cx.nextLine() && goesOn(cx, line); lines++) {
           marks.push(...line.markers)
-          if (CLOSES_MATH.test(line.text.slice(line.pos))) {
+          if (lines > 1 && closesFormula(line)) {
             const close = cx.lineStart + line.pos
             marks.push(cx.elt('MathMark', close, close + 2))
             to = close + 2
             cx.nextLine()
             break
           }
-          to = cx.lineStart + line.text.length
         }
         cx.addElement(cx.elt('BlockMath', from, to, marks))
         return true

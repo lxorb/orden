@@ -32,13 +32,13 @@ describe('the formula the caret is in', () => {
     ['words $a$ and |more'],
     ['costs $5 and $|6'],
     ['```\n$a|$\n```'],
+    ['$$\na + |b'],
     ['so `$a|$` here'],
   ])('%j', (input) => expect(tex(input)).toBeNull())
   test.each([
     ['$x$ and $y|$', 'y'],
     ['$x|$ and $y$', 'x'],
     ['$$E = m|c^2$$', 'E = mc^2'],
-    ['$$\na + |b', 'a + b'],
     ['> [!note]\n> $$\n> a +| b\n> $$', 'a + b'],
     ['> so $x^|2$', 'x^2'],
     ['- item $\\alpha|$', '\\alpha'],
@@ -71,7 +71,7 @@ describe('the formula in a table cell', () => {
     const named = '$$\nx\n$$ ^id\n\nwords below\n'
     expect(mathsInText(named, 3)).toMatchObject({ from: 0, to: 7, tex: 'x' })
     expect(mathsInText(named, named.indexOf('below'))).toBeNull()
-    expect(mathsInText('$$\nx\n$$ words\n', 3)?.tex).toContain('words')
+    expect(mathsInText('$$\nx\n$$ words\n', 3)).toBeNull()
     expect(mathsInText('so $x^2$ here', 1)).toBeNull()
     expect(mathsInText('$5 and $6', 4)).toBeNull()
   })
