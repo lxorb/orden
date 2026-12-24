@@ -1,8 +1,6 @@
-import { defaultKeyFor } from '@orden/editor'
 import { untrack } from 'svelte'
 import { rowName, insideSpace, isString, Kept, recordOf } from '../../platform/src/api'
-import { FIXED_ENTRIES, SHORTCUTS } from '../../shortcuts/src/api'
-import { shortcuts } from '../../shortcuts/src/api'
+import { SHORTCUTS, shortcuts } from '../../shortcuts/src/api'
 import { isTile } from '../../space-kept/src/api'
 import { workspace } from '../../workspace/src/api'
 import { lettersFor, takenUnderAlt } from './letters'
@@ -25,10 +23,7 @@ class EssentialLetters {
     })
     if (!essentials.length) return {}
     const taken = takenUnderAlt(
-      [
-        ...SHORTCUTS.map((one) => shortcuts.keyFor(one.id)),
-        ...FIXED_ENTRIES.map((one) => defaultKeyFor(one, platform)),
-      ],
+      SHORTCUTS.map((one) => shortcuts.keyFor(one.id)),
       platform,
     )
     return lettersFor(

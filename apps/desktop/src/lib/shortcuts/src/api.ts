@@ -3,7 +3,6 @@ export {
   type AppContext,
   BY_ID,
   CATEGORIES,
-  FIXED_ENTRIES,
   fromEditor,
   hearAgain,
   nameFor,

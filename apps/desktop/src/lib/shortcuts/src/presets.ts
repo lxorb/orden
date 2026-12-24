@@ -86,4 +86,3 @@ export const PRESETS: Preset[] = [
   { id: 'obsidian', label: () => 'Obsidian', keys: OBSIDIAN, mac: OBSIDIAN_MAC },
   { id: 'vscode', label: () => 'VS Code', keys: VSCODE },
 ]
-export const presetById = (id: string): Preset | undefined => PRESETS.find((one) => one.id === id)

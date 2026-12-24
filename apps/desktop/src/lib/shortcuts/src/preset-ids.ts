@@ -1,18 +1,16 @@
 import type { KeyOverrides } from '@orden/editor'
 import type { Platform } from '../../ui-kit/src/api'
-export const PRESET_IDS = ['default', 'notion', 'obsidian', 'vscode'] as const
-export type PresetId = (typeof PRESET_IDS)[number] | 'custom'
-export function knownPreset(value: unknown): PresetId | null {
-  if (typeof value !== 'string' || !value) return null
-  if (value === 'vim') return 'default'
-  if (value === 'custom' || (PRESET_IDS as readonly string[]).includes(value)) {
-    return value as PresetId
-  }
-  return 'custom'
+export type PresetId = 'default' | 'notion' | 'obsidian' | 'vscode' | 'custom'
+const KNOWN: Record<string, PresetId> = {
+  default: 'default',
+  notion: 'notion',
+  obsidian: 'obsidian',
+  vscode: 'vscode',
+  vim: 'default',
 }
-export function presetKeys(
+export const knownPreset = (value: unknown): PresetId | null =>
+  typeof value === 'string' && value ? ((Object.hasOwn(KNOWN, value) ? KNOWN[value] : null) ?? 'custom') : null
+export const presetKeys = (
   preset: { readonly keys: KeyOverrides; readonly mac?: KeyOverrides },
   platform: Platform,
-): KeyOverrides {
-  return { ...preset.keys, ...(platform === 'mac' ? preset.mac : {}) }
-}
+): KeyOverrides => ({ ...preset.keys, ...(platform === 'mac' ? preset.mac : {}) })

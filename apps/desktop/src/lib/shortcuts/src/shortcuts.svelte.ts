@@ -16,6 +16,7 @@ import type { Preset } from './presets'
 import { without, isRecord, Kept, KeptText, isNative } from '../../platform/src/api'
 import {
   type AppContext,
+  BORROWED_KEYS,
   BROWSER_KEYS,
   BY_ID,
   DICTATION_TAPS,
@@ -25,65 +26,91 @@ import {
   SHORTCUTS,
   type Shortcut,
   SYSTEM_KEYS,
-  BORROWED_KEYS,
 } from './registry'
 import { saveFront } from '../../save-place/src/api'
 
-export { CATEGORIES, type Category, SHORTCUTS, type Shortcut } from './registry'
-const STORAGE_KEY = 'orden:shortcuts'
 const WRITE_CHORD = 'Mod-s'
-const PRESET_KEY = 'orden:preset'
-const OWED_KEY = 'orden:shortcuts-owed'
 const MOST_OVERRIDES = 200
+const NO_COMBINATION = 'That is not a key combination.'
 const NAMED_KEY = /^[A-Z][A-Za-z0-9]*$/
 const PRINTED_ELSEWHERE = /^[^\s!-~]{1,4}$/u
+const TYPING_KEY = /^(Enter|Tab|Backspace|Delete|Arrow(Left|Right|Up|Down)|Home|End|PageUp|PageDown)$/
 const printed = (key: string) => key.length === 1 || PRINTED_ELSEWHERE.test(key)
-const namesAKey = (key: string) => printed(key) || NAMED_KEY.test(key)
-const TYPING_KEYS: ReadonlySet<string> = new Set([
-  'Enter',
-  'Tab',
-  'Backspace',
-  'Delete',
-  'ArrowLeft',
-  'ArrowRight',
-  'ArrowUp',
-  'ArrowDown',
-  'Home',
-  'End',
-  'PageUp',
-  'PageDown',
-])
 class Shortcuts {
-  private readonly kept = new Kept(STORAGE_KEY, usable, { heard: () => this.follow() })
-  private readonly chosen = new KeptText(PRESET_KEY, knownPreset)
+  private readonly kept = new Kept('orden:shortcuts', usable, { heard: () => this.follow() })
+  private readonly chosen = new KeptText('orden:preset', knownPreset)
+  readonly platform = currentPlatform()
   get preset(): PresetId {
     return this.chosen.value ?? (Object.keys(this.overrides).length ? 'custom' : 'default')
   }
   get overrides(): KeyOverrides {
     return this.kept.value
   }
-  readonly platform = currentPlatform()
+  get forEditor(): KeyOverrides {
+    return this.overrides
+  }
   restore() {
     this.kept.reread()
     this.chosen.reread()
     this.follow()
   }
+  private readonly views = new Set<EditorView>()
+  apply(view: EditorView) {
+    this.views.add(view)
+    setShortcutKeys(view, this.overrides)
+  }
+  forget(view: EditorView) {
+    this.views.delete(view)
+  }
   private follow() {
     for (const view of this.views) setShortcutKeys(view, this.overrides)
   }
-  choose(preset: Pick<Preset, 'id' | 'keys' | 'mac'>) {
-    this.change(preset.id, () => presetKeys(preset, this.platform))
+  private change(preset: PresetId, make: (held: KeyOverrides) => KeyOverrides) {
+    this.kept.change(make)
+    this.chosen.change(() => preset)
+    this.follow()
+  }
+  private choice(preset: PresetId, make: (held: KeyOverrides) => KeyOverrides) {
+    this.change(preset, make)
     this.share()
   }
-  keyFor(id: string): string | null {
-    const chosen = this.overrides[id]
-    if (chosen !== undefined) return chosen
-    const entry = BY_ID.get(id)
-    return entry ? defaultKeyFor(entry, this.platform) : null
+  choose(preset: Pick<Preset, 'id' | 'keys' | 'mac'>) {
+    this.choice(preset.id, () => presetKeys(preset, this.platform))
+  }
+  set(id: string, key: string | null) {
+    if (Object.keys(this.overrides).length >= MOST_OVERRIDES && !(id in this.overrides)) return
+    this.choice('custom', (held) => ({ ...held, [id]: key }))
+  }
+  reset(id: string) {
+    this.choice('custom', (held) => without(held, id))
+  }
+  private readonly owed = new AccountOwed(
+    'orden:shortcuts-owed',
+    ['shortcuts', 'preset'],
+    (answer) => this.take(answer),
+    (owed) => this.change(knownPreset(owed.preset) ?? 'default', () => usable(owed.shortcuts)),
+  )
+  private share() {
+    this.owed.send({ shortcuts: this.overrides, preset: this.preset })
+  }
+  receive(remote: AccountSettings) {
+    if (!this.owed.receive(remote) || isRecord(remote.shortcuts)) return
+    if (Object.keys(this.overrides).length || this.preset !== 'default') this.share()
+  }
+  private take(remote: AccountSettings) {
+    if (!isRecord(remote.shortcuts)) return
+    const theirs = usable(remote.shortcuts)
+    const preset = knownPreset(remote.preset) ?? this.preset
+    if (JSON.stringify(theirs) !== JSON.stringify(this.overrides) || preset !== this.preset)
+      this.change(preset, () => theirs)
   }
   defaultFor(id: string): string | null {
     const entry = BY_ID.get(id)
     return entry ? defaultKeyFor(entry, this.platform) : null
+  }
+  keyFor(id: string): string | null {
+    const chosen = this.overrides[id]
+    return chosen === undefined ? this.defaultFor(id) : chosen
   }
   changed(id: string): boolean {
     return id in this.overrides && this.overrides[id] !== this.defaultFor(id)
@@ -104,33 +131,30 @@ class Shortcuts {
     const said = typeof label === 'string' ? () => label : label
     return (node) => {
       owned.add(node)
-      const keys = id ? parseCombination(this.keyFor(this.shownAt(id)) ?? '', this.platform) : null
-      if (keys) node.setAttribute('aria-keyshortcuts', ariaKeys(keys))
+      const keys = id ? ariaKeys(this.keyFor(this.shownAt(id)) ?? '', this.platform) : null
+      if (keys) node.setAttribute('aria-keyshortcuts', keys)
       let off: (() => void) | undefined
       let gone = false
+      const asleep = new AbortController()
       const wake = (event: Event) => {
-        stop()
+        asleep.abort()
         void import('../../keytip/src/api').then((one) => {
           if (!gone) off = one.follow(node, said, () => (id ? this.hint(id) : undefined), event)
         })
       }
-      const stop = () => {
-        node.removeEventListener('pointerenter', wake)
-        node.removeEventListener('focusin', wake)
-      }
-      node.addEventListener('pointerenter', wake)
-      node.addEventListener('focusin', wake)
+      for (const kind of ['pointerenter', 'focusin']) node.addEventListener(kind, wake, { signal: asleep.signal })
       return () => {
         gone = true
         owned.delete(node)
-        stop()
+        asleep.abort()
         off?.()
       }
     }
   }
-
+  private on(key: string, held: string | null): boolean {
+    return !!held && sameCombination(held, key, this.platform)
+  }
   conflicts(id: string, key: string): Shortcut[] {
-    if (!key) return []
     const row = BY_ID.get(id)
     const places = row?.contextual ? placesOf(id) : null
     return SHORTCUTS.filter((one) => {
@@ -138,20 +162,12 @@ class Shortcuts {
       if (row && (goesWith(one, row) || goesWith(row, one))) return false
       if (!one.contextual !== !places) return false
       if (places && !placesOf(one.id).some((place) => places.includes(place))) return false
-      const held = this.keyFor(one.id)
-      return !!held && sameCombination(held, key, this.platform)
-    })
-  }
-  fixedHolder(key: string): Shortcut | undefined {
-    if (!key) return undefined
-    return FIXED_ENTRIES.find((one) => {
-      const held = defaultKeyFor(one, this.platform)
-      return !!held && sameCombination(held, key, this.platform)
+      return this.on(key, this.keyFor(one.id))
     })
   }
   warning(key: string | null): string | null {
     if (!key) return null
-    const taken = (list: string[]) => list.some((one) => sameCombination(one, key, this.platform))
+    const taken = (list: string[]) => list.some((one) => this.on(key, one))
     if (taken(SYSTEM_KEYS[this.platform])) return 'Your system takes this key before the app sees it.'
     const said = key.trim().toLowerCase().split(/\s+/).join(' ')
     if (DICTATION_TAPS[this.platform].some((one) => one.toLowerCase() === said))
@@ -159,76 +175,17 @@ class Shortcuts {
     if (!isNative && taken(BROWSER_KEYS)) return 'Your browser takes this key before the app sees it.'
     return null
   }
-  refuse(key: string, row?: string): string | null {
-    const combination = parseCombination(key, this.platform)
-    if (!combination) return 'That is not a key combination.'
-    if (combination.meta && this.platform !== 'mac') return 'That is not a key combination.'
-    if (!namesAKey(combination.key) && !tapOf(key, this.platform)) {
-      return 'That is not a key combination.'
-    }
-    const bare = !combination.ctrl && !combination.meta && !combination.alt
-    const typed = printed(combination.key) || TYPING_KEYS.has(combination.key)
-    if (bare && typed && !this.inAList(row) && !this.ownKey(row, key)) {
-      return this.platform === 'mac' ? 'Hold ⌃, ⌥ or ⌘ as well.' : 'Hold Ctrl or Alt as well.'
-    }
-    const fixed = this.fixedHolder(key)
-    if (fixed && !this.inAList(row) && !this.ownKey(row, key)) {
-      return `${showCombination(key, this.platform)} already runs ${fixed.label()}.`
-    }
-    return null
-  }
-  private ownKey(row: string | undefined, key: string): boolean {
-    return row !== undefined && this.defaultFor(row) === key
-  }
-  private inAList(row: string | undefined): boolean {
-    return SHORTCUTS.find((one) => one.id === row)?.scope === 'panel'
-  }
-  set(id: string, key: string | null) {
-    if (Object.keys(this.overrides).length >= MOST_OVERRIDES && !(id in this.overrides)) return
-    this.change('custom', (held) => ({ ...held, [id]: key }))
-    this.share()
-  }
-  reset(id: string) {
-    this.change('custom', (held) => without(held, id))
-    this.share()
-  }
-  private change(preset: PresetId, make: (held: KeyOverrides) => KeyOverrides) {
-    this.kept.change(make)
-    this.chosen.change(() => preset)
-    this.follow()
-  }
-  private readonly views = new Set<EditorView>()
-  apply(view: EditorView) {
-    this.views.add(view)
-    setShortcutKeys(view, this.overrides)
-  }
-  forget(view: EditorView) {
-    this.views.delete(view)
-  }
-  get forEditor(): KeyOverrides {
-    return this.overrides
-  }
-  private readonly owed = new AccountOwed(
-    OWED_KEY,
-    ['shortcuts', 'preset'],
-    (remote) => this.take(remote),
-    (owed) => this.change(knownPreset(owed.preset) ?? 'default', () => usable(owed.shortcuts)),
-  )
-  receive(remote: AccountSettings) {
-    if (!this.owed.receive(remote) || isRecord(remote.shortcuts)) return
-    if (Object.keys(this.overrides).length || this.preset !== 'default') this.share()
-  }
-  private take(remote: AccountSettings) {
-    if (!isRecord(remote.shortcuts)) return
-    const usableOnes = usable(remote.shortcuts)
-    const named = knownPreset(remote.preset) ?? this.preset
-    if (JSON.stringify(usableOnes) === JSON.stringify(this.overrides) && named === this.preset) {
-      return
-    }
-    this.change(named, () => usableOnes)
-  }
-  private share() {
-    this.owed.send({ shortcuts: this.overrides, preset: this.preset })
+  refuse(key: string, id = ''): string | null {
+    const mac = this.platform === 'mac'
+    const pressed = parseCombination(key, this.platform)
+    if (!pressed || (pressed.meta && !mac)) return NO_COMBINATION
+    const typed = printed(pressed.key)
+    if (!typed && !NAMED_KEY.test(pressed.key) && !tapOf(key, this.platform)) return NO_COMBINATION
+    if (BY_ID.get(id)?.scope === 'panel' || this.defaultFor(id) === key) return null
+    if (!pressed.ctrl && !pressed.meta && !pressed.alt && (typed || TYPING_KEY.test(pressed.key)))
+      return mac ? 'Hold ⌃, ⌥ or ⌘ as well.' : 'Hold Ctrl or Alt as well.'
+    const fixed = FIXED_ENTRIES.find((one) => this.on(key, this.defaultFor(one.id)))
+    return fixed ? `${showCombination(key, this.platform)} already runs ${fixed.label()}.` : null
   }
   pressed(id: string, event: Keystroke): boolean {
     const key = this.keyFor(id)
@@ -236,10 +193,10 @@ class Shortcuts {
   }
   commandOn(pressed: Keystroke | Modifier): Shortcut | undefined {
     const on = SHORTCUTS.filter((one) => {
-      const key = one.scope === 'app' && offeredHere(one) && this.keyFor(one.id)
-      if (!key) return false
-      if (typeof pressed === 'string') return tapOf(key, this.platform) === pressed
-      return matchesCombination(key, pressed, this.platform)
+      if (one.scope !== 'app' || !offeredHere(one)) return false
+      return typeof pressed === 'string'
+        ? tapOf(this.keyFor(one.id) ?? '', this.platform) === pressed
+        : this.pressed(one.id, pressed)
     })
     return on.find((one) => this.changed(one.id)) ?? on[0]
   }
@@ -254,22 +211,19 @@ class Shortcuts {
     return showCombination(WRITE_CHORD, this.platform)
   }
   writeKey(event: KeyboardEvent): boolean {
-    if (event.defaultPrevented || !matchesCombination(WRITE_CHORD, event, this.platform)) {
-      return false
-    }
+    if (event.defaultPrevented || !matchesCombination(WRITE_CHORD, event, this.platform)) return false
     event.preventDefault()
     saveFront()
     return true
   }
 }
+const ARIA_HELD = { ctrl: 'Control', alt: 'Alt', shift: 'Shift', meta: 'Meta' } as const
 const ARIA_KEYS: Record<string, string> = { ' ': 'Space', '+': 'Plus' }
-function ariaKeys(keys: NonNullable<ReturnType<typeof parseCombination>>): string {
-  const held = (['ctrl', 'alt', 'shift', 'meta'] as const).filter((one) => keys[one])
-  const names = { ctrl: 'Control', alt: 'Alt', shift: 'Shift', meta: 'Meta' }
-  return [
-    ...held.map((one) => names[one]),
-    ARIA_KEYS[keys.key] ?? (keys.key.length === 1 ? keys.key.toUpperCase() : keys.key),
-  ].join('+')
+function ariaKeys(written: string, platform: Shortcuts['platform']): string | null {
+  const keys = parseCombination(written, platform)
+  if (!keys) return null
+  const held = (['ctrl', 'alt', 'shift', 'meta'] as const).filter((one) => keys[one]).map((one) => ARIA_HELD[one])
+  return [...held, ARIA_KEYS[keys.key] ?? (keys.key.length === 1 ? keys.key.toUpperCase() : keys.key)].join('+')
 }
 const goesWith = (one: Shortcut, other: Shortcut): boolean =>
   one.shares === other.id || (one.alias === true && one.id.startsWith(`${other.id}.`))
@@ -278,14 +232,12 @@ function placesOf(id: string): string[] {
   return [prefix, ...Object.keys(BORROWED_KEYS).filter((list) => BORROWED_KEYS[list]?.has(id))]
 }
 function usable(value: unknown): KeyOverrides {
-  if (!isRecord(value)) return {}
-  const kept: KeyOverrides = {}
-  for (const [id, key] of Object.entries(value)) {
-    if (key === null) kept[id] = null
-    else if (typeof key === 'string' && key.length <= 40 && key.length > 0) kept[id] = key
-    if (Object.keys(kept).length >= MOST_OVERRIDES) break
-  }
-  return kept
+  const all = Object.entries(isRecord(value) ? value : {})
+  const fits = all.filter((one): one is [string, string | null] => {
+    const key = one[1]
+    return key === null || (typeof key === 'string' && key.length > 0 && key.length <= 40)
+  })
+  return Object.fromEntries(fits.slice(0, MOST_OVERRIDES))
 }
 export const shortcuts = new Shortcuts()
 const owned = new WeakSet<Element>()

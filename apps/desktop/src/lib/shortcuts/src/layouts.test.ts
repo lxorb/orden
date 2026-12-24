@@ -6,7 +6,7 @@ import { LAYOUTS, letterUnder, pressOn, readsLayout } from '../../ui-kit/test/la
 import { memoryStorage } from '../../../../test/disk'
 
 vi.stubGlobal('localStorage', memoryStorage())
-const { shortcuts, SHORTCUTS } = await import('./shortcuts.svelte')
+const { shortcuts, SHORTCUTS } = await import('./api')
 const PLATFORMS = ['win', 'linux', 'mac'] as const
 const onPlatform = (platform: string) => {
   const one = Object.create(shortcuts) as typeof shortcuts
