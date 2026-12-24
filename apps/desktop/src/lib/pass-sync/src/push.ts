@@ -211,8 +211,8 @@ async function mergedItem(world: Exchange, sent: ItemRow, theirs: WireItem, at: 
     return { change: { items: [row], versions, meta }, answer: 'again' }
   })
 }
-async function asking(world: Exchange, row: ItemRow): Promise<ItemBase> {
-  const asked = { ...baseOf(row), rev: 0 }
+async function asking(world: Exchange, row: ItemRow, rev = 0): Promise<ItemBase> {
+  const asked = { ...baseOf(row), rev }
   return await world.exclusive(() => Promise.resolve({ change: { meta: [itemAskedMeta(row, asked)] }, answer: asked }))
 }
 async function answered(world: Exchange, at: ItemRow, asked: ItemBase): Promise<void> {
@@ -265,7 +265,7 @@ async function pushedItem(world: Exchange, row: ItemRow): Promise<Sent> {
   const base = await itemBaseOf(world.rows, row.vault, row.id)
   const also = await sentWith(world, row, base !== null)
   if (typeof also === 'string') return also
-  const write = base ? { ...baseOf(row), rev: base.rev } : await asking(world, row)
+  const write = await asking(world, row, base?.rev)
   const answer = await world.api.putItem(row.vault, row.id, { ...write, ...also })
   if (answer.ok) return await settledItem(world, row, answer.value)
   if (answer.error === NOT_YOUR_ROLE) return await itemGivenBack(world, row)
@@ -321,7 +321,8 @@ async function pushedTombstone(world: Exchange, row: ItemRow): Promise<Sent> {
   if (answer.error !== STALE) return 'stuck'
   const current = itemRowIn(answer.current)
   if (!current || current.deleted) return await settledTombstone(world, row, current?.rev ?? null)
-  if (!isRekeyed(base.body, current.body)) return await revived(world, row, current)
+  const isOwn = (await itemAskedOf(world.rows, row))?.body === current.body
+  if (!isOwn && !isRekeyed(base.body, current.body)) return await revived(world, row, current)
   const meta = itemBaseMeta(row.vault, row.id, baseOf(current))
   return await world.exclusive(() => Promise.resolve({ change: { meta }, answer: 'again' }))
 }
@@ -353,7 +354,7 @@ function both(a: Sent, b: Sent): Sent {
 async function pushedItems(world: Exchange, closing: ReadonlySet<string>): Promise<Sent> {
   for (const row of await world.rows.items()) {
     const asked = row.pending && row.deleted ? await itemAskedOf(world.rows, row) : null
-    if (asked) await answered(world, row, asked)
+    if (asked?.rev === 0) await answered(world, row, asked)
   }
   const all = (await world.rows.items()).filter((one) => one.deleted || !closing.has(one.vault))
   const places = new Map<string, number>()

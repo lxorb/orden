@@ -232,6 +232,33 @@ describe('sharing a vault', () => {
     expect(await apiOf(ada).allVaultItems(own)).toHaveLength(1)
     expect(again.item(id).vault).toBe(own)
   })
+  test('an item deleted after a change whose answer never came stays deleted, unless somebody else changed it', async () => {
+    const { a, vault, id } = await family()
+    const again = new k.TestDevice(FAST)
+    await synced(again, ada)
+    expect(await again.unlock(PASSWORD)).toBe(true)
+    await synced(again, ada)
+    const lostChange = async (note: string) => {
+      await a.change(id, (now) => ({ ...now, content: { ...now.content, note } }))
+      flow.tamper = ({ method }, answer) => {
+        if (method === 'PUT') throw new TypeError('the answer was lost')
+        return answer
+      }
+      await expect(synced(a, ada)).rejects.toThrow('lost')
+      flow.tamper = null
+    }
+    await lostChange('mine')
+    await synced(again, ada)
+    await again.change(id, (now) => ({ ...now, content: { ...now.content, note: 'theirs' } }))
+    await synced(again, ada)
+    await a.remove(id)
+    expect(await synced(a, ada)).toBe('synced')
+    expect(a.item(id).content.note).toBe('theirs')
+    await lostChange('mine again')
+    await a.remove(id)
+    expect(await synced(a, ada)).toBe('synced')
+    expect((await apiOf(ada).allVaultItems(vault)).some((one) => one.id === id && !one.deleted)).toBe(false)
+  })
   test('an item moved, changed and moved back while the account does not answer is the same on all devices', async () => {
     const { a, id, vault } = await family()
     const own = a.vaults.find((one) => one.name === 'Personal')!.id
