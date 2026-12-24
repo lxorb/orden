@@ -134,6 +134,8 @@ export async function claimGuest(env: Env, guestId: string, user: User): Promise
        select g.space_id, ?2, g.item, g.role, g.created_at from guest_members g
         where g.guest_id = ?1 and g.joined_at is null and g.declined_at is null
           and not exists (select 1 from spaces where id = g.space_id and user_id = ?3)
+          and not exists (select 1 from space_members m
+                           where m.space_id = g.space_id and m.email = ?2 and m.item in ('', g.item))
        on conflict(space_id, email, item) do nothing`,
     ).bind(guestId, user.email, user.id),
     answered(env, 'email = ?', user.email),
