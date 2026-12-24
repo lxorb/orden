@@ -444,6 +444,18 @@ describe('a member’s history after the key is renewed', () => {
     expect(b.items.map((one) => one.id)).not.toContain(id)
     expect(await historyOf(b, vault, id)).toEqual(['one', 'two'])
   })
+  test('keeps the last copy of an item deleted before', async () => {
+    const { a, b, vault, id } = await renewed()
+    await a.remove(id)
+    expect(await synced(a, ada)).toBe('synced')
+    expect(await synced(b, bob)).toBe('synced')
+    const before = await historyOf(b, vault, id)
+    expect(before).toEqual(['one', 'two'])
+    await k.removedMember(sharing(a, ada), vault, cy.email)
+    expect(await synced(b, bob)).toBe('synced')
+    expect(b.held!.vaults.get(vault)!.row.keyVersion).toBe(2)
+    expect(await historyOf(b, vault, id)).toEqual(before)
+  })
   test('waits while that device is locked, and opens once it is unlocked', async () => {
     const { a, b, vault, id } = await renewed()
     b.lock()

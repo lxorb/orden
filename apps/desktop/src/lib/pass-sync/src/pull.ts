@@ -121,19 +121,20 @@ async function rekeyedInside(
   keyVersion: number,
 ): Promise<void> {
   for (const one of await rows.items()) {
-    if (one.vault !== vault || one.deleted) continue
+    if (one.vault !== vault) continue
     for (const version of await rows.versions(vault, one.id)) {
       const key = await rekeyed(from, to, vault, one.id, version.key)
       if (key !== null) change.versions.push({ ...version, key })
     }
-    const mine = one.pending && one.keyVersion < keyVersion ? await openedRow(from, one) : null
+    if (!one.pending) continue
+    const base = await itemBaseOf(rows, vault, one.id)
+    const baseKey = base && (await rekeyed(from, to, vault, one.id, base.key))
+    if (base && baseKey) change.meta.push(itemBaseMeta(vault, one.id, { ...base, key: baseKey }))
+    const mine = !one.deleted && one.keyVersion < keyVersion ? await openedRow(from, one) : null
     if (!mine) continue
     const at = { keyVersion, rev: mine.rev ?? one.rev }
     const { key, body } = await sealItem(to, vault, one.id, mine.envelope, at, mine.itemKey)
     change.items.push({ ...one, key, body, keyVersion })
-    const base = await itemBaseOf(rows, vault, one.id)
-    const baseKey = base && (await rekeyed(from, to, vault, one.id, base.key))
-    if (base && baseKey) change.meta.push(itemBaseMeta(vault, one.id, { ...base, key: baseKey }))
   }
 }
 async function appliedVault(doing: Applying, row: WireVault, local: VaultRow | undefined): Promise<boolean> {
