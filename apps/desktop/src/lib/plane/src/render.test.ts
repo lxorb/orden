@@ -25,6 +25,14 @@ describe('a card on the plane', () => {
     expect(html).toContain('<h1')
     expect(html).toContain('<li>')
   })
+  test('draws the box of a task, ticked where it is done', () => {
+    const html = cardHtml('- [ ] open\n- [x] done\n\n  more\n', '/space/Board.canvas', true)
+    expect([...html.matchAll(/<svg class="tick"[^>]*aria-checked="(\w+)"/g)].map((one) => one[1])).toEqual([
+      'false',
+      'true',
+    ])
+    expect(html).not.toContain('<input')
+  })
   test('resolves a link against the plane it sits on', () => {
     const html = cardHtml('See [[Plan]].\n', '/space/Board.canvas', true)
     expect(html).toContain('href="Plan.md"')
