@@ -26,6 +26,7 @@ export function inputChunks(data: string, most = MOST_INPUT): string[] {
   if (from < data.length || chunks.length === 0) chunks.push(data.slice(from))
   return chunks
 }
+export const KEYS_WAIT = 3 * 60_000
 const REPORT = /^(?:[IO]|<[\d;]*[Mm]|\d+;\d+R|[?>][\d;]*c)$/
 export function isReport(data: string): boolean {
   const [before, ...reports] = data.split('\x1b[')

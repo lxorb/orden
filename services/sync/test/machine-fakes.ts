@@ -10,6 +10,9 @@ class FakeLink {
   onSleep: (() => void) | null = null
   silent = false
   closed = false
+  get readyState() {
+    return this.closed ? 3 : 1
+  }
   private readonly listeners = new Map<string, ((event: unknown) => void)[]>()
   send(bytes: Uint8Array) {
     const frame = unframe(bytes) as MachineFrame
