@@ -153,4 +153,24 @@ def the_bar_over_the_keyboard_writes(page: Any) -> None:
     page.locator(f"{DOCKED} button[aria-label=Bold]").tap()
     page.keyboard.type("high")
     waited(page, f"{WORDS}?.includes('**high**')", "Bold over the keyboard, with the note still focused")
+CARET_TO_BAR = f"""() => {{
+  const {{ focusNode, focusOffset }} = getSelection(), range = document.createRange()
+  range.setStart(focusNode, focusOffset - 1)
+  range.setEnd(focusNode, focusOffset)
+  return document.querySelector('{DOCKED}').getBoundingClientRect().top - range.getBoundingClientRect().bottom
+}}"""
+@DRIVE.part(**kit.PHONE)
+def the_caret_stays_over_the_bar_as_the_letters_grow(page: Any) -> None:
+    DRIVE.seed(page, f"# Gym\n\n{FILLER}{FILLER}")
+    DRIVE.open_note(page, "Gym")
+    page.locator(".cm-content").first.tap()
+    page.evaluate("() => Object.assign(window.ordenApp.viewport, { keyboard: 320, height: innerHeight - 320, typing: true })")
+    page.locator(f"{DOCKED} button").first.wait_for()
+    page.evaluate("""() => {
+      const view = window.orden, line = view.state.doc.line(7)
+      view.dispatch({ selection: { anchor: line.to }, scrollIntoView: true })
+    }""")
+    wait_for(page, f"({CARET_TO_BAR})() >= 0", "the caret over the bar", 5)
+    page.add_style_tag(content=".cm-content { font-size: 150% !important }")
+    waited(page, f"({CARET_TO_BAR})() >= 0", "the caret over the bar in larger letters")
 raise SystemExit(DRIVE.play("typing on a phone lands in the note in front, and a finger only scrolls what it only passes"))
