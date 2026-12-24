@@ -4,7 +4,7 @@
   import ConditionRow from './ConditionRow.svelte'
   import { holdsOf, knownProperties } from './columns'
   import { edited, setFilter, setViewOrden } from './edit'
-  import { type FilterRow, type FilterRows, filterOf, rowFor, rowsOf } from './filter-rows'
+  import { type FilterRows, filterOf, rowFor, rowsOf, takesValue, type ValueRow } from './filter-rows'
   import type { Kit } from './kit'
   import Adder from './Adder.svelte'
   import Remove from './Remove.svelte'
@@ -16,19 +16,26 @@
   const rows = $derived(rowsOf(view?.filters, holds))
   const kinds = $derived(view?.orden.rows ?? 'notes')
   const properties = $derived(live.base ? knownProperties(live.base, kinds, live.rows) : [])
+  let started = $state.raw<ValueRow | null>(null)
+  const listed = $derived(started ? [...rows.rows, started] : rows.rows)
   let typed = $state('')
   const EXAMPLE = 'today & #work | overdue'
   function write(change: (now: FilterRows) => FilterRows) {
     const asked = holds
     void kit.changed((base, at) => setFilter(base, at, filterOf(change(rowsOf(base.views[at]?.filters, asked)), asked)))
   }
-  function changeRow(at: number, row: FilterRow | null) {
+  const unfinished = (row: ValueRow) => takesValue(row.op) && !row.value.trim()
+  function changeRow(at: number, row: ValueRow | null) {
     const shown = rows.rows
-    write((now) => ({ ...now, rows: edited(now.rows, shown, at, row) }))
+    const draft = row && unfinished(row) ? row : null
+    const said = draft ? null : row
+    if (at < shown.length) write((now) => ({ ...now, rows: edited(now.rows, shown, at, said) }))
+    else if (said) write((now) => ({ ...now, rows: [...now.rows, said] }))
+    if (draft || at === shown.length) started = draft
   }
   function add() {
     const property = kinds === 'notes' ? (properties.find((one) => one.startsWith('note.')) ?? 'file.name') : 'task.due'
-    write((now) => ({ ...now, rows: [...now.rows, rowFor(property)] }))
+    started ??= rowFor(property)
   }
   function readTyped() {
     const words = typed.trim()
@@ -73,7 +80,7 @@
   >
 {/if}
 
-{#if rows.rows.length > 1}
+{#if listed.length > 1}
   <div class="orden-segmented join" role="tablist">
     <button
       type="button"
@@ -92,12 +99,12 @@
   </div>
 {/if}
 
-{#each rows.rows as row, at (at)}
+{#each listed as row, at (at)}
   <div class="row">
     {#if 'kept' in row}
       <code class="kept orden-one-line">{describe(row.kept)}</code>
     {:else}
-      <ConditionRow base={live.base} {properties} {row} onchange={(next: FilterRow) => changeRow(at, next)} />
+      <ConditionRow base={live.base} {properties} {row} onchange={(next: ValueRow) => changeRow(at, next)} />
     {/if}
     <Remove onclick={() => changeRow(at, null)} />
   </div>
