@@ -1,6 +1,6 @@
 import { barsEscaped, cellsOf } from '@orden/markdown/table-row'
 import { blocksOf } from './blocks'
-import { coder, inCommon, linesOf } from './diff'
+import { coder, inCommon, linesOf } from '@orden/rooms/diff'
 import type { Span } from './merge3'
 
 type Cells = readonly string[]
