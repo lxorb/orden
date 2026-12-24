@@ -90,10 +90,7 @@
       confirmLabel: 'Delete',
       danger: true,
     })
-    if (!sure) return
-    await pass.remove([item.id])
-    ui.show({ item: null })
-    ui.column = 'list'
+    if (sure) await pass.remove([item.id])
   }
   async function duplicated() {
     const made = await pass.duplicate(item.id)

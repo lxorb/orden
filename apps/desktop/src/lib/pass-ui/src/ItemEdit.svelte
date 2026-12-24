@@ -39,8 +39,8 @@
   let folder = $state(typed.folder)
   let placed: Pick<Editing, 'vault' | 'folder'> = source
   let written = source.content
-  let adding = $state.raw<Picked[]>([])
-  let removing = $state.raw<string[]>([])
+  let adding = $state.raw<Picked[]>(source.typed?.adding ?? [])
+  let removing = $state.raw<string[]>(source.typed?.removing ?? [])
   let aliasAsk = $state.raw<AliasAsk | null>(null)
   const doing = new Doing()
   const keyOf = () => JSON.stringify([draft, vault, folder, adding.map((one) => one.name), removing])
@@ -55,7 +55,7 @@
       content: written,
       vault: placed.vault,
       folder: placed.folder,
-      typed: { content: $state.snapshot(draft), vault, folder },
+      typed: { content: $state.snapshot(draft), vault, folder, adding, removing },
     })
   })
   const vaults = $derived(pass.vaults.filter(mayEdit).map((one) => ({ value: one.id, label: one.name })))
