@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, test } from 'vitest'
 import '../test/storage'
 
-const { Protection, protectedMap } = await import('./protection.svelte')
+const { Protection } = await import('./protection.svelte')
+const { protectedMap } = await import('./ways')
 const ROOT = '/space'
 beforeEach(() => localStorage.clear())
 describe('a locked note whose name begins with a letter and a colon', () => {

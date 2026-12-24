@@ -1,26 +1,13 @@
-import {
-  insideSpace,
-  invoke,
-  isRecord,
-  isString,
-  Kept,
-  readEach,
-  recordOf,
-  within,
-  withNewest,
-} from '../../platform/src/api'
+import { insideSpace, invoke, isString, Kept, readEach, recordOf, within, withNewest } from '../../platform/src/api'
 import { syncStore } from '@orden/contracts'
 import { landed } from '../../file-ops/src/api'
-import { fitted, isWay, lockable, type Way } from './protection.svelte'
+import { fitted, inSpace, protectedMap, type Way } from './ways'
 
 const MOST_BURIED = 1000
 const HISTORY_AWAY = '/.orden-locked-history'
-const inSpace = (at: string) => at === '' || lockable(fitted(at))
 function waysIn(saved: unknown): Record<string, Way> | null {
-  const ways = Object.entries(isRecord(saved) ? saved : {})
-    .map(([rest, way]) => [fitted(rest), way] as const)
-    .filter((one): one is [string, Way] => inSpace(one[0]) && isWay(one[1]))
-  return ways.length ? Object.fromEntries(ways) : null
+  const ways = protectedMap(saved)
+  return Object.keys(ways).length ? ways : null
 }
 const buried = new Kept('orden:protected-buried', (saved) => readEach(saved, waysIn))
 const histories = new Kept('orden:protected-buried-history', (saved) => recordOf(saved, isString))
@@ -119,7 +106,7 @@ export async function unburied(
   was = at,
   only = false,
 ): Promise<Record<string, Way> | null> {
-  if (!inSpace(at) || !inSpace(was)) return null
+  if (!inSpace(fitted(at)) || !inSpace(fitted(was))) return null
   const names = Object.keys(buried.now)
   const known = histories.now
   const alone = (name: string) => back === null || names.every((one) => one === name || known[one] !== known[name])

@@ -17,10 +17,9 @@ describe('a locked note moved to a path too long to keep', () => {
   })
   test('stays locked when the account answers with the map it was sent', () => {
     const protection = new Protection()
-    protection.adopt(ROOT, { 'Diary.md': 'password' }, 'u1')
+    protection.adopt(ROOT, 's1', 'u1', { 'Diary.md': 'password' })
     protection.moved(`${ROOT}/Diary.md`, `${ROOT}/${deep}/Diary.md`, ROOT)
-    protection.said(ROOT, true)
-    protection.adopt(ROOT, protection.ways(ROOT), 'u1')
+    protection.adopt(ROOT, 's1', 'u1', protection.ways(ROOT), protection.ways(ROOT))
     expect(protection.locked(`${ROOT}/${deep}/Diary.md`)).toBe(true)
   })
 })
