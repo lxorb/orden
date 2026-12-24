@@ -1,55 +1,34 @@
 name: hang-soak
-
 on:
-  workflow_dispatch:
-    inputs:
-      minutes:
-        description: How long each probe is worked
-        required: false
-        default: '40'
-      work:
-        description: 'day: everything; switching: only fast tab switches'
-        type: choice
-        options: [day, switching]
-        default: day
   push:
     branches: ['tmp/hang-soak-*']
-
-concurrency:
-  group: hang-soak-${{ github.ref }}
-  cancel-in-progress: true
-
 permissions:
   contents: read
-
 jobs:
-  soak:
-    strategy:
-      fail-fast: false
-      matrix:
-        seed: [1, 2, 3]
+  names:
     runs-on: macos-latest
-    timeout-minutes: 170
-    permissions:
-      contents: read
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
-    env:
-      IDENTIFIER: so.orden.Orden.probe.soak
-      PYTHONIOENCODING: utf-8
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
-      - uses: ./.github/actions/desktop-setup
-        with:
-          target: aarch64-apple-darwin
-      - uses: ./.github/actions/mac-python
-      - name: The probe
-        run: |
-          export CARGO_PROFILE_RELEASE_STRIP=none CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
-          config='{"identifier":"'"$IDENTIFIER"'","version":"99.0.0","bundle":{"createUpdaterArtifacts":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:9/latest.json"]}}}'
-          bash scripts/linux-cef.sh tauri build --target aarch64-apple-darwin --bundles app --ignore-version-mismatches --config "$config"
-          app=$(ls -d apps/desktop/src-tauri/target/aarch64-apple-darwin/release/bundle/macos/*.app | head -1)
-          echo "EXE=$PWD/$app/Contents/MacOS/$(ls "$app/Contents/MacOS" | head -1)" >>"$GITHUB_ENV"
-      - name: The soak
-        run: python3 scripts/start-soak.py --exe "$EXE" --identifier "$IDENTIFIER" --minutes 75 --seed ${{ matrix.seed }}
+      - run: |
+          mkdir sym && cd sym
+          curl -fsS --retry 3 "https://cef-builds.spotifycdn.com/cef_binary_154.0.34%2Bg14c5a08%2Bchromium-154.0.8037.98_macosarm64_release_symbols.tar.bz2" -o s.tar.bz2
+          tar xjf s.tar.bz2 && rm s.tar.bz2
+          find . -name "*.dSYM" -maxdepth 4
+          dwarf="$(find . -path '*Chromium Embedded Framework.dSYM/Contents/Resources/DWARF/*' -type f | head -1)"
+          dwarfdump --uuid "$dwarf"
+          while IFS= read -r line; do
+            case "$line" in
+              "# "*) echo "$line" ;;
+              "C "*) a=$(cut -d' ' -f2 <<<"$line"); echo "$a" >> all; echo "@ $a" ;;
+              *) echo "  $line" ;;
+            esac
+          done < ../scripts/frames.txt > shape
+          sort -u all > one
+          atos -i -o "$dwarf" -arch arm64 -l 0x116f74000 -f one -d '|' > names 2>/dev/null || true
+          head -3 names
+          echo "=== NAMES"
+          while IFS= read -r a; do echo "NAME $a $(atos -i -o "$dwarf" -arch arm64 -l 0x116f74000 "$a" 2>/dev/null | tr '\n' '~' | cut -c1-900)"; done < one
