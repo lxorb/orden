@@ -12,7 +12,7 @@ import {
   type Results,
   type StatePage,
 } from '@orden/chats/wire'
-import { log, oneAtATime, retrying, type Retrying } from '../../platform/src/api'
+import { log, oneAtATime, onePerKey, retrying, type Retrying } from '../../platform/src/api'
 import {
   type CacheChange,
   type CachedChat,
@@ -51,7 +51,7 @@ export class ChatEngine {
   readonly chats = new Map<string, CachedChat>()
   private outbox: OwedRow[] = []
   private readonly placed = new Map<string, number>()
-  private readonly lines = new Map<string, Promise<unknown>>()
+  private readonly line = onePerKey()
   private readonly fills = new Map<string, { since: Logged[]; done: Promise<boolean> }>()
   private readonly sending = new Set<string>()
   private readonly told = new Set<string>()
@@ -82,15 +82,6 @@ export class ChatEngine {
   }
   private say(change: Change): void {
     for (const listener of this.listeners) listener(change)
-  }
-  private line<T>(chat: string, work: () => Promise<T>): Promise<T> {
-    const before = this.lines.get(chat) ?? Promise.resolve()
-    const next = before.then(work, work)
-    this.lines.set(
-      chat,
-      next.catch(() => undefined),
-    )
-    return next
   }
   private chatOf(id: string, space = ''): CachedChat {
     let chat = this.chats.get(id)

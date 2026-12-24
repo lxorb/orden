@@ -1,6 +1,7 @@
 import type { Draft, Engine, EngineEvent, ModelInfo, Part, Stop, Thread, Turn } from '../../../ai-providers/src/api'
 import type { Asking, Event, Message, Preset, Providers, Request } from '../../../opencode-client/src/api'
 import { Feed, keeping, keepsOf } from '../../../opencode-client/src/api'
+import { onePerKey } from '../../../platform/src/api'
 import { type Asked, askedAt, askedResult, crateAnswers } from '../chat/approvals'
 import type { Setup } from '../chat/engine'
 import { ending, until } from '../chat/stopping'
@@ -124,17 +125,7 @@ export function createOpenCodeEngine(
       last = going
     }
   }
-  const changing = new Map<string, Promise<void>>()
-  function inTurn<T>(chat: string, change: () => Promise<T>): Promise<T> {
-    const work = (changing.get(chat) ?? Promise.resolve()).then(change)
-    const done = work.then(
-      () => undefined,
-      () => undefined,
-    )
-    changing.set(chat, done)
-    void done.then(() => changing.get(chat) === done && changing.delete(chat))
-    return work
-  }
+  const inTurn = onePerKey()
   const readied = (thread: Thread, preset: Preset): Promise<string> =>
     inTurn(thread.id, async () => {
       await wiring.ready(preset)

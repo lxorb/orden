@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { oneAtATime } from './api'
+import { oneAtATime, onePerKey } from './api'
 
 test('however often it is asked while it runs, it runs once more after that, and whoever asked waits for that run', async () => {
   const ends: (() => void)[] = []
@@ -15,4 +15,17 @@ test('however often it is asked while it runs, it runs once more after that, and
   ends[1]?.()
   await asked
   expect(ends).toHaveLength(2)
+})
+test('work under one key runs in order, also past a failure, and work under another key does not wait for it', async () => {
+  const inTurn = onePerKey()
+  const order: string[] = []
+  const refuse: ((why: Error) => void)[] = []
+  const first = inTurn('a', () => new Promise<void>((_, fail) => refuse.push(fail)))
+  const second = inTurn('a', () => Promise.resolve(order.push('second')))
+  await inTurn('b', () => Promise.resolve(order.push('other')))
+  expect(order).toEqual(['other'])
+  refuse[0]?.(new Error('refused'))
+  await expect(first).rejects.toThrow('refused')
+  await expect(second).resolves.toBe(2)
+  await expect(inTurn('a', () => Promise.resolve('again'))).resolves.toBe('again')
 })
