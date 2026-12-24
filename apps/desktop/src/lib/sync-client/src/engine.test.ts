@@ -1755,6 +1755,28 @@ describe('the folder watcher', () => {
     await here.engine.moving(goals, mine, () => move(goals, mine))
     expect(here.engine.entryAt(mine)?.id).toBe(PLAN)
   })
+  test('takes in a note made where the engine has moved another away and not recorded it yet (lxorb/orden-issues#2865)', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const here = await device(account, 'd0')
+    const there = await device(account, 'd1')
+    const [plan, goals] = [`${ROOT}/Plan.md`, `${ROOT}/Goals.md`]
+    await there.engine.moving(plan, goals, () => there.disk.move(plan, goals))
+    await there.engine.pass(SPACE)
+    const move = here.disk.move.bind(here.disk)
+    let made: Promise<string | null> | undefined
+    here.disk.move = async (from: string, to: string) => {
+      await move(from, to)
+      if (from !== plan || made) return
+      await here.disk.typed(plan, 'mine mk1z')
+      made = here.engine.created(plan, false, 'mine mk1z')
+    }
+    await here.engine.pass(SPACE)
+    const id = (await made) ?? ''
+    await here.engine.pass(SPACE)
+    expect(here.engine.entryAt(goals)?.id).toBe(PLAN)
+    expect(here.engine.entryAt(plan)?.id).toBe(id)
+    expect((await account.view()).texts[id]).toBe('mine mk1z')
+  })
   test('takes in a file put where another device’s note of that name has yet to come (lxorb/orden-issues#2763)', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const here = await device(account, 'd0')
