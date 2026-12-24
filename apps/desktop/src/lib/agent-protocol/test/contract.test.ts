@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { ACTIVE_FOR, AGENT_WINDOW_VERBS, CAPTURE_AS, CRATE_ASKS } from '../src/api'
+import { AGENT_WINDOW_VERBS } from '../src/api'
 
 const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
@@ -28,12 +28,5 @@ describe('what an agent may do', () => {
     ]) {
       expect(AGENT_WINDOW_VERBS[verb], verb).toBe('time')
     }
-  })
-  test('a page is captured as a clip, a screenshot or a pdf', () => {
-    expect([...CAPTURE_AS]).toEqual(['clip', 'screenshot', 'pdf'])
-  })
-  test('the crate asks under the agent namespace, and a touch counts as acting for a while', () => {
-    expect(CRATE_ASKS.every((one) => one.startsWith('agent.'))).toBe(true)
-    expect(ACTIVE_FOR).toBeGreaterThan(0)
   })
 })

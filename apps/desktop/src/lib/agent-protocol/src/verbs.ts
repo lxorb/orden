@@ -96,29 +96,6 @@ export interface Approval {
   asked: number
   answer: 'pending' | 'allowed' | 'denied' | 'expired' | 'done'
 }
-export const AGENT_COMMANDS = [
-  'agents_read',
-  'agents_write',
-  'agents_mint',
-  'agents_stop',
-  'agents_resume',
-  'agents_answer',
-  'agents_keep_always',
-  'agents_ask',
-  'agents_paths',
-  'agents_dialog_path',
-  'agents_picture',
-  'agents_state',
-  'agents_log',
-  'agents_log_after',
-  'agents_log_days',
-  'agents_log_clear',
-  'agents_adopt',
-  'agents_peek',
-  'agents_capture',
-  'agents_shell',
-  'agents_hold',
-] as const
 export interface Overview {
   agents: Grant[]
   tabs: [string, AgentTab][]
