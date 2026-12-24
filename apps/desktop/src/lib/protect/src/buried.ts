@@ -34,7 +34,11 @@ function folderIn(name: string, root: string): string | null {
   return end < 0 ? null : rest.slice(0, end)
 }
 const pathOf = (root: string, at: string) => (at ? insideSpace(root, at) : root)
-const rehome = (from: string, to: string) => invoke<number>('rehome_snapshots', { from, to }).catch(() => 0)
+const rehome = (from: string, to: string) =>
+  invoke<number>('rehome_snapshots', { from, to }).then(
+    () => true,
+    () => false,
+  )
 const aliases = new Map<string, string>()
 export function alsoCalled(back: string, id: string): void {
   aliases.set(back, id)
@@ -74,10 +78,12 @@ async function exactly(
   const away = known[named]
   const twins = (name: string) => !kept && (name === named || (away !== undefined && known[name] === away))
   const others = <T>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).filter(([name]) => !twins(name)))
-  if (away !== undefined) await rehome(away, pathOf(root, at))
+  const back = away === undefined || (await rehome(away, pathOf(root, at)))
   const ways = buried.now[named]
-  buried.change(others)
-  histories.change(others)
+  if (back) {
+    buried.change(others)
+    histories.change(others)
+  }
   const came: Record<string, Way> = {}
   for (const [rest, way] of Object.entries(ways ?? {})) {
     const key = fitted(landed(at, rest))

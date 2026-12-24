@@ -3,12 +3,14 @@ import '../test/storage'
 
 const rehomed: string[] = []
 const named: string[] = []
+let stuck = false
 vi.mock('../../platform/src/api', async (original) => ({
   ...(await original<typeof import('../../platform/src/api')>()),
   invoke: async (command: string, args: { from: string; to: string }) => {
     if (command === 'rehome_snapshots') {
       rehomed.push(`${args.from} -> ${args.to}`)
       named.push(localStorage.getItem('orden:protected-buried-history') ?? '')
+      if (stuck) throw new Error('in use')
     }
     return 0
   },
@@ -21,6 +23,7 @@ const settled = async () => {
 beforeEach(() => {
   rehomed.length = named.length = 0
   localStorage.clear()
+  stuck = false
 })
 describe('the versions of a locked note that is deleted', () => {
   test('leave its place, so a note made there later finds none of them', async () => {
@@ -48,6 +51,18 @@ describe('the versions of a locked note that is deleted', () => {
     const away = rehomed[0]?.split(' -> ')[1] ?? ''
     expect(named.map((one) => one.includes(away))).toEqual([true, true])
     expect(localStorage.getItem('orden:protected-buried-history')).not.toContain(away)
+  })
+  test('that could not be moved back are still known, and the next time they are', async () => {
+    const protection = new Protection()
+    protection.set('/s', '/s/Diary.md', 'password')
+    await protection.gone('/s/Diary.md', '/s', 'trash-2')
+    stuck = true
+    await protection.cameBack('/s/Diary.md', '/s', 'trash-2')
+    expect(protection.own('/s', '/s/Diary.md')?.way).toBe('password')
+    stuck = false
+    await protection.cameBack('/s/Diary.md', '/s', 'trash-2')
+    expect(rehomed[2]).toBe(rehomed[1])
+    expect(localStorage.getItem('orden:protected-buried-history')).toBe('{}')
   })
   test('come back when the account puts the note back', async () => {
     const protection = new Protection()
