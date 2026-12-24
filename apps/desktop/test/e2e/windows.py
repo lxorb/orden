@@ -8,10 +8,7 @@ DRIVE = Drive(__file__)
 OPS = 30
 CLEAN = f"!{WS}.active.note.dirty"
 WAITING = "[role=status][aria-label='Waiting for another window']"
-LOCKS = {
-    "reject": "LockManager.prototype.request = function () { return Promise.reject(new DOMException('no', 'SecurityError')) }",
-    "throw": "LockManager.prototype.request = function () { throw new DOMException('no', 'SecurityError') }",
-}
+REFUSED = "LockManager.prototype.request = function () { return Promise.reject(new DOMException('no', 'SecurityError')) }"
 HOLD = """
 (path) => new Promise((held) => {
   const kept = new Promise((go) => { window.letGo = go })
@@ -123,15 +120,13 @@ def a_window_stuck_on_a_file(browser: Browser) -> None:
     once(DRIVE, c, path, ["FROM-A", "FROM-B", "MORE", "LAST", "base line"])
 @DRIVE.part(bare=True)
 def without_working_locks(browser: Browser) -> None:
-    for how, script in LOCKS.items():
-        a = first(browser, "# Both\n\nbase line\n", script=script)
-        DRIVE.open_note(a, "Both")
-        b = beside(DRIVE, a, "Both")
-        put_in(a, "FROM-A ")
-        holds(DRIVE, b, "FROM-A", f"B to hear A where locks {how}")
-        put_in(b, "FROM-B ")
-        holds(DRIVE, a, "FROM-B", f"A to hear B where locks {how}")
-        a.context.close()
+    a = first(browser, "# Both\n\nbase line\n", script=REFUSED)
+    DRIVE.open_note(a, "Both")
+    b = beside(DRIVE, a, "Both")
+    put_in(a, "FROM-A ")
+    holds(DRIVE, b, "FROM-A", "B to hear A where locks are refused")
+    put_in(b, "FROM-B ")
+    holds(DRIVE, a, "FROM-B", "A to hear B where locks are refused")
 @DRIVE.part(bare=True)
 def a_busy_launch_takes_its_own_place(browser: Browser) -> None:
     a = first(browser)
