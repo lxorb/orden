@@ -7,6 +7,7 @@ import { holdsDocument, unixLines } from './kinds'
 import { madeAnew, readiedAnew, refused, settleDisk, type Passed, unfiled, unpassed } from './pass'
 import type { SpaceState } from './places'
 import { carriedKey } from './records'
+import { loserKeptHere } from './rejoin'
 import { get, scan, type SyncStore } from './store'
 import { wordsToKeep } from './world'
 
@@ -103,9 +104,7 @@ function applying(core: Core, space: SpaceState) {
 async function applied(core: Core, space: SpaceState): Promise<void> {
   for (const one of [...space.outbox]) {
     if (one.record.t !== 'keep') continue
-    const path = space.paths().get(one.record.keep.id)
-    const full = path && core.world.join(space.row.root, path)
-    if (full && (await space.disk.keep(full, one.record.keep.text)) === false) continue
+    if (!(await loserKeptHere(space, one.record.keep))) continue
     space.outbox = space.outbox.filter((other) => other !== one)
   }
   const ready = new Map<string, Ready | null>()

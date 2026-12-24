@@ -1,3 +1,4 @@
+import type { KeepRequest } from '@orden/sync-core'
 import type { Answer, Core } from './core'
 import { type Doc, MINE } from './docs'
 import { inline } from './classify'
@@ -68,4 +69,8 @@ export function keepLosers(
 ): void {
   const texts = [...(lost.local ? [local] : []), ...(lost.remote ? [remote] : [])]
   for (const text of texts) core.queue(space, { t: 'keep', keep: { id, text, device: core.device } })
+}
+export async function loserKeptHere(space: SpaceState, { id, text }: KeepRequest): Promise<boolean> {
+  const path = space.paths().get(id)
+  return !path || (await space.disk.keep(space.full(path), text)) !== false
 }

@@ -579,7 +579,7 @@ describe('an open note', () => {
     expect(kept).toEqual([theirs])
     part?.()
   })
-  test('a version to keep stays queued until the account itself answers it', async () => {
+  test('a version to keep stays queued until the account itself answers it, and is kept here when that is a no', async () => {
     const one = await device()
     one.online = false
     const seeded = SEEDED[0]?.text ?? ''
@@ -608,6 +608,7 @@ describe('an open note', () => {
     one.refusal = new Refused(400, 'not a request')
     await one.engine.pass(SPACE).catch(() => undefined)
     expect(kept()).toEqual([])
+    expect(one.disk.kept.map(({ text }) => text)).toEqual([theirs])
     part?.()
   })
   test('a version the full account has no room for waits, and the rest of the space still goes', async () => {

@@ -54,7 +54,7 @@ import { keptHere, listedOnly } from './keeping'
 import { notWritten, project, setAside, staysHere, trouble } from './project'
 import { type OpRecord, withBase } from './records'
 import { isOwnFile as carriedOwn, withBlocksOf as withTasksOf } from '@orden/sync-core'
-import { keepLosers, rejoin } from './rejoin'
+import { keepLosers, loserKeptHere, rejoin } from './rejoin'
 import type { EntryRow } from './store'
 import { FULL, Refused } from './transport'
 import { ChangedSince } from './world'
@@ -127,6 +127,7 @@ async function sendKeeps(
       }
       if (!(error instanceof Refused) || !error.told || error.status === 401) throw error
       if (!alive()) return false
+      if (!(await loserKeptHere(space, one.record.keep))) continue
     }
     space.outbox = space.outbox.filter((other) => other !== one)
     await core.commit()
