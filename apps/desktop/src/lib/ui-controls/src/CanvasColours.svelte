@@ -112,7 +112,7 @@
     aspect-ratio: 1;
     border-radius: 50%;
     background: var(--dot);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 28%, transparent);
+    box-shadow: var(--ring-dot);
     transition:
       scale var(--dur-fast) var(--ease-spring),
       box-shadow var(--dur-fast) var(--ease-out);
@@ -125,17 +125,17 @@
   }
   .dot.on::after {
     box-shadow:
-      inset 0 0 0 1px color-mix(in srgb, var(--text) 28%, transparent),
+      var(--ring-dot),
       0 0 0 2px var(--surface),
       0 0 0 4px var(--accent);
   }
   .bare::after {
     background: none;
-    box-shadow: inset 0 0 0 2px var(--muted);
+    box-shadow: var(--ring-none);
   }
   .bare.on::after {
     box-shadow:
-      inset 0 0 0 2px var(--muted),
+      var(--ring-none),
       0 0 0 2px var(--surface),
       0 0 0 4px var(--accent);
   }

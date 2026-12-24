@@ -43,7 +43,7 @@
     aspect-ratio: 16 / 10;
     border-radius: var(--radius-sm);
     overflow: hidden;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent);
+    box-shadow: var(--ring-soft);
   }
   .look {
     display: contents;

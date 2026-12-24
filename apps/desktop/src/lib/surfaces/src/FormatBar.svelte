@@ -231,7 +231,7 @@
     height: 15px;
     border-radius: 50%;
     background: var(--dot);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 28%, transparent);
+    box-shadow: var(--ring-dot);
     transition: scale var(--dur-fast) var(--ease-spring);
   }
   .swatch:hover::after {
@@ -242,17 +242,17 @@
   }
   .swatch.on::after {
     box-shadow:
-      inset 0 0 0 1px color-mix(in srgb, var(--text) 28%, transparent),
+      var(--ring-dot),
       0 0 0 2px var(--surface-3),
       0 0 0 3px var(--accent);
   }
   .swatch.bare::after {
     background: none;
-    box-shadow: inset 0 0 0 2px var(--muted);
+    box-shadow: var(--ring-none);
   }
   .swatch.bare.on::after {
     box-shadow:
-      inset 0 0 0 2px var(--muted),
+      var(--ring-none),
       0 0 0 2px var(--surface-3),
       0 0 0 3px var(--accent);
   }
