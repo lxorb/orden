@@ -269,7 +269,7 @@ describe('the panel’s chats', () => {
     const chat = await opened()
     await chat.openThread(plan.id, false)
     await waitFor(() => expect(chat.heads).toHaveLength(1))
-    chat.models = { p: [] }
+    chat.known.by = { p: [] }
     const { keepMoves } = await import('../../../ai-providers/src/api')
     keepMoves({ p: 'p-2' })
     expect(chat.thread?.provider).toBe('p-2')
@@ -1400,7 +1400,7 @@ describe('a chat while it answers', () => {
     const { ai } = await import('../../../ai-providers/src/store.svelte')
     const provider = ai.providerFor('ask')!
     vi.spyOn(ai, 'provider').mockImplementation((id) => ({ ...provider, id }))
-    chat.models = {
+    chat.known.by = {
       p: [{ id: 'm', name: 'M', efforts: ['auto', 'high'], window: 200_000 } as never],
       q: [{ id: 'theirs', name: 'Theirs', efforts: ['auto', 'high'], fast: true, window: 32_000 } as never],
     }
@@ -2131,7 +2131,7 @@ describe('switching a chat to another model', () => {
   })
   test('asks first by /model, and switches nothing on no', async () => {
     const { chat, thread } = await long()
-    chat.models = { p: [{ id: 'other', name: 'Other' } as never] }
+    chat.known.by = { p: [{ id: 'other', name: 'Other' } as never] }
     ticking.answer = { id: 'cancel', ticked: false }
     expect(chat.modelNamed('other')).toBe(true)
     await waitFor(() => expect(ticking.asked).toHaveLength(1))
