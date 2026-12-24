@@ -7,7 +7,7 @@
   import { columnMenu } from './column-menu'
   import { bare, editorOf, isNoteProperty, optionsAt, valueAt } from './columns'
   import type { Kit } from './kit'
-  import { propertyName } from './words'
+  import { propertyName, wordChoices } from './words'
 
   const { kit }: { kit: Kit } = $props()
   const live = $derived(kit.live)
@@ -79,39 +79,38 @@
     {@const kind = kindOf(field)}
     {@const key = bare(field)}
     {@const choices = base ? optionsAt(base, field).map((one) => one.value) : []}
+    {@const name = propertyName(field, base)}
+    {@const said = values[field]}
+    {@const words = typeof said === 'string' ? said : ''}
+    {@const put = (next: string | boolean) => (values = { ...values, [field]: next })}
     <div class="field" class:missing={missing.includes(field)}>
       <span class="name" role="presentation" oncontextmenu={(event) => fieldMenu(event, field)}>
-        {propertyName(field, base)}{#if required.has(key)}<span class="needed" aria-hidden="true">*</span>{/if}
+        {name}{#if required.has(key)}<span class="needed" aria-hidden="true">*</span>{/if}
       </span>
       {#if kind === 'checkbox'}
         <input
           type="checkbox"
           class="orden-checkbox"
-          aria-label={propertyName(field, base)}
-          checked={values[field] === true}
-          onchange={(event) => (values = { ...values, [field]: event.currentTarget.checked })}
+          aria-label={name}
+          checked={said === true}
+          onchange={(event) => put(event.currentTarget.checked)}
         />
       {:else if choices.length}
         <Select
-          label={propertyName(field, base)}
-          value={typeof values[field] === 'string' ? values[field] : ''}
-          options={[{ value: '', label: 'None' }, ...choices.map((one) => ({ value: one, label: one }))]}
-          onchange={(next: string) => (values = { ...values, [field]: next })}
+          label={name}
+          value={words}
+          options={[{ value: '', label: 'None' }, ...wordChoices(choices)]}
+          onchange={put}
         />
       {:else if kind === 'date'}
-        <DateField
-          label={propertyName(field, base)}
-          placeholder=""
-          value={typeof values[field] === 'string' ? values[field] : ''}
-          onchange={(next: string) => (values = { ...values, [field]: next })}
-        />
+        <DateField label={name} placeholder="" value={words} onchange={put} />
       {:else}
         <input
           class="orden-field"
-          aria-label={propertyName(field, base)}
+          aria-label={name}
           type={kind === 'number' ? 'number' : 'text'}
-          value={typeof values[field] === 'string' ? values[field] : ''}
-          oninput={(event) => (values = { ...values, [field]: event.currentTarget.value })}
+          value={words}
+          oninput={(event) => put(event.currentTarget.value)}
         />
       {/if}
     </div>

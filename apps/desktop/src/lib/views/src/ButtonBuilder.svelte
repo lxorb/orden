@@ -5,9 +5,10 @@
   import { appCommands } from '../../commands/src/api'
   import { Select } from '../../ui-controls/src/api'
   import { noteKeys } from './columns'
-  import { renameColumns, showColumn } from './edit'
+  import { type Changes, having, renameColumns, showColumn } from './edit'
   import { followedName } from './followed-name.svelte'
   import type { Kit } from './kit'
+  import { wordChoices } from './words'
   import Adder from './Adder.svelte'
   import Remove from './Remove.svelte'
 
@@ -27,15 +28,10 @@
       : [],
   )
   const named = (base: Base, wanted: string) => readButtons(base).find((one) => one.name === wanted)
-  function write(change: (now: Button) => Partial<Button>) {
+  function write(change: (now: Button) => Changes<Button>) {
     followed.write((base, _at, name = '') => {
       const now = named(base, name)
-      if (!now) return null
-      const next = { ...now, ...change(now) }
-      for (const key of ['task', 'command', 'open'] as const) {
-        if (next[key] === '') Reflect.deleteProperty(next, key)
-      }
-      return { base: withButton(base, name, next), name }
+      return now ? { base: withButton(base, name, having(now, change(now))), name } : null
     })
   }
   const setKey = (from: string, change: (value: string) => [string, string][]) =>
@@ -81,10 +77,7 @@
       <Select
         label="Property"
         value={key}
-        options={(keys.includes(key) ? keys : [key, ...keys]).map((one) => ({
-          value: one,
-          label: one,
-        }))}
+        options={wordChoices(keys, key)}
         onchange={(next: string) => setKey(key, (now) => [[next, now]])}
       />
       <input
@@ -111,7 +104,7 @@
     label="Command"
     value={button.command ?? ''}
     options={[{ value: '', label: 'Command' }, ...commands]}
-    onchange={(command: string) => write(() => ({ command }))}
+    onchange={(command: string) => write(() => ({ command: command || undefined }))}
   />
   <input
     class="orden-field"
@@ -119,7 +112,7 @@
     aria-label="Address"
     placeholder="https://"
     onchange={(event) => {
-      const open = event.currentTarget.value
+      const open = event.currentTarget.value || undefined
       write(() => ({ open }))
     }}
   />

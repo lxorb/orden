@@ -17,7 +17,7 @@ import {
 } from '@orden/bases'
 
 export type Changes<T> = { [K in keyof T]?: T[K] | undefined }
-function having<T extends object>(was: T, change: Changes<T>): T {
+export function having<T extends object>(was: T, change: Changes<T>): T {
   const next = { ...was }
   for (const [key, value] of Object.entries(change)) {
     if (value === undefined) Reflect.deleteProperty(next, key)
