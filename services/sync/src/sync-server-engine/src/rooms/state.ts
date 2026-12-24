@@ -140,19 +140,18 @@ export class RoomState {
       }
       const merged = waiting.length === 1 ? waiting[0] : Y.mergeUpdates(waiting)
       if (!merged) return
-      await this.storage.put({
+      await this.put({
         [logKey(this.next++)]: merged,
         [COUNT]: this.count,
         [VERSION]: this.version,
-        ...this.deaths(),
       })
     })
   }
-  private deaths(): Record<string, unknown> {
-    const { died, stored } = this
-    if (died.length === stored.length && died.every((one, at) => one === stored[at])) return {}
-    this.stored = [...died]
-    return { [DIED]: this.stored }
+  private async put(entries: Record<string, unknown>): Promise<void> {
+    const [died, stored] = [[...this.died], this.stored]
+    const same = died.length === stored.length && died.every((one, at) => one === stored[at])
+    await this.storage.put(same ? entries : { ...entries, [DIED]: died })
+    this.stored = died
   }
   private queued(write: () => Promise<void>): Promise<void> {
     const next = this.writing.then(write)
@@ -170,12 +169,11 @@ export class RoomState {
     const entries: Record<string, unknown> = {
       [COUNT]: { updates: 0, bytes: 0 },
       [VERSION]: this.version,
-      ...this.deaths(),
     }
     for (const [at, piece] of pieces.entries()) {
       entries[`${SNAPSHOT}${String(at).padStart(DIGITS, '0')}`] = piece
     }
-    await this.storage.put(entries)
+    await this.put(entries)
     const stale = await this.storage.list<unknown>({ prefix: SNAPSHOT })
     const gone = [...stale.keys()].filter((key) => !(key in entries))
     const log = await this.storage.list<unknown>({ prefix: LOG })
