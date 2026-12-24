@@ -85,6 +85,15 @@ const LAWS = {
       'ForOfStatement[await=true]:not(:function ForOfStatement)': 'for await (const one of all) one()',
     },
   },
+  'sought-words': {
+    files: ['**/src/**/*.{ts,svelte}'],
+    ignores: TESTS,
+    message: 'Seek words with sought() of @orden/markdown/words: it reads curly quotes and long dashes as well.',
+    broken: {
+      'CallExpression[callee.property.name=/^(includes|indexOf)$/][callee.object.callee.property.name=/^to(Locale)?LowerCase$/][arguments.0.type!=/Literal$/]':
+        'name.toLowerCase().includes(typed)',
+    },
+  },
   'read-by-path': {
     files: TESTS,
     message:

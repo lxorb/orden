@@ -62,6 +62,8 @@ describe('with the engine here', () => {
     [NOTE, { query: 'wind', wholeWord: true }, 3, -1],
     [NOTE, { query: 'w[a-z]+d', regexp: true }, 4, -1],
     [NOTE, { query: 'w(ind', regexp: true }, 0, -1],
+    ["I «don’t» know, don't ask", { query: "don't" }, 2, 0],
+    ["I «don’t» know, don't ask", { query: 'don’t', caseSensitive: true }, 1, 0],
     ['a '.repeat(500), { query: 'a' }, 300, -1],
   ])('in %j, %j is found %i times, the one picked being %i', async (marked, spec, count, current) => {
     const { state } = await looking(marked, spec)

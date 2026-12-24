@@ -13,6 +13,7 @@ use super::listing::{asked, listed, touches, Entry};
 use super::reach::{Explored, Use};
 use super::watch::unwatched_below;
 use orden_base::paths::{first_spot, lies, path_key, same_path, taken, Place};
+use orden_base::sought::sought;
 use orden_base::Held as _;
 
 const PROGRESS: &str = "explorer://progress";
@@ -526,7 +527,7 @@ fn walk_matching(
     out: &mut Searched,
     mut found: impl FnMut(&Path, Entry),
 ) {
-    let wanted = query.trim().to_lowercase();
+    let wanted = sought(query.trim());
     if wanted.is_empty() {
         return;
     }
@@ -552,7 +553,7 @@ fn walk_matching(
             if item.kind == super::listing::Kind::Folder {
                 waiting.push_back(one.path());
             }
-            if item.name.to_lowercase().contains(&wanted) {
+            if sought(&item.name).contains(&wanted) {
                 out.found += 1;
                 found(&folder, item);
             }

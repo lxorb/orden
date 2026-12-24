@@ -1,4 +1,5 @@
 import { shownName } from '@orden/markdown/note-name'
+import { sought } from '@orden/markdown/words'
 import { BasesError } from './errors'
 import { compile, type Expression, scopeFor } from './expr/compile'
 import { refusing, underGuard } from './expr/pattern'
@@ -129,12 +130,14 @@ export function compileView(base: Base, which?: string | number): (rows: readonl
     }
     const wordsOf = (member: Member): string =>
       (member.words ??= onRow(member.row, () =>
-        [member.row.file.basename, member.row.task?.text ?? '', ...shown.map((read) => text(read(scope)))]
-          .join('\n')
-          .toLowerCase(),
+        sought(
+          [member.row.file.basename, member.row.task?.text ?? '', ...shown.map((read) => text(read(scope)))].join('\n'),
+        ),
       ))
 
-    const words = (context.search ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+    const words = sought(context.search ?? '')
+      .split(/\s+/)
+      .filter(Boolean)
     const spaces = new Map<string, Row>()
     const kept: Member[] = []
     for (const row of rows) {

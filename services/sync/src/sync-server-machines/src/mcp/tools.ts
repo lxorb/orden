@@ -2,6 +2,7 @@ import { untrusted } from '@orden/chats/agent'
 import { findLinks } from '@orden/markdown'
 import { noteAt, noteNamed } from '@orden/markdown/resolve'
 import { bodyFor, shownName } from '@orden/markdown/note-name'
+import { sought } from '@orden/markdown/words'
 import type { ItemMeta } from '@orden/sync-core'
 import {
   byteLength,
@@ -177,7 +178,7 @@ async function readNote(env: Env, space: Space, args: Record<string, unknown>, s
 }
 async function searchNotes(env: Env, scope: Space[], args: Record<string, unknown>, shut: Shut): Promise<string> {
   const asked = text(args, 'query')
-  const needle = (asked ?? '').toLowerCase()
+  const needle = sought(asked ?? '')
   if (!needle) return 'Give me something to look for.'
   if (needle.length > LONGEST_QUERY) return `A search is at most ${LONGEST_QUERY} characters.`
   const own: string[] = []
@@ -198,7 +199,7 @@ async function searchNotes(env: Env, scope: Space[], args: Record<string, unknow
       }
       read++
       const body = await noteText(env, one.id, row)
-      const line = body.split('\n').find((entry) => entry.toLowerCase().includes(needle))
+      const line = body.split('\n').find((entry) => sought(entry).includes(needle))
       if (!line) continue
       count++
       const said = `${one.name}/${row.path}: ${line.trim().slice(0, 200)}`

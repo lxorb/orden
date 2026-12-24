@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sought } from '@orden/markdown/words'
   import { tick, untrack } from 'svelte'
   import ActivityMark from './ActivityMark.svelte'
   import { Lit } from '../../ui-controls/src/api'
@@ -22,9 +23,9 @@
   } = $props()
   let typed = $state('')
   let field = $state<HTMLInputElement | null>(null)
-  const needle = $derived(typed.trim().toLocaleLowerCase())
+  const needle = $derived(sought(typed.trim()))
   const shown = $derived.by(() => {
-    const found = time.live.filter((one) => one.name.toLocaleLowerCase().includes(needle))
+    const found = time.live.filter((one) => sought(one.name).includes(needle))
     return limit !== null && !needle ? found.slice(0, limit) : found
   })
   const fresh = $derived.by(() => {

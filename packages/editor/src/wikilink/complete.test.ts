@@ -158,9 +158,16 @@ describe('the rows offered', () => {
     ['[[Groceries#‸', '^', 'milk'],
     ['[[Groceries#^‸', 'mil', 'milk'],
     ['[[‸', 'Projects/Pl', 'Plan in Projects'],
+    ['[[Bo‸', "b's", 'Bob’s trip'],
+    ['[[Bob’s trip#Wh‸', "at's", 'What’s next'],
   ])('%s keeps its list open while %s is typed', async (marked, words, wanted) => {
     await loadCompletion()
-    const notes = [note('Groceries.md', ['Groceries']), note('Projects/Plan.md'), note('Archive/Plan.md')]
+    const notes = [
+      note('Groceries.md', ['Groceries']),
+      note('Projects/Plan.md'),
+      note('Archive/Plan.md'),
+      note('Bob’s trip.md', ['What’s next']),
+    ]
     const view = noteView(marked, { notes: space(notes, { read: () => Promise.resolve('# Groceries\n\n- milk\n') }) })
     startCompletion(view)
     await expect.poll(() => completionStatus(view.state)).toBe('active')

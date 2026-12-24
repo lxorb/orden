@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sought } from '@orden/markdown/words'
   import { tick } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { settingsWindow, untilLoaded } from '@orden/contracts'
@@ -40,8 +41,8 @@
     }))
   }
   const shown = $derived.by(() => {
-    const term = picking.query.trim().toLowerCase()
-    return term ? theme.all.filter((one) => one.name.toLowerCase().includes(term)) : theme.all
+    const term = sought(picking.query.trim())
+    return term ? theme.all.filter((one) => sought(one.name).includes(term)) : theme.all
   })
   let browsing = $state(false)
   $effect.pre(() => {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { sought } from '@orden/markdown/words'
   import { cellValue, compile, GLOBALS } from '@orden/bases'
   import { untrack } from 'svelte'
   import { valueText } from './chips'
@@ -33,8 +34,8 @@
   const offers = $derived.by(() => {
     if (!base || word.length < 1) return []
     const known = [...live.properties, ...[...GLOBALS].map((one) => `${one}()`)]
-    const lower = word.toLowerCase()
-    return known.filter((one) => one.toLowerCase().includes(lower) && one !== word).slice(0, 8)
+    const lower = sought(word)
+    return known.filter((one) => sought(one).includes(lower) && one !== word).slice(0, 8)
   })
   let field = $state<HTMLInputElement>()
   function take(offer: string) {

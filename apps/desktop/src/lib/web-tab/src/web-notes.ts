@@ -1,4 +1,4 @@
-import { foldName } from '@orden/markdown/links'
+import { sought } from '@orden/markdown/words'
 import { nameOf, samePath, joinPath, shownName } from '../../platform/src/api'
 import { ranked, type Candidate } from '../../matching/src/api'
 import { shownAddress } from '@orden/scan/visits'
@@ -35,9 +35,9 @@ export function webNoteCandidates(
     out.push({
       key,
       kind: 'page',
-      name: foldName(title),
-      names: [foldName(hostOf(shown))],
-      also: [foldName(shown)],
+      name: sought(title),
+      names: [sought(hostOf(shown))],
+      also: [sought(shown)],
       lift: 0,
       use: worth(key),
       item: { path, title, url: address, shown },
@@ -58,9 +58,9 @@ export function webNotesFor(typed: string, candidates: readonly Candidate<WebNot
   return ranked(typed, candidates, most)
 }
 export function leads(note: WebNote, typed: string, used: boolean): boolean {
-  const asked = foldName(typed.trim())
+  const asked = sought(typed.trim())
   if (!asked) return false
-  return used || foldName(note.title).startsWith(asked) || foldName(hostOf(note.shown)).startsWith(asked)
+  return used || sought(note.title).startsWith(asked) || sought(hostOf(note.shown)).startsWith(asked)
 }
 export interface Opening {
   readonly tabs: readonly { id: string; path: string | null }[]
