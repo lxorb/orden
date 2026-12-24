@@ -36,6 +36,14 @@ describe('an online terminal on its way to its screen', () => {
     arrival.begin()
     expect(arrival.status).toEqual({ waiting: 'connecting' })
   })
+  test('a machine that slept before its screen came did start', () => {
+    const { arrival } = arriving()
+    arrival.linkedNow(true)
+    arrival.machine('starting')
+    arrival.machine('awake')
+    arrival.machine('asleep', 'idle')
+    expect(arrival.status).toEqual({ failed: 'Could not reach your machine' })
+  })
   test('a boot stopped by the month or the service says which', () => {
     const { arrival } = arriving()
     arrival.linkedNow(true)

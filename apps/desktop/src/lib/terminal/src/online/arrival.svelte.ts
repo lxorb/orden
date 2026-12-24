@@ -28,6 +28,7 @@ export function statusLine(status: Status): string {
 }
 function downWords(reason: DownReason | undefined): string {
   const refused = reason === 'allowance' || reason === 'budget' || reason === 'off' || reason === 'flag'
+  if (reason === 'idle' || reason === 'stopped') return refusalWords('other') ?? ''
   return (refused ? refusalWords(reason) : null) ?? 'Your machine could not start'
 }
 export class Arrival {
