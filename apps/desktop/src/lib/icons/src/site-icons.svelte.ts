@@ -187,10 +187,9 @@ class SiteIcons {
     this.cleared += 1
     this.kept.change((list) => list.filter((one) => one.seen < since))
     this.told.clear()
-    const { me } = account
-    if (!me) return
+    if (!account.signIn || account.guest) return
     this.owed.change((was) => Math.min(was ?? since, since))
-    await this.clearedThere(me).catch(quietly)
+    if (account.me) await this.clearedThere(account.me).catch(quietly)
   }
 }
 export const siteIcons = new SiteIcons()

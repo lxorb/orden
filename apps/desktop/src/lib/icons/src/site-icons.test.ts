@@ -188,6 +188,14 @@ test('what was cleared while the account was out of reach is cleared there befor
     vi.useRealTimers()
   }
 })
+test('what was cleared after a start with no connection is cleared there once there is one', async () => {
+  const { user } = account
+  account.user = null
+  await siteIcons.forgetSince(5)
+  account.user = user
+  await siteIcons.refresh()
+  expect(server.forgot).toEqual([{ since: 5 }])
+})
 describe('a service from before the Web icons', () => {
   test('is asked once, says nothing to anybody, and the picker leaves the section out', async () => {
     vi.useFakeTimers({ toFake: ['Date'] })
