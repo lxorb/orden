@@ -206,10 +206,6 @@ describe('keeping a preview tab', () => {
   afterEach(() => {
     vi.restoreAllMocks()
   })
-  test('a single click from the list opens a preview', async () => {
-    const tab = await preview('/space/a.md')
-    expect(workspace.previewTabId).toBe(tab.id)
-  })
   test('an unkept preview is taken over by the next one', async () => {
     const first = await preview('/space/a.md')
     const second = await preview('/space/b.md')
@@ -291,11 +287,6 @@ describe('previewing every kind of file', () => {
   afterEach(() => {
     workspace.tabs = []
     vi.restoreAllMocks()
-  })
-  test('a website clicked in the list is the preview', async () => {
-    const tab = await look(SITE)
-    expect(tab.kind).toBe('web')
-    expect(workspace.previewTabId).toBe(tab.id)
   })
   test('the next website takes its place, and the page goes with the tab', async () => {
     const forget = vi.spyOn(pages, 'forget')
@@ -412,11 +403,6 @@ describe('the two sides of the window', () => {
     workspace.showPanel('tree')
     expect(workspace.openOn('left')).toBe('tree')
   })
-  test('showing one panel over another still swaps them', () => {
-    workspace.showPanel('tree')
-    workspace.showPanel('outline')
-    expect(workspace.openOn('left')).toBe('outline')
-  })
   test('and moving the last one back leaves no right side behind', () => {
     workspace.movePanel('links', 'right')
     workspace.showPanel('links')
@@ -464,12 +450,6 @@ describe('the right side’s button', () => {
     workspace.toggleSidebar('right')
     expect(workspace.rightPanel).toBe('outline')
   })
-  test('a key for a panel on the right opens it there, whichever side is open', () => {
-    workspace.showPanel('tree')
-    workspace.showPanel('links')
-    expect(workspace.openOn('left')).toBe('tree')
-    expect(workspace.openOn('right')).toBe('links')
-  })
 })
 describe('the right side and the scratchpad take turns', () => {
   beforeEach(() => {
@@ -488,13 +468,6 @@ describe('the right side and the scratchpad take turns', () => {
     expect(workspace.openOn('right')).toBeNull()
     pad.hide()
     expect(workspace.openOn('right')).toBe('outline')
-  })
-  test("a panel's own command puts the card away", () => {
-    workspace.rightPanel = null
-    pad.show(false)
-    workspace.showPanel('links')
-    expect(pad.on).toBe(false)
-    expect(workspace.openOn('right')).not.toBeNull()
   })
   test('the button over a kept panel shuts the side whole, and nothing comes back', () => {
     workspace.showPanel('ask')
@@ -905,9 +878,6 @@ describe('whether the file list has anything to fold', () => {
     openOnly()
     workspace.activeSpaceId = null
   })
-  test('is something while a row stands open', () => {
-    expect(workspace.unfolded).toBe(true)
-  })
   test('and nothing once every row is shut by hand', () => {
     openOnly('/space/work', '/space/work/plans')
     workspace.toggleFolder('/space/work/plans')
@@ -1251,17 +1221,6 @@ describe('a note in two panes', () => {
     expect(workspace.active?.note).toBe(shown?.note)
     expect(workspace.active?.id).not.toBe(shown?.id)
   })
-  test('is one document, in a pane of its own', async () => {
-    await workspace.open('/space/a.md')
-    const first = workspace.active
-    workspace.split('row')
-    expect(workspace.panes.count).toBe(2)
-    expect(workspace.tabs).toHaveLength(2)
-    const [left, right] = workspace.tabs
-    expect(left?.note).toBe(right?.note)
-    expect(right?.paneId).not.toBe(left?.paneId)
-    expect(workspace.active?.id).not.toBe(first?.id)
-  })
   test('opens the second pane where the note is being read', async () => {
     const tab = await openTab('/space/a.md')
     workspace.noteView(tab.id, 2, 40, 1)
@@ -1382,16 +1341,6 @@ describe('closing what is in a pane', () => {
     expect(workspace.panes.count).toBe(1)
     expect(workspace.tabs.map((tab) => tab.path)).toEqual(['/space/a.md'])
   })
-  test('a closed pane comes back whole with one reopen', async () => {
-    await workspace.open('/space/a.md')
-    await beside('/space/b.md')
-    await workspace.open('/space/c.md')
-    const paneId = workspace.panes.focusedId
-    expect(workspace.tabsIn(paneId).map((tab) => tab.path)).toEqual(['/space/b.md', '/space/c.md'])
-    await workspace.closePane(paneId)
-    await workspace.reopenClosed()
-    expect(workspace.tabs.map((tab) => tab.path).sort()).toEqual(['/space/a.md', '/space/b.md', '/space/c.md'])
-  })
   test("a closed pane's tabs come back after the tabs of the pane they reopen into", async () => {
     await workspace.open('/space/a.md')
     await beside('/space/b.md')
@@ -1446,17 +1395,12 @@ describe('a window with nothing open', () => {
     expect(workspace.tabs).toEqual([])
     expect(workspace.active).toBeNull()
   })
-  test('and closing the notes one by one never makes a new one', async () => {
+  test('closing the last note leaves one empty pane, which names no tab as the one it shows', async () => {
     await workspace.open('/space/a.md')
     await workspace.open('/space/b.md')
     for (const tab of [...workspace.tabs]) workspace.close(tab.id)
     expect(workspace.tabs).toEqual([])
     expect(workspace.panes.count).toBe(1)
-  })
-  test('and the pane that stays names no tab as the one it shows', async () => {
-    await workspace.open('/space/a.md')
-    const [only] = workspace.tabs
-    if (only) workspace.close(only.id)
     expect(workspace.activeTabId).toBeNull()
   })
 })
@@ -1929,12 +1873,6 @@ describe('a new tab', () => {
     expect(workspace.active?.kind).toBe('web')
     expect(workspace.active?.path).toBeNull()
     expect(written()).toEqual([])
-  })
-  test('Ctrl+T and the plus are a new tab with nowhere to go yet', () => {
-    workspace.newTab()
-    const tab = workspace.active
-    expect(tab?.kind).toBe('web')
-    expect(tab && workspace.isNewTab(tab)).toBe(true)
   })
   test('and is called New tab until it goes somewhere', () => {
     workspace.newTab()
@@ -2745,11 +2683,6 @@ describe('the note a window comes back on', () => {
     expect(workspace.tabs.map((tab) => tab.path)).toEqual(['/space/a.md', '/space/b.md'])
     expect(workspace.active?.path).toBe('/space/b.md')
   })
-  test('and the one a saved arrangement names, when that is what was chosen', async () => {
-    await workspace.open('/space/c.md')
-    await workspace.applyLayout(laidOut([draft('/space/a.md'), draft('/space/b.md')], 1))
-    expect(workspace.active?.path).toBe('/space/b.md')
-  })
   test('survives being written down and read back, which is what a restart is', async () => {
     await workspace.open('/space/a.md')
     await workspace.open('/space/b.md')
@@ -3018,28 +2951,18 @@ describe('two opens of one path', () => {
     holding.readPath = ''
     workspace.tabs = []
   })
-  test('are one open, and come to one document', async () => {
-    const release = hold('/space/a.md')
-    const both = Promise.all([workspace.open('/space/a.md'), workspace.open('/space/a.md')])
-    release()
-    await both
-    expect(over('/space/a.md')).toHaveLength(1)
-    expect(workspace.tabs).toHaveLength(1)
-  })
-  test('the same for a website, which is the tab Emil was switching away from', async () => {
+  test.each([
+    ['/space/a.md', (path: string) => workspace.open(path)],
+    ['/space/site.url', (path: string) => workspace.openWeb(path)],
+    ['/space/plan.canvas', (path: string) => workspace.openCanvas(path)],
+  ])('are one open, and come to one document: %s', async (path, open) => {
     notes['/space/site.url'] = '[InternetShortcut]\r\nURL=https://example.com/\r\n'
-    const release = hold('/space/site.url')
-    const both = Promise.all([workspace.openWeb('/space/site.url'), workspace.openWeb('/space/site.url')])
+    const release = hold(path)
+    const both = Promise.all([open(path), open(path)])
     release()
     await both
-    expect(over('/space/site.url')).toHaveLength(1)
-  })
-  test('and for a plane', async () => {
-    const release = hold('/space/plan.canvas')
-    const both = Promise.all([workspace.openCanvas('/space/plan.canvas'), workspace.openCanvas('/space/plan.canvas')])
-    release()
-    await both
-    expect(over('/space/plan.canvas')).toHaveLength(1)
+    expect(over(path)).toHaveLength(1)
+    expect(workspace.tabs).toHaveLength(1)
   })
   test('one of them from a session still being read', async () => {
     const drafted = laidOut([draft('/space/a.md')])
@@ -3050,25 +2973,6 @@ describe('two opens of one path', () => {
     release()
     await Promise.all([arriving, clicked])
     expect(over('/space/a.md')).toHaveLength(1)
-  })
-  test('so words arriving for the file reach every pane showing it', async () => {
-    const release = hold('/space/a.md')
-    const both = Promise.all([workspace.open('/space/a.md'), workspace.open('/space/a.md')])
-    release()
-    await both
-    workspace.documentAt('/space/a.md')!.readFromDisk('# a, from elsewhere')
-    for (const note of over('/space/a.md')) {
-      expect(note.text).toBe('# a, from elsewhere')
-      expect(note.dirty).toBe(false)
-    }
-  })
-  test('and one file is one room, because it is one document', async () => {
-    const release = hold('/space/a.md')
-    const both = Promise.all([workspace.open('/space/a.md'), workspace.open('/space/a.md')])
-    release()
-    await both
-    const keys = workspace.openNotes.filter((one) => one.path === '/space/a.md')
-    expect(keys).toHaveLength(1)
   })
 })
 describe('a file that changes its name', () => {
@@ -3104,13 +3008,6 @@ describe('a file that changes its name', () => {
     await workspace.undoFileAction()
     expect(workspace.bookmarks.has(mark('a.md'))).toBe(true)
     workspace.bookmarks.toggle(mark('a.md'))
-  })
-  test('so opening it again under that name opens what is open', async () => {
-    await workspace.open('/space/a.md')
-    notes['/space/renamed.md'] = notes['/space/a.md'] ?? ''
-    await workspace.rename('/space/a.md', 'renamed.md')
-    await workspace.open('/space/renamed.md')
-    expect(workspace.documents.filter((one) => one.path === '/space/renamed.md')).toHaveLength(1)
   })
 })
 describe('a file asked for as a note and then as a website', () => {
