@@ -94,17 +94,21 @@ describe('an edit to an open note', () => {
     await edit([{ at: { end: true }, insert_after: ' two' }], agent)
     expect(kept).toEqual([{ path: '/space/plan.md', content: 'before' }])
   })
-  test('keeps the words it writes over, those typed while it waited for the reader included', async () => {
+  test('keeps the words it writes over, those typed while it waited or kept them included', async () => {
     vi.useFakeTimers()
-    const { pane, kept, edit } = onPlan('# Plan\n\nold\n\n# Next\n')
+    const { desk, pane, kept, edit } = onPlan('# Plan\n\nold\n\n# Next\n')
+    const keep = desk.snapshot.bind(desk)
+    desk.snapshot = (path, words) => new Promise((done) => setTimeout(() => done(keep(path, words)), 3000))
     pane.type(11, ' one')
     const editing = edit([{ at: { heading: 'Plan' }, replace: '# Plan\n\nnew' }])
     await vi.advanceTimersByTimeAsync(1000)
     pane.type(15, ' two')
-    await vi.advanceTimersByTimeAsync(6000)
+    await vi.advanceTimersByTimeAsync(3000)
+    pane.type(19, ' three')
+    await vi.advanceTimersByTimeAsync(12_000)
     await editing
-    expect(pane.text).not.toContain('two')
-    expect(kept.map((one) => one.content)).toEqual(['# Plan\n\nold one two\n\n# Next\n'])
+    expect(pane.text).not.toContain('three')
+    expect(kept.at(-1)?.content).toBe('# Plan\n\nold one two three\n\n# Next\n')
   })
   test('changes nothing where that version could not be kept', async () => {
     const { desk, panes } = deskWith({ 'plan.md': 'before' }, ['plan.md'])
