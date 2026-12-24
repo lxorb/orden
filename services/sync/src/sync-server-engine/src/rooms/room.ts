@@ -59,7 +59,7 @@ import { MAX_NOTE_BYTES, noteBeside, noteById, saveNote, toldAgain, UNREADABLE }
 import { revive } from '../sync2/ops'
 import { EMPTY_HASH, KEPT } from '../sync2/tree'
 import { noteText } from '../text'
-import { historyOf, ingested, says, seedOf, snapshotKey } from './epoch'
+import { historyOf, holds, ingested, says, seedOf, snapshotKey } from './epoch'
 import {
   fileOf,
   fill,
@@ -886,13 +886,15 @@ export class NoteRoom implements DurableObject {
   }
   private async startEpoch(held: Held, row: Note, carried: string | null): Promise<void> {
     const body = await this.fileText(held, row)
-    if (!body && row.size > 0) throw new Error('the text of this note could not be read')
     const words = held.kind === 'words'
     const text = words ? unixLines(body) : body
     const bodyHash = await sha256(body)
     let epoch = row.epoch ?? 0
     let base = row.epoch_base ?? bodyHash
     let history = await historyOf(this.env, held.noteId, epoch)
+    if (history ? bodyHash !== row.hash : !body && row.size > 0) {
+      throw new Error('the text of this note could not be read')
+    }
     const seedIn = (which: number) => seedOf(held.kind, held.noteId, which, body)
     if (history ? says(held.kind, history.update) !== says(held.kind, seedIn(epoch)) : base !== bodyHash) {
       history = null
@@ -978,9 +980,10 @@ export class NoteRoom implements DurableObject {
         return frame({ refused: 'gone' } satisfies RoomAnswer)
       }
     }
-    this.settling = pusher
-    this.settlingDevice = pushed.device
     try {
+      if (!holds(this.state.doc, pushed.base)) return frame({ refused: 'gone' } satisfies RoomAnswer)
+      this.settling = pusher
+      this.settlingDevice = pushed.device
       Y.applyUpdateV2(this.state.doc, pushed.update, PUSHED)
     } catch {
       return frame({ refused: 'gone' } satisfies RoomAnswer)

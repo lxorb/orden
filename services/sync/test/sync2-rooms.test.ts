@@ -419,6 +419,30 @@ describe('an epoch starting', () => {
     expect(await body(id)).toBe(isKept ? 'zero\none\ntwo\n' : 'one\ntwo\n')
     expect(row(id)).toMatchObject({ epoch })
   })
+  test('never says ok to words whose place in the text the room does not have', async () => {
+    const id = await made('Plan.md', 'one\n')
+    await prepare()
+    const device = new Device(id, 'one\n', 'a')
+    const send = async (words: string) => {
+      const [answer] = (await device.push(device.type(device.words.length, words))).value.docs
+      if (answer && 'seq' in answer) device.seq = answer.seq
+      return answer
+    }
+    await send('two\n')
+    await rooms.settle()
+    expect(await send('three\n')).toMatchObject({ ok: true })
+    const { state } = rooms.of(id)
+    state.kept.clear()
+    const room = new NoteRoom(state as unknown as DurableObjectState, env)
+    ;(rooms.all() as Map<string, unknown>).set(id, { state, room })
+    expect(await send('four\n')).toEqual({ id, refused: 'gone' })
+    const socket = await join(room, { id, spaceId: space })
+    const lacks = Y.encodeStateVectorFromUpdateV2(seedUpdate(id, 1, 'one\n'))
+    const whole = Y.convertUpdateFormatV2ToV1(Y.encodeStateAsUpdateV2(device.doc, lacks))
+    await say(room, state, socket, syncUpdate(whole))
+    await rooms.settle()
+    expect(await body(id)).toBe('one\ntwo\nthree\nfour\n')
+  })
   test('closes a v2 socket with the new epoch and 4001', async () => {
     const id = await made('Plan.md', 'one\n')
     await prepare()

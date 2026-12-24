@@ -30,6 +30,9 @@ export function says(kind: RoomKind, update: Uint8Array): string {
   doc.destroy()
   return said
 }
+export function holds(doc: Y.Doc, sv: Uint8Array): boolean {
+  return [...Y.decodeStateVector(sv)].every(([client, clock]) => clock <= Y.getState(doc.store, client))
+}
 function accountClient(noteId: string): number {
   return hash32(noteId, 'account')
 }
