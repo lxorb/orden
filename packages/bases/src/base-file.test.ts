@@ -106,6 +106,11 @@ describe('reading', () => {
     expect(base.views[0]?.orden.kept).toEqual({ bars: 3 })
     expect(base.orden.kept).toEqual({ later: true })
   })
+  test('an empty one too, in a copy of the base', () => {
+    const source =
+      'views:\n  - type: chart\n    name: C\n    own: []\n    orden:\n      bars: {}\nplugin: {}\norden:\n  later: []\n'
+    expect(writeBase(readBase(source))).toBe(source)
+  })
 })
 describe('writing a change', () => {
   test('touches only the lines that change', () => {
