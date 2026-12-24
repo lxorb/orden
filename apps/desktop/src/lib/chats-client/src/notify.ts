@@ -1,5 +1,5 @@
 import type { Message, Notify, Who } from '@orden/chats'
-import { decide, type Hush } from '@orden/chats/notify'
+import { decide, type Hush, type Ping } from '@orden/chats/notify'
 import type { Notice } from '../../notify/src/api'
 
 export interface Told {
@@ -21,7 +21,7 @@ export interface Words {
 export interface NoticeWorld {
   me(): Who | null
   account(): string | null
-  chat(chat: string): Promise<Told | null>
+  chat(chat: string): Told | null
   authorOf(chat: string, message: string): Promise<Who | null>
   nameOf(chat: string, who: Who): Promise<string>
   chosen(): Chosen
@@ -59,10 +59,8 @@ export class ChatNotices {
     private readonly words: () => Words,
   ) {}
   arrived(chat: string, messages: readonly Message[]): void {
-    this.turn(chat, async () => {
-      const told = await this.world.chat(chat)
-      if (told) await this.tell(chat, told, messages)
-    })
+    const as = this.world.account()
+    this.turn(chat, () => this.tell(chat, as, messages))
   }
   read(chat: string, seq: number): void {
     this.keep(chat, seq)
@@ -94,49 +92,39 @@ export class ChatNotices {
       if (this.turns.get(chat) === next) this.turns.delete(chat)
     })
   }
-  private async tell(id: string, chat: Told, messages: readonly Message[]): Promise<void> {
+  private async tell(id: string, as: string | null, messages: readonly Message[]): Promise<void> {
     const decided = this.told.get(id) ?? 0
-    const fresh = messages
-      .filter((one) => one.seq > Math.max(decided, chat.readSeq) && !one.deleted)
-      .sort((a, b) => b.seq - a.seq)
+    const fresh = messages.filter((one) => one.seq > decided && !one.deleted).sort((a, b) => b.seq - a.seq)
     const newest = fresh[0]
     if (!newest) return
     this.keep(id, newest.seq)
+    for (const message of fresh) {
+      const repliesTo = message.parent ? await this.world.authorOf(id, message.parent) : null
+      const name = await this.world.nameOf(id, message.author)
+      if (this.decided(id, as, message, repliesTo, name) !== 'level') return
+    }
+  }
+  private decided(id: string, as: string | null, message: Message, repliesTo: Who | null, name: string): Ping | null {
+    const chat = this.world.chat(id)
     const me = this.world.me()
-    if (!me) return
+    if (!chat || !me || this.world.account() !== as || message.seq <= chat.readSeq) return null
     const chosen = this.world.chosen()
     const now = this.world.now()
     const local = new Date(now)
-    const moment = { now, day: local.getDay(), minute: local.getHours() * 60 + local.getMinutes() }
-    const seen = this.world.seen(id)
-    const active = this.world.active()
-    for (const message of fresh) {
-      const repliesTo = message.parent ? await this.world.authorOf(id, message.parent) : null
-      const ping = decide({
-        me,
-        message: {
-          author: message.author,
-          body: message.body,
-          mentions: message.mentions,
-          repliesTo,
-        },
-        chat,
-        hush: chosen,
-        moment,
-        active,
-        seen,
-      })
-      if (ping === 'show') {
-        await this.show(id, chat, message, chosen)
-        return
-      }
-      if (ping !== 'level') return
-    }
+    const ping = decide({
+      me,
+      message: { author: message.author, body: message.body, mentions: message.mentions, repliesTo },
+      chat,
+      hush: chosen,
+      moment: { now, day: local.getDay(), minute: local.getHours() * 60 + local.getMinutes() },
+      active: this.world.active(),
+      seen: this.world.seen(id),
+    })
+    if (ping === 'show') this.show(id, as, chat, message, chosen, name)
+    return ping
   }
-  private async show(id: string, chat: Told, message: Message, chosen: Chosen): Promise<void> {
-    const as = this.world.account()
+  private show(id: string, as: string | null, chat: Told, message: Message, chosen: Chosen, name: string): void {
     const words = this.words()
-    const name = chosen.previews ? await this.world.nameOf(id, message.author) : ''
     this.showing.set(id, message.seq)
     this.world.show({
       title: chosen.previews ? name : words.hidden,
