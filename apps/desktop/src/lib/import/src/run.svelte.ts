@@ -3,7 +3,6 @@ import { isHousekeeping } from '@orden/markdown/housekeeping'
 import {
   every,
   identifier,
-  invoke,
   isRecord,
   log,
   quietly,
@@ -347,6 +346,3 @@ export const startImport = (bring: Brought): Promise<string | null> =>
     runs.set(run.id, run)
     return run.start()
   })
-export async function openAccess() {
-  await invoke('open_full_disk_access').catch(() => undefined)
-}

@@ -1,5 +1,5 @@
 import { askSheet, type PandocPicture, type PickedFile, unawaited, pressLoaded } from '@orden/contracts'
-import { relativeTo, rootedAt, invoke, joinPath } from '../../platform/src/api'
+import { joinPath, quietly, relativeTo, rootedAt } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { busy, message, prompt } from '../../ui-kit/src/api'
 import { moveTargets } from '../../tree/src/api'
@@ -108,9 +108,6 @@ class Importing {
       (error) => ({ said: message(error, 'Todoist could not be reached.') }),
     )
   }
-  async openAccess() {
-    await invoke('open_full_disk_access').catch(() => undefined)
-  }
   readonly needsPandoc = $derived(this.format === 'pandoc')
   async readWithPandoc() {
     const imported = await importDocument()
@@ -130,8 +127,8 @@ class Importing {
     if (asked !== null && known && canWriteAt(asked)) return asked
     const found = landing()
     if (found !== null || workspace.spaces.length) return found
-    const made = await workspace.draftHome(null).catch(() => null)
-    return made !== null && canWriteAt(made) ? made : null
+    const made = await workspace.draftHome(null).catch(quietly)
+    return made !== undefined && canWriteAt(made) ? made : null
   }
   private async withPictures(
     imported: { markdown: string; pictures: PandocPicture[] },
