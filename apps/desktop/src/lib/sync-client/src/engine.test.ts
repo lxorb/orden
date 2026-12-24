@@ -933,6 +933,55 @@ describe('a held note', () => {
     expect(await here.disk.read(`${ROOT}/Plan (d0)`)).toBe('made meanwhile\n')
     expect(await here.disk.read(`${ROOT}/Plan (d0) 2`)).toContain('Let us hold the whole release')
   })
+  test.each(['note', 'file'])(
+    'kept both, the copy of a %s is one entry also when the watcher hears of it at once (lxorb/orden-issues#2885)',
+    async (kind) => {
+      const note = kind === 'note'
+      const account = new ReferenceAccount(new Clock(), SEEDED)
+      const here = await device(account, 'd0')
+      Object.assign(here.engine.core.world, { blobs: bytesOf(here.disk) })
+      const { disk, engine } = here
+      const copied = `${ROOT}/${note ? 'Plan (d0).md' : 'Pic (d0).png'}`
+      let id = PLAN
+      if (note) {
+        const there = await device(account, 'd1')
+        const words = [
+          'The release goes out on Friday morning whatever the review says ',
+          'Let us hold the whole release until every reviewer has signed off ',
+        ]
+        for (const one of [there, here]) {
+          const doc = await one.engine.hold(PLAN)
+          doc?.live?.transact(() => {
+            doc.live?.getText(TEXT).delete(0, 36)
+            doc.live?.getText(TEXT).insert(0, words.shift() ?? '')
+          }, HERE)
+          await pageSaves(one, `${ROOT}/Plan.md`, doc?.text() ?? '')
+          await one.engine.pass(SPACE)
+        }
+      } else {
+        disk.bytes.set(`${ROOT}/Pic.png`, new Uint8Array([65, 66]))
+        id = (await engine.created(`${ROOT}/Pic.png`, false)) ?? ''
+        engine.core.holdBlob(id, { t: 'blob', mine: '', theirs: '', at: 1 })
+      }
+      const known = new Set(engine.core.spaces.get(SPACE)?.entries.keys())
+      let heard: Promise<void> | undefined
+      const [write, move, look] = [disk.write.bind(disk), disk.move.bind(disk), disk.look.bind(disk)]
+      disk.look = async (path) => {
+        if (heard && path === `${ROOT}/Plan.md`) await settled()
+        return look(path)
+      }
+      const hears = (path: string) => {
+        if (path === copied) heard = engine.foreign(path)
+      }
+      disk.write = (path, ...how) => write(path, ...how).then(() => hears(path))
+      disk.move = (from, to) => move(from, to).then(() => hears(to))
+      expect(await engine.held.answer(id, 'both')).toBe(copied)
+      expect(heard).toBeDefined()
+      await heard
+      const made = [...(engine.core.spaces.get(SPACE)?.entries.values() ?? [])].filter((one) => !known.has(one.id))
+      expect(made.map((one) => [one.kind, `${ROOT}/${one.local_path}`])).toEqual([[kind, copied]])
+    },
+  )
 })
 describe('a push the account refuses', () => {
   async function refusing(why: DocRefusal) {
