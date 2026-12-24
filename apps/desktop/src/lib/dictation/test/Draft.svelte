@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { dictating } from '../src/keys'
-  import type { Dictates } from '../src/voice.svelte'
+  import { dictating, type Dictates } from '../src/api'
 
   const { draft }: { draft: { text: string } } = $props()
   let field = $state<HTMLTextAreaElement>()
