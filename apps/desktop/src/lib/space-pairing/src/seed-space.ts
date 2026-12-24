@@ -1,5 +1,6 @@
 import { isUntouchedAgents } from '../../agents-seed/src/api'
 import { isUntouchedWelcome } from '@orden/contracts'
+import { invoke, look, removeTaking } from '../../platform/src/api'
 
 export interface Listed {
   path: string
@@ -12,14 +13,18 @@ export interface Reading {
   tree(root: string): Promise<Listed | null>
   note(path: string): Promise<string | null>
 }
+export interface Holding {
+  documentAt(path: string): { text: string } | null
+  holdingWrites<T>(path: string, run: () => Promise<T>, stalled: () => Promise<T>): Promise<T>
+  fileGone(path: string, kind: 'file'): Promise<void>
+}
+const isSeed = (path: string, words: string) => isUntouchedWelcome(path, words) || isUntouchedAgents(path, words)
 async function holdsOnlySeeds(tree: Listed, read: Reading['note']): Promise<boolean> {
   for (const child of tree.children) {
     if (child.is_dir || child.evicted || child.unlisted) return false
     const words = await read(child.path)
     if (words === null) return false
-    if (!isUntouchedWelcome(child.path, words) && !isUntouchedAgents(child.path, words)) {
-      return false
-    }
+    if (!isSeed(child.path, words)) return false
   }
   return true
 }
@@ -32,4 +37,16 @@ export async function untouchedSeedSpace(
   const tree = await read.tree(seeded).catch(() => null)
   if (!tree) return null
   return (await holdsOnlySeeds(tree, (path) => read.note(path).catch(() => null))) ? seeded : null
+}
+export async function seedsGone(root: string, held: Holding): Promise<void> {
+  const tree = await invoke<Listed | null>('read_tree', { root }).catch(() => null)
+  for (const { path, is_dir } of tree?.children ?? []) {
+    if (is_dir) continue
+    const gone = async () => {
+      const read = await look(path)
+      if (read.kind !== 'text' || !isSeed(path, held.documentAt(path)?.text ?? read.text)) return
+      if (isSeed(path, read.text)) await removeTaking(path, read).then(() => held.fileGone(path, 'file'))
+    }
+    await held.holdingWrites(path, gone, () => Promise.resolve()).catch(() => undefined)
+  }
 }
