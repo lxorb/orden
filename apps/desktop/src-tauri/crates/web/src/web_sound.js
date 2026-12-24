@@ -1,6 +1,7 @@
 ;(function () {
   const HEARD = ['playing', 'timeupdate', 'volumechange', 'pause', 'ended', 'emptied']
   const QUIET = 1e-4
+  const { setInterval, clearInterval } = window
   const sounding = new Set()
   const watched = new WeakSet()
   const taps = new WeakMap()
