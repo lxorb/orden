@@ -28,16 +28,21 @@ test('a 2FA code ticks only while its tab is shown, and is made anew the moment 
   flushSync()
   const first = vi.mocked(code).mock.calls.length
   expect(first).toBeGreaterThan(0)
-  vi.advanceTimersByTime(3000)
+  for (let second = 0; second < 3; second++) {
+    vi.advanceTimersByTime(1000)
+    flushSync()
+  }
   expect(vi.mocked(code).mock.calls.length).toBe(first + 3)
   row.show(false)
   flushSync()
   const hidden = vi.mocked(code).mock.calls.length
   vi.advanceTimersByTime(5000)
+  flushSync()
   expect(vi.mocked(code).mock.calls.length).toBe(hidden)
   row.show(true)
   flushSync()
   expect(vi.mocked(code).mock.calls.length).toBe(hidden + 1)
   vi.advanceTimersByTime(1000)
+  flushSync()
   expect(vi.mocked(code).mock.calls.length).toBe(hidden + 2)
 })

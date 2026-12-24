@@ -1,32 +1,24 @@
 <script lang="ts">
-  import { dur, fade } from '../../../platform/src/api'
+  import { dur, fade, loadedFor } from '../../../platform/src/api'
   import { Avatar } from '../../../faces/src/api'
-  import type { ChatMember } from '../shapes'
   import type { ChatPage } from './chat.svelte'
   import { store } from './source.svelte'
   import { tip } from './tips.svelte'
 
   const { page, path }: { page: ChatPage; path: string } = $props()
   const FACES = 5
-  let reach = $state.raw<{ missing: ChatMember[]; share: boolean } | null>(null)
+  const read = loadedFor(
+    () => path,
+    (of) => store().noteReach(page.id, of),
+  )
+  const reach = $derived(read.now?.value)
   let sharing = $state(false)
-  $effect(() => {
-    const asked = path
-    let current = true
-    reach = null
-    void store()
-      .noteReach(page.id, asked)
-      .then((found) => {
-        if (current) reach = found
-      })
-    return () => {
-      current = false
-    }
-  })
   const names = $derived((reach?.missing ?? []).map((one) => one.name ?? page.nameOf(one.who)).join(', '))
   async function share() {
+    const at = read.now
+    if (!at) return
     sharing = true
-    if (await store().shareNote(page.id, path)) reach = null
+    if (await store().shareNote(page.id, at.of)) at.value = null
     sharing = false
   }
 </script>

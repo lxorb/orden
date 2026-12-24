@@ -5,7 +5,7 @@
   import Lock from 'lucide/dist/esm/icons/lock.mjs'
   import TriangleAlert from 'lucide/dist/esm/icons/triangle-alert.mjs'
   import ChevronRight from 'lucide/dist/esm/icons/chevron-right.mjs'
-  import { localDate, invoke, dur, fly } from '../../platform/src/api'
+  import { localDate, invoke, dur, fly, loadedFor } from '../../platform/src/api'
   import { shownSite } from '@orden/scan/idn'
   import { ASK_NAMES, ASKS, grants } from './permissions.svelte'
   import { CopyButton, Facts } from '../../ui-controls/src/api'
@@ -49,23 +49,11 @@
   }
   const role = (link: Link, index: number): Role => (index === 0 ? 'site' : link.root ? 'root' : 'intermediate')
   const https = $derived(url?.startsWith('https:') === true)
-  let certificate = $state.raw<Certificate | null>(null)
-  let asked = $state(false)
-  $effect(() => {
-    certificate = null
-    asked = false
-    if (!https || !url) return
-    let gone = false
-    void invoke<Certificate | null>('web_certificate', { tab, address: url })
-      .then((said) => {
-        if (!gone) certificate = said
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (!gone) asked = true
-      })
-    return () => (gone = true)
-  })
+  const read = loadedFor(
+    () => (https ? url : null),
+    (address) => invoke<Certificate | null>('web_certificate', { tab, address }).catch(() => null),
+  )
+  const certificate = $derived(read.now?.value)
   let showingCertificate = $state(false)
   let chosen = $state(0)
   const at = $derived(certificate && chosen < certificate.chain.length ? chosen : 0)
@@ -165,7 +153,7 @@
             <code class="hex" dir="ltr">{breakable(code.value)}</code>
           </div>
         {/each}
-      {:else if asked}
+      {:else if certificate === null}
         <p class="note">The certificate could not be read.</p>
       {/if}
     </section>
