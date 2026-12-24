@@ -1,5 +1,6 @@
 import './former-keys'
 import { sayNotice } from '@orden/contracts'
+import type { StoredKey } from './keys'
 import { log } from './log'
 
 export function parsed(text: string | null, change?: (key: string, value: unknown) => unknown): unknown {
@@ -25,7 +26,7 @@ export function storedKeys(): string[] {
     return []
   }
 }
-export function keep(key: string, value: string, quiet = false): boolean {
+export function keep(key: StoredKey, value: string, quiet = false): boolean {
   try {
     localStorage.setItem(key, value)
     return true
@@ -38,7 +39,11 @@ interface Amending {
   naming?: (key: string, value: unknown) => unknown
   quiet?: boolean
 }
-export function amend(key: string, make: (was: () => unknown) => unknown, { naming, quiet }: Amending = {}): boolean {
+export function amend(
+  key: StoredKey,
+  make: (was: () => unknown) => unknown,
+  { naming, quiet }: Amending = {},
+): boolean {
   const text = JSON.stringify(
     make(() => stored(key)),
     naming,

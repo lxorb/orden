@@ -49,6 +49,7 @@ export {
 export * from './on-disk'
 export * from './records'
 export * from './kept.svelte'
+export type { KeyFor, KeyWith, StoredKey } from './keys'
 export * from './space-paths'
 export * from './space-relative'
 export * from './stored'

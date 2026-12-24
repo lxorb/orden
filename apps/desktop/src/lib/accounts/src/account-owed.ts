@@ -1,7 +1,17 @@
 import { account } from './account.svelte'
 import { api, type SignIn, turnedDown } from './client'
 import type { AccountSettings } from './routes'
-import { amend, asRecord, forget, inTurn, isRecord, keep, stored, storedText } from '../../platform/src/api'
+import {
+  amend,
+  asRecord,
+  forget,
+  inTurn,
+  isRecord,
+  keep,
+  type KeyWith,
+  stored,
+  storedText,
+} from '../../platform/src/api'
 
 interface Kept {
   patch: AccountSettings
@@ -46,7 +56,7 @@ export function heardSettings(): AccountSettings | undefined {
 export class AccountOwed<N extends Name = Name> {
   sends = 0
   constructor(
-    readonly key: string,
+    readonly key: KeyWith<':holder'>,
     private readonly names: readonly N[],
     private readonly taken: (settings: Pick<AccountSettings, N>) => void,
     private readonly reset?: (owed: AccountSettings) => void,

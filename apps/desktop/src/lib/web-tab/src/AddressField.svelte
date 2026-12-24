@@ -35,7 +35,7 @@
   import { links } from '../../link-index/src/api'
   import { dotCom, type HalfTyped } from '@orden/scan/typed'
   import { shownAddress, type Visit } from '@orden/scan/visits'
-  import { visited } from './visited'
+  import { type Book, visited } from './visited'
   import { offeredInline } from './bar-keys'
   import { leads, noteKey, webNotesFor, webNotesOf, type WebNote } from './web-notes'
 
@@ -52,7 +52,7 @@
   }: {
     resting: string
     address: string
-    book: string
+    book: Book
     onenter: (said: string, aside: boolean, typed: string) => void
     ontyping: (on: boolean) => void
     onnote?: ((path: string) => void) | undefined

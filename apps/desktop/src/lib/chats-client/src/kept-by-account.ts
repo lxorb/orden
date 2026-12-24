@@ -1,11 +1,11 @@
 import { account } from '../../accounts/src/api'
-import { forget, isRecord, Kept, parsed, stored, without } from '../../platform/src/api'
+import { forget, isRecord, Kept, type KeyWith, parsed, stored, without } from '../../platform/src/api'
 
 export class KeptByAccount<T> {
   private readonly here: Kept<T | null>
   private readonly away: Kept<Record<string, T>>
   constructor(
-    key: string,
+    key: KeyWith<':away'>,
     read: (saved: unknown) => T | null,
     private readonly first: T,
     text = (one: T | null) => (one === null ? null : JSON.stringify(one)),

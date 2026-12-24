@@ -1,9 +1,9 @@
-import { KeptText } from '../../platform/src/api'
+import { KeptText, type StoredKey } from '../../platform/src/api'
 
 class HeldButton<Does extends string> {
   private readonly kept: KeptText<Does>
   constructor(
-    key: string,
+    key: StoredKey,
     private readonly doesOf: (value: string | null) => Does,
   ) {
     this.kept = new KeptText(key, doesOf)

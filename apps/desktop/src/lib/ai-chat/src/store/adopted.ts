@@ -1,4 +1,4 @@
-import { amend, inTurn, stored, without } from '../../../platform/src/api'
+import { amend, inTurn, stored, type StoredKey, without } from '../../../platform/src/api'
 import { findParents, readThread, threadText, writeThread } from '../chat/threads'
 import { ANSWER_BEAT } from './answer-writes'
 import { OLD_KEY, oldSpaces, threadFromAsk } from './migrate'
@@ -30,7 +30,7 @@ export async function adoptOldAsk(space: string): Promise<void> {
 export async function findParentsOnce(spaces: readonly string[]): Promise<boolean> {
   let wrote = 0
   for (const space of spaces) {
-    const key = `${PARENTS_KEY}:${space}`
+    const key: StoredKey = `${PARENTS_KEY}:${space}`
     if (!space || stored(key) === true) continue
     try {
       wrote += await findParents(space)

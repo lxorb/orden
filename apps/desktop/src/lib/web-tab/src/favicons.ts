@@ -1,6 +1,6 @@
 import { afterQuiet, forget as unkeep, keep } from '../../platform/src/api'
 import { keysOf } from '@orden/scan/web-address'
-import { drawable, favicons, MARK, type Marks, type Seen } from './pages.svelte'
+import { drawable, favicons, markOf, type Marks, type Seen } from './pages.svelte'
 
 const MOST_PAGES = 500
 const MOST_TEXT = 512 * 1024
@@ -56,7 +56,7 @@ function write() {
   const { kept, pictures, unwritten } = favicons
   const fresh = [...favicons.fresh]
   const wanted = new Set(fresh.map(([, one]) => one?.[0]))
-  const added = [...unwritten].filter(([id, picture]) => wanted.has(id) && keep(MARK + id, picture))
+  const added = [...unwritten].filter(([id, picture]) => wanted.has(id) && keep(markOf(id), picture))
   favicons.fresh.clear()
   unwritten.clear()
   let known: string[] = []
@@ -70,7 +70,7 @@ function write() {
     )
   })
   const { pages, sizes } = kept.value
-  for (const id of known) if (!(id in sizes)) unkeep(MARK + id)
+  for (const id of known) if (!(id in sizes)) unkeep(markOf(id))
   const shown = new Set(Object.values(pages).map(([id]) => id))
   for (const id of pictures.keys()) if (!shown.has(id)) pictures.delete(id)
 }

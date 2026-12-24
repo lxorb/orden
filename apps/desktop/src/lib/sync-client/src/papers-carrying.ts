@@ -21,14 +21,13 @@ import { workspace } from './ports'
 import { syncTrouble } from './trouble.svelte'
 
 const EVERY = 3000
-const KEY = 'orden:papers-carried:'
 let carrying: Promise<void> | null = null
 let listing: ReturnType<typeof setTimeout> | undefined
 let lastAt = 0
 let last: SyncSignIn | null = null
 const records: Record<string, Kept<Record<string, string>>> = {}
 function carriedFor(whose: string): Carrying['carried'] {
-  const record = (records[whose] ??= new Kept(KEY + whose, (saved) => recordOf(saved, isString)))
+  const record = (records[whose] ??= new Kept(`orden:papers-carried:${whose}`, (saved) => recordOf(saved, isString)))
   return {
     has: (id) => id in record.now,
     set: (id, hash) => record.change((held) => ({ ...held, [id]: hash })),

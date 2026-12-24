@@ -2,7 +2,7 @@ import { inks } from '../../glyphs/src/api'
 import { siteIconSet } from '../../icons/src/api'
 import { invoke } from '../../platform/src/api'
 import { placesForgotten } from './place'
-import { visited } from './visited'
+import { type Book, visited } from './visited'
 import { originOf } from './web-data'
 import { ownStore, webData } from './web-data.svelte'
 
@@ -26,7 +26,7 @@ export function sinceFor(range: Range, now: number): number {
   const back = RANGES[range]
   return back === null ? 0 : now - back
 }
-export function sitesSince(books: readonly string[], since: number): string[] {
+export function sitesSince(books: readonly Book[], since: number): string[] {
   const sites = new Set<string>()
   for (const book of books) {
     for (const visit of visited.all(book)) {
@@ -38,7 +38,7 @@ export function sitesSince(books: readonly string[], since: number): string[] {
 }
 export function reach(apart: readonly (string | null)[]): {
   stores: (string | null)[]
-  books: string[]
+  books: Book[]
 } {
   const own = apart.map((one) => ownStore(one)).filter((one) => one !== null)
   return { stores: [null, ...new Set(own)], books: [webData.history()] }

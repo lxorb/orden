@@ -25,8 +25,8 @@ test('what is not JSON reads as nothing', () => {
 })
 test('a write says whether storage took it, and what is not there reads as nothing', () => {
   vi.stubGlobal('localStorage', memoryStorage(new Map([['list', '[1,2]']]), 8))
-  expect([keep('k', 'small'), keep('k', 'a value too long for this storage')]).toEqual([true, false])
-  expect([storedText('k'), stored('list'), storedText('missing'), stored('missing')]).toEqual([
+  expect([keep('orden:tree', 'small'), keep('orden:tree', 'a value too long for this storage')]).toEqual([true, false])
+  expect([storedText('orden:tree'), stored('list'), storedText('missing'), stored('missing')]).toEqual([
     'small',
     [1, 2],
     null,
@@ -39,15 +39,17 @@ test('a browser that refuses storage outright keeps nothing and throws nothing',
   }
   for (const one of ['getItem', 'setItem', 'removeItem'] as const)
     vi.spyOn(localStorage, one).mockImplementation(refuses)
-  expect([storedText('k'), stored('k'), keep('k', 'v')]).toEqual([null, null, false])
-  expect(() => forget('k')).not.toThrow()
+  expect([storedText('orden:tree'), stored('orden:tree'), keep('orden:tree', 'v')]).toEqual([null, null, false])
+  expect(() => forget('orden:tree')).not.toThrow()
 })
-test('this file alone reads and writes storage', () => {
+test('this file alone reads and writes storage, and only what is handed over whole is written under a key not listed', () => {
   const root = join(import.meta.dirname, '../../..')
-  const touching = readdirSync(root, { recursive: true, encoding: 'utf8' })
-    .filter((name) => /\.(ts|svelte)$/.test(name) && !name.endsWith('.test.ts'))
-    .filter((name) => /localStorage\.(getItem|setItem|removeItem|clear)\(/.test(readFileSync(join(root, name), 'utf8')))
-  expect(touching.map((name) => name.replace(/\\/g, '/'))).toEqual(['lib/platform/src/stored.ts'])
+  const files = readdirSync(root, { recursive: true, encoding: 'utf8' })
+    .filter((name) => /\.(ts|svelte)$/.test(name) && !/\.test\.ts$|[\\/]test[\\/]/.test(name))
+    .map((name) => ({ name: name.replace(/\\/g, '/'), text: readFileSync(join(root, name), 'utf8') }))
+  const having = (what: RegExp) => files.filter(({ text }) => what.test(text)).map(({ name }) => name)
+  expect(having(/localStorage\.(getItem|setItem|removeItem|clear)\(/)).toEqual(['lib/platform/src/stored.ts'])
+  expect(having(/\bas (StoredKey|KeyFor|KeyWith)\b/)).toEqual(['lib/handoff/src/handoff.ts'])
 })
 test('a check takes only what it names, and a record drops the entries that do not fit', () => {
   expect([{}, null, [], 'x'].map(isRecord)).toEqual([true, false, false, false])

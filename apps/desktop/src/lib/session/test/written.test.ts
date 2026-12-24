@@ -45,7 +45,7 @@ const session = (tabs: Draft[], ...stack: Draft[]): Session => ({
   layout: { focused: 'p', panel: null, frame: { kind: 'pane', pane: { id: 'p', tabs, active: 0, linked: false } } },
   closed: stack.map((one) => ({ draft: one, paneId: 'p', at: 0 })),
 })
-async function writeApart(key: string, state: Session) {
+async function writeApart(key: Parameters<typeof writeSession>[0], state: Session) {
   await writeSession(key, state)
   await onlyNames(key)
 }
@@ -221,7 +221,7 @@ describe('words no file has yet', () => {
       await onlyNames()
     }
   })
-  test.each([
+  test.each<[Parameters<typeof writeSession>[0], string | null]>([
     [KEY, '{}'],
     [KEY, null],
     [OTHER, '{}'],

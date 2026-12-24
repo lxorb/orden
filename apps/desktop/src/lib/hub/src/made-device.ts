@@ -1,8 +1,8 @@
-import { forget, keep, storedText } from '../../platform/src/api'
+import { forget, keep, type StoredKey, storedText } from '../../platform/src/api'
 import { DEVICE } from './hub-frames'
 
 const MADE_ID = 'orden:hub-device'
-const keyOf = (account: string | null) => (account ? `${MADE_ID}:${account}` : MADE_ID)
+const keyOf = (account: string | null): StoredKey => (account ? `${MADE_ID}:${account}` : MADE_ID)
 export function madeDeviceId(account: string | null): string {
   const key = keyOf(account)
   const held = storedText(key)

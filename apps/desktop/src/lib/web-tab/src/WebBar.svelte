@@ -28,6 +28,7 @@
   import { addressing } from './passed.svelte'
   import { IN_A_PAGE } from '../../ui-controls/src/api'
   import { type Page, siteMark } from './pages.svelte'
+  import type { Book } from './visited'
 
   const {
     page,
@@ -61,7 +62,7 @@
     theme?: 'dark' | 'light' | undefined
     focused: boolean
     shown?: boolean
-    book: string
+    book: Book
     onstep: (step: 'back' | 'forward' | 'reload' | 'fresh' | 'stop', press?: MouseEvent) => void
     onhistory: (forward: boolean, event: MouseEvent) => void
     onaddress: (said: string, aside: boolean, typed: string) => void

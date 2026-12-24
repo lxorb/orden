@@ -1,5 +1,5 @@
 import { account, api, type By, turnedDown } from '../../accounts/src/api'
-import { isRecord, amend, recordOf, stored, without, withOrWithout } from '../../platform/src/api'
+import { isRecord, amend, recordOf, stored, type StoredKey, without, withOrWithout } from '../../platform/src/api'
 
 const MOST = 200
 export const holder = (): string | null => account.who
@@ -10,7 +10,7 @@ interface Icon {
 }
 export class Shelf<T> {
   constructor(
-    private readonly key: string,
+    private readonly key: StoredKey,
     private readonly valid: (value: unknown) => value is T,
   ) {}
   of(accountId: string, saved = stored(this.key)): Record<string, T> {

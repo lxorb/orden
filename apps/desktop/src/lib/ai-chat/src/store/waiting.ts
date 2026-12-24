@@ -4,6 +4,7 @@ import {
   forget,
   ifFree,
   isRecord,
+  type KeyFor,
   livingWindows,
   locksHere,
   log,
@@ -44,7 +45,7 @@ function write(window: number, { was, now }: Change): Promise<void> {
   ])
 }
 const LEFT = 'orden:ai-waiting-left:'
-const leftKey = (window: number) => LEFT + String(window)
+const leftKey = (window: number): KeyFor<'orden:ai-waiting-left'> => `${LEFT}${window}`
 const isChange = (one: unknown): one is Change => isRecord(one) && !!stringList(one.was) && Array.isArray(one.now)
 const changeIn = (left: unknown): Change => (isChange(left) ? left : { was: [], now: [] })
 const windowsLeft = () => storedKeys().flatMap((key) => (key.startsWith(LEFT) ? [Number(key.slice(LEFT.length))] : []))

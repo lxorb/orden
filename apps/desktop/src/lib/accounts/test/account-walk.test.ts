@@ -189,7 +189,7 @@ async function walk(device: Device, dice: Dice) {
   ).toEqual([])
   const left = Object.fromEntries([...device.kept].filter(([, value]) => tagsIn(value).size))
   expect(
-    Object.keys(left).filter((key) => key !== 'orden:test-owed'),
+    Object.keys(left).filter((key) => key !== 'orden:look-owed'),
     JSON.stringify(left),
   ).toEqual([])
   for (const [id, preset] of typed) {

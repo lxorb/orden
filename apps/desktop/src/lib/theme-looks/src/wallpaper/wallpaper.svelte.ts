@@ -13,7 +13,7 @@ import { showPicture } from './sheet'
 
 type Slot = 'main' | 'dark'
 const SLOTS = ['main', 'dark'] as const
-const KEYS: Record<Slot, string> = { main: WALLPAPER_KEY, dark: DARK_KEY }
+const KEYS = { main: WALLPAPER_KEY, dark: DARK_KEY } as const
 const STORED: Record<Slot, () => Held | null> = { main: heldWallpaper, dark: heldDark }
 const UNNAMED: Record<Slot, string> = { main: 'source', dark: 'source-dark' }
 const nameOf = (slot: Slot, held: Held | null) => held && (held.source ?? UNNAMED[slot])

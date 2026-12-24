@@ -23,7 +23,7 @@ export const LOCKED_VERSIONS = {
   folder: '/.orden-locked-history',
   named: 'orden:protected-buried-history',
   crossing: 'orden:protected-crossing',
-}
+} as const
 export type DatabaseName = keyof typeof OF_DEVICE | keyof typeof OF_ACCOUNT | `${keyof typeof OF_ACCOUNT}:${string}`
 export function whatGoes(name: string, here: string | null | undefined): Rule {
   if (here === undefined) return {}

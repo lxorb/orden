@@ -1,10 +1,10 @@
-import { forget as forgetStored, Kept } from '../../platform/src/api'
+import { forget as forgetStored, Kept, type KeyFor } from '../../platform/src/api'
 import { forget } from './favicons'
 import { completion, suggested, type Completion } from './omnibox'
 import { named, typedTo, unvisited, unvisitedSince, visited as arrived, visitsFrom } from './visits'
 import { type Visit, visitKey } from '@orden/scan/visits'
 
-type Book = string
+export type Book = 'orden:web-visits' | KeyFor<'orden:web-visits'>
 class Visited {
   private readonly books = new Map<Book, Kept<readonly Visit[]>>()
   private readonly counted = new Map<string, string>()

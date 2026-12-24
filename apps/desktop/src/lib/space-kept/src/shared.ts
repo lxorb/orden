@@ -7,6 +7,7 @@ import {
   isRecord,
   Kept,
   KeptBySpace,
+  type KeyWith,
   listTurned,
   meet,
   type Pace,
@@ -32,7 +33,7 @@ const MOST_BURIED = 200
 export abstract class KeptByPath<T extends Own & Folded, Own extends object, Went> extends KeptBySpace<T> {
   private readonly buried: Kept<Record<string, Went>>
   constructor(
-    key: string,
+    key: KeyWith<'-buried'>,
     read: (saved: unknown) => Record<string, T>,
     empty: T,
     private readonly lying: Lying<Own, Went> | undefined,
@@ -109,7 +110,7 @@ export abstract class SharedBySpace<Own extends object, Went = never> extends Ke
   private readonly telling = new Map<string, Promise<void>>()
   private readonly refused = new Map<string, string>()
   constructor(
-    key: string,
+    key: KeyWith<'-buried'>,
     private readonly fields: Fields<Own>,
     { lying, ...ways }: Ways<Own, Went> = {},
   ) {

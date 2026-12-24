@@ -68,7 +68,7 @@ describe('the clearing', () => {
     expect(places.placeOf('/Notes/Old.url')?.y).toBe(80)
   })
   test('all time names every site the history has, and nothing that is not a web page', async () => {
-    const book = 'orden:web-visits-sites'
+    const book = 'orden:web-visits:sites'
     visited.saw(book, 'a', 'https://a.example/one', 'A')
     visited.saw(book, 'b', 'https://a.example/two', 'A again')
     visited.saw(book, 'c', 'http://b.example:8080/', 'B')

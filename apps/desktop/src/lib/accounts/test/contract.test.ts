@@ -13,7 +13,9 @@ const HELD = [
   'developer',
   'quietMarks',
 ] as const
-const owing = (key: string, reset?: (owed: object) => void) => new AccountOwed(key, HELD, () => undefined, reset)
+const owedKey = (name: string) => name as ConstructorParameters<typeof AccountOwed>[0]
+const owing = (key: string, reset?: (owed: object) => void) =>
+  new AccountOwed(owedKey(key), HELD, () => undefined, reset)
 describe('a person', () => {
   test('is called by the name chosen, else by the part of the address before the @', () => {
     expect(called({ name: ' Ada ', email: 'ada@example.org' })).toBe('Ada')
@@ -179,19 +181,26 @@ describe('a list or a map kept on the account', () => {
     ['the account is read', () => api.settings('token')],
     [
       'another store takes its own',
-      () => Promise.resolve(new AccountOwed('orden:test-owed-other', ['vim'], () => undefined).receive({ vim: true })),
+      () =>
+        Promise.resolve(
+          new AccountOwed(owedKey('orden:test-owed-other'), ['vim'], () => undefined).receive({ vim: true }),
+        ),
     ],
     [
       'another store sends its own',
       () => {
-        const other = new AccountOwed('orden:test-owed-other', ['vim'], () => undefined)
+        const other = new AccountOwed(owedKey('orden:test-owed-other'), ['vim'], () => undefined)
         other.send({ vim: true })
         return other.settle(account.me!)
       },
     ],
   ])('changed on another device and then here, while %s, holds both changes', async (_, meanwhile) => {
     let mine: Record<string, unknown> = {}
-    const owed = new AccountOwed('orden:test-owed-keys', ['shortcuts'], ({ shortcuts }) => (mine = shortcuts ?? {}))
+    const owed = new AccountOwed(
+      owedKey('orden:test-owed-keys'),
+      ['shortcuts'],
+      ({ shortcuts }) => (mine = shortcuts ?? {}),
+    )
     server.settings = { shortcuts: { save: 'Mod-s', close: 'Mod-w' } }
     owed.receive(structuredClone(server.settings))
     server.settings.shortcuts = { save: 'Mod-s', close: 'Mod-w', find: 'Mod-f' }
@@ -218,7 +227,7 @@ describe('a list or a map kept on the account', () => {
   })
   test('changed offline and sent after a reload read newer settings still keeps the other device’s change', async () => {
     const taken: unknown[] = []
-    const owed = new AccountOwed('orden:test-owed-settings', ['archivedSpaces'], (all) =>
+    const owed = new AccountOwed(owedKey('orden:test-owed-settings'), ['archivedSpaces'], (all) =>
       taken.push(all.archivedSpaces),
     )
     owed.receive({ archivedSpaces: ['a'] })

@@ -8,6 +8,7 @@ import {
   isNative,
   isRecord,
   amend,
+  type KeyFor,
   platform,
   stored,
 } from '../../platform/src/api'
@@ -31,7 +32,7 @@ interface Past {
   title: string
   at: number
 }
-const pastKey = () => `orden:feedback-sent:${account.user?.id ?? ''}`
+const pastKey = (): KeyFor<'orden:feedback-sent'> => `orden:feedback-sent:${account.user?.id ?? ''}`
 function pastIn(kept: unknown): Past[] {
   if (!Array.isArray(kept)) return []
   return (kept as unknown[]).filter(

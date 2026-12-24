@@ -1,4 +1,4 @@
-import { carryKeys, keep, storedText } from '../../platform/src/api'
+import { carryKeys, keep, type StoredKey, storedText } from '../../platform/src/api'
 import { whole } from '../../held-database/src/api'
 import { type DatabaseDump, dump, opened } from './database-dump'
 import { FORMER_DATABASE } from './former-database'
@@ -99,7 +99,7 @@ export async function unpack(handoff: Handoff): Promise<void> {
     await restore(database, Math.max(database.version, versions.get(database.name) ?? 1))
   }
   for (const [key, value] of handoff.local) {
-    if (!keep(key, value)) throw new Error('this browser keeps no more site data')
+    if (!keep(key as StoredKey, value)) throw new Error('this browser keeps no more site data')
   }
   carryKeys(localStorage)
 }

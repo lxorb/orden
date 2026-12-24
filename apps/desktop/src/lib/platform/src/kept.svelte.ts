@@ -1,4 +1,5 @@
 import { untrack } from 'svelte'
+import type { StoredKey } from './keys'
 import { type Folded, without } from './records'
 import { MOST_GONE, placed } from './space-paths'
 import { forget, heardElsewhere, keep, parsed, storedText } from './stored'
@@ -26,7 +27,7 @@ export class Kept<T> {
   private readonly heard: (() => void) | undefined
   private readonly form: Form<T>
   constructor(
-    private readonly key: string,
+    private readonly key: StoredKey,
     private readonly read: (saved: unknown) => T,
     { heard, settling, form = JSON_FORM }: Ways<T> = {},
   ) {
@@ -74,13 +75,13 @@ export class Kept<T> {
   }
 }
 export class KeptText<T> extends Kept<T> {
-  constructor(key: string, read: (text: string | null) => T, text = (value: T) => value as string | null) {
+  constructor(key: StoredKey, read: (text: string | null) => T, text = (value: T) => value as string | null) {
     super(key, (saved) => read(saved as string | null), { form: { read: (saved) => saved, text } })
   }
 }
 export class KeptSwitch {
   private readonly kept: Kept<boolean>
-  constructor(key: string, on: string, off: string, first = false) {
+  constructor(key: StoredKey, on: string, off: string, first = false) {
     this.kept = new KeptText(
       key,
       (text) => (first ? text !== off : text === on),
@@ -105,7 +106,7 @@ export abstract class KeptBySpace<T extends Folded> {
   private readonly sending: number
   private readonly waiting: Record<string, Later> = {}
   constructor(
-    key: string,
+    key: StoredKey,
     read: (saved: unknown) => Record<string, T>,
     private readonly empty: T,
     { changed = () => undefined, sending = 0 }: Pace = {},

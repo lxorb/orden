@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Component } from 'svelte'
   import { account } from '../../accounts/src/api'
-  import { forget, keep, storedText } from '../../platform/src/api'
+  import { forget, keep, type KeyFor, storedText } from '../../platform/src/api'
   import { joining } from '../../sharing/src/api'
   import { viewport } from '../../ui-kit/src/api'
   import { workspace } from '../../workspace/src/api'
@@ -9,7 +9,7 @@
   import { treeView } from './tree-view.svelte'
 
   const { toggle: Toggle }: { toggle: Component<{ shows: boolean; flip: () => void }> } = $props()
-  const SIDE = 'orden:shared-side:'
+  const sideOf = (id: string): KeyFor<'orden:shared-side'> => `orden:shared-side:${id}`
   const drawer = $derived(viewport.drawer || viewport.narrow)
   const host = new SharedHost({
     chosen: () => {
@@ -21,13 +21,13 @@
   const entries = $derived(host.entries)
   let drawn = $state(false)
   let chosen = $state<Record<string, boolean>>({})
-  const open = $derived(drawer ? drawn : !!root && (chosen[root.id] ?? storedText(SIDE + root.id) !== 'shut'))
+  const open = $derived(drawer ? drawn : !!root && (chosen[root.id] ?? storedText(sideOf(root.id)) !== 'shut'))
   function show(to: boolean) {
     if (drawer) drawn = to
     else if (root) {
       chosen = { ...chosen, [root.id]: to }
-      if (to) forget(SIDE + root.id)
-      else keep(SIDE + root.id, 'shut')
+      if (to) forget(sideOf(root.id))
+      else keep(sideOf(root.id), 'shut')
     }
   }
   const Tree = $derived(treeView.shown)

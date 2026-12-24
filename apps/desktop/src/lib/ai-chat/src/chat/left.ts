@@ -1,8 +1,8 @@
-import { isNumber, isRecord, isString, keep, log, forget, stored } from '../../../platform/src/api'
+import { isNumber, isRecord, isString, keep, type KeyFor, log, forget, stored } from '../../../platform/src/api'
 import type { Thread } from '../../../ai-providers/src/api'
 import { asWritten } from './thread-file'
 
-const keyOf = (id: string) => `orden:ai-left:${id}`
+const keyOf = (id: string): KeyFor<'orden:ai-left'> => `orden:ai-left:${id}`
 export function leaveTurns(given: Thread): void {
   const { id, turns, answering } = asWritten(given)
   const asked = Math.max(0, turns.map((one) => one.role === 'you' && !one.steered).lastIndexOf(true))

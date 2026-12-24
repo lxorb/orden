@@ -2,7 +2,17 @@ import { providePort, unawaited, untilLoaded } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { landed } from '../../theme/src/api'
 import { replay } from '../../ui-kit/src/api'
-import { isNumber, isRecord, isString, Kept, recordOf, storedText, invoke, isDesktop } from '../../platform/src/api'
+import {
+  isNumber,
+  isRecord,
+  isString,
+  Kept,
+  type KeyFor,
+  recordOf,
+  storedText,
+  invoke,
+  isDesktop,
+} from '../../platform/src/api'
 import { isExtensionPage, isWebAddress, keysOf } from '@orden/scan/web-address'
 import type { NotArrived } from './heard'
 import { Latest } from './latest'
@@ -866,7 +876,7 @@ providePort('web.pages', {
     return clipNote(page, on)
   },
 })
-export const MARK = 'orden:favicon:'
+export const markOf = (id: string): KeyFor<'orden:favicon'> => `orden:favicon:${id}`
 export function drawable(picture: string): boolean {
   return picture.length <= 22 * 1024 && /^data:image\/[a-z0-9.+-]+;base64,[a-z0-9+/]+=*$/i.test(picture)
 }
@@ -892,7 +902,7 @@ class Favicons {
   private picture(id: string): string | null {
     let found = this.pictures.get(id)
     if (found === undefined) {
-      const text = storedText(MARK + id)
+      const text = storedText(markOf(id))
       found = text !== null && drawable(text) ? text : null
       this.pictures.set(id, found)
     }

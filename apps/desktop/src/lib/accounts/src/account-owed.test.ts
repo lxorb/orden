@@ -25,7 +25,7 @@ vi.mock('./client', async (importOriginal) => {
 })
 const { account } = await import('./account.svelte')
 const { AccountOwed } = await import('./account-owed')
-const owed = new AccountOwed('orden:test-owed', ['vim', 'linkFormat', 'quietMarks'], () => undefined)
+const owed = new AccountOwed('orden:look-owed', ['vim', 'linkFormat', 'quietMarks'], () => undefined)
 beforeEach(() => {
   held.clear()
   server.sent = []

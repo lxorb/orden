@@ -32,7 +32,7 @@ class WebData {
     await this.merged()
     return ownStore(own)
   }
-  history(): string {
+  history(): typeof HISTORY {
     return HISTORY
   }
   merged(): Promise<void> {

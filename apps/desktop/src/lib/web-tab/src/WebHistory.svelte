@@ -13,7 +13,7 @@
   import { dayName, historyRows, onScreen, type HistoryRow } from './history-list'
   import { shownHost } from '@orden/scan/web-address'
   import { siteMark } from './pages.svelte'
-  import { visited } from './visited'
+  import { type Book, visited } from './visited'
   import type { Visit } from '@orden/scan/visits'
 
   const {
@@ -23,7 +23,7 @@
     onopen,
     onclear,
   }: {
-    book: string
+    book: Book
     focused: boolean
     shown?: boolean
     onopen: (url: string, ask: TabAsk) => void

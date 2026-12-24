@@ -1,4 +1,4 @@
-import { ifFree, locksHere, forget, keep, windowNumber } from '../../platform/src/api'
+import { ifFree, locksHere, forget, keep, type KeyFor, windowNumber } from '../../platform/src/api'
 import { readSession, type Session } from './session'
 
 export const FIRST_SESSION = 'orden:workspace'
@@ -7,17 +7,17 @@ export const UNLOCKED = 1e6
 export const ownSlot = (window: number) => window && UNLOCKED + window
 const RELOAD_AT_MOST = 1_500
 export const slotLock = (slot: number) => `orden:window:${slot}`
-export const sessionOf = (slot: number) => (slot === 0 ? FIRST_SESSION : `${FIRST_SESSION}:${slot}`)
+export type SessionKey = typeof FIRST_SESSION | KeyFor<typeof FIRST_SESSION>
+export const sessionOf = (slot: number): SessionKey => (slot === 0 ? FIRST_SESSION : `${FIRST_SESSION}:${slot}`)
+export const isSession = (key: string): key is SessionKey => slotOf(key) !== null
 export function slotOf(key: string): number | null {
   if (key === FIRST_SESSION) return 0
   const held = key.startsWith(`${FIRST_SESSION}:`) ? Number(key.slice(FIRST_SESSION.length + 1)) : 0
   return held > 0 && Number.isInteger(held) ? held : null
 }
-export function sessionKeys(): string[] {
+export function sessionKeys(): SessionKey[] {
   try {
-    return Array.from({ length: localStorage.length }, (_, at) => localStorage.key(at) ?? '').filter(
-      (key) => slotOf(key) !== null,
-    )
+    return Array.from({ length: localStorage.length }, (_, at) => localStorage.key(at) ?? '').filter(isSession)
   } catch {
     return []
   }
@@ -40,7 +40,7 @@ function remember(slot: number) {
   }
 }
 export const LEAVING_GRACE = 10_000
-const leavingMark = (slot: number) => `orden:window-left:${slot}`
+const leavingMark = (slot: number): KeyFor<'orden:window-left'> => `orden:window-left:${slot}`
 export function leftLately(slot: number, storage: Storage, now = Date.now()): boolean {
   const at = Number(storage.getItem(leavingMark(slot)))
   return at > 0 && now - at < LEAVING_GRACE

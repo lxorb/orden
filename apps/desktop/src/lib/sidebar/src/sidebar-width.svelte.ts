@@ -1,5 +1,5 @@
 import type { PanelSide } from '../../session/src/api'
-import { amend, isNumber, stored } from '../../platform/src/api'
+import { amend, isNumber, stored, type StoredKey } from '../../platform/src/api'
 import { type Grip, viewport } from '../../ui-kit/src/api'
 
 const STORAGE_KEY = 'orden:sidebar-width'
@@ -47,7 +47,7 @@ export class SidebarWidth {
   pixels = $state<number | null>(null)
   constructor(
     private readonly side: () => PanelSide,
-    private readonly key = side() === 'right' ? `${STORAGE_KEY}-right` : STORAGE_KEY,
+    private readonly key: StoredKey = side() === 'right' ? `${STORAGE_KEY}-right` : STORAGE_KEY,
   ) {
     const width = stored(key)
     if (isNumber(width) && Number.isFinite(width) && width >= NARROWEST) this.pixels = width

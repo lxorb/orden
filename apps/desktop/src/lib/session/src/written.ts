@@ -2,7 +2,7 @@ import { heldDatabase } from '../../held-database/src/api'
 import { isNumber, isRecord, isString, amend, log, parsed, storedText } from '../../platform/src/api'
 import { isTabKind, TAB_KINDS } from '../../tab-kinds/src/api'
 import type { Draft } from './session'
-import { FIRST_SESSION, sessionKeys, sessionOf, slotOf } from './slot'
+import { FIRST_SESSION, isSession, type SessionKey, sessionKeys, sessionOf, slotOf } from './slot'
 
 const VERSION = 2
 const SHORT = 100_000
@@ -20,7 +20,7 @@ interface Owed {
 }
 interface Said {
   at: number
-  key: string
+  key: SessionKey
   state: object
   words: Map<string, Words>
   given: Set<unknown>
@@ -158,7 +158,7 @@ function comesBack({ key, words }: Said): boolean {
     (one) => !gone.includes(one.share) && same(lastWords(later, said.get(one.share), rowOf(one.share)), one),
   )
 }
-export function writeSession(key: string, state: object): Promise<boolean> {
+export function writeSession(key: SessionKey, state: object): Promise<boolean> {
   const said: Said = { at: ++count, key, state, words: new Map(), given: new Set(), done: Promise.resolve(false) }
   newest = said
   const { sure, inside } = writeDown(said, true)
@@ -261,11 +261,11 @@ export async function leftSession(key: string): Promise<Left> {
     return { session: filled(new Map(), false), lost: [], taken: () => Promise.resolve() }
   }
 }
-export async function keysLeft(mine: number): Promise<string[]> {
+export async function keysLeft(mine: number): Promise<SessionKey[]> {
   await turn
   const rows = await database
     .landed(STORE, 'readonly', (store) => read(store.getAllKeys()))
     .catch((): IDBValidKey[] => [])
-  const keys = rows.flatMap((one) => (Array.isArray(one) && isString(one[0]) ? [one[0]] : []))
+  const keys = rows.flatMap((one) => (Array.isArray(one) && isString(one[0]) && isSession(one[0]) ? [one[0]] : []))
   return [...new Set([...sessionKeys(), ...keys])].filter((key) => slotOf(key) !== mine)
 }

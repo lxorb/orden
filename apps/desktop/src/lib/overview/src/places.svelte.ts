@@ -1,4 +1,4 @@
-import { forget, amend, Kept, stored, storedText } from '../../platform/src/api'
+import { forget, amend, Kept, type KeyFor, stored, storedText } from '../../platform/src/api'
 import type { Box } from './layout'
 import { type Keyed, lastingKeys } from './tab-keys'
 
@@ -20,8 +20,9 @@ export function readPlaces(value: unknown): Record<string, Box> {
   return out
 }
 export const showsAllAtFirst = (said: string | null): boolean => said === 'all'
-const scoped = (key: string, slot: number) => (slot === 0 ? key : `${key}:${slot}`)
-const boxesOf = (key: string, slot: number) =>
+type Key = typeof KEY | typeof WINDOWS | typeof HAND
+const scoped = (key: Key, slot: number): Key | KeyFor<Key> => (slot === 0 ? key : `${key}:${slot}`)
+const boxesOf = (key: Key, slot: number) =>
   new Kept(scoped(key, slot), (saved) => readPlaces(saved === null && slot ? stored(key) : saved))
 export function upgradeWindows() {
   if (storedText(WINDOWS_BEFORE) === null) return

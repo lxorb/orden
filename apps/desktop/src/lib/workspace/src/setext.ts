@@ -1,7 +1,7 @@
 import type { Query } from '@orden/scan/search/query'
 import type { ItemMeta, MetaPatch } from '@orden/sync-core'
 import { type Change, changeOf, type Edit } from '@orden/scan/search/replace'
-import { amend, isString, relativeTo, samePath, stored } from '../../platform/src/api'
+import { amend, isString, relativeTo, samePath, stored, type StoredKey } from '../../platform/src/api'
 import { type HoldsNotes, noteText } from './note-text'
 import { beingWritten, carriedOut, owedIn } from './unasked'
 
@@ -16,7 +16,7 @@ const UNDERLINED: Query = {
 }
 const MOST_UNDERLINED = 100_000
 export interface Rewrite {
-  done: string
+  done: StoredKey
   key: string
   query: Query
   edits(path: string, before: string): Promise<Edit[]>
