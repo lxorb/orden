@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, test, vi } from 'vitest'
+import type { Extension } from './extensions.svelte'
 import { settle } from '../../../../test/effects/settle'
 
 const asked: { command: string; args: Record<string, unknown> | undefined }[] = []
@@ -31,9 +32,9 @@ vi.mock('../../platform/src/tauri', () => ({
     return refuse ? Promise.reject(new Error('no')) : Promise.resolve(undefined)
   },
 }))
-const { POPUP_UNKNOWN, UNKNOWN_ANSWER, UPDATE_EVERY, extensions, pinnedOf, readExtension, readPopupSaid, updateDue } =
+const { POPUP_UNKNOWN, UPDATE_EVERY, extensions, pinnedOf, readPopupSaid, updateDue } =
   await import('./extensions.svelte')
-function row(fields: Record<string, unknown>): Record<string, unknown> {
+function row(fields: Partial<Extension>): Extension {
   return {
     id: 'ddkjiahejlhfcafbddmgiahcphecmpfh',
     store: 'chrome',
@@ -47,43 +48,11 @@ function row(fields: Record<string, unknown>): Record<string, unknown> {
     action: true,
     permissions: ['storage', '<all_urls>'],
     problem: null,
+    gaps: null,
+    cannotRun: null,
     ...fields,
   }
 }
-test('a row is read whole, and anything that is not one is nothing', () => {
-  const one = readExtension(row({}))
-  expect(one?.name).toBe('uBlock Origin Lite')
-  expect(one?.popup).toBe('popup.html')
-  expect(one?.options).toBeNull()
-  expect(one?.permissions).toEqual(['storage', '<all_urls>'])
-  expect(readExtension(null)).toBeNull()
-  expect(readExtension({ id: 3 })).toBeNull()
-  expect(readExtension(row({ name: '' }))?.name).toBe('ddkjiahejlhfcafbddmgiahcphecmpfh')
-  expect(readExtension(row({ store: 'edge', permissions: ['tabs', 4] }))).toMatchObject({
-    store: 'edge',
-    permissions: ['tabs'],
-  })
-})
-test('a Firefox add-on’s row says its slug and what of it does not run', () => {
-  expect(readExtension(row({}))).toMatchObject({ addon: null, gaps: null })
-  expect(
-    readExtension(
-      row({
-        store: 'firefox',
-        addon: 'tree-style-tab',
-        gaps: { said: ['sidebar', 3], apis: ['dns'] },
-      }),
-    ),
-  ).toMatchObject({
-    store: 'firefox',
-    addon: 'tree-style-tab',
-    gaps: { said: ['sidebar'], apis: ['dns'] },
-  })
-  expect(readExtension(row({ store: 'safari', gaps: { said: [], apis: [] } }))).toMatchObject({
-    store: 'chrome',
-    gaps: null,
-  })
-})
 test('a Firefox add-on that does not run whole waits for the reader, and is installed only when asked again', async () => {
   const link = 'https://addons.mozilla.org/en-US/firefox/addon/tree-style-tab/'
   asked.length = 0
@@ -107,8 +76,8 @@ test('the bar shows what is on, has a button and is pinned, also one that did no
     row({ id: 'buttonless', action: false }),
     row({ id: 'unpinned', pinned: false }),
     row({ id: 'refused', problem: 'Chromium would not load it' }),
-  ].map((one) => readExtension(one))
-  expect(pinnedOf(list.filter((one) => one !== null)).map((one) => one.id)).toEqual(['on', 'refused'])
+  ]
+  expect(pinnedOf(list).map((one) => one.id)).toEqual(['on', 'refused'])
 })
 test('the stores are asked once in a while, and again after a clock went back', () => {
   const now = 1_800_000_000_000
@@ -289,49 +258,29 @@ test('two installs at once each say they are installing until their own is done'
   installs.push(one.promise, two.promise)
   const first = extensions.install('https://chromewebstore.google.com/detail/one')
   const second = extensions.install('https://chromewebstore.google.com/detail/two')
-  one.resolve(undefined)
+  one.resolve(row({}))
   await first
   expect(extensions.installing).toBe('https://chromewebstore.google.com/detail/two')
-  two.resolve(undefined)
+  two.resolve(row({}))
   await second
   expect(extensions.installing).toBeNull()
 })
 describe('every answer to an install shows', () => {
   const link = 'https://chromewebstore.google.com/detail/ublock/ddkjiahejlhfcafbddmgiahcphecmpfh'
-  function answers(said: unknown) {
-    installs.push(
-      typeof said === 'function' ? Promise.reject(new Error('the engine fell over')) : Promise.resolve(said),
-    )
-  }
   test('installed: the list is read again and the field clears', async () => {
-    answers(row({ id: 'b' }))
     asked.length = 0
     expect(await extensions.install(link)).toBe(true)
     expect(asked.map((one) => one.command)).toContain('extensions_list')
     expect(extensions.failed).toBeNull()
   })
   test('installed from a tab: that tab shows the bubble, where the outcome is said', async () => {
-    answers(row({ id: 'b' }))
     const done = extensions.installFrom('t7', link)
     expect(extensions.shownIn).toBe('t7')
     expect(await done).toBe(true)
     extensions.shownIn = null
   })
-  test('nothing, or an answer it does not know: it says so, and the link stays', async () => {
-    for (const said of [
-      null,
-      undefined,
-      { what: 1 },
-      'done',
-      { store: 'https://chromewebstore.google.com/detail/x' },
-    ]) {
-      answers(said)
-      expect(await extensions.install(link)).toBe(false)
-      expect(extensions.failed).toBe(UNKNOWN_ANSWER)
-    }
-  })
   test('the engine refusing: its words show', async () => {
-    answers(() => undefined)
+    installs.push(Promise.reject(new Error('the engine fell over')))
     expect(await extensions.install(link)).toBe(false)
     expect(extensions.failed).toBe('the engine fell over')
   })

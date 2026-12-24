@@ -8,7 +8,7 @@ export interface Gaps {
 export interface Extension {
   id: string
   store: 'chrome' | 'edge' | 'firefox'
-  addon: string | null
+  addon?: string
   version: string
   enabled: boolean
   pinned: boolean
@@ -27,47 +27,12 @@ interface Asking {
   name: string
   gaps: Gaps
 }
-export function readExtension(said: unknown): Extension | null {
-  if (!isRecord(said) || typeof said.id !== 'string' || typeof said.version !== 'string') return null
-  const text = (field: unknown) => (typeof field === 'string' && field ? field : null)
-  return {
-    id: said.id,
-    store: said.store === 'edge' || said.store === 'firefox' ? said.store : 'chrome',
-    addon: text(said.addon),
-    version: said.version,
-    enabled: said.enabled !== false,
-    pinned: said.pinned !== false,
-    name: text(said.name) ?? said.id,
-    picture: text(said.picture),
-    popup: text(said.popup),
-    options: text(said.options),
-    action: said.action === true,
-    permissions: words(said.permissions),
-    problem: text(said.problem),
-    gaps: readGaps(said.gaps),
-    cannotRun: text(said.cannotRun),
-  }
-}
-function words(field: unknown): string[] {
-  return Array.isArray(field) ? field.filter((one): one is string => typeof one === 'string') : []
-}
-function readGaps(said: unknown): Gaps | null {
-  if (!isRecord(said)) return null
-  const gaps = { said: words(said.said), apis: words(said.apis) }
-  return gaps.said.length || gaps.apis.length ? gaps : null
-}
 export const GAP_WORDS: Record<string, string> = {
   blocking: 'It can’t block or change what pages load.',
   containers: 'Its containers are its own: tabs don’t open in them.',
   sidebar: 'Its sidebar opens as a tab.',
   hiddenTabs: 'Tabs it hides stay in the tab bar.',
 }
-function readAsks(said: unknown): { name: string; gaps: Gaps } | null {
-  if (!isRecord(said)) return null
-  const gaps = readGaps(said.asks)
-  return gaps ? { name: typeof said.name === 'string' ? said.name : '', gaps } : null
-}
-export const UNKNOWN_ANSWER = 'Orden could not install that extension: it got an answer it does not know'
 export const POPUP_UNKNOWN = 'Orden closed this popup: it got an answer it does not know'
 export const NOT_WORKING = 'Not working'
 export function runs(one: Extension): boolean {
@@ -132,17 +97,17 @@ class Extensions {
   })
   async load(): Promise<void> {
     const mine = ++this.asked
-    let said: unknown
+    let said: Extension[] | null
     for (;;) {
       const moves = this.moves
-      said = await invoke<unknown>('extensions_list').catch(() => null)
+      said = await invoke<Extension[]>('extensions_list').catch(() => null)
       if (mine !== this.asked) return
       if (moves === this.moves) break
       await this.moving
       if (mine !== this.asked) return
     }
-    if (!Array.isArray(said)) return
-    this.list = said.map(readExtension).filter((one): one is Extension => one !== null)
+    if (!said) return
+    this.list = said
     this.problems.clear()
   }
   installFrom(tab: string, link: string): Promise<boolean> {
@@ -154,18 +119,13 @@ class Extensions {
     this.failed = null
     this.asking = null
     try {
-      const answer = await invoke<unknown>('extensions_install', { link, anyway })
-      const asks = readAsks(answer)
-      if (asks) {
-        this.asking = { link, ...asks }
+      const answer = await invoke<Extension | { name: string; asks: Gaps }>('extensions_install', { link, anyway })
+      if ('asks' in answer) {
+        this.asking = { link, name: answer.name, gaps: answer.asks }
         return false
       }
-      if (readExtension(answer)) {
-        await this.load()
-        return true
-      }
-      this.failed = UNKNOWN_ANSWER
-      return false
+      await this.load()
+      return true
     } catch (error) {
       this.failed = saidBy(error)
       return false

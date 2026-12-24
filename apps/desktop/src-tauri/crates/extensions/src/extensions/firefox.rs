@@ -552,7 +552,7 @@ fn reworded(message: &str, places: &Map<String, Value>) -> String {
 }
 pub fn gaps_in(folder: &Path) -> Option<Gaps> {
     let said = super::manifest::json(&folder.join(FOLDER).join("gaps.json"))?;
-    serde_json::from_value(said).ok()
+    serde_json::from_value(said).ok().filter(|gaps: &Gaps| !gaps.is_empty())
 }
 fn headed(html: &str, first: &str) -> String {
     let lower = html.to_ascii_lowercase();
