@@ -278,6 +278,7 @@ const TREE_KEY = 'orden:tree'
 const SESSION_DELAY = 400
 const SESSION_AT_MOST = 1_000
 const FILES_ANSWER = 2_000
+type TreeChange = (tree: Entry) => Entry
 const PLAIN_TEXT = /\.(txt|text)$/i
 const TRAIL = 30
 async function unread(path: string, stands: boolean | Promise<boolean> = true): Promise<() => null> {
@@ -2198,8 +2199,8 @@ class Workspace {
     if (!root) return
     mark('tree asked')
     const space = this.activeSpaceId
-    const crossing = [...this.shown.values()]
-    this.listings.add(crossing)
+    const since = [...this.shown.values()].map((one) => (tree: Entry) => caughtUp(tree, one))
+    this.listings.add(since)
     let tree: Entry | null
     try {
       tree =
@@ -2208,9 +2209,13 @@ class Workspace {
     } catch {
       tree = null
     }
-    this.listings.delete(crossing)
+    if (!this.listings.has(since)) return
+    for (const older of this.listings) {
+      this.listings.delete(older)
+      if (older === since) break
+    }
     if (this.activeSpaceId !== space) return
-    this.tree = tree && crossing.reduce(caughtUp, tree)
+    this.tree = tree && since.reduce((now, change) => change(now), tree)
     unawaited(this.arrived())
     unawaited(this.settleOrder())
     acrossNow()?.listed()
@@ -2980,14 +2985,19 @@ class Workspace {
     const found = entryAt(this.diskTree, path)
     return found && !samePath(found.path, this.diskTree?.path) ? found : null
   }
+  private redraw(change: TreeChange, late = change) {
+    for (const since of this.listings) since.push(late)
+    if (this.diskTree) this.readTree = change(this.diskTree)
+  }
   showEntry(entry: Entry) {
-    if (this.diskTree) this.readTree = withEntry(this.diskTree, entry)
+    const shown = (tree: Entry) => withEntry(tree, entry)
+    this.redraw(shown, (tree) => (entryAt(tree, entry.path) ? tree : shown(tree)))
   }
   private hideEntry(path: string) {
-    if (this.diskTree) this.readTree = withoutEntry(this.diskTree, path)
+    this.redraw((tree) => withoutEntry(tree, path))
   }
   private readonly shown = new Map<string, Crossing>()
-  private readonly listings = new Set<Crossing[]>()
+  private readonly listings = new Set<TreeChange[]>()
   private readonly rowStores = new Set<KeptByPath>([this.arranged, this.sorting, this.excluded, this.archive])
   private unshown(op: FileOp): boolean {
     return op.op !== 'moved' || !this.shown.has(`${op.from}\n${op.to}`)
@@ -2997,10 +3007,12 @@ class Workspace {
     const op = { op: 'moved', from, to, kind, root: this.rootHolding(from), into: this.rootHolding(to) } as const
     this.device.follow(op)
     for (const store of this.rowStores) keeping(store)(op)
-    for (const crossing of this.listings) crossing.push({ from, to })
     if (told) this.shown.set(`${from}\n${to}`, { from, to })
     else this.shown.delete(`${to}\n${from}`)
-    if (this.diskTree) this.readTree = withMove(this.diskTree, from, to)
+    this.redraw(
+      (tree) => withMove(tree, from, to),
+      (tree) => caughtUp(tree, { from, to }),
+    )
   }
   showsMove(from: string, to: string, done = false): () => void {
     const tree = this.diskTree
