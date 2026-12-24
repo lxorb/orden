@@ -29,25 +29,21 @@ aiVault.put('/accounts', async (context) => {
   const rev = body.count('rev') ?? -1
   if (body.problem) return context.json({ error: body.problem }, 400)
   if (!contents || !Number.isSafeInteger(rev) || rev < 0) return context.json({ error: 'not AI accounts' }, 400)
-  const kept = await sealed(secret, user, contents, SALT)
-  const at = now()
-  const written =
-    rev === 0
-      ? await context.env.DB.prepare(
-          `insert into ai_accounts (user_id, rev, sealed, updated_at) values (?, 1, ?, ?)
-           on conflict(user_id) do nothing`,
-        )
-          .bind(user, kept, at)
-          .run()
-      : await context.env.DB.prepare(
-          'update ai_accounts set rev = rev + 1, sealed = ?, updated_at = ? where user_id = ? and rev = ?',
-        )
-          .bind(kept, at, user, rev)
-          .run()
-  const held = await context.env.DB.prepare('select rev from ai_accounts where user_id = ?')
-    .bind(user)
+  const written = await context.env.DB.prepare(
+    `insert into ai_accounts (user_id, rev, sealed, updated_at)
+     select ?1, 1, ?2, ?3 where ?4 = 0 or exists (select 1 from ai_accounts where user_id = ?1)
+     on conflict(user_id) do update set rev = rev + 1, sealed = excluded.sealed, updated_at = excluded.updated_at
+      where rev = ?4
+     returning rev`,
+  )
+    .bind(user, await sealed(secret, user, contents, SALT), now(), rev)
     .first<{ rev: number }>()
-  if (!written.meta.changes) return context.json({ error: STALE, rev: held?.rev ?? 0 }, 409)
+  if (!written) {
+    const held = await context.env.DB.prepare('select rev from ai_accounts where user_id = ?')
+      .bind(user)
+      .first<{ rev: number }>()
+    return context.json({ error: STALE, rev: held?.rev ?? 0 }, 409)
+  }
   await askHub(context.env, user, 'ai').catch(() => null)
-  return context.json({ rev: held?.rev ?? rev + 1 })
+  return context.json(written)
 })
