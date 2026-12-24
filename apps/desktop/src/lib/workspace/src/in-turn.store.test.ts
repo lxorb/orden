@@ -363,6 +363,7 @@ describe('a write that never answers', () => {
     await after(TURN_HUNG_AFTER, () => workspace.undoFileAction())
     const now = () => [disk.files.get(PATH), disk.files.get(from), disk.files.size, workspace.undone.stack.length]
     expect(now()).toEqual(['a\n\n---\n\nmore\n', 'more\n', 2, 1])
+    expect(protection.agentsMay(from)).toBe(false)
     await workspace.undoFileAction()
     expect(now()).toEqual(['a\n', 'more\n', 2, 0])
     expect(protection.agentsMay(from)).toBe(false)
