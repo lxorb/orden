@@ -97,10 +97,7 @@ fn launch() -> Result<(), String> {
     if let Some(folder) = program.parent() {
         command.current_dir(folder);
     }
-    quiet(&mut command)
-        .status()
-        .map_err(|error| format!("Orden could not be started: {error}"))
-        .map(drop)
+    quiet(&mut command).status().map(drop).map_err(|error| not_started(&error))
 }
 #[cfg(target_os = "macos")]
 fn launch() -> Result<(), String> {
@@ -115,7 +112,7 @@ fn launch() -> Result<(), String> {
         )
         .status()
         .map(drop)
-        .map_err(|error| format!("Orden could not be started: {error}")),
+        .map_err(|error| not_started(&error)),
         None => detached(&program),
     }
 }
@@ -133,9 +130,12 @@ fn detached(program: &Path) -> Result<(), String> {
             .process_group(0),
     )
     .spawn()
-    .map_err(|error| format!("Orden could not be started: {error}"))?;
+    .map_err(|error| not_started(&error))?;
     orden_base::printed::left_running(child);
     Ok(())
+}
+fn not_started(error: &std::io::Error) -> String {
+    format!("Orden could not be started: {error}")
 }
 fn quiet(command: &mut Command) -> &mut Command {
     command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null())
