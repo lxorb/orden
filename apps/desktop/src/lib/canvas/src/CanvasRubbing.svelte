@@ -1,5 +1,6 @@
 <script lang="ts">
   import { rubAcross } from './cursor'
+  import { boxStyle } from './placed'
 
   const { at, reach, whole, unit }: { at: { x: number; y: number }; reach: number; whole: boolean; unit: number } =
     $props()
@@ -9,10 +10,7 @@
 <div
   class="rubbing"
   class:whole
-  style:left="{at.x}px"
-  style:top="{at.y}px"
-  style:width="{across}px"
-  style:height="{across}px"
+  style={boxStyle({ x: at.x, y: at.y, width: across, height: across })}
   style:border-width="{1.5 * unit}px"
 ></div>
 

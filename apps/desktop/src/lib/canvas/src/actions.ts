@@ -750,7 +750,7 @@ export interface MenuView extends KeyView {
   drawn: (id: string) => HTMLImageElement | null
   locked: string | null
 }
-const sections = (...groups: readonly MenuEntry[][]): MenuEntry[] =>
+export const sections = (...groups: readonly MenuEntry[][]): MenuEntry[] =>
   groups.filter((one) => one.length).flatMap((one, index) => (index ? [DIVIDER, ...one] : one))
 export function canvasMenu(store: CanvasStore, at: Point, view: MenuView): MenuEntry[] {
   const picked = store.picked.length > 0

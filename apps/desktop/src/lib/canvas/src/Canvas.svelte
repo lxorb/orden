@@ -75,6 +75,7 @@
   import { middleDrag } from './middle-drag'
   import { drawnWidth, pens } from './pens.svelte'
   import { hitAt, HANDLE, PORT, roomFor } from './hit'
+  import { boxStyle } from './placed'
   import { type Asked, type Hit, NOTHING, puts } from './pointer'
   import { Pointing } from './pointing.svelte'
   import { NO_SNAP, snapMove, snapPoint, snapResize } from './snap'
@@ -366,14 +367,7 @@
       shown.edges.filter((edge) => store.isPicked(edge.id)),
     ),
   )
-  const edgeHandles = $derived(
-    gesture
-      ? []
-      : pickedLines.flatMap(({ edge, ends }) => [
-          { key: `${edge.id}:from`, at: ends.from },
-          { key: `${edge.id}:to`, at: ends.to },
-        ]),
-  )
+  const dotStyle = ({ x, y }: Point, size: number) => boxStyle({ x, y, width: size * unit, height: size * unit })
   const guides = $derived(
     dragSnap.guides.length ? dragSnap.guides : sizeSnap.guides.length ? sizeSnap.guides : pullSnap.guides,
   )
@@ -816,14 +810,10 @@
       {#if portedBox}
         {@const ported = boxOf(portedBox)}
         {#each SIDES as side (side)}
-          {@const point = sidePoint(ported, side)}
           <div
             class="port"
             class:near={hover.port?.id === portedBox.id && hover.port.side === side}
-            style:left="{point.x}px"
-            style:top="{point.y}px"
-            style:width="{PORT * unit}px"
-            style:height="{PORT * unit}px"
+            style={dotStyle(sidePoint(ported, side), PORT)}
           ></div>
         {/each}
       {/if}
@@ -840,44 +830,22 @@
       {/if}
 
       {#if box && !lone}
-        <div
-          class="frame"
-          style:left="{box.x}px"
-          style:top="{box.y}px"
-          style:width="{box.width}px"
-          style:height="{box.height}px"
-          style:border-width="{unit}px"
-        ></div>
+        <div class="frame" style={boxStyle(box)} style:border-width="{unit}px"></div>
 
         {#each roomFor(box, camera.scale, HANDLE) ? HANDLES : [] as handle (handle.id)}
-          <div
-            class="handle"
-            style:left="{box.x + ((handle.x + 1) / 2) * box.width}px"
-            style:top="{box.y + ((handle.y + 1) / 2) * box.height}px"
-            style:width="{HANDLE * unit}px"
-            style:height="{HANDLE * unit}px"
-          ></div>
+          {@const x = box.x + ((handle.x + 1) / 2) * box.width}
+          {@const y = box.y + ((handle.y + 1) / 2) * box.height}
+          <div class="handle" style={dotStyle({ x, y }, HANDLE)}></div>
         {/each}
 
         {#if lassoed}
-          <div
-            class="turn"
-            style:left="{box.x + box.width / 2}px"
-            style:top="{box.y - HANDLE * 3.4 * unit}px"
-            style:width="{HANDLE * 2 * unit}px"
-            style:height="{HANDLE * 2 * unit}px"
-          ></div>
+          {@const above = { x: box.x + box.width / 2, y: box.y - HANDLE * 3.4 * unit }}
+          <div class="turn" style={dotStyle(above, HANDLE * 2)}></div>
         {/if}
       {/if}
 
       {#if band}
-        <div
-          class="band"
-          style:left="{band.x}px"
-          style:top="{band.y}px"
-          style:width="{band.width}px"
-          style:height="{band.height}px"
-        ></div>
+        <div class="band" style={boxStyle(band)}></div>
       {/if}
 
       {#if pulling && pullBox && pullTo && pullFrom}
@@ -886,10 +854,7 @@
             class="band pulling"
             class:round={pulling.tool === 'ellipse'}
             class:framed={pulling.tool === 'group'}
-            style:left="{pullBox.x}px"
-            style:top="{pullBox.y}px"
-            style:width="{pullBox.width}px"
-            style:height="{pullBox.height}px"
+            style={boxStyle(pullBox)}
             style:border-width="{Math.max(1, unit)}px"
           ></div>
         {:else}
@@ -912,34 +877,16 @@
       {/if}
 
       {#if joining}
-        <div
-          class="port aiming"
-          style:left="{joining.at.x}px"
-          style:top="{joining.at.y}px"
-          style:width="{PORT * 1.6 * unit}px"
-          style:height="{PORT * 1.6 * unit}px"
-        ></div>
+        <div class="port aiming" style={dotStyle(joining.at, PORT * 1.6)}></div>
       {/if}
 
       {#if rewiring && rewiredTo}
-        <div
-          class="port aiming"
-          class:loose={rewiredTo.onto === null}
-          style:left="{rewiredTo.at.x}px"
-          style:top="{rewiredTo.at.y}px"
-          style:width="{PORT * 1.6 * unit}px"
-          style:height="{PORT * 1.6 * unit}px"
-        ></div>
+        <div class="port aiming" class:loose={rewiredTo.onto === null} style={dotStyle(rewiredTo.at, PORT * 1.6)}></div>
       {/if}
 
-      {#each edgeHandles as end (end.key)}
-        <div
-          class="handle round"
-          style:left="{end.at.x}px"
-          style:top="{end.at.y}px"
-          style:width="{HANDLE * unit}px"
-          style:height="{HANDLE * unit}px"
-        ></div>
+      {#each gesture ? [] : pickedLines as { edge, ends } (edge.id)}
+        <div class="handle round" style={dotStyle(ends.from, HANDLE)}></div>
+        <div class="handle round" style={dotStyle(ends.to, HANDLE)}></div>
       {/each}
 
       {#if pointing.eraser}
@@ -947,14 +894,12 @@
       {/if}
 
       {#each guides as guide, index (index)}
-        <div
-          class="guide"
-          class:down={guide.axis === 'y'}
-          style:left="{guide.axis === 'x' ? guide.at : guide.from}px"
-          style:top="{guide.axis === 'y' ? guide.at : guide.from}px"
-          style:width="{guide.axis === 'x' ? unit : guide.to - guide.from}px"
-          style:height="{guide.axis === 'y' ? unit : guide.to - guide.from}px"
-        ></div>
+        {@const long = guide.to - guide.from}
+        {@const line =
+          guide.axis === 'x'
+            ? { x: guide.at, y: guide.from, width: unit, height: long }
+            : { x: guide.from, y: guide.at, width: long, height: unit }}
+        <div class="guide" class:down={guide.axis === 'y'} style={boxStyle(line)}></div>
       {/each}
 
       {#if pointing.lasso.length > 1}
