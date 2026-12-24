@@ -76,11 +76,12 @@
     title = next === '' ? todo.title : next
     if (next !== '' && next !== todo.title) void change({ title: next })
   }
-  function titleKeys(event: KeyboardEvent & { currentTarget: HTMLElement }) {
+  const onEnter = (act: (from: HTMLElement) => void) => (event: KeyboardEvent & { currentTarget: HTMLElement }) => {
     if (event.key !== 'Enter') return
     event.preventDefault()
-    event.currentTarget.blur()
+    act(event.currentTarget)
   }
+  const titleKeys = onEnter((field) => field.blur())
   function saveDescription() {
     if (description !== todo.description) void change({ description })
   }
@@ -230,11 +231,7 @@
             data-todo-rule
             bind:value={repeat}
             onblur={saveRule}
-            onkeydown={(event) => {
-              if (event.key !== 'Enter') return
-              event.preventDefault()
-              saveRule()
-            }}
+            onkeydown={onEnter(saveRule)}
           />
         </label>
       {/if}
@@ -275,12 +272,7 @@
           labeling = false
           addLabel()
         }}
-        onkeydown={(event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault()
-            addLabel()
-          }
-        }}
+        onkeydown={onEnter(() => addLabel())}
       />
     </div>
     {#if labeling && suggestions.length}
@@ -339,12 +331,7 @@
         placeholder="Add subtask"
         aria-label="Add subtask"
         bind:value={newSubtask}
-        onkeydown={(event) => {
-          if (event.key === 'Enter') {
-            event.preventDefault()
-            addSubtask()
-          }
-        }}
+        onkeydown={onEnter(addSubtask)}
       />
     </label>
   </div>

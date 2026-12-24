@@ -20,7 +20,7 @@
   const STOP_MARK = 'M3.5 3.5h6v6h-6z'
   let adding = $state(false)
   const [today, tomorrow] = $derived(spanAt('day', dayOf(now)))
-  const running = $derived(time.running[0] ?? null)
+  const running = $derived(time.current)
   const tiles = $derived(time.live.slice(0, MOST_TILES))
   const pieces = $derived(
     piecesIn(time.spans, today, tomorrow, now, (one) => one.activity !== null && isOwn(one)).filter(
@@ -33,8 +33,7 @@
   const tracked = $derived(rangeTotals(time.spans, [], today, tomorrow, now, { untracked: false }).ms)
   function tap(activity: string) {
     tick()
-    if (running?.activity === activity) return
-    time.start(activity)
+    time.turnTo(activity)
   }
   function picked(activity: string) {
     adding = false

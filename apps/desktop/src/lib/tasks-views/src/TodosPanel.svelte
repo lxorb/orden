@@ -4,19 +4,17 @@
   import { dur, slide } from '../../platform/src/api'
   import { Mascot } from '../../mascot/src/api'
   import { startTodos, todos } from '../../tasks-model/src/api'
-  import { addTodo, type Typing } from './acts'
-  import { away, glider } from './glide'
+  import Adder from './Adder.svelte'
+  import { away, glides } from './glide.svelte'
   import Filters from './Filters.svelte'
   import { shellWorld, Shown } from './shown.svelte'
   import TodoEditor from './TodoEditor.svelte'
-  import TodoField from './TodoField.svelte'
   import { previewed, edgeScroll } from './todo-drag.svelte'
   import { rowKeys, TodoRows } from './rows.svelte'
   import TodoRow from './TodoRow.svelte'
 
   startTodos()
   const shown = new Shown(shellWorld(() => todos.todos))
-  let field = $state<Typing>()
   let openId = $state<string | null>(null)
   const LIST = 'panel:'
   const groups = $derived(
@@ -42,13 +40,11 @@
       .join('\n\n'),
   )
   let box = $state<HTMLElement | null>(null)
-  const glide = glider(() => box, ['[data-todos-list] > li'])
-  $effect.pre(() => {
-    if (laid) glide.before()
-  })
-  $effect(() => {
-    if (laid) glide.after()
-  })
+  glides(
+    () => box,
+    ['[data-todos-list] > li'],
+    () => laid,
+  )
 </script>
 
 <section class="todos" aria-label="Todos" data-todos-panel use:edgeScroll>
@@ -57,17 +53,7 @@
     >
     <Filters {shown} />
   </div>
-  <form
-    class="adder"
-    onsubmit={(event) => {
-      event.preventDefault()
-      void field?.add((read) => addTodo(shown, read))
-    }}
-  >
-    <TodoField bind:this={field} {shown} placeholder="Add a todo" aria-label="Add a todo" data-todos-add>
-      <svg class="orden-field-mark" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9" /></svg>
-    </TodoField>
-  </form>
+  <Adder {shown} />
   {#if !shown.todos.length}
     <div class="empty">
       <Mascot mood="proud" size={32} />
