@@ -196,6 +196,15 @@ describe('keeping both', () => {
       { command: 'write_note', path: conflictPath('/Work/Plan.md') },
     ])
   })
+  test('of a web page is one file, and the page on screen becomes it', async () => {
+    const page = '[InternetShortcut]\r\nURL=https://example.com/\r\n'
+    reads.push(page, page)
+    held([{ ...aClash('/Work/Site.url'), theirs: `${page}Title=There\r\n` }])
+    await record.settle(record.clashes[0]!, 'both')
+    expect(new Set(invoked.map((one) => one.path))).toEqual(new Set(['/Work/Site.url']))
+    expect(invoked.at(-1)?.command).toBe('write_note')
+    expect(tookIn).toEqual(['/Work/Site.url'])
+  })
 })
 describe('a note asked about again', () => {
   test('holds the newest of the other copy', () => {
