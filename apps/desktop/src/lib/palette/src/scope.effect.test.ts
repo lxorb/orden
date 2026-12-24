@@ -262,11 +262,12 @@ describe('the row that is lit', () => {
     press('ArrowDown')
     expect(lit()).toBe(rows()[0]?.label)
   })
-  test('the one lit first stays lit though a better one comes in above it', () => {
+  test('the one lit first stays lit though a better one comes in above it', async () => {
     shown()
     typed('Mountain')
     const first = lit()
     workspace.openBlank('Mountain', '# Mountain')
+    await workspace.writesSettled()
     flushSync()
     expect(rows()[0]?.label).toBe('Mountain')
     expect(lit()).toBe(first)
