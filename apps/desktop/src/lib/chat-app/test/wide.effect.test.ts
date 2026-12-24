@@ -29,7 +29,6 @@ function backPressed(): Promise<void> {
 beforeEach(() => {
   Element.prototype.animate = () => ({ finished: Promise.resolve(), cancel: () => undefined }) as unknown as Animation
   account.token = 'session'
-  account.guest = null
   account.user = { id: 'u1', email: 'wren@example.org', name: 'Wren' }
   account.spaces = [{ id: 'home', name: 'Home', shared: false, role: 'owner' }] as unknown as typeof account.spaces
 })

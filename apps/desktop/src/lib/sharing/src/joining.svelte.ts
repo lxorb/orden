@@ -180,7 +180,7 @@ class Joining {
       return
     }
     if (joined.token) await account.arrive(joined.token, joined)
-    else if (joined.guest) account.guest = joined.guest
+    else if (joined.guest) account.heardGuest(joined.guest)
     if (joined.user) await (await settling()).settleLocalNotes()
     if (joined.waiting) {
       if (joined.from && this.invitation) this.invitation = { ...this.invitation, from: joined.from }
