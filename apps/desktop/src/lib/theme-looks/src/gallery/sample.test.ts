@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { paletteCss, rescoped } from './sample'
+import { FRAME, miniatureCss, paletteCss, rescoped } from './sample'
 
 describe('pointing the prose rules at a miniature', () => {
   test.each([
@@ -40,6 +40,13 @@ describe('the blocks a card is painted from', () => {
     expect(css).not.toContain(`[data-theme='dark']`)
     const selector = css.slice(0, css.indexOf('{')).trim()
     expect(selector.split('[').length - 1).toBe(2)
+  })
+  test('states every colour of its own scheme, so the theme the app wears shows in none of them', async () => {
+    const css = await miniatureCss()
+    for (const scheme of ['light', 'dark']) {
+      const block = css.split(`:where(.${FRAME})[data-theme=${scheme}] {`)[1]?.split('}')[0] ?? ''
+      for (const token of ['--bg', '--text', '--muted', '--line-strong']) expect(block).toContain(`${token}:`)
+    }
   })
   test('a theme that states no tokens gets no block, and nothing at all is nothing', () => {
     expect(paletteCss([{ ...theme, palettes: { light: {}, dark: {} } }])).toBe('')

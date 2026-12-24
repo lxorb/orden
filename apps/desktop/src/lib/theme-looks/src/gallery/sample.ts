@@ -1,5 +1,5 @@
 import type { Palette, StoreTheme } from './registry'
-import { scan } from './css'
+import { scan, tokensOn } from './css'
 
 export const FRAME = 'orden-mini'
 const PAGE = 'orden-mini-page'
@@ -14,8 +14,7 @@ export function rescoped(css: string, surface = SURFACE): string {
 }
 export async function miniatureCss(): Promise<string> {
   const { proseCss, tokensCss } = await import('@orden/themes/raw')
-  const base = scan(tokensCss).rules.filter((rule) => rule.prelude === ':root')
-  return `${base.map((rule) => `.${FRAME} {${rule.body}}`).join('\n')}
+  return `${tokensOn(`.${FRAME}`, tokensCss)}
 
 ${rescoped(proseCss)}
 
