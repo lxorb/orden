@@ -58,8 +58,8 @@ class FileClipboard {
 export const fileClipboard = new FileClipboard()
 workspace.fileOps.follow(keeping(fileClipboard))
 export const listMotion: {
-  before: () => Map<string, number> | null
-  after: (was: Map<string, number> | null) => void
+  before: () => ReadonlySet<string> | null
+  after: (was: ReadonlySet<string> | null) => void
 } = { before: () => null, after: () => undefined }
 export function moving(change: () => void): void {
   const was = listMotion.before()
