@@ -1,6 +1,6 @@
 import { calloutIconParts } from '@orden/markdown/callouts'
 import { COPY_CODE } from '@orden/markdown/code'
-import { OrdenWidget, type Place } from './widget'
+import { OrdenWidget } from './widget'
 import { EditorSelection } from '@codemirror/state'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
 import { copyWords } from '../clipboard'
@@ -81,20 +81,17 @@ export class FenceHeaderWidget extends OrdenWidget {
   constructor(
     private readonly language: string,
     private readonly caption: string,
-    private readonly infoFrom: number,
-    private readonly infoTo: number,
-    private readonly blockFrom: number,
+    private readonly lead: number,
     private readonly asking = false,
   ) {
-    super(language, caption, infoFrom - blockFrom, infoTo - infoFrom, asking)
+    super(language, caption, lead, asking)
   }
   toDOM(view: EditorView) {
     const controls = element('span', 'orden-fence-controls')
     const said = this.caption ? [element('span', 'orden-fence-caption', {}, this.caption)] : []
     const row = element('span', 'orden-fence-row', {}, ...said, controls)
     const bar = element('span', 'orden-fence-header', { contenteditable: 'false' }, row)
-    const block = this.place(view, bar, this.blockFrom)
-    const info = this.place(view, bar, this.infoFrom)
+    const opening = () => view.state.doc.lineAt(view.posAtDOM(bar)).from
     const label = element(
       'button',
       this.language ? 'orden-fence-language' : 'orden-fence-language orden-fence-unset',
@@ -102,11 +99,11 @@ export class FenceHeaderWidget extends OrdenWidget {
       this.language || 'plain',
     )
     pressed(label, () => {
-      if (!view.state.readOnly) this.editLanguage(view, label, bar, info.at)
+      if (!view.state.readOnly) this.editLanguage(view, label, bar, opening() + this.lead)
     })
     controls.append(label)
-    if (isRunnableLanguage(this.language)) controls.append(this.runButton(view, block))
-    else if (isAiLanguage(this.language) && aiRuns()) controls.append(this.askButton(view, block))
+    if (isRunnableLanguage(this.language)) controls.append(this.runButton(view, opening))
+    else if (isAiLanguage(this.language) && aiRuns()) controls.append(this.askButton(view, opening))
     const copy = element('button', 'orden-fence-copy', { type: 'button', 'aria-label': COPY_CODE.label })
     const draw = (copied: boolean) => {
       copy.classList.toggle('orden-fence-copied', copied)
@@ -114,7 +111,7 @@ export class FenceHeaderWidget extends OrdenWidget {
       copy.replaceChildren(glyph(copied ? COPY_CODE.tick : COPY_CODE.sheets, COPY_CODE.box))
     }
     draw(false)
-    pressed(copy, () => void copyWords(fenceCodeAt(view.state, block.at), draw))
+    pressed(copy, () => void copyWords(fenceCodeAt(view.state, opening()), draw))
     controls.append(copy)
     const over = (event: Event) => {
       const target = event.target
@@ -144,21 +141,21 @@ export class FenceHeaderWidget extends OrdenWidget {
     pressed(button, press)
     return button
   }
-  private runButton(view: EditorView, block: Place): HTMLElement {
+  private runButton(view: EditorView, opening: () => number): HTMLElement {
     return this.glyphButton('Run', 'Run the code', 'M4 2.6l7 4.4-7 4.4z', () => {
-      const fence = runnableFenceAt(view.state, block.at)
+      const fence = runnableFenceAt(view.state, opening())
       if (fence) runFence(view, fence)
     })
   }
-  private askButton(view: EditorView, block: Place): HTMLElement {
-    if (this.asking) return this.glyphButton('Stop', 'Stop', 'M4 4h6v6H4z', () => stopAskAt(view, block.at))
+  private askButton(view: EditorView, opening: () => number): HTMLElement {
+    if (this.asking) return this.glyphButton('Stop', 'Stop', 'M4 4h6v6H4z', () => stopAskAt(view, opening()))
     return this.glyphButton('Ask', 'Ask the model', 'M4 2.6l7 4.4-7 4.4z', () => {
-      const fence = aiFenceAt(view.state, block.at)
+      const fence = aiFenceAt(view.state, opening())
       if (fence) askAiFence(view, fence)
     })
   }
   private editLanguage(view: EditorView, label: HTMLElement, dom: HTMLElement, infoFrom: number) {
-    const infoTo = infoFrom + this.infoTo - this.infoFrom
+    const infoTo = infoFrom + this.language.length
     const field = element('input', 'orden-fence-language-input', { placeholder: 'language', spellcheck: 'false' })
     field.value = this.language
     const written = view.state.sliceDoc(infoFrom, infoTo)
