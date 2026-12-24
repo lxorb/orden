@@ -693,6 +693,14 @@ describe('one shell shown in two windows', () => {
       expect(holder.started(key)).toBe(starts)
     }
   })
+  test('a window that fell behind shows the new screen alone, also over what it had not drawn yet', async () => {
+    const page = await pageOf('main')
+    const tab = await running(page, 'behind')
+    holder.print('behind', `${'old\r\n'.repeat(5000)}\x1b[?1049h\x1b[2;3r\x1b]133;A\x07old`)
+    holder.redrawn('behind', 'one\r\ntwo\r\nthree\r\nfour')
+    holder.print('behind', '!')
+    await vi.waitFor(() => expect(screen(page, tab)).toBe('one\ntwo\nthree\nfour!'))
+  })
   test('closing the terminal in one window leaves the shell to the other, and closing the last one ends it', async () => {
     const page = await pageOf('main')
     const here = await running(page, 'two-2')

@@ -121,6 +121,10 @@ export class FakeHolder {
       this.send(one, bytesOf(bytes))
     }
   }
+  redrawn(key: string, screen: string): void {
+    const { clients, size } = this.running(key)
+    for (const one of clients) this.send(one, { screen, cols: size[0], rows: size[1] })
+  }
   exit(key: string, code: number): void {
     const shell = this.running(key)
     shell.exit = code
