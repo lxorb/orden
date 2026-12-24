@@ -17,10 +17,6 @@ export interface OpenTab {
   url: string | null
   space: string | null
 }
-export interface NoteToMake {
-  folder: string
-  name: string
-}
 interface Said {
   name: string
   key: string | null
@@ -43,7 +39,7 @@ export type Row = Said &
     | { kind: 'page' | 'address'; url: string }
     | { kind: 'setting'; setting: PaletteSetting }
     | { kind: 'place'; line: number }
-    | { kind: 'make'; make: NoteToMake }
+    | { kind: 'make'; make: { folder: string; name: string } }
     | { kind: 'host'; host: PaletteHost }
     | { kind: 'group'; hosts: readonly PaletteHost[] }
     | { kind: 'connect'; wanted: PaletteDestination }
