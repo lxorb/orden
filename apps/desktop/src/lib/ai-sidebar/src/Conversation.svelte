@@ -26,6 +26,7 @@
   import { rise } from './motion'
   import Queue from './Queue.svelte'
   import { keepsSize, measureAgain } from './kept-size'
+  import { unfolds } from './unfolds'
   import { enlarge, pictureSrc } from './enlarge'
   import { COPY, DONE, EDIT } from './paths'
   import Tool from './Tool.svelte'
@@ -36,6 +37,8 @@
   let atEnd = $state(true)
   let seen = 0
   let aim = Infinity
+  let tall = 0
+  let unfolded = false
   const turns = $derived(chat.turns)
   const thread = $derived(chat.head ? chat.thread : null)
   const id = $derived(chat.head?.id ?? '')
@@ -46,6 +49,7 @@
     for (let at = turns.length - 1; at >= 0; at--) if (turns[at]?.role === 'model') return at
     return -1
   })
+  const asked = $derived(turns.filter((one) => one.role === 'you').length)
   const working = $derived(chat.working(id))
   const helpers = $derived(id ? askingUnder(chat.every, chat.states, id) : [])
   const hello = $derived(ready && !turns.length && pending === undefined && !running && !working)
@@ -108,11 +112,14 @@
   }
   function onScroll() {
     const box = talk
-    if (!box) return
+    if (!box || hello || box.scrollHeight < tall || (unfolded && box.scrollTop === seen)) return
     const top = box.scrollTop
     const left = box.scrollHeight - top - box.clientHeight
     const up = top < seen
-    if (up) aim = Infinity
+    if (up) {
+      unfolded = false
+      aim = Infinity
+    }
     if (left < 2 || top >= aim || (top > seen && left < 24)) atEnd = true
     else if (up) atEnd = false
     seen = top
@@ -130,9 +137,22 @@
     atEnd = true
     seen = 0
     aim = Infinity
+    unfolded = false
     const box = talk
-    if (box) void tick().then(() => toEnd(box))
+    void tick().then(() => {
+      if (box && box === talk && !hello) toEnd(box)
+    })
   })
+  $effect(() => {
+    follows(asked, pending)
+    if (unfolded) atEnd = true
+    unfolded = false
+  })
+  function onUnfold(event: Event) {
+    if (hello || !atEnd || !unfolds(event)) return
+    atEnd = false
+    unfolded = true
+  }
   $effect(() => {
     const box = talk
     if (!box || !lines) return
@@ -142,8 +162,11 @@
     let again: ReturnType<typeof setTimeout> | undefined
     const sized = new ResizeObserver(() => {
       const now = box.clientHeight > 0
+      const shrank = box.scrollHeight < tall
+      tall = box.scrollHeight
+      if (now && shown && shrank && tall - box.scrollTop - box.clientHeight < 2) atEnd = true
       if (!now && shown) followed = atEnd
-      if (now && (shown ? atEnd : followed)) {
+      if (now && !hello && (shown ? atEnd : followed)) {
         toEnd(box)
         atEnd = true
       }
@@ -156,6 +179,7 @@
     })
     sized.observe(box)
     sized.observe(lines)
+    lines.addEventListener('click', onUnfold, true)
     return () => {
       sized.disconnect()
       clearTimeout(again)
@@ -193,7 +217,7 @@
 {/snippet}
 
 <div class="room">
-  <div class="talk" bind:this={talk} use:scrollbar use:slides={sideways} onscroll={onScroll}>
+  <div class="talk" class:following={atEnd} bind:this={talk} use:scrollbar use:slides={sideways} onscroll={onScroll}>
     <div class="lines" bind:this={lines}>
       {#if !ready}
         <p class="empty-text">
@@ -340,6 +364,9 @@
     padding-block: var(--space-2) var(--space-4);
     padding-inline: max(calc(var(--space-1) + var(--row-pad)), calc((100% - var(--column, 100%)) / 2 + var(--space-4)));
     mask-image: linear-gradient(to bottom, #000 calc(100% - var(--space-4)), transparent);
+  }
+  .talk.following {
+    overflow-anchor: none;
   }
   .lines {
     flex: 1 0 auto;

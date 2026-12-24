@@ -154,9 +154,9 @@ test('a question just sent leaves the answer before it as it was, not drawn agai
   expect(target.querySelector('.words')).toBe(before)
 })
 describe('a chat longer than its panel', () => {
-  function long() {
+  function long(turns: unknown[] = [you('u1', 'one'), you('u2', 'two')]) {
     panel.head = HEAD
-    panel.turns = [you('u1', 'one'), you('u2', 'two')]
+    panel.turns = turns
     const { target } = conversation()
     const talk = target.querySelector<HTMLElement>('.talk')
     if (!talk) throw new Error('no talk')
@@ -215,6 +215,40 @@ describe('a chat longer than its panel', () => {
     expect(talk.scrollTop).toBe(1750)
     to(1800)
     expect(talk.scrollTop).toBe(2300)
+  })
+  test('stays where the reader opened something in it, until it is closed or they send again', () => {
+    const step = { kind: 'tool', id: 't', verb: 'bash', args: {}, state: 'ok', result: { text: 'done', images: [] } }
+    const { target, talk, resized, grows, to } = long([you('u1', 'one'), model('m1', step)])
+    const toggle = () => {
+      target.querySelector<HTMLElement>('[aria-expanded]')?.click()
+      flushSync()
+    }
+    const now = (height: number) => {
+      grows(height)
+      resized(300)
+      return talk.scrollTop
+    }
+    to(1700)
+    toggle()
+    expect([now(2200), now(2300)]).toEqual([1700, 1700])
+    toggle()
+    expect([now(2000), now(2100)]).toEqual([2000, 2100])
+    to(1800)
+    toggle()
+    expect(now(2200)).toBe(1800)
+    panel.turns = [...panel.turns, you('u2', 'two')]
+    flushSync()
+    expect(now(2300)).toBe(2300)
+  })
+  test('is not one that lists the chats, which stay at the newest when all are shown', () => {
+    panel.heads = Array.from({ length: 50 }, (_, at) => listed(`chat ${at}`, 50 - at))
+    const { target, talk, resized, grows } = long([])
+    talk.scrollTop = 0
+    target.querySelector<HTMLElement>('.recent .all')?.click()
+    flushSync()
+    grows(4000)
+    resized(300)
+    expect(talk.scrollTop).toBe(0)
   })
 })
 describe('a sent message edited in place', () => {
