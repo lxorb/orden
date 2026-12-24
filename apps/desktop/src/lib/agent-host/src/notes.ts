@@ -60,16 +60,13 @@ export function noteWriting(call: Call): Promise<Writing> {
 }
 function noteNamed(call: Call, writing: boolean): Named {
   if (maybe(call, 'tab') === SCRATCHPAD_TAB) {
-    namedOnce(call, SCRATCHPAD)
-    return {
-      place: placeOf(call),
-      relative: SCRATCHPAD,
-      tab: SCRATCHPAD_TAB,
-    }
+    const place = placeOf(call)
+    namedOnce(call, place, SCRATCHPAD)
+    return { place, relative: SCRATCHPAD, tab: SCRATCHPAD_TAB }
   }
   if (maybe(call, 'tab') !== null) {
     const named = namedTab(call, ['note'], 'a note')
-    namedOnce(call, named.relative)
+    namedOnce(call, named.place, named.relative)
     if (named.relative !== null) return noteNamed(byPath(call, named.place, named.relative), writing)
     const home = homeOfTab(named.tab)
     if (home === null) throw new Refused('no_such_tab', `tab ${named.tab.id} holds a note outside every space`)
@@ -81,13 +78,12 @@ function noteNamed(call: Call, writing: boolean): Named {
 }
 function noteAtPath(call: Call, writing: boolean): Named {
   const place = placeOf(call)
-  const asked = need(call, 'path')
-  return { place, relative: markdownNote(writing ? judgedForWriting(asked) : judged(asked)) }
+  return { place, relative: markdownNote((writing ? judgedForWriting : judged)(place, need(call, 'path'))) }
 }
-function namedOnce(call: Call, relative: string | null): void {
+function namedOnce(call: Call, place: Place, relative: string | null): void {
   const path = maybe(call, 'path')
   if (path === null) return
-  if (relative !== null && notePath(judged(path)) === relative) return
+  if (relative !== null && notePath(judged(place, path)) === relative) return
   throw new Refused(
     'bad_arguments',
     `path ${path} and tab ${maybe(call, 'tab')} name different notes: pass path for a note by its path, or tab alone for a tab or the scratchpad`,

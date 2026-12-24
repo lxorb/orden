@@ -72,7 +72,7 @@ export async function createFile(
   kind: Exclude<FileKind, 'note'>,
   make: (call: Call, place: Place, relative: string, words: string, open: boolean) => Promise<object>,
 ) {
-  const relative = fileNamed(judgedForWriting(need(call, 'path')), kind)
+  const relative = fileNamed(judgedForWriting(place, need(call, 'path')), kind)
   const path = onDisk(place, relative)
   writableAt(place, path)
   await nothingAt(path, relative)

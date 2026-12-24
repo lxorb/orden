@@ -55,7 +55,7 @@ export async function attachAgentLog(call: Call) {
     throw new Refused('bad_arguments', 'session is a day, like 2026-09-30')
   }
   const place = placeOf(call)
-  const relative = markdownNote(judgedForWriting(need(call, 'note')))
+  const relative = markdownNote(judgedForWriting(place, need(call, 'note')))
   writableAt(place, onDisk(place, relative))
   const read: unknown[] = await invoke<unknown[]>('agents_log', { day }).catch(() => [])
   const lines = read.filter(isLine).filter((one) => one.agent === agent)

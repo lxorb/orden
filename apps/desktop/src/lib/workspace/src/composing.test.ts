@@ -12,6 +12,7 @@ const kept: string[] = []
 const buried: string[] = []
 const disk = new Map<string, string>()
 vi.mock('../../platform/src/tauri', () => ({
+  isNative: false,
   platform: () => 'linux',
   invoke: withLook((command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''

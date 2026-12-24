@@ -27,7 +27,7 @@ export async function baseAt(
   place: Place,
   asked: string,
 ): Promise<{ place: Place; relative: string; text: string; base: Base }> {
-  const relative = judgedForWriting(asked)
+  const relative = judgedForWriting(place, asked)
   if (!/\.base$/i.test(relative)) throw new Refused('bad_arguments', `${relative} is not a .base file`)
   const text = await noteWords(call, insideSpace(place.space.root, relative), relative)
   if (text === null) throw new Refused('no_such_file', `there is no ${relative} in ${place.space.name}`)

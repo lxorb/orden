@@ -11,7 +11,7 @@ import {
   onDisk,
   takenOnDisk,
   joinPath,
-  nameable,
+  nameOnDisk,
   samePath,
   sha256,
   shownName,
@@ -119,9 +119,9 @@ async function told(paths: string[], mine: Imported) {
   const { sync } = await import('../../sync-store/src/api')
   sync.nudge()
 }
-function judged(files: readonly Planned[]): Planned[] {
+function judged(files: readonly Planned[], root: string): Planned[] {
   return files.map((file) => {
-    const inside = insideOnly(/^[A-Za-z]:[^/]/.test(file.path) ? `./${file.path}` : file.path)
+    const inside = insideOnly(/^[A-Za-z]:[^/]/.test(file.path) ? `./${file.path}` : file.path, root)
     if (inside === null) {
       log('error', `import: ${file.path} is not a path inside a space, so nothing was written`)
       throw new Error(ESCAPING)
@@ -147,7 +147,8 @@ async function placedOnDisk(plan: Files, target: ImportTarget): Promise<Placed> 
   }
   let mine: ReadonlySet<string> | null = null
   for (;;) {
-    const files = judged(restamped(plan, taken, target.folder, mine, filesOnDisk(target.root))).map(untitled)
+    const stamped = restamped(plan, taken, target.folder, mine, filesOnDisk(target.root))
+    const files = judged(stamped, target.root).map(untitled)
     const coming = new Set(files.map((file) => nameKey(file.path)))
     const standing = new Map<Planned, string>()
     const strangers: string[] = []
@@ -220,7 +221,7 @@ export function restamped(
   const held = new Set(there)
   const moved = new Map<string, string>()
   const placed = new Map<Planned, string>()
-  const named = (path: string) => path.split('/').map((step) => nameable(step, disk))
+  const named = (path: string) => (disk ? path.split('/').map(nameOnDisk) : path.split('/'))
   const inside = (path: string) => [under, named(path).join('/')].filter(Boolean).join('/')
   const clashes = (candidate: string) => {
     const other = pairOf(candidate)
