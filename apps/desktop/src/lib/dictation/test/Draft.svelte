@@ -7,4 +7,4 @@
   const owner: Dictates = { field: () => field }
 </script>
 
-<textarea bind:this={field} bind:value={draft.text} use:dictating={owner}></textarea>
+<textarea aria-label="Draft" bind:this={field} bind:value={draft.text} use:dictating={owner}></textarea>
