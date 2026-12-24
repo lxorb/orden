@@ -22,12 +22,17 @@ const AROUND = 3
 export function tokensIn(text: string): number {
   return Math.ceil(text.length / 4)
 }
-export function fitted(text: string, tokens: number): string {
+function fitted(text: string, tokens: number): string {
   if (tokensIn(text) <= tokens) return text
   const room = tokens * 4
   const cut = text.slice(0, room)
   const lastBreak = cut.lastIndexOf('\n')
   return lastBreak > room / 2 ? cut.slice(0, lastBreak) : cut
+}
+export function excerpt(text: string, tokens: number): string {
+  const start = fitted(text, tokens)
+  if (start.length === text.length) return text
+  return `${start}\n(Cut off here: this is the first ${start.length} of ${text.length} characters.)`
 }
 const STOP = new Set(
   (
