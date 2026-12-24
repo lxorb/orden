@@ -8,8 +8,9 @@ describe('what the first frame shows', () => {
     expect(aheadOf(true, left)).toBe('setup')
     expect(aheadOf(false, left)).toBe('setup')
   })
-  test('is the setup on the very first launch of the app', () => {
+  test('is the setup on the very first launch of the app, and on the next one when that broke off', () => {
     expect(aheadOf(true, kept({}))).toBe('setup')
+    expect(aheadOf(true, kept({ 'orden:setup': '"waiting"', 'orden:workspace': '{"tabs":[]}' }))).toBe('setup')
   })
   test('is the app for someone who finished the setup, used Orden before, or is waiting for an account', () => {
     expect(aheadOf(true, kept({ 'orden:setup': '"done"' }))).toBeNull()

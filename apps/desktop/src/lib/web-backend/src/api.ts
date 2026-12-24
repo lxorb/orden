@@ -30,7 +30,8 @@ const NOTHING_KEPT: typeof Watch = {
 }
 export const webInvoke = async <T>(command: string, args?: Record<string, unknown>): Promise<T> =>
   __WEB_BACKEND__ ? (await import('./web/commands')).webInvoke<T>(command, args) : absent()
-export const seed = async (): Promise<boolean> => (__WEB_BACKEND__ ? (await import('./web/commands')).seed() : absent())
+export const seed = async (first?: () => void): Promise<boolean> =>
+  __WEB_BACKEND__ ? (await import('./web/commands')).seed(first) : absent()
 export const webMeta = async (): Promise<WebMeta> => (__WEB_BACKEND__ ? (await import('./web/store')).meta : absent())
 export const carriedName = async (to: string): Promise<string> =>
   __WEB_BACKEND__ ? (await import('./web/carry-database')).carriedName(to) : absent()
