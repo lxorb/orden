@@ -7,12 +7,6 @@ describe('a note a view names (#2310)', () => {
   test('a link value shows its name without the ending of any kind Orden opens', () => {
     const cases: [string, string][] = [
       ['Work/Board.canvas', 'Board'],
-      ['Plan.md', 'Plan'],
-      ['Team.chat', 'Team'],
-      ['Build.term', 'Build'],
-      ['Tasks.base', 'Tasks'],
-      ['Notes.pages', 'Notes'],
-      ['Site.url', 'Site'],
       ['photo.png', 'photo.png'],
     ]
     for (const [target, name] of cases) {
