@@ -3,7 +3,7 @@ use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
 use orden_base::paths::{
-    cannot, highlights_of, in_spaces, is_pdf, opened_file, unless_missing, write_in_place,
+    cannot, highlights_of, if_there, in_spaces, is_pdf, opened_file, unless_missing, write_in_place,
 };
 use orden_base::trees::trees_of;
 
@@ -15,20 +15,14 @@ pub(crate) fn sidecar_of(pdf: &Path) -> Result<PathBuf, String> {
     Ok(highlights_of(pdf))
 }
 pub(crate) fn read_sidecar(target: &Path) -> Result<String, String> {
-    match fs::metadata(target) {
-        Err(_) => return Ok(String::new()),
-        Ok(meta) if meta.len() > LIMIT => {
-            return Err(format!("{} holds too much", target.display()))
-        }
-        Ok(_) => {}
+    let unread = |error: std::io::Error| cannot("read", target, &error);
+    let Some(file) = if_there(opened_file(target)).map_err(unread)? else {
+        return Ok(String::new());
+    };
+    if file.metadata().map_err(unread)?.len() > LIMIT {
+        return Err(format!("{} holds too much", target.display()));
     }
-    opened_file(target).and_then(std::io::read_to_string).or_else(|error| {
-        if error.kind() == std::io::ErrorKind::NotFound {
-            Ok(String::new())
-        } else {
-            Err(cannot("read", target, &error))
-        }
-    })
+    std::io::read_to_string(file).map_err(unread)
 }
 pub(crate) fn write_sidecar(target: &Path, content: &str) -> Result<(), String> {
     if content.len() > usize::try_from(LIMIT).unwrap_or(usize::MAX) {
@@ -65,6 +59,15 @@ mod tests {
         assert!(!target.exists(), "and nothing was written");
         write_sidecar(&target, "{}").expect("the write");
         assert_eq!(read_sidecar(&target), Ok("{}".to_string()));
+    }
+    #[cfg(unix)]
+    #[test]
+    fn only_marks_that_are_not_there_read_as_none() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        assert_eq!(read_sidecar(&dir.path().join("gone/paper.json")), Ok(String::new()));
+        let file = dir.path().join("file");
+        orden_base::paths::put(&file, "a file, not a folder").expect("a file");
+        assert!(read_sidecar(&file.join("paper.json")).is_err());
     }
     #[test]
     fn a_sidecar_too_large_to_be_one_is_refused() {
