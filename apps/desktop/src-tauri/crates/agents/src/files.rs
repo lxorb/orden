@@ -1,5 +1,5 @@
 use std::fs;
-use std::io::Write as _;
+use std::io::{ErrorKind, Read as _};
 use std::path::{Path, PathBuf};
 
 use base64::engine::general_purpose::STANDARD;
@@ -14,10 +14,11 @@ use crate::verbs::{
 use crate::Caller;
 use orden_base::clock;
 use orden_base::paths::{
-    at_most, below, own_folders, placed, real, real_entry, relative_to, unnamed, Place, Rooted,
-    MOST_PICTURE,
+    at_most, below, made, own_folders, placed, real, real_entry, relative_to, unnamed, Place,
+    Rooted, MOST_PICTURE,
 };
 use orden_base::trees::trees_of;
+use orden_notes::notes::{bytes_over, held, read_at, removed_if, Nothing, Was, Wrote};
 
 const MOST_READ: usize = 1_000_000;
 const MOST_LISTED: usize = 500;
@@ -72,8 +73,10 @@ fn allowed(
     };
     let path = found(&asked.path).map_err(bad)?;
     let to = asked.to.as_deref().map(found).transpose().map_err(bad)?;
-    if let Caller::Agent(grant) = caller {
+    if matches!(caller, Caller::Agent(_)) || asked.op == FilesOp::Delete {
         unfenced(&fences(app), asked.op, &path, to.as_deref())?;
+    }
+    if let Caller::Agent(grant) = caller {
         question(app, grant, asked, &path, to.as_deref())?;
     }
     Ok((path, to))
@@ -337,28 +340,21 @@ fn done(
     let mut out = FilesDone { path: path.display().to_string(), ..FilesDone::default() };
     match asked.op {
         FilesOp::Read => read(path, asked.base64, &mut out)?,
-        FilesOp::Write => {
-            let bytes = content(asked)?;
-            if let Some(folder) = path.parent() {
-                fs::create_dir_all(folder).map_err(|why| why.to_string())?;
-            }
-            orden_base::paths::write_atomically(path, &bytes)?;
-        }
+        FilesOp::Write => written(path, &content(asked)?, asked.if_rev.clone())?,
         FilesOp::Append => {
-            let bytes = content(asked)?;
-            let mut file = fs::OpenOptions::new()
-                .create(true)
-                .append(true)
-                .open(path)
-                .map_err(|why| why.to_string())?;
-            file.write_all(&bytes).map_err(|why| why.to_string())?;
+            let (old, rev) = match read_at(path, held) {
+                Ok(((old, rev), _)) => (old.ok_or("it is too large to add to")?, Some(rev)),
+                Err(why) if why.kind() == ErrorKind::NotFound => (Vec::new(), None),
+                Err(why) => return Err(format!("{}: {why}", path.display())),
+            };
+            written(path, &[old, content(asked)?].concat(), rev)?;
         }
         FilesOp::List => list(path, &mut out)?,
         FilesOp::Stat => out.entries.push(entry(path)?),
         FilesOp::Mkdir => fs::create_dir_all(path).map_err(|why| why.to_string())?,
         FilesOp::Move => moved(path, outside_of(path, needed(to)?)?)?,
         FilesOp::Copy => copied(path, outside_of(path, needed(to)?)?)?,
-        FilesOp::Delete => deleted(path)?,
+        FilesOp::Delete => deleted(path, asked.if_rev.clone())?,
         FilesOp::Search => {
             if asked.glob.is_none() && asked.text.is_none() {
                 return Err("say what to look for: glob, text or both".to_owned());
@@ -393,15 +389,20 @@ fn read(path: &Path, base64: bool, out: &mut FilesDone) -> Result<(), String> {
     if path.is_dir() {
         return Err(format!("{} is a folder: list it", path.display()));
     }
-    let mut bytes = fs::read(path).map_err(|why| format!("{}: {why}", path.display()))?;
-    if bytes.len() > MOST_READ {
-        bytes.truncate(MOST_READ);
-        out.truncated = true;
-    }
+    let failing = |why| format!("{}: {why}", path.display());
+    let ((whole, rev), _) = read_at(path, held).map_err(failing)?;
+    let whole = whole.filter(|bytes| bytes.len() <= MOST_READ);
+    (out.truncated, out.rev) = (whole.is_none(), whole.is_some().then_some(rev));
+    let bytes = whole.map_or_else(|| start_of(path), Ok).map_err(failing)?;
     let text = std::str::from_utf8(&bytes).ok().filter(|_| !base64);
     out.base64 = text.is_none();
     out.content = Some(text.map_or_else(|| STANDARD.encode(&bytes), str::to_owned));
     Ok(())
+}
+fn start_of(path: &Path) -> std::io::Result<Vec<u8>> {
+    let mut bytes = vec![0; MOST_READ];
+    fs::File::open(path)?.read_exact(&mut bytes)?;
+    Ok(bytes)
 }
 fn list(path: &Path, out: &mut FilesDone) -> Result<(), String> {
     let mut names: Vec<PathBuf> = fs::read_dir(path)
@@ -431,7 +432,29 @@ fn room_at(to: &Path) -> Result<(), String> {
     }
     to.parent().map_or(Ok(()), orden_base::paths::made)
 }
-fn deleted(path: &Path) -> Result<(), String> {
+fn read_as(rev: Option<String>) -> Was {
+    rev.map_or(Was::Nothing(Nothing::None), |rev| Was::Read { token: Some(rev) })
+}
+fn landed<T>(path: &Path, wrote: &Wrote<T>) -> Result<(), String> {
+    if matches!(wrote, Wrote::Landed(_)) {
+        return Ok(());
+    }
+    let now = read_at(path, held)
+        .map_or_else(|why| why.to_string(), |((_, rev), _)| format!("rev {rev}"));
+    Err(format!(
+        "{} is not what this call has read, so it was left as it is: read it, then send its rev as if_rev. It is now: {now}",
+        path.display()
+    ))
+}
+fn written(path: &Path, bytes: &[u8], rev: Option<String>) -> Result<(), String> {
+    path.parent().map_or(Ok(()), made)?;
+    let shown = path.display().to_string();
+    landed(path, &bytes_over(path, &shown, bytes, Some(&read_as(rev)), held)?)
+}
+fn deleted(path: &Path, rev: Option<String>) -> Result<(), String> {
+    if path.is_file() {
+        return landed(path, &removed_if(path, &read_as(rev), held)?);
+    }
     orden_base::carry::delete(path).map_err(|why| format!("{}: {why}", path.display()))
 }
 fn walk(
@@ -698,6 +721,41 @@ mod tests {
             assert!(refused.is_err_and(|why| why.contains("inside itself")));
             assert!(!inside.exists() && moved_to.exists());
         }
+    }
+    #[test]
+    fn a_file_that_is_there_is_replaced_or_deleted_only_by_one_who_read_what_it_holds() {
+        let (_dir, root) = temp();
+        let path = root.join("plan.txt");
+        let run = |op, words: &str, if_rev: Option<String>| {
+            done(
+                &Files { content: Some(words.into()), if_rev, ..files(op, &path) },
+                &path,
+                None,
+                &[],
+            )
+        };
+        let holds = |words: &str| assert_eq!(fs::read_to_string(&path).expect("there"), words);
+        run(FilesOp::Write, "first", None).expect("a new file");
+        let read = || run(FilesOp::Read, "", None).expect("read").rev;
+        let old = read();
+        orden_base::paths::put(&path, "first and theirs").expect("theirs");
+        for op in [FilesOp::Write, FilesOp::Delete] {
+            for rev in [None, old.clone()] {
+                let why = run(op, "mine", rev).expect_err("not read");
+                assert!(why.contains(&read().expect("a rev")), "{why}");
+                holds("first and theirs");
+            }
+        }
+        run(FilesOp::Append, " and mine", None).expect("added");
+        holds("first and theirs and mine");
+        run(FilesOp::Write, "mine", read()).expect("over what was read");
+        holds("mine");
+        orden_base::paths::put(&path, "a".repeat(MOST_READ + 1)).expect("large");
+        let part = run(FilesOp::Read, "", None).expect("read");
+        assert!(part.truncated && part.rev.is_none());
+        orden_base::paths::put(&path, "small").expect("small");
+        run(FilesOp::Delete, "", read()).expect("deleted");
+        assert!(!path.exists());
     }
     #[test]
     fn a_search_finds_by_name_and_by_words_and_a_watch_what_changed() {

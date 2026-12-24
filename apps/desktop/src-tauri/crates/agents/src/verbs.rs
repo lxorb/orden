@@ -379,6 +379,7 @@ asked! {
         glob: Option<String>,
         text: Option<String>,
         since: Option<u64>,
+        if_rev: Option<String>,
     }
     struct Process {
         op: ProcessOp,
@@ -496,6 +497,7 @@ told! {
         #[serde(skip_serializing_if = "Vec::is_empty")]
         entries: Vec<FileEntry>,
         now: Option<u64>,
+        rev: Option<String>,
     }
     struct FileEntry {
         path: String,

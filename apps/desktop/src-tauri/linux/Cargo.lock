@@ -3729,6 +3729,7 @@ dependencies = [
  "base64 0.22.1",
  "getrandom 0.3.4",
  "orden-base",
+ "orden-notes",
  "orden-placement",
  "orden-web-engine",
  "png 0.18.1",

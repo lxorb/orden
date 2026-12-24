@@ -6,7 +6,7 @@
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
   },
   "files": {
-    "description": "Files and folders anywhere on this computer outside the spaces (inside them use the note tools). Paths absolute or ~/. Asks first unless the reader allowed the folder; delete is for good.",
+    "description": "Files and folders anywhere on this computer outside the spaces (inside them use the note tools). Paths absolute or ~/. Asks first unless the reader allowed the folder; delete is for good. write and delete need `if_rev`, the `rev` read gave, for a file that is there.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -20,7 +20,8 @@
         "base64": { "type": "boolean", "description": "content and read as base64" },
         "glob": { "type": "string", "description": "search: names, e.g. **/*.md" },
         "text": { "type": "string", "description": "search: words inside" },
-        "since": { "type": "integer", "description": "changes: ms, the last answer's now" }
+        "since": { "type": "integer", "description": "changes: ms, the last answer's now" },
+        "if_rev": { "type": "string" }
       },
       "required": ["op", "path"]
     },
@@ -48,7 +49,7 @@
     "annotations": { "destructiveHint": true }
   },
   "http": {
-    "description": "One HTTP request to any site, outside every tab and without the reader's cookies. Answers status, headers and body (text, or base64). save_to writes the body to a file instead, as files writes.",
+    "description": "One HTTP request to any site, outside every tab and without the reader's cookies. Answers status, headers and body (text, or base64). save_to writes the body to a new file instead.",
     "inputSchema": {
       "type": "object",
       "properties": {

@@ -84,12 +84,7 @@ pub fn looked(target: &Path) -> Look {
     looked_as(target, held)
 }
 fn looked_as(target: &Path, identity: Identity) -> Look {
-    let tokened = opened_file(target).and_then(|mut file| {
-        let id = held_by(&file, identity);
-        let modified = clock::of(file.metadata()?.modified().ok());
-        tokened(&mut file, &id).map(|read| (read, modified))
-    });
-    let Ok(((bytes, token), modified)) = tokened else {
+    let Ok(((bytes, token), modified)) = read_at(target, identity) else {
         return unopened(target);
     };
     let token = Some(token);
@@ -108,7 +103,13 @@ fn unopened(target: &Path) -> Look {
 fn held_by(file: &fs::File, identity: Identity) -> Held {
     identity(file).unwrap_or_default()
 }
-type Tokened = (Option<Vec<u8>>, String);
+pub fn read_at(target: &Path, identity: Identity) -> std::io::Result<(Tokened, u64)> {
+    let mut file = opened_file(target)?;
+    let id = held_by(&file, identity);
+    let modified = clock::of(file.metadata()?.modified().ok());
+    tokened(&mut file, &id).map(|read| (read, modified))
+}
+pub type Tokened = (Option<Vec<u8>>, String);
 fn tokened(file: &mut fs::File, Held(id): &Held) -> std::io::Result<Tokened> {
     let size = file.metadata()?.len().min(MOST_NOTE_BYTES + 1);
     let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or_default());

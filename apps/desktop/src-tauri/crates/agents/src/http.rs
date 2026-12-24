@@ -253,7 +253,8 @@ async fn saved(
         file.sync_all().map_err(failing)?;
         drop(file);
         let _held = trees.taken().await.map_err(failed)?;
-        orden_base::carry::replace(&part, path).map_err(failing)?;
+        orden_base::carry::rename_new(&part, path)
+            .map_err(|why| failed(orden_base::paths::cannot("save", path, &why)))?;
         Ok(size)
     }
     .await;
