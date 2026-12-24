@@ -1,5 +1,6 @@
 import { type EditorView, later, typedOver } from '@orden/editor'
-import { sayNotice } from '@orden/contracts'
+import { sayNotice, unawaited } from '@orden/contracts'
+import { account } from '../../accounts/src/api'
 import { busy, message, reloading } from '../../ui-kit/src/api'
 import { views } from '../../panes/src/api'
 import { type NoteDoc, workspace } from '../../workspace/src/api'
@@ -10,6 +11,7 @@ import type { Spoken } from './recorder/words'
 import { spacedIn } from './spot'
 
 let stop: (() => void) | null = null
+let ended = Promise.resolve()
 const stopped = () => new Promise<void>((done) => (stop = done))
 export const dictatingInNote = (): boolean => stop !== null
 export function canDictateInNote(view?: EditorView): boolean {
@@ -18,7 +20,7 @@ export function canDictateInNote(view?: EditorView): boolean {
 export function toggleInNote(): void {
   const note = workspace.active?.note
   if (stop) stop()
-  else if (note) busy.start('Listening', () => listening(note))
+  else if (note) busy.start('Listening', () => (ended = listening(note)))
 }
 async function listening(note: NoteDoc): Promise<void> {
   const over = stopped()
@@ -63,3 +65,8 @@ function placeFor(note: NoteDoc, { keep }: Spoken): (words: string) => void {
     })
 }
 reloading.holds(dictatingInNote)
+account.forgetWithSession((how, user) => {
+  stop?.()
+  if (how !== 'deleted' || !user) return
+  unawaited(Promise.all([import('./recorder/finish'), ended]).then(([{ dropOf }]) => dropOf(user)))
+})

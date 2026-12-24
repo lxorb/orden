@@ -260,9 +260,12 @@ test('a recording is finished only for the account that made it, and goes with t
   expect(sounds()).toEqual(['1'])
   await recorder.start()
   hand(2)
+  shown().lock()
+  await dictating()
+  ear.to?.heard('One.', true)
   await account.signOut('deleted')
   await vi.waitFor(async () => expect(await left('anna')).toEqual([]))
-  expect(recorder.on || recorder.saving).toBe(false)
+  expect(recorder.on || recorder.saving || dictatingInNote()).toBe(false)
   expect(sounds()).toEqual(['1'])
 })
 test('without locks a recording is finished only once nothing was added to it for long', async () => {
