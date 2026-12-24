@@ -1,7 +1,6 @@
 import { boxOfPane, paneAround } from '../../panes/src/api'
 import { isDesktop, keyboardBack } from '../../platform/src/api'
 import type { Panel } from '../../session/src/api'
-import { IN_A_PAGE } from '../../ui-controls/src/api'
 import { agentMarks } from './agent-marks.svelte'
 import { isRegion, type Region, REGIONS, stepRegion } from './regions'
 import { workspace } from './workspace.svelte'
@@ -42,8 +41,7 @@ function regionsOn(): Region[] {
 function regionHere(): Region | null {
   const at = document.activeElement
   const box = at instanceof Element ? at.closest('[data-region],[data-note-head]') : null
-  if (!box) return document.documentElement.hasAttribute(IN_A_PAGE) ? 'editor' : null
-  const name = box.getAttribute('data-region') ?? 'editor'
+  const name = box?.getAttribute('data-region') ?? (box && 'editor')
   return isRegion(name) ? name : null
 }
 function within(name: Region, panel?: Panel): HTMLElement | null {
@@ -73,11 +71,6 @@ function focusRegion(name: Region, panel?: Panel, still = false): boolean {
   stopGoing()
   const entry = entryOf(name, panel)
   if (!entry) return false
-  const page = entry.dataset.webTab
-  if (page !== undefined) {
-    void keyboardBack(page)
-    return true
-  }
   entry.focus({ preventScroll: still })
   return document.activeElement === entry
 }
