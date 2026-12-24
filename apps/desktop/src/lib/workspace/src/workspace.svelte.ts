@@ -2198,8 +2198,8 @@ class Workspace {
   async deleteSpace(id: string, keep = false, ended?: () => void) {
     return (await changes()).deleteSpace(this, id, keep, ended)
   }
-  async dropSpace(root: string) {
-    await (await changes()).dropSpace(this, root)
+  async dropSpace(root: string, since: number) {
+    await (await changes()).dropSpace(this, root, since)
   }
   async loadTree() {
     const root = this.activeSpace?.root

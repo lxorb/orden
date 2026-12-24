@@ -434,7 +434,7 @@ describe('a space signed out of (#2252)', () => {
       leftHere('alice', ['/s/Work'], false)
       const dropped: string[] = []
       const hidden = shown([], dropped)
-      await dropLeft(['/s/Work'])
+      await dropLeft(['/s/Work'], 0)
       expect(dropped).toEqual(['/s/Work'])
       hidden()
       const back = shown(['/s/Work'])
@@ -457,7 +457,10 @@ describe('a space signed out of (#2252)', () => {
       leftHere('alice', [root], false)
       const dropped: string[] = []
       const listed = shown([root], dropped)
-      await dropLeft([root].filter((one) => !unsent.includes(one)))
+      await dropLeft(
+        [root].filter((one) => !unsent.includes(one)),
+        0,
+      )
       expect(dropped).toEqual([])
       expect(ownRoots('bob')).toEqual([])
       expect(ownRoots('alice')).toEqual([root])
