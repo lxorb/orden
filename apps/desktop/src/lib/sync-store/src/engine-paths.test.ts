@@ -5,6 +5,8 @@ import { memoryStorage } from '../../../../test/disk'
 const held = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(held))
 vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ spaces: [] }), { status: 200 })))
+const joined = vi.hoisted(() => ({ free: () => undefined }))
+const leaving = vi.hoisted((): { done: () => void } => ({ done: () => undefined }))
 const FILES = vi.hoisted((): Record<string, string> => ({ parent: '/spaces/Uni/Analysis II/Analysis II.md' }))
 vi.mock('../../launch/src/api', async (original) => ({
   ...(await original<typeof import('../../launch/src/api')>()),
@@ -17,7 +19,8 @@ vi.mock('../../sync-client/src/api', () => ({
     lastSyncedAt: null,
     passing: false,
     start: () => Promise.resolve(),
-    stop: () => Promise.resolve(),
+    stop: () => new Promise<void>((done) => (leaving.done = done)),
+    joinedOf: () => joined,
     passNow: () => Promise.resolve(true),
     remoteIdFor: () => 'uni',
     roleKept: () => 'owner',
@@ -45,5 +48,15 @@ describe('a note id on the second sync engine', () => {
     expect(syncStore()?.pathOf('gone')).toBeNull()
     sync.stop()
     expect(syncStore()?.engineReady).toBe(false)
+    leaving.done()
+  })
+  test('a save is still told what its note is joined to while the engine is leaving', async () => {
+    sync.start()
+    await vi.waitFor(() => expect(sync.engineReady).toBe(true))
+    const note = {} as Parameters<typeof sync.joinedOf>[0]
+    expect(sync.joinedOf(note)).toBe(joined)
+    sync.stop()
+    expect(sync.joinedOf(note)).toBe(joined)
+    leaving.done()
   })
 })

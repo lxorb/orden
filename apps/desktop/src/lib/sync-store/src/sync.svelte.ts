@@ -25,9 +25,11 @@ import type { Light, Status } from './status'
 
 const VERSION = 'orden:sync-version'
 type Runner = (typeof import('../../sync-client/src/api'))['runner']
+let loaded: Runner | null = null
 const theRunner = async (): Promise<Runner> => {
   await startup.turn('rooms')
-  return (await untilLoaded(() => import('../../sync-client/src/api'))).runner
+  loaded = (await untilLoaded(() => import('../../sync-client/src/api'))).runner
+  return loaded
 }
 type FirstEngine = ReturnType<typeof firstEngineFor>
 type By = { first: FirstEngine; engine: null } | { first: null; engine: Runner }
@@ -86,7 +88,7 @@ class Sync {
     return this.engine ?? this.local
   }
   joinedOf(note: Parameters<Runner['joinedOf']>[0]): ReturnType<Runner['joinedOf']> {
-    return this.here?.joinedOf(note) ?? null
+    return loaded?.joinedOf(note) ?? null
   }
   get engineReady(): boolean {
     return this.by !== null
