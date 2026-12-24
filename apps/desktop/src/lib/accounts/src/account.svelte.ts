@@ -353,6 +353,7 @@ class Holder extends SpaceList {
   }
   private forget(how: End) {
     const { accountId: user, holdsSession: here } = this
+    if (!isNative) amend('orden:left-behind', (was) => ((was() ?? user) === user ? (user ?? '') : ''))
     if (how === 'deleted' && user) this.became.change((names) => ({ ...names, [user]: NOBODY }))
     else this.became.reread()
     this.asking.rest()

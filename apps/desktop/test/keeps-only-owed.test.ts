@@ -7,6 +7,7 @@ const { account } = await import('../src/lib/accounts/src/api')
 const { keepOnlyOwed } = await import('../src/lib/held-database/src/api')
 const { openTodoDisk } = await import('../src/lib/tasks-model/src/disk')
 const { openTimeDisk } = await import('../src/lib/time/src/disk')
+const { openSyncStore, put, scan } = await import('../src/lib/sync-client/src/api')
 const { openIndex } = await import('../src/lib/sync-client/src/index-store')
 
 const stamp = '2026-12-24T00:00:00.000Z:device'
@@ -120,4 +121,53 @@ test('who signs in while what an account left goes keeps all that was opened for
   await keepOnlyOwed(() => here)
   open.mockRestore()
   expect(await held()).toMatchObject({ ...all(':dan'), 'orden-index:dan/notes': ['note'] })
+})
+const person = (id: string) => ({ user: { id, email: `${id}@example.org`, name: id, syncVersion: 2 } }) as never
+test('one account straight after another finds no name and no version of the one before, and nobody after them finds more', async () => {
+  vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
+  const kept = (key: string) => JSON.parse(localStorage.getItem(key) ?? 'null') as unknown
+  const keep = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value))
+  await account.arrive('first', person('eve'))
+  for (const path of ['/Here/a.md', '/Left/b.md']) await version(path)
+  keep('orden:recent', ['/Left/b.md', '/Here/a.md'])
+  keep('orden:palette-picks', { 'note:/Left/b.md': [1, 1], 'command:new': [1, 1] })
+  keep('orden:first-screen', { path: '/Left/b.md', words: 'words' })
+  keep('orden:spaces-deleted', [{ root: '/Left' }])
+  keep('orden:space-ids', { who: 'eve', ids: ['s'] })
+  keep('orden:site-icons', [{ site: 'example.org' }])
+  await account.arrive('second', person('fay'))
+  await vi.waitFor(() => expect(kept('orden:left-behind')).toBeNull())
+  const names = ['recent', 'palette-picks', 'first-screen', 'spaces-deleted', 'space-ids', 'site-icons']
+  const now = () => names.map((name) => kept(`orden:${name}`))
+  const lists = [['/Here/a.md'], { 'command:new': [1, 1] }, null, [], null]
+  expect(now()).toEqual([...lists, [{ site: 'example.org' }]])
+  const versions = (await held())['orden/snapshots']
+  expect(versions).toContain('/Here/a.md')
+  expect(versions).not.toContain('/Left/b.md')
+  await account.signOut()
+  await vi.waitFor(() => expect(now()).toEqual([...lists, null]))
+})
+test('the sync store of a sign-out that was cut short goes, unless it holds what was never sent', async () => {
+  const [none, bytes] = [new Uint8Array(), new Uint8Array([1])]
+  const doc = { epoch: 0, client_id: 1, confirmed: none, confirmed_sv: none }
+  const left = {
+    told: put('docs', { ...doc, id: 'd', pending: null, pending_at: null }),
+    typed: put('docs', { ...doc, id: 'd', pending: bytes, pending_at: 1 }),
+    moved: put('outbox', { op_id: 'o', space_id: 's', op: bytes, seen: 0, made_at: 1 }),
+    apart: put('held', { id: 'd', remote: bytes, remote_sv: bytes, device: null, at: 1 }),
+  }
+  const space = put('spaces', { space_id: 's', root: '/Here', cursor: 1, role: 'owner', store: null })
+  for (const [who, row] of Object.entries(left)) {
+    const store = await openSyncStore(who)
+    await store.write([space, row])
+    await store.close()
+  }
+  await keepOnlyOwed(() => 'someone')
+  const stays: string[] = []
+  for (const who of Object.keys(left)) {
+    const store = await openSyncStore(who)
+    if ((await store.read([scan('spaces')]))[0].length) stays.push(who)
+    await store.close()
+  }
+  expect(stays).toEqual(['typed', 'moved', 'apart'])
 })
