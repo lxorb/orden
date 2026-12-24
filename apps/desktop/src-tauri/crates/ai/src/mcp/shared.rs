@@ -43,7 +43,8 @@ pub fn text(tool: &str, args: &Value, result: &Value) -> Option<String> {
         ),
         "write_note" => {
             let saved = result.get("path").and_then(Value::as_str).map_or_else(path, str::to_owned);
-            format!("Saved {saved}.")
+            let rev = field(result, "rev").map_or_else(String::new, |rev| format!("\nrev: {rev}"));
+            format!("Saved {saved}.{rev}")
         }
         _ => return None,
     })
@@ -146,7 +147,7 @@ mod tests {
                 &json!({ "path": "plan.md", "rev": "r2", "edits": 1, "lines": [0] })
             )
             .as_deref(),
-            Some("Saved plan.md.")
+            Some("Saved plan.md.\nrev: r2")
         );
     }
     #[test]
