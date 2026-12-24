@@ -123,7 +123,8 @@ class Store {
       }),
       () => this.me,
     )
-    await engine.load().catch(() => undefined)
+    const stood = keptBlocks(id)
+    await engine.load(stood).catch(() => undefined)
     await heldFiles.read(id)
     const kept = await cache.drafts().catch(() => null)
     if (this.account !== id) return
@@ -139,10 +140,9 @@ class Store {
     const pointed = where && new Pointed(where, ownPointersOf(id), { row, refresh, draw })
     const here: Here = { engine, cache, counts, pointed, drafts }
     this.here = here
-    this.takeBlocks(keptBlocks(id), false)
-    unawaited(this.loadBlocks())
     engine.listen((change) => {
       if (this.here !== here) return
+      if (change.t === 'blocked') this.takeBlocks(change.blocked)
       if (change.t === 'outbox') {
         heldFiles.stand(engine.rows, change.went)
         for (const hear of this.sends) hear()
@@ -155,6 +155,7 @@ class Store {
         if (me && change.kept.some((one) => one.message.mentions.includes(me))) for (const hear of this.namings) hear()
       } else this.drawList()
     })
+    engine.standUnder(stood)
     this.drawList()
     unawaited(engine.flushAll().catch(() => undefined))
     unawaited(import('./voice').then((voice) => voice.finishLeft(id)))
@@ -202,7 +203,6 @@ class Store {
   async reconnected(): Promise<void> {
     const engine = this.here?.engine
     if (!engine) return
-    unawaited(this.loadBlocks())
     await engine.flushAll()
     for (let wait = HEARD_FIRST; this.here?.engine === engine && wait <= HEARD_LAST; wait *= 2) {
       if (await engine.refresh()) return
@@ -236,28 +236,18 @@ class Store {
   hides(who: Who | null): boolean {
     return who !== null && this.hidden.has(who)
   }
-  private takeBlocks(blocked: readonly Who[], recopy = true): void {
-    if (blocked.length === this.blocked.length && blocked.every((who) => this.hidden.has(who))) return
-    this.blocked = [...blocked]
+  private takeBlocks(blocked: readonly Who[]): void {
+    this.blocked = blocked
     this.hidden = new Set(blocked)
     if (this.account) amend(`${BLOCKED}:${this.account}`, () => blocked)
     for (const held of this.views.values()) held.view.seenAgain()
     this.here?.counts.clear()
-    this.drawList()
-    if (recopy) void this.here?.engine.recopy().catch(() => undefined)
-  }
-  private async loadBlocks(): Promise<void> {
-    const { here, blocked } = this
-    const said = await this.on.server.listBlocks().catch(() => null)
-    if (!said || this.here !== here) return
-    if (this.blocked === blocked) this.takeBlocks(said)
-    else await this.loadBlocks()
   }
   private async changeBlock(who: Who, on: boolean, asked: Promise<boolean>): Promise<boolean> {
     const { here } = this
     const done = await asked.catch(() => false)
     const others = this.blocked.filter((one) => one !== who)
-    if (done && this.here === here) this.takeBlocks(on ? [...others, who] : others)
+    if (done && this.here === here) here?.engine.standUnder(on ? [...others, who] : others)
     return done
   }
   async block(who: Who): Promise<boolean> {

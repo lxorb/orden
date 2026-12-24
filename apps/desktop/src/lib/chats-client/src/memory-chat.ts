@@ -15,8 +15,8 @@ import type { EventsPage, Result, StatePage } from '@orden/chats/wire'
 import { keepsRow } from './fold'
 import type { Scheduled } from './shapes'
 
-type Hides = (who: Who) => boolean
-const nobody: Hides = () => false
+type Hides = readonly Who[]
+const nobody: Hides = []
 export class MemoryChat {
   readonly log: Logged[] = []
   readonly scheduled = new Map<string, Scheduled>()
@@ -36,9 +36,9 @@ export class MemoryChat {
   }
   messages(hides: Hides = nobody): ReadonlyMap<string, Message> {
     let state = this.whole
-    if (hides !== nobody) {
+    if (hides.length) {
       state = chatState()
-      for (const event of this.log) if (!hiddenEvent(event, hides)) apply(state, event)
+      for (const event of this.log) if (!hiddenEvent(event, (who) => hides.includes(who))) apply(state, event)
     }
     return new Map([...state.rows].map(([id, { message }]) => [id, message]))
   }
@@ -77,7 +77,8 @@ export class MemoryChat {
     const page = this.log.slice(after, after + this.page.events)
     const upto = page.at(-1)?.seq
     return {
-      events: page.filter((one) => !hiddenEvent(one, hides)),
+      events: page.filter((one) => !hiddenEvent(one, (who) => hides.includes(who))),
+      hides: [...hides],
       more: this.head > after + page.length,
       ...(upto === undefined ? {} : { upto }),
     }
@@ -86,6 +87,6 @@ export class MemoryChat {
     const older = [...this.messages(hides).values()].filter((one) => keepsRow(one) && one.seq < before)
     const messages = older.slice(-this.page.messages).reverse()
     const next = older.length > messages.length ? (messages.at(-1)?.seq ?? null) : null
-    return { messages, meta: this.meta, seq: this.head, next }
+    return { messages, meta: this.meta, seq: this.head, next, hides: [...hides] }
   }
 }

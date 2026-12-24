@@ -540,12 +540,12 @@ export class ChatLog implements DurableObject {
     const events: Logged[] = []
     let upto: number | undefined
     for (const row of this.sql.exec<EventRow>('select * from events where seq > ? order by seq', after)) {
-      if (events.length === limit) return { events, more: true, upto }
+      if (events.length === limit) return { events, more: true, upto, hides: [...hides] }
       const one = loggedOf(row)
       if (!hiddenEvent(one, (who) => hides.has(who))) events.push(one)
       upto = one.seq
     }
-    return { events, more: false, upto }
+    return { events, more: false, upto, hides: [...hides] }
   }
   private messageById(id: string | null): Message | null {
     if (!id) return null
@@ -586,6 +586,7 @@ export class ChatLog implements DurableObject {
       meta: metaOf(this.sql),
       seq: head,
       next: more ? last : null,
+      hides: [...hides],
     }
   }
   private seenWithout(messages: readonly Message[], hides: ReadonlySet<Who>): Message[] {

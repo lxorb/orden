@@ -445,6 +445,7 @@ describe('a stopped engine', () => {
         space: 'space',
         seq: 1,
         readSeq: 0,
+        under: [],
         older: null,
         complete: true,
         row: chatRow(CHAT, { lastSeq: 2 }),
@@ -548,11 +549,8 @@ describe('a chat some of whose events are kept from the reader', () => {
     const account = new Account()
     account.place('user:ana', { kind: 'post', id: 'e1', message: 'm1', body: 'Morning' })
     account.place('user:ben', { kind: 'post', id: 'e2', message: 'm2', body: 'Buy my course' })
-    const remote = account.remote(
-      'user:me',
-      () => true,
-      (who) => who === 'user:ben',
-    )
+    account.blocked = ['user:ben']
+    const remote = account.remote('user:me', () => true)
     let asked = 0
     const counted: Remote = { ...remote, events: (chat, after) => ((asked += 1), remote.events(chat, after)) }
     const engine = new ChatEngine(new MemoryCache(), counted, () => 'user:me')
@@ -575,9 +573,29 @@ describe('a chat some of whose events are kept from the reader', () => {
     await one.engine.refresh()
     await one.engine.sync(CHAT)
     await one.cache.write([{ t: 'draft', draft: { chat: CHAT, text: 'half a thought', at: 5 } }])
-    await one.engine.recopy()
+    account.blocked = ['user:ben']
+    await one.engine.sync(CHAT)
+    expect(one.engine.chats.get(CHAT)?.under).toEqual(['user:ben'])
     expect(await one.cache.drafts()).toEqual([{ chat: CHAT, text: 'half a thought', at: 5 }])
     expect([...(await kept(one)).values()].map((message) => message.body)).toEqual(['Morning'])
+  })
+  test('has all of them once another device takes the block off, though newer ones came live before that was heard', async () => {
+    const account = new Account()
+    const one = await device(account, 'user:me')
+    await one.engine.refresh()
+    const say = (who: Who, message: string) => account.place(who, { kind: 'post', id: message, message, body: message })
+    say('user:ana', 'm1')
+    account.blocked = ['user:ben']
+    await one.engine.sync(CHAT)
+    say('user:ben', 'm2')
+    say('user:ana', 'm3')
+    await one.engine.sync(CHAT)
+    account.blocked = []
+    say('user:ana', 'm4')
+    await one.engine.heard(CHAT, account.log.slice(3))
+    expect([...(await kept(one)).keys()]).toEqual(['m1', 'm3', 'm4'])
+    await one.engine.refresh()
+    await vi.waitFor(async () => expect([...(await kept(one)).keys()]).toEqual(['m1', 'm2', 'm3', 'm4']))
   })
 })
 describe('a message taken back on its way (lxorb/orden-issues#2172)', () => {

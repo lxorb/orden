@@ -1,5 +1,5 @@
-import type { Kept } from '@orden/chats'
-import { chatRowOf, eventOf, messageOf, REFUSALS } from '@orden/chats/wire'
+import type { Kept, Who } from '@orden/chats'
+import { chatRowOf, eventOf, isWho, messageOf, REFUSALS } from '@orden/chats/wire'
 import { oweTogether } from '../../held-database/src/api'
 import { isRecord, isString, invoke, log } from '../../platform/src/api'
 import {
@@ -35,8 +35,9 @@ function marksOf({ message, upto }: Kept) {
   const r = Object.entries(message.reactions).flatMap(([emoji, people]) => people.map((who) => [emoji, who, upto]))
   return { r, v: Object.keys(message.poll?.votes ?? {}).map((who) => [who, upto]) }
 }
-function chatOf(row: Row): CachedChat {
+function chatOf(row: Row, stood: readonly Who[]): CachedChat {
   const older = row.oldest
+  const held = parsed(row.row)
   return {
     id: str(row.id),
     space: str(row.space),
@@ -44,7 +45,8 @@ function chatOf(row: Row): CachedChat {
     readSeq: num(row.read_seq),
     older: typeof older === 'number' ? older : null,
     complete: row.complete === 1,
-    row: chatRowOf(parsed(row.row)),
+    row: chatRowOf(held),
+    under: isRecord(held) && Array.isArray(held.under) ? held.under.filter(isWho) : stood,
   }
 }
 function outboxOf(row: Row): OwedRow | null {
@@ -65,8 +67,8 @@ function outboxOf(row: Row): OwedRow | null {
 function wired(change: CacheChange): Row {
   switch (change.t) {
     case 'chat': {
-      const { older, row, ...chat } = change.chat
-      return { t: 'chat', ...chat, oldest: older, row: row ? JSON.stringify(row) : null }
+      const { older, row, under, ...chat } = change.chat
+      return { t: 'chat', ...chat, oldest: older, row: JSON.stringify({ ...row, under }) }
     }
     case 'message': {
       const { message, upto } = change.kept
@@ -113,7 +115,7 @@ export function nativeCache(account: string): ChatCache {
   }
   const kept = (list: Row[]) => list.flatMap((row) => keptOf(row) ?? [])
   return {
-    chats: async () => (await rows({ t: 'chats' })).map(chatOf),
+    chats: async (stood) => (await rows({ t: 'chats' })).map((row) => chatOf(row, stood)),
     window: async (ask: WindowAsk) => kept(await rows({ t: 'window', ...ask })),
     messages: async (chat, ids) => kept(await rows({ t: 'messages', chat, ids })),
     search: async (ask: SearchAsk) =>

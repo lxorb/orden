@@ -85,6 +85,7 @@ export interface ChatCategory {
 export interface ChatList {
   chats: ChatRow[]
   categories?: ChatCategory[]
+  blocked?: Who[]
 }
 export interface NewChat {
   space: string
@@ -94,12 +95,14 @@ export interface EventsPage {
   events: Logged[]
   more: boolean
   upto?: number
+  hides?: readonly Who[]
 }
 export interface StatePage {
   messages: Message[]
   meta: Meta
   seq: number
   next: number | null
+  hides?: readonly Who[]
 }
 export interface PostEvents {
   events: Event[]
@@ -472,14 +475,17 @@ export function chatListOf(value: unknown): ChatList | null {
     const row = chatRowOf(one)
     if (row) chats.push(row)
   }
-  if (!Array.isArray(value.categories)) return { chats }
+  const blocked = peopleOf('blocked', value.blocked)
+  if (!Array.isArray(value.categories)) return { chats, ...blocked }
   const categories: ChatCategory[] = []
   for (const one of value.categories) {
     const category = chatCategoryOf(one)
     if (category) categories.push(category)
   }
-  return { chats, categories }
+  return { chats, categories, ...blocked }
 }
+const peopleOf = <Name extends string>(name: Name, said: unknown): Partial<Record<Name, Who[]>> =>
+  Array.isArray(said) ? ({ [name]: said.filter(isWho) } as Record<Name, Who[]>) : {}
 export function newChatOf(value: unknown): NewChat | null {
   if (!isRecord(value) || !isLine(value.space, LONGEST_DEVICE)) return null
   const { space, category } = value
@@ -489,13 +495,15 @@ export function newChatOf(value: unknown): NewChat | null {
 export function eventsPageOf(value: unknown): EventsPage | null {
   if (!isRecord(value) || typeof value.more !== 'boolean') return null
   const events = listOf(value.events, MOST_PAGE, loggedOf)
-  return events && { events, more: value.more, ...(isCount(value.upto) ? { upto: value.upto } : {}) }
+  const upto = isCount(value.upto) ? { upto: value.upto } : {}
+  return events && { events, more: value.more, ...upto, ...peopleOf('hides', value.hides) }
 }
 export function statePageOf(value: unknown): StatePage | null {
   if (!isRecord(value) || !isCount(value.seq) || !(value.next === null || isCount(value.next))) return null
   const messages = listOf(value.messages, Number.MAX_SAFE_INTEGER, messageOf)
   const meta = metaOf(value.meta)
-  return messages && meta && { messages, meta, seq: value.seq, next: value.next }
+  const { seq, next } = value
+  return messages && meta && { messages, meta, seq, next, ...peopleOf('hides', value.hides) }
 }
 export function postEventsOf(value: unknown): PostEvents | null {
   if (!isRecord(value)) return null
