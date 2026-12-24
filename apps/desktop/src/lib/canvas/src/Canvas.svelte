@@ -65,11 +65,10 @@
     sidePoint,
     type Box,
     boxOf,
-    edgeEnds,
     edgeMiddle,
-    GRID,
     HANDLES,
     isLineShape,
+    linesOf,
     loneText,
     nodeAt,
     overlaps,
@@ -235,7 +234,7 @@
     const box = pickedBox(store.canvas, drag.ids)
     if (!box) return NO_SNAP
     const others = bystanders(drag.copies ? [] : drag.ids)
-    const snap = snapMove({ ...box, x: box.x + drag.dx, y: box.y + drag.dy }, others, GRID / 2)
+    const snap = snapMove({ ...box, x: box.x + drag.dx, y: box.y + drag.dy }, others)
     return { dx: drag.dx + snap.dx, dy: drag.dy + snap.dy, guides: snap.guides }
   })
   const sizeSnap = $derived.by(() => {
@@ -249,39 +248,30 @@
       height: box.height + (sizing.handle.includes('s') ? sizing.dy : 0),
     }
     if (sizing.aspect) return { dx: sizing.dx, dy: sizing.dy, guides: [] }
-    const snap = snapResize(now, sizing.handle, bystanders(sizing.ids), GRID / 2)
+    const snap = snapResize(now, sizing.handle, bystanders(sizing.ids))
     return { dx: sizing.dx + snap.dx, dy: sizing.dy + snap.dy, guides: snap.guides }
   })
-  const JOINS = new Set(['line', 'arrow', 'elbow'])
+  const cardOf = (id: string | null | undefined) => shown.nodes.find((one) => one.id === id)
   const joining = $derived.by(() => {
-    if (!pulling?.fromNode || !JOINS.has(pulling.tool)) return null
-    const found = hitFor(pulling.to, false)
-    if (!found.node || found.node === pulling.fromNode) return null
-    const node = shown.nodes.find((one) => one.id === found.node)
-    if (!node) return null
-    const from = shown.nodes.find((one) => one.id === pulling.fromNode)
+    if (!pulling?.fromNode || !isLineShape(pulling.tool as Shape)) return null
+    const node = cardOf(hitFor(pulling.to, false).node)
+    if (!node || node.id === pulling.fromNode) return null
+    const from = cardOf(pulling.fromNode)
     const side = facingSide(boxOf(node), { ...pulling.from, width: 0, height: 0 })
     const leaves = from ? sidePoint(boxOf(from), facingSide(boxOf(from), boxOf(node))) : pulling.from
     return { id: node.id, side, at: sidePoint(boxOf(node), side), leaves }
   })
-  const pullSnap = $derived.by(() => {
-    if (!pulling) return NO_SNAP
-    if (joining) return NO_SNAP
-    return snapPoint(pulling.to, store.canvas.nodes.map(boxOf), GRID / 2)
-  })
+  const pullSnap = $derived(pulling && !joining ? snapPoint(pulling.to, store.canvas.nodes.map(boxOf)) : NO_SNAP)
   const pullTo = $derived.by(() => {
     if (!pulling) return null
-    if (joining) return joining.at
-    return { x: pulling.to.x + pullSnap.dx, y: pulling.to.y + pullSnap.dy }
+    return joining?.at ?? { x: pulling.to.x + pullSnap.dx, y: pulling.to.y + pullSnap.dy }
   })
   const rewiredTo = $derived.by(() => {
     if (!rewiring) return null
-    const found = hitFor(rewiring.to, false)
-    const node = found.node ? shown.nodes.find((one) => one.id === found.node) : null
+    const node = cardOf(hitFor(rewiring.to, false).node)
     if (!node) return { at: rewiring.to, onto: null }
-    const other = shown.edges.find((one) => one.id === rewiring.edge)
-    const far = other && (rewiring.end === 'from' ? other.toNode : other.fromNode)
-    const anchor = shown.nodes.find((one) => one.id === far)
+    const edge = shown.edges.find((one) => one.id === rewiring.edge)
+    const anchor = cardOf(rewiring.end === 'from' ? edge?.toNode : edge?.fromNode)
     const side = anchor ? facingSide(boxOf(node), boxOf(anchor)) : 'top'
     return { at: sidePoint(boxOf(node), side), onto: node.id }
   })
@@ -307,60 +297,35 @@
   const roughX = $derived(Math.round(camera.x / QUANTUM))
   const roughY = $derived(Math.round(camera.y / QUANTUM))
   const roughZoom = $derived(Math.round(Math.log2(camera.scale) * 4))
-  const inView = $derived.by(() => {
-    const scale = 2 ** (roughZoom / 4)
-    const across = spanX / scale + 2 * SLACK
-    const down = spanY / scale + 2 * SLACK
-    return {
-      x: roughX * QUANTUM - across / 2,
-      y: roughY * QUANTUM - down / 2,
-      width: across,
-      height: down,
-    }
-  })
+  function seenFrom(x: number, y: number, scale: number, margin: number): Box {
+    const across = spanX / scale + 2 * margin
+    const down = spanY / scale + 2 * margin
+    return { x: x - across / 2, y: y - down / 2, width: across, height: down }
+  }
+  const roughly = (margin: number) => seenFrom(roughX * QUANTUM, roughY * QUANTUM, 2 ** (roughZoom / 4), margin)
+  const inView = $derived(roughly(SLACK))
+  const onPage = $derived(roughly(QUANTUM))
+  const watched = $derived(seenFrom(camera.x, camera.y, camera.scale, 0))
   let playing = $state.raw<ReadonlySet<string>>(new Set())
   function heard(id: string, on: boolean) {
     if (playing.has(id) === on) return
     playing = new Set(on ? [...playing, id] : [...playing].filter((one) => one !== id))
   }
   const cards = $derived(nodes.filter((node) => playing.has(node.id) || overlaps(boxOf(node), inView)))
-  const watched = $derived.by(() => {
-    const across = spanX / camera.scale / 2
-    const down = spanY / camera.scale / 2
-    return { x: camera.x - across, y: camera.y - down, width: across * 2, height: down * 2 }
-  })
   const far = $derived(cards.length > MOST_CARDS || (!placed && !store.framed && shown.nodes.length > MOST_CARDS))
   const wanted = $derived(far ? cards.filter((node) => node.id === store.editing || playing.has(node.id)) : cards)
-  const onPage = $derived.by(() => {
-    const scale = 2 ** (roughZoom / 4)
-    const across = spanX / scale + 2 * QUANTUM
-    const down = spanY / scale + 2 * QUANTUM
-    return {
-      x: roughX * QUANTUM - across / 2,
-      y: roughY * QUANTUM - down / 2,
-      width: across,
-      height: down,
-    }
-  })
   let madeAround = $state.raw<ReadonlySet<string>>(new Set())
+  const waiting = $derived(wanted.filter((node) => !madeAround.has(node.id) && !overlaps(boxOf(node), onPage)))
   const drawnCards = $derived.by(() => {
-    const waiting = wanted.filter((node) => !madeAround.has(node.id) && !overlaps(boxOf(node), onPage))
     if (waiting.length <= MADE_A_FRAME) return wanted
-    const late = new Set(waiting.map((node) => node.id))
-    return wanted.filter((node) => !late.has(node.id))
+    const late = new Set(waiting)
+    return wanted.filter((node) => !late.has(node))
   })
   $effect(() => {
-    const all = wanted
-    const made = madeAround
-    const waiting = all.filter((node) => !made.has(node.id) && !overlaps(boxOf(node), onPage))
     if (waiting.length <= MADE_A_FRAME) return
-    const frame = requestAnimationFrame(() => {
-      const still = new Set(all.map((node) => node.id))
-      madeAround = new Set([
-        ...[...made].filter((id) => still.has(id)),
-        ...waiting.slice(0, MADE_A_FRAME).map((node) => node.id),
-      ])
-    })
+    const made = wanted.filter((node) => madeAround.has(node.id))
+    const next = new Set([...made, ...waiting.slice(0, MADE_A_FRAME)].map((node) => node.id))
+    const frame = requestAnimationFrame(() => (madeAround = next))
     return () => cancelAnimationFrame(frame)
   })
   const drawnEdges = $derived.by(() => {
@@ -384,15 +349,13 @@
   const porting = $derived(!gesture && store.editing === null && tools.which === 'select')
   const ported = $derived.by(() => {
     if (!porting) return null
-    const under = hover.port?.id ?? hover.node
-    const node = under === null ? undefined : shown.nodes.find((one) => one.id === under)
-    if (!node || !roomFor(boxOf(node), camera.scale, PORT)) return null
-    return node.id
+    const node = cardOf(hover.port?.id ?? hover.node)
+    return node && roomFor(boxOf(node), camera.scale, PORT) ? node.id : null
   })
-  const portedBox = $derived(shown.nodes.find((node) => node.id === ported) ?? null)
+  const portedBox = $derived(cardOf(ported))
   const drawing = $derived.by(() => {
     if (gesture?.kind !== 'connect') return null
-    const from = shown.nodes.find((node) => node.id === gesture.id)
+    const from = cardOf(gesture.id)
     if (!from) return null
     return { from: sidePoint(boxOf(from), gesture.side), to: gesture.to, side: gesture.side }
   })
@@ -426,20 +389,20 @@
       size: Math.min(HEAD, away / 3),
     }
   })
-  const edgeHandles = $derived.by(() => {
-    if (gesture) return []
-    const out: { key: string; at: Point }[] = []
-    const byId = new Map(shown.nodes.map((node) => [node.id, node]))
-    for (const edge of shown.edges) {
-      if (!store.isPicked(edge.id)) continue
-      const from = byId.get(edge.fromNode)
-      const to = byId.get(edge.toNode)
-      if (!from || !to) continue
-      const ends = edgeEnds(edge, boxOf(from), boxOf(to))
-      out.push({ key: `${edge.id}:from`, at: ends.from }, { key: `${edge.id}:to`, at: ends.to })
-    }
-    return out
-  })
+  const pickedLines = $derived(
+    linesOf(
+      shown.nodes,
+      shown.edges.filter((edge) => store.isPicked(edge.id)),
+    ),
+  )
+  const edgeHandles = $derived(
+    gesture
+      ? []
+      : pickedLines.flatMap(({ edge, ends }) => [
+          { key: `${edge.id}:from`, at: ends.from },
+          { key: `${edge.id}:to`, at: ends.to },
+        ]),
+  )
   const guides = $derived(
     dragSnap.guides.length ? dragSnap.guides : sizeSnap.guides.length ? sizeSnap.guides : pullSnap.guides,
   )
@@ -793,37 +756,23 @@
   }
   const pickedSpan = $derived.by(() => {
     if (box) return box
-    const edge = shown.edges.find((one) => store.isPicked(one.id))
-    const from = edge && shown.nodes.find((one) => one.id === edge.fromNode)
-    const to = edge && shown.nodes.find((one) => one.id === edge.toNode)
-    if (!edge || !from || !to) return null
-    const at = edgeMiddle(edgeEnds(edge, boxOf(from), boxOf(to)))
-    return { x: at.x, y: at.y, width: 0, height: 0 }
+    const line = pickedLines[0]
+    return line ? { ...edgeMiddle(line.ends), width: 0, height: 0 } : null
   })
   const overPicked = $derived.by(() => {
     const box = pickedSpan
     if (!box || gesture || store.editing !== null || !store.picked.length) return null
     const seen = screenBox(box)
     const middle = (seen.left + seen.right) / 2
-    const above = seen.top
-    const under = seen.bottom
-    const below = above < ROOM
-    return {
-      at: {
-        x: Math.min(Math.max(middle, ROOM), Math.max(ROOM, width - ROOM)),
-        y: below ? under : above,
-      },
-      below,
-    }
+    const below = seen.top < ROOM
+    const x = Math.min(Math.max(middle, ROOM), Math.max(ROOM, width - ROOM))
+    return { at: { x, y: below ? seen.bottom : seen.top }, below }
   })
   function overOf(found: Hit): Over {
     if (found.handle) return found.handle
-    if (found.ink === 'turn') return 'turn'
-    if (found.ink === 'inside') return 'thing'
-    if (found.ink) return found.ink
+    if (found.ink) return found.ink === 'inside' ? 'thing' : found.ink
     if (found.port || found.endpoint) return 'port'
-    if (found.node || found.edge || found.stroke) return 'thing'
-    return null
+    return found.node || found.edge || found.stroke ? 'thing' : null
   }
   const inHand = $derived.by(() => {
     const which = tools.which
@@ -927,7 +876,7 @@
         dimmed={narrowed}
         skip={store.editing}
         view={inView}
-        {camera}
+        scale={camera.scale}
         {originX}
         {originY}
         width={spanX}

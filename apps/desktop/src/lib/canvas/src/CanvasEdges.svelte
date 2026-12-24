@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { CanvasEdge, CanvasNode, Side } from '@orden/markdown/canvas'
-  import { arrowAt, boxOf, edgeEnds, edgeMiddle, edgePath, facingSide, shownColour } from '../../plane/src/api'
+  import { edgeMiddle, edgePath, facingSide, headsOf, linesOf, shownColour } from '../../plane/src/api'
 
   const {
     edges,
@@ -17,7 +17,6 @@
       side: Side
     } | null
   } = $props()
-  const boxes = $derived(new Map(nodes.map((node) => [node.id, node])))
   const drawn = $derived(
     provisional
       ? edgePath({
@@ -33,36 +32,16 @@
   const LABEL = 12
   const SPAN = 80000
   const HALF = SPAN / 2
-  interface Drawn {
-    id: string
-    path: string
-    colour: string | null
-    picked: boolean
-    heads: { x: number; y: number; angle: number }[]
-    label: { x: number; y: number; text: string } | null
-  }
-  const lines = $derived.by((): Drawn[] => {
-    const out: Drawn[] = []
-    for (const edge of edges) {
-      const from = boxes.get(edge.fromNode)
-      const to = boxes.get(edge.toNode)
-      if (!from || !to) continue
-      const ends = edgeEnds(edge, boxOf(from), boxOf(to))
-      const heads = []
-      if (edge.fromEnd === 'arrow') heads.push(arrowAt(ends.from, ends.fromSide))
-      if (edge.toEnd !== 'none') heads.push(arrowAt(ends.to, ends.toSide))
-      const middle = edge.label === undefined ? null : edgeMiddle(ends)
-      out.push({
-        id: edge.id,
-        path: edgePath(ends),
-        colour: shownColour(edge.color),
-        picked: picked.has(edge.id),
-        heads,
-        label: middle && edge.label !== undefined ? { ...middle, text: edge.label } : null,
-      })
-    }
-    return out
-  })
+  const lines = $derived(
+    linesOf(nodes, edges).map(({ edge, ends }) => ({
+      id: edge.id,
+      path: edgePath(ends),
+      colour: shownColour(edge.color),
+      picked: picked.has(edge.id),
+      heads: headsOf(edge, ends),
+      label: edge.label === undefined ? null : { ...edgeMiddle(ends), text: edge.label },
+    })),
+  )
 </script>
 
 <svg class="edges" aria-hidden="true" width={SPAN} height={SPAN} style:left="{-HALF}px" style:top="{-HALF}px">

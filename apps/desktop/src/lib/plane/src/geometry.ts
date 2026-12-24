@@ -63,6 +63,17 @@ export function edgeEnds(edge: CanvasEdge, from: Box, to: Box): EdgeEnds {
   const toSide = edge.toSide ?? facingSide(to, from)
   return { from: sidePoint(from, fromSide), to: sidePoint(to, toSide), fromSide, toSide }
 }
+export function linesOf(
+  nodes: readonly CanvasNode[],
+  edges: readonly CanvasEdge[],
+): { edge: CanvasEdge; ends: EdgeEnds }[] {
+  const byId = new Map(nodes.map((node) => [node.id, node]))
+  return edges.flatMap((edge) => {
+    const from = byId.get(edge.fromNode)
+    const to = byId.get(edge.toNode)
+    return from && to ? [{ edge, ends: edgeEnds(edge, boxOf(from), boxOf(to)) }] : []
+  })
+}
 const LEAN = 0.4
 const LEAST_LEAN = 24
 export function edgeCurve(ends: EdgeEnds): [Point, Point, Point, Point] {
@@ -114,10 +125,14 @@ export function edgePath(ends: EdgeEnds): string {
 function round(value: number): number {
   return Math.round(value * 2) / 2
 }
-export function arrowAt(point: Point, side: Side): { x: number; y: number; angle: number } {
+function arrowAt(point: Point, side: Side) {
   const facing = outward(side)
   return { x: point.x, y: point.y, angle: (Math.atan2(-facing.y, -facing.x) * 180) / Math.PI }
 }
+export const headsOf = (edge: CanvasEdge, ends: EdgeEnds): { x: number; y: number; angle: number }[] => [
+  ...(edge.fromEnd === 'arrow' ? [arrowAt(ends.from, ends.fromSide)] : []),
+  ...(edge.toEnd === 'none' ? [] : [arrowAt(ends.to, ends.toSide)]),
+]
 export function edgeMiddle(ends: EdgeEnds): Point {
   const [from, first, second, to] = edgeCurve(ends)
   return {

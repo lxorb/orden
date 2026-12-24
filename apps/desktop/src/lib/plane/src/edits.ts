@@ -14,12 +14,12 @@ import {
   type Box,
   containing,
   edgeBox,
-  edgeEnds,
   gathered,
   GRID,
   type HandleId,
   isLineShape,
   keptAspect,
+  linesOf,
   overlaps,
   type Point,
   resizedBox,
@@ -94,12 +94,7 @@ export function pickedBox(canvas: Canvas, picked: readonly string[]): Box | null
   ])
 }
 export function planeBox(canvas: Canvas): Box | null {
-  const byId = new Map(canvas.nodes.map((node) => [node.id, node]))
-  const edges = canvas.edges.flatMap((edge) => {
-    const from = byId.get(edge.fromNode)
-    const to = byId.get(edge.toNode)
-    return from && to ? [edgeBox(edgeEnds(edge, boxOf(from), boxOf(to)))] : []
-  })
+  const edges = linesOf(canvas.nodes, canvas.edges).map(({ ends }) => edgeBox(ends))
   return bounds([...canvas.nodes, ...canvas.ink.map(strokeBox), ...edges])
 }
 const INK_STEPS = 10

@@ -59,35 +59,22 @@ export function paintFar(canvas: HTMLCanvasElement, scene: FarScene): void {
     if (!box || !overlaps(box, view)) continue
     const chosen = picked.has(node.id)
     const colour = tint(node.color)
-    context.globalAlpha = dimmed && !chosen ? 0.25 : 1
-    if (node.type === 'group') {
-      if (colour) {
-        context.globalAlpha *= 0.06
-        context.fillStyle = colour
-        context.fillRect(box.x, box.y, box.width, box.height)
-        context.globalAlpha = dimmed && !chosen ? 0.25 : 1
-      }
-    } else {
-      context.fillStyle = surface
-      context.fillRect(box.x, box.y, box.width, box.height)
-      if (colour) {
-        context.globalAlpha *= 0.09
-        context.fillStyle = colour
-        context.fillRect(box.x, box.y, box.width, box.height)
-        context.globalAlpha = dimmed && !chosen ? 0.25 : 1
-      }
-      if (node.type === 'text' && node.text.trim() && box.height * scale >= 8) {
-        context.fillStyle = muted
-        context.globalAlpha *= 0.35
-        const inset = Math.min(box.width, box.height) * 0.15
-        const bar = Math.max(pixel, box.height * 0.12)
-        context.fillRect(box.x + inset, box.y + inset, (box.width - 2 * inset) * 0.7, bar)
-        if (box.height * scale >= 16) {
-          context.fillRect(box.x + inset, box.y + inset + 2 * bar, (box.width - 2 * inset) * 0.45, bar)
-        }
-        context.globalAlpha = dimmed && !chosen ? 0.25 : 1
-      }
+    const shown = dimmed && !chosen ? 0.25 : 1
+    const fill = (style: string, alpha: number, { x, y, width, height }: Box) => {
+      context.globalAlpha = shown * alpha
+      context.fillStyle = style
+      context.fillRect(x, y, width, height)
     }
+    if (node.type !== 'group') fill(surface, 1, box)
+    if (colour) fill(colour, node.type === 'group' ? 0.06 : 0.09, box)
+    if (node.type === 'text' && node.text.trim() && box.height * scale >= 8) {
+      const inset = Math.min(box.width, box.height) * 0.15
+      const [x, y, width] = [box.x + inset, box.y + inset, box.width - 2 * inset]
+      const height = Math.max(pixel, box.height * 0.12)
+      fill(muted, 0.35, { x, y, width: width * 0.7, height })
+      if (box.height * scale >= 16) fill(muted, 0.35, { x, y: y + 2 * height, width: width * 0.45, height })
+    }
+    context.globalAlpha = shown
     context.strokeStyle = chosen ? accent : (colour ?? line)
     context.lineWidth = (chosen ? 2 : 1) * pixel
     context.strokeRect(box.x, box.y, box.width, box.height)

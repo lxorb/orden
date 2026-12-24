@@ -17,14 +17,14 @@ import {
 import { type Canvas, type CanvasNode, DEFAULT_INK, type TextAlign } from '@orden/markdown/canvas'
 import { planeBox, shownSize } from './edits'
 import {
-  arrowAt,
   type Box,
   boxOf,
-  edgeEnds,
   edgeMiddle,
   edgePath,
   grown,
+  headsOf,
   isLineShape,
+  linesOf,
   shapeLine,
   shapePath,
 } from './geometry'
@@ -240,18 +240,10 @@ function saidBy(node: CanvasNode): string {
   }
 }
 function drawnEdges(canvas: Canvas, palette: Palette): string {
-  const byId = new Map(canvas.nodes.map((node) => [node.id, node]))
   const out: string[] = []
-  for (const edge of canvas.edges) {
-    const from = byId.get(edge.fromNode)
-    const to = byId.get(edge.toNode)
-    if (!from || !to) continue
+  for (const { edge, ends } of linesOf(canvas.nodes, canvas.edges)) {
     const colour = colourOf(edge, palette, palette.muted ?? '#8a9099')
-    const ends = edgeEnds(edge, boxOf(from), boxOf(to))
-    const heads = [
-      ...(edge.fromEnd === 'arrow' ? [arrowAt(ends.from, ends.fromSide)] : []),
-      ...(edge.toEnd === 'none' ? [] : [arrowAt(ends.to, ends.toSide)]),
-    ].map(
+    const heads = headsOf(edge, ends).map(
       ({ x, y, angle }) =>
         `<path d="M 0 0 L -9 -4.5 L -9 4.5 Z" fill="${colour}" transform="translate(${x} ${y}) rotate(${angle})"/>`,
     )
