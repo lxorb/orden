@@ -1,4 +1,5 @@
 import { protection } from '../../protect/src/api'
+import { canWriteAt } from '../../sharing/src/api'
 import { SvelteMap } from 'svelte/reactivity'
 import type { EditorView } from '@orden/editor'
 import { taskAt } from '@orden/markdown/tasks'
@@ -32,7 +33,9 @@ class Search {
   loose = $state.raw<Hit[]>([])
   running = $state(false)
   ended = $state<Ended>('whole')
-  replacing = $state(false)
+  private opened = $state(false)
+  readonly writable = $derived(canWriteAt(workspace.activeSpace?.root ?? ''))
+  readonly replacing = $derived(this.opened && this.writable)
   replacement = $state('')
   archived = $state(false)
   private readonly skipped = new SvelteMap<string, string>()
@@ -103,13 +106,13 @@ class Search {
   toggleReplace() {
     if (this.replacing) this.closeReplace()
     else {
-      this.replacing = true
+      this.opened = true
       void this.run()
     }
   }
   closeReplace() {
-    if (!this.replacing) return
-    this.replacing = false
+    if (!this.opened) return
+    this.opened = false
     this.skipped.clear()
     void this.run()
   }
