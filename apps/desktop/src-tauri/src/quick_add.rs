@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager as _, Webview, WebviewUrl, WebviewWindowBuilder};
 
-const LABEL: &str = "orden-quick-add";
+pub(crate) const LABEL: &str = "orden-quick-add";
 const WIDTH: f64 = 600.0;
 const HEIGHT: f64 = 150.0;
 const PROBE_KEY: &str = "ORDEN_QUICK_ADD_KEY";
