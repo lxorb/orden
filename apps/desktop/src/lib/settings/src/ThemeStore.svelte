@@ -80,7 +80,7 @@
           <p class="title">{store.chosen.name}</p>
         {:else}
           <input
-            class="find"
+            class="orden-field is-filled"
             bind:value={store.query}
             placeholder="Search themes"
             spellcheck="false"
@@ -261,20 +261,6 @@
     padding: var(--space-3) var(--space-4);
     border-bottom: 1px solid var(--line);
     background: var(--bg);
-  }
-  .find {
-    flex: 1;
-    min-width: 0;
-    padding: 7px 11px;
-    border: 1px solid transparent;
-    border-radius: var(--radius-md);
-    background: var(--surface-2);
-    color: var(--text-strong);
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    transition:
-      border-color var(--dur-fast) var(--ease-out),
-      box-shadow var(--dur-fast) var(--ease-out);
   }
   .sort {
     flex: none;
