@@ -330,10 +330,11 @@ def onto_strip(page: Page, hand: Hand) -> bool:
 def row_split(page: Page, hand: Hand) -> bool:
     note(page)
     return pane_split(page, hand, middle(page, row("Alpha.md")))
+KEPT_FIRST = f"{WS}.bookmarks.list.map((one) => one.path).join() === 'Gamma.md,Alpha.md,Beta.md'"
 def row_kept(page: Page, hand: Hand) -> bool:
     essentials(page)
-    hand.drag(middle(page, row("Gamma.md")), middle(page, ".tiles .tile"))
-    return came(page, f"{WS}.bookmarks.list.length === 3")
+    hand.drag(middle(page, row("Gamma.md")), middle(page, ".tiles .tile", 0.2))
+    return came(page, KEPT_FIRST)
 def tiles(page: Page, hand: Hand) -> bool:
     essentials(page)
     x, y = middle(page, ".tiles .tile[data-at='1']")
@@ -349,8 +350,8 @@ def tab_split(page: Page, hand: Hand) -> bool:
 def tab_kept(page: Page, hand: Hand) -> bool:
     essentials(page)
     note(page, "Gamma")
-    hand.drag(middle(page, "[data-strip] [data-tab]", 0.4, 0.5, page.locator("[data-strip] [data-tab]").count() - 1), middle(page, ".tiles .tile"))
-    return came(page, f"{WS}.bookmarks.list.some((one) => one.path === 'Gamma.md')")
+    hand.drag(middle(page, "[data-strip] [data-tab]", 0.4, 0.5, page.locator("[data-strip] [data-tab]").count() - 1), middle(page, ".tiles .tile", 0.2))
+    return came(page, KEPT_FIRST)
 def todos(page: Page, hand: Hand) -> bool:
     page.evaluate("localStorage.setItem('orden:todos-shown', JSON.stringify({ sort: 'manual' }))")
     page.evaluate(TODOS, ["One", "Two", "Three"])

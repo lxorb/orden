@@ -68,6 +68,7 @@ def harmless(error: Any, origin: str | None = None) -> bool:
 MOD = "Meta" if sys.platform == "darwin" else "Control"
 WORKER_PATIENCE = 90
 BUILD_PATIENCE = 600
+ROLLED_OUT = "update sync_rollout set value = 'new' where key = 'mode'; pragma wal_checkpoint(truncate);"
 STALE_BUILD = 6 * 60 * 60
 TEARDOWN = 90
 NEEDS = {
@@ -696,8 +697,10 @@ class Drive:
         dev: bool = False,
         known: Mapping[str, str] | None = None,
         chats: bool = False,
+        warm: bool = True,
     ) -> None:
         self.name = Path(file).stem
+        self.warm = warm
         self.chats = chats
         self.dev = dev
         self.dev_port = free_port() if dev else 0
@@ -781,7 +784,7 @@ class Drive:
         return answering(play.chromium.launch(**options))
     def context(self, browser: Any, **options: Any) -> Any:
         alike = (browser, json.dumps(options, sort_keys=True, default=repr))
-        if self.idle[alike]:
+        if self.warm and self.idle[alike]:
             return self.emptied(self.idle[alike].pop())
         context = browser.new_context(**options)
         if self.chats:
@@ -789,7 +792,7 @@ class Drive:
         tells_its_changes(context)
         ends = context.close
         def close(**why: Any) -> None:
-            if context.changed or browser.browser_type.name != "chromium":
+            if not self.warm or context.changed or browser.browser_type.name != "chromium":
                 ends(**why)
                 return
             for page in context.pages:
@@ -1157,8 +1160,8 @@ class Worker:
         self.log.write_bytes(b"")
         shutil.copytree(ready, self.state, dirs_exist_ok=True)
     def migrated(self) -> Path:
-        said = hashlib.sha256()
-        for one in sorted((SERVICE / "migrations").iterdir()):
+        said = hashlib.sha256(ROLLED_OUT.encode())
+        for one in [SERVICE / "package.json", *sorted((SERVICE / "migrations").iterdir())]:
             said.update(one.name.encode() + b"\0" + one.read_bytes() + b"\0")
         ready = Path(tempfile.gettempdir()) / f"orden-migrated-{said.hexdigest()[:16]}"
         if ready.exists():
@@ -1170,7 +1173,7 @@ class Worker:
             if done.returncode != 0:
                 raise SystemExit(f"the migrations failed:\n{done.stdout}\n{done.stderr}")
             with contextlib.closing(sqlite3.connect(held_in(fresh))) as database:
-                database.executescript("update sync_rollout set value = 'new' where key = 'mode'; pragma wal_checkpoint(truncate);")
+                database.executescript(ROLLED_OUT)
             with contextlib.suppress(OSError):
                 fresh.rename(ready)
         finally:

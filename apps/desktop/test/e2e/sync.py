@@ -5,7 +5,7 @@ from online_kit import AWAKE, Online
 
 from harness import Drive
 
-DRIVE = Drive(__file__, served=False)
+DRIVE = Drive(__file__, served=False, warm=False)
 BUDGET = 1500
 WORKER = Online(DRIVE)
 COPY = "(from another device"
