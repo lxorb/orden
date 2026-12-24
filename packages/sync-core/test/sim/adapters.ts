@@ -15,6 +15,7 @@ export interface View {
   entries: EntryView[]
   texts: Record<string, string>
   away?: string[]
+  heard?: number
 }
 export interface AccountView extends View {
   versions: string[]
@@ -22,6 +23,7 @@ export interface AccountView extends View {
   gone?: string[]
 }
 export interface AccountAdapter {
+  heldAt?(id: string, seq: number): string
   handle(device: string, route: Route, body: Uint8Array): Promise<Uint8Array>
   view(): Promise<AccountView>
   hiddenFrom?(device: string, id: string): boolean

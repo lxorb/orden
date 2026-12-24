@@ -293,7 +293,8 @@ class Run {
       case 'act': {
         if (!device?.running) break
         const before = await this.markersOf(device)
-        const { entries: shownBefore, texts } = await device.view()
+        const { entries: shownBefore, texts, away = [], heard = 0 } = await device.view()
+        const listed = Object.fromEntries(away.map((id) => [id, this.account.heldAt?.(id, heard) ?? '']))
         const idsBefore = new Set(shownBefore.map((entry) => entry.id))
         const back = step.action.t === 'restore' ? device.binnedWith(step.action.id) : []
         await device.act(step.action)
@@ -307,7 +308,7 @@ class Run {
           this.book.made.add(id)
           if (!this.book.named.has(id)) this.book.named.set(id, name)
         }
-        this.noteTree(step.device, step.action, shownBefore, shownAfter, texts, back)
+        this.noteTree(step.device, step.action, shownBefore, shownAfter, { ...texts, ...listed }, back)
         break
       }
       case 'answer': {
