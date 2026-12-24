@@ -1,6 +1,7 @@
 import { toBase64 } from './bytes'
 import { UNKNOWN_TYPE } from './mime'
-import { answer, frameWord, handsOut, method, type OrdenSystem } from './mobile-bridge'
+import { log } from './log'
+import { answer, handsOut, method, NoWord, type OrdenSystem, wordNow } from './mobile-bridge'
 import { isMobile } from './tauri'
 
 let turn: Promise<unknown> = Promise.resolve()
@@ -12,37 +13,24 @@ export function handOut(name: string, blob: Blob): Promise<boolean | null> {
   return mine
 }
 async function bridged(out: OrdenSystem['handOut'], name: string, blob: Blob): Promise<boolean> {
-  const said = await frameWord()
-  if (!said) return false
+  const word = await wordNow()
   const base64 = toBase64(new Uint8Array(await blob.arrayBuffer()))
-  return new Promise((done) => {
-    const settle = (saved: boolean) => {
-      answer('__ordenHandedOut', undefined)
-      done(saved)
-    }
-    answer('__ordenHandedOut', (saved: unknown) => settle(saved === true))
-    if (!asks(() => out(said, name, blob.type || UNKNOWN_TYPE, base64))) settle(false)
-  })
+  const saved = new Promise<unknown>((done) => answer('__ordenHandedOut', done))
+  taken(out(word, name, blob.type || UNKNOWN_TYPE, base64))
+  return (await saved) === true
+}
+function taken(took: boolean): void {
+  if (!took) throw new NoWord()
 }
 interface Paper {
   width: number
   height: number
   landscape: boolean
 }
-export async function printOut(page: string | Blob, paper?: Paper): Promise<boolean> {
+export async function printOut(page: string | Blob, paper?: Paper): Promise<void> {
   const out = method('printOut')
-  if (!out) return false
-  const said = await frameWord()
-  if (!said) return false
   const html = typeof page === 'string' ? page : await page.text()
-  return asks(() => out(said, html, paper ? JSON.stringify(paper) : ''))
-}
-function asks(ask: () => boolean): boolean {
-  try {
-    return ask()
-  } catch {
-    return false
-  }
+  taken(out?.(await wordNow(), html, paper ? JSON.stringify(paper) : '') === true)
 }
 async function shared(name: string, blob: Blob): Promise<boolean | null> {
   if (typeof navigator === 'undefined' || typeof navigator.canShare !== 'function') return null
@@ -64,7 +52,7 @@ function caught(event: MouseEvent) {
   void fetch(link.href)
     .then((answered) => answered.blob())
     .then((blob) => handOut(name, blob))
-    .catch(() => undefined)
+    .catch((error: unknown) => log('warn', `${name} could not be handed to the phone: ${String(error)}`))
 }
 let catching = false
 export function catchDownloads(): void {

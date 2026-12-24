@@ -79,7 +79,10 @@ export async function giveOut(name: string, handed: Handed, from: Origin, key: s
     linked(name, blob, from)
     return name
   }
-  const given = await handOut(name, blob)
+  const given = await handOut(name, blob).catch(() => {
+    said.say('That did not work')
+    return false
+  })
   if (given === false) return null
   if (given === null) linked(name, blob, from)
   return name
