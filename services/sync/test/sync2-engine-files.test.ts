@@ -716,7 +716,7 @@ describe('a file in a space this account may only read', () => {
     await at.rooms.settle()
     expect(bytesAt(here, 'photo.png')).toEqual(picture(3))
   })
-  test('made by another program, stays on this disk as it is and is not asked about again', async () => {
+  test('made by another program, stays on this disk as it is and is not sent before the right is back', async () => {
     const owner = await device('laptop', { 'a.md': 'one\n' })
     const here = await reader()
     await passed(owner, here)
@@ -725,6 +725,7 @@ describe('a file in a space this account may only read', () => {
     await here.engine.created(`${here.root}/mine.png`, false)
     await here.disk.typed(`${here.root}/mine.md`, 'my words\n')
     await here.engine.created(`${here.root}/mine.md`, false)
+    const asked = vi.spyOn(here.engine.core.world.account, 'ask')
     for (let round = 0; round < 3; round += 1) {
       expect((await here.engine.pass(at.space))?.finished).toBe(true)
       await at.rooms.settle()
@@ -732,8 +733,9 @@ describe('a file in a space this account may only read', () => {
     expect(taken).toEqual([])
     expect(bytesAt(here, 'mine.png')).toEqual(picture(9))
     expect(here.disk.files.get(`${here.root}/mine.md`)).toBe('my words\n')
-    const theirs = here.engine.core.spaces.get(at.space)
-    expect(theirs?.outbox).toEqual([])
-    expect([...(theirs?.entries.values() ?? [])].map((entry) => entry.name)).toEqual(['a.md'])
+    expect(asked.mock.calls.filter(([route]) => route === 'ops')).toEqual([])
+    expect(here.engine.waiting(at.space)).toBe(false)
+    await passed(owner)
+    expect([...owner.disk.files.keys(), ...owner.disk.bytes.keys()]).toEqual([`${owner.root}/a.md`])
   })
 })
