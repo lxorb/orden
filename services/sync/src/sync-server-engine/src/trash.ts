@@ -196,7 +196,6 @@ async function purgeNote(env: Env, note: Pick<Note, 'id' | 'space_id'>, who: str
     env.DB.prepare("update notes set size = 0, hash = '', paper = null, deleted_at = null where id = ?").bind(note.id),
     ...noteUnused(env, note.space_id, used, at),
     leftover(`rooms/${note.id}`),
-    env.DB.prepare('update chats set ended_at = ? where file_id = ? and ended_at is null').bind(at, note.id),
     ...['form_answers', 'blog_paths', ...TOLD].map((table) =>
       env.DB.prepare(`delete from ${table} where note_id = ?`).bind(note.id),
     ),
