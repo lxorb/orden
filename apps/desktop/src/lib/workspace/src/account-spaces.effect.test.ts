@@ -43,7 +43,7 @@ test('the next account sees nothing of the spaces, the files and the open and cl
   account.user = as('alice')
   flushSync()
   await workspace.loadSpaces()
-  await workspace.selectSpace(workspace.spaces[0]?.id ?? '')
+  await workspace.showSpace(workspace.spaces[0]?.id ?? '')
   for (const name of ['night', 'day']) await workspace.open(`${ALICE.path}/${name}.md`)
   workspace.close(workspace.tabs.find((one) => one.path?.endsWith('night.md'))?.id ?? '')
   expect(workspace.tabs.map((one) => one.path)).toEqual([`${ALICE.path}/day.md`])

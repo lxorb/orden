@@ -33,7 +33,7 @@ async function landSpace(plan: SpacePlan, told: Arriving): Promise<Space | null>
   const space = held ?? (await workspace.addSpace(plan.name))
   if (!space) throw new Error(UNWRITABLE)
   if (!held) told.made.push(space)
-  if (workspace.activeSpaceId !== space.id) await workspace.selectSpace(space.id)
+  if (workspace.activeSpaceId !== space.id) await workspace.showSpace(space.id)
   const root = space.root
   const files = held ? await unseen(root, plan.files) : plan.files
   const into = { root, folder: '' }

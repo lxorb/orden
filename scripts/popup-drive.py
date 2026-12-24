@@ -197,7 +197,7 @@ if (run("orden.workspace.spaces.length") or 0) < 2:
     run("orden.workspace.addSpace('Second space')")
     time.sleep(1.5)
     if run(ACTIVE) != first:
-        run(f"(async () => {{ const one = orden.workspace.spaces.find((s) => s.name === {json.dumps(first)}); if (one) await orden.workspace.selectSpace(one.id) }})()")
+        run(f"(async () => {{ const one = orden.workspace.spaces.find((s) => s.name === {json.dumps(first)}); if (one) await orden.workspace.showSpace(one.id) }})()")
         time.sleep(1.5)
 other = run(f"orden.workspace.spaces.map((s) => s.name).find((name) => name !== {json.dumps(first)})")
 print(f"{DESK}: spaces {first!r} and {other!r}, the page's ratio {ratio()}")

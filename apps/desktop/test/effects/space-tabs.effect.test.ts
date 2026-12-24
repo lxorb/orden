@@ -168,13 +168,11 @@ describe('every space', () => {
     const fronts = () => workspace.panes.all.map((one) => workspace.showing(one.id)?.name ?? null)
     expect(fronts()).toEqual(['Plan.md', 'Notes.md'])
     expect(workspace.panes.focusedId).toBe(left.id)
-    for (const way of ['showSpace', 'selectSpace'] as const) {
-      await workspace[way]('home')
-      await workspace.openEntry(FOOD)
-      await workspace[way]('work')
-      expect(fronts(), way).toEqual(['Plan.md', 'Notes.md'])
-      expect(workspace.panes.focusedId, way).toBe(left.id)
-    }
+    await workspace.showSpace('home')
+    await workspace.openEntry(FOOD)
+    await workspace.showSpace('work')
+    expect(fronts()).toEqual(['Plan.md', 'Notes.md'])
+    expect(workspace.panes.focusedId).toBe(left.id)
     workspace.deselect(right.id)
     await workspace.showSpace('home')
     await workspace.showSpace('work')

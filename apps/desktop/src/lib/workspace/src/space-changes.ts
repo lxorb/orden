@@ -15,7 +15,7 @@ import {
 import { spaceDeleted } from './space-deleted'
 import { forgetHome, homeOf, leftByAnother, leftGone, leftMoved } from '../../left-spaces/src/api'
 import type { Space } from './workspace.svelte'
-import { firstShown, type HoldsSpaces, sameName, selectSpace, tabSets } from './spaces'
+import { firstShown, type HoldsSpaces, sameName, showSpace, tabSets } from './spaces'
 import { services } from './services'
 
 function refused(error: unknown): null {
@@ -33,7 +33,7 @@ export async function adoptSpace(ws: HoldsSpaces, name: string, fresh = false, h
     const shown = !sameName(created.name, asked) && (await heldByAnother(asked)) ? asked : created.name
     const space = listedAt(ws, shown, created.path)
     windows.say('spaces-again')
-    if (!ws.activeSpaceId) await selectSpace(ws, space.id)
+    if (!ws.activeSpaceId) await showSpace(ws, space.id)
   }
   return created.path
 }
@@ -68,7 +68,7 @@ export async function addSpace(ws: HoldsSpaces, name: string) {
   forgetHome(created.path)
   const space = listedAt(ws, created.name, created.path)
   windows.say('spaces-again')
-  await selectSpace(ws, space.id)
+  await showSpace(ws, space.id)
   return space
 }
 export async function renameSpace(ws: HoldsSpaces, id: string, name: string) {
@@ -157,7 +157,7 @@ async function spaceGone(ws: HoldsSpaces, space: Space, back?: string, ended?: (
   if (ws.activeSpaceId === id) {
     ws.activeSpaceId = firstShown(ws)
     ws.tree = null
-    if (ws.activeSpaceId) await selectSpace(ws, ws.activeSpaceId)
+    if (ws.activeSpaceId) await showSpace(ws, ws.activeSpaceId)
   }
   await fetched?.gone(id, ended)
 }
