@@ -16,6 +16,12 @@ const AGENTS: readonly (readonly [RegExp, string])[] = [
   [/Mac OS X|Macintosh/i, 'Mac'],
   [/Linux/i, 'Linux'],
 ]
+export function browserEngine(agent: string): 'gecko' | 'chromium' | 'webkit' | 'other' {
+  if (agent.includes('Firefox/')) return 'gecko'
+  if (/Chrom(e|ium)\//.test(agent)) return 'chromium'
+  if (agent.includes('Safari/')) return 'webkit'
+  return 'other'
+}
 export function systemName(): string | undefined {
   if (platform() !== 'ios') return SYSTEMS[platform()]
   return Math.min(screen.width, screen.height) > 500 ? 'iPad' : 'iPhone'

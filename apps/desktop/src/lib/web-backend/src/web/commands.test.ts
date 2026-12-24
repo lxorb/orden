@@ -144,7 +144,10 @@ describe('a note', () => {
   test('has the browser asked to keep it with the first one a person writes, and not for one that arrived', async () => {
     const browser = navigator
     const persist = vi.fn(() => Promise.resolve(false))
-    vi.stubGlobal('navigator', { storage: { persist, persisted: () => Promise.resolve(false) } })
+    vi.stubGlobal('navigator', {
+      userAgent: 'Chrome/143.0.0.0 Safari/537.36',
+      storage: { persist, persisted: () => Promise.resolve(false) },
+    })
     await write('/Notes/Theirs.md', 'x', { arrived: true })
     expect(persist).not.toHaveBeenCalled()
     await write('/Notes/Mine.md', 'x')
