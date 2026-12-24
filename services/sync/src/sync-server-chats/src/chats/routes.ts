@@ -1,8 +1,10 @@
 import { CHAT_EXTENSION, type Event, type Message, matches, parseSearch, type Who } from '@orden/chats'
 import { LONGEST_SEARCH } from '@orden/chats/limits'
+import { folded } from '@orden/chats/search'
 import { messageOf, newChatOf, postEventsOf } from '@orden/chats/wire'
 import { type Context, Hono } from 'hono'
 import {
+  A_DAY,
   askHub,
   guestIsIn,
   isHash,
@@ -35,6 +37,7 @@ import {
 } from '../../../sync-server-engine/src/api'
 import { askChat, asking, CHAT_AWAY, chatsMoved, NO_SUCH_CHAT, NOT_THAT } from './ask'
 import { categoriesFor, changeCategory, dropCategory, fileChat, makeCategory, writable } from './categories'
+import type { Candidates } from './log'
 import { turnChats } from './turned'
 import { INVALID, RATE } from './placing'
 import { askingOf, blockedBy, hubIdOf, peopleIn, reachChat, type Reached } from './reach'
@@ -394,29 +397,38 @@ export async function searched(
   if (said.length > LONGEST_SEARCH) return []
   const asked = parseSearch(said, query('today') ?? dayOf(Date.now()))
   const me = personOf(who)
-  const words = [...asked.words, ...asked.phrases]
+  const wanted = {
+    words: [...asked.words, ...asked.phrases],
+    pinned: asked.has.includes('pin'),
+    mentions: asked.mentions.length > 0,
+    replies: asked.isReply,
+    since: asked.since === undefined ? 0 : Date.parse(asked.since) - A_DAY,
+    until: asked.until === undefined ? Number.MAX_SAFE_INTEGER : Date.parse(asked.until) + A_DAY,
+  }
+  const from = new Set(asked.from.map(folded))
+  const inChats = new Set(asked.in.map(folded))
   const found = await Promise.all(
     picked.map(async (reached) => {
       const id = reached.chat
-      const answer = await askChat(env, id, 'search', asking(reached), {
-        body: JSON.stringify({ words }),
-      })
-      if (!answer?.ok) return []
-      const sent = (await answer.json<{ messages?: unknown }>()).messages
-      const messages = Array.isArray(sent) ? sent.flatMap((one) => messageOf(one) ?? []) : []
+      const chat = await chatName(env, id)
+      if (inChats.size && !inChats.has(folded(chat))) return []
       const names = new Map((await membersOf(env, id)).map((one) => [one.who, one.name ?? '']))
-      const name = await chatName(env, id)
-      return messages
-        .filter((message) =>
-          matches(asked, {
-            message,
-            chat: name,
-            me,
-            namesOf: (person) => [names.get(person) ?? ''].filter(Boolean),
-            dayOf,
-          }),
-        )
-        .map((message) => ({ chat: id, message }))
+      const namesOf = (person: Who) => [names.get(person) ?? ''].filter(Boolean)
+      const named = [...names].filter(([, name]) => from.has(folded(name))).map(([person]) => person)
+      const authors = from.size ? [...named, ...(from.has('me') ? [me] : [])] : null
+      const hits: { chat: string; message: Message }[] = []
+      let before: number | undefined = Number.MAX_SAFE_INTEGER
+      while (before !== undefined && hits.length < MOST_HITS) {
+        const body = JSON.stringify({ ...wanted, authors, before } satisfies Candidates)
+        const answer: Response | null = await askChat(env, id, 'search', asking(reached), { body })
+        if (!answer?.ok) break
+        const { messages, next } = await answer.json<{ messages: unknown[]; next?: number }>()
+        for (const message of messages.flatMap((one) => messageOf(one) ?? [])) {
+          if (matches(asked, { message, chat, me, namesOf, dayOf })) hits.push({ chat: id, message })
+        }
+        before = next
+      }
+      return hits
     }),
   )
   return found
