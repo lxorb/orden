@@ -69,7 +69,7 @@ test('of an account that is not here only what it has not been told stays, and o
   for (const owner of [null, 'ann', 'ben']) await fills(owner)
   const PATHS = ['/Here/a.md', '/Gone/b.md', '/Binned/c.md', '/.orden/Scratchpad.md']
   for (const path of PATHS) {
-    await invoke('write_note', { path, content: '# Heading' })
+    await invoke('write_note', { path, fresh: path, content: '# Heading' })
     await version(path)
   }
   for (const root of ['/Here', '/Gone', '/Binned']) await invoke('scan_links', { root })
