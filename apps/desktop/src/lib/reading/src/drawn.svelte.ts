@@ -1,5 +1,6 @@
-import { portOf } from '@orden/contracts'
+import { portOf, untilLoaded } from '@orden/contracts'
 import type { FileDrawing } from '@orden/editor'
+import { door } from '@orden/markdown/door'
 import { decodeTarget } from '@orden/markdown/links'
 import { links } from '../../link-index/src/api'
 import { forReader, joinPath, nameOf, readText, samePath } from '../../platform/src/api'
@@ -13,6 +14,7 @@ const FALLBACK_WIDTH = 640
 const MOST_PIXELS = 4 * 1024 * 1024
 const DRAWN = 'embed-drawn'
 const SHEET = 'embed-sheet'
+const pdfPart = door(() => untilLoaded(() => import('../../pdf/src/api')))
 const current = new WeakMap<HTMLElement, symbol>()
 export function drawFile(card: HTMLElement, file: Drawn): () => void {
   let near = false
@@ -54,7 +56,7 @@ function following(file: Drawn, changed: () => void): () => void {
   }
   let stop: (() => void) | null = null
   let stopped = false
-  void import('../../pdf/src/api').then(({ paperEdition }) => {
+  void pdfPart().then(({ paperEdition }) => {
     if (stopped) return
     const edition = () => paperEdition({ file: file.path, note: null, root: file.root })
     const first = edition()
