@@ -6,26 +6,22 @@ import { taskAt } from '@orden/markdown/tasks'
 import { revealPanel, workspace } from '../../workspace/src/api'
 import { isScratchpad, scratchpadHits } from '../../scratchpad/src/api'
 import type { Hit } from '@orden/scan/search/match'
+import type { Found } from '@orden/scan/search/walk'
 import { type Ended, endedAs, isEmpty, parseQuery, phrased } from '@orden/scan/search/query'
 import { type SearchOrdering, type SearchSort, type SyncFileOp, whenPortProvided } from '@orden/contracts'
 import { asWritten, selectedWords } from './seed'
 import { searchSpace } from './space'
-import { isMarkdownPath, isBoolean, isRecord, Kept, movedTo, whenQuiet, within } from '../../platform/src/api'
+import { isMarkdownPath, isRecord, Kept, movedTo, whenQuiet, within } from '../../platform/src/api'
 
 const WAIT = 140
 const MOST = 200
 const SHORTEST = 2
 export const hitKey = (hit: Hit) => `${hit.path}:${hit.page ?? ''}:${hit.line}`
 const wordsKey = (hit: Hit) => `${hit.path}\n${hit.text.slice(taskAt(hit.text)?.marker ?? 0)}`
-const AS_ASKED: SearchOrdering = { sort: 'relevance', descending: false }
 const SORTS: readonly SearchSort[] = ['relevance', 'name', 'modified', 'created']
 function orderingIn(saved: unknown): SearchOrdering {
-  if (!isRecord(saved)) return { ...AS_ASKED }
-  const sort = SORTS.find((one) => one === saved.sort)
-  return {
-    sort: sort ?? AS_ASKED.sort,
-    descending: isBoolean(saved.descending) ? saved.descending : false,
-  }
+  const held: Record<string, unknown> = isRecord(saved) ? saved : {}
+  return { sort: SORTS.find((one) => one === held.sort) ?? 'relevance', descending: held.descending === true }
 }
 class Search {
   text = $state('')
@@ -43,11 +39,11 @@ class Search {
   private readonly asking = whenQuiet(() => void this.run(), WAIT)
   private round = 0
   private about: string | null = null
-  private readonly typed = $derived(parseQuery(this.text))
-  readonly query = $derived(this.replacing ? phrased(this.typed) : this.typed)
+  readonly query = $derived(this.replacing ? phrased(parseQuery(this.text)) : parseQuery(this.text))
   readonly asks = $derived(this.text.trim().length >= SHORTEST && !isEmpty(this.query))
-  private readonly open = $derived(protection.any ? (hit: Hit) => !protection.locked(hit.path) : () => true)
-  readonly hits = $derived([...this.inOrder(this.found), ...this.inOrder(this.loose)].filter(this.open))
+  readonly hits = $derived(
+    [...this.inOrder(this.found), ...this.inOrder(this.loose)].filter((hit) => !protection.locked(hit.path)),
+  )
   private readonly sorted = new Kept('orden:search-sort', orderingIn)
   get ordering(): SearchOrdering {
     return this.sorted.value
@@ -61,26 +57,23 @@ class Search {
   setSort(sort: SearchSort) {
     this.sorted.change((now) => ({ sort, descending: now.sort === sort && !now.descending }))
   }
-  private inOrder<T extends Hit>(hits: readonly T[]): T[] {
+  private inOrder(hits: readonly Hit[]): readonly Hit[] {
     const { sort, descending } = this.ordering
-    if (sort === 'relevance') return [...hits]
-    const dated = this.dated
-    const at = (hit: Hit) => {
-      if (sort === 'name') return 0
-      const entry = dated.get(hit.path)
-      return (sort === 'modified' ? entry?.modified : entry?.created) ?? 0
-    }
+    if (sort === 'relevance') return hits
+    const { dated } = this
     const way = descending ? -1 : 1
     return [...hits].sort((one, other) => {
       const first =
-        sort === 'name' ? one.name.localeCompare(other.name, undefined, { sensitivity: 'base' }) : at(one) - at(other)
+        sort === 'name'
+          ? one.name.localeCompare(other.name, undefined, { sensitivity: 'base' })
+          : (dated.get(one.path)?.[sort] ?? 0) - (dated.get(other.path)?.[sort] ?? 0)
       return first * way || one.path.localeCompare(other.path) || one.line - other.line
     })
   }
   readonly chosen = $derived(
     this.found.filter(
       (hit) =>
-        this.open(hit) &&
+        !protection.locked(hit.path) &&
         hit.tab === undefined &&
         isMarkdownPath(hit.path) &&
         !isScratchpad(hit.path) &&
@@ -104,17 +97,12 @@ class Search {
     else void this.run()
   }
   toggleReplace() {
-    if (this.replacing) this.closeReplace()
-    else {
-      this.opened = true
-      void this.run()
-    }
-  }
-  closeReplace() {
-    if (!this.opened) return
-    this.opened = false
+    this.opened = !this.opened
     this.skipped.clear()
     void this.run()
+  }
+  closeReplace() {
+    if (this.opened) this.toggleReplace()
   }
   clear() {
     this.text = ''
@@ -153,30 +141,23 @@ class Search {
     this.running = false
   }
   private async walk(root: string, round: number): Promise<Ended> {
+    const { query, replacing } = this
     const leftOut = new Set(this.skipped.values())
-    const { fuzzyTerms } = await import('@orden/scan/search/fuzzy')
-    const terms = this.replacing ? [] : fuzzyTerms(this.query)
     const excluded = this.archived ? workspace.excluded.of(root) : workspace.leftOutOf(root)
+    const hear = ({ hits, loose }: Found) => {
+      if (round !== this.round) return
+      for (const hit of hits) if (leftOut.has(wordsKey(hit))) this.skipped.set(hitKey(hit), wordsKey(hit))
+      if (hits.length) this.found = [...this.found, ...hits]
+      if (loose.length) this.loose = [...this.loose, ...loose]
+    }
+    const { fuzzyTerms } = await import('@orden/scan/search/fuzzy')
     const { Matcher } = await import('@orden/scan/search/match')
-    const matcher = new Matcher(this.query)
     const { unsavedHits } = await import('./unsaved-hits')
-    const unsaved = unsavedHits(matcher, workspace.activeSpaceId, MOST)
-    const pad = this.replacing ? [] : await scratchpadHits(matcher, MOST)
-    if (round === this.round && (unsaved.length || pad.length)) this.found = [...unsaved, ...pad]
-    const ended = await searchSpace(
-      root,
-      this.query,
-      terms,
-      MOST,
-      (batch) => {
-        if (round !== this.round) return
-        for (const hit of batch.hits) if (leftOut.has(wordsKey(hit))) this.skipped.set(hitKey(hit), wordsKey(hit))
-        if (batch.hits.length) this.found = [...this.found, ...batch.hits]
-        if (batch.loose.length) this.loose = [...this.loose, ...batch.loose]
-      },
-      excluded,
-      true,
-    )
+    const matcher = new Matcher(query)
+    hear({ hits: unsavedHits(matcher, workspace.activeSpaceId, MOST), loose: [] })
+    if (!replacing) hear({ hits: await scratchpadHits(matcher, MOST), loose: [] })
+    const terms = replacing ? [] : fuzzyTerms(query)
+    const ended = await searchSpace({ root, query, terms, limit: MOST, excluded, endsEarlier: true }, hear)
     return endedAs(matcher.ended, ended)
   }
   async replace() {

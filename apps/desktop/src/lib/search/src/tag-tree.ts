@@ -6,58 +6,37 @@ export interface TagNode {
   notes: number
   children: TagNode[]
 }
-function segmentsOf(tag: string): string[] {
-  return tag
+const segmentsOf = (tag: string): string[] =>
+  tag
     .replace(/^#/, '')
     .split('/')
     .map((one) => one.trim())
-    .filter((one) => one !== '')
-}
+    .filter(Boolean)
 export function tagTree(tags: readonly SpaceTag[]): TagNode[] {
-  const roots: TagNode[] = []
+  const root: TagNode = { name: '', path: '', notes: 0, children: [] }
   const byPath = new Map<string, TagNode>()
-  const make = (segments: readonly string[]): TagNode | null => {
-    let path = ''
-    let siblings = roots
-    let node: TagNode | null = null
-    for (const segment of segments) {
-      path = path ? `${path}/${segment.toLowerCase()}` : segment.toLowerCase()
-      let held = byPath.get(path)
-      if (!held) {
-        held = { name: segment, path, notes: 0, children: [] }
-        byPath.set(path, held)
-        siblings.push(held)
-      }
-      node = held
-      siblings = held.children
-    }
-    return node
-  }
   for (const { tag, notes } of tags) {
-    const segments = segmentsOf(tag)
-    if (!segments.length) continue
-    const node = make(segments)
-    if (node) node.notes += notes
+    let node = root
+    for (const name of segmentsOf(tag)) {
+      const path = [node.path, name.toLowerCase()].filter(Boolean).join('/')
+      let next = byPath.get(path)
+      if (!next) {
+        next = { name, path, notes: 0, children: [] }
+        byPath.set(path, next)
+        node.children.push(next)
+      }
+      node = next
+    }
+    node.notes += notes
   }
-  sort(roots)
-  return roots
-}
-function sort(nodes: TagNode[]) {
-  nodes.sort((a, b) => a.name.localeCompare(b.name))
-  for (const node of nodes) sort(node.children)
+  for (const { children } of [root, ...byPath.values()]) children.sort((a, b) => a.name.localeCompare(b.name))
+  return root.children
 }
 export const nodesIn = (nodes: readonly TagNode[]): TagNode[] =>
   nodes.flatMap((node) => [node, ...nodesIn(node.children)])
+export const liftedFrom = (path: string): string | null => path.split('/').slice(0, -1).join('/') || null
 export function renamedTo(path: string, name: string): string | null {
   const wanted = segmentsOf(name).join('/').toLowerCase()
-  if (!wanted) return null
-  const segments = path.split('/')
-  segments.pop()
-  const moved = [...segments, wanted].join('/')
-  return moved === path ? null : moved
-}
-export function liftedFrom(path: string): string | null {
-  const segments = path.split('/')
-  segments.pop()
-  return segments.length ? segments.join('/') : null
+  const moved = [liftedFrom(path), wanted].filter(Boolean).join('/')
+  return wanted && moved !== path ? moved : null
 }

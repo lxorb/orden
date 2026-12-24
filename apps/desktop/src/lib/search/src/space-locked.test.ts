@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Hit } from '@orden/scan/search/match'
+import type { Query } from '@orden/scan/search/query'
 
 const asked = vi.hoisted(() => ({
   excluded: null as string[] | null,
@@ -36,10 +37,10 @@ const { unlocks } = await import('../../protect/src/api')
 const { searchSpace } = await import('./space')
 const ROOT = '/space'
 const hit = (path: string): Hit => ({ path, name: path, line: 1, text: 'tulip', ranges: [] })
-async function found(): Promise<string[]> {
+async function found(query: Query = { kind: 'text', text: 'tulip', fold: true }): Promise<string[]> {
   const out: string[] = []
-  const query = { kind: 'term', text: 'tulip' } as never
-  await searchSpace(ROOT, query, [], 50, (batch) => out.push(...batch.hits.map((one) => one.path)))
+  const all = { root: ROOT, query, terms: [], limit: 50, excluded: [] }
+  await searchSpace(all, (batch) => out.push(...batch.hits.map((one) => one.path)))
   return out
 }
 beforeEach(() => {
@@ -71,27 +72,23 @@ describe('a search', () => {
 })
 describe('a pattern the web search refuses as too costly', () => {
   test('is refused on desktop too, so its rows and replace-all agree', async () => {
-    const wild = { kind: 'regex', source: '(\\d+\\.?)+', fold: false }
-    const plain = { kind: 'regex', source: '\\d+', fold: false }
-    const query = { kind: 'all', of: [{ kind: 'not', of: wild }, plain] } as never
-    await searchSpace(ROOT, query, [], 50, () => undefined)
+    const wild = { kind: 'regex', source: '(\\d+\\.?)+', fold: false } as const
+    const plain = { kind: 'regex', source: '\\d+', fold: false } as const
+    await found({ kind: 'all', of: [{ kind: 'not', of: wild }, plain] })
     expect(asked.query).toEqual({
       kind: 'all',
       of: [{ kind: 'not', of: { ...wild, refused: true } }, plain],
     })
   })
   test('and one that is no pattern finds nothing, as in the web search', async () => {
-    await searchSpace(ROOT, { kind: 'regex', source: '([a-', fold: false }, [], 50, () => undefined)
+    await found({ kind: 'regex', source: '([a-', fold: false })
     expect(asked.query).toEqual({ kind: 'any', of: [] })
   })
-  test('judged in the Unicode mode it runs in', async () => {
-    const wild = { kind: 'regex', source: '(\\p{L}+)+;', fold: false }
-    await searchSpace(ROOT, wild as never, [], 50, () => undefined)
-    expect(asked.query).toEqual({ ...wild, refused: true })
-  })
-  test('judged with the case it ignores', async () => {
-    const wild = { kind: 'regex', source: '(a|A)*b', fold: true }
-    await searchSpace(ROOT, wild as never, [], 50, () => undefined)
-    expect(asked.query).toEqual({ ...wild, refused: true })
+  test.each([
+    ['in the Unicode mode it runs in', '(\\p{L}+)+;', false],
+    ['with the case it ignores', '(a|A)*b', true],
+  ])('judged %s', async (_how, source, fold) => {
+    await found({ kind: 'regex', source, fold })
+    expect(asked.query).toEqual({ kind: 'regex', source, fold, refused: true })
   })
 })

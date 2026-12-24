@@ -12,17 +12,14 @@
   import { dur, slide } from '../../platform/src/api'
 
   const { nodes, depth = 0 }: { nodes: TagNode[]; depth?: number } = $props()
-  function menuFor(node: TagNode): MenuEntry[] {
+  function showMenu(event: MouseEvent, node: TagNode) {
     const label = workspace.undoLabel
-    return [
-      ...(search.writable
-        ? [
-            { label: 'Rename tag', icon: Pencil, run: () => void renameTag(node) },
-            { label: 'Delete tag', icon: Trash2, danger: true, run: () => void removeTag(node) },
-          ]
-        : []),
-      ...(label ? [DIVIDER, { label, icon: Undo2, run: () => void workspace.undoFileAction() }] : []),
+    const edits: MenuEntry[] = [
+      { label: 'Rename tag', icon: Pencil, run: () => void renameTag(node) },
+      { label: 'Delete tag', icon: Trash2, danger: true, run: () => void removeTag(node) },
     ]
+    const undo = label ? [DIVIDER, { label, icon: Undo2, run: () => void workspace.undoFileAction() }] : []
+    menu.show(event, [...(search.writable ? edits : []), ...undo], { title: node.name })
   }
 </script>
 
@@ -67,8 +64,8 @@
           data-tag={node.path}
           style:--level={depth}
           onclick={() => search.ask(`tag:${node.path}`)}
-          oncontextmenu={(event) => menu.show(event, menuFor(node), { title: node.name })}
-          use:longPress={(event) => menu.show(event, menuFor(node), { title: node.name })}
+          oncontextmenu={(event) => showMenu(event, node)}
+          use:longPress={(event) => showMenu(event, node)}
         >
           <span class="orden-row-label" dir="auto">{node.name}</span>
           <span class="orden-row-meta">{node.notes}</span>
