@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { drags, type Grip } from '../../ui-kit/src/api'
+
   const {
     box,
     unit,
@@ -16,54 +18,37 @@
     { side: 'left', grows: -1 },
     { side: 'right', grows: 1 },
   ] as const
-  function pulls(grip: HTMLElement, grows: 1 | -1) {
-    let held: { id: number; x: number; y: number; was: { x: number; width: number }; run: string } | null = null
-    const down = (event: PointerEvent) => {
-      event.stopPropagation()
-      event.preventDefault()
-      if (held || event.button !== 0) return
-      held = {
-        id: event.pointerId,
-        x: event.clientX,
-        y: event.clientY,
-        was: { x: box.x, width: box.width },
-        run: `wide:${String(event.timeStamp)}`,
+  const widens = (grows: 1 | -1): Grip => ({
+    alone: true,
+    lift(down) {
+      const { x, width: was } = box
+      const run = `wide:${String(down.timeStamp)}`
+      return {
+        move({ clientX, clientY }) {
+          const across = (clientX - down.clientX) * Math.cos(turn) + (clientY - down.clientY) * Math.sin(turn)
+          const width = Math.max(least, Math.round(was + grows * across * unit))
+          onwide({ x: grows > 0 ? x : x + was - width, width }, run)
+        },
+        drop: () => undefined,
+        undone: () => onwide({ x, width: was }, run),
       }
-      grip.setPointerCapture(event.pointerId)
-    }
-    const move = (event: PointerEvent) => {
-      if (held?.id !== event.pointerId) return
-      event.stopPropagation()
-      const across = (event.clientX - held.x) * Math.cos(turn) + (event.clientY - held.y) * Math.sin(turn)
-      const width = Math.max(least, Math.round(held.was.width + grows * across * unit))
-      onwide({ x: grows > 0 ? held.was.x : held.was.x + held.was.width - width, width }, held.run)
-    }
-    const up = (event: PointerEvent) => {
-      if (held?.id !== event.pointerId) return
-      event.stopPropagation()
-      held = null
-    }
-    const still = (event: Event) => {
-      event.stopPropagation()
-      event.preventDefault()
-    }
-    const leaving = new AbortController()
-    const { signal } = leaving
-    grip.addEventListener('pointerdown', down, { signal })
-    grip.addEventListener('pointermove', move, { signal })
-    grip.addEventListener('pointerup', up, { signal })
-    grip.addEventListener('pointercancel', up, { signal })
-    grip.addEventListener('mousedown', still, { signal })
-    grip.addEventListener('dblclick', still, { signal })
-    return { destroy: () => leaving.abort() }
+    },
+  })
+  function still(event: Event) {
+    event.stopPropagation()
+    event.preventDefault()
   }
 </script>
 
 {#each SIDES as one (one.side)}
   <div
     class="grip"
+    role="presentation"
     data-side={one.side}
-    use:pulls={one.grows}
+    use:drags={widens(one.grows)}
+    onpointerdown={still}
+    onmousedown={still}
+    ondblclick={still}
     style:left="{one.side === 'left' ? box.x : box.x + box.width}px"
     style:top="{box.y + box.height / 2}px"
     style:scale={unit}
