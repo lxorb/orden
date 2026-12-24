@@ -3313,7 +3313,7 @@ class Workspace {
   puttingBack(path: string, kind: 'file' | 'folder', back: string | null, run: () => Promise<string | null>) {
     const root = this.rootHolding(path)
     return this.fileOps.doing({ op: 'created', path, kind, root }, () =>
-      this.protection.returning(back, root, path, run),
+      this.protection.returning(back, root, path, kind, run),
     )
   }
   rootHolding(path: string | null): string | null {

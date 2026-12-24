@@ -432,8 +432,15 @@ export class Protection {
   async unbury(back: string | null, root: string, at: string, was = at, only = false) {
     await (await buried()).unburied(back, root, at, was, only, this.locks)
   }
-  async returning(back: string | null, root: string | null, path: string, land: () => Promise<string | null>) {
-    return back === null || root === null ? land() : (await buried()).returning(back, root, path, land, this.locks)
+  async returning(
+    back: string | null,
+    root: string | null,
+    path: string,
+    kind: 'file' | 'folder',
+    land: () => Promise<string | null>,
+  ) {
+    if (back === null || root === null) return land()
+    return (await buried()).returning(back, root, path, kind, land, this.locks)
   }
   async finishLeft(): Promise<void> {
     await (await buried()).finishLeft(this.locks)

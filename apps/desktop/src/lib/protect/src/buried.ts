@@ -6,6 +6,7 @@ import {
   isString,
   Kept,
   movedTo,
+  onDisk,
   readDisk,
   readEach,
   recordOf,
@@ -199,49 +200,64 @@ async function inTrash(): Promise<string[] | null> {
   const read = await readDisk('list_trash')
   return read.kind === 'there' ? read.value.map((entry) => entry.id) : null
 }
+async function landsAt(path: string, kind: 'file' | 'folder'): Promise<string> {
+  const dot = kind === 'file' ? path.lastIndexOf('.') : -1
+  const end = dot > path.lastIndexOf('/') + 1 ? dot : path.length
+  let to = path
+  for (let count = 2; (await onDisk(to)) === 'there'; count++) to = `${path.slice(0, end)} ${count}${path.slice(end)}`
+  return to
+}
 export async function returning(
   back: string,
-  root: string,
+  from: string,
   path: string,
+  kind: 'file' | 'folder',
   land: () => Promise<string | null>,
   locks: Locks,
 ): Promise<string | null> {
-  const at = samePath(path, root) ? SPACE : relativeTo(root, path)
-  if (!waits(back, root, at)) return land()
+  const space = samePath(path, from)
+  const was = space ? SPACE : relativeTo(from, path)
+  if (!waits(back, from, was)) return land()
   return oneWindow(async () => {
-    const here = (await inTrash())?.includes(back)
-    const one = comingBack(back, root, at, at, false)
+    const trash = await inTrash()
+    const tried = crossings.now[back]
+    if (tried && !trash) return land()
+    if (tried) await finish(back, tried, trash, locks)
+    const away = trash?.includes(back) === false
+    const to = await landsAt(path, kind)
+    const [root, at] = space ? [to, SPACE] : [from, relativeTo(from, to)]
+    const one = comingBack(back, root, at, was, false)
     if (!one) return land()
     const held = locks.held(root)
-    const laid = crossings.now[back]?.ways ?? {}
-    const ways = Object.fromEntries(Object.entries(one.ways).filter(([key]) => !(key in held) || key in laid))
-    if (here) noted(back, { ...one, ways, unless: back })
+    const ways = Object.fromEntries(Object.entries(one.ways).filter(([key]) => !(key in held)))
+    if (!away) noted(back, { ...one, ways, unless: back })
     locks.lay(root, ways)
     let place: string | null
     try {
       place = await land()
     } catch (error) {
-      if (!here) locks.lift(root, (key) => key in ways)
+      if (away) locks.lift(root, (key) => key in ways)
       throw error
     }
     if (place === null) locks.lift(root, (key) => key in ways)
-    else if (!samePath(place, path)) locks.lift(root, (key) => key in ways && within(at, key, root) !== null)
+    else if (!samePath(place, to)) locks.lift(root, (key) => key in ways && within(at, key, root) !== null)
     crossings.change((all) => unexpected(all, back))
     return place
   })
+}
+async function finish(id: string, one: Crossing, trash: string[] | null, locks: Locks): Promise<void> {
+  if (one.unless !== undefined && !trash) return
+  if (one.unless !== undefined && trash?.includes(one.unless)) {
+    locks.lift(one.root, (key) => key in one.ways)
+    crossings.change((all) => without(all, id))
+  } else await (one.going ? leave : arrive)(id, one, locks)
 }
 export async function finishLeft(locks: Locks): Promise<void> {
   if (!Object.keys(crossings.now).length) return
   await oneWindow(async () => {
     const left = Object.entries(crossings.now)
     const trash = await inTrash()
-    for (const [id, one] of left) {
-      if (one.unless !== undefined && !trash) continue
-      if (one.unless !== undefined && trash?.includes(one.unless)) {
-        locks.lift(one.root, (key) => key in one.ways)
-        crossings.change((all) => without(all, id))
-      } else await (one.going ? leave : arrive)(id, one, locks)
-    }
+    for (const [id, one] of left) await finish(id, one, trash, locks)
   })
 }
 export function follow(from: string, to: string): void {

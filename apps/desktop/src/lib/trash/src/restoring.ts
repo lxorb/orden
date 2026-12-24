@@ -32,7 +32,7 @@ export async function restored(item: TrashItem, me: SignIn | null): Promise<void
       return
     }
     const from = item.from === undefined ? null : await spaceRoot(item.from)
-    const at = await protection.returning(item.ref, from, from ?? '', async () => {
+    const at = await protection.returning(item.ref, from, from ?? '', 'folder', async () => {
       const back = await outOfTrash(item)
       if (back === null) return null
       const root = await spaceRoot(back)
@@ -54,7 +54,7 @@ export async function restored(item: TrashItem, me: SignIn | null): Promise<void
     await account.loadSpaces()
   } else {
     const root = rootNow() ?? null
-    await protection.returning(ref, root, joinPath(root ?? '', was), async () => {
+    await protection.returning(ref, root, joinPath(root ?? '', was), kind === 'folder' ? kind : 'file', async () => {
       const put = kind === 'folder' ? (await api.restoreFolder(me, ref)).folder : (await api.restoreNote(me, ref)).note
       landed = put.path || was
       return joinPath(root ?? '', landed)
