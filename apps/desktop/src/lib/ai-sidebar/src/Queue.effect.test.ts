@@ -54,6 +54,9 @@ test('only words are offered to a running answer, and only where it takes them (
   expect(target.querySelector('.queued .bubble')).toBeNull()
   expect(button('Remove')).toBeDefined()
   expect(steer()).toBeUndefined()
+  panel.queue = [{ ...one('q'), chips: [{ kind: 'file', id: 'Herons.md', label: 'Herons.md' }] }]
+  flushSync()
+  expect(steer()).toBeUndefined()
 })
 test('a queued message dragged is the one that lands though the first was sent meanwhile', () => {
   panel.queue = ['a', 'b', 'c', 'd'].map(one)

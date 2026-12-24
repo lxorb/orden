@@ -1104,15 +1104,14 @@ class Chat implements Panel {
     const text = this.text.trim()
     if (!text || !thread || !this.running.includes(thread.id)) return
     this.taken()
-    this.steerWords(thread, text)
+    this.steerWith(thread, queuedWords(text))
   }
-  private steerWords(thread: Thread, text: string): void {
+  private steerWith(thread: Thread, { settle, ...send }: Queued): void {
+    this.sends.ahead(thread.id, { ...send, at: 'steering' })
+    settle?.({ stop: 'stopped', turn: null, usage: null })
     const provider = ai.provider(thread.provider)
-    if (!provider) return
-    const send: Queued = { ...queuedWords(text), at: 'steering' }
-    this.sends.ahead(thread.id, send)
-    void engineOf(provider.kind)
-      .then((engine) => engine.steer(thread, text))
+    void Promise.resolve(provider && engineOf(provider.kind))
+      .then((engine) => !!engine && engine.steer(thread, send.text))
       .catch(() => false)
       .then((took) => {
         const life = this.lives[thread.id]
@@ -1179,8 +1178,9 @@ class Chat implements Panel {
       void this.run(thread, one)
       return
     }
-    this.unqueue(id)
-    this.steerWords(thread, one.text)
+    if (one.chips.length) return
+    this.changing = null
+    this.steerWith(thread, one)
   }
   moveQueued(from: number, to: number): void {
     if (this.open) this.sends.reorder(this.open.id, from, to)
