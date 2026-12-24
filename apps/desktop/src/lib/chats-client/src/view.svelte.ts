@@ -1,6 +1,7 @@
 import type { Kept, Message, Who } from '@orden/chats'
 import { unawaited } from '@orden/contracts'
 import { TYPING_EVERY, TYPING_SHOWN } from '@orden/chats/limits'
+import { retrying } from '../../platform/src/api'
 import type { ChatEntry, ChatMember, Presence, Scheduled, Shown } from './shapes'
 import { scheduledAfter, type Step, stepOf } from './scheduled'
 import { type ChatCache, isMain } from './cache'
@@ -217,6 +218,7 @@ export class View extends Listing {
   scheduled = $state.raw<Scheduled[]>([])
   private told: readonly Scheduled[] = []
   private sinceAsked: Step[] | null = null
+  private readonly scheduledOwed = retrying(() => void this.askScheduled())
   private socket: Live | null = null
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- who is told; nothing renders from it
   private readonly replying = new Set<Replies>()
@@ -281,10 +283,15 @@ export class View extends Listing {
     const since: Step[] = []
     this.sinceAsked = since
     const told = await this.host.scheduled(this.chat).catch(() => null)
-    if (this.sinceAsked !== since) return
+    if (this.sinceAsked !== since || this.closed) return
     this.sinceAsked = null
-    if (told) this.told = told
-    this.step(told ? since : [])
+    if (!told) {
+      this.scheduledOwed.again()
+      return
+    }
+    this.scheduledOwed.rest()
+    this.told = told
+    this.step(since)
   }
   relist(): void {
     const asked = ++this.relists
@@ -335,6 +342,7 @@ export class View extends Listing {
     this.socket?.close()
     this.socket = null
     this.stopListening?.()
+    this.scheduledOwed.rest()
     clearTimeout(this.typingTimer)
   }
   private readTimer: ReturnType<typeof setTimeout> | undefined
@@ -365,6 +373,7 @@ export class View extends Listing {
         this.presence = { ...this.presence, here: who }
       },
       profile: (who) => this.host.profile(this.chat, who),
+      scheduled: () => void this.askScheduled(),
       state: (open) => {
         if (!open) {
           this.presence = { ...this.presence, here: [] }

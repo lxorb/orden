@@ -36,6 +36,7 @@ function heard(): Heard & { calls: string[] } {
     read: note('read'),
     here: note('here'),
     profile: note('profile'),
+    scheduled: note('scheduled'),
     state: note('state'),
     ended: note('ended'),
   }

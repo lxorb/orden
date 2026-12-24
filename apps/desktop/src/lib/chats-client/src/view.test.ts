@@ -1,5 +1,6 @@
 import { ulid, type Who } from '@orden/chats'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { elapse } from '../../../../test/effects/settle'
 import { MemoryCache } from './cache'
 import { ChatEngine } from './engine'
 import { Account, CHAT, random } from './test-account'
@@ -27,7 +28,7 @@ async function opened(account: Account, readSeq = 0, cache = new MemoryCache(), 
     entry: () => null,
     live,
     members: () => Promise.resolve([]),
-    scheduled: () => Promise.resolve([...account.scheduled.values()]),
+    scheduled: async () => [...account.scheduled.values()],
     profile: () => undefined,
     release: () => true,
     seen: (message) => message,
@@ -114,6 +115,31 @@ describe('a chat’s window', () => {
     account.place(ME, { kind: 'delete', id: 'e5', target: 'two' })
     await engine.sync(CHAT)
     expect(waiting()).toEqual([])
+  })
+  test('drops what waited once another device took it back, though the first question about it fails (lxorb/orden-issues#2808)', async () => {
+    const account = new Account()
+    const post = { kind: 'post', id: 'e1', message: 'one', body: 'later' } as const
+    account.scheduled.set('one', { id: 's1', sendAt: 9, post })
+    let ears: Parameters<Host['live']>[2] | undefined
+    const live: Host['live'] = (_chat, _since, heard) => {
+      ears = heard
+      return Promise.resolve(null)
+    }
+    vi.useFakeTimers()
+    try {
+      const { view } = await opened(account, 0, new MemoryCache(), live)
+      await elapse(0)
+      expect(view.scheduled).toHaveLength(1)
+      account.scheduled.clear()
+      vi.spyOn(account.scheduled, 'values').mockImplementationOnce(() => {
+        throw new TypeError('Failed to fetch')
+      })
+      ears?.scheduled()
+      await elapse(60_000)
+      expect(view.scheduled).toEqual([])
+    } finally {
+      vi.useRealTimers()
+    }
   })
   test('keeps a message that came while it was opening', async () => {
     const account = new Account()

@@ -417,6 +417,7 @@ export class ChatLog implements DurableObject {
     if (!freed) return
     await this.heldNoMore(who, freed)
     if (placed) await this.after(placed)
+    else this.sayScheduled(who)
     await this.plan()
   }
   private noted(logged: Logged, effects: Effects, blockers: ReadonlySet<string>, people: readonly Reacher[]): Who[] {
@@ -468,6 +469,9 @@ export class ChatLog implements DurableObject {
     if (!hashes.length || who.startsWith('guest:')) return
     await noteUnusedBy(this.env, hubIdOf(who), hashes, Date.now()).run().catch(this.failing('held'))
   }
+  private sayScheduled(who: Who): void {
+    this.everyone({ t: 'scheduled' }, (them) => them.who === who)
+  }
   private scheduledOf(who: Who) {
     return heldBy(this.sql, who).flatMap((one) => {
       const post = postIn(one)
@@ -491,6 +495,7 @@ export class ChatLog implements DurableObject {
       const sender = { who, id: hubIdOf(who), guest: who.startsWith('guest:') }
       const done = await this.decide({ ...sender, ...(one.device ? { device: one.device } : {}) }, post, null)
       settle(this.sql, one, now, done.answer.t === 'refused' ? done.answer.error : null)
+      if (!done.placed) this.sayScheduled(who)
       return done
     } catch (error) {
       this.failing('scheduled')(error)
