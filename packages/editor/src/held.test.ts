@@ -26,13 +26,14 @@ test('a note that waits passes what is written into it on, and is let go when it
   held.release()
   expect(note.panes).toBe(0)
 })
-test('a note put away while somebody composes in it takes the words the room held back (#2176)', () => {
+test('a note put away while somebody composes in it takes the words the room held back, its caret kept (#2176)', () => {
   const note = new SharedDoc('hello')
-  const view = createEditor({ parent: document.body, shared: note })
+  const view = createEditor({ parent: document.body, shared: note, selection: { anchor: 3 } })
   open.push(view)
   Object.defineProperty(view, 'composing', { value: true })
   note.arrived([{ from: 5, to: 5, insert: ' world' }])
   expect(note.text.toString()).toBe('hello')
   const held = HeldState.left(note, view)
   expect([note.text.toString(), words(held)]).toEqual(['hello world', 'hello world'])
+  expect(held.state.selection.main.head).toBe(3)
 })
