@@ -267,6 +267,15 @@ const mathsPreview = ViewPlugin.fromClass(
 const coveredBelow = (covered: () => number) => EditorView.scrollMargins.of(() => ({ bottom: covered() }))
 export function createEditor(options: EditorOptions): EditorView {
   const view = new EditorView({ parent: options.parent, state: editorState(options) })
+  view.scrollDOM.addEventListener('focus', () => {
+    const over = new AbortController()
+    const back = () => {
+      over.abort()
+      if (view.root.activeElement === view.scrollDOM) view.contentDOM.focus({ preventScroll: true })
+    }
+    for (const end of ['mouseup', 'contextmenu', 'dragend'])
+      document.addEventListener(end, back, { signal: over.signal })
+  })
   options.shared?.join(view)
   return view
 }
