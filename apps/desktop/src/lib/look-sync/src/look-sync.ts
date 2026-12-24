@@ -1,6 +1,6 @@
 import { lookIn, type Look } from '@orden/sync-core'
 import type { AccountOwed, SignIn } from '../../accounts/src/api'
-import { isRecord, stored } from '../../platform/src/api'
+import { isRecord, stored, quietly } from '../../platform/src/api'
 
 export interface LookWorld {
   owed(taken: (remote: { look?: unknown }) => void): AccountOwed<'look'>
@@ -39,13 +39,8 @@ export class LookSync {
     await owed.settle(me)
     if (!me.stands() || owed.standing) return
     const asked = owed.sends
-    let remote: { look?: unknown }
-    try {
-      remote = await this.world.read(me)
-    } catch {
-      return
-    }
-    if (!me.stands() || !owed.take(remote, asked)) return
+    const remote = await this.world.read(me).catch(quietly)
+    if (!remote || !me.stands() || !owed.take(remote, asked)) return
     if (!lookIn(remote.look) && !this.world.given()) this.picked()
   }
 }

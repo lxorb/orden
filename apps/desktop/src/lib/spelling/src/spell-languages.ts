@@ -57,5 +57,5 @@ export function toggled(chosen: readonly string[], id: string, on: boolean): str
 export const machineLanguages = (): readonly string[] => (typeof navigator === 'undefined' ? [] : navigator.languages)
 export function tellEngine(languages: readonly string[]): void {
   if (!choosable) return
-  void invoke('spell_languages', { languages }).catch(() => undefined)
+  void invoke('spell_languages', { languages })
 }

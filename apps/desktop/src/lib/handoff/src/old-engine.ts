@@ -1,4 +1,4 @@
-import { invoke, isRecord, keep, log } from '../../platform/src/api'
+import { invoke, isRecord, keep, log, quietly } from '../../platform/src/api'
 import { type DatabaseDump, opened, versionsHere } from './database-dump'
 
 export const PASS_LEFT_BEHIND = 'orden:pass-left-behind'
@@ -42,7 +42,8 @@ export async function added(database: DatabaseDump): Promise<number> {
               event.preventDefault()
               event.stopPropagation()
             }
-          } catch {
+          } catch (error: unknown) {
+            quietly(error)
             refused++
           }
         })

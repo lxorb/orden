@@ -2,7 +2,7 @@
   import { unawaited } from '@orden/contracts'
   import { onMount } from 'svelte'
   import { account, Countdown, fromServer, markLeaving, request, type SignIn } from '../../accounts/src/api'
-  import { dur, fade, region } from '../../platform/src/api'
+  import { dur, fade, region, quietly } from '../../platform/src/api'
   import { Setting } from '../../ui-controls/src/api'
   import { message } from '../../ui-kit/src/api'
 
@@ -80,7 +80,8 @@
         body: { ticket: held },
       })
       return typeof asked.gone === 'boolean' ? { gone: asked.gone, on: asked.deleteAfter } : null
-    } catch {
+    } catch (error: unknown) {
+      quietly(error)
       return null
     }
   }

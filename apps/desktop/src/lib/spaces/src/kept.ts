@@ -1,6 +1,6 @@
 import { syncStore, unawaited } from '@orden/contracts'
 import { account, api, type RemoteSpace, type SpaceSetup } from '../../accounts/src/api'
-import { InOrder, samePath } from '../../platform/src/api'
+import { InOrder, quietly, samePath } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { adoptVault } from './vault'
 
@@ -27,7 +27,7 @@ export async function fetchKept(root: string, id: string): Promise<void> {
   const order = asked.get(root) ?? new InOrder()
   asked.set(root, order)
   const newest = order.ask()
-  const setup = await api.spaceSetup(signIn, id).catch(() => null)
+  const setup = await api.spaceSetup(signIn, id).catch(quietly)
   if (!setup || !newest() || !signIn.stands() || syncStore()?.remoteIdFor(root) !== id) return
   const role = account.space(id)?.role
   if (!role || account.who !== who) return

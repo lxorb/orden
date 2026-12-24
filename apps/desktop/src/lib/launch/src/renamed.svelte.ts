@@ -1,17 +1,8 @@
-import { keep, storedText } from '../../platform/src/api'
+import { keep, storedText, tried } from '../../platform/src/api'
 
 const KEY = 'orden:renamed'
-function usedBefore(): boolean {
-  try {
-    for (let at = 0; at < localStorage.length; at++) {
-      const key = localStorage.key(at)
-      if (key !== null && key !== KEY && key.startsWith('orden:')) return true
-    }
-  } catch {
-    // No site data allowed: nothing is remembered, so nothing is said every run.
-  }
-  return false
-}
+const usedBefore = (): boolean =>
+  (tried(() => Object.keys(localStorage)) ?? []).some((key) => key !== KEY && key.startsWith('orden:'))
 class Renamed {
   showing = $state(false)
   constructor() {

@@ -1,6 +1,6 @@
 import { door } from '@orden/markdown/door'
 import { Channel, type CommandsEngine, type EngineHeard } from '../../crate/src/api'
-import { invoke } from '../../platform/src/api'
+import { invoke, quietly } from '../../platform/src/api'
 
 export type Trouble = 'offline' | 'disk_full' | 'checksum' | 'http' | 'cancelled' | 'busy' | 'failed'
 const TROUBLES: readonly Trouble[] = ['offline', 'disk_full', 'checksum', 'http', 'cancelled', 'busy', 'failed']
@@ -68,7 +68,7 @@ class Engine {
       const trouble = troubleOf(error)
       if (trouble !== 'busy') this.trouble = trouble
     }
-    await this.look().catch(() => undefined)
+    await this.look().catch(quietly)
   }
   cancel(): Promise<void> {
     return invoke('opencode_download_cancel')

@@ -1,7 +1,7 @@
 import type { Row } from '@orden/bases'
 import type { Cause } from '@orden/contracts'
 import type { ScannedNote } from '@orden/scan/note'
-import { insideSpace, isMarkdownPath, pathKey, samePath, within } from '../../platform/src/api'
+import { insideSpace, isMarkdownPath, pathKey, samePath, within, quietly } from '../../platform/src/api'
 import { rowsOf, type SpaceAt } from '@orden/bases/rows'
 import { noteRowsOf, readOf } from '@orden/scan/rows'
 
@@ -209,11 +209,11 @@ export class RowsStore {
     held.flat = null
     this.spaces.set(pathKey(root), held)
     this.tell({ root, path: null, removed, added: this.flat(held) })
-    this.host.read(root).catch(() => undefined)
+    void this.host.read(root).catch(quietly)
   }
   private async drained() {
     for (let held = this.queue.shift(); held; held = this.queue.shift()) {
-      await this.read(held).catch(() => undefined)
+      await this.read(held).catch(quietly)
       held.known = true
       if (this.spaces.get(pathKey(held.root)) !== held) continue
       this.take(held, this.host.notes(held.root) ?? [])

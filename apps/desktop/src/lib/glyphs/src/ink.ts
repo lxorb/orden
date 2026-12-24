@@ -1,4 +1,4 @@
-import { decoded } from '../../platform/src/api'
+import { decoded, quietly } from '../../platform/src/api'
 
 export type Ink = 'dark' | 'light'
 const SIZE = 32
@@ -45,7 +45,7 @@ async function pictureOf(src: string): Promise<Blob | null> {
   return answer.ok ? answer.blob() : null
 }
 export async function inkIn(src: string): Promise<Ink | null | undefined> {
-  const blob = await pictureOf(src).catch(() => null)
+  const blob = await pictureOf(src).catch(quietly)
   if (!blob) return undefined
   if (blob.type.includes('svg') && (await blob.text()).includes('prefers-color-scheme')) return null
   const url = URL.createObjectURL(blob)
@@ -60,7 +60,8 @@ export async function inkIn(src: string): Promise<Ink | null | undefined> {
     if (!pen) return undefined
     pen.drawImage(image, 0, 0, SIZE, SIZE)
     return inkOfPixels(pen.getImageData(0, 0, SIZE, SIZE).data)
-  } catch {
+  } catch (error: unknown) {
+    quietly(error)
     return undefined
   } finally {
     URL.revokeObjectURL(url)

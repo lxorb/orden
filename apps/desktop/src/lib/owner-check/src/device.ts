@@ -1,4 +1,4 @@
-import { answer, frameWord, method, invoke, isMobile, platform } from '../../platform/src/api'
+import { answer, frameWord, method, invoke, isMobile, platform, quietly } from '../../platform/src/api'
 
 export function deviceName(): string {
   switch (platform()) {
@@ -21,7 +21,8 @@ export function deviceCan(): Promise<boolean> {
     if (phone) return phone(await frameWord())
     return await invoke('owner_can')
   })()
-  return can.catch(() => {
+  return can.catch((error: unknown) => {
+    quietly(error)
     can = null
     return false
   })

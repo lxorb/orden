@@ -2,7 +2,7 @@
   import { dropOver, message } from '../../ui-kit/src/api'
   import { onMount } from 'svelte'
   import { type CropBox, Cropper, middleBox, MOST_ZOOM, Sheet, zoomedBox, zoomOf } from '../../ui-controls/src/api'
-  import { InOrder } from '../../platform/src/api'
+  import { InOrder, quietly } from '../../platform/src/api'
   import { faceMaking } from '../../accounts/src/api'
   import { wearFace } from '../../profiles/src/api'
 
@@ -84,7 +84,7 @@
         for (const track of opened.getTracks()) track.stop()
         stream = null
       })
-      stopped.catch(() => undefined)
+      stopped.catch(quietly)
     }
   }
   async function shutter() {

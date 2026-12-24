@@ -1,6 +1,6 @@
 import { syncStore } from '@orden/contracts'
 import { account, api, fromServer } from '../../accounts/src/api'
-import { isRecord, without } from '../../platform/src/api'
+import { isRecord, without, quietly } from '../../platform/src/api'
 
 export type Said = Readonly<Record<string, unknown>>
 export function reached(root: string, readers: boolean) {
@@ -21,4 +21,4 @@ export const answered = (way: Way, body: Said): Promise<{ said: Said; landed: bo
           ? 'refused'
           : null,
   )
-export const refreshed = () => account.loadSpaces().catch(() => undefined)
+export const refreshed = () => account.loadSpaces().catch(quietly)

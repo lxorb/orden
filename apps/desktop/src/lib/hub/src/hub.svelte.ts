@@ -2,7 +2,7 @@ import { portOf, type SyncSignIn } from '@orden/contracts'
 import { shutOut, turnedAway } from '@orden/sync-core'
 import { untrack } from 'svelte'
 import { account, BASE } from '../../accounts/src/api'
-import { heldForLife, invoke, isDesktop, platform } from '../../platform/src/api'
+import { heldForLife, invoke, isDesktop, platform, quietly } from '../../platform/src/api'
 import { Line } from '../../platform/src/late'
 import { hubDeviceOf, madeDeviceId } from './made-device'
 import { readHubFrame, type FromDevice, type FromHub, type HubFrame, type HubType } from './hub-frames'
@@ -139,7 +139,7 @@ export class Hub {
   private async hello(): Promise<void> {
     const device = this.device
     if (!device) return
-    const name = await this.world.name().catch(() => '')
+    const name = (await this.world.name().catch(quietly)) ?? ''
     const sent = this.write({
       t: 'hello',
       device,
@@ -173,16 +173,14 @@ function engine() {
 export async function deviceId(): Promise<string> {
   const { user } = account
   if (user) {
-    const kept = await engine()
-      ?.deviceOf(user.id)
-      .catch(() => null)
+    const kept = await engine()?.deviceOf(user.id).catch(quietly)
     return hubDeviceOf(kept, user.id)
   }
   return madeDeviceId(null)
 }
 async function deviceName(): Promise<string> {
   if (isDesktop) {
-    const named = await invoke('device_name').catch(() => null)
+    const named = await invoke('device_name')
     if (typeof named === 'string' && named.trim()) return named.trim()
   }
   return (await engine()?.name()) ?? ''

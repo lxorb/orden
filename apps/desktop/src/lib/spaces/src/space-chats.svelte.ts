@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import { sidebarPart, syncStore } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { chatsIn } from '../../gates/src/api'
@@ -15,7 +16,8 @@ export async function turnChats(root: string, on: boolean): Promise<void> {
   if (!me || !id || !turnsChats(root)) return
   try {
     await account.turnChats(id, on)
-  } catch {
+  } catch (error: unknown) {
+    quietly(error)
     if (me.stands()) busy.failed(on ? 'Chats could not be turned on.' : 'Chats could not be turned off.')
   }
 }

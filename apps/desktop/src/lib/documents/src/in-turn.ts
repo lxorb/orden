@@ -1,5 +1,5 @@
 import { portOf, type Was } from '@orden/contracts'
-import { writeNoteOver } from '../../platform/src/api'
+import { writeNoteOver, quietly } from '../../platform/src/api'
 import type { NoteDoc } from './documents.svelte'
 
 interface Written {
@@ -35,7 +35,7 @@ export function writer(): Across | Promise<Across> {
 }
 function atWriter(use: (one: Across) => Promise<unknown>): Promise<unknown> {
   if (across) return use(across)
-  return soon()?.then(use, () => undefined) ?? Promise.resolve()
+  return soon()?.then(use, quietly) ?? Promise.resolve()
 }
 export const wroteHere = (path: string): Promise<unknown> => atWriter((one) => one.wroteHere(path))
 const arrivedLane = (note: NoteDoc, content: string) => {

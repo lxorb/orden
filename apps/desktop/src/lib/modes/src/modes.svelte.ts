@@ -30,6 +30,7 @@ import {
   invoke,
   isDesktop,
   platform,
+  quietly,
 } from '../../platform/src/api'
 import { opening } from '../../documents/src/api'
 
@@ -138,7 +139,7 @@ const SETTINGS = {
       if (on === was) return
       void currentWindow()
         .then((window) => window.setAlwaysOnTop(on))
-        .catch(() => undefined)
+        .catch(quietly)
     },
   }),
   closeBrackets: toggle(true, { editor: mode('closeBrackets') }),
@@ -302,7 +303,10 @@ class Modes extends (Object as unknown as new () => Settings) {
         if (this.frame === wanted) this.wear(system ? 'system' : 'orden')
         return this.worn !== this.frame
       },
-      () => false,
+      (error: unknown) => {
+        quietly(error)
+        return false
+      },
     )
   }
   private wear(frame: Frame) {
@@ -313,11 +317,9 @@ class Modes extends (Object as unknown as new () => Settings) {
     this.interfaceZoom = await invoke('interface_zoom_chosen')
   }
   async setInterfaceZoom(factor: number) {
-    await invoke('interface_zoom_choose', { factor })
-      .then(() => {
-        this.interfaceZoom = factor
-      })
-      .catch(() => undefined)
+    await invoke('interface_zoom_choose', { factor }).then(() => {
+      this.interfaceZoom = factor
+    }, quietly)
   }
   shows(view: EditorView, tab: Shown['tab'], kept: () => void) {
     this.shown.set(view, { tab, kept })
@@ -383,8 +385,9 @@ class Modes extends (Object as unknown as new () => Settings) {
     try {
       const answer = await api.settings(me)
       remote = answer.settings
-      if (answer.key?.set) unawaited(api.removeAskKey(me).catch(() => undefined))
-    } catch {
+      if (answer.key?.set) unawaited(api.removeAskKey(me).catch(quietly))
+    } catch (error: unknown) {
+      quietly(error)
       return null
     }
     this.owed.take(remote, asked)

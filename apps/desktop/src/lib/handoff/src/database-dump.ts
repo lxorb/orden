@@ -1,4 +1,5 @@
 import { asked, databasesHere, existingDatabase, type HeldDatabase, heldDatabase } from '../../held-database/src/api'
+import { quietly } from '../../platform/src/api'
 
 interface IndexShape {
   name: string
@@ -25,7 +26,11 @@ export const opened = (name: string, version: number, shape: DatabaseDump): Held
     version,
     (request) => shaped(request, shape),
   )
-export const versionsHere = (): Promise<ReadonlyMap<string, number>> => databasesHere().catch(() => new Map())
+export const versionsHere = (): Promise<ReadonlyMap<string, number>> =>
+  databasesHere().catch((error: unknown) => {
+    quietly(error)
+    return new Map()
+  })
 export async function dump(name: string): Promise<DatabaseDump | null> {
   const db = await existingDatabase(name)
   if (!db) return null

@@ -1,4 +1,4 @@
-import { ifFree, locksHere, forget, keep, type KeyFor, windowNumber } from '../../platform/src/api'
+import { ifFree, locksHere, forget, keep, type KeyFor, windowNumber, quietly, tried } from '../../platform/src/api'
 import { readSession, type Session } from './session'
 
 export const FIRST_SESSION = 'orden:workspace'
@@ -16,27 +16,21 @@ export function slotOf(key: string): number | null {
   return held > 0 && Number.isInteger(held) ? held : null
 }
 export function sessionKeys(): SessionKey[] {
-  try {
-    return Array.from({ length: localStorage.length }, (_, at) => localStorage.key(at) ?? '').filter(isSession)
-  } catch {
-    return []
-  }
+  return (tried(() => Array.from({ length: localStorage.length }, (_, at) => localStorage.key(at) ?? '')) ?? []).filter(
+    isSession,
+  )
 }
 function remembered(): number | null {
-  try {
-    const said = sessionStorage.getItem(REMEMBERED)
-    if (said === null) return null
-    const slot = Number(said)
-    return Number.isInteger(slot) && slot >= 0 ? slot : null
-  } catch {
-    return null
-  }
+  const said = tried(() => sessionStorage.getItem(REMEMBERED))
+  if (said === null) return null
+  const slot = Number(said)
+  return Number.isInteger(slot) && slot >= 0 ? slot : null
 }
 function remember(slot: number) {
   try {
     sessionStorage.setItem(REMEMBERED, String(slot))
-  } catch {
-    // A slot that cannot be kept across a reload is found again by asking.
+  } catch (error: unknown) {
+    quietly(error)
   }
 }
 export const LEAVING_GRACE = 10_000
@@ -76,7 +70,8 @@ function ownAgain(locks: LockManager, slot: number): Promise<boolean> {
           return forever()
         })
         .catch(refused)
-    } catch {
+    } catch (error: unknown) {
+      quietly(error)
       refused()
     }
   })

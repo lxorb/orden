@@ -1,7 +1,7 @@
 import type { Canvas } from '@orden/markdown/canvas'
 import { appliedEdits, type TextEdit } from '@orden/markdown/edits'
 import { type FoundLink, isPagesTarget, paperOf } from '@orden/markdown/links'
-import { folderOf } from '../../platform/src/api'
+import { folderOf, tried } from '../../platform/src/api'
 import { skim, type Span } from '@orden/scan/json-skim'
 import { type Placed, retargetLinks } from './link-rewrite'
 
@@ -175,7 +175,7 @@ function nodeStrings(text: string): Map<string, Spot>[] | null {
     })
     nodes.push(strings)
   }
-  try {
+  return tried(() => {
     space()
     if (text[at] !== '{') return null
     object((key) => {
@@ -184,7 +184,5 @@ function nodeStrings(text: string): Map<string, Spot>[] | null {
     })
     space()
     return at === text.length ? nodes : null
-  } catch {
-    return null
-  }
+  })
 }

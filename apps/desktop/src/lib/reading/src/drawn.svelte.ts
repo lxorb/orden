@@ -3,7 +3,7 @@ import type { FileDrawing } from '@orden/editor'
 import { door } from '@orden/markdown/door'
 import { decodeTarget } from '@orden/markdown/links'
 import { links } from '../../link-index/src/api'
-import { forReader, joinPath, nameOf, readText, samePath } from '../../platform/src/api'
+import { forReader, joinPath, nameOf, readText, samePath, quietly } from '../../platform/src/api'
 
 export interface Drawn extends FileDrawing {
   root: string
@@ -93,8 +93,8 @@ function askedBy(card: HTMLElement, root: string): Drawn | null {
 }
 async function fill(card: HTMLElement, file: Drawn, showing: () => boolean): Promise<boolean> {
   const width = Math.round(card.clientWidth) || FALLBACK_WIDTH
-  const drawing = await (file.kind === 'pdf' ? paperPage(file, width) : plane(file)).catch(() => null)
-  if (drawing === null || !showing()) return false
+  const drawing = await (file.kind === 'pdf' ? paperPage(file, width) : plane(file)).catch(quietly)
+  if (!drawing || !showing()) return false
   const sheet = card.querySelector(`.${SHEET}`) ?? into(card)
   sheet.replaceChildren(drawing)
   card.classList.add(DRAWN)
@@ -143,7 +143,7 @@ async function paperPage(file: Drawn, width: number): Promise<HTMLCanvasElement 
   }
 }
 async function redraw(lost: HTMLCanvasElement, file: Drawn, width: number): Promise<void> {
-  const drawn = await paperPage(file, width).catch(() => null)
+  const drawn = await paperPage(file, width).catch(quietly)
   if (drawn) lost.replaceWith(drawn)
 }
 async function plane(file: Drawn): Promise<Element | null> {

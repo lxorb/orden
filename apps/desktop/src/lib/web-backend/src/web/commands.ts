@@ -577,15 +577,15 @@ export async function carryScratchpad(): Promise<void> {
   if (await rowsAt(FORMER_SCRATCHPAD).holds(FORMER_SCRATCHPAD)) await webInvoke('own_place', { which: 'scratchpad' })
 }
 export async function seed(first?: () => void): Promise<boolean> {
-  if (await wasSeeded()) return false
+  if (wasSeeded()) return false
   const rows = rowsAt(WELCOME_PATH)
   if ((await rows.words.paths()).length) {
-    await markSeeded()
+    markSeeded()
     return false
   }
   first?.()
   markSeedSpace(`/${WELCOME_SPACE}`)
   await rows.write(WELCOME_PATH, { content: WELCOME })
-  await markSeeded()
+  markSeeded()
   return true
 }

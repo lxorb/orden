@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import { DIAGRAM_LANGUAGES, RENDERED_LANGUAGES } from '@orden/markdown/diagrams'
 import { codeBlocks, type EmbeddedNote, findLinks, type Wikilink } from '@orden/markdown'
 import { loadFor } from '@orden/markdown/engines'
@@ -21,8 +22,8 @@ export async function prepareEmbeds(
   const bodies = new Map<string, string | EmbeddedNote>()
   await Promise.all(
     [...wanted].map(async (target) => {
-      const body = await read(target).catch(() => null)
-      if (body !== null) bodies.set(target, body)
+      const body = await read(target).catch(quietly)
+      if (body) bodies.set(target, body)
     }),
   )
   return (link) => bodies.get(link.target) ?? null
@@ -64,7 +65,7 @@ export async function prepareFences(
   const drawings = blocks
     .filter((block) => DIAGRAM_LANGUAGES.has(block.language))
     .map(async (block) => {
-      const svg = await draw(block.code, block.language, scheme).catch(() => null)
+      const svg = await draw(block.code, block.language, scheme).catch(quietly)
       if (svg) diagrams.set(`${block.language}\n${block.code}`, svg)
     })
   const asking = options.query
@@ -72,7 +73,7 @@ export async function prepareFences(
     ? blocks
         .filter((block) => ANSWERED.has(block.language))
         .map(async (block) => {
-          const html = await asking(block.code, block.language).catch(() => null)
+          const html = await asking(block.code, block.language).catch(quietly)
           if (html)
             answers.set(
               `${block.language}

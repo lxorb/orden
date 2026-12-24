@@ -1,4 +1,4 @@
-import { browserEngine, keep, storedText, isNative } from '../../platform/src/api'
+import { browserEngine, keep, storedText, isNative, quietly } from '../../platform/src/api'
 
 const ASKED = 'orden:kept-for-good-asked'
 function storage(): StorageManager | null {
@@ -18,10 +18,7 @@ class KeptForGood {
   look(): void {
     const manager = storage()
     if (!manager) return
-    manager.persisted().then(
-      (held) => (this.held = held),
-      () => undefined,
-    )
+    manager.persisted().then((held) => (this.held = held), quietly)
   }
   ask(): Promise<void> {
     if (!this.able || asksThePerson() || this.held === true || storedText(ASKED) !== null) return Promise.resolve()
@@ -33,12 +30,9 @@ class KeptForGood {
     if (!manager || this.held === true) return Promise.resolve()
     this.asking ??= manager
       .persist()
-      .then(
-        (held) => {
-          this.held = held
-        },
-        () => undefined,
-      )
+      .then((held) => {
+        this.held = held
+      }, quietly)
       .finally(() => (this.asking = null))
     return this.asking
   }

@@ -1,5 +1,5 @@
 {
   "name": "highlight",
   "layer": "foundation",
-  "dependsOn": ["editor", "themes"]
+  "dependsOn": ["editor", "themes", "platform"]
 }

@@ -1,6 +1,16 @@
 import { DEFAULT_PAGE_SETUP, ORIENTATIONS, type PageSetup, PAPER_SIZES } from '@orden/contracts'
 import { setSnippets } from '@orden/editor'
-import { invoke, isDesktop, isNative, isRecord, isString, Kept, KeptText } from '../../platform/src/api'
+import {
+  invoke,
+  isDesktop,
+  isNative,
+  isRecord,
+  isString,
+  Kept,
+  KeptText,
+  recordOf,
+  tried,
+} from '../../platform/src/api'
 
 type ExportAppearance = 'light' | 'dark' | 'app'
 function readPage(kept: unknown): PageSetup {
@@ -27,9 +37,7 @@ class Choices {
   }
   restore() {
     if (isDesktop) {
-      void invoke('has_pandoc')
-        .catch(() => false)
-        .then((found) => (this.pandoc = found))
+      void invoke('has_pandoc').then((found) => (this.pandoc = found))
     }
     void this.loadSnippets()
   }
@@ -41,16 +49,9 @@ class Choices {
   }
   async loadSnippets() {
     if (!isNative) return
-    const raw = await invoke('read_snippets').catch(() => '{}')
-    try {
-      const parsed = JSON.parse(raw) as Record<string, unknown>
-      const usable = Object.fromEntries(
-        Object.entries(parsed).filter(([, value]) => typeof value === 'string'),
-      ) as Record<string, string>
-      setSnippets(usable)
-    } catch {
-      setSnippets({})
-    }
+    const words = await invoke('read_snippets')
+    const said = tried((): unknown => JSON.parse(words))
+    setSnippets(recordOf(said, isString))
   }
 }
 export const choices = new Choices()

@@ -21,7 +21,7 @@ import {
 } from '@orden/contracts'
 import { chatsOn, explorerOn, hiddenKinds, passOn, timeOn, todosOn } from '../../gates/src/api'
 import { stepSpace, toggleSpacePicker } from '../../spaces/src/api'
-import { closeWindow, invoke, isDesktop, reload } from '../../platform/src/api'
+import { closeWindow, invoke, isDesktop, reload, quietly } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
 import { fullscreen, type Platform, viewport } from '../../ui-kit/src/api'
 import type { Toward } from '../../panes/src/api'
@@ -137,7 +137,7 @@ const APP_ENTRIES: Shortcut[] = [
     if (hiddenKinds.offers('note')) workspace.openBlank()
   }),
   app('file', 'app.new-kind', 'New tab', 'Mod-t', () => workspace.newTab()),
-  app('file', 'app.new-window', 'New window', null, () => void invoke('new_window').catch(() => undefined), {
+  app('file', 'app.new-window', 'New window', null, () => void invoke('new_window'), {
     desktop: true,
   }),
   app(
@@ -269,7 +269,7 @@ const APP_ENTRIES: Shortcut[] = [
   app('view', 'app.refresh', 'Reload', null, () => {
     void refreshing()
       .then(({ refreshHere }) => refreshHere())
-      .catch(() => undefined)
+      .catch(quietly)
   }),
   app('view', 'app.links', 'Links', 'Mod-Shift-b', () => revealPanel('links')),
   app('paragraph', 'app.handwriting', 'Handwriting', null, 'app.handwriting'),

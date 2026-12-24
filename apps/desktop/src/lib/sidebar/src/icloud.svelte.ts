@@ -2,7 +2,7 @@ import { untilLoaded } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { SvelteSet } from 'svelte/reactivity'
 import type { Fetching } from '../../crate/src/api'
-import { isDesktop } from '../../platform/src/api'
+import { isDesktop, quietly } from '../../platform/src/api'
 
 class ICloud {
   readonly coming = new SvelteSet<string>()
@@ -10,7 +10,7 @@ class ICloud {
     import('../../windows/src/api').then(({ hearHere }) => hearHere('orden://icloud', (one) => this.heard(one))),
   )
   listen() {
-    if (isDesktop) void this.hearing().catch(() => undefined)
+    if (isDesktop) void this.hearing().catch(quietly)
   }
   heard(one: Fetching) {
     if (!one.done) {

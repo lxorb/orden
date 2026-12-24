@@ -16,7 +16,8 @@ export async function adoptVault(
   if (remote.role !== 'read' && mine !== null && mine !== theirs && !theirs) {
     theirs = await api.saveSpacePart(token, remote.id, 'vault', { vault: mine }).then(
       ({ vault }) => (isString(vault) ? vault : mine),
-      () => {
+      (error: unknown) => {
+        quietly(error)
         told = false
         return mine
       },

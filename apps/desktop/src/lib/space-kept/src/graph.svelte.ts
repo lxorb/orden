@@ -1,5 +1,5 @@
 import { turned, unlike } from '@orden/contracts'
-import { asRecord, isBoolean, isNumber, isRecord, isString } from '../../platform/src/api'
+import { asRecord, isBoolean, isNumber, isRecord, isString, parsed } from '../../platform/src/api'
 import { SharedBySpace } from './shared'
 
 const STORAGE_KEY = 'orden:graph'
@@ -122,13 +122,8 @@ export class SpaceGraphSettings extends SharedBySpace<Settings> {
   }
   take(view: string | undefined) {
     if (!view) return
-    let parsed: unknown
-    try {
-      parsed = JSON.parse(view)
-    } catch {
-      return
-    }
-    this.set(graphSettingsOf(parsed))
+    const said = parsed(view)
+    if (said !== null) this.set(graphSettingsOf(said))
   }
   reset() {
     this.set(DEFAULT_GRAPH)

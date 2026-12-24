@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
-  import { pictureBytes, sha256 } from '../../platform/src/api'
+  import { pictureBytes, sha256, quietly } from '../../platform/src/api'
   import { type CropBox, Cropper, middleBox, type PictureSize, Segmented, Sheet } from '../../ui-controls/src/api'
   import { message } from '../../ui-kit/src/api'
   import { picturesFound, storeBeside } from '../../workspace/src/api'
@@ -39,7 +39,10 @@
   const cutting = $derived(wholePixels(box))
   const less = $derived(cutting.width < size.width || cutting.height < size.height)
   onMount(() => {
-    void open().catch(() => (wrong = UNOPENED))
+    void open().catch((error: unknown) => {
+      quietly(error)
+      wrong = UNOPENED
+    })
     return () => {
       gone = true
       if (url) URL.revokeObjectURL(url)

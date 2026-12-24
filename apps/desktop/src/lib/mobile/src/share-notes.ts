@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import type { Shared } from '@orden/contracts'
 import { shareShown } from '../../share-sheet/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -12,5 +13,5 @@ export async function askNotes(shared: Shared, bytes: ReadonlyMap<number, Uint8A
   const { askOver, sayShared, showOver } = await shareShown()
   const landed = await askOver<Landed>((asking) => showOver(NotesShare, { shared, bytes, land, ...asking }))
   const path = landed?.path
-  if (path) sayShared(`Saved to ${landed.where}`, () => void workspace.open(path).catch(() => undefined))
+  if (path) sayShared(`Saved to ${landed.where}`, () => void workspace.open(path).catch(quietly))
 }

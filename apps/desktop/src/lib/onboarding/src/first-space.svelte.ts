@@ -23,8 +23,8 @@ class FirstSpace {
       if (!gate.showing) gate.letGo()
     }
   }
-  private async made(): Promise<Space | undefined> {
-    if (!(await wasSeeded())) gate.owe()
+  private made(): Promise<Space | undefined> {
+    if (!wasSeeded()) gate.owe()
     return madeSpace(WELCOME_SPACE, (made) => markSeedSpace(made.root))
   }
   private begun(): Space | undefined {
@@ -34,7 +34,7 @@ class FirstSpace {
   private async welcome(space: Space): Promise<string> {
     const path = joinPath(space.root, WELCOME_NAME)
     await writeIfAbsent(path, WELCOME)
-    await markSeeded()
+    markSeeded()
     await workspace.loadTree()
     return path
   }

@@ -1,4 +1,4 @@
-import { invoke, isString, keep, storedText } from '../../platform/src/api'
+import { invoke, isString, keep, storedText, quietly } from '../../platform/src/api'
 
 const TOLD_KEY = 'orden:former-left-told'
 function listed(former: unknown): string[] {
@@ -35,8 +35,8 @@ class FormerLeft {
     keep(TOLD_KEY, this.told)
   }
   async look() {
-    const former = await invoke('former_homes').catch(() => null)
-    if (former !== null) this.left = listed(former)
+    const former = await invoke('former_homes').catch(quietly)
+    if (former) this.left = listed(former)
   }
 }
 export const formerLeft = new FormerLeft()

@@ -1,4 +1,4 @@
-import { whenQuiet } from '../../platform/src/api'
+import { whenQuiet, quietly } from '../../platform/src/api'
 import type { DatabaseName } from './databases'
 
 export type Steps<Result> = Generator<IDBRequest, Result>
@@ -91,7 +91,10 @@ export function heldDatabase(
       })
     const opening: Promise<IDBDatabase> = naming().then(opened)
     open = opening
-    opening.catch(() => lost(opening))
+    opening.catch((error: unknown) => {
+      quietly(error)
+      lost(opening)
+    })
     return opening
   }
   const begun = async (stores: string[], mode: IDBTransactionMode): Promise<IDBTransaction> => {
@@ -115,7 +118,7 @@ export function heldDatabase(
       return new Promise((resolve, reject) => {
         const patience = whenQuiet(() => {
           held.close()
-          beginning.then((tx) => tx.abort()).catch(() => undefined)
+          beginning.then((tx) => tx.abort()).catch(quietly)
           reject(new Error(`${names.join(' and ')} did not answer`))
         }, answersWithin)
         patience()
@@ -129,7 +132,7 @@ export function heldDatabase(
     close() {
       const was = open
       open = null
-      void was?.then((db) => db.close()).catch(() => undefined)
+      void was?.then((db) => db.close()).catch(quietly)
     },
   }
   return held

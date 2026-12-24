@@ -1,5 +1,5 @@
 {
   "name": "sign-in",
   "layer": "shell",
-  "dependsOn": ["contracts", "accounts", "ui-kit"]
+  "dependsOn": ["contracts", "accounts", "ui-kit", "platform"]
 }

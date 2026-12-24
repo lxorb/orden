@@ -43,6 +43,7 @@ test('every law is on for the files it names, whatever other laws the same files
     [
       'one-note-reader',
       'note-writes',
+      'swallowed',
       'account-in-time',
       'account-token',
       'ime-keys',
@@ -54,6 +55,7 @@ test('every law is on for the files it names, whatever other laws the same files
     [
       'one-note-reader',
       'note-writes',
+      'swallowed',
       'account-in-time',
       'account-token',
       'ime-keys',

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { quietly } from '../../platform/src/api'
   import { Cross, listenOver } from '../../ui-kit/src/api'
   import { Mascot } from '../../mascot/src/api'
   import { MOST_PICTURES, type Picture, picturesAmong, pictureOf, feedback } from '../../feedback/src/api'
@@ -49,7 +50,7 @@
     const room = MOST_PICTURES - pictures.length
     if (given.length > room) pictureError = 'That is more than 4 images.'
     for (const file of given.slice(0, Math.max(0, room))) {
-      const picture = await pictureOf(file).catch(() => null)
+      const picture = await pictureOf(file).catch(quietly)
       if (!picture) {
         pictureError = 'That file could not be used as an image.'
         continue

@@ -1,4 +1,4 @@
-import { Kept, region } from '../../platform/src/api'
+import { Kept, region, tried } from '../../platform/src/api'
 
 const WEEK_STARTS = [1, 6, 0] as const
 export type WeekStart = (typeof WEEK_STARTS)[number]
@@ -16,16 +16,10 @@ export const weekChosen = (): WeekStart | null => kept.value
 export function chooseWeekStart(start: WeekStart | null): void {
   if (start !== kept.value) kept.change(() => start)
 }
+type Weeks = Intl.Locale & { getWeekInfo?: () => { firstDay: number }; weekInfo?: { firstDay: number } }
 export function weekStartIn(locale: string): number {
-  try {
-    const said = new Intl.Locale(locale) as Intl.Locale & {
-      getWeekInfo?: () => { firstDay: number }
-      weekInfo?: { firstDay: number }
-    }
-    const first = said.getWeekInfo?.().firstDay ?? said.weekInfo?.firstDay
-    return first === undefined ? 1 : first % 7
-  } catch {
-    return 1
-  }
+  const said = tried(() => new Intl.Locale(locale) as Weeks)
+  const first = said?.getWeekInfo?.().firstDay ?? said?.weekInfo?.firstDay
+  return first === undefined ? 1 : first % 7
 }
 export const weekStart = (): number => kept.value ?? weekStartIn(region())

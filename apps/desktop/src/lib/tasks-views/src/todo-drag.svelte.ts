@@ -1,5 +1,5 @@
 import type { Grouping, Todo } from '../../tasks-model/src/api'
-import { untilDragOver } from '../../platform/src/api'
+import { untilDragOver, quietly } from '../../platform/src/api'
 import { scrollerOf } from '../../ui-kit/src/api'
 import { autoScrollBy } from '../../windows/src/api'
 import { listening } from './listening'
@@ -41,7 +41,7 @@ export class TodoDrag {
     return this.landing !== null
   }
   async settle(work: Promise<unknown>): Promise<void> {
-    const mine = work.catch(() => undefined)
+    const mine = work.catch(quietly)
     this.landing = mine
     await mine
     if (this.landing !== mine) return

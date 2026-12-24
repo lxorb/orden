@@ -1,6 +1,6 @@
 import { door } from '@orden/markdown/door'
 import type { NoticesAnswer } from '../../crate/src/api'
-import { invoke, isDesktop } from '../../platform/src/api'
+import { invoke, isDesktop, quietly } from '../../platform/src/api'
 
 const KEPT = 64
 export interface Notice {
@@ -35,7 +35,8 @@ export function show(one: Notice): void {
   let shown: Notification
   try {
     shown = new Notification(one.title, options)
-  } catch {
+  } catch (error: unknown) {
+    quietly(error)
     return
   }
   shown.onclick = () => {
@@ -56,7 +57,7 @@ export function unshow(tag: string): void {
   if (id === undefined) return
   showing.delete(tag)
   answering.delete(id)
-  if (isDesktop) void invoke('notice_clear', { tag: plainTag(tag) }).catch(() => undefined)
+  if (isDesktop) void invoke('notice_clear', { tag: plainTag(tag) }).catch(quietly)
 }
 const LONGEST_TAG = 64
 function plainTag(tag: string): string {
@@ -69,7 +70,7 @@ function plainTag(tag: string): string {
   return `tag-${value.toString(16).padStart(16, '0')}`
 }
 function shownByTheCrate(one: Notice): void {
-  void listening().catch(() => undefined)
+  void listening().catch(quietly)
   const id = fresh()
   if (one.tag) {
     const before = showing.get(one.tag)
@@ -91,7 +92,7 @@ function shownByTheCrate(one: Notice): void {
       silent: one.silent === true,
       reply: one.reply ? { placeholder: one.reply.placeholder, send: one.reply.send } : null,
     },
-  }).catch(() => undefined)
+  }).catch(quietly)
 }
 function pressed({ id, act, text }: NoticesAnswer): void {
   const one = answering.get(id)

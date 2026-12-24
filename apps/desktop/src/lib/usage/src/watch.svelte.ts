@@ -13,6 +13,7 @@ import {
   isMobile,
   isNative,
   invoke,
+  quietly,
   thisApp,
 } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -78,8 +79,7 @@ function roll(): void {
   if (pings.length) amend(USAGE_PINGED, () => today)
 }
 const sendQueued = oneAtATime(() => flush((events) => request('/v1/usage', { body: { events } })))
-const inFront = (): Promise<boolean> =>
-  isDesktop ? invoke('window_in_front').catch(() => false) : Promise.resolve(document.hasFocus())
+const inFront = (): Promise<boolean> => (isDesktop ? invoke('window_in_front') : Promise.resolve(document.hasFocus()))
 async function tick(): Promise<void> {
   if (document.visibilityState === 'visible' && (await inFront())) {
     const kind = workspace.active?.kind
@@ -94,10 +94,12 @@ function idle(work: () => void): void {
 }
 async function held(): Promise<boolean> {
   if (!isNative || isMobile) return false
-  return thisApp().then(
-    (app) => app.usageHeld,
-    () => true,
-  )
+  return thisApp()
+    .then((app) => app.usageHeld)
+    .catch((error: unknown) => {
+      quietly(error)
+      return true
+    })
 }
 export async function watchUsage(sending: boolean): Promise<() => void> {
   if (!sending || !sendable({ release: release(), held: await held() })) return () => undefined

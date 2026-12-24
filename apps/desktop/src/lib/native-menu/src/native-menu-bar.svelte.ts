@@ -1,5 +1,5 @@
 import type { CheckMenuItem, Menu, MenuItem as TauriMenuItem, PredefinedMenuItem, Submenu } from '@tauri-apps/api/menu'
-import { takeKeyboard, invoke, livingWindows, whenQuiet, idle, onceAFrame } from '../../platform/src/api'
+import { takeKeyboard, invoke, livingWindows, whenQuiet, idle, onceAFrame, quietly } from '../../platform/src/api'
 import { held } from '../../ui-kit/src/api'
 import {
   changesBetween,
@@ -29,7 +29,7 @@ type Native = TauriMenuItem | CheckMenuItem | PredefinedMenuItem | Submenu
 type Built = Map<string, Native>
 const menus = held(async () => ({ default: await import('@tauri-apps/api/menu') }))
 async function close(objects: Iterable<{ close(): Promise<void> }>): Promise<void> {
-  await Promise.all([...objects].map((one) => one.close().catch(() => undefined)))
+  await Promise.all([...objects].map((one) => one.close().catch(quietly)))
 }
 export function menuKey(command: string, writing: boolean): string | null {
   const id = shortcuts.shownAt(command)
@@ -107,7 +107,7 @@ class MenuBar {
     followDescribed(await appMenuRows(), context, changed, this.prefix)
   }
   private pass(raise = false): void {
-    this.passing = this.passing.then(() => this.catchUp(raise)).catch(() => undefined)
+    this.passing = this.passing.then(() => this.catchUp(raise)).catch(quietly)
   }
   private async catchUp(raise: boolean): Promise<void> {
     const described = this.described
@@ -230,7 +230,7 @@ class MenuBar {
       ;(document.activeElement ?? document.body).dispatchEvent(event)
       if (event.defaultPrevented) return
     }
-    void invoke('hand_to_keyboard', { action }).catch(() => undefined)
+    void invoke('hand_to_keyboard', { action })
   }
 }
 export function followMenuBar(context: () => AppContext): void {

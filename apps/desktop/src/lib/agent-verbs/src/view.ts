@@ -1,3 +1,4 @@
+import { tried } from '../../platform/src/api'
 import { tabOverview, workspace } from '../../workspace/src/api'
 
 interface View {
@@ -23,19 +24,14 @@ function hearReader(): void {
     )
   }
 }
-function viewNow(): View | null {
-  try {
-    return {
-      space: workspace.activeSpace?.id ?? null,
-      focused: workspace.panes.focusedId,
-      shown: workspace.panes.all.map((pane) => [pane.id, pane.activeTabId] as const),
-      overview: tabOverview.open,
-      focus: typeof document === 'undefined' ? null : document.activeElement,
-    }
-  } catch {
-    return null
-  }
-}
+const viewNow = (): View | null =>
+  tried(() => ({
+    space: workspace.activeSpace?.id ?? null,
+    focused: workspace.panes.focusedId,
+    shown: workspace.panes.all.map((pane) => [pane.id, pane.activeTabId] as const),
+    overview: tabOverview.open,
+    focus: typeof document === 'undefined' ? null : document.activeElement,
+  }))
 function focusMoved(before: View): boolean {
   return before.focus !== null && before.focus.isConnected && document.activeElement !== before.focus
 }

@@ -1,5 +1,5 @@
 import { commandRowsLoaded, needPort } from '@orden/contracts'
-import { eachHanded, type Handed, insideSpace, log, onTheActivity, withinSpace } from '../../platform/src/api'
+import { eachHanded, type Handed, insideSpace, log, onTheActivity, withinSpace, quietly } from '../../platform/src/api'
 import { appCommands } from '../../commands/src/api'
 import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -24,7 +24,7 @@ function openable(said: string): string | null {
 }
 async function take(asked: Handed): Promise<void> {
   const open = asked.open ? openable(asked.open) : null
-  if (open) await workspace.open(open).catch(() => undefined)
+  if (open) await workspace.open(open).catch(quietly)
   await run(asked.command)
   if (asked.tick) await ticked(asked.tick, asked.tickOccurrence)
 }

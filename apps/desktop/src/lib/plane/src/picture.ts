@@ -1,7 +1,7 @@
 import { type DialogAnswer, EVERYWHERE, type Reach } from '@orden/contracts'
 import { hostsReadFor, shownHost } from '@orden/scan/web-address'
 import { escapeAll } from '@orden/markdown/html'
-import { decoded } from '../../platform/src/api'
+import { decoded, quietly } from '../../platform/src/api'
 import {
   assetWithin,
   INLINED_POLICY,
@@ -337,7 +337,7 @@ export async function canvasPng(
 ): Promise<{ blob: Blob; box: Box } | null> {
   const box = framed(drawing.canvas)
   const whole = await wholeSheet(await drawnSheet(drawing, palette, true), 'image/svg+xml')
-  const blob = await svgToPng(box, whole).catch(() => null)
+  const blob = await svgToPng(box, whole).catch(quietly)
   return blob ? { blob, box } : null
 }
 export async function exportCanvasPng(drawing: Drawing, answer: DialogAnswer | undefined) {

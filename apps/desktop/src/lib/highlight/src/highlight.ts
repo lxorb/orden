@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import { LanguageDescription, type LanguageSupport } from '@codemirror/language'
 import { CODE_PALETTE, type CodePalette } from '@orden/editor/code-theme'
 import { fenceLanguages } from '@orden/editor/languages'
@@ -13,7 +14,7 @@ export async function loadParsers(names: Iterable<string>): Promise<Map<string, 
         LanguageDescription.matchLanguageName(known, name, true) ??
         LanguageDescription.matchFilename(known, `code.${name}`)
       if (!description) return
-      const support = await description.load().catch(() => null)
+      const support = await description.load().catch(quietly)
       if (support) parsers.set(name, support.language.parser)
     }),
   )

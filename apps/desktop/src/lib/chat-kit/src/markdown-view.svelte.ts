@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import { DIAGRAM_LANGUAGES, RENDERED_LANGUAGES } from '@orden/markdown/diagrams'
 import { fenceLanguages } from '@orden/editor/languages'
 import { renderMarkdown, type RenderOptions } from '@orden/markdown'
@@ -37,7 +38,7 @@ export const drawing = {
 }
 export function warmRenderer() {
   void loadMaths()
-  void fenceLanguages().catch(() => undefined)
+  void fenceLanguages().catch(quietly)
 }
 export function mathsWaiting(html: string): boolean {
   void landing()
@@ -75,7 +76,7 @@ export function viewHtml(markdown: string, options: RenderOptions = {}, how: Vie
     return known(code, language)
   }
   const html = renderMarkdown(source, { footnotes: true, ...options, code: fence })
-  void loadFor(source).catch(() => undefined)
+  void loadFor(source).catch(quietly)
   if (wanted.length) {
     for (const language of wanted) {
       asked.add(language)
@@ -86,7 +87,8 @@ export function viewHtml(markdown: string, options: RenderOptions = {}, how: Vie
         for (const [language, parser] of found) parsers.set(language, parser)
         if (found.size) bump()
       })
-      .catch(() => {
+      .catch((error: unknown) => {
+        quietly(error)
         for (const language of wanted) asked.delete(language)
       })
       .then(() => {
@@ -97,9 +99,9 @@ export function viewHtml(markdown: string, options: RenderOptions = {}, how: Vie
     const key = `${scheme}\n${one.key}`
     drawingNow.add(key)
     void drawDiagram(one.code, one.language, scheme, 'document', false)
-      .catch(() => '')
+      .catch(quietly)
       .then((svg) => {
-        drawn.set(one.key, svg)
+        drawn.set(one.key, svg ?? '')
         drawingNow.delete(key)
         bump()
       })

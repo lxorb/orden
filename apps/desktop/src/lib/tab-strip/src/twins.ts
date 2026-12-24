@@ -1,3 +1,5 @@
+import { tried } from '../../platform/src/api'
+
 export interface Looked {
   readonly id: string
   readonly look: string | null
@@ -9,9 +11,5 @@ export function twins(tabs: readonly Looked[]): Set<string> {
 }
 export function siteLook(address: string | null | undefined): string | null {
   if (!address) return null
-  try {
-    return `web:${new URL(address).host}`
-  } catch {
-    return null
-  }
+  return tried(() => `web:${new URL(address).host}`)
 }

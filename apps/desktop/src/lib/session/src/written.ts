@@ -1,5 +1,5 @@
 import { ANSWERS_WITHIN, asked, heldDatabase, type Steps } from '../../held-database/src/api'
-import { isNumber, isRecord, isString, amend, log, parsed, storedText } from '../../platform/src/api'
+import { isNumber, isRecord, isString, amend, log, parsed, storedText, quietly } from '../../platform/src/api'
 import { isTabKind, TAB_KINDS } from '../../tab-kinds/src/api'
 import type { Draft } from './session'
 import { FIRST_SESSION, isSession, type SessionKey, sessionKeys, sessionOf, slotOf } from './slot'
@@ -263,11 +263,8 @@ export async function ownSession(key: string): Promise<unknown> {
     .catch((error: unknown) =>
       log('error', `session: unwritten words wait until their store can be used - ${String(error)}`),
     )
-  const later = await known.then(
-    (held) => held.later,
-    () => false,
-  )
-  return session.filled(landed, later)
+  const held = await known.catch(quietly)
+  return session.filled(landed, held?.later ?? false)
 }
 interface Left {
   session: unknown
@@ -287,8 +284,8 @@ export async function leftSession(key: string): Promise<Left> {
   }
 }
 export async function sharesHeld(): Promise<readonly string[]> {
-  const rows = await database.within(STORE, 'readonly', (store) => store.getAllKeys()).catch((): IDBValidKey[] => [])
-  const shares: unknown[] = rows.map((one) => (Array.isArray(one) ? one[1] : null))
+  const rows = await database.within(STORE, 'readonly', (store) => store.getAllKeys()).catch(quietly)
+  const shares: unknown[] = (rows ?? []).map((one) => (Array.isArray(one) ? one[1] : null))
   const seen = (_name: string, value: unknown) => {
     if (isRecord(value)) shares.push(value.share)
     return value
@@ -298,7 +295,9 @@ export async function sharesHeld(): Promise<readonly string[]> {
 }
 export async function keysLeft(mine: number): Promise<SessionKey[]> {
   await turn
-  const rows = await database.within(STORE, 'readonly', (store) => store.getAllKeys()).catch((): IDBValidKey[] => [])
-  const keys = rows.flatMap((one) => (Array.isArray(one) && isString(one[0]) && isSession(one[0]) ? [one[0]] : []))
+  const rows = await database.within(STORE, 'readonly', (store) => store.getAllKeys()).catch(quietly)
+  const keys = (rows ?? []).flatMap((one) =>
+    Array.isArray(one) && isString(one[0]) && isSession(one[0]) ? [one[0]] : [],
+  )
   return [...new Set([...sessionKeys(), ...keys])].filter((key) => slotOf(key) !== mine)
 }

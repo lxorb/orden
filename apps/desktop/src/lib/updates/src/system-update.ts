@@ -1,4 +1,4 @@
-import { log, isRecord, isString, invoke } from '../../platform/src/api'
+import { log, isRecord, isString, invoke, quietly } from '../../platform/src/api'
 import type { Channel } from './updater'
 
 function notUpdated(value: unknown): { refused: boolean; command: string | null; reason: string } {
@@ -18,10 +18,6 @@ export async function updateBySystem(version: string, channel: Channel): Promise
     log('error', `update: ${not.reason}`)
     return not.refused ? null : not.command
   }
-  try {
-    await invoke('restart')
-  } catch {
-    // The new version is installed either way, and the next launch is it.
-  }
+  await invoke('restart').catch(quietly)
   return null
 }

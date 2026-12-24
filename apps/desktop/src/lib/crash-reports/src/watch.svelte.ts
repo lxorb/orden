@@ -1,4 +1,4 @@
-import { every, log, invoke, oneAtATime } from '../../platform/src/api'
+import { every, log, invoke, oneAtATime, quietly } from '../../platform/src/api'
 import { crashAsk, crashAskDue } from '../../surfaces/src/api'
 import { updates } from '../../updates/src/api'
 import { hearHere } from '../../windows/src/api'
@@ -18,7 +18,7 @@ function kindsOf(tabs: readonly { kind: string }[]): Record<string, number> {
 }
 export function watchForCrashes(sending: boolean): () => void {
   const alive = () => {
-    void invoke('crash_alive', { visible: document.visibilityState === 'visible' }).catch(() => undefined)
+    void invoke('crash_alive', { visible: document.visibilityState === 'visible' })
   }
   alive()
   const stopBeating = every(alive, ALIVE)
@@ -29,7 +29,7 @@ export function watchForCrashes(sending: boolean): () => void {
       const kinds = kindsOf(workspace.tabs)
       clearTimeout(shaping)
       shaping = setTimeout(() => {
-        void invoke('crash_context', { kinds }).catch(() => undefined)
+        void invoke('crash_context', { kinds })
       }, SHAPED)
     })
   })
@@ -52,8 +52,8 @@ export function watchForCrashes(sending: boolean): () => void {
     if (!ended && !crashAskDue() && !crashReports.asking) void sendAll()
   }
   let stopAnswer: (() => void) | null = null
-  const listening = hearHere('orden://crash-report', send).catch(() => () => undefined)
-  void Promise.all([invoke('crash_hang_ended').catch(() => false), listening]).then(([hung]) => {
+  const listening = hearHere('orden://crash-report', send).catch(quietly)
+  void Promise.all([invoke('crash_hang_ended'), listening]).then(([hung]) => {
     if (ended) return
     if (hung) {
       crashReports.askAfterHang()
@@ -71,6 +71,6 @@ export function watchForCrashes(sending: boolean): () => void {
     stopWatching()
     stopSending()
     stopAnswer?.()
-    void listening.then((stop) => stop())
+    void listening.then((stop) => stop?.())
   }
 }

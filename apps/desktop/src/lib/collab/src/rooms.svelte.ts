@@ -5,7 +5,7 @@ import { documentOf, type EditorView } from '@orden/editor'
 import { account, type SignIn } from '../../accounts/src/api'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import { busy } from '../../ui-kit/src/api'
-import { log, sha256, whenQuiet, without } from '../../platform/src/api'
+import { log, sha256, whenQuiet, without, quietly } from '../../platform/src/api'
 import { roomKindOf } from './kind'
 import type {
   CarriedPlaneRoom,
@@ -109,7 +109,7 @@ class Rooms {
     for (const [key, place] of this.places) if (!this.stays(place, wanted.get(key))) this.letGo(key)
     if (!signIn) return
     if (!this.engine) {
-      void this.reach().catch(() => undefined)
+      void this.reach().catch(quietly)
       return
     }
     for (const [key, one] of wanted) {
@@ -202,7 +202,7 @@ class Rooms {
     const place: Place = { live, opened: null, joined: null, note }
     this.places.set(key, place)
     const stands = () => this.places.get(key) === place
-    await this.reach().catch(() => undefined)
+    await this.reach().catch(quietly)
     if (!stands()) return null
     if (!this.engine || !signIn.stands()) {
       this.letGo(key)
@@ -298,11 +298,7 @@ class Rooms {
         log('info', `live: ${noteId} left its room to start again${otherRole ? ' in another role' : ''}`)
         this.letGo(key)
         reads(otherRole)
-        if (otherRole)
-          void account
-            .loadSpaces()
-            .catch(() => undefined)
-            .then(again)
+        if (otherRole) void account.loadSpaces().catch(quietly).then(again)
         else again()
       },
       refused: () => {

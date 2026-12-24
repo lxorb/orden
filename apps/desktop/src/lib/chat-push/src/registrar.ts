@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import { type SignIn, turnedDown } from '../../accounts/src/api'
 
 export interface Kept {
@@ -30,7 +31,7 @@ export function registrar(world: PushWorld): { settle: () => Promise<boolean> } 
     if (!token) return false
     const mine = kept?.user === me.user ? kept : null
     if (mine?.token === token && !fresh) return false
-    if (mine && mine.token !== token) await world.remove(me.session, mine.id).catch(() => undefined)
+    if (mine && mine.token !== token) await world.remove(me.session, mine.id).catch(quietly)
     const zone = world.zone()
     let owed = true
     const id = await world

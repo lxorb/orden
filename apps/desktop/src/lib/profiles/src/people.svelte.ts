@@ -1,5 +1,5 @@
 import { account, presenceOfMine, wornAvailability } from '../../accounts/src/api'
-import { every, InOrder } from '../../platform/src/api'
+import { every, InOrder, quietly } from '../../platform/src/api'
 import { fetchNicks, fetchPeople, type Person } from './calls'
 
 const AT_ONCE = 200
@@ -95,7 +95,8 @@ class People {
       try {
         const found = (await fetchPeople(me, chunk)).filter((one) => newest.get(one.id)?.())
         this.known = { ...this.known, ...Object.fromEntries(found.map((one) => [one.id, one])) }
-      } catch {
+      } catch (error: unknown) {
+        quietly(error)
         setTimeout(() => {
           for (const id of chunk) this.asked.delete(id)
         }, ASK_EVERY)
@@ -111,7 +112,8 @@ class People {
     try {
       const nicks = await fetchNicks(account.me, space)
       if (newest()) this.nicknames = { ...this.nicknames, [space]: nicks }
-    } catch {
+    } catch (error: unknown) {
+      quietly(error)
       this.spacesAsked.delete(space)
     }
   }

@@ -9,7 +9,7 @@ import { account } from '../../accounts/src/api'
 import { swipeChoice } from '../../back-swipe/src/api'
 import { setCoding } from '../../gates/src/api'
 import { modes } from '../../modes/src/api'
-import { isMobile, isNative, platform } from '../../platform/src/api'
+import { isMobile, isNative, platform, quietly } from '../../platform/src/api'
 import { visitorOf } from '../../showcase/src/api'
 import { tabCycle } from '../../tab-cycle/src/api'
 import { fitTabs, iconTabs } from '../../tab-strip/src/api'
@@ -45,11 +45,12 @@ class Setup {
   }
   async look() {
     if (isMobile) return
-    const mcp = mcpImporting().catch(() => null)
-    const here = bringing()
-      .here()
-      .catch(() => this.here)
-    await Promise.all([mcp.then((found) => (this.mcp = found)), here.then((found) => (this.here = found))])
+    const mcp = mcpImporting().catch(quietly)
+    const here = bringing().here().catch(quietly)
+    await Promise.all([
+      mcp.then((found) => (this.mcp = found ?? null)),
+      here.then((found) => (this.here = found ?? this.here)),
+    ])
   }
   get reach(): Reach {
     return {

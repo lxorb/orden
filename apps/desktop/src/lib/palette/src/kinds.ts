@@ -7,7 +7,7 @@ import type { Command } from '../../commands/src/api'
 import type { TabKind } from '../../documents/src/api'
 import { fileMark } from '../../marks/src/api'
 import { type Candidate, type Kind, recentFirst } from '../../matching/src/api'
-import { folderOf, insideSpace, relativeTo, rowName, shownName, withinSpace } from '../../platform/src/api'
+import { folderOf, insideSpace, relativeTo, rowName, shownName, withinSpace, tried } from '../../platform/src/api'
 
 export interface OpenTab {
   id: string
@@ -68,13 +68,7 @@ const pageKey = (url: string) => `page:${url}`
 const tabKey = (tab: OpenTab) => (tab.path ? noteKey(tab.path) : tab.url ? pageKey(tab.url) : `tab:${tab.id}`)
 const hostOf = (address: string) => address.split('/')[0] ?? address
 const folded = (list: readonly (string | null)[]) => list.flatMap((one) => (one ? [sought(one)] : []))
-function addressOf(url: string): string {
-  try {
-    return shownAddress(url)
-  } catch {
-    return url
-  }
-}
+const addressOf = (url: string): string => tried(() => shownAddress(url)) ?? url
 export const commandRow = (command: Command): Row => ({
   ...keyed(`command:${command.id}`),
   kind: 'command',

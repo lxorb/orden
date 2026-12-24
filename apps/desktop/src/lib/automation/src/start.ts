@@ -45,10 +45,10 @@ async function answer(asked: Wires['orden://automation']) {
   const rest = Array.isArray(asked.rest) ? asked.rest.filter((one): one is string => typeof one === 'string') : []
   const caller = callerOf(asked.agent, asked.thread, asked.call ?? undefined)
   const result = await answeredWithin(caller, asked.within_ms, async (over) => {
-    const claimed = await invoke('automation_claim', { id }).catch(() => false)
+    const claimed = await invoke('automation_claim', { id })
     return claimed ? dispatch(verb, args, rest, 'here', caller, over) : null
   })
-  if (result !== null) await invoke('automation_result', { id, result }).catch(() => undefined)
+  if (result !== null) await invoke('automation_result', { id, result })
 }
 async function follow(uri: string, depth = 0): Promise<void> {
   if (isFileUri(uri)) return

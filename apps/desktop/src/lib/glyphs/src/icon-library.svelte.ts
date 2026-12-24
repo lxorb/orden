@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import { unawaited, untilLoaded } from '@orden/contracts'
 import { type IconNode, keyNamed, loadIcons, LUCIDE, shapeFor, type WrittenIcon } from '../../ui-kit/src/api'
 import type { IconShape, LoadedSet } from '../../icons/src/api'
@@ -23,7 +24,8 @@ class IconLibrary {
           .then((held) => {
             this.loaded = { ...this.loaded, [id]: held }
           })
-          .catch(() => {
+          .catch((error: unknown) => {
+            quietly(error)
             this.absent = { ...this.absent, [id]: true }
           }),
       )

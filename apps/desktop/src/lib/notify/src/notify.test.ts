@@ -6,6 +6,7 @@ const world = vi.hoisted(() => ({
 }))
 vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
+  quietly: () => undefined,
   invoke: (command: string, args?: Record<string, unknown>) => {
     world.asked.push({ command, args })
     return Promise.resolve(null)

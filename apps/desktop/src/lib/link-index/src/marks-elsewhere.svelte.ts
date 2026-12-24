@@ -3,7 +3,7 @@ import { isChatTarget, isPagesTarget, isPlaneTarget, isTermTarget, isWebTarget, 
 import { SvelteMap } from 'svelte/reactivity'
 import { saysNothing } from '@orden/scan/note'
 import { ICON_COLOUR_KEY, ICON_KEY } from '../../ui-kit/src/api'
-import { isMarkdownPath, noteName, onDisk, pathKey, within, readText } from '../../platform/src/api'
+import { isMarkdownPath, noteName, onDisk, pathKey, within, readText, quietly } from '../../platform/src/api'
 import { readWebFile } from '@orden/scan/shortcut'
 
 interface Worn {
@@ -70,7 +70,8 @@ class Elsewhere {
     this.asked.set(key, asked)
     queueMicrotask(
       () =>
-        void this.read(asked, key).catch(() => {
+        void this.read(asked, key).catch((error: unknown) => {
+          quietly(error)
           if (this.asked.get(key) === asked) this.asked.delete(key)
         }),
     )

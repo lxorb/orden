@@ -1,4 +1,4 @@
-import { isRecord } from '../../platform/src/api'
+import { isRecord, parsed } from '../../platform/src/api'
 
 export const DEVICE = /^[A-Za-z0-9_-]{8,64}$/
 export type FromDevice =
@@ -21,14 +21,8 @@ const text = (value: unknown): value is string => typeof value === 'string'
 const whole = (value: unknown): value is number =>
   typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
 export function readHubFrame(said: string): FromHub | null {
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(said)
-  } catch {
-    return null
-  }
-  if (!isRecord(parsed)) return null
-  const one = parsed
+  const one = parsed(said)
+  if (!isRecord(one)) return null
   switch (one.t) {
     case 'poke':
       return text(one.space) && whole(one.seq) ? { t: 'poke', space: one.space, seq: one.seq } : null
