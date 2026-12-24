@@ -96,7 +96,7 @@
 <div class="online">
   {#if known?.machine}
     <div class="card">
-      <div class="orden-setting setting">
+      <div class="orden-setting">
         <span class="name">
           Machine
           {#if summary}
@@ -136,7 +136,7 @@
     <div class="card">
       {#each rows as row (row.key)}
         {@const file = files.get(row.key) ?? null}
-        <div class="orden-setting setting">
+        <div class="orden-setting">
           <span class="name">
             {row.name ?? 'Terminal'}
             {#if detail(row).length}<small><Facts parts={detail(row)} /></small>{/if}
@@ -195,21 +195,12 @@
     gap: var(--space-4);
     width: 100%;
   }
-  .setting .name {
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-  }
-  .setting .name small {
-    font-size: var(--text-xs);
-    color: var(--muted);
-  }
   .disk {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: var(--space-1) var(--space-2);
-    margin-top: var(--space-1);
+    margin-top: calc(var(--space-1) + 1px);
   }
   .disk .words {
     display: flex;
@@ -255,7 +246,7 @@
   .hint.caption {
     margin-top: calc(-1 * var(--space-2));
   }
-  :global(.sheet.phone) .setting .name small,
+  :global(.sheet.phone) .name small,
   :global(.sheet.phone) .hint {
     font-size: var(--text-base);
   }

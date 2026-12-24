@@ -92,16 +92,11 @@
     color: var(--muted-strong);
   }
   .name {
-    flex: 1;
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    min-width: 0;
   }
   small {
-    font-size: var(--text-xs);
-    color: var(--muted);
-    overflow-wrap: anywhere;
+    margin-block-start: 2px;
   }
   .mono {
     font-family: var(--font-mono);

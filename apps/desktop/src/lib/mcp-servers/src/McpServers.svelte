@@ -1,6 +1,6 @@
 <script lang="ts">
   import { arrive } from '../../ui-kit/src/api'
-  import { Sheet, Switch } from '../../ui-controls/src/api'
+  import { AddSetting, Setting, Sheet, Switch } from '../../ui-controls/src/api'
   import McpImport from './McpImport.svelte'
   import { type Found, scanMcp, said, type ServerView, stateWords } from './mcp'
   import ServerDetail from './ServerDetail.svelte'
@@ -46,38 +46,29 @@
       {:else}
         <div class="card">
           {#each mcp.list as one (one.id)}
-            <div
-              class="orden-setting pressable row"
+            <Setting
+              label={one.name}
+              note={stateWords(one)}
               role="button"
-              tabindex="0"
+              tabindex={0}
               aria-label={one.name}
-              onclick={() => (page = { at: 'server', id: one.id })}
+              onpress={() => (page = { at: 'server', id: one.id })}
               onkeydown={(event) => {
                 if (event.key !== 'Enter' && event.key !== ' ') return
                 event.preventDefault()
                 page = { at: 'server', id: one.id }
               }}
             >
-              <span class="name">
-                {one.name}
-                <small class:bad={one.state === 'failed'}>{stateWords(one)}</small>
-              </span>
               <SignIn view={one} />
               <Switch on={one.on} label={`Use ${one.name}`} onchange={(on: boolean) => void mcp.switch(one.id, on)} />
-            </div>
+            </Setting>
           {/each}
-          <button class="orden-setting row add" onclick={() => (page = { at: 'form', id: null })}>
-            <span class="orden-setting-mark plus" aria-hidden="true"
-              ><svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9" /></svg></span
-            >
-            <span class="name">Add server</span>
-          </button>
-          <button class="orden-setting row add" onclick={() => void scan()}>
-            <span class="orden-setting-mark plus" aria-hidden="true"
-              ><svg viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7L8 10.5 11.5 7M3 13.5h10" /></svg></span
-            >
-            <span class="name">Import from other apps</span>
-          </button>
+          <AddSetting label="Add server" onadd={() => (page = { at: 'form', id: null })} />
+          <AddSetting
+            label="Import from other apps"
+            drawn="M8 2.5v8M4.5 7L8 10.5 11.5 7M3 13.5h10"
+            onadd={() => void scan()}
+          />
         </div>
       {/if}
       {#if mcp.problem}
@@ -111,33 +102,7 @@
     gap: var(--space-4);
     width: 100%;
   }
-  .mcp :global(.orden-setting .name) {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    min-width: 0;
-  }
-  .mcp :global(.orden-setting .name small) {
-    font-size: var(--text-xs);
-    color: var(--muted);
-    overflow-wrap: anywhere;
-  }
   .mcp :global(.bad) {
     color: var(--danger);
-  }
-  @media (hover: hover) {
-    .add:hover {
-      color: var(--text-strong);
-    }
-  }
-  .plus svg {
-    width: 14px;
-    height: 14px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.6;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
 </style>

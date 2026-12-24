@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Facts, Reorder } from '../../../ui-controls/src/api'
+  import { AddSetting, Facts, Reorder } from '../../../ui-controls/src/api'
   import { prompt, arrive } from '../../../ui-kit/src/api'
   import { invoke } from '../../../platform/src/api'
   import HostDetail from './HostDetail.svelte'
@@ -79,12 +79,7 @@
               </button>
             </div>
           {/each}
-          <button class="orden-setting add" onclick={() => void add()}>
-            <span class="orden-setting-mark plus" aria-hidden="true"
-              ><svg viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9" /></svg></span
-            >
-            <span class="name">Add host</span>
-          </button>
+          <AddSetting label="Add host" onadd={() => void add()} />
         </div>
 
         {#if remote.file}
@@ -107,18 +102,11 @@
     gap: var(--space-4);
     width: 100%;
   }
-  .remote :global(.orden-setting .name) {
-    flex: 1;
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-  }
-  .remote :global(.orden-setting .name small) {
-    font-size: var(--text-xs);
-    color: var(--muted);
-  }
   .remote :global([data-reorder]) {
     --drop-edge: 0px;
+  }
+  .open .name {
+    flex: 1;
   }
   .open {
     flex: 1;
@@ -135,18 +123,8 @@
     cursor: default;
   }
   @media (hover: hover) {
-    .open:hover,
-    .add:hover {
+    .open:hover {
       color: var(--text-strong);
     }
-  }
-  .plus svg {
-    width: 14px;
-    height: 14px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.6;
-    stroke-linecap: round;
-    stroke-linejoin: round;
   }
 </style>
