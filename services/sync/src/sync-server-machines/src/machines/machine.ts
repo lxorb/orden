@@ -48,6 +48,7 @@ import {
   type DownReason,
   INPUT_RATE,
   isReport,
+  KEYS_WAIT,
   linkFrame,
   type MachineFrame,
   MOST_INPUT,
@@ -90,7 +91,6 @@ const SEEN_EVERY = MINUTE
 const OPENS_A_MINUTE = 10
 const CALLBACKS_A_MINUTE = 10
 const LIST_WAIT = 3_000
-const KEYS_WAIT = 3 * MINUTE
 const MOST_KEYS = 1024 * 1024
 const PROVISION_EVERY = 10_000
 const FIRST_LOOK = 1_000
@@ -200,7 +200,8 @@ export class Machine implements DurableObject {
   private diskSaid = false
   private relinked = 0
   private backupNow = false
-  private early: { at: number; who: string; frame: Keys }[] = []
+  private readonly early = new Map<string, { at: number; keys: { who: string; frame: Keys }[] }>()
+  private readonly rousing = new Set<WebSocket>()
   private listing: ((sessions: SessionNow[] | null) => void)[] = []
   private readonly lock: SocketLock<Viewer>
   private readonly env: Env
@@ -313,6 +314,7 @@ export class Machine implements DurableObject {
     const state = await this.state()
     this.say(server, { t: 'role', type: maySocketType(viewer) })
     const reason = await this.down()
+    if (state === 'awake' && this.restoring) this.say(server, { t: 'machine', state: 'starting' })
     this.say(server, { t: 'machine', state, ...(reason ? { reason } : {}) })
     if (state === 'awake' && !this.link) this.say(server, { t: 'link', up: false })
     const news = this.news.get(viewer.session)
@@ -367,7 +369,7 @@ export class Machine implements DurableObject {
         break
       case 'start':
         if (!maySocketType(viewer)) this.say(socket, { t: 'refused', error: 'role' })
-        else this.tell({ t: 'open', session: viewer.session, ...this.sizeFor(viewer) })
+        else this.ensureOpen(viewer)
         break
       case 'resume':
         await this.resume(socket, viewer)
@@ -441,7 +443,7 @@ export class Machine implements DurableObject {
     return true
   }
   private input(socket: WebSocket, viewer: Viewer, data: Uint8Array, report: boolean): void {
-    if (!this.admitted(socket, viewer, data.length) || (report && !this.link)) return
+    if (!this.admitted(socket, viewer, data.length) || (report && !this.takes(viewer.session))) return
     const now = Date.now()
     const wasTyping = now - (this.lastKey.get(viewer.who) ?? 0) < TYPING_FOR
     this.lastKey.set(viewer.who, now)
@@ -450,24 +452,33 @@ export class Machine implements DurableObject {
     this.ensureOpen(viewer)
     if (!this.key(viewer.who, { t: 'in', session: viewer.session, data }))
       this.say(socket, { t: 'refused', error: 'large' })
-    if (!this.link) {
-      const rousing = this.roused(socket, viewer).then((error) => {
-        if (error) this.say(socket, { t: 'refused', error })
-      })
+    if (!this.link && !this.rousing.has(socket)) {
+      this.rousing.add(socket)
+      const rousing = this.roused(socket, viewer)
+        .then((error) => {
+          if (error) this.say(socket, { t: 'refused', error })
+        })
+        .finally(() => this.rousing.delete(socket))
       aside('machine rouse', rousing)
     }
     if (now - viewer.seen > SEEN_EVERY) amend(socket, { seen: now })
     this.toSession(viewer.session, { t: 'typed', who: viewer.who, seq: this.ends.get(viewer.session) ?? 0 }, socket)
     if (!wasTyping) this.people(viewer.session)
   }
+  private takes(session: string): boolean {
+    return this.link?.readyState === OPEN && this.opened.has(session)
+  }
   private key(who: string, frame: Keys): boolean {
-    if (this.link && this.opened.has(frame.session)) {
+    if (this.takes(frame.session)) {
       this.tell(frame)
       return true
     }
-    const waiting = this.early.reduce((sum, one) => sum + one.frame.data.length, 0)
-    if (waiting + frame.data.length > MOST_KEYS) return false
-    this.early.push({ at: Date.now(), who, frame })
+    const now = Date.now()
+    for (const [session, { at }] of this.early) if (now - at >= KEYS_WAIT) this.early.delete(session)
+    const keys = this.early.get(frame.session)?.keys ?? []
+    if (keys.reduce((sum, one) => sum + one.frame.data.length, frame.data.length) > MOST_KEYS) return false
+    keys.push({ who, frame })
+    this.early.set(frame.session, { at: now, keys })
     return true
   }
   private typedBy(viewer: Viewer, at: number): void {
@@ -544,7 +555,7 @@ export class Machine implements DurableObject {
   }
   private opened = new Set<string>()
   private ensureOpen(viewer: Viewer): void {
-    if (!this.link || this.restoring || this.opened.has(viewer.session)) return
+    if (this.link?.readyState !== OPEN || this.restoring || this.opened.has(viewer.session)) return
     const size = this.sizeFor(viewer)
     if (!maySocketType(viewer)) {
       if (this.news.get(viewer.session)?.ended) return
@@ -556,11 +567,10 @@ export class Machine implements DurableObject {
     const typists = this.viewers(viewer.session).filter(
       (one) => one.socket.readyState === OPEN && maySocketType(one.viewer),
     )
-    const early = this.early.filter(({ at }) => Date.now() - at < KEYS_WAIT)
-    this.early = early.filter(({ frame }) => frame.session !== viewer.session)
-    for (const { who, frame } of early) {
-      if (frame.session === viewer.session && typists.some((one) => one.viewer.who === who)) this.tell(frame)
-    }
+    const early = this.early.get(viewer.session)
+    this.early.delete(viewer.session)
+    if (!early || Date.now() - early.at >= KEYS_WAIT) return
+    for (const { who, frame } of early.keys) if (typists.some((one) => one.viewer.who === who)) this.tell(frame)
   }
   private sessions(): Promise<SessionNow[] | null> {
     if (!this.link) return Promise.resolve(null)
@@ -581,8 +591,7 @@ export class Machine implements DurableObject {
       // A link the runtime gave up on: its close handler deals with that.
     }
   }
-  private dropLink(code: number, reason: string): void {
-    const link = this.link
+  private dropLink(code: number, reason: string, link = this.link): void {
     this.link = null
     try {
       link?.close(code, reason)
@@ -670,7 +679,7 @@ export class Machine implements DurableObject {
           await this.ctx.storage.put(RESTORED, { ...restored, [session]: screen.restored.program })
         }
         for (const socket of this.ctx.getWebSockets(session)) {
-          if ((this.next.get(socket) ?? -1) >= screen.seq || viewerOf(socket)?.parked) continue
+          if (this.next.get(socket) === screen.seq || viewerOf(socket)?.parked) continue
           this.say(socket, screen)
           this.next.set(socket, screen.seq)
         }
@@ -1127,12 +1136,14 @@ export class Machine implements DurableObject {
     state: MachineState,
     how: { screens: boolean; backup: boolean; limit: number },
   ): Promise<void> {
-    if (how.screens && this.link) {
+    const { link } = this
+    if (how.screens && link) {
       const saved = new Promise<void>((resolve) => {
         this.saved = resolve
         setTimeout(resolve, SAVE_WAIT)
       })
       this.tell({ t: 'sleep' })
+      this.link = null
       await saved
       this.saved = null
     }
@@ -1170,7 +1181,7 @@ export class Machine implements DurableObject {
         await this.failed(me, 'backup', error)
       }
     }
-    this.dropLink(1000, 'asleep')
+    this.dropLink(1000, 'asleep', link)
     try {
       if (!host.alwaysOn) await capped(host.stop(me.id, STOP_GRACE), STOP_GRACE + 15_000, 'stop')
     } catch (error) {
