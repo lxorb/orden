@@ -26,7 +26,7 @@ import { keptAway } from '../../away/src/api'
 import type { Bookmark, Entry, Read } from '@orden/contracts'
 import type { Archive } from '../../space-kept/src/api'
 import { unixLines } from '../../documents/src/api'
-import { changeText, type HoldsOpen, Unwritten } from '../../file-writes/src/api'
+import { changeText, type HoldsOpen, turned, Unwritten } from '../../file-writes/src/api'
 import { inFlight, type Kind } from '../../file-ops/src/api'
 import {
   type Binning,
@@ -383,14 +383,12 @@ export async function putWordsBack(ws: HoldsOpen, step: Replaced): Promise<Repla
   return left.length ? { ...step, notes: left } : null
 }
 async function saysAgain(ws: PutsBack, path: string, after: string, before: string, first?: () => Promise<void>) {
-  const [was, words] = [unixLines(after), unixLines(before)]
-  const back = (now: string) => (now === was || now === words ? words : null)
+  const there = ws.documentAt(path)?.text ?? (await readText(path))
+  if (there === null) throw new Error(`${path} could not be read`)
   const since = () => new Error(`${path} has been written in since`)
-  if (first) {
-    if (back(unixLines(ws.documentAt(path)?.text ?? (await readText(path)) ?? '')) === null) throw since()
-    await first()
-  }
-  const { kind } = await changeText(ws, path, back)
+  if (![after, before].some((words) => unixLines(words) === unixLines(there))) throw since()
+  await first?.()
+  const { kind } = await changeText(ws, path, turned(after, before))
   if (kind === 'left') throw since()
 }
 export function undoOf(changes: readonly Rewrote[]): Replaced {
