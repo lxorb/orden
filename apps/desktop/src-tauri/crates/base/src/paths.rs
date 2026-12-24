@@ -757,14 +757,6 @@ struct PickedPlaces {
     reach: HashSet<PathBuf>,
     seen: HashMap<PathBuf, (u64, u64)>,
 }
-impl PickedPlaces {
-    fn saw(&mut self, target: &Path) {
-        match standing(target) {
-            Some(now) => self.seen.insert(target.to_path_buf(), now),
-            None => self.seen.remove(target),
-        };
-    }
-}
 fn standing(target: &Path) -> Option<(u64, u64)> {
     let meta = fs::symlink_metadata(target).ok()?;
     Some((meta.len(), crate::clock::of(meta.modified().ok())))
@@ -783,23 +775,31 @@ impl Picked {
         };
         let mut places = self.0.held();
         places.reach.insert(reach);
-        places.saw(&seen);
+        match standing(&seen) {
+            Some(now) => places.seen.insert(seen, now),
+            None => places.seen.remove(&seen),
+        };
     }
     fn reach(&self, target: &Path) -> bool {
         self.0.held().reach.iter().any(|one| lies_in(one, target))
     }
     fn write(&self, target: &Path, bytes: &[u8]) -> Result<(), String> {
-        let seen = self.0.held().seen.get(target).copied();
-        if standing(target).is_some_and(|now| Some(now) != seen) {
-            let why = if seen.is_some() { "it changed meanwhile" } else { "it is already there" };
-            return Err(cannot("write", target, &why));
-        }
+        let seen = self.0.held().seen.remove(target);
         if let Some(parent) = target.parent() {
             made(parent)?;
         }
-        write_in_place(target, bytes)?;
-        self.0.held().saw(target);
-        Ok(())
+        let picked = seen.filter(|_| standing(target).is_some());
+        let landed = match picked {
+            Some(seen) => {
+                replace_if(target, bytes, || standing(target) == Some(seen))? == Put::Replaced
+            }
+            None => made_new(target, bytes)?,
+        };
+        if landed {
+            return Ok(());
+        }
+        let why = if picked.is_some() { "it changed meanwhile" } else { "it is already there" };
+        Err(cannot("write", target, &why))
     }
 }
 pub fn picked_write(app: &AppHandle, target: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -1917,7 +1917,8 @@ mod tests {
         let picked = Picked::default();
         picked.add(&out);
         assert_eq!(picked.write(&out, b"mine"), Ok(()));
-        assert_eq!(picked.write(&out, b"mine again"), Ok(()));
+        assert!(picked.write(&out, b"mine again").is_err());
+        picked.add(&out);
         assert!(picked.write(&beside, b"mine").is_err());
         super::put(&out, "theirs, since").expect("another program");
         assert!(picked.write(&out, b"mine").is_err());
