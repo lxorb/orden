@@ -82,6 +82,7 @@ const { readCanvas } = await import('@orden/markdown/canvas')
 const { canvasSvg, exportCanvasPdf, exportCanvasPng, exportCanvasSvg, inlinedSvg, printCanvas } =
   await import('./picture')
 const { busy } = await import('../../ui-kit/src/api')
+const nowhere = { path: null, root: null }
 const HOSTILE = '<img src=x onerror="alert(1)">'
 const plane = () =>
   readCanvas(
@@ -105,13 +106,13 @@ const plane = () =>
   )
 describe('a picture of somebody else’s plane', () => {
   test('shows the HTML in its cards and shapes as the characters it is made of', () => {
-    const svg = canvasSvg(plane(), {}, null, null, false, false)
+    const svg = canvasSvg(plane(), {}, nowhere)
     expect(svg).not.toContain('<img src=x')
     expect(svg).not.toContain('<img src="x"')
     expect(svg.match(/&lt;img src=x onerror=/g)).toHaveLength(2)
   })
   test('and the reader’s own plane keeps its markup', () => {
-    const svg = canvasSvg(plane(), {}, null, null, false, true)
+    const svg = canvasSvg(plane(), {}, { ...nowhere, trusted: true })
     expect(svg).toMatch(/<img src="?x"?/)
   })
   test('the file saved is the one the trust answer was asked of', async () => {
@@ -277,7 +278,7 @@ describe('a link that bows out past its cards', () => {
       }),
     )
   test('is inside the picture, all of it', () => {
-    const svg = canvasSvg(bowed(), {}, null, null)
+    const svg = canvasSvg(bowed(), {}, nowhere)
     const [, , top] = /viewBox="(-?\d+) (-?\d+)/.exec(svg) ?? []
     const highest = Math.min(
       ...[...svg.matchAll(/<path d="M [^"]*"/g)].flatMap((path) =>
@@ -304,9 +305,7 @@ describe('a card set as plain lines', () => {
         }),
       ),
       {},
-      null,
-      null,
-      true,
+      { ...nowhere, plain: true },
     )
     expect(svg).toMatch(/<text[^>]*class="words"[^>]*>/)
     expect(svg).toContain('.words { font: 13px')
@@ -314,18 +313,19 @@ describe('a card set as plain lines', () => {
 })
 describe('words styled on the plane, in a picture', () => {
   const svg = (nodes: object[], plain = false) =>
-    canvasSvg(readCanvas(JSON.stringify({ nodes, edges: [] })), {}, null, null, plain)
+    canvasSvg(readCanvas(JSON.stringify({ nodes, edges: [] })), {}, { ...nowhere, plain })
   test('keep the size bare words are shown at', () => {
     const bare = { id: 'w', type: 'text', text: 'hi', x: 0, y: 0, width: 200, height: 80 }
     const file = { nodes: [bare], edges: [], orden: { version: 1, words: ['w'] } }
-    const drawn = canvasSvg(readCanvas(JSON.stringify(file)), {}, null, null, false)
+    const drawn = canvasSvg(readCanvas(JSON.stringify(file)), {}, nowhere)
     expect(drawn).toContain('font-size:16px;')
   })
   test('keep a card’s alignment as plain lines and as markup', () => {
     const card = { id: 'c', type: 'text', text: 'hello', x: 0, y: 0, width: 200, height: 80 }
     const file = { nodes: [card], edges: [], orden: { version: 1, align: { c: 'center' } } }
-    expect(canvasSvg(readCanvas(JSON.stringify(file)), {}, null, null, true)).toContain('text-anchor="middle"')
-    expect(canvasSvg(readCanvas(JSON.stringify(file)), {}, null, null, false)).toContain('text-align:center;')
+    const canvas = readCanvas(JSON.stringify(file))
+    expect(canvasSvg(canvas, {}, { ...nowhere, plain: true })).toContain('text-anchor="middle"')
+    expect(canvasSvg(canvas, {}, nowhere)).toContain('text-align:center;')
     expect(svg([card], true)).not.toContain('text-anchor')
   })
 })

@@ -3,6 +3,7 @@ import {
   awayFromSegment,
   type Box,
   boxOf,
+  depthFrom,
   edgeBox,
   edgeCurve,
   type EdgeEnds,
@@ -101,7 +102,7 @@ function portAt(where: Where, free: readonly CanvasNode[], point: Point, slack: 
     for (const side of SIDES) {
       const at = sidePoint(box, side)
       const away = Math.hypot(point.x - at.x, point.y - at.y)
-      if (away > reach || depth(box, side, point) > inside) continue
+      if (away > reach || depthFrom(box, side, point) > inside) continue
       if (!best || away < best.away) best = { id: node.id, side, away }
     }
     return best
@@ -115,18 +116,6 @@ function portAt(where: Where, free: readonly CanvasNode[], point: Point, slack: 
     if (found) return found
   }
   return null
-}
-function depth(box: Box, side: Side, point: Point): number {
-  switch (side) {
-    case 'top':
-      return point.y - box.y
-    case 'right':
-      return box.x + box.width - point.x
-    case 'bottom':
-      return box.y + box.height - point.y
-    case 'left':
-      return point.x - box.x
-  }
 }
 const SAMPLES = 40
 function edgeAt(canvas: Canvas, point: Point, reach: number, apart: string | null = null): string | null {

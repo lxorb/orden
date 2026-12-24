@@ -3,7 +3,6 @@ import type { CanvasNode } from '@orden/markdown/canvas'
 import { fileShown, pageOfFile } from './render'
 
 export type Faces = ReadonlyMap<string, string>
-export const NO_FACES: Faces = new Map()
 function paperOf(node: CanvasNode): { file: string; page: number } | null {
   if (node.type === 'file') return { file: node.file, page: pageOfFile(node) }
   if (node.type === 'page' && node.file) return { file: node.file, page: node.page ?? 1 }
@@ -24,7 +23,7 @@ export async function pdfFaces(
       return paper && fileShown(paper.file) === 'pdf' ? [[faceOf(node), paper] as const] : []
     }),
   )
-  if (!wanted.size) return NO_FACES
+  if (!wanted.size) return new Map()
   const { paperPicture, paperInReach, holdPaper } = await import('../../pdf/src/api')
   const faces = new Map<string, string>()
   for (const [key, { file, page }] of wanted) {

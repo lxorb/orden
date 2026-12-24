@@ -77,16 +77,7 @@ export function shownOf(shelves: Shelves, count: number, top: number, room: numb
     below: Math.max(0, total - end),
   }
 }
-function rowAt(tops: readonly number[], y: number): number {
-  let low = 0
-  let high = tops.length - 1
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2)
-    if ((tops[middle] ?? 0) <= y) low = middle
-    else high = middle - 1
-  }
-  return low
-}
+const rowAt = (tops: readonly number[], y: number): number => Math.max(0, tops.filter((top) => top <= y).length - 1)
 export interface SheetDrawn {
   ink: readonly InkStroke[]
   from: readonly unknown[]

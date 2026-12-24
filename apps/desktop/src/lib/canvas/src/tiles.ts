@@ -132,7 +132,7 @@ export class InkTiles {
   readonly #make: (scale: number) => Shelf
   readonly #index = new InkIndex()
   #strokes: readonly InkStroke[] = []
-  #order = new Map<string, number>()
+  #order = firstSeen([])
   #palette: Palette = {}
   #picked = NONE
   #shown: Level | null = null
@@ -295,7 +295,7 @@ export class InkTiles {
     ctx.clip()
     ctx.setTransform(scale, 0, 0, scale, BLEED - tile.across * TILE, BLEED - tile.down * TILE)
     outlinePicked(ctx, members, this.#picked, line, this.#palette)
-    fillInk(ctx, members, this.#palette, (kind) => this.#order.get(kind) ?? this.#order.size)
+    fillInk(ctx, members, this.#palette, this.#order)
     ctx.restore()
     plain(ctx)
   }

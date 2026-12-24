@@ -176,7 +176,7 @@ export function pageSvg(
       const look = onPaper(node, papers) ? paperLook : palette
       return plain && node.type === 'text'
         ? laidSvg(node, out.laid?.get(node.id) ?? [], look)
-        : drawnNode(node, look, out.path, out.root, plain, out.trusted ?? false, out.faces)
+        : drawnNode(node, look, { ...out, plain })
     })
     .join('')
   return [
@@ -414,9 +414,7 @@ async function cardPdf(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${box.width}" height="${box.height}"`,
     ` viewBox="${box.x} ${box.y} ${box.width} ${box.height}">`,
     `<style>${localFaces()}${styles(palette)}</style>`,
-    card.type === 'text'
-      ? laidSvg(card, runs, palette)
-      : drawnNode(card, palette, out.path, out.root, true, out.trusted ?? false, out.faces),
+    card.type === 'text' ? laidSvg(card, runs, palette) : drawnNode(card, palette, { ...out, plain: true }),
     '</svg>',
   ].join('')
   const png = await svgToPng(await inlinedSvg(svg, out.reach), box.width, box.height).catch(() => null)

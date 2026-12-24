@@ -1,5 +1,5 @@
 import { drawnUnit, type InkPoint, type InkStroke } from '@orden/markdown/canvas'
-import { around, type Box, type Point, union } from './geometry'
+import { around, type Box, overlaps, type Point, union } from './geometry'
 import { INK_STYLES, type InkStyle, outlineLaid, outlineOf, ribbon, ribbons, taperOf, traceInk } from './ink'
 import { coarseStep, ended, entered, type Flow, flowing, type Laid, reached } from './laid'
 
@@ -15,11 +15,6 @@ interface Row {
 export const CHUNK = 64
 const OVERLAP = 2
 const ROOM = 12
-const meets = (one: Box, other: Box): boolean =>
-  one.x <= other.x + other.width &&
-  other.x <= one.x + one.width &&
-  one.y <= other.y + other.height &&
-  other.y <= one.y + one.height
 function pieceOf(ring: readonly Point[]): Piece | null {
   const box = ring.length < 3 ? null : around(ring)
   if (!box) return null
@@ -83,7 +78,7 @@ export class LiveInk {
   }
   over(box: Box): Path2D {
     const path = new Path2D()
-    for (const piece of this.#pieces) if (meets(piece.box, box)) path.addPath(piece.path)
+    for (const piece of this.#pieces) if (overlaps(piece.box, box)) path.addPath(piece.path)
     if (this.#tail) path.addPath(this.#tail.path)
     return path
   }

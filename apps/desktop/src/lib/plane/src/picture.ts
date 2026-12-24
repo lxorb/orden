@@ -19,6 +19,7 @@ import { planeBox, shownSize } from './edits'
 import {
   type Box,
   boxOf,
+  centreOf,
   edgeMiddle,
   edgePath,
   grown,
@@ -27,12 +28,13 @@ import {
   linesOf,
   shapeLine,
   shapePath,
+  wholeBox,
 } from './geometry'
 import { inkSvg } from './svg'
 import { paletteOf } from './palette'
 import { inkColour, type Palette } from './paint'
 import { cardHtml, fileUrl, isPicture } from './render'
-import { type Faces, faceOf, NO_FACES, pdfFaces } from './faces'
+import { type Faces, faceOf, pdfFaces } from './faces'
 import { message } from '../../ui-kit/src/api'
 import { choices } from '../../modes/src/api'
 import { stemOf } from '@orden/markdown/shown'
@@ -138,11 +140,19 @@ function groundless(palette: Palette): string {
   const halo = palette.bg ?? '#fff'
   return `color:${palette.text ?? '#111'};text-shadow:0 0 2px ${halo},0 0 1px ${halo};`
 }
-function cardBody(node: CanvasNode, canvasPath: string | null, trusted: boolean, palette: Palette): string {
+interface Way {
+  path: string | null
+  root: string | null
+  plain?: boolean
+  trusted?: boolean
+  faces?: Faces
+}
+const markup = (text: string, { path, trusted }: Way): string => asXml(cardHtml(text, path, trusted ?? false))
+function cardBody(node: CanvasNode, palette: Palette, way: Way): string {
   switch (node.type) {
     case 'text': {
       const look = `${node.bare ? groundless(palette) : ''}${node.size || node.bare ? `font-size:${shownSize(node)}px;` : ''}${node.align ? `text-align:${node.align};` : ''}`
-      return `<div ${CARD}${look ? ` style="${look}"` : ''}>${asXml(cardHtml(node.text, canvasPath, trusted))}</div>`
+      return `<div ${CARD}${look ? ` style="${look}"` : ''}>${markup(node.text, way)}</div>`
     }
     case 'link':
       return `<div ${CARD}><strong>${escapeAll(shownHost(node.url))}</strong><br/><span style="opacity:.6">${escapeAll(node.url)}</span></div>`
@@ -155,30 +165,15 @@ function cardBody(node: CanvasNode, canvasPath: string | null, trusted: boolean,
       return ''
   }
 }
-function shapeWords(
-  node: CanvasNode & { type: 'shape' },
-  box: Box,
-  palette: Palette,
-  canvasPath: string | null,
-  plain: boolean,
-  trusted: boolean,
-): string {
+function shapeWords(node: CanvasNode & { type: 'shape' }, box: Box, palette: Palette, way: Way): string {
   if (!node.text) return ''
-  if (plain) return plainCard(node.text, box, palette)
+  if (way.plain) return plainCard(node.text, box, palette)
   return inside(
     box,
-    `<div ${CARD} style="${groundless(palette)}display:flex;flex-direction:column;justify-content:center;text-align:center">${asXml(cardHtml(node.text, canvasPath, trusted))}</div>`,
+    `<div ${CARD} style="${groundless(palette)}display:flex;flex-direction:column;justify-content:center;text-align:center">${markup(node.text, way)}</div>`,
   )
 }
-export function drawnNode(
-  node: CanvasNode,
-  palette: Palette,
-  canvasPath: string | null,
-  root: string | null,
-  plain: boolean,
-  trusted: boolean,
-  faces: Faces = NO_FACES,
-): string {
+export function drawnNode(node: CanvasNode, palette: Palette, way: Way): string {
   const box = boxOf(node)
   const line = colourOf(node, palette, palette.line ?? '#d6d9de')
   if (node.type === 'group') {
@@ -189,30 +184,28 @@ export function drawnNode(
   }
   if (node.type === 'shape') {
     const stroke = colourOf(node, palette, palette.text ?? '#111')
-    const fill = node.fill ? stroke : 'none'
-    const opacity = node.fill ? 0.18 : 1
-    const words = shapeWords(node, box, palette, canvasPath, plain, trusted)
-    if (node.shape === 'rect') {
-      return `<g><rect ${at(box)} rx="4" fill="${fill}" fill-opacity="${opacity}" stroke="${stroke}" stroke-width="2"/>${words}</g>`
-    }
-    if (node.shape === 'ellipse') {
-      return `<g><ellipse cx="${box.x + box.width / 2}" cy="${box.y + box.height / 2}" rx="${box.width / 2}" ry="${box.height / 2}" fill="${fill}" fill-opacity="${opacity}" stroke="${stroke}" stroke-width="2"/>${words}</g>`
-    }
-    const corners = shapePath(node)
     const open = isLineShape(node.shape)
-    const d = `M ${corners.map((one) => `${one.x} ${one.y}`).join(' L ')}${open ? '' : ' Z'}`
-    const ends = shapeLine(node)
+    const look = `fill="${node.fill && !open ? stroke : 'none'}" fill-opacity="${node.fill ? 0.18 : 1}" stroke="${stroke}" stroke-width="2"`
+    const words = shapeWords(node, box, palette, way)
+    if (node.shape === 'rect') return `<g><rect ${at(box)} rx="4" ${look}/>${words}</g>`
+    if (node.shape === 'ellipse') {
+      const { x, y } = centreOf(box)
+      return `<g><ellipse cx="${x}" cy="${y}" rx="${box.width / 2}" ry="${box.height / 2}" ${look}/>${words}</g>`
+    }
+    const d = `M ${shapePath(node)
+      .map(({ x, y }) => `${x} ${y}`)
+      .join(' L ')}${open ? '' : ' Z'}`
+    const { from, to } = shapeLine(node)
     const head =
       node.shape === 'arrow'
-        ? `<path d="M 0 0 L -11 -5.5 L -11 5.5 Z" fill="${stroke}" transform="translate(${ends.to.x} ${ends.to.y}) rotate(${(Math.atan2(ends.to.y - ends.from.y, ends.to.x - ends.from.x) * 180) / Math.PI})"/>`
+        ? `<path d="M 0 0 L -11 -5.5 L -11 5.5 Z" fill="${stroke}" transform="translate(${to.x} ${to.y}) rotate(${(Math.atan2(to.y - from.y, to.x - from.x) * 180) / Math.PI})"/>`
         : ''
-    const body = `<path d="${d}" fill="${open ? 'none' : fill}" fill-opacity="${opacity}" stroke="${stroke}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`
-    return `<g>${body}${head}${words}</g>`
+    return `<g><path d="${d}" ${look} stroke-linecap="round" stroke-linejoin="round"/>${head}${words}</g>`
   }
   if (node.type === 'file' && isPicture(node.file)) {
-    return `<image ${at(box)} preserveAspectRatio="xMidYMid slice" href="${escapeAll(fileUrl(node.file, root))}"/>`
+    return `<image ${at(box)} preserveAspectRatio="xMidYMid slice" href="${escapeAll(fileUrl(node.file, way.root))}"/>`
   }
-  const face = faces.get(faceOf(node))
+  const face = way.faces?.get(faceOf(node))
   if (face) {
     return `<g><rect ${at(box)} rx="8" fill="${palette.surface ?? '#fff'}" stroke="${line}"/><image ${at(box)} preserveAspectRatio="xMidYMid meet" href="${escapeAll(face)}"/></g>`
   }
@@ -220,10 +213,10 @@ export function drawnNode(
   const paper = node.color === undefined ? (palette.surface ?? '#fff') : line
   const card =
     node.type === 'text' && node.bare ? '' : `<rect ${at(box)} rx="8" fill="${paper}"${wash} stroke="${line}"/>`
-  if (plain) {
-    return `<g>${card}${plainCard(saidBy(node), box, palette, lookOf(node, palette))}</g>`
-  }
-  return `<g>${card}${inside(box, cardBody(node, canvasPath, trusted, palette))}</g>`
+  const words = way.plain
+    ? plainCard(saidBy(node), box, palette, lookOf(node, palette))
+    : inside(box, cardBody(node, palette, way))
+  return `<g>${card}${words}</g>`
 }
 function saidBy(node: CanvasNode): string {
   switch (node.type) {
@@ -258,32 +251,13 @@ function drawnEdges(canvas: Canvas, palette: Palette): string {
   }
   return out.join('')
 }
-function framed(canvas: Canvas, view: Box | null = null): Box {
-  const { x, y, width, height } = view ?? grown(planeBox(canvas) ?? EMPTY, PADDING)
-  return {
-    x: Math.round(x),
-    y: Math.round(y),
-    width: Math.max(1, Math.round(width)),
-    height: Math.max(1, Math.round(height)),
-  }
-}
-export function canvasSvg(
-  canvas: Canvas,
-  palette: Palette,
-  canvasPath: string | null,
-  root: string | null,
-  plain = false,
-  trusted = false,
-  faces: Faces = NO_FACES,
-  view: Box | null = null,
-): string {
-  const box = framed(canvas, view)
+const framed = (canvas: Canvas): Box => wholeBox(grown(planeBox(canvas) ?? EMPTY, PADDING))
+export function canvasSvg(canvas: Canvas, palette: Palette, way: Way, view: Box | null = null): string {
+  const box = view ? wholeBox(view) : framed(canvas)
   const { x, y, width, height } = box
   const papers = canvas.nodes.filter(isPaper)
   const paper = papers.length ? paperPalette() : palette
-  const nodes = canvas.nodes
-    .map((node) => drawnNode(node, onPaper(node, papers) ? paper : palette, canvasPath, root, plain, trusted, faces))
-    .join('')
+  const nodes = canvas.nodes.map((node) => drawnNode(node, onPaper(node, papers) ? paper : palette, way)).join('')
   return [
     `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"`,
     ` viewBox="${x} ${y} ${width} ${height}" width="${width}" height="${height}">`,
@@ -336,14 +310,15 @@ export const linkHostsRead = (nodes: readonly CanvasNode[]): Promise<void> =>
 async function drawnSheet(drawing: Drawing, palette: Palette, plain = false): Promise<Sheet> {
   const { canvas, path, root, trusted, reach } = drawing
   await linkHostsRead(canvas.nodes)
-  const names = new Map<string, string>()
-  const faces = new Map<string, Blob>()
+  const faces = new Map<string, string>()
+  const blobs = new Map<string, Blob>()
   for (const [key, face] of await pdfFaces(canvas.nodes, { note: path, root }, reach)) {
-    const name = `face:${String(faces.size)}`
-    names.set(key, name)
-    faces.set(name, new Blob([(await decoded(face)).slice()], { type: 'image/png' }))
+    const name = `face:${String(blobs.size)}`
+    faces.set(key, name)
+    blobs.set(name, new Blob([(await decoded(face)).slice()], { type: 'image/png' }))
   }
-  return sheetWith(canvasSvg(canvas, palette, path, root, plain, trusted, names), assetWithin(reach), 'space', faces)
+  const svg = canvasSvg(canvas, palette, { path, root, plain, trusted, faces })
+  return sheetWith(svg, assetWithin(reach), 'space', blobs)
 }
 function chosenPalette(drawing: Drawing): Palette {
   const chosen = choices.exportAppearance

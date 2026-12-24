@@ -121,7 +121,6 @@ export {
   pathOf,
   plain,
   seen,
-  strokesFilled,
   type View,
   wipe,
 } from './paint'

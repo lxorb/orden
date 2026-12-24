@@ -14,44 +14,38 @@ export function snapped(value: number): number {
 export function boxOf(node: CanvasNode): Box {
   return { x: node.x, y: node.y, width: node.width, height: node.height }
 }
-export function centreOf(box: Box): Point {
-  return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+export const spotIn = (box: Box, across: number, down: number): Point => ({
+  x: box.x + across * box.width,
+  y: box.y + down * box.height,
+})
+export const centreOf = (box: Box): Point => spotIn(box, 0.5, 0.5)
+export const cornersOf = (box: Box): Point[] => [
+  spotIn(box, 0, 0),
+  spotIn(box, 1, 0),
+  spotIn(box, 1, 1),
+  spotIn(box, 0, 1),
+]
+const OUTWARD: Record<Side, Point> = {
+  top: { x: 0, y: -1 },
+  right: { x: 1, y: 0 },
+  bottom: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
 }
 export function sidePoint(box: Box, side: Side): Point {
-  const middle = centreOf(box)
-  switch (side) {
-    case 'top':
-      return { x: middle.x, y: box.y }
-    case 'right':
-      return { x: box.x + box.width, y: middle.y }
-    case 'bottom':
-      return { x: middle.x, y: box.y + box.height }
-    case 'left':
-      return { x: box.x, y: middle.y }
-  }
+  const { x, y } = OUTWARD[side]
+  return spotIn(box, (1 + x) / 2, (1 + y) / 2)
 }
-function outward(side: Side): Point {
-  switch (side) {
-    case 'top':
-      return { x: 0, y: -1 }
-    case 'right':
-      return { x: 1, y: 0 }
-    case 'bottom':
-      return { x: 0, y: 1 }
-    case 'left':
-      return { x: -1, y: 0 }
-  }
+export function depthFrom(box: Box, side: Side, point: Point): number {
+  const [out, edge] = [OUTWARD[side], sidePoint(box, side)]
+  return (edge.x - point.x) * out.x + (edge.y - point.y) * out.y
 }
-export function facingSide(from: Box, to: Box): Side {
-  const here = centreOf(from)
-  const there = centreOf(to)
-  const across = there.x - here.x
-  const down = there.y - here.y
-  if (Math.abs(across) * from.height >= Math.abs(down) * from.width) {
-    return across >= 0 ? 'right' : 'left'
-  }
+export function facing(from: Point, to: Point, wide = 1, tall = 1): Side {
+  const across = to.x - from.x
+  const down = to.y - from.y
+  if (Math.abs(across) * tall >= Math.abs(down) * wide) return across >= 0 ? 'right' : 'left'
   return down >= 0 ? 'bottom' : 'top'
 }
+export const facingSide = (from: Box, to: Box): Side => facing(centreOf(from), centreOf(to), from.width, from.height)
 export interface EdgeEnds {
   from: Point
   to: Point
@@ -80,8 +74,8 @@ export function edgeCurve(ends: EdgeEnds): [Point, Point, Point, Point] {
   const { from, to } = ends
   const away = Math.hypot(to.x - from.x, to.y - from.y)
   const lean = Math.max(LEAST_LEAN, away * LEAN)
-  const out = outward(ends.fromSide)
-  const back = outward(ends.toSide)
+  const out = OUTWARD[ends.fromSide]
+  const back = OUTWARD[ends.toSide]
   return [
     from,
     { x: from.x + out.x * lean, y: from.y + out.y * lean },
@@ -126,8 +120,8 @@ function round(value: number): number {
   return Math.round(value * 2) / 2
 }
 function arrowAt(point: Point, side: Side) {
-  const facing = outward(side)
-  return { x: point.x, y: point.y, angle: (Math.atan2(-facing.y, -facing.x) * 180) / Math.PI }
+  const out = OUTWARD[side]
+  return { x: point.x, y: point.y, angle: (Math.atan2(-out.y, -out.x) * 180) / Math.PI }
 }
 export const headsOf = (edge: CanvasEdge, ends: EdgeEnds): { x: number; y: number; angle: number }[] => [
   ...(edge.fromEnd === 'arrow' ? [arrowAt(ends.from, ends.fromSide)] : []),
@@ -149,7 +143,7 @@ export function nodeAt(nodes: readonly CanvasNode[], point: Point, edge = 12): C
     if (!node) continue
     const box = boxOf(node)
     if (!within(grown(box, edge / 2), point)) continue
-    if (node.type === 'group' && within(inset(box, edge), point)) continue
+    if (node.type === 'group' && within(grown(box, -edge), point)) continue
     if (node.type === 'shape') {
       if (!within(box, point) && !isLineShape(node.shape)) continue
       if (!onShape(node, point, edge / 2)) continue
@@ -163,13 +157,13 @@ export function isLineShape(shape: string): shape is LineShape {
   return shape === 'line' || shape === 'arrow' || shape === 'elbow'
 }
 function onShape(node: CanvasNode & { type: 'shape' }, point: Point, reach: number): boolean {
-  const box = boxOf(node)
-  if (isLineShape(node.shape)) {
-    return alongPath(shapePath(node), point) <= reach
-  }
   switch (node.shape) {
+    case 'line':
+    case 'arrow':
+    case 'elbow':
+      return alongPath(shapePath(node), point) <= reach
     case 'rect':
-      return node.fill ? within(box, point) : !within(inset(box, reach), point)
+      return node.fill ? within(node, point) : !within(grown(node, -reach), point)
     case 'rhombus':
     case 'triangle': {
       const corners = shapePath(node)
@@ -177,9 +171,9 @@ function onShape(node: CanvasNode & { type: 'shape' }, point: Point, reach: numb
       return alongPath([...corners, corners[0] ?? point], point) <= reach
     }
     case 'ellipse': {
-      const middle = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
-      const rx = Math.max(0.5, box.width / 2)
-      const ry = Math.max(0.5, box.height / 2)
+      const middle = centreOf(node)
+      const rx = Math.max(0.5, node.width / 2)
+      const ry = Math.max(0.5, node.height / 2)
       const away = ((point.x - middle.x) / rx) ** 2 + ((point.y - middle.y) / ry) ** 2
       if (node.fill || node.text) return away <= 1
       const slack = reach / Math.min(rx, ry)
@@ -188,36 +182,19 @@ function onShape(node: CanvasNode & { type: 'shape' }, point: Point, reach: numb
   }
 }
 export function shapePath(node: CanvasNode & { type: 'shape' }): Point[] {
-  const left = node.x
-  const right = node.x + node.width
-  const top = node.y
-  const bottom = node.y + node.height
-  const middleX = left + node.width / 2
+  const { from, to } = shapeLine(node)
   switch (node.shape) {
     case 'rhombus':
-      return [
-        { x: middleX, y: top },
-        { x: right, y: top + node.height / 2 },
-        { x: middleX, y: bottom },
-        { x: left, y: top + node.height / 2 },
-      ]
+      return SIDES.map((side) => sidePoint(node, side))
     case 'triangle':
-      return [
-        { x: middleX, y: top },
-        { x: right, y: bottom },
-        { x: left, y: bottom },
-      ]
-    case 'elbow': {
-      const line = shapeLine(node)
-      return [line.from, { x: line.to.x, y: line.from.y }, line.to]
-    }
+      return [spotIn(node, 0.5, 0), spotIn(node, 1, 1), spotIn(node, 0, 1)]
+    case 'elbow':
+      return [from, { x: to.x, y: from.y }, to]
     case 'line':
     case 'arrow':
     case 'rect':
-    case 'ellipse': {
-      const line = shapeLine(node)
-      return [line.from, line.to]
-    }
+    case 'ellipse':
+      return [from, to]
   }
 }
 function alongPath(points: readonly (Point | undefined)[], point: Point): number {
@@ -253,17 +230,18 @@ export function awayFromSegment(point: Point, from: Point, to: Point): number {
   const y = point.y - (from.y + along * dy)
   return Math.sqrt(x * x + y * y)
 }
-export function grown(box: Box, by: number): Box {
-  return { x: box.x - by, y: box.y - by, width: box.width + 2 * by, height: box.height + 2 * by }
-}
-function inset(box: Box, by: number): Box {
-  return {
-    x: box.x + by,
-    y: box.y + by,
-    width: Math.max(0, box.width - 2 * by),
-    height: Math.max(0, box.height - 2 * by),
-  }
-}
+export const grown = ({ x, y, width, height }: Box, by: number): Box => ({
+  x: x - by,
+  y: y - by,
+  width: Math.max(0, width + 2 * by),
+  height: Math.max(0, height + 2 * by),
+})
+export const wholeBox = ({ x, y, width, height }: Box): Box => ({
+  x: Math.round(x),
+  y: Math.round(y),
+  width: Math.max(1, Math.round(width)),
+  height: Math.max(1, Math.round(height)),
+})
 export function rectBetween(from: Point, to: Point): Box {
   return {
     x: Math.min(from.x, to.x),
@@ -308,26 +286,21 @@ export function insideGroup(group: Box, node: Box): boolean {
   )
 }
 export function containing<T>(items: readonly T[], box: (one: T) => Box): (group: Box) => T[] {
-  const boxes = items.map(box)
-  const order = boxes.map((_, at) => at).sort((a, b) => (boxes[a]?.x ?? 0) - (boxes[b]?.x ?? 0))
-  const lefts = order.map((at) => boxes[at]?.x ?? 0)
-  return (group) => {
-    let low = 0
-    let high = lefts.length
+  const rows = items.map((item) => ({ item, box: box(item) })).sort((one, other) => one.box.x - other.box.x)
+  const before = (x: number, met: boolean): number => {
+    let [low, high] = [0, rows.length]
     while (low < high) {
       const middle = (low + high) >> 1
-      if ((lefts[middle] ?? 0) < group.x) low = middle + 1
+      const left = rows[middle]?.box.x ?? 0
+      if (left < x || (met && left === x)) low = middle + 1
       else high = middle
     }
-    const out: T[] = []
-    for (let at = low; at < order.length && (lefts[at] ?? 0) <= group.x + group.width; at++) {
-      const one = order[at] ?? 0
-      const held = boxes[one]
-      const item = items[one]
-      if (held && item !== undefined && insideGroup(group, held)) out.push(item)
-    }
-    return out
+    return low
   }
+  return (group) =>
+    rows
+      .slice(before(group.x, false), before(group.x + group.width, true))
+      .flatMap((row) => (insideGroup(group, row.box) ? [row.item] : []))
 }
 export function gathered(
   groups: readonly CanvasNode[],
@@ -346,69 +319,47 @@ export function gathered(
   }
   return reached
 }
-const HANDLES = [
-  { id: 'nw', x: -1, y: -1 },
-  { id: 'n', x: 0, y: -1 },
-  { id: 'ne', x: 1, y: -1 },
-  { id: 'e', x: 1, y: 0 },
-  { id: 'se', x: 1, y: 1 },
-  { id: 's', x: 0, y: 1 },
-  { id: 'sw', x: -1, y: 1 },
-  { id: 'w', x: -1, y: 0 },
-] as const
-export type HandleId = (typeof HANDLES)[number]['id']
+const PULLS = {
+  nw: { x: -1, y: -1 },
+  n: { x: 0, y: -1 },
+  ne: { x: 1, y: -1 },
+  e: { x: 1, y: 0 },
+  se: { x: 1, y: 1 },
+  s: { x: 0, y: 1 },
+  sw: { x: -1, y: 1 },
+  w: { x: -1, y: 0 },
+} as const
+export type HandleId = keyof typeof PULLS
 export const handlesOf = (box: Box): { id: HandleId; at: Point }[] =>
-  HANDLES.map(({ id, x, y }) => ({
+  (Object.keys(PULLS) as HandleId[]).map((id) => ({
     id,
-    at: { x: box.x + ((x + 1) / 2) * box.width, y: box.y + ((y + 1) / 2) * box.height },
+    at: spotIn(box, (PULLS[id].x + 1) / 2, (PULLS[id].y + 1) / 2),
   }))
+function pulledSide(from: number, length: number, way: -1 | 0 | 1, by: number, least: number): [number, number] {
+  if (way === 0) return [from, length]
+  if (way > 0) return [from, Math.max(least, Math.round(length + by))]
+  const start = Math.min(Math.round(from + by), from + length - least)
+  return [start, from + length - start]
+}
 export function resizedBox(box: Box, handle: HandleId, dx: number, dy: number, least: number): Box {
-  const pull = HANDLES.find((one) => one.id === handle)
-  if (!pull) return box
-  let { x, y, width, height } = box
-  if (pull.x < 0) {
-    const right = x + width
-    x = Math.min(Math.round(x + dx), right - least)
-    width = right - x
-  } else if (pull.x > 0) {
-    width = Math.max(least, Math.round(width + dx))
-  }
-  if (pull.y < 0) {
-    const bottom = y + height
-    y = Math.min(Math.round(y + dy), bottom - least)
-    height = bottom - y
-  } else if (pull.y > 0) {
-    height = Math.max(least, Math.round(height + dy))
-  }
+  const pull = PULLS[handle]
+  const [x, width] = pulledSide(box.x, box.width, pull.x, dx, least)
+  const [y, height] = pulledSide(box.y, box.height, pull.y, dy, least)
   return { x, y, width, height }
 }
 export function keptAspect(was: Box, now: Box, handle: HandleId, least: number): Box {
   if (was.width < 1 || was.height < 1) return now
+  const pull = PULLS[handle]
   const ratio = was.width / was.height
-  const acrossLed =
-    handle === 'e' || handle === 'w'
-      ? true
-      : handle === 'n' || handle === 's'
-        ? false
-        : Math.abs(now.width - was.width) / was.width >= Math.abs(now.height - was.height) / was.height
+  const grew = (side: 'width' | 'height') => Math.abs(now[side] - was[side]) / was[side]
+  const acrossLed = pull.y === 0 || (pull.x !== 0 && grew('width') >= grew('height'))
   const width = acrossLed ? now.width : Math.max(least, Math.round(now.height * ratio))
   const height = acrossLed ? Math.max(least, Math.round(now.width / ratio)) : now.height
-  const pull = HANDLES.find((one) => one.id === handle)
-  const x = pull && pull.x < 0 ? now.x + now.width - width : now.x
-  const y = pull && pull.y < 0 ? now.y + now.height - height : now.y
-  return {
-    x: Math.round(pull?.x === 0 ? was.x + was.width / 2 - width / 2 : x),
-    y: Math.round(pull?.y === 0 ? was.y + was.height / 2 - height / 2 : y),
-    width,
-    height,
-  }
+  const held = (way: -1 | 0 | 1, at: 'x' | 'y', side: 'width' | 'height', length: number) =>
+    Math.round(way === 0 ? was[at] + was[side] / 2 - length / 2 : way < 0 ? now[at] + now[side] - length : now[at])
+  return { x: held(pull.x, 'x', 'width', width), y: held(pull.y, 'y', 'height', height), width, height }
 }
-export function shapeLine(node: CanvasNode & { type: 'shape' }): { from: Point; to: Point } {
-  const left = node.x
-  const right = node.x + node.width
-  const top = node.y
-  const bottom = node.y + node.height
-  return node.up
-    ? { from: { x: left, y: bottom }, to: { x: right, y: top } }
-    : { from: { x: left, y: top }, to: { x: right, y: bottom } }
-}
+export const shapeLine = (node: CanvasNode & { type: 'shape' }): { from: Point; to: Point } => ({
+  from: spotIn(node, 0, node.up ? 1 : 0),
+  to: spotIn(node, 1, node.up ? 0 : 1),
+})

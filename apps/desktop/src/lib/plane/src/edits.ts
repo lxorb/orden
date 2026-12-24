@@ -16,14 +16,17 @@ import {
   edgeBox,
   gathered,
   GRID,
+  grown,
   type HandleId,
   isLineShape,
   keptAspect,
   linesOf,
   overlaps,
   type Point,
+  rectBetween,
   resizedBox,
   snapped,
+  wholeBox,
 } from './geometry'
 import { erased, type InkTransform, nearStroke, strokeBox, transformed } from './ink'
 
@@ -66,10 +69,7 @@ export function reacher(canvas: Canvas): (picked: readonly string[]) => Set<stri
   return (picked) => {
     const going = new Set(picked)
     if (!groups.size) return going
-    const chosen = [...going].flatMap((id) => {
-      const group = groups.get(id)
-      return group ? [group] : []
-    })
+    const chosen = [...going].flatMap((id) => groups.get(id) ?? [])
     const reached = gathered(chosen, going, inside)
     if (!reached.length || !canvas.ink.length) return going
     strokes ??= containing(canvas.ink, strokeBox)
@@ -147,22 +147,16 @@ export function withGroup(canvas: Canvas, group: CanvasNode): Canvas {
 export function withShape(
   canvas: Canvas,
   shape: Shape,
-  from: { x: number; y: number },
-  to: { x: number; y: number },
+  from: Point,
+  to: Point,
   colour?: string,
 ): { canvas: Canvas; id: string } {
   const id = freshId()
-  const box = {
-    x: Math.round(Math.min(from.x, to.x)),
-    y: Math.round(Math.min(from.y, to.y)),
-    width: Math.max(1, Math.round(Math.abs(to.x - from.x))),
-    height: Math.max(1, Math.round(Math.abs(to.y - from.y))),
-  }
   const node: CanvasNode = {
     id,
     type: 'shape',
     shape,
-    ...box,
+    ...wholeBox(rectBetween(from, to)),
     ...(colour === undefined ? {} : { color: colour }),
     ...(isLineShape(shape) && (to.y - from.y) * (to.x - from.x) < 0 ? { up: true } : {}),
   }
@@ -173,40 +167,20 @@ export function grouped(canvas: Canvas, picked: readonly string[]): { canvas: Ca
   const box = pickedBox(canvas, picked)
   if (!box) return { canvas, id: '' }
   const id = freshId()
-  const group: CanvasNode = {
-    id,
-    type: 'group',
-    x: Math.round(box.x - FRAME_ROOM),
-    y: Math.round(box.y - FRAME_ROOM),
-    width: Math.round(box.width + 2 * FRAME_ROOM),
-    height: Math.round(box.height + 2 * FRAME_ROOM),
-  }
-  return { canvas: withGroup(canvas, group), id }
+  return { canvas: withGroup(canvas, { id, type: 'group', ...wholeBox(grown(box, FRAME_ROOM)) }), id }
 }
 export function ungrouped(canvas: Canvas, picked: readonly string[]): { canvas: Canvas; ids: string[] } {
   const wanted = new Set(picked)
-  const going = canvas.nodes.filter((node) => node.type === 'group' && wanted.has(node.id))
-  if (!going.length) return { canvas, ids: [] }
-  const gone = new Set(going.map((group) => group.id))
+  const gone = new Set(canvas.nodes.flatMap(({ type, id }) => (type === 'group' && wanted.has(id) ? [id] : [])))
+  if (!gone.size) return { canvas, ids: [] }
   const held = reach(canvas, [...gone])
-  const nodes = canvas.nodes.filter((node) => !gone.has(node.id))
-  return {
-    canvas: {
-      ...canvas,
-      nodes,
-      edges: canvas.edges.filter((edge) => !gone.has(edge.fromNode) && !gone.has(edge.toNode)),
-    },
-    ids: nodes.filter((node) => held.has(node.id)).map((node) => node.id),
-  }
+  const left = without(canvas, gone)
+  return { canvas: left, ids: left.nodes.flatMap(({ id }) => (held.has(id) ? [id] : [])) }
 }
 export function reattached(canvas: Canvas, id: string, end: 'from' | 'to', node: string): Canvas {
   const edge = canvas.edges.find((one) => one.id === id)
-  if (!edge || !nodeById(canvas, node)) return canvas
-  if ((end === 'from' ? edge.toNode : edge.fromNode) === node) return canvas
-  if ((end === 'from' ? edge.fromNode : edge.toNode) === node) return canvas
-  const moved: CanvasEdge = { ...edge, ...(end === 'from' ? { fromNode: node } : { toNode: node }) }
-  const sideless = put(moved, end === 'from' ? 'fromSide' : 'toSide', null)
-  return { ...canvas, edges: canvas.edges.map((one) => (one.id === id ? sideless : one)) }
+  if (!edge || !nodeById(canvas, node) || edge.fromNode === node || edge.toNode === node) return canvas
+  return restyled(canvas, [id], { edge: (one) => put(put(one, `${end}Node`, node), `${end}Side`, null) })
 }
 export function withStroke(canvas: Canvas, stroke: InkStroke): Canvas {
   return { ...canvas, ink: [...canvas.ink, stroke] }
@@ -218,15 +192,7 @@ export function rubbedStroke(
   whole: boolean,
   way: Box,
 ): InkStroke[] {
-  const box = strokeBox(stroke)
-  const room = reach + stroke.size / 2 + 1
-  const near = {
-    x: way.x - room,
-    y: way.y - room,
-    width: way.width + room * 2,
-    height: way.height + room * 2,
-  }
-  if (!overlaps(box, near)) return [stroke]
+  if (!overlaps(strokeBox(stroke), grown(way, reach + stroke.size / 2 + 1))) return [stroke]
   let pieces: InkStroke[] = [stroke]
   for (const at of ats) {
     if (!pieces.length) break
@@ -314,15 +280,15 @@ export function wordsLook(canvas: Canvas, picked: readonly string[]): { size: nu
   const first = canvas.nodes.find((node) => node.type === 'text' && chosen.has(node.id))
   return first?.type === 'text' ? { size: shownSize(first), align: first.align ?? null } : null
 }
+const without = (canvas: Canvas, gone: ReadonlySet<string>): Canvas => ({
+  ...canvas,
+  nodes: canvas.nodes.filter((node) => !gone.has(node.id)),
+  edges: canvas.edges.filter((edge) => ![edge.id, edge.fromNode, edge.toNode].some((id) => gone.has(id))),
+  ink: canvas.ink.filter((stroke) => !gone.has(stroke.id)),
+})
 export function removed(canvas: Canvas, picked: readonly string[]): Canvas {
   const going = reach(canvas, picked)
-  if (!going.size) return canvas
-  return {
-    ...canvas,
-    nodes: canvas.nodes.filter((node) => !going.has(node.id)),
-    edges: canvas.edges.filter((edge) => !going.has(edge.fromNode) && !going.has(edge.toNode) && !going.has(edge.id)),
-    ink: canvas.ink.filter((stroke) => !going.has(stroke.id)),
-  }
+  return going.size ? without(canvas, going) : canvas
 }
 export function connected(
   canvas: Canvas,
@@ -362,25 +328,19 @@ export function subset(canvas: Canvas, picked: readonly string[]): Canvas {
 type Things = Pick<Canvas, 'nodes' | 'edges' | 'ink'>
 export function renewed(incoming: Things, dx = 0, dy = 0): Things {
   const renamed = new Map(incoming.nodes.map((node) => [node.id, freshId()]))
-  const nodes: CanvasNode[] = incoming.nodes.map((node) => ({
-    ...node,
-    id: renamed.get(node.id) ?? node.id,
-    x: node.x + dx,
-    y: node.y + dy,
-  }))
-  const edges = incoming.edges
-    .filter((edge) => renamed.has(edge.fromNode) && renamed.has(edge.toNode))
-    .map((edge) => ({
-      ...edge,
-      id: freshId(),
-      fromNode: renamed.get(edge.fromNode) ?? edge.fromNode,
-      toNode: renamed.get(edge.toNode) ?? edge.toNode,
-    }))
-  const ink = incoming.ink.map((stroke) => ({
-    ...transformed(stroke, { dx, dy }),
-    id: freshId(),
-  }))
-  return { nodes, edges, ink }
+  return {
+    nodes: incoming.nodes.map((node) => ({
+      ...node,
+      id: renamed.get(node.id) ?? node.id,
+      x: node.x + dx,
+      y: node.y + dy,
+    })),
+    edges: incoming.edges.flatMap((edge) => {
+      const [fromNode, toNode] = [renamed.get(edge.fromNode), renamed.get(edge.toNode)]
+      return fromNode && toNode ? [{ ...edge, id: freshId(), fromNode, toNode }] : []
+    }),
+    ink: incoming.ink.map((stroke) => ({ ...transformed(stroke, { dx, dy }), id: freshId() })),
+  }
 }
 export const joined = (canvas: Canvas, { nodes, edges, ink }: Things): Canvas => ({
   ...canvas,
@@ -395,11 +355,9 @@ export function pasted(canvas: Canvas, incoming: Canvas, dx = 0, dy = 0): { canv
 }
 export const copied = (canvas: Canvas, picked: readonly string[]): { canvas: Canvas; ids: string[] } =>
   pasted(canvas, subset(canvas, picked), GRID, GRID)
-export function placedAt(at: { x: number; y: number }, width: number, height: number): Box {
-  return {
-    x: snapped(at.x - width / 2),
-    y: snapped(at.y - height / 2),
-    width,
-    height,
-  }
-}
+export const placedAt = (at: Point, width: number, height: number): Box => ({
+  x: snapped(at.x - width / 2),
+  y: snapped(at.y - height / 2),
+  width,
+  height,
+})
