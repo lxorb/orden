@@ -6,6 +6,9 @@ import { typing } from './terminal'
 const asked: { command: string; args: Record<string, unknown> }[] = []
 const machine = { busy: false, here: '/home/me' as string | null }
 vi.mock('../../src/lib/platform/src/tauri', () => ({
+  isDesktop: true,
+  isNative: true,
+  platform: () => 'linux',
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     asked.push({ command, args })
     if (command === 'terminal_shells') return Promise.resolve([{ id: 'bash', name: 'Bash' }])
@@ -27,6 +30,7 @@ vi.mock('../../src/lib/crate/src/native', () => ({
       channels.push(this)
     }
   },
+  invoke: () => Promise.resolve(null),
 }))
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { writeSpec } = await import('../../src/lib/terminal/src/spec')

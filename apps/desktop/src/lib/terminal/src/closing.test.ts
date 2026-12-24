@@ -5,12 +5,16 @@ const world = vi.hoisted(() => ({
   asked: [] as { title: string; options: string[] }[],
   ended: [] as string[],
 }))
+vi.mock('../../platform/src/tauri', () => ({
+  invoke: () => Promise.resolve(undefined),
+}))
 vi.mock('../../ui-kit/src/prompt.svelte', () => ({
   prompt: {
     choose: (options: { title: string; options: { id: string }[] }) => {
       world.asked.push({ title: options.title, options: options.options.map((one) => one.id) })
       return Promise.resolve(world.answer)
     },
+    confirm: () => Promise.resolve(true),
   },
 }))
 vi.mock('./online/calls', () => ({

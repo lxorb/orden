@@ -5,6 +5,8 @@ vi.mock('../../platform/src/api', () => ({
   get isNative() {
     return where.native
   },
+  isDesktop: false,
+  invoke: () => Promise.resolve(null),
 }))
 const went: string[] = []
 vi.stubGlobal('location', {

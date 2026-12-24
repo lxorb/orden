@@ -6,7 +6,19 @@ import { Refused } from './transport'
 import { crateStore } from './memory-crate'
 
 vi.mock('./store', (original) => crateStore(original as never))
+vi.mock('../../platform/src/tauri', () => ({
+  isDesktop: true,
+  isNative: true,
+}))
+vi.mock('./watching', () => ({
+  watchFolders: () => ({ stop: () => undefined, follow: () => undefined }),
+}))
 vi.mock('../../space-pairing/src/api', () => ({ pairSpaces: () => Promise.resolve() }))
+vi.mock('./app-world', async () => {
+  const { MemoryDisk } = await import('./memory-disk')
+  const { testWorld } = await import('../test/test-world')
+  return { appWorld: () => testWorld(new MemoryDisk()) }
+})
 const { runner } = await import('./runner.svelte')
 const { account } = await import('../../accounts/src/account.svelte')
 test('a space paired, renamed or forgotten after the sidebar asked which it is reaches the sidebar (#2071)', async () => {

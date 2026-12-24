@@ -7,9 +7,11 @@ const shown: { label: string; run: () => void }[][] = []
 vi.mock('@tauri-apps/api/path', () => ({ homeDir: () => Promise.resolve('/Users/me') }))
 vi.mock('../../../platform/src/api', () => ({
   isDesktop: true,
+  platform: () => 'macos',
 }))
 vi.mock('../../../files-out/src/api', () => ({
   reveal: (path: string, how: unknown) => Promise.resolve(void revealed.push([path, how])),
+  showLabel: () => 'Show in Finder',
 }))
 vi.mock('../../../link-index/src/api', () => ({
   links: { holdsFile: (path: string) => path === `${ROOT}/Projects/roadmap.md` },

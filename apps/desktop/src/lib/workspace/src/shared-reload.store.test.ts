@@ -1,7 +1,8 @@
 import { expect, test, vi } from 'vitest'
-import { disk } from '../../../../test/machine'
+import { disk, machine } from '../../../../test/machine'
 import { firstStart } from '../../../../test/window-lives'
 
+vi.mock('../../platform/src/tauri', () => machine())
 disk.folders.add('/spaces/Work')
 vi.stubGlobal('navigator', { userAgent: '' })
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))

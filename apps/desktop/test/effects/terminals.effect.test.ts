@@ -19,6 +19,8 @@ const HERE = '/home/me/images/here.png'
 const THERE = '/home/pi/images/there.png'
 vi.mock('../../src/lib/platform/src/tauri', () => ({
   isDesktop: true,
+  isNative: true,
+  platform: () => 'linux',
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     const at = String(args.key)
     asked.push(command)
@@ -48,6 +50,7 @@ vi.mock('../../src/lib/crate/src/native', () => ({
   Channel: class {
     onmessage: ((message: unknown) => void) | null = null
   },
+  invoke: () => Promise.resolve(null),
 }))
 vi.mock('../../src/lib/terminal/src/online/source', () => ({
   cacheKey: () => Promise.resolve('online'),

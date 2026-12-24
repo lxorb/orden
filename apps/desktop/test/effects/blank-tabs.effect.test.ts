@@ -1,7 +1,14 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { idle } from './settle'
 
+vi.mock('../../src/lib/platform/src/tauri', () => ({
+  isDesktop: true,
+  invoke: () => Promise.resolve(undefined),
+}))
 vi.mock('@tauri-apps/api/event', () => ({ listen: () => Promise.resolve(() => undefined) }))
+vi.mock('../../src/lib/windows/src/api', () => ({
+  hearHere: () => Promise.resolve(() => undefined),
+}))
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { tabOverview } = await import('../../src/lib/workspace/src/api')
 await import('../../src/lib/workspace/src/blank-tabs.svelte')

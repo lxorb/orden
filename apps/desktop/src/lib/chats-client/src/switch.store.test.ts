@@ -3,9 +3,17 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 const CHAT = `c_${'1'.repeat(32)}`
 const sent = vi.hoisted(() => ({ by: [] as string[], online: true }))
+vi.mock('../../platform/src/tauri', () => ({
+  invoke: () => Promise.resolve(),
+}))
 vi.mock('./http', async () => {
   const { account } = await import('../../accounts/src/account.svelte')
   return {
+    listChats: () => Promise.resolve(null),
+    eventsOf: () => Promise.resolve(null),
+    stateOf: () => Promise.resolve(null),
+    postRead: () => Promise.resolve(true),
+    membersOf: () => Promise.resolve([]),
     sendEvents: (_chat: string, events: { id: string }[]) => {
       if (!sent.online) return Promise.resolve(null)
       sent.by.push(account.user?.id ?? '')

@@ -1,6 +1,9 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { providePort } from '@orden/contracts'
 
+vi.mock('../../platform/src/tauri', () => ({
+  invoke: () => Promise.resolve(null),
+}))
 const panel = {
   running: false,
   ended: 'whole' as const,

@@ -9,6 +9,7 @@ let carrying: Promise<void> = Promise.resolve()
 let slowly: Promise<void> = Promise.resolve()
 vi.mock('../../../platform/src/tauri', () => ({
   isNative: true,
+  isDesktop: true,
   invoke: async (command: string, args: Record<string, unknown>) => {
     const key = `${String(args.space)}/${String(args.id)}`
     switch (command) {
@@ -57,8 +58,9 @@ vi.mock('../../../platform/src/windows', async (original) => {
   beside.other = new Windows(() => theirs)
   return { windows: new Windows(() => mine) }
 })
-const { answerFreed, claimAnswer, unclaimAnswer } = await import('./claims')
+await import('../../../platform/src/windows')
 const { other } = beside
+const { answerFreed, claimAnswer, unclaimAnswer } = await import('./claims')
 const { headOf, threadIn } = await import('./thread-file')
 const {
   branchThread,

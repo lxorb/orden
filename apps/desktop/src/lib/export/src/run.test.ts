@@ -9,6 +9,8 @@ const pdf = vi.hoisted(() => ({ supported: false }))
 vi.mock('../../platform/src/tauri', async (original) => {
   const tauri = await original<typeof import('../../platform/src/tauri')>()
   return {
+    isNative: true,
+    isMobile: false,
     isDesktop: true,
     invoke: (command: string, args?: Record<string, unknown>) =>
       command === 'pdf_supported' ? Promise.resolve(pdf.supported) : tauri.invoke(command, args),

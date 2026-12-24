@@ -21,6 +21,7 @@ const OLD = '/Notes'
 const NEW = '/Renamed'
 const NOTE = 'together.md'
 vi.mock('../../src/lib/platform/src/tauri', () => ({
+  isDesktop: true,
   isNative: true,
   invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     switch (command) {

@@ -20,6 +20,9 @@ globalThis.ResizeObserver = class {
   }
 } as unknown as typeof ResizeObserver
 Object.defineProperty(document, 'fonts', { value: { load: () => Promise.resolve([]) } })
+vi.mock('../../platform/src/tauri', () => ({
+  invoke: () => Promise.resolve(null),
+}))
 const { workspace } = await import('../../workspace/src/api')
 const styles = vi.spyOn(window, 'getComputedStyle')
 const { sessionOf } = await import('./sessions.svelte')

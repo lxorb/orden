@@ -61,10 +61,14 @@ vi.mock('../../platform/src/tauri', () => ({
     }
     return Promise.resolve()
   },
+  platform: () => 'linux',
 }))
 const came: string[] = []
+const described: [string, unknown][] = []
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
+    activeSpace: { root: '/Space' },
+    files: [],
     undone: { record: (action: unknown) => void recorded.push(action) },
     pageNoteForPdf: (path: string) => {
       const note = path.replace(/\.pdf$/, '.pages')
@@ -73,6 +77,8 @@ vi.mock('../../workspace/src/api', () => ({
       kept.delete(path)
       return Promise.resolve(note)
     },
+    itemMeta: { set: (path: string, patch: unknown) => void described.push([path, patch]) },
+    loadTree: () => Promise.resolve(),
     fileCame: (path: string) => {
       came.push(path)
       return Promise.resolve()
@@ -86,6 +92,7 @@ vi.mock('../../link-index/src/api', () => ({
     cameBack: (path: string) => void heard.push(`came back ${path}`),
   },
 }))
+vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
 const { applyImport, restamped } = await import('./apply')
 const { sha256 } = await import('../../platform/src/bytes')
 beforeEach(() => {
@@ -100,6 +107,7 @@ beforeEach(() => {
   kept.clear()
   listed.clear()
   said.clear()
+  described.length = 0
   timed.length = 0
 })
 const pathsOf = (landed: readonly { path: string }[]) => landed.map((one) => one.path)

@@ -1,5 +1,8 @@
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
+vi.mock('../../platform/src/tauri', () => ({
+  invoke: () => Promise.resolve(null),
+}))
 const { shells } = await import('./shells.svelte')
 function anotherWindowWrote(key: string, value: string) {
   localStorage.setItem(key, value)

@@ -67,6 +67,10 @@ vi.mock('../../rows/src/rows.svelte', () => ({
     ],
   },
 }))
+vi.mock('./templates', () => ({
+  templatesFolder: async () => 'Templates',
+  templateWords: async () => '# Daily\n',
+}))
 vi.mock('../../platform/src/api', () => ({
   invoke: async () => undefined,
   readText: async (path: string) => (

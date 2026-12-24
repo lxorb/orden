@@ -3,10 +3,11 @@ import { callerOf } from '../../../automation/src/api'
 
 const spaceW = { id: 'w', root: '/s/Work', name: 'Work' }
 vi.mock('../../../workspace/src/api', () => ({
-  workspace: { spaces: [spaceW], activeSpace: spaceW },
+  agentMarks: { opened: {}, on: {} },
+  workspace: { spaces: [spaceW], activeSpace: spaceW, tabs: [], spaceOf: () => 'w' },
 }))
 vi.mock('../shells.svelte', () => ({
-  shells: { chosen: { id: 'bash', name: 'bash' } },
+  shells: { ask: async () => [], chosen: { id: 'bash', name: 'bash' } },
 }))
 const channels: { onmessage: (message: unknown) => void }[] = []
 vi.mock('../../../crate/src/api', () => ({
@@ -19,6 +20,8 @@ vi.mock('../../../crate/src/api', () => ({
 }))
 const calls: { name: string; args: Record<string, unknown> }[] = []
 vi.mock('../../../platform/src/api', () => ({
+  identifier: () => 'probe',
+  platform: () => 'linux',
   onDisk: (path: string) =>
     Promise.resolve(['', '/HEAD', '/objects', '/refs'].some((one) => path === `/s/Work/.git${one}`) ? 'there' : 'gone'),
   invoke: async (name: string, args: Record<string, unknown>) => {
@@ -27,6 +30,9 @@ vi.mock('../../../platform/src/api', () => ({
     if (name === 'pty_write' && args.data === 'exit\r') channels.at(-1)?.onmessage({ exit: 0 })
     return null
   },
+}))
+vi.mock('../../../agent-verbs/src/api', () => ({
+  untilStopped: (_: unknown, run: (stopped: AbortSignal) => unknown) => run(new AbortController().signal),
 }))
 const { protection } = await import('../../../protect/src/api')
 const { runTerminal } = await import('./run')

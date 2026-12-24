@@ -18,18 +18,25 @@ vi.mock('@tauri-apps/api/window', () => ({
     },
   }),
 }))
+vi.mock('../../ui-kit/src/api', () => ({
+  viewport: { touch: false },
+}))
 vi.mock('../../shortcuts/src/api', () => ({
   shortcuts: {
     keyFor: (id: string) =>
       ({ 'pane.focus-left': 'Alt-h', 'pane.focus-up': 'Mod-Alt-k', 'pane.focus-right': 'Alt-l' })[id] ?? null,
+    platform: 'linux',
   },
 }))
 vi.mock('../../workspace/src/api', () => ({
   essentials: () => Promise.resolve({ openEssential: (path: string) => void opened.push(path) }),
+  tabOverview: { open: false },
+  workspace: { panes: { focusedId: 'pane' }, activeTabId: null, tabs: [], tabsIn: () => [] },
 }))
 vi.mock('./letters.svelte', () => ({
   essentialLetters: {
     given: { '/space/Notes.md': 'N' },
+    pathOf: (letter: string) => (letter === 'N' ? '/space/Notes.md' : null),
   },
 }))
 vi.stubGlobal('CSS', { escape: (text: string) => text })

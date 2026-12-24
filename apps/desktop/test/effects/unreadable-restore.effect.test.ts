@@ -5,6 +5,7 @@ vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
 vi.stubGlobal('requestIdleCallback', (run: () => void) => setTimeout(run, 0))
 const disk = vi.hoisted(() => ({ current: null as import('../disk').Disk | null }))
 vi.mock('../../src/lib/platform/src/tauri', () => ({
+  isNative: true,
   invoke: (command: string, args?: Record<string, unknown>) => {
     if (command === 'list_spaces') return Promise.resolve([{ name: 'Work', path: '/spaces/Work' }])
     if (!disk.current) throw new Error('no disk')

@@ -7,6 +7,7 @@ vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await impor
 vi.mock('@tauri-apps/api/path', () => ({ homeDir: () => Promise.resolve('/Users/me') }))
 vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
+  platform: () => 'macos',
 }))
 vi.mock('../../files-out/src/api', () => ({
   reveal: (path: string) => Promise.resolve(void revealed.push(path)),

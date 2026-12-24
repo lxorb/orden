@@ -2,6 +2,9 @@ import { describe, expect, test, vi } from 'vitest'
 
 vi.mock('../../platform/src/api', () => ({
   systemLocale: () => 'gsw-CH',
+  invoke: () => Promise.resolve(),
+  isDesktop: false,
+  platform: () => 'linux',
 }))
 const { choosable, DICTIONARIES, dictionaryFor, inForceNow, toggled } = await import('../src/api')
 describe('the spelling dictionaries', () => {

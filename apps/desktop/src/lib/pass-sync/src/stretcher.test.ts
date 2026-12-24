@@ -11,6 +11,7 @@ function base64(bytes: Uint8Array): string {
 }
 vi.mock('../../platform/src/tauri', () => ({
   isNative: true,
+  isDesktop: true,
   invoke: async (command: string, args: Record<string, unknown>) => {
     native.asked.push({ command, ...args })
     if (native.fails) throw new Error('no such command')

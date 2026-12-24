@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { disk } from '../../../../test/machine'
+import { disk, machine } from '../../../../test/machine'
 
+vi.mock('../../platform/src/tauri', () => machine({ isDesktop: false }))
 const WORK = { id: 'work', name: 'Work', root: '/spaces/Work' }
 const FOOD = { id: 'food', name: 'Food', root: '/spaces/Food' }
 async function window(setsRead?: unknown) {

@@ -3,6 +3,7 @@ import { describe, expect, test, vi } from 'vitest'
 const asked: { command: string; args: Record<string, unknown> }[] = []
 let answer: unknown = null
 vi.mock('../../../platform/src/tauri', () => ({
+  isNative: true,
   isDesktop: true,
   invoke: (command: string, args: Record<string, unknown>) => {
     asked.push({ command, args })
@@ -10,6 +11,7 @@ vi.mock('../../../platform/src/tauri', () => ({
   },
 }))
 vi.mock('../helpers/run', () => ({
+  answerText: () => '',
   helperHere: () => Promise.reject(new Error('the helpers could not start')),
 }))
 const { crateTools, outputIn } = await import('./tools')

@@ -18,9 +18,14 @@ vi.mock('../../platform/src/tauri', () => ({
     }
     return Promise.resolve('')
   },
+  platform: () => 'linux',
 }))
 vi.mock('./commands', () => ({
   listFolder: (path: string) => Promise.resolve({ path, parent: null, own: false, cut: false, entries: [] }),
+}))
+vi.mock('./open', () => ({ inASpace: (path: string) => path.startsWith('/home/me/Orden/') }))
+vi.mock('./changes', () => ({
+  carry: () => Promise.resolve(),
 }))
 const record = vi.fn()
 const asking = { sure: true, asked: [] as string[] }

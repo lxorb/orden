@@ -2,6 +2,9 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { EditorView } from '@orden/editor'
 
+vi.mock('../../platform/src/tauri', () => ({
+  invoke: () => Promise.resolve(undefined),
+}))
 const guest = vi.hoisted(() => ({ viewOnly: false }))
 vi.mock('../../sharing/src/api', async (importOriginal) => {
   const real = await importOriginal<typeof import('../../sharing/src/api')>()

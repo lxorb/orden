@@ -1,5 +1,9 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
+vi.mock('../../platform/src/tauri', () => ({
+  isDesktop: true,
+  invoke: () => Promise.resolve(true),
+}))
 const { grants } = await import('./permissions.svelte')
 const { bound, rest } = await import('./sleeping')
 type Page = import('./pages.svelte').Page

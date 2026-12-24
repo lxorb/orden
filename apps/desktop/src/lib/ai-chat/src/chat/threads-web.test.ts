@@ -1,6 +1,9 @@
 import 'fake-indexeddb/auto'
 import { expect, test, vi } from 'vitest'
 
+vi.mock('../../../platform/src/tauri', () => ({
+  invoke: () => Promise.reject(new Error('not here')),
+}))
 const { deleteThread, listThreads, newThread, writeThread } = await import('./threads')
 test('threads written at once in one space are all in its list', async () => {
   const made = Array.from({ length: 12 }, (_, at) => {

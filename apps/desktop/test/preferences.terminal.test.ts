@@ -4,6 +4,10 @@ import { memoryStorage } from './storage'
 const held = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(held))
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64)', language: 'en' })
+vi.mock('../src/lib/platform/src/tauri', () => ({
+  isDesktop: true,
+  invoke: () => Promise.reject(new Error('no crate')),
+}))
 const KEPT = JSON.stringify({ 'app.scratchpad': 'app', 'space.switcher': 'shell' })
 held.set('orden:terminal-keys', KEPT)
 const { portOf } = await import('@orden/contracts')

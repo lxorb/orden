@@ -1,8 +1,16 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const opened = vi.hoisted(() => [] as string[])
+vi.mock('../../ui-kit/src/api', () => ({
+  viewport: { touch: false },
+}))
+vi.mock('../../shortcuts/src/api', () => ({
+  shortcuts: { keyFor: () => null, platform: 'win' },
+}))
 vi.mock('../../workspace/src/api', () => ({
   essentials: () => Promise.resolve({ openEssential: (path: string) => void opened.push(path) }),
+  tabOverview: { open: false },
+  workspace: { panes: { focusedId: 'pane' }, activeTabId: null, tabs: [], tabsIn: () => [] },
 }))
 vi.mock('./letters.svelte', () => ({
   essentialLetters: { pathOf: (letter: string) => (letter === 'N' ? '/space/Notes.md' : null) },

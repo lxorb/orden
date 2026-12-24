@@ -10,6 +10,9 @@ const store = vi.hoisted(() => ({
 }))
 vi.mock('../../sync-store/src/api', () => ({ sync: store }))
 serveSyncStore(store)
+vi.mock('../../platform/src/tauri', () => ({
+  invoke: () => Promise.resolve(),
+}))
 vi.mock('./http', () => ({
   noteReachOf: (_chat: string, _space: string, note: string) => {
     asked.reached.push(note)

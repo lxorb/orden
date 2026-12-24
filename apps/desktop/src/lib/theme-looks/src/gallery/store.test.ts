@@ -16,6 +16,9 @@ function stubs() {
 stubs()
 const folder = vi.hoisted(() => ({ files: new Map<string, string>() }))
 vi.mock('../../../platform/src/tauri', () => ({
+  isDesktop: true,
+  isNative: true,
+  platform: () => 'linux',
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     if (command === 'list_themes') {
       return Promise.resolve(

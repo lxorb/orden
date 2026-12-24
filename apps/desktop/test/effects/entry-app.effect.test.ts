@@ -4,6 +4,9 @@ import { firstFrame, JOIN_SHELL, SETUP_SHELL } from './entry-mount'
 vi.hoisted(() => {
   localStorage.setItem('orden:setup', JSON.stringify('done'))
 })
+vi.mock('../../src/lib/platform/src/tauri', () => ({
+  invoke: () => Promise.resolve(undefined),
+}))
 vi.mock('../../src/lib/start', () => ({ start: () => () => undefined }))
 test('a plain launch draws the app itself in the first frame, with no entry shell over it (#2476)', async () => {
   const frame = await firstFrame()

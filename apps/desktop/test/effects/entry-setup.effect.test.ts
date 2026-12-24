@@ -7,6 +7,9 @@ vi.hoisted(() => {
     JSON.stringify({ step: 'welcome', trail: ['welcome'], answers: {}, signedIn: false }),
   )
 })
+vi.mock('../../src/lib/platform/src/tauri', () => ({
+  invoke: () => Promise.resolve(undefined),
+}))
 vi.mock('../../src/lib/start', () => ({ start: () => () => undefined }))
 test('a setup left part way draws its shell in the first frame, never the app under it (#2476)', async () => {
   const frame = await firstFrame()

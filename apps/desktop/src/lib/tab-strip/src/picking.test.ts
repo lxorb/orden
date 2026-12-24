@@ -4,6 +4,8 @@ import { runCommand } from '@orden/contracts'
 const notes = new Map<string, string>()
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
 vi.mock('../../platform/src/api', () => ({
+  isDesktop: true,
+  isNative: true,
   invoke: async (command: string, args?: Record<string, unknown>) => {
     const path = text(args?.path)
     if (command === 'read_note') return notes.get(path) ?? ''

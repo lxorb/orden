@@ -1,6 +1,7 @@
 import { expect, test, vi } from 'vitest'
-import { disk } from '../../../../test/machine'
+import { disk, machine } from '../../../../test/machine'
 
+vi.mock('../../platform/src/tauri', () => machine())
 disk.folders.add('/spaces/One').add('/spaces/Two')
 function fakeLocks(): LockManager {
   return {

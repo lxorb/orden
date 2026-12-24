@@ -1,6 +1,7 @@
-import { expect, test } from 'vitest'
-import { disk } from '../../../../test/machine'
+import { expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
 
+vi.mock('../../platform/src/tauri', () => machine())
 const { workspace } = await import('./api')
 await import('../../workspace-ports')
 const { startAcross } = await import('./across')

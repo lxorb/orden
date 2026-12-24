@@ -3,6 +3,8 @@ import { flushSync } from 'svelte'
 
 const notes = new Map<string, string>()
 vi.mock('../../platform/src/api', () => ({
+  isDesktop: true,
+  isNative: true,
   invoke: (command: string, args?: Record<string, unknown>) =>
     Promise.resolve(
       command === 'read_note' && typeof args?.path === 'string' ? (notes.get(args.path) ?? '') : undefined,

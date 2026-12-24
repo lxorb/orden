@@ -17,6 +17,8 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({
   },
 }))
 vi.mock('../../platform/src/api', () => ({
+  isNative: true,
+  isMobile: false,
   isDesktop: true,
   handsOut: () => world.handing,
   storedText: (key: string) => world.kept.get(key) ?? null,

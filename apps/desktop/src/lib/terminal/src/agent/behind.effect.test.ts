@@ -15,6 +15,9 @@ globalThis.ResizeObserver = class {
   disconnect = none
 }
 Object.defineProperty(document, 'fonts', { value: { load: () => Promise.resolve([]) } })
+vi.mock('../../../platform/src/tauri', () => ({
+  invoke: () => Promise.resolve(null),
+}))
 const { agentMarks, workspace } = await import('../../../workspace/src/api')
 const { onViewSlip, verbsOf, done } = await import('../../../agent-verbs/src/api')
 const { shells } = await import('../shells.svelte')

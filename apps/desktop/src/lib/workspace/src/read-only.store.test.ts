@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { expect, test } from 'vitest'
-import { disk } from '../../../../test/machine'
+import { expect, test, vi } from 'vitest'
+import { disk, machine } from '../../../../test/machine'
 import { firstStart } from '../../../../test/window-lives'
 
+vi.mock('../../platform/src/tauri', () => machine())
 disk.spaces = ['/s']
 disk.folders.add('/s')
 const { workspace } = await import('./workspace.svelte')

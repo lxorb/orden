@@ -1,5 +1,8 @@
 import { afterEach, expect, test, vi } from 'vitest'
 
+vi.mock('../../platform/src/tauri', () => ({
+  invoke: () => Promise.resolve(undefined),
+}))
 const { watchGround } = await import('./still')
 afterEach(() => {
   vi.unstubAllGlobals()

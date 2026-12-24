@@ -20,6 +20,7 @@ const world = vi.hoisted(() => ({
 }))
 vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
+  isNative: true,
   invoke: (command: string, args?: unknown) => {
     world.asked.push(command)
     if (command === 'update_may_install') {

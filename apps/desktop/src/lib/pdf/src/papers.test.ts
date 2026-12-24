@@ -6,6 +6,7 @@ const store = vi.hoisted(() => ({
   reading: null as ((path: string) => void) | null,
 }))
 vi.mock('../../platform/src/tauri', () => ({
+  platform: () => 'linux',
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     const at = args.path as string
     switch (command) {

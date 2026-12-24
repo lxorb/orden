@@ -5,6 +5,7 @@ const onDisk = new Set<string>()
 let typed = ''
 vi.mock('../../platform/src/tauri', () => ({
   isNative: true,
+  isDesktop: true,
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     if (command === 'look_note') return Promise.resolve({ kind: 'unread' })
     const fresh = typeof args.fresh === 'string'

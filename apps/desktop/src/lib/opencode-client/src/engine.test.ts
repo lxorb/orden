@@ -31,6 +31,7 @@ vi.mock('@tauri-apps/api/event', () => ({
   },
 }))
 vi.mock('../../platform/src/tauri', () => ({
+  isDesktop: true,
   invoke: (command: string, args?: { events?: { onmessage: (said: Said) => void }; on?: boolean }) => {
     world.calls.push([command, args?.on])
     if (command === 'opencode_engine') return Promise.resolve({ ...world.status })

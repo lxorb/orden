@@ -36,6 +36,16 @@ function signIn(one: Window) {
   void one.runner.start()
 }
 const wrong = () => crate.log.filter((line) => line.startsWith('WRONG'))
+vi.mock('../../platform/src/tauri', () => ({
+  isDesktop: true,
+}))
+vi.mock('./watching', () => ({
+  watchFolders: () => ({
+    stop: () => undefined,
+    follow: () => undefined,
+    caughtUp: () => undefined,
+  }),
+}))
 vi.mock('../../platform/src/backoff', () => ({
   pollDelay: () => 400,
 }))

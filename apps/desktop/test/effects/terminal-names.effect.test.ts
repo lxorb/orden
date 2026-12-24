@@ -7,6 +7,8 @@ let front: string | null = null
 const asked: string[] = []
 vi.mock('../../src/lib/platform/src/tauri', () => ({
   isDesktop: true,
+  isNative: true,
+  platform: () => 'windows',
   invoke: (command: string) => {
     asked.push(command)
     if (command === 'terminal_shells') {
@@ -28,6 +30,7 @@ vi.mock('../../src/lib/crate/src/native', () => ({
       channels.push(this)
     }
   },
+  invoke: () => Promise.resolve(null),
 }))
 const STRIP = 900
 class Measured {

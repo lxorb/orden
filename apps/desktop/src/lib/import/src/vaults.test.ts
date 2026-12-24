@@ -23,6 +23,7 @@ vi.mock('../../platform/src/tauri', () => ({
     // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
     return Promise.reject(`/home/me/Brain/${String(args.path)} could not be read: Permission denied`)
   },
+  isDesktop: true,
 }))
 const { vaultSources } = await import('./vaults')
 describe('a vault read where it is', () => {

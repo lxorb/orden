@@ -11,6 +11,7 @@ interface World {
 const world = vi.hoisted((): World => ({ config: [], kept: {}, sure: true }))
 vi.mock('../../src/lib/platform/src/tauri', () => ({
   isDesktop: true,
+  isNative: true,
   invoke: (command: string, args: unknown) => {
     if (command === 'remote_hosts') return Promise.resolve({ config: world.config, kept: world.kept, file: null })
     if (command !== 'remote_keep') return Promise.resolve(null)

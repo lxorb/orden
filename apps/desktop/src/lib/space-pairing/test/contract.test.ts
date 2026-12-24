@@ -28,31 +28,56 @@ vi.mock('../../accounts/src/api', () => ({
     get deletedSpaces() {
       return world.deleted
     },
+    lockedSpaces: [],
+    loadSpaces: () => Promise.resolve(),
   },
   api: {
     createSpace: (_token: string, name: string) => {
       world.made.push(name)
       return Promise.resolve({ space: { id: `r-${name}` } })
     },
+    setSpaceIcon: () => Promise.resolve(),
   },
 }))
 vi.mock('../../left-spaces/src/api', () => ({
   forgetHome: (root: string) => void world.homes.delete(root),
   homeOf: (root: string) => world.homes.get(root) ?? null,
+  keepHomes: () => undefined,
+  leaveSpaces: () => undefined,
+  leftByAnother: () => false,
 }))
+vi.mock('../../seeded/src/api', () => ({
+  seedSpaceRoot: () => null,
+  forgetSeedSpace: () => undefined,
+}))
+vi.mock('../../agents-seed/src/api', () => ({ isUntouchedAgents: () => false }))
 vi.mock('../../sharing/src/api', () => ({
   rememberRoles: () => {
     world.remembered += 1
   },
 }))
+vi.mock('../../protect/src/api', () => ({ pulled: () => Promise.resolve() }))
 vi.mock('../../space-owed/src/api', () => ({
   holder: () => world.holder,
+  endsOwed: () => new Set(),
+  iconSent: () => Promise.resolve(false),
+  orderSent: () => Promise.resolve(false),
+  settleEnds: () => Promise.resolve(),
+  settleNames: () => Promise.resolve(),
+}))
+vi.mock('../../platform/src/api', () => ({
+  samePath: (one: string, other: string) => one === other,
+  invoke: () => Promise.reject(new Error('no disk')),
+  isNative: true,
 }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
+    restored: true,
     get spaces() {
       return world.local
     },
+    spacesKnown: () => Promise.resolve(),
+    loadSpaces: () => Promise.resolve(),
     deleteSpace: (id: string, keep: boolean) => {
       if (world.stuck || !keep) return Promise.resolve()
       world.binned.push(id)
@@ -63,6 +88,7 @@ vi.mock('../../workspace/src/api', () => ({
       world.local.push({ id: name, name, root: `/${name}` })
       return Promise.resolve(`/${name}`)
     },
+    applyIcon: () => null,
     bookmarks: {
       adopt: (root: string, _theirs: unknown, who: string) => {
         world.adopted.push([root, who])

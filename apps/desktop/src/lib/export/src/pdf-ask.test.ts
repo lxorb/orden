@@ -37,6 +37,9 @@ vi.mock('../../pages/src/api', () => ({
       exportPagesPdf: (_pages: unknown, answer: unknown) => out('pages pdf', answer),
     }),
 }))
+vi.mock('../../platform/src/tauri', () => ({
+  invoke: () => Promise.resolve(undefined),
+}))
 const { workspace } = await import('../../workspace/src/api')
 await import('../../workspace-ports')
 const { choices } = await import('../../modes/src/api')
