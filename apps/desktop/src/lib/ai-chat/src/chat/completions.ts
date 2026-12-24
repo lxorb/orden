@@ -1,4 +1,4 @@
-import { conversationUrl, type ToolOutput, type Usage } from '../../../ai-providers/src/api'
+import { conversationUrl, jsonOf, type ToolOutput, type Usage } from '../../../ai-providers/src/api'
 import { wireEffort } from './effort'
 import { learnt } from './learned'
 import { outputText, type Call, type Step } from './transcript'
@@ -43,7 +43,7 @@ function assistantMessage(words: string, calls: readonly Call[]): Message {
             type: 'function',
             function: {
               name: one.name,
-              arguments: JSON.stringify(record(one.args)),
+              arguments: jsonOf(record(one.args)),
             },
           })),
         }
