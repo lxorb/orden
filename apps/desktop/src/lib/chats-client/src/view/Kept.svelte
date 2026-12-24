@@ -24,7 +24,10 @@
   const mentions = $derived(onlyHere(activity ?? [], here))
   let missing = false
   const look = oneAtATime(async () => {
-    const found = await store().search('mentions:me')
+    const found = await store().search('mentions:me', undefined, (held) => {
+      activity ??= held
+      return true
+    })
     missing = !found
     activity = found ?? activity ?? null
   })
