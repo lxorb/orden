@@ -1,7 +1,7 @@
 import { renderMarkdown } from '@orden/markdown'
 import fc from 'fast-check'
 import { expect, test } from 'vitest'
-import { mergedOn } from './merged-on'
+import { mergedOn } from './api'
 
 interface Grid {
   columns: string[]
