@@ -1,4 +1,5 @@
 from __future__ import annotations
+import collections
 import contextlib
 import errno
 import faulthandler
@@ -228,12 +229,58 @@ def said_broken(message: Any) -> None:
     said, name, rule = message.text.partition("invariant broken: ")
     if name and not said:
         fresh_app.BROKEN.add(rule)
+STATE = """() => {
+  const marks = performance.getEntriesByType('mark')
+  const last = marks[marks.length - 1]
+  const drawn = document.body ? document.body.querySelectorAll('*').length : 0
+  const mark = last ? `"${last.name}" at ${(last.startTime / 1000).toFixed(1)} s` : 'none'
+  return `${document.readyState}, ${document.visibilityState}, ${drawn} elements, open for ${(performance.now() / 1000).toFixed(1)} s, last mark ${mark}`
+}"""
+class Witness:
+    def __init__(self, context: Any) -> None:
+        self.began = time.monotonic()
+        self.said: collections.deque[tuple[float, str]] = collections.deque(maxlen=50)
+        self.lost: collections.deque[tuple[float, str]] = collections.deque(maxlen=50)
+        self.owed: dict[Any, tuple[float, str]] = {}
+        context.on("console", lambda one: self.hear(self.said, f"{one.type}: {one.text}"))
+        context.on("weberror", lambda one: self.hear(self.said, f"uncaught: {one.error}"))
+        context.on("request", lambda one: self.owed.__setitem__(one, (self.now(), "no answer")))
+        context.on("response", self.answered)
+        context.on("requestfinished", lambda one: self.owed.pop(one, None))
+        context.on("requestfailed", self.failed)
+        context.on("page", self.opened)
+        for page in context.pages:
+            self.opened(page)
+    def now(self) -> float:
+        return time.monotonic() - self.began
+    def hear(self, into: collections.deque[tuple[float, str]], words: str) -> None:
+        into.append((self.now(), " / ".join(words.splitlines())[:600]))
+    def opened(self, page: Any) -> None:
+        page.on("crash", lambda _: self.hear(self.said, "the page crashed"))
+    def answered(self, response: Any) -> None:
+        if response.request in self.owed:
+            self.owed[response.request] = (self.owed[response.request][0], f"{response.status} and no end")
+        if response.status >= 400:
+            self.hear(self.lost, f"{response.status}: {response.request.method} {response.url}")
+    def failed(self, request: Any) -> None:
+        self.owed.pop(request, None)
+        self.hear(self.lost, f"failed, {request.failure}: {request.method} {request.url}")
+    def lines(self) -> list[str]:
+        now = self.now()
+        lines = [f"{at:7.1f} s  {words}" for at, words in sorted([*self.said, *self.lost])]
+        return lines + [f"{at:7.1f} s  {why} for {now - at:.1f} s: {one.method} {one.url[:300]}" for one, (at, why) in self.owed.items()]
+def state_of(page: Any) -> str | None:
+    try:
+        return str(page.wait_for_function(STATE, timeout=5000, polling=50).json_value())
+    except Exception:
+        return None
 def answering(browser: Any) -> Any:
     made_context = browser.new_context
     made_page = browser.new_page
     def answered(context: Any, first_look: bool) -> None:
         off_the_live_server(context)
         context.on("console", said_broken)
+        context.witness = Witness(context)
         if not first_look:
             context.add_init_script(BUILT_IN)
     def new_context(*args: Any, first_look: bool = False, **options: Any) -> Any:
@@ -637,6 +684,7 @@ class Drive:
         self.known = dict(known or {})
         self._cleared = False
         self.failures: list[str] = []
+        self.shown = 0
         self.parts: list[tuple[Callable[[Any], object], bool, dict[str, Any]]] = []
         self.folder = folder
         self._stack = contextlib.ExitStack()
@@ -673,6 +721,20 @@ class Drive:
         page.screenshot(path=str(path), **options)
         say(f"shot {name}.png")
         return path
+    def witness(self, browser: Any, name: str) -> None:
+        self.shown = len(self.failures)
+        for at, page in enumerate(one for held in browser.contexts for one in held.pages):
+            state = state_of(page)
+            lines = [*page.context.witness.lines(), f"{page.url}: {state or 'the page does not answer'}"]
+            path = self.shots / f"{name}-failed-{at}.log"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            say(f"{path.name}, its last lines:")
+            for one in lines[-10:]:
+                print(f"    {one}", flush=True)
+            if state:
+                with contextlib.suppress(SystemExit, Exception):
+                    self.shot(page, f"{name}-failed-{at}")
     def wait_for(self, page: Any, expression: str, what: str, patience: float = PATIENCE) -> Any:
         if ASYNC.match(expression):
             return awaited(page, expression, what, patience)
@@ -864,6 +926,11 @@ class Drive:
                     opened = self.browser(play, **launch)
                     try:
                         yield opened
+                        if len(self.failures) > self.shown:
+                            self.witness(opened, self.name)
+                    except (SystemExit, Exception):
+                        self.witness(opened, self.name)
+                        raise
                     finally:
                         closing.start()
                         opened.close()
@@ -956,13 +1023,14 @@ class Drive:
         except (SystemExit, Exception) as gave:
             self.wrong(f"{name}: {gave}")
             traceback.print_exc()
-            for at, open_page in enumerate(one for held in browser.contexts for one in held.pages):
-                with contextlib.suppress(SystemExit, Exception):
-                    self.shot(open_page, f"{name}-failed-{at}")
         finally:
-            for context in browser.contexts:
-                if context not in before:
-                    context.close()
+            try:
+                if len(self.failures) > self.shown:
+                    self.witness(browser, name)
+            finally:
+                for context in browser.contexts:
+                    if context not in before:
+                        context.close()
     def play(self, passed: str = "", start: Callable[[], object] | None = None, **launch: Any) -> int:
         only = os.environ.get("ORDEN_PART", "")
         def steps(browser: Any) -> None:
