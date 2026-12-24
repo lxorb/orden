@@ -10,7 +10,7 @@ import {
   type PushTarget,
   sendPush,
 } from '../../../sync-server/src/api'
-import { NO_SUCH_CHAT, NOT_THAT, ONLY_ACCOUNTS } from './ask'
+import { NO_SUCH_CHAT, NOT_THAT } from './ask'
 import { reachAs, reachChat } from './reach'
 
 export const MOST_REMINDERS = 200
@@ -36,18 +36,14 @@ interface Shown {
 const whole = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value)
 export const reminders = new Hono<App>()
 reminders.get('/reminders', async (context) => {
-  const who = context.get('who')
-  if (who.kind !== 'user') return context.json({ reminders: [] })
   const { results } = await context.env.DB.prepare(
     `select ${SHOWN} from chat_reminders where user_id = ?1 and (sent_at is null or sent_at > ?2) order by at, id`,
   )
-    .bind(who.user.id, now() - KEPT_AFTER)
+    .bind(context.get('user').id, now() - KEPT_AFTER)
     .all<Shown>()
   return context.json({ reminders: results })
 })
 reminders.put('/reminders/:id', async (context) => {
-  const who = context.get('who')
-  if (who.kind !== 'user') return context.json({ error: ONLY_ACCOUNTS }, 403)
   const id = context.req.param('id')
   const sent = await objectBody(context)
   const at = sent?.at
@@ -67,19 +63,20 @@ reminders.put('/reminders/:id', async (context) => {
   ) {
     return context.json({ error: NOT_THAT }, 400)
   }
-  const reached = await reachChat(context.env, who, sent.chat)
+  const reached = await reachChat(context.env, context.get('who'), sent.chat)
   if (!reached) return context.json({ error: NO_SUCH_CHAT }, 404)
-  await context.env.DB.prepare(
+  const kept = await context.env.DB.prepare(
     `insert into chat_reminders (id, user_id, chat_id, message_id, author, seq, line, at, created_at)
      select ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9
       where (select count(*) from chat_reminders where user_id = ?2 and sent_at is null) < ?10
          or exists (select 1 from chat_reminders where id = ?1)
      on conflict (id) do update set at = excluded.at, sent_at = null, tries = 0, retry_at = null
-      where chat_reminders.user_id = excluded.user_id`,
+      where chat_reminders.user_id = excluded.user_id
+     returning ${SHOWN}`,
   )
     .bind(
       id,
-      who.user.id,
+      context.get('user').id,
       reached.chat,
       sent.message,
       sent.author,
@@ -89,17 +86,12 @@ reminders.put('/reminders/:id', async (context) => {
       at0,
       MOST_REMINDERS,
     )
-    .run()
-  const held = await context.env.DB.prepare(`select ${SHOWN} from chat_reminders where id = ? and user_id = ?`)
-    .bind(id, who.user.id)
     .first<Shown>()
-  return held?.at === at ? context.json(held) : context.json({ error: TOO_MANY }, 409)
+  return kept ? context.json(kept) : context.json({ error: TOO_MANY }, 409)
 })
 reminders.delete('/reminders/:id', async (context) => {
-  const who = context.get('who')
-  if (who.kind !== 'user') return context.json({ error: ONLY_ACCOUNTS }, 403)
   await context.env.DB.prepare('delete from chat_reminders where id = ? and user_id = ?')
-    .bind(context.req.param('id'), who.user.id)
+    .bind(context.req.param('id'), context.get('user').id)
     .run()
   return context.json({ ok: true })
 })

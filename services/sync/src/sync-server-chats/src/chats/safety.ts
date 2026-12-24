@@ -13,7 +13,7 @@ import {
   oneLine,
   within,
 } from '../../../sync-server/src/api'
-import { askChat, NO_SUCH_CHAT, NOT_THAT, ONLY_ACCOUNTS } from './ask'
+import { askChat, NO_SUCH_CHAT, NOT_THAT } from './ask'
 import { reachChat, reaching } from './reach'
 
 export const MOST_BLOCKED = 500
@@ -24,37 +24,30 @@ const KEPT_FOR = 365 * 24 * 60 * 60 * 1000
 const isPerson = (value: unknown): value is Who => isWho(value) && !value.startsWith('program:')
 export const safety = new Hono<App>()
 safety.get('/blocks', async (context) => {
-  const who = context.get('who')
-  if (who.kind !== 'user') return context.json({ blocked: [] })
   const { results } = await context.env.DB.prepare(
     'select blocked from chat_blocks where user_id = ? order by created_at, blocked',
   )
-    .bind(who.user.id)
+    .bind(context.get('user').id)
     .all<{ blocked: string }>()
   return context.json({ blocked: results.map((one) => one.blocked) })
 })
 safety.put('/blocks/:who', async (context) => {
-  const who = context.get('who')
-  if (who.kind !== 'user') return context.json({ error: ONLY_ACCOUNTS }, 403)
+  const { id } = context.get('user')
   const blocked = context.req.param('who')
-  if (!isPerson(blocked) || blocked === `user:${who.user.id}`) return context.json({ error: NOT_THAT }, 400)
-  await context.env.DB.prepare(
+  if (!isPerson(blocked) || blocked === `user:${id}`) return context.json({ error: NOT_THAT }, 400)
+  const { meta } = await context.env.DB.prepare(
     `insert into chat_blocks (user_id, blocked, created_at)
      select ?1, ?2, ?3 where (select count(*) from chat_blocks where user_id = ?1) < ?4
-     on conflict (user_id, blocked) do nothing`,
+         or exists (select 1 from chat_blocks where user_id = ?1 and blocked = ?2)
+     on conflict (user_id, blocked) do update set created_at = created_at`,
   )
-    .bind(who.user.id, blocked, now(), MOST_BLOCKED)
+    .bind(id, blocked, now(), MOST_BLOCKED)
     .run()
-  const held = await context.env.DB.prepare('select 1 as yes from chat_blocks where user_id = ? and blocked = ?')
-    .bind(who.user.id, blocked)
-    .first<{ yes: number }>()
-  return held ? context.json({ ok: true }) : context.json({ error: 'that is too many people blocked' }, 409)
+  return meta.changes ? context.json({ ok: true }) : context.json({ error: 'that is too many people blocked' }, 409)
 })
 safety.delete('/blocks/:who', async (context) => {
-  const who = context.get('who')
-  if (who.kind !== 'user') return context.json({ error: ONLY_ACCOUNTS }, 403)
   await context.env.DB.prepare('delete from chat_blocks where user_id = ? and blocked = ?')
-    .bind(who.user.id, context.req.param('who'))
+    .bind(context.get('user').id, context.req.param('who'))
     .run()
   return context.json({ ok: true })
 })
@@ -127,10 +120,9 @@ export async function sweepReports(env: Env, at: number): Promise<number> {
 }
 safety.post('/:chat/reports', async (context) => {
   const env = context.env
-  const who = context.get('who')
-  const reached = await reachChat(env, who, context.req.param('chat'))
+  const { id: reporter } = context.get('user')
+  const reached = await reachChat(env, context.get('who'), context.req.param('chat'))
   if (!reached) return context.json({ error: NO_SUCH_CHAT }, 404)
-  if (who.kind !== 'user') return context.json({ error: ONLY_ACCOUNTS }, 403)
   const sent = await objectBody(context)
   const reason = sent?.reason ?? ''
   const named = sent?.message
@@ -152,8 +144,8 @@ safety.post('/:chat/reports', async (context) => {
     if (!(await reaches(env, reached.chat, sent.who))) return context.json({ error: 'no such member' }, 404)
     reported = sent.who
   }
-  if (reported === `user:${who.user.id}`) return context.json({ error: NOT_THAT }, 400)
-  if (!(await within(env, 'chat-reports', who.user.id))) {
+  if (reported === `user:${reporter}`) return context.json({ error: NOT_THAT }, 400)
+  if (!(await within(env, 'chat-reports', reporter))) {
     return context.json({ error: 'that is too many reports for now' }, 429)
   }
   const id = newId()
@@ -161,7 +153,7 @@ safety.post('/:chat/reports', async (context) => {
     `insert into chat_reports (id, reporter, chat_id, space_id, message_id, reported, reason, body, created_at)
      values (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
-    .bind(id, who.user.id, reached.chat, reached.space, named ?? null, reported, reason.trim(), body, now())
+    .bind(id, reporter, reached.chat, reached.space, named ?? null, reported, reason.trim(), body, now())
     .run()
   await mailReports(env)
   return context.json({ id }, 201)
