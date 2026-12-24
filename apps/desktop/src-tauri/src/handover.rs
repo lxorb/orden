@@ -6,14 +6,8 @@ mod older;
 
 static ENDED: OnceLock<u32> = OnceLock::new();
 pub fn claimed(identifier: &str) -> Option<DataFolder> {
-    #[cfg(target_os = "linux")]
-    let token = orden_base::linux::launched_with();
-    #[cfg(not(target_os = "linux"))]
-    let token = None::<&str>;
-    let argv: Vec<String> = std::env::args_os()
-        .map(|one| one.to_string_lossy().into_owned())
-        .chain(token.map(|token| format!("{}{token}", crate::launch::TOKEN_FLAG)))
-        .collect();
+    let argv: Vec<String> =
+        std::env::args_os().map(|one| one.to_string_lossy().into_owned()).collect();
     let cwd = std::env::current_dir().unwrap_or_default().to_string_lossy().into_owned();
     let starts = one_by_one(&argv, &cwd);
     let data = dirs::data_local_dir().map(|dir| dir.join(identifier));

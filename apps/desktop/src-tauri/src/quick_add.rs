@@ -31,7 +31,7 @@ pub fn quick_add_key(app: AppHandle, webview: Webview, key: Option<String>) -> O
     *HOST.held() = Some(webview.label().to_owned());
     let held = crate::hotkeys::hold(&app, crate::hotkeys::Which::QuickAdd, wanted);
     if ASKED_AT_LAUNCH.swap(false, Ordering::Relaxed) {
-        asked(&app, None);
+        asked(&app);
     }
     held
 }
@@ -40,14 +40,14 @@ pub fn asked_at_launch(argv: &[std::ffi::OsString]) {
         ASKED_AT_LAUNCH.store(true, Ordering::Relaxed);
     }
 }
-pub(crate) fn asked(app: &AppHandle, token: Option<String>) {
+pub(crate) fn asked(app: &AppHandle) {
     let app = app.clone();
     orden_base::lane::aside(move || {
         let building = app.clone();
-        let _ = app.run_on_main_thread(move || bring_up(&building, token));
+        let _ = app.run_on_main_thread(move || bring_up(&building));
     });
 }
-fn bring_up(app: &AppHandle, token: Option<String>) {
+fn bring_up(app: &AppHandle) {
     let window = match app.get_webview_window(LABEL) {
         Some(window) => window,
         None => match quick_window(app) {
@@ -67,7 +67,6 @@ fn bring_up(app: &AppHandle, token: Option<String>) {
         under_pointer(app, &window);
         let _ = window.show();
     }
-    let _ = token;
     orden_placement::placement::raised(&window.as_ref().window());
     orden_placement::placement::keyboard_to(window.as_ref());
 }

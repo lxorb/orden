@@ -2,19 +2,13 @@ use std::sync::OnceLock;
 
 const TOKEN: &str = "XDG_ACTIVATION_TOKEN";
 const STARTUP_ID: &str = "DESKTOP_STARTUP_ID";
-static LAUNCHED_WITH: OnceLock<Option<String>> = OnceLock::new();
 pub fn prepare() {
-    let token = std::env::var(TOKEN).ok().filter(|token| !token.is_empty());
-    if let Some(token) = &token {
+    if let Some(token) = std::env::var(TOKEN).ok().filter(|token| !token.is_empty()) {
         if std::env::var_os(STARTUP_ID).is_none() {
             std::env::set_var(STARTUP_ID, token);
         }
         std::env::remove_var(TOKEN);
     }
-    let _ = LAUNCHED_WITH.set(token);
-}
-pub fn launched_with() -> Option<&'static str> {
-    LAUNCHED_WITH.get().and_then(Option::as_deref)
 }
 pub fn wayland_session() -> bool {
     static SESSION: OnceLock<bool> = OnceLock::new();

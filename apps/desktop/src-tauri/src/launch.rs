@@ -201,7 +201,7 @@ fn second_launch(app: &AppHandle, one: &Heard, argv: &[String], pdfs: Vec<std::p
     let pressed = crate::hotkeys::Which::asked_by(&one.start.argv);
     if !pressed.is_empty() {
         for which in pressed {
-            crate::hotkeys::pressed(app, which, None);
+            crate::hotkeys::pressed(app, which);
         }
         return done();
     }
@@ -223,15 +223,10 @@ pub fn page_up(app: &AppHandle, label: &str) -> bool {
 }
 fn without_ours(argv: &[String]) -> Vec<String> {
     argv.iter()
-        .filter(|one| {
-            !one.starts_with(TOKEN_FLAG)
-                && one.as_str() != BACKGROUND_FLAG
-                && !crate::hotkeys::Which::is_flag(one)
-        })
+        .filter(|one| one.as_str() != BACKGROUND_FLAG && !crate::hotkeys::Which::is_flag(one))
         .cloned()
         .collect()
 }
-pub const TOKEN_FLAG: &str = "--activation-token=";
 pub fn restart_env() -> tauri::Env {
     let mut env = tauri::Env::default();
     env.args_os = restarted_with(&env.args_os);
@@ -527,14 +522,6 @@ mod tests {
         assert!(!pending.is_listening("orden-2"));
     }
     #[test]
-    fn a_launch_token_is_taken_off_the_arguments_it_travels_with() {
-        let argv: Vec<String> =
-            ["orden", "https://orden.so", "--activation-token=abc", "--quick-add"]
-                .map(String::from)
-                .into();
-        assert_eq!(without_ours(&argv), vec!["orden".to_owned(), "https://orden.so".to_owned()]);
-    }
-    #[test]
     fn an_agents_launch_asks_for_no_window() {
         let agent: Vec<String> = ["orden", BACKGROUND_FLAG].map(String::from).into();
         assert!(in_background(&agent));
@@ -593,7 +580,6 @@ mod tests {
                 "--quick-add",
                 "--stop-agents",
                 "--background",
-                "--activation-token=abc",
                 "--url",
                 "--kept-after-the-link",
             ])),
