@@ -6,7 +6,7 @@ import { droppedLoads } from '../../../scripts/dropped-loads.mjs'
 
 RuleTester.describe = describe
 RuleTester.it = test
-const tsconfigRootDir = join(import.meta.dirname, '..')
+const tsconfigRootDir = join(import.meta.dirname, '../../../packages/contracts')
 const filename = join(tsconfigRootDir, 'alone.ts')
 const projectService = { allowDefaultProject: ['alone.ts'], defaultProject: 'tsconfig.json' }
 const tester = new RuleTester({
@@ -17,6 +17,20 @@ declare const untilLoaded: <T>(load: () => Promise<T>) => Promise<T>
 const part = () => import('svelte')
 const inner = () => import('svelte').then((one) => one.tick())
 declare const turn: Promise<void>
+declare const door: <T>(load: () => Promise<T>) => () => Promise<T>
+const opened = door(part)
+async function starts() {
+  if (Math.random() > 2) return
+  const { tick } = await opened()
+  await tick()
+}
+async function tries() {
+  try {
+    await opened()
+  } catch {
+    console.warn('gone')
+  }
+}
 `
 const DROPPED = [
   `void import('svelte')`,
@@ -28,6 +42,9 @@ const DROPPED = [
   `void (async () => { const { tick } = await import('svelte'); await tick() })()`,
   `void part().then((one) => one.tick())`,
   `void inner()`,
+  `void turn.then(part).then((one) => one.tick())`,
+  `void opened()`,
+  `void starts()`,
 ]
 const HEARD = [
   `void untilLoaded(() => import('svelte')).then((one) => one.tick())`,
@@ -36,6 +53,9 @@ const HEARD = [
   `void import('svelte').then((one) => one.tick()).catch(() => undefined)`,
   `void part().then((one) => one.tick(), () => undefined)`,
   `void (async () => { try { await import('svelte') } catch { console.warn('gone') } })()`,
+  `void starts().catch(() => undefined)`,
+  `void tries()`,
+  `void untilLoaded(opened)`,
   `export const later = () => import('svelte').then((one) => one.tick())`,
 ]
 tester.run('dropped-loads', droppedLoads as Rule.RuleModule, {

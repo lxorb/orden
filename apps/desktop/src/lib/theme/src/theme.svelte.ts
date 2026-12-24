@@ -1,4 +1,11 @@
-import { isSchemeChoice, portOf, type Scheme, type SchemeChoice, type ThemeLooksPort } from '@orden/contracts'
+import {
+  isSchemeChoice,
+  portOf,
+  type Scheme,
+  type SchemeChoice,
+  type ThemeLooksPort,
+  untilLoaded,
+} from '@orden/contracts'
 import type { Look } from '@orden/sync-core'
 import { contrastCss } from '@orden/themes/contrast'
 import { graphiteCss } from '@orden/themes/graphite'
@@ -578,7 +585,7 @@ class Themes {
   }
   private async readDeclarations(css: string) {
     const applying = this.applied
-    const { declaredIn, readProperty } = await import('./declared')
+    const { declaredIn, readProperty } = await untilLoaded(() => import('./declared'))
     if (applying !== this.applied || css !== this.sheet) return
     this.declared = declaredIn(css, readProperty)
     this.paintSettings()

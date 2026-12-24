@@ -302,7 +302,7 @@
     const paths = workspace.dragPayload(path)
     carry(event.dataTransfer, paths)
     load = { path, paths }
-    void liftCode()
+    void untilLoaded(liftCode)
     void untilLoaded(spaceDropping).then((drop) => drop.followTreeDrag(paths))
     webPages().carryIn(paths)
   }
@@ -320,7 +320,7 @@
   let lift = $state.raw<typeof import('./tree-lift') | null>(null)
   const liftCode = door(() => import('./tree-lift').then((code) => (lift = code)))
   $effect(() => {
-    if (host.own) void liftCode()
+    if (host.own) void untilLoaded(liftCode)
   })
   const entryFor = (path: string): Entry | null => flat[at.get(path) ?? -1]?.entry ?? null
   const held = {
@@ -348,7 +348,7 @@
     if (!host.own) return
     listMotion.before = () => new Set([...held.rows()].map((row) => row.dataset.path ?? ''))
     listMotion.after = (was) => {
-      if (was) void liftCode().then((code) => code.arrive(held, was))
+      if (was) void untilLoaded(liftCode).then((code) => code.arrive(held, was))
     }
     return () => {
       listMotion.before = () => null

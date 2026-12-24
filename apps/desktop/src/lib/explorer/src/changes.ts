@@ -1,4 +1,4 @@
-import type { PickedFile } from '@orden/contracts'
+import { type PickedFile, untilLoaded } from '@orden/contracts'
 import { freePath } from '@orden/markdown/paths'
 import { message, prompt } from '../../ui-kit/src/api'
 import { fileAsking, fileClipboard, notices, SHARED_TO_READ, workspace } from '../../workspace/src/api'
@@ -173,7 +173,7 @@ export async function duplicate(view: ExplorerView, paths: readonly string[]) {
     }
   })
 }
-const tellAnywhere: Tell = (said) => void notices().then(({ gateNote }) => gateNote.show(said))
+const tellAnywhere: Tell = (said) => void untilLoaded(notices).then(({ gateNote }) => gateNote.show(said))
 export async function carry(
   view: ExplorerView | null,
   sources: readonly string[],

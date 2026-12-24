@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pressLoaded } from '@orden/contracts'
   import { signInToPlan, signOutOfPlan } from './chatgpt'
   import { ai } from './store.svelte'
   import ChatGptMark from './ChatGptMark.svelte'
@@ -32,7 +33,7 @@
   async function signInTo(kind: LocalKind) {
     const { program } = plan
     if (!program) return
-    const { signIn } = await import('./local/signin')
+    const { signIn } = await pressLoaded(() => import('./local/signin'))
     const account = { id: provider.id, kind }
     try {
       await signIn(account, program)

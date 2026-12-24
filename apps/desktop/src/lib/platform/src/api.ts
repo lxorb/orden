@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import { hostsTrackedBy, onHostsRead } from '@orden/scan/web-address'
 import { createSubscriber } from 'svelte/reactivity'
 export { carryKeys } from './former-keys'
@@ -148,7 +149,7 @@ export {
 export * from './handed'
 export * from './reload'
 export const handOut = (name: string, blob: Blob): Promise<boolean | null> =>
-  import('./hand-out').then((one) => one.handOut(name, blob))
+  pressLoaded(() => import('./hand-out')).then((one) => one.handOut(name, blob))
 export const printOut = (page: string | Blob, paper?: { width: number; height: number; landscape: boolean }) =>
   import('./hand-out').then((one) => one.printOut(page, paper))
 export { startInsets, tintSystemBars } from './insets'

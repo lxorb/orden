@@ -1,4 +1,4 @@
-import { askSheet, type PandocPicture, type PickedFile, unawaited } from '@orden/contracts'
+import { askSheet, type PandocPicture, type PickedFile, unawaited, pressLoaded } from '@orden/contracts'
 import { relativeTo, rootedAt, invoke, joinPath } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { busy, message, prompt } from '../../ui-kit/src/api'
@@ -94,7 +94,7 @@ class Importing {
     }, unreadable)
   }
   async readMac() {
-    const apple = await macNotes()
+    const apple = await pressLoaded(macNotes)
     await this.reading(async () => named(await apple.readMacNotes()), apple.notesFault)
   }
   async readTodoist(token: string, completed: boolean) {
@@ -178,7 +178,7 @@ class Importing {
     const label = plan.format === 'todoist' ? 'my Todoist account' : own ? `my ${app} export` : 'the files I picked'
     this.open = false
     this.forget()
-    const { startImport } = await import('./run.svelte')
+    const { startImport } = await pressLoaded(() => import('./run.svelte'))
     await startImport({
       name: app,
       label,

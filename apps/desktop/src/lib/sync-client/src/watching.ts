@@ -1,4 +1,4 @@
-import { askSheet } from '@orden/contracts'
+import { askSheet, untilLoaded } from '@orden/contracts'
 import { landedElsewhere, scanSpace, type SpaceChange, type SpaceNews } from '../../crate/src/api'
 import { isOwnFile as carriedOwn } from '@orden/sync-core'
 import { keptMounts } from '../../web-backend/src/api'
@@ -34,7 +34,7 @@ let toldOfLimit = false
 async function limitReached(): Promise<void> {
   if (toldOfLimit) return
   toldOfLimit = true
-  const { notify } = await import('../../notify/src/api')
+  const { notify } = await untilLoaded(() => import('../../notify/src/api'))
   notify(
     'Some changes may not be noticed',
     'The system’s limit on watched folders is reached, so Orden may not notice every change other programs make in your spaces. Raising fs.inotify.max_user_watches fixes it.',

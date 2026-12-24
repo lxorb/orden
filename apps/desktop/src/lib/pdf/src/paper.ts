@@ -1,4 +1,4 @@
-import { type Reach, unawaited } from '@orden/contracts'
+import { type Reach, unawaited, untilLoaded } from '@orden/contracts'
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import { lentRewritten, type OpenPdf, openBytes, openDocument } from './document'
 import { matrixOf, type Transform } from './highlights'
@@ -462,7 +462,7 @@ const rewritten = inEveryWindow('paper-written', (path) => {
     if (one.key.split('\n').some((place) => pathKey(place) === wanted)) forget(one)
   }
   editions.set(wanted, (editions.get(wanted) ?? 0) + 1)
-  void import('./extract').then((index) => index.papersChanged())
+  void untilLoaded(() => import('./extract')).then((index) => index.papersChanged())
 })
 export function paperRewritten(path: string): void {
   if (isPdfTarget(path)) rewritten(path)

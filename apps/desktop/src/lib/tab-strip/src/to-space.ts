@@ -1,6 +1,6 @@
 import Folder from 'lucide/dist/esm/icons/folder.mjs'
 import FolderInput from 'lucide/dist/esm/icons/folder-input.mjs'
-import type { MenuEntry } from '../../ui-kit/src/api'
+import { type MenuEntry, prompt } from '../../ui-kit/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import type { Tab } from '../../documents/src/api'
 import { type Space, spaceMoving, workspace } from '../../workspace/src/api'
@@ -15,7 +15,6 @@ export const spacesOfPaths = (paths: readonly string[]) =>
   spacesOfMoving(paths.map((path) => ({ path, home: null, shared: null })))
 export const toSpace = moveToSpace
 export async function whichSpace(spaces: readonly Space[]): Promise<string | null> {
-  const { prompt } = await import('../../ui-kit/src/api')
   return prompt.find({
     title: 'Move to space',
     options: spaces.map((one) => ({

@@ -26,7 +26,7 @@ import { theme } from './theme/src/api'
 import { fetchAcross } from './documents/src/api'
 import { settled, updates } from './updates/src/api'
 import { acrossStarting, closing, workspace } from './workspace/src/api'
-import { providePort, unawaited, untilLoaded } from '@orden/contracts'
+import { providePort, unawaited, untilLoaded, pressLoaded } from '@orden/contracts'
 
 providePort('keys', {
   pressed: (id, event) => shortcuts.pressed(id, event),
@@ -34,14 +34,14 @@ providePort('keys', {
 })
 const DAY = 24 * 60 * 60 * 1000
 async function openPdfs(paths: readonly string[]) {
-  const { showPdfs } = await (await import('./pdf/src/api')).handed()
+  const { showPdfs } = await pressLoaded(() => import('./pdf/src/api').then((one) => one.handed()))
   await showPdfs(paths)
 }
 async function listenForAgents(): Promise<() => void> {
   if (!__AI__ || !isDesktop) return () => undefined
   const heard = door(() => import('./agents/src/api').then((one) => one.agentsUi()).then(({ start }) => start()))
   const { hearAgents } = await import('./automation/src/api')
-  return hearAgents((event) => void heard().then((hear) => hear(event)))
+  return hearAgents((event) => void untilLoaded(heard).then((hear) => hear(event)))
 }
 export function start(): () => void {
   mark('start')

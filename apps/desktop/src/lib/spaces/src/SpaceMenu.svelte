@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { pressLoaded } from '@orden/contracts'
   import LogOut from 'lucide/dist/esm/icons/log-out.mjs'
   import type { SharedItem } from '../../accounts/src/api'
   import { FileMark, fileMark } from '../../marks/src/api'

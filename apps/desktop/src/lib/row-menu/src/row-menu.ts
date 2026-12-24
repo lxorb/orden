@@ -15,7 +15,7 @@ import { moveTargets, type MoveTarget, movesInto, folderNote, nestedIn, entryAt 
 import { hiddenKinds, type KindName } from '../../gates/src/api'
 import { kindLabel, newKinds } from '../../new-here/src/api'
 import { MARKS } from '../../marks/src/api'
-import { DIVIDER, type MenuEntry, trim, viewport } from '../../ui-kit/src/api'
+import { DIVIDER, type MenuEntry, prompt, trim, viewport } from '../../ui-kit/src/api'
 import { archiveEntry, iconEntries, searchAgainEntry, webDataEntry } from './api'
 import { folderOf, isMarkdownPath, isPicturePath, relativeTo, joinPath, within } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
@@ -152,7 +152,6 @@ function moveAllTo(paths: readonly string[]) {
   return moveInto([...paths], targets)
 }
 async function moveInto(paths: string[], targets: MoveTarget[]) {
-  const { prompt } = await import('../../ui-kit/src/api')
   const into = await prompt.find({ title: 'Move to', options: targets })
   if (into) await workspace.moveMany(paths, into)
 }
@@ -180,7 +179,6 @@ export async function refuseDeleting(paths: readonly string[]) {
       return one === at || one.startsWith(`${at}/`)
     }),
   ).length
-  const { prompt } = await import('../../ui-kit/src/api')
   const show = await prompt.confirm({
     title: 'Nothing archived is deleted',
     detail: held === 1 ? '1 archived item inside' : `${held} archived items inside`,

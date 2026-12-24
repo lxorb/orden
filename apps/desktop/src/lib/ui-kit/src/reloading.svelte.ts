@@ -14,7 +14,9 @@ const pause = (time: number) => new Promise<void>((go) => setTimeout(go, time))
 interface Waiting {
   again: () => void
   asked: boolean
+  drop: (() => void) | undefined
 }
+export const DROPPED = new DOMException('Something else was pressed, or the app starts again.', 'AbortError')
 class Reloading {
   offered = $state(false)
   loose = $state(false)
@@ -43,15 +45,31 @@ class Reloading {
     this.strays.delete(error)
     return unloaded(error)
   }
-  missing(key: object, again: () => void, asked = false): void {
-    this.waiting.set(key, { again, asked })
+  missing(key: object, again: () => void, asked = false, drop?: () => void): void {
     if (asked) this.loose = true
+    if (drop && (this.due || this.leaving)) {
+      drop()
+      return
+    }
+    this.waiting.set(key, { again, asked, drop })
     if (!this.pressedFor.has(key)) return
     this.tried = true
     if (this.settled) void this.missed(this.settled)
   }
   dropped(key: object): void {
-    if (this.waiting.delete(key)) this.loose = [...this.waiting.values()].some((one) => one.asked)
+    const one = this.waiting.get(key)
+    if (!one) return
+    this.waiting.delete(key)
+    one.drop?.()
+    this.loose = [...this.waiting.values()].some((left) => left.asked)
+  }
+  private giveUp(): void {
+    for (const [key, one] of [...this.waiting]) {
+      if (!one.drop) continue
+      this.waiting.delete(key)
+      if (one.asked) one.drop()
+      else one.again()
+    }
   }
   arrived(key: object): void {
     this.waiting.delete(key)
@@ -83,6 +101,7 @@ class Reloading {
   async leave(): Promise<void> {
     if (this.leaving) return
     this.leaving = true
+    this.giveUp()
     while (this.holding() || (this.settled && !(await this.settled()))) await pause(SETTLING)
     await reload()
   }
@@ -99,7 +118,9 @@ class Reloading {
       ask()
     }
     const unheard = (event: Event) => {
-      if (unloaded((event as PromiseRejectionEvent).reason)) this.wanted = true
+      const reason: unknown = (event as PromiseRejectionEvent).reason
+      if (reason === DROPPED) event.preventDefault()
+      else if (unloaded(reason)) this.wanted = true
     }
     const back = () => {
       if (!this.retry((one) => !one.asked) && this.site === 'silent') ask()
@@ -132,7 +153,10 @@ class Reloading {
       const heard = await answer({
         held: () => this.pressed || this.holding(),
         settled,
-        due: () => (this.due = true),
+        due: () => {
+          this.due = true
+          this.giveUp()
+        },
         offer: () => (this.offered = true),
       })
       this.site = heard ? 'answered' : 'silent'
@@ -159,8 +183,10 @@ providePort('shell.part', async (load, asked) => {
     } catch (error) {
       if (!unloaded(error)) throw error
       if (asked) reloading.knows(error)
-      const again = new Promise<void>((go) => {
-        if (!asked || key === press) reloading.missing(key, go, asked)
+      const again = new Promise<void>((go, stop) => {
+        const drop = () => stop(DROPPED)
+        if (asked && key !== press) drop()
+        else reloading.missing(key, go, asked, drop)
       })
       await (asked ? again : Promise.race([again, pause(AGAIN_BY_ITSELF)]))
       reloading.knows(error)

@@ -1,3 +1,4 @@
+import { untilLoaded } from '@orden/contracts'
 import Users from 'lucide/dist/esm/icons/users.mjs'
 import { ACCENTS } from '../../theme/src/api'
 
@@ -6,7 +7,7 @@ export const SHARED_MARK: IconNode = Users
 let library: Record<string, IconNode> | null = null
 export async function loadIcons(): Promise<Record<string, IconNode>> {
   if (library) return library
-  const module = (await import('lucide')) as unknown as Record<string, unknown>
+  const module = (await untilLoaded(() => import('lucide'))) as unknown as Record<string, unknown>
   const found: Record<string, IconNode> = {}
   for (const [name, value] of Object.entries(module)) {
     if (Array.isArray(value)) found[name] = value as IconNode

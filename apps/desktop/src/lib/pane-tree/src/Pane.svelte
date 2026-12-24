@@ -54,7 +54,7 @@
   import { without } from '../../graph/src/api'
   import { links } from '../../link-index/src/api'
   import { rooms, working } from '../../collab/src/api'
-  import { commandRowsLoaded, type OpenHow, untilLoaded, pressLoaded } from '@orden/contracts'
+  import { commandRowsLoaded, type OpenHow, pressLoaded } from '@orden/contracts'
   import {
     drawnAs,
     emptySurface,

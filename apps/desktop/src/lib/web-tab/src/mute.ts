@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import { invoke } from '../../platform/src/api'
 import { type Page, pages } from './pages.svelte'
 import { siteOf } from './permissions.svelte'
@@ -18,7 +19,7 @@ export async function muteSite(tabId: string, muted: boolean): Promise<void> {
     return
   }
   setMuted(site, muted)
-  const { workspace } = await import('../../workspace/src/api')
+  const { workspace } = await pressLoaded(() => import('../../workspace/src/api'))
   for (const tab of workspace.tabs) {
     if (tab.kind !== 'web' || siteOf(pages.addressOf(tab.id)) !== site) continue
     const one = pages.of(tab.id)

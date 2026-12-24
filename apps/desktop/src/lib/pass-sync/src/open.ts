@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
 import { passOn } from '../../gates/src/api'
@@ -18,7 +19,7 @@ export function openPass(intent: PassIntent | null = null): Tab | null {
   return workspace.openUnsaved('pass', writeView(FIRST_VIEW), 'Pass')
 }
 export async function lockPass(): Promise<void> {
-  const { pass } = await import('./store.svelte')
+  const { pass } = await pressLoaded(() => import('./store.svelte'))
   pass.lock()
 }
 export async function quietPass(): Promise<void> {

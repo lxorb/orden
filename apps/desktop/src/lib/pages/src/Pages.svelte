@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pressLoaded } from '@orden/contracts'
   import Copy from 'lucide/dist/esm/icons/copy.mjs'
   import CopyPlus from 'lucide/dist/esm/icons/copy-plus.mjs'
   import Download from 'lucide/dist/esm/icons/download.mjs'
@@ -425,7 +426,7 @@
     if (writable) run.remove(store, pickedThings)
   }
   async function runCommandRow(id: string) {
-    const { runRow } = await import('../../commands/src/api')
+    const { runRow } = await pressLoaded(() => import('../../commands/src/api'))
     await runRow(id)
   }
   const command = (id: string, label: string, icon: IconNode): MenuEntry => ({

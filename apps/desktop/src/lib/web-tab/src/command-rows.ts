@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import type { CommandExtension } from '@orden/contracts'
 import { invoke, isDesktop } from '../../platform/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
@@ -5,11 +6,11 @@ import { workspace } from '../../workspace/src/api'
 import { pages, type Step } from './pages.svelte'
 
 async function mute(tab: string, muted: boolean) {
-  const { muteSite } = await import('./mute')
+  const { muteSite } = await pressLoaded(() => import('./mute'))
   await muteSite(tab, muted)
 }
 async function clearData(tab: string) {
-  const { clearingAsked } = await import('./clearing-asked.svelte')
+  const { clearingAsked } = await pressLoaded(() => import('./clearing-asked.svelte'))
   clearingAsked.ask(tab)
 }
 export function webRows(): CommandExtension[] {

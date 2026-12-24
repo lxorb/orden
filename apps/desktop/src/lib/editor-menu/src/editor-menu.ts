@@ -91,7 +91,7 @@ import { countText } from '../../documents/src/api'
 import { linkTo } from '../../link-format/src/api'
 import { composerCommands, highlightRows, inFront, rowOf, sourceRow } from '../../commands/src/api'
 import { clipboardRows } from '../../context-menu/src/api'
-import { DIVIDER, type MenuEntry, type MenuItem, menu, viewport } from '../../ui-kit/src/api'
+import { DIVIDER, type MenuEntry, type MenuItem, menu, prompt, viewport } from '../../ui-kit/src/api'
 import { modes } from '../../modes/src/api'
 import { openOutside, webHref, workspace } from '../../workspace/src/api'
 import { isMarkdownPath, noteName, relativeTo } from '../../platform/src/api'
@@ -201,7 +201,6 @@ const SHAPES: readonly { id: BlockShape; label: string }[] = [
   { id: 'quote', label: 'Quote' },
 ]
 async function turnInto(view: EditorView, at: number) {
-  const { prompt } = await import('../../ui-kit/src/api')
   const chosen = await prompt.find({ title: 'Turn into', options: [...SHAPES] })
   const shape = SHAPES.find((one) => one.id === chosen)
   if (shape) turnBlocksInto(view, at, shape.id)

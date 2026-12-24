@@ -126,7 +126,7 @@ export function readChosen(value: unknown): string | null {
   return isRecord(value) && isString(value.tab) ? value.tab : null
 }
 export async function chooseTab(tab: string): Promise<void> {
-  const { workspace } = await import('../../workspace/src/api')
+  const { workspace } = await untilLoaded(() => import('../../workspace/src/api'))
   const one = workspace.tabs.find((each) => each.id === tab)
   if (!one || workspace.activeTabId === tab || workspace.showing(one.paneId)?.id !== tab) return
   workspace.activate(tab)
@@ -722,7 +722,7 @@ class Pages {
     void this.openAsked({ tab: tabId, url, behind: false })
   }
   private async openAsked(said: Opening): Promise<void> {
-    const { workspace } = await import('../../workspace/src/api')
+    const { workspace } = await untilLoaded(() => import('../../workspace/src/api'))
     const opened = workspace.openPage(said.url, said.behind ? 'behind' : 'front', said.tab)
     if (opened !== null) this.asked.set(opened, said.tab)
   }
@@ -730,7 +730,7 @@ class Pages {
     const page = this.held.get(tabId)
     const opener = this.asked.get(tabId)
     if (opener === undefined || !page || page.titled) return
-    const { closeItself } = await import('./self-close')
+    const { closeItself } = await untilLoaded(() => import('./self-close'))
     await closeItself(tabId, opener)
   }
   private async listen(): Promise<void> {

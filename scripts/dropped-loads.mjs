@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import ts from 'typescript'
 
 const FUNCTION = /^(Arrow)?Function/
@@ -36,12 +39,42 @@ function dropped(node) {
   if (call.callee === own) return dropped(call)
   return ['then', 'finally'].includes(method(call.callee)) && !hears(call) && dropped(call)
 }
-function loads(body) {
-  let at = body
-  if (at && ts.isBlock(at))
-    at = at.statements.length === 1 && ts.isReturnStatement(at.statements[0]) ? at.statements[0].expression : null
-  while (at && ts.isCallExpression(at) && ts.isPropertyAccessExpression(at.expression)) at = at.expression.expression
-  return !!at && ts.isCallExpression(at) && at.expression.kind === ts.SyntaxKind.ImportKeyword
+const LIB = new URL('../apps/desktop/src/lib/', import.meta.url)
+const FETCHED_AT_START = [
+  ...readFileSync(new URL('note-parts.ts', LIB), 'utf8').matchAll(/'\.\/([\w-]+)\/src\/api'/g),
+].map(([, module]) => fileURLToPath(new URL(`${module}/`, LIB)))
+const mayMiss = (node) =>
+  !node.arguments[0]?.getText().startsWith("'@tauri-apps/") &&
+  !FETCHED_AT_START.some((module) => resolve(node.getSourceFile().fileName).startsWith(module))
+function madeBy(checker, name) {
+  let symbol = checker.getSymbolAtLocation(name)
+  if (symbol && symbol.flags & ts.SymbolFlags.Alias) symbol = checker.getAliasedSymbol(symbol)
+  const made = symbol?.valueDeclaration
+  return made && ts.isVariableDeclaration(made) ? made.initializer : made
+}
+function fetches(checker, at) {
+  if (!at || !ts.isCallExpression(at)) return false
+  if (at.expression.kind === ts.SyntaxKind.ImportKeyword) return mayMiss(at)
+  if (!ts.isPropertyAccessExpression(at.expression)) return isDoor(checker, at.expression)
+  const method = at.expression.name.text
+  if (method === 'catch' || (method === 'then' && at.arguments.length > 1)) return false
+  return fetches(checker, at.expression.expression) || isDoor(checker, at.expression.name)
+}
+function isDoor(checker, one) {
+  if (!one) return false
+  if (ts.isIdentifier(one)) return isDoor(checker, madeBy(checker, one))
+  if (ts.isCallExpression(one)) return one.expression.getText() === 'door' && isDoor(checker, one.arguments[0])
+  return ts.isArrowFunction(one) && fetches(checker, one.body)
+}
+function waits(checker, node) {
+  if (ts.isFunctionLike(node) || (ts.isTryStatement(node) && node.catchClause)) return false
+  if ((ts.isAwaitExpression(node) || ts.isReturnStatement(node)) && fetches(checker, node.expression)) return true
+  return !!ts.forEachChild(node, (one) => waits(checker, one))
+}
+function loads(checker, name) {
+  if (isDoor(checker, name)) return true
+  const made = madeBy(checker, name)
+  return !!made && ts.isFunctionLike(made) && !!made.body && waits(checker, made.body)
 }
 
 export const droppedLoads = {
@@ -62,8 +95,11 @@ export const droppedLoads = {
     return {
       ImportExpression: report,
       CallExpression(node) {
-        const called = checker?.getResolvedSignature(services.esTreeNodeToTSNodeMap.get(node))?.declaration
-        if (called && loads(called.body)) report(node)
+        if (!checker) return
+        const { expression, arguments: given } = services.esTreeNodeToTSNodeMap.get(node)
+        const name = ts.isPropertyAccessExpression(expression) ? expression.name : expression
+        const next = ['then', 'finally'].includes(method(node.callee)) && !hears(node) ? given[0] : undefined
+        if ([name, next].some((one) => one && ts.isIdentifier(one) && loads(checker, one))) report(node)
       },
     }
   },

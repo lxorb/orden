@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import { identifier } from '../../../platform/src/api'
 import { hostShell, writeSpec } from '../spec'
 import { workspace } from '../../../workspace/src/api'
@@ -30,7 +31,7 @@ export async function openRemote(id: string, where: Where = {}): Promise<string 
 const ASK_FROM = 10
 export async function openAll(ids: readonly string[]): Promise<void> {
   if (ids.length >= ASK_FROM) {
-    const { prompt } = await import('../../../ui-kit/src/api')
+    const { prompt } = await pressLoaded(() => import('../../../ui-kit/src/api'))
     const sure = await prompt.confirm({
       title: 'Open all',
       detail: ids.length === 1 ? '1 tab' : `${ids.length} tabs`,

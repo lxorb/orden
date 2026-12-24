@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
+import { providePort } from '@orden/contracts'
 
 const started = vi.hoisted(() => [] as string[])
 const carried = vi.hoisted(() => [] as unknown[])
@@ -84,6 +85,17 @@ test('a question that could not be sent stands in the field again, and is asked 
   await quick.ask()
   expect(started).toHaveLength(2)
   expect(carried[1]).toHaveLength(1)
+  quick.close()
+})
+test('a question whose chat did not arrive stands in the field again', async () => {
+  providePort('shell.part', () => Promise.reject(new DOMException('dropped', 'AbortError')))
+  quick.show()
+  quick.question = 'Why do herons stand on one leg?'
+  await expect(quick.ask()).rejects.toThrow('dropped')
+  expect(quick.question).toBe('Why do herons stand on one leg?')
+  providePort('shell.part', (load) => load())
+  await quick.ask()
+  expect(started).toEqual(['Why do herons stand on one leg?'])
   quick.close()
 })
 test('a question whose sheet is closed before it is refused goes to the panel’s field', async () => {

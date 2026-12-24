@@ -1,4 +1,4 @@
-import { webPages, untilLoaded } from '@orden/contracts'
+import { webPages } from '@orden/contracts'
 import { mount } from 'svelte'
 import { overlays, viewport } from '../../ui-kit/src/api'
 import type { Tab } from '../../documents/src/api'

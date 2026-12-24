@@ -1,3 +1,4 @@
+import { untilLoaded } from '@orden/contracts'
 import { SvelteSet } from 'svelte/reactivity'
 import { carryIntoEditors, type SharedDoc, StateEffect } from '@orden/editor'
 import { type ReviewMark, reviewMarks, setReviewActions, setReviewMarks, setReviewSource } from '@orden/editor/review'
@@ -500,7 +501,7 @@ async function alone(
   )
 }
 async function rewound(thread: Thread): Promise<void> {
-  const { ai } = await import('../../../ai-providers/src/api')
+  const { ai } = await untilLoaded(() => import('../../../ai-providers/src/api'))
   const provider = ai.provider(thread.provider)
   if (!provider) return
   const engine = await engineOf(provider.kind).catch(() => null)

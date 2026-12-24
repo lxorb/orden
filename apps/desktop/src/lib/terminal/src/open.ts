@@ -1,3 +1,4 @@
+import { pressLoaded } from '@orden/contracts'
 import { identifier } from '../../platform/src/api'
 import type { MenuEntry } from '../../ui-kit/src/api'
 import type { Tab } from '../../documents/src/api'
@@ -15,7 +16,7 @@ interface Where {
 export async function openTerminal(shellId?: string, where: Where = {}): Promise<Tab | null> {
   const host = shellId === undefined ? null : hostIdOf(shellId)
   if (host !== null) {
-    const { openRemote } = await import('./remote/open')
+    const { openRemote } = await pressLoaded(() => import('./remote/open'))
     const id = await openRemote(host, {
       ...(where.beside === undefined ? {} : { beside: where.beside }),
       behind: where.activate === false,

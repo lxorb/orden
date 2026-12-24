@@ -1,4 +1,4 @@
-import type { NotesBrought } from '@orden/contracts'
+import { pressLoaded, type NotesBrought } from '@orden/contracts'
 import { busy } from '../../ui-kit/src/api'
 import { isDesktop } from '../../platform/src/api'
 import { landBrowser } from './browser-landing'
@@ -93,7 +93,7 @@ class Migrating {
     return this.vault(only)
   }
   async folder(): Promise<NotesBrought> {
-    const { pickFolder } = await import('../../ui-controls/src/api')
+    const { pickFolder } = await pressLoaded(() => import('../../ui-controls/src/api'))
     const picked = await pickFolder()
     const name = pickedFolder(picked)
     if (!name) return NOT_PICKED
@@ -104,7 +104,7 @@ class Migrating {
     })
   }
   async files(): Promise<NotesBrought> {
-    const { pickFiles } = await import('../../ui-controls/src/api')
+    const { pickFiles } = await pressLoaded(() => import('../../ui-controls/src/api'))
     const picked = await pickFiles()
     if (!picked.length) return NOT_PICKED
     const [first] = picked
