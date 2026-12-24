@@ -1,7 +1,7 @@
 import { appliedEdits, type TextEdit } from './edits'
 import { frontMatterBlock } from './front-matter'
-import { pastQuote, valueEnd } from './front-matter-lines'
-import { plainHolds, uncommented, unquoted } from './yaml'
+import { pastKey, pastQuote } from './front-matter-lines'
+import { plainHolds, uncommented } from './yaml'
 
 interface Scalar {
   from: number
@@ -9,64 +9,88 @@ interface Scalar {
   quote: "'" | '"' | null
   flow: boolean
 }
-const LINK = /\[\[[^[\]\n]*\]\]/y
-const OPENS =
-  /^([ \t]*(?:-[ \t]+)*)((?:"(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s#"'[{|>&*!%@`,-](?:[^:]|:(?=\S))*?)[ \t]*:[ \t]+)?/
-function linkEnd(text: string, at: number): number {
-  LINK.lastIndex = at
-  return LINK.test(text) ? LINK.lastIndex : -1
+const ADDRESS = String.raw`\((?:[^()\n]|\([^()\n]*\))*\)`
+const LINK = String.raw`!?\[(?:\[[^[\]\n]*\]\]|(?:[^[\]\n]|\[[^[\]\n]*\]${ADDRESS})*\]${ADDRESS})`
+const PLAIN = new RegExp(String.raw`(?!["'&*|>{}#[\]!]|- )|(?=${LINK}|\[\[[^[\]\n]*$)`, 'my')
+const ITEM = new RegExp(String.raw`(?:${LINK}|(?!(?<=\s)#)[^,[\]{}\n])+`, 'y')
+const DASHES = /[ \t]*(?:-[ \t]+)*/y
+const ENDS = /[ \t]*(?:\r?(?:\n|$)|(?<=[ \t])#)/y
+const ENDS_ITEM = /\s*(?:[,\]]|(?<=\s)#)/y
+function past(pattern: RegExp, text: string, at: number): number {
+  pattern.lastIndex = at
+  return pattern.test(text) ? pattern.lastIndex : -1
 }
-function quotedAt(text: string, at: number, flow: boolean): Scalar | null {
+function quotedAt(text: string, at: number, ends: RegExp): Scalar | null {
   const quote = text[at]
   if (quote !== '"' && quote !== "'") return null
-  const past = pastQuote(text, at)
-  return past === -1 ? null : { from: at + 1, to: past - 1, quote, flow }
+  const end = pastQuote(text, at)
+  if (end === -1 || past(ends, text, end) === -1) return null
+  return { from: at + 1, to: end - 1, quote, flow: ends === ENDS_ITEM }
 }
-function flowScalars(text: string, open: number, stop: number, out: Scalar[]) {
-  let at = open
-  while (at < stop) {
+function flowScalars(text: string, open: number): Scalar[] | null {
+  const items: Scalar[] = []
+  let within = ''
+  let starts = false
+  for (let at = open; at < text.length;) {
     const one = text.charAt(at)
-    if (one === '{') return
-    if (/[\s,\]]/.test(one) || (one === '[' && linkEnd(text, at) === -1)) at++
-    else {
-      const quoted = quotedAt(text, at, true)
-      let to = at
-      while (to < stop && !/[,\]\n]/.test(text.charAt(to))) to = Math.max(linkEnd(text, to), to + 1)
-      const said = uncommented(text.slice(at, to)).trimEnd()
-      if (quoted ?? said) out.push(quoted ?? { from: at, to: at + said.length, quote: null, flow: true })
-      at = quoted ? quoted.to + 1 : to
+    const quoted = quotedAt(text, at, ENDS_ITEM)
+    const end = quoted ? quoted.to + 1 : past(ITEM, text, at)
+    if (one === '#' && /\s/.test(text.charAt(at - 1))) {
+      const line = text.indexOf('\n', at)
+      at = line === -1 ? text.length : line
+    } else if (one === ',' || !one.trim()) {
+      starts ||= one === ','
+      at++
+    } else if (end !== -1) {
+      const plain = past(PLAIN, text, at) !== -1 && past(ENDS_ITEM, text, end) !== -1
+      const to = at + text.slice(at, end).trimEnd().length
+      if (starts && within.endsWith('[') && (quoted || plain))
+        items.push(quoted ?? { from: at, to, quote: null, flow: true })
+      starts = false
+      at = end
+    } else {
+      starts = one === '[' || one === '{'
+      within = starts ? within + one : within.slice(0, -1)
+      at++
+      if (!within) return past(ENDS, text, at) === -1 ? [] : items
     }
   }
+  return null
 }
-function scalarsOf(text: string): Scalar[] {
-  const body = frontMatterBlock(text)?.body
+function scalarsOf(source: string): Scalar[] {
+  const body = frontMatterBlock(source)?.body
   if (!body) return []
+  const text = source.slice(0, body.to)
   const out: Scalar[] = []
   const rows: { from: number; line: string; indent: number }[] = []
   let start = body.from
-  for (const line of text.slice(body.from, body.to).split('\n')) {
-    const lead = line.length - line.trimStart().length
-    if (line.trim() && line[lead] !== '#') rows.push({ from: start, line, indent: lead })
+  for (const line of text.slice(body.from).split('\n')) {
+    const indent = line.length - line.trimStart().length
+    if (line.trim() && line[indent] !== '#') rows.push({ from: start, line, indent })
     start += line.length + 1
   }
-  let past = 0
   let above = Infinity
+  let closes = true
   for (const [index, { from, line, indent }] of rows.entries()) {
-    if (from < past || indent > above) continue
+    if (indent > above || from < (out.at(-1)?.to ?? 0)) continue
     above = Infinity
-    const [opens = '', dashes = '', key] = OPENS.exec(line) ?? []
-    const lead = opens.length
+    const dashes = past(DASHES, line, 0)
+    const key = pastKey(line, dashes)
+    const lead = key === -1 ? dashes : key + line.slice(key).length - line.slice(key).trimStart().length
     const value = uncommented(line.slice(lead)).trimEnd()
     if (lead <= indent || !value) continue
-    above = key ? dashes.length : indent
+    above = key === -1 ? indent : dashes
     const at = from + lead
-    const quoted = quotedAt(text, at, false)
-    const closes = value.startsWith('[') && linkEnd(text, at) === -1 ? valueEnd(text, at, body.to) : -1
+    const quoted = quotedAt(text, at, ENDS)
     if (quoted) out.push(quoted)
-    if (closes !== -1) flowScalars(text, at, closes, out)
-    past = quoted?.to ?? closes
-    if (past === -1 && !/^(?:[&*|>{]|!(?!\[\[))/.test(value) && (rows[index + 1]?.indent ?? 0) <= above)
-      out.push({ from: at, to: at + value.length, quote: null, flow: false })
+    else if (past(PLAIN, text, at) !== -1) {
+      if ((rows[index + 1]?.indent ?? 0) <= above)
+        out.push({ from: at, to: at + value.length, quote: null, flow: false })
+    } else if (value.startsWith('[') && closes) {
+      const items = flowScalars(text, at)
+      if (items) out.push(...items)
+      else closes = false
+    }
   }
   return out
 }
@@ -87,12 +111,13 @@ function settled(text: string, { from, to, quote, flow }: Scalar, edits: readonl
     insert: quote === '"' ? one.insert.replace(/["\\]/g, (mark) => `\\${mark}`) : one.insert.replace(/'/g, "''"),
   }))
   if (escaped.every((one, at) => one.insert === edits[at]?.insert)) return edits
-  const words = unquoted(`${quote}${saying(escaped)}${quote}`)
+  const words = quote === '"' ? saying(edits) : saying(escaped).replace(/''/g, "'")
   const other = quote === '"' ? "'" : '"'
   const fits = quote === '"' ? !words.includes("'") && !held.includes('\\') : !/["\\]/.test(words)
   return fits ? [{ from: from - 1, to: to + 1, insert: `${other}${words}${other}` }] : escaped
 }
-export function matterEdits(text: string, edits: readonly TextEdit[]): TextEdit[] {
+export function matterEdits(text: string, given: readonly TextEdit[]): TextEdit[] {
+  const edits = [...given].sort((one, other) => one.from - other.from)
   const out: TextEdit[] = []
   const all = scalarsOf(text)
   for (const scalar of all) {

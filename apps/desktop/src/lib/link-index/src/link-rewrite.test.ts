@@ -228,6 +228,13 @@ describe('a link in plain front matter', () => {
     ])
     expect(out.split('\n')[3]).toBe(text.split('\n')[3]?.replace('[[Plan]]', '[[@Alice]]'))
   })
+  test('brackets that are no list, a link in a link and a quote left open keep what stands around them', () => {
+    const text =
+      "---\na: [![a](Other.md)](Plan.md)\nb: 'it''s [![a](Plan.md)](Plan.md)'\nc: 't is [[Plan]]\n---\nit's [[Plan]]\n"
+    expect(rewriteLinks(text, 'One.md', renamed("It's, x"), pointsAt('plan'))).toBe(
+      `---\na: "[![a](Other.md)](It's,%20x.md)"\nb: "it's [![a](It's,%20x.md)](It's,%20x.md)"\nc: 't is [[It's, x]]\n---\nit's [[It's, x]]\n`,
+    )
+  })
   test('a link in a list is quoted on its own, and the words of a block are left as they are', () => {
     const text =
       '---\nrel: [[[Plan]], [[Other]]] # both\nmore: [\n  [[Plan]], x]\nwho:\n  - is: [[Plan]]\n    at: x\ntext: |\n  see [[Plan]]\n---\n'
