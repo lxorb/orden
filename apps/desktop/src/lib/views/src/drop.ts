@@ -1,11 +1,9 @@
 import { deadlineField, deadlineOf, startOf } from '@orden/markdown/task-dates'
 import { addDays, groupName, held, type Row, type TaskChange, todayOf, type Value } from '@orden/bases'
 import type { RowChange } from '../../rows/src/api'
-import { bare, dateField, isNoteProperty, isWhen, statusChange } from './columns'
+import { bare, dateField, isNoteProperty, isWhen, priorityOf, statusChange } from './columns'
 import { dayIn } from './values'
 
-const isPriority = (value: Value): value is 1 | 2 | 3 | 4 | 5 | 6 =>
-  typeof value === 'number' && Number.isInteger(value) && value >= 1 && value <= 6
 function datedDrop(field: string, key: Value, row: Row, today: string): RowChange | null {
   const task = row.task
   if (!task) return null
@@ -36,7 +34,7 @@ function taskDrop(field: string, key: Value, row: Row, today: string, from: Valu
     return change && { task: change }
   }
   if (field === 'priority') {
-    const priority = isPriority(key) ? key : 4
+    const priority = priorityOf(key) ?? 4
     return priority === task.priority ? null : { task: { priority } }
   }
   if (/^(date|due|scheduled|start|deadline)$/.test(field)) return datedDrop(field, key, row, today)
@@ -54,20 +52,18 @@ export function dropInto(
   today = todayOf(),
 ): RowChange | null {
   if (property.startsWith('task.')) return taskDrop(property.slice(5), key, row, today, from)
+  const open = row.task && !row.task.done && !row.task.cancelled
   if (isWhen(property)) {
-    if (!row.task || row.task.done || row.task.cancelled) return null
-    if (key === 'today') return datedDrop('deadline', today, row, today)
-    if (key === 'tomorrow') return datedDrop('deadline', addDays(today, 1), row, today)
-    if (key === null || key === '') return datedDrop('deadline', null, row, today)
-    return null
+    const day = new Map<Value, string | null>([
+      ['today', today],
+      ['tomorrow', addDays(today, 1)],
+      ['', null],
+      [null, null],
+    ]).get(key)
+    return open && day !== undefined ? datedDrop('deadline', day, row, today) : null
   }
-  if (property === 'formula.overdue') {
-    return key === false && row.task ? datedDrop('deadline', today, row, today) : null
-  }
-  if (property === 'formula.day') {
-    const task = row.task
-    return task && !task.done && !task.cancelled ? datedDrop('date', key, row, today) : null
-  }
+  if (property === 'formula.overdue') return key === false ? datedDrop('deadline', today, row, today) : null
+  if (property === 'formula.day') return open ? datedDrop('date', key, row, today) : null
   if (!isNoteProperty(property)) return null
   const name = bare(property)
   const now = held(row.note, name) ?? null

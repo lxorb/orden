@@ -1,8 +1,8 @@
 import type { Entry } from '@orden/contracts'
 import { type Base, readBase, writeBase } from '@orden/bases'
 import { links } from '../../link-index/src/api'
-import { relativeTo } from '../../platform/src/api'
-import { workspace, writeUnasked } from '../../workspace/src/api'
+import { movedTo, relativeTo } from '../../platform/src/api'
+import { filesUnder, workspace, writeUnasked } from '../../workspace/src/api'
 import { drawnFences } from './drawn-fences'
 
 function movedId(id: string, from: string, to: string): string {
@@ -25,17 +25,6 @@ function movedOrder(base: Base, from: string, to: string): Base | null {
     return { ...view, orden: { ...view.orden, order: next } }
   })
   return changed ? { ...base, views } : null
-}
-function baseFiles(entry: Entry, found: string[] = []): string[] {
-  for (const one of entry.children) {
-    if (one.is_dir) baseFiles(one, found)
-    else if (/\.base$/i.test(one.name)) found.push(one.path)
-  }
-  return found
-}
-function movedPath(path: string, from: string, to: string): string {
-  if (path === from) return to
-  return path.startsWith(`${from}/`) ? to + path.slice(from.length) : path
 }
 export function movedWords(text: string, fenced: boolean, was: string, now: string): string | null {
   const rewrite = (words: string): string | null => {
@@ -62,8 +51,10 @@ export async function orderMoved(tree: Entry, root: string, from: string, to: st
   const was = relativeTo(root, from)
   const now = relativeTo(root, to)
   if (!was || !now || was === now) return
-  const files = baseFiles(tree).map((path) => ({ path: movedPath(path, from, to), fenced: false }))
-  const notes = links.basesIn(root).map((path) => ({ path: movedPath(path, from, to), fenced: true }))
+  const files = filesUnder(tree)
+    .filter((one) => /\.base$/i.test(one.name))
+    .map(({ path }) => ({ path: movedTo(path, from, to) ?? path, fenced: false }))
+  const notes = links.basesIn(root).map((path) => ({ path: movedTo(path, from, to) ?? path, fenced: true }))
   const changes = [...files, ...notes].map(({ path, fenced }) => ({
     path,
     make: (words: string) => (words.includes(was) ? movedWords(words, fenced, was, now) : null),
