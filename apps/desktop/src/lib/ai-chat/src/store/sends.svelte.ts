@@ -12,8 +12,7 @@ export interface Queued {
   once?: Way
   signal?: AbortSignal
   settle?: (ended: Ended) => void
-  turn?: Turn
-  at: 'leaving' | 'steering' | 'next' | 'back'
+  at: 'leaving' | 'taken' | 'steering' | 'next' | 'back'
 }
 type Line = readonly Queued[]
 export const queuedWords = (text: string): Queued => ({
@@ -25,10 +24,10 @@ export const queuedWords = (text: string): Queued => ({
 })
 const isQueued = (one: Queued): boolean => one.at === 'next' || one.at === 'back'
 const isSteering = (one: Queued): boolean => one.at === 'steering'
-const isLeaving = (one: Queued): boolean => one.at === 'leaving'
+const isLeaving = (one: Queued): boolean => one.at === 'leaving' || one.at === 'taken'
 const isOnItsWay = (one: Queued): boolean => !isQueued(one)
-const isWrittenWith = ({ own, turns }: Thread, { turn }: Queued): boolean =>
-  !turn || (own?.turns ?? turns).includes(turn)
+const isWrittenWith = ({ own, turns }: Thread, { id, at }: Queued): boolean =>
+  at !== 'taken' || (own?.turns ?? turns).some(({ draft }) => draft?.id === id)
 
 export class Sends {
   private lines = $state.raw<Readonly<Record<string, Line>>>({})
@@ -76,7 +75,7 @@ export class Sends {
     const first = this.lines[id]?.find((one) => isSteering(one) && one.text === turn.draft?.text)
     if (!first || !turn.draft) return
     turn.draft.id = first.id
-    this.line(id, (was) => was.map((one) => (one === first ? { ...one, at: 'leaving', turn } : one)))
+    this.line(id, (was) => was.map((one) => (one === first ? { ...one, at: 'taken' } : one)))
   }
   refused(id: string, send: string, back: boolean): void {
     this.mark(id, (one) => isSteering(one) && one.id === send, back ? 'back' : 'next')
