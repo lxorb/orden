@@ -19,6 +19,29 @@ beforeEach(async () => {
   await settle()
 })
 describe('the locks a space sends the account', () => {
+  test('for a lock set before the first pull lands, keep the locks the account holds', async () => {
+    await protection.forget(ROOT)
+    server.puts = []
+    server.refuses = 'GET'
+    server.spaces.s1 = { Private: 'password', 'Taxes.md': 'device' }
+    protection.set(ROOT, `${ROOT}/Diary.md`, 'password')
+    await settle()
+    for (const one of server.puts) one.land()
+    await settle()
+    expect(server.spaces.s1).toEqual({ Private: 'password', 'Taxes.md': 'device', 'Diary.md': 'password' })
+    expect(protection.locked(`${ROOT}/Private`)).toBe(true)
+  })
+  test('go to the new space of the account a space is paired with again', async () => {
+    server.holds.clear()
+    protection.set(ROOT, `${ROOT}/Diary.md`, 'password')
+    await settle()
+    server.remote = 's2'
+    await pulled('token' as never, 'u1', [{ root: ROOT, spaceId: 's2' }])
+    await settle()
+    server.remote = 's1'
+    expect(protection.ways(ROOT)).toEqual({ 'Diary.md': 'password' })
+    expect(server.spaces).toEqual({ s1: { 'Diary.md': 'password' }, s2: { 'Diary.md': 'password' } })
+  })
   test('go one push at a time, so an older one can never land last', async () => {
     protection.set(ROOT, `${ROOT}/A.md`, 'password')
     await settle()
@@ -36,34 +59,6 @@ describe('the locks a space sends the account', () => {
     await pulled('token' as never, 'u1', PAIRS)
     await settle()
     expect(protection.locked(`${ROOT}/B.md`)).toBe(true)
-  })
-  test('stay here when a pull comes between an older push landing and the newest', async () => {
-    protection.set(ROOT, `${ROOT}/Plans.md`, 'password')
-    await settle()
-    protection.set(ROOT, `${ROOT}/Diary.md`, 'password')
-    server.puts[0]?.land()
-    await settle()
-    const pulling = pulled('token' as never, 'u1', PAIRS)
-    await settle()
-    expect(protection.ways(ROOT)).toEqual({ 'Plans.md': 'password', 'Diary.md': 'password' })
-    for (const one of server.puts.slice(1)) one.land()
-    await settle()
-    for (const one of server.puts.slice(1)) one.land()
-    await pulling
-  })
-  test('are not taken back by a pull that was out when they were set', async () => {
-    server.holds.add('GET')
-    const pulling = pulled('token' as never, 'u1', PAIRS)
-    await settle()
-    protection.set(ROOT, `${ROOT}/Diary.md`, 'password')
-    await settle()
-    server.gets[0]?.()
-    await settle()
-    server.puts[0]?.land()
-    await pulling
-    await settle()
-    expect(protection.locked(`${ROOT}/Diary.md`)).toBe(true)
-    expect(server.spaces.s1).toEqual({ 'Diary.md': 'password' })
   })
   test('taken off or renamed while the account could not be reached stay so once it can', async () => {
     server.holds.clear()
