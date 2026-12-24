@@ -6,6 +6,7 @@ import { message, prompt } from '../../../ui-kit/src/api'
 import { owes, writing } from '../../../parting/src/api'
 import { workspace, agentMarks } from '../../../workspace/src/api'
 import { answerFreed, claimAnswer, goalFreed, unclaimAnswer } from '../chat/claims'
+import { until } from '../chat/stopping'
 import { chosenIn } from '../chat/thread-file'
 import {
   branchThread,
@@ -577,7 +578,7 @@ class Chat implements Panel {
     })
   }
   private async run(thread: Thread, send: Queued): Promise<void> {
-    const { text, chips, around, once, signal } = send
+    const { text, chips, around, once } = send
     if (!ai.provider(thread.provider)) {
       const ended = refused(new Error(NO_PROVIDER))
       this.unsent(thread, ended, send)
@@ -588,21 +589,22 @@ class Chat implements Panel {
     this.sends.ahead(thread.id, { ...send, at: 'leaving' })
     if (thread === this.open) this.trouble = null
     const sent = { text, attachments: chips.flatMap(({ label, image }) => (image ? [{ label, image }] : [])) }
-    const work = async (own: AbortSignal): Promise<Ended> => {
-      const stop = () => this.abort(thread.id, 'stop')
-      signal?.addEventListener('abort', stop)
-      if (signal?.aborted) stop()
+    const work = async (signal: AbortSignal): Promise<Ended> => {
       lend(thread, {
         ...(once?.mode ? { mode: once.mode } : {}),
         ...(once?.model ? { model: once.model } : {}),
         ...(once?.effort ? { effort: once.effort } : {}),
       })
       const { front, selection, picked = null } = around
-      const ended = await draftOf(text, chips, thread.mode, front, selection, spaceOfThread(thread), picked)
-        .then((draft) => this.sendDraft(thread, { id: send.id, ...draft }, own))
+      const gathered = draftOf(text, chips, thread.mode, front, selection, spaceOfThread(thread), picked)
+      const ended = await until(signal, gathered)
+        .catch((error: unknown) => {
+          if (signal.aborted) return sent
+          throw error
+        })
+        .then((draft) => this.sendDraft(thread, { id: send.id, ...draft }, signal))
         .catch(refused)
       if (readOutside(thread.turns)) ended.outside = true
-      signal?.removeEventListener('abort', stop)
       return ended
     }
     const ended = await this.answering(thread, sent, work, send)
@@ -615,17 +617,20 @@ class Chat implements Panel {
     send?: Queued,
   ): Promise<Ended | null> {
     const { signal } = this.begin(thread, sent)
-    if (!(await this.claimed(thread))) {
-      const settled = signal.aborted && send?.settle ? send : null
-      if (settled) this.sends.drop(thread.id, settled.id)
+    const stop = () => this.abort(thread.id, 'stop')
+    send?.signal?.addEventListener('abort', stop)
+    if (send?.signal?.aborted) stop()
+    if (!(await this.claimed(thread, signal))) {
+      send?.signal?.removeEventListener('abort', stop)
+      if (signal.aborted && send?.settle) this.sends.drop(thread.id, send.id)
       this.yielded(thread, send)
-      settled?.settle?.(endedBy('stopped'))
-      return null
+      return signal.aborted ? endedBy('stopped') : null
     }
     let ended = endedBy('end')
     try {
       ended = await work(signal)
     } finally {
+      send?.signal?.removeEventListener('abort', stop)
       this.unsent(thread, ended, send)
       await this.ended(thread, signal.aborted, ended, send)
     }
@@ -686,12 +691,16 @@ class Chat implements Panel {
       log('warn', `ai: what waited to be sent could not be read: ${String(error)}`)
     }
   }
-  private async claimed(thread: Thread): Promise<boolean> {
+  private async claimed(thread: Thread, signal: AbortSignal): Promise<boolean> {
     const { id } = thread
     const now = this.lives.of(id)
-    if (now?.at === 'sending') await now.after?.catch(() => undefined)
-    await this.reads.of(id)
-    const won = await claimAnswer(id, () => this.answerLost(id))
+    const claim = async () => {
+      if (isLive(now)) await now.after?.catch(() => undefined)
+      await this.reads.of(id)
+      return !signal.aborted && (await claimAnswer(id, () => this.answerLost(id)))
+    }
+    const won = await until(signal, claim(), (late) => late && unclaimAnswer(id)).catch(() => false)
+    if (signal.aborted && !won) return false
     this.lives.step(id, { type: 'claimed' })
     if (won && !this.reads.isStale(id)) {
       delete thread.elsewhere
@@ -822,7 +831,7 @@ class Chat implements Panel {
     cut = false,
   ): Promise<Ended> {
     if (isDeleted(thread.id) && (await staysDeleted(thread.id))) return endedBy('stopped')
-    const engine = await this.engineFor(thread)
+    const engine = await this.engineFor(thread, signal)
     if (cut) engine.rewound?.(thread)
     let ended = endedBy('end')
     let askedAt = firstAsked
@@ -973,10 +982,10 @@ class Chat implements Panel {
     const listed = ai.provider(provider)
     if (listed) this.retry({ provider, id: modelFor(listed) }, thread)
   }
-  private async engineFor(thread: Thread): Promise<Engine> {
+  private async engineFor(thread: Thread, signal: AbortSignal): Promise<Engine> {
     const provider = ai.provider(thread.provider)
     if (!provider) throw new Error(NO_PROVIDER)
-    await this.known.replaceGone(thread, provider)
+    await this.known.replaceGone(thread, provider, signal)
     return engineOf(provider.kind)
   }
   waitForReset(on: boolean): void {

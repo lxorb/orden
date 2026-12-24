@@ -10,6 +10,7 @@ import {
 import { without } from '../../../platform/src/api'
 import { unlisted } from '../chat/catalogue'
 import { nextEffort, within } from '../chat/effort'
+import { until } from '../chat/stopping'
 import { chosenIn } from '../chat/thread-file'
 import { putFields } from '../chat/threads'
 import { noUsage } from '../chat/usage'
@@ -73,8 +74,8 @@ export class Models {
     else if (info && thread.model !== was.model)
       thread.usage = { ...thread.usage, window: info.window ?? thread.usage.window }
   }
-  async replaceGone(thread: Thread, provider: Provider): Promise<void> {
-    const known = await this.load(provider)
+  async replaceGone(thread: Thread, provider: Provider, signal: AbortSignal): Promise<void> {
+    const known = await until(signal, this.load(provider)).catch(() => [])
     if (known.some((one) => one.id === thread.model)) return
     const usual = modelFor(provider)
     const model = known.find((one) => one.id === usual) ?? known[0]

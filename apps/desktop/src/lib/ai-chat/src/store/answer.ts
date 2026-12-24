@@ -6,10 +6,9 @@ interface Asking {
   follows: boolean
 }
 type Kept = Promise<void> | null
-type LiveAnswer =
-  | (Asking & { at: 'sending'; after: Kept })
-  | (Asking & { at: 'answering' })
-  | (Asking & { at: 'stopping'; stopped: boolean; lost: boolean })
+type LiveAnswer = Asking & { after: Kept } & (
+    { at: 'sending' | 'answering' } | { at: 'stopping'; stopped: boolean; lost: boolean }
+  )
 export type Answer =
   LiveAnswer | { at: 'ended'; kept: Promise<void> } | { at: 'limited' | 'waiting'; until: number; kept: Kept }
 export type AnswerEvent =
@@ -25,21 +24,15 @@ export const cutBy = (one: Answer | undefined): { stopped: boolean; lost: boolea
 const over = (kept: Kept): Answer | undefined => (kept ? { at: 'ended', kept } : undefined)
 
 function nextLive(now: LiveAnswer, event: AnswerEvent): Answer | undefined {
-  const { stopper, sent, follows } = now
-  const cut = (how: 'stopped' | 'lost'): Answer => ({
-    at: 'stopping',
-    stopper,
-    sent,
-    follows,
-    ...cutBy(now),
-    [how]: true,
-  })
-  if (event.type === 'claimed') return now.at === 'sending' ? { at: 'answering', stopper, sent, follows } : now
+  const { after } = now
+  const cut = (how: 'stopped' | 'lost'): Answer => ({ ...now, ...cutBy(now), at: 'stopping', [how]: true })
+  if (event.type === 'claimed') return now.at === 'sending' ? { ...now, at: 'answering' } : now
   if (event.type === 'asked') return { ...now, sent: null }
   if (event.type === 'stop') return cut('stopped')
   if (event.type === 'lost') return cut('lost')
+  if (event.type === 'kept') return event.kept === after ? { ...now, after: null } : now
   if (event.type !== 'end') return now
-  return event.until === null ? undefined : { at: 'limited', until: event.until, kept: null }
+  return event.until === null ? over(after) : { at: 'limited', until: event.until, kept: after }
 }
 export function nextAnswer(now: Answer | undefined, event: AnswerEvent): Answer | undefined {
   if (isLive(now)) return nextLive(now, event)
