@@ -81,9 +81,12 @@
       return
     }
     const timer = setTimeout(() => {
-      void messagesFor(asked).then((found) => {
-        if (chatsView.query.trim() === asked) hits = found
-      })
+      const show = (found: Hit[] | null) => {
+        const wanted = chatsView.query.trim() === asked
+        if (wanted) hits = found
+        return wanted
+      }
+      void messagesFor(asked, show).then(show)
     }, 200)
     return () => clearTimeout(timer)
   })

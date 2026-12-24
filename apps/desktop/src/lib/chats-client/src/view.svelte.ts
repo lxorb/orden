@@ -132,20 +132,8 @@ class Listing {
       return () => ({ rows, atStart, atEnd: rows.length - before < limit - half })
     })
   }
-  private complete(): boolean {
-    return this.host.engine.chats.get(this.chat)?.complete === true
-  }
-  protected async filled(
-    read: () => Promise<Kept[]>,
-    enough: (rows: readonly Kept[]) => boolean,
-  ): Promise<{ rows: Kept[]; whole: boolean }> {
-    for (;;) {
-      const whole = this.complete()
-      const rows = await read()
-      if (whole || enough(rows)) return { rows, whole }
-      const more = await this.host.engine.fill(this.chat).catch(() => false)
-      if (this.closed || (!more && !this.complete())) return { rows, whole }
-    }
+  protected filled(read: () => Promise<Kept[]>, enough: (rows: readonly Kept[]) => boolean) {
+    return this.host.engine.reach(this.chat, read, enough, () => !this.closed)
   }
   private rows(where: { before?: number; after?: number; around?: number; limit: number }) {
     const parent = this.scope === undefined ? {} : { parent: this.scope }
