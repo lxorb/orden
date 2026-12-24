@@ -144,7 +144,7 @@ describe('what the app evaluates before it draws anything', () => {
 })
 describe('what notes are kept with', () => {
   const FETCH = /(?<!typeof |Loaded\(\(\) => )import\(\s*'([^']+)'\s*\)/g
-  const BEGUN = /untilLoaded\(\(\) => import\('([^']+)'\)/g
+  const BEGUN = /untilLoaded\(\(\) =>\s*(?:Promise\.all\(\[)?import\('([^']+)'\)/g
   const LIB = join(import.meta.dirname, '../src/lib')
   const targets = (file: string, pattern = FETCH, from = 0) =>
     [...readFileSync(file, 'utf8').slice(from).matchAll(pattern)].flatMap(([, one = '']) =>

@@ -30,7 +30,7 @@ export function startLater(stops: Stops): void {
 }
 function startRight(stops: Stops): void {
   void untilLoaded(() =>
-    import('./rows/src/api').then(() => import('./views/src/api')).then((one) => one.startRunner()),
+    Promise.all([import('./views/src/api'), import('./rows/src/api')]).then(([one]) => one.startRunner()),
   )
   void untilLoaded(featureGates).then(({ whenChatsOn, whenExplorerOn, whenOn, whenPassOn, whenTimeOn }) => {
     whenPassOn(
