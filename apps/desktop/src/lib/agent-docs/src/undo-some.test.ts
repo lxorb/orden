@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { deskOpen, deskWith, putBack, undoAgent, undoSome } from './test-desk'
-import { touchedBy } from './api'
-import { editNote } from './edit'
+import { revOf, touchedBy } from './api'
+import { editNote, writeNote } from './edit'
 import { Track } from './track'
 import { tracksMoved, tracksOf } from './tracks'
 
@@ -130,6 +130,26 @@ test('a change taken back takes a later edit that rewrote its words with it', as
   const [first = '', second] = idsOf(agent)
   expect(await undoSome(desk, agent, A, new Set([first]))).toEqual([first, second])
   expect(pane.text).toBe('alpha')
+})
+test.each(['open', 'closed'])(
+  'with the note %s, words another program wrote above and below the edit stay when it is undone',
+  async (how) => {
+    const { desk, panes, disk } = deskWith({ 'a.md': '# A\n\none\n\nend' }, how === 'open' ? ['a.md'] : [])
+    const agent = anAgent()
+    await swap(desk, agent, 'one', 'ten\nand more')
+    disk.set('/space/a.md', '# A and B\n\nten\nand more\n\nend, or not')
+    panes['a.md']?.note.readFromDisk('# A and B\n\nten\nand more\n\nend, or not')
+    await undoAgent(desk, agent, A)
+    expect(await desk.noteText('/space/a.md')).toBe('# A and B\n\none\n\nend, or not')
+  },
+)
+test('what a reader types between two places an agent rewrote stays between them', async () => {
+  const { desk, pane } = deskOpen('a.md', '# A\n\none two\n\nend')
+  const agent = anAgent()
+  await writeNote(desk, agent, A, '# B\n\none two\n\nthe end', revOf('# A\n\none two\n\nend'))
+  pane.type(pane.text.indexOf(' two'), ' and')
+  await undoAgent(desk, agent, A)
+  expect(pane.text).toBe('# A\n\none and two\n\nend')
 })
 describe('in a closed note', () => {
   test('one change goes and comes back, through what was written there since', async () => {

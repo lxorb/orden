@@ -1,6 +1,5 @@
 import { overWhy, STOPPED } from '@orden/contracts'
 import type { ChangeSet } from '@orden/editor'
-import { oneEdit } from '@orden/markdown/edits'
 import { changeOf } from '@orden/scan/search/replace'
 import type { NoteDoc } from '../../documents/src/api'
 import type { Keeping } from '../../workspace/src/api'
@@ -10,7 +9,7 @@ import { type Planned, plan, readEdits, type Replacement } from './edits'
 import { type Agent, showAgent } from './presence'
 import { DocError } from './problem'
 import { revOf } from './rev'
-import { ropeOf } from './steps'
+import { rewritten, ropeOf } from './steps'
 import type { Track, Turn } from './track'
 import { trackAt, trackFor } from './tracks'
 import { inTurn, startsBefore, waitedUntil } from './turns'
@@ -60,10 +59,7 @@ export async function changeNote(
   const planner = (words: string) => between(words, make(words))
   return changed({ desk, agent, note: reachable(desk, at), over, planner })
 }
-function between(words: string, wanted: string): Planned {
-  const edit = oneEdit(words, wanted)
-  return { edits: edit ? [edit] : [], places: [] }
-}
+const between = (words: string, wanted: string): Planned => ({ edits: rewritten(words, wanted), places: [] })
 export async function writeNote(
   desk: Desk,
   agent: Agent,
