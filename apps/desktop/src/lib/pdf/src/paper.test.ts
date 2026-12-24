@@ -482,7 +482,7 @@ describe('a paper drawn off the main thread (lxorb/orden-issues#2321)', () => {
   const draws = (one: Away | undefined) => one?.asked.filter((asked) => asked.kind === 'draw') ?? []
   const answer = (one: Away | undefined) => {
     const image = { width: 1, height: 1, close: () => undefined }
-    for (const asked of draws(one)) one?.onmessage?.({ data: { id: asked.id, image } })
+    for (const asked of draws(one)) one?.onmessage?.({ data: { id: asked.id, answer: image } })
     return image
   }
   test('ends its worker with the last paper open there, and a new one draws the next', async () => {
