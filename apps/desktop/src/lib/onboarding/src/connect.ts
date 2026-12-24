@@ -53,7 +53,7 @@ export async function signInWith(plan: Plan): Promise<Connecting> {
       return failed(said === 'stopped' || said === 'timed out' ? null : new Error(said), 'Could not sign in.')
     }
   }
-  const { plans, signIn } = await localCli()
+  const { plans, signIn } = localCli
   const local = kind as LocalKind
   const { account, made } = await accountOf(local)
   const standing = await plans.check({ id: account.id, kind: local })

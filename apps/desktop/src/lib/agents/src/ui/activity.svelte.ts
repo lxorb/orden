@@ -1,4 +1,3 @@
-import { pressLoaded } from '@orden/contracts'
 import { accentFor, theme } from '../../../theme/src/api'
 import type { TabAct } from '../../../workspace/src/api'
 import { workspace } from '../../../workspace/src/api'
@@ -115,7 +114,6 @@ export class Activity {
   async undo(agent: string): Promise<void> {
     const path = this.undoable(agent)
     if (path === null) return
-    const { undoSomeIn } = await pressLoaded(agentDocs)
-    await undoSomeIn({ id: agent, name: this.nameOf(agent) }, path, null)
+    await agentDocs.undoSomeIn({ id: agent, name: this.nameOf(agent) }, path, null)
   }
 }

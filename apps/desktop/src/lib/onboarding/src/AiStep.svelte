@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { type LocalPlans, localCli } from '../../ai-providers/src/api'
+  import { localCli } from '../../ai-providers/src/api'
   import { type Brand, type Compatible, MORE_AI, type Plan, PLANS } from './catalog'
   import { type Connecting, connectCompatible, connectKey, failed, signInKind, signInWith } from './connect'
   import { keyKindOf, type KeyedKind, offersApiKey } from './flow'
@@ -11,7 +11,7 @@
   import { setup } from './setup-state.svelte'
 
   type Row = { state: 'busy' } | Exclude<Connecting, { state: 'failed' }>
-  let plans = $state.raw<LocalPlans | null>(null)
+  const { plans } = localCli
   const FROM_KEY: Record<KeyedKind, Plan> = {
     anthropic: 'claude',
     openai: 'chatgpt',
@@ -30,8 +30,8 @@
   function standing(id: string) {
     const row = rows[id]
     if (row?.state !== 'waiting') return row?.state ?? 'idle'
-    if (plans?.of(row.id).state === 'in') return 'in'
-    return plans?.awaits(row.id) ? 'waiting' : 'idle'
+    if (plans.of(row.id).state === 'in') return 'in'
+    return plans.awaits(row.id) ? 'waiting' : 'idle'
   }
   async function connecting(id: string, how: () => Promise<Connecting>): Promise<boolean> {
     const mine: Row = { state: 'busy' }
@@ -48,11 +48,7 @@
   }
   function signIn(plan: Plan) {
     if (signInKind(plan) === null) openKey('any')
-    else
-      void connecting(plan, async () => {
-        plans = (await localCli()).plans
-        return signInWith(plan)
-      })
+    else void connecting(plan, () => signInWith(plan))
   }
   function openKey(to: Compatible | 'any') {
     target = to
