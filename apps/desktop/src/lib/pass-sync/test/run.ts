@@ -414,6 +414,7 @@ export class Run {
         at.run(async () => {
           if (at.pass.state === 'loading') await at.synced()
           if (at.pass.state === 'locked' && kind !== 'sync' && kind !== 'lock') await at.unlock()
+          if (!at.alive) throw new Dead()
           await (WORK[kind] as Work)(at, chance, this)
         }),
       ])
