@@ -5,7 +5,7 @@ import type { Picked } from './attachments'
 import { deviceRows } from './device-rows'
 import { forgottenAttachment, forgottenUploads, queuedUpload, unsentFiles } from './file-queue'
 import { isTooLong } from './limits'
-import { KEPT_AFTER_DELETE, readItems, type Change, type Done, type VaultRow } from './local'
+import { KEPT_AFTER_DELETE, readItems, refOf, type Change, type Done, type VaultRow } from './local'
 import {
   editableItems,
   envelopeOf,
@@ -53,7 +53,8 @@ export async function movedItems(held: Held, which: Which, vault: string, folder
     if (!which(item) || (item.vault === vault && item.folder === folder)) return []
     return [{ vault, id: item.id, envelope: { ...envelopeOf(item), folder } }]
   })
-  return (await sealPuts(deviceRows, held, puts)).change
+  const free = puts.filter((one) => heldItem(held, one.id).item.vault === vault || !held.places.has(refOf(one)))
+  return (await sealPuts(deviceRows, held, free.length ? free : puts)).change
 }
 export async function attached(held: Held, id: string, picked: Picked): Promise<Done<Item>> {
   const { key: itemKey, item } = heldItem(held, id)

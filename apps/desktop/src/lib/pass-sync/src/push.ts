@@ -3,10 +3,10 @@ import type { Attachment } from '@orden/pass/types'
 import type { ItemRow as WireItem, KeyringRow as AccountKeyring } from '@orden/pass/wire'
 import { itemRowIn, keyringRowIn, vaultRowIn } from '@orden/pass/wire'
 import { refOf, type ItemRef, type ItemRow, type KeyringRow, type VaultRow } from './local'
-import { queuedUploads, unsentFiles } from './file-queue'
+import { forgottenItemFiles, queuedUploads, unsentFiles } from './file-queue'
 import { mergedEnvelope } from './merge'
 import { accountHolds, mergedRow } from './one-place'
-import { intoOwnVault, keptAnew } from './own-vault'
+import { keptAnew, keptUnsent } from './own-vault'
 import { mergedMeta } from './pull'
 import { itemsBack } from './removed'
 import { historyUnder, holdsAll, keptUnder, openedRow, openedVault, tombstoneOf, versionsOf } from './rows'
@@ -118,9 +118,11 @@ async function itemGivenBack(world: Exchange, sent: ItemRow, moved?: ItemRow): P
     const mine = key && (await openedRow(key, last))
     if (!base) {
       if (!mine) return { answer: 'stuck' }
-      const unsent = [{ row: now, envelope: mine.envelope }]
-      const change = await intoOwnVault(world, held, new Set([sent.vault]), unsent)
-      return { change: { ...change, meta: itemBaseMeta(sent.vault, sent.id, null) }, answer: 'again' }
+      const { change, waiting } = await keptUnsent(world, held, new Set([sent.vault, last.vault]), [last])
+      const items = [{ ...tombstoneOf(last, Date.now()), pending: false }, ...(change.items ?? [])]
+      const files = await forgottenItemFiles(rows, [], waiting)
+      const meta = [...files.meta, ...itemBaseMeta(sent.vault, sent.id, null)]
+      return { change: { ...change, items, meta }, answer: 'again' }
     }
     const theirs = { ...now, ...base, deleted: false, pending: false }
     const kept = await openedRow(box.key, theirs)

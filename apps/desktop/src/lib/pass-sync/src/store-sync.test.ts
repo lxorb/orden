@@ -225,6 +225,28 @@ describe('the store under sync', () => {
     await store.clearHistory(id)
     expect(await readFileParts(id, attachments[0]?.id ?? '')).toHaveLength(1)
   })
+  test('moves all of a vault but an item the other vault has as well, and never one onto the other', async () => {
+    const store = await opened()
+    await store.createVault({ name: 'Work' })
+    const [shown = '', left = ''] = store.vaults.map((one) => one.id).sort()
+    const { id } = await store.create(shown, { ...blank('note'), title: 'here' })
+    const [here] = await readItems()
+    if (!here) throw new Error('nothing was kept')
+    await store.move([id], left)
+    await store.update(id, (now) => ({ ...now, title: 'there' }))
+    await store.exclusive(() => Promise.resolve({ change: { items: [{ ...here, pending: false }] }, answer: null }))
+    const there = (await readItems()).find((one) => one.vault === left)
+    const free = await store.create(shown, { ...blank('note'), title: 'free' })
+    await store.moveAll(shown, left)
+    expect(store.items.map((one) => [one.id, one.vault]).sort()).toEqual(
+      [
+        [id, shown],
+        [free.id, left],
+      ].sort(),
+    )
+    await expect(store.move([id], left)).rejects.toThrow('already')
+    expect((await readItems()).find((one) => one.id === id && one.vault === left)).toEqual(there)
+  })
   test('leaves an item where another window moved it meanwhile', async () => {
     const ahead = await opened()
     const { id } = await ahead.create(ahead.vaults[0]?.id ?? '', { ...blank('login'), title: 'Bank' })

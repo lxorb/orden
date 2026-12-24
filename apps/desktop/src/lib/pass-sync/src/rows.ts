@@ -311,6 +311,7 @@ export async function sealPuts(rows: DeviceRows, held: Held, puts: readonly Put[
     const box = heldVault(held, vault, mayEdit)
     const was = held.items.get(id)
     const from = was && was.row.vault !== vault ? was : null
+    if (from && held.places.has(refOf(put))) throw new Error('pass: the item is in that vault already')
     const prior = fresh || (was && !from) ? null : await rows.item(vault, id)
     const renewed = from && newKey()
     const envelope = from && renewed ? await attachmentsUnder(put.envelope, id, from.key, renewed) : put.envelope
