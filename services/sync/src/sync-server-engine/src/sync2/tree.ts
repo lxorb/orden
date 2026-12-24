@@ -100,10 +100,14 @@ function entryOf(row: Row & Partial<NoteRow>, name: string): TreeEntry {
   }
   const meta = metaFromText(row.meta)
   if (meta) entry.meta = meta
-  const changes = Object.entries(objectIn(row.changes_by) ?? {}).filter(
-    (one): one is [string, number] => typeof one[1] === 'number' && Number.isFinite(one[1]),
-  )
-  if (changes.length) entry.changesBy = Object.fromEntries(changes)
+  const changes = objectIn(row.changes_by)
+  if (changes) {
+    entry.changesBy = Object.fromEntries(
+      Object.entries(changes).filter(
+        (one): one is [string, number] => typeof one[1] === 'number' && Number.isFinite(one[1]),
+      ),
+    )
+  }
   return entry
 }
 const placeAt = (parent: string | null, key: string) => `${parent ?? ''}\u0000${key}`

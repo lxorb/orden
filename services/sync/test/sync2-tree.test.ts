@@ -488,6 +488,18 @@ describe('tree operations', () => {
     })
     expect(refused.status).toBe(400)
   })
+  test('delete a note another device only gave a new position, a row from before the marks too (lxorb/orden-issues#3033)', async () => {
+    const { cursor } = await ops([
+      op('create', { id: 'a', kind: 'note', parent: null, name: 'A.md' }),
+      op('create', { id: 'b', kind: 'note', parent: null, name: 'B.md' }),
+    ])
+    env.db.prepare('update notes set changes_by = null, updated_by = null where id = ?').run('b')
+    for (const id of ['a', 'b']) {
+      expect(await one(op('place', { id, pos: 'K' }, cursor), other)).toMatchObject({ ok: true })
+      expect(await one(op('delete', { id }, cursor))).toMatchObject({ ok: true })
+      expect(row(id).deleted).toBe(1)
+    }
+  })
   test("keep an item's metadata on the entry, key by key, through a rename and a move", async () => {
     const { cursor } = await ops([
       op('mkdir', { id: 'f', parent: null, name: 'Folder' }),

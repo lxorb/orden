@@ -314,7 +314,7 @@ class Rules {
     if (!entry || entry.deleted) return { op: op.op, refused: 'gone' }
     if (entry.pos !== op.pos) {
       entry.pos = op.pos
-      changed(this.state, entry, this.device)
+      stamp(this.state, entry, this.device)
     }
     return placement(op, entry)
   }

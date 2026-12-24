@@ -194,6 +194,15 @@ describe('tree', () => {
     expect(applyOp(state, { op: opId(), t: 'delete', id: 'n', seen: 5 }, OWNER)).toMatchObject({ refused: 'edited' })
     expect(applyOp(state, { op: opId(), t: 'delete', id: 'n', seen: 9 }, OWNER)).toMatchObject({ ok: true })
   })
+  test('a new position in the list is nobody’s word against a delete, and everybody hears of it (lxorb/orden-issues#3033)', () => {
+    const state = treeState()
+    create(state, 'n', 'Plan.md')
+    const seen = state.cursor
+    applyOp(state, { op: opId(), t: 'place', id: 'n', pos: 'V', seen }, PHONE)
+    expect(state.entries.get('n')).toMatchObject({ pos: 'V', seq: seen + 1, by: 'phone' })
+    expect(applyOp(state, { op: opId(), t: 'delete', id: 'n', seen }, OWNER)).toMatchObject({ ok: true })
+    expect(state.entries.get('n')?.deleted).toBe(true)
+  })
   test('positions: each drag moves only its row, and stays with it through a rename', () => {
     const state = treeState()
     create(state, 'a', 'A.md')
