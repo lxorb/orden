@@ -1,17 +1,12 @@
 import { pad } from '@orden/markdown/days'
 import { OPENS_MARKUP } from '@orden/markdown/words'
+import { tried } from '../../platform/src/api'
 
 const LITERAL = new RegExp(`\\\\(?!\\\\*${OPENS_MARKUP.source})|[[\\]]`, 'g')
 export const linkWords = (text: string): string => text.replace(LITERAL, (one) => `\\${one}`)
 const MARKS: Record<string, string> = { '%': '%25', '#': '%23', ' ': '%20', '(': '%28', ')': '%29', '^': '%5E' }
 export const linkPath = (path: string): string => path.replace(/[%# ()^]/g, (one) => MARKS[one] ?? one)
-export function decoded(target: string): string {
-  try {
-    return decodeURIComponent(target)
-  } catch {
-    return target
-  }
-}
+export const decoded = (target: string): string => tried(() => decodeURIComponent(target)) ?? target
 export const MONTHS = [
   'January',
   'February',

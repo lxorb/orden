@@ -1,5 +1,5 @@
 import type { LinkFormat } from '../../link-format/src/api'
-import { isRecord } from '../../platform/src/api'
+import { isRecord, parsed, quietly } from '../../platform/src/api'
 import { isHousekeeping } from '@orden/markdown/housekeeping'
 import { isHidden } from './names'
 import type { Source } from './sources'
@@ -37,8 +37,8 @@ const settingsIn = async (vault: readonly Source[], name: string): Promise<unkno
   vault
     .find((one) => one.path === `.obsidian/${name}`)
     ?.text()
-    .then((words) => JSON.parse(words) as unknown)
-    .catch(() => null)
+    .then((words) => parsed(words))
+    .catch(quietly)
 export function linksFromAppJson(said: unknown): LinkFormat {
   const app = said !== null && typeof said === 'object' ? (said as Record<string, unknown>) : {}
   return linkFormatOf(app.useMarkdownLinks, app.newLinkFormat)

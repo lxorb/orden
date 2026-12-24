@@ -14,8 +14,8 @@ export async function isEmpty(root: string): Promise<boolean> {
   const options = { papers: true, every: true, showHidden: true }
   const bare = ({ path, is_dir, unlisted, children }: Entry): boolean =>
     within(root, path) === VAULT_MARK || (is_dir && !unlisted && children.every(bare))
-  const tree = await invoke<Entry>('read_tree', { root, options }).catch(() => null)
-  return tree !== null && bare(tree)
+  const tree = await invoke<Entry>('read_tree', { root, options }).catch(quietly)
+  return tree !== undefined && bare(tree)
 }
 export async function takenBack(mine: Imported, under: string): Promise<void> {
   const folders = new Set<string>()

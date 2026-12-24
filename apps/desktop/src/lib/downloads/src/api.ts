@@ -1,5 +1,5 @@
 import { pressLoaded } from '@orden/contracts'
-import { handOutDownloads, handsOut, isDesktop } from '../../platform/src/api'
+import { handOutDownloads, handsOut, isDesktop, quietly } from '../../platform/src/api'
 
 export interface Press {
   target: Element | null
@@ -34,10 +34,7 @@ export interface Origin {
 export function downloadStarted(name: string, from: Origin = {}): void {
   if (typeof document === 'undefined') return
   const press = last
-  void import('./flight').then(
-    (one) => one.started(name, from, press),
-    () => undefined,
-  )
+  void import('./flight').then((one) => one.started(name, from, press), quietly)
 }
 export const savesHere = (): boolean => isDesktop && !handsOut()
 export const giveOut = (

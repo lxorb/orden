@@ -1,4 +1,4 @@
-import { invoke, isDesktop } from '../../platform/src/api'
+import { invoke, isDesktop, quietly } from '../../platform/src/api'
 import { bytesFrom, lazily, type Source } from './sources'
 
 export interface Vault {
@@ -12,11 +12,7 @@ interface VaultFile {
 }
 export async function vaults(): Promise<Vault[]> {
   if (!isDesktop) return []
-  try {
-    return await invoke<Vault[]>('obsidian_vaults')
-  } catch {
-    return []
-  }
+  return (await invoke<Vault[]>('obsidian_vaults').catch(quietly)) ?? []
 }
 export async function vaultSources(vault: Vault): Promise<Source[]> {
   const files = await invoke<VaultFile[]>('obsidian_vault_files', { vault: vault.path })

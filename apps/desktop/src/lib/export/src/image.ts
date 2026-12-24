@@ -1,5 +1,6 @@
 import { escapeAll } from '@orden/markdown/html'
 import { wellFormed, written } from './xhtml'
+import { quietly } from '../../platform/src/api'
 
 export interface ImageOptions {
   mime: string
@@ -46,7 +47,7 @@ function svgUrl(svg: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 }
 async function decoded(picture: HTMLImageElement): Promise<void> {
-  await picture.decode().catch(() => undefined)
+  await picture.decode().catch(quietly)
 }
 async function measured(html: string, width: number): Promise<Size> {
   const frame = document.createElement('iframe')
@@ -60,7 +61,7 @@ async function measured(html: string, width: number): Promise<Size> {
     })
     const inside = frame.contentDocument
     if (!inside) throw new Error('The note could not be laid out, so it cannot be pictured.')
-    await inside.fonts.ready.catch(() => undefined)
+    await inside.fonts.ready
     await Promise.all([...inside.images].map(decoded))
     const { scrollHeight, scrollWidth } = inside.documentElement
     return {

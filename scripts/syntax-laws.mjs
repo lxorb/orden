@@ -1,4 +1,6 @@
 const DESKTOP = 'apps/desktop/src/**/*.{ts,svelte}'
+const LIB = 'apps/desktop/src/lib'
+export const HEARD = [`${LIB}/{downloads,export,files-out,import}/src/**/*.{ts,svelte}`]
 const TESTS = ['**/*.test.ts', '**/test/**/*.ts']
 const TEST = ['', '.object', '.callee.object', '.callee.object.object', '.callee.object.callee.object']
   .map((path) => `[callee${path}.name=/^(test|it)$/]`)
@@ -26,6 +28,20 @@ const LAWS = {
         'view.dispatch({ changes: [] })',
       "CallExpression[callee.property.name='dispatch'] > CallExpression[callee.property.name='replaceSelection']":
         "view.dispatch(view.state.replaceSelection('a'))",
+    },
+  },
+  swallowed: {
+    files: HEARD,
+    ignores: TESTS,
+    message:
+      'A failure goes to the one who asked or to quietly(), which logs it: name the error and use it. What only reads words that are already here is asked with tried(), and "not readable" is its answer.',
+    broken: {
+      'CatchClause[param=null]': 'try { go() } catch { stay() }',
+      'CatchClause[param.name=/^_/]': 'try { go() } catch (_error) { stay() }',
+      "CallExpression[callee.property.name='catch'] > :function[params.length=0]": 'going.catch(() => null)',
+      "CallExpression[callee.property.name='catch'] > :function > Identifier.params[name=/^_/]":
+        'going.catch((_error) => null)',
+      "CallExpression[callee.property.name='then'][arguments.1.params.length=0]": 'going.then(landed, () => null)',
     },
   },
   'account-token': {

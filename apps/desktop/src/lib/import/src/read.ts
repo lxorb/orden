@@ -1,12 +1,11 @@
 import type { FormatId, ImportPlan } from './plan'
 import type { Source } from './sources'
 import { isHousekeeping } from '@orden/markdown/housekeeping'
-import { asRecord, isRecord, nameOf } from '../../platform/src/api'
+import { asRecord, isRecord, nameOf, parsed } from '../../platform/src/api'
 import { isNoteFile } from './folder'
 import { hasNotionId, isHidden, looksLikePapers } from './names'
 import { atVaultTop, lostInVault } from './obsidian'
 import { ownSources } from './own'
-import { parsedJson } from './said'
 import type { Rows } from './table'
 
 const PEEK = 20
@@ -73,7 +72,7 @@ async function anySays(sources: readonly Source[], where: RegExp, what: (text: s
 }
 async function jsonKind(sources: readonly Source[]): Promise<FormatId | null> {
   for (const one of sources.filter(({ path }) => /\.json$/i.test(path)).slice(0, PEEK)) {
-    const said = parsedJson(await one.text())
+    const said = parsed(await one.text())
     const page = asRecord(Array.isArray(said) ? said.find(isRecord) : null)
     if ('title' in page && 'children' in page) return 'roam'
     const note = asRecord(said)

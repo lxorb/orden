@@ -1,12 +1,12 @@
 import { wikilinkCannotName } from '@orden/markdown/links'
-import { asRecord, folderOf, isRecord, nameOf, relativePath } from '../../platform/src/api'
+import { asRecord, folderOf, isRecord, nameOf, parsed, relativePath } from '../../platform/src/api'
 import { convertTags, outsideCode } from './convert'
 import { archivedLine, binnedLine, lostLine } from './counted'
 import { dayOf, type Meta } from './meta'
 import { joined } from './names'
 import { readPlain } from './plain'
 import type { ImportPlan } from './plan'
-import { parsedJson, text } from './said'
+import { text } from './said'
 import type { Source } from './sources'
 import { linkPath } from './words'
 
@@ -112,7 +112,7 @@ async function bundleInfos(sources: readonly Source[]): Promise<Map<string, Info
   for (const source of sources) {
     const bundle = /^(.*\.textbundle)\/info\.json$/i.exec(source.path)?.[1]
     if (bundle === undefined) continue
-    const bear = asRecord(parsedJson(await source.text()))['net.shinyfrog.bear']
+    const bear = asRecord(parsed(await source.text()))['net.shinyfrog.bear']
     if (!isRecord(bear)) continue
     infos.set(bundle, {
       id: text(bear.uniqueIdentifier),

@@ -3,6 +3,7 @@ import { endingOf } from '@orden/markdown/edits'
 import { plainWords } from '@orden/markdown/escapes'
 import { frontMatterBlock, frontMatterKeys, type FrontMatterRow, writeFrontMatter } from '@orden/markdown/front-matter'
 import { TAG_NAME } from '@orden/markdown/tags'
+import { tried } from '../../platform/src/api'
 
 export interface Meta {
   date?: string | null
@@ -147,7 +148,7 @@ function dayFrom(year: number, month: number, day: number): string | null {
   return isoOf(year, month, day)
 }
 export function wallClock(moment: Date | number, zone?: string): { day: string; time: string } | null {
-  try {
+  return tried(() => {
     const parts = Object.fromEntries(
       new Intl.DateTimeFormat('en-CA', {
         ...(zone ? { timeZone: zone } : {}),
@@ -165,7 +166,5 @@ export function wallClock(moment: Date | number, zone?: string): { day: string; 
       day: `${parts.year}-${parts.month}-${parts.day}`,
       time: `${parts.hour}:${parts.minute}`,
     }
-  } catch {
-    return null
-  }
+  })
 }
