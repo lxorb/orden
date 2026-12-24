@@ -9,6 +9,8 @@ import {
   log,
   isNumber,
   isRecord,
+  recorded,
+  storage,
   wordsHash,
 } from '../../platform/src/api'
 import { leftLately, ownSlot, slotLock, slotOf, UNLOCKED } from './slot'
@@ -81,7 +83,7 @@ export async function takeSessionsLeft(
     const slot = slotOf(key)
     if (slot === null || living.has(slot)) continue
     if (!telling && (mine !== 0 || slot < UNLOCKED)) continue
-    if (leftLately(slot, localStorage, now)) {
+    if (leftLately(slot, storage, now)) {
       waiting = true
       continue
     }
@@ -94,7 +96,7 @@ export async function takeSessionsLeft(
       if (coming.length) await take(coming)
       if (slot !== 0) forget(key)
       else if (!drafts.length || (isRecord(rest) && !amend(key, () => rest))) return
-      await taken()
+      await taken(await recorded())
     }
     if (telling) await ifFree(telling, slotLock(slot), () => (working = work()))
     else working = work()

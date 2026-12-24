@@ -1,5 +1,15 @@
 import { ANSWERS_WITHIN, asked, heldDatabase, type Steps } from '../../held-database/src/api'
-import { isNumber, isRecord, isString, amend, log, parsed, storedText, quietly } from '../../platform/src/api'
+import {
+  isNumber,
+  isRecord,
+  isString,
+  amend,
+  log,
+  parsed,
+  type Recorded,
+  storedText,
+  quietly,
+} from '../../platform/src/api'
 import { isTabKind, TAB_KINDS } from '../../tab-kinds/src/api'
 import type { Draft } from './session'
 import { FIRST_SESSION, isSession, type SessionKey, sessionKeys, sessionOf, slotOf } from './slot'
@@ -269,7 +279,7 @@ export async function ownSession(key: string): Promise<unknown> {
 interface Left {
   session: unknown
   lost: readonly Words[]
-  taken: () => Promise<void>
+  taken: (told: Recorded) => Promise<void>
 }
 export async function leftSession(key: string): Promise<Left> {
   const session = named(key)

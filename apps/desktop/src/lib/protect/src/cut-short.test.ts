@@ -138,7 +138,7 @@ test.each(cases.flatMap(([name, ...rest]) => [false, true].map((refuses) => [nam
   },
 )
 test('a note whose place was taken meanwhile keeps its lock and its versions at the name it gets, wherever that is cut short once the delete is recorded', async () => {
-  const RECORDED = 3
+  const RECORDED = 5
   let at = RECORDED
   while (!(await cut(at, false, '/s/Diary.md', { 'Diary.md': 'password' }, ['/s/Diary.md'], '/s/Diary.md'))) at++
   expect(at).toBeGreaterThan(5)

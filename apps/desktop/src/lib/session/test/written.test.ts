@@ -76,6 +76,8 @@ const refusing = () =>
   vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
     throw new DOMException('full', 'QuotaExceededError')
   })
+const refusedOf = (broken: ReturnType<typeof refusing>) =>
+  broken.mock.contexts.filter((store) => (store as IDBObjectStore).transaction.db.name === 'orden-unwritten')
 const transaction = Object.getOwnPropertyDescriptor(IDBDatabase.prototype, 'transaction')!
   .value as IDBDatabase['transaction']
 const silent = () =>
@@ -339,9 +341,9 @@ describe('a store that will not take them', () => {
     await writeApart(KEY, session([draft('was', 'OLD', { path: null })]))
     const broken = refusing()
     await writeSession(KEY, session([draft('was', 'EDITED', { path: null })]))
-    await vi.waitFor(() => expect(broken).toHaveBeenCalledTimes(1))
+    await vi.waitFor(() => expect(refusedOf(broken)).toHaveLength(1))
     await writeSession(KEY, session([draft('now', 'EDITED', { path: null })]))
-    await vi.waitFor(() => expect(broken).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(refusedOf(broken)).toHaveLength(2))
     broken.mockRestore()
     await startAgain()
     expect([...(await wordsBack()), ...(await takenAsDrafts())].map((one) => one.doc)).toEqual(['EDITED'])
@@ -352,9 +354,9 @@ describe('a store that will not take them', () => {
     const full = vi.spyOn(localStorage, 'setItem').mockImplementation(() => {
       throw new DOMException('full', 'QuotaExceededError')
     })
-    full.mockImplementationOnce(put)
+    full.mockImplementationOnce(put).mockImplementationOnce(put)
     await writeSession(KEY, session([]))
-    await vi.waitFor(() => expect(full).toHaveBeenCalledTimes(2))
+    await vi.waitFor(() => expect(full).toHaveBeenCalledTimes(3))
     expect(await writeSession(KEY, session([draft('a', 'WORDS', { path: null })]))).toBe(true)
     full.mockRestore()
     await startAgain()

@@ -1,4 +1,14 @@
-import { invoke, isDesktop, isNative, isString, quietly, thisApp, waited } from '../../platform/src/api'
+import {
+  inTime,
+  invoke,
+  isDesktop,
+  isNative,
+  isString,
+  quietly,
+  recorded,
+  thisApp,
+  waited,
+} from '../../platform/src/api'
 import { GIVE_UP, settleUp, wordsKept, writeOwed, written } from '../../parting/src/api'
 
 export const SOURCE_URL = 'https://github.com/lxorb/orden'
@@ -32,6 +42,7 @@ export async function settled(): Promise<void> {
   await Promise.race([written(), waited(GIVE_UP)])
   writeOwed()
   await wordsKept()
+  await inTime(recorded(), GIVE_UP).catch(quietly)
 }
 export async function restart() {
   await settled()

@@ -13,6 +13,8 @@ import {
   keepVersion,
   look,
   readText,
+  type Recorded,
+  recorded,
   removeTaking,
   wordsHash,
 } from '../../platform/src/api'
@@ -46,17 +48,20 @@ async function merging(ws: Composes, from: string, into: string): Promise<void> 
   const coming = (await links.rebased(fromContent, from, into)) ?? fromContent
   const [{ merged }, { putWordsBack, undoOf }] = await Promise.all([carving(), import('./undoing')])
   const half = { from, was: wordsHash(fromContent), to: into, says: '', cut: null, links: null }
-  const wrote = await changeText(
-    ws,
-    into,
-    (now) => {
-      const both = merged(now, coming)
-      half.says = saidBesideLinks(both)
-      noted(half)
-      return both
-    },
-    { keep: true },
-  ).catch(unwritten)
+  noted({ ...half, says: saidBesideLinks(merged(intoContent, coming)) })
+  const intoNote = (_told: Recorded) =>
+    changeText(
+      ws,
+      into,
+      (now) => {
+        const both = merged(now, coming)
+        half.says = saidBesideLinks(both)
+        noted(half)
+        return both
+      },
+      { keep: true },
+    ).catch(unwritten)
+  const wrote = await intoNote(await recorded())
   const relinks: Rewrote[] = []
   const stop = async (why: string) => {
     const step = undoOf([{ path: into, ...wrote }, ...relinks])
@@ -123,7 +128,8 @@ async function carvingFrom(ws: Composes, path: string, before: string, cut: Cut,
     links: null,
   }
   noted(half)
-  const created = await asked(() => writeNewNote(half.to, carved.taken))
+  const newNote = (_told: Recorded) => asked(() => writeNewNote(half.to, carved.taken))
+  const created = await newNote(await recorded())
   if (created === null) return
   noted({ ...half, to: created })
   keptLike(ws, path, created)

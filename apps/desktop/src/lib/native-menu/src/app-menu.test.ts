@@ -6,7 +6,7 @@ vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x6
 registerCommandRows('export', async () => (await import('../../export/src/api')).exportCommands)
 await commandRowsLoaded()
 const { appMenu } = await import('./app-menu')
-const { ISSUES_URL, RELEASES_URL, SOURCE_URL } = await import('../../updates/src/links')
+const { ISSUES_URL, RELEASES_URL, SOURCE_URL } = await import('../../updates/src/updater')
 const { updates } = await import('../../updates/src/api')
 const { isSubmenu, walkableRows } = await import('../../ui-kit/src/api')
 const { appCommands } = await import('../../commands/src/api')

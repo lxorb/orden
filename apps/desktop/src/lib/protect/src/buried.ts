@@ -10,6 +10,8 @@ import {
   onDisk,
   readDisk,
   readEach,
+  recorded,
+  type Recorded,
   recordOf,
   relativeTo,
   samePath,
@@ -25,6 +27,7 @@ import { LOCKED_VERSIONS } from '../../held-database/src/api'
 import { inSpace, protectedMap, SPACE, type Way, type Ways } from './ways'
 
 const MOST_BURIED = 1000
+export const NO_LOCK_WAITS = 'no lock waits'
 function waysIn(saved: unknown): Ways | null {
   const ways = protectedMap(saved)
   return Object.keys(ways).length ? ways : null
@@ -69,9 +72,10 @@ function folderIn(name: string, root: string): string | null {
 }
 const pathOf = (root: string, at: string) => (at ? insideSpace(root, at) : root)
 let last = Promise.resolve(true)
+const rehomed = (_told: Recorded, from: string, to: string) => invoke('rehome_snapshots', { from, to })
 function rehome(from: string, to: string): Promise<boolean> {
   last = last
-    .then(() => invoke('rehome_snapshots', { from, to }))
+    .then(async () => rehomed(await recorded(), from, to))
     .then(
       () => true,
       () => false,
@@ -209,29 +213,29 @@ export async function returning(
   from: string,
   path: string,
   kind: 'file' | 'folder',
-  land: (to: string) => Promise<string | null>,
+  land: (to: string, told: Recorded | typeof NO_LOCK_WAITS) => Promise<string | null>,
   locks: Locks,
 ): Promise<string | null> {
   const space = samePath(path, from)
   const was = space ? SPACE : relativeTo(from, path)
-  if (!waits(back, from, was)) return land(path)
+  if (!waits(back, from, was)) return land(path, NO_LOCK_WAITS)
   return oneWindow(async () => {
     const trash = await inTrash()
     const tried = crossings.now[back]
-    if (tried && !trash) return land(path)
+    if (tried && !trash) return land(path, NO_LOCK_WAITS)
     if (tried) await finish(back, tried, trash, locks)
     const away = trash?.includes(back) === false
     const to = await landsAt(path, kind)
     const [root, at] = space ? [to, SPACE] : [from, relativeTo(from, to)]
     const one = comingBack(back, root, at, was, false)
-    if (!one) return land(path)
+    if (!one) return land(path, NO_LOCK_WAITS)
     const held = locks.held(root)
     const ways = Object.fromEntries(Object.entries(one.ways).filter(([key]) => !(key in held)))
     if (!away) noted(back, { ...one, ways, unless: back })
     locks.lay(root, ways)
     let place: string | null
     try {
-      place = await land(to)
+      place = await land(to, await recorded())
     } catch (error) {
       if (away && !(error instanceof Unanswered)) locks.lift(root, (key) => key in ways)
       throw error
