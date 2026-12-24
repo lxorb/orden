@@ -29,10 +29,12 @@ export const IN_A_PAGE = 'data-keyboard-in-page'
 export { POINTING }
 export function trap(node: HTMLElement, holds = true) {
   if (!holds) return { destroy: () => undefined }
-  const from = document.documentElement.hasAttribute(IN_A_PAGE) ? null : document.activeElement
-  const around: HTMLElement[] = []
-  for (let at = from?.parentElement; at; at = at.parentElement) around.push(at)
+  let from: Element | null = null
+  let around: HTMLElement[] = []
   function take() {
+    from = document.documentElement.hasAttribute(IN_A_PAGE) ? null : document.activeElement
+    around = []
+    for (let at = from?.parentElement; at; at = at.parentElement) around.push(at)
     if (node.contains(document.activeElement)) return
     const first = lands(node) ?? within(node)[0]
     if (first) first.focus()
