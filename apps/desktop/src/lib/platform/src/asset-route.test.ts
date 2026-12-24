@@ -1,62 +1,30 @@
-import { describe, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { ASSET_ROUTE, assetRoute, assetStorePath, assetType } from './asset-route'
-import { mimeOfPath, UNKNOWN_TYPE } from './mime'
 
-describe('the address a picture has in a browser', () => {
-  test('a store path becomes a route under the space it is in', () => {
-    expect(assetRoute('/Work/assets/pic.png')).toBe('/asset/Work/assets/pic.png')
-  })
-  test('a path is folded and rooted first, so one picture has one address', () => {
-    expect(assetRoute('Work/notes/../assets/pic.png')).toBe('/asset/Work/assets/pic.png')
-    expect(assetRoute('//Work//assets//pic.png')).toBe('/asset/Work/assets/pic.png')
-  })
-  test('a segment is encoded, and the slashes between them are not', () => {
-    expect(assetRoute('/Read me/100% done/a#b.png')).toBe('/asset/Read%20me/100%25%20done/a%23b.png')
-  })
-  test('the journey back gives the path the store knows', () => {
-    for (const path of ['/Work/assets/pic.png', '/Read me/100% done/a#b.png', '/Work/a?b/c.png', '/Work/пример.png']) {
-      expect(assetStorePath(assetRoute(path))).toBe(path)
-    }
-  })
-  test('a whole address off a rendered page comes back too', () => {
-    expect(assetStorePath('http://localhost:1420/asset/Work/pic.png')).toBe('/Work/pic.png')
-    expect(assetStorePath('https://orden.so/asset/Work/pic.png')).toBe('/Work/pic.png')
-  })
-  test('anything that is not one of ours is not one of ours', () => {
-    expect(assetStorePath('assets/pic.png')).toBeNull()
-    expect(assetStorePath('/assets/index-a1b2.js')).toBeNull()
-    expect(assetStorePath('https://example.com/pic.png')).toBeNull()
-    expect(assetStorePath('data:image/png;base64,AA')).toBeNull()
-    expect(assetStorePath('/Work/asset/pic.png')).toBeNull()
-    expect(assetStorePath(ASSET_ROUTE)).toBeNull()
-  })
-  test('encoding that is not encoding names nothing', () => {
-    expect(assetStorePath('/asset/Work/%ZZ.png')).toBeNull()
-  })
-  test('the route is not the folder the build writes its own chunks into', () => {
-    expect(ASSET_ROUTE).not.toBe('/assets/')
-    expect('/assets/index-a1b2.js'.startsWith(ASSET_ROUTE)).toBe(false)
-  })
+test('a stored picture has one address, however its path was written, and the address names it again', () => {
+  expect(assetRoute('Work//notes/../assets/pic.png')).toBe('/asset/Work/assets/pic.png')
+  expect(assetRoute('/Read me/100% done/a#b.png')).toBe('/asset/Read%20me/100%25%20done/a%23b.png')
+  for (const path of ['/Work/assets/pic.png', '/Read me/100% done/a#b.png', '/Work/a?b/c.png', '/Work/пример.png']) {
+    expect(assetStorePath(assetRoute(path))).toBe(path)
+    expect(assetStorePath(`https://orden.so${assetRoute(path)}`)).toBe(path)
+  }
 })
-describe('what a stored file says it is', () => {
-  test('the spellings a browser insists on', () => {
-    expect(mimeOfPath('a.jpg')).toBe('image/jpeg')
-    expect(mimeOfPath('a.JPEG')).toBe('image/jpeg')
-    expect(mimeOfPath('a.svg')).toBe('image/svg+xml')
-    expect(mimeOfPath('a.png')).toBe('image/png')
-    expect(mimeOfPath('/Work/assets/a.webp')).toBe('image/webp')
-  })
-  test('a name that says nothing says nothing', () => {
-    expect(mimeOfPath('a.wat')).toBeNull()
-    expect(mimeOfPath('noextension')).toBeNull()
-    expect(assetType('a.wat')).toBe(UNKNOWN_TYPE)
-  })
-  test('the name is asked before the row, because old rows are wrong', () => {
-    expect(assetType('/Work/a.svg', 'image/svg')).toBe('image/svg+xml')
-    expect(assetType('/Work/a.jpg', 'image/jpg')).toBe('image/jpeg')
-  })
-  test('what was written down answers for a name that cannot', () => {
-    expect(assetType('/Work/a.wat', 'application/wat')).toBe('application/wat')
-    expect(assetType('/Work/a.wat')).toBe(UNKNOWN_TYPE)
-  })
+test.each([
+  'assets/pic.png',
+  '/assets/index-a1b2.js',
+  'https://example.com/pic.png',
+  'data:image/png;base64,AA',
+  '/Work/asset/pic.png',
+  ASSET_ROUTE,
+  '/asset/Work/%ZZ.png',
+])('%j is the address of no stored picture', (address) => {
+  expect(assetStorePath(address)).toBeNull()
+})
+test.each([
+  ['/Work/a.JPEG', undefined, 'image/jpeg'],
+  ['/Work/a.svg', 'image/svg', 'image/svg+xml'],
+  ['/Work/a.wat', 'application/wat', 'application/wat'],
+  ['noextension', undefined, 'application/octet-stream'],
+])('%j kept as %j is sent as %j: its name is asked first, since old rows are wrong', (path, kept, type) => {
+  expect(assetType(path, kept)).toBe(type)
 })

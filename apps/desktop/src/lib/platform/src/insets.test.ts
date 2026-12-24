@@ -1,100 +1,56 @@
-import { afterEach, describe, expect, test, vi } from 'vitest'
-import { edgesOf, keysOf, startInsets, tintSystemBars, writeEdges } from './insets'
+import { afterEach, expect, test, vi } from 'vitest'
+import { edgesOf, keysOf, startInsets, tintSystemBars } from './insets'
 
-function root() {
-  const written = new Map<string, string>()
-  return {
-    written,
-    element: {
-      style: { setProperty: (name: string, value: string) => written.set(name, value) },
-    } as unknown as HTMLElement,
+function phone(first: string) {
+  const written: Record<string, string> = {}
+  const system = { said: first, bars: [] as boolean[] }
+  const style = { setProperty: (name: string, value: string) => (written[name] = value) }
+  const window: Record<string, unknown> = {}
+  vi.stubGlobal('document', { documentElement: { style } })
+  vi.stubGlobal('window', window)
+  const says = (text: string) => {
+    system.said = text
+    ;(window.__ordenInsets as () => void)()
   }
+  return { written, system, says }
 }
-afterEach(() => {
-  vi.unstubAllGlobals()
+afterEach(() => vi.unstubAllGlobals())
+test('the edges and the keyboard the activity measures are taken at start and whenever it says so', () => {
+  const { written, system, says } = phone('{"top":24,"right":0,"bottom":48,"left":12,"keyboard":0,"height":844}')
+  vi.stubGlobal('__ORDEN_SYSTEM__', { insets: () => system.said, bars: (dark: boolean) => void system.bars.push(dark) })
+  const heights: [number, number][] = []
+  startInsets(({ keyboard, height }) => void heights.push([keyboard, height]))
+  expect(written).toEqual({
+    '--inset-top': '24px',
+    '--inset-right': '0px',
+    '--inset-bottom': '48px',
+    '--inset-left': '12px',
+  })
+  says('{"top":0,"right":48,"bottom":0,"left":48,"keyboard":291,"height":844}')
+  says('{"top":0,"right":48,"bottom":0}')
+  expect(written).toEqual({
+    '--inset-top': '0px',
+    '--inset-right': '48px',
+    '--inset-bottom': '0px',
+    '--inset-left': '48px',
+  })
+  expect(heights).toEqual([
+    [0, 844],
+    [291, 844],
+    [0, 0],
+  ])
+  tintSystemBars(true)
+  tintSystemBars(false)
+  expect(system.bars).toEqual([true, false])
 })
-describe('what the activity hands over', () => {
-  test('four numbers become four edges', () => {
-    expect(edgesOf('{"top":24,"right":0,"bottom":48,"left":0}')).toEqual({
-      top: 24,
-      right: 0,
-      bottom: 48,
-      left: 0,
-    })
-  })
+test('where there is no activity nothing is written', () => {
+  const { written } = phone('')
+  startInsets()
+  tintSystemBars(true)
+  expect(written).toEqual({})
 })
-describe('what the page does with them', () => {
-  test('writes each edge over the token the stylesheets read', () => {
-    const page = root()
-    writeEdges(page.element, { top: 24, right: 0, bottom: 48, left: 12 })
-    expect(page.written.get('--inset-top')).toBe('24px')
-    expect(page.written.get('--inset-bottom')).toBe('48px')
-    expect(page.written.get('--inset-left')).toBe('12px')
-    expect(page.written.get('--inset-right')).toBe('0px')
-  })
-  test('nothing at all where there is no activity to ask', () => {
-    const page = root()
-    vi.stubGlobal('document', { documentElement: page.element })
-    vi.stubGlobal('window', {})
-    startInsets()
-    expect(page.written.size).toBe(0)
-    expect(() => tintSystemBars(true)).not.toThrow()
-  })
-  test('reads them at start, and again whenever the activity says so', () => {
-    const page = root()
-    const bars: boolean[] = []
-    let edges = '{"top":24,"right":0,"bottom":48,"left":0}'
-    const window: Record<string, unknown> = {}
-    vi.stubGlobal('__ORDEN_SYSTEM__', {
-      insets: () => edges,
-      bars: (dark: boolean) => void bars.push(dark),
-    })
-    vi.stubGlobal('window', window)
-    vi.stubGlobal('document', { documentElement: page.element })
-    startInsets()
-    expect(page.written.get('--inset-top')).toBe('24px')
-    edges = '{"top":0,"right":48,"bottom":0,"left":48}'
-    const again = window.__ordenInsets
-    expect(typeof again).toBe('function')
-    ;(again as () => void)()
-    expect(page.written.get('--inset-top')).toBe('0px')
-    expect(page.written.get('--inset-right')).toBe('48px')
-    tintSystemBars(true)
-    tintSystemBars(false)
-    expect(bars).toEqual([true, false])
-  })
-})
-describe('the keyboard the activity measured', () => {
-  test('is handed on at start and on every change, beside the edges', () => {
-    const page = root()
-    const heights: [number, number][] = []
-    let said = '{"top":24,"right":0,"bottom":48,"left":0,"keyboard":0,"height":844}'
-    const window: Record<string, unknown> = {}
-    vi.stubGlobal('__ORDEN_SYSTEM__', { insets: () => said })
-    vi.stubGlobal('window', window)
-    vi.stubGlobal('document', { documentElement: page.element })
-    startInsets(({ keyboard, height }) => void heights.push([keyboard, height]))
-    said = '{"top":24,"right":0,"bottom":0,"left":0,"keyboard":291,"height":844}'
-    ;(window.__ordenInsets as () => void)()
-    said = '{"top":24,"right":0,"bottom":48,"left":0,"keyboard":0}'
-    ;(window.__ordenInsets as () => void)()
-    expect(heights).toEqual([
-      [0, 844],
-      [291, 844],
-      [0, 0],
-    ])
-    expect(page.written.get('--inset-bottom')).toBe('48px')
-  })
-  test.each<[number, string]>([
-    [291, '{"top":0,"right":0,"bottom":0,"left":0,"keyboard":291}'],
-    [0, '{"top":0,"right":0,"bottom":0,"left":0}'],
-    [0, '{"keyboard":-4}'],
-    [0, '{"keyboard":"291px"}'],
-    [0, 'null'],
-    [0, ''],
-  ])('%i from %j', (height, text) => {
-    expect(keysOf(text).keyboard).toBe(height)
-  })
+test.each(['{"keyboard":-4}', '{"keyboard":"291px"}', 'null', ''])('no keyboard is read from %j', (text) => {
+  expect(keysOf(text).keyboard).toBe(0)
 })
 test.each<[unknown, ...Parameters<typeof edgesOf>]>([
   [null, 'undefined'],

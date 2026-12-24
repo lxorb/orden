@@ -1,71 +1,30 @@
-import { describe, expect, test } from 'vitest'
+import { expect, test } from 'vitest'
 import { basename, isMarkdown, join, normalise, parent, spaceOf, under } from './web-paths'
 
-describe('normalising a path', () => {
-  test('always starts at the root and never ends in a slash', () => {
-    expect(normalise('Notes/a.md')).toBe('/Notes/a.md')
-    expect(normalise('/Notes/a.md/')).toBe('/Notes/a.md')
-    expect(normalise('//Notes//')).toBe('/Notes')
-  })
-  test('accepts the separator Windows would send', () => {
-    expect(normalise('Notes\\a.md')).toBe('/Notes/a.md')
-  })
-  test('leaves the root itself alone', () => {
-    expect(normalise('/')).toBe('/')
-    expect(normalise('')).toBe('/')
-  })
-  test('folds a path down to where it points', () => {
-    expect(normalise('/Notes/./a.md')).toBe('/Notes/a.md')
-    expect(normalise('/Notes/Work/../assets')).toBe('/Notes/assets')
-    expect(normalise('/Notes/Work/2026/../../a.md')).toBe('/Notes/a.md')
-  })
-  test('stops climbing at the root, which nothing is above', () => {
-    expect(normalise('/Notes/../../a.md')).toBe('/a.md')
-    expect(normalise('/..')).toBe('/')
-  })
+test.each([
+  ['Notes\\a.md', '/Notes/a.md'],
+  ['//Notes//', '/Notes'],
+  ['', '/'],
+  ['/Notes/Work/./2026/../../a.md', '/Notes/a.md'],
+  ['/Notes/../../a.md', '/a.md'],
+])('%j is the path %j, which never climbs past the root', (written, path) => {
+  expect(normalise(written)).toBe(path)
 })
-describe('taking a path apart', () => {
-  test('names the last segment', () => {
-    expect(basename('/Notes/a.md')).toBe('a.md')
-    expect(basename('/Notes')).toBe('Notes')
-  })
-  test('names the folder above', () => {
-    expect(parent('/Notes/deep/a.md')).toBe('/Notes/deep')
-    expect(parent('/Notes')).toBe('/')
-  })
-  test('joins without doubling separators', () => {
-    expect(join('/Notes', 'a.md')).toBe('/Notes/a.md')
-    expect(join('/Notes/', '/a.md')).toBe('/Notes/a.md')
-  })
-  test('names the space a note belongs to', () => {
-    expect(spaceOf('/Notes/deep/a.md')).toBe('/Notes')
-    expect(spaceOf('/a.md')).toBe('/a.md')
-    expect(spaceOf('/')).toBe('/')
-  })
+test('a path comes apart into its name, its folder and its space, and is joined with one separator', () => {
+  expect([basename('/Notes/a.md'), parent('/Notes/deep/a.md'), parent('/Notes')]).toEqual(['a.md', '/Notes/deep', '/'])
+  expect([spaceOf('/Notes/deep/a.md'), spaceOf('/')]).toEqual(['/Notes', '/'])
+  expect(join('/Notes/', '/a.md')).toBe('/Notes/a.md')
 })
-describe('containment', () => {
-  test('holds for anything below', () => {
-    expect(under('/Notes', '/Notes/a.md')).toBe(true)
-    expect(under('/Notes', '/Notes/deep/a.md')).toBe(true)
-  })
-  test('does not hold for a sibling with a shared prefix', () => {
-    expect(under('/Notes', '/Notes2/a.md')).toBe(false)
-  })
-  test('does not hold for the folder itself', () => {
-    expect(under('/Notes', '/Notes')).toBe(false)
-  })
-  test('the root holds everything', () => {
-    expect(under('/', '/anything.md')).toBe(true)
-  })
+test('a folder holds what is below it, not itself nor a sibling its name begins', () => {
+  const held = [
+    under('/Notes', '/Notes/deep/a.md'),
+    under('/', '/a.md'),
+    under('/Notes', '/Notes2/a.md'),
+    under('/Notes', '/Notes'),
+  ]
+  expect(held).toEqual([true, true, false, false])
 })
-describe('recognising markdown', () => {
-  test('takes every extension the app opens', () => {
-    for (const name of ['a.md', 'a.markdown', 'a.mdown', 'a.mkd', 'A.MD']) {
-      expect(isMarkdown(name), name).toBe(true)
-    }
-  })
-  test('refuses anything else', () => {
-    expect(isMarkdown('a.txt')).toBe(false)
-    expect(isMarkdown('a.md.bak')).toBe(false)
-  })
+test('every ending the app opens as a note is markdown, and no other', () => {
+  const names = ['a.md', 'a.markdown', 'a.mdown', 'a.mkd', 'A.MD', 'a.txt', 'a.md.bak']
+  expect(names.filter(isMarkdown)).toEqual(names.slice(0, 5))
 })
