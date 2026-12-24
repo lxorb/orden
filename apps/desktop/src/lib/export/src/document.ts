@@ -86,7 +86,7 @@ function spansOf(tokens: readonly Token[] | undefined, marks: Marks = {}): Span[
   }
   return out.filter((span) => span.text !== '' || span.picture !== undefined || span.note !== undefined).map(flowed)
 }
-function spansOfToken(token: Token, marks: Marks): Span[] {
+function spansOfToken(token: Token, marks: Marks = {}): Span[] {
   const inner = (extra: Marks = {}) => spansOf((token as Tokens.Generic).tokens, { ...marks, ...extra })
   switch (token.type) {
     case 'strong':
@@ -131,14 +131,6 @@ function spansOfToken(token: Token, marks: Marks): Span[] {
     }
     case 'br':
       return [{ ...marks, text: '\n' }]
-    case 'text':
-    case 'escape':
-    case 'emoji': {
-      const nested = (token as Tokens.Generic).tokens
-      if (nested?.length) return spansOf(nested, marks)
-      const text = String((token as Tokens.Generic).text ?? '')
-      return [{ ...marks, text }]
-    }
     default: {
       const nested = (token as Tokens.Generic).tokens
       if (nested?.length) return spansOf(nested, marks)
@@ -147,6 +139,7 @@ function spansOfToken(token: Token, marks: Marks): Span[] {
     }
   }
 }
+const wordsOf = (spans: readonly Span[]): string => spans.map((span) => span.text).join('')
 const blank = (span: Span): boolean =>
   !span.text.trim() && span.picture === undefined && span.note === undefined && span.maths !== true
 function prose(spans: Span[]): Block[] {
@@ -189,25 +182,15 @@ const alignOf = (value: string | null | undefined): Align =>
   value === 'left' || value === 'center' || value === 'right' ? value : null
 function callout(blocks: Block[]): { label: string | null; blocks: Block[] } {
   const first = blocks[0]
-  if (first?.kind !== 'paragraph') return { label: null, blocks }
-  if (!first.spans.length) return { label: null, blocks }
-  const shown = first.spans.map((span) => span.text).join('')
-  const found = calloutOf(shown)
+  const found = first?.kind === 'paragraph' && calloutOf(wordsOf(first.spans))
   if (!found) return { label: null, blocks }
-  const spans: Span[] = []
   let left = found.taken
-  for (const span of first.spans) {
-    if (left <= 0) {
-      spans.push(span)
-      continue
-    }
-    if (span.text.length <= left) {
-      left -= span.text.length
-      continue
-    }
-    spans.push({ ...span, text: span.text.slice(left) })
-    left = 0
-  }
+  const spans = first.spans.flatMap((span) => {
+    const cut = left
+    left = Math.max(0, left - span.text.length)
+    if (cut === 0) return [span]
+    return cut < span.text.length ? [{ ...span, text: span.text.slice(cut) }] : []
+  })
   const rest = spans.length ? [{ ...first, spans }, ...blocks.slice(1)] : blocks.slice(1)
   return { label: found.title || found.label, blocks: rest }
 }
@@ -234,11 +217,8 @@ function blocksOf(tokens: readonly Token[], notes: Footnote[]): Block[] {
         out.push(...prose(spansOf((token as Tokens.Paragraph).tokens)))
         break
       case 'text': {
-        const spans = spansOf((token as Tokens.Generic).tokens)
-        if (spans.length) out.push(...prose(spans))
-        else if (String((token as Tokens.Generic).text ?? '').trim()) {
-          out.push({ kind: 'paragraph', spans: [{ text: String((token as Tokens.Generic).text) }] })
-        }
+        const spans = spansOf([token])
+        if (!spans.every(blank)) out.push(...prose(spans))
         break
       }
       case 'code': {
@@ -249,20 +229,9 @@ function blocksOf(tokens: readonly Token[], notes: Footnote[]): Block[] {
       case 'blockMath':
         out.push({ kind: 'maths', tex: String(token.text ?? '') })
         break
-      case 'embed': {
-        const link = token.link as Wikilink | undefined
-        if (!link) break
-        const { alt: named, size } = embedWords(link.alias)
-        out.push({
-          kind: 'paragraph',
-          spans: [
-            embedKind(link.target) === 'image'
-              ? { text: named, picture: link.target, ...sizeOf(size) }
-              : { text: shownText(link) },
-          ],
-        })
+      case 'embed':
+        out.push({ kind: 'paragraph', spans: spansOfToken(token) })
         break
-      }
       case 'blockquote': {
         const quote = token as Tokens.Blockquote
         const inside = callout(blocksOf(quote.tokens, notes))
@@ -331,6 +300,9 @@ export function documentOf(source: string, name: string): Doc {
     blocks,
     notes,
   }
+}
+export function titleMissing({ named, title, blocks: [first] }: Doc): boolean {
+  return named && !(first?.kind === 'heading' && wordsOf(first.spans).trim() === title.trim())
 }
 function sizeOf(size: { width: number; height: number | null } | null): Pick<Span, 'width' | 'height'> {
   if (size === null) return {}

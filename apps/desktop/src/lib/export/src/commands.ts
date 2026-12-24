@@ -31,23 +31,19 @@ const noteOut =
     const m = await import('./exporters')
     await m.runExport(id, open, await renderOptions(open, reach), answer)
   }
+const DRAWN = { png: 'Png', svg: 'Svg', pdf: 'Pdf' } as const
+type Drawn = (typeof DRAWN)[keyof typeof DRAWN]
 const drawingOut =
-  (id: ExportId): Way =>
+  (as: Drawn): Way =>
   async (open, answer, reach) => {
-    const picture = await import('../../plane/src/api')
-    const drawing = picture.drawingOf(open, reach)
-    if (id === 'png') await picture.exportCanvasPng(drawing, answer)
-    else if (id === 'svg') await picture.exportCanvasSvg(drawing, answer)
-    else if (id === 'pdf') await picture.exportCanvasPdf(drawing, answer)
+    const plane = await import('../../plane/src/api')
+    await plane[`exportCanvas${as}`](plane.drawingOf(open, reach), answer)
   }
 const pagesOut =
-  (id: ExportId): Way =>
+  (as: Drawn): Way =>
   async (open, answer, reach) => {
     const out = await (await import('../../pages/src/api')).pagesOut()
-    const about = out.pagesOutOf(open, reach)
-    if (id === 'pdf') await out.exportPagesPdf(about, answer)
-    else if (id === 'png') await out.exportPagesPng(about, answer)
-    else if (id === 'svg') await out.exportPagesSvg(about, answer)
+    await out[`exportPages${as}`](out.pagesOutOf(open, reach), answer)
   }
 const copyOut: Way = async ({ path, name }, answer) => {
   if (path === null) return
@@ -63,8 +59,10 @@ const pandocOut =
   }
 function wayOut(id: ExportId, open: OpenTarget): Way | null {
   const kind = kindOf(open)
-  if (kind === 'canvas') return drawingOut(id)
-  if (kind === 'pages') return pagesOut(id)
+  if (kind === 'canvas' || kind === 'pages') {
+    const as = Object.entries(DRAWN).find(([format]) => format === id)?.[1]
+    return as ? (kind === 'canvas' ? drawingOut : pagesOut)(as) : null
+  }
   if (id === 'copy') return copyOut
   return isNoteFormat(id) ? noteOut(id) : null
 }

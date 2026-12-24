@@ -27,7 +27,7 @@ export function mimeOf(src: string, fallback = 'image/png'): string {
   const found = mimeOfPath(src)
   return found?.startsWith('image/') ? found : fallback
 }
-export const suffixFor = (mime: string): string => SUFFIXES[mime] ?? 'png'
+const suffixFor = (mime: string): string => SUFFIXES[mime] ?? 'png'
 const MEDIA_TYPE = /^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*\/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]*$/
 function declaredMime(value: string | null | undefined): string | null {
   const type = value?.split(';')[0]?.trim() ?? ''

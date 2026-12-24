@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { toBase64 } from '../../platform/src/bytes'
-import { isRemote, mimeOf, readPictures, sourcesIn, suffixFor } from './pictures'
+import { isRemote, mimeOf, readPictures, sourcesIn } from './pictures'
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3])
 describe('telling one kind of source from another', () => {
@@ -19,10 +19,6 @@ describe('telling one kind of source from another', () => {
   test('falls back where the name says nothing', () => {
     expect(mimeOf('picture')).toBe('image/png')
     expect(mimeOf('picture', 'image/jpeg')).toBe('image/jpeg')
-  })
-  test('names the extension a type is normally written with', () => {
-    expect(suffixFor('image/jpeg')).toBe('jpg')
-    expect(suffixFor('application/octet-stream')).toBe('png')
   })
 })
 describe('the pictures a page names', () => {

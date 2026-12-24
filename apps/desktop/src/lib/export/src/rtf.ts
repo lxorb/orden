@@ -1,3 +1,4 @@
+import { bytesToHex } from '@noble/hashes/utils.js'
 import type { PaperTwips } from '../../files-out/src/api'
 import type { Align, Block, Doc, Item, Span } from './document'
 import { columnOf, drawnPicture, pictureWords } from './picture-size'
@@ -113,15 +114,7 @@ function footnote(label: string, sheet: Sheet): string {
   return `{\\super\\chftn}{\\footnote\\pard\\plain\\fs20\\chftn\\space\\tab ${words}}`
 }
 const BLIPS: Record<string, string> = { 'image/png': '\\pngblip', 'image/jpeg': '\\jpegblip' }
-const HEX_WIDTH = 120
-function hex(bytes: Uint8Array): string {
-  const digits: string[] = []
-  for (const byte of bytes) digits.push(byte.toString(16).padStart(2, '0'))
-  const all = digits.join('')
-  const lines: string[] = []
-  for (let at = 0; at < all.length; at += HEX_WIDTH) lines.push(all.slice(at, at + HEX_WIDTH))
-  return lines.join('\n')
-}
+const hex = (bytes: Uint8Array): string => bytesToHex(bytes).replace(/.{120}(?=.)/g, '$&\n')
 function pictureRun(span: Span, sheet: Sheet): string {
   const drawn = drawnPicture(span, sheet.pictures, BLIPS, sheet.column)
   if (!drawn) return escaped(pictureWords(span))
@@ -189,12 +182,8 @@ function itemRtf(item: Item, lead: string, sheet: Sheet, frame: Frame): string {
   const own = `${opened(inner, '\\fi-360\\sa60\\f0\\fs22', lead)}${check}`
   return `${own}${runs(item.spans, sheet)}\\par\n${blocksRtf(item.blocks, sheet, inner)}`
 }
-const ALIGNS: Record<'left' | 'center' | 'right', string> = {
-  left: '\\ql',
-  center: '\\qc',
-  right: '\\qr',
-}
-const alignWord = (align: Align | undefined): string => (align == null ? '\\ql' : ALIGNS[align])
+const ALIGNS = { left: '\\ql', center: '\\qc', right: '\\qr' }
+const alignWord = (align: Align | undefined): string => ALIGNS[align ?? 'left']
 function tableRtf(block: Extract<Block, { kind: 'table' }>, sheet: Sheet, frame: Frame): string {
   const rows = block.head.length ? [block.head, ...block.rows] : block.rows
   const columns = rows.reduce((most, row) => Math.max(most, row.length), 1)
