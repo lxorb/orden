@@ -5,7 +5,7 @@ export type Way = 'password' | 'device'
 export type Ways = Record<string, Way>
 export const SPACE = ''
 const MOST_PROTECTED = 2000
-export const isWay = (value: unknown): value is Way => value === 'password' || value === 'device'
+const isWay = (value: unknown): value is Way => value === 'password' || value === 'device'
 export const lockable = (key: string) => insideItsSpace(key.replace(/^[A-Za-z]:/, '_'))
 export const fitted = (key: string) => (key.length > 300 ? key.slice(0, 300).replace(/\/?[^/]*$/, '') : key)
 export const inSpace = (key: string) => key === SPACE || lockable(key)
