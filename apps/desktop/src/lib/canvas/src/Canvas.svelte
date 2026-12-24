@@ -36,7 +36,7 @@
     wheelEase,
     zoomed,
   } from '../../camera/src/api'
-  import { actualSize, canvasMenu, isPdfFile, LEAST_TEXT, place, pull, run, writeText } from './actions'
+  import { actualSize, canvasMenu, isPdfFile, LEAST_TEXT, put, run, writeText } from './actions'
   import {
     coloured,
     joined,
@@ -74,7 +74,7 @@
     puts,
     roomFor,
   } from '../../plane/src/api'
-  import { type Canvas as Plane, type Shape } from '@orden/markdown/canvas'
+  import { type Canvas as Plane, isShape, type Shape } from '@orden/markdown/canvas'
   import { clips, copyPicked, pasteText, typing } from './clip'
   import { cursorFor, type Over } from './cursor'
   import { atRest } from './each-frame'
@@ -231,7 +231,7 @@
   })
   const cardOf = (id: string | null | undefined) => shown.nodes.find((one) => one.id === id)
   const joining = $derived.by(() => {
-    if (!pulling?.fromNode || !isLineShape(pulling.tool as Shape)) return null
+    if (!pulling?.fromNode || !isLineShape(pulling.tool)) return null
     const node = cardOf(hitFor(pulling.to, false).node)
     if (!node || node.id === pulling.fromNode) return null
     const from = cardOf(pulling.fromNode)
@@ -340,18 +340,11 @@
   const band = $derived(gesture?.kind === 'band' ? rectBetween(gesture.from, gesture.to) : null)
   const pullFrom = $derived(joining?.leaves ?? pulling?.from ?? null)
   const pullBox = $derived(pullFrom && pullTo ? rectBetween(pullFrom, pullTo) : null)
-  const PLAIN = new Set(['text', 'words', 'file', 'picture', 'link', 'group', 'rect', 'ellipse'])
-  function pulledPath(tool: string, from: Point, to: Point, box: Box): string {
-    const line = isLineShape(tool as Shape)
-    const points = shapePath({
-      id: 'pulling',
-      type: 'shape',
-      shape: tool as Shape,
-      ...box,
-      ...(line && (to.y - from.y) * (to.x - from.x) < 0 ? { up: true } : {}),
-    })
+  function pulledPath(shape: Shape, from: Point, to: Point, box: Box): string {
+    const up = (to.y - from.y) * (to.x - from.x) < 0
+    const points = shapePath({ id: 'pulling', type: 'shape', shape, ...box, ...(up ? { up } : {}) })
     const d = `M ${points.map((one) => `${Math.round(one.x)} ${Math.round(one.y)}`).join(' L ')}`
-    return line ? d : `${d} Z`
+    return isLineShape(shape) ? d : `${d} Z`
   }
   const HEAD = 11
   const pullHead = $derived.by(() => {
@@ -360,12 +353,7 @@
     const dy = pullTo.y - pullFrom.y
     const away = Math.hypot(dx, dy)
     if (away < 1) return null
-    return {
-      x: pullTo.x,
-      y: pullTo.y,
-      angle: (Math.atan2(dy, dx) * 180) / Math.PI,
-      size: Math.min(HEAD, away / 3),
-    }
+    return { ...pullTo, angle: (Math.atan2(dy, dx) * 180) / Math.PI, size: Math.min(HEAD, away / 3) }
   })
   const pickedLines = $derived(
     linesOf(
@@ -461,12 +449,12 @@
         run.reattach(store, effect.edge, effect.end, effect.to)
         break
       case 'pull':
-        void pull(store, effect.tool, effect.from, effect.to, { colour: tools.colour })
+        void put(store, effect.tool, effect.from, effect.to)
         tools.done()
         break
       case 'place':
         if (effect.tool === 'words') writeText(store, effect.at, pointing.inWindow(effect.at))
-        else void place(store, effect.tool, effect.at, { colour: tools.colour })
+        else void put(store, effect.tool, effect.at)
         tools.done()
         break
       case 'zoom':
@@ -845,7 +833,7 @@
       {/if}
 
       {#if pulling && pullBox && pullTo && pullFrom}
-        {#if PLAIN.has(pulling.tool)}
+        {#if !isShape(pulling.tool) || pulling.tool === 'rect' || pulling.tool === 'ellipse'}
           <div
             class="band pulling"
             class:round={pulling.tool === 'ellipse'}

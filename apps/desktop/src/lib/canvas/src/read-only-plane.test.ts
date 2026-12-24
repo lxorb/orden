@@ -31,7 +31,7 @@ vi.mock('../../pdf/src/api', async (importOriginal) => ({
   pdfjs: () => Promise.reject(new Error('no PDF here')),
 }))
 vi.stubGlobal('localStorage', memoryStorage())
-const { run, place, putWords } = await import('./actions')
+const { put, putWords, run } = await import('./actions')
 const { CanvasStore } = await import('./store.svelte')
 const { NoteDoc, Tab } = await import('../../documents/src/api')
 const { workspace } = await import('../../workspace/src/api')
@@ -72,7 +72,7 @@ test('a double click on a frame or a line asks for no name', async () => {
 })
 test('a tool pressed on the plane asks nothing and opens nothing', async () => {
   const store = readOnlyBoard()
-  await place(store, 'file', { x: 0, y: 0 }, { colour: '' })
+  await put(store, 'file', { x: 0, y: 0 })
   putWords(store, { x: 0, y: 0, width: 200, height: 40 })
   expect(asked.prompts).toBe(0)
   expect(store.editing).toBeNull()

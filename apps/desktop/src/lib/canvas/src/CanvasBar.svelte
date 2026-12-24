@@ -323,7 +323,7 @@
             look={putting ? 'deeper' : ''}
             name={putting?.title ?? 'Add'}
             icon={putting?.icon ?? MARKS.put}
-            hint={hinted(putting ?? { title: 'Add', key: null })}
+            hint={putting ? hinted(putting) : shortcuts.tip('Add')}
             on={open === 'put' || putting !== undefined}
             pressed={open === 'put'}
             onpress={(event: MouseEvent) => toggle('put', event)}
