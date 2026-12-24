@@ -857,12 +857,12 @@ export class Engine implements AskedEngine {
       return met === 'held' ? 'hold' : 'go'
     })
   }
-  acked(id: string, seq: number, sv: Uint8Array): Promise<void> {
+  acked(id: string, seq: number, sv: Uint8Array, gone?: Uint8Array): Promise<void> {
     return this.of(id, async () => {
       const doc = this.core.docs.get(id)
       if (!doc) return
       doc.flush()
-      doc.acked(seq, sv)
+      doc.acked(seq, sv, gone)
       await this.core.commit()
     })
   }

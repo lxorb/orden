@@ -15,7 +15,7 @@ export interface Carrying {
   pending(): boolean
   confirmedSv(): Uint8Array
   met(update: Uint8Array, holds: Uint8Array, reads: boolean): Promise<'go' | 'hold'>
-  acked(seq: number, sv: Uint8Array): void
+  acked(seq: number, sv: Uint8Array, gone?: Uint8Array): void
   epoch?(epoch: number, base: string): void
   live?(on: boolean): void
   parted?(): void
@@ -44,7 +44,7 @@ class CarryingDoor extends RoomDoor {
   }
   protected override hear(message: Uint8Array): boolean {
     const news = roomNews(message)
-    if (news?.t === 'ack') this.carrying.acked(news.seq, news.sv)
+    if (news?.t === 'ack') this.carrying.acked(news.seq, news.sv, news.gone)
     if (news?.t === 'epoch') this.carrying.epoch?.(news.epoch, news.epochBase)
     if (news) return false
     const { meeting } = this

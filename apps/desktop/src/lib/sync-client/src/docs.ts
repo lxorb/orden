@@ -17,9 +17,27 @@ function merged(updates: readonly Uint8Array[]): Uint8Array {
   return Y.mergeUpdatesV2([...updates])
 }
 const EMPTY = Y.encodeStateAsUpdateV2(new Y.Doc())
-function reachesPast(update: Uint8Array, sv: Uint8Array): boolean {
-  const rest = Y.diffUpdateV2(update, sv)
-  return Y.decodeUpdateV2(rest).structs.length > 0
+type Gone = ReturnType<typeof Y.createDeleteSet>
+const clocksOf = (update: Uint8Array) => Y.decodeStateVector(Y.encodeStateVectorFromUpdateV2(update))
+function goneInBoth(mine: Gone, theirs: Gone): Gone {
+  const both = Y.createDeleteSet()
+  for (const [client, some] of mine.clients) {
+    const shared = some.flatMap(({ clock, len }) =>
+      (theirs.clients.get(client) ?? []).flatMap((other) => {
+        const from = Math.max(clock, other.clock)
+        const till = Math.min(clock + len, other.clock + other.len)
+        return till > from ? [{ clock: from, len: till - from }] : []
+      }),
+    )
+    if (shared.length) both.clients.set(client, shared)
+  }
+  return both
+}
+function reachesPast(update: Uint8Array, sv: Uint8Array, gone?: Uint8Array): boolean {
+  const { structs, ds } = Y.decodeUpdateV2(Y.diffUpdateV2(update, sv))
+  if (structs.length || !gone) return structs.length > 0
+  const both = goneInBoth(ds, Y.decodeUpdateV2(gone).ds)
+  return !Y.equalDeleteSets(Y.mergeDeleteSets([both]), Y.mergeDeleteSets([ds]))
 }
 export class Doc {
   unsaved: Uint8Array[] = []
@@ -131,9 +149,27 @@ export class Doc {
   confirmedText(): string {
     return fileOfUpdates(this.shape, this.confirmedNow())
   }
-  baseAgainst(remote: string): string {
-    const account = this.confirmedText()
+  baseAgainst(remote: string, account = this.confirmedText()): string {
     return this.root === null ? account : ancestorOf(this.root, account, this.text(), remote)
+  }
+  sharedWith(update: Uint8Array): string {
+    const remote = fileOfUpdates(this.shape, this.confirmedNow(), update)
+    if (!this.hasPending) return this.baseAgainst(remote)
+    const theirs = clocksOf(merged([this.confirmedNow(), update]))
+    const gone = [Y.decodeUpdateV2(this.confirmed).ds]
+    for (const chunk of [...this.pending, ...this.unsaved]) {
+      const { structs, ds } = Y.decodeUpdateV2(chunk)
+      const heard = !structs.length || structs.some(({ id }) => id.clock < (theirs.get(id.client) ?? 0))
+      if (heard) gone.push(goneInBoth(ds, Y.decodeUpdateV2(update).ds))
+    }
+    const mine = this.whole()
+    const clocks = [...clocksOf(mine)].map(
+      ([client, clock]) => [client, Math.min(clock, theirs.get(client) ?? 0)] as const,
+    )
+    const doc = new Y.Doc({ gc: false })
+    Y.applyUpdateV2(doc, mine)
+    const both = Y.createDocFromSnapshot(doc, Y.createSnapshot(Y.mergeDeleteSets(gone), new Map(clocks)))
+    return this.baseAgainst(remote, fileOf(this.shape, both))
   }
   joined(base: string) {
     if (this.shape !== 'words') return
@@ -200,11 +236,11 @@ export class Doc {
     this.flight = null
     this.changed(this)
   }
-  acked(seq: number, sv: Uint8Array) {
+  acked(seq: number, sv: Uint8Array, gone?: Uint8Array) {
     let covered = 0
     while (covered < this.pending.length) {
       const chunk = this.pending[covered]
-      if (!chunk || reachesPast(chunk, sv)) break
+      if (!chunk || reachesPast(chunk, sv, gone)) break
       covered += 1
     }
     if (this.flight && covered < this.flight.count) covered = 0

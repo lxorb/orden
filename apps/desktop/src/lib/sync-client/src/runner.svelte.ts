@@ -1896,7 +1896,7 @@ class Runner {
         pending: () => doc.hasPending,
         confirmedSv: () => doc.confirmedSv(),
         met: (update, _holds, reads) => engine.meet(id, Y.convertUpdateFormatV1ToV2(update), reads),
-        acked: (seq, sv) => void engine.acked(id, seq, sv),
+        acked: (seq, sv, gone) => void engine.acked(id, seq, sv, gone),
         epoch: (epoch) => {
           core.epochs.set(id, epoch)
           this.kick(space.id)

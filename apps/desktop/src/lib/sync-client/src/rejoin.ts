@@ -17,7 +17,7 @@ export async function rejoin(
 ): Promise<'held' | 'joined'> {
   const read = () => {
     const remote = fileOfUpdates(doc.shape, doc.row().confirmed, update)
-    const base = doc.baseAgainst(remote)
+    const base = doc.sharedWith(update)
     const merged = base === doc.confirmedText() ? { merged: fileOfUpdates(doc.shape, doc.whole(), update) } : {}
     return { shape: doc.shape, base, local: doc.text(), remote, times: { local: doc.pendingAt, remote: at }, ...merged }
   }

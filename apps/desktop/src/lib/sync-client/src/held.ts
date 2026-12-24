@@ -22,7 +22,7 @@ interface Sides {
 }
 function sidesOf(doc: Doc, against: AgainstText): Sides {
   const { mine, theirs } = doc.asked(against)
-  return { base: against.t === 'moved' ? doc.baseAgainst(theirs) : against.base, local: mine, remote: theirs }
+  return { base: against.t === 'moved' ? doc.sharedWith(against.update) : against.base, local: mine, remote: theirs }
 }
 function planeOf(text: string): string | undefined {
   try {
