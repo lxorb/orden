@@ -73,7 +73,7 @@ test('all a note of another space links to, embeds, draws or lists is of that sp
   ])
   expect(links.reachedOf(NOTE, wikilink('photo.png'))).toBe('pics/photo.png')
   expect(notePicture('photo.png', NOTE, 'Note.md')).toBe(assetUrl(`${A}/pics/photo.png`))
-  expect(links.relativeTarget({ ...wikilink('Only A') } as never, NOTE)).toBe('Only A.md')
+  expect(links.relativeTarget({ ...wikilink('Only A') }, NOTE)).toBe('Only A.md')
   const plan = files.get(`${A}/Plan.md`)
   expect([await index.read('Plan.md'), await links.embedSource('Plan', NOTE)]).toEqual([plan, plan])
   expect(await fileSource('Plan.md', `${A}/Board.canvas`)).toMatchObject({ text: plan })
