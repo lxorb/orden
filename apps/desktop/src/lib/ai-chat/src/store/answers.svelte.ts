@@ -25,6 +25,9 @@ export class Answers {
   of(id: string): Answer | undefined {
     return this.each[id]
   }
+  busy(id: string): boolean {
+    return this.running.includes(id) || this.of(id)?.at === 'waiting'
+  }
   step(id: string, event: AnswerEvent): Answer | undefined {
     const was = this.each[id]
     const now = nextAnswer(was, event)
