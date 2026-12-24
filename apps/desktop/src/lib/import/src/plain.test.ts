@@ -139,6 +139,17 @@ test('a TextBundle becomes the note it holds, named after the bundle, with its a
   expect(plan.files.map((one) => one.path)).toEqual(['Trips/Iceland.md', 'assets/shot.png', 'Trips/To do.md'])
   expect(noteAt(plan, 'Trips/Iceland.md')).toContain('![](../assets/shot.png) [[To do|x]]')
 })
+test('a link out of a TextBundle opens the file its path leads to, not a namesake one folder up', async () => {
+  const plan = await readPlain([
+    file('Trips/Ice.textbundle/info.json', '{"version":2}'),
+    file('Trips/Ice.textbundle/text.md', '[x](../To%20do.md) ![y](../a.png)\n'),
+    file('Trips/To do.md', 'near'),
+    file('To do.md', 'far'),
+    file('Trips/a.png', 'near'),
+    file('a.png', 'far'),
+  ])
+  expect(noteAt(plan, 'Trips/Ice.md')).toBe('[[To do|x]] ![y](a.png)\n')
+})
 describe('a folder of HTML', () => {
   test('becomes markdown, and says that it was HTML', async () => {
     const plan = await readPlain(

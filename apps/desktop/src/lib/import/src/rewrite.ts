@@ -55,7 +55,7 @@ export function rewriteLinks(text: string, { was, now }: { was: string; now: str
     (link) => {
       if (!link.target || (link.kind === 'markdown' && isAddress(text.slice(link.targetFrom, link.to)))) return null
       const beside = joined(folderOf(was), link.target)
-      const held = /\.textbundle\//i.test(beside) && beside !== was && landed.has(noteOf(beside))
+      const held = /\.textbundle\//i.test(`${was}\n${beside}`) && beside !== was && landed.has(noteOf(beside))
       const meant = held ? noteOf(beside) : meantBy(all, noteOf(was), link)
       const path = meant === null ? undefined : landed.get(meant)
       if (meant === null || path === undefined) return null
