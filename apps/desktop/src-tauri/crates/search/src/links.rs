@@ -293,7 +293,7 @@ fn says_nothing(body: &str, name: &str) -> bool {
 }
 fn heading_words(line: &str) -> String {
     static CLOSING: Written = Written::new(&["#"], r"[ \t]#+[ \t]*$");
-    let shown = without_comments(line, &mut None, false);
+    let shown = without_comments(line, &mut None, &|_| false);
     let words = BLOCK_ID.replaced(shown.trim_start_matches(blank).trim_start_matches('#'), "");
     CLOSING.replaced(&words, "").trim_matches(blank).to_string()
 }

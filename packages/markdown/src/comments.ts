@@ -34,7 +34,7 @@ export function stripLine(
   inside: string | null,
   keepsWidths = false,
   cut?: (shown: number, length: number) => void,
-  closedBelow = () => false,
+  closedBelow: (close: string) => boolean = () => false,
 ): { text: string; inside: string | null } {
   let out = ''
   let at = 0
@@ -79,7 +79,7 @@ export function stripLine(
       at = kept
       continue
     }
-    if (found.close === '%%' && found.from > holdersEnd(line) && !line.includes('%%', found.to) && !closedBelow()) {
+    if (found.from > holdersEnd(line) && !line.includes(found.close, found.to) && !closedBelow(found.close)) {
       out += line.slice(at, found.to)
       at = found.to
       continue
@@ -106,21 +106,21 @@ export class NoteLines {
   private within: CodeBlocks | null = null
   private quoted = ''
   private at: number
-  private leaned: { on: number; closed: boolean } | null = null
+  private leaned: ReadonlyMap<string, number> = new Map()
   inside: string | null = null
   block = false
   hidden = false
   shown = ''
   constructor(
-    private readonly lastPercent: () => number,
+    private readonly last: LastOf,
     at = 0,
     private readonly keepsWidths = false,
   ) {
     this.at = at
   }
-  goingOn(lastPercent: () => number): NoteLines | null {
-    if (this.leaned && lastPercent() >= this.leaned.on !== this.leaned.closed) return null
-    const twin = new NoteLines(lastPercent, this.at, this.keepsWidths)
+  goingOn(last: LastOf): NoteLines | null {
+    for (const [close, on] of this.leaned) if (last(close) >= Math.abs(on) !== on > 0) return null
+    const twin = new NoteLines(last, this.at, this.keepsWidths)
     twin.code = this.code.copy()
     twin.within = this.within?.copy() ?? null
     twin.quoted = this.quoted
@@ -177,19 +177,24 @@ export class NoteLines {
     return inside === null ? drawn : kind
   }
   private stripped(line: string) {
-    return stripLine(line, this.inside, this.keepsWidths, undefined, () => {
-      const closed = this.lastPercent() >= this.at
-      this.leaned = { on: this.at, closed }
+    return stripLine(line, this.inside, this.keepsWidths, undefined, (close) => {
+      const closed = this.last(close) >= this.at
+      this.leaned = new Map([...this.leaned, [close, closed ? this.at : -this.at]])
       return closed
     })
   }
 }
-export function lastPercentOf(text: string): () => number {
-  let at: number | null = null
-  return () => (at ??= text.lastIndexOf('%%'))
+export type LastOf = (close: string) => number
+export function lastOf(text: string): LastOf {
+  const found = new Map<string, number>()
+  return (close) => {
+    const at = found.get(close) ?? text.lastIndexOf(close)
+    found.set(close, at)
+    return at
+  }
 }
 function strippedLines(source: string, keepsWidths = false): string[] {
-  const reader = new NoteLines(lastPercentOf(source), 0, keepsWidths)
+  const reader = new NoteLines(lastOf(source), 0, keepsWidths)
   return source.split('\n').map((line) => {
     reader.line(line)
     return reader.shown

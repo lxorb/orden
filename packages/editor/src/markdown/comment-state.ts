@@ -1,5 +1,5 @@
 import type { Input } from '@lezer/common'
-import { lastPercentOf, NoteLines } from '@orden/markdown/comments'
+import { lastOf, type LastOf, NoteLines } from '@orden/markdown/comments'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 
 interface Read {
@@ -20,21 +20,25 @@ export function frontMatterEnd(input: Input): number {
   frontMatterEnds.set(input, end)
   return end
 }
-function lastPercentIn(input: Input): () => number {
-  let last: (() => number) | null = null
-  return () => (last ??= lastPercentOf(input.read(0, input.length)))()
-}
+const lasts = new WeakMap<Input, LastOf>()
+const lastIn =
+  (input: Input): LastOf =>
+  (close) => {
+    const last = lasts.get(input) ?? lastOf(input.read(0, input.length))
+    lasts.set(input, last)
+    return last(close)
+  }
 function readerFor(input: Input, at: number): Read {
-  const lastPercent = lastPercentIn(input)
+  const last = lastIn(input)
   const same = sameStart.get(input)
   const earlier = same ? commentReaders.get(same.before) : undefined
   const sameFront = same && frontMatterEnd(input) === frontMatterEnd(same.before)
   if (sameFront && earlier && earlier.at <= same.upTo && earlier.at <= at) {
-    const reader = earlier.reader.goingOn(lastPercent)
+    const reader = earlier.reader.goingOn(last)
     if (reader) return { reader, at: earlier.at }
   }
   const start = frontMatterEnd(input)
-  return { reader: new NoteLines(lastPercent, start), at: start }
+  return { reader: new NoteLines(last, start), at: start }
 }
 export function commentsAt(input: Input, at: number): NoteLines {
   let held = commentReaders.get(input)

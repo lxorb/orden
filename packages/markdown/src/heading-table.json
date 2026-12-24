@@ -42,5 +42,7 @@
   ["Up 50%% now\n\n# Shown\n\n%%\n# Hidden\n", [["Hidden", 5]]],
   ["%%\n```\n%%\n# Shown\n", [["Shown", 3]]],
   ["%% open\n# Hidden\n", []],
-  ["- %% open\n# Hidden\n", []]
+  ["- %% open\n# Hidden\n", []],
+  ["Write a <!-- to start\n\n# Shown\n", [["Shown", 2]]],
+  ["<!-- open\n# Hidden\n", []]
 ]

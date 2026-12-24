@@ -177,6 +177,7 @@ fn closes_apart(line: &str, closer: &str) -> bool {
         line.to_ascii_lowercase().contains(closer)
     }
 }
+type ClosedBelow<'a> = &'a dyn Fn(&str) -> bool;
 #[derive(Default)]
 struct NoteLines {
     code: CodeBlocks,
@@ -189,7 +190,7 @@ impl NoteLines {
     fn reader(&self) -> &CodeBlocks {
         self.within.as_ref().unwrap_or(&self.code)
     }
-    fn line<'a>(&mut self, line: &'a str, closed_below: bool) -> (CodeLine, Cow<'a, str>) {
+    fn line<'a>(&mut self, line: &'a str, closed_below: ClosedBelow) -> (CodeLine, Cow<'a, str>) {
         static LEAD: Written = Written::new(&[">"], r"^(?:[ \t]*>)+");
         let lead = || LEAD.find(line).map_or("", |one| one.as_str());
         if let Some(within) = self.within.as_mut() {
@@ -232,7 +233,7 @@ impl NoteLines {
 pub(crate) fn without_comments(
     line: &str,
     inside: &mut Option<&'static str>,
-    closed_below: bool,
+    closed_below: ClosedBelow,
 ) -> String {
     static HOLDERS: Written = Written::new(
         &[""],
@@ -258,14 +259,15 @@ pub(crate) fn without_comments(
         shown.push_str(before);
         rest = after;
         match mark {
-            "<!--" => *inside = Some("-->"),
-            "%%" if closed_below
-                || after.contains("%%")
-                || HOLDERS.find(line).is_some_and(|one| one.end() == at) =>
-            {
-                *inside = Some("%%");
+            "<!--" | "%%" => {
+                let close = if mark == "%%" { "%%" } else { "-->" };
+                let starts = || HOLDERS.find(line).is_some_and(|one| one.end() == at);
+                if after.contains(close) || starts() || closed_below(close) {
+                    *inside = Some(close);
+                } else {
+                    shown.push_str(mark);
+                }
             }
-            "%%" => shown.push_str(mark),
             _ if mark.starts_with('\\') => shown.push_str(mark),
             _ => {
                 let (code, words) =
@@ -320,7 +322,7 @@ impl Row<'_> {
 }
 pub(crate) fn rows(body: &str) -> Vec<Row<'_>> {
     let words_at = block(body).map_or(0, |one| one.close + 1);
-    let last_percent = body.rfind("%%");
+    let last = [body.rfind("%%"), body.rfind("-->")];
     let mut reader = NoteLines::default();
     let mut rows: Vec<Row> = Vec::new();
     let mut holding: Option<usize> = None;
@@ -337,7 +339,10 @@ pub(crate) fn rows(body: &str) -> Vec<Row<'_>> {
             continue;
         }
         let within = reader.within.is_some();
-        let (kind, shown) = reader.line(text, last_percent.is_some_and(|at| at >= next));
+        let (kind, shown) = reader.line(text, &|close| {
+            let at = if close == "%%" { last[0] } else { last[1] };
+            at.is_some_and(|at| at >= next)
+        });
         let empty = |one: &str| one.trim_matches(blank).is_empty();
         rows.push(Row {
             from,
@@ -464,7 +469,7 @@ fn expanded(line: &str) -> Cow<'_, str> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{code_spans, rows, without_comments, CodeLine, NoteLines};
+    use super::{code_spans, rows, without_comments, CodeLine, Kind, NoteLines};
 
     #[test]
     fn a_code_span_closes_at_the_next_run_as_long_as_the_one_that_opened_it() {
@@ -484,7 +489,7 @@ mod tests {
             (r"\` <!-- b --> `c`", r"\`  `c`"),
             ("`` %%b%% ``", "`` %%b%% ``"),
         ] {
-            assert_eq!(without_comments(line, &mut None, false), shown, "{line}");
+            assert_eq!(without_comments(line, &mut None, &|_| false), shown, "{line}");
         }
     }
     #[test]
@@ -494,15 +499,17 @@ mod tests {
         ))
         .expect("the table parses");
         for (note, shape, ids) in table {
-            assert_eq!(walk(&note), shape, "{note:?}");
-            let found: Vec<String> = rows(&note).into_iter().filter_map(|row| row.name).collect();
+            let rows = rows(&note);
+            let kinds = rows.iter().map(|row| if row.kind == Kind::Words { 'w' } else { 'c' });
+            assert_eq!(kinds.collect::<String>(), shape.replace('o', "c"), "{note:?}");
+            let found: Vec<String> = rows.into_iter().filter_map(|row| row.name).collect();
             assert_eq!(found, ids, "{note:?}");
         }
     }
     fn walk(note: &str) -> String {
         let mut code = NoteLines::default();
         note.split('\n')
-            .map(|line| match code.line(line.strip_suffix('\r').unwrap_or(line), false).0 {
+            .map(|line| match code.line(line.strip_suffix('\r').unwrap_or(line), &|_| false).0 {
                 CodeLine::Words => 'w',
                 CodeLine::Code => 'c',
                 CodeLine::Opens => 'o',

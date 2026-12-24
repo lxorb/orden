@@ -1,4 +1,4 @@
-import { lastPercentOf, NoteLines, stripLine } from './comments'
+import { lastOf, NoteLines, stripLine } from './comments'
 import { CODE, OPENS, WORDS } from './fences'
 import { frontMatterBlock } from './front-matter'
 import { columnOf, indentOf, isHeading, offsetAt } from './lead'
@@ -436,7 +436,7 @@ export function rowsOf(text: string): Row[] {
   let from = 0
   for (const [line, words] of text.split('\n').entries()) {
     const matters = from < wordsAt
-    if (!matters) reader ??= new NoteLines(lastPercentOf(text), from)
+    if (!matters) reader ??= new NoteLines(lastOf(text), from)
     const fence = reader?.reader.fence ?? null
     const kind = reader?.line(words) ?? WORDS
     const code = reader?.reader

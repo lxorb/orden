@@ -105,7 +105,7 @@ describe('a comment after code that only looks like a fence', () => {
     expect(withoutComments('a `` x ``` y `` %%secret%% b')).toBe('a `` x ``` y ``  b')
     expect(withoutComments('a `` %%secret%% ``` b')).toBe('a ``  ``` b')
     expect(withoutComments('```js %%secret%%\nx %%kept%%\n```')).toBe('```js \nx %%kept%%\n```')
-    expect(withoutComments('```js <!-- open\nx\n```')).toBe('```js \nx\n```')
+    expect(withoutComments('```js <!-- open\nx\n```')).toBe('```js <!-- open\nx\n```')
     const html = renderMarkdown('```js src/a.ts %%secret%%\nx\n```', { escapeHtml: true })
     expect(html).not.toContain('secret')
     expect(html).toContain('<figcaption>src/a.ts</figcaption>')
