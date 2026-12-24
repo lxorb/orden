@@ -21,7 +21,6 @@ export interface Plan {
   drop: string[]
   detach: string[]
   remove: string[]
-  discard: string[]
 }
 export function planSpaces(input: {
   local: LocalSpace[]
@@ -46,20 +45,12 @@ export function planSpaces(input: {
     drop: [],
     detach: [],
     remove: [],
-    discard: [],
   }
   const gone = new Set(deleted)
-  const discarding =
-    untouched !== null && roots.has(untouched) && !mirrorByRoot.has(untouched) && remote.some((one) => !one.shared)
-      ? untouched
-      : null
-  if (discarding !== null) plan.discard.push(discarding)
   const homeless = local
     .filter(
       (space) =>
-        !mirrorByRoot.has(space.root) &&
-        space.root !== discarding &&
-        homes.some((one) => samePath(one.root, space.root) && gone.has(one.spaceId)),
+        !mirrorByRoot.has(space.root) && homes.some((one) => samePath(one.root, space.root) && gone.has(one.spaceId)),
     )
     .map((space) => space.root)
   const removing = new Set([
@@ -69,9 +60,10 @@ export function planSpaces(input: {
   const spoken = new Set(
     mirrors.filter((one) => roots.has(one.root) && !removing.has(one.root)).map((one) => one.spaceId),
   )
-  const loose = local.filter(
-    (space) => !mirrorByRoot.has(space.root) && !removing.has(space.root) && space.root !== discarding,
-  )
+  const last = ({ root }: LocalSpace) => Number(root === untouched)
+  const loose = local
+    .filter((space) => !mirrorByRoot.has(space.root) && !removing.has(space.root))
+    .sort((a, b) => last(a) - last(b))
   const housed = new Set<string>()
   for (const space of loose) {
     const home = homes.find((one) => samePath(one.root, space.root))
@@ -83,7 +75,9 @@ export function planSpaces(input: {
   }
   for (const space of loose) {
     if (housed.has(space.root)) continue
-    const match = remoteByName.get(space.name)
+    const match =
+      remoteByName.get(space.name) ??
+      (space.root === untouched ? remote.find((one) => !one.shared && !spoken.has(one.id)) : undefined)
     if (match && !spoken.has(match.id)) {
       plan.pair.push({ root: space.root, spaceId: match.id })
       spoken.add(match.id)
@@ -99,10 +93,7 @@ export function planSpaces(input: {
     if (spoken.has(space.id)) continue
     if (
       !space.shared &&
-      local.some(
-        (one) =>
-          one.name === space.name && !removing.has(one.root) && one.root !== discarding && !claimed.has(one.root),
-      )
+      local.some((one) => one.name === space.name && !removing.has(one.root) && !claimed.has(one.root))
     ) {
       continue
     }
