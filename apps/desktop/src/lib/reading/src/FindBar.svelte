@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { FindSpec } from '@orden/editor'
+  import type { FindBarProps } from '@orden/contracts'
   import { UNFINISHED } from '@orden/scan/search/query'
   import { cubicOut } from 'svelte/easing'
   import CaseSensitive from 'lucide/dist/esm/icons/case-sensitive.mjs'
@@ -11,7 +11,6 @@
   import { SEARCH_MARK, arrive, Cross, type IconNode } from '../../ui-kit/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
 
-  type FindFlags = Pick<FindSpec, 'caseSensitive' | 'regexp' | 'wholeWord'>
   const {
     query,
     count,
@@ -33,32 +32,20 @@
     onselectall,
     onclose,
     onquery,
-  }: {
-    query: string
-    count: number
-    current: number
-    capped?: boolean
-    slow?: boolean
-    flags?: FindFlags | undefined
-    onflags?: ((flags: FindFlags) => void) | undefined
-    marking?: boolean | undefined
-    onmarking?: ((on: boolean) => void) | undefined
-    floating?: boolean
-    replacing?: boolean
-    replacement?: string
-    onreplacing?: ((open: boolean) => void) | undefined
-    onreplacement?: ((typed: string) => void) | undefined
-    onreplace?: (() => void) | undefined
-    onreplaceall?: (() => void) | undefined
-    onstep: (by: number) => void
-    onselectall?: (() => void) | undefined
-    onclose: () => void
-    onquery: (typed: string) => void
-  } = $props()
+  }: FindBarProps = $props()
+  const FLAGS = [
+    ['caseSensitive', 'Match case', CaseSensitive],
+    ['wholeWord', 'Whole word', WholeWord],
+    ['regexp', 'Regular expression', Regex],
+  ] as const
+  const STEPS = [
+    ['Previous', 'edit.find-previous', -1, 'M3.2 8.2 6.5 4.9l3.3 3.3'],
+    ['Next', 'edit.find-next', 1, 'M3.2 4.9 6.5 8.2l3.3-3.3'],
+  ] as const
+  const AS_TYPED = { type: 'text', spellcheck: false, autocapitalize: 'off', autocorrect: 'off' } as const
   let field = $state<HTMLInputElement>()
   let replaceField = $state<HTMLInputElement>()
-  const writable = $derived(!!onreplace)
-  const flagged = $derived((flags ? 3 : 0) + (onmarking ? 1 : 0))
+  const flagged = $derived((flags ? FLAGS.length : 0) + (onmarking ? 1 : 0))
   $effect(() => {
     const landing = replacing && replaceField ? replaceField : field
     landing?.focus()
@@ -68,28 +55,22 @@
     if (!query) return ''
     if (slow) return UNFINISHED.slow
     if (!count) return 'No matches'
-    const of = capped ? `${count}+` : `${count}`
-    return `${current < 0 ? 1 : current + 1} of ${of}`
+    return `${current < 0 ? 1 : current + 1} of ${count}${capped ? '+' : ''}`
   })
-  function flip(which: keyof FindFlags) {
-    if (!flags || !onflags) return
-    onflags({ ...flags, [which]: !flags[which] })
-  }
-  function keyed(event: KeyboardEvent, enter: () => void) {
+  const keyed = (enter: (event: KeyboardEvent) => void) => (event: KeyboardEvent) => {
     if (event.key !== 'Escape' && event.key !== 'Enter') return
     event.preventDefault()
-    if (event.key === 'Enter') enter()
+    if (event.key === 'Enter') enter(event)
     else {
       event.stopPropagation()
       onclose()
     }
   }
-  function onKeydown(event: KeyboardEvent) {
-    keyed(event, () => {
-      if (event.altKey && onselectall) onselectall()
-      else onstep(event.shiftKey ? -1 : 1)
-    })
-  }
+  const found = keyed((event) => {
+    if (event.altKey && onselectall) onselectall()
+    else onstep(event.shiftKey ? -1 : 1)
+  })
+  const replaced = keyed((event) => (event.shiftKey ? onreplaceall?.() : onreplace?.()))
 </script>
 
 {#snippet drawn(icon: IconNode, name = '')}
@@ -111,26 +92,23 @@
       <svg class="orden-field-mark mag" viewBox="0 0 13 13" aria-hidden="true"><path d={SEARCH_MARK} /></svg>
 
       <input
+        {...AS_TYPED}
         bind:this={field}
         class="orden-field query"
         class:flagged={flagged > 0}
         style:--flags={flagged}
-        type="text"
         value={query}
         placeholder="Find"
         aria-label="Find"
-        spellcheck="false"
-        autocapitalize="off"
-        autocorrect="off"
-        oninput={(event: Event & { currentTarget: HTMLInputElement }) => onquery(event.currentTarget.value)}
-        onkeydown={onKeydown}
+        oninput={(event) => onquery(event.currentTarget.value)}
+        onkeydown={found}
       />
 
       <span class="inside">
         {#if flags}
-          {@render flag('Match case', CaseSensitive, flags.caseSensitive, () => flip('caseSensitive'))}
-          {@render flag('Whole word', WholeWord, flags.wholeWord, () => flip('wholeWord'))}
-          {@render flag('Regular expression', Regex, flags.regexp, () => flip('regexp'))}
+          {#each FLAGS as [which, name, icon] (which)}
+            {@render flag(name, icon, flags[which], () => onflags?.({ ...flags, [which]: !flags[which] }))}
+          {/each}
         {/if}
         {#if onmarking}
           {@render flag('Highlight all', Highlighter, marking, () => onmarking(!marking))}
@@ -143,26 +121,19 @@
         <span class="tally" aria-live="polite">{tally}</span>
       {/if}
 
-      <button
-        class="orden-glyph act"
-        {@attach shortcuts.tip('Previous', 'edit.find-previous')}
-        aria-label="Previous"
-        disabled={!count}
-        onclick={() => onstep(-1)}
-      >
-        <svg viewBox="0 0 13 13" aria-hidden="true"><path d="M3.2 8.2 6.5 4.9l3.3 3.3" /></svg>
-      </button>
-      <button
-        class="orden-glyph act"
-        {@attach shortcuts.tip('Next', 'edit.find-next')}
-        aria-label="Next"
-        disabled={!count}
-        onclick={() => onstep(1)}
-      >
-        <svg viewBox="0 0 13 13" aria-hidden="true"><path d="M3.2 4.9 6.5 8.2l3.3-3.3" /></svg>
-      </button>
+      {#each STEPS as [name, command, by, path] (name)}
+        <button
+          class="orden-glyph act"
+          {@attach shortcuts.tip(name, command)}
+          aria-label={name}
+          disabled={!count}
+          onclick={() => onstep(by)}
+        >
+          <svg viewBox="0 0 13 13" aria-hidden="true"><path d={path} /></svg>
+        </button>
+      {/each}
 
-      {#if writable}
+      {#if onreplace}
         <button
           class="orden-glyph act"
           class:on={replacing}
@@ -186,25 +157,22 @@
     </span>
   </div>
 
-  {#if writable && replacing}
+  {#if onreplace && replacing}
     <div class="line" transition:fly={{ y: -6, duration: dur(130), easing: cubicOut }}>
       <div class="box">
         <input
+          {...AS_TYPED}
           bind:this={replaceField}
           class="orden-field"
-          type="text"
           value={replacement}
           placeholder="Replace with"
           aria-label="Replace with"
-          spellcheck="false"
-          autocapitalize="off"
-          autocorrect="off"
-          oninput={(event: Event & { currentTarget: HTMLInputElement }) => onreplacement?.(event.currentTarget.value)}
-          onkeydown={(event: KeyboardEvent) => keyed(event, () => (event.shiftKey ? onreplaceall?.() : onreplace?.()))}
+          oninput={(event) => onreplacement?.(event.currentTarget.value)}
+          onkeydown={replaced}
         />
       </div>
 
-      <button class="apply" disabled={!count} onclick={() => onreplace?.()}>Replace</button>
+      <button class="apply" disabled={!count} onclick={() => onreplace()}>Replace</button>
       <button class="apply" disabled={!count} onclick={() => onreplaceall?.()}>Replace all</button>
     </div>
   {/if}
@@ -227,18 +195,18 @@
     border-radius: var(--radius-md);
     box-shadow: var(--shadow-md);
   }
-  .line {
+  .line,
+  .acts {
     display: flex;
     align-items: center;
-    flex-wrap: wrap;
     gap: var(--space-1);
+  }
+  .line {
+    flex-wrap: wrap;
   }
   .acts {
     flex: none;
     margin-inline-start: auto;
-    display: flex;
-    align-items: center;
-    gap: var(--space-1);
   }
   .box {
     flex: 1 1 14rem;
@@ -251,18 +219,18 @@
   .query.flagged {
     padding-inline-end: calc((var(--row-height) - 6px) * var(--flags) + var(--space-3));
   }
-  .mag {
-    position: absolute;
-    inset-inline-start: var(--row-pad);
-    top: 50%;
-    transform: translateY(-50%);
-    pointer-events: none;
-  }
+  .mag,
   .inside {
     position: absolute;
     top: 50%;
-    inset-inline-end: 3px;
     transform: translateY(-50%);
+  }
+  .mag {
+    inset-inline-start: var(--row-pad);
+    pointer-events: none;
+  }
+  .inside {
+    inset-inline-end: 3px;
     display: flex;
     align-items: center;
     gap: 1px;
@@ -277,6 +245,13 @@
     white-space: nowrap;
     pointer-events: none;
   }
+  .flag,
+  .act,
+  .apply {
+    transition:
+      background var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
+  }
   .flag {
     flex: none;
     width: calc(var(--row-height) - 6px);
@@ -288,9 +263,6 @@
     background: none;
     color: var(--muted);
     cursor: default;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
   }
   @media (hover: hover) {
     .flag:hover {
@@ -301,11 +273,13 @@
   .flag:active {
     background: var(--surface-press);
   }
-  .flag.on {
+  .flag.on,
+  .act.on {
     background: var(--accent-soft);
     color: var(--accent);
   }
-  .flag:focus-visible {
+  .flag:focus-visible,
+  .act:focus-visible {
     outline-offset: -1px;
   }
   .flag svg {
@@ -319,18 +293,10 @@
   }
   .act {
     border: 1px solid transparent;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      border-color var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
+    transition-property: background, border-color, color;
   }
   .act.on {
     border-color: var(--accent-line);
-    background: var(--accent-soft);
-    color: var(--accent);
-  }
-  .act:focus-visible {
-    outline-offset: -1px;
   }
   .act svg {
     stroke-width: 1.6;
@@ -361,9 +327,6 @@
     font-size: var(--text-row);
     white-space: nowrap;
     cursor: default;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
   }
   @media (hover: hover) {
     .apply:hover:not(:disabled) {

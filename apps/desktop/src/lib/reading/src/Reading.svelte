@@ -35,7 +35,6 @@
   let page = $state.raw<Page | null>(null)
   let latest = 0
   let redraw: ReturnType<typeof setTimeout> | undefined
-  let drawn = false
   let undrawn: (() => void) | undefined
   function basesIn(surface: HTMLElement, from: string | null): () => void {
     if (!surface.querySelector('[data-base-code], .embed-file[data-kind="base"]')) return () => undefined
@@ -108,8 +107,7 @@
       picturesDrawn(),
     ]
     if (!reasons.length) return
-    if (!drawn) {
-      drawn = true
+    if (!latest) {
       void draw()
       return
     }
@@ -162,26 +160,21 @@
   function follow(event: MouseEvent) {
     if (!opensLink(event)) return
     const middle = event.button === MIDDLE
-    const card = middle ? null : (event.target as Element | null)?.closest('.embed-web')
-    if (card instanceof HTMLElement && loadEmbed(card)) {
+    const at = event.target as Element | null
+    const card = at?.closest<HTMLElement>('.embed-web')
+    if (!middle && ((card && loadEmbed(card)) || pressQueryRow(at))) {
       event.preventDefault()
       return
     }
-    if (!middle && pressQueryRow(event.target)) {
-      event.preventDefault()
-      return
-    }
-    const tag = (event.target as Element | null)?.closest('a.tag[data-tag]')
-    if (tag) {
-      event.preventDefault()
-      const name = tag.getAttribute('data-tag')
-      if (name && !middle) searching()?.show(`tag:${name}`)
-      return
-    }
-    const anchor = (event.target as Element | null)?.closest('a')
+    const anchor = at?.closest('a')
+    const tag = anchor?.matches('.tag') ? anchor.getAttribute('data-tag') : null
     const href = anchor?.getAttribute('href')
-    if (!anchor || !href) return
+    if (!anchor || (tag === null && !href)) return
     event.preventDefault()
+    if (tag !== null || !href) {
+      if (tag && !middle) searching()?.show(`tag:${tag}`)
+      return
+    }
     if (/^[a-z][a-z\d+.-]*:/i.test(href) || href.startsWith('//')) {
       followHref(href, event)
       return
@@ -242,6 +235,7 @@
     if (line !== undefined) showLine(line)
   }
   function showMenu(event: MouseEvent) {
+    const chosen = getSelection()?.toString() ?? ''
     menu.show(
       event,
       [
@@ -249,8 +243,8 @@
           label: 'Copy',
           icon: Copy,
           hint: shortcuts.hint('fixed.copy'),
-          disabled: (getSelection()?.toString() ?? '') === '',
-          run: () => void navigator.clipboard.writeText(getSelection()?.toString() ?? ''),
+          disabled: !chosen,
+          run: () => void navigator.clipboard.writeText(chosen),
         },
         {
           label: 'Leave reading',
@@ -276,10 +270,7 @@
   let painting = 0
   function reveal() {
     cancelAnimationFrame(painting)
-    painting = requestAnimationFrame(() => {
-      painting = 0
-      repaint()
-    })
+    painting = requestAnimationFrame(repaint)
   }
   function repaint() {
     const ranges = found.flatMap((place) => rangeOf(words, place) ?? [])
@@ -299,7 +290,6 @@
   }
   function unpaint() {
     cancelAnimationFrame(painting)
-    painting = 0
     paint(painter, 'orden-find', [])
     paint(painter, 'orden-find-here', [])
   }

@@ -24,7 +24,6 @@ const noteFrom = (target: string, from: EmbeddedNote): string | null =>
   from.path === undefined ? null : links.targetOf(from.path, { kind: 'markdown', target: decodeTarget(target) })
 export const withPictures = (html: string, note: Note, drawn: ReadonlySet<string> = new Set()): string =>
   mapSources(html, (src) => (drawn.has(src) ? null : escapeAll(notePicture(attributeText(src), note.path, note.text))))
-const MEASURE = 'orden:reading'
 export const tagAnchor: TagHref = (tag) => `#${tag}`
 export async function readingHtml(note: Note, scheme: Scheme, trusted: boolean, tagHref?: TagHref): Promise<string> {
   const { prepareNote } = await import('../../fences/src/api')
@@ -39,8 +38,7 @@ export async function readingHtml(note: Note, scheme: Scheme, trusted: boolean, 
     drawn.add(attributeUrl(url))
     return url
   }
-  const at = performance.now()
-  const html = withPictures(
+  return withPictures(
     renderMarkdown(note.text, {
       footnotes: true,
       blockAnchors: true,
@@ -58,9 +56,6 @@ export async function readingHtml(note: Note, scheme: Scheme, trusted: boolean, 
     note,
     drawn,
   )
-  performance.clearMeasures(MEASURE)
-  performance.measure(MEASURE, { start: at, detail: { bytes: note.text.length } })
-  return html
 }
 export function unreadableHtml(text: string): string {
   return `<pre class="unreadable">${escapeAll(text)}</pre>`
