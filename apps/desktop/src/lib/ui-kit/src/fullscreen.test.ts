@@ -4,6 +4,7 @@ const asked: boolean[] = []
 let refuses = false
 let mac = false
 let full = false
+let deaf = false
 vi.mock('../../platform/src/api', async (actual) => ({
   ...(await actual<typeof import('../../platform/src/api')>()),
   isMobile: false,
@@ -15,7 +16,9 @@ vi.mock('../../platform/src/api', async (actual) => ({
       setFullscreen: (on: boolean) => {
         if (refuses) return Promise.reject(new Error('not here'))
         asked.push(on)
+        if (deaf) return Promise.resolve()
         full = on
+        fullscreen.windowIs(on)
         return Promise.resolve()
       },
     }),
@@ -38,6 +41,7 @@ beforeEach(() => {
   refuses = false
   mac = false
   full = false
+  deaf = false
   panes = twoPanes()
   vi.useFakeTimers()
 })
@@ -111,6 +115,13 @@ describe('on a Mac, as its browsers do', () => {
     mac = true
     refuses = true
     await fullscreen.toggle(panes)
+    expect(fullscreen.on).toBe(false)
+  })
+  test('a window that does not do what it was asked is shown as it stands', async () => {
+    mac = true
+    deaf = true
+    await fullscreen.toggle(panes)
+    expect(asked).toEqual([true])
     expect(fullscreen.on).toBe(false)
   })
   test('a window that has nothing open goes full screen too', async () => {
