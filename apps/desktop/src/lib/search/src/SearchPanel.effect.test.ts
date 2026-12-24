@@ -8,6 +8,10 @@ vi.mock('../../platform/src/api', async (real) => ({
   ...(await real<object>()),
   dur: (ms: number) => (still ? 0 : ms),
 }))
+vi.mock('../../sharing/src/api', async (real) => ({
+  ...(await real<object>()),
+  canWriteAt: (path: string) => path !== '/theirs',
+}))
 const { search } = await import('./panel.svelte')
 const { workspace } = await import('../../workspace/src/api')
 const SearchPanel = (await import('./SearchPanel.svelte')).default
@@ -26,6 +30,7 @@ afterEach(() => {
   if (shown) void unmount(shown)
   target?.remove()
   search.clear()
+  workspace.changeSpaces(() => [])
   vi.restoreAllMocks()
 })
 function panel(): HTMLElement {
@@ -33,6 +38,7 @@ function panel(): HTMLElement {
   document.body.append(into)
   target = into
   shown = mount(SearchPanel, { target: into, props: {} })
+  flushSync()
   return into
 }
 test('a paper found on more than one page shows a row for each page', () => {
@@ -50,7 +56,7 @@ test.each([false, true])(
     const into = panel()
     const [field] = into.querySelectorAll<HTMLInputElement>('input.query')
     field?.focus()
-    search.replacing = true
+    search.toggleReplace()
     flushSync()
     const replacing = document.activeElement
     expect(replacing).not.toBe(field)
@@ -60,6 +66,27 @@ test.each([false, true])(
     expect(document.activeElement).toBe(field)
   },
 )
+test('a space that can only be read shows nothing of a replacement begun in another', () => {
+  workspace.changeSpaces(() => [
+    { id: 'own', name: 'Own', root: '/space' },
+    { id: 'theirs', name: 'Theirs', root: '/theirs' },
+  ])
+  workspace.activeSpaceId = 'own'
+  const into = panel()
+  search.toggleReplace()
+  const ticks = (space: string) => {
+    workspace.activeSpaceId = space
+    flushSync()
+    search.found = [{ path: '/space/Garden.md', name: 'Garden.md', line: 1, text: 'a tulip', ranges: [] }]
+    flushSync()
+    return into.querySelectorAll('.tick').length
+  }
+  expect(ticks('own')).toBe(1)
+  expect(ticks('theirs')).toBe(0)
+  expect(search.replacing).toBe(false)
+  expect(ticks('own')).toBe(1)
+  search.closeReplace()
+})
 test.each([
   ['whole' as const, [], ['Nothing found']],
   ['whole' as const, [page(1)], []],

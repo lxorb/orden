@@ -15,7 +15,6 @@
   import { nodesIn, tagTree } from './tag-tree'
   import TagTree from './TagTree.svelte'
   import { isScratchpad, pad } from '../../scratchpad/src/api'
-  import { canWriteAt } from '../../sharing/src/api'
   import { workspace, howFor, middleOpens, tabAsk } from '../../workspace/src/api'
 
   const { ongoto }: { ongoto?: ((line: number) => void) | undefined } = $props()
@@ -24,7 +23,6 @@
   const TICK = 'M2.6 6.6 5 9l5.4-5.4'
   let warm = $state<Warming>()
   void searchWarmth().then((one) => (warm = one))
-  const writable = $derived(canWriteAt(workspace.activeSpace?.root ?? ''))
   let field = $state<HTMLInputElement>()
   let replacing = $state<HTMLInputElement>()
   $effect(() => {
@@ -34,13 +32,12 @@
     caret = end
   })
   let panel = $state<HTMLElement>()
-  const replaces = $derived(search.replacing && writable)
   const here = () => panel?.contains(document.activeElement)
   $effect(() => {
-    if (replaces && here()) replacing?.focus()
+    if (search.replacing && here()) replacing?.focus()
   })
   $effect.pre(() => {
-    if (replaces) return () => here() && field?.focus()
+    if (search.replacing) return () => here() && field?.focus()
   })
   let focused = $state(false)
   let shut = $state(false)
@@ -253,7 +250,7 @@
       {/if}
     </div>
 
-    {#if writable}
+    {#if search.writable}
       <button
         class="swap"
         class:active={search.replacing}
@@ -280,7 +277,7 @@
     {/if}
   </div>
 
-  {#if replaces}
+  {#if search.replacing}
     <div class="row" transition:fly={{ y: -6, duration: dur(130), easing: cubicOut }}>
       <input
         bind:this={replacing}
