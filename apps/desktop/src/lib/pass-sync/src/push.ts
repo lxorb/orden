@@ -118,6 +118,7 @@ async function itemGivenBack(world: Exchange, sent: ItemRow, moved?: ItemRow): P
     if (!held || !box || !now?.pending) return { answer: 'stuck' }
     const base = await accountHolds(world, sent)
     const to = moved && (await rows.item(moved.vault, moved.id))
+    if (to?.deleted) return { answer: 'again' }
     const last = to ?? now
     const key = held.vaults.get(last.vault)?.key
     const mine = key && (await openedRow(key, last))

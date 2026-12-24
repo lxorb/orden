@@ -246,6 +246,22 @@ describe('sharing a vault', () => {
     expect(await apiOf(ada).allVaultItems(own)).toHaveLength(1)
     expect(again.item(id).vault).toBe(own)
   })
+  test('an item deleted while its move into a vault is refused stays deleted', async () => {
+    const { a, vault } = await family()
+    const member = await joined(a, vault, bob, 'editor')
+    const own = member.vaults.find((one) => one.name === 'Personal')!.id
+    const id = await member.create(own, login('Mine'))
+    await synced(member, bob)
+    await k.roleGiven(sharing(a, ada), vault, bob.email, 'viewer')
+    await member.move(id, vault)
+    flow.tamper = async ({ url }, answer) => {
+      if (url.endsWith('/move')) await member.remove(id)
+      return answer
+    }
+    expect(await synced(member, bob)).toBe('synced')
+    expect(member.items.map((one) => one.id)).not.toContain(id)
+    expect(await apiOf(bob).allVaultItems(own)).toEqual([])
+  })
   test('an item deleted after a change whose answer never came stays deleted, unless somebody else changed it', async () => {
     const { a, vault, id } = await family()
     const again = new k.TestDevice(FAST)
