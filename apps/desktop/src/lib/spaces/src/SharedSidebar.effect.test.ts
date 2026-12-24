@@ -48,17 +48,20 @@ const notes = [
 ]
 let target: HTMLElement
 let close: (() => void) | undefined
+function openTrip() {
+  for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)
+  workspace.openShared(folder, '# Trip\n')
+}
 beforeEach(() => {
   world.read = []
   localStorage.clear()
-  for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)
   account.token = 'guest-session'
   account.user = null
   account.heardGuest({ id: 'g1', name: 'Windows wren' })
   account.spaces = []
   sharedWithYou.items = [{ ...folder }]
   sharedWithYou.trees = { trip: { root: { id: 'trip', path: 'Trip/Trip.md' }, notes } }
-  workspace.openShared(folder, '# Trip\n')
+  openTrip()
   target = document.createElement('div')
   document.body.append(target)
 })
@@ -237,6 +240,7 @@ describe('the way back for an account that came by the link (lxorb/orden-issues#
   const back = () => [...target.querySelectorAll('button')].find((one) => one.textContent.trim() === 'Back to my space')
   beforeEach(() => {
     account.user = { id: 'u1', email: 'ada@example.com', name: 'Ada' }
+    openTrip()
   })
   test('sits beside the fold button, and takes the account back with the link put away', async () => {
     const token = 'b'.repeat(32)

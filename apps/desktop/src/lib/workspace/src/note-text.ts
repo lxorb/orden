@@ -1,3 +1,4 @@
+import { canWriteAt } from '../../sharing/src/api'
 import { type Entry, SomeUnwritten } from '@orden/contracts'
 import { oneEdit } from '@orden/markdown/edits'
 import { CodeBlocks, WORDS } from '@orden/markdown/fences'
@@ -18,7 +19,6 @@ export interface HoldsNotes extends HoldsOpen {
   readonly documents: NoteDoc[]
   readonly undone: FileActions
   loadTree(): Promise<void>
-  persist(): unknown
 }
 export function mergeable(root: string | null, path: string, writable: (path: string) => boolean): boolean {
   return root !== null && isMarkdownPath(path) && withinSpace(root, path) !== null && writable(path)
@@ -99,10 +99,7 @@ async function writeAll(ws: HoldsNotes, changes: Changes, keeping: Keeping, pers
   const nothing = { several: false, written: 0, left: [] as string[] }
   const notes = keeping.anyFile === true ? changes : changes.filter((one) => isMarkdownPath(one.path))
   if (!notes.length) return nothing
-  const [{ canWriteAt }, { protection }] = await Promise.all([
-    import('../../sharing/src/api'),
-    import('../../protect/src/api'),
-  ])
+  const { protection } = await import('../../protect/src/api')
   const writable = notes.filter(
     (change) => canWriteAt(change.path) && (keeping.throughLocks === true || !protection.locked(change.path)),
   )
@@ -131,7 +128,6 @@ async function writeAll(ws: HoldsNotes, changes: Changes, keeping: Keeping, pers
   if (!done.length) return { several, written: 0, left }
   if (keeping.undoable !== false) ws.undone.record({ kind: 'replace', notes: done })
   await ws.loadTree()
-  ws.persist()
   const { sync } = await import('../../sync-store/src/api')
   sync.nudge()
   return { several, written: done.length, left }

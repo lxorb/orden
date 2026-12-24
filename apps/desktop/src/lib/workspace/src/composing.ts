@@ -14,6 +14,7 @@ import {
   readText,
   removeTaking,
 } from '../../platform/src/api'
+import { canWriteAt } from '../../sharing/src/api'
 import { UNTITLED, unixLines } from '../../documents/src/api'
 import { changeText, type HoldsOpen, turned, unwritten, writeNewNote } from '../../file-writes/src/api'
 import type { FileActions } from '../../file-undo/src/api'
@@ -27,7 +28,6 @@ export interface Composes extends HoldsOpen {
   open(path: string): Promise<void>
   freeNameOnDisk(dir: string, wanted: string): Promise<string>
   loadTree(): Promise<void>
-  persist(): void
   rootHolding(path: string | null): string | null
   readonly protection: {
     copied(from: string, to: string, root: string | null, into: string | null): void
@@ -43,7 +43,6 @@ function keptLike(ws: Composes, from: string, to: string): void {
 export async function mergeInto(ws: Composes, from: string, into: string): Promise<void> {
   if (samePath(from, into)) return
   const root = ws.activeSpace?.root ?? null
-  const { canWriteAt } = await import('../../sharing/src/api')
   if (!mergeable(root, from, canWriteAt) || !mergeable(root, into, canWriteAt)) return
   const words = (path: string) => ws.documentAt(path)?.text ?? readText(path)
   const [fromContent, intoContent] = await Promise.all([words(from), words(into)])
@@ -106,7 +105,6 @@ async function carve(
   cut: (named?: string) => Split | null,
   kind: 'split' | 'extract',
 ) {
-  const { canWriteAt } = await import('../../sharing/src/api')
   if (!carvable(path, canWriteAt)) return
   const wanted = cut()
   if (!wanted) return
@@ -149,5 +147,4 @@ async function carve(
     relinks,
   })
   await ws.loadTree()
-  ws.persist()
 }

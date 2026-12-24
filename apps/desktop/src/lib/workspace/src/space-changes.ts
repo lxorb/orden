@@ -33,8 +33,7 @@ export async function adoptSpace(ws: HoldsSpaces, name: string, fresh = false, h
     const shown = !sameName(created.name, asked) && (await heldByAnother(asked)) ? asked : created.name
     const space = listedAt(ws, shown, created.path)
     windows.say('spaces-again')
-    if (ws.activeSpaceId) ws.persist()
-    else await selectSpace(ws, space.id)
+    if (!ws.activeSpaceId) await selectSpace(ws, space.id)
   }
   return created.path
 }
@@ -100,7 +99,6 @@ export async function renameSpace(ws: HoldsSpaces, id: string, name: string) {
     return
   }
   if (ws.activeSpaceId === id) await ws.loadTree()
-  ws.persist()
 }
 export async function deleteSpace(ws: HoldsSpaces, id: string, keep = false, ended?: () => void): Promise<boolean> {
   const space = ws.spaces.find((entry) => entry.id === id)
@@ -161,7 +159,6 @@ async function spaceGone(ws: HoldsSpaces, space: Space, back?: string, ended?: (
     if (ws.activeSpaceId) await selectSpace(ws, ws.activeSpaceId)
   }
   await fetched?.gone(id, ended)
-  ws.persist()
 }
 export async function mayEndSpace(ws: HoldsSpaces, id: string): Promise<(() => void) | null> {
   const shown = tabSets.fetched

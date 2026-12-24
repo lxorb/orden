@@ -53,7 +53,6 @@ export interface PutsBack extends HoldsOpen {
   renameOnDisk(from: string, to: string, kind: Kind): Promise<void>
   holdingUnder(path: string, run: () => Promise<void>): Promise<void>
   loadTree(): Promise<void>
-  persist(): void
   readonly bookmarks: { turn(root: string, from: Bookmark[], to: Bookmark[]): void }
   bin(path: string, isFolder: boolean, how?: Binning): Promise<Kept | null>
   takesWritesAt(...paths: string[]): Promise<boolean>
@@ -69,7 +68,6 @@ export async function undoLastFileAction(ws: PutsBack, only?: FileAction): Promi
   ws.undone.drop(left.reverse())
   if (left.length) await stayed(ws.undone, 'last', (step) => ws.undoFileAction(step))
   await ws.loadTree()
-  ws.persist()
 }
 export async function stayed(undone: FileActions, on: 'last' | 'next', again: (step: FileAction) => Promise<void>) {
   const step = undone[on]
