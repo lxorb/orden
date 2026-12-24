@@ -68,6 +68,7 @@ export {
   notePath,
   MOST_GONE,
   opensFromOutside,
+  ownerOf,
   placed,
   pathKey,
   pathKeyAs,

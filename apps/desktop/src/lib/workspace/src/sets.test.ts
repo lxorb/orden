@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { even, type Frame, joined, pane, paneInUse, panesIn, successor } from '../../panes/src/api'
-import { GLOBAL, isHiddenTabs, onLeaving, ownerOf, readSets, setKey, sharedGoesTo, tidied } from './sets'
+import { GLOBAL, isHiddenTabs, onLeaving, readSets, setKey, sharedGoesTo, tidied } from './sets'
 
 describe('which set a space shows', () => {
   test('its own, every space', () => {
@@ -35,25 +35,6 @@ describe('what leaving a set does with its pages', () => {
     expect(['run', 'pause', 'ask'].every(isHiddenTabs)).toBe(true)
     expect(isHiddenTabs('keep')).toBe(false)
     expect(isHiddenTabs(null)).toBe(false)
-  })
-})
-describe('which space a tab belongs to', () => {
-  const spaces = [
-    { id: 'work', root: '/spaces/Work' },
-    { id: 'home', root: '/spaces/Home' },
-  ]
-  test('the space its file is in', () => {
-    expect(ownerOf('/spaces/Home/Lists/Food.md', null, spaces)).toBe('home')
-  })
-  test('for a tab with no file, the space it was opened in', () => {
-    expect(ownerOf(null, 'work', spaces)).toBe('work')
-  })
-  test('none for a file outside every space, or a tab of nowhere', () => {
-    expect(ownerOf('/elsewhere/Note.md', null, spaces)).toBeNull()
-    expect(ownerOf(null, null, spaces)).toBeNull()
-  })
-  test('a folder whose name starts like another is not inside it', () => {
-    expect(ownerOf('/spaces/Workshop/Note.md', null, spaces)).toBeNull()
   })
 })
 describe('a frame put right after its tabs changed out of sight', () => {

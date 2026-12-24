@@ -1,4 +1,4 @@
-import { isRecord, spaceHolding } from '../../platform/src/api'
+import { isRecord } from '../../platform/src/api'
 import { type Frame, panesIn, withoutPane } from '../../panes/src/api'
 import { isPanel, type Layout, readLayout, type Panel } from '../../session/src/api'
 
@@ -19,14 +19,6 @@ export function isHiddenTabs(value: unknown): value is HiddenTabs {
 }
 export function onLeaving(choice: HiddenTabs, running: number): HiddenTabs {
   return running > 0 ? choice : 'run'
-}
-export function ownerOf(
-  path: string | null,
-  home: string | null,
-  spaces: readonly { id: string; root: string }[],
-): string | null {
-  if (path === null) return home
-  return spaceHolding(spaces, path)?.id ?? null
 }
 export function tidied(
   frame: Frame,

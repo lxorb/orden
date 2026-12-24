@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { spaceHolding } from './space-paths'
+import { ownerOf, spaceHolding } from './space-paths'
 
 const LIB = join(import.meta.dirname, '..', '..')
 const sources = (folder: string): string[] =>
@@ -22,6 +22,11 @@ describe('the space that holds a path', () => {
   test('is none for a path outside every space, or beside one with a longer name', () => {
     expect(spaceHolding(spaces, '/home/me/Downloads/a.md')).toBeNull()
     expect(spaceHolding(spaces, '/home/me/Notes old/a.md')).toBeNull()
+  })
+  test('owns a tab of that path, and a tab with no file belongs to the space it was opened in', () => {
+    expect(ownerOf('/home/me/Work/plan.md', 'notes', spaces)).toBe('work')
+    expect(ownerOf('/elsewhere/plan.md', 'notes', spaces)).toBeNull()
+    expect(ownerOf(null, 'notes', spaces)).toBe('notes')
   })
   test('is asked in one place only', () => {
     const copies = sources(LIB)

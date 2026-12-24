@@ -106,6 +106,14 @@ export const spaceHolding = <Space extends { readonly root: string }>(
   spaces: readonly Space[],
   path: string,
 ): Space | null => spaces.find((one) => within(one.root, path) !== null) ?? null
+export function ownerOf(
+  path: string | null,
+  home: string | null,
+  spaces: readonly { id: string; root: string }[],
+): string | null {
+  if (path === null) return home
+  return spaceHolding(spaces, path)?.id ?? null
+}
 export function withinSpace(root: string, path: string): string | null {
   const rest = root ? within(root, path) : null
   return rest ? insideOnly(rest) : null
