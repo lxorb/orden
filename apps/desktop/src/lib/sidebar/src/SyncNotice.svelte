@@ -31,7 +31,7 @@
   <p class="notice" role="status">
     <span>{why}</span>
     {#if !account.signedIn && workspace.saveTrouble === null}
-      <button class="orden-chip" onclick={() => (account.open = true)}>Sign in</button>
+      <button class="orden-chip" onclick={() => (account.form.open = true)}>Sign in</button>
     {/if}
   </p>
 {/if}

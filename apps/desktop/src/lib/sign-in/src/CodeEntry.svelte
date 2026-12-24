@@ -11,7 +11,7 @@
   async function check(code: string) {
     const accepted = onaccepted
     checking = true
-    const right = await account.verify(code).catch(() => false)
+    const right = await account.form.verify(code).catch(() => false)
     checking = false
     if (right) {
       accepted()

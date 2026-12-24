@@ -45,7 +45,7 @@ async function launch() {
   vi.resetModules()
   await (await import('./client')).warmCalls()
   ;({ account } = await import('./account.svelte'))
-  account.email = 'me@example.com'
+  account.form.email = 'me@example.com'
 }
 beforeEach(async () => {
   kept.clear()
@@ -81,50 +81,50 @@ function forgetting() {
 describe('signing in with a code', () => {
   test('asks for one code however often it is pressed, and counts down to the next once a second', () =>
     onClock(async () => {
-      await Promise.all([account.requestCode(), account.requestCode()])
+      await Promise.all([account.form.requestCode(), account.form.requestCode()])
       expect(server.asked).toEqual(['/v1/auth/code'])
-      expect(account.step).toBe('code')
+      expect(account.form.step).toBe('code')
       await vi.advanceTimersByTimeAsync(5000)
-      await account.requestCode()
-      expect(account.resendIn).toBe(30)
+      await account.form.requestCode()
+      expect(account.form.resend.left).toBe(30)
       await vi.advanceTimersByTimeAsync(5000)
-      expect(account.resendIn).toBe(25)
+      expect(account.form.resend.left).toBe(25)
       await vi.advanceTimersByTimeAsync(60_000)
-      expect(account.resendIn).toBe(0)
+      expect(account.form.resend.left).toBe(0)
       expect(vi.getTimerCount()).toBe(0)
     }))
   test('a refused code stays on the code with something to read', async () => {
-    account.askForCode('me@example.com', 0)
+    account.form.askForCode('me@example.com', 0)
     server.verify = () => [400, { error: 'that code is not right' }]
-    expect(await account.verify('000000')).toBe(false)
-    expect(account).toMatchObject({ signedIn: false, step: 'code', error: 'that code is not right' })
+    expect(await account.form.verify('000000')).toBe(false)
+    expect(account).toMatchObject({ signedIn: false, form: { step: 'code', error: 'that code is not right' } })
     expect(saved()).toBeNull()
   })
   test('an accepted one signs in and holds syncing back until the notes here are settled', async () => {
-    expect(await account.verify('123456')).toBe(true)
-    expect(account).toMatchObject({ signedIn: true, settling: true, syncable: false, staying: false })
+    expect(await account.form.verify('123456')).toBe(true)
+    expect(account).toMatchObject({ signedIn: true, settling: true, syncable: false, form: { staying: false } })
     expect(saved()).toBe('session')
     account.settled()
     expect(account.syncable).toBe(true)
   })
   test('one that cancelled a pending deletion says so and forgets the day kept here, until signed out', async () => {
     kept.set('orden:leaving', 'kept')
-    await account.verify('123456')
+    await account.form.verify('123456')
     expect(kept.has('orden:leaving')).toBe(true)
     server.verify = () => [200, { token: 'session', ...US, deletionCancelled: true }]
-    await account.verify('123456')
-    expect(account.staying).toBe(true)
+    await account.form.verify('123456')
+    expect(account.form.staying).toBe(true)
     expect(kept.has('orden:leaving')).toBe(false)
     await account.signOut()
-    expect(account.staying).toBe(false)
+    expect(account.form.staying).toBe(false)
   })
   test('hands a guest’s session over, so what a link lent follows, and nothing when nobody was here', async () => {
-    await account.verify('123456')
+    await account.form.verify('123456')
     expect(server.body).not.toHaveProperty('guest')
     await account.signOut()
     server.me = () => [200, GUEST]
     await restored('guest-session')
-    await account.verify('123456')
+    await account.form.verify('123456')
     expect(server.body).toMatchObject({ guest: 'guest-session' })
     expect(account.guest).toBeNull()
     expect(account.user?.id).toBe('u1')
@@ -138,7 +138,7 @@ describe('signing in with a code', () => {
     let answer = (_said: Said): void => undefined
     const said = new Promise<Said>((done) => (answer = done))
     Object.assign(server, { me: (): Said => [401, { error: 'sign in first' }], verify: () => said })
-    const joined = joining.verify('123456')
+    const joined = joining.form.verify('123456')
     await vi.waitFor(() => expect(server.asked).toContain('/v1/auth/verify'))
     const asked = account.recheck()
     answer([200, { token: 'session', ...US }])
@@ -149,7 +149,7 @@ describe('signing in with a code', () => {
   })
 })
 test('a new name keeps the picture and the rest of the profile', async () => {
-  await account.verify('123456')
+  await account.form.verify('123456')
   const face = { s: 'a'.repeat(64), l: 'b'.repeat(64) }
   account.user = { ...US.user, avatar: face, bio: 'Writes things' }
   server.me = () => OFFLINE
@@ -158,7 +158,7 @@ test('a new name keeps the picture and the rest of the profile', async () => {
   expect(account.user).toMatchObject({ name: 'Ada', avatar: face, bio: 'Writes things' })
 })
 test('what was asked before a change was done never puts back what it changed', async () => {
-  await account.verify('123456')
+  await account.form.verify('123456')
   const answers: ((said: Said) => void)[] = []
   const held = () => new Promise<Said>((done) => answers.push(done))
   const asked = (count: number) => vi.waitFor(() => expect(answers).toHaveLength(count))
@@ -182,7 +182,7 @@ test('what was asked before a change was done never puts back what it changed', 
   await vi.waitFor(() => expect(account.user?.name).toBe('Ada L.'))
 })
 test('a wished availability shows at once, goes when it failed, and is never laid over the next account', async () => {
-  await account.verify('123456')
+  await account.form.verify('123456')
   account.user = { ...US.user, availability: 'online' }
   const answers: ((said: Said) => void)[] = []
   const asked = (count: number) => vi.waitFor(() => expect(answers).toHaveLength(count))
@@ -203,12 +203,12 @@ test('a wished availability shows at once, goes when it failed, and is never lai
   void choose('away')
   await account.signOut()
   server.verify = () => [200, { token: 'other', ...OTHER }]
-  await account.verify('123456')
+  await account.form.verify('123456')
   expect(account.user.id).toBe('u2')
   expect(account.user.availability).toBeUndefined()
 })
 test('an answer about a person never puts an older one back', async () => {
-  await account.verify('123456')
+  await account.form.verify('123456')
   const answers: ((said: Said) => void)[] = []
   server.people = () => new Promise<Said>((done) => answers.push(done))
   const called = (name: string): Said => [200, { people: [{ id: 'u2', name }] }]
@@ -224,7 +224,7 @@ test('an answer about a person never puts an older one back', async () => {
   expect(people.of('u2')?.name).toBe('New')
 })
 test('an answer about the spaces never puts an older one back', async () => {
-  await account.verify('123456')
+  await account.form.verify('123456')
   const answer = (name: string): Said => [200, { spaces: [{ id: 's', name }], deleted: [] }]
   let late: (said: Said) => void = () => undefined
   server.spaces = () => new Promise<Said>((done) => (late = done))
@@ -238,7 +238,7 @@ test('an answer about the spaces never puts an older one back', async () => {
   expect(account.spaces.map((one) => one.name)).toEqual(['New'])
 })
 test('the chats of a space stay as they were turned until the account has answered since', async () => {
-  await account.verify('123456')
+  await account.form.verify('123456')
   const answer = (chats: boolean) => (): Said => [200, { spaces: [{ id: 's', name: 'S', chats }], deleted: [] }]
   server.spaces = answer(false)
   await account.loadSpaces()
@@ -250,14 +250,14 @@ test('the chats of a space stay as they were turned until the account has answer
   expect(account.chatSpaces).toEqual([])
 })
 test('a nickname taken back is gone from my own messages at once', async () => {
-  await account.verify('123456')
+  await account.form.verify('123456')
   account.user = { ...US.user, name: 'Me' }
   const { people } = await import('./people.svelte')
   people.nicknames = { s: { u1: 'Ada' } }
   expect(people.called('u1', 's')).toBe('Me')
 })
 test('signing out forgets the session, and a listing of its spaces that comes back later is not kept', async () => {
-  await account.verify('123456')
+  await account.form.verify('123456')
   account.settled()
   let release: (said: Said) => void = () => undefined
   server.spaces = () => new Promise<Said>((done) => (release = done))
@@ -334,14 +334,14 @@ describe('restoring a session', () => {
 })
 describe('a session whose account cannot be reached (lxorb/orden-issues#1722)', () => {
   test('is known by its name, says Offline where it would ask to sign in, and is asked once the network is back', async () => {
-    await account.verify('123456')
+    await account.form.verify('123456')
     await launch()
     server.me = () => OFFLINE
     await restored('session')
     expect(account).toMatchObject({ user: null, unreached: true, known: US.user, name: 'me' })
     const { busy } = await import('../../ui-kit/src/api')
-    account.ask()
-    expect(account.open).toBe(false)
+    account.form.ask()
+    expect(account.form.open).toBe(false)
     expect(busy.trouble).toBe('Offline')
     server.me = () => [200, US]
     window.dispatchEvent(new Event('online'))
@@ -353,7 +353,7 @@ describe('a session whose account cannot be reached (lxorb/orden-issues#1722)', 
     await account.signOut()
     expect(account.name).toBeNull()
     expect(kept.has('orden:account-known')).toBe(false)
-    await account.verify('123456')
+    await account.form.verify('123456')
     server.me = () => [200, GUEST]
     await account.recheck()
     expect(account).toMatchObject({ name: 'Windows wren', known: null, who: 'guest:g1' })
@@ -400,7 +400,7 @@ test('a guest is signed in with no account behind it, so nothing it changes is o
   expect(account).toMatchObject({ settling: false, syncable: true })
 })
 test('a window that hears late that its account was left takes nothing of the next one from the device', async () => {
-  await account.verify('123456')
+  await account.form.verify('123456')
   const late = account
   await launch()
   await restored('session')

@@ -25,7 +25,7 @@ def slowed(page) -> None:
 
 
 def asks_to_sign_in(page) -> None:
-    page.evaluate("() => (window.ordenApp.account.open = true)")
+    page.evaluate("() => (window.ordenApp.account.form.open = true)")
 
 
 @DRIVE.part(bare=True)

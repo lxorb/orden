@@ -38,7 +38,7 @@
         body: {},
       })
       keptDays = typeof sent.keptDays === 'number' && sent.keptDays > 0 ? sent.keptDays : 0
-      resend.from(sent.resendIn)
+      unawaited(resend.from(sent.resendIn))
       field?.focus()
     })
   const prove = () =>
@@ -61,10 +61,10 @@
         const went = await wentWith(ticket)
         if (!went?.gone) {
           await account.recheck()
-          account.error = went
+          account.form.error = went
             ? 'Signed out elsewhere; the account was not deleted. Sign in again to delete it.'
             : 'Signed out; sign in again to see whether the account is still there.'
-          account.open = true
+          account.form.open = true
           onend()
           return
         }
@@ -112,7 +112,7 @@
       </label>
       <div class="orden-setting setting">
         <button type="button" class="orden-chip resend" disabled={busy || resend.left > 0} onclick={() => void mail()}>
-          {resend.left > 0 ? `Resend in ${resend.left}s` : 'Send a new code'}
+          {resend.words}
         </button>
         <button type="button" class="orden-chip" onclick={onend}>Cancel</button>
         <button type="submit" class="orden-chip" disabled={busy || !code.trim()}> Continue </button>

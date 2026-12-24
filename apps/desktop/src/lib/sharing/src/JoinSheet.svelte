@@ -81,7 +81,7 @@
         type="button"
         onclick={() => {
           joining.dismiss()
-          account.open = true
+          account.form.open = true
         }}
       >
         Sign in

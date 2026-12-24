@@ -1,9 +1,8 @@
 import { account } from './account.svelte'
 import { InOrder } from '../../platform/src/api'
-import { fetchNicks, fetchPeople, fetchPresence } from './calls'
+import { fetchNicks, fetchPeople, fetchPresence, type Person } from './calls'
 import { presenceOfMine, wornAvailability } from './availability'
 import type { Presence } from './face'
-import type { Person } from './read'
 
 const AT_ONCE = 200
 const PRESENCE_EVERY = 60_000

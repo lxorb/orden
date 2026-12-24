@@ -30,6 +30,9 @@ export const AVAILABILITY_DETAILS: Partial<Record<Availability, string>> = {
   dnd: 'You won’t get notifications',
   offline: 'You’ll appear offline',
 }
+export function stands(status: { until: number | null } | null | undefined, now: number): boolean {
+  return !!status && (status.until === null || status.until > now)
+}
 export function shownAvailability(presence: Presence | null, status: Status | null | undefined): Availability | null {
   if (!presence || presence === 'offline') return null
   if (status?.quiet) return 'dnd'
