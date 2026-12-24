@@ -143,21 +143,25 @@ const WANT = 'want:'
 function wantKey(space: string): string {
   return `${WANT}${space}`
 }
-export function wantedOf(row: MetaRow): { space: string; wanted: Map<string, Wanted> } | null {
+function inWant(row: MetaRow): { space: string; value: Record<string, unknown> } | null {
   if (!row.key.startsWith(WANT) || typeof row.value !== 'string') return null
   try {
     const value: unknown = JSON.parse(row.value)
-    if (!isRecord(value)) return null
-    const wanted = new Map<string, Wanted>()
-    for (const [id, one] of Object.entries(value)) {
-      if (!Array.isArray(one)) continue
-      const [docSeq, epoch] = one as unknown[]
-      if (whole(docSeq) && whole(epoch)) wanted.set(id, { docSeq, epoch })
-    }
-    return { space: row.key.slice(WANT.length), wanted }
+    return isRecord(value) ? { space: row.key.slice(WANT.length), value } : null
   } catch {
     return null
   }
+}
+export function wantedOf(row: MetaRow): { space: string; wanted: Map<string, Wanted> } | null {
+  const read = inWant(row)
+  if (!read) return null
+  const wanted = new Map<string, Wanted>()
+  for (const [id, one] of Object.entries(read.value)) {
+    if (!Array.isArray(one)) continue
+    const [docSeq, epoch] = one as unknown[]
+    if (whole(docSeq) && whole(epoch)) wanted.set(id, { docSeq, epoch })
+  }
+  return { space: read.space, wanted }
 }
 export function wantedRow(space: string, wanted: ReadonlyMap<string, Wanted>): MetaRow {
   const out: Record<string, [number, number]> = {}
@@ -386,9 +390,10 @@ export function emptiedRow(space: string, emptied: ReadonlySet<string>): MetaRow
 export const unsureKey = (space: string) => `${UNSURE}${space}`
 export const rootKey = wantKey
 export function rootOf(row: MetaRow): [string, SeenRoot] | null {
-  if (!row.key.startsWith(WANT)) return null
-  const { root, left } = JSON.parse(String(row.value)) as { root?: unknown; left?: string }
-  return typeof root === 'string' ? [row.key.slice(WANT.length), { rootId: root, left }] : null
+  const read = inWant(row)
+  if (typeof read?.value.root !== 'string') return null
+  const { root, left } = read.value
+  return [read.space, { rootId: root, left: typeof left === 'string' ? left : undefined }]
 }
 export const rootRow = (space: string, { rootId, left }: SeenRoot): MetaRow => ({
   key: rootKey(space),
