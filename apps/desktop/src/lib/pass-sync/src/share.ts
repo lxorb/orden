@@ -141,7 +141,7 @@ async function rostered(
   const vouch = await vouchOf(sharing, vault, owners, members)
   const placed = given?.key ? await placedBy(signerOf(sharing.held), vault, given.email, given.key, vouch) : null
   let from = await startOf(sharing, vault)
-  for (;;) {
+  for (let tries = 0; tries < TRIES; tries++) {
     const now = await openVault(from.key, vault, from.meta)
     const whole = await wholeRoster(sharing, vault, owners, members, now.people)
     if (whole === null) return null
@@ -154,6 +154,7 @@ async function rostered(
     if (current === null) throw new Refused(answer.status, answer.error)
     from = await startFrom(sharing, current)
   }
+  throw new Error('pass: the vault kept changing while its members were written')
 }
 export async function invitedState(
   sharing: Sharing,

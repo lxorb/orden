@@ -37,6 +37,7 @@ const REPLACED = 'replaced'
 const SUPERSEDED = 'superseded'
 const INVITES = 'invites'
 const itemKey = (vault: string, id: string) => `base:item:${vault}:${id}`
+const askedKey = (vault: string, id: string) => `asked:item:${vault}:${id}`
 const vaultKey = (id: string) => `base:vault:${id}`
 export async function cursorOf(rows: DeviceRows): Promise<Cursor | null> {
   const raw = await rows.read(CURSOR)
@@ -46,25 +47,26 @@ export async function cursorOf(rows: DeviceRows): Promise<Cursor | null> {
 export function cursorMeta(cursor: Cursor | null): Meta {
   return [CURSOR, cursor]
 }
-async function itemKeptOf(rows: DeviceRows, { vault, id }: ItemRef): Promise<ItemBase | null> {
-  const raw = await rows.read(itemKey(vault, id))
+async function itemKeptOf(rows: DeviceRows, key: string): Promise<ItemBase | null> {
+  const raw = await rows.read(key)
   if (!isFields(raw) || !isCount(raw.rev) || !isCount(raw.keyVersion)) return null
   if (typeof raw.key !== 'string' || typeof raw.body !== 'string') return null
   return { rev: raw.rev, key: raw.key, body: raw.body, keyVersion: raw.keyVersion }
 }
 export async function itemBaseOf(rows: DeviceRows, vault: string, id: string): Promise<ItemBase | null> {
-  const base = await itemKeptOf(rows, { vault, id })
-  return base?.rev ? base : null
+  return await itemKeptOf(rows, itemKey(vault, id))
 }
 export async function itemAskedOf(rows: DeviceRows, at: ItemRef): Promise<ItemBase | null> {
-  const asked = await itemKeptOf(rows, at)
-  return asked?.rev === 0 ? asked : null
+  return await itemKeptOf(rows, askedKey(at.vault, at.id))
 }
-export function itemAskedMeta(row: ItemRow): Meta {
-  return itemBaseMeta(row.vault, row.id, { ...baseOf(row), rev: 0 })
+export function itemAskedMeta({ vault, id }: ItemRef, asked: ItemBase): Meta {
+  return [askedKey(vault, id), asked]
 }
-export function itemBaseMeta(vault: string, id: string, base: ItemBase | null): Meta {
-  return [itemKey(vault, id), base]
+export function itemBaseMeta(vault: string, id: string, base: ItemBase | null): Meta[] {
+  return [
+    [itemKey(vault, id), base],
+    [askedKey(vault, id), null],
+  ]
 }
 export async function vaultBaseOf(rows: DeviceRows, id: string): Promise<VaultBase | null> {
   const raw = await rows.read(vaultKey(id))

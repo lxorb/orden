@@ -171,7 +171,7 @@ describe('the store under sync', () => {
     const known = await store.create(shared.id, { ...blank('login'), title: 'Bank' })
     await store.attach(known.id, { ...scan, id: 'scan-2', bytes: new Uint8Array([7]) })
     const sent = (await readItems()).filter((one) => one.id === known.id)
-    const bases = sent.map((one) => itemBaseMeta(one.vault, one.id, one))
+    const bases = sent.flatMap((one) => itemBaseMeta(one.vault, one.id, one))
     const items = sent.map((one) => ({ ...one, pending: false }))
     await inPassTurn(() => Promise.resolve({ change: { items, meta: bases } }))
     const work = await store.createVault({ name: 'Work' })

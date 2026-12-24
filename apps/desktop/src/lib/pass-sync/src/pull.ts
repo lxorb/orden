@@ -106,7 +106,7 @@ async function goneVaults(
   change.items.push(...inside.map((one) => ({ ...tombstoneOf(one, at), rev: one.rev, pending: false })))
   change.dropVersions.push(...all)
   change.meta.push(...vaults.map((one) => vaultBaseMeta(one.id, null)))
-  change.meta.push(...inside.map((one) => itemBaseMeta(one.vault, one.id, null)))
+  change.meta.push(...inside.flatMap((one) => itemBaseMeta(one.vault, one.id, null)))
   if (!held) return []
   const kept = await keptUnsent(world, held, gone, unsent)
   change.vaults.push(...(kept.change.vaults ?? []))
@@ -131,7 +131,7 @@ async function rekeyedInside(
     if (!one.pending) continue
     const base = await itemBaseOf(rows, vault, one.id)
     const baseKey = base && (await rekeyed(from, to, vault, one.id, base.key))
-    if (base && baseKey) change.meta.push(itemBaseMeta(vault, one.id, { ...base, key: baseKey }))
+    if (base && baseKey) change.meta.push(...itemBaseMeta(vault, one.id, { ...base, key: baseKey }))
     const mine = !one.deleted && one.keyVersion < keyVersion ? await openedRow(from, one) : null
     if (!mine) continue
     const at = { keyVersion, rev: mine.rev ?? one.rev }
@@ -207,7 +207,7 @@ async function appliedItem(doing: Applying, row: WireItem): Promise<void> {
   change.items.push({ ...(gone ?? row), pending: false })
   if (known && box) change.versions.push(...(await replacedVersion(world.rows, box, known, row, was.get(row.vault))))
   else if (known) doing.replaced.push(known)
-  change.meta.push(itemBaseMeta(row.vault, row.id, gone ? null : baseOf(row)))
+  change.meta.push(...itemBaseMeta(row.vault, row.id, gone ? null : baseOf(row)))
 }
 async function replacedLocked({ world, replaced }: Applying): Promise<Meta[]> {
   if (!replaced.length) return []
