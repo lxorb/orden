@@ -1,5 +1,5 @@
 import type { ScannedNote } from '@orden/scan/note'
-import { heldDatabase, whole } from '../../../held-database/src/api'
+import { heldDatabase } from '../../../held-database/src/api'
 import { allBelow } from './slices'
 
 export interface KeptScan {
@@ -10,16 +10,13 @@ export interface KeptScan {
 type Row = KeptScan & { by: string }
 const NOTES = 'notes'
 const held = heldDatabase('orden-scans', 1, (request) => request.result.createObjectStore(NOTES, { keyPath: 'path' }))
-async function over(work: (store: IDBObjectStore) => void): Promise<void> {
-  const change = await held.transaction(NOTES, 'readwrite')
-  await whole(change, () => work(change.objectStore(NOTES)))
-}
-async function asked<T>(ask: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const transaction = await held.transaction(NOTES)
-  const request = ask(transaction.objectStore(NOTES))
-  await whole(transaction, () => undefined)
-  return request.result
-}
+const over = (work: (store: IDBObjectStore) => void) =>
+  held.landed(NOTES, 'readwrite', (store) => {
+    work(store)
+    return Promise.resolve()
+  })
+const asked = async <T>(ask: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> =>
+  (await held.landed(NOTES, 'readonly', (store) => Promise.resolve(ask(store)))).result
 export const scans = {
   async below(root: string): Promise<KeptScan[]> {
     const rows = await allBelow(root, (range, most) => asked((store) => store.getAll(range, most) as IDBRequest<Row[]>))
@@ -35,8 +32,11 @@ export const scans = {
       for (const path of paths) store.delete(path)
     })
   },
-  async only(there: ReadonlySet<string>): Promise<void> {
-    const held = (await asked((store) => store.getAllKeys())) as string[]
-    await scans.forget(held.filter((path) => !there.has(path)))
-  },
+  only: (there: ReadonlySet<string>): Promise<void> =>
+    over((store) => {
+      const held = store.getAllKeys() as IDBRequest<string[]>
+      held.onsuccess = () => {
+        for (const path of held.result) if (!there.has(path)) store.delete(path)
+      }
+    }),
 }
