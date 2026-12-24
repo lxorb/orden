@@ -7,6 +7,7 @@ vi.stubGlobal('localStorage', memoryStorage(held))
 vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ spaces: [] }), { status: 200 })))
 const joined = vi.hoisted(() => ({ free: () => undefined }))
 const leaving = vi.hoisted((): { done: () => void } => ({ done: () => undefined }))
+const told = vi.hoisted((): unknown[] => [])
 const FILES = vi.hoisted((): Record<string, string> => ({ parent: '/spaces/Uni/Analysis II/Analysis II.md' }))
 vi.mock('../../launch/src/api', async (original) => ({
   ...(await original<typeof import('../../launch/src/api')>()),
@@ -26,6 +27,8 @@ vi.mock('../../sync-client/src/api', () => ({
     roleKept: () => 'owner',
     tracked: () => null,
     fileOf: (id: string) => FILES[id] ?? null,
+    follow: (op: unknown) => Promise.resolve(void told.push(op)),
+    wrote: (path: string) => Promise.resolve(void told.push(path)),
   },
 }))
 providePort('sync.workspace', {
@@ -38,6 +41,25 @@ const listening = { addEventListener: () => undefined, removeEventListener: () =
 vi.stubGlobal('document', { ...listening, hidden: false })
 vi.stubGlobal('window', listening)
 
+describe('a file made and written while the sync engine is still loading', () => {
+  const made = { op: 'created', path: '/spaces/Uni/Early.md', kind: 'file', root: '/spaces/Uni' } as const
+  test('is told to that engine, in the order it happened', async () => {
+    account.token = 'session'
+    account.user = null
+    void sync.follow(made)
+    sync.wrote(made.path)
+    account.user = { id: 'u1', email: 'one@example.com', name: 'One', syncVersion: 2 }
+    await vi.waitFor(() => expect(told).toEqual([made, made.path]))
+  })
+  test('is not told to the engine of the account that signs in after the one it was made under', async () => {
+    told.length = 0
+    account.token = 'session'
+    void sync.follow(made)
+    account.token = 'another'
+    sync.wrote('/spaces/Uni/Theirs.md')
+    await vi.waitFor(() => expect(told).toEqual(['/spaces/Uni/Theirs.md']))
+  })
+})
 describe('a note id on the second sync engine', () => {
   test('leads back to the note path, as on the first engine, once that engine is up', async () => {
     account.token = 'session'

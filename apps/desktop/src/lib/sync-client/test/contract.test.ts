@@ -442,6 +442,17 @@ describe('a space signed out of (#2252)', () => {
       expect(ownRoots('alice')).toEqual(['/s/Work'])
       back()
     }))
+  test('with a file sync never heard of stays on this device', () =>
+    signedOutOf(async () => {
+      const here = await freshDevice(new ReferenceAccount(new Clock(), SEEDED), 'alice-device')
+      expect(await firstPass(here.engine.core, here.space(), null)).toBe(true)
+      await here.engine.pass('sim')
+      const root = here.space().row.root
+      const done = () => Promise.resolve(true)
+      expect(await unsentRoots(here.engine, [root], done)).toEqual([])
+      await here.disk.typed(`${root}/Unheard.md`, 'Nobody told sync\n')
+      expect(await unsentRoots(here.engine, [root], done)).toEqual([root])
+    }))
   test('with words not yet sent stays on this device as the leaving account’s, and is no other account’s', () =>
     signedOutOf(async () => {
       const here = await freshDevice(new ReferenceAccount(new Clock(), SEEDED), 'alice-device')

@@ -196,7 +196,22 @@ class Sync {
     this.light.status = 'off'
   }
   follow(op: FileOp): Promise<void> | undefined {
-    return (this.here ?? this.first)?.follow(op)
+    const engine = this.here ?? this.first
+    if (!engine) this.untilEngine((runner) => runner.follow(op))
+    return engine?.follow(op)
+  }
+  private telling: Promise<void> = Promise.resolve()
+  private untilEngine(tell: (runner: Runner) => unknown) {
+    const { signIn } = account
+    if (this.by || !signIn) return
+    const told = async () => {
+      const runner = await theRunner()
+      await known()
+      if (signIn.stands()) await tell(runner)
+    }
+    this.telling = this.telling.then(told).catch((error: unknown) => {
+      log('error', `sync: a change made before it started was not taken in - ${String(error)}`)
+    })
   }
   marked(op: FileOp) {
     if (!this.local) this.first?.marked(op)
@@ -237,10 +252,15 @@ class Sync {
   }
   wrote(path: string): void {
     if (this.here) void this.here.wrote(path)
-    else this.nudge()
+    else if (this.first) this.nudge()
+    else this.untilEngine((runner) => runner.wrote(path))
   }
   mergeable(path: string): void {
-    this.here?.mergeable(path)
+    if (this.here) this.here.mergeable(path)
+    else
+      this.untilEngine((runner) => {
+        runner.mergeable(path)
+      })
   }
   nudge() {
     this.running?.nudge()

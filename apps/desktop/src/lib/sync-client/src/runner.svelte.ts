@@ -83,7 +83,7 @@ import { Cadence, FALLBACK, nextPassIn } from './cadence'
 import { pairsFromV1 } from './v1-pairs'
 import { account, api, ApiError, usage } from '../../accounts/src/api'
 import { holder, sendName, spacesOwe } from '../../space-owed/src/api'
-import { dropLeft, leaveUnsent, leftHere, ownRoots, unsentIn, unsentRoots, unsentSomewhere } from './left'
+import { dropLeft, hearUnheard, leaveUnsent, leftHere, ownRoots, unsentIn, unsentRoots, unsentSomewhere } from './left'
 
 type Light = 'off' | 'idle' | 'syncing' | 'error' | 'offline'
 const ASKS_AT_MOST = 30_000
@@ -402,9 +402,19 @@ class Runner {
     this.stops.push(engine.on('due', ({ space }) => this.kick(space)))
     await this.settleOwed(engine)
     if (isDesktop()) await this.watch(engine)
+    else unawaited(this.unheardHeard(engine))
     this.status = 'idle'
     this.kick()
     return engine
+  }
+  private unheardHeard(engine: Engine): Promise<void> {
+    return hearUnheard(engine).catch((error: unknown) => {
+      log('warn', `sync: the files nobody told of were not looked for - ${String(error)}`)
+    })
+  }
+  private async unsentOf(engine: Engine, roots: readonly string[]): Promise<string[]> {
+    await this.unheardHeard(engine)
+    return unsentRoots(engine, roots, (id) => this.firstDone(engine, id))
   }
   private async watch(engine: Engine): Promise<void> {
     const { watchFolders } = await import('./watching')
@@ -644,7 +654,7 @@ class Runner {
     const roots = ownRoots(this.accountId)
     const until = Date.now() + SIGN_OUT_WAITS
     for (let round = 0; ; round += 1) {
-      if (!(await unsentRoots(engine, roots, (id) => this.firstDone(engine, id))).length) return true
+      if (!(await this.unsentOf(engine, roots)).length) return true
       if (round >= SENDING_ROUNDS || Date.now() >= until || this.status === 'offline') break
       if (this.engine !== engine) return true
       await Promise.race([this.passNow().catch(() => false), waited(until - Date.now())])
@@ -661,7 +671,7 @@ class Runner {
       await workspace()
         .writesSettled()
         .catch(() => undefined)
-      const unsent = await unsentRoots(engine, roots, (id) => this.firstDone(engine, id))
+      const unsent = await this.unsentOf(engine, roots)
       sent = roots.filter((root) => !unsent.includes(root))
     }
     if (engine) {
@@ -1547,7 +1557,7 @@ class Runner {
   }
   private owing: Promise<unknown> = Promise.resolve()
   private owe(key: string, what: Owing): Promise<void> {
-    const who = this.accountId
+    const who = this.accountId ?? this.holderNow()
     if (who === null) return Promise.resolve()
     const told = owedSync
       .owe(who, key, what)
@@ -1590,7 +1600,7 @@ class Runner {
       const engine = this.current
       if (!engine) return false
       const roots = ownRoots(this.accountId)
-      return (await unsentRoots(engine, roots, (id) => this.firstDone(engine, id))).length > 0
+      return (await this.unsentOf(engine, roots)).length > 0
     }
     if (said.what === 'holds') return await this.holds(args.path ?? '')
     if (said.what === 'id-at') return await this.idAt(args.path ?? '')
