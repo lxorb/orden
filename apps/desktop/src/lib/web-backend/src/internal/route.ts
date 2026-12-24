@@ -2,7 +2,7 @@ import type { Invoke } from '@orden/contracts'
 import { joinPath, mustRead, nameOf, normalise } from '../../../platform/src/api'
 import type { Trashed } from '../web/store'
 import type { Piece } from './folder'
-import { type Mounted, mountOf, mounts as mounted, PATH_ARGS } from './roots'
+import { type Mounted, mountOf, mounts, PATH_ARGS, rootAt, TRASH_COMMANDS } from './roots'
 
 const crate: Invoke = async <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
   const { invoke } = await import('../../../crate/src/api')
@@ -23,23 +23,17 @@ interface Entry {
   path: string
   children?: Entry[]
 }
-function treeOut(mount: Mounted, entry: Entry, top: boolean): Entry {
+function treeOut(mount: Mounted, entry: Entry): Entry {
   return {
     ...entry,
-    ...(top && normalise(entry.path) === mount.web ? { name: nameOf(mount.root) } : {}),
+    ...(normalise(entry.path) === mount.web ? { name: nameOf(mount.root) } : {}),
     path: outOf(mount, entry.path),
-    ...(entry.children ? { children: entry.children.map((one) => treeOut(mount, one, false)) } : {}),
+    ...(entry.children ? { children: entry.children.map((one) => treeOut(mount, one)) } : {}),
   }
 }
-function trashedOut(entry: Trashed, mounts: readonly Mounted[]): Trashed {
-  for (const mount of mounts) {
-    const from = outOf(mount, entry.from)
-    if (from !== entry.from) return { ...entry, from }
-  }
-  return entry
-}
-async function trash<T>(command: string, args: Record<string, unknown>, mounts: readonly Mounted[]): Promise<T> {
-  const kept = (await web<Trashed[]>('list_trash')).map((one) => trashedOut(one, mounts))
+const outOfAny = (path: string) => mounts().reduce((at, mount) => outOf(mount, at), path)
+async function trash<T>(command: string, args: Record<string, unknown>): Promise<T> {
+  const kept = (await web<Trashed[]>('list_trash')).map((one) => ({ ...one, from: outOfAny(one.from) }))
   if (command === 'list_trash') {
     const all = [...((await mustRead('list_trash', undefined, crate)) ?? []), ...kept]
     return all.sort((a, b) => b.trashedAt - a.trashedAt) as T
@@ -50,51 +44,9 @@ async function trash<T>(command: string, args: Record<string, unknown>, mounts: 
   }
   if (!kept.some((one) => one.id === args.id)) return crate<T>(command, args)
   const answer = await web<unknown>(command, args)
-  if (typeof answer !== 'string') return answer as T
-  for (const mount of mounts) {
-    const back = outOf(mount, answer)
-    if (back !== answer) return back as T
-  }
-  return answer as T
+  return (typeof answer === 'string' ? outOfAny(answer) : answer) as T
 }
-const SPACE_COMMANDS = new Set(['list_spaces', 'create_space', 'rename_space', 'delete_space'])
-async function spaces(
-  command: string,
-  args: Record<string, unknown>,
-): Promise<{ done: true; value: unknown } | { done: false }> {
-  const kept = await import('./spaces')
-  const own = (path: unknown) => typeof path === 'string' && mountOf(path)?.inside === ''
-  switch (command) {
-    case 'list_spaces':
-      return {
-        done: true,
-        value: await kept.listedWith(await crate<{ name: string; path: string }[]>(command)),
-      }
-    case 'create_space':
-      return { done: true, value: await kept.makeKept(String(args.name)) }
-    case 'rename_space':
-      if (!own(args.from)) return { done: false }
-      return {
-        done: true,
-        value: await kept.renameKept(String(args.from), String(args.name)),
-      }
-    case 'delete_space':
-    case 'trash_item':
-      if (!own(args.path)) return { done: false }
-      if (command === 'trash_item' && args.was !== undefined && args.was !== null) return { done: false }
-      return {
-        done: true,
-        value: await kept.removeKept(String(args.path), command === 'delete_space'),
-      }
-    default:
-      return { done: false }
-  }
-}
-export async function internalInvoke<T>(
-  command: string,
-  args: Record<string, unknown> = {},
-  mounts: readonly Mounted[] = mounted(),
-): Promise<T> {
+export async function internalInvoke<T>(command: string, args: Record<string, unknown> = {}): Promise<T> {
   if (command === 'pty_spawn') {
     const asked = typeof args.folder === 'string' ? args.folder : null
     if (asked === null) return crate<T>(command, { ...args, folder: null })
@@ -103,17 +55,15 @@ export async function internalInvoke<T>(
     return crate<T>(command, { ...args, folder })
   }
   if (command === 'same_pdf') return null as T
-  if (
-    command === 'list_trash' ||
-    command === 'restore_trash' ||
-    command === 'purge_trash' ||
-    command === 'purge_trash_older_than'
-  ) {
-    return trash<T>(command, args, mounts)
-  }
-  if (SPACE_COMMANDS.has(command) || (command === 'trash_item' && args.kind === 'space')) {
-    const answer = await spaces(command, args)
-    if (answer.done) return answer.value as T
+  if (TRASH_COMMANDS.has(command)) return trash<T>(command, args)
+  const spaces = () => import('./spaces')
+  if (command === 'list_spaces') return (await spaces()).listedWith(await crate(command)) as T
+  if (command === 'create_space') return (await spaces()).makeKept(String(args.name)) as T
+  const own = [args.from, args.path].find((path): path is string => typeof path === 'string' && rootAt(path) !== null)
+  if (own !== undefined) {
+    if (command === 'rename_space') return (await spaces()).renameKept(own, String(args.name)) as T
+    const binned = command === 'trash_item' && args.kind === 'space' && (args.was ?? null) === null
+    if (binned || command === 'delete_space') return (await spaces()).removeKept(own, !binned) as T
   }
   const inWeb: Record<string, unknown> = { ...args }
   const named = new Set<Mounted | null>()
@@ -144,13 +94,6 @@ export async function internalInvoke<T>(
       const entry = await mount.folder.at(at)
       return (entry?.key ? { modified: entry.modified, created: entry.made, len: entry.size } : null) as T
     }
-    case 'set_file_times': {
-      const { modified, created } = args as { modified: number; created?: number }
-      await mount.folder.stamp(at, modified, created)
-      return undefined as T
-    }
-    case 'file_there':
-      return (!at || (await mount.folder.at(at)) !== null) as T
     case 'held_at':
       return ((await mount.folder.at(at))?.key ? { root: mount.root, written: mount.root, path: args.path } : null) as T
     case 'root_there':
@@ -158,7 +101,7 @@ export async function internalInvoke<T>(
     case 'root_identity':
       return (at ? null : await mount.folder.identity()) as T
     case 'read_tree':
-      return treeOut(mount, await web<Entry>(command, inWeb), true) as T
+      return treeOut(mount, await web<Entry>(command, inWeb)) as T
     case 'fresh_folder':
       return outOf(mount, await web<string>(command, inWeb)) as T
     case 'trash_item':

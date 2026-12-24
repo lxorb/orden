@@ -125,82 +125,78 @@ describe('a space Orden keeps, through the file commands', () => {
 })
 describe('the call to the crate, on a desktop', () => {
   test('a path in a kept space is answered by its folder, spelled as the app spells it', async () => {
-    const { folder, root } = await mounted()
-    const all = () => [{ root, web: WEB, folder }]
-    await internalInvoke('write_note', { path: `${root}\\Work\\Plan.md`, content: 'ship it' }, all())
+    const { root } = await mounted()
+    await internalInvoke('write_note', { path: `${root}\\Work\\Plan.md`, content: 'ship it' })
     const over = { path: `${root}\\Work\\Plan.md`, content: 'mine', was: 'none' }
-    expect(await internalInvoke('write_note', over, all())).toBe('changed')
+    expect(await internalInvoke('write_note', over)).toBe('changed')
     const binned = { path: over.path, kind: 'note', was: { token: 'x' } }
-    expect(await internalInvoke('trash_item', binned, all())).toBe('changed')
-    expect(await internalInvoke('read_note', { path: over.path }, all())).toBe('ship it')
-    const tree = await internalInvoke<Entry>('read_tree', { root }, all())
+    expect(await internalInvoke('trash_item', binned)).toBe('changed')
+    expect(await internalInvoke('read_note', { path: over.path })).toBe('ship it')
+    const tree = await internalInvoke<Entry>('read_tree', { root })
     expect(tree.name).toBe('Plans')
     expect(tree.path).toBe(root)
     expect(tree.children[0]?.path).toBe(`${root}\\Work`)
     expect(tree.children[0]?.children[0]?.path).toBe(`${root}\\Work\\Plan.md`)
-    expect(await internalInvoke('file_stamp', { path: `${root}\\Work\\Plan.md` }, all())).toEqual({
+    expect(await internalInvoke('file_stamp', { path: `${root}\\Work\\Plan.md` })).toEqual({
       modified: 1001,
       created: 1001,
       len: 7,
     })
     const times = { path: `${root}\\Work\\Plan.md`, modified: 1_600_000_000_000, created: 1_500_000_000_000 }
     expect((await import('./roots')).forInternal('set_file_times', times)).toBe(true)
-    await internalInvoke('set_file_times', times, all())
-    expect(await internalInvoke('file_stamp', { path: times.path }, all())).toEqual({
+    await internalInvoke('set_file_times', times)
+    expect(await internalInvoke('file_stamp', { path: times.path })).toEqual({
       modified: 1_600_000_000_000,
       created: 1_500_000_000_000,
       len: 7,
     })
     const { forInternal } = await import('./roots')
     expect(forInternal('file_there', { path: `${root}\\Work\\Plan.md` })).toBe(true)
-    expect(await internalInvoke('file_there', { path: `${root}\\Work\\Plan.md` }, all())).toBe(true)
-    expect(await internalInvoke('file_there', { path: root }, all())).toBe(true)
-    expect(await internalInvoke('root_there', { path: root }, all())).toBe(true)
-    const known = await internalInvoke('root_identity', { path: root }, all())
+    expect(await internalInvoke('file_there', { path: `${root}\\Work\\Plan.md` })).toBe(true)
+    expect(await internalInvoke('file_there', { path: root })).toBe(true)
+    expect(await internalInvoke('root_there', { path: root })).toBe(true)
+    const known = await internalInvoke('root_identity', { path: root })
     expect(known).toBeTypeOf('string')
-    expect(await internalInvoke('root_identity', { path: root }, all())).toBe(known)
-    expect(await internalInvoke('root_identity', { path: `${root}\\Work` }, all())).toBeNull()
+    expect(await internalInvoke('root_identity', { path: root })).toBe(known)
+    expect(await internalInvoke('root_identity', { path: `${root}\\Work` })).toBeNull()
     const plan = `${root}\\Work\\Plan.md`
     expect(forInternal('held_at', { path: plan })).toBe(true)
-    expect(await internalInvoke('held_at', { path: plan }, all())).toEqual({ root, written: root, path: plan })
-    expect(await internalInvoke('held_at', { path: `${root}\\Work` }, all())).toBeNull()
-    expect(await internalInvoke('held_at', { path: `${root}\\Gone.md` }, all())).toBeNull()
+    expect(await internalInvoke('held_at', { path: plan })).toEqual({ root, written: root, path: plan })
+    expect(await internalInvoke('held_at', { path: `${root}\\Work` })).toBeNull()
+    expect(await internalInvoke('held_at', { path: `${root}\\Gone.md` })).toBeNull()
     expect(crate.calls).toEqual([])
   })
   test('Recently deleted lists both, and each item is put back by whoever holds it', async () => {
-    const { folder, root } = await mounted()
-    const all = () => [{ root, web: WEB, folder }]
+    const { root } = await mounted()
     crate.trash.push({ id: 'disk-1', kind: 'note', name: 'Old.md', from: '/d/Old.md', trashedAt: 1 })
-    await internalInvoke('write_note', { path: `${root}\\Plan.md`, content: 'x' }, all())
-    const item = await internalInvoke<{ id: string; from: string }>(
-      'trash_item',
-      { path: `${root}\\Plan.md`, kind: 'note' },
-      all(),
-    )
+    await internalInvoke('write_note', { path: `${root}\\Plan.md`, content: 'x' })
+    const item = await internalInvoke<{ id: string; from: string }>('trash_item', {
+      path: `${root}\\Plan.md`,
+      kind: 'note',
+    })
     expect(item.from).toBe(`${root}\\Plan.md`)
-    const listed = await internalInvoke<{ id: string; from: string }[]>('list_trash', {}, all())
+    const listed = await internalInvoke<{ id: string; from: string }[]>('list_trash', {})
     expect(listed.map((one) => [one.id, one.from])).toEqual([
       [item.id, `${root}\\Plan.md`],
       ['disk-1', '/d/Old.md'],
     ])
-    expect(await internalInvoke('restore_trash', { id: item.id }, all())).toBe(`${root}\\Plan.md`)
-    await internalInvoke('restore_trash', { id: 'disk-1' }, all())
+    expect(await internalInvoke('restore_trash', { id: item.id })).toBe(`${root}\\Plan.md`)
+    await internalInvoke('restore_trash', { id: 'disk-1' })
     expect(crate.calls.map((one) => one.command)).toContain('restore_trash')
   })
   test('a shell in a kept space starts in its working folder, and nothing else reaches the disk', async () => {
     const { forInternal } = await import('./roots')
-    const { folder, root } = await mounted()
-    const all = () => [{ root, web: WEB, folder }]
+    const { root } = await mounted()
     expect(forInternal('pty_spawn', { folder: `${root}\\Work` })).toBe(true)
     expect(forInternal('pty_spawn', { folder: 'C:\\Users\\me' })).toBe(false)
-    await internalInvoke('pty_spawn', { id: 't1', folder: `${root}\\Work` }, all())
+    await internalInvoke('pty_spawn', { id: 't1', folder: `${root}\\Work` })
     expect(crate.calls).toEqual([
       {
         command: 'pty_spawn',
         args: { id: 't1', folder: 'C:\\Users\\me\\Orden\\.orden\\.work\\Plans\\Work' },
       },
     ])
-    expect(await internalInvoke('same_pdf', { from: '/tmp/Paper.pdf', space: root }, all())).toBeNull()
+    expect(await internalInvoke('same_pdf', { from: '/tmp/Paper.pdf', space: root })).toBeNull()
     expect(crate.calls).toHaveLength(1)
   })
 })

@@ -26,6 +26,10 @@ export function mountOf(path: string): { mount: Mounted; inside: string } | null
   }
   return null
 }
+export function rootAt(path: string): Mounted | null {
+  const found = mountOf(path)
+  return found?.inside === '' ? found.mount : null
+}
 export function mounts(): Mounted[] {
   return [...mounted.values()]
 }
@@ -58,19 +62,12 @@ export const FILE_COMMANDS = new Set([
   'root_identity',
   'held_at',
 ])
-const TRASH_COMMANDS = new Set(['list_trash', 'restore_trash', 'purge_trash', 'purge_trash_older_than'])
-const ON_DISK: Record<string, string> = {
-  pty_spawn: 'folder',
-  same_pdf: 'space',
-}
+export const TRASH_COMMANDS = new Set(['list_trash', 'restore_trash', 'purge_trash', 'purge_trash_older_than'])
+const ON_DISK: Record<string, readonly string[]> = { pty_spawn: ['folder'], same_pdf: ['space'] }
 export const PATH_ARGS = ['path', 'root', 'from', 'to', 'notePath', 'fresh'] as const
-export function forInternal(command: string, args?: Record<string, unknown>): boolean {
-  if (!mounted.size) return false
-  if (TRASH_COMMANDS.has(command)) return true
-  const named = ON_DISK[command]
-  if (named) return typeof args?.[named] === 'string' && !!mountOf(args[named])
-  if (!FILE_COMMANDS.has(command) || !args) return false
-  return PATH_ARGS.some((key) => {
+export function forInternal(command: string, args: Record<string, unknown> = {}): boolean {
+  if (TRASH_COMMANDS.has(command)) return mounted.size > 0
+  return (ON_DISK[command] ?? (FILE_COMMANDS.has(command) ? PATH_ARGS : [])).some((key) => {
     const value = args[key]
     return typeof value === 'string' && mountOf(value) !== null
   })
