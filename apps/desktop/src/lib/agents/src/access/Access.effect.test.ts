@@ -2,8 +2,7 @@ import { mount, unmount } from 'svelte'
 import { expect, test, vi } from 'vitest'
 
 const writes = vi.hoisted(() => [] as { on: unknown; done: () => void }[])
-vi.mock('../../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../../platform/src/api')>()),
+vi.mock('../../../platform/src/api', () => ({
   isDesktop: true,
   platform: () => 'linux',
   invoke: (command: string, args?: { on?: unknown }) => {

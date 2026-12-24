@@ -60,7 +60,12 @@ export async function signInWith(plan: Plan): Promise<Connecting> {
   if (standing.state === 'in') return { state: 'in', id: account.id }
   const program = standing.state === 'missing' ? null : standing.program
   if (!program) unawaited(openExternal(INSTALL[local]))
-  else if (await signIn({ id: account.id, kind: local }, program).catch(quietly)) {
+  else if (
+    await signIn({ id: account.id, kind: local }, program).then(
+      () => true,
+      quietly,
+    )
+  ) {
     plans.watch({ id: account.id, kind: local })
     return { state: 'waiting', id: account.id }
   }

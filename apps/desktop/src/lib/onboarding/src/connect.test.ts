@@ -48,7 +48,7 @@ vi.mock('../../ai-providers/src/api', () => ({
   chatgptPlan: () => Promise.resolve({}),
   localCli: {
     plans: { check: () => Promise.resolve(machine.standing), watch: () => undefined },
-    signIn: () => Promise.resolve(machine.starts),
+    signIn: () => (machine.starts ? Promise.resolve() : Promise.reject(new Error('Could not sign in.'))),
   },
 }))
 const { connectCompatible, connectKey, signInWith } = await import('./connect')
