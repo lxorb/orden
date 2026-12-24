@@ -1,5 +1,6 @@
 import { noteWithoutComments, withoutComments } from '@orden/markdown'
 import { frontMatterValue, stripFrontMatter } from '@orden/markdown/front-matter'
+import { rowsOf } from '@orden/markdown/links'
 import { objectIn } from '../body'
 
 const LONGEST_SUMMARY = 300
@@ -26,14 +27,9 @@ export interface NoteFront {
 }
 function firstWords(source: string): string {
   let words = ''
-  let fenced = false
-  for (const line of stripFrontMatter(source).split(/\r?\n/)) {
-    const said = line.trim()
-    if (/^(```|~~~)/.test(said)) {
-      fenced = !fenced
-      continue
-    }
-    if (fenced) continue
+  for (const { text, code } of rowsOf(stripFrontMatter(source))) {
+    const said = text.trim()
+    if (code?.fenced) continue
     if (!said || /^(#{1,6}\s|>|\||-{3,}|\*{3,}|!\[)/.test(said)) {
       if (words) break
       continue

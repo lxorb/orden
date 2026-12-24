@@ -1,8 +1,7 @@
 import type { SyntaxNode, Tree } from '@lezer/common'
 import type { StateCommand } from '@codemirror/state'
 import { appliedEdits, oneEdit, type TextEdit } from '@orden/markdown/edits'
-import { closesFence, fenceMark } from '@orden/markdown/fences'
-import { frontMatterBlock } from '@orden/markdown/front-matter'
+import { rowsOf } from '@orden/markdown/links'
 import { NOT_PROSE } from './code'
 import { ordenMarkdownParser } from './markdown/extensions'
 import { parseTable, serializeTable } from './table/model'
@@ -35,24 +34,14 @@ function tidyRows(source: string, lines: string[]): (string | null)[] {
   const tables = tableStarts(tree, lines)
   let index = 0
   let blanks = 0
-  const matter = readFrontMatter(source)
-  if (matter) {
-    for (const line of lines.slice(0, matter)) out.push(line)
-    index = matter
-  }
+  const rows = rowsOf(source)
   while (index < lines.length) {
     const line = lines[index] ?? ''
     const stretches = kept[index] ?? []
-    const mark = fenceMark(line)
-    if (mark) {
+    const row = rows[index]
+    if (row?.matter || row?.code?.fenced) {
       out.push(line)
       index += 1
-      while (index < lines.length) {
-        const inside = lines[index] ?? ''
-        out.push(inside)
-        index += 1
-        if (closesFence(inside, mark)) break
-      }
       blanks = 0
       continue
     }
@@ -76,10 +65,6 @@ function tidyRows(source: string, lines: string[]): (string | null)[] {
   }
   while (out.length && !out.at(-1)?.trim()) out.pop()
   return out
-}
-function readFrontMatter(source: string): number | null {
-  const block = frontMatterBlock(source)
-  return block && source.slice(0, block.close).split('\n').length
 }
 function tableStarts(tree: Tree, lines: readonly string[]): Map<number, number> {
   const spans = new Map<number, number>()
