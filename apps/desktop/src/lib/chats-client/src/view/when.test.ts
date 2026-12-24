@@ -1,7 +1,14 @@
-import { describe, expect, test } from 'vitest'
-import { clockOf, laterChoices } from './when'
+import { afterEach, describe, expect, test, vi } from 'vitest'
+import { clockOf, dayLine, laterChoices } from './when'
 
 const local = (day: number, hour: number, minute = 0) => new Date(2026, 10, day, hour, minute).getTime()
+afterEach(() => vi.unstubAllEnvs())
+test('yesterday is said late on the day the clock went back', () => {
+  vi.stubEnv('TZ', 'Europe/Zurich')
+  const now = new Date('2026-10-25T23:30').getTime()
+  expect(dayLine(new Date('2026-10-24T12:00').getTime(), now)).toBe('Yesterday')
+  expect(dayLine(now, now)).toBe('Today')
+})
 describe('times to send later', () => {
   test('on a Monday morning: in an hour, this evening, tomorrow and next Monday', () => {
     const now = local(30, 10, 15)
