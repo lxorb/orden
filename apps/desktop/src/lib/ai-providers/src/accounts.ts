@@ -121,16 +121,9 @@ function freshId(kind: ProviderKind, taken: (id: string) => boolean): string {
 }
 function tidied(state: Accounts): Accounts {
   const there = vendors(state)
-  const active: Record<Vendor, string> = {}
-  for (const vendor of there) {
-    const chosen = state.active[vendor]
-    const mine = accountsOf(state, vendor)
-    const kept = mine.find((one) => one.id === chosen) ?? mine[0]
-    if (kept) active[vendor] = kept.id
-  }
   return {
     accounts: state.accounts,
-    active,
+    active: Object.fromEntries(actives(state).map((one) => [vendorOf(one), one.id])),
     defaultVendor: there.includes(state.defaultVendor) ? state.defaultVendor : (there[0] ?? ''),
     uses: Object.fromEntries(Object.entries(state.uses).filter(([, one]) => there.includes(one))),
     ...(state.strange?.length ? { strange: state.strange } : {}),
@@ -194,19 +187,9 @@ export function used(state: Accounts, feature: string, id: string): Accounts {
 }
 export function migrated(old: unknown): Accounts {
   if (!isRecord(old)) return NONE
-  const accounts = accountsIn({ accounts: old.providers }).accounts
-  const state: Accounts = { accounts, active: {}, defaultVendor: '', uses: {} }
-  const named = (id: unknown) => (isString(id) ? vendorNamed(state, id) : null)
-  const active: Record<Vendor, string> = {}
-  const defaultId = isString(old.defaultId) ? old.defaultId : ''
-  const fallback = accounts.find((one) => one.id === defaultId)
-  if (fallback) active[vendorOf(fallback)] = fallback.id
-  const uses: Record<string, Vendor> = {}
-  for (const [feature, id] of Object.entries(namesIn(old.uses))) {
-    const vendor = named(id)
-    if (vendor !== null) uses[feature] = vendor
-  }
-  return tidied({ accounts, active, defaultVendor: named(defaultId) ?? '', uses })
+  const { accounts } = accountsIn({ accounts: old.providers })
+  const state = defaulted(tidied({ ...NONE, accounts }), text(old.defaultId))
+  return Object.entries(namesIn(old.uses)).reduce((now, [feature, id]) => used(now, feature, id), state)
 }
 export function merged(kept: Accounts, brought: Accounts): Accounts {
   const fresh = entries(brought).filter((one) => !entries(kept).some((there) => there.id === one.id))
