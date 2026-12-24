@@ -11,6 +11,7 @@ export interface Dials {
   grain: number
   empty: boolean
   tint: number
+  saturation: number
 }
 export interface Colours {
   palette: Palette
@@ -22,7 +23,7 @@ export function aimFor(blur: number): number {
   return AA + (SHARP - AA) * Math.max(0, 1 - blur / SOFT)
 }
 export function grained(span: Span, grain: number): Span {
-  const alpha = (Math.min(100, Math.max(0, grain)) / 100) * GRAIN_MOST
+  const alpha = (grain / 100) * GRAIN_MOST
   if (alpha <= 0) return span
   return {
     least: over([0, 0, 0], alpha, span.least),
@@ -37,7 +38,7 @@ export interface Floors {
 export function floorsOf(
   held: Held | null,
   scheme: Scheme,
-  dials: Pick<Dials, 'blur' | 'grain'> & Partial<Pick<Dials, 'tint'>>,
+  dials: Pick<Dials, 'blur' | 'grain' | 'tint'>,
   colours: Colours,
   fieldFloor: number,
 ): Floors {
@@ -50,7 +51,7 @@ export function floorsOf(
       ? floorFor(palette, span, aim)
       : (held[scheme]?.floor ?? floorFor(palette, span, aim))
     : Math.max(fieldFloor, floorFor(palette, span, aim))
-  const chrome = dials.tint !== undefined && tintOf(dials.tint) === 0 ? 0 : legible
+  const chrome = dials.tint === 0 ? 0 : legible
   const mean = rgbOf(held?.mean ?? '') ?? middle(span)
   return { chrome, ground: hexOf(over(palette.scrim, chrome, mean)) }
 }
@@ -65,7 +66,7 @@ function percentOf(fraction: number): string {
   return `${Math.round(fraction * 1000) / 10}%`
 }
 export function grainOf(grain: number): string {
-  const alpha = (Math.min(100, Math.max(0, grain)) / 100) * GRAIN_MOST
+  const alpha = (grain / 100) * GRAIN_MOST
   if (alpha <= 0) return 'none'
   const svg =
     "<svg xmlns='http://www.w3.org/2000/svg' width='192' height='192'>" +
@@ -88,19 +89,6 @@ function pictureLines(held: Held | null): string[] {
     `--wallpaper-position: ${placement(held)};`,
   ]
 }
-export function picturesRule(pictures: { light: Held | null; dark: Held | null }): string {
-  const floors = (['dark', 'light'] as const).flatMap((scheme) => {
-    const held = scheme === 'dark' ? (pictures.dark ?? pictures.light) : pictures.light
-    const side = held?.[scheme]
-    return side
-      ? [`--wallpaper-floor-${scheme}: ${percent(side.floor)};`, `--wallpaper-ground-${scheme}: ${side.ground};`]
-      : []
-  })
-  return block(':root', [...pictureLines(pictures.light), ...floors])
-}
-export function tintOf(said: number): number {
-  return Number.isFinite(said) ? Math.min(100, Math.max(0, Math.round(said))) : TINT_INITIAL
-}
 function block(selector: string, lines: string[]): string {
   return `${selector} {\n${lines.map((line) => `  ${line}\n`).join('')}}\n`
 }
@@ -114,7 +102,7 @@ export function wallpaperRule(
     ...pictureLines(pictures.light),
     `--wallpaper-grain: ${grainOf(dials.grain)};`,
     `--orden-dim: ${dials.dim}%;`,
-    `--wallpaper-tint: ${tintOf(dials.tint)}%;`,
+    `--wallpaper-tint: ${dials.tint}%;`,
     `--empty-ground: ${dials.empty ? 'transparent' : 'var(--content-ground)'};`,
   ]
   for (const scheme of ['dark', 'light'] as const) {

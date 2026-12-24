@@ -20,7 +20,7 @@ const faked = vi.hoisted(() => ({
     keptFor: (owner: string, id: string) => unknown
   },
 }))
-vi.mock('../../../theme/src/api', async () => {
+vi.mock('../../../theme/src/api', async (real) => {
   const { reactive } = await import('../../../../../test/effects/runes.svelte')
   const current: 'dark' | 'light' = 'dark'
   faked.theme = reactive({
@@ -36,7 +36,7 @@ vi.mock('../../../theme/src/api', async () => {
     },
     keptFor: (owner: string, id: string) => (owner === 'wallpaper' ? faked.kept.get(id) : undefined),
   })
-  return { theme: faked.theme, accentColour: (colour: string) => colour }
+  return { ...(await real<object>()), theme: faked.theme }
 })
 vi.mock('./render', () => ({
   decode: async () => ({ image: {}, width: 800, height: 600 }),
@@ -64,9 +64,6 @@ vi.mock('./kept', () => ({
   forgetOthers: async (named: (string | null)[]) => {
     for (const name of faked.sources.keys()) if (!named.includes(name)) faked.sources.delete(name)
   },
-}))
-vi.mock('./settings', () => ({
-  toneOf: () => ({ saturation: 1 }),
 }))
 vi.mock('./sheet', () => ({ showPicture: () => undefined }))
 let made = 0

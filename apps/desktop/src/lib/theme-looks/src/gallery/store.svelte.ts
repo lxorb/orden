@@ -63,8 +63,8 @@ class Store {
     this.error = null
     this.refused = { id: '', notes: [] }
   }
-  async load(force = false) {
-    if (!force && this.themes.length && Date.now() - this.fetchedAt < FRESH_FOR) return
+  async load() {
+    if (this.themes.length && Date.now() - this.fetchedAt < FRESH_FOR) return
     this.loading = true
     this.error = null
     try {
@@ -79,21 +79,20 @@ class Store {
       this.loading = false
     }
   }
-  async install(one: StoreTheme) {
-    this.working = one.id
+  private async during(id: string, failed: string, work: () => Promise<unknown>) {
+    this.working = id
     this.error = null
+    await work().catch((error: unknown) => (this.error = message(error, failed)))
+    this.working = null
+  }
+  async install(one: StoreTheme) {
     this.refused = { id: one.id, notes: [] }
     const worn = !this.installed(one.id) || this.using(one.id)
-    try {
-      const refused = await this.write(one)
-      this.refused = { id: one.id, notes: refused }
+    await this.during(one.id, 'could not install that theme', async () => {
+      this.refused = { id: one.id, notes: await this.write(one) }
       await theme.reload()
       if (worn) this.use(one.id)
-    } catch (error) {
-      this.error = message(error, 'could not install that theme')
-    } finally {
-      this.working = null
-    }
+    })
   }
   private async write(one: StoreTheme): Promise<string[]> {
     const response = await fetch(styleUrl(one.id))
@@ -150,22 +149,10 @@ class Store {
     if (file) theme.select(file.id)
   }
   async remove(id: string) {
-    this.working = id
-    this.error = null
-    try {
+    await this.during(id, 'could not remove that theme', async () => {
       await invoke('remove_theme', { id })
       await theme.reload()
-    } catch (error) {
-      this.error = message(error, 'could not remove that theme')
-    } finally {
-      this.working = null
-    }
-  }
-  action(one: StoreTheme): string {
-    if (this.updatable(one)) return 'Update'
-    if (this.using(one.id)) return 'In use'
-    if (this.installed(one.id)) return 'Use'
-    return 'Install'
+    })
   }
 }
 export const store = new Store()

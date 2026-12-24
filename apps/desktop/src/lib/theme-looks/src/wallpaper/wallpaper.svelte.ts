@@ -1,5 +1,5 @@
 import { sayNotice, type Scheme, unawaited } from '@orden/contracts'
-import { theme, type ThemeValue } from '../../../theme/src/api'
+import { theme } from '../../../theme/src/api'
 import { chooseFiles, PICTURES } from '../../../ui-controls/src/api'
 import { fileBytes, forget, heardElsewhere, inTurn, amend, afterQuiet, onceAFrame } from '../../../platform/src/api'
 import { message } from '../../../ui-kit/src/api'
@@ -7,8 +7,8 @@ import { writing } from '../../../parting/src/api'
 import { DARK_KEY, type Held, heldDark, heldWallpaper, WALLPAPER_KEY, WALLPAPER_THEME } from './held'
 import { forgetOthers, forgetSource, keepSource, keptSource } from './kept'
 import { sharpBelow, sharpSide } from './pixels'
-import { copyOf, decode, type Drawable, made, sharp, type Tone, toneKey } from './render'
-import { toneOf } from './settings'
+import { copyOf, decode, type Drawable, made, sharp, toneKey } from './render'
+import { wallpaperDials } from './settings'
 import { showPicture } from './sheet'
 
 type Slot = 'main' | 'dark'
@@ -35,22 +35,6 @@ function devicePixels(): number {
 function sharpLongest(blur: number, kept: boolean): number {
   const side = sharpSide(blur, screenSide(), devicePixels())
   return kept ? side : Math.min(MOVING, side)
-}
-const DIALS = ['blur', 'saturation'] as const
-function dials(): Record<string, ThemeValue> {
-  if (theme.id === WALLPAPER_THEME) return theme.values
-  const kept: Record<string, ThemeValue> = {}
-  for (const id of DIALS) {
-    const value = theme.keptFor(WALLPAPER_THEME, id)
-    if (value !== undefined) kept[id] = value
-  }
-  return kept
-}
-function blurDial(): number {
-  return Number(dials().blur ?? 28)
-}
-function toneDial(): Tone {
-  return toneOf(dials())
 }
 class Wallpaper {
   held = $state.raw<Record<Slot, Held | null>>({ main: heldWallpaper(), dark: heldDark() })
@@ -147,7 +131,7 @@ class Wallpaper {
   async wake(): Promise<void> {
     const stale = SLOTS.some((slot) => {
       const held = this.held[slot]
-      return held !== null && (held.span === undefined || held.tone !== toneKey(toneDial()))
+      return held !== null && (held.span === undefined || held.tone !== toneKey(wallpaperDials().saturation))
     })
     unawaited(inTurn(ORIGINALS, (turn) => turn.write(() => forgetOthers([...this.namedFirst, ...this.names()]))))
     await this.inTurn(() => (stale ? this.keepMade() : this.wearSharp()))
@@ -162,8 +146,8 @@ class Wallpaper {
     this.keepLater()
   }
   private async remake(kept: boolean): Promise<void> {
-    const blur = blurDial()
-    const tone = toneKey(toneDial())
+    const { blur, saturation } = wallpaperDials()
+    const tone = toneKey(saturation)
     for (const slot of SLOTS) {
       const held = this.held[slot]
       if (!held) continue
@@ -191,12 +175,11 @@ class Wallpaper {
     return (this.sources[slot] = picture && { name, picture })
   }
   private async make({ name, picture }: Named<Drawable>, kept: boolean) {
-    const blur = blurDial()
-    const tone = toneDial()
+    const { blur, saturation } = wallpaperDials()
     const side = screenSide()
     const least = sharpBelow(side)
-    const soft = made(picture, Math.max(blur, least), tone, side)
-    const copy = blur < least ? await sharp(picture, blur, tone, side, sharpLongest(blur, kept)) : null
+    const soft = made(picture, Math.max(blur, least), saturation, side)
+    const copy = blur < least ? await sharp(picture, blur, saturation, side, sharpLongest(blur, kept)) : null
     return {
       held: { ...soft, blur, ...(copy ? { span: copy.span, mean: copy.mean } : {}), source: name },
       crisp: copy && { name, picture: copy.picture },
@@ -211,7 +194,8 @@ class Wallpaper {
     if (held && held.blur < sharpBelow(screenSide()) && !copy) {
       const source = await this.sourceOf(slot)
       if (source) {
-        copy = (await sharp(source.picture, held.blur, toneDial(), screenSide(), sharpLongest(held.blur, kept))).picture
+        const { saturation } = wallpaperDials()
+        copy = (await sharp(source.picture, held.blur, saturation, screenSide(), sharpLongest(held.blur, kept))).picture
         this.sharpened[slot] = { name: source.name, picture: copy }
       }
     }
@@ -295,7 +279,8 @@ $effect.root(() => {
   let slept = false
   $effect(() => {
     if (!following()) return
-    if (baked(`${blurDial()} ${toneKey(toneDial())}`)) next()
+    const { blur, saturation } = wallpaperDials()
+    if (baked(`${blur} ${toneKey(saturation)}`)) next()
   })
   $effect(() => {
     if (!following()) return

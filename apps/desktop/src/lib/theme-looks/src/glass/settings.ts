@@ -1,30 +1,11 @@
-import { theme } from '../../../theme/src/api'
-import type { ThemeSetting, ThemeValue } from '../../../theme/src/api'
-import { rangeSetting } from '../translucent-settings'
+import { theme, type ThemeSetting } from '../../../theme/src/api'
+import { rangeSetting, switchSetting, valuesOf } from '../translucent-settings'
 import { ACCENT_PAIR, DAWN, isOwn, ownOf, PAIRS, shownOf, swatchOf } from './pairs'
-import { DIALS, type Dials } from './tint'
 
-const GLASS = 'glass'
-export function glassValues(): Record<string, ThemeValue> {
-  const values: Record<string, ThemeValue> = {}
-  for (const id of ['follow', 'tint', 'pair', 'tab']) {
-    const said = theme.values[id] ?? theme.keptFor(GLASS, id)
-    if (said !== undefined) values[id] = said
-  }
-  return values
-}
 export function glassSettings(): ThemeSetting[] {
   return [
-    {
-      id: 'follow',
-      label: 'Follow the page',
-      hint: 'The frame takes its colour from what is open.',
-      own: true,
-      kind: 'switch',
-      initial: true,
-      paint: () => ({}),
-    },
-    rangeSetting('tint', 'Tint', 'How strongly the frame is coloured.', 0, 100, Math.round(DIALS.strength * 100), '%'),
+    switchSetting('follow', 'Follow the page', 'The frame takes its colour from what is open.'),
+    rangeSetting('tint', 'Tint', 'How strongly the frame is coloured.', 100, 100),
     {
       id: 'pair',
       label: 'Tint colour',
@@ -48,19 +29,10 @@ export function glassSettings(): ThemeSetting[] {
       },
       paint: () => ({}),
     },
-    {
-      id: 'tab',
-      label: 'Coloured tab',
-      hint: 'A web tab takes the colour of its page.',
-      own: true,
-      kind: 'switch',
-      initial: true,
-      paint: () => ({}),
-    },
+    switchSetting('tab', 'Coloured tab', 'A web tab takes the colour of its page.'),
   ]
 }
-export function dialsOf(values: Record<string, ThemeValue>): Dials {
-  const percent = (value: ThemeValue | undefined, initial: number) =>
-    Math.min(1, Math.max(0, (typeof value === 'number' ? value : initial * 100) / 100))
-  return { strength: percent(values.tint, DIALS.strength) }
+export function glassValues() {
+  const { follow, tint, pair, tab } = valuesOf('glass', glassSettings())
+  return { follow: follow === true, strength: Number(tint) / 100, pair, tab: tab === true }
 }
