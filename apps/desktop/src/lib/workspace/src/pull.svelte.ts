@@ -36,13 +36,9 @@ class Pull {
     return armed(this.at)
   }
   follow(scroller: HTMLElement): () => void {
-    let startX = 0
-    let startY = 0
-    let candidate = false
-    let claimed = false
+    let from: { readonly x: number; readonly y: number; claimed: boolean } | null = null
     const clear = () => {
-      candidate = false
-      claimed = false
+      from = null
       this.at = 0
     }
     const onStart = (event: TouchEvent) => {
@@ -52,33 +48,31 @@ class Pull {
       if (!touch) return
       if (scrolledDown(event.target, scroller)) return
       if (busyWithWords()) return
-      startX = touch.clientX
-      startY = touch.clientY
-      candidate = true
+      from = { x: touch.clientX, y: touch.clientY, claimed: false }
     }
     const onMove = (event: TouchEvent) => {
-      if (!candidate) return
+      if (!from) return
       if (isThumbCarrying()) {
         clear()
         return
       }
       const touch = event.touches[0]
       if (!touch) return
-      const dx = touch.clientX - startX
-      const dy = touch.clientY - startY
-      if (!claimed) {
+      const dx = touch.clientX - from.x
+      const dy = touch.clientY - from.y
+      if (!from.claimed) {
         if (dy < -2 || Math.abs(dx) > Math.abs(dy)) {
-          candidate = false
+          from = null
           return
         }
         if (!claimsPull(dx, dy)) return
-        claimed = true
+        from.claimed = true
       }
       event.preventDefault()
       this.at = pulled(dy)
     }
     const onEnd = () => {
-      const go = claimed && this.ready
+      const go = this.ready
       clear()
       if (go) void this.press()
     }
