@@ -1,6 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { Disk, memoryStorage } from '../../../../test/disk'
-import { endLife, firstStart } from '../../../../test/window-lives'
+import { endLife, firstStart, nothingKept } from '../../../../test/window-lives'
 
 const disk = new Disk()
 const held = { full: false }
@@ -35,7 +35,7 @@ async function startAgain(meanwhile: () => unknown = () => undefined) {
 beforeEach(async () => {
   await endLife(workspace)
   held.full = false
-  localStorage.clear()
+  nothingKept()
   disk.reset()
   disk.folders.add(ROOT)
   disk.files.set(A, '# a\n').set(B, '# b\n')
