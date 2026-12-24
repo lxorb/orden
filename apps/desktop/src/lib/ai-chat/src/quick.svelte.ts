@@ -1,6 +1,7 @@
 import { door } from '@orden/markdown/door'
 import { askSheet, unawaited, pressLoaded } from '@orden/contracts'
 import { documentOf, type EditorView, type SharedDoc, type Text } from '@orden/editor'
+import { Draft } from '../../drafts/src/api'
 import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
 import { carried, type ContextKind, insertion } from './quick'
@@ -29,18 +30,27 @@ function saidOf(turn: Turn): Said {
 const nothing = (): Around => ({ front: null, selection: '', picked: null })
 const chatStore = door<Chat>(() => import('./store/chat.svelte').then((one) => one.chat))
 class Talk {
-  question = $state('')
+  private readonly words: Draft
   context = $state.raw<Context | null>(null)
   texts = $state.raw<Mention[]>([])
   thread = $state.raw<Thread | null>(null)
   failed = $state<string | null>(null)
   loading = false
   target: { view: EditorView; at: number; doc: Text; shows: SharedDoc | null } | null = null
+  constructor(about: string | null) {
+    this.words = new Draft(about === null ? 'ai-quick' : `ai-side:${about}`)
+  }
+  get question(): string {
+    return this.words.value
+  }
+  set question(text: string) {
+    this.words.value = text
+  }
 }
 class Quick {
   open = $state(false)
   of = $state<string | null>(null)
-  now = $state.raw(new Talk())
+  now = $state.raw(new Talk(null))
   private chat = $state.raw<Chat | null>(null)
   constructor(readonly docked = false) {}
   get ready(): boolean {
@@ -86,12 +96,12 @@ class Quick {
   }
   close() {
     this.open = false
-    if (!this.docked) this.reset()
+    if (!this.docked) this.drop()
   }
   aside(main: Thread) {
     if (this.of !== main.id) {
-      this.reset()
       this.of = main.id
+      this.reset()
       const label = main.title || 'This chat'
       if (main.turns.length) {
         const chip: Mention = { kind: 'thread', id: main.id, label, space: main.space }
@@ -103,11 +113,15 @@ class Quick {
   end() {
     this.open = false
     this.of = null
+    this.drop()
+  }
+  private drop() {
+    this.now.question = ''
     this.reset()
   }
   private reset() {
     if (this.now.thread) this.chat?.unwatch(this.now.thread)
-    this.now = new Talk()
+    this.now = new Talk(this.of)
   }
   private gather(talk: Talk) {
     const tab = workspace.panelTab

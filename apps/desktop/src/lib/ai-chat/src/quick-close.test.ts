@@ -1,5 +1,7 @@
+import 'fake-indexeddb/auto'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { providePort } from '@orden/contracts'
+import { owed } from '../../held-database/src/api'
 
 const started = vi.hoisted(() => [] as string[])
 const carried = vi.hoisted(() => [] as unknown[])
@@ -118,4 +120,34 @@ test('a side chat carries the chat it was opened from, hides without ending, and
   await side.ask()
   expect(started).toEqual(['And egrets?', 'Fresh'])
   side.end()
+})
+test('a question typed and not asked is there again after the app ended, until the sheet is closed (lxorb/orden-issues#3048)', async () => {
+  const again = async () => {
+    vi.resetModules()
+    const now = await import('./quick.svelte')
+    now.quick.show()
+    now.side.aside({ id: 'm', title: 'Herons', space: 'work', turns: [] } as never)
+    return now
+  }
+  const kept = (text: string) =>
+    vi.waitFor(async () =>
+      expect((await owed<{ text: string }>('draft').of('nobody')).map((one) => one.value.text)).toContain(text),
+    )
+  const first = await again()
+  first.quick.now.question = 'Why do herons'
+  first.side.now.question = 'And egrets'
+  await kept('And egrets')
+  const second = await again()
+  await vi.waitFor(() =>
+    expect([second.quick.now.question, second.side.now.question]).toEqual(['Why do herons', 'And egrets']),
+  )
+  second.quick.close()
+  second.side.aside({ id: 'n', title: '', space: 'work', turns: [] } as never)
+  expect(second.side.now.question).toBe('')
+  second.side.now.question = 'last'
+  await kept('last')
+  const third = await again()
+  third.side.aside({ id: 'n', title: '', space: 'work', turns: [] } as never)
+  await vi.waitFor(() => expect(third.side.now.question).toBe('last'))
+  expect(third.quick.now.question).toBe('')
 })
