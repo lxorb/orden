@@ -1,5 +1,16 @@
 import { owed, oweTogether } from '../../../held-database/src/api'
-import { ifFree, livingWindows, locksHere, locksWork, log } from '../../../platform/src/api'
+import {
+  forget,
+  ifFree,
+  isRecord,
+  keep,
+  livingWindows,
+  locksHere,
+  locksWork,
+  log,
+  stored,
+  stringList,
+} from '../../../platform/src/api'
 import { loadSlots } from '../../../session/src/api'
 import type { Way } from '../commands/types'
 import type { Around } from './gather'
@@ -13,12 +24,46 @@ export interface Waiting {
   around?: Around
   once?: Way
 }
+interface Change {
+  was: readonly string[]
+  now: readonly Waiting[]
+}
 const WHO = 'chats'
 const rows = owed<Waiting & { window: number }>('ai-waiting')
 let written: readonly string[] | null = null
 let last = ''
+const idsOf = (list: readonly Waiting[]) => list.map((one) => one.id)
+const without = (list: readonly Waiting[], ids: readonly string[]) => list.filter((one) => !ids.includes(one.id))
 const rowsOf = async (window: number) =>
   (await rows.of(WHO)).map((one) => one.value).filter((one) => one.window === window)
+function write(window: number, { was, now }: Change): Promise<void> {
+  const ids = idsOf(now)
+  return oweTogether([
+    ...was.filter((id) => !ids.includes(id)).map((id) => rows.owing(WHO, id, () => undefined)),
+    ...now.map((one) => rows.owing(WHO, one.id, () => ({ ...one, window }))),
+  ])
+}
+const LEFT = 'orden:ai-waiting-left:'
+const leftKey = (window: number) => LEFT + String(window)
+const isChange = (one: unknown): one is Change => isRecord(one) && !!stringList(one.was) && Array.isArray(one.now)
+function leftBy(window: number): Change {
+  const left = stored(leftKey(window))
+  return isChange(left) ? left : { was: [], now: [] }
+}
+const windowsLeft = () =>
+  Object.keys(localStorage).flatMap((key) => (key.startsWith(LEFT) ? [Number(key.slice(LEFT.length))] : []))
+export function leaveWaiting(window: number, now: readonly Waiting[]): void {
+  const { was, now: before } = written ? { was: written, now: [] } : leftBy(window)
+  const left: Change = { was, now: [...without(before, idsOf(now)), ...now] }
+  if (!left.was.length && !left.now.length) return
+  if (keep(leftKey(window), JSON.stringify(left), true)) return
+  forget(leftKey(window))
+  log('warn', 'ai: storage took no copy of the words the page left')
+}
+async function land(window: number): Promise<void> {
+  await write(window, leftBy(window))
+  forget(leftKey(window))
+}
 async function ifGone(window: number, mine: number, work: () => Promise<void>): Promise<void> {
   const { ownSlot, slotLock } = await loadSlots()
   const locks = locksHere()
@@ -29,28 +74,28 @@ async function ifGone(window: number, mine: number, work: () => Promise<void>): 
   } else if (mine === 0 && !(await livingWindows()).map(ownSlot).includes(window)) await work()
 }
 async function takeOver(from: number, to: number): Promise<void> {
+  await land(from)
   const left = await rowsOf(from)
   await oweTogether(left.map(({ id }) => rows.owing(WHO, id, (was) => was && { ...was, window: to })))
 }
-export async function takeWaiting(window: number): Promise<Waiting[]> {
-  const others = new Set((await rows.of(WHO)).map((one) => one.value.window))
+export async function takeWaiting(window: number, put: (mine: readonly Waiting[]) => Promise<void>): Promise<void> {
+  const others = new Set([...(await rows.of(WHO)).map((one) => one.value.window), ...windowsLeft()])
   others.delete(window)
   for (const one of others) await ifGone(one, window, () => takeOver(one, window))
+  await land(window)
   const mine = await rowsOf(window)
-  written = mine.map((one) => one.id)
-  return mine
+  await put(mine)
+  written = idsOf(mine)
 }
 export async function keepWaiting(window: number, now: readonly Waiting[]): Promise<void> {
   const was = written
   const words = JSON.stringify([window, now])
   if (!was || words === last) return
   last = words
-  const ids = (written = now.map((one) => one.id))
+  written = idsOf(now)
   try {
-    await oweTogether([
-      ...was.filter((id) => !ids.includes(id)).map((id) => rows.owing(WHO, id, () => undefined)),
-      ...now.map((one) => rows.owing(WHO, one.id, () => ({ ...one, window }))),
-    ])
+    await write(window, { was, now })
+    if (last === words) forget(leftKey(window))
   } catch (error) {
     last = ''
     written = [...new Set([...was, ...written])]

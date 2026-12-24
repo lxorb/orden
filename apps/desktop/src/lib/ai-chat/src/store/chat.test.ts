@@ -143,6 +143,7 @@ vi.mock('../review/index', () => ({
   editMessage: (_thread: unknown, turn: string, text: string, panel: { send(text: string): void }) => {
     edits.push(`${turn}:${text}`)
     panel.send(text)
+    return Promise.resolve()
   },
   lastMessage: () => null,
   openRewind: (...args: unknown[]) => void rewinds.push(args),
