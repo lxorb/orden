@@ -95,9 +95,11 @@ def main() -> int:
                 os.killpg(process.pid, signal.SIGKILL)
             except OSError:
                 pass
-    if isinstance(ready, dict) and "port" in ready and not waited(lambda: closed(ready["port"]), 20):
+    if outlives(ready):
         wrong.append("the engine is still running after the app was killed")
     return finish(wrong, code, log)
+def outlives(engine: object) -> bool:
+    return isinstance(engine, dict) and "port" in engine and not waited(lambda: closed(engine["port"]), 20)
 def closed(port: int) -> bool:
     with socket.socket() as line:
         return line.connect_ex(("127.0.0.1", port)) != 0
