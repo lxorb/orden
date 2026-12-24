@@ -1,5 +1,6 @@
 import { writing } from '../../parting/src/api'
 import { forget, isNumber, isRecord, isString, stored, invoke } from '../../platform/src/api'
+import { orSay } from './or-say'
 
 export interface History {
   cols: number
@@ -110,7 +111,8 @@ export function moveHistory(from: Place, to: Place): void {
 export function forgetHistories(): void {
   closed.clear()
   const before = Promise.all(turns.values())
-  writing(before.then(() => invoke('terminal_history_forget', { space: null, key: null })).catch(() => undefined))
+  const forgotten = before.then(() => invoke('terminal_history_forget', { space: null, key: null }))
+  writing(orSay('Could not delete what your terminals kept', forgotten))
 }
 const LEGACY = 'orden:terminal-lines'
 export function moveLegacy(open: readonly Place[]): void {

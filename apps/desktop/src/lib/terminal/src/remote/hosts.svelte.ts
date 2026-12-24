@@ -1,4 +1,5 @@
 import { asRecord, isRecord, isString, invoke, isDesktop } from '../../../platform/src/api'
+import { orSay } from '../or-say'
 import {
   type ConfigHost,
   type Destination,
@@ -81,11 +82,11 @@ class Remote {
     this.kept = this.pending.reduce((kept, edit) => this.edited(kept, edit), this.disk)
     this.hosts = hostsOf(this.config, this.kept)
   }
-  keep(edit: Edit): Promise<void> {
+  keep(edit: Edit, orElse: string | null = 'Could not save your hosts'): Promise<void> {
     this.pending = [...this.pending, edit]
     this.show()
     return this.next(async () => {
-      await this.write(edit)
+      await orSay(orElse, this.write(edit))
       this.pending = this.pending.slice(1)
       this.show()
     })
@@ -96,9 +97,9 @@ class Remote {
       try {
         this.disk = readKept(await invoke<unknown>('remote_keep', { was, kept: this.edited(was, edit) }))
         return
-      } catch {
+      } catch (error) {
         await this.reread()
-        if (JSON.stringify(this.disk) === JSON.stringify(was)) return
+        if (JSON.stringify(this.disk) === JSON.stringify(was)) throw error
       }
     }
   }
@@ -114,7 +115,7 @@ class Remote {
     return this.byId(own.id)
   }
   reached(id: string): void {
-    void this.keep((kept) => withAbout(kept, id, { last: Date.now() }))
+    void this.keep((kept) => withAbout(kept, id, { last: Date.now() }), null)
   }
 }
 export const remote = new Remote()

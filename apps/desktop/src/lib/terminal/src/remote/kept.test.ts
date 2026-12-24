@@ -59,11 +59,13 @@ test('a list asked for before a change is kept does not take the change back', a
   await Promise.all([listing, keeping])
   expect(remote.kept.order).toEqual(['pi', 'nas'])
 })
-test('a change that could not be saved is taken back by the list on disk', async () => {
+test('a change that could not be saved is taken back by the list on disk, and said', async () => {
   const remote = await opened()
   crate.full = true
   const keeping = remote.keep((kept) => ({ ...kept, order: ['build'] }))
   expect(remote.kept.order).toEqual(['build'])
   await keeping
   expect(remote.kept).toEqual(NOTHING)
+  const { busy } = await import('../../../ui-kit/src/api')
+  expect(busy.trouble).toBe('Could not save your hosts')
 })
