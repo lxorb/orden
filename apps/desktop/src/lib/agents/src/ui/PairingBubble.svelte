@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { dur, fly, isDesktop, takeKeyboard } from '../../../platform/src/api'
+  import { dur, fly } from '../../../platform/src/api'
   import { layer } from '../../../ui-kit/src/api'
   import AgentMark from '../settings/AgentMark.svelte'
   import type { Activity } from './activity.svelte'
@@ -16,7 +16,6 @@
   $effect(() => layer(true, () => answer(false)))
   onMount(() => {
     card?.focus({ preventScroll: true })
-    if (isDesktop && !document.hasFocus()) void takeKeyboard()
   })
 </script>
 

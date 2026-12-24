@@ -1,6 +1,5 @@
 import type { IconNode } from 'lucide'
-import { unawaited } from '@orden/contracts'
-import { invoke, isRecord, isString, takeKeyboard } from '../../platform/src/api'
+import { invoke, isRecord, isString } from '../../platform/src/api'
 import { DIVIDER, menu, type MenuEntry } from '../../ui-kit/src/api'
 import { ASKS, grants, siteOf, type Ask } from './permissions.svelte'
 import { pages } from './pages.svelte'
@@ -187,7 +186,6 @@ class Asked {
       stopPropagation: () => undefined,
     } as unknown as MouseEvent
     done.which = menu.show(shown, rows, { keys: asked.keys })
-    unawaited(takeKeyboard())
     if (!done.which) await pick(null)
   }
   private closeMenu() {
@@ -217,7 +215,6 @@ class Asked {
     return invoke('web_menu_pick', { tab, id, command }).catch(() => undefined)
   }
   heardDialog(asked: DialogAsked) {
-    void takeKeyboard()
     this.dialogs = [...this.dialogs.filter((one) => !(one.tab === asked.tab && one.id === asked.id)), asked]
   }
   answerDialog(asked: DialogAsked, ok: boolean, typed: string | null = null, user: string | null = null) {
@@ -247,7 +244,6 @@ class Asked {
       return
     }
     this.permissions = [...this.permissions.filter((one) => !(one.tab === asked.tab && one.id === asked.id)), asked]
-    void takeKeyboard()
   }
   answerPermission(asked: PermissionAsked, allow: boolean, remember = true) {
     this.permissionGone(asked.tab, asked.id)

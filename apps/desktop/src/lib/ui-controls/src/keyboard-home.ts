@@ -1,6 +1,6 @@
 import { focusShownPane } from '@orden/contracts'
 import { holdsKeys, overlays, viewport } from '../../ui-kit/src/api'
-import { invoke, isDesktop, keyboardAway, keyboardBack, keyboardHere } from '../../platform/src/api'
+import { invoke, isDesktop, keyboardAway, keyboardBack, keyboardHere, keyboardLayers } from '../../platform/src/api'
 import { adrift, pressedThrough } from './adrift'
 import { IN_A_PAGE, POINTING } from './trap'
 
@@ -42,6 +42,7 @@ class KeyboardHome {
     addEventListener('focus', (event) => this.window(event, true), capture)
     overlays.beforePress = () => this.pressed()
     overlays.watch(() => {
+      void keyboardLayers(overlays.keyed)
       if (overlays.depth === 0) this.settle()
     })
     if (isDesktop) {
@@ -123,7 +124,7 @@ class KeyboardHome {
       }
     }
     const at = document.activeElement
-    if (adrift(at) || !(at instanceof HTMLElement)) return
+    if (overlays.keyed > 0 || adrift(at) || !(at instanceof HTMLElement)) return
     const selection = getSelection()
     const anchor = selection?.anchorNode
     if (selection && !selection.isCollapsed && anchor && at.contains(anchor)) {

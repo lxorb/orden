@@ -4,14 +4,12 @@ import { settle } from '../../../../test/effects/settle'
 
 vi.stubGlobal('localStorage', memoryStorage())
 const calls: { command: string; args: Record<string, unknown> }[] = []
-let took = 0
 let holding = false
 let answer = (): void => undefined
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
   invoke: (command: string, args: Record<string, unknown> = {}) => {
-    if (command === 'take_keyboard') took += 1
-    else calls.push({ command, args })
+    calls.push({ command, args })
     if (holding && command === 'web_menu_pick') return new Promise((done) => (answer = () => done(undefined)))
     return Promise.resolve(undefined)
   },
@@ -267,20 +265,4 @@ test('the window takes over what it shows of a page, and listens for each, but a
     'orden://web-permission-gone',
   ])
   expect(calls.at(-1)).toEqual({ command: 'web_page_ui', args: { kinds: ['menu', 'dialog', 'permission'] } })
-})
-test('a page asking for a sheet hands the keyboard to the app, so Escape is Orden’s', async () => {
-  took = 0
-  const dialog = readDialog({
-    tab: 't',
-    id: 40,
-    kind: 'alert',
-    message: 'Hi',
-    default: null,
-    origin: null,
-    reload: false,
-  })
-  if (!dialog) throw new Error('nothing asked')
-  asked.heardDialog(dialog)
-  await vi.waitFor(() => expect(took).toBe(1))
-  asked.dialogGone('t', 40)
 })

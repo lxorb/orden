@@ -9,6 +9,19 @@ export function keyboardHere(): void {
 export function keyboardAway(): void {
   told = false
 }
+let layers = 0
+let layersTold = 0
+let telling = false
+export async function keyboardLayers(now: number): Promise<void> {
+  layers = now
+  if (telling || !isDesktop) return
+  telling = true
+  while (layersTold !== layers) {
+    layersTold = layers
+    await invoke('keyboard_layers', { layers, here: document.hasFocus() }).catch(() => undefined)
+  }
+  telling = false
+}
 export function keyboardBack(tab?: string): Promise<boolean> {
   told = false
   return invoke<boolean>('keyboard_back', { tab }).catch(() => false)

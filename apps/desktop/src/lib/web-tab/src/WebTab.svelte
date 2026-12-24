@@ -37,7 +37,6 @@
     type Layer,
   } from './covers'
   import { ALLOW, SANDBOX } from './frame'
-  import { keysFollowLayers } from './layer-keys'
   import { keepNow, keepPage } from './keep'
   import { stepsTo, trailSteps, webRows, zoomed, type WebActions } from './menu'
   import { mute, muteSite } from './mute'
@@ -270,7 +269,6 @@
     window.addEventListener('keydown', pressed, true)
     window.addEventListener('keyup', released, true)
     const unwatch = overlays.watch(follow)
-    const unkeys = isDesktop ? keysFollowLayers() : () => undefined
     const unarrive = watchArrivals(now)
     return () => {
       gone = true
@@ -279,7 +277,6 @@
       cancelAnimationFrame(chasing)
       watching?.disconnect()
       unwatch()
-      unkeys()
       unarrive()
       if (tab.path !== null) keepNow(tab.path)
       window.removeEventListener('resize', follow)
