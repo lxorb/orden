@@ -59,12 +59,14 @@ interface Live {
   effort: Effort
   fast: boolean
   account: string
-  told: boolean
+  told: string | null
   hear: ((said: Heard) => void) | null
   early: Heard[]
   total: NonNullable<Read['total']>
 }
 const NOTHING = { input: 0, cached: 0, output: 0 }
+const lastAsked = (turns: readonly Turn[]): string | null =>
+  [...turns].reverse().find((one) => one.role === 'you')?.id ?? null
 function pay(thread: Thread, live: Live, { spent, total }: Read): void {
   if (spent) spend(thread, spent)
   if (!total) return
@@ -144,12 +146,13 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
     if (provider?.kind !== kind) throw new Error('That provider is not set up yet.')
     return provider
   }
-  async function liveFor(thread: Thread, provider: Provider, signal: AbortSignal): Promise<Live> {
+  async function liveFor(thread: Thread, provider: Provider, asked: string | null, signal: AbortSignal): Promise<Live> {
     const login = await until(signal, ai.login(provider.id))
     const held = sessions.get(thread.id)
     const mine = held?.session.opening.login === login && held.account === provider.id
     const fits = mine && held.reach === reachOf(thread) && held.standing === instructionsKept.text
-    if (held && !held.session.ended && fits) return held
+    const knows = held?.told === null || held?.told === asked
+    if (held && !held.session.ended && fits && knows) return held
     if (held) await until(signal, held.session.close())
     const early: Heard[] = []
     const box: { live?: Live } = {}
@@ -183,7 +186,7 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       effort: thread.effort,
       fast: !!thread.fast,
       account: provider.id,
-      told: false,
+      told: null,
       hear: null,
       early,
       total: NOTHING,
@@ -255,7 +258,7 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
     let provider: Provider
     try {
       provider = providerOf(thread)
-      live = await liveFor(thread, provider, signal)
+      live = await liveFor(thread, provider, lastAsked(before.turns), signal)
       await retell(live, thread, signal)
     } catch (error) {
       failed(error)
@@ -372,10 +375,10 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       }
       live.hear = hear
       const early = live.early.splice(0)
-      if (!live.told) for (const said of early) hear(said)
+      if (live.told === null) for (const said of early) hear(said)
     })
     const steered = (text: string) => {
-      begin(youTurn(thread, { text, attachments: [] }, { steered: true }))
+      live.told = begin(youTurn(thread, { text, attachments: [] }, { steered: true })).id
       turn = begin(modelTurn(thread))
     }
     running.set(thread.id, { thread, on, steered })
@@ -400,7 +403,7 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
           .catch(() => null),
         (hearing) => hearing?.(),
       )
-      const fresh = !live.told
+      const fresh = live.told === null
       const instructions =
         fresh && setup.instructions
           ? await until(
@@ -412,11 +415,14 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       const seeding = fresh && !!(instructions || before.turns.length)
       const seed = seeding ? seeded(before, instructions, step.text, windowFor(before)) : null
       if (seed?.left) say({ kind: 'notice', code: 'compacted', text: '' })
-      live.told = true
+      const words = lastAsked(thread.turns)
       const asked = live.session.say({ kind: 'turn', text: seed ? seed.text : step.text, images: step.images })
       const end = await ending(
         signal,
-        asked.then(() => finished),
+        asked.then(() => {
+          live.told = words
+          return finished
+        }),
         () => void live.session.say({ kind: 'interrupt' }).catch(() => undefined),
         (): End => {
           void live.session.close()
