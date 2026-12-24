@@ -678,31 +678,41 @@ def spun():
     into()
     typed("osprey")
     ev(SEEN)
-    off = 0
-    for at in range(24):
-        way = ("LANDSCAPE", "PORTRAIT")[at % 2]
-        ev("void (window.seenLog.length = 0)")
-        s("POST", "/orientation", {"orientation": way})
-        time.sleep(2.5)
-        now = ev("readSeen('now')")
-        bad = now[4] != 0 or now[7] != 0 or now[2] not in (402, 874)
-        say(f"   {at} {way} {'OFF' if bad else 'well'} {now}")
-        if bad or at < 2:
-            for one in ev("window.seenLog"):
-                say("       ", one)
-        if not bad:
-            continue
-        off += 1
-        shot(f"off-{at}")
-        time.sleep(3)
-        say("      later", ev("readSeen('later')"))
-        ev("void window.scrollTo(0, 0)")
-        time.sleep(0.5)
-        say("      scrolled back", ev("readSeen('back')"))
-        typed("t")
-        time.sleep(0.5)
-        say("      after a letter", ev("readSeen('letter')"))
-    say(f"   off {off} of 24")
+    ev("""(() => {
+      const style = document.createElement('style')
+      style.textContent = 'html.held.late main { height: 566px !important } html.cured main { max-height: 100dvh }'
+      document.head.append(style)
+      addEventListener('resize', () => {
+        document.documentElement.classList.add('late')
+        setTimeout(() => document.documentElement.classList.remove('late'), 700)
+      })
+    })()""")
+    for name in ("", "held", "held cured", "cured"):
+        ev(f"void (document.documentElement.className = document.documentElement.className.replace(/held|cured/g, '') + ' {name}')")
+        off = 0
+        for at in range(24):
+            way = ("LANDSCAPE", "PORTRAIT")[at % 2]
+            ev("void (window.seenLog.length = 0)")
+            s("POST", "/orientation", {"orientation": way})
+            time.sleep(2.6)
+            now = ev("readSeen('now')")
+            place = ev(PLACE)
+            bad = now[4] != 0 or now[7] != 0 or now[3] not in (402, 874) or place["seen"][0] != 0
+            most = max([one[9] - one[2] for one in ev("window.seenLog")] or [0])
+            if bad:
+                off += 1
+                say(f"   {name or 'as is'} {at} {way} OFF {now} {place}")
+                for one in ev("window.seenLog"):
+                    say("       ", one)
+                shot(f"off-{name.replace(' ', '-')}-{at}")
+                time.sleep(2)
+                say("      later", ev("readSeen('later')"))
+                ev("void window.scrollTo(0, 0)")
+                time.sleep(0.4)
+                say("      scrolled back", ev("readSeen('back')"))
+            else:
+                say(f"   {name or 'as is'} {at} {way} well, the page at most {most} taller than the screen, {now[1:9]}")
+        say(f"   {name or 'as is'}: off {off} of 24")
 
 
 def relaunch():
