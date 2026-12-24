@@ -24,7 +24,7 @@ import { Engine, relative } from './engine'
 import { Refused } from './transport'
 import { MemoryDisk } from './memory-disk'
 import { MemoryStore } from './memory-store'
-import { put, scan, StoreError, type Change } from './store'
+import { put, remove, scan, StoreError, type Change } from './store'
 import { wroteNow } from './project'
 import { type Doing, doingKey, GONE_KEPT, rootKey, rootOf, rootRow, wantedOf, wantedRow } from './records'
 import { ChangedSince } from './world'
@@ -399,6 +399,19 @@ describe('an open note', () => {
     expect(note.text).toBe(`${before}abcdef`)
     expect(one.engine.core.docs.get(PLAN)?.text()).toBe(`${before}abcdef`)
     part?.()
+  })
+  test('a file whose earlier words are not known never takes the place of the note, it is asked about', async () => {
+    const one = await device()
+    const path = `${ROOT}/Plan.md`
+    const doc = await one.engine.hold(PLAN)
+    const ours = doc?.text()
+    await one.engine.core.commit()
+    await one.engine.core.store.write([remove('written', PLAN)])
+    one.engine.core.world.said = () => Promise.resolve(new Set())
+    one.disk.files.set(path, 'Other words.\n')
+    await one.engine.foreign(path)
+    expect(doc?.text()).toBe(ours)
+    expect(one.engine.core.isHeld(PLAN)).toBe(true)
   })
   test('words from another device that land between the read and the join stay, here and there', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)

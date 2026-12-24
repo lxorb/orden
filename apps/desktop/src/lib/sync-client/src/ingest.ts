@@ -53,8 +53,10 @@ async function knownOf(core: Core, id: string): Promise<string[]> {
   const written = await core.written(id)
   return [...(written === null ? [] : [written]), ...core.sentTo(id)]
 }
-function nearest(known: readonly string[], file: string): string | undefined {
-  return known.map((text) => ({ text, far: distance(text, file) })).sort((a, b) => a.far - b.far)[0]?.text
+function nearest(known: readonly string[], file: string): string {
+  return known
+    .map((text) => ({ text, far: distance(text, file) }))
+    .reduce((one, other) => (other.far < one.far ? other : one)).text
 }
 export type Landing = 'go' | 'again' | 'asked' | 'unread'
 export function landing(
@@ -90,7 +92,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
     return false
   }
   if (!entry.local_path || core.isHeld(entry.id)) return false
-  if (unproven(entry)) {
+  if (unproven(entry) || (await core.written(entry.id)) === null) {
     await judgedAnew(core, space, [entry])
     return !unproven(entry)
   }
@@ -106,7 +108,11 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   const doc = await core.doc(entry.id)
   if (!doc) return false
   const written = await core.written(entry.id)
-  const known = await knownOf(core, entry.id)
+  if (written === null) {
+    core.readsAgain(entry.id)
+    return false
+  }
+  const known = [written, ...core.sentTo(entry.id)]
   const digest = await core.world.digest(file)
   if (!core.current(doc) || entry.local_path !== path || entry.written_hash !== before || core.isHeld(entry.id)) {
     core.readsAgain(entry.id)
@@ -119,7 +125,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   const ours = doc.text()
   const answer = core.answers.get(entry.id)
   const asked = answer && !answer.landed ? answer.asked : null
-  const ancestor = nearest(asked === null ? known : [...known, asked], file) ?? ours
+  const ancestor = nearest(asked === null ? known : [...known, asked], file)
   if (file !== ancestor && file !== ours && !readable(doc.shape, file)) {
     await unsynced(core, space, entry, full, read)
     return false
