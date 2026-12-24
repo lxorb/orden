@@ -59,11 +59,10 @@ export function propertyName(property: string, base: Base | null = null): string
   if (given) return given
   return held(FIELD_NAMES, property) ?? bare(property).replace(/^(formula|button)\./, '')
 }
+export const wordChoices = (words: readonly string[], now?: string) =>
+  (!now || words.includes(now) ? words : [now, ...words]).map((value) => ({ value, label: value }))
 export const propertyChoices = (base: Base | null, properties: readonly string[], now?: string) =>
-  (!now || properties.includes(now) ? properties : [now, ...properties]).map((value) => ({
-    value,
-    label: propertyName(value, base),
-  }))
+  wordChoices(properties, now).map(({ value }) => ({ value, label: propertyName(value, base) }))
 export type NoteNames = ReadonlyMap<string, number>
 const nameOf = (path: string) => shownName(path.split('/').pop() ?? path)
 export function noteNames(keys: readonly Value[]): NoteNames {

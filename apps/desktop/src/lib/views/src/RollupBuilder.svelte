@@ -15,7 +15,7 @@
   import { putFormula, renameFormula } from './edit'
   import { followedName } from './followed-name.svelte'
   import type { Kit } from './kit'
-  import { propertyName, summaryName } from './words'
+  import { propertyName, summaryName, wordChoices } from './words'
 
   const { kit, column }: { kit: Kit; column?: string | undefined } = $props()
   const live = $derived(kit.live)
@@ -79,7 +79,7 @@
   <Select
     label="Property"
     value={property}
-    options={[{ value: '', label: 'Notes' }, ...keys.map((one) => ({ value: one, label: one }))]}
+    options={[{ value: '', label: 'Notes' }, ...wordChoices(keys)]}
     onchange={(next: string) => pick(next ? { property: next } : { property: next, calc: 'count' })}
   />
   <Select
