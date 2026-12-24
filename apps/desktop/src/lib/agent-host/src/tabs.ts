@@ -16,6 +16,7 @@ import { isOnlineTab } from '../../online-terms/src/api'
 import { views } from '../../panes/src/api'
 import { isWebAddress } from '@orden/scan/web-address'
 import { hostOf } from '@orden/scan/visits'
+import { siteNamed, siteRule } from '../../automation/src/api'
 import { apartOf } from '@orden/scan/shortcut'
 import { agentMarks, workspace } from '../../workspace/src/api'
 import { fileNamed, isDraft, isUnsaved, type Tab } from '../../documents/src/api'
@@ -147,30 +148,11 @@ function answered(tab: Tab | null | undefined, place?: Place): AgentAnswer {
 function sourceOfTab(tab: Tab): string | null {
   return docSource({ path: tab.path, shared: tab.note.shared })
 }
-function keptSite(call: Call, url: string): string | null {
-  const host = hostOf(url)?.replace(/\.+$/, '')
-  const sites = call.caller.agent?.sites ?? {}
-  if (!host) return null
-  const covering = Object.keys(sites)
-    .map((site) => ({ site, bare: siteNamed(site) }))
-    .filter(({ bare }) => bare !== '' && (host === bare || host.endsWith(`.${bare}`)))
-    .sort((one, other) => other.bare.length - one.bare.length)[0]
-  if (!covering) return null
-  const rule = sites[covering.site]
-  return rule === 'deny' || rule === 'agent-store' ? covering.bare : null
-}
-function siteNamed(site: string): string {
-  const bare = site.trim().replace(/^\*\./, '').replace(/\.+$/, '')
-  return (hostOf(`http://${bare}/`) ?? bare).replace(/\.+$/, '').toLowerCase()
-}
 function webOf(call: Call, url: string): string {
   if (!isWebAddress(url)) throw new Refused('bad_arguments', `${url} is not a web address`)
-  const kept = keptSite(call, url)
-  if (kept) throw new Refused('site_denied', `${kept} is a site this agent may not open here`)
+  const [site, rule] = siteRule(call.caller.agent?.sites ?? {}, siteNamed(hostOf(url) ?? '')) ?? ['', 'allow']
+  if (rule !== 'allow') throw new Refused('site_denied', `${siteNamed(site)} is a site this agent may not open here`)
   return url
-}
-function openPage(call: Call, url: string): AgentAnswer {
-  return answered(view.openPage(call, webOf(call, url)))
 }
 const SECTIONS: readonly SettingsSectionId[] = [
   'general',
