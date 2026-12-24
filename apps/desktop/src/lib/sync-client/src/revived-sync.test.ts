@@ -5,13 +5,12 @@ import { memoryStorage } from '../../../../test/disk'
 
 vi.stubGlobal('localStorage', memoryStorage())
 const { protection } = await import('../../protect/src/api')
-const { calledAlso, revived } = await import('./revived')
+const { calledAlso, landing } = await import('./revived')
 const settle: Step = { t: 'wait', ticks: 40 }
 test('a locked note deleted here and brought back by an edit elsewhere is locked again', async () => {
   const root = '/sim/d1'
   const note = `${root}/Plan.md`
   protection.set(root, note, 'password')
-  const pending: Promise<void>[] = []
   const gone: string[] = []
   await simulate({
     seed: 7,
@@ -54,14 +53,15 @@ test('a locked note deleted here and brought back by an edit elsewhere is locked
       })
       const write = device.disk.write.bind(device.disk)
       device.disk.write = async (path, text, was) => {
-        const fresh = !device.disk.files.has(path)
-        await write(path, text, was)
-        if (fresh) pending.push(revived(path, tracked, [root]))
+        const bring = () => write(path, text, was)
+        if (device.disk.files.has(path)) return bring()
+        const space = [...(started?.core.spaces.values() ?? [])].find((one) => one.row.root === root)
+        const coming = [...(space?.doing ?? [])].find(([, one]) => one.t === 'write' && `${root}/${one.to}` === path)
+        return landing(path, coming?.[0], root, 's', bring)
       }
       return device
     },
   })
-  await Promise.all(pending)
   expect(gone).toEqual([note])
   expect(protection.locked(note)).toBe(true)
   await protection.cameBack(`${root}/Plan 2.md`, root, 'trash-1')

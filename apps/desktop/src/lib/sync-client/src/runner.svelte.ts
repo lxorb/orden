@@ -18,7 +18,7 @@ import {
 } from '../../platform/src/api'
 import { formerAsides, MIRRORS_KEY, mirrorsFor, notePass } from '../../sync-mirror/src/api'
 import { type HoldCheck, spend } from '@orden/sync-core'
-import { calledAlso, revived } from './revived'
+import { calledAlso, landing, revived } from './revived'
 import {
   providePort,
   type SyncFileDoer,
@@ -991,6 +991,14 @@ class Runner {
       }
     },
     said: saidElsewhere,
+    landing: (path, run) => {
+      const spaces = [...(this.current?.core.spaces.values() ?? [])]
+      const space = spaces.find((one) => within(one.row.root, path) !== null)
+      if (!space) return run()
+      const { root } = space.row
+      const coming = [...space.doing].find(([, one]) => one.t === 'write' && samePath(joinPath(root, one.to), path))
+      return landing(path, coming?.[0], root, space.id, run)
+    },
   }
   private treeTimer: ReturnType<typeof setTimeout> | undefined
   private treeStale() {

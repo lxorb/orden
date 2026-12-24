@@ -6,6 +6,26 @@ export async function calledAlso(back: string, id: string): Promise<void> {
   const held = await buried()
   held.alsoCalled(back, id)
 }
+export async function landing(
+  path: string,
+  id: string | undefined,
+  root: string,
+  space: string,
+  run: () => Promise<void>,
+): Promise<void> {
+  const { buried, protection } = await import('../../protect/src/api')
+  const { waits } = await buried()
+  if (waits(space, null, '')) await protection.unbury(space, root, '')
+  const at = relativeTo(root, path)
+  if (!id || !waits(id, root, at)) return run()
+  await protection.unbury(id, root, at, at, true)
+  try {
+    await run()
+  } catch (error) {
+    await protection.gone(path, root, id)
+    throw error
+  }
+}
 export async function revived(
   path: string,
   idOf: (path: string) => string | undefined,
@@ -20,8 +40,4 @@ export async function revived(
     const own = idOf(at)
     if (own) tell(at, own)
   }
-  const at = relativeTo(root, path)
-  const { buried, protection } = await import('../../protect/src/api')
-  if (!(await buried()).waits(id, root, at)) return
-  await protection.unbury(id, root, at, at, true)
 }

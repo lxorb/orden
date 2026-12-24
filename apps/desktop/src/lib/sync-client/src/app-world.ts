@@ -42,6 +42,7 @@ export interface Telling {
   moved(from: string, to: string, kind: FileKind): Promise<void>
   gone(path: string, kind: FileKind, back?: string): Promise<void>
   written(path: string, fresh: boolean): void
+  landing?(path: string, run: () => Promise<void>): Promise<void>
   said?(path: string, text: string): void
 }
 function parentOf(path: string): string {
@@ -64,6 +65,8 @@ async function look(path: string): Promise<Read> {
   await invoke('put_back_note', { path }).catch(() => undefined)
   return lookOnDisk(path)
 }
+const bringing = (telling: Telling, path: string, was: Read, run: () => Promise<void>): Promise<void> =>
+  was.kind === 'gone' && telling.landing ? telling.landing(path, run) : run()
 function diskOf(telling: Telling): Disk {
   const acting = <T>(path: string, act: () => Promise<T>, then: (done: T) => unknown) =>
     telling.holdingWrites(
@@ -80,10 +83,12 @@ function diskOf(telling: Telling): Disk {
       await acting(
         path,
         () =>
-          turnFor(path, async (turn) => {
-            await turn.write(() => writeArrivedOver(path, text, wasOf(was), raw()))
-            telling.said?.(path, text)
-          }),
+          bringing(telling, path, was, () =>
+            turnFor(path, async (turn) => {
+              await turn.write(() => writeArrivedOver(path, text, wasOf(was), raw()))
+              telling.said?.(path, text)
+            }),
+          ),
         () => {
           links.noteSaved(path, text, true)
           telling.written(path, was.kind === 'gone')
@@ -258,7 +263,9 @@ export function appWorld(
         return read.kind === 'there' ? read.value.len : null
       },
       async write(path, bytes, was) {
-        await writeBytesOver(invoke, path, bytes, wasOf(was), { arrived: true, ...raw() })
+        await bringing(telling, path, was, () =>
+          writeBytesOver(invoke, path, bytes, wasOf(was), { arrived: true, ...raw() }).then(() => undefined),
+        )
         if (isBaseTarget(path)) {
           const text = new TextDecoder().decode(bytes)
           telling.said?.(path, text)
