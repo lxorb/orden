@@ -160,6 +160,32 @@ describe('a delete or a new folder the disk refuses', () => {
     expect([folder.local_path, into.local_path, other.local_path]).toEqual(['', 'a.md', 'd.md'])
     expect([...disk.files.keys()].sort()).toEqual(['/r/a.md', '/r/d.md'])
   })
+  test('a folder with a change under way in it waits for the next look, and the rest settles', async () => {
+    const disk = new MemoryDisk()
+    disk.folders.add('/r')
+    disk.folders.add('/r/F')
+    disk.files.set('/r/a.md', 'a')
+    const folder = { ...row('F', 'folder', null, 'F', 'F'), deleted: true }
+    const note = row('N', 'note', null, 'b.md', 'a.md')
+    const space = new SpaceState(spaceRow('s', '/r', 9), [folder, note], [], 'd', {
+      platform: 'linux',
+      foldsCase: true,
+      disk,
+      join: (a: string, b: string) => `${a}/${b}`,
+    } as never)
+    const how = { keeps: () => false, judged: looks(disk), forget: () => undefined }
+    let over: (is: undefined) => void = () => undefined
+    const under = new Promise<undefined>((is) => (over = is))
+    const change = space.changes('one', { t: 'make', to: 'F/New.md' }, () => under)
+    await vi.waitFor(() => expect(space.doing.size).toBe(1))
+    await settle(space, how)
+    expect([folder.local_path, note.local_path]).toEqual(['F', 'b.md'])
+    over(undefined)
+    await change
+    await settle(space, how)
+    expect(folder.local_path).toBe('')
+    expect(disk.folders.has('/r/F')).toBe(false)
+  })
 })
 describe('a file waiting aside', () => {
   test.each(['../../Private/AGENTS.md', '..\\..\\Private\\AGENTS.md', 'C:evil', 'plain'])(
