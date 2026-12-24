@@ -17,13 +17,17 @@ const late = async <T>(look: () => T): Promise<T> => {
 }
 const under = (root: string, all: Iterable<string>) =>
   [...all].flatMap((path) => (path.startsWith(`${root}/`) ? [path.slice(root.length + 1)] : []))
+const listed = (root: string) => {
+  const out = under(root, io.out)
+  return under(root, io.disk.keys()).filter((path) => !out.includes(path))
+}
 vi.mock('../../platform/src/api', async (original) => ({
   ...(await original<typeof import('../../platform/src/api')>()),
   isNative: true,
   isVault: () => Promise.resolve(false),
   keptShaped: () => false,
   onDisk: (path: string) => late(() => (io.disk.has(path) ? 'there' : 'gone')),
-  staysInItsSpace: (path: string) => late(() => !io.out.has(path)),
+  isOwnFile: (path: string) => late(() => !io.out.has(path)),
   readText: (path: string) => late(() => io.disk.get(path) ?? null),
   look: (path: string) =>
     late(() => (io.disk.has(path) ? { kind: 'text', text: io.disk.get(path) } : { kind: 'gone' })),
@@ -31,7 +35,7 @@ vi.mock('../../platform/src/api', async (original) => ({
     if (command !== 'scan_links') return null
     const { indexed } = await import('@orden/scan/indexed')
     return late(() => {
-      const all = under(root, io.disk.keys())
+      const all = listed(root)
       const words = (path: string) => io.disk.get(`${root}/${path}`) ?? ''
       return {
         notes: all.flatMap((path) => indexed(path, words(path), { size: 1, mtime: 1, ctime: 1 }) ?? []),
@@ -44,7 +48,7 @@ vi.mock('../../platform/src/api', async (original) => ({
 vi.mock('../../crate/src/api', () => ({
   scanSpace: (root: string) =>
     late(() =>
-      under(root, io.disk.keys()).map((rest) => {
+      listed(root).map((rest) => {
         const path = `${root}/${rest}`
         return { path, dir: false, size: 1, mtime: 1, mark: io.disk.get(path) }
       }),
@@ -99,13 +103,14 @@ function step(roll: (most: number) => number, tag: string): unknown {
       : links.catchUp(links.spaceOf(path)!)
   }
   if (kind === 3) {
-    io.disk.delete(path)
+    io.disk.set(path, wordsOf(path, 'elsewhere'))
     io.out.add(path)
-    return links.cameBack(path, false)
+    return roll(2) ? links.cameBack(path, false) : links.catchUp(links.spaceOf(path)!)
   }
   if (kind < 6) {
     io.disk.set(path, wordsOf(path, tag))
-    if (io.out.delete(path) || roll(2)) return links.cameBack(path, false)
+    if (io.out.delete(path)) return roll(2) ? links.cameBack(path, false) : links.catchUp(links.spaceOf(path)!)
+    if (roll(2)) return links.cameBack(path, false)
     links.noteSaved(path, io.disk.get(path)!)
     return undefined
   }
