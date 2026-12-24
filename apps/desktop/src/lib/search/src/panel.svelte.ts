@@ -26,6 +26,7 @@ function orderingIn(saved: unknown): SearchOrdering {
 class Search {
   text = $state('')
   found = $state.raw<Hit[]>([])
+  private foundFor = $state('')
   loose = $state.raw<Hit[]>([])
   running = $state(false)
   ended = $state<Ended>('whole')
@@ -73,6 +74,7 @@ class Search {
   readonly chosen = $derived(
     this.found.filter(
       (hit) =>
+        this.foundFor === this.text &&
         !protection.locked(hit.path) &&
         hit.tab === undefined &&
         isMarkdownPath(hit.path) &&
@@ -127,6 +129,7 @@ class Search {
   private async run() {
     this.asking.cancel()
     const round = ++this.round
+    this.foundFor = this.text
     this.found = []
     this.loose = []
     this.ended = 'whole'

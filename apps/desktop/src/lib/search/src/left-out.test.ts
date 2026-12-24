@@ -106,6 +106,13 @@ test('a task left out stays left out when it is ticked off', async () => {
   await searched('tulip')
   expect(ticked()).toEqual([1])
 })
+test('until the lines of a new question are found, there is nothing to replace', async () => {
+  search.ask('one')
+  expect(ticked()).toEqual([])
+  await search.replace()
+  expect(write).not.toHaveBeenCalled()
+  await vi.waitFor(() => expect(ticked()).toEqual([0]))
+})
 test('a new question and a tick put back both take the line in again', async () => {
   toggle(0)
   toggle(1)
