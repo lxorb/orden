@@ -10,7 +10,6 @@ from apps_kit import Server, back, fits  # noqa: E402
 FOLDER = harness.APP / "dist-todo"
 harness.build(FOLDER)
 DRIVE = harness.Drive(__file__, folder=FOLDER)
-SERVER = Server(DRIVE, "todo")
 check, wait_for, waited = DRIVE.check, DRIVE.wait_for, DRIVE.waited
 PAGE, SORTING, QUICK = "[data-todo-page]", "[data-todo-sorting-page]", "[data-todos-quick-sheet]"
 OPENED = "window.ordenOpened = []; window.open = (url) => { window.ordenOpened.push(String(url)); return null }"
@@ -45,7 +44,8 @@ def held(title: str, gone: bool = False) -> Any:
     return lambda rows: any(one["fields"].get("title") == title and bool(one["fields"].get("gone")) == gone for one in rows)
 @DRIVE.part(bare=True)
 def todos_are_added_ticked_opened_and_deleted(browser: Any) -> None:
-    page = SERVER.page(browser, OPENED)
+    server = Server(DRIVE, "todo")
+    page = server.page(browser, OPENED)
     more = page.evaluate("() => ['workspace', 'terminals', 'chats', 'search', 'time'].filter((one) => one in window.ordenApp)")
     check(not more, f"the Orden Todo build carries {more}")
     page.locator("[data-todos-empty]").wait_for()
@@ -82,22 +82,24 @@ def todos_are_added_ticked_opened_and_deleted(browser: Any) -> None:
     page.locator(f"{PAGE} [data-phone-more]").tap()
     page.locator("[role=menuitem]", has_text="Delete").tap()
     row(page, "Buy milk").wait_for(state="detached")
-    SERVER.reached(page, held("Buy milk", gone=True), "a deleted todo")
+    server.reached(page, held("Buy milk", gone=True), "a deleted todo")
 @DRIVE.part(bare=True)
 def what_is_written_offline_reaches_another_phone(browser: Any) -> None:
-    page = SERVER.page(browser)
-    SERVER.down = True
+    server = Server(DRIVE, "todo")
+    page = server.page(browser)
+    server.down = True
     add(page, "Written with no network")
     row(page, "Written with no network").wait_for()
-    SERVER.down = False
+    server.down = False
     page.evaluate("() => window.dispatchEvent(new Event('online'))")
-    SERVER.reached(page, held("Written with no network"), "a todo written offline")
-    other = SERVER.page(browser, viewport={"width": 360, "height": 800})
+    server.reached(page, held("Written with no network"), "a todo written offline")
+    other = server.page(browser, viewport={"width": 360, "height": 800})
     row(other, "Written with no network").wait_for()
     check(row(other, "Buy milk").count() == 0, "a deleted todo came back on another phone")
 @DRIVE.part(bare=True)
 def back_closes_one_layer_at_a_time(browser: Any) -> None:
-    page = SERVER.page(browser)
+    server = Server(DRIVE, "todo")
+    page = server.page(browser)
     add(page, "Sort the photos tomorrow")
     page.locator("[data-todos-sorting]").tap()
     page.locator("[data-todo-sort=priority]").tap()
@@ -122,10 +124,11 @@ def back_closes_one_layer_at_a_time(browser: Any) -> None:
     back(DRIVE, page, "[data-todo-settings]")
 @DRIVE.part(bare=True)
 def a_share_becomes_a_todo_with_a_label(browser: Any) -> None:
-    page = SERVER.page(browser)
+    server = Server(DRIVE, "todo")
+    page = server.page(browser)
     add(page, "Pack the tent #travel")
-    SERVER.reached(page, held("Pack the tent"), "a todo with a label")
-    look = SERVER.page(browser, BRIDGE.replace("SHARED", json.dumps(json.dumps(SHARED))))
+    server.reached(page, held("Pack the tent"), "a todo with a label")
+    look = server.page(browser, BRIDGE.replace("SHARED", json.dumps(json.dumps(SHARED))))
     look.locator("[data-share-place]", has_text="travel").tap()
     check(not look.evaluate("document.activeElement.matches('input')"), "the share sheet raises the keyboard on its own")
     fits(DRIVE, look, "the share sheet")
@@ -136,8 +139,9 @@ def a_share_becomes_a_todo_with_a_label(browser: Any) -> None:
     check(look.evaluate("window.__android.done") == 1, "the phone was not told that the share may go")
 @DRIVE.part(bare=True)
 def a_tablet_shows_the_todo_beside_the_list(browser: Any) -> None:
+    server = Server(DRIVE, "todo")
     for wide, tall in ((800, 1280), (1280, 800), (844, 390)):
-        page = SERVER.page(browser, viewport={"width": wide, "height": tall})
+        page = server.page(browser, viewport={"width": wide, "height": tall})
         title = f"Book the train {wide}"
         add(page, title)
         row(page, title).locator(".body").tap()
