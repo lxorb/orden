@@ -49,6 +49,9 @@ class Space {
   private characters = 0
   private dropped = 0
   private read = 0
+  private now = 0
+  private reading = 0
+  private readonly heard = new Map<string, { at: number; there: boolean }>()
   warmth(): Warmth {
     return {
       notes: this.held.size,
@@ -73,33 +76,24 @@ class Space {
         await this.walk(base, visit)
         return
       }
-      for (let at = 0; at < this.order.length; at++) {
-        const path = this.order[at] ?? ''
+      for (const path of [...this.order]) {
         const note = this.held.get(path) ?? (await this.fetch(base, path))
-        if (!note) {
-          at -= 1
-          continue
-        }
-        if (!visit(note)) return
+        if (note && !visit(note)) return
       }
     } finally {
       this.settle()
     }
   }
-  wrote(row: FileRow): void {
-    const base = this.root
-    if (base === null || !searched(base, row.path)) return
-    if (!this.held.has(row.path)) this.place(row.path)
-    this.keep(noteOf(base, row))
-  }
   async rewritten(path: string): Promise<void> {
     const base = this.root
     if (base === null || !searched(base, path)) return
-    const row = await rowsAt(path).at(path)
-    if (row && 'content' in row) this.wrote(row)
-    else this.gone(path)
+    this.gone(path)
+    this.place(path)
+    this.hear(path, true)
+    if (this.whole) await this.fetch(base, path)
   }
   gone(path: string): void {
+    this.hear(path, false)
     const at = this.at(path)
     if (this.order[at] === path) this.order.splice(at, 1)
     const note = this.held.get(path)
@@ -117,15 +111,35 @@ class Space {
     this.dropped = 0
     this.read = 0
   }
+  private hear(path: string, there: boolean): void {
+    if (this.reading) this.heard.set(path, { at: ++this.now, there })
+  }
+  private async asked<Told>(ask: (stands: (path: string) => boolean) => Promise<Told>): Promise<Told> {
+    const { now: at, listing } = this
+    this.reading++
+    try {
+      return await ask((path) => this.listing === listing && (this.heard.get(path)?.at ?? 0) <= at)
+    } finally {
+      if (!--this.reading) this.heard.clear()
+    }
+  }
   private async walk(base: string, visit?: (note: Held) => boolean): Promise<void> {
     if (this.root !== base) this.forget(base)
+    await this.asked((stands) => this.walked(base, stands, visit))
+  }
+  private async walked(
+    base: string,
+    stands: (path: string) => boolean,
+    visit?: (note: Held) => boolean,
+  ): Promise<void> {
     const mine = this.listing
     const { words } = rowsAt(base)
     const paths = (await words.paths(base)).filter((path) => searched(base, path))
     if (this.listing === mine) {
-      this.order = paths
-      const listed = new Set(paths)
-      for (const path of this.held.keys()) if (!listed.has(path)) this.place(path)
+      const since = [...this.heard].flatMap(([path, { there }]) => (there && !stands(path) ? [path] : []))
+      const listed = new Set([...paths.filter(stands), ...since])
+      this.order = [...listed].sort()
+      for (const path of this.held.keys()) if (!listed.has(path)) this.held.delete(path)
     }
     for (let at = 0; at < paths.length; at += READ_AT_ONCE) {
       const chunk = paths.slice(at, at + READ_AT_ONCE)
@@ -136,7 +150,7 @@ class Space {
       for (const row of rows) {
         if (!searched(base, row.path)) continue
         const note = noteOf(base, row)
-        if (ours) this.keep(note)
+        if (stands(row.path)) this.keep(note)
         if (visit && !visit(note)) return
       }
       await breathe()
@@ -147,16 +161,17 @@ class Space {
     this.characters += note.chars - (this.held.get(note.path)?.chars ?? 0)
     this.held.set(note.path, note)
   }
-  private async fetch(base: string, path: string): Promise<Held | null> {
-    this.read += 1
-    const row = await rowsAt(path).at(path)
-    if (!row || !('content' in row)) {
-      this.gone(path)
-      return null
-    }
-    const note = noteOf(base, row)
-    this.keep(note)
-    return note
+  private fetch(base: string, path: string): Promise<Held | null> {
+    return this.asked(async (stands) => {
+      this.read += 1
+      const row = await rowsAt(path).at(path)
+      const note = row && 'content' in row ? noteOf(base, row) : null
+      if (stands(path)) {
+        if (note) this.keep(note)
+        else this.gone(path)
+      }
+      return note
+    })
   }
   private at(path: string): number {
     let low = 0
