@@ -2,10 +2,14 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import '../test/storage'
 
 const rehomed: string[] = []
+const named: string[] = []
 vi.mock('../../platform/src/api', async (original) => ({
   ...(await original<typeof import('../../platform/src/api')>()),
   invoke: async (command: string, args: { from: string; to: string }) => {
-    if (command === 'rehome_snapshots') rehomed.push(`${args.from} -> ${args.to}`)
+    if (command === 'rehome_snapshots') {
+      rehomed.push(`${args.from} -> ${args.to}`)
+      named.push(localStorage.getItem('orden:protected-buried-history') ?? '')
+    }
     return 0
   },
 }))
@@ -15,7 +19,7 @@ const settled = async () => {
   await new Promise((done) => setTimeout(done, 0))
 }
 beforeEach(() => {
-  rehomed.length = 0
+  rehomed.length = named.length = 0
   localStorage.clear()
 })
 describe('the versions of a locked note that is deleted', () => {
@@ -35,6 +39,15 @@ describe('the versions of a locked note that is deleted', () => {
     await protection.cameBack('/s/Private 2', '/s', 'trash-2')
     expect(rehomed[1]).toBe(`${away} -> /s/Private 2`)
     expect(protection.own('/s', '/s/Private 2')?.way).toBe('password')
+  })
+  test('are known where they lie until they are back, so an app closed in between can still bring them back', async () => {
+    const protection = new Protection()
+    protection.set('/s', '/s/Diary.md', 'password')
+    await protection.gone('/s/Diary.md', '/s', 'trash-2')
+    await protection.cameBack('/s/Diary.md', '/s', 'trash-2')
+    const away = rehomed[0]?.split(' -> ')[1] ?? ''
+    expect(named.map((one) => one.includes(away))).toEqual([true, true])
+    expect(localStorage.getItem('orden:protected-buried-history')).not.toContain(away)
   })
   test('come back when the account puts the note back', async () => {
     const protection = new Protection()
