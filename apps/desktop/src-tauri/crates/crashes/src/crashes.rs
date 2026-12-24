@@ -1,6 +1,7 @@
 use orden_base::Held as _;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -31,7 +32,7 @@ static CLAIMED: Mutex<BTreeMap<String, Instant>> = Mutex::new(BTreeMap::new());
 static JS_SEEN: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 static INVARIANTS_SEEN: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 static ALIVE_AT: Mutex<Option<Instant>> = Mutex::new(None);
-static REFUSED: Mutex<u64> = Mutex::new(0);
+static REFUSED: AtomicU64 = AtomicU64::new(0);
 pub struct Engine {
     pub watch_page: fn(&AppHandle, &str),
     pub page_stack: fn(&AppHandle, &str) -> Option<String>,
@@ -52,17 +53,13 @@ fn watch_page(app: &AppHandle, label: &str) {
 fn said_refused() {
     let (Some(engine), Some(app)) = (ENGINE.get(), APP.get()) else { return };
     let now = (engine.waits_refused)();
-    let mut said = REFUSED.held();
-    if now > *said {
-        orden_base::logs::say(
-            app,
-            "warn",
-            &format!(
-                "stall: {} waits of the window's thread on itself were refused, {now} in all",
-                now - *said
-            ),
+    let before = REFUSED.swap(now, Ordering::Relaxed);
+    if now > before {
+        let more = now - before;
+        let said = format!(
+            "stall: {more} waits of the window's thread on itself were refused, {now} in all"
         );
-        *said = now;
+        orden_base::logs::say(app, "warn", &said);
     }
 }
 fn dir() -> Option<PathBuf> {
@@ -84,7 +81,7 @@ pub fn start(app: &AppHandle) {
             os: std::env::consts::OS.to_owned(),
             os_version: tauri_plugin_os::version().to_string(),
             arch: std::env::consts::ARCH.to_owned(),
-            engine: engine(app),
+            engine: format!("CEF {}", app.webview_version().unwrap_or_default()),
         },
     });
     stacks::start();
@@ -97,9 +94,6 @@ pub fn start(app: &AppHandle) {
         let _ = report::keep_in(&dir, &report, false);
     }
     exit::begin(&dir, &version);
-}
-fn engine(app: &AppHandle) -> String {
-    format!("CEF {}", app.webview_version().unwrap_or_default())
 }
 fn told() {
     if let Some(app) = APP.get() {
@@ -148,14 +142,6 @@ struct Ended {
     at: u64,
 }
 const OUTLIVED: Duration = Duration::from_secs(2);
-fn ends() -> &'static std::sync::mpsc::Sender<Ended> {
-    static ENDS: OnceLock<std::sync::mpsc::Sender<Ended>> = OnceLock::new();
-    ENDS.get_or_init(|| orden_base::lane::lane(ended_report))
-}
-fn ended_report(ended: Ended) {
-    std::thread::sleep(OUTLIVED);
-    report::keep_now(&ended_page(ended), false);
-}
 fn ended_page(ended: Ended) -> Report {
     let mut report = report::fresh("engine", &format!("{} page ended", ended.whose));
     report.at = ended.at;
@@ -165,8 +151,15 @@ fn ended_page(ended: Ended) -> Report {
     report
 }
 pub fn page_ended(label: &str, why: &'static str) {
+    static ENDS: OnceLock<std::sync::mpsc::Sender<Ended>> = OnceLock::new();
+    let ends = ENDS.get_or_init(|| {
+        orden_base::lane::lane(|ended| {
+            std::thread::sleep(OUTLIVED);
+            report::keep_now(&ended_page(ended), false);
+        })
+    });
     let at = orden_base::clock::now();
-    let _ = ends().send(Ended { whose: whose(label), why, doing: crate::stall::doing_now(), at });
+    let _ = ends.send(Ended { whose: whose(label), why, doing: crate::stall::doing_now(), at });
 }
 fn claimed(id: &str) -> bool {
     let mut claims = CLAIMED.held();
@@ -176,9 +169,6 @@ fn claimed(id: &str) -> bool {
     }
     claims.insert(id.to_owned(), Instant::now());
     false
-}
-fn unclaimed(id: &str) {
-    CLAIMED.held().remove(id);
 }
 #[tauri::command(async)]
 pub fn crash_reports_waiting() -> Vec<Report> {
@@ -201,12 +191,12 @@ fn ended_hung(report: &Report) -> bool {
 pub fn crash_report_sent(id: String) -> Result<(), String> {
     let dir = dir().ok_or_else(|| "crash reports are not kept here".to_owned())?;
     report::drop_in(&dir, &id)?;
-    unclaimed(&id);
+    CLAIMED.held().remove(&id);
     Ok(())
 }
 #[tauri::command(async)]
 pub fn crash_report_unsent(id: String) {
-    unclaimed(&id);
+    CLAIMED.held().remove(&id);
 }
 fn first_js(said: String) -> bool {
     let mut seen = JS_SEEN.held();

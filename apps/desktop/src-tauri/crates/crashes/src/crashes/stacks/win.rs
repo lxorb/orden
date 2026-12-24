@@ -211,7 +211,8 @@ pub fn unwind(context: &mut CONTEXT, ips: &mut [usize], bounds: Option<(usize, u
     }
     len
 }
-pub fn place_of(ip: usize, into: &mut Place) {
+pub fn place_of(ip: usize) -> Place {
+    let mut place = Place::new();
     let mut module = HMODULE::default();
     if unsafe {
         GetModuleHandleExW(
@@ -222,9 +223,9 @@ pub fn place_of(ip: usize, into: &mut Place) {
     }
     .is_err()
     {
-        return;
+        return place;
     }
-    into.base = module.0 as usize;
+    place.base = module.0 as usize;
     let mut wide = [0u16; 260];
     let len = usize::try_from(unsafe { GetModuleFileNameW(module, &mut wide) }).unwrap_or(0);
     let mut narrow = [0u8; 520];
@@ -239,5 +240,6 @@ pub fn place_of(ip: usize, into: &mut Place) {
         narrow[written..written + said.len()].copy_from_slice(said);
         written += said.len();
     }
-    into.name_module(&narrow[..written]);
+    place.name_module(&narrow[..written]);
+    place
 }

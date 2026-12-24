@@ -43,7 +43,6 @@ pub fn walking() -> Walking {
 fn is_walking(me: usize) -> bool {
     WALKING.iter().any(|slot| slot.load(Ordering::Acquire) == me)
 }
-static INSTALLED: Once = Once::new();
 #[allow(unsafe_code)]
 fn this_thread() -> usize {
     usize::try_from(unsafe { libc::gettid() }).unwrap_or(0)
@@ -62,14 +61,11 @@ extern "C" fn answer(_signal: c_int) {
     ANSWER_LEN.store(len, Ordering::Relaxed);
     ANSWERED.store(asked, Ordering::Release);
 }
-#[allow(unsafe_code)]
 pub fn start() {
-    INSTALLED.call_once(|| unsafe {
-        let mut action: libc::sigaction = std::mem::zeroed();
-        action.sa_sigaction = answer as extern "C" fn(c_int) as usize;
-        action.sa_flags = libc::SA_RESTART;
-        libc::sigemptyset(&raw mut action.sa_mask);
-        libc::sigaction(asking_signal(), &raw const action, std::ptr::null_mut());
+    static INSTALLED: Once = Once::new();
+    INSTALLED.call_once(|| {
+        let handler = answer as extern "C" fn(c_int) as usize;
+        unix::handled(asking_signal(), handler, libc::SA_RESTART);
     });
 }
 fn asking(
