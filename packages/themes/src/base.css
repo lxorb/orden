@@ -535,7 +535,7 @@ select option {
   flex-direction: column;
   gap: var(--space-3);
 }
-.orden-screen .orden-ask > input {
+.orden-ask-field {
   width: 100%;
   min-height: var(--row-height);
   padding: var(--space-3);
@@ -549,7 +549,7 @@ select option {
     border-color var(--dur-fast) var(--ease-out),
     box-shadow var(--dur-fast) var(--ease-out);
 }
-.orden-screen .orden-ask > input::placeholder {
+.orden-ask-field::placeholder {
   color: var(--muted);
 }
 @media (orientation: landscape) and (max-height: 500px) {

@@ -41,6 +41,7 @@
       >
         <!-- svelte-ignore a11y_autofocus -->
         <input
+          class="orden-ask-field"
           bind:value={joining.told}
           type="text"
           autocomplete="name"
