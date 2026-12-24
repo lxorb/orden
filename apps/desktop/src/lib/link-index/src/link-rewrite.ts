@@ -258,12 +258,11 @@ function targetFor(link: FoundLink, source: string, placed: string | Placed): st
     shownName(link.target) === link.target && !isTabFile(shownName(path)) ? shownName(path) : path
   const fromTop = spelled(`/${to}`)
   const reaches = (written: string) => typeof placed === 'string' || placed.reaches(written)
-  if (link.target.startsWith('/')) return fromTop
   const parts = to.split('/')
-  const first = link.target.includes('/') ? 0 : parts.length - 1
+  const first = link.target.startsWith('/') ? -1 : link.target.includes('/') ? 0 : parts.length - 1
   for (let from = first; from >= 0; from--) {
     const written = spelled(parts.slice(from).join('/'))
     if (reaches(written)) return written
   }
-  return fromTop
+  return reaches(fromTop) ? fromTop : `/${to}`
 }
