@@ -36,13 +36,13 @@ describe('the pages a note comes to', () => {
   })
 })
 describe('the SVG the browser is handed', () => {
-  const svg = svgOf(PAGE, { width: 820, height: 1240 }, '#fffdf7')
-  test('is the size the note was laid out at', () => {
+  const svg = svgOf(PAGE, { width: 820, height: 1240 }, '#fffdf7', 800)
+  test('is as wide as the widest thing in the note, and the note as wide as it was laid out', () => {
     expect(svg.startsWith('<svg xmlns="http://www.w3.org/2000/svg" data-theme="light" width="820" height="1240"')).toBe(
       true,
     )
     expect(svg).toContain('viewBox="0 0 820 1240"')
-    expect(svg).toContain('<foreignObject width="100%" height="100%">')
+    expect(svg).toContain('<body style="width: 800px;">')
     expect(svg.endsWith('</foreignObject></svg>')).toBe(true)
   })
   test('paints the paper behind the note', () => {
