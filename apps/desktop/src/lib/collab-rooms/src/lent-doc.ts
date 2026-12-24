@@ -60,12 +60,6 @@ export abstract class LentDoc implements Carrying {
     this.hears({ is: 'acked', stored: Y.decodeStateVector(sv), has: Y.decodeStateVector(this.confirmedSv()) })
     this.settle()
   }
-  epoch() {
-    return undefined
-  }
-  live() {
-    return undefined
-  }
   settle() {
     if (this.joined) this.to.stored(!this.ledger.owed)
   }

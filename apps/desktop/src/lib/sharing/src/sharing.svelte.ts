@@ -132,9 +132,9 @@ export function rememberRoles(): void {
   if (!paired.length) return
   const listed = paired.flatMap(({ root }) => {
     const one = remoteOf(root)
-    return one ? [[root, one] as const] : []
+    return one ? [[root, roleListed(one)] as const] : []
   })
-  roles.change(() => Object.fromEntries(listed.map(([root, one]) => [root, roleListed(one)])))
+  roles.change(() => Object.fromEntries(listed))
 }
 account.forgetWithSession(() => roles.change(() => ({})))
 export function isShared(root: string): boolean {
@@ -297,7 +297,6 @@ class Share {
     this.role = 'write'
   }
   async invite() {
-    if (this.full) return
     const addresses = addressesIn(this.email)
     if (!addresses.length) return
     this.wrongAddress = addresses.some((one) => !looksLikeAddress(one))
@@ -365,7 +364,8 @@ class Share {
       })
       return this.landed(sheet, who)
     } catch (error) {
-      if (outdated(error) && (await this.reread(asking, sheet)) && goneIsDone && gone(error)) return true
+      if (answeredWith(error, 404, 409) && (await this.reread(asking, sheet)) && goneIsDone && answeredWith(error, 404))
+        return true
       if (sheet === this.sheet) this.error = message(error, 'could not reach the server')
       return false
     } finally {
@@ -388,13 +388,9 @@ class Share {
 export function whoIs(person: Someone): string {
   return `person:${person.guest ?? person.email ?? ''}`
 }
-function gone(error: unknown): boolean {
-  return error instanceof ApiError && error.status === 404
-}
 const unanswered = (error: unknown): boolean => !(error instanceof ApiError) || error.status >= 500
-function outdated(error: unknown): boolean {
-  return gone(error) || (error instanceof ApiError && error.status === 409)
-}
+const answeredWith = (error: unknown, ...statuses: number[]) =>
+  error instanceof ApiError && statuses.includes(error.status)
 export const share = new Share()
 export const members = new Share()
 account.forgetWithSession(() => {
@@ -576,13 +572,8 @@ class SharedWithYou {
     return this.rootOf(id)?.role === 'write'
   }
   get byOwner(): { owner: string; items: SharedItem[] }[] {
-    const out: { owner: string; items: SharedItem[] }[] = []
-    for (const item of this.items) {
-      const held = out.find((one) => one.owner === item.owner.name)
-      if (held) held.items.push(item)
-      else out.push({ owner: item.owner.name, items: [item] })
-    }
-    return out
+    const owners = new Set(this.items.map((one) => one.owner.name))
+    return [...owners].map((owner) => ({ owner, items: this.items.filter((one) => one.owner.name === owner) }))
   }
   async load() {
     const { signIn } = account

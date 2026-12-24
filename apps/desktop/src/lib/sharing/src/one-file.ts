@@ -33,13 +33,10 @@ async function openWhereKept(item: SharedItem): Promise<boolean> {
   await view.openEntry(path)
   return true
 }
-async function openNote(item: SharedItem, wanted: string | null) {
-  if (wanted && wanted !== item.id && (await openWithin(sharedWithYou, item, wanted))) return
-  await sharedWithYou.open(item)
-}
 async function openShown(item: SharedItem, wanted: string | null) {
   const tree = sharedWithYou.treeOf(item)
-  await openNote(item, wanted)
+  const within = wanted && wanted !== item.id && (await openWithin(sharedWithYou, item, wanted))
+  if (!within) await sharedWithYou.open(item)
   await Promise.race([tree, waited(TREE_AT_MOST)])
 }
 function keptSpace(id: string) {
