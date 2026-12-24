@@ -1,5 +1,5 @@
 import { protection } from '../../protect/src/api'
-import { copyNoteLink } from './link'
+import { copyNoteLink, hasLink } from './link'
 import { type EditorView, insertAiBlock, keylessCommands, type SlashBlock } from '@orden/editor'
 import { reformatDocument } from '@orden/editor/reformat'
 import { account } from '../../accounts/src/api'
@@ -432,7 +432,7 @@ export function appCommands(view?: EditorView): Command[] {
     plain.history(),
     ...commandRows('agent-undo', view),
     ...agentRows(),
-    act('copy-uri', 'Copy link to this note', () => void copyNoteLink(), { disabled: !workspace.active?.path }),
+    act('copy-uri', 'Copy link to this note', () => void copyNoteLink(), { disabled: !hasLink() }),
     ...commandRows('export-picker', view),
     ...commandRows('export', view),
     ...spaceCommands(),
