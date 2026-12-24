@@ -80,13 +80,10 @@ async function planSaid(provider: SignedIn, status: number, body: unknown): Prom
   const { planRefusal } = await import('./chatgpt')
   return planRefusal(provider, status, body)
 }
-export async function listModels(account: Provider, signal?: AbortSignal): Promise<string[]> {
+export async function listModels(account: Provider, typed?: string): Promise<string[]> {
   const provider = await signedIn(account)
-  const apiKey = await keyFor(provider)
+  const apiKey = typed?.trim() ?? (await keyFor(provider))
   if (!reachable(provider, !!apiKey)) throw new Error('That provider is not set up yet.')
-  const response = await answered(provider, modelsUrl(provider), {
-    headers: headersFor(provider, apiKey),
-    ...(signal ? { signal } : {}),
-  })
+  const response = await answered(provider, modelsUrl(provider), { headers: headersFor(provider, apiKey) })
   return talkable(provider.kind, modelsIn(sseJson(await response.text())))
 }

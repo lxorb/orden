@@ -2,7 +2,7 @@ import { message } from '../../ui-kit/src/api'
 import type { Account } from '../../ai-providers/src/api'
 import type { LocalKind, ProviderKind } from '../../ai-providers/src/api'
 import { unawaited } from '@orden/contracts'
-import { isDesktop, openExternal } from '../../platform/src/api'
+import { isDesktop, openExternal, quietly } from '../../platform/src/api'
 import type { Compatible, Plan } from './catalog'
 import type { KeyedKind } from './flow'
 
@@ -28,9 +28,9 @@ async function accountOf(kind: ProviderKind): Promise<{ account: Account; made: 
   await ai.written()
   return { account: ai.accounts.find((one) => one.id === made.id) ?? made, made: true }
 }
-async function withModel(account: Account): Promise<void> {
+async function withModel(account: Account, typed?: string): Promise<void> {
   const { listModels, firstModel, ai } = await import('../../ai-providers/src/api')
-  const first = firstModel(account.kind, await listModels(account))
+  const first = firstModel(account.kind, await listModels(account, typed))
   const now = ai.accounts.find((one) => one.id === account.id)
   if (now && !now.model && first) ai.update(account.id, { model: first })
 }
@@ -46,7 +46,7 @@ export async function signInWith(plan: Plan): Promise<Connecting> {
     try {
       await (await chatgptPlan()).signInToPlan()
       const { account } = await accountOf('chatgpt')
-      unawaited(withModel(account).catch(() => undefined))
+      unawaited(withModel(account).catch(quietly))
       return { state: 'in', id: account.id }
     } catch (error) {
       const said = error instanceof Error ? error.message : String(error)
@@ -60,7 +60,7 @@ export async function signInWith(plan: Plan): Promise<Connecting> {
   if (standing.state === 'in') return { state: 'in', id: account.id }
   const program = standing.state === 'missing' ? null : standing.program
   if (!program) unawaited(openExternal(INSTALL[local]))
-  else if (await signIn({ id: account.id, kind: local }, program).catch(() => false)) {
+  else if (await signIn({ id: account.id, kind: local }, program).catch(quietly)) {
     plans.watch({ id: account.id, kind: local })
     return { state: 'waiting', id: account.id }
   }
@@ -68,24 +68,13 @@ export async function signInWith(plan: Plan): Promise<Connecting> {
   return refused(program ? 'Could not sign in.' : 'Not installed')
 }
 async function keyed(account: Account, typed: string, made: boolean): Promise<Connecting> {
-  const { ai, forgetKey, readSecret, writeKey } = await import('../../ai-providers/src/api')
-  let before: string | null = null
+  const { ai, writeKey } = await import('../../ai-providers/src/api')
   try {
-    if (!made) before = await readSecret(account.id)
-  } catch (error) {
-    return failed(error, 'That key could not be saved.')
-  }
-  try {
-    await writeKey(account.id, typed, true)
-    await withModel(account)
+    await withModel(account, typed)
     await writeKey(account.id, typed)
     return { state: 'in', id: account.id }
   } catch (error) {
-    if (made) {
-      await forgetKey(account.id, true).catch(() => undefined)
-      ai.remove(account.id)
-    } else if (before) await writeKey(account.id, before).catch(() => undefined)
-    else await forgetKey(account.id, true).catch(() => undefined)
+    if (made) ai.remove(account.id)
     return failed(error, 'That key could not be saved.')
   }
 }

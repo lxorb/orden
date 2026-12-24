@@ -53,13 +53,10 @@ test('a hub open again reads the vault again, and so does the return of the app 
   vault.owed = false
   comesBack()
 })
-test('what a person removes is noted for the account served, and a quiet forget is not', async () => {
+test('what a person removes is noted for the account served', async () => {
   const made = ai.add('gemini')
   expect(made.id).toMatch(/^gemini-.{13}$/)
   const print = expect.stringMatching(/^[0-9a-f]{32}$/) as string
-  await writeKey(made.id, 'sk-1')
-  await forgetKey(made.id, true)
-  expect(await removals()).toEqual({ accounts: {}, keys: {} })
   await writeKey(made.id, 'sk-1')
   await forgetKey(made.id)
   expect(await removals()).toEqual({ accounts: {}, keys: { [made.id]: [print] } })
