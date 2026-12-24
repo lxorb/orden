@@ -31,7 +31,7 @@ HELD = """
   const look = setInterval(() => { if (one.src.startsWith('blob:')) { clearInterval(look); done(one.src) } }, 50)
 })
 """
-TOLD = "(path) => new BroadcastChannel('orden:assets').postMessage({ written: [path], gone: [] })"
+TOLD = "(path) => new BroadcastChannel('orden:rows').postMessage({ written: [path], gone: [] })"
 GRADED = """
 async ([width, height, type]) => {
   const canvas = new OffscreenCanvas(width, height)
