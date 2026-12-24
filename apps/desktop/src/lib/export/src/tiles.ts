@@ -33,18 +33,10 @@ const KINDS: Record<string, Kind> = {
   docx: { shelf: 'documents', icon: FileType },
   rtf: { shelf: 'documents', icon: FilePen },
   epub: { shelf: 'documents', icon: BookOpen },
-  md: {
-    shelf: 'text',
-    icon: Hash,
-    option: { id: 'md-assets', label: 'Include pictures' },
-  },
+  md: { shelf: 'text', icon: Hash, option: { id: 'md-assets', label: 'Include pictures' } },
   txt: { shelf: 'text', icon: Type },
   textbundle: { shelf: 'text', icon: Package },
-  html: {
-    shelf: 'web',
-    icon: Globe,
-    option: { id: 'html-bare', label: 'Without styles' },
-  },
+  html: { shelf: 'web', icon: Globe, option: { id: 'html-bare', label: 'Without styles' } },
   png: { shelf: 'pictures', icon: Image },
   jpg: { shelf: 'pictures', icon: Image },
   svg: { shelf: 'pictures', icon: FileImage, name: 'SVG' },
@@ -68,20 +60,11 @@ export interface Shelved {
   tiles: Tile[]
 }
 function nameOf(id: string): string {
-  const own = KINDS[id]?.name
-  if (own) return own
-  const format = EXPORT_FORMATS.find((one) => one.id === id)
-  if (format) return format.label
-  const pandoc = PANDOC_FORMATS.find((one) => one.id === id)
-  return pandoc ? pandoc.label : id
+  return KINDS[id]?.name ?? [...EXPORT_FORMATS, ...PANDOC_FORMATS].find((one) => one.id === id)?.label ?? id
 }
 export function shelved(choices: readonly Choice[], first: string | null = null): Shelved[] {
   const offered = new Set(choices.map((one) => one.id))
-  const shelves = SHELVES.map((shelf) => ({
-    id: shelf.id,
-    label: shelf.label,
-    tiles: [] as Tile[],
-  }))
+  const shelves = SHELVES.map((shelf) => ({ ...shelf, tiles: [] as Tile[] }))
   for (const choice of choices) {
     if (FOLDED.has(choice.id) || !choice.id.startsWith('export-')) continue
     const id = choice.id.slice('export-'.length)

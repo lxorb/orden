@@ -1,6 +1,6 @@
 import { attributeText, escapeAll, fragment } from '@orden/markdown/html'
-import { claimName, type ZipEntry as Entry, zipOf } from '../../files-out/src/api'
-import { type Picture, suffixFor } from './pictures'
+import { type ZipEntry as Entry, zipOf } from '../../files-out/src/api'
+import type { Picture } from './pictures'
 import { legalXml, wellFormed, written } from './xhtml'
 
 export interface EpubOptions {
@@ -64,32 +64,10 @@ function partOf(section: HTMLElement, index: number, bookTitle: string): Part {
     xhtml: written(section),
   }
 }
-interface Image {
-  src: string
-  id: string
-  path: string
-  href: string
-  type: string
-  bytes: Uint8Array
-}
-function imagesOf(pictures: readonly Picture[]): Image[] {
-  const taken = new Set<string>()
-  return pictures.map((picture, index) => {
-    const wanted = /\.[A-Za-z0-9]+$/.test(picture.name) ? picture.name : `${picture.name}.${suffixFor(picture.mime)}`
-    const name = claimName(wanted, taken)
-    return {
-      src: attributeText(picture.src),
-      id: `img-${index + 1}`,
-      path: `images/${name}`,
-      href: `images/${encodeURIComponent(name)}`,
-      type: picture.mime,
-      bytes: picture.bytes,
-    }
-  })
-}
-function bodyOf(html: string, images: readonly Image[]): HTMLElement {
+const imageHref = ({ name }: Picture): string => `images/${encodeURIComponent(name)}`
+function bodyOf(html: string, pictures: readonly Picture[]): HTMLElement {
   const { body } = wellFormed(`<body>${html}`)
-  const inside = new Map(images.map((image) => [image.src, `../${image.href}`]))
+  const inside = new Map(pictures.map((picture) => [attributeText(picture.src), `../${imageHref(picture)}`]))
   for (const element of body.querySelectorAll('img, audio, video, source')) {
     const here = inside.get(element.getAttribute('src') ?? '')
     if (here !== undefined) element.setAttribute('src', here)
@@ -219,8 +197,8 @@ ${spine.map((id) => `<itemref idref="${id}" />`).join('\n')}
 `
 }
 export async function toEpub(options: EpubOptions): Promise<Uint8Array> {
-  const images = imagesOf(options.pictures)
-  const sections = sectionsOf(bodyOf(options.body, images))
+  const { pictures } = options
+  const sections = sectionsOf(bodyOf(options.body, pictures))
   crossLinked(sections)
   const parts = sections.map((section, index) => partOf(section, index, options.title))
   const items: ManifestItem[] = [
@@ -228,7 +206,7 @@ export async function toEpub(options: EpubOptions): Promise<Uint8Array> {
     { id: 'ncx', href: 'toc.ncx', type: 'application/x-dtbncx+xml' },
     { id: 'css', href: STYLESHEET, type: 'text/css' },
     ...parts.map(({ file, svg }, index) => ({ id: `sec-${index + 1}`, href: `text/${file}`, type: XHTML_TYPE, svg })),
-    ...images.map(({ id, href, type }) => ({ id, href, type })),
+    ...pictures.map((picture, index) => ({ id: `img-${index + 1}`, href: imageHref(picture), type: picture.mime })),
   ]
   const spine = parts.map((_part, index) => `sec-${index + 1}`)
   const entries: Entry[] = [
@@ -242,7 +220,7 @@ export async function toEpub(options: EpubOptions): Promise<Uint8Array> {
       path: `OEBPS/text/${file}`,
       body: xhtmlDocument(title, options.lang, `../${STYLESHEET}`, xhtml),
     })),
-    ...images.map((image) => ({ path: `OEBPS/${image.path}`, body: image.bytes })),
+    ...pictures.map(({ name, bytes }) => ({ path: `OEBPS/images/${name}`, body: bytes })),
   ]
   return zipOf(entries)
 }
