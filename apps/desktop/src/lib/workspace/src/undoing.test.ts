@@ -63,7 +63,7 @@ const { links } = await import('../../link-index/src/api')
 links.hearSaves((path) => told.push(`saved ${path}`))
 type PutsBack = import('./undoing').PutsBack
 type FileAction = import('../../file-undo/src/api').FileAction
-function store(action: FileAction): PutsBack & { loaded: number; wrote: number } {
+function store(action: FileAction): PutsBack & { loaded: number } {
   const undone = new FileActions()
   undone.stack = [action]
   const kept = {
@@ -96,9 +96,6 @@ function store(action: FileAction): PutsBack & { loaded: number; wrote: number }
     loadTree: async () => {
       kept.loaded += 1
     },
-    persist: () => {
-      kept.wrote += 1
-    },
     takesWritesAt: async (...paths: string[]) => {
       const takes = !paths.some(inShut)
       if (!takes) told.push('gate')
@@ -106,9 +103,8 @@ function store(action: FileAction): PutsBack & { loaded: number; wrote: number }
     },
     tabsBack: () => Promise.resolve(),
     loaded: 0,
-    wrote: 0,
   }
-  return kept as unknown as PutsBack & { loaded: number; wrote: number }
+  return kept as unknown as PutsBack & { loaded: number }
 }
 beforeEach(() => {
   sent.length = 0
@@ -122,13 +118,12 @@ beforeEach(() => {
   late.clear()
 })
 describe('an entry that goes back', () => {
-  test('comes off the stack, and the rows and the strip are written again', async () => {
+  test('comes off the stack, and the rows are read again', async () => {
     const ws = store({ kind: 'delete', path: '/s/a.md', content: '# a' })
     await undoLastFileAction(ws)
     expect(sent).toEqual([{ command: 'write_note', path: '/s/a.md', content: '# a' }])
     expect(ws.undone.stack).toEqual([])
     expect(ws.loaded).toBe(1)
-    expect(ws.wrote).toBe(1)
   })
   test('and nothing at all happens where the stack is empty', async () => {
     const ws = store({ kind: 'delete', path: '/s/a.md', content: '# a' })

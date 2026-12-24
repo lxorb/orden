@@ -1,6 +1,6 @@
 import type { Confirming } from '../../modes/src/api'
 import { folderOf, nameOf, rootedAt, rowName, samePath, shownName } from '../../platform/src/api'
-import { mayLeaveShared } from '../../sharing/src/api'
+import { canWriteAt, mayLeaveShared } from '../../sharing/src/api'
 import { filesIn, outermost } from '../../tree/src/api'
 import { workspace } from './workspace.svelte'
 
@@ -70,7 +70,6 @@ export function mayChangePaths(verb: Verb, paths: readonly string[], to?: string
   })
 }
 export async function mayMove(paths: readonly string[], into: string): Promise<boolean | null> {
-  const { canWriteAt } = await import('../../sharing/src/api')
   if (![into, ...paths].every((path) => canWriteAt(path))) return null
   return (await mayLeaveShared(paths, into)) ?? mayChangePaths('Move', paths, into)
 }

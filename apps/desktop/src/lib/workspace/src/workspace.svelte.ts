@@ -289,6 +289,7 @@ async function unread(path: string, stands: boolean | Promise<boolean> = true): 
 }
 const changes = () => import('./space-changes')
 const composing = () => import('./composing')
+const notice = async (words: string) => (await import('./notices.svelte')).gateNote.show(words)
 const essentials = () => import('./essentials.svelte')
 const paneStays = (strip: number, showing: Tab | null) => strip > 0 || (showing?.essential ?? null) !== null
 const sets = () => import('./sets.svelte').then((one) => one.sets)
@@ -376,6 +377,7 @@ class Workspace {
     this.sharedSpaces.reread()
     const before = this.heldSpaces
     this.sharedSpaces.change(make)
+    this.scheduleSession()
     const left = before.filter((one) => !this.heldSpaces.some((kept) => kept.id === one.id))
     if (left.length) amend(GONE_KEY, (was) => [...left, ...spacesFrom(was())].slice(0, 64))
   }
@@ -399,6 +401,7 @@ class Workspace {
     if (id !== this.peeking) this.peeking = null
     if (id === null) this.tree = null
     this.spaceOn = id
+    this.scheduleSession()
   }
   get openedArchived(): string | null {
     const id = this.peeking
@@ -431,7 +434,7 @@ class Workspace {
     return key !== null && this.spaces.some((one) => one.id === key) ? key : null
   }
   openHere(id: string, how: OpenHow = {}): void {
-    const tab = this.tabs.find((one) => one.id === id)
+    const tab = this.tabById(id)
     if (!tab) return
     if (this.panes.at(tab.paneId) || this.spaceOfTab(tab) === null) {
       this.activate(id)
@@ -448,7 +451,6 @@ class Workspace {
     copy.page = tab.page
     if (tab.kind === 'web') webPages().copyPage(tab.id, copy.id, copy.address ?? null, tab.inPrivate)
     this.arrive(copy, how)
-    this.persist()
   }
   private tuckedBy = $state.raw<Record<string, Tab>>({})
   get tucked(): readonly Tab[] {
@@ -458,7 +460,7 @@ class Workspace {
     return this.tuckedBy[id] ?? null
   }
   turn(id: string, other?: { words: string; title: string }): Tab | null {
-    const tab = this.tabs.find((one) => one.id === id)
+    const tab = this.tabById(id)
     if (!tab) return null
     const kind = TAB_KINDS[tab.kind].turns
     const twin = this.tuckedBy[id] ?? (other && kind ? this.twinMade(tab, { ...other, kind }) : null)
@@ -471,7 +473,6 @@ class Workspace {
     if (this.previewTabId === id) this.previewTabId = null
     if (this.heldTabId === id) this.heldTabId = twin.id
     if (front) this.activeTabId = twin.id
-    this.persist()
     return twin
   }
   private twinMade(tab: Tab, other: { kind: TabKind; words: string; title: string }): Tab {
@@ -482,7 +483,7 @@ class Workspace {
     return new Tab(this.document({ kind, path: null, name, text, dirty: false, home }), paneId)
   }
   untuck(id: string): void {
-    if (this.dropTwin(id)) this.persist()
+    if (this.dropTwin(id)) this.scheduleSession()
   }
   private dropTwin(id: string): boolean {
     const twin = this.tuckedBy[id]
@@ -523,7 +524,11 @@ class Workspace {
   set tabs(next: Tab[]) {
     const before = this.strip
     this.strip = next
+    this.scheduleSession()
     for (const [tab, keeper] of secondWebTabs(before, next)) this.asUnsaved(tab, keeper)
+  }
+  private tabById(id: string | null): Tab | undefined {
+    return this.tabs.find((one) => one.id === id)
   }
   asUnsaved(tab: Tab, keeper: Tab) {
     const pages = webPages()
@@ -608,7 +613,10 @@ class Workspace {
       return new NoteDoc(
         start,
         (one) => this.saving.edited(one),
-        (one) => unawaited(untrack(() => this.seeFolder(one))),
+        (one) => {
+          this.scheduleSession()
+          unawaited(untrack(() => this.seeFolder(one)))
+        },
       )
     },
     () => this.saving.unwritten,
@@ -639,7 +647,10 @@ class Workspace {
     this.fileOps.follow((op) => {
       if (op.op === 'moved' && op.kind !== 'space') this.showsMove(op.from, op.to, true)
     })
-    this.fileOps.follow((op) => this.opened.follow(op, (id) => this.close(id)))
+    this.fileOps.follow((op) => {
+      this.opened.follow(op, (id) => this.close(id))
+      this.scheduleSession()
+    })
     this.fileOps.follow((op) => this.positions.follow(op))
     this.fileOps.follow((op) => this.unshown(op) && this.device.follow(op))
     this.fileOps.follow((op) => this.closed.follow(op))
@@ -687,7 +698,7 @@ class Workspace {
     return this.panes.focused.activeTabId
   }
   set activeTabId(id: string | null) {
-    const tab = id === null ? null : (this.tabs.find((one) => one.id === id) ?? null)
+    const tab = this.tabById(id) ?? null
     if (id !== null && !tab) return
     if (tab && !this.panes.at(tab.paneId)) {
       void sets().then((one) => one.reveal(tab.id))
@@ -882,11 +893,7 @@ class Workspace {
     const shared = this.sharedSpaces.value
     const state = read && shared.length ? sameIds(read, shared, read.spaces) : read
     if (isRecord(kept) && holdsRetiredTab(kept.layout))
-      unawaited(
-        import('./notices.svelte').then(({ gateNote }) =>
-          gateNote.show('Chats from other services are gone, so their tabs were closed'),
-        ),
-      )
+      unawaited(notice('Chats from other services are gone, so their tabs were closed'))
     this.layouts.restore()
     this.arriving = state && arrangementIn(state)
     if (state) this.takeUp(state)
@@ -1393,7 +1400,7 @@ class Workspace {
     this.session()
   }
   noteView(id: string, cursor: number, scroll: number, anchor?: number, line?: number, folds?: readonly FoldLines[]) {
-    const tab = this.tabs.find((one) => one.id === id)
+    const tab = this.tabById(id)
     if (!tab) return
     if (tab.line !== line) tab.line = line
     if (tab.cursor === cursor && tab.scroll === scroll && tab.anchor === anchor && sameFolds(tab.folds, folds)) {
@@ -1404,12 +1411,12 @@ class Workspace {
     this.scheduleSession()
   }
   notePlace(id: string, scroll: number, anchor: number) {
-    const tab = this.tabs.find((one) => one.id === id)
+    const tab = this.tabById(id)
     if (!tab) return
     this.noteView(id, tab.cursor ?? 0, scroll, anchor, tab.line)
   }
   toggleReading(tabId: string = this.activeTabId ?? '') {
-    const tab = this.tabs.find((one) => one.id === tabId)
+    const tab = this.tabById(tabId)
     if (tab?.kind !== 'note') return
     tab.reading = !tab.reading
     this.scheduleSession()
@@ -1447,7 +1454,6 @@ class Workspace {
   ): Tab {
     const tab = this.add(this.fresh(kind, name, text, this.activeSpaceId), activate, beside)
     if (activate) this.dropScaffolding(tab)
-    this.persist()
     return tab
   }
   openReadOnly(name: string, text: string): Tab {
@@ -1459,7 +1465,6 @@ class Workspace {
     const tab = this.add(this.fresh('note', name, text))
     tab.note.reads = true
     tab.reading = true
-    this.persist()
     return tab
   }
   openShared(item: { id: string; name: string; path: string }, text: string) {
@@ -1656,7 +1661,7 @@ class Workspace {
     this.choosing = null
     if (was?.used !== this.panes.used) return null
     const { id } = was
-    const chosenOn = this.tabs.find((one) => one.id === id)
+    const chosenOn = this.tabById(id)
     const inFront = this.panes.at(tab.paneId)?.activeTabId === id
     return chosenOn?.paneId === tab.paneId && inFront && this.isNewTab(chosenOn) ? chosenOn : null
   }
@@ -1683,7 +1688,6 @@ class Workspace {
     const tab = new Tab(file, this.panes.focusedId)
     this.arrive(tab, how)
     if (path !== null) this.remember(path)
-    this.persist()
     return tab
   }
   openGraph() {
@@ -1691,7 +1695,6 @@ class Workspace {
     const existing = this.tabs.find((tab) => tab.kind === 'graph' && tab.paneId === paneId)
     if (existing) this.activate(existing.id)
     else this.add(this.fresh('graph', 'Graph'))
-    this.persist()
   }
   private settingsAsked = false
   openSettings() {
@@ -1726,7 +1729,6 @@ class Workspace {
       tab.address = thread
       this.add(tab)
     }
-    this.persist()
     return tab.id
   }
   async openPdf(asked: string, page: number | null = null, how: OpenHow = {}) {
@@ -1746,7 +1748,6 @@ class Workspace {
     return (await services().pdfPages()).heldBy(path, this.rootHolding(path))
   }
   private async mayTurn(path: string): Promise<boolean> {
-    const { canWriteAt } = await import('../../sharing/src/api')
     return canWriteAt(path)
   }
   private async openFile(kind: 'pdf' | 'canvas' | 'pages', path: string, page: number | null, how: OpenHow) {
@@ -1771,7 +1772,6 @@ class Workspace {
     dress(tab)
     this.arrive(tab, how)
     this.remember(path)
-    this.persist()
     return tab.note
   }
   private async paperText(path: string): Promise<string | null> {
@@ -1822,7 +1822,6 @@ class Workspace {
   private viewHere(note: NoteDoc, how: OpenHow): Tab {
     const tab = this.tabOn(note)
     this.arrive(tab, how)
-    this.persist()
     return tab
   }
   private tabOn(note: NoteDoc): Tab {
@@ -1889,7 +1888,7 @@ class Workspace {
         return
       }
     }
-    if (!isWebTarget(path) && !(await import('../../sharing/src/api')).canWriteAt(path)) {
+    if (!isWebTarget(path) && !canWriteAt(path)) {
       await this.browseOldWebsite(path, how)
       return
     }
@@ -1938,7 +1937,7 @@ class Workspace {
   }
   async convertWebsites(): Promise<number> {
     const root = this.activeSpace?.root
-    if (!root || !(await import('../../sharing/src/api')).canWriteAt(root)) return 0
+    if (!root || !canWriteAt(root)) return 0
     return services().sites.convertWebsites(this)
   }
   openWebsite(inPrivate = false) {
@@ -1948,7 +1947,6 @@ class Workspace {
     webPages().privately(tab.id, inPrivate)
     this.add(tab)
     this.dropScaffolding(tab)
-    this.persist()
   }
   openPage(
     url: string,
@@ -1971,7 +1969,6 @@ class Workspace {
     tab.behind = from ? (from.path ?? from.behind) : null
     this.add(tab, !back, from?.id ?? this.openedFrom(howFor(ask), pane))
     if (!back) this.dropScaffolding(tab)
-    this.persist()
     return tab.id
   }
   async createWebsite(folder?: string, named?: string) {
@@ -2017,7 +2014,6 @@ class Workspace {
     this.keeping.add(tab.id)
     try {
       const dir = folder ?? (await this.draftHome(tab.note.home))
-      const { canWriteAt } = await import('../../sharing/src/api')
       if (!(unasked ? canWriteAt(dir) : await this.takesWritesAt(dir))) return null
       await this.nestFor(dir, [])
       const claim = (path: string, run: () => Promise<NoteDoc | null>) => this.opened.claim(path, run)
@@ -2030,7 +2026,6 @@ class Workspace {
       if (saved !== null && tab.behind !== null) {
         this.protection.copied(tab.behind, saved, this.rootHolding(tab.behind), this.rootHolding(saved))
       }
-      this.persist()
       return saved
     } catch (error) {
       log('error', `save: ${tab.path ?? 'a draft'} - ${String(error)}`)
@@ -2085,7 +2080,6 @@ class Workspace {
     if (titling) this.titling = path
     this.undone.record({ kind: 'create', path })
     await this.loadTree()
-    this.persist()
   }
   gotoPage = $state.raw<{ path: string; page: number } | null>(null)
   titling = $state<string | null>(null)
@@ -2108,7 +2102,6 @@ class Workspace {
     const tab = this.tabOn(note)
     tab.essential = essential
     this.add(tab, how.activate !== false, this.openedFrom(how, tab.paneId))
-    this.persist()
     return tab
   }
   async openEntry(path: string, options: OpenHow = {}) {
@@ -2336,7 +2329,6 @@ class Workspace {
     )
     await this.loadTree()
     await this.unnest(folderOf(from))
-    this.persist()
   }
   private async relocated(
     from: string,
@@ -2379,7 +2371,7 @@ class Workspace {
     if (this.rightShows !== null) this.closeRight()
     if (!this.panel) return
     this.panel = null
-    this.persist()
+    this.scheduleSession()
   }
   async openRow(path: string, options: OpenHow = {}) {
     const entry = this.entryAt(path)
@@ -2420,7 +2412,6 @@ class Workspace {
       })
       const tab = new Tab(waiting, this.panes.focusedId)
       this.arrive(tab, options)
-      this.persist()
       return waiting
     }
     if (refused) return refused()
@@ -2438,7 +2429,7 @@ class Workspace {
     if (was) this.saving.closed(was)
     else this.arrive(tab, options)
     this.remember(path)
-    this.persist()
+    this.scheduleSession()
     return note
   }
   private spelled(path: string): string {
@@ -2454,9 +2445,12 @@ class Workspace {
     if (!root) return
     void this.openEntry(insideSpace(root, relative), how)
   }
+  stand(tab: Tab, essential: string | null) {
+    tab.essential = essential
+    this.scheduleSession()
+  }
   activate(id: string) {
     this.activeTabId = id
-    this.persist()
   }
   deselect(paneId: string = this.panes.focusedId) {
     this.panes.deselect(paneId)
@@ -2488,7 +2482,7 @@ class Workspace {
     tab.at = tab.trail.length - 1
   }
   async walk(to: number, id: string | null = this.activeTabId) {
-    const tab = this.tabs.find((one) => one.id === id)
+    const tab = this.tabById(id)
     const path = tab?.trail[to]
     if (!tab || path === undefined) return
     const going = to === tab.at ? null : { to, path }
@@ -2503,7 +2497,7 @@ class Workspace {
     tab.reading = false
     this.activeTabId = tab.id
     this.remember(path)
-    this.persist()
+    this.scheduleSession()
   }
   private async stepped(tab: Tab, asked: string, path: string): Promise<() => NoteDoc | null> {
     const read = await this.lookAt(path, tab.note.seenIn)
@@ -2536,7 +2530,7 @@ class Workspace {
     this.goStep(1, id, ask)
   }
   private goStep(by: -1 | 1, id: string | null, ask: TabAsk) {
-    const tab = this.tabs.find((one) => one.id === id)
+    const tab = this.tabById(id)
     if (!tab) return
     if (ask !== 'plain') void this.stepAside(tab, by, ask)
     else if (tab.kind === 'web') void webPages().step(tab.id, by < 0 ? 'back' : 'forward')
@@ -2556,7 +2550,7 @@ class Workspace {
     if (this.previewTabId === id) this.previewTabId = null
   }
   async closeAsking(id: string) {
-    const tab = this.tabs.find((one) => one.id === id)
+    const tab = this.tabById(id)
     const ended = tab && (await this.mayClose([tab], () => void this.closeAsking(id)))
     if (!ended) return
     this.close(id)
@@ -2567,7 +2561,7 @@ class Workspace {
     if (tab) await this.closeAsking(tab.id)
   }
   async closeAround(id: string, which: Around) {
-    const tab = this.tabs.find((one) => one.id === id)
+    const tab = this.tabById(id)
     const going = tab ? closedAround(this.tabsIn(tab.paneId), id, which) : []
     await this.closeMany(going.map((one) => one.id))
   }
@@ -2589,7 +2583,7 @@ class Workspace {
     return this.tabsIn(paneId).length
   }
   closesAround(id: string, which: Around): number {
-    const tab = this.tabs.find((one) => one.id === id)
+    const tab = this.tabById(id)
     return tab ? closedAround(this.tabsIn(tab.paneId), id, which).length : 0
   }
   private async mayClose(shown: readonly Tab[], again: () => void): Promise<(() => void) | null> {
@@ -2617,16 +2611,13 @@ class Workspace {
     this.closeEach([id], reopenable, batch)
   }
   closeEach(ids: readonly string[], reopenable = true, batch?: number): LeftTab[] {
-    const open = this.tabs
-    const left = ids.flatMap((id) => {
-      const tab = this.tabs.find((one) => one.id === id)
+    return ids.flatMap((id) => {
+      const tab = this.tabById(id)
       if (!tab) return []
       const front = this.showing(tab.paneId) === tab
       const closed = this.shut(tab, reopenable, batch)
       return closed ? [front ? { ...closed, instead: this.standsIn(tab.paneId) } : closed] : []
     })
-    if (this.tabs !== open) this.persist()
-    return left
   }
   private standsIn(paneId: string): string | null {
     const tab = this.showing(this.panes.at(paneId) ? paneId : this.panes.focusedId)
@@ -2824,7 +2815,6 @@ class Workspace {
     return this.undone.step(() => this.movingMany(now(), intoFolder, undoing, agreed))
   }
   private async movingMany(paths: string[], intoFolder: string, undoing: boolean, asked: boolean): Promise<Moved> {
-    const { canWriteAt } = await import('../../sharing/src/api')
     if (![intoFolder, ...paths].every((path) => canWriteAt(path))) {
       const copying =
         (await this.takesWritesAt(intoFolder)) &&
@@ -2844,8 +2834,7 @@ class Workspace {
     const [first] = stuck
     if (first !== undefined) {
       const name = shownName(nameOf(first))
-      const { gateNote } = await import('./notices.svelte')
-      gateNote.show(within(first, intoFolder) !== null ? `${name} cannot go inside itself` : `${name} is already there`)
+      await notice(within(first, intoFolder) !== null ? `${name} cannot go inside itself` : `${name} is already there`)
     }
     await this.nestFor(intoFolder, paths)
     const { each, tellLeft } = await import('./left')
@@ -2917,8 +2906,7 @@ class Workspace {
     const { landed, wrote, failed } = await bringIn(this, files, intoFolder)
     await this.copied(landed, intoFolder)
     if (failed !== null) {
-      const { gateNote } = await import('./notices.svelte')
-      gateNote.show(message(failed, 'Not everything could be brought in'))
+      await notice(message(failed, 'Not everything could be brought in'))
     }
     return wrote
   }
@@ -2937,7 +2925,6 @@ class Workspace {
     if (into !== null && !samePath(into, this.activeSpace?.root)) this.device.expand(into)
     await this.loadTree()
     this.picked.all(landed)
-    this.persist()
     const { sync } = await import('../../sync-store/src/api')
     sync.nudge()
   }
@@ -2945,7 +2932,6 @@ class Workspace {
     const ids = paths.map((path) => rowIds.idOf(path))
     const going = this.deletable(paths)
     if (!asked && this.asksFor('confirmDelete', going)) {
-      const { canWriteAt } = await import('../../sharing/src/api')
       const writable = going.filter((path) => canWriteAt(path))
       if (!(await (await import('./asking')).mayChangePaths('Delete', writable))) return paths
     }
@@ -2956,8 +2942,7 @@ class Workspace {
     const paths = ids.flatMap((id) => rowIds.pathOf(id) ?? [])
     const deletable = this.deletable(paths)
     if (deletable.length < outermost(paths).length) {
-      const { gateNote } = await import('./notices.svelte')
-      gateNote.show('Nothing archived is deleted')
+      await notice('Nothing archived is deleted')
     }
     const writable = (await this.takesWritesOf(deletable)).filter((path) => ids.includes(rowIds.idOf(path)))
     const refused = outermost(paths).filter((path) => !writable.includes(path))
@@ -2978,11 +2963,9 @@ class Workspace {
     return (await this.takesWritesOf(paths)).length === paths.length
   }
   private async takesWritesOf(paths: readonly string[]): Promise<string[]> {
-    const { canWriteAt } = await import('../../sharing/src/api')
     const writable = paths.filter((path) => canWriteAt(path))
     if (writable.length < paths.length) {
-      const { gateNote } = await import('./notices.svelte')
-      gateNote.show(SHARED_TO_READ)
+      await notice(SHARED_TO_READ)
     }
     return writable
   }
@@ -3137,7 +3120,6 @@ class Workspace {
     if (path === null) return null
     this.showEntry(this.freshEntry(path, false))
     await this.loadTree()
-    this.persist()
     return path
   }
   createInside(path: string, make = (folder: string): unknown => this.createNote(folder)): Promise<void> {
@@ -3271,7 +3253,6 @@ class Workspace {
     await this.fileMoved(path, target, kind)
     if (undoable) this.undone.record({ kind: 'rename', from: path, to: target, ...rewrote })
     await this.loadTree()
-    this.persist()
   }
   async renameOnDisk(from: string, to: string, kind: Kind, how: { hold?: boolean } = {}) {
     const op = {
@@ -3537,7 +3518,7 @@ class Workspace {
     const pad = services().scratchpad
     if (pad.on && !next.covered) pad.hide()
     this.panelChosen = true
-    this.persist()
+    this.scheduleSession()
   }
   private showLeft(panel: Panel | null) {
     this.panel = panel
@@ -3631,7 +3612,7 @@ class Workspace {
   }
   split(along: Along, tabId?: string) {
     if (viewport.touch) return
-    const tab = tabId ? this.tabs.find((one) => one.id === tabId) : this.active
+    const tab = tabId ? this.tabById(tabId) : this.active
     if (!tab) return
     const made = this.panes.split(along, tab.paneId)
     if (!made) return
@@ -3639,7 +3620,6 @@ class Workspace {
     putAt(beside, tab)
     beside.source = tab.source
     this.add(beside)
-    this.persist()
   }
   copyOf(tab: Tab, paneId: string): Tab {
     const copy = this.plainCopyOf(tab, paneId)
@@ -3660,11 +3640,11 @@ class Workspace {
   }
   canSplit(along: Along, tabId?: string): boolean {
     if (viewport.touch) return false
-    const tab = tabId ? this.tabs.find((one) => one.id === tabId) : this.active
+    const tab = tabId ? this.tabById(tabId) : this.active
     return !!tab && this.panes.splittable(along, tab.paneId)
   }
   moveTab(id: string, paneId: string, at: number | null = null) {
-    const tab = this.tabs.find((one) => one.id === id)
+    const tab = this.tabById(id)
     if (!tab || !this.panes.at(paneId)) return
     const from = tab.paneId
     if (from === paneId && at === null) return
@@ -3673,7 +3653,6 @@ class Workspace {
     this.tabs = this.placed(tab, paneId, at)
     if (from !== paneId) this.leftPane(from, id, was)
     this.activeTabId = id
-    this.persist()
   }
   dropTab(id: string, landing: Landing) {
     if (!this.tabs.some((one) => one.id === id)) return
@@ -3692,7 +3671,7 @@ class Workspace {
     if (made) this.moveTab(id, made.id)
   }
   canMoveToOtherPane(id: string): boolean {
-    const tab = this.tabs.find((one) => one.id === id)
+    const tab = this.tabById(id)
     if (!tab || viewport.touch) return false
     return this.panes.count > 1 || this.canLand('right', tab.paneId, id)
   }
@@ -3775,14 +3754,12 @@ class Workspace {
   }
   toggleStacked(paneId: string = this.panes.focusedId) {
     this.panes.setStacked(paneId, !this.stacked(paneId))
-    this.persist()
   }
   collapsePanes() {
     if (this.panes.count < 2) return
     const kept = this.panes.focusedId
     for (const tab of this.tabs) if (this.panes.at(tab.paneId)) tab.paneId = kept
     this.panes.collapse()
-    this.persist()
   }
   saveLayout(name: string) {
     this.layouts.save(name, this.layout())

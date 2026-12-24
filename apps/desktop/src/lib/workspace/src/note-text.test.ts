@@ -87,7 +87,6 @@ function space(notes: Record<string, string>, openAt?: string) {
     documentAt: (path: string) => open.find((one) => one.path === path) ?? null,
     undone: new FileActions(),
     loadTree: () => Promise.resolve(),
-    persist: () => undefined,
     takesWritesAt: () => Promise.resolve(true),
     saveNow: (note: Doc, path: string, first?: () => Promise<unknown>) => saving.now(note, path, first),
   }

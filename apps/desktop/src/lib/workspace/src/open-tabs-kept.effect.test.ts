@@ -88,6 +88,13 @@ test('words of an Essential whose file is gone come back as a draft in the strip
   expect(open()).toEqual([{ path: null, essential: null }])
   expect(workspace.tabs[0]?.note.text).toBe('# b\nTYPED WORDS\n')
 })
+test('an Essential taken into the strip is written down as a tab of the strip', async () => {
+  const written = () => localStorage.getItem('orden:workspace')
+  await openEssential(B)
+  await vi.waitFor(() => expect(written()).toContain('"essential"'), { timeout: 5000 })
+  await (await essentials()).keepAsTab(B)
+  await vi.waitFor(() => expect(written()).not.toContain('"essential"'), { timeout: 5000 })
+}, 15_000)
 test('a closed Essential reopens as itself', async () => {
   await workspace.open(A)
   await openEssential(B)

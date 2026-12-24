@@ -1,3 +1,4 @@
+import { canWriteAt } from '../../sharing/src/api'
 import { type Saved, unawaited, WriteRefused } from '@orden/contracts'
 import { flushTableEdits } from '@orden/editor'
 import { pairOf } from '@orden/markdown/links'
@@ -245,7 +246,6 @@ export class Saving {
     this.claims.delete(path)
   }
   private async placeIn(note: NoteDoc, folder: string | null, file: string): Promise<Told> {
-    const { canWriteAt } = await import('../../sharing/src/api')
     const path =
       folder === null || note.path !== null || !canWriteAt(folder) ? null : await this.claim(note, folder, file)
     if (path === null) return { kind: 'refused', why: 'it gets no file there' }
@@ -344,7 +344,7 @@ export class Saving {
     } else {
       this.ws.touched(path)
     }
-    this.ws.persist()
+    this.ws.scheduleSession()
     const { sync } = await import('../../sync-store/src/api')
     sync.wrote(path)
   }

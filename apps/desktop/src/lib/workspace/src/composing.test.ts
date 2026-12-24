@@ -71,7 +71,6 @@ function space(notes: Record<string, string>, openAt?: string) {
     freeNameOnDisk: (dir: string, wanted: string) =>
       Promise.resolve(freePath(wanted, (candidate) => disk.has(`${dir}/${candidate}`))),
     loadTree: () => Promise.resolve(),
-    persist: () => undefined,
     rootHolding: (path: string | null) => [SPACE, OTHER].find((root) => path?.startsWith(`${root}/`)) ?? null,
     protection: {
       copied: (from: string, to: string, root: string | null, into: string | null) =>
