@@ -394,6 +394,15 @@ describe('somebody who may read the whole space and write one note', () => {
     expect((await write(stranger)).status).toBe(403)
     expect((await noteView()).members.map(({ role }) => role)).toEqual(['read'])
   })
+  test('may only read that note too once the owner accepts a request to read the space', async () => {
+    await right('write')
+    env.db
+      .prepare('insert into space_requests (space_id, email, item, role, created_at) values (?, ?, ?, ?, 1)')
+      .run(space, STRANGER, '', 'read')
+    expect((await ask(owner, 'POST', `/share/requests/${STRANGER}`)).status).toBe(200)
+    expect((await write(stranger)).status).toBe(403)
+    expect((await noteView()).members.map(({ role }) => role)).toEqual(['read'])
+  })
 })
 describe('a guest session', () => {
   let guest: string

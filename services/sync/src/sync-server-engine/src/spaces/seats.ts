@@ -159,7 +159,8 @@ export async function admit(env: Env, place: Place, role: Given, approval?: Said
      on conflict(space_id, email, item) do update set
        ${approval ? 'role = excluded.role, ' : ''}${arrived('excluded.joined_at')}`,
   ).bind(...place, role, now(), MOST_MEMBERS)
-  const seated = await reseat(env, 'space_members', place, [write], approval && { said: approval })
+  const approved = approval && { said: approval, ahead: capped(env, 'space_members', place, role) }
+  const seated = await reseat(env, 'space_members', place, [write], approved)
   return seated.wrote ? seated : null
 }
 export async function putLink(
