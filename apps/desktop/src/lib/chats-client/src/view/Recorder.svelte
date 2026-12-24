@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Filed } from '../shapes'
   import { host } from './host'
-  import { elapsed } from '../../../platform/src/api'
+  import { elapsed, every } from '../../../platform/src/api'
   import { MOST_VOICE_SECONDS } from '@orden/chats/limits'
   import { onMount, untrack } from 'svelte'
   import { message as errorWords } from '../../../ui-kit/src/api'
@@ -25,9 +25,9 @@
   let now = $state(0)
   let refused = $state<string | null>(null)
   let sending = $state(false)
-  let ticking = $state.raw<ReturnType<typeof setInterval>>()
+  let ticking = $state.raw<() => void>()
   const stopTicking = () => {
-    clearInterval(ticking)
+    ticking?.()
     ticking = undefined
   }
   onMount(() => {
@@ -50,7 +50,7 @@
       event.stopPropagation()
     }
     window.addEventListener('keydown', keys, true)
-    ticking = setInterval(() => {
+    ticking = every(() => {
       now = performance.now()
       if (started && (now - started) / 1000 >= MOST_VOICE_SECONDS) void send()
     }, 250)

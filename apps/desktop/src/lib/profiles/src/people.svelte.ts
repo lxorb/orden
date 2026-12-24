@@ -1,5 +1,5 @@
 import { account, type Presence, presenceOfMine, wornAvailability } from '../../accounts/src/api'
-import { InOrder } from '../../platform/src/api'
+import { every, InOrder } from '../../platform/src/api'
 import { fetchNicks, fetchPeople, fetchPresence, type Person } from './calls'
 
 const AT_ONCE = 200
@@ -25,7 +25,7 @@ class People {
   private readonly spacesAsked = new Set<string>()
   private readonly orders = new Map<string, InOrder>()
   private readonly watchers = new Set<() => readonly string[]>()
-  private ticking: ReturnType<typeof setInterval> | undefined
+  private ticking: (() => void) | undefined
   of(id: string): Person | undefined {
     const mine = this.mine
     if (mine?.id === id) return mine
@@ -56,11 +56,11 @@ class People {
   watch(ids: () => readonly string[]): () => void {
     this.watchers.add(ids)
     queueMicrotask(() => void this.tick())
-    this.ticking ??= setInterval(() => void this.tick(), PRESENCE_EVERY)
+    this.ticking ??= every(() => void this.tick(), PRESENCE_EVERY)
     return () => {
       this.watchers.delete(ids)
-      if (this.watchers.size || this.ticking === undefined) return
-      clearInterval(this.ticking)
+      if (this.watchers.size) return
+      this.ticking?.()
       this.ticking = undefined
     }
   }

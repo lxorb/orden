@@ -1,5 +1,5 @@
 import { listen } from '@tauri-apps/api/event'
-import { log, invoke } from '../../platform/src/api'
+import { every, log, invoke } from '../../platform/src/api'
 import { crashAsk, crashAskDue } from '../../surfaces/src/api'
 import { updates } from '../../updates/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -22,7 +22,7 @@ export function watchForCrashes(sending: boolean): () => void {
     void invoke('crash_alive', { visible: document.visibilityState === 'visible' }).catch(() => undefined)
   }
   alive()
-  const beating = setInterval(alive, ALIVE)
+  const stopBeating = every(alive, ALIVE)
   document.addEventListener('visibilitychange', alive)
   let shaping: ReturnType<typeof setTimeout> | undefined
   const stopShape = $effect.root(() => {
@@ -35,7 +35,7 @@ export function watchForCrashes(sending: boolean): () => void {
     })
   })
   const stopWatching = () => {
-    clearInterval(beating)
+    stopBeating()
     clearTimeout(shaping)
     stopShape()
     document.removeEventListener('visibilitychange', alive)
@@ -69,13 +69,13 @@ export function watchForCrashes(sending: boolean): () => void {
         })
       })
     })
-  const again = setInterval(send, AGAIN)
+  const stopSending = every(send, AGAIN)
   let unlisten: (() => void) | null = null
   void listen(TOLD, send).then((stop) => (unlisten = stop))
   return () => {
     ended = true
     stopWatching()
-    clearInterval(again)
+    stopSending()
     stopAnswer?.()
     unlisten?.()
   }

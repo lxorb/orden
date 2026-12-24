@@ -1,6 +1,6 @@
 import { AccountOwed, type AccountSettings } from '../../accounts/src/api'
 import { DEFAULT_DAYS, DEFAULT_MINUTES, keepDays, SNAPSHOT_MINUTES, snapshotMinutes } from '../../snapshots/src/api'
-import { invoke, isRecord, Kept, versionKept } from '../../platform/src/api'
+import { every, invoke, isRecord, Kept, versionKept } from '../../platform/src/api'
 import type { Tab } from '../../documents/src/api'
 import { notices, workspace } from '../../workspace/src/api'
 
@@ -18,8 +18,8 @@ const recoveryIn = (saved: unknown): Keeping =>
     : { every: DEFAULT_MINUTES, days: DEFAULT_DAYS }
 class Recovery {
   private readonly kept = new Kept(STORAGE_KEY, recoveryIn, { heard: () => this.heard() })
-  private ticker: ReturnType<typeof setInterval> | undefined
-  private sweeper: ReturnType<typeof setInterval> | undefined
+  private ticker: (() => void) | undefined
+  private sweeper: (() => void) | undefined
   private taken: Record<string, number> = {}
   get every(): number {
     return this.kept.value.every
@@ -36,10 +36,10 @@ class Recovery {
     this.taken = {}
     this.retime()
     void this.sweep()
-    this.sweeper = setInterval(() => void this.sweep(), DAY)
+    this.sweeper = every(() => void this.sweep(), DAY)
     return () => {
-      clearInterval(this.ticker)
-      clearInterval(this.sweeper)
+      this.ticker?.()
+      this.sweeper?.()
       this.ticker = undefined
       this.sweeper = undefined
     }
@@ -76,10 +76,10 @@ class Recovery {
     await invoke<number>('purge_snapshots', { days: this.days }).catch(() => 0)
   }
   private retime() {
-    clearInterval(this.ticker)
+    this.ticker?.()
     this.ticker = undefined
     if (!this.every) return
-    this.ticker = setInterval(() => void this.snapshot(), this.every * MINUTE)
+    this.ticker = every(() => void this.snapshot(), this.every * MINUTE)
   }
   private readonly owed = new AccountOwed(
     OWED_KEY,
