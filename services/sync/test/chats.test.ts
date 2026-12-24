@@ -1019,6 +1019,18 @@ describe('chats', () => {
       await fireAt(290_000, chat)
       expect(await events(chat)).toMatchObject([{ id: later.id }])
     })
+    test('one due while its author writes too fast goes once that has passed (lxorb/orden-issues#2753)', async () => {
+      const chat = await newChat()
+      const later = postOf('at nine')
+      await send('writer', chat, heldUntil(230_000, later))
+      at(230_000)
+      await send('writer', chat, ...Array.from({ length: 10 }, (_, one) => postOf(`burst ${one}`)))
+      await fireAt(230_000, chat)
+      expect(await events(chat)).toHaveLength(10)
+      await fireAt(260_000, chat)
+      expect((await events(chat)).at(-1)).toMatchObject({ id: later.id })
+      expect(await scheduled(chat)).toEqual([])
+    })
     test('one that keeps throwing is tried again later, and the others still go', async () => {
       const chat = await newChat()
       const stuck = postOf('the figure', { files: [figure(await upload('writer', 1, 2, 3, 4))] })
