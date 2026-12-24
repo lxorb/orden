@@ -59,6 +59,7 @@ export function usageOf(info: AssistantInfo): Usage {
 function words(parts: readonly OcPart[]): string {
   return parts.flatMap((one) => (one.type === 'text' && !one.synthetic ? [one.text] : [])).join('\n')
 }
+export const wasAborted = (error: AssistantInfo['error']): boolean => error?.name === 'MessageAbortedError'
 export function turnOf(message: Message, asked: ReadonlyMap<string, Request> = new Map()): Turn {
   const { info, parts } = message
   if (info.role === 'user') {
@@ -74,7 +75,7 @@ export function turnOf(message: Message, asked: ReadonlyMap<string, Request> = n
     const part = partOf(one, asked.get(one.id))
     return part ? [part] : []
   })
-  if (info.error)
+  if (info.error && !wasAborted(info.error))
     shown.push({ kind: 'notice', code: 'error', text: info.error.data?.message ?? info.error.name ?? 'Failed' })
   return {
     id: info.id,

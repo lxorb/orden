@@ -1,7 +1,7 @@
 import { unawaited } from '@orden/contracts'
 import type { Engine, ModelInfo, Thread, Turn } from '../../../ai-providers/src/api'
 import type { Asking, Event, Message, Preset, Providers, Request } from '../../../opencode-client/src/api'
-import { Feed, keeping, keepsOf } from '../../../opencode-client/src/api'
+import { Feed, keeping, keepsOf, wasAborted } from '../../../opencode-client/src/api'
 import { found, onePerKey } from '../../../platform/src/api'
 import { atMost, ending, until } from '../chat/stopping'
 import { OWN_TOOLS, SYSTEM } from '../chat/system'
@@ -209,7 +209,9 @@ export function createOpenCodeEngine(
       if (event.type === 'session.status') busy ||= event.properties.status.type !== 'idle'
       if (event.type === 'session.error' && !signal.aborted) {
         const said = event.properties.error
-        settle({ stop: 'error', text: said?.data?.message ?? said?.name ?? FAILED })
+        settle(
+          wasAborted(said) ? { stop: 'stopped' } : { stop: 'error', text: said?.data?.message ?? said?.name ?? FAILED },
+        )
       } else if (idleIn(event) && (busy || mine.size)) settle({ stop: signal.aborted ? 'stopped' : 'end' })
     }
     const listening = heard.get(session) ?? new Set()

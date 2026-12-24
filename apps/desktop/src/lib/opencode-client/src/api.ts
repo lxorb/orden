@@ -28,7 +28,7 @@ export {
   startOpenCode,
   stopOpenCode,
 } from './client'
-export { asksOf, Feed, partOf, turnOf, usageOf, verbOf } from './translate'
+export { asksOf, Feed, partOf, turnOf, usageOf, verbOf, wasAborted } from './translate'
 export type { EngineStatus, Trouble } from './engine.svelte'
 export { engine, stoppedLine } from './engine.svelte'
 export type { Priced } from './data-policy.svelte'

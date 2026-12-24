@@ -32,6 +32,7 @@ describe('the opencode-client module (#2470)', () => {
       'turnOf',
       'usageOf',
       'verbOf',
+      'wasAborted',
     ])
   })
   test('calls only routes the pinned OpenCode has and Orden’s proxy lets through', () => {

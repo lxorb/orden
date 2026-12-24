@@ -297,11 +297,15 @@ describe('the OpenCode engine (#2470)', () => {
     const stopping = wired((hear) => {
       hear(busy)
       halt.abort()
+      const error = { name: 'MessageAbortedError', data: { message: 'The operation was aborted.' } }
+      hear({ type: 'message.updated', properties: { info: { ...answer, error } } } as Event)
       hear(idle)
     })
-    const stopped = await sent(stopping.engine, thread(), halt.signal)
+    const one = thread()
+    const stopped = await sent(stopping.engine, one, halt.signal)
     expect(stopping.calls).toContainEqual(['abort', S])
     expect(stopped.at(-1)).toEqual({ type: 'done', stop: 'stopped' })
+    expect(one.turns.at(-1)?.parts).toEqual([{ kind: 'notice', code: 'stopped', text: '' }])
   })
   test('keeps one session per chat', async () => {
     const { engine, calls } = wired((hear) => {
