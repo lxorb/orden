@@ -257,6 +257,7 @@
 {/if}
 {#if groups.length}
   <ul
+    class="orden-plain-list"
     use:roving={{
       rows: '.hit',
       open: (row) => row.click(),
@@ -268,7 +269,7 @@
   >
     {#each groups as group, index (`${group.first.path}:${index}`)}
       <li class="group">
-        <div class="orden-section note">
+        <div class="orden-section note orden-one-line">
           {#if group.first.score !== undefined}<span class="guess" title="Close match">~</span
             >{/if}{#if group.archived}<svg class="archived" viewBox="0 0 13 13" aria-label="Archived"
               ><path d={ARCHIVE_MARK} /></svg
@@ -451,20 +452,12 @@
   .tick:focus-visible {
     outline-offset: 1px;
   }
-  ul {
-    list-style: none;
-    margin: 0;
-    padding: 0;
-  }
   .group + .group {
     margin-top: var(--space-2);
   }
   .note {
     display: block;
     color: var(--accent);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .guess {
     margin-inline-end: 3px;
@@ -507,7 +500,7 @@
   .tick {
     width: var(--icon-md);
     height: var(--icon-md);
-    margin-inline-start: 4px;
+    margin-inline-start: var(--space-1);
     border-color: var(--line-strong);
     border-radius: 4px;
     color: transparent;

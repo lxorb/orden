@@ -28,7 +28,7 @@
 
 <div class="o-row">
   <Logo {name} {icon} {colour} size={28} />
-  <span class="name">{name}</span>
+  <span class="name orden-one-line">{name}</span>
   {#if received.has(name)}
     <span class="o-done" role="status" aria-label="Done">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
@@ -42,10 +42,6 @@
 
 <style>
   .name {
-    font-weight: 600;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    font-weight: var(--weight-strong);
   }
 </style>

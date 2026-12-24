@@ -50,11 +50,11 @@
 
     {#if open}
       <div class="calls" transition:slide={{ duration: dur(180), easing: cubicOut }}>
-        <ol>
+        <ol class="orden-plain-list">
           {#each session.calls as call, index (index)}
             <li class:failed={call.status === 'error'}>
               <span class="word">{wordFor(call.verb)}</span>
-              <span class="about" dir="auto">{aboutOf(call, () => null) ?? ''}</span>
+              <span class="about orden-one-line" dir="auto">{aboutOf(call, () => null) ?? ''}</span>
               <span class="at">{localDate(call.at, { hour: '2-digit', minute: '2-digit' })}</span>
             </li>
           {/each}
@@ -89,11 +89,6 @@
     gap: var(--space-2);
     padding-block: var(--space-1) var(--space-2);
   }
-  ol {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
   li {
     display: flex;
     align-items: baseline;
@@ -113,10 +108,6 @@
   }
   .about {
     flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .at {
     flex: none;

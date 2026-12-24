@@ -106,7 +106,7 @@
   {:else if looking}
     <div class="received">
       <p class="title">Past requests</p>
-      <ul class="past">
+      <ul class="past orden-plain-list">
         {#each feedback.past as one (one.url)}
           <li>
             <a
@@ -153,7 +153,7 @@
         }}></textarea>
 
       {#if pictures.length}
-        <ul class="pictures">
+        <ul class="pictures orden-plain-list">
           {#each pictures as picture (picture.id)}
             <li>
               <img src={picture.preview} alt="" draggable="false" />
@@ -272,10 +272,7 @@
     display: flex;
     flex-direction: column;
     max-height: 18rem;
-    margin: 0;
-    padding: 0;
     overflow-y: auto;
-    list-style: none;
   }
   .past a {
     display: flex;
@@ -293,9 +290,6 @@
     display: flex;
     flex-wrap: wrap;
     gap: var(--space-2);
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
   .pictures li {
     position: relative;

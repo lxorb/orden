@@ -58,9 +58,9 @@
   <header class="head">
     <Spark {colour} turning={doing !== null} paused={stopped} />
     <div class="who">
-      <span class="name">{name}</span>
+      <span class="name orden-one-line">{name}</span>
       {#if doing}
-        <span class="doing" transition:slide={{ duration: dur(140), easing: cubicOut }}>
+        <span class="doing orden-one-line" transition:slide={{ duration: dur(140), easing: cubicOut }}>
           <Facts line parts={doing} />
         </span>
       {/if}
@@ -88,7 +88,7 @@
   {/each}
 
   {#if tabs.length}
-    <ul class="tabs">
+    <ul class="tabs orden-plain-list">
       {#each tabs as tab (tab.id)}
         <li>
           <button
@@ -110,11 +110,11 @@
   {/if}
 
   {#if calls.length}
-    <ol class="calls">
+    <ol class="calls orden-plain-list">
       {#each all ? calls : calls.slice(0, FIRST) as call (call.seq)}
         <li class="call" class:failed={call.status === 'error'}>
           <span class="word">{wordFor(call.verb)}</span>
-          <span class="about">{aboutOf(call, titleOf) ?? ''}</span>
+          <span class="about orden-one-line">{aboutOf(call, titleOf) ?? ''}</span>
           <span class="orden-row-meta">{localDate(call.at, { hour: '2-digit', minute: '2-digit' })}</span>
         </li>
       {/each}
@@ -169,28 +169,16 @@
     color: var(--text-strong);
     font-size: var(--text-row);
     font-weight: var(--weight-strong);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     unicode-bidi: isolate;
   }
   .doing {
     color: var(--muted);
     font-size: var(--text-xs);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .orden-glyph svg path,
   .orden-glyph svg rect {
     fill: currentColor;
     stroke: none;
-  }
-  .tabs,
-  .calls {
-    margin: 0;
-    padding: 0;
-    list-style: none;
   }
   .call {
     display: flex;
@@ -208,10 +196,6 @@
   }
   .about {
     flex: 1;
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     unicode-bidi: isolate;
   }
   .failed .word {
