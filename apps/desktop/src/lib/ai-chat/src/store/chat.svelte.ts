@@ -6,7 +6,6 @@ import { message, prompt } from '../../../ui-kit/src/api'
 import { owes, writing } from '../../../parting/src/api'
 import { workspace, agentMarks } from '../../../workspace/src/api'
 import { answerFreed, claimAnswer, goalFreed, unclaimAnswer } from '../chat/claims'
-import { noticeWords } from '../chat/notices'
 import { chosenIn } from '../chat/thread-file'
 import {
   branchThread,
@@ -39,14 +38,11 @@ import {
   type Engine,
   type EngineEvent,
   FIRST_MODE,
-  type Goal,
   type Mode,
   type ModelInfo,
-  type Part,
   type Stop,
   type Thread,
   type Turn,
-  type Usage,
   nextMode,
   ai,
   FIRST_STATE,
@@ -59,7 +55,7 @@ import {
   steers,
   type Provider,
 } from '../../../ai-providers/src/api'
-import { added, noUsage } from '../chat/usage'
+import { noUsage } from '../chat/usage'
 import { tasks } from '../commands/tasks.svelte'
 import { chatsUnread, panelKeepsUnread } from '../unread.svelte'
 import { threadMarkdown } from './export'
@@ -74,6 +70,8 @@ import type { Mention } from './mentions'
 import { effortFor, lastMode, lastOpen, modelFor, rememberMode, rememberOpen } from './prefs'
 import type { Attached, Ended, Once, Panel, Way } from '../commands/types'
 import { Edits } from './edits.svelte'
+import { cutShort, endedAfter, endedBy, hasAnswer, isSaid, refused, stillAsking } from './ended'
+import { type Head, headOf } from './head'
 import { Models, providerForNew, providerOf } from './models.svelte'
 import { Reads } from './reads'
 import { type Queued, queuedWords, Sends } from './sends.svelte'
@@ -85,40 +83,7 @@ import { maySwitch, switchCost } from '../switch-cost'
 import { editMessage, lastMessage, openRewind, switchBranch } from '../review/index'
 
 const NO_PROVIDER = 'Add an AI provider in Settings first.'
-export interface Head {
-  id: string
-  title: string
-  parent: string | null
-  provider: string
-  model: string
-  effort: Effort
-  mode: Mode
-  fast: boolean
-  usage: Usage
-  archived: boolean
-  goal: Goal | null
-  kept: boolean
-  elsewhere: boolean
-}
 export type ChatHost = string
-function headOf(thread: Thread): Head {
-  const { provider, model, effort, fast } = chosenIn(thread)
-  return {
-    id: thread.id,
-    title: thread.title,
-    parent: thread.parent ?? null,
-    provider,
-    model,
-    effort,
-    mode: thread.mode,
-    fast: !!fast,
-    usage: { ...thread.usage },
-    archived: !!thread.archived,
-    goal: thread.goal ? { ...thread.goal, budget: { ...thread.goal.budget } } : null,
-    kept: !isNew(thread),
-    elsewhere: !!thread.elsewhere,
-  }
-}
 class Chat implements Panel {
   head = $state.raw<Head | null>(null)
   turns = $state.raw<Turn[]>([])
@@ -425,18 +390,18 @@ class Chat implements Panel {
     if (event.type === 'turn') {
       this.changed.add(event.turn.id)
       if (event.turn.role === 'you') {
-        if (!answerIn(thread.own?.turns)) delete thread.own?.turns
+        if (!hasAnswer(thread.own?.turns)) delete thread.own?.turns
         if (event.turn.steered) this.sends.took(thread.id, event.turn)
         else {
           this.lives.step(thread.id, { type: 'asked' })
           if (thread === this.open) this.redraw()
         }
       } else {
-        if (event.turn.parts.some(answers)) delete thread.own?.turns
+        if (event.turn.parts.some(isSaid)) delete thread.own?.turns
         this.answeringIn(thread, event.turn)
       }
     } else if (event.type === 'part') {
-      if (answers(event.part)) delete thread.own?.turns
+      if (isSaid(event.part)) delete thread.own?.turns
       this.changed.add(event.turn)
       if (event.part.kind === 'tool' && event.part.state === 'asking') {
         this.answered(thread)
@@ -654,10 +619,10 @@ class Chat implements Panel {
       const settled = signal.aborted && send?.settle ? send : null
       if (settled) this.sends.drop(thread.id, settled.id)
       this.yielded(thread, send)
-      settled?.settle?.({ stop: 'stopped', turn: null, usage: null })
+      settled?.settle?.(endedBy('stopped'))
       return null
     }
-    let ended: Ended = { stop: 'end', turn: null, usage: null }
+    let ended = endedBy('end')
     try {
       ended = await work(signal)
     } finally {
@@ -856,10 +821,10 @@ class Chat implements Panel {
     firstAsked?: number,
     cut = false,
   ): Promise<Ended> {
-    if (isDeleted(thread.id) && (await staysDeleted(thread.id))) return { stop: 'stopped', turn: null, usage: null }
+    if (isDeleted(thread.id) && (await staysDeleted(thread.id))) return endedBy('stopped')
     const engine = await this.engineFor(thread)
     if (cut) engine.rewound?.(thread)
-    const ended: Ended = { stop: 'end', turn: null, usage: null }
+    let ended = endedBy('end')
     let askedAt = firstAsked
     await engine.send(
       thread,
@@ -869,13 +834,7 @@ class Chat implements Panel {
           event.turn.at = askedAt
           askedAt = undefined
         }
-        if (event.type === 'turn' && event.turn.role === 'model') ended.turn = event.turn
-        else if (event.type === 'usage') ended.usage = ended.usage ? added(ended.usage, event.usage) : event.usage
-        else if (event.type === 'limit') ended.limit = event.limit
-        else if (event.type === 'done') {
-          ended.stop = event.stop
-          if (event.error !== undefined) ended.error = event.error
-        }
+        ended = endedAfter(ended, event)
         this.heard(thread, event)
       },
       signal,
@@ -906,7 +865,7 @@ class Chat implements Panel {
   }
   private steerWith(thread: Thread, { settle, ...send }: Queued): void {
     this.sends.ahead(thread.id, { ...send, at: 'steering' })
-    settle?.({ stop: 'stopped', turn: null, usage: null })
+    settle?.(endedBy('stopped'))
     const provider = ai.provider(thread.provider)
     void Promise.resolve(provider && engineOf(provider.kind))
       .then((engine) => engine?.steer(thread, send.text))
@@ -944,7 +903,7 @@ class Chat implements Panel {
   }
   unqueue(id: string): void {
     const held = this.holding === id
-    this.queue.find((one) => one.id === id)?.settle?.({ stop: 'stopped', turn: null, usage: null })
+    this.queue.find((one) => one.id === id)?.settle?.(endedBy('stopped'))
     if (this.open) this.sends.drop(this.open.id, id)
     if (held) this.letQueuedGo()
   }
@@ -1080,7 +1039,7 @@ class Chat implements Panel {
       const stop = await work(signal).catch((error: unknown) => {
         if (!signal.aborted) throw error
       })
-      return { stop: signal.aborted || !stop ? 'stopped' : stop, turn: null, usage: null }
+      return endedBy(signal.aborted || !stop ? 'stopped' : stop)
     })
     return ended?.stop
   }
@@ -1215,7 +1174,7 @@ class Chat implements Panel {
     if (thread) this.closeSession(thread)
     this.lives.step(id, { type: 'forget' })
     if (how === 'archive') return
-    for (const one of this.queued[id] ?? []) one.settle?.({ stop: 'stopped', turn: null, usage: null })
+    for (const one of this.queued[id] ?? []) one.settle?.(endedBy('stopped'))
     this.sends.clear(id)
   }
   private forgetThread(id: string): void {
@@ -1258,23 +1217,6 @@ $effect.root(() => {
   })
 })
 answerThreadSpaces((id) => chat.threadOf(id)?.space ?? chat.every.find((one) => one.id === id)?.space ?? null)
-const answers = (part: Part): boolean => part.kind === 'text' || part.kind === 'tool'
-const answerIn = (turns: readonly Turn[] = []): boolean => {
-  const asked = turns.map((one) => one.role === 'you' && !one.steered).lastIndexOf(true)
-  return turns.slice(asked + 1).some((one) => one.parts.some(answers))
-}
-function refused(error: unknown): Ended {
-  return { stop: 'error', error: message(error, 'The model did not answer.'), turn: null, usage: null }
-}
-function cutShort({ stop, turn }: Ended): string | null {
-  if (stop !== 'max_tokens' && stop !== 'steps' && stop !== 'refusal') return null
-  const said = turn?.parts.flatMap((one) => (one.kind === 'notice' && one.code === stop ? one.text : [])).join('')
-  return noticeWords({ code: stop, text: said ?? '' })
-}
-function stillAsking(thread: Thread, turn: string): boolean {
-  const parts = thread.turns.find((one) => one.id === turn)?.parts ?? []
-  return parts.some((part) => part.kind === 'tool' && part.state === 'asking')
-}
 function spaceOfThread(thread: Thread): { id: string; root: string } | null {
   return workspace.spaces.find((one) => one.id === thread.space) ?? workspace.activeSpace ?? null
 }
