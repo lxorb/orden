@@ -302,9 +302,8 @@ class Run {
         for (const marker of after) if (!before.has(marker)) this.book.typed.add(marker)
         for (const marker of before) if (!after.has(marker)) this.book.retired.add(marker)
         const { entries: shownAfter } = await device.view()
-        for (const { id, kind, name } of shownAfter) {
+        for (const { id, name } of shownAfter) {
           if (idsBefore.has(id)) continue
-          if (kind === 'folder') this.book.folders.add(id)
           this.book.made.add(id)
           if (!this.book.named.has(id)) this.book.named.set(id, name)
         }

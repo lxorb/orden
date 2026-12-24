@@ -27,7 +27,7 @@ import { holdsDocument } from '../src/kinds'
 import { MemoryDisk } from '../src/memory-disk'
 import { MemoryStore } from '../src/memory-store'
 import { Refused } from '../src/transport'
-import { folderOf, joined, nameOf, type SpaceState } from '../src/places'
+import { folderOf, hiddenPath, joined, nameOf, type SpaceState } from '../src/places'
 import { firstKey, numbersRow, rootKey, rootOf, rootRow, wantedRow } from '../src/records'
 import { type Change, put } from '../src/store'
 import type { EntryRow, SpaceRow, World } from '../src/api'
@@ -232,17 +232,17 @@ export class EngineDevice implements DeviceAdapter {
   private pathOf(engine: Engine, id: string | null): string | null {
     if (id === null) return ''
     const path = engine.core.spaces.get(SPACE)?.entries.get(id)?.local_path
-    return path === undefined || path === '' ? null : path
+    return !path || hiddenPath(path) ? null : path
   }
   private full(path: string): string {
     return path ? `${this.root}/${path}` : this.root
   }
-  private taken(engine: Engine): (path: string) => boolean {
+  private taken(engine: Engine, mover?: string): (path: string) => boolean {
     const space = engine.core.spaces.get(SPACE)
     const key = (path: string) => (this.disk.platform === 'other' ? path : nameKey(path))
     return (path) => {
       if (!space) return false
-      for (const one of space.paths().values()) if (key(one) === key(path)) return true
+      for (const [id, one] of space.paths()) if (id !== mover && key(one) === key(path)) return true
       for (const one of [...this.disk.files.keys(), ...this.disk.folders])
         if (key(one) === key(this.full(path))) return true
       return false
@@ -309,7 +309,7 @@ export class EngineDevice implements DeviceAdapter {
         const target = this.chosen(this.live(engine), action.target)
         const from = target ? this.pathOf(engine, target.id) : null
         if (!target || !from) return
-        const taken = this.taken(engine)
+        const taken = this.taken(engine, target.id)
         const wanted = joined(folderOf(from), action.name)
         const to = nameKey(wanted) === nameKey(from) ? wanted : freeIn(taken, folderOf(from), action.name)
         if (to === from) return
@@ -328,7 +328,7 @@ export class EngineDevice implements DeviceAdapter {
         if (!target || !from || into === null || parent === target.id) return
         if (into === from || into.startsWith(`${from}/`)) return
         if (folderOf(from) === into) return
-        const to = freeIn(this.taken(engine), into, nameOf(from))
+        const to = freeIn(this.taken(engine, target.id), into, nameOf(from))
         await engine
           .moving(this.full(from), this.full(to), () => this.disk.move(this.full(from), this.full(to)))
           .catch(() => undefined)
@@ -578,10 +578,10 @@ export class EngineDevice implements DeviceAdapter {
     }
     const key = (path: string) => (this.disk.platform === 'other' ? path : nameKey(path))
     const known = new Set([this.root, ...[...paths.values()].map((path) => this.full(path))].map(key))
-    const unknown = (paths: Iterable<string>) =>
-      [...paths].filter((path) => !known.has(key(path)) && path.startsWith(`${this.root}/`))
-    const folders = unknown(this.disk.folders).map((path) => `${path}/`)
-    return { missing, stray: [...unknown(this.disk.files.keys()), ...folders] }
+    const stray = [...this.disk.files.keys(), ...this.disk.folders].filter(
+      (path) => !known.has(key(path)) && path.startsWith(`${this.root}/`),
+    )
+    return { missing, stray }
   }
   classified(): Classification[] {
     return this.met.splice(0)
