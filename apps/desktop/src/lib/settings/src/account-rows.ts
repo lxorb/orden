@@ -9,13 +9,7 @@ import Scale from 'lucide/dist/esm/icons/scale.mjs'
 import Settings from 'lucide/dist/esm/icons/settings.mjs'
 import Shield from 'lucide/dist/esm/icons/shield.mjs'
 import { settingsWindow } from '@orden/contracts'
-import {
-  account,
-  AVAILABILITY_INK,
-  AVAILABILITY_MARKS,
-  AVAILABILITY_WORDS,
-  availabilityOf,
-} from '../../accounts/src/api'
+import { account, AVAILABILITY_LOOKS, availabilityOf } from '../../accounts/src/api'
 import { availabilityParts } from '../../status-choice/src/api'
 import { openExternal } from '../../platform/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
@@ -42,9 +36,7 @@ function availabilityRow(at: MouseEvent): MenuEntry[] {
   const now = availabilityOf(account.user)
   return [
     {
-      label: AVAILABILITY_WORDS[now],
-      icon: AVAILABILITY_MARKS[now],
-      tint: AVAILABILITY_INK[now],
+      ...AVAILABILITY_LOOKS[now],
       more: () => availabilityParts().then((parts) => parts.availabilityRows()),
       run: () => void availabilityParts().then((parts) => menu.show(at, parts.availabilityRows(), { title: 'Status' })),
     },

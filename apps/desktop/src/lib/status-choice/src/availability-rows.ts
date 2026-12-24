@@ -2,9 +2,7 @@ import {
   account,
   AVAILABILITIES,
   AVAILABILITY_DETAILS,
-  AVAILABILITY_INK,
-  AVAILABILITY_MARKS,
-  AVAILABILITY_WORDS,
+  AVAILABILITY_LOOKS,
   type Availability,
   availabilityOf,
   chooseAvailability,
@@ -14,9 +12,7 @@ import { DIVIDER, type MenuEntry, type MenuItem } from '../../ui-kit/src/api'
 export function availabilityRow(one: Availability): MenuItem {
   const detail = AVAILABILITY_DETAILS[one]
   return {
-    label: AVAILABILITY_WORDS[one],
-    icon: AVAILABILITY_MARKS[one],
-    tint: AVAILABILITY_INK[one],
+    ...AVAILABILITY_LOOKS[one],
     ...(detail ? { detail } : {}),
     run: () => void chooseAvailability(one).catch(() => undefined),
   }

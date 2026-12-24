@@ -3,28 +3,32 @@ import type { Presence, Status } from './face'
 
 export const AVAILABILITIES = ['online', 'away', 'dnd', 'offline'] as const
 export type Availability = (typeof AVAILABILITIES)[number]
-export const AVAILABILITY_WORDS: Record<Availability, string> = {
-  online: 'Online',
-  away: 'Away',
-  dnd: 'Do not disturb',
-  offline: 'Offline',
-}
-export const AVAILABILITY_INK: Record<Availability, string> = {
-  online: 'var(--success)',
-  away: 'var(--callout-warning)',
-  dnd: 'var(--danger)',
-  offline: 'var(--muted)',
+const shape = (d: string): IconNode => [['path', { d, fill: 'currentColor', stroke: 'none', 'fill-rule': 'evenodd' }]]
+export const AVAILABILITY_LOOKS: Record<Availability, { label: string; tint: string; icon: IconNode }> = {
+  online: {
+    label: 'Online',
+    tint: 'var(--success)',
+    icon: shape('M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18Z'),
+  },
+  away: {
+    label: 'Away',
+    tint: 'var(--callout-warning)',
+    icon: shape('M11.485 3.015A9 9 0 1 1 3.015 11.485A6 6 0 0 0 11.485 3.015Z'),
+  },
+  dnd: {
+    label: 'Do not disturb',
+    tint: 'var(--danger)',
+    icon: shape('M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18ZM7.5 10.25h9a1.75 1.75 0 0 1 0 3.5h-9a1.75 1.75 0 0 1 0-3.5Z'),
+  },
+  offline: {
+    label: 'Offline',
+    tint: 'var(--muted)',
+    icon: shape('M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18ZM12 7.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9Z'),
+  },
 }
 export const AVAILABILITY_DETAILS: Partial<Record<Availability, string>> = {
   dnd: 'You won’t get notifications',
   offline: 'You’ll appear offline',
-}
-const shape = (d: string): IconNode => [['path', { d, fill: 'currentColor', stroke: 'none', 'fill-rule': 'evenodd' }]]
-export const AVAILABILITY_MARKS: Record<Availability, IconNode> = {
-  online: shape('M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18Z'),
-  away: shape('M11.485 3.015A9 9 0 1 1 3.015 11.485A6 6 0 0 0 11.485 3.015Z'),
-  dnd: shape('M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18ZM7.5 10.25h9a1.75 1.75 0 0 1 0 3.5h-9a1.75 1.75 0 0 1 0-3.5Z'),
-  offline: shape('M12 3a9 9 0 1 1 0 18a9 9 0 1 1 0-18ZM12 7.5a4.5 4.5 0 1 0 0 9a4.5 4.5 0 1 0 0-9Z'),
 }
 export function shownAvailability(presence: Presence | null, status: Status | null | undefined): Availability | null {
   if (!presence || presence === 'offline') return null
