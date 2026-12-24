@@ -68,10 +68,10 @@ function scroller() {
   return { host, list }
 }
 describe('the overlay scrollbar, asked to draw (#2290)', () => {
-  test('reads no layout while it is asked: not when made, settled or scrolled', () => {
+  test('reads no layout while it is asked: not when made, redrawn or scrolled', () => {
     const { host, list } = scroller()
     const bar = overlayScrollbar(list, host)
-    bar.settle()
+    bar.redraw()
     list.dispatchEvent(new Event('scroll'))
     list.dispatchEvent(new Event('pointerenter'))
     expect(log).toEqual([])
@@ -95,13 +95,13 @@ describe('the overlay scrollbar, asked to draw (#2290)', () => {
     const bar = overlayScrollbar(list, host)
     flush()
     log = []
-    bar.settle()
+    bar.redraw()
     flush()
     expect(log.filter((one) => one.startsWith('write'))).toEqual([])
     bar.stop()
     log = []
     flush()
-    bar.settle()
+    bar.redraw()
     flush()
     expect(log.filter((one) => one.startsWith('read') && one !== 'read box' && one !== 'read style')).toEqual([])
   })

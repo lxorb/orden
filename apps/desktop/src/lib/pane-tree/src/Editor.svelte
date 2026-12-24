@@ -174,7 +174,7 @@
       current.requestMeasure()
     }
     place(current)
-    bar?.settle()
+    bar?.redraw()
     if (focused) onselection(current)
     handoff.came(current)
     const soon = onceAFrame(() => remember(current))

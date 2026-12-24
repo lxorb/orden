@@ -1,11 +1,10 @@
 import type { Attachment } from 'svelte/attachments'
-import { dur, whenQuiet, onceAFrame } from '../../platform/src/api'
+import { onceAFrame } from '../../platform/src/api'
+import { byHand } from './by-hand'
 import { drags } from './drags'
-import { hear } from './hear'
+import { hear, together } from './hear'
 
 const LEAST = 28
-const IDLE = 900
-const SETTLING = 260
 export interface Track {
   content: number
   visible: number
@@ -32,7 +31,7 @@ export function contentPerThumb(track: Track): number {
   return room > 0 ? (track.content - track.visible) / room : 0
 }
 export interface OverlayScrollbar {
-  settle(): void
+  redraw(): void
   stop(): void
 }
 interface Drawing {
@@ -75,7 +74,7 @@ export interface Surface {
   to(at: number): void
 }
 type Placed = Record<'top' | 'height' | 'end' | 'slack', number>
-function barOn(host: HTMLElement, surface: Surface, placed: () => Placed) {
+function barOn(host: HTMLElement, surface: Surface, placed: () => Placed, over = host, ear = host) {
   const bar = document.createElement('div')
   bar.className = 'orden-scrollbar'
   const thumb = document.createElement('div')
@@ -86,6 +85,8 @@ function barOn(host: HTMLElement, surface: Surface, placed: () => Placed) {
   let seen: (Placed & { thumb: Thumb | null }) | null = null
   let held = false
   let near = false
+  let acting = false
+  let entered = false
   let laid = true
   let pointer: { x: number; y: number } | null = null
   let sensed: boolean | null = null
@@ -139,28 +140,29 @@ function barOn(host: HTMLElement, surface: Surface, placed: () => Placed) {
     laid = true
     asked()
   }
-  const dimming = whenQuiet(() => bar.classList.remove('is-lit'), IDLE)
-  const easing = whenQuiet(
-    () => bar.classList.remove('is-settling'),
-    () => dur(SETTLING),
-  )
+  const hand = byHand(ear, (now) => {
+    acting = now
+    if (!acting && !held && !near) bar.classList.remove('is-lit')
+  })
   const light = () => {
     soon()
     bar.classList.add('is-lit')
-    rest()
+    hand.acts()
   }
-  const rest = () => {
-    dimming.cancel()
-    if (!held && !near) dimming()
+  const scrolled = () => {
+    soon()
+    if (acting) light()
   }
-  const hovered = (over: boolean) => {
-    if (over === near) return
-    near = over
+  const hovered = (on: boolean) => {
+    if (on === near) return
+    near = on
     if (near) bar.classList.add('is-lit')
-    rest()
+    hand.acts()
   }
   const moving = (event: PointerEvent) => {
     if (event.pointerType === 'touch') return
+    if (entered) light()
+    entered = false
     pointer = { x: event.clientX, y: event.clientY }
     asked()
   }
@@ -190,22 +192,19 @@ function barOn(host: HTMLElement, surface: Surface, placed: () => Placed) {
       }
     },
   })
-  const unheard = hear(host, { pointermove: moving, pointerleave: left }, { passive: true })
+  const unheard = together(
+    hear(over, { pointerenter: () => (entered = true) }, { passive: true }),
+    hear(host, { pointermove: moving, pointerleave: left }, { passive: true }),
+  )
   soon()
   return {
-    light,
+    scrolled,
     redraw: soon,
-    settle: () => {
-      bar.classList.add('is-settling')
-      easing()
-      light()
-    },
     stop: () => {
       grip.destroy()
       stopped = true
       drawing.delete(drawn)
-      dimming.cancel()
-      easing.cancel()
+      hand.stop()
       unheard()
       bar.remove()
     },
@@ -213,16 +212,9 @@ function barOn(host: HTMLElement, surface: Surface, placed: () => Placed) {
 }
 export function surfaceScrollbar(host: HTMLElement, surface: Surface): { moved(): void; stop(): void } {
   const bar = barOn(host, surface, () => ({ top: 0, height: surface.visible(), end: 0, slack: 0 }))
-  const unheard = hear(host, { pointerenter: bar.light })
-  return {
-    moved: bar.light,
-    stop: () => {
-      unheard()
-      bar.stop()
-    },
-  }
+  return { moved: bar.scrolled, stop: bar.stop }
 }
-export function overlayScrollbar(scroller: HTMLElement, host: HTMLElement): OverlayScrollbar {
+export function overlayScrollbar(scroller: HTMLElement, host: HTMLElement, ear = host): OverlayScrollbar {
   scroller.classList.add('orden-scrolls')
   freshen(scroller, host)
   const bar = barOn(
@@ -239,12 +231,14 @@ export function overlayScrollbar(scroller: HTMLElement, host: HTMLElement): Over
       end: host.clientWidth - scroller.offsetLeft - scroller.clientWidth,
       slack: parseFloat(getComputedStyle(scroller).paddingBottom) || 0,
     }),
+    scroller,
+    ear,
   )
-  const unheard = hear(scroller, { scroll: bar.light, pointerenter: bar.light }, { passive: true })
+  const unheard = hear(scroller, { scroll: bar.scrolled }, { passive: true })
   const watching = new ResizeObserver(() => bar.redraw())
   watching.observe(scroller)
   return {
-    settle: bar.settle,
+    redraw: bar.redraw,
     stop: () => {
       watching.disconnect()
       unheard()
@@ -257,7 +251,7 @@ export function overlayScrollbar(scroller: HTMLElement, host: HTMLElement): Over
 export function scrollbar(node: HTMLElement, _showing?: unknown) {
   const bar = overlayScrollbar(node, node.parentElement ?? node)
   return {
-    update: () => bar.settle(),
+    update: () => bar.redraw(),
     destroy: () => bar.stop(),
   }
 }

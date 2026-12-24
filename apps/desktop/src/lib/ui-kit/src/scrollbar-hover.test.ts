@@ -50,6 +50,31 @@ function scrolled() {
     )
   return { host, list, bar, strip, thumb, boxes, lit, point }
 }
+describe('an auto-hiding scrollbar shows by hand only (lxorb/orden-issues#3103)', () => {
+  test('stays dark while the app scrolls or redraws, and when a layer over a still pointer goes', () => {
+    const { list, bar, lit } = scrolled()
+    list.dispatchEvent(new Event('scroll'))
+    bar.redraw()
+    list.dispatchEvent(new MouseEvent('pointerenter'))
+    flush()
+    expect(lit()).toBe(false)
+    list.dispatchEvent(new MouseEvent('pointermove', { clientX: 100, clientY: 120, bubbles: true }))
+    expect(lit()).toBe(true)
+  })
+  test.each(['wheel', 'touchmove', 'keydown', 'pointerdown', 'dragover'])(
+    'after a %s it shows once something scrolls, and once that rests the app alone does not show it again',
+    (type) => {
+      const { list, lit } = scrolled()
+      list.dispatchEvent(new Event(type, { bubbles: true }))
+      expect(lit()).toBe(false)
+      list.dispatchEvent(new Event('scroll'))
+      expect(lit()).toBe(true)
+      vi.advanceTimersByTime(2_000)
+      list.dispatchEvent(new Event('scroll'))
+      expect(lit()).toBe(false)
+    },
+  )
+})
 describe('an auto-hiding scrollbar under the pointer (lxorb/orden-issues#1930)', () => {
   test('shows when the pointer comes over its strip, without any scroll, and stays while it rests there', () => {
     const { lit, point, bar } = scrolled()
@@ -74,13 +99,6 @@ describe('an auto-hiding scrollbar under the pointer (lxorb/orden-issues#1930)',
     flush()
     expect(lit()).toBe(true)
     host.dispatchEvent(new MouseEvent('pointerleave'))
-    vi.advanceTimersByTime(2_000)
-    expect(lit()).toBe(false)
-  })
-  test('the pointer over the content alone does not keep it shown', () => {
-    const { lit, point } = scrolled()
-    point('pointermove', 100, 120)
-    flush()
     vi.advanceTimersByTime(2_000)
     expect(lit()).toBe(false)
   })

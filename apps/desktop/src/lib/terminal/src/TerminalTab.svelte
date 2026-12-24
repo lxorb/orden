@@ -3,6 +3,7 @@
   import { cubicOut } from 'svelte/easing'
   import { FindBar } from '../../reading/src/api'
   import { Outward, TurnButton } from '../../ui-controls/src/api'
+  import { byHand } from '../../ui-kit/src/api'
   import { dur, fly } from '../../platform/src/api'
   import { hostOf } from '@orden/online/urls'
   import OnlineStatus from './online/OnlineStatus.svelte'
@@ -50,6 +51,7 @@
     class:is-waiting={session.status !== null && 'waiting' in session.status && !session.live}
     class:turns={turnable(tab)}
     bind:this={place}
+    {@attach (node: HTMLElement) => byHand(node, (acts) => node.toggleAttribute('data-by-hand', acts)).stop}
   ></div>
   {#if turnable(tab) && !finding.shown}
     <div class="turn">
@@ -124,6 +126,9 @@
   }
   .place :global(.xterm-viewport) {
     background-color: transparent;
+  }
+  .place:not(:hover, [data-by-hand]) :global(.xterm-scrollable-element > .scrollbar) {
+    opacity: 0;
   }
   .place :global(.orden-echoing .xterm-cursor) {
     box-shadow: none !important;

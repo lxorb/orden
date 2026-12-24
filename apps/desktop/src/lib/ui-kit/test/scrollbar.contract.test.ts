@@ -44,6 +44,9 @@ describe('a scrollbar over a surface that scrolls itself (#2447)', () => {
     bar.moved()
     flush()
     expect(thumb?.style.transform).toBe('translateY(150px)')
+    expect(host.querySelector('.orden-scrollbar')?.classList.contains('is-lit')).toBe(false)
+    host.dispatchEvent(new Event('wheel'))
+    bar.moved()
     expect(host.querySelector('.orden-scrollbar')?.classList.contains('is-lit')).toBe(true)
     page.content = 400
     bar.moved()

@@ -2126,12 +2126,6 @@ select:focus-visible,
 .orden-scrollbar.is-held .orden-scrollbar-thumb {
   background: var(--muted);
 }
-.orden-scrollbar.is-settling .orden-scrollbar-thumb {
-  transition:
-    transform var(--dur-fast) var(--ease-out),
-    height var(--dur-fast) var(--ease-out),
-    background var(--dur-fast) var(--ease-out);
-}
 .orden-scrolls {
   scrollbar-width: none;
 }

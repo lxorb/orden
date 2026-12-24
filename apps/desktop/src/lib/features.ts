@@ -165,7 +165,7 @@ providePort('commands.app', {
 if (__AI__) registerCommandRows('ai-accounts', async () => (await import('./ai-providers/src/api')).accountRows)
 registerCommandRows('record', async () => (await import('./dictation/src/api')).recordRows)
 setListScrollbar((list, host) => {
-  const bar = overlayScrollbar(list, host)
+  const bar = overlayScrollbar(list, host, host.closest<HTMLElement>('.cm-editor') ?? host)
   return () => bar.stop()
 })
 registerCommandRows('transcribe', async () => (await import('./dictation/src/api')).transcribeRows)
