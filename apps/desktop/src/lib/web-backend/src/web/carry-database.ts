@@ -37,7 +37,9 @@ function askedFormer(channel: string, from: string): Promise<Heard> {
   })
 }
 export function databaseName(from: string, to: string, former = FORMER_NAME): Promise<string> {
-  const name = named.get(from) ?? nameNow(from, to, former)
+  const known = named.get(from)
+  if (known) return known
+  const name = nameNow(from, to, former)
   named.set(from, name)
   name.catch(() => named.delete(from))
   return name
