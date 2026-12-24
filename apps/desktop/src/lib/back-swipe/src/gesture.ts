@@ -148,9 +148,7 @@ export class Swipe {
     return (newest.pushed - oldest.pushed) / (newest.at - oldest.at)
   }
   private decide(speed: number, reached: number) {
-    const { width, height } = this.room()
-    const far = distance(this.source, width, height)
-    const went = reached >= far || (speed >= FLING && this.travel > 0)
+    const went = reached >= this.far() || (speed >= FLING && this.travel > 0)
     this.phase = went && speed > -BACKING ? 'went' : 'stayed'
   }
   private far(): number {

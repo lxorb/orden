@@ -7,7 +7,7 @@ import { boxOfPane, paneAround } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
 import { swipeChoice } from './choice.svelte'
 import { chainOf, taken } from './edge'
-import { QUIET, SETTLE, type Side, type Source, Swipe, type Turn } from './gesture'
+import { QUIET, SETTLE, type Shown, type Side, type Source, Swipe } from './gesture'
 import { type Room, swiping } from './shown.svelte'
 import { Slid } from './slid'
 import SwipeArrow from './SwipeArrow.svelte'
@@ -15,8 +15,6 @@ import SwipeArrow from './SwipeArrow.svelte'
 const SIDE = 24
 export const PLAYS = 210
 export const HOLD = 4_000
-export const MOMENT = 500
-export const WATCH = 250
 const KEPT: Record<Side, boolean> = { left: true, right: true }
 const NEITHER: Record<Side, boolean> = { left: false, right: false }
 export interface Heard {
@@ -34,8 +32,7 @@ interface Live {
   source: Source
   told: boolean
   shown: boolean
-  stepped: boolean
-  went: boolean
+  decided: 'went' | 'stayed' | null
   swallowed: boolean
   first: number
   at: number
@@ -45,25 +42,14 @@ interface Live {
   room: Room | null
 }
 let live: Live | null = null
-let quiet: ReturnType<typeof setTimeout> | undefined
-let clearing: ReturnType<typeof setTimeout> | undefined
-let watching: ReturnType<typeof setInterval> | undefined
-let outBy = 0
+let outBy = Infinity
+let timer: ReturnType<typeof setTimeout> | undefined
 let settling = 0
 const pad = { known: false, down: false }
-function wayOf(side: Side): 'back' | 'forward' {
-  return side === 'left' ? 'back' : 'forward'
-}
 function goes(tab: Tab): Record<Side, boolean> {
-  const can = (side: Side) => {
-    const way = wayOf(side)
-    if (tab.kind === 'web') {
-      const page = webPages().of(tab.id)
-      return way === 'back' ? page.back : page.forward
-    }
-    return way === 'back' ? tab.canGoBack : tab.canGoForward
-  }
-  return { left: can('left'), right: can('right') }
+  if (tab.kind !== 'web') return { left: tab.canGoBack, right: tab.canGoForward }
+  const page = webPages().of(tab.id)
+  return { left: page.back, right: page.forward }
 }
 function roomOf(pane: HTMLElement): Room {
   const page = pane.querySelector('.hole')
@@ -72,8 +58,7 @@ function roomOf(pane: HTMLElement): Room {
   const top = head ? Math.max(box.top, head.getBoundingClientRect().bottom) : box.top
   return { x: box.left, y: top, width: box.width, height: box.bottom - top }
 }
-function draw(one: Live) {
-  const { phase, side, progress } = one.swipe.shown
+function draw(one: Live, { phase, side, progress, travel }: Shown) {
   if (!one.room) {
     const pane = boxOfPane(one.tab.paneId)
     if (!pane) return
@@ -85,46 +70,26 @@ function draw(one: Live) {
   swiping.side = side
   swiping.stage = phase === 'went' ? 'went' : phase === 'stayed' ? 'stayed' : 'tracking'
   swiping.progress = progress
-  swiping.travel = one.swipe.shown.travel
+  swiping.travel = travel
   swiping.turn++
 }
-function played() {
-  clearTimeout(clearing)
-  outBy = performance.now() + dur(PLAYS)
-  clearing = setTimeout(gone, dur(PLAYS))
-  watched()
-}
-function kept() {
-  clearTimeout(clearing)
-  clearing = undefined
-}
-function watched() {
-  watching ??= setInterval(watch, WATCH)
-}
-function unwatched() {
-  clearInterval(watching)
-  watching = undefined
-}
-function onShow(tab: string | null, pane: string | null): boolean {
-  return tab !== null && pane !== null && workspace.showing(pane)?.id === tab
-}
-function watch() {
+const endsBy = (one: Live) => one.heardAt + (one.told ? HOLD : QUIET)
+function pass() {
   const now = performance.now()
-  const one = live
-  if (one) {
-    const still = (one.told ? HOLD : QUIET) + MOMENT
-    if (now - one.heardAt > still || !onShow(one.tab.id, one.tab.paneId)) end('dropped')
+  if (live && now >= endsBy(live)) {
+    if (live.told) end('dropped')
+    else end('lifted', live.at + QUIET)
   }
-  if (swiping.tab === null) {
-    if (!live) unwatched()
-    return
-  }
-  const tracking = live?.shown === true && !live.stepped
-  if (!onShow(swiping.tab, swiping.pane) || (!tracking && now >= outBy + MOMENT)) gone()
+  if (now >= outBy) gone()
+  wake()
+}
+function wake() {
+  clearTimeout(timer)
+  const next = Math.min(outBy, live ? endsBy(live) : Infinity)
+  if (next < Infinity) timer = setTimeout(pass, Math.max(0, next - performance.now()))
 }
 function gone() {
-  kept()
-  if (!live) unwatched()
+  outBy = Infinity
   swiping.tab = null
   swiping.pane = null
   swiping.room = null
@@ -132,17 +97,15 @@ function gone() {
   swiping.travel = 0
   swiping.turn++
 }
-function decided(one: Live, phase: 'went' | 'stayed', side: Side) {
-  if (one.stepped) return
-  one.stepped = true
-  one.went = phase === 'went'
+function decide(one: Live, phase: 'went' | 'stayed', side: Side) {
+  one.decided = phase
   if (one.shown) {
     swiping.stage = phase
     swiping.turn++
-    played()
+    outBy = performance.now() + dur(PLAYS)
   }
   if (phase !== 'went') return
-  if (wayOf(side) === 'back') workspace.goBack(one.tab.id)
+  if (side === 'left') workspace.goBack(one.tab.id)
   else workspace.goForward(one.tab.id)
 }
 export function heard(step: Heard): void {
@@ -160,8 +123,7 @@ export function heard(step: Heard): void {
     source: step.source,
     told,
     shown: false,
-    stepped: false,
-    went: false,
+    decided: null,
     swallowed: !told && step.happened < settling,
     first: step.at,
     at: step.at,
@@ -170,58 +132,41 @@ export function heard(step: Heard): void {
     scrolls: step.scrolls,
     room: null,
   }
-  watched()
-  const one = live
-  one.at = step.at
-  one.happened = step.happened
-  one.heardAt = now
-  one.scrolls = step.scrolls
-  clearTimeout(quiet)
-  quiet = one.told ? setTimeout(() => end('dropped'), HOLD) : setTimeout(() => end('lifted', step.at + QUIET), QUIET)
-  if (one.swallowed) return
-  const turn: Turn = {
-    dx: step.dx,
-    dy: step.dy,
-    at: step.at,
-    scrolls: step.scrolls,
-    goes: goes(step.tab),
-  }
-  const shown = one.swipe.turn(turn)
-  if (shown.phase === 'tracking' || (shown.phase === 'gathering' && shown.travel > 0)) {
-    kept()
-    one.shown = true
-    draw(one)
-  } else if (shown.phase === 'gathering' && one.shown) {
-    draw(one)
-  } else if (shown.phase === 'content' && one.shown && !one.stepped) {
-    one.stepped = true
-    swiping.stage = 'stayed'
-    swiping.turn++
-    played()
-  } else if ((shown.phase === 'went' || shown.phase === 'stayed') && !one.stepped) {
-    if (one.shown) draw(one)
-    decided(one, shown.phase, shown.side)
-  }
+  live.at = step.at
+  live.happened = step.happened
+  live.heardAt = now
+  live.scrolls = step.scrolls
+  if (!live.swallowed) turned(live, step)
+  wake()
+}
+function turned(one: Live, { dx, dy, at, scrolls }: Heard) {
+  const shown = one.swipe.turn({ dx, dy, at, scrolls, goes: goes(one.tab) })
+  if (shown.phase === 'tracking' || shown.phase === 'gathering') {
+    if (shown.phase === 'tracking' || shown.travel > 0) {
+      one.shown = true
+      outBy = Infinity
+    }
+    if (one.shown) draw(one, shown)
+  } else if (!one.decided) landed(one, shown)
+}
+function landed(one: Live, shown: Shown) {
+  if (one.shown && shown.phase !== 'content') draw(one, shown)
+  decide(one, shown.phase === 'went' ? 'went' : 'stayed', shown.side)
 }
 function end(how: 'lifted' | 'dropped', at?: number): void {
-  clearTimeout(quiet)
   const one = live
   live = null
   if (one && !one.swallowed) settle(one, how, at)
-  if (swiping.tab === null) unwatched()
-  else if (clearing === undefined) played()
+  wake()
 }
 function settle(one: Live, how: 'lifted' | 'dropped', at?: number) {
   if (how === 'lifted') {
     const when = at ?? one.at + (performance.now() - one.heardAt)
     const shown = one.swipe.lift(when)
-    if (shown.phase === 'went' || shown.phase === 'stayed') {
-      if (one.shown) draw(one)
-      decided(one, shown.phase, shown.side)
-    }
-    if (one.went && !one.told) settling = one.happened + (when - one.at) + SETTLE
+    if (!one.decided && shown.phase !== 'idle') landed(one, { ...shown, progress: 0, travel: 0 })
+    if (one.decided === 'went' && !one.told) settling = one.happened + (when - one.at) + SETTLE
   }
-  if (one.shown && !one.stepped) decided(one, 'stayed', one.swipe.shown.side)
+  if (one.shown && !one.decided) decide(one, 'stayed', one.swipe.shown.side)
 }
 export function touchpad(fingers: number): void {
   pad.known = true
@@ -392,12 +337,8 @@ export function pageSaid(said: Said): void {
 }
 function away() {
   if (document.visibilityState === 'hidden') end('dropped')
-  else watch()
+  else pass()
 }
-function blurred() {
-  end('dropped')
-}
-const STIRS = ['pointerdown', 'pointermove', 'keydown', 'focus'] as const
 function unseen() {
   end('dropped')
   gone()
@@ -406,20 +347,20 @@ export function listen(): () => void {
   const target = document.createElement('div')
   document.body.append(target)
   const arrow = mount(SwipeArrow, { target, props: { unseen } })
-  window.addEventListener('wheel', wheeled, { passive: true })
-  window.addEventListener('scroll', scrolled, { capture: true, passive: true })
-  document.addEventListener('visibilitychange', away)
-  window.addEventListener('blur', blurred)
-  for (const stir of STIRS) window.addEventListener(stir, watch, { capture: true, passive: true })
-  const touching = !isMobile
-  if (touching) {
-    window.addEventListener('touchstart', touched, { capture: true, passive: true })
-    window.addEventListener('touchmove', moved, { capture: true, passive: true })
-    window.addEventListener('touchend', released, { capture: true, passive: true })
-    window.addEventListener('touchcancel', released, { capture: true, passive: true })
+  const listening = new AbortController()
+  const { signal } = listening
+  const early = { capture: true, passive: true, signal }
+  window.addEventListener('wheel', wheeled, { passive: true, signal })
+  window.addEventListener('scroll', scrolled, early)
+  document.addEventListener('visibilitychange', away, { signal })
+  window.addEventListener('blur', () => end('dropped'), { signal })
+  for (const stir of ['pointerdown', 'pointermove', 'keydown', 'focus']) window.addEventListener(stir, pass, early)
+  if (!isMobile) {
+    window.addEventListener('touchstart', touched, early)
+    window.addEventListener('touchmove', moved, early)
+    window.addEventListener('touchend', released, early)
+    window.addEventListener('touchcancel', released, early)
   }
-  let unlisten: (() => void) | null = null
-  let stopped = false
   if (isDesktop) {
     void import('../../windows/src/api').then(async ({ hearHere }) => {
       const off = await hearHere('orden://web-swipe', (event) => {
@@ -434,28 +375,15 @@ export function listen(): () => void {
         off()
         offPad()
       }
-      if (stopped) both()
-      else unlisten = both
+      if (signal.aborted) both()
+      else signal.addEventListener('abort', both)
     })
   }
   return () => {
-    stopped = true
-    unlisten?.()
-    window.removeEventListener('wheel', wheeled)
-    window.removeEventListener('scroll', scrolled, { capture: true })
-    document.removeEventListener('visibilitychange', away)
-    window.removeEventListener('blur', blurred)
-    for (const stir of STIRS) window.removeEventListener(stir, watch, { capture: true })
+    listening.abort()
     slid.forget()
-    if (touching) {
-      window.removeEventListener('touchstart', touched, { capture: true })
-      window.removeEventListener('touchmove', moved, { capture: true })
-      window.removeEventListener('touchend', released, { capture: true })
-      window.removeEventListener('touchcancel', released, { capture: true })
-    }
-    end('dropped')
-    gone()
-    unwatched()
+    unseen()
+    wake()
     settling = 0
     pad.known = false
     pad.down = false

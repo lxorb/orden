@@ -77,10 +77,12 @@ function page(kind: 'wheel' | 'touch' | 'lift', steps: number, scrolls = false) 
   }
   flushSync()
 }
-function letGo() {
-  vi.advanceTimersByTime(QUIET + 1)
+function wait(ms: number) {
+  clock += ms
+  vi.advanceTimersByTime(ms)
   flushSync()
 }
+const letGo = () => wait(QUIET + 1)
 const arrow = () => document.querySelector('.orden-swipe')
 test('one long sweep is one step back, and the coast after it is nobody s', () => {
   sweep(40, -10)
@@ -162,7 +164,7 @@ test('a precision touchpad goes back as the fingers lift', () => {
   expect(readFingers({ fingers: 2 })).toBe(2)
   for (const wrong of [null, 2, {}, { fingers: -1 }, { fingers: 1.5 }]) expect(readFingers(wrong)).toBeNull()
 })
-const lifts = () => void vi.advanceTimersByTime(HOLD)
+const lifts = () => wait(HOLD)
 test.each<[string, () => void, () => void]>([
   ['wheel that only leaned', () => sweep(4, -10), letGo],
   [
@@ -194,9 +196,7 @@ test.each<[string, () => void, () => void]>([
   swept()
   expect(arrow()).not.toBeNull()
   ends()
-  flushSync()
-  vi.advanceTimersByTime(PLAYS + 1)
-  flushSync()
+  wait(PLAYS + 1)
   expect(arrow()).toBeNull()
   expect(swiping.tab).toBeNull()
   expect(pressed).toEqual([])
