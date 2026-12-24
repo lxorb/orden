@@ -51,12 +51,17 @@ describe('a rule', () => {
     expect(rule).not.toBeNull()
     if (rule) expect(ruleText(rule)).toBe(canonical)
   })
-  test.each(['', 'daily', 'every', 'every blue moon', 'every 0 days', 'every day until someday', 'every month on the'])(
-    '%j is not a rule',
-    (text) => {
-      expect(parseRule(text)).toBeNull()
-    },
-  )
+  test.each([
+    '',
+    'daily',
+    'every',
+    'every blue moon',
+    'every 0 days',
+    'every day until May 0, 2027',
+    'every month on the',
+  ])('%j is not a rule', (text) => {
+    expect(parseRule(text)).toBeNull()
+  })
   const YEARLY: Rule[] = [1, 2].flatMap((every) =>
     [[], [3], [4, 12]].flatMap((months) =>
       [

@@ -1,5 +1,5 @@
-import { daysInMonth, ordinal } from '../dates'
-import { type Rule, parseRule } from '../recurrence'
+import { monthName, ordinal, weekdayName } from '../dates'
+import { dayOf, everyDay, parseRule, type Rule } from '../recurrence'
 import type { Grammar } from './grammar'
 import { askedTime, type Clock, dayAt, timeInPart } from './when'
 import { bare, longestAt, type Word } from './words'
@@ -11,159 +11,63 @@ export interface Repeat {
   time?: string
 }
 const MOST_WORDS = 9
-const ORDINAL_EN = /^(\d{1,2})(?:st|nd|rd|th)$/
-const DAY_EN = /^(mon|tue|tues|wed|thu|thur|thurs|fri|sat|sun)(day)?s?$/
-const UNIT_EN = /^(day|week|month|year)$/
-function pluginWords(words: readonly string[]): string {
+const ORDINAL = /^\d{1,2}(?:st|nd|rd|th)$/
+const UNIT = /^(day|week|month|year)$/
+function inEnglish(word: Word, g: Grammar): string {
+  const key = bare(word)
+  const nth = g.ordinal.exec(word.key)?.[1]
+  const [day, month] = [g.weekdays.get(key), g.months.get(key)]
+  if (nth !== undefined) return ordinal(Number(nth))
+  if (day !== undefined) return weekdayName(day).toLowerCase()
+  if (month !== undefined) return monthName(month).toLowerCase()
+  if (g.last.has(key)) return 'last'
+  if (g.workdays.has(key)) return 'weekday'
+  if (g.weekends.has(key)) return 'weekend'
+  return key === 'und' ? 'and' : (g.numbers.get(key)?.toString() ?? g.units.get(key) ?? key)
+}
+function ruleWords(words: readonly string[]): string {
   const [every = '', second = '', third = ''] = words
-  const rest = words.slice(2).join(' ')
-  if (ORDINAL_EN.test(second) && UNIT_EN.test(third) && words.length === 3) {
-    return `${every} ${Number.parseInt(second, 10)} ${third}s`
+  const day = dayOf(third) !== undefined
+  if (second === 'other' && day) return `${every} 2 weeks on ${words.slice(2).join(' ')}`
+  const nth = ORDINAL.test(second)
+  if (words.length === 2 && nth) return `${every} month on the ${second}`
+  if (words.length === 3 && (nth || second === 'last')) {
+    if (day) return `${every} month on the ${second} ${third}`
+    if (nth && UNIT.test(third)) return `${every} ${Number.parseInt(second, 10)} ${third}s`
+    if (third === 'day') return `${every} month on the last`
   }
-  if (ORDINAL_EN.test(second) && DAY_EN.test(third) && words.length === 3) {
-    return `${every} month on the ${second} ${third}`
-  }
-  if (ORDINAL_EN.test(second) && words.length === 2) return `${every} month on the ${second}`
-  if (second === 'last' && third === 'day' && words.length === 3) {
-    return `${every} month on the last`
-  }
-  if (second === 'last' && DAY_EN.test(third) && words.length === 3) {
-    return `${every} month on the last ${third}`
-  }
-  if (second === 'other' && DAY_EN.test(third)) return `${every} 2 weeks on ${rest}`
   return words.join(' ')
 }
-function englishRule(words: readonly Word[], at: number, g: Grammar): Repeat | null {
+function ruleAt(words: readonly Word[], at: number, g: Grammar): Repeat | null {
   const key = bare(words[at])
-  const whole = g.rules.get(key)
-  if (whole) {
-    const rule = parseRule(whole)
-    return rule ? { end: at + 1, rule } : null
-  }
-  if (!g.every.has(key) && !g.everyDone.has(key)) return null
-  const most = Math.min(words.length - at, MOST_WORDS)
-  for (let count = most; count >= 2 || (count === 1 && g.everyDone.has(key)); count--) {
-    const said = words.slice(at, at + count).map((word) => bare(word))
-    if (said[0] === 'each') said[0] = 'every'
-    if (g.other.has(said[1] ?? '')) said[1] = 'other'
-    const nth = g.ordinals.get(said[1] ?? '')
-    if (nth !== undefined) said[1] = ordinal(nth)
-    const rule = parseRule(pluginWords(said))
+  const whole = parseRule(g.rules.get(key) ?? '')
+  if (whole) return { end: at + 1, rule: whole }
+  const done = g.everyDone.has(key)
+  if (!done && !g.every.has(key)) return null
+  const all = words.slice(at, at + MOST_WORDS).map((word) => (g.lang === 'de' ? inEnglish(word, g) : bare(word)))
+  all[0] = done ? 'every!' : 'every'
+  const nth = g.ordinals.get(bare(words[at + 1]))
+  if (nth !== undefined) all[1] = ordinal(nth)
+  if (g.other.has(bare(words[at + 1]))) all[1] = 'other'
+  for (let count = all.length; count > 1; count--) {
+    const said = all.slice(0, count)
+    if (said.at(-1) === 'and') continue
+    if (count === 2 && ORDINAL.test(said[1] ?? '') && g.months.has(bare(words[at + 2]))) return null
+    const rule = parseRule(ruleWords(said))
     if (rule) return { end: at + count, rule }
   }
   return null
 }
-const emptyRule = (): Rule => ({
-  every: 1,
-  unit: 'day',
-  weekdays: [],
-  monthDays: [],
-  months: [],
-  whenDone: false,
-})
-function daysFrom(words: readonly Word[], at: number, g: Grammar): { end: number; days: number[] } {
-  const days: number[] = []
-  let index = at
-  while (index < words.length) {
-    const day = g.weekdays.get(bare(words[index]))
-    if (day === undefined) break
-    days.push(day)
-    index++
-    if (bare(words[index]) === 'und' && g.weekdays.has(bare(words[index + 1]))) index++
-  }
-  return { end: index, days }
-}
-function germanRule(words: readonly Word[], at: number, g: Grammar): Repeat | null {
-  const key = bare(words[at])
-  const whole = g.rules.get(key)
-  if (whole) {
-    const rule = parseRule(whole)
-    return rule ? { end: at + 1, rule } : null
-  }
-  const done = g.everyDone.has(words[at]?.key ?? '')
-  if (!g.every.has(key) && !done) return null
-  const rule = { ...emptyRule(), whenDone: done }
-  let index = at + 1
-  const word = () => bare(words[index])
-  const written = g.ordinal.exec(words[index]?.key ?? '')?.[1]
-  const nth = written === undefined ? g.ordinals.get(word()) : Number(written)
-  const counted = g.numbers.get(word())
-  const unitNext = g.units.get(bare(words[index + 1]))
-  if (/^\d{1,3}$/.test(words[index]?.key ?? '')) {
-    rule.every = Number(word())
-    index++
-  } else if (g.other.has(word())) {
-    rule.every = 2
-    index++
-  } else if ((counted ?? nth) !== undefined && unitNext) {
-    rule.every = counted ?? nth ?? 1
-    index++
-  }
-  const last = g.last.has(word())
-  if ((nth !== undefined || last) && rule.every === 1) {
-    index++
-    const day = g.weekdays.get(word())
-    const month = g.months.get(word())
-    const count = last ? -1 : (nth ?? 1)
-    rule.unit = 'month'
-    if (day !== undefined) {
-      rule.weekdays = [{ day, nth: count }]
-      index++
-    } else if (last && g.units.get(word()) === 'day') {
-      rule.monthDays = [-1]
-      index++
-    } else if (!last && month !== undefined) {
-      if (count > daysInMonth(2024, month)) return null
-      rule.unit = 'year'
-      rule.months = [month]
-      rule.monthDays = [count]
-      index++
-    } else if (!last) {
-      rule.monthDays = [count]
-    } else {
-      return null
-    }
-    return { end: index, rule }
-  }
-  const unit = g.units.get(word())
-  if (g.workdays.has(word())) {
-    rule.unit = 'week'
-    rule.weekdays = [1, 2, 3, 4, 5].map((day) => ({ day }))
-    index++
-  } else if (g.weekends.has(word())) {
-    rule.unit = 'week'
-    rule.weekdays = [6, 0].map((day) => ({ day }))
-    index++
-  } else if (unit) {
-    rule.unit = unit
-    index++
-  } else {
-    const named = daysFrom(words, index, g)
-    if (!named.days.length) return null
-    rule.unit = 'week'
-    rule.weekdays = named.days.map((day) => ({ day }))
-    index = named.end
-  }
-  return { end: index, rule }
-}
 export function repeatAt(words: readonly Word[], at: number, g: Grammar, clock: Clock): Repeat | null {
   const part = g.every.has(bare(words[at])) ? g.partsOfDay.get(bare(words[at + 1])) : undefined
-  if (part) {
-    const later = timeInPart(words, at + 2, g, part)
-    return { end: later?.end ?? at + 2, rule: emptyRule(), time: later?.time ?? part }
-  }
-  const read = g.lang === 'de' ? germanRule(words, at, g) : englishRule(words, at, g)
+  if (part) return { end: at + 2, rule: everyDay(), time: part, ...timeInPart(words, at + 2, g, part) }
+  const read = ruleAt(words, at, g)
   if (!read) return null
-  const rule = { ...read.rule }
+  const { rule } = read
   let end = read.end + (rule.unit === 'month' ? longestAt(words, read.end, g.ofTheMonth) : 0)
   let first: string | undefined
-  let time: string | undefined
-  const partSaid = g.partsOfDay.get(bare(words[end]))
-  if (partSaid) {
-    const later = timeInPart(words, end + 1, g, partSaid)
-    time = later?.time ?? partSaid
-    end = later?.end ?? end + 1
-  }
+  let time = g.partsOfDay.get(bare(words[end]))
+  if (time) ({ end, time } = timeInPart(words, end + 1, g, time) ?? { end: end + 1, time })
   const boundAt = (from: number) => {
     const key = bare(words[from])
     const isStart = g.starting.has(key)
@@ -183,5 +87,5 @@ export function repeatAt(words: readonly Word[], at: number, g: Grammar, clock: 
     else rule.until = bound.day
     end = bound.end
   }
-  return { end, rule, ...(first ? { first } : {}), ...(time ? { time } : {}) }
+  return { end, rule, ...(first && { first }), ...(time && { time }) }
 }
