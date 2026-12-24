@@ -53,7 +53,7 @@ def todos_are_added_ticked_opened_and_deleted(browser: Any) -> None:
     add(page, "Buy milk")
     add(page, "Call the dentist tomorrow")
     row(page, "Buy milk").wait_for()
-    check(row(page, "Call the dentist").count() == 0, "Today shows a todo that starts tomorrow")
+    row(page, "Call the dentist").wait_for(state="detached")
     fits(DRIVE, page, "the list")
     view(page, "upcoming")
     row(page, "Call the dentist").wait_for()
