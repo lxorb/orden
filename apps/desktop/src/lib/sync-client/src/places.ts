@@ -370,6 +370,9 @@ export class SpaceState {
     const about = ({ record }: Outboxed) => id === undefined || (record.t === 'op' && record.op.id === id)
     return this.waiting.filter(about).flatMap(opIn)
   }
+  makes(id: string, unsent = false): boolean {
+    return this.ops(id).some(({ op, sent }) => madeBy(op) && !(unsent && sent))
+  }
   unqueue(ones: Iterable<Outboxed>): void {
     const done = new Set(ones)
     this.outbox = this.waiting.filter((one) => !done.has(one))

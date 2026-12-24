@@ -2,7 +2,7 @@ import { applyOp, type Op } from '@orden/sync-core'
 import { holderOf } from '@orden/markdown/pages'
 import { judgeRoot } from '../../platform/src/api'
 import { Core } from './core'
-import { kindOfName, made, type Ready } from './create'
+import { freshId, kindOfName, made, type Ready } from './create'
 import { holdsDocument, unixLines } from './kinds'
 import { madeAnew, readiedAnew, refused, settleDisk, type Passed, unfiled, unpassed } from './pass'
 import type { SpaceState } from './places'
@@ -17,15 +17,7 @@ const PREFIX = 'local-'
 export function isLocal(spaceId: string): boolean {
   return spaceId.startsWith(PREFIX)
 }
-export function localSpaceId(random: () => number): string {
-  let out = PREFIX
-  for (let part = 0; part < 4; part += 1) {
-    out += Math.floor(random() * 0x100000000)
-      .toString(16)
-      .padStart(8, '0')
-  }
-  return out
-}
+export const localSpaceId = (random: () => number) => PREFIX + freshId(random)
 const ROUNDS = 4
 export async function localFirst(
   core: Core,

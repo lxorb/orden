@@ -5,7 +5,6 @@ import { shownName } from '../../platform/src/api'
 import { project, readFine, readOnlyMoved, readRefused, saidUnsynced, trouble } from './project'
 import { holdsDocument, shapeOf, unixLines } from './kinds'
 import { opIn, type Queued, type SpaceState } from './places'
-import { madeBy } from './records'
 import type { RootDisk } from './root-disk'
 import type { EntryRow } from './store'
 import { Over, type Turn } from './turn'
@@ -129,7 +128,7 @@ export function going(space: SpaceState, making: Making): Queued[] {
   return space.ops().filter((one) => one.sent === true || !(making.held.has(one.op.id) || waitsForRight(space, one)))
 }
 export function waitsForRight(space: SpaceState, { op, sent }: Queued): boolean {
-  return space.row.role === 'read' && !sent && waitingCreate(space, op.id)
+  return space.row.role === 'read' && !sent && space.makes(op.id)
 }
 export function nextOps(space: SpaceState, making: Making): Queued[] {
   const batch: Queued[] = []
@@ -270,7 +269,7 @@ export async function settleFiles(turn: Turn, room: Room): Promise<void> {
     const heardGone = entry.deleted && entry.local_path !== '' && core.touched.has(entry.id)
     if (entry.deleted && !heardGone) continue
     if (core.isHeld(entry.id) || (!heardGone && !space.isLive(entry.id))) continue
-    if (waitingCreate(space, entry.id)) continue
+    if (space.makes(entry.id)) continue
     const path = space.belongsAt(entry)
     if (!path) continue
     const changedThere = entry.file_key !== null && entry.file_key !== entry.written_hash
@@ -440,9 +439,8 @@ function taken(core: Core, entry: EntryRow, hash: string, stored: boolean | 'ful
   return false
 }
 export function waitsForBytes(core: Core, space: SpaceState, { op, sent }: Queued): boolean {
-  return !sent && core.refusedBytes.has(op.id) && waitingCreate(space, op.id)
+  return !sent && core.refusedBytes.has(op.id) && space.makes(op.id)
 }
-const waitingCreate = (space: SpaceState, id: string) => space.ops(id).some(({ op }) => madeBy(op))
 export async function claimed(
   core: Core,
   space: SpaceState,
