@@ -1,6 +1,6 @@
 import { assetType, fromBase64, normalise, parent, toBase64 } from '../../../platform/src/api'
 import type { PlaneMarks } from '@orden/scan/canvas'
-import { type FileRow, type Held, KEEP, readsAsText, type Row, type Rows, type Trashed } from '../web/store'
+import { type FileRow, type Held, KEEP, readsAsText, type Row, type Rows, stillAs, type Trashed } from '../web/store'
 import type { Check, InternalEntry, InternalFolder, InternalTrashed } from './folder'
 
 export function internalRows(folder: InternalFolder, root: string): Rows {
@@ -29,13 +29,8 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
   const bytesOf = (held: Held) => ('content' in held ? held.content : fromBase64(held.data))
   const holding =
     (path: string, seen: Held): Check =>
-    async (there) => {
-      const row = there && (await rowOf(path, there))
-      if (!row) return false
-      return 'content' in seen
-        ? 'content' in row && row.content === seen.content
-        : 'data' in row && row.data === seen.data
-    }
+    async (there) =>
+      stillAs(there ? await rowOf(path, there) : undefined, seen)
   const free =
     (path: string, folders: boolean): Check =>
     (there) => {
