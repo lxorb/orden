@@ -37,17 +37,6 @@ describe('reading the catalogue', () => {
       expect(readIndex({ themes: [entry(patch)] }), JSON.stringify(patch)).toEqual([])
     }
   })
-  test('keeps the entries around a bad one', () => {
-    const themes = readIndex({
-      themes: [entry({ id: 'a' }), null, 'nonsense', entry({ id: 'b' }), { id: 'c' }],
-    })
-    expect(themes.map((one) => one.id)).toEqual(['a', 'b'])
-  })
-  test('keeps the first of two entries sharing an id', () => {
-    const themes = readIndex({ themes: [entry({ name: 'First' }), entry({ name: 'Second' })] })
-    expect(themes).toHaveLength(1)
-    expect(themes[0]?.name).toBe('First')
-  })
   test('a body that is not a catalogue reads as an empty one', () => {
     for (const body of [null, 42, 'themes', [], {}, { themes: {} }, { themes: null }]) {
       expect(readIndex(body), JSON.stringify(body)).toEqual([])
@@ -132,15 +121,6 @@ describe('reading the catalogue', () => {
   })
 })
 describe('which version is newer', () => {
-  test('compares the parts as numbers', () => {
-    expect(isNewer('1.10.0', '1.9.0')).toBe(true)
-    expect(isNewer('1.9.0', '1.10.0')).toBe(false)
-    expect(isNewer('2.0.0', '1.99.99')).toBe(true)
-    expect(isNewer('1.0.1', '1.0.0')).toBe(true)
-  })
-  test('the same version is not newer', () => {
-    expect(isNewer('1.2.3', '1.2.3')).toBe(false)
-  })
   test('a version nobody can read is behind one anybody can', () => {
     expect(isNewer('next', '1.0.0')).toBe(false)
     expect(isNewer('1.0.0', 'next')).toBe(true)

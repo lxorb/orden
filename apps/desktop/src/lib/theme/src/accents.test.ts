@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { accentColour, ACCENTS, inkOn, nearestAccent, ownColour } from './accents'
-import { AA, ratio, type Rgb, rgbOf } from './legibility'
+import { AA, ratio, rgbOf } from './legibility'
 
-const contrastOf = (one: string, other: string) => ratio(rgbOf(one) as Rgb, rgbOf(other) as Rgb)
+const contrastOf = (one: string, other: string) => ratio(rgbOf(one)!, rgbOf(other)!)
 
 describe('the ink on a face of an accent (#2286)', () => {
   test('reads at 4.5 to 1 on every accent, dark and light', () => {

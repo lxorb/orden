@@ -1,8 +1,7 @@
 import { providePort } from '@orden/contracts'
 import { describe, expect, test } from 'vitest'
 import {
-  builtIns,
-  chosenFirst,
+  BUILT_INS,
   chrome,
   isBuiltIn,
   paintsOver,
@@ -12,10 +11,12 @@ import {
   type ThemeSetting,
   valueOf,
 } from '../src/api'
+import { settingOf } from '../src/declared'
+import { declares, paintOf } from '../src/settings'
 
 describe('the module stands on its own', () => {
   test('loads with no port bound: the five built-in themes are listed and the store answers', () => {
-    expect(builtIns().map((one) => one.id)).toEqual(['default', 'contrast', 'graphite', 'glass', 'wallpaper'])
+    expect(BUILT_INS.map((one) => one.id)).toEqual(['default', 'contrast', 'graphite', 'glass', 'wallpaper'])
     expect(isBuiltIn('glass')).toBe(true)
     expect(isBuiltIn('rose')).toBe(false)
     expect(theme.offers('system')).toBe(true)
@@ -23,7 +24,7 @@ describe('the module stands on its own', () => {
     expect(chrome.barOf('tab-1')).toBeUndefined()
   })
   test('a door into the lazy half rejects instead of throwing while no port is bound', async () => {
-    const wallpaper = builtIns().find((one) => one.id === 'wallpaper')
+    const wallpaper = BUILT_INS.find((one) => one.id === 'wallpaper')
     expect(wallpaper?.load).toBeDefined()
     await expect(wallpaper?.load?.()).rejects.toThrow(/theme\.looks/)
   })
@@ -49,8 +50,8 @@ describe('the module stands on its own', () => {
       landed: () => Promise.resolve(),
     })
     try {
-      const glass = builtIns().find((one) => one.id === 'glass')
-      const wallpaper = builtIns().find((one) => one.id === 'wallpaper')
+      const glass = BUILT_INS.find((one) => one.id === 'glass')
+      const wallpaper = BUILT_INS.find((one) => one.id === 'wallpaper')
       expect((await glass?.own?.())?.()).toEqual([dial])
       expect(await wallpaper?.load?.()).toBe(':root { --wallpaper: 1 }')
     } finally {
@@ -58,53 +59,120 @@ describe('the module stands on its own', () => {
     }
   })
 })
-describe('a theme sheet', () => {
-  test('puts the chosen font first in every stack it declares', () => {
-    expect(chosenFirst('--font-ui: Inter;')).toBe('--font-ui: var(--font-ui-chosen,) Inter;')
-    expect(chosenFirst('code { font-family: Menlo }')).toBe('code { font-family: var(--font-mono-chosen,) Menlo }')
-    expect(chosenFirst('--font-ui: var(--font-system);')).toBe('--font-ui: var(--font-system);')
+describe('the stamp an installed theme carries', () => {
+  const SHEET = `[data-theme='dark'] { --bg: #000; }`
+  const stamp = { id: 'warm-paper', name: 'Warm Paper', author: 'Orden', version: '1.2.0' }
+  test('goes on the front and comes back off', () => {
+    const file = stamped(stamp, SHEET)
+    expect(file.startsWith('/*!')).toBe(true)
+    expect(stampOf(file)).toEqual(stamp)
   })
-  test('a stamp survives a round trip and a forged one is refused', () => {
-    const stamp = { id: 'rose', name: 'Rose', author: 'Orden', version: '1.2.3' }
-    const css = stamped(stamp, ':root { --bg: #fff }')
-    expect(stampOf(css)).toEqual(stamp)
-    expect(stampOf(':root {}')).toBeNull()
-    expect(stampOf('/*! orden-theme {"id": 1} */')).toBeNull()
-    expect(stamped({ ...stamp, name: 'Ro*/se' }, '').includes('*/se')).toBe(false)
+  test('survives a name with a quote in it', () => {
+    const odd = { ...stamp, name: `Emil's paper` }
+    expect(stampOf(stamped(odd, ''))).toEqual(odd)
+  })
+  test('cannot be made to close its own comment', () => {
+    const evil = {
+      id: 'a',
+      name: 'A */ html { opacity: 0.02 } /*',
+      author: 'B',
+      version: '1.0.0 */ .rail { display: none } /*',
+    }
+    const file = stamped(evil, SHEET)
+    const line = file.slice(0, file.indexOf('\n'))
+    expect(line.split('*/')).toHaveLength(2)
+    expect(line.endsWith('*/')).toBe(true)
+    expect(stampOf(file)?.id).toBe('a')
+    expect(stampOf(file)?.version).toBe('1.0.0  .rail { display: none } ')
+  })
+  test('is absent from a theme somebody wrote by hand', () => {
+    expect(stampOf(SHEET)).toBeNull()
+    expect(stampOf('/* just a comment */')).toBeNull()
+    expect(stampOf('/*! orden-theme {not json} */')).toBeNull()
+    expect(stampOf('/*! orden-theme {"id":"a"} */')).toBeNull()
+  })
+  test('is only read from the front of the file', () => {
+    expect(stampOf(`${SHEET}\n${stamped(stamp, '')}`)).toBeNull()
   })
 })
-describe('a theme setting', () => {
-  const size: ThemeSetting = {
-    id: 'size',
-    label: 'Size',
-    hint: '',
-    kind: 'range',
-    min: 10,
-    max: 20,
-    step: 1,
-    unit: 'px',
-    initial: 14,
-    paint: (value) => ({ '--size': `${String(value)}px` }),
-  }
-  const tone: ThemeSetting = {
-    id: 'tone',
-    label: 'Tone',
-    hint: '',
-    kind: 'choice',
-    options: [{ value: 'warm', label: 'Warm' }],
-    initial: 'warm',
-    paint: () => ({ '--tone': 'warm' }),
-  }
-  test('a held value is kept inside its range or options, anything else is the initial', () => {
-    expect(valueOf(size, 12)).toBe(12)
-    expect(valueOf(size, 99)).toBe(20)
-    expect(valueOf(size, 'big')).toBe(14)
-    expect(valueOf(tone, 'warm')).toBe('warm')
-    expect(valueOf(tone, 'cold')).toBe('warm')
+describe('whether the grammar is wanted at all', () => {
+  test('is no for the app’s own tokens and a theme that only states colours, yes for a dial', () => {
+    expect(declares('')).toBe(false)
+    expect(declares(':root { --bg: #000; --orden-tint: 82%; }')).toBe(false)
+    expect(declares(':root { --orden-setting-blur: range "Blur" 0 40 20 px; }')).toBe(true)
   })
-  test('a sheet that writes the token itself paints over the setting', () => {
-    expect(paintsOver(':root { --size: 12px }', size)).toBe(true)
-    expect(paintsOver(':root { --size: inherit }', size)).toBe(false)
-    expect(paintsOver(':root { --tone: warm }', size)).toBe(false)
+})
+describe('what a value is worth', () => {
+  const blur = settingOf('blur', 'range "Blur" 0 40 18 px')!
+  const depth = settingOf('depth', 'choice "Depth" "Flat" flat "Deep" deep')!
+  const paper = settingOf('paper', 'switch "Paper" on')!
+  test('nothing stored at all is what the theme said it starts as', () => {
+    expect(valueOf(blur, undefined)).toBe(18)
+    expect(valueOf(depth, undefined)).toBe('flat')
+    expect(valueOf(paper, undefined)).toBe(true)
+  })
+  test('a range is clamped, and a choice gone or a value of the wrong shape falls back', () => {
+    expect(valueOf(blur, 400)).toBe(40)
+    expect(valueOf(blur, -12)).toBe(0)
+    expect(valueOf(depth, 'cavernous')).toBe('flat')
+    expect(valueOf(blur, 'thick')).toBe(18)
+    expect(valueOf(paper, 'yes')).toBe(true)
+    expect(valueOf(depth, 3)).toBe('flat')
+    expect(valueOf(blur, Number.NaN)).toBe(18)
+  })
+  test('a colour row holds two of the reader’s own where it says it can, and only those', () => {
+    const swatches = [{ value: 'dawn', name: 'Dawn', dark: '#000000', light: '#ffffff' }]
+    const plain: ThemeSetting = {
+      id: 'colour',
+      label: 'Colour',
+      hint: '',
+      kind: 'colour',
+      options: swatches,
+      initial: 'dawn',
+      paint: () => ({}),
+    }
+    const paired: ThemeSetting = {
+      ...plain,
+      pair: {
+        accepts: (held) => /^#[0-9a-f]{6} #[0-9a-f]{6}$/.test(held),
+        colours: () => ['#000000', '#ffffff'],
+        of: (first, second) => `${first} ${second}`,
+      },
+    }
+    expect(valueOf(plain, '#aabbcc #112233')).toBe('dawn')
+    expect(valueOf(paired, '#aabbcc #112233')).toBe('#aabbcc #112233')
+    expect(valueOf(paired, '#aabbcc')).toBe('dawn')
+  })
+})
+describe('what goes onto the page', () => {
+  const settings = [settingOf('blur', 'range "Blur" 0 40 18 px')!, settingOf('paper', 'switch "Paper" on')!]
+  test('is every setting at once, so there is one thing to put on and take off', () => {
+    expect(paintOf(settings, { blur: 30, paper: false }, 'dark')).toEqual({
+      '--orden-blur': '30px',
+      '--orden-paper': '0',
+    })
+    expect(paintOf(settings, {}, 'dark')).toEqual({ '--orden-blur': '18px', '--orden-paper': '1' })
+  })
+})
+describe('a theme that paints a setting’s tokens itself', () => {
+  const accent: ThemeSetting = {
+    id: 'accent',
+    label: 'Accent',
+    hint: '',
+    shared: true,
+    kind: 'colour',
+    initial: 'violet',
+    options: [{ value: 'violet', name: 'Violet', dark: '#7c6bf5', light: '#5b4be0' }],
+    paint: () => ({ '--accent': '#7c6bf5', '--accent-soft': 'rgb(124 107 245 / 0.15)' }),
+  }
+  test.each([
+    ["[data-theme='dark'] { --accent: #ff0000; }", true],
+    ["[data-theme='dark'] { --bg: #000; }", false],
+    ['.frame[data-theme] { --accent: inherit; }', false],
+    ['.frame { --accent: inherit; --accent-soft: red; }', true],
+    [':root { --accent-soft: rgb(0 0 0 / 0.2); }', true],
+    [':root { --accents-are-nice: 1; }', false],
+  ])('%j paints over it, by stating any one of its colours, not inheriting or a like name: %s', (css, over) => {
+    expect(paintsOver(css, accent)).toBe(over)
   })
 })

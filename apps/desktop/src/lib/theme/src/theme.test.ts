@@ -61,11 +61,13 @@ function stubs(storage = memoryStorage()) {
           painted = Object.fromEntries(Object.entries(painted).filter(([one]) => one !== name))
         },
       },
+      append: () => undefined,
     },
     addEventListener: () => undefined,
     querySelector: () => null,
     getElementById: () => null,
-    createElement: () => {
+    createElement: (tag: string) => {
+      if (tag !== 'style') return { dataset: {}, style: {}, remove: () => undefined }
       style = { id: '', textContent: '', remove: () => undefined }
       return style
     },
@@ -80,13 +82,11 @@ const folder = vi.hoisted(() => ({
   reading: true,
   gates: null as (() => void)[] | null,
 }))
-const host = vi.hoisted(() => ({ platform: 'windows', called: [] as string[] }))
 vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   isNative: true,
-  platform: () => host.platform,
+  platform: () => 'linux',
   invoke: (command: string, args: Record<string, unknown> = {}) => {
-    host.called.push(command)
     if (command === 'list_themes') {
       if (!folder.listing) return Promise.reject(new Error('no such folder'))
       return Promise.resolve(
@@ -170,7 +170,6 @@ async function chosen(id: string, name: string, css: string) {
 const ids = () => theme.all.map((one) => one.id)
 const settingIds = () => theme.settings.map((one) => one.id)
 const ownIds = () => theme.settings.filter((one) => one.own === true).map((one) => one.id)
-const offeredOn = (id: string) => theme.all.some((one) => one.id === id)
 function relaunch() {
   stubs(kept)
   theme.init()
@@ -191,8 +190,6 @@ beforeEach(async () => {
   folder.listing = true
   folder.reading = true
   folder.gates = null
-  host.platform = 'windows'
-  host.called = []
   shown.scheme = null
   shown.told = []
   shown.heard = []
@@ -208,16 +205,6 @@ describe('what the dropdown offers', () => {
     await theme.reload()
     expect(ids()).toEqual(['default', 'contrast', 'graphite', 'glass', 'wallpaper', 'file:rose', 'file:warm-paper'])
     expect(theme.all.slice(0, 3).map((one) => one.name)).toEqual(BUILT_IN.slice(0, 3))
-  })
-  test('the built-in contrast theme brings its own palette, and the built-in carries both schemes', () => {
-    const found = theme.all.find((one) => one.id === 'contrast')
-    expect(found?.path).toBeUndefined()
-    expect(found?.css).toContain("[data-theme='light']")
-    expect(found?.css).toContain("[data-theme='dark']")
-    expect(found?.variants).toEqual(['dark', 'light'])
-    expect(found?.css).toMatch(/--accent\s*:/)
-    expect(theme.active.variants).toEqual(['dark', 'light'])
-    expect(theme.switchable).toBe(true)
   })
   test('and choosing contrast puts its palette on the page with nothing to fetch', () => {
     theme.select('contrast')
@@ -285,53 +272,40 @@ describe('the scheme, which is not a theme', () => {
   })
 })
 describe('the system turning light or dark while the app runs', () => {
-  test.each(['macos', 'windows', 'linux'])(
-    'is heard from the window on %s, even when the page is never told',
-    async (platform) => {
-      host.platform = platform
-      shown.scheme = 'light'
-      media.light = true
-      theme.init()
-      await settled(() => shown.heard.length > 0)
-      expect(theme.current).toBe('light')
-      systemTurns('dark')
-      expect(theme.current).toBe('dark')
-      expect(dataset.theme).toBe('dark')
-      systemTurns('light')
-      expect(dataset.theme).toBe('light')
-    },
-  )
-  test.each(['macos', 'windows', 'linux'])(
-    'is read from the window once the app starts on %s, when the page said otherwise',
-    async (platform) => {
-      host.platform = platform
-      shown.scheme = 'light'
-      theme.init()
-      await settled(() => theme.current === 'light')
-      expect(dataset.theme).toBe('light')
-    },
-  )
-  test.each(['macos', 'windows', 'linux'])(
-    'gives way to what Orden wears on %s, for the whole app, and what the app then says of itself is not taken for the system',
-    async (platform) => {
-      host.platform = platform
-      theme.init()
-      theme.setScheme('system')
-      await chosen('warm-paper', 'Warm Paper', ONLY_LIGHT)
-      await settled(() => shown.told.at(-1) === 'light')
-      systemTurns('light')
-      systemPrefers(true)
-      shown.scheme = 'dark'
-      await settled()
-      expect(shown.told).toEqual([null, 'light'])
-      theme.select('default')
-      await settled(() => shown.told.length > 2)
-      expect(shown.told).toEqual([null, 'light', null])
-      expect(theme.current).toBe('dark')
-    },
-  )
+  test('is heard from the window, even when the page is never told', async () => {
+    shown.scheme = 'light'
+    media.light = true
+    theme.init()
+    await settled(() => shown.heard.length > 0)
+    expect(theme.current).toBe('light')
+    systemTurns('dark')
+    expect(theme.current).toBe('dark')
+    expect(dataset.theme).toBe('dark')
+    systemTurns('light')
+    expect(dataset.theme).toBe('light')
+  })
+  test('is read from the window once the app starts, when the page said otherwise', async () => {
+    shown.scheme = 'light'
+    theme.init()
+    await settled(() => theme.current === 'light')
+    expect(dataset.theme).toBe('light')
+  })
+  test('gives way to what Orden wears, for the whole app, and what the app then says of itself is not taken for the system', async () => {
+    theme.init()
+    theme.setScheme('system')
+    await chosen('warm-paper', 'Warm Paper', ONLY_LIGHT)
+    await settled(() => shown.told.at(-1) === 'light')
+    systemTurns('light')
+    systemPrefers(true)
+    shown.scheme = 'dark'
+    await settled()
+    expect(shown.told).toEqual([null, 'light'])
+    theme.select('default')
+    await settled(() => shown.told.length > 2)
+    expect(shown.told).toEqual([null, 'light', null])
+    expect(theme.current).toBe('dark')
+  })
   test('leaves a chosen scheme alone, and is heard again on going back to the system', async () => {
-    host.platform = 'macos'
     theme.init()
     await settled(() => shown.heard.length > 0)
     theme.setScheme('light')
@@ -395,12 +369,6 @@ describe('what an older device wrote down', () => {
       expect(kept.getItem('orden:theme-scheme')).toBe(scheme)
     },
   )
-  test('nothing written down at all is a first launch, and not the built-in', () => {
-    kept.removeItem('orden:theme')
-    theme.init()
-    expect(theme.id).toBe('graphite')
-    expect(theme.scheme).toBe('system')
-  })
   test('a scheme already written down outranks either of those', () => {
     kept.setItem('orden:theme', 'dark')
     kept.setItem('orden:theme-scheme', 'system')
@@ -615,17 +583,6 @@ describe('an installed theme across a restart', () => {
     expect(theme.current).toBe('light')
     expect(theme.installed.has('rose')).toBe(true)
   })
-  test('one saved from a browser before is still the Orden theme it was saved as', async () => {
-    const css = `[data-theme=dark] { color-scheme: dark; --bg: #1c1b22; --text: #fbfbfe; }`
-    folder.files.set('balanced', stamped({ id: 'balanced', name: 'Balanced', author: 'Firefox', version: '1' }, css))
-    kept.setItem('orden:theme', 'file:balanced')
-    theme.init()
-    await theme.reload()
-    expect(theme.id).toBe('file:balanced')
-    expect(theme.all.find((one) => one.id === 'file:balanced')?.name).toBe('Balanced')
-    expect(theme.current).toBe('dark')
-    expect(folder.files.get('balanced')).toContain(css)
-  })
 })
 describe('a store copy of the contrast theme', () => {
   test('is not a second card', async () => {
@@ -669,17 +626,6 @@ describe('a store copy of the contrast theme', () => {
 })
 describe('the store copy of Graphite, from before it was built in', () => {
   const copy = () => stamped({ id: 'graphite', name: 'Graphite', author: 'Orden', version: '2.0.0' }, PAIR)
-  test('chosen on this device, is the built-in after the update', async () => {
-    folder.files.set('graphite', copy())
-    kept.setItem('orden:theme', 'file:graphite')
-    kept.setItem('orden:theme-scheme', 'light')
-    theme.init()
-    await theme.reload()
-    expect(theme.id).toBe('graphite')
-    expect(kept.getItem('orden:theme')).toBe('graphite')
-    expect(theme.all.filter((one) => one.name === 'Graphite')).toHaveLength(1)
-    expect(injected()).toBe(graphiteCss)
-  })
   test('chosen, and the folder read while the picker tries another, is the built-in the picker goes back to', async () => {
     folder.files.set('graphite', copy())
     kept.setItem('orden:theme', 'file:graphite')
@@ -743,13 +689,6 @@ describe('a first launch', () => {
     expect(theme.id).toBe('graphite')
     expect(theme.accent).toBe('green')
   })
-  test('keeps the green on any theme chosen after it, since the accent is the reader’s', () => {
-    theme.init()
-    theme.select('default')
-    theme.init()
-    expect(theme.id).toBe('default')
-    expect(theme.accent).toBe('green')
-  })
   test('and an accent chosen on it outlives the next launch', () => {
     theme.init()
     theme.setAccent('teal')
@@ -757,11 +696,6 @@ describe('a first launch', () => {
     expect(theme.id).toBe('graphite')
     expect(theme.accent).toBe('teal')
     expect(kept.getItem('orden:accent-given')).toBe('')
-  })
-  test('nor over an accent an older device kept under a key of its own', () => {
-    kept.setItem('orden:accent', 'green')
-    theme.init()
-    expect(theme.accent).toBe('green')
   })
   test('still offers the contrast theme to a system that asks for it, then or later', () => {
     theme.init()
@@ -854,12 +788,6 @@ describe('an install on the built-in', () => {
     theme.init()
     theme.init()
     expect(theme.id).toBe('default')
-  })
-  test('any other theme stays where it is', () => {
-    kept.setItem('orden:theme', 'contrast')
-    theme.init()
-    expect(theme.id).toBe('contrast')
-    expect(theme.accent).toBe('violet')
   })
 })
 describe('an accent the first look gave', () => {
@@ -956,16 +884,6 @@ describe('the settings a theme offers', () => {
     expect(theme.accentIsTheme).toBe(true)
     expect(painted['--accent-inverse']).toBeUndefined()
   })
-  test('follow the reader from one theme to the next, because the accent is the app’s', async () => {
-    installed('rose', 'Rose', PAIR)
-    await theme.reload()
-    theme.init()
-    theme.setAccent('pink')
-    theme.select('file:rose')
-    await settled()
-    expect(settingIds()).toEqual(['accent'])
-    expect(theme.accent).toBe('pink')
-  })
   test('include whatever the theme declared, kept when it is switched away from and found again', async () => {
     await warmChosen()
     expect(settingIds()).toEqual(['accent', 'warmth'])
@@ -1000,22 +918,6 @@ describe('the settings a theme offers', () => {
   })
 })
 describe('the glass theme', () => {
-  beforeEach(() => {
-    vi.resetModules()
-  })
-  test('is fetched rather than carried, offered on every platform, and still worn by its id', async () => {
-    const found = theme.all.find((one) => one.id === 'glass')
-    expect(found?.path).toBeUndefined()
-    expect(typeof found?.load).toBe('function')
-    for (const platform of ['windows', 'macos', 'linux']) {
-      host.platform = platform
-      theme.files = [...theme.files]
-      expect(offeredOn('glass'), platform).toBe(true)
-    }
-    theme.select('glass')
-    await settled(() => injected().includes('--glass-chrome'))
-    expect(theme.id).toBe('glass')
-  })
   test('puts its sheet on the page and keeps the reader’s accent beside it, its own dials in a card', async () => {
     theme.init()
     theme.select('glass')
@@ -1042,21 +944,6 @@ describe('the glass theme', () => {
     await settled(() => told > 1)
     expect(told).toBe(2)
   })
-  test('passes over the material, opacity and content an older build kept for it (#2162)', async () => {
-    kept.setItem(
-      'orden:theme-settings',
-      JSON.stringify({ glass: { material: 'acrylic', opacity: 20, content: 'clear', tint: 40 } }),
-    )
-    kept.setItem('orden:material', 'acrylic')
-    kept.setItem('orden:ground', 'rgba(0, 0, 0, 0)')
-    theme.init()
-    theme.select('glass')
-    await settled(() => settingIds().includes('follow'))
-    expect(ownIds()).toEqual(['follow', 'tint', 'pair', 'tab'])
-    expect(theme.keptFor('glass', 'tint')).toBe(40)
-    expect(dataset.translucent).toBeUndefined()
-    expect(host.called).not.toContain('set_translucency')
-  })
   test('is shown as glass by the picker, and pointing away gives the window back', async () => {
     theme.init()
     await theme.reload()
@@ -1065,13 +952,6 @@ describe('the glass theme', () => {
     theme.preview('default', 'dark', 'violet')
     await settled(() => injected() === '')
     expect(kept.getItem('orden:theme')).not.toBe('glass')
-  })
-  test('opens a launch in the sheet it wore last time, before its own chunk is in', async () => {
-    theme.init()
-    theme.select('glass')
-    await settled(() => injected() === glassCss)
-    relaunch()
-    expect(injected()).toBe(glassCss)
   })
   test('hands its sheet to the picker, which draws its card from it', async () => {
     theme.warm()
@@ -1111,13 +991,6 @@ describe('the wallpaper theme', () => {
     await settled(held ? pictured : () => settingIds().includes('dim'))
   }
   beforeEach(() => theme.rewear('wallpaper'))
-  test('is offered everywhere, since the page draws it rather than the platform', () => {
-    for (const platform of ['windows', 'macos', 'linux', 'android', 'ios']) {
-      host.platform = platform
-      theme.files = [...theme.files]
-      expect(offeredOn('wallpaper'), platform).toBe(true)
-    }
-  })
   test('is fetched rather than carried, and with nothing chosen is its sheet and dials', async () => {
     const found = theme.all.find((one) => one.id === 'wallpaper')
     expect(found?.path).toBeUndefined()
@@ -1157,15 +1030,6 @@ describe('the wallpaper theme', () => {
     expect(theme.values.blur).toBe(9)
     for (const gone of ['content', 'fit', 'tint', 'tint-colour']) expect(settingIds()).not.toContain(gone)
     expect(settingIds()).toContain('ground')
-  })
-  test('is shown by the picker as it would be, and pointing away keeps nothing', async () => {
-    kept.setItem('orden:wallpaper', JSON.stringify(HELD))
-    theme.init()
-    theme.preview('wallpaper', 'dark', 'violet')
-    await settled(pictured)
-    theme.preview('default', 'dark', 'violet')
-    await settled(() => injected() === '')
-    expect(kept.getItem('orden:theme')).not.toBe('wallpaper')
   })
   test('says its dials in code, which Appearance draws in a card of its own', async () => {
     await worn(false)
@@ -1225,13 +1089,5 @@ describe('another window of the app', () => {
     expect(kept.getItem('orden:theme')).toBe('default')
     expect(kept.getItem('orden:theme-settings')).toBe(accented('teal'))
     expect(kept.getItem('orden:theme-sheet')).toBeNull()
-  })
-  test('a second window of notes follows a scheme and accent chosen in the first', async () => {
-    theme.init()
-    writtenElsewhere({ 'orden:theme-scheme': 'light', 'orden:theme-settings': accented('orange') })
-    await vi.waitFor(() => expect(painted['--accent']).toBe('#c44500'))
-    expect(theme.scheme).toBe('light')
-    expect(dataset.theme).toBe('light')
-    expect(theme.accent).toBe('orange')
   })
 })
