@@ -459,6 +459,11 @@ describe('as many people as one space holds', () => {
     const { json } = await invited(STRANGER, 'write')
     expect(json.members.find((one) => one.email === STRANGER)?.role).toBe('write')
   })
+  test('an invitation asked for again before the next mail may go out keeps the link that was mailed', async () => {
+    const link = await inviteLink(WRITER, 'write')
+    expect((await invited(WRITER, 'read')).status).toBe(200)
+    expect((await seen(link)).json).toMatchObject({ kind: 'invite', role: 'read' })
+  })
   test('an invitation that ran out holds no seat', async () => {
     fillMembers(1)
     await invited(STRANGER, 'read')
