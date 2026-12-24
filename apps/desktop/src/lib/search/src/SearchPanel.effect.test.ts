@@ -1,5 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
+import type { Entry } from '@orden/contracts'
 import type { Hit } from '@orden/scan/search/match'
 import { taskHash } from '@orden/bases'
 
@@ -86,6 +87,50 @@ test('a space that can only be read shows nothing of a replacement begun in anot
   expect(search.replacing).toBe(false)
   expect(ticks('own')).toBe(1)
   search.closeReplace()
+})
+const folder = (path: string, children: Entry[] = []): Entry => ({
+  name: path.split('/').at(-1) ?? '',
+  path,
+  is_dir: true,
+  modified: 0,
+  created: 0,
+  children,
+})
+test('the arrows walk the values offered from either end, and the one reached stays reached when others come', () => {
+  workspace.changeSpaces(() => [{ id: 'own', name: 'Own', root: '/space' }])
+  workspace.activeSpaceId = 'own'
+  workspace.tree = folder('/space', [folder('/space/Bulbs'), folder('/space/Ferns')])
+  const into = panel()
+  const field = into.querySelector<HTMLInputElement>('input.query')
+  if (!field) throw new Error('no field')
+  const press = (key: string) => {
+    field.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }))
+    flushSync()
+  }
+  const type = (words: string) => {
+    field.focus()
+    field.value = words
+    field.setSelectionRange(words.length, words.length)
+    field.dispatchEvent(new Event('input', { bubbles: true }))
+    flushSync()
+  }
+  const lit = () => into.querySelector('[role=option][aria-selected=true]')?.textContent.trim()
+  type('ta')
+  const names = [...into.querySelectorAll('[role=option]')].map((one) => one.textContent.trim())
+  expect(names.length).toBeGreaterThan(1)
+  expect(lit()).toBeUndefined()
+  expect(field.hasAttribute('aria-activedescendant')).toBe(false)
+  press('ArrowUp')
+  expect(lit()).toBe(names.at(-1))
+  type('path:')
+  expect(lit()).toBe('Bulbs/')
+  press('ArrowDown')
+  workspace.tree = folder('/space', [folder('/space/Acorns'), folder('/space/Bulbs'), folder('/space/Ferns')])
+  flushSync()
+  expect(lit()).toBe('Ferns/')
+  press('Enter')
+  expect(search.text).toBe('path:Ferns/')
+  workspace.tree = null
 })
 test.each([
   ['whole' as const, [], ['Nothing found']],
