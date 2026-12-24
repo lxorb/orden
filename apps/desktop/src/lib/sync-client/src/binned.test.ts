@@ -496,6 +496,20 @@ describe('the name of a note is the one a person gave it last (lxorb/orden-issue
     await passes(here, there)
     await shows(account, ['Ideas.md', 'Plan.md', 'Review.md'], here, there)
   })
+  test('a folder with a dot in its name, moved beside one of the same name, takes back no name given elsewhere', async () => {
+    const { account, here, there } = await two()
+    for (const path of ['v1.2', 'Box', 'Box/v1.2']) {
+      await here.disk.mkdir(full(here, path))
+      await here.engine.created(full(here, path), true)
+    }
+    await passes(here, there)
+    await move(there, 'v1.2', 'Release')
+    await there.engine.pass('sim')
+    await move(here, 'v1.2', 'Box/v1.2 2')
+    await passes(here, there)
+    const folders = (await account.view()).entries.flatMap((one) => (one.kind === 'folder' ? [one.name] : []))
+    expect(folders.sort()).toEqual(['Box', 'Release', 'v1.2'])
+  })
   test('a note put back before it ever synced leaves the one made in its place its name', async () => {
     const { account, here, there } = await two()
     await made(here, 'Idea.md', 'first')

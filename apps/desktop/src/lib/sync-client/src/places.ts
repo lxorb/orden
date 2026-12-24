@@ -576,7 +576,7 @@ export class SpaceState {
     taken(this.holding, this.keyOf(path), id)
     for (let at = folderOf(path); at; at = folderOf(at)) taken(this.within, this.keyOf(at), id)
   }
-  shownKeys(): ReadonlyMap<string, readonly string[]> {
+  private shownKeys(): Map<string, string[]> {
     const paths = this.paths()
     if (this.shownAt?.paths === paths) return this.shownAt.keys
     const keys = new Map<string, string[]>()
