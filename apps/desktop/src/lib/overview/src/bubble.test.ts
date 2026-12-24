@@ -1,340 +1,144 @@
 import { expect, test } from 'vitest'
-import { apart, Bubble, CLEAR, PAD, wobbleOf } from './bubble'
-import type { Box } from './layout'
+import { type Bubble, bubblesOf, CLEAR, crownOf, PAD, pathOf, wobbleOf } from './bubble'
+import { type Box, least, most } from './layout'
 
-function outline(one: Bubble): [number, number][] {
-  const out: [number, number][] = []
-  for (const [x0, y0, c1x, c1y, c2x, c2y, x1, y1] of one.curves()) {
-    for (let k = 0; k < 8; k++) {
-      const t = k / 8
-      const u = 1 - t
-      out.push([
-        u * u * u * x0 + 3 * u * u * t * c1x + 3 * u * t * t * c2x + t * t * t * x1,
-        u * u * u * y0 + 3 * u * u * t * c1y + 3 * u * t * t * c2y + t * t * t * y1,
-      ])
-    }
-  }
-  return out
-}
-function insideOf(poly: readonly (readonly [number, number])[], x: number, y: number): boolean {
-  let inside = false
-  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
-    const [xi, yi] = poly[i] ?? [0, 0]
-    const [xj, yj] = poly[j] ?? [0, 0]
-    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
-  }
-  return inside
-}
-function encloses(one: Bubble, windows: readonly Box[], by = CLEAR / 2): boolean {
-  const poly = outline(one)
-  return windows.every((w) => {
-    for (let k = 0; k <= 8; k++) {
-      const f = k / 8
-      const points = [
-        [w.x - by + f * (w.w + 2 * by), w.y - by],
-        [w.x - by + f * (w.w + 2 * by), w.y + w.h + by],
-        [w.x - by, w.y - by + f * (w.h + 2 * by)],
-        [w.x + w.w + by, w.y - by + f * (w.h + 2 * by)],
-      ] as const
-      if (!points.every(([x, y]) => insideOf(poly, x, y))) return false
-    }
-    return true
+type Point = readonly [number, number]
+const between = ([ax, ay]: Point, [bx, by]: Point, f: number): Point => [ax + (bx - ax) * f, ay + (by - ay) * f]
+const ring = (points: readonly Point[], i: number): Point => points.at(i % points.length) ?? [0, 0]
+function walked(one: Bubble): Point[] {
+  const [, ...curves] = pathOf(one.points)
+    .split(/[MCZ]/)
+    .filter(Boolean)
+    .map((curve) => curve.split(' ').map(Number))
+  const points = curves.flatMap((curve, i): Point[] => {
+    const [ax, ay] = (curves.at(i - 1) ?? []).slice(-2) as [number, number]
+    const [bx = 0, by = 0, cx = 0, cy = 0, dx = 0, dy = 0] = curve
+    return Array.from({ length: 8 }, (_, k): Point => {
+      const [t, u] = [k / 8, 1 - k / 8]
+      const at = (a: number, b: number, c: number, d: number) =>
+        u ** 3 * a + 3 * u * u * t * b + 3 * u * t * t * c + t ** 3 * d
+      return [at(ax, bx, cx, dx), at(ay, by, cy, dy)]
+    })
+  })
+  return points.flatMap((a, i) => {
+    const b = ring(points, i + 1)
+    const steps = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 2))
+    return Array.from({ length: steps }, (_, k) => between(a, b, k / steps))
   })
 }
-function farthest(one: Bubble, box: Box): number {
-  let most = 0
-  for (const [x, y] of outline(one)) {
-    const dx = Math.max(box.x - x, 0, x - (box.x + box.w))
-    const dy = Math.max(box.y - y, 0, y - (box.y + box.h))
-    most = Math.max(most, Math.hypot(dx, dy))
-  }
-  return most
+function holds(poly: readonly Point[], [x, y]: Point): boolean {
+  const crossed = poly.filter(([xi, yi], i) => {
+    const [xj, yj] = ring(poly, i + 1)
+    return yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi
+  })
+  return crossed.length % 2 === 1
 }
-const reachPast = (box: Box) => 0.25 * (Math.max(box.w, box.h) / 2 + PAD) + PAD + 4
-const run = (one: Bubble, windows: () => readonly Box[], frames: number) => {
-  for (let frame = 0; frame < frames; frame++) one.step(windows())
-}
-test('round one window it is that window grown a little, and nowhere further', () => {
-  const only = { x: 40, y: 900, w: 360, h: 260 }
-  const one = new Bubble([only])
-  run(one, () => [only], 240)
-  expect(farthest(one, only)).toBeLessThan(reachPast(only))
-  expect(encloses(one, [only], PAD / 2)).toBe(true)
-  const curve = outline(one)
-  let sharpest = 0
-  for (let i = 0; i < curve.length; i++) {
-    const [ax, ay] = curve[i] ?? [0, 0]
-    const [bx, by] = curve[(i + 1) % curve.length] ?? [0, 0]
-    const [cx, cy] = curve[(i + 2) % curve.length] ?? [0, 0]
-    if (Math.hypot(cx - bx, cy - by) < 1e-6 || Math.hypot(bx - ax, by - ay) < 1e-6) continue
-    const turn = Math.atan2(cy - by, cx - bx) - Math.atan2(by - ay, bx - ax)
-    sharpest = Math.max(sharpest, Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn))))
-  }
-  expect(sharpest).toBeLessThan((8 * Math.PI) / 180)
-})
-function tightestOf(one: Bubble): number {
-  const curve = outline(one)
-  const even: [number, number][] = []
-  for (let i = 0; i < curve.length; i++) {
-    const [ax, ay] = curve[i] ?? [0, 0]
-    const [bx, by] = curve[(i + 1) % curve.length] ?? [0, 0]
-    const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 2))
-    for (let k = 0; k < steps; k++) even.push([ax + ((bx - ax) * k) / steps, ay + ((by - ay) * k) / steps])
-  }
-  let least = Number.POSITIVE_INFINITY
-  const n = even.length
-  for (let i = 0; i < n; i++) {
-    const [ax, ay] = even[(i - 5 + n) % n] ?? [0, 0]
-    const [bx, by] = even[i] ?? [0, 0]
-    const [cx, cy] = even[(i + 5) % n] ?? [0, 0]
-    const area = Math.abs((bx - ax) * (cy - ay) - (cx - ax) * (by - ay)) / 2
-    if (area < 1e-9) continue
-    const r = (Math.hypot(bx - ax, by - ay) * Math.hypot(cx - bx, cy - by) * Math.hypot(cx - ax, cy - ay)) / (4 * area)
-    least = Math.min(least, r)
-  }
-  return least
-}
-test('a window pushed against its bubble from inside swells it round, never into a corner', () => {
-  for (const [dx, dy] of [
-    [1, 0],
-    [0, 1],
-    [1, 1],
-    [-1, 0.4],
-  ] as const) {
-    const still = { x: 0, y: 0, w: 640, h: 400 }
-    const one = new Bubble([still, { x: 700, y: 0, w: 640, h: 400 }])
-    const held = { x: 700, y: 0, w: 640, h: 400 }
-    for (let frame = 0; frame < 40; frame++) {
-      held.x += dx * 30
-      held.y += dy * 30
-      one.step([still, held])
-      expect(encloses(one, [still, held])).toBe(true)
-      expect(tightestOf(one)).toBeGreaterThan(40)
-    }
-  }
-})
-test('dragged at any speed, turned at once, or late a frame, it stays round', () => {
-  let seed = 11
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-  for (const speed of [30, 120, 250]) {
-    for (const alone of [true, false]) {
-      const still = { x: 0, y: 0, w: 640, h: 400 }
-      const held = { x: 700, y: 0, w: 640, h: 400 }
-      const windows = () => (alone ? [held] : [still, held])
-      const one = new Bubble(windows())
-      let dx = 1
-      let dy = 0
-      for (let frame = 0; frame < 90; frame++) {
-        if (frame % 4 === 0) {
-          const angle = random() * 2 * Math.PI
-          dx = Math.cos(angle)
-          dy = Math.sin(angle)
-        }
-        held.x += dx * speed
-        held.y += dy * speed
-        one.step(windows())
-        expect(encloses(one, windows())).toBe(true)
-        expect(tightestOf(one)).toBeGreaterThan(40)
-      }
-    }
-  }
-})
-test('round two windows far apart it bows out between them, and only a little', () => {
-  const left = { x: 0, y: 0, w: 300, h: 200 }
-  const right = { x: 900, y: 0, w: 300, h: 200 }
-  const one = new Bubble([left, right])
-  run(one, () => [left, right], 120)
-  expect(farthest(one, { x: 0, y: 0, w: 1200, h: 200 })).toBeLessThan(PAD + 0.1 * 1200)
-})
-test('its one window dragged away takes the bubble and its name with it', () => {
-  const was = { x: 0, y: 0, w: 300, h: 200 }
-  const one = new Bubble([was])
-  const crownBefore = one.crown()
-  const now = { ...was }
-  for (let frame = 0; frame < 120; frame++) {
-    now.x = was.x + frame * 12
-    now.y = was.y + frame * 4
-    one.step([now])
-    expect(encloses(one, [now])).toBe(true)
-  }
-  run(one, () => [now], 60)
-  expect(farthest(one, now)).toBeLessThan(reachPast(now))
-  expect(insideOf(outline(one), was.x + was.w / 2, was.y + was.h / 2)).toBe(false)
-  const crown = one.crown()
-  expect(crown.x - crownBefore.x).toBeCloseTo(now.x - was.x, -1)
-  expect(now.y - crown.y).toBeGreaterThan(PAD)
-  expect(now.y - crown.y).toBeLessThan(reachPast(now))
-})
-test('every window is inside it on every frame: dragged, thrown, arriving and leaving', () => {
-  let seed = 7
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-  for (let round = 0; round < 24; round++) {
-    const windows: Box[] = Array.from({ length: 1 + Math.floor(random() * 5) }, () => ({
-      x: random() * 900 - 300,
-      y: random() * 700 - 200,
-      w: 120 + random() * 260,
-      h: 80 + random() * 160,
-    }))
-    const one = new Bubble(windows.slice(0, 1))
-    for (let frame = 0; frame < 90; frame++) {
-      const count = 1 + (Math.floor(frame / 15 + round) % windows.length)
-      const shown = windows.slice(0, count).map((w, i) => ({ ...w, x: w.x + Math.sin(frame / 7 + round + i) * 140 }))
-      one.step(shown)
-      if (frame % 3 === 0) expect(encloses(one, shown)).toBe(true)
-    }
-  }
-})
-test('two bubbles that would overlap squeeze round each other, and never overlap', () => {
-  for (const gap of [70, 40, 20, 8]) {
-    const ones = [{ x: 0, y: 0, w: 300, h: 200 }]
-    const others = [
-      { x: 300 + gap, y: 60, w: 300, h: 200 },
-      { x: 300 + gap, y: 300, w: 200, h: 120 },
+const encloses = (poly: readonly Point[], boxes: readonly Box[], by: number): boolean =>
+  boxes.every(({ x, y, w, h }) => {
+    const corners: Point[] = [
+      [x - by, y - by],
+      [x + w + by, y - by],
+      [x + w + by, y + h + by],
+      [x - by, y + h + by],
     ]
-    const one = new Bubble(ones)
-    const other = new Bubble(others)
-    for (let frame = 0; frame < 60; frame++) {
-      one.step(ones)
-      other.step(others)
-      apart(one, other, ones, others)
-    }
-    const a = outline(one)
-    const b = outline(other)
-    expect(a.some(([x, y]) => insideOf(b, x, y))).toBe(false)
-    expect(b.some(([x, y]) => insideOf(a, x, y))).toBe(false)
-    expect(encloses(one, ones, Math.min(CLEAR / 2, gap / 2 - 5))).toBe(true)
-    expect(encloses(other, others, Math.min(CLEAR / 2, gap / 2 - 5))).toBe(true)
-  }
-})
-test('it hugs its windows at once, at any speed, and its path stays the same while they stand still', () => {
-  const box = { x: 0, y: 0, w: 400, h: 300 }
-  const one = new Bubble([box])
-  one.step([box])
-  const first = one.pathOf()
-  one.step([box])
-  expect(one.pathOf()).toBe(first)
-  expect(first).toMatch(/^M[-\d.]+ [-\d.]+C/)
-  const moved = { ...box, x: 2000 }
-  one.step([moved])
-  expect(farthest(one, moved)).toBeLessThan(reachPast(moved))
-  expect(insideOf(outline(one), 200, 150)).toBe(false)
-})
-function walked(one: Bubble, step = 2): [number, number][] {
-  const curve = outline(one)
-  const out: [number, number][] = []
-  for (let i = 0; i < curve.length; i++) {
-    const [ax, ay] = curve[i] ?? [0, 0]
-    const [bx, by] = curve[(i + 1) % curve.length] ?? [0, 0]
-    const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / step))
-    for (let k = 0; k < steps; k++) out.push([ax + ((bx - ax) * k) / steps, ay + ((by - ay) * k) / steps])
-  }
-  return out
+    return corners.every((a, i) => [0, 0.25, 0.5, 0.75].every((f) => holds(poly, between(a, ring(corners, i + 1), f))))
+  })
+const overlap = (a: readonly Point[], b: readonly Point[]) =>
+  a.some((one) => holds(b, one)) || b.some((one) => holds(a, one))
+function tightest(poly: readonly Point[]): number {
+  const radii = poly.flatMap((b, i) => {
+    const [a, c] = [ring(poly, i + poly.length - 5), ring(poly, i + 5)]
+    const area = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2
+    const sides = [Math.hypot(b[0] - a[0], b[1] - a[1]), Math.hypot(c[0] - b[0], c[1] - b[1])]
+    const long = Math.hypot(c[0] - a[0], c[1] - a[1])
+    return area < 1e-9 ? [] : [((sides[0] ?? 0) * (sides[1] ?? 0) * long) / (4 * area)]
+  })
+  return least(radii)
 }
-function straightest(points: readonly [number, number][]): number {
-  const n = points.length
-  const at = (i: number) => points[((i % n) + n) % n] ?? [0, 0]
-  let longest = 0
-  for (let i = 0; i < n; i += 3) {
-    let j = i + 2
-    for (; j < i + n; j++) {
-      const [ax, ay] = at(i)
-      const [bx, by] = at(j)
-      const length = Math.hypot(bx - ax, by - ay) || 1
-      let straight = true
-      for (let k = i + 1; k < j && straight; k++) {
-        const [px, py] = at(k)
-        straight = Math.abs((bx - ax) * (ay - py) - (ax - px) * (by - ay)) / length <= 2
-      }
-      if (!straight) break
+function straightest(poly: readonly Point[]): number {
+  const flat = (i: number, j: number) => {
+    const [[ax, ay], [bx, by]] = [ring(poly, i), ring(poly, j)]
+    const long = Math.hypot(bx - ax, by - ay) || 1
+    for (let k = i + 1; k < j; k++) {
+      const [px, py] = ring(poly, k)
+      if (Math.abs((bx - ax) * (ay - py) - (ax - px) * (by - ay)) / long > 2) return false
     }
+    return true
+  }
+  let longest = 0
+  for (let i = 0; i < poly.length; i += 3) {
+    let j = i + 2
+    while (j < i + poly.length && flat(i, j)) j++
     longest = Math.max(longest, j - 1 - i)
   }
-  return longest
+  return longest / poly.length
 }
-test('round rows of windows it is round all the way, with no long straight edge', () => {
-  const W = 400
-  const H = 260
-  const row = (count: number, y: number, x = 0) =>
-    Array.from({ length: count }, (_, i) => ({ x: x + i * (W + 40), y, w: W, h: H }))
-  const layouts: Record<string, Box[]> = {
-    one: row(1, 0),
-    'a row of three': row(3, 0),
-    'two over one': [...row(2, 0), ...row(1, H + 80, (W + 40) / 2)],
-    'four over three': [...row(4, 0), ...row(3, H + 80, (W + 40) / 2)],
-    'three rows': [...row(4, 0), ...row(4, H + 80), ...row(3, 2 * (H + 80), (W + 40) / 2)],
-  }
-  for (const [name, boxes] of Object.entries(layouts)) {
-    const one = new Bubble(boxes)
-    run(one, () => boxes, 120)
-    const points = walked(one)
-    const share = straightest(points) / points.length
-    expect(share, name).toBeLessThan(0.2)
-    expect(encloses(one, boxes, PAD / 2), name).toBe(true)
+const box = (x: number, y: number, w: number, h: number): Box => ({ x, y, w, h })
+test('wherever its windows lie it holds every one of them, hugs them, and is round all the way', () => {
+  let seed = 7
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  for (let round = 0; round < 60; round++) {
+    const boxes = Array.from({ length: 1 + (round % 5) }, () =>
+      box(random() * 900 - 300, random() * 700 - 200, 240 + random() * 400, 160 + random() * 240),
+    )
+    const [one] = bubblesOf([boxes])
+    const poly = one ? walked(one) : []
+    const [left, top] = [least(boxes.map(({ x }) => x)), least(boxes.map(({ y }) => y))]
+    const [right, bottom] = [most(boxes.map(({ x, w }) => x + w)), most(boxes.map(({ y, h }) => y + h))]
+    const past = PAD + 4 + 0.25 * (Math.max(right - left, bottom - top) / 2 + PAD)
+    expect(encloses(poly, boxes, CLEAR / 2)).toBe(true)
+    expect(least(poly.map(([x]) => x))).toBeGreaterThan(left - past)
+    expect(most(poly.map(([, y]) => y))).toBeLessThan(bottom + past)
+    expect(tightest(poly)).toBeGreaterThan(40)
+    expect(crownOf(one?.points ?? []).y).toBeLessThan(top - CLEAR / 2)
   }
 })
-const touching: Record<string, [Box[], Box[]]> = {
-  'two wide spaces side by side': [
-    [
-      { x: 0, y: 0, w: 1200, h: 780 },
-      { x: 1240, y: 0, w: 1200, h: 780 },
-    ],
-    [
-      { x: 2700, y: -100, w: 820, h: 520 },
-      { x: 3560, y: -100, w: 820, h: 520 },
-      { x: 2700, y: 480, w: 820, h: 520 },
-      { x: 3560, y: 480, w: 820, h: 520 },
-    ],
-  ],
-  'a small space against a big one': [[{ x: 0, y: 0, w: 800, h: 500 }], [{ x: 900, y: 150, w: 300, h: 200 }]],
-}
+test('round rows of windows it has no long straight edge', () => {
+  const row = (count: number, y: number, x = 0) =>
+    Array.from({ length: count }, (_, i) => box(x + i * 440, y, 400, 260))
+  const layouts = [
+    row(1, 0),
+    row(3, 0),
+    [...row(2, 0), ...row(1, 340, 220)],
+    [...row(4, 0), ...row(3, 340, 220)],
+    [...row(4, 0), ...row(4, 340), ...row(3, 680, 220)],
+  ]
+  for (const boxes of layouts) for (const one of bubblesOf([boxes])) expect(straightest(walked(one))).toBeLessThan(0.2)
+})
+test('two that would overlap squeeze round each other, and never overlap, however close their windows are', () => {
+  for (const gap of [70, 40, 20, 8]) {
+    const groups = [[box(0, 0, 300, 200)], [box(300 + gap, 60, 300, 200), box(300 + gap, 300, 200, 120)]]
+    const [a = [], b = []] = bubblesOf(groups).map(walked)
+    expect(overlap(a, b)).toBe(false)
+    for (const [i, poly] of [a, b].entries())
+      expect(encloses(poly, groups[i] ?? [], Math.min(CLEAR / 2, gap / 2 - 5))).toBe(true)
+  }
+})
 test('touching bubbles stay round where they meet: no corner and no long shared wall', () => {
-  for (const [name, [ones, others]] of Object.entries(touching)) {
-    const one = new Bubble(ones)
-    const other = new Bubble(others)
-    one.step(ones)
-    other.step(others)
-    apart(one, other, ones, others)
-    const a = outline(one)
-    const b = outline(other)
-    expect(
-      a.some(([x, y]) => insideOf(b, x, y)),
-      name,
-    ).toBe(false)
-    expect(
-      b.some(([x, y]) => insideOf(a, x, y)),
-      name,
-    ).toBe(false)
-    expect(encloses(one, ones), name).toBe(true)
-    expect(encloses(other, others), name).toBe(true)
-    expect(tightestOf(one), name).toBeGreaterThan(40)
-    expect(tightestOf(other), name).toBeGreaterThan(40)
-    if (name !== 'two wide spaces side by side') continue
-    const theirs = walked(other)
-    const near = walked(one).filter(([x, y]) => theirs.some(([u, v]) => Math.hypot(u - x, v - y) < 16))
-    let shared = 0
-    for (const [x, y] of near) for (const [u, v] of near) shared = Math.max(shared, Math.hypot(u - x, v - y))
-    const tall =
-      Math.max(...[...ones, ...others].map((box) => box.y + box.h)) -
-      Math.min(...[...ones, ...others].map((box) => box.y))
-    expect(shared / tall, name).toBeLessThan(0.3)
+  const wide = [box(0, 0, 1200, 780), box(1240, 0, 1200, 780)]
+  const beside = [2700, 3560].flatMap((x) => [-100, 480].map((y) => box(x, y, 820, 520)))
+  const small = [[box(0, 0, 800, 500)], [box(900, 150, 300, 200)]]
+  for (const groups of [[wide, beside], small]) {
+    const [a = [], b = []] = bubblesOf(groups).map(walked)
+    expect(overlap(a, b)).toBe(false)
+    for (const [i, poly] of [a, b].entries()) {
+      expect(encloses(poly, groups[i] ?? [], CLEAR / 2)).toBe(true)
+      expect(tightest(poly)).toBeGreaterThan(40)
+    }
+    const near = a.filter(([x, y]) => b.some(([u, v]) => Math.hypot(u - x, v - y) < 16)).map(([, y]) => y)
+    if (groups !== small) expect(most(near) - least(near)).toBeLessThan(0.3 * 1100)
   }
 })
 test('a bubble wobbles by a few pixels over time, back where it began after each round', () => {
   for (const size of [80, 400, 2400]) {
-    const frames = wobbleOf(size, 0.37)
-    const values = frames.map((frame) => {
-      const [turn, sx, sy] = (String(frame.transform).match(/-?\d+(\.\d+)?/g) ?? []).map(Number)
-      return { turn: turn ?? 0, sx: sx ?? 1, sy: sy ?? 1 }
+    const frames = wobbleOf(size, 0.37).map((one) => String(one.transform))
+    const off = frames.map((frame) => {
+      const [turn = 0, sx = 1, sy = 1] = (frame.match(/-?\d+(\.\d+)?/g) ?? []).map(Number)
+      return size * (Math.max(Math.abs(sx - 1), Math.abs(sy - 1)) + (Math.abs(turn) * Math.PI) / 180)
     })
-    expect(new Set(frames.map((frame) => frame.transform)).size).toBeGreaterThan(frames.length / 2)
-    expect(frames.at(-1)?.transform).toBe(frames[0]?.transform)
-    const most = Math.max(
-      ...values.map(
-        ({ turn, sx, sy }) => size * (Math.max(Math.abs(sx - 1), Math.abs(sy - 1)) + (Math.abs(turn) * Math.PI) / 180),
-      ),
-    )
-    expect(most).toBeGreaterThan(1)
-    expect(most).toBeLessThan(12)
+    expect(frames.at(-1)).toBe(frames[0])
+    expect(most(off)).toBeGreaterThan(1)
+    expect(most(off)).toBeLessThan(12)
   }
   expect(wobbleOf(400, 0.1)[5]?.transform).not.toBe(wobbleOf(400, 0.6)[5]?.transform)
 })

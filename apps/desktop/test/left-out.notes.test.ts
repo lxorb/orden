@@ -73,8 +73,9 @@ describe('an app that leaves a part of Orden out (#2286)', () => {
     await expect(sites.heldElsewhere('/s/Trip/Notes.md')).resolves.toBe(false)
   })
   test('has no terminal to preview', async () => {
-    const { scrollbackOf } = await import('../src/lib/overview/src/previews')
-    await expect(scrollbackOf({ id: 't', doc: '', note: {} } as Parameters<typeof scrollbackOf>[0])).resolves.toBe(null)
+    const { askOf } = await import('../src/lib/overview/src/warm')
+    const tab = { id: 't', kind: 'terminal', doc: '', note: {} } as Parameters<typeof askOf>[0]
+    expect(askOf(tab, { w: 100, h: 100 })).toBe(null)
   })
   test('refuses to list, add or change a todo for a reader, and still answers for a base', async () => {
     const { tasksReader } = await import('../src/lib/reader-verbs/src/reader')

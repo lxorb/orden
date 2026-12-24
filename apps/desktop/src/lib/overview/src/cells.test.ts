@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { grownOf } from './bubble'
+import { restingOf } from './bubble'
 import { cellAt, REACH } from './cells'
 
 const cells = [
@@ -33,8 +33,7 @@ test('a cell of one small window is as easy to point into as a big one, right up
 test('how far a cell reaches, and how hard it holds, are the same on the screen at every zoom', () => {
   const one = { key: 'a', box: { x: 0, y: 0, w: 200, h: 100 } }
   const other = { key: 'b', box: { x: 2000, y: 0, w: 200, h: 100 } }
-  const bubble = grownOf(other.box)
-  const edge = bubble.x + bubble.w
+  const [edge = 0] = restingOf([other.box])
   for (const zoom of [1, 0.25]) {
     expect(cellAt([one, other], 'a', edge + (REACH - 4) / zoom, 50, zoom)).toBe('b')
     expect(cellAt([one, other], 'a', edge + (REACH + 4) / zoom, 50, zoom)).toBe('a')

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
-import { keptAt, overlaps, roomFor, settled, stripLanding, stripPlace } from './free'
+import { roomFor, settled, stripLanding, stripPlace } from './free'
 import { cellAt } from './cells'
-import { around, type Slot } from './layout'
+import { around, type Box, type Slot } from './layout'
 
 const at = (id: string, x: number, y: number, paneId = 'p'): Slot => ({
   id,
@@ -11,10 +11,12 @@ const at = (id: string, x: number, y: number, paneId = 'p'): Slot => ({
   w: 200,
   h: 120,
 })
+const overlaps = (a: Box, b: Box) =>
+  a.x + a.w + 27 < b.x || b.x + b.w + 27 < a.x || a.y + a.h + 59 < b.y || b.y + b.h + 59 < a.y ? false : true
 const clear = (all: readonly Slot[]) => all.every((a, i) => all.every((b, j) => i === j || !overlaps(a, b)))
 test('a window let go on others keeps its place, and they are pushed out of its way', () => {
   const windows = [at('a', 0, 0), at('b', 240, 0), at('c', 480, 0), at('held', 220, 20)]
-  const after = settled(windows, new Set(['held']))
+  const after = settled(windows, new Set(['held']), true)
   expect(after.find((one) => one.id === 'held')).toEqual(windows[3])
   expect(clear(after)).toBe(true)
   expect(after.find((one) => one.id === 'b')).not.toEqual(windows[1])
@@ -22,19 +24,6 @@ test('a window let go on others keeps its place, and they are pushed out of its 
 test('windows clear of each other are not moved at all', () => {
   const windows = [at('a', 0, 0), at('b', 400, 0), at('c', 0, 400)]
   expect(settled(windows, new Set())).toEqual(windows)
-})
-test('whatever lies where, nothing lies on anything after, and what is held stays', () => {
-  let seed = 11
-  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-  for (let run = 0; run < 40; run++) {
-    const windows = Array.from({ length: 2 + Math.floor(random() * 10) }, (_, i) =>
-      at(`w${i}`, random() * 600, random() * 400),
-    )
-    const still = new Set([`w0`])
-    const after = settled(windows, still)
-    expect(clear(after)).toBe(true)
-    expect(after[0]).toEqual(windows[0])
-  }
 })
 test('let go among a pane’s windows, it lands in its strip where it reads among them', () => {
   const slots = [at('a', 0, 0), at('b', 300, 0), at('c', 0, 300), at('q', 900, 0, 'other')]
@@ -51,19 +40,6 @@ test('let go among a pane’s windows, it lands in its strip where it reads amon
     before: null,
   })
   expect(stripLanding([], 'x', { x: 0, y: 0, w: 1, h: 1 })).toBe(null)
-})
-test('a window is never pushed onto the name under another, however much room the name takes', () => {
-  const named = 140
-  const windows = [at('a', 0, 0), at('b', 0, 150), at('c', 230, 100), at('held', 10, 260)]
-  const after = settled(windows, new Set(['held']), named)
-  for (const one of after) {
-    for (const other of after) {
-      if (one === other) continue
-      const beside = one.x + one.w <= other.x || other.x + other.w <= one.x
-      if (!beside && other.y >= one.y) expect(other.y).toBeGreaterThanOrEqual(one.y + one.h + named - 1)
-    }
-  }
-  expect(after.every((a, i) => after.every((b, j) => i === j || !overlaps(a, b, named)))).toBe(true)
 })
 test('a held window pushes only the windows of the cell it is in, so a cell of one window it comes to is still there to point into', () => {
   const windows = [at('a1', 0, 0), at('a2', 240, 0), at('b1', 900, 0), at('held', 0, 0)]
@@ -90,22 +66,13 @@ test('several windows held at once each stay under the hand, and the cell makes 
   expect(out.find((one) => one.id === 'a3')).toMatchObject(held.get('a3') ?? {})
   expect(clear(out)).toBe(true)
 })
-test('windows each kept where they were put are moved apart where they lie on each other, at rest', () => {
-  const windows = [at('a', 0, 0), at('b', 40, 30), at('c', 400, 0), at('d', 420, 20)]
-  const still = new Set(['a', 'b', 'c', 'd'])
-  expect(clear(settled(windows, still))).toBe(false)
-  const after = settled(windows, still, 0, false)
-  expect(clear(after)).toBe(true)
-  expect(after[0]).toEqual(windows[0])
-  expect(after[2]).toEqual(windows[2])
-})
 test('new windows opened among windows kept where they were let go never lie on any of them', () => {
   const kept: Slot[] = []
   for (let row = 0; row < 3; row++)
     for (let column = 0; column < 4; column++) kept.push(at(`k${row}${column}`, column * 228, row * 180))
   const still = new Set(kept.map((one) => one.id))
   const fresh = [at('n0', 120, 90), at('n1', 330, 100), at('n2', 560, 250), at('n3', 100, 20)]
-  const after = settled([...kept, ...fresh], still, 0, false)
+  const after = settled([...kept, ...fresh], still)
   expect(clear(after)).toBe(true)
   for (const one of kept) expect(after.find((other) => other.id === one.id)).toEqual(one)
 })
@@ -119,12 +86,13 @@ test('whatever is kept and whatever is new, nothing lies on anything after', () 
       h: 60 + random() * 160,
     }))
     const still = new Set(windows.filter(() => random() < 0.6).map((one) => one.id))
-    expect(clear(settled(windows, still, 0, false))).toBe(true)
+    for (const together of [false, true]) {
+      const held = together ? new Set(['w0']) : still
+      const after = settled(windows, held, together)
+      expect(clear(after)).toBe(true)
+      if (together) expect(after[0]).toEqual(windows[0])
+    }
   }
-})
-test('a window kept where it was let go takes the size and shape its pane has now, not the size it had then', () => {
-  const slot = { ...at('a', 0, 0), w: 300, h: 150 }
-  expect(keptAt(slot, { x: 40, y: 50, w: 900, h: 1400 })).toEqual({ ...slot, x: 40, y: 50 })
 })
 test('a window let go before another lands at that one’s place among the strip’s tabs', () => {
   expect(stripPlace(['a', 'b', 'c'], 'c', 'b')).toBe(1)

@@ -1,6 +1,5 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { noteBehind, protection } from '../../protect/src/api'
   import { TabMark } from '../../marks/src/api'
   import { webPages } from '@orden/contracts'
   import type { Tab } from '../../documents/src/api'
@@ -8,17 +7,7 @@
   import { drawInto, type Face } from './faces'
   import { scrolledBack } from './mirror'
   import { later } from './later'
-  import {
-    keptPicture,
-    keptReading,
-    keptScreen,
-    pictureAsk,
-    pictureOf,
-    readingAsk,
-    readingOf,
-    screenOf,
-    sized,
-  } from './warm'
+  import { askOf, keptOf, locked, madeOf, sized } from './warm'
 
   const {
     tab,
@@ -36,7 +25,7 @@
     live?: boolean
   } = $props()
   const how = $derived(TAB_KINDS[tab.kind].preview)
-  const locked = $derived(protection.locked(noteBehind(tab)))
+  const shut = $derived(locked(tab))
   $effect(() => sized(tab.id, width, height))
   let awake = $state(false)
   later(() => (awake = true))
@@ -52,37 +41,19 @@
       },
     }
   }
-  function made<A, T>(first: T, ask: () => A | null, make: (asked: A) => Promise<T>) {
-    let latest = $state.raw(first)
-    $effect(() => {
-      const asked = awake && !locked ? ask() : null
-      if (asked === null) return
-      let stale = false
-      void make(asked).then((one) => {
-        if (!stale) latest = one
-      })
-      return () => {
-        stale = true
-      }
+  let latest = $state.raw(keptOf(untrack(() => tab.id)))
+  $effect(() => {
+    const asked = awake && !shut ? askOf(tab, { w: width, h: height }) : null
+    if (!asked) return
+    let stale = false
+    void madeOf(tab, asked).then((one) => {
+      if (!stale) latest = one
     })
-    return atRest(() => latest)
-  }
-  const { id } = untrack(() => tab)
-  const html = made(
-    keptReading(id),
-    () => (how === 'reading' ? readingAsk(tab, height) : null),
-    (asked) => readingOf(tab, asked),
-  )
-  const picture = made(
-    keptPicture(id),
-    () => (how === 'picture' ? pictureAsk(tab, width, height) : null),
-    (asked) => pictureOf(tab, asked),
-  )
-  const screen = made(
-    keptScreen(id),
-    () => (how === 'scrollback' ? tab : null),
-    (asked) => screenOf(asked),
-  )
+    return () => {
+      stale = true
+    }
+  })
+  const made = atRest(() => latest)
   const shot = atRest(() => (how === 'photograph' ? (webPages().of(tab.id).shot ?? face?.shot ?? null) : null))
   const kept = atRest(() => face)
   let decodedShot = $state<string | null>(null)
@@ -94,17 +65,16 @@
     draw(kept)
     return { update: draw }
   }
-  function decoded(node: HTMLImageElement, shot: string) {
+  function decoded(node: HTMLImageElement, first: string) {
     const decode = (one: string) => {
-      const done = typeof node.decode === 'function' ? node.decode().then(() => one) : Promise.resolve(one)
-      void done.then(
-        (seen) => {
-          if (seen === shot) decodedShot = seen
-        },
-        () => undefined,
-      )
+      if (typeof node.decode !== 'function') decodedShot = one
+      else
+        void node.decode().then(
+          () => (decodedShot = one),
+          () => undefined,
+        )
     }
-    decode(shot)
+    decode(first)
     return { update: decode }
   }
   const whence = $derived.by(() => {
@@ -129,19 +99,19 @@
 {/snippet}
 
 <div class="face" style:width="{width}px" style:height="{height}px">
-  {#if locked || how === 'mark'}
+  {#if shut || how === 'mark'}
     {@render mark()}
   {:else if how === 'reading'}
     <div class="read">
       <div class="title" dir="auto"><span class="title-mark"><TabMark {tab} /></span>{tab.shown}</div>
       <!-- eslint-disable-next-line svelte/no-at-html-tags -- the note's own words, rendered by the same renderer the reading view uses, under the same trust -->
-      <article class="page orden-write">{@html html.now}</article>
+      <article class="page orden-write">{@html made.now}</article>
     </div>
-  {:else if how === 'picture' && picture.now}
+  {:else if how === 'picture' && made.now}
     <!-- eslint-disable-next-line svelte/no-at-html-tags -- the drawing as the plane module pictures it for embeds, its words escaped there -->
-    <div class="picture">{@html picture.now}</div>
-  {:else if how === 'scrollback' && screen.now}
-    <pre class="screen">{screen.now.text}</pre>
+    <div class="picture">{@html made.now}</div>
+  {:else if how === 'scrollback' && made.now}
+    <pre class="screen">{made.now}</pre>
   {:else if how === 'photograph' && shot.now}
     {@render mark()}
     <img

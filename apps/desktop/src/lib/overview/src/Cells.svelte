@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onDestroy } from 'svelte'
   import { dur, stillness } from '../../platform/src/api'
-  import { apart, Bubble, SWAY_MS, wobbleOf } from './bubble'
+  import { bubblesOf, crownOf, pathOf, SWAY_MS, wobbleOf } from './bubble'
   import type { Box } from './layout'
+  import { boundsOf, middleOf, type Outline } from './outline'
 
   interface Shown {
     key: string
@@ -21,61 +22,42 @@
     holding: boolean
     pushed: () => { key: string; boxes: readonly Box[] } | null
   } = $props()
-  interface Kept {
-    bubble: Bubble
+  interface Drawn {
     holder: SVGSVGElement | null
-    path: SVGPathElement | null
     name: HTMLElement | null
+    reach: Outline | null
     sway: Animation | null
     size: number
-    origin: string
   }
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- written once a frame, never rendered
-  const kept = new Map<string, Kept>()
-  function boxesOf(key: string, hand: { key: string; boxes: readonly Box[] } | null): readonly Box[] {
-    const own = inside(key)
-    return hand?.key === key ? [...own, ...hand.boxes] : own
+  const drawn = new Map<string, Drawn>()
+  function part(key: string): Drawn {
+    const one = drawn.get(key) ?? { holder: null, name: null, reach: null, sway: null, size: 0 }
+    drawn.set(key, one)
+    return one
   }
-  function keptOf(key: string): Kept {
-    const known = kept.get(key)
-    if (known) return known
-    const made: Kept = {
-      bubble: new Bubble(boxesOf(key, pushed())),
-      holder: null,
-      path: null,
-      name: null,
-      sway: null,
-      size: 0,
-      origin: '',
-    }
-    kept.set(key, made)
-    return made
-  }
-  function drawn(node: SVGSVGElement, key: string) {
-    const one = keptOf(key)
-    one.holder = node
-    one.path = node.querySelector('path')
+  function bubble(holder: SVGSVGElement, key: string) {
+    const one = part(key)
+    one.holder = holder
     return {
       destroy() {
         one.sway?.cancel()
-        kept.delete(key)
+        if (drawn.get(key) === one) drawn.delete(key)
       },
     }
+  }
+  function named(name: HTMLElement, key: string) {
+    part(key).name = name
   }
   function seedOf(key: string): number {
     let hash = 7
     for (let i = 0; i < key.length; i++) hash = (hash * 31 + key.charCodeAt(i)) % 9973
     return hash / 9973
   }
-  function centre(one: Kept) {
-    const { x, y } = one.bubble.middle()
-    const origin = `${Math.round(x)}px ${Math.round(y)}px`
-    if (one.holder && origin !== one.origin) one.holder.style.transformOrigin = one.origin = origin
-  }
-  function sway(key: string, one: Kept) {
-    const holder = one.holder
-    const size = one.bubble.size()
-    if (!holder || stillness() || typeof holder.animate !== 'function') return
+  function sway(key: string, one: Drawn) {
+    if (!one.reach || stillness() || typeof one.holder?.animate !== 'function') return
+    const { w, h } = boundsOf(one.reach)
+    const size = Math.max(w, h) / 2
     if (one.sway && Math.abs(size - one.size) <= one.size / 4) {
       one.sway.play()
       return
@@ -84,65 +66,52 @@
     const at = one.sway?.currentTime ?? seed * SWAY_MS
     one.sway?.cancel()
     one.size = size
-    one.sway = holder.animate(wobbleOf(size, seed), { duration: dur(SWAY_MS), iterations: Number.POSITIVE_INFINITY })
+    one.sway = one.holder.animate(wobbleOf(size, seed), {
+      duration: dur(SWAY_MS),
+      iterations: Number.POSITIVE_INFINITY,
+    })
     one.sway.currentTime = at
   }
   const REST_MS = 700
   let hushed = true
   let rest = 0
   function hush() {
-    if (!hushed) for (const one of kept.values()) one.sway?.pause()
+    if (!hushed) for (const one of drawn.values()) one.sway?.pause()
     hushed = true
     clearTimeout(rest)
     rest = window.setTimeout(stir, REST_MS)
   }
   function stir() {
-    rest = 0
     if (frame) return
     hushed = false
-    for (const [key, one] of kept) sway(key, one)
-  }
-  function named(node: HTMLElement, key: string) {
-    keptOf(key).name = node
-    return {
-      destroy() {
-        const one = kept.get(key)
-        if (one?.name === node) one.name = null
-      },
-    }
+    for (const [key, one] of drawn) sway(key, one)
   }
   let frame = 0
   let last = ''
   function tick() {
     const hand = pushed()
-    const all = cells.map((cell) => ({
-      cell,
-      one: keptOf(cell.key),
-      boxes: boxesOf(cell.key, hand),
-    }))
-    for (const { one, boxes } of all) one.bubble.step(boxes)
-    for (let i = 0; i < all.length; i++) {
-      for (let j = i + 1; j < all.length; j++) {
-        const a = all[i]
-        const b = all[j]
-        if (a && b) apart(a.one.bubble, b.one.bubble, a.boxes, b.boxes)
-      }
-    }
-    for (const { one } of all) {
-      one.path?.setAttribute('d', one.bubble.pathOf())
-      centre(one)
-      const crown = one.bubble.crown()
-      if (one.name) one.name.style.translate = `${crown.x}px ${crown.y}px`
-    }
-    const seen = JSON.stringify(all.map(({ boxes }) => boxes))
-    const moving = hand !== null || seen !== last
+    const all = cells.flatMap(({ key }) => {
+      const boxes = [...inside(key), ...(hand?.key === key ? hand.boxes : [])]
+      return boxes.length ? [{ key, boxes }] : []
+    })
+    bubblesOf(all.map(({ boxes }) => boxes)).forEach(({ reach, points }, i) => {
+      const key = all[i]?.key ?? ''
+      const one = drawn.get(key)
+      const { x, y } = middleOf(reach)
+      const crown = crownOf(points)
+      if (one?.name) one.name.style.translate = `${crown.x}px ${crown.y}px`
+      if (!one?.holder) return
+      one.reach = reach
+      one.holder.style.transformOrigin = `${Math.round(x)}px ${Math.round(y)}px`
+      one.holder.firstElementChild?.setAttribute('d', pathOf(points))
+    })
+    const seen = JSON.stringify(all)
+    frame = hand !== null || seen !== last ? requestAnimationFrame(tick) : 0
     last = seen
-    frame = moving ? requestAnimationFrame(tick) : 0
     hush()
   }
   export function wake() {
-    if (frame || (!cells.length && !holding)) return
-    frame = requestAnimationFrame(tick)
+    if (!frame && (cells.length || holding)) frame = requestAnimationFrame(tick)
   }
   $effect(() => {
     if (cells.length || holding) wake()
@@ -156,7 +125,7 @@
 <svelte:window onpointermovecapture={hush} onpointerdowncapture={hush} onkeydowncapture={hush} onwheelcapture={hush} />
 
 {#each cells as cell (cell.key)}
-  <svg class="cells" width="1" height="1" aria-hidden="true" use:drawn={cell.key}>
+  <svg class="cells" width="1" height="1" aria-hidden="true" use:bubble={cell.key}>
     <path class="bubble" class:is-on={cell.on} style:--tint={cell.tint ?? 'var(--accent)'} />
   </svg>
 {/each}

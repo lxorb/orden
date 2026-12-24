@@ -5,7 +5,7 @@ import { around, type Box, fitOf, gridFor, lay, paneSizes, seamPath, seamsAmong 
 const room: Box = { x: 0, y: 0, w: 1200, h: 800 }
 const panes = (tabs: Record<string, string[]>) => ({
   tabsOf: (id: string) => tabs[id] ?? [],
-  shapeOf: () => 16 / 10,
+  sizeOf: () => null,
 })
 const overlaps = (a: Box, b: Box) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 test('one pane’s tabs are a grid of windows the pane’s shape, none over another', () => {
@@ -52,8 +52,8 @@ test('one above the other is two groups stacked, the seam across', () => {
   expect(bottom?.y).toBeGreaterThan(seam?.from.y ?? 0)
 })
 test('the grid chosen gives each window the most room', () => {
-  expect(gridFor(4, 16 / 10, { x: 0, y: 0, w: 1000, h: 700 }, 1000).across).toBe(2)
-  expect(gridFor(3, 16 / 10, { x: 0, y: 0, w: 2000, h: 300 }, 2000).across).toBe(3)
+  expect(gridFor(4, 16 / 10, { w: 1000, h: 700 }, 1000).across).toBe(2)
+  expect(gridFor(3, 16 / 10, { w: 2000, h: 300 }, 2000).across).toBe(3)
 })
 test('windows moved anywhere still have a seam between a split’s sides, where there is a gap', () => {
   const frame = split(0.5)
@@ -69,15 +69,6 @@ test('windows moved anywhere still have a seam between a split’s sides, where 
   expect(apart).toMatchObject([{ along: 'row', from: { x: 200, y: 0 }, to: { x: 200, y: 260 } }])
   expect(seamsAmong(frame, [slot('a', 'l', 0, 0), slot('b', 'r', 50, 100)])).toEqual([])
 })
-test('the rows leave room for the names under them, however much the names take', () => {
-  const named = 180
-  const slots = lay(pane('p'), room, { ...panes({ p: ['a', 'b', 'c', 'd', 'e'] }), named })
-  const tops = [...new Set(slots.map((one) => Math.round(one.y)))].sort((a, b) => a - b)
-  expect(tops.length).toBeGreaterThan(1)
-  const [first] = slots
-  for (let i = 1; i < tops.length; i++)
-    expect((tops[i] ?? 0) - (tops[i - 1] ?? 0)).toBeGreaterThanOrEqual((first?.h ?? 0) + named - 1)
-})
 const split = (share: number, along: 'row' | 'column' = 'row'): Frame =>
   joined('s', along, [
     { share, frame: pane('l') },
@@ -85,15 +76,7 @@ const split = (share: number, along: 'row' | 'column' = 'row'): Frame =>
   ])
 const real = (frame: Frame, tabs: Record<string, string[]>, whole = { w: 1600, h: 900 }) => {
   const sizes = paneSizes(frame, whole)
-  const sizeOf = (id: string) => sizes.get(id) ?? null
-  return {
-    tabsOf: (id: string) => tabs[id] ?? [],
-    sizeOf,
-    shapeOf: (id: string) => {
-      const size = sizeOf(id)
-      return size ? size.w / size.h : 16 / 10
-    },
-  }
+  return { tabsOf: (id: string) => tabs[id] ?? [], sizeOf: (id: string) => sizes.get(id) ?? null }
 }
 test('a pane never shown takes its size from the splits it sits in', () => {
   const sizes = paneSizes(split(0.25), { w: 1600, h: 900 })

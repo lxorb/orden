@@ -19,22 +19,21 @@ const WARM_QUIET = 1500
 const overviewOpen = () => document.documentElement.dataset.overview !== undefined
 let warming: Promise<unknown> = Promise.resolve()
 let warmTimer: ReturnType<typeof setTimeout> | undefined
-function warmable(tab: Tab): boolean {
-  const how = TAB_KINDS[tab.kind].preview
-  return how === 'scrollback' || ((how === 'reading' || how === 'picture') && tab.drawn !== '')
+const tabAt = (id: string | null) => workspace.tabs.find((one) => one.id === id)
+const howOf = (tab: Tab) => TAB_KINDS[tab.kind].preview
+function warmable(tab: Tab, fronts: ReadonlySet<string>): boolean {
+  const how = howOf(tab)
+  if (how === 'scrollback') return true
+  return tab.drawn !== '' && (how === 'reading' || (how === 'picture' && !fronts.has(tab.id)))
 }
-const inFront = (tab: Tab, fronts: ReadonlySet<string>): boolean =>
-  TAB_KINDS[tab.kind].preview === 'picture' && fronts.has(tab.id)
 function warmSoon(tabs: readonly Tab[], open: readonly Tab[]) {
   clearTimeout(warmTimer)
-  warmTimer = setTimeout(() => {
-    const go = () => {
-      if (overviewOpen()) return
-      void faces.read()
-      warming = warming.then(() => import('./warm').then((one) => one.warmed(tabs, open))).catch(() => undefined)
-    }
-    idly(go)
-  }, WARM_QUIET)
+  const go = () => {
+    if (overviewOpen()) return
+    void faces.read()
+    warming = warming.then(() => import('./warm').then((one) => one.warmed(tabs, open))).catch(() => undefined)
+  }
+  warmTimer = setTimeout(() => idly(go), WARM_QUIET)
 }
 function altUp(event: KeyboardEvent) {
   if (event.key !== 'Alt' || overviewOpen()) return
@@ -65,7 +64,7 @@ class Faces {
     return this.reading
   }
   take(paneId: string, tab: Tab, box?: DOMRect) {
-    if (tab.inPrivate || TAB_KINDS[tab.kind].preview !== 'drawn') return
+    if (tab.inPrivate || howOf(tab) !== 'drawn') return
     const later = snapshotOf(paneId, box)
     if (!later) return
     setTimeout(() => {
@@ -76,7 +75,8 @@ class Faces {
   }
   freshen(paneId: string, tab: Tab, older = 0) {
     idly(() => {
-      if (overviewOpen() || document.hidden || workspace.panes.at(paneId)?.activeTabId !== tab.id) return
+      if (howOf(tab) !== 'drawn' || overviewOpen() || document.hidden) return
+      if (workspace.panes.at(paneId)?.activeTabId !== tab.id) return
       if (Date.now() - (this.byId[tab.id]?.at ?? 0) < older) return
       this.take(paneId, tab, shownBox(paneId) ?? undefined)
     })
@@ -89,8 +89,7 @@ class Faces {
   photographed(tab: Tab, shot: string) {
     if (tab.inPrivate || this.byId[tab.id]?.shot === shot || shot.length > LARGEST) return
     const box = shownBox(tab.paneId)
-    const w = box && box.width > 0 ? box.width : 1280
-    const h = box && box.height > 0 ? box.height : 800
+    const [w, h] = box && box.width > 0 && box.height > 0 ? [box.width, box.height] : [1280, 800]
     this.keep(tab, { html: null, shot, w, h, at: Date.now() })
   }
   private keep(tab: Tab, face: Face) {
@@ -127,17 +126,16 @@ void upgradeFaces()
 if (typeof addEventListener === 'function') addEventListener('keyup', altUp, { capture: true, passive: true })
 upgradeWindows()
 $effect.root(() => {
-  let fronts = new Map<string, string>()
+  let fronts = new Map<string, string | null>()
   $effect.pre(() => {
-    const now = new Map(workspace.panes.all.map((pane) => [pane.id, pane.activeTabId ?? '']))
+    const now = new Map(workspace.panes.all.map((pane) => [pane.id, pane.activeTabId]))
     untrack(() => {
       for (const [paneId, id] of fronts) {
-        if (!id || now.get(paneId) === id) continue
-        const tab = workspace.tabs.find((one) => one.id === id)
+        const tab = now.get(paneId) === id ? undefined : tabAt(id)
         if (tab) faces.take(paneId, tab)
       }
       for (const [paneId, id] of now) {
-        const tab = id && fronts.get(paneId) !== id ? workspace.tabs.find((one) => one.id === id) : undefined
+        const tab = fronts.get(paneId) === id ? undefined : tabAt(id)
         if (tab) setTimeout(() => faces.freshen(paneId, tab), ARRIVED)
       }
       fronts = now
@@ -146,16 +144,15 @@ $effect.root(() => {
   $effect(() => {
     const fresh = setInterval(() => {
       for (const pane of workspace.panes.all) {
-        const tab = workspace.tabs.find((one) => one.id === pane.activeTabId)
-        if (tab && TAB_KINDS[tab.kind].preview === 'drawn') faces.freshen(pane.id, tab, KEEP_FRESH)
+        const tab = tabAt(pane.activeTabId)
+        if (tab) faces.freshen(pane.id, tab, KEEP_FRESH)
       }
     }, KEEP_FRESH)
     return () => clearInterval(fresh)
   })
   $effect(() => {
     for (const tab of workspace.tabs) {
-      if (tab.kind !== 'web') continue
-      const shot = webPages().of(tab.id).shot
+      const shot = tab.kind === 'web' ? webPages().of(tab.id).shot : null
       if (shot) untrack(() => faces.photographed(tab, shot))
     }
   })
@@ -163,7 +160,7 @@ $effect.root(() => {
     if (!workspace.restored) return
     const open = [...workspace.tabs]
     const fronts = new Set(workspace.panes.all.map((pane) => pane.activeTabId ?? ''))
-    const tabs = open.filter((tab) => !inFront(tab, fronts) && warmable(tab))
+    const tabs = open.filter((tab) => warmable(tab, fronts))
     untrack(() => warmSoon(tabs, open))
   })
   $effect(() => {
