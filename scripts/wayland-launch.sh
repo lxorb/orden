@@ -508,7 +508,7 @@ drive CARRY carry-drive.py "$out" "$app_pid"
 if [ "$status" = 0 ] && [ "${KILL:-0}" = 1 ]; then
   sleep 3
   if python3 "$here/kill-drive.py" "$out" write; then
-    sleep 0.1
+    sleep "${KILL_AFTER:-0.1}"
     tree="$app_pid" under="$app_pid"
     while [ -n "$under" ]; do
       under=$(ps -e -o pid=,ppid= | awk -v set=" $under " 'index(set, " " $2 " ") { printf "%s ", $1 }')
@@ -516,8 +516,10 @@ if [ "$status" = 0 ] && [ "${KILL:-0}" = 1 ]; then
     done
     # shellcheck disable=SC2086 # one pid per word
     kill -KILL $tree 2>/dev/null || true
+    echo "KILLED $(date +%s%3N)"
     wait "$app_pid" 2>/dev/null || true
     sleep 1
+    python3 "$here/kill-look.py" "$HOME/.config/so.orden.Orden" "$HOME/.local/share/so.orden.Orden" "$HOME/.cache/so.orden.Orden" "$ORDEN_SPACES_DIR"
     endpoint
     "${command[@]}" > "$out/orden-again.log" 2>&1 &
     app_pid=$!

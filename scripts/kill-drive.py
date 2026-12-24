@@ -34,7 +34,7 @@ if PHASE == "write":
         typed = run(
             "(() => { const field = document.querySelector('.cm-content[contenteditable=true]');"
             " if (!field) return false; field.focus();"
-            " return document.execCommand('insertText', false, " + json.dumps(WORDS) + ") })()"
+            " return document.execCommand('insertText', false, " + json.dumps(WORDS) + ") && Date.now() })()"
         )
         if typed:
             break
@@ -48,6 +48,7 @@ if PHASE == "write":
         raise SystemExit(f"::error::write: the words did not go into a new note ({typed}, {held})")
     probe = run("(() => { const token = 'kept ' + Date.now(); localStorage.setItem('orden:kill-probe', token); return token })()")
     SAID.write_text(json.dumps({"scheme": now, "probe": probe}))
+    print(f"TYPED {typed} probe {probe} said {time.time() * 1000:.0f}", flush=True)
     print(f"write: the scheme switched {was} -> {now}, and a new note holds the words")
 else:
     said = json.loads(SAID.read_text())
@@ -63,6 +64,9 @@ else:
     if found != said["scheme"]:
         failures.append(f"the scheme switched to {said['scheme']} came back as {found}")
     held = drafts()
+    print("READ tabs", run("JSON.stringify(orden.workspace.tabs.map((one) => [one.kind, one.path, one.name, one.dirty, (one.doc ?? '').slice(0, 50)]))"))
+    print("READ away", run("JSON.stringify([orden.workspace.away.length, orden.workspace.closed.stack.length, orden.workspace.activeSpaceId, orden.workspace.spaces.map((one) => one.id)])"))
+    print("READ store", run("new Promise((go) => { const ask = indexedDB.open('orden-unwritten'); ask.onerror = () => go(String(ask.error)); ask.onsuccess = () => { const all = ask.result.transaction('drafts').objectStore('drafts').getAll(); all.onsuccess = () => go(JSON.stringify(all.result).slice(0, 3000)); all.onerror = () => go(String(all.error)) } })"))
     if not held:
         failures.append("the words written in the new note did not come back in any tab")
     probe = run("localStorage.getItem('orden:kill-probe')")
