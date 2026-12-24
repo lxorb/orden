@@ -70,6 +70,7 @@ export interface DeviceAdapter {
   crash(): Promise<void>
   launch(): Promise<void>
   view(): Promise<View>
+  binnedWith(id: string): readonly string[]
   classified(): Classification[]
   filed?(): Promise<{ missing: string[]; stray: string[] }>
 }

@@ -14,11 +14,12 @@ export interface Ledger {
   lost: Set<string>
   made: Set<string>
   copies: Set<string>
-  restored: Map<string, number>
-  deleted: Map<string, number>
+  restored: Set<string>
+  deleted: Set<string>
+  deletedBy: Map<string, Set<number>>
   joined: Map<string, string>
-  renamed: Map<string, { names: Set<string>; by: Set<number>; at: number }>
-  touchedBy: Map<string, Set<number>>
+  named: Map<string, string>
+  renamed: Map<string, Set<string>>
 }
 export function ledger(initial: Iterable<string>): Ledger {
   return {
@@ -27,11 +28,12 @@ export function ledger(initial: Iterable<string>): Ledger {
     lost: new Set(),
     made: new Set(initial),
     copies: new Set(),
-    restored: new Map(),
-    deleted: new Map(),
+    restored: new Set(),
+    deleted: new Set(),
+    deletedBy: new Map(),
     joined: new Map(),
+    named: new Map(),
     renamed: new Map(),
-    touchedBy: new Map(),
   }
 }
 function rewrote(base: string, sides: readonly (readonly Edit[])[], at: number): boolean {
@@ -137,31 +139,18 @@ export function judge(
     if (!book.deleted.has(id)) failures.push(`${id} is deleted and nobody deleted it`)
   }
   const real = (id: string) => (live.has(id) ? id : (account.aliases?.[id] ?? book.joined.get(id) ?? id))
-  const latest = (byId: ReadonlyMap<string, number>) => {
-    const out = new Map<string, number>()
-    for (const [id, at] of byId) out.set(real(id), Math.max(out.get(real(id)) ?? at, at))
-    return out
+  const unwanted = new Set([...book.deletedBy].flatMap(([id, by]) => (by.size ? [real(id)] : [])))
+  for (const id of new Set([...book.restored].map(real))) {
+    if (!live.has(id) && !unwanted.has(id)) failures.push(`${id} was restored and is not there`)
   }
-  const deleted = latest(book.deleted)
-  for (const [id, at] of latest(book.restored)) {
-    const again = deleted.get(id)
-    if (!live.has(id) && (again === undefined || again < at)) {
-      failures.push(`${id} was restored and is not there`)
-    }
+  const given = new Map<string, Set<string>>()
+  for (const [id, names] of book.renamed) {
+    given.set(real(id), new Set([...(given.get(real(id)) ?? []), ...[...names].map(stem)]))
   }
-  const given = new Map<string, { names: Set<string>; by: Set<number>; at: number; others: number[] }>()
-  for (const [id, { names, by, at }] of book.renamed) {
-    const one = given.get(real(id)) ?? { names: new Set<string>(), by: new Set<number>(), at, others: [] }
-    for (const name of names) one.names.add(stem(name))
-    for (const device of by) one.by.add(device)
-    one.at = Math.min(one.at, at)
-    one.others.push(...(book.touchedBy.get(id) ?? []), ...(book.touchedBy.get(real(id)) ?? []))
-    given.set(real(id), one)
-  }
-  for (const [id, { names, by, at, others }] of given) {
-    if (others.some((one) => !by.has(one)) || (deleted.get(id) ?? 0) > at) continue
-    const entry = live.get(id)
-    if (entry && !names.has(stem(entry.name))) failures.push(`${id} was renamed and is ${entry.name}`)
+  for (const entry of account.entries) {
+    const first = book.named.get(entry.id)
+    const names = given.get(entry.id) ?? new Set(first === undefined ? [] : [stem(first)])
+    if (names.size && !names.has(stem(entry.name))) failures.push(`${entry.id} got the name ${entry.name} from nobody`)
   }
   const everywhere = [...Object.values(account.texts), ...account.versions].join('\n')
   const kept = new Set(markersIn(everywhere))
