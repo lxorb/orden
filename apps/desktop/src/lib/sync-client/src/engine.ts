@@ -607,7 +607,7 @@ export class Engine implements AskedEngine {
       return true
     }, space)
   }
-  private async lostOf(space: SpaceState, unseen: readonly EntryRow[]): Promise<ReadonlySet<EntryRow>> {
+  async lostOf(space: SpaceState, unseen: readonly EntryRow[]): Promise<ReadonlySet<EntryRow>> {
     const lost = new Set<EntryRow>()
     for (const one of unseen) {
       const path = this.core.world.join(space.row.root, one.local_path)
