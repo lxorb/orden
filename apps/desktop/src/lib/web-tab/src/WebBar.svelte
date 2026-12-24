@@ -34,7 +34,6 @@
     tab,
     focused,
     shown = true,
-    book,
     onstep,
     onhistory,
     onaddress,
@@ -61,7 +60,6 @@
     theme?: 'dark' | 'light' | undefined
     focused: boolean
     shown?: boolean
-    book: string
     onstep: (step: 'back' | 'forward' | 'reload' | 'fresh' | 'stop', press?: MouseEvent) => void
     onhistory: (forward: boolean, event: MouseEvent) => void
     onaddress: (said: string, aside: boolean, typed: string) => void
@@ -232,7 +230,6 @@
   <AddressField
     bind:this={field}
     {resting}
-    {book}
     address={resting}
     held={page}
     onenter={(said: string, aside: boolean, typed: string) => onaddress(meantBy(said, page.url), aside, typed)}

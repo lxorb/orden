@@ -9,9 +9,6 @@ function holds(visit: Visit, words: readonly string[]): boolean {
   const said = sought(`${visit.title} ${visit.url}`)
   return words.every((word) => said.includes(word))
 }
-export function answers(visit: Visit, typed: string): boolean {
-  return holds(visit, wordsOf(typed))
-}
 export function historyRows(list: readonly Visit[], typed: string): HistoryRow[] {
   const words = wordsOf(typed)
   const found = list.filter((one) => holds(one, words)).sort((one, other) => other.last - one.last)
@@ -27,10 +24,10 @@ export function historyRows(list: readonly Visit[], typed: string): HistoryRow[]
   }
   return rows
 }
-export function dayName(day: number, now: number, locale: string, words: { today: string; yesterday: string }): string {
+export function dayName(day: number, now: number, locale: string): string {
   const ago = daysAgo(day, now)
-  if (ago === 0) return words.today
-  if (ago === 1) return words.yesterday
+  if (ago === 0) return 'Today'
+  if (ago === 1) return 'Yesterday'
   return new Intl.DateTimeFormat(locale, {
     weekday: 'long',
     day: 'numeric',

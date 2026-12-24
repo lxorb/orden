@@ -58,12 +58,9 @@ describe('the name of a store', () => {
 })
 describe('a web note’s own web data', () => {
   test('a note kept apart is in a store of its own, and every other page in the shared one', async () => {
-    const { ownStore, webData } = await import('./web-data.svelte')
+    const { ownStore } = await import('./web-data.svelte')
     expect(ownStore(null)).toBeNull()
     expect(ownStore('3f9a0c17e2b4d685')).toBe('note_3f9a0c17e2b4d685')
-    expect(await webData.store(null)).toBeNull()
-    expect(await webData.store('3f9a0c17e2b4d685')).toBe('note_3f9a0c17e2b4d685')
-    expect(webData.history()).toBe('orden:web-visits')
   })
   test('a store names the note it keeps apart, and no other store names one', async () => {
     const { ownOf, ownStore } = await import('./web-data.svelte')

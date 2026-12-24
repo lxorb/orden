@@ -53,6 +53,3 @@ export function unvisited(list: readonly Visit[], url: string): readonly Visit[]
   const key = visitKey(url)
   return list.filter((one) => one.url !== key)
 }
-export function unvisitedSince(list: readonly Visit[], since: number): readonly Visit[] {
-  return since <= 0 ? [] : list.filter((one) => one.last < since)
-}

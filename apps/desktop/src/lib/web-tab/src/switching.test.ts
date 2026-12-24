@@ -69,7 +69,7 @@ vi.mock('../../windows/src/api', async (importOriginal) => ({
 }))
 const { pages } = await import('./pages.svelte')
 await Promise.all([
-  import('./web-data.svelte').then((one) => one.webData.merged()),
+  import('./web-data.svelte').then((one) => one.merged()),
   import('./permissions.svelte'),
   import('./still'),
   import('./sleeping'),

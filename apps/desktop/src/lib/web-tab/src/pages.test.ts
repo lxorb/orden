@@ -85,7 +85,7 @@ const { webPages } = await import('@orden/contracts')
 const { grants, siteOf } = await import('./permissions.svelte')
 const { saver } = await import('./saver.svelte')
 await Promise.all([
-  import('./web-data.svelte').then((one) => one.webData.merged()),
+  import('./web-data.svelte').then((one) => one.merged()),
   import('./keys'),
   import('./downloads.svelte'),
   import('./heard'),

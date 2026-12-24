@@ -4,7 +4,7 @@ import { invoke } from '../../platform/src/api'
 import { placesForgotten } from './place'
 import { visited } from './visited'
 import { originOf } from './web-data'
-import { ownStore, webData } from './web-data.svelte'
+import { ownStore } from './web-data.svelte'
 
 const RANGES = {
   quarter: 15 * 60_000,
@@ -26,35 +26,24 @@ export function sinceFor(range: Range, now: number): number {
   const back = RANGES[range]
   return back === null ? 0 : now - back
 }
-export function sitesSince(books: readonly string[], since: number): string[] {
-  const sites = new Set<string>()
-  for (const book of books) {
-    for (const visit of visited.all(book)) {
-      const origin = visit.last >= since ? originOf(visit.url) : null
-      if (origin) sites.add(origin)
-    }
-  }
-  return [...sites]
+export function sitesSince(since: number): string[] {
+  const seen = visited.all().filter((one) => one.last >= since)
+  return [...new Set(seen.map((one) => originOf(one.url)).filter((one) => one !== null))]
 }
-export function reach(apart: readonly (string | null)[]): {
-  stores: (string | null)[]
-  books: string[]
-} {
-  const own = apart.map((one) => ownStore(one)).filter((one) => one !== null)
-  return { stores: [null, ...new Set(own)], books: [webData.history()] }
+export function storesOf(apart: readonly (string | null)[]): (string | null)[] {
+  return [...new Set([null, ...apart.map(ownStore)])]
 }
 export async function clearData(asked: Asked, apart: readonly (string | null)[], now = Date.now()): Promise<void> {
   const since = sinceFor(asked.range, now)
-  const { stores, books } = reach(apart)
   if (asked.site || asked.cache) {
     await invoke('web_clear', {
-      stores,
+      stores: storesOf(apart),
       clearing: { since, site: asked.site, cache: asked.cache },
-      sites: sitesSince(books, since),
+      sites: sitesSince(since),
     })
   }
   if (asked.history) {
-    const gone = new Set(books.flatMap((book) => visited.removeSince(book, since)))
+    const gone = new Set(visited.removeSince(since))
     ;(await inks()).forgetInks()
     placesForgotten(since <= 0 ? null : gone)
     await (await siteIconSet()).siteIcons.forgetSince(since)
