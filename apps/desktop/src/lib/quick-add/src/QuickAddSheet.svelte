@@ -12,6 +12,11 @@
   import { addTask } from './write'
 
   const labels = $derived(labelsOf(pickedTodos(todos.todos, { label: null })))
+  const tags = $derived([...new Set([...links.spaceTags.map((one) => one.tag), ...labels])])
+  const provider = $derived(__AI__ ? ai.providerFor('ask') : null)
+  const think = $derived(
+    provider && ((said: string) => import('./ai-entry').then((one) => one.askedEntry(provider, said, tags))),
+  )
   $effect(() => layer(quickAdd.open, () => quickAdd.hide()))
   const added = async (entry: Entry, open: boolean) => (await addTask(entry, { open })) !== null
 </script>
@@ -29,8 +34,8 @@
   >
     <QuickAdd
       langs={[region()]}
-      tags={[...new Set([...links.spaceTags.map((one) => one.tag), ...labels])]}
-      provider={__AI__ ? ai.providerFor('ask') : null}
+      {tags}
+      {think}
       prefill={quickAdd.prefill}
       smart={quickAdd.smart.on}
       onsubmit={added}

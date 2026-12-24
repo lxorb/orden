@@ -2,51 +2,47 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { fakeLocks } from '../fake-locks'
 import { settle } from './settle'
 
-let answer: string | null = null
+const keys: unknown[] = []
 vi.mock('../../src/lib/platform/src/tauri', async (original) => ({
   ...(await original<typeof import('../../src/lib/platform/src/tauri')>()),
-  invoke: vi.fn((command: string) => Promise.resolve(command === 'quick_add_key' ? answer : undefined)),
+  invoke: vi.fn((command: string, args?: { key?: string | null }) => {
+    if (command === 'quick_add_key') keys.push(args?.key)
+    return Promise.resolve()
+  }),
 }))
 Object.defineProperty(navigator, 'locks', { configurable: true, value: fakeLocks() })
-const { listen } = await import('../../src/lib/quick-add/src/anywhere.svelte')
-const { quickAdd } = await import('../../src/lib/quick-add/src/asked.svelte')
+const { quickAdd, quickAnywhere } = await import('../../src/lib/quick-add/src/api')
+const { listen } = await quickAnywhere()
 let stop: (() => void) | undefined
 function elsewhere(key: string, newValue: string) {
   localStorage.setItem(key, newValue)
   window.dispatchEvent(new StorageEvent('storage', { key, newValue, storageArea: localStorage }))
 }
 afterEach(() => {
-  stop?.()
   quickAdd.anywhere.set(true)
   quickAdd.smart.set(true)
 })
-test('is what the crate holds, not what the switch asks for', async () => {
-  quickAdd.anywhere.set(true)
-  answer = null
+test('the key works from any app while the switch is on, here or in another window, and as long as this one lives', async () => {
+  const held = () => keys.at(-1) ?? null
   stop = listen()
   await settle()
-  expect(quickAdd.held).toBe(false)
-  answer = 'Control+Alt+Space'
+  const key = held()
+  expect(key).toEqual(expect.any(String))
   quickAdd.anywhere.set(false)
   await settle()
+  expect(held()).toBeNull()
   quickAdd.anywhere.set(true)
   await settle()
-  expect(quickAdd.held).toBe(true)
-  answer = null
-  quickAdd.anywhere.set(false)
-  await settle()
-  expect(quickAdd.held).toBe(false)
-})
-test('a switch turned in another window is heard by the window that holds the key', async () => {
-  answer = 'Control+Alt+Space'
-  stop = listen()
-  await settle()
-  expect(quickAdd.held).toBe(true)
-  answer = null
+  expect(held()).toBe(key)
   elsewhere('orden:quick-add-anywhere', 'off')
   await settle()
-  expect(quickAdd.anywhere.on).toBe(false)
-  expect(quickAdd.held).toBe(false)
+  expect(held()).toBeNull()
+  elsewhere('orden:quick-add-anywhere', 'on')
+  await settle()
+  expect(held()).toBe(key)
   elsewhere('orden:quick-add-smart', 'off')
   expect(quickAdd.smart.on).toBe(false)
+  stop()
+  await settle()
+  expect(held()).toBeNull()
 })
