@@ -51,8 +51,7 @@
   }
   .sheet {
     position: fixed;
-    left: 0;
-    right: 0;
+    inset-inline: 0;
     bottom: var(--keyboard);
     z-index: var(--z-sheet);
     max-width: 640px;
@@ -66,7 +65,6 @@
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;
     background: var(--surface);
     color: var(--text);
-    box-shadow: none;
     outline: none;
   }
   .grip {

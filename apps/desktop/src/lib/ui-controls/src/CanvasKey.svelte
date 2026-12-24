@@ -45,14 +45,8 @@
     onpress(event)
   }}
 >
-  {#if icon}
-    <Glyph node={icon} />
-  {/if}
-  {#if kind === 'row'}
-    <span>{name}</span>
-  {:else}
-    {text}
-  {/if}
+  {#if icon}<Glyph node={icon} />{/if}
+  {#if kind === 'row'}<span class="orden-one-line">{name}</span>{:else}{text}{/if}
 </button>
 
 <style>
@@ -68,7 +62,6 @@
     border-radius: var(--radius-md);
     background: none;
     color: var(--muted-strong);
-    cursor: default;
     transition:
       background var(--dur-instant) var(--ease-out),
       color var(--dur-instant) var(--ease-out);
@@ -87,11 +80,6 @@
     min-height: 34px;
     padding: 0 var(--space-2);
     text-align: start;
-  }
-  span {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   button:active:not(:disabled, .on, .gone) {
     background: var(--press);
@@ -132,7 +120,6 @@
   }
   .swatch::after {
     content: '';
-    display: block;
     width: 16px;
     height: 16px;
     border-radius: 50%;

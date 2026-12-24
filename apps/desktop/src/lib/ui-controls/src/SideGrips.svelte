@@ -14,11 +14,8 @@
     least: number
     onwide: (wide: { x: number; width: number }, run: string) => void
   } = $props()
-  const SIDES = [
-    { side: 'left', grows: -1 },
-    { side: 'right', grows: 1 },
-  ] as const
-  const widens = (grows: 1 | -1): Grip => ({
+  const SIDES = { left: -1, right: 1 } as const
+  const widens = (grows: number): Grip => ({
     alone: true,
     lift(down) {
       const { x, width: was } = box
@@ -40,16 +37,16 @@
   }
 </script>
 
-{#each SIDES as one (one.side)}
+{#each Object.entries(SIDES) as [side, grows] (side)}
   <div
     class="grip"
     role="presentation"
-    data-side={one.side}
-    use:drags={widens(one.grows)}
+    data-side={side}
+    use:drags={widens(grows)}
     onpointerdown={still}
     onmousedown={still}
     ondblclick={still}
-    style:left="{one.side === 'left' ? box.x : box.x + box.width}px"
+    style:left="{grows < 0 ? box.x : box.x + box.width}px"
     style:top="{box.y + box.height / 2}px"
     style:scale={unit}
   ></div>
@@ -69,7 +66,6 @@
   }
   .grip::after {
     content: '';
-    box-sizing: border-box;
     width: 8px;
     height: 18px;
     border: 1.5px solid var(--accent);

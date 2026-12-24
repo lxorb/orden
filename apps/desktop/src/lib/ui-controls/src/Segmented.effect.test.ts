@@ -1,7 +1,7 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
 
-const Segmented = (await import('./Segmented.svelte')).default
+const { Segmented } = await import('./api')
 const OPTIONS = [
   { value: 'day', label: 'Day' },
   { value: 'week', label: 'Week' },

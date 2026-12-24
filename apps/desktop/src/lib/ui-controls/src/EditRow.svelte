@@ -1,5 +1,4 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte'
   import Hint from './Hint.svelte'
 
   const {
@@ -8,23 +7,18 @@
     empty = 'Not set',
     hint,
     word = 'Edit',
-    disabled = false,
     onedit,
-    lead,
   }: {
     label: string
     value: string | null
     empty?: string
     hint?: string
     word?: string
-    disabled?: boolean
     onedit?: (() => void) | undefined
-    lead?: Snippet
   } = $props()
 </script>
 
 <div class="orden-setting setting">
-  {#if lead}{@render lead()}{/if}
   <span class="name"
     ><span class="what"
       >{label}{#if hint}<Hint text={hint} />{/if}</span
@@ -33,7 +27,7 @@
   <span class="end">
     <span class="text orden-one-line" class:empty={!value?.trim()}>{value?.trim() ? value : empty}</span>
     {#if onedit}
-      <button class="orden-chip" aria-label="{word} {label.toLowerCase()}" {disabled} onclick={onedit}>{word}</button>
+      <button class="orden-chip" aria-label="{word} {label.toLowerCase()}" onclick={onedit}>{word}</button>
     {/if}
   </span>
 </div>

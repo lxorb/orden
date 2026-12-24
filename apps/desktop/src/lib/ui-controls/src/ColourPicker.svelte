@@ -23,9 +23,7 @@
     held = next
     oninput?.(hexOfHsv(next))
   }
-  function settle() {
-    onchange(hex)
-  }
+  const settle = () => onchange(hex)
   const onArea: Read = (box, x, y) => ({
     hue: held.hue,
     saturation: within((x - box.left) / box.width),
@@ -40,33 +38,26 @@
       return { move: take, drop: settle, undone: () => move(was) }
     },
   })
-  function areaKey(event: KeyboardEvent) {
-    const by = event.shiftKey ? STEP * 5 : STEP
-    const shifts: Record<string, [number, number]> = {
-      ArrowLeft: [-by, 0],
-      ArrowRight: [by, 0],
-      ArrowUp: [0, by],
-      ArrowDown: [0, -by],
-    }
-    const shift = shifts[event.key]
+  const SHIFTS: Record<string, [across: number, up: number]> = {
+    ArrowLeft: [-1, 0],
+    ArrowRight: [1, 0],
+    ArrowUp: [0, 1],
+    ArrowDown: [0, -1],
+  }
+  const steps = (next: (across: number, up: number) => Hsv) => (event: KeyboardEvent) => {
+    const shift = SHIFTS[event.key]
     if (!shift) return
     event.preventDefault()
-    move({ ...held, saturation: within(held.saturation + shift[0]), value: within(held.value + shift[1]) })
+    const by = event.shiftKey ? 5 : 1
+    move(next(shift[0] * by, shift[1] * by))
     settle()
   }
-  function hueKey(event: KeyboardEvent) {
-    const by = (event.shiftKey ? 5 : 1) * HUE_STEP
-    const shift =
-      event.key === 'ArrowLeft' || event.key === 'ArrowDown'
-        ? -by
-        : event.key === 'ArrowRight' || event.key === 'ArrowUp'
-          ? by
-          : 0
-    if (!shift) return
-    event.preventDefault()
-    move({ ...held, hue: within(held.hue + shift, 0, 359.9) })
-    settle()
-  }
+  const areaKey = steps((across, up) => ({
+    ...held,
+    saturation: within(held.saturation + across * STEP),
+    value: within(held.value + up * STEP),
+  }))
+  const hueKey = steps((across, up) => ({ ...held, hue: within(held.hue + (across + up) * HUE_STEP, 0, 359.9) }))
   function typed(text: string) {
     typing = text
     const found = typedHex(text)
@@ -131,22 +122,22 @@
     width: 100%;
     min-width: 0;
   }
-  .area {
+  .area,
+  .hue {
     position: relative;
+    box-shadow: var(--ring-ground);
+    touch-action: none;
+  }
+  .area {
     height: 132px;
     border-radius: var(--radius-md);
     background: linear-gradient(to top, #000, transparent), linear-gradient(to right, #fff, hsl(var(--hue) 100% 50%));
-    box-shadow: var(--ring-ground);
-    touch-action: none;
     cursor: crosshair;
   }
   .hue {
-    position: relative;
     height: 14px;
     border-radius: 7px;
     background: linear-gradient(to right, #f00 0%, #ff0 16.7%, #0f0 33.3%, #0ff 50%, #00f 66.7%, #f0f 83.3%, #f00 100%);
-    box-shadow: var(--ring-ground);
-    touch-action: none;
     cursor: default;
   }
   .thumb {

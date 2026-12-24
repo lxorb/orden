@@ -5,21 +5,17 @@
     value,
     label = '',
     plain = false,
-    word = '',
-    disabled = false,
   }: {
     value: string
     label?: string
     plain?: boolean
-    word?: string
-    disabled?: boolean
   } = $props()
 </script>
 
 <div class="copyable">
   {#if label}<span class="label">{label}</span>{/if}
-  <code class="value orden-one-line" dir="ltr" class:plain class:off={disabled}>{value}</code>
-  {#if !plain}<CopyButton {value} {word} {disabled} />{/if}
+  <code class="value orden-one-line" dir="ltr" class:plain>{value}</code>
+  {#if !plain}<CopyButton {value} />{/if}
 </div>
 
 <style>
@@ -47,9 +43,6 @@
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     line-height: 1.6;
-  }
-  .value.off {
-    color: var(--muted);
   }
   .value.plain {
     border-color: transparent;

@@ -14,14 +14,15 @@ const SECOND = 1000
 const MINUTE = 60 * SECOND
 const HOUR = 60 * MINUTE
 const DAY = 24 * HOUR
+const STEPS = [
+  [MINUTE, SECOND, 'second'],
+  [HOUR, MINUTE, 'minute'],
+  [DAY, HOUR, 'hour'],
+  [Infinity, DAY, 'day'],
+] as const
 export function relativeStep(elapsed: number): Step {
-  if (elapsed < MINUTE) {
-    const seconds = Math.max(0, Math.round(elapsed / SECOND))
-    return { value: seconds === 0 ? 0 : -seconds, unit: 'second' }
-  }
-  if (elapsed < HOUR) return { value: -Math.round(elapsed / MINUTE), unit: 'minute' }
-  if (elapsed < DAY) return { value: -Math.round(elapsed / HOUR), unit: 'hour' }
-  return { value: -Math.round(elapsed / DAY), unit: 'day' }
+  const [, size, unit] = STEPS.find(([most]) => elapsed < most) ?? STEPS[3]
+  return { value: 0 - Math.max(0, Math.round(elapsed / size)), unit }
 }
 const formats = new Map<string, Intl.RelativeTimeFormat>()
 export function agoShort(at: number, language: string, now = Date.now()): string {

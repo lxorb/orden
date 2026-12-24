@@ -4,20 +4,16 @@
   const {
     value,
     wide = false,
-    word = '',
-    disabled = false,
   }: {
     value: string
     wide?: boolean
-    word?: string
-    disabled?: boolean
   } = $props()
   const said = new Copied()
   $effect(() => () => said.stop())
 </script>
 
-<button class="copy" class:wide class:done={said.what} {disabled} onclick={() => void said.copy(value, true)}>
-  {said.what ? 'Copied' : word || 'Copy'}
+<button class="copy" class:wide class:done={said.what} onclick={() => void said.copy(value, true)}>
+  {said.what ? 'Copied' : 'Copy'}
 </button>
 
 <style>
@@ -32,7 +28,6 @@
     font-family: var(--font-ui);
     font-size: var(--text-xs);
     font-weight: var(--weight-strong);
-    cursor: default;
     transition:
       background var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out),
@@ -47,12 +42,12 @@
     color: var(--success);
   }
   @media (hover: hover) {
-    .copy:hover:not(.done):not(:disabled) {
+    .copy:hover:not(.done) {
       border-color: var(--accent);
       color: var(--accent);
     }
   }
-  .copy:active:not(:disabled) {
+  .copy:active {
     background: var(--press);
   }
   .copy:focus-visible {
