@@ -24,6 +24,7 @@ import {
 } from '../../platform/src/api'
 import { busy, Left, prompt } from '../../ui-kit/src/api'
 import { called, type Person } from './person'
+import { oweSignOut, saySignOuts } from './sign-outs-owed'
 
 const STORAGE_KEY = 'orden:session'
 const LEAVING = 'orden:leaving'
@@ -270,9 +271,17 @@ class Holder {
     this.following = true
     heardElsewhere([STORAGE_KEY], () => this.goWithDevice())
     if (typeof window !== 'undefined') window.addEventListener('online', () => this.backOnline())
+    unawaited(saySignOuts())
   }
   private backOnline() {
+    unawaited(saySignOuts())
     if (this.owesEngine && !this.restoring && this.token) this.askAgain(this.token, 0)
+  }
+  private store(token: string | null) {
+    const before = storedText(STORAGE_KEY)
+    if (before && before !== token) oweSignOut(before)
+    if (token) keep(STORAGE_KEY, token)
+    else forget(STORAGE_KEY)
   }
   private goWithDevice() {
     const saved = storedText(STORAGE_KEY)
@@ -445,7 +454,7 @@ class Holder {
     if (user) this.settling = true
     this.signedInAs(token, { user, guest })
     amend(LAST_KNOWN, () => this.held ?? undefined)
-    keep(STORAGE_KEY, token)
+    this.store(token)
     this.staying = staying
     this.entered()
     this.askLater(token)
@@ -488,9 +497,8 @@ class Holder {
   }
   async signOut(how: End | 'asked' = 'told') {
     if (how === 'asked' && this.signedIn && !(await this.mayLeave())) return
-    const token = this.token
+    if (this.token) oweSignOut(this.token)
     this.forget(how === 'asked' ? 'told' : how)
-    if (token) await api.signOut(token).catch(() => undefined)
   }
   async leave() {
     const leaving = portOf('account.signingOut')
@@ -558,7 +566,10 @@ class Holder {
     else this.became.reread()
     clearTimeout(this.asking)
     arriving.reset()
-    if (this.holdsSession) for (const key of [STORAGE_KEY, LAST_KNOWN, CHAT_SPACES, ...BEFORE_KNOWN]) forget(key)
+    if (this.holdsSession) {
+      this.store(null)
+      for (const key of [LAST_KNOWN, CHAT_SPACES, ...BEFORE_KNOWN]) forget(key)
+    }
     if (storedText(UNSETTLED) === this.settlingHere) forget(UNSETTLED)
     this.letGoOfSettling()
     this.resend.stop()

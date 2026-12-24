@@ -182,6 +182,10 @@ async function walk(device: Device, dice: Dice) {
   if (last && now) device.in(last, () => quiet(last.account.signOut('asked')))
   await pass(20_000)
   expect(device.lives.map((life) => life.account.token)).toEqual(device.lives.map(() => null))
+  expect(
+    [...device.stored].filter((one) => server.sessions.has(one)),
+    'every session this device let go of has ended',
+  ).toEqual([])
   const left = Object.fromEntries([...device.kept].filter(([, value]) => tagsIn(value).size))
   expect(
     Object.keys(left).filter((key) => key !== 'orden:test-owed'),
@@ -237,4 +241,33 @@ test('the same account signed in anew in one window goes on in the other, though
   await pass(60_000)
   expect(two.account.token).toBe(device.kept.get('orden:session'))
   expect([one.account.syncable, two.account.syncable]).toEqual([true, true])
+})
+test('signed out offline is signed out here at once, and on the server when the line is back, whoever is in by then', async () => {
+  const device = new Device(seeded(3))
+  device.install()
+  const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+  const signIn = (life: Life, email: string) => {
+    device.in(life, () => {
+      life.account.email = email
+      void life.account.verify('123456').then(() => life.settle())
+    })
+  }
+  const one = await device.start()
+  signIn(one, 'a')
+  await pass(5_000)
+  const [left = ''] = device.stored
+  device.online = false
+  device.in(one, () => void one.account.signOut())
+  expect([one.account.token, device.kept.get('orden:session')]).toEqual([null, undefined])
+  await pass(5_000)
+  device.end(one)
+  const two = await device.start()
+  await pass(30_000)
+  expect([two.account.token, device.server.sessions.has(left)]).toEqual([null, true])
+  device.online = true
+  signIn(two, 'b')
+  await pass(130_000)
+  expect(device.server.sessions.has(left)).toBe(false)
+  expect([two.account.syncable, two.account.token]).toEqual([true, device.kept.get('orden:session')])
+  expect(device.kept.has('orden:sign-outs-owed')).toBe(false)
 })
