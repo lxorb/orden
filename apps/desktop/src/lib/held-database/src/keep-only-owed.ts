@@ -56,10 +56,11 @@ function dropSent(rows: IDBObjectStore) {
   }
 }
 type Work = (rows: IDBObjectStore, goes: Goes | undefined) => void
-async function inside(name: string, rule: Rule, mode: IDBTransactionMode, work: Work): Promise<void> {
+async function inside(name: string, now: () => Rule, mode: IDBTransactionMode, work: Work): Promise<void> {
   const db = await existing(name)
   if (!db) return
   try {
+    const rule = now()
     const stores = Object.keys(rule).filter((store) => db.objectStoreNames.contains(store))
     if (!stores.length) return
     const change = db.transaction(stores, mode)
@@ -70,23 +71,22 @@ async function inside(name: string, rule: Rule, mode: IDBTransactionMode, work: 
     db.close()
   }
 }
-async function letGo(name: string, here: string | null): Promise<void> {
-  const rule = whatGoes(name, here)
-  if (!Object.keys(rule).length) return
+async function letGo(name: string, now: () => Rule): Promise<void> {
+  if (!Object.keys(now()).length) return
   const gone = new Set<string>()
-  if (Object.values(rule).includes('spaceless')) {
-    await inside(name, rule, 'readonly', (rows) => findPlaces(rows, gone))
+  if (Object.values(now()).includes('spaceless')) {
+    await inside(name, now, 'readonly', (rows) => findPlaces(rows, gone))
     for (const place of await placesHere()) gone.delete(place)
   }
-  await inside(name, rule, 'readwrite', (rows, goes) => {
+  await inside(name, now, 'readwrite', (rows, goes) => {
     if (goes === 'spaceless') for (const place of gone) dropPlace(rows, place)
     else if (goes === 'sent') dropSent(rows)
     else rows.clear()
   })
 }
-export async function keepOnlyOwed(here: string | null): Promise<void> {
+export async function keepOnlyOwed(here: () => string | null | undefined): Promise<void> {
   for (const { name = '' } of await indexedDB.databases()) {
-    await letGo(name, here).catch((error: unknown) =>
+    await letGo(name, () => whatGoes(name, here())).catch((error: unknown) =>
       log('warn', `${name}: what an account left stays until the next start: ${String(error)}`),
     )
   }

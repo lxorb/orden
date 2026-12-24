@@ -369,9 +369,10 @@ class Holder extends SpaceList {
     void Promise.allSettled(cleared).then(() => this.keepOnlyOwed())
   }
   private keepOnlyOwed() {
-    const who = this.whoIsIn()
-    if (who === undefined || isNative) return
-    void import('../../held-database/src/api').then((held) => held.keepOnlyOwed(who)).catch(() => undefined)
+    if (isNative) return
+    void import('../../held-database/src/api')
+      .then((held) => held.keepOnlyOwed(() => this.whoIsIn()))
+      .catch(() => undefined)
   }
   private nobody() {
     this.settling.stop()

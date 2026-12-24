@@ -81,7 +81,7 @@ test('of an account that is not here only what it has not been told stays, and o
   await invoke('delete_space', { path: '/Gone' })
   const VERSIONS = [...PATHS, ...LOCKED]
   const scans = { 'orden-scans/notes': ['/Here/a.md'] }
-  await keepOnlyOwed('ben')
+  await keepOnlyOwed(() => 'ben')
   const index = { 'orden-index:ben/notes': ['note'] }
   expect(await held()).toEqual({
     ...all(''),
@@ -107,4 +107,17 @@ test('signing out lets go once every part of the app is done with the account', 
   await vi.waitFor(async () => expect(Object.keys(await held())).toContain('orden-todos:cara/items'))
   await vi.waitFor(async () => expect(await held()).toMatchObject(owed(':cara')))
   expect(Object.keys(await held())).not.toContain('orden-index:cara/notes')
+})
+test('who signs in while what an account left goes keeps all that was opened for the new session', async () => {
+  await fills('dan')
+  let here: string | null = null
+  const listed = indexedDB.databases.bind(indexedDB)
+  const open = vi.spyOn(indexedDB, 'databases').mockImplementation(async () => {
+    const names = await listed()
+    here = 'dan'
+    return names
+  })
+  await keepOnlyOwed(() => here)
+  open.mockRestore()
+  expect(await held()).toMatchObject({ ...all(':dan'), 'orden-index:dan/notes': ['note'] })
 })

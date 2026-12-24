@@ -25,7 +25,8 @@ export const LOCKED_VERSIONS = {
   crossing: 'orden:protected-crossing',
 }
 export type DatabaseName = keyof typeof OF_DEVICE | keyof typeof OF_ACCOUNT | `${keyof typeof OF_ACCOUNT}:${string}`
-export function whatGoes(name: string, here: string | null): Rule {
+export function whatGoes(name: string, here: string | null | undefined): Rule {
+  if (here === undefined) return {}
   const [kind = '', ...owner] = name.split(':')
   const stays = owner.length ? owner.join(':') === here : here !== null
   const rules: Rules = owner.length ? OF_ACCOUNT : OF_DEVICE
