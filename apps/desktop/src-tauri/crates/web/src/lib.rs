@@ -33,6 +33,7 @@ pub mod web_painted;
 pub mod web_pass;
 pub mod web_pause;
 pub mod web_pointer;
+pub mod web_sound;
 pub mod web_state;
 pub mod web_steady;
 pub mod web_stores;

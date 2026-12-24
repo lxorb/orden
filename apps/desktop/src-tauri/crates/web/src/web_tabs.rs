@@ -412,6 +412,7 @@ fn opening(place: Option<Place>, url: &str, pass: bool) -> String {
         crate::web_painted::SCRIPT,
         crate::web_media::SCRIPT,
         crate::web_typed::SCRIPT,
+        crate::web_sound::SCRIPT,
     ];
     #[cfg(windows)]
     scripts.push(BARS);
@@ -923,6 +924,7 @@ pub fn close_page(app: &AppHandle, label: &str) {
     crate::web_cut::uncut(label);
     crate::web_drawing::forget(label);
     crate::engine::devtools::let_go_of(label);
+    crate::web_sound::forget(label);
     if crate::downloads::linger(app, label) {
         let _ = view.hide();
     } else {

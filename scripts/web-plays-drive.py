@@ -1,0 +1,103 @@
+from __future__ import annotations
+import argparse
+import http.server
+import io
+import json
+import math
+import struct
+import threading
+import wave
+from typing import Any
+from native_app import Driven, Hand, box, middle, run, to_screen, waited
+
+AWAY = 6 * 60_000
+BEATS = 5
+WAYS = {
+    "attached": "one = document.body.appendChild(new Audio('/tone')); one.loop = true; one.play()",
+    "detached": "one = new Audio('/tone'); one.loop = true; one.play()",
+    "graph": "one = new AudioContext(); const from = one.createOscillator(); from.connect(one.destination); from.start(); one.pause = () => from.stop()",
+    "muted": "one = document.body.appendChild(new Audio('/tone')); one.loop = one.muted = true; one.play()",
+    "silent": "one = new AudioContext(); const from = one.createOscillator(), none = one.createGain(); none.gain.value = 0; from.connect(none).connect(one.destination); from.start()",
+}
+SOUNDS = ("attached", "detached", "graph", "frame")
+PAGE = """<!doctype html><title>%(kind)s</title><body style="margin:0;height:100vh"><script>
+let one = null
+addEventListener('click', () => { if (!one) { %(way)s } })
+const beat = async () => {
+  await fetch('/said', { method: 'POST', body: JSON.stringify({ kind: '%(kind)s', pressed: !!one, at: one?.currentTime }) })
+  if (await fetch('/order-%(kind)s').then((said) => said.text()) !== 'stop') return beat()
+  one?.pause()
+}
+beat()
+</script>"""
+FRAME = """<!doctype html><title>frame</title><body style="margin:0"><iframe allow="autoplay" src="%sframed" style="border:0;width:100%%;height:100vh"></iframe><script>
+const beat = async () => (await fetch('/order-gone').then((said) => said.text())) === 'stop' ? document.querySelector('iframe').remove() : beat()
+beat()
+</script>"""
+def tone() -> bytes:
+    kept = io.BytesIO()
+    with wave.open(kept, "wb") as out:
+        out.setnchannels(1)
+        out.setsampwidth(2)
+        out.setframerate(8000)
+        out.writeframes(b"".join(struct.pack("<h", round(9000 * math.sin(at * 2 * math.pi * 440 / 8000))) for at in range(16000)))
+    return kept.getvalue()
+def moving(said: list[Any], kind: str) -> bool:
+    since = len(said)
+    def went() -> bool:
+        at = [one["at"] for one in said[since:] if one["kind"] == kind]
+        return len(at) > BEATS and at[-1] > at[0]
+    return waited(went, 5) is True
+def walk(app: Driven, _: argparse.Namespace) -> None:
+    stops = {kind: threading.Event() for kind in (*WAYS, "frame", "gone")}
+    sound = tone()
+    def answer(handler: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str], bytes]:
+        name = handler.path[1:]
+        if name == "tone":
+            return 200, {"content-type": "audio/wav"}, sound
+        if name.startswith("order-"):
+            return 200, {"cache-control": "no-store"}, b"stop" if stops[name[6:]].wait(0.25) else b"go"
+        if name == "frame":
+            return 200, {}, (FRAME % site.url.replace("127.0.0.1", "localhost")).encode()
+        kind, way = ("frame", "detached") if name == "framed" else (name, name)
+        return 200, {}, (PAGE % {"kind": kind, "way": WAYS[way]}).encode() if way in WAYS else b""
+    site = app.site(answer)
+    app.start()
+    hand = Hand()
+    def pressed(kind: str) -> str:
+        tab = app.opened(site.url + kind)
+        at = middle(box(app, tab))
+        def felt() -> bool:
+            hand.click(*to_screen(app)(*at))
+            return any(one["kind"] == kind and one["pressed"] for one in site.said)
+        if waited(felt, 20) is not True:
+            raise SystemExit(f"{kind}: the page felt no press: {site.said[-1:]}")
+        return tab
+    def playing(tab: str) -> Any:
+        return app.eval(f"return orden.pages.of({json.dumps(tab)}).playing")
+    def rested(tab: str) -> bool:
+        app.eval(f"const one = orden.pages.of({json.dumps(tab)}); one.looked -= {AWAY}; one.heard = 0; await orden.pages.rest({json.dumps(tab)}); return true")
+        return waited(lambda: app.eval(f"return orden.pages.of({json.dumps(tab)}).frozen"), 3) is True
+    for kind in (*SOUNDS, "muted", "silent"):
+        tab = pressed(kind)
+        if not moving(site.said, kind):
+            app.wrong.append(f"{kind}: a press did not start the sound: {site.said[-2:]}")
+            continue
+        sounds = kind in SOUNDS
+        if waited(lambda tab=tab: playing(tab) is sounds, 5) is not True:
+            app.wrong.append(f"{kind}: the tab says playing {playing(tab)}, wanted {sounds}")
+        app.eval("orden.workspace.openBlank('Away', 'away'); return true")
+        app.until(f"return !orden.pages.of({json.dumps(tab)}).onScreen || null")
+        froze, going = rested(tab), moving(site.said, kind)
+        print(f"{kind}: rested {froze}, sound goes on {going}", flush=True)
+        if froze is sounds or going is not sounds:
+            app.wrong.append(f"{kind}: six minutes in the background rested the page: {froze}, and its sound went on: {going}")
+        if not sounds:
+            continue
+        stops["gone" if kind == "frame" else kind].set()
+        if waited(lambda tab=tab: playing(tab) is False, 8) is not True:
+            app.wrong.append(f"{kind}: the sound ended and the tab says it plays")
+        elif not froze and not rested(tab):
+            app.wrong.append(f"{kind}: a tab whose sound ended never rests")
+if __name__ == "__main__":
+    run(walk)
