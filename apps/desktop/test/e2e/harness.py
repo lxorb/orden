@@ -820,7 +820,7 @@ class Drive:
         page.evaluate(SIGNED_IN)
         self.wait_for(page, "!!window.ordenApp.account.me", "the account")
     def ready(self, page: Any, patience: float = PATIENCE) -> None:
-        self.wait_for(page, "window.ordenApp", "the app", patience)
+        self.wait_for(page, "window.ordenApp?.sync2", "the app with all a drive asks of it", patience)
         self.wait_for(page, "window.ordenApp.workspace.activeSpace", "a space", patience)
         self.wait_for(
             page,
