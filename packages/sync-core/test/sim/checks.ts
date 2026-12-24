@@ -1,5 +1,5 @@
 import { diverge } from '../../src/diverge'
-import { edits } from '../../src/diff'
+import { edits } from '@orden/rooms/diff'
 import { analyse, type Edit } from '../../src/merge3'
 import { nameKey } from '../../src/tree'
 import type { AccountView, Classification, EntryView, View } from './adapters'

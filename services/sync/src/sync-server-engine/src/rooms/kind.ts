@@ -1,7 +1,7 @@
 import { holdsCanvas, readCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
 import { TEXT } from '@orden/rooms'
-import { fold } from '@orden/rooms/fold'
+import { textops } from '@orden/rooms/textops'
 import { planeIsEmpty, pushPlane, readPlane, seedExtras, seedPlane } from '@orden/rooms/plane'
 import type * as Y from 'yjs'
 
@@ -65,13 +65,7 @@ export function takeInto(kind: RoomKind, doc: Y.Doc, held: string, file: string)
     pushPlane(doc, readCanvas(held), readCanvas(file))
     return
   }
-  const change = fold(held, file)
-  if (!change) return
-  const text = doc.getText(TEXT)
-  doc.transact(() => {
-    text.delete(change.from, change.to - change.from)
-    text.insert(change.from, change.insert)
-  })
+  textops(doc.getText(TEXT), held, file)
 }
 export function leavesAPlane(kind: RoomKind, doc: Y.Doc): boolean {
   return kind === 'words' && !planeIsEmpty(doc)

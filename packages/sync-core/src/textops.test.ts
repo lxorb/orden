@@ -3,7 +3,7 @@ import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
 import * as Y from 'yjs'
 import { changes, edited, note } from '../test/markdown'
-import { textops } from './textops'
+import { textops } from '@orden/rooms/textops'
 
 function docReading(text: string): Y.Doc {
   const doc = new Y.Doc()

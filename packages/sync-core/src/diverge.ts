@@ -2,7 +2,7 @@ import { readProperties } from '@orden/markdown/properties'
 import { metMatter } from '@orden/markdown/matter'
 import { closesFence, fenceMark } from '@orden/markdown/fences'
 import { type Block, blocksOf, contentOf } from './blocks'
-import { edits, remembering, wordEdits } from './diff'
+import { edits, remembering, wordEdits } from '@orden/rooms/diff'
 import {
   analyse,
   type Analysis,

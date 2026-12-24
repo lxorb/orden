@@ -1,5 +1,5 @@
 import type { Edit } from './merge3'
-import { edits } from './diff'
+import { edits } from '@orden/rooms/diff'
 
 export const MOST_PAD_BYTES = 1024 * 1024
 export interface PadTrade {

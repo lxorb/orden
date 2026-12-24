@@ -1,6 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
-import { edits } from './diff'
+import { edits } from '@orden/rooms/diff'
 import type { Edit } from './merge3'
 
 function applied(old: string, list: readonly Edit[]): string {
