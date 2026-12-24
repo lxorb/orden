@@ -1,5 +1,5 @@
 import { isOwnFile as carriedOwn } from '@orden/sync-core'
-import { freePath, unstacked } from '@orden/markdown/paths'
+import { freeName, freePath, unstacked } from '@orden/markdown/paths'
 import { fileMade } from './files'
 import { inForeignCopy, kindOfName, type MetaPatch, type EntryKind, type Op } from '@orden/sync-core'
 import type { Core } from './core'
@@ -172,10 +172,10 @@ function keptName(space: SpaceState, entry: EntryRow, from: string, to: string):
   const name = nameOf(to)
   const taken = (one: string) => {
     const path = joined(folderOf(to), one)
-    const shown = space.shownKeys().get(space.key(path)) ?? []
-    return heldByAnother(space, path, entry) || shown.some((id) => id !== entry.id)
+    return heldByAnother(space, path, entry) || space.wantedAt(path).some((id) => id !== entry.id)
   }
-  return had !== undefined && (freePath(nameOf(from), taken) === name || placedAs(space, entry.id, name)) ? had : name
+  const free = entry.kind === 'folder' ? freeName : freePath
+  return had !== undefined && (free(nameOf(from), taken) === name || placedAs(space, entry.id, name)) ? had : name
 }
 function placedAs(space: SpaceState, id: string, name: string): boolean {
   const placed = space.paths().get(id)
