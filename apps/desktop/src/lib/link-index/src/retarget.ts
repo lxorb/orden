@@ -12,7 +12,7 @@ import {
 } from '@orden/markdown/links'
 import type { ScannedNote } from '@orden/scan/note'
 import { type OpenNote, workspaceNotes } from '@orden/contracts'
-import { breathe, folderOf, insideSpace, log, nameOf, samePath, versionKept } from '../../platform/src/api'
+import { breathe, folderOf, insideSpace, log, nameOf, pathKey, samePath, versionKept } from '../../platform/src/api'
 import { type Placed, retargetLinks } from './link-rewrite'
 import {
   BREATHE_EVERY,
@@ -128,6 +128,7 @@ export async function retargetIn(
           : resolveNote(index, written)
       return (note?.path ?? resolveFile(index, written, kind)) === there
     }
+  const backs = new Map((how.back ?? []).map((one) => [pathKey(one.path), one]))
   let touched = 0
   let walked = 0
   for (const note of [...notes]) {
@@ -181,8 +182,9 @@ export async function retargetIn(
       ? [{ kind: 'markdown' as const, target: decodeTarget(coverSrc(note.cover)), ...WHOLE }]
       : []
     const worth = plane || [...note.links, ...cover].some((link) => (named(link) || shifted) && to(link) !== null)
-    if (!worth) continue
     const absolute = insideSpace(root, note.path)
+    const back = plane ? undefined : backs.get(pathKey(absolute))
+    if (!worth && !back) continue
     const target = went === null ? absolute : insideSpace(root, went)
     const doc = open(absolute)
     const drawn = doc && rewrite && !isPagesTarget(note.path) ? await services().plane(doc) : null
@@ -198,6 +200,7 @@ export async function retargetIn(
       if (drawn.relinked((canvas) => rewrite.retargetPlane(canvas, source, file, to))) was = before
     }
     const retargeted = (now: string) => {
+      if (now === back?.after) return back.before
       read = listed?.(note.path) ?? note
       const words = rewrite ? rewrite.retargetCanvas(now, source, file, to) : retargetLinks(now, source, to)
       return words ?? (was === null ? null : now)

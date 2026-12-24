@@ -14,7 +14,7 @@ export type FileStep =
       from: string
       to: string
       folder: boolean
-      rewrote?: boolean
+      relinks?: Rewrote[]
       wrote?: Rewrote[]
       follows?: boolean
       nests?: boolean

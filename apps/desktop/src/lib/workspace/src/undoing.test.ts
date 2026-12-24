@@ -379,11 +379,9 @@ describe('doing it again', () => {
     }
   })
 })
-test('a name put back turns the links that followed it, and only where they had been rewritten', async () => {
-  for (const rewrote of [true, false]) {
-    await undoLastFileAction(store({ kind: 'rename', from: '/s/a.md', to: '/s/b.md', folder: false, rewrote }))
-    expect(told.splice(0)).toEqual([...(rewrote ? ['retargeted /s/b.md -> /s/a.md'] : []), 'moved /s/b.md -> /s/a.md'])
-  }
+test('a name put back turns the links that lead to it', async () => {
+  await undoLastFileAction(store({ kind: 'rename', from: '/s/a.md', to: '/s/b.md', folder: false }))
+  expect(told).toEqual(['retargeted /s/b.md -> /s/a.md', 'moved /s/b.md -> /s/a.md'])
 })
 const MERGE = {
   kind: 'merge' as const,
@@ -534,7 +532,7 @@ describe('a gesture of several', () => {
     })
     await undoLastFileAction(ws)
     expect(did()).toEqual(['rename_note ', 'write_note /s/A/b.md'])
-    expect(told).toEqual(['moved /s/A.md -> /s/A/A.md', 'back /s/A/b.md'])
+    expect(told).toEqual(['retargeted /s/A.md -> /s/A/A.md', 'moved /s/A.md -> /s/A/A.md', 'back /s/A/b.md'])
     expect(ws.undone.stack).toEqual([])
     expect(ws.undone.next?.kind).toBe('many')
   })

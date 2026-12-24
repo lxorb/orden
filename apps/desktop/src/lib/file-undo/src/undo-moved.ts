@@ -17,6 +17,10 @@ export function rewritten(action: FileAction, from: string, to: string) {
   switch (action.kind) {
     case 'move':
     case 'rename':
+      if (action.relinks) {
+        action.relinks =
+          at(action.from) === action.from ? action.relinks.filter((one) => at(one.path) === one.path) : []
+      }
       action.from = at(action.from)
       action.to = at(action.to)
       for (const one of action.wrote ?? []) one.path = at(one.path)

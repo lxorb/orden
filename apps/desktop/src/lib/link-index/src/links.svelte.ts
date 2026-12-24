@@ -109,6 +109,7 @@ export interface Retargeting {
   only?: readonly string[]
   touched?: string[]
   wrote?: { path: string; before: string; after: string }[]
+  back?: Retargeting['wrote']
   part?: string
 }
 interface OtherSpace {
