@@ -102,12 +102,15 @@ function sideOf(base: Pieces, level: Level, text: string): Side {
   const added: Added[] = []
   let [after, here] = [-1, 0]
   for (const [before, until] of [...level.held(base, side.pieces), [base.length, side.pieces.length] as const]) {
+    const [own, piece] = [side.pieces.slice(here, until), side.pieces[until]]
+    const marks = !level.rows && !own.some(({ text }) => lettersIn(text))
     let [left, right] = [here, until]
-    while (!level.rows && left < until && side.pieces[left]?.gap === '') left++
-    while (!level.rows && right > here && side.pieces[right]?.gap === '') right--
-    for (const [at, piece] of side.pieces.slice(here, until).entries())
-      added.push({ ...piece, after, before, sticks: Number(here + at >= right) - Number(here + at < left) })
-    const piece = side.pieces[until]
+    while (marks && left < until && side.pieces[left]?.gap === '') left++
+    while (marks && right > here && side.pieces[right]?.gap === '') right--
+    for (const [at, { gap, text }] of own.entries()) {
+      const sticks = Number(here + at >= right) - Number(here + at < left)
+      added.push({ gap: level.rows ? gap : (gap ?? piece?.gap ?? null), text, after, before, sticks })
+    }
     if (piece) held.set(before, piece)
     after = before
     here = until + 1
