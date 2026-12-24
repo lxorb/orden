@@ -98,7 +98,9 @@ export function spaceMenu(space: Space, leave: () => void): MenuEntry[] {
     offered ? [{ label, icon, run }] : []
   const away = workspace.shownSpaces.length > 1 && !workspace.archivedSpaces.has(space.root)
   const archive = after(() => pressLoaded(spaceArchiving).then((one) => one.archiveSpace(space)))
-  const nickname = after(() => pressLoaded(() => import('../../accounts-ui/src/api')).then((one) => one.nameHere(space)))
+  const nickname = after(() =>
+    pressLoaded(() => import('../../accounts-ui/src/api')).then((one) => one.nameHere(space)),
+  )
   const settings = after(() => settingsWindow().show('space', space.root))
   const trust = after(() => trustAgain(space))
   return trim([
