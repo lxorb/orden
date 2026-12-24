@@ -1,25 +1,14 @@
 import { api, type SignIn } from './client'
+import type { Connector } from './routes'
 import { account } from './account.svelte'
 import { message } from '../../ui-kit/src/api'
 import { every, isRecord, Kept, KeptText } from '../../platform/src/api'
 
 export type Client = 'claude' | 'chatgpt' | 'other'
-interface Connected {
-  id: string
-  name: string
-  readOnly: boolean
-  createdAt: number
-  lastUsedAt: number | null
-}
-interface Token {
-  exists: boolean
-  readOnly: boolean
-  lastUsedAt: number | null
-}
 const POLL = 4000
 class Connectors {
-  clients = $state.raw<Connected[]>([])
-  token = $state.raw<Token | null>(null)
+  clients = $state.raw<Connector['clients']>([])
+  token = $state.raw<Omit<Connector, 'clients'> | null>(null)
   private readonly picked = new KeptText<Client>('orden:llm-client', (text) =>
     text === 'chatgpt' || text === 'other' ? text : 'claude',
   )

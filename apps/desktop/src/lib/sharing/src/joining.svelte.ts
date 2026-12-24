@@ -78,31 +78,42 @@ class Joining {
     if (this.invitation) await this.walkThrough()
     else await this.open(token)
   }
-  private async open(token: string) {
+  private async heard<T>(
+    token: string,
+    ask: () => Promise<T>,
+    refused: (error: unknown) => Promise<void> | void,
+  ): Promise<T | null> {
     this.busy = true
-    let invitation: Invitation
     try {
-      invitation = await api.invitation(token)
+      const said = await ask()
+      return this.token === token ? said : null
     } catch (error) {
-      if (this.token !== token) return
-      if (!turnedDown(error)) {
+      if (this.token !== token) return null
+      if (turnedDown(error)) await refused(error)
+      else {
         this.error = message(error, 'could not reach the server')
-        this.step = 'unreached'
-      } else if (!(await (await import('./one-file')).backTo(token, this.wanted))) {
-        this.token = null
-        this.step = 'gone'
+        if (this.step === 'waiting') this.askSoon()
+        else if (this.step !== 'asking') this.step = 'unreached'
       }
-      return
+      return null
     } finally {
       this.busy = false
     }
-    if (this.token !== token) return
+  }
+  private async open(token: string) {
+    const invitation = await this.heard(
+      token,
+      () => api.invitation(token),
+      async () => {
+        if (await (await import('./one-file')).backTo(token, this.wanted)) return
+        this.token = null
+        this.step = 'gone'
+      },
+    )
+    if (!invitation) return
     this.invitation = invitation
-    if (this.invitation.asks && !account.signedIn) {
-      this.step = 'asking'
-      return
-    }
-    await this.walkThrough()
+    if (invitation.asks && !account.signedIn) this.step = 'asking'
+    else await this.walkThrough()
   }
   private async resume() {
     const held = storedText(WAITING_KEY)
@@ -125,47 +136,36 @@ class Joining {
     const again = this.step === 'waiting'
     if (!token || this.busy) return
     if (this.invitation?.signIn && !account.user) {
-      this.askToSignIn()
+      this.over(null)
+      account.form.ask()
       return
     }
-    this.busy = true
     this.error = null
     this.watch()
-    let joined: Joined
     const { signIn } = account
-    try {
-      joined = await api.join(token, {
-        ...(signIn ? { token: signIn } : {}),
-        device: deviceName('Browser'),
-        ...(this.told.trim() ? said(this.told.trim()) : {}),
-        ...(again ? { again } : {}),
-        ...(guest ? { guest } : {}),
-      })
-    } catch (error) {
-      if (this.token !== token) return
-      if (!turnedDown(error)) {
-        this.error = message(error, 'could not reach the server')
-        if (this.step === 'waiting') this.askSoon()
-        else if (this.step !== 'asking') this.step = 'unreached'
-        return
-      }
-      this.error = message(error, 'Ask for another one.')
-      this.stopAsking()
-      this.closed = false
-      this.step = 'gone'
-      return
-    } finally {
-      this.busy = false
-    }
-    if (this.token !== token) return
+    const joined = await this.heard(
+      token,
+      () =>
+        api.join(token, {
+          ...(signIn ? { token: signIn } : {}),
+          device: deviceName('Browser'),
+          ...(this.told.trim() ? said(this.told.trim()) : {}),
+          ...(again ? { again } : {}),
+          ...(guest ? { guest } : {}),
+        }),
+      (error) => {
+        this.error = message(error, 'Ask for another one.')
+        this.over('gone')
+      },
+    )
+    if (!joined) return
     if (!signIn && account.signIn) await this.walkThrough(joined.token)
     else await this.landed(joined)
   }
-  private askToSignIn() {
+  private over(step: 'gone' | 'declined' | null) {
     this.stopAsking()
-    this.step = null
+    this.step = step
     this.closed = false
-    account.form.ask()
   }
   private async landed(joined: Joined) {
     this.landing = true
@@ -189,9 +189,7 @@ class Joining {
       return
     }
     if (joined.declined) {
-      this.stopAsking()
-      this.closed = false
-      this.step = 'declined'
+      this.over('declined')
       return
     }
     if (joined.item) {
@@ -209,10 +207,8 @@ class Joining {
   private arrived() {
     this.arriving = false
     clearTimeout(this.stall)
-    this.stopAsking()
+    this.over(null)
     this.error = null
-    this.step = null
-    this.closed = false
     this.token = null
     this.invitation = null
   }
