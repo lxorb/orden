@@ -2,13 +2,15 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { Left } from '../../ui-kit/src/api'
 import type { AccountDouble, Me } from '../../accounts/test/fakes'
 
-const server = vi.hoisted(() => ({ held: null as Promise<void> | null, pictures: 0 }))
+const server = vi.hoisted(() => ({ held: null as Promise<void> | null, pictures: 0, loses: 0 }))
 vi.mock('../../accounts/src/api', async () => ({
+  surely: (ask: () => Promise<unknown>) => ask().catch(ask),
   account: (await import('../../accounts/test/fakes')).accountDouble(),
   request: (path: string, { method, token, body }: { method: string; token: Me; body: Record<string, unknown> }) =>
     token.ask(async () => {
       if (path === '/v2/me/avatar') return { profile: { avatar: method === 'PUT' ? body : null } }
       await server.held
+      if (server.loses-- > 0) throw new TypeError('Failed to fetch')
       return path === '/v2/me/profile' ? { profile: body } : body
     }),
   api: {
@@ -35,10 +37,16 @@ function hold(): () => void {
 }
 beforeEach(() => {
   server.held = null
+  server.loses = 0
   account.signInAs('a')
 })
 describe('what this account says of itself', () => {
   test('is worn the moment the account takes it', async () => {
+    await changeProfile({ bio: 'Writes things' })
+    expect(account.user?.bio).toBe('Writes things')
+  })
+  test('is asked for once more when the answer was lost (lxorb/orden-issues#3004)', async () => {
+    server.loses = 1
     await changeProfile({ bio: 'Writes things' })
     expect(account.user?.bio).toBe('Writes things')
   })

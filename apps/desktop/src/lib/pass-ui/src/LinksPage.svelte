@@ -51,7 +51,7 @@
   }
   function sweep() {
     acted(async () => {
-      const gone = await removeExpired()
+      const gone = (await removeExpired()) || expired
       said.say(`${counted(gone, 'link')} removed`)
     })
   }

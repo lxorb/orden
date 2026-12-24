@@ -197,12 +197,16 @@ test('a wished availability shows at once, goes when it failed, and is never lai
   const choose = (one: 'away' | 'dnd') => chooseAvailability(one).catch(() => undefined)
   const choices = [choose('away'), choose('dnd')]
   expect(account.user.availability).toBe('dnd')
-  await asked(1)
-  answers[0]?.(OFFLINE)
+  const failsAt = async (at: number) => {
+    await asked(at)
+    answers[at - 1]?.(OFFLINE)
+  }
+  await failsAt(1)
+  await failsAt(2)
   await choices[0]
   expect(account.user.availability).toBe('dnd')
-  await asked(2)
-  answers[1]?.(OFFLINE)
+  await failsAt(3)
+  await failsAt(4)
   await choices[1]
   expect(account.user.availability).toBe('online')
   void choose('away')

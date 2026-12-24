@@ -7,6 +7,7 @@ import {
   type Presence,
   request,
   type Status,
+  surely,
 } from '../../accounts/src/api'
 import { asRecord, isNumber, isRecord, isString, recordOf, sha256 } from '../../platform/src/api'
 
@@ -66,7 +67,7 @@ export async function fetchPeople(token: By, list: readonly string[]): Promise<P
   return people.map(readPerson).filter((one): one is Person => one !== null)
 }
 async function profileOf(path: string, options: Parameters<typeof request>[1]): Promise<OwnProfile> {
-  return (await request<{ profile: OwnProfile }>(path, options)).profile
+  return (await surely(() => request<{ profile: OwnProfile }>(path, options))).profile
 }
 export const saveProfile = (token: By, body: ProfileChanges) =>
   profileOf('/v2/me/profile', { method: 'PUT', token, body })
@@ -82,10 +83,7 @@ export async function fetchNicks(token: By, space: string): Promise<Record<strin
   return recordOf(asRecord(answer).nicks, isString)
 }
 export async function saveNick(token: By, space: string, nick: string): Promise<string | null> {
-  const answer = await request<{ nick: string | null }>(`/v2/spaces/${encodeURIComponent(space)}/nick`, {
-    method: 'PUT',
-    token,
-    body: { nick },
-  })
+  const path = `/v2/spaces/${encodeURIComponent(space)}/nick`
+  const answer = await surely(() => request<{ nick: string | null }>(path, { method: 'PUT', token, body: { nick } }))
   return answer.nick
 }
