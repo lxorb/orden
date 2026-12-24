@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
   import { alone, workspace } from '../../workspace/src/api'
+  import { drags, type Grip } from '../../ui-kit/src/api'
   import Pane from './Pane.svelte'
   import PaneTree from './PaneTree.svelte'
   import { dividerAt, dividerReach, type Frame, paneIn, type Split, tracks } from '../../panes/src/api'
@@ -22,32 +22,32 @@
     return [Math.round(low * 100), Math.round(high * 100)]
   }
   let held = $state<number | null>(null)
-  $effect(() => {
-    if (held === null) return
-    document.body.style.cursor = untrack(() => split?.along) === 'row' ? 'col-resize' : 'row-resize'
-    document.body.classList.add('orden-unselectable')
-    return () => {
-      document.body.style.cursor = ''
-      document.body.classList.remove('orden-unselectable')
-      workspace.panes.settle()
-    }
+  const slides = (split: Split, divider: number): Grip => ({
+    cursor: split.along === 'row' ? 'col-resize' : 'row-resize',
+    lift() {
+      const was = dividerAt(split, divider)
+      const put = (at: (box: DOMRect, room: number) => number) => {
+        const box = host?.getBoundingClientRect()
+        const room = box && (split.along === 'row' ? box.width : box.height)
+        if (room) workspace.panes.resize(split.id, at(box, room), room, divider)
+      }
+      const drop = () => {
+        held = null
+        workspace.panes.settle()
+      }
+      held = divider
+      workspace.panes.sliding = split.id
+      return {
+        move: ({ clientX, clientY }) =>
+          put((box, room) => (split.along === 'row' ? clientX - box.left : clientY - box.top) / room),
+        drop,
+        undone() {
+          put(() => was)
+          drop()
+        },
+      }
+    },
   })
-  function grab(event: PointerEvent & { currentTarget: HTMLElement }, split: Split, divider: number) {
-    if (event.button !== 0) return
-    event.currentTarget.setPointerCapture(event.pointerId)
-    workspace.panes.sliding = split.id
-    held = divider
-  }
-  function letGo() {
-    held = null
-  }
-  function slide(event: PointerEvent, split: Split) {
-    if (held === null || !host) return
-    const box = host.getBoundingClientRect()
-    const [room, at] =
-      split.along === 'row' ? [box.width, event.clientX - box.left] : [box.height, event.clientY - box.top]
-    workspace.panes.resize(split.id, at / room, room, held)
-  }
   const SETTLE = 1000
   let rebuiltAt = -SETTLE
   let rebuilding = false
@@ -113,10 +113,7 @@
           aria-valuenow={Math.round(dividerAt(split, at - 1) * 100)}
           tabindex="0"
           title="Drag to resize"
-          onpointerdown={(event) => grab(event, split, at - 1)}
-          onpointermove={(event) => slide(event, split)}
-          onlostpointercapture={letGo}
-          {@attach () => letGo}
+          use:drags={slides(split, at - 1)}
           ondblclick={() => workspace.panes.equalise(split.id)}
           onkeydown={(event) => nudge(event, split, at - 1)}
         ></div>

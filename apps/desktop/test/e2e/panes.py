@@ -175,7 +175,7 @@ def three_side_by_side_on_a_wide_screen(page: Page) -> None:
     DRIVE.ready(page)
     back = three_wide(page, "the three after a reload")
     DRIVE.check(all(abs(a - b) <= 2 for a, b in zip(back, dragged)), f"the panes came back {back} wide, not {dragged}")
-    held = "document.body.classList.contains('orden-unselectable')"
+    held = "document.documentElement.classList.contains('orden-unselectable')"
     page.mouse.move(page.locator(".divider[role=separator]").first.bounding_box()["x"], 700)  # type: ignore[index]
     page.mouse.down()
     DRIVE.waited(page, held, "the divider held", 10)
