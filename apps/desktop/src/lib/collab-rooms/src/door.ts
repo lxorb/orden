@@ -34,11 +34,10 @@ export interface Opening {
   who: Who
   caughtUp: () => Promise<void> | void
   present: () => void
-  gone: () => void
+  gone: (otherRole: boolean) => void
   refused: () => void
   shut: (signedOut: boolean) => void
-  demoted: () => void
-  writes: () => void
+  reads: (on: boolean) => void
 }
 interface Visit {
   at: 'asked' | 'answered' | 'meeting' | 'together'
@@ -132,6 +131,7 @@ export class RoomDoor {
     if (!visit) return
     if (saysReading(message)) {
       visit.reads = true
+      this.opening.reads(true)
       return
     }
     if (visit.at === 'asked') {
@@ -168,10 +168,10 @@ export class RoomDoor {
     over()
   }
   private overBy(code: number): (() => void) | null {
-    const { gone, shut, demoted, refused } = this.opening
-    if (code === REBUILT || code === NEW_EPOCH) return gone
+    const { gone, shut, refused } = this.opening
+    if (code === REBUILT || code === NEW_EPOCH) return () => gone(false)
     if (shutOut(code)) return () => shut(code === SIGNED_OUT)
-    if (code === NOW_READS) return demoted
+    if (code === NOW_READS) return () => gone(true)
     return code === TOO_LARGE ? refused : null
   }
   private alone() {
@@ -194,7 +194,7 @@ export class RoomDoor {
     return true
   }
   protected together() {
-    if (!this.reads) this.opening.writes()
+    if (!this.reads) this.opening.reads(false)
     this.sayLater()
     this.opening.present()
   }

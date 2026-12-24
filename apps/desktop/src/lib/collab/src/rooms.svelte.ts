@@ -6,7 +6,6 @@ import { account, type SignIn } from '../../accounts/src/api'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import { busy } from '../../ui-kit/src/api'
 import { log, sha256, whenQuiet, without } from '../../platform/src/api'
-import { demoted as demotedFrom, TOO_LARGE_FOR_A_ROOM } from './demoted'
 import { roomKindOf } from './kind'
 import type {
   CarriedPlaneRoom,
@@ -45,10 +44,11 @@ interface Place {
   live: unknown
   opened: { noteId: string; signIn: SignIn; hash: string } | null
   joined: Joined | { kind: 'mirror'; room: Standing } | null
+  note?: { reads: boolean } | null
 }
 interface Carry {
   noteId: string
-  on: { note: Pick<NoteDoc, 'live' | 'reads'> } | { surface: PlaneSurface } | { relay: true }
+  on: { note: Pick<NoteDoc, 'live' | 'reads'>; surface?: PlaneSurface } | { relay: true }
   carrying: Carrying
   gone: () => void
   holds: () => boolean
@@ -57,6 +57,7 @@ function kindOf(note: NoteDoc) {
   const kind = roomKindOf(note)
   return kind === 'words' && note.lent ? 'carried' : kind
 }
+const TOO_LARGE_FOR_A_ROOM = 'This note is as large as a note in a room may get.'
 const A_MINUTE = 60_000
 const A_BEAT = 10_000
 const roomsCode = door(() => import('../../collab-rooms/src/api'))
@@ -181,6 +182,7 @@ class Rooms {
     const place = this.places.get(key)
     if (!place) return
     this.places.delete(key)
+    if (place.note) place.note.reads = false
     place.joined?.room.leave()
     this.heard(key, 0)
   }
@@ -195,8 +197,9 @@ class Rooms {
   async carry(key: string, { noteId, on, carrying, gone, holds }: Carry) {
     const { signIn } = account
     if (!signIn || this.has(key)) return null
-    const live = 'note' in on ? on.note.live : 'surface' in on ? on.surface : NOBODY
-    const place: Place = { live, opened: null, joined: null }
+    const { note, surface } = 'note' in on ? on : { note: null }
+    const live = surface ?? note?.live ?? NOBODY
+    const place: Place = { live, opened: null, joined: null, note }
     this.places.set(key, place)
     const stands = () => this.places.get(key) === place
     await this.reach().catch(() => undefined)
@@ -206,7 +209,7 @@ class Rooms {
       throw new Error('its room did not open')
     }
     const entering = {
-      ...this.entering(key, place, { noteId, signIn }, 'note' in on ? on.note : null, gone),
+      ...this.entering(key, place, { noteId, signIn }, note, gone),
       who: whoHere(),
       holds,
       carrying: {
@@ -221,12 +224,12 @@ class Rooms {
         },
       },
     }
-    if ('surface' in on) {
-      const room = new this.engine.CarriedPlaneRoom({ ...entering, surface: on.surface })
+    if (surface) {
+      const room = new this.engine.CarriedPlaneRoom({ ...entering, surface })
       place.joined = { kind: 'plane', room }
       return { hand: room.hand.bind(room), awareness: room.awareness }
     }
-    const room = new this.engine.CarriedRoom({ ...entering, note: 'note' in on ? on.note.live : NOBODY })
+    const room = new this.engine.CarriedRoom({ ...entering, note: note?.live ?? NOBODY })
     place.joined = { kind: 'carried', room }
     return { awareness: room.awareness }
   }
@@ -266,7 +269,7 @@ class Rooms {
   private join(key: string, open: Open, signIn: SignIn) {
     if (!this.engine) return
     const { note, noteId, hash } = open
-    const place: Place = { live: note.live, opened: { noteId, signIn, hash }, joined: null }
+    const place: Place = { live: note.live, opened: { noteId, signIn, hash }, joined: null, note }
     this.places.set(key, place)
     place.joined = this.enter(key, place, open, signIn, this.engine)
   }
@@ -277,10 +280,12 @@ class Rooms {
     note: { reads: boolean } | null,
     again: () => void,
   ) {
-    const leave = () => this.letGo(key)
+    const reads = (on: boolean) => {
+      if (note) note.reads = on
+    }
     const shutOut = (why: string) => {
       log('info', `live: ${noteId} ${why}`)
-      leave()
+      this.letGo(key)
       this.places.set(key, { ...place, joined: null })
     }
     return {
@@ -288,10 +293,17 @@ class Rooms {
       signIn,
       scheme: theme.current,
       onPeers: (count: number, seen?: Seen) => this.heard(key, count, seen),
-      gone: () => {
-        log('info', `live: ${noteId} left its room to start again`)
-        leave()
-        again()
+      reads,
+      gone: (otherRole: boolean) => {
+        log('info', `live: ${noteId} left its room to start again${otherRole ? ' in another role' : ''}`)
+        this.letGo(key)
+        reads(otherRole)
+        if (otherRole)
+          void account
+            .loadSpaces()
+            .catch(() => undefined)
+            .then(again)
+        else again()
       },
       refused: () => {
         shutOut('is too large for a room')
@@ -300,13 +312,6 @@ class Rooms {
       shut: (signedOut: boolean) => {
         shutOut(`was shut out of its room${signedOut ? ', signed out' : ''}`)
         if (signedOut) void account.recheck()
-      },
-      demoted: () => {
-        log('info', `live: ${noteId} may do something else here now`)
-        void demotedFrom(note, leave, again)
-      },
-      writes: () => {
-        if (note) note.reads = false
       },
     }
   }

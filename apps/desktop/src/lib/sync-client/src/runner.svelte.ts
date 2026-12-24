@@ -1779,7 +1779,7 @@ class Runner {
       const entry = engine.entryAt(one.path)
       const joins = entry && joinsAs(note.kind, entry.kind)
       if (entry && engine.core.hasDoc(entry.id) && joins === null) this.mismatched(one.key, one.path)
-      const on: On | null = joins === 'views' ? { note } : joins === 'surface' && surface ? { surface } : null
+      const on: On | null = joins === 'views' ? { note } : joins === 'surface' && surface ? { note, surface } : null
       if (on && entry && engine.joins(entry.id)) wanted.set(one.key, { id: entry.id, on })
       else
         this.outside(
@@ -1820,12 +1820,12 @@ class Runner {
       const attaching: Promise<(() => void) | Attached | PlaneJoin | null> =
         'relay' in one.on
           ? this.relayHold(engine, one.id, holds, again)
-          : 'note' in one.on
-            ? attach(engine, one.id, one.on.note, holds, again, () => {
+          : one.on.surface
+            ? attachPlane(engine, one.id, one.on.surface, holds, again)
+            : attach(engine, one.id, one.on.note, holds, again, () => {
                 rooms.shown(key)
                 this.mirrors.free(one.id)
               })
-            : attachPlane(engine, one.id, one.on.surface, holds, again)
       const joined = await attaching.catch((error: unknown) => {
         this.outside(key, engine.core.entry(one.id)?.local_path ?? one.id, `it did not attach: ${String(error)}`)
         return null
@@ -1944,7 +1944,7 @@ function withoutKey(op: SyncFileOp): SyncFileOp {
 function signedIn(): boolean {
   return account.user !== null
 }
-type On = { note: LiveNote } | { surface: PlaneSurface } | { relay: true }
+type On = { note: LiveNote; surface?: PlaneSurface } | { relay: true }
 const RELAY = 'relay:'
 function wordsIn(args: unknown): Words | null {
   const { mine, base, asked } = (args ?? {}) as Record<string, unknown>

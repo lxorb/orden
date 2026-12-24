@@ -104,7 +104,14 @@ class Window {
   private enter() {
     const nothing = () => undefined
     const who = { name: this.name, accent: 'blue' }
-    const heard = { onPeers: nothing, gone: nothing, refused: nothing, shut: nothing, holds: () => true }
+    const heard = {
+      onPeers: nothing,
+      gone: nothing,
+      reads: nothing,
+      refused: nothing,
+      shut: nothing,
+      holds: () => true,
+    }
     const { live: note, lent: carrying } = this
     this.room = new CarriedRoom({
       noteId: this.name,

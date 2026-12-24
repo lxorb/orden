@@ -5,8 +5,7 @@ import { OwnCursor, TheirCursors } from './cursor'
 import { type Opening, RoomDoor, type Worn } from './door'
 import { peersIn, relative, type Seen } from './peers'
 
-export interface Entering
-  extends Omit<Opening, 'caughtUp' | 'present' | 'demoted' | 'writes'>, Partial<Pick<Opening, 'demoted' | 'writes'>> {
+export interface Entering extends Omit<Opening, 'caughtUp' | 'present'> {
   scheme: 'dark' | 'light'
   onPeers: (present: number, seen?: Seen) => void
 }
@@ -23,17 +22,14 @@ export abstract class JoinedRoom {
     opened = (opening: Opening) => new RoomDoor(opening),
   ) {
     this.scheme = entering.scheme
-    const again = (over: () => void) => () => {
-      this.rebuilt()
-      over()
-    }
     this.door = opened({
       ...entering,
       caughtUp: () => this.together(),
       present: () => this.showPresent(),
-      gone: again(entering.gone),
-      demoted: again(entering.demoted ?? entering.gone),
-      writes: entering.writes ?? (() => undefined),
+      gone: (otherRole) => {
+        this.rebuilt()
+        entering.gone(otherRole)
+      },
     })
   }
   get settled(): boolean {

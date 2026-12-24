@@ -2,7 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vi
 import { type Canvas, emptyCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { stamped } from '@orden/markdown/canvas-stamp'
 import { pushPlane, readPlane } from '@orden/rooms/plane'
-import { isEdit, syncStep1, syncUpdate, TEXT } from '@orden/rooms'
+import { isEdit, readingFrame, syncStep1, syncUpdate, TEXT } from '@orden/rooms'
 import { ackFrame, NOW_READS } from '@orden/sync-core'
 import * as Y from 'yjs'
 import type { PlaneSurface } from '@orden/markdown/plane'
@@ -287,11 +287,29 @@ describe('a writer made a reader while the note is open in its room', () => {
       socket.went(NOW_READS)
       expect(note.reads).toBe(true)
       answer()
-      await until(() => !note.reads, 'the note to write again once the spaces answer')
+      await until(() => sockets.opened.length === 2, 'the room joined again')
+      expect(note.reads).toBe(true)
+      await joined(server)
+      expect(note.reads).toBe(false)
     } finally {
       answer()
       loading.mockRestore()
     }
+  })
+  test('is a reader as soon as the room opens again, when the right went while the device was away, and only while it has a room', async () => {
+    const note = documentOn('/Notes/a.md', '# A\n')
+    const server = new Server('# A\n')
+    const socket = await following(note, server)
+    socket.went(1006)
+    expect(note.reads).toBe(false)
+    socket.arrive()
+    socket.wire.heard(readingFrame())
+    expect(note.reads).toBe(true)
+    carry(socket, server)
+    await until(() => rooms.carries('note-1'), 'the room to catch up again')
+    expect(note.reads).toBe(true)
+    rooms.follow([])
+    expect(note.reads).toBe(false)
   })
   test('shows the room’s words again, not what the room no longer took from it', async () => {
     const note = documentOn('/Notes/a.md', '# A\n')

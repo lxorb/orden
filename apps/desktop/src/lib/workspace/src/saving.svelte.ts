@@ -19,7 +19,7 @@ import {
 } from '../../platform/src/api'
 import { links } from '../../link-index/src/api'
 import { owes, surfacesToWords, writeOwed, writing } from '../../parting/src/api'
-import { downFor, holdsWords, type NoteDoc, type Tab, isDraft, writer } from '../../documents/src/api'
+import { downFor, holdsWords, type NoteDoc, type Tab, writer } from '../../documents/src/api'
 import { AT_REST, type Failed, next, REFUSALS_TOLD, type Said, type SaveEvent, type Step, untried } from './owed-words'
 
 const DEFERRED = { kind: 'deferred' } as const
@@ -83,7 +83,7 @@ export class Saving {
     this.ws.scheduleSession()
   }
   owed(note: NoteDoc) {
-    if (note.shared !== null || note.reads || !holdsWords(note.kind) || isDraft(note)) return
+    if (note.shared !== null || note.path === null || !holdsWords(note.kind)) return
     this.step(note, { kind: 'owed' })
     this.soon()
   }

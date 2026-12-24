@@ -1,14 +1,20 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-const made = vi.hoisted(() => ({ rooms: 0, left: 0, meets: [] as (() => Promise<unknown>)[] }))
+const made = vi.hoisted(() => ({
+  rooms: 0,
+  left: 0,
+  meets: [] as (() => Promise<unknown>)[],
+  reads: (_on: boolean): void => undefined,
+}))
 const session = vi.hoisted(() => ({ stood: true, recheck: () => Promise.resolve(), name: null, user: null }))
 const signIn = { stands: () => session.stood }
 vi.mock('../../accounts/src/api', () => ({ account: { ...session, signIn } }))
 vi.mock('../../collab-rooms/src/api', () => {
   class Room {
     readonly awareness = {}
-    constructor({ carrying }: { carrying: { met(): Promise<unknown> } }) {
+    constructor({ carrying, reads }: { carrying: { met(): Promise<unknown> }; reads: (on: boolean) => void }) {
       made.rooms += 1
+      made.reads = reads
       made.meets.push(() => carrying.met())
     }
     leave() {
@@ -40,6 +46,12 @@ beforeEach(() => {
   made.rooms = 0
   made.left = 0
   made.meets.length = 0
+})
+test('a board is locked by the word of its room, as a note is', async () => {
+  const note = { reads: false } as never as { reads: boolean; live: never }
+  await rooms.carry('tab', { ...carried('heron'), on: { note, surface: {} as never } })
+  made.reads(true)
+  expect(note.reads).toBe(true)
 })
 describe('a note opened and closed again and again', () => {
   test('keeps no room open once it is closed, however soon it closes', async () => {

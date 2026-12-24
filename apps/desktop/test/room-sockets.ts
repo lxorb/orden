@@ -72,6 +72,7 @@ export const entering = () => ({
   scheme: 'dark' as const,
   onPeers: () => undefined,
   gone: () => undefined,
+  reads: () => undefined,
   refused: () => undefined,
   shut: () => undefined,
 })
