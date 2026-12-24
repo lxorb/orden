@@ -30,9 +30,10 @@ export function geminiReader(): (line: string) => Heard {
       case 'result': {
         const { input_tokens: input, output_tokens: output, cached } = record(event.stats)
         const usage = { input: number(input), cached: number(cached), output: number(output) }
-        const spent = usage.input || usage.output ? { usage } : {}
-        if (event.status !== 'error') return { ...spent, ended: 'end' }
-        return { ...spent, ended: 'error', ...trouble(failed || 'error') }
+        const spent = { input: usage.input, output: usage.output }
+        const counted = usage.input || usage.output ? { usage, spent } : {}
+        if (event.status !== 'error') return { ...counted, ended: 'end' }
+        return { ...counted, ended: 'error', ...trouble(failed || 'error') }
       }
       default:
         return {}

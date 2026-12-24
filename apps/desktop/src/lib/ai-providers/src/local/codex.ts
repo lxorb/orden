@@ -1,12 +1,13 @@
 import { isRecord } from '../../../platform/src/api'
 import type { ModelInfo } from '../chat/types'
 import { effortsOf, list, number, record, text, textIn } from '../read'
-import { type Counted, eventIn, type Heard, type Limit, type SignIn, troubled } from './heard'
+import { eventIn, type Heard, type Limit, type SignIn, troubled } from './heard'
 
 const OWN = 'orden'
 const NEAR = 80
 export function codexReader(): (line: string) => Heard {
   const said = new Map<string, number>()
+  let total = 0
   function more(id: string, text: string, whole: boolean): Heard {
     const before = said.get(id) ?? 0
     const gap = said.size > 0 && !said.has(id) ? '\n\n' : ''
@@ -34,8 +35,12 @@ export function codexReader(): (line: string) => Heard {
       case 'thread/compacted':
         return { compacted: true }
       case 'thread/tokenUsage/updated': {
-        const usage = record(params.tokenUsage)
-        return { usage: countsIn(record(usage.last), number(usage.modelContextWindow)) }
+        const said = record(params.tokenUsage)
+        const usage = countsIn(record(said.last), number(said.modelContextWindow))
+        const now = number(record(said.total).totalTokens)
+        if (now && now === total) return { usage }
+        total = now
+        return { usage, spent: { input: usage.input, output: usage.output } }
       }
       case 'account/rateLimits/updated': {
         const limit = limitIn(record(params.rateLimits))
@@ -61,7 +66,7 @@ function toolIn(item: Record<string, unknown>, done: boolean): Heard {
   const words = Array.isArray(content) ? textIn(content, '\n') : text(record(item.error).message)
   return { tool: { ...tool, done: { text: words, error: item.status === 'failed' || isRecord(item.error) } } }
 }
-function countsIn(last: Record<string, unknown>, window: number): Counted {
+function countsIn(last: Record<string, unknown>, window: number) {
   return {
     input: number(last.inputTokens),
     cached: number(last.cachedInputTokens),

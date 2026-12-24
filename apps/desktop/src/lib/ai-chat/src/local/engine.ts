@@ -315,6 +315,7 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
           place()
         }
         if (said.compacted) say({ kind: 'notice', code: 'compacted', text: '' })
+        if (said.spent) spend(thread, said.spent)
         if (said.usage) counted(said.usage)
         if (said.ended) ended(said.ended)
       }
@@ -391,7 +392,6 @@ export function createLocalEngine(kind: LocalKind, setup: LocalSetup): Engine {
       const end = await finished
       if (end.stop === 'stopped') say({ kind: 'notice', code: 'stopped', text: '' })
       else if (end.stop === 'error') say({ kind: 'notice', code: 'error', text: end.error ?? '' })
-      if (turn.usage) spend(thread, turn.usage)
       on(
         end.error === undefined ? { type: 'done', stop: end.stop } : { type: 'done', stop: end.stop, error: end.error },
       )

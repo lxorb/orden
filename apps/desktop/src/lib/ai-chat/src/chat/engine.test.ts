@@ -607,6 +607,13 @@ describe('a send that ends early', () => {
     expect(calls).toEqual([])
     expect(JSON.stringify(sent.at(-1)?.body)).toContain('not a JSON object')
   })
+  test('a request that broke off is counted for what it had said it took', async () => {
+    const count = { choices: [], usage: { prompt_tokens: 30, completion_tokens: 4 } }
+    answers = [lines({ choices: [{ delta: { content: 'Her' } }] }, count, { error: { message: 'overloaded' } })]
+    const thread = newThread('space', 'compatible-1', 'llama', 'auto', 'full')
+    expect((await send(thread, 'Say it')).at(-1)).toMatchObject({ type: 'done', stop: 'error' })
+    expect(thread.spent).toEqual({ input: 30, output: 4 })
+  })
   test('a refusal is the provider’s words, in the thread and on the event', async () => {
     answers = [
       json(401, {

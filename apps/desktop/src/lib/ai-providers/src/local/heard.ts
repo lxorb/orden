@@ -24,6 +24,7 @@ export interface Heard {
   thinking?: string
   tool?: ToolHeard
   usage?: Counted
+  spent?: { input: number; output: number }
   ended?: 'end' | 'stopped' | 'error'
   compacted?: boolean
   model?: string
