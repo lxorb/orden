@@ -68,6 +68,8 @@ export abstract class PartsReader {
     return this.parts.length - 1
   }
 }
+export const endingOf = (cut: Ending | undefined, calls: readonly Call[]): Ending =>
+  cut ?? (calls.length ? 'tool' : 'end')
 export function argsOf(json: string): unknown {
   if (!json.trim()) return {}
   try {

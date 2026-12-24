@@ -7,6 +7,7 @@ import {
   type Answer,
   type Ask,
   type Ending,
+  endingOf,
   type Heard,
   PartsReader,
   type Reader,
@@ -22,7 +23,16 @@ interface Content {
 }
 export const UNSIGNED = 'skip_thought_signature_validator'
 const MADE = 'gemini-call-'
-const REFUSED = new Set(['SAFETY', 'RECITATION', 'BLOCKLIST', 'PROHIBITED_CONTENT', 'SPII', 'IMAGE_SAFETY', 'LANGUAGE'])
+const ENDINGS: Record<string, Ending> = {
+  MAX_TOKENS: 'max_tokens',
+  SAFETY: 'refusal',
+  RECITATION: 'refusal',
+  BLOCKLIST: 'refusal',
+  PROHIBITED_CONTENT: 'refusal',
+  SPII: 'refusal',
+  IMAGE_SAFETY: 'refusal',
+  LANGUAGE: 'refusal',
+}
 function picture(one: { mime: string; data: string }): Piece {
   return { inlineData: { mimeType: one.mime, data: one.data } }
 }
@@ -139,7 +149,7 @@ class GeminiReader extends PartsReader implements Reader {
     const call = record(piece.functionCall)
     if (piece.functionCall) {
       const id = text(call.id) || `${MADE}${this.made}-${String(this.calls.length)}`
-      const args = typeof call.args === 'object' && call.args !== null ? call.args : {}
+      const args = record(call.args)
       this.calls.push({ id, name: text(call.name), args })
       this.kept.push({ ...piece })
       this.thinking = null
@@ -185,7 +195,7 @@ class GeminiReader extends PartsReader implements Reader {
   }
   answer(): Answer {
     const parts = this.kept.filter((one) => typeof one.text !== 'string' || one.text || one.thoughtSignature)
-    const ending = endingOf(this.finish, this.blocked, this.calls.length > 0)
+    const ending = endingOf(this.blocked ? 'refusal' : ENDINGS[this.finish], this.calls)
     return {
       messages: parts.length ? [{ role: 'model', parts }] : [],
       calls: [...this.calls],
@@ -193,10 +203,4 @@ class GeminiReader extends PartsReader implements Reader {
       ...(ending === 'refusal' ? { refusal: this.blocked || this.finish } : {}),
     }
   }
-}
-function endingOf(finish: string, blocked: string, calls: boolean): Ending {
-  if (blocked || REFUSED.has(finish)) return 'refusal'
-  if (calls) return 'tool'
-  if (finish === 'MAX_TOKENS') return 'max_tokens'
-  return 'end'
 }

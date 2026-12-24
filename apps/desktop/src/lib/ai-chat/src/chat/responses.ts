@@ -8,6 +8,8 @@ import {
   argsOf,
   type Ask,
   bareName,
+  type Ending,
+  endingOf,
   type Heard,
   PartsReader,
   type Reader,
@@ -18,6 +20,7 @@ import {
 } from './wire'
 
 const NAMESPACE = 'orden'
+const ENDINGS: Record<string, Ending> = { max_output_tokens: 'max_tokens', content_filter: 'refusal' }
 type Item = Record<string, unknown>
 function userItem(step: Extract<Step, { role: 'user' }>): Item {
   return {
@@ -52,7 +55,7 @@ function callItem(call: Call): Item {
     type: 'function_call',
     call_id: call.id,
     name: call.name,
-    arguments: typeof call.args === 'string' ? call.args : JSON.stringify(call.args ?? {}),
+    arguments: JSON.stringify(record(call.args)),
   }
 }
 export function itemsOf(steps: readonly Step[]): unknown[] {
@@ -231,13 +234,7 @@ class ResponsesReader extends PartsReader implements Reader {
         name: bareName(text(one.name)),
         args: argsOf(text(one.arguments)),
       }))
-    const ending = calls.length
-      ? 'tool'
-      : this.incomplete === 'max_output_tokens'
-        ? 'max_tokens'
-        : this.incomplete === 'content_filter'
-          ? 'refusal'
-          : 'end'
+    const ending = endingOf(ENDINGS[this.incomplete], calls)
     if (!items.some((one) => one.type === 'message')) {
       const words = textOf(this.parts)
       if (words) items.push({ role: 'assistant', content: [{ type: 'output_text', text: words }] })
