@@ -67,7 +67,7 @@ class ContextMenu {
     this.open = false
   }
 }
-function pointing(): boolean {
+export function pointing(): boolean {
   return typeof document !== 'undefined' && document.documentElement.hasAttribute(POINTING)
 }
 function openerOf(event: MouseEvent): Element | null {
