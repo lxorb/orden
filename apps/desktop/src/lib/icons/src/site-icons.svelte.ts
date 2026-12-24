@@ -187,7 +187,7 @@ class SiteIcons {
     this.cleared += 1
     this.kept.change((list) => list.filter((one) => one.seen < since))
     this.told.clear()
-    if (!account.signIn || account.guest) return
+    if (!account.accountId) return
     this.owed.change((was) => Math.min(was ?? since, since))
     if (account.me) await this.clearedThere(account.me).catch(quietly)
   }

@@ -189,9 +189,11 @@ test('what was cleared while the account was out of reach is cleared there befor
   }
 })
 test('what was cleared after a start with no connection is cleared there once there is one', async () => {
-  const { user } = account
+  const { user, accountId } = account
   account.user = null
+  const unreached = vi.spyOn(account, 'accountId', 'get').mockReturnValue(accountId)
   await siteIcons.forgetSince(5)
+  unreached.mockRestore()
   account.user = user
   await siteIcons.refresh()
   expect(server.forgot).toEqual([{ since: 5 }])
