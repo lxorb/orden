@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { untilLoaded } from '@orden/contracts'
+  import { sayNotice, untilLoaded } from '@orden/contracts'
   import { parseTodo, type TypedTodo } from '@orden/bases/language'
   import { todayOf } from '@orden/bases'
-  import { enterSends, type IconNode, type MenuEntry } from '../../ui-kit/src/api'
+  import { enterSends, type IconNode, type MenuEntry, message } from '../../ui-kit/src/api'
   import Calendar from 'lucide/dist/esm/icons/calendar.mjs'
   import Flag from 'lucide/dist/esm/icons/flag.mjs'
   import Repeat from 'lucide/dist/esm/icons/repeat.mjs'
@@ -148,7 +148,9 @@
   let thinking = $state(false)
   async function thought(said: string) {
     thinking = true
-    const made = await think?.(said.trim()).catch(() => null)
+    const made = await think?.(said.trim()).catch((error: unknown) => {
+      sayNotice(message(error, 'The model did not answer.'))
+    })
     thinking = false
     return made ?? null
   }

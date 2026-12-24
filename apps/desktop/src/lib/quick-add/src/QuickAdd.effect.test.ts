@@ -1,3 +1,4 @@
+import { providePort } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { priorityTone } from '../../tasks-model/src/api'
@@ -10,6 +11,7 @@ let handed: Entry[] = []
 let done: boolean[] = []
 let keeps: () => Promise<boolean> = () => Promise.resolve(true)
 let thinks: (entry: Entry) => void = () => undefined
+let thinksNot: (error: Error) => void = () => undefined
 function shown(text = '') {
   target = document.createElement('div')
   document.body.append(target)
@@ -25,7 +27,7 @@ function shown(text = '') {
         return keeps()
       },
       ondone: (open: boolean) => done.push(open),
-      think: () => new Promise<Entry>((answer) => (thinks = answer)),
+      think: () => new Promise<Entry>((answer, refuse) => ([thinks, thinksNot] = [answer, refuse])),
       onclose: () => undefined,
     },
   })
@@ -293,6 +295,17 @@ test('pasted lines get the marks that stand alone in the field, and nothing from
   await vi.waitFor(() => expect(handed).toEqual(each))
   press('Enter')
   expect(handed[2]).toMatchObject({ title: 'Call mum', start: '2026-11-20', priority: 3 })
+})
+test('a task the AI did not answer for is added as it was typed, and that is said', async () => {
+  const say = vi.fn()
+  providePort('shell.notice', { say })
+  shown('Call mum')
+  click('Add with AI')
+  await vi.waitFor(() => {
+    thinksNot(new Error('The model did not answer.'))
+    expect(titles()).toEqual(['Call mum'])
+  })
+  expect(say).toHaveBeenCalledWith('The model did not answer.')
 })
 test('lines pasted while AI thinks or while others are being added are all still there', async () => {
   shown()
