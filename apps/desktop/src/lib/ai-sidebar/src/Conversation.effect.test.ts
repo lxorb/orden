@@ -253,7 +253,7 @@ describe('a sent message edited in place', () => {
     panel.head = { id: 't' }
     panel.turns = [you('u1', 'old question'), you('u2', 'later question')]
     panel.thread = { id: 't', turns: panel.turns }
-    panel.editing = 'u1'
+    panel.editing = { id: 'u1', text: 'old question' }
   })
   const fieldIn = (target: HTMLElement) => target.querySelector<HTMLTextAreaElement>('.said textarea')
   test('is a field with its words, focused at their end, and none while the chat answers', () => {
@@ -280,6 +280,6 @@ describe('a sent message edited in place', () => {
     expect(panel.resend).toHaveBeenCalledWith('old question, fixed')
     press(field, 'Escape')
     button('Cancel')?.click()
-    expect(panel.cancelEdit).toHaveBeenCalledTimes(2)
+    expect(panel.saidEdit.end).toHaveBeenCalledTimes(2)
   })
 })

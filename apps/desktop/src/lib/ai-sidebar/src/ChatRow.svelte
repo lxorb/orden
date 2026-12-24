@@ -9,40 +9,25 @@
   import { brandIcon, carryAiChat, readIcon, UnreadDot } from '../../ui-kit/src/api'
   import { region } from '../../platform/src/api'
   import type { Place } from '../../windows/src/api'
-  import { ai, providerBrand, type SessionState, type ThreadHead } from '../../ai-providers/src/api'
+  import { ai, providerBrand, stateOf, type ThreadHead } from '../../ai-providers/src/api'
+  import { chat } from './chat-parts'
   import Mark from './Mark.svelte'
   import { rowName } from './marks'
   import { MORE } from './paths'
   import StateMark from './StateMark.svelte'
   import Tool from './Tool.svelte'
 
-  const {
-    head,
-    state,
-    unread,
-    open = false,
-    lit = false,
-    role,
-    onopen,
-    onpin,
-    onarchive,
-    onmenu,
-    onpoint,
-    place,
-  }: {
+  interface Props {
     head: ThreadHead
-    state: SessionState
-    unread: boolean
-    open?: boolean
-    lit?: boolean
+    lit: boolean
     role?: 'option'
-    onopen: () => void
-    onpin: () => void
-    onarchive: () => void
     onmenu?: (event: MouseEvent) => void
-    onpoint?: () => void
-    place?: Place
-  } = $props()
+    onpoint: () => void
+    place: Place
+  }
+  const { head, lit, role, onmenu, onpoint, place }: Props = $props()
+  const state = $derived(chat.states.get(head.id) ?? stateOf(head))
+  const unread = $derived(chat.unread.has(head.id))
   const brand = $derived(providerBrand(ai.provider(head.provider)?.kind, head.model))
   const logo = $derived(brand === null ? null : readIcon(brandIcon(brand)))
   const archived = $derived(state === 'archived')
@@ -51,15 +36,15 @@
 <li
   class="item"
   class:has-menu={!!onmenu}
-  class:away={place?.away !== undefined}
-  style:top={place?.away === undefined ? undefined : `${place.away}px`}
-  data-at={place?.at}
+  class:away={place.away !== undefined}
+  style:top={place.away === undefined ? undefined : `${place.away}px`}
+  data-at={place.at}
   role="presentation"
 >
   <button
     class="row"
     class:lit
-    class:open
+    class:open={head.id === chat.head?.id}
     class:archived
     class:is-unread={unread}
     aria-label={rowName(head.title, { unread, state })}
@@ -68,7 +53,7 @@
     onpointermove={onpoint}
     draggable="true"
     ondragstart={(event) => carryAiChat(event.dataTransfer, { id: head.id, title: head.title })}
-    onclick={onopen}
+    onclick={() => void chat.openThread(head.id)}
     oncontextmenu={onmenu}
   >
     <span class="main">
@@ -88,9 +73,15 @@
       <span class="when">{agoShort(head.updated, region())}</span>
       <span class="acts">
         {#if !archived}
-          <Tool label={head.pinned ? 'Unpin' : 'Pin'} path={PIN} small on={!!head.pinned} onpress={onpin} />
+          {@const pin = () => void chat.pin(head.id, !head.pinned)}
+          <Tool label={head.pinned ? 'Unpin' : 'Pin'} path={PIN} small on={!!head.pinned} onpress={pin} />
         {/if}
-        <Tool label={archived ? 'Unarchive' : 'Archive'} path={ARCHIVE} small onpress={onarchive} />
+        <Tool
+          label={archived ? 'Unarchive' : 'Archive'}
+          path={ARCHIVE}
+          small
+          onpress={() => void chat.archive(head.id, !archived)}
+        />
         {#if onmenu}
           <Tool label="More" path={MORE} small menu onpress={onmenu} />
         {/if}

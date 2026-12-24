@@ -97,7 +97,7 @@
       { label: 'Branch', icon: GitBranch, run: () => chat.branch() },
       { label: 'Save as a note', icon: FileDown, run: () => void chat.exportThread() },
       ...(wide ? [] : [{ label: 'Open in new tab', icon: AppWindow, run: chatToTab }]),
-      { label: 'Archive', icon: Archive, run: () => chat.archive() },
+      { label: 'Archive', icon: Archive, run: () => void chat.archive() },
       { label: 'Delete', icon: Trash2, danger: true, run: () => void chat.remove() },
     ])
   }

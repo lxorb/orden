@@ -30,5 +30,5 @@ export const archiveTool: SidebarTool = {
     const chat = held()?.chat
     return !!chat?.head?.kept && !chat.head.archived && !chat.listing
   },
-  run: () => store?.chat.archive(),
+  run: () => void store?.chat.archive(),
 }

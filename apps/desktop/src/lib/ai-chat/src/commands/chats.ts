@@ -31,7 +31,7 @@ async function askReply(
   if (!chats) return null
   const part = await chats.part(chat, 'unread-or-newest')
   const asked = wishes.trim() ? `${wishes.trim()}\n\n${REPLY}` : `Write my reply. ${REPLY}`
-  const drafted = panel.turnWith(thread, asked, part ? [part] : []).then(async ({ turn }) => {
+  const drafted = panel.turn(thread, asked, undefined, part ? [part] : []).then(async ({ turn }) => {
     const texts = (turn?.parts ?? []).flatMap((one) => (one.kind === 'text' ? [one.text.trim()] : []))
     const answer = texts.filter(Boolean).at(-1)
     if (answer) await chats.offer(chat, answer, parent)
@@ -61,7 +61,7 @@ export const catchup = whereOn(async (panel, thread, args, chats) => {
     .filter((one) => (named ? one.name?.toLowerCase() === named : one.unread > 0 || one.mentions > 0))
     .slice(0, MOST_CHATS)
   const parts = (await Promise.all(wanted.map((one) => chats.part(one.id, 'unread')))).filter((one) => one !== null)
-  if (parts.length) await panel.turnWith(thread, CATCHUP, parts)
+  if (parts.length) await panel.turn(thread, CATCHUP, undefined, parts)
   else panel.line(thread, 'Nothing unread')
 })
 export async function askOrden(chat: string, question: string, parent?: string): Promise<boolean> {

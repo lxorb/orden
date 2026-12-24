@@ -19,7 +19,7 @@ test('queued messages say how many they are and what they wait for (lxorb/orden-
   flushSync()
   expect(heading()).toBe('3 queued, sent in order after this reply')
   expect(texts('.queued .bubble')).toEqual(['words a', 'words b', 'words c'])
-  Object.assign(panel, { holding: 'a', busy: false })
+  Object.assign(panel, { holding: { id: 'a', text: 'words a' }, busy: false })
   flushSync()
   expect(heading()).toBe('3 queued, sends when you save')
 })
@@ -28,7 +28,7 @@ test('a click on a queued bubble edits it in place; Save keeps it where it stand
   const { target, button } = draw(Queue)
   target.querySelectorAll<HTMLButtonElement>('.queued .bubble')[1]?.click()
   expect(panel.holdQueued).toHaveBeenCalledWith('b')
-  panel.holding = 'b'
+  panel.holding = { id: 'b', text: 'words b' }
   flushSync()
   const field = target.querySelector<HTMLTextAreaElement>('.queued.editing textarea')
   expect(field?.value).toBe('words b')

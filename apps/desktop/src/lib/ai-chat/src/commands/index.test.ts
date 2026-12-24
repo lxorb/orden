@@ -53,7 +53,10 @@ function fakePanel(thread: Thread) {
       log('noteFrom')(text)
       return Promise.resolve()
     },
-    archive: log('archive'),
+    archive: () => {
+      log('archive')()
+      return Promise.resolve()
+    },
     remove: () => Promise.resolve(),
     stop: log('stop'),
     setMode: log('setMode'),
@@ -74,7 +77,6 @@ function fakePanel(thread: Thread) {
       )
       return Promise.resolve(ended)
     },
-    turnWith: () => Promise.resolve(ended),
     voice: log('voice'),
     touched: log('touched'),
     line: log('line'),

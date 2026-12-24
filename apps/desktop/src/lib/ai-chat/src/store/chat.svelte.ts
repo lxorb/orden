@@ -52,6 +52,7 @@ import {
   movedTo,
   next as nextState,
   onMoves,
+  present,
   type SessionEvent,
   type SessionState,
   steers,
@@ -145,7 +146,7 @@ class Chat implements Panel {
     }
     this.started = true
     otherWindowWrote((id) => this.heardWritten(id))
-    otherWindowDeleted((id) => this.heardDeleted(id))
+    otherWindowDeleted((id) => this.end(id, 'delete', false))
     otherWindowStopped((id) => this.end(id, 'stop', false))
     onMoves((moves) => this.moved(moves))
     this.listing = false
@@ -488,24 +489,17 @@ class Chat implements Panel {
     this.taken()
     this.say(this.ensure(), text, chips, around)
   }
-  private readonly saidEdit = new Edits()
-  editing = $derived(this.saidEdit.of(this.head?.id)?.id ?? null)
-  editedWords = $derived(this.saidEdit.of(this.head?.id)?.text ?? null)
-  typeEdit(text: string): void {
-    if (this.open) this.saidEdit.type(this.open.id, text)
-  }
+  readonly saidEdit = new Edits()
+  editing = $derived(this.saidEdit.of(this.head?.id))
   startEdit(turn?: string): void {
     const thread = this.open
     if (!thread || this.answers(thread)) return
     const message = turn ? thread.turns.find((one) => one.id === turn) : checkpoints(thread.turns).at(-1)
     if (message?.draft) this.saidEdit.begin(thread.id, message.id, message.draft.text)
   }
-  cancelEdit(): void {
-    if (this.open) this.saidEdit.end(this.open.id)
-  }
   resend(text: string): void {
     const thread = this.open
-    const turn = this.editing
+    const turn = this.editing?.id
     const words = text.trim()
     if (!thread || !turn || !words || this.answers(thread)) return
     this.saidEdit.end(thread.id)
@@ -563,10 +557,7 @@ class Chat implements Panel {
     }
     void this.run(thread, send)
   }
-  turn(thread: Thread, text: string, once?: Once): Promise<Ended> {
-    return this.turnWith(thread, text, [], once)
-  }
-  turnWith(thread: Thread, text: string, attached: readonly Attached[], once?: Once): Promise<Ended> {
+  turn(thread: Thread, text: string, once?: Once, attached: readonly Attached[] = []): Promise<Ended> {
     const chips = attached.map((one) => ({ ...one, kind: 'words' as const, id: one.label }))
     return this.sendIn(thread, text, chips, { front: null, selection: '' }, once)
   }
@@ -582,11 +573,7 @@ class Chat implements Panel {
     if (thread === this.open) this.trouble = null
     const sent = { text, attachments: chips.flatMap(({ label, image }) => (image ? [{ label, image }] : [])) }
     const work = async (signal: AbortSignal): Promise<Ended> => {
-      lend(thread, {
-        ...(once?.mode ? { mode: once.mode } : {}),
-        ...(once?.model ? { model: once.model } : {}),
-        ...(once?.effort ? { effort: once.effort } : {}),
-      })
+      lend(thread, present({ mode: once?.mode, model: once?.model, effort: once?.effort }))
       const { front, selection, picked = null } = around
       const gathered = draftOf(text, chips, thread.mode, front, selection, spaceOfThread(thread), picked)
       const draft = await until(signal, gathered).catch(fell(signal))
@@ -909,17 +896,16 @@ class Chat implements Panel {
     return (this.head && this.queued[this.head.id]) ?? []
   }
   unqueue(id: string): void {
-    const held = this.holding === id
+    const held = this.holding?.id === id
     this.queue.find((one) => one.id === id)?.settle?.(endedBy('stopped'))
     if (this.open) this.sends.drop(this.open.id, id)
     if (held) this.letQueuedGo()
   }
-  private readonly queuedEdit = new Edits()
-  holding = $derived(this.queue.find((one) => one.id === this.queuedEdit.of(this.head?.id)?.id)?.id ?? null)
-  heldWords = $derived(this.queuedEdit.of(this.head?.id)?.text ?? null)
-  typeHeld(text: string): void {
-    if (this.open) this.queuedEdit.type(this.open.id, text)
-  }
+  readonly queuedEdit = new Edits()
+  holding = $derived.by(() => {
+    const edit = this.queuedEdit.of(this.head?.id)
+    return this.queue.some((one) => one.id === edit?.id) ? edit : null
+  })
   holdQueued(id: string): void {
     const one = this.queue.find((each) => each.id === id)
     if (one && this.open) this.queuedEdit.begin(this.open.id, id, one.text)
@@ -1089,11 +1075,7 @@ class Chat implements Panel {
     const thread = this.open
     const last = from ? thread?.turns.find((one) => one.id === from) : thread?.turns.at(-1)
     if (!thread || !last || (this.answers(thread) && last === thread.turns.at(-1))) return
-    const copy = branchThread(thread, last.id, name ?? thread.title)
-    this.show(copy)
-    this.list.again()
-    rememberOpen(copy.id)
-    void this.kept(copy)
+    this.adopt(branchThread(thread, last.id, name ?? thread.title), true)
     this.focus()
   }
   voice(on?: boolean): void {
@@ -1124,19 +1106,13 @@ class Chat implements Panel {
     const why = root ? 'you can only read this space' : 'no such space'
     this.line(thread, `Save as a note: ${why}`)
   }
-  archive(id = this.open?.id): void {
-    void this.setArchived(id, true)
-  }
-  unarchive(id: string): void {
-    void this.setArchived(id, false)
-  }
-  private async setArchived(id: string | undefined, archived: boolean): Promise<void> {
+  async archive(id = this.open?.id, on = true): Promise<void> {
     const thread = await this.held(id)
     if (!thread) return
-    this.move(thread, { type: archived ? 'archive' : 'unarchive' })
-    if (archived) this.end(thread.id, 'archive')
+    this.move(thread, { type: on ? 'archive' : 'unarchive' })
+    if (on) this.end(thread.id, 'archive')
     await this.kept(thread)
-    if (archived && thread === this.open) this.newThread()
+    if (on && thread === this.open) this.newThread()
   }
   async remove(id = this.open?.id): Promise<void> {
     if (!id) return
@@ -1158,9 +1134,6 @@ class Chat implements Panel {
       return
     }
     this.end(id, 'delete')
-  }
-  heardDeleted(id: string): void {
-    this.end(id, 'delete', false)
   }
   private end(id: string, how: 'stop' | 'archive' | 'delete', tell = true): void {
     this.abort(id, 'stop')

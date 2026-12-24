@@ -59,7 +59,7 @@
     </p>
     <ol>
       {#each queue as one, index (one.id)}
-        {@const editing = chat.holding === one.id}
+        {@const editing = chat.holding?.id === one.id ? chat.holding : null}
         <li
           class="queued"
           class:editing
@@ -84,9 +84,9 @@
           {/if}
           {#if editing}
             <EditMessage
-              text={chat.heldWords ?? one.text}
+              text={editing.text}
               label="Save"
-              ontype={(text: string) => chat.typeHeld(text)}
+              ontype={(text: string) => chat.queuedEdit.type(chat.head?.id ?? '', text)}
               onsend={(text: string) => chat.changeQueued(one.id, text)}
               oncancel={() => chat.letQueuedGo()}
             />

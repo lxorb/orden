@@ -10,7 +10,7 @@
   import { scrollbar } from '../../ui-kit/src/api'
   import { settingsWindow } from '@orden/contracts'
   import type { ThreadHead, Turn } from '../../ai-providers/src/api'
-  import { askingUnder, beside, ordered, stateOf } from '../../ai-providers/src/api'
+  import { askingUnder, beside, ordered } from '../../ai-providers/src/api'
   import { chat, sourcesFor } from './chat-parts'
   import ChatRow from './ChatRow.svelte'
   import ChatWindow from './ChatWindow.svelte'
@@ -242,17 +242,7 @@
           <ul class="recent" onpointerleave={() => (pointed = -1)}>
             <ChatWindow heads={recent}>
               {#snippet row(one: ThreadHead, index: number, place: Place)}
-                <ChatRow
-                  {place}
-                  lit={index === pointed}
-                  onpoint={() => (pointed = index)}
-                  head={one}
-                  state={chat.states.get(one.id) ?? stateOf(one)}
-                  unread={chat.unread.has(one.id)}
-                  onopen={() => void chat.openThread(one.id)}
-                  onpin={() => void chat.pin(one.id, !one.pinned)}
-                  onarchive={() => chat.archive(one.id)}
-                />
+                <ChatRow {place} head={one} lit={index === pointed} onpoint={() => (pointed = index)} />
               {/snippet}
             </ChatWindow>
             {#if here === 'side' && !all && chats.length > recent.length}
@@ -270,7 +260,7 @@
         {@const index = from + at}
         {#if turn.role === 'you'}
           {@const words = turn.draft?.text ?? ''}
-          {@const editing = !!thread && !running && chat.editing === turn.id}
+          {@const editing = thread && !running && chat.editing?.id === turn.id ? chat.editing : null}
           {@const attached = attachedOf(turn.draft)}
           <div class="said" class:steered={turn.steered} class:editing in:fly={rise()} {@attach keepsSize}>
             {#if attached.length}
@@ -281,10 +271,10 @@
             {/if}
             {#if editing}
               <EditMessage
-                text={chat.editedWords ?? words}
-                ontype={(text: string) => chat.typeEdit(text)}
+                text={editing.text}
+                ontype={(text: string) => chat.saidEdit.type(id, text)}
                 onsend={(text: string) => chat.resend(text)}
-                oncancel={() => chat.cancelEdit()}
+                oncancel={() => chat.saidEdit.end(id)}
               />
             {:else if words || !attached.length}
               <Held>

@@ -78,14 +78,10 @@
       {
         label: one.archived ? 'Unarchive' : 'Archive',
         icon: one.archived ? ArchiveRestore : Archive,
-        run: () => toggleArchived(one),
+        run: () => void chat.archive(one.id, !one.archived),
       },
       { label: 'Delete', icon: Trash2, danger: true, run: () => void chat.remove(one.id) },
     ])
-  }
-  function toggleArchived(one: ThreadHead) {
-    if (one.archived) chat.unarchive(one.id)
-    else chat.archive(one.id)
   }
   function onKey(event: KeyboardEvent) {
     const one = lit.row
@@ -99,7 +95,7 @@
       if (chosen) void chat.openThread(chosen.id)
     } else if (event.key === 'Delete' && one && !deletesTyped(event.currentTarget as HTMLInputElement)) {
       event.preventDefault()
-      void lit.past(() => (event.shiftKey ? chat.remove(one.id) : toggleArchived(one)))
+      void lit.past(() => (event.shiftKey ? chat.remove(one.id) : void chat.archive(one.id, !one.archived)))
     } else if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
@@ -113,15 +109,9 @@
   <ChatRow
     {place}
     head={one}
-    state={stateIn(one)}
-    unread={chat.unread.has(one.id)}
-    open={one.id === chat.head?.id}
     lit={index === lit.at}
     role="option"
     onpoint={() => lit.set(index)}
-    onopen={() => void chat.openThread(one.id)}
-    onpin={() => void chat.pin(one.id, !one.pinned)}
-    onarchive={() => toggleArchived(one)}
     onmenu={(event: MouseEvent) => rowMenu(event, one)}
   />
 {/snippet}

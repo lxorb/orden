@@ -38,7 +38,7 @@ export interface Panel extends ReviewPanel {
   branch(name?: string): void
   exportThread(): Promise<void>
   noteFrom(text: string): Promise<void>
-  archive(): void
+  archive(): Promise<void>
   remove(): Promise<void>
   stop(): void
   setMode(mode: Mode, thread?: Thread): void
@@ -53,8 +53,7 @@ export interface Panel extends ReviewPanel {
   readonly provider: Provider | null
   ensure(): Thread
   voice(on?: boolean): void
-  turn(thread: Thread, text: string, once?: Once): Promise<Ended>
-  turnWith(thread: Thread, text: string, attached: readonly Attached[]): Promise<Ended>
+  turn(thread: Thread, text: string, once?: Once, attached?: readonly Attached[]): Promise<Ended>
   adopt(thread: Thread): void
   line(thread: Thread, text: string, code?: NoticeCode, threads?: readonly string[]): void
 }
