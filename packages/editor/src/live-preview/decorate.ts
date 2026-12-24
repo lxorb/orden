@@ -1,3 +1,4 @@
+import { untilLoaded } from '@orden/contracts'
 import { imageNotes, imageResolver } from '../images'
 import { syntaxTree } from '@codemirror/language'
 import { type EditorState, type Line, type Range, StateEffect } from '@codemirror/state'
@@ -605,7 +606,7 @@ class Decorator {
 let chips: typeof import('./task-chips') | null = null
 const chipsLanded = new Set<() => void>()
 const fetchChips = door(async () => {
-  chips = await import('./task-chips')
+  chips = await untilLoaded(() => import('./task-chips'))
   for (const landed of [...chipsLanded]) landed()
 })
 const FIELD = /[📅📆🗓⏳⌛🛫➕✅❌🔺⏫🔼🔽⏬🔁🏁🆔⛔]|::/u

@@ -18,7 +18,7 @@ import { startup } from '../../launch/src/api'
 import { untrack } from 'svelte'
 import { record } from '../../sync-mirror/src/api'
 import type { HoldCheck } from '@orden/sync-core'
-import { needPort, providePort, unawaited, whenPortProvided, untilLoaded } from '@orden/contracts'
+import { needPort, providePort, unawaited, whenPortProvided, untilLoaded, pressLoaded } from '@orden/contracts'
 import type { FileOp } from '../../file-ops/src/api'
 import { firstEngineFor, onFirst, owing } from './first-engine.svelte'
 import type { Light, Status } from './status'
@@ -197,7 +197,7 @@ class Sync {
     const shared = this.first?.shares(root) ?? false
     const how = shared || (role !== null && role !== 'owner') ? 'leave' : role && 'delete'
     const spaceId = this.remoteIdFor(root)
-    const owes = how && spaceId !== null ? await owing(account.signIn) : null
+    const owes = how && spaceId !== null ? await owing(account.signIn, pressLoaded) : null
     return {
       owe: () => {
         if (owes && how && spaceId !== null) owes.oweEnd(owes.who, spaceId, how)

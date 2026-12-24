@@ -31,12 +31,8 @@ import {
 import type { Upgrade } from './upgrade'
 import type { HalfTyped } from '@orden/scan/typed'
 
-function history(): Promise<typeof import('./visited').visited> {
-  return import('./visited').then((module) => module.visited)
-}
-function stores(): Promise<typeof import('./web-data.svelte')> {
-  return import('./web-data.svelte')
-}
+const history = door(() => untilLoaded(() => import('./visited').then((module) => module.visited)))
+const stores = door(() => untilLoaded(() => import('./web-data.svelte')))
 function dropped(): Promise<typeof import('./dropped')> {
   return import('./dropped')
 }
@@ -46,23 +42,21 @@ function pagePermissions(): Promise<typeof import('./permissions.svelte')> {
 function leftPrivate(privateLeft: boolean): void {
   if (!privateLeft) void untilLoaded(pagePermissions).then(({ grants }) => grants.leftPrivate())
 }
-function still(): Promise<typeof import('./still')> {
-  return import('./still')
-}
-function sleeping() {
-  return import('./sleeping')
-}
+const still = door(() => untilLoaded(() => import('./still')))
+const sleeping = door(() => untilLoaded(() => import('./sleeping')))
 const listeners = door(() =>
-  Promise.all([
-    import('../../windows/src/api'),
-    still(),
-    import('./asked.svelte'),
-    import('./pointed'),
-    import('./keys'),
-    import('./downloads.svelte'),
-    import('./heard'),
-    import('@tauri-apps/api/window'),
-  ]),
+  untilLoaded(() =>
+    Promise.all([
+      import('../../windows/src/api'),
+      still(),
+      import('./asked.svelte'),
+      import('./pointed'),
+      import('./keys'),
+      import('./downloads.svelte'),
+      import('./heard'),
+      import('@tauri-apps/api/window'),
+    ]),
+  ),
 )
 const SHOT_KEEPS = 400
 const LOOK_WAITS = 500
@@ -494,7 +488,7 @@ class Pages {
     const page = this.held.get(tabId)
     if (!isDesktop || !page?.live || page.frozen || page.onScreen || page.lent) return
     page.become({ to: 'frozen', on: true })
-    void untilLoaded(sleeping).then((one) => one.lull(this, tabId, page))
+    void sleeping().then((one) => one.lull(this, tabId, page))
   }
   async thaw(tabId: string): Promise<void> {
     const page = this.held.get(tabId)

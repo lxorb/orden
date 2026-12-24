@@ -3,7 +3,7 @@ import { relativeTo, rootedAt, invoke, joinPath } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { busy, message, prompt } from '../../ui-kit/src/api'
 import { moveTargets } from '../../tree/src/api'
-import { workspace } from '../../workspace/src/api'
+import { storeBeside, workspace } from '../../workspace/src/api'
 import { macNotes, todoistAccount } from './api'
 import { importDocument } from './document'
 import { folderNameFor, nameOfFormat } from './folder-name'
@@ -138,7 +138,6 @@ class Importing {
     notePath: string,
   ): Promise<string> {
     if (!imported.pictures.length) return imported.markdown
-    const { storeBeside } = await import('../../workspace/src/api')
     const { markdown, lost } = await keepPictures(imported.markdown, imported.pictures, (bytes, name) =>
       storeBeside(bytes.slice().buffer, notePath, name),
     )

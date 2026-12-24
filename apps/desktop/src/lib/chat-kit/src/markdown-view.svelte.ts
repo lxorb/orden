@@ -36,7 +36,7 @@ export const drawing = {
   },
 }
 export function warmRenderer() {
-  void loadMaths().catch(() => undefined)
+  void loadMaths()
   void fenceLanguages().catch(() => undefined)
 }
 export function mathsWaiting(html: string): boolean {

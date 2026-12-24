@@ -75,6 +75,7 @@
     "@lezer/common": "^1.5.2",
     "@lezer/highlight": "^1.2.3",
     "@mozilla/readability": "^0.6.0",
+    "@orden/contracts": "workspace:*",
     "katex": "^0.18.5",
     "lucide": "^1.40.0",
     "marked": "^18.0.11",

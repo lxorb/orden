@@ -1,4 +1,4 @@
-import { pressLoaded } from '@orden/contracts'
+import { pressLoaded, untilLoaded } from '@orden/contracts'
 import { hostsTrackedBy, onHostsRead } from '@orden/scan/web-address'
 import { createSubscriber } from 'svelte/reactivity'
 export { carryKeys } from './former-keys'
@@ -182,8 +182,9 @@ export const secrets = () => import('./secrets')
 export * from './reached'
 export * from './root-there'
 export * from './writes'
-export const isVault = async (root: string) => (await import('./vault')).isVault(root)
-export const vaultTemplates = async (root: string) => (await import('./vault')).vaultTemplates(root)
+const vault = () => untilLoaded(() => import('./vault'))
+export const isVault = async (root: string) => (await vault()).isVault(root)
+export const vaultTemplates = async (root: string) => (await vault()).vaultTemplates(root)
 export const parts = () =>
   Promise.all([
     import('./hand-out'),

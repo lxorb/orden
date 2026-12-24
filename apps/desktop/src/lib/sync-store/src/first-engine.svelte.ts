@@ -42,8 +42,8 @@ const NUDGE_DELAY = 2_000
 type OnFirst = Account & { syncVersion: 1 }
 export const onFirst = (user: Account): user is OnFirst => user.syncVersion === 1
 const workspace = (): SyncWorkspacePort => needPort('sync.workspace')
-export async function owing(signIn: SignIn | null) {
-  const owed = await import('../../space-owed/src/api')
+export async function owing(signIn: SignIn | null, loaded = untilLoaded) {
+  const owed = await loaded(() => import('../../space-owed/src/api'))
   const who = owed.holder()
   return signIn?.stands() && who ? { ...owed, signIn, who } : null
 }

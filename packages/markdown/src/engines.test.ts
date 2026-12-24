@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { emojiTable, loadFor, mathsEngine, onEngines } from './engines'
 import { renderMarkdown } from './index'
 
@@ -12,6 +12,15 @@ describe('before either engine has arrived', () => {
     expect(html).toContain('mass')
     expect(html).toContain('here')
     expect(renderMarkdown('ship it :rocket:')).toContain(':rocket:')
+  })
+  test('each is waited for once, however often a note is drawn meanwhile', async () => {
+    vi.resetModules()
+    const [{ providePort }, fresh] = await Promise.all([import('@orden/contracts'), import('./index')])
+    const never = vi.fn(() => new Promise<never>(() => undefined))
+    providePort('shell.part', never)
+    for (let turn = 0; turn < 50; turn++) fresh.renderMarkdown(`$x_${turn}$ and :rocket:`)
+    expect(never).toHaveBeenCalledTimes(2)
+    vi.resetModules()
   })
   test('and rendering without one has asked for it, so the next render is right', async () => {
     await loadFor('$x$ and :rocket:')

@@ -473,7 +473,7 @@ function forget(one: Held | undefined) {
   one.unheld.cancel()
   for (const drawing of [...one.drawn.values()]) drop(drawing)
   void one.away?.then(async (doc) => {
-    if (doc !== null) (await paperAway())?.closeAway(doc)
+    if (doc !== null) (await untilLoaded(async () => paperAway()))?.closeAway(doc)
   })
   void one.open.then(({ pdf }) => pdf.close()).catch(() => undefined)
 }

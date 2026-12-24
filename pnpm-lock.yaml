@@ -455,6 +455,9 @@ importers:
       '@mozilla/readability':
         specifier: ^0.6.0
         version: 0.6.0
+      '@orden/contracts':
+        specifier: workspace:*
+        version: link:../contracts
       katex:
         specifier: ^0.18.5
         version: 0.18.5
