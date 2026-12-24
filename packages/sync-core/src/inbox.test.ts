@@ -43,4 +43,19 @@ describe('merging a change into a to-do', () => {
     expect(merged.changed).toBe(true)
     expect(mergedInbox(merged, { fields: { due: '9' }, stamps: { due: inboxStamp(2, 0, 'z') } }).changed).toBe(false)
   })
+  test('ends the same in whatever order the changes come, also when two carry one stamp', () => {
+    const values = ['a', 'b', null, 3, ['x']]
+    const changes = values.flatMap((text) =>
+      [1, 2].map((at) => ({ fields: { text }, stamps: { text: inboxStamp(at, 0, 'x') } })),
+    )
+    const ends = changes.map((_, from) => {
+      const { fields } =
+        [...changes.slice(from), ...changes.slice(0, from)].reduce<Parameters<typeof mergedInbox>[0]>(
+          mergedInbox,
+          null,
+        ) ?? {}
+      return JSON.stringify(fields)
+    })
+    expect(new Set(ends).size).toBe(1)
+  })
 })

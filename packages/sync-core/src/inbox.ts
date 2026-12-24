@@ -115,7 +115,9 @@ export function mergedInbox(
   let changed = false
   for (const [key, value] of Object.entries(change.fields)) {
     const stamp = change.stamps[key]
-    if (stamp === undefined || !newer(stamp, stamps[key])) continue
+    if (stamp === undefined) continue
+    const outranks = stamp === stamps[key] && JSON.stringify(value) > JSON.stringify(fields[key])
+    if (!outranks && !newer(stamp, stamps[key])) continue
     fields[key] = value
     stamps[key] = stamp
     changed = true
