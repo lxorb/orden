@@ -124,9 +124,14 @@ describe('the keyboard once the layer has gone', () => {
     node.inert = true
     changed()
     expect(active).toBe(opener)
+    const other = fake('BUTTON')
+    other.focus()
     node.inert = false
     changed()
     expect(active).toBe(inside)
+    node.inert = true
+    changed()
+    expect(active).toBe(other)
   })
   test('goes back when the keyboard has fallen to the page', () => {
     const { body, opener, held } = openedFrom()
