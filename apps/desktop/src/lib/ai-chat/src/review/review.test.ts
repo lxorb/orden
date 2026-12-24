@@ -12,6 +12,7 @@ const fake = vi.hoisted(() => ({
   opened: [] as string[],
   unreadable: new Set<string>(),
   away: false,
+  returning: false,
   moves: [] as string[][],
   undone: { stack: [] as { kind: string; path: string; content: string; back: string }[] },
   unwritable: new Set<string>(),
@@ -107,10 +108,14 @@ vi.mock('../../../agent-docs/src/api', async (original) => {
     agentDocs: () => Promise.resolve(docs),
   }
 })
-vi.mock('../../../platform/src/root-there', async (original) => ({
-  ...(await original<typeof import('../../../platform/src/root-there')>()),
-  fileThere: (path: string) =>
-    Promise.resolve(fake.unreadable.has(path) || (path.endsWith('.md') ? fake.desk.disk.has(path) : !fake.away)),
+vi.mock('../../../platform/src/writes', async (original) => ({
+  ...(await original<typeof import('../../../platform/src/writes')>()),
+  invokeArriving: (command: string, { path }: { path: string }) => {
+    if (command === 'root_identity') return Promise.resolve(fake.away ? null : path)
+    const there = fake.unreadable.has(path) || (path.endsWith('.md') ? fake.desk.disk.has(path) : !fake.away)
+    if (fake.returning) fake.away = false
+    return Promise.resolve(there)
+  },
 }))
 vi.mock('../chat/sends', () => ({
   answeringAt: (provider: string) => (provider.startsWith('p') ? `t-${provider}` : null),
@@ -321,6 +326,10 @@ describe('a rewind', () => {
   test.each<[string, () => unknown]>([
     ['cannot be read', () => fake.desk.disk.delete('/space/Made.md') && fake.unreadable.add('/space/Made.md')],
     ['is on a drive that is away', () => fake.desk.disk.delete('/space/Made.md') && (fake.away = true)],
+    [
+      'is on a drive that comes back while it is looked for',
+      () => fake.desk.disk.delete('/space/Made.md') && (fake.away = fake.returning = true),
+    ],
     ['may not be removed', () => fake.shared.add('/space/Made.md')],
   ])('says that a note stayed which %s, and offers it again', async (_, now) => {
     const thread = await madeNote()
@@ -331,7 +340,7 @@ describe('a rewind', () => {
     } finally {
       fake.unreadable.clear()
       fake.shared.clear()
-      fake.away = false
+      fake.away = fake.returning = false
     }
     expect(busy.trouble).toBeTruthy()
     expect(review.plan(thread, 'make')?.made).toHaveLength(1)
