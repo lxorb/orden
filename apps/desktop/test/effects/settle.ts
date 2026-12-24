@@ -16,6 +16,7 @@ export async function settle(): Promise<void> {
     flushSync()
   }
 }
+export const pass = (ms: number) => vi.advanceTimersByTimeAsync(ms)
 export function after(ms: number, run: () => void): () => void {
   const timer = setTimeout(run, ms)
   return () => clearTimeout(timer)
