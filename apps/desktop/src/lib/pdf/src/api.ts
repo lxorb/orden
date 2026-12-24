@@ -20,6 +20,7 @@ export {
   paperOf,
   paperPathOf,
   paperRewritten,
+  papersCaughtUp,
   PapersHeld,
   type PaperAt,
   paperBytesOf,

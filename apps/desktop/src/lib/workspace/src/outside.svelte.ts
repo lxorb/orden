@@ -134,6 +134,11 @@ function caughtUp(root: string) {
   for (const { path } of workspace.files)
     if (isBaseTarget(path) && withinSpace(root, path) !== null) unawaited(reread(path))
   unawaited(links.catchUp(root))
+  unawaited(
+    services()
+      .sheets()
+      .then((sheets) => sheets.papersCaughtUp(root)),
+  )
 }
 let hearing: Promise<void> = Promise.resolve()
 let deaf: readonly string[] = []
