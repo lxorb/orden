@@ -5,7 +5,7 @@
   import X from 'lucide/dist/esm/icons/x.mjs'
   import { readableSize } from '../../accounts/src/api'
   import { chooseFiles } from '../../ui-controls/src/api'
-  import type { Picked } from '../../pass-sync/src/api'
+  import { newId, type Picked } from '../../pass-sync/src/api'
   import Glyph from './Glyph.svelte'
 
   /* eslint-disable prefer-const, @typescript-eslint/no-useless-default-assignment -- the lists are bindable, and a $props() pattern cannot be split */
@@ -31,7 +31,7 @@
     for (const one of fitting) {
       try {
         const bytes = new Uint8Array(await one.arrayBuffer())
-        adding = [...adding, { name: one.name, type: one.type, bytes }]
+        adding = [...adding, { id: newId(), name: one.name, type: one.type, bytes }]
         oninput()
       } catch {
         wrong = `${one.name} could not be read.`

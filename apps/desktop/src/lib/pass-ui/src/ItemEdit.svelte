@@ -31,8 +31,8 @@
   import OtherEdit from './OtherEdit.svelte'
 
   const { ui }: { ui: PassUi } = $props()
-  const source: Editing = untrack(() => ui.editing) ?? { id: null, content: blank('note'), vault: '', folder: null }
-  let id = $state(source.id)
+  const source: Editing = untrack(() => ui.editing) ?? { id: '', content: blank('note'), vault: '', folder: null }
+  const { id, fresh } = source
   const typed = source.typed ?? source
   let draft = $state($state.snapshot(typed.content))
   let vault = $state(typed.vault)
@@ -52,6 +52,7 @@
   onMount(() => {
     ui.asTyped = () => ({
       id,
+      ...(fresh && { fresh }),
       content: written,
       vault: placed.vault,
       folder: placed.folder,
@@ -66,7 +67,7 @@
       label: `${' '.repeat(one.depth)}${one.name}`,
     })),
   ])
-  const isNew = $derived(id === null)
+  const isNew = $derived(fresh === true && !pass.items.some((one) => one.id === id))
   const kept = $derived(pass.items.find((one) => one.id === id)?.attachments ?? [])
   const canSave = $derived(draft.title.trim() !== '' && vault !== '' && !doing.busy)
   function touched() {
@@ -83,14 +84,12 @@
   async function saved() {
     const content = cleaned($state.snapshot(draft))
     const place = { vault, folder }
-    if (id === null) placed = place
-    let item =
-      id !== null
-        ? await pass.update(id, (now) => mergedFields(written, content, now))
-        : content.kind === 'alias' && aliasAsk
-          ? await createdAlias(aliasAsk, vault, content, folder)
-          : await pass.create(vault, content, folder)
-    id = item.id
+    if (isNew) placed = place
+    let item = !isNew
+      ? await pass.update(id, (now) => mergedFields(written, content, now))
+      : content.kind === 'alias' && aliasAsk
+        ? await createdAlias(aliasAsk, vault, content, folder, id)
+        : await pass.create(vault, content, folder, id)
     written = content
     if (placed.vault !== place.vault || placed.folder !== place.folder) {
       await pass.move([id], place.vault, place.folder)

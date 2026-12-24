@@ -54,8 +54,10 @@ export async function movedItems(held: Held, which: Which, vault: string, folder
   return (await sealPuts(deviceRows, held, puts)).change
 }
 export async function attached(held: Held, id: string, picked: Picked): Promise<Done<Item>> {
+  const { key: itemKey, item } = heldItem(held, id)
+  if (item.attachments.some((one) => one.id === picked.id)) return { change: {}, answer: item }
   const { sealedAttachment } = await import('./attachments')
-  const { attachment, files } = await sealedAttachment({ id, itemKey: heldItem(held, id).key }, picked)
+  const { attachment, files } = await sealedAttachment({ id, itemKey }, picked)
   const { change, answer } = await changedItem(held, id, (now) => ({ attachments: [...now.attachments, attachment] }))
   const meta = [await queuedUpload(deviceRows, id, attachment.id, files.length)]
   return { change: { ...change, files, meta }, answer }

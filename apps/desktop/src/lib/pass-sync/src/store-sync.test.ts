@@ -166,10 +166,10 @@ describe('the store under sync', () => {
     store.fileSource = () => Promise.resolve(null)
     const shared = await store.createVault({ name: 'Family' })
     const note = await store.create(shared.id, { ...blank('note'), title: 'Deed' })
-    const scan = { name: 'scan.pdf', type: 'application/pdf', bytes: new Uint8Array([4, 2]) }
+    const scan = { id: 'scan-1', name: 'scan.pdf', type: 'application/pdf', bytes: new Uint8Array([4, 2]) }
     const { attachments } = await store.attach(note.id, scan)
     const known = await store.create(shared.id, { ...blank('login'), title: 'Bank' })
-    await store.attach(known.id, { ...scan, bytes: new Uint8Array([7]) })
+    await store.attach(known.id, { ...scan, id: 'scan-2', bytes: new Uint8Array([7]) })
     const sent = (await readItems()).filter((one) => one.id === known.id)
     const bases = sent.map((one) => itemBaseMeta(one.vault, one.id, one))
     const items = sent.map((one) => ({ ...one, pending: false }))

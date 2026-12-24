@@ -28,7 +28,12 @@ async function opened(): Promise<{ store: PassStore; vault: string }> {
   await store.setup('correct horse battery staple')
   return { store, vault: store.vaults[0]?.id ?? '' }
 }
-const picked = (bytes: Uint8Array, name = 'scan.pdf') => ({ name, type: 'application/pdf', bytes })
+const picked = (bytes: Uint8Array, name = 'scan.pdf') => ({
+  id: crypto.randomUUID(),
+  name,
+  type: 'application/pdf',
+  bytes,
+})
 describe('a file attached to an item', () => {
   test('is sealed on this device, listed on the item and opened again', async () => {
     const { store, vault } = await opened()
