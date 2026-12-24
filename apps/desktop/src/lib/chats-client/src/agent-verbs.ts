@@ -3,10 +3,11 @@ import { MOST_BODY } from '@orden/chats/limits'
 import { chatsText, hitsText, type Listed, messagesText, oneLine, type Reading } from '@orden/chats/agent'
 import type { AgentAnswer } from '@orden/contracts'
 import { threadSpaceOf } from '../../automation/src/api'
+import { chatsCame } from './server'
 import { type ChatEntry, OtherAccount } from './shapes'
 import type { ChatsStore } from './store.svelte'
 import { chatsOn } from '../../gates/src/api'
-import { rootedAt, until } from '../../platform/src/api'
+import { rootedAt } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
 import { workspace } from '../../workspace/src/api'
 import {
@@ -36,7 +37,7 @@ async function chatsStore(): Promise<ChatsStore> {
     )
   }
   const { chats } = await import('./store.svelte')
-  await until(() => chats.ready)
+  await chatsCame(chats)
   if (!chats.me) throw new Refused('not_found', 'chats need Orden’s account, and nobody is signed in')
   return chats
 }
