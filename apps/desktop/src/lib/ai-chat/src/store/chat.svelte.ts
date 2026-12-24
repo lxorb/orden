@@ -1389,7 +1389,7 @@ class Chat implements Panel {
     const named = name ?? (await prompt.ask({ title: 'Rename', value: thread.title }))
     if (!named?.trim()) return
     thread.title = named.trim()
-    await this.changedHead(thread)
+    unawaited(this.changedHead(thread))
   }
   branch(name?: string, from?: string): void {
     const thread = this.open
