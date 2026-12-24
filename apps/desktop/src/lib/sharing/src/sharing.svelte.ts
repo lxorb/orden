@@ -536,6 +536,11 @@ class SharedWithYou {
     const root = Object.entries(this.trees).find(([, tree]) => tree.notes.some((one) => one.id === id))?.[0]
     return root ? (this.items.find((one) => one.id === root) ?? null) : null
   }
+  private nameOf(id: string): string | null {
+    const item = this.rootOf(id)
+    if (!item || item.id === id) return item?.name ?? null
+    return this.trees[item.id]?.notes.find((one) => one.id === id)?.title ?? null
+  }
   below(item: SharedItem): SharedTreeNote[] {
     return (this.trees[item.id]?.notes ?? []).filter((one) => one.id !== item.id)
   }
@@ -614,7 +619,7 @@ class SharedWithYou {
     const kept = new Set(items.map((item) => item.id))
     this.trees = Object.fromEntries(Object.entries(this.trees).filter(([id]) => kept.has(id)))
     if (found.some((tree) => !tree)) return
-    for (const id of open) if (!this.rootOf(id)) workspaceView().closeShared(id)
+    for (const id of open) workspaceView().sharedAs(id, this.nameOf(id))
   }
   async treeOf(item: SharedItem): Promise<SharedTree | null> {
     const held = this.trees[item.id]
@@ -705,7 +710,7 @@ class SharedWithYou {
     if (!signIn) return
     this.listings.past()
     this.items = this.items.filter((one) => one.id !== item.id)
-    for (const { id } of [item, ...this.below(item)]) workspaceView().closeShared(id)
+    for (const { id } of [item, ...this.below(item)]) workspaceView().sharedAs(id, null)
     try {
       await api.leaveShared(signIn, item.id)
       this.listings.past()

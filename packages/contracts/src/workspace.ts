@@ -58,7 +58,7 @@ export interface WorkspaceViewPort {
   openEntry(path: string): Promise<void>
   openShared(item: SharedNote, text: string): void
   showingShared(id: string): boolean
-  closeShared(id: string): void
+  sharedAs(id: string, name: string | null): void
   follow(follower: (op: SyncFileOp) => unknown): () => void
 }
 export interface WorkspacePorts {
@@ -84,6 +84,6 @@ export const NO_WORKSPACE_VIEW: WorkspaceViewPort = {
   openEntry: () => Promise.resolve(),
   openShared: () => undefined,
   showingShared: () => false,
-  closeShared: () => undefined,
+  sharedAs: () => undefined,
   follow: () => () => undefined,
 }
