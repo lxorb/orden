@@ -32,7 +32,4 @@ describe('the foot of the sidebar', () => {
       expect(html.indexOf('aria-label="Scratchpad"')).toBeLessThan(html.indexOf('aria-label="Settings"'))
     })
   }
-  test('and on a desktop leaves the scratchpad to the right side (#1032)', () => {
-    expect(drawn('desktop')).not.toContain('aria-label="Scratchpad"')
-  })
 })

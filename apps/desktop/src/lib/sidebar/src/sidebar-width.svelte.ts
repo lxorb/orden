@@ -7,16 +7,6 @@ const NARROWEST = 180
 const NOTE_FLOOR = 320
 const USUAL = 252
 const docked = $state<Record<PanelSide, number>>({ left: 0, right: 0 })
-function keyFor(side: PanelSide, base: string): string {
-  return side === 'right' && base === STORAGE_KEY ? `${STORAGE_KEY}-right` : base
-}
-function saved(side: PanelSide, base: string): number | null {
-  const width = stored(keyFor(side, base))
-  return isNumber(width) && Number.isFinite(width) && width >= NARROWEST ? width : null
-}
-function write(side: PanelSide, base: string, width: number | null) {
-  amend(keyFor(side, base), () => width ?? undefined)
-}
 const STEP = 16
 function spare(panel: HTMLElement): number {
   const room =
@@ -65,24 +55,25 @@ export class SidebarWidth {
   widest = $state(Math.max(NARROWEST, (typeof window === 'undefined' ? 0 : window.innerWidth) - NOTE_FLOOR))
   pixels = $state<number | null>(null)
   constructor(
-    private readonly which: () => PanelSide = () => 'left',
-    private readonly key = STORAGE_KEY,
+    private readonly side: () => PanelSide,
+    private readonly key = side() === 'right' ? `${STORAGE_KEY}-right` : STORAGE_KEY,
   ) {
-    this.pixels = saved(which(), key)
-  }
-  private get side(): PanelSide {
-    return this.which()
+    const width = stored(key)
+    if (isNumber(width) && Number.isFinite(width) && width >= NARROWEST) this.pixels = width
   }
   private get towards(): number {
-    return this.side === 'right' ? -1 : 1
+    return this.side() === 'right' ? -1 : 1
+  }
+  private keep() {
+    amend(this.key, () => this.pixels ?? undefined)
   }
   get share(): number {
-    const mine = docked[this.side]
+    const mine = docked[this.side()]
     const total = docked.left + docked.right
     return mine > 0 && total > 0 ? mine / total : 1
   }
   dock(on: boolean): () => void {
-    const side = this.side
+    const side = this.side()
     docked[side] = on ? (this.pixels ?? USUAL) : 0
     return () => {
       docked[side] = 0
@@ -99,14 +90,14 @@ export class SidebarWidth {
   private ending: (() => void) | null = null
   reset() {
     this.pixels = null
-    write(this.side, this.key, null)
+    this.keep()
   }
   step(key: string, panel: HTMLElement | undefined): boolean {
     const from = this.pixels ?? panel?.getBoundingClientRect().width ?? NARROWEST
     const widest = this.measure(panel)
     const put = (width: number) => {
       this.pixels = this.clamped(width)
-      write(this.side, this.key, this.pixels)
+      this.keep()
       return true
     }
     switch (key) {
@@ -151,7 +142,7 @@ export class SidebarWidth {
       this.dragging = false
       document.body.style.cursor = ''
       document.body.classList.remove('orden-unselectable')
-      if (this.pixels !== null) write(this.side, this.key, this.pixels)
+      if (this.pixels !== null) this.keep()
     }
     const heard = [
       ['pointermove', move],

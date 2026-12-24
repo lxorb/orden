@@ -57,21 +57,19 @@
         : (tab.line ?? lineOf(tab.drawn, tab.cursor ?? 0))
     return headingAt(headings, line)
   })
-  let dropAt = $state<number | null>(null)
-  let dropAbove = $state(false)
+  let landing = $state.raw<{ at: number; above: boolean } | null>(null)
   const names = $derived(headingNames(workspace.headings))
   function overSection(event: DragEvent, at: number) {
     const from = draggedSection(event.dataTransfer)?.(names) ?? -1
     if (!movesSection(workspace.headings, from, at)) return
     event.preventDefault()
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
-    dropAt = at
-    dropAbove = from > at
+    landing = { at, above: from > at }
   }
   function dropSection(event: DragEvent, at: number) {
     event.preventDefault()
     const from = draggedSection(event.dataTransfer)
-    dropAt = null
+    landing = null
     if (from) onmovesection?.(from, followed(names, at))
   }
   function headingMenu(at: number, text: string): MenuEntry[] {
@@ -79,40 +77,29 @@
   }
   function moveSectionEntries(at: number): MenuEntry[] {
     if (!viewport.touch) return []
-    const targets = workspace.headings
-      .map((heading, index) => ({ id: String(index), label: name(heading.text), index }))
-      .filter((one) => movesSection(workspace.headings, at, one.index))
-    if (!targets.length) return []
     const was = names
-    return [
-      {
-        label: 'Move',
-        icon: MoveVertical,
-        run: () => {
-          void (async () => {
-            const { prompt } = await import('../../ui-kit/src/api')
-            const to = await prompt.find({
-              title: 'Move after',
-              options: targets.map((one) => ({ id: one.id, label: one.label })),
-              placeholder: 'Heading',
-            })
-            if (to !== null) onmovesection?.(followed(was, at), followed(was, Number(to)))
-          })()
-        },
-      },
-    ]
+    const options = workspace.headings.flatMap((heading, index) =>
+      movesSection(workspace.headings, at, index) ? [{ id: String(index), label: name(heading.text) }] : [],
+    )
+    if (!options.length) return []
+    const move = async () => {
+      const { prompt } = await import('../../ui-kit/src/api')
+      const to = await prompt.find({ title: 'Move after', options, placeholder: 'Heading' })
+      if (to !== null) onmovesection?.(followed(was, at), followed(was, Number(to)))
+    }
+    return [{ label: 'Move', icon: MoveVertical, run: () => void move() }]
   }
   const drag: OutlineDrag = {
     get at() {
-      return dropAt
+      return landing?.at ?? null
     },
     get above() {
-      return dropAbove
+      return landing?.above ?? false
     },
     start: (index, event) => carrySection(event.dataTransfer, followed(names, index)),
     over: (index, event) => overSection(event, index),
-    leave: () => (dropAt = null),
-    end: () => (dropAt = null),
+    leave: () => (landing = null),
+    end: () => (landing = null),
     drop: (index, event) => dropSection(event, index),
   }
   function open(index: number) {
@@ -124,8 +111,6 @@
     if (heading) menu.show(event, headingMenu(index, heading.text), { title: name(heading.text) })
   }
 </script>
-
-{#snippet label(text: string)}<span class="orden-row-label" dir="auto">{text}</span>{/snippet}
 
 {#if workspace.headings.length}
   <kit.OutlineTree
@@ -160,7 +145,7 @@
         <li>
           <button class="orden-row is-short row note" class:is-quiet={!one.used} onclick={() => jump(one.line)}>
             <span class="orden-row-mark note-id">{one.id}</span>
-            {@render label(one.text)}
+            <span class="orden-row-label" dir="auto">{one.text}</span>
           </button>
         </li>
       {/each}
