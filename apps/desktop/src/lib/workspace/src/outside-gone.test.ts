@@ -1,6 +1,7 @@
 import '../../sync-ports'
 import { needPort, providePort } from '@orden/contracts'
 import { afterEach, expect, onTestFinished, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 import type { FileOp } from '../../file-ops/src/api'
 import type { NoteDoc } from '../../documents/src/api'
 
@@ -30,6 +31,7 @@ async function opened(typed?: string): Promise<NoteDoc> {
   await workspace.loadTree()
   await workspace.open(PATH)
   const note = workspace.active!.note
+  await note.seen
   if (typed) note.replace(typed)
   return note
 }
@@ -186,6 +188,25 @@ test.each([
   await went()
   expect(kept(note)).toEqual(draft)
   expect(d.files.has(PATH)).toBe(false)
+})
+test('a write that finds the file gone while its folder is still being looked at waits for that look', async () => {
+  const note = await opened('diary, typed\n')
+  const asked = d.invoke.bind(d)
+  let looks = 0
+  let answer: () => void = () => undefined
+  const held = new Promise<void>((go) => (answer = go))
+  vi.spyOn(d, 'invoke').mockImplementation((command, args) =>
+    command === 'root_identity' && ++looks === 2 ? held.then(() => asked(command, args)) : asked(command, args),
+  )
+  note.seenIn = null
+  note.path = PATH
+  await vi.waitFor(() => expect(looks).toBe(2))
+  d.files.delete(PATH)
+  const saving = workspace.savingSettled()
+  await Promise.race([saving, settle()])
+  answer()
+  await saving
+  expect(kept(note)).toEqual(draft)
 })
 test('a merge cut short before its note went is finished at the start, links and all', async () => {
   await opened()
