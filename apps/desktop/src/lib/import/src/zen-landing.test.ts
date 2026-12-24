@@ -23,12 +23,12 @@ vi.mock('../../platform/src/tauri', () => ({
   invoke: withLook((command: string, args: Record<string, unknown>) => {
     const packed = (said: unknown) =>
       Promise.resolve(toBase64(mozLz4Of(new TextEncoder().encode(JSON.stringify(said)))))
-    if (command === 'read_zen_file') {
+    if (command === 'read_browser_file') {
       if (args.file === 'zen-sessions.jsonlz4') return packed(sidebar)
       if (args.file === 'sessionstore.jsonlz4' && firefoxSession) return packed(firefoxSession)
       return Promise.reject(new Error('no such file'))
     }
-    if (command === 'read_zen_places') {
+    if (command === 'read_browser_places') {
       return places ? Promise.resolve(JSON.stringify(places)) : Promise.reject(new Error('locked'))
     }
     if (command === 'read_note') {

@@ -58,7 +58,7 @@ async function readFirefox(profile: BrowserProfile, name: string): Promise<Read 
   }
   let bookmarks: unknown = null
   if (profile.files.includes('places.sqlite')) {
-    bookmarks = await browserJson('read_firefox_places', { profile: profile.path })
+    bookmarks = await browserJson('read_browser_places', { browser: 'firefox', profile: profile.path })
   }
   const backup = profile.files.find((one) => one.startsWith('bookmarkbackups/'))
   if (!bookmarks && backup) bookmarks = mozJson(await browserFile(profile, backup))

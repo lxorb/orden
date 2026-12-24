@@ -37,20 +37,21 @@ export interface FoundBrowser {
   name: string
   profiles: BrowserProfile[]
 }
-export async function foundBrowsers(): Promise<FoundBrowser[]> {
+interface Listed {
+  id: string
+  profiles: Omit<BrowserProfile, 'browser'>[]
+}
+export async function listedBrowsers(): Promise<Listed[]> {
   if (!isDesktop) return []
-  try {
-    const found = await invoke<{ id: BrowserId; profiles: Omit<BrowserProfile, 'browser'>[] }[]>('browser_profiles')
-    return found
-      .filter((one) => one.id in BROWSER_NAMES)
-      .map((one) => ({
-        browser: one.id,
-        name: BROWSER_NAMES[one.id],
-        profiles: one.profiles.map((profile) => ({ ...profile, browser: one.id })),
-      }))
-  } catch {
-    return []
-  }
+  return invoke<Listed[]>('browser_profiles').catch(() => [])
+}
+const known = (one: Listed): one is Listed & { id: BrowserId } => one.id in BROWSER_NAMES
+export async function foundBrowsers(): Promise<FoundBrowser[]> {
+  return (await listedBrowsers()).filter(known).map((one) => ({
+    browser: one.id,
+    name: BROWSER_NAMES[one.id],
+    profiles: one.profiles.map((profile) => ({ ...profile, browser: one.id })),
+  }))
 }
 export const browserFile = async (profile: BrowserProfile, file: string): Promise<Uint8Array | null> =>
   invoke<string>('read_browser_file', {

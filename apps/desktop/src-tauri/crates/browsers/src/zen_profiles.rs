@@ -3,16 +3,12 @@ use rusqlite::Connection;
 use serde_json::{json, Map, Value};
 use std::path::{Path, PathBuf};
 
-use crate::browser_data::opened;
 #[cfg(test)]
-use crate::browser_profiles::{entries_in, installed_defaults};
-use crate::browser_profiles::{
-    ini_profiles, known as listed_file, newest, once, present, read_listed, Profile,
-};
+use crate::browser_profiles::{entries_in, installed_defaults, known};
+use crate::browser_profiles::{ini_profiles, newest, once, present, Profile};
 use crate::firefox_profiles::{tree_of, FAVICONS, PLACES, SEARCH};
 use orden_base::paths::folder_named;
 
-pub type ZenProfile = Profile;
 const ZEN_DIR: &str = "ORDEN_ZEN_DIR";
 const SESSIONS: [&str; 4] = [
     "zen-sessions.jsonlz4",
@@ -23,20 +19,7 @@ const SESSIONS: [&str; 4] = [
 const BACKUPS: &str = "zen-sessions-backup";
 const BACKUP_PREFIX: &str = "zen-sessions-";
 const BACKUP_SUFFIX: &str = ".jsonlz4";
-#[tauri::command(async)]
-pub fn zen_profiles() -> Vec<ZenProfile> {
-    listed()
-}
-#[tauri::command(async)]
-pub fn read_zen_file(profile: String, file: String) -> Result<String, String> {
-    read_listed("Zen", &profile, &file, &listed())
-}
-#[tauri::command(async)]
-pub fn read_zen_places(profile: String) -> Result<String, String> {
-    let db = opened(&listed_file("Zen", &profile, PLACES, &listed())?, PLACES)?;
-    Ok(places_of(&db.connection).to_string())
-}
-fn places_of(db: &Connection) -> Value {
+pub(crate) fn places_of(db: &Connection) -> Value {
     json!({
         "bookmarks": tree_of(db).unwrap_or(Value::Null),
         "spaces": table_rows(db, "SELECT * FROM zen_workspaces"),
@@ -66,7 +49,7 @@ fn table_rows(db: &Connection, query: &str) -> Vec<Value> {
     };
     rows.flatten().collect()
 }
-pub(crate) fn listed() -> Vec<ZenProfile> {
+pub(crate) fn listed() -> Vec<Profile> {
     once(homes().iter().flat_map(|home| profiles_in(home)))
 }
 fn homes() -> Vec<PathBuf> {
@@ -84,7 +67,7 @@ fn homes() -> Vec<PathBuf> {
     }
     found
 }
-fn profiles_in(home: &Path) -> Vec<ZenProfile> {
+fn profiles_in(home: &Path) -> Vec<Profile> {
     ini_profiles(home, files_of)
 }
 fn files_of(profile: &Path) -> Vec<String> {
@@ -99,10 +82,6 @@ fn files_of(profile: &Path) -> Vec<String> {
     }
     found.extend(present(profile, &[PLACES, FAVICONS, SEARCH]));
     found
-}
-#[cfg(test)]
-fn known(profile: &str, file: &str, listed: &[ZenProfile]) -> Result<PathBuf, String> {
-    crate::browser_profiles::known("Zen", profile, file, listed)
 }
 #[cfg(test)]
 mod tests {
@@ -171,16 +150,17 @@ mod tests {
     }
     #[test]
     fn only_a_listed_file_of_a_listed_profile_is_read() {
-        let listed = vec![ZenProfile {
+        let listed = vec![Profile {
             name: "Default".into(),
             path: "/home/me/.zen/p".into(),
             files: vec!["zen-sessions.jsonlz4".into()],
         }];
-        assert!(known("/home/me/.zen/p", "zen-sessions.jsonlz4", &listed).is_ok());
-        assert!(known("/home/me/.zen/p/../q", "zen-sessions.jsonlz4", &listed).is_err());
-        assert!(known("/home/me/.zen/p", "../../.ssh/id_ed25519", &listed).is_err());
-        assert!(known("/home/me/.zen/p", "places.sqlite", &listed).is_err());
-        assert!(known("/home/me/.zen/other", "zen-sessions.jsonlz4", &listed).is_err());
+        let known = |profile, file| known("zen", profile, file, &listed);
+        assert!(known("/home/me/.zen/p", "zen-sessions.jsonlz4").is_ok());
+        assert!(known("/home/me/.zen/p/../q", "zen-sessions.jsonlz4").is_err());
+        assert!(known("/home/me/.zen/p", "../../.ssh/id_ed25519").is_err());
+        assert!(known("/home/me/.zen/p", "places.sqlite").is_err());
+        assert!(known("/home/me/.zen/other", "zen-sessions.jsonlz4").is_err());
     }
     #[test]
     fn the_databases_and_the_engines_come_after_the_sessions_and_only_with_one() {

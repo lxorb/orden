@@ -1,5 +1,5 @@
-import { fromBase64, invoke, isDesktop } from '../../platform/src/api'
-import { browserJson } from './browsers'
+import { fromBase64, invoke } from '../../platform/src/api'
+import { browserJson, listedBrowsers } from './browsers'
 import { mozJson } from './mozlz4'
 import type { Sidebar } from './sidebar'
 import { readZenSession, withBookmarks } from './zen'
@@ -10,19 +10,16 @@ export interface ZenProfile {
   files: string[]
 }
 export async function zenProfiles(): Promise<ZenProfile[]> {
-  if (!isDesktop) return []
-  try {
-    return await invoke<ZenProfile[]>('zen_profiles')
-  } catch {
-    return []
-  }
+  return (await listedBrowsers()).find((one) => one.id === 'zen')?.profiles ?? []
 }
 export async function zenSession(profile: ZenProfile): Promise<Sidebar> {
   const places = profile.files.includes('places.sqlite')
-    ? await browserJson('read_zen_places', { profile: profile.path })
+    ? await browserJson('read_browser_places', { browser: 'zen', profile: profile.path })
     : null
   for (const file of profile.files.filter((one) => one.includes('session'))) {
-    const said = await invoke<string>('read_zen_file', { profile: profile.path, file }).catch(() => null)
+    const said = await invoke<string>('read_browser_file', { browser: 'zen', profile: profile.path, file }).catch(
+      () => null,
+    )
     const session = readZenSession(said === null ? null : mozJson(fromBase64(said)), places)
     if (session) return withBookmarks(session, places)
   }

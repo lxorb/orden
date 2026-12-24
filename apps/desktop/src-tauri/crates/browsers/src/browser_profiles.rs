@@ -4,6 +4,8 @@ use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use crate::browser_data::opened;
+use crate::firefox_profiles::{tree_of, PLACES};
 use crate::{chromium_profiles, firefox_profiles, safari, zen_profiles};
 use orden_base::carry::copy_file;
 use orden_base::paths::folded;
@@ -21,7 +23,7 @@ pub struct Browser {
 }
 #[tauri::command(async)]
 pub fn browser_profiles() -> Vec<Browser> {
-    ["safari", "firefox"]
+    ["zen", "safari", "firefox"]
         .into_iter()
         .chain(chromium_profiles::BROWSERS)
         .map(|id| Browser { id, profiles: profiles_of(id) })
@@ -31,6 +33,16 @@ pub fn browser_profiles() -> Vec<Browser> {
 #[tauri::command(async)]
 pub fn read_browser_file(browser: String, profile: String, file: String) -> Result<String, String> {
     read_listed(&browser, &profile, &file, &profiles_of(&browser))
+}
+#[tauri::command(async)]
+pub fn read_browser_places(browser: String, profile: String) -> Result<String, String> {
+    let db = opened(&known(&browser, &profile, PLACES, &profiles_of(&browser))?, PLACES)?;
+    let places = if browser == "zen" {
+        zen_profiles::places_of(&db.connection)
+    } else {
+        tree_of(&db.connection).map_err(|error| format!("{PLACES} could not be read: {error}"))?
+    };
+    Ok(places.to_string())
 }
 const DATABASES: [&str; 2] = ["History", "Favicons"];
 fn is_database(file: &str) -> bool {
