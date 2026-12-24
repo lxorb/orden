@@ -129,7 +129,8 @@ export class OnlineSource implements Source {
         } else if (heard.t === 'dropped') {
           this.lostPictures()
           said({ connected: false })
-        } else this.heard(heard, said)
+        } else if (heard.t === 'signedout') said({ refused: refusalWords('signed-out') ?? '' })
+        else this.heard(heard, said)
       },
       cols,
       rows,
@@ -202,19 +203,14 @@ export class OnlineSource implements Source {
         return
     }
   }
-  async write(data: string, binary: boolean): Promise<void> {
-    if (binary) {
-      const bytes = Uint8Array.from(data, (char) => char.charCodeAt(0) & 0xff)
-      for (let at = 0; at < bytes.length || at === 0; at += MOST_INPUT) {
-        await this.paced()
-        this.link?.sayBytes(bytes.subarray(at, at + MOST_INPUT))
-      }
-      return
-    }
-    for (const chunk of inputChunks(data)) {
-      await this.paced()
-      this.link?.say({ t: 'in', data: chunk })
-    }
+  async write(data: string, binary: boolean): Promise<string> {
+    const part = binary ? data.slice(0, MOST_INPUT) : (inputChunks(data.slice(0, MOST_INPUT))[0] ?? '')
+    const said = binary
+      ? this.link?.sayBytes(Uint8Array.from(part, (char) => char.charCodeAt(0) & 0xff))
+      : this.link?.say({ t: 'in', data: part })
+    if (!said) return data
+    await this.paced()
+    return data.slice(part.length)
   }
   async image(bytes: Uint8Array, kind: ImageKind): Promise<string> {
     const id = crypto.randomUUID().replace(/-/g, '')
@@ -241,11 +237,8 @@ export class OnlineSource implements Source {
     const now = Date.now()
     const second = Math.floor(now / 1000)
     if (second !== this.sent.second) this.sent = { second, count: 0 }
-    if (this.sent.count >= FRAMES_A_SECOND) {
-      await waited((second + 1) * 1000 - now)
-      this.sent = { second: second + 1, count: 0 }
-    }
     this.sent.count += 1
+    if (this.sent.count >= FRAMES_A_SECOND) await waited((second + 1) * 1000 - now)
   }
   resize(cols: number, rows: number): void {
     this.link?.resize(cols, rows)

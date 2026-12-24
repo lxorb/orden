@@ -13,7 +13,7 @@ function machine(where: (at: number) => string | Error): Source & { sizes: numbe
   return {
     sizes,
     start: () => Promise.resolve(),
-    write: () => Promise.resolve(),
+    write: () => Promise.resolve(''),
     resize: () => undefined,
     seen: () => undefined,
     leave: () => undefined,

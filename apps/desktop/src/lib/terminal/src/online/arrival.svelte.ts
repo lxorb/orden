@@ -1,5 +1,6 @@
 import type { DownReason } from '@orden/online/wire'
 import type { Machine } from '../source'
+import type { Takes } from '../typing'
 import { heldLine, type Holder } from '../../../online-link/src/api'
 import { whenQuiet } from '../../../platform/src/api'
 import { refusalWords } from './words'
@@ -31,8 +32,8 @@ function downWords(reason: DownReason | undefined): string {
 }
 export class Arrival {
   private at = $state.raw<At>({ is: 'waiting' })
-  private linked = $state(false)
-  private state = $state<Machine | null>(null)
+  private line = $state<'closed' | 'open' | Machine>('closed')
+  private screened = false
   private booted = $state(false)
   private link = $state<'up' | 'down' | 'starting'>('up')
   private readonly tired = whenQuiet(
@@ -55,20 +56,20 @@ export class Arrival {
   get gone(): boolean {
     return this.at.is === 'failed' && this.at.gone
   }
-  get relinking(): boolean {
-    return this.link !== 'up'
+  get takes(): Takes {
+    if (this.at.is === 'held') return 'never'
+    return ['closed', 'open', 'starting'].includes(this.line) || this.link !== 'up' ? 'later' : 'now'
   }
   get status(): Status {
     if (this.at.is === 'held') return { held: heldLine(this.at.holder), taken: this.at.holder.taken }
     if (this.at.is === 'failed') return this.at.gone ? { failed: this.at.words, gone: true } : { failed: this.at.words }
     if (this.link === 'down') return { waiting: 'connecting' }
-    if (this.linked && this.state === 'starting') return { waiting: 'starting' }
-    if (this.linked && this.booted) return { waiting: 'restoring' }
+    if (this.line === 'starting') return { waiting: 'starting' }
+    if (this.line !== 'closed' && this.booted) return { waiting: 'restoring' }
     return { waiting: 'connecting' }
   }
   begin(): void {
-    this.linked = false
-    this.state = null
+    this.line = 'closed'
     this.link = 'up'
     this.lost()
   }
@@ -81,29 +82,33 @@ export class Arrival {
   }
   relink(link: 'up' | 'down' | 'starting'): void {
     this.link = link
-    this.heard()
-    if (link === 'up') this.dropped.cancel()
-    else if (this.here) this.dropped()
+    if (link !== 'up') {
+      this.heard()
+      if (this.here) this.dropped()
+      return
+    }
+    this.dropped.cancel()
+    if (this.screened && this.takes === 'now') this.arrived()
+    else this.heard()
   }
   linkedNow(open: boolean): void {
-    this.linked = open
+    this.line = open ? 'open' : 'closed'
     if (!open && this.at.is !== 'failed') this.wait()
     else this.heard()
   }
   machine(state: Machine, reason?: DownReason): void {
-    if (state !== 'starting') this.relink('up')
-    else if (this.here) {
+    if (state === 'starting' && this.here) {
       this.relink('starting')
       return
     }
-    this.state = state
-    if (state === 'starting') this.booted = true
-    else if (state === 'asleep' && this.booted && !this.here) {
+    this.line = state
+    if (state === 'starting') {
+      this.booted = true
+      this.heard()
+    } else if (state === 'asleep' && this.booted && !this.here) {
       this.booted = false
       this.fail(downWords(reason))
-      return
-    }
-    this.heard()
+    } else this.relink('up')
   }
   private lost(): void {
     this.booted = false
@@ -118,6 +123,8 @@ export class Arrival {
   }
   arrived(): void {
     this.stop()
+    this.line = 'awake'
+    this.screened = true
     this.link = 'up'
     this.booted = false
     this.at = { is: 'here' }

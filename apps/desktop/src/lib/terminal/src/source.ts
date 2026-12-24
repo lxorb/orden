@@ -28,7 +28,7 @@ export type Said =
   | { writer: boolean }
 export interface Source {
   start(cols: number, rows: number, said: (what: Said) => void): Promise<void>
-  write(data: string, binary: boolean): Promise<void>
+  write(data: string, binary: boolean): Promise<string>
   resize(cols: number, rows: number): void
   seen(bytes: number): void
   leave(): void
@@ -90,8 +90,9 @@ export class PtySource implements Source {
     })
     await this.spawned
   }
-  async write(data: string, binary: boolean): Promise<void> {
+  async write(data: string, binary: boolean): Promise<string> {
     await this.tell('pty_write', { data, binary })
+    return ''
   }
   resize(cols: number, rows: number): void {
     this.size = { cols, rows }

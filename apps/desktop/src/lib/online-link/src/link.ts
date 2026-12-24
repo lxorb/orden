@@ -26,7 +26,7 @@ export interface LinkWorld {
   hidden(): boolean
   watch(back: () => void): () => void
 }
-export type Opened = { t: 'open' } | { t: 'dropped' }
+export type Opened = { t: 'open' } | { t: 'dropped' } | { t: 'signedout' }
 export type Heard = { t: 'out'; data: Uint8Array } | ServerFrame | Opened
 const SILENT_BEATS = 3
 export const PROBE_WITHIN = 3_000
@@ -121,8 +121,9 @@ abstract class Channel<In extends { t: string }, Out extends { t: string }> {
               if (this.socket !== socket) return
               this.socket = null
               if (code === SIGNED_OUT) {
-                this.heard({ t: 'dropped' })
                 this.stopped = true
+                this.heard({ t: 'dropped' })
+                this.heard({ t: 'signedout' })
               }
               this.again()
             },

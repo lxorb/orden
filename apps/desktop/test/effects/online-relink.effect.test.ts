@@ -1,11 +1,12 @@
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import type { Said } from '../../src/lib/terminal/src/source'
+import { type ClientFrame, outFrame, type ServerFrame } from '@orden/online/wire'
 import { withLook } from '../look'
+import { elapse } from './settle'
 import { typing } from './terminal'
 
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
+vi.mock('../../src/lib/platform/src/tauri', async (real) => ({
+  ...(await real<typeof import('../../src/lib/platform/src/tauri')>()),
   isDesktop: true,
   isNative: true,
   platform: () => 'linux',
@@ -17,37 +18,159 @@ vi.mock('../../src/lib/crate/src/native', () => ({
   },
   invoke: () => Promise.resolve(null),
 }))
-let said: ((what: Said) => void) | null = null
-const sent: string[] = []
-const asked: string[] = []
-vi.mock('../../src/lib/terminal/src/online/source', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/terminal/src/online/source')>()),
-  onlineSource: () => ({
-    start: (_cols: number, _rows: number, hear: (what: Said) => void) => {
-      said = hear
-      return Promise.resolve()
-    },
-    write: (data: string) => {
-      sent.push(data)
-      return Promise.resolve()
-    },
-    resize: () => undefined,
-    seen: () => undefined,
-    leave: () => undefined,
-    again: () => asked.push('again'),
-    take: () => asked.push('take'),
-  }),
-}))
+vi.mock('../../src/lib/accounts/src/account.svelte', async (real) => {
+  const found = await real<typeof import('../../src/lib/accounts/src/account.svelte')>()
+  Object.defineProperty(found.account, 'me', { get: () => 'me' })
+  Object.defineProperty(found.account, 'token', { get: () => 'token' })
+  return found
+})
+vi.mock('../../src/lib/terminal/src/online/source', async (real) => {
+  const found = await real<typeof import('../../src/lib/terminal/src/online/source')>()
+  type Made = ConstructorParameters<typeof found.OnlineSource>
+  return {
+    ...found,
+    onlineSource: (path: Made[0], words: Made[1], place: Made[3]) =>
+      new found.OnlineSource(path, words, () => Promise.resolve('device'), place, { pages: false, native: false }),
+  }
+})
+const DOOR = 300
+class Machine {
+  heard = ''
+  readonly asked: string[] = []
+  printed = 0
+  up = true
+  state: 'awake' | 'asleep' | 'starting' = 'awake'
+  enteredAt = 0
+  refuses = 0
+  dropsAtDoor = 0
+  early = ''
+  line: Socket | null = null
+  readonly all: Socket[] = []
+  say(frame: ServerFrame) {
+    if (this.line?.entered) this.line.hears(JSON.stringify(frame))
+  }
+  print(text: string) {
+    if (this.state !== 'awake' || !this.up) return
+    const data = new TextEncoder().encode(text)
+    if (this.line?.entered && this.line.greeted) {
+      this.line.hears(new Uint8Array(outFrame(this.printed, data)).buffer)
+    }
+    this.printed += data.length
+  }
+  enter() {
+    const { line } = this
+    if (!line || line.entered || line.readyState !== 1) return
+    line.entered = true
+    this.enteredAt = Date.now()
+    this.say({ t: 'role', type: true })
+    this.say({ t: 'machine', state: this.state })
+    if (this.state === 'awake' && !this.up) this.say({ t: 'link', up: false })
+    for (const one of line.unheard.splice(0)) this.hears(one)
+  }
+  hears(frame: ClientFrame) {
+    if (frame.t === 'hello') {
+      if (this.line) this.line.greeted = true
+      if (frame.since === undefined) this.say({ t: 'screen', seq: this.printed, cols: 80, rows: 24, data: '$ ' })
+      if (this.state === 'asleep') this.wakes()
+    }
+    if (frame.t === 'start' || frame.t === 'take') this.asked.push(frame.t)
+    if (frame.t !== 'in') return
+    this.early += frame.data
+    if (this.state === 'asleep') this.wakes()
+    this.flush()
+  }
+  wakes() {
+    this.state = 'starting'
+    this.say({ t: 'machine', state: 'starting' })
+  }
+  awake() {
+    if (this.state !== 'starting') return
+    this.state = 'awake'
+    this.say({ t: 'machine', state: 'awake' })
+    this.flush()
+    this.print('$ ')
+  }
+  sleeps() {
+    if (this.state !== 'awake' || !this.up) return
+    this.state = 'asleep'
+    this.say({ t: 'machine', state: 'asleep' })
+  }
+  link(up: boolean) {
+    if (this.up === up || this.state !== 'awake') return
+    this.up = up
+    this.say({ t: 'link', up })
+    this.flush()
+  }
+  private flush() {
+    if (this.state !== 'awake' || !this.up) return
+    this.heard += this.early
+    this.early = ''
+  }
+}
+let far = new Machine()
+class Socket {
+  static readonly OPEN = 1
+  readyState = 0
+  bufferedAmount = 0
+  binaryType = ''
+  entered = false
+  greeted = false
+  readonly unheard: ClientFrame[] = []
+  onopen: (() => void) | null = null
+  onmessage: ((event: { data: unknown }) => void) | null = null
+  onclose: ((event: { code: number }) => void) | null = null
+  constructor() {
+    far.all.push(this)
+    setTimeout(() => {
+      if (this.readyState !== 0) return
+      if (far.refuses > 0) {
+        far.refuses -= 1
+        this.shut(1006)
+        return
+      }
+      this.readyState = 1
+      far.line = this
+      this.onopen?.()
+      if (far.dropsAtDoor > 0) {
+        far.dropsAtDoor -= 1
+        setTimeout(() => this.shut(1012), DOOR)
+      } else setTimeout(() => far.enter(), DOOR)
+    }, 10)
+  }
+  hears(data: unknown) {
+    this.onmessage?.({ data })
+  }
+  send(data: string | Uint8Array) {
+    if (this.readyState !== 1) throw new Error('closed')
+    if (data === 'beat') {
+      if (this.entered) this.hears('beat')
+      return
+    }
+    if (typeof data !== 'string') return
+    const frame = JSON.parse(data) as ClientFrame
+    if (!this.entered) this.unheard.push(frame)
+    else if (far.line === this) far.hears(frame)
+  }
+  shut(code: number) {
+    if (this.readyState === 3) return
+    this.readyState = 3
+    if (far.line === this) far.line = null
+    this.onclose?.({ code })
+  }
+  close() {
+    this.readyState = 3
+    if (far.line === this) far.line = null
+  }
+}
+vi.stubGlobal('WebSocket', Socket)
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { sessionOf } = await import('../../src/lib/terminal/src/sessions.svelte')
 const { shellRunning } = await import('../../src/lib/terminal/src/api')
-const { openTerm } = await import('../../src/lib/terminal/src/online/open')
 const { statusLine } = await import('../../src/lib/terminal/src/online/arrival.svelte')
 let place: HTMLElement
 beforeEach(() => {
-  said = null
-  sent.length = 0
-  asked.length = 0
+  far = new Machine()
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
   workspace.panes.collapse()
   workspace.tabs = []
   workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/home/emil' }])
@@ -56,129 +179,193 @@ beforeEach(() => {
   document.body.append(place)
 })
 afterEach(() => {
-  vi.useRealTimers()
-  vi.restoreAllMocks()
   workspace.tabs = []
   flushSync()
   place.remove()
+  vi.useRealTimers()
 })
 async function live() {
-  const tab = openTerm('/home/emil/Terminal.term')
-  if (!tab) throw new Error('no tab')
+  const tab = workspace.openUnsaved('terminal', '{"v":1,"machine":"m_1","session":"s_1"}\n', 'Terminal')
   const session = sessionOf(tab)
-  await session.attach(place, false)
-  await vi.waitFor(() => expect(said).not.toBeNull())
-  said?.({ connected: true })
-  said?.({ machine: 'awake' })
-  said?.({ screen: 'emil@machine:~$ ', cols: 80, rows: 24, restored: null })
-  await vi.waitFor(() => expect(session.live).toBe(true))
+  void session.attach(place, false)
+  await vi.waitFor(() => expect(session.live).toBe(true), { timeout: 10_000 })
   return session
 }
 const line = (session: Awaited<ReturnType<typeof live>>) => (session.status ? statusLine(session.status) : null)
 test('a relink keeps the screen, says nothing, and sends what was typed once it is back', async () => {
   const session = await live()
-  said?.({ link: false })
-  flushSync()
-  expect(line(session)).toBeNull()
+  far.link(false)
   typing('ls\r')
-  await new Promise((settle) => setTimeout(settle, 0))
-  expect(sent).toEqual([])
-  said?.({ link: true })
-  await vi.waitFor(() => expect(sent).toEqual(['ls\r']))
-  expect(session.live).toBe(true)
-  expect(line(session)).toBeNull()
+  await elapse(1000)
+  expect([line(session), far.heard, far.early]).toEqual([null, '', ''])
+  far.link(true)
+  await elapse(0)
+  expect([line(session), session.live, far.heard]).toEqual([null, true, 'ls\r'])
 })
 test('what was typed while the link was down is sent once Reconnect has brought the screen back', async () => {
   const session = await live()
-  said?.({ link: false })
+  far.link(false)
   typing('ls\r')
-  const before = said
+  far.up = true
   session.reconnect()
-  await vi.waitFor(() => expect(said).not.toBe(before))
-  said?.({ screen: 'emil@machine:~$ ', cols: 80, rows: 24, restored: null })
-  await vi.waitFor(() => expect(sent).toEqual(['ls\r']))
+  await elapse(1000)
+  expect(far.heard).toBe('ls\r')
 })
 test('an older server\'s "starting" for a relink is held the same, and never shown', async () => {
   const session = await live()
-  said?.({ machine: 'starting' })
-  flushSync()
-  expect(line(session)).toBeNull()
+  far.say({ t: 'machine', state: 'starting' })
   typing('pwd\r')
-  said?.({ machine: 'awake' })
-  await vi.waitFor(() => expect(sent).toEqual(['pwd\r']))
-  expect(session.live).toBe(true)
-  expect(line(session)).toBeNull()
+  await elapse(1000)
+  expect([line(session), far.heard]).toEqual([null, ''])
+  far.say({ t: 'machine', state: 'awake' })
+  await elapse(0)
+  expect([line(session), session.live, far.heard]).toEqual([null, true, 'pwd\r'])
 })
 test('a relink that lasts says Connecting, not Starting machine, and the screen comes back', async () => {
   const session = await live()
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  said?.({ link: false })
-  vi.advanceTimersByTime(4000)
-  flushSync()
+  far.link(false)
+  await elapse(4000)
   expect(line(session)).toBeNull()
-  vi.advanceTimersByTime(1500)
-  flushSync()
+  await elapse(1500)
   expect(line(session)).toBe('Connecting…')
-  vi.useRealTimers()
-  said?.({ link: true })
-  said?.({ screen: 'emil@machine:~$ ', cols: 80, rows: 24, restored: null })
-  await vi.waitFor(() => expect(session.live).toBe(true))
-  expect(line(session)).toBeNull()
+  far.link(true)
+  await elapse(0)
+  expect([line(session), session.live]).toEqual([null, true])
 })
 test('a machine that really restarts says Starting machine once it is plain it is one', async () => {
   const session = await live()
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  said?.({ link: false })
-  said?.({ machine: 'starting' })
-  vi.advanceTimersByTime(5500)
-  flushSync()
+  far.link(false)
+  far.say({ t: 'machine', state: 'starting' })
+  await elapse(5500)
   expect(line(session)).toBe('Starting machine…')
 })
-function later(by: number) {
-  const now = Date.now()
-  vi.spyOn(Date, 'now').mockReturnValue(now + by)
-}
+test('signed out elsewhere, it says at once to sign in (lxorb/orden-issues#2877)', async () => {
+  const session = await live()
+  far.line?.shut(4401)
+  await elapse(0)
+  expect(line(session)).toBe('Sign in to use an online terminal')
+})
 test('a shell that ended offers Restart, until it prints again, whoever started it', async () => {
   const session = await live()
-  said?.({ exit: 0 })
+  far.say({ t: 'ended', code: 0 })
   expect(line(session)).toBe('Restart')
   typing('\r')
-  expect(asked).toEqual([])
-  later(1000)
+  expect(far.asked).toEqual([])
+  await elapse(1000)
   typing('\r')
-  expect(asked).toEqual(['again'])
+  expect(far.asked).toEqual(['start'])
   expect(line(session)).toBeNull()
-  said?.({ exit: 0 })
-  said?.({ out: new Uint8Array([36]) })
+  far.say({ t: 'ended', code: 0 })
+  far.print('$')
   expect(line(session)).toBeNull()
   typing('ls')
-  await vi.waitFor(() => expect(sent).toEqual(['ls']))
+  await elapse(0)
+  expect(far.heard).toBe('ls')
 })
 test('a session is ended once its shell exits or its machine says it is gone, and not while it runs', async () => {
   const session = await live()
   const { id } = session.tab
   const states = () => [shellRunning(id), session.finished]
   expect(states()).toEqual([true, false])
-  said?.({ exit: 0 })
+  far.say({ t: 'ended', code: 0 })
   expect(states()).toEqual([true, true])
-  said?.({ out: new Uint8Array([36]) })
+  far.print('$')
   expect(states()).toEqual([true, false])
-  said?.({ refused: 'This terminal is gone', gone: true })
+  far.say({ t: 'refused', error: 'gone' })
   expect(states()).toEqual([false, true])
 })
 test('a shell that ended offers no Restart to somebody who may only watch', async () => {
   const session = await live()
-  said?.({ typing: false })
-  said?.({ exit: 0 })
+  far.say({ t: 'role', type: false })
+  far.say({ t: 'ended', code: 0 })
   expect(line(session)).toBeNull()
 })
 test('the Enter of a line being typed as another device takes over does not take it back', async () => {
   await live()
   typing('ls')
-  said?.({ held: { by: 'Phone', since: 0, taken: true } })
+  far.say({ t: 'held', by: 'Phone', since: 0, taken: true })
   typing('\r')
-  expect(asked).toEqual([])
-  later(1000)
+  expect(far.asked).toEqual([])
+  await elapse(1000)
   typing('\r')
-  expect(asked).toEqual(['take'])
+  expect(far.asked).toEqual(['take'])
 })
+function dice(seed: number) {
+  let at = seed
+  return (below: number) => {
+    at = (Math.imul(at ^ (at >>> 15), 1 | at) + 0x6d2b79f5) | 0
+    return (((at ^ (at >>> 14)) >>> 0) % 100_003) % below
+  }
+}
+const MANY = Number(process.env.WALK_MANY ?? 8)
+const STEPS = Number(process.env.WALK_STEPS ?? 40)
+const ONLY = process.env.WALK_SEED
+async function walk(seed: number) {
+  const roll = dice(seed * 7919 + 1)
+  const session = await live()
+  let typed = ''
+  let downSince = Date.now()
+  const did: string[] = []
+  const steps: Record<string, () => void> = {
+    type: () => {
+      const word = `<${String(typed.length)}>`
+      typed += word
+      typing(word)
+    },
+    paste: () => {
+      const word = `[${'x'.repeat(5000 + roll(40_000))}${String(typed.length)}]`
+      typed += word
+      typing(word)
+    },
+    cut: () => far.line?.shut(1006),
+    refuse: () => {
+      far.refuses = 1 + roll(6)
+      far.line?.shut(1006)
+    },
+    restart: () => {
+      far.dropsAtDoor = 1 + roll(4)
+      far.line?.shut(1012)
+    },
+    sleep: () => far.sleeps(),
+    awake: () => far.awake(),
+    down: () => far.link(false),
+    up: () => far.link(true),
+    print: () => far.print('ok\r\n'),
+  }
+  const names = [...Object.keys(steps), 'type', 'type', 'paste', 'up', 'awake']
+  for (let step = 0; step < STEPS; step++) {
+    const name = names[roll(names.length)] ?? 'type'
+    did.push(name)
+    if (!('failed' in (session.status ?? {})) || (name !== 'type' && name !== 'paste')) steps[name]?.()
+    else session.reconnect()
+    await elapse([0, 5, 30, 400, 7000][roll(5)] ?? 0)
+    downSince = far.up ? Date.now() : downSince
+    const why = `seed ${String(seed)}: ${did.join(' ')}`
+    expect(!far.line && session.status === null, `${why}: looks live without a line`).toBe(false)
+    expect(
+      Date.now() - Math.max(downSince, far.enteredAt) > 5500 && session.status === null,
+      `${why}: hides a lost machine`,
+    ).toBe(false)
+    expect(typed.startsWith(far.heard), `${why}: heard ${far.heard.slice(-60)}`).toBe(true)
+  }
+  Object.assign(far, { refuses: 0, dropsAtDoor: 0 })
+  far.link(true)
+  far.awake()
+  await elapse(30_000)
+  if (session.status && 'failed' in session.status) session.reconnect()
+  await elapse(5000)
+  far.awake()
+  await elapse(20_000)
+  flushSync()
+  const why = `seed ${String(seed)}: ${did.join(' ')}`
+  expect(session.status && Object.values(session.status), why).toBeNull()
+  expect(far.heard === typed, `${why}: heard ${String(far.heard.length)} of ${String(typed.length)}`).toBe(true)
+  workspace.tabs = []
+  flushSync()
+}
+test('whatever the line does, every key reaches the shell once, in order, and a lost line is never shown as live', async () => {
+  for (const seed of ONLY ? [Number(ONLY)] : Array.from({ length: MANY }, (_, at) => at + 1)) {
+    far = new Machine()
+    await walk(seed)
+  }
+}, 600_000)
