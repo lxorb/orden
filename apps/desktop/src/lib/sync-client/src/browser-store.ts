@@ -26,7 +26,11 @@ export async function openWeb(account: string, made?: string): Promise<SyncStore
   const lost = () => {
     open = null
   }
-  const live = (upgrade = refused) => (open ??= database(account, upgrade, lost))
+  const live = (upgrade = refused) =>
+    (open ??= database(account, upgrade, lost).catch((error: unknown) => {
+      lost()
+      throw error
+    }))
   const opened = await started(await live(shaped), made)
   return {
     opened,
@@ -100,10 +104,7 @@ async function database(
       db.onclose = lost
       resolve(db)
     }
-    request.onerror = () => {
-      lost()
-      reject(request.error ?? new StoreError('the sync store would not open'))
-    }
+    request.onerror = () => reject(request.error ?? new StoreError('the sync store would not open'))
     request.onblocked = () => reject(new StoreError('another tab holds an older sync store open'))
   })
 }
