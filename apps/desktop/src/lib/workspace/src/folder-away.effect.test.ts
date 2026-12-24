@@ -43,7 +43,7 @@ const { UNTOLD_ROOT } = await import('../../platform/src/api')
 let { acrossStarting, outsideHearing, workspace } = await import('./api')
 const readers = async () => ({
   export: await import('../../export/src/api'),
-  sidebar: await (await import('../../ai-chat/src/api')).sidebarParts(),
+  sidebar: await import('../../ai-chat/src/late'),
   acts: await (await import('../../automation/src/api')).automationActs(),
 })
 await readers()

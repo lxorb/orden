@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { settle } from '../../../../../test/effects/settle'
-import { sidebarParts } from '../../../ai-chat/src/api'
 import { draw } from '../../test/stage.svelte'
 
 const { workspace } = await import('../../../workspace/src/api')
@@ -44,7 +43,7 @@ test.each([
 ])(
   'an answer that was %s leaves the card answered, or free to be answered again, Always too (lxorb/orden-issues#2168, #2188)',
   async (_, outcome, freed) => {
-    const { crateAnswers } = await sidebarParts()
+    const { crateAnswers } = await import('../chat-parts')
     const send = vi.spyOn(crateAnswers, 'answer').mockImplementation(outcome)
     const { target } = await asked({ category: 'writing' })
     const buttons = () => [...target.querySelectorAll<HTMLButtonElement>('.answers button')]

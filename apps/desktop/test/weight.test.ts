@@ -117,7 +117,7 @@ const MOST_TEXT = 6_500
 const LAZY_PACKAGES =
   /^(lucide$|lucide-static|katex|node-emoji|@replit\/codemirror-vim|mermaid|flowchart\.js|pdfjs-dist|docx|jszip|pdf-lib|emojilib|unicode-emoji-json|@tauri-apps\/|yjs|y-protocols|diff-match-patch-es|turndown|@codemirror\/(language-data|lang-(html|css|javascript)|autocomplete|search)$|@lezer\/(html|css|javascript|lr)$)/
 const LAZY_MODULES =
-  /\/lib\/(agents|agent-docs|ai-sidebar|canvas|plane|collab-rooms|context-menu|export|files-out|graph-view|graph-drawing|history|links-panel|mascot|pdf|profiles|rows|trash|views)\/|\/lib\/(icon-picker|pages|search|settings|web-tab)\/.*\.svelte$|\/(sync-core\/src\/api|rooms\/src\/index|bases\/src\/index)\.ts$/
+  /\/lib\/(agents|agent-docs|ai-sidebar|canvas|plane|collab-rooms|context-menu|export|files-out|graph-view|graph-drawing|history|links-panel|mascot|pdf|profiles|rows|trash|views)\/|\/lib\/(icon-picker|pages|search|settings|web-tab)\/.*\.svelte$|\/(src\/late|sync-core\/src\/api|rooms\/src\/index|bases\/src\/index)\.ts$/
 describe('what the app evaluates before it draws anything', () => {
   test('stays under its budget in bytes, in modules and in files quoted as text', () => {
     expect(graph.files.length).toBeGreaterThan(300)
