@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { ensureSyntaxTree } from '@codemirror/language'
+import { ensureSyntaxTree, foldEffect, unfoldEffect } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
 import { afterEach, beforeAll, describe, expect, test } from 'vitest'
 import '@orden/markdown/eager'
@@ -98,18 +98,30 @@ describe('a widget kept through typing above still acts where it now stands', ()
     link?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
     expect(view.state.selection.main.head).toBe(view.state.doc.toString().indexOf('## Another heading'))
   })
-  test('the language of a code block is set on its own line', async () => {
-    const view = shown()
-    typeAt(view, 0, 'abc')
-    view.contentDOM
-      .querySelector('.orden-fence-language')
-      ?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
-    const field = view.contentDOM.querySelector<HTMLInputElement>('.orden-fence-language-input')
-    if (!field) throw new Error('no field to type the language into')
-    field.value = 'python'
-    field.dispatchEvent(new FocusEvent('blur'))
-    await Promise.resolve()
-    await Promise.resolve()
-    expect(view.state.doc.toString()).toContain('```python\nconst a = 1\n```')
-  })
+  test.each([false, true])(
+    'the language of a code block is set on its own line, header drawn again in a composed word: %s',
+    async (again) => {
+      const view = shown()
+      const compose = (type: string) => view.contentDOM.dispatchEvent(new CompositionEvent(type, { bubbles: true }))
+      if (again) compose('compositionstart')
+      typeAt(view, 0, 'abc')
+      if (again) {
+        const [from, to] = ['***', 'last'].map((words) => view.state.doc.toString().indexOf(words)) as [number, number]
+        view.dispatch({ effects: foldEffect.of({ from, to }) })
+        expect(view.contentDOM.querySelector('.orden-fence-language')).toBeNull()
+        view.dispatch({ effects: unfoldEffect.of({ from, to }) })
+        compose('compositionend')
+      }
+      view.contentDOM
+        .querySelector('.orden-fence-language')
+        ?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+      const field = view.contentDOM.querySelector<HTMLInputElement>('.orden-fence-language-input')
+      if (!field) throw new Error('no field to type the language into')
+      field.value = 'python'
+      field.dispatchEvent(new FocusEvent('blur'))
+      await Promise.resolve()
+      await Promise.resolve()
+      expect(view.state.doc.toString()).toContain('```python\nconst a = 1\n```')
+    },
+  )
 })

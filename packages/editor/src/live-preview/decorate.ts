@@ -422,15 +422,12 @@ class Decorator {
     this.numberLines(node.from, node.to, true)
     const info = node.getChild('CodeInfo')
     const mark = node.firstChild
-    const infoFrom = info ? info.from : (mark?.to ?? open.to)
     this.marks.push(
       Decoration.widget({
         widget: new FenceHeaderWidget(
           language,
           overlaps(this.state, node.from, node.to) ? '' : fenceCaption(this.state, node),
-          infoFrom,
-          infoFrom + language.length,
-          open.from,
+          (info ? info.from : (mark?.to ?? open.to)) - open.from,
           askingAt(this.state, open.from),
         ),
         side: 1,
