@@ -25,7 +25,7 @@ export async function showPdfs(said: unknown) {
 async function show(handed: string) {
   const arrival = arrivalOf(handed, workspace.spaces, workspace.activeSpaceId, canWriteAt)
   const held = arrival?.kind === 'open' ? arrival.path : null
-  if (arrival && arrival.spaceId !== workspace.activeSpaceId) await workspace.selectSpace(arrival.spaceId)
+  if (arrival && arrival.spaceId !== workspace.activeSpaceId) await workspace.showSpace(arrival.spaceId)
   if (/\.pdf$/i.test(handed)) {
     const same = held ?? (arrival?.kind === 'bring' ? await workspace.samePdfIn(handed, arrival.root) : null)
     await (same ? workspace.openPdf(same) : workspace.draftPdf(handed))

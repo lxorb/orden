@@ -122,7 +122,7 @@ export function applySpaceOrder(ws: HoldsSpaces, roots: string[]): boolean {
 }
 export const TABS_KEY = 'orden:space-tabs'
 export const tabSets = { fetched: false }
-export async function selectSpace(ws: HoldsSpaces, id: string) {
+export async function showSpace(ws: HoldsSpaces, id: string) {
   if (tabSets.fetched || ws.tabs.length) {
     const { sets } = await import('./sets.svelte')
     return sets.toSpace(id)

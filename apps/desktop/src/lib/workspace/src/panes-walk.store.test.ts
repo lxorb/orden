@@ -174,7 +174,7 @@ async function walk(seed: number, plant?: Plant): Promise<string | null> {
       const path = any(win.ws.essentialsOf(root()))
       if (path) return win.openEssential(path)
     },
-    space: () => win.ws.selectSpace(of(SPACES).id),
+    space: () => win.ws.showSpace(of(SPACES).id),
     toSpace() {
       const [tab, { id }] = [inStrip(), of(SPACES)]
       if (tab?.kind === 'settings') mayGo.add(tab.id)
@@ -214,8 +214,8 @@ async function walk(seed: number, plant?: Plant): Promise<string | null> {
     },
     async restart() {
       const { on } = win.sets
-      for (const { id } of SPACES) await win.ws.selectSpace(id)
-      await win.ws.selectSpace(on)
+      for (const { id } of SPACES) await win.ws.showSpace(id)
+      await win.ws.showSpace(on)
       await win.ws.writesSettled()
       win.ws.persist()
       await win.ws.persisted

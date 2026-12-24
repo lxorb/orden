@@ -23,9 +23,9 @@ const fetched = async () => (await import('./sets.svelte')).sets
 async function bothOpen(workspace: Workspace) {
   await fetched()
   await workspace.open(`${WORK.root}/Plan.md`)
-  await workspace.selectSpace('food')
+  await workspace.showSpace('food')
   await workspace.open(`${FOOD.root}/Food.md`)
-  await workspace.selectSpace('work')
+  await workspace.showSpace('work')
 }
 const sides = (workspace: Workspace) => [workspace.panel, workspace.rightPanel]
 beforeEach(() => {
@@ -40,33 +40,33 @@ describe('a switch between two spaces with tabs of their own', () => {
     const workspace = await window()
     await bothOpen(workspace)
     workspace.panel = 'tree'
-    await workspace.selectSpace('food')
+    await workspace.showSpace('food')
     workspace.panel = null
-    await workspace.selectSpace('work')
+    await workspace.showSpace('work')
     expect(workspace.panel).toBeNull()
   })
   test('leaves the left side on the panel chosen in the other space', async () => {
     const workspace = await window()
     await bothOpen(workspace)
-    await workspace.selectSpace('food')
+    await workspace.showSpace('food')
     workspace.panel = 'search'
-    await workspace.selectSpace('work')
+    await workspace.showSpace('work')
     expect(workspace.panel).toBe('search')
     workspace.panel = 'tree'
-    await workspace.selectSpace('food')
+    await workspace.showSpace('food')
     expect(workspace.panel).toBe('tree')
   })
   test('leaves the right side open on its panel, and shut where it was shut', async () => {
     const workspace = await window()
     await bothOpen(workspace)
     workspace.rightPanel = 'links'
-    await workspace.selectSpace('food')
+    await workspace.showSpace('food')
     expect(workspace.rightPanel).toBe('links')
     workspace.rightPanel = null
-    await workspace.selectSpace('work')
+    await workspace.showSpace('work')
     expect(workspace.rightPanel).toBeNull()
     workspace.rightPanel = 'outline'
-    await workspace.selectSpace('food')
+    await workspace.showSpace('food')
     expect(workspace.rightPanel).toBe('outline')
   })
   test('to a space that has never had a set leaves both sides as they are', async () => {
@@ -75,7 +75,7 @@ describe('a switch between two spaces with tabs of their own', () => {
     await workspace.open(`${WORK.root}/Plan.md`)
     workspace.panel = 'tree'
     workspace.rightPanel = 'links'
-    await workspace.selectSpace('food')
+    await workspace.showSpace('food')
     expect(sides(workspace)).toEqual(['tree', 'links'])
   })
   test('to a space a tab was moved into leaves the sides as they are', async () => {
@@ -86,7 +86,7 @@ describe('a switch between two spaces with tabs of their own', () => {
     const sets = await fetched()
     const web = workspace.tabs.find((one) => one.kind === 'web')!
     await sets.adopt([web], 'food')
-    await workspace.selectSpace('food')
+    await workspace.showSpace('food')
     expect(sides(workspace)).toEqual([null, null])
   })
 })
@@ -131,7 +131,7 @@ describe('a session with a side for every space, as older builds wrote it', () =
     const written = await older()
     const after = await window(written)
     await (await fetched()).wake()
-    await after.selectSpace('food')
+    await after.showSpace('food')
     expect(after.tabs.map((one) => one.path)).toContain(`${FOOD.root}/Food.md`)
     expect(sides(after)).toEqual([null, null])
   })

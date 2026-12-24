@@ -32,7 +32,7 @@ vi.mock('../../workspace/src/api', () => ({
     get activeSpaceId() {
       return world.active
     },
-    selectSpace: (id: string) => {
+    showSpace: (id: string) => {
       world.done.push(`space ${id}`)
       world.active = id
       return Promise.resolve()

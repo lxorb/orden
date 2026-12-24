@@ -64,7 +64,7 @@ test('a launch paints the list before it reads one note, and scans the space for
   expect(at).toEqual([...at].sort((a, b) => a - b))
   expect([links.rootOf(), startup.reached('rooms'), workspace.tree?.children.length]).toEqual(['/space', true, 40])
   sent.length = 0
-  await workspace.selectSpace(workspace.spaces.find((one) => one.root === '/other')?.id ?? '')
+  await workspace.showSpace(workspace.spaces.find((one) => one.root === '/other')?.id ?? '')
   await settle()
   expect(first('scan_links')?.frames).toBeGreaterThan(first('read_tree')?.frames ?? Infinity)
   expect(links.rootOf()).toBe('/other')
