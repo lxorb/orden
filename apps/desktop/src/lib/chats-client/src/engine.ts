@@ -253,6 +253,26 @@ export class ChatEngine {
     this.say({ t: 'messages', chat: chat.id, kept, gone: [], arrived: [], whole: true })
     return chat
   }
+  holds(id: string): boolean {
+    return this.complete(id) && !this.lags(id)
+  }
+  private complete(id: string): boolean {
+    return this.chats.get(id)?.complete === true
+  }
+  async reach(
+    id: string,
+    read: () => Promise<Kept[]>,
+    enough: (rows: readonly Kept[]) => boolean,
+    wanted = () => true,
+  ): Promise<{ rows: Kept[]; whole: boolean }> {
+    for (;;) {
+      const whole = this.complete(id)
+      const rows = await read()
+      if (whole || enough(rows)) return { rows, whole }
+      const more = await this.fill(id).catch(() => false)
+      if (!wanted() || (!more && !this.complete(id))) return { rows, whole }
+    }
+  }
   fill(id: string): Promise<boolean> {
     const going = this.fills.get(id)
     if (going) return going.done

@@ -11,6 +11,7 @@ import { noteNameOf, quoted, taskWords } from './keep-words'
 import { store } from './source.svelte'
 import { fullTime } from './when'
 
+const MOST_REPLIES = 5000
 function linkBack(page: ChatPage, message: Message): string {
   return `[#${page.entry?.name ?? ''}](${chatLink(page.id, message.id)})`
 }
@@ -51,7 +52,7 @@ export async function saveAsNote(page: ChatPage, message: Message): Promise<void
   const folder = folderOf(entry.path)
   const name = noteNameOf(message.body, entry.name ?? 'Chat')
   const wanted = joinPath(folder, await workspace.freeNameOnDisk(folder, `${name}.md`))
-  const replies = message.replies ? await store().history(page.id, { parent: message.id, limit: 200 }) : []
+  const replies = message.replies ? await store().history(page.id, { parent: message.id, limit: MOST_REPLIES }) : []
   const said = [message, ...replies.filter((reply) => !reply.deleted)]
   const files = said.flatMap((one) => one.files)
   const kept = await filesBeside(page.id, files, wanted)
