@@ -1,7 +1,7 @@
 import { nextRepeat, tick } from '@orden/bases/occurrence'
 import { readTask } from '@orden/markdown/task-line'
 import { vi } from 'vitest'
-import { after, elapse } from '../../../../test/effects/settle'
+import { after, pass } from '../../../../test/effects/settle'
 import { Scheduler } from '../../todo-reminders/src/api'
 import {
   columnsOf,
@@ -321,15 +321,15 @@ class Walk {
     const end = clock() + ms
     while (clock() < end) {
       this.lookAll()
-      await elapse(Math.min(500, end - clock()))
+      await pass(Math.min(500, end - clock()))
       const now = clock()
       const next = this.devices.flatMap((one) => [...one.planned(), ...one.coming().map(({ at }) => at)])
       const soonest = Math.min(end, ...next.filter((at) => at > now))
-      await elapse(Math.max(0, soonest - 1 - now))
+      await pass(Math.max(0, soonest - 1 - now))
       const expected = this.devices.map((device) => device.coming().filter((one) => one.at === soonest))
-      await elapse(soonest - clock())
+      await pass(soonest - clock())
       for (const device of this.devices) device.ringSystem()
-      await elapse(Math.min(500, Math.max(0, end - clock())))
+      await pass(Math.min(500, Math.max(0, end - clock())))
       if (clock() < soonest) continue
       this.devices.forEach((device, at) => {
         const still = new Set(device.coming().map((one) => one.key))
@@ -366,7 +366,7 @@ class Walk {
     run: () => Promise<T>,
     names: Said,
   ): Promise<T | null> {
-    await elapse(0)
+    await pass(0)
     device.here()
     const before = life.store.todos
     this.say(`${device.name} ${what}`)

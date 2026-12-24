@@ -1,5 +1,5 @@
 import { vi } from 'vitest'
-import { after, elapse } from '../../../../test/effects/settle'
+import { after, pass } from '../../../../test/effects/settle'
 import { TimeStore } from '../src/api'
 import { FakeTimeServer, memoryDisk, type TimeDisk, type TimeServer } from './fake-server'
 
@@ -159,10 +159,10 @@ class Walk {
     if (!first) return
     const store = await this.open(first)
     for (const name of ACTIVITIES) await store.keeps(() => store.addActivity(name))
-    await elapse(9000)
+    await pass(9000)
     for (let at = 0; at < steps; at += 1) {
       await this.step()
-      await elapse(20 + this.below(WAITS[this.below(WAITS.length)] ?? 40))
+      await pass(20 + this.below(WAITS[this.below(WAITS.length)] ?? 40))
     }
     await this.end()
   }
@@ -175,7 +175,7 @@ class Walk {
     }
     for (let round = 0; round < 12; round += 1) {
       for (const store of stores) void store.exchange()
-      await elapse(9000)
+      await pass(9000)
     }
     const [one, other] = stores
     if (!one || !other) return
