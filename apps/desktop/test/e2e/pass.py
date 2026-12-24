@@ -18,11 +18,11 @@ ON = "localStorage.setItem('orden:hidden-kinds', JSON.stringify(['experimental',
 
 def opened(browser, token: str = "", relocks: bool = False, **options):
     page = DRIVE.page(browser, **(options or kit.DESK))
-    page.context.add_init_script(ON)
+    page.add_init_script(ON)
     if relocks:
-        page.context.add_init_script("localStorage.setItem('orden:pass-settings', JSON.stringify({ relockAfter: 1 }))")
+        page.add_init_script("localStorage.setItem('orden:pass-settings', JSON.stringify({ relockAfter: 1 }))")
     if token:
-        page.context.add_init_script(f"localStorage.setItem('orden:session', {json.dumps(token)})")
+        page.add_init_script(f"localStorage.setItem('orden:session', {json.dumps(token)})")
     DRIVE.open(page, origin=WORKER.origin)
     if token:
         DRIVE.wait_for(page, "window.ordenApp.account.signedIn", "the account")

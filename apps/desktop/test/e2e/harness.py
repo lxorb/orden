@@ -4,9 +4,12 @@ import contextlib
 import errno
 import faulthandler
 import functools
+import hashlib
 import http.server
+import inspect
 import json
 import os
+import random
 import re
 import shutil
 import signal
@@ -234,21 +237,41 @@ STATE = """() => {
   const mark = last ? `"${last.name}" at ${(last.startTime / 1000).toFixed(1)} s` : 'none'
   return `${document.readyState}, ${document.visibilityState}, ${drawn} elements, open for ${(performance.now() / 1000).toFixed(1)} s, last mark ${mark}`
 }"""
+KEEPS_NOTHING = {"close", "cookies", "expect_console_message", "expect_event", "expect_page", "new_cdp_session", "new_page", "wait_for_event"}
+def tells_its_changes(context: Any) -> None:
+    context.changed = False
+    def telling(change: Any) -> Any:
+        def changes(*args: Any, **options: Any) -> Any:
+            context.changed = True
+            return change(*args, **options)
+        return changes
+    for held in (context, context.clock):
+        for name in dir(type(held)):
+            if name.startswith("_") or name in KEEPS_NOTHING or not inspect.isfunction(getattr(type(held), name)):
+                continue
+            setattr(held, name, telling(getattr(held, name)))
 class Witness:
     def __init__(self, context: Any) -> None:
-        self.began = time.monotonic()
-        self.said: collections.deque[tuple[float, str]] = collections.deque(maxlen=50)
-        self.lost: collections.deque[tuple[float, str]] = collections.deque(maxlen=50)
-        self.owed: dict[Any, tuple[float, str]] = {}
+        self.homes: set[str] = set()
+        self.forget()
         context.on("console", lambda one: self.hear(self.said, f"{one.type}: {one.text}"))
         context.on("weberror", lambda one: self.hear(self.said, f"uncaught: {one.error}"))
-        context.on("request", lambda one: self.owed.__setitem__(one, (self.now(), "no answer")))
+        context.on("request", self.asked)
         context.on("response", self.answered)
         context.on("requestfinished", lambda one: self.owed.pop(one, None))
         context.on("requestfailed", self.failed)
         context.on("page", self.opened)
         for page in context.pages:
             self.opened(page)
+    def forget(self) -> None:
+        self.began = time.monotonic()
+        self.said: collections.deque[tuple[float, str]] = collections.deque(maxlen=50)
+        self.lost: collections.deque[tuple[float, str]] = collections.deque(maxlen=50)
+        self.owed: dict[Any, tuple[float, str]] = {}
+    def asked(self, request: Any) -> None:
+        self.owed[request] = (self.now(), "no answer")
+        if request.is_navigation_request() and request.url.startswith("http"):
+            self.homes.add("/".join(request.url.split("/")[:3]))
     def now(self) -> float:
         return time.monotonic() - self.began
     def hear(self, into: collections.deque[tuple[float, str]], words: str) -> None:
@@ -465,6 +488,7 @@ class Files(http.server.SimpleHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     extensions_map = TYPES
     timeout = 10
+    disable_nagle_algorithm = True
     folder = str(DIST)
     answer: Answer | None = None
     extra: Mapping[str, str] = {}
@@ -684,6 +708,7 @@ class Drive:
         self.failures: list[str] = []
         self.shown = 0
         self.parts: list[tuple[Callable[[Any], object], bool, dict[str, Any]]] = []
+        self.idle: collections.defaultdict[Any, list[Any]] = collections.defaultdict(list)
         self.folder = folder
         self._stack = contextlib.ExitStack()
         self.borrowed = os.environ.get("ORDEN_ORIGIN", "").rstrip("/")
@@ -755,9 +780,31 @@ class Drive:
         options.setdefault("channel", channel)
         return answering(play.chromium.launch(**options))
     def context(self, browser: Any, **options: Any) -> Any:
+        alike = (browser, json.dumps(options, sort_keys=True, default=repr))
+        if self.idle[alike]:
+            return self.emptied(self.idle[alike].pop())
         context = browser.new_context(**options)
         if self.chats:
             context.add_init_script(CHATS_ON)
+        tells_its_changes(context)
+        ends = context.close
+        def close(**why: Any) -> None:
+            if context.changed or browser.browser_type.name != "chromium":
+                ends(**why)
+                return
+            for page in context.pages:
+                page.close()
+            if context not in self.idle[alike]:
+                self.idle[alike].append(context)
+        context.close = close
+        return context
+    def emptied(self, context: Any) -> Any:
+        page = context.new_page()
+        tools = context.new_cdp_session(page)
+        for home in context.witness.homes:
+            tools.send("Storage.clearDataForOrigin", {"origin": home, "storageTypes": "all"})
+        page.close()
+        context.witness.forget()
         return context
     def page(self, browser: Any, errors: bool = True, **options: Any) -> Any:
         page = self.context(browser, **options).new_page()
@@ -1013,7 +1060,7 @@ class Drive:
     def _part(self, browser: Any, step: Callable[[Any], object], bare: bool, options: dict[str, Any]) -> None:
         name = step.__name__
         say(f"-- {name}")
-        before = set(browser.contexts)
+        before = self.used(browser)
         try:
             page = None if bare else self.page(browser, **options)
             if page:
@@ -1027,15 +1074,17 @@ class Drive:
                 if len(self.failures) > self.shown:
                     self.witness(browser, name)
             finally:
-                for context in browser.contexts:
-                    if context not in before:
-                        context.close()
+                for context in self.used(browser) - before:
+                    context.close()
+    def used(self, browser: Any) -> set[Any]:
+        return set(browser.contexts) - {one for idle in self.idle.values() for one in idle}
     def play(self, passed: str = "", start: Callable[[], object] | None = None, **launch: Any) -> int:
         only = os.environ.get("ORDEN_PART", "")
         def steps(browser: Any) -> None:
             if start:
                 start()
-            for step, bare, options in self.parts:
+            order = os.environ.get("ORDEN_ORDER")
+            for step, bare, options in random.Random(order).sample(self.parts, len(self.parts)) if order else self.parts:
                 if only in step.__name__:
                     self._part(browser, step, bare, options)
         return self.run(steps, passed, **launch)
@@ -1073,6 +1122,9 @@ def request(
         said = answer.read()
         return {"status": answer.code, **(json.loads(said) if said else {})}
     return json.loads(said) if said else ({} if refused else None)
+def held_in(state: Path) -> Path:
+    [held] = [one for one in state.glob("v3/d1/*/*.sqlite") if one.name != "metadata.sqlite"]
+    return held
 class Worker:
     def __init__(self, drive: Drive, variables: Mapping[str, str] | None = None) -> None:
         self.drive = drive
@@ -1098,15 +1150,32 @@ class Worker:
         if self.state is not None:
             return
         build(WORKER_DIST, served_by_worker=True)
+        ready = self.migrated()
         self.state = Path(tempfile.mkdtemp(prefix=f"orden-{self.drive.name}-worker-"))
         self.drive.later(self.close)
         self.drive.clear()
         self.log.write_bytes(b"")
-        say("applying the migrations to a database of this run's own")
-        done = self.wrangler("d1", "migrations", "apply", "nib", "--local", "--persist-to", str(self.state))
-        if done.returncode != 0:
-            raise SystemExit(f"the migrations failed:\n{done.stdout}\n{done.stderr}")
-        self.sql("update sync_rollout set value = 'new' where key = 'mode';")
+        shutil.copytree(ready, self.state, dirs_exist_ok=True)
+    def migrated(self) -> Path:
+        said = hashlib.sha256()
+        for one in sorted((SERVICE / "migrations").iterdir()):
+            said.update(one.name.encode() + b"\0" + one.read_bytes() + b"\0")
+        ready = Path(tempfile.gettempdir()) / f"orden-migrated-{said.hexdigest()[:16]}"
+        if ready.exists():
+            return ready
+        say("applying the migrations to the database every run starts from")
+        fresh = Path(tempfile.mkdtemp(prefix="orden-migrating-"))
+        try:
+            done = self.wrangler("d1", "migrations", "apply", "nib", "--local", "--persist-to", str(fresh))
+            if done.returncode != 0:
+                raise SystemExit(f"the migrations failed:\n{done.stdout}\n{done.stderr}")
+            with contextlib.closing(sqlite3.connect(held_in(fresh))) as database:
+                database.executescript("update sync_rollout set value = 'new' where key = 'mode'; pragma wal_checkpoint(truncate);")
+            with contextlib.suppress(OSError):
+                fresh.rename(ready)
+        finally:
+            shutil.rmtree(fresh, ignore_errors=True)
+        return ready
     def start(self, upstream: str | None = None, assets: Path | None = None) -> None:
         self.prepare()
         say(f"starting the Worker on {self.origin}" + (f" as {upstream}" if upstream else ""))
@@ -1164,8 +1233,7 @@ class Worker:
         return self.log.read_text("utf-8", errors="replace") if self.log.exists() else ""
     def database(self) -> Path:
         assert self.state is not None
-        [held] = [one for one in self.state.glob("v3/d1/*/*.sqlite") if one.name != "metadata.sqlite"]
-        return held
+        return held_in(self.state)
     def sql(self, statement: str) -> None:
         if self.process is not None:
             raise SystemExit(f"the Worker is running, and a second writer locks it out of its database: {statement}")
@@ -1202,7 +1270,7 @@ class Worker:
     def page(self, browser: Any, token: str = "", **options: Any) -> Any:
         page = self.drive.page(browser, **options)
         if token:
-            page.context.add_init_script(f"localStorage.setItem('orden:session', {json.dumps(token)})")
+            page.add_init_script(f"localStorage.setItem('orden:session', {json.dumps(token)})")
         self.drive.open(page, origin=self.origin)
         if token:
             self.drive.wait_for(page, "window.ordenApp.account.signedIn", "the account")

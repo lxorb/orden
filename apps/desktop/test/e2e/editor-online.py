@@ -4,6 +4,7 @@ import time
 
 import harness
 import kit
+import online_kit
 from editor_kit import Note
 from harness import Drive
 from playwright.sync_api import Error
@@ -64,8 +65,7 @@ def agreed(token: str, space: str, *pages) -> dict[str, str]:
     until, last = time.monotonic() + 90, None
     while True:
         for page in pages:
-            page.evaluate("() => window.ordenApp.sync.nudge()")
-        pages[0].wait_for_timeout(1500)
+            page.evaluate(online_kit.PASS)
         seen = [*(page.evaluate(HERE) for page in pages), account(token, space)]
         if seen == last and all(one == seen[0] for one in seen):
             return seen[0]

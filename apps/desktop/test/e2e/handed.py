@@ -72,7 +72,7 @@ def share(words: str, subject: str = "", picture: bool = False) -> dict[str, Any
 def started(browser: Any, waiting: dict[str, Any] | None = None) -> Any:
     page = DRIVE.page(browser, **kit.PHONE, service_workers="block")
     for script in (ACTIVITY, CAPTURE, f"sessionStorage.once ??= Object.assign(window.__android, {json.dumps(waiting or {})}) && 1"):
-        page.context.add_init_script(script)
+        page.add_init_script(script)
     DRIVE.choosers(page)
     DRIVE.open(page)
     return page
@@ -166,7 +166,7 @@ def a_phone_takes_a_photo_and_dictation(browser: Any) -> None:
 @DRIVE.part(bare=True)
 def a_browser_dictates_and_has_no_camera(browser: Any) -> None:
     page = DRIVE.page(browser, **kit.DESK)
-    page.context.add_init_script(SPEECH)
+    page.add_init_script(SPEECH)
     DRIVE.open(page)
     DRIVE.seed(page, "# Handed\n\nWords already here")
     DRIVE.open_note(page, "Handed")
