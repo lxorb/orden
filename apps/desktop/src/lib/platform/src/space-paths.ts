@@ -1,3 +1,4 @@
+import { isRecord, stored } from './stored'
 import { insideOnly } from './inside'
 import { endingOf } from '@orden/markdown/note-name'
 import { readDisk } from './on-disk'
@@ -179,3 +180,24 @@ export function isPictureCopy(path: string): boolean {
   const parts = path.replace(/\\/g, '/').split('/')
   return parts.at(-2) === 'assets' && COPY_NAME.test(parts.at(-1) ?? '')
 }
+interface Listed {
+  id: string
+  name: string
+  root: string
+}
+export const SPACES_KEY = 'orden:spaces'
+export const GONE_KEY = 'orden:spaces-gone'
+export function spacesFrom(saved: unknown): Listed[] {
+  if (!Array.isArray(saved)) return []
+  const out: Listed[] = []
+  for (const one of saved) {
+    if (!isRecord(one)) continue
+    const { id, name, root } = one
+    if (typeof id !== 'string' || typeof name !== 'string' || typeof root !== 'string') continue
+    if (out.some((held) => held.id === id || samePath(held.root, root))) continue
+    out.push({ id, name, root })
+  }
+  return out
+}
+export const listedSpaceAt = (root: string): string | null =>
+  [SPACES_KEY, GONE_KEY].flatMap((key) => spacesFrom(stored(key))).find((one) => samePath(one.root, root))?.id ?? null

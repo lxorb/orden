@@ -38,8 +38,10 @@ import { freePath } from '@orden/markdown/paths'
 import { bodyFor } from '@orden/markdown/note-name'
 import { fileAddress, openerFor, sharedKind } from './openers'
 import { links, type Retargeting } from '../../link-index/src/api'
-import { GONE_KEY, SPACES_KEY, spacesFrom } from './listed-spaces'
 import {
+  GONE_KEY,
+  SPACES_KEY,
+  spacesFrom,
   kindOnDisk,
   onDisk,
   takenOnDisk,
