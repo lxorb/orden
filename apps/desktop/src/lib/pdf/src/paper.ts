@@ -59,7 +59,7 @@ interface Opened {
 interface Held {
   key: string
   open: Promise<Opened>
-  damaged: boolean
+  opened: boolean
   away?: Promise<number | null>
   drawn: Map<string, Drawing>
   texts?: Promise<string[]>
@@ -119,7 +119,7 @@ function heldOf(at: PaperAt): Held | null {
   const made: Held = {
     key,
     open,
-    damaged: false,
+    opened: false,
     drawn: new Map(),
     reads: 0,
     unheld: whenQuiet(() => {
@@ -127,10 +127,12 @@ function heldOf(at: PaperAt): Held | null {
     }, UNHELD_FOR),
   }
   held.set(key, made)
-  open.catch((error: unknown) => {
-    if (error instanceof DamagedFile) made.damaged = true
-    else forget(made)
-  })
+  open.then(
+    () => (made.opened = true),
+    (error: unknown) => {
+      if (!(error instanceof DamagedFile)) forget(made)
+    },
+  )
   return made
 }
 async function reading<T>(at: PaperAt, none: T, read: (one: Held) => Promise<T>): Promise<T> {
@@ -478,8 +480,8 @@ function readAnew(path: string): void {
 }
 const rewritten = inEveryWindow('paper-written', readAnew)
 export const papersCaughtUp = inEveryWindow('papers-caught-up', (root) => {
-  const damaged = [...held.values()].filter((one) => one.damaged).flatMap((one) => one.key.split('\n'))
-  for (const place of new Set(damaged)) if (withinSpace(root, place) !== null) readAnew(place)
+  const unread = [...held.values()].filter((one) => !one.opened).flatMap((one) => one.key.split('\n'))
+  for (const place of new Set(unread)) if (withinSpace(root, place) !== null) readAnew(place)
 })
 export function paperRewritten(path: string): void {
   if (isPdfTarget(path)) rewritten(path)
