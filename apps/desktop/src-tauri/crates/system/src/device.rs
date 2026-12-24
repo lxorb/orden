@@ -1,42 +1,36 @@
 use orden_base::Held as _;
 use std::sync::{Mutex, OnceLock};
-use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Network {
-    Wifi,
     Wired,
+    Wifi,
     Cellular,
 }
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Device {
+pub struct Now {
     cpu: Option<f32>,
     memory: Option<f32>,
-    battery: Option<f32>,
-    charging: Option<bool>,
-    ac: Option<bool>,
-    screen: Option<bool>,
-    online: Option<bool>,
-    network: Option<Network>,
     boot: Option<u64>,
 }
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
-struct Slow {
-    power: Supply,
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
+pub struct State {
     screen: Option<bool>,
+    #[serde(flatten)]
+    power: Supply,
+    #[serde(flatten)]
     link: Link,
 }
-#[derive(Debug, Clone, Copy, Default, PartialEq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize)]
 struct Supply {
     battery: Option<f32>,
     charging: Option<bool>,
     ac: Option<bool>,
 }
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
 struct Link {
     online: Option<bool>,
     network: Option<Network>,
@@ -47,37 +41,14 @@ struct Ticks {
     total: u64,
 }
 static TICKS: Mutex<Option<Ticks>> = Mutex::new(None);
-static SLOW: Mutex<Option<(Instant, Slow)>> = Mutex::new(None);
-const SLOW_EVERY: Duration = Duration::from_secs(30);
-pub fn read() -> Device {
+pub fn now() -> Now {
     let now = platform::ticks();
     let was = std::mem::replace(&mut *TICKS.held(), now);
-    let slow = slow();
-    Device {
-        cpu: was.zip(now).and_then(|(was, now)| busy_share(was, now)),
-        memory: platform::memory(),
-        battery: slow.power.battery,
-        charging: slow.power.charging,
-        ac: slow.power.ac,
-        screen: slow.screen,
-        online: slow.link.online,
-        network: slow.link.network,
-        boot: boot(),
-    }
+    let cpu = was.zip(now).and_then(|(was, now)| busy_share(was, now));
+    Now { cpu, memory: platform::memory(), boot: boot() }
 }
-fn slow() -> Slow {
-    let mut held = SLOW.held();
-    if let Some((at, slow)) = *held {
-        if at.elapsed() < SLOW_EVERY {
-            return slow;
-        }
-    }
-    *held = Some((Instant::now(), held.map(|(_, slow)| slow).unwrap_or_default()));
-    drop(held);
-    let slow =
-        Slow { power: platform::supply(), screen: platform::screen(), link: platform::link() };
-    *SLOW.held() = Some((Instant::now(), slow));
-    slow
+pub fn state() -> State {
+    State { screen: platform::screen(), power: platform::supply(), link: platform::link() }
 }
 fn boot() -> Option<u64> {
     static BOOT: OnceLock<Option<u64>> = OnceLock::new();
@@ -86,33 +57,17 @@ fn boot() -> Option<u64> {
         Some(if cfg!(windows) { (at + 5_000) / 10_000 * 10_000 } else { at })
     })
 }
+#[allow(clippy::cast_precision_loss)]
 fn busy_share(was: Ticks, now: Ticks) -> Option<f32> {
-    let total = now.total.checked_sub(was.total)?;
-    if total == 0 {
-        return None;
-    }
-    let busy = now.busy.saturating_sub(was.busy).min(total);
-    #[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
-    let share = (busy as f64 / total as f64) as f32;
-    Some(share)
+    share(now.busy.saturating_sub(was.busy) as f64, now.total.checked_sub(was.total)? as f64)
 }
-#[allow(clippy::cast_precision_loss, clippy::cast_possible_truncation)]
+#[allow(clippy::cast_possible_truncation)]
 fn share(part: f64, whole: f64) -> Option<f32> {
     (whole > 0.0).then(|| (part / whole).clamp(0.0, 1.0) as f32)
 }
 fn best(up: impl IntoIterator<Item = Network>) -> Link {
-    let mut found = None;
-    for one in up {
-        let rank = |kind: Network| match kind {
-            Network::Wired => 0,
-            Network::Wifi => 1,
-            Network::Cellular => 2,
-        };
-        if found.is_none_or(|was| rank(one) < rank(was)) {
-            found = Some(one);
-        }
-    }
-    Link { online: Some(found.is_some()), network: found }
+    let network = up.into_iter().min();
+    Link { online: Some(network.is_some()), network }
 }
 #[cfg(any(target_os = "linux", test))]
 mod linux {
@@ -427,6 +382,7 @@ mod platform {
     use std::sync::OnceLock;
 
     use super::{mac, share, Link, Supply, Ticks};
+    use orden_base::printed::words;
 
     #[allow(unsafe_code)]
     mod graphics {
@@ -435,10 +391,6 @@ mod platform {
             pub fn CGMainDisplayID() -> u32;
             pub fn CGDisplayIsAsleep(display: u32) -> u32;
         }
-    }
-    fn said(program: &str, args: &[&str]) -> Option<String> {
-        let out = orden_base::outside::command(program).args(args).output().ok()?;
-        out.status.success().then(|| String::from_utf8_lossy(&out.stdout).into_owned())
     }
     #[allow(unsafe_code)]
     pub fn ticks() -> Option<Ticks> {
@@ -498,7 +450,7 @@ mod platform {
         share(used as f64, total as f64)
     }
     pub fn supply() -> Supply {
-        said("pmset", &["-g", "batt"]).map(|one| mac::supply(&one)).unwrap_or_default()
+        words("pmset", &["-g", "batt"]).map(|one| mac::supply(&one)).unwrap_or_default()
     }
     #[allow(unsafe_code, clippy::unnecessary_wraps)]
     pub fn screen() -> Option<bool> {
@@ -508,23 +460,29 @@ mod platform {
     pub fn link() -> Link {
         static PORTS: OnceLock<Vec<(String, String)>> = OnceLock::new();
         let ports = PORTS.get_or_init(|| {
-            said("networksetup", &["-listallhardwareports"])
+            words("networksetup", &["-listallhardwareports"])
                 .map(|one| mac::ports(&one))
                 .unwrap_or_default()
         });
-        let interface = said("route", &["-n", "get", "default"]).and_then(|one| mac::route(&one));
+        let interface = words("route", &["-n", "get", "default"]).and_then(|one| mac::route(&one));
         mac::link(interface.as_deref(), ports)
     }
 }
 #[cfg(test)]
 mod tests {
-    use super::{busy_share, linux, mac, win, Device, Link, Network, Supply, Ticks};
+    use super::{busy_share, linux, mac, win, Link, Network, Supply, Ticks};
     use std::path::Path;
 
     fn put(root: &Path, path: &str, text: &str) {
         let file = root.join(path);
         std::fs::create_dir_all(file.parent().expect("a folder")).expect("folders");
         orden_base::paths::put(file, text).expect("a file");
+    }
+    fn power(battery: Option<f32>, charging: Option<bool>, ac: bool) -> Supply {
+        Supply { battery, charging, ac: Some(ac) }
+    }
+    fn link(network: Option<Network>) -> Link {
+        Link { online: Some(network.is_some()), network }
     }
     #[test]
     fn the_processor_is_as_busy_as_its_ticks_since_the_last_look() {
@@ -546,41 +504,31 @@ mod tests {
     fn a_linux_laptop_says_its_battery_charge_and_power_and_a_desktop_its_power() {
         let dir = tempfile::tempdir().expect("a folder");
         let root = dir.path();
-        put(root, "BAT0/type", "Battery\n");
-        put(root, "BAT0/capacity", "81\n");
-        put(root, "BAT0/status", "Charging\n");
-        put(root, "AC/type", "Mains\n");
-        put(root, "AC/online", "1\n");
-        put(root, "hid-mouse/type", "Battery\n");
-        put(root, "hid-mouse/scope", "Device\n");
-        put(root, "hid-mouse/capacity", "5\n");
-        assert_eq!(
-            linux::supply(root),
-            Supply { battery: Some(0.81), charging: Some(true), ac: Some(true) }
-        );
-        put(root, "BAT0/status", "Not charging\n");
-        assert_eq!(
-            linux::supply(root),
-            Supply { battery: Some(0.81), charging: Some(false), ac: Some(true) }
-        );
-        put(root, "BAT0/status", "Discharging\n");
-        put(root, "AC/online", "0\n");
-        assert_eq!(
-            linux::supply(root),
-            Supply { battery: Some(0.81), charging: Some(false), ac: Some(false) }
-        );
+        for (path, text) in [
+            ("BAT0/type", "Battery\n"),
+            ("BAT0/capacity", "81\n"),
+            ("AC/type", "Mains\n"),
+            ("hid-mouse/type", "Battery\n"),
+            ("hid-mouse/scope", "Device\n"),
+            ("hid-mouse/capacity", "5\n"),
+        ] {
+            put(root, path, text);
+        }
+        for (status, online, charging) in [
+            ("Charging\n", "1\n", true),
+            ("Not charging\n", "1\n", false),
+            ("Discharging\n", "0\n", false),
+        ] {
+            put(root, "BAT0/status", status);
+            put(root, "AC/online", online);
+            assert_eq!(linux::supply(root), power(Some(0.81), Some(charging), online == "1\n"));
+        }
         let bare = tempfile::tempdir().expect("a folder");
-        assert_eq!(
-            linux::supply(bare.path()),
-            Supply { battery: None, charging: None, ac: Some(true) }
-        );
+        assert_eq!(linux::supply(bare.path()), power(None, None, true));
         put(bare.path(), "BAT1/type", "Battery\n");
         put(bare.path(), "BAT1/capacity", "40\n");
         put(bare.path(), "BAT1/status", "Discharging\n");
-        assert_eq!(
-            linux::supply(bare.path()),
-            Supply { battery: Some(0.4), charging: Some(false), ac: Some(false) }
-        );
+        assert_eq!(linux::supply(bare.path()), power(Some(0.4), Some(false), false));
     }
     #[test]
     fn a_linux_screen_is_on_while_a_connected_output_is() {
@@ -603,107 +551,74 @@ mod tests {
         put(root, "lo/operstate", "unknown\n");
         put(root, "lo/carrier", "1\n");
         put(root, "docker0/operstate", "up\n");
-        assert_eq!(linux::link(root), Some(Link { online: Some(false), network: None }));
+        assert_eq!(linux::link(root), Some(link(None)));
         put(root, "wwan0/uevent", "DEVTYPE=wwan\n");
         put(root, "wwan0/operstate", "unknown\n");
         put(root, "wwan0/carrier", "1\n");
-        assert_eq!(linux::link(root).and_then(|one| one.network), Some(Network::Cellular));
+        assert_eq!(linux::link(root), Some(link(Some(Network::Cellular))));
         put(root, "wlp2s0/uevent", "DEVTYPE=wlan\nINTERFACE=wlp2s0\n");
         put(root, "wlp2s0/device/vendor", "0x8086\n");
         put(root, "wlp2s0/operstate", "up\n");
-        assert_eq!(linux::link(root).and_then(|one| one.network), Some(Network::Wifi));
+        assert_eq!(linux::link(root), Some(link(Some(Network::Wifi))));
         put(root, "enp0s31f6/device/vendor", "0x8086\n");
         put(root, "enp0s31f6/operstate", "down\n");
-        assert_eq!(linux::link(root).and_then(|one| one.network), Some(Network::Wifi));
+        assert_eq!(linux::link(root), Some(link(Some(Network::Wifi))));
         put(root, "enp0s31f6/operstate", "up\n");
-        assert_eq!(
-            linux::link(root),
-            Some(Link { online: Some(true), network: Some(Network::Wired) })
-        );
+        assert_eq!(linux::link(root), Some(link(Some(Network::Wired))));
     }
     #[test]
     fn pmset_says_the_charge_the_charging_and_the_power() {
-        let charging = "Now drawing from 'AC Power'\n -InternalBattery-0 (id=4653155)\t85%; charging; 1:02 remaining present: true\n";
-        assert_eq!(
-            mac::supply(charging),
-            Supply { battery: Some(0.85), charging: Some(true), ac: Some(true) }
-        );
-        let full = "Now drawing from 'AC Power'\n -InternalBattery-0 (id=4653155)\t100%; charged; 0:00 remaining present: true\n";
-        assert_eq!(
-            mac::supply(full),
-            Supply { battery: Some(1.0), charging: Some(false), ac: Some(true) }
-        );
-        let held = "Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t80%; AC attached; not charging present: true\n";
-        assert_eq!(
-            mac::supply(held),
-            Supply { battery: Some(0.8), charging: Some(false), ac: Some(true) }
-        );
-        let away = "Now drawing from 'Battery Power'\n -InternalBattery-0 (id=1)\t7%; discharging; 0:20 remaining present: true\n";
-        assert_eq!(
-            mac::supply(away),
-            Supply { battery: Some(0.07), charging: Some(false), ac: Some(false) }
-        );
-        assert_eq!(
-            mac::supply("Now drawing from 'AC Power'\n"),
-            Supply { battery: None, charging: None, ac: Some(true) }
-        );
+        for (from, battery, said) in [
+            ("AC", "85%; charging; 1:02 remaining", power(Some(0.85), Some(true), true)),
+            ("AC", "100%; charged; 0:00 remaining", power(Some(1.0), Some(false), true)),
+            ("AC", "80%; AC attached; not charging", power(Some(0.8), Some(false), true)),
+            ("Battery", "7%; discharging; 0:20 remaining", power(Some(0.07), Some(false), false)),
+        ] {
+            let text = format!(
+                "Now drawing from '{from} Power'\n -InternalBattery-0 (id=4653155)\t{battery} present: true\n"
+            );
+            assert_eq!(mac::supply(&text), said, "{text}");
+        }
+        assert_eq!(mac::supply("Now drawing from 'AC Power'\n"), power(None, None, true));
     }
     #[test]
     fn a_mac_link_is_the_default_routes_port() {
         let ports = mac::ports(
             "\nHardware Port: Ethernet\nDevice: en0\nEthernet Address: a\n\nHardware Port: Wi-Fi\nDevice: en1\nEthernet Address: b\n\nHardware Port: iPhone USB\nDevice: en5\n",
         );
-        assert_eq!(ports.len(), 3);
         let route = "   route to: default\ndestination: default\n  gateway: 192.168.1.1\n  interface: en1\n";
         assert_eq!(mac::route(route).as_deref(), Some("en1"));
-        assert_eq!(
-            mac::link(Some("en1"), &ports),
-            Link { online: Some(true), network: Some(Network::Wifi) }
-        );
-        assert_eq!(mac::link(Some("en0"), &ports).network, Some(Network::Wired));
-        assert_eq!(mac::link(Some("en5"), &ports).network, Some(Network::Cellular));
-        assert_eq!(mac::link(None, &ports), Link { online: Some(false), network: None });
+        for (interface, network) in [
+            (Some("en0"), Some(Network::Wired)),
+            (Some("en1"), Some(Network::Wifi)),
+            (Some("en5"), Some(Network::Cellular)),
+            (None, None),
+        ] {
+            assert_eq!(mac::link(interface, &ports), link(network), "{interface:?}");
+        }
     }
     #[test]
     fn windows_says_its_power_and_its_adapters_link() {
-        assert_eq!(
-            win::supply(1, 8, 81),
-            Supply { battery: Some(0.81), charging: Some(true), ac: Some(true) }
-        );
-        assert_eq!(
-            win::supply(0, 0, 40),
-            Supply { battery: Some(0.4), charging: Some(false), ac: Some(false) }
-        );
-        assert_eq!(
-            win::supply(1, 128, 255),
-            Supply { battery: None, charging: None, ac: Some(true) }
-        );
-        assert_eq!(
-            win::supply(255, 128, 255),
-            Supply { battery: None, charging: None, ac: Some(true) }
-        );
-        assert_eq!(
-            win::link(&[(24, true, false), (131, true, true)]),
-            Link { online: Some(false), network: None }
-        );
-        assert_eq!(win::link(&[(71, true, true), (6, false, true)]).network, Some(Network::Wifi));
-        assert_eq!(win::link(&[(71, true, true), (6, true, true)]).network, Some(Network::Wired));
-        assert_eq!(win::link(&[(243, true, true)]).network, Some(Network::Cellular));
-        assert_eq!(win::link(&[(71, true, false)]).online, Some(false));
+        assert_eq!(win::supply(1, 8, 81), power(Some(0.81), Some(true), true));
+        assert_eq!(win::supply(0, 0, 40), power(Some(0.4), Some(false), false));
+        assert_eq!(win::supply(1, 128, 255), power(None, None, true));
+        assert_eq!(win::supply(255, 128, 255), power(None, None, true));
+        for (adapters, network) in [
+            (&[(24, true, false), (131, true, true)][..], None),
+            (&[(71, true, true), (6, false, true)], Some(Network::Wifi)),
+            (&[(71, true, true), (6, true, true)], Some(Network::Wired)),
+            (&[(243, true, true)], Some(Network::Cellular)),
+            (&[(71, true, false)], None),
+        ] {
+            assert_eq!(win::link(adapters), link(network), "{adapters:?}");
+        }
     }
     #[test]
     fn the_device_is_read_without_trouble_and_in_range() {
-        let first = super::read();
-        let again = super::read();
-        for one in [first, again] {
-            for value in [one.cpu, one.memory, one.battery].into_iter().flatten() {
-                assert!((0.0..=1.0).contains(&value), "{one:?}");
-            }
+        let (first, again, state) = (super::now(), super::now(), super::state());
+        for value in [first.cpu, again.cpu, first.memory, state.power.battery] {
+            assert!(value.is_none_or(|one| (0.0..=1.0).contains(&one)), "{value:?}");
         }
         assert_eq!(first.boot, again.boot);
-        let sent =
-            serde_json::to_value(Device { network: Some(Network::Wifi), ..Device::default() })
-                .expect("json");
-        assert_eq!(sent["network"], "wifi");
     }
 }
