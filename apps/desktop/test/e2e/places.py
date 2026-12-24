@@ -54,12 +54,44 @@ def reading_and_editing(page: Page) -> None:
         was = page.evaluate(STEADY, [word, lift])
         turned(page, word, was, True, "turned to reading")
         turned(page, word, was, False, "turned back to editing")
-@DRIVE.part(**DESK)
-def switching_tabs(page: Page) -> None:
-    names = ("Alder", "Birch")
+def long_notes(page: Page, *names: str) -> None:
     DRIVE.seed(
         page, *(f"# {name}\n\n" + "\n\n".join(f"{name} line {at} runs on." for at in range(1, 200)) for name in names)
     )
+def stands(page: Page, at: list, what: str) -> None:
+    words, off = at
+    there = f"(([words, off]) => words === {json.dumps(words)} && Math.abs(off - {off}) <= {CLOSE})({TOP})"
+    if not DRIVE.waited(page, there, what, 10):
+        DRIVE.say(f"left at {at}, now at {page.evaluate(f'() => {TOP}')}")
+@DRIVE.part(**DESK)
+def two_notes_in_one_tab(page: Page) -> None:
+    long_notes(page, "Alder", "Birch")
+    look = f"(name) => {WS}.openEntry({WS}.files.find((one) => one.name === name + '.md').path, {{ preview: true }})"
+    shows = "window.orden?.state.doc.toString().includes('{} line 1 ')"
+    page.evaluate(look, "Alder")
+    DRIVE.wait_for(page, shows.format("Alder"), "Alder in the editor")
+    DRIVE.settled(page)
+    page.evaluate("() => { window.orden.scrollDOM.scrollTop = 1800 }")
+    DRIVE.settled(page)
+    left = page.evaluate(f"() => {TOP}")
+    page.evaluate(look, "Birch")
+    DRIVE.wait_for(page, shows.format("Birch"), "Birch in the same tab")
+    DRIVE.settled(page)
+    DRIVE.check(page.evaluate("() => window.orden.scrollDOM.scrollTop") == 0, "a note never read opened further down")
+    page.evaluate(f"() => {WS}.goBack()")
+    DRIVE.waited(page, f"({TOP})[0] === {json.dumps(left[0])}", "Alder gone back to, at the line it was left at", 10)
+    page.evaluate("() => { window.orden.scrollDOM.scrollTop = 900 }")
+    DRIVE.settled(page)
+    left = page.evaluate(f"() => {TOP}")
+    page.evaluate(f"() => {{ {WS}.keep({WS}.activeTabId); {WS}.openBlank() }}")
+    page.evaluate(f"() => {WS}.split('row')")
+    page.evaluate(f"() => {WS}.moveTab({WS}.tabs.find((one) => one.shown === 'Alder').id, {WS}.panes.focusedId)")
+    DRIVE.wait_for(page, shows.format("Alder"), "Alder in the other pane")
+    stands(page, left, "Alder moved to the other pane, where it was left")
+@DRIVE.part(**DESK)
+def switching_tabs(page: Page) -> None:
+    names = ("Alder", "Birch")
+    long_notes(page, *names)
     left = {}
     for name, top in (("Alder", 1800), ("Birch", 900)):
         DRIVE.open_note(page, name)
@@ -75,10 +107,7 @@ def switching_tabs(page: Page) -> None:
             else:
                 DRIVE.open_note(page, name)
             front_is(DRIVE, page, name, how)
-            words, off = left[name]
-            there = f"(([words, off]) => words === {json.dumps(words)} && Math.abs(off - {off}) <= {CLOSE})({TOP})"
-            if not DRIVE.waited(page, there, f"{name} by {how} where it was left", 10):
-                DRIVE.say(f"left at {left[name]}, now at {page.evaluate(f'() => {TOP}')}")
+            stands(page, left[name], f"{name} by {how} where it was left")
 STATE = """
 JSON.stringify([
   document.querySelector('[data-time-range] [role=radio][aria-checked=true]')?.textContent.trim(),

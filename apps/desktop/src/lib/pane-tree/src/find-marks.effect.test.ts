@@ -100,13 +100,12 @@ test('reading a note and coming back leaves neither bar nor marks', async () => 
   expect(marks(front())).toBe(0)
 })
 test('another note in the same tab closes the bar with the marks', async () => {
-  const view = await found()
+  await found()
   one.note = two.note
   await settle()
-  expect(front()).toBe(view)
-  expect(view.state.doc.toString()).toBe('a tulip in the second note.')
+  expect(front().state.doc.toString()).toBe('a tulip in the second note.')
   expect(bar()).toBeNull()
-  expect(marks(view)).toBe(0)
+  expect(marks(front())).toBe(0)
 })
 test('the next column of a stack takes neither bar nor marks along', async () => {
   workspace.panes.focused.stacked = true

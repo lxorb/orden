@@ -11,15 +11,12 @@ afterEach(() => {
   shut = null
   host.remove()
 })
-function headOf(
-  reads: boolean,
-  view: EditorView | null = {} as EditorView,
-): { note: NoteDoc; title: () => HTMLElement } {
+function headOf(reads: boolean, view?: EditorView): { note: NoteDoc; title: () => HTMLElement } {
   const note = new NoteDoc({ kind: 'note', path: null, name: 'Plan', text: '# Plan\n', dirty: false }, () => undefined)
   note.reads = reads
   host = document.createElement('div')
   document.body.append(host)
-  shut = mountHead(host, view, { note } as unknown as Tab)
+  shut = mountHead(host, { note } as unknown as Tab, view)
   flushSync()
   const title = () => {
     const found = host.querySelector<HTMLElement>('[data-title]')
@@ -30,7 +27,7 @@ function headOf(
 }
 describe('the title of a note this account may only read (lxorb/orden-issues#1893)', () => {
   test('takes no caret: it is a heading, not editable, and no key or click can focus it', () => {
-    const { title } = headOf(true)
+    const { title } = headOf(true, {} as EditorView)
     expect(title().textContent).toBe('Plan')
     expect(title().getAttribute('role')).toBe('heading')
     expect(title().hasAttribute('contenteditable')).toBe(false)
@@ -39,7 +36,7 @@ describe('the title of a note this account may only read (lxorb/orden-issues#189
     expect(document.activeElement).not.toBe(title())
   })
   test('becomes editable once the note may be written, and stops being so when it may not', () => {
-    const { note, title } = headOf(false)
+    const { note, title } = headOf(false, {} as EditorView)
     expect(title().getAttribute('contenteditable')).toBe('plaintext-only')
     note.reads = true
     flushSync()
@@ -53,7 +50,7 @@ describe('the title of a note this account may only read (lxorb/orden-issues#189
 })
 describe('the title in the reading view, which has no editor (lxorb/orden-issues#1897)', () => {
   test('is the same title, drawn as a heading that takes no caret, though the note may be written', () => {
-    const { title } = headOf(false, null)
+    const { title } = headOf(false)
     expect(title().textContent).toBe('Plan')
     expect(title().getAttribute('role')).toBe('heading')
     expect(title().hasAttribute('contenteditable')).toBe(false)
