@@ -1,7 +1,7 @@
 import { account, api, type SignIn } from '../../accounts/src/api'
 import { message, prompt } from '../../ui-kit/src/api'
 import { canWriteAt } from '../../sharing/src/api'
-import { folderOf, joinPath, readDisk, rowName, spaceHolding, within, invoke } from '../../platform/src/api'
+import { folderOf, joinPath, placed, readDisk, rowName, spaceHolding, within, invoke } from '../../platform/src/api'
 import { fileAsking, workspace } from '../../workspace/src/api'
 
 const KEPT_DAYS = 14
@@ -18,7 +18,6 @@ export interface TrashItem {
   by?: string
   from?: string
   note?: { spaceId: string; path: string }
-  arrived?: boolean
 }
 const ROUNDS = 40
 async function whileMore(purge: () => Promise<{ more?: boolean }>): Promise<void> {
@@ -77,12 +76,7 @@ class Trash {
       account.me ? this.fromAccount(account.me, asked) : Promise.resolve({ items: [], next: null }),
     ])
     if (asked !== this.asked) return
-    const device =
-      remote.items.length && found.length
-        ? await (await import('./doubles')).withoutDoubles(found, this.remoteNotes)
-        : found
-    if (asked !== this.asked) return
-    this.items = [...remote.items, ...device].sort(newestFirst)
+    this.items = [...remote.items, ...found].sort(newestFirst)
     this.next = remote.next
     this.loaded = true
   }
@@ -95,7 +89,6 @@ class Trash {
     try {
       const listing = await api.trash(me, after)
       if (asked !== this.asked || this.next !== after) return false
-      this.remoteNotes = [...this.remoteNotes, ...listing.notes]
       this.items = [...this.items, ...fromListing(listing)].sort(newestFirst)
       this.next = listing.next ?? null
       this.pages++
@@ -110,12 +103,10 @@ class Trash {
   forgetAccount(): void {
     this.asked++
     this.items = this.items.filter((one) => one.source === 'device')
-    this.remoteNotes = []
     this.next = null
     this.pages = 1
     this.error = null
   }
-  private remoteNotes: { spaceId: string; path: string; deletedAt: number }[] = []
   private async fromDevice(asked: number): Promise<TrashItem[]> {
     const read = await readDisk('list_trash')
     const entries = read.kind === 'there' ? read.value : []
@@ -136,12 +127,10 @@ class Trash {
       purgeAt: entry.trashedAt + KEEP_FOR,
       source: 'device' as const,
       from: whole(entry.from),
-      ...(entry.arrived === true ? { arrived: true } : {}),
     }))
   }
   private async fromAccount(me: SignIn, asked: number): Promise<{ items: TrashItem[]; next: string | null }> {
     const items: TrashItem[] = []
-    const notes: TrashEntry[] = []
     let after: string | undefined
     for (let page = 0; page < this.pages; page++) {
       let listing: TrashListing
@@ -153,11 +142,9 @@ class Trash {
       }
       if (asked !== this.asked) return { items: [], next: null }
       items.push(...fromListing(listing))
-      notes.push(...listing.notes)
       after = listing.next
       if (after === undefined) break
     }
-    this.remoteNotes = notes
     return { items, next: after ?? null }
   }
   restorable(item: TrashItem): boolean {
@@ -240,7 +227,6 @@ async function goneFromAccount(items: readonly TrashItem[], me: SignIn): Promise
   }
 }
 account.forgetWithSession(() => trash.forgetAccount())
-const placed = (from: string) => /^(?:[\\/]|[A-Za-z]:[\\/])/.test(from)
 function placeOf(from: string): string {
   const space = spaceHolding(workspace.spaces, from)
   const inner = space && within(space.root, from)
