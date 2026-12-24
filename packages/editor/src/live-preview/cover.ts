@@ -84,7 +84,10 @@ export class CoverWidget extends OrdenWidget {
       if (at !== null) show(draggedTo(at, event))
     })
     handle.addEventListener('pointerup', lifted)
-    handle.addEventListener('pointercancel', lifted)
+    handle.addEventListener('pointercancel', () => {
+      at = null
+      show(from)
+    })
     handle.addEventListener('keydown', (event) => {
       const step = event.key === 'ArrowUp' ? STEP : event.key === 'ArrowDown' ? -STEP : 0
       if (step === 0 || view.state.readOnly) return

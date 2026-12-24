@@ -261,6 +261,20 @@ const ONLY_IN: Law[] = [
     ],
   },
   {
+    law: 'one handler does not serve a pointer let go and one taken away; these tell the two apart or decide nothing',
+    pattern:
+      /(?:pointerup|touchend)(?:=\{|', )([\w.]+)(?![\w.])[\s\S]{0,300}?(?:pointercancel|touchcancel)(?:=\{|', )\1(?![\w.])/,
+    only: [
+      'lib/back-swipe/src/swipes.ts',
+      'lib/dictation/src/DictateButton.svelte',
+      'lib/explorer/src/ExplorerList.svelte',
+      'lib/graph-view/src/Graph.svelte',
+      'lib/overview/src/Overview.svelte',
+      'lib/pane-tree/src/editor-states.ts',
+      'lib/ui-controls/src/Cropper.svelte',
+    ],
+  },
+  {
     law: 'a drag goes through drags.ts and a swipe through follows.ts, where it ends once whatever ends it; only these hear a pointer let go themselves',
     pattern:
       /setPointerCapture|'(?:pointer(?:up|cancel)|lostpointercapture|touch(?:end|cancel)|mouseup)'|\bon(?:pointer(?:up|cancel)|lostpointercapture|touch(?:end|cancel)|mouseup)|\bpointercancel:/,

@@ -279,7 +279,7 @@ export class ImageWidget extends OrdenWidget {
     const finish = () => {
       handle.removeEventListener('pointermove', move)
       handle.removeEventListener('pointerup', finish)
-      handle.removeEventListener('pointercancel', finish)
+      handle.removeEventListener('pointercancel', undone)
       if (handle.hasPointerCapture(event.pointerId)) handle.releasePointerCapture(event.pointerId)
       frame.classList.remove('is-resizing')
       delete frame.dataset.corner
@@ -291,9 +291,13 @@ export class ImageWidget extends OrdenWidget {
       }
       rewrite(view, current, withZoom(current, zoom, natural), 'input.image.resize')
     }
+    const undone = () => {
+      dragged = false
+      finish()
+    }
     handle.addEventListener('pointermove', move)
     handle.addEventListener('pointerup', finish)
-    handle.addEventListener('pointercancel', finish)
+    handle.addEventListener('pointercancel', undone)
   }
 }
 export function imageWidget(
