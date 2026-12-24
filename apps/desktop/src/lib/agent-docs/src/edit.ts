@@ -28,7 +28,7 @@ interface Asked {
   note: Located
   ifRev?: string | undefined
   over?: AbortSignal | undefined
-  planner: (text: string, selected: Selected | null, open: NoteDoc | null, again: boolean) => Planned
+  planner: (text: string, selected: Selected | null, again: boolean) => Planned
 }
 const inTurnOf = <T>(agent: Agent, note: Located, run: () => Promise<T>) => inTurn(`${agent.id}\n${note.path}`, run)
 export async function editNote(
@@ -40,7 +40,7 @@ export async function editNote(
   over?: AbortSignal,
 ): Promise<NoteEdited> {
   const asked = readEdits(edits)
-  const planner: Asked['planner'] = (text, selected, _open, again) => {
+  const planner: Asked['planner'] = (text, selected, again) => {
     try {
       return plan(asked, text, selected)
     } catch (error) {
@@ -69,21 +69,11 @@ export async function writeNote(
   agent: Agent,
   at: NoteAt,
   text: string,
-  ifRev?: string,
+  ifRev: string,
   over?: AbortSignal,
 ): Promise<NoteEdited> {
-  const note = reachable(desk, at)
-  let first: { text: string; planned: Planned } | null = null
-  const planner: Asked['planner'] = (words, _selected, open) => {
-    if (first) {
-      const edits = open?.live.carried(first.planned.edits, first.text)
-      if (!edits) throw stale(note)
-      return { edits, places: [] }
-    }
-    first = { text: words, planned: between(words, oneEnding(text)) }
-    return first.planned
-  }
-  return changed({ desk, agent, note, ifRev, over, planner })
+  const planner = (words: string) => between(words, oneEnding(text))
+  return changed({ desk, agent, note: reachable(desk, at), ifRev, over, planner })
 }
 function changed(asked: Asked): Promise<NoteEdited> {
   const { desk, agent, note, over } = asked
@@ -124,7 +114,7 @@ function changeOpen(asked: Asked, open: NoteDoc, again: boolean): NoteEdited | n
   const { desk, agent, note } = asked
   const text = open.live.text.toString()
   refuseStale(text, asked)
-  const planned = asked.planner(text, selectedIn(desk, open), open, again)
+  const planned = asked.planner(text, selectedIn(desk, open), again)
   const last = planned.edits.at(-1)
   if (!last) return answer(note, text, planned, null)
   const typed = open.live.touchedWithin(TYPING)
@@ -141,7 +131,7 @@ async function changeClosed(asked: Asked): Promise<NoteEdited | null> {
   const before = await wordsOf(desk, note)
   if (openNote(desk, note) || asked.over?.aborted) return null
   refuseStale(before, asked)
-  const planned = asked.planner(before, null, null, false)
+  const planned = asked.planner(before, null, false)
   if (!planned.edits.length) return answer(note, before, planned, null)
   const track = trackFor(agent, note.path)
   track.catchUp(before)

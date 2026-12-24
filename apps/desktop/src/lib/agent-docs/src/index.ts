@@ -29,7 +29,7 @@ workspace.fileOps.follow((op) => {
 export interface NoteDocs {
   readNote(at: NoteAt, reached: Reached | null, include?: unknown): Promise<NoteRead>
   editNote(agent: Agent, at: NoteAt, edits: unknown, ifRev?: string, over?: AbortSignal): Promise<NoteEdited>
-  writeNote(agent: Agent, at: NoteAt, text: string, ifRev?: string, over?: AbortSignal): Promise<NoteEdited>
+  writeNote(agent: Agent, at: NoteAt, text: string, ifRev: string, over?: AbortSignal): Promise<NoteEdited>
   changeNote(agent: Agent, at: NoteAt, make: (text: string) => string, over?: AbortSignal): Promise<NoteEdited>
 }
 const desk: Desk = {
