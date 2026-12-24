@@ -248,17 +248,16 @@ describe('a turn rebuilt from its parts', () => {
         role: 'native',
         messages: [
           { role: 'assistant', content: [blank, call] },
+          { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: [blank] }] },
           { role: 'assistant', content: [blank] },
         ],
       },
       { role: 'tool', results: [{ id: 't1', name: 'read_note', output: { text: ' ', images: [], error: false } }] },
     ])
-    expect(messages).toEqual([
-      { role: 'assistant', content: [call] },
-      {
-        role: 'user',
-        content: [{ type: 'tool_result', tool_use_id: 't1', content: [{ type: 'text', text: '(no words)' }] }],
-      },
-    ])
+    const result = {
+      role: 'user',
+      content: [{ type: 'tool_result', tool_use_id: 't1', content: [{ type: 'text', text: '(no words)' }] }],
+    }
+    expect(messages).toEqual([{ role: 'assistant', content: [call] }, result, result])
   })
 })

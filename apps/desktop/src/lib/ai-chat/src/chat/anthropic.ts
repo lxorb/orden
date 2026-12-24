@@ -46,7 +46,7 @@ function resultBlock(id: string, output: ToolOutput): Block {
     tool_use_id: id,
     ...(output.error ? { is_error: true } : {}),
     content: [
-      { type: 'text', text: output.text.trim() ? output.text : '(no words)' },
+      { type: 'text', text: output.text },
       ...output.images.map((one) => ({
         type: 'image',
         source: { type: 'base64', media_type: one.mime, data: one.data },
@@ -97,10 +97,17 @@ export function messagesOf(steps: readonly Step[]): Message[] {
   return withWords(out)
 }
 const isBlank = (block: unknown): boolean => record(block).type === 'text' && !text(record(block).text).trim()
+function told(block: Block): Block {
+  if (block.type !== 'tool_result' || !Array.isArray(block.content)) return block
+  const content = block.content.map((one: unknown) => (isBlank(one) ? { type: 'text', text: '(no words)' } : one))
+  return { ...block, content }
+}
 function withWords(messages: readonly Message[]): Message[] {
   return messages
     .map((one) =>
-      Array.isArray(one.content) ? { ...one, content: one.content.filter((block) => !isBlank(block)) } : one,
+      Array.isArray(one.content)
+        ? { ...one, content: one.content.filter((block) => !isBlank(block)).map((block) => told(record(block))) }
+        : one,
     )
     .filter((one) => !Array.isArray(one.content) || one.content.length || one.role === 'system')
 }
