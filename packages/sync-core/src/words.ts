@@ -1,5 +1,6 @@
 const LETTERS = /^[\p{L}\p{N}\p{M}_]$/u
 const UNSPACED = /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}]$/u
+const TOKENS = /(?:(?![\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}])[\p{L}\p{N}\p{M}_])+|\s+|[^]/gu
 export function isWordChar(char: string): boolean {
   return char !== '' && LETTERS.test(char) && !UNSPACED.test(char)
 }
@@ -32,15 +33,5 @@ export function wordEnd(text: string, at: number): number {
   return place
 }
 export function tokens(text: string): string[] {
-  const out: string[] = []
-  let at = 0
-  while (at < text.length) {
-    const char = charAt(text, at)
-    let end = at + char.length
-    if (isWordChar(char)) end = wordEnd(text, at)
-    else if (/^\s$/u.test(char)) while (end < text.length && /^\s$/u.test(text.charAt(end))) end++
-    out.push(text.slice(at, end))
-    at = end
-  }
-  return out
+  return text.match(TOKENS) ?? []
 }
