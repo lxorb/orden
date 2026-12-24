@@ -7,10 +7,10 @@ describe("Bear's closed tags", () => {
     expect(said.text).toBe('#two-words and #work again')
     expect(said.changes).toBe(2)
   })
-  test('are left alone inside a fence and in the middle of a word', () => {
-    const said = convertTags('a#b#c\n```\n#include <x>\n#define Y#\n```\n')
-    expect(said.changes).toBe(0)
-    expect(said.text).toContain('#define Y#')
+  test('are left alone in what the note shows as code and in the middle of a word', () => {
+    const text = 'a#b#c\n```\n#define Y#\n```\n- ```\n  #define Z#\n  ```\n\n``#one two#``\n'
+    expect(convertTags(text)).toEqual({ text, changes: 0 })
+    expect(convertTags('\\` #one two# `').text).toBe('\\` #one-two `')
   })
 })
 test('Roam marks converted in a note of the space keep its heading, block and embed links as written', () => {
