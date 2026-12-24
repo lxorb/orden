@@ -71,7 +71,15 @@ const USERS: [string, string, () => Promise<unknown>, () => Promise<unknown>][] 
     () => rows.move('/s/a.md', '/t/b.md', beside),
   ],
   ['a folder copied', 'orden', () => rows.write('/t/c.md', { content: 'c' }), () => rows.copy('/t', '/u', [])],
-  ['a folder removed', 'orden', () => rows.mkdir('/u'), () => rows.remove('/u')],
+  [
+    'a folder removed',
+    'orden',
+    () => rows.mkdir('/u'),
+    async () => {
+      const seen = (await rows.stats('/u')).map((one) => [one.path.slice('/u/'.length), one.modified])
+      await rows.remove('/u', Object.fromEntries(seen))
+    },
+  ],
   [
     'a note deleted',
     'orden',

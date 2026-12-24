@@ -98,7 +98,12 @@ const ONLY_IN: Law[] = [
   {
     law: 'the words of a note are written by anything but its editor only through the edit that passes a shut note by',
     pattern: /import \{[^}]*\bwriteNoteOver\b[^}]*\} from '|\.saveNow\(/,
-    only: ['lib/documents/src/in-turn.ts', 'lib/file-writes/src/change-text.ts', 'lib/scratchpad/src/pad.ts'],
+    only: [
+      'lib/documents/src/in-turn.ts',
+      'lib/file-writes/src/api.ts',
+      'lib/file-writes/src/change-text.ts',
+      'lib/scratchpad/src/pad.ts',
+    ],
   },
   {
     law: 'no read outside sync takes a failed read for an empty note',

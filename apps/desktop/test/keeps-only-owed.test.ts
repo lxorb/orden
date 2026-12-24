@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { expect, test, vi } from 'vitest'
 
 await import('../src/lib/backend-ports')
-const { invoke } = await import('../src/lib/platform/src/api')
+const { invoke, mustRead } = await import('../src/lib/platform/src/api')
 const { account } = await import('../src/lib/accounts/src/api')
 const { keepOnlyOwed } = await import('../src/lib/held-database/src/api')
 const { openTodoDisk } = await import('../src/lib/tasks-model/src/disk')
@@ -81,8 +81,8 @@ test('of an account that is not here only what it has not been told stays, and o
   localStorage.setItem('orden:protected-crossing', JSON.stringify({ 1: { root: '/Later', at: 'd.md', versions } }))
   for (const path of LOCKED) await version(path)
   await invoke('trash_item', { path: '/Binned', kind: 'space' })
-  const { modified } = await invoke<{ modified: number }>('file_stamp', { path: '/Gone/b.md' })
-  await invoke('trash_item', { path: '/Gone', kind: 'space', held: { 'b.md': modified } })
+  const seen = await mustRead('file_stamp', { path: '/Gone/b.md' })
+  await invoke('trash_item', { path: '/Gone', kind: 'space', held: { 'b.md': seen?.modified } })
   const VERSIONS = [...PATHS, ...LOCKED]
   const scans = { 'orden-scans/notes': ['/Here/a.md'] }
   await keepOnlyOwed(isIn('ben'))

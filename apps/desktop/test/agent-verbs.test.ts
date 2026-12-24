@@ -803,7 +803,7 @@ describe('every verb', () => {
       const [was, shown] = [front(), JSON.stringify(tabs)]
       const said = (await call(verb, args, inThread())) as { status: string }
       expect(JSON.stringify(said).replace(MADE, ''), verb).toBe(JSON.stringify(named).replace(MADE, ''))
-      expect(said.status, verb).toBe(['note_screenshot', 'read_pdf', 'pdf_highlights'].includes(verb) ? 'error' : 'ok')
+      expect(said.status, verb).toBe(['note_screenshot', 'read_pdf'].includes(verb) ? 'error' : 'ok')
       expect(front(), verb).toEqual(was)
       expect([JSON.stringify(tabs), workspace.activeSpaceId], verb).toEqual([shown, 'work'])
       for (const one of ['showSpace', 'openEntry', 'close', 'activate', 'split'] as const) {
