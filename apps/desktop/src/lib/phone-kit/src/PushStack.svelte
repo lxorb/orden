@@ -1,7 +1,7 @@
 <script lang="ts" generics="T extends string | number | boolean | object">
   import type { Snippet } from 'svelte'
   import { dur } from '../../platform/src/api'
-  import { atBackEdge, BackLayer } from '../../ui-kit/src/api'
+  import { atBackEdge, BackLayer, follows } from '../../ui-kit/src/api'
   import { claims, goesBack, keepsTouch, PUSH_MS, pushed, settleMs, UNDER_SHIFT } from './push'
 
   const {
@@ -31,75 +31,43 @@
   })
   const side = $derived(host && getComputedStyle(host).direction === 'rtl' ? -1 : 1)
   const covered = $derived(dragged === null ? (shown === null ? 0 : 1) : 1 - dragged / Math.max(1, wide))
-  function follows(node: HTMLElement) {
-    let startX = 0
-    let startY = 0
-    let lastX = 0
-    let lastAt = 0
-    let speed = 0
-    let state: 'maybe' | 'swipe' | null = null
-    const start = (event: TouchEvent) => {
-      if (event.touches.length !== 1 || dragged !== null) return
-      const from = event.target instanceof Element ? event.target : null
-      if (from?.closest('[data-push-over]') !== node || node.contains(from.closest('[data-covers]'))) return
-      const touch = event.touches[0]
-      if (!touch) return
-      const under = document.elementFromPoint(touch.clientX, touch.clientY)
-      if (keepsTouch(under, node, atBackEdge(touch.clientX, side))) return
-      startX = lastX = touch.clientX
-      startY = touch.clientY
-      lastAt = event.timeStamp
-      speed = 0
-      state = 'maybe'
-    }
-    const move = (event: TouchEvent) => {
-      const touch = event.touches[0]
-      if (!state || !touch) return
-      const across = (touch.clientX - startX) * side
-      if (state === 'maybe') {
-        const said = claims(across, touch.clientY - startY)
-        if (said === 'scroll') state = null
-        if (said !== 'swipe') return
-        state = 'swipe'
+  function land(back: boolean, along: number) {
+    settle = dur(settleMs(along, wide, back))
+    dragged = back ? wide : 0
+    ending = setTimeout(() => {
+      settle = 0
+      if (back) {
+        swiped = true
+        onback()
+      }
+      dragged = null
+    }, settle)
+  }
+  function swipesBack(node: HTMLElement) {
+    const finger = follows(node, {
+      takes(event, touch) {
+        const from = event.target instanceof Element ? event.target : null
+        if (dragged !== null || from?.closest('[data-push-over]') !== node) return false
+        if (node.contains(from.closest('[data-covers]'))) return false
+        const under = document.elementFromPoint(touch.clientX, touch.clientY)
+        return !keepsTouch(under, node, atBackEdge(touch.clientX, side))
+      },
+      claims: (dx, dy) => claims(dx * side, dy),
+      begin() {
+        let along = 0
         clearTimeout(ending)
         settle = 0
-      }
-      const elapsed = event.timeStamp - lastAt
-      if (elapsed > 0) speed = ((touch.clientX - lastX) / elapsed) * side
-      lastX = touch.clientX
-      lastAt = event.timeStamp
-      dragged = Math.max(0, Math.min(wide, across))
-      event.preventDefault()
-    }
-    const end = () => {
-      if (state !== 'swipe' || dragged === null) {
-        state = null
-        return
-      }
-      state = null
-      const back = goesBack(dragged, wide, speed)
-      settle = dur(settleMs(dragged, wide, back))
-      dragged = back ? wide : 0
-      ending = setTimeout(() => {
-        settle = 0
-        if (back) {
-          swiped = true
-          onback()
+        return {
+          move: (dx) => (dragged = along = Math.max(0, Math.min(wide, dx * side))),
+          drop: ({ x }) => land(goesBack(along, wide, x * side), along),
+          undone: () => land(false, along),
         }
-        dragged = null
-      }, settle)
-    }
-    node.addEventListener('touchstart', start, { passive: true })
-    node.addEventListener('touchmove', move, { passive: false })
-    node.addEventListener('touchend', end)
-    node.addEventListener('touchcancel', end)
+      },
+    })
     return {
       destroy() {
+        finger.destroy()
         clearTimeout(ending)
-        node.removeEventListener('touchstart', start)
-        node.removeEventListener('touchmove', move)
-        node.removeEventListener('touchend', end)
-        node.removeEventListener('touchcancel', end)
       },
     }
   }
@@ -127,7 +95,7 @@
         style:transform={dragged === null ? undefined : `translateX(${dragged * side}px)`}
         style:transition-duration={settle ? `${settle}ms` : undefined}
         transition:pushed={{ ms: swiped ? 0 : PUSH_MS }}
-        use:follows
+        use:swipesBack
         data-push-over
         data-pushed={name || undefined}
       >

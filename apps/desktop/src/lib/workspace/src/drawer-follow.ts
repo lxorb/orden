@@ -109,7 +109,7 @@ export function followDrawers(host: HTMLElement): () => void {
     moving.at = Math.max(0, Math.min(width, base + along * moving.sign))
     event.preventDefault()
   }
-  const onEnd = () => {
+  const onEnd = (event: TouchEvent) => {
     const one = moving
     drawer.held = false
     rightDrawer.held = false
@@ -117,7 +117,7 @@ export function followDrawers(host: HTMLElement): () => void {
       letGo()
       return
     }
-    const settled = settleOpen(one.at ?? 0, width, velocity)
+    const settled = event.type === 'touchcancel' ? !openedByDrag : settleOpen(one.at ?? 0, width, velocity)
     const remaining = Math.abs((one.at ?? 0) - (settled ? width : 0))
     one.settle = dur(Math.round(SETTLE_MIN + (SETTLE_MAX - SETTLE_MIN) * (width ? remaining / width : 0)))
     one.at = null

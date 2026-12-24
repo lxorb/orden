@@ -1,4 +1,4 @@
-import { isThumbCarrying, viewport } from '../../ui-kit/src/api'
+import { follows, isThumbCarrying, viewport } from '../../ui-kit/src/api'
 import { inTime } from '../../platform/src/api'
 import { CLAIM } from './drawer.svelte'
 
@@ -36,63 +36,25 @@ class Pull {
     return armed(this.at)
   }
   follow(scroller: HTMLElement): () => void {
-    let startX = 0
-    let startY = 0
-    let candidate = false
-    let claimed = false
-    const clear = () => {
-      candidate = false
-      claimed = false
+    const rest = () => {
       this.at = 0
     }
-    const onStart = (event: TouchEvent) => {
-      clear()
-      if (event.touches.length !== 1) return
-      const touch = event.touches[0]
-      if (!touch) return
-      if (scrolledDown(event.target, scroller)) return
-      if (busyWithWords()) return
-      startX = touch.clientX
-      startY = touch.clientY
-      candidate = true
-    }
-    const onMove = (event: TouchEvent) => {
-      if (!candidate) return
-      if (isThumbCarrying()) {
-        clear()
-        return
-      }
-      const touch = event.touches[0]
-      if (!touch) return
-      const dx = touch.clientX - startX
-      const dy = touch.clientY - startY
-      if (!claimed) {
-        if (dy < -2 || Math.abs(dx) > Math.abs(dy)) {
-          candidate = false
-          return
-        }
-        if (!claimsPull(dx, dy)) return
-        claimed = true
-      }
-      event.preventDefault()
-      this.at = pulled(dy)
-    }
-    const onEnd = () => {
-      const go = claimed && this.ready
-      clear()
-      if (go) void this.press()
-    }
-    scroller.addEventListener('touchstart', onStart, { passive: true })
-    scroller.addEventListener('touchmove', onMove, { passive: false })
-    scroller.addEventListener('touchend', onEnd)
-    scroller.addEventListener('touchcancel', clear)
-    return () => {
-      scroller.removeEventListener('touchstart', onStart)
-      scroller.removeEventListener('touchmove', onMove)
-      scroller.removeEventListener('touchend', onEnd)
-      scroller.removeEventListener('touchcancel', clear)
-      clear()
-    }
+    return follows(scroller, {
+      takes: ({ target }) => !scrolledDown(target, scroller) && !busyWithWords(),
+      claims(dx, dy) {
+        if (isThumbCarrying() || dy < -2 || Math.abs(dx) > Math.abs(dy)) return false
+        return claimsPull(dx, dy) || null
+      },
+      begin: () => ({
+        move: (_dx, dy) => (this.at = pulled(dy)),
+        drop: () => {
+          const go = this.ready
+          rest()
+          if (go) void this.press()
+        },
+        undone: rest,
+      }),
+    }).destroy
   }
 }
 function scrolledDown(from: EventTarget | null, scroller: HTMLElement): boolean {

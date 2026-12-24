@@ -1,3 +1,5 @@
+import { follows } from './follows'
+
 const TURN = 56
 export const BACK_EDGE = 32
 export function atBackEdge(x: number, side: 1 | -1 = 1): boolean {
@@ -50,36 +52,31 @@ export function pullOf(dy: number): { shown: number; away: boolean } {
 }
 export function pulls(node: HTMLElement, refresh: () => Promise<unknown>) {
   let run = refresh
-  let from: number | null = null
-  let pulled = 0
   let busy = false
   const show = (px: number) => {
     node.style.setProperty('--pulled', `${String(px)}px`)
     node.style.setProperty('--pull-share', String(Math.min(1, px / PULL_AWAY)))
   }
-  const onStart = (event: TouchEvent) => {
-    const touch = event.touches.length === 1 ? event.touches[0] : undefined
-    from = touch && !busy && node.scrollTop <= 0 ? touch.clientY : null
-    pulled = 0
-  }
-  const onMove = (event: TouchEvent) => {
-    const touch = event.touches[0]
-    if (from === null || !touch) return
-    if (node.scrollTop > 0) {
-      from = null
-      show(0)
-      return
-    }
-    pulled = touch.clientY - from
-    show(pullOf(pulled).shown)
-  }
-  const onEnd = () => {
-    if (from === null) return
-    from = null
-    if (!pullOf(pulled).away) {
-      show(0)
-      return
-    }
+  const finger = follows(node, {
+    passive: true,
+    takes: () => !busy && node.scrollTop <= 0,
+    claims: (_dx, dy) => (node.scrollTop > 0 ? false : dy > 0 || null),
+    begin() {
+      let pulled = pullOf(0)
+      return {
+        move(_dx, dy) {
+          pulled = pullOf(node.scrollTop > 0 ? 0 : dy)
+          show(pulled.shown)
+        },
+        drop() {
+          if (pulled.away) refreshed()
+          else show(0)
+        },
+        undone: () => show(0),
+      }
+    },
+  })
+  const refreshed = () => {
     busy = true
     node.dataset.refreshing = ''
     show(PULL_AWAY)
@@ -91,20 +88,11 @@ export function pulls(node: HTMLElement, refresh: () => Promise<unknown>) {
         show(0)
       })
   }
-  node.addEventListener('touchstart', onStart, { passive: true })
-  node.addEventListener('touchmove', onMove, { passive: true })
-  node.addEventListener('touchend', onEnd)
-  node.addEventListener('touchcancel', onEnd)
   return {
     update(next: () => Promise<unknown>) {
       run = next
     },
-    destroy() {
-      node.removeEventListener('touchstart', onStart)
-      node.removeEventListener('touchmove', onMove)
-      node.removeEventListener('touchend', onEnd)
-      node.removeEventListener('touchcancel', onEnd)
-    },
+    destroy: finger.destroy,
   }
 }
 const LINE = 40

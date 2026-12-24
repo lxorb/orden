@@ -22,8 +22,8 @@ describe('the phone push', () => {
   })
   test('claims a sideways drag and leaves an upright one to scrolling', () => {
     expect(claims(4, 2)).toBeNull()
-    expect(claims(20, 5)).toBe('swipe')
-    expect(claims(5, 20)).toBe('scroll')
+    expect(claims(20, 5)).toBe(true)
+    expect(claims(5, 20)).toBe(false)
     expect(claims(-20, 3)).toBeNull()
   })
 })

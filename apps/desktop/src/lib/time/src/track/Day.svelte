@@ -3,6 +3,7 @@
   import { addDays } from '@orden/bases/dates'
   import { claims, goesBack, PUSH_MS, settleMs } from '../../../phone-kit/src/api'
   import { dayOf, dur } from '../../../platform/src/api'
+  import { type Follow, follows } from '../../../ui-kit/src/api'
   import DayBlocks from './DayBlocks.svelte'
 
   const {
@@ -52,78 +53,37 @@
       if (beside === to) moveTo(to, dur(PUSH_MS))
     })
   }
-  function follows(node: HTMLElement) {
-    let startX = 0
-    let startY = 0
-    let lastX = 0
-    let lastAt = 0
-    let speed = 0
-    let state: 'maybe' | 'swipe' | null = null
-    let target: string | null = null
-    const start = (event: TouchEvent) => {
-      const touch = event.touches.length === 1 ? event.touches[0] : undefined
-      const from = event.target instanceof Element ? event.target : null
-      if (!touch || from?.closest('input, textarea, select, [contenteditable], [data-no-swipe], [data-covers]')) return
+  const turns: Follow = {
+    takes: ({ target }) =>
+      !(
+        target instanceof Element &&
+        target.closest('input, textarea, select, [contenteditable], [data-no-swipe], [data-covers]')
+      ),
+    claims: (dx, dy) => claims(Math.abs(dx), dy),
+    begin() {
       if (beside !== null) land(beside)
-      startX = lastX = touch.clientX
-      startY = touch.clientY
-      lastAt = event.timeStamp
-      speed = 0
-      state = 'maybe'
-    }
-    const move = (event: TouchEvent) => {
-      const touch = event.touches[0]
-      if (!state || !touch) return
-      const dx = (touch.clientX - startX) * side
-      if (state === 'maybe') {
-        const said = claims(Math.abs(dx), touch.clientY - startY)
-        if (said === 'scroll') state = null
-        if (said !== 'swipe') return
-        state = 'swipe'
-        settle = 0
+      settle = 0
+      const go = (to: string | null) =>
+        moveTo(to, dur(settleMs(Math.abs(across), wide, to !== null)), () => {
+          land(to)
+          if (to !== null) onday(to)
+        })
+      return {
+        move(moved) {
+          const dx = moved * side
+          by = dx < 0 ? 1 : -1
+          const next = addDays(held, by)
+          beside = next <= today ? next : null
+          across = (beside === null ? dx * STRETCH : dx) * side
+        },
+        drop: ({ x }) => go(goesBack(Math.abs(across), wide, -by * x * side) ? beside : null),
+        undone: () => go(null),
       }
-      const elapsed = event.timeStamp - lastAt
-      if (elapsed > 0) speed = ((touch.clientX - lastX) / elapsed) * side
-      lastX = touch.clientX
-      lastAt = event.timeStamp
-      const toward = dx < 0 ? 1 : -1
-      const next = addDays(held, toward)
-      target = next <= today ? next : null
-      by = toward
-      beside = target
-      across = (target === null ? dx * STRETCH : dx) * side
-      event.preventDefault()
-    }
-    const end = () => {
-      if (state !== 'swipe') {
-        state = null
-        return
-      }
-      state = null
-      const moved = Math.abs(across)
-      const goes = target !== null && goesBack(moved, wide, -by * speed)
-      const to = goes ? target : null
-      moveTo(to, dur(settleMs(moved, wide, goes)), () => {
-        land(to)
-        if (to !== null) onday(to)
-      })
-    }
-    node.addEventListener('touchstart', start, { passive: true })
-    node.addEventListener('touchmove', move, { passive: false })
-    node.addEventListener('touchend', end)
-    node.addEventListener('touchcancel', end)
-    return {
-      destroy() {
-        node.removeEventListener('touchstart', start)
-        node.removeEventListener('touchmove', move)
-        node.removeEventListener('touchend', end)
-        node.removeEventListener('touchcancel', end)
-      },
-    }
+    },
   }
 </script>
 
-<div class="pager" bind:this={pager} bind:clientWidth={wide} use:follows>
+<div class="pager" bind:this={pager} bind:clientWidth={wide} use:follows={turns}>
   <div
     class="track"
     style:transform={across ? `translateX(${across}px)` : undefined}

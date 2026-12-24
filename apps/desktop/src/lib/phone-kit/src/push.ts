@@ -40,9 +40,9 @@ export function settleMs(offset: number, width: number, back: boolean): number {
   const left = Math.abs((back ? width : 0) - offset)
   return Math.round(SETTLE_MIN + (SETTLE_MAX - SETTLE_MIN) * (width ? left / width : 0))
 }
-export function claims(across: number, down: number): 'swipe' | 'scroll' | null {
-  if (Math.abs(down) > CLAIM && Math.abs(down) > Math.abs(across)) return 'scroll'
-  if (across > CLAIM && across > Math.abs(down)) return 'swipe'
+export function claims(across: number, down: number): boolean | null {
+  if (Math.abs(down) > CLAIM && Math.abs(down) > Math.abs(across)) return false
+  if (across > CLAIM && across > Math.abs(down)) return true
   return null
 }
 export function keepsTouch(from: Element | null, stop: Element, atEdge = false): boolean {

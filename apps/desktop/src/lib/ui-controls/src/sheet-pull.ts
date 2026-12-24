@@ -1,4 +1,5 @@
 import { dur } from '../../platform/src/api'
+import { follows } from '../../ui-kit/src/api'
 
 const TWITCH = 12
 const SHARE = 0.25
@@ -14,60 +15,41 @@ export function putsAway(pulled: number, height: number, speed: number): boolean
 }
 export function pullsAway(node: HTMLElement, close: (() => void) | null) {
   let closing = close
-  let from: number | null = null
-  let lastY = 0
-  let lastAt = 0
-  let speed = 0
-  let pulled = 0
-  const onStart = (event: TouchEvent) => {
-    const touch = event.touches.length === 1 ? event.touches[0] : undefined
-    const target = event.target instanceof Element ? event.target : null
-    if (!closing || !touch || target?.closest('button, a, input, textarea, select')) return
-    if (target && target.closest(`[${PULLS}]`) !== node) return
-    if (touch.clientY - node.getBoundingClientRect().top > HEAD) return
-    from = lastY = touch.clientY
-    lastAt = event.timeStamp
-    speed = 0
-    pulled = 0
-  }
-  const onMove = (event: TouchEvent) => {
-    const touch = event.touches[0]
-    if (from === null || !touch) return
-    event.preventDefault()
-    const elapsed = event.timeStamp - lastAt
-    if (elapsed > 0) speed = (touch.clientY - lastY) / elapsed
-    lastY = touch.clientY
-    lastAt = event.timeStamp
-    pulled = Math.max(0, touch.clientY - from)
-    node.style.transition = 'none'
-    node.style.translate = `0 ${pulled}px`
-  }
-  const onEnd = () => {
-    if (from === null) return
-    from = null
-    const away = putsAway(pulled, node.offsetHeight, speed)
-    const ms = dur(SETTLE)
-    node.style.transition = `translate ${ms}ms cubic-bezier(0.32, 0.72, 0, 1)`
-    node.style.translate = away ? `0 ${node.offsetHeight}px` : ''
-    setTimeout(() => {
-      node.style.transition = ''
-      if (away) closing?.()
-    }, ms)
-  }
+  const finger = follows(node, {
+    takes(event, touch) {
+      const target = event.target instanceof Element ? event.target : null
+      if (!closing || target?.closest('button, a, input, textarea, select')) return false
+      if (target && target.closest(`[${PULLS}]`) !== node) return false
+      return touch.clientY - node.getBoundingClientRect().top <= HEAD
+    },
+    claims: () => true,
+    begin() {
+      let pulled = 0
+      const settle = (away: boolean) => {
+        const ms = dur(SETTLE)
+        node.style.transition = `translate ${ms}ms cubic-bezier(0.32, 0.72, 0, 1)`
+        node.style.translate = away ? `0 ${node.offsetHeight}px` : ''
+        setTimeout(() => {
+          node.style.transition = ''
+          if (away) closing?.()
+        }, ms)
+      }
+      return {
+        move(_dx, dy) {
+          pulled = Math.max(0, dy)
+          node.style.transition = 'none'
+          node.style.translate = `0 ${pulled}px`
+        },
+        drop: ({ y }) => settle(putsAway(pulled, node.offsetHeight, y)),
+        undone: () => settle(false),
+      }
+    },
+  })
   node.setAttribute(PULLS, '')
-  node.addEventListener('touchstart', onStart, { passive: true })
-  node.addEventListener('touchmove', onMove, { passive: false })
-  node.addEventListener('touchend', onEnd)
-  node.addEventListener('touchcancel', onEnd)
   return {
     update(next: (() => void) | null) {
       closing = next
     },
-    destroy() {
-      node.removeEventListener('touchstart', onStart)
-      node.removeEventListener('touchmove', onMove)
-      node.removeEventListener('touchend', onEnd)
-      node.removeEventListener('touchcancel', onEnd)
-    },
+    destroy: finger.destroy,
   }
 }
