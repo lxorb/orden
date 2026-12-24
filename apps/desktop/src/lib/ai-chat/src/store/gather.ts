@@ -9,7 +9,7 @@ import { threadCopy } from '../chat/threads'
 import { readOutside, sinceCompaction, textOf } from '../chat/transcript'
 import { fromOthers, fromOthersIn } from '../commands/found'
 import type { Attachment, Draft, Mode } from '../../../ai-providers/src/api'
-import { fitted, retrieve } from '../retrieve'
+import { excerpt, retrieve } from '../retrieve'
 import { passageAttachments } from './citations'
 import type { Mention } from './mentions'
 
@@ -63,18 +63,25 @@ async function noteAttachment(root: string, path: string): Promise<Attachment | 
   if (!agentsMay(path)) return null
   const text = await workspace.noteText(path)
   if (text === null) return null
-  return await markedFrom({ label: relativeTo(root, path), text: fitted(text, NOTE) }, [path])
+  return await markedFrom({ label: relativeTo(root, path), text: excerpt(text, NOTE) }, [path])
 }
-function listed(root: string, paths: readonly string[]): string {
-  return paths.map((one) => `- ${relativeTo(root, one)}`).join('\n')
+async function listed(
+  root: string,
+  label: string,
+  all: readonly string[],
+  ends: string | null,
+): Promise<Attachment | null> {
+  const paths = all.slice(0, LISTED)
+  const cut = ends ?? (all.length > LISTED ? `(Cut off here: the first ${LISTED} of ${all.length} notes.)` : null)
+  const rows = [...paths.map((one) => `- ${relativeTo(root, one)}`), ...(cut === null ? [] : [cut])]
+  return await markedFrom({ label, text: rows.join('\n') }, paths)
 }
 async function tagged(root: string, tag: string): Promise<Attachment | null> {
   const answer = await searched(root, parseQuery(`tag:${tag}`), LISTED, workspace.leftOutOf(root))
   const hits = answer.ended === 'whole' ? answer.hits : answer.some
-  const paths = [...new Set(hits.map((hit) => hit.path).filter(agentsMay))].slice(0, LISTED)
-  const unfinished = UNFINISHED[answer.ended]
-  const text = [listed(root, paths), ...(unfinished === null ? [] : [unfinished])].join('\n')
-  return await markedFrom({ label: `#${tag}`, text }, paths)
+  const paths = [...new Set(hits.map((hit) => hit.path).filter(agentsMay))]
+  const cut = hits.length < LISTED ? null : '(Cut off here: more notes may have this tag.)'
+  return await listed(root, `#${tag}`, paths, UNFINISHED[answer.ended] ?? cut)
 }
 async function pageAttachment(tabId: string, label: string): Promise<Attachment | null> {
   const tab = workspace.tabs.find((one) => one.id === tabId)
@@ -87,7 +94,7 @@ async function pageAttachment(tabId: string, label: string): Promise<Attachment 
   const { htmlToMarkdown } = await import('@orden/markdown/from-html')
   return {
     label: read.title || label,
-    text: fitted(htmlToMarkdown(read.html).trim(), PAGE),
+    text: excerpt(htmlToMarkdown(read.html).trim(), PAGE),
     untrusted: true,
   }
 }
@@ -104,7 +111,7 @@ async function threadAttachment(space: string, id: string, label: string): Promi
     .join('\n\n')
   return {
     label,
-    text: fitted(words, THREAD),
+    text: excerpt(words, THREAD),
     ...(readOutside(thread.turns) ? { untrusted: true } : {}),
   }
 }
@@ -119,11 +126,8 @@ async function attachmentOf(
     case 'note':
       return await noteAttachment(root, chip.id)
     case 'folder': {
-      const paths = workspace.notes
-        .map((one) => one.path)
-        .filter((one) => within(chip.id, one, root))
-        .slice(0, LISTED)
-      return await markedFrom({ label: `${relativeTo(root, chip.id)}/`, text: listed(root, paths) }, paths)
+      const paths = workspace.notes.map((one) => one.path).filter((one) => within(chip.id, one, root))
+      return await listed(root, `${relativeTo(root, chip.id)}/`, paths, null)
     }
     case 'tag':
       return await tagged(root, chip.id)
@@ -132,7 +136,7 @@ async function attachmentOf(
     case 'selection': {
       if (!selection.trim() || !agentsMayPicked(picked)) return null
       if (!agentsMay(workspace.active?.path ?? '')) return null
-      const one = { label: 'selection', text: fitted(selection, SELECTION) }
+      const one = { label: 'selection', text: excerpt(selection, SELECTION) }
       return (await pickedFromOthers(picked)) ? { ...one, untrusted: true } : one
     }
     case 'scratchpad': {
@@ -140,7 +144,7 @@ async function attachmentOf(
         .then((scratchpad) => scratchpad.where())
         .catch(() => '')
       const text = path ? await workspace.noteText(path) : null
-      return text ? await markedFrom({ label: 'scratchpad', text: fitted(text, NOTE) }, [path]) : null
+      return text ? await markedFrom({ label: 'scratchpad', text: excerpt(text, NOTE) }, [path]) : null
     }
     case 'thread':
       return await threadAttachment(chip.space ?? space.id, chip.id, chip.label)
@@ -148,8 +152,8 @@ async function attachmentOf(
       return chip.image ? { label: chip.label, image: chip.image } : null
     case 'words':
       if (!chip.text || !protection.agentsMay(chip.from)) return null
-      if (chip.theirs) return { label: chip.label, text: fitted(chip.text, NOTE), untrusted: true }
-      return await markedFrom({ label: chip.label, text: fitted(chip.text, NOTE) }, chip.from ? [chip.from] : [])
+      if (chip.theirs) return { label: chip.label, text: excerpt(chip.text, NOTE), untrusted: true }
+      return await markedFrom({ label: chip.label, text: excerpt(chip.text, NOTE) }, chip.from ? [chip.from] : [])
     case 'web':
       return null
   }
@@ -182,7 +186,7 @@ export async function draftOf(
       const theirs = await Promise.all(cited.map((one) => fromOthers(insideSpace(root, one.cite.path))))
       attachments.push(...cited.map((one, at) => (theirs[at] ? { ...one, untrusted: true } : one)))
     } else if (front) {
-      const one = { label: front.path, text: fitted(front.text, NOTE) }
+      const one = { label: front.path, text: excerpt(front.text, NOTE) }
       attachments.push((await markedFrom(one, [insideSpace(space.root, front.path)])) ?? one)
     }
     const read = await Promise.all(chips.map((chip) => attachmentOf(chip, space, selection, picked)))
