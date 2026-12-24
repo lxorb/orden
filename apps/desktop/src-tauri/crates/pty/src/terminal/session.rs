@@ -131,15 +131,27 @@ pub fn held(place: &Place, key: &str) -> bool {
 }
 pub fn end(place: &Place, key: &str) -> Result<(), String> {
     let file = place.file(key);
-    let record = hold::record_of(&file).ok_or_else(|| format!("no session {key}"))?;
+    let Some(record) = hold::record_of(&file) else { return Ok(()) };
     let said = told(place, key, wire::END, &[]);
-    let patience = if said.is_ok() { ENDS_WITHIN } else { Duration::ZERO };
-    if said.is_ok() || reached(record.port).is_ok() {
-        orden_base::lane::aside(move || hold::gone_within(&file, record.holder, patience));
-    } else {
-        hold::lives_silent(&file, record.holder);
+    if said.is_ok() {
+        ends_aside(file, record.holder);
+        return Ok(());
     }
-    said
+    let gone = if reached(record.port).is_ok() {
+        hold::gone_within(&file, record.holder, Duration::ZERO)
+    } else {
+        !hold::lives_silent(&file, record.holder)
+    };
+    if gone {
+        Ok(())
+    } else {
+        said
+    }
+}
+fn ends_aside(file: PathBuf, holder: u32) {
+    orden_base::lane::aside(move || {
+        hold::gone_within(&file, holder, ENDS_WITHIN);
+    });
 }
 #[derive(Clone, Debug, serde::Serialize, PartialEq, Eq)]
 pub struct Listed {
@@ -298,8 +310,7 @@ impl Session {
         self.quiet();
         self.tell(wire::END, &[]);
         let _ = self.input.send(None);
-        let (file, holder) = (self.file.clone(), self.holder);
-        orden_base::lane::aside(move || hold::gone_within(&file, holder, ENDS_WITHIN));
+        ends_aside(self.file.clone(), self.holder);
     }
     pub fn detach(&self) {
         self.quiet();
@@ -714,7 +725,7 @@ pub mod tests {
         assert_eq!((again.fresh(), again.shell()), (false, first.shell()));
         again.detach();
         unsafe { libc::kill(holder, libc::SIGSTOP) };
-        assert!(super::end(&place, "silent").is_err(), "a stopped holder was told to end");
+        super::end(&place, "silent").expect("a stopped holder is ended by force");
         assert!(holds_nothing_soon(&place, "silent"), "the stopped holder was left");
         let shell = first.shell().expect("a pid");
         assert!(soon(|| !orden_base::stat::running(shell)), "its shell was left");

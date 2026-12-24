@@ -5,6 +5,7 @@ const world = vi.hoisted(() => ({
   answer: null as string | null,
   asked: [] as { title: string; options: string[] }[],
   ended: [] as string[],
+  offline: false,
 }))
 vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
@@ -22,7 +23,7 @@ vi.mock('../../ui-kit/src/prompt.svelte', () => ({
 vi.mock('./online/calls', () => ({
   endSession: (id: string) => {
     world.ended.push(id)
-    return Promise.resolve()
+    return world.offline ? Promise.reject(new Error('offline')) : Promise.resolve()
   },
 }))
 vi.stubGlobal('localStorage', memoryStorage())
@@ -39,6 +40,7 @@ beforeEach(() => {
   world.answer = null
   world.asked = []
   world.ended = []
+  world.offline = false
 })
 describe('an online terminal saved nowhere, closed', () => {
   test('asks once whether to end its session, Keep running the safe answer', async () => {
@@ -55,6 +57,14 @@ describe('an online terminal saved nowhere, closed', () => {
     await workspace.closeAsking(tab.id)
     expect(open(tab.id)).toBe(false)
     await vi.waitFor(() => expect(world.ended).toEqual(['s-2']))
+  })
+  test('is said to run on when its end does not reach the server', async () => {
+    const { busy } = await import('../../ui-kit/src/api')
+    const tab = online('s-off', 'Build')
+    world.answer = 'end'
+    world.offline = true
+    await workspace.closeAsking(tab.id)
+    await vi.waitFor(() => expect(busy.trouble).toBe('Could not end Build. It may still be running'))
   })
   test('stays open, its session too, when the question is let go of', async () => {
     const tab = online('s-3')

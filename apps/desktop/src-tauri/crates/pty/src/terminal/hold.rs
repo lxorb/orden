@@ -30,6 +30,7 @@ const GREETED_WITHIN: Duration = Duration::from_secs(5);
 const STARTED_WITHIN: Duration = Duration::from_secs(20);
 const PARTING: Duration = Duration::from_secs(3);
 const SAID_AGAIN: Duration = Duration::from_millis(500);
+const KILLED_WITHIN: Duration = Duration::from_secs(3);
 const LINGER: Duration = Duration::from_millis(500);
 const UNSEEN: Duration = Duration::from_secs(24 * 60 * 60);
 const SCREENS: [u16; 3] = [47, 1047, 1049];
@@ -797,12 +798,15 @@ fn lives(file: &Path, holder: u32, killed: bool) -> bool {
     }
     lives
 }
-pub fn gone_within(file: &Path, holder: u32, patience: Duration) {
+pub fn gone_within(file: &Path, holder: u32, patience: Duration) -> bool {
     let since = Instant::now();
     loop {
-        let late = since.elapsed() >= patience;
-        if !lives(file, holder, late) || late {
-            return;
+        let waited = since.elapsed();
+        if !lives(file, holder, waited >= patience) {
+            return true;
+        }
+        if waited >= patience + KILLED_WITHIN {
+            return false;
         }
         thread::sleep(SAID_AGAIN);
     }
@@ -1110,7 +1114,7 @@ pub mod tests {
         let left = stranger.try_wait().expect("its state").is_none();
         let kept = file.exists();
         lock.unlock().expect("let go of");
-        assert!(end(&place, "far").is_err());
+        end(&place, "far").expect("nothing runs any more");
         let _ = stranger.kill();
         let _ = stranger.wait();
         assert!(left, "a process that only has the number of a holder elsewhere was ended");
