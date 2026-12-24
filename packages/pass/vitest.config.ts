@@ -9,6 +9,5 @@ export default defineConfig({
     ...cached,
     include: ['src/**/*.test.ts'],
     environment: 'node',
-    testTimeout: 60_000,
   },
 })

@@ -53,4 +53,4 @@ mkdirSync(caches, { recursive: true })
 for (const one of readdirSync(caches)) {
   if (one !== installed) void rm(join(caches, one), { recursive: true, force: true }).catch(() => undefined)
 }
-export const cached = { fsModuleCache: true, fsModuleCachePath: join(caches, installed) }
+export const cached = { testTimeout: 60_000, fsModuleCache: true, fsModuleCachePath: join(caches, installed) }
