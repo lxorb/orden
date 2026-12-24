@@ -23,6 +23,7 @@ import { troubleToast } from './trouble.svelte'
 const EVERY = 3000
 const KEY = 'orden:papers-carried:'
 let carrying: Promise<void> | null = null
+let listing: ReturnType<typeof setTimeout> | undefined
 let lastAt = 0
 let last: SyncSignIn | null = null
 const records: Record<string, Kept<Record<string, string>>> = {}
@@ -45,7 +46,8 @@ function how(by: SyncSignIn, whose: string): Carrying {
     },
     async write(path, bytes) {
       await writeBytesOver(invokeArriving, path, bytes, 'none', { arrived: true })
-      unawaited(workspace().loadTree())
+      clearTimeout(listing)
+      listing = setTimeout(() => unawaited(workspace().loadTree()), 200)
     },
     text: readText,
     hash: (bytes) => sha256(bytes),
