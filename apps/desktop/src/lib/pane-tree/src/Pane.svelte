@@ -97,7 +97,8 @@
   const atLeft = $derived(!paneToward(workspace.panes.frame, pane.id, 'left'))
   const atRight = $derived(!paneToward(workspace.panes.frame, pane.id, 'right'))
   const atFoot = $derived(!paneToward(workspace.panes.frame, pane.id, 'down'))
-  const ownSurface = $derived(!!tab && (TAB_KINDS[tab.kind].takesDrops || (isDesktop && tab.kind === 'web')))
+  const holdsPage = $derived(isDesktop && tab?.kind === 'web')
+  const ownSurface = $derived(!!tab && (TAB_KINDS[tab.kind].takesDrops || holdsPage))
   const writing = $derived(!!tab && TAB_KINDS[tab.kind].editor && !tab.reading && !locked)
   const columns = $derived(
     pane.stacked && !viewport.touch
@@ -378,7 +379,7 @@
       </div>
     {/each}
 
-    {#if paneCorners.draw && inUse}
+    {#if paneCorners.draw && inUse && !holdsPage}
       {@render paneCorners.draw()}
     {/if}
   </div>
