@@ -200,7 +200,7 @@ providePort('workspace.view', {
     return world.tabs
   },
   openShared: (item, text) => world.opened.push({ id: item.id, name: item.name, path: item.path, text }),
-  closeShared: (id) => world.closed.push(id),
+  sharedAs: (id, name) => name === null && world.closed.push(id),
   showingShared: (id) => world.showing.includes(id),
   follow: (follower) => {
     world.followers.push(follower)
