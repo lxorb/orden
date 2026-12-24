@@ -12,6 +12,11 @@ NOTES = {
     "Archive/Kestrel.md": "#later\n\nA kestrel hangs on the wind.\n",
     "Open.md": "What is to do:\n\n```query\ntask-todo:\n```\n",
 }
+OFF_CENTRE = """() => [...document.querySelectorAll('aside .star, aside .swap, aside .tick')].map((one) => {
+  const [out, mark] = [one, one.querySelector('svg')].map((it) => it.getBoundingClientRect())
+  const off = (at, size) => mark[at] + mark[size] / 2 - out[at] - out[size] / 2
+  return [one.className.split(' ')[0], off('x', 'width'), off('y', 'height')]
+}).filter(([, x, y]) => Math.hypot(x, y) > 0.5)"""
 def ask(page: Any, words: str) -> None:
     page.locator("aside input.query").fill(words)
 def finds(page: Any, words: str, *names: str) -> None:
@@ -53,6 +58,7 @@ def words(page) -> None:
     finds(page, "paper", "Paper", "This week")
     page.get_by_role("button", name="Replace", exact=True).click()
     page.locator('aside input[aria-label="Replace with"]').fill("vellum")
+    DRIVE.check(page.evaluate(OFF_CENTRE) == [], f"marks off the centre of their buttons: {page.evaluate(OFF_CENTRE)}")
     page.locator("aside .line", has_text="read the").locator('[role=checkbox]').click()
     page.locator("aside .apply").click()
     DRIVE.wait_for(page, "async () => (await window.ordenApp.workspace.noteText('/Notes/Paper.md')).includes('ink on vellum')", "the word replaced")

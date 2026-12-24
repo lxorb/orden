@@ -372,6 +372,7 @@
     flex: none;
     display: grid;
     place-items: center;
+    padding: 0;
     border: 1px solid transparent;
     border-radius: var(--radius-row);
     background: none;
@@ -507,7 +508,6 @@
     width: var(--icon-md);
     height: var(--icon-md);
     margin-inline-start: 4px;
-    padding: 0;
     border-color: var(--line-strong);
     border-radius: 4px;
     color: transparent;
