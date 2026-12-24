@@ -37,13 +37,13 @@ function call(args: Record<string, unknown>, caller: Call['caller'] = READER): C
 }
 describe('what a verb was told', () => {
   test('a word it needs, one it may have, a flag and a count within bounds', () => {
-    const told = call({ path: ' Plan.md ', quiet: 'yes', lines: '900', empty: '  ' })
+    const told = call({ path: ' Plan.md ', quiet: 'yes', lines: '900', empty: '  ', nothing: null, zero: 0, part: 7.9 })
     expect(need(told, 'path')).toBe('Plan.md')
     expect(() => need(told, 'empty')).toThrow(Refused)
     expect(maybe(told, 'missing')).toBeNull()
     expect(flag(told, 'quiet')).toBe(true)
-    expect(count(told, 'lines', 10, 500)).toBe(500)
-    expect(count(told, 'none', 10, 500)).toBe(10)
+    const counts = ['lines', 'none', 'nothing', 'zero', 'part'].map((name) => count(told, name, 10, 500))
+    expect(counts).toEqual([500, 10, 10, 1, 7])
     expect(() => short('query', 'x'.repeat(1001))).toThrow(Refused)
   })
   test('the writer is the agent, or orden for the command line', () => {
