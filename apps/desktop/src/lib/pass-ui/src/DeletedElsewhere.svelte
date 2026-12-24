@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Item } from '@orden/pass/types'
   import { said } from '../../ui-kit/src/api'
+  import { arrived } from './arrived'
   import { Doing } from './doing.svelte'
   import ItemMark from './ItemMark.svelte'
   import { pass } from '../../pass-sync/src/api'
@@ -9,16 +10,13 @@
   const doing = new Doing()
   $effect(() => {
     const seen = pass.items
-    let current = true
-    void pass
-      .deletedElsewhere()
-      .then((found) => {
-        if (current && seen === pass.items) gone = found
-      })
-      .catch(() => undefined)
-    return () => {
-      current = false
-    }
+    return arrived(
+      pass.deletedElsewhere(),
+      (found) => {
+        if (seen === pass.items) gone = found
+      },
+      () => undefined,
+    )
   })
   function restored(item: Item) {
     void doing.run(async () => {

@@ -18,7 +18,7 @@
 
   const { ui }: { ui: PassUi } = $props()
   const A_WEEK: LinkLife = LINK_LIVES[2]
-  const asked = $derived(ui.sheet?.kind === 'link' ? ui.sheet : null)
+  const asked = $derived(ui.asked('link'))
   class Opening {
     readonly item: string | null
     expires = $state<LinkLife>(A_WEEK)
@@ -35,7 +35,6 @@
   const lives = $derived(LINK_LIVES.map((one) => ({ value: String(one), label: lifeName(one) })))
   const limit = $derived(now.views.trim() === '' ? null : Number(now.views.trim()))
   const fits = $derived(limit === null || (Number.isInteger(limit) && limit >= 1 && limit <= MOST_LINK_VIEWS))
-  const close = () => (ui.sheet = null)
   function made(event: SubmitEvent) {
     event.preventDefault()
     const shared = item
@@ -51,7 +50,7 @@
   }
 </script>
 
-<Sheet open={asked !== null} title="Create secure link" onclose={close}>
+<Sheet open={asked !== null} title="Create secure link" onclose={ui.close}>
   <div class="link">
     {#if !signedIn}
       <p class="pass-quiet" data-signed-out>{account.unreached ? 'Offline' : 'Sign in to share'}</p>
@@ -77,7 +76,7 @@
         </button>
       </div>
       <div class="pass-buttons">
-        <button class="orden-button is-quiet" type="button" onclick={close}>Done</button>
+        <button class="orden-button is-quiet" type="button" onclick={ui.close}>Done</button>
       </div>
     {:else}
       <form class="form" onsubmit={made}>
@@ -112,7 +111,7 @@
         {/if}
         {#if now.doing.wrong}<p class="pass-wrong" role="alert">{now.doing.wrong}</p>{/if}
         <div class="pass-buttons">
-          <button class="orden-button is-quiet" type="button" onclick={close}>Cancel</button>
+          <button class="orden-button is-quiet" type="button" onclick={ui.close}>Cancel</button>
           <button class="orden-button" type="submit" disabled={now.doing.busy || !fits}>Create</button>
         </div>
       </form>

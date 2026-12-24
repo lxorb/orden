@@ -3,6 +3,7 @@
   import type { Invite } from '@orden/pass/wire'
   import { said } from '../../ui-kit/src/api'
   import { roleName, pass, passSync } from '../../pass-sync/src/api'
+  import { arrived } from './arrived'
   import { Doing } from './doing.svelte'
   import VaultMark from './VaultMark.svelte'
 
@@ -10,23 +11,22 @@
   let metas = $state.raw<Record<string, VaultMeta | null>>({})
   let codes = $state.raw<Record<string, string | null>>({})
   const doing = new Doing()
-  $effect(() => {
-    const now = invites
-    let current = true
-    void Promise.all(now.map(async (one) => [one.vault, await pass.inviteMeta(one).catch(() => null)] as const)).then(
-      (found) => {
-        if (current) metas = Object.fromEntries(found)
-      },
-    )
-    void Promise.all(now.map(async (one) => [one.vault, await pass.inviterCode(one).catch(() => null)] as const)).then(
-      (found) => {
-        if (current) codes = Object.fromEntries(found)
-      },
-    )
-    return () => {
-      current = false
-    }
-  })
+  async function perVault<T>(read: (invite: Invite) => Promise<T>): Promise<Record<string, T | null>> {
+    const found = invites.map(async (one) => [one.vault, await read(one).catch(() => null)] as const)
+    return Object.fromEntries(await Promise.all(found))
+  }
+  $effect(() =>
+    arrived(
+      perVault((one) => pass.inviteMeta(one)),
+      (found) => (metas = found),
+    ),
+  )
+  $effect(() =>
+    arrived(
+      perVault((one) => pass.inviterCode(one)),
+      (found) => (codes = found),
+    ),
+  )
   const fromOf = (invite: Invite) => (invite.fromName ? `${invite.fromName} (${invite.from})` : invite.from)
   function answered(invite: Invite, accept: boolean) {
     const name = metas[invite.vault]?.name ?? 'the vault'

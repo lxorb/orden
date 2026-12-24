@@ -4,9 +4,10 @@
   import { message, prompt } from '../../ui-kit/src/api'
   import { Sheet } from '../../ui-controls/src/api'
   import { mayEditItem, pass, type PassUi } from '../../pass-sync/src/api'
+  import { arrived } from './arrived'
 
   const { ui }: { ui: PassUi } = $props()
-  const asked = $derived(ui.sheet?.kind === 'history' ? ui.sheet : null)
+  const asked = $derived(ui.asked('history'))
   let versions = $state.raw<Item[] | null>(null)
   let wrong = $state('')
   $effect(() => {
@@ -14,20 +15,12 @@
     versions = null
     wrong = ''
     if (!id) return
-    let current = true
-    pass
-      .history(id)
-      .then((found) => {
-        if (current) versions = found
-      })
-      .catch((error: unknown) => {
-        if (current) wrong = message(error, 'The history could not be read.')
-      })
-    return () => {
-      current = false
-    }
+    return arrived(
+      pass.history(id),
+      (found) => (versions = found),
+      (error) => (wrong = message(error, 'The history could not be read.')),
+    )
   })
-  const close = () => (ui.sheet = null)
   const when = (stamp: number) => localDate(stamp, { dateStyle: 'medium', timeStyle: 'short' })
   async function restored(rev: number) {
     const sheet = asked
@@ -59,7 +52,7 @@
   }
 </script>
 
-<Sheet open={asked !== null} title="History" onclose={close}>
+<Sheet open={asked !== null} title="History" onclose={ui.close}>
   {#if wrong}
     <p class="quiet" role="alert">{wrong}</p>
   {:else if versions === null}

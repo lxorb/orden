@@ -6,6 +6,7 @@
   import { message, prompt } from '../../ui-kit/src/api'
   import { readableSize } from '../../accounts/src/api'
   import { mayEditItem, pass, passSync, refusedWord, savedAttachment } from '../../pass-sync/src/api'
+  import { arrived } from './arrived'
   import Glyph from './Glyph.svelte'
 
   const { item }: { item: Item } = $props()
@@ -15,18 +16,11 @@
   let refused = $state.raw<ReadonlyMap<string, string>>(new Map())
   $effect(() => {
     if (passSync.state === 'syncing') return
-    let current = true
-    pass.refusedFiles(item.id).then(
-      (found) => {
-        if (current) refused = found
-      },
-      (error: unknown) => {
-        if (current) wrong = message(error, 'What was not uploaded could not be read.')
-      },
+    return arrived(
+      pass.refusedFiles(item.id),
+      (found) => (refused = found),
+      (error) => (wrong = message(error, 'What was not uploaded could not be read.')),
     )
-    return () => {
-      current = false
-    }
   })
   async function download(id: string) {
     const attachment = item.attachments.find((one) => one.id === id)

@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Alias, Item } from '@orden/pass/types'
   import { aliasStats, type AliasStats, mayEditItem, pass, switchedAlias } from '../../pass-sync/src/api'
+  import { arrived } from './arrived'
   import { Doing } from './doing.svelte'
   import SwitchRow from './SwitchRow.svelte'
 
@@ -12,15 +13,11 @@
     const remote = content.remoteId
     stats = null
     if (remote === '' || content.provider === 'manual') return
-    let current = true
-    void aliasStats(content)
-      .then((found) => {
-        if (current) stats = found
-      })
-      .catch(() => undefined)
-    return () => {
-      current = false
-    }
+    return arrived(
+      aliasStats(content),
+      (found) => (stats = found),
+      () => undefined,
+    )
   })
   function switched(on: boolean) {
     void doing.run(() => switchedAlias(item.id, content, on), 'The alias service could not be reached.')

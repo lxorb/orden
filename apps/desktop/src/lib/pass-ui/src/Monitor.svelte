@@ -12,6 +12,7 @@
   import Smartphone from 'lucide/dist/esm/icons/smartphone.mjs'
   import { message } from '../../ui-kit/src/api'
   import { fetcher, flagName, orSaid, pass, type PassUi } from '../../pass-sync/src/api'
+  import { arrived } from './arrived'
   import Glyph from './Glyph.svelte'
 
   const { ui }: { ui: PassUi } = $props()
@@ -30,17 +31,12 @@
         .filter((one) => one.includes('@')),
     ),
   ])
-  $effect(() => {
-    let current = true
-    void pass.hibpKey().then((kept) => {
-      if (!current) return
+  $effect(() =>
+    arrived(pass.hibpKey(), (kept) => {
       key = kept
       keyRead = true
-    })
-    return () => {
-      current = false
-    }
-  })
+    }),
+  )
   $effect(() => {
     if (pass.settings.checkBreaches && !checked && !checking) void check()
   })

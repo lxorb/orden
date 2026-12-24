@@ -2,6 +2,7 @@
   import { type Custom, type SshKey, type Wifi, WIFI_SECURITY } from '@orden/pass/types'
   import { canMakeSshKey, newSshKey, sshPublicOf } from '@orden/pass/ssh'
   import { Select } from '../../ui-controls/src/api'
+  import { arrived } from './arrived'
   import { Doing } from './doing.svelte'
   import EditCard from './EditCard.svelte'
   import EditField from './EditField.svelte'
@@ -21,13 +22,7 @@
   const generating = new Doing()
   $effect(() => {
     if (content.kind !== 'ssh') return
-    let current = true
-    void canMakeSshKey().then((can) => {
-      if (current) canGenerate = can
-    })
-    return () => {
-      current = false
-    }
+    return arrived(canMakeSshKey(), (can) => (canGenerate = can))
   })
   async function generated() {
     if (content.kind !== 'ssh') return
