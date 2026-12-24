@@ -5,6 +5,7 @@ const held = vi.hoisted(() => ({
   snapshots: [] as { taken_at: number; size: number; path: string; source?: string }[],
   words: new Map<string, string>(),
   account: [] as { at: number; size: number; by: string; hash?: string }[],
+  offline: false,
 }))
 vi.mock('../../platform/src/api', () => ({
   mustRead: () => Promise.resolve(held.snapshots),
@@ -16,13 +17,23 @@ vi.mock('../../platform/src/api', () => ({
 vi.mock('../../sync-store/src/api', () => ({ sync: { tracked: () => ({ id: 'n1' }) } }))
 vi.mock('../../accounts/src/api', () => ({
   account: { me: 't' },
-  api: { noteVersions: () => Promise.resolve({ versions: held.account }) },
+  api: {
+    noteVersions: () =>
+      held.offline ? Promise.reject(new TypeError('offline')) : Promise.resolve({ versions: held.account }),
+  },
 }))
 const { versionsOf } = await import('./versions')
 beforeEach(() => {
   held.snapshots = []
   held.words = new Map()
   held.account = []
+  held.offline = false
+})
+test('with no account to ask, the copies kept here are listed, and none at all is not taken for "no versions"', async () => {
+  held.offline = true
+  await expect(versionsOf('/s/Team/Plan.md')).rejects.toThrow('offline')
+  held.snapshots = [{ taken_at: 1_000_000_000, size: 9, path: '/h/1.md' }]
+  expect(await versionsOf('/s/Team/Plan.md')).toHaveLength(1)
 })
 test("another Mac's version stays listed beside the copy kept here when it arrived", async () => {
   held.snapshots = [{ taken_at: 1_000_020_000, size: 9, path: '/h/1.md' }]

@@ -3,7 +3,7 @@
   import { Cross, layer, scrollbar } from '../../ui-kit/src/api'
   import { recovery } from './recovery.svelte'
   import { pageLock } from '../../page-lock/src/api'
-  import { fade, forReader, LAYER, loadedFor } from '../../platform/src/api'
+  import { fade, forReader, LAYER, loadedFor, quietly } from '../../platform/src/api'
   import { Avatar } from '../../faces/src/api'
   import { workspace } from '../../workspace/src/api'
   import { versionText } from './versions'
@@ -19,10 +19,7 @@
   const path = $derived(workspace.active?.path ?? null)
   const MARKS = new Set(['created', 'edited', 'restored'])
   const keyOf = (one: Listed): string => `${one.at}:${one.kind}`
-  const lists = loadedFor(
-    () => (open && !shut ? path : null),
-    (of) => listedOf(of).catch((): Listed[] => []),
-  )
+  const lists = loadedFor(() => (open && !shut ? path : null), listedOf)
   const listed = $derived(lists.now?.value ?? [])
   const picked = $derived(
     (typeof choice === 'number' ? nearest(listed, choice) : listed.find((one) => keyOf(one) === choice)) ??
@@ -31,7 +28,7 @@
   )
   const texts = loadedFor(
     () => (picked ? `${path}\n${keyOf(picked)}` : null),
-    async () => (picked ? textOf(picked).catch(() => null) : null),
+    async () => (picked ? textOf(picked) : null),
   )
   const shown = $derived(texts.now?.value)
   $effect(() => {
@@ -51,9 +48,9 @@
     if (!standsAt) return null
     const prior = MARKS.has(one.kind) ? before(listed, one) : null
     const from = forReader(path ?? '')
-    const was = prior ? versionText(prior, from).catch(() => null) : null
+    const was = prior ? versionText(prior, from).catch(quietly) : null
     const text = await versionText(standsAt, from)
-    return { text, blocks: marked(await was, text) }
+    return { text, blocks: marked((await was) ?? null, text) }
   }
   interface Row {
     day?: string

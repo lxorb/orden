@@ -1,5 +1,5 @@
 import { account, api } from '../../accounts/src/api'
-import { isNumber, isRecord, isString } from '../../platform/src/api'
+import { isNumber, isRecord, isString, quietly } from '../../platform/src/api'
 import { sync } from '../../sync-store/src/api'
 import type { Update } from './api'
 import { type Version, versionsOf } from './versions'
@@ -69,7 +69,7 @@ async function fromServer(path: string): Promise<Listed[] | null> {
   const { me } = account
   const id = sync.tracked(path)?.id
   if (!me || !id) return null
-  const said = await api.noteActivity(me, id, MOST).catch(() => null)
+  const said = await api.noteActivity(me, id, MOST).catch(quietly)
   return said && Array.isArray(said.events) ? fromEvents(said.events) : null
 }
 export async function listedOf(path: string): Promise<Listed[]> {
