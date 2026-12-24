@@ -14,6 +14,7 @@ use crate::mcp::tools::{table, Tool as Offered};
 pub enum Tool {
     ClaudeCode,
     Codex,
+    #[serde(rename = "gemini-cli")]
     Gemini,
 }
 impl Tool {

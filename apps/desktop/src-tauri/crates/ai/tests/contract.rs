@@ -7,10 +7,12 @@ use orden_ai::ai_cli::Tool;
 use orden_base::Held as _;
 
 #[test]
-fn each_tool_is_run_by_its_own_command() {
-    assert_eq!(Tool::ClaudeCode.command(), "claude");
-    assert_eq!(Tool::Codex.command(), "codex");
-    assert_eq!(Tool::Gemini.command(), "gemini");
+fn each_tool_goes_by_the_page_s_name_for_it_and_is_run_by_its_own_command() {
+    for (name, command) in [("claude-code", "claude"), ("codex", "codex"), ("gemini-cli", "gemini")]
+    {
+        let tool: Tool = serde_json::from_value(name.into()).expect(name);
+        assert_eq!(tool.command(), command);
+    }
 }
 #[test]
 fn an_agent_leaves_with_its_last_loan_though_no_call_of_it_was_heard() {
