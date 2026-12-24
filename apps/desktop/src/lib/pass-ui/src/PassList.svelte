@@ -196,7 +196,7 @@
         <button class="orden-chip is-quiet is-shrinkable" type="button" onclick={showFilters}>
           <span class="chip-words">
             <Glyph icon={ListFilter} />
-            <span class="chip-name orden-one-line">{filterName(view.filter)}</span>
+            <span class="orden-one-line">{filterName(view.filter)}</span>
             <span class="number">{shown.counts[view.filter]}</span>
           </span>
         </button>
@@ -204,7 +204,7 @@
       <button class="orden-chip is-quiet is-shrinkable" type="button" onclick={showSorts}>
         <span class="chip-words">
           <Glyph icon={ArrowUpDown} />
-          <span class="chip-name orden-one-line">{sortName(view.sort)}</span>
+          <span class="orden-one-line">{sortName(view.sort)}</span>
         </span>
       </button>
       <span class="gap"></span>
@@ -242,7 +242,7 @@
           onclick={() => void ui.openItem(item.id)}
         >
           <ItemMark content={item.content} />
-          <span class="pin-name orden-one-line">{item.content.title || 'Untitled'}</span>
+          <span class="orden-one-line">{item.content.title || 'Untitled'}</span>
         </button>
       {/each}
     </div>
@@ -369,7 +369,7 @@
     max-width: 11rem;
     padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
     border: 1px solid var(--line);
-    border-radius: 99px;
+    border-radius: var(--radius-pill);
     background: none;
     color: var(--text);
     font-family: var(--font-ui);

@@ -222,7 +222,7 @@
   .issues {
     min-width: 18px;
     padding: 0 5px;
-    border-radius: 99px;
+    border-radius: var(--radius-pill);
     background: var(--accent-soft);
     color: var(--text-strong);
     text-align: center;

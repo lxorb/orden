@@ -467,7 +467,7 @@
   .label {
     padding: 0 6px;
     border: 1px solid var(--line);
-    border-radius: 99px;
+    border-radius: var(--radius-pill);
     color: var(--muted-strong);
   }
   .acts {

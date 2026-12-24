@@ -449,7 +449,7 @@
   }
   .facts .tag {
     padding: 1px 7px;
-    border-radius: 99px;
+    border-radius: var(--radius-pill);
     background: var(--surface-2);
   }
   .row {

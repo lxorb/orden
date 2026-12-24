@@ -183,7 +183,7 @@ button {
 .orden-pill {
   padding: 6px var(--space-3);
   border: 1px solid var(--line);
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-3);
   box-shadow: var(--shadow-md);
   color: var(--text-strong);
@@ -1203,7 +1203,7 @@ select option {
   vertical-align: middle;
   width: 38px;
   height: 22px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-3);
   transition: background var(--dur-fast) var(--ease-out);
 }
@@ -1387,7 +1387,7 @@ select option {
   flex: none;
   padding: var(--space-1) var(--space-3);
   border: 1px solid var(--line-strong);
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: none;
   color: var(--muted-strong);
   font-family: var(--font-ui);
@@ -1468,7 +1468,7 @@ select option {
   gap: 0.4em;
   padding: 0.1em 0.55em;
   border: none;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-2);
   color: var(--text-strong);
   font-family: var(--font-ui);
@@ -1495,7 +1495,7 @@ select option {
 }
 .orden-meter {
   height: 8px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--surface-3);
   overflow: hidden;
 }
@@ -1914,7 +1914,7 @@ select:focus-visible,
 }
 .orden-slider:focus-visible {
   outline-offset: 2px;
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
 }
 .orden-slider::-webkit-slider-runnable-track {
   height: 4px;
@@ -1997,7 +1997,7 @@ select:focus-visible,
   top: 0;
   inset-inline-end: 2px;
   width: var(--scrollbar-thumb);
-  border-radius: 99px;
+  border-radius: var(--radius-pill);
   background: var(--scrollbar);
   pointer-events: auto;
   transition: background var(--dur-fast) var(--ease-out);
@@ -2041,7 +2041,7 @@ select:focus-visible,
       background-color: var(--scrollbar);
       background-clip: padding-box;
       border: 3px solid transparent;
-      border-radius: 99px;
+      border-radius: var(--radius-pill);
     }
     :where(:root:not([data-engine-bars])) ::-webkit-scrollbar-thumb:hover,
     :where(:root:not([data-engine-bars]))::-webkit-scrollbar-thumb:hover {
