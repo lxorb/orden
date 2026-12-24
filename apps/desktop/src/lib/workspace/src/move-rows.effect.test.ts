@@ -2,6 +2,7 @@ import { flushSync } from 'svelte'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 import { memoryStorage } from '../../../../test/disk'
+import { settle } from '../../../../test/effects/settle'
 
 const held = { refuse: false, reading: Promise.resolve() }
 vi.mock('../../platform/src/tauri', (original) =>
@@ -175,6 +176,27 @@ test('a row whose words are still on the way can be chosen while it is listed', 
   expect([workspace.isSelected(at('Echo.md')), workspace.selection]).toEqual([true, [at('Echo.md')]])
   arriving.reset()
   expect([workspace.isSelected(at('Echo.md')), workspace.selection]).toEqual([false, []])
+})
+test('a listing asked for before a row came and answered late neither takes the row away nor its choice', async () => {
+  const slowly = async () => {
+    let go!: () => void
+    held.reading = new Promise<void>((done) => (go = done))
+    const listing = workspace.loadTree()
+    await settle()
+    held.reading = Promise.resolve()
+    return () => (go(), listing)
+  }
+  const early = await slowly()
+  await disk.invoke('write_note', { path: at('Echo.md'), content: '# Echo\n' })
+  workspace.showEntry(workspace.freshEntry(at('Echo.md'), false))
+  workspace.select(at('Echo.md'))
+  await early()
+  expect(workspace.selection).toEqual([at('Echo.md')])
+  const older = await slowly()
+  await disk.invoke('write_note', { path: at('Foxtrot.md'), content: '# Foxtrot\n' })
+  await workspace.loadTree()
+  await older()
+  expect(rows()).toContain(at('Foxtrot.md'))
 })
 test('a row deleted by another program is not chosen', async () => {
   workspace.select(at('Charlie.md'))
