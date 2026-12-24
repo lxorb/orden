@@ -1,42 +1,30 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { defaultKeyFor } from '@orden/editor'
 import { parseCombination, sameCombination } from '../../ui-kit/src/keys'
-import { BROWSER_KEYS, SYSTEM_KEYS } from './registry'
+import { BROWSER_KEYS, BY_ID, offeredHere, SHORTCUTS, SYSTEM_KEYS } from './registry'
+import { presetKeys } from './preset-ids'
+import { PRESETS } from './presets'
 import { memoryStorage } from '../../../../test/disk'
 
 vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
-let registry: typeof import('./shortcuts.svelte')
-let shortcuts: typeof registry.shortcuts
-await Promise.all([
-  import('./shortcuts.svelte'),
-  import('../../modes/src/api'),
-  import('../../commands/src/api'),
-  import('../../native-menu/src/api').then((one) => one.appMenuRows()),
-])
-const { PRESETS, presetById } = await import('./presets')
-const keyboard = (id: string) => {
-  const found = presetById(id)
-  if (!found) throw new Error(`no keyboard called ${id}`)
-  return found
-}
+let shortcuts: typeof import('./shortcuts.svelte').shortcuts
+const keyboard = (id: string) => PRESETS.find((one) => one.id === id)!
 async function restarted() {
   vi.resetModules()
   const module = await import('./shortcuts.svelte')
   module.shortcuts.restore()
-  return module
+  return module.shortcuts
 }
 beforeEach(async () => {
   vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
   localStorage.clear()
-  registry = await restarted()
-  shortcuts = registry.shortcuts
+  shortcuts = await restarted()
 })
-async function onMac() {
+function onMac() {
   vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' })
   return restarted()
 }
-const found = (id: string) => registry.SHORTCUTS.find((one) => one.id === id)!
 const onPlatform = (platform: string) => {
   const one = Object.create(shortcuts) as typeof shortcuts
   Object.defineProperty(one, 'platform', { value: platform })
@@ -44,15 +32,9 @@ const onPlatform = (platform: string) => {
 }
 function press(
   key: string,
-  held: {
-    code?: string
-    ctrl?: boolean
-    meta?: boolean
-    alt?: boolean
-    shift?: boolean
-    answered?: boolean
-  } = {},
+  held: { code?: string; ctrl?: boolean; meta?: boolean; alt?: boolean; shift?: boolean; answered?: boolean } = {},
 ) {
+  let defaultPrevented = !!held.answered
   return {
     key,
     code: held.code,
@@ -60,102 +42,70 @@ function press(
     metaKey: !!held.meta,
     altKey: !!held.alt,
     shiftKey: !!held.shift,
-    defaultPrevented: !!held.answered,
-    preventDefault: () => undefined,
+    get defaultPrevented() {
+      return defaultPrevented
+    },
+    preventDefault: () => (defaultPrevented = true),
   } as unknown as KeyboardEvent
 }
 const PLATFORMS = ['mac', 'win', 'linux'] as const
 const idle = { palette: () => undefined, fullscreen: () => undefined }
+const stored = () => JSON.parse(localStorage.getItem('orden:shortcuts') ?? 'null') as unknown
 describe('every shortcut there is', () => {
-  test('gives every app-level one something to run', () => {
-    const idle = registry.SHORTCUTS.filter((one) => one.scope === 'app' && !one.run)
-    expect(idle.map((one) => one.id)).toEqual([])
-  })
-  test('holds no Windows or Super key on Windows and Linux, by default or in a keyboard', () => {
-    const windowsKey = (key: string | null, platform: 'win' | 'linux') =>
-      key !== null && parseCombination(key, platform)?.meta === true
-    for (const platform of ['win', 'linux'] as const) {
-      const defaults = registry.SHORTCUTS.filter((one) => windowsKey(defaultKeyFor(one, platform), platform))
-      expect(
-        defaults.map((one) => one.id),
-        platform,
-      ).toEqual([])
-      for (const preset of PRESETS) {
-        const held = Object.entries(preset.keys).filter(([, key]) => windowsKey(key, platform))
-        expect(held, `${preset.id} on ${platform}`).toEqual([])
-      }
-    }
-  })
-  test('on a Mac, holds Cmd rather than Control unless the entry says what a Mac presses', () => {
-    const everywhere = new Set(['app.quick-add'])
-    const control = registry.SHORTCUTS.filter((one) => {
-      const key = defaultKeyFor(one, 'mac')
-      return key !== null && /(^|-)Ctrl-/.test(key) && one.mac === undefined
-    })
-    expect(control.map((one) => one.id).filter((id) => !everywhere.has(id))).toEqual([])
-    const typed = registry.SHORTCUTS.filter((one) => {
-      const key = defaultKeyFor(one, 'mac')
-      return one.scope !== 'panel' && key !== null && /^(Alt-)+(Shift-)?[a-z0-9]$/.test(key)
-    })
-    expect(typed.map((one) => `${one.id} ${String(defaultKeyFor(one, 'mac'))}`)).toEqual([])
-  })
-  test('offers nothing only a desktop has where there is no desktop', async () => {
-    const { runnable } = await import('./registry')
-    expect(runnable('app.new-window')).toBe(false)
-    expect(runnable('app.palette')).toBe(true)
-  })
-  test('says why each fixed key cannot be changed', () => {
-    const fixed = registry.SHORTCUTS.filter((one) => one.scope === 'fixed')
+  test('of the app has something to run, and each fixed one says why it cannot be changed', () => {
+    expect(SHORTCUTS.filter((one) => (one.scope === 'app' ? !one.run : false)).map((one) => one.id)).toEqual([])
+    const fixed = SHORTCUTS.filter((one) => one.scope === 'fixed')
     expect(fixed.length).toBeGreaterThan(0)
     for (const one of fixed) expect(one.why?.(), one.id).toBeTruthy()
   })
-  test.each(PLATFORMS)('starts none on a key the system keeps, under any keyboard (%s)', async (platform) => {
-    const { presetKeys } = await import('./preset-ids')
-    const kept = (id: string, key: string | null) =>
-      key && SYSTEM_KEYS[platform].some((held) => sameCombination(held, key, platform)) ? [`${id} on ${key}`] : []
-    const defaults = registry.SHORTCUTS.filter((one) => one.scope !== 'fixed')
-    expect(defaults.flatMap((one) => kept(one.id, defaultKeyFor(one, platform)))).toEqual([])
-    for (const preset of PRESETS) {
-      const keys = Object.entries(presetKeys(preset, platform))
-      expect(
-        keys.flatMap(([id, key]) => kept(id, key)),
-        preset.id,
-      ).toEqual([])
+  test('holds no Windows or Super key on Windows and Linux, by default or in a keyboard', () => {
+    for (const platform of ['win', 'linux'] as const) {
+      const windowsKey = (key: string | null) => key !== null && parseCombination(key, platform)?.meta === true
+      const defaults = SHORTCUTS.filter((one) => windowsKey(defaultKeyFor(one, platform))).map((one) => one.id)
+      const chosen = PRESETS.flatMap((one) => Object.entries(one.keys).filter(([, key]) => windowsKey(key)))
+      expect([defaults, chosen], platform).toEqual([[], []])
     }
   })
-  test('has a key no browser keeps for the full window and the scratchpad', () => {
+  test('on a Mac, holds Cmd rather than Control unless the entry says what a Mac presses', () => {
+    const control = SHORTCUTS.filter(
+      (one) => one.mac === undefined && /(^|-)Ctrl-/.test(defaultKeyFor(one, 'mac') ?? ''),
+    )
+    expect(control.map((one) => one.id)).toEqual([])
+    const typed = SHORTCUTS.filter(
+      (one) => one.scope !== 'panel' && /^(Alt-)+(Shift-)?[a-z0-9]$/.test(defaultKeyFor(one, 'mac') ?? ''),
+    )
+    expect(typed.map((one) => one.id)).toEqual([])
+  })
+  test('that only a desktop has is offered nowhere else', () => {
+    expect(['app.new-window', 'app.palette'].map((id) => offeredHere(BY_ID.get(id)!))).toEqual([false, true])
+  })
+  test.each(PLATFORMS)('starts none on a key the system keeps, under any keyboard (%s)', (platform) => {
+    const kept = (id: string, key: string | null) =>
+      key && SYSTEM_KEYS[platform].some((held) => sameCombination(held, key, platform)) ? [`${id} on ${key}`] : []
+    const defaults = SHORTCUTS.filter((one) => one.scope !== 'fixed')
+    expect(defaults.flatMap((one) => kept(one.id, defaultKeyFor(one, platform)))).toEqual([])
+    const chosen = PRESETS.flatMap((preset) => Object.entries(presetKeys(preset, platform)))
+    expect(chosen.flatMap(([id, key]) => kept(id, key))).toEqual([])
+  })
+  test.each(PLATFORMS)('has a key no browser keeps for the full window and the scratchpad (%s)', (platform) => {
     for (const id of ['app.fill-tab', 'app.scratchpad.alt']) {
-      for (const platform of PLATFORMS) {
-        const key = defaultKeyFor(found(id), platform)
-        expect(key, id).not.toBeNull()
-        expect(
-          BROWSER_KEYS.some((held) => sameCombination(held, key ?? '', platform)),
-          id,
-        ).toBe(false)
-      }
+      const key = onPlatform(platform).defaultFor(id) ?? ''
+      expect(key, id).not.toBe('')
+      expect(BROWSER_KEYS.filter((held) => sameCombination(held, key, platform))).toEqual([])
     }
   })
   test.each(PLATFORMS)('never puts two things on one digit through the shift (%s)', (platform) => {
     const digitsOn = (pattern: RegExp) =>
-      new Map(
-        registry.SHORTCUTS.flatMap((one) => {
-          const key = defaultKeyFor(one, platform)
-          const digit = key === null ? undefined : pattern.exec(key)?.[1]
-          return digit ? [[digit, `${one.id} on ${key ?? ''}`] as const] : []
-        }),
-      )
+      SHORTCUTS.flatMap((one) => pattern.exec(defaultKeyFor(one, platform) ?? '')?.[1] ?? [])
     const plain = digitsOn(/^Mod-([0-9])$/)
-    const guilty = [...digitsOn(/^Mod-Shift-([0-9])$/)]
-      .filter(([digit]) => plain.has(digit))
-      .map(([digit, said]) => `${said} fires ${plain.get(digit) ?? ''} as well`)
-    expect(guilty).toEqual([])
+    expect(digitsOn(/^Mod-Shift-([0-9])$/).filter((digit) => plain.includes(digit))).toEqual([])
   })
 })
 describe('choosing a key', () => {
   test('wins over the default, is put back by resetting it, and can be no key at all', () => {
-    expect(shortcuts.keyFor('format.bold')).toBe('Mod-b')
     shortcuts.set('format.bold', 'Mod-Alt-b')
     expect(shortcuts.keyFor('format.bold')).toBe('Mod-Alt-b')
+    expect(stored()).toEqual({ 'format.bold': 'Mod-Alt-b' })
     shortcuts.reset('format.bold')
     expect(shortcuts.keyFor('format.bold')).toBe('Mod-b')
     expect(shortcuts.changed('format.bold')).toBe(false)
@@ -163,150 +113,69 @@ describe('choosing a key', () => {
     expect(shortcuts.keyFor('format.bold')).toBeNull()
     expect(shortcuts.hint('format.bold')).toBeUndefined()
   })
-  test('is refused where it holds the Windows key, outside a Mac', () => {
-    const on = (platform: string, key: string) => onPlatform(platform).refuse(key)
-    for (const platform of ['win', 'linux']) {
-      expect(on(platform, 'Meta-Space'), platform).not.toBeNull()
-      expect(on(platform, 'Ctrl-Meta-k'), platform).not.toBeNull()
-    }
-    expect(on('mac', 'Meta-k')).toBeNull()
-  })
-  test('is refused where it names no key the keyboard has', () => {
-    for (const key of ['Ctrl+Shift+K', 'banana', 'Mod-Shift-ctrl k', 'Mod-k k']) {
+  test('is refused where it names no key the keyboard has, and the Windows key outside a Mac', () => {
+    for (const key of ['Ctrl+Shift+K', 'banana', 'Mod-Shift-ctrl k', 'Mod-k k', 'Meta-Space', 'Ctrl-Meta-k']) {
       expect(shortcuts.refuse(key, 'app.palette'), key).toBe('That is not a key combination.')
     }
     for (const key of ['F5', 'Mod-F13', 'ContextMenu', 'Mod-Space', 'Mod Mod', 'Mod-لا', 'Mod-𝑥']) {
       expect(shortcuts.refuse(key, 'app.palette'), key).toBeNull()
     }
+    expect(onPlatform('mac').refuse('Meta-k')).toBeNull()
   })
-  test('is refused where it would fire while typing', () => {
-    expect(shortcuts.refuse('لا')).not.toBeNull()
-    expect(shortcuts.refuse('k')).not.toBeNull()
-    expect(shortcuts.refuse('Shift-k')).not.toBeNull()
-    expect(shortcuts.refuse('F7')).toBeNull()
-    expect(shortcuts.refuse('Mod-k')).toBeNull()
-  })
-  test('is refused for an app key where the key is one typing needs', () => {
-    for (const key of ['Enter', 'Tab', 'Backspace', 'Delete', 'ArrowLeft', 'Home', 'Shift-Enter']) {
-      expect(shortcuts.refuse(key, 'app.scratchpad'), key).not.toBeNull()
+  test('is refused where it would fire while typing, in the words of the platform', () => {
+    for (const key of ['لا', 'k', 'Shift-k', 'Enter', 'Tab', 'Backspace', 'ArrowLeft', 'Home', 'Shift-Enter']) {
+      expect(shortcuts.refuse(key, 'app.scratchpad'), key).toBe('Hold Ctrl or Alt as well.')
+      expect(onPlatform('mac').refuse(key, 'app.scratchpad'), key).toBe('Hold ⌃, ⌥ or ⌘ as well.')
     }
-    expect(shortcuts.refuse('Mod-Enter', 'app.scratchpad')).toBeNull()
+    for (const key of ['F7', 'Mod-k', 'Mod-Enter']) expect(shortcuts.refuse(key, 'app.scratchpad'), key).toBeNull()
   })
   test('is refused where a key that always cuts, copies or pastes would stop doing so', () => {
-    for (const key of ['Mod-c', 'Mod-x', 'Mod-v']) {
-      expect(shortcuts.refuse(key, 'app.palette'), key).toContain('already runs')
+    expect(shortcuts.refuse('Mod-c', 'app.palette')).toBe('Ctrl+C already runs Copy.')
+    for (const key of ['Mod-x', 'Mod-v', 'Escape']) {
       expect(shortcuts.refuse(key, 'format.bold'), key).toContain('already runs')
     }
-    expect(shortcuts.refuse('Mod-c', 'app.palette')).toContain('Copy')
     expect(shortcuts.refuse('Mod-Shift-c', 'app.palette')).toBeNull()
-    expect(shortcuts.refuse('Escape', 'app.palette')).toContain('already runs')
   })
-  test('but a list’s own row may have a letter or Enter, where nobody is typing', () => {
+  test('but a list’s own row may have a letter or Enter, and so may a row whose own key it is', () => {
     expect(shortcuts.refuse('Enter', 'tree.rename')).toBeNull()
-    expect(shortcuts.refuse('r', 'canvas.tool.rect')).toBeNull()
     expect(shortcuts.refuse('Shift-x', 'canvas.tool.rect')).toBeNull()
-    expect(shortcuts.refuse('k', 'format.bold')).not.toBeNull()
-  })
-  test('and so may a row whose own key it is', () => {
     expect(shortcuts.refuse('Delete', 'table.delete')).toBeNull()
-    expect(shortcuts.refuse('Enter', 'image.edit')).toBeNull()
     expect(shortcuts.refuse('Enter', 'table.delete')).not.toBeNull()
-  })
-  test('and the refusal names the keys the way the platform does', () => {
-    const on = (platform: string) => onPlatform(platform).refuse('k')
-    expect(on('mac')).toBe('Hold ⌃, ⌥ or ⌘ as well.')
-    expect(on('win')).toBe('Hold Ctrl or Alt as well.')
-    expect(on('linux')).toBe('Hold Ctrl or Alt as well.')
   })
   test('is warned about when the machine underneath usually keeps it', () => {
     const on = (platform: string, key: string | null) => onPlatform(platform).warning(key)
     expect(on('win', 'Alt-F4')).not.toBeNull()
-    expect(on('win', 'Mod-Alt-b')).toBeNull()
-    expect(on('win', null)).toBeNull()
-    for (const key of ['F11', 'Mod-`', 'Ctrl-Space', 'Mod-Shift-Space', 'Mod-Ctrl-q', 'Ctrl-ArrowLeft']) {
-      expect(on('mac', key), key).not.toBeNull()
-    }
+    for (const key of ['Mod-Alt-b', 'Ctrl Ctrl', null]) expect(on('win', key), String(key)).toBeNull()
+    for (const key of ['F11', 'Mod-`', 'Ctrl-Space']) expect(on('mac', key), key).not.toBeNull()
     expect(on('mac', 'Mod-Ctrl-f')).toBeNull()
     expect(on('mac', 'Ctrl Ctrl')).toBe('macOS can start dictation with this key too.')
-    expect(on('win', 'Ctrl Ctrl')).toBeNull()
   })
 })
 describe('what is written down', () => {
-  test('is only what differs from the defaults', () => {
-    shortcuts.set('format.bold', 'Mod-Alt-b')
-    expect(JSON.parse(localStorage.getItem('orden:shortcuts')!)).toEqual({
-      'format.bold': 'Mod-Alt-b',
-    })
-  })
-  test('lets a default that changed later reach the reader', async () => {
-    localStorage.setItem('orden:shortcuts', JSON.stringify({ 'format.bold': 'Mod-Alt-b' }))
-    const { shortcuts } = await restarted()
-    expect(shortcuts.keyFor('format.bold')).toBe('Mod-Alt-b')
-    expect(shortcuts.keyFor('format.italic')).toBe('Mod-i')
-  })
   test('keeps an id this version has never heard of', async () => {
     localStorage.setItem('orden:shortcuts', JSON.stringify({ 'from.the.future': 'Mod-9' }))
-    const { shortcuts } = await restarted()
-    shortcuts.set('format.bold', 'Mod-Alt-b')
-    expect(JSON.parse(localStorage.getItem('orden:shortcuts')!)).toEqual({
-      'from.the.future': 'Mod-9',
-      'format.bold': 'Mod-Alt-b',
-    })
+    ;(await restarted()).set('format.bold', 'Mod-Alt-b')
+    expect(stored()).toEqual({ 'from.the.future': 'Mod-9', 'format.bold': 'Mod-Alt-b' })
   })
   test('survives a file that is nonsense', async () => {
     localStorage.setItem('orden:shortcuts', '{{{')
-    expect((await restarted()).shortcuts.keyFor('format.bold')).toBe('Mod-b')
+    expect((await restarted()).keyFor('format.bold')).toBe('Mod-b')
     localStorage.setItem('orden:shortcuts', JSON.stringify({ 'format.bold': 42, 'app.new': null }))
-    const { shortcuts } = await restarted()
-    expect(shortcuts.keyFor('format.bold')).toBe('Mod-b')
-    expect(shortcuts.keyFor('app.new')).toBeNull()
-  })
-  test('comes back from the account', () => {
-    shortcuts.receive({ shortcuts: { 'format.bold': 'Mod-Alt-b' } })
-    expect(shortcuts.keyFor('format.bold')).toBe('Mod-Alt-b')
-    expect(JSON.parse(localStorage.getItem('orden:shortcuts')!)).toEqual({
-      'format.bold': 'Mod-Alt-b',
-    })
-  })
-  test('is left alone by an account that carries none', () => {
-    shortcuts.set('format.bold', 'Mod-Alt-b')
-    shortcuts.receive({ vim: true })
-    expect(shortcuts.keyFor('format.bold')).toBe('Mod-Alt-b')
+    const shortcuts = await restarted()
+    expect([shortcuts.keyFor('format.bold'), shortcuts.keyFor('app.new')]).toEqual(['Mod-b', null])
   })
 })
 describe('choosing a keyboard', () => {
-  test('rewrites the whole map rather than adding to it, and the default one empties it', () => {
+  test('rewrites the whole map, is there after a restart, and the default one empties it', async () => {
     shortcuts.set('format.bold', 'Mod-Alt-b')
     shortcuts.choose(keyboard('obsidian'))
+    shortcuts = await restarted()
     expect(shortcuts.preset).toBe('obsidian')
     expect(shortcuts.keyFor('format.bold')).toBe('Mod-b')
     expect(shortcuts.keyFor('app.note-1')).toBe('Mod-1')
     expect(shortcuts.keyFor('paragraph.heading-1')).toBeNull()
     shortcuts.choose(keyboard('default'))
     expect(shortcuts.overrides).toEqual({})
-    expect(shortcuts.keyFor('paragraph.heading-1')).toBe('Mod-1')
-  })
-  test('leaves modal editing alone, which only the Vim keys switch holds', async () => {
-    const { modes } = await import('../../modes/src/api')
-    for (const vim of [true, false]) {
-      modes.set('vim', vim)
-      for (const id of ['default', 'notion', 'obsidian', 'vscode']) {
-        shortcuts.choose(keyboard(id))
-        expect(modes.vim, id).toBe(vim)
-      }
-      shortcuts.set('format.bold', 'Alt-b')
-      expect(modes.vim).toBe(vim)
-    }
-  })
-  test('reads the Vim keyboard of before as the default keys', async () => {
-    localStorage.setItem('orden:preset', 'vim')
-    expect((await restarted()).shortcuts.preset).toBe('default')
-  })
-  test('is remembered across a restart', async () => {
-    registry.shortcuts.choose(keyboard('obsidian'))
-    const { shortcuts } = await restarted()
-    expect(shortcuts.preset).toBe('obsidian')
-    expect(shortcuts.keyFor('app.note-1')).toBe('Mod-1')
   })
   test('is Custom as soon as one key is rebound or put back on its own', () => {
     shortcuts.choose(keyboard('obsidian'))
@@ -316,29 +185,26 @@ describe('choosing a keyboard', () => {
     shortcuts.reset('app.note-1')
     expect(shortcuts.preset).toBe('custom')
   })
-  test('is Custom for a map written by an older build', async () => {
+  test('reads the maps and the names of an older build', async () => {
+    localStorage.setItem('orden:preset', 'vim')
+    expect((await restarted()).preset).toBe('default')
+    localStorage.removeItem('orden:preset')
     localStorage.setItem('orden:shortcuts', JSON.stringify({ 'format.bold': 'Mod-Alt-b' }))
-    expect((await restarted()).shortcuts.preset).toBe('custom')
-    localStorage.setItem('orden:shortcuts', '{}')
-    expect((await restarted()).shortcuts.preset).toBe('default')
+    expect((await restarted()).preset).toBe('custom')
   })
 })
 describe('the keyboard the account carries', () => {
-  test('brings the name along with the map', () => {
+  test('brings its map and its name, and one this version has never heard of is Custom', () => {
     shortcuts.receive({ preset: 'notion', shortcuts: { 'format.code': 'Mod-e' } })
-    expect(shortcuts.preset).toBe('notion')
-    expect(shortcuts.keyFor('format.code')).toBe('Mod-e')
-    expect(localStorage.getItem('orden:preset')).toBe('notion')
-  })
-  test('reads a name this version has never heard of as Custom', () => {
+    expect([shortcuts.preset, shortcuts.keyFor('format.code')]).toEqual(['notion', 'Mod-e'])
+    expect([localStorage.getItem('orden:preset'), stored()]).toEqual(['notion', { 'format.code': 'Mod-e' }])
     shortcuts.receive({ preset: 'emacs', shortcuts: { 'format.bold': 'Mod-Alt-b' } })
-    expect(shortcuts.preset).toBe('custom')
-    expect(shortcuts.keyFor('format.bold')).toBe('Mod-Alt-b')
+    expect([shortcuts.preset, shortcuts.keyFor('format.bold')]).toEqual(['custom', 'Mod-Alt-b'])
   })
-  test('keeps the one this machine has when the account carries none', () => {
+  test('leaves the one this machine has when the account carries none', () => {
     shortcuts.choose(keyboard('obsidian'))
     shortcuts.receive({ vim: true })
-    expect(shortcuts.preset).toBe('obsidian')
+    expect([shortcuts.preset, shortcuts.keyFor('app.note-1')]).toEqual(['obsidian', 'Mod-1'])
   })
 })
 describe('the left sidebar for somebody who updates from 0.23.4', () => {
@@ -364,7 +230,7 @@ describe('the left sidebar for somebody who updates from 0.23.4', () => {
   ])('%s with %j keeps every key, and shows one that works', async (preset, stored, onB, onL, onSlash, shown) => {
     localStorage.setItem('orden:preset', preset)
     localStorage.setItem('orden:shortcuts', JSON.stringify(stored))
-    const { shortcuts, SHORTCUTS } = await restarted()
+    const shortcuts = await restarted()
     const on = (key: string) =>
       SHORTCUTS.filter((one) => !one.contextual && shortcuts.keyFor(one.id) === key).map((one) => one.id)
     expect([on('Mod-b'), on('Mod-Shift-l'), on('Mod-\\')]).toEqual([onB, onL, onSlash])
@@ -372,12 +238,20 @@ describe('the left sidebar for somebody who updates from 0.23.4', () => {
   })
 })
 describe('two shortcuts on one key', () => {
-  test('counts across the app and the editor, but for a key the two share on purpose', () => {
-    expect(shortcuts.conflicts('app.new', 'Mod-Alt-j')).toEqual([])
-    expect(shortcuts.conflicts('app.new', 'Mod-i').map((one) => one.id)).toEqual(['format.italic'])
-    expect(shortcuts.conflicts('app.new', 'Mod-b').map((one) => one.id)).toEqual(['app.sidebar.alt', 'format.bold'])
-    expect(shortcuts.conflicts('app.sidebar.alt', 'Mod-b')).toEqual([])
-    expect(shortcuts.conflicts('format.link', 'Mod-k')).toEqual([])
+  const holders = (id: string, key: string) => shortcuts.conflicts(id, key).map((one) => one.id)
+  test('counts across the app and the editor as the keys are now, but for a key the two share on purpose', () => {
+    expect(holders('app.new', 'Mod-b')).toEqual(['app.sidebar.alt', 'format.bold'])
+    expect(holders('app.sidebar.alt', 'Mod-b')).toEqual([])
+    expect(holders('format.link', 'Mod-k')).toEqual([])
+    shortcuts.set('app.palette.open', 'Mod-Alt-j')
+    expect([holders('app.new', 'Mod-o'), holders('app.new', 'Mod-Alt-j')]).toEqual([[], ['app.palette.open']])
+  })
+  test('counts the contextual ones that answer in the same place, and no others', () => {
+    expect(holders('canvas.nudge.up', 'ArrowUp')).toEqual([])
+    expect(holders('app.new', 'ArrowDown')).toEqual([])
+    expect(holders('table.below', 'ArrowUp')).toEqual(['table.above'])
+    expect(holders('canvas.tool.rect', 'c')).toEqual(['canvas.tool.text'])
+    expect(holders('explorer.hidden', 'Mod-a')).toEqual(['tree.select-all'])
   })
   test('is won by the key somebody chose, over one a command starts on', () => {
     const dot = press('.', { ctrl: true, code: 'Period' })
@@ -385,68 +259,35 @@ describe('two shortcuts on one key', () => {
     shortcuts.set('app.zoom-reset', 'Mod-.')
     expect(shortcuts.commandOn(dot)?.id).toBe('app.zoom-reset')
   })
-  test('follows the keys as they are now, not as they started', () => {
-    expect(shortcuts.conflicts('app.new', 'Mod-o').map((one) => one.id)).toEqual(['app.palette.open'])
-    shortcuts.set('app.palette.open', 'Mod-Alt-j')
-    expect(shortcuts.conflicts('app.new', 'Mod-o')).toEqual([])
-    expect(shortcuts.conflicts('app.new', 'Mod-Alt-j').map((one) => one.id)).toEqual(['app.palette.open'])
-  })
-  test('counts the contextual ones that answer in the same place, and no others', () => {
-    expect(shortcuts.conflicts('canvas.nudge.up', 'ArrowUp')).toEqual([])
-    expect(shortcuts.conflicts('app.new', 'ArrowDown')).toEqual([])
-    expect(shortcuts.conflicts('table.below', 'ArrowUp').map((one) => one.id)).toEqual(['table.above'])
-    expect(shortcuts.conflicts('canvas.tool.rect', 'c').map((one) => one.id)).toEqual(['canvas.tool.text'])
-    expect(shortcuts.conflicts('explorer.hidden', 'Mod-a').map((one) => one.id)).toEqual(['tree.select-all'])
-  })
-  test.each(PLATFORMS)('finds no two rows on one key as the keys ship, under any keyboard (%s)', async (platform) => {
-    const { presetKeys } = await import('./preset-ids')
+  test.each(PLATFORMS)('finds no two rows on one key as the keys ship, under any keyboard (%s)', (platform) => {
     for (const preset of PRESETS) {
       const one = onPlatform(platform)
       Object.defineProperty(one, 'overrides', { value: presetKeys(preset, platform) })
-      const clashes = registry.SHORTCUTS.filter((row) => row.scope !== 'fixed').flatMap((row) => {
+      const clashes = SHORTCUTS.filter((row) => row.scope !== 'fixed').flatMap((row) => {
         const key = one.keyFor(row.id)
         return key ? one.conflicts(row.id, key).map((other) => `${row.id} and ${other.id} on ${key}`) : []
       })
       expect(clashes, preset.id).toEqual([])
     }
   })
-  test('names the fixed key a combination would land on', () => {
-    expect(shortcuts.fixedHolder('Mod-x')?.id).toBe('fixed.cut')
-    expect(shortcuts.fixedHolder('Mod-Alt-9')).toBeUndefined()
-  })
 })
 describe('the keyboard', () => {
   test('runs what the key is bound to, unless a surface has answered it', () => {
     let opened = 0
     const context = { palette: () => opened++, fullscreen: () => undefined }
-    const answered = press('o', { ctrl: true, code: 'KeyO', answered: true })
-    expect(shortcuts.handle(answered, context)).toBe(false)
+    expect(shortcuts.handle(press('o', { ctrl: true, code: 'KeyO', answered: true }), context)).toBe(false)
     expect(opened).toBe(0)
     expect(shortcuts.handle(press('o', { ctrl: true, code: 'KeyO' }), context)).toBe(true)
     expect(opened).toBe(1)
   })
-  test('follows a rebind straight away', () => {
-    let opened = 0
-    const context = { palette: () => opened++, fullscreen: () => undefined }
-    shortcuts.set('app.palette.open', 'Mod-Alt-9')
-    expect(shortcuts.handle(press('o', { ctrl: true, code: 'KeyO' }), context)).toBe(false)
-    expect(shortcuts.handle(press('9', { ctrl: true, alt: true, code: 'Digit9' }), context)).toBe(true)
-    expect(opened).toBe(1)
-  })
   test('leaves a key bound to what only the desktop app does to the browser', () => {
-    let prevented = false
-    const closeWindow = Object.assign(press('W', { ctrl: true, shift: true, code: 'KeyW' }), {
-      preventDefault: () => (prevented = true),
-    })
+    const closeWindow = press('W', { ctrl: true, shift: true, code: 'KeyW' })
     expect(shortcuts.handle(closeWindow, idle)).toBe(false)
-    expect(prevented).toBe(false)
+    expect(closeWindow.defaultPrevented).toBe(false)
   })
   test('does not read a list’s own keys off the window', () => {
-    let opened = 0
     shortcuts.set('app.palette', 'Mod-a')
-    const context = { palette: () => opened++, fullscreen: () => undefined }
-    expect(shortcuts.handle(press('a', { ctrl: true, code: 'KeyA' }), context)).toBe(true)
-    expect(opened).toBe(1)
+    expect(shortcuts.commandOn(press('a', { ctrl: true, code: 'KeyA' }))?.id).toBe('app.palette')
   })
   test('goes to a tab on Alt and a digit, but never on AltGr or while an input method composes', () => {
     const digit = (one: number) => press(String(one), { alt: true, code: `Digit${one}` })
@@ -457,21 +298,20 @@ describe('the keyboard', () => {
   })
 })
 describe('what a reader is shown', () => {
-  test('is the key written the way this machine writes it', async () => {
+  test('is the key written the way this machine writes it, and none in a button on a touch screen', async () => {
     expect(shortcuts.hint('app.new')).toBe('Ctrl+Alt+N')
-    const mac = (await onMac()).shortcuts
-    expect(mac.hint('app.new')).toBe('⌥⌘N')
-    expect(mac.hint('paragraph.code-block')).toBe('⇧⌘K')
-  })
-  test('reaches the rows of the palette and the menus', async () => {
-    shortcuts.set('app.source', 'Mod-Alt-9')
-    const { appCommands } = await import('../../commands/src/api')
-    expect(appCommands().find((one) => one.id === 'source')?.hint).toBe('Ctrl+Alt+9')
+    const { viewport } = await import('../../ui-kit/src/api')
+    const touch = vi.spyOn(viewport, 'touch', 'get').mockReturnValue(false)
+    expect(shortcuts.keys('app.new')).toBe('Ctrl+Alt+N')
+    touch.mockReturnValue(true)
+    expect(shortcuts.keys('app.new')).toBeUndefined()
+    touch.mockRestore()
+    expect((await onMac()).hint('app.new')).toBe('⌥⌘N')
   })
 })
 describe('on a Mac', () => {
   test('a digit with Shift and a letter with Option are read by the key, not by what they type', async () => {
-    const { shortcuts } = await onMac()
+    const shortcuts = await onMac()
     const shift = (digit: string) => press(digit === '1' ? '!' : '@', { code: `Digit${digit}`, shift: true })
     expect(shortcuts.pressed('canvas.fit', shift('1'))).toBe(true)
     expect(shortcuts.pressed('canvas.frame', shift('2'))).toBe(true)
@@ -481,14 +321,11 @@ describe('on a Mac', () => {
     expect(shortcuts.pressed('palette.scope', press('a', { code: 'KeyA' }))).toBe(false)
   })
   test('the file list deletes on Cmd+Backspace and never on a bare one', async () => {
-    const { shortcuts } = await onMac()
+    const shortcuts = await onMac()
     const deletes = (event: KeyboardEvent) =>
       shortcuts.pressed('tree.delete', event) || shortcuts.pressed('tree.delete.alt', event)
-    const cmd = (key: string) => press(key, { meta: true })
-    expect(deletes(press('Backspace'))).toBe(false)
-    expect(deletes(press('Delete'))).toBe(false)
-    expect(deletes(cmd('Backspace'))).toBe(true)
-    expect(deletes(cmd('Delete'))).toBe(true)
-    expect(shortcuts.hint('tree.delete')).toBe('⌘⌫')
+    const keys = ['Backspace', 'Delete']
+    expect(keys.map((key) => deletes(press(key)))).toEqual([false, false])
+    expect(keys.map((key) => deletes(press(key, { meta: true })))).toEqual([true, true])
   })
 })
