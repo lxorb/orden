@@ -178,7 +178,7 @@ export const run = {
   colour(store: CanvasStore, colour: string | null) {
     onPicked(store, (canvas, ids) => coloured(canvas, ids, colour))
   },
-  paste(store: CanvasStore, incoming: Canvas, text: string, at: Point, bare = false) {
+  paste(store: CanvasStore, incoming: Canvas, text: string, at: Point) {
     if (incoming.nodes.length || incoming.ink.length) {
       const box = bounds([...incoming.nodes, ...incoming.ink.map(strokeBox)])
       const dx = box ? Math.round(at.x - box.x - box.width / 2) : 0
@@ -188,8 +188,7 @@ export const run = {
       return
     }
     const link = /^[a-z][a-z\d+.-]*:\/\/\S*$/i.test(text)
-    const words = bare ? { ...textCard(wordsAt(at), text), bare: true as const } : textCard(ownBox('text', at), text)
-    putCard(store, link ? linkCard(text, ownBox('link', at)) : words)
+    putCard(store, link ? linkCard(text, ownBox('link', at)) : { ...textCard(wordsAt(at), text), bare: true })
   },
   dropPaths: placing(async (store, paths: readonly string[], at: Point) => {
     const root = canvasRoot(store)

@@ -15,10 +15,10 @@ export function copyPicked(store: CanvasStore, event: ClipboardEvent, ids = stor
   event.clipboardData?.setData('text/plain', writeCanvas(subset(store.canvas, ids)))
   return true
 }
-export function pasteText(store: CanvasStore, event: ClipboardEvent, at: Point, bare = false) {
+export function pasteText(store: CanvasStore, event: ClipboardEvent, at: Point) {
   const text = event.clipboardData?.getData('text/plain').trim()
   if (!text) return
   if (pastesMarkup([...(event.clipboardData?.types ?? [])], text)) store.note.pasted = true
   event.preventDefault()
-  run.paste(store, readCanvas(text), text, at, bare)
+  run.paste(store, readCanvas(text), text, at)
 }

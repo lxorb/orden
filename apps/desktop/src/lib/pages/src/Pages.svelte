@@ -552,7 +552,7 @@
     if (!writable || !clips(store, event)) return
     const { at: hand } = pointing
     const at = hand && pageAt(pages, hand) ? hand : { x: camera.x, y: camera.y }
-    pasteText(store, event, at, true)
+    pasteText(store, event, at)
   }
   const MOVES: readonly (readonly [string, () => void])[] = [
     ['pages.zoom.in', () => store.zoomBy(NOTCH)],

@@ -471,10 +471,10 @@ describe('pasted onto a plane', () => {
     ['https://example.com is where it is', 'text'],
     ['https://example.com\nhttps://example.org', 'text'],
     ['https://example.com\n\nsee above', 'text'],
-  ])('%j is a %s card', (text, type) => {
+  ])('%j is a %s', (text, type) => {
     const { store } = opened()
     run.paste(store, blank(), text, { x: 0, y: 0 })
-    expect(store.canvas.nodes).toMatchObject([{ type, [type === 'link' ? 'url' : 'text']: text }])
+    expect(store.canvas.nodes).toMatchObject([type === 'link' ? { type, url: text } : { type, text, bare: true }])
   })
 })
 describe('a plane whose tab is switched away from and back', () => {
