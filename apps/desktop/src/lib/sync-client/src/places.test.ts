@@ -449,26 +449,36 @@ describe('an answer to a folder op', () => {
     expect(['O', 'I', 'N'].map((id) => held.confirmed().entries.get(id)?.deleted)).toEqual([false, false, false])
   })
 })
-describe('a note wanted at the name of the folder it was left in', () => {
-  test('steps out of it, and the folder that held only it goes', async () => {
+describe('a folder that stands where another folder is wanted', () => {
+  async function settledIn(note: EntryRow) {
     const disk = new MemoryDisk()
     for (const one of ['/r', '/r/Old', '/r/work']) disk.folders.add(one)
     disk.files.set('/r/Old/Ideas.md', 'i')
     const folder = row('F', 'folder', null, 'work', 'Old')
-    const note = row('N', 'note', null, 'Old', 'Old/Ideas.md')
     const space = new SpaceState(spaceRow('s', '/r', 9), [folder, note], [], 'd', {
       platform: 'linux',
       foldsCase: true,
       disk,
       join: (a: string, b: string) => `${a}/${b}`,
     } as never)
-    space.emptied.add('work')
     const how = {
       keeps: () => false,
       judged: looks(disk),
       forget: () => undefined,
     }
     await settle(space, how)
+    return { disk, folder }
+  }
+  test('is that folder, and takes the notes of its old place (lxorb/orden-issues#2764)', async () => {
+    const note = row('N', 'note', 'F', 'Ideas.md', 'Old/Ideas.md')
+    const { disk, folder } = await settledIn(note)
+    expect([folder.local_path, note.local_path]).toEqual(['work', 'work/Ideas.md'])
+    expect([...disk.files.keys()]).toEqual(['/r/work/Ideas.md'])
+    expect([...disk.folders].sort()).toEqual(['/r', '/r/work'])
+  })
+  test('lets a note wanted at the name of its old place step out of it', async () => {
+    const note = row('N', 'note', null, 'Old', 'Old/Ideas.md')
+    const { disk, folder } = await settledIn(note)
     expect([folder.local_path, note.local_path]).toEqual(['work', 'Old'])
     expect([...disk.files.keys()]).toEqual(['/r/Old'])
     expect([...disk.folders].sort()).toEqual(['/r', '/r/work'])
