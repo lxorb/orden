@@ -13,6 +13,7 @@ import {
   invoke,
   localDate,
   platform,
+  retrying,
   samePath,
   systemFacts,
   waited,
@@ -61,8 +62,7 @@ const AFTER_ENTER = 500
 const NOTICE_EVERY = 4000
 const OFFERED_FOR = 60_000
 const TMUX_HERE = 7770
-const FIRST_RETRY = 1000
-const LONGEST_RETRY = 15_000
+const RETRY_WAITS = { first: 1000, most: 15_000 }
 const MOST_RETRIES = 40
 const STEADY = 10_000
 const ENDED_BY_WINDOWS = 0xc0000000
@@ -100,11 +100,8 @@ class Session implements Fronted, Taker {
   private stillHeld = false
   private tmux = false
   private tries = 0
-  private readonly retrying = whenQuiet(
-    () => this.tryAgain(),
-    () => Math.min(LONGEST_RETRY, FIRST_RETRY * 2 ** (this.tries - 1)),
-  )
-  private readonly steady = whenQuiet(() => (this.tries = 0), STEADY)
+  private readonly retrying = retrying(() => this.tryAgain(), { waits: RETRY_WAITS })
+  private readonly steady = whenQuiet(() => this.joined(), STEADY)
   resumable = $state<string | null>(null)
   offered = $state<string | null>(null)
   private readonly offerGoes = whenQuiet(() => (this.offered = null), OFFERED_FOR)
@@ -544,7 +541,7 @@ class Session implements Fronted, Taker {
     if (this.detachable) workspace.close(this.tab.id)
   }
   end(may: Allowed | null) {
-    this.retrying.cancel()
+    this.retrying.rest()
     this.steady.cancel()
     this.waitingIdle.cancel()
     this.offerGoes.cancel()
@@ -589,7 +586,6 @@ class Session implements Fronted, Taker {
     this.fore.began()
     this.started += 1
     const id = `${this.tab.id}-${this.started}`
-    this.retrying.cancel()
     this.writer = true
     this.tmux = this.stillHeld
     this.stillHeld = false
@@ -815,8 +811,12 @@ class Session implements Fronted, Taker {
   private reconnectSoon() {
     this.tries += 1
     if (this.tries === 1) this.say(`Disconnected from ${this.tab.shown}, reconnecting`)
-    if (this.tries > MOST_RETRIES) this.tries = 0
-    else this.retrying()
+    if (this.tries > MOST_RETRIES) this.joined()
+    else this.retrying.again()
+  }
+  private joined() {
+    this.tries = 0
+    this.retrying.rest()
   }
   private tryAgain() {
     if (this.offline && this.pty === null && this.drawn) void this.start()

@@ -38,7 +38,7 @@
         body: {},
       })
       keptDays = typeof sent.keptDays === 'number' && sent.keptDays > 0 ? sent.keptDays : 0
-      unawaited(resend.from(sent.resendIn))
+      resend.from(sent.resendIn)
       field?.focus()
     })
   const prove = () =>

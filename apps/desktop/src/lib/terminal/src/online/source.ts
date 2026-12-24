@@ -2,7 +2,7 @@ import type { Term } from '@orden/online'
 import { termText } from '@orden/online/term'
 import { IMAGE_PART, type ImageKind, inputChunks, MOST_INPUT, INPUT_RATE, type ServerFrame } from '@orden/online/wire'
 import { account, ApiError, BASE } from '../../../accounts/src/api'
-import { toBase64, isDesktop, isNative, readText, waited } from '../../../platform/src/api'
+import { found, inTime, toBase64, isDesktop, isNative, readText, waited } from '../../../platform/src/api'
 import type { Said, Source } from '../source'
 import { viewport } from '../../../ui-kit/src/api'
 import { changeText } from '../../../file-writes/src/api'
@@ -15,32 +15,35 @@ import { sessionIn, wordsFor } from './own'
 import { refusalWords } from './words'
 
 const WAIT = 20_000
-const LOOK_EVERY = 100
+const LOOKS = { first: 100, most: 2_000 }
 const PASS_AT_MOST = 3_000
-const ASK_EVERY = 250
+const ASKS = { first: 250, most: 2_000 }
 type At = () => string
 async function termIdOf(at: At, until: number): Promise<string | null> {
   const { runner } = await import('../../../sync-client/src/api')
-  for (;;) {
-    const found = await runner.idAt(at())
-    const id = 'id' in found ? found.id : null
-    if (id || Date.now() >= until) return id
-    await waited(LOOK_EVERY)
+  const idNow = async () => {
+    const one = await runner.idAt(at())
+    return 'id' in one ? one.id : null
   }
+  return await found(idNow, { waits: LOOKS, within: until - Date.now() })
 }
 async function answeredFor(id: string, at: At, until: number): Promise<Term> {
   const { runner } = await import('../../../sync-client/src/api')
   const named = sessionIn(await readText(at()))
-  for (;;) {
-    const asked = Date.now()
+  let unknown: unknown
+  const once = async () => {
     try {
       return await termSession(id, named)
     } catch (error) {
-      if (!(error instanceof ApiError) || error.status !== 404 || asked >= until) throw error
-      await Promise.race([runner.passNow(), waited(PASS_AT_MOST)])
-      await waited(asked + ASK_EVERY - Date.now())
+      if (!(error instanceof ApiError) || error.status !== 404) throw error
+      unknown = error
+      await inTime(runner.passNow(), PASS_AT_MOST)
+      return null
     }
   }
+  const term = await found(once, { waits: ASKS, within: until - Date.now() })
+  if (!term) throw unknown
+  return term
 }
 async function socketName(at: At, until: number): Promise<{ name: string } | { refused: string }> {
   const other = { refused: refusalWords('other') ?? '' }

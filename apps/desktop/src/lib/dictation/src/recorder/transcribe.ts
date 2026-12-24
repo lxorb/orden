@@ -1,5 +1,5 @@
 import { api, account } from '../../../accounts/src/api'
-import { asRecord, parsed, roomDelay, waited } from '../../../platform/src/api'
+import { asRecord, found, parsed } from '../../../platform/src/api'
 import {
   headersWithoutType,
   heardUrl,
@@ -100,16 +100,15 @@ export async function heardPiece(wav: Uint8Array<ArrayBuffer>, hearing: Hearing 
   const prompt = hearing.prompt ?? ''
   const tries = hearing.tries ?? TRIES
   const signed = __AI__ && provider ? await signedIn(provider) : null
-  for (let round = 1; ; round++) {
-    try {
-      if (__AI__ && provider && signed) return await heardByProvider(provider, signed, wav, prompt)
-      const said = await api.askPiece(me ?? '', wav, prompt)
-      return { text: said.said ?? '', language: said.language }
-    } catch (error) {
-      if (round >= tries) throw error
-      await waited(roomDelay(round))
-    }
+  const once = async (): Promise<Words> => {
+    if (__AI__ && provider && signed) return await heardByProvider(provider, signed, wav, prompt)
+    const said = await api.askPiece(me ?? '', wav, prompt)
+    return { text: said.said ?? '', language: said.language }
   }
+  let refused: unknown
+  const heard = await found(() => once().catch((error: unknown) => ((refused = error), null)), { tries })
+  if (!heard) throw refused
+  return heard
 }
 export async function wordsInFile(bytes: ArrayBuffer): Promise<Words> {
   if (bytes.byteLength > MOST_DECODED) {
