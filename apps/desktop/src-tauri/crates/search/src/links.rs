@@ -582,6 +582,10 @@ fn without_maths(text: &str) -> String {
     let mut letters: Vec<char> = text.chars().collect();
     let mut at = 0;
     while let Some(&letter) = letters.get(at) {
+        if let Some(end) = wikilink_end(&letters, at) {
+            at = end;
+            continue;
+        }
         let end = if letter == '$' { maths_end(&letters, at) } else { None };
         let next = end.unwrap_or(at + 1);
         if end.is_some() {
@@ -667,6 +671,10 @@ fn closes(key: &str, line: &str) -> bool {
         "<!--" => line.contains("-->"),
         tag => line.to_ascii_lowercase().contains(&format!("</{tag}>")),
     }
+}
+fn wikilink_end(letters: &[char], at: usize) -> Option<usize> {
+    let opens = letters.get(at..)?.starts_with(&['[', '[']) && before(letters, at) != Some('\\');
+    opens.then(|| closing_brackets(letters, at + 2)).flatten().map(|end| end + 2)
 }
 fn closing_brackets(letters: &[char], from: usize) -> Option<usize> {
     let inner = letters.get(from..)?.iter().position(|one| matches!(one, '[' | ']' | '\n'))?;
