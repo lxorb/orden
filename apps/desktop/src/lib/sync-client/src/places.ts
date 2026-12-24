@@ -235,7 +235,7 @@ export class SpaceState {
     return this.leftOver().some(([, one]) => this.touches(one, path))
   }
   landing(path: string): boolean {
-    return !this.at(path) && [...this.doing.values()].some((one) => 'to' in one && this.key(one.to) === this.key(path))
+    return !this.heldAt(path) && [...this.doing.values()].some((one) => 'to' in one && this.key(one.to) === this.key(path))
   }
   changing(path: string): boolean {
     return [...this.doing].some(([, one]) => this.touches(one, path))
