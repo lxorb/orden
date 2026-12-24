@@ -21,6 +21,7 @@ export function wordless(closed: ClosedTab): ClosedTab {
   if (!closed.draft.dirty || closed.draft.path === null) return closed
   const draft: Draft = { ...closed.draft, dirty: false, doc: '' }
   delete draft.base
+  delete draft.next
   return { ...closed, draft }
 }
 export class ClosedTabs {
@@ -48,6 +49,7 @@ export class ClosedTabs {
         if (at === null || within(path, at) === null || !closed.draft.dirty) return closed
         const draft: Draft = { ...closed.draft, path: null }
         delete draft.base
+        delete draft.next
         return { ...closed, draft }
       })
       this.stack = this.stack.filter(({ draft }) => draft.path === null || outlives(op, draft.path))

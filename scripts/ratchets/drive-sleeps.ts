@@ -17,7 +17,7 @@ const PLACES = [
   '.github/workflows',
   'services/*/test/*',
 ]
-const SKIP = /^scripts\/(ratchets\/|ratchet\.ts$|hand-retry\.mjs$)/
+const SKIP = /^scripts\/(ratchets\/|ratchet\.ts$|hand-retry\.mjs$|test-clock\.ts$)/
 
 const patterns = (path: string) => RULES.find(([kind]) => kind.test(path))?.[1] ?? []
 

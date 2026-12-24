@@ -1,5 +1,5 @@
 import { canWriteAt } from '../../sharing/src/api'
-import { type Saved, unawaited, WriteRefused } from '@orden/contracts'
+import { type Saved, unawaited, type Was, WriteRefused } from '@orden/contracts'
 import { flushTableEdits } from '@orden/editor'
 import { pairOf } from '@orden/markdown/links'
 import { freePath } from '@orden/markdown/paths'
@@ -55,6 +55,7 @@ interface Writes {
   touched(path: string): void
   fileCame(path: string, kind: 'file' | 'folder', back: null, key: string): Promise<void>
   keepPaper(note: NoteDoc, path: string): Promise<void>
+  goesDown(note: NoteDoc, path: string, was: Was): Promise<void>
 }
 const saveRetryDelay = (tries: number): number => Math.min(2_000 * 2 ** Math.max(0, tries - 1), 60_000)
 export const IN_THE_AIR_AT_MOST = 10_000
@@ -321,7 +322,11 @@ export class Saving {
     if (path === null) return { kind: 'gone', why: 'its file went' }
     const fresh = note.onDisk === null
     write.to = path
-    const landed = await across.writing(note, path, downFor(note, path))
+    const down = downFor(note, path)
+    const landed = await across.writing(note, path, async (words, was) => {
+      await this.ws.goesDown(note, path, was)
+      return down(words, was)
+    })
     if (landed === null) return note.path === null ? { kind: 'gone', why: 'its file went' } : DEFERRED
     note.written(path, nameOf(path), landed.revision)
     return { kind: 'written', words: landed.words, at: path, fresh }

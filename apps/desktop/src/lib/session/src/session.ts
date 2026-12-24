@@ -28,6 +28,7 @@ export interface Draft {
   anchor?: number | undefined
   folds?: readonly FoldLines[] | undefined
   base?: string | undefined
+  next?: readonly string[] | undefined
   share?: string | undefined
   lent?: Lent | undefined
   unsent?: Unsent | undefined
@@ -128,12 +129,13 @@ export function unlent({ lent: _lent, unsent: _unsent, ...draft }: Draft): Draft
 export function readDraft(value: unknown): Draft | null {
   if (!isRecord(value) || isRetiredTab(value)) return null
   const { kind, path, name, doc, dirty, cursor, scroll, anchor, share, reading } = value
-  const { folds, page, zoom, address, space, source, apart, behind, base, shared } = value
+  const { folds, page, zoom, address, space, source, apart, behind, base, next, shared } = value
   if (typeof name !== 'string' || typeof doc !== 'string') return null
   if (path !== null && typeof path !== 'string') return null
   const lent = path === null ? lentIn(value.lent) : null
   const unsent = lent && dirty === true ? unsentIn(value.unsent) : undefined
   const shut = readFolds(folds)
+  const going = stringList(next)
   const builtin = path === null && tabKind(kind, path) === 'view' ? readViewSpec(doc)?.builtin : undefined
   const read: Draft = {
     kind: tabKind(kind, path),
@@ -146,6 +148,7 @@ export function readDraft(value: unknown): Draft | null {
     ...(isNumber(anchor) ? { anchor } : {}),
     ...(shut ? { folds: shut } : {}),
     ...(path !== null && dirty === true && typeof base === 'string' ? { base } : {}),
+    ...(path !== null && dirty === true && going?.length ? { next: going } : {}),
     ...(isString(share) ? { share } : {}),
     ...(reading === true ? { reading: true } : {}),
     ...(typeof source === 'boolean' ? { source } : {}),

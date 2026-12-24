@@ -62,6 +62,7 @@ const idle = {
   touched: () => undefined,
   fileCame: () => Promise.resolve(),
   keepPaper: () => Promise.resolve(),
+  goesDown: () => Promise.resolve(),
 }
 const SPACE = '/space'
 function space(notes: Record<string, string>, openAt?: string) {

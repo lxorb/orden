@@ -22,6 +22,7 @@ import {
   untilLoaded,
   HERE,
   type Into,
+  type Was,
 } from '@orden/contracts'
 import { type FoldLines, type NoteJump, sameFolds, type SpaceTag } from '@orden/editor'
 import { account, arriving } from '../../accounts/src/api'
@@ -157,6 +158,7 @@ import {
   loadUnwritten,
   loadWritten,
   wordless,
+  type SessionKey,
 } from '../../session/src/api'
 import {
   Bookmarks,
@@ -919,7 +921,7 @@ class Workspace {
     const slot = own ? await own.slots.takeSlot() : windowNumber()
     const key = own?.slots.sessionOf(slot) ?? STORAGE_KEY
     const kept = own ? await own.written.ownSession(key) : slot === 0 ? stored(key) : null
-    this.keepSession = own && ((session) => own.written.writeSession(key, session))
+    this.kept = own && { key, by: own.written }
     this.slot = slot
     const read = readSession(kept) ?? (slot === 0 || !own ? null : own.slots.freshWindow(stored(STORAGE_KEY)))
     const shared = this.sharedSpaces.value
@@ -994,7 +996,13 @@ class Workspace {
   get windowSlot(): number {
     return this.slot
   }
-  private keepSession: ((session: Session) => Promise<boolean>) | null = null
+  private kept: { readonly key: SessionKey; readonly by: Awaited<ReturnType<typeof loadWritten>> } | null = null
+  async goesDown(note: NoteDoc, path: string, was: Was) {
+    const { wants: kind, name, key: share, text: doc, goingDown: next } = note
+    const base = was !== 'none' && was.kind === 'text' ? was.text : undefined
+    const of = this.whose(note)
+    await this.kept?.by.goesDown(this.kept.key, { kind, name, path, share, of, dirty: true, doc, next, base })
+  }
   private arriving: Layout | null = null
   private async takeWhatWasLeft(slot: number) {
     try {
@@ -1149,6 +1157,7 @@ class Workspace {
         seenIn: draft.seenIn,
       })
       note.onDisk = back.onDisk
+      if (back.dirty) note.goingDown = draft.next ?? []
       return note
     }
   }
@@ -1334,6 +1343,7 @@ class Workspace {
       doc: tab.path === null || tab.dirty ? tab.doc : '',
       dirty: tab.dirty,
       ...(tab.dirty && tab.path !== null && tab.note.onDisk !== null ? { base: tab.note.onDisk } : {}),
+      ...(tab.dirty && tab.path !== null && tab.note.goingDown.length ? { next: tab.note.goingDown } : {}),
       cursor: tab.cursor ?? 0,
       scroll: tab.scroll ?? 0,
       anchor: tab.anchor,
@@ -1391,7 +1401,7 @@ class Workspace {
   persist() {
     this.session.cancel()
     this.putOthersAway()
-    if (this.keepSession === null) return
+    if (this.kept === null) return
     const state: Session = {
       spaces: this.spaces,
       activeSpace: this.activeSpaceId,
@@ -1406,7 +1416,7 @@ class Workspace {
       ...(this.away.length ? { away: this.away } : {}),
       sets: this.setsWritten(),
     }
-    keepsWords(this.keepSession(state))
+    keepsWords(this.kept.by.writeSession(this.kept.key, state))
     if (this.slot !== 0 || this.arriving) return
     const reads = this.tabs.filter((tab) => tab.path && !tab.dirty && holdsWords(tab.kind))
     const front = this.active

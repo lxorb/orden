@@ -9,7 +9,10 @@ const SHORT = 100_000
 const EARLIER = 'words'
 const STORE = 'drafts'
 const OWED = ''
-type Words = Pick<Draft, 'kind' | 'name' | 'path' | 'dirty' | 'space' | 'of' | 'lent' | 'doc' | 'base' | 'unsent'> & {
+type Words = Pick<
+  Draft,
+  'kind' | 'name' | 'path' | 'dirty' | 'space' | 'of' | 'lent' | 'doc' | 'base' | 'next' | 'unsent'
+> & {
   share: string
   at?: number
 }
@@ -65,7 +68,10 @@ const nextStart = (one: number, other = 0) =>
 let count = 0
 let turn: Promise<unknown> = Promise.resolve()
 let refused = false
-const textsOf = ({ doc, base, unsent }: Words): (string | undefined)[] => [doc, base, ...Object.values(unsent ?? {})]
+const textsOf = ({ doc, base, next, unsent }: Words): (string | undefined)[] => [
+  ...[doc, base, ...(next ?? [])],
+  ...Object.values(unsent ?? {}),
+]
 const partsOf = (words: Words): unknown[] => {
   const { kind, name, path, dirty, space, of, lent } = words
   return [kind, name, path, dirty, space, of, lent?.id, lent?.to, ...textsOf(words)]
@@ -90,9 +96,12 @@ function rowOf(share: string): Words | null {
   const row = landed.get(share)
   return row && (row.at ?? 0) >= (saved.get(share) ?? 0) ? row : null
 }
-function copied({ kind, name, path, dirty, space, of, lent, doc, base, unsent, share }: Words, at: number): Words {
+function copied(
+  { kind, name, path, dirty, space, of, lent, doc, base, next, unsent, share }: Words,
+  at: number,
+): Words {
   const apart = { lent: lent && { ...lent }, unsent: unsent && { ...unsent } }
-  return { kind, name, path, dirty, space, of, doc, base, share, at, ...apart }
+  return { kind, name, path, dirty, space, of, doc, base, next, share, at, ...apart }
 }
 function writeDown({ at, key, state, words, given }: Said, quiet: boolean) {
   let whole = true
@@ -116,7 +125,7 @@ function writeDown({ at, key, state, words, given }: Said, quiet: boolean) {
       }
       whole = false
     }
-    return { ...draft, doc: undefined, base: undefined, unsent: undefined, since }
+    return { ...draft, doc: undefined, base: undefined, next: undefined, unsent: undefined, since }
   }
   const kept = amend(key, () => ({ version: VERSION, ...state, at, settled }), { naming, quiet })
   return { kept, sure: kept && whole, inside }
@@ -168,6 +177,19 @@ export function writeSession(key: SessionKey, state: object): Promise<boolean> {
   said.done = settled.then((own) => (newest && said !== newest ? newest.done : own))
   return sure ? Promise.resolve(true) : said.done
 }
+export async function goesDown(key: SessionKey, words: Words): Promise<void> {
+  const { share } = words
+  if (refused || (newest && !newest.words.has(share) && !landed.has(share))) return
+  const row = { ...words, session: key, at: count + 0.5 }
+  turn = turn
+    .then(() => database.within(STORE, 'readwrite', (store) => store.put(row)))
+    .then(() => landed.set(share, row))
+    .catch((error: unknown) => {
+      refused = true
+      log('error', `session: words went to their file unrecorded - ${String(error)}`)
+    })
+  await turn
+}
 type Named = Words | (Omit<Words, 'doc'> & { doc?: undefined })
 const lastWords = (storeIsLater: boolean, said: Named | undefined, row: Words | null | undefined) =>
   storeIsLater || said?.doc === undefined ? row : said
@@ -180,12 +202,14 @@ function named(key: string) {
     drafts.push(value as unknown as Named)
     return value
   })
-  const filled = (rows: ReadonlyMap<string, Words | null>, later: boolean) => {
+  const filled = (rows: ReadonlyMap<string, Words | null>, storeIsLater: boolean) => {
     for (const one of drafts) {
-      const words = lastWords(later, one, rows.get(one.share))
-      if (!words) Object.assign(one, { doc: '', dirty: false, base: undefined, unsent: undefined, share: undefined })
-      else if (later) Object.assign(one, words)
-      else Object.assign(one, { doc: words.doc, base: words.base, unsent: words.unsent })
+      const row = rows.get(one.share)
+      const later = storeIsLater || (row?.at ?? 0) > done.at
+      const words = lastWords(later, one, row)
+      const { doc = '', base, next, unsent } = words ?? {}
+      if (later && words) Object.assign(one, words)
+      else Object.assign(one, { doc, base, next, unsent }, words ? {} : { dirty: false, share: undefined })
     }
     return session
   }

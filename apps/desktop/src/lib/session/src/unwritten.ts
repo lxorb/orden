@@ -1,5 +1,4 @@
-import { fold } from '@orden/rooms/fold'
-import { bothRewrote, mergedOn } from '@orden/sync-core'
+import { bothRewrote, distance, mergedOn } from '@orden/sync-core'
 import { unixLines } from '../../documents/src/api'
 import type { Absent } from '../../platform/src/api'
 import type { Draft } from './session'
@@ -20,7 +19,7 @@ export interface Back {
 }
 export async function cameBack(draft: Draft & { path: string }, asks: Asks): Promise<Back> {
   const words = unixLines(draft.doc)
-  const base = draft.base === undefined ? null : unixLines(draft.base)
+  const own = ownTexts(draft)
   const onFile = (dirty: boolean, onDisk: string | null, text = words): Back => ({
     path: draft.path,
     text,
@@ -36,13 +35,15 @@ export async function cameBack(draft: Draft & { path: string }, asks: Asks): Pro
     home: asks.spaceOf(draft.path),
   })
   const read = await asks.read(draft.path)
-  if (read === null) return base !== null && (await asks.gone(draft.path)) ? asDraft() : onFile(true, base)
+  if (read === null)
+    return draft.base !== undefined && (await asks.gone(draft.path)) ? asDraft() : onFile(true, draft.base ?? null)
   const disk = unixLines(read)
   if (disk === words) return onFile(false, disk)
-  if (disk === base) {
+  if (own.includes(disk)) {
     await asks.versionKept(draft.path, read)
-    return onFile(true, base)
+    return onFile(true, disk)
   }
+  const base = wentOnFrom(own, disk)
   const merged = base === null ? null : await bothIn(draft.kind, base, words, disk)
   if (merged !== null) return onFile(merged !== disk, disk, merged)
   if (!asks.shown) return (await asks.versionKept(draft.path, words)) ? onFile(false, disk, disk) : asDraft()
@@ -55,22 +56,13 @@ async function bothIn(kind: Draft['kind'], base: string, words: string, disk: st
   if (kind === 'note') return mergedOver(base, words, disk)
   return (await import('@orden/markdown/canvas-merge')).mergeCanvasFiles(base, words, disk, mergedOn)
 }
-const AROUND = 40
-export function mergedOver(base: string, words: string, disk: string): string | null {
-  const typed = fold(base, words)
-  if (typed?.insert) {
-    const left = base.slice(Math.max(0, typed.from - AROUND), typed.from)
-    const right = base.slice(typed.to, typed.to + AROUND)
-    if (
-      disk.includes(left + typed.insert + right) ||
-      (left.length === AROUND && disk.includes(left + typed.insert)) ||
-      (right.length === AROUND && disk.includes(typed.insert + right))
-    )
-      return disk
-  }
-  return bothRewrote(base, words, disk) ? null : mergedOn(base, words, disk)
+const ownTexts = ({ base, next }: Draft): string[] => [...(next ?? []), base ?? []].flat().map(unixLines)
+const wentOnFrom = (own: readonly string[], text: string): string | null =>
+  [...own].sort((one, other) => distance(one, text) - distance(other, text))[0] ?? null
+export function mergedOver(base: string, words: string, holds: string): string | null {
+  return bothRewrote(base, words, holds) ? null : mergedOn(base, words, holds)
 }
 export function wordsOnto(draft: Draft, kind: Draft['kind'], holds: string): string | null {
-  if (draft.base === undefined || draft.kind !== 'note' || kind !== 'note') return null
-  return mergedOver(unixLines(draft.base), unixLines(draft.doc), holds)
+  const from = draft.kind === 'note' && kind === 'note' ? wentOnFrom(ownTexts(draft), holds) : null
+  return from === null ? null : mergedOver(from, unixLines(draft.doc), holds)
 }

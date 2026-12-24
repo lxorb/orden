@@ -66,7 +66,6 @@ const holdingBack = (note: NoteDoc) => note.live.holdingBack
 export class Across {
   private hearing: Promise<unknown> = Promise.resolve()
   private listing = false
-  private readonly sent = new WeakMap<NoteDoc, Set<{ words: string; over: string | null; landed: boolean }>>()
   private readonly listAgain = whenQuiet(() => {
     this.listing = true
     void this.desk.loadTree().finally(() => (this.listing = false))
@@ -192,7 +191,7 @@ export class Across {
       if (gone) return { gone }
       throw new Error(`${path} is out of reach`)
     }
-    const mine = seen.disk !== null && this.isSent(note, seen.disk)
+    const mine = seen.disk !== null && note.goingDown.includes(seen.disk)
     const by = this.desk.joined(note)
     if (by && 'hands' in by && !alone) return by
     const joined = by && 'landing' in by ? by : null
@@ -215,31 +214,22 @@ export class Across {
     }
     if (this.elsewhere(note, path)) return null
     if (!mine || seen.disk !== words) {
-      await turn.write(() => this.send(note, words, seen.disk, () => write(words, wasOf(seen.read))))
+      await turn.write(() => this.send(note, words, () => write(words, wasOf(seen.read))))
     }
     if (this.elsewhere(note, path)) return null
-    const sent = this.sent.get(note)
-    for (const one of sent ?? []) if (one.landed) sent?.delete(one)
-    note.onDisk = words
+    note.wentDown(words)
     saidElsewhere(path, words, this.windows)
     return { words, revision }
   }
-  private async send(note: NoteDoc, words: string, over: string | null, write: () => Promise<unknown>) {
-    const sent = this.sent.get(note) ?? new Set()
-    const one = { words, over, landed: false }
-    this.sent.set(note, sent.add(one))
+  private async send(note: NoteDoc, words: string, write: () => Promise<unknown>) {
+    note.goingDown = [...note.goingDown, words]
     await write().catch((error: unknown) => {
-      sent.delete(one)
+      note.goingDown = note.goingDown.filter((one) => one !== words)
       throw error
     })
-    one.landed = true
-  }
-  private isSent(note: NoteDoc, disk: string): boolean {
-    return [...(this.sent.get(note) ?? [])].some((one) => one.words === disk && one.over === note.onDisk)
   }
   private sentBefore(note: NoteDoc, disk: string): boolean {
-    if (!this.isSent(note, disk)) return false
-    note.onDisk = disk
+    if (!note.wentDown(disk)) return false
     if (note.text !== disk) note.unlanded()
     return true
   }
@@ -311,7 +301,7 @@ export class Across {
     const by = this.desk.joined(note)
     if (by && 'hands' in by && note.text !== note.onDisk) return
     const joined = by && 'landing' in by ? by : null
-    if (!joined && !note.dirty && (note.onDisk === null || !asText(note)) && !this.isSent(note, disk)) {
+    if (!joined && !note.dirty && (note.onDisk === null || !asText(note)) && !note.goingDown.includes(disk)) {
       note.readFromDisk(disk)
       return
     }

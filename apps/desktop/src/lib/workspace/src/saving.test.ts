@@ -111,6 +111,7 @@ function open(path: string | null, { text = '# a', kind = 'note' }: Starting = {
     born: () => undefined,
     touched: () => undefined,
     keepPaper: () => Promise.resolve(),
+    goesDown: () => Promise.resolve(),
     fileCame: async (path: string, _kind: 'file' | 'folder', _back: null, key: string) => void came.push({ path, key }),
   }
   const saving = new Saving(ws)

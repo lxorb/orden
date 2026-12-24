@@ -13,7 +13,7 @@ import {
 } from '../../platform/src/api'
 import { leftLately, ownSlot, slotLock, slotOf, UNLOCKED } from './slot'
 import { keysLeft, leftSession, sharesHeld } from './written'
-import { mergedOver } from './unwritten'
+import { wordsOnto } from './unwritten'
 
 function parted(value: unknown, found: Draft[]): unknown {
   if (Array.isArray(value)) return value.map((one) => parted(one, found))
@@ -116,6 +116,7 @@ export async function asDrafts(
     else if (!saidBeside(draft, at, drafts) && !saidThere(draft, await says(draft.path))) {
       const made: Draft = { ...draft, path: null, dirty: true, space: spaceOf(draft.path) ?? draft.space, share }
       delete made.base
+      delete made.next
       out.push(made)
     }
   }
@@ -134,7 +135,5 @@ function saidThere(draft: Draft, read: string | null): boolean {
   if (read === null) return false
   const disk = unixLines(read)
   const words = unixLines(draft.doc)
-  if (disk === words) return true
-  if (draft.base === undefined || draft.kind !== 'note') return false
-  return mergedOver(unixLines(draft.base), words, disk) === disk
+  return disk === words || wordsOnto(draft, 'note', disk) === disk
 }

@@ -102,6 +102,14 @@ export class NoteDoc {
     this.knownOnDisk = to === null ? null : unixLines(to)
   }
   private knownOnDisk: string | null = null
+  goingDown: readonly string[] = []
+  wentDown(text: string): boolean {
+    const at = this.goingDown.indexOf(text)
+    if (at < 0) return false
+    this.goingDown = this.goingDown.filter((one, place) => one !== text && (place > at || text === this.onDisk))
+    this.onDisk = text
+    return true
+  }
   readonly waits: Waits | null
   readonly wants: TabKind
   constructor(

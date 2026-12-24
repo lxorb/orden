@@ -1,0 +1,67 @@
+import 'fake-indexeddb/auto'
+import { expect, test, vi } from 'vitest'
+import { memoryStorage } from '../../../../test/storage'
+import { type Draft, loadSlots, loadUnwritten, loadWritten } from '../src/api'
+
+vi.stubGlobal('localStorage', memoryStorage())
+const { goesDown, keysLeft, leftSession, writeSession } = await loadWritten()
+const { cameBack } = await loadUnwritten()
+const { sessionOf } = await loadSlots()
+const STEPS = ['type', 'record', 'save'] as const
+const line = '- a line that is long enough\n'
+const texts = ['', ' x', ' x y', ' x', ' x z z', ' x z'].map((typed) => `- buy milk${typed}\n${line}`)
+const runs = (long: number): (typeof STEPS)[number][][] =>
+  long ? [[], ...runs(long - 1).flatMap((run) => STEPS.map((step) => [...run, step]))] : [[]]
+
+test('a stop between any two steps of typing, recording and saving leaves the last words that stood', async () => {
+  const stops = runs(6).filter((run) => run.filter((step) => step === 'type').length < texts.length)
+  for (const [at, run] of stops.entries()) {
+    const [key, share] = [sessionOf(at + 1), `note-${at}`] as const
+    const now = { typed: 0, stood: 0, file: 0, known: 0, going: 0, step: 0 }
+    const text = (which: number) => texts[which] ?? ''
+    const draft = (): Draft & { share: string } => ({
+      ...{ kind: 'note', path: '/a.md', name: 'a.md', cursor: 0, scroll: 0, share },
+      ...(now.typed === now.known && now.step < 2
+        ? { doc: '', dirty: false }
+        : { doc: text(now.typed), dirty: true, base: text(now.known), next: now.step < 2 ? [] : [text(now.going)] }),
+    })
+    const saves = [
+      () => ((now.going = now.typed), (now.step = 1)),
+      () => ((now.step = 2), goesDown(key, draft())),
+      () => ((now.file = now.going), (now.step = 3)),
+      () => ((now.known = now.going), (now.step = 0)),
+    ]
+    let [older, newer] = ['', '']
+    const steps = {
+      type: () => (now.typed += 1),
+      record: async () => {
+        await writeSession(key, { tabs: [draft()] })
+        await keysLeft(0)
+        now.stood = now.typed
+        ;[older, newer] = [newer, localStorage.getItem(key) ?? '']
+      },
+      save: () => saves[now.step]?.(),
+    }
+    await steps.record()
+    for (const step of run) await steps[step]()
+    for (const session of [older, newer].filter(Boolean)) {
+      localStorage.setItem(key, session)
+      const { tabs } = (await leftSession(key)).session as { tabs: (Draft & { path: string })[] }
+      const back = await Promise.all(
+        tabs.map((left) =>
+          cameBack(left, {
+            shown: true,
+            read: () => Promise.resolve(text(now.file)),
+            versionKept: () => Promise.resolve(true),
+            spaceOf: () => null,
+            gone: () => Promise.resolve(null),
+          }).then(({ text: words }) => (left.dirty ? words : text(now.file))),
+        ),
+      )
+      const least = Math.max(now.stood, now.file)
+      expect(texts.slice(least, now.typed + 1), run.join(' ')).toContain(back[0])
+    }
+    await (await leftSession(key)).taken()
+    localStorage.removeItem(key)
+  }
+})
