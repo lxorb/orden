@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import Copy from 'lucide/dist/esm/icons/copy.mjs'
   import ExternalLink from 'lucide/dist/esm/icons/external-link.mjs'
   import Globe from 'lucide/dist/esm/icons/globe.mjs'
@@ -22,6 +23,10 @@
     return { x, y, scale, width: Math.round(width), height: Math.round(height) }
   }
   const ids = $derived(syncedIds(path))
+  const note = $derived(ids?.note)
+  $effect(() => {
+    if (note) untrack(() => ids && void publishing.lookAgain(ids))
+  })
   const kept = $derived(protection.covering(path).length > 0)
   const { published, working, error } = $derived(publishing.of(ids?.note))
   const still = $derived(working || !ids || !canShareItem(path))
