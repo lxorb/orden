@@ -14,6 +14,7 @@ use orden_base::Held as _;
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::ipc::{Channel, InvokeResponseBody};
@@ -21,6 +22,7 @@ use tauri::{AppHandle, Manager, Webview};
 
 use session::{Fresh, Out, Place, Session};
 
+const TOLD_WITHIN: Duration = Duration::from_secs(1);
 #[derive(Default)]
 struct Terminals {
     sessions: Mutex<HashMap<String, Held>>,
@@ -113,6 +115,10 @@ pub fn end_all(app: &AppHandle) {
     };
     for held in &ending {
         release(held, false);
+    }
+    let until = Instant::now() + TOLD_WITHIN;
+    for held in &ending {
+        held.session.told_by(until);
     }
 }
 fn place(webview: &Webview) -> Result<Place, String> {

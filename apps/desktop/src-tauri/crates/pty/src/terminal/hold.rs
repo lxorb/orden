@@ -251,7 +251,7 @@ struct Holder {
     state: Mutex<State>,
     changed: Condvar,
     master: Mutex<Option<Box<dyn MasterPty + Send>>>,
-    input: Mutex<Box<dyn Write + Send>>,
+    input: mpsc::Sender<Vec<u8>>,
     killer: Mutex<Box<dyn ChildKiller + Send + Sync>>,
     shell: Option<u32>,
     token: String,
@@ -280,10 +280,6 @@ impl Holder {
         if let Some(master) = self.master.held().as_deref() {
             let _ = master.resize(size(cols, rows));
         }
-    }
-    fn write(&self, bytes: &[u8]) {
-        let mut input = self.input.held();
-        let _ = input.write_all(bytes).and_then(|()| input.flush());
     }
 }
 fn size(cols: u16, rows: u16) -> PtySize {
@@ -411,18 +407,24 @@ fn open(spec: &Spec) -> Result<Opened, String> {
         .map_err(|error| format!("could not start {}: {error}", spec.program.display()))?;
     drop(pair.slave);
     let reader = pair.master.try_clone_reader().map_err(|error| error.to_string())?;
-    let input = pair.master.take_writer().map_err(|error| error.to_string())?;
+    let mut writer = pair.master.take_writer().map_err(|error| error.to_string())?;
     let listener = TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)))
         .map_err(|error| error.to_string())?;
     let port = listener.local_addr().map_err(|error| error.to_string())?.port();
     let shell = child.process_id();
+    let (input, typed) = mpsc::channel::<Vec<u8>>();
+    orden_base::lane::aside(move || {
+        for bytes in typed {
+            let _ = writer.write_all(&bytes).and_then(|()| writer.flush());
+        }
+    });
     let holder = Arc::new(Holder {
         state: Mutex::new(State { size: (spec.cols, spec.rows), ..State::default() }),
         changed: Condvar::new(),
         killer: Mutex::new(child.clone_killer()),
         shell,
         master: Mutex::new(Some(pair.master)),
-        input: Mutex::new(input),
+        input,
         token: spec.token.clone(),
         farewell: spec.farewell.clone(),
         file: spec.file.clone(),
@@ -494,7 +496,7 @@ fn end(holder: &Arc<Holder>) {
     orden_base::lane::aside(move || {
         let until = Instant::now() + PARTING;
         while !holder.farewell.is_empty() && Instant::now() < until {
-            holder.write(&holder.farewell);
+            let _ = holder.input.send(holder.farewell.clone());
             let again = Instant::now() + SAID_AGAIN;
             let mut state = holder.lock();
             while state.exit.is_none() && Instant::now() < again {
@@ -557,7 +559,7 @@ fn attached(holder: &Arc<Holder>, mut stream: TcpStream) {
                     state.writing(id) && state.exit.is_none() && state.ending.is_none()
                 };
                 if writes {
-                    holder.write(&bytes);
+                    let _ = holder.input.send(bytes);
                 }
             }
             Ok((wire::SIZE, body)) => {
