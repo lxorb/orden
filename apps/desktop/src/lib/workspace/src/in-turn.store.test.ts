@@ -416,10 +416,12 @@ describe('a disk that answers after 40 seconds', () => {
       gone: () => say('gone'),
       written: () => undefined,
     })
-    slow('rename_note', 'trash_item')
+    const was = await synced.look(`${ROOT}/Old/c.md`)
+    slow('rename_note', 'delete_note', 'remove_empty_folder')
     await after(41_000, () => synced.move(PATH, `${ROOT}/z.md`, 'file'))
-    await after(41_000, () => synced.remove(`${ROOT}/Old`, 'folder'))
-    expect(told).toEqual(['moved', 'gone'])
+    await after(41_000, () => synced.remove(`${ROOT}/Old/c.md`, was))
+    await after(41_000, () => synced.rmdir(`${ROOT}/Old`))
+    expect(told).toEqual(['moved', 'gone', 'gone'])
     const { renaming } = await writingDown()
     expect(await after(41_000, () => renaming(`${ROOT}/z.md`, PATH))).not.toBeInstanceOf(Error)
     expect(disk.files.has(PATH)).toBe(true)
