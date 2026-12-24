@@ -1,3 +1,5 @@
+import { wholeValues } from './values'
+
 export interface TextEdit {
   from: number
   to: number
@@ -26,7 +28,8 @@ export function oneEdit(held: string, mine: string): TextEdit | null {
   if (front > 0 && leadsPair(held, front - 1)) front--
   let back = sharedEnd(held, mine, front)
   if (back > 0 && leadsPair(held, held.length - back - 1)) back--
-  return { from: front, to: held.length - back, insert: mine.slice(front, mine.length - back) }
+  const edit = { from: front, to: held.length - back, insert: mine.slice(front, mine.length - back) }
+  return wholeValues(held, [edit])[0] ?? null
 }
 export function appliedEdits(before: string, edits: readonly TextEdit[]): string {
   let text = ''
