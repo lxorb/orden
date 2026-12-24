@@ -86,6 +86,8 @@ export function exportCommands(): Row[] {
   const nothing = offered.length === 0
   const rows: Row[] = (nothing ? offeredBy('note') : offered).map((id) => ({
     id: `export-${id}`,
+    touches: 'note-and-space',
+    agents: 'notes.read',
     label: labelOf(id),
     hint: shortcuts.hint(`export.${id}`),
     disabled: nothing || frontShut(),
@@ -94,6 +96,8 @@ export function exportCommands(): Row[] {
   if (!choices.pandoc || (kind !== 'note' && !nothing)) return rows
   const pandoc = PANDOC_FORMATS.map((format) => ({
     id: `export-${format.id}`,
+    touches: 'note-and-space' as const,
+    agents: 'notes.read' as const,
     label: `Export as ${format.label}`,
     disabled: nothing || frontShut(),
     run: exporting(format.id, (open) => (kindOf(open) === 'note' ? pandocOut(format.id) : null)),
@@ -105,6 +109,8 @@ export function exportPicker(): Row[] {
   return [
     {
       id: 'export',
+      touches: 'nothing',
+      agents: 'reader',
       label: 'Export…',
       also: [...formats.map((one) => one.label), ...[...EXPORT_FORMATS, ...PANDOC_FORMATS].map((one) => one.label)],
       disabled: formats.every((one) => one.disabled === true),

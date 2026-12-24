@@ -1,6 +1,6 @@
-import { commandRowsLoaded, type DialogAnswer } from '@orden/contracts'
+import { type AgentsMay, commandRowsLoaded, type DialogAnswer } from '@orden/contracts'
 import { appCommands, type Command } from '../../commands/src/api'
-import { isExport, keptFromAgents, touchedBy } from '../../automation/src/api'
+import { keptFromAgents } from '../../automation/src/api'
 import { protection } from '../../protect/src/api'
 import { views } from '../../panes/src/api'
 import { nothingLockedWaits } from './deleted'
@@ -21,101 +21,7 @@ import {
 } from '../../agent-verbs/src/api'
 import { agentReach, placeFor, readable, Refused } from '../../reader-verbs/src/api'
 
-const SETTINGS = new Set([
-  'window-frame',
-  'custom-css',
-  'snippets',
-  'source',
-  'punctuation',
-  'numbers',
-  'line-numbers',
-  'rtl',
-  'equation-numbers',
-  'wider',
-  'narrower',
-  'looser',
-  'tighter',
-  'zoom-in',
-  'zoom-out',
-  'zoom-reset',
-])
-const WINDOW = new Set(['new-window', 'close-window', 'update', 'logs', 'themes-folder'])
-const MAKES_NOTE = new Set([
-  'new-canvas',
-  'new-database',
-  'new-from-template',
-  'new-pages',
-  'new-unique',
-  'new-web-note',
-])
-const MOVES_VIEW = new Set([
-  ...MAKES_NOTE,
-  'agents-panel',
-  'always-on-top',
-  'ask-panel',
-  'back',
-  'close',
-  'close-all',
-  'close-pane',
-  'close-right',
-  'delete-layout',
-  'deselect-all',
-  'deselect-tab',
-  'duplicate-tab',
-  'files',
-  'focus-pane',
-  'fold-list',
-  'footnotes-panel',
-  'forward',
-  'full-window',
-  'fullscreen',
-  'graph',
-  'history',
-  'hold-panel',
-  'links-panel',
-  'move-tab-pane',
-  'new',
-  'new-website',
-  'outline-panel',
-  'pin',
-  'print',
-  'quick-question',
-  'random-note',
-  'reading',
-  'region-next',
-  'region-previous',
-  'reopen',
-  'reveal',
-  'right-sidebar',
-  'save-layout',
-  'scratchpad',
-  'search-space',
-  'settings',
-  'shortcuts',
-  'sidebar',
-  'space',
-  'space-next',
-  'space-previous',
-  'spaces',
-  'split-down',
-  'split-right',
-  'stack-tabs',
-  'tab-overview',
-  'themes',
-  'web-back',
-  'web-find',
-  'web-forward',
-  'web-history',
-  'web-reload',
-  'web-stop',
-])
-function movesTheView(id: string): boolean {
-  return MOVES_VIEW.has(id) || /^(view|space|layout)[.:]/.test(id)
-}
-function categoryOf(id: string): Category | null {
-  if (id === 'share' || id === 'share-note') return 'publishing'
-  return SETTINGS.has(id) || /^(theme|scheme|accent):/.test(id) ? 'settings' : null
-}
+const CATEGORY: Partial<Record<AgentsMay, Category>> = { settings: 'settings', sharing: 'publishing' }
 export async function runCommand(call: Call) {
   placeFor(call, null)
   const id = need(call, 'id')
@@ -131,28 +37,27 @@ export async function runCommand(call: Call) {
   if (id.startsWith('protect.')) {
     throw new Refused('by_hand', `${id} is the reader's to press, whatever the agent may do`)
   }
-  if (found.ownWindow === true || found.byHand === true || WINDOW.has(id)) {
+  const { agents } = found
+  const exports = agents === 'notes.read'
+  if (found.ownWindow === true || found.byHand === true || agents === 'reader') {
     readersOwn(call, `${id} is the reader's to press`)
   }
-  if (movesTheView(id)) {
-    readersView(call, `${id}${MAKES_NOTE.has(id) ? ' (workspace_tabs new makes one behind)' : ''}`)
-  }
+  if (agents === 'view') readersView(call, id)
+  if (agents === 'new-note') readersView(call, `${id} (workspace_tabs new makes one behind)`)
   const path = maybe(call, 'path')
-  if (path === null && isExport(id)) readersOwn(call, `${id} opens a file dialog unless given a path`)
-  const touched = touchedBy(id)
-  const category = categoryOf(id)
-  const scope = touched?.scope ?? (category ? 'workspace' : null)
-  if (scope) needScope(call, scope, id)
-  else if (!movesTheView(id)) readersOwn(call, `${id} is the reader's to press`)
-  if (path !== null && !isExport(id)) throw new Refused('bad_arguments', `${id} opens no file dialog to take a path`)
-  if (touched?.everywhere) await everySpaceInReach(call, id)
+  if (path === null && exports) readersOwn(call, `${id} opens a file dialog unless given a path`)
+  const category = CATEGORY[agents] ?? null
+  if (category) needScope(call, 'workspace', id)
+  if (agents === 'notes.read' || agents === 'notes.write' || agents === 'tree') needScope(call, agents, id)
+  if (path !== null && !exports) throw new Refused('bad_arguments', `${id} opens no file dialog to take a path`)
+  if (found.touches === 'everywhere') await everySpaceInReach(call, id)
   if (found.disabled === true) throw new Refused('failed', `${id} cannot run just now`)
-  await keptOut(call, id)
+  await keptOut(call, found)
   const ofApp = category === 'settings' && id !== 'source'
   const on = ofApp ? call : { ...call, args: { ...call.args, tab: workspace.active?.id } }
   await permitted(on, category, found.label)
   sameFront(front, id)
-  await keptOut(call, id)
+  await keptOut(call, found)
   inTime(call, `${id} ran`)
   if (path === null) {
     found.run(undefined, agentReach(call))
@@ -169,12 +74,11 @@ function sameFront(was: readonly unknown[], id: string): void {
     throw new Refused('failed', `${id} did not run: what is in front changed while it waited`)
   }
 }
-async function keptOut(call: Call, id: string): Promise<void> {
-  const kept = keptFromAgents(id, protection, workspace)
+async function keptOut(call: Call, found: Command): Promise<void> {
+  const kept = keptFromAgents(found, protection, workspace)
   if (kept) throw new Refused('protected', kept)
   const note = workspace.active?.path
-  const touched = touchedBy(id)
-  if (note && touched && touched.scope !== 'tree') await readable(call, note, 'The note in front')
+  if (note && found.agents.startsWith('notes.')) await readable(call, note, 'The note in front')
 }
 async function everySpaceInReach(call: Call, id: string): Promise<void> {
   const agent = call.caller.agent

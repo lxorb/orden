@@ -30,9 +30,9 @@ import { randomChoices } from './random-note'
 import { showFeedback } from '../../surfaces/src/api'
 import { commandRows, commandRowsLoaded, runCommand, settingsWindow, pressLoaded } from '@orden/contracts'
 import { formerNames } from '../../new-here/src/api'
-import type { DialogAnswer, Reach } from '@orden/contracts'
+import type { AgentsMay, DialogAnswer, Reach, Reaches, Touches } from '@orden/contracts'
 
-export interface Command extends MenuAction {
+export interface Command extends MenuAction, Reaches {
   id: string
   run: (answer?: DialogAnswer, reach?: Reach) => unknown
   also?: readonly string[]
@@ -40,6 +40,18 @@ export interface Command extends MenuAction {
   ownWindow?: boolean
 }
 type More = Partial<Command>
+const says = (touches: Touches, agents: AgentsMay): Reaches => ({ touches, agents })
+const READER = says('nothing', 'reader')
+const READER_NOTE = says('note', 'reader')
+const VIEW = says('nothing', 'view')
+const NEW_NOTE = says('nothing', 'new-note')
+const SETTINGS = says('nothing', 'settings')
+const SHARING = says('nothing', 'sharing')
+const WORDS = says('note', 'notes.write')
+const PLACE = says('note', 'tree')
+const WEBSITES = says('space', 'tree')
+const UNDO = says('everywhere', 'tree')
+const EXPORT = says('note-and-space', 'notes.read')
 const AI_BLOCK = { id: 'ai-block', label: 'AI block', key: null, run: insertAiBlock, on: 'text' } as const
 const KEYLESS = [...keylessCommands, ...(__AI__ ? [AI_BLOCK] : [])]
 const ENTRIES = new Map([...KEYLESS.map((spec) => [spec.id, fromEditor(spec)] as const), ...BY_ID])
@@ -54,6 +66,7 @@ export function rowOf(id: string, context: AppContext, more: More = {}): Command
   if (!entry) throw new Error(`no command ${id}`)
   return {
     id,
+    ...(id.startsWith('view.') ? VIEW : WORDS),
     label: entry.label(),
     hint: shortcuts.hint(id),
     command: id,
@@ -63,33 +76,43 @@ export function rowOf(id: string, context: AppContext, more: More = {}): Command
     ...more,
   }
 }
-const act = (id: string, label: string, run: Command['run'], more: More = {}): Command => ({ id, label, run, ...more })
-const tells = (id: string, label: string, command: string, more?: More) =>
-  act(id, label, () => void runCommand(command), more)
-const keyed = (id: string, key: string, more: More = {}, view?: EditorView) =>
-  rowOf(key, inFront(view), { id, ...more })
-const apps = (...ids: string[]) => ids.map((id) => keyed(id, `app.${id}`))
-function toggled(id: string, key: string, on: string, view?: EditorView, off?: string): Command {
-  const { checked, ...row } = keyed(id, key, {}, view)
+const act = (reaches: Reaches, id: string, label: string, run: Command['run'], more: More = {}): Command => ({
+  ...reaches,
+  id,
+  label,
+  run,
+  ...more,
+})
+const tells = (reaches: Reaches, id: string, label: string, command: string, more?: More) =>
+  act(reaches, id, label, () => void runCommand(command), more)
+const keyed = (reaches: Reaches, id: string, key: string, more: More = {}, view?: EditorView) =>
+  rowOf(key, inFront(view), { ...reaches, id, ...more })
+const apps = (reaches: Reaches, ...ids: string[]) => ids.map((id) => keyed(reaches, id, `app.${id}`))
+function toggled(reaches: Reaches, id: string, key: string, on: string, view?: EditorView, off?: string): Command {
+  const { checked, ...row } = keyed(reaches, id, key, {}, view)
   return { ...row, label: checked ? on : (off ?? row.label) }
 }
-export const sourceRow = (view?: EditorView) => toggled('source', 'app.source', 'Leave source mode', view)
+export const sourceRow = (view?: EditorView) => toggled(SETTINGS, 'source', 'app.source', 'Leave source mode', view)
 export const plain = {
   history: () =>
-    act('history', 'Version history', () => (settingsWindow().historyOpen = true), {
+    act(VIEW, 'history', 'Version history', () => (settingsWindow().historyOpen = true), {
       disabled: !workspace.active?.path || protection.locked(workspace.active.path),
     }),
-  onTop: () => act('always-on-top', 'Always on top', () => modes.toggle('alwaysOnTop'), { checked: modes.alwaysOnTop }),
-  update: () => act('update', 'Check for updates', () => void updates.check(), { disabled: !isDesktop }),
-  news: () => act('whats-new', "What's new", () => void updates.showNews(), { also: ['changelog', 'release notes'] }),
-  report: () => act('report-issue', 'Report an issue', () => void openExternal(ISSUES_URL)),
-  source: () => act('source-code', 'Source code', () => void openExternal(SOURCE_URL)),
+  onTop: () =>
+    act(VIEW, 'always-on-top', 'Always on top', () => modes.toggle('alwaysOnTop'), { checked: modes.alwaysOnTop }),
+  update: () => act(READER, 'update', 'Check for updates', () => void updates.check(), { disabled: !isDesktop }),
+  news: () =>
+    act(READER, 'whats-new', "What's new", () => void updates.showNews(), { also: ['changelog', 'release notes'] }),
+  report: () => act(READER, 'report-issue', 'Report an issue', () => void openExternal(ISSUES_URL)),
+  source: () => act(READER, 'source-code', 'Source code', () => void openExternal(SOURCE_URL)),
 }
 export function accountCommands(): Command[] {
   if (account.unreached) return []
-  if (!account.user) return [act('signin', 'Sign in', () => (account.form.open = true))]
+  if (!account.user) return [act(READER, 'signin', 'Sign in', () => (account.form.open = true))]
   const { email } = account.user
-  return [act('signout', email ? `Sign out ${email}` : 'Sign out', () => void account.leave(), { byHand: true })]
+  return [
+    act(READER, 'signout', email ? `Sign out ${email}` : 'Sign out', () => void account.leave(), { byHand: true }),
+  ]
 }
 const opened = async (path: 'custom_css_path' | 'snippets_path') => workspace.open(await invoke<string>(path))
 async function revealed(dir: 'log_dir' | 'theme_dir') {
@@ -103,10 +126,10 @@ function importCommands(): Command[] {
     void runCommand(id)
   }
   return [
-    tells('import', 'Import files', 'import.show'),
-    act('import-obsidian', 'Import from Obsidian', asked('import.obsidian')),
-    tells('import-notion', 'Import from Notion', 'import.notion'),
-    ...(isDesktop ? [act('import-zen', 'Import from Zen', asked('import.zen'))] : []),
+    tells(READER, 'import', 'Import files', 'import.show'),
+    act(READER, 'import-obsidian', 'Import from Obsidian', asked('import.obsidian')),
+    tells(READER, 'import-notion', 'Import from Notion', 'import.notion'),
+    ...(isDesktop ? [act(READER, 'import-zen', 'Import from Zen', asked('import.zen'))] : []),
   ]
 }
 function agentRows(): Command[] {
@@ -115,25 +138,33 @@ function agentRows(): Command[] {
     revealPanel('ask')
     void runCommand('ai.threads')
   }
-  return [act('agents', 'Agents', show), keyed('agents-stop', 'agents.stop', { ownWindow: true })]
+  return [act(READER, 'agents', 'Agents', show), keyed(READER, 'agents-stop', 'agents.stop', { ownWindow: true })]
 }
 function tabCommands(): Command[] {
   const tab = workspace.active
   const id = tab?.id ?? ''
   const path = tab?.path ?? null
   return [
-    ...archiveEntry(path).flatMap((entry) => (entry ? [{ ...entry, id: 'archive' }] : [])),
+    ...archiveEntry(path).flatMap((entry) => (entry ? [{ ...entry, id: 'archive', ...PLACE }] : [])),
     ...[...protectEntries(path), ...lockAllEntry()].map((row) => ({
       ...row,
       id: `protect.${row.id}`,
+      ...READER,
       ownWindow: true,
     })),
-    ...apps('close-right', 'close-all', 'deselect-tab', 'deselect-all', 'duplicate-tab'),
-    act('rename', 'Rename', () => void pressLoaded(tabOps).then((ops) => ops.renameFromTab(id)), {
+    ...apps(VIEW, 'close-right', 'close-all', 'deselect-tab', 'deselect-all', 'duplicate-tab'),
+    act(PLACE, 'rename', 'Rename', () => void pressLoaded(tabOps).then((ops) => ops.renameFromTab(id)), {
       disabled: !tab || !workspace.canRenameFromTab(tab) || (path !== null && !canWriteAt(path)),
     }),
     ...(tab && workspace.shownSpaces.length > 1
-      ? [act('move-to-space', 'Move to space', () => void pressLoaded(tabToSpace).then((one) => one.askSpace([id])))]
+      ? [
+          act(
+            PLACE,
+            'move-to-space',
+            'Move to space',
+            () => void pressLoaded(tabToSpace).then((one) => one.askSpace([id])),
+          ),
+        ]
       : []),
   ]
 }
@@ -141,15 +172,17 @@ function paneCommands(): Command[] {
   if (viewport.touch) return []
   const saved = workspace.layouts.all
   return [
-    keyed('split-right', 'pane.split-right'),
-    keyed('split-down', 'pane.split-down'),
-    keyed('move-tab-pane', 'pane.move-tab'),
-    keyed('focus-pane', 'pane.focus-next'),
-    { ...stackRow(workspace.panes.focusedId), id: 'stack-tabs' },
-    act('close-pane', 'Close this pane', () => void workspace.closePane(), { disabled: workspace.panes.count < 2 }),
-    act('save-layout', 'Save layout', () => void askForLayoutName()),
-    ...saved.map(({ name }) => act(`layout:${name}`, `Layout: ${name}`, () => void workspace.useLayout(name))),
-    act('delete-layout', 'Delete a layout', () => void askWhichLayoutToDelete(), { disabled: !saved.length }),
+    keyed(VIEW, 'split-right', 'pane.split-right'),
+    keyed(VIEW, 'split-down', 'pane.split-down'),
+    keyed(VIEW, 'move-tab-pane', 'pane.move-tab'),
+    keyed(VIEW, 'focus-pane', 'pane.focus-next'),
+    { ...stackRow(workspace.panes.focusedId), id: 'stack-tabs', ...VIEW },
+    act(VIEW, 'close-pane', 'Close this pane', () => void workspace.closePane(), {
+      disabled: workspace.panes.count < 2,
+    }),
+    act(VIEW, 'save-layout', 'Save layout', () => void askForLayoutName()),
+    ...saved.map(({ name }) => act(VIEW, `layout:${name}`, `Layout: ${name}`, () => void workspace.useLayout(name))),
+    act(VIEW, 'delete-layout', 'Delete a layout', () => void askWhichLayoutToDelete(), { disabled: !saved.length }),
   ]
 }
 async function askForLayoutName() {
@@ -181,8 +214,11 @@ const WRITTEN = [
 const LINKED = ['format.link', 'paragraph.footnote', 'paragraph.toc', 'format.comment', 'paragraph.rule', 'page-break']
 const written = (ids: string[], view?: EditorView) => ids.map((id) => rowOf(id, inFront(view)))
 export const mediaCommands = (view?: EditorView): Command[] => [
-  act('picture', 'Picture', () => void (view && insertPicture(view)), { disabled: !canInsertPicture(view) }),
-  act('photo', 'Photo', () => void (view && takePhoto(view)), { byHand: true, disabled: !canTakePhoto(view) }),
+  act(WORDS, 'picture', 'Picture', () => void (view && insertPicture(view)), { disabled: !canInsertPicture(view) }),
+  act(READER_NOTE, 'photo', 'Photo', () => void (view && takePhoto(view)), {
+    byHand: true,
+    disabled: !canTakePhoto(view),
+  }),
   ...commandRows('record', view),
 ]
 export const blockCommands = (view?: EditorView): Command[] => [
@@ -220,7 +256,7 @@ function moveCommand(): Command[] {
       await (await pressLoaded(tabToSpace)).toSpace([note.id], space.id)
     else await workspace.moveMany([path], into)
   }
-  return [act('move-note', 'Move this note', () => void moved())]
+  return [act(PLACE, 'move-note', 'Move this note', () => void moved())]
 }
 function spaceCommands(): Command[] {
   const space = workspace.activeSpace
@@ -240,13 +276,15 @@ function spaceCommands(): Command[] {
   return [
     ...moveCommand(),
     ...(shown.length > 1 ? shown : []).map(({ id, name }) =>
-      act(`space:${id}`, `Space: ${name}`, () => void workspace.showSpace(id), { checked: id === space.id }),
+      act(VIEW, `space:${id}`, `Space: ${name}`, () => void workspace.showSpace(id), { checked: id === space.id }),
     ),
-    ...(canShare(space) ? [act('share', 'Share this space', () => shareSpace(space))] : []),
+    ...(canShare(space) ? [act(SHARING, 'share', 'Share this space', () => shareSpace(space))] : []),
     ...(isDesktop && internal.routed?.('read_tree', { root: space.root })
-      ? [act('export-space', 'Export this space as Markdown and folders', exported)]
+      ? [act(EXPORT, 'export-space', 'Export this space as Markdown and folders', exported)]
       : []),
-    ...(path && canShareItem(path) ? [act('share-note', 'Share this note', () => void shareThisFile(path))] : []),
+    ...(path && canShareItem(path)
+      ? [act(SHARING, 'share-note', 'Share this note', () => void shareThisFile(path))]
+      : []),
   ]
 }
 function makeCommands(view?: EditorView): Command[] {
@@ -255,34 +293,41 @@ function makeCommands(view?: EditorView): Command[] {
   const own = { ownWindow: true }
   const unsaved = workspace.active && isUnsaved(workspace.active.note) ? workspace.active : null
   return [
-    ...(unsaved ? [act('save', 'Save', () => askPlace(unsaved.id), { hint: shortcuts.saveHint })] : []),
-    ...apps('new', ...(todosOn() ? ['quick-add'] : [])),
+    ...(unsaved ? [act(WORDS, 'save', 'Save', () => askPlace(unsaved.id), { hint: shortcuts.saveHint })] : []),
+    ...apps(VIEW, 'new'),
+    ...when(todosOn(), ...apps(READER, 'quick-add')),
     ...commandRows('send', view),
-    act('new-unique', 'New unique note', () => void workspace.createUniqueNote(), more),
-    act('new-canvas', 'New canvas', () => void workspace.createCanvas(), more),
-    act('new-pages', 'New notebook', () => void workspace.createPages(), { ...more, also: formerNames('pages') }),
-    ...when(basesOn(), tells('new-database', 'New database', 'views.new-database', more)),
-    tells('new-from-template', 'New note from template', 'views.pick-template', more),
+    act(NEW_NOTE, 'new-unique', 'New unique note', () => void workspace.createUniqueNote(), more),
+    act(NEW_NOTE, 'new-canvas', 'New canvas', () => void workspace.createCanvas(), more),
+    act(NEW_NOTE, 'new-pages', 'New notebook', () => void workspace.createPages(), {
+      ...more,
+      also: formerNames('pages'),
+    }),
+    ...when(basesOn(), tells(NEW_NOTE, 'new-database', 'New database', 'views.new-database', more)),
+    tells(NEW_NOTE, 'new-from-template', 'New note from template', 'views.pick-template', more),
     ...when(
       !viewport.touch,
-      act('new-web-note', 'New web page', () => void workspace.createWebsite(), { ...more, also: formerNames('web') }),
-      act('new-website', 'Open a website', () => workspace.openWebsite()),
+      act(NEW_NOTE, 'new-web-note', 'New web page', () => void workspace.createWebsite(), {
+        ...more,
+        also: formerNames('web'),
+      }),
+      act(VIEW, 'new-website', 'Open a website', () => workspace.openWebsite()),
     ),
-    ...when(hiddenKinds.offers('terminal'), tells('new-terminal', 'New terminal', 'terminal.new', own)),
-    ...when(hiddenKinds.offers('remote'), tells('new-remote', 'Remote', 'terminal.remote', own)),
+    ...when(hiddenKinds.offers('terminal'), tells(READER, 'new-terminal', 'New terminal', 'terminal.new', own)),
+    ...when(hiddenKinds.offers('remote'), tells(READER, 'new-remote', 'Remote', 'terminal.remote', own)),
     ...when(
       hiddenKinds.offers('online'),
-      tells('new-online-terminal', 'New online terminal', 'terminal.online', own),
-      tells('start-online-machine', 'Start online machine', 'terminal.machine-start', own),
-      tells('stop-online-machine', 'Stop online machine', 'terminal.machine-stop', own),
+      tells(READER, 'new-online-terminal', 'New online terminal', 'terminal.online', own),
+      tells(READER, 'start-online-machine', 'Start online machine', 'terminal.machine-start', own),
+      tells(READER, 'stop-online-machine', 'Stop online machine', 'terminal.machine-stop', own),
     ),
     ...when(
       links.websiteNotes,
-      act('convert-website-notes', 'Convert website notes', () => void workspace.convertWebsites(), more),
+      act(WEBSITES, 'convert-website-notes', 'Convert website notes', () => void workspace.convertWebsites(), more),
     ),
-    keyed('random-note', 'app.random-note', { disabled: !randomChoices().length }),
+    keyed(VIEW, 'random-note', 'app.random-note', { disabled: !randomChoices().length }),
     ...importCommands(),
-    tells('convert-syntax', 'Convert syntax', 'import.convert-syntax', more),
+    tells(WORDS, 'convert-syntax', 'Convert syntax', 'import.convert-syntax', more),
   ]
 }
 function lookCommands(view?: EditorView): Command[] {
@@ -291,18 +336,18 @@ function lookCommands(view?: EditorView): Command[] {
     key: 'punctuation' | 'numbers' | 'lineNumbers' | 'rtl' | 'equationNumbers',
     on: string,
     off: string,
-  ) => act(id, modes[key] ? on : off, () => modes.toggle(key, view))
+  ) => act(SETTINGS, id, modes[key] ? on : off, () => modes.toggle(key, view))
   const step = (id: string, label: string, key: 'width' | 'lineHeight', by: 1 | -1) =>
-    act(id, label, () => modes.step(key, by, view))
+    act(SETTINGS, id, label, () => modes.step(key, by, view))
   const turnFrame = async () => {
     const restart = await modes.setFrame(modes.frame === 'system' ? 'orden' : 'system')
     if (restart) (await pressLoaded(() => import('../../settings/src/api'))).settings.show('appearance')
   }
   return [
-    toggled('reading', 'app.reading', 'Leave reading'),
+    toggled(VIEW, 'reading', 'app.reading', 'Leave reading'),
     sourceRow(view),
-    ...(viewport.touch ? [] : [toggled('full-window', 'app.fill-tab', 'Leave full window')]),
-    toggled('fullscreen', 'app.fullscreen', 'Leave fullscreen'),
+    ...(viewport.touch ? [] : [toggled(VIEW, 'full-window', 'app.fill-tab', 'Leave full window')]),
+    toggled(VIEW, 'fullscreen', 'app.fullscreen', 'Leave fullscreen'),
     ...(isDesktop ? [plain.onTop()] : []),
     mode('punctuation', 'punctuation', 'Use straight quotes', 'Use curly quotes'),
     mode('numbers', 'numbers', 'Stop numbering headings', 'Number headings'),
@@ -313,71 +358,73 @@ function lookCommands(view?: EditorView): Command[] {
     step('narrower', 'Narrower writing area', 'width', -1),
     step('looser', 'Looser line spacing', 'lineHeight', 1),
     step('tighter', 'Tighter line spacing', 'lineHeight', -1),
-    ...apps('zoom-in', 'zoom-out', 'zoom-reset'),
-    ...(choosesFrame() ? [act('window-frame', 'Window frame', () => void turnFrame())] : []),
+    ...apps(SETTINGS, 'zoom-in', 'zoom-out', 'zoom-reset'),
+    ...(choosesFrame() ? [act(SETTINGS, 'window-frame', 'Window frame', () => void turnFrame())] : []),
     act(
+      VIEW,
       'themes',
       'Switch theme',
       () => void pressLoaded(() => import('../../theme-looks/src/api')).then((one) => one.pickTheme()),
     ),
     ...theme.all.map(({ id, name }) =>
-      act(`theme:${id}`, `Theme: ${name}`, () => theme.select(id), { checked: id === theme.id }),
+      act(SETTINGS, `theme:${id}`, `Theme: ${name}`, () => theme.select(id), { checked: id === theme.id }),
     ),
     ...commandRows('ai-accounts', view),
     ...SCHEME_CHOICES.map((choice) =>
-      act(`scheme:${choice}`, `Mode: ${SCHEME_NAMES[choice]}`, () => theme.setScheme(choice), {
+      act(SETTINGS, `scheme:${choice}`, `Mode: ${SCHEME_NAMES[choice]}`, () => theme.setScheme(choice), {
         checked: choice === theme.shown,
         disabled: !theme.offers(choice),
       }),
     ),
     ...(theme.accentIsTheme ? [] : theme.accents).map(({ id, name }) =>
-      act(`accent:${id}`, `Accent: ${name}`, () => theme.setAccent(id), { checked: id === theme.accent }),
+      act(SETTINGS, `accent:${id}`, `Accent: ${name}`, () => theme.setAccent(id), { checked: id === theme.accent }),
     ),
     ...when(
       isDesktop,
-      act('themes-folder', 'Open themes folder', () => void revealed('theme_dir').then(() => theme.reload())),
+      act(READER, 'themes-folder', 'Open themes folder', () => void revealed('theme_dir').then(() => theme.reload())),
     ),
     ...when(
       isNative,
-      act('custom-css', 'Edit custom CSS', () => void opened('custom_css_path')),
-      act('snippets', 'Edit snippets', () => void opened('snippets_path')),
+      act(SETTINGS, 'custom-css', 'Edit custom CSS', () => void opened('custom_css_path')),
+      act(SETTINGS, 'snippets', 'Edit snippets', () => void opened('snippets_path')),
     ),
   ]
 }
 function placeCommands(view?: EditorView): Command[] {
   const { held } = workspace
   return [
-    toggled('sidebar', 'app.sidebar', 'Hide left sidebar', view, 'Show left sidebar'),
-    ...apps('files', 'reveal', 'fold-list'),
-    keyed('outline-panel', 'app.outline'),
-    keyed('search-space', 'app.search', {}, view),
-    keyed('links-panel', 'app.links'),
-    ...(__AI__ && !viewport.touch ? [keyed('ask-panel', 'app.ask')] : []),
-    ...(__AI__ ? apps('quick-question') : []),
-    keyed('reload-app', 'app.reload'),
-    ...apps('scratchpad'),
-    toggled('right-sidebar', 'app.right-sidebar', 'Hide right sidebar', view, 'Show right sidebar'),
+    toggled(VIEW, 'sidebar', 'app.sidebar', 'Hide left sidebar', view, 'Show left sidebar'),
+    ...apps(VIEW, 'files', 'reveal', 'fold-list'),
+    keyed(VIEW, 'outline-panel', 'app.outline'),
+    keyed(VIEW, 'search-space', 'app.search', {}, view),
+    keyed(VIEW, 'links-panel', 'app.links'),
+    ...(__AI__ && !viewport.touch ? [keyed(VIEW, 'ask-panel', 'app.ask')] : []),
+    ...(__AI__ ? apps(VIEW, 'quick-question') : []),
+    keyed(READER, 'reload-app', 'app.reload'),
+    ...apps(VIEW, 'scratchpad'),
+    toggled(VIEW, 'right-sidebar', 'app.right-sidebar', 'Hide right sidebar', view, 'Show right sidebar'),
     act(
+      VIEW,
       'hold-panel',
       held ? 'Follow the open note' : 'Stay on this note',
       () => workspace.holdPanel(held ? null : (workspace.panelTab?.id ?? null)),
       { disabled: workspace.holdablePanel === null },
     ),
-    ...apps('graph'),
+    ...apps(VIEW, 'graph'),
     ...when(
       passOn(),
-      ...apps('pass'),
-      tells('pass-lock', 'Lock Pass', 'pass.lock'),
-      tells('pass-new-login', 'New login', 'pass.new-login'),
-      tells('pass-generate', 'Generate password', 'pass.generate'),
+      ...apps(READER, 'pass'),
+      tells(READER, 'pass-lock', 'Lock Pass', 'pass.lock'),
+      tells(READER, 'pass-new-login', 'New login', 'pass.new-login'),
+      tells(READER, 'pass-generate', 'Generate password', 'pass.generate'),
     ),
-    ...when(todosOn(), keyed('todos', 'app.tasks')),
-    ...(timeOn() ? ['tab', 'start', 'stop'] : []).map((one) => keyed(`time-${one}`, `time.${one}`)),
-    ...apps('region-next', 'region-previous'),
-    keyed('spaces', 'space.switcher'),
-    ...apps('tab-overview'),
-    keyed('space-next', 'space.next'),
-    keyed('space-previous', 'space.previous'),
+    ...when(todosOn(), keyed(READER, 'todos', 'app.tasks')),
+    ...(timeOn() ? ['tab', 'start', 'stop'] : []).map((one) => keyed(READER, `time-${one}`, `time.${one}`)),
+    ...apps(VIEW, 'region-next', 'region-previous'),
+    keyed(VIEW, 'spaces', 'space.switcher'),
+    ...apps(VIEW, 'tab-overview'),
+    keyed(VIEW, 'space-next', 'space.next'),
+    keyed(VIEW, 'space-previous', 'space.previous'),
   ]
 }
 const MAKES: Record<string, KindName> = {
@@ -394,43 +441,43 @@ export function appCommands(view?: EditorView): Command[] {
   const path = workspace.active?.path
   const rows = [
     ...makeCommands(view),
-    ...apps(...(canPrint ? ['print'] : []), 'close'),
+    ...apps(VIEW, ...(canPrint ? ['print'] : []), 'close'),
     ...tabCommands(),
-    ...apps('back', 'forward', 'reopen'),
-    act('space', 'New space', () => void newSpace()),
+    ...apps(VIEW, 'back', 'forward', 'reopen'),
+    act(VIEW, 'space', 'New space', () => void newSpace()),
     ...commandRows('web', view),
     ...paneCommands(),
-    ...apps('new-window', 'close-window', 'new-private'),
-    keyed('web-history', 'web.history', {
+    ...apps(READER, 'new-window', 'close-window', 'new-private'),
+    keyed(VIEW, 'web-history', 'web.history', {
       label: 'Browsing history',
       disabled: viewport.touch,
       run: () => void runCommand('web.history'),
     }),
-    act('undo-file', workspace.undoLabel ?? 'Undo the last file change', () => void workspace.undoFileAction(), {
+    act(UNDO, 'undo-file', workspace.undoLabel ?? 'Undo the last file change', () => void workspace.undoFileAction(), {
       disabled: !workspace.undoLabel,
     }),
-    act('redo-file', 'Redo the last file change', () => void workspace.redoFileAction(), {
+    act(UNDO, 'redo-file', 'Redo the last file change', () => void workspace.redoFileAction(), {
       disabled: !workspace.canRedo,
     }),
-    ...apps('settings'),
-    act('feedback', 'Send feedback', showFeedback, { also: ['feedback', 'bug', 'report'] }),
-    keyed('shortcuts', 'app.keys', { label: 'Shortcuts', also: ['keyboard shortcuts', 'keys'] }),
+    ...apps(VIEW, 'settings'),
+    act(READER, 'feedback', 'Send feedback', showFeedback, { also: ['feedback', 'bug', 'report'] }),
+    keyed(VIEW, 'shortcuts', 'app.keys', { label: 'Shortcuts', also: ['keyboard shortcuts', 'keys'] }),
     plain.history(),
     ...commandRows('agent-undo', view),
     ...agentRows(),
-    act('copy-uri', 'Copy link to this note', () => void copyNoteLink(), { disabled: !hasLink() }),
+    act(READER, 'copy-uri', 'Copy link to this note', () => void copyNoteLink(), { disabled: !hasLink() }),
     ...commandRows('export-picker', view),
     ...commandRows('export', view),
     ...spaceCommands(),
-    ...(__AI__ ? [act('llm', 'Connect an LLM to your notes', () => settingsWindow().show('llm'))] : []),
+    ...(__AI__ ? [act(READER, 'llm', 'Connect an LLM to your notes', () => settingsWindow().show('llm'))] : []),
     ...accountCommands(),
-    act('reformat', 'Tidy up this note', () => view && reformatDocument(view), {
+    act(WORDS, 'reformat', 'Tidy up this note', () => view && reformatDocument(view), {
       disabled: !view || view.state.readOnly || (!!path && !isMarkdownPath(path)),
     }),
     ...blockCommands(view),
     ...written(LINES, view),
     ...lookCommands(view),
-    ...(isDesktop ? [act('logs', 'Open the log file', () => void revealed('log_dir'))] : []),
+    ...(isDesktop ? [act(READER, 'logs', 'Open the log file', () => void revealed('log_dir'))] : []),
     plain.update(),
     plain.news(),
     plain.report(),

@@ -21,6 +21,8 @@ export function recordRows(view?: object): CommandExtension[] {
   return [
     {
       id: 'dictate',
+      touches: 'note',
+      agents: 'reader',
       label: dictatingInNote() ? 'Stop' : 'Dictate',
       byHand: true,
       disabled: !canDictateInNote(editor),
@@ -28,6 +30,8 @@ export function recordRows(view?: object): CommandExtension[] {
     },
     {
       id: 'record',
+      touches: 'note',
+      agents: 'reader',
       label: woken?.on ? 'Stop recording' : 'Record',
       byHand: true,
       disabled: !canRecord(editor),
@@ -58,5 +62,13 @@ export function transcribeRows(spot?: object): CommandExtension[] {
   const { view, at } = (spot ?? {}) as { view?: EditorView; at?: number }
   if (!view || at === undefined || view.state.readOnly || !(__AI__ ? canTranscribe() : !!account.me)) return []
   if (!recordingAt(view, at)) return []
-  return [{ id: 'transcribe', label: 'Transcribe', run: () => void transcribeEmbed(view, at) }]
+  return [
+    {
+      id: 'transcribe',
+      touches: 'note',
+      agents: 'reader',
+      label: 'Transcribe',
+      run: () => void transcribeEmbed(view, at),
+    },
+  ]
 }

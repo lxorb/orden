@@ -22,6 +22,8 @@ export function composerCommands(view?: EditorView): (Command & MenuItem)[] {
   return [
     {
       id: 'merge-into',
+      touches: 'note',
+      agents: 'notes.write',
       label: 'Merge into…',
       icon: Merge,
       disabled: !merges,
@@ -29,6 +31,8 @@ export function composerCommands(view?: EditorView): (Command & MenuItem)[] {
     },
     {
       id: 'split-at-caret',
+      touches: 'note',
+      agents: 'notes.write',
       label: 'Split at caret',
       icon: Split,
       disabled: !carved?.doc.sliceString(carved.selection.main.head).trim(),
@@ -36,6 +40,8 @@ export function composerCommands(view?: EditorView): (Command & MenuItem)[] {
     },
     {
       id: 'extract-selection',
+      touches: 'note',
+      agents: 'notes.write',
       label: 'Extract selection',
       icon: FileOutput,
       disabled: !carved || carved.selection.main.empty,

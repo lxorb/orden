@@ -7,6 +7,8 @@ export function undoRows(): CommandExtension[] {
   if (!path) return []
   return touchedBy(path).map((agent) => ({
     id: `agent-undo:${agent.id}`,
+    touches: 'note',
+    agents: 'reader',
     label: `Undo edits by ${agent.name}`,
     run: () => void pressLoaded(() => import('./late')).then((docs) => docs.undoSomeIn(agent, path, null)),
   }))

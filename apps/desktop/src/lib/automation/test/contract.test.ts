@@ -42,15 +42,6 @@ describe('moving a note', () => {
     expect(movedPath('Plan.md', 'Work/Later')).toBe('Work/Later.md')
   })
 })
-describe('a palette row', () => {
-  test('says what it touches: an export reads the note in front and its space, an undo reaches every space', () => {
-    const reads = { scope: 'notes.read', front: true, space: true }
-    const undoes = { scope: 'tree', space: true, everywhere: true }
-    const writes = { scope: 'notes.write', front: true }
-    const rows = ['export-pdf', 'export-space', 'export', 'import', 'reformat', 'edit.delete-line', 'undo-file']
-    expect(rows.map(api.touchedBy)).toEqual([reads, reads, null, null, writes, writes, undoes])
-  })
-})
 test('an agent is heard on the event the crate emits on', () => {
   const read = (path: string) => readFileSync(join(import.meta.dirname, path), 'utf8')
   const event = /const EVENT: &str = "([^"]+)";/.exec(read('../../../../src-tauri/crates/agents/src/shell.rs'))?.[1]

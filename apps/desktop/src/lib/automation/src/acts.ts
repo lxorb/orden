@@ -119,7 +119,7 @@ export async function runCommand(args: Said, road: Road = 'here'): Promise<unkno
   const found = appCommands(views.of(workspace.panes.focusedId)).find((one) => one.id === id)
   if (!found) throw new Error(`there is no command called ${id}`)
   if (found.disabled === true) throw new Error(`${id} cannot run just now`)
-  const kept = keptFromAgents(id, protection, workspace)
+  const kept = keptFromAgents(found, protection, workspace)
   if (kept) throw new Error(kept)
   if (found.ownWindow === true) throw new Error(`${id} is not something the command line may run`)
   if (found.byHand === true && road === 'link') {

@@ -445,7 +445,15 @@ describe('loads', () => {
   it('reads command rows of a place once loaded, with the view handed in, and none for a failed load', async () => {
     const view = { line: 3 }
     const rows = registerCommandRows('web', () =>
-      Promise.resolve((seen) => [{ id: seen === view ? 'web-seen' : 'web-blind', label: 'Web', run: () => undefined }]),
+      Promise.resolve((seen) => [
+        {
+          id: seen === view ? 'web-seen' : 'web-blind',
+          touches: 'nothing',
+          agents: 'view',
+          label: 'Web',
+          run: () => undefined,
+        },
+      ]),
     )
     const broken = registerCommandRows('send', () => Promise.reject(new Error('offline')))
     expect(commandRows('web', view)).toEqual([])

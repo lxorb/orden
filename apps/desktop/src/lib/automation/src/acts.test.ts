@@ -79,13 +79,26 @@ vi.mock('../../workspace/src/api', () => ({
   },
 }))
 const rows = [
-  { id: 'files', label: 'File list', run: () => ran.push('files') },
-  { id: 'record', label: 'Record', byHand: true, run: () => ran.push('record') },
-  { id: 'shut', label: 'Shut', disabled: true, run: () => ran.push('shut') },
-  { id: 'new-terminal', label: 'New terminal', ownWindow: true, run: () => ran.push('shell') },
-  { id: 'reformat', label: 'Tidy up', run: () => ran.push('reformat') },
-  { id: 'agent-undo:claude', label: 'Undo edits by Claude', run: () => ran.push('agent-undo') },
-  { id: 'undo-file', label: 'Undo', run: () => ran.push('undo-file') },
+  { id: 'files', touches: 'nothing', agents: 'view', label: 'File list', run: () => ran.push('files') },
+  { id: 'record', touches: 'note', agents: 'reader', label: 'Record', byHand: true, run: () => ran.push('record') },
+  { id: 'shut', touches: 'nothing', agents: 'view', label: 'Shut', disabled: true, run: () => ran.push('shut') },
+  {
+    id: 'new-terminal',
+    touches: 'nothing',
+    agents: 'reader',
+    label: 'New terminal',
+    ownWindow: true,
+    run: () => ran.push('shell'),
+  },
+  { id: 'reformat', touches: 'note', agents: 'notes.write', label: 'Tidy up', run: () => ran.push('reformat') },
+  {
+    id: 'agent-undo:claude',
+    touches: 'note',
+    agents: 'reader',
+    label: 'Undo edits by Claude',
+    run: () => ran.push('agent-undo'),
+  },
+  { id: 'undo-file', touches: 'everywhere', agents: 'tree', label: 'Undo', run: () => ran.push('undo-file') },
 ]
 const ran: string[] = []
 vi.mock('../../commands/src/api', () => ({ appCommands: () => rows }))

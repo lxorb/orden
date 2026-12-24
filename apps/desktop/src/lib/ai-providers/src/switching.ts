@@ -12,6 +12,8 @@ export function accountRows(): CommandExtension[] {
     if (mine.length < 2) return []
     return mine.map((one) => ({
       id: `ai-account:${one.id}`,
+      touches: 'nothing',
+      agents: 'reader',
       label: `AI account: ${vendorName(vendor, ai.accounts)}, ${accountName(one)}`,
       checked: ai.isActive(one.id),
       run: () => ai.activate(one.id),

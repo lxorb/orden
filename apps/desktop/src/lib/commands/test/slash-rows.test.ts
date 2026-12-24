@@ -23,7 +23,15 @@ test('a recording typed after a slash asks the note it was typed in whether it c
   const ran: unknown[] = []
   const unregister = registerCommandRows('record', () =>
     Promise.resolve((view?: object) => [
-      { id: 'dictate', label: 'Dictate', byHand: true, disabled: !view, run: () => void ran.push(view) },
+      {
+        id: 'dictate',
+        touches: 'note',
+        agents: 'reader',
+        label: 'Dictate',
+        byHand: true,
+        disabled: !view,
+        run: () => void ran.push(view),
+      },
     ]),
   )
   await commandRowsLoaded()

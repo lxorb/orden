@@ -1,3 +1,4 @@
+import type { AgentScope } from './agents'
 import type { MenuMark } from './tab-kinds'
 
 export type FileMark =
@@ -68,7 +69,14 @@ export type DialogAnswer = (write: boolean) => Promise<string | null>
 export type Reach = (path: string) => boolean
 export const EVERYWHERE: Reach = () => true
 export type ExportRun = (answer: DialogAnswer | undefined, reach?: Reach) => Promise<Error | null>
-export interface CommandExtension {
+export type Touches = 'nothing' | 'note' | 'space' | 'note-and-space' | 'everywhere'
+export type AgentsMay =
+  'reader' | 'view' | 'new-note' | 'settings' | 'sharing' | Extract<AgentScope, 'notes.read' | 'notes.write' | 'tree'>
+export interface Reaches {
+  readonly touches: Touches
+  readonly agents: AgentsMay
+}
+export interface CommandExtension extends Reaches {
   readonly id: string
   readonly label: string
   readonly icon?: MenuMark

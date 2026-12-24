@@ -7,6 +7,8 @@ import {
   TODO_TOOLS,
   type WebLent,
   webPages,
+  type AgentsMay,
+  type Touches,
 } from '@orden/contracts'
 import { bodyFor } from '@orden/markdown/note-name'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -351,28 +353,42 @@ const ran: string[] = []
 const pictured: (Reach | undefined)[] = []
 let pngOver = (): void => undefined
 vi.mock('../src/lib/commands/src/api', () => {
-  const row = (id: string, more: object = {}) => ({ id, label: id, run: () => ran.push(id), ...more })
-  const PLAIN =
-    'files close-window share space:home close-all settings graph reformat edit.delete-line undo-file theme:night row-from-next-year new-unique new-canvas new-database copy-uri import protect.lock'
+  const row = (id: string, [touches, agents]: Reaches, more: object = {}) => ({
+    ...{ id, touches, agents, label: id, run: () => ran.push(id) },
+    ...more,
+  })
+  type Reaches = readonly [Touches, AgentsMay]
+  const READER: Reaches = ['nothing', 'reader']
+  const EXPORT: Reaches = ['note-and-space', 'notes.read']
+  const PLAIN: [string, Reaches][] = [
+    ['files space:home close-all settings graph', ['nothing', 'view']],
+    ['new-unique new-canvas new-database', ['nothing', 'new-note']],
+    ['close-window row-from-next-year import protect.lock', READER],
+    ['copy-uri', ['note', 'reader']],
+    ['share', ['nothing', 'sharing']],
+    ['theme:night', ['nothing', 'settings']],
+    ['reformat edit.delete-line', ['note', 'notes.write']],
+    ['undo-file', ['everywhere', 'tree']],
+  ]
   return {
     appCommands: () => [
-      ...PLAIN.split(' ').map((id) => row(id)),
-      row('record', { byHand: true }),
-      row('new-terminal', { ownWindow: true }),
-      row('export-docx', { disabled: true }),
-      row('export-pdf', {
+      ...PLAIN.flatMap(([ids, reaches]) => ids.split(' ').map((id) => row(id, reaches))),
+      row('record', ['note', 'reader'], { byHand: true }),
+      row('new-terminal', READER, { ownWindow: true }),
+      row('export-docx', EXPORT, { disabled: true }),
+      row('export-pdf', EXPORT, {
         run: async (path?: (write: boolean) => Promise<string | null>, reach?: Reach) => {
           pictured.push(reach)
           ran.push(`export-pdf:${(await path?.(true)) ?? 'cancelled'}`)
         },
       }),
-      row('export-html', {
+      row('export-html', EXPORT, {
         run: () =>
           import('../src/lib/ui-kit/src/api').then(({ busy }) =>
             busy.doing('Exporting', () => Promise.reject(new Error('the page would not render')), 'export-html'),
           ),
       }),
-      row('export-png', {
+      row('export-png', EXPORT, {
         run: () => {
           ran.push('export-png')
           return new Promise<void>((resolve) => (pngOver = resolve))

@@ -13,6 +13,9 @@ export {
 } from './theme'
 export {
   type CommandExtension,
+  type Touches,
+  type AgentsMay,
+  type Reaches,
   type DialogAnswer,
   type ExportRun,
   type FileMark,

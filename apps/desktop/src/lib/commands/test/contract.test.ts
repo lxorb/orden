@@ -5,7 +5,13 @@ import { commandRowsLoaded, registerCommand, registerCommandRows } from '@orden/
 
 const { appCommands, paletteCommands, runRow } = await import('../src/api')
 const SRC = join(import.meta.dirname, '../src')
-const row = (id: string, label: string) => ({ id, label, run: () => undefined })
+const row = (id: string, label: string) => ({
+  id,
+  touches: 'nothing' as const,
+  agents: 'view' as const,
+  label,
+  run: () => undefined,
+})
 test('no file under src names a feature or a content module: their rows and runs are registered', () => {
   const named = readdirSync(SRC).filter(
     (name) =>

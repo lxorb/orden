@@ -14,6 +14,8 @@ export const file = (path: string): Entry => ({
 })
 export const command = (id: string, label: string, more: Partial<Command> = {}): Command => ({
   id,
+  touches: 'nothing',
+  agents: 'view',
   label,
   run: () => undefined,
   ...more,

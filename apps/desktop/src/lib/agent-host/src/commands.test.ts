@@ -1,12 +1,14 @@
 import { NEVER_OVER } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import type { Reach } from '@orden/contracts'
+import type { AgentsMay, Reach, Touches } from '@orden/contracts'
 import { callerOf } from '../../automation/src/api'
 
 const ran: string[] = []
 const reaches: (Reach | undefined)[] = []
-const row = (id: string) => ({
+const row = (id: string, touches: Touches, agents: AgentsMay) => ({
   id,
+  touches,
+  agents,
   label: id,
   run: async (answer?: (write: boolean) => Promise<string | null>, reach?: Reach) => {
     ran.push(id)
@@ -26,12 +28,12 @@ vi.mock('@orden/contracts', () => ({
 }))
 vi.mock('../../commands/src/api', () => ({
   appCommands: () => [
-    row('export-space'),
-    row('export-pdf'),
-    row('reformat'),
-    row('protect.let-agents'),
-    row('undo-file'),
-    row('agent-undo:codex'),
+    row('export-space', 'note-and-space', 'notes.read'),
+    row('export-pdf', 'note-and-space', 'notes.read'),
+    row('reformat', 'note', 'notes.write'),
+    row('protect.let-agents', 'nothing', 'reader'),
+    row('undo-file', 'everywhere', 'tree'),
+    row('agent-undo:codex', 'note', 'reader'),
   ],
 }))
 vi.mock('../../reader-verbs/src/api', () => ({
