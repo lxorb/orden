@@ -67,6 +67,14 @@ export async function unlessMissing<T>(asked: Promise<T>): Promise<T | null> {
     throw error
   }
 }
+export async function surely<T, D = T>(ask: () => Promise<T>, again: () => Promise<T | D> = ask): Promise<T | D> {
+  try {
+    return await ask()
+  } catch (error) {
+    if (turnedDown(error)) throw error
+    return await again()
+  }
+}
 export async function answered(
   path: string,
   token: string,

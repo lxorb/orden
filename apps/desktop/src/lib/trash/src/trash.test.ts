@@ -173,7 +173,7 @@ vi.mock('../../accounts/src/api', async (importOriginal) => ({
   },
 }))
 const { workspace } = await import('../../workspace/src/api')
-const { account } = await import('../../accounts/src/api')
+const { account, api } = await import('../../accounts/src/api')
 type RemoteSpace = import('../../accounts/src/api').RemoteSpace
 const { trash } = await import('./trash.svelte')
 const { prompt } = await import('../../ui-kit/src/api')
@@ -523,6 +523,18 @@ describe('signed in', () => {
     await trash.restore(itemOf('note:n1'))
     expect(protection.ways('/space')).toEqual({ [name]: 'password' })
     expect(lockedThen).toEqual([{ 'Idea.md': 'password' }])
+    await protection.forget('/space')
+  })
+  test('a note stays protected while nobody knows whether the account put it back (lxorb/orden-issues#3004)', async () => {
+    protection.set('/space', '/space/Idea.md', 'password')
+    await protection.gone('/space/Idea.md', '/space')
+    remote.notes = [away('n1', 'Idea.md')]
+    await trash.load()
+    const unheard = vi.spyOn(api, 'restore').mockRejectedValue(new TypeError('Failed to fetch'))
+    await trash.restore(itemOf('note:n1'))
+    unheard.mockRestore()
+    expect(trash.error).toBe('could not reach the server')
+    expect(protection.ways('/space')).toEqual({ 'Idea.md': 'password' })
     await protection.forget('/space')
   })
   test('a protected note the account put back from a deleted folder is protected again', async () => {

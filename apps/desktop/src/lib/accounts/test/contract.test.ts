@@ -52,6 +52,27 @@ describe('a call to the account service', () => {
     expect(turnedDown(new ApiError(status, 'no', '<html>'))).toBe(false)
   })
 })
+describe('a change whose answer was lost (lxorb/orden-issues#3004)', () => {
+  const answers = (...given: (number | null)[]) => {
+    const fetched = vi.fn(() => {
+      const status = given.shift()
+      if (!status) return Promise.reject(new TypeError('Failed to fetch'))
+      return Promise.resolve(new Response('{"error":"nothing to delete"}', { status }))
+    })
+    vi.stubGlobal('fetch', fetched)
+    return fetched
+  }
+  test('is asked for once more, and what is gone by then is done; a refusal is not asked again', async () => {
+    const lost = answers(null, 404)
+    expect(await api.purge('t', 'note', 'n1')).toBeNull()
+    expect(lost).toHaveBeenCalledTimes(2)
+    const refused = answers(404)
+    await expect(api.purge('t', 'note', 'n1')).rejects.toThrow('nothing to delete')
+    expect(refused).toHaveBeenCalledTimes(1)
+    answers(null, null)
+    await expect(api.restore('t', 'note', 'n1')).rejects.toThrow(TypeError)
+  })
+})
 describe('what a module keeps for an account', () => {
   test('is told how it ended, a deleted account only by deleting it, and which account it was (lxorb/orden-issues#2158, #2175)', async () => {
     vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))

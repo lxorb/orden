@@ -14,7 +14,16 @@ import {
   statePageOf,
   type StatePage,
 } from '@orden/chats/wire'
-import { account, ApiError, BASE, request, type SignIn, turnedDown } from '../../accounts/src/api'
+import {
+  account,
+  ApiError,
+  BASE,
+  request,
+  type SignIn,
+  surely,
+  turnedDown,
+  unlessMissing,
+} from '../../accounts/src/api'
 import { isRecord, passing } from '../../platform/src/api'
 import type { RowChange } from './cache'
 import type { ChatMember, Hit, Scheduled } from './shapes'
@@ -23,8 +32,10 @@ const chatPath = (chat: string) => `/v2/chats/${encodeURIComponent(chat)}`
 async function ask(path: string, options: { method?: string; body?: unknown } = {}): Promise<unknown> {
   const token = account.signIn
   if (!token) return null
+  const asked = () => request<unknown>(path, { ...options, token, device: true })
+  const again = options.method === 'DELETE' ? async () => (await unlessMissing(asked())) ?? undefined : asked
   try {
-    return await request<unknown>(path, { ...options, token, device: true })
+    return await (options.method ? surely(asked, again) : asked())
   } catch (error) {
     if (error instanceof ApiError && !passing(error.status)) throw error
     return null

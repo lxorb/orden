@@ -10,6 +10,7 @@ import {
   type SharedItem,
   type SharedTree,
   type SharedTreeNote,
+  surely,
   type Sharing,
   type SignIn,
   type SpaceRole,
@@ -354,11 +355,7 @@ class Share {
     this.working = about
     this.error = null
     try {
-      const who = await work(asking).catch((error: unknown) => {
-        if (unanswered(error)) return work(asking)
-        throw error
-      })
-      return this.landed(sheet, who)
+      return this.landed(sheet, await surely(() => work(asking)))
     } catch (error) {
       if (answeredWith(error, 404, 409) && (await this.reread(asking, sheet)) && goneIsDone && answeredWith(error, 404))
         return true
@@ -384,7 +381,6 @@ class Share {
 export function whoIs(person: Someone): string {
   return `person:${person.guest ?? person.email ?? ''}`
 }
-const unanswered = (error: unknown): boolean => !(error instanceof ApiError) || error.status >= 500
 const answeredWith = (error: unknown, ...statuses: number[]) =>
   error instanceof ApiError && statuses.includes(error.status)
 export const share = new Share()

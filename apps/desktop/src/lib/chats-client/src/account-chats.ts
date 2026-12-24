@@ -1,5 +1,5 @@
 import { CHAT_EXTENSION, chatText } from '@orden/chats'
-import { account, api, ApiError } from '../../accounts/src/api'
+import { account, api, ApiError, surely } from '../../accounts/src/api'
 import { waited } from '../../platform/src/api'
 import { makeChat } from './http'
 import type { ChatEntry } from './shapes'
@@ -16,7 +16,7 @@ async function placed(write: (name: string) => Promise<unknown>, named: string):
       await write(`${nth(name, at)}${CHAT_EXTENSION}`)
       return true
     } catch (error) {
-      if (!taken(error)) return false
+      if (!taken(error)) throw error
     }
   }
   return false
@@ -30,20 +30,19 @@ export async function makeIn(space: string, named: string, category: string | nu
   if (!token) return null
   const pointer = await makeChat(space, category).catch(() => null)
   if (!pointer) return null
-  const made = await placed((path) => api.createNote(token, space, path, chatText(pointer)), named)
+  const made = await placed((path) => api.createNote(token, space, path, chatText(pointer)), named).catch(() => false)
   if (made) await settled()
   return made ? pointer.chat : null
 }
 export async function rename(entry: ChatEntry, named: string): Promise<boolean> {
   const token = account.signIn
-  if (!token || !entry.file) return false
-  const held = await api.readNote(token, entry.file).catch(() => null)
-  if (!held) return false
-  const folder = held.note.path.slice(0, held.note.path.lastIndexOf('/') + 1)
-  const done = await placed(
-    (name) => api.writeNote(token, held.note.id, `${folder}${name}`, held.content, held.note.version),
-    named,
-  )
+  const { file } = entry
+  if (!token || !file) return false
+  const done = await surely(async () => {
+    const { note, content } = await api.readNote(token, file)
+    const folder = note.path.slice(0, note.path.lastIndexOf('/') + 1)
+    return await placed((name) => api.writeNote(token, note.id, `${folder}${name}`, content, note.version), named)
+  }).catch(() => false)
   if (done) await settled()
   return done
 }

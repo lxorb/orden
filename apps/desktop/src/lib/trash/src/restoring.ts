@@ -1,6 +1,6 @@
-import { account, api, type SignIn } from '../../accounts/src/api'
+import { account, api, type SignIn, turnedDown } from '../../accounts/src/api'
 import { sync } from '../../sync-store/src/api'
-import { asked, folderOf, invoke, joinPath, KEPT_HOME, nameOf, placed } from '../../platform/src/api'
+import { asked, folderOf, invoke, joinPath, KEPT_HOME, nameOf, placed, Unanswered } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { protection } from '../../protect/src/api'
 import type { TrashItem } from './trash.svelte'
@@ -55,8 +55,11 @@ export async function restored(item: TrashItem, me: SignIn | null): Promise<void
   } else {
     const root = rootNow() ?? null
     await protection.returning(ref, root, joinPath(root ?? '', was), kind === 'folder' ? kind : 'file', async () => {
-      const { note: file, folder } = await api.restore(me, kind, ref)
-      const put = (file ?? folder)?.path
+      const back = await api.restore(me, kind, ref).catch((error: unknown) => {
+        if (turnedDown(error)) throw error
+        throw new Unanswered('the account')
+      })
+      const put = (back?.note ?? back?.folder)?.path
       if (put) landed = put
       return joinPath(root ?? '', landed)
     })

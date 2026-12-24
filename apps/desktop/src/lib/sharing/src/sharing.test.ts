@@ -85,7 +85,10 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
     world.asked.push(what)
     const refuse = world.refuse
     const status = world.refuseStatus
-    const settle = () => (refuse ? Promise.reject(new original.ApiError(status, refuse)) : Promise.resolve(who))
+    const settle = () =>
+      refuse
+        ? Promise.reject(new original.ApiError(status, refuse, status < 500 ? { error: refuse } : null))
+        : Promise.resolve(who)
     if (!world.holding) return settle()
     return new Promise<Who>((go, stop) => {
       world.held.push(() => void settle().then(go, stop))

@@ -1,5 +1,5 @@
 import type { Bookmark } from '@orden/contracts'
-import { answered, BASE, type By, request, through, unlessMissing } from './client'
+import { answered, BASE, type By, request, surely, through, unlessMissing } from './client'
 import { type Absent, parsed, toBase64 } from '../../platform/src/api'
 import type { Availability } from './availability'
 import type { Avatar, Status } from './face'
@@ -270,6 +270,12 @@ const via =
   <T>(path: string, token: By, body?: unknown, device = false) =>
     request<T>(path, { method, token, body, device })
 const [get, post, put, patch, drop] = [via('GET'), via('POST'), via('PUT'), via('PATCH'), via('DELETE')]
+const kept = <T>(path: string, token: By, body: unknown) => surely(() => patch<T>(path, token, body))
+const gone = <T>(path: string, token: By, how = drop) =>
+  surely(
+    () => how<T>(path, token),
+    () => unlessMissing(how<T>(path, token)),
+  )
 const about = (item: string) => (item ? `?item=${encodeURIComponent(item)}` : '')
 const seatAt = (id: string, [kind, who]: Seat, item: string) =>
   `/v1/spaces/${id}/share/${kind}/${encodeURIComponent(who)}${about(item)}`
@@ -284,10 +290,10 @@ export const routes = {
       true,
     ),
   sessions: (token: By) => get<{ sessions: RemoteSession[] }>('/v1/sessions', token),
-  endSession: (token: By, id: string) => drop<{ ok: boolean }>(`/v1/sessions/${id}`, token),
-  endOtherSessions: (token: By) => drop<{ ended: number }>('/v1/sessions', token),
+  endSession: (token: By, id: string) => gone<{ ok: boolean }>(`/v1/sessions/${id}`, token),
+  endOtherSessions: (token: By) => gone<{ ended: number }>('/v1/sessions', token),
   me: (token: By) => get<{ user?: Account; guest?: Guest }>('/v1/me', token),
-  rename: (token: By, name: string) => patch<{ user?: Account; guest?: Guest }>('/v1/me', token, { name }),
+  rename: (token: By, name: string) => kept<{ user?: Account; guest?: Guest }>('/v1/me', token, { name }),
   listSpaces: (token: By) => get<{ spaces: RemoteSpace[]; deleted: string[]; locked?: string[] }>('/v1/spaces', token),
   createSpace: (token: By, name: string) => post<{ space: RemoteSpace }>('/v1/spaces', token, { name }),
   usage: (token: By) => get<{ used: number; limit: number }>('/v1/usage', token),
@@ -345,7 +351,7 @@ export const routes = {
   }),
   reorderSpaces: (token: By, order: string[]) => put<Ok>('/v1/spaces/order', token, { order }),
   setSpaceChats: (token: By, id: string, on: boolean) =>
-    put<{ chats: boolean }>(`/v2/chats/spaces/${encodeURIComponent(id)}`, token, { on }),
+    surely(() => put<{ chats: boolean }>(`/v2/chats/spaces/${encodeURIComponent(id)}`, token, { on })),
   renameSpace: (token: By, id: string, name: string) =>
     patch<{ space: RemoteSpace }>(`/v1/spaces/${id}`, token, { name }),
   setSpaceIcon: (token: By, id: string, icon: string | null, tint: string | null = null) =>
@@ -380,7 +386,7 @@ export const routes = {
       { path, content },
       true,
     ),
-  leaveShared: (token: By, noteId: string) => drop<Ok>(`/v1/shared/${encodeURIComponent(noteId)}`, token),
+  leaveShared: (token: By, noteId: string) => gone<Ok>(`/v1/shared/${encodeURIComponent(noteId)}`, token),
   invitation: (key: string) => get<Invitation>(`/v1/join/${key}`, ''),
   join: (
     key: string,
@@ -407,17 +413,17 @@ export const routes = {
   said: (token: By, notes: readonly { id: string; hash: string }[]) =>
     post<{ said: string[] }>('/v1/notes/said', token, { notes }),
   saidAs: (token: By, id: string, hash: string) => get<{ content: string }>(`/v1/notes/${id}/said/${hash}`, token),
-  deleteNote: (token: By, id: string, _by: 'person' | Absent) => drop<Ok>(`/v1/notes/${id}`, token),
+  deleteNote: (token: By, id: string, _by: 'person' | Absent) => gone<Ok>(`/v1/notes/${id}`, token),
   trash: (token: By, after?: string) =>
     get<TrashListing>(`/v1/trash${after ? `?after=${encodeURIComponent(after)}` : ''}`, token),
   restore: (token: By, kind: Binned, id: string) =>
-    post<{ note?: RemoteNote; folder?: { path: string } }>(`/v1/trash/${kind}s/${id}/restore`, token),
-  purge: (token: By, kind: Binned, id: string) => drop<Purged>(`/v1/trash/${kind}s/${id}`, token),
+    gone<{ note?: RemoteNote; folder?: { path: string } }>(`/v1/trash/${kind}s/${id}/restore`, token, post),
+  purge: (token: By, kind: Binned, id: string) => gone<Purged>(`/v1/trash/${kind}s/${id}`, token),
   emptyTrash: (token: By) => drop<Purged>('/v1/trash', token),
   connector: (token: By) => get<Connector>('/v1/mcp/token', token),
-  disconnectClient: (token: By, id: string) => drop<Ok>(`/v1/mcp/clients/${id}`, token),
+  disconnectClient: (token: By, id: string) => gone<Ok>(`/v1/mcp/clients/${id}`, token),
   issueConnector: (token: By, readOnly: boolean) => post<{ token: string }>('/v1/mcp/token', token, { readOnly }),
-  revokeConnector: (token: By) => drop<Ok>('/v1/mcp/token', token),
+  revokeConnector: (token: By) => gone<Ok>('/v1/mcp/token', token),
   siteIcons: (token: By) => get<{ sites: SiteIcon[] }>('/v2/site-icons', token),
   sawSite: (token: By, site: { site: string; label: string; icon: string | null; seen: number }) =>
     post<{ site: SiteIcon | null }>('/v2/site-icons', token, site),
