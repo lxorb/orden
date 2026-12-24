@@ -31,10 +31,14 @@ describe('the shape of the menu', () => {
   test('has the six groups a menu bar has, and no seventh for exporting', () => {
     expect(menu().map((one) => one.id)).toEqual(['file', 'edit', 'paragraph', 'format', 'view', 'help'])
   })
-  test('keeps Export under File, as one row with rows of its own', () => {
+  test('keeps Export under File, as one row with rows of its own, and Find under Edit', () => {
     const submenus = rows('file').filter(isSubmenu)
     expect(submenus.map((one) => one.label)).toEqual(['Export'])
     expect(submenus[0]?.rows.length).toBeGreaterThan(5)
+    const find = rows('edit').filter(isSubmenu)
+    expect(find.map((one) => one.rows.map((row) => row?.label))).toEqual([
+      ['Find', 'Replace', 'Find next', 'Find previous'],
+    ])
   })
   test('never goes deeper than one submenu', () => {
     for (const one of menu()) {
@@ -46,14 +50,19 @@ describe('the shape of the menu', () => {
   })
 })
 describe('File', () => {
-  test('offers printing', () => {
-    const printing = labels('file').includes('Print')
-    expect(printing).toBe(typeof window !== 'undefined' && typeof window.print === 'function')
-  })
-  test('is Export, Print and Version history, and nothing else', () => {
+  test('is making, Export, Print, Version history and closing, and nothing else', () => {
     const read = group('file').rows.map((row) => (row === null ? '---' : row.label))
     const printing = typeof window !== 'undefined' && typeof window.print === 'function'
-    expect(read).toEqual(['Export', ...(printing ? ['Print'] : []), '---', 'Version history'])
+    expect(read.filter((label) => !/^(New|Close|Reopen)/.test(label))).toEqual([
+      '---',
+      'Export',
+      ...(printing ? ['Print'] : []),
+      '---',
+      'Version history',
+      '---',
+    ])
+    expect(read[0]).toBe('New note')
+    expect(read.at(-1)).toBe('Close window')
   })
   test('greys out what the palette greys out: the history of a note without a file, and folding without a note', () => {
     workspace.changeSpaces(() => [{ id: 's', name: 'space', root: '/space' }])
@@ -93,7 +102,7 @@ describe('File', () => {
   })
 })
 describe('Edit', () => {
-  test('offers both pastes and both ways of finding', () => {
+  test('offers both pastes and the search', () => {
     expect(labels('edit')).toEqual([
       'Undo',
       'Redo',
@@ -102,18 +111,13 @@ describe('Edit', () => {
       'Paste',
       'Paste as plain text',
       'Select all',
-      'Find',
-      'Replace',
-      'Find next',
-      'Find previous',
       'Search',
     ])
   })
   test('and the rows that walk from one match to the next, on their keys', () => {
-    const edit = menu().find((group) => group.id === 'edit')?.rows ?? []
-    const commands = edit.flatMap((row) => (row && 'command' in row ? [row.command] : []))
-    expect(commands).toContain('edit.find-next')
-    expect(commands).toContain('edit.find-previous')
+    const find = rows('edit').find(isSubmenu)?.rows ?? []
+    const commands = find.flatMap((row) => (row && 'command' in row ? [row.command] : []))
+    expect(commands).toEqual(['edit.find', 'edit.replace', 'edit.find-next', 'edit.find-previous'])
   })
 })
 describe('Paragraph and Format', () => {
@@ -135,8 +139,15 @@ describe('Paragraph and Format', () => {
   })
 })
 describe('View and Help', () => {
-  test('leaves Always on top to the desktop', () => {
-    expect(labels('view')).not.toContain('Always on top')
+  test('Help opens with the list of keys, and View ends with stepping through a web tab, grey without one', () => {
+    expect(labels('help')[0]).toBe('Keyboard shortcuts')
+    const last = actions('view').slice(-4)
+    expect(last.map((row) => [row.label, row.disabled])).toEqual([
+      ['Reload', true],
+      ['Hard reload', true],
+      ['Back', true],
+      ['Forward', true],
+    ])
   })
   test('sends a bug to the repository the app is written in', () => {
     expect(labels('help')).toContain('Report an issue')

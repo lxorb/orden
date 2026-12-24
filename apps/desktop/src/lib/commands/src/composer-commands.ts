@@ -1,10 +1,9 @@
 import FileOutput from 'lucide/dist/esm/icons/file-output.mjs'
-import FileText from 'lucide/dist/esm/icons/file-text.mjs'
 import Merge from 'lucide/dist/esm/icons/merge.mjs'
 import Split from 'lucide/dist/esm/icons/split.mjs'
 import { type EditorView, inCell } from '@orden/editor'
 import type { Command } from './commands'
-import { type MenuEntry } from '../../ui-kit/src/api'
+import type { MenuItem } from '../../ui-kit/src/api'
 import { shownName, isMarkdownPath } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { pageLock } from '../../page-lock/src/api'
@@ -34,43 +33,37 @@ function canMerge(path: string | null, view?: EditorView): boolean {
   if (!path || !mergeTargets(path).length || !typable(view)) return false
   return mergeable(workspace.activeSpace?.root ?? null, path, canWriteAt)
 }
-function canWrite(path: string | null, view?: EditorView): path is string {
-  if (!path || !typable(view)) return false
-  return carvable(path, canWriteAt)
-}
+const canWrite = (path: string | null, view?: EditorView): boolean =>
+  path !== null && typable(view) && carvable(path, canWriteAt)
 function typable(view?: EditorView): boolean {
   return !view?.state.readOnly && pageLock.editable(workspace.active?.note)
 }
-export function composerCommands(view?: EditorView): Command[] {
+export function composerCommands(view?: EditorView): (Command & MenuItem)[] {
   const path = workspace.active?.path ?? null
+  const carves = canWrite(path, view)
   return [
     {
       id: 'merge-into',
       label: 'Merge into…',
       icon: Merge,
       disabled: !canMerge(path, view),
-      run: () => {
-        if (path) void merge(path)
-      },
+      run: () => void (path && merge(path)),
     },
     {
       id: 'split-at-caret',
       label: 'Split at caret',
       icon: Split,
-      disabled: !canWrite(path, view) || !hasRest(view),
-      run: () => {
-        if (view) void workspace.splitAtCaret(view.state.selection.main.head)
-      },
+      disabled: !carves || !hasRest(view),
+      run: () => void (view && workspace.splitAtCaret(view.state.selection.main.head)),
     },
     {
       id: 'extract-selection',
       label: 'Extract selection',
       icon: FileOutput,
-      disabled: !canWrite(path, view) || !hasSelection(view),
+      disabled: !carves || !hasSelection(view),
       run: () => {
-        if (!view) return
-        const range = view.state.selection.main
-        void workspace.extractSelection(range.from, range.to)
+        const range = view?.state.selection.main
+        if (range) void workspace.extractSelection(range.from, range.to)
       },
     },
   ]
@@ -78,12 +71,4 @@ export function composerCommands(view?: EditorView): Command[] {
 async function merge(path: string) {
   const into = await askForNote(path)
   if (into) await workspace.mergeInto(path, into)
-}
-export function composerEntries(view?: EditorView): MenuEntry[] {
-  return composerCommands(view).map((command) => ({
-    label: command.label,
-    icon: command.icon ?? FileText,
-    disabled: command.disabled ?? false,
-    run: command.run,
-  }))
 }

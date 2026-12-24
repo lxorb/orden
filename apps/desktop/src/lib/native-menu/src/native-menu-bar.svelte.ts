@@ -1,8 +1,6 @@
-import { webPages } from '@orden/contracts'
 import type { CheckMenuItem, Menu, MenuItem as TauriMenuItem, PredefinedMenuItem, Submenu } from '@tauri-apps/api/menu'
-import { takeKeyboard, currentWindow, invoke, livingWindows, whenQuiet, idle, onceAFrame } from '../../platform/src/api'
-import { hiddenKinds } from '../../gates/src/api'
-import { type MenuAction, fullscreen, held } from '../../ui-kit/src/api'
+import { takeKeyboard, invoke, livingWindows, whenQuiet, idle, onceAFrame } from '../../platform/src/api'
+import { held } from '../../ui-kit/src/api'
 import {
   changesBetween,
   describeMenuBar,
@@ -12,7 +10,6 @@ import {
   keystrokeOf,
   letPass,
   type MenuBar as Described,
-  type MenuBarSources,
   type NativeEntry,
   type NativeItem,
   type NativeSubmenu,
@@ -25,53 +22,13 @@ import {
 import { type AppContext, BY_ID, shortcuts, SHORTCUTS } from '../../shortcuts/src/api'
 import { rowOf } from '../../commands/src/api'
 import { appMenuRows } from './api'
-import { workspace } from '../../workspace/src/api'
-import { FULL_SCREEN_TURNED } from '../../windows/src/api'
 
 const SETTLE = 60
 type Native = TauriMenuItem | CheckMenuItem | PredefinedMenuItem | Submenu
-interface Built {
-  made: Native[]
-  byId: Map<string, Native>
-  windows: Submenu | null
-  help: Submenu | null
-}
+type Built = Map<string, Native>
 const menus = held(async () => ({ default: await import('@tauri-apps/api/menu') }))
-async function othersOpen(): Promise<boolean> {
-  return (await livingWindows()).length > 1
-}
-async function close(objects: { close(): Promise<void> }[]): Promise<void> {
-  await Promise.all(objects.map((one) => one.close().catch(() => undefined)))
-}
-function fileRows(context: AppContext): MenuBarSources['file'] {
-  return {
-    opening: [
-      ...(hiddenKinds.offers('note') ? [rowOf('app.new', context)] : []),
-      rowOf('app.new-kind', context),
-      rowOf('app.new-window', context),
-      ...(hiddenKinds.offers('private') ? [rowOf('app.new-private', context)] : []),
-    ],
-    closing: [
-      rowOf('app.close', context, { disabled: !workspace.active }),
-      rowOf('app.reopen', context),
-      rowOf('app.close-window', context),
-    ],
-  }
-}
-const RELOADING = new Set(['web.reload', 'web.fresh', 'web.back', 'web.forward'])
-function reloadRows(context: AppContext): MenuAction[] {
-  const web = workspace.active?.kind === 'web'
-  const step = (how: 'reload' | 'fresh') => () => {
-    const tab = workspace.active
-    if (tab?.kind === 'web') void webPages().step(tab.id, how)
-  }
-  const keyless = ({ command, ...row }: MenuAction): MenuAction => (web && command ? { ...row, command } : row)
-  return [
-    rowOf('web.reload', context, { disabled: !web, run: step('reload') }),
-    rowOf('web.fresh', context, { disabled: !web, run: step('fresh') }),
-    keyless(rowOf('web.back', context, { disabled: !web, run: () => workspace.goBack() })),
-    keyless(rowOf('web.forward', context, { disabled: !web, run: () => workspace.goForward() })),
-  ]
+async function close(objects: Iterable<{ close(): Promise<void> }>): Promise<void> {
+  await Promise.all([...objects].map((one) => one.close().catch(() => undefined)))
 }
 export function menuKey(command: string, writing: boolean): string | null {
   const id = shortcuts.shownAt(command)
@@ -82,41 +39,37 @@ export function menuKey(command: string, writing: boolean): string | null {
   return others ? null : shortcuts.keyFor(id)
 }
 type AppMenu = Awaited<ReturnType<typeof appMenuRows>>
-function describeNow(appMenu: AppMenu, context: AppContext): Described {
+function describeNow(appMenu: AppMenu, context: AppContext, prefix: string): Described {
   const writing = !!context.view && !context.view.state.readOnly
   return describeMenuBar({
+    prefix,
     groups: appMenu(context),
-    file: fileRows(context),
     settings: rowOf('app.settings', context),
     windowRows: [rowOf('app.next-note', context), rowOf('app.previous-note', context)],
-    helpRows: [rowOf('app.keys', context)],
-    viewRows: reloadRows(context),
     keyFor: (command) => menuKey(command, writing),
-    isWindowCommand: (command) => BY_ID.get(command)?.scope === 'app' || RELOADING.has(command),
+    isWindowCommand: (command) => BY_ID.get(command)?.scope === 'app' || command.startsWith('web.'),
   })
 }
 export function followDescribed(
   appMenu: AppMenu,
   context: () => AppContext,
   changed: (described: Described, now: AppContext) => void,
+  prefix = '',
 ): () => void {
   return $effect.root(() => {
     $effect(() => {
       const now = context()
-      changed(describeNow(appMenu, now), now)
+      changed(describeNow(appMenu, now, prefix), now)
     })
   })
 }
 class MenuBar {
   private described: Described | null = null
   private context: AppContext | null = null
-  private label = ''
+  private prefix = ''
   private menu: Menu | null = null
-  private windows: Submenu | null = null
-  private told: Submenu | null = null
-  private help: Submenu | null = null
-  private made: Native[] = []
-  private byId = new Map<string, Native>()
+  private told: Native | null = null
+  private byId: Built = new Map()
   private shown: NativeEntry[] = []
   private live = new Map<string, NativeItem>()
   private runs = new Map<string, () => void>()
@@ -126,10 +79,9 @@ class MenuBar {
   private readonly painted = onceAFrame(() => void idle().then(() => this.pass()))
   private readonly soon = whenQuiet(() => this.painted(), SETTLE)
   async follow(context: () => AppContext): Promise<void> {
-    const frame = await currentWindow()
     const { getCurrentWindow } = await import('@tauri-apps/api/window')
     const own = getCurrentWindow()
-    this.label = own.label
+    this.prefix = `${own.label}/`
     this.front = await own.isFocused()
     window.addEventListener(
       'keydown',
@@ -142,12 +94,12 @@ class MenuBar {
       this.front = payload
       if (payload) this.pass(true)
     })
-    this.followFullscreen(frame)
-    followDescribed(await appMenuRows(), context, (described, now) => {
+    const changed = (described: Described, now: AppContext) => {
       this.described = described
       this.context = now
       this.soon()
-    })
+    }
+    followDescribed(await appMenuRows(), context, changed, this.prefix)
   }
   private pass(raise = false): void {
     this.passing = this.passing.then(() => this.catchUp(raise)).catch(() => undefined)
@@ -155,10 +107,10 @@ class MenuBar {
   private async catchUp(raise: boolean): Promise<void> {
     const described = this.described
     if (!described) return
-    const entries = this.owned(described.entries)
-    this.runs = new Map([...described.runs].map(([id, run]) => [this.idOf(id), run]))
+    const { entries, runs } = described
+    this.runs = runs
     this.live = new Map(flatten(entries).flatMap((one) => (one.kind === 'item' ? [[one.id, one]] : [])))
-    const fresh = raise && this.told !== null && (await othersOpen())
+    const fresh = raise && this.told !== null && (await livingWindows()).length > 1
     const plan = this.menu && !fresh ? changesBetween(this.shown, entries) : null
     if (plan) await this.patch(plan)
     else await this.build(entries)
@@ -167,20 +119,13 @@ class MenuBar {
   }
   private async raise(): Promise<void> {
     await this.menu?.setAsAppMenu()
-    await this.help?.setAsHelpMenuForNSApp()
-    if (this.windows && this.windows !== this.told) {
-      await this.windows.setAsWindowsMenuForNSApp()
-      this.told = this.windows
+    const help = this.byId.get(`${this.prefix}help`)
+    const windows = this.byId.get(`${this.prefix}window`)
+    if (help && 'setAsHelpMenuForNSApp' in help) await help.setAsHelpMenuForNSApp()
+    if (windows && 'setAsWindowsMenuForNSApp' in windows && windows !== this.told) {
+      await windows.setAsWindowsMenuForNSApp()
+      this.told = windows
     }
-  }
-  private idOf(id: string): string {
-    return `${this.label}/${id}`
-  }
-  private owned(entries: NativeEntry[]): NativeEntry[] {
-    return entries.map((one): NativeEntry => {
-      const id = this.idOf(one.id)
-      return one.kind === 'submenu' ? { ...one, id, items: this.owned(one.items) } : { ...one, id }
-    })
   }
   private async patch(plan: Plan): Promise<void> {
     await Promise.all(plan.refill.map((one) => this.refill(one)))
@@ -204,32 +149,29 @@ class MenuBar {
     const submenu = this.byId.get(entry.id)
     const before = flatten(this.shown).find((one) => one.id === entry.id)
     if (!submenu || !('append' in submenu) || before?.kind !== 'submenu') return
-    const built: Built = { made: [], byId: new Map(), windows: null, help: null }
+    const built: Built = new Map()
     const items = await Promise.all(entry.items.map((one) => this.make(one, built)))
-    const owned = (ids: NativeEntry[]) => ids.flatMap((one) => this.byId.get(one.id) ?? [])
-    const gone = owned(flatten(before.items))
+    const owned = (entries: NativeEntry[]) => entries.flatMap((one) => this.byId.get(one.id) ?? [])
+    const inside = flatten(before.items)
+    const gone = owned(inside)
     await Promise.all(owned(before.items).map((one) => submenu.remove(one)))
     await submenu.append(items)
-    for (const one of flatten(before.items)) this.byId.delete(one.id)
-    for (const [id, native] of built.byId) this.byId.set(id, native)
-    this.made = [...this.made.filter((one) => !gone.includes(one)), ...built.made]
+    for (const one of inside) this.byId.delete(one.id)
+    for (const [id, native] of built) this.byId.set(id, native)
     await close(gone)
   }
   private async build(entries: NativeEntry[]): Promise<void> {
     const { Menu } = await menus()
-    const built: Built = { made: [], byId: new Map(), windows: null, help: null }
+    const built: Built = new Map()
     try {
       const items = await Promise.all(entries.map((one) => this.make(one, built)))
       const menu = await Menu.new({ items })
-      const before = [...this.made, ...(this.menu ? [this.menu] : [])]
+      const before = [...this.byId.values(), ...(this.menu ? [this.menu] : [])]
       this.menu = menu
-      this.made = built.made
-      this.byId = built.byId
-      this.windows = built.windows
-      this.help = built.help
+      this.byId = built
       await close(before)
     } catch (error) {
-      await close(built.made)
+      await close(built.values())
       throw error
     }
   }
@@ -243,15 +185,7 @@ class MenuBar {
       made = await api.PredefinedMenuItem.new({ item, text: entry.text })
     } else if (entry.kind === 'submenu') {
       const items = await Promise.all(entry.items.map((one) => this.make(one, built)))
-      const submenu = await api.Submenu.new({
-        id: entry.id,
-        text: entry.text,
-        enabled: entry.enabled,
-        items,
-      })
-      if (entry.role === 'window') built.windows = submenu
-      if (entry.role === 'help') built.help = submenu
-      made = submenu
+      made = await api.Submenu.new({ id: entry.id, text: entry.text, enabled: entry.enabled, items })
     } else {
       const options = {
         id: entry.id,
@@ -265,8 +199,7 @@ class MenuBar {
           ? await api.MenuItem.new(options)
           : await api.CheckMenuItem.new({ ...options, checked: entry.checked })
     }
-    built.made.push(made)
-    built.byId.set(entry.id, made)
+    built.set(entry.id, made)
     return made
   }
   private dispatch(id: string): void {
@@ -293,12 +226,6 @@ class MenuBar {
       if (event.defaultPrevented) return
     }
     void invoke('hand_to_keyboard', { action }).catch(() => undefined)
-  }
-  private followFullscreen(frame: Awaited<ReturnType<typeof currentWindow>>): void {
-    const read = () => void frame.isFullscreen().then((now) => fullscreen.windowIs(now))
-    read()
-    void frame.onResized(read)
-    window.addEventListener(FULL_SCREEN_TURNED, read)
   }
 }
 export function followMenuBar(context: () => AppContext): void {
