@@ -1,33 +1,25 @@
 import { foldName, encodeTarget } from '@orden/markdown/links'
 import { stemOf } from '@orden/markdown/shown'
-import { codeAndWords } from '@orden/markdown/tags'
 import { folderOf, relativePath } from '../../platform/src/api'
+import { graphLinks } from './block-links'
+import { wordsOnly } from './convert'
+import { flattenedLine } from './counted'
 import { folderPlan } from './folder'
-import { dayOf, type Meta } from './meta'
-import { Names, pageLink, safeName } from './names'
+import { dayOf, type Meta, twoDigits } from './meta'
+import { joined, Names, pageLink, safeName, safeNames } from './names'
 import type { ImportPlan } from './plan'
-import { joined } from './rewrite'
 import type { Source } from './sources'
-import { counted } from './counted'
 import { decoded, MONTHS } from './words'
 
 const APP = /^logseq\//i
-const PROPERTY = /^\s*(?:-\s+)?([A-Za-z][\w -]{0,39}):: *(.*?)\r?$/
+const PROPERTY = /^\s*(?:-\s+)?([A-Za-z][\w -]{0,39})::\s*(.*?)\r?$/
 const MARKER = /^(\s*)-\s+(TODO|DOING|NOW|LATER|DONE|WAIT|WAITING|IN-PROGRESS|STARTED|CANCELED|CANCELLED)\s+/
-const REFERENCE = /\(\(([0-9a-f-]{36})\)\)/gi
-const LABELLED_REFERENCE = /\[([^\]\n]+)\]\(\(\(([0-9a-f-]{36})\)\)\)/gi
-const BLOCK_EMBED = /\{\{embed\s+\(\(([0-9a-f-]{36})\)\)\s*\}\}/gi
-const PAGE_EMBED = /\{\{embed\s+\[\[([^\]\n]+)\]\]\s*\}\}/gi
-const LABELLED_PAGE = /\[([^\]\n]+)\]\(\[\[([^\]\n]+)\]\]\)/g
-const PAGE = /\[\[([^\][\n]+)\]\]/g
-const HIGHLIGHT = /\^\^([^^\n]+)\^\^/g
 const PICTURE_SIZE = /(!\[[^\]\n]*\]\([^)\n]*\))\{:[^}\n]*\}/g
 const BLOCK_ID = /^\s*(?:-\s+)?id:: *([0-9a-f-]{36})\s*$/i
 const COLLAPSED = /^\s*collapsed:: *(?:true|false)\s*$/i
 const FENCE = /^\s*(?:-\s+)?(`{3,}|~{3,})/
 const TITLE_FORMAT = 'MMM do, yyyy'
 const FILE_FORMAT = 'yyyy_MM_dd'
-const WEEKDAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday']
 interface Graph {
   blocks: ReadonlyMap<string, string>
   days: ReadonlyMap<string, string>
@@ -83,14 +75,7 @@ export async function readLogseq(sources: readonly Source[]): Promise<ImportPlan
       }
     },
   })
-  if (flattened) {
-    plan.lost.push(
-      counted(flattened, 'block reference was', 'block references were') +
-        ' written out as the words ' +
-        (flattened === 1 ? 'it' : 'they') +
-        ' pointed at',
-    )
-  }
+  plan.lost.push(...flattenedLine(flattened))
   return plan
 }
 function followed(value: string, from: string, to: string, went: ReadonlyMap<string, string>): string {
@@ -136,39 +121,25 @@ function dayIn(name: string, format: string): string | null {
   const found = new RegExp(`^${pattern}$`).exec(name)
   if (!found) return null
   const part = (which: string) => found[order.indexOf(which) + 1] ?? ''
-  return dayOf(`${part('y')}-${part('m').padStart(2, '0')}-${part('d').padStart(2, '0')}`)
+  return dayOf(`${part('y')}-${part('m')}-${part('d')}`)
 }
 function journalTitle(day: string, format: string): string {
   const [year = 0, month = 1, date = 1] = day.split('-').map(Number)
-  const weekday = WEEKDAYS[new Date(Date.UTC(year, month - 1, date)).getUTCDay()] ?? ''
+  const weekday = new Date(day).toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })
   const monthName = MONTHS[month - 1] ?? ''
-  const two = (value: number) => String(value).padStart(2, '0')
-  return format.replace(/yyyy|yy|MMMM|MMM|MM|M|EEEE|EEE|EE|E|do|dd|d/g, (token) => {
-    switch (token) {
-      case 'yyyy':
-        return String(year)
-      case 'yy':
-        return two(year % 100)
-      case 'MMMM':
-        return monthName
-      case 'MMM':
-        return monthName.slice(0, 3)
-      case 'MM':
-        return two(month)
-      case 'M':
-        return String(month)
-      case 'EEEE':
-        return weekday
-      case 'do':
-        return ordinal(date)
-      case 'dd':
-        return two(date)
-      case 'd':
-        return String(date)
-      default:
-        return weekday.slice(0, 3)
-    }
-  })
+  const said: Record<string, string> = {
+    yyyy: String(year),
+    yy: twoDigits(year % 100),
+    MMMM: monthName,
+    MMM: monthName.slice(0, 3),
+    MM: twoDigits(month),
+    M: String(month),
+    EEEE: weekday,
+    do: ordinal(date),
+    dd: twoDigits(date),
+    d: String(date),
+  }
+  return format.replace(/yyyy|yy|M{1,4}|E{1,4}|do|dd|d/g, (token) => said[token] ?? weekday.slice(0, 3))
 }
 function ordinal(day: number): string {
   if (day % 100 >= 11 && day % 100 <= 13) return `${day}th`
@@ -187,11 +158,8 @@ function placed(path: string, format: string): string {
   const rest = page ? (page[1] ?? path) : path
   const extension = /\.[^./]+$/.exec(rest)?.[0] ?? ''
   const stem = rest.slice(0, rest.length - extension.length)
-  const parts = stem
-    .split('/')
-    .flatMap((one) => (page ? decoded(one) : one).split(/___|\//))
-    .filter((one) => one.trim())
-  return `${(parts.length ? parts : ['']).map((one) => safeName(one)).join('/')}${extension}`
+  const parts = stem.split('/').flatMap((one) => (page ? decoded(one) : one).split(/___|\//))
+  return `${safeNames(parts)}${extension}`
 }
 function fenced(lines: readonly string[]): boolean[] {
   let open: string | null = null
@@ -244,19 +212,8 @@ export function logseqNote(
 ): { body: string; meta: Meta; flattened: number; title: string | null; aliases: string[] } {
   const graph: Graph = { blocks, days }
   const lines = text.split('\n')
-  const said: [string, string][] = []
-  let at = 0
-  while (at < lines.length) {
-    const line = lines[at] ?? ''
-    if (!line.trim()) {
-      at += 1
-      continue
-    }
-    const found = PROPERTY.exec(line)
-    if (!found) break
-    said.push([found[1] ?? '', (found[2] ?? '').trim()])
-    at += 1
-  }
+  const start = lines.findIndex((line) => line.trim() && !PROPERTY.test(line))
+  const at = start < 0 ? lines.length : start
   const meta: Meta = {}
   const extra: [string, string][] = []
   const tags: string[] = []
@@ -264,7 +221,8 @@ export function logseqNote(
   let title: string | null = null
   let flattened = 0
   const count = () => (flattened += 1)
-  for (const [name, value] of said) {
+  for (const line of lines.slice(0, at)) {
+    const [, name = '', value = ''] = PROPERTY.exec(line.trimEnd()) ?? []
     if (!value) continue
     if (/^tags?$/i.test(name)) {
       tags.push(...namesIn(value))
@@ -360,24 +318,13 @@ const logseqLine = (line: string, graph: Graph, count: () => void): string =>
     count,
   )
 function logseqText(text: string, graph: Graph, count: () => void): string {
-  const block = (whole: string, id: string, as: (said: string) => string = (said) => said) => {
+  const block = (id: string, words?: string) => {
     const said = graph.blocks.get(id.toLowerCase())
-    if (said === undefined) return whole
+    if (said === undefined) return null
     count()
-    return as(said)
+    return words ?? said
   }
-  const page = (name: string) => graph.days.get(name.trim().toLowerCase()) ?? name
-  const outsideCode = (plain: string) =>
-    plain
-      .replace(HIGHLIGHT, '==$1==')
-      .replace(LABELLED_REFERENCE, (whole, words: string, id: string) => block(whole, id, () => words))
-      .replace(BLOCK_EMBED, (whole, id: string) => block(whole, id))
-      .replace(REFERENCE, (whole, id: string) => block(whole, id))
-      .replace(PAGE_EMBED, (_whole, name: string) => pageLink(page(name), null, true))
-      .replace(LABELLED_PAGE, (_whole, words: string, name: string) => pageLink(page(name), words))
-      .replace(PAGE, (whole, name: string) => (name.includes('|') ? whole : pageLink(page(name))))
-      .replace(PICTURE_SIZE, '$1')
-  return codeAndWords(text)
-    .map((one) => (one.code ? one.text : outsideCode(one.text)))
-    .join('')
+  const page = (name: string, words: string | null = null, embed = false) =>
+    pageLink(graph.days.get(name.trim().toLowerCase()) ?? name, words, embed)
+  return wordsOnly(text, (plain) => graphLinks(plain, { block, page }).replace(PICTURE_SIZE, '$1'))
 }

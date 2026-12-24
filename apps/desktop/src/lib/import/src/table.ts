@@ -1,4 +1,5 @@
 import { plainWords } from '@orden/markdown/escapes'
+import { nameOf } from '../../platform/src/api'
 import { recordsOf } from './csv'
 import { blankView, readBase, writeBase } from '@orden/bases'
 import { dayOf, freeKey, noteText, type Meta, propertyName, titleHeading } from './meta'
@@ -14,7 +15,6 @@ const LABELS = /^(tags?|labels?)$/i
 export async function readTable(sources: readonly Source[], rows: Rows = 'table'): Promise<ImportPlan> {
   const names = new Names()
   const files: Planned[] = []
-  const lost: string[] = []
   const skipped: string[] = []
   const paths = new Set(sources.map((one) => one.path.toLowerCase()))
   for (const source of sources) {
@@ -23,7 +23,7 @@ export async function readTable(sources: readonly Source[], rows: Rows = 'table'
       skipped.push(source.path)
       continue
     }
-    const name = (source.path.split('/').pop() ?? source.path).replace(/_all(\.csv)$/i, '$1')
+    const name = nameOf(source.path).replace(/_all(\.csv)$/i, '$1')
     const stem = safeName(withoutNotionId(name.replace(TABLE, '')))
     const table = recordsOf(await source.text())
     if (!table.columns.length) {
@@ -31,32 +31,18 @@ export async function readTable(sources: readonly Source[], rows: Rows = 'table'
       continue
     }
     if (rows === 'table') {
-      files.push({
-        kind: 'note',
-        path: names.free(`${stem}.md`),
-        text: noteText(stem, tableOf(table.columns, table.rows)),
-      })
+      const text = noteText(stem, tableOf(table.columns, table.rows))
+      files.push({ kind: 'note', path: names.free(`${stem}.md`), text })
       continue
     }
     const folder = names.free(stem)
     for (const row of table.rows) {
       const note = rowNote(table.columns, row)
-      files.push({
-        kind: 'note',
-        path: names.free(`${folder}/${note.name}.md`),
-        text: note.text,
-      })
+      files.push({ kind: 'note', path: names.free(`${folder}/${note.name}.md`), text: note.text })
     }
-    files.push({
-      kind: 'note',
-      path: names.free(`${stem}.base`),
-      text: baseOf(folder, table.columns, table.rows),
-    })
+    files.push({ kind: 'note', path: names.free(`${stem}.base`), text: baseOf(folder, table.columns, table.rows) })
   }
-  if (!files.length) {
-    lost.push('There are no rows in this file.')
-  }
-  return { format: 'table', files, lost, skipped }
+  return { format: 'table', files, lost: files.length ? [] : ['There are no rows in this file.'], skipped }
 }
 export function tableOf(columns: readonly string[], rows: readonly Record<string, string>[]): string {
   const head = `| ${columns.map(cell).join(' | ')} |`

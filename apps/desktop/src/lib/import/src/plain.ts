@@ -1,4 +1,5 @@
 import { plainWords } from '@orden/markdown/escapes'
+import { htmlLine } from './counted'
 import { folderPlan, isNoteFile } from './folder'
 import type { Meta } from './meta'
 import { keptName, Names, safeName, safeParts, withoutNotionId } from './names'
@@ -58,21 +59,16 @@ export async function readPlain(sources: readonly Source[], options: PlainOption
       const to = names.free(path, path === source.path)
       if (HTML.test(source.path) && !options.asTheyAre) {
         html += 1
-        return {
-          to,
-          read: (text) => ({
-            text: pageMarkdown(text),
-            title: null,
-          }),
-        }
+        return { to, read: (text) => ({ text: pageMarkdown(text), title: null }) }
       }
       if (!note(path)) return { to }
       return {
         to,
         read: (text, at) => {
           const said = TEXT.test(at.path) ? textWords(text, options.format) : text
+          const words = options.words?.(said, at) ?? said
           return {
-            text: options.words?.(said, at) ?? said,
+            text: words,
             title: null,
             meta: options.meta?.(at) ?? {},
             kept: options.asTheyAre === true,
@@ -82,9 +78,7 @@ export async function readPlain(sources: readonly Source[], options: PlainOption
       }
     },
   })
-  if (html) {
-    plan.lost.push(`${html} pages came as HTML, so their words are kept and their look is not`)
-  }
+  plan.lost.push(...htmlLine(html))
   return plan
 }
 function placedPath(

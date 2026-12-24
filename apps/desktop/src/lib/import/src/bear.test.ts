@@ -1,21 +1,21 @@
 import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
-import { bearTags, bearWords, readBear } from './bear'
+import { bearWords, readBear } from './bear'
 import { readAs } from './read'
 import type { Source } from './sources'
 import { file } from './fixtures'
 
 describe("Bear's closed tags", () => {
   test('become tags Orden can hold', () => {
-    expect(bearTags('#two words# and #work#')).toBe('#two-words and #work')
-    expect(bearTags('a line\n#home/kitchen#')).toBe('a line\n#home/kitchen')
+    expect(bearWords('#two words# and #work#')).toBe('#two-words and #work')
+    expect(bearWords('a line\n#home/kitchen#')).toBe('a line\n#home/kitchen')
   })
   test('are left alone where they are not tags', () => {
-    expect(bearTags('a#b#c')).toBe('a#b#c')
-    expect(bearTags('#  #')).toBe('#  #')
+    expect(bearWords('a#b#c')).toBe('a#b#c')
+    expect(bearWords('#  #')).toBe('#  #')
   })
   test('are left alone inside a fence, where a hash is code', () => {
     const code = ['before #a tag#', '```c', '#include <stdio.h>', '#define X 1', '```', '#after#']
-    expect(bearTags(code.join('\n')).split('\n')).toEqual([
+    expect(bearWords(code.join('\n')).split('\n')).toEqual([
       'before #a-tag',
       '```c',
       '#include <stdio.h>',
@@ -25,7 +25,7 @@ describe("Bear's closed tags", () => {
     ])
   })
   test('an open tag is already a tag and is not touched', () => {
-    expect(bearTags('#work and nothing else')).toBe('#work and nothing else')
+    expect(bearWords('#work and nothing else')).toBe('#work and nothing else')
   })
 })
 describe("Bear's other spellings", () => {

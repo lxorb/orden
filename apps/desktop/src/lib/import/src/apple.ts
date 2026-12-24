@@ -6,7 +6,7 @@ import { dayOf, type Meta } from './meta'
 import { Names, safeParts } from './names'
 import type { ImportPlan } from './plan'
 import { bytesFrom, lazily, sourceOf, type Source } from './sources'
-import { counted } from './counted'
+import { lostLine } from './counted'
 
 interface AppleNote {
   path: string
@@ -64,7 +64,18 @@ export async function planFor(read: AppleNotes): Promise<ImportPlan> {
       }
     },
   })
-  plan.lost.push(...lost(read))
+  plan.lost.push(
+    ...lostLine(read.locked, 'note is', 'notes are', ' behind a password, which nothing but Notes can open'),
+    ...lostLine(
+      read.binned,
+      'note is in Recently Deleted, and stays',
+      'notes are in Recently Deleted, and stay',
+      ' there',
+    ),
+    ...lostLine(read.drawn, 'drawing or scan has', 'drawings and scans have', ' no picture on this Mac'),
+    ...lostLine(read.tables, 'table inside a note does', 'tables inside notes do', ' not come over'),
+    ...lostLine(read.missing, 'attachment is', 'attachments are', ' in iCloud rather than on this Mac'),
+  )
   return plan
 }
 const FROM_HERE = /^(?:[a-z][a-z0-9+.-]*:|[/#<]|\.\.?\/)/i
@@ -76,26 +87,4 @@ function fromTheTop(text: string, path: string): string {
     out = `${out.slice(0, link.targetFrom)}${top}${out.slice(link.targetFrom)}`
   }
   return out
-}
-function lost(read: AppleNotes): ImportPlan['lost'] {
-  const lines: ImportPlan['lost'] = []
-  if (read.locked) {
-    lines.push(counted(read.locked, 'note is', 'notes are') + ' behind a password, which nothing but Notes can open')
-  }
-  if (read.binned) {
-    lines.push(
-      counted(read.binned, 'note is', 'notes are') +
-        ` in Recently Deleted, and ${read.binned === 1 ? 'stays' : 'stay'} there`,
-    )
-  }
-  if (read.drawn) {
-    lines.push(counted(read.drawn, 'drawing or scan has', 'drawings and scans have') + ' no picture on this Mac')
-  }
-  if (read.tables) {
-    lines.push(counted(read.tables, 'table inside a note does', 'tables inside notes do') + ' not come over')
-  }
-  if (read.missing) {
-    lines.push(counted(read.missing, 'attachment is', 'attachments are') + ' in iCloud rather than on this Mac')
-  }
-  return lines
 }
