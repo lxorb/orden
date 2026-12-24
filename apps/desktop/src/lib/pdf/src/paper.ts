@@ -21,6 +21,7 @@ import {
   idle,
   mark,
   whenQuiet,
+  withinSpace,
 } from '../../platform/src/api'
 import { repaints } from '../../repaints/src/api'
 import { isPagesTarget, isPdfTarget } from '@orden/markdown/links'
@@ -58,6 +59,7 @@ interface Opened {
 interface Held {
   key: string
   open: Promise<Opened>
+  damaged: boolean
   away?: Promise<number | null>
   drawn: Map<string, Drawing>
   texts?: Promise<string[]>
@@ -105,6 +107,7 @@ export function drawScale(width: number, height: number, density: number): numbe
   const area = width * height * density * density
   return sharpness(width, height, area > MOST_PIXELS ? density * Math.sqrt(MOST_PIXELS / area) : density)
 }
+class DamagedFile extends Error {}
 export const PAPER_WAITS = { first: 5_000, most: 300_000 }
 export const densityFor = (onScreen: number): number => DENSITIES.find((one) => onScreen <= one) ?? SHARP
 function heldOf(at: PaperAt): Held | null {
@@ -116,6 +119,7 @@ function heldOf(at: PaperAt): Held | null {
   const made: Held = {
     key,
     open,
+    damaged: false,
     drawn: new Map(),
     reads: 0,
     unheld: whenQuiet(() => {
@@ -124,7 +128,8 @@ function heldOf(at: PaperAt): Held | null {
   }
   held.set(key, made)
   open.catch((error: unknown) => {
-    if (!unreadable(error)) forget(made)
+    if (error instanceof DamagedFile) made.damaged = true
+    else forget(made)
   })
   return made
 }
@@ -152,10 +157,10 @@ const readingPage = <T>(
     return number < 1 || number > doc.numPages ? none : read(await doc.getPage(number), one, doc)
   })
 async function opened(at: PaperAt): Promise<Opened> {
-  let refused = new Error(`${at.file} is nowhere this space can read`)
+  let refused: Error = new Error(`${at.file} is nowhere this space can read`)
   for (const path of paperPlaces(at.file, at.note, at.root)) {
     const pdf = await openDocument(forReader(path)).catch((error: unknown) => {
-      if (error instanceof Error && unreadable(error)) refused = error
+      if (unreadable(error)) refused = new DamagedFile(at.file)
       return null
     })
     if (pdf) return { pdf, path, bytes: () => fileBytes(path) }
@@ -462,7 +467,7 @@ export function paperEdition(at: PaperAt): number {
   }
   return edition
 }
-const rewritten = inEveryWindow('paper-written', (path) => {
+function readAnew(path: string): void {
   const wanted = pathKey(path)
   lentRewritten(path)
   for (const one of [...held.values()]) {
@@ -470,6 +475,11 @@ const rewritten = inEveryWindow('paper-written', (path) => {
   }
   editions.set(wanted, (editions.get(wanted) ?? 0) + 1)
   void untilLoaded(() => import('./extract')).then((index) => index.papersChanged())
+}
+const rewritten = inEveryWindow('paper-written', readAnew)
+export const papersCaughtUp = inEveryWindow('papers-caught-up', (root) => {
+  const damaged = [...held.values()].filter((one) => one.damaged).flatMap((one) => one.key.split('\n'))
+  for (const place of new Set(damaged)) if (withinSpace(root, place) !== null) readAnew(place)
 })
 export function paperRewritten(path: string): void {
   if (isPdfTarget(path)) rewritten(path)
