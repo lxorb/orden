@@ -55,7 +55,7 @@ vi.mock('../../accounts/src/account.svelte', async () => ({
   account: (await import('../../accounts/test/fakes')).accountDouble('a'),
 }))
 const store = vi.hoisted(() => ({
-  remoteIdFor: (root: string) => (root === '/spaces/Local' ? null : `id-${root.slice(8)}`),
+  spaceIdKept: (root: string) => (root === '/spaces/Local' ? null : `id-${root.slice(8)}`),
 }))
 vi.mock('../../sync-store/src/api', () => ({ sync: store }))
 serveSyncStore(store)
@@ -137,15 +137,18 @@ describe('the account', () => {
     await settled()
     expect(server.settings.archivedSpaces).toEqual(['id-Elsewhere', 'id-Work'])
   })
-  test('is sent this device’s list where it changed offline, rather than undoing it', async () => {
+  test('is sent what was archived here without a connection beside what another device archived meanwhile, and both stay away (lxorb/orden-issues#2715)', async () => {
+    const heard = { who: 'a', settings: { archivedSpaces: [] } }
+    localStorage.setItem('orden:settings-heard', JSON.stringify(heard))
     await archive.receive({ archivedSpaces: [] })
+    server.settings = { archivedSpaces: ['id-Old'] }
     server.offline = true
     await archive.archiveSpace(at(1))
     server.offline = false
-    await archive.receive({ archivedSpaces: [] })
+    await archive.listed()
     await settled()
-    expect(workspace.shownSpaces.map((one) => one.name)).toEqual(['Notes', 'Old', 'Local'])
-    expect(server.settings.archivedSpaces).toEqual(['id-Work'])
+    expect(server.settings.archivedSpaces).toEqual(['id-Old', 'id-Work'])
+    expect(workspace.shownSpaces.map((one) => one.name)).toEqual(['Notes', 'Local'])
   })
   test('that signed out leaves nothing of its list to the next one on the device', async () => {
     await archive.receive({ archivedSpaces: ['id-Elsewhere'] })

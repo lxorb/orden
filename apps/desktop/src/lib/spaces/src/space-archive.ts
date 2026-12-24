@@ -1,94 +1,72 @@
 import { account, AccountOwed, type AccountSettings } from '../../accounts/src/api'
 import { stored } from '../../platform/src/api'
+import { sync } from '../../sync-store/src/api'
 import { type Space, workspace } from '../../workspace/src/api'
 
 const OWED_KEY = 'orden:archived-spaces-owed'
+const idsIn = ({ archivedSpaces: said }: AccountSettings): string[] | null =>
+  Array.isArray(said) ? said.filter((id): id is string => typeof id === 'string') : null
 let heard: readonly string[] | null = null
 const owed = new AccountOwed(
   OWED_KEY,
   (settings) => {
-    if (!Array.isArray(settings.archivedSpaces)) return
-    heard = settings.archivedSpaces.filter((id): id is string => typeof id === 'string')
+    heard = idsIn(settings) ?? heard
     void reconcile()
   },
   (left) => {
     heard = null
     for (const root of [...workspace.archivedSpaces.roots]) workspace.archivedSpaces.set(root, false)
-    const ids = Array.isArray(left.archivedSpaces) ? left.archivedSpaces : []
-    if (ids.length) void archivedAgain(ids.filter((id): id is string => typeof id === 'string'))
+    const ids = new Set(idsIn(left))
+    for (const space of withIds()) if (ids.has(space.id)) workspace.archivedSpaces.set(space.root, true)
+    void workspace.leaveArchived()
   },
 )
-async function archivedAgain(ids: readonly string[]): Promise<void> {
-  const { sync } = await import('../../sync-store/src/api')
-  const said = new Set(ids)
-  for (const space of workspace.spaces) {
-    const id = sync.remoteIdFor(space.root)
-    if (id !== null && said.has(id)) workspace.archivedSpaces.set(space.root, true)
-  }
-  await workspace.leaveArchived()
+function withIds(): { id: string; root: string }[] {
+  return workspace.spaces.flatMap(({ root }) => {
+    const id = sync.spaceIdKept(root)
+    return id === null ? [] : [{ id, root }]
+  })
 }
-const owing = () => owed.standing || stored(OWED_KEY) === true
-function canArchive(space: Space): boolean {
-  const shown = workspace.shownSpaces
-  return shown.length > 1 && shown.some((one) => one.id === space.id)
-}
+const owedBefore = () => stored(OWED_KEY) === true
 export async function archiveSpace(space: Space): Promise<void> {
-  if (!canArchive(space)) return
-  if (workspace.activeSpaceId === space.id) {
-    const shown = workspace.shownSpaces
-    const at = shown.findIndex((one) => one.id === space.id)
-    const next = shown[at + 1] ?? shown[at - 1]
-    if (next) await workspace.showSpace(next.id)
-  }
-  if (workspace.archivedSpaces.set(space.root, true)) await tell()
+  const shown = workspace.shownSpaces
+  const at = shown.findIndex((one) => one.id === space.id)
+  const next = shown[at + 1] ?? shown[at - 1]
+  if (at < 0 || !next) return
+  if (workspace.activeSpaceId === space.id) await workspace.showSpace(next.id)
+  if (workspace.archivedSpaces.set(space.root, true)) tell()
 }
-export async function unarchiveSpace(space: Space): Promise<void> {
-  if (workspace.archivedSpaces.set(space.root, false)) await tell()
+export function unarchiveSpace(space: Space): Promise<void> {
+  if (workspace.archivedSpaces.set(space.root, false)) tell()
+  return Promise.resolve()
 }
 export function archivedSpaces(): Space[] {
   return workspace.spaces.filter((one) => workspace.archivedSpaces.has(one.root))
 }
 export async function receive(remote: AccountSettings): Promise<void> {
   owed.follows()
-  if (!Array.isArray(remote.archivedSpaces)) return
-  heard = remote.archivedSpaces.filter((id): id is string => typeof id === 'string')
-  await listed()
+  heard = idsIn(remote) ?? heard
+  if (idsIn(remote)) await listed()
 }
 export async function listed(): Promise<void> {
-  if (stored(OWED_KEY) === true) await tell()
-  else if (owed.standing) await settle()
-  else await reconcile()
+  if (owedBefore()) tell()
+  else if (!owed.standing) await reconcile()
+  else if (account.me) await owed.settle(account.me)
 }
-async function settle(): Promise<void> {
-  if (account.me) await owed.settle(account.me)
-}
-export async function reconcile(): Promise<void> {
-  if (heard === null || owing()) return
-  const { sync } = await import('../../sync-store/src/api')
-  const said = new Set(heard)
-  for (const space of workspace.spaces) {
-    const id = sync.remoteIdFor(space.root)
-    if (id === null) continue
-    const away = said.has(id)
-    if (away && workspace.shownSpaces.length < 2 && !workspace.archivedSpaces.has(space.root)) {
-      continue
-    }
-    workspace.archivedSpaces.set(space.root, away)
+async function reconcile(): Promise<void> {
+  if (heard === null || owed.standing || owedBefore()) return
+  for (const { id, root } of withIds()) {
+    const away = heard.includes(id)
+    const last = workspace.shownSpaces.length < 2 && !workspace.archivedSpaces.has(root)
+    if (!away || !last) workspace.archivedSpaces.set(root, away)
   }
   await workspace.leaveArchived()
 }
-async function tell(): Promise<void> {
-  const { sync } = await import('../../sync-store/src/api')
-  const idOf = (space: Space) => sync.remoteIdFor(space.root)
-  const known = new Set(workspace.spaces.map(idOf))
-  const theirs = (heard ?? []).filter((id) => !known.has(id))
-  const ids = [
-    ...theirs,
-    ...archivedSpaces()
-      .map(idOf)
-      .filter((id): id is string => id !== null),
-  ]
-  owed.send({ archivedSpaces: ids })
+function tell(): void {
+  const mine = withIds()
+  const theirs = (heard ?? []).filter((id) => !mine.some((one) => one.id === id))
+  const archived = mine.filter((one) => workspace.archivedSpaces.has(one.root)).map((one) => one.id)
+  owed.send({ archivedSpaces: [...theirs, ...archived] })
 }
 account.forgetWithSession(() => {
   heard = null
