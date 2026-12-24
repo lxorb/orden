@@ -213,6 +213,59 @@ describe('mergedOn takes nothing from either side', () => {
   ])('two lines that begin alike stay two lines: %s', (mine, theirs) => {
     expect(mergedOn('x\n', `x\n${mine}\n`, `x\n${theirs}\n`)).toBe(`x\n${mine}\n${theirs}\n`)
   })
+  test('a line both sides changed alike keeps that change once, with a word each added anywhere', () => {
+    const base = ['carry', 'the', 'parcel', 'home']
+    const put = (row: readonly string[], at: number, words: readonly string[], gone = 0) => [
+      ...row.slice(0, at),
+      ...words,
+      ...row.slice(at + gone),
+    ]
+    const text = (row: readonly string[]) => `first\n- ${row.join(' ')}\nlast\n`
+    const alike = [0, 1, 2, 3, 4].flatMap((at) => [
+      put(base, at, ['tomorrow']),
+      put(base, at, [], 1),
+      put(base, at, ['tomorrow'], 1),
+    ])
+    const wrong: unknown[] = []
+    for (const both of alike) {
+      const places = [...both.keys(), both.length]
+      for (const at of places) {
+        const mine = put(both, at, ['mine'])
+        for (const place of places.filter((one) => one !== at)) {
+          const theirs = put(both, place, ['theirs'])
+          const each = at < place ? put(theirs, at, ['mine']) : put(mine, place, ['theirs'])
+          for (const [other, due] of [
+            [both, mine],
+            [theirs, each],
+          ] as const) {
+            const said = [mergedOn(text(base), text(mine), text(other)), mergedOn(text(base), text(other), text(mine))]
+            if (said.some((one) => one !== text(due))) wrong.push([mine, other, said])
+          }
+        }
+      }
+    }
+    expect([wrong.length, ...wrong.slice(0, 5)]).toEqual([0])
+  })
+  test.each([
+    ['a mark at the end', '- see a.example/x\n', '-\n', 'We plan it.\n', 'We plan it.\n'],
+    [
+      'a line beside the one that changed',
+      '- the\n- call the shop on Monday\n',
+      '- the Monday\n',
+      '- the\n- call shop on Monday\n',
+      '- the Monday\n',
+    ],
+    [
+      'a word after one that was replaced',
+      'call Meier today\n',
+      'call Huber today\n',
+      'call Meier again today\n',
+      'call Huber again today\n',
+    ],
+  ])('a word is taken for the same only in its place: %s', (_, base, local, remote, out) => {
+    expect(mergedOn(base, local, remote)).toBe(out)
+    expect(mergedOn(base, remote, local)).toBe(out)
+  })
   test.each([
     ['an indent', '- milk\n- eggs\n', '- bread\n- eggs\n', '- milk\n  - eggs\n', '- bread\n  - eggs\n'],
     ['an empty line', 'one\ntwo\n', 'uno\ntwo\n', 'one\n\ntwo\n', 'uno\n\ntwo\n'],
