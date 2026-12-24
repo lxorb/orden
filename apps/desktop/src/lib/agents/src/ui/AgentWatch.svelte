@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { every } from '../../../platform/src/api'
   import { Sheet } from '../../../ui-controls/src/api'
   import type { Activity } from './activity.svelte'
   import { shownHost } from '@orden/scan/web-address'
@@ -17,10 +18,9 @@
     if (seen) void watching.look()
   })
   $effect(() => {
-    const timer = setInterval(() => {
+    return every(() => {
       if (document.visibilityState === 'visible') void watching.look()
     }, LOOK_EVERY)
-    return () => clearInterval(timer)
   })
   function takeOver() {
     void activity.show(tab)

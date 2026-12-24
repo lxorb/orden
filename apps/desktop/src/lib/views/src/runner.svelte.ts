@@ -1,5 +1,6 @@
 import { isBaseTarget } from '@orden/markdown/links'
 import { untrack } from 'svelte'
+import { every } from '../../platform/src/api'
 import { rows } from '../../rows/src/api'
 import { basesOn } from '../../gates/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -21,4 +22,4 @@ $effect.root(() => {
 rows.watchOwn(heardChange)
 const repeat = () => void repeatTemplates().catch(() => undefined)
 void rows.whenRead().then(repeat)
-setInterval(repeat, 30 * 60_000)
+every(repeat, 30 * 60_000)

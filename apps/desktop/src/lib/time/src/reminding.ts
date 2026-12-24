@@ -1,4 +1,4 @@
-import { amend, inTurn, isString, stored } from '../../platform/src/api'
+import { amend, every, inTurn, isString, stored } from '../../platform/src/api'
 import { notify } from '../../notify/src/api'
 import { counted } from './counted'
 import { lasting, MINUTE } from './days'
@@ -25,4 +25,4 @@ export const remind = (): Promise<void> =>
     (turn) => turn.write(look),
     MINUTE,
   )
-setInterval(() => void remind(), MINUTE)
+every(() => void remind(), MINUTE)

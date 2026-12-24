@@ -102,26 +102,23 @@ export function follow(): void {
     })
   })
 }
-function read(tab: string, again: boolean): void {
+function read(tab: string): void {
   if (!chrome.on) return
   const written = workspace.tabs.find((one) => one.id === tab)?.address
   void groundOf(tab).then((ground) => {
     if (ground === undefined) return
     grounds.said(tab, addressOf(tab, written), ground)
-    if (again) {
-      setTimeout(() => {
-        if (!waiting.has(tab)) read(tab, false)
-      }, LATER)
-    }
   })
 }
-export function landed(tab: string): void {
+function readIn(tab: string, ms: number, then?: () => void): void {
   clearTimeout(waiting.get(tab))
   waiting.set(
     tab,
     setTimeout(() => {
       waiting.delete(tab)
-      read(tab, true)
-    }, SETTLES),
+      read(tab)
+      then?.()
+    }, ms),
   )
 }
+export const landed = (tab: string): void => readIn(tab, SETTLES, () => readIn(tab, LATER))

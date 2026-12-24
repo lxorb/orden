@@ -1,7 +1,7 @@
 import { untrack } from 'svelte'
 import { account } from '../../accounts/src/api'
 import { links } from '../../link-index/src/api'
-import { RECONCILE_INTERVAL, inTurn, log, sentQuiet } from '../../platform/src/api'
+import { every, RECONCILE_INTERVAL, inTurn, log, sentQuiet } from '../../platform/src/api'
 import { padDisk } from './disk'
 import { isScratchpad, padTab, shown } from './is.svelte'
 import { takeLeftBehind } from './left-behind'
@@ -62,8 +62,8 @@ if (typeof window !== 'undefined') {
   }
   document.addEventListener('visibilitychange', ifVisible)
   window.addEventListener('online', ifVisible)
-  setInterval(() => {
+  every(() => {
     if (visible() && (shown.on || padTab())) exchange()
   }, WHILE_SHOWN)
-  setInterval(ifVisible, RECONCILE_INTERVAL)
+  every(ifVisible, RECONCILE_INTERVAL)
 }

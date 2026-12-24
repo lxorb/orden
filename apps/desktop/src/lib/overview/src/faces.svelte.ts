@@ -1,6 +1,7 @@
 import { untrack } from 'svelte'
 import { webPages, untilLoaded } from '@orden/contracts'
 import type { Tab } from '../../documents/src/api'
+import { every } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { TAB_KINDS } from '../../tab-kinds/src/api'
 import { evicted, type Face, forgetFaces, LARGEST, readFaces, upgradeFaces, writeFace } from './faces'
@@ -142,13 +143,12 @@ $effect.root(() => {
     })
   })
   $effect(() => {
-    const fresh = setInterval(() => {
+    return every(() => {
       for (const pane of workspace.panes.all) {
         const tab = tabAt(pane.activeTabId)
         if (tab) faces.freshen(pane.id, tab, KEEP_FRESH)
       }
     }, KEEP_FRESH)
-    return () => clearInterval(fresh)
   })
   $effect(() => {
     for (const tab of workspace.tabs) {

@@ -2,6 +2,7 @@ import type { Entry } from '@orden/contracts'
 import { dayOf, sizeOf, startupOfMs, usageEventOf, type UsageEvent } from '@orden/sync-core'
 import { account, request } from '../../accounts/src/api'
 import {
+  every,
   systemFacts,
   systemLocale,
   log,
@@ -107,13 +108,13 @@ export async function watchUsage(sending: boolean): Promise<() => void> {
       roll()
       if (!metered()) void sendQueued()
     })
-  const minutes = setInterval(() => idle(() => void tick()), A_MINUTE)
+  const stopTicking = every(() => idle(() => void tick()), A_MINUTE)
   const first = setTimeout(send, FIRST_SEND)
-  const hourly = setInterval(send, AN_HOUR)
+  const stopSending = every(send, AN_HOUR)
   window.addEventListener('online', send)
   return () => {
-    clearInterval(minutes)
-    clearInterval(hourly)
+    stopTicking()
+    stopSending()
     clearTimeout(first)
     window.removeEventListener('online', send)
   }
