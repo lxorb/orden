@@ -47,6 +47,7 @@ describe('a switch means what it says', () => {
       'browser.reader',
       'browser.script',
     ])
+    expect(withScope(only('browser.storage'), 'time', true).scopes).toEqual(['browser.storage', 'time'])
   })
   it('takes what needed a scope when it is turned off', () => {
     expect(withScope(only('notes.read', 'notes.write'), 'notes.read', false).scopes).toEqual([])
