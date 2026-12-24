@@ -115,6 +115,7 @@ async function written(
                 where not exists (
                   select 1 from inbox_items as kept
                    where kept.user_id = ?1 and kept.id = json_extract(sent.value, '$.id')
+                     and kept.fields = json_extract(sent.value, '$.fields')
                      and kept.stamps = json_extract(sent.value, '$.stamps'))) as lost
          from inbox_cursor where user_id = ?1`,
     ).bind(userId, sent),
