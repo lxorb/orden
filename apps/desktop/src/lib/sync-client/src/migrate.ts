@@ -161,7 +161,7 @@ async function attempt(
     const gone = listed.dir ? null : await deletedUnseen(listed.path)
     const entry = listed.dir ? byPlace(listed.path, true) : (byTracked(listed.path) ?? byPlace(listed.path, false))
     const beside = !gone && !listed.dir && entry !== null && (await another(entry, listed.path))
-    if (space.at(listed.path)) continue
+    if (space.heldAt(listed.path).length) continue
     if (gone) {
       claimed.add(gone.id)
       space.put(gone, { local_path: listed.path })
@@ -245,7 +245,7 @@ async function attempt(
     if (folder.parent !== null) vacated.add(folder.parent)
   }
   for (const stray of strays) {
-    if (stray.dir || space.at(stray.path) || renamed.some((one) => one.path === stray.path)) continue
+    if (stray.dir || space.heldAt(stray.path).length || renamed.some((one) => one.path === stray.path)) continue
     const document = !!shapeOf(kindOfName(stray.path))
     if (!document && !world.blobs) continue
     const kept = document ? await wordsToKeep(space.disk, full(stray.path)) : {}
