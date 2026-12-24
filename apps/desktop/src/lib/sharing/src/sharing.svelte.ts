@@ -420,12 +420,13 @@ class Share {
     this.working = about
     this.error = null
     try {
-      return this.landed(sheet, await work(asking))
+      const who = await work(asking).catch((error: unknown) => {
+        if (unanswered(error)) return work(asking)
+        throw error
+      })
+      return this.landed(sheet, who)
     } catch (error) {
-      const was = JSON.stringify(this.who)
-      if (outdated(error) && (await this.reread(asking, sheet))) {
-        if (gone(error) ? goneIsDone : unanswered(error) && JSON.stringify(this.who) !== was) return true
-      }
+      if (outdated(error) && (await this.reread(asking, sheet)) && goneIsDone && gone(error)) return true
       if (sheet === this.sheet) this.error = message(error, 'could not reach the server')
       return false
     } finally {
@@ -453,7 +454,7 @@ function gone(error: unknown): boolean {
 }
 const unanswered = (error: unknown): boolean => !(error instanceof ApiError) || error.status >= 500
 function outdated(error: unknown): boolean {
-  return unanswered(error) || gone(error) || (error instanceof ApiError && error.status === 409)
+  return gone(error) || (error instanceof ApiError && error.status === 409)
 }
 export const share = new Share()
 export const members = new Share()
