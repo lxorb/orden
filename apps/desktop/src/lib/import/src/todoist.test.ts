@@ -286,6 +286,16 @@ describe('a broken answer', () => {
     })
     expect(textOf(plan)).toBe(['- [ ] A', '  - [ ] B', '  - [ ] D', '- [ ] C', ''].join('\n'))
   })
+  test('reminders the plan does not have are none, and reminders that do not come stop the import', async () => {
+    const refusing =
+      (status: number): Fetch =>
+      (url) => {
+        const ok = !url.includes('/reminders')
+        return Promise.resolve({ ok, status: ok ? 200 : status, json: () => Promise.resolve({ results: [] }) })
+      }
+    expect((await readTodoistAccount(refusing(403), 'secret')).tasks).toEqual([])
+    await expect(readTodoistAccount(refusing(500), 'secret')).rejects.toThrow('Todoist could not be reached.')
+  })
   test('an answer that is not JSON is Todoist not being reached', async () => {
     const page: Fetch = () =>
       Promise.resolve({
