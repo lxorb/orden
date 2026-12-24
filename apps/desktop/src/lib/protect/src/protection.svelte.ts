@@ -427,9 +427,8 @@ export class Protection {
     return root === null ? undefined : this.unbury(back, root, relativeTo(root, path))
   }
   async unbury(back: string | null, root: string, at: string, was = at, only = false) {
-    this.reread()
-    const came = await (await buried()).unburied(back, root, at, this.ways(root), was, only)
-    if (came) this.put(root, (held) => ({ ...came, ...held }))
+    const { unburied } = await buried()
+    await unburied(back, root, at, was, only, (came) => this.put(root, (held) => ({ ...came, ...held })))
   }
   spaceMoved(from: string, to: string): void {
     if (from === to) return
