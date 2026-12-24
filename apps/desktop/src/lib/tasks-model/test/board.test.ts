@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { type StoreWorld, TodoStore } from '../src/api'
+import { NO_LIST, type StoreWorld, TodoStore } from '../src/api'
 import { MemoryTodoDisk, MemoryTodoServer, todoOf as todo } from './fakes'
 import {
   boardOf,
@@ -110,6 +110,7 @@ describe('the board', () => {
     const store = () => {
       let clock = 1
       const world: StoreWorld = {
+        started: () => Promise.resolve(),
         openDisk: async () => new MemoryTodoDisk(),
         now: () => (clock += 1),
         channel: () => null,
@@ -131,13 +132,14 @@ describe('the board', () => {
   })
   test('a deleted todo comes back on undo', async () => {
     const world: StoreWorld = {
+      started: () => Promise.resolve(),
       openDisk: async () => new MemoryTodoDisk(),
       now: () => Date.now(),
       channel: () => null,
     }
     const store = new TodoStore(world)
     await store.opened({ owner: null, server: null })
-    const made = await store.add({ title: 'Keep me' })
+    const made = await store.add(NO_LIST, { title: 'Keep me' })
     if (!made.ok) throw new Error('not made')
     await store.remove(made.value.id)
     expect(store.todo(made.value.id)).toBeNull()

@@ -7,7 +7,11 @@ import { todoServer } from './server'
 import { TodoStore } from './store.svelte'
 
 const LOOK_AGAIN = 60_000
-export const todos = new TodoStore({
+export const todos: TodoStore = new TodoStore({
+  started: async () => {
+    startTodos()
+    if (todos.openedFor === undefined) await opened
+  },
   openDisk: openTodoDisk,
   now: () => Date.now(),
   channel: (name) => (typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(name)),
@@ -15,10 +19,6 @@ export const todos = new TodoStore({
 let started = false
 let firstOpened: () => void = () => undefined
 const opened = new Promise<void>((done) => (firstOpened = done))
-export async function openTodos(): Promise<void> {
-  startTodos()
-  if (todos.openedFor === undefined) await opened
-}
 export function startTodos(): void {
   if (started) return
   started = true

@@ -483,6 +483,7 @@ vi.mock('../src/lib/tasks-model/src/api', async (original) => {
   const { MemoryTodoDisk } = await import('../src/lib/tasks-model/test/fakes')
   const disk = new MemoryTodoDisk()
   const store = new real.TodoStore({
+    started: () => Promise.resolve(),
     openDisk: () => Promise.resolve(disk),
     now: () => Date.now(),
     channel: () => null,
@@ -508,7 +509,7 @@ const { theme } = await import('../src/lib/theme/src/api')
 vi.spyOn(theme, 'setScheme').mockReturnValue(undefined)
 const { protection } = await import('../src/lib/protect/src/protection.svelte')
 const { unlocks } = await import('../src/lib/protect/src/unlocked.svelte')
-const { todos } = await import('../src/lib/tasks-model/src/api')
+const { NO_LIST, todos } = await import('../src/lib/tasks-model/src/api')
 const { revOf } = await import('../src/lib/agent-docs/src/api')
 const EVERY =
   'context notes.read notes.write tree workspace workspace.focus browser browser.reader settings terminal'.split(' ')
@@ -1547,7 +1548,7 @@ describe('to-dos', () => {
   })
   test('keep a label given since the agent read them when labels are added and taken off by name', async () => {
     const { id } = await todo('add_task', { title: 'Pack', labels: ['home'] })
-    await todos.update(id, (now) => ({ labels: [...now.labels, 'trip'] }))
+    await todos.change(NO_LIST, id, (now) => ({ labels: [...now.labels, 'trip'] }))
     const by = { addLabels: ['  family '], removeLabels: [' home'] }
     expect(await todo('update_task', { id, ...by })).toMatchObject({ labels: ['trip', 'family'] })
     const whole = { labels: ['a', 'b'], addLabels: ['c', 'b'], removeLabels: ['b', 'a'] }
@@ -1555,7 +1556,7 @@ describe('to-dos', () => {
   })
   test('keep a label given while the reader was asked about the whole list an agent sent', async () => {
     const { id } = await todo('add_task', { title: 'Pack', labels: ['home', 'trip'] })
-    beforeAnswer = () => void todos.update(id, (now) => ({ labels: [...now.labels, 'urgent'] }))
+    beforeAnswer = () => void todos.change(NO_LIST, id, (now) => ({ labels: [...now.labels, 'urgent'] }))
     const asking = agent({ spaces: 'all', mode: 'confirm' })
     const changed = await todo('update_task', { id, labels: ['trip', 'family'] }, asking)
     expect(changed).toMatchObject({ labels: ['trip', 'urgent', 'family'] })

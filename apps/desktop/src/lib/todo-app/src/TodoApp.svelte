@@ -3,7 +3,7 @@
   import { account } from '../../accounts/src/api'
   import { PhoneApp, signedIn } from '../../phone-app/src/api'
   import { PhoneBar, PhoneHeader, PushStack } from '../../phone-kit/src/api'
-  import { dayIn, startTodos, tickTask, type Todo, todos } from '../../tasks-model/src/api'
+  import { dayIn, NO_LIST, startTodos, type Todo, todos } from '../../tasks-model/src/api'
   import { shellWorld, TodoEditor, TodosBoard, Travel } from '../../tasks-views/src/api'
   import { BottomSheet } from '../../ui-controls/src/api'
   import { BackLayer, TASKS_MARK } from '../../ui-kit/src/api'
@@ -45,7 +45,7 @@
       nav.show('list')
       nav.openTodo(id)
     },
-    tick: (id, seen) => void tickTask(id, true, seen),
+    tick: (id, seen) => void todos.change(NO_LIST, id, { done: true }, seen),
     go: (to) => (to === 'list' || to === 'board' ? nav.show(to) : nav.see(to)),
   }
   $effect(() => {

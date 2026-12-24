@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, test, vi } from 'vitest'
-import { addTask, type Board, type Todo, todos } from '../../tasks-model/src/api'
+import { NO_LIST, addTask, type Board, type Todo, todos } from '../../tasks-model/src/api'
 import { linkNotes, removeTodo } from '../src/acts'
 import { Carrying, columnPreview } from '../src/carrying.svelte'
 import { Shown, type ShownWorld } from '../src/shown.svelte'
@@ -32,7 +32,7 @@ function shownOf(mine: string, where: 'panel' | 'board' = 'board', group?: (id: 
 async function made(mine: string, title: string, labels: string[] = []) {
   const one = await addTask(`${mine} ${title}`, { typed: false })
   if (!one) throw new Error('no todo')
-  if (labels.length) await todos.update(one.id, { labels })
+  if (labels.length) await todos.change(NO_LIST, one.id, { labels })
   const held = todos.todo(one.id)
   if (!held) throw new Error('not held')
   return held
@@ -133,9 +133,9 @@ describe('a carried todo', () => {
       const a = await made(mine, 'a', ['work'])
       const b = await made(mine, 'b', ['work'])
       const c = await made(mine, 'c', ['work'])
-      await todos.update(a.id, { priority: 3 })
-      await todos.update(b.id, { priority: 1 })
-      await todos.update(c.id, { priority: 1 })
+      await todos.change(NO_LIST, a.id, { priority: 3 })
+      await todos.change(NO_LIST, b.id, { priority: 1 })
+      await todos.change(NO_LIST, c.id, { priority: 1 })
       const { shown, carrying } = shownOf(mine, where)
       shown.setSort('priority')
       const column = where === 'panel' ? '' : 'work'
@@ -177,7 +177,7 @@ describe('a carried todo', () => {
     const mine = prefix()
     const a = await made(mine, 'a')
     const b = await made(mine, 'b')
-    await todos.update(a.id, { priority: 3 })
+    await todos.change(NO_LIST, a.id, { priority: 3 })
     const { shown, carrying } = shownOf(mine, 'panel')
     shown.setSort('priority')
     expect(titles(shown.todos, mine)).toEqual(['a', 'b'])
@@ -232,7 +232,7 @@ describe('a carried todo', () => {
         shown.todos.filter((one) => (picked.includes(id) ? picked : [id]).includes(one.id)),
       )
       carrying.started(a, 'work')
-      for (const id of picked) await todos.update(id, { labels: ['work', 'new'] })
+      for (const id of picked) await todos.change(NO_LIST, id, { labels: ['work', 'new'] })
       carrying.aim('home', null, true)
       await carrying.land()
       expect(picked.map((id) => todos.todo(id)?.labels)).toEqual(picked.map(() => ['new', 'home']))
@@ -245,7 +245,7 @@ describe('a carried todo', () => {
     const { carrying } = shownOf(mine, 'board')
     carrying.started(a, 'work')
     carrying.aim('home', null, true)
-    await Promise.all([todos.update(a.id, (now) => ({ labels: [...now.labels, 'new'] })), carrying.land()])
+    await Promise.all([todos.change(NO_LIST, a.id, (now) => ({ labels: [...now.labels, 'new'] })), carrying.land()])
     expect(todos.todo(a.id)?.labels).toEqual(['new', 'home'])
   })
   test('a carried todo deleted before it is let go makes the whole drop do nothing', async () => {
@@ -301,7 +301,7 @@ describe('a carried todo', () => {
     const both = await made(mine, 'both', ['today', 'work'])
     const one = await made(mine, 'one', ['work'])
     await made(mine, 'home', ['home'])
-    for (const id of [both.id, one.id]) await todos.update(id, { deadline: '2026-11-19' })
+    for (const id of [both.id, one.id]) await todos.change(NO_LIST, id, { deadline: '2026-11-19' })
     const { shown: panel } = shownOf(mine, 'panel')
     panel.setGroup('deadline')
     const from = new Carrying({ shown: panel, lists: () => panel.groups, grouping: () => panel.group })
@@ -365,7 +365,7 @@ describe('a note dropped on a todo', () => {
   test('adds its link to the description as it is now, not as the row last showed it', async () => {
     const mine = prefix()
     const a = await made(mine, 'a')
-    await todos.update(a.id, { description: 'call first' })
+    await todos.change(NO_LIST, a.id, { description: 'call first' })
     await linkNotes(shownOf(mine).shown, a, ['Plan'])
     expect(todos.todo(a.id)?.description).toBe('call first\n[[Plan]]')
   })

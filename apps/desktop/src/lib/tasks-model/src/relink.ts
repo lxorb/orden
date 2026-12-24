@@ -1,6 +1,6 @@
 import type { SyncFileOp } from '@orden/contracts'
 import { findLinks } from '@orden/markdown/links'
-import type { TodoStore } from './store.svelte'
+import { NO_LIST, type TodoStore } from './store.svelte'
 
 const bare = (path: string) => path.replace(/\.md$/i, '')
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
@@ -37,7 +37,7 @@ export const followingMoves =
         store.todos.flatMap((one) =>
           moved(one.description) === one.description
             ? []
-            : [store.update(one.id, (now) => ({ description: moved(now.description) }))],
+            : [store.change(NO_LIST, one.id, (now) => ({ description: moved(now.description) }))],
         ),
       )
     })

@@ -181,7 +181,7 @@ describe('tasks-views contract', () => {
     const { world: w, read } = world(list)
     const shown = new Shown(w)
     expect(shown.todos.map((t) => t.id)).toEqual(['b'])
-    const leave = shown.stay(['a'])
+    const leave = shown.stay('a')
     expect(shown.todos.map((t) => t.id)).toEqual(['a', 'b'])
     vi.advanceTimersByTime(5000)
     expect(shown.todos.map((t) => t.id)).toEqual(['a', 'b'])

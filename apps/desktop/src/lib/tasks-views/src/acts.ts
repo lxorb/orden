@@ -19,25 +19,15 @@ export interface Typing {
   add(adds: Adds): Promise<boolean>
   empty(): boolean
 }
-export async function addTodo(shown: Shown, read: TypedTodo, into: TodoPatch = {}): Promise<Result<Todo>> {
+export function addTodo(shown: Shown, read: TypedTodo, into: TodoPatch = {}): Promise<Result<Todo>> {
   const { label } = shown.filter
   const labels = [...(label === null ? [] : [label]), ...(into.labels ?? []), ...read.labels]
-  const made = await todos.add({ ...into, ...read, ...titledOf(read.title), labels })
-  if (made.ok) shown.stay([made.value.id])()
-  return made
-}
-async function inSight<Made>(shown: Shown, ids: readonly string[], act: () => Promise<Made>): Promise<Made> {
-  const leave = shown.stay(shown.todos.map((one) => one.id).filter((id) => ids.includes(id)))
-  try {
-    return await act()
-  } finally {
-    leave()
-  }
+  return todos.add(shown, { ...into, ...read, ...titledOf(read.title), labels })
 }
 const refusal = (made: Result<unknown> | undefined): string | null =>
   !made || made.ok ? null : made.error.kind === 'missing' ? 'the todo was not kept' : made.error.message
 export async function patchTodo(shown: Shown, id: string, patch: TodoChange): Promise<string | null> {
-  return refusal(await inSight(shown, [id], () => todos.update(id, patch)))
+  return refusal(await todos.change(shown, id, patch))
 }
 async function together<One>(
   all: readonly One[],
@@ -53,19 +43,16 @@ async function together<One>(
   return done.length > 0
 }
 export async function tickTodos(shown: Shown, seen: readonly Todo[], done: boolean): Promise<void> {
-  const ids = seen.map((one) => one.id)
-  await inSight(shown, ids, () =>
-    together(
-      seen,
-      (one) => todos.update(one.id, { done }, occurrenceOf(one)),
-      (acted) => {
-        if (done) undoToast.offer('done', () => together(acted, (one) => todos.update(one.id, { done: false })))
-      },
-    ),
+  await together(
+    seen,
+    (one) => todos.change(shown, one.id, { done }, occurrenceOf(one)),
+    (acted) => {
+      if (done) undoToast.offer('done', () => together(acted, (one) => todos.change(shown, one.id, { done: false })))
+    },
   )
 }
 export async function patchTodos(shown: Shown, ids: readonly string[], patch: TodoChange): Promise<void> {
-  await inSight(shown, ids, () => together(ids, (id) => todos.update(id, patch)))
+  await together(ids, (id) => todos.change(shown, id, patch))
 }
 export async function removeTodo(id: string): Promise<void> {
   await removeTodos([id])
@@ -96,7 +83,7 @@ export async function placeTodos(shown: Shown, list: readonly Todo[], [id, ...mo
     return
   }
   const moved = list.flatMap(({ id, order }, index) => (order === index + 1 ? [] : [{ id, order: index + 1 }]))
-  await together(moved, ({ id, order }) => todos.update(id, { order }))
+  await together(moved, ({ id, order }) => todos.change(shown, id, { order }))
 }
 const LINK = /\[\[([^\]\n]+)\]\]/g
 export const linksIn = (description: string): string[] => [

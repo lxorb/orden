@@ -23,7 +23,13 @@ export interface Opening {
   readonly owner: string | null
   readonly server: TodoServer | null
 }
+export interface TodoList {
+  shows(id: string): boolean
+  stay(id: string): () => void
+}
+export const NO_LIST = null
 export interface StoreWorld {
+  started(): Promise<void>
   openDisk(owner: string | null): Promise<TodoDisk>
   now(): number
   channel(name: string):
@@ -173,13 +179,19 @@ export class TodoStore {
     return (await this.openRecords()) !== null
   }
   private async openRecords(): Promise<TodoRecords | null> {
+    await this.world.started()
     await this.settled()
     return this.open?.records ?? null
   }
   todo(id: string): Todo | null {
     return this.todos.find((one) => one.id === id) ?? null
   }
-  async add(patch: TodoPatch & { title: string }): Promise<Result<Todo>> {
+  async add(from: TodoList | null, patch: TodoPatch & { title: string }): Promise<Result<Todo>> {
+    const made = await this.made(patch)
+    if (made.ok) from?.stay(made.value.id)()
+    return made
+  }
+  private async made(patch: TodoPatch & { title: string }): Promise<Result<Todo>> {
     const records = await this.openRecords()
     if (!records) return missing('the todos are not open yet')
     const read = checked(patch, await tools())
@@ -202,7 +214,15 @@ export class TodoStore {
     const fits = fitsOneChange(id, whole)
     return fits.ok ? this.wrote(records, id, whole) : fits
   }
-  async update(id: string, change: TodoChange, seen?: string | null): Promise<Result<Todo>> {
+  async change(from: TodoList | null, id: string, change: TodoChange, seen?: string | null): Promise<Result<Todo>> {
+    const leave = from?.shows(id) ? from.stay(id) : undefined
+    try {
+      return await this.changed(id, change, seen)
+    } finally {
+      leave?.()
+    }
+  }
+  private async changed(id: string, change: TodoChange, seen?: string | null): Promise<Result<Todo>> {
     await this.openRecords()
     const first = this.todo(id)
     const saw = seen !== undefined ? seen : first ? occurrenceOf(first) : undefined

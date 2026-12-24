@@ -1,7 +1,7 @@
 import { mergedInbox, type InboxHeld } from '@orden/sync-core'
 import type { Todo } from '../src/api'
 import { alike, joined, type Kept, type TodoDisk, type TodoServer } from '../src/records'
-import { type StoreWorld, TodoStore } from '../src/store.svelte'
+import { NO_LIST, type StoreWorld, TodoStore } from '../src/store.svelte'
 
 export const todoOf = (over: Partial<Todo> = {}): Todo => ({
   id: 'x',
@@ -23,10 +23,16 @@ export const todoOf = (over: Partial<Todo> = {}): Todo => ({
 })
 export function storeOn(disk: TodoDisk, world: Partial<StoreWorld> = {}): TodoStore {
   let tick = Date.parse('2026-11-14T12:00:00')
-  return new TodoStore({ openDisk: () => Promise.resolve(disk), now: () => (tick += 1), channel: () => null, ...world })
+  return new TodoStore({
+    started: () => Promise.resolve(),
+    openDisk: () => Promise.resolve(disk),
+    now: () => (tick += 1),
+    channel: () => null,
+    ...world,
+  })
 }
-export async function added(store: TodoStore, fields: Parameters<TodoStore['add']>[0]): Promise<Todo> {
-  const made = await store.add(fields)
+export async function added(store: TodoStore, fields: Parameters<TodoStore['add']>[1]): Promise<Todo> {
+  const made = await store.add(NO_LIST, fields)
   if (!made.ok) throw new Error(made.error.message)
   return made.value
 }

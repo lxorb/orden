@@ -1,4 +1,5 @@
 import { expect, test, vi } from 'vitest'
+import { NO_LIST } from '../src/api'
 import { added, MemoryTodoDisk, MemoryTodoServer, storeOn } from './fakes'
 
 test('a page of the account the disk refused is not passed over: it is asked for again and kept', async () => {
@@ -20,16 +21,16 @@ test('todos the disk would not open once are opened by the next look or the next
   const disk = new MemoryTodoDisk()
   const first = storeOn(disk)
   await first.opened({ owner: null, server: null })
-  await first.add({ title: 'Kept' })
+  await first.add(NO_LIST, { title: 'Kept' })
   let refusals = 2
   const store = storeOn(disk, {
     openDisk: () => (refusals-- > 0 ? Promise.reject(new Error('disk full')) : Promise.resolve(disk)),
   })
   await store.opened({ owner: null, server: null })
-  expect((await store.add({ title: 'Too early' })).ok).toBe(false)
+  expect((await store.add(NO_LIST, { title: 'Too early' })).ok).toBe(false)
   await store.exchange()
   expect(store.todos.map((one) => one.title)).toEqual(['Kept'])
-  expect((await store.add({ title: 'Now' })).ok).toBe(true)
+  expect((await store.add(NO_LIST, { title: 'Now' })).ok).toBe(true)
 })
 test('what the disk took is told as kept, though the account changed hands before it answered', async () => {
   const disk = new MemoryTodoDisk()
@@ -55,7 +56,7 @@ test('what the disk took is told as kept, though the account changed hands befor
     await store.opened({ owner: 'u', server: null })
     return kept
   })
-  expect((await store.add({ title: 'Kept' })).ok).toBe(true)
+  expect((await store.add(NO_LIST, { title: 'Kept' })).ok).toBe(true)
   expect([store.openedFor, store.todos.map((one) => one.title)]).toEqual(['u', ['Kept']])
   expect(others).toEqual(['orden-todos:u'])
 })
@@ -65,13 +66,13 @@ test('what the disk refuses is refused to the caller and not shown as kept', asy
   await store.opened({ owner: null, server: null })
   const kept = await added(store, { title: 'Kept' })
   const put = vi.spyOn(disk, 'put').mockRejectedValue(new Error('disk full'))
-  expect((await store.add({ title: 'Lost' })).ok).toBe(false)
-  expect((await store.update(kept.id, { title: 'Changed' })).ok).toBe(false)
-  const both = [store.update(kept.id, { priority: 1 }), store.update(kept.id, { priority: 2 })]
+  expect((await store.add(NO_LIST, { title: 'Lost' })).ok).toBe(false)
+  expect((await store.change(NO_LIST, kept.id, { title: 'Changed' })).ok).toBe(false)
+  const both = [store.change(NO_LIST, kept.id, { priority: 1 }), store.change(NO_LIST, kept.id, { priority: 2 })]
   expect((await Promise.all(both)).map((one) => one.ok)).toEqual([false, false])
   expect((await store.remove(kept.id)).ok).toBe(false)
   expect(store.todos).toEqual([kept])
   put.mockRestore()
-  expect((await store.update(kept.id, { title: 'Changed' })).ok).toBe(true)
+  expect((await store.change(NO_LIST, kept.id, { title: 'Changed' })).ok).toBe(true)
   expect(store.todos.map((one) => one.title)).toEqual(['Changed'])
 })

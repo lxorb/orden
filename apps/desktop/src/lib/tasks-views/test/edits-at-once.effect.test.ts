@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
-import { addTask, todos } from '../../tasks-model/src/api'
+import { addTask, NO_LIST, todos } from '../../tasks-model/src/api'
 import { shellWorld, Shown, TodoEditor, TodosPanel } from '../src/api'
 
 let close: (() => void) | undefined
@@ -16,7 +16,7 @@ async function opened(labels: string[], subtasks: string[]) {
   const made = await addTask(`Pack ${String(Math.random())}`, { typed: false })
   if (!made) throw new Error('no todo')
   const id = made.id
-  await todos.update(id, {
+  await todos.change(NO_LIST, id, {
     labels,
     subtasks: subtasks.map((title, at) => ({ id: `s${String(at)}`, title, done: false })),
   })
@@ -122,7 +122,7 @@ describe('what is typed into the todo editor', () => {
     await vi.waitFor(() => expect(todos.todo(id)?.title).toBe(`${was}s`))
     type(was)
     await vi.waitFor(() => expect(todos.todo(id)?.title).toBe(was))
-    await todos.update(id, { title: 'Pack the tent' })
+    await todos.change(NO_LIST, id, { title: 'Pack the tent' })
     field.blur()
     await settle()
     expect(todos.todo(id)?.title).toBe('Pack the tent')
@@ -130,14 +130,14 @@ describe('what is typed into the todo editor', () => {
   test('a subtask refused after Enter is back in its field', async () => {
     const { id, target } = await opened([], [])
     const { field, type } = typing(target, 'Add subtask')
-    const update = vi.spyOn(todos, 'update').mockResolvedValue({ ok: false, error: new Error('no room') } as never)
+    const change = vi.spyOn(todos, 'change').mockResolvedValue({ ok: false, error: new Error('no room') } as never)
     type('map')
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     await vi.waitFor(() => expect(target.textContent).toContain('no room'))
     flushSync()
     expect(field.value).toBe('map')
     expect(todos.todo(id)?.subtasks).toEqual([])
-    update.mockRestore()
+    change.mockRestore()
     field.blur()
     await vi.waitFor(() => expect(todos.todo(id)?.subtasks.map((one) => one.title)).toEqual(['map']))
   })

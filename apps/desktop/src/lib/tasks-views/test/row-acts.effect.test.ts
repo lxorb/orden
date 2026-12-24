@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { err, failure, providePort } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { addTask, todos } from '../../tasks-model/src/api'
+import { NO_LIST, addTask, todos } from '../../tasks-model/src/api'
 import { menu, prompt } from '../../ui-kit/src/api'
 import { TodosBoard, TodosPanel } from '../src/api'
 import { swiped } from '../src/swipe'
@@ -48,14 +48,14 @@ describe.each(VIEWS)('a todo row in the %s', (_, View) => {
   test('marked done from a menu opened before the todo moved on to its next date does nothing, says so, and offers no undo', async () => {
     const one = await made('Pay rent')
     const id = one.id
-    await todos.update(id, { deadline: '2099-11-15', repeat: 'every month' })
+    await todos.change(NO_LIST, id, { deadline: '2099-11-15', repeat: 'every month' })
     const title = todos.todo(id)?.title
     const { row } = shown(View)
     row(id)?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
     flushSync()
     const mark = menu.items.find((item) => item !== null && item.label === 'Mark as done')
     if (!mark) throw new Error('no Mark as done in the row menu')
-    await todos.update(id, { done: true })
+    await todos.change(NO_LIST, id, { done: true })
     undoToast.dismiss()
     const said = vi.fn<(words: string) => void>()
     const taken = providePort('shell.notice', { say: said })
@@ -75,7 +75,7 @@ describe.each(VIEWS)('a todo row in the %s', (_, View) => {
     const said = vi.fn<(words: string) => void>()
     const taken = providePort('shell.notice', { say: said })
     const lost = err(failure('tasks-model', 'failed', 'the todo was not kept'))
-    const update = vi.spyOn(todos, 'update').mockResolvedValue(lost)
+    const update = vi.spyOn(todos, 'change').mockResolvedValue(lost)
     undoToast.dismiss()
     const priorities = await menu.items.find((item) => item?.label === 'Priority')?.more?.()
     for (const label of ['Mark as done', 'High']) {

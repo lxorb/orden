@@ -3,6 +3,7 @@ import {
   isPriority,
   labelsChanged,
   type Priority,
+  NO_LIST,
   sortedTodos,
   TICK_NOT_AGAIN,
   type Todo,
@@ -99,7 +100,7 @@ export function listTodos(args: Said) {
 }
 export const todoTitle = (args: Said): string => need(args, 'title')
 export async function addTodo(args: Said, title: string) {
-  const made = await todos.add({ ...patchOf(args), title, done: false })
+  const made = await todos.add(NO_LIST, { ...patchOf(args), title, done: false })
   if (!made.ok) throw new Refused('bad_arguments', made.error.message)
   return todoOut(made.value)
 }
@@ -124,7 +125,7 @@ export async function updateTodo(args: Said, { id, labels: had }: Todo) {
   const labelled = (now: Todo) => ({ ...patch, labels: labelsChanged(now.labels, { add, remove }) })
   const seen = args.occurrence === null ? undefined : whenArg(args, 'occurrence')
   if (seen && !/^\d{4}-\d{2}-\d{2}$/.test(seen)) throw new Refused('bad_arguments', 'occurrence is a day as YYYY-MM-DD')
-  const kept = await todos.update(id, add.length || remove.length ? labelled : patch, seen)
+  const kept = await todos.change(NO_LIST, id, add.length || remove.length ? labelled : patch, seen)
   if (kept.ok) return todoOut(kept.value)
   if (kept.error.kind !== 'conflict') throw new Refused('bad_arguments', kept.error.message)
   throw new Refused('rev_changed', `${kept.error.message}; ${TICK_NOT_AGAIN}`)

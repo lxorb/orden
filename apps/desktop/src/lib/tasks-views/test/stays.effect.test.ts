@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { root, watch } from '../../../../test/effects/runes.svelte'
 import { addDays } from '@orden/bases'
 import { dayOf } from '../../platform/src/api'
-import { addTask, todos } from '../../tasks-model/src/api'
+import { NO_LIST, type TodoChange, addTask, todos } from '../../tasks-model/src/api'
 import { patchTodo, patchTodos, tickTodos } from '../src/acts'
 import { shellWorld, Shown, TodosBoard, TodosPanel } from '../src/api'
 
@@ -16,10 +16,10 @@ afterEach(async () => {
   document.body.replaceChildren()
   await Promise.all(todos.todos.map((one) => todos.remove(one.id)))
 })
-async function made(patch: Parameters<typeof todos.update>[1] = {}) {
+async function made(patch: TodoChange = {}) {
   const one = await addTask('Oil the winch', { typed: false })
   if (!one) throw new Error('no todo')
-  await todos.update(one.id, patch)
+  await todos.change(NO_LIST, one.id, patch)
   return one.id
 }
 test.each([
@@ -60,8 +60,8 @@ describe('a row that a change made here takes off the list', () => {
     ],
   ])('stays a moment after %s, never gone in between, and leaves', async (_, act) => {
     const id = await made({ labels: ['boat'] })
-    await todos.add({ title: 'Paint the hull', labels: ['boat'], start: TOMORROW })
-    await todos.add({ title: 'Mend the sail', labels: ['boat'] })
+    await todos.add(NO_LIST, { title: 'Paint the hull', labels: ['boat'], start: TOMORROW })
+    await todos.add(NO_LIST, { title: 'Mend the sail', labels: ['boat'] })
     const shown = own()
     shown.setLabel('boat')
     const listed = () => shown.todos.some((one) => one.id === id)
