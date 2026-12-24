@@ -5,7 +5,6 @@ import {
   claimGuest,
   cleanPersonName,
   type Env,
-  forgetEmptyGuest,
   type Guest,
   guestForToken,
   hooks,
@@ -22,6 +21,7 @@ import {
   readBody,
   refusedMail,
   requestMessage,
+  seatsGone,
   sendLetter,
   sha256,
   type Space,
@@ -227,10 +227,8 @@ join.delete('/:token', async (context) => {
   if (who.kind === 'user') {
     await dropRequest(context.env, placeOf(found, who.user.email))
   } else {
-    await context.env.DB.prepare(`delete from guest_members where ${atPlace('guest_members')} and ${WAITING}`)
-      .bind(...placeOf(found, who.guest.id))
-      .run()
-    await forgetEmptyGuest(context.env, who.guest.id)
+    const waiting = `${atPlace('guest_members')} and ${WAITING}`
+    await context.env.DB.batch(seatsGone(context.env, waiting, ...placeOf(found, who.guest.id)))
   }
   return context.json({ ok: true })
 })
@@ -319,7 +317,7 @@ async function asNobody(context: Reply, found: Link) {
   const place = placeOf(found, guest.id)
   const letter = asks ? await letterToTheOwner(context, found, place, guest.name) : null
   if (!(await writeGuestMember(env, place, found.role, asks, letter))) {
-    await forgetEmptyGuest(env, guest.id)
+    await env.DB.prepare('delete from guests where id = ?').bind(guest.id).run()
     return asks ? tooManyWaiting(context) : await noSeat(context, place)
   }
   const made = { token, guest: presentGuest(guest) }

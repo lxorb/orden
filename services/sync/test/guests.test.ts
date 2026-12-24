@@ -392,6 +392,16 @@ describe('a guest session', () => {
     expect((await read(guest)).status).toBe(401)
     expect((await ask(guest, 'GET', '/v1/spaces')).status).toBe(401)
   })
+  test('is taken out whole or not at all', async () => {
+    const id = await guestId()
+    env.db.exec("create trigger down before delete on guests begin select raise(abort, 'down'); end")
+    expect((await answer(id, 'DELETE')).status).toBe(500)
+    expect((await noteView()).members).toHaveLength(1)
+    expect((await read(guest)).status).toBe(200)
+    env.db.exec('drop trigger down')
+    expect((await answer(id, 'DELETE')).status).toBe(200)
+    expect(guests()).toBe(0)
+  })
   test('keeps the other note when one of two is taken away', async () => {
     const second = await makeNote('b.md', '')
     await follow(await shareLink('read', 'open', second), guest)

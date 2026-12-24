@@ -140,29 +140,23 @@ export async function claimGuest(env: Env, guestId: string, user: User): Promise
     ).bind(guestId, user.email, user.id),
     answered(env, 'email = ?', user.email),
     env.DB.prepare(
-      `delete from guest_members
-        where guest_id = ? and (joined_at is not null or declined_at is null)`,
-    ).bind(guestId),
-    env.DB.prepare(
       `update or ignore space_bookmarks set holder = 'user:' || ?2
         where holder = 'guest:' || ?1 and space_id in (select space_id from space_members where email = ?3)`,
     ).bind(guestId, user.id, user.email),
-    ...emptyGuestGone(env, guestId),
+    ...seatsGone(env, 'guest_id = ?1 and (joined_at is not null or declined_at is null)', guestId),
   ])
   for (const space of new Set(seated?.results.map((one) => one.space_id))) {
     await askHub(env, user.id, 'poke', { 'x-orden-space': space, 'x-orden-seq': '0' })
   }
 }
-const emptyGuestGone = (env: Env, guestId: string): D1PreparedStatement[] => [
-  env.DB.prepare(
-    'delete from guests where id = ?1 and not exists (select 1 from guest_members where guest_id = ?1)',
-  ).bind(guestId),
-  env.DB.prepare(
-    "delete from space_bookmarks where holder = 'guest:' || ?1 and not exists (select 1 from guests where id = ?1)",
-  ).bind(guestId),
-]
-export async function forgetEmptyGuest(env: Env, guestId: string): Promise<void> {
-  await env.DB.batch(emptyGuestGone(env, guestId))
+export function seatsGone(env: Env, which: string, ...values: readonly string[]): D1PreparedStatement[] {
+  const emptied = `select guest_id from guest_members seat where ${which}
+    and not exists (select 1 from guest_members where guest_id = seat.guest_id and not (${which}))`
+  return [
+    `delete from space_bookmarks where holder in (select 'guest:' || guest_id from (${emptied}))`,
+    `delete from guests where id in (${emptied})`,
+    `delete from guest_members where ${which}`,
+  ].map((sql) => env.DB.prepare(sql).bind(...values))
 }
 const WAITED_FOR = 30 * 24 * 60 * 60 * 1000
 export async function expireGuests(env: Env, at: number): Promise<number> {

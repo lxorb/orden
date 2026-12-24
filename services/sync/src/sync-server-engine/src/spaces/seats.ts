@@ -3,10 +3,10 @@ import {
   arrived,
   askHub,
   type Env,
-  forgetEmptyGuest,
   isShared,
   namesItsFolder,
   now,
+  seatsGone,
   SPACE_IS_FULL,
   tellHubs,
   type Whoever,
@@ -99,10 +99,13 @@ export async function amend(
   return await written(env, seats, place, [update.bind(...place, ...given)])
 }
 export async function takeOut(env: Env, seats: Held, place: Place): Promise<boolean> {
-  const drop = env.DB.prepare(`delete from ${seats} where ${atPlace(seats)}`).bind(...place)
-  const { before } = await written(env, seats, place, [drop])
+  const which = atPlace(seats)
+  const gone =
+    seats === 'guest_members'
+      ? seatsGone(env, which, ...place)
+      : [env.DB.prepare(`delete from ${seats} where ${which}`).bind(...place)]
+  const { before } = await written(env, seats, place, gone)
   if (!before) await tellSeated(env, seats, place, 'none')
-  if (seats === 'guest_members') await forgetEmptyGuest(env, place[2])
   return before !== null
 }
 export async function admit(env: Env, place: Place, role: Given, changesRole = false): Promise<Reseated | null> {

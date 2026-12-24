@@ -3,7 +3,6 @@ import {
   accountAddress,
   type App,
   type Env,
-  forgetEmptyGuest,
   folderOf,
   guestIsIn,
   inFolderOf,
@@ -23,6 +22,7 @@ import {
   readBody,
   refusedMail,
   type Scope,
+  seatsGone,
   sendLetter,
   sha256,
   sharesAlone,
@@ -394,19 +394,11 @@ share.delete('/:id/share/link', manages(), about(), async (context) => {
   const { env } = context
   const link = [spaceOf(context).id, context.get('scope').id] as const
   const opened = (await linkOf(env, ...link))?.mode === 'open'
-  const waiting = await env.DB.prepare(
-    `select guest_id from guest_members where space_id = ? and item = ? and ${WAITING}`,
-  )
-    .bind(...link)
-    .all<{ guest_id: string }>()
-  await env.DB.batch(
-    [
-      'delete from space_links where space_id = ? and item = ?',
-      'delete from space_requests where space_id = ? and item = ?',
-      `delete from guest_members where space_id = ? and item = ? and ${WAITING}`,
-    ].map((sql) => env.DB.prepare(sql).bind(...link)),
-  )
-  for (const { guest_id } of waiting.results) await forgetEmptyGuest(env, guest_id)
+  await env.DB.batch([
+    env.DB.prepare('delete from space_links where space_id = ? and item = ?').bind(...link),
+    env.DB.prepare('delete from space_requests where space_id = ? and item = ?').bind(...link),
+    ...seatsGone(env, `space_id = ?1 and item = ?2 and ${WAITING}`, ...link),
+  ])
   if (opened) await told(context, 'unshared', 'link')
   return await sheet(context)
 })

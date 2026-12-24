@@ -5,7 +5,6 @@ import {
   type Ended,
   type Env,
   forgetBodies,
-  forgetEmptyGuest,
   forgetPictures,
   forgetVersions,
   forgetWords,
@@ -20,6 +19,7 @@ import {
   picturesOf,
   readSite,
   RESTAMP,
+  seatsGone,
   type Space,
 } from '../../sync-server/src/api'
 import { wordsLeftover } from './leftovers'
@@ -167,10 +167,9 @@ async function usedBy(env: Env, note: Pick<Note, 'id' | 'space_id'>): Promise<Se
   }
   return new Set([...used].filter(isHash))
 }
-const SHARING = ['space_members', 'space_links', 'space_requests', 'guest_members']
+const SHARING = ['space_members', 'space_links', 'space_requests']
 async function purgeNote(env: Env, note: Pick<Note, 'id' | 'space_id'>, who: string | null): Promise<boolean> {
   const used = await usedBy(env, note)
-  const guests = await guestsOf(env, note.space_id, note.id)
   const at = now()
   const objects = [noteKey(note.space_id, note.id), snapshotKey(note.id)]
   const leftover = (what: string) =>
@@ -203,10 +202,7 @@ async function purgeNote(env: Env, note: Pick<Note, 'id' | 'space_id'>, who: str
     ...[...SHARING, 'once_shared'].map((table) =>
       env.DB.prepare(`delete from ${table} where space_id = ? and item = ?`).bind(note.space_id, note.id),
     ),
-    env.DB.prepare(
-      `delete from guests where id in (select value from json_each(?))
-          and not exists (select 1 from guest_members where guest_id = guests.id)`,
-    ).bind(JSON.stringify(guests)),
+    ...seatsGone(env, 'space_id = ?1 and item = ?2', note.space_id, note.id),
   ]
   let answers: D1Result[]
   try {
@@ -239,15 +235,6 @@ async function purgeNote(env: Env, note: Pick<Note, 'id' | 'space_id'>, who: str
     env.DB.prepare('delete from leftovers where what = ?').bind(wordsLeftover(note.id)),
   ]).catch(later)
   return true
-}
-async function guestsOf(env: Env, spaceId: string, item: string | null): Promise<string[]> {
-  const { results } = await env.DB.prepare(
-    `select distinct guest_id from guest_members
-      where space_id = ?1 and (?2 is null or item = ?2) limit 1000`,
-  )
-    .bind(spaceId, item)
-    .all<{ guest_id: string }>()
-  return results.map((one) => one.guest_id)
 }
 async function purgeSpace(env: Env, space: Pick<Space, 'id'>, who: string | null, budget = AT_ONCE): Promise<number> {
   const take = Math.max(0, Math.min(budget, AT_ONCE))
@@ -284,7 +271,6 @@ async function purgeSpace(env: Env, space: Pick<Space, 'id'>, who: string | null
     ])
   }
   if (results.length < take) {
-    const guests = await guestsOf(env, space.id, null)
     const marker = await env.DB.prepare('select files, site from spaces where id = ?')
       .bind(space.id)
       .first<{ files: string; site: string | null }>()
@@ -296,10 +282,10 @@ async function purgeSpace(env: Env, space: Pick<Space, 'id'>, who: string | null
       ...['folders', 'tree_ops', 'space_entries', ...SHARING].map((table) =>
         env.DB.prepare(`delete from ${table} where space_id = ?`).bind(space.id),
       ),
+      ...seatsGone(env, 'space_id = ?1', space.id),
       env.DB.prepare('update chats set ended_at = ? where space_id = ? and ended_at is null').bind(at, space.id),
       env.DB.prepare("update spaces set files = '[]', deleted_at = null where id = ?").bind(space.id),
     ])
-    for (const guest of guests) await forgetEmptyGuest(env, guest)
   }
   return results.length
 }

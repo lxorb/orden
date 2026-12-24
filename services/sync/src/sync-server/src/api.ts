@@ -60,12 +60,12 @@ export { failed, note } from './failed'
 export {
   claimGuest,
   expireGuests,
-  forgetEmptyGuest,
   guestForToken,
   guestMayReach,
   newGuest,
   presentGuest,
   renameGuest,
+  seatsGone,
 } from './guests'
 export { type Camera, cameraIn, cameraOf } from './camera'
 export { type Ended, hooks, type Session, wire } from './hooks'
