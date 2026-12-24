@@ -9,49 +9,52 @@ import {
 import { message } from '../../ui-kit/src/api'
 
 export const NOT_PUBLISHED = 'Protected notes are not published.'
+interface Noted {
+  published: Published | null | undefined
+  working: boolean
+  error: string | null
+}
+interface Synced {
+  space: string
+  note: string
+}
+const UNKNOWN: Noted = { published: undefined, working: false, error: null }
 class Publishing {
-  private held = $state.raw<Record<string, Published | null>>({})
-  working = $state<string | null>(null)
-  error = $state<string | null>(null)
-  of(note: string): Published | null {
-    return this.held[note] ?? null
+  private notes = $state.raw<Readonly<Record<string, Noted>>>({})
+  of(note: string | undefined): Noted {
+    return this.notes[note ?? ''] ?? UNKNOWN
   }
-  private keep(note: string, published: Published | null) {
-    this.held = { ...this.held, [note]: published }
+  private set(note: string, now: Partial<Noted>) {
+    this.notes = { ...this.notes, [note]: { ...this.of(note), ...now } }
   }
   forget() {
-    this.held = {}
-    this.working = null
-    this.error = null
+    this.notes = {}
   }
-  async look(space: string, note: string) {
-    if (!account.me || note in this.held) return
-    try {
-      this.keep(note, (await api.notePublished(account.me, space, note)).published)
-    } catch {
-      return
-    }
+  async look({ space, note }: Synced) {
+    if (!account.me || this.of(note).published !== undefined) return
+    const found = await api.notePublished(account.me, space, note).catch(() => null)
+    if (found && this.of(note).published === undefined) this.set(note, { published: found.published })
   }
-  private async work(note: string, run: (me: SignIn) => Promise<Published | null>) {
+  private async work(note: string, run: (me: SignIn) => Promise<{ published: Published | null }>) {
     const { me } = account
-    if (!me || this.working !== null) return
-    this.working = note
-    this.error = null
+    if (!me || this.of(note).working) return
+    this.set(note, { working: true, error: null })
     try {
-      this.keep(note, await run(me))
+      const { published } = await run(me)
+      this.set(note, { published })
       await account.loadSpaces().catch(() => undefined)
     } catch (error) {
-      this.error = message(error, 'could not reach the server')
+      if (me.stands()) this.set(note, { error: message(error, 'could not reach the server') })
     }
-    if (me.stands()) this.working = null
+    if (me.stands()) this.set(note, { working: false })
   }
-  publish(space: string, note: string, options?: Partial<PublishOptions>, camera?: PublishedView) {
-    return this.work(note, async (me) => (await api.publishNote(me, space, note, options, camera)).published)
+  publish({ space, note }: Synced, options?: Partial<PublishOptions>, camera?: PublishedView) {
+    return this.work(note, (me) => api.publishNote(me, space, note, options, camera))
   }
-  unpublish(space: string, note: string) {
+  unpublish({ space, note }: Synced) {
     return this.work(note, async (me) => {
       await api.unpublishNote(me, space, note)
-      return null
+      return { published: null }
     })
   }
 }

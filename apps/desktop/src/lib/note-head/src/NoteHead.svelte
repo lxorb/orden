@@ -28,11 +28,11 @@
   const phone = $derived(viewport.device === 'phone')
   const root = $derived(spaceHolding(workspaceView().spaces, path)?.root ?? null)
   const ids = $derived(syncedIds(path))
-  const published = $derived(ids ? publishing.of(ids.note) : null)
+  const published = $derived(publishing.of(ids?.note).published)
   const held = $derived(pageLock.state(path))
   const others = $derived((root !== null && isShared(root)) || isSharedItem(path))
   $effect(() => {
-    if (ids) void publishing.look(ids.space, ids.note)
+    if (ids) void publishing.look(ids)
   })
   let was = path
   $effect(() => {
