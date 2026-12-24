@@ -1,73 +1,37 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 
-const space = {
+const at = (name: string) => `/spaces/Work/${name}`
+const space = vi.hoisted(() => ({
   notes: [] as { path: string }[],
-  active: null as { path: string | null } | null,
+  active: null as { path: string } | null,
   excluded: new Set<string>(),
-  archived: new Set<string>(),
-  opened: [] as string[],
-}
-vi.mock('../../workspace/src/api', () => ({
-  workspace: {
-    get notes() {
-      return space.notes
-    },
-    get active() {
-      return space.active
-    },
-    excluded: { has: (path: string) => space.excluded.has(path) },
-    archive: { has: (path: string) => space.archived.has(path) },
-    open: (path: string) => {
-      space.opened.push(path)
-      return Promise.resolve()
-    },
-  },
+  archive: new Set<string>(),
+  open: (_path: string) => Promise.resolve(),
 }))
-const { openRandomNote, pickOne, randomChoices } = await import('./random-note')
-const ROOT = '/spaces/Work'
-const at = (name: string) => `${ROOT}/${name}`
+vi.mock('../../workspace/src/api', () => ({ workspace: space }))
+const { openRandomNote, randomChoices } = await import('./random-note')
+const opened = vi.spyOn(space, 'open')
 beforeEach(() => {
+  opened.mockClear()
   space.notes = ['Plan.md', 'Ideas.md', 'Old.md', 'Hidden.md', 'Paper.pdf', 'Board.canvas'].map((name) => ({
     path: at(name),
   }))
   space.active = { path: at('Plan.md') }
   space.excluded = new Set([at('Hidden.md')])
-  space.archived = new Set([at('Old.md')])
-  space.opened = []
+  space.archive = new Set([at('Old.md')])
 })
-describe('choosing one', () => {
-  test('evenly, across the whole of what there is', () => {
-    const choices = ['a', 'b', 'c', 'd']
-    expect(pickOne(choices, 0)).toBe('a')
-    expect(pickOne(choices, 0.25)).toBe('b')
-    expect(pickOne(choices, 0.5)).toBe('c')
-    expect(pickOne(choices, 0.999999)).toBe('d')
-  })
-  test('nothing, from nothing', () => {
-    expect(pickOne([], 0.5)).toBeNull()
-  })
+test('a random note is never the open one, a file that is not a note, or one left out', () => {
+  expect(randomChoices()).toEqual([at('Ideas.md')])
+  space.active = null
+  expect(randomChoices()).toEqual([at('Plan.md'), at('Ideas.md')])
 })
-describe('a random note of the space', () => {
-  test('is never the open note, a file that is not a note, or one left out', () => {
-    expect(randomChoices()).toEqual([at('Ideas.md')])
-  })
-  test('opens the note it chose', () => {
-    space.excluded = new Set()
-    space.archived = new Set()
-    openRandomNote(0)
-    openRandomNote(0.99)
-    expect(space.opened).toEqual([at('Ideas.md'), at('Hidden.md')])
-  })
-  test('opens nothing where there is nothing else to open', () => {
-    space.notes = [{ path: at('Plan.md') }]
-    expect(randomChoices()).toEqual([])
-    openRandomNote(0.5)
-    expect(space.opened).toEqual([])
-  })
-  test('with nothing open, every note is a choice', () => {
-    space.active = null
-    space.excluded = new Set()
-    space.archived = new Set()
-    expect(randomChoices()).toEqual(['Plan.md', 'Ideas.md', 'Old.md', 'Hidden.md'].map(at))
-  })
+test('it is drawn from the whole of what there is, and nothing opens where there is nothing', () => {
+  space.excluded = new Set()
+  space.archive = new Set()
+  for (const roll of [0, 0.34, 0.999999]) openRandomNote(roll)
+  expect(opened.mock.calls).toEqual([[at('Ideas.md')], [at('Old.md')], [at('Hidden.md')]])
+  opened.mockClear()
+  space.notes = []
+  openRandomNote(0.5)
+  expect(opened).not.toHaveBeenCalled()
 })

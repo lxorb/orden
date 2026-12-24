@@ -3,17 +3,13 @@ import { joinPath } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
 import { exportSpace } from '../../web-backend/src/api'
 
-export const SPACE_PROTECTED = 'This space is protected, so it is not exported.'
-export function leftOutWords(count: number): string {
-  return count === 1 ? 'One protected file was left out.' : `${String(count)} protected files were left out.`
-}
 export async function exportUnprotected(
   space: { root: string; name: string },
   metaOf: Parameters<typeof exportSpace>[2],
   answer: DialogAnswer | undefined,
 ): Promise<string | null> {
   if (protection.covering(space.root).length) {
-    sayNotice(SPACE_PROTECTED)
+    sayNotice('This space is protected, so it is not exported.')
     return null
   }
   let left = 0
@@ -25,6 +21,6 @@ export async function exportUnprotected(
   try {
     return await exportSpace(space.root, space.name, metaOf, leftOut, answer)
   } finally {
-    if (left) sayNotice(leftOutWords(left))
+    if (left) sayNotice(left === 1 ? 'One protected file was left out.' : `${left} protected files were left out.`)
   }
 }

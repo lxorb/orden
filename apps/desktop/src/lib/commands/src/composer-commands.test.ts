@@ -5,151 +5,65 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 vi.stubGlobal('localStorage', memoryStorage())
 const readOnly = new SpaceRoles()
 
-const workspace = vi.hoisted(() => ({
-  activeSpace: null as { id: string; name: string; root: string } | null,
-  active: null as { path: string | null; note: { path: string | null; shared: null } } | null,
-  notes: [] as { path: string; name: string }[],
-  merged: [] as string[],
-  keepsArchived: () => false,
-  itemMeta: { valueOf: () => null },
-  mergeInto(from: string, into: string) {
-    this.merged.push(`${from} -> ${into}`)
-    return Promise.resolve()
-  },
-}))
-vi.mock('../../workspace/src/api', async () => {
-  const { carvable, mergeable } = await vi.importActual<typeof import('../../workspace/src/note-text')>(
-    '../../workspace/src/note-text',
-  )
-  return { workspace, carvable, mergeable }
-})
-const asked = vi.hoisted(() => ({ offered: [] as string[], answer: null as string | null }))
-vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../ui-kit/src/api')>()),
-  prompt: {
-    find: (question: { options: { id: string }[] }) => {
-      asked.offered = question.options.map((option) => option.id)
-      return Promise.resolve(asked.answer)
-    },
-  },
-}))
+const { workspace } = await import('../../workspace/src/api')
+const { prompt } = await import('../../ui-kit/src/api')
 const { composerCommands } = await import('./composer-commands')
-const SPACE = '/space'
-const reading = {
-  state: {
-    readOnly: true,
-    selection: { main: { empty: true, head: 0 } },
-    doc: { sliceString: () => '' },
-  },
-} as unknown as EditorView
-function openAt(path: string) {
-  workspace.activeSpace = { id: 's1', name: 'space', root: SPACE }
-  workspace.active = { path, note: { path, shared: null } }
-  workspace.notes = [
-    { path: `${SPACE}/a.md`, name: 'a.md' },
-    { path: `${SPACE}/b.md`, name: 'b.md' },
-  ]
+const note = (name: string) => ({ path: `/space/${name}`, name })
+const editor = (locked: boolean, rest = 'some words') =>
+  ({
+    state: {
+      readOnly: locked,
+      selection: { main: { empty: false, head: 0, from: 0, to: 4 } },
+      doc: { sliceString: () => rest },
+    },
+  }) as unknown as EditorView
+function open(path: string) {
+  vi.spyOn(workspace, 'active', 'get').mockReturnValue({ path, note: { path, shared: null } } as never)
 }
-function mergeOffered(view?: EditorView): boolean {
-  const merge = composerCommands(view).find((command) => command.id === 'merge-into')
-  return !merge?.disabled
-}
+const offered = (view: EditorView | undefined = editor(false)) =>
+  composerCommands(view).flatMap((one) => (one.disabled ? [] : [one.id]))
 beforeEach(() => {
   readOnly.clear()
-  workspace.merged = []
-  asked.offered = []
-  asked.answer = null
+  workspace.changeSpaces(() => [
+    { id: 's', name: 'space', root: '/space' },
+    { id: 'o', name: 'other', root: '/other' },
+  ])
+  workspace.activeSpaceId = 's'
+  vi.spyOn(workspace, 'notes', 'get').mockReturnValue([note('a.md'), note('b.md'), note('Team.chat')] as never)
+  open('/space/a.md')
 })
-describe('merge into another note', () => {
-  test('is offered for a note of the open space', () => {
-    openAt(`${SPACE}/a.md`)
-    expect(mergeOffered()).toBe(true)
+const CARVES = ['split-at-caret', 'extract-selection']
+describe('merging and carving', () => {
+  test('are offered for a note of the open space, merging also with no editor on it', () => {
+    expect(offered()).toEqual(['merge-into', ...CARVES])
+    expect(composerCommands()[0]?.disabled).toBe(false)
   })
-  test('is not offered in a space shared to be read', () => {
-    readOnly.add(SPACE)
-    openAt(`${SPACE}/a.md`)
-    expect(mergeOffered()).toBe(false)
+  test('carve beside a note of another space, which is merged into nothing here', () => {
+    open('/other/a.md')
+    expect(offered()).toEqual(CARVES)
   })
-  test('is not offered in an editor that will not be typed in', () => {
-    openAt(`${SPACE}/a.md`)
-    expect(mergeOffered(reading)).toBe(false)
+  test.each(['Lecture.pages', 'Board.canvas', 'Site.url', 'Books.base', 'custom.css', 'notes.txt'])(
+    'are not offered for %s, which is no markdown note',
+    (name) => {
+      open(`/space/${name}`)
+      expect(offered()).toEqual([])
+    },
+  )
+  test('are not offered where nothing may be typed', () => {
+    expect(offered(editor(true))).toEqual([])
+    readOnly.add('/space')
+    expect(offered()).toEqual([])
   })
-  test('is not offered for a note of a space that is not the open one', () => {
-    openAt('/other/a.md')
-    expect(mergeOffered()).toBe(false)
-  })
-  test('is not offered for a notebook, whose paper merging would delete', () => {
-    openAt(`${SPACE}/Lecture.pages`)
-    expect(mergeOffered()).toBe(false)
-  })
-  test('is not offered for a canvas, a web tab or a base', () => {
-    for (const file of ['Board.canvas', 'Site.url', 'Books.base']) {
-      openAt(`${SPACE}/${file}`)
-      expect(mergeOffered()).toBe(false)
-    }
-  })
-})
-describe('the notes offered to merge into', () => {
-  const CHAT = `${SPACE}/Team.chat`
-  function withChat() {
-    openAt(`${SPACE}/a.md`)
-    workspace.notes.push({ path: CHAT, name: 'Team.chat' })
-  }
-  async function runMerge() {
-    composerCommands()
-      .find((command) => command.id === 'merge-into')
-      ?.run()
-    await vi.waitFor(() => expect(asked.offered.length).toBeGreaterThan(0))
-    await new Promise((settle) => setTimeout(settle, 0))
-  }
-  test('are the other markdown notes, and never a chat', async () => {
-    withChat()
-    await runMerge()
-    expect(asked.offered).toEqual([`${SPACE}/b.md`])
-  })
-  test('so merge is not offered when a chat is the only other one', () => {
-    openAt(`${SPACE}/a.md`)
-    workspace.notes = [
-      { path: `${SPACE}/a.md`, name: 'a.md' },
-      { path: CHAT, name: 'Team.chat' },
-    ]
-    expect(mergeOffered()).toBe(false)
-  })
-  test('and a markdown note picked is merged into', async () => {
-    withChat()
-    asked.answer = `${SPACE}/b.md`
-    await runMerge()
-    expect(workspace.merged).toEqual([`${SPACE}/a.md -> ${SPACE}/b.md`])
+  test('split only where words follow the caret', () => {
+    expect(offered(editor(false, ' \n'))).toEqual(['merge-into', 'extract-selection'])
   })
 })
-const typing = {
-  state: {
-    readOnly: false,
-    selection: { main: { empty: false, head: 0, from: 0, to: 4 } },
-    doc: { sliceString: () => 'some words' },
-  },
-} as unknown as EditorView
-function offered(id: string, view?: EditorView): boolean {
-  return !composerCommands(view).find((command) => command.id === id)?.disabled
-}
-describe.each(['split-at-caret', 'extract-selection'])('%s', (id) => {
-  test('is offered for a note of the open space', () => {
-    openAt(`${SPACE}/a.md`)
-    expect(offered(id, typing)).toBe(true)
-  })
-  test('is not offered for a file that is not a markdown note', () => {
-    for (const file of ['snippets.json', 'custom.css', 'notes.txt', 'main.rs', 'Board.canvas']) {
-      openAt(`${SPACE}/${file}`)
-      expect(offered(id, typing)).toBe(false)
-    }
-  })
-  test('is offered for a note of a space that is not the open one, which it carves beside', () => {
-    openAt('/other/a.md')
-    expect(offered(id, typing)).toBe(true)
-  })
-  test('is not offered in a space shared to be read', () => {
-    readOnly.add(SPACE)
-    openAt(`${SPACE}/a.md`)
-    expect(offered(id, typing)).toBe(false)
-  })
+test('a note merges into another markdown note, and never into a chat', async () => {
+  const find = vi.spyOn(prompt, 'find').mockResolvedValue('/space/b.md')
+  const merged = vi.spyOn(workspace, 'mergeInto').mockResolvedValue(undefined)
+  composerCommands()[0]?.run()
+  await vi.waitFor(() => expect(merged).toHaveBeenCalledWith('/space/a.md', '/space/b.md'))
+  expect(find.mock.calls[0]?.[0].options.map((one) => one.id)).toEqual(['/space/b.md'])
+  vi.spyOn(workspace, 'notes', 'get').mockReturnValue([note('a.md'), note('Team.chat')] as never)
+  expect(offered()).toEqual(CARVES)
 })
