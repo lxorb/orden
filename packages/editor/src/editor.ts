@@ -262,7 +262,21 @@ const mathsPreview = ViewPlugin.fromClass(
     }
   },
 )
-const coveredBelow = (covered: () => number) => EditorView.scrollMargins.of(() => ({ bottom: covered() }))
+export function caretInSight(view: EditorView): void {
+  const { head } = view.state.selection.main
+  view.dispatch({ effects: EditorView.scrollIntoView(head, { y: 'nearest', yMargin: 24 }) })
+}
+const coveredBelow = (covered: () => number): Extension => {
+  let letters = 0
+  return [
+    EditorView.scrollMargins.of(() => ({ bottom: covered() })),
+    EditorView.updateListener.of(({ view }) => {
+      if (view.defaultLineHeight === letters) return
+      letters = view.defaultLineHeight
+      if (covered()) queueMicrotask(() => caretInSight(view))
+    }),
+  ]
+}
 export function createEditor(options: EditorOptions): EditorView {
   const view = new EditorView({ parent: options.parent, state: editorState(options) })
   options.shared?.join(view)

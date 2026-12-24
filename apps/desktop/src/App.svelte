@@ -31,7 +31,7 @@
     Door,
     quietly,
   } from './lib/ui-kit/src/api'
-  import { EditorView, landOnLine, setVimCommands, showLine, topLine } from '@orden/editor'
+  import { caretInSight, type EditorView, landOnLine, setVimCommands, showLine, topLine } from '@orden/editor'
   import { OUTSIDE_FOLDER, whenLoaded } from '@orden/contracts'
   import { iconChoice } from './lib/icon-picker/src/api'
   import { PaneTree } from './lib/pane-tree/src/api'
@@ -266,13 +266,7 @@
       else showFocused(bottom)
       return
     }
-    if (!view) return
-    view.dispatch({
-      effects: EditorView.scrollIntoView(view.state.selection.main.head, {
-        y: 'nearest',
-        yMargin: 24,
-      }),
-    })
+    if (view) caretInSight(view)
   })
   paintCodePalette()
   $effect(() => {
