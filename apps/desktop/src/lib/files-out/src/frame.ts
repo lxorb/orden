@@ -6,45 +6,34 @@ export interface PaperInches {
   margin: number
   landscape: boolean
 }
-export function printOnPhone(html: Blob, page?: PaperInches): Promise<void> {
-  if (printsOut()) return printOut(html, page)
-  return html
-    .arrayBuffer()
-    .then((bytes) => invoke('print_page', { bytes: new Uint8Array(bytes), page: page ?? null }))
-    .then(
-      () => undefined,
-      () => undefined,
-    )
+export async function printOnPhone(html: Blob, page?: PaperInches): Promise<void> {
+  if (printsOut()) await printOut(html, page)
+  else await invoke('print_page', { bytes: new Uint8Array(await html.arrayBuffer()), page: page ?? null })
 }
 export function printInFrame(html: string): Promise<void> {
-  return new Promise((resolve) => {
-    const from = document.activeElement
-    const frame = document.createElement('iframe')
-    frame.setAttribute('aria-hidden', 'true')
-    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;'
-    let done = false
-    const finish = () => {
-      if (done) return
-      done = true
-      const ours = document.activeElement === frame
-      frame.remove()
-      if (ours && from instanceof HTMLElement && from.isConnected) from.focus()
-      resolve()
+  const from = document.activeElement
+  const frame = document.createElement('iframe')
+  frame.setAttribute('aria-hidden', 'true')
+  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;'
+  const show = async (finish: () => void) => {
+    const inner = frame.contentWindow
+    if (!inner) {
+      finish()
+      return
     }
-    const show = async () => {
-      const inner = frame.contentWindow
-      if (!inner) {
-        finish()
-        return
-      }
-      await inner.document.fonts.ready.catch(() => undefined)
-      inner.addEventListener('afterprint', finish, { once: true })
-      inner.focus()
-      inner.print()
-      window.setTimeout(finish, 5 * 60 * 1000)
-    }
-    frame.addEventListener('load', () => void show().catch(finish))
+    await inner.document.fonts.ready
+    inner.addEventListener('afterprint', finish, { once: true })
+    inner.focus()
+    inner.print()
+    window.setTimeout(finish, 5 * 60 * 1000)
+  }
+  return new Promise<void>((resolve, reject) => {
+    frame.addEventListener('load', () => void show(resolve).catch(reject))
     frame.srcdoc = html
     document.body.append(frame)
+  }).finally(() => {
+    const ours = document.activeElement === frame
+    frame.remove()
+    if (ours && from instanceof HTMLElement && from.isConnected) from.focus()
   })
 }
