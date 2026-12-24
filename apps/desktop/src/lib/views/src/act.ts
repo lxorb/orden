@@ -24,15 +24,13 @@ async function rewrite(notes: Iterable<[path: string, after: After]>, said?: Sai
   return true
 }
 export async function asOneUndo(steps: readonly (() => Promise<unknown>)[]): Promise<void> {
-  let made = 0
-  for (const step of steps) {
-    const top = workspace.undone.stack.at(-1)
-    const said = await step()
-    if (workspace.undone.stack.at(-1) !== top) made++
-    if (said === false) break
+  const before = new Set(workspace.undone.stack)
+  try {
+    for (const step of steps) if ((await step()) === false) break
+  } finally {
+    let made = workspace.undone.stack.filter((one) => !before.has(one)).length
+    while (made > 1 && (await gatherLast(workspace.undone))) made--
   }
-  if (made < 2) return
-  for (; made > 1; made--) if (!(await gatherLast(workspace.undone))) return
 }
 type Pairs = readonly { row: Row; change: RowChange }[]
 function eachNote(pairs: Pairs, changes?: (row: Row) => void): Map<string, After> {
