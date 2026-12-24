@@ -12,6 +12,7 @@ IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605
 DOCKED = ".orden-bar.docked"
 TEN = ["Undo", "Redo", "Task list", "Bulleted list", "Heading 2", "Bold", "Italic", "Outdent", "Indent", "Handwriting"]
 PICTURE = "![Cable pushdown](pushdown.png)"
+ROWS = "".join(f"reeds by the water {n}\n\n" for n in range(15))
 FILLER = "".join(f"A line of words to scroll past, number {n}.\n\n" for n in range(12))
 GYM = f"# Gym\n\n{FILLER}{PICTURE}\n\n| Load | Reps |\n| --- | --- |\n| 17 | 12 / 12 |\n\n- [ ] stretch after\n\n{FILLER}"
 STATE = """() => {
@@ -80,6 +81,12 @@ def a_key_counts_once_when_the_note_changes_with_it(page: Any) -> None:
             time.sleep(0.2)
             words = page.evaluate("window.orden.state.doc.toString()")
             check(words == wanted, f"{key} {'with an update beside it ' if updated else ''}made {words!r} of the word")
+    page.evaluate("window.requestAnimationFrame = (run) => setTimeout(run, 400)")
+    for key in "herx\bon\n" + ROWS:
+        page.keyboard.press({"\n": "Enter", "\b": "Backspace", " ": "Space"}.get(key, key))
+    time.sleep(1)
+    words = page.evaluate("window.orden.state.doc.toString()")
+    check(words == wanted + "heron\n" + ROWS, f"keys typed faster than the page draws made {words!r}")
 LISTED = """() => {
   const list = document.querySelector('.cm-tooltip-autocomplete > ul'), rows = [...list.querySelectorAll('li')]
   const box = list.getBoundingClientRect(), first = rows[0].getBoundingClientRect()
