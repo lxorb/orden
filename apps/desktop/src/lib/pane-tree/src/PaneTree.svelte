@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { alone, workspace } from '../../workspace/src/api'
   import Pane from './Pane.svelte'
   import PaneTree from './PaneTree.svelte'
@@ -21,38 +22,28 @@
     return [Math.round(low * 100), Math.round(high * 100)]
   }
   let held = $state<number | null>(null)
-  let dragging: (() => void) | null = null
-  $effect(() => () => dragging?.())
-  function grab(event: PointerEvent & { currentTarget: HTMLElement }, split: Split, divider: number) {
-    if (event.button !== 0 || !host) return
-    held = divider
-    const handle = event.currentTarget
-    const box = host.getBoundingClientRect()
-    const along = split.along
-    handle.setPointerCapture(event.pointerId)
-    workspace.panes.sliding = split.id
-    document.body.style.cursor = along === 'row' ? 'col-resize' : 'row-resize'
+  $effect(() => {
+    if (held === null) return
+    document.body.style.cursor = untrack(() => split?.along) === 'row' ? 'col-resize' : 'row-resize'
     document.body.classList.add('orden-unselectable')
-    const move = (moved: PointerEvent) => {
-      const room = along === 'row' ? box.width : box.height
-      const at = along === 'row' ? moved.clientX - box.left : moved.clientY - box.top
-      workspace.panes.resize(split.id, at / room, room, divider)
-    }
-    const stop = () => {
-      if (!dragging) return
-      dragging = null
-      held = null
-      handle.removeEventListener('pointermove', move)
-      handle.removeEventListener('pointerup', stop)
-      handle.removeEventListener('pointercancel', stop)
+    return () => {
       document.body.style.cursor = ''
       document.body.classList.remove('orden-unselectable')
       workspace.panes.settle()
     }
-    dragging = stop
-    handle.addEventListener('pointermove', move)
-    handle.addEventListener('pointerup', stop)
-    handle.addEventListener('pointercancel', stop)
+  })
+  function grab(event: PointerEvent & { currentTarget: HTMLElement }, split: Split, divider: number) {
+    if (event.button !== 0) return
+    event.currentTarget.setPointerCapture(event.pointerId)
+    workspace.panes.sliding = split.id
+    held = divider
+  }
+  function slide(event: PointerEvent, split: Split) {
+    if (held === null || !host) return
+    const box = host.getBoundingClientRect()
+    const [room, at] =
+      split.along === 'row' ? [box.width, event.clientX - box.left] : [box.height, event.clientY - box.top]
+    workspace.panes.resize(split.id, at / room, room, held)
   }
   const SETTLE = 1000
   let rebuiltAt = -SETTLE
@@ -120,6 +111,8 @@
           tabindex="0"
           title="Drag to resize"
           onpointerdown={(event) => grab(event, split, at - 1)}
+          onpointermove={(event) => slide(event, split)}
+          onlostpointercapture={() => (held = null)}
           ondblclick={() => workspace.panes.equalise(split.id)}
           onkeydown={(event) => nudge(event, split, at - 1)}
         ></div>
