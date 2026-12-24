@@ -1,6 +1,5 @@
 import { keyOf, parseCombination, type Platform } from '../../ui-kit/src/api'
 
-export const PANE_LETTERS: readonly string[] = ['H', 'J', 'K', 'L']
 const ALPHABET = Array.from({ length: 26 }, (_, at) => String.fromCharCode(65 + at))
 export function underAlt(key: string | null, platform: Platform): string | null {
   const combination = key === null ? null : parseCombination(key, platform)
@@ -8,7 +7,7 @@ export function underAlt(key: string | null, platform: Platform): string | null 
   return combination.key.length === 1 ? combination.key.toUpperCase() : null
 }
 export function takenUnderAlt(keys: readonly (string | null)[], platform: Platform): Set<string> {
-  const taken = new Set(PANE_LETTERS)
+  const taken = new Set<string>()
   for (const key of keys) {
     const said = underAlt(key, platform)
     if (said !== null && /^[A-Z]$/.test(said)) taken.add(said)

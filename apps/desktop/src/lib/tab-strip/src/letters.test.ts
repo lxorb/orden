@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { letterOf, lettersFor, PANE_LETTERS, takenUnderAlt, underAlt } from './letters'
+import { letterOf, lettersFor, takenUnderAlt, underAlt } from './letters'
 import { readLayout } from '../../ui-kit/src/api'
 
 async function laidOut(map: Record<string, string>) {
@@ -21,9 +21,9 @@ describe("an Essential's letter", () => {
     expect(after['/space/Notes.md']).toBe('N')
     expect(after['/space/Nine.md']).toBe('I')
   })
-  test('is never one Alt is already, nor a pane key (#1033)', () => {
-    const taken = takenUnderAlt(['Alt-d', 'Mod-Alt-n', 'Alt-Shift-e', null], 'win')
-    expect([...taken].sort()).toEqual([...PANE_LETTERS, 'D'].sort())
+  test('is never one Alt is already, such as a pane key (#1033)', () => {
+    const taken = takenUnderAlt(['Alt-d', 'Alt-h', 'Alt-j', 'Mod-Alt-n', 'Alt-Shift-e', null], 'win')
+    expect([...taken].sort()).toEqual(['D', 'H', 'J'])
     const given = lettersFor([essential('Daily'), essential('Help'), essential('Journal')], {}, taken)
     expect(given).toEqual({
       '/space/Daily.md': 'A',
