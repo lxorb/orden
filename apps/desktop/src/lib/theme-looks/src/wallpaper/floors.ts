@@ -16,7 +16,7 @@ function stacks(palette: Palette): Lift[][] {
   }
   return [[], [hover], [palette.layer], [palette.layer, hover]]
 }
-export function tokenOf(css: string, scheme: Scheme, name: string): string {
+function tokenOf(css: string, scheme: Scheme, name: string): string {
   const from = css.search(new RegExp(String.raw`\[data-theme='${scheme}'\]\s*\{`))
   const block = css.slice(from, css.indexOf('}', from))
   const said = new RegExp(String.raw`${name}\s*:\s*([^;]+);`).exec(block)?.[1]
