@@ -3,7 +3,6 @@
   import { GRACE, overlays } from '../../ui-kit/src/api'
   import { workspace } from '../../workspace/src/api'
   import { chromeComes } from './chrome'
-  import { unfill } from './fill'
   import { atEdge, EDGE, escapeLeaves, mayHide, stillFills } from './rules'
 
   const { children }: { children: Snippet } = $props()
@@ -14,6 +13,9 @@
   let bar = $state<HTMLElement>()
   let going: ReturnType<typeof setTimeout> | undefined
   const lights = document.documentElement.hasAttribute('data-lights')
+  function unfill() {
+    workspace.panes.fills = null
+  }
   function moved(y: number) {
     if (shown) {
       pointer = y >= 0 && y < Math.max(bar?.offsetHeight ?? 0, EDGE)

@@ -7,7 +7,7 @@ let going = false
 export async function toggleFill(tabId?: string): Promise<void> {
   if (fullscreen.hides) await fullscreen.leave()
   else if (workspace.panes.fills === null) return fill(tabId)
-  unfill()
+  workspace.panes.fills = null
 }
 async function fill(tabId?: string): Promise<void> {
   if (going || workspace.panes.fills !== null) return
@@ -25,7 +25,4 @@ async function fill(tabId?: string): Promise<void> {
     return
   }
   workspace.panes.fills = pane
-}
-export function unfill(): void {
-  workspace.panes.fills = null
 }

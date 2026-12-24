@@ -39,7 +39,6 @@
     settingsPartsIn,
     type TerminalKeyRow,
     type TerminalKeys,
-    whenLoaded,
   } from '@orden/contracts'
   import { Icon } from '../../glyphs/src/api'
   import { Addresses, Leaving, NameRow, Security } from '../../accounts-ui/src/api'
@@ -49,7 +48,7 @@
   import {
     BY_ID,
     CATEGORIES,
-    doubleTaps,
+    hearTaps,
     offeredHere,
     type Preset,
     SHORTCUTS,
@@ -287,14 +286,10 @@
       rebind.record(event)
     }
     window.addEventListener('keydown', record, true)
-    let unheard: (() => void) | undefined
-    const unwanted = whenLoaded(doubleTaps, ({ hearTaps }) => {
-      unheard = hearTaps((key) => rebind.tapped(key))
-    })
+    const unheard = hearTaps((key) => rebind.tapped(key))
     return () => {
       window.removeEventListener('keydown', record, true)
-      unwanted()
-      unheard?.()
+      unheard()
     }
   })
   $effect(() => {
