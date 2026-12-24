@@ -4,18 +4,23 @@ import {
   type CanvasNode,
   edgeOf,
   type InkStroke,
+  isPage,
   nodeOf,
   packed,
+  type PageNode,
   strokeOf,
   type Thing,
 } from '@orden/markdown/canvas'
 import { extrasRead, extrasText, holdsExtras } from '@orden/markdown/canvas-extras'
 import { type Hunk, hunksOf, standing } from '@orden/markdown/canvas-diff'
+import { pagesOf } from '@orden/markdown/pages'
 import * as Y from 'yjs'
 import { fold } from './fold'
+import { columnFrom, cornerOf, cornersIn, ON, placeWritten, standsAt } from './on-page'
 
 const PLANE = 'canvas'
 const BURIED = 'gone'
+const TAKEN = 'taken'
 export const EXTRAS = 'extras'
 const HELD = 'held'
 type ThingKind = 'node' | 'edge' | 'ink'
@@ -23,10 +28,12 @@ const KIND = 'kind'
 const AT = 'at'
 const Z = 'z'
 const MOVED = 'moved'
-const ADDED: readonly string[] = [KIND, AT, Z, MOVED]
+const ADDED: readonly string[] = [KIND, AT, Z, MOVED, ON]
 export const planeOf = (doc: Y.Doc): Y.Map<Y.Map<unknown>> => doc.getMap(PLANE)
 export const buriedOf = (doc: Y.Doc): Y.Map<number> => doc.getMap(BURIED)
-export const rootsOf = (doc: Y.Doc): Y.Map<unknown>[] => [doc.getMap(PLANE), doc.getMap(BURIED), doc.getMap(EXTRAS)]
+const takenOf = (doc: Y.Doc): Y.Map<Record<string, unknown>> => doc.getMap(TAKEN)
+export const rootsOf = (doc: Y.Doc): Y.Map<unknown>[] =>
+  [PLANE, BURIED, TAKEN, EXTRAS].map((name) => doc.getMap<unknown>(name))
 function putExtras(doc: Y.Doc, canvas: Canvas) {
   const held = doc.getMap<string>(EXTRAS)
   const text = holdsExtras(canvas.extras) ? extrasText(canvas.extras) : null
@@ -53,17 +60,27 @@ function same(one: unknown, other: unknown): boolean {
   if (!Array.isArray(one) || !Array.isArray(other)) return false
   return one.length === other.length && one.every((value, at) => value === other[at])
 }
-function put(plane: Y.Map<Y.Map<unknown>>, thing: Thing, at: number, z?: number): boolean {
+function put(
+  plane: Y.Map<Y.Map<unknown>>,
+  thing: Thing,
+  at: number,
+  { z, corner }: { z?: number; corner?: ReturnType<ReturnType<typeof cornersIn>> } = {},
+): boolean {
   const fields = fieldsOf(thing)
+  const place = corner ? placeWritten(fields, corner) : []
   const held = plane.get(thing.id)
   if (!held) {
     const made = new Y.Map<unknown>()
     for (const [key, value] of Object.entries(fields)) made.set(key, shared(key, value))
+    for (const [key, value] of place) made.set(key, value)
     made.set(KIND, kindOf(thing))
     made.set(AT, at)
     if (z !== undefined) made.set(Z, z)
     plane.set(thing.id, made)
     return true
+  }
+  if (place.some(([key, value]) => (key !== ON || held.has(ON)) && !same(held.get(key), value))) {
+    for (const [key, value] of place) held.set(key, value)
   }
   for (const [key, value] of Object.entries(fields)) {
     const current = held.get(key)
@@ -208,13 +225,55 @@ export function seedPlane(doc: Y.Doc, canvas: Canvas) {
   const buried = buriedOf(doc)
   let place = 0
   for (const thing of [...canvas.nodes, ...canvas.edges, ...canvas.ink]) {
-    put(plane, thing, canvas.at[thing.id] ?? 0, place++)
+    put(plane, thing, canvas.at[thing.id] ?? 0, { z: place++ })
   }
   for (const [id, when] of Object.entries(canvas.gone)) buried.set(id, when)
+}
+export function keepingPages(doc: Y.Doc, change: () => boolean, by: unknown): boolean {
+  const plane = planeOf(doc)
+  const pages = [...plane].flatMap(([id, record]) =>
+    record.get('type') === 'page' ? [{ id, was: record.toJSON() }] : [],
+  )
+  const changed = change()
+  const lost = pages.filter(({ id }) => !plane.has(id))
+  if (lost.length) doc.transact(() => lost.forEach(({ id, was }) => takenOf(doc).set(id, was)), by)
+  return changed
+}
+function putBack(doc: Y.Doc, canvas: Canvas) {
+  const [plane, taken] = [planeOf(doc), takenOf(doc)]
+  if (!taken.size) return
+  for (const { id } of pagesOf(canvas)) {
+    const was = taken.get(id)
+    if (!was || plane.has(id)) continue
+    const record = new Y.Map(Object.entries(was))
+    record.set(AT, canvas.at[id] ?? 0)
+    plane.set(id, record)
+  }
+}
+function onChangedPages(
+  plane: Y.Map<Y.Map<unknown>>,
+  after: Canvas,
+  was: ReadonlyMap<string, Thing>,
+  is: ReadonlyMap<string, Thing>,
+): Thing[] {
+  const moving = new Set<string>()
+  for (const page of pagesOf(after)) {
+    const record = is.has(page.id) ? plane.get(page.id) : undefined
+    if (record && !standsAt(record, page)) moving.add(page.id)
+  }
+  const going = new Set([...was].flatMap(([id, thing]) => ('paper' in thing && !is.has(id) ? [id] : [])))
+  if (!moving.size && !going.size) return []
+  const cornerIn = cornersIn(after)
+  return [...after.nodes, ...after.ink].filter((thing) => {
+    const record = plane.get(thing.id)
+    return record && (moving.has(cornerIn(thing)?.page ?? '') || going.has(cornerOf(record)?.page ?? ''))
+  })
 }
 export function pushPlane(doc: Y.Doc, before: Canvas, after: Canvas) {
   const plane = planeOf(doc)
   const buried = buriedOf(doc)
+  const taken = takenOf(doc)
+  putBack(doc, before)
   const nodes = hunksOf(before.nodes, after.nodes)
   const edges = hunksOf(before.edges, after.edges)
   const ink = hunksOf(before.ink, after.ink)
@@ -224,12 +283,22 @@ export function pushPlane(doc: Y.Doc, before: Canvas, after: Canvas) {
     for (const thing of hunk.was) was.set(thing.id, thing)
     for (const thing of hunk.is) is.set(thing.id, thing)
   }
+  const cornerIn = cornersIn(after)
+  const pinned = onChangedPages(plane, after, was, is)
   const fresh = new Set<string>()
   for (const [id, thing] of is) {
     if (was.get(id) === thing && plane.has(id)) continue
-    if (put(plane, thing, after.at[id] ?? 0)) fresh.add(id)
+    if (put(plane, thing, after.at[id] ?? 0, { corner: cornerIn(thing) })) fresh.add(id)
   }
-  for (const id of was.keys()) if (!is.has(id)) plane.delete(id)
+  for (const thing of pinned) {
+    if (is.get(thing.id) === was.get(thing.id)) put(plane, thing, after.at[thing.id] ?? 0, { corner: cornerIn(thing) })
+  }
+  for (const [id, thing] of was) {
+    if (is.has(id)) continue
+    const record = 'paper' in thing ? plane.get(id) : undefined
+    if (record) taken.set(id, record.toJSON())
+    plane.delete(id)
+  }
   restack(plane, after.nodes, nodes, fresh)
   restack(plane, after.edges, edges, fresh)
   restack(plane, after.ink, ink, fresh)
@@ -247,7 +316,7 @@ export function pushPlane(doc: Y.Doc, before: Canvas, after: Canvas) {
     const is = holdsExtras(after.extras) ? extrasText(after.extras) : null
     if (was !== is) putExtras(doc, after)
   }
-  for (const id of [...buried.keys()]) if (plane.has(id)) buried.delete(id)
+  for (const marks of [buried, taken]) for (const id of [...marks.keys()]) if (plane.has(id)) marks.delete(id)
 }
 function read(record: Y.Map<unknown>, nodes: ReadonlySet<string>): Thing | null {
   const fields = record.toJSON()
@@ -288,19 +357,40 @@ function goneIn(doc: Y.Doc, ids: Iterable<string>): Record<string, number> {
   }
   return out
 }
+function asStored(plane: Y.Map<Y.Map<unknown>>, pages: readonly PageNode[]): PageNode[] {
+  return pages.map((page) => {
+    const record = plane.get(page.id)
+    if (!record || standsAt(record, page)) return page
+    const [x, y] = [record.get('x'), record.get('y')]
+    return typeof x === 'number' && typeof y === 'number' ? { ...page, x, y } : page
+  })
+}
+function pagesNamed(doc: Y.Doc): Placed<CanvasNode>[] {
+  const [plane, taken] = [planeOf(doc), takenOf(doc)]
+  if (!taken.size) return []
+  const named = new Set([...plane.values()].map((record) => cornerOf(record)?.page))
+  return [...taken].flatMap(([id, was]) => {
+    const thing = named.has(id) && !plane.has(id) ? nodeOf(was) : null
+    return thing ? [{ thing, z: typeof was[Z] === 'number' ? was[Z] : Number.MAX_SAFE_INTEGER, id }] : []
+  })
+}
 function inkChanged(doc: Y.Doc, previous: Canvas, changed: ReadonlySet<string>): Canvas | null {
   if (changed.size * 8 > previous.ink.length) return null
-  const plane = planeOf(doc)
+  const [plane, taken] = [planeOf(doc), takenOf(doc)]
+  const pages = pagesOf(previous)
+  const named = [...changed].map((id) => cornerOf(plane.get(id))?.page ?? '')
+  if ([...named, ...pages.map((page) => page.id)].some((id) => taken.has(id) && !plane.has(id))) return null
   const others = new Set([...previous.nodes, ...previous.edges].map((one) => one.id))
+  const column = columnFrom(asStored(plane, pages), NO_NODES, previous)
   const fresh: Placed<InkStroke>[] = []
   for (const id of changed) {
     if (others.has(id)) return null
     const record = plane.get(id)
     if (!record) continue
     if (record.get(KIND) !== 'ink') return null
-    const thing = read(record, NO_NODES)
-    if (!thing || !isInk(thing)) return null
-    fresh.push({ thing, z: placeOf(record), id })
+    const drawn = read(record, NO_NODES)
+    if (!drawn || !isInk(drawn)) return null
+    fresh.push({ thing: column.read(drawn, record), z: placeOf(record), id })
   }
   const ink = previous.ink.filter((one) => !changed.has(one.id))
   const placed = (one: InkStroke): Placed<InkStroke> => {
@@ -375,22 +465,46 @@ export function readPlane(doc: Y.Doc, previous?: Canvas, changed?: ReadonlySet<s
     const node = already && !isInk(already) && !isEdge(already) ? already : read(record, NO_NODES)
     if (node && !isInk(node) && !isEdge(node)) nodes.push({ thing: node, z, id })
   }
+  const named = pagesNamed(doc)
+  const revived = new Set(named.map((one) => one.id))
+  for (const page of named) {
+    nodes.push(page)
+    at[page.id] = (buriedOf(doc).get(page.id) ?? 0) + 1
+  }
   nodes.sort(stacked)
   const there = new Set(nodes.map((one) => one.id))
+  const pages = nodes.map((one) => one.thing).filter(isPage)
+  const column = columnFrom(asStored(plane, pages), revived, kept ? previous : undefined)
+  const laid = (thing: Thing, record: Y.Map<unknown>): Thing => {
+    if (held(thing.id) !== thing) return column.read(thing, record)
+    const again = column.stays(thing, record) ? null : read(record, there)
+    return again ? column.read(again, record) : thing
+  }
+  const onPlane = nodes.map(({ thing, id }): CanvasNode => {
+    const record = plane.get(id)
+    if (isPage(thing)) return column.page(thing)
+    const node = record ? laid(thing, record) : thing
+    return isInk(node) || isEdge(node) ? thing : node
+  })
   const edges: Placed<CanvasEdge>[] = []
   const ink: Placed<InkStroke>[] = []
   for (const { record, z, id } of later) {
-    const thing = held(id) ?? read(record, there)
-    if (!thing) continue
-    if (isInk(thing)) ink.push({ thing, z, id })
-    else if (isEdge(thing) && there.has(thing.fromNode) && there.has(thing.toNode)) {
-      edges.push({ thing, z, id })
+    const drawn = held(id) ?? read(record, there)
+    if (!drawn) continue
+    if (isEdge(drawn)) {
+      if (there.has(drawn.fromNode) && there.has(drawn.toNode)) edges.push({ thing: drawn, z, id })
+      continue
     }
+    const thing = laid(drawn, record)
+    if (isInk(thing)) ink.push({ thing, z, id })
   }
   edges.sort(stacked)
   ink.sort(stacked)
-  const gone = goneIn(doc, buriedOf(doc).keys())
+  const gone = goneIn(
+    doc,
+    [...buriedOf(doc).keys()].filter((id) => !revived.has(id)),
+  )
   const bare = <T extends Thing>(list: Placed<T>[]) => list.map((one) => one.thing)
-  return canvasOf(doc, previous, { nodes: bare(nodes), edges: bare(edges), ink: bare(ink), at, gone }, moved)
+  return canvasOf(doc, previous, { nodes: onPlane, edges: bare(edges), ink: bare(ink), at, gone }, moved)
 }
 export const planeIsEmpty = (doc: Y.Doc): boolean => planeOf(doc).size === 0 && buriedOf(doc).size === 0

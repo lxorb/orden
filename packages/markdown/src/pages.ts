@@ -48,7 +48,7 @@ export function placing(pages: readonly PageNode[]): Placing {
   }
   return (thing) => ({ id: thing.id, page: under(thing), drawn: thing })
 }
-function movedBy<T extends Thing>(thing: T, x: number, y: number): T {
+export function movedBy<T extends Thing>(thing: T, x: number, y: number): T {
   if ('points' in thing)
     return { ...thing, points: thing.points.map((one) => ({ ...one, x: one.x + x, y: one.y + y })) }
   return 'x' in thing ? { ...thing, x: thing.x + x, y: thing.y + y } : thing
