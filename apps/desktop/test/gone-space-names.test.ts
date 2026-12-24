@@ -1,12 +1,12 @@
 import { expect, test, vi } from 'vitest'
 
-const { DeviceView } = await import('../src/lib/workspace/src/device.svelte')
+const { workspace } = await import('../src/lib/workspace/src/api')
 const { frecency } = await import('../src/lib/matching/src/api')
 const { ClosedTabs, Positions } = await import('../src/lib/session/src/api')
 
 test('a space that is gone for good takes the names of its notes along, and one that can come back does not', async () => {
   const [mine, theirs, untold] = ['/Mine/a.md', '/Uni/b.md', '/Uni/c.md']
-  const device = new DeviceView()
+  const device = workspace.device
   const closed = new ClosedTabs()
   const places = new Positions()
   for (const path of [mine, theirs, untold]) {
