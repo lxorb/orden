@@ -35,18 +35,15 @@
     return neighbourhood(without(links.pictureOf(attachments), left), centre, depth)
   })
   const follows = (_value: unknown) => undefined
-  let mentions = $state.raw<Reference[]>([])
+  let read = $state.raw<{ of: string; rows: readonly Reference[] } | null>(null)
+  const mentions = $derived(read?.of === path ? read.rows : [])
   $effect(() => {
-    const note = path
-    const space = root
+    const of = path
     follows(links.version)
-    if (!note || !space) {
-      mentions = []
-      return
-    }
+    if (!of || !root) return
     let current = true
-    void links.unlinked(note, space).then((found) => {
-      if (current) mentions = found
+    void links.unlinked(of, root).then((rows) => {
+      if (current) read = { of, rows }
     })
     return () => {
       current = false
