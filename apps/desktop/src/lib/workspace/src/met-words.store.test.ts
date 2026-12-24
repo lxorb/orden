@@ -232,4 +232,17 @@ describe('unwritten words meeting an open document', () => {
     expect(disk.files.get(PATH)).toBe('base\ntyped\n')
     expect(workspace.closed.stack[0]?.draft.dirty).toBe(false)
   })
+  test('the unsaved words of a note whose file is away stay one document beside the one that waits for it', async () => {
+    disk.files.delete(PATH)
+    disk.folders.delete(ROOT)
+    await workspace.applyLayout(layout(tab({ dirty: false, doc: '' })), false)
+    const waiting = workspace.tabs[0]!.note
+    expect(waiting.waits).toBeTruthy()
+    workspace.closed.restore([0, 1].map((at) => ({ paneId: workspace.panes.focusedId, at, draft: tab() })))
+    await workspace.reopenClosed()
+    await workspace.reopenClosed()
+    const words = workspace.tabs.map((one) => one.note).filter((note) => note !== waiting)
+    expect(words.map((note) => note.text)).toContain('base\ntyped\n')
+    expect(new Set(words).size).toBe(1)
+  })
 })
