@@ -1,12 +1,25 @@
-import { unawaited } from '@orden/contracts'
-import { afterQuiet, eachHanded, heardLinks, method, whenBack, wordSaid } from '../../platform/src/api'
-import { keepMoments, laidOut, occurrenceSeen, setMoments, type Todo } from '../../tasks-model/src/api'
+import { sayNotice, unawaited } from '@orden/contracts'
+import {
+  afterQuiet,
+  amend,
+  eachHanded,
+  heardLinks,
+  method,
+  oneAtATime,
+  quietly,
+  stored,
+  whenBack,
+  wordSaid,
+} from '../../platform/src/api'
+import { keepMoments, type LaidOut, laidOut, occurrenceSeen, setMoments, type Todo } from '../../tasks-model/src/api'
 import { eachMinute } from '../../ui-controls/src/api'
 import { eachShared } from '../../share-sheet/src/api'
 import { alarmsHere, type PhoneAlarms } from './alarms'
 import { placeOf, planOf, pressesOf, widgetOf, type PhoneHost } from './phone'
 import type { Reminders } from './remind.svelte'
 
+const REFUSED = 'Reminders could not be set and will not ring'
+const TOLD = 'orden:todo-reminders-refused'
 function went(host: PhoneHost, link: string, command = ''): void {
   const place = placeOf(link)
   if (place === 'add' || command === 'quick-add') host.add('')
@@ -37,30 +50,44 @@ export function followPresses(host: PhoneHost): () => void {
       else if (press.act === 'open') host.open(press.id)
     }
   }
-  void take()
-  return whenBack(() => void take())
+  const look = () => void take().catch(quietly)
+  look()
+  return whenBack(look)
 }
 export function watchPhone(todos: () => readonly Todo[], today: () => string, reminders: Reminders): () => void {
   const alarms = alarmsHere()
   const widgets = method('widgets')
   if (!alarms && !widgets) return () => undefined
-  let planned = ''
+  let planned: string | null = ''
   let drawn = ''
-  const tell = afterQuiet(() => {
-    unawaited(
-      wordFor(alarms).then((word) => {
-        const held = todos()
-        const laid = laidOut(held, Date.now(), reminders.before, setMoments())
-        const plan = planOf(laid)
-        const shown = widgetOf(held, today())
-        if (alarms && plan !== planned) alarms.plan(word, plan)
-        if (alarms) keepMoments(laid.set)
-        if (widgets && shown !== drawn) widgets(word, shown)
-        planned = plan
-        drawn = shown
-      }),
-    )
-  }, 600)
+  let told = (stored(TOLD) ?? []) as string[]
+  const tells = (now: string[]) => amend(TOLD, () => (told = now))
+  const hand = async (one: PhoneAlarms, word: string, laid: LaidOut) => {
+    const plan = planOf(laid)
+    const named = (key: string) => `${key} ${String(reminders.before)}`
+    try {
+      if (plan !== planned) {
+        await one.plan(word, plan)
+        tells([])
+      }
+    } catch (error) {
+      if ([...laid.coming, ...laid.late].some(({ key }) => !told.includes(named(key)))) sayNotice(REFUSED)
+      tells(laid.asked.map(named))
+      planned = null
+      quietly(error)
+      return
+    }
+    planned = plan
+    keepMoments(laid.set)
+  }
+  const pass = oneAtATime(async () => {
+    const word = await wordFor(alarms)
+    if (alarms) await hand(alarms, word, laidOut(todos(), Date.now(), reminders.before, setMoments()))
+    const shown = widgetOf(todos(), today())
+    if (widgets && shown !== drawn) widgets(word, shown)
+    drawn = shown
+  })
+  const tell = afterQuiet(() => unawaited(pass()), 600)
   const seen = () => {
     eachMinute()
     return [reminders.before, today(), todos()]

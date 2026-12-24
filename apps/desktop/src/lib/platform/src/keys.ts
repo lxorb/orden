@@ -212,6 +212,7 @@ export const KEYS = {
   'orden:todo-remind-owed': 'stays',
   'orden:todo-remind-owed:holder': 'stays',
   'orden:todo-reminders': 'stays',
+  'orden:todo-reminders-refused': 'stays',
   'orden:todo-reminders-set': 'stays',
   'orden:todos-shown': 'stays',
   'orden:tree': 'stays',

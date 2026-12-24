@@ -39,13 +39,7 @@ object Reminders {
   private fun prefs(context: Context) = context.getSharedPreferences(STORE, Context.MODE_PRIVATE)
 
   fun set(activity: Activity, json: String) {
-    val read =
-      try {
-        JSONObject(json)
-      } catch (error: Exception) {
-        Log.w("orden", "a reminders plan that could not be read: ${error.message}")
-        return
-      }
+    val read = JSONObject(json)
     val plan = alarmsOf(read.optJSONArray("reminders") ?: JSONArray())
     val late = alarmsOf(read.optJSONArray("late") ?: JSONArray())
     val asked = read.optJSONArray("asked") ?: JSONArray()
@@ -213,6 +207,9 @@ object Reminders {
         activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), SHOWING)
       }
       return
+    }
+    check(NotificationManagerCompat.from(activity).areNotificationsEnabled()) {
+      "notifications are switched off"
     }
     if (!exact(activity) && !prefs.getBoolean(ASKED_EXACT, false)) {
       prefs.edit().putBoolean(ASKED_EXACT, true).apply()
