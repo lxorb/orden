@@ -33,7 +33,7 @@ class Pad implements PadText {
       this.typing = null
       return Promise.resolve(null)
     }
-    expect(this.words).toBe(over)
+    if (this.words !== over) return Promise.resolve(null)
     this.words = applied(over, edits)
     return Promise.resolve(this.words)
   }
@@ -53,7 +53,7 @@ const now = <T>(_name: string, run: (turn: Turn) => Promise<T>) => run({ write: 
 function device(words = '', kept = disk()) {
   const pad = new Pad()
   pad.words = words
-  return { pad, kept, sync: new PadSync(pad, kept, now) }
+  return { pad, kept, sync: new PadSync(pad, kept, now, (owner) => owner === 'deleted') }
 }
 describe('the scratchpad on every device of the account', () => {
   test('reaches a second device', async () => {
@@ -134,7 +134,7 @@ describe('the scratchpad on every device of the account', () => {
     const desk = device('only here')
     await desk.sync.exchange('me', account)
     expect(desk.pad.words).toBe('only here')
-    expect(desk.kept.held.size).toBe(0)
+    expect(desk.kept.held.has('me')).toBe(false)
     const phone = device('on the phone')
     account.missing = false
     await phone.sync.exchange('me', account)
@@ -172,7 +172,9 @@ describe('the scratchpad on every device of the account', () => {
     pad.failing = when.startsWith('before')
     const stopped = () => Promise.reject(new Error('the device stopped'))
     const keep: PadDisk['keep'] = (changes) => (pad.words === milk ? stopped() : kept.keep(changes))
-    await expect(new PadSync(pad, { ...kept, keep }, now).exchange('me', account)).rejects.toThrow('stopped')
+    await expect(new PadSync(pad, { ...kept, keep }, now, () => false).exchange('me', account)).rejects.toThrow(
+      'stopped',
+    )
     expect(pad.words).toBe(pad.failing ? theirs : milk)
     const again = device(pad.failing ? theirs : `${milk}butter\n`, kept)
     await again.sync.exchange('me', account)
@@ -225,7 +227,7 @@ describe('the scratchpad on every device of the account', () => {
     const desk = device('my words')
     await desk.sync.exchange('me', mine)
     desk.pad.words = 'my words\nand a secret'
-    await desk.sync.left('me')
+    await desk.sync.belongsTo(() => null)
     await desk.sync.exchange('them', theirs)
     expect(theirs.doc.getText('note').toJSON()).toBe('')
     expect(desk.pad.words).toBe('')
@@ -235,9 +237,79 @@ describe('the scratchpad on every device of the account', () => {
     const theirs = new Account()
     const desk = device('my words')
     await desk.sync.exchange('me', mine)
-    await desk.sync.left('me')
+    await desk.sync.belongsTo(() => null)
     desk.pad.words = 'written signed out'
     await desk.sync.exchange('them', theirs)
     expect(theirs.doc.getText('note').toJSON()).toBe('written signed out')
+  })
+  test('a word written signed out into the last account’s scratchpad takes none of it to the next', async () => {
+    const mine = new Account()
+    const theirs = new Account()
+    const desk = device('my words')
+    await desk.sync.exchange('me', mine)
+    desk.pad.words = 'my words\nand one more line'
+    await desk.sync.belongsTo(() => 'them')
+    expect(desk.pad.words).toBe('')
+    await desk.sync.exchange('them', theirs)
+    expect(theirs.doc.getText('note').toJSON()).toBe('')
+    await desk.sync.exchange('me', mine)
+    expect(desk.pad.words).toBe('my words\nand one more line')
+  })
+  test('a scratchpad the account never took is still that account’s, and kept for it', async () => {
+    const mine = new Account()
+    const theirs = new Account()
+    mine.down = true
+    const desk = device()
+    await desk.sync.belongsTo(() => 'me')
+    desk.pad.words = 'written offline'
+    await expect(desk.sync.exchange('me', mine)).rejects.toThrow('offline')
+    await desk.sync.exchange('them', theirs)
+    expect([desk.pad.words, theirs.doc.getText('note').toJSON()]).toEqual(['', ''])
+    mine.down = false
+    await desk.sync.exchange('me', mine)
+    expect(desk.pad.words).toBe('written offline')
+  })
+  test('is put away whole when the device stops at any step of it', async () => {
+    const mine = new Account()
+    const theirs = new Account()
+    const desk = device('my words')
+    await desk.sync.exchange('me', mine)
+    desk.pad.failing = true
+    await expect(desk.sync.belongsTo(() => 'them')).rejects.toThrow('stopped')
+    desk.pad.failing = false
+    expect(desk.pad.words).toBe('my words')
+    await desk.sync.exchange('them', theirs)
+    expect([desk.pad.words, theirs.doc.getText('note').toJSON()]).toEqual(['', ''])
+    await desk.sync.exchange('me', mine)
+    expect(desk.pad.words).toBe('my words')
+  })
+  test('takes nothing of its owner’s words away with what is typed where the hand over stopped', async () => {
+    const mine = new Account()
+    const desk = device('my words')
+    await desk.sync.exchange('me', mine)
+    desk.pad.failing = true
+    await expect(desk.sync.belongsTo(() => null)).rejects.toThrow('stopped')
+    desk.pad.failing = false
+    desk.pad.words = 'new'
+    await desk.sync.belongsTo(() => null)
+    await desk.sync.exchange('me', mine)
+    expect(mine.doc.getText('note').toJSON()).toBe('my words\n\nnew\n')
+  })
+  test('is read by the row of the version before only until this one has written its own', async () => {
+    const mine = new Account()
+    const desk = device('my words')
+    await desk.sync.exchange('me', mine)
+    await desk.sync.belongsTo(() => null)
+    desk.kept.held.set('last', { owner: 'me', text: '' })
+    await desk.sync.belongsTo(() => null)
+    await desk.sync.exchange('me', mine)
+    expect(desk.pad.words).toBe('my words')
+  })
+  test('of an account that was deleted stays on the device and goes to the next one', async () => {
+    const theirs = new Account()
+    const desk = device('words of a deleted account')
+    await desk.sync.exchange('deleted', new Account())
+    await desk.sync.exchange('them', theirs)
+    expect(theirs.doc.getText('note').toJSON()).toBe('words of a deleted account')
   })
 })

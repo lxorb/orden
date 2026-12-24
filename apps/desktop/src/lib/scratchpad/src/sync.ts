@@ -24,9 +24,12 @@ interface Shared {
 }
 interface Last {
   owner: string
-  text: string
+  joining?: boolean
+  leaving?: string
 }
-const LAST = 'last'
+const ONE_PAD = 'orden:pad'
+const LAST = 'whose'
+const LAST_BEFORE = 'last'
 const MOST_ROUNDS = 4
 const NOTHING = Y.encodeStateVector(new Y.Doc())
 const isBytes = (value: unknown): value is Uint8Array => value instanceof Uint8Array
@@ -39,9 +42,17 @@ function sharedLast(kept: unknown, now: string): Shared | null {
     ? { doc: before, server: beforeServer }
     : { doc, server }
 }
-const lastOf = (value: unknown): Last | null =>
-  isRecord(value) && isString(value.owner) && isString(value.text) ? { owner: value.owner, text: value.text } : null
+function lastOf(value: unknown): Last | null {
+  if (!isRecord(value) || !isString(value.owner)) return null
+  const { owner, joining, leaving } = value
+  return { owner, ...(joining === true ? { joining } : {}), ...(isString(leaving) ? { leaving } : {}) }
+}
+const joins = (last: Last | null, shared: Shared | null): boolean => !shared || !!last?.joining
 const folded = (words: Y.Text, to: string): boolean => textops(words, words.toJSON(), to) > 0
+function caughtUp(words: Y.Text, shared: Shared | null, now: string): boolean {
+  const over = shared?.over ?? words.toJSON()
+  return folded(words, mergedOn(over, now, words.toJSON())) || over !== now
+}
 function covers(server: Uint8Array, mine: Uint8Array): boolean {
   const theirs = Y.decodeStateVector(server)
   for (const [client, clock] of Y.decodeStateVector(mine)) {
@@ -49,33 +60,62 @@ function covers(server: Uint8Array, mine: Uint8Array): boolean {
   }
   return true
 }
-function carried(words: Y.Text, now: string, last: Last | null, owner: string) {
-  const mine = last && last.owner !== owner && now === last.text ? '' : now
+function carried(words: Y.Text, now: string) {
   const theirs = words.toJSON()
-  if (!mine.trim() || mine.trim() === theirs.trim()) return
-  folded(words, theirs.trim() ? joined(theirs, mine) : mine)
+  if (!now.trim() || now.trim() === theirs.trim()) return
+  folded(words, theirs.trim() ? joined(theirs, now) : now)
 }
 export class PadSync {
   constructor(
     private readonly text: PadText,
     private readonly disk: PadDisk,
     private readonly inTurn: InTurn,
+    private readonly gone: (owner: string) => boolean,
   ) {}
   exchange(owner: string, server: PadServer): Promise<void> {
-    return this.inTurn(`orden:pad:${owner}`, async (turn) => {
+    return this.inTurn(ONE_PAD, async (turn) => {
+      await this.handedTo(owner, turn)
       for (let round = 0; round < MOST_ROUNDS; round++) if (!(await this.owesMore(owner, server, turn))) return
     })
   }
-  left(owner: string): Promise<void> {
-    return this.inTurn(`orden:pad:${owner}`, async (turn) => {
-      const text = await this.text.onDisk()
-      await turn.write(() => this.disk.keep({ [LAST]: { owner, text } }))
-    })
+  belongsTo(owner: () => string | null): Promise<void> {
+    return this.inTurn(ONE_PAD, (turn) => this.handedTo(owner(), turn))
+  }
+  private async last(): Promise<Last | null> {
+    const row = await this.disk.read(LAST)
+    return lastOf(row === undefined ? await this.disk.read(LAST_BEFORE) : row)
+  }
+  private async handedTo(owner: string | null, turn: Turn): Promise<void> {
+    const last = await this.last()
+    if (last ? last.owner === owner && last.leaving === undefined : owner === null) return
+    if (last && !this.gone(last.owner)) await this.putAway(last, turn)
+    await turn.write(() => this.disk.keep({ [LAST]: owner === null ? null : { owner, joining: true } }))
+  }
+  private async putAway(last: Last, turn: Turn): Promise<void> {
+    const { owner } = last
+    let went = last.leaving
+    for (let round = 0; round < MOST_ROUNDS; round++) {
+      if (went === undefined) {
+        const now = await this.text.onDisk()
+        const shared = sharedLast(await this.disk.read(owner), now)
+        const doc = new Y.Doc()
+        if (shared) Y.applyUpdateV2(doc, shared.doc)
+        if (joins(last, shared)) carried(doc.getText(TEXT), now)
+        else caughtUp(doc.getText(TEXT), shared, now)
+        const kept = { doc: Y.encodeStateAsUpdateV2(doc), server: shared?.server ?? NOTHING, over: now }
+        await turn.write(() => this.disk.keep({ [owner]: kept, [LAST]: { owner, joining: true, leaving: now } }))
+        went = now
+      }
+      const over = went
+      if ((await turn.write(() => this.text.arrived(over, padEdits(over, '')))) !== null) return
+      went = undefined
+    }
+    throw new Error('the scratchpad of the last account is still being written')
   }
   private async owesMore(owner: string, server: PadServer, turn: Turn): Promise<boolean> {
     const now = await this.text.onDisk()
     const shared = sharedLast(await this.disk.read(owner), now)
-    const last = lastOf(await this.disk.read(LAST))
+    const last = await this.last()
     const doc = new Y.Doc()
     if (shared) Y.applyUpdateV2(doc, shared.doc)
     const sent = shared?.server ?? NOTHING
@@ -84,18 +124,15 @@ export class PadSync {
       turn.write(() =>
         this.disk.keep({
           [owner]: { doc: Y.encodeStateAsUpdateV2(doc), server: sv, over },
-          [LAST]: { owner, text: over },
+          [LAST]: { owner },
         }),
       )
-    const joining = !shared || last?.owner !== owner
-    if (!joining) {
-      const over = shared.over ?? words.toJSON()
-      if (folded(words, mergedOn(over, now, words.toJSON())) || over !== now) await keep(sent, now)
-    }
+    const joining = joins(last, shared)
+    if (!joining && caughtUp(words, shared, now)) await keep(sent, now)
     const answer = await server.trade({ sv: Y.encodeStateVector(doc), update: Y.encodeStateAsUpdateV2(doc, sent) })
     if (!answer) return false
     Y.applyUpdateV2(doc, answer.update)
-    if (joining) carried(words, now, last, owner)
+    if (joining) carried(words, now)
     const wrote = words.toJSON()
     await keep(answer.sv, now)
     const after = await turn.write(() => this.text.arrived(now, padEdits(now, wrote)))

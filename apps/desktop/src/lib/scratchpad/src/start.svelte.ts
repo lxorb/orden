@@ -1,7 +1,7 @@
 import { untrack } from 'svelte'
 import { account } from '../../accounts/src/api'
 import { links } from '../../link-index/src/api'
-import { every, RECONCILE_INTERVAL, inTurn, log, sentQuiet } from '../../platform/src/api'
+import { every, RECONCILE_INTERVAL, inTurn, isNative, log, sentQuiet } from '../../platform/src/api'
 import { padDisk } from './disk'
 import { isScratchpad, padTab, shown } from './is.svelte'
 import { takeLeftBehind } from './left-behind'
@@ -12,15 +12,18 @@ import { PadSync } from './sync'
 const AFTER_WRITING = 1_500
 const WHILE_SHOWN = 30_000
 const PATIENCE = 60_000
-const sync = new PadSync(scratchpad, padDisk(), (name, run) => inTurn(() => name, run, PATIENCE))
+const sync = new PadSync(
+  scratchpad,
+  padDisk(),
+  (name, run) => inTurn(() => name, run, PATIENCE),
+  (owner) => account.isGone(owner),
+)
 let going: Promise<unknown> | null = null
 let again = false
-let signedInAs: string | null = null
 function exchange(): void {
   const owner = account.user?.id ?? null
   const { me } = account
   if (!owner || !me) return
-  signedInAs = owner
   if (going) {
     again = true
     return
@@ -42,12 +45,14 @@ links.hearSaves((path, _words, by) => {
 takeLeftBehind().catch((error: unknown) => {
   log('warn', `scratchpad: what the last run left is not written yet: ${String(error)}`)
 })
-account.forgetWithSession(() => {
-  const owner = signedInAs
-  signedInAs = null
-  if (owner) void sync.left(owner).catch(() => undefined)
-})
+const belongs = () =>
+  sync
+    .belongsTo(() => account.accountId)
+    .catch((error: unknown) => log('warn', `scratchpad: not put away yet: ${String(error)}`))
 $effect.root(() => {
+  $effect(() => {
+    if (account.who ?? (account.noAccountForSure && !isNative)) untrack(() => void belongs())
+  })
   $effect(() => {
     if (account.me) untrack(exchange)
   })
