@@ -755,10 +755,16 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     if (entry.local_path === from && !busy(entry.id)) lost(entry)
   }
   const inside = (folder: string, path: string) => space.key(path).startsWith(space.key(`${folder}${SEP}`))
+  const places = (entry: EntryRow, work: (act: Act) => Promise<boolean>) =>
+    space
+      .placing(
+        withInside(entry).map((one) => one.id),
+        work,
+      )
+      .catch(() => false)
   const moves = async (entry: EntryRow, to: string) => {
     const from = entry.local_path
-    const ids = withInside(entry).map((one) => one.id)
-    if (!from || from === to || ids.some(busy)) return false
+    if (!from || from === to || withInside(entry).some((one) => busy(one.id))) return false
     const move = async (act: Act) => {
       if (!hiddenPath(to) && space.paths().get(entry.id) !== to) return false
       const kind = entry.kind === 'folder' ? 'folder' : 'file'
@@ -771,7 +777,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       await leftBehind(space, folderOf(from))
       return true
     }
-    const done = await space.placing(ids, move).catch(() => false)
+    const done = await places(entry, move)
     if (!done) await lostFrom(entry, from)
     return done
   }
@@ -806,13 +812,14 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     const path = entry.local_path
     const was = await toGo(entry)
     const ids = withInside(entry).map((one) => one.id)
-    await space.placing(ids, async (act) => {
-      if (!path || entry.local_path !== path || ids.some(inHand)) return
-      if (!was) return
+    await places(entry, async (act) => {
+      if (!path || !was || entry.local_path !== path || ids.some(inHand)) return false
       const gone = act(entry.id, { t: 'remove', from: path }, (hands) =>
         removes(path, () => (was === 'folder' ? hands.rmdir(full(path)) : hands.remove(full(path), was))),
       )
-      if ((await gone) || (was === 'folder' && (await strays(path)))) left(entry)
+      const went = (await gone) || (was === 'folder' && (await strays(path)))
+      if (went) left(entry)
+      return went
     })
   }
   const makes = async (path: string, still = () => true, made: () => void = () => undefined) => {
