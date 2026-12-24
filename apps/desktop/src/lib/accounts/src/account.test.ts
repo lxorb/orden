@@ -413,6 +413,8 @@ test('a guest is signed in with no account behind it, so nothing it changes is o
   await restored('guest-session')
   expect(account).toMatchObject({ signedIn: true, user: null, me: null, name: 'Windows wren', noAccountForSure: true })
   expect(told).toBe(1)
+  account.holdsNoAccount(() => told++)
+  expect(told).toBe(2)
   await account.arrive('link-session', { guest: { id: 'g1', name: 'Windows wren' } })
   expect(account).toMatchObject({ settling: { on: false }, syncable: true })
 })

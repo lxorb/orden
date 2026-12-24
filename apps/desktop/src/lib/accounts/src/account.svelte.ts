@@ -186,6 +186,7 @@ class Holder extends SpaceList {
   private readonly unheard = new Set<() => void>()
   holdsNoAccount(clear: () => void) {
     this.unheard.add(clear)
+    if (this.noAccountForSure) clear()
   }
   private heardNoAccount() {
     for (const clear of this.unheard) clear()
