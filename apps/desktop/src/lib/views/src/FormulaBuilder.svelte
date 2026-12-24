@@ -2,7 +2,6 @@
   import { cellValue, compile, GLOBALS } from '@orden/bases'
   import { untrack } from 'svelte'
   import { valueText } from './chips'
-  import { knownProperties } from './columns'
   import { putFormula, renameFormula, setFormula } from './edit'
   import { followedName } from './followed-name.svelte'
   import type { Kit } from './kit'
@@ -33,10 +32,7 @@
   const word = $derived(/[\w.]*$/.exec(typed.slice(0, caret))?.[0] ?? '')
   const offers = $derived.by(() => {
     if (!base || word.length < 1) return []
-    const known = [
-      ...knownProperties(base, live.view?.orden.rows ?? 'notes', live.rows),
-      ...[...GLOBALS].map((one) => `${one}()`),
-    ]
+    const known = [...live.properties, ...[...GLOBALS].map((one) => `${one}()`)]
     const lower = word.toLowerCase()
     return known.filter((one) => one.toLowerCase().includes(lower) && one !== word).slice(0, 8)
   })

@@ -42,7 +42,7 @@
   ] as const
   const builder = $derived(typeof live.panel === 'object' ? live.panel : null)
   const tabbed = $derived(kit.spec.builtin === undefined)
-  const notes = $derived((view?.orden.rows ?? 'notes') === 'notes')
+  const notes = $derived(live.kinds === 'notes')
   const BUILDERS: Record<Builder['kind'], string> = {
     colour: 'Colour',
     automations: 'Automations',

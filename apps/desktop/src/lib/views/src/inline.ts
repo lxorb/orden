@@ -1,3 +1,4 @@
+import type { Row } from '@orden/bases'
 import { heldEscapes, released } from '@orden/markdown/escapes'
 
 export interface Piece {
@@ -59,3 +60,4 @@ export const plain = (words: string): string =>
   pieces(words)
     .map((one) => one.text)
     .join('')
+export const rowTitle = ({ task, file }: Row): string => (task ? plain(task.text) : file.basename)

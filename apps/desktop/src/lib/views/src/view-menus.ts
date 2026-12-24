@@ -72,7 +72,6 @@ async function templateRows(
 export function viewMenus(kit: Kit, title: string, rename: (place: () => number) => void) {
   const { live } = kit
   const called = (name: string | undefined) => (name?.trim() ? name : title)
-  const holdsNotes = () => (live.view?.orden.rows ?? 'notes') === 'notes'
   const csvRows = (): MenuEntry[] => [
     { label: 'Copy as CSV', icon: Copy, run: () => void copyCsv(live) },
     { label: 'Save as CSV', icon: FileDown, run: () => void saveCsv(live, viewTitle(kit, title)) },
@@ -153,7 +152,7 @@ export function viewMenus(kit: Kit, title: string, rename: (place: () => number)
         checked: Array.isArray(base.orden.kept.automations),
         run: () => (live.panel = { kind: 'automations' }),
       },
-      holdsNotes() &&
+      live.kinds === 'notes' &&
         grouped(event, 'Default template', LayoutTemplate, () =>
           templateRows(kit, view?.orden.template ?? base.orden.template, (link) =>
             kit.change(setViewOrden, { template: link ?? undefined }),
@@ -173,7 +172,7 @@ export function viewMenus(kit: Kit, title: string, rename: (place: () => number)
         menu.show(event, [...viewRows(live.base), DIVIDER, ...more(event)], { title: viewTitle(kit, title) })
     },
     newNote: (event: MouseEvent) => {
-      if (!holdsNotes() || !live.base) return
+      if (live.kinds !== 'notes' || !live.base) return
       event.preventDefault()
       void templateRows(kit, undefined, (link) => kit.add(undefined, link)).then((items) =>
         menu.show(event, items, { title: 'New note' }),
