@@ -1,5 +1,5 @@
 import { type OverWhy, overWhy } from '@orden/contracts'
-import { fullPermissions } from '../../../automation/src/api'
+import { covers, fullPermissions, siteNamed, siteRule } from '../../../automation/src/api'
 import { workspace } from '../../../workspace/src/api'
 import { invoke, isDesktop } from '../../../platform/src/api'
 import { isEffort, type Mode, text as textIn, type Thread, usable, ai } from '../../../ai-providers/src/api'
@@ -39,25 +39,10 @@ async function grants(): Promise<Held[] | null> {
 const grantOf = (all: readonly Held[], provider: string) => all.find((one) => one.id === agentOf(provider)) ?? null
 const SUPERVISION: Readonly<Record<string, number>> = { autonomous: 0, unsupervised: 1, confirm: 2 }
 const UNRULED = 1
-const ALLOWED = 0
-const DENIED = 3
-const STRICTNESS: Readonly<Record<string, number>> = {
-  allow: ALLOWED,
-  'agent-store': 2,
-  deny: DENIED,
-}
-const siteNamed = (site: string) => site.trim().replace(/^\*\./, '').replace(/\.+$/, '').toLowerCase()
-function covering(site: string, host: string): boolean {
-  const named = siteNamed(site)
-  return named !== '' && (host === named || host.endsWith(`.${named}`))
-}
+const STRICTNESS: Readonly<Record<string, number>> = { allow: 0, 'agent-store': 2, deny: 3 }
 function strictnessAt(sites: Reach['sites'], host: string): number {
-  const ruled = Object.entries(sites).filter(([site]) => covering(site, host))
-  if (!ruled.length) return UNRULED
-  const longest = ruled.reduce((most, [site]) => Math.max(most, site.length), 0)
-  return ruled
-    .filter(([site]) => site.length === longest)
-    .reduce((most, [, rule]) => Math.max(most, STRICTNESS[rule] ?? DENIED), ALLOWED)
+  const ruled = siteRule(sites, host)
+  return ruled ? (STRICTNESS[ruled[1]] ?? 3) : UNRULED
 }
 const supervision = (grant: Reach) => SUPERVISION[grant.mode ?? 'unsupervised'] ?? 0
 const asksAbout = (grant: Reach, category: string) => !fullPermissions(grant) && grant.asks?.[category] !== false
@@ -79,7 +64,7 @@ function inside(helper: Reach, parent: Reach): boolean {
     fullPermissions(parent) ||
     (helper.scopes.every((one) => parent.scopes.includes(one)) &&
       helper.programs.every((one) => parent.programs.includes(one)) &&
-      (helper.scripts ?? []).every((script) => (parent.scripts ?? []).some((one) => covering(one, siteNamed(script)))))
+      (helper.scripts ?? []).every((script) => (parent.scripts ?? []).some((one) => covers(one, siteNamed(script)))))
   return (
     spaces &&
     held &&
