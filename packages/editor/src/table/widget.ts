@@ -31,10 +31,10 @@ export function withTableView(run: () => void) {
   if (Made) run()
   else void untilLoaded(loadTableView).then(run)
 }
-function raise(dom: HTMLElement, editor: EditorView, text: TableWidget, from: number) {
-  const model = parseLedTable(text.source)
+function raise(dom: HTMLElement, editor: EditorView, { source }: TableWidget, from: number | null) {
+  const model = parseLedTable(source)
   if (!Made || !model) return
-  const table = new Made(editor, { source: text.source, from, to: from + text.source.length }, model, dom)
+  const table = new Made(editor, { source, from }, model, dom)
   views.set(dom, table)
   live.add(table)
   drawnIn.set(table, showing.get(editor))
@@ -137,11 +137,19 @@ export function tableViewAt(editor: EditorView, from: number): TableView | null 
   for (const table of live) if (table.editor === editor && table.span()?.from === from) return table
   return null
 }
+function placeOf({ state }: EditorView, widget: TableWidget): number | null {
+  let place: number | null = null
+  for (const set of state.facet(EditorView.decorations)) {
+    if (typeof set === 'function') continue
+    set.between(0, state.doc.length, (from, _to, { spec }) => {
+      if ((spec as { widget?: unknown }).widget === widget) place = state.doc.lineAt(from).from
+    })
+  }
+  return place
+}
 export class TableWidget extends OrdenWidget {
   constructor(
     readonly source: string,
-    readonly from: number,
-    readonly to: number,
     readonly writable = true,
   ) {
     super(source, writable)
@@ -150,7 +158,7 @@ export class TableWidget extends OrdenWidget {
     const model = parseLedTable(this.source)
     const wrap = element('div', 'orden-table-wrap', { contenteditable: 'false' })
     if (!model) wrap.textContent = this.source
-    else if (Made) raise(wrap, view, this, this.from)
+    else if (Made) raise(wrap, view, this, placeOf(view, this))
     else {
       drawStill(wrap, model)
       still.set(wrap, { editor: view, text: this })
@@ -169,9 +177,10 @@ export class TableWidget extends OrdenWidget {
     }
     const model = table.modelFor(this.source)
     if (!model) return false
-    const moved = !table.continues(this) && previous.source !== this.source
+    const from = placeOf(view, this)
+    const moved = table.tracked !== from && previous.source !== this.source
     if (moved && !table.sameTable(model)) return false
-    table.adopt(this, model)
+    table.adopt({ source: this.source, from }, model)
     return true
   }
   override destroy(dom: HTMLElement) {
