@@ -157,7 +157,7 @@ test('every module whose agent verbs are registered is in that scan', () => {
 test('a gate’s answer is asked for by every read of a person’s file, and cannot be written by hand', () => {
   type Pdf = typeof import('../src/lib/pdf/src/api')
   type History = typeof import('../src/lib/history/src/api')
-  type Docs = (typeof import('../src/lib/agent-docs/src/api'))['agentDocs']['notes']
+  type Docs = (typeof import('../src/lib/agent-docs/src/late'))['notes']
   expectTypeOf<Parameters<Docs['readNote']>[1]>().toEqualTypeOf<Reached | null>()
   expectTypeOf<Parameters<Pdf['openDocument']>[0]>().toEqualTypeOf<Reached>()
   expectTypeOf<Parameters<Pdf['loadHighlights']>[0]>().toEqualTypeOf<Reached>()

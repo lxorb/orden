@@ -332,10 +332,7 @@ const docs = {
   ),
   writeNote: vi.fn(async (_agent: unknown, at: At, _text?: string, _rev?: string) => ({ path: at.path, rev: 'r2' })),
 }
-vi.mock('../src/lib/agent-docs/src/api', async (original) => ({
-  ...(await original<typeof import('../src/lib/agent-docs/src/api')>()),
-  agentDocs: { notes: docs },
-}))
+vi.mock('../src/lib/agent-docs/src/late', () => ({ notes: docs }))
 vi.mock('../src/lib/automation/src/agent-events', () => import('../src/lib/automation/test/fakes'))
 void hearAgents(stopHeard)
 providePort('agents.reader', {
