@@ -2,7 +2,7 @@ use serde_json::Value;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use crate::browser_profiles::{once, present, Profile};
+use crate::browser_profiles::{listed_at, once, present, Profile};
 use crate::firefox_profiles::BROWSERS_DIR;
 use orden_base::paths::folder_named;
 
@@ -111,11 +111,7 @@ fn arc_homes(local: &Path) -> Vec<PathBuf> {
 #[tauri::command(async)]
 pub fn read_arc_sidebar(profile: String) -> Result<String, String> {
     let listed = profiles("arc");
-    let asked = orden_base::paths::folded(Path::new(&profile));
-    let one = listed
-        .iter()
-        .find(|one| orden_base::paths::folded(Path::new(&one.path)) == asked)
-        .ok_or_else(|| format!("{profile} is not a profile Arc lists"))?;
+    let one = listed_at("arc", &profile, &listed)?;
     let path = sidebar_of(Path::new(&one.path)).ok_or("Arc keeps no sidebar here")?;
     let size = fs::metadata(&path).map_err(|error| format!("{ARC_SIDEBAR}: {error}"))?.len();
     if size > MOST_SIDEBAR_BYTES {
