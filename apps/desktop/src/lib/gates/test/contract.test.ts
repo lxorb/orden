@@ -12,12 +12,12 @@ vi.stubGlobal('localStorage', {
   clear: () => held.clear(),
 })
 const gates = await import('../src/api')
-const { shownOf } = await import('../src/gates.svelte')
 describe('the kinds and the experiments that are on', () => {
   test('the gated kinds stay chosen whatever is hidden, the rest follow the hidden list', () => {
-    expect(gates.chosenOn('pass', ['pass'])).toBe(true)
-    expect(gates.chosenOn('canvas', ['canvas'])).toBe(false)
-    expect(shownOf(['note', 'canvas'], ['note', 'canvas'])).toEqual(['note'])
+    gates.hiddenKinds.change(() => ['pass', 'canvas'])
+    expect(gates.hiddenKinds.chosen('pass')).toBe(true)
+    expect(gates.hiddenKinds.chosen('canvas')).toBe(false)
+    expect(gates.hiddenKinds.shown).not.toContain('canvas')
   })
   test('an experiment is on only while the experimental switch is on too', () => {
     gates.hiddenKinds.change(() => [gates.TIME_WORD])

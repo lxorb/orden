@@ -4,17 +4,8 @@ import { memoryStorage } from './disk'
 const store = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(store))
 const { providePort, registered } = await import('@orden/contracts')
-const {
-  hiddenKinds,
-  KINDS_KEY,
-  EXPERIMENTAL_WORD,
-  chatsIn,
-  chatsInSpace,
-  chatsMadeHere,
-  chatsOn,
-  chatSpaces,
-  receive,
-} = await import('../src/lib/gates/src/api')
+const { hiddenKinds, KINDS_KEY, EXPERIMENTAL_WORD, chatsIn, chatsMadeHere, chatsOn, chatSpaces, receive } =
+  await import('../src/lib/gates/src/api')
 const { runnable, SHORTCUTS } = await import('../src/lib/shortcuts/src/registry')
 const { experimentalPane } = await import('../src/lib/settings/src/experimental-pane')
 const { generalPane } = await import('../src/lib/settings/src/general-pane')
@@ -69,8 +60,6 @@ describe('Chats, a setting of each space', () => {
     account.spaces = [space('s_team', true), space('s_home', false)]
     expect(chatsOn()).toBe(true)
     expect(runnable('app.chats')).toBe(true)
-    expect(chatsInSpace('s_team')).toBe(true)
-    expect(chatsInSpace('s_home')).toBe(false)
     expect(chatsIn('/spaces/Team')).toBe(true)
     expect(chatsIn('/spaces/Team/Plans/thesis.chat')).toBe(true)
     expect(chatsIn('/spaces/Home')).toBe(false)
