@@ -106,20 +106,20 @@ async function aroundOf(env: Env, space: Space, byline: boolean): Promise<Around
     files: filesOf(readSpaceFiles(space.files).filter((file) => !shut(space.id, file.path))),
   }
 }
-async function drawnOf(around: Around, note: Note, camera: Camera | null = null): Promise<Drawn | null> {
+async function drawnOf(around: Around, note: Note, camera?: Camera | null): Promise<Drawn> {
   const kind = kindOf(note)
-  if (!kind) return null
   const text = await textOf(around.env, around.space, note)
   if (kind === 'markdown') return markdownNote(around, note, text)
   if (kind === 'plane') return planeNote(around, note, text, camera)
   return baseNote(around, note, text)
 }
-interface Look {
+interface Asked {
   origin: string
-  base: boolean
-  canonical: string
+  slug: string
+  preview?: Theme
+}
+interface Look extends Asked {
   indexed: boolean
-  theme: Theme | null
   author: string | null
 }
 function offersCopy(drawn: Drawn): boolean {
@@ -132,7 +132,7 @@ function pageOf(drawn: Drawn, env: Env, look: Look): string {
     {
       title: drawn.title,
       site: 'Orden',
-      url: look.canonical,
+      url: `${siteOrigin(env) || look.origin}/p/${encodeURIComponent(look.slug)}`,
       description: drawn.description,
       image: drawn.image?.startsWith('/') ? `${look.origin}${drawn.image}` : drawn.image,
       author: look.author,
@@ -141,11 +141,10 @@ function pageOf(drawn: Drawn, env: Env, look: Look): string {
     sheets,
   )
   const robots = look.indexed ? '' : '\n<meta name="robots" content="noindex">'
-  const script = !look.base && offersCopy(drawn) ? `\n<script>${COPY_SCRIPT}</script>` : ''
-  const theme = look.theme ? ` data-theme="${look.theme}"` : ''
+  const script = !look.preview && offersCopy(drawn) ? `\n<script>${COPY_SCRIPT}</script>` : ''
   return `<!doctype html>
-<html lang="en"${theme}><head>
-${look.base ? `<base href="${escape(look.origin)}/">\n` : ''}${head}${robots}
+<html lang="en"${look.preview ? ` data-theme="${look.preview}"` : ''}><head>
+${look.preview ? `<base href="${escape(look.origin)}/">\n` : ''}${head}${robots}
 </head><body>
 <main id="write"${drawn.wide ? ' class="wide"' : ''}>${drawn.body}
 <footer><span>Published with <a href="${escape(siteOrigin(env))}">Orden</a></span></footer>
@@ -166,10 +165,8 @@ function html(body: string, status: number, headers: Record<string, string>): Re
 function missing(env: Env, origin: string): Response {
   const page = pageOf({ title: 'Not found', body: '<h1>Not found</h1>' }, env, {
     origin,
-    base: false,
-    canonical: `${origin}/p/`,
+    slug: '',
     indexed: false,
-    theme: null,
     author: null,
   })
   return html(page, 404, { 'cache-control': 'no-store', 'x-robots-tag': 'noindex' })
@@ -182,6 +179,19 @@ async function liveNote(env: Env, spaceId: string, noteId: string): Promise<{ sp
     .first<Note>()
   if (!note || !kindOf(note) || (await shutFor(env, space.user_id))(space.id, note.path)) return null
   return { space, note }
+}
+async function drawnPage(
+  env: Env,
+  spaceId: string,
+  noteId: string,
+  { byline, indexed, camera }: PublishOptions,
+  asked: Asked,
+): Promise<{ drawn: Drawn; page: string } | null> {
+  const found = await liveNote(env, spaceId, noteId)
+  if (!found) return null
+  const around = await aroundOf(env, found.space, byline !== false)
+  const drawn = await drawnOf(around, found.note, camera)
+  return { drawn, page: pageOf(drawn, env, { ...asked, indexed: indexed === true, author: around.author }) }
 }
 export async function servePublished(env: Env, url: URL): Promise<Response> {
   if (url.pathname.startsWith(`${AT}/`)) {
@@ -197,23 +207,12 @@ export async function servePublished(env: Env, url: URL): Promise<Response> {
   const row = await env.DB.prepare('select note_id, space_id, options from published_notes where slug = ?')
     .bind(slug)
     .first<{ note_id: string; space_id: string; options: string }>()
-  const found = row ? await liveNote(env, row.space_id, row.note_id) : null
-  if (!row || !found) return missing(env, url.origin)
-  const options = readOptions(row.options)
-  const around = await aroundOf(env, found.space, options.byline)
-  const drawn = await drawnOf(around, found.note, options.camera)
-  if (!drawn) return missing(env, url.origin)
-  const page = pageOf(drawn, env, {
-    origin: url.origin,
-    base: false,
-    canonical: `${siteOrigin(env) || url.origin}/p/${encodeURIComponent(slug)}`,
-    indexed: options.indexed,
-    theme: null,
-    author: around.author,
-  })
-  return html(page, 200, {
+  const options = readOptions(row?.options)
+  const shown = row && (await drawnPage(env, row.space_id, row.note_id, options, { origin: url.origin, slug }))
+  if (!shown) return missing(env, url.origin)
+  return html(shown.page, 200, {
     'cache-control': 'public, max-age=60',
-    ...(offersCopy(drawn)
+    ...(offersCopy(shown.drawn)
       ? { 'content-security-policy': POLICY.replace(NO_SCRIPT, `script-src ${await copySource()}`) }
       : {}),
     ...(options.indexed ? {} : { 'x-robots-tag': 'noindex' }),
@@ -227,24 +226,11 @@ export async function previewPublished(
   theme: Theme,
   origin: string,
 ): Promise<Response> {
-  const found = await liveNote(env, spaceId, noteId)
-  if (!found) return missing(env, origin)
-  const chosen = { byline: options.byline !== false, indexed: options.indexed === true }
   const row = await env.DB.prepare('select slug from published_notes where note_id = ? and space_id = ?')
     .bind(noteId, spaceId)
     .first<{ slug: string }>()
-  const around = await aroundOf(env, found.space, chosen.byline)
-  const drawn = await drawnOf(around, found.note, options.camera ?? null)
-  if (!drawn) return missing(env, origin)
-  const page = pageOf(drawn, env, {
-    origin,
-    base: true,
-    canonical: `${siteOrigin(env) || origin}/p/${row ? encodeURIComponent(row.slug) : ''}`,
-    indexed: chosen.indexed,
-    theme,
-    author: around.author,
-  })
-  return html(page, 200, { 'cache-control': 'private, no-store' })
+  const shown = await drawnPage(env, spaceId, noteId, options, { origin, slug: row?.slug ?? '', preview: theme })
+  return shown ? html(shown.page, 200, { 'cache-control': 'private, no-store' }) : missing(env, origin)
 }
 export async function publishesFile(env: Env, space: Space, file: SpaceFile): Promise<boolean> {
   const around = await aroundOf(env, space, false)
@@ -252,8 +238,7 @@ export async function publishesFile(env: Env, space: Space, file: SpaceFile): Pr
   const wanted = blobUrl(file)
   for (const { note } of around.listed.slice(0, MOST_CHECKED)) {
     if (kindOf(note) === 'base') continue
-    const drawn = await drawnOf(around, note)
-    if (drawn?.body.includes(`="${wanted}`)) return true
+    if ((await drawnOf(around, note)).body.includes(`="${wanted}`)) return true
   }
   return false
 }
