@@ -479,7 +479,7 @@ export function decodeTarget(target: string): string {
     return target
   }
 }
-const MUST_ENCODE = /[%\\<>#?:()|`]|\s/gu
+const MUST_ENCODE = /[%\\<>#?:()|`$]|\s/gu
 const WEB = /^([a-z][\w+.-]*:\/\/|mailto:|tel:)/i
 export const encodeTarget = (path: string): string =>
   path.replace(WEB.test(path) ? /[\\<>()|`\s]/gu : MUST_ENCODE, (one) =>
