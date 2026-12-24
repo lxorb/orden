@@ -32,11 +32,14 @@ export async function until(ready: () => boolean, most = 8000): Promise<boolean>
   if (ready()) return true
   let stop = (): void => undefined
   const came = new Promise<void>((go) => {
+    const root = { runs: false }
     stop = $effect.root(() => {
+      root.runs = true
       $effect(() => {
         if (ready()) go()
       })
     })
+    if (!root.runs) throw new Error('until() hears nothing without effects: a test that waits is an .effect.test.ts')
   })
   return await inTime(came, Math.min(most, LONGEST)).finally(() => stop())
 }
