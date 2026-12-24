@@ -64,7 +64,7 @@ LOOKED = """
   canvases: document.querySelectorAll('.pages .sheet canvas').length,
   layers: document.querySelectorAll('.pages .sheet .words').length,
   spans: document.querySelectorAll('.pages .sheet .words span').length,
-  tab: orden.workspace.activeTab ? [orden.workspace.activeTab.kind, orden.workspace.activeTab.note?.path] : null,
+  tab: orden.workspace.active ? [orden.workspace.active.kind, orden.workspace.active.path] : null,
   errors: (window.__errors ?? []).slice(0, 5),
 }))()
 """
