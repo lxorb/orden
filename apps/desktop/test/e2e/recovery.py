@@ -23,10 +23,9 @@ def offered(page: Page, word: str) -> None:
 def a_piece_the_network_lost(browser) -> None:
     page = DRIVE.page(browser, **DESK)
     asked = lose(page, PALETTE)
-    DRIVE.open(page)
+    with page.expect_event("requestfailed", lambda one: "/Palette-" in one.url):
+        DRIVE.open(page)
     page.evaluate("() => { window.__same = true }")
-    DRIVE.wait_for(page, LAUNCHED, "the end of the launch")
-    DRIVE.check(asked.asked > 0, "the palette was never asked for, so nothing was lost")
     DRIVE.check(page.locator(OFFER).count() == 0, "a piece nobody asked for put up a notice")
     palette(page)
     offered(page, "Retry")
@@ -52,7 +51,7 @@ def a_newer_build(browser) -> None:
     DRIVE.wait_for(page, LAUNCHED, "the end of the launch")
     palette(page)
     offered(page, "Reload")
-    asked.found()
     DRIVE.wait_for(page, NEWER, "the page to take the newer build by itself")
+    asked.found()
     opens(page)
 raise SystemExit(DRIVE.play("a lost piece of the app comes back"))
