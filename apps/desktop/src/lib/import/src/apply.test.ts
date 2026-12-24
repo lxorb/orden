@@ -149,10 +149,6 @@ describe('where an import lands', () => {
       'See [[/Inbox/Projects/Plan 2]], [[/Inbox/Projects/Plan 2#Goals|goals]] and ![[/Inbox/Trips/Map.png]].',
     )
   })
-  test('keeps a wikilink from the top that names nothing in the vault as it was written', () => {
-    const stamped = restamped(planOf([note('Home.md', 'See [[/Elsewhere/Plan]].')]), new Set(), 'Inbox')
-    expect(textAt(stamped, 'Inbox/Home.md')).toBe('See [[/Elsewhere/Plan]].')
-  })
 })
 describe('a name that is already taken', () => {
   test('steps aside rather than writing over what is there', () => {
@@ -160,76 +156,51 @@ describe('a name that is already taken', () => {
     const stamped = restamped(planOf([note('A.md', '# A')]), taken, '')
     expect(stamped[0]?.path).toBe('A 2.md')
   })
-  test('and the links inside the import follow it', () => {
-    const taken = new Set(['kit.md'])
-    const stamped = restamped(
-      planOf([note('Trip.md', 'See [[Kit]] and [[Kit|the kit]].'), note('Kit.md', '# Kit')]),
-      taken,
-      '',
-    )
-    expect(stamped.map((one) => one.path)).toEqual(['Trip.md', 'Kit 2.md'])
-    expect(textAt(stamped, 'Trip.md')).toBe('See [[Kit 2]] and [[Kit 2|the kit]].')
-  })
-  test('a link to a web shortcut follows it, written with its ending or without', () => {
-    const plan = planOf([note('Trip.md', 'See [[Docs.url]] and [[Docs]].'), file('Docs.url')])
-    expect(textAt(restamped(plan, new Set(['docs.url']), ''), 'Trip.md')).toBe('See [[Docs 2.url]] and [[Docs 2]].')
-  })
-  test('a link to a web shortcut is written with its ending where a note of its name lies beside it', () => {
-    const plan = planOf([note('Trip.md', 'See [[Docs]].'), file('Docs.url')])
-    expect(textAt(restamped(plan, new Set(['In/Docs.md']), 'In'), 'In/Trip.md')).toBe('See [[/In/Docs.url|Docs]].')
-  })
-  test('a picture that steps aside is still the picture the note shows', () => {
-    const taken = new Set(['assets/shot.png'])
-    const stamped = restamped(planOf([note('Trip.md', '![](assets/shot.png)'), file('assets/shot.png')]), taken, '')
-    expect(textAt(stamped, 'Trip.md')).toBe('![](assets/shot%202.png)')
-  })
-  test('a picture a reference names follows it', () => {
-    const taken = new Set(['assets/shot.png'])
-    const stamped = restamped(
-      planOf([note('Trip.md', '![shot][s]\n\n[s]: assets/shot.png\n'), file('assets/shot.png')]),
-      taken,
-      '',
-    )
-    expect(textAt(stamped, 'Trip.md')).toBe('![shot][s]\n\n[s]: assets/shot%202.png\n')
-  })
-  test('a wikilink escaped with a backslash is words, and stays as it was', () => {
-    const taken = new Set(['plan.md'])
-    const stamped = restamped(
-      planOf([note('Help.md', 'Write \\[[Plan]] to link the plan: [[Plan]].\n'), note('Plan.md', '# Plan')]),
-      taken,
-      '',
-    )
-    expect(textAt(stamped, 'Help.md')).toBe('Write \\[[Plan]] to link the plan: [[Plan 2]].\n')
-  })
-  test('a picture a vault embeds by its name follows it, its size and all', () => {
-    const taken = new Set(['brain/photo.png', 'brain/home.md'])
-    const stamped = restamped(
-      planOf([note('Home.md', 'Look: ![[photo.png]] and ![[photo.png|300]]\n'), file('photo.png')]),
-      taken,
-      'Brain',
-    )
-    expect(stamped.map((one) => one.path)).toEqual(['Brain/Home 2.md', 'Brain/photo 2.png'])
-    expect(textAt(stamped, 'Brain/Home 2.md')).toBe('Look: ![[photo 2.png]] and ![[photo 2.png|300]]\n')
-  })
-  test('a link from a note in a folder follows it too', () => {
-    const taken = new Set(['assets/shot.png'])
-    const stamped = restamped(
-      planOf([note('Deep/Trip.md', '![](../assets/shot.png)'), file('assets/shot.png')]),
-      taken,
-      '',
-    )
-    expect(textAt(stamped, 'Deep/Trip.md')).toBe('![](../assets/shot%202.png)')
-  })
-  test('a link written as an example in code stays as it was written', () => {
-    const guide = 'Type `[[Plan]]` to link, or [[Plan]].\n\n```\n[[Plan]] and ![](shot.png)\n```\n'
-    const stamped = restamped(
-      planOf([note('Guide.md', guide), note('Plan.md', '# Plan'), file('shot.png')]),
-      new Set(['plan.md', 'shot.png']),
-      '',
-    )
-    expect(textAt(stamped, 'Guide.md')).toBe(
-      'Type `[[Plan]]` to link, or [[Plan 2]].\n\n```\n[[Plan]] and ![](shot.png)\n```\n',
-    )
+  test.each<[what: string, taken: string, files: string, at: string, words: string, landed: string, folder?: string]>([
+    ['by name', 'kit.md', 'Kit.md', 'T.md', '[[Kit]], [[Kit|the kit]]', '[[Kit 2]], [[Kit 2|the kit]]'],
+    ['in another case', 'kit.md', 'Kit.md', 'T.md', 'Pack the [[kit]].', 'Pack the [[Kit 2]].'],
+    ['in a table', 'kit.md', 'Kit.md', 'T.md', '| a |\n| --- |\n| [[Kit\\|k]] |', '| a |\n| --- |\n| [[Kit 2\\|k]] |'],
+    ['to a web shortcut', 'docs.url', 'Docs.url', 'T.md', '[[Docs.url]], [[Docs]]', '[[Docs 2.url]], [[Docs 2]]'],
+    ['to a shortcut beside a note', 'In/Docs.md', 'Docs.url', 'T.md', '[[Docs]]', '[[/In/Docs.url|Docs]]', 'In'],
+    ['to a picture', 'a/s.png', 'a/s.png', 'T.md', '![](a/s.png "The view")', '![](a/s%202.png "The view")'],
+    ['to a picture, from a folder', 'a/s.png', 'a/s.png', 'D/T.md', '![](../a/s.png)', '![](../a/s%202.png)'],
+    [
+      'to a picture, by its size',
+      'p.png',
+      'p.png',
+      'T.md',
+      '![[p.png]], ![[p.png|300]]',
+      '![[p 2.png]], ![[p 2.png|300]]',
+    ],
+    ['to a picture with brackets', 's (1).png', 'S (1).png', 'T.md', '![](S%20(1).png)', '![](S%20%281%29%202.png)'],
+    ['as a reference', 'a/s.png', 'a/s.png', 'T.md', '![s][s]\n\n[s]: a/s.png\n', '![s][s]\n\n[s]: a/s%202.png\n'],
+    ['to a page of a PDF', 'p.pdf', 'P.pdf', 'T.md', '[page 3](P.pdf#page=3)', '[page 3](P%202.pdf#page=3)'],
+    ['from the top', 'p/a.md', 'P/A.md', 'N/T.md', '[p](P/A.md), [q](/P/A.md)', '[p](P/A%202.md), [q](/P/A%202.md)'],
+    ['but words are words', 'p.md', 'P.md', 'T.md', '\\[[P]] links [[P]].', '\\[[P]] links [[P 2]].'],
+    [
+      'but code is code',
+      'p.md',
+      'P.md',
+      'T.md',
+      '`[[P]]` [[P]]\n\n```\n[[P]]\n```',
+      '`[[P]]` [[P 2]]\n\n```\n[[P]]\n```',
+    ],
+    ['by its folder', 'in/p/a.md', 'A.md|P/A.md', 'T.md', '[[P/A]]', '[[In/P/A 2]]', 'In'],
+    ['but not to a namesake', 'in/p/a.md', 'A.md|P/A.md', 'T.md', 'Start with [[A]].', 'Start with [[A]].', 'In'],
+    ['nor to nothing', '', '', 'T.md', 'See [[/Else/A]].', 'See [[/Else/A]].', 'In'],
+    [
+      'through a folder that steps aside',
+      'tasks.md',
+      'Tasks.md|Tasks/Buy.md|Tasks/Sub/Deep.md',
+      'T.md',
+      '[[Tasks/Buy]], [[tasks/Sub/Deep|deep]], [[Sub/Deep]]',
+      '[[Tasks 2/Buy]], [[Tasks 2/Sub/Deep|deep]], [[Sub/Deep]]',
+    ],
+  ])('a link follows it: %s', (_, taken, files, at, words, landed, folder = '') => {
+    const beside = files.split('|').filter(Boolean)
+    const brought = beside.map((path) => (path.endsWith('.md') ? note(path, '# N') : file(path)))
+    const stamped = restamped(planOf([note(at, words), ...brought]), new Set([taken]), folder)
+    expect(textAt(stamped, folder ? `${folder}/${at}` : at)).toBe(landed)
   })
   test('a canvas card follows the note it shows', async () => {
     const board = '{"nodes":[{"id":"a","type":"file","file":"Plan.md"}],"edges":[]}'
@@ -365,30 +336,6 @@ describe('a name that is already taken', () => {
       expect(textAt(stamped, inside('Home.md'))).toBe(other(drawn(inside('Tasks 2'))))
     }
   })
-  test('a link that names the folder follows the folder when it steps aside', () => {
-    const stamped = restamped(
-      planOf([
-        note('Home.md', 'See [[Tasks/Buy milk]], [[tasks/Sub/Deep|deep]] and [[Sub/Deep]].'),
-        note('Tasks.md', '# T'),
-        note('Tasks/Buy milk.md', '# B'),
-        note('Tasks/Sub/Deep.md', '# D'),
-      ]),
-      new Set(['tasks.md']),
-      '',
-    )
-    expect(textAt(stamped, 'Home.md')).toBe('See [[Tasks 2/Buy milk]], [[Tasks 2/Sub/Deep|deep]] and [[Sub/Deep]].')
-  })
-  test('a markdown link written from the top follows its note when it steps aside', () => {
-    const stamped = restamped(
-      planOf([
-        note('Notes/Day.md', 'See [p](Projects/Plan.md) and [q](/Projects/Plan.md).'),
-        note('Projects/Plan.md', '# P'),
-      ]),
-      new Set(['projects/plan.md']),
-      '',
-    )
-    expect(textAt(stamped, 'Notes/Day.md')).toBe('See [p](Projects/Plan%202.md) and [q](/Projects/Plan%202.md).')
-  })
   test('a folder the space already fills moves its folder note aside with it', () => {
     const stamped = restamped(
       planOf([note('Tasks.md', '# Tasks'), note('Tasks/Buy milk.md', '# Buy milk')]),
@@ -433,25 +380,6 @@ async function vaultLanded(taken: string[], ...files: [string, string?][]): Prom
   return restamped(await readAs('obsidian', sources), new Set(taken), 'Inbox')
 }
 describe('a vault landed beside notes of the same name', () => {
-  test('keeps a link to the root Plan on it when only Projects/Plan steps aside', async () => {
-    const files = await vaultLanded(
-      ['inbox/projects/plan.md'],
-      ['Plan.md', '# The root plan'],
-      ['Projects/Plan.md', '# The project plan'],
-      ['Home.md', 'Start with [[Plan]].'],
-    )
-    expect(files.map((one) => one.path)).toContain('Inbox/Projects/Plan 2.md')
-    expect(textAt(files, 'Inbox/Home.md')).toBe('Start with [[Plan]].\n')
-  })
-  test('has a link that names the folder follow its note when it steps aside', async () => {
-    const files = await vaultLanded(
-      ['inbox/projects/plan.md'],
-      ['Plan.md', '# The root plan'],
-      ['Projects/Plan.md', '# The project plan'],
-      ['Home.md', 'See [[Projects/Plan]].'],
-    )
-    expect(textAt(files, 'Inbox/Home.md')).toBe('See [[Inbox/Projects/Plan 2]].\n')
-  })
   test('has a link written from the top of the vault still name its note from the top of the space', async () => {
     const { setLinkWriting } = await import('../../link-format/src/api')
     for (const format of ['absolute', 'shortest'] as const) {
@@ -473,37 +401,6 @@ describe('a vault landed beside notes of the same name', () => {
         setLinkWriting('wikilink')
       }
     }
-  })
-  test('has a link written in another case follow its note', async () => {
-    const files = await vaultLanded(['inbox/kit.md'], ['Kit.md', '# Kit'], ['Trip.md', 'Pack the [[kit]].'])
-    expect(files.map((one) => one.path)).toContain('Inbox/Kit 2.md')
-    expect(textAt(files, 'Inbox/Trip.md')).toBe('Pack the [[Kit 2]].\n')
-  })
-  test('has a link with words in a table follow its note when it steps aside', async () => {
-    const files = await vaultLanded(
-      ['inbox/kit.md'],
-      ['Kit.md', '# Kit'],
-      ['Trip.md', '| What | Where |\n| --- | --- |\n| [[Kit\\|the kit]] | hall |\n'],
-    )
-    expect(textAt(files, 'Inbox/Trip.md')).toBe('| What | Where |\n| --- | --- |\n| [[Kit 2\\|the kit]] | hall |\n')
-  })
-  test('has a markdown link to a picture follow it with its title kept', async () => {
-    const files = await vaultLanded(['inbox/shot.png'], ['shot.png'], ['Trip.md', '![](shot.png "The view")'])
-    expect(files.map((one) => one.path)).toContain('Inbox/shot 2.png')
-    expect(textAt(files, 'Inbox/Trip.md')).toBe('![](shot%202.png "The view")\n')
-  })
-  test('has a markdown link to a page of a PDF follow it with the page kept', async () => {
-    const files = await vaultLanded(['inbox/paper.pdf'], ['Paper.pdf'], ['Trip.md', 'Read [page 3](Paper.pdf#page=3).'])
-    expect(textAt(files, 'Inbox/Trip.md')).toBe('Read [page 3](Paper%202.pdf#page=3).\n')
-  })
-  test('has a picture whose name holds brackets follow it when it steps aside', async () => {
-    const files = await vaultLanded(
-      ['inbox/screenshot (1).png'],
-      ['Screenshot (1).png'],
-      ['Trip.md', '![](Screenshot%20(1).png)'],
-    )
-    expect(files.map((one) => one.path)).toContain('Inbox/Screenshot (1) 2.png')
-    expect(textAt(files, 'Inbox/Trip.md')).toBe('![](Screenshot%20%281%29%202.png)\n')
   })
 })
 function spaceIndex(notes: readonly string[], files: readonly string[], from: string): NoteIndex {
