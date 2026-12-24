@@ -1441,7 +1441,7 @@
     border: none;
     border-radius: var(--radius-sm);
     background: var(--surface-2) center / cover no-repeat;
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent);
+    box-shadow: var(--ring-soft);
     cursor: default;
     touch-action: none;
     transition:

@@ -313,6 +313,11 @@
 }
 :root,
 [data-theme] {
+  --ring-soft: inset 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent);
+  --ring-ground: inset 0 0 0 1px color-mix(in srgb, var(--text) 18%, transparent);
+  --ring-dot: inset 0 0 0 1px color-mix(in srgb, var(--text) 28%, transparent);
+  --ring-none: inset 0 0 0 2px var(--muted);
+  --ring-pen: 0 0 0 0.5px color-mix(in srgb, var(--text) 30%, transparent);
   --heading-1: color-mix(in srgb, var(--canvas-6) var(--heading-tint), var(--text-strong));
   --heading-2: color-mix(in srgb, var(--canvas-5) var(--heading-tint), var(--text-strong));
   --heading-3: color-mix(in srgb, var(--canvas-4) var(--heading-tint), var(--text-strong));

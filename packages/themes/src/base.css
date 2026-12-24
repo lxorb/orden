@@ -575,6 +575,54 @@ select option {
     calc(100dvh - var(--orden-band, 0px) - 2 * var(--screen-gutter))
   );
 }
+.orden-screen.orden-asking {
+  --screen-width: var(--screen-ask);
+  z-index: var(--z-sheet);
+  padding: var(--space-5);
+}
+.orden-asking form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+.orden-asking :where(.title) {
+  margin: 0;
+  color: var(--text-strong);
+  font-size: var(--text-base);
+  font-weight: var(--weight-strong);
+}
+.orden-asking :where(.detail) {
+  margin: 0;
+  color: var(--muted-strong);
+  font-size: var(--text-sm);
+  line-height: 1.5;
+}
+.orden-asking :where(input:not([type='checkbox']), textarea) {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-md);
+  background: var(--bg);
+  color: var(--text-strong);
+  font-family: var(--font-ui);
+  font-size: var(--text-base);
+  transition:
+    border-color var(--dur-fast) var(--ease-out),
+    box-shadow var(--dur-fast) var(--ease-out);
+}
+.orden-asking :where(.row) {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+[data-touch] .orden-screen.orden-asking {
+  padding-bottom: var(--touch-bottom);
+}
+[data-touch] .orden-asking :where(.title, input:not([type='checkbox']), textarea) {
+  font-size: var(--touch-text);
+}
 :where(button, [role='button'], [role='menuitem'], [role='tab'], a[href], input, select, textarea):disabled,
 :where(button, [role='button'], [role='menuitem'], [role='tab'], a[href])[aria-disabled='true'],
 :where(fieldset):disabled {
@@ -602,6 +650,17 @@ select option {
   from {
     opacity: 0;
     transform: translate(-50%, calc(-100% - 4px));
+  }
+}
+.orden-late {
+  animation: orden-held-back var(--dur-base) step-end backwards;
+}
+@keyframes orden-held-back {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
   }
 }
 .orden-bar button {

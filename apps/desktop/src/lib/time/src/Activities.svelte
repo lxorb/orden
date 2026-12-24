@@ -300,7 +300,7 @@
     border: none;
     border-radius: 50%;
     background: var(--tint);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent);
+    box-shadow: var(--ring-soft);
     cursor: default;
     transition: transform var(--dur-fast) var(--ease-out);
   }

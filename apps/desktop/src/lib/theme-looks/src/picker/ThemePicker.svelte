@@ -435,7 +435,7 @@
   }
   .card.kept :global(.mini) {
     box-shadow:
-      inset 0 0 0 1px color-mix(in srgb, var(--text) 12%, transparent),
+      var(--ring-soft),
       0 0 0 2px var(--surface),
       0 0 0 4px var(--accent);
   }

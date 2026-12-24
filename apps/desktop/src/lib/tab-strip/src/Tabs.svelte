@@ -780,7 +780,7 @@
             <button
               class="shut"
               class:hidden={!parts.close}
-              class:late={icons}
+              class:orden-late={icons}
               {@attach shortcuts.tip('Close', 'app.close')}
               aria-label="Close"
               onclick={(event) => closeTab(tab, pointerOf(event))}
@@ -1200,17 +1200,6 @@
   }
   .shut.hidden {
     display: none;
-  }
-  .shut.late {
-    animation: held-back var(--dur-base) step-end backwards;
-  }
-  @keyframes held-back {
-    from {
-      visibility: hidden;
-    }
-    to {
-      visibility: visible;
-    }
   }
   .shut:hover {
     color: var(--danger);

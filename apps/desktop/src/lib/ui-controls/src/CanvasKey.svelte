@@ -128,7 +128,7 @@
     height: 2.5px;
     border-radius: var(--radius-md);
     background: var(--ink);
-    box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--text) 30%, transparent);
+    box-shadow: var(--ring-pen);
   }
   .swatch::after {
     content: '';
@@ -137,10 +137,10 @@
     height: 16px;
     border-radius: 50%;
     background: var(--ink);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 28%, transparent);
+    box-shadow: var(--ring-dot);
   }
   .swatch.bare::after {
-    box-shadow: inset 0 0 0 2px var(--muted);
+    box-shadow: var(--ring-none);
   }
   .key-bar.swatch::after {
     transition: scale var(--dur-fast) var(--ease-spring);
