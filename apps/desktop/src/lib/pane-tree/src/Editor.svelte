@@ -125,10 +125,9 @@
     return untrack(() => built(note))
   })
   function built(note: Tab['note']) {
-    const made = createEditor({ parent: host, ...options() })
+    const made = parked.resume(tab, host) ?? createEditor({ parent: host, ...options() })
     tabRoom(made.dom, () => shown)
     mark('editor built')
-    parked.resume(tab, made)
     modes.shows(made, tab, () => workspace.scheduleSession())
     modes.apply(made)
     shortcuts.apply(made)

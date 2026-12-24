@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import type { EditorView } from '@codemirror/view'
 import { afterEach, beforeAll, expect, test } from 'vitest'
-import { createEditor, editorState } from '../editor'
+import { createEditor } from '../editor'
 import { HeldState } from '../held'
 import { SharedDoc } from '../shared'
 
@@ -24,11 +24,10 @@ test('a note dropped just before the pane moves to another note is linked in its
   })
   open.push(view)
   Object.assign(view, { posAtCoords: () => 5 })
-  const firstHeld = HeldState.shownIn(first, view)
-  const secondHeld = HeldState.waiting(second, editorState({ shared: second }))
   view.contentDOM.dispatchEvent(new Event('drop', { bubbles: true, cancelable: true }))
-  firstHeld.take(view)
-  secondHeld.give(view)
+  HeldState.left(first, view)
+  view.destroy()
+  open.push(createEditor({ parent: document.body, shared: second }))
   await import('./note-links')
   for (let round = 0; round < 5; round++) await Promise.resolve()
   expect(second.text.toString()).toBe('theirs ')

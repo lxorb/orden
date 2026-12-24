@@ -215,10 +215,7 @@ export class SharedDoc {
       annotations: external.of(true),
     })
   }
-  handOver(leaving: DocView, taking: DocView, move: () => void) {
-    const was = documentOf(taking)
-    move()
-    was?.leave(taking)
+  handOver(leaving: DocView, taking: DocView) {
     this.drop(leaving)
     this.join(taking)
     this.settle()

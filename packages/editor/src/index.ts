@@ -1,5 +1,5 @@
 export { carryIntoEditors, createEditor, editorState, type StateOptions } from './editor'
-export { HeldState, type StateView } from './held'
+export { HeldState } from './held'
 export { parsedOnScreen } from './parse-ahead'
 export { agentsOf, type Peer, remoteCarets, setAgents, setPeers } from './carets'
 export {

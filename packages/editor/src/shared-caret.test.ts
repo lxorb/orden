@@ -71,7 +71,7 @@ describe('a shared note tells where its caret is', () => {
     const { view, heard } = shown(note, 4)
     const taking = createEditor({ parent: document.body, doc: NOTE })
     open.push(taking)
-    note.handOver(view, taking, () => undefined)
+    note.handOver(view, taking)
     expect(heard).toEqual([{ head: 4, focused: false, typed: false }])
   })
   test('words from outside or from the room are not told', () => {
