@@ -1,5 +1,6 @@
 import fc from 'fast-check'
 import { describe, expect, test } from 'vitest'
+import { parse } from 'yaml'
 import { mergedOn } from '../src/merged-on'
 
 const BASE = ['alpha', 'bravo']
@@ -141,4 +142,30 @@ test('marks two sides put around words beside each other, or around one word, st
     }),
   )
   expect(wrong).toEqual([])
+})
+const joined = (before: string, items: readonly string[], between: string, after: string) =>
+  before + items.join(between) + after
+const tagsIn = (text: string) => (parse(text) as { tags: string[] }).tags
+const LISTS: [string, (items: readonly string[]) => string, (text: string) => string[]][] = [
+  ['tags: [one, two]', (all) => joined('tags: [', all, ', ', ']\n'), tagsIn],
+  ['tags: [one,two]', (all) => joined('tags: [', all, ',', ']\n'), tagsIn],
+  ['- one, - two', (all) => joined('tags:\n  - ', all, '\n  - ', '\n'), tagsIn],
+  ['["one", "two"]', (all) => joined('["', all, '", "', '"]\n'), (text) => JSON.parse(text) as string[]],
+  ['#one #two', (all) => joined('#', all, ' #', '\n'), (text) => text.trim().slice(1).split(' #')],
+]
+test.each(LISTS)('a list like %s that two sides put items in is read back with every item once', (_, shown, read) => {
+  const places = fc.array(fc.nat(4), { minLength: 1, maxLength: 3 })
+  fc.assert(
+    fc.property(fc.integer({ min: 1, max: 4 }), places, places, (many, mine, theirs) => {
+      const base = ['one', 'two', 'three', 'four'].slice(0, many)
+      const put = (name: string, at: readonly number[]) =>
+        at.reduce((all, place, one) => [...all.slice(0, place), `${name}${one}`, ...all.slice(place)], base)
+      const sides = [put('mine', mine), put('theirs', theirs)]
+      const [local = '', remote = ''] = sides.map(shown)
+      const merged = read(mergedOn(shown(base), local, remote))
+      expect([...merged].sort()).toEqual([...new Set(sides.flat())].sort())
+      for (const side of sides) expect(merged.filter((item) => side.includes(item))).toEqual(side)
+    }),
+    { numRuns: 500 },
+  )
 })
