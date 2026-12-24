@@ -663,6 +663,49 @@ describe('what is done before the first pass of a space, in a window with no eng
     expect([...here.disk.files.keys()]).toEqual([`${renamed}/Ideas.md`])
   })
 })
+test.each(['no engine here', 'the first pass under way', 'the first pass over'])(
+  'what a person does to files is done while the account never answers: %s (lxorb/orden-issues#2558)',
+  async (when) => {
+    const reference = new ReferenceAccount(new Clock(), SEEDED)
+    const notes = Object.fromEntries(SEEDED.map((one) => [one.name, one.text]))
+    const waiting: ((answer: null) => void)[] = []
+    let silent = when !== 'the first pass over'
+    const here = await freshDevice(reference, 'here', { ...notes, 'Trips/Rome.md': 'rome\n' }, () =>
+      silent ? new Promise<null>((answer) => waiting.push(answer)) : undefined,
+    )
+    const { root } = here.space().row
+    const at = (path: string) => `${root}/${path}`
+    await here.engine.core.store.close()
+    here.engine.stop()
+    worlds.made = () => here.world
+    await pairedWithSim(root, async () => {
+      workspace.changeSpaces(() => [{ id: 'local', name: 'here', root }])
+      if (when === 'no engine here') await following('u1', {})
+      else {
+        await leading('u1', here.store, here.world)
+        const passed = runner.passNow()
+        if (silent) await vi.waitFor(() => expect(waiting).not.toHaveLength(0))
+        else await passed
+        silent = true
+        void runner.passNow()
+      }
+      const { fileOps } = workspace
+      const moves = (from: string, to: string, kind: 'file' | 'folder') =>
+        fileOps.doing({ op: 'moved', from: at(from), to: at(to), kind, root }, () => here.disk.move(at(from), at(to)))
+      await fileOps.doing({ op: 'created', path: at('New.md'), kind: 'file', root }, () =>
+        here.disk.typed(at('New.md'), 'new\n'),
+      )
+      await moves('Ideas.md', 'Later.md', 'file')
+      await moves('Trips', 'Voyages', 'folder')
+      await fileOps.doing({ op: 'removed', path: at('Plan.md'), kind: 'file', root }, () =>
+        here.disk.remove(at('Plan.md')),
+      )
+      expect([...here.disk.files.keys()].sort()).toEqual(['Later.md', 'New.md', 'Voyages/Rome.md'].map(at))
+      for (const answer of waiting) answer(null)
+      silent = false
+    })
+  },
+)
 describe('pages of two and three windows on the real engine', () => {
   const follower = (line: typeof windows) => {
     const mirrors = new Mirrors({

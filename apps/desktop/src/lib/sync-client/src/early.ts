@@ -114,6 +114,7 @@ async function hashAt(
 export async function actOf(
   world: World,
   root: string,
+  kind: 'file' | 'folder',
   from: string,
   to: string | null,
   idAt: (path: string) => string | null,
@@ -122,8 +123,8 @@ export async function actOf(
     look: (path: string) => world.disk.look(path),
     hashOf: async (path: string) => (await world.blobs?.hashOf?.(path)) ?? null,
   }
-  const folder = (await world.disk.folder?.(world.join(root, from)).catch(() => false)) ?? false
-  const listed = folder ? ((await world.list?.(root)) ?? []) : []
+  const folder = kind === 'folder'
+  const listed = folder ? ((await world.list?.(root).catch(() => null)) ?? []) : []
   const under = listed.filter((one) => pathKey(one.path, root).startsWith(pathKey(`${from}/`, root)))
   const had: Record<string, Pick<Stood, 'hash' | 'id'>> = {}
   for (const { path, dir } of [{ path: from, dir: folder }, ...under]) {

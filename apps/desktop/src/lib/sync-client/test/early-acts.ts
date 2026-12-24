@@ -7,7 +7,8 @@ export const keptOf = (device: FreshDevice) => () => earlyOf(device.space().id)
 async function kept<T>({ engine, world, space }: FreshDevice, from: string, to: string | null, run: () => Promise<T>) {
   const { id, row } = space()
   if (engine.core.firsts.has(id)) return run()
-  return doing(id, row.root, await actOf(world, row.root, from, to, () => null), run)
+  const kind = (await world.disk.folder?.(`${row.root}/${from}`)) ? 'folder' : 'file'
+  return doing(id, row.root, await actOf(world, row.root, kind, from, to, () => null), run)
 }
 export async function removes(device: FreshDevice, path: string, run?: () => Promise<unknown>) {
   const at = `${device.space().row.root}/${path}`
