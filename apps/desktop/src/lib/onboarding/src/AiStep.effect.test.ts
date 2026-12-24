@@ -12,16 +12,16 @@ vi.mock('../../platform/src/api', async (original) => ({
       command === 'ai_cli_status' ? { program: 'gemini', out: '', err: '', code: 1 } : null,
     )) as typeof invoke,
 }))
-vi.mock('../../ai-providers/src/api', async (original) => ({
-  ...(await original<typeof import('../../ai-providers/src/api')>()),
-  writeKey: () => Promise.resolve(),
-  listModels: () => new Promise((answer) => answers.push(answer)),
-  localCli: async () => ({
-    ...(await (await original<typeof import('../../ai-providers/src/api')>()).localCli()),
-    signIn: () => Promise.resolve(true),
-  }),
-  chatgptPlan: () => Promise.resolve({ signInToPlan: () => Promise.reject(new Error('offline')) }),
-}))
+vi.mock('../../ai-providers/src/api', async (original) => {
+  const real = await original<typeof import('../../ai-providers/src/api')>()
+  return {
+    ...real,
+    writeKey: () => Promise.resolve(),
+    listModels: () => new Promise((answer) => answers.push(answer)),
+    localCli: async () => ({ ...(await real.localCli()), signIn: () => Promise.resolve(true) }),
+    chatgptPlan: () => Promise.resolve({ signInToPlan: () => Promise.reject(new Error('offline')) }),
+  }
+})
 const { ai } = await import('../../ai-providers/src/api')
 const { loadSetup } = await import('./api')
 test('a key is connected once however often it is sent, and a sign-in that breaks off or is given up can be tried again', async () => {
