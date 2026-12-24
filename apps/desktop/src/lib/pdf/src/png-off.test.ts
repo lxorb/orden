@@ -7,7 +7,7 @@ class Away {
   postMessage({ id, picture }: { id: number; picture: { drawn: number } }) {
     queueMicrotask(() => {
       if (Away.failing) this.onerror?.()
-      else this.onmessage?.({ data: { id, image: `away ${picture.drawn}` } })
+      else this.onmessage?.({ data: { id, answer: `away ${picture.drawn}` } })
     })
   }
   terminate() {
