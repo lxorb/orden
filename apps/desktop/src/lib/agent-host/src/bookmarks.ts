@@ -1,6 +1,6 @@
 import { shownPath } from '@orden/markdown/shown'
-import type { Bookmark } from '@orden/contracts'
-import { MOST_BOOKMARKS } from '@orden/sync-core'
+import { BOOKMARK_KINDS, type Bookmark } from '@orden/contracts'
+import { bookmarkFault, MOST_BOOKMARKS } from '@orden/sync-core'
 import { sameBookmark } from '../../space-kept/src/api'
 import { workspace } from '../../workspace/src/api'
 import {
@@ -40,6 +40,8 @@ export async function bookmarks(call: Call) {
       return done(held.map(shown), sharedSource(place))
     case 'add': {
       const mark = await bookmarkOf(call, place)
+      const fault = bookmarkFault(mark, BOOKMARK_KINDS)
+      if (fault !== null) throw new Refused('bad_arguments', fault)
       const without = () => {
         const now = workspace.bookmarks.of(root)
         if (now.some((one) => sameBookmark(one, mark))) return null

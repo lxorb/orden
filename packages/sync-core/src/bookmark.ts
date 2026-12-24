@@ -7,7 +7,10 @@ const LONGEST_ID = 64
 const isText = (value: unknown, longest: number): value is string =>
   typeof value === 'string' && value.length <= longest
 export const isBookmarkId = (value: unknown): value is string => value !== '' && isText(value, LONGEST_ID)
-export function bookmarkFault(one: Readonly<Record<string, unknown>>, kinds: readonly string[]): string | null {
+export function bookmarkFault(
+  one: Readonly<Partial<Record<'kind' | 'path' | 'text' | 'view', unknown>>>,
+  kinds: readonly string[],
+): string | null {
   const { kind, path, text, view } = one
   if (!kinds.some((known) => known === kind)) return 'a bookmark must say what kind it is'
   if (!isText(path, LONGEST_PATH)) return `a bookmark's path must be text of at most ${LONGEST_PATH} characters`

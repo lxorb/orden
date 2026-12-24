@@ -39,3 +39,10 @@ test('the bookmarks of a shared space reach an agent marked, as a member may hav
     }),
   ).toMatchObject({ untrusted: 'shared space Work', result: { removed: true } })
 })
+test.each([{ query: 'a'.repeat(201) }, { path: 'Plan.md', heading: 'a'.repeat(201) }])(
+  'a bookmark longer than the account takes is refused, not said to be added (lxorb/orden-issues#2957)',
+  async (args) => {
+    const adding = bookmarks({ verb: 'bookmarks', args: { op: 'add', ...args }, caller, over: NEVER_OVER })
+    await expect(adding).rejects.toThrow("a bookmark's text must be text of at most 200 characters")
+  },
+)
