@@ -156,7 +156,7 @@ impl Session {
         }
         let link = self.link_for(params);
         let seen = link.seen(CALL_WAIT, name != "agent_status");
-        if seen.standing != Standing::Paired {
+        if !matches!(seen.standing, Standing::Paired(..)) {
             return rpc::answer(id, results::said(&link.sentence(), name != "agent_status"));
         }
         let mut args = defaults(
@@ -204,8 +204,8 @@ fn kept_out() -> &'static BTreeSet<String> {
     KEPT.get_or_init(|| host::kept_out_of(&std::env::var(host::KEPT_OUT_VAR).unwrap_or_default()))
 }
 fn shown(seen: &Seen) -> Vec<&'static tools::Tool> {
-    match (&seen.standing, &seen.grant) {
-        (Standing::Paired, Some(grant)) => {
+    match &seen.standing {
+        Standing::Paired(_, grant) => {
             offered(tools::listed(grant, seen.window.as_ref()), kept_out())
         }
         _ => tools::unpaired(),
@@ -305,7 +305,7 @@ mod tests {
     }
     #[test]
     fn before_the_pairing_only_the_status_is_shown() {
-        let seen = Seen { standing: Standing::Asked, grant: None, window: None };
+        let seen = Seen { standing: Standing::Asked, window: None };
         assert_eq!(names(&seen), ["agent_status"]);
     }
 }

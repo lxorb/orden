@@ -18,7 +18,7 @@ const APPROVAL_WAIT: Duration = Duration::from_secs(7 * 60);
 const APPROVAL_LOOK: Duration = Duration::from_millis(400);
 const HELPER_WAIT: Duration = Duration::from_secs(9 * 60);
 const WINDOW_WAIT: Duration = Duration::from_secs(5);
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub enum Standing {
     #[default]
     Connecting,
@@ -26,23 +26,17 @@ pub enum Standing {
     Refused,
     Removed,
     Unreachable(String),
-    Paired,
+    Paired(Kept, Arc<Grant>),
 }
 #[derive(Clone, Debug, Default)]
 pub struct Seen {
     pub standing: Standing,
-    pub grant: Option<Grant>,
     pub window: Option<BTreeSet<String>>,
-}
-enum Refusal {
-    Unknown,
-    Unreachable(String),
 }
 #[derive(Default)]
 struct Held {
     seen: Seen,
     endpoint: Option<Endpoint>,
-    kept: Option<Kept>,
 }
 pub struct Link {
     dir: Option<PathBuf>,
@@ -68,7 +62,10 @@ impl Link {
     }
     fn paired(&self) -> Option<(Endpoint, Kept)> {
         let held = self.held();
-        Some((held.endpoint.clone()?, held.kept.clone()?))
+        match &held.seen.standing {
+            Standing::Paired(kept, _) => Some((held.endpoint.clone()?, kept.clone())),
+            _ => None,
+        }
     }
     fn held(&self) -> MutexGuard<'_, Held> {
         self.held.held()
@@ -99,10 +96,6 @@ impl Link {
     fn settle(&self, standing: Standing) {
         self.change(|held| held.seen.standing = standing);
     }
-    fn ended(&self, standing: Standing) -> bool {
-        self.settle(standing);
-        false
-    }
     fn run(&self) {
         let Some(dir) = self.dir.clone() else {
             self.settle(Standing::Unreachable(
@@ -121,30 +114,22 @@ impl Link {
             held.endpoint = Some(endpoint.clone());
             held.seen.window = None;
         });
-        if self.pair(dir, &endpoint) {
+        let standing = self.pair(dir, &endpoint);
+        if matches!(standing, Standing::Paired(..)) {
             self.ask_window(&endpoint, WINDOW_WAIT);
-            self.settle(Standing::Paired);
         }
+        self.settle(standing);
     }
-    fn pair(&self, dir: &Path, endpoint: &Endpoint) -> bool {
+    fn pair(&self, dir: &Path, endpoint: &Endpoint) -> Standing {
         let handed = handed().map(|token| Kept { token });
         loop {
             if let Some(kept) = handed.clone().or_else(|| pairing::kept(dir, &self.client)) {
                 match grant_of(endpoint, &kept.token, &self.session) {
-                    Ok(grant) => {
-                        self.change(|held| {
-                            held.kept = Some(kept);
-                            held.seen.grant = Some(grant);
-                        });
-                        return true;
+                    Ok(grant) => return Standing::Paired(kept, grant),
+                    Err(Standing::Removed) if handed.is_none() => {
+                        pairing::forget(dir, &self.client);
                     }
-                    Err(Refusal::Unknown) if handed.is_some() => {
-                        return self.ended(Standing::Removed);
-                    }
-                    Err(Refusal::Unknown) => pairing::forget(dir, &self.client),
-                    Err(Refusal::Unreachable(why)) => {
-                        return self.ended(Standing::Unreachable(why));
-                    }
+                    Err(standing) => return standing,
                 }
             }
             let asked = json!({
@@ -161,19 +146,16 @@ impl Link {
                 PAIRING_WAIT + Duration::from_secs(30),
             ) {
                 Ok(said) => Outcome::from_endpoint(said.status, &said.body),
-                Err(_) => {
-                    return self.ended(Standing::Unreachable("Orden stopped answering".to_owned()))
-                }
+                Err(_) => return Standing::Unreachable("Orden stopped answering".to_owned()),
             };
             match said {
                 Outcome::Done { result, .. } => {
                     let Ok(kept) = serde_json::from_value::<Kept>(result) else {
-                        return self.ended(Standing::Unreachable(
-                            "Orden paired this client without a token".to_owned(),
-                        ));
+                        let why = "Orden paired this client without a token".to_owned();
+                        return Standing::Unreachable(why);
                     };
                     if let Err(why) = pairing::keep(dir, &self.client, &kept) {
-                        return self.ended(Standing::Unreachable(why));
+                        return Standing::Unreachable(why);
                     }
                 }
                 Outcome::Asked { .. } => {
@@ -181,12 +163,8 @@ impl Link {
                         self.settle(Standing::Asked);
                     }
                 }
-                Outcome::Failed { code, .. } if code == "denied" => {
-                    return self.ended(Standing::Refused)
-                }
-                Outcome::Failed { message, .. } => {
-                    return self.ended(Standing::Unreachable(message))
-                }
+                Outcome::Failed { code, .. } if code == "denied" => return Standing::Refused,
+                Outcome::Failed { message, .. } => return Standing::Unreachable(message),
             }
         }
     }
@@ -225,7 +203,7 @@ impl Link {
                 self.regrant();
             }
             let seen = self.seen_now();
-            if seen.standing == Standing::Paired && seen.window.is_none() {
+            if matches!(seen.standing, Standing::Paired(..)) && seen.window.is_none() {
                 let endpoint = self.held().endpoint.clone();
                 if let Some(endpoint) = endpoint {
                     self.ask_window(&endpoint, Duration::ZERO);
@@ -250,23 +228,24 @@ impl Link {
             return;
         };
         match grant_of(&endpoint, &kept.token, &self.session) {
-            Ok(grant) => {
-                if self.held().seen.grant.as_ref() != Some(&grant) {
-                    self.change(|held| held.seen.grant = Some(grant));
-                }
-            }
-            Err(Refusal::Unknown) => self.removed(),
-            Err(Refusal::Unreachable(_)) => {}
+            Ok(grant) => self.amend(&kept, Standing::Paired(kept.clone(), grant)),
+            Err(Standing::Removed) => self.removed(&kept),
+            Err(_) => {}
         }
     }
-    fn removed(&self) {
+    fn removed(&self, kept: &Kept) {
         if let (Some(dir), None) = (&self.dir, handed()) {
-            pairing::forget(dir, &self.client);
+            if pairing::kept(dir, &self.client).as_ref() == Some(kept) {
+                pairing::forget(dir, &self.client);
+            }
         }
+        self.amend(kept, Standing::Removed);
+    }
+    fn amend(&self, with: &Kept, standing: Standing) {
         self.change(|held| {
-            held.kept = None;
-            held.seen.grant = None;
-            held.seen.standing = Standing::Removed;
+            if matches!(&held.seen.standing, Standing::Paired(kept, _) if kept == with) {
+                held.seen.standing = standing;
+            }
         });
     }
     pub fn call(&self, verb: &str, args: &Value, thread: Option<&str>) -> Outcome {
@@ -337,7 +316,7 @@ impl Link {
             Err(why) => return Outcome::failed("unavailable", unreachable(&why)),
         };
         if said.status == 401 {
-            self.removed();
+            self.removed(&kept);
             return Outcome::failed("not_paired", self.sentence());
         }
         Outcome::from_endpoint(said.status, &said.body)
@@ -362,7 +341,7 @@ impl Link {
                 "The reader removed {name} from Orden's agents. Restart {name} to ask again."
             ),
             Standing::Unreachable(why) => format!("Orden cannot be reached: {why}."),
-            Standing::Paired => format!("{name} is paired with Orden."),
+            Standing::Paired(..) => format!("{name} is paired with Orden."),
         }
     }
 }
@@ -377,22 +356,22 @@ fn handed() -> Option<String> {
         .ok()
         .filter(|token| !token.is_empty() && token.bytes().all(|one| one.is_ascii_alphanumeric()))
 }
-fn grant_of(endpoint: &Endpoint, token: &str, session: &str) -> Result<Grant, Refusal> {
+fn grant_of(endpoint: &Endpoint, token: &str, session: &str) -> Result<Arc<Grant>, Standing> {
     let asked = json!({ "verb": "agent_status", "args": {}, "session": session });
     let said = app::post(endpoint, Some(token), &asked, Duration::from_secs(10))
-        .map_err(|error| Refusal::Unreachable(unreachable(&error)))?;
+        .map_err(|error| Standing::Unreachable(unreachable(&error)))?;
     if said.status == 401 {
-        return Err(Refusal::Unknown);
+        return Err(Standing::Removed);
     }
-    match Outcome::from_endpoint(said.status, &said.body) {
-        Outcome::Done { result, .. } => result
-            .get("grant")
-            .cloned()
-            .and_then(|grant| serde_json::from_value(grant).ok())
-            .ok_or_else(|| Refusal::Unreachable("Orden answered no grant".to_owned())),
-        Outcome::Failed { message, .. } => Err(Refusal::Unreachable(message)),
-        Outcome::Asked { .. } => Err(Refusal::Unreachable("Orden asked instead".to_owned())),
-    }
+    let grant = match Outcome::from_endpoint(said.status, &said.body) {
+        Outcome::Done { result, .. } => {
+            let grant = result.get("grant").cloned().unwrap_or_default();
+            serde_json::from_value(grant).map_err(|_| "Orden answered no grant".to_owned())
+        }
+        Outcome::Failed { message, .. } => Err(message),
+        Outcome::Asked { .. } => Err("Orden asked instead".to_owned()),
+    };
+    grant.map(Arc::new).map_err(Standing::Unreachable)
 }
 fn unreachable(error: &std::io::Error) -> String {
     format!("Orden is not running or did not answer ({error}); ask the reader to open Orden, then call again")
