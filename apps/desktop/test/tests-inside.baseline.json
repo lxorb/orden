@@ -20,7 +20,7 @@
   "apps/desktop/src/lib/agent-docs/src/anchors.test.ts": 2,
   "apps/desktop/src/lib/agent-docs/src/block-anchors-apart.test.ts": 2,
   "apps/desktop/src/lib/agent-docs/src/commented-headings.test.ts": 2,
-  "apps/desktop/src/lib/agent-docs/src/edit.test.ts": 8,
+  "apps/desktop/src/lib/agent-docs/src/edit.test.ts": 7,
   "apps/desktop/src/lib/agent-docs/src/edits.test.ts": 2,
   "apps/desktop/src/lib/agent-docs/src/lists-named.test.ts": 2,
   "apps/desktop/src/lib/agent-docs/src/mixed-sibling-indent.test.ts": 1,
