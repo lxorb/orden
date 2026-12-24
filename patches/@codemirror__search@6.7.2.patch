@@ -1,8 +1,25 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index de60b2fe37f8a5614be0307a2def52770a6b3c9f..a92b8e0c92efae819ef2fda0387bd16e7637424b 100644
+index de60b2fe37f8a5614be0307a2def52770a6b3c9f..f46116476d82055cebb8b8b12712fbe8625ff585 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
-@@ -743,7 +743,7 @@ class RegExpQuery extends QueryType {
+@@ -568,6 +568,7 @@ class SearchQuery {
+         this.unquoted = this.unquote(this.search);
+         this.wholeWord = !!config.wholeWord;
+         this.test = config.test;
++        this.fold = config.fold || (x => x.toLowerCase());
+     }
+     /**
+     @internal
+@@ -622,7 +623,7 @@ function stringCursor(spec, state, from, to) {
+         test = stringWordTest(state.doc, state.charCategorizer(state.selection.main.head));
+     if (spec.test)
+         test = wrapStringTest(spec.test, state, test);
+-    return new SearchCursor(state.doc, spec.unquoted, from, to, spec.caseSensitive ? undefined : x => x.toLowerCase(), test);
++    return new SearchCursor(state.doc, spec.unquoted, from, to, spec.caseSensitive ? undefined : spec.fold, test);
+ }
+ function stringWordTest(doc, categorizer) {
+     return (from, to, buf, bufPos) => {
+@@ -743,7 +744,7 @@ class RegExpQuery extends QueryType {
              for (let l = i.length; l > 0; l--) {
                  let n = +i.slice(0, l);
                  if (n > 0 && n < result.match.length)
@@ -11,11 +28,44 @@ index de60b2fe37f8a5614be0307a2def52770a6b3c9f..a92b8e0c92efae819ef2fda0387bd16e
              }
              return m;
          });
+diff --git a/dist/index.d.ts b/dist/index.d.ts
+index ffb693151c7f9b8e4ecc65875347902029303a7d..d3ca2570fadaa0c5e13373daedeabb0f70a1bbde 100644
+--- a/dist/index.d.ts
++++ b/dist/index.d.ts
+@@ -291,6 +291,11 @@ declare class SearchQuery {
+         */
+         caseSensitive?: boolean;
+         /**
++        Applied to the query and to the text when the search is not
++        case-sensitive. Defaults to lower-casing.
++        */
++        fold?: (text: string) => string;
++        /**
+         By default, string search will replace `\n`, `\r`, and `\t` in
+         the query with newline, return, and tab characters. When this
+         is set to true, that behavior is disabled.
 diff --git a/dist/index.js b/dist/index.js
-index aa163287735acd24aa4a6d78bdbe35fbf2737323..712c01c3da4eeaef8185586ac25974f6f9e4e9c2 100644
+index aa163287735acd24aa4a6d78bdbe35fbf2737323..3f5ba633419913558529487a59da9fac0812b1d6 100644
 --- a/dist/index.js
 +++ b/dist/index.js
-@@ -741,7 +741,7 @@ class RegExpQuery extends QueryType {
+@@ -566,6 +566,7 @@ class SearchQuery {
+         this.unquoted = this.unquote(this.search);
+         this.wholeWord = !!config.wholeWord;
+         this.test = config.test;
++        this.fold = config.fold || (x => x.toLowerCase());
+     }
+     /**
+     @internal
+@@ -620,7 +621,7 @@ function stringCursor(spec, state, from, to) {
+         test = stringWordTest(state.doc, state.charCategorizer(state.selection.main.head));
+     if (spec.test)
+         test = wrapStringTest(spec.test, state, test);
+-    return new SearchCursor(state.doc, spec.unquoted, from, to, spec.caseSensitive ? undefined : x => x.toLowerCase(), test);
++    return new SearchCursor(state.doc, spec.unquoted, from, to, spec.caseSensitive ? undefined : spec.fold, test);
+ }
+ function stringWordTest(doc, categorizer) {
+     return (from, to, buf, bufPos) => {
+@@ -741,7 +742,7 @@ class RegExpQuery extends QueryType {
              for (let l = i.length; l > 0; l--) {
                  let n = +i.slice(0, l);
                  if (n > 0 && n < result.match.length)

@@ -1,3 +1,4 @@
+import { sought } from '@orden/markdown/words'
 import {
   ai,
   type Effort,
@@ -34,8 +35,8 @@ export class Models {
   }
   named(provider: string, name: string): ModelInfo | undefined {
     const list = this.by[provider] ?? []
-    const want = name.toLowerCase()
-    const names = ({ id, name: said }: ModelInfo) => [id.toLowerCase(), said.toLowerCase()]
+    const want = sought(name)
+    const names = ({ id, name: said }: ModelInfo) => [sought(id), sought(said)]
     return (
       list.find((one) => names(one).includes(want)) ??
       list.find((one) => names(one).some((said) => said.includes(want)))

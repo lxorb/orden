@@ -44,6 +44,11 @@ describe('one list of everything', () => {
     expect(top('text size', {}, 1)).toEqual(['setting Text size'])
     expect(ranked('font', everything()).map(named)).toContain('setting Text size')
   })
+  test('finds a name whichever quotes and dashes it was written with', () => {
+    const written = { files: [file('Bob’s trip.md'), file('Mon – Fri.md')] }
+    expect(top("bob's", written)).toEqual(['Bob’s trip'])
+    expect(top('mon -', written)).toEqual(['Mon – Fri'])
+  })
   test('sinks a command that cannot run now, and lifts one about the tab in front', () => {
     const split = ranked('split', everything())
     expect(split.map(named)).toEqual(['> Split right'])

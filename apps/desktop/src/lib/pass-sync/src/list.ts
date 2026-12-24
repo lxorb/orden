@@ -1,3 +1,4 @@
+import { sought } from '@orden/markdown/words'
 import type { Content, Folder, Item, Vault } from '@orden/pass/types'
 import { hostOf } from '@orden/pass/urls'
 
@@ -86,10 +87,10 @@ function searchedOf(content: Content): string[] {
     case 'ssh':
       break
   }
-  return words.filter((word) => word !== '').map((word) => word.toLowerCase())
+  return words.filter((word) => word !== '').map(sought)
 }
 function matchesQuery(query: string): (item: Item) => boolean {
-  const wanted = query.toLowerCase().split(/\s+/).filter(Boolean)
+  const wanted = sought(query).split(/\s+/).filter(Boolean)
   if (!wanted.length) return () => true
   return (item) => {
     const searched = searchedOf(item.content)

@@ -1,3 +1,4 @@
+import { sought } from '@orden/markdown/words'
 import { systemOf, type Visitor } from '../../showcase/src/api'
 
 export const STEPS = [
@@ -59,8 +60,8 @@ export function keyKindOf(typed: string): KeyedKind | null {
   return key.startsWith('sk-') ? 'openai' : null
 }
 export function matching<T extends { name: string }>(list: readonly T[], query: string): readonly T[] {
-  const wanted = query.trim().toLocaleLowerCase()
-  return list.filter((one) => one.name.toLocaleLowerCase().includes(wanted))
+  const wanted = sought(query.trim())
+  return list.filter((one) => sought(one.name).includes(wanted))
 }
 export function typedName(query: string): string {
   return query

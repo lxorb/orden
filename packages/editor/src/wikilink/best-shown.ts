@@ -1,7 +1,7 @@
-import { foldName } from '@orden/markdown/links'
+import { sought } from '@orden/markdown/words'
 
 function closeness(label: string, needle: string): number {
-  const folded = foldName(label.replace(/^[#^]/, ''))
+  const folded = sought(label.replace(/^[#^]/, ''))
   if (folded === needle) return 0
   if (folded.startsWith(needle)) return 1
   return folded.includes(needle) ? 2 : 3

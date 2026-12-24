@@ -12,6 +12,7 @@ import {
 } from '@orden/markdown/links'
 import { shownName } from '@orden/markdown/note-name'
 import { folderOf, noteAt, noteNamed, partsFrom } from '@orden/markdown/resolve'
+import { sought } from '@orden/markdown/words'
 import { given } from '../given'
 import type { LinkPress } from '../links'
 
@@ -96,7 +97,7 @@ function wikilinkFor(target: LinkWrite): string {
 }
 export function fuzzy(text: string, needle: string): boolean {
   if (!needle) return true
-  const folded = foldName(text)
+  const folded = sought(text)
   let at = 0
   for (const character of needle) {
     at = folded.indexOf(character, at)

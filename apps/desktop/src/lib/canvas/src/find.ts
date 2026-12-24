@@ -1,3 +1,4 @@
+import { sought } from '@orden/markdown/words'
 import type { Canvas } from '@orden/markdown/canvas'
 
 export interface Found {
@@ -7,11 +8,11 @@ function flattened(text: string): string {
   return text.replace(/\s+/g, ' ').trim()
 }
 export function matches(canvas: Canvas, term: string): Found[] {
-  const wanted = flattened(term).toLowerCase()
+  const wanted = sought(flattened(term))
   if (!wanted) return []
   const found: Found[] = []
   const meet = (id: string, text: string) => {
-    if (flattened(text).toLowerCase().includes(wanted)) found.push({ id })
+    if (sought(flattened(text)).includes(wanted)) found.push({ id })
   }
   for (const node of canvas.nodes) meet(node.id, saysOf(node))
   for (const edge of canvas.edges) if (edge.label) meet(edge.id, edge.label)

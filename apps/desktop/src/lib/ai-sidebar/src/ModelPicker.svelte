@@ -1,5 +1,6 @@
 <script lang="ts">
   import { untilLoaded } from '@orden/contracts'
+  import { sought } from '@orden/markdown/words'
   import { segmented } from '../../ui-kit/src/api'
   import { untrack } from 'svelte'
   import Eye from 'lucide/dist/esm/icons/eye.mjs'
@@ -48,11 +49,9 @@
   let query = $state('')
   let field = $state<HTMLElement>()
   const shown = $derived.by(() => {
-    const want = query.trim().toLowerCase()
+    const want = sought(query.trim())
     const all = list.length ? list : model ? [model] : []
-    const found = want
-      ? all.filter((one) => one.name.toLowerCase().includes(want) || one.id.toLowerCase().includes(want))
-      : all
+    const found = want ? all.filter((one) => sought(one.name).includes(want) || sought(one.id).includes(want)) : all
     return [...found.filter((one) => !one.keeps), ...found.filter((one) => one.keeps)]
   })
   const lit = new Lit(
