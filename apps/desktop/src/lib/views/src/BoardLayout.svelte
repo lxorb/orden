@@ -597,7 +597,7 @@
         {@const tone = toneOfGroup(group)}
         <button
           type="button"
-          class="hidden-row"
+          class="orden-glyph is-worded hidden-row"
           title="Show again"
           use:droppable={(row, _at, _place, from) =>
             carryTo(row, takenBy(property, from), group, undefined, group.rows.length)}
@@ -801,22 +801,13 @@
     font-family: var(--font-ui);
   }
   .hidden-row {
-    display: flex;
-    align-items: center;
     gap: var(--space-2);
-    height: var(--row-height);
-    padding: 0 var(--space-2);
-    border: none;
-    border-radius: var(--radius-row);
-    background: none;
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    cursor: default;
-    transition: background var(--dur-fast) var(--ease-out);
+    color: inherit;
   }
   @media (hover: hover) {
     .hidden-row:hover {
       background: var(--surface-hover);
+      color: inherit;
     }
   }
   .hidden-row:global(.is-taking) {

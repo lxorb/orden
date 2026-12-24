@@ -114,7 +114,12 @@
     {#if notes.length || byAi}
       <span class="acts">
         {#each notes as name (name)}
-          <button type="button" class="act note" title={`Open ${name}`} onclick={() => void openNote(name)}>
+          <button
+            type="button"
+            class="orden-glyph is-worded act note"
+            title={`Open ${name}`}
+            onclick={() => void openNote(name)}
+          >
             <svg class="orden-stroked" viewBox="0 0 16 16" aria-hidden="true"
               ><path d="M4 2.5h5l3 3v8H4z" /><path d="M9 2.5v3h3" /></svg
             ><span class="name orden-one-line">{name}</span>
@@ -123,7 +128,7 @@
         {#if byAi}
           <button
             type="button"
-            class="act ai"
+            class="orden-glyph is-worded act ai"
             aria-label="Do with AI"
             title="Do with AI"
             data-todo-ai
@@ -480,19 +485,12 @@
     max-width: 45%;
   }
   .act {
-    display: inline-flex;
-    align-items: center;
     gap: 3px;
     min-width: var(--row-height-sm);
     height: var(--row-height-sm);
     padding: 0 var(--space-1);
-    border: none;
     border-radius: var(--radius-sm);
-    background: none;
-    color: var(--muted);
-    font-family: var(--font-ui);
     font-size: var(--text-xs);
-    cursor: default;
     transition:
       background var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out),

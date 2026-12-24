@@ -200,7 +200,7 @@
             {@render glyph('Back', 'Back', () => chat.newThread(), BACK)}
           {/if}
           {#if head?.kept && !listing && session === null}
-            <button class="title" onclick={titleMenu} aria-haspopup="menu">
+            <button class="orden-glyph is-worded title" onclick={titleMenu} aria-haspopup="menu">
               <span>{head.title || 'Untitled'}</span>
               <Mark path={CARET} />
             </button>
@@ -314,18 +314,14 @@
   }
   .title {
     flex: 0 1 auto;
-    display: flex;
-    align-items: center;
     gap: 2px;
     min-width: 0;
     padding: 2px var(--space-2);
-    border: 0;
     border-radius: var(--radius-sm);
-    background: none;
     color: var(--text-strong);
     font-size: var(--text-row);
     text-align: start;
-    transition: background var(--dur-fast) var(--ease-out);
+    height: auto;
   }
   .title span {
     min-width: 0;

@@ -72,7 +72,7 @@
   <div class="row" bind:offsetWidth={wide}>
     {#if held}
       <button
-        class="chip"
+        class="orden-glyph is-worded chip"
         type="button"
         title={held === 'locked' ? 'Unlock' : 'Unarchive'}
         onclick={() => void unlock()}
@@ -81,12 +81,16 @@
       </button>
     {/if}
     {#if publishing.of(ids?.note).published}
-      <button class="chip" type="button" onclick={() => (open = open === 'publish' ? null : 'publish')}>
+      <button
+        class="orden-glyph is-worded chip"
+        type="button"
+        onclick={() => (open = open === 'publish' ? null : 'publish')}
+      >
         <Icon icon={Globe} />Published
       </button>
     {/if}
     <button
-      class="act"
+      class="orden-glyph is-worded act"
       data-opened={tab ? '' : undefined}
       type="button"
       aria-haspopup="dialog"
@@ -96,7 +100,7 @@
       <Icon icon={others ? SHARED_MARK : LOCK_MARK} />Share
     </button>
     <button
-      class="act icon"
+      class="orden-glyph more"
       data-opened={open === 'menu' ? '' : undefined}
       type="button"
       title="More"
@@ -150,22 +154,16 @@
   }
   .act,
   .chip {
-    display: inline-flex;
-    align-items: center;
     gap: 6px;
-    height: 28px;
     padding: 0 9px;
-    border: none;
-    border-radius: var(--radius-row);
-    background: none;
-    color: var(--muted-strong);
-    font-family: var(--font-ui);
-    font-size: var(--text-row);
     font-weight: var(--weight-row);
-    cursor: default;
-    transition:
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
+  }
+  .act {
+    font-size: var(--text-row);
+  }
+  .act,
+  .more {
+    color: var(--muted-strong);
   }
   .broken {
     display: flex;
@@ -178,18 +176,10 @@
     font-size: var(--text-row);
     pointer-events: auto;
   }
-  .chip {
-    color: var(--muted);
-    font-size: var(--text-sm);
-  }
-  .act.icon {
-    width: 28px;
-    padding: 0;
-    justify-content: center;
-  }
   @media (hover: hover) {
     .act:hover,
-    .chip:hover {
+    .chip:hover,
+    .more:hover {
       background: var(--surface-hover);
       color: var(--text-strong);
     }
@@ -198,7 +188,7 @@
     height: var(--touch-target);
     min-width: var(--touch-target);
   }
-  :global([data-touch]) .act {
+  :global([data-touch]) :is(.act, .more) {
     display: none;
   }
 </style>
