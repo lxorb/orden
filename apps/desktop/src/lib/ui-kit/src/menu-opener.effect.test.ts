@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { menu } from './menu.svelte'
-import { OPENED, OPENS_WITHIN, overlays } from './overlays'
+import { OPENED, overlays } from './overlays'
 
 const rows = [{ label: 'Rename', icon: [], run: () => undefined }]
 function button(): HTMLButtonElement {
@@ -104,9 +104,9 @@ describe('a second press on the button that opened a popup closes it (lxorb/orde
     expect([state.open, button.hasAttribute(OPENED)]).toEqual([true, false])
   })
   test('nor by a popup button pressed long before it', () => {
-    const { button, state } = opener('dialog', OPENS_WITHIN + 10)
+    const { button, state } = opener('dialog', 2000 + 10)
     press(button)
-    vi.advanceTimersByTime(OPENS_WITHIN + 20)
+    vi.advanceTimersByTime(2000 + 20)
     expect([state.open, button.hasAttribute(OPENED)]).toEqual([true, false])
   })
   test('nor once another press came between', () => {

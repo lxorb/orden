@@ -1,4 +1,5 @@
 import { DIVIDER, type MenuEntry, walkableRows } from './menu-item'
+import type { Box } from './popup-room'
 
 export const POINTING = 'data-pointing'
 interface MenuOptions {
@@ -51,13 +52,7 @@ class ContextMenu {
     this.y = under ? (this.up ? under.top : under.bottom) : event.clientY
     this.heldAt = event.buttons ? { x: event.clientX, y: event.clientY } : null
     this.open = true
-    options.until?.addEventListener(
-      'abort',
-      () => {
-        if (this.shown === shown) this.hide()
-      },
-      { once: true },
-    )
+    options.until?.addEventListener('abort', () => this.shown === shown && this.hide(), { once: true })
     return this.root
   }
   replace(items: MenuEntry[]) {
@@ -102,12 +97,6 @@ interface Point {
   x: number
   y: number
 }
-interface Box {
-  left: number
-  right: number
-  top: number
-  bottom: number
-}
 export const SUBMENU_DELAY = 150
 export const SUBMENU_AIM = 400
 const SLACK = 6
@@ -128,61 +117,41 @@ export function aimsAt(from: Point, to: Point, box: Box): boolean {
 }
 export class Submenu<K> {
   open = $state<K | null>(null)
-  #want: K | null = null
-  #timer: ReturnType<typeof setTimeout> | null = null
-  #last: Point | null = null
-  readonly #change: (key: K | null) => void
-  readonly #box: () => Box | null | undefined
-  constructor(change: (key: K | null) => void, box: () => Box | null | undefined) {
-    this.#change = change
-    this.#box = box
-  }
+  private waiting: { key: K | null; timer: ReturnType<typeof setTimeout> } | null = null
+  private last: Point | null = null
+  constructor(
+    private readonly change: (key: K | null) => void,
+    private readonly box: () => Box | null | undefined,
+  ) {}
   hover(key: K | null, at: Point) {
-    const from = this.#last
-    this.#last = at
+    const from = this.last
+    this.last = at
     if (key === this.open) {
-      this.#cancel()
+      this.stay()
       return
     }
-    const box = this.open === null ? null : this.#box()
-    if (from && box && aimsAt(from, at, box)) {
-      this.#later(key, SUBMENU_AIM)
-      return
-    }
-    if (this.#timer !== null && this.#want === key) return
-    this.#later(key, SUBMENU_DELAY)
+    const box = this.open === null ? null : this.box()
+    const aimed = !!from && !!box && aimsAt(from, at, box)
+    if (!aimed && this.waiting?.key === key) return
+    this.stay()
+    this.waiting = { key, timer: setTimeout(() => this.now(key), aimed ? SUBMENU_AIM : SUBMENU_DELAY) }
   }
   stay() {
-    this.#cancel()
+    clearTimeout(this.waiting?.timer)
+    this.waiting = null
   }
   leave() {
-    this.#cancel()
-    this.#last = null
+    this.stay()
+    this.last = null
   }
   now(key: K | null) {
-    this.#cancel()
-    this.#set(key)
-  }
-  reset() {
-    this.#cancel()
-    this.#last = null
-    this.open = null
-  }
-  #later(key: K | null, wait: number) {
-    this.#cancel()
-    this.#want = key
-    this.#timer = setTimeout(() => {
-      this.#timer = null
-      this.#set(key)
-    }, wait)
-  }
-  #cancel() {
-    if (this.#timer !== null) clearTimeout(this.#timer)
-    this.#timer = null
-  }
-  #set(key: K | null) {
+    this.stay()
     if (key === this.open) return
     this.open = key
-    this.#change(key)
+    this.change(key)
+  }
+  reset() {
+    this.leave()
+    this.open = null
   }
 }
