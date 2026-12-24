@@ -10,12 +10,10 @@ import { dropInto } from './drop'
 import { keyWritten, type Place, valuesAt } from './columns'
 import { pressButton } from './press'
 import type { BaseEdit, LiveView } from './live.svelte'
-import type { ViewSpec } from '../../tab-kinds/src/api'
 import { layoutOf } from './words'
 
 export interface Kit {
   live: LiveView
-  spec: ViewSpec
   file: string | null
   readonly home: string | null
   compact: boolean
@@ -46,7 +44,7 @@ function walkOf(live: LiveView): string[] {
   }
   return [...seen]
 }
-export function kitFor(live: LiveView, spec: ViewSpec, file: string | null, compact: boolean): Kit {
+export function kitFor(live: LiveView, file: string | null, compact: boolean): Kit {
   const writes = (row: Row) => canWriteAt(notePath(row))
   const reachable = () => {
     const at = live.writtenAt
@@ -54,7 +52,6 @@ export function kitFor(live: LiveView, spec: ViewSpec, file: string | null, comp
   }
   const kit: Kit = {
     live,
-    spec,
     file,
     get home() {
       return file ?? live.writtenAt

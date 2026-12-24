@@ -24,7 +24,7 @@ const FormLayout = (await import('./FormLayout.svelte')).default
 const { toneColour } = await import('./chips')
 const Cell = (await import('./Cell.svelte')).default
 const TODAY = '2026-10-04'
-function kitOf(base: Base, rows: readonly Row[], spec = {}) {
+function kitOf(base: Base, rows: readonly Row[]) {
   const context = contextFor({ rows, today: TODAY, now: `${TODAY}T10:00:00` })
   const value = (row: Row, property: string) => cellValue(base, property, row, context)
   const live = {
@@ -52,7 +52,7 @@ function kitOf(base: Base, rows: readonly Row[], spec = {}) {
       return typeof tone === 'string' ? toneColour(tone) : null
     },
   }
-  return kitFor(live as unknown as Parameters<typeof kitFor>[0], spec, null, false)
+  return kitFor(live as unknown as Parameters<typeof kitFor>[0], null, false)
 }
 const TASKS = [
   taskRow('Errands.md', '- [ ] Call the bank [time:: 16:00] [deadline:: 2026-10-01] ⏫', 2, {

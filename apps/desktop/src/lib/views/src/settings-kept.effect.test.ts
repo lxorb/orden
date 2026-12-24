@@ -19,7 +19,7 @@ test('a switch of a view says the same to the file as it shows on the screen', a
   await live.reload()
   const target = document.createElement('div')
   document.body.append(target)
-  const kit = kitFor(live, { builtin: 'todos' }, null, false)
+  const kit = kitFor(live, null, false)
   const shown = mount(ViewSettings, { target, props: { kit, more: () => [] } })
   try {
     for (const one of target.querySelectorAll<HTMLElement>('[aria-label="Ascending"], .settings > [role="switch"]')) {

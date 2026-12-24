@@ -39,7 +39,7 @@ export type Builder =
   | { kind: 'colour' | 'automations' }
   | { kind: 'rollup' | 'button' | 'formula'; column?: string }
   | { kind: 'options' | 'name'; column: string }
-export type Panel = Builder | 'filter' | 'sort' | 'group' | 'settings' | 'chip-filter' | 'chip-sort'
+export type Panel = Builder | 'filter' | 'sort' | 'settings' | 'chip-filter' | 'chip-sort'
 export type BaseEdit = (base: Base, at: number) => Base
 const SEARCH_QUIET = 160
 const namesOf = (base: Base | null) => (base?.views ?? []).map((one) => one.name)
