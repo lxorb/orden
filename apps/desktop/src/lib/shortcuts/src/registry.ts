@@ -24,7 +24,7 @@ import { stepSpace, toggleSpacePicker } from '../../spaces/src/api'
 import { closeWindow, invoke, isDesktop, reload } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
 import { fullscreen, type Platform, viewport } from '../../ui-kit/src/api'
-import { type Toward, type Around } from '../../panes/src/api'
+import type { Toward } from '../../panes/src/api'
 import type { UsageVia } from '@orden/sync-core'
 
 const askedAgain = new Set<() => boolean>()
@@ -172,11 +172,18 @@ const APP_ENTRIES: Shortcut[] = [
   app('file', 'app.reopen', 'Reopen closed tab', 'Mod-Shift-t', () => void workspace.reopenClosed(), {
     off: () => !workspace.closed.any,
   }),
-  app('file', 'app.close-right', 'Close tabs to the right', null, () => closeAroundActive('right'), {
-    off: () => !workspace.closesAround(workspace.activeTabId ?? '', 'right'),
-  }),
-  app('file', 'app.close-all', 'Close all tabs', null, () => closeAroundActive('all'), {
-    off: () => !workspace.closesAround(workspace.activeTabId ?? '', 'all'),
+  app(
+    'file',
+    'app.close-right',
+    'Close tabs to the right',
+    null,
+    () => void workspace.closeAround(workspace.activeTabId ?? '', 'right'),
+    {
+      off: () => !workspace.closesAround(workspace.activeTabId ?? '', 'right'),
+    },
+  ),
+  app('file', 'app.close-all', 'Close all tabs', null, () => void workspace.closeAllIn(workspace.panes.focusedId), {
+    off: () => !workspace.tabsIn(workspace.panes.focusedId).length,
   }),
   app('file', 'app.duplicate-tab', 'Duplicate tab', 'Alt-Shift-d', 'app.duplicate-tab', {
     mac: null,
@@ -510,11 +517,6 @@ function cycleTab(direction: number, mayUseOrder = false, held = false) {
 function flipTab() {
   const kind = workspace.active?.kind
   if (kind === 'terminal' || kind === 'explorer') void runCommand(`${kind}.turn`)
-}
-function closeAroundActive(which: Around) {
-  const id = workspace.activeTabId
-  if (which === 'all') void workspace.closeAllIn(workspace.panes.focusedId)
-  else if (id) void workspace.closeAround(id, which)
 }
 function moveTab(direction: number) {
   const paneId = workspace.panes.focusedId

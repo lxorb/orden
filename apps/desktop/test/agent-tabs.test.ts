@@ -53,6 +53,7 @@ const workspace = {
     at: (id: string) => (['p1', 'p2'].includes(id) ? { id } : null),
     equalise: vi.fn(),
   },
+  collapsePanes: vi.fn(),
   moveTab: vi.fn((id: string, to: string) => {
     for (const one of tabs) if (one.id === id) one.paneId = to
   }),
@@ -380,7 +381,7 @@ test('the views, the tabs and the panes are the reader’s to open, move and arr
     ['open', { view: 'settings', section: 'ai' }, settings.show, ['ai']],
     ['move', { tab: 'n1', pane: 'p2', at: 0 }, workspace.moveTab, ['n1', 'p2', 0]],
     ['move', { tab: 'c1', toward: 'left' }, workspace.moveTab, ['c1', 'p1', null]],
-    ['arrange', { layout: 'single' }, workspace.moveTab, ['n1', 'p1']],
+    ['arrange', { layout: 'single' }, workspace.collapsePanes, []],
     ['arrange', { layout: 'rows', tab: 'n1' }, workspace.split, ['column', 'n1']],
   ]
   for (const [op, args, does, how] of ops) {

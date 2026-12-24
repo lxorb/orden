@@ -191,9 +191,9 @@ export class Panes {
 }
 const keyOf = (where: Landing | null): string | null =>
   where && `${where.kind} ${where.paneId} ${where.kind === 'strip' ? (where.before ?? '') : where.zone}`
-export type Around = 'others' | 'right' | 'all'
+export type Around = 'others' | 'right'
 export function closedAround<T extends { readonly id: string }>(strip: readonly T[], id: string, which: Around): T[] {
   const at = strip.findIndex((one) => one.id === id)
   if (at < 0) return []
-  return which === 'all' ? [...strip] : which === 'right' ? strip.slice(at + 1) : strip.filter((one) => one.id !== id)
+  return which === 'right' ? strip.slice(at + 1) : strip.filter((one) => one.id !== id)
 }

@@ -48,6 +48,7 @@ vi.mock('../../workspace/src/api', () => ({
     showing: (pane: string) => (pane === 'p1' ? tabs[0] : null),
     panes: { at: (id: string) => (id === 'p1' ? { id } : null), focusedId: 'p1', frame: {} },
     moveTab: (id: string) => moved.push(id),
+    collapsePanes: () => moved.push('all'),
   },
 }))
 const { workspaceTabs } = await import('./tabs')

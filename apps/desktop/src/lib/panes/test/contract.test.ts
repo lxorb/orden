@@ -94,7 +94,7 @@ describe('the panes of a window', () => {
     const strip = ['a', 'b', 'c', 'd'].map((id) => ({ id }))
     expect(closedAround(strip, 'b', 'others').map((one) => one.id)).toEqual(['a', 'c', 'd'])
     expect(closedAround(strip, 'b', 'right').map((one) => one.id)).toEqual(['c', 'd'])
-    expect(closedAround(strip, 'x', 'all')).toEqual([])
+    expect(closedAround(strip, 'x', 'others')).toEqual([])
   })
   test('the tab shown after one closes is the last seen still open', () => {
     expect(successor(['a', 'c'], ['b', 'c', 'a'])).toBe('c')

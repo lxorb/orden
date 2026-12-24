@@ -355,12 +355,9 @@ function arrange(layout: string, tab: Tab | null): void {
     case 'even':
       workspace.panes.equalise()
       break
-    case 'single': {
-      const into = workspace.panes.focusedId
-      const shown = (one: Tab) => one.paneId !== into && workspace.panes.at(one.paneId) !== null
-      for (const one of workspace.tabs.filter(shown)) workspace.moveTab(one.id, into)
+    case 'single':
+      workspace.collapsePanes()
       break
-    }
     default:
       throw new Refused('bad_arguments', 'layout is columns, rows, even or single')
   }

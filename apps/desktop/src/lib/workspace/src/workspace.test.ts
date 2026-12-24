@@ -2233,7 +2233,7 @@ describe('what a tab s own menu does to the strip', () => {
     await opened('/space/a.md', '/space/b.md')
     workspace.deselect()
     const pane = workspace.panes.focusedId
-    expect(workspace.closesAllIn(pane)).toBe(2)
+    expect(strip()).toHaveLength(2)
     await workspace.closeAllIn(pane)
     expect(strip()).toEqual([])
   })
@@ -2241,7 +2241,6 @@ describe('what a tab s own menu does to the strip', () => {
     const id = await opened('/space/a.md', '/space/b.md', '/space/c.md')
     expect(workspace.closesAround(id('/space/c.md'), 'right')).toBe(0)
     expect(workspace.closesAround(id('/space/a.md'), 'right')).toBe(2)
-    expect(workspace.closesAround(id('/space/a.md'), 'all')).toBe(3)
   })
   test('duplicates a tab right after it, on the same document and the same place', async () => {
     const id = await opened('/space/a.md', '/space/b.md')

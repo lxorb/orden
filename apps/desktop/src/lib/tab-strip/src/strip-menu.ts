@@ -28,7 +28,7 @@ export function stripMenu(paneId: string): MenuEntry[] {
       label: 'Close all tabs',
       icon: X,
       hint: shortcuts.hint('app.close-all'),
-      disabled: workspace.closesAllIn(paneId) === 0,
+      disabled: !workspace.tabsIn(paneId).length,
       run: () => void workspace.closeAllIn(paneId),
     },
   ]
