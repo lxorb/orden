@@ -21,6 +21,7 @@ const world = vi.hoisted(() => ({
   read: [] as (() => void)[],
   reading: false,
   sent: [] as string[],
+  wrote: [] as unknown[],
   full: false,
   unread: '',
   files: new Map<string, File>(),
@@ -82,6 +83,7 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
     if (world.full) return Promise.reject(new Error('disk full'))
     world.files.set(asked.account, file)
     for (const { t, ...change } of asked.changes ?? []) {
+      world.wrote.push(t)
       const id = String(change.id)
       const chat = String(change.chat)
       if (t === 'chat') file.chats.set(id, { ...change, read_seq: change.readSeq, complete: change.complete ? 1 : 0 })
@@ -422,9 +424,23 @@ describe('words written as one account (lxorb/orden-issues#2175)', () => {
     await chats.forget()
     await signedIn('bo')
     for (const go of world.read.splice(0)) go()
-    expect(await unsending).toBeNull()
+    await unsending
     await chats.reconnected()
     expect([world.sent, [...(world.files.get('bo')?.outbox.keys() ?? [])]]).toEqual([[], []])
+  })
+  test('and taken back are on the disk before their message goes, behind what is typed since, in the chat or the thread (lxorb/orden-issues#3053)', async () => {
+    await signedIn('gus')
+    world.online = false
+    await post('said')
+    await post('replied', { parent: 'm0' })
+    chats.drafts.keep(CHAT, 'typed since')
+    world.wrote = []
+    await chats.unsend(CHAT)
+    const text = (key: string) => world.files.get('gus')?.drafts.get(key)?.text
+    expect(world.wrote.slice(0, 2)).toEqual(['draft', 'unqueue'])
+    expect(text(CHAT)).toBe('typed since\n\nsaid')
+    await chats.unsend(CHAT, 'm0')
+    expect(text(`${CHAT}/m0`)).toBe('replied')
   })
   test('sent from anywhere but the composer leave the draft that account has begun (lxorb/orden-issues#2194)', async () => {
     await signedIn('ivy')

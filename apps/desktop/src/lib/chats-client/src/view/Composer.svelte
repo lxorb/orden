@@ -311,9 +311,7 @@
     }
     if (mod && !event.shiftKey && event.key.toLowerCase() === 'z' && empty) {
       spend()
-      void page.unsend().then((back) => {
-        if (back !== null && text() === '') setText(back)
-      })
+      page.unsend(parent)
       return
     }
     if (event.key === 'Tab' && !event.shiftKey && empty && onrows) {

@@ -26,9 +26,11 @@ import {
   type ChatEntry,
   type ChatMember,
   type Draft,
+  draftKeyOf,
   editKeyOf,
   type HistoryAsk,
   type Hit,
+  joined,
   OtherAccount,
   type Scheduled,
 } from './shapes'
@@ -412,24 +414,33 @@ class Store {
   scheduled(chat: string): Promise<Scheduled[] | null> {
     return this.on.server.scheduledOf(chat)
   }
-  async unsend(chat: string): Promise<string | null> {
+  async unsend(chat: string, parent?: string): Promise<void> {
     const { me, here, account: as } = this
-    if (!here || !me) return null
-    const now = Date.now()
-    const waiting = here.engine
-      .pending(chat)
-      .filter((row) => row.event.kind === 'post' && now - row.madeAt <= UNSEND_WITHIN)
-      .at(-1)
-    if (waiting?.event.kind === 'post') {
-      const { body, message } = waiting.event
-      await here.engine.takeBack(chat, { kind: 'delete', id: newId(), target: message }, true)
-      return body
+    if (!here || !me) return
+    const { drafts, engine, cache } = here
+    const since = Date.now() - UNSEND_WITHIN
+    const back = async (words: string) => {
+      const key = draftKeyOf(chat, parent)
+      if (words) drafts.keep(key, joined(drafts.of(key), words))
+      await drafts.save()
     }
-    const last = (await here.cache.window({ chat, limit: 20 }))
-      .map((one) => one.message)
-      .filter((one) => one.author === me && !one.deleted && now - one.at <= UNSEND_WITHIN)
+    const waiting = engine
+      .pending(chat)
+      .flatMap(({ event, madeAt }) => (event.kind === 'post' && madeAt >= since ? [event] : []))
+      .filter((one) => (parent ? one.parent === parent : !one.parent || one.alsoToChat))
       .at(-1)
-    return last && (await this.write(chat, { kind: 'delete', target: last.id }, as)) ? last.body : null
+    if (waiting) {
+      await back(waiting.body)
+      await engine.takeBack(chat, { kind: 'delete', id: newId(), target: waiting.message }, true)
+      return
+    }
+    const last = (await cache.window({ chat, limit: 20, ...(parent ? { parent } : {}) }))
+      .map((one) => one.message)
+      .filter((one) => one.author === me && !one.deleted && one.at >= since)
+      .at(-1)
+    if (!last || this.here !== here) return
+    await back(last.body)
+    await this.write(chat, { kind: 'delete', target: last.id }, as)
   }
   owes(message: string): boolean {
     this.heardSends()
