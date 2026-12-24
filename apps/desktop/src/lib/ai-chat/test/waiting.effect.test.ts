@@ -174,6 +174,20 @@ test('a message on its way waits after a start until its chat holds it on disk',
   const { chat } = await start()
   await vi.waitFor(() => expect(texts(chat.queue)).toEqual(['asked just now']))
 })
+test('a message its chat holds on disk does not wait too, though its row is still there', async () => {
+  const before = await busyWith()
+  await before.quit()
+  engine.end()
+  await vi.waitFor(() => expect(before.chat.busy).toBe(false))
+  before.say('second')
+  await vi.waitFor(async () => expect(await onDisk()).toEqual(['second']))
+  await vi.waitFor(() => expect([...shelf.values()].join()).toContain('second'))
+  const { chat, quit } = await start()
+  await vi.waitFor(() => expect(chat.turns).toHaveLength(4))
+  expect([chat.queue, chat.text]).toEqual([[], ''])
+  await quit()
+  expect(await onDisk()).toEqual([])
+})
 test('messages answered while the disk takes no chat wait until their chat is written, each of them', async () => {
   const { chat, say, quit } = await busyWith()
   const full = vi.spyOn(shelf, 'set').mockImplementation(() => {

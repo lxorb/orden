@@ -53,6 +53,7 @@ import {
   sayStopped,
   storedThread,
   takeBack,
+  threadCopy,
   threadText,
   writeThread,
 } from '../chat/threads'
@@ -848,7 +849,7 @@ class Chat implements Panel {
       })
       const { front, selection, picked = null } = around
       const ended = await draftOf(text, chips, thread.mode, front, selection, spaceOfThread(thread), picked)
-        .then((draft) => this.sendDraft(thread, draft, own))
+        .then((draft) => this.sendDraft(thread, { id: send.id, ...draft }, own))
         .catch(refused)
       if (readOutside(thread.turns)) ended.outside = true
       signal?.removeEventListener('abort', stop)
@@ -936,7 +937,10 @@ class Chat implements Panel {
       await workspace.spacesKnown()
       for (const { id, chat, text, chips: held, around, once } of (await takeWaiting(workspace.windowSlot)).reverse()) {
         const chips = held.filter((one) => one.kind !== 'tab')
-        if (around && heads.some((one) => one.id === chat)) {
+        const head = heads.find((one) => one.id === chat)
+        const said = head && (await threadCopy(head.space, chat).catch(() => null))
+        if (said?.turns.some((turn) => turn.draft?.id === id)) continue
+        if (around && head) {
           const one: Queued = { id, text, chips, around, ...(once ? { once } : {}), at: 'back' }
           this.line(chat, (was) => [one, ...was])
         } else {
