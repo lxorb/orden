@@ -5,6 +5,7 @@ import http.server
 import json
 import os
 import pathlib
+import re
 import secrets
 import shutil
 import subprocess
@@ -207,8 +208,12 @@ else:
             said = dict(line.split("=", 1) for line in xdo("getwindowgeometry", "--shell", window).split() if "=" in line)
             return {key: int(value) for key, value in said.items() if value.lstrip("-").isdigit()}
         def found(self) -> bool:
+            listed = subprocess.run(["xprop", "-root", "_NET_CLIENT_LIST"], capture_output=True, text=True, check=False).stdout
+            managed = {int(one, 16) for one in re.findall(r"0x[0-9a-f]+", listed)}
             best, area = "", 0
             for one in xdo("search", "--onlyvisible", "--pid", str(self.pid), "").split():
+                if managed and int(one) not in managed:
+                    continue
                 got = self.geometry(one)
                 if got.get("WIDTH", 0) * got.get("HEIGHT", 0) > area:
                     best, area = one, got["WIDTH"] * got["HEIGHT"]
@@ -257,6 +262,7 @@ class Film:
                 at = time.time() * 1000
                 shot = screen.grab({"left": left, "top": top, "width": right - left, "height": bottom - top})
                 self.frames.append((at, Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")))
+                time.sleep(max(0.0, 1 / 60 - (time.time() - at / 1000)))
     def stop(self) -> list[tuple[float, Image.Image]]:
         self.going = False
         self.thread.join()
@@ -319,7 +325,7 @@ def flashes(smalls: list[numpy.ndarray], kept: list[int]) -> list[tuple[int, int
             if len(far) >= WIDE:
                 found.append((kept[k], length, len(far), round(max(far), 1)))
     return found
-def pops(smalls: list[numpy.ndarray], kept: list[int], times: list[float], pressed: list[float]) -> list[tuple[int, float, float]]:
+def pops(smalls: list[numpy.ndarray], kept: list[int], times: list[float], pressed: list[float], stalls: list[tuple[float, float]]) -> list[tuple[int, float, float]]:
     found = []
     for k in range(1, len(kept)):
         i, was = kept[k], kept[k - 1]
@@ -327,6 +333,8 @@ def pops(smalls: list[numpy.ndarray], kept: list[int], times: list[float], press
         stood_from = times[was] if k == 1 else times[kept[k - 1]]
         since = max((one for one in pressed if one <= times[i]), default=None)
         if since is None or moved <= FAR / 2:
+            continue
+        if any(start < times[i] and end > stood_from for start, end in stalls):
             continue
         if times[i] - stood_from >= 200 and stood_from > since:
             found.append((i, round(moved, 1), round(times[i] - since)))
@@ -358,7 +366,10 @@ def judged(name: str, frames: list[tuple[float, Image.Image]], log: dict[str, An
         share = sum(one > FAR for one in cells(smalls[kept[k - 1]], smalls[kept[k]])) / (CELLS[0] * CELLS[1])
         if share > MOST:
             wrong.append(f"[{name}] frame {kept[k]} jumps: {share:.0%} of the window changed at once")
-    for i, moved, since in pops(smalls, kept, times, [at for at, _ in pressed]):
+    stalls = [(one[0] - one[4], one[0]) for one in log.get("frames", [])[1:] if one[4] >= 200]
+    if stalls:
+        print(f"[{name}] the app drew nothing for {[round(end - start) for start, end in stalls]} ms, so a change after that is no pop", flush=True)
+    for i, moved, since in pops(smalls, kept, times, [at for at, _ in pressed], stalls):
         wrong.append(f"[{name}] frame {i} pops {moved} after the screen stood still, {since} ms after the last press")
     up = [(at, on) for at, on, *_ in log.get("frames", [])]
     outs = [(one[0], one[5] if len(one) > 5 else 0) for one in log.get("frames", [])]
