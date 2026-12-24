@@ -253,7 +253,7 @@ describe('on a canvas', () => {
       store.edit(() => emptyCanvas())
       store.editing = null
       tools.choose(tool)
-      store.readOnly = readOnly
+      store.plane.readOnly = readOnly
       flushSync()
       const hint = host.querySelector<HTMLElement>('.hint')
       expect(hint !== null && !hint.inert).toBe(writes)

@@ -366,10 +366,9 @@
     dragSnap.guides.length ? dragSnap.guides : sizeSnap.guides.length ? sizeSnap.guides : pullSnap.guides,
   )
   const modulo = (value: number, by: number): number => (by > 0 ? ((value % by) + by) % by : 0)
-  const follows = (_value: unknown) => undefined
   $effect(() => {
-    follows(tab.note.revision)
-    if (store.follow() && !store.framed && width && height) store.fit(width, height)
+    if (!store.plane.follow()) return
+    for (const view of store.plane.views) if (!view.framed && view.size) view.fit(view.size.width, view.size.height)
   })
   $effect(() => {
     const ink = tools.which === 'draw' || tools.which === 'erase' || tools.which === 'lasso'
@@ -377,7 +376,7 @@
   })
   const lockState = $derived(pageLock.state(tab.path))
   $effect(() => {
-    store.readOnly = !pageLock.editable(tab.note)
+    store.plane.readOnly = !pageLock.editable(tab.note)
   })
   $effect(() => {
     if (focused && store.editing === null && !finding) host?.focus({ preventScroll: true })
@@ -407,6 +406,7 @@
     const was = height
     width = element.offsetWidth
     height = element.offsetHeight
+    store.size = { width, height }
     if (placed && viewport.touch && was && height !== was) {
       store.camera = panned(camera, 0, -(height - was) / 2)
     }
@@ -856,7 +856,7 @@
       {/if}
 
       <CanvasHands
-        hands={store.hands}
+        hands={store.plane.hands}
         {unit}
         {palette}
         {camera}

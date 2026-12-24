@@ -44,7 +44,7 @@ function readOnlyBoard() {
     () => undefined,
   )
   const store = new CanvasStore(new Tab(note, 'pane'))
-  store.readOnly = true
+  store.plane.readOnly = true
   return store
 }
 const picture = () => new File([new Uint8Array([1])], 'a.png', { type: 'image/png' })
@@ -84,7 +84,7 @@ test('never opens a card to type in, however it is asked (lxorb/orden-issues#189
   const store = readOnlyBoard()
   store.editing = 'card'
   expect(store.editing).toBeNull()
-  store.readOnly = false
+  store.plane.readOnly = false
   store.editing = 'card'
   expect(store.editing).toBe('card')
 })

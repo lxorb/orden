@@ -1,6 +1,6 @@
 import { fileBytes, log, nameFromTitle, nameOf, samePath, spaceHolding } from '../../platform/src/api'
 import { writeBytesIfAbsent } from '../../file-writes/src/api'
-import { CanvasStore } from '../../canvas/src/api'
+import { NotePlane } from '../../canvas/src/api'
 import { paperOf } from '@orden/markdown/pages'
 import { pageSizes } from '../../pdf/src/api'
 import { type NoteDoc, type Tab, UNTITLED, isDraft } from '../../documents/src/api'
@@ -42,7 +42,7 @@ export async function keepPaper(ws: Drafts, note: NoteDoc, path: string): Promis
   try {
     const paper = paperOf(path)
     await writeBytesIfAbsent(paper, await fileBytes(from))
-    CanvasStore.change(note, ws.tabs, (plane) => paperNamed(plane, from, nameOf(paper)), true)
+    NotePlane.change(note, (plane) => paperNamed(plane, from, nameOf(paper)), true)
   } catch (error) {
     log('warn', `keep the paper of ${path}: ${from} - ${String(error)}`)
   }

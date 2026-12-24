@@ -164,12 +164,11 @@
     if (focused && !PAPER_TOOLS.has(tools.which)) tools.choose('select')
   })
   $effect(() => {
-    follows(tab.note.revision)
-    store.follow()
+    store.plane.follow()
   })
   const lockState = $derived(tab.kind === 'pdf' ? null : pageLock.state(tab.path))
   $effect(() => {
-    store.readOnly = !pageLock.editable(tab.note) || tab.kind === 'pdf'
+    store.plane.readOnly = !pageLock.editable(tab.note) || tab.kind === 'pdf'
   })
   const pointing: Pointing = new Pointing({
     store,
@@ -718,9 +717,9 @@
       <div class="pulling" style={boxStyle(rectBetween(gesture.from, gesture.to))} style:border-width="{unit}px"></div>
     {/if}
 
-    {#if store.hands.length}
+    {#if store.plane.hands.length}
       <CanvasHands
-        hands={store.hands}
+        hands={store.plane.hands}
         {unit}
         {palette}
         {camera}

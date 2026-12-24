@@ -77,7 +77,7 @@ function pagesScene(pen: Pointer): LoopScene {
       if (key !== inked) {
         inked = key
         const ink = held.canvas.ink.filter((one) => !one.id.startsWith('demo-'))
-        held.arrived({ ...held.canvas, ink: [...ink, ...strokes] })
+        held.plane.arrived({ ...held.canvas, ink: [...ink, ...strokes] })
       }
       pen.show(onPlane('.pages', held.camera, tip))
     },

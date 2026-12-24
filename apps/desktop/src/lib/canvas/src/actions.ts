@@ -94,6 +94,7 @@ import {
 } from '@orden/markdown/canvas'
 import { typedAddress } from '@orden/scan/typed'
 import { toolKey } from './glyphs'
+import { NotePlane } from './note-plane.svelte'
 import { CanvasStore } from './store.svelte'
 import { tools } from './tools.svelte'
 import type { NoteDoc } from '../../documents/src/api'
@@ -224,7 +225,11 @@ export const run = {
   crop(store: CanvasStore, card: { id: string; file: string }, drawn: HTMLImageElement, path: string) {
     return cropPicture(drawn, path, (stored, size) => {
       const file = storedFile(store, path, stored)
-      return file !== null && takes(store.note) && change(store.note, (canvas) => withCropped(canvas, card, file, size))
+      return (
+        file !== null &&
+        takes(store.note) &&
+        NotePlane.change(store.note, (canvas) => withCropped(canvas, card, file, size))
+      )
     })
   },
   dropPdf: placing(async (store, file: File, where: Where) => {
@@ -426,8 +431,6 @@ const takes = (note: NoteDoc): boolean =>
   workspace.documents.includes(note) &&
   pageLock.editable(note) &&
   (note.shared === null || workspace.tabs.some((tab) => tab.note === note))
-const change = (note: NoteDoc, how: (canvas: Canvas) => Canvas): boolean =>
-  CanvasStore.change(note, workspace.tabs, how)
 const pickOn = (note: NoteDoc, cards: readonly CanvasNode[]) => {
   if (cards.length) CanvasStore.drawing(note, workspace.tabs)?.pickAll(cards.map((card) => card.id))
 }
@@ -435,7 +438,7 @@ function later({ note }: CanvasStore, work: () => Promise<((canvas: Canvas) => C
   return workspace.whileHeld(note, async () => {
     const how = await work()
     if (!how) return false
-    if (takes(note)) return change(note, how)
+    if (takes(note)) return NotePlane.change(note, how)
     busy.failed(`${note.shown} could not be written.`)
     return false
   })

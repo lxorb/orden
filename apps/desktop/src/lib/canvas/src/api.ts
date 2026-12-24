@@ -6,6 +6,7 @@ export { freeScroll } from './free-scroll'
 export { hand } from './hand.svelte'
 export const handwriting = () => import('./handwrite')
 export { middleDrag } from './middle-drag'
+export { CANVAS, NotePlane, type PlaneKind } from './note-plane.svelte'
 export { type BarRoom, pens } from './pens.svelte'
 export { type KeptView, viewOf } from './place'
 export { Pointing } from './pointing.svelte'

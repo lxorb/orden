@@ -222,7 +222,7 @@
             name="Undo"
             icon={MARKS.undo}
             hint={undoTip}
-            disabled={!store.canUndo}
+            disabled={!store.plane.canUndo}
             onpress={() => store.undo()}
           />
           <CanvasKey
@@ -230,7 +230,7 @@
             name="Redo"
             icon={MARKS.redo}
             hint={redoTip}
-            disabled={!store.canRedo}
+            disabled={!store.plane.canRedo}
             onpress={() => store.redo()}
           />
         {/snippet}

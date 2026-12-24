@@ -1,9 +1,9 @@
 import { added, columnHeight, GUTTER, grown, lowestOf, pagesOf, pageShowing, settled } from '@orden/markdown/pages'
 import { untrack } from 'svelte'
 import { type Camera, clampScale, PAPER_CLOSEST, zoomed } from '../../camera/src/api'
-import { type Canvas, canvasRuns, type PageNode, readCanvas, takeParsed } from '@orden/markdown/canvas'
+import type { PageNode } from '@orden/markdown/canvas'
 import { type Box, strokeBox } from '../../plane/src/api'
-import { type BarRoom, type KeptView, CanvasStore, type Sighted } from '../../canvas/src/api'
+import { type BarRoom, CANVAS, type KeptView, CanvasStore, type PlaneKind, type Sighted } from '../../canvas/src/api'
 import type { Highlight, PaperAt, PdfHeading } from '../../pdf/src/api'
 import { stillness } from '../../platform/src/api'
 import { viewport } from '../../ui-kit/src/api'
@@ -18,9 +18,14 @@ const SETTLE = 420
 const SNAP_SETTLE = 200
 const SNAP_REACH = 40
 const WHEEL_SETTLE = 120
+const NOTEBOOK: PlaneKind = {
+  parse: (text) => settled(CANVAS.parse(text)),
+  runs: (canvas) => CANVAS.runs(settled(canvas)),
+  fitting: (canvas) => grown(settled(canvas), lowestOf(canvas, strokeBox)),
+}
 export class PagesStore extends CanvasStore {
   constructor(tab: Tab) {
-    super(tab)
+    super(tab, NOTEBOOK)
     if (!this.restored) return
     this.tab.zoomChosen = this.restored.chose === true
     this.tab.cameraHeight = this.restored.height ?? 0
@@ -284,13 +289,4 @@ export class PagesStore extends CanvasStore {
   }
   private gliding = 0
   private goal: number | null = null
-  protected override fitting(canvas: Canvas): Canvas {
-    return grown(settled(canvas), lowestOf(canvas, strokeBox))
-  }
-  protected override parse(text: string): Canvas {
-    return settled(takeParsed(text) ?? readCanvas(text))
-  }
-  protected override runs(canvas: Canvas): string[][] {
-    return canvasRuns(settled(canvas))
-  }
 }

@@ -92,7 +92,7 @@ function board({ canvas }: Stage) {
     if (now - handsAt < 90) return
     handsAt = now
     const time = now / 1000
-    store.handsAre(
+    store.plane.handsAre(
       TEAM.map((one, index) => ({
         id: index + 1,
         name: one.name,

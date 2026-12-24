@@ -60,13 +60,13 @@ export class Stage {
       }
     })
     $effect(() => {
-      rooms.drawing(tab.note.key, store)
+      rooms.drawing(tab.note.key, store.plane)
       return () => {
         store.gone()
-        rooms.drawing(tab.note.key, null)
+        if (!store.plane.views.length) rooms.drawing(tab.note.key, null)
       }
     })
-    $effect(() => store.shared?.hand(pointing.at, pointing.live))
+    $effect(() => store.plane.shared?.hand(pointing.at, pointing.live))
     $effect(() => holdFreeScroll())
     $effect(() => {
       const id = store.editing

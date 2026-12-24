@@ -78,7 +78,7 @@ const laid = (store: Store) => ids(store.canvas).join('')
 describe('a plane in a space somebody shared to read takes', () => {
   test('no edit at all', () => {
     const { store, note } = opened()
-    store.readOnly = true
+    store.plane.readOnly = true
     lay(store, 'a')
     expect(laid(store)).toBe('')
     expect(readCanvas(note.text).nodes).toEqual([])
@@ -89,7 +89,7 @@ describe('a plane in a space somebody shared to read takes', () => {
     lay(store, 'a')
     store.undo()
     lay(store, 'b')
-    store.readOnly = true
+    store.plane.readOnly = true
     const before = note.text
     store.undo()
     expect(laid(store)).toBe('b')
@@ -109,23 +109,23 @@ describe('a gesture that edits as it goes', () => {
     expect(laid(store)).toBe('ab')
     store.undo()
     expect(laid(store)).toBe('abcd')
-    expect(store.canUndo).toBe(true)
+    expect(store.plane.canUndo).toBe(true)
   })
   test('that a pinch took over is taken back whole, and leaves nothing to redo', () => {
     const { store } = opened()
     lay(store, 'abc')
     lay(store, 'ab', 'rub:1')
     lay(store, 'a', 'rub:1')
-    expect(store.takeBack('rub:1')).toBe(true)
+    expect(store.plane.takeBack('rub:1')).toBe(true)
     expect(laid(store)).toBe('abc')
-    expect([store.canUndo, store.canRedo]).toEqual([true, false])
+    expect([store.plane.canUndo, store.plane.canRedo]).toEqual([true, false])
   })
   test('and only that one, never one before it or what came after it', () => {
     const { store } = opened()
     lay(store, 'ab', 'rub:1')
-    expect(store.takeBack('rub:2')).toBe(false)
+    expect(store.plane.takeBack('rub:2')).toBe(false)
     lay(store, 'abc')
-    expect(store.takeBack('rub:1')).toBe(false)
+    expect(store.plane.takeBack('rub:1')).toBe(false)
     expect(laid(store)).toBe('abc')
   })
   test('ends with an undo, so what the same drag does next is a step of its own', () => {
@@ -133,7 +133,7 @@ describe('a gesture that edits as it goes', () => {
     lay(store, 'a', 'width')
     store.undo()
     lay(store, 'b', 'width')
-    expect(store.canRedo).toBe(false)
+    expect(store.plane.canRedo).toBe(false)
     store.undo()
     expect(laid(store)).toBe('')
     store.redo()
@@ -167,11 +167,11 @@ describe('the file is written', () => {
     const { store, note } = opened()
     const written = vi.spyOn(note, 'replace')
     for (let line = 0; line < 12; line++) {
-      store.holding = true
+      store.plane.holding = true
       const before = written.mock.calls.length
       vi.advanceTimersByTime(900)
       expect(written).toHaveBeenCalledTimes(before)
-      store.holding = false
+      store.plane.holding = false
       draw(store, { nodes: [...store.canvas.nodes, card(`s${line}`)] })
       vi.advanceTimersByTime(100)
     }
@@ -195,12 +195,12 @@ describe('the file is written', () => {
   })
   test('a moment after a room spoke, and not when it said what the file already says', () => {
     const { store, note } = opened()
-    store.shared = room()
-    store.arrived(store.canvas)
+    store.plane.shared = room()
+    store.plane.arrived(store.canvas)
     vi.advanceTimersByTime(1300)
     expect(note.dirty).toBe(false)
     const before = note.text
-    store.arrived({ ...store.canvas, nodes: [card('theirs', 400)], at: { theirs: 1000 } })
+    store.plane.arrived({ ...store.canvas, nodes: [card('theirs', 400)], at: { theirs: 1000 } })
     expect(laid(store)).toBe('theirs')
     expect(note.text).toBe(before)
     vi.advanceTimersByTime(1300)
@@ -208,12 +208,12 @@ describe('the file is written', () => {
   })
   test('with the icon and its colour, of which a room says nothing, and its own write is no news to write again', () => {
     const { store, note } = opened(JSON.stringify({ nodes: [], edges: [], orden: { icon: 'star', iconColor: 'red' } }))
-    store.arrived({ ...blank(), nodes: [card('a')] })
+    store.plane.arrived({ ...blank(), nodes: [card('a')] })
     expect(store.canvas).toMatchObject({ icon: 'star', iconColor: 'red' })
     vi.runOnlyPendingTimers()
     const { revision, text } = note
     expect(JSON.parse(text).orden.iconColor).toBe('red')
-    expect(store.follow()).toBe(false)
+    expect(store.plane.follow()).toBe(false)
     vi.runOnlyPendingTimers()
     expect(vi.getTimerCount()).toBe(0)
     expect([note.revision, note.text]).toEqual([revision, text])
@@ -223,16 +223,16 @@ describe('a plane that is in a room (#2173)', () => {
   test('sends what it changed to the room rather than remembering it here, and still writes the file', () => {
     const { store, note } = opened()
     const shared = room()
-    store.shared = shared
+    store.plane.shared = shared
     lay(store, 'a', 'rub:1')
     expect(shared.pushed.map(ids)).toEqual([['a']])
-    expect(store.canUndo).toBe(false)
-    store.historyIs({ undo: true, redo: false })
-    expect(store.canUndo).toBe(true)
+    expect(store.plane.canUndo).toBe(false)
+    store.plane.historyIs({ undo: true, redo: false })
+    expect(store.plane.canUndo).toBe(true)
     store.undo()
     expect(shared.undone).toBe(1)
     lay(store, 'ab', 'rub:2')
-    expect(store.takeBack('rub:2')).toBe(true)
+    expect(store.plane.takeBack('rub:2')).toBe(true)
     expect(shared.undone).toBe(2)
     store.part()
     expect(ids(readCanvas(note.text))).toEqual(['a', 'b'])
@@ -240,24 +240,24 @@ describe('a plane that is in a room (#2173)', () => {
   test('has nothing from before the room to take back once the room is gone', () => {
     const { store } = opened()
     lay(store, 'a')
-    store.shared = room()
+    store.plane.shared = room()
     lay(store, 'ab')
-    store.shared = null
-    expect(store.canUndo).toBe(false)
+    store.plane.shared = null
+    expect(store.plane.canUndo).toBe(false)
     store.undo()
     expect(laid(store)).toBe('ab')
   })
   test('has nothing to take back in a room just joined', () => {
     const { store } = opened()
-    store.shared = room()
-    store.historyIs({ undo: true, redo: true })
-    store.shared = room()
-    expect([store.canUndo, store.canRedo]).toEqual([false, false])
+    store.plane.shared = room()
+    store.plane.historyIs({ undo: true, redo: true })
+    store.plane.shared = room()
+    expect([store.plane.canUndo, store.plane.canRedo]).toEqual([false, false])
   })
   test('hands the room the steps of one drag as one step', () => {
     const { store } = opened(holding(card('a')))
     const shared = room()
-    store.shared = shared
+    store.plane.shared = shared
     for (const x of [10, 20, 30]) draw(store, { nodes: [card('a', x)] }, 'drag')
     draw(store, { nodes: [card('a', 40)] })
     expect(shared.hows).toEqual(['step', 'more', 'more', 'step'])
@@ -312,7 +312,7 @@ test('a card taken back by undo stays away when another program writes before th
   const theirs = readCanvas(note.text)
   note.replace(writeCanvas({ ...theirs, nodes: [...theirs.nodes, card('theirs')] }))
   note.letGo()
-  store.follow()
+  store.plane.follow()
   expect(laid(store)).toBe('theirs')
 })
 test('what a program that writes no times changed and deleted stands, beside what was drawn here since (#2538)', () => {
@@ -331,11 +331,11 @@ test('what a program that writes no times changed and deleted stands, beside wha
     store.canvas.nodes.map((node) => (node.id === id ? { ...card(id, node.x), text: 'typed here' } : node))
   draw(store, { nodes: typed('f') })
   note.replace(JSON.stringify({ ...file, nodes }))
-  store.follow()
+  store.plane.follow()
   expect(words()).toEqual({ ...changed, f: 'typed here', g: 'g' })
   for (const unsaid of [early, '', note.text.slice(0, 200), '{"nodes":[]}']) {
     note.replace(unsaid)
-    store.follow()
+    store.plane.follow()
     expect(words()).toEqual({ ...changed, f: 'typed here', g: 'g' })
   }
 })
@@ -349,9 +349,21 @@ test('words typed in a card, a shape and a frame stay beside what a program with
   const mine = readCanvas(note.text.replaceAll('The plan', 'The plan mine'))
   draw(store, { nodes: mine.nodes })
   note.replace(theirs)
-  store.follow()
+  store.plane.follow()
   expect(said()).toEqual(Array(3).fill('Their The plan mine'))
   expect(readCanvas(note.text).nodes).toEqual(store.canvas.nodes)
+})
+test('an older file put back while the canvas is in no pane is what it shows when it opens again', () => {
+  const { store, note, tab } = opened()
+  lay(store, 'a')
+  store.part()
+  const older = note.text
+  lay(store, 'ab')
+  store.gone()
+  note.readFromDisk(older)
+  const again = new CanvasStore(tab)
+  expect([laid(again), note.text, note.dirty]).toEqual(['a', older, false])
+  again.gone()
 })
 test('a canvas another program cleared of every card is cleared, but for what was drawn here since', () => {
   const { store, note } = opened()
@@ -360,7 +372,7 @@ test('a canvas another program cleared of every card is cleared, but for what wa
   const cleared = JSON.stringify({ ...(JSON.parse(note.text) as object), nodes: [] })
   lay(store, 'abc')
   note.replace(cleared)
-  store.follow()
+  store.plane.follow()
   expect(laid(store)).toBe('c')
 })
 describe('a version put back from the history (#533)', () => {
@@ -375,7 +387,7 @@ describe('a version put back from the history (#533)', () => {
       back: () => {
         note.replace(version)
         if (restored) note.restoredAt = note.revision
-        store.follow()
+        store.plane.follow()
       },
     }
   }
@@ -389,7 +401,7 @@ describe('a version put back from the history (#533)', () => {
   })
   test('goes to the room as what it changed', () => {
     const { store, shared, back } = put()
-    store.shared = shared
+    store.plane.shared = shared
     back()
     expect(shared.pushed.map(ids)).toEqual([['kept']])
   })
@@ -410,7 +422,7 @@ describe('a rename the plane follows (#2173)', () => {
     const { store } = opened()
     draw(store, { nodes: [linked('Old.md')] })
     draw(store, { nodes: [linked('Old.md'), card('a')] })
-    store.relinked(renamed)
+    store.plane.relinked(renamed)
     store.undo()
     expect(files(store)).toEqual(['New.md'])
     store.undo()
@@ -421,8 +433,8 @@ describe('a rename the plane follows (#2173)', () => {
   test('goes to a room aside, where undo does not reach it', () => {
     const { store } = opened(holding(linked('Old.md')))
     const shared = room()
-    store.shared = shared
-    store.relinked(renamed)
+    store.plane.shared = shared
+    store.plane.relinked(renamed)
     expect(shared.hows).toEqual(['aside'])
   })
 })
@@ -433,13 +445,13 @@ describe('an edit another window made meanwhile (#1847)', () => {
     store.part()
     const theirs = readCanvas(note.text)
     note.replace(writeCanvas(stamped(theirs, { ...theirs, nodes: change(theirs.nodes) }, Date.now() + 60_000)))
-    store.follow()
+    store.plane.follow()
     return store
   }
   const where = (store: Store) => Object.fromEntries(store.canvas.nodes.map((node) => [node.id, node.y]))
   test('stays when undo takes this window’s own edit back, and comes again with a redo', () => {
     const store = edited((nodes) => nodes.map((node) => (node.id === 'b' ? { ...node, y: 500 } : node)))
-    expect(store.canUndo).toBe(true)
+    expect(store.plane.canUndo).toBe(true)
     store.undo()
     expect(where(store)).toEqual({ a: 0, b: 500 })
     store.redo()
@@ -631,7 +643,7 @@ describe('a plane with something on it this app does not read', () => {
     for (const x of [25, 50]) {
       const nodes = written.nodes.map((one) => (one.id === 'x' ? { ...one, x } : one))
       note.replace(`${JSON.stringify({ ...written, nodes }, null, '\t')}\n`)
-      store.follow()
+      store.plane.follow()
     }
     expect(store.canvas.extras?.nodes.get('x')?.x).toBe(50)
     expect(ids(store.canvas).sort()).toEqual(['a', 'b', 'c'])
@@ -724,7 +736,7 @@ describe('a text written on a plane', () => {
     for (const now of keys) store.write('t', now)
     store.editing = null
     expect(words()).toEqual(left)
-    expect(store.canUndo).toBe(undone !== null)
+    expect(store.plane.canUndo).toBe(undone !== null)
     store.undo()
     expect(words()).toEqual([])
     expect(store.canvas.nodes).toHaveLength(1)

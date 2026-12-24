@@ -343,7 +343,7 @@ describe('a canvas or a notebook showing a file that moves', () => {
       nodes: canvas.nodes.map((one) => (one.id === id ? { ...one, x: 40 } : one)),
     }))
   const write = async (store?: InstanceType<typeof CanvasStore>) => {
-    store?.follow()
+    store?.plane.follow()
     store?.part()
     await settled(workspace.writeNow())
   }

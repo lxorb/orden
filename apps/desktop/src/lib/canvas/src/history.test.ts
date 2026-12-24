@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { type Canvas, readCanvas } from '@orden/markdown/canvas'
-import { CanvasHistory, KEPT } from './history'
+import { carried, KEPT, NO_WAYS, recorded, walked } from './history'
 
 const step = (id: string): Canvas => ({
   nodes: [{ id, type: 'text', x: 0, y: 0, width: 1, height: 1, text: '' }],
@@ -9,61 +9,46 @@ const step = (id: string): Canvas => ({
   at: {},
   gone: {},
 })
-const at = (canvas: Canvas | null) => canvas?.nodes[0]?.id
+const at = (canvas: Canvas | undefined) => canvas?.nodes[0]?.id
 describe('the canvas undo stack', () => {
   test('walks back and forth over the steps made, and forgets what was undone once something else is done', () => {
-    const history = new CanvasHistory()
+    let ways = NO_WAYS
     let made = [step('0')]
     let now = 0
     let seed = 7
     for (let turn = 0; turn < 400; turn++) {
-      expect([history.canUndo, history.canRedo]).toEqual([now > 0, now < made.length - 1])
+      expect([ways.undo.length > 0, ways.redo.length]).toEqual([now > 0, made.length - 1 - now])
       const canvas = made[now] ?? step('none')
       seed = (seed * 16807) % 2147483647
-      const way = seed % 11
-      if (way < 4) {
-        history.record(canvas)
+      const roll = seed % 11
+      if (roll < 4) {
+        ways = recorded(ways, canvas)
         made = [...made.slice(0, now + 1), step(`${turn + 1}`)]
         now += 1
       } else {
-        const to = way < 8 ? now - 1 : now + 1
-        const walked = way < 8 ? history.undo(canvas) : history.redo(canvas)
-        expect(at(walked)).toBe(at(made[to] ?? null))
-        if (walked) now = to
+        const way = roll < 8 ? 'undo' : 'redo'
+        const to = way === 'undo' ? now - 1 : now + 1
+        const [next] = ways[way]
+        expect(at(next)).toBe(at(made[to]))
+        if (!next) continue
+        ways = walked(ways, way, canvas)
+        now = to
       }
     }
   })
   test('keeps a bounded number of steps and drops the oldest', () => {
-    const history = new CanvasHistory()
-    for (let index = 0; index < KEPT + 10; index++) history.record(step(`${index}`))
-    let canvas = step('now')
-    let count = 0
-    for (;;) {
-      const before = history.undo(canvas)
-      if (!before) break
-      canvas = before
-      count++
-    }
-    expect(count).toBe(KEPT)
-    expect(at(canvas)).toBe('10')
+    let ways = NO_WAYS
+    for (let index = 0; index < KEPT + 10; index++) ways = recorded(ways, step(`${index}`))
+    expect(ways.undo).toHaveLength(KEPT)
+    expect(at(ways.undo.at(-1))).toBe('10')
   })
   test('carries what arrived into every step, also what only another app reads', () => {
     const file = (ids: string[], look: string) =>
       readCanvas(JSON.stringify({ nodes: ids.map((id) => ({ ...step(id).nodes[0], look })), edges: [] }))
-    const history = new CanvasHistory()
-    history.record(file(['a', 'gone'], 'old'))
+    const ways = recorded(NO_WAYS, file(['a', 'gone'], 'old'))
     const [ours, theirs] = [file(['a', 'gone', 'mine'], 'old'), file(['a', 'mine', 'new'], 'square')]
-    history.carry(ours, theirs)
-    const back = history.undo(theirs)
+    const [back] = carried(ways, ours, theirs).undo
     expect(back?.nodes.map((node) => node.id)).toEqual(['a', 'new'])
     expect(back?.extras?.fields.get('a')).toEqual({ look: 'square' })
-  })
-  test('forgets everything when the canvas is replaced under it', () => {
-    const history = new CanvasHistory()
-    history.record(step('one'))
-    history.undo(step('two'))
-    history.clear()
-    expect(history.canUndo).toBe(false)
-    expect(history.canRedo).toBe(false)
   })
 })

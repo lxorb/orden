@@ -32,14 +32,13 @@ test('a framed canvas stays turned the way it was turned (#351)', () => {
   )
   const store = new CanvasStore(new Tab(note, 'pane'))
   store.camera = { x: 0, y: 0, scale: 1, turn: 0.7 }
-  store.canvas = {
-    ...store.canvas,
+  store.edit((canvas) => ({
+    ...canvas,
     nodes: [{ id: 'a', type: 'text', x: 0, y: 0, width: 400, height: 100, text: 'a' }],
-  }
+  }))
   store.fit(800, 600)
   expect(store.camera.turn).toBe(0.7)
   const upright = new CanvasStore(new Tab(note, 'pane'))
-  upright.canvas = store.canvas
   upright.fit(800, 600)
   expect(store.camera.scale).toBeLessThanOrEqual(upright.camera.scale)
 })

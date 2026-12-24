@@ -178,7 +178,7 @@ export class Pointing {
       },
     })
     this.machine = next.machine
-    store.holding = this.gesture !== null
+    store.plane.holding = this.gesture !== null
     if (input.kind === 'up') this.idleTaps = next.effects.every((one) => IDLE.has(one.do)) ? this.idleTaps + 1 : 0
     for (const effect of next.effects) {
       this.#apply(effect.do === 'pull' && aim ? { ...effect, to: aim } : effect, sketch, event)

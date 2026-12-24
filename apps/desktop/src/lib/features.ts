@@ -65,12 +65,12 @@ serveLinks({
   files: async () => (await import('./reading/src/api')).drawFile,
   bases: async () => (await (await import('./views/src/api')).baseMounting()).mountBase,
   plane: async (note) => {
-    const [{ CanvasStore }, { workspace }] = await Promise.all([
+    const [{ NotePlane }, { workspace }] = await Promise.all([
       import('./canvas/src/api'),
       import('./workspace/src/api'),
     ])
     const doc = workspace.documents.find((one) => one === note)
-    return doc ? CanvasStore.drawing(doc, workspace.tabs) : null
+    return doc ? NotePlane.shown(doc) : null
   },
   search: searched,
 })

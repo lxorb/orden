@@ -66,7 +66,7 @@ describe('a page added', () => {
         return { id, tool: 'pen' as const, color: '#000000', size: 2, points: [point, { ...point, t: 8 }] }
       })
       note.replace(writeCanvas(stamped(theirs, { ...theirs, ink }, Date.now() + 1000)))
-      store.follow()
+      store.plane.follow()
       store.undo()
       const under = store.canvas.ink.map((one) => pageAt(store.pages, one.points[0]!)?.id)
       return { pages: store.pages.length, under, last, made }
@@ -83,7 +83,7 @@ describe('a page added', () => {
     store.part()
     const theirs = readCanvas(note.text)
     note.replace(writeCanvas(stamped(theirs, reshaped(theirs, made, { pattern: 'grid' }), Date.now() + 1000)))
-    store.follow()
+    store.plane.follow()
     store.undo()
     expect(store.pages.length).toBe(1)
   })
@@ -97,7 +97,7 @@ describe('a page added', () => {
   })
   test('and is refused outright in a space somebody shared to read', () => {
     const { store } = opened()
-    store.readOnly = true
+    store.plane.readOnly = true
     expect(store.addPage()).toBe(0)
     expect(store.pages.length).toBe(1)
   })
@@ -113,7 +113,7 @@ describe('where the next sheet would go', () => {
   })
   test('is nothing at all in a note nobody may write in', () => {
     const { store } = opened()
-    store.readOnly = true
+    store.plane.readOnly = true
     expect(store.slot).toBeNull()
   })
 })
@@ -133,7 +133,7 @@ describe('the view held to the column', () => {
   })
   test('and stops at the paper in a note nobody may write in', () => {
     const { store } = ofPages(3)
-    store.readOnly = true
+    store.plane.readOnly = true
     store.camera = store.held({ ...store.camera, y: 10_000 })
     expect(belowPaper(store)).toBeLessThan(GUTTER)
   })
