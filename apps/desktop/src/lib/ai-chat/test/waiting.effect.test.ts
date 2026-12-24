@@ -238,6 +238,28 @@ test('words a page left before the disk had them are back, also when the next pa
   await vi.waitFor(() => expect(texts(last.chat.queue)).toEqual(['second']))
   expect(last.chat.text).toBe('half a thou\n\nand more')
 })
+test('words taken away or sent while the page is left do not come back from the write it cut off (lxorb/orden-issues#2767)', async () => {
+  const { chat, quit } = await busyWith('second', 'third')
+  chat.text = 'and more'
+  await quit()
+  const { settleUp, written } = await import('../../parting/src/api')
+  const cut = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+    throw new Error('the page is gone')
+  })
+  onTestFinished(() => cut.mockRestore())
+  chat.unqueue(chat.queue[0]!.id)
+  chat.submit(nothing)
+  settleUp()
+  const left = Object.entries(localStorage)
+  await written()
+  expect(cut).toHaveBeenCalled()
+  cut.mockRestore()
+  for (const [key, value] of left) localStorage.setItem(key, value)
+  expect((await onDisk()).sort()).toEqual(['and more', 'second', 'third'])
+  const next = await start()
+  await vi.waitFor(() => expect(texts(next.chat.queue)).toEqual(['third', 'and more']))
+  expect(next.chat.text).toBe('')
+})
 test('the first message of a chat that never reached the disk comes back to the field', async () => {
   engine.begins = false
   const before = await start()
