@@ -38,6 +38,11 @@ function canParse(url: string | URL, base?: string | URL): boolean {
     return false
   }
 }
+function transferToFixedLength(this: ArrayBuffer, length: number = this.byteLength): ArrayBuffer {
+  const made = new ArrayBuffer(length)
+  new Uint8Array(made).set(new Uint8Array(this, 0, Math.min(length, this.byteLength)))
+  return made
+}
 function supply(owner: unknown, name: PropertyKey, value: unknown): void {
   if (typeof owner !== 'object' && typeof owner !== 'function') return
   if (owner === null || typeof Reflect.get(owner, name) === 'function') return
@@ -46,9 +51,12 @@ function supply(owner: unknown, name: PropertyKey, value: unknown): void {
 export function lay(scope: object = globalThis): void {
   const stream: unknown = Reflect.get(scope, 'ReadableStream')
   const shape: unknown = typeof stream === 'function' ? Reflect.get(stream, 'prototype') : null
+  const buffer: unknown = Reflect.get(scope, 'ArrayBuffer')
+  const bytes: unknown = typeof buffer === 'function' ? Reflect.get(buffer, 'prototype') : null
   supply(Reflect.get(scope, 'Promise'), 'withResolvers', withResolvers)
   supply(Reflect.get(scope, 'URL'), 'canParse', canParse)
   supply(shape, Symbol.asyncIterator, values)
   supply(shape, 'values', values)
+  supply(bytes, 'transferToFixedLength', transferToFixedLength)
 }
 lay()

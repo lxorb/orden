@@ -28,7 +28,13 @@ function engineWithout() {
     }
     href = 'x'
   }
-  return { ReadableStream: Stream, Promise: Waiting, URL: Address }
+  class Bytes extends ArrayBuffer {}
+  Object.defineProperty(Bytes.prototype, 'transferToFixedLength', {
+    value: undefined,
+    configurable: true,
+    writable: true,
+  })
+  return { ReadableStream: Stream, Promise: Waiting, URL: Address, ArrayBuffer: Bytes }
 }
 interface Resolvable {
   withResolvers(): { promise: Promise<string>; resolve: (value: string) => void; reject: (reason: unknown) => void }
@@ -53,6 +59,15 @@ describe('an engine Orden supports that never learnt a built-in Orden or its lib
     expect(address.canParse('https://orden.so')).toBe(true)
     expect(address.canParse('no address')).toBe(false)
     expect(address.canParse('page', 'https://orden.so')).toBe(true)
+  })
+  test('has ArrayBuffer.transferToFixedLength, as pdf.js hands a font to the page with before Chrome 114 and Safari 17.4', () => {
+    const scope = engineWithout()
+    lay(scope)
+    const held = new scope.ArrayBuffer(4) as ArrayBuffer & { transferToFixedLength(length?: number): ArrayBuffer }
+    new Uint8Array(held).set([1, 2, 3, 4])
+    expect([...new Uint8Array(held.transferToFixedLength(2))]).toEqual([1, 2])
+    expect([...new Uint8Array(held.transferToFixedLength(5))]).toEqual([1, 2, 3, 4, 0])
+    expect([...new Uint8Array(held.transferToFixedLength())]).toEqual([1, 2, 3, 4])
   })
   test('reads a stream with for await, as pdf.js reads a page’s text before Safari 26', async () => {
     const scope = engineWithout()
@@ -83,9 +98,10 @@ describe('an engine Orden supports that never learnt a built-in Orden or its lib
       [scope.URL, 'canParse'],
       [scope.ReadableStream.prototype, Symbol.asyncIterator],
       [scope.ReadableStream.prototype, 'values'],
+      [scope.ArrayBuffer.prototype, 'transferToFixedLength'],
     ]
     for (const [owner, name] of held) Object.defineProperty(owner, name, { value: own })
     lay(scope)
-    expect(held.map(([owner, name]) => Reflect.get(owner, name) as unknown)).toEqual([own, own, own, own])
+    expect(held.map(([owner, name]) => Reflect.get(owner, name) as unknown)).toEqual([own, own, own, own, own])
   })
 })
