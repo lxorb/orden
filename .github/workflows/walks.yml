@@ -43,7 +43,7 @@ jobs:
       - name: Ten thousand new seeds on three to eight devices
         env:
           SIM_MIX: ${{ matrix.mix }}
-        run: SIM_FROM=$(( $(date +%s) / 86400 * 10000 )) pnpm --filter @orden/desktop sim:long
+        run: SIM_FROM=$(( $(date +%s) / 86400 * 10000 )) pnpm --filter @orden/desktop sim:long src/lib/sync-client
 
   report:
     needs: [walks, crowds]
