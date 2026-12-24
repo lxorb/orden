@@ -50,13 +50,8 @@ function opened({ accept, multiple = false, camera = false, folder = false }: As
     input.multiple = multiple
     if (camera) input.capture = 'environment'
     input.webkitdirectory = folder
-    input.style.position = 'fixed'
-    input.style.left = '-1000px'
-    input.style.opacity = '0'
-    let answered = false
+    Object.assign(input.style, { position: 'fixed', left: '-1000px', opacity: '0' })
     const answer = (files: File[]) => {
-      if (answered) return
-      answered = true
       input.remove()
       settle(files)
     }

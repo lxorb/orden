@@ -33,29 +33,17 @@ async function walk(entry: FileSystemEntry, found: PickedFile[], depth = 0) {
   }
 }
 function asFile(entry: FileSystemFileEntry): Promise<File | null> {
-  return new Promise((resolve) => {
-    entry.file(resolve, () => resolve(null))
-  })
+  return new Promise((resolve) => entry.file(resolve, () => resolve(null)))
 }
-function children(entry: FileSystemDirectoryEntry): Promise<FileSystemEntry[]> {
-  return new Promise((resolve) => {
-    const reader = entry.createReader()
-    const all: FileSystemEntry[] = []
-    const more = () => {
-      reader.readEntries(
-        (batch) => {
-          if (!batch.length) {
-            resolve(all)
-            return
-          }
-          all.push(...batch)
-          more()
-        },
-        () => resolve(all),
-      )
-    }
-    more()
-  })
+async function children(entry: FileSystemDirectoryEntry): Promise<FileSystemEntry[]> {
+  const reader = entry.createReader()
+  const all: FileSystemEntry[] = []
+  for (let more = true; more;) {
+    const batch = await new Promise<FileSystemEntry[]>((resolve) => reader.readEntries(resolve, () => resolve([])))
+    all.push(...batch)
+    more = batch.length > 0
+  }
+  return all
 }
 function named(file: File, path: string): PickedFile {
   return {

@@ -8,27 +8,34 @@
     chosen,
     onchoose,
     onpoint,
-    pair,
-    own = false,
+    own,
   }: {
     options: SwatchOption[]
     label: string
     chosen: string
     onchoose: (value: string) => void
     onpoint?: ((value: string | null) => void) | undefined
-    pair?: PairField | undefined
-    own?: boolean
+    own?: true | PairField | undefined
   } = $props()
   const START = '#7c5cff'
   let picking = $state<number | null>(null)
-  const hex = $derived(/^#[0-9a-f]{6}$/i.test(chosen) ? chosen : null)
-  const ownChosen = $derived(own && hex !== null && !options.some((one) => one.value === hex))
+  const wheels = $derived.by(() => {
+    if (!own) return []
+    if (own !== true) return own.get().map((colour) => ({ colour, on: own.own() }))
+    const hex = /^#[0-9a-f]{6}$/i.test(chosen)
+    const offered = options.find((one) => one.value === chosen)
+    return [{ colour: hex ? chosen : (offered?.colour ?? START), on: hex && !offered }]
+  })
   function pick(which: number, colour: string, kept: boolean) {
-    if (!pair) return
-    const [first, second] = pair.get()
+    if (own === true) {
+      if (kept) onchoose(colour)
+      return
+    }
+    if (!own) return
+    const [first, second] = own.get()
     const next: [string, string] = which === 0 ? [colour, second] : [first, colour]
-    if (kept) pair.set(...next)
-    else pair.preview(...next)
+    if (kept) own.set(...next)
+    else own.preview(...next)
   }
 </script>
 
@@ -47,53 +54,29 @@
     ></button>
   {/each}
 
-  {#if own}
+  {#each wheels as { colour, on }, which (which)}
     <button
       type="button"
       class="swatch picked"
-      class:active={ownChosen}
-      class:wheel={!ownChosen}
-      class:open={picking === 0}
+      class:active={on}
+      class:wheel={!on}
+      class:open={picking === which}
       title="Another colour"
       aria-label="Another colour"
-      aria-expanded={picking === 0}
-      style:--swatch={ownChosen ? chosen : undefined}
-      onclick={() => (picking = picking === 0 ? null : 0)}
+      aria-expanded={picking === which}
+      style:--swatch={on ? colour : undefined}
+      onclick={() => (picking = picking === which ? null : which)}
     ></button>
-    {#if picking === 0}
-      <div class="own">
-        <ColourPicker
-          colour={hex ?? options.find((one) => one.value === chosen)?.colour ?? START}
-          onchange={(hex: string) => onchoose(hex)}
-        />
-      </div>
-    {/if}
-  {:else if pair}
-    {@const own = pair.own()}
-    {#each pair.get() as colour, which (which)}
-      <button
-        type="button"
-        class="swatch picked"
-        class:active={own}
-        class:wheel={!own}
-        class:open={picking === which}
-        title="Another colour"
-        aria-label="Another colour"
-        aria-expanded={picking === which}
-        style:--swatch={own ? colour : undefined}
-        onclick={() => (picking = picking === which ? null : which)}
-      ></button>
-    {/each}
-    {#if picking !== null}
-      {@const which = picking}
-      <div class="own">
-        <ColourPicker
-          colour={pair.get()[which] ?? START}
-          oninput={(hex: string) => pick(which, hex, false)}
-          onchange={(hex: string) => pick(which, hex, true)}
-        />
-      </div>
-    {/if}
+  {/each}
+  {#if picking !== null && wheels[picking]}
+    {@const which = picking}
+    <div class="own">
+      <ColourPicker
+        colour={wheels[which]?.colour ?? START}
+        oninput={(hex: string) => pick(which, hex, false)}
+        onchange={(hex: string) => pick(which, hex, true)}
+      />
+    </div>
   {/if}
 </div>
 
@@ -120,7 +103,6 @@
     border-radius: 50%;
     background: var(--swatch);
     box-shadow: var(--ring-soft);
-    cursor: default;
     transition: transform var(--dur-fast) var(--ease-out);
   }
   @media (hover: hover) {
@@ -147,9 +129,6 @@
     box-shadow:
       var(--ring-soft),
       0 0 0 2px var(--surface);
-  }
-  .picked {
-    overflow: visible;
   }
   .wheel {
     --swatch: conic-gradient(#bfddfb, #c4ece0, #efe3c6, #fbdcc4, #f1c4d6, #ddd0f7, #bfddfb);

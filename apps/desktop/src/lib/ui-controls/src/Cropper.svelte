@@ -43,8 +43,10 @@
     ArrowDown: { x: 0, y: 1 },
   }
   const shown = $derived(face ? box : { left: 0, top: 0, width: size.width, height: size.height })
-  const across = (length: number) => `${(length / shown.width) * 100}%`
-  const downward = (length: number) => `${(length / shown.height) * 100}%`
+  const put = ({ left, top, width, height }: CropBox) => {
+    const [across, down] = [100 / shown.width, 100 / shown.height]
+    return `left: ${(left - shown.left) * across}%; top: ${(top - shown.top) * down}%; width: ${width * across}%; height: ${height * down}%`
+  }
   let pane: HTMLElement
   let cursor = $state('')
   let down: (Point & { id: number })[] = []
@@ -137,22 +139,8 @@
   onkeydown={stepped}
 >
   <div class="window" bind:this={pane}>
-    <div
-      class="picture"
-      style:left={across(-shown.left)}
-      style:top={downward(-shown.top)}
-      style:width={across(size.width)}
-      style:height={downward(size.height)}
-    >
-      {@render children()}
-    </div>
-    <div
-      class="frame"
-      style:left={across(box.left - shown.left)}
-      style:top={downward(box.top - shown.top)}
-      style:width={across(box.width)}
-      style:height={downward(box.height)}
-    >
+    <div class="picture" style={put({ left: 0, top: 0, ...size })}>{@render children()}</div>
+    <div class="frame" style={put(box)}>
       {#if !face}
         <span class="corner"></span>
         <span class="corner right"></span>
@@ -166,7 +154,6 @@
 <style>
   .field {
     flex: none;
-    box-sizing: border-box;
     width: min(100%, min(44dvh, 26rem) * var(--aspect) + 2 * var(--space-3));
     padding: var(--space-3);
     outline: none;

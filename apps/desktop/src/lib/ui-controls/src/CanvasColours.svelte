@@ -6,54 +6,40 @@
   const {
     colour,
     recent = [],
-    none = true,
     bare,
     wheel = true,
     oncolour,
   }: {
     colour: string | null
     recent?: readonly string[]
-    none?: boolean
     bare?: { css: string; title: string }
     wheel?: boolean
     oncolour: (colour: string | null) => void
   } = $props()
   let picking = $state(false)
-  const DOTS = PRESET_COLOURS.map((one) => ({ colour: one, css: `var(--canvas-${one})` }))
   function choose(next: string | null) {
     tick()
     oncolour(next)
   }
 </script>
 
+{#snippet dot(value: string | null, name: string, css: string | undefined)}
+  <button
+    type="button"
+    class="dot"
+    class:bare={!css}
+    class:on={colour === value}
+    title={name}
+    aria-label={name}
+    aria-pressed={colour === value}
+    style:--dot={css}
+    onclick={() => choose(value)}
+  ></button>
+{/snippet}
+
 <div class="colours">
-  {#each DOTS as dot (dot.colour)}
-    <button
-      type="button"
-      class="dot"
-      class:on={colour === dot.colour}
-      title="Colour {dot.colour}"
-      aria-label="Colour {dot.colour}"
-      aria-pressed={colour === dot.colour}
-      style:--dot={dot.css}
-      onclick={() => choose(dot.colour)}
-    ></button>
-  {/each}
-
-  {#if none}
-    <button
-      type="button"
-      class="dot"
-      class:bare={!bare}
-      class:on={colour === null}
-      title={bare?.title ?? 'No colour'}
-      aria-label={bare?.title ?? 'No colour'}
-      aria-pressed={colour === null}
-      style:--dot={bare?.css}
-      onclick={() => choose(null)}
-    ></button>
-  {/if}
-
+  {#each PRESET_COLOURS as one (one)}{@render dot(one, `Colour ${one}`, `var(--canvas-${one})`)}{/each}
+  {@render dot(null, bare?.title ?? 'No colour', bare?.css)}
   {#if wheel}
     <button
       type="button"
@@ -68,19 +54,7 @@
       }}
     ></button>
   {/if}
-
-  {#each recent as one (one)}
-    <button
-      type="button"
-      class="dot"
-      class:on={colour === one}
-      title="The colour you used before"
-      aria-label="The colour you used before"
-      aria-pressed={colour === one}
-      style:--dot={one}
-      onclick={() => choose(one)}
-    ></button>
-  {/each}
+  {#each recent as one (one)}{@render dot(one, 'The colour you used before', one)}{/each}
 
   {#if wheel && picking}
     <div class="own">
@@ -96,6 +70,7 @@
     gap: 2px;
   }
   .dot {
+    --ring: var(--ring-dot);
     display: grid;
     place-items: center;
     width: 100%;
@@ -103,16 +78,14 @@
     padding: 0;
     border: none;
     background: none;
-    cursor: default;
   }
   .dot::after {
     content: '';
-    display: block;
     width: min(26px, 100%);
     aspect-ratio: 1;
     border-radius: 50%;
     background: var(--dot);
-    box-shadow: var(--ring-dot);
+    box-shadow: var(--ring);
     transition:
       scale var(--dur-fast) var(--ease-spring),
       box-shadow var(--dur-fast) var(--ease-out);
@@ -125,19 +98,15 @@
   }
   .dot.on::after {
     box-shadow:
-      var(--ring-dot),
+      var(--ring),
       0 0 0 2px var(--surface),
       0 0 0 4px var(--accent);
+  }
+  .bare {
+    --ring: var(--ring-none);
   }
   .bare::after {
     background: none;
-    box-shadow: var(--ring-none);
-  }
-  .bare.on::after {
-    box-shadow:
-      var(--ring-none),
-      0 0 0 2px var(--surface),
-      0 0 0 4px var(--accent);
   }
   .wheel::after {
     background: conic-gradient(

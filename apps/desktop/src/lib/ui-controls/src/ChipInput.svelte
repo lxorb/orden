@@ -22,9 +22,7 @@
     chips,
     signs = [],
     offers = () => [],
-    class: look = '',
     onkeydown,
-    oninput,
     ...rest
   }: Omit<HTMLInputAttributes, 'value' | 'class' | 'onkeydown' | 'oninput'> & {
     value?: string | undefined
@@ -33,9 +31,7 @@
     chips: readonly Marked[]
     signs?: readonly string[] | undefined
     offers?: ((token: Token) => readonly Offer[]) | undefined
-    class?: string | undefined
     onkeydown?: ((event: KeyboardEvent) => void) | undefined
-    oninput?: ((event: Event) => void) | undefined
   } = $props()
   /* eslint-enable prefer-const */
   const listed = $props.id()
@@ -99,54 +95,34 @@
     }
     return false
   }
-  function unchip(chip: Spot) {
-    kept = [...kept, { from: chip.from, to: chip.to }]
-  }
+  const unchip = ({ from, to }: Spot) => (kept = [...kept, { from, to }])
   function chipKey(event: KeyboardEvent): boolean {
     if (event.key !== 'Backspace' || event.altKey || event.ctrlKey || event.metaKey) return false
-    const field = input
-    if (!field || field.selectionStart !== field.selectionEnd) return false
-    const chip = chipEndingAt(chips, field.selectionStart ?? -1)
+    if (!input || input.selectionStart !== input.selectionEnd) return false
+    const chip = chipEndingAt(chips, input.selectionStart ?? -1)
     if (!chip) return false
     event.preventDefault()
     unchip(chip)
     return true
   }
   function keyed(event: KeyboardEvent) {
-    if (offerKey(event) || chipKey(event)) return
-    onkeydown?.(event)
-  }
-  function typed(event: Event) {
-    follow()
-    oninput?.(event)
+    if (!offerKey(event) && !chipKey(event)) onkeydown?.(event)
   }
   function pressed(event: PointerEvent) {
     if (!mirror) return
-    for (const chip of mirror.querySelectorAll<HTMLElement>('[data-chip]')) {
-      const box = chip.getBoundingClientRect()
-      if (
-        event.clientX >= box.left &&
-        event.clientX <= box.right &&
-        event.clientY >= box.top &&
-        event.clientY <= box.bottom
-      ) {
-        const from = Number(chip.dataset.from)
-        unchip({ from, to: from + chip.textContent.length })
-        return
-      }
-    }
+    const { clientX: x, clientY: y } = event
+    const chip = [...mirror.querySelectorAll<HTMLElement>('[data-chip]')].find((one) => {
+      const box = one.getBoundingClientRect()
+      return x >= box.left && x <= box.right && y >= box.top && y <= box.bottom
+    })
+    if (!chip) return
+    const from = Number(chip.dataset.from)
+    unchip({ from, to: from + chip.textContent.length })
   }
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div
-  class="chip-input {look}"
-  onpointerdown={pressed}
-  onkeyup={follow}
-  onclick={follow}
-  onfocusin={follow}
-  onselect={follow}
->
+<div class="chip-input" onpointerdown={pressed} onkeyup={follow} onclick={follow} onfocusin={follow} onselect={follow}>
   <div class="well">
     <div class="letters" bind:this={mirror} aria-hidden="true">
       <span class="line"
@@ -169,7 +145,7 @@
       aria-autocomplete="list"
       aria-expanded={offered.length > 0}
       onkeydown={keyed}
-      oninput={typed}
+      oninput={follow}
       onscroll={follow}
     />
   </div>
@@ -204,7 +180,6 @@
   }
   .letters,
   .field {
-    box-sizing: border-box;
     width: 100%;
     padding: var(--chip-input-pad, var(--space-1));
     border: none;

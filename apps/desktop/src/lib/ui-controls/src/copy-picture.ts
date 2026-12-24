@@ -19,10 +19,7 @@ async function drawn(blob: Blob): Promise<Blob> {
     canvas.height = image.naturalHeight
     canvas.getContext('2d')?.drawImage(image, 0, 0)
     return await new Promise((resolve, reject) => {
-      canvas.toBlob((png) => {
-        if (png) resolve(png)
-        else reject(new Error('the picture could not be drawn'))
-      }, 'image/png')
+      canvas.toBlob((png) => (png ? resolve(png) : reject(new Error('the picture could not be drawn'))), 'image/png')
     })
   } finally {
     URL.revokeObjectURL(url)

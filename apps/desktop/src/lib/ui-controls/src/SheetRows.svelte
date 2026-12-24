@@ -1,5 +1,6 @@
 <script lang="ts">
   import { DIVIDER, type MenuEntry, type MenuItem } from '../../ui-kit/src/api'
+  import Glyph from './Glyph.svelte'
 
   const { items, onpick }: { items: readonly MenuEntry[]; onpick: (item: MenuItem) => void } = $props()
 </script>
@@ -19,11 +20,7 @@
         onclick={() => onpick(item)}
       >
         {#if item.icon?.length}
-          <svg class="mark orden-stroked" viewBox="0 0 24 24" aria-hidden="true" style:color={item.tint}>
-            {#each item.icon as [tag, attrs], index (index)}
-              <svelte:element this={tag} {...attrs} />
-            {/each}
-          </svg>
+          <span class="mark" style:color={item.tint}><Glyph node={item.icon} /></span>
         {/if}
         {#if item.dot}<span class="dot" style:background={item.dot} aria-hidden="true"></span>{/if}
         <span class="label"
@@ -49,12 +46,11 @@
     text-align: start;
   }
   .mark {
+    --mark: var(--icon-md);
     flex: none;
-    width: var(--icon-md);
-    height: var(--icon-md);
+    display: flex;
     margin-inline-end: var(--space-3);
     color: var(--muted);
-    stroke-width: 1.75;
   }
   .row:global(.is-danger) .mark {
     color: inherit;
@@ -66,7 +62,6 @@
     color: var(--muted);
     fill: none;
     stroke: currentColor;
-    stroke-width: 1.5;
   }
   .dot {
     flex: none;

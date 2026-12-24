@@ -8,7 +8,7 @@
 </script>
 
 <button class="fold" aria-expanded={open} onclick={onpress}>
-  <svg class:open viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" /></svg>
+  <svg class="orden-stroked" class:open viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" /></svg>
   {label}
 </button>
 {#if open}
@@ -28,7 +28,6 @@
     font-family: var(--font-ui);
     font-size: var(--text-sm);
     font-weight: var(--weight-strong);
-    cursor: default;
     transition: color var(--dur-fast) var(--ease-out);
   }
   @media (hover: hover) {
@@ -44,11 +43,7 @@
     flex: none;
     width: 14px;
     height: 14px;
-    fill: none;
     stroke: var(--muted);
-    stroke-width: 1.5;
-    stroke-linecap: round;
-    stroke-linejoin: round;
     transition: transform var(--dur-fast) var(--ease-out);
   }
   svg.open {

@@ -5,7 +5,7 @@ export interface Hsv {
   saturation: number
   value: number
 }
-const clamp = (value: number, least = 0, most = 1) => Math.min(most, Math.max(least, value))
+export const within = (value: number, least = 0, most = 1) => Math.min(most, Math.max(least, value))
 export function hsvOf(colour: string): Hsv | null {
   const rgb = rgbOf(colour)
   if (!rgb) return null
@@ -22,8 +22,8 @@ export function hsvOf(colour: string): Hsv | null {
 }
 export function hexOfHsv({ hue, saturation, value }: Hsv): string {
   const h = (((hue % 360) + 360) % 360) / 60
-  const s = clamp(saturation)
-  const v = clamp(value)
+  const s = within(saturation)
+  const v = within(value)
   const channel = (n: number) => {
     const k = (n + h) % 6
     return v - v * s * Math.max(0, Math.min(k, 4 - k, 1))
@@ -35,4 +35,3 @@ export function typedHex(text: string): string | null {
   if (!/^([0-9a-f]{3}|[0-9a-f]{6})$/.test(bare)) return null
   return `#${bare.length === 3 ? bare.replace(/./g, '$&$&') : bare}`
 }
-export const within = clamp

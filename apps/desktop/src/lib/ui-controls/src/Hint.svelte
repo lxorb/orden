@@ -3,6 +3,7 @@
   import { cubicOut } from 'svelte/easing'
   import { hang, layerHolds } from '../../ui-kit/src/api'
   import { dur, fly } from '../../platform/src/api'
+  import Glyph from './Glyph.svelte'
   import { marked } from './marked'
 
   const { text, snug = false }: { text: string; snug?: boolean } = $props()
@@ -28,32 +29,17 @@
     }}
     onpointerdown={() => (pressing = true)}
     onpointercancel={() => (pressing = false)}
-    onpointerenter={(event) => {
-      if (event.pointerType === 'mouse') open = true
-    }}
-    onpointerleave={(event) => {
-      if (event.pointerType === 'mouse') open = false
-    }}
-    onfocus={() => {
-      if (!pressing) open = true
-    }}
-    onblur={() => {
-      pressing = false
-      open = false
-    }}
+    onpointerenter={({ pointerType }) => (open ||= pointerType === 'mouse')}
+    onpointerleave={({ pointerType }) => (open &&= pointerType !== 'mouse')}
+    onfocus={() => (open ||= !pressing)}
+    onblur={() => (pressing = open = false)}
     onkeydown={(event) => {
-      if (event.key === 'Escape' && open) {
-        event.stopPropagation()
-        open = false
-      }
-      if (event.key === 'Enter' || event.key === ' ') event.stopPropagation()
+      const shuts = event.key === 'Escape' && open
+      if (shuts) open = false
+      if (shuts || event.key === 'Enter' || event.key === ' ') event.stopPropagation()
     }}
   >
-    <svg viewBox="0 0 24 24" aria-hidden="true">
-      {#each Info as [tag, attrs], index (index)}
-        <svelte:element this={tag} {...attrs} />
-      {/each}
-    </svg>
+    <Glyph node={Info} />
   </button>
 
   {#if open}
@@ -76,6 +62,7 @@
     --mark-reach: calc((var(--touch-target) - var(--touch-icon)) / 2);
   }
   button {
+    --mark: var(--icon-sm);
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -84,7 +71,6 @@
     border-radius: 50%;
     background: none;
     color: var(--muted);
-    cursor: default;
     transition: color var(--dur-fast) var(--ease-out);
   }
   button:hover {
@@ -93,29 +79,17 @@
   button:focus-visible {
     outline-offset: 1px;
   }
-  svg {
-    width: var(--icon-sm);
-    height: var(--icon-sm);
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.9;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
   .sentence {
     position: fixed;
     z-index: var(--z-bubble);
   }
   :global([data-touch]) button {
+    --mark: var(--touch-mark);
     border-radius: var(--radius-sm);
   }
   :global([data-touch]) button.snug {
     align-items: flex-end;
     padding-block-end: calc((var(--touch-icon) - var(--touch-mark)) / 2);
     inset-block-start: calc(50% - var(--mark-size) / 2 - 2 * var(--mark-reach));
-  }
-  :global([data-touch]) svg {
-    width: var(--touch-mark);
-    height: var(--touch-mark);
   }
 </style>

@@ -26,8 +26,7 @@
 </script>
 
 {#if open}
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="orden-scrim scrim" transition:fade={{ duration: LAYER.fade }} onclick={onclose}></div>
+  <div class="orden-scrim scrim" aria-hidden="true" transition:fade={{ duration: LAYER.fade }} onclick={onclose}></div>
 
   <div
     class="orden-screen sheet"
@@ -120,13 +119,6 @@
   }
   .sheet :global(.card h3) {
     padding: var(--space-2) 0 var(--space-1);
-  }
-  .sheet :global(.line) {
-    width: auto;
-    height: 1px;
-    margin: var(--space-1) calc(-1 * var(--space-2));
-    border: none;
-    background: var(--line);
   }
   .sheet :global(.stack) {
     display: flex;
