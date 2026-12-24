@@ -98,6 +98,9 @@ test('a locked note is locked before its file is back, and leaves no lock where 
       expect(new Protection().locked(DIARY)).toBe(true)
       return Promise.resolve(landed)
     })
+  await expect(protection.returning('trash-1', ROOT, DIARY, () => Promise.reject(new Error('in use')))).rejects.toThrow(
+    'in use',
+  )
   await restoring(null)
   expect(protection.ways(ROOT)).toEqual({})
   await restoring(OLD)
