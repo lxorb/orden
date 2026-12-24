@@ -58,6 +58,8 @@ export const buildBody = (source: string, options: HtmlOptions = {}): string =>
     footnotes: true,
     toc: true,
     cover: true,
+    blockAnchors: true,
+    resolveLink: ({ target }, from) => (target === '' && !from ? { href: '' } : null),
     ...(options.fence ? { code: options.fence } : {}),
     ...(options.embed ? { resolveEmbed: options.embed } : {}),
     ...(options.pictures ? { resolvePicture: options.pictures } : {}),
