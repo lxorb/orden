@@ -82,9 +82,6 @@ pub fn paper_of(pages: &Path) -> PathBuf {
     pages.with_file_name(name)
 }
 pub fn held_paper(pdf: &Path) -> bool {
-    if !is_pdf(pdf) {
-        return false;
-    }
     paper_holder(pdf).is_some_and(|holder| {
         let paper = paper_of(&holder);
         paper == pdf || same_entry(&paper, pdf)
@@ -201,11 +198,14 @@ pub fn drop_held(file: &Path) {
 pub fn cannot(verb: &str, path: &Path, error: &impl Display) -> String {
     format!("could not {verb} {}: {error}", path.display())
 }
+pub fn if_there<T>(got: std::io::Result<T>) -> std::io::Result<Option<T>> {
+    match got {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        got => got.map(Some),
+    }
+}
 pub fn unless_missing(gone: std::io::Result<()>) -> std::io::Result<()> {
-    gone.or_else(|error| match error.kind() {
-        std::io::ErrorKind::NotFound => Ok(()),
-        _ => Err(error),
-    })
+    if_there(gone).map(|_| ())
 }
 pub fn made(dir: &Path) -> Result<(), String> {
     let new: Vec<_> = dir.ancestors().take_while(|one| !one.exists()).collect();
@@ -215,12 +215,17 @@ pub fn made(dir: &Path) -> Result<(), String> {
 }
 pub fn made_private(dir: PathBuf) -> Result<PathBuf, String> {
     made(&dir)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        let _ = fs::set_permissions(&dir, fs::Permissions::from_mode(0o700));
-    }
+    let _ = with_mode(&dir, 0o700);
     Ok(dir)
+}
+#[cfg(unix)]
+pub fn with_mode(path: &Path, mode: u32) -> std::io::Result<()> {
+    use std::os::unix::fs::PermissionsExt as _;
+    fs::set_permissions(path, fs::Permissions::from_mode(mode))
+}
+#[cfg(not(unix))]
+pub fn with_mode(_: &Path, _: u32) -> std::io::Result<()> {
+    Ok(())
 }
 pub const SPACES_DIR: &str = "ORDEN_SPACES_DIR";
 pub fn folder_named(said: Option<&OsStr>) -> Option<PathBuf> {
@@ -305,21 +310,17 @@ pub fn spaces_root(app: &AppHandle) -> Result<PathBuf, String> {
     made(&dir)?;
     Ok(dir)
 }
+fn found(what: &str, dir: tauri::Result<PathBuf>) -> Result<PathBuf, String> {
+    dir.map_err(|error| format!("could not find the {what} folder: {error}"))
+}
 pub fn data_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_local_data_dir()
-        .map_err(|error| format!("could not find the app's data folder: {error}"))
+    found("app's data", app.path().app_local_data_dir())
 }
 pub fn config_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_config_dir()
-        .map_err(|error| format!("could not find the settings folder: {error}"))
+    found("settings", app.path().app_config_dir())
 }
 pub fn log_dir(app: &AppHandle) -> Result<PathBuf, String> {
-    let dir = app
-        .path()
-        .app_log_dir()
-        .map_err(|error| format!("could not find the log folder: {error}"))?;
+    let dir = found("log", app.path().app_log_dir())?;
     made(&dir)?;
     Ok(dir)
 }
@@ -361,11 +362,19 @@ fn lies_as(naming: Naming, root: &Path, path: &Path) -> Place {
         Place::In
     }
 }
-pub fn same_path(one: &Path, other: &Path) -> bool {
-    match (lies(one, other), lies(other, one)) {
-        (Place::In, Place::In) => true,
-        (Place::Out | Place::Unsure, _) | (_, Place::Out | Place::Unsure) => false,
+pub fn slashed(relative: &Path) -> String {
+    let parts: Vec<_> =
+        relative.components().map(|part| part.as_os_str().to_string_lossy()).collect();
+    parts.join("/")
+}
+pub fn lies_in(root: &Path, path: &Path) -> bool {
+    match lies(root, path) {
+        Place::In => true,
+        Place::Out | Place::Unsure => false,
     }
+}
+pub fn same_path(one: &Path, other: &Path) -> bool {
+    lies_in(one, other) && lies_in(other, one)
 }
 pub fn below<'a>(root: &Path, path: &'a Path) -> Option<&'a Path> {
     let root = folded(root);
@@ -650,10 +659,7 @@ pub fn below_spaces(app: &AppHandle, path: &str) -> Result<PathBuf, String> {
 }
 fn judged_below(root: &Path, path: &str) -> Result<PathBuf, String> {
     let target = judged(root, path)?;
-    let holds = [root, &root.join(ORDEN_DIR)].into_iter().any(|one| match lies(&target, one) {
-        Place::In => true,
-        Place::Out | Place::Unsure => false,
-    });
+    let holds = [root, &root.join(ORDEN_DIR)].into_iter().any(|one| lies_in(&target, one));
     if holds || judged_space(root, path).is_ok() {
         return Err(format!("{path} is not in a space"));
     }
@@ -717,15 +723,10 @@ fn judged_beyond(
     beyond: impl FnOnce(&Path) -> bool,
 ) -> Result<PathBuf, String> {
     let target = folded(Path::new(path));
-    match lies(root, &target) {
-        Place::In => judged(root, path),
-        Place::Out | Place::Unsure => {
-            if beyond(&target) {
-                Ok(target)
-            } else {
-                judged(root, path)
-            }
-        }
+    if !lies_in(root, &target) && beyond(&target) {
+        Ok(target)
+    } else {
+        judged(root, path)
     }
 }
 pub const CUSTOM_CSS_FILE: &str = "custom.css";
@@ -754,10 +755,7 @@ impl Picked {
         self.0.held().insert(reach);
     }
     fn reach(&self, target: &Path) -> bool {
-        self.0.held().iter().any(|one| match lies(one, target) {
-            Place::In => true,
-            Place::Out | Place::Unsure => false,
-        })
+        self.0.held().iter().any(|one| lies_in(one, target))
     }
 }
 #[cfg(desktop)]
@@ -860,6 +858,23 @@ fn opened(path: &Path, pour: bool) -> std::io::Result<fs::File> {
 pub const MOST_PICTURE: u64 = 24 * 1024 * 1024;
 pub fn at_most(target: &Path, limit: u64) -> Result<Option<Vec<u8>>, String> {
     Ok(at_most_stamped(target, limit)?.map(|(bytes, _)| bytes))
+}
+pub fn same_bytes(one: &Path, other: &Path) -> std::io::Result<bool> {
+    let (mut one, mut other) = (fs::File::open(one)?, fs::File::open(other)?);
+    let next = |file: &mut fs::File| -> std::io::Result<Vec<u8>> {
+        let mut piece = Vec::new();
+        file.take(1 << 16).read_to_end(&mut piece)?;
+        Ok(piece)
+    };
+    loop {
+        let piece = next(&mut one)?;
+        if piece != next(&mut other)? {
+            return Ok(false);
+        }
+        if piece.is_empty() {
+            return Ok(true);
+        }
+    }
 }
 pub fn at_most_stamped(
     target: &Path,
@@ -1175,13 +1190,13 @@ pub fn link_to(target: &Path, link: &Path) {
     assert!(made.status.success(), "{made:?}");
 }
 pub fn own_folders(app: &AppHandle) -> Vec<PathBuf> {
+    let paths = app.path();
     [
-        config_dir(app).ok(),
-        app.path().app_config_dir().ok(),
-        app.path().app_data_dir().ok(),
-        app.path().app_local_data_dir().ok(),
-        app.path().app_cache_dir().ok(),
-        app.path().app_log_dir().ok(),
+        paths.app_config_dir(),
+        paths.app_data_dir(),
+        paths.app_local_data_dir(),
+        paths.app_cache_dir(),
+        paths.app_log_dir(),
     ]
     .into_iter()
     .flatten()
