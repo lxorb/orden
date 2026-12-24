@@ -15,7 +15,7 @@ import { besideOf, webInvoke } from '../web/commands'
 import { TAKEN } from '../web/store'
 import { arrivingFrom, below, whole } from './bytes'
 import type { Arriving, Coming } from './folder'
-import { mountOf, mounts } from './roots'
+import { type At, mountOf, mounts } from './roots'
 
 type Drop = () => Promise<boolean>
 interface Side {
@@ -26,8 +26,8 @@ interface Side {
   empty(rest: string): Promise<unknown>
   bring(coming: readonly Coming[]): Promise<void>
 }
-function keptSide({ mount: { folder, web }, inside }: NonNullable<ReturnType<typeof mountOf>>): Side {
-  const at = (rest: string) => `${web}/${inside}${rest}`
+function keptSide({ mount: { folder }, inside, web }: At): Side {
+  const at = (rest: string) => `${web}${rest}`
   return {
     at,
     holds: (rest) => folder.holds(`${inside}${rest}`),

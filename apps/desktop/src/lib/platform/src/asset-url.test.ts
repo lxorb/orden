@@ -1,5 +1,5 @@
 import { afterEach, expect, test, vi } from 'vitest'
-import { assetType } from './asset-route'
+import { assetType } from './api'
 
 type Tauri = typeof import('./tauri')
 const underHttp = (path: string) => `http://asset.localhost/${encodeURIComponent(path)}`

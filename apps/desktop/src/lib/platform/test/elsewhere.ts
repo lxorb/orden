@@ -142,7 +142,6 @@ export const ELSEWHERE: readonly string[] = [
   'log_dir',
   'look_note',
   'make_default_browser',
-  'mcp_config',
   'mcp_import',
   'mcp_import_scan',
   'mcp_program',
