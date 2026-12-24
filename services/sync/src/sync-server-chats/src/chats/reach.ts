@@ -1,5 +1,13 @@
 import type { Role, Who } from '@orden/chats'
-import { type Env, heldUnder, SIGNED_IN_ME, stillSignedIn, under, type Whoever } from '../../../sync-server/src/api'
+import {
+  type Env,
+  guestIsIn,
+  heldUnder,
+  SIGNED_IN_ME,
+  stillSignedIn,
+  under,
+  type Whoever,
+} from '../../../sync-server/src/api'
 
 export interface Reached {
   chat: string
@@ -91,8 +99,8 @@ people as (
   union all
   select g.guest_id, 1, case g.role when 'write' then 2 else 1 end
     from c join guest_members g on g.space_id = c.space_id
-                               and g.item <> '' and ${under('g.space_id', 'g.item', 'c.file_id')}
-                               and g.joined_at is not null
+                               and (g.item = '' or ${under('g.space_id', 'g.item', 'c.file_id')})
+                               and ${guestIsIn('g')}
 )`
 const PEOPLE = `${peopleIn('ch.id = ?1 and ch.ended_at is null and sp.deleted = 0 and sp.chats = 1')}
 select id, guest, max(rank) as rank from people group by id, guest`

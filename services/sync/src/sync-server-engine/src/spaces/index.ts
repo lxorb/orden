@@ -4,6 +4,7 @@ import {
   among,
   type App,
   type Env,
+  guestIsIn,
   laterOf,
   now,
   pokeSpace,
@@ -54,18 +55,24 @@ const REACHABLE = `select sp.*,
  where sp.deleted = ?3 and (sp.user_id = ?1 or m.role is not null)
  order by case when sp.user_id = ?1 then 0 else 1 end, sp.position, sp.created_at
  limit ?4`
+const GUEST_REACHABLE = `select sp.*, g.role as role
+  from spaces sp
+  join guest_members g on g.space_id = sp.id and g.guest_id = ?1 and g.item = '' and ${guestIsIn('g')}
+ where sp.deleted = ?2
+ order by sp.position, sp.created_at
+ limit ?3`
 async function reachable(env: Env, who: Whoever, deleted: 0 | 1) {
-  if (who.kind === 'guest') return []
-  const { results } = await env.DB.prepare(REACHABLE)
-    .bind(who.user.id, who.user.email, deleted, MOST_IN_ORDER)
-    .all<Space & { role: Role; admin?: number }>()
-  return results
+  const asked =
+    who.kind === 'guest'
+      ? env.DB.prepare(GUEST_REACHABLE).bind(who.guest.id, deleted, MOST_IN_ORDER)
+      : env.DB.prepare(REACHABLE).bind(who.user.id, who.user.email, deleted, MOST_IN_ORDER)
+  return (await asked.all<Space & { role: Role; admin?: number }>()).results
 }
 async function lockedFor(env: Env, who: Whoever): Promise<string[]> {
   if (who.kind === 'user') return []
   const { results } = await env.DB.prepare(
     `select g.space_id as id from guest_members g join spaces sp on sp.id = g.space_id and sp.deleted = 0
-      where g.guest_id = ? and g.item = '' and g.joined_at is not null limit ?`,
+      where g.guest_id = ? and g.item = '' and g.joined_at is not null and not ${guestIsIn('g')} limit ?`,
   )
     .bind(who.guest.id, MOST_IN_ORDER)
     .all<{ id: string }>()

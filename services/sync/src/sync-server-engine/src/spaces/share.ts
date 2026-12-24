@@ -6,6 +6,7 @@ import {
   forgetEmptyGuest,
   forgetMailed,
   folderOf,
+  guestIsIn,
   inFolderOf,
   inviteMessage,
   isEmail,
@@ -106,6 +107,7 @@ interface Person extends Face {
   created_at: number
   admin?: number
   joined_at?: number | null
+  is_in?: number
   seen_at?: number | null
   seen_city?: string | null
   seen_country?: string | null
@@ -121,7 +123,7 @@ const accounts = (seats: Seats) =>
 const PEOPLE: Record<Seats, string> = {
   space_members: accounts('space_members'),
   space_requests: accounts('space_requests'),
-  guest_members: `select m.*, g.email, g.id as guest, g.name, null as user_id, null as avatar
+  guest_members: `select m.*, ${guestIsIn('m')} as is_in, g.email, g.id as guest, g.name, null as user_id, null as avatar
     from guest_members m join guests g on g.id = m.guest_id and m.declined_at is null`,
 }
 async function peopleOf(env: Env, seats: Seats, spaceId: string, item: string): Promise<Person[]> {
@@ -168,11 +170,11 @@ async function subnotesOf(env: Env, spaceId: string, item: string): Promise<numb
     .first<{ many: number }>()
   return row?.many ?? 0
 }
-function presentMembers(space: Reached, item: string, members: readonly Person[], guests: readonly Person[]) {
+function presentMembers(space: Reached, members: readonly Person[], guests: readonly Person[]) {
   return [...members, ...guests.filter((one) => one.joined_at !== null)].map((one) => ({
     ...presentPerson(one),
     ...(one.guest ? {} : { admin: one.admin === 1 }),
-    pending: one.guest ? !item : one.joined_at === null,
+    pending: one.guest ? !one.is_in : one.joined_at === null,
     ...(space.manages && {
       since: one.joined_at,
       lastSeen: one.seen_at,
@@ -202,7 +204,7 @@ async function inheritedOf(env: Env, space: Reached, item: string) {
       ])
       return {
         via,
-        members: presentMembers(space, via.id, members, guests),
+        members: presentMembers(space, members, guests),
         link: link && { role: link.role, mode: link.mode },
       }
     }),
@@ -231,7 +233,7 @@ async function sheet(context: Shared) {
       ...faceOf(owner ?? { user_id: space.user_id, avatar: null }),
     },
     item: path === null ? null : { id: item, path },
-    members: presentMembers(space, item, members, guests),
+    members: presentMembers(space, members, guests),
     requests: [...requests, ...waiting].map((one) => ({ ...presentPerson(one), at: one.created_at })),
     link: link && { url: joinUrl(env, link.token), role: link.role, mode: link.mode },
     seats: used === null ? null : { used, most: MOST_IN_A_SPACE },
