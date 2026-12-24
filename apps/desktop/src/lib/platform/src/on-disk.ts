@@ -19,6 +19,7 @@ export async function takenOnDisk(path: string): Promise<boolean> {
   return stands === 'there'
 }
 export const VAULT_MARK = '.vault.json'
+export const VAULT_FILES = [VAULT_MARK, '.obsidian/app.json', '.obsidian/core-plugins.json', '.obsidian/workspace.json']
 type Args = Record<string, unknown>
 type Call = <T>(command: string, args?: Args) => Promise<T>
 export const readDisk = <C extends keyof Findable>(

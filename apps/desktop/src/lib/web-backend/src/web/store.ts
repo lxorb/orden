@@ -2,7 +2,8 @@ import {
   assetType,
   fromBase64,
   isCanvas,
-  isMarkdown,
+  isMarkdownPath,
+  isNative,
   isNumber,
   isPages,
   isRecord,
@@ -11,6 +12,7 @@ import {
   parent,
   parsed,
   spaceOf,
+  utf8Of,
 } from '../../../platform/src/api'
 import { PDF_SIDECAR } from '@orden/markdown/links'
 import { type PlaneMarks, planeMarks } from '@orden/scan/canvas'
@@ -170,20 +172,18 @@ function isRowChange(value: unknown): value is RowChange {
   const { written, gone } = value
   return Array.isArray(written) && written.every(isString) && Array.isArray(gone) && gone.every(isString)
 }
-export function watchRows(heard: (change: RowChange) => void): void {
+export function watchRows(heard: (change: RowChange) => unknown): void {
   const listening = bus()
   if (!listening) return
   listening.onmessage = (event: MessageEvent<unknown>) => {
     if (isRowChange(event.data)) heard(event.data)
   }
 }
-const ASSET_CHANNEL = 'orden:assets'
 const onPage =
-  !native() &&
+  !isNative &&
   typeof document !== 'undefined' &&
   typeof MutationObserver === 'function' &&
   typeof URL.createObjectURL === 'function'
-const assetBus = onPage && typeof BroadcastChannel === 'function' ? new BroadcastChannel(ASSET_CHANNEL) : null
 async function bytesAt(path: string): Promise<Uint8Array | null> {
   const row = await run<AssetRow | undefined>('assets', 'readonly', (s) => s.get(path))
   try {
@@ -193,20 +193,16 @@ async function bytesAt(path: string): Promise<Uint8Array | null> {
   }
 }
 async function shown({ written, gone }: RowChange): Promise<void> {
-  for (const path of gone) await assetGone(path)
-  for (const path of written) await assetWritten(path, () => bytesAt(path))
+  for (const path of gone) if (!readsAsText(path)) await assetGone(path)
+  for (const path of written) if (!readsAsText(path)) await assetWritten(path, () => bytesAt(path))
 }
 if (onPage) {
   showAssets(bytesAt)
-  if (assetBus) {
-    assetBus.onmessage = (event: MessageEvent<unknown>) => {
-      if (isRowChange(event.data)) void shown(event.data)
-    }
-  }
+  watchRows(shown)
 }
 export function readsAsText(path: string): boolean {
   return (
-    isMarkdown(path) ||
+    isMarkdownPath(path) ||
     isCanvas(path) ||
     isPages(path) ||
     path.endsWith(PDF_SIDECAR) ||
@@ -215,10 +211,9 @@ export function readsAsText(path: string): boolean {
 }
 const MARK = '\uFEFF'
 export const unmarked = (words: string): string => (words.startsWith(MARK) ? words.slice(1) : words)
-const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
-export function wordsOf(base64: string): string | null {
+function wordsOf(base64: string): string | null {
   try {
-    return strict.decode(fromBase64(base64))
+    return utf8Of(fromBase64(base64))
   } catch {
     return null
   }
@@ -268,7 +263,10 @@ export const TRASH = '/.trash'
 const BIN = 'trash'
 const KINDS = ['files', 'assets'] as const
 type Kind = (typeof KINDS)[number]
-const kindOf = (row: Row): Kind => ('content' in row ? 'files' : 'assets')
+const rowAs = (path: string, held: Held, created: number, modified: number): Row =>
+  'content' in held
+    ? { path, content: held.content, created, modified }
+    : { path, type: assetType(path), data: held.data, modified }
 interface Times {
   modified?: number
   created?: number
@@ -294,7 +292,7 @@ function rehomed(all: readonly Trashed[], from: string, to: string): Trashed[] {
   )
 }
 class Change {
-  private readonly told = { files: new Map<string, boolean>(), assets: new Map<string, boolean>() }
+  private readonly told = new Map<string, boolean>()
   readonly at = Date.now()
   ended: string | null = null
   private constructor(private readonly transaction: IDBTransaction) {}
@@ -307,28 +305,27 @@ class Change {
       return done
     })
     await scans
-      .forget([...(made?.told.files.keys() ?? [])])
+      .forget([...(made?.told.keys() ?? [])])
       .catch((error: unknown) => log('warn', `store: what was read of changed notes stays: ${String(error)}`))
     await made?.tell().catch((error: unknown) => log('warn', `store: a change landed untold: ${String(error)}`))
     return answer
   }
+  private news(): RowChange {
+    const paths = (is: boolean) => [...this.told].filter(([, written]) => written === is).map(([path]) => path)
+    return { written: paths(true), gone: paths(false) }
+  }
   private async keepSpaces() {
-    const gone = KINDS.flatMap((kind) => [...this.told[kind]].flatMap(([path, written]) => (written ? [] : [path])))
+    const { gone } = this.news()
     for (const space of new Set(gone.filter((path) => parent(path) !== '/').map(spaceOf))) {
       if (space === this.ended || space === TRASH || (await this.stat(`${space}/${KEEP}`))) continue
       this.keep(space)
     }
   }
   private async tell() {
-    const [files, assets] = KINDS.map((kind): RowChange => {
-      const every = [...this.told[kind]]
-      const paths = (is: boolean) => every.filter(([, written]) => written === is).map(([path]) => path)
-      return { written: paths(true), gone: paths(false) }
-    })
-    if (files && this.told.files.size) bus()?.postMessage(files)
-    if (!onPage || !assets || !this.told.assets.size) return
-    await shown(assets)
-    assetBus?.postMessage(assets)
+    if (!this.told.size) return
+    const change = this.news()
+    if (onPage) await shown(change)
+    bus()?.postMessage(change)
   }
   private store(name: Kind | 'stats' | 'meta'): IDBObjectStore {
     return this.transaction.objectStore(name)
@@ -343,15 +340,14 @@ class Change {
     return (await asked(this.store('stats').get(path))) as StatRow | undefined
   }
   private put(row: Row, stat: StatRow = statOf(row)) {
-    this.store(kindOf(row)).put(row)
+    this.store('content' in row ? 'files' : 'assets').put(row)
     this.store('stats').put({ ...stat, turn: crypto.randomUUID() })
-    this.told[kindOf(row)].set(row.path, true)
+    this.told.set(row.path, true)
   }
   async place(path: string, next: Held, was?: Held, made = this.at) {
     const held = 'content' in next ? { content: shaped(was, next.content) } : asKept(path, next)
     await this.drop([path])
-    if ('content' in held) this.put({ path, content: held.content, created: made, modified: this.at })
-    else this.put({ path, type: assetType(path), data: held.data, modified: this.at })
+    this.put(rowAs(path, held, made, this.at))
   }
   keep(folder: string) {
     this.put({ path: `${folder}/${KEEP}`, content: '', created: this.at, modified: this.at })
@@ -364,7 +360,7 @@ class Change {
         any = true
         this.store(kind).delete(path)
         this.store('stats').delete(path)
-        this.told[kind].set(path, false)
+        this.told.set(path, false)
       }
     }
     return any
@@ -382,13 +378,9 @@ class Change {
       if (!copying) await this.drop([from])
       if (!row) continue
       const path = to(from)
-      const held = asKept(path, row)
       const modified = times.modified ?? row.modified
       const created = times.created ?? ('content' in row ? row.created : (stat?.created ?? modified))
-      const into =
-        'content' in held
-          ? { path, content: held.content, created, modified }
-          : { path, type: assetType(path), data: held.data, modified }
+      const into = rowAs(path, asKept(path, row), created, modified)
       this.put(into, { ...statOf(into), created })
     }
   }
@@ -558,9 +550,6 @@ const OWN: Rows = {
     },
   },
 }
-function native(): boolean {
-  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window
-}
 const mounts = new Map<string, Rows>()
 export function mountRows(root: string, rows: Rows): () => void {
   mounts.set(root, rows)
@@ -570,10 +559,10 @@ export function mountRows(root: string, rows: Rows): () => void {
 }
 export function rowsAt(path: string): Rows {
   for (const [root, rows] of mounts) if (path === root || path.startsWith(`${root}/`)) return rows
-  if (native()) throw new Error(`${path} is in no space kept here`)
+  if (isNative) throw new Error(`${path} is in no space kept here`)
   return OWN
 }
-export const everyRows = (): Rows[] => [...(native() ? [] : [OWN]), ...mounts.values()]
+export const everyRows = (): Rows[] => [...(isNative ? [] : [OWN]), ...mounts.values()]
 export const meta = {
   get: (key: string) => run<string | undefined>('meta', 'readonly', (s) => s.get(key)),
   put: (key: string, value: string) => run<IDBValidKey>('meta', 'readwrite', (s) => s.put(value, key)),

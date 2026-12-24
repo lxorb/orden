@@ -19,6 +19,14 @@ export function toBase64(bytes: Uint8Array): string {
   }
   return btoa(binary)
 }
+const strict = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true })
+export function utf8Of(bytes: Uint8Array): string | null {
+  try {
+    return strict.decode(bytes)
+  } catch {
+    return null
+  }
+}
 const hexOf = (bytes: Uint8Array): string => [...bytes].map((one) => one.toString(16).padStart(2, '0')).join('')
 export async function sha256(data: string | Uint8Array | ArrayBuffer): Promise<string> {
   const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data
