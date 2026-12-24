@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { tick } from 'svelte'
+  import { tick, untrack } from 'svelte'
   import { shownPath } from '@orden/markdown/shown'
   import Thinking from './Thinking.svelte'
   import { Attached } from '../../chat-kit/src/api'
@@ -32,6 +32,7 @@
 
   const { ready }: { ready: boolean } = $props()
   let talk = $state<HTMLElement>()
+  let lines = $state<HTMLElement>()
   let atEnd = $state(true)
   let seen = 0
   let aim = Infinity
@@ -125,27 +126,24 @@
     talk.scrollTo({ top: talk.scrollHeight, behavior: 'smooth' })
   }
   $effect(() => {
-    follows(turns, working, helpers, chat.trouble, pending, running, chat.queue)
-    const box = talk
-    if (box && atEnd) void tick().then(() => toEnd(box))
-  })
-  $effect(() => {
     follows(id)
     atEnd = true
     seen = 0
     aim = Infinity
+    const box = talk
+    if (box) void tick().then(() => toEnd(box))
   })
   $effect(() => {
     const box = talk
-    if (!box) return
+    if (!box || !lines) return
     let shown = box.clientHeight > 0
-    let followed = atEnd
+    let followed = untrack(() => atEnd)
     let wide = box.clientWidth
     let again: ReturnType<typeof setTimeout> | undefined
     const sized = new ResizeObserver(() => {
       const now = box.clientHeight > 0
       if (!now && shown) followed = atEnd
-      if (now && !shown && followed) {
+      if (now && (shown ? atEnd : followed)) {
         toEnd(box)
         atEnd = true
       }
@@ -157,6 +155,7 @@
       }
     })
     sized.observe(box)
+    sized.observe(lines)
     return () => {
       sized.disconnect()
       clearTimeout(again)
@@ -195,112 +194,118 @@
 
 <div class="room">
   <div class="talk" bind:this={talk} use:scrollbar use:slides={sideways} onscroll={onScroll}>
-    {#if !ready}
-      <p class="empty-text">
-        Add an AI provider in Settings first.
-        <button class="orden-text link" onclick={() => settingsWindow().show('ai')}>Settings › AI</button>
-      </p>
-    {/if}
-    {#if parent}
-      <button class="orden-row is-short up" onclick={() => void chat.openThread(parent.id)}>
-        <span class="orden-row-label">↰ {parent.title || 'Untitled'}</span>
-      </button>
-    {/if}
-    {#if hello && !recent.length && !parent}
-      <div class="nothing" in:fade={{ duration: dur(150) }}>
-        <Mascot mood="sleepy" size={32} />
-        <p class="empty-text">No chats yet.</p>
-      </div>
-    {/if}
-    {#if hello && recent.length}
-      <div class="home" in:fade={{ duration: dur(150) }}>
-        <h2 class="heading">Chats</h2>
-        <ul class="recent" onpointerleave={() => (pointed = -1)}>
-          <ChatWindow heads={recent}>
-            {#snippet row(one: ThreadHead, index: number, place: Place)}
-              <ChatRow
-                {place}
-                lit={index === pointed}
-                onpoint={() => (pointed = index)}
-                head={one}
-                state={chat.states.get(one.id) ?? stateOf(one)}
-                unread={chat.unread.has(one.id)}
-                onopen={() => void chat.openThread(one.id)}
-                onpin={() => void chat.pin(one.id, !one.pinned)}
-                onarchive={() => chat.archive(one.id)}
-              />
-            {/snippet}
-          </ChatWindow>
-          {#if here === 'side' && !all && chats.length > recent.length}
-            <li>
-              <button class="orden-row is-short all" onclick={() => (all = true)}>
-                <span class="orden-row-label">Show all</span>
-                <span class="orden-row-meta">{chats.length}</span>
-              </button>
-            </li>
-          {/if}
-        </ul>
-      </div>
-    {/if}
-    {#each shown as turn, at (turn.id)}
-      {@const index = from + at}
-      {#if turn.role === 'you'}
-        {@const words = turn.draft?.text ?? ''}
-        {@const editing = !!thread && !running && chat.editing === turn.id}
-        {@const attached = attachedOf(turn.draft)}
-        <div class="said" class:steered={turn.steered} class:editing in:fly={rise()} {@attach keepsSize}>
-          {#if attached.length}
-            <Held bare>
-              <Attached mine items={attached} onopen={enlarge} />
-              {#if !words && !editing}{@render tools(turn, words)}{/if}
-            </Held>
-          {/if}
-          {#if editing}
-            <EditMessage text={words} onsend={(text: string) => chat.resend(text)} oncancel={() => chat.cancelEdit()} />
-          {:else if words || !attached.length}
-            <Held>
-              <p class="bubble" dir="auto">{words}</p>
-              {@render tools(turn, words)}
-            </Held>
-          {/if}
-          {#if thread && !turn.steered && !editing}
-            <Branches {thread} turn={turn.id} panel={chat} />
-          {/if}
-        </div>
-      {:else}
-        <Reply
-          {turn}
-          sources={sourcesFor(turns, index)}
-          last={index === lastModel}
-          live={(running || !!chat.head?.elsewhere) && pending === undefined && index === turns.length - 1}
-        />
+    <div class="lines" bind:this={lines}>
+      {#if !ready}
+        <p class="empty-text">
+          Add an AI provider in Settings first.
+          <button class="orden-text link" onclick={() => settingsWindow().show('ai')}>Settings › AI</button>
+        </p>
       {/if}
-    {/each}
-    {#if thread && !running}
-      <ChangesCard {thread} />
-    {/if}
-    {#if pending !== undefined}
-      {@const sending = attachedOf(pending)}
-      <div class="said is-pending">
-        {#if sending.length}
-          <Held bare><Attached mine items={sending} onopen={enlarge} /></Held>
+      {#if parent}
+        <button class="orden-row is-short up" onclick={() => void chat.openThread(parent.id)}>
+          <span class="orden-row-label">↰ {parent.title || 'Untitled'}</span>
+        </button>
+      {/if}
+      {#if hello && !recent.length && !parent}
+        <div class="nothing" in:fade={{ duration: dur(150) }}>
+          <Mascot mood="sleepy" size={32} />
+          <p class="empty-text">No chats yet.</p>
+        </div>
+      {/if}
+      {#if hello && recent.length}
+        <div class="home" in:fade={{ duration: dur(150) }}>
+          <h2 class="heading">Chats</h2>
+          <ul class="recent" onpointerleave={() => (pointed = -1)}>
+            <ChatWindow heads={recent}>
+              {#snippet row(one: ThreadHead, index: number, place: Place)}
+                <ChatRow
+                  {place}
+                  lit={index === pointed}
+                  onpoint={() => (pointed = index)}
+                  head={one}
+                  state={chat.states.get(one.id) ?? stateOf(one)}
+                  unread={chat.unread.has(one.id)}
+                  onopen={() => void chat.openThread(one.id)}
+                  onpin={() => void chat.pin(one.id, !one.pinned)}
+                  onarchive={() => chat.archive(one.id)}
+                />
+              {/snippet}
+            </ChatWindow>
+            {#if here === 'side' && !all && chats.length > recent.length}
+              <li>
+                <button class="orden-row is-short all" onclick={() => (all = true)}>
+                  <span class="orden-row-label">Show all</span>
+                  <span class="orden-row-meta">{chats.length}</span>
+                </button>
+              </li>
+            {/if}
+          </ul>
+        </div>
+      {/if}
+      {#each shown as turn, at (turn.id)}
+        {@const index = from + at}
+        {#if turn.role === 'you'}
+          {@const words = turn.draft?.text ?? ''}
+          {@const editing = !!thread && !running && chat.editing === turn.id}
+          {@const attached = attachedOf(turn.draft)}
+          <div class="said" class:steered={turn.steered} class:editing in:fly={rise()} {@attach keepsSize}>
+            {#if attached.length}
+              <Held bare>
+                <Attached mine items={attached} onopen={enlarge} />
+                {#if !words && !editing}{@render tools(turn, words)}{/if}
+              </Held>
+            {/if}
+            {#if editing}
+              <EditMessage
+                text={words}
+                onsend={(text: string) => chat.resend(text)}
+                oncancel={() => chat.cancelEdit()}
+              />
+            {:else if words || !attached.length}
+              <Held>
+                <p class="bubble" dir="auto">{words}</p>
+                {@render tools(turn, words)}
+              </Held>
+            {/if}
+            {#if thread && !turn.steered && !editing}
+              <Branches {thread} turn={turn.id} panel={chat} />
+            {/if}
+          </div>
+        {:else}
+          <Reply
+            {turn}
+            sources={sourcesFor(turns, index)}
+            last={index === lastModel}
+            live={(running || !!chat.head?.elsewhere) && pending === undefined && index === turns.length - 1}
+          />
         {/if}
-        {#if pending.text}<p class="bubble" dir="auto">{pending.text}</p>{/if}
-      </div>
-    {/if}
-    {#each steering as words, at (at)}
-      <div class="said steered is-pending"><p class="bubble" dir="auto">{words}</p></div>
-    {/each}
-    {#each helpers as helper (helper)}
-      <HelperAsks id={helper} />
-    {/each}
-    {#if working}
-      <Thinking />
-    {/if}
-    <Queue />
-    {#if chat.trouble}
-      <p class="wrong">{chat.trouble}</p>
-    {/if}
+      {/each}
+      {#if thread && !running}
+        <ChangesCard {thread} />
+      {/if}
+      {#if pending !== undefined}
+        {@const sending = attachedOf(pending)}
+        <div class="said is-pending">
+          {#if sending.length}
+            <Held bare><Attached mine items={sending} onopen={enlarge} /></Held>
+          {/if}
+          {#if pending.text}<p class="bubble" dir="auto">{pending.text}</p>{/if}
+        </div>
+      {/if}
+      {#each steering as words, at (at)}
+        <div class="said steered is-pending"><p class="bubble" dir="auto">{words}</p></div>
+      {/each}
+      {#each helpers as helper (helper)}
+        <HelperAsks id={helper} />
+      {/each}
+      {#if working}
+        <Thinking />
+      {/if}
+      <Queue />
+      {#if chat.trouble}
+        <p class="wrong">{chat.trouble}</p>
+      {/if}
+    </div>
   </div>
   {#if !atEnd && turns.length}
     <button
@@ -332,10 +337,16 @@
     touch-action: pan-y;
     display: flex;
     flex-direction: column;
-    gap: var(--space-3);
     padding-block: var(--space-2) var(--space-4);
     padding-inline: max(calc(var(--space-1) + var(--row-pad)), calc((100% - var(--column, 100%)) / 2 + var(--space-4)));
     mask-image: linear-gradient(to bottom, #000 calc(100% - var(--space-4)), transparent);
+  }
+  .lines {
+    flex: 1 0 auto;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-3);
   }
   .nothing {
     flex: 1;
