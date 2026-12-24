@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { accentFor, inkOn } from '../../theme/src/api'
-  import { AVAILABILITY_INK, AVAILABILITY_MARKS, faceUrl } from '../../accounts/src/api'
+  import { AVAILABILITY_LOOKS, faceUrl } from '../../accounts/src/api'
   import { initial } from '../../ui-kit/src/api'
   import { theme } from '../../theme/src/api'
   import type { Availability, Face } from '../../accounts/src/api'
@@ -63,9 +63,9 @@
     {/if}
   </span>
   {#if status}
-    <span class="dot" data-status={status} style:color={AVAILABILITY_INK[status]}>
+    <span class="dot" data-status={status} style:color={AVAILABILITY_LOOKS[status].tint}>
       <svg viewBox="3 3 18 18" aria-hidden="true">
-        {#each AVAILABILITY_MARKS[status] as [tag, attrs], at (at)}
+        {#each AVAILABILITY_LOOKS[status].icon as [tag, attrs], at (at)}
           <svelte:element this={tag} {...attrs} />
         {/each}
       </svg>

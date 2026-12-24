@@ -4,24 +4,20 @@
   import ImagePlus from 'lucide/dist/esm/icons/image-plus.mjs'
   import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
   import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
-  import { account } from '../../accounts/src/api'
-  import { chooseFiles, PICTURES } from '../../ui-controls/src/api'
-  import { Select } from '../../ui-controls/src/api'
   import { Avatar } from '../../faces/src/api'
   import AvatarSheet from './AvatarSheet.svelte'
-  import { removeFace } from '../../accounts/src/api'
   import BioRow from './BioRow.svelte'
   import StatusRow from './StatusRow.svelte'
   import {
+    account,
     AVAILABILITIES,
-    AVAILABILITY_INK,
-    AVAILABILITY_MARKS,
-    AVAILABILITY_WORDS,
+    AVAILABILITY_LOOKS,
     availabilityOf,
     chooseAvailability,
     readAvailability,
+    removeFace,
   } from '../../accounts/src/api'
-  import { Glyph as Mark, Hint } from '../../ui-controls/src/api'
+  import { chooseFiles, Glyph as Mark, Hint, PICTURES, Select } from '../../ui-controls/src/api'
   import type { Snippet } from 'svelte'
 
   const { children }: { children?: Snippet } = $props()
@@ -124,12 +120,7 @@
         >
         <Select
           value={availabilityOf(user)}
-          options={AVAILABILITIES.map((one) => ({
-            value: one,
-            label: AVAILABILITY_WORDS[one],
-            icon: AVAILABILITY_MARKS[one],
-            tint: AVAILABILITY_INK[one],
-          }))}
+          options={AVAILABILITIES.map((value) => ({ value, ...AVAILABILITY_LOOKS[value] }))}
           label="Status"
           onchange={(value: string) => void kept(() => chooseAvailability(readAvailability(value)))}
         />

@@ -1,10 +1,8 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
   import { keptIn, layer, popupRoom } from '../../ui-kit/src/api'
-  import { localDate } from '../../platform/src/api'
-  import { fly, LAYER } from '../../platform/src/api'
+  import { fly, LAYER, localDate, openExternal } from '../../platform/src/api'
   import { settingsWindow } from '@orden/contracts'
-  import { openExternal } from '../../platform/src/api'
   import { Avatar } from '../../faces/src/api'
   import { card } from './card.svelte'
   import { clearsOn } from './clears'

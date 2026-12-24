@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import {
   AVAILABILITIES,
-  AVAILABILITY_MARKS,
+  AVAILABILITY_LOOKS,
   availabilityOf,
   presenceOfMine,
   readAvailability,
@@ -48,11 +48,11 @@ describe('an availability', () => {
   })
   test('has one filled shape each, Away a moon, Do not disturb a bar and Offline a ring cut out of it', () => {
     for (const one of AVAILABILITIES) {
-      const [[tag, attrs]] = AVAILABILITY_MARKS[one] as [[string, Record<string, string>]]
+      const [[tag, attrs]] = AVAILABILITY_LOOKS[one].icon as [[string, Record<string, string>]]
       expect([tag, attrs.fill, attrs.stroke]).toEqual(['path', 'currentColor', 'none'])
     }
     const holes = (one: (typeof AVAILABILITIES)[number]) =>
-      String(AVAILABILITY_MARKS[one][0]?.[1].d ?? '').split('M').length - 1
+      String(AVAILABILITY_LOOKS[one].icon[0]?.[1].d ?? '').split('M').length - 1
     expect(AVAILABILITIES.map(holes)).toEqual([1, 1, 2, 2])
   })
 })
