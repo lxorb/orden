@@ -1,11 +1,10 @@
-import { Facet, type EditorState } from '@codemirror/state'
+import type { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
+import { given } from './given'
 import { MAC, modifier } from './links'
 
 export type TagOpener = (tag: string) => void
-export const tagOpener = Facet.define<TagOpener, TagOpener | null>({
-  combine: (values) => values[0] ?? null,
-})
+export const tagOpener = given<TagOpener | null>(null)
 export function tagTitle(state: EditorState): string | null {
   if (!state.facet(tagOpener)) return null
   return MAC ? '⌘-click to search the tag' : 'Ctrl+Click to search the tag'

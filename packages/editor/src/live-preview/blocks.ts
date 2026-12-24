@@ -4,7 +4,6 @@ import type { SyntaxNode, Tree } from '@lezer/common'
 import {
   type ChangeDesc,
   type EditorState,
-  Facet,
   type Range,
   type SelectionRange,
   StateEffect,
@@ -15,6 +14,7 @@ import {
 import { Decoration, type DecorationSet, EditorView, type WidgetType } from '@codemirror/view'
 import { isExternal } from '../external'
 import { fenceCode, fenceLanguage } from '../fence'
+import { given } from '../given'
 import { mathsOf } from '../markdown/maths'
 import { LISTS, type Span } from '../nodes'
 import { readChart } from '@orden/markdown/chart-read'
@@ -37,9 +37,7 @@ import { BaseWidget, ChartWidget, DiagramWidget, labelOf, MathWidget, QueryWidge
 import { headings, TocWidget } from './toc'
 import { WebEmbedWidget } from './web'
 
-export const numberEquations = Facet.define<boolean, boolean>({
-  combine: (values) => values[0] ?? false,
-})
+export const numberEquations = given(false)
 const TOC_MAX = 16
 const MEDIA: ReadonlySet<EmbedKind | null> = new Set<EmbedKind>(['image', 'audio', 'video'])
 const mathIn = (doc: Text, node: SyntaxNode): string => mathsOf((from, to) => doc.sliceString(from, to), node).tex
