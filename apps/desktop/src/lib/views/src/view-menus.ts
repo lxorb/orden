@@ -3,7 +3,6 @@ import ChartGantt from 'lucide/dist/esm/icons/chart-gantt.mjs'
 import ClipboardList from 'lucide/dist/esm/icons/clipboard-list.mjs'
 import Copy from 'lucide/dist/esm/icons/copy.mjs'
 import CopyPlus from 'lucide/dist/esm/icons/copy-plus.mjs'
-import Database from 'lucide/dist/esm/icons/database.mjs'
 import File from 'lucide/dist/esm/icons/file.mjs'
 import FileDown from 'lucide/dist/esm/icons/file-down.mjs'
 import FileText from 'lucide/dist/esm/icons/file-text.mjs'
@@ -14,7 +13,6 @@ import Lock from 'lucide/dist/esm/icons/lock.mjs'
 import LockOpen from 'lucide/dist/esm/icons/lock-open.mjs'
 import Palette from 'lucide/dist/esm/icons/palette.mjs'
 import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
-import Plus from 'lucide/dist/esm/icons/plus.mjs'
 import Rows2 from 'lucide/dist/esm/icons/rows-2.mjs'
 import Rows3 from 'lucide/dist/esm/icons/rows-3.mjs'
 import Rows4 from 'lucide/dist/esm/icons/rows-4.mjs'
@@ -24,7 +22,7 @@ import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
 import UnfoldVertical from 'lucide/dist/esm/icons/unfold-vertical.mjs'
 import Zap from 'lucide/dist/esm/icons/zap.mjs'
 import type { IconNode } from 'lucide'
-import { type Base, blankView, writeBase } from '@orden/bases'
+import { type Base, blankView } from '@orden/bases'
 import { relativeTo, shownName } from '../../platform/src/api'
 import { copyText } from '../../ui-controls/src/api'
 import { DIVIDER, menu, type MenuEntry } from '../../ui-kit/src/api'
@@ -33,7 +31,6 @@ import { copyCsv, saveCsv } from './csv'
 import { addView, freeViewName, removeView, setBaseOrden, setViewOrden } from './edit'
 import type { Kit } from './kit'
 import { layoutsFor, switched } from './layout'
-import { copiesToBase, copyToBase } from './save'
 import { homeOf, templates } from './templates'
 import { type Layout, layoutName, layoutOf } from './words'
 
@@ -51,8 +48,6 @@ const LAYOUT_ICONS: Record<Layout, IconNode> = {
   form: ClipboardList,
 }
 export const UNLOCKING = { unlocking: true }
-const viewTitle = ({ live, spec }: Kit, title: string): string =>
-  spec.builtin !== 'todos' && live.view?.name.trim() ? live.view.name : title
 async function templateRows(
   kit: Kit,
   chosen: string | undefined,
@@ -74,7 +69,7 @@ export function viewMenus(kit: Kit, title: string, rename: (place: () => number)
   const called = (name: string | undefined) => (name?.trim() ? name : title)
   const csvRows = (): MenuEntry[] => [
     { label: 'Copy as CSV', icon: Copy, run: () => void copyCsv(live) },
-    { label: 'Save as CSV', icon: FileDown, run: () => void saveCsv(live, viewTitle(kit, title)) },
+    { label: 'Save as CSV', icon: FileDown, run: () => void saveCsv(live, called(live.view?.name)) },
   ]
   const viewActs = (place: () => number) => ({
     rename: { label: 'Rename', icon: Pencil, run: () => rename(place) },
@@ -98,34 +93,6 @@ export function viewMenus(kit: Kit, title: string, rename: (place: () => number)
       void kit.changed((b, at) => (what === 'view' ? setViewOrden(b, at, next) : setBaseOrden(b, next)), UNLOCKING)
     },
   })
-  function viewRows(base: Base): MenuEntry[] {
-    const acts = viewActs(live.followed(live.at))
-    const several = base.views.length > 1
-    const places = base.views.map((one, at) => {
-      const place = live.followed(at)
-      return {
-        label: one.name || title,
-        icon: LAYOUT_ICONS[layoutOf(one.type)],
-        checked: at === live.at,
-        run: () => (live.at = place()),
-      }
-    })
-    return menuOf(
-      ...(several ? places : []),
-      DIVIDER,
-      kit.writable && several && acts.rename,
-      kit.writable && { label: 'New view', icon: Plus, run: () => kit.change(addView, 'table') },
-      kit.writable && acts.copy,
-      kit.writable && several && acts.remove,
-      DIVIDER,
-      kit.file === null &&
-        copiesToBase(kit.home) && {
-          label: 'Copy to a base',
-          icon: Database,
-          run: () => void copyToBase(writeBase(base), viewTitle(kit, title), kit.home),
-        },
-    )
-  }
   function more(event?: MouseEvent): MenuEntry[] {
     const { base, view } = live
     if (!base) return []
@@ -167,10 +134,6 @@ export function viewMenus(kit: Kit, title: string, rename: (place: () => number)
   }
   return {
     more,
-    name: (event: MouseEvent) => {
-      if (live.base)
-        menu.show(event, [...viewRows(live.base), DIVIDER, ...more(event)], { title: viewTitle(kit, title) })
-    },
     newNote: (event: MouseEvent) => {
       if (live.kinds !== 'notes' || !live.base) return
       event.preventDefault()
