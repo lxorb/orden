@@ -8,36 +8,40 @@ export const FULL_SCREEN_TURNED = 'orden-full-screen'
 export class WindowState {
   maximized = $state(false)
   fullscreen = $state(false)
+  #reading = 0
   follow(open: () => Promise<Resizable>): () => void {
-    const watching = { alive: true, stop: null as (() => void) | null }
+    const page: Partial<EventTarget> = globalThis
+    let gone = false
+    let unheard: () => void = () => undefined
     void open().then(async (window) => {
-      const read = () => void this.read(window, watching)
-      const unheard = await window.onResized(read)
-      const page: Partial<EventTarget> = globalThis
-      const stop = () => {
-        unheard()
+      const read = () => void this.#read(window)
+      const unresized = await window.onResized(read)
+      unheard = () => {
+        unresized()
         page.removeEventListener?.(FULL_SCREEN_TURNED, read)
       }
+      if (gone) {
+        unheard()
+        return
+      }
       page.addEventListener?.(FULL_SCREEN_TURNED, read)
-      if (watching.alive) {
-        watching.stop = stop
-        read()
-      } else stop()
+      read()
     })
     return () => {
-      watching.alive = false
-      watching.stop?.()
-      watching.stop = null
+      gone = true
+      this.#reading++
+      unheard()
     }
   }
   async toggle(window: Resizable) {
     await window.toggleMaximize()
-    this.maximized = await window.isMaximized()
+    await this.#read(window)
   }
-  private async read(window: Resizable, watching: { alive: boolean }) {
-    const [on, full] = await Promise.all([window.isMaximized(), window.isFullscreen()])
-    if (!watching.alive) return
-    this.maximized = on
-    this.fullscreen = full
+  async #read(window: Resizable) {
+    const reading = ++this.#reading
+    const [maximized, fullscreen] = await Promise.all([window.isMaximized(), window.isFullscreen()])
+    if (reading !== this.#reading) return
+    this.maximized = maximized
+    this.fullscreen = fullscreen
   }
 }
