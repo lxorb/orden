@@ -1,5 +1,6 @@
 import { untrack } from 'svelte'
 import { type Folded, without } from './records'
+import { MOST_GONE, placed } from './space-paths'
 import { forget, heardElsewhere, keep, parsed, storedText } from './stored'
 import { afterQuiet, type Later, sentQuiet } from './timing'
 
@@ -124,7 +125,11 @@ export abstract class KeptBySpace<T extends Folded> {
   }
   forget(root: string, back?: string): void {
     if (back) this.spaceMoved(root, back)
-    else this.remake((spaces) => (root in spaces ? without(spaces, root) : spaces))
+    this.remake((spaces) => {
+      const deleted = Object.keys(spaces).filter((one) => !placed(one))
+      const going = [root, ...deleted.slice(0, -MOST_GONE)].filter((one) => one in spaces)
+      return going.length ? Object.fromEntries(Object.entries(spaces).filter(([one]) => !going.includes(one))) : spaces
+    })
   }
   protected held(root: string): T {
     return this.keeping.value[root] ?? this.empty
