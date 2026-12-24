@@ -139,6 +139,7 @@ def kept(page: Any) -> None:
     says(page, "upright.", "And egrets?")
     DRIVE.check("upright." in MODEL.heard() and "And egrets?" in MODEL.heard(), "the second window's question left the first answer behind")
     idle(page)
+    idle(other)
     other.close()
     words("Kept ", *(["these "] * 200), pause=0.3)
     send(page, "A long one")
@@ -147,6 +148,7 @@ def kept(page: Any) -> None:
     DRIVE.ready(page)
     panel(page)
     says(page, "A long one", "Kept these", "Stopped")
+    DRIVE.check(page.locator(".ask .queued").count() == 0, "a question answered before the reload waits to be sent again")
     words("Going on.")
     ask(page, "Go on", "Going on.")
     MODEL.refuse = "no such key"
