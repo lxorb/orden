@@ -1,4 +1,4 @@
-import { invoke } from '../../platform/src/api'
+import { invoke, isDesktop } from '../../platform/src/api'
 import type { Approval, Grant, Minted, Overview, Picture } from '../../agent-protocol/src/api'
 import { hearAgents } from '../../automation/src/api'
 import { Grants } from './grants.svelte'
@@ -32,3 +32,4 @@ const asked = {
 }
 export const crate = { ...asked, grants: new Grants(asked) }
 export type Crate = typeof crate
+export const reach: { crate: Crate | null } = { crate: isDesktop ? crate : null }
