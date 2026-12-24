@@ -3,10 +3,11 @@ import {
   isRecord,
   isString,
   isNative,
+  found,
   invoke,
   parsed,
+  retrying,
   stands,
-  waited,
   windows,
 } from '../../../platform/src/api'
 import { unawaited } from '@orden/contracts'
@@ -98,6 +99,7 @@ export function branchThread(thread: Thread, upTo: string, title?: string): Thre
   }
 }
 const SAYS_WITHIN = 1_500
+const KEEP_WAITS = { first: 30_000, most: 300_000 }
 function answeringHere(id: string): Thread | null {
   const thread = oneHere(id)
   return thread?.answering && !thread.elsewhere ? thread : null
@@ -186,23 +188,24 @@ function askFields({ id, space }: Thread, fields: Fields): void {
 }
 async function untilKept(space: string, id: string, one: Asked): Promise<void> {
   const waiting = () => asked.get(id) === one
-  while (waiting()) {
+  const kept = async () => {
     await Promise.race([one.done, answerFreed(id)])
     const mine = waiting() && (await claimAnswer(id))
     try {
       const read = mine ? await readThread(space, id).catch(() => undefined) : undefined
-      if (!waiting()) return
+      if (!waiting()) return true
       if (!mine || read?.elsewhere) windows.say('thread-fields', { id, change: one.change, fields: one.fields })
       else if (read !== undefined) {
         if (read) await keepThread(read).catch(() => undefined)
         fieldsKept(id)
-        return
+        return true
       }
+      return null
     } finally {
       if (mine) unclaimAnswer(id)
     }
-    await waited(KEEP_AGAIN)
   }
+  await found(kept, { waits: KEEP_WAITS })
 }
 function fieldsKept(id: string): void {
   asked.get(id)?.kept()
@@ -381,6 +384,13 @@ export async function readThread(space: string, id: string): Promise<Thread | nu
 const keeps = new Map<string, number>()
 export const isNew = (thread: Thread): boolean => !thread.turns.length && !keeps.has(thread.id)
 const owed = new Map<string, { thread: Thread; then: ((written: boolean) => void)[] }>()
+const keeping = retrying(
+  () => {
+    for (const done of keepOwed()) void done.catch(() => undefined)
+    if (owed.size) keeping.again()
+  },
+  { waits: KEEP_WAITS },
+)
 function owe(thread: Thread): void {
   keeps.set(thread.id, (keeps.get(thread.id) ?? 0) + 1)
   const one = owed.get(thread.id)
@@ -391,6 +401,7 @@ function paid(id: string, written: boolean): void {
   const then = owed.get(id)?.then ?? []
   owed.delete(id)
   forgetLeft(id)
+  if (!owed.size) keeping.rest()
   for (const run of then) run(written)
 }
 owes('end', () => eachAlone(owed.values(), ({ thread }) => leaveTurns(thread)))
@@ -406,15 +417,6 @@ export async function latestThread(space: string, id: string): Promise<Thread | 
 export async function storedThread(space: string, id: string): Promise<Thread | null> {
   await writing.get(id)?.catch(() => undefined)
   return readThread(space, id)
-}
-const KEEP_AGAIN = 30_000
-let keepingAgain: ReturnType<typeof setTimeout> | null = null
-function keepLater(): void {
-  keepingAgain ??= setTimeout(() => {
-    keepingAgain = null
-    for (const done of keepOwed()) void done.catch(() => undefined)
-    if (owed.size) keepLater()
-  }, KEEP_AGAIN)
 }
 export function keepOwed(): Promise<void>[] {
   return [
@@ -471,7 +473,7 @@ async function writeOwed(thread: Thread): Promise<void> {
     if (keeps.get(id) === at) paid(id, written)
   } catch (error) {
     writing.delete(id)
-    keepLater()
+    keeping.again()
     throw error
   }
 }

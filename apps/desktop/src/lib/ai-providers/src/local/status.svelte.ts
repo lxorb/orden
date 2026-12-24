@@ -1,6 +1,6 @@
 import { SvelteSet } from 'svelte/reactivity'
 import { unawaited } from '@orden/contracts'
-import { invoke, isRecord, waited } from '../../../platform/src/api'
+import { found, invoke, isRecord } from '../../../platform/src/api'
 import type { LocalKind } from '../kinds'
 import { text } from '../read'
 import { ai } from '../store.svelte'
@@ -8,7 +8,7 @@ import { nameIn } from '../vault/shelf'
 import type { Limit, Standing } from './heard'
 import { standingOf } from './programs'
 
-const EVERY = 3000
+const WAITS = { first: 3_000, most: 10_000 }
 const FOR = 5 * 60_000
 interface Plan extends Standing {
   limit: Limit | null
@@ -53,9 +53,8 @@ class Plans {
     unawaited(this.watched(account).finally(() => this.watching.delete(account.id)))
   }
   private async watched(account: LocalAccount): Promise<void> {
-    const until = Date.now() + FOR
-    do await waited(EVERY)
-    while ((await this.check(account)).state !== 'in' && Date.now() <= until)
+    const signedIn = async () => (await this.check(account)).state === 'in' || null
+    await found(signedIn, { waits: WAITS, within: FOR })
   }
   heard(login: string, limit: Limit): void {
     this.now(login, { limit })

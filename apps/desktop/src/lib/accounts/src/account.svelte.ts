@@ -6,18 +6,18 @@ import type { Account, Guest } from './routes'
 import { arriving, Settling } from './arriving.svelte'
 import {
   fetchPicturesWith,
+  found,
   heardElsewhere,
   InOrder,
   isRecord,
   isString,
   Kept,
-  pollDelay,
   forget,
   keep,
   amend,
+  retrying,
   stored,
   storedText,
-  waited,
   without,
 } from '../../platform/src/api'
 import { Left, prompt } from '../../ui-kit/src/api'
@@ -72,7 +72,8 @@ function heldIn(saved: unknown, token: string): Held | null {
 }
 export type End = 'told' | 'deleted' | 'expired'
 export type Ended = (how: End, user: string | null) => void
-const TRIES = [400, 1200, 2500]
+const FIRST_ASKS = { waits: { first: 400, most: 2_500 }, tries: 4 }
+const LATER_ASKS = { waits: { first: 20_000, most: 120_000 } }
 function rejected(error: unknown): boolean {
   return fromServer(error) && error.status === 401
 }
@@ -200,12 +201,7 @@ class Holder extends SpaceList {
     if (this.following) return
     this.following = true
     heardElsewhere([STORAGE_KEY], () => this.goWithDevice())
-    if (typeof window !== 'undefined') window.addEventListener('online', () => this.backOnline())
-    unawaited(saySignOuts())
-  }
-  private backOnline() {
-    unawaited(saySignOuts())
-    if (this.owesEngine && !this.restoring && this.token) this.askAgain(this.token, 0)
+    saySignOuts()
   }
   private store(token: string | null) {
     const before = storedText(STORAGE_KEY)
@@ -242,11 +238,7 @@ class Holder extends SpaceList {
     this.held = heldIn(stored(LAST_KNOWN), saved)
     this.token = saved
     this.lookedFor()
-    for (const pause of [0, ...TRIES]) {
-      if (pause) await waited(pause)
-      if (await this.asked(saved)) return
-    }
-    this.askLater(saved)
+    if (!(await found(async () => (await this.asked(saved)) || null, FIRST_ASKS))) this.askLater()
   }
   private async asked(token: string): Promise<boolean> {
     const newest = this.reading()
@@ -317,7 +309,7 @@ class Holder extends SpaceList {
     amend(LAST_KNOWN, () => this.held ?? undefined)
     this.store(token)
     this.entered()
-    this.askLater(token)
+    this.askLater()
     await this.loadSpaces().catch(() => undefined)
   }
   async signOut(how: End | 'asked' = 'told') {
@@ -351,26 +343,20 @@ class Holder extends SpaceList {
       return who.user ?? {}
     })
   }
-  private asking?: ReturnType<typeof setTimeout>
-  private askLater(token: string, tries = 0) {
-    if (this.token !== token) return
-    clearTimeout(this.asking)
-    if (!this.owesEngine) return
-    this.asking = setTimeout(
-      () => {
-        if (this.token === token && this.owesEngine) this.askAgain(token, tries + 1)
-      },
-      pollDelay(tries, false),
-    )
+  private readonly asking = retrying(() => void this.askAgain(), LATER_ASKS)
+  private askLater() {
+    if (this.owesEngine) this.asking.again()
+    else this.asking.rest()
   }
-  private askAgain(token: string, tries: number) {
-    void this.asked(token).then(() => this.askLater(token, tries))
+  private async askAgain() {
+    if (this.token && this.owesEngine) await this.asked(this.token)
+    this.askLater()
   }
   private forget(how: End) {
     const user = this.known?.id ?? null
     if (how === 'deleted' && user) this.became.change((names) => ({ ...names, [user]: NOBODY }))
     else this.became.reread()
-    clearTimeout(this.asking)
+    this.asking.rest()
     arriving.reset()
     if (this.holdsSession) {
       this.store(null)

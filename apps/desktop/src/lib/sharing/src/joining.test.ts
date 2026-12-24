@@ -359,7 +359,7 @@ describe('a link that asks first', () => {
       expect(joining.step).toBe('waiting')
       world.unreachable = false
       const asks = world.asked.length
-      await vi.advanceTimersByTimeAsync(3000)
+      await vi.advanceTimersByTimeAsync(4000)
       expect(world.asked.length).toBe(asks + 1)
     } finally {
       vi.useRealTimers()
@@ -468,6 +468,7 @@ describe('waiting on the owner', () => {
 describe('the asking behind a wait', () => {
   beforeEach(async () => {
     vi.useFakeTimers()
+    vi.spyOn(Math, 'random').mockReturnValue(0.5)
     world.about = approval
     world.through = waiting
     await asksAsAda()

@@ -5,6 +5,7 @@ import { type Asked, askedAt, askedResult, crateAnswers } from '../chat/approval
 import type { Setup } from '../chat/engine'
 import { ending, until } from '../chat/stopping'
 import { OWN_TOOLS, SYSTEM } from '../chat/system'
+import { found } from '../../../platform/src/api'
 import { errorText, modelTurn, openTurn, penOf, userStep } from '../chat/transcript'
 import { spend } from '../chat/usage'
 import { agentOf as grantOf } from '../review/changes'
@@ -32,7 +33,7 @@ interface End {
 }
 const LOOK_EVERY = 5_000
 const LOOKS_FOR = 60_000
-const STOP_AGAIN = 500
+const STOPS = { first: 500, most: 5_000 }
 const FAILED = 'OpenCode failed'
 const after = <T>(ms: number, value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), ms))
 export function presetOf(mode: Thread['mode']): Preset {
@@ -147,18 +148,20 @@ export function createOpenCodeEngine(
     })
   function compacting(session: string, { providerID, modelID }: Required<ReturnType<typeof modelOf>>) {
     let stopped = false
-    let over = false
+    const over = new AbortController()
+    const asked = () =>
+      wiring.abort(session).then(
+        () => null,
+        () => null,
+      )
     const stop = async () => {
       stopped = true
-      while (!over) {
-        await wiring.abort(session).catch(() => undefined)
-        await after(STOP_AGAIN, null)
-      }
+      await found(asked, { waits: STOPS, signal: over.signal })
     }
     const run = async () => {
       loaded.delete(session)
       const wrong = await wiring.summarize(session, providerID, modelID).then(() => null, errorText)
-      over = true
+      over.abort()
       const left = await load(session)
       if (left && !stopped) throw new Error(wrong ?? left)
     }
