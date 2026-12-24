@@ -357,6 +357,11 @@ describe('the links in a vault', () => {
       ),
     ).resolves.toBe('Read [[Report]] and [[Report.pdf]]\n')
   })
+  test('to a note named like a file go to the note where no such file came along', async () => {
+    await expect(
+      noteFrom('A.md', file('A.md', 'See [[Plan.pdf]] and [it](Plan.pdf).\n'), file('Plan.pdf.md', '# Plan')),
+    ).resolves.toBe('See [[Plan.pdf.md|Plan.pdf]] and [[Plan.pdf.md|it]].\n')
+  })
   test('with no extension and no note of that name are a note not written yet', async () => {
     await expect(
       noteFrom('Home.md', file('Home.md', 'Write up [[Budget]] later.\n'), file('Files/Budget.xlsx')),
