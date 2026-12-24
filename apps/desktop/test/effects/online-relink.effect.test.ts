@@ -20,7 +20,8 @@ vi.mock('../../src/lib/crate/src/native', () => ({
 }))
 vi.mock('../../src/lib/accounts/src/account.svelte', async (real) => {
   const found = await real<typeof import('../../src/lib/accounts/src/account.svelte')>()
-  Object.defineProperty(found.account, 'me', { get: () => 'me' })
+  const me = (await import('../signed-in')).signedIn('token')
+  Object.defineProperty(found.account, 'me', { get: () => me })
   Object.defineProperty(found.account, 'token', { get: () => 'token' })
   return found
 })
@@ -175,7 +176,7 @@ class Socket {
   send(data: string | Uint8Array) {
     if (this.readyState !== 1) throw new Error('closed')
     if (data === 'beat') {
-      if (this.entered) this.hears('beat')
+      if (this.entered) this.hears('ok')
       return
     }
     if (typeof data !== 'string') return
@@ -202,7 +203,7 @@ const { statusLine } = await import('../../src/lib/terminal/src/online/arrival.s
 let place: HTMLElement
 beforeEach(() => {
   far = new Machine()
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'Date'] })
   workspace.panes.collapse()
   workspace.tabs = []
   workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/home/emil' }])

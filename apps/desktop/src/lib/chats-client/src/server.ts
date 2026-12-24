@@ -28,7 +28,7 @@ async function live(chat: string, since: () => number, heard: Heard): Promise<Li
   if (!signIn) return null
   const { hub, deviceId } = await import('../../hub/src/api')
   const device = hub.device ?? (await deviceId().catch(() => null))
-  return signIn.lend((token) => new ChatSocket(chat, token, device, since, heard))
+  return new ChatSocket(chat, signIn, device, since, heard)
 }
 function me(): Who | null {
   const { who, accountId } = account

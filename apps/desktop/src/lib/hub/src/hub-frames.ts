@@ -1,7 +1,5 @@
 import { isRecord } from '../../platform/src/api'
 
-export const BEAT = 'beat'
-export const BEAT_ANSWER = 'ok'
 export const DEVICE = /^[A-Za-z0-9_-]{8,64}$/
 export type FromDevice =
   | { t: 'hello'; device: string; name: string; platform: string; app: string }

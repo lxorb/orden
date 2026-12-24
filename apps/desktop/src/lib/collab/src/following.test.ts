@@ -11,8 +11,8 @@ import { SignIn } from '../../accounts/src/client'
 import type { SyncSignIn } from '@orden/contracts'
 import * as sockets from '../../../../test/room-sockets'
 
-vi.mock('../../collab-rooms/src/socket', async () => ({
-  RoomSocket: (await import('../../../../test/room-sockets')).FakeSocket,
+vi.mock('../../platform/src/late', async () => ({
+  Line: (await import('../../../../test/room-sockets')).FakeSocket,
 }))
 vi.mock('./who', () => ({
   ownAccent: () => 'blue',

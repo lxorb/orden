@@ -12,7 +12,8 @@ import {
 import { NEW_EPOCH, NOW_READS, shutOut, SIGNED_OUT } from '@orden/sync-core'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
-import { RoomSocket } from './socket'
+import { BASE } from '../../accounts/src/api'
+import { Line } from '../../platform/src/late'
 
 const SAY_DELAY = 40
 export const ROOM = 'room'
@@ -46,7 +47,7 @@ interface Visit {
 export class RoomDoor {
   readonly awareness: Awareness
   private who: Who
-  protected readonly socket: RoomSocket
+  protected readonly line: Line
   private visit: Visit | null = null
   private saying = new Map<string, () => unknown>()
   private timer: ReturnType<typeof setTimeout> | null = null
@@ -59,27 +60,24 @@ export class RoomDoor {
     own.clientID = this.doc.clientID
     this.awareness = new Awareness(own)
     this.who = opening.who
-    this.socket = new RoomSocket(
-      opening.noteId,
-      opening.signIn,
+    this.line = new Line(
+      { url: `${BASE}/rooms/${encodeURIComponent(opening.noteId)}`, signIn: opening.signIn, offers },
       {
         opened: () => this.greet(),
-        heard: (message) => this.came(message),
+        heard: (message) => typeof message !== 'string' && this.came(message),
         closed: (code) => this.went(code),
       },
-      offers,
     )
     this.awareness.setLocalStateField('who', this.who)
     this.doc.on('update', this.sendOut)
     this.awareness.on('update', ({ added, updated, removed }: Record<'added' | 'updated' | 'removed', number[]>) => {
       const changed = [...added, ...updated, ...removed]
-      if (changed.length && this.speaks()) this.socket.send(awarenessUpdate(this.awareness, changed))
+      if (changed.length && this.speaks()) this.line.send(awarenessUpdate(this.awareness, changed))
       this.opening.present()
     })
-    this.socket.start()
   }
   get caughtUp(): boolean {
-    return this.visit?.at === 'together' && this.socket.open
+    return this.visit?.at === 'together' && this.line.open
   }
   announce(field: string, value: () => unknown) {
     if (this.reads) return
@@ -108,7 +106,7 @@ export class RoomDoor {
   }
   private readonly sendOut = (update: Uint8Array, origin: unknown, _doc: Y.Doc, turn: Y.Transaction) => {
     if (origin === ROOM || !this.sending()) return
-    this.socket.send(syncUpdate(update, touchesRows(turn) ? Y.encodeStateVector(turn.beforeState) : undefined))
+    this.line.send(syncUpdate(update, touchesRows(turn) ? Y.encodeStateVector(turn.beforeState) : undefined))
   }
   protected sending(): boolean {
     return true
@@ -124,7 +122,7 @@ export class RoomDoor {
   }
   private greet() {
     this.visit = { at: 'asked', reads: false }
-    this.socket.send(this.question())
+    this.line.send(this.question())
   }
   private speaks(): boolean {
     return this.visit !== null && this.visit.at !== 'asked' && !this.reads
@@ -157,7 +155,7 @@ export class RoomDoor {
   }
   private close() {
     this.visit = null
-    this.socket.stop()
+    this.line.close()
     this.apart()
   }
   private went(code: number) {
@@ -166,7 +164,7 @@ export class RoomDoor {
     this.alone()
     const over = this.overBy(code)
     if (!over) return
-    this.socket.stop()
+    this.line.close()
     over()
   }
   private overBy(code: number): (() => void) | null {
@@ -185,7 +183,7 @@ export class RoomDoor {
   }
   protected hear(message: Uint8Array): boolean {
     const answer = receive(message, this.doc, this.awareness, ROOM)
-    if (answer) this.socket.send(answer)
+    if (answer) this.line.send(answer)
     return isCatchUp(message)
   }
   protected get reads(): boolean {

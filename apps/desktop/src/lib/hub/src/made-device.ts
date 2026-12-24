@@ -1,4 +1,4 @@
-import { forget, keepText, storedText } from './ports'
+import { forget, keep, storedText } from '../../platform/src/api'
 import { DEVICE } from './hub-frames'
 
 const MADE_ID = 'orden:hub-device'
@@ -9,7 +9,7 @@ export function madeDeviceId(account: string | null): string {
   if (held && DEVICE.test(held)) return held
   const bytes = crypto.getRandomValues(new Uint8Array(16))
   const made = [...bytes].map((byte) => byte.toString(16).padStart(2, '0')).join('')
-  keepText(key, made)
+  keep(key, made)
   return made
 }
 export function forgetMadeDeviceId(account: string): void {

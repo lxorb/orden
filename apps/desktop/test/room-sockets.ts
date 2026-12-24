@@ -1,33 +1,35 @@
-import type { SyncSignIn } from '@orden/contracts'
 import { receive, TEXT } from '@orden/rooms'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
+import type { Address, Ears } from '../src/lib/platform/src/late'
 import { signedIn } from './signed-in'
 
-interface Wire {
-  opened: () => void
-  heard: (message: Uint8Array) => void
-  closed: (code: number) => void
-}
 export const opened: FakeSocket[] = []
 export class FakeSocket {
   private sent: Uint8Array[] = []
   private up = false
   stopped = false
   constructor(
-    readonly noteId: string,
-    readonly signIn: SyncSignIn,
-    readonly wire: Wire,
-    readonly offers: readonly string[] = [],
+    private readonly to: Address,
+    readonly wire: Ears,
   ) {
     opened.push(this)
+  }
+  get noteId() {
+    return decodeURIComponent(this.to.url.split('/').at(-1) ?? '')
+  }
+  get signIn() {
+    return this.to.signIn
+  }
+  get offers() {
+    return this.to.offers
   }
   get open(): boolean {
     return this.up
   }
   arrive() {
     this.up = true
-    this.wire.opened()
+    this.wire.opened(null)
   }
   went(code: number) {
     this.up = false
@@ -36,14 +38,11 @@ export class FakeSocket {
   take(): Uint8Array[] {
     return this.sent.splice(0)
   }
-  start() {
-    // The real one connects here; this one waits to be told it is up.
-  }
   send(message: Uint8Array): boolean {
     if (this.up) this.sent.push(message)
     return this.up
   }
-  stop() {
+  close() {
     this.up = false
     this.stopped = true
   }

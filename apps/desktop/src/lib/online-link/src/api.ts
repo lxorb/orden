@@ -1,2 +1,2 @@
 export { heldLine, type Holder } from './held'
-export { endsLine, Link, pageWorld } from './link'
+export { endsLine, Link } from './link'

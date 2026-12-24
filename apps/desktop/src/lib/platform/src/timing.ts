@@ -119,6 +119,21 @@ export function every(run: () => void, ms: number): () => void {
   const timer = setInterval(run, ms)
   return () => clearInterval(timer)
 }
+export function everyHiddenToo(run: () => void, ms: number): () => void {
+  if (typeof Worker === 'function' && typeof URL.createObjectURL === 'function') {
+    try {
+      const source = `setInterval(() => postMessage(0), ${String(ms)})`
+      const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }))
+      const worker = new Worker(url)
+      URL.revokeObjectURL(url)
+      worker.onmessage = run
+      return () => worker.terminate()
+    } catch {
+      // A policy that refuses a worker: the page's own clock.
+    }
+  }
+  return every(run, ms)
+}
 export function whileSeen(run: () => void, ms: number): void {
   whenReached(run)
   every(ifSeen(run), ms)
@@ -128,7 +143,7 @@ export interface Retrying {
   now: () => void
   rest: () => void
 }
-function after(run: () => void, ms: number): () => void {
+export function after(run: () => void, ms: number): () => void {
   const due = whenQuiet(run, ms)
   due()
   return () => due.cancel()
@@ -229,7 +244,7 @@ export async function fetchInTime(
   within: number = ANSWERS_WITHIN,
 ): Promise<Response> {
   const giving = new AbortController()
-  const timer = setTimeout(() => giving.abort(), within)
+  const stopLate = after(() => giving.abort(), within)
   const asked = init.signal ?? (typeof input === 'string' ? null : input.signal)
   const stopped = () => giving.abort(asked?.reason)
   if (asked?.aborted) stopped()
@@ -246,7 +261,7 @@ export async function fetchInTime(
     if (giving.signal.aborted && !asked?.aborted) throw new TypeError(LATE, { cause: error })
     throw error
   } finally {
-    clearTimeout(timer)
+    stopLate()
     asked?.removeEventListener('abort', stopped)
   }
 }

@@ -2,8 +2,8 @@ import { describe, expect, test, vi } from 'vitest'
 import { EditorState } from '@orden/editor'
 import * as sockets from '../../../../test/room-sockets'
 
-vi.mock('./socket', async () => ({
-  RoomSocket: (await import('../../../../test/room-sockets')).FakeSocket,
+vi.mock('../../platform/src/late', async () => ({
+  Line: (await import('../../../../test/room-sockets')).FakeSocket,
 }))
 const { Room } = await import('./room')
 const { NoteDoc } = await import('../../documents/src/api')
