@@ -105,7 +105,7 @@ vi.mock('../../../agent-docs/src/api', async (original) => {
   }
   return {
     ...(await original<typeof import('../../../agent-docs/src/api')>()),
-    agentDocs: () => Promise.resolve(docs),
+    agentDocs: docs,
   }
 })
 vi.mock('../../../platform/src/writes', async (original) => ({
