@@ -343,14 +343,14 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
       const coming = entry.file_key ?? ''
       if (stalled(room) || resting(core, entry.id, coming, room)) continue
       const bytes = await blobs.down(space.id, entry.id)
+      const hash = bytes instanceof Uint8Array ? await blobs.hash(bytes) : ''
       if (!alive()) return false
-      if (bytes === null) {
+      if (bytes === null || (bytes !== 'gone' && coming && hash !== coming)) {
         room.unanswered.set(entry.id, coming)
         continue
       }
       core.refusedBytes.delete(entry.id)
       if (bytes === 'gone') continue
-      const hash = await blobs.hash(bytes)
       try {
         await space.placing([entry.id], async (act) => {
           if (core.inHand.has(entry.id) || (entry.local_path || path) !== path) throw new ChangedSince(full)
