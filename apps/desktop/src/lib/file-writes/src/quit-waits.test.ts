@@ -1,6 +1,7 @@
 import { providePort } from '@orden/contracts'
 import { expect, test, vi } from 'vitest'
 import { stillWriting, written } from '../../parting/src/api'
+import { invoke, invokeArriving, WRITES } from '../../platform/src/api'
 import { changeText, type HoldsOpen, hearWrites, writeBytes, writeBytesIfAbsent } from './api'
 
 const shell = { asked: [] as string[], slow: '', answer: undefined as (() => void) | undefined }
@@ -63,4 +64,18 @@ test('the quit waits for a change to a note that is open, while the version befo
   shell.answer?.()
   expect(await quit).toBe(true)
   await changing
+})
+test('the quit waits for every write from the call to its answer, also one that sync sends, and not for a read', async () => {
+  shell.slow = ''
+  const waitedFor = async (send: typeof invoke, command: string) => {
+    const answer = send(command, {}).catch(() => undefined)
+    const during = stillWriting()
+    await Promise.all([answer, written()])
+    return during && !stillWriting()
+  }
+  for (const send of [invoke, invokeArriving]) {
+    for (const command of Object.keys(WRITES))
+      expect([command, await waitedFor(send, command)]).toEqual([command, true])
+    expect(await waitedFor(send, 'read_note')).toBe(false)
+  }
 })
