@@ -4,6 +4,7 @@
   import { on } from 'svelte/events'
   import { drags, type Grip } from '../../ui-kit/src/api'
   import { localDate } from '../../platform/src/api'
+  import { Segmented } from '../../ui-controls/src/api'
   import { weekStart } from '../../week/src/api'
   import { priorityTone } from '@orden/bases'
   import { changeOf } from './columns'
@@ -105,17 +106,13 @@
 
 <div class="timeline">
   <div class="bar-head">
-    <div class="orden-segmented scales" role="tablist">
-      {#each SCALES as one (one)}
-        <button
-          type="button"
-          role="tab"
-          class:on={scale === one}
-          aria-selected={scale === one}
-          onclick={() => (scale = one)}>{SCALE_NAMES[one]}</button
-        >
-      {/each}
-    </div>
+    <Segmented
+      tabs
+      still
+      options={SCALES.map((value) => ({ value, label: SCALE_NAMES[value] }))}
+      value={scale}
+      onpick={(one: Scale) => (scale = one)}
+    />
   </div>
   <div class="body">
     <div class="names">
