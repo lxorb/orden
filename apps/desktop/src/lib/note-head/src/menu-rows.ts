@@ -39,7 +39,8 @@ export function noteHeadRows(path: string, kind: string, typed: boolean, done: (
   row('history', History, 'Version history', () => showUpdates())
   if (kind === 'note' && isMarkdownPath(path) && writes && held !== 'archived') {
     const covered = links.coverOf(path) !== null || workspace.itemMeta.valueOf(path, COVER_KEY) !== null
-    const cover = (act: 'chooseCover' | 'removeCover') => () => void pressLoaded(noteCovers).then((one) => one[act](path))
+    const cover = (act: 'chooseCover' | 'removeCover') => () =>
+      void pressLoaded(noteCovers).then((one) => one[act](path))
     row('cover', ImageIcon, covered ? 'Change cover' : 'Set cover', cover('chooseCover'))
     if (covered) row('uncover', ImageOff, 'Remove cover', cover('removeCover'))
   }
