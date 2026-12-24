@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { baseEffort, partsAsSteps, stepsOf, untrusted, userStep } from './transcript'
+import { keepMoves } from '../../../ai-providers/src/api'
 import type { Thread, Turn } from '../../../ai-providers/src/chat/types'
 
 const you = (id: string, text: string, effort: Turn['effort'] = 'high'): Turn => ({
@@ -127,6 +128,13 @@ describe('a compaction', () => {
       { role: 'compacted', block: { type: 'compaction' } },
       { role: 'user', text: 'two', images: [] },
     ])
+  })
+  test('stays the provider’s own when the account got another id since', () => {
+    keepMoves({ moved: 'claude' })
+    const model = 'claude-opus-5-5'
+    const block = { type: 'compaction' }
+    const compaction = { upTo: 'm1', kind: 'anthropic', provider: 'moved', model, summary: 'so far', block } as const
+    expect(stepsOf(thread(turns, { compaction }), 'anthropic', model)[0]).toEqual({ role: 'compacted', block })
   })
   test('is its words for any other model', () => {
     const steps = stepsOf(
