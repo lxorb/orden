@@ -436,11 +436,9 @@ class FirstEngine {
         },
       )
       unawaited(
-        import('../../sync-client/src/api')
-          .then((one) => one.papersCarrying())
-          .then(({ carryNow, mirroredPages }) =>
-            carryNow(() => mirroredPages(Object.values(this.mirrors), workspace().spaces, (id) => this.reads(id))),
-          ),
+        import('../../sync-client/src/api').then(({ carryNow, mirroredPages }) =>
+          carryNow(() => mirroredPages(Object.values(this.mirrors), workspace().spaces, (id) => this.reads(id))),
+        ),
       )
       if (shown) await workspace().loadTree()
       if (moved) await workspace().leaveTheWelcomeNote()
