@@ -198,6 +198,37 @@ describe('sharing a vault', () => {
     await synced(b, bob)
     expect(b.item(id).attachments.map((one) => one.id)).toEqual([file.id])
   })
+  test('an item moved, changed and moved back while the account does not answer is the same on all devices', async () => {
+    const { a, id, vault } = await family()
+    const own = a.vaults.find((one) => one.name === 'Personal')!.id
+    flow.tamper = ({ method }, answer) => {
+      if (method === 'POST') throw new TypeError('Failed to fetch')
+      return answer
+    }
+    await a.move(id, own)
+    await expect(synced(a, ada)).rejects.toThrow(TypeError)
+    flow.tamper = ({ method }, answer) => {
+      if (method === 'PUT') throw new TypeError('Failed to fetch')
+      return answer
+    }
+    const next = { password: 'two' } as Login
+    await a.change(id, (one) => ({ ...one, content: { ...one.content, ...next }, modified: one.modified + 1 }))
+    await expect(synced(a, ada)).rejects.toThrow(TypeError)
+    await a.move(id, vault)
+    flow.tamper = null
+    await synced(a, ada)
+    expect(await synced(a, ada)).toBe('synced')
+    const again = new k.TestDevice(FAST)
+    await synced(again, ada)
+    expect(await again.unlock(PASSWORD)).toBe(true)
+    await synced(again, ada)
+    for (const one of [a, again]) {
+      expect(one.items.map((it) => (it.content as Login).password)).toEqual(['two'])
+    }
+    expect(a.items.map((one) => [one.vault, one.id])).toEqual(again.items.map((one) => [one.vault, one.id]))
+    const live = env.db.prepare('select id from pass_items where deleted_at is null').all()
+    expect(live).toHaveLength(1)
+  })
   test('a file still to be sent goes to its item where another device moved it, though an edit is kept apart', async () => {
     const { a, vault } = await family()
     await joined(a, vault, bob, 'editor')

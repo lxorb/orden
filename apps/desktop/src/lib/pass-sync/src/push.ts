@@ -211,14 +211,17 @@ async function asking(world: Exchange, row: ItemRow): Promise<ItemBase> {
   const asked = { ...baseOf(row), rev: 0 }
   return await world.exclusive(() => Promise.resolve({ change: { meta: [itemAskedMeta(row, asked)] }, answer: asked }))
 }
-async function answered(world: Exchange, at: ItemRef, asked: ItemBase): Promise<void> {
+async function answered(world: Exchange, at: ItemRow, asked: ItemBase): Promise<void> {
   const all = await world.api.allVaultItems(at.vault).catch((error: unknown) => {
     if (saidOf(error)?.status === 404) return []
     throw error
   })
   const there = all.find((one) => one.id === at.id && !one.deleted)
-  const isTaken = !!there && (there.rev > 1 || there.body === asked.body)
-  const meta = itemBaseMeta(at.vault, at.id, isTaken ? { ...asked, rev: 1 } : null)
+  if (there?.rev === 1 && there.body !== asked.body) {
+    await revived(world, at, there)
+    return
+  }
+  const meta = itemBaseMeta(at.vault, at.id, there ? { ...asked, rev: 1 } : null)
   await world.exclusive(() => Promise.resolve({ change: { meta }, answer: undefined }))
 }
 type SentWith = { trashed?: boolean } | 'again' | 'stuck'
@@ -339,14 +342,14 @@ function both(a: Sent, b: Sent): Sent {
   return a === 'stuck' || b === 'stuck' ? 'stuck' : 'sent'
 }
 async function pushedItems(world: Exchange, closing: ReadonlySet<string>): Promise<Sent> {
+  for (const row of await world.rows.items()) {
+    const asked = row.pending && row.deleted ? await itemAskedOf(world.rows, row) : null
+    if (asked) await answered(world, row, asked)
+  }
   const all = (await world.rows.items()).filter((one) => one.deleted || !closing.has(one.vault))
   const places = new Map<string, number>()
   for (const { id, deleted } of all) if (!deleted) places.set(id, (places.get(id) ?? 0) + 1)
   const waiting = all.filter((one) => one.pending)
-  for (const row of waiting) {
-    const asked = row.deleted ? await itemAskedOf(world.rows, row) : null
-    if (asked) await answered(world, row, asked)
-  }
   const held = new Set<ItemRow>()
   const left = new Map<string, Leaving>()
   for (const row of waiting) {
