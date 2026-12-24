@@ -14,6 +14,7 @@
   import { Cross } from '../../ui-kit/src/api'
   import { doWithAi, patchTodo, removeTodo } from './acts'
   import type { Shown } from './shown.svelte'
+  import { TypedField } from './typed-field.svelte'
 
   const {
     todo,
@@ -26,21 +27,36 @@
     onclose: () => void
     bare?: boolean
   } = $props()
-  let title = $state('')
-  let description = $state('')
+  const title = new TypedField(
+    () => ({ id: todo.id, words: todo.title }),
+    (id, title) => change({ title }, id),
+    (words) => words.replace(/[\r\n]+/g, ' ').trim() || null,
+  )
+  const description = new TypedField(
+    () => ({ id: todo.id, words: todo.description }),
+    (id, description) => change({ description }, id),
+  )
+  const subtask = new TypedField(
+    () => ({ id: todo.id, words: '' }),
+    (id, title, part) =>
+      change(
+        ({ subtasks }) => ({
+          subtasks: subtasks.some((one) => one.id === part)
+            ? subtasks.map((one) => (one.id === part ? { ...one, title } : one))
+            : [...subtasks, { id: part, title, done: false }],
+        }),
+        id,
+      ),
+    (words) => words.trim(),
+  )
   let repeat = $state('')
   let customizing = $state(false)
   let newLabel = $state('')
-  let newSubtask = $state('')
   let refused = $state<string | null>(null)
   let seen = $state<string | null>(null)
-  let titleFrom = ''
-  let descriptionFrom = ''
   let repeatFrom = ''
   $effect(() => {
     const id = todo.id
-    const nextTitle = todo.title
-    const nextDescription = todo.description
     const nextRepeat = countedRule(todo.repeat ?? '').rule
     const fresh = seen !== id
     if (fresh) {
@@ -49,12 +65,8 @@
       customizing = false
     }
     untrack(() => {
-      if (fresh || title === titleFrom) title = nextTitle
-      if (fresh || description === descriptionFrom) description = nextDescription
       if (fresh || repeat === repeatFrom) repeat = nextRepeat
     })
-    titleFrom = nextTitle
-    descriptionFrom = nextDescription
     repeatFrom = nextRepeat
   })
   function remove() {
@@ -67,14 +79,12 @@
       .filter((one) => !todo.labels.includes(one) && sought(one).includes(sought(newLabel.trim())))
       .slice(0, 8),
   )
-  const subtasksDone = $derived(todo.subtasks.filter((one) => one.done).length)
-  async function change(patch: TodoChange) {
-    refused = await patchTodo(shown, todo.id, patch)
-  }
-  function saveTitle() {
-    const next = title.replace(/[\r\n]+/g, ' ').trim()
-    title = next === '' ? todo.title : next
-    if (next !== '' && next !== todo.title) void change({ title: next })
+  const subtasks = $derived(todo.subtasks.filter((one) => one.id !== subtask.part))
+  const subtasksDone = $derived(subtasks.filter((one) => one.done).length)
+  async function change(patch: TodoChange, id = todo.id): Promise<string | null> {
+    const said = await patchTodo(shown, id, patch)
+    if (id === todo.id) refused = said
+    return said
   }
   const onEnter = (act: (from: HTMLElement) => void) => (event: KeyboardEvent & { currentTarget: HTMLElement }) => {
     if (event.key !== 'Enter') return
@@ -82,9 +92,6 @@
     act(event.currentTarget)
   }
   const titleKeys = onEnter((field) => field.blur())
-  function saveDescription() {
-    if (description !== todo.description) void change({ description })
-  }
   function addLabel(typed = newLabel) {
     const label = cleanLabel(typed)
     newLabel = ''
@@ -93,13 +100,6 @@
   }
   function dropLabel(label: string) {
     void change((now) => ({ labels: now.labels.filter((one) => one !== label) }))
-  }
-  function addSubtask() {
-    const text = newSubtask.trim()
-    newSubtask = ''
-    if (text === '') return
-    const id = `s${crypto.randomUUID().replace(/-/g, '').slice(0, 11)}`
-    void change((now) => ({ subtasks: [...now.subtasks, { id, title: text, done: false }] }))
   }
   function tickSubtask(id: string, done: boolean) {
     void change((now) => ({ subtasks: now.subtasks.map((one) => (one.id === id ? { ...one, done } : one)) }))
@@ -150,17 +150,17 @@
         aria-label="Title"
         rows="1"
         enterkeyhint="done"
-        bind:value={title}
-        use:fitting={title}
-        onblur={saveTitle}
+        bind:value={title.value}
+        use:fitting={title.value}
+        onblur={() => void title.leave()}
         onkeydown={titleKeys}></textarea>
     {:else}
       <input
         class="title orden-title-field"
         type="text"
         aria-label="Title"
-        bind:value={title}
-        onblur={saveTitle}
+        bind:value={title.value}
+        onblur={() => void title.leave()}
         onkeydown={titleKeys}
       />
       <button type="button" class="close orden-glyph" aria-label="Close" title="Close" onclick={onclose}>
@@ -174,9 +174,9 @@
     aria-label="Description"
     placeholder="Add a description"
     rows="2"
-    bind:value={description}
-    use:fitting={description}
-    onblur={saveDescription}></textarea>
+    bind:value={description.value}
+    use:fitting={description.value}
+    onblur={() => void description.leave()}></textarea>
 
   <div class="fields" class:bare>
     <div class="field">
@@ -294,29 +294,29 @@
 
   <div class="group">
     <p class="orden-section">
-      Subtasks{#if todo.subtasks.length}<span>{subtasksDone}/{todo.subtasks.length}</span>{/if}
+      Subtasks{#if subtasks.length}<span>{subtasksDone}/{subtasks.length}</span>{/if}
     </p>
-    {#if todo.subtasks.length}
+    {#if subtasks.length}
       <ul>
-        {#each todo.subtasks as subtask (subtask.id)}
-          <li class="subtask orden-row is-short" class:done={subtask.done}>
+        {#each subtasks as one (one.id)}
+          <li class="subtask orden-row is-short" class:done={one.done}>
             <input
               type="checkbox"
               class="orden-checkbox"
               aria-label="Done"
-              checked={subtask.done}
+              checked={one.done}
               onchange={(event) => {
-                tickSubtask(subtask.id, event.currentTarget.checked)
-                event.currentTarget.checked = subtask.done
+                tickSubtask(one.id, event.currentTarget.checked)
+                event.currentTarget.checked = one.done
               }}
             />
-            <span class="words">{subtask.title}</span>
+            <span class="words">{one.title}</span>
             <button
               type="button"
               class="off"
               aria-label="Remove subtask"
               title="Remove"
-              onclick={() => dropSubtask(subtask.id)}
+              onclick={() => dropSubtask(one.id)}
             >
               <Cross small />
             </button>
@@ -330,8 +330,9 @@
         type="text"
         placeholder="Add subtask"
         aria-label="Add subtask"
-        bind:value={newSubtask}
-        onkeydown={onEnter(addSubtask)}
+        bind:value={subtask.value}
+        onblur={() => subtask.done()}
+        onkeydown={onEnter(() => subtask.done())}
       />
     </label>
   </div>
