@@ -1,42 +1,41 @@
 import { isRecord } from '../../../platform/src/api'
-import { list, record, text } from '../read'
-import { type Counted, eventIn, type Heard, type Limit, saysLimit, saysSignedOut } from './heard'
+import type { ModelInfo } from '../chat/types'
+import { effortsOf, list, number, record, text, textIn } from '../read'
+import { type Counted, eventIn, type Heard, type Limit, type SignIn, troubled } from './heard'
 
+const OWN = 'orden'
 const NEAR = 80
 export function codexReader(): (line: string) => Heard {
   const said = new Map<string, number>()
   function more(id: string, text: string, whole: boolean): Heard {
     const before = said.get(id) ?? 0
-    const gap = before === 0 && said.size > 0 && !said.has(id) ? '\n\n' : ''
+    const gap = said.size > 0 && !said.has(id) ? '\n\n' : ''
     const next = whole ? text.slice(before) : text
     said.set(id, whole ? text.length : before + text.length)
     return next ? { text: gap + next } : {}
   }
   return (line) => {
     const event = eventIn(line)
-    const params = event?.params
-    if (!event || !isRecord(params)) return {}
+    const params = record(event.params)
     switch (event.method) {
       case 'item/agentMessage/delta':
-        return typeof params.delta === 'string' ? more(text(params.itemId), params.delta, false) : {}
+        return more(text(params.itemId), text(params.delta), false)
       case 'item/reasoning/summaryTextDelta':
       case 'item/reasoning/textDelta':
-        return typeof params.delta === 'string' && params.delta ? { thinking: params.delta } : {}
+        return text(params.delta) ? { thinking: text(params.delta) } : {}
       case 'item/started':
       case 'item/completed': {
         const item = record(params.item)
         const done = event.method === 'item/completed'
-        if (item.type === 'agentMessage' && done && typeof item.text === 'string')
-          return more(text(item.id), item.text, true)
         if (item.type === 'mcpToolCall') return toolIn(item, done)
-        if (item.type === 'contextCompaction' && done) return { compacted: true }
-        return {}
+        if (item.type === 'agentMessage' && done) return more(text(item.id), text(item.text), true)
+        return item.type === 'contextCompaction' && done ? { compacted: true } : {}
       }
       case 'thread/compacted':
         return { compacted: true }
       case 'thread/tokenUsage/updated': {
         const usage = record(params.tokenUsage)
-        return { usage: countsIn(record(usage.last), usage.modelContextWindow) }
+        return { usage: countsIn(record(usage.last), number(usage.modelContextWindow)) }
       }
       case 'account/rateLimits/updated': {
         const limit = limitIn(record(params.rateLimits))
@@ -47,56 +46,61 @@ export function codexReader(): (line: string) => Heard {
       case 'turn/completed': {
         const turn = record(params.turn)
         if (turn.status === 'completed') return { ended: 'end' }
-        if (turn.status === 'interrupted') return { ended: 'stopped' }
-        return { ended: 'error', ...trouble(record(turn.error)) }
+        return turn.status === 'interrupted' ? { ended: 'stopped' } : { ended: 'error', ...trouble(record(turn.error)) }
       }
       default:
         return {}
     }
   }
 }
-const OWN = 'orden'
 function toolIn(item: Record<string, unknown>, done: boolean): Heard {
-  if (item.server !== OWN || typeof item.id !== 'string' || typeof item.tool !== 'string') return {}
-  const tool = { id: item.id, name: item.tool, args: item.arguments ?? {} }
+  if (item.server !== OWN) return {}
+  const tool = { id: text(item.id), name: text(item.tool), args: item.arguments ?? {} }
   if (!done) return { tool }
   const { content } = record(item.result)
-  const said = list(content).map(record)
-  const words = Array.isArray(content)
-    ? said.map((one) => (one.type === 'text' ? text(one.text) : '')).join('\n')
-    : text(record(item.error).message)
+  const words = Array.isArray(content) ? textIn(content, '\n') : text(record(item.error).message)
   return { tool: { ...tool, done: { text: words, error: item.status === 'failed' || isRecord(item.error) } } }
 }
-function countsIn(last: Record<string, unknown>, window: unknown): Counted {
-  const number = (key: string) => (typeof last[key] === 'number' ? last[key] : 0)
+function countsIn(last: Record<string, unknown>, window: number): Counted {
   return {
-    input: number('inputTokens'),
-    cached: number('cachedInputTokens'),
-    output: number('outputTokens'),
-    reasoning: number('reasoningOutputTokens'),
-    ...(typeof window === 'number' && window > 0 ? { window } : {}),
+    input: number(last.inputTokens),
+    cached: number(last.cachedInputTokens),
+    output: number(last.outputTokens),
+    reasoning: number(last.reasoningOutputTokens),
+    ...(window > 0 ? { window } : {}),
   }
 }
-function limitIn(limits: Record<string, unknown>): Limit | null {
-  const windows = [limits.primary, limits.secondary].map(record).filter((one) => typeof one.usedPercent === 'number')
-  const fullest = windows.sort((a, b) => Number(b.usedPercent) - Number(a.usedPercent))[0]
-  if (!fullest && !limits.rateLimitReachedType) return null
-  const used = Number(fullest?.usedPercent ?? 100)
-  const state = limits.rateLimitReachedType || used >= 100 ? 'reached' : used >= NEAR ? 'near' : 'fine'
-  const until = typeof fullest?.resetsAt === 'number' ? fullest.resetsAt * 1000 : null
-  return { state, until, untilWords: null }
+function limitIn({ primary, secondary, rateLimitReachedType: reached }: Record<string, unknown>): Limit | null {
+  const windows = [primary, secondary].map(record).filter((one) => typeof one.usedPercent === 'number')
+  const fullest = windows.sort((a, b) => number(b.usedPercent) - number(a.usedPercent))[0]
+  if (!fullest && !reached) return null
+  const used = number(fullest?.usedPercent)
+  const state = reached || used >= 100 ? 'reached' : used >= NEAR ? 'near' : 'fine'
+  return { state, until: number(fullest?.resetsAt) * 1000 || null, untilWords: null }
 }
-function trouble(error: Record<string, unknown>): Heard {
-  const words = text(error.message)
+function trouble({ message, codexErrorInfo: info }: Record<string, unknown>): Heard {
+  const words = text(message)
   if (!words) return {}
-  const limited = error.codexErrorInfo === 'usageLimitExceeded' || saysLimit(words)
-  return {
-    trouble: words,
-    ...(saysSignedOut(words) || error.codexErrorInfo === 'unauthorized' ? { signedOut: true } : {}),
-    ...(limited ? { limit: { state: 'reached', until: null, untilWords: againAt(words) } } : {}),
-  }
+  const again = /try again (?:at|in) ([^.]+?)\.?$/i.exec(words.trim())?.[1]?.trim() ?? null
+  return troubled(words, info === 'unauthorized', info === 'usageLimitExceeded', again)
 }
-export function againAt(words: string): string | null {
-  const found = /try again (?:at|in) ([^.]+?)\.?$/i.exec(words.trim())
-  return found?.[1]?.trim() ?? null
+export function codexStanding(out: string, err: string, fine: boolean): SignIn {
+  const words = `${out}\n${err}`
+  if (/not logged in/i.test(words)) return { state: 'out' }
+  if (/logged in using chatgpt/i.test(words)) return { state: 'in', plan: 'ChatGPT' }
+  if (/logged in using an api key/i.test(words)) return { state: 'in', plan: 'API key' }
+  return { state: fine ? 'in' : 'out' }
+}
+export function codexModels(listed: unknown): ModelInfo[] {
+  return list(record(listed).data)
+    .map(record)
+    .filter((one) => one.hidden !== true && text(one.model ?? one.id))
+    .map((one) => ({
+      id: text(one.model ?? one.id),
+      name: text(one.displayName) || text(one.model ?? one.id),
+      window: null,
+      efforts: effortsOf(list(one.supportedReasoningEfforts).map((row) => record(row).reasoningEffort)),
+      images: list(one.inputModalities).includes('image'),
+      fast: list(one.serviceTiers).some((tier) => record(tier).id === 'priority'),
+    }))
 }

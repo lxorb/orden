@@ -1,6 +1,7 @@
 import { providerFetch } from './fetching'
 import { readKey } from './keys'
-import { bodyFor, conversationUrl, deltaIn, headersFor, isLocal, LOGIN, type Message, modelsIn } from './providers'
+import { isLocal } from './kinds'
+import { bodyFor, conversationUrl, deltaIn, headersFor, LOGIN, type Message, modelsIn } from './providers'
 import { modelsUrl, type Provider, reachable, type SignedIn, talkable, troubleIn, usable } from './providers'
 import { record } from './read'
 import { ai } from './store.svelte'

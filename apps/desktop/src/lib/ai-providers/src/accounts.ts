@@ -1,10 +1,8 @@
 import { withOrWithout, isRecord, isString } from '../../platform/src/api'
-import { isLocal, KIND_NAMES, type Provider, type ProviderKind } from './providers'
+import { isKind, isLocal, keyed, KINDS, MAKERS, type ProviderKind, type Vendor, VENDORS } from './kinds'
+import type { Provider } from './providers'
+import { text } from './read'
 
-export type Vendor = string
-export const CLAUDE: Vendor = 'claude'
-export const OPENAI: Vendor = 'openai'
-export const GEMINI: Vendor = 'gemini'
 export interface Account extends Provider {
   own?: true
 }
@@ -24,28 +22,14 @@ export const NONE: Accounts = { accounts: [], active: {}, defaultVendor: '', use
 export function repeatable(kind: ProviderKind): boolean {
   return kind !== 'chatgpt'
 }
-export function keyed({ kind }: Pick<Entry, 'kind'>): boolean {
-  return kind !== 'chatgpt' && !isLocal(kind as ProviderKind)
+export function vendorOf({ id, kind }: Pick<Provider, 'id' | 'kind'>): Vendor {
+  return MAKERS[KINDS[kind].maker].vendor ?? id
 }
-export function vendorOf(account: Pick<Provider, 'id' | 'kind'>): Vendor {
-  switch (account.kind) {
-    case 'anthropic':
-    case 'claude-code':
-      return CLAUDE
-    case 'openai':
-    case 'chatgpt':
-    case 'codex':
-      return OPENAI
-    case 'gemini':
-    case 'gemini-cli':
-      return GEMINI
-    case 'compatible':
-      return account.id
-  }
+export function vendorName(vendor: Vendor, accounts: readonly Account[]): string {
+  return VENDORS.get(vendor) ?? (text(accounts.find((one) => one.id === vendor)?.name) || KINDS.compatible.name)
 }
-function isKind(value: unknown): value is ProviderKind {
-  if (value === 'claude-code' && !__CLAUDE_CODE__) return false
-  return isString(value) && Object.hasOwn(KIND_NAMES, value)
+export function accountName(account: Account): string {
+  return account.name || KINDS[account.kind].road
 }
 function isId(value: unknown): value is string {
   return isString(value) && /^[A-Za-z0-9_-]{1,64}$/.test(value)
@@ -53,7 +37,7 @@ function isId(value: unknown): value is string {
 const isEntry = (value: unknown): value is Entry => isRecord(value) && isId(value.id)
 function accountIn(value: Entry): Account | null {
   const { id, kind, name, baseUrl, model, own, ...rest } = value as Entry & Record<string, unknown>
-  if (!isKind(kind) || !isString(name)) return null
+  if (!isKind(kind) || !isString(name) || (kind === 'claude-code' && !__CLAUDE_CODE__)) return null
   return {
     ...rest,
     id,
@@ -97,9 +81,8 @@ export function accountsText(state: Accounts): string {
   return JSON.stringify({ version: 1, ...written(state) })
 }
 export function vendors(state: Accounts): Vendor[] {
-  const all = [...new Set(state.accounts.map(vendorOf))]
-  const rank = (one: Vendor) => (one === CLAUDE ? 0 : one === OPENAI ? 1 : one === GEMINI ? 2 : 3)
-  return all.sort((a, b) => rank(a) - rank(b))
+  const there = new Set(state.accounts.map(vendorOf))
+  return [...new Set([...VENDORS.keys()].filter((one) => there.has(one)).concat(...there))]
 }
 export function accountsOf(state: Accounts, vendor: Vendor): Account[] {
   return state.accounts.filter((one) => vendorOf(one) === vendor)

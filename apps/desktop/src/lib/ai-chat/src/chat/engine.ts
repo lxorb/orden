@@ -1,9 +1,9 @@
 import {
+  KINDS,
   onMoves,
   signedIn,
   wasStopped,
   type Provider,
-  type ProviderKind,
   type Api,
   type Draft,
   type Engine,
@@ -50,13 +50,6 @@ import { allows } from './reach'
 import { SYSTEM } from './system'
 import { agentOf } from '../review/changes'
 
-function apiOf(kind: ProviderKind): Api | null {
-  if (kind === 'anthropic') return 'anthropic'
-  if (kind === 'openai' || kind === 'chatgpt') return 'responses'
-  if (kind === 'compatible') return 'completions'
-  if (kind === 'gemini') return 'gemini'
-  return null
-}
 const WIRES: Record<Api, Wire> = { anthropic, responses, completions, gemini }
 export const MOST_ROUNDS = 40
 const GO_ON = 'Go on with the request from where the summary leaves off.'
@@ -98,7 +91,7 @@ export function createApiEngine(setup: Setup): Engine {
   })
   async function providerOf(thread: Thread): Promise<SignedIn> {
     const provider = setup.provider(thread.provider)
-    if (!provider || !apiOf(provider.kind)) throw new Error('That provider is not set up yet.')
+    if (!provider || !KINDS[provider.kind].api) throw new Error('That provider is not set up yet.')
     return await signedIn(provider)
   }
   async function modelOf(provider: SignedIn, id: string): Promise<ModelInfo> {
@@ -124,7 +117,7 @@ export function createApiEngine(setup: Setup): Engine {
     let api: Api
     try {
       provider = await providerOf(thread)
-      api = apiOf(provider.kind) ?? 'completions'
+      api = KINDS[provider.kind].api ?? 'completions'
     } catch (error) {
       on({ type: 'done', stop: 'error', error: errorText(error) })
       return
@@ -402,7 +395,7 @@ export function createApiEngine(setup: Setup): Engine {
     })
   }
   async function compactBy(provider: SignedIn, thread: Thread, focus: string | undefined, signal: AbortSignal) {
-    const api = apiOf(provider.kind) ?? 'completions'
+    const api = KINDS[provider.kind].api ?? 'completions'
     const model = await modelOf(provider, thread.model)
     const listing = given(
       thread,

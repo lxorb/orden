@@ -2,14 +2,10 @@ import { unawaited } from '@orden/contracts'
 import { forget, isNative, isRecord, log, keep, parsed, stored, storedText } from '../../platform/src/api'
 import { type Account, type Accounts, accountsOf } from './accounts'
 import { activated, activeOf, actives, added, defaulted, defaultOf, including } from './accounts'
-import { isActive, migrated, NONE, removed, resolve, updated, used } from './accounts'
-import { type Vendor, vendors } from './accounts'
-import { accountName, vendorName } from './account-words'
+import { isActive, migrated, NONE, removed, resolve, updated, used, vendors } from './accounts'
 import { COPY, hearChanges, readKept, STALE, writeKept } from './accounts-file'
-import { transcribersAre } from './hears'
-import { accountsAre } from './switching'
-import { type Provider, type ProviderKind, transcribes, usable } from './providers'
-import { stuck } from './stuck'
+import type { ProviderKind, Vendor } from './kinds'
+import { type Provider, stuck, transcribes, usable } from './providers'
 import { ordered } from './vault/merge'
 import { noted } from './vault/removed'
 import { at, baseKey, type Change, earlier, type Edit, joined, loginsOf, SERVED } from './vault/shelf'
@@ -30,6 +26,7 @@ function parsedText(text: string | null): Shelf | null {
   const kept = parsed(text)
   return isRecord(kept) && Array.isArray(kept.accounts) ? shelfIn(kept) : null
 }
+const none = () => undefined
 const unread = (error: unknown) => log('warn', `ai accounts: could not read the kept accounts: ${String(error)}`)
 class Ai {
   state = $state.raw<Accounts>(NONE)
@@ -163,10 +160,7 @@ class Ai {
         this.took()
       }
     })()
-    this.writing = done.then(
-      () => undefined,
-      () => undefined,
-    )
+    this.writing = done.then(none, none)
     return done
   }
   private changed(make: Edit) {
@@ -191,10 +185,7 @@ class Ai {
       await this.reread()
       this.took()
     })
-    this.writing = read.then(
-      () => undefined,
-      () => undefined,
-    )
+    this.writing = read.then(none, none)
     await read
     return this.kept
   }
@@ -228,23 +219,6 @@ class Ai {
   }
 }
 export const ai = new Ai()
-transcribersAre(() => ai.transcriber)
-accountsAre(
-  () =>
-    ai.vendors.flatMap((vendor) => {
-      const mine = ai.accountsOf(vendor)
-      if (mine.length < 2) return []
-      const provider = vendorName(vendor, ai.accounts)
-      return mine.map((one) => ({
-        id: one.id,
-        label: `${provider}, ${accountName(one)}`,
-        active: ai.isActive(one.id),
-      }))
-    }),
-  (id) => {
-    ai.activate(id)
-  },
-)
 ai.restore()
 void import('./vault/start.svelte')
   .then((one) => one.startVault())

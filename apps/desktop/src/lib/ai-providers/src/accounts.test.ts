@@ -1,8 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { type Accounts, accountsIn, accountsText, activated, actives, activeOf } from './accounts'
-import { added, CLAUDE, defaulted, defaultOf, GEMINI, isActive, merged, migrated } from './accounts'
-import { NONE, OPENAI, removed, resolve, updated, used, vendorOf, vendors } from './accounts'
-import type { ProviderKind } from './providers'
+import { added, defaulted, defaultOf, isActive, merged, migrated } from './accounts'
+import { NONE, removed, resolve, updated, used, vendorOf, vendors } from './accounts'
+import { CLAUDE, GEMINI, OPENAI, type ProviderKind } from './kinds'
 
 const ids = (state: Accounts) => state.accounts.map((one) => one.id).join(' ')
 function made(...kinds: ProviderKind[]): Accounts {

@@ -1,7 +1,6 @@
 <script lang="ts">
   import { accentColour, theme } from '../../theme/src/api'
-  import { type SessionState, STATE_COLOURS, STATE_MARKS } from '../../ai-providers/src/api'
-  import { STATE_WORDS } from '../../ai-providers/src/api'
+  import { type SessionState, STATES } from '../../ai-providers/src/api'
 
   const { state }: { state: SessionState } = $props()
 </script>
@@ -10,8 +9,8 @@
   class="state"
   class:turning={state === 'running'}
   viewBox="0 0 13 13"
-  style:color={accentColour(STATE_COLOURS[state], theme.current)}
-  aria-hidden="true"><title>{STATE_WORDS[state]}</title><path d={STATE_MARKS[state]} /></svg
+  style:color={accentColour(STATES[state].colour, theme.current)}
+  aria-hidden="true"><title>{STATES[state].word}</title><path d={STATES[state].mark} /></svg
 >
 
 <style>

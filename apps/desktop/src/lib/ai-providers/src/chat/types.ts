@@ -1,7 +1,8 @@
 import type { Limit } from '../local/heard'
 import type { Mode } from '../modes'
 import type { SessionState } from '../session-state'
-import type { Provider, ProviderKind } from '../providers'
+import type { ProviderKind } from '../kinds'
+import type { Provider } from '../providers'
 
 export type { Mode }
 export type Effort = 'auto' | 'off' | 'minimal' | 'low' | 'medium' | 'high' | 'xhigh' | 'max'
@@ -146,19 +147,8 @@ export interface Thread {
   autocompact?: AutoCompact
   spent?: { input: number; output: number; cost?: number }
 }
-export interface ThreadHead {
-  id: string
-  title: string
-  parent?: string
-  answered?: number
-  seen?: number
-  provider: string
-  model: string
-  updated: number
-  archived?: boolean
-  state?: SessionState
-  pinned?: number
-  elsewhere?: boolean
+type HeadKey = 'id' | 'title' | 'parent' | 'answered' | 'seen' | 'provider' | 'model' | 'updated'
+export interface ThreadHead extends Pick<Thread, HeadKey | 'archived' | 'state' | 'pinned' | 'elsewhere'> {
   words: string
 }
 export type EngineEvent =

@@ -4,6 +4,13 @@ import type { Effort } from './chat/types'
 export const record = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {})
 export const text = (value: unknown): string => (isString(value) ? value : '')
 export const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : [])
+export const number = (value: unknown): number => (typeof value === 'number' && Number.isFinite(value) ? value : 0)
+export const textIn = (blocks: unknown, between = ''): string =>
+  list(blocks)
+    .map(record)
+    .map((one) => (one.type === 'text' ? text(one.text) : ''))
+    .join(between)
+export const reason = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 export const SCALE: readonly Effort[] = ['auto', 'off', 'minimal', 'low', 'medium', 'high', 'xhigh', 'max']
 export const isEffort = (value: unknown): value is Effort => (SCALE as readonly unknown[]).includes(value)
 export function effortsOf(words: Iterable<unknown>): Effort[] {

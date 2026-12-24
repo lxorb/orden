@@ -1,4 +1,6 @@
 import { when } from '../../../ui-controls/src/api'
+import { KINDS, type ProviderKind } from '../kinds'
+import { text } from '../read'
 import type { Heard, Limit } from './heard'
 
 export interface Ending {
@@ -7,17 +9,13 @@ export interface Ending {
   stopped: boolean
   err: string
 }
-export function limitSentence(plan: string, limit: Limit): string {
-  if (limit.until !== null) {
-    return `Your ${plan} plan is at its limit until ${when(limit.until, 'medium')}.`
-  }
-  if (limit.untilWords) {
-    return `Your ${plan} plan is at its limit until ${limit.untilWords}.`
-  }
-  return `Your ${plan} plan is at its limit for now.`
+export function limitSentence(kind: ProviderKind, limit: Limit): string {
+  const until = limit.until === null ? limit.untilWords : when(limit.until, 'medium')
+  return `Your ${KINDS[kind].plan} plan is at its limit ${until ? `until ${until}` : 'for now'}.`
 }
-export function troubleOf(name: string, plan: string, heard: Heard, ended: Ending, answered: boolean): string | null {
-  if (heard.limit?.state === 'reached') return limitSentence(plan, heard.limit)
+export function troubleOf(kind: ProviderKind, heard: Heard, ended: Ending, answered: boolean): string | null {
+  const { name } = KINDS[kind]
+  if (heard.limit?.state === 'reached') return limitSentence(kind, heard.limit)
   if (heard.signedOut) return `Sign in to ${name} first.`
   if (ended.timedOut) return `${name} took too long to answer.`
   if (heard.trouble) return heard.trouble
@@ -25,10 +23,6 @@ export function troubleOf(name: string, plan: string, heard: Heard, ended: Endin
   if (/unknown option|unexpected argument|unrecognized/i.test(ended.err)) {
     return `${name} is out of date. Update it and try again.`
   }
-  const last = ended.err
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .at(-1)
-  return last ?? (answered ? null : 'The model did not answer.')
+  const last = text(ended.err.trim().split('\n').at(-1)).trim()
+  return last || (answered ? null : 'The model did not answer.')
 }

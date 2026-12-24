@@ -1,6 +1,6 @@
 import { settingsWindow } from '@orden/contracts'
 import { localDate } from '../../../platform/src/api'
-import { isLocal, KIND_NAMES, type Provider, type Thread } from '../../../ai-providers/src/api'
+import { isLocal, KINDS, type Provider, type Thread } from '../../../ai-providers/src/api'
 import { filled } from '../chat/usage'
 import { engineOf } from '../store/setup'
 
@@ -30,10 +30,7 @@ export async function status(thread: Thread | null, provider: Provider | null): 
     account = (await (await plansOf()).check({ id: provider.id, kind: provider.kind })).account ?? 'Signed out'
   }
   return rows([
-    [
-      'Provider',
-      `${KIND_NAMES[provider.kind]}${provider.name !== KIND_NAMES[provider.kind] ? `, ${provider.name}` : ''}`,
-    ],
+    ['Provider', [...new Set([KINDS[provider.kind].name, provider.name])].join(', ')],
     ['Model', [thread?.model ?? provider.model, thread?.effort].filter(Boolean).join(', ')],
     ['Mode', thread?.mode],
     ['Account', [plan, account].filter(Boolean).join(', ')],
@@ -59,7 +56,7 @@ export async function usage(thread: Thread | null, provider: Provider | null): P
 }
 export async function doctor(provider: Provider | null): Promise<string> {
   if (!provider) return 'Add an AI provider in Settings first.'
-  const out: [string, string | null][] = [['Provider', KIND_NAMES[provider.kind]]]
+  const out: [string, string | null][] = [['Provider', KINDS[provider.kind].name]]
   if (isLocal(provider.kind)) {
     const now = await (await plansOf()).check({ id: provider.id, kind: provider.kind })
     out.push(['Program', now.program ?? 'Not installed'])
@@ -94,7 +91,7 @@ export async function sign(provider: Provider | null, out: boolean): Promise<voi
     settingsWindow().show('ai')
     return
   }
-  const { signIn, signOut } = await (await import('../../../ai-providers/src/api')).localCli()
-  await (out ? signOut : signIn)(account, plan.program)
+  const { signIn } = await (await import('../../../ai-providers/src/api')).localCli()
+  await signIn(account, plan.program, out)
   plans.watch(account)
 }
