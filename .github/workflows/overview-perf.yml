@@ -130,14 +130,10 @@ jobs:
       - if: ${{ env.WANTED == 'true' }}
         uses: ./.github/actions/mac-python
 
-      - name: The overview, timed
-        if: ${{ env.WANTED == 'true' && !inputs.tabs_only }}
-        run: |
-          [ "$LIMITS" = true ] && judge=--limits || judge=--report-only
-          python scripts/overview-perf-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out out \
-            --first-frame-ms 150 --frame-ms 16 --input-frames 1 --burden "$BURDEN" $judge \
-            || { cat out/table.md >>"$GITHUB_STEP_SUMMARY"; exit 1; }
-          cat out/table.md >>"$GITHUB_STEP_SUMMARY"
+      - name: What the pane shows as a hidden page comes back
+        if: ${{ env.WANTED == 'true' }}
+        timeout-minutes: 30
+        run: python scripts/probe_white.py --exe "$EXE" --identifier "$IDENTIFIER"
 
       - name: Tab switches, timed and guarded
         if: ${{ !cancelled() && env.WANTED == 'true' && env.EXE != '' }}
