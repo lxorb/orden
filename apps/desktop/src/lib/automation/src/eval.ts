@@ -7,16 +7,11 @@ async function working(path: string): Promise<string | null> {
   const { workingFolder } = await import('../../web-backend/src/api')
   return workingFolder(path)
 }
-function surface(): Record<string, unknown> {
+export async function evaluate(code: string): Promise<unknown> {
   const web = portOf('web.scripts')
   const pages = web.ok ? web.value.pages : undefined
   const search = searching()?.panel
-  return { workspace, links, search, settings: settingsWindow(), pages, invoke, working }
-}
-export async function evaluate(code: string): Promise<unknown> {
-  const given = surface()
-  const answer = await compiled(code)(given)
-  return plain(answer)
+  return plain(await compiled(code)({ workspace, links, search, settings: settingsWindow(), pages, invoke, working }))
 }
 type Script = (orden: Record<string, unknown>) => Promise<unknown>
 function compiled(code: string): Script {
