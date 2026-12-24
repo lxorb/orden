@@ -1,26 +1,18 @@
 import 'fake-indexeddb/auto'
 import { describe, expect, test, vi } from 'vitest'
-import { inSlices, meta, mountRows, type RowChange, rowsAt, type Rows } from './store'
+import { meta, mountRows, type RowChange, rowsAt, type Rows } from './store'
 
 const own = rowsAt('/')
 const words = (path: string, content: string) => own.write(path, { content })
 test('a whole store is read in slices of a bounded size, in order, stopping at the one that came back short', async () => {
-  for (const [count, asks] of [
-    [5003, [...Array<number>(10).fill(500), 3]],
-    [500, [500, 0]],
-    [0, [0]],
-  ] as const) {
-    const rows = Array.from({ length: count }, (_, at) => `/Big/note-${String(at).padStart(5, '0')}.md`)
-    const asked: number[] = []
-    const read = (after: string | null, most: number) => {
-      const from = after === null ? 0 : rows.indexOf(after) + 1
-      const slice = rows.slice(from, from + most)
-      asked.push(slice.length)
-      return Promise.resolve(slice)
-    }
-    expect(await inSlices(read, (row) => row, 500)).toEqual(rows)
-    expect(asked).toEqual(asks)
-  }
+  const paths = Array.from({ length: 1003 }, (_, at) => `/Big/note-${String(at).padStart(5, '0')}.md`)
+  await Promise.all(['/Bigger/one.md', ...paths].map((path) => words(path, 'x')))
+  const read = vi.spyOn(IDBObjectStore.prototype, 'getAll')
+  expect((await own.stats('/Big')).map((row) => row.path)).toEqual(paths)
+  expect(read.mock.calls.map(([, most]) => most)).toEqual([500, 500, 500])
+  expect((await own.stats()).map((row) => row.path)).toEqual([...paths, '/Bigger/one.md'])
+  read.mockRestore()
+  await Promise.all([own.remove('/Big'), own.remove('/Bigger')])
 })
 describe('a file written over', () => {
   test('keeps the day it was made', async () => {

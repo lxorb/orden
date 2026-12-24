@@ -1,6 +1,5 @@
 import {
   assetType,
-  breathe,
   fromBase64,
   isCanvas,
   isMarkdown,
@@ -17,6 +16,8 @@ import { PDF_SIDECAR } from '@orden/markdown/links'
 import { type PlaneMarks, planeMarks } from '@orden/scan/canvas'
 import { assetGone, assetWritten, showAssets } from './asset-blobs'
 import { carriedName } from './carry-database'
+import { scans } from './scans'
+import { allBelow, below } from './slices'
 
 const NAME = 'orden'
 const VERSION = 2
@@ -47,6 +48,7 @@ interface StatRow {
   created: number
   size?: number
   plane?: PlaneMarks
+  turn?: string
 }
 let open: Promise<IDBDatabase> | null = null
 let named: Promise<string> | null = null
@@ -202,23 +204,6 @@ if (onPage) {
     }
   }
 }
-const SLICE = 500
-export async function inSlices<T>(
-  read: (after: string | null, most: number) => Promise<T[]>,
-  keyOf: (row: T) => string,
-  most: number = SLICE,
-): Promise<T[]> {
-  const out: T[] = []
-  let after: string | null = null
-  for (;;) {
-    const slice = await read(after, most)
-    out.push(...slice)
-    const last = slice.at(-1)
-    if (slice.length < most || last === undefined) return out
-    after = keyOf(last)
-    await breathe()
-  }
-}
 export function readsAsText(path: string): boolean {
   return (
     isMarkdown(path) ||
@@ -321,6 +306,9 @@ class Change {
       await made.keepSpaces()
       return done
     })
+    await scans
+      .forget([...(made?.told.files.keys() ?? [])])
+      .catch((error: unknown) => log('warn', `store: what was read of changed notes stays: ${String(error)}`))
     await made?.tell().catch((error: unknown) => log('warn', `store: a change landed untold: ${String(error)}`))
     return answer
   }
@@ -356,7 +344,7 @@ class Change {
   }
   private put(row: Row, stat: StatRow = statOf(row)) {
     this.store(kindOf(row)).put(row)
-    this.store('stats').put(stat)
+    this.store('stats').put({ ...stat, turn: crypto.randomUUID() })
     this.told[kindOf(row)].set(row.path, true)
   }
   async place(path: string, next: Held, was?: Held, made = this.at) {
@@ -436,13 +424,14 @@ export interface Rows {
   copy(from: string, to: string, beside: readonly string[]): Promise<boolean>
   remove(path: string, empty?: boolean): Promise<boolean>
   holds(path: string): Promise<boolean>
-  stats(): Promise<StatRow[]>
+  stats(root?: string): Promise<StatRow[]>
   learn(found: readonly { path: string; modified: number; size: number; plane?: PlaneMarks }[]): Promise<void>
+  scans?: typeof scans
   words: {
-    paths(): Promise<string[]>
+    paths(root?: string): Promise<string[]>
     between(from: string, to: string): Promise<FileRow[]>
   }
-  pictures(): Promise<string[]>
+  pictures(root?: string): Promise<string[]>
   trash: {
     take(path: string, item: Item, beside: readonly string[], seen?: Held): Promise<Trashed | null>
     words(path: string, content: string, item: Item): Promise<Trashed>
@@ -506,32 +495,28 @@ const OWN: Rows = {
       return true
     }),
   holds: (path) => within(['stats'], 'readonly', (transaction) => heldIn(transaction, path)),
-  stats: () =>
-    inSlices<StatRow>(
-      (after, most) =>
-        run('stats', 'readonly', (s) =>
-          s.getAll(after === null ? undefined : IDBKeyRange.lowerBound(after, true), most),
-        ),
-      (row) => row.path,
-    ),
+  stats: (root = '/') =>
+    allBelow<StatRow>(root, (range, most) => run('stats', 'readonly', (s) => s.getAll(range, most))),
   learn: (found) =>
     within(['stats'], 'readwrite', async (change) => {
       const listing = change.objectStore('stats')
       for (const one of found) {
         const row = (await asked(listing.get(one.path))) as StatRow | undefined
         if (row?.modified !== one.modified) continue
-        listing.put({ ...row, size: row.size ?? one.size, ...(one.plane ? { plane: one.plane } : {}) })
+        const { size = one.size, turn = crypto.randomUUID() } = row
+        listing.put({ ...row, size, turn, ...(one.plane ? { plane: one.plane } : {}) })
       }
     }),
+  scans,
   words: {
-    paths: () => run<string[]>('files', 'readonly', (s) => s.getAllKeys()),
+    paths: (root = '/') => run<string[]>('files', 'readonly', (s) => s.getAllKeys(below(root))),
     between: async (from, to) =>
       (await run<FileRow[]>('files', 'readonly', (s) => s.getAll(IDBKeyRange.bound(from, to)))).map((row) => ({
         ...row,
         content: unmarked(row.content),
       })),
   },
-  pictures: () => run<string[]>('assets', 'readonly', (s) => s.getAllKeys()),
+  pictures: (root = '/') => run<string[]>('assets', 'readonly', (s) => s.getAllKeys(below(root))),
   trash: {
     take: (path, item, beside, seen) =>
       Change.over(async (change) => {

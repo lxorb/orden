@@ -119,7 +119,7 @@ class Space {
     if (this.root !== base) this.forget(base)
     const mine = this.listing
     const { words } = rowsAt(base)
-    const paths = (await words.paths()).filter((path) => searched(base, path))
+    const paths = (await words.paths(base)).filter((path) => searched(base, path))
     if (this.listing === mine) {
       this.order = paths
       const listed = new Set(paths)

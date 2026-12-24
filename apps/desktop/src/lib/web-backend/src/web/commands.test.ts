@@ -450,7 +450,7 @@ describe('reading a whole space for the link index', () => {
     for (let at = 0; at < 150; at++) await write(numbered(at), `see [[note-000]]\n${page}`)
     await write('/Notes/note-050.canvas', drawn)
     await write('/Notes/note-060.pages', drawn)
-    let found = await scan()
+    let found: SpaceLinks = { notes: [], files: [] }
     const read = await chunks(async () => (found = await scan()))
     for (const rows of read) {
       expect(rows.reduce((sum, row) => sum + row.content.length, 0)).toBeLessThanOrEqual(SCANNED_AT_ONCE)
@@ -461,6 +461,30 @@ describe('reading a whole space for the link index', () => {
     expect(found.files).toEqual(['note-050.canvas', 'note-060.pages'])
     expect(found.notes).toHaveLength(152)
     expect(found.notes[5]?.links).toHaveLength(1)
+  })
+  test('reads a note again once it was written, whatever day it says, and no other note', async () => {
+    for (let at = 0; at < 200; at++) await write(numbered(at), `see [[one]]\n${page}`)
+    await rowsAt('/').stamp(numbered(7), 5, 5)
+    const first = await scan()
+    await write(numbered(7), `see [[two]]\n${page}`)
+    await rowsAt('/').stamp(numbered(7), 5, 5)
+    let second = first
+    expect((await chunks(async () => (second = await scan()))).flat().map((row) => row.path)).toEqual([numbered(7)])
+    expect(second.notes.map((one) => one.links[0]?.target)).toEqual(
+      first.notes.map((_, at) => (at === 7 ? 'two' : 'one')),
+    )
+    await webInvoke('delete_note', { path: numbered(7) })
+    expect((await scan()).notes).toEqual(second.notes.filter((_, at) => at !== 7))
+  })
+  test('keeps nothing it read of a note that was written over, or whose space is gone', async () => {
+    for (const name of ['Locked', 'Plan']) await write(`/Notes/${name}.md`, `# ${name}`)
+    await scan()
+    const kept = async () => (await rowsAt('/').scans?.below('/Notes'))?.map((one) => one.path)
+    expect(await kept()).toEqual(['/Notes/Locked.md', '/Notes/Plan.md'])
+    await write('/Notes/Locked.md', 'sealed')
+    expect(await kept()).toEqual(['/Notes/Plan.md'])
+    await webInvoke('delete_space', { path: '/Notes' })
+    expect(await kept()).toEqual([])
   })
   test('learns what an older listing did not know, and reads by it from then on', async () => {
     for (let at = 0; at < 200; at++) await write(numbered(at), page)
@@ -478,6 +502,7 @@ describe('reading a whole space for the link index', () => {
     const second = await chunks(scan)
     expect(second.flat()).toHaveLength(200)
     expect(Math.max(...second.map((rows) => rows.length))).toBeLessThan(128)
+    expect(await chunks(scan)).toEqual([])
   })
   test('leaves out the app’s own files, scaffolding and other spaces, and keeps the files beside the notes', async () => {
     for (const path of ['Idea.md', '.Inbox.md', '.orden/Draft.md', '../Other/Idea.md'])

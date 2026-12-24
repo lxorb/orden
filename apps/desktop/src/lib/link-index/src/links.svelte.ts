@@ -182,7 +182,9 @@ const keysInOrder = (_: string, value: unknown): unknown =>
 const canonical = (value: unknown): string => JSON.stringify(value, keysInOrder)
 const wordsOfNote = (one: ScannedNote): string => canonical({ ...one, stamp: null, front: null, tasks: null })
 const sameNote = (held: ScannedNote | undefined, read: ScannedNote): boolean =>
-  !!held && (!read.stamp || canonical(held.stamp) === canonical(read.stamp)) && wordsOfNote(held) === wordsOfNote(read)
+  !!held &&
+  ((!!read.stamp && unchanged(held.stamp, read.stamp)) ||
+    ((!read.stamp || canonical(held.stamp) === canonical(read.stamp)) && wordsOfNote(held) === wordsOfNote(read)))
 const scanLinks = (root: string): Promise<SpaceLinks | null> =>
   invoke<SpaceLinks | undefined>('scan_links', { root }).then(
     (found) => (found ? { ...found, files: found.files.filter((one) => !isChatTarget(one)) } : null),

@@ -10,7 +10,6 @@ import {
   normalise,
   parent,
   spaceOf,
-  under,
 } from '../../../platform/src/api'
 import { scanRows } from '@orden/bases/scan'
 import {
@@ -25,8 +24,9 @@ import {
 } from '@orden/markdown/links'
 import { markedPlane, type PlaneMarks, planeMarks } from '@orden/scan/canvas'
 import { rehomed, unread } from '@orden/scan/indexed'
-import { scanNote, scanShortcut, type SpaceLinks } from '@orden/scan/note'
+import { type ScannedNote, scanNote, scanShortcut, type SpaceLinks } from '@orden/scan/note'
 import { keptAway } from '../../../away/src/api'
+import type { KeptScan } from './scans'
 import { KEEP, rowsAt } from './store'
 
 interface Entry {
@@ -60,14 +60,11 @@ function chunksOf(
     held = 0
   }
   for (const path of paths) {
-    if (!wanted(path)) {
-      if ((sizes.get(path) ?? Infinity) > UNSIZED) flush()
-      continue
-    }
-    const size = sizes.get(path) ?? UNSIZED
-    if (held + size > SCANNED_AT_ONCE) flush()
-    chunk.push(path)
-    held += size
+    const reads = wanted(path)
+    const size = sizes.get(path) ?? (reads ? UNSIZED : Infinity)
+    if (held + size > SCANNED_AT_ONCE || (!reads && size > UNSIZED)) flush()
+    if (reads) chunk.push(path)
+    if (chunk.length) held += size
   }
   flush()
   return out
@@ -88,7 +85,7 @@ function listed(path: string): boolean {
 export async function tree(root: string, options: TreeOptions = {}, raw = false): Promise<Entry> {
   const base = normalise(root)
   const store = rowsAt(base)
-  const rows = (await store.stats()).filter((row) => under(base, row.path))
+  const rows = await store.stats(base)
   const gone = keptAway.under(base)
   if (base !== '/' && !rows.length && !gone.length && ((await store.at(base)) || !(await store.holds(base)))) {
     throw new Error('that is not a folder')
@@ -170,30 +167,39 @@ export async function scanLinks(root: string): Promise<SpaceLinks> {
   const base = normalise(root)
   const rows = rowsAt(base)
   const relative = (path: string) => path.slice(base === '/' ? 1 : base.length + 1)
-  const wanted = (path: string) => under(base, path) && !hiddenUnder(base, path)
+  const wanted = (path: string) => !hiddenUnder(base, path)
   const notes: SpaceLinks['notes'] = []
   const beside: string[] = []
-  const paths = (await rows.words.paths()).filter(wanted)
+  const paths = (await rows.words.paths(base)).filter(wanted)
   const sizes = new Map<string, number>()
   const marked = new Map<string, PlaneMarks>()
-  for (const row of await rows.stats()) {
-    if (!under(base, row.path)) continue
+  const turns = new Map<string, string>()
+  for (const row of await rows.stats(base)) {
     if (row.size !== undefined) sizes.set(row.path, row.size)
     if (row.plane) marked.set(row.path, row.plane)
+    if (row.turn) turns.set(row.path, row.turn)
   }
   for (const path of paths) {
     if (!sizes.has(path) && (isCanvas(path) || isPages(path))) sizes.set(path, Infinity)
   }
+  const kept = new Map<string, ScannedNote>()
+  for (const { path, turn, note } of (await rows.scans?.below(base).catch(() => [])) ?? []) {
+    if (turns.get(path) === turn) kept.set(path, note)
+  }
   const read = (path: string) =>
-    isMarkdown(path) || isWebTarget(path) || ((isCanvas(path) || isPages(path)) && !marked.has(path))
+    !kept.has(path) &&
+    (isMarkdown(path) || isWebTarget(path) || ((isCanvas(path) || isPages(path)) && !marked.has(path)))
   for (const path of paths) {
     if (read(path)) continue
     const marks = marked.get(path)
     if (marks) notes.push(markedPlane(relative(path), marks))
-    if (basename(path) !== KEEP && !path.endsWith(PDF_SIDECAR)) beside.push(path)
+    const note = kept.get(path)
+    if (note) notes.push({ ...note, path: relative(path) })
+    if (basename(path) !== KEEP && !path.endsWith(PDF_SIDECAR) && !isMarkdown(path)) beside.push(path)
   }
   const learnt: { path: string; modified: number; size: number; plane?: PlaneMarks }[] = []
   for (const chunk of chunksOf(paths, sizes, read)) {
+    const fresh: KeptScan[] = []
     for (const row of await rows.words.between(chunk[0] ?? '', chunk.at(-1) ?? '')) {
       const found = { path: row.path, modified: row.modified, size: row.content.length }
       if ((isCanvas(row.path) || isPages(row.path)) && read(row.path)) {
@@ -203,22 +209,24 @@ export async function scanLinks(root: string): Promise<SpaceLinks> {
         beside.push(row.path)
         continue
       }
-      if (!sizes.has(row.path)) learnt.push(found)
+      if (!sizes.has(row.path) || (rows.scans && !turns.has(row.path))) learnt.push(found)
       if (!read(row.path)) continue
-      if (isMarkdown(row.path)) {
-        notes.push({
-          ...scanNote(relative(row.path), row.content),
-          ...scanRows(row.content),
-          stamp: { size: row.content.length, mtime: row.modified, ctime: row.created },
-        })
-        continue
-      }
-      notes.push(scanShortcut(relative(row.path), row.content))
-      beside.push(row.path)
+      const turn = turns.get(row.path)
+      const at = relative(row.path)
+      const mark = turn ? { mark: turn } : {}
+      const stamp = { size: row.content.length, mtime: row.modified, ctime: row.created, ...mark }
+      const note = isMarkdown(row.path)
+        ? { ...scanNote(at, row.content), ...scanRows(row.content), stamp }
+        : scanShortcut(at, row.content)
+      notes.push(note)
+      if (!isMarkdown(row.path)) beside.push(row.path)
+      if (turn) fresh.push({ path: row.path, turn, note })
     }
+    if (fresh.length) await rows.scans?.keep(fresh).catch(() => undefined)
     await breathe()
   }
   if (learnt.length) await rows.learn(learnt).catch(() => undefined)
+  await rows.scans?.only(new Set(await rows.words.paths())).catch(() => undefined)
   const here = new Set(paths)
   for (const away of keptAway.under(base)) {
     const path = normalise(away.path)
@@ -230,7 +238,7 @@ export async function scanLinks(root: string): Promise<SpaceLinks> {
     if (scan) notes.push(scan)
     if (!scan || isWebTarget(path) || isCanvas(path) || isPages(path)) beside.push(path)
   }
-  const pictures = (await rows.pictures()).filter(wanted)
+  const pictures = (await rows.pictures(base)).filter(wanted)
   return {
     notes: notes.sort((a, b) => (a.path < b.path ? -1 : 1)),
     files: [...beside, ...pictures].map(relative).sort(),

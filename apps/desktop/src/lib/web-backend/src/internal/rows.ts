@@ -21,9 +21,10 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
     return bytes ? { path, type: assetType(path), data: toBase64(bytes), modified } : undefined
   }
   const at = (path: string) => folder.through(inSpace(path), (entry) => rowOf(normalise(path), entry))
-  const listing = async () =>
+  const listing = async (from = base) =>
     (await folder.list())
       .map(({ path, entry }) => ({ path: entry.key ? address(path) : `${address(path)}/${KEEP}`, entry }))
+      .filter(({ path }) => path.startsWith(`${from}/`))
       .sort((a, b) => (a.path < b.path ? -1 : 1))
   const bytesOf = (held: Held) => ('content' in held ? held.content : fromBase64(held.data))
   const holding =
@@ -66,8 +67,8 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
     copy: (from, to, beside) => whether(from, () => folder.copy(inSpace(from), inSpace(to), beside)),
     remove: (path, empty = false) => folder.removeFolder(inSpace(path), empty),
     holds: (path) => folder.holds(inSpace(path)),
-    stats: async () =>
-      (await listing()).map(({ path, entry: { modified, made, size } }) => {
+    stats: async (from) =>
+      (await listing(from)).map(({ path, entry: { modified, made, size } }) => {
         const drawn = planes.get(path)
         return { path, modified, created: made, size, ...(drawn?.modified === modified ? { plane: drawn.plane } : {}) }
       }),
@@ -76,8 +77,8 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
       return Promise.resolve()
     },
     words: {
-      paths: async () =>
-        (await listing()).filter(({ path, entry }) => !entry.key || readsAsText(path)).map(({ path }) => path),
+      paths: async (from) =>
+        (await listing(from)).filter(({ path, entry }) => !entry.key || readsAsText(path)).map(({ path }) => path),
       async between(from, to) {
         const out: FileRow[] = []
         for (const { path, entry } of await listing()) {
@@ -91,8 +92,8 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
         return out
       },
     },
-    pictures: async () =>
-      (await listing()).filter(({ path, entry }) => entry.key && !readsAsText(path)).map(({ path }) => path),
+    pictures: async (from) =>
+      (await listing(from)).filter(({ path, entry }) => entry.key && !readsAsText(path)).map(({ path }) => path),
     trash: {
       async take(path, item, beside, seen) {
         const taken = await folder.toTrash(inSpace(path), item, beside, seen && holding(path, seen))
