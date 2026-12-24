@@ -76,7 +76,7 @@ export interface Kit {
   syncOnce(world: unknown): Promise<string>
   invitesOf(rows: unknown): Promise<Invite[]>
   invitedState(sharing: Sharing, vault: string, person: PersonShown, role: Role): Promise<string>
-  confirmedMember(sharing: Sharing, vault: string, person: PersonShown): Promise<void>
+  confirmedMember(sharing: Sharing, vault: string, person: PersonShown, role: Role): Promise<void>
   removedMember(sharing: Sharing, vault: string, email: string): Promise<void>
   keysRenewed(sharing: Sharing): Promise<boolean>
   Refused: new (status: number, message: string, body: unknown) => Error

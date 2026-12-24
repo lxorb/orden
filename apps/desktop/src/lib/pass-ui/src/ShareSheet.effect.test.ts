@@ -111,6 +111,7 @@ describe('sharing a vault', () => {
       expect(fake.pass.confirmMember).toHaveBeenCalledWith(
         'v1',
         expect.objectContaining({ email: 'cy@example.com', known: 'confirmed' }),
+        'viewer',
       ),
     )
     await vi.waitFor(() => expect(fake.pass.members).toHaveBeenCalledTimes(2))

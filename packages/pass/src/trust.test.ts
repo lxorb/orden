@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { newKey, newPair } from './crypto'
-import { isSignedBy, newSigner, signatureOf, statementOf } from './sign'
+import { isSignedBy, newSigner, type Signer, signatureOf, statementOf } from './sign'
 import {
   acceptedOf,
+  type CheckedSignPub,
   handoverTo,
   invitedOwnerOf,
   isProven,
@@ -14,6 +15,7 @@ import {
 } from './trust'
 import { acceptedIn, handoversIn, keyProofIn, personKeyIn, pinIn } from './wire'
 
+const checked = (signer: Signer) => signer.pub as CheckedSignPub
 describe('signatures', () => {
   it('verify for the signer and the statement only', async () => {
     const one = await newSigner()
@@ -53,12 +55,12 @@ describe('a vault key’s proof', () => {
     const owner = await newSigner()
     const manager = await newSigner()
     const key = newKey()
-    const vouch = await vouchFor(owner, 'v1', manager.pub)
+    const vouch = await vouchFor(owner, 'v1', checked(manager))
     expect(await isProven('v1', 2, key, await keyProofOf(manager, 'v1', 2, key, vouch), [owner.pub])).toBe(true)
     expect(await isProven('v1', 2, key, await keyProofOf(manager, 'v1', 2, key, null), [owner.pub])).toBe(false)
-    const elsewhere = await vouchFor(owner, 'v9', manager.pub)
+    const elsewhere = await vouchFor(owner, 'v9', checked(manager))
     expect(await isProven('v1', 2, key, await keyProofOf(manager, 'v1', 2, key, elsewhere), [owner.pub])).toBe(false)
-    const self = await vouchFor(manager, 'v1', manager.pub)
+    const self = await vouchFor(manager, 'v1', checked(manager))
     expect(await isProven('v1', 2, key, await keyProofOf(manager, 'v1', 2, key, self), [owner.pub])).toBe(false)
   })
 })
@@ -67,13 +69,13 @@ describe('owners', () => {
     const ada = await newSigner()
     const bob = await newSigner()
     const cy = await newSigner()
-    const toBob = await handoverTo(ada, 'v1', bob.pub)
-    const toCy = await handoverTo(bob, 'v1', cy.pub)
+    const toBob = await handoverTo(ada, 'v1', checked(bob))
+    const toCy = await handoverTo(bob, 'v1', checked(cy))
     expect(handoversIn(JSON.parse(JSON.stringify([toBob, toCy])))).toEqual([toBob, toCy])
     expect(await ownersFrom('v1', ada.pub, [toBob, toCy])).toEqual([ada.pub, bob.pub, cy.pub])
     expect(await ownersFrom('v1', bob.pub, [toBob, toCy])).toEqual([bob.pub, cy.pub])
     expect(await ownersFrom('v2', ada.pub, [toBob])).toEqual([ada.pub])
-    const injected = { to: cy.pub, sig: (await handoverTo(cy, 'v1', cy.pub)).sig }
+    const injected = { to: cy.pub, sig: (await handoverTo(cy, 'v1', checked(cy))).sig }
     expect(await ownersFrom('v1', ada.pub, [injected])).toEqual([ada.pub])
   })
   it('are pinned by the reader’s own signature', async () => {
@@ -98,7 +100,7 @@ describe('owners', () => {
     expect(pinIn(pin)).toEqual(pin)
     expect(await invitedOwnerOf('v1', asOwner, pin)).toBe(owner.pub)
     expect(await invitedOwnerOf('v1', asManager, pin)).toBeNull()
-    const vouch = await vouchFor(owner, 'v1', manager.pub)
+    const vouch = await vouchFor(owner, 'v1', checked(manager))
     expect(await invitedOwnerOf('v1', asManager, { owner: owner.pub, vouch })).toBe(owner.pub)
     expect(await invitedOwnerOf('v1', asManager, { owner: manager.pub, vouch })).toBe(manager.pub)
     expect(await invitedOwnerOf('v1', asManager, null)).toBeNull()

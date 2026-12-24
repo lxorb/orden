@@ -4,6 +4,7 @@ import { recordIn } from '@orden/pass/shape'
 import type { Signer } from '@orden/pass/sign'
 import {
   acceptedOf,
+  type CheckedSignPub,
   handoverTo,
   invitedOwnerOf,
   isProven,
@@ -18,7 +19,7 @@ import { vaultRowIn } from '@orden/pass/wire'
 import { passing } from '../../platform/src/api'
 import { attachmentsUnder } from './item-keys'
 import type { Person, PersonKey } from './people'
-import { isConfirmed, PersonChanged, personOf, seenPerson } from './people'
+import { checkedKey, PersonChanged, personOf, seenPerson } from './people'
 import { heldVault, openedRow, type Held, type HeldVault } from './rows'
 import { refusalOf, type Resealed, type Rotation, type ShareApi } from './share-api'
 import { mayManage } from './share-rules'
@@ -40,6 +41,7 @@ interface KeyAt {
   meta: string
 }
 const TRIES = 3
+const UNCHECKED = 'Check their safety code with them first.'
 const NOT_EVERYONE = 'a new key covers every member and every item'
 class NotTrusted extends Error {
   constructor(message: string) {
@@ -88,10 +90,16 @@ export async function invitedMeta(held: Held, invite: Invite): Promise<VaultMeta
     return null
   }
 }
-async function readyKey(sharing: Sharing, person: Person): Promise<PersonKey | null> {
-  if (person.key === null) return null
-  if (person.known === 'changed') throw new PersonChanged(person.email)
-  return (await isConfirmed(sharing.rows, person.email, person.key)) ? person.key : null
+async function vouchGiven(
+  sharing: Sharing,
+  vault: string,
+  role: Role,
+  theirs: () => Promise<CheckedSignPub | null> | CheckedSignPub | null | undefined,
+): Promise<string | null> {
+  const signer = signerOf(sharing.held)
+  if (role !== 'manager' || !(await ownersHeld(sharing, vault)).includes(signer.pub)) return null
+  const signPub = await theirs()
+  return signPub ? await vouchFor(signer, vault, signPub) : null
 }
 export async function invitedState(
   sharing: Sharing,
@@ -103,17 +111,15 @@ export async function invitedState(
   const signer = signerOf(sharing.held)
   const owners = await ownersHeld(sharing, vault)
   const mine = await vouchOf(sharing, vault, owners, await sharing.api.members(vault))
-  const key = await readyKey(sharing, person)
-  const owning = owners.includes(signer.pub)
-  const heir = person.key?.signPub ?? null
+  const key = person.key && (await checkedKey(sharing.rows, person.email, person.key))
   return await sharing.api.invite(vault, {
     email: person.email,
     role,
     key: key === null ? null : await wrapVaultKey(box.key, key.pub, vault),
     keyVersion: box.row.keyVersion,
-    vouch: role === 'manager' && owning && heir !== null ? await vouchFor(signer, vault, heir) : null,
+    vouch: await vouchGiven(sharing, vault, role, () => key?.signPub),
     pin: {
-      owner: owning ? signer.pub : await voucherOf(vault, signer.pub, mine, owners),
+      owner: owners.includes(signer.pub) ? signer.pub : await voucherOf(vault, signer.pub, mine, owners),
       vouch: mine,
     },
   })
@@ -124,30 +130,30 @@ async function voucherOf(vault: string, me: string, vouch: string | null, owners
   }
   throw new NotTrusted('Only the owner, or a manager the owner made, can do that.')
 }
-export async function confirmedMember(sharing: Sharing, vault: string, person: Person): Promise<void> {
+export async function confirmedMember(sharing: Sharing, vault: string, person: Person, role: Role): Promise<void> {
   const box = heldVault(sharing.held, vault)
   const member = (await sharing.api.members(vault)).find((one) => one.email === person.email)
-  if (!member || member.state === 'active') throw new Error('pass: no such invitation')
-  const key = await readyKey(sharing, person)
-  if (key === null) throw new Error('Check their safety code with them first.')
+  if (!member || member.state === 'active' || member.role !== role) throw new Error('pass: no such invitation')
+  const key = person.key && (await checkedKey(sharing.rows, person.email, person.key))
+  if (key === null) throw new Error(UNCHECKED)
   if (member.pub !== key.pub) throw new PersonChanged(person.email)
+  const vouch = await vouchGiven(sharing, vault, role, () => key.signPub)
+  if (vouch !== null) await sharing.api.setRole(vault, person.email, 'manager', vouch)
   const wrapped = await wrapVaultKey(box.key, key.pub, vault)
   await sharing.api.giveKey(vault, person.email, wrapped, box.row.keyVersion)
 }
 export async function roleGiven(sharing: Sharing, vault: string, email: string, role: InvitedRole): Promise<void> {
   const to = emailOf(email)
-  const signer = signerOf(sharing.held)
-  const owners = await ownersHeld(sharing, vault)
-  const vouching = role === 'manager' && owners.includes(signer.pub)
-  const signPub = vouching ? await signPubOf(sharing, vault, to) : null
-  await sharing.api.setRole(vault, to, role, signPub && (await vouchFor(signer, vault, signPub)))
+  const vouch = await vouchGiven(sharing, vault, role, () => signPubOf(sharing, vault, to))
+  await sharing.api.setRole(vault, to, role, vouch)
 }
-async function signPubOf(sharing: Sharing, vault: string, email: string): Promise<string | null> {
+async function signPubOf(sharing: Sharing, vault: string, email: string): Promise<CheckedSignPub | null> {
   const member = (await sharing.api.members(vault)).find((one) => one.email === email)
-  const key = member ? keyOf(member) : null
+  const key = member && member.state !== 'confirm' ? keyOf(member) : null
   if (!key?.signPub) return null
-  if ((await seenPerson(sharing.rows, email, key)) === 'changed') throw new PersonChanged(email)
-  return key.signPub
+  const checked = await checkedKey(sharing.rows, email, key)
+  if (checked === null) throw new Error(UNCHECKED)
+  return checked.signPub
 }
 export async function handedOn(sharing: Sharing, vault: string, email: string): Promise<void> {
   const to = emailOf(email)

@@ -191,6 +191,28 @@ describe('a new key made by somebody other than the owner', () => {
       'Only the owner, or a manager the owner made',
     )
   })
+  test('is made only once their safety code was checked on the owner’s device', async () => {
+    const { a, vault } = await flow.family()
+    const b = await flow.deviceOf(bob)
+    const vouched = () =>
+      rowOf('select vouch from pass_members where vault_id = ? and email = ?', vault, bob.email).vouch
+    const offered = await k.personFor(flow.sharing(a, ada), bob.email)
+    expect(await k.invitedState(flow.sharing(a, ada), vault, offered, 'manager')).toBe('confirm')
+    expect(vouched()).toBeNull()
+    const sure = await flow.checked(a, ada, bob.email)
+    await expect(k.confirmedMember(flow.sharing(a, ada), vault, sure, 'viewer')).rejects.toThrow('no such invitation')
+    await k.confirmedMember(flow.sharing(a, ada), vault, sure, 'manager')
+    await flow.accepted(b, bob, vault)
+    expect(await flow.invited(b, vault, cy.email, 'viewer', bob)).toBe('pending')
+    const kept = vouched()
+    const elsewhere = { ...flow.sharing(a, ada), rows: b.rows }
+    await expect(k.roleGiven(elsewhere, vault, bob.email, 'manager')).rejects.toThrow('Check their safety code')
+    await expect(k.handedOn(elsewhere, vault, bob.email)).rejects.toThrow('Check their safety code')
+    expect(vouched()).toBe(kept)
+    await k.roleGiven(elsewhere, vault, bob.email, 'viewer')
+    await k.roleGiven(flow.sharing(a, ada), vault, bob.email, 'manager')
+    expect(vouched()).not.toBeNull()
+  })
   test('lets a manager the owner made invite, and the invitee trusts the owner', async () => {
     const { a, vault, id } = await flow.family()
     const b = await flow.joined(a, vault, bob, 'manager')
@@ -236,11 +258,11 @@ describe('the key Pass wraps a vault’s key to', () => {
       new URL(request.url).pathname.endsWith('/people/key') ? Response.json(fake) : answer
     const changed = await k.personFor(flow.sharing(a, ada), bob.email)
     expect(changed.known).toBe('changed')
-    await expect(k.confirmedMember(flow.sharing(a, ada), vault, changed)).rejects.toThrow(
+    await expect(k.confirmedMember(flow.sharing(a, ada), vault, changed, 'editor')).rejects.toThrow(
       'not the one this device knew',
     )
     flow.tamper = null
-    await k.confirmedMember(flow.sharing(a, ada), vault, honest)
+    await k.confirmedMember(flow.sharing(a, ada), vault, honest, 'editor')
     await flow.accepted(b, bob, vault)
     expect(names(b)).toContain('Family')
   })

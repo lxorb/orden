@@ -126,7 +126,7 @@
       here.codes = { ...here.codes, [member.email]: found }
       return
     }
-    unawaited(acted(here, (id) => pass.confirmMember(id, found), 'They could not be confirmed.'))
+    unawaited(acted(here, (id) => pass.confirmMember(id, found, member.role), 'They could not be confirmed.'))
   }
   async function matchedMember(here: Opening, member: Member, found: Person) {
     const sure = await matched(here, found)

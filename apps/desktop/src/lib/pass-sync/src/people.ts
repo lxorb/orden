@@ -1,11 +1,14 @@
 import { fingerprintOf } from '@orden/pass/crypto'
 import { isFields, isSignPub, recordIn } from '@orden/pass/shape'
-import { safetyCodeOf } from '@orden/pass/trust'
+import { type CheckedSignPub, safetyCodeOf } from '@orden/pass/trust'
 import type { DeviceRows } from './synced'
 
 export interface PersonKey {
   pub: string
   signPub: string | null
+}
+export interface CheckedKey extends PersonKey {
+  signPub: CheckedSignPub | null
 }
 export type Known = 'new' | 'seen' | 'confirmed' | 'changed'
 export interface Person {
@@ -77,6 +80,8 @@ export async function confirmedPerson(rows: DeviceRows, person: Person): Promise
   await keepPin(rows, person.email, { ...person.key, confirmed: true })
   return { ...person, known: 'confirmed' }
 }
-export async function isConfirmed(rows: DeviceRows, email: string, key: PersonKey): Promise<boolean> {
-  return knownOf((await pinsOf(rows)).get(email), key) === 'confirmed'
+export async function checkedKey(rows: DeviceRows, email: string, key: PersonKey): Promise<CheckedKey | null> {
+  const known = knownOf((await pinsOf(rows)).get(email), key)
+  if (known === 'changed') throw new PersonChanged(email)
+  return known === 'confirmed' ? (key as CheckedKey) : null
 }

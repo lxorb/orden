@@ -2,6 +2,8 @@ import { fingerprintOf } from './crypto'
 import { digestOf, isSignedBy, type Signer, signatureOf, statementOf } from './sign'
 import type { Accepted, Handover, KeyProof, PersonKey, Pin } from './wire'
 
+declare const checked: unique symbol
+export type CheckedSignPub = string & { readonly [checked]: true }
 async function keyStatement(
   vault: string,
   keyVersion: number,
@@ -23,10 +25,10 @@ export async function keyProofOf(
   const sig = await signatureOf(signer, await keyStatement(vault, keyVersion, vaultKey, signer.pub))
   return { by: signer.pub, sig, vouch }
 }
-export async function vouchFor(owner: Signer, vault: string, manager: string): Promise<string> {
+export async function vouchFor(owner: Signer, vault: string, manager: CheckedSignPub): Promise<string> {
   return await signatureOf(owner, vouchStatement(vault, manager))
 }
-export async function handoverTo(owner: Signer, vault: string, to: string): Promise<Handover> {
+export async function handoverTo(owner: Signer, vault: string, to: CheckedSignPub): Promise<Handover> {
   return { to, sig: await signatureOf(owner, handoverStatement(vault, to)) }
 }
 export async function acceptedOf(me: Signer, vault: string, owner: string): Promise<Accepted> {

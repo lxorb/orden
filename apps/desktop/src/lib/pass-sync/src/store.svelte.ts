@@ -17,7 +17,7 @@ import {
   withSigner,
 } from '@orden/pass/keys'
 import { activeLogins } from '@orden/pass/monitor'
-import type { Content, Envelope, Folder, Item, Vault, VaultMeta } from '@orden/pass/types'
+import type { Content, Envelope, Folder, Item, Role, Vault, VaultMeta } from '@orden/pass/types'
 import type { Invite, Member, MemberState } from '@orden/pass/wire'
 import { rank } from '@orden/pass/urls'
 import { untrack } from 'svelte'
@@ -468,8 +468,8 @@ export class PassStore {
     await this.synced()
     return state
   }
-  async confirmMember(vault: string, person: Person): Promise<void> {
-    await confirmedMember(await this.sharing(), vault, person)
+  async confirmMember(vault: string, person: Person, role: Role): Promise<void> {
+    await confirmedMember(await this.sharing(), vault, person, role)
     await this.synced()
   }
   async setRole(vault: string, email: string, role: InvitedRole): Promise<void> {
