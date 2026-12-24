@@ -149,15 +149,15 @@ function sideOf(was: Table, now: Table): Side {
   const columnOf = sameNames(was, now)
   const kept = columnOf.flatMap((column, at) => (column < 0 ? [] : [[column, at] as const]))
   const cellsBy = (list: readonly Row[], which: 0 | 1) =>
-    list.slice(HEAD).map(({ cells }, at) => {
-      const known = kept.map((pair) => cells[pair[which]]?.trim() ?? '')
+    list.slice(HEAD).map(({ cells, tail }, at) => {
+      const known = [tail.slice(1).trim(), ...kept.map((pair) => cells[pair[which]]?.trim() ?? '')]
       return known.some(Boolean) || !cells.some((cell) => cell.trim()) ? known : [`${which}\n${at}`]
     })
   const [before, after] = [cellsBy(was.rows, 0), cellsBy(rows, 1)]
   const filled = (cells: Cells) => cells.filter(Boolean).length
   const same = (one: Cells, other: Cells) => {
     const count = one.filter((cell, at) => cell && cell === other[at]).length
-    return half(count, filled(one), filled(other), false) ? count : 0
+    return (one[0] && one[0] === other[0]) || half(count, filled(one), filled(other), false) ? count : 0
   }
   const found = inPlace(likest(before, after, same), before.length, (place, at, even) => {
     const [one, other] = [before[place] ?? [], after[at] ?? []]
