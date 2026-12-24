@@ -315,6 +315,14 @@ export async function saveNote(
   await keepBeside(env, updated, content, { ...saving, unvouched })
   return updated
 }
+export async function toldAgain(env: Env, note: Note): Promise<{ seq: number; changes: number }> {
+  const update = env.DB.prepare(
+    `update notes set seq = ${TAKEN_SEQ}, version = version + 1, doc_seq = ${TAKEN_SEQ}, doc_by = null,
+                      ${PLACED_ON_WORDS}
+      where id = ?2 and version = ?3 and epoch = ?4`,
+  ).bind(note.space_id, note.id, note.version, note.epoch ?? 0)
+  return await atNextSeq(env, note.space_id, update)
+}
 export function presentNote(note: Note) {
   return {
     id: note.id,

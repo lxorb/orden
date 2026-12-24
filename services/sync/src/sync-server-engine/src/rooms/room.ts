@@ -56,9 +56,9 @@ import {
   versionKey,
   WRITTEN_HEADER,
 } from '../../../sync-server/src/api'
-import { MAX_NOTE_BYTES, noteBeside, noteById, saveNote, UNREADABLE } from '../notes'
+import { MAX_NOTE_BYTES, noteBeside, noteById, saveNote, toldAgain, UNREADABLE } from '../notes'
 import { revive } from '../sync2/ops'
-import { KEPT } from '../sync2/tree'
+import { EMPTY_HASH, KEPT } from '../sync2/tree'
 import { noteText } from '../text'
 import { ingested, seedOf, snapshotKey } from './epoch'
 import {
@@ -562,6 +562,7 @@ export class NoteRoom implements DurableObject {
     if (row?.epoch) {
       if (!loaded) await this.startEpoch(held, row, null)
       else if (held.epoch !== row.epoch) await this.startEpoch(held, row, await this.carried(held))
+      else await this.takeMissed(held, row)
     } else if (!loaded) {
       const file = await this.fileText(held, row)
       await this.state.seed((doc) => fill(held.kind, doc, file))
@@ -581,6 +582,27 @@ export class NoteRoom implements DurableObject {
     this.batch = unscanned ? 'item' : null
     const waiting = this.ctx.getWebSockets()
     if (waiting.length) this.send(syncStep1(this.state.doc), null)
+  }
+  private async takeMissed(held: Held, row: Note): Promise<void> {
+    if (held.epochBase !== EMPTY_HASH || held.version !== row.version || held.hash === row.hash) return
+    if (row.deleted || held.kind !== 'words') return
+    const file = await this.fileText(held, row)
+    if ((await sha256(file)) !== row.hash) return
+    const text = unixLines(file)
+    const typed = fileOf(held.kind, this.state.doc)
+    if (!inside(text, typed)) {
+      const whole = typed && !text.endsWith('\n') ? `${text}\n${typed}` : text + typed
+      const update = ingested(held.kind, this.state.doc, held.noteId, typed, whole)
+      if (update) Y.applyUpdateV2(this.state.doc, update, PUSHED)
+    }
+    held.lines = linesOf(file)
+    await this.keepDocument(held)
+    const { seq, changes } = await toldAgain(this.env, row)
+    if (!changes) return
+    held.version = row.version + 1
+    held.hash = row.hash
+    await this.ctx.storage.put('note', held)
+    await pokeSpace(this.env, this.ctx, held.spaceId, seq)
   }
   private async alone(work: () => Promise<void>): Promise<void> {
     const ended = await this.ctx.blockConcurrencyWhile(() => Promise.allSettled([work()]))

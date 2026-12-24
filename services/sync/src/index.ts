@@ -68,6 +68,7 @@ import {
   pad,
   purgeExpired,
   trash,
+  wakeMissed,
 } from './sync-server-engine/src/api'
 import {
   account,
@@ -377,6 +378,7 @@ const SELDOM: readonly Job[] = [
   finishErasing,
   sweepMisnamed,
   fillFronts,
+  wakeMissed,
 ]
 function scheduled(event: ScheduledEvent, given: Env, context: ExecutionContext) {
   const env = steadyEnv(given)

@@ -27,8 +27,9 @@ import {
 } from '../../../sync-server/src/api'
 import { isChatTarget } from '@orden/markdown/links'
 import { subprotocol, tokenOf, tokenProtocolOf } from '@orden/rooms'
-import { deviceOffered, NOT_THERE, ROOM_V2, SIGNED_OUT } from '@orden/sync-core'
+import { deviceOffered, frame, NOT_THERE, ROOM_V2, SIGNED_OUT } from '@orden/sync-core'
 import { memberSeen } from '../spaces/seen'
+import { EMPTY_HASH } from '../sync2/tree'
 import { knockOf } from './access'
 import { noteKind } from './kind'
 import type { Ingested } from './room'
@@ -110,6 +111,16 @@ export async function askRoom(
   const request = () => new Request(`https://rooms.invalid/${target.id}`, { method: 'POST', headers, body })
   const answer = askObject(env.ROOMS, target.id, request, undefined, Date.now() + ROOM_PATIENCE)
   return await inTime(answer, ROOM_PATIENCE)
+}
+const WOKEN_AT_MOST = 100
+export async function wakeMissed(env: Env): Promise<void> {
+  const { results } = await env.DB.prepare(
+    `select * from notes where epoch_base = ? and version = 1 and size > 0 and deleted = 0
+        and kind not in ('canvas', 'pages') limit ?`,
+  )
+    .bind(EMPTY_HASH, WOKEN_AT_MOST)
+    .all<Note>()
+  await inRounds(results, (one) => askRoom(env, one, 'pull', frame({})))
 }
 export async function ingestInto(
   env: Env,
