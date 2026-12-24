@@ -24,6 +24,9 @@ vi.mock('../../src/lib/platform/src/tauri', () => ({
       if (world.building) return world.building
     }
     if (command === world.refuses) return Promise.reject(new Error('refused'))
+    if (command === 'web_watch_drawing' && args.on === true) {
+      void Promise.resolve().then(() => world.hears.get('orden://web-drew')?.({ tab: args.tab, picture: '' }))
+    }
     const answer = Promise.resolve(command === 'web_place' ? world.cuts : command === 'web_downloads' ? [] : undefined)
     if (command === 'web_place') {
       world.owed.add(answer)
