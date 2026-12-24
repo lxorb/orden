@@ -31,13 +31,15 @@ function worldWith(waiting: FileWaiting[], put: FileApi['put'], held: object | n
     },
     parts: () => Promise.resolve([{ item: '', file: '', part: 0, parts: 1, bytes: BYTES }]),
   }
+  const whole = async <T>(run: (held: unknown) => Promise<{ change?: { meta: [string, unknown][] }; answer: T }>) => {
+    const { change, answer } = await run(held)
+    for (const [key, value] of change?.meta ?? []) kept.set(key, value)
+    return answer
+  }
   const world = {
     rows,
-    exclusive: async <T>(run: (held: unknown) => Promise<{ change?: { meta: [string, unknown][] }; answer: T }>) => {
-      const { change, answer } = await run(held)
-      for (const [key, value] of change?.meta ?? []) kept.set(key, value)
-      return answer
-    },
+    exclusive: whole,
+    whole,
     files: () => Promise.resolve(files),
   } as unknown as SyncWorld
   return { world, rows, sent }

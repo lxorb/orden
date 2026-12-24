@@ -41,7 +41,7 @@ import { inPassTurn, onWrittenElsewhere, readKeyring, settled } from './local'
 import { keptWithin, overLimit } from './limits'
 import { ownVaults } from './own-vaults'
 import { removedItems, removedVault } from './removed'
-import type { Held } from './rows'
+import type { Held, HeldVaults } from './rows'
 import { editableItems, envelopeOf, heldItem, heldVault, heldWith, metaOf, newId } from './rows'
 import { nothingHeld, openedAll, replacedKept, rowsOn, unlockedAll } from './rows'
 import { movedHere, openedHere, sealedHere } from './sealed-here'
@@ -518,8 +518,11 @@ export class PassStore {
     this.listeners.add(run)
     return () => this.listeners.delete(run)
   }
-  exclusive<T>(run: (held: Held | null) => Promise<Done<T>>): Promise<T> {
+  exclusive<T>(run: (held: HeldVaults | null) => Promise<Done<T>>): Promise<T> {
     return this.turn(run, false)
+  }
+  whole<T>(run: (held: Held | null) => Promise<Done<T>>): Promise<T> {
+    return this.turn(run)
   }
   async catchUp(): Promise<void> {
     await this.turn(() => Promise.resolve({ answer: undefined }))

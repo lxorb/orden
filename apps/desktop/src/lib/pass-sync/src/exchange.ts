@@ -24,7 +24,7 @@ async function pulledAll(world: SyncWorld, from: number): Promise<Pulled> {
   for (;;) {
     const changes = await world.api.changes(since)
     const inside = since > 0 ? await insideNew(world, changes) : []
-    const pulled = await world.exclusive((held) => appliedChanges(world, held, changes, inside))
+    const pulled = await world.whole((held) => appliedChanges(world, held, changes, inside))
     if (pulled !== 'pulled') return pulled
     world.invited(changes.invites)
     since = changes.seq
@@ -37,7 +37,7 @@ async function isAllSent({ rows }: SyncWorld): Promise<boolean> {
 }
 async function metInOne(world: Exchange): Promise<boolean> {
   let met = false
-  while (await world.exclusive((held) => onePlace(world, held))) met = true
+  while (await world.whole((held) => onePlace(world, held))) met = true
   return met
 }
 async function exchanged(world: Exchange): Promise<Outcome> {
@@ -57,7 +57,13 @@ export async function syncOnce(world: SyncWorld): Promise<Outcome> {
   try {
     return await inTurn(
       () => 'orden:pass-sync',
-      (turn) => exchanged({ ...world, gone: new Map(), exclusive: (run) => turn.write(() => world.exclusive(run)) }),
+      (turn) =>
+        exchanged({
+          ...world,
+          gone: new Map(),
+          exclusive: (run) => turn.write(() => world.exclusive(run)),
+          whole: (run) => turn.write(() => world.whole(run)),
+        }),
       PATIENCE,
     )
   } catch (error) {

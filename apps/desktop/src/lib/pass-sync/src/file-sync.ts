@@ -37,7 +37,7 @@ async function settled(world: SyncWorld, one: FileWaiting, refused?: string): Pr
 }
 async function mayNow(world: SyncWorld, one: FileWaiting): Promise<boolean> {
   if (one.refused !== NOT_YOUR_ROLE) return one.refused === undefined
-  return await world.exclusive((held) => {
+  return await world.whole((held) => {
     const item = held?.items.get(one.item)?.item
     const listed = item?.attachments.some((it) => it.id === one.file) === true
     return Promise.resolve({ answer: listed && mayEdit(held?.vaults.get(item.vault)?.vault) })

@@ -102,7 +102,7 @@ async function vaultGivenBack(world: SyncWorld, id: string): Promise<Sent> {
 }
 async function itemGivenBack(world: Exchange, sent: ItemRow, moved?: ItemRow): Promise<Sent> {
   const { rows } = world
-  return await world.exclusive(async (held) => {
+  return await world.whole(async (held) => {
     const box = held?.vaults.get(sent.vault)
     const now = await rows.item(sent.vault, sent.id)
     if (!held || !box || !now?.pending) return { answer: 'stuck' }

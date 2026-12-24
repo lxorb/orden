@@ -56,6 +56,7 @@ class PassSync {
       account: id,
       email,
       exclusive: (run) => pass.exclusive(run),
+      whole: (run) => pass.whole(run),
       invited: (invites) => {
         if (me.stands()) this.invites = invites
       },

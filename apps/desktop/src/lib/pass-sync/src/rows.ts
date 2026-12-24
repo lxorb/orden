@@ -22,9 +22,11 @@ export interface HeldItem {
   row: ItemRow
   item: Item
 }
-export interface Held {
+export interface HeldVaults {
   opened: Opened
   vaults: ReadonlyMap<string, HeldVault>
+}
+export interface Held extends HeldVaults {
   places: ReadonlyMap<string, HeldItem>
   items: ReadonlyMap<string, HeldItem>
 }
@@ -285,7 +287,7 @@ export async function keptUnder(id: string, was: Kept, itemKey: Uint8Array<Array
   const { at, refused } = was
   return { at, refused, itemKey, envelope: await attachmentsUnder(was.envelope, id, was.itemKey, itemKey) }
 }
-export function heldVault(held: Held, id: string, may?: (vault: Vault) => boolean): HeldVault {
+export function heldVault(held: HeldVaults, id: string, may?: (vault: Vault) => boolean): HeldVault {
   const box = held.vaults.get(id)
   if (!box) throw new Error('pass: no such vault')
   if (may && !may(box.vault)) throw new Error(NOT_YOUR_ROLE)

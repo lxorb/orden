@@ -2,7 +2,7 @@ import { newEnvelope } from '@orden/pass/envelope'
 import type { KdfParams } from '@orden/pass/kdf'
 import { newKeyring, openWithPassword, withSigner } from '@orden/pass/keys'
 import type { Content, Envelope, Item, Vault } from '@orden/pass/types'
-import { refOf, type Change, type ItemRow, type KeyringRow, type VaultRow, type VersionRow } from './local'
+import { refOf, type Change, type Done, type ItemRow, type KeyringRow, type VaultRow, type VersionRow } from './local'
 import { removedVault } from './removed'
 import type { Held, Put } from './rows'
 import { envelopeOf, heldItem, heldWith, newId, nothingHeld, sealPuts, tombstoneOf, unlockedAll } from './rows'
@@ -83,22 +83,24 @@ export class TestDevice {
   get items(): Item[] {
     return [...(this.held?.items.values() ?? [])].map((one) => one.item)
   }
+  private whole<T>(run: (held: Held | null) => Promise<Done<T>>): Promise<T> {
+    const next = this.queue.then(async () => {
+      await this.caughtUp()
+      const { change = {}, answer } = await run(this.held)
+      await this.write(change)
+      return answer
+    })
+    this.queue = next.catch(() => undefined)
+    return next
+  }
   world(api: PassApi, account: string, email: string): SyncWorld {
     return {
       api,
       rows: this.rows,
       account,
       email,
-      exclusive: (run) => {
-        const next = this.queue.then(async () => {
-          await this.caughtUp()
-          const { change = {}, answer } = await run(this.held)
-          await this.write(change)
-          return answer
-        })
-        this.queue = next.catch(() => undefined)
-        return next
-      },
+      exclusive: (run) => this.whole(run),
+      whole: (run) => this.whole(run),
       invited: () => undefined,
       distrusted: (problem) => {
         this.problems.push(problem)

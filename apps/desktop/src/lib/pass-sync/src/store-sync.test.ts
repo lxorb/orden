@@ -17,6 +17,7 @@ import {
   readVaults,
   type Meta,
 } from './local'
+import { onePlace } from './one-place'
 import { appliedChanges } from './pull'
 import { configurePass, PassStore } from './store.svelte'
 import { accountKeyringMeta, accountKeyringOf, cursorMeta, cursorOf, itemBaseMeta } from './synced'
@@ -181,7 +182,7 @@ describe('the store under sync', () => {
     const files = () => Promise.resolve({ parts: readFileParts })
     const world = { rows: deviceRows, account: 'ada', files, defaultVault: () => work.id }
     const pulled = () =>
-      store.exclusive((held) =>
+      store.whole((held) =>
         appliedChanges(
           world as unknown as Parameters<typeof appliedChanges>[0],
           held,
@@ -224,6 +225,18 @@ describe('the store under sync', () => {
     await store.clearHistory(id)
     expect(await readFileParts(id, attachments[0]?.id ?? '')).toHaveLength(1)
   })
+  test('leaves an item where another window moved it meanwhile', async () => {
+    const ahead = await opened()
+    const { id } = await ahead.create(ahead.vaults[0]?.id ?? '', { ...blank('login'), title: 'Bank' })
+    const work = await ahead.createVault({ name: 'Work' })
+    const behind = new PassStore()
+    await behind.start()
+    await behind.unlock({ password: MINE })
+    await ahead.move([id], work.id)
+    const world = { rows: deviceRows, gone: new Set() } as unknown as Parameters<typeof onePlace>[0]
+    expect(await behind.whole((held) => onePlace(world, held))).toBe(false)
+    expect(behind.items).toMatchObject([{ id, vault: work.id }])
+  })
   test('keeps what another window wrote last when it takes a renewed vault key', async () => {
     const ahead = await opened()
     const vault = ahead.vaults[0]
@@ -233,7 +246,7 @@ describe('the store under sync', () => {
     await behind.start()
     await behind.unlock({ password: MINE })
     await ahead.update(id, (now) => ({ ...now, title: 'new' }))
-    await behind.exclusive(async (held) => {
+    await behind.whole(async (held) => {
       const box = held?.vaults.get(vault.id)
       const signer = held?.opened.signer
       if (!box || !signer) throw new Error('not open')
