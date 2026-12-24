@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { Facts } from '../../ui-kit/src/api'
+  import { Facts } from '../../ui-controls/src/api'
   import { cubicOut } from 'svelte/easing'
   import { dur, fade, fly } from '../../platform/src/api'
   import { SpaceMark } from '../../marks/src/api'

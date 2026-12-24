@@ -186,7 +186,7 @@ const ONLY_IN: Law[] = [
   {
     law: 'what a tab puts on the page itself goes through Portal, so its layers stay open while the tab is hidden',
     pattern: /\buse:portal\b/,
-    only: ['lib/phone/src/TabGrid.svelte', 'lib/tab-strip/src/TabChip.svelte', 'lib/ui-kit/src/Portal.svelte'],
+    only: ['lib/phone/src/TabGrid.svelte', 'lib/tab-strip/src/TabChip.svelte', 'lib/ui-controls/src/Portal.svelte'],
   },
   {
     law: 'what is mounted into a place in a tab goes through mountInTab, so it knows when that tab is hidden',

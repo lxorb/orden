@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Facts, prompt } from '../../ui-kit/src/api'
+  import { Facts } from '../../ui-controls/src/api'
+  import { prompt } from '../../ui-kit/src/api'
   import type { Item, Login } from '@orden/pass/types'
   import KeyRound from 'lucide/dist/esm/icons/key-round.mjs'
   import X from 'lucide/dist/esm/icons/x.mjs'

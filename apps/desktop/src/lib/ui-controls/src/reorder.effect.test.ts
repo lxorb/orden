@@ -1,6 +1,6 @@
 import { tick } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { Reorder } from './reorder'
+import { Reorder } from './api'
 
 const TALL = 40
 const NAMES = ['A', 'B', 'C', 'D', 'E']

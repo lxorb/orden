@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { dropOver, Facts, viewport } from '../../ui-kit/src/api'
-  import { droppedFiles, pickFiles, Segmented, Sheet, SwitchRow } from '../../ui-controls/src/api'
+  import { dropOver, viewport } from '../../ui-kit/src/api'
+  import { droppedFiles, Facts, pickFiles, Segmented, Sheet, SwitchRow } from '../../ui-controls/src/api'
   import { choices } from '../../modes/src/api'
   import { dur, fade } from '../../platform/src/api'
   import { onMac } from './folder-name'

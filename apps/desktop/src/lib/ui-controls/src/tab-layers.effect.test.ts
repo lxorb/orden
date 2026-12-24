@@ -5,7 +5,7 @@ import { mountInTab, tabRoom } from '../../platform/src/api'
 import { tabLayers } from '../test/tab-layers.svelte'
 import TabLayer from '../test/TabLayer.svelte'
 import TabLayers from '../test/TabLayers.svelte'
-import { viewport } from './api'
+import { viewport } from '../../ui-kit/src/api'
 
 let view: object | null = null
 afterEach(async () => {

@@ -1,9 +1,9 @@
 <script lang="ts">
-  import { Facts, Lit, segmented } from '../../ui-kit/src/api'
+  import { segmented } from '../../ui-kit/src/api'
   import { untrack } from 'svelte'
   import Eye from 'lucide/dist/esm/icons/eye.mjs'
   import { region, fly } from '../../platform/src/api'
-  import { Glyph } from '../../ui-controls/src/api'
+  import { Facts, Glyph, Lit } from '../../ui-controls/src/api'
   import { ordered, chat, tokens } from './chat-parts'
   import { usable, ProviderMark, ai, type Effort, type ModelInfo } from '../../ai-providers/src/api'
   import { keeping, policySource } from '../../opencode-client/src/api'

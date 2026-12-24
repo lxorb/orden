@@ -22,17 +22,8 @@
   import { canWriteAt } from '../../sharing/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { theme } from '../../theme/src/api'
-  import { trap } from '../../ui-controls/src/api'
-  import {
-    GRAPH_MARK,
-    layer,
-    Lit,
-    OUTLINE_MARK,
-    scrollbar,
-    SEARCH_MARK,
-    UnsavedDot,
-    viewport,
-  } from '../../ui-kit/src/api'
+  import { Lit, trap } from '../../ui-controls/src/api'
+  import { GRAPH_MARK, layer, OUTLINE_MARK, scrollbar, SEARCH_MARK, UnsavedDot, viewport } from '../../ui-kit/src/api'
   import { middleOpens, paletteWords, workspace } from '../../workspace/src/api'
   import { browse, RECENT } from './browse'
   import { choose, lookOf } from './choose'

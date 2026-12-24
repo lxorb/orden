@@ -1,5 +1,6 @@
 import { expect, test } from 'vitest'
-import { Lit, stepped } from '../src/api'
+import { stepped } from '../../ui-kit/src/api'
+import { Lit } from '../src/api'
 
 function over(words: string) {
   const held = { rows: words.split('') }

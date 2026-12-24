@@ -1,6 +1,6 @@
 import { tick } from 'svelte'
 import { untilDragOver } from '../../platform/src/api'
-import { touchLift } from './touch-lift'
+import { touchLift } from '../../ui-kit/src/api'
 
 const ROW_KIND = 'application/x-orden-row'
 const ROWS = '[data-reorder]'

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Facts, prompt } from '../../../ui-kit/src/api'
+  import { Facts } from '../../../ui-controls/src/api'
+  import { prompt } from '../../../ui-kit/src/api'
   import { localDate, localNumber, spaceHolding } from '../../../platform/src/api'
   import { diskNear, diskShare, shares } from '@orden/online'
   import { runner } from '../../../sync-client/src/api'

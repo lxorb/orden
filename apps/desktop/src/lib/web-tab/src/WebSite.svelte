@@ -1,6 +1,6 @@
 <script lang="ts">
   import Glyph from './Glyph.svelte'
-  import { Facts, layer } from '../../ui-kit/src/api'
+  import { layer } from '../../ui-kit/src/api'
   import { cubicOut } from 'svelte/easing'
   import Lock from 'lucide/dist/esm/icons/lock.mjs'
   import TriangleAlert from 'lucide/dist/esm/icons/triangle-alert.mjs'
@@ -8,7 +8,7 @@
   import { localDate, invoke, dur, fly } from '../../platform/src/api'
   import { shownSite } from '@orden/scan/idn'
   import { ASK_NAMES, ASKS, grants } from './permissions.svelte'
-  import { CopyButton } from '../../ui-controls/src/api'
+  import { CopyButton, Facts } from '../../ui-controls/src/api'
 
   const {
     url,

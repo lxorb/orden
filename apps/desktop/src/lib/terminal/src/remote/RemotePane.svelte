@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Facts, prompt, arrive, Reorder } from '../../../ui-kit/src/api'
+  import { Facts, Reorder } from '../../../ui-controls/src/api'
+  import { prompt, arrive } from '../../../ui-kit/src/api'
   import { invoke } from '../../../platform/src/api'
   import HostDetail from './HostDetail.svelte'
   import HostMark from './HostMark.svelte'

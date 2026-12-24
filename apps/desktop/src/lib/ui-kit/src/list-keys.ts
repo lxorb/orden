@@ -11,6 +11,14 @@ export interface Step {
   chose?: number
   shut?: boolean
 }
+export type Followed = (now: readonly string[]) => number
+export function followed(was: readonly string[], at: number): Followed {
+  const alone = (names: readonly string[]) => names.filter((one) => one === was[at]).length === 1
+  return (now) => {
+    if (now.length === was.length && now.every((one, index) => one === was[index])) return at
+    return alone(was) && alone(now) ? now.findIndex((one) => one === was[at]) : -1
+  }
+}
 const SPELLING = 600
 export function spelled(
   from: Spelling,

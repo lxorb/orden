@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { Facts, prompt } from '../../../ui-kit/src/api'
+  import { Facts } from '../../../ui-controls/src/api'
+  import { prompt } from '../../../ui-kit/src/api'
   import { localDate } from '../../../platform/src/api'
   import { held, type HeldRow } from './held.svelte'
   import { remote } from './hosts.svelte'

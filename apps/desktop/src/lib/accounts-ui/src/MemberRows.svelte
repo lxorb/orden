@@ -1,10 +1,9 @@
 <script lang="ts">
-  import { Facts } from '../../ui-kit/src/api'
   import { Avatar } from '../../faces/src/api'
   import { type share as shareStore, whoIs } from '../../sharing/src/api'
   import { account, called } from '../../accounts/src/api'
   import type { Member, MemberRole, Sharing } from '../../accounts/src/api'
-  import { agoShort, Select } from '../../ui-controls/src/api'
+  import { agoShort, Facts, Select } from '../../ui-controls/src/api'
   import { dur, fade, localDate } from '../../platform/src/api'
   import { showProfile } from './card.svelte'
   import { ADMIN, ROLES } from './roles'

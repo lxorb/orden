@@ -5,7 +5,8 @@ import { linkNotes, patchTodo, removeTodo } from '../src/acts'
 import { Carrying, columnPreview } from '../src/carrying.svelte'
 import { Shown, type ShownWorld } from '../src/shown.svelte'
 import { previewed } from '../src/todo-drag.svelte'
-import { prompt, slotOf } from '../../ui-kit/src/api'
+import { slotOf } from '../../ui-controls/src/api'
+import { prompt } from '../../ui-kit/src/api'
 
 const prefix = () => `t${String(Math.random()).slice(2, 8)}`
 function shownOf(mine: string, where: 'panel' | 'board' = 'board', group?: (id: string) => readonly Todo[]) {

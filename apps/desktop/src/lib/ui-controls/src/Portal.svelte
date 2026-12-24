@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { giveTabShown } from '../../platform/src/api'
-  import { portal } from './portal'
+  import { portal } from '../../ui-kit/src/api'
 
   const { children }: { children: Snippet } = $props()
   giveTabShown(() => true)

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { ADD_MARK, NEXT_MARK, PhonePage } from '../../../phone-kit/src/api'
-  import { longPress, prompt, Reorder, viewport } from '../../../ui-kit/src/api'
+  import { Reorder } from '../../../ui-controls/src/api'
+  import { longPress, prompt, viewport } from '../../../ui-kit/src/api'
   import ActivityMark from '../ActivityMark.svelte'
   import { goalsOf } from '../look'
   import type { Activity } from '../records'
