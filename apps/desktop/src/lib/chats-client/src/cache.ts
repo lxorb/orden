@@ -7,6 +7,7 @@ export interface CachedChat {
   space: string
   seq: number
   readSeq: number
+  under: readonly Who[]
   older: number | null
   complete: boolean
   row: ChatRow | null
@@ -61,7 +62,7 @@ export type CacheChange =
   | { t: 'undraft'; chat: string }
   | { t: 'forget'; chat: string }
 export interface ChatCache {
-  chats(): Promise<CachedChat[]>
+  chats(stood: readonly Who[]): Promise<CachedChat[]>
   window(ask: WindowAsk): Promise<Kept[]>
   messages(chat: string, ids: readonly string[]): Promise<Kept[]>
   search(ask: SearchAsk): Promise<{ chat: string; kept: Kept }[]>
@@ -72,7 +73,7 @@ export interface ChatCache {
   forget(): Promise<void>
 }
 export async function leave(cache: ChatCache, accountGone: boolean): Promise<void> {
-  const [chats, outbox, drafts] = await Promise.all([cache.chats(), cache.outbox(), cache.drafts()])
+  const [chats, outbox, drafts] = await Promise.all([cache.chats([]), cache.outbox(), cache.drafts()])
   if (accountGone || (!outbox.length && !drafts.length)) return cache.forget()
   await cache.write(chats.map((chat): CacheChange => ({ t: 'forget', chat: chat.id })))
 }

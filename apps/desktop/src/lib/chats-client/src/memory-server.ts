@@ -130,13 +130,14 @@ export class MemoryServer implements ChatServer {
     },
   }
   listChats(): Promise<ChatList> {
-    return Promise.resolve({ chats: [...this.rooms.values()].map((one) => one.row), categories: [...this.categories] })
+    const chats = [...this.rooms.values()].map((one) => one.row)
+    return Promise.resolve({ chats, categories: [...this.categories], blocked: [...this.blocked] })
   }
   eventsOf(chat: string, after: number) {
-    return Promise.resolve(this.room(chat).chat.eventsAfter(after, this.blocked.length ? this.hides : undefined))
+    return Promise.resolve(this.room(chat).chat.eventsAfter(after, this.blocked))
   }
   stateOf(chat: string, before?: number) {
-    return Promise.resolve(this.room(chat).chat.stateBefore(before, this.blocked.length ? this.hides : undefined))
+    return Promise.resolve(this.room(chat).chat.stateBefore(before, this.blocked))
   }
   sendEvents(chat: string, events: readonly Event[]): Promise<Results> {
     return Promise.resolve({ results: events.map((event) => this.place(chat, this.me, event)) })
@@ -187,9 +188,6 @@ export class MemoryServer implements ChatServer {
   readonly noteReachOf = () => Promise.resolve(null)
   readonly shareNote = () => Promise.resolve(true)
   readonly sendReport = () => Promise.resolve(true)
-  listBlocks(): Promise<Who[]> {
-    return Promise.resolve([...this.blocked])
-  }
   putBlock(who: Who): Promise<boolean> {
     this.blocked = [...this.blocked, who]
     return Promise.resolve(true)

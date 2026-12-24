@@ -48,20 +48,21 @@ export class Account extends MemoryChat {
   row: Partial<ChatRow> = {}
   refusesRow = false
   listed = true
+  blocked: Who[] = []
   constructor() {
     let clock = 1_000_000
     super(() => (clock += 1000), { events: 7, messages: 5 })
   }
-  remote(who: Who, online: () => boolean, hides?: (who: Who) => boolean): Remote {
+  remote(who: Who, online: () => boolean): Remote {
     const head = () => {
       const last = this.log.at(-1)
       return chatRow(CHAT, { ...this.row, lastSeq: this.head, lastAt: last?.at ?? null, lastBy: last?.author ?? null })
     }
     const reach = <T>(answer: () => T): Promise<T | null> => Promise.resolve(online() ? answer() : null)
     return {
-      list: () => reach(() => ({ chats: this.listed ? [head()] : [] })),
-      events: (_chat, after) => reach(() => this.eventsAfter(after, hides)),
-      state: (_chat, before) => reach(() => this.stateBefore(before, hides)),
+      list: () => reach(() => ({ chats: this.listed ? [head()] : [], blocked: this.blocked })),
+      events: (_chat, after) => reach(() => this.eventsAfter(after, this.blocked)),
+      state: (_chat, before) => reach(() => this.stateBefore(before, this.blocked)),
       post: (_chat, events) =>
         reach(() => (this.listed ? { results: events.map((event) => this.place(who, event)) } : 'gone')),
       row: (_chat, change) =>
