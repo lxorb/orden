@@ -128,7 +128,7 @@ test('one account straight after another finds no name and no version of the one
   vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')))
   const kept = (key: string) => JSON.parse(localStorage.getItem(key) ?? 'null') as unknown
   const keep = (key: string, value: unknown) => localStorage.setItem(key, JSON.stringify(value))
-  await account.arrive('first', person('eve'))
+  await account.arrive(account.question(), 'first', person('eve'))
   for (const path of ['/Here/a.md', '/Left/b.md']) await version(path)
   keep('orden:recent', ['/Left/b.md', '/Here/a.md'])
   keep('orden:outline-folds', { '/Left/b.md': ['Words'], tab: ['Words'] })
@@ -142,7 +142,7 @@ test('one account straight after another finds no name and no version of the one
   keep('orden:spaces-deleted', [{ root: '/Left' }])
   keep('orden:space-ids', { who: 'eve', ids: ['s'] })
   keep('orden:site-icons', [{ site: 'example.org' }])
-  await account.arrive('second', person('fay'))
+  await account.arrive(account.question(), 'second', person('fay'))
   await vi.waitFor(() => expect(kept('orden:left-behind')).toBeNull())
   const names = [
     'recent',
@@ -192,7 +192,7 @@ test('the sync store of a sign-out that was cut short goes, unless it holds what
     return stays
   }
   const owes = ['typed', 'moved', 'apart']
-  await account.arrive('guest', { guest: { id: 'g', name: 'Gus' } })
+  await account.arrive(account.question(), 'guest', { guest: { id: 'g', name: 'Gus' } })
   localStorage.setItem('orden:guest-was', 'h')
   await account.restore()
   await vi.waitFor(async () => expect(await stay()).toEqual([...owes, 'guest:g', 'guest:h']))
