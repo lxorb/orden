@@ -172,7 +172,7 @@ class Settings {
     return typeof held === 'string' || typeof held === 'number' ? String(held) : ''
   }
   set(path: string, value: unknown): void {
-    const next = structuredClone(modes.opencode) as Record<string, unknown>
+    const next = asRecord(structuredClone(modes.opencode))
     const parts = path.split('.')
     let at = next
     for (const part of parts.slice(0, -1)) {

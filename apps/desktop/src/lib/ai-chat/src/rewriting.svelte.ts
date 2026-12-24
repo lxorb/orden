@@ -2,7 +2,7 @@ import { askSheet, type CommandExtension } from '@orden/contracts'
 import { documentOf, type EditorView, type SharedDoc } from '@orden/editor'
 import { systemLocale } from '../../platform/src/api'
 import { message } from '../../ui-kit/src/api'
-import { complete, wasStopped, ai } from '../../ai-providers/src/api'
+import { complete, wasStopped, ai, type Provider } from '../../ai-providers/src/api'
 import { agentsMayRead, SHUT_TO_AGENTS } from './store/around'
 import { defaultLanguage, nameOfLanguage, rewriteMessages, stillThere, type Verb } from './rewrite'
 
@@ -43,12 +43,15 @@ class Rewriting {
     const now = new Attempt(verb)
     this.now = now
     const provider = ai.providerFor('rewrite')
-    if (!provider) return now.refused('Add an AI provider in Settings first.')
-    if (!agentsMayRead(chosen.shows)) return now.refused(SHUT_TO_AGENTS)
-    void complete({
+    if (!provider) now.refused('Add an AI provider in Settings first.')
+    else if (!agentsMayRead(chosen.shows)) now.refused(SHUT_TO_AGENTS)
+    else void this.ask(now, provider, chosen.text)
+  }
+  private ask(now: Attempt, provider: Provider, text: string): Promise<unknown> {
+    return complete({
       provider,
       model: provider.model,
-      messages: rewriteMessages(verb, nameOfLanguage(this.language), chosen.text),
+      messages: rewriteMessages(now.verb, nameOfLanguage(this.language), text),
       stream: (piece) => (now.after += piece),
       signal: now.stopper.signal,
     }).then(

@@ -95,7 +95,7 @@
       if (chosen) void chat.openThread(chosen.id)
     } else if (event.key === 'Delete' && one && !deletesTyped(event.currentTarget as HTMLInputElement)) {
       event.preventDefault()
-      void lit.past(() => (event.shiftKey ? chat.remove(one.id) : void chat.archive(one.id, !one.archived)))
+      void lit.past(() => (event.shiftKey ? chat.remove(one.id) : chat.archive(one.id, !one.archived)))
     } else if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
