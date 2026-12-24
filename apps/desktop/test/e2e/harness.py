@@ -833,11 +833,12 @@ class Drive:
             [list(texts), folder, verbatim],
         )
     def open_note(self, page: Any, starts: str, patience: float = PATIENCE) -> None:
+        named = f"window.ordenApp.workspace.notes.some((one) => one.name.startsWith({json.dumps(starts)}))"
+        self.wait_for(page, named, f"a note whose name starts with {starts}", patience)
         page.evaluate(
             """async (starts) => {
               const ws = window.ordenApp.workspace
               const note = ws.notes.find((one) => one.name.startsWith(starts))
-              if (!note) throw new Error(`no note starts with ${starts}`)
               await ws.openEntry(note.path, { activate: true })
             }""",
             starts,
