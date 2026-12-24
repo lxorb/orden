@@ -8,6 +8,7 @@ import {
   type KeyboardAt,
   keyRuns,
   keystrokeOf,
+  LET_PASS_WITHIN,
   letPass,
   type MenuBar as Described,
   type NativeEntry,
@@ -76,6 +77,7 @@ class MenuBar {
   private front = false
   private passing: Promise<void> = Promise.resolve()
   private seen: SeenKey | null = null
+  private forgetting: ReturnType<typeof setTimeout> | undefined
   private readonly painted = onceAFrame(() => void idle().then(() => this.pass()))
   private readonly soon = whenQuiet(() => this.painted(), SETTLE)
   async follow(context: () => AppContext): Promise<void> {
@@ -86,7 +88,10 @@ class MenuBar {
     window.addEventListener(
       'keydown',
       (event) => {
-        if (event.isTrusted) this.seen = { event, at: performance.now() }
+        if (!event.isTrusted) return
+        this.seen = event
+        clearTimeout(this.forgetting)
+        this.forgetting = setTimeout(() => (this.seen = null), LET_PASS_WITHIN)
       },
       true,
     )
@@ -208,10 +213,10 @@ class MenuBar {
     if (!entry || !run) return
     const away = !document.hasFocus()
     if (entry.standIn) {
-      this.standIn(entry.standIn, entry.key, standInWay(entry.key, this.seen, performance.now(), away))
+      this.standIn(entry.standIn, entry.key, standInWay(entry.key, this.seen, away))
       return
     }
-    if (entry.key && letPass(entry.key, this.seen, performance.now())) return
+    if (entry.key && letPass(entry.key, this.seen)) return
     const at: KeyboardAt = away ? 'away' : this.context?.view?.hasFocus ? 'note' : 'page'
     if (entry.key && !keyRuns(entry.anywhere, at)) return
     if (away) void takeKeyboard()

@@ -393,27 +393,23 @@ describe('the strip, changed', () => {
   })
 })
 describe('a key the page let pass', () => {
-  const seen = (extra: Partial<SeenKey['event']> = {}): SeenKey => ({
-    event: {
-      key: 'b',
-      code: 'KeyB',
-      ctrlKey: false,
-      metaKey: true,
-      altKey: false,
-      shiftKey: false,
-      defaultPrevented: false,
-      ...extra,
-    },
-    at: 1000,
+  const seen = (extra: Partial<SeenKey> = {}): SeenKey => ({
+    key: 'b',
+    code: 'KeyB',
+    ctrlKey: false,
+    metaKey: true,
+    altKey: false,
+    shiftKey: false,
+    defaultPrevented: false,
+    ...extra,
   })
   test('is the one the page saw a moment ago and did not act on', () => {
-    expect(letPass('Mod-b', seen(), 1050)).toBe(true)
+    expect(letPass('Mod-b', seen())).toBe(true)
   })
-  test('is not one the page acted on, another key, one from long ago, nor one never seen', () => {
-    expect(letPass('Mod-b', seen({ defaultPrevented: true }), 1050)).toBe(false)
-    expect(letPass('Mod-i', seen(), 1050)).toBe(false)
-    expect(letPass('Mod-b', seen(), 5000)).toBe(false)
-    expect(letPass('Mod-b', null, 1050)).toBe(false)
+  test('is not one the page acted on, another key, nor one never seen', () => {
+    expect(letPass('Mod-b', seen({ defaultPrevented: true }))).toBe(false)
+    expect(letPass('Mod-i', seen())).toBe(false)
+    expect(letPass('Mod-b', null)).toBe(false)
   })
 })
 describe('a stand-in pressed by its key', () => {
@@ -423,22 +419,24 @@ describe('a stand-in pressed by its key', () => {
     { key: 'Mod-a', event: { key: 'a', code: 'KeyA', shiftKey: false } },
   ]
   const seen = (event: (typeof STAND_INS)[number]['event'], defaultPrevented = false): SeenKey => ({
-    event: { ...event, ctrlKey: false, metaKey: true, altKey: false, defaultPrevented },
-    at: 1000,
+    ...event,
+    ctrlKey: false,
+    metaKey: true,
+    altKey: false,
+    defaultPrevented,
   })
   test('the page saw and did not act on goes to the system, which is all a field on a Mac answers', () => {
-    for (const one of STAND_INS) expect(standInWay(one.key, seen(one.event), 1050, false)).toBe('native')
+    for (const one of STAND_INS) expect(standInWay(one.key, seen(one.event), false)).toBe('native')
   })
   test('the page acted on is done', () => {
-    for (const one of STAND_INS) expect(standInWay(one.key, seen(one.event, true), 1050, false)).toBe('done')
+    for (const one of STAND_INS) expect(standInWay(one.key, seen(one.event, true), false)).toBe('done')
   })
   test('the page never saw is handed it as a keystroke first, or to the system from another window', () => {
     for (const one of STAND_INS) {
-      expect(standInWay(one.key, null, 1050, false)).toBe('keystroke')
-      expect(standInWay(one.key, seen(one.event), 5000, false)).toBe('keystroke')
-      expect(standInWay(one.key, null, 1050, true)).toBe('native')
+      expect(standInWay(one.key, null, false)).toBe('keystroke')
+      expect(standInWay(one.key, null, true)).toBe('native')
     }
-    expect(standInWay(null, null, 1050, false)).toBe('native')
+    expect(standInWay(null, null, false)).toBe('native')
   })
 })
 describe('a row pressed by its key', () => {

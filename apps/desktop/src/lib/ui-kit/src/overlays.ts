@@ -35,7 +35,7 @@ class Overlays {
   private readonly stack: Open[] = []
   private shutBy: { holds: Holds; from: Opener | null }[] = []
   private clicking: Opener | null = null
-  private clickedAt = 0
+  private forgetting: ReturnType<typeof setTimeout> | undefined
   private fresh = false
   beforePress: (() => void) | null = null
   dropLeaving: (() => void) | null = null
@@ -110,7 +110,7 @@ class Overlays {
     if (one && inside?.contains(one as unknown as Node)) return null
     if (!one || this.fresh) return one
     const popup = one.getAttribute?.('aria-haspopup')
-    return popup && popup !== 'false' && Date.now() - this.clickedAt < OPENS_WITHIN ? one : null
+    return popup && popup !== 'false' ? one : null
   }
   pressed(press: Pointed) {
     this.beforePress?.()
@@ -147,7 +147,8 @@ class Overlays {
       return
     }
     this.clicking = controlOf(target)
-    this.clickedAt = Date.now()
+    clearTimeout(this.forgetting)
+    this.forgetting = setTimeout(() => (this.clicking = null), OPENS_WITHIN)
     this.fresh = true
     setTimeout(() => (this.fresh = false), 0)
   }
