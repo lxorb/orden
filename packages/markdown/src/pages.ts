@@ -1,5 +1,6 @@
 import {
   type Canvas,
+  type CanvasNode,
   emptyCanvas,
   endless,
   freshId,
@@ -11,8 +12,10 @@ import {
   paperSized,
   type Pattern,
   type Spacing,
+  type Thing,
   writeCanvas,
 } from './canvas'
+import { equal } from './equal'
 
 export const GUTTER = 40
 export const GROWTH = 600
@@ -30,32 +33,51 @@ export function laidOut(pages: readonly PageNode[]): PageNode[] {
   }
   return out
 }
+export interface Placed<T extends Thing = Thing> {
+  readonly id: string
+  readonly page: PageNode | null
+  readonly drawn: T
+}
+export type Placing = <T extends Thing>(thing: T) => Placed<T>
+export function placing(pages: readonly PageNode[]): Placing {
+  const column = columnOf(pages)
+  const under = (thing: Thing): PageNode | null => {
+    if (!pages.length || 'fromNode' in thing) return null
+    if ('points' in thing) return inkOwnerOf(thing, column)
+    return isPage(thing) ? thing : ownerOf(thing, column)
+  }
+  return (thing) => ({ id: thing.id, page: under(thing), drawn: thing })
+}
+function movedBy<T extends Thing>(thing: T, x: number, y: number): T {
+  if ('points' in thing)
+    return { ...thing, points: thing.points.map((one) => ({ ...one, x: one.x + x, y: one.y + y })) }
+  return 'x' in thing ? { ...thing, x: thing.x + x, y: thing.y + y } : thing
+}
+const SAME_PLACE = 1e-6
+export const sameCorner = ({ page: one }: Placed, { page: other }: Placed): boolean =>
+  one?.x === other?.x && one?.y === other?.y
+export function samePlaced(one: Placed, other: Placed): boolean {
+  if (one.page?.id !== other.page?.id) return false
+  if (!one.page || !other.page || sameCorner(one, other)) return equal(one.drawn, other.drawn)
+  const [x, y] = [other.page.x - one.page.x, other.page.y - one.page.y]
+  return equal(movedBy(one.drawn, x, y), other.drawn, SAME_PLACE)
+}
+export function laidOnPages(
+  nodes: readonly Placed<CanvasNode>[],
+  ink: readonly Placed<InkStroke>[],
+): Pick<Canvas, 'nodes' | 'ink'> {
+  const pages = new Map(laidOut(nodes.map((one) => one.drawn).filter(isPage)).map((page) => [page.id, page]))
+  const laid = <T extends Thing>({ page: was, drawn }: Placed<T>): T => {
+    const is = was && pages.get(was.id)
+    return is && (is.x !== was.x || is.y !== was.y) ? movedBy(drawn, is.x - was.x, is.y - was.y) : drawn
+  }
+  return { nodes: nodes.map(laid), ink: ink.map(laid) }
+}
 export function settled(canvas: Canvas, before: readonly PageNode[] = pagesOf(canvas)): Canvas {
   const pages = pagesOf(canvas)
-  if (!pages.length) return canvas
-  const placed = laidOut(pages)
-  if (placed.every((page, at) => page === pages[at])) return canvas
-  const byId = new Map(placed.map((page) => [page.id, page]))
-  const shifts = new Map<PageNode, { x: number; y: number }>()
-  for (const was of before) {
-    const is = byId.get(was.id)
-    const shift = is && { x: is.x - was.x, y: is.y - was.y }
-    if (shift && (shift.x || shift.y)) shifts.set(was, shift)
-  }
-  const by = <T extends { x: number; y: number }>(thing: T, shift?: { x: number; y: number }) =>
-    shift ? { ...thing, x: thing.x + shift.x, y: thing.y + shift.y } : thing
-  const column = columnOf(before)
-  const shiftOf = (owner: PageNode | null) => (owner ? shifts.get(owner) : undefined)
-  const nodes = canvas.nodes.map((node) => {
-    const page = byId.get(node.id)
-    if (page) return page
-    return shifts.size ? by(node, shiftOf(ownerOf(node, column))) : node
-  })
-  const ink = canvas.ink.map((stroke) => {
-    const shift = shifts.size ? shiftOf(inkOwnerOf(stroke, column)) : undefined
-    return shift ? { ...stroke, points: stroke.points.map((one) => by(one, shift)) } : stroke
-  })
-  return { ...canvas, nodes, ink }
+  if (laidOut(pages).every((page, at) => page === pages[at])) return canvas
+  const placed = placing(before)
+  return { ...canvas, ...laidOnPages(canvas.nodes.map(placed), canvas.ink.map(placed)) }
 }
 export const columnHeight = (pages: readonly PageNode[]): number =>
   pages.reduce((tall, page) => tall + page.height + GUTTER, 0) - (pages.length ? GUTTER : 0)

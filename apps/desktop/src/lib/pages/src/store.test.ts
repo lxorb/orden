@@ -5,8 +5,9 @@ vi.stubGlobal('localStorage', memoryStorage())
 const { NoteDoc, Tab } = await import('../../documents/src/api')
 const { MOST_OF_A_PAGE, PagesStore, PEEK, READING } = await import('./store.svelte')
 const { viewport } = await import('../../ui-kit/src/api')
-const { added, blankPages, GUTTER, pagesOf } = await import('@orden/markdown/pages')
+const { added, blankPages, GUTTER, pageAt, pagesOf } = await import('@orden/markdown/pages')
 const { readCanvas, writeCanvas } = await import('@orden/markdown/canvas')
+const { stamped } = await import('@orden/markdown/canvas-stamp')
 const A4 = { width: 794, height: 1123 }
 function opened(text = blankPages(), path = '/space/Lecture.pages', pane = { width: 1180, height: 722 }) {
   const note = new NoteDoc({ kind: 'pages', path, name: 'Lecture.pages', text, dirty: false }, () => undefined)
@@ -77,6 +78,30 @@ describe('a page added', () => {
     expect(store.canUndo).toBe(true)
     store.undo()
     expect(store.pages.length).toBe(1)
+  })
+  test('is taken back from under nothing somebody else wrote meanwhile (lxorb/orden-issues#2828)', () => {
+    const wrote = (ids: string[]) => {
+      const { store, note } = ofPages(3)
+      const last = store.pages[2]!.id
+      store.addPage(store.pages[0]!.id)
+      const made = store.pages[1]!.id
+      store.part()
+      const theirs = readCanvas(note.text)
+      const ink = ids.map((id) => {
+        const page = theirs.nodes.find((one) => one.id === (id === 'made' ? made : last))!
+        const point = { x: page.x + 50, y: page.y + 90, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 }
+        return { id, tool: 'pen' as const, color: '#000000', size: 2, points: [point, { ...point, t: 8 }] }
+      })
+      note.replace(writeCanvas(stamped(theirs, { ...theirs, ink }, Date.now() + 1000)))
+      store.follow()
+      store.undo()
+      const under = store.canvas.ink.map((one) => pageAt(store.pages, one.points[0]!)?.id)
+      return { pages: store.pages.length, under, last, made }
+    }
+    const below = wrote(['below'])
+    expect([below.pages, below.under]).toEqual([3, [below.last]])
+    const both = wrote(['made', 'below'])
+    expect([both.pages, both.under]).toEqual([4, [both.made, both.last]])
   })
   test('and put back again by redo', () => {
     const { store } = opened()

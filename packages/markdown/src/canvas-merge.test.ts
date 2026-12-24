@@ -3,6 +3,7 @@ import { type Canvas, type CanvasNode, emptyCanvas, type InkStroke, readCanvas, 
 import { equal } from './canvas-diff'
 import { mergeCanvasFiles, merged } from './canvas-merge'
 import { stamped, TOMBSTONE_KEPT } from './canvas-stamp'
+import { added, moved as turned, newPage, pagesOf, removed } from './pages'
 
 function card(id: string, text = id, x = 0): CanvasNode {
   return { id, type: 'text', x, y: 0, width: 100, height: 50, text }
@@ -251,6 +252,66 @@ describe('the order of the stack', () => {
   })
 })
 
+describe('a notebook whose pages change on one side while the other writes', () => {
+  const below = (id: string) => 40.3 + ((Number(id.split('@')[0]) * 97.61) % 1000)
+  function wrote(canvas: Canvas, id: string): Canvas {
+    const page = pagesOf(canvas).find((one) => one.id === id.split('@')[1])!
+    const point = { pressure: 0.5, tiltX: 0, tiltY: 0 }
+    const points = [0, 8].map((t) => ({ ...point, x: page.x + 100 + t, y: page.y + below(id) + t, t }))
+    return { ...canvas, ink: [...canvas.ink, { ...stroke(id), points }] }
+  }
+  const written = (canvas: Canvas) =>
+    canvas.ink.map(({ id, points }) => {
+      const at = points[0]!
+      const page = pagesOf(canvas).find((one) => at.y >= one.y && at.y < one.y + one.height)
+      return { id, page: page?.id, off: Math.abs(at.y - (page?.y ?? 0) - below(id)) > 0.5 }
+    })
+  const START = Array.from({ length: 5 }, (_, at) => at).reduce<Canvas>(
+    (canvas, at) => {
+      const more = added(canvas).canvas
+      return stamped(canvas, wrote(more, `${at}@${pagesOf(more).at(-1)!.id}`), 100 + at)
+    },
+    { ...emptyCanvas(), nodes: [newPage()] },
+  )
+  function changed(roll: () => number, from: number, first: number): Canvas {
+    let canvas = START
+    for (let step = 0; step < 4; step++) {
+      const pages = pagesOf(canvas)
+      const { id } = pages[roll() % pages.length]!
+      const way = roll() % 6
+      const rubbed = roll() % 5
+      const next =
+        way === 0
+          ? added(canvas, id).canvas
+          : way === 1
+            ? removed(canvas, id)
+            : way === 2
+              ? turned(canvas, id, roll() % pages.length)
+              : way === 3
+                ? { ...canvas, ink: canvas.ink.filter((_, at) => at !== rubbed) }
+                : wrote(canvas, `${first + step}@${id}`)
+      canvas = stamped(canvas, next, from + step * 100)
+    }
+    return canvas
+  }
+  test('leaves every stroke on its page, whatever the order of both', () => {
+    let seed = 11
+    const roll = () => (seed = (seed * 16807) % 2147483647) >> 4
+    const old = new Set(START.ink.map((one) => one.id))
+    for (let turn = 0; turn < 400; turn++) {
+      const [ours, theirs] = [changed(roll, 1000 + (turn % 3) * 400, 10), changed(roll, 1400, 20)]
+      const together = either(ours, theirs, 5000)
+      const base = writeCanvas(START)
+      const files = readCanvas(mergeCanvasFiles(base, writeCanvas(ours), writeCanvas(theirs), 5000)!)
+      const [mine, yours] = [new Set(ours.ink.map((one) => one.id)), new Set(theirs.ink.map((one) => one.id))]
+      const wanted = [...new Set([...mine, ...yours])].filter((id) => !old.has(id) || (mine.has(id) && yours.has(id)))
+      for (const canvas of [ours, theirs, together, files]) {
+        for (const one of written(canvas)) expect(one).toEqual({ id: one.id, page: one.id.split('@')[1], off: false })
+      }
+      for (const canvas of [together, files]) expect(canvas.ink.map((one) => one.id).sort()).toEqual(wanted.sort())
+    }
+  })
+})
 describe('what another app wrote in a canvas', () => {
   const drawing = (id = 'x', x = 100) => ({ id, type: 'excalidraw', x, y: 0, width: 200, height: 100 })
   const pill = { ...card('c', 'hello'), styleAttributes: { shape: 'pill' } }

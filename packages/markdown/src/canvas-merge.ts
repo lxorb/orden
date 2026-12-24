@@ -1,22 +1,33 @@
-import { type Canvas, noTimes, readCanvas, type Thing, timeIn, writeCanvas } from './canvas'
-import { equal } from './canvas-diff'
+import {
+  type Canvas,
+  type CanvasNode,
+  endless,
+  isPage,
+  noTimes,
+  readCanvas,
+  type Thing,
+  timeIn,
+  writeCanvas,
+} from './canvas'
 import { either, holdsExtras, mergedExtras } from './canvas-extras'
 import { stampedArrival, TOMBSTONE_KEPT, touchedIn } from './canvas-stamp'
+import { laidOnPages, pagesOf, type Placed, placing, samePlaced } from './pages'
 
-const byId = <T extends Thing>(things: readonly T[]): Map<string, T> =>
+const byId = <T extends Thing>(things: readonly Placed<T>[]): Map<string, Placed<T>> =>
   new Map(things.map((thing) => [thing.id, thing]))
 const timeOf = (canvas: Canvas, id: string): number => timeIn(canvas.at, id) ?? 0
-function later<T extends Thing | string>(ours: T, ourTime: number, theirs: T, theirTime: number): T {
+function later<T extends Thing>(ours: Placed<T>, ourTime: number, theirs: Placed<T>, theirTime: number): Placed<T> {
   if (ourTime !== theirTime) return ourTime > theirTime ? ours : theirs
-  return equal(ours, theirs) ? ours : either(ours, theirs)
+  return samePlaced(ours, theirs) || either(ours.drawn, theirs.drawn) === ours.drawn ? ours : theirs
 }
 function mergeList<T extends Thing>(
-  ours: readonly T[],
-  theirs: readonly T[],
+  ours: readonly Placed<T>[],
+  theirs: readonly Placed<T>[],
   ourCanvas: Canvas,
   theirCanvas: Canvas,
   gone: Record<string, number>,
-): T[] {
+  wanted: ReadonlySet<string> = new Set(),
+): Placed<T>[] {
   const mine = byId(ours)
   const yours = byId(theirs)
   const ourMove = (id: string) => timeIn(ourCanvas.moved ?? {}, id) ?? 0
@@ -35,12 +46,12 @@ function mergeList<T extends Thing>(
   const theirGaps = gapsIn(theirList, shared, (id) => !mine.has(id) || theirMove(id) >= ourMove(id))
   const touchedAt = (id: string) =>
     Math.max(ourMove(id), theirMove(id)) || Math.max(timeOf(ourCanvas, id), timeOf(theirCanvas, id))
-  const out: T[] = []
+  const out: Placed<T>[] = []
   const keep = (id: string) => {
     const buried = gone[id]
     const ourTime = timeOf(ourCanvas, id)
     const theirTime = timeOf(theirCanvas, id)
-    if (buried !== undefined && buried >= Math.max(ourTime, theirTime)) return
+    if (buried !== undefined && buried >= Math.max(ourTime, theirTime) && !wanted.has(id)) return
     const one = mine.get(id)
     const other = yours.get(id)
     const kept = one && other ? later(one, ourTime, other, theirTime) : (one ?? other)
@@ -72,8 +83,8 @@ function mergeList<T extends Thing>(
   return out
 }
 function settled(
-  ours: readonly Thing[],
-  theirs: readonly Thing[],
+  ours: readonly Placed[],
+  theirs: readonly Placed[],
   shared: (id: string) => boolean,
   ourTime: (id: string) => number,
   theirTime: (id: string) => number,
@@ -93,13 +104,25 @@ function settled(
     return gap || (a < b ? -1 : 1)
   })
 }
-function gapsIn(list: readonly Thing[], shared: (id: string) => boolean, stands: (id: string) => boolean): string[][] {
+function gapsIn(list: readonly Placed[], shared: (id: string) => boolean, stands: (id: string) => boolean): string[][] {
   const gaps: string[][] = [[]]
   for (const { id } of list) {
     if (shared(id)) gaps.push([])
     else if (stands(id)) gaps[gaps.length - 1]?.push(id)
   }
   return gaps
+}
+function tallest(...sides: readonly Canvas[]): (node: Placed<CanvasNode>) => Placed<CanvasNode> {
+  const tall = new Map<string, number>()
+  for (const page of sides.flatMap(pagesOf)) {
+    if (endless(page.paper)) tall.set(page.id, Math.max(page.height, tall.get(page.id) ?? 0))
+  }
+  return (node) => {
+    const page = node.drawn
+    if (!isPage(page) || !endless(page.paper)) return node
+    const height = tall.get(page.id) ?? page.height
+    return height === page.height ? node : { ...node, drawn: { ...page, height } }
+  }
 }
 export function merged(ours: Canvas, theirs: Canvas, now = Date.now()): Canvas {
   const gone = noTimes()
@@ -110,18 +133,29 @@ export function merged(ours: Canvas, theirs: Canvas, now = Date.now()): Canvas {
     if (now - buried >= TOMBSTONE_KEPT) continue
     gone[id] = buried
   }
-  const kept = keptIcon(ours.icon ?? null, theirs.icon ?? null)
-  const nodes = mergeList(ours.nodes, theirs.nodes, ours, theirs, gone)
+  const icon = keptIcon(ours.icon ?? null, theirs.icon ?? null)
+  const [mine, yours] = [placing(pagesOf(ours)), placing(pagesOf(theirs))]
+  const together = <T extends Thing>(one: readonly T[], other: readonly T[], wanted?: ReadonlySet<string>) =>
+    mergeList(one.map(mine), other.map(yours), ours, theirs, gone, wanted)
+  const inked = together(ours.ink, theirs.ink)
+  const kept = together(ours.nodes, theirs.nodes)
+  const written = new Set([...kept, ...inked].flatMap(({ id, page }) => (page && page.id !== id ? [page.id] : [])))
+  const there = new Set(kept.map((one) => one.id))
+  const whole = [...written].every((id) => there.has(id)) ? kept : together(ours.nodes, theirs.nodes, written)
+  const { nodes, ink } = laidOnPages(whole.map(tallest(ours, theirs)), inked)
   const cards = new Set(nodes.map((node) => node.id))
-  const edges = mergeList(ours.edges, theirs.edges, ours, theirs, gone).filter(
-    (edge) => cards.has(edge.fromNode) && cards.has(edge.toNode),
-  )
-  const ink = mergeList(ours.ink, theirs.ink, ours, theirs, gone)
+  const edges = together(ours.edges, theirs.edges)
+    .map((edge) => edge.drawn)
+    .filter((edge) => cards.has(edge.fromNode) && cards.has(edge.toNode))
   const held = new Set([...cards, ...edges.map((edge) => edge.id), ...ink.map((one) => one.id)])
   const at = noTimes()
   for (const id of new Set([...Object.keys(ours.at), ...Object.keys(theirs.at)])) {
     if (gone[id] !== undefined && !held.has(id)) continue
     at[id] = Math.max(timeIn(ours.at, id) ?? 0, timeIn(theirs.at, id) ?? 0)
+  }
+  for (const id of written) {
+    const buried = gone[id]
+    if (buried !== undefined && buried >= (at[id] ?? 0)) at[id] = buried + 1
   }
   const moved = noTimes()
   for (const id of new Set([...Object.keys(ours.moved ?? {}), ...Object.keys(theirs.moved ?? {})])) {
@@ -134,8 +168,8 @@ export function merged(ours: Canvas, theirs: Canvas, now = Date.now()): Canvas {
     ink,
     at,
     gone,
-    icon: kept,
-    iconColor: keptTint(ours, theirs, kept),
+    icon,
+    iconColor: keptTint(ours, theirs, icon),
     ...(Object.keys(moved).length ? { moved } : {}),
     ...(holdsExtras(ours.extras) || holdsExtras(theirs.extras)
       ? { extras: mergedExtras(ours.extras, theirs.extras) }
@@ -152,11 +186,18 @@ function keptIcon(ours: string | null, theirs: string | null): string | null {
   if (theirs === null) return ours
   return ours <= theirs ? ours : theirs
 }
-const thingsOf = ({ nodes, edges, ink }: Canvas) => byId<Thing>([...nodes, ...edges, ...ink])
+const thingsOf = (canvas: Canvas) =>
+  byId<Thing>([...canvas.nodes, ...canvas.edges, ...canvas.ink].map(placing(pagesOf(canvas))))
+function same(one?: Placed, other?: Placed): boolean {
+  return one && other ? samePlaced(one, other) : one === other
+}
 export function mergeCanvasFiles(base: string, ours: string, theirs: string, now = Date.now()): string | null {
   if (ours === theirs) return ours
   const [was, mine, yours] = [readCanvas(base), readCanvas(ours), readCanvas(theirs)]
-  if (!weighs(mine) && !weighs(yours)) return later(ours, ours.length, theirs, theirs.length)
+  if (!weighs(mine) && !weighs(yours)) {
+    if (ours.length !== theirs.length) return ours.length > theirs.length ? ours : theirs
+    return either(ours, theirs)
+  }
   if (!weighs(mine)) return theirs
   if (!weighs(yours)) return ours
   const [one, other] = [stampedArrival(was, mine, now), stampedArrival(was, yours, now)]
@@ -165,7 +206,7 @@ export function mergeCanvasFiles(base: string, ours: string, theirs: string, now
     (id) =>
       touchedIn(one.canvas, id) !== touchedIn(was, id) &&
       touchedIn(other.canvas, id) !== touchedIn(was, id) &&
-      !equal(ourThings.get(id), theirThings.get(id)),
+      !same(ourThings.get(id), theirThings.get(id)),
   )
   return undecided ? null : writeCanvas(merged(one.canvas, other.canvas, now))
 }

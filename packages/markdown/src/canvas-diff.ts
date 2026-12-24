@@ -1,26 +1,12 @@
 import type { Canvas, Thing } from './canvas'
+import { equal } from './equal'
+import { pagesOf, type Placed, type Placing, placing, sameCorner, samePlaced } from './pages'
 
-function fieldsOf(one: unknown): Record<string, unknown> | null {
-  if (typeof one !== 'object' || one === null) return null
-  if (one instanceof Map) return Object.fromEntries(one) as Record<string, unknown>
-  const kind = Object.getPrototypeOf(one) as object | null
-  return kind === null || kind === Object.prototype ? (one as Record<string, unknown>) : null
-}
-export function equal(one: unknown, other: unknown): boolean {
-  if (one === other) return true
-  if (Array.isArray(one) && Array.isArray(other))
-    return one.length === other.length && one.every((item, at) => equal(item, other[at]))
-  const ours = fieldsOf(one)
-  const theirs = fieldsOf(other)
-  if (!ours || !theirs) return false
-  return (
-    Object.keys(ours).every((key) => equal(ours[key], theirs[key])) &&
-    Object.keys(theirs).every((key) => Object.hasOwn(ours, key) || theirs[key] === undefined)
-  )
-}
+export { equal } from './equal'
 const UNSAID = { fromEnd: 'none', toEnd: 'arrow' }
-const means = (one: Thing, other: Thing) =>
-  equal(one, other) || ('fromNode' in one && equal({ ...UNSAID, ...one }, { ...UNSAID, ...other }))
+const means = (one: Placed, other: Placed) =>
+  samePlaced(one, other) ||
+  ('fromNode' in one.drawn && equal({ ...UNSAID, ...one.drawn }, { ...UNSAID, ...other.drawn }))
 export const LOOK = ['icon', 'iconColor', 'extras'] as const
 export interface Touched {
   changed: string[]
@@ -29,29 +15,35 @@ export interface Touched {
 }
 export function changeBetween(before: Canvas, made: Canvas): { after: Canvas; touched: Touched } {
   const touched: Touched = { changed: [], removed: [], shifted: [] }
+  const [was, is] = [placing(pagesOf(before)), placing(pagesOf(made))]
   const after = {
     ...made,
-    nodes: diff(before.nodes, made.nodes, touched),
-    edges: diff(before.edges, made.edges, touched),
-    ink: diff(before.ink, made.ink, touched),
+    nodes: diff(before.nodes, made.nodes, was, is, touched),
+    edges: diff(before.edges, made.edges, was, is, touched),
+    ink: diff(before.ink, made.ink, was, is, touched),
   }
   const same =
     Object.values(touched).every((ids: string[]) => !ids.length) &&
     LOOK.every((name) => equal(before[name] ?? null, made[name] ?? null))
   return { after: same ? before : after, touched }
 }
-function diff<T extends Thing>(before: T[], made: T[], touched: Touched): T[] {
+function diff<T extends Thing>(before: T[], made: T[], placedWas: Placing, placedIs: Placing, touched: Touched): T[] {
   const found = hunksOf(before, made)
   if (!found.length) return before
   const was = found.flatMap((hunk) => hunk.was)
   const stay = new Set(found.flatMap((hunk) => hunk.is))
   const left = new Map(was.filter((thing) => !stay.has(thing)).map((thing) => [thing.id, thing]))
   const after = [...made]
+  const known = [...made]
   const hunks = found.map((hunk) => ({
     was: hunk.was,
     is: hunk.is.map((thing, index) => {
       const old = left.get(thing.id)
-      return old && means(old, thing) ? (after[hunk.at + index] = old) : thing
+      if (!old) return thing
+      const [one, other] = [placedWas(old), placedIs(thing)]
+      if (!means(one, other)) return thing
+      if (sameCorner(one, other)) after[hunk.at + index] = old
+      return (known[hunk.at + index] = old)
     }),
   }))
   const is = hunks.flatMap((hunk) => hunk.is)
@@ -65,7 +57,7 @@ function diff<T extends Thing>(before: T[], made: T[], touched: Touched): T[] {
     for (const thing of hunk.is) sides.is.set(thing, at)
   })
   if (sorted(was, is, touched, sides)) return after
-  const [span] = spanOf(before, after)
+  const [span] = spanOf(before, known)
   if (span) sorted(span.was, span.is, touched)
   return after
 }
