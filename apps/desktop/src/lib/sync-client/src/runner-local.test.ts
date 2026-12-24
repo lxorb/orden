@@ -33,6 +33,7 @@ vi.stubGlobal('localStorage', memoryStorage())
 const { get, MemoryStore, put, runner, scan } = await import('./api')
 const { entryRow, rootKey, rootOf, rootRow, spaceRow } = await import('../test/sim-device')
 const { account } = await import('../../accounts/src/account.svelte')
+const { Engine } = await import('./engine')
 describe('the engine kept signed out', () => {
   beforeEach(async () => {
     await runner.stop()
@@ -106,6 +107,29 @@ describe('the engine kept signed out', () => {
       expect(waits.at(-1)).toBe(5 * 60_000)
     } finally {
       folder.listed = []
+      await runner.stop()
+      workspace.changeSpaces(() => [])
+    }
+  })
+  test('with something no pass can send, an hour without a change brings few passes, and a change one at once (lxorb/orden-issues#2833)', async () => {
+    const { workspace } = await import('../../workspace/src/api')
+    workspace.changeSpaces(() => [{ id: 'w1', name: 'Notes', root: '/Spaces/Notes' }])
+    const stuck = vi.spyOn(Engine.prototype, 'waiting').mockReturnValue(true)
+    vi.useFakeTimers()
+    try {
+      void runner.startLocal()
+      await vi.advanceTimersByTimeAsync(1_000)
+      waits.length = 0
+      await vi.advanceTimersByTimeAsync(3_600_000)
+      expect(waits.length).toBeGreaterThan(5)
+      expect(waits.length).toBeLessThan(20)
+      waits.length = 0
+      runner.nudge()
+      await vi.advanceTimersByTimeAsync(2_000)
+      expect(waits).toEqual([2_000])
+    } finally {
+      vi.useRealTimers()
+      stuck.mockRestore()
       await runner.stop()
       workspace.changeSpaces(() => [])
     }
