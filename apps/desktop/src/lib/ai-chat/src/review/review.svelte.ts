@@ -1,4 +1,4 @@
-import { untilLoaded } from '@orden/contracts'
+import { unawaited, untilLoaded } from '@orden/contracts'
 import { SvelteSet } from 'svelte/reactivity'
 import { carryIntoEditors, type SharedDoc, StateEffect } from '@orden/editor'
 import { type ReviewMark, reviewMarks, setReviewActions, setReviewMarks, setReviewSource } from '@orden/editor/review'
@@ -308,7 +308,7 @@ class Review {
       redo.turns = thread.turns.splice(place)
       const { compaction } = thread
       panel.fill(thread, wordsOf(plan.turn))
-      void this.cut(thread, panel)
+      unawaited(this.cut(thread, panel))
       if (compaction && !thread.compaction) redo.compaction = compaction
     } else if (choice === 'summarize-from') {
       const gone = thread.turns.slice(place)
@@ -317,7 +317,7 @@ class Review {
       const told = toldTurn({ kind: 'notice', code: 'compacted', text: outside }, { kind: 'text', text: summary })
       thread.turns.splice(place, gone.length, told)
       panel.fill(thread, wordsOf(plan.turn))
-      void this.cut(thread, panel)
+      unawaited(this.cut(thread, panel))
     } else if (choice === 'summarize-to') {
       const summary = await summarized(thread, thread.turns.slice(0, place), signal)
       const marker = toldTurn({ kind: 'notice', code: 'compacted', text: '' })
