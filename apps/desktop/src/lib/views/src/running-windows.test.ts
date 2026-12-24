@@ -14,7 +14,7 @@ vi.mock('./automate', () => ({
 }))
 vi.mock('./act', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./act')>()),
-  writeEach: async () => false,
+  writeEachUnasked: async () => ({ written: 0, left: [] }),
 }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {

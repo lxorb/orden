@@ -2,7 +2,8 @@ import type { Query } from '@orden/scan/search/query'
 import type { ItemMeta, MetaPatch } from '@orden/sync-core'
 import { type Change, changeOf, type Edit } from '@orden/scan/search/replace'
 import { amend, isString, relativeTo, samePath, stored } from '../../platform/src/api'
-import { type HoldsNotes, noteText, replaceInNotes } from './note-text'
+import { type HoldsNotes, noteText } from './note-text'
+import { beingWritten, carriedOut, owedIn } from './unasked'
 
 export const SETEXT_GONE = 'orden:setext-gone'
 export const SETEXT_KEY = 'setext'
@@ -39,10 +40,6 @@ const spacesDone = (how: Rewrite): string[] => rootsIn(stored(how.done))
 function markDone(how: Rewrite, root: string) {
   amend(how.done, (was) => [...rootsIn(was()), root])
 }
-function beingWritten(ws: HoldsNotes, path: string): boolean {
-  const open = ws.documentAt(path)
-  return open !== null && (open.dirty || open.revision > 0 || open.shared !== null)
-}
 async function readable(root: string, how: Rewrite): Promise<((path: string) => boolean) | null> {
   const { keptAway } = await import('../../away/src/api')
   if (!keptAway.under(root).length) return () => true
@@ -75,56 +72,53 @@ export async function rewriteOnce(
   how: Rewrite,
   waits = AFTER_THE_LAUNCH,
 ): Promise<number> {
-  if (spacesDone(how).some((one) => samePath(one, root))) return 0
+  const isDone = () => spacesDone(how).some((one) => samePath(one, root))
+  if (isDone() && !owedIn(how.key, root).length) return 0
   await new Promise((go) => setTimeout(go, waits))
   if (!samePath(ws.activeSpace?.root, root)) return 0
   if (signedIn()) {
     if (!ws.itemMeta.describes(root)) return 0
     await ws.itemMeta.fromEngine(root)
   }
-  if (rewrittenBefore(ws, root, how)) {
+  const done = isDone()
+  const owed = owedIn(how.key, root)
+  if (!done && rewrittenBefore(ws, root, how)) {
     markDone(how, root)
     return 0
   }
-  const reads = await readable(root, how)
+  const reads = done ? () => true : await readable(root, how)
   if (!reads) return 0
   const changes: Change[] = []
-  let first: string | null = null
-  for (const note of ws.notes) {
+  const unread: string[] = []
+  for (const path of done ? owed : ws.notes.map((note) => note.path)) {
     if (!samePath(ws.activeSpace?.root, root)) return 0
-    if (beingWritten(ws, note.path)) continue
-    if (!reads(note.path)) {
-      first ??= note.path
+    if (!reads(path) || (!done && beingWritten(ws, path))) continue
+    const before = await noteText(ws, path)
+    if (before === null) {
+      if (done && ws.notes.some((note) => samePath(note.path, path))) unread.push(path)
       continue
     }
-    const before = await noteText(ws, note.path)
-    if (before === null) continue
-    first ??= note.path
-    const edits = await how.edits(note.path, before)
-    if (edits.length) changes.push(changeOf(note.path, before, edits))
+    const edits = await how.edits(path, before)
+    if (edits.length) changes.push(changeOf(path, before, edits))
   }
-  if (rewrittenBefore(ws, root, how)) {
+  if (!done && rewrittenBefore(ws, root, how)) {
     markDone(how, root)
     return 0
   }
-  const untouched = changes.filter((change) => !beingWritten(ws, change.path))
-  const written = untouched.length ? await replaceInNotes(ws, untouched, { undoable: false, throughLocks: true }) : 0
-  const marked = untouched.length ? untouched.map((change) => change.path) : first ? [first] : []
-  if (marked.length) {
-    ws.itemMeta.setMany(
-      root,
-      Object.fromEntries(marked.map((path) => [relativeTo(root, path), { [how.key]: REWRITTEN }])),
-    )
-  }
-  markDone(how, root)
-  return written
+  return carriedOut(ws, root, how.key, changes, unread, () => {
+    if (done) return
+    mark(ws, root, how, changes.length ? changes : ws.notes.slice(0, 1))
+    markDone(how, root)
+  })
+}
+function mark(ws: MarksNotes, root: string, how: Rewrite, notes: readonly { path: string }[]) {
+  const marks = notes.map(({ path }): [string, MetaPatch] => [relativeTo(root, path), { [how.key]: REWRITTEN }])
+  if (marks.length) ws.itemMeta.setMany(root, Object.fromEntries(marks))
 }
 export const keepSetextMarked = (ws: HoldsNotes & MarksNotes, root: string): void => keepMarked(ws, root, SETEXT)
 export function keepMarked(ws: HoldsNotes & MarksNotes, root: string, how: Rewrite): void {
   if (!spacesDone(how).some((one) => samePath(one, root))) return
   if (!samePath(ws.activeSpace?.root, root) || !ws.itemMeta.describes(root)) return
   if (rewrittenBefore(ws, root, how)) return
-  const first = ws.notes[0]
-  if (!first) return
-  ws.itemMeta.setMany(root, { [relativeTo(root, first.path)]: { [how.key]: REWRITTEN } })
+  mark(ws, root, how, ws.notes.slice(0, 1))
 }

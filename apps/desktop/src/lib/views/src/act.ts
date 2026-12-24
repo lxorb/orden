@@ -3,21 +3,22 @@ import type { Row } from '@orden/bases'
 import { blockIds, freeBlockId } from '@orden/markdown/links'
 import { changed, type RowChange } from '../../rows/src/api'
 import { insideSpace } from '../../platform/src/api'
-import { replaceInNotes, workspace } from '../../workspace/src/api'
+import { replaceInNotes, workspace, writeUnasked } from '../../workspace/src/api'
 import { type Said, undoToast } from '../../undo-toast/src/api'
 import { duplicatedTask, withoutTask } from './task-block'
 
 type After = (now: string) => string | null
 export const notePath = (row: Row): string => insideSpace(row.root, row.path)
-async function rewrite(notes: Iterable<[path: string, after: After]>, said?: Said): Promise<boolean> {
-  const changes = [...notes].map(([path, after]) => ({
+const madeBy = (notes: Iterable<[path: string, after: After]>) =>
+  [...notes].map(([path, after]) => ({
     path,
     make: (now: string) => {
       const next = after(now)
       return next === now ? null : next
     },
   }))
-  if (!(await replaceInNotes(workspace, changes))) return false
+async function rewrite(notes: Iterable<[path: string, after: After]>, said?: Said): Promise<boolean> {
+  if (!(await replaceInNotes(workspace, madeBy(notes)))) return false
   const last = workspace.undone.last
   if (said && last) undoToast.tell(last, said, workspace.undone.stack)
   return true
@@ -33,10 +34,8 @@ export async function asOneUndo(steps: readonly (() => Promise<unknown>)[]): Pro
   if (made < 2) return
   for (; made > 1; made--) if (!(await gatherLast(workspace.undone))) return
 }
-export async function writeEach(
-  pairs: readonly { row: Row; change: RowChange }[],
-  changes?: (row: Row) => void,
-): Promise<boolean> {
+type Pairs = readonly { row: Row; change: RowChange }[]
+function eachNote(pairs: Pairs, changes?: (row: Row) => void): Map<string, After> {
   const notes = new Map<string, After>()
   for (const { row, change } of pairs) {
     const path = notePath(row)
@@ -49,8 +48,11 @@ export async function writeEach(
       return made
     })
   }
-  return rewrite(notes)
+  return notes
 }
+export const writeEach = (pairs: Pairs): Promise<boolean> => rewrite(eachNote(pairs))
+export const writeEachUnasked = (pairs: Pairs, changes: (row: Row) => void) =>
+  writeUnasked(workspace, madeBy(eachNote(pairs, changes)), { undoable: true })
 export const writeRow = (row: Row, change: RowChange): Promise<boolean> => writeEach([{ row, change }])
 async function rewriteTask(
   row: Row,

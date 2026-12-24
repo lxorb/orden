@@ -2,7 +2,7 @@ import type { Entry } from '@orden/contracts'
 import { type Base, readBase, writeBase } from '@orden/bases'
 import { links } from '../../link-index/src/api'
 import { relativeTo } from '../../platform/src/api'
-import { replaceInNotes, workspace } from '../../workspace/src/api'
+import { workspace, writeUnasked } from '../../workspace/src/api'
 import { drawnFences } from './drawn-fences'
 
 function movedId(id: string, from: string, to: string): string {
@@ -68,5 +68,5 @@ export async function orderMoved(tree: Entry, root: string, from: string, to: st
     path,
     make: (words: string) => (words.includes(was) ? movedWords(words, fenced, was, now) : null),
   }))
-  await replaceInNotes(workspace, changes, { undoable: false, anyFile: true })
+  await writeUnasked(workspace, changes, { anyFile: true })
 }

@@ -4,7 +4,7 @@ import { type Change, changeOf } from '@orden/scan/search/replace'
 import { links } from '../../link-index/src/api'
 import { afterQuiet, isPictureCopy, joinPath, log, samePath, withinSpace } from '../../platform/src/api'
 import { storeImage, uploadsPictures } from './assets'
-import { type HoldsNotes, noteText, replaceInNotes } from './note-text'
+import { type HoldsNotes, noteText, writeUnasked } from './note-text'
 import { findPicture, pictureFile } from './pictures-found'
 
 const ARRIVALS_SETTLE = 2_000
@@ -54,7 +54,7 @@ export async function mendPictures(ws: HoldsNotes, root: string, only?: readonly
     if (change) changes.push(change)
   }
   const fresh = changes.filter((change) => !beingWritten(ws, change.path))
-  return fresh.length ? replaceInNotes(ws, fresh, { undoable: false }) : 0
+  return (await writeUnasked(ws, fresh)).written
 }
 let hearing = false
 export function mendWhenArrived(ws: HoldsNotes): void {
