@@ -5,9 +5,8 @@ import { providePort } from '@orden/contracts'
 import { ONE, recentLog, rootIdentity, rootIdOf } from '../../platform/src/api'
 import type { RootDisk } from './root-disk'
 import { noteOf } from '../test/note-of'
-import { firstPass, freshDevice, mirrorsFrom, restarted, saidIn, type V1Space } from '../test/sim-device'
+import { firstPass, freshDevice, mirrorsFrom, restarted, rootKey, saidIn, type V1Space } from '../test/sim-device'
 import { watchFolders } from './api'
-import { rootKey } from './records'
 
 const LOCAL = 'local-1'
 
