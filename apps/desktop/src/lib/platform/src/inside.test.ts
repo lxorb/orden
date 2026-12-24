@@ -43,20 +43,14 @@ describe('a path a link may be joined to a space by', () => {
     }
     expect(insideOnly('Diary./secret.md')).toBe('Diary./secret.md')
   })
-  test.each([
-    'notes/\0.md',
-    'notes/two\nlines.md',
-    'notes/\x7f.md',
-    'nul.md',
-    'notes/COM¹.md',
-    'CONOUT$.md',
-    '   ',
-    './',
-  ])('is never what no file can be named, nor what Windows keeps for a device, nor nothing: %j', (said) => {
-    expect(insideOnly(said)).toBeNull()
-  })
-  test('but may begin like a device', () => {
-    expect([insideOnly('console.md'), insideOnly('notes/COM10.md')]).toEqual(['console.md', 'notes/COM10.md'])
+  test.each(['notes/\0.md', 'notes/two\nlines.md', 'notes/\x7f.md', '   ', './'])(
+    'is never what no file can be named, nor nothing: %j',
+    (said) => {
+      expect(insideOnly(said)).toBeNull()
+    },
+  )
+  test('but may be a name Windows keeps for a device, since a space holds one', () => {
+    for (const said of ['NUL', 'nul.md', 'notes/COM¹.md', 'CONOUT$.md']) expect(insideOnly(said)).toBe(said)
   })
 })
 test.each<[unknown, ...Parameters<typeof namesByShortName>]>([

@@ -16,7 +16,7 @@ const onDisk = new Set<string>()
 const kept = new Map<string, Uint8Array>()
 const listed = new Map<string, string[]>()
 const timed: Record<string, unknown>[] = []
-const disk = { folds: false }
+const disk = { folds: false, native: false }
 const asDisk = (path: string) =>
   disk.folds ? path.normalize('NFC').toLowerCase().replaceAll('\u03c2', '\u03c3') : path
 const held = (path: string) => [...said.keys(), ...onDisk].find((one) => asDisk(one) === asDisk(path)) ?? null
@@ -64,7 +64,9 @@ vi.mock('../../platform/src/tauri', () => ({
     return Promise.resolve()
   },
   joinPath: (dir: string, relative: string) => `${dir}/${relative}`,
-  isNative: false,
+  get isNative() {
+    return disk.native
+  },
   platform: () => 'linux',
 }))
 const came: string[] = []
@@ -102,6 +104,7 @@ const { applyImport, restamped } = await import('./apply')
 const { sha256 } = await import('../../platform/src/bytes')
 beforeEach(() => {
   disk.folds = false
+  disk.native = false
   wrote.length = 0
   heard.length = 0
   recorded.length = 0
@@ -931,13 +934,15 @@ describe('a path no space would take', () => {
     await expect(applyImport(plan, target)).rejects.toThrow(/outside the space/)
     expect(wrote).toEqual([])
   })
-  test('while a name no disk holds is written with one it does, and its links follow', async () => {
-    const landed = await applyImport(
-      planOf([note('Q: Home.md', 'See [[aux/con]].\n'), note('aux/con.md', 'x')]),
-      target,
-    )
-    expect(pathsOf(landed)).toEqual(['/Work/Q: Home.md', '/Work/_aux/_con.md'])
-    expect(landed[0]?.file).toMatchObject({ text: 'See [[_aux/_con]].\n' })
+  test.each([
+    ['a folder on the disk, which holds no such name, with one it does, and its links follow', '/Work', '_aux/_con'],
+    ['a space Orden keeps as it is', '/spaces/.orden/Work/Work', 'aux/con'],
+  ])('while a name Windows keeps for a device is written to %s', async (_, root, name) => {
+    disk.native = true
+    const plan = planOf([note('Q: Home.md', 'See [[aux/con]].\n'), note('aux/con.md', 'x')])
+    const landed = await applyImport(plan, { root, folder: '' })
+    expect(pathsOf(landed)).toEqual([`${root}/Q: Home.md`, `${root}/${name}.md`])
+    expect(landed[0]?.file).toMatchObject({ text: `See [[${name}]].\n` })
   })
   test('while an import of ordinary names writes every one of them', async () => {
     const landed = await applyImport(planOf([note('Plan.md', '# Plan'), file('assets/x.png')]), {

@@ -185,12 +185,38 @@
     }
   },
   {
-    "name": "a name Windows keeps for a device is refused, unless another device made it",
+    "name": "a name Windows keeps for a device is one a space can hold",
+    "only": "store",
+    "given": { "a.md": "one", "Trip/": null },
+    "steps": [
+      ["write_note", { "path": "nul.md", "content": "mine" }],
+      ["write_note", { "path": "lpt1.md", "content": "new", "fresh": "lpt1.md" }, "lpt1.md"],
+      ["copy_path", { "from": "a.md", "to": "aux.md" }],
+      ["rename_note", { "from": "a.md", "to": "con.md" }],
+      ["create_folder", { "path": "prn/In" }],
+      ["fresh_folder", { "path": "com1" }, "com1"]
+    ],
+    "after": {
+      "nul.md": "mine",
+      "lpt1.md": "new",
+      "aux.md": "one",
+      "con.md": "one",
+      "prn/In/": null,
+      "com1/": null,
+      "Trip/": null
+    }
+  },
+  {
+    "name": "a name Windows keeps for a device is refused on a disk, unless another device made it",
+    "only": "disk",
     "given": { "a.md": "one", "Trip/": null },
     "steps": [
       ["write_note", { "path": "nul.md", "content": "mine" }, { "refused": true }],
       ["rename_note", { "from": "a.md", "to": "con.md" }, { "refused": true }],
       ["copy_path", { "from": "a.md", "to": "aux.md" }, { "refused": true }],
+      ["write_note", { "path": "aux/a.md", "content": "mine" }, { "refused": true }],
+      ["rename_note", { "from": "a.md", "to": "aux/a.md" }, { "refused": true }],
+      ["copy_path", { "from": "a.md", "to": "aux/a.md" }, { "refused": true }],
       ["create_folder", { "path": "prn/In" }, { "refused": true }],
       ["fresh_folder", { "path": "com1" }, { "refused": true }]
     ],

@@ -382,14 +382,14 @@ describe('a pasted picture', () => {
   test('goes in the folder asked for, inside the space, and is named relative to the note', async () => {
     expect(await save('a/b.png', { folder: undefined })).toBe('assets/a-b.png')
     expect(await save('pic.png', { folder: '../assets' })).toBe('../assets/pic.png')
-    expect(await save('CON.png')).toBe('_CON.png')
+    expect(await save('CON.png')).toBe('CON.png')
     for (const folder of ['../../elsewhere', '../../Other/assets'])
       await expect(save('x.png', { folder })).rejects.toThrow()
     expect(
       Object.keys(await held())
         .filter((path) => !path.endsWith('.keep'))
         .sort(),
-    ).toEqual(['/Notes/Work/_CON.png', '/Notes/Work/assets/a-b.png', '/Notes/assets/pic.png'])
+    ).toEqual(['/Notes/Work/CON.png', '/Notes/Work/assets/a-b.png', '/Notes/assets/pic.png'])
   })
   test('steps past another of its name, a notebook’s paper and leftover highlights, and is the one copy when dropped twice', async () => {
     await write('/Notes/Work/Report.pages', '{}')

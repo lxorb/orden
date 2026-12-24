@@ -227,8 +227,8 @@ pub(crate) fn note_asked(
     arrived: bool,
     was: Option<&Was>,
 ) -> Result<Wrote, String> {
-    if !arrived && !target.exists() && below(spaces, target).is_some() {
-        named_for_every_machine(target)?;
+    if !arrived && below(spaces, target).is_some() {
+        new_names_judged(target)?;
     }
     match was {
         Some(was) => written_if(spaces, target, shown, content, was, held),
@@ -506,8 +506,11 @@ pub(crate) fn renamed_as(
     arrived: bool,
 ) -> Result<(), String> {
     let respelling = respelled(source, target, same_entry);
-    if !arrived && source.file_name() != target.file_name() {
-        named_for_every_machine(target)?;
+    if !arrived {
+        if source.file_name() != target.file_name() {
+            named_for_every_machine(target)?;
+        }
+        target.parent().map_or(Ok(()), new_names_judged)?;
     }
     let holding = hold && is_pdf(target) && source.parent() == target.parent();
     if let Some(there) = paper_in_the_way(source, target, same_entry).filter(|_| !holding) {
@@ -548,6 +551,7 @@ pub async fn copy_path(app: AppHandle, from: String, to: String) -> Result<(), S
 }
 pub(crate) fn copied(source: &Path, target: &Path) -> Result<(), String> {
     named_for_every_machine(target)?;
+    target.parent().map_or(Ok(()), new_names_judged)?;
     into_itself(source, target)?;
     if let Some(there) = paper_in_the_way(source, target, same_entry) {
         return Err(format!("{} is already there", there.display()));
@@ -588,10 +592,11 @@ pub fn fresh_folder_at(wanted: &Path) -> Result<PathBuf, String> {
     orden_base::paths::claimed(wanted, None, |_| false)
 }
 pub(crate) fn folder_made(target: &Path) -> Result<(), String> {
-    for folder in target.ancestors().take_while(|folder| !folder.exists()) {
-        named_for_every_machine(folder)?;
-    }
+    new_names_judged(target)?;
     made(target)
+}
+fn new_names_judged(target: &Path) -> Result<(), String> {
+    target.ancestors().take_while(|one| !one.exists()).try_for_each(named_for_every_machine)
 }
 #[tauri::command]
 pub async fn delete_folder(app: AppHandle, path: String) -> Result<(), String> {

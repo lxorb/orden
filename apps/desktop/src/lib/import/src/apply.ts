@@ -2,6 +2,7 @@ import { freePath } from '@orden/markdown/paths'
 import type { Entry } from '@orden/contracts'
 import { bodyFor } from '@orden/markdown/note-name'
 import {
+  filesOnDisk,
   insideOnly,
   invoke,
   isMarkdownPath,
@@ -147,7 +148,7 @@ async function placedOnDisk(plan: Files, target: ImportTarget): Promise<Placed> 
   }
   let mine: ReadonlySet<string> | null = null
   for (;;) {
-    const files = judged(restamped(plan, taken, target.folder, mine)).map(untitled)
+    const files = judged(restamped(plan, taken, target.folder, mine, filesOnDisk(target.root))).map(untitled)
     const coming = new Set(files.map((file) => nameKey(file.path)))
     const standing = new Map<Planned, string>()
     const strangers: string[] = []
@@ -212,6 +213,7 @@ export function restamped(
   taken: ReadonlySet<string>,
   folder: string,
   mine: ReadonlySet<string> | null = new Set(),
+  disk = false,
 ): Planned[] {
   const under = folder.replace(/^\/+|\/+$/g, '')
   const ours = (path: string) => mine === null || mine.has(nameKey(path))
@@ -219,7 +221,8 @@ export function restamped(
   const held = new Set(there)
   const moved = new Map<string, string>()
   const placed = new Map<Planned, string>()
-  const inside = (path: string) => [under, path.split('/').map(nameable).join('/')].filter(Boolean).join('/')
+  const named = (path: string) => path.split('/').map((step) => nameable(step, disk))
+  const inside = (path: string) => [under, named(path).join('/')].filter(Boolean).join('/')
   const clashes = (candidate: string) => {
     const other = pairOf(candidate)
     return held.has(nameKey(candidate)) || (other !== null && there.has(nameKey(other)))

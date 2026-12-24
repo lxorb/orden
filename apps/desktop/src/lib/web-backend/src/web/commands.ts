@@ -5,7 +5,6 @@ import {
   isPages,
   isPdf,
   isRecord,
-  isReserved,
   isString,
   join,
   normalise,
@@ -54,11 +53,6 @@ export const TOO_LARGE = 'that note is too large'
 const sizeOf = (words: string) => new TextEncoder().encode(words).byteLength
 const tooLarge = (words: string) => words.length * 3 > MOST_NOTE_BYTES && sizeOf(words) > MOST_NOTE_BYTES
 const isNote = (held: Held): held is { content: string } => 'content' in held && !tooLarge(held.content)
-export function named(path: string) {
-  const name = basename(normalise(path))
-  if (!isReserved(name)) return
-  throw new Error(`${name} is a name Windows keeps for a device, so a note or folder cannot be called it`)
-}
 const sidecarOf = (path: string) => `${normalise(path)}${PDF_SIDECAR}`
 export function besideOf(path: string, alone = false): string[] {
   const paper = paperOf('')
@@ -155,7 +149,6 @@ async function paperFree(source: string, target: string, hold = false) {
 async function copyPath(from: string, to: string) {
   const source = normalise(from)
   const target = inASpace(to)
-  named(target)
   if (await held(target)) throw new Error(TAKEN)
   await paperFree(source, target)
   if (!(await keptAway.bringBackUnder(source))) throw new Error(NOT_HERE)
@@ -351,7 +344,6 @@ async function madeFresh(
   taken: unknown,
   make: (at: string) => Promise<boolean>,
 ): Promise<string | null> {
-  named(fresh)
   const asked = normalise(fresh)
   const folder = parent(asked)
   const rest = normalise(path).slice(asked.length)
@@ -391,7 +383,6 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
       return madeFresh(path, fresh, taken, (at) => madeAt(at, { content }))
     }
     if (arrived !== true && raw !== true && keptAway.at(path)) await bringBack(path)
-    if (arrived !== true && !(await held(path))) named(path)
     if (asked) return writtenOver(path, asked, { next: { content }, aside: true, arrived: arrived === true, raw })
     const row = await rowAt(path, true)
     if (row && !isNote(row)) await trashItem(path, 'note', true, arrived === true)
@@ -425,13 +416,10 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     const gone = await rowsAt(path).drop(normalise(path), besideOf(path), seen)
     return seen && !gone ? 'changed' : null
   },
-  async rename_note({ from, to, hold, alone, arrived, raw }) {
-    if (arrived !== true && basename(normalise(from)) !== basename(normalise(to))) named(to)
-    await renameNote(inASpace(from), inASpace(to), hold === true, alone === true, raw === true)
-  },
+  rename_note: async ({ from, to, hold, alone, raw }) =>
+    renameNote(inASpace(from), inASpace(to), hold === true, alone === true, raw === true),
   copy_path: ({ from, to }) => copyPath(from, to),
-  async create_folder({ path, arrived }) {
-    for (let at = normalise(path); arrived !== true && at !== '/' && !(await held(at)); at = parent(at)) named(at)
+  async create_folder({ path }) {
     await rowsAt(path).mkdir(normalise(path))
   },
   async fresh_folder({ path }) {
@@ -504,8 +492,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   },
   async save_asset(args) {
     const bytes = args.bytes instanceof Uint8Array ? args.bytes : Uint8Array.from(args.bytes as number[])
-    const given = (args.name || `pasted-${now()}.png`).replace(/[/\\]/g, '-')
-    const name = isReserved(given) ? `_${given}` : given
+    const name = (args.name || `pasted-${now()}.png`).replace(/[/\\]/g, '-')
     const relative = (args.folder ?? 'assets').replace(/^\/+|\/+$/g, '')
     const folder = join(parent(args.notePath), relative)
     const space = spaceOf(args.notePath)

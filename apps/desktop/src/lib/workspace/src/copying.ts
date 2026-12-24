@@ -1,13 +1,13 @@
 import type { PickedFile, Entry } from '@orden/contracts'
 import { isHousekeeping } from '@orden/markdown/housekeeping'
 import { foldName, isPdfTarget } from '@orden/markdown/links'
-import { isReserved } from '@orden/markdown/note-name'
 import { copiesInto, namedNote } from '../../tree/src/api'
 import { links } from '../../link-index/src/api'
 import {
   asked,
   copyName,
   entryOnDisk,
+  filesOnDisk,
   folderOf,
   isMarkdownPath,
   nameOf,
@@ -16,6 +16,7 @@ import {
   log,
   look,
   parent,
+  refusedOnDisk,
   samePath,
   SHARED_TO_READ,
 } from '../../platform/src/api'
@@ -141,11 +142,8 @@ export async function bringIn(
   files: readonly PickedFile[],
   into: string,
 ): Promise<{ landed: string[]; wrote: PickedFile[]; failed: unknown }> {
-  const kept = files.flatMap(partsOf).find(isReserved)
-  if (kept !== undefined) {
-    const failed = new Error(`${kept} is a name Windows keeps for a device, so a note or folder cannot be called it`)
-    return { landed: [], wrote: [], failed }
-  }
+  const refused = filesOnDisk(ws.rootHolding(into) ?? into) ? refusedOnDisk(files.flatMap(partsOf)) : null
+  if (refused) return { landed: [], wrote: [], failed: refused }
   const made: Copied[] = []
   const folders = new Map<string, Copied>()
   const wrote: PickedFile[] = []

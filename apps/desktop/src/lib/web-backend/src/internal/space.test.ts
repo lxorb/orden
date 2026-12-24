@@ -288,6 +288,16 @@ test('a note moved onto the disk never writes over a file that lands at its name
   expect(crate.inside(DISK)).toEqual({ 'Plan.md': 'theirs' })
   expect(await folder.at('Plan.md')).not.toBeNull()
 })
+test.each(['rename_note', 'copy_path'])('a device name held by a kept space reaches no disk by %s', async (command) => {
+  const { folder } = await mounted(PLANS)
+  for (const path of ['nul.md', 'Trip/a.md', 'Trip/CON.md'])
+    await webInvoke('write_note', { path: `${WEB}/${path}`, content: 'mine' })
+  const was = await insideOf(folder)
+  for (const one of ['nul.md', 'Trip'])
+    await expect(internalInvoke(command, { from: `${PLANS}/${one}`, to: `${DISK}/${one}` })).rejects.toThrow('a device')
+  expect(crate.inside(DISK)).toEqual({})
+  expect(await insideOf(folder)).toEqual(was)
+})
 test('a note written to while it is moved out of a kept space, or into one, stays with its new words, the copy with the old', async () => {
   const { folder } = await mounted(PLANS)
   await webInvoke('write_note', { path: `${WEB}/Plan.md`, content: 'old' })

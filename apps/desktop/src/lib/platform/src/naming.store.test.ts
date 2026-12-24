@@ -662,12 +662,21 @@ describe('files dropped from outside', () => {
     await workspace.undoFileAction()
     expect(words()).toEqual(['theirs', 'there'])
   })
-  test('a bring with a name Windows keeps for a device anywhere in it brings nothing, and names that name', async () => {
+  test('a bring with a name Windows keeps for a device anywhere in it brings nothing to a folder on the disk, and names that name', async () => {
     const given = [dropped('Trip/a.md', 'a'), dropped('Trip/aux.c', 'c'), dropped('Trip/z.md', 'z')]
     expect(await workspace.bringIn(given, '/space/Work', true, true)).toEqual([])
     expect([...files.keys()].filter((path) => path.startsWith('/space/Work/Trip'))).toEqual([])
     expect(gateNote.said).toContain('aux.c')
     gateNote.dismiss()
+  })
+  test('and comes whole into a space Orden keeps, which holds a file by its name', async () => {
+    const root = '/spaces/.orden/Notes/Notes'
+    folders.add(`${root}/Work`)
+    workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root }])
+    await workspace.loadTree()
+    const given = [dropped('Trip/a.md', 'a'), dropped('Trip/aux.c', 'c')]
+    expect(await workspace.bringIn(given, `${root}/Work`, true, true)).toEqual(given)
+    expect(files.get(`${root}/Work/Trip/aux.c`)).toBe('c')
   })
   test('name what landed before a file that would not read, and say why the rest did not', async () => {
     const broken = { name: 'Big.md', arrayBuffer: () => Promise.reject(new Error('This file is too large')) }

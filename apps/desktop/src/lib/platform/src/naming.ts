@@ -1,5 +1,5 @@
 import { foldName } from '@orden/markdown/links'
-import { endingOf, MOST_NAME } from '@orden/markdown/note-name'
+import { endingOf, isReserved, MOST_NAME } from '@orden/markdown/note-name'
 
 export type NameFault = 'empty' | 'separator' | 'control' | 'dots' | 'long' | 'taken'
 const SEPARATOR = /[\\/]/
@@ -20,6 +20,11 @@ export function nameFault({ typed, extension, taken }: Naming): NameFault | null
   const written = foldName(nameToWrite(name, extension))
   const paired = written.replace(/\.pages(\.pdf)?$/i, (_, pdf) => (pdf ? '.pages' : '.pages.pdf'))
   return taken.some((one) => [written, paired].includes(foldName(one))) ? 'taken' : null
+}
+export function refusedOnDisk(names: readonly string[]): Error | null {
+  const device = names.find(isReserved)
+  if (device === undefined) return null
+  return new Error(`${device} is a name Windows keeps for a device, so a note or folder cannot be called it`)
 }
 export function nameToWrite(typed: string, extension: string): string {
   const name = typed.trim()
