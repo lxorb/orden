@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } fro
 import type { Draft, EngineEvent, Part, Thread, Turn } from '../../../ai-providers/src/api'
 
 const { memoryStorage } = await import('../../../../../test/disk')
+const { fakeLocks } = await import('../../../../../test/fake-locks')
 const { waitFor } = vi
 vi.stubGlobal('localStorage', memoryStorage())
 interface Line {
@@ -2691,40 +2692,79 @@ describe('a chat not written yet', () => {
     await settled()
     expect(chat.queue.map((one) => one.text)).toEqual(['What do herons eat?', 'And egrets?'])
   })
+  const steerable = () => {
+    const answer = { end: (_error?: Error): void => undefined }
+    let put: (turn: Turn) => void = () => undefined
+    engine.send.mockImplementationOnce((thread: Thread, draft: Draft, on: (event: EngineEvent) => void) => {
+      put = (turn) => {
+        thread.turns.push(turn)
+        on({ type: 'turn', turn })
+      }
+      put({ id: crypto.randomUUID(), role: 'you', at: 1, parts: [], draft })
+      put({ id: crypto.randomUUID(), role: 'model', at: 1, parts: [] })
+      return new Promise<void>((resolve, reject) => {
+        answer.end = (error) => (error ? reject(error) : resolve())
+      })
+    })
+    engine.steer = vi.fn((_thread: Thread, text: string) => {
+      put({ id: crypto.randomUUID(), role: 'you', at: 1, parts: [], steered: true, draft: { text, attachments: [] } })
+      return Promise.resolve(true)
+    })
+    return answer
+  }
+  const steered = async (chat: Awaited<ReturnType<typeof asked>>) => {
+    await waitFor(() => expect(engine.send).toHaveBeenCalled())
+    chat.text = 'and egrets?'
+    chat.steer()
+    await waitFor(() => expect(chat.steering[chat.thread!.id]).toEqual([]))
+  }
+  const waits = (chat: Awaited<ReturnType<typeof asked>>) => chat.queue.map((one) => one.text)
   test('refused by the disk, gives back the words steered into it once another window wrote a newer text', async () => {
     const chat = await asked()
     const thread = chat.thread!
     const older = kept.get('work')?.get(thread.id)
     refusing.write = true
-    let hear: (event: EngineEvent) => void = () => undefined
-    let end: () => void = () => undefined
-    engine.send.mockImplementationOnce((thread: Thread, draft: Draft, on: (event: EngineEvent) => void) => {
-      answerTurns(thread, draft)
-      hear = on
-      return new Promise<void>((resolve) => {
-        end = () => {
-          on({ type: 'done', stop: 'end' })
-          resolve()
-        }
-      })
-    })
-    engine.steer = vi.fn((_thread: Thread, text: string) => {
-      const turn = { id: 's1', role: 'you' as const, at: 1, parts: [], steered: true, draft: { text, attachments: [] } }
-      hear({ type: 'turn', turn })
-      return Promise.resolve(true)
-    })
+    const answer = steerable()
     chat.send('What do herons eat?')
-    await waitFor(() => expect(engine.send).toHaveBeenCalled())
-    chat.text = 'and egrets?'
-    chat.steer()
-    await waitFor(() => expect(chat.steering[thread.id]).toEqual([]))
-    end()
+    await steered(chat)
+    answer.end()
     await waitFor(() => expect(chat.busy).toBe(false))
     const newer = JSON.parse(older?.body ?? '') as Thread
     newer.turns.push({ id: 'b1', role: 'you', at: 9, parts: [], draft: { text: 'from B', attachments: [] } })
     kept.get('work')?.set(thread.id, { head: older?.head, body: JSON.stringify(newer) })
     fromWindowB('thread-written', { id: thread.id })
-    await waitFor(() => expect(chat.queue.map((one) => one.text)).toEqual(['What do herons eat?', 'and egrets?']))
+    await waitFor(() => expect(waits(chat)).toEqual(['What do herons eat?', 'and egrets?']))
+  })
+  test('gives back the words steered into it when another window takes the answer over', async () => {
+    const had = Object.getOwnPropertyDescriptor(navigator, 'locks')
+    const locks = fakeLocks()
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: locks })
+    onTestFinished(() => {
+      if (had) Object.defineProperty(navigator, 'locks', had)
+      else Reflect.deleteProperty(navigator, 'locks')
+    })
+    const chat = await asked()
+    const answer = steerable()
+    chat.send('What do herons eat?')
+    await waitFor(() => expect(onDisk(chat.thread!.id)?.turns).toHaveLength(3))
+    await waitFor(() => expect(chat.waiting()).toEqual([]))
+    await steered(chat)
+    void locks.request(`orden-ai-answer:${chat.thread!.id}`, { steal: true }, () => new Promise(() => undefined))
+    await waitFor(() => expect(chat.answeredElsewhere).toBe(true))
+    answer.end()
+    await waitFor(() => expect(waits(chat)).toEqual(['and egrets?']))
+  })
+  test('sends next the words steered into an answer asked again that failed before it said anything', async () => {
+    const chat = await asked(['work'], 'p', [
+      { id: 'm1', role: 'model', at: 2, parts: [{ kind: 'text', text: 'Herons fish.' }] },
+    ])
+    const answer = steerable()
+    chat.retry()
+    await steered(chat)
+    answer.end(new Error('down'))
+    await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(2))
+    expect(engine.send.mock.calls[1]?.[1]).toMatchObject({ text: 'and egrets?' })
+    expect(says(chat.thread)).toContain('Herons fish.')
   })
   test('whose delete was refused keeps the answer that ended meanwhile', async () => {
     const chat = await asked()
