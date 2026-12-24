@@ -67,7 +67,7 @@ async function over<T>(send: Call, command: string, args: Sent & { path: string 
 }
 const seenOf = (read: Read): Was | undefined =>
   read.kind === 'unread' && read.token === undefined ? undefined : wasOf(read)
-async function noteOver(send: Call, path: string, content: string, was?: Was, how: Sent = {}): Promise<unknown> {
+async function noteOver(send: Call, path: string, content: string, was: Was | undefined, how: Sent = {}) {
   const filed = asFiled(path, content)
   const landed = await over<unknown>(send, 'write_note', { path, content: filed, ...how }, was)
   if (landed !== null || how.taken === undefined) unawaited(copiesBeside(path, filed, send))

@@ -975,13 +975,13 @@ fn into_file(
         crate::pours::ended(&log);
         return Ok(Put::InPlace);
     };
-    let back = file.rewind().and_then(|()| poured(&mut file, old, true));
-    drop(file);
-    let saved = match replace_if(target, bytes, still) {
+    let torn = file.rewind().and_then(|()| poured(&mut file, old, true)).is_err();
+    let ours = move || still() && (torn || holds(&mut file, old));
+    let saved = match replace_if(target, bytes, ours) {
         Ok(Put::Changed) => Err(cannot("save", target, &error)),
         saved => saved,
     };
-    if back.is_err() && saved.is_err() {
+    if torn && saved.is_err() {
         crate::pours::waits(log, target);
     } else {
         crate::pours::ended(&log);
@@ -2100,6 +2100,14 @@ mod tests {
         assert_eq!(std::fs::read(&moved).expect("the renamed note"), old);
         assert!(!target.exists() && !crate::pours::log_at(&target).exists());
         crate::carry::replace(&moved, &target).expect("the name back");
+        let looks = std::cell::Cell::new(0);
+        let theirs = || {
+            looks.set(looks.get() + 1);
+            looks.get() == 1 || crate::paths::put(&target, "theirs").is_ok()
+        };
+        assert!(super::into_file(&target, open(), old, b"second", pour, theirs).is_err());
+        assert_eq!(std::fs::read(&target).expect("the note"), b"theirs");
+        crate::paths::put(&target, old).expect("the old text again");
         let landed = super::into_file(&target, open(), old, b"second", pour, named);
         assert_eq!(landed, Ok(super::Put::Replaced));
         assert_eq!(std::fs::read_to_string(&target).expect("the note"), "second");
