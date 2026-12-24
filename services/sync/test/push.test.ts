@@ -6,6 +6,7 @@ import { call, signIn, testEnv, type TestEnv } from './harness'
 let env: TestEnv
 let token: string
 const ZONE = 'Europe/Zurich'
+const MINUTE = 60_000
 const AT = Date.UTC(2099, 0, 5, 8, 7)
 const MESSAGE = { kind: 'chat', id: 'm1', title: 'Ada', body: 'Lunch?', fields: { chat: 'c1' } } as const
 beforeEach(async () => {
@@ -84,6 +85,25 @@ describe('a push', () => {
       id: 'm1',
       aps: { alert: { title: 'Ada', body: 'Lunch?' }, sound: 'default', category: 'orden.chat' },
     })
+  })
+  test('shows Apple a new token at most every 20 minutes, and none older than an hour', async () => {
+    const phone = await apple()
+    const seen = new Map<string, number>()
+    for (let at = AT; at < AT + 180 * MINUTE; at += MINUTE) {
+      const took = recorded(() => new Response(''))
+      await Promise.all([1, 2, 3].map(() => sendPush(env, phone, MESSAGE, at, took.send)))
+      for (const { bearer } of took.asked) {
+        if (!seen.has(bearer)) seen.set(bearer, at)
+        const { iat } = JSON.parse(atob(bearer.split('.')[1] ?? '')) as { iat: number }
+        expect(at - iat * 1000).toBeGreaterThanOrEqual(0)
+        expect(at - iat * 1000).toBeLessThan(60 * MINUTE)
+      }
+    }
+    const changes = [...seen.values()].slice(1)
+    expect(changes.length).toBeGreaterThan(1)
+    for (const [at, one] of changes.slice(1).entries()) {
+      expect(one - (changes[at] ?? 0)).toBeGreaterThan(20 * MINUTE)
+    }
   })
   test('of a service with no keys is left alone, and its target kept', async () => {
     const none = recorded(() => new Response(''))
