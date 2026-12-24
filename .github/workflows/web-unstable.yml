@@ -162,7 +162,7 @@ jobs:
         if: steps.keep.outputs.same != 'true' || inputs.server != ''
         working-directory: ${{ runner.temp }}/server
         run: |
-          pnpm --filter ./services/sync run deploy \
+          bash "$GITHUB_WORKSPACE/scripts/deploy-worker.sh" pnpm --filter ./services/sync run deploy \
             --containers-rollout none \
             --tag "unstable-${GITHUB_SHA::12}" \
             --message "main $MAIN server $SERVER"
