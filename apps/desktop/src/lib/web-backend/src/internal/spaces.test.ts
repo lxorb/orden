@@ -423,7 +423,7 @@ describe('a folder moved in as a kept space', () => {
       '.obsidian/app.json': '{}',
       '.obsidian/workspace.json': '{}',
     }
-    const theirs = { '.obsidian/plugins.json': 'theirs' }
+    const theirs = { '.obsidian/plugins.json': 'theirs', '.env': 'theirs' }
     disk.fill('/spaces/Notes', { ...same, ...theirs, ...NOTES, 'Gone.md': 'gone', Trip: 'a file', 'case.md': 'case' })
     const before = disk.inside('/spaces/Notes')
     const { ws, said } = workspace('Notes')
