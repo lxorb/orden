@@ -35,11 +35,12 @@ export class Countdown {
   }
   from(seconds: number) {
     this.stop()
-    this.left = seconds
-    this.ticking = every(() => {
-      this.left -= 1
-      if (this.left <= 0) this.stop()
-    }, 1000)
+    this.left = Math.max(0, seconds)
+    if (this.left > 0)
+      this.ticking = every(() => {
+        this.left -= 1
+        if (this.left <= 0) this.stop()
+      }, 1000)
   }
   stop() {
     this.ticking?.()
