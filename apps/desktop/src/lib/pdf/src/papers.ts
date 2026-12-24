@@ -18,6 +18,7 @@ const WINDOW = 180
 const BEFORE = 60
 let shown: { root: string; done: Promise<void> } | null = null
 let turn: Promise<void> = Promise.resolve()
+let followed = 0
 const inTurn = (work: () => Promise<void>): Promise<void> => (turn = turn.then(work, work))
 const under = (at: string): Paper[] => [...papers.values()].filter((one) => within(at, one.path) !== null)
 const charactersIn = (some: Iterable<Paper>): number => {
@@ -38,15 +39,17 @@ function hold(paper: Paper, words: PaperText): void {
     one.words = null
   }
 }
-export const paperFromStore = (path: string): Promise<void> =>
-  inTurn(async () => {
+export function paperFromStore(path: string): Promise<void> {
+  const before = followed
+  return inTurn(async () => {
     const words = papers.get(path)?.words ? null : await paperText(forReader(path))
     const known = papers.get(path)
-    if (!words || (known && known.modified !== words.modified)) return
+    if (!words || (known ? known.modified !== words.modified : before !== followed)) return
     const paper = known ?? { path, modified: words.modified, read: true, words }
     papers.set(path, paper)
     hold(paper, words)
   })
+}
 export function papersFor(root: string): Promise<void> {
   if (shown?.root !== root) shown = { root, done: fromStore(root) }
   return shown.done
@@ -93,20 +96,17 @@ export function paperMoved(from: string, to: string): void {
   for (const [index, at] of withPaper(from).entries()) follow(at, (path) => movedTo(path, at, into[index] ?? to))
 }
 function follow(at: string, whither: (path: string) => string | null): void {
-  const inMemory = () => {
-    for (const paper of under(at)) {
-      const to = whither(paper.path)
-      papers.delete(paper.path)
-      if (to === null) continue
-      paper.path = to
-      papers.set(to, paper)
-    }
-    told()
+  followed += 1
+  for (const paper of under(at)) {
+    const to = whither(paper.path)
+    papers.delete(paper.path)
+    if (to === null) continue
+    paper.path = to
+    papers.set(to, paper)
   }
-  inMemory()
+  told()
   unawaited(
     inTurn(async () => {
-      inMemory()
       for (const { path } of await paperFiles()) {
         if (within(at, path) === null) continue
         const to = whither(path)
