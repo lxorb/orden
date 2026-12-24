@@ -197,23 +197,29 @@
   $effect(() => {
     if (!shut && side === 'left') untrack(() => edgePeek.hide())
   })
-  let moving = $state(false)
+  let slide = $state.raw<object | null>(null)
+  const moving = $derived(slide !== null)
   let wasShut = untrack(() => shut)
   $effect.pre(() => {
     if (shut === wasShut) return
     wasShut = shut
-    moving = !viewport.touch && dur(1) > 0
-    if (moving && !viewport.drawer) untrack(() => holdPanes(workspace.panes, side, column, shut))
+    slide = !viewport.touch && dur(1) > 0 ? {} : null
+    if (slide && !viewport.drawer) untrack(() => holdPanes(workspace.panes, side, column, shut))
+  })
+  $effect(() => {
+    const mine = slide
+    if (mine === null) {
+      untrack(() => letPanes(workspace.panes, side))
+      return
+    }
+    void Promise.allSettled(column?.getAnimations().map((one) => one.finished) ?? []).then(() => {
+      if (slide === mine) slide = null
+    })
   })
   $effect(() => () => letPanes(workspace.panes, side))
   const covering = $derived(
     side === 'right' && !viewport.drawer && (moving || (workspace.panes.steady !== null && !shut)),
   )
-  function slid(event: TransitionEvent) {
-    if (event.target !== event.currentTarget || event.propertyName !== 'width') return
-    moving = false
-    if (event.type === 'transitionend') letPanes(workspace.panes, side)
-  }
   interface Tab {
     id: Shown
     label: string
@@ -414,8 +420,6 @@
   class:peek
   class:moving
   class:resizing={size.dragging}
-  ontransitionend={slid}
-  ontransitioncancel={slid}
   inert={shut && !peek && !viewport.drawer}
   data-covers={covering ? '' : undefined}
   style:--panel-width={size.pixels !== null && !viewport.touch ? `${size.pixels}px` : undefined}

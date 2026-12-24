@@ -14,9 +14,7 @@ function spare(panel: HTMLElement): number {
   const width = room?.getBoundingClientRect().width ?? 0
   return Math.max(0, width - NOTE_FLOOR)
 }
-const SETTLES = 1000
 const sliding: Record<PanelSide, boolean> = { left: false, right: false }
-let loose: ReturnType<typeof setTimeout> | undefined
 interface Steady {
   steady: number | null
 }
@@ -37,18 +35,11 @@ export function holdPanes(panes: Steady, side: PanelSide, column: HTMLElement | 
   if (!now || !column) return
   sliding[side] = true
   keep(panes, now.wide + (shutting ? column.getBoundingClientRect().width + padOf(now.style, side) : 0))
-  clearTimeout(loose)
-  loose = setTimeout(() => {
-    sliding.left = sliding.right = false
-    panes.steady = null
-  }, SETTLES)
 }
 export function letPanes(panes: Steady, side: PanelSide) {
   if (!sliding[side]) return
   sliding[side] = false
-  if (sliding.left || sliding.right) return
-  clearTimeout(loose)
-  panes.steady = null
+  if (!sliding.left && !sliding.right) panes.steady = null
 }
 export class SidebarWidth {
   readonly narrowest = NARROWEST
