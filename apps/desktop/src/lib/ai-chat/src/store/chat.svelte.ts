@@ -357,9 +357,17 @@ class Chat implements Panel {
       delete thread.archived
       thread.state = now
     }
-    this.relist()
+    if (this.lives[thread.id]?.at === 'claiming') this.listAgain(thread)
+    else void this.changedHead(thread)
+  }
+  private listAgain(thread: Thread): void {
+    if (!isDeleted(thread.id)) this.live.set(thread.id, isHere(thread))
     if (thread === this.open) this.head = headOf(thread)
-    if (this.lives[thread.id]?.at !== 'claiming') void this.kept(thread)
+    this.relist()
+  }
+  private changedHead(thread: Thread): Promise<void> {
+    this.listAgain(thread)
+    return this.kept(thread)
   }
   private async kept(thread: Thread): Promise<void> {
     if (!isNew(thread)) await keepThread(thread).catch(() => undefined)
@@ -374,8 +382,7 @@ class Chat implements Panel {
     if (!thread) return
     if (on) thread.pinned = Date.now()
     else delete thread.pinned
-    this.relist()
-    await this.kept(thread)
+    await this.changedHead(thread)
   }
   private async findParentsOnce(spaces: readonly string[]): Promise<void> {
     let wrote = 0
@@ -486,6 +493,7 @@ class Chat implements Panel {
     this.watched = Object.fromEntries([...this.watching].map((one) => [one.id, [...one.turns]]))
   })
   watch(thread: Thread): void {
+    this.live.set(thread.id, isHere(thread))
     this.watching.add(thread)
     this.watched = { ...this.watched, [thread.id]: [...thread.turns] }
   }
@@ -521,27 +529,21 @@ class Chat implements Panel {
     return this.turn(thread, text)
   }
   touched(thread: Thread): void {
-    this.live.set(thread.id, isHere(thread))
-    this.relist()
     if (thread === this.open) {
       this.everything = true
       this.draw()
     }
-    void this.kept(thread)
+    void this.changedHead(thread)
   }
   answered(thread: Thread): void {
     thread.answered = Date.now()
-    this.live.set(thread.id, isHere(thread))
-    this.relist()
-    void this.kept(thread)
+    void this.changedHead(thread)
   }
   async saw(id: string): Promise<void> {
-    const thread = this.threadOf(id) ?? (await this.held(id))
+    const thread = await this.held(id)
     if (!thread) return
-    const seen = Date.now()
-    thread.seen = seen
-    this.relist()
-    await this.kept(thread)
+    thread.seen = Date.now()
+    await this.changedHead(thread)
   }
   showThreads(query = ''): void {
     if (this.listing && !query) {
@@ -1125,7 +1127,7 @@ class Chat implements Panel {
     settle?.({ stop: 'stopped', turn: null, usage: null })
     const provider = ai.provider(thread.provider)
     void Promise.resolve(provider && engineOf(provider.kind))
-      .then((engine) => !!engine && engine.steer(thread, send.text))
+      .then((engine) => engine?.steer(thread, send.text))
       .catch(() => false)
       .then((took) => {
         const life = this.lives[thread.id]
@@ -1251,7 +1253,7 @@ class Chat implements Panel {
     rememberMode(mode)
     if (!thread) return
     putFields(thread, { mode })
-    this.changedHead(thread)
+    void this.changedHead(thread)
   }
   nextMode(): void {
     this.setMode(nextMode(this.open?.mode ?? lastMode()))
@@ -1308,7 +1310,7 @@ class Chat implements Panel {
     if (changed) thread.usage = noUsage(info?.window ?? null)
     else if (info) thread.usage = { ...thread.usage, window: info.window ?? thread.usage.window }
     if (!info?.fast) delete thread.fast
-    this.changedHead(thread)
+    void this.changedHead(thread)
     const listed = ai.provider(provider)
     if (listed) void this.loadModels(listed)
   }
@@ -1329,19 +1331,14 @@ class Chat implements Panel {
     const level = effort === 'next' ? nextEffort(thread.effort, model.efforts) : within(effort, model.efforts)
     putFields(thread, { effort: level })
     rememberEffort(thread.provider, thread.model, level)
-    this.changedHead(thread)
+    void this.changedHead(thread)
   }
   setFast(on?: boolean): void {
     const thread = this.open
     if (!thread || !this.model?.fast) return
     if (on ?? !thread.fast) thread.fast = true
     else delete thread.fast
-    this.changedHead(thread)
-  }
-  private changedHead(thread: Thread): void {
-    if (thread === this.open) this.head = headOf(thread)
-    this.relist()
-    void this.kept(thread)
+    void this.changedHead(thread)
   }
   compact(focus?: string): void {
     if (this.open) void this.compacted(this.open, focus)
@@ -1392,7 +1389,7 @@ class Chat implements Panel {
     const named = name ?? (await prompt.ask({ title: 'Rename', value: thread.title }))
     if (!named?.trim()) return
     thread.title = named.trim()
-    this.changedHead(thread)
+    await this.changedHead(thread)
   }
   branch(name?: string, from?: string): void {
     const thread = this.open
