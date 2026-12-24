@@ -1,19 +1,15 @@
 <script lang="ts">
   import type { SshKey } from '@orden/pass/types'
   import { sshFingerprint, sshPublicOf } from '@orden/pass/ssh'
-  import { arrived } from './arrived'
+  import { loadedFor } from '../../platform/src/api'
   import FieldRow from './FieldRow.svelte'
 
   const { content }: { content: SshKey } = $props()
-  let print = $state<string | null>(null)
-  $effect(() => {
-    const line = content.publicKey.trim() || (sshPublicOf(content.privateKey) ?? '')
-    return arrived(sshFingerprint(line), (found) => (print = found))
-  })
+  const print = loadedFor(() => content.publicKey.trim() || (sshPublicOf(content.privateKey) ?? ''), sshFingerprint)
 </script>
 
-{#if print}
+{#if print.now?.value}
   <section class="pass-card">
-    <FieldRow label="Fingerprint" value={print} mono />
+    <FieldRow label="Fingerprint" value={print.now.value} mono />
   </section>
 {/if}

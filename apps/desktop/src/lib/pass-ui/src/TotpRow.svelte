@@ -1,28 +1,19 @@
 <script lang="ts">
   import Copy from 'lucide/dist/esm/icons/copy.mjs'
-  import { untrack } from 'svelte'
-  import { code, totpIn, type TotpCode } from '@orden/pass/totp'
-  import { whileShown } from '../../panes/src/api'
+  import { code, totpIn } from '@orden/pass/totp'
+  import { loadedFor, whileShown } from '../../platform/src/api'
   import { copyField } from '../../pass-sync/src/api'
   import Glyph from './Glyph.svelte'
 
   const { secret, label = '2FA code' }: { secret: string; label?: string } = $props()
   const totp = $derived(totpIn(secret))
-  let now = $state.raw<TotpCode | null>(null)
-  function tick(asked = totp) {
-    if (!asked) {
-      now = null
-      return
-    }
-    void code(asked, Date.now()).then((made) => {
-      if (totp === asked) now = made
-    })
-  }
-  $effect(() => {
-    const asked = totp
-    untrack(() => tick(asked))
-  })
-  whileShown(1000, () => tick())
+  let beat = $state(Date.now())
+  const made = loadedFor(
+    () => totp,
+    (asked) => code(asked, beat),
+  )
+  const now = $derived(made.now?.value)
+  whileShown(1000, () => (beat = Date.now()))
   const shown = $derived.by(() => {
     const digits = now?.code ?? ''
     const half = Math.ceil(digits.length / 2)

@@ -1,40 +1,36 @@
 <script lang="ts">
   import type { Item } from '@orden/pass/types'
-  import { localDate } from '../../platform/src/api'
+  import { loadedFor, localDate } from '../../platform/src/api'
   import { message, prompt } from '../../ui-kit/src/api'
   import { Sheet } from '../../ui-controls/src/api'
   import { mayEditItem, pass, type PassUi } from '../../pass-sync/src/api'
-  import { arrived } from './arrived'
 
   const { ui }: { ui: PassUi } = $props()
   const asked = $derived(ui.asked('history'))
-  let versions = $state.raw<Item[] | null>(null)
-  let wrong = $state('')
-  $effect(() => {
-    const id = asked?.item
-    versions = null
-    wrong = ''
-    if (!id) return
-    return arrived(
-      pass.history(id),
-      (found) => (versions = found),
-      (error) => (wrong = message(error, 'The history could not be read.')),
-    )
-  })
+  const read = loadedFor(
+    () => asked?.item ?? null,
+    (id): Promise<{ versions: Item[]; wrong: string }> =>
+      pass.history(id).then(
+        (versions) => ({ versions, wrong: '' }),
+        (error: unknown) => ({ versions: [], wrong: message(error, 'The history could not be read.') }),
+      ),
+  )
+  const found = $derived(read.now?.value)
   const when = (stamp: number) => localDate(stamp, { dateStyle: 'medium', timeStyle: 'short' })
   async function restored(rev: number) {
     const sheet = asked
-    if (!sheet) return
+    const at = read.now
+    if (!sheet || !at) return
     try {
       await pass.restoreVersion(sheet.item, rev)
       ui.shut(sheet)
     } catch (error) {
-      wrong = message(error, 'The item could not be restored.')
+      at.value = { versions: [], wrong: message(error, 'The item could not be restored.') }
     }
   }
   async function cleared() {
-    const id = asked?.item
-    if (!id) return
+    const at = read.now
+    if (!at) return
     const sure = await prompt.confirm({
       until: pass.opened,
       title: 'Clear the history?',
@@ -44,24 +40,24 @@
     })
     if (!sure) return
     try {
-      await pass.clearHistory(id)
-      versions = []
+      await pass.clearHistory(at.of)
+      at.value = { versions: [], wrong: '' }
     } catch (error) {
-      wrong = message(error, 'The item could not be saved.')
+      at.value = { versions: [], wrong: message(error, 'The item could not be saved.') }
     }
   }
 </script>
 
 <Sheet open={asked !== null} title="History" onclose={ui.close}>
-  {#if wrong}
-    <p class="quiet" role="alert">{wrong}</p>
-  {:else if versions === null}
+  {#if !found}
     <p class="quiet">Reading…</p>
-  {:else if versions.length === 0}
+  {:else if found.wrong}
+    <p class="quiet" role="alert">{found.wrong}</p>
+  {:else if found.versions.length === 0}
     <p class="quiet">No older versions</p>
   {:else}
     <div class="versions">
-      {#each versions as version (version.rev)}
+      {#each found.versions as version (version.rev)}
         <div class="orden-setting version">
           <span class="name">
             <span class="title">{version.content.title || 'Untitled'}</span>

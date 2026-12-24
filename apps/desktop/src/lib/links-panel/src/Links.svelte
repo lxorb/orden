@@ -7,7 +7,7 @@
   import { chatLinks, graphSurface } from '../../surfaces/src/api'
   import { Unloaded } from '../../ui-kit/src/api'
   import { links, type Outgoing, type Reference } from '../../link-index/src/api'
-  import { insideSpace } from '../../platform/src/api'
+  import { insideSpace, loadedFor } from '../../platform/src/api'
   import { workspace, howFor, tabAsk } from '../../workspace/src/api'
   import HitList from './HitList.svelte'
 
@@ -35,20 +35,14 @@
     return neighbourhood(without(links.pictureOf(attachments), left), centre, depth)
   })
   const follows = (_value: unknown) => undefined
-  let read = $state.raw<{ of: string; rows: readonly Reference[] } | null>(null)
-  const mentions = $derived(read?.of === path ? read.rows : [])
-  $effect(() => {
-    const of = path
-    follows(links.version)
-    if (!of || !root) return
-    let current = true
-    void links.unlinked(of, root).then((rows) => {
-      if (current) read = { of, rows }
-    })
-    return () => {
-      current = false
-    }
-  })
+  const read = loadedFor(
+    () => (root ? path : null),
+    (of) => {
+      follows(links.version)
+      return links.unlinked(of, root ?? '')
+    },
+  )
+  const mentions = $derived(read.now?.value ?? [])
   async function openAt(reference: Reference, press: MouseEvent) {
     if (!root) return
     const ask = tabAsk(press)
