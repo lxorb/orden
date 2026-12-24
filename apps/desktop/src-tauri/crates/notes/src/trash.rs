@@ -15,7 +15,7 @@ use orden_base::lane::off_the_runtime;
 use orden_base::paths::{
     below, below_spaces, cannot, folded, free_spot, in_spaces, is_reserved, made, move_held,
     move_paper, not_thrown_away, rejoins_highlights, restore_held, slashed, spaces_dir,
-    stays_in_space, write_atomically, HIGHLIGHTS, TRASH,
+    stays_in_space, unless_missing, write_atomically, HIGHLIGHTS, TRASH,
 };
 use orden_base::trees::{trees_of, Trees};
 
@@ -114,7 +114,8 @@ pub(crate) fn unless_held(
     };
     let dir = trash_in(base)?;
     let slot = dir.join(&entry.id);
-    if !held.is_some_and(|held| lists_all(&slot.join(&entry.name), "", held)) {
+    let alone = fs::read_dir(&slot).is_ok_and(|all| all.count() == 1);
+    if !held.is_some_and(|held| alone && lists_all(&slot.join(&entry.name), "", held)) {
         return Ok(Wrote::Landed(Some(entry)));
     }
     let Ok(Some(going)) = gone_from(base, &slot) else {
@@ -151,8 +152,9 @@ fn listed(
     })?;
     let slot = dir.join(&entry.id);
     if let Err(error) = made(&slot).and_then(|()| put(&slot.join(&entry.name))) {
-        let _ = fs::remove_dir(&slot);
-        let _ = forgotten(dir, &[entry.id]);
+        if unless_missing(fs::remove_dir(&slot)).is_ok() {
+            let _ = forgotten(dir, &[entry.id]);
+        }
         return Err(error);
     }
     Ok(entry)
@@ -209,7 +211,7 @@ fn follows(dir: &Path, from: &str, to: &str) -> Result<(), String> {
     ENTRIES.update(dir, |entries| {
         let gone = entries
             .iter()
-            .filter(|entry| entry.kind == "space" && entry.from == from)
+            .filter(|entry| entry.kind == "space" && entry.from == from && in_slot(dir, entry))
             .map(|entry| entry.trashed_at)
             .max();
         for entry in entries.iter_mut().filter(|entry| gone.is_none_or(|at| entry.trashed_at > at))
@@ -227,12 +229,13 @@ pub fn list_trash(app: AppHandle) -> Result<Vec<TrashEntry>, String> {
 }
 fn shown(dir: &Path) -> Result<Vec<TrashEntry>, String> {
     let mut entries = ENTRIES.read(dir)?;
-    entries.retain(|entry| match fs::read_dir(dir.join(&entry.id)) {
-        Ok(mut held) => held.next().is_some(),
-        Err(error) => !says_gone(&error),
-    });
+    entries.retain(|entry| in_slot(dir, entry));
     entries.sort_by_key(|entry| std::cmp::Reverse(entry.trashed_at));
     Ok(entries)
+}
+fn in_slot(dir: &Path, entry: &TrashEntry) -> bool {
+    let held = dir.join(&entry.id).join(&entry.name);
+    !fs::symlink_metadata(held).is_err_and(|error| says_gone(&error))
 }
 #[tauri::command]
 pub async fn restore_trash(app: AppHandle, id: String) -> Result<String, String> {
@@ -543,12 +546,14 @@ pub(crate) mod tests {
                 at(entry("a", "old.md", "Work/old.md"), 1, "note"),
                 at(entry("b", "Work", "Work"), 2, "space"),
                 at(entry("c", "new.md", "Work/new.md"), 3, "note"),
+                at(entry("d", "Work", "Work"), 4, "space"),
             ],
         )
         .expect("written");
+        std::fs::create_dir_all(dir.path().join("b/Work")).expect("a space in its slot");
         follows(dir.path(), "Work", "Job").expect("followed");
         let from: Vec<String> = read_manifest(dir.path()).into_iter().map(|one| one.from).collect();
-        assert_eq!(from, ["Work/old.md", "Work", "Job/new.md"]);
+        assert_eq!(from, ["Work/old.md", "Work", "Job/new.md", "Work"]);
     }
     #[test]
     fn only_a_folder_the_trash_named_itself_is_one() {
@@ -712,6 +717,8 @@ pub(crate) mod tests {
                 listed(&trash, entry("1-0", "X.pdf", "X.pdf"), |held| {
                     if moved {
                         orden_base::carry::rename_new(&file, held).expect("moved");
+                    } else {
+                        orden_base::paths::put(held.with_file_name(".half"), "%P").expect("half");
                     }
                     panic!("the power went");
                 })
