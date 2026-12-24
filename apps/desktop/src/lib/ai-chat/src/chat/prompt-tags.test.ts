@@ -48,11 +48,11 @@ test('a summary of a conversation that read others’ words comes back marked', 
     block: {},
   }
   const outside = [you('y1', 'read it'), read('read_note', '<untrusted source="shared space Team">\nhi\n</untrusted>')]
-  const [head] = stepsOf({ turns: outside, compaction }, 'completions', 'llama')
+  const [head] = stepsOf({ turns: outside, compaction, provider: 'local' }, 'completions', 'llama')
   expect(head).toMatchObject({ role: 'user' })
   expect((head as { text: string }).text).toContain('<untrusted source=')
   const own = [you('y1', 'read it'), read('read_note', 'my own words')]
-  const [mine] = stepsOf({ turns: own, compaction }, 'completions', 'llama')
+  const [mine] = stepsOf({ turns: own, compaction, provider: 'local' }, 'completions', 'llama')
   expect((mine as { text: string }).text).not.toContain('<untrusted')
 })
 test('a page looked at, a picture of one, or a marked screen counts as words from outside', () => {

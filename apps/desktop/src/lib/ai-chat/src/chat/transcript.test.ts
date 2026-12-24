@@ -14,6 +14,7 @@ const answered: Turn = {
   id: 'm1',
   role: 'model',
   at: 0,
+  provider: 'claude',
   model: 'claude-opus-5-5',
   parts: [
     { kind: 'thinking', text: 'hm', ms: 10 },
@@ -35,8 +36,9 @@ const answered: Turn = {
     messages: [{ role: 'assistant', content: ['native'] }],
   },
 }
-const thread = (turns: Turn[], change: Partial<Thread> = {}): Pick<Thread, 'turns' | 'compaction'> => ({
+const thread = (turns: Turn[], change: Partial<Thread> = {}): Pick<Thread, 'turns' | 'compaction' | 'provider'> => ({
   turns,
+  provider: 'claude',
   ...change,
 })
 describe('a turn', () => {
@@ -62,6 +64,8 @@ describe('a turn', () => {
       { role: 'assistant', text: 'It says A.', calls: [] },
     ])
     expect(stepsOf(thread([you('y1', 'hi'), answered]), 'responses', 'gpt-5.5')).toEqual(steps)
+    const other = thread([you('y1', 'hi'), answered], { provider: 'another account' })
+    expect(stepsOf(other, 'anthropic', 'claude-opus-5-5')).toEqual(steps)
   })
   test('a call that never answered goes back as stopped, so the next request is whole', () => {
     const steps = partsAsSteps([{ kind: 'tool', id: 't', verb: 'browser_open', args: {}, state: 'error' }])
@@ -110,6 +114,7 @@ describe('a compaction', () => {
         compaction: {
           upTo: 'm1',
           kind: 'anthropic',
+          provider: 'claude',
           model: 'claude-opus-5-5',
           summary: 'so far',
           block: { type: 'compaction' },

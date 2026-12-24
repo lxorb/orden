@@ -116,7 +116,7 @@ async function responsesCompaction(job: Compacting, signal?: AbortSignal): Promi
   )
   const output = record(sseJson(await response.text())).output
   if (!Array.isArray(output) || !output.length) return null
-  return { kind: 'responses', model: job.model.id, summary: '', block: output }
+  return { kind: 'responses', provider: job.provider.id, model: job.model.id, summary: '', block: output }
 }
 async function ownSummary(job: Compacting, signal?: AbortSignal): Promise<Omit<Compaction, 'upTo'>> {
   const steps = stepsFor(job, job.api, [{ role: 'user', text: summaryPrompt(job.focus), images: [] }])
