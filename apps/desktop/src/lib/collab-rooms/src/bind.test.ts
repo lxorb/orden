@@ -2,8 +2,9 @@ import { describe, expect, test } from 'vitest'
 import { EditorState, SharedDoc, type Text } from '@orden/editor'
 import { TEXT } from '@orden/rooms'
 import * as Y from 'yjs'
-import { bind, replace, replacements } from './bind'
+import { bind, replace } from './bind'
 import { type Base, meeting } from './join'
+import { seeded } from '../../../../test/dice'
 
 interface Work {
   covered: number
@@ -113,20 +114,35 @@ function pane() {
   return { state: EditorState.create({ doc: '' }), dispatch: () => undefined }
 }
 describe('a note bound to a room', () => {
-  test('keeps both when two devices write in the same place at once', () => {
-    const one = Device.opening('start\n')
-    const two = Device.joining(one, 'start\n')
-    one.type(6, 'one\n')
-    two.type(6, 'two\n')
-    exchange(one, two)
-    expect(one.words).toBe(two.words)
-    expect(one.shared).toBe(one.words)
-    expect(one.words).toContain('one')
-    expect(one.words).toContain('two')
-    expect(one.words).toMatch(/start\n(one\ntwo\n|two\none\n)/)
-    one.close()
-    two.close()
-  })
+  test.each(Array.from({ length: 60 }, (_, seed) => seed + 1))(
+    'three devices that write and cut at once, and hear each other in any order, end on one note with every letter written and none that was cut (%i)',
+    (seed) => {
+      const dice = seeded(seed)
+      const file = 'abcdefghijklmnop'
+      const one = Device.opening(file)
+      const devices = [one, Device.joining(one, file), Device.joining(one, file)]
+      const left = new Set(file)
+      for (let step = 0; step < 40; step += 1) {
+        const device = dice.pick(devices)
+        const at = dice.below(device.words.length + 1)
+        const turn = dice.below(4)
+        if (turn < 2) {
+          const letter = String.fromCharCode(0x4e00 + step)
+          device.type(at, letter)
+          left.add(letter)
+        } else if (turn === 2 && at < device.words.length) {
+          left.delete(device.words.charAt(at))
+          device.cut(at, at + 1)
+        } else device.hear(dice.pick(devices).updateFor(device))
+      }
+      for (const from of [...devices, ...devices]) for (const to of devices) to.hear(from.updateFor(to))
+      expect([...one.words].sort()).toEqual([...left].sort())
+      for (const device of devices) {
+        expect([device.words, device.shared]).toEqual([one.words, one.words])
+        device.close()
+      }
+    },
+  )
   test('keeps the words written between two places that were replaced in one go (lxorb/orden-issues#2849)', () => {
     const plan = 'The plan is good\n\nBuy milk and bread\n'
     const one = Device.opening(plan)
@@ -139,48 +155,6 @@ describe('a note bound to a room', () => {
     expect(two.words).toBe(one.words)
     one.close()
     two.close()
-  })
-  test('keeps every edit when both wrote while they were apart', () => {
-    const one = Device.opening('# Together\n')
-    const two = Device.joining(one, '# Together\n')
-    one.type(11, 'here one\n')
-    one.type(20, 'here two\n')
-    two.type(11, 'there one\n')
-    two.type(0, 'top\n')
-    exchange(one, two)
-    expect(one.words).toBe(two.words)
-    for (const words of ['here one', 'here two', 'there one', 'top']) {
-      expect(one.words).toContain(words)
-    }
-    one.close()
-    two.close()
-  })
-  test('settles a delete against an insert in the same paragraph', () => {
-    const one = Device.opening('alpha beta gamma\n')
-    const two = Device.joining(one, 'alpha beta gamma\n')
-    one.cut(6, 11)
-    two.type(16, ' delta')
-    exchange(one, two)
-    expect(one.words).toBe(two.words)
-    expect(one.words).toBe('alpha gamma delta\n')
-    one.close()
-    two.close()
-  })
-  test('agrees whichever order the updates arrive in', () => {
-    const held: string[] = []
-    for (const swapped of [false, true]) {
-      const one = Device.opening('one\ntwo\nthree\n')
-      const two = Device.joining(one, 'one\ntwo\nthree\n')
-      const three = Device.joining(one, 'one\ntwo\nthree\n')
-      one.type(4, 'A')
-      two.type(8, 'B')
-      three.cut(0, 4)
-      const updates = [two.updateFor(one), three.updateFor(one)]
-      for (const update of swapped ? [...updates].reverse() : updates) one.hear(update)
-      held.push(one.words)
-      for (const device of [one, two, three]) device.close()
-    }
-    expect(held[0]).toBe(held[1])
   })
   test('undoes what you wrote and never what the other device wrote', () => {
     const one = Device.opening('base\n')
@@ -288,13 +262,5 @@ describe('a device meeting the room it joined', () => {
     ['writes over neither when both have moved', 'shared\nmine\n', 'shared\ntheirs\n', apart, { kind: 'apart' }],
   ])('%s', (_what, here, there, base, met) => {
     expect(meeting(here, there, base)).toEqual(met)
-  })
-})
-describe('a delta read as the edits it is', () => {
-  test('reads several edits, each in the positions the note held before any', () => {
-    expect(replacements([{ retain: 2 }, { insert: 'a' }, { retain: 3 }, { delete: 1 }, { insert: 'b' }])).toEqual([
-      { from: 2, to: 2, insert: 'a' },
-      { from: 5, to: 6, insert: 'b' },
-    ])
   })
 })

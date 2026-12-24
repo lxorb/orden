@@ -2,225 +2,114 @@ import { describe, expect, test } from 'vitest'
 import { Awareness } from 'y-protocols/awareness'
 import { awarenessUpdate, receive, TEXT } from '@orden/rooms'
 import * as Y from 'yjs'
-import { peersIn as peersOf, relative } from './peers'
+import { peersIn, relative } from './peers'
 
-const peersIn = (awareness: Awareness, doc: Y.Doc, scheme: 'dark' | 'light') =>
-  peersOf(awareness, doc, scheme, { moving: (here) => [...here] })
-function pair(words: string) {
-  const one = new Y.Doc()
-  const two = new Y.Doc()
-  one.getText(TEXT).insert(0, words)
-  Y.applyUpdate(two, Y.encodeStateAsUpdate(one))
-  return {
-    one: { doc: one, text: one.getText(TEXT), awareness: new Awareness(one) },
-    two: { doc: two, text: two.getText(TEXT), awareness: new Awareness(two) },
+type Who = Record<string, unknown>
+class End {
+  readonly doc = new Y.Doc()
+  readonly awareness = new Awareness(this.doc)
+  readonly text = this.doc.getText(TEXT)
+  constructor(room?: End) {
+    if (room) Y.applyUpdate(this.doc, Y.encodeStateAsUpdate(room.doc))
+    else this.text.insert(0, 'one\ntwo\n')
+  }
+  says(who: unknown, caret?: unknown) {
+    this.awareness.setLocalState({ who, ...(caret === undefined ? {} : { caret }) })
+    return this
+  }
+  caret(anchor = 0, head = anchor) {
+    return { anchor: relative(this.text, anchor), head: relative(this.text, head) }
+  }
+  sees(...others: End[]) {
+    for (const one of others) {
+      receive(awarenessUpdate(one.awareness, [one.doc.clientID]), this.doc, this.awareness, 'room')
+    }
+    return this.peers()
+  }
+  peers(scheme: 'dark' | 'light' = 'dark') {
+    return peersIn(this.awareness, this.doc, scheme, { moving: (here) => [...here] })
   }
 }
+function names(mine: Who, ...others: Who[]) {
+  const here = new End().says(mine)
+  const { carets } = here.sees(...others.map((who) => new End(here).says(who, here.caret())))
+  return carets.map(({ name }) => name).sort()
+}
 describe('who else is in a note', () => {
-  test('is somebody in the note before they have put a caret anywhere', () => {
-    const { one, two } = pair('words\n')
-    one.awareness.setLocalStateField('who', { name: 'Mac', accent: 'blue' })
-    receive(awarenessUpdate(one.awareness, [one.doc.clientID]), two.doc, two.awareness, 'room')
-    const found = peersIn(two.awareness, two.doc, 'dark')
-    expect(found.present).toBe(1)
-    expect(found.carets).toEqual([])
+  test('is somebody who said who they are, before any caret, and never the device asking', () => {
+    const here = new End().says({ name: 'Mac', accent: 'blue' })
+    expect(here.peers()).toEqual({ present: 0, carets: [], seen: { people: [], mine: 0 } })
+    expect(here.sees(new End(here).says({ name: 'Phone', accent: 'blue' }))).toMatchObject({ present: 1, carets: [] })
   })
-  test('carries a name, a caret and the shade the scheme needs', () => {
-    const { one, two } = pair('one\ntwo\n')
-    one.awareness.setLocalStateField('who', { name: 'Android', accent: 'teal' })
-    one.awareness.setLocalStateField('caret', {
-      anchor: relative(one.text, 4),
-      head: relative(one.text, 7),
-    })
-    receive(awarenessUpdate(one.awareness, [one.doc.clientID]), two.doc, two.awareness, 'room')
-    const { present, carets } = peersIn(two.awareness, two.doc, 'dark')
-    expect(present).toBe(1)
-    expect(carets).toHaveLength(1)
-    expect(carets[0]).toMatchObject({ id: one.doc.clientID, name: 'Android', anchor: 4, head: 7 })
-    expect(carets[0]?.colour).toBe('#33c7ba')
-    expect(peersIn(two.awareness, two.doc, 'light').carets[0]?.colour).toBe('#0d7d73')
-  })
-  test('moves the caret along when words are written above it', () => {
-    const { one, two } = pair('one\ntwo\n')
-    one.awareness.setLocalStateField('who', { name: 'Mac', accent: 'blue' })
-    one.awareness.setLocalStateField('caret', {
-      anchor: relative(one.text, 4),
-      head: relative(one.text, 4),
-    })
-    receive(awarenessUpdate(one.awareness, [one.doc.clientID]), two.doc, two.awareness, 'room')
-    expect(peersIn(two.awareness, two.doc, 'dark').carets[0]?.head).toBe(4)
-    two.text.insert(0, 'nought\n')
-    expect(peersIn(two.awareness, two.doc, 'dark').carets[0]?.head).toBe(11)
-  })
-  test('leaves out a caret that says nothing readable', () => {
-    const { two } = pair('words\n')
-    two.awareness.setLocalState({ who: 'Mac' })
-    const other = new Y.Doc()
-    const theirs = new Awareness(other)
-    theirs.setLocalState({ nonsense: true })
-    receive(awarenessUpdate(theirs, [other.clientID]), two.doc, two.awareness, 'room')
-    expect(peersIn(two.awareness, two.doc, 'dark').present).toBe(0)
+  test('has a caret in the shade the scheme needs, which moves along when words are written above it', () => {
+    const here = new End()
+    const there = new End(here)
+    there.says({ name: 'Android', accent: 'teal' }, there.caret(4, 7))
+    const caret = { id: there.doc.clientID, name: 'Android', anchor: 4, head: 7, colour: '#33c7ba' }
+    expect(here.sees(there).carets).toMatchObject([caret])
+    expect(here.peers('light').carets[0]?.colour).toBe('#0d7d73')
+    here.text.insert(0, 'nought\n')
+    expect(here.peers().carets).toMatchObject([{ anchor: 11, head: 14 }])
   })
 })
 describe('what a caret is labelled with', () => {
-  function announce(
-    end: { doc: Y.Doc; text: Y.Text; awareness: Awareness },
-    who: { name: string; accent: string; person?: string },
-  ) {
-    end.awareness.setLocalStateField('who', who)
-    end.awareness.setLocalStateField('caret', {
-      anchor: relative(end.text, 0),
-      head: relative(end.text, 0),
-    })
-  }
-  test('is the device, when the room holds one person’s machines', () => {
-    const { one, two } = pair('words\n')
-    announce(one, { name: 'Android', accent: 'teal', person: 'Emil' })
-    announce(two, { name: 'Windows', accent: 'blue', person: 'Emil' })
-    receive(awarenessUpdate(one.awareness, [one.doc.clientID]), two.doc, two.awareness, 'room')
-    expect(peersIn(two.awareness, two.doc, 'dark').carets[0]?.name).toBe('Android')
+  const emil = { name: 'Windows', accent: 'blue', person: 'Emil' }
+  const ada = { name: 'Android', accent: 'teal', person: 'Ada' }
+  const other = { name: 'Mac', accent: 'rose' }
+  test.each([
+    ['the device, among one person’s machines', emil, [{ ...other, person: 'Emil' }], ['Mac']],
+    ['the person, once two are in the note', emil, [ada], ['Ada']],
+    ['the person for the reader’s own other machine too', emil, [ada, { ...other, person: 'Emil' }], ['Ada', 'Emil']],
+    ['the device in a signed-out room', other, [{ name: 'Firefox', accent: 'teal' }], ['Firefox']],
+    ['the device for whoever sent no person', emil, [ada, other], ['Ada', 'Mac']],
+  ])('is %s', (_what, mine, others, shown) => {
+    expect(names(mine, ...others)).toEqual(shown)
   })
-  test('is the person, once more than one of them is in the note', () => {
-    const { one, two } = pair('words\n')
-    announce(one, { name: 'Android', accent: 'teal', person: 'Ada' })
-    announce(two, { name: 'Windows', accent: 'blue', person: 'Emil' })
-    receive(awarenessUpdate(one.awareness, [one.doc.clientID]), two.doc, two.awareness, 'room')
-    expect(peersIn(two.awareness, two.doc, 'dark').carets[0]?.name).toBe('Ada')
-  })
-  test('is the person for everybody, including the reader’s own other machine', () => {
-    const { one, two } = pair('words\n')
-    const third = new Y.Doc()
-    Y.applyUpdate(third, Y.encodeStateAsUpdate(one.doc))
-    const mine = { doc: third, text: third.getText(TEXT), awareness: new Awareness(third) }
-    announce(one, { name: 'Android', accent: 'teal', person: 'Ada' })
-    announce(mine, { name: 'Mac', accent: 'rose', person: 'Emil' })
-    announce(two, { name: 'Windows', accent: 'blue', person: 'Emil' })
-    for (const end of [one, mine]) {
-      receive(awarenessUpdate(end.awareness, [end.doc.clientID]), two.doc, two.awareness, 'room')
-    }
-    const names = peersIn(two.awareness, two.doc, 'dark')
-      .carets.map((caret) => caret.name)
-      .sort()
-    expect(names).toEqual(['Ada', 'Emil'])
-  })
-  test('is the device when nobody says who they are, which is a signed-out room', () => {
-    const { one, two } = pair('words\n')
-    announce(one, { name: 'Firefox', accent: 'teal' })
-    announce(two, { name: 'Windows', accent: 'blue' })
-    receive(awarenessUpdate(one.awareness, [one.doc.clientID]), two.doc, two.awareness, 'room')
-    expect(peersIn(two.awareness, two.doc, 'dark').carets[0]?.name).toBe('Firefox')
-  })
-  test('falls back to the device for whoever did not send a person', () => {
-    const { one, two } = pair('words\n')
-    announce(one, { name: 'Android', accent: 'teal' })
-    announce(two, { name: 'Windows', accent: 'blue', person: 'Emil' })
-    const third = new Y.Doc()
-    Y.applyUpdate(third, Y.encodeStateAsUpdate(one.doc))
-    const other = { doc: third, text: third.getText(TEXT), awareness: new Awareness(third) }
-    announce(other, { name: 'Mac', accent: 'rose', person: 'Ada' })
-    for (const end of [one, other]) {
-      receive(awarenessUpdate(end.awareness, [end.doc.clientID]), two.doc, two.awareness, 'room')
-    }
-    const names = peersIn(two.awareness, two.doc, 'dark')
-      .carets.map((caret) => caret.name)
-      .sort()
-    expect(names).toEqual(['Ada', 'Android'])
+  test('is a label rather than a paragraph', () => {
+    expect(names(emil, { name: 'x'.repeat(5000), accent: 'blue' })[0]?.length).toBeLessThan(100)
   })
 })
-describe('a caret nothing in this app would have sent', () => {
-  function saying(caret: unknown) {
-    const { two } = pair('one\ntwo\n')
-    const other = new Y.Doc()
-    const theirs = new Awareness(other)
-    theirs.setLocalState({ who: { name: 'Mac', accent: 'blue' }, caret })
-    receive(awarenessUpdate(theirs, [other.clientID]), two.doc, two.awareness, 'room')
-    return two
-  }
-  test('carries a name that is a label rather than a paragraph', () => {
-    const { two } = pair('one\ntwo\n')
-    const other = new Y.Doc()
-    const theirs = new Awareness(other)
-    theirs.setLocalState({
-      who: { name: 'x'.repeat(5000), accent: 'blue' },
-      caret: { anchor: relative(two.text, 0), head: relative(two.text, 0) },
+describe('what nothing in this app would have sent', () => {
+  test.each([
+    ['nothing readable', { anchor: null, head: { item: 5 } }],
+    [
+      'a place that cannot exist',
+      { anchor: { item: { client: 1, clock: 0 } }, head: { item: { client: 1, clock: -1 } } },
+    ],
+  ])('leaves a peer and no caret, for a caret at %s', (_what, caret) => {
+    const here = new End()
+    expect(here.sees(new End(here).says({ name: 'Mac', accent: 'blue' }, caret))).toMatchObject({
+      present: 1,
+      carets: [],
     })
-    receive(awarenessUpdate(theirs, [other.clientID]), two.doc, two.awareness, 'room')
-    const name = peersIn(two.awareness, two.doc, 'dark').carets[0]?.name ?? ''
-    expect(name.length).toBeLessThan(100)
   })
-  test('leaves the note with a peer and no caret rather than throwing', () => {
-    const two = saying({ anchor: null, head: { item: 5 } })
-    const found = peersIn(two.awareness, two.doc, 'dark')
-    expect(found.present).toBe(1)
-    expect(found.carets).toEqual([])
-  })
-  test('leaves it out when the position names a place that cannot exist', () => {
-    const two = saying({
-      anchor: { item: { client: 1, clock: 0 } },
-      head: { item: { client: 1, clock: -1 } },
-    })
-    const found = peersIn(two.awareness, two.doc, 'dark')
-    expect(found.present).toBe(1)
-    expect(found.carets).toEqual([])
-  })
-})
-describe('an unreadable presence', () => {
-  test('is left out', () => {
-    const { two } = pair('words\n')
-    two.awareness.setLocalState({ who: 'Mac' })
-    const other = new Y.Doc()
-    const theirs = new Awareness(other)
-    theirs.setLocalState({ nonsense: true })
-    receive(awarenessUpdate(theirs, [other.clientID]), two.doc, two.awareness, 'room')
-    expect(peersIn(two.awareness, two.doc, 'dark').present).toBe(0)
+  test('is nobody, for a presence that says no name', () => {
+    const here = new End()
+    expect(here.sees(new End(here).says('Mac'), new End(here).says(undefined)).present).toBe(0)
   })
 })
 describe('the faces of who else is in a note', () => {
   const FACE = 'f'.repeat(64)
-  function heard(who: Record<string, unknown>, mine: Record<string, unknown>) {
-    const { one, two } = pair('words\n')
-    one.awareness.setLocalStateField('who', who)
-    one.awareness.setLocalStateField('caret', {
-      anchor: relative(one.text, 0),
-      head: relative(one.text, 0),
-    })
-    two.awareness.setLocalStateField('who', mine)
-    receive(awarenessUpdate(one.awareness, [one.doc.clientID]), two.doc, two.awareness, 'room')
-    return peersIn(two.awareness, two.doc, 'dark')
+  const emil = { name: 'Windows', accent: 'red', person: 'Emil', id: 'u-emil' }
+  function heard(who: Who) {
+    const here = new End().says(emil)
+    return here.sees(new End(here).says(who, here.caret()))
   }
-  test('are another person’s, by their account, with their picture and their account, whatever tint an older build sends', () => {
-    const found = heard(
-      { name: 'Mac', accent: 'blue', person: 'Lucile', id: 'u-lucile', face: FACE, tint: 'teal' },
-      { name: 'Windows', accent: 'red', person: 'Emil', id: 'u-emil' },
-    )
+  test('are another person’s, with their picture and their account, whatever tint an older build sends', () => {
+    const found = heard({ name: 'Mac', accent: 'blue', person: 'Lucile', id: 'u-lucile', face: FACE, tint: 'teal' })
     expect(found.seen).toEqual({
-      people: [
-        {
-          key: 'u-lucile',
-          name: 'Lucile',
-          avatar: { s: FACE, l: FACE },
-        },
-      ],
+      people: [{ key: 'u-lucile', name: 'Lucile', avatar: { s: FACE, l: FACE } }],
       mine: 0,
     })
-    expect(found.carets[0]).toMatchObject({
-      name: 'Lucile',
-      face: `https://orden.so/i/${FACE}.webp`,
-    })
+    expect(found.carets[0]).toMatchObject({ name: 'Lucile', face: `https://orden.so/i/${FACE}.webp` })
   })
   test('leave this account’s own other devices as dots, named by the device', () => {
-    const found = heard(
-      { name: 'Phone', accent: 'blue', person: 'Emil', id: 'u-emil', face: FACE },
-      { name: 'Windows', accent: 'red', person: 'Emil', id: 'u-emil' },
-    )
+    const found = heard({ ...emil, name: 'Phone', face: FACE })
     expect(found.seen).toEqual({ people: [], mine: 1 })
     expect(found.carets[0]).toMatchObject({ name: 'Phone', face: undefined })
   })
   test('take nothing for a face that is not a hash', () => {
-    const found = heard(
-      { name: 'Mac', accent: 'blue', person: 'Mia', id: 'u-mia', face: 'javascript:alert(1)' },
-      { name: 'Windows', accent: 'red', person: 'Emil', id: 'u-emil' },
-    )
+    const found = heard({ name: 'Mac', accent: 'blue', person: 'Mia', id: 'u-mia', face: 'javascript:alert(1)' })
     expect(found.seen.people[0]?.avatar).toBeNull()
     expect(found.carets[0]?.face).toBeUndefined()
   })
