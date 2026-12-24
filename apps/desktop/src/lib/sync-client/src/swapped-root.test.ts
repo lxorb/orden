@@ -369,7 +369,7 @@ describe('an older copy that took the place of the space', () => {
       one.disk.look = (path) =>
         path.endsWith('Note 1.md') ? Promise.resolve({ kind: 'unread' as const, token: 'x' }) : look(path)
       await one.pass()
-      expect(one.space().at('Note 1.md')?.written_hash).toBe('')
+      expect(one.space().knownAt('Note 1.md')?.written_hash).toBe('')
       one.disk.look = look
       if (again) await one.restart()
       await one.engine().foreign(`${one.root}/Note 1.md`)
@@ -514,7 +514,7 @@ describe('an older copy that took the place of the space', () => {
     disk.bytes.set(path, bytesOf('%PDF old'))
     await one.pass()
     expect(sent).toEqual(['%PDF with notes'])
-    expect([...one.engine().core.held.keys()]).toEqual([one.space().at('Paper.pdf')?.id])
+    expect([...one.engine().core.held.keys()]).toEqual([one.space().knownAt('Paper.pdf')?.id])
   })
   test.each(['drive', ''])('is told by the first pass after an update as well (last seen in "%s")', async (last) => {
     const held = [...NAMES, 'Unread.md']
@@ -1059,7 +1059,7 @@ describe('whatever happens to the root, at whatever moment', () => {
         const path = [...disk.files.keys()][pick(Math.max(1, disk.files.size))]
         const name = path?.slice(root.length + 1) ?? ''
         const known = at.id !== null && one.space().rootId === at.id
-        const id = known ? one.space().at(name)?.id : undefined
+        const id = known ? one.space().knownAt(name)?.id : undefined
         const to = `${root}/Moved ${String(turn)}.md`
         const gone = async () => {
           await one.pass()

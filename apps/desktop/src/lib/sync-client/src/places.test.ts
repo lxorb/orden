@@ -234,7 +234,7 @@ describe('what a space holds at a path', () => {
       } else if (what === 3) space.add(held)
       else space.put(held, { local_path: name })
       for (const path of names.filter(Boolean)) {
-        expect(space.at(path)?.id ?? null).toBe(walked(path)?.id ?? null)
+        expect(space.knownAt(path)?.id ?? null).toBe(walked(path)?.id ?? null)
       }
       for (const folder of ['f', 'F', 'f/G', 'a.md']) {
         const inside = space.key(`${folder}/`)
@@ -266,11 +266,11 @@ describe('an ask for what a space holds at a path', () => {
     )
     const walks = vi.spyOn(space.entries, 'values')
     for (let at = 0; at < 2000; at++) {
-      expect(space.at(`note ${String(at)}.MD`)?.id).toBe(`e${String(at)}`)
+      expect(space.knownAt(`note ${String(at)}.MD`)?.id).toBe(`e${String(at)}`)
       const entry = space.entries.get(`e${String(at)}`)
       if (entry) space.put(entry, { local_path: `Moved ${String(at)}.md` })
-      expect(space.at(`Note ${String(at)}.md`)).toBeNull()
-      expect(space.at(`moved ${String(at)}.md`)).toBe(entry)
+      expect(space.knownAt(`Note ${String(at)}.md`)).toBeNull()
+      expect(space.knownAt(`moved ${String(at)}.md`)).toBe(entry)
     }
     expect(walks).not.toHaveBeenCalled()
   })

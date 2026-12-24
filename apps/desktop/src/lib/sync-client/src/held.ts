@@ -203,7 +203,7 @@ export async function copyPath(core: Core, space: SpaceState, name: string, fold
   for (let counter = 1; ; counter += 1) {
     const suffix = counter === 1 ? '' : ` ${String(counter)}`
     const path = joined(folder, `${stem} (${device})${suffix}${extension}`)
-    if (space.at(path)) continue
+    if (space.knownAt(path)) continue
     if ((await space.disk.look(core.world.join(space.row.root, path))).kind === 'gone') return path
   }
 }

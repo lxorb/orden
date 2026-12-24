@@ -26,7 +26,7 @@ export function madeTwice(space: SpaceState): Twin[] {
     const hashes = lost.get(`${twin.parent ?? ''}\u0000${space.key(first)}`)
     if (!hashes?.has(twin.written_hash)) continue
     const to = joined(folderOf(twin.local_path), first)
-    if (space.at(to) || chosen.has(space.key(to))) continue
+    if (space.knownAt(to) || chosen.has(space.key(to))) continue
     chosen.add(space.key(to))
     out.push({ from: twin.local_path, to })
   }

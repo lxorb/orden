@@ -1101,7 +1101,7 @@ describe('an outbox folded while offline', () => {
     await here.engine.created(`${ROOT}/Tmp`, true)
     await here.disk.typed(`${ROOT}/Tmp/Draft.md`, 'draft')
     await here.engine.created(`${ROOT}/Tmp/Draft.md`, false)
-    const early = [space.at('Tmp')?.id, space.at('Tmp/Draft.md')?.id]
+    const early = [space.knownAt('Tmp')?.id, space.knownAt('Tmp/Draft.md')?.id]
     await here.disk.remove(`${ROOT}/Tmp`)
     await here.engine.removed(`${ROOT}/Tmp`)
     here.online = true
@@ -1264,7 +1264,7 @@ describe('a delete put back (#1068)', () => {
     expect(live.find((entry) => entry.id === PLAN)?.parent).toBe(folder)
     expect(await textOn(account, PLAN)).toBe(words)
     expect(here.disk.files.get(`${ROOT}/Work/Plan.md`)).toBe(words)
-    expect(here.engine.core.spaces.get(SPACE)?.at('Work/Plan.md')?.id).toBe(PLAN)
+    expect(here.engine.core.spaces.get(SPACE)?.knownAt('Work/Plan.md')?.id).toBe(PLAN)
   })
   test('takes back a delete the account never heard of, with the note made here', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
@@ -1310,7 +1310,7 @@ describe('a delete put back (#1068)', () => {
     const plan = (await account.view()).entries.find((entry) => entry.id === PLAN)
     expect(plan?.name).toBe('Plan.md')
     expect(plan?.parent).not.toBeNull()
-    expect(here.engine.core.spaces.get(SPACE)?.at('Work/Plan.md')?.id).toBe(PLAN)
+    expect(here.engine.core.spaces.get(SPACE)?.knownAt('Work/Plan.md')?.id).toBe(PLAN)
     expect([...here.disk.files.keys()].filter((path) => path.endsWith('Plan.md'))).toEqual([`${ROOT}/Work/Plan.md`])
   })
   test('of a folder another device brought back meanwhile puts what it held into it', async () => {
@@ -1431,7 +1431,7 @@ describe('a note the account will not make under its id (#1068)', () => {
     expect(idea?.id).toBeDefined()
     expect(idea?.id).not.toBe(gone)
     expect(await textOn(account, idea?.id ?? '')).toBe('ship it mk7q')
-    expect(here.engine.core.spaces.get(SPACE)?.at('Idea.md')?.id).toBe(idea?.id)
+    expect(here.engine.core.spaces.get(SPACE)?.knownAt('Idea.md')?.id).toBe(idea?.id)
     expect(here.engine.waiting(SPACE)).toBe(false)
   })
 })
@@ -1928,9 +1928,9 @@ describe('the folder watcher', () => {
       })
     }
     const space = here.engine.core.spaces.get(SPACE)
-    await vi.waitFor(() => expect(space?.at('.Inbox.md')).toBeTruthy())
+    await vi.waitFor(() => expect(space?.knownAt('.Inbox.md')).toBeTruthy())
     await settled()
-    expect(space?.at('.secret.md')).toBeFalsy()
+    expect(space?.knownAt('.secret.md')).toBeFalsy()
     await here.engine.pass(SPACE)
     const account = await here.account.view()
     const inbox = account.entries.find((one) => one.name === '.Inbox.md')
@@ -2835,7 +2835,7 @@ describe('a change to the disk is written down before it is made (lxorb/orden-is
   const TO = `${ROOT}/Moved.md`
   async function cutShort(doing: Doing = { t: 'move', from: 'Ideas.md', to: 'Moved.md' }) {
     const here = await device()
-    const entry = here.engine.core.spaces.get(SPACE)?.at('Ideas.md')
+    const entry = here.engine.core.spaces.get(SPACE)?.knownAt('Ideas.md')
     if (!entry) throw new Error('no such note')
     const { id } = entry
     const cut: Change[] = [put('meta', { key: doingKey(SPACE, id), value: JSON.stringify(doing) })]

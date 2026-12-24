@@ -153,7 +153,7 @@ export class Engine implements AskedEngine {
   entryAt(path: string) {
     const placed = this.placed(path)
     if (!placed || inForeignCopy(placed.path)) return null
-    return placed.space.at(placed.path)
+    return placed.space.knownAt(placed.path)
   }
   foreignCopies(): { space: SpaceState; entry: EntryRow }[] {
     const found: { space: SpaceState; entry: EntryRow }[] = []
@@ -211,7 +211,7 @@ export class Engine implements AskedEngine {
       const left: string[] = []
       const ids = new Map<string, MetaPatch>()
       for (const [path, patch] of Object.entries(patches)) {
-        const entry = space.at(path)
+        const entry = space.knownAt(path)
         if (entry && space.isLive(entry.id)) ids.set(entry.id, patch)
         else left.push(path)
       }
@@ -272,7 +272,7 @@ export class Engine implements AskedEngine {
     return this.at(path, async () => {
       const placed = this.placed(path)
       if (!placed) return 'gone'
-      const entry = placed.space.at(placed.path)
+      const entry = placed.space.knownAt(placed.path)
       if (entry && entry.kind !== 'folder') {
         if (entry.local_path) return true
         if (!away(placed.space, entry)) return 'gone'
@@ -348,7 +348,7 @@ export class Engine implements AskedEngine {
     const placed = this.placed(path)
     if (!placed || placed.space.unjudged(placed.path)) return null
     if (placed.space.rootId === null) await this.takenUp(placed.space)
-    const there = placed.space.at(placed.path)
+    const there = placed.space.knownAt(placed.path)
     if (there) {
       if (mergeable !== undefined) mergeableAfter(placed.space, there, mergeable)
       await this.core.commit()
@@ -385,7 +385,7 @@ export class Engine implements AskedEngine {
     }
     if (was.space !== now.space) {
       if (!(await this.carryAway(was, now))) {
-        const kind = was.space.at(was.path)?.kind === 'folder' ? 'folder' : 'file'
+        const kind = was.space.knownAt(was.path)?.kind === 'folder' ? 'folder' : 'file'
         await was.space.changes(`:${was.path}`, { t: 'make', to: was.path }, (disk) => disk.move(to, from, kind))
         return
       }
@@ -419,7 +419,7 @@ export class Engine implements AskedEngine {
       }
       return
     }
-    const entry = was.space.at(was.path)
+    const entry = was.space.knownAt(was.path)
     const here = !entry || (await was.space.disk.here())
     if (here) moved(this.core, was.space, was.path, now.path)
     else intended(this.core, was.space, entry, now.path)
@@ -429,7 +429,7 @@ export class Engine implements AskedEngine {
   renamed(from: string, to: string): Promise<boolean> {
     return this.at(from, async () => {
       const [was, now] = [this.placed(from), this.placed(to)]
-      const entry = was?.space.at(was.path)
+      const entry = was?.space.knownAt(was.path)
       if (!was || !now || !entry) return false
       intended(this.core, was.space, entry, now.path)
       await this.core.commit()
@@ -441,7 +441,7 @@ export class Engine implements AskedEngine {
     await this.free(from, to)
     const was = this.placed(from)
     const now = this.placed(to)
-    const entry = was?.space.at(was.path)
+    const entry = was?.space.knownAt(was.path)
     if (was && was.space !== now?.space) {
       await this.leaving(was, entry?.id, run)
       return
@@ -482,7 +482,7 @@ export class Engine implements AskedEngine {
   async removing(path: string, run: () => Promise<unknown>): Promise<void> {
     await this.free(path)
     const placed = this.placed(path)
-    await this.inHand(placed, placed?.space.at(placed.path)?.id, [path], async () => {
+    await this.inHand(placed, placed?.space.knownAt(placed.path)?.id, [path], async () => {
       const back = await run()
       await this.at(path, () => this.remove(path, 'person', typeof back === 'string' ? back : undefined))
     })
@@ -514,7 +514,7 @@ export class Engine implements AskedEngine {
       if (placed) {
         const { space, path } = placed
         await Promise.all(entries.flatMap((entry) => space.settling.get(entry.id) ?? []))
-        if (space.at(path)?.id !== id) throw new ChangedSince(path)
+        if (space.knownAt(path)?.id !== id) throw new ChangedSince(path)
       }
       await run()
     } finally {
@@ -538,7 +538,7 @@ export class Engine implements AskedEngine {
     if (!placed) return false
     const { space } = placed
     const wanted = space.paths()
-    for (const entry of space.heldAt(placed.path)) {
+    for (const entry of space.allHeldAt(placed.path)) {
       if (wanted.get(entry.id) !== entry.local_path) return true
     }
     for (const id of space.wantedAt(placed.path)) {
@@ -576,7 +576,7 @@ export class Engine implements AskedEngine {
   drive(space: SpaceState, path: string, drive: string | undefined, seen: ReadonlySet<string>): Promise<boolean> {
     return this.core.use(async () => {
       const now = drive === undefined ? undefined : rootIdOf(drive)
-      const folder = space.at(path)
+      const folder = space.knownAt(path)
       if (folder?.kind !== 'folder' || (!folder.written_hash && !now)) return true
       const files = space.inside(path).filter((one) => one.kind !== 'folder' && !hiddenPath(one.local_path))
       const unseen = files.filter((one) => !seen.has(space.key(one.local_path)))
@@ -762,7 +762,7 @@ export class Engine implements AskedEngine {
   stamped(path: string, mtime: number, size: number): Promise<void> {
     return this.at(path, async () => {
       const placed = this.placed(path)
-      const entry = placed?.space.at(placed.path)
+      const entry = placed?.space.knownAt(placed.path)
       if (!placed || !entry || !(await placed.space.disk.here())) return
       if (entry.kind === 'file' && this.core.touched.has(entry.id)) {
         this.core.stampWaiting.set(entry.id, { mtime, size })

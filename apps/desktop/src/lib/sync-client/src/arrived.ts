@@ -39,7 +39,7 @@ export async function standingIn(
     deleted.find((one) => one.written_hash === hash && space.key(space.spelled(one.name)) === space.key(name))
   const standing: Standing[] = []
   for (const path of paths) {
-    const entry = space.at(path)
+    const entry = space.knownAt(path)
     if (hiddenPath(path) || inForeignCopy(path) || !holdsDocument(entry?.kind ?? kindOfName(path))) continue
     const seen = await disk.look(core.world.join(space.row.root, path))
     if (seen.kind !== 'text') continue

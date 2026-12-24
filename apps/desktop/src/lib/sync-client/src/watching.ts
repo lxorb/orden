@@ -263,7 +263,7 @@ export async function scanned(how: Omit<Watching, 'hear' | 'tell'>, root: string
   const isUnread = (path: string) => unread.some((folder) => space.key(path).startsWith(folder))
   for (const { one, inside } of listed) {
     if (isUnread(inside) || !kept(engine, inside, one.dir)) continue
-    const entry = space.at(inside)
+    const entry = space.knownAt(inside)
     if (one.unlisted && !one.dir) {
       if (entry) await engine.foreign(one.path)
     } else if (!entry) {

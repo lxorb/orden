@@ -113,7 +113,7 @@ describe('a device that has never synced', () => {
     const after = await account.view()
     expect(after.entries.map((one) => one.id).sort()).toEqual(before)
     expect(after.entries.map((one) => one.name).sort()).toEqual(['Ideas.md', 'Plan.md'])
-    for (const note of SEEDED) expect(here.space().at(note.name)?.id).toBe(note.id)
+    for (const note of SEEDED) expect(here.space().knownAt(note.name)?.id).toBe(note.id)
     expect(here.disk.files.size).toBe(SEEDED.length)
     expect(here.space().outbox).toEqual([])
   })
@@ -1146,7 +1146,7 @@ describe('what is done in Orden before the first pass of its space is done (lxor
     }
     const onDisk = [...here.disk.files.keys(), ...here.disk.folders].filter((path) => path.startsWith(`${root}/`))
     const plan = entries.find((one) => one.name === 'Plan.md' || one.name === 'Later.md')
-    const rome = there.space().at('Trips/Rome.md')
+    const rome = there.space().knownAt('Trips/Rome.md')
     return {
       acted: state.acted,
       told,
@@ -1757,14 +1757,14 @@ describe('what another device writes while a hold stands and is answered (lxorb/
     const write = async (one: FreshDevice, bytes: string) => {
       const path = `${one.space().row.root}/minutes.pdf`
       await one.disk.writeBytes(path, new TextEncoder().encode(bytes))
-      if (one.space().at('minutes.pdf')) await one.engine.foreign(path)
+      if (one.space().knownAt('minutes.pdf')) await one.engine.foreign(path)
       else await one.engine.created(path, false)
       await one.engine.pass('sim')
     }
     for (const one of [there, here]) expect(await firstPass(one.engine.core, one.space(), null)).toBe(true)
     await write(there, 'first')
     await here.engine.pass('sim')
-    const id = here.space().at('minutes.pdf')?.id ?? ''
+    const id = here.space().knownAt('minutes.pdf')?.id ?? ''
     await write(there, 'theirs')
     await write(here, 'mine')
     expect(here.engine.core.held.get(id)?.against).toMatchObject({ t: 'blob', theirs: 'h-theirs' })

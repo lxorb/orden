@@ -189,7 +189,7 @@ describe('words the account does not have yet, deleted and restored (lxorb/orden
     const restore = await bin(here, 'New.md')
     await here.engine.pass('sim')
     await restore('New 2.md')
-    expect(here.engine.core.hasDoc(here.space().at('New.md')?.id ?? '')).toBe(true)
+    expect(here.engine.core.hasDoc(here.space().knownAt('New.md')?.id ?? '')).toBe(true)
     expect(here.engine.core.binned.size).toBe(0)
   })
   test('a note that stays deleted is not brought back by them', async () => {

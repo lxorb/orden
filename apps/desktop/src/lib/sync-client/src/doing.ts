@@ -26,7 +26,7 @@ export async function endedDoings(core: Core, space: SpaceState): Promise<void> 
 }
 async function unmade(space: SpaceState, path: string): Promise<void> {
   const full = space.full(path)
-  if (space.at(path) || !(await space.disk.there(full))) return
+  if (space.knownAt(path) || !(await space.disk.there(full))) return
   if ((await space.disk.holds(full))?.length === 0) await space.disk.rmdir(full).catch(() => undefined)
 }
 async function ended(
@@ -37,13 +37,13 @@ async function ended(
 ): Promise<void> {
   const there = (path: string) => space.disk.there(space.full(path))
   if (one.t === 'move') {
-    if (entry.local_path !== one.from || space.at(one.to) || (await there(one.from))) return
+    if (entry.local_path !== one.from || space.knownAt(one.to) || (await there(one.from))) return
     if (await there(one.to)) carry(space, entry, one.to, new Set())
     return
   }
   if (one.t === 'remove') {
     if (await there(one.from)) {
-      if (!entry.local_path && !space.at(one.from)) space.put(entry, { local_path: one.from })
+      if (!entry.local_path && !space.knownAt(one.from)) space.put(entry, { local_path: one.from })
       return
     }
     if (entry.local_path !== one.from) return
@@ -54,7 +54,7 @@ async function ended(
   if (entry.local_path && entry.local_path !== one.to) return
   const seen = await there(one.to)
   if (!seen && entry.local_path === one.to) space.put(entry, { local_path: '' })
-  if (!seen || entry.local_path || space.at(one.to)) return
+  if (!seen || entry.local_path || space.knownAt(one.to)) return
   if (!holdsDocument(entry.kind)) {
     const bytes = await space.disk.readBytes(space.full(one.to))
     if (!bytes) throw new Error(`${one.to} did not read`)

@@ -340,7 +340,7 @@ describe('whatever happens to the root', () => {
         const next = roots[pick(roots.length)]?.() ?? drive
         const path = [...disk.files.keys()].find((one) => !one.endsWith('Their.md'))
         const name = path?.slice(root.length + 1) ?? ''
-        const known = at.id !== null && at.id !== '' && here.space().rootId === at.id && !!here.space().at(name)
+        const known = at.id !== null && at.id !== '' && here.space().rootId === at.id && !!here.space().knownAt(name)
         switch (pick(4)) {
           case 0:
             mount(next)

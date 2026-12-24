@@ -76,7 +76,7 @@ async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: D
     return
   }
   if (!path) return
-  const holder = space.at(path)
+  const holder = space.knownAt(path)
   if (holder && holder !== entry) return
   const text = doc.text()
   const words = unixLines(text)

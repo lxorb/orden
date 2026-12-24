@@ -72,9 +72,9 @@ describe('a space used signed out', () => {
     const passed = await here.engine.pass(here.space)
     expect(passed?.finished).toBe(true)
     const space = spaceOf(here)
-    const plan = space.at('Plan.md')
-    const work = space.at('Work')
-    const notes = space.at('Work/Notes.md')
+    const plan = space.knownAt('Plan.md')
+    const work = space.knownAt('Work')
+    const notes = space.knownAt('Work/Notes.md')
     expect(plan?.seq).not.toBeNull()
     expect(work?.kind).toBe('folder')
     expect(notes?.parent).toBe(work?.id)
@@ -97,7 +97,7 @@ describe('a space used signed out', () => {
     const latin = new Uint8Array([0x23, 0x20, 0xe9, 0x0a])
     const here = await signedOut({ 'Plan.md': 'ship it', 'Latin.md': latin })
     await here.engine.pass(here.space)
-    const latinNote = spaceOf(here).at('Latin.md')
+    const latinNote = spaceOf(here).knownAt('Latin.md')
     expect(latinNote?.kind).toBe('note')
     expect((await noteOf(here.engine, latinNote?.id ?? ''))?.text()).toBe('')
     expect(here.disk.bytes.get(`${ROOT}/Latin.md`)).toEqual(latin)
@@ -105,7 +105,7 @@ describe('a space used signed out', () => {
   test('keeps an entry its id through a rename and a move, and the disk where they put it', async () => {
     const here = await signedOut({ 'Plan.md': 'ship it', 'Work/Notes.md': 'eggs' })
     await here.engine.pass(here.space)
-    const id = spaceOf(here).at('Plan.md')?.id
+    const id = spaceOf(here).knownAt('Plan.md')?.id
     await here.engine.moving(`${ROOT}/Plan.md`, `${ROOT}/Work/Plan.md`, () =>
       here.disk.move(`${ROOT}/Plan.md`, `${ROOT}/Work/Plan.md`),
     )
@@ -114,7 +114,7 @@ describe('a space used signed out', () => {
     )
     await here.engine.pass(here.space)
     const space = spaceOf(here)
-    expect(space.at('Work/Ship.md')?.id).toBe(id)
+    expect(space.knownAt('Work/Ship.md')?.id).toBe(id)
     expect(space.entries.get(id ?? '')?.name).toBe('Ship.md')
     expect(space.outbox).toEqual([])
     expect([...here.disk.files.keys()].sort()).toEqual([`${ROOT}/Work/Notes.md`, `${ROOT}/Work/Ship.md`])
@@ -122,7 +122,7 @@ describe('a space used signed out', () => {
   test('confirms what was typed, and keeps it and the ids through a relaunch', async () => {
     const here = await signedOut({ 'Plan.md': 'ship it' })
     await here.engine.pass(here.space)
-    const id = spaceOf(here).at('Plan.md')?.id ?? ''
+    const id = spaceOf(here).knownAt('Plan.md')?.id ?? ''
     await here.disk.typed(`${ROOT}/Plan.md`, 'ship it today')
     await here.engine.foreign(`${ROOT}/Plan.md`)
     expect(here.engine.waiting(here.space)).toBe(true)
@@ -131,7 +131,7 @@ describe('a space used signed out', () => {
     await here.engine.quit()
     here.engine.stop()
     const again = await here.launch()
-    expect(again.core.spaces.get(here.space)?.at('Plan.md')?.id).toBe(id)
+    expect(again.core.spaces.get(here.space)?.knownAt('Plan.md')?.id).toBe(id)
     expect((await noteOf(again, id))?.text()).toBe('ship it today')
     await again.pass(here.space)
     expect(here.disk.files.get(`${ROOT}/Plan.md`)).toBe('ship it today')
@@ -139,8 +139,8 @@ describe('a space used signed out', () => {
   test('brings a delete put back under its ids, and deletes nothing else', async () => {
     const here = await signedOut({ 'Work/Notes.md': 'eggs', 'Plan.md': 'ship it' })
     await here.engine.pass(here.space)
-    const folder = spaceOf(here).at('Work')?.id
-    const note = spaceOf(here).at('Work/Notes.md')?.id
+    const folder = spaceOf(here).knownAt('Work')?.id
+    const note = spaceOf(here).knownAt('Work/Notes.md')?.id
     await here.engine.removing(`${ROOT}/Work`, async () => {
       await here.disk.remove(`${ROOT}/Work`)
       return 'trash-1'
@@ -151,8 +151,8 @@ describe('a space used signed out', () => {
     expect(await here.engine.restored(`${ROOT}/Work`, 'trash-1')).toBe(true)
     await here.engine.pass(here.space)
     const space = spaceOf(here)
-    expect(space.at('Work')?.id).toBe(folder)
-    expect(space.at('Work/Notes.md')?.id).toBe(note)
+    expect(space.knownAt('Work')?.id).toBe(folder)
+    expect(space.knownAt('Work/Notes.md')?.id).toBe(note)
     expect(space.isLive(note ?? '')).toBe(true)
     expect(here.disk.files.get(`${ROOT}/Work/Notes.md`)).toBe('eggs')
     expect(here.disk.files.get(`${ROOT}/Plan.md`)).toBe('ship it')
@@ -161,7 +161,7 @@ describe('a space used signed out', () => {
   test('makes a note again where its file is when the rules refuse its making', async () => {
     const here = await signedOut({ 'Work/Notes.md': 'eggs' })
     await here.engine.pass(here.space)
-    const work = spaceOf(here).at('Work')?.id ?? ''
+    const work = spaceOf(here).knownAt('Work')?.id ?? ''
     await here.disk.typed(`${ROOT}/Work/Idea.md`, 'words')
     const made = (await here.engine.created(`${ROOT}/Work/Idea.md`, false, 'words')) ?? ''
     const space = spaceOf(here)
@@ -174,7 +174,7 @@ describe('a space used signed out', () => {
     if (entry) space.put(entry, { parent: 'nowhere' })
     space.changed()
     await here.engine.pass(here.space)
-    const idea = spaceOf(here).at('Work/Idea.md')
+    const idea = spaceOf(here).knownAt('Work/Idea.md')
     expect(idea?.id).not.toBe(made)
     expect(idea?.parent).toBe(work)
     expect(spaceOf(here).isLive(idea?.id ?? '')).toBe(true)
@@ -196,10 +196,10 @@ describe('a space used signed out', () => {
     await here.engine.core.commit()
     await here.engine.pass(here.space)
     const space = spaceOf(here)
-    expect(space.at('Plan.md')?.id).toBe(plan)
-    expect(space.at('Work')?.id).toBe(work)
-    const notes = space.at('Work/Notes.md')?.id ?? ''
-    expect(space.at('Work/Notes.md')?.parent).toBe(work)
+    expect(space.knownAt('Plan.md')?.id).toBe(plan)
+    expect(space.knownAt('Work')?.id).toBe(work)
+    const notes = space.knownAt('Work/Notes.md')?.id ?? ''
+    expect(space.knownAt('Work/Notes.md')?.parent).toBe(work)
     const same = JSON.parse((await carriedIds(here.engine.core.store, isLocal, 'u1')).get(ROOT) ?? '{}')
     expect(same).toEqual({ 'Plan.md': plan, Work: work, 'Work/Notes.md': notes })
     const other = JSON.parse((await carriedIds(here.engine.core.store, isLocal, 'u2')).get(ROOT) ?? '{}')

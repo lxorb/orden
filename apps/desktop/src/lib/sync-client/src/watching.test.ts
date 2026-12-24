@@ -94,7 +94,7 @@ describe('a launch scan', () => {
         ['g', gone],
       ]),
       key: (path: string) => path,
-      at: () => null,
+      knownAt: () => null,
       paths: () => new Map(),
       wantedAt: () => [],
     }
@@ -160,7 +160,7 @@ describe('a whole scan of a space that is there', () => {
     rootId: 'disk',
     entries,
     key: (path: string) => path,
-    at: (path: string) => entries.get(`${ROOT}/${path}`) ?? null,
+    knownAt: (path: string) => entries.get(`${ROOT}/${path}`) ?? null,
     paths: () => new Map(),
     wantedAt: () => [],
   })
@@ -222,7 +222,7 @@ describe('what is heard while a first pass runs', () => {
       rootId: 'disk',
       entries,
       key: (path: string) => path,
-      at: () => null,
+      knownAt: () => null,
       paths: () => new Map(),
       wantedAt: () => [],
     }
@@ -313,7 +313,7 @@ describe('a rename another program makes', () => {
       rootId: 'disk',
       entries: new Map(),
       key: (path: string) => path,
-      at: () => null,
+      knownAt: () => null,
       paths: () => new Map(),
       wantedAt: () => [],
     }
@@ -377,7 +377,7 @@ describe('a note another program moves', () => {
       rootId: 'disk',
       entries: new Map(),
       key: (path: string) => path,
-      at: () => null,
+      knownAt: () => null,
       paths: () => new Map(),
       wantedAt: () => [],
     })
@@ -489,7 +489,7 @@ describe('a space whose folder is gone', () => {
       rootId: 'disk',
       entries,
       key: (path: string) => path,
-      at: (path: string) => entries.get(`${ROOT}/${path}`) ?? null,
+      knownAt: (path: string) => entries.get(`${ROOT}/${path}`) ?? null,
       paths: () => new Map(),
       wantedAt: () => [],
     }
@@ -566,7 +566,7 @@ describe('a space whose folder came back', () => {
       rootId: 'disk',
       entries,
       key: (path: string) => path,
-      at: (path: string) => entries.get(`${ROOT}/${path}`) ?? null,
+      knownAt: (path: string) => entries.get(`${ROOT}/${path}`) ?? null,
       paths: () => new Map(),
       wantedAt: () => [],
     }

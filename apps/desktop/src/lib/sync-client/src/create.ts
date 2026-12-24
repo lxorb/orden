@@ -162,7 +162,7 @@ export function atOrUnder(space: SpaceState, path: string): EntryRow[] {
   })
 }
 export function moved(core: Core, space: SpaceState, from: string, to: string): void {
-  const entry = space.at(from)
+  const entry = space.knownAt(from)
   if (!entry || (inForeignCopy(to) && !inForeignCopy(from))) return
   const parent = folderFor(core, space, folderOf(to))
   carried(space, from, to)
@@ -257,7 +257,7 @@ function fileShows(core: Core, space: SpaceState, entry: EntryRow): boolean {
   return pulled !== undefined && known.docSeq <= pulled
 }
 export function removed(core: Core, space: SpaceState, path: string, by: 'person' | Absent, back?: string): void {
-  const entry = space.at(path)
+  const entry = space.knownAt(path)
   if (!entry) return
   const gone = atOrUnder(space, path)
   let heard = space.row.cursor
@@ -310,7 +310,7 @@ function here(entry: EntryRow): boolean {
   return entry.local_path !== ''
 }
 function heldByAnother(space: SpaceState, path: string, entry: EntryRow): boolean {
-  const holder = space.at(path)
+  const holder = space.knownAt(path)
   return holder !== null && holder !== entry
 }
 function making(space: SpaceState, id: string, unsent = false): boolean {
@@ -374,7 +374,7 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
   const copies: { entry: EntryRow; at: string }[] = []
   const takenUp = async ({ entry, at }: { entry: EntryRow; at: string }): Promise<'done' | 'nowhere' | 'fold'> => {
     if (here(entry)) {
-      if (space.key(entry.local_path) !== space.key(at) && !space.at(at)) copies.push({ entry, at })
+      if (space.key(entry.local_path) !== space.key(at) && !space.knownAt(at)) copies.push({ entry, at })
       queueBack(entry)
       return 'done'
     }

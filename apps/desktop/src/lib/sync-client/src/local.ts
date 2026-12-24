@@ -47,7 +47,7 @@ export async function localFirst(
     if (core.life !== life) return false
     const full = core.world.join(space.row.root, one.path)
     await core.oneAt(full, async () => {
-      if (space.at(one.path)) return
+      if (space.knownAt(one.path)) return
       const document = !one.dir && holdsDocument(kindOfName(one.path))
       const kept = document ? await wordsToKeep(space.disk, full) : {}
       if (kept === null) return
