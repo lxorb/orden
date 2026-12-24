@@ -43,8 +43,8 @@
 <div class="remote">
   {#key host?.id}
     <div class="page" in:arrive>
-      {#if host}
-        <HostDetail {host} onback={() => (chosen = null)} onconfig={() => void openConfig()} />
+      {#each host ? [host] : [] as one (one.id)}
+        <HostDetail host={one} onback={() => (chosen = null)} onconfig={() => void openConfig()} />
       {:else}
         <SessionsCard />
         {#if remote.hosts.length}<h3>Hosts</h3>{/if}
@@ -90,7 +90,7 @@
         {#if remote.file}
           <button class="orden-action" onclick={() => void openConfig()}>Open config</button>
         {/if}
-      {/if}
+      {/each}
 
       {#if problem}
         <p class="hint bad">{problem}</p>

@@ -102,14 +102,13 @@
         {#if !folded}
           <ul class="list orden-plain-list" data-todos-list transition:slide={{ duration: dur(180), easing: cubicOut }}>
             {#each listed as todo (todo.id)}
-              {@const here = open?.id === todo.id ? open : null}
               <li out:away>
                 <TodoRow {todo} column={group.key} {rows} />
-                {#if here}
+                {#each open?.id === todo.id ? [open] : [] as here (here.id)}
                   <div class="sheet" in:slide={{ duration: dur(180), easing: cubicOut }}>
                     <TodoEditor todo={here} {shown} onclose={() => (openId = null)} />
                   </div>
-                {/if}
+                {/each}
               </li>
             {/each}
           </ul>

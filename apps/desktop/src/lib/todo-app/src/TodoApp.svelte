@@ -98,11 +98,11 @@
           <TodoList {nav} {shown} />
           {#if beside}
             <aside class="side" aria-label="Todo" data-todos-side>
-              {#if open}
-                <TodoEditor todo={open} {shown} onclose={() => (nav.open = null)} />
+              {#each open ? [open] : [] as one (one.id)}
+                <TodoEditor todo={one} {shown} onclose={() => (nav.open = null)} />
               {:else}
                 <p class="none">Pick a todo to see it here</p>
-              {/if}
+              {/each}
             </aside>
           {/if}
         {/if}
