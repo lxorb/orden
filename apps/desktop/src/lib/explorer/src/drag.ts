@@ -10,11 +10,11 @@ import {
   isTreeDrag,
   message,
 } from '../../ui-kit/src/api'
-import { invoke, joinPath, platform } from '../../platform/src/api'
+import { identifier, invoke, joinPath, platform } from '../../platform/src/api'
 import type { OutsideStep } from '../../file-undo/src/api'
 import { fileAsking, workspace } from '../../workspace/src/api'
 import { carry, freeName, landsIn, record, takenNames } from './changes'
-import { listFolder } from './commands'
+import { deleteForGood, listFolder, renameTo } from './commands'
 import { inASpace } from './open'
 import type { ExplorerView } from './view.svelte'
 
@@ -85,31 +85,48 @@ export async function writeInto(view: ExplorerView, files: readonly PickedFile[]
   try {
     const listing = await listFolder(folder)
     const taken = takenNames(listing.entries.map((one) => one.name))
-    const tops = new Map<string, string>()
-    for (const file of files) {
-      const [top = '', ...rest] = (file.webkitRelativePath?.length ? file.webkitRelativePath : file.name).split('/')
-      const name = tops.get(top) ?? freeName(taken, top)
-      let fresh = !tops.has(top)
+    for (const [top, some] of byTop(files)) {
+      const name = freeName(taken, top.trim())
       taken.add(name.toLowerCase())
-      tops.set(top, name)
-      const under = [name, ...rest].join('/')
-      let more = false
-      for await (const bytes of pieces(file)) {
-        await invoke('explorer_write', {
-          folder,
-          under,
-          bytes,
-          ...(more ? { more } : {}),
-          ...(fresh ? { fresh } : {}),
-        })
-        if (fresh) made.push({ op: 'made', path: joinPath(listing.path, name) })
-        fresh = false
-        more = true
-      }
+      made.push({ op: 'made', path: await landed(listing.path, name, some) })
     }
   } catch (error) {
     view.tell(message(error, 'could not copy this'))
   }
   record(made)
   await view.reload()
+}
+function byTop(files: readonly PickedFile[]): [string, PickedFile[]][] {
+  const folders = new Map<string, PickedFile[]>()
+  const all: [string, PickedFile[]][] = []
+  for (const file of files) {
+    const path = (file.webkitRelativePath?.length ? file.webkitRelativePath : file.name).split('/')
+    const [top = ''] = path
+    const held = path.length > 1 ? folders.get(top) : undefined
+    if (held) held.push(file)
+    else {
+      const some = [file]
+      all.push([top, some])
+      if (path.length > 1) folders.set(top, some)
+    }
+  }
+  return all
+}
+async function landed(folder: string, name: string, files: readonly PickedFile[]): Promise<string> {
+  const held = `.${identifier()}.orden.tmp`
+  try {
+    for (const file of files) {
+      const [, ...rest] = file.webkitRelativePath?.split('/') ?? []
+      const under = [held, ...rest].join('/')
+      let more = false
+      for await (const bytes of pieces(file)) {
+        await invoke('explorer_write', { folder, under, bytes, ...(more ? { more } : {}) })
+        more = true
+      }
+    }
+    return await renameTo(joinPath(folder, held), name)
+  } catch (error) {
+    await deleteForGood([joinPath(folder, held)]).catch(() => undefined)
+    throw error
+  }
 }

@@ -190,6 +190,14 @@ export async function carry(
   const shared = into || how === 'copy' ? [] : inside.filter((one) => !canWriteAt(one))
   if (shared.length && !(await workspace.asksOwnCopy(shared.map((one) => nameOf(one))))) return [...sources]
   const answered = asked || shared.length > 0
+  if (!into) {
+    try {
+      await listFolder(folder)
+    } catch (error) {
+      tell(message(error, 'could not read this folder'))
+      return [...sources]
+    }
+  }
   const names = into ? [] : await clashesIn([...inside, ...outside], folder).catch(() => [])
   const clash = names.length ? await clashFor(names) : 'keep'
   if (clash === null) return [...sources]
