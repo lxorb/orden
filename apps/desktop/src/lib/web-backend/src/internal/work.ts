@@ -33,7 +33,7 @@ import {
   unwatchWorking,
   watchWorking,
 } from '../../../crate/src/api'
-import { type Check, type InternalFolder, parentsOf } from './folder'
+import { type Check, type InternalFolder, movedChange, parentsOf } from './folder'
 import { type Mounted, mountOf, mounts } from './roots'
 
 export const WORK = '.work'
@@ -148,17 +148,16 @@ export class Mirror {
         void this.queue(() => this.heard(changes, this.renamedInStore))
       }),
     )
-    const inWork = (one: SpaceChange): SpaceChange[] => {
-      const [path, from] = [one.path, one.kind === 'renamed' ? one.from : one.path].map((at) =>
-        within(this.disk.root, at),
-      )
-      if (!path) return []
-      return one.kind === 'renamed' ? [{ ...one, path, from: from ?? '' }] : [{ ...one, path }]
-    }
+    const inWork = (one: SpaceChange) => movedChange(one, (path) => within(this.disk.root, path) ?? '')
     this.stops.push(
       await this.disk.watch((news) => {
         void this.queue(() =>
-          news.scan ? this.settle(null) : this.heard(news.changes.flatMap(inWork), this.renamedInWork),
+          news.scan
+            ? this.settle(null)
+            : this.heard(
+                news.changes.map(inWork).filter((one) => one.path),
+                this.renamedInWork,
+              ),
         )
       }),
     )
@@ -441,16 +440,7 @@ function crateDisk(folder: string): WorkDisk {
     rmdir: (rel) => crate<undefined>('remove_empty_folder', { path: at(rel) }).catch(() => undefined),
     rename: (from, to) => crate('rename_note', { from: at(from), to: at(to) }),
     async watch(heard) {
-      await watchWorking(root, (news) =>
-        heard({
-          ...news,
-          changes: news.changes.map((one) =>
-            one.kind === 'renamed'
-              ? { ...one, path: back(one.path), from: back(one.from) }
-              : { ...one, path: back(one.path) },
-          ),
-        }),
-      )
+      await watchWorking(root, (news) => heard({ ...news, changes: news.changes.map((one) => movedChange(one, back)) }))
       return () => void unwatchWorking(root).catch(() => undefined)
     },
     loadSeen: () => lookThrough(crate, joinPath(folder, WORK_KEPT)),

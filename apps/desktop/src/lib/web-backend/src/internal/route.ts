@@ -1,4 +1,4 @@
-import type { Invoke } from '@orden/contracts'
+import type { Entry, Invoke } from '@orden/contracts'
 import { joinPath, mustRead, nameOf, normalise } from '../../../platform/src/api'
 import type { Trashed } from '../web/store'
 import type { Piece } from './folder'
@@ -18,17 +18,12 @@ function outOf(mount: Mounted, path: string): string {
   if (!at.startsWith(`${mount.web}/`)) return path
   return joinPath(mount.root, at.slice(mount.web.length + 1))
 }
-interface Entry {
-  name: string
-  path: string
-  children?: Entry[]
-}
 function treeOut(mount: Mounted, entry: Entry): Entry {
   return {
     ...entry,
     ...(normalise(entry.path) === mount.web ? { name: nameOf(mount.root) } : {}),
     path: outOf(mount, entry.path),
-    ...(entry.children ? { children: entry.children.map((one) => treeOut(mount, one)) } : {}),
+    children: entry.children.map((one) => treeOut(mount, one)),
   }
 }
 const outOfAny = (path: string) => mounts().reduce((at, mount) => outOf(mount, at), path)
@@ -72,7 +67,7 @@ export async function internalInvoke<T>(command: string, args: Record<string, un
     if (typeof value !== 'string') continue
     const found = mountOf(value)
     named.add(found?.mount ?? null)
-    if (found) inWeb[key] = found.inside ? `${found.mount.web}/${found.inside}` : found.mount.web
+    if (found) inWeb[key] = found.web
   }
   if (named.size > 1) {
     const { across } = await import('./across')
