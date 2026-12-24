@@ -44,9 +44,10 @@ export type Placing = <T extends Thing>(thing: T) => Placed<T>
 export function placing(pages: readonly PageNode[]): Placing {
   const column = columnOf(pages)
   const under = (thing: Thing): PageNode | null => {
-    if (!pages.length || 'fromNode' in thing) return null
-    if ('points' in thing) return inkOwnerOf(thing, column)
-    return isPage(thing) ? thing : ownerOf(thing, column)
+    if ('fromNode' in thing) return null
+    if (!('points' in thing) && isPage(thing)) return thing
+    if (!pages.length) return null
+    return 'points' in thing ? inkOwnerOf(thing, column) : ownerOf(thing, column)
   }
   return (thing) => ({ id: thing.id, page: under(thing), drawn: thing })
 }
