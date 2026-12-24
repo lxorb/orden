@@ -97,7 +97,10 @@ class Store {
       if (from !== null && to !== null) ownPointersHere()?.moved(from, to)
       await this.pointed?.moved(from, to)
     },
-    folderMoved: (from: string, to: string) => ownPointersHere()?.moved(from, to),
+    folderMoved: (from: string, to: string) => {
+      ownPointersHere()?.moved(from, to)
+      this.pointed?.changed()
+    },
     lookAgain: () => this.pointed?.look(),
   }
   async start(id: string | null): Promise<void> {
