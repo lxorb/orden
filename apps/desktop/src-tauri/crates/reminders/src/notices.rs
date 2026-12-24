@@ -65,7 +65,6 @@ fn probing() -> bool {
 }
 #[tauri::command(async)]
 pub fn notice_show(webview: tauri::Webview, app: AppHandle, notice: Notice) -> Result<(), String> {
-    orden_base::labels::from_the_app(&webview)?;
     if !plain(&notice) {
         return Err("a notice is named by plain characters".into());
     }
@@ -81,8 +80,7 @@ pub fn notice_show(webview: tauri::Webview, app: AppHandle, notice: Notice) -> R
     shown(&app, &notice)
 }
 #[tauri::command(async)]
-pub fn notice_clear(webview: tauri::Webview, app: AppHandle, tag: String) -> Result<(), String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn notice_clear(app: AppHandle, tag: String) -> Result<(), String> {
     #[cfg(windows)]
     windows::clear(&app, &tag).map_err(|error| error.message())?;
     #[cfg(target_os = "macos")]

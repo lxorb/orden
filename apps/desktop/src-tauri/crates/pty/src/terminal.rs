@@ -122,23 +122,16 @@ fn place(webview: &Webview) -> Result<Place, String> {
         starter: hold::Starter { apart, program, args: vec![hold::MODE.to_owned()] },
     })
 }
-fn owner(webview: &Webview) -> Result<String, String> {
-    orden_base::labels::own_window(webview)
-}
 fn on<T>(webview: &Webview, id: &str, run: impl FnOnce(&Session) -> T) -> Result<T, String> {
-    let (session, _) = webview.state::<Terminals>().held(&owner(webview)?, id)?;
+    let (session, _) = webview.state::<Terminals>().held(webview.label(), id)?;
     Ok(run(&session))
 }
 fn usable(id: &str) -> Result<(), String> {
     is_id(id, 80).then_some(()).ok_or_else(|| "not a terminal name".to_owned())
 }
 #[tauri::command]
-pub async fn terminal_shells(webview: Webview) -> Result<&'static [shells::Shell], String> {
-    orden_base::lane::off_the_runtime(move || -> Result<&'static [shells::Shell], String> {
-        owner(&webview)?;
-        Ok(shells::detected())
-    })
-    .await
+pub async fn terminal_shells() -> &'static [shells::Shell] {
+    orden_base::lane::off_the_runtime(shells::detected).await
 }
 #[allow(clippy::too_many_arguments)]
 #[tauri::command]
@@ -157,7 +150,7 @@ pub async fn pty_spawn(
 ) -> Result<Spawned, String> {
     let stamp = webview.state::<Terminals>().stamp();
     orden_base::lane::off_the_runtime(move || -> Result<Spawned, String> {
-        let owner = owner(&webview)?;
+        let owner = webview.label().to_owned();
         usable(&id)?;
         let key = key.filter(|one| usable(one).is_ok()).unwrap_or_else(|| id.clone());
         let terminals = webview.state::<Terminals>();
@@ -248,7 +241,7 @@ pub struct Shown {
 #[tauri::command]
 pub async fn terminal_sessions(webview: Webview) -> Result<Vec<Shown>, String> {
     orden_base::lane::off_the_runtime(move || -> Result<Vec<Shown>, String> {
-        let owner = owner(&webview)?;
+        let owner = webview.label().to_owned();
         let place = place(&webview)?;
         let here: Vec<String> = webview
             .state::<Terminals>()
@@ -273,17 +266,12 @@ pub async fn terminal_sessions(webview: Webview) -> Result<Vec<Shown>, String> {
     .await
 }
 #[tauri::command]
-pub async fn terminal_tmux(webview: Webview) -> Result<Vec<tmux::Found>, String> {
-    orden_base::lane::off_the_runtime(move || -> Result<Vec<tmux::Found>, String> {
-        owner(&webview)?;
-        Ok(tmux::listed())
-    })
-    .await
+pub async fn terminal_tmux() -> Vec<tmux::Found> {
+    orden_base::lane::off_the_runtime(tmux::listed).await
 }
 #[tauri::command]
 pub async fn pty_name(webview: Webview, key: String, name: String) -> Result<(), String> {
     orden_base::lane::off_the_runtime(move || -> Result<(), String> {
-        owner(&webview)?;
         usable(&key)?;
         session::told(&place(&webview)?, &key, wire::NAME, name.as_bytes())
     })
@@ -292,7 +280,6 @@ pub async fn pty_name(webview: Webview, key: String, name: String) -> Result<(),
 #[tauri::command]
 pub async fn pty_end(webview: Webview, key: String) -> Result<(), String> {
     orden_base::lane::off_the_runtime(move || -> Result<(), String> {
-        owner(&webview)?;
         usable(&key)?;
         session::end(&place(&webview)?, &key)
     })
@@ -301,7 +288,6 @@ pub async fn pty_end(webview: Webview, key: String) -> Result<(), String> {
 #[tauri::command]
 pub async fn pty_held(webview: Webview, key: String) -> Result<bool, String> {
     orden_base::lane::off_the_runtime(move || -> Result<bool, String> {
-        owner(&webview)?;
         usable(&key)?;
         Ok(session::held(&place(&webview)?, &key))
     })
@@ -345,8 +331,7 @@ pub fn pty_seen(webview: Webview, id: String, bytes: usize) -> Result<(), String
 }
 #[tauri::command(async)]
 pub fn pty_busy(webview: Webview, id: String) -> Result<bool, String> {
-    let owner = owner(&webview)?;
-    let (session, remote) = webview.state::<Terminals>().held(&owner, &id)?;
+    let (session, remote) = webview.state::<Terminals>().held(webview.label(), &id)?;
     Ok(remote || session.busy())
 }
 #[tauri::command(async)]
@@ -368,19 +353,17 @@ pub fn pty_usage(webview: Webview, id: String) -> Result<Option<orden_base::usag
         orden_base::usage::sample(&format!("pty:{id}"), orden_base::usage::Whose::Tree(pid))
     }))
 }
-fn let_go(webview: &Webview, id: &str, killing: bool) -> Result<(), String> {
-    let owner = owner(webview)?;
-    let mine = |one: &str, held: &Held| one == id && held.owner == owner;
+fn let_go(webview: &Webview, id: &str, killing: bool) {
+    let mine = |one: &str, held: &Held| one == id && held.owner == webview.label();
     webview.state::<Terminals>().part(killing, mine);
-    Ok(())
 }
 #[tauri::command]
-pub fn pty_kill(webview: Webview, id: String) -> Result<(), String> {
-    let_go(&webview, &id, true)
+pub fn pty_kill(webview: Webview, id: String) {
+    let_go(&webview, &id, true);
 }
 #[tauri::command]
-pub fn pty_detach(webview: Webview, id: String) -> Result<(), String> {
-    let_go(&webview, &id, false)
+pub fn pty_detach(webview: Webview, id: String) {
+    let_go(&webview, &id, false);
 }
 #[tauri::command]
 pub fn pty_take(webview: Webview, id: String) -> Result<(), String> {

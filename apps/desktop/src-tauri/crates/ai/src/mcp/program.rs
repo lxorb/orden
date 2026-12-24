@@ -89,8 +89,7 @@ pub fn command_in(said: &str) -> Option<&str> {
     })
 }
 #[tauri::command(async)]
-pub fn mcp_program(webview: tauri::Webview) -> Result<String, String> {
-    orden_base::labels::from_the_app(&webview)?;
+pub fn mcp_program() -> Result<String, String> {
     program().map(|path| path.display().to_string())
 }
 #[cfg(test)]
