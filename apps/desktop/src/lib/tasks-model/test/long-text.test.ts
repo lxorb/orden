@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { addTask as quickAdd } from '../../quick-add/src/write'
 import { addTask, LIMITS, todos } from '../src/api'
 
-await todos.opened({ owner: null, server: null, device: 'test' })
+await todos.opened({ owner: null, server: null })
 const paragraph = `Read the report ${'and the appendix '.repeat(60)}before Friday`
 describe('a task added from text longer than a title', () => {
   test.each([false, true])('is kept with the whole text as its description (typed: %s)', async (typed) => {

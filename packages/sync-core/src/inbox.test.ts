@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { inboxChangeOf, inboxStamp, mergedInbox, newer } from './inbox'
+import { inboxChangeOf, inboxStamp, InboxWriter, mergedInbox, newer } from './inbox'
 
 describe('an inbox stamp', () => {
   test('sorts by time, then by count, then by device, as text', () => {
@@ -18,6 +18,16 @@ describe('an inbox stamp', () => {
     const stamp = inboxStamp(Date.UTC(2026, 10, 7), 3, 'laptop-1')
     expect(inboxChangeOf({ id: 'a', fields: { text: 'x' }, stamps: { text: stamp } })).not.toBeNull()
   })
+})
+test('two writers never make the same stamp, and what a person did ranks above a mend of the same instant', () => {
+  const [one, other] = [new InboxWriter(() => 1_000), new InboxWriter(() => 1_000)]
+  const held = inboxStamp(1_000, 0, 'x')
+  const mends = [one, one, other].map((writer) => writer.stamp([held], true))
+  const said = [one, one, other].map((writer) => writer.stamp([held]))
+  expect(new Set([...mends, ...said]).size).toBe(6)
+  expect([...mends, ...said].sort().slice(0, 3)).toEqual([...mends].sort())
+  for (const stamp of mends)
+    expect(inboxChangeOf({ id: 'a', fields: { text: 'x' }, stamps: { text: stamp } })).not.toBeNull()
 })
 describe('merging a change into a to-do', () => {
   test('takes each field whose stamp is later and says whether anything changed', () => {

@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { expect, test } from 'vitest'
 
 const { todos } = await import('../../tasks-model/src/api')
-await todos.opened({ owner: null, server: null, device: 'test' })
+await todos.opened({ owner: null, server: null })
 const { addTask } = await import('./write')
 test('the start date picked in quick add is the todo’s start, and its deadline stays its own', async () => {
   const rent = await addTask({ title: 'Pay rent', labels: [], start: '2026-11-20' })

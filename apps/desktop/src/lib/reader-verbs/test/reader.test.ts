@@ -14,7 +14,7 @@ vi.mock('../../tasks-model/src/api', async (actual) => {
     now: () => Date.now(),
     channel: () => null,
   })
-  await store.opened({ owner: null, server: null, device: 'test' })
+  await store.opened({ owner: null, server: null })
   return { ...real, todos: store, letGo: () => letGo() }
 })
 const { readerPort, Refused } = await import('../src/api')
@@ -49,7 +49,7 @@ describe('a todo changed while the todos are still opening', () => {
       letGo: () => void
     }
     const added = (await reader.addTask({ text: 'Water the plants' })) as { id: string }
-    const opening = model.todos.opened({ owner: 'later', server: null, device: 'test' })
+    const opening = model.todos.opened({ owner: 'later', server: null })
     await vi.waitFor(() => expect(model.todos.todos).toEqual([]))
     const changing = reader.updateTask({ at: added.id, done: true })
     model.letGo()

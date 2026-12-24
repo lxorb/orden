@@ -5,7 +5,7 @@ test('a page of the account the disk refused is not passed over: it is asked for
   const server = new MemoryTodoServer().forUser('u')
   const disk = new MemoryTodoDisk()
   const store = storeOn(disk)
-  await store.opened({ owner: 'u', server, device: 'laptop' })
+  await store.opened({ owner: 'u', server })
   await store.exchange()
   const stamp = '000000001-0000-x'
   const phone = { kind: 'todo', title: 'From the phone' }
@@ -19,13 +19,13 @@ test('a page of the account the disk refused is not passed over: it is asked for
 test('todos the disk would not open once are opened by the next look or the next change, not only by a restart', async () => {
   const disk = new MemoryTodoDisk()
   const first = storeOn(disk)
-  await first.opened({ owner: null, server: null, device: 'laptop' })
+  await first.opened({ owner: null, server: null })
   await first.add({ title: 'Kept' })
   let refusals = 2
   const store = storeOn(disk, {
     openDisk: () => (refusals-- > 0 ? Promise.reject(new Error('disk full')) : Promise.resolve(disk)),
   })
-  await store.opened({ owner: null, server: null, device: 'laptop' })
+  await store.opened({ owner: null, server: null })
   expect((await store.add({ title: 'Too early' })).ok).toBe(false)
   await store.exchange()
   expect(store.todos.map((one) => one.title)).toEqual(['Kept'])
@@ -48,11 +48,11 @@ test('what the disk took is told as kept, though the account changed hands befor
       }
     },
   })
-  await store.opened({ owner: null, server: null, device: 'laptop' })
+  await store.opened({ owner: null, server: null })
   const put = disk.put.bind(disk)
   vi.spyOn(disk, 'put').mockImplementationOnce(async (items, cursor) => {
     const kept = await put(items, cursor)
-    await store.opened({ owner: 'u', server: null, device: 'laptop' })
+    await store.opened({ owner: 'u', server: null })
     return kept
   })
   expect((await store.add({ title: 'Kept' })).ok).toBe(true)
@@ -62,7 +62,7 @@ test('what the disk took is told as kept, though the account changed hands befor
 test('what the disk refuses is refused to the caller and not shown as kept', async () => {
   const disk = new MemoryTodoDisk()
   const store = storeOn(disk)
-  await store.opened({ owner: null, server: null, device: 'laptop' })
+  await store.opened({ owner: null, server: null })
   const kept = await added(store, { title: 'Kept' })
   const put = vi.spyOn(disk, 'put').mockRejectedValue(new Error('disk full'))
   expect((await store.add({ title: 'Lost' })).ok).toBe(false)
