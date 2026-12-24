@@ -3,7 +3,7 @@ import { onDisk, readText, removeTaking } from '../../platform/src/api'
 import { writeIfAbsent } from '../../file-writes/src/api'
 import type { Turning } from './from-pdf'
 
-export function turningIn(root: string | null, move: (from: string, to: string) => Promise<void>): Turning {
+export function turningIn(root: string | null, move: Turning['move']): Turning {
   warmPdf()
   return {
     root,
