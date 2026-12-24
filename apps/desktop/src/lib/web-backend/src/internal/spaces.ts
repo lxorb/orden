@@ -10,7 +10,7 @@ import {
   readDisk,
   safeName,
 } from '../../../platform/src/api'
-import { type Mounted, mountOf } from './roots'
+import { type Mounted, rootAt } from './roots'
 
 interface Space {
   name: string
@@ -102,8 +102,7 @@ export function keptFolder(root: string): {
   readText(path: string): Promise<string | null>
   read(path: string): Promise<Uint8Array | null>
 } | null {
-  const found = mountOf(root)
-  return found && !found.inside ? found.mount.folder : null
+  return rootAt(root)?.folder ?? null
 }
 export async function listedWith(folders: readonly Space[]): Promise<Space[]> {
   const kept = await keptSpaces()
@@ -115,9 +114,9 @@ export async function listedWith(folders: readonly Space[]): Promise<Space[]> {
 const letGo = new Map<string, () => void>()
 const work = () => import('./work')
 function keptAt(root: string): Mounted {
-  const found = mountOf(root)
-  if (!found || found.inside) throw new Error(`${root} is not a space kept here`)
-  return found.mount
+  const mount = rootAt(root)
+  if (!mount) throw new Error(`${root} is not a space kept here`)
+  return mount
 }
 async function handedOver<T>({ root, folder }: Mounted, act: () => Promise<T>): Promise<T> {
   await (await work()).letGoWorking(folder.name)
@@ -130,7 +129,7 @@ async function handedOver<T>({ root, folder }: Mounted, act: () => Promise<T>): 
   })
 }
 async function mounted(root: string, folder: string) {
-  if (mountOf(root)?.mount.root === root) return
+  if (rootAt(root)) return
   const { mountInternal } = await import('./mount')
   letGo.set(root, await mountInternal(root, folder, { foldsCase: foldsCase() }))
 }
