@@ -123,7 +123,7 @@ export async function emptiedGone(space: SpaceState) {
   const { disk } = space
   for (const path of [...space.emptied]) {
     const held = await disk.holds(space.full(path))
-    if (held === null || space.knownAt(path)) {
+    if (held === null || space.heldAt(path)) {
       space.emptied.delete(path)
       continue
     }

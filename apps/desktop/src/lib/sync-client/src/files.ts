@@ -333,8 +333,7 @@ export async function settleFiles(core: Core, space: SpaceState, alive: () => bo
     if (changedThere || !entry.local_path) {
       const full = core.world.join(space.row.root, path)
       if (!entry.local_path) {
-        const holder = space.knownAt(path)
-        if (holder && holder !== entry) continue
+        if (space.heldAt(path)) continue
         if (await space.disk.exists(full)) {
           await claimed(core, space, entry, path)
           continue

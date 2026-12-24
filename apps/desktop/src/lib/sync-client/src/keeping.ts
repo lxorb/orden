@@ -143,10 +143,7 @@ async function lettingGo(
 }
 async function finishGoing(core: Core, space: SpaceState, how: LettingGo) {
   for (const path of [...space.keeping.going]) {
-    const holder = space.knownAt(path)
-    if (!holder?.local_path || holder.local_path !== path) {
-      await how.drop(core.world.join(space.row.root, path))
-    }
+    if (space.heldAt(path)?.local_path !== path) await how.drop(core.world.join(space.row.root, path))
     space.keeping.going.delete(path)
   }
   await core.commit()

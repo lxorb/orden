@@ -611,7 +611,7 @@ export class SpaceState {
   }
   folderAt(path: string): string | null | undefined {
     if (!path) return null
-    const entry = this.knownAt(path)
+    const entry = this.heldAt(path)
     if (entry) return entry.kind === 'folder' && (!entry.deleted || this.isLive(entry.id)) ? entry.id : undefined
     for (const id of this.shownKeys().get(this.key(path)) ?? []) {
       const one = this.entries.get(id)
@@ -719,7 +719,7 @@ function aside(path: string, id: string): string {
 }
 export async function leftBehind(space: SpaceState, folder: string) {
   const { disk } = space
-  for (let at = folder; at && !space.knownAt(at); at = folderOf(at)) {
+  for (let at = folder; at && !space.heldAt(at); at = folderOf(at)) {
     if ((await disk.holds(space.full(at)))?.length !== 0) return
     await disk.rmdir(space.full(at)).catch(() => undefined)
   }
@@ -854,9 +854,9 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       const want = wanted.get(one.id)
       if (want === undefined || !inside(folder, one.local_path) || inside(folder, want)) continue
       const into = folderOf(want)
-      const holder = space.knownAt(into)
-      if (into && (!holder?.local_path || wanted.get(holder.id) !== into)) continue
-      if (!space.knownAt(want) && !(await disk.exists(full(want)))) await moves(one, want)
+      const holder = space.heldAt(into)
+      if (into && (!holder || wanted.get(holder.id) !== into)) continue
+      if (!space.heldAt(want) && !(await disk.exists(full(want)))) await moves(one, want)
     }
   }
   for (const entry of looked()) {
@@ -874,7 +874,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
   }
   const cleared = async (folder: string) => {
     for (let at = folder; at; at = folderOf(at)) {
-      const holder = space.knownAt(at)
+      const holder = space.heldAt(at)
       if (!holder || holder.kind === 'folder') continue
       if (busy(holder.id) || !(await moves(holder, aside(holder.local_path, holder.id)))) return false
     }
@@ -884,7 +884,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
   const rooms = (folder: string) => {
     owners ??= new Map([...wanted].map(([id, path]) => [space.key(path), id]))
     for (let at = folder; at; at = folderOf(at)) {
-      const room = space.knownAt(at)
+      const room = space.heldAt(at)
       if (room && space.key(wanted.get(room.id) ?? '') !== space.key(at)) return false
       if (!room && space.entries.get(owners.get(space.key(at)) ?? '')?.local_path) return false
     }
@@ -920,7 +920,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
         continue
       }
       if (waits(want)) continue
-      const holder = space.knownAt(want)
+      const holder = space.heldAt(want)
       if (holder && holder !== entry && busy(holder.id)) continue
       if (holder && holder !== entry) {
         const out = aside(holder.local_path, holder.id)
@@ -962,8 +962,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
   for (const entry of folders) {
     const want = space.placeOf(entry.id)
     if (want === undefined || !(await cleared(want))) continue
-    const free = () =>
-      !inHand(entry.id) && !entry.local_path && !space.knownAt(want) && space.placeOf(entry.id) === want
+    const free = () => !inHand(entry.id) && !entry.local_path && !space.heldAt(want) && space.placeOf(entry.id) === want
     const made = () => {
       space.put(entry, { local_path: want })
       moved.add(entry)

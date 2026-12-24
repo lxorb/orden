@@ -576,7 +576,7 @@ export class Engine implements AskedEngine {
   drive(space: SpaceState, path: string, drive: string | undefined, seen: ReadonlySet<string>): Promise<boolean> {
     return this.core.use(async () => {
       const now = drive === undefined ? undefined : rootIdOf(drive)
-      const folder = space.knownAt(path)
+      const folder = space.heldAt(path)
       if (folder?.kind !== 'folder' || (!folder.written_hash && !now)) return true
       const files = space.inside(path).filter((one) => one.kind !== 'folder' && !hiddenPath(one.local_path))
       const unseen = files.filter((one) => !seen.has(space.key(one.local_path)))
