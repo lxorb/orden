@@ -204,7 +204,9 @@ describe('the tree walked at random, the engine as every device', () => {
       ...[act(0, { t: 'delete', target: 0 }), pass(0), settle],
       ...[act(1, { t: 'rename', target: 0, name: 'Old' }), pass(1), settle, pass(0), settle],
     ]
-    expect(await failedSeeds(1, SEEDS, (seed) => skewed({ ...treeWalk(seed), script }))).toEqual([])
+    const opened = (seed: number) => skewed({ ...treeWalk(seed), script })
+    expect(await failedSeeds(1, SEEDS, opened)).toEqual([])
+    for (const seed of [10389, 11206]) expect((await opened(seed)).failures).toEqual([])
   }, 600_000)
   test('a note moved and deleted on one device is deleted on the one that was away', async () => {
     const NOTE = 0.4
