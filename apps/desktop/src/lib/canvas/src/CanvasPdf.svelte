@@ -1,9 +1,9 @@
 <script lang="ts">
   import type { Box } from '../../plane/src/api'
-  import { closeUpOf, densityFor, holdPaper, type Paper, paperEdition, paperOf, type Part } from '../../pdf/src/api'
+  import { holdPaper } from '../../pdf/src/api'
   import { FileMark } from '../../marks/src/api'
   import { pixelRatio } from '../../ui-controls/src/api'
-  import { atRest } from './each-frame'
+  import { ShownPaper } from './shown-paper.svelte'
 
   const {
     file,
@@ -22,99 +22,24 @@
     scale?: number
     seen?: Box | null
   } = $props()
-  const FIRST = 2
-  const CLOSE_UP = 160
-  const STRETCH = 1.1
-  const RETRY = 5000
-  const MOST_TRIES = 60
-  let sheet = $state<HTMLCanvasElement>()
-  let close = $state<HTMLCanvasElement>()
-  let paper = $state.raw<Paper | null>(null)
-  let closeUp = $state.raw<Part | null>(null)
   let wide = $state(0)
   let tall = $state(0)
-  let lost = $state(false)
-  let tries = $state(0)
+  const at = $derived({ file, note, root })
+  const asked = $derived({ at, number: page })
+  const shown: ShownPaper = new ShownPaper(
+    () => asked,
+    () => lies,
+  )
+  const paper = $derived(shown.paper)
   const fit = $derived(paper && wide && tall ? Math.min(wide / paper.width, tall / paper.height) : 0)
-  const wanted = $derived(fit * scale * pixelRatio.now)
-  const density = $derived(wanted ? densityFor(wanted) : FIRST)
-  $effect(() => {
-    const release = holdPaper({ file, note, root })
-    return () => {
-      paper = null
-      closeUp = null
-      release()
-    }
+  const lies = $derived.by(() => {
+    if (!paper || !fit) return null
+    const { width, height } = paper
+    const x = box ? box.x + (box.width - width * fit) / 2 : 0
+    const y = box ? box.y + (box.height - height * fit) / 2 : 0
+    return { x, y, width, height, fit, sharp: fit * scale * pixelRatio.now, seen: box && seen }
   })
-  $effect(() => {
-    const at = { file, note, root }
-    const number = page
-    const asked = density
-    const tried = tries
-    let again = 0
-    paperEdition(at)
-    const leaving = new AbortController()
-    void paperOf(at, number, leaving.signal, false, asked).then((drawn) => {
-      if (leaving.signal.aborted) return
-      if (drawn) paper = drawn
-      lost = !drawn && !paper
-      if (lost && tried < MOST_TRIES) again = window.setTimeout(() => (tries += 1), RETRY)
-    })
-    return () => {
-      window.clearTimeout(again)
-      leaving.abort()
-    }
-  })
-  function show(image: ImageBitmap, on: HTMLCanvasElement) {
-    on.width = image.width
-    on.height = image.height
-    on.getContext('2d')?.drawImage(image, 0, 0)
-  }
-  $effect(() => {
-    if (sheet && paper) show(paper.image, sheet)
-  })
-  const part = $derived.by((): Part | null => {
-    if (!paper || !box || !seen || !fit) return null
-    if (wanted <= (paper.image.width / paper.width) * STRETCH) return null
-    const left = box.x + (box.width - paper.width * fit) / 2
-    const top = box.y + (box.height - paper.height * fit) / 2
-    const from = Math.max(0, Math.floor((seen.x - left) / fit))
-    const to = Math.min(paper.width, Math.ceil((seen.x + seen.width - left) / fit))
-    const above = Math.max(0, Math.floor((seen.y - top) / fit))
-    const below = Math.min(paper.height, Math.ceil((seen.y + seen.height - top) / fit))
-    if (to <= from || below <= above) return null
-    return {
-      x: from / paper.width,
-      y: above / paper.height,
-      width: (to - from) / paper.width,
-      height: (below - above) / paper.height,
-    }
-  })
-  $effect(() => {
-    const want = part
-    const across = paper ? paper.width * wanted : 0
-    if (!want || !across) {
-      closeUp = null
-      return
-    }
-    const at = { file, note, root }
-    const number = page
-    paperEdition(at)
-    const leaving = new AbortController()
-    const stop = atRest(CLOSE_UP, () => {
-      void closeUpOf(at, number, want, across, leaving.signal).then((image) => {
-        if (image && close && !leaving.signal.aborted) {
-          show(image, close)
-          closeUp = want
-        }
-        image?.close()
-      })
-    })
-    return () => {
-      stop()
-      leaving.abort()
-    }
-  })
+  $effect(() => holdPaper(at))
   const name = $derived(file.split(/[\\/]/).pop() ?? file)
 </script>
 
@@ -124,20 +49,12 @@
     style:width={paper && fit ? `${paper.width * fit}px` : '100%'}
     style:height={paper && fit ? `${paper.height * fit}px` : '100%'}
   >
-    <canvas bind:this={sheet}></canvas>
-    {#if part}
-      <canvas
-        bind:this={close}
-        class="close"
-        class:there={!!closeUp}
-        style:left="{(closeUp?.x ?? 0) * 100}%"
-        style:top="{(closeUp?.y ?? 0) * 100}%"
-        style:width="{(closeUp?.width ?? 0) * 100}%"
-        style:height="{(closeUp?.height ?? 0) * 100}%"
-      ></canvas>
+    <canvas {@attach shown.sheet}></canvas>
+    {#if shown.part}
+      <canvas {@attach shown.close} class="close" class:there={shown.there} style={shown.place}></canvas>
     {/if}
   </div>
-  {#if lost}
+  {#if shown.lost}
     <span class="missing">The paper could not be read</span>
   {/if}
   <span class="name"><FileMark mark="pdf" /><span>{name}</span></span>
