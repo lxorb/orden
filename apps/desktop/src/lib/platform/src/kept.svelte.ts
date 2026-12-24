@@ -97,7 +97,6 @@ export class KeptSwitch {
 const alike = (one: unknown, other: unknown) => one === other || JSON.stringify(one) === JSON.stringify(other)
 export interface Pace {
   changed?: (() => void) | undefined
-  saving?: number
   sending?: number
 }
 export abstract class KeptBySpace<T extends Folded> {
@@ -109,9 +108,9 @@ export abstract class KeptBySpace<T extends Folded> {
     key: string,
     read: (saved: unknown) => Record<string, T>,
     private readonly empty: T,
-    { changed = () => undefined, saving, sending = 0 }: Pace = {},
+    { changed = () => undefined, sending = 0 }: Pace = {},
   ) {
-    this.keeping = new Kept(key, read, { heard: changed, settling: saving })
+    this.keeping = new Kept(key, read, { heard: changed })
     this.changed = changed
     this.sending = sending
   }
