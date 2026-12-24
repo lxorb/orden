@@ -80,7 +80,7 @@ def on_a_phone(browser) -> None:
 def a_page_that_dies(browser) -> None:
     page = DRIVE.page(browser, permissions=["microphone"], **kit.DESK)
     DRIVE.open(page)
-    runs(page, "0:1[1-9]")
+    runs(page, "0:0[89]")
     context = page.context
     page.close()
     again = context.new_page()
@@ -93,7 +93,7 @@ def a_page_that_dies(browser) -> None:
           return (await new OfflineAudioContext(1, 1, 48000).decodeAudioData(bytes)).duration
         }"""
     )
-    DRIVE.check(seconds > 9, f"of 11 seconds before the page died, {seconds} can be heard")
+    DRIVE.check(seconds > 6.5, f"of 8 seconds before the page died, {seconds} can be heard")
 
 
 tone(SOUND)

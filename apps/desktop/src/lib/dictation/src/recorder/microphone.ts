@@ -1,7 +1,7 @@
 import type { VoiceRecording } from '@orden/contracts'
 import { bestContainer, extensionOf } from './container'
 
-const HANDOVER = 5_000
+const HANDOVER = 1_000
 const PATIENCE = 20_000
 const FULL = 'That is as much as one recording may hold.'
 export const MOST_BYTES = 24 * 1024 * 1024
