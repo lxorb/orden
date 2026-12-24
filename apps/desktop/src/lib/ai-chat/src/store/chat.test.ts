@@ -2708,6 +2708,7 @@ describe('a chat not written yet', () => {
     })
     engine.steer = vi.fn((_thread: Thread, text: string) => {
       put({ id: crypto.randomUUID(), role: 'you', at: 1, parts: [], steered: true, draft: { text, attachments: [] } })
+      put({ id: crypto.randomUUID(), role: 'model', at: 1, parts: [] })
       return Promise.resolve(true)
     })
     return answer
@@ -2748,8 +2749,8 @@ describe('a chat not written yet', () => {
     chat.send('What do herons eat?')
     await waitFor(() => expect(onDisk(chat.thread!.id)?.turns).toHaveLength(3))
     await waitFor(() => expect(chat.waiting()).toEqual([]))
-    await steered(chat)
     void locks.request(`orden-ai-answer:${chat.thread!.id}`, { steal: true }, () => new Promise(() => undefined))
+    await steered(chat)
     await waitFor(() => expect(chat.answeredElsewhere).toBe(true))
     answer.end()
     await waitFor(() => expect(waits(chat)).toEqual(['and egrets?']))
@@ -2761,6 +2762,8 @@ describe('a chat not written yet', () => {
     const answer = steerable()
     chat.retry()
     await steered(chat)
+    await settled()
+    expect(chat.waiting().map((one) => one.text)).toEqual(['and egrets?'])
     answer.end(new Error('down'))
     await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(2))
     expect(engine.send.mock.calls[1]?.[1]).toMatchObject({ text: 'and egrets?' })
