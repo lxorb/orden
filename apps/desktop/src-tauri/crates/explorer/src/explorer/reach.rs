@@ -4,7 +4,7 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager as _};
 
-use orden_base::paths::{folded, lies, path_key, unnamed, Place, Rooted};
+use orden_base::paths::{folded, lies_in, path_key, unnamed, Rooted};
 use orden_base::Held as _;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -211,11 +211,7 @@ fn stored(fences: &Fences, real: &impl Fn(&Path) -> PathBuf, path: &Rooted) -> R
 const SHALLOWEST: usize = if cfg!(windows) { 1 } else { 2 };
 fn is_top(fences: &Fences, path: &Path) -> bool {
     let depth = path.components().filter(|part| matches!(part, Component::Normal(_))).count();
-    depth < SHALLOWEST
-        || fences.home.as_deref().is_some_and(|home| match lies(path, home) {
-            Place::In => true,
-            Place::Out | Place::Unsure => false,
-        })
+    depth < SHALLOWEST || fences.home.as_deref().is_some_and(|home| lies_in(path, home))
 }
 fn meets(fence: &Path, path: &Rooted, real: &impl Fn(&Path) -> PathBuf, whole: bool) -> bool {
     let fence = Rooted::found(fence, real(fence));
