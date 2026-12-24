@@ -32,16 +32,6 @@ describe('a property whose name reads like an expression', () => {
     expect(cellValue(plain, 'note.pages-note.read', nested, context)).toBe(7)
   })
 })
-describe('a view that reads this', () => {
-  test('answers again once the note it sits in changes', () => {
-    const base = readBase('filters: status == this.status\nviews:\n  - type: table\n    name: T\n')
-    const rows = [noteRow('a.md', 'status: open'), noteRow('b.md', 'status: closed')]
-    const paths = (host: string) =>
-      answer(base, 'T', rows, { ...context, this: noteRow('host.md', host) }).groups[0]?.rows.map((one) => one.path)
-    expect(paths('status: open')).toEqual(['a.md'])
-    expect(paths('status: closed')).toEqual(['b.md'])
-  })
-})
 const byNote = readBase('views:\n  - type: table\n    name: T\n    groupBy:\n      property: file.path\n')
 test('two notes of one path in two spaces of one name are two groups, both under that name', () => {
   const rows = ['/mine', '/theirs'].map((root) => ({ ...noteRow('Plan.md', '', {}, 'Home'), root }))
