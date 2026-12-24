@@ -6,7 +6,7 @@ import { MOST_FILES, UNSEND_WITHIN } from '@orden/chats/limits'
 import { type ChatCategory, chatPokeOf, isWho } from '@orden/chats/wire'
 import { unawaited, untilLoaded } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
-import { isNative, amend, stored } from '../../platform/src/api'
+import { isNative, amend, found, log, stored } from '../../platform/src/api'
 import { type ChatCache, isMain, leave, type RowChange } from './cache'
 import { Counts } from './counts'
 import { Drafts } from './drafts'
@@ -126,8 +126,19 @@ class Store {
       () => this.me,
     )
     const stood = keptBlocks(id)
-    await engine.load(stood).catch(() => undefined)
-    await heldFiles.read(id)
+    const tried = (read: () => Promise<void>) =>
+      read().then(
+        () => true,
+        (error: unknown) => {
+          log('warn', `chats: what waits on this device could not be read: ${String(error)}`)
+          return null
+        },
+      )
+    const readWords = () => engine.load(stood)
+    const readFiles = () => heldFiles.read(id)
+    heldFiles.close(id)
+    const words = await tried(readWords)
+    const files = words && (await tried(readFiles))
     if (this.account !== id) return
     const drafts = this.held.get(id) ?? new Drafts(cache, (chat) => where?.retired(chat) === true)
     this.held.set(id, drafts)
@@ -158,7 +169,16 @@ class Store {
     })
     engine.standUnder(stood)
     this.drawList()
-    unawaited(engine.flushAll().catch(() => undefined))
+    const quietly = (run: Promise<void>) => unawaited(run.catch(() => undefined))
+    const later = async (read: () => Promise<void>, then: () => Promise<void>) => {
+      if (await found(() => (this.here === here ? tried(read) : false))) quietly(then())
+    }
+    const resume = async () => {
+      if (words) quietly(engine.flushAll())
+      else await later(readWords, () => this.reconnected())
+      if (!files) await later(readFiles, () => engine.flushAll())
+    }
+    unawaited(resume())
     unawaited(untilLoaded(() => import('./voice')).then((voice) => voice.finishLeft(id)))
     await refresh()
     if (this.here !== here) return

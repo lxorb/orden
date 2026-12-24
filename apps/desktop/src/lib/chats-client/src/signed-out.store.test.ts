@@ -334,6 +334,24 @@ test('a draft the disk would not read is neither written over nor taken for sent
   writeOwed()
   await vi.waitFor(() => expect([...drafts.values()].map((one) => one.text)).toEqual([whole]))
 })
+test('a message that waits is shown and sent though the disk would not read it at the start (lxorb/orden-issues#3005)', async () => {
+  await wroteOffline()
+  await chats.forget()
+  Object.assign(world, { online: true, unread: 'outbox' })
+  await signedIn('ana')
+  expect(world.sent).toEqual([])
+  world.unread = ''
+  await vi.waitFor(() => expect(world.sent).toEqual(['written offline']), 5000)
+})
+test('a chat the account no longer lists goes though the disk would not read the chats at the start', async () => {
+  await signedIn('ana')
+  await chats.start(null)
+  Object.assign(world, { listed: false, unread: 'chats' })
+  await signedIn('ana')
+  world.unread = ''
+  await vi.waitFor(() => expect(world.files.get('ana')?.chats.size).toBe(0), 5000)
+  expect(chats.list).toEqual([])
+})
 test('nothing done on a page of one account enters the outbox of another (lxorb/orden-issues#2512)', async () => {
   await signedIn('bo')
   await expect(chats.post(CHAT, { body: 'Lea’s', account: 'lea' })).rejects.toThrow('another account')

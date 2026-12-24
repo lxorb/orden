@@ -66,8 +66,13 @@ export class ChatEngine {
     private readonly now: () => number = Date.now,
   ) {}
   async load(stood = this.blocks): Promise<void> {
-    for (const chat of await this.cache.chats(stood)) this.chats.set(chat.id, chat)
-    this.outbox = await this.cache.outbox()
+    await this.line('outbox', async () => {
+      const [chats, outbox] = await Promise.all([this.cache.chats(stood), this.cache.outbox()])
+      for (const chat of chats) if (!this.chats.has(chat.id)) this.chats.set(chat.id, chat)
+      this.outbox = outbox
+    })
+    for (const chat of new Set(this.outbox.map((row) => row.chat))) this.say({ t: 'outbox', chat })
+    this.say({ t: 'list' })
     await this.drop((row) => saysEvent(row) && row.refused !== null && !mayStay(row.event))
   }
   listen(listener: (change: Change) => void): () => void {
