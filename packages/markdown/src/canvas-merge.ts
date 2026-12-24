@@ -11,106 +11,84 @@ import {
 } from './canvas'
 import { either, holdsExtras, mergedExtras } from './canvas-extras'
 import { stampedArrival, TOMBSTONE_KEPT, touchedIn } from './canvas-stamp'
-import { laidOnPages, pagesOf, pagesUnder, type Placed, placing, samePlaced } from './pages'
+import { joining, laidOnPages, pagesOf, pagesUnder, type Placed, placing, samePlaced } from './pages'
 
+type Times = Readonly<Record<string, number>>
 const byId = <T extends Thing>(things: readonly Placed<T>[]): Map<string, Placed<T>> =>
   new Map(things.map((thing) => [thing.id, thing]))
-const timeOf = (canvas: Canvas, id: string): number => timeIn(canvas.at, id) ?? 0
+const asked = (times: Times = {}) => {
+  return (id: string): number => timeIn(times, id) ?? 0
+}
+interface Side<T extends Thing> {
+  readonly held: ReadonlyMap<string, Placed<T>>
+  readonly at: (id: string) => number
+  readonly moved: (id: string) => number
+}
+const sideOf = <T extends Thing>(things: readonly Placed<T>[], { at, moved }: Canvas): Side<T> => ({
+  held: byId(things),
+  at: asked(at),
+  moved: asked(moved),
+})
 function later<T extends Thing>(ours: Placed<T>, ourTime: number, theirs: Placed<T>, theirTime: number): Placed<T> {
   if (ourTime !== theirTime) return ourTime > theirTime ? ours : theirs
   return samePlaced(ours, theirs) || either(ours.drawn, theirs.drawn) === ours.drawn ? ours : theirs
 }
-function mergeList<T extends Thing>(
-  ours: readonly Placed<T>[],
-  theirs: readonly Placed<T>[],
-  ourCanvas: Canvas,
-  theirCanvas: Canvas,
-  gone: Record<string, number>,
-  wanted: ReadonlySet<string> = new Set(),
-): Placed<T>[] {
-  const mine = byId(ours)
-  const yours = byId(theirs)
-  const ourMove = (id: string) => timeIn(ourCanvas.moved ?? {}, id) ?? 0
-  const theirMove = (id: string) => timeIn(theirCanvas.moved ?? {}, id) ?? 0
-  const shared = (id: string) => mine.has(id) && yours.has(id) && ourMove(id) === theirMove(id)
-  const ourList = [...mine.values()]
-  const theirList = [...yours.values()]
-  const anchors = settled(
-    ourList,
-    theirList,
-    shared,
-    (id) => timeOf(ourCanvas, id),
-    (id) => timeOf(theirCanvas, id),
-  )
-  const ourGaps = gapsIn(ourList, shared, (id) => !yours.has(id) || ourMove(id) >= theirMove(id))
-  const theirGaps = gapsIn(theirList, shared, (id) => !mine.has(id) || theirMove(id) >= ourMove(id))
-  const touchedAt = (id: string) =>
-    Math.max(ourMove(id), theirMove(id)) || Math.max(timeOf(ourCanvas, id), timeOf(theirCanvas, id))
-  const out: Placed<T>[] = []
-  const keep = (id: string) => {
-    const buried = gone[id]
-    const ourTime = timeOf(ourCanvas, id)
-    const theirTime = timeOf(theirCanvas, id)
-    if (buried !== undefined && buried >= Math.max(ourTime, theirTime) && !wanted.has(id)) return
-    const one = mine.get(id)
-    const other = yours.get(id)
-    const kept = one && other ? later(one, ourTime, other, theirTime) : (one ?? other)
-    if (kept) out.push(kept)
-  }
-  for (let gap = 0; gap <= anchors.length; gap++) {
-    const left = ourGaps[gap] ?? []
-    const right = theirGaps[gap] ?? []
-    let i = 0
-    let j = 0
-    while (i < left.length || j < right.length) {
-      const one = left[i]
-      const other = right[j]
+function mergeList<T extends Thing>(ours: Side<T>, theirs: Side<T>, stays: (id: string, at: number) => boolean) {
+  const latest = (of: 'at' | 'moved', id: string) => Math.max(ours[of](id), theirs[of](id))
+  const touched = (id: string) => latest('moved', id) || latest('at', id)
+  const shared = (id: string) => ours.held.has(id) && theirs.held.has(id) && ours.moved(id) === theirs.moved(id)
+  const anchors = settled(ours, theirs, shared)
+  const [left, right] = [gapsIn(ours, theirs, shared), gapsIn(theirs, ours, shared)]
+  const order = anchors.concat('').flatMap((anchor, gap) => {
+    const [mine = [], yours = []] = [left[gap], right[gap]]
+    const out: string[] = []
+    let [i, j] = [0, 0]
+    while (i < mine.length || j < yours.length) {
+      const [one, other] = [mine[i], yours[j]]
       const first =
-        one === undefined
-          ? false
-          : other === undefined
-            ? true
-            : touchedAt(one) === touchedAt(other)
-              ? one < other
-              : touchedAt(one) < touchedAt(other)
+        one !== undefined && (other === undefined || (touched(one) - touched(other) || (one < other ? -1 : 1)) < 0)
+      out.push((first ? one : other) ?? '')
       if (first) i++
       else j++
-      keep((first ? one : other) ?? '')
     }
-    const anchor = anchors[gap]
-    if (anchor !== undefined) keep(anchor)
-  }
-  return out
+    return [...out, anchor]
+  })
+  return order.flatMap((id): Placed<T>[] => {
+    const [one, other] = [ours.held.get(id), theirs.held.get(id)]
+    const kept = one && other ? later(one, ours.at(id), other, theirs.at(id)) : (one ?? other)
+    return kept && stays(id, latest('at', id)) ? [kept] : []
+  })
 }
-function settled(
-  ours: readonly Placed[],
-  theirs: readonly Placed[],
-  shared: (id: string) => boolean,
-  ourTime: (id: string) => number,
-  theirTime: (id: string) => number,
-): string[] {
-  const one = ours.filter((thing) => shared(thing.id)).map((thing) => thing.id)
-  const other = theirs.filter((thing) => shared(thing.id)).map((thing) => thing.id)
+function settled(ours: Side<Thing>, theirs: Side<Thing>, shared: (id: string) => boolean): string[] {
+  const [one, other] = [ours, theirs].map(({ held }) => [...held.keys()].filter(shared)) as [string[], string[]]
   if (one.every((id, index) => id === other[index])) return one
   const places = new Map(one.map((id, index) => [id, index]))
   other.forEach((id, index) => {
     const seen = places.get(id) ?? index
-    const mine = ourTime(id)
-    const yours = theirTime(id)
-    places.set(id, yours > mine ? index : mine > yours ? seen : Math.min(seen, index))
+    const newer = theirs.at(id) - ours.at(id)
+    places.set(id, newer > 0 ? index : newer < 0 ? seen : Math.min(seen, index))
   })
-  return one.sort((a, b) => {
-    const gap = (places.get(a) ?? 0) - (places.get(b) ?? 0)
-    return gap || (a < b ? -1 : 1)
-  })
+  return one.sort((a, b) => (places.get(a) ?? 0) - (places.get(b) ?? 0) || (a < b ? -1 : 1))
 }
-function gapsIn(list: readonly Placed[], shared: (id: string) => boolean, stands: (id: string) => boolean): string[][] {
+function gapsIn(side: Side<Thing>, other: Side<Thing>, shared: (id: string) => boolean): string[][] {
   const gaps: string[][] = [[]]
-  for (const { id } of list) {
+  for (const id of side.held.keys()) {
     if (shared(id)) gaps.push([])
-    else if (stands(id)) gaps[gaps.length - 1]?.push(id)
+    else if (!other.held.has(id) || side.moved(id) >= other.moved(id)) gaps.at(-1)?.push(id)
   }
   return gaps
+}
+function latest(
+  ours: Times = {},
+  theirs: Times = {},
+  kept: (id: string, when: number) => boolean,
+): Record<string, number> {
+  const out = noTimes()
+  for (const id of new Set([...Object.keys(ours), ...Object.keys(theirs)])) {
+    const when = Math.max(asked(ours)(id), asked(theirs)(id))
+    if (kept(id, when)) out[id] = when
+  }
+  return out
 }
 function tallest(...sides: readonly Canvas[]): (node: CanvasNode) => CanvasNode {
   const tall = new Map<string, number>()
@@ -123,18 +101,15 @@ function tallest(...sides: readonly Canvas[]): (node: CanvasNode) => CanvasNode 
   }
 }
 export function merged(ours: Canvas, theirs: Canvas, now = Date.now()): Canvas {
-  const gone = noTimes()
-  for (const [id, when] of Object.entries({ ...ours.gone, ...theirs.gone })) {
-    const mine = timeIn(ours.gone, id) ?? 0
-    const yours = timeIn(theirs.gone, id) ?? 0
-    const buried = Math.max(mine, yours, when)
-    if (now - buried >= TOMBSTONE_KEPT) continue
-    gone[id] = buried
-  }
-  const icon = keptIcon(ours.icon ?? null, theirs.icon ?? null)
+  const gone = latest(ours.gone, theirs.gone, (_, when) => now - when < TOMBSTONE_KEPT)
+  const buried = asked(gone)
   const [mine, yours] = [placing(pagesOf(ours)), placing(pagesOf(theirs))]
   const together = <T extends Thing>(one: readonly T[], other: readonly T[], wanted?: ReadonlySet<string>) =>
-    mergeList(one.map(mine), other.map(yours), ours, theirs, gone, wanted)
+    mergeList(
+      sideOf(one.map(mine), ours),
+      sideOf(other.map(yours), theirs),
+      (id, at) => gone[id] === undefined || buried(id) < at || !!wanted?.has(id),
+    )
   const inked = together(ours.ink, theirs.ink)
   const tall = tallest(ours, theirs)
   const cardsOf = (wanted?: ReadonlySet<string>) => together(ours.nodes.map(tall), theirs.nodes.map(tall), wanted)
@@ -142,25 +117,16 @@ export function merged(ours: Canvas, theirs: Canvas, now = Date.now()): Canvas {
   const written = pagesUnder([...kept, ...inked])
   const there = new Set(kept.map((one) => one.id))
   const { nodes, ink } = laidOnPages([...written].every((id) => there.has(id)) ? kept : cardsOf(written), inked)
-  const cards = new Set(nodes.map((node) => node.id))
-  const edges = together(ours.edges, theirs.edges)
-    .map((edge) => edge.drawn)
-    .filter((edge) => cards.has(edge.fromNode) && cards.has(edge.toNode))
-  const held = new Set([...cards, ...edges.map((edge) => edge.id), ...ink.map((one) => one.id)])
-  const at = noTimes()
-  for (const id of new Set([...Object.keys(ours.at), ...Object.keys(theirs.at)])) {
-    if (gone[id] !== undefined && !held.has(id)) continue
-    at[id] = Math.max(timeIn(ours.at, id) ?? 0, timeIn(theirs.at, id) ?? 0)
-  }
-  for (const id of written) {
-    const buried = gone[id]
-    if (buried !== undefined && buried >= (at[id] ?? 0)) at[id] = buried + 1
-  }
-  const moved = noTimes()
-  for (const id of new Set([...Object.keys(ours.moved ?? {}), ...Object.keys(theirs.moved ?? {})])) {
-    if (!held.has(id)) continue
-    moved[id] = Math.max(timeIn(ours.moved ?? {}, id) ?? 0, timeIn(theirs.moved ?? {}, id) ?? 0)
-  }
+  const edges = joining(
+    together(ours.edges, theirs.edges).map((edge) => edge.drawn),
+    new Set(nodes.map((node) => node.id)),
+  )
+  const held = new Set([...nodes, ...edges, ...ink].map((one) => one.id))
+  const at = latest(ours.at, theirs.at, (id) => gone[id] === undefined || held.has(id))
+  for (const id of written) if (gone[id] !== undefined && buried(id) >= (at[id] ?? 0)) at[id] = buried(id) + 1
+  const moved = latest(ours.moved, theirs.moved, (id) => held.has(id))
+  const icon = first([ours.icon, theirs.icon])
+  const tints = [ours, theirs].map((one) => ((one.icon ?? null) === icon ? one.iconColor : null))
   return {
     nodes,
     edges,
@@ -168,23 +134,15 @@ export function merged(ours: Canvas, theirs: Canvas, now = Date.now()): Canvas {
     at,
     gone,
     icon,
-    iconColor: keptTint(ours, theirs, icon),
+    iconColor: first(tints),
     ...(Object.keys(moved).length ? { moved } : {}),
     ...(holdsExtras(ours.extras) || holdsExtras(theirs.extras)
       ? { extras: mergedExtras(ours.extras, theirs.extras) }
       : {}),
   }
 }
-function keptTint(ours: Canvas, theirs: Canvas, kept: string | null): string | null {
-  const mine = (ours.icon ?? null) === kept ? (ours.iconColor ?? null) : null
-  const yours = (theirs.icon ?? null) === kept ? (theirs.iconColor ?? null) : null
-  return keptIcon(mine, yours)
-}
-function keptIcon(ours: string | null, theirs: string | null): string | null {
-  if (ours === null || ours === theirs) return theirs
-  if (theirs === null) return ours
-  return ours <= theirs ? ours : theirs
-}
+const first = (said: readonly (string | null | undefined)[]): string | null =>
+  said.filter((one) => typeof one === 'string').sort()[0] ?? null
 const thingsOf = (canvas: Canvas) =>
   byId<Thing>([...canvas.nodes, ...canvas.edges, ...canvas.ink].map(placing(pagesOf(canvas))))
 function same(one?: Placed, other?: Placed): boolean {

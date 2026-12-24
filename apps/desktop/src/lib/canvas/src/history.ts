@@ -1,6 +1,6 @@
 import type { Canvas, Thing } from '@orden/markdown/canvas'
 import { changeBetween, equal, LOOK } from '@orden/markdown/canvas-diff'
-import { laidOnPages, pagesOf, pagesUnder, type Placed, placing } from '@orden/markdown/pages'
+import { joining, laidOnPages, pagesOf, pagesUnder, type Placed, placing } from '@orden/markdown/pages'
 
 export const KEPT = 60
 export class CanvasHistory {
@@ -65,10 +65,10 @@ export class CanvasHistory {
     const change = (held: Canvas): Canvas => {
       const mine = placing(pagesOf(held))
       const { nodes, ink } = laidOnPages(nodesOf(held.nodes.map(mine)), inkOf(held.ink.map(mine)))
-      const cards = new Set(nodes.map((node) => node.id))
-      const edges = edgesOf(held.edges.map(mine))
-        .map((edge) => edge.drawn)
-        .filter((edge) => cards.has(edge.fromNode) && cards.has(edge.toNode))
+      const edges = joining(
+        edgesOf(held.edges.map(mine)).map((edge) => edge.drawn),
+        new Set(nodes.map((node) => node.id)),
+      )
       const out: Canvas = { ...held, nodes, edges, ink }
       for (const name of look) Object.assign(out, { [name]: theirs[name] })
       if (out.extras === undefined) delete out.extras
@@ -84,23 +84,18 @@ function laidBy<T extends { readonly id: string }>(
   placed: (one: T) => T | null,
 ): T[] {
   const standing = new Set(stays.map((one) => one.id))
-  const runs = new Map<string | null, T[]>()
-  let left: string | null = null
+  const runs = new Map<string, T[]>()
+  const out: T[] = []
+  let run = out
   for (const one of order) {
-    if (standing.has(one.id)) {
-      left = one.id
-      continue
-    }
-    const next = placed(one)
-    if (!next) continue
-    const run = runs.get(left)
-    if (run) run.push(next)
-    else runs.set(left, [next])
+    const next = standing.has(one.id) ? null : placed(one)
+    if (next) run.push(next)
+    else if (standing.has(one.id)) runs.set(one.id, (run = []))
   }
-  const out = [...(runs.get(null) ?? [])]
   for (const one of stays) {
     out.push(one)
-    if (one.id !== left) for (const over of runs.get(one.id) ?? []) out.push(over)
+    const over = runs.get(one.id) ?? []
+    if (over !== run) for (const each of over) out.push(each)
   }
-  return left === null ? out : [...out, ...(runs.get(left) ?? [])]
+  return run === out ? out : [...out, ...run]
 }

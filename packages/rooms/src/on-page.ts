@@ -1,88 +1,73 @@
 import { type Canvas, isPage, type PageNode, type Thing } from '@orden/markdown/canvas'
-import { laidOut, movedBy, pagesOf, placing } from '@orden/markdown/pages'
+import { type Corner, movedBy, pagesOf, placing, shiftsOn } from '@orden/markdown/pages'
 import type * as Y from 'yjs'
 
 export const ON = 'on'
 const PLACE: readonly string[] = ['x', 'y', 'points']
 export const PLACED: readonly string[] = [...PLACE, ON]
-interface Corner {
-  readonly page: string
-  readonly x: number
-  readonly y: number
+export type Fields = Record<string, unknown>
+export interface Said {
+  get(key: string): unknown
 }
-type Field = (key: string) => unknown
-const OFF: Corner = { page: '', x: 0, y: 0 }
-const cornerAt = ({ id, x, y }: PageNode): Corner => ({ page: id, x, y })
-const sameCorner = (one: Corner | undefined, other: Corner | undefined): boolean =>
-  !!one && one.x === other?.x && one.y === other.y
-function spotOf(field: Field): readonly unknown[] {
-  const points = field('points')
-  return Array.isArray(points) ? points.slice(0, 2) : [field('x'), field('y')]
+type On = readonly unknown[]
+const OFF: Corner = { id: '', x: 0, y: 0 }
+export const saidIn = (fields: Readonly<Fields>): Said => ({ get: (key) => fields[key] })
+function spotOf(said: Said): readonly unknown[] {
+  const points = said.get('points')
+  return Array.isArray(points) ? points.slice(0, 2) : [said.get('x'), said.get('y')]
+}
+function shiftFrom(thing: Thing, said: Said): [number, number] {
+  const at = 'points' in thing ? thing.points[0] : 'x' in thing ? thing : undefined
+  const [left, top] = spotOf(said)
+  return [Number(left) - (at?.x ?? NaN), Number(top) - (at?.y ?? NaN)]
 }
 export function cornersIn(canvas: Canvas): (thing: Thing) => Corner | null {
   const pages = pagesOf(canvas)
-  if (!pages.length) return () => null
   const placed = placing(pages)
   return (thing) => {
-    if ('fromNode' in thing || (!('points' in thing) && isPage(thing))) return null
-    const { page } = placed(thing)
-    return page ? cornerAt(page) : OFF
+    if (!pages.length || 'fromNode' in thing || (!('points' in thing) && isPage(thing))) return null
+    return placed(thing).page ?? OFF
   }
 }
-export function placeWritten(fields: Readonly<Record<string, unknown>>, { page, x, y }: Corner): [string, unknown][] {
+export function placeWritten(fields: Readonly<Fields>, { id, x, y }: Corner): [string, unknown][] {
   const place = PLACE.filter((key) => key in fields).map((key): [string, unknown] => [key, fields[key]])
-  return [...place, [ON, [page, x, y, ...spotOf((key) => fields[key])]]]
+  return [...place, [ON, [id, x, y, ...spotOf(saidIn(fields))]]]
 }
-export function pinned(
-  record: Y.Map<unknown>,
-  fields: Readonly<Record<string, unknown>>,
-  corner: Corner | null,
-): readonly unknown[] | undefined {
-  if (!corner || cornerOf(record)) return undefined
-  const [left, top] = spotOf((key) => record.get(key))
-  const [wasLeft, wasTop] = spotOf((key) => fields[key])
-  const [across, down] = [Number(left) - Number(wasLeft), Number(top) - Number(wasTop)]
-  if (!Number.isFinite(across + down)) return undefined
-  return [corner.page, corner.x + across, corner.y + down, left, top]
+export function cornerOf(said: Said): Corner | null {
+  const on = said.get(ON)
+  if (!Array.isArray(on)) return null
+  const [id, x, y, ...spot] = on as unknown[]
+  if (typeof id !== 'string' || typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x + y)) return null
+  return spotOf(said).every((one, at) => one === spot[at]) ? { id, x, y } : null
 }
-export function cornerOf(record: Y.Map<unknown> | undefined): Corner | null {
-  const on = record?.get(ON)
-  if (!record || !Array.isArray(on)) return null
-  const [page, x, y, ...spot] = on as unknown[]
-  if (typeof page !== 'string' || typeof x !== 'number' || typeof y !== 'number' || !Number.isFinite(x + y)) return null
-  return spotOf((key) => record.get(key)).every((one, at) => one === spot[at]) ? { page, x, y } : null
-}
-export const standsAt = (record: Y.Map<unknown>, page: PageNode): boolean =>
-  record.get('x') === page.x && record.get('y') === page.y
-export interface Column {
-  page(page: PageNode): PageNode
-  read<T extends Thing>(thing: T, record: Y.Map<unknown>): T
-  stays(thing: Thing, record: Y.Map<unknown>): boolean
-}
-export function columnFrom(stored: readonly PageNode[], taken: ReadonlySet<string>, previous?: Canvas): Column {
-  const pages = laidOut(stored)
-  const asStored = pages.every((page, at) => page === stored[at])
-  const last = previous ? pagesOf(previous) : []
-  const corners = (all: readonly PageNode[]) => new Map(all.map((page) => [page.id, cornerAt(page)]))
-  const [before, now] = [corners(last), corners(pages)]
-  const still = before.size === now.size && [...now].every(([id, corner]) => sameCorner(corner, before.get(id)))
+const far = (by: number): boolean => Math.abs(by) >= 1
+export type Laying = <T extends Thing>(said: Said, held: T | undefined, read: () => T | null) => T | null
+export function columnFrom(stored: readonly PageNode[], taken: ReadonlySet<string>): Laying {
+  const shift = shiftsOn(stored)
+  const still = stored.every((page) => shift(page).every((by) => !by))
   const stood = placing(stored.filter(({ id }) => !taken.has(id)).sort((one, other) => one.y - other.y))
-  const lay = placing(last)
-  return {
-    page(page) {
-      const is = now.get(page.id)
-      return !is || sameCorner(cornerAt(page), is) ? page : { ...page, x: is.x, y: is.y }
-    },
-    read(thing, record) {
-      const under = asStored ? null : stood(thing).page
-      const was = cornerOf(record) ?? (under && cornerAt(under))
-      const is = was && now.get(was.page)
-      return !is || sameCorner(was, is) ? thing : movedBy(thing, is.x - was.x, is.y - was.y)
-    },
-    stays(thing, record) {
-      if (still) return true
-      const id = cornerOf(record)?.page ?? lay(thing).page?.id
-      return !id || sameCorner(before.get(id), now.get(id))
-    },
+  return (said, held, read) => {
+    const corner = cornerOf(said)
+    const fresh = corner || still ? null : read()
+    const [x, y] = shift(corner ?? (fresh && stood(fresh).page))
+    if (held) {
+      const [across, down] = shiftFrom(held, said)
+      if (!far(across + x) && !far(down + y)) return held
+    }
+    const thing = fresh ?? read()
+    return thing && movedBy(thing, x, y)
   }
 }
+const seen = new WeakMap<Y.Doc, Map<string, On>>()
+const spotted = (id: string, said: Said) => JSON.stringify([id, ...spotOf(said)])
+export function cornerSeen(said: Said, thing: Thing, corner: Corner | null): Corner | null {
+  const [across, down] = shiftFrom(thing, said)
+  return cornerOf(said) ?? (corner && { id: corner.id, x: corner.x + across, y: corner.y + down })
+}
+export function remember(doc: Y.Doc, id: string, said: Said, at = cornerOf(said)) {
+  if (!at || !Number.isFinite(at.x + at.y)) return
+  const held = seen.get(doc) ?? new Map<string, On>()
+  seen.set(doc, held.set(spotted(id, said), [at.id, at.x, at.y, ...spotOf(said)]))
+}
+export const remembered = (doc: Y.Doc, id: string, said: Said): On | undefined =>
+  cornerOf(said) ? undefined : seen.get(doc)?.get(spotted(id, said))

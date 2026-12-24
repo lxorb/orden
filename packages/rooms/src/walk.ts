@@ -1,6 +1,6 @@
 import * as Y from 'yjs'
-import { ON, PLACED } from './on-page'
-import { deletedHere, type Fields, planeOf, takenOf } from './plane'
+import { type Fields, ON, PLACED, remember, remembered, saidIn } from './on-page'
+import { deletedHere, planeOf, takenOf } from './plane'
 
 const EVERY = ['kind', 'at', 'z']
 const NEEDS: Readonly<Record<string, readonly string[]>> = {
@@ -27,9 +27,18 @@ export function walked(doc: Y.Doc, history: Y.UndoManager, way: 'undo' | 'redo',
       const olds = [...changes.keys].flatMap(([key, { action, oldValue }]): [string, unknown][] =>
         action === 'add' ? [] : [[key, oldValue]],
       )
-      if (target.parent === plane) were.set(String(path[0]), Object.fromEntries(olds))
+      if (target instanceof Y.Map && target.parent === plane) {
+        const [id, was] = [String(path[0]), Object.fromEntries(olds)]
+        were.set(id, was)
+        remember(doc, id, saidIn({ ...target.toJSON(), ...was }))
+      }
       if (target !== plane) continue
-      for (const [id, record] of olds) if (record instanceof Y.Map) deleted.set(id, endedAs(record, transaction))
+      for (const [id, record] of olds) {
+        if (!(record instanceof Y.Map)) continue
+        const ended = endedAs(record, transaction)
+        deleted.set(id, ended)
+        remember(doc, id, saidIn(ended))
+      }
       for (const id of changes.keys.keys()) were.set(id, deleted.get(id) ?? {})
     }
   }
@@ -44,7 +53,8 @@ export function walked(doc: Y.Doc, history: Y.UndoManager, way: 'undo' | 'redo',
         continue
       }
       for (const [key, value] of missing(record, was)) record.set(key, value)
-      if (was === deleted.get(id) && ON in was && !record.has(ON)) record.set(ON, was[ON])
+      const on = PLACED.some((key) => key in was) && remembered(doc, id, record)
+      if (on) record.set(ON, on)
     }
   }, by)
   return done

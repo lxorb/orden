@@ -1,5 +1,6 @@
 import {
   type Canvas,
+  type CanvasEdge,
   type CanvasNode,
   emptyCanvas,
   endless,
@@ -33,9 +34,10 @@ export function laidOut(pages: readonly PageNode[]): PageNode[] {
   }
   return out
 }
+export type Corner = Readonly<Pick<PageNode, 'id' | 'x' | 'y'>>
 export interface Placed<T extends Thing = Thing> {
   readonly id: string
-  readonly page: PageNode | null
+  readonly page: Corner | null
   readonly drawn: T
 }
 export type Placing = <T extends Thing>(thing: T) => Placed<T>
@@ -50,7 +52,10 @@ export function placing(pages: readonly PageNode[]): Placing {
 }
 export const pagesUnder = (things: readonly Placed[]): Set<string> =>
   new Set(things.flatMap(({ id, page }) => (page && page.id !== id ? [page.id] : [])))
+export const joining = (edges: readonly CanvasEdge[], ends: { has(id: string): boolean }): CanvasEdge[] =>
+  edges.filter((edge) => ends.has(edge.fromNode) && ends.has(edge.toNode))
 export function movedBy<T extends Thing>(thing: T, x: number, y: number): T {
+  if (!x && !y) return thing
   if ('points' in thing)
     return { ...thing, points: thing.points.map((one) => ({ ...one, x: one.x + x, y: one.y + y })) }
   return 'x' in thing ? { ...thing, x: thing.x + x, y: thing.y + y } : thing
@@ -60,19 +65,22 @@ export const sameCorner = ({ page: one }: Placed, { page: other }: Placed): bool
   one?.x === other?.x && one?.y === other?.y
 export function samePlaced(one: Placed, other: Placed): boolean {
   if (one.page?.id !== other.page?.id) return false
-  if (!one.page || !other.page || sameCorner(one, other)) return equal(one.drawn, other.drawn)
-  const [x, y] = [other.page.x - one.page.x, other.page.y - one.page.y]
-  return equal(movedBy(one.drawn, x, y), other.drawn, SAME_PLACE)
+  const [x, y] = one.page && other.page ? [other.page.x - one.page.x, other.page.y - one.page.y] : [0, 0]
+  return equal(movedBy(one.drawn, x, y), other.drawn, x || y ? SAME_PLACE : 0)
+}
+export function shiftsOn(pages: readonly PageNode[]): (was: Corner | null) => [number, number] {
+  const now = new Map(laidOut(pages).map((page) => [page.id, page]))
+  return (was) => {
+    const is = was && now.get(was.id)
+    return is ? [is.x - was.x, is.y - was.y] : [0, 0]
+  }
 }
 export function laidOnPages(
   nodes: readonly Placed<CanvasNode>[],
   ink: readonly Placed<InkStroke>[],
 ): Pick<Canvas, 'nodes' | 'ink'> {
-  const pages = new Map(laidOut(nodes.map((one) => one.drawn).filter(isPage)).map((page) => [page.id, page]))
-  const laid = <T extends Thing>({ page: was, drawn }: Placed<T>): T => {
-    const is = was && pages.get(was.id)
-    return is && (is.x !== was.x || is.y !== was.y) ? movedBy(drawn, is.x - was.x, is.y - was.y) : drawn
-  }
+  const shift = shiftsOn(nodes.map((one) => one.drawn).filter(isPage))
+  const laid = <T extends Thing>({ page, drawn }: Placed<T>): T => movedBy(drawn, ...shift(page))
   return { nodes: nodes.map(laid), ink: ink.map(laid) }
 }
 export function settled(canvas: Canvas, before: readonly PageNode[] = pagesOf(canvas)): Canvas {
@@ -83,74 +91,43 @@ export function settled(canvas: Canvas, before: readonly PageNode[] = pagesOf(ca
 }
 export const columnHeight = (pages: readonly PageNode[]): number =>
   pages.reduce((tall, page) => tall + page.height + GUTTER, 0) - (pages.length ? GUTTER : 0)
-export function newPage(paper: Paper = 'a4', pattern: Pattern = 'blank', spacing?: Spacing): PageNode {
-  const size = PAPERS[paper]
-  return {
-    id: freshId(),
-    type: 'page',
-    x: -Math.round(size.width / 2),
-    y: 0,
-    width: size.width,
-    height: size.height,
-    paper,
-    pattern,
-    ...(spacing && spacing !== 'medium' ? { spacing } : {}),
-  }
-}
-function pdfPage(file: string, page: number, width: number, height: number): PageNode {
-  const wide = Math.max(1, Math.round(width))
-  const tall = Math.max(1, Math.round(height))
-  return {
-    id: freshId(),
-    type: 'page',
-    x: -Math.round(wide / 2),
-    y: 0,
-    width: wide,
-    height: tall,
-    paper: paperSized(wide, tall),
-    pattern: 'blank',
-    file,
-    page,
-  }
-}
+type Size = Pick<PageNode, 'width' | 'height'>
+type Sheet = Omit<PageNode, 'id' | 'type' | 'x' | 'y' | 'width' | 'height'>
+const pageOf = ({ width, height }: Size, sheet: Sheet): PageNode => ({
+  id: freshId(),
+  type: 'page',
+  x: -Math.round(width / 2),
+  y: 0,
+  width,
+  height,
+  ...sheet,
+})
+export const newPage = (paper: Paper = 'a4', pattern: Pattern = 'blank', spacing?: Spacing): PageNode =>
+  pageOf(PAPERS[paper], { paper, pattern, ...(spacing && spacing !== 'medium' ? { spacing } : {}) })
 export function added(canvas: Canvas, after: string | null = null): { canvas: Canvas; id: string } {
   const pages = pagesOf(canvas)
-  const from = after === null ? pages[pages.length - 1] : pages.find((one) => one.id === after)
-  const page = newPage(from?.paper ?? 'a4', from?.pattern ?? 'blank', from?.spacing)
-  const at = after === null ? -1 : canvas.nodes.findIndex((node) => node.id === after)
+  const from = after === null ? pages.at(-1) : pages.find((one) => one.id === after)
+  const page = newPage(from?.paper, from?.pattern, from?.spacing)
+  const at = canvas.nodes.findIndex((node) => node.id === after)
   const nodes = [...canvas.nodes]
-  if (at < 0) nodes.push(page)
-  else nodes.splice(at + 1, 0, page)
+  nodes.splice(at < 0 ? nodes.length : at + 1, 0, page)
   return { canvas: settled({ ...canvas, nodes }, pages), id: page.id }
 }
 export function removed(canvas: Canvas, id: string): Canvas {
   const pages = pagesOf(canvas)
-  const page = pages.find((one) => one.id === id)
-  if (!page || pages.length < 2) return canvas
-  const column = columnOf(pages)
-  const nodes = canvas.nodes.filter((node) => node.id !== id && (isPage(node) || ownerOf(node, column) !== page))
-  const ink = canvas.ink.filter((stroke) => inkOwnerOf(stroke, column) !== page)
-  const left = new Set(nodes.map((node) => node.id))
-  const edges = canvas.edges.filter((edge) => left.has(edge.fromNode) && left.has(edge.toNode))
+  if (pages.length < 2 || !pages.some((page) => page.id === id)) return canvas
+  const placed = placing(pages)
+  const stays = (thing: Thing) => placed(thing).page?.id !== id
+  const [nodes, ink] = [canvas.nodes.filter(stays), canvas.ink.filter(stays)]
+  const edges = joining(canvas.edges, new Set(nodes.map((node) => node.id)))
   return settled({ ...canvas, nodes, edges, ink }, pages)
-}
-export function onPage(
-  stroke: { points: readonly { x: number; y: number }[] },
-  box: { x: number; y: number; width: number; height: number },
-): boolean {
-  const first = stroke.points[0]
-  if (!first) return false
-  return first.x >= box.x && first.x < box.x + box.width && first.y >= box.y && first.y < box.y + box.height
 }
 export function moved(canvas: Canvas, id: string, to: number): Canvas {
   const pages = pagesOf(canvas)
-  const from = pages.findIndex((one) => one.id === id)
-  if (from < 0) return canvas
+  const page = pages.find((one) => one.id === id)
   const target = Math.min(Math.max(0, Math.round(to)), pages.length - 1)
-  if (target === from) return canvas
-  const page = pages[from]
-  if (!page) return canvas
-  const order = pages.filter((one) => one.id !== id)
+  if (!page || pages[target] === page) return canvas
+  const order = pages.filter((one) => one !== page)
   order.splice(target, 0, page)
   let next = 0
   const nodes = canvas.nodes.map((node) => (isPage(node) ? (order[next++] ?? node) : node))
@@ -167,18 +144,19 @@ function overlap(thing: Box, box: Box): number {
   const down = Math.min(thing.y + thing.height, box.y + box.height) - Math.max(thing.y, box.y)
   return across > 0 && down > 0 ? across * down : 0
 }
-interface Column<T extends Box> {
-  pages: readonly T[]
-  stacked: boolean
-}
-function columnOf<T extends Box>(pages: readonly T[]): Column<T> {
-  let bottom = -Infinity
-  let stacked = true
-  for (const page of pages) {
-    if (!(page.y >= bottom && page.height >= 0)) stacked = false
-    bottom = page.y + page.height
+type Column = (top: number, bottom: number) => readonly PageNode[]
+function columnOf(pages: readonly PageNode[]): Column {
+  const stacked = pages.every((page, at) => {
+    const above = pages[at - 1]
+    return page.height >= 0 && (!above || page.y >= above.y + above.height)
+  })
+  if (!stacked) return () => pages
+  return (top, bottom) => {
+    const from = firstEndingBelow(pages, top)
+    let to = from
+    while (to < pages.length && (pages[to]?.y ?? 0) <= bottom) to++
+    return pages.slice(from, to)
   }
-  return { pages, stacked }
 }
 const holds = (page: Box, x: number, y: number): boolean =>
   x >= page.x && x < page.x + page.width && y >= page.y && y < page.y + page.height
@@ -193,27 +171,15 @@ function firstEndingBelow(pages: readonly Box[], y: number): number {
   }
   return low
 }
-function holding<T extends Box>(column: Column<T>, x: number, y: number): T | undefined {
-  const { pages } = column
-  if (!column.stacked) return pages.find((page) => holds(page, x, y))
-  const page = pages[firstEndingBelow(pages, y)]
-  return page && holds(page, x, y) ? page : undefined
-}
-function ownerOf<T extends Box>(thing: Box, column: Column<T>): T | null {
-  const held = holding(column, thing.x + thing.width / 2, thing.y + thing.height / 2)
+function ownerOf(thing: Box, column: Column): PageNode | null {
+  const near = column(thing.y, thing.y + thing.height)
+  const held = near.find((page) => holds(page, thing.x + thing.width / 2, thing.y + thing.height / 2))
   if (held) return held
-  const { pages } = column
-  let best: T | null = null
+  let best: PageNode | null = null
   let most = 0
-  for (let at = column.stacked ? firstEndingBelow(pages, thing.y) : 0; at < pages.length; at++) {
-    const page = pages[at]
-    if (!page) continue
-    if (column.stacked && page.y >= thing.y + thing.height) break
+  for (const page of near) {
     const area = overlap(thing, page)
-    if (area > most) {
-      most = area
-      best = page
-    }
+    if (area > most) [best, most] = [page, area]
   }
   return best
 }
@@ -224,65 +190,38 @@ export function reshaped(
 ): Canvas {
   const nodes = canvas.nodes.map((node) => {
     if (node.id !== id || !isPage(node)) return node
-    const paper = change.paper ?? node.paper
-    const pattern = change.pattern ?? node.pattern
-    const spacing = change.spacing ?? node.spacing ?? 'medium'
+    const { paper, pattern, spacing = 'medium' } = { ...node, ...change }
     if (paper === node.paper && pattern === node.pattern && spacing === (node.spacing ?? 'medium')) return node
-    const size = PAPERS[paper]
-    const height = endless(paper) ? Math.max(size.height, node.height) : size.height
-    const next: PageNode = { ...node, paper, pattern, spacing, width: size.width, height }
+    const { width, height } = PAPERS[paper]
+    const next: PageNode = { ...node, paper, pattern, spacing, width, height }
+    if (endless(paper)) next.height = Math.max(height, node.height)
     if (spacing === 'medium') delete next.spacing
     return next
   })
   return settled({ ...canvas, nodes }, pagesOf(canvas))
 }
 export function lowestOf(canvas: Canvas, boxOf: (stroke: InkStroke) => Box): Map<string, number> {
-  const lowest = new Map<string, number>()
-  const pages = pagesOf(canvas)
-  if (!pages.some((page) => page.paper === 'long')) return lowest
-  for (const page of pages) if (page.paper === 'long') lowest.set(page.id, page.y)
-  const column = columnOf(pages)
-  const lift = (page: PageNode, bottom: number) => {
-    const held = lowest.get(page.id)
-    if (held !== undefined) lowest.set(page.id, Math.max(held, bottom))
-  }
+  const long = pagesOf(canvas).filter((page) => endless(page.paper))
+  const lowest = new Map(long.map((page) => [page.id, page.y]))
+  if (!long.length) return lowest
+  const column = columnOf(long)
+  const lift = ({ id }: PageNode, { y, height }: Box) => lowest.set(id, Math.max(lowest.get(id) ?? y, y + height))
   for (const node of canvas.nodes) {
-    for (const page of across(column, node.y, node.y + node.height)) {
-      if (page.id === node.id || page.paper !== 'long') continue
-      if (node.x + node.width <= page.x || node.x >= page.x + page.width) continue
-      if (node.y + node.height <= page.y || node.y >= page.y + page.height) continue
-      lift(page, node.y + node.height)
-    }
+    if (isPage(node)) continue
+    for (const page of column(node.y, node.y + node.height)) if (overlap(node, page)) lift(page, node)
   }
   for (const stroke of canvas.ink) {
-    const first = stroke.points[0]
-    if (!first) continue
-    const held = column.stacked ? [holding(column, first.x, first.y)] : pages
-    for (const page of held) {
-      if (page?.paper !== 'long' || !onPage(stroke, page)) continue
-      const box = boxOf(stroke)
-      lift(page, box.y + box.height)
-    }
+    const page = holderOfInk(stroke, column)
+    if (page) lift(page, boxOf(stroke))
   }
   return lowest
-}
-function across<T extends Box>(column: Column<T>, top: number, bottom: number): readonly T[] {
-  const { pages } = column
-  if (!column.stacked) return pages
-  const from = firstEndingBelow(pages, top)
-  let to = from
-  while (to < pages.length && (pages[to]?.y ?? Infinity) < bottom) to++
-  return pages.slice(from, to)
 }
 export function grown(canvas: Canvas, lowest: ReadonlyMap<string, number>): Canvas {
   const nodes = canvas.nodes.map((node) => {
     if (!isPage(node) || !endless(node.paper)) return node
-    const reach = lowest.get(node.id)
-    if (reach === undefined) return node
-    const wanted = reach + HEADROOM - node.y
+    const wanted = (lowest.get(node.id) ?? -Infinity) + HEADROOM - node.y
     if (wanted <= node.height) return node
-    const steps = Math.ceil((wanted - node.height) / GROWTH)
-    return { ...node, height: node.height + steps * GROWTH }
+    return { ...node, height: node.height + Math.ceil((wanted - node.height) / GROWTH) * GROWTH }
   })
   if (nodes.every((node, at) => node === canvas.nodes[at])) return canvas
   return settled({ ...canvas, nodes }, pagesOf(canvas))
@@ -292,36 +231,34 @@ export const emptyPages = (paper: Paper = 'a4'): Canvas => ({
   nodes: [newPage(paper)],
 })
 export const blankPages = (paper: Paper = 'a4'): string => writeCanvas(emptyPages(paper))
-export function pagesFromPdf(file: string, sizes: readonly { width: number; height: number }[]): Canvas {
-  const pages = sizes.map((size, at) => pdfPage(file, at + 1, size.width, size.height))
-  return settled({ ...emptyCanvas(), nodes: pages.length ? pages : [newPage()] })
+export function pagesFromPdf(file: string, sizes: readonly Size[]): Canvas {
+  const nodes = sizes.map((size, at) => {
+    const [width, height] = [Math.max(1, Math.round(size.width)), Math.max(1, Math.round(size.height))]
+    return pageOf({ width, height }, { paper: paperSized(width, height), pattern: 'blank', file, page: at + 1 })
+  })
+  return settled({ ...emptyCanvas(), nodes: nodes.length ? nodes : [newPage()] })
 }
-export function pageAt(pages: readonly PageNode[], point: { x: number; y: number }): PageNode | null {
-  for (const page of pages) {
-    if (point.x >= page.x && point.x <= page.x + page.width && point.y >= page.y && point.y <= page.y + page.height) {
-      return page
-    }
-  }
-  return null
+interface Point {
+  readonly x: number
+  readonly y: number
 }
+export const pageAt = (pages: readonly PageNode[], { x, y }: Point): PageNode | null =>
+  pages.find((page) => holds(page, x, y)) ?? null
 export function pageShowing(pages: readonly PageNode[], top: number, height: number): number {
-  if (!pages.length) return 0
-  const middle = top + height / 2
-  for (const [at, page] of pages.entries()) {
-    if (middle < page.y + page.height + GUTTER / 2) return at + 1
-  }
-  return pages.length
+  const at = pages.findIndex((page) => top + height / 2 < page.y + page.height + GUTTER / 2)
+  return at < 0 ? pages.length : at + 1
 }
-function inkOwnerOf<T extends Box>(
-  stroke: { points: readonly { x: number; y: number }[] },
-  column: Column<T>,
-): T | null {
-  const first = stroke.points[0]
-  if (!first) return null
-  const held = holding(column, first.x, first.y)
+interface Drawn {
+  readonly points: readonly Point[]
+}
+function holderOfInk({ points: [first] }: Drawn, column: Column): PageNode | null {
+  return first ? pageAt(column(first.y, first.y), first) : null
+}
+function inkOwnerOf(stroke: Drawn, column: Column): PageNode | null {
+  if (!stroke.points.length) return null
+  const held = holderOfInk(stroke, column)
   if (held) return held
-  const xs = stroke.points.map((one) => one.x)
-  const ys = stroke.points.map((one) => one.y)
+  const [xs, ys] = [stroke.points.map((one) => one.x), stroke.points.map((one) => one.y)]
   const x = xs.reduce((low, one) => Math.min(low, one))
   const y = ys.reduce((low, one) => Math.min(low, one))
   const width = xs.reduce((high, one) => Math.max(high, one)) - x
