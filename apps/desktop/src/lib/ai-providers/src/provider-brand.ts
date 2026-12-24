@@ -49,6 +49,6 @@ export function accountBrand(account: Pick<Provider, 'kind' | 'baseUrl' | 'name'
   const site = siteBrand(account.baseUrl)
   const host = site === null ? null : (HOSTS[site] ?? site)
   if (host !== null && KNOWN.has(host)) return host
-  const port = /^https?:\/\/[^/]*:(\d+)/i.exec(account.baseUrl ?? '')?.[1] ?? ''
+  const port = /^https?:\/\/[^/]*:(\d+)/i.exec(account.baseUrl?.trim() ?? '')?.[1] ?? ''
   return PORTS[port] ?? brandIn(SERVERS, account.name) ?? host
 }
