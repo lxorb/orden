@@ -72,7 +72,7 @@ import type { Mention } from './mentions'
 import { effortFor, lastMode, lastOpen, modelFor, rememberMode, rememberOpen } from './prefs'
 import type { Attached, Ended, Once, Panel, Way } from '../commands/types'
 import { Edits } from './edits.svelte'
-import { cutShort, endedAfter, endedBy, hasAnswer, isSaid, refused, stillAsking } from './ended'
+import { cutShort, endedAfter, endedBy, fell, hasAnswer, isSaid, refused, stillAsking } from './ended'
 import { type Head, headOf } from './head'
 import { Models, providerForNew, providerOf } from './models.svelte'
 import { Reads } from './reads'
@@ -589,12 +589,10 @@ class Chat implements Panel {
       })
       const { front, selection, picked = null } = around
       const gathered = draftOf(text, chips, thread.mode, front, selection, spaceOfThread(thread), picked)
-      const draft = await until(signal, gathered).catch((error: unknown) =>
-        signal.aborted ? endedBy('stopped') : refused(error),
-      )
+      const draft = await until(signal, gathered).catch(fell(signal))
       if ('stop' in draft) return draft
       this.sends.gathered(thread.id, send.id)
-      const ended = await this.sendDraft(thread, { id: send.id, ...draft }, signal).catch(refused)
+      const ended = await this.sendDraft(thread, { id: send.id, ...draft }, signal).catch(fell(signal))
       if (readOutside(thread.turns)) ended.outside = true
       return ended
     }
@@ -625,7 +623,7 @@ class Chat implements Panel {
     } finally {
       asker?.removeEventListener('abort', stop)
       this.unsent(thread, ended, send)
-      await this.ended(thread, signal.aborted, ended, send)
+      await this.ended(thread, signal.aborted && ended.stop !== 'error', ended, send)
     }
     return ended
   }
@@ -974,7 +972,9 @@ class Chat implements Panel {
     lend(thread, { turns: thread.turns.slice(0, thread.turns.indexOf(asked)) })
     this.everything = true
     this.redraw()
-    void this.answering(thread, draft, (signal) => this.sendDraft(thread, draft, signal, asked.at, true).catch(refused))
+    void this.answering(thread, draft, (signal) =>
+      this.sendDraft(thread, draft, signal, asked.at, true).catch(fell(signal)),
+    )
   }
   retryWith(provider: string, thread = this.open): void {
     const listed = ai.provider(provider)
@@ -1059,7 +1059,7 @@ class Chat implements Panel {
         await until(signal, engine.compact(thread, focus, signal))
         return endedBy('end')
       }
-      const ended = await work().catch(refused)
+      const ended = await work().catch(fell(signal))
       if (signal.aborted) thread.turns.push(toldTurn({ kind: 'notice', code: 'stopped', text: '' }))
       else this.unsent(thread, ended)
       return ended.stop

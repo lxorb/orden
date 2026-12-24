@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import type { Engine, ModelInfo, Thread, Turn } from '../../../ai-providers/src/api'
 import type { Asking, Event, Message, Preset, Providers, Request } from '../../../opencode-client/src/api'
 import { Feed, keeping, keepsOf } from '../../../opencode-client/src/api'
@@ -93,7 +94,17 @@ export function createOpenCodeEngine(
     const last = feed.turns(session).at(-1)
     return last?.role === 'model' && last.took !== undefined ? { stop: 'end' } : { stop: 'error', text: FAILED }
   }
-  async function fellQuiet(session: string, begun: () => boolean, signal: AbortSignal): Promise<End> {
+  function halt(session: string, signal: AbortSignal): Promise<true | null> {
+    const taken = () => wiring.abort(session).then(() => true as const)
+    const asked = () => Promise.race([taken(), after(LOOKS_FOR, null)]).catch(() => null)
+    return found(asked, { waits: STOPS, signal })
+  }
+  async function fellQuiet(
+    session: string,
+    begun: () => boolean,
+    cut: () => boolean,
+    signal: AbortSignal,
+  ): Promise<End> {
     const asked = Date.now()
     let last: boolean | null = true
     for (;;) {
@@ -104,7 +115,7 @@ export function createOpenCodeEngine(
       )
       if (going === false && !begun() && Date.now() - asked < LOOKS_FOR) continue
       if (going === null && last === null) return { stop: 'error', text: FAILED }
-      if (going === false && last === false) return await until(signal, quietEnd(session))
+      if (going === false && last === false) return cut() ? { stop: 'stopped' } : await until(signal, quietEnd(session))
       last = going
     }
   }
@@ -123,14 +134,9 @@ export function createOpenCodeEngine(
   function compacting(session: string, { providerID, modelID }: Required<ReturnType<typeof modelOf>>) {
     let stopped = false
     const over = new AbortController()
-    const asked = () =>
-      wiring.abort(session).then(
-        () => null,
-        () => null,
-      )
     const stop = async () => {
       stopped = true
-      await found(asked, { waits: STOPS, signal: over.signal })
+      await halt(session, over.signal)
     }
     const run = async () => {
       loaded.delete(session)
@@ -201,21 +207,19 @@ export function createOpenCodeEngine(
     const listening = heard.get(session) ?? new Set()
     listening.add(listener)
     heard.set(session, listening)
-    const stopped = (): End => ({ stop: 'stopped' })
-    const stop = () => void wiring.abort(session).catch(() => settle(stopped()))
     const over = new AbortController()
     const prompted = async (system: string): Promise<End> => {
       thread.model = await until(signal, sendingModel(thread, session))
       const how = { agent: agentOf(thread), system, ...modelOf(thread.model) }
-      const asked = wiring.prompt(session, userStep(message).text, how).then(() => {
-        if (over.signal.aborted) return
-        if (signal.aborted) stop()
-        fellQuiet(session, () => busy || !!mine.size, over.signal).then(
-          (end) => settle(signal.aborted ? stopped() : end),
-          () => undefined,
-        )
-      })
-      return await ending(signal, Promise.race([asked.then(() => ended), ended]), stop, stopped)
+      signal.throwIfAborted()
+      let landed = false
+      const asked = wiring.prompt(session, userStep(message).text, how).then(() => (landed = true))
+      const stopTaken = () => asked.then(() => halt(session, over.signal))
+      const answered = Promise.race([asked.then(() => ended), ended])
+      const begun = () => busy || !!mine.size
+      const cut = () => signal.aborted && landed
+      unawaited(fellQuiet(session, begun, cut, over.signal).then(settle, () => undefined))
+      return await ending(signal, answered, stopTaken, () => ({ stop: 'stopped' }))
     }
     try {
       await until(signal, pen.hear(grantOf('opencode')))

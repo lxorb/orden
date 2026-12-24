@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { ending, until } from '../chat/stopping'
 import { readOutside, sinceCompaction, summaryOf, textOf, userStep } from '../chat/transcript'
 import { estimateText, spend } from '../chat/usage'
@@ -293,7 +294,10 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
           live.told = words
           return finished
         }),
-        () => void live.session.say({ kind: 'interrupt' }).catch(() => undefined),
+        () => {
+          unawaited(live.session.say({ kind: 'interrupt' }).catch(() => undefined))
+          return Promise.resolve()
+        },
         (): End => {
           void live.session.close()
           return { stop: 'stopped' }

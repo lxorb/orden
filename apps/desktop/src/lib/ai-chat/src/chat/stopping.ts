@@ -27,16 +27,23 @@ export async function* each<T>(signal: AbortSignal, source: AsyncGenerator<T>): 
     unawaited(source.return(undefined).catch(() => undefined))
   }
 }
-export function ending<T>(signal: AbortSignal, work: Promise<T>, stop: () => void, late: () => T): Promise<T> {
+export function ending<T>(
+  signal: AbortSignal,
+  work: Promise<T>,
+  stopTaken: () => Promise<unknown>,
+  late: () => T,
+): Promise<T> {
   return new Promise((resolve, reject) => {
+    let over = false
     let timer: ReturnType<typeof setTimeout> | undefined
-    const stopped = () => {
-      timer = setTimeout(() => resolve(late()), STOPPING)
-      stop()
+    const wait = () => {
+      if (!over) timer = setTimeout(() => resolve(late()), STOPPING)
     }
+    const stopped = () => unawaited(stopTaken().then(wait, () => undefined))
     if (signal.aborted) stopped()
     else signal.addEventListener('abort', stopped, { once: true })
     const settled = () => {
+      over = true
       clearTimeout(timer)
       signal.removeEventListener('abort', stopped)
     }

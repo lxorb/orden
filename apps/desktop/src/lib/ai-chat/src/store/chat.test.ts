@@ -1179,13 +1179,13 @@ describe('a chat while it answers', () => {
       gathering.gate = Promise.resolve()
     }
   }
-  function stoppable() {
+  function stoppable(done: EngineEvent = { type: 'done', stop: 'stopped' }) {
     engine.send.mockImplementationOnce(
       (thread: Thread, draft: Draft, on: (event: EngineEvent) => void, signal?: AbortSignal) =>
         new Promise<void>((resolve) => {
           answerTurns(thread, draft)
           const end = () => {
-            on({ type: 'done', stop: 'stopped' })
+            on(done)
             resolve()
           }
           if (signal?.aborted) end()
@@ -1222,6 +1222,17 @@ describe('a chat while it answers', () => {
     await writtenThere(chat)
     expect(chat.queue.map((one) => one.text)).toEqual(['later'])
     expect(engine.send).toHaveBeenCalledTimes(1)
+  })
+  test('an engine that could not be stopped leaves the chat failed, not stopped (lxorb/orden-issues#2978)', async () => {
+    const chat = await asked()
+    await settled()
+    engine.send.mockClear()
+    stoppable({ type: 'done', stop: 'error', error: 'OpenCode failed' })
+    chat.send('first')
+    await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(1))
+    chat.stop()
+    await waitFor(() => expect(chat.running).toEqual([]))
+    expect(chat.thread?.state).toBe('error')
   })
   test('words written after Stop go once the stopped answer has ended, after those from before it', async () => {
     const chat = await asked()
