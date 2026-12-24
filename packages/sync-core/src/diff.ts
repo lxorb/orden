@@ -14,7 +14,7 @@ import type { Edit, Span } from './merge3'
 import { charAt, charBefore, isWordChar, tokens, wordEnd, wordStart } from './words'
 
 const MOST_DIFFED = 5_000
-const MOST_STEPS = 30_000_000
+const MOST_STEPS = { cut: 30_000_000, held: 30_000_000, stop: 12_000_000 }
 const UNCLOCKED = { diffTimeout: 0 }
 interface Room {
   characters: number
@@ -42,9 +42,10 @@ function characters(old: string, now: string, room: Room): Diff[] {
   return out
 }
 export type Pair = readonly [number, number]
-function middleOf(old: Int32Array, now: Int32Array): { split: Pair; met: boolean } {
+type Unmet = keyof typeof MOST_STEPS
+function middleOf(old: Int32Array, now: Int32Array, unmet: Unmet): { split: Pair; met: boolean } {
   const [n, m] = [old.length, now.length]
-  const most = Math.min(n + m, Math.ceil(MOST_STEPS / (n + m)))
+  const most = Math.min(n + m, Math.ceil(MOST_STEPS[unmet] / (n + m)))
   const zero = most + 1
   const [front, back] = [new Int32Array(2 * zero + 1).fill(-1), new Int32Array(2 * zero + 1).fill(-1)]
   front[zero + 1] = back[zero + 1] = 0
@@ -79,7 +80,11 @@ function heldIn(list: Int32Array, others: Int32Array): number[] {
   const there = new Set(others)
   return [...list.keys()].filter((at) => there.has(list[at] ?? -1))
 }
-function matches(old: Int32Array, now: Int32Array, all: boolean): Pair[] {
+interface Matches {
+  pairs: Pair[]
+  whole: boolean
+}
+function matches(old: Int32Array, now: Int32Array, unmet: Unmet): Matches {
   const out: Pair[] = []
   const boxes = [{ at: 0, to: old.length, other: 0, until: now.length }]
   for (let box = boxes.pop(); box; box = boxes.pop()) {
@@ -92,21 +97,23 @@ function matches(old: Int32Array, now: Int32Array, all: boolean): Pair[] {
     if (to < box.to) boxes.push({ at: to, to: box.to, other: until, until: box.until })
     if (at === to || other === until) continue
     const [mine, theirs] = [old.subarray(at, to), now.subarray(other, until)]
-    const { split, met } = middleOf(mine, theirs)
-    if (met || !all) {
+    const { split, met } = middleOf(mine, theirs, unmet)
+    if (met || unmet === 'cut') {
       const [x, y] = [at + split[0], other + split[1]]
       boxes.push({ at: x, to, other: y, until }, { at, to: x, other, until: y })
       continue
     }
-    for (const [one, two] of heldMatches(mine, theirs, false)) out.push([at + one, other + two])
+    if (unmet === 'stop') return { pairs: out, whole: false }
+    for (const [one, two] of heldMatches(mine, theirs, 'cut').pairs) out.push([at + one, other + two])
   }
-  return out
+  return { pairs: out, whole: true }
 }
-function heldMatches(old: Int32Array, now: Int32Array, all: boolean): Pair[] {
+function heldMatches(old: Int32Array, now: Int32Array, unmet: Unmet): Matches {
   const [here, there] = [heldIn(old, now), heldIn(now, old)]
   const left = Int32Array.from(here, (place) => old[place] ?? -1)
   const right = Int32Array.from(there, (place) => now[place] ?? -1)
-  return matches(left, right, all).map(([one, two]) => [here[one] ?? 0, there[two] ?? 0])
+  const { pairs, whole } = matches(left, right, unmet)
+  return { pairs: pairs.map(([one, two]) => [here[one] ?? 0, there[two] ?? 0]), whole }
 }
 interface Run {
   at: number
@@ -115,7 +122,7 @@ interface Run {
 }
 function runsOf(old: Int32Array, now: Int32Array): Run[] {
   const runs: Run[] = []
-  for (const [at, other] of matches(old, now, true)) {
+  for (const [at, other] of matches(old, now, 'held').pairs) {
     const last = runs.at(-1)
     if (last && at === last.at + last.length && other === last.other + last.length) last.length++
     else runs.push({ at, other, length: 1 })
@@ -150,8 +157,9 @@ export function coder(): (piece: string) => number {
     return code
   }
 }
-export function inCommon(old: Int32Array, now: Int32Array): Pair[] {
-  return heldMatches(old, now, true)
+export function inCommon(old: Int32Array, now: Int32Array): Pair[] | null {
+  const { pairs, whole } = heldMatches(old, now, 'stop')
+  return whole ? pairs : null
 }
 function compared(old: readonly string[], now: readonly string[]): Diff[] {
   const coded = coder()
@@ -524,7 +532,7 @@ export function wordsKept(old: string, now: string): { at: number; other: number
   const [before, after] = [placed(old), placed(now)]
   const coded = coder()
   const codes = (words: readonly Word[]) => Int32Array.from(words, (one) => coded(one.text))
-  return matches(codes(before), codes(after), true).flatMap(([one, other]) => {
+  return matches(codes(before), codes(after), 'held').pairs.flatMap(([one, other]) => {
     const [word, there] = [before[one], after[other]]
     return word && there ? [{ at: word.at, other: there.at, length: word.text.length }] : []
   })
