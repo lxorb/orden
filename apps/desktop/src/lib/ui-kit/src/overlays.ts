@@ -105,6 +105,9 @@ class Overlays {
   get layers(): number {
     return this.stack.filter((one) => !one.peek).length
   }
+  get keyed(): number {
+    return this.stack.filter((one) => !one.peek && !one.keepsFocus).length
+  }
   opener(inside?: Element | null): Opener | null {
     const one = this.clicking
     if (one && inside?.contains(one as unknown as Node)) return null

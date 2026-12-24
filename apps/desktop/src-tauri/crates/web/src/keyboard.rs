@@ -9,7 +9,8 @@ use tauri::{AppHandle, Emitter as _, Manager as _, Webview};
 struct Homes {
     typing: HashMap<String, String>,
     shown: HashSet<String>,
-    owed: Option<String>,
+    layers: HashMap<String, usize>,
+    owed: Option<(String, String)>,
 }
 #[derive(Debug, PartialEq, Eq)]
 enum Back {
@@ -31,30 +32,39 @@ impl Homes {
     fn pressed(&mut self) {
         self.owed = None;
     }
-    fn placed(&mut self, page: &str, visible: bool) -> bool {
-        if !visible {
+    fn placed(&mut self, page: &str, visible: bool) {
+        if visible {
+            self.shown.insert(page.to_string());
+        } else {
             self.shown.remove(page);
-            return false;
         }
-        self.shown.insert(page.to_string());
-        self.owed.take_if(|owed| owed == page).is_some()
+    }
+    fn layered(&mut self, window: &str, layers: usize) -> bool {
+        layers > self.layers.insert(window.to_string(), layers).unwrap_or(0)
+    }
+    fn free(&self, window: &str, page: &str) -> bool {
+        self.shown.contains(page) && self.layers.get(window).is_none_or(|layers| *layers == 0)
+    }
+    fn due(&mut self) -> Option<(String, String)> {
+        let free = self.owed.as_ref().is_some_and(|(window, page)| self.free(window, page));
+        self.owed.take_if(|_| free)
     }
     fn closed(&mut self, page: &str) {
         self.typing.retain(|_, one| one != page);
         self.shown.remove(page);
-        self.owed.take_if(|owed| owed == page);
+        self.owed.take_if(|(_, owed)| owed == page);
     }
     fn home(&self, window: &str) -> Option<&str> {
-        self.typing.get(window).filter(|page| self.shown.contains(*page)).map(String::as_str)
+        self.typing.get(window).filter(|page| self.free(window, page)).map(String::as_str)
     }
     fn back(&mut self, window: &str) -> Back {
         let Some(page) = self.typing.get(window) else {
             return Back::Own;
         };
-        if self.shown.contains(page) {
+        if self.free(window, page) {
             return Back::Page(page.clone());
         }
-        self.owed = Some(page.clone());
+        self.owed = Some((window.to_string(), page.clone()));
         Back::Later
     }
 }
@@ -135,12 +145,21 @@ pub fn page_pressed(window: &str, page: &str) {
 }
 pub fn placed(app: &AppHandle, view: &Webview, visible: bool) {
     let page = view.label();
-    let window = view.window();
     if !visible {
         presses(|all| all.closed(page));
     }
-    if homes(|all| all.placed(page, visible)) && in_front(&window) {
-        give(app, window.label(), page);
+    homes(|all| all.placed(page, visible));
+    pay(app);
+}
+fn pay(app: &AppHandle) {
+    let Some((window, page)) = homes(Homes::due) else {
+        return;
+    };
+    if orden_placement::placement::away().is_some() {
+        return;
+    }
+    if app.get_webview(&window).is_some_and(|own| in_front(&own.window())) {
+        give(app, &window, &page);
     }
 }
 fn give(app: &AppHandle, window: &str, page: &str) -> bool {
@@ -149,8 +168,8 @@ fn give(app: &AppHandle, window: &str, page: &str) -> bool {
     }
     native::take(app, page)
 }
-pub fn hold_for_layer(app: &AppHandle, window: &str) {
-    if cfg!(windows) || native::holding(window).is_none() {
+pub fn covered(app: &AppHandle, window: &str, page: &str) {
+    if native::holding(window).as_deref() == Some(page) {
         let _ = native::take(app, window);
     }
 }
@@ -277,18 +296,36 @@ pub fn keyboard_released(webview: Webview) {
     };
     let app = webview.app_handle();
     let mine = app.get_webview(&page).is_some_and(|view| view.window().label() == window);
-    let shown = homes(|all| all.shown.contains(&page));
-    if mine && shown && native::seen(&page) && native::take(app, &page) {
+    let free = homes(|all| all.free(&window, &page));
+    if mine && free && native::seen(&page) && native::take(app, &page) {
         homes(|all| all.page_took(&window, &page));
     }
 }
 #[tauri::command]
 pub fn keyboard_watch(webview: Webview) {
+    homes(|all| all.layered(webview.window().label(), 0));
+    pay(webview.app_handle());
     let _ = APP.set(webview.app_handle().clone());
 }
 #[tauri::command]
 pub fn keyboard_here(webview: Webview) {
     homes(|all| all.own_took(webview.window().label()));
+}
+#[tauri::command]
+pub fn keyboard_layers(webview: Webview, layers: usize, here: bool) {
+    let window = webview.window();
+    let label = window.label();
+    if webview.label() != label {
+        return;
+    }
+    let opened = homes(|all| all.layered(label, layers));
+    pay(webview.app_handle());
+    if orden_placement::placement::away().is_some() || !in_front(&window) {
+        return;
+    }
+    if opened && !(here && homes(|all| !all.typing.contains_key(label))) {
+        let _ = native::take(webview.app_handle(), label);
+    }
 }
 #[tauri::command]
 pub fn keyboard_own(webview: Webview) {
@@ -537,6 +574,10 @@ mod tests {
         homes.page_took("main", "web-a");
         assert_eq!(homes.home("main"), None);
     }
+    fn paid(homes: &mut Homes, page: &str, visible: bool) -> bool {
+        homes.placed(page, visible);
+        homes.due().is_some()
+    }
     fn owing(page: &str) -> Homes {
         let mut homes = Homes::default();
         homes.page_took("main", page);
@@ -547,31 +588,48 @@ mod tests {
     fn a_page_owed_the_keyboard_is_given_it_as_it_is_shown_however_late() {
         let mut homes = owing("web-a");
         for _ in 0..1_000 {
-            assert!(!homes.placed("web-b", true));
-            assert!(!homes.placed("web-a", false));
+            assert!(!paid(&mut homes, "web-b", true));
+            assert!(!paid(&mut homes, "web-a", false));
             homes.closed("web-c");
             homes.page_took("main", "own-extensions-control-0");
         }
-        assert!(homes.placed("web-a", true));
-        assert!(!homes.placed("web-a", true));
+        assert!(paid(&mut homes, "web-a", true));
+        assert!(!paid(&mut homes, "web-a", true));
         let mut homes = typing_in("main", "web-a");
         homes.placed("web-a", false);
         assert_eq!(homes.back("main"), Back::Later);
-        assert!(homes.placed("web-a", true));
+        assert!(paid(&mut homes, "web-a", true));
+    }
+    #[test]
+    fn no_page_is_handed_the_keyboard_while_a_layer_is_open_and_the_last_to_close_pays_the_debt() {
+        let mut homes = typing_in("main", "web-a");
+        assert!(homes.layered("main", 1));
+        assert!(homes.layered("main", 2));
+        assert_eq!(homes.home("main"), None);
+        assert_eq!(homes.back("main"), Back::Later);
+        assert!(!paid(&mut homes, "web-a", true));
+        assert!(!homes.layered("main", 1));
+        assert_eq!(homes.due(), None);
+        assert!(!homes.layered("main", 0));
+        assert_eq!(homes.due(), Some(("main".into(), "web-a".into())));
+        assert_eq!(homes.due(), None);
+        assert_eq!(homes.back("main"), Back::Page("web-a".into()));
+        homes.layered("window-2", 1);
+        assert_eq!(homes.home("main"), Some("web-a"));
     }
     #[test]
     fn a_debt_ends_as_the_person_gives_the_keyboard_to_anything_else() {
         let mut homes = owing("web-a");
         homes.own_took("main");
-        assert!(!homes.placed("web-a", true));
+        assert!(!paid(&mut homes, "web-a", true));
         let mut homes = owing("web-a");
         homes.pressed();
-        assert!(!homes.placed("web-a", true));
+        assert!(!paid(&mut homes, "web-a", true));
         let mut homes = owing("web-a");
         homes.page_took("main", "web-b");
-        assert!(!homes.placed("web-a", true));
+        assert!(!paid(&mut homes, "web-a", true));
         let mut homes = owing("web-a");
         homes.closed("web-a");
-        assert!(!homes.placed("web-a", true));
+        assert!(!paid(&mut homes, "web-a", true));
     }
 }
