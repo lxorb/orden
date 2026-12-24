@@ -1,5 +1,5 @@
 import { renderMarkdown } from '@orden/markdown'
-import { describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { sourceOf } from './sources'
 import {
   clockOf,
@@ -100,6 +100,8 @@ const ACCOUNT = {
   ],
 }
 describe('from the account', () => {
+  beforeEach(() => void vi.stubEnv('TZ', 'Europe/Zurich'))
+  afterEach(() => void vi.unstubAllEnvs())
   const { get, asked } = served(ACCOUNT)
   test('every project a note, in its parent', async () => {
     const plan = planOf(await readTodoistAccount(get, 'secret', { completed: true, now: NOW }))
@@ -178,13 +180,9 @@ describe('from the account', () => {
   })
   test("west of Greenwich, what was done and said in the evening has that evening's day, not the UTC day after it", async () => {
     vi.stubEnv('TZ', 'America/Los_Angeles')
-    try {
-      const plan = planOf(await readTodoistAccount(flat, 'secret', { completed: true, now: NOW }))
-      expect(textOf(plan, 'Home.md')).toContain('  2026-10-01: The plumber said')
-      expect(textOf(plan, 'Todoist.md')).toContain('- [x] Pack the boxes ✅ 2026-09-30')
-    } finally {
-      vi.unstubAllEnvs()
-    }
+    const plan = planOf(await readTodoistAccount(flat, 'secret', { completed: true, now: NOW }))
+    expect(textOf(plan, 'Home.md')).toContain('  2026-10-01: The plumber said')
+    expect(textOf(plan, 'Todoist.md')).toContain('- [x] Pack the boxes ✅ 2026-09-30')
   })
 })
 const CSV = [
