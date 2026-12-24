@@ -7,7 +7,7 @@
   import { Copied } from '../../ui-controls/src/api'
   import { dur, fade, fly } from '../../platform/src/api'
   import type { Place } from '../../windows/src/api'
-  import { scrollbar } from '../../ui-kit/src/api'
+  import { hear, scrollbar } from '../../ui-kit/src/api'
   import { settingsWindow } from '@orden/contracts'
   import type { ThreadHead, Turn } from '../../ai-providers/src/api'
   import { askingUnder, beside, ordered } from '../../ai-providers/src/api'
@@ -176,8 +176,9 @@
     })
     sized.observe(box)
     sized.observe(lines)
-    lines.addEventListener('click', onUnfold, true)
+    const unheard = hear(lines, { click: onUnfold }, true)
     return () => {
+      unheard()
       sized.disconnect()
       clearTimeout(again)
     }

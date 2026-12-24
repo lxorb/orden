@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { invoke, region, whenBack, windows } from '../../platform/src/api'
+  import { hear, together } from '../../ui-kit/src/api'
   import { quickAdd } from './asked.svelte'
   import type { Entry } from './entry'
   import QuickAdd from './QuickAdd.svelte'
@@ -31,12 +32,7 @@
     }
     if (document.visibilityState === 'visible') again()
     const stopBack = whenBack(again)
-    const left = () => hide()
-    window.addEventListener('blur', left)
-    return () => {
-      stopBack()
-      window.removeEventListener('blur', left)
-    }
+    return together(stopBack, hear(window, { blur: () => hide() }))
   })
 </script>
 

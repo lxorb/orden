@@ -1,7 +1,7 @@
 <script lang="ts">
   import { whenLoaded } from '@orden/contracts'
   import { cubicOut } from 'svelte/easing'
-  import { Cross, retried } from '../../ui-kit/src/api'
+  import { Cross, hear, retried } from '../../ui-kit/src/api'
   import { Mascot } from '../../mascot/src/api'
   import { type Channel, restartToUpdate } from './updater'
   import { dur, fly, log } from '../../platform/src/api'
@@ -25,21 +25,15 @@
   const STAYS = 6000
   let pointer = $state(false)
   let keys = $state(false)
-  function heldBy(card: HTMLElement) {
-    const on = {
+  const heldBy = (card: HTMLElement) =>
+    hear(card, {
       pointerenter: () => (pointer = true),
       pointerleave: () => (pointer = false),
       focusin: () => (keys = true),
-      focusout: (event: Event) => {
-        const to = (event as FocusEvent).relatedTarget
+      focusout: ({ relatedTarget: to }) => {
         if (!(to instanceof Node && card.contains(to))) keys = false
       },
-    }
-    for (const [type, run] of Object.entries(on)) card.addEventListener(type, run)
-    return () => {
-      for (const [type, run] of Object.entries(on)) card.removeEventListener(type, run)
-    }
-  }
+    })
   $effect(() => {
     if (!news || pointer || keys) return
     const timer = setTimeout(ondismiss, STAYS)

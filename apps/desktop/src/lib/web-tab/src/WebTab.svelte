@@ -3,7 +3,19 @@
   import ArrowLeft from 'lucide/dist/esm/icons/arrow-left.mjs'
   import ArrowRight from 'lucide/dist/esm/icons/arrow-right.mjs'
   import { whenLoaded, settingsWindow, pressLoaded, untilLoaded } from '@orden/contracts'
-  import { dropOver, Cross, overlays, menu, fullscreen, Door, keyElsewhere, Unloaded, held } from '../../ui-kit/src/api'
+  import {
+    dropOver,
+    Cross,
+    hear,
+    overlays,
+    menu,
+    fullscreen,
+    Door,
+    keyElsewhere,
+    together,
+    Unloaded,
+    held,
+  } from '../../ui-kit/src/api'
   import { onMount, untrack } from 'svelte'
   import { agentMarks, workspace, tabAsk, type TabAsk } from '../../workspace/src/api'
   import { dur, fade, invoke, isDesktop, loadedFor, openExternal, stands } from '../../platform/src/api'
@@ -82,8 +94,7 @@
       const last = cameFromAfter(slot, event.relatedTarget)
       void invoke('keyboard_into', { tab: tab.id, last }).catch(() => undefined)
     }
-    slot.addEventListener('focus', into)
-    return () => slot.removeEventListener('focus', into)
+    return hear(slot, { focus: into })
   })
   const worn = $derived(agentMarks.on[tab.id] ?? null)
   const FRAME = 2
@@ -132,9 +143,7 @@
   $effect(() => (hole && !pages.still ? watchShifts(hole, chase) : undefined))
   $effect(() => {
     if (page.life.at !== 'over' || page.life.failure?.failure !== 'offline') return
-    const back = () => void pages.step(tab.id, 'reload')
-    addEventListener('online', back)
-    return () => removeEventListener('online', back)
+    return hear(window, { online: () => void pages.step(tab.id, 'reload') })
   })
   $effect(() => heldOrLet(pages.still, workspace.panes.steady))
   $effect(() => hushArrivals(pages.still))
@@ -239,7 +248,6 @@
     }
     if (startup.reached('rooms')) asking()
     else void startup.turn('rooms').then(asking)
-    window.addEventListener('resize', follow)
     const unscale = watchScale(follow)
     let lone = false
     const pressed = (event: Event) => {
@@ -253,9 +261,10 @@
       if (event.key === 'Alt' && lone) glance(pages, tab.id)
       lone = false
     }
-    window.addEventListener('pointerdown', pressed, true)
-    window.addEventListener('keydown', pressed, true)
-    window.addEventListener('keyup', released, true)
+    const unpressed = together(
+      hear(window, { resize: follow }),
+      hear(window, { pointerdown: pressed, keydown: pressed, keyup: released }, true),
+    )
     const unwatch = overlays.watch(follow)
     const unarrive = watchArrivals(now)
     return () => {
@@ -267,11 +276,8 @@
       unwatch()
       unarrive()
       if (tab.path !== null) keepNow(tab.path)
-      window.removeEventListener('resize', follow)
       unscale()
-      window.removeEventListener('pointerdown', pressed, true)
-      window.removeEventListener('keydown', pressed, true)
-      window.removeEventListener('keyup', released, true)
+      unpressed()
       left()
     }
   })

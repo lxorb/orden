@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount, untrack } from 'svelte'
   import { dur, fade, invoke } from '../../platform/src/api'
-  import { layer } from '../../ui-kit/src/api'
+  import { hear, layer } from '../../ui-kit/src/api'
   import { extensions, type Popped } from './extensions.svelte'
 
   const { popped, right, from }: { popped: Popped; right: number; from?: HTMLElement | null } = $props()
@@ -45,11 +45,11 @@
         return box ? { x: box.x, y: box.y, width: box.width, height: box.height } : null
       })
       .then((built) => (label = built))
-    window.addEventListener('resize', place)
+    const unheard = hear(window, { resize: place })
     return () => {
       gone = true
       unlisten?.()
-      window.removeEventListener('resize', place)
+      unheard()
       if (label) void invoke('extension_popup_close', { label }).catch(() => undefined)
     }
   })

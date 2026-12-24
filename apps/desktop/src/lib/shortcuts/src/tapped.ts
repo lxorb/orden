@@ -36,7 +36,7 @@ function listenForTaps(target: Window): () => void {
   })
   return () => end.abort()
 }
-export function hear(context: () => AppContext, target: Window = window): () => void {
+export function hearKeys(context: () => AppContext, target: Window = window): () => void {
   const unlisten = listenForTaps(target)
   const unhear = hearTaps((key) => {
     const entry = shortcuts.commandOn(key)

@@ -55,6 +55,7 @@ test('every law is on for the files it names, whatever other laws the same files
       'account-in-time',
       'account-token',
       'ime-keys',
+      'bare-ears',
       'typed-surfaces',
       'front-fallback',
       'top-await',

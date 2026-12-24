@@ -8,7 +8,7 @@
   import { masked } from './mask'
   import { type GraphColours, Layout, paint } from '../../graph-drawing/src/api'
   import { type Camera, Coast, framing, graphPoint, nodeAt, panned, zoomed } from '../../camera/src/api'
-  import { wheelPixels } from '../../ui-kit/src/api'
+  import { hear, wheelPixels } from '../../ui-kit/src/api'
   import { relativeTo, stillness } from '../../platform/src/api'
   import { repaints } from '../../repaints/src/api'
   import { parseQuery } from '@orden/scan/search/query'
@@ -138,10 +138,7 @@
     return () => watcher.disconnect()
   })
   $effect(() => {
-    const element = canvas
-    if (!element) return
-    element.addEventListener('wheel', onWheel, { passive: false })
-    return () => element.removeEventListener('wheel', onWheel)
+    if (canvas) return hear(canvas, { wheel: onWheel }, { passive: false })
   })
   onDestroy(() => {
     coast.stop()

@@ -3,6 +3,7 @@
   import { tick } from 'svelte'
   import { intoSide, workspace } from '../../workspace/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
+  import { hear } from '../../ui-kit/src/api'
 
   const {
     side = 'left',
@@ -49,8 +50,7 @@
       press.preventDefault()
       toggle.focus()
     }
-    landed.addEventListener('keydown', back)
-    landed.addEventListener('focusout', () => landed.removeEventListener('keydown', back), { once: true })
+    const unheard = hear(landed, { keydown: back, focusout: () => unheard() })
   }
 </script>
 

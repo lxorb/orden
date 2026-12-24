@@ -3,6 +3,7 @@
   import { tick } from 'svelte'
   import { Sheet } from '../../ui-controls/src/api'
   import { nameOf, withinSpace } from '../../platform/src/api'
+  import { hear } from '../../ui-kit/src/api'
   import { readableSize } from '../../accounts/src/api'
   import { when } from '../../ui-controls/src/api'
   import { workspace } from './ports'
@@ -36,8 +37,7 @@
       event.preventDefault()
       next.focus()
     }
-    node.addEventListener('keydown', step)
-    return { destroy: () => node.removeEventListener('keydown', step) }
+    return { destroy: hear(node, { keydown: step }) }
   }
   function planeOf(node: HTMLElement, text: string) {
     void (async () => {

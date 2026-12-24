@@ -26,7 +26,7 @@
   import { unreadCount } from '../unread'
   import { messagesFor, NO_ANSWER } from './found'
   import { chatRowMenu } from './row-menu'
-  import { CountBadge, longPress, menu, selectAll, viewport } from '../../../ui-kit/src/api'
+  import { CountBadge, hear, longPress, menu, selectAll, viewport } from '../../../ui-kit/src/api'
   import { firstLine } from './body'
   import { reminders } from './reminders.svelte'
   import HitRow from './HitRow.svelte'
@@ -117,7 +117,7 @@
   const renames = (what: 'chat' | 'category', id: string) => naming?.what === what && 'id' in naming && naming.id === id
   function taken(field: HTMLInputElement) {
     const asked = chatsView.naming
-    field.addEventListener('blur', () => void named(asked, field.value))
+    return { destroy: hear(field, { blur: () => void named(asked, field.value) }) }
   }
   function rowMenu(event: MouseEvent, chat: ChatEntry) {
     event.preventDefault()

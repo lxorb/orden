@@ -2,7 +2,7 @@
   import { type EditorView, runHere, selectedImage, toggleHighlight } from '@orden/editor'
   import { HIGHLIGHT_COLOURS, type HighlightColour } from '@orden/markdown/highlights'
   import type { IconNode } from 'lucide'
-  import { fades, keepFocus, roving, viewport } from '../../ui-kit/src/api'
+  import { fades, hear, keepFocus, roving, together, viewport } from '../../ui-kit/src/api'
   import { tick } from 'svelte'
   import { Glyph } from '../../ui-controls/src/api'
   import { modes } from '../../modes/src/api'
@@ -32,13 +32,7 @@
         writing = !!note && (at === note || (!!at && !!bar?.contains(at)))
       })
     follow()
-    document.addEventListener('focusin', follow)
-    document.addEventListener('focusout', follow)
-    return () => {
-      live = false
-      document.removeEventListener('focusin', follow)
-      document.removeEventListener('focusout', follow)
-    }
+    return together(hear(document, { focusin: follow, focusout: follow }), () => (live = false))
   })
   const docked = $derived(viewport.touch && viewport.typing && writing)
   $effect(() => {
