@@ -533,7 +533,7 @@ function rowAfter(row: ChatRow, fresh: readonly Logged[], seq: number, me: Who |
   let { meta, readSeq } = row
   for (const event of fresh) {
     if (event.kind === 'meta') meta = metaWith(meta, event)
-    if (event.author === me) readSeq = Math.max(readSeq, event.seq)
+    if (event.kind === 'post' && event.author === me) readSeq = Math.max(readSeq, event.seq)
   }
   const last = fresh.at(-1)
   const newest = last && seq > row.lastSeq ? { lastSeq: seq, lastAt: last.at, lastBy: last.author } : {}
