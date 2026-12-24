@@ -112,7 +112,7 @@
   .count.badge {
     height: 18px;
     padding: 0 6px;
-    border-radius: 9px;
+    border-radius: var(--radius-md);
     background: var(--surface-3);
     color: var(--muted-strong);
     font-size: var(--text-xs);

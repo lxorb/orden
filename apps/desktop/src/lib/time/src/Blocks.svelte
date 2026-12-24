@@ -430,7 +430,7 @@
     position: fixed;
     left: var(--space-4);
     right: var(--space-4);
-    bottom: calc(var(--inset-bottom, 0px) + var(--touch-row) + var(--space-5));
+    bottom: calc(var(--inset-bottom) + var(--touch-row) + var(--space-5));
     z-index: var(--z-raised);
     display: flex;
     align-items: center;
@@ -488,7 +488,7 @@
   .rows {
     display: flex;
     flex-direction: column;
-    gap: 4px;
+    gap: var(--space-1);
   }
   .line {
     display: grid;
@@ -603,7 +603,7 @@
   }
   .night .hair {
     height: 1px;
-    margin: 4px 0;
+    margin: var(--space-1) 0;
     background: var(--line);
   }
   .end {

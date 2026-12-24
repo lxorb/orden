@@ -441,7 +441,7 @@
     width: 16px;
     height: 16px;
     border: 1.5px solid var(--line-strong);
-    border-radius: 5px;
+    border-radius: var(--radius-sm);
     transition: background var(--dur-fast) var(--ease-out);
   }
   .tick.on {

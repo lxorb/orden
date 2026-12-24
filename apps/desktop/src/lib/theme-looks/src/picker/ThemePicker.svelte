@@ -482,9 +482,9 @@
     top: auto;
     left: 0;
     right: 0;
-    bottom: var(--keyboard, 0px);
+    bottom: var(--keyboard);
     width: 100%;
-    max-height: min(80dvh, calc(100dvh - var(--keyboard, 0px) - var(--space-5)));
+    max-height: min(80dvh, calc(100dvh - var(--keyboard) - var(--space-5)));
     padding-bottom: var(--touch-bottom);
     border-top: 1px solid var(--line-strong);
     border-radius: var(--radius-lg) var(--radius-lg) 0 0;

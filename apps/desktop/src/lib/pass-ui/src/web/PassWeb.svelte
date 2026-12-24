@@ -79,7 +79,7 @@
 <style>
   .pass-web {
     height: calc(100dvh - var(--keyboard));
-    padding: var(--inset-top, 0px) var(--inset-right, 0px) 0 var(--inset-left, 0px);
+    padding: var(--inset-top) var(--inset-right) 0 var(--inset-left);
     box-sizing: border-box;
     background: var(--bg);
     color: var(--text);
@@ -89,7 +89,7 @@
   }
   .reload {
     position: fixed;
-    inset-block-end: calc(var(--space-4) + var(--inset-bottom, 0px));
+    inset-block-end: calc(var(--space-4) + var(--inset-bottom));
     inset-inline: 0;
     z-index: var(--z-notice);
     display: flex;

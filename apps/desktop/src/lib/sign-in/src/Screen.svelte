@@ -76,11 +76,11 @@
 <style>
   .screen {
     position: absolute;
-    inset-block: 0 var(--keyboard, 0px);
+    inset-block: 0 var(--keyboard);
     inset-inline: 0;
     container-type: size;
-    padding-block: var(--inset-top, 0px) max(0px, var(--inset-bottom, 0px) - var(--keyboard, 0px));
-    padding-inline: max(16px, var(--inset-left, 0px)) max(16px, var(--inset-right, 0px));
+    padding-block: var(--inset-top) max(0px, var(--inset-bottom) - var(--keyboard));
+    padding-inline: max(var(--space-4), var(--inset-left)) max(var(--space-4), var(--inset-right));
   }
   .laid {
     height: 100%;
@@ -102,7 +102,7 @@
     cursor: pointer;
     color: var(--accent);
     font: inherit;
-    font-size: 15px;
+    font-size: var(--text-base);
     min-height: 48px;
     margin-block: -6px;
     padding: 6px 8px 6px 2px;
@@ -131,8 +131,8 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 24px;
-    padding-block: 8px;
+    gap: var(--space-5);
+    padding-block: var(--space-2);
   }
   .head {
     display: contents;
@@ -141,7 +141,7 @@
     margin: 0;
     font-size: clamp(26px, 4.2vw, 34px);
     line-height: 1.12;
-    font-weight: 600;
+    font-weight: var(--weight-strong);
     letter-spacing: -0.02em;
     color: var(--text-strong);
     text-align: center;
@@ -158,12 +158,12 @@
     min-width: min(320px, 100%);
     height: 50px;
     padding: 0 28px;
-    border-radius: 14px;
+    border-radius: var(--radius-lg);
     font-size: 16px;
   }
   .skip {
     color: var(--accent);
-    font-size: 15px;
+    font-size: var(--text-base);
   }
   @container (max-height: 420px) {
     .top {

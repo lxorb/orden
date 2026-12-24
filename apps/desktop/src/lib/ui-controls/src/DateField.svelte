@@ -297,7 +297,7 @@
     position: fixed;
     left: 0;
     right: 0;
-    bottom: var(--keyboard, 0px);
+    bottom: var(--keyboard);
     z-index: var(--z-menu);
     display: flex;
     flex-direction: column;

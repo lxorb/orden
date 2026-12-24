@@ -186,7 +186,7 @@
     z-index: var(--z-bar);
     left: 0;
     right: 0;
-    padding: 0 max(4px, var(--inset-right)) 0 max(4px, var(--inset-left));
+    padding: 0 max(var(--space-1), var(--inset-right)) 0 max(var(--space-1), var(--inset-left));
     border-radius: 0;
     border-width: 1px 0 0;
   }

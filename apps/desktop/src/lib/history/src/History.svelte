@@ -242,7 +242,7 @@
     margin: 0;
     font-family: var(--font-ui);
     font-size: var(--text-base);
-    font-weight: 600;
+    font-weight: var(--weight-strong);
     color: var(--text-strong);
     white-space: nowrap;
   }
@@ -324,7 +324,7 @@
     overflow-wrap: anywhere;
   }
   .said b {
-    font-weight: 600;
+    font-weight: var(--weight-strong);
     color: var(--text-strong);
   }
   .gist {
@@ -343,11 +343,11 @@
     overflow-y: auto;
   }
   article {
-    max-width: var(--measure, 46rem);
+    max-width: var(--measure);
     margin: 0 auto;
     padding: var(--space-6) var(--space-6) var(--space-7);
     font-family: var(--font-content, var(--font-ui));
-    font-size: var(--text-content, 1rem);
+    font-size: var(--text-content);
     line-height: 1.7;
     color: var(--text);
     overflow-wrap: anywhere;

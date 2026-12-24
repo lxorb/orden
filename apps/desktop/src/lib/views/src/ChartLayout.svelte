@@ -181,7 +181,7 @@
   }
   .tick {
     fill: var(--muted);
-    font-size: 11px;
+    font-size: var(--text-xs);
   }
   .tick.value {
     fill: var(--muted-strong);
@@ -207,7 +207,7 @@
   .middle {
     fill: var(--text-strong);
     font-size: 24px;
-    font-weight: 600;
+    font-weight: var(--weight-strong);
   }
   .legend {
     margin: 0;

@@ -50,7 +50,7 @@
     background: var(--surface);
     color: var(--text-strong);
     font-family: var(--font-ui);
-    font-size: var(--text-base, 1rem);
+    font-size: var(--text-base);
     font-weight: var(--weight-strong);
     cursor: default;
     transition: border-color var(--dur-fast) var(--ease-out);

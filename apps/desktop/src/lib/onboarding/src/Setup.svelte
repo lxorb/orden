@@ -113,13 +113,13 @@
     width: 100%;
     display: grid;
     grid-template-columns: repeat(5, minmax(0, 1fr));
-    gap: 12px;
+    gap: var(--space-3);
   }
   .setup :global(.o-scroll) {
     max-height: min(40vh, 330px);
     overflow-y: auto;
     padding: 4px 4px 28px;
-    margin: -4px;
+    margin: calc(-1 * var(--space-1));
     mask-image: linear-gradient(#000 calc(100% - 28px), transparent);
   }
   .setup :global(.o-end) {
@@ -138,7 +138,7 @@
     flex: none;
     color: var(--success);
     font-size: 13.5px;
-    font-weight: 600;
+    font-weight: var(--weight-strong);
     white-space: nowrap;
   }
   .setup :global(.o-done svg) {
@@ -152,7 +152,7 @@
   }
   .setup :global(.o-list) {
     width: 100%;
-    border-radius: 14px;
+    border-radius: var(--radius-lg);
     background: var(--card);
     box-shadow:
       var(--shadow-sm),
@@ -166,7 +166,7 @@
     content: '';
     position: absolute;
     top: 0;
-    inset-inline: 16px 0;
+    inset-inline: var(--space-4) 0;
     height: 1px;
     background: var(--line);
   }
@@ -174,11 +174,11 @@
     width: 100%;
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-3);
     padding: 13px 16px;
     border: 0;
     font: inherit;
-    font-size: 15px;
+    font-size: var(--text-base);
     color: var(--text);
     text-align: start;
   }
@@ -216,7 +216,7 @@
   @media (max-width: 640px) {
     .setup :global(.o-grid) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 8px;
+      gap: var(--space-2);
     }
   }
   @media (prefers-reduced-motion: reduce) {

@@ -46,7 +46,7 @@
 <style>
   .list {
     width: 100%;
-    border-radius: 14px;
+    border-radius: var(--radius-lg);
     background: var(--card);
     box-shadow:
       var(--shadow-sm),
@@ -57,12 +57,12 @@
     width: 100%;
     display: flex;
     align-items: center;
-    gap: 12px;
+    gap: var(--space-3);
     padding: 13px 16px;
     border: 0;
     text-align: start;
     font: inherit;
-    font-size: 15px;
+    font-size: var(--text-base);
     color: var(--text);
     position: relative;
   }
@@ -70,7 +70,7 @@
     content: '';
     position: absolute;
     top: 0;
-    inset-inline: 16px 0;
+    inset-inline: var(--space-4) 0;
     height: 1px;
     background: var(--line);
   }

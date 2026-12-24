@@ -197,7 +197,7 @@
     align-items: center;
     gap: 6px;
     height: 30px;
-    padding: 0 12px;
+    padding: 0 var(--space-3);
     border: 1px solid var(--line-strong);
     border-radius: var(--radius-md);
     background: var(--surface);

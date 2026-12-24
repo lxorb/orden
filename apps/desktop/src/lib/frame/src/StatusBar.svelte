@@ -68,7 +68,7 @@
     inset-inline-start: var(--card-room);
     bottom: calc(var(--card-room) + var(--tools-bottom, 0px));
     z-index: var(--z-float);
-    padding: 4px var(--space-4);
+    padding: var(--space-1) var(--space-4);
     font-family: var(--font-mono);
     font-size: var(--text-xs);
     letter-spacing: 0.08em;
@@ -90,7 +90,7 @@
     gap: var(--space-3);
     min-width: var(--space-7);
     min-height: 1.4em;
-    padding: 4px var(--space-4);
+    padding: var(--space-1) var(--space-4);
     border-radius: var(--radius-sm);
     font-family: var(--font-mono);
     font-size: var(--text-xs);

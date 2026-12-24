@@ -548,11 +548,11 @@
     top: auto;
     left: 0;
     right: 0;
-    bottom: var(--keyboard, 0px);
+    bottom: var(--keyboard);
     min-width: 0;
     display: flex;
     flex-direction: column;
-    max-height: min(72dvh, calc(100dvh - var(--keyboard, 0px) - var(--space-5)));
+    max-height: min(72dvh, calc(100dvh - var(--keyboard) - var(--space-5)));
     padding: 0 0 var(--touch-bottom);
     border: none;
     border-top: 1px solid var(--line-strong);

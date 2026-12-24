@@ -84,7 +84,7 @@ describe('the boxes a sign-in code is typed into (#2286)', () => {
 describe('a screen of the setup or of a phone app’s first screen (#2286)', () => {
   const source = readFileSync(join(import.meta.dirname, 'Screen.svelte'), 'utf8')
   test('ends on the keyboard and not under it, and brings the field being typed in into sight', () => {
-    expect(source).toMatch(/\.screen \{[^}]*inset-block: 0 var\(--keyboard, 0px\);/)
+    expect(source).toMatch(/\.screen \{[^}]*inset-block: 0 var\(--keyboard\);/)
     expect(source).toContain('showField(on, body, body.getBoundingClientRect().bottom)')
   })
   test('keeps its field and its button on a short screen, and puts the buttons beside each other', () => {
