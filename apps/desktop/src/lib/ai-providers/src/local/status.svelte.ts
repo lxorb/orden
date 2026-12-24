@@ -65,4 +65,3 @@ class Plans {
   }
 }
 export const plans = /* @__PURE__ */ new Plans()
-export type LocalPlans = typeof plans

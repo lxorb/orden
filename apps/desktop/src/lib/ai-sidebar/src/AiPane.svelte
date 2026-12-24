@@ -7,7 +7,7 @@
   import { vendorOf, AddAccount, FEATURES, ai, listModels } from '../../ai-providers/src/api'
   import { forgetCopies, forgetKey, hasKey } from '../../ai-providers/src/api'
   import { writeKey, localCli, loadPlanRows } from '../../ai-providers/src/api'
-  import { type LocalPlans, USAGE_EVERY, usage, type Weekly } from '../../ai-providers/src/api'
+  import { USAGE_EVERY, usage, type Weekly } from '../../ai-providers/src/api'
   import { chatgptPlan, ProviderMark } from '../../ai-providers/src/api'
   import { firstModel, isLocal, offeredKinds, type Provider } from '../../ai-providers/src/api'
   import type { Adding } from '../../ai-providers/src/api'
@@ -27,8 +27,7 @@
       (kind) => repeatable(kind) || !ai.accounts.some((one) => one.kind === kind),
     ),
   )
-  let plans = $state.raw<LocalPlans | null>(null)
-  const plansHeld = localCli().then((one) => (plans = one.plans))
+  const { plans } = localCli
   onMount(() => {
     for (const account of ai.accounts) void ask(account)
   })
@@ -37,8 +36,7 @@
   })
   async function ask(account: Provider) {
     const { kind } = account
-    const held = await plansHeld
-    if (isLocal(kind) || kind === 'chatgpt') await held.check({ id: account.id, kind })
+    if (isLocal(kind) || kind === 'chatgpt') await plans.check({ id: account.id, kind })
   }
   $effect(() => {
     for (const account of ai.accounts) {
@@ -47,7 +45,7 @@
   })
   $effect(() => {
     for (const account of ai.accounts) {
-      if (isLocal(account.kind) && plans?.of(account.id).state === 'in') {
+      if (isLocal(account.kind) && plans.of(account.id).state === 'in') {
         void usage.look(account)
       }
     }
@@ -148,7 +146,7 @@
   }
   function labelOf(provider: Account): string {
     if (provider.name) return provider.name
-    const email = isLocal(provider.kind) ? (plans?.of(provider.id).account ?? null) : null
+    const email = isLocal(provider.kind) ? plans.of(provider.id).account : null
     return email ?? ai.seen[provider.id] ?? accountName(provider)
   }
   const doWithAi = held(() => import('./DoWithAiCard.svelte'))
@@ -265,7 +263,7 @@
           </div>
         </div>
       {/if}
-      {#if provider.kind === 'chatgpt' && plans?.of(provider.id).state === 'in'}
+      {#if provider.kind === 'chatgpt' && plans.of(provider.id).state === 'in'}
         <p class="hint">Using ChatGPT plan</p>
       {/if}
       {#if trouble[provider.id]}
