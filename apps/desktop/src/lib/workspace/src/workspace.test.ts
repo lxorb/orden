@@ -1459,6 +1459,16 @@ describe('a new tab', () => {
     await workspace.reopenClosed()
     expect(workspace.tabs).toEqual([])
   })
+  test('is reopened though its space went and took Recently deleted along', async () => {
+    trash.length = 0
+    const tab = blank('# Plan')
+    tab.note.home = 'gone'
+    workspace.close(tab.id)
+    await vi.waitFor(() => expect(workspace.closed.stack.at(-1)?.trashed).toBe('t1'))
+    trash.length = 0
+    await workspace.reopenClosed()
+    expect(workspace.tabs.map((one) => one.doc)).toEqual(['# Plan'])
+  })
   test('a website is saved as one shortcut holding the address it is on, however often it is asked for', async () => {
     const tab = website()
     tab.address = 'https://example.com/a'
