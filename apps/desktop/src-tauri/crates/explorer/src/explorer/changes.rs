@@ -7,6 +7,7 @@ use super::bin::{self, Stays, Ticket};
 use super::jobs::Failed;
 use super::listing::{asked, touches};
 use super::reach::Use;
+use super::watch::unwatched_below;
 
 pub(super) fn bad_name(name: &str) -> Option<String> {
     let trimmed = name.trim();
@@ -64,8 +65,6 @@ struct Written {
     under: String,
     #[serde(default)]
     more: bool,
-    #[serde(default)]
-    fresh: bool,
 }
 fn wrote(
     folder: &Path,
@@ -75,12 +74,6 @@ fn wrote(
 ) -> Result<PathBuf, String> {
     let path = placed(folder, &said.under)?;
     may(&path)?;
-    if said.fresh {
-        if let Some((top, _)) = said.under.split_once('/') {
-            let top = folder.join(top);
-            fs::create_dir(&top).map_err(|why| format!("{}: {why}", top.display()))?;
-        }
-    }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|why| format!("{}: {why}", parent.display()))?;
     }
@@ -91,6 +84,7 @@ fn wrote(
     };
     let mut file = opened.map_err(|why| format!("{}: {why}", path.display()))?;
     std::io::Write::write_all(&mut file, bytes)
+        .and_then(|()| file.sync_all())
         .map_err(|why| format!("{}: {why}", path.display()))?;
     Ok(path)
 }
@@ -108,6 +102,7 @@ pub async fn explorer_rename(app: AppHandle, path: String, name: String) -> Resu
             return Err(why);
         }
         let from = asked(&app, &path, Use::Change)?;
+        let _unwatched = unwatched_below(&app, &from);
         renamed(&from, &name, &touches(&app)).map(|to| to.display().to_string())
     })
     .await
@@ -122,22 +117,16 @@ fn renamed(
         .map(|folder| folder.join(name.trim()))
         .ok_or_else(|| format!("{} has no folder", from.display()))?;
     may(&to)?;
-    let taken = fs::symlink_metadata(&to).is_ok();
-    if taken && !orden_base::paths::same_entry(from, &to) {
-        return Err(format!("{} is there already", to.display()));
-    }
-    if taken {
-        orden_base::carry::respell(from, &to)?;
-    } else {
-        orden_base::carry::rename_new(from, &to)
-            .map_err(|why| format!("{}: {why}", from.display()))?;
-    }
-    Ok(to)
+    orden_base::carry::move_whole(from, &to, "rename").map(|()| to)
 }
 #[tauri::command]
 pub async fn explorer_trash(app: AppHandle, paths: Vec<String>) -> Result<Vec<Ticket>, Trashing> {
     orden_base::lane::off_the_runtime(move || {
-        trashed_each(&paths, |one| bin::trash(&asked(&app, one, Use::Change)?))
+        trashed_each(&paths, |one| {
+            let path = asked(&app, one, Use::Change)?;
+            let _unwatched = unwatched_below(&app, &path);
+            bin::trash(&path)
+        })
     })
     .await
 }
@@ -188,6 +177,7 @@ pub async fn explorer_delete(app: AppHandle, paths: Vec<String>) -> Result<(), V
                 asked(&app, one, Use::Change).map_err(|why| vec![Failed { path: one.clone(), why }])
             })
             .collect::<Result<_, _>>()?;
+        let _unwatched: Vec<_> = judged.iter().map(|one| unwatched_below(&app, one)).collect();
         let failed = gone_each(&judged);
         if failed.is_empty() {
             Ok(())
@@ -259,28 +249,6 @@ mod tests {
         assert!(gone_each(&[]).is_empty());
     }
     #[test]
-    fn a_dropped_folder_is_made_new_and_never_written_into_one_already_there() {
-        let dir = tempfile::tempdir().expect("a folder");
-        let mine = dir.path().join("Photos");
-        fs::create_dir(&mine).expect("a folder of one's own");
-        orden_base::paths::put(mine.join("a.png"), "mine").expect("a picture");
-        let said = |under: &str, fresh: bool| Written {
-            folder: String::new(),
-            under: under.to_owned(),
-            more: false,
-            fresh,
-        };
-        let any = |_: &Path| Ok::<(), String>(());
-        assert!(wrote(dir.path(), &said("Photos/b.png", true), b"new", &any).is_err());
-        assert!(!mine.join("b.png").exists());
-        assert!(wrote(dir.path(), &said("Photos.png", true), b"new", &any).is_ok());
-        assert!(wrote(dir.path(), &said("Photos.png", true), b"again", &any).is_err());
-        wrote(dir.path(), &said("Photos 2/b.png", true), b"new", &any).expect("a new folder");
-        wrote(dir.path(), &said("Photos 2/c.png", false), b"new", &any).expect("into it");
-        assert!(dir.path().join("Photos 2").join("c.png").is_file());
-        assert_eq!(fs::read_to_string(mine.join("a.png")).expect("kept"), "mine");
-    }
-    #[test]
     fn a_drop_never_writes_through_a_shown_folder_into_a_space_or_orden_s_own() {
         let dir = tempfile::tempdir().expect("a folder");
         let (root, fences) = fenced_tree(dir.path());
@@ -301,7 +269,7 @@ mod tests {
         wrote(&documents, &said("Letters/a.txt", false), b"in", &may).expect("beside the spaces");
     }
     fn said(under: &str, more: bool) -> Written {
-        Written { folder: String::new(), under: under.to_owned(), more, fresh: false }
+        Written { folder: String::new(), under: under.to_owned(), more }
     }
     #[cfg(windows)]
     #[test]
