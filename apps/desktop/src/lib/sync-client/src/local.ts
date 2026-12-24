@@ -104,7 +104,7 @@ function applying(core: Core, space: SpaceState) {
 async function applied(core: Core, space: SpaceState): Promise<void> {
   for (const one of [...space.outbox]) {
     if (one.record.t !== 'keep') continue
-    if (!(await loserKeptHere(space, one.record.keep))) continue
+    if (!(await loserKeptHere(space, one.record))) continue
     space.outbox = space.outbox.filter((other) => other !== one)
   }
   const ready = new Map<string, Ready | null>()

@@ -8,10 +8,15 @@ import type { Blobs } from './files'
 export type Route = 'prepare' | 'ops' | 'feed' | 'pull' | 'push' | 'keep'
 export type FileKind = 'file' | 'folder'
 export const UNREAD: Read = { kind: 'unread' }
+declare const kept: unique symbol
+export interface Kept {
+  readonly [kept]: true
+  readonly text: string
+}
 export interface Disk {
   look(path: string): Promise<Read>
   write(path: string, text: string, was: Read): Promise<void>
-  keep(path: string, text: string): Promise<unknown>
+  keep(path: string, text: string): Promise<boolean>
   move(from: string, to: string, kind: FileKind): Promise<void>
   remove(path: string, was: Read): Promise<void>
   mkdir(path: string): Promise<void>

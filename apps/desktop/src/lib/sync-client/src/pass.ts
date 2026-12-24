@@ -125,13 +125,13 @@ async function sendKeeps(
         return alive()
       }
       if (!(error instanceof Refused) || !error.told || error.status === 401) throw error
+      if (!(await loserKeptHere(space, one.record))) continue
       if (!alive()) return false
-      if (!(await loserKeptHere(space, one.record.keep))) continue
     }
     space.outbox = space.outbox.filter((other) => other !== one)
     await core.commit()
   }
-  return true
+  return alive()
 }
 async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room: Room): Promise<boolean> {
   const making: Making = { ready: new Set(), held: new Set(), looked: new Set() }
@@ -830,7 +830,6 @@ async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Pr
       if (!doc || !entry || !core.current(doc)) continue
       if ('refused' in one && one.refused === 'role') {
         doc.land()
-        refusals.get(core)?.delete(one.id)
         await readOnly(core, space, entry, doc)
         continue
       }
@@ -867,11 +866,16 @@ async function pushDocs(core: Core, space: SpaceState, alive: () => boolean): Pr
 export async function readOnly(core: Core, space: SpaceState, entry: EntryRow, doc: Doc): Promise<void> {
   await space.placing([entry.id], async (act) => {
     if (core.inHand.has(entry.id)) return
+    const at = space.belongsAt(entry)
     const local = doc.text()
-    doc.letPendingGo(core.freshClient())
-    const theirs = doc.text()
-    const lost = entry.local_path !== '' && local.trim() !== '' && local !== theirs
-    if (lost) await setAside(core, space, entry, local, theirs, act)
+    const kept = at && local !== doc.confirmedText() ? await space.disk.keep(space.full(at), local) : null
+    if (!core.current(doc)) return
+    if (!doc.letPendingGo(core.freshClient(), kept)) {
+      refusedAgain(core, entry, 'role')
+      return
+    }
+    refusals.get(core)?.delete(entry.id)
+    if (kept?.text.trim() && entry.local_path) await setAside(core, space, entry, kept, doc.text(), act)
   })
   await project(core, space, entry, doc)
 }
