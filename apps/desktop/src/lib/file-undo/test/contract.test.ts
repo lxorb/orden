@@ -108,11 +108,11 @@ describe('what can be done again', () => {
   })
 })
 test('the quit waits for a whole step, also between two of its writes', async () => {
-  let go = () => undefined as void
-  const over = new FileActions().step(() => new Promise<void>((done) => (go = done)))
+  const held = Promise.withResolvers<undefined>()
+  const over = new FileActions().step(() => held.promise)
   await Promise.resolve()
   expect(stillWriting()).toBe(true)
-  go()
+  held.resolve(undefined)
   await Promise.all([over, written()])
   expect(stillWriting()).toBe(false)
 })
