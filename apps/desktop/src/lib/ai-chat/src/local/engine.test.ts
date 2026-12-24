@@ -593,6 +593,7 @@ describe('a Codex thread', () => {
     const turns = [
       [count(300, 20), count(700, 50), ...codexTurn('One.')],
       [count(700, 50), count(900, 60), ...codexTurn('Two.')],
+      [count(0, 0), count(100, 5), ...codexTurn('Three.')],
     ]
     answer = (_, said) => (said.kind === 'turn' ? (turns.shift() ?? []) : [])
     const built = engine(CODEX)
@@ -601,6 +602,8 @@ describe('a Codex thread', () => {
     expect(on.spent).toEqual({ input: 700, output: 50 })
     await send(CODEX, on, 'two', built)
     expect(on.spent).toEqual({ input: 900, output: 60 })
+    await send(CODEX, on, 'three, after Codex set its total back', built)
+    expect(on.spent).toEqual({ input: 1000, output: 65 })
   })
   test('steers the running turn and says Fast when it changes', async () => {
     let held = false
