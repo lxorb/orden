@@ -67,6 +67,12 @@ export class PassUi {
     const id = this.view.item
     return id === null ? null : (pass.items.find((one) => one.id === id) ?? null)
   }
+  asked<K extends NonNullable<PassSheet>['kind']>(kind: K): Extract<PassSheet, { kind: K }> | null {
+    return this.sheet?.kind === kind ? (this.sheet as Extract<PassSheet, { kind: K }>) : null
+  }
+  readonly close = (): void => {
+    this.sheet = null
+  }
   shut(sheet: PassSheet): void {
     if (this.sheet === sheet) this.sheet = null
   }

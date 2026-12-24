@@ -18,7 +18,7 @@
   import SwitchRow from './SwitchRow.svelte'
 
   const { ui }: { ui: PassUi } = $props()
-  const asked = $derived(ui.sheet?.kind === 'generator' ? ui.sheet : null)
+  const asked = $derived(ui.asked('generator'))
   const open = $derived(asked !== null)
   const prefs = $derived(generatorPrefs.value)
   const words = $derived(prefs.mode === 'username' ? 'username' : 'memorable')
@@ -31,12 +31,11 @@
   const MODE_NAMES = { random: 'Random', memorable: 'Memorable', username: 'Username' }
   const separators = $derived(SEPARATORS.map((one) => ({ value: one, label: separatorLabel(one) })))
   const usernameSeparators = $derived([{ value: 'none', label: separatorLabel('none') }, ...separators])
-  const close = () => (ui.sheet = null)
   function use() {
     const chosen = asked?.use
     if (!chosen) return
     chosen(result)
-    close()
+    ui.close()
   }
   function copy() {
     void copyField(prefs.mode === 'username' ? 'Username' : 'Password', result)
@@ -68,7 +67,7 @@
   {/if}
 {/snippet}
 
-<Sheet {open} title="Generate password" onclose={close} {foot}>
+<Sheet {open} title="Generate password" onclose={ui.close} {foot}>
   <div class="generator">
     <div class="orden-segmented" role="radiogroup" aria-label="Generate password" use:segmented>
       {#each MODES as mode (mode)}

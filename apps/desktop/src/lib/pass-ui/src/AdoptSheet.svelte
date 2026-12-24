@@ -11,7 +11,6 @@
     if (!open) password = ''
     doing.wrong = ''
   })
-  const close = () => (ui.sheet = null)
   function adopted(event: SubmitEvent) {
     event.preventDefault()
     if (password === '') return
@@ -23,7 +22,7 @@
   }
 </script>
 
-<Sheet {open} title="This account already has a Pass" onclose={close}>
+<Sheet {open} title="This account already has a Pass" onclose={ui.close}>
   <form class="adopt" onsubmit={adopted}>
     <p class="pass-quiet">
       Another device made a Pass for this account first. Enter that Pass’s password to use it here; what is on this
@@ -40,7 +39,7 @@
     />
     {#if doing.wrong}<p class="pass-wrong" role="alert">{doing.wrong}</p>{/if}
     <div class="pass-buttons">
-      <button class="orden-button is-quiet" type="button" onclick={close}>Later</button>
+      <button class="orden-button is-quiet" type="button" onclick={ui.close}>Later</button>
       <button class="orden-button" type="submit" disabled={doing.busy || password === ''}>Use that Pass</button>
     </div>
   </form>

@@ -9,7 +9,7 @@
   import VaultMark from './VaultMark.svelte'
 
   const { ui }: { ui: PassUi } = $props()
-  const asked = $derived(ui.sheet?.kind === 'vault' ? ui.sheet : null)
+  const asked = $derived(ui.asked('vault'))
   const editing = $derived(asked?.vault ? (pass.vaults.find((one) => one.id === asked.vault) ?? null) : null)
   const lookOf = (vault: Vault | null) => ({
     name: vault?.name ?? '',
@@ -27,7 +27,6 @@
     form = { ...was }
     doing.wrong = ''
   })
-  const close = () => (ui.sheet = null)
   function kept(event: SubmitEvent) {
     event.preventDefault()
     const look = { ...form, name: form.name.trim() }
@@ -47,7 +46,7 @@
   }
 </script>
 
-<Sheet open={asked !== null} title={editing ? 'Edit vault' : 'New vault'} onclose={close}>
+<Sheet open={asked !== null} title={editing ? 'Edit vault' : 'New vault'} onclose={ui.close}>
   {#snippet mark()}<VaultMark color={form.color} icon={form.icon} mark={form.mark} />{/snippet}
   <form class="vault-form" onsubmit={kept}>
     <input class="orden-field is-value" placeholder="Name" aria-label="Name" bind:value={form.name} data-lands />
@@ -84,7 +83,7 @@
     </button>
     {#if doing.wrong}<p class="pass-wrong" role="alert">{doing.wrong}</p>{/if}
     <div class="pass-buttons">
-      <button class="orden-button is-quiet" type="button" onclick={close}>Cancel</button>
+      <button class="orden-button is-quiet" type="button" onclick={ui.close}>Cancel</button>
       <button class="orden-button" type="submit" disabled={!form.name.trim() || doing.busy}>
         {editing ? 'Save' : 'Create vault'}
       </button>

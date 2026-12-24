@@ -3,6 +3,7 @@
   import { message } from '../../ui-kit/src/api'
   import { Select } from '../../ui-controls/src/api'
   import { type AliasAccount, aliasClient, type AliasOptions, type AliasService, pass } from '../../pass-sync/src/api'
+  import { arrived } from './arrived'
   import { Doing } from './doing.svelte'
   import Glyph from './Glyph.svelte'
 
@@ -16,33 +17,21 @@
   let said = $state<string | null>(null)
   let options = $state.raw<AliasOptions | null>(null)
   const providers = $derived((Object.keys(NAMES) as AliasService[]).map((one) => ({ value: one, label: NAMES[one] })))
-  $effect(() => {
-    let current = true
-    void pass.aliasProvider().then((kept) => {
-      if (!current) return
+  $effect(() =>
+    arrived(pass.aliasProvider(), (kept) => {
       account = kept
       read = true
-    })
-    return () => {
-      current = false
-    }
-  })
+    }),
+  )
   $effect(() => {
     const now = account
     options = null
     if (!now) return
-    let current = true
-    void aliasClient(now.provider, now.key)
-      .options()
-      .then((found) => {
-        if (current) options = found
-      })
-      .catch((error: unknown) => {
-        if (current) doing.wrong = message(error, UNREACHED)
-      })
-    return () => {
-      current = false
-    }
+    return arrived(
+      aliasClient(now.provider, now.key).options(),
+      (found) => (options = found),
+      (error) => (doing.wrong = message(error, UNREACHED)),
+    )
   })
   async function test() {
     said = null
