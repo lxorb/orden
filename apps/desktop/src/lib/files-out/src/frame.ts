@@ -7,7 +7,7 @@ export interface PaperInches {
   landscape: boolean
 }
 export function printOnPhone(html: Blob, page?: PaperInches): Promise<void> {
-  if (printsOut()) return printOut(html, page).then(() => undefined)
+  if (printsOut()) return printOut(html, page)
   return html
     .arrayBuffer()
     .then((bytes) => invoke('print_page', { bytes: new Uint8Array(bytes), page: page ?? null }))
