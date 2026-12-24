@@ -25,7 +25,7 @@ beforeEach(() => {
   workspace.bookmarks.put('/space', [note('Notes.md')])
   workspace.panes.collapse()
   workspace.tabs = []
-  workspace.activeTabId = null
+  workspace.deselect()
   workspace.previewTabId = null
 })
 describe('an essential', () => {
