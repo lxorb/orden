@@ -109,7 +109,7 @@ export function start(): () => void {
     stops.keep(() => clearInterval(sweeper))
   })
   whileWaiting((until) => void busy.run('Waiting for another window', () => until))
-  void import('./history/src/api').then(({ recovery }) => stops.keep(recovery.start()))
+  void door(() => import('./history/src/api'))().then(({ recovery }) => stops.keep(recovery.start()))
   const stopStrayDrops = guardDrops((paths) => void openPdfs(paths))
   void (async () => (await closing()).guardClose(() => import('./quitting/src/api')))()
   const stopReloading = reloading.watch(async () => {
