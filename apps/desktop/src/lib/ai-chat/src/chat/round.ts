@@ -1,4 +1,4 @@
-import { sseEvents, type Effort, type Part, type Usage } from '../../../ai-providers/src/api'
+import { jsonOf, sseEvents, type Effort, type Part, type Usage } from '../../../ai-providers/src/api'
 import { nearest, ordered, refusesEffort, refusesReasoning, SCALE, supportedIn, takesNoEffort } from './effort'
 import { learn } from './learned'
 import { Refused, refusalIn, request } from './request'
@@ -64,7 +64,7 @@ export async function round(
   for (let tries = 0; !response; tries++) {
     const { url, body, headers } = wire.request(ask)
     try {
-      response = await request(ask.provider, url, { body: JSON.stringify(body), headers }, signal)
+      response = await request(ask.provider, url, { body: jsonOf(body), headers }, signal)
     } catch (error) {
       const next = error instanceof Refused && tries < 4 ? without(error, ask) : null
       if (!next) throw error

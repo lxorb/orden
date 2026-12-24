@@ -1,4 +1,4 @@
-import { compactUrl, type SignedIn, sseJson } from '../../../ai-providers/src/api'
+import { compactUrl, jsonOf, type SignedIn, sseJson } from '../../../ai-providers/src/api'
 import { ANTHROPIC_COMPACT_BETA } from './catalogue'
 import { request } from './request'
 import { round } from './round'
@@ -84,7 +84,7 @@ async function anthropicCompaction(job: Compacting, signal?: AbortSignal): Promi
   const response = await request(
     job.provider,
     url,
-    { body: JSON.stringify(asked), headers: { ...headers, 'anthropic-beta': betas } },
+    { body: jsonOf(asked), headers: { ...headers, 'anthropic-beta': betas } },
     signal,
   )
   const answer = record(sseJson(await response.text()))
@@ -106,7 +106,7 @@ async function responsesCompaction(job: Compacting, signal?: AbortSignal): Promi
     job.provider,
     compactUrl(job.provider),
     {
-      body: JSON.stringify({
+      body: jsonOf({
         model: job.model.id,
         input,
         ...(job.system ? { instructions: job.system } : {}),

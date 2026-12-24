@@ -3,6 +3,7 @@ import { invoke, isDesktop } from '../../../platform/src/api'
 import type { Ask } from '../complete'
 import { KINDS, type LocalKind } from '../kinds'
 import { cutShort } from '../providers'
+import { unbroken } from '../read'
 import { ai } from '../store.svelte'
 import { nameIn } from '../vault/shelf'
 import type { Heard } from './heard'
@@ -18,7 +19,7 @@ interface Asking {
 }
 const stopped = () => new DOMException('The question was stopped.', 'AbortError')
 async function asked(ask: Ask, kind: LocalKind, login: string, hear: (said: Said) => void): Promise<Asking> {
-  const prompt = promptFor(ask.messages)
+  const prompt = unbroken(promptFor(ask.messages))
   const model = ask.model.trim() || null
   if (kind === 'claude-code') {
     const id = await started(kind, 'ai_cli_ask', { tool: kind, model, home: nameIn(login), prompt }, hear)

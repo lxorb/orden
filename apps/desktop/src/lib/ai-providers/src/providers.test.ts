@@ -95,6 +95,10 @@ describe('a question', () => {
       expect(deltaIn(provider.kind, other), JSON.stringify(other)).toBe('')
     }
   })
+  test('cut in the middle of a character is still text a server can read', () => {
+    const cut: Message = { role: 'user', content: '🦩 herons 🦩'.slice(0, -1) }
+    expect(bodyFor(of('openai'), [cut])).toContain('"🦩 herons \ufffd"')
+  })
   test('to a server that wants no key carries none', () => {
     expect(headersFor(server(HERE), '')).toEqual(type)
   })
