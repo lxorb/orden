@@ -245,6 +245,7 @@ describe('a markdown target', () => {
       're:view.md',
       'a|b.md',
       'tick`s.md',
+      '$x$ y.md',
       'a\u00a0b.pdf',
       'Shot 9.41\u202fAM.png',
       'tab\there.pdf',
