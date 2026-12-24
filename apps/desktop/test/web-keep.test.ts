@@ -45,10 +45,22 @@ function site(release: string, edge: string) {
   expect(ran.status, ran.stderr).toBe(0)
   return dist
 }
-async function deploy(dist: string, live: string | number, main = '', most = 40_000): Promise<number | null> {
+async function deploy(
+  dist: string,
+  live: string | number,
+  main = '',
+  most = 40_000,
+  refused: Record<string, number> = {},
+): Promise<number | null> {
   const server = createServer((request, response) => {
-    const path = join(String(live), new URL(request.url ?? '/', 'http://x').pathname)
-    if (typeof live === 'number' || !existsSync(path)) response.writeHead(typeof live === 'number' ? live : 404).end()
+    const { pathname } = new URL(request.url ?? '/', 'http://x')
+    const path = join(String(live), pathname)
+    if ((refused[pathname] ?? 0) > 0) {
+      refused[pathname] = (refused[pathname] ?? 0) - 1
+      if (refused[pathname] % 2) request.socket.destroy()
+      else response.writeHead(503).end()
+    } else if (typeof live === 'number' || !existsSync(path))
+      response.writeHead(typeof live === 'number' ? live : 404).end()
     else response.end(readFileSync(path))
   })
   await new Promise<void>((ready) => void server.listen(0, '127.0.0.1', ready))
@@ -89,6 +101,20 @@ test('a site that answers with an error stops the deploy, so nothing is dropped 
   const dist = build('a')
   expect(await deploy(dist, 503)).toBe(1)
   expect(existsSync(listing(dist))).toBe(false)
+})
+test('a file the site fails to answer is asked for again, and one that stays unanswered stops the deploy', async () => {
+  const a = await ship(build('a'), 404)
+  const b = build('b')
+  expect(await deploy(b, a, '', 40_000, { '/assets/main-a.js': 2 })).toBe(0)
+  expect([holds(b, 'a'), kept(b).names.includes('main-a.js')]).toEqual([2, true])
+  const c = build('c')
+  expect(await deploy(c, b, '', 40_000, { '/assets/main-a.js': 3 })).toBe(1)
+  expect(existsSync(listing(c))).toBe(false)
+})
+test('a list that does not read stops the deploy, so no release is taken for gone', async () => {
+  const a = await ship(build('a'), 404)
+  writeFileSync(listing(a), '{"builds": [')
+  expect(await deploy(build('b'), a)).toBe(1)
 })
 test('a name in the list of the site that would leave assets/ is not fetched', async () => {
   const a = await ship(build('a'), 404)
