@@ -3,12 +3,14 @@
   import { enterSends } from '../../ui-kit/src/api'
   import { grow } from './grow'
 
-  const {
-    text,
-    onsend,
-    oncancel,
-    label = 'Send',
-  }: { text: string; onsend: (text: string) => void; oncancel: () => void; label?: string } = $props()
+  interface Props {
+    text: string
+    ontype: (text: string) => void
+    onsend: (text: string) => void
+    oncancel: () => void
+    label?: string
+  }
+  const { text, ontype, onsend, oncancel, label = 'Send' }: Props = $props()
   let words = $state(untrack(() => text))
   const empty = $derived(!words.trim())
   function focused(field: HTMLTextAreaElement) {
@@ -33,7 +35,7 @@
 
 <div class="edit orden-field">
   <textarea
-    bind:value={words}
+    bind:value={() => words, (next: string) => ontype((words = next))}
     use:grow={words}
     use:focused
     data-entry

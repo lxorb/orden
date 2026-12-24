@@ -107,6 +107,7 @@ import {
   rememberOpen,
 } from './prefs'
 import type { Attached, Ended, Once, Panel, Way } from '../commands/types'
+import { Edits } from './edits.svelte'
 import { type Queued, queuedWords, Sends } from './sends.svelte'
 import { engineOf } from './setup'
 import { snapshot } from './snapshot'
@@ -423,14 +424,10 @@ class Chat implements Panel {
   }
   private show(thread: Thread): void {
     this.choices++
-    if (thread !== this.open) this.editing = null
-    const left = thread !== this.open && this.holding ? this.open : null
-    if (left) this.changing = null
     const before = this.open
     this.open = thread
     this.live.set(thread.id, isHere(thread))
     if (before && before !== thread) this.spare(before)
-    if (left) this.drain(left)
     this.trouble = null
     this.dropped = []
     this.everything = true
@@ -710,29 +707,35 @@ class Chat implements Panel {
     this.taken()
     this.say(this.ensure(), text, chips, around)
   }
-  editing = $state<string | null>(null)
+  private readonly saidEdit = new Edits()
+  editing = $derived(this.saidEdit.of(this.head?.id)?.id ?? null)
+  editedWords = $derived(this.saidEdit.of(this.head?.id)?.text ?? null)
+  typeEdit(text: string): void {
+    if (this.open) this.saidEdit.type(this.open.id, text)
+  }
   startEdit(turn?: string): void {
     const thread = this.open
     if (!thread || this.answers(thread)) return
     const message = turn ? thread.turns.find((one) => one.id === turn) : lastMessage(thread)
-    if (message?.draft) this.editing = message.id
+    if (message?.draft) this.saidEdit.begin(thread.id, message.id, message.draft.text)
   }
   cancelEdit(): void {
-    this.editing = null
+    if (this.open) this.saidEdit.end(this.open.id)
   }
   resend(text: string): void {
     const thread = this.open
     const turn = this.editing
     const words = text.trim()
     if (!thread || !turn || !words || this.answers(thread)) return
-    this.editing = null
+    this.saidEdit.end(thread.id)
     const { id, chips, around } = queuedWords(words)
     this.resent = { id, chat: thread.id, text: words, chips, around }
     void editMessage(thread, turn, words, this).finally(() => (this.resent = null))
   }
   private resent = $state.raw<Waiting | null>(null)
   fill(thread: Thread, text: string): void {
-    if (thread === this.open) this.editing = this.changing = null
+    this.saidEdit.end(thread.id)
+    this.queuedEdit.end(thread.id)
     if (text.trim()) this.giveBack(thread, queuedWords(text))
   }
   unfill(thread: Thread, text: string): void {
@@ -1007,7 +1010,7 @@ class Chat implements Panel {
     const was = this.step(thread.id, { type: 'begin', stopper, sent, follows })
     stands(!isLive(was), 'one answer at a time in a chat')
     hold(thread)
-    if (thread === this.open) this.editing = null
+    this.saidEdit.end(thread.id)
     this.live.set(thread.id, isHere(thread))
     this.relist()
     this.move(thread, { type: 'start' })
@@ -1124,7 +1127,7 @@ class Chat implements Panel {
   private next(thread: Thread): void {
     if (thread.elsewhere) return
     const first = this.queued[thread.id]?.find((one) => one.at === 'next')
-    if (first && first.id !== this.holding) void this.run(thread, first)
+    if (first && first.id !== this.queuedEdit.of(thread.id)?.id) void this.run(thread, first)
   }
   steer(): void {
     const thread = this.open
@@ -1178,10 +1181,15 @@ class Chat implements Panel {
     if (this.open) this.sends.drop(this.open.id, id)
     if (held) this.letQueuedGo()
   }
-  private changing = $state<string | null>(null)
-  holding = $derived(this.queue.some((one) => one.id === this.changing) ? this.changing : null)
+  private readonly queuedEdit = new Edits()
+  holding = $derived(this.queue.find((one) => one.id === this.queuedEdit.of(this.head?.id)?.id)?.id ?? null)
+  heldWords = $derived(this.queuedEdit.of(this.head?.id)?.text ?? null)
+  typeHeld(text: string): void {
+    if (this.open) this.queuedEdit.type(this.open.id, text)
+  }
   holdQueued(id: string): void {
-    if (this.queue.some((one) => one.id === id)) this.changing = id
+    const one = this.queue.find((each) => each.id === id)
+    if (one && this.open) this.queuedEdit.begin(this.open.id, id, one.text)
   }
   changeQueued(id: string, text: string): void {
     const words = text.trim()
@@ -1193,9 +1201,10 @@ class Chat implements Panel {
     this.letQueuedGo()
   }
   letQueuedGo(): void {
-    this.changing = null
     const thread = this.open
-    if (thread) this.drain(thread)
+    if (!thread) return
+    this.queuedEdit.end(thread.id)
+    this.drain(thread)
   }
   steerQueued(id: string): void {
     const one = this.queue.find((each) => each.id === id)
@@ -1206,7 +1215,7 @@ class Chat implements Panel {
       return
     }
     if (one.chips.length) return
-    this.changing = null
+    this.queuedEdit.end(thread.id)
     this.steerWith(thread, one)
   }
   moveQueued(from: number, to: number): void {
@@ -1507,6 +1516,8 @@ class Chat implements Panel {
   }
   private forgetThread(id: string): void {
     void untilLoaded(() => import('../helpers/helpers.svelte')).then(({ helpers }) => helpers.forget(id))
+    this.saidEdit.end(id)
+    this.queuedEdit.end(id)
     this.live.delete(id)
     if (this.open?.id === id) this.newThread()
   }
