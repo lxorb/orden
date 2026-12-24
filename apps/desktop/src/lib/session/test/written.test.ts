@@ -417,6 +417,59 @@ describe('a store that will not take them', () => {
     await vi.waitFor(() => expect(waiting.size).toBe(1))
   })
 })
+describe('a session v0.23.4 wrote after this version ran', () => {
+  const wrote = (state: Session) => localStorage.setItem(KEY, JSON.stringify({ version: 2, ...state }))
+  const note = (share: string, doc: string) => draft(share, doc, { path: null, space: 's1' })
+  const docs = (all: Draft[]) => all.map((one) => one.doc)
+  test('gives all its words, and those it says otherwise come back as drafts', async () => {
+    await writeApart(KEY, session([note('new', ''), note('both', 'HERE'), note('same', 'SAME'), note('gone', 'GONE')]))
+    wrote(session([note('new', 'NEW'), note('both', 'THERE'), note('same', 'SAME')], draft('shut', 'SHUT')))
+    await startAgain()
+    const back = await wordsBack()
+    expect(docs(back)).toEqual(['NEW', 'THERE', 'SAME', 'SHUT'])
+    expect(back.every((one) => one.dirty)).toBe(true)
+    expect(docs(await takenAsDrafts()).sort()).toEqual(['GONE', 'HERE'])
+    await writeApart(KEY, session(back))
+    await startAgain()
+    expect(docs(await wordsBack())).toEqual(['NEW', 'THERE', 'SAME', 'SHUT'])
+    expect(await takenAsDrafts()).toEqual([])
+  })
+  test('keeps its words where the store cannot be read, and what is typed then too', async () => {
+    for (let starts = 0; starts < 3; starts++) {
+      await writeApart(KEY, session([note('a', 'HERE')]))
+      await wordsBack()
+    }
+    wrote(session([note('a', 'THERE')]))
+    await startAgain()
+    const broken = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+      throw new DOMException('not now', 'UnknownError')
+    })
+    expect(docs(await wordsBack())).toEqual(['THERE'])
+    expect(await writeSession(KEY, session([note('a', 'SINCE')]))).toBe(true)
+    await startAgain()
+    broken.mockRestore()
+    expect(docs(await wordsBack())).toEqual(['SINCE'])
+    expect(docs(await takenAsDrafts())).toEqual(['HERE'])
+  })
+  test('holds a long text until the store has it', async () => {
+    wrote(session([draft('a', 'x'.repeat(100_001), { base: 'on the disk' })]))
+    const back = await wordsBack()
+    const never = vi.fn(() => ({ objectStore: () => ({ get: () => ({}), put: () => ({}) }), abort: () => undefined }))
+    const silence = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (
+      this: IDBDatabase,
+      ...asked
+    ) {
+      return this.name === 'orden-unwritten' ? (never() as unknown as IDBTransaction) : transaction.apply(this, asked)
+    })
+    void writeSession(KEY, session(back))
+    await vi.waitFor(() => expect(never).toHaveBeenCalled())
+    await startAgain()
+    silence.mockRestore()
+    expect((await wordsBack()).map(wholeOf)).toEqual(back.map(wholeOf))
+    expect(back[0]?.doc).toHaveLength(100_001)
+    await writeApart(KEY, session(back))
+  })
+})
 test('words another window left are there once, when the storage is full while they are taken over', async () => {
   await writeApart(OTHER, session([draft('b', 'LEFT', { path: null })]))
   await startAgain()

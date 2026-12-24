@@ -1,4 +1,4 @@
-import { ANSWERS_WITHIN, asked, heldDatabase, type Steps } from '../../held-database/src/api'
+import { ANSWERS_WITHIN, asked, heldDatabase } from '../../held-database/src/api'
 import {
   isNumber,
   isRecord,
@@ -11,9 +11,11 @@ import {
   quietly,
 } from '../../platform/src/api'
 import { isTabKind, TAB_KINDS } from '../../tab-kinds/src/api'
+import { judged } from './places'
 import type { Draft } from './session'
 import { FIRST_SESSION, isSession, type SessionKey, sessionKeys, sessionOf, slotOf } from './slot'
 
+export { judged }
 const VERSION = 2
 const SHORT = 100_000
 const EARLIER = 'words'
@@ -78,6 +80,8 @@ const nextStart = (one: number, other = 0) =>
 let count = 0
 let turn: Promise<unknown> = Promise.resolve()
 let refused = false
+let blind = false
+let onlyHere: ReadonlySet<string> = new Set()
 const textsOf = ({ doc, base, next, unsent }: Words): (string | undefined)[] => [
   ...[doc, base, ...(next ?? [])],
   ...Object.values(unsent ?? {}),
@@ -127,7 +131,7 @@ function writeDown({ at, key, state, words, given }: Said, quiet: boolean) {
     const there = rowOf(share)
     const since = saved.get(share)
     if (!same(there, draft)) {
-      const earlier = !refused && (there !== null || draft.path !== null)
+      const earlier = !refused && !onlyHere.has(share) && (there !== null || draft.path !== null)
       const apart = earlier && sizeOf(draft) > SHORT && same(words.get(share), draft)
       if (!apart && !given.has(value)) {
         inside.push(draft)
@@ -137,7 +141,9 @@ function writeDown({ at, key, state, words, given }: Said, quiet: boolean) {
     }
     return { ...draft, doc: undefined, base: undefined, next: undefined, unsent: undefined, since }
   }
-  const kept = amend(key, () => ({ version: VERSION, ...state, at, settled }), { naming, quiet })
+  const known = blind ? {} : { at, settled }
+  const kept = amend(key, () => ({ version: VERSION, ...state, ...known }), { naming, quiet })
+  if (kept) onlyHere = new Set(inside.map((one) => one.share))
   return { kept, sure: kept && whole, inside }
 }
 async function settle(said: Said, done: boolean): Promise<boolean> {
@@ -169,13 +175,14 @@ async function settle(said: Said, done: boolean): Promise<boolean> {
   }
 }
 function comesBack({ key, words }: Said): boolean {
-  const { drafts, done } = named(key)
+  const { drafts, judge } = named(key)
   const said = new Map(drafts.map((one) => [one.share, one]))
-  const later = landedAt > done.at
-  const gone = landedAt < done.at ? done.settled : []
-  return [...words.values()].every(
-    (one) => !gone.includes(one.share) && same(lastWords(later, said.get(one.share), rowOf(one.share)), one),
-  )
+  return [...words.values()].every((one) => {
+    const [mine, row] = [said.get(one.share), rowOf(one.share)]
+    const { tab, row: fate } = judge(landedAt, mine, row, row !== null)
+    if (tab === 'key' && mine?.doc !== undefined && same(mine, one)) return true
+    return (tab === 'row' || tab === 'texts' || fate === 'apart') && same(row, one)
+  })
 }
 export function writeSession(key: SessionKey, state: object): Promise<boolean> {
   const said: Said = { at: ++count, key, state, words: new Map(), given: new Set(), done: Promise.resolve(false) }
@@ -200,52 +207,71 @@ export async function goesDown(key: SessionKey, words: Words): Promise<void> {
     })
   await turn
 }
-type Named = Words | (Omit<Words, 'doc'> & { doc?: undefined })
-const lastWords = (storeIsLater: boolean, said: Named | undefined, row: Words | null | undefined) =>
-  storeIsLater || said?.doc === undefined ? row : said
+type Named = (Words | (Omit<Words, 'doc'> & { doc?: undefined })) & { since: number }
+const EMPTY = { doc: '', base: undefined, next: undefined, unsent: undefined, dirty: false, share: undefined }
 function named(key: string) {
-  const names = new Map<string, number>()
   const drafts: Named[] = []
   const session = parsed(storedText(key), (_name, value: unknown) => {
     if (!isRecord(value) || !isString(value.share) || !isString(value.name)) return value
-    names.set(value.share, isNumber(value.since) ? value.since : 0)
-    drafts.push(value as unknown as Named)
-    return value
+    const draft = Object.assign(value, { since: isNumber(value.since) ? value.since : 0 })
+    drafts.push(draft as unknown as Named)
+    return draft
   })
-  const filled = (rows: ReadonlyMap<string, Words | null>, storeIsLater: boolean) => {
+  const { at: said, settled: gone } = isRecord(session) ? session : {}
+  const at = isNumber(said) ? said : null
+  const settled: unknown[] = Array.isArray(gone) ? gone : []
+  const judge = (storeAt: number, one: Named | undefined, row: Words | null | undefined, owed: boolean) =>
+    judged({
+      key: !one ? 'silent' : one.doc === undefined ? 'named' : 'words',
+      knows: at === null ? 'no store' : at < storeAt ? 'less' : 'all',
+      row: !row ? 'none' : (row.at ?? 0) < (one?.since ?? 0) ? 'before' : (row.at ?? 0) > (at ?? 0) ? 'after' : 'since',
+      owed,
+      settled: !!row && (at ?? 0) > storeAt && settled.includes(row.share),
+      alike: !!row && one?.doc === row.doc && JSON.stringify(one.unsent) === JSON.stringify(row.unsent),
+    })
+  const filled = ({ rows, at, owed }: Pick<HeldWords, 'rows' | 'at' | 'owed'>) => {
     for (const one of drafts) {
       const row = rows.get(one.share)
-      const later = storeIsLater || (row?.at ?? 0) > done.at
-      const words = lastWords(later, one, row)
-      const { doc = '', base, next, unsent } = words ?? {}
-      if (later && words) Object.assign(one, words)
-      else Object.assign(one, { doc, base, next, unsent }, words ? {} : { dirty: false, share: undefined })
+      const { tab } = judge(at, one, row, owed.includes(one.share))
+      if (tab === 'row') Object.assign(one, row)
+      if (tab === 'texts' && row) {
+        const { doc, base, next, unsent } = row
+        Object.assign(one, { doc, base, next, unsent })
+      }
+      if (tab === 'empty') Object.assign(one, EMPTY)
     }
     return session
   }
-  const { at, settled } = isRecord(session) ? session : {}
-  const done = { at: isNumber(at) ? at : 0, settled: Array.isArray(settled) ? settled : [] }
-  return { names, drafts, done, waits: drafts.some((one) => one.doc === undefined), filled }
+  return { drafts, at, judge, waits: drafts.some((one) => one.doc === undefined), filled }
 }
-function* heldOf(store: IDBObjectStore, key: string, { names, done }: ReturnType<typeof named>) {
+function* heldOf(store: IDBObjectStore, key: string, { drafts, judge }: ReturnType<typeof named>) {
   const all = (yield* asked(store.getAll(rowsOf(key)))) as (Words | Owed)[]
   const none: Owed = { share: OWED, owed: [] }
   const { owed, at = 0 } = all.find((one) => 'owed' in one) ?? none
-  const settled = done.at > at ? done.settled : []
-  const rows = all.filter((one) => !('owed' in one)) as Words[]
-  const later = at > done.at
-  const isNamed = ({ share, at = 0 }: Words) =>
-    later ? names.has(share) && owed.includes(share) : at >= (names.get(share) ?? Infinity)
-  const unnamed = rows.filter((one) => !isNamed(one))
+  const fated = (all.filter((one) => !('owed' in one)) as Words[]).map((row) => {
+    const named = drafts.filter((one) => one.share === row.share)
+    const fates = (named.length ? named : [undefined]).map((one) => judge(at, one, row, owed.includes(row.share)).row)
+    return { row, fate: fates.find((one) => one === 'stays') ?? fates[0] }
+  })
+  const those = (...fates: unknown[]) => fated.filter(({ fate }) => fates.includes(fate)).map(({ row }) => row)
   return {
-    rows: new Map(rows.filter(isNamed).map((one) => [one.share, one])),
-    lost: unnamed.filter(({ share }) => owed.includes(share) && !settled.includes(share) && !names.has(share)),
-    unnamed,
+    rows: new Map(those('stays').map((one) => [one.share, one])),
+    lost: those('apart'),
+    unnamed: those('apart', 'goes'),
+    owed,
     at,
-    later,
+    last: all.reduce((last, one) => Math.max(last, one.at ?? 0), 0),
   }
 }
-type HeldWords = ReturnType<typeof heldOf> extends Steps<infer Result> ? Result : never
+interface HeldWords {
+  rows: ReadonlyMap<string, Words | null>
+  lost: Words[]
+  unnamed: Words[]
+  owed: string[]
+  at: number
+  last: number
+}
+const UNREAD = { rows: new Map(), owed: [], at: 0 }
 async function lostApart(key: string, { rows, lost, unnamed, at }: HeldWords): Promise<void> {
   if (!rows.size && !unnamed.length) return
   const left = sessionOf(Date.now())
@@ -259,13 +285,16 @@ async function lostApart(key: string, { rows, lost, unnamed, at }: HeldWords): P
 }
 export async function ownSession(key: string): Promise<unknown> {
   const session = named(key)
-  count = nextStart(session.done.at)
-  for (const [share, since] of session.names) saved.set(share, since)
+  count = nextStart(session.at ?? 0)
+  blind = session.at === null
+  onlyHere = new Set(session.drafts.filter((one) => one.doc).map((one) => one.share))
+  for (const { share, since } of session.drafts) saved.set(share, since)
   const reading = database.within(STORE, 'readonly', (store) => heldOf(store, key, session))
   const known = reading.then((held) => {
     landed = held.rows
     landedAt = held.at
-    count = nextStart(session.done.at, held.at)
+    count = nextStart(session.at ?? 0, held.last)
+    blind = false
     return held
   })
   turn = known
@@ -273,8 +302,7 @@ export async function ownSession(key: string): Promise<unknown> {
     .catch((error: unknown) =>
       log('error', `session: unwritten words wait until their store can be used - ${String(error)}`),
     )
-  const held = await known.catch(quietly)
-  return session.filled(landed, held?.later ?? false)
+  return session.filled((await known.catch(quietly)) ?? UNREAD)
 }
 interface Left {
   session: unknown
@@ -285,12 +313,12 @@ export async function leftSession(key: string): Promise<Left> {
   const session = named(key)
   const { waits, filled } = session
   try {
-    const { rows, lost, later } = await database.within(STORE, 'readonly', (store) => heldOf(store, key, session))
+    const held = await database.within(STORE, 'readonly', (store) => heldOf(store, key, session))
     const taken = () => database.within(STORE, 'readwrite', (store) => store.delete(rowsOf(key)))
-    return { session: filled(rows, later), lost, taken }
+    return { session: filled(held), lost: held.lost, taken }
   } catch (error) {
     if (waits) throw error
-    return { session: filled(new Map(), false), lost: [], taken: () => Promise.resolve() }
+    return { session: filled(UNREAD), lost: [], taken: () => Promise.resolve() }
   }
 }
 export async function sharesHeld(): Promise<readonly string[]> {
