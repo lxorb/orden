@@ -86,6 +86,8 @@ export async function openDocument(path: Reached): Promise<OpenPdf> {
   const [library, data] = await Promise.all([pdfjs(), fileBytes(path)])
   return await opening(library, data)
 }
+const UNREADABLE = new Set(['InvalidPDFException', 'PasswordException'])
+export const unreadable = (error: unknown): boolean => error instanceof Error && UNREADABLE.has(error.name)
 export const openBytes = async (data: Uint8Array): Promise<OpenPdf> => await opening(await pdfjs(), data)
 async function opening(library: Library, data: Uint8Array): Promise<OpenPdf> {
   const hash = await sha256(data)
