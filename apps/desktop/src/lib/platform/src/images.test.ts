@@ -120,6 +120,34 @@ describe('a picture the account keeps, drawn for someone signed in', () => {
     await settled()
     expect(imageUrl(address, NOTE).startsWith('blob:')).toBe(true)
   })
+  test('one that was missed is asked for again by itself, ever more seldom, until it is there', async () => {
+    vi.useFakeTimers()
+    const hash = '7a'.repeat(32)
+    const src = `https://orden.so/i/${hash}.png`
+    let asked = 0
+    let there = false
+    fetchPicturesWith(async () => {
+      asked++
+      return there ? new Blob([new Uint8Array([7])], { type: 'image/png' }) : null
+    })
+    const stop = onPicturesMoved(() => imageUrl(src, NOTE))
+    try {
+      imageUrl(src, NOTE)
+      await vi.advanceTimersByTimeAsync(1_900)
+      expect(asked).toBe(1)
+      await vi.advanceTimersByTimeAsync(200)
+      expect(asked).toBe(2)
+      expect(imageUrl(src, NOTE)).toBe(src)
+      await vi.advanceTimersByTimeAsync(3_600_000)
+      expect(asked).toBeLessThan(130)
+      there = true
+      await vi.advanceTimersByTimeAsync(30_000)
+      expect(imageUrl(src, NOTE).startsWith('blob:')).toBe(true)
+    } finally {
+      stop()
+      vi.useRealTimers()
+    }
+  })
   test('is left to the browser while nobody is signed in', () => {
     const hash = '3c'.repeat(32)
     fetchPicturesWith(
