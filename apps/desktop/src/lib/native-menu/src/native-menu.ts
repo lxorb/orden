@@ -103,7 +103,7 @@ export function toAccelerator(key: string): string | null {
   const { meta, ctrl, alt, shift } = combination
   return [meta && 'Cmd', ctrl && 'Ctrl', alt && 'Alt', shift && 'Shift', named].filter(Boolean).join('+')
 }
-const LET_PASS_WITHIN = 1000
+export const LET_PASS_WITHIN = 1000
 export interface Keypress {
   key: string
   code?: string | undefined
@@ -112,9 +112,8 @@ export interface Keypress {
   altKey: boolean
   shiftKey: boolean
 }
-export interface SeenKey {
-  event: Keypress & { defaultPrevented: boolean }
-  at: number
+export interface SeenKey extends Keypress {
+  defaultPrevented: boolean
 }
 export type KeyboardAt = 'note' | 'page' | 'away'
 export function keyRuns(anywhere: boolean, at: KeyboardAt): boolean {
@@ -134,15 +133,12 @@ export function keystrokeOf(text: string): (Keypress & { code: string }) | null 
     shiftKey: combination.shift,
   }
 }
-function seenNow(key: string, seen: SeenKey | null, now: number): seen is SeenKey {
-  return !!seen && now - seen.at <= LET_PASS_WITHIN && matchesCombination(key, seen.event, 'mac')
-}
-export function letPass(key: string, seen: SeenKey | null, now: number): boolean {
-  return seenNow(key, seen, now) && !seen.event.defaultPrevented
+export function letPass(key: string, seen: SeenKey | null): boolean {
+  return !!seen && !seen.defaultPrevented && matchesCombination(key, seen, 'mac')
 }
 export type StandInWay = 'done' | 'native' | 'keystroke'
-export function standInWay(key: string | null, seen: SeenKey | null, now: number, away: boolean): StandInWay {
-  if (key && seenNow(key, seen, now)) return seen.event.defaultPrevented ? 'done' : 'native'
+export function standInWay(key: string | null, seen: SeenKey | null, away: boolean): StandInWay {
+  if (key && seen && matchesCombination(key, seen, 'mac')) return seen.defaultPrevented ? 'done' : 'native'
   return key && !away ? 'keystroke' : 'native'
 }
 const SMALL = new Set(
