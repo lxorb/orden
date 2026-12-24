@@ -11,11 +11,11 @@ function crate(name: string): string {
 }
 describe('the mirror of the crate agent verbs', () => {
   it('reads a capture as the crate answers it', () => {
-    const shapes = crate('verbs.rs').split('pub enum CaptureAs {')[1]?.split('}')[0] ?? ''
+    const shapes = crate('verbs.rs').split('enum CaptureAs {')[1]?.split('}')[0] ?? ''
     const named = [...shapes.matchAll(/^\s*([A-Z]\w*),$/gm)].map((one) => one[1]?.toLowerCase())
     expect(named).toEqual([...CAPTURE_AS])
-    const fields = crate('verbs.rs').split('pub struct Captured {')[1]?.split('\n}')[0] ?? ''
-    const written = [...fields.matchAll(/^\s*pub (\w+):/gm)].map((one) => one[1])
+    const fields = crate('verbs.rs').split('struct Captured {')[1]?.split('}')[0] ?? ''
+    const written = [...fields.matchAll(/^\s*(\w+):/gm)].map((one) => one[1])
     const read: Required<Captured> = { url: '', title: '', html: '', png: '', pdf: '' }
     expect(written).toEqual(Object.keys(read))
   })

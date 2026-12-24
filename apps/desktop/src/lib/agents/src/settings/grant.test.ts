@@ -151,7 +151,7 @@ describe('the questions an agent is asked', () => {
       fileURLToPath(new URL('../../../../../src-tauri/crates/agents/src/verbs.rs', import.meta.url)),
       'utf8',
     )
-    const body = /pub enum Category \{([^}]*)\}/.exec(verbs)?.[1] ?? ''
+    const body = /enum Category \{([^}]*)\}/.exec(verbs)?.[1] ?? ''
     const crate = [...body.matchAll(/(\w+),/g)].map((one) =>
       (one[1] ?? '').replace(/(?<!^)([A-Z])/g, '_$1').toLowerCase(),
     )
