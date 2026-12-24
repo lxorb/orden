@@ -2514,7 +2514,7 @@ class Workspace {
     this.scheduleSession()
   }
   private async stepped(tab: Tab, asked: string, path: string): Promise<() => NoteDoc | null> {
-    const read = await this.lookAt(path, tab.note.seenIn)
+    const read = await this.lookAt(path, await tab.note.lastSeenIn())
     const refused = read.kind === 'unread' ? await unread(path) : null
     return () => {
       const awaited = samePath(tab.going?.path ?? null, asked)
@@ -3388,7 +3388,7 @@ class Workspace {
       const { path, wants: kind } = note
       if (path === null || (only !== undefined && !samePath(path, only))) continue
       await oneWriteAt(path, async (turn) => {
-        const read = await this.readAs(kind, path, note.seenIn)
+        const read = await this.readAs(kind, path, await note.lastSeenIn())
         await turn.write(() => {
           if (note.path === null || !samePath(note.path, path)) return
           if (read.kind === 'text')
