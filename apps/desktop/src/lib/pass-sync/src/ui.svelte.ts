@@ -2,9 +2,10 @@ import type { Flag } from '@orden/pass/monitor'
 import type { Content, Item } from '@orden/pass/types'
 import { prompt } from '../../ui-kit/src/api'
 import type { Tab } from '../../documents/src/api'
+import type { Picked } from './attachments'
 import type { Scope } from './list'
 import { mayEditItem } from './share-rules'
-import { pass } from './store.svelte'
+import { pass, type Sealer } from './store.svelte'
 import { type Page, type PassView, type SettingsTab, viewIn, writeView } from './view'
 
 export type Column = 'side' | 'list' | 'item'
@@ -15,7 +16,7 @@ interface Written {
 }
 export interface Editing extends Written {
   id: string | null
-  typed?: Written
+  typed?: Written & { adding: Picked[]; removing: string[] }
 }
 export type PassSheet =
   | { kind: 'vault'; vault: string | null }
@@ -26,6 +27,18 @@ export type PassSheet =
   | { kind: 'link'; item: string }
   | { kind: 'adopt' }
   | null
+type Draft = Promise<Uint8Array<ArrayBuffer>[]>
+function sealedDraft(editing: Editing | null, seal: Sealer): Draft {
+  const text = JSON.stringify(editing, (_, value: unknown) => (value instanceof Uint8Array ? undefined : value))
+  return Promise.all([text, ...(editing?.typed?.adding ?? []).map((one) => one.bytes)].map(seal))
+}
+async function openedDraft(draft: Draft): Promise<Editing> {
+  const [text = new Uint8Array(), ...files] = await Promise.all((await draft).map((one) => pass.unsealed(one)))
+  const editing = JSON.parse(new TextDecoder().decode(text)) as Editing
+  editing.typed?.adding.forEach((one, at) => (one.bytes = files[at] ?? new Uint8Array()))
+  return editing
+}
+let leftBehind = $state.raw<readonly Draft[]>([])
 export class PassUi {
   view = $state.raw<PassView>(viewIn(''))
   query = $state('')
@@ -40,8 +53,8 @@ export class PassUi {
   compromised = $state.raw<ReadonlySet<string>>(new Set())
   searchField: HTMLInputElement | null = null
   asTyped: () => Editing | null = () => this.editing
-  sealing: ((text: string) => Promise<string>) | null = null
-  private sealed: Promise<string> | null = null
+  sealing: Sealer | null = null
+  private sealed: Draft | null = null
   private sealedOf: WeakRef<Editing> | null = null
   private opening: Promise<void> | null = null
   private readonly tab: Tab | null
@@ -100,8 +113,15 @@ export class PassUi {
     this.show({ item: id })
     this.column = 'item'
   }
+  async leaveFlag(): Promise<void> {
+    if (await this.leave()) this.flag = null
+  }
+  async toList(): Promise<void> {
+    if (await this.leave()) this.column = 'list'
+  }
   async newItem(content: Content): Promise<void> {
     if (!(await this.leave())) return
+    this.flag = null
     const { scope } = this.view
     const shown = scope.kind === 'vault' ? scope : { vault: null, folder: null }
     const vault = pass.vaultForNew(shown.vault)
@@ -117,10 +137,18 @@ export class PassUi {
     this.editing = editing
     this.dirty = editing.typed !== undefined
     this.column = 'item'
+    if (this.flag === null) this.show({ page: 'items' })
+  }
+  get waiting(): boolean {
+    return leftBehind.length > 0
+  }
+  gone(): void {
+    this.locked()
+    if (this.sealed) leftBehind = [...leftBehind, this.sealed]
   }
   locked(): void {
     if (this.editing && this.dirty) {
-      this.sealed = this.sealing?.(JSON.stringify(this.asTyped())) ?? null
+      this.sealed = this.sealing && sealedDraft(this.asTyped(), this.sealing)
       this.sealedOf = new WeakRef(this.editing)
     }
     this.sealing = null
@@ -130,24 +158,30 @@ export class PassUi {
     this.sheet = null
     this.picked = null
   }
-  unlocked(): void {
-    this.opening = this.reopened()
+  unlocked(waiting: boolean): void {
+    this.opening = this.reopened(waiting)
   }
-  private async reopened(): Promise<void> {
+  private async reopened(waiting: boolean): Promise<void> {
+    if (waiting && !this.editing && !this.sealed) {
+      this.sealed = leftBehind.at(-1) ?? null
+      leftBehind = leftBehind.slice(0, -1)
+    }
     const { sealed } = this
-    const text = await sealed?.then((one) => pass.unsealed(one)).catch(() => null)
-    if (!sealed || this.sealed !== sealed || pass.state !== 'open') return
-    if (text) this.begin(JSON.parse(text) as Editing)
+    if (!sealed) return
+    const editing = await openedDraft(sealed).catch(() => null)
+    if (this.sealed !== sealed || pass.state !== 'open') return
+    if (editing) this.begin(editing)
     this.sealed = null
   }
   edited(item: Item | null, from = this.editing): void {
     if (from !== this.editing) {
-      if (from === this.sealedOf?.deref()) this.sealed = null
+      if (from !== this.sealedOf?.deref()) return
+      leftBehind = leftBehind.filter((one) => one !== this.sealed)
+      this.sealed = null
       return
     }
     this.editing = null
     this.dirty = false
-    if (item) this.show({ item: item.id, page: 'items' })
-    else if (this.view.item === null) this.column = 'list'
+    if (item) this.show({ item: item.id })
   }
 }

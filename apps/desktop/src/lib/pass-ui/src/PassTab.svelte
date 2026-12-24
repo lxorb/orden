@@ -2,7 +2,7 @@
   import { blank } from '@orden/pass/envelope'
   import ArrowLeft from 'lucide/dist/esm/icons/arrow-left.mjs'
   import KeyRound from 'lucide/dist/esm/icons/key-round.mjs'
-  import { onMount, type Snippet, untrack } from 'svelte'
+  import { onMount, type Snippet, tick, untrack } from 'svelte'
   import { BackLayer, reloading, tabKeys } from '../../ui-kit/src/api'
   import { dur, fade } from '../../platform/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
@@ -40,7 +40,11 @@
   const item = $derived(ui.shownItem)
   onMount(() => {
     void pass.start()
-    return reloading.holds(() => ui.unsaved)
+    const free = reloading.holds(() => ui.unsaved)
+    return () => {
+      free()
+      ui.gone()
+    }
   })
   $effect(() => {
     if (pass.state === 'locked') recovery = null
@@ -49,8 +53,9 @@
     if (pass.state === 'open') ui.sealing = pass.sealer()
   })
   $effect(() => {
-    if (pass.state === 'open') untrack(() => ui.unlocked())
-    else untrack(() => ui.locked())
+    const isOpen = pass.state === 'open'
+    const { waiting } = ui
+    untrack(() => (isOpen ? ui.unlocked(waiting) : ui.locked()))
   })
   $effect(() => {
     if (pass.state !== 'open') return
@@ -68,31 +73,36 @@
       ui.sheet ??= { kind: 'adopt' }
     })
   })
+  async function search() {
+    if (wide) await ui.goTo('items')
+    else if (columns < 3 && step !== 'list') await ui.toList()
+    await tick()
+    ui.searchField?.focus()
+  }
   function onkey(event: KeyboardEvent) {
     if (event.defaultPrevented || pass.state !== 'open' || recovery !== null) return
     if (shortcuts.pressed('pass.search', event)) {
       event.preventDefault()
-      if (wide) void ui.goTo('items').then(() => ui.searchField?.focus())
-      else ui.searchField?.focus()
-      if (columns === 1) ui.column = 'list'
+      void search()
     } else if (shortcuts.pressed('pass.new-login', event)) {
       event.preventDefault()
       void ui.newItem(blank('login'))
     }
   }
-  const step = $derived(wide && ui.column === 'item' ? 'list' : ui.column)
+  const step = $derived.by(() => {
+    if (ui.editing) return 'item'
+    return ui.column === 'item' && (wide || !item) ? 'list' : ui.column
+  })
   const home = $derived(page === 'items' && ui.view.scope.kind === 'all')
   const goesBack = $derived.by(() => {
-    if (columns < 3 && step === 'item') return toList
-    if (flagged && (columns > 1 || step !== 'side')) return () => (ui.flag = null)
+    if (columns < 3 && step === 'item') return () => ui.toList()
+    if (ui.picked !== null && shows.list) return () => (ui.picked = null)
+    if (flagged && (columns > 1 || step !== 'side')) return () => ui.leaveFlag()
     if (columns > 1 || (step === 'list' && home)) return null
     if (page !== 'items') return () => ui.goTo('items')
     if (step !== 'list') return () => (ui.column = 'list')
     return () => ui.choose({ kind: 'all' })
   })
-  async function toList() {
-    if (await ui.leave()) ui.column = 'list'
-  }
   const shows = $derived.by(() => {
     if (columns === 3) return { side: true, list: !wide, item: true }
     if (columns === 2) return { side: true, list: step !== 'item' && !wide, item: step === 'item' || wide }

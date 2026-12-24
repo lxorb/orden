@@ -1,4 +1,4 @@
-import { openText, seal, WrongSecret } from '@orden/pass/crypto'
+import { openBytes, sealBytes, WrongSecret } from '@orden/pass/crypto'
 import { pinIn } from '@orden/pass/device'
 import { newEnvelope } from '@orden/pass/envelope'
 import { exportCsv, exportJson, sealExport } from '@orden/pass/export'
@@ -70,6 +70,7 @@ import { changedVaultRow, newVaultRow } from './vault-made'
 import { useNativeStretcher } from './stretcher'
 
 export type { LockWay, PassSettings } from './settings'
+export type Sealer = (plain: Uint8Array | string) => Promise<Uint8Array<ArrayBuffer>>
 export type PassState = 'loading' | 'new' | 'locked' | 'open'
 export interface Unlock {
   password?: string
@@ -239,12 +240,12 @@ export class PassStore {
   lock(): void {
     this.relock.lock()
   }
-  sealer(): (text: string) => Promise<string> {
+  sealer(): Sealer {
     const { root } = this.held().opened
-    return (text) => seal(root, text, 'local', 'draft')
+    return (plain) => sealBytes(root, plain, 'local', 'draft')
   }
-  unsealed(text: string): Promise<string> {
-    return openText(this.held().opened.root, text, 'local', 'draft')
+  unsealed(sealed: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
+    return openBytes(this.held().opened.root, sealed, 'local', 'draft')
   }
   private shut(): void {
     this.session.abort()
