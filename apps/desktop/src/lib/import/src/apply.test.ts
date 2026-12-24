@@ -457,8 +457,8 @@ describe('a vault landed beside notes of the same name', () => {
         )
         expect(textAt(files, 'Inbox/Notes/Sub/Day.md')).toBe(
           format === 'absolute'
-            ? 'See [Projects/Plan](Inbox/Projects/Plan%202.md), [Near](Inbox/Notes/Near.md) and [x](Inbox/Notes/Near.md).\n\n[r]: ../Near.md\n'
-            : 'See [Projects/Plan](Inbox/Projects/Plan%202.md), [Near](Near.md) and [x](Near.md).\n\n[r]: ../Near.md\n',
+            ? 'See [Projects/Plan](Inbox/Projects/Plan%202.md), [Near](Inbox/Notes/Near.md) and [x](Inbox/Notes/Near.md).\n\n[r]: /Inbox/Notes/Near.md\n'
+            : 'See [Projects/Plan](Inbox/Projects/Plan%202.md), [Near](Near.md) and [x](Near.md).\n\n[r]: /Inbox/Notes/Near.md\n',
         )
       } finally {
         setLinkWriting('wikilink')

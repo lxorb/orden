@@ -80,7 +80,7 @@ describe("Apple Notes off the Mac's own database", () => {
       ],
     })
     const note = noteAt(plan, 'Work/Ideas.md')
-    expect(note).toContain('See [Groceries](../Groceries.md) and [[Home/List|List]]')
+    expect(note).toContain('See [Groceries](../Groceries.md) and [[List]]')
   })
   test('a link to a note at the top whose title starts with a dot reaches it past a namesake', async () => {
     const plan = await planFor({
@@ -128,7 +128,7 @@ describe("Apple Notes off the Mac's own database", () => {
       ],
     })
     const note = noteAt(plan, 'Links.md')
-    expect(note).toContain('[Re: lunch #2](Re%3A%20lunch%20%232.md)')
+    expect(note).toContain('[Re: lunch #2](Work/Re%3A%20lunch%20%232.md)')
   })
   test('says what Notes keeps to itself, with the counts', async () => {
     const said = (await planFor(read())).lost

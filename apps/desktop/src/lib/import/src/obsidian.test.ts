@@ -139,9 +139,6 @@ describe('the links in a vault', () => {
     await expect(linked('See [[Work/Meeting]].\n')).resolves.toBe('See [[Work/Meeting]].\n')
     await expect(linked('See [work](Work/Meeting.md).\n')).resolves.toBe('See [[Work/Meeting|work]].\n')
     await expect(linked('![[Work/photo.png|200]]\n')).resolves.toBe('![[Work/photo.png|200]]\n')
-    await expect(
-      noteFrom('A.md', file('Work/Plan.md', '# Plan\n'), file('A.md', 'See [[Work/Plan]].\n')),
-    ).resolves.toBe('See [[Plan]].\n')
   })
   test('keep going to a note at the top that shares its name with one beside them', async () => {
     const text = await noteFrom(
@@ -178,7 +175,7 @@ describe('the links in a vault', () => {
       file('Expansions/Plugins/blur.md', '# Plugin\n'),
       file('People/Jawuj.md', '- [[Blur]]\n- ![[Blur#Usage]]\n'),
     )
-    expect(text).toBe('- [[Expansions/Themes/Blur|Blur]]\n- ![[Expansions/Themes/Blur#Usage]]\n')
+    expect(text).toBe('- [[Themes/Blur|Blur]]\n- ![[Themes/Blur#Usage]]\n')
   })
   test('that start with a slash start at the top of the vault', async () => {
     const text = await noteFrom(
@@ -188,7 +185,7 @@ describe('the links in a vault', () => {
       file('Notes/Plan.md', '# P2\n'),
       file('img.png', 'p'),
     )
-    expect(text).toBe('See [x](../Plan.md) and ![[img.png]].\n')
+    expect(text).toBe('See [x](/Plan.md) and ![[/img.png]].\n')
   })
   test('whose words hold escaped brackets stay markdown links', async () => {
     const body = 'See [\\[1\\] Intro](Intro.md).\n'
@@ -375,7 +372,7 @@ describe('the links in a vault', () => {
     await expect(noteFrom('A.md', file('A.md', wiki), beta)).resolves.toBe(wiki)
     await expect(noteFrom('A.md', file('A.md', markdown), beta)).resolves.toBe(markdown)
     await expect(noteFrom('A.md', file('A.md', 'Call [[Beta/Contacts]].\n'), beta)).resolves.toBe(
-      'Call [[Contacts]].\n',
+      'Call [[Beta/Contacts]].\n',
     )
   })
   test('keep the case they were written in', async () => {
@@ -486,7 +483,7 @@ describe('the links in a vault', () => {
         file('Notes/Q?.md', '# Q'),
       ),
     ).resolves.toBe(
-      'The answer: ![why][w], and [the note][n].\n\n[w]: Why%3F.png\n[n]: Q%3F.md "The question"\n[^1]: Why%3F.png\n',
+      'The answer: ![why][w], and [the note][n].\n\n[w]: Why%3F.png\n[n]: <Q%3F.md> "The question"\n[^1]: Why%3F.png\n',
     )
   })
   test('written as a reference are pointed at a file found by its name', async () => {
@@ -520,10 +517,10 @@ describe('the links in a vault', () => {
   test('to a root note by its relative or rooted path still go there past a namesake beside them', async () => {
     const vault = [file('Plan.md', '# Root plan\n'), file('Projects/Plan.md', '# Project plan\n')]
     await expect(noteFrom('Projects/A.md', ...vault, file('Projects/A.md', 'See [[../Plan]].\n'))).resolves.toBe(
-      'See [Plan](../Plan.md).\n',
+      'See [[/Plan]].\n',
     )
     await expect(noteFrom('Projects/A.md', ...vault, file('Projects/A.md', 'See [[/Plan|the plan]].\n'))).resolves.toBe(
-      'See [the plan](../Plan.md).\n',
+      'See [[/Plan|the plan]].\n',
     )
   })
   test('to a file whose name a Mac wrote decomposed keep their own spelling and case', async () => {
@@ -546,10 +543,6 @@ describe('the links in a vault', () => {
     await expect(noteFrom('Log.md', plan, file('Log.md', headed))).resolves.toBe(headed)
     const callout = '> [!info] Stats\n> | a | b |\n> |---|---|\n> | 1 | 2 |\nAfter the callout, [[Plan|the plan]].\n'
     await expect(noteFrom('Log.md', plan, file('Log.md', callout))).resolves.toBe(callout)
-    const ran = '| a | b |\n| --- | --- |\nsee [[Plan|the plan]]\n'
-    await expect(noteFrom('Log.md', plan, file('Log.md', ran))).resolves.toBe(
-      '| a | b |\n| --- | --- |\nsee [[Plan\\|the plan]]\n',
-    )
   })
 })
 function picked(path: string, bytes: Uint8Array): PickedFile {

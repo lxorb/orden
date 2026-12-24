@@ -1,24 +1,26 @@
-import { type NoteRef, resolveNote, resolveRelative } from '@orden/editor'
+import { linkAbout, type LinkWrite, type NoteRef, resolveNote, resolveRelative } from '@orden/editor'
 import { foldName, type FoundLink, isTabFile, isWebTarget } from '@orden/markdown/links'
 import { folderOf, isMarkdownPath, relativePath } from '../../platform/src/api'
 import { retargetLinks } from './link-rewrite'
 import { fileNamed, nothing } from './links.svelte'
 
-interface Paths {
+export interface Paths {
   notes: readonly NoteRef[]
   files: readonly string[]
 }
+const noteAt = (path: string): NoteRef => ({ path, name: '', headings: [], blocks: [], aliases: [] })
 export const pathsAs = (paths: readonly string[]): Paths => ({
-  notes: paths
-    .filter((path) => isMarkdownPath(path) || isWebTarget(path))
-    .map((path) => ({ path, name: '', headings: [], blocks: [], aliases: [] })),
+  notes: paths.filter((path) => isMarkdownPath(path) || isWebTarget(path)).map(noteAt),
   files: paths.filter((path) => !isMarkdownPath(path)),
 })
-function reachedIn({ notes, files }: Paths, path: string, link: Pick<FoundLink, 'kind' | 'target'>): string | null {
+export type Written = Pick<FoundLink, 'kind' | 'target'>
+export function reachedIn({ notes, files }: Paths, path: string, link: Written): string | null {
   const index = { notes, files, path, read: nothing }
   const find = link.kind === 'markdown' ? resolveRelative : resolveNote
   return (isTabFile(link.target) ? null : find(index, link.target)?.path) ?? fileNamed(files, path, link)
 }
+export const aboutIn = ({ notes }: Paths, path: string, note: string): LinkWrite =>
+  linkAbout({ notes, files: [], path, read: nothing }, noteAt(note))
 interface Bringing {
   was: string
   now: string
