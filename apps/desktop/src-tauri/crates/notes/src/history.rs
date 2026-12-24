@@ -1,8 +1,9 @@
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ffi::OsStr;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::LazyLock;
 use tauri::{AppHandle, Manager as _};
 
 use orden_base::carry::{entries_of, rename_new};
@@ -18,7 +19,8 @@ use crate::space_watch::says_gone;
 use crate::tree::written_here;
 
 const KEEP: usize = 40;
-static KEEPING: orden_base::Slow<()> = orden_base::Slow::new(());
+type Seen = HashMap<PathBuf, String>;
+static KEEPING: LazyLock<orden_base::Slow<Seen>> = LazyLock::new(orden_base::Slow::default);
 #[derive(Serialize)]
 pub struct Snapshot {
     taken_at: u64,
@@ -57,7 +59,7 @@ pub(crate) fn keep_in(root: &Path, path: &str, content: &str) -> Result<(), Stri
     if content.trim().is_empty() {
         return Ok(());
     }
-    let _one = KEEPING.slowly();
+    let mut seen = KEEPING.slowly();
     let dir = &home_of(root, path)?;
     let mut existing = snapshot_files(dir)?;
     let last = existing.last();
@@ -66,9 +68,9 @@ pub(crate) fn keep_in(root: &Path, path: &str, content: &str) -> Result<(), Stri
     }
     let after = last.and_then(|one| moment(one)).map_or(0, |at| at.saturating_add(1));
     let taken_at = clock::now().max(after);
-    let origin = dir.join(ORIGIN);
-    if fs::read_to_string(&origin).ok().as_deref() != Some(path) {
-        write_atomically(&origin, path.as_bytes())?;
+    if address(dir).ok().flatten().as_deref() != Some(path) {
+        seen.remove(dir);
+        write_atomically(&dir.join(ORIGIN), path.as_bytes())?;
     }
     let file = dir.join(format!("{taken_at}.md"));
     write_atomically(&file, content.as_bytes())?;
@@ -89,11 +91,12 @@ pub fn list_snapshots(app: AppHandle, path: String) -> Result<Vec<Snapshot>, Str
     listed(&history_dir(&app)?, &path)
 }
 pub(crate) fn listed(root: &Path, path: &str) -> Result<Vec<Snapshot>, String> {
-    let _one = KEEPING.slowly();
+    let mut seen = KEEPING.slowly();
     let place = kept_folder(root, path);
     let mut snapshots = Vec::new();
     for home in homes(root)? {
-        if !is_of(&home, path).unwrap_or_else(|| home == place && home.is_dir()) {
+        let mine = is_of(&known(&mut seen, &home), path);
+        if !mine.unwrap_or_else(|| home == place && home.is_dir()) {
             continue;
         }
         snapshots.extend(snapshot_files(&home)?.into_iter().filter_map(|file| {
@@ -157,7 +160,8 @@ pub fn rehome_snapshots(app: AppHandle, from: String, to: String) -> Result<usiz
     rehome_in(&history_dir(&app)?, &from, &to)
 }
 pub(crate) fn rehome_in(root: &Path, from: &str, to: &str) -> Result<usize, String> {
-    let _one = KEEPING.slowly();
+    let mut seen = KEEPING.slowly();
+    seen.clear();
     let mut moved = HashSet::new();
     let mut left = Ok(());
     for home in homes(root)? {
@@ -173,33 +177,45 @@ pub(crate) fn rehome_in(root: &Path, from: &str, to: &str) -> Result<usize, Stri
     left.map(|()| moved.len())
 }
 fn readdressed(home: &Path, from: &str, to: &str) -> Result<Option<String>, String> {
-    let origin = home.join(ORIGIN);
-    let was = match fs::read_to_string(&origin) {
-        Err(error) if says_gone(&error) => return Ok(None),
-        was => was.map_err(|error| cannot("read", &origin, &error))?,
-    };
     let below = |rest: &&str| rest.is_empty() || rest.starts_with(['/', '\\']);
-    let Some(rest) = was.strip_prefix(from).filter(below) else {
+    let was = address(home)?;
+    let rest = was.as_deref().and_then(|was| was.strip_prefix(from)).filter(below);
+    let Some(now) = rest.map(|rest| format!("{to}{rest}")) else {
         return Ok(None);
     };
-    let now = format!("{to}{rest}");
-    write_atomically(&origin, now.as_bytes())?;
+    write_atomically(&home.join(ORIGIN), now.as_bytes())?;
     Ok(Some(now))
+}
+type Address = Result<Option<String>, String>;
+fn address(home: &Path) -> Address {
+    let origin = home.join(ORIGIN);
+    match fs::read_to_string(&origin) {
+        Err(error) if says_gone(&error) => Ok(None),
+        said => said.map(Some).map_err(|error| cannot("read", &origin, &error)),
+    }
+}
+fn known(seen: &mut Seen, home: &Path) -> Address {
+    if let Some(said) = seen.get(home) {
+        return Ok(Some(said.clone()));
+    }
+    let said = address(home)?;
+    seen.extend(said.iter().map(|one| (home.to_owned(), one.clone())));
+    Ok(said)
+}
+fn is_of(said: &Address, path: &str) -> Option<bool> {
+    match said {
+        Ok(said) => said.as_ref().map(|said| folder_key(said) == folder_key(path)),
+        Err(_) => Some(false),
+    }
 }
 fn homes(root: &Path) -> Result<Vec<PathBuf>, String> {
     let entries = entries_of(root).map_err(|error| cannot("read", root, &error))?;
     Ok(entries.iter().map(fs::DirEntry::path).collect())
 }
-fn is_of(home: &Path, path: &str) -> Option<bool> {
-    match fs::read_to_string(home.join(ORIGIN)) {
-        Err(error) if says_gone(&error) => None,
-        origin => Some(origin.is_ok_and(|origin| folder_key(&origin) == folder_key(path))),
-    }
-}
 fn home_of(root: &Path, path: &str) -> Result<PathBuf, String> {
     let mut home = kept_folder(root, path);
     for beside in 1_u32.. {
-        if !home.exists() || is_of(&home, path).unwrap_or_else(|| home.is_dir()) {
+        if !home.exists() || is_of(&address(&home), path).unwrap_or_else(|| home.is_dir()) {
             break;
         }
         home = root.join(format!("{}-{beside}", folder_key(path)));
