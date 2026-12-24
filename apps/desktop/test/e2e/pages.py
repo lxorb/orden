@@ -27,7 +27,7 @@ def book(page) -> None:
     DRIVE.check(page.locator(".pages:visible .sheet").count() == 1, "a new notebook does not open with one page")
     page.locator('.cluster:visible button[aria-label="Page"]').click()
     page.locator('.template button[aria-label="Grid"]').click()
-    page.locator('.template button[aria-label="Large"]').click()
+    page.locator(".template [role=radio]", has_text="Large").click()
     page.keyboard.press("Escape")
     pages_on(page, 2)
     ck.keeps(

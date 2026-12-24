@@ -212,7 +212,7 @@
   {/if}
 
   <button
-    class="orden-glyph tab"
+    class="tab"
     class:on={open}
     title="Graph controls"
     aria-label="Graph controls"
@@ -293,17 +293,22 @@
     color: var(--muted-strong);
   }
   .tab {
+    flex: none;
+    display: grid;
+    place-items: center;
+    padding: 0;
     background: var(--surface-3);
     border: 1px solid var(--line-strong);
     box-shadow: var(--shadow-md);
+    transition:
+      background var(--dur-fast) var(--ease-out),
+      color var(--dur-fast) var(--ease-out);
   }
   @media (hover: hover) {
     .tab:hover {
+      color: var(--text-strong);
       border-color: var(--muted);
     }
-  }
-  .tab:is(:hover, :active) {
-    background: var(--surface-3);
   }
   .tab.on {
     color: var(--accent);

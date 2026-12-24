@@ -1,5 +1,5 @@
 {
   "name": "track-app",
   "layer": "shell",
-  "dependsOn": ["contracts", "bases", "phone-kit", "platform", "ui-controls", "ui-kit", "phone-app"]
+  "dependsOn": ["contracts", "bases", "phone-kit", "platform", "ui-kit", "phone-app"]
 }
