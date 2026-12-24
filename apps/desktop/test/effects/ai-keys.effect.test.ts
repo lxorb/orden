@@ -19,27 +19,16 @@ vi.mock('../../src/lib/platform/src/tauri', () => ({
   },
 }))
 vi.mock('../../src/lib/ai-providers/src/accounts-file', () => ({
-  COPY: 'orden:ai-shelf',
-  STALE: 'stale',
   readKept: () => Promise.resolve({ text: world.file.text, stamp: String(world.file.stamp) }),
   writeKept: (text: string) => {
     world.file = { text, stamp: world.file.stamp + 1 }
     return Promise.resolve(String(world.file.stamp))
   },
-  hearChanges: () => Promise.resolve(),
 }))
 vi.mock('../../src/lib/ai-providers/src/keys', () => ({
-  keysMoved: () => () => undefined,
   hasKey: (id: string) => Promise.resolve(world.keys.has(id)),
-  readKey: () => Promise.resolve(''),
   writeKey: (id: string, secret: string) => Promise.resolve(void world.keys.set(id, secret)),
   forgetKey: (id: string) => Promise.resolve(void world.keys.delete(id)),
-  readSecret: () => Promise.resolve(null),
-}))
-vi.mock('../../src/lib/ai-providers/src/complete', () => ({ listModels: () => Promise.resolve(['model-a']) }))
-vi.mock('../../src/lib/ai-providers/src/vault/start.svelte', () => ({
-  vault: { standing: 'open' },
-  startVault: () => undefined,
 }))
 let shown: ReturnType<typeof mount>
 async function open(...kinds: Parameters<typeof added>[1][]) {

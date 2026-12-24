@@ -8,8 +8,6 @@ vi.mock('../../icons/src/api', () => {
     shape: (name: string) => (name === `${id}-one` ? { kind: 'stroked' as const, icon: [] } : null),
   })
   return {
-    FLAT_COLOUR: 'flat-color-icons',
-    ICON_SETS: [],
     setNamed: (id: string) => {
       if (id === 'nothing-here') return null
       return {
@@ -25,9 +23,6 @@ vi.mock('../../icons/src/api', () => {
     },
   }
 })
-vi.mock('../../ui-kit/src/api', () => ({
-  loadIcons: async () => ({ Rocket: [['path', { d: 'M4 20l6-6' }]] }),
-}))
 const { iconLibrary } = await import('./icon-library.svelte')
 const { startup } = await import('../../launch/src/api')
 void startup.shown()

@@ -9,7 +9,6 @@ vi.mock('../../accounts/src/api', () => ({
   api: {
     changes: () => Promise.resolve({ notes: page.notes, cursor: 2, more: false }),
     readNote: () => Promise.resolve({ content: page.theirs }),
-    saidAs: () => Promise.reject(new Error('no such version')),
   },
 }))
 const { Disk } = await import('../../../../test/disk')

@@ -24,7 +24,6 @@ vi.mock('./who', () => ({
 let ended = false
 const session = vi.hoisted(() => ({ signIn: null as SyncSignIn | null, name: null, rechecked: 0, listed: 0 }))
 vi.mock('../../accounts/src/account.svelte', () => ({
-  SETTINGS_HEARD: 'orden:settings-heard',
   account: Object.assign(session, {
     forgetWithSession: () => undefined,
     holdsNoAccount: () => undefined,
@@ -38,12 +37,10 @@ vi.mock('../../accounts/src/account.svelte', () => ({
     },
   }),
 }))
-vi.mock('../../theme/src/theme.svelte', () => ({ theme: { current: 'dark' } }))
 const said: string[] = []
 vi.mock('../../ui-kit/src/busy.svelte', () => ({
   busy: {
     failed: (reason: string) => said.push(reason),
-    start: () => undefined,
   },
 }))
 const { inRooms, rooms } = await import('./rooms.svelte')

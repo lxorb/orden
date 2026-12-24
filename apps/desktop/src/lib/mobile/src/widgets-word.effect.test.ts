@@ -8,11 +8,6 @@ vi.mock('../../platform/src/api', () => ({
 }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
-    tabs: [],
-    notes: [],
-    archive: new Set(),
-    activeSpace: { name: 'Home' },
-    spaces: [],
     protection: {
       get seen() {
         return said.seen

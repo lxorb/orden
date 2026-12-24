@@ -4,10 +4,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 const showing = new Map<string, { id: string }>()
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
-    tabs: [],
     showing: (pane: string) => showing.get(pane),
-    goBack: () => undefined,
-    goForward: () => undefined,
   },
 }))
 const { heard, listen, touchpad, HOLD, MOMENT, PLAYS, WATCH } = await import('./swipes')

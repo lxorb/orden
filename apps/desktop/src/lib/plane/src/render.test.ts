@@ -4,12 +4,6 @@ vi.mock('../../link-index/src/api', async () => {
   const { assetUrl, imageUrl } = await import('../../platform/src/api')
   return {
     links: {
-      version: 1,
-      index: (path: string | null) => ({
-        notes: [{ path: 'Plan.md', name: 'Plan', headings: [], blocks: [] }],
-        path,
-        read: () => Promise.resolve(null),
-      }),
       reachedOf: (_from: string | null, link: { target: string }) =>
         link.target.toLowerCase() === 'plan' ? 'Plan.md' : null,
     },

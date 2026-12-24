@@ -26,12 +26,10 @@ const engine = vi.hoisted(() => ({
   context: () => Promise.resolve(),
   answer: () => new Promise<Response>(() => undefined),
 }))
-vi.mock('../../workspace/src/api', () => ({ workspace: place, agentMarks: { open: null } }))
+vi.mock('../../workspace/src/api', () => ({ workspace: place }))
 vi.mock('../../protect/src/api', () => ({
-  noteBehind: () => null,
-  protection: { any: true, agentsMay: (path?: string) => !path || !shut.has(path), agentsMayAll: () => true },
+  protection: { agentsMay: (path?: string) => !path || !shut.has(path) },
 }))
-vi.mock('../../sharing/src/api', () => ({ reachedByOthers: () => false, reachedByOthersIn: () => false }))
 vi.mock('../../platform/src/api', () => ({
   isNative: true,
   isDesktop: true,
@@ -46,7 +44,7 @@ vi.mock('../../platform/src/api', () => ({
 vi.mock('../../ai-providers/src/api', async () => {
   const provider = { id: 'p', kind: 'compatible', model: 'm', name: 'Fake', baseUrl: 'http://fake' }
   return {
-    ai: { providerFor: () => provider, provider: () => provider },
+    ai: { provider: () => provider },
     providerFetch: async (url: string, { body }: { body?: string }) => {
       if (url.includes('/models')) return Response.json({ data: [{ id: 'm' }] })
       const { messages } = JSON.parse(String(body)) as { messages: { role: string; content: string }[] }

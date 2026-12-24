@@ -20,9 +20,6 @@ vi.mock('../../platform/src/api', () => ({
   }),
   reachedAt: (reach: (path: string) => boolean, path: string) => Promise.resolve(reach(path) ? path : null),
 }))
-vi.mock('@orden/contracts', () => ({
-  commandRowsLoaded: async () => undefined,
-}))
 vi.mock('../../commands/src/api', () => ({
   appCommands: () => [
     row('export-space'),
@@ -32,14 +29,9 @@ vi.mock('../../commands/src/api', () => ({
     row('undo-file'),
   ],
 }))
-vi.mock('../../agent-verbs/src/api', () => ({
-  placeFor: () => undefined,
-}))
-vi.mock('../../panes/src/api', () => ({ views: { of: () => undefined } }))
 const plan = vi.hoisted(() => ({ path: '/s/Work/Plan.md', note: { path: '/s/Work/Plan.md' } }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
-    panes: { focusedId: 'p1' },
     activeSpace: { id: 'work', root: '/s/Work' },
     spaces: [
       { id: 'work', name: 'Work', root: '/s/Work' },
@@ -58,7 +50,6 @@ vi.mock('../../protect/src/api', () => ({
     agentsMayAll: (path: string) => ![...shut].some((one) => one === path || one.startsWith(`${path}/`)),
     agentsMayAllOf: (root?: string | null) =>
       ![...shut].some((one) => !root || one === root || one.startsWith(`${root}/`)),
-    ways: (root: string) => (root === '/s/Home' ? { Journal: 'device' } : { 'Diary.md': 'password' }),
   },
 }))
 const { runCommand } = await import('./commands')

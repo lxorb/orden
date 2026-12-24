@@ -16,8 +16,6 @@ vi.mock('../chat/threads', () => ({
 vi.mock('../../../workspace/src/api', () => ({
   workspace: {
     spaces: [{ id: 'Notes', root: '/n' }],
-    activeSpace: null,
-    leftOutOf: () => [],
   },
 }))
 vi.mock('../../../search/src/api', () => ({

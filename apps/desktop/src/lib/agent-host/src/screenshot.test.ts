@@ -6,12 +6,9 @@ import type { Call } from '../../agent-verbs/src/api'
 
 const seen = vi.hoisted(() => ({ looks: [] as unknown[], reaches: [] as unknown[], reach: () => false }))
 vi.mock('../../agent-verbs/src/api', () => ({
-  sharedSource: () => null,
   agentReach: () => seen.reach,
-  onDisk: (_place: unknown, relative: string) => `/s/${relative}`,
 }))
 vi.mock('./canvas', () => ({
-  isPlaneCall: (call: Call) => !String(call.args.path).endsWith('.md'),
   canvasShown: (call: Call) =>
     Promise.resolve({
       canvas: { nodes: [], edges: [], ink: [] },
@@ -23,7 +20,6 @@ vi.mock('./canvas', () => ({
     }),
 }))
 vi.mock('./notes', () => ({
-  at: (named: unknown) => named,
   noteOf: () => ({ relative: 'Plan.md', place: { space: { root: '/s', id: 'Home', name: 'Home' } } }),
 }))
 vi.mock('./docs', () => ({ notes: { readNote: () => Promise.resolve({ text: '# Plan' }) } }))
@@ -31,7 +27,6 @@ const WHOLE = { x: 0, y: 0, width: 10, height: 10 }
 vi.mock('../../plane/src/api', () => ({
   paletteOf: (scheme: string) => ({ text: scheme }),
   readPalette: (element: Element) => ({ text: element === document.documentElement ? 'window' : 'elsewhere' }),
-  drawingOf: (open: object, reach: unknown) => ({ ...open, palette: { text: 'window' }, reach }),
   canvasPng: (drawing: { reach: unknown }, palette: unknown) => {
     seen.looks.push(palette)
     seen.reaches.push(drawing.reach)

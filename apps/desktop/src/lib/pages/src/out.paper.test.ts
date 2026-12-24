@@ -35,8 +35,6 @@ vi.mock('../../pdf/src/api', async (importOriginal) => {
       held.under.push(under ? await under() : null)
       return new Uint8Array([1])
     },
-    cssColour: (colour: string) => colour,
-    sharpness: (_width: number, _height: number, wanted: number) => wanted,
     paperIsLocked: () => Promise.resolve(held.locked),
     paperBytesOf: async (...[at, reach]: Parameters<typeof real.paperBytesOf>) => {
       if (!(await real.paperInReach(at, reach))) return null

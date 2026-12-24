@@ -27,7 +27,6 @@ vi.mock('../../accounts/src/client', () => ({
         },
       )
     },
-    notePublished: () => Promise.resolve({ published: null }),
     setShareLink: (_token: string, id: string, role: string, mode: string, item = '') => {
       world.asked.push(`link ${role} ${mode} in ${id} about ${item}`)
       return Promise.resolve({

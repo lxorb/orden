@@ -26,14 +26,9 @@ vi.mock('../../platform/src/api', () => ({
   log: (_level: string, said: string) => void world.logged.push(said),
 }))
 vi.mock('../../sharing/src/api', () => ({ canWriteAt: (path: string) => path.startsWith('/mine') }))
-vi.mock('../../panes/src/api', () => ({ views: { of: () => null } }))
-vi.mock('@orden/contracts', () => ({
-  commandRowsLoaded: () => Promise.resolve(),
-}))
 vi.mock('../../commands/src/api', () => ({
   appCommands: () => ['new', 'signout'].map((id) => ({ id, run: () => void world.ran.push(id) })),
 }))
-vi.mock('./NotesShare.svelte', () => ({ default: null }))
 vi.mock('../../share-sheet/src/api', () => ({
   shareShown: () =>
     Promise.resolve({
@@ -61,7 +56,6 @@ vi.mock('../../workspace/src/api', () => ({
     get shownSpaces() {
       return world.spaces
     },
-    panes: { focusedId: 'a' },
     open: (path: string) => Promise.resolve(world.opened.push(path)),
   },
 }))

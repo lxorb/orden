@@ -4,7 +4,6 @@ import { describe, expect, test, vi } from 'vitest'
 const api = vi.hoisted(() => ({ BASE: '' }))
 const asset = vi.hoisted(() => ({ relative: null as string | null, asked: [] as Record<string, unknown>[] }))
 vi.mock('../../accounts/src/client', () => ({
-  api: { putBlob: () => new Promise(() => undefined) },
   get BASE() {
     return api.BASE
   },

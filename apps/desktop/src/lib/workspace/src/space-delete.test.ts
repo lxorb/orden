@@ -24,7 +24,6 @@ const synced = vi.hoisted(() => ({
   holds: (path: string) => Promise.resolve(!unpushed.has(path)),
   ending: () => () => Promise.resolve(),
 }))
-vi.mock('../../sharing/src/api', () => ({ roleAsked: () => Promise.resolve('owner') }))
 vi.mock('../../sync-store/src/api', () => ({ sync: synced }))
 serveSyncStore(synced)
 const { deleteSpace } = await import('./space-changes')

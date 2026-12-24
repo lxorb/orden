@@ -111,7 +111,6 @@ vi.mock('../../platform/src/tauri', () => ({
     return Promise.resolve('')
   },
 }))
-vi.mock('../../ui-kit/src/insets', () => ({ tintSystemBars: () => undefined }))
 const shown = vi.hoisted(() => ({
   scheme: null as 'light' | 'dark' | null,
   told: [] as ('light' | 'dark' | null)[],

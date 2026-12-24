@@ -16,7 +16,6 @@ vi.mock('../../platform/src/tauri', () => ({
 }))
 vi.mock('./tree', () => ({
   entryIn: () => Promise.resolve({ path: '/space/Finance/Bank.url', is_dir: false }),
-  moveFile: vi.fn(),
 }))
 const lent: unknown[] = []
 const { workspace } = await import('../../workspace/src/workspace.svelte')

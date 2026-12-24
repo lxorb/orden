@@ -18,7 +18,6 @@ let sidebar: unknown = SIDEBAR
 let firefoxSession: unknown = null
 let places: unknown = null
 vi.mock('../../platform/src/tauri', () => ({
-  platform: () => 'linux',
   invoke: withLook((command: string, args: Record<string, unknown>) => {
     const packed = (said: unknown) =>
       Promise.resolve(toBase64(mozLz4Of(new TextEncoder().encode(JSON.stringify(said)))))
@@ -36,7 +35,6 @@ vi.mock('../../platform/src/tauri', () => ({
     }
     return Promise.reject(new Error(`no ${command} here`))
   }),
-  isDesktop: true,
 }))
 vi.mock('./apply', () => ({
   UNWRITABLE: 'unwritable',
@@ -58,9 +56,6 @@ vi.mock('../../workspace/src/api', () => {
       get files() {
         return [...disk.keys()].map((path) => ({ path, name: path.split('/').pop() ?? path }))
       },
-      get activeSpaceId() {
-        return active
-      },
       addSpace: (asked: string) => {
         const name = asked.replace(/[:/]/g, ' ').replace(/\s+/g, ' ').trim()
         const space = { id: name, name, root: `/spaces/${name}` }
@@ -68,16 +63,11 @@ vi.mock('../../workspace/src/api', () => {
         active = space.id
         return Promise.resolve(space)
       },
-      selectSpace: (id: string) => {
-        active = id
-        return Promise.resolve()
-      },
       arranged: {
         set: (folder: string, names: string[]) => void done.push(`order ${folder}: ${names.join(', ')}`),
       },
       sorting: { settle: () => void done.push(`sort ${String(active)} manual`) },
       setIcon: (id: string, icon: string, tint: string | null) => void done.push(`icon ${id} ${icon} ${String(tint)}`),
-      folderIcons: { iconOf: () => null },
       setFolderIcon: (path: string, icon: string) => void done.push(`folder icon ${path} ${icon}`),
       bookmarks: {
         has: (mark: { path: string }) => marks.some((one) => one.path === mark.path),

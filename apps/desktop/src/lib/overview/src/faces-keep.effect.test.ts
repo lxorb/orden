@@ -11,7 +11,6 @@ vi.mock('./faces', () => ({
     store.gone.push(...keys)
     return Promise.resolve()
   },
-  readFaces: () => Promise.resolve([]),
 }))
 const { workspace } = await import('../../workspace/src/api')
 const { pages } = await import('../../web-tab/src/pages.svelte')

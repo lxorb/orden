@@ -5,7 +5,6 @@ import { elapse } from '../../../../../test/effects/settle'
 const opened: (() => void)[] = []
 vi.mock('../../../sync-client/src/api', () => ({
   hub: {
-    on: () => () => undefined,
     opened: (run: () => void) => {
       opened.push(run)
       return () => undefined

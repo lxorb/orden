@@ -12,8 +12,6 @@ vi.mock('../../accounts/src/api', () => ({
   account: {
     signIn: { stands: () => true },
     user: { id: 'u1' },
-    forgetWithSession: () => undefined,
-    askBeforeLeaving: () => undefined,
   },
   api: { notePaper: () => Promise.resolve(new Uint8Array([1, 2, 3])) },
 }))

@@ -4,8 +4,6 @@ import { settle } from './settle'
 
 const world = vi.hoisted(() => ({ readable: false, asked: [] as number[] }))
 vi.mock('../../src/lib/pdf/src/api', () => ({
-  holdPaper: () => () => undefined,
-  paperEdition: () => 0,
   paperOf: (_at: unknown, number: number) => {
     world.asked.push(number)
     return Promise.resolve(

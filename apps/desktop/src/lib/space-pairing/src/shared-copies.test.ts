@@ -27,8 +27,6 @@ vi.mock('../../accounts/src/api', () => ({
 }))
 vi.mock('../../platform/src/tauri', () => ({
   isNative: true,
-  isDesktop: true,
-  platform: () => 'linux',
   invoke: (command: string, args: { root?: string; path?: string }) => {
     if (command === 'read_tree') {
       const root = args.root ?? ''

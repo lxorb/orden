@@ -16,7 +16,6 @@ vi.mock('./context', () => ({
     trusted: world.trusted,
   }),
 }))
-vi.mock('./print', () => ({ printNote: () => Promise.resolve() }))
 vi.mock('../../plane/src/api', () => ({
   drawingOf: (open: unknown) => open,
   printCanvas: (drawing: unknown) => {

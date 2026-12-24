@@ -22,22 +22,17 @@ vi.mock('../../ui-kit/src/api', () => ({
     },
   },
 }))
-vi.mock('./clearing', () => ({ sitesSince: () => [] }))
 let moving = Promise.resolve()
 vi.mock('./pages.svelte', () => ({ pages: { rehouse: () => moving } }))
 const copying = new Set<string>()
 vi.mock('./web-data.svelte', () => ({
   isCopying: (own: string) => copying.has(own),
-  freshOwn: () => 'fedcba9876543210',
-  ownStore: (own: string | null) => (own ? `note_${own}` : null),
-  webData: { history: () => 'orden:web-visits' },
 }))
 const tabs: { kind: string; path: string | null; apart: string | null; id: string }[] = []
 const listed: { path: string; name: string }[] = []
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     documentAt: () => null,
-    takesWritesAt: () => Promise.resolve(true),
     get tabs() {
       return tabs
     },

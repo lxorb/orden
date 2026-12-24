@@ -8,7 +8,6 @@ import { newsByHand, newsOf } from '../src/news'
 const world = vi.hoisted(() => ({ installs: 0, installFails: false, relaunched: 0 }))
 vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
-  isNative: true,
   invoke: (command: string) => {
     if (command === 'update_may_install') return Promise.resolve(true)
     if (command === 'restart') world.relaunched++

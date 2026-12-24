@@ -8,7 +8,6 @@ const world = vi.hoisted(() => ({
 }))
 vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
-  isNative: true,
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     if (command === 'web_pause') world.pauses.push([args.tab, args.paused])
     if (!world.disk) throw new Error('no disk')

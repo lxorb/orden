@@ -4,7 +4,6 @@ import { providePort, webPages } from '@orden/contracts'
 
 vi.mock('../../platform/src/api', () => ({
   invoke: (command: string) => Promise.resolve(command === 'read_note' ? '' : undefined),
-  readText: () => Promise.resolve(''),
 }))
 const { workspace, agentMarks } = await import('../../workspace/src/api')
 const { NoteDoc, Tab } = await import('../../documents/src/api')

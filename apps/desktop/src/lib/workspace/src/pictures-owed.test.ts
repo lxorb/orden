@@ -15,31 +15,19 @@ const state = vi.hoisted(() => {
     put: (..._args: unknown[]): Promise<unknown> => new Promise(() => undefined),
   }
 })
-vi.mock('../../accounts/src/api', () => {
-  class ApiError extends Error {
-    constructor(
-      readonly status: number,
-      message: string,
-    ) {
-      super(message)
-    }
-  }
-  return {
-    account: state.account,
-    api: {
-      putBlob: (...args: unknown[]) => {
-        state.puts.push(args[1])
-        return state.put(...args)
-      },
+vi.mock('../../accounts/src/api', () => ({
+  account: state.account,
+  api: {
+    putBlob: (...args: unknown[]) => {
+      state.puts.push(args[1])
+      return state.put(...args)
     },
-    ApiError,
-    usage: { refresh: () => Promise.resolve() },
-    whenSignedIn: (run: () => void) => {
-      state.signed = run
-      if (state.account.me) run()
-    },
-  }
-})
+  },
+  whenSignedIn: (run: () => void) => {
+    state.signed = run
+    if (state.account.me) run()
+  },
+}))
 const bytes = (fill: number) => new Uint8Array([fill, fill, fill]).buffer
 const owed = (hash: string, fill = 1) => ({ hash, type: 'image/png', bytes: bytes(fill), whose: 'u' })
 const fresh = async () => {

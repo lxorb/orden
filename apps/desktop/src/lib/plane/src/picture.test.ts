@@ -32,11 +32,6 @@ vi.mock('../../file-writes/src/api', () => ({
 vi.mock('../../link-index/src/api', async () => {
   const { imageUrl } = await import('../../platform/src/api')
   return {
-    links: {
-      version: 1,
-      index: (path: string | null) => ({ notes: [], path, read: () => Promise.resolve(null) }),
-      targetOf: () => null,
-    },
     notePicture: (src: string, notePath: string | null, source: string) =>
       src.startsWith('/') ? `asset://localhost/${encodeURIComponent(src)}` : imageUrl(src, notePath, source),
   }

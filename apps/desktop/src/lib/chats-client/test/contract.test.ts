@@ -28,14 +28,11 @@ vi.mock('../../accounts/src/client', () => ({
   },
 }))
 vi.mock('../../gates/src/api', () => ({ chatsIn: () => true, chatsOn: () => true }))
-vi.mock('../../sharing/src/api', () => ({ canWriteAt: () => true }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     activeSpace: { root: '/spaces/Lab' },
     showPanel: (panel: string) => asked.panels.push(panel),
     startNaming: () => ++asked.namings,
-    freeName: () => 'Chat.chat',
-    loadTree: () => Promise.resolve(),
   },
 }))
 vi.mock('../src/view/source.svelte', () => ({

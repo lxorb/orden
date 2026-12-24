@@ -3,8 +3,6 @@ import { expect, test, vi } from 'vitest'
 const world = vi.hoisted(() => ({ asked: [] as unknown[], answer: null as boolean | null }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
-    tabs: [{ id: 't1', path: '/work/Plan.md', paneId: 'none' }],
-    archivedSpaces: new Set<string>(),
     spaceOfTab: () => 'home',
   },
   spaceMoving: () =>

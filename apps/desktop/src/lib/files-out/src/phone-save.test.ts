@@ -15,7 +15,6 @@ vi.mock('../../platform/src/tauri', () => ({
   },
 }))
 vi.mock('../../platform/src/hand-out', () => ({
-  handsOut: () => true,
   handOut: (name: string, blob: Blob) => {
     handed.push({ name, blob })
     return Promise.resolve(answer)

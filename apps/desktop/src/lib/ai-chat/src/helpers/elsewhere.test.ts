@@ -6,16 +6,8 @@ const CLAUDE: Provider = { id: 'claude-code', kind: 'claude-code', name: '', mod
 const world = vi.hoisted(() => ({ adopted: [] as Thread[] }))
 vi.mock('../store/chat.svelte', () => ({
   chat: {
-    threadOf: () => null,
-    loadModels: () => Promise.resolve([]),
     adopt: (thread: Thread) => world.adopted.push(thread),
-    turn: () => Promise.resolve({ stop: 'end', turn: null, usage: null }),
   },
-}))
-vi.mock('../commands/found', () => ({
-  rootOfSpace: () => '/n',
-  foundNamed: () => Promise.resolve(null),
-  wordsOf: () => Promise.resolve(''),
 }))
 vi.mock('../../../workspace/src/api', () => ({
   workspace: {
@@ -28,7 +20,6 @@ vi.mock('../../../workspace/src/api', () => ({
 }))
 vi.mock('../../../ai-providers/src/api', () => ({
   ai: { providers: [CLAUDE] },
-  usable: () => true,
 }))
 const { runAgent } = await import('./run')
 const { helpers } = await import('./helpers.svelte')

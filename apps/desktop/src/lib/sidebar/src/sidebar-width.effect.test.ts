@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-vi.mock('../../ui-kit/src/api', () => ({ viewport: { touch: false } }))
 const { holdPanes, letPanes, SidebarWidth } = await import('./sidebar-width.svelte')
 
 function sized<T extends HTMLElement>(element: T, width: number): T {

@@ -9,8 +9,6 @@ vi.mock('../../theme-looks/src/api', () => ({
     },
     owns: (scheme: 'light' | 'dark') => (scheme === 'dark' ? held.dark : held.light) !== null,
     choose: (scheme: string) => void held.chose.push(scheme),
-    clear: () => undefined,
-    place: () => undefined,
   },
 }))
 const { pictureField } = await import('./appearance-pane')

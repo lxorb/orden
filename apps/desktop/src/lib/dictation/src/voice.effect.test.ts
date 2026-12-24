@@ -58,7 +58,6 @@ vi.mock('./local.svelte', () => ({
   },
 }))
 vi.mock('./device', () => ({
-  speechRecogniser: () => (globalThis as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition,
   listenOnDevice: () => {
     world.started.push({ engine: 'device', words: [] })
     return Promise.resolve({
@@ -81,16 +80,6 @@ vi.mock('../../accounts/src/account.svelte', () => ({
   },
 }))
 vi.mock('../../ai-providers/src/api', () => ({ transcriberNow: () => world.provider }))
-vi.mock('../../shortcuts/src/api', () => ({
-  shortcuts: {
-    pressed: (id: string, event: KeyboardEvent) =>
-      id === 'field.dictate' && event.altKey && event.key.toLowerCase() === 'v',
-    tip: () => () => () => undefined,
-  },
-}))
-vi.mock('../../ui-kit/src/message', () => ({
-  message: (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback),
-}))
 const { engines } = await import('./engines.svelte')
 const { voice } = await import('./voice.svelte')
 const { dictating, HOLD } = await import('./keys')

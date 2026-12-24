@@ -6,7 +6,6 @@ import { idle } from './settle'
 const ROW = 24
 const WORDS = 18
 let top = 0
-vi.mock('../../src/lib/reading/src/drawn', () => ({ inlineFiles: () => () => undefined }))
 vi.mock('../../src/lib/reading/src/render', () => ({
   readingHtml: async (source: { text: string }) => {
     await Promise.resolve()
@@ -16,26 +15,17 @@ vi.mock('../../src/lib/reading/src/render', () => ({
         : `<p>${one === '![[Flow]]' ? world.embedded : one}</p>`
     return source.text.split('\n').filter(Boolean).map(line).join('')
   },
-  unreadableHtml: (text: string) => text,
-  tagAnchor: (tag: string) => `#${tag}`,
 }))
-vi.mock('../../src/lib/ui-kit/src/scrollbar', () => ({ scrollbar: () => ({ destroy: () => undefined }) }))
-vi.mock('../../src/lib/sharing/src/api', () => ({ trustsHtmlIn: () => false }))
 vi.mock('../../src/lib/link-index/src/api', () => ({
   links: {
     get version() {
       return world.version
     },
-    index: () => null,
-    locksSeen: () => '',
-    reachedOf: () => null,
   },
 }))
 vi.mock('../../src/lib/shortcuts/src/api', () => ({
   shortcuts: {
     pressed: (id: string, event: KeyboardEvent) => id === 'edit.find' && event.key === 'f',
-    tip: () => () => () => undefined,
-    hint: () => '',
   },
 }))
 const tab = {
@@ -57,11 +47,9 @@ const tab = {
 }
 vi.mock('../../src/lib/workspace/src/api', () => ({
   workspace: {
-    rootHolding: () => null,
     notePlace: (_id: string, _scroll: number, anchor: number) => {
       tab.anchor = anchor
     },
-    toggleReading: () => undefined,
   },
 }))
 const Reading = (await import('../../src/lib/reading/src/Reading.svelte')).default

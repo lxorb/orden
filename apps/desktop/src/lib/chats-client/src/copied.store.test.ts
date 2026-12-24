@@ -31,12 +31,10 @@ vi.mock('./http', () => ({
     const more = { space: account.space, role: 'owner' as const, members: 1 }
     return { chats: account.chats.map((id) => chatRow(id, more)) }
   },
-  eventsOf: () => Promise.resolve(null),
   moveChat: (chat: string, space: string) => {
     moves.push(`${chat} ${space}`)
     return Promise.resolve(true)
   },
-  stateOf: () => Promise.resolve(null),
 }))
 const find: ChatPlaces['find'] = async (rank, unread) => {
   const found = new Map<string, ChatPlace>()

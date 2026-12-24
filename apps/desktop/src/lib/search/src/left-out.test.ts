@@ -18,13 +18,6 @@ vi.mock('../../web-backend/src/api', () => ({
       loose: [],
     }),
 }))
-vi.mock('../../pdf/src/api', () => ({
-  papers: async () => ({ papersFor: async () => undefined, searchPapers: () => [] }),
-}))
-vi.mock('../../away/src/api', () => ({ keptAway: { search: async () => true } }))
-vi.mock('../../scratchpad/src/api', () => ({
-  scratchpadHits: async () => [],
-}))
 const { workspace } = await import('../../workspace/src/api')
 const { search } = await import('./api')
 vi.spyOn(workspace, 'noteText').mockImplementation(async () => lines.join('\n'))

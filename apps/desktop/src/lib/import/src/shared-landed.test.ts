@@ -15,7 +15,6 @@ vi.mock('../../workspace/src/api', async (original) => {
   }
 })
 vi.mock('../../platform/src/api', () => ({
-  onDisk: () => Promise.resolve('gone'),
   takenOnDisk: () => Promise.resolve(false),
 }))
 vi.mock('../../file-writes/src/api', () => ({

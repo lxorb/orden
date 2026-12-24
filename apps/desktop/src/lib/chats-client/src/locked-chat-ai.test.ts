@@ -16,7 +16,6 @@ vi.mock('../../ai-providers/src/api', () => ({
     world.asked++
     return 'urgent'
   },
-  ai: { providerFor: () => ({ model: 'small' }) },
 }))
 const said: Message = {
   id: 'm1',

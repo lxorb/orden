@@ -7,8 +7,6 @@ vi.mock('../../src/lib/platform/src/tauri', async () => {
   const disk = new Disk()
   disk.folders.add('/space')
   return {
-    isDesktop: false,
-    isNative: false,
     invoke: (command: string, args?: Record<string, unknown>) => {
       if (command === 'write_note') {
         written.push({ path: String(args?.path), content: String(args?.content) })

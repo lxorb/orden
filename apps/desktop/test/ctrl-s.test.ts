@@ -3,7 +3,7 @@ import { expect, test, vi } from 'vitest'
 const writeNow = vi.fn(() => Promise.resolve())
 const note = { path: null as string | null, shared: null, kind: 'note' }
 vi.mock('../src/lib/workspace/src/api', () => ({
-  workspace: { writeNow, fileOps: { follow: () => () => undefined }, active: { id: 'tab', note } },
+  workspace: { writeNow, active: { id: 'tab', note } },
 }))
 const askPlace = vi.fn()
 vi.mock('../src/lib/save-place/src/ask', () => ({ askPlace }))

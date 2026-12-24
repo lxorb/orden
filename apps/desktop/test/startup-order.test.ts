@@ -25,7 +25,6 @@ const row = (path: string, children?: unknown[]) => ({
 })
 const sent: { command: string; listed: boolean; frames: number }[] = []
 vi.mock('../src/lib/platform/src/tauri', () => ({
-  isNative: true,
   invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     const { workspace } = await import('../src/lib/workspace/src/api')
     if (command !== 'write_log') sent.push({ command, listed: !!workspace.tree, frames })

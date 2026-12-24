@@ -3,10 +3,6 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 
 vi.mock('../../platform/src/tauri', () => machine())
-vi.mock('../../surfaces/src/api', () => {
-  const counted = () => import('../test/Counted.svelte').then((one) => one.default)
-  return { tabSurfaces: { terminal: counted, web: counted } }
-})
 Element.prototype.scrollIntoView = () => undefined
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList
 Range.prototype.getBoundingClientRect = () => new DOMRect()

@@ -7,10 +7,7 @@ const world = vi.hoisted(() => ({
 }))
 vi.mock('../../platform/src/api', () => ({
   fileBytes: () => Promise.resolve(new Uint8Array(3)),
-  sha256: () => Promise.resolve('hash'),
   isNative: true,
-  joinPath: (root: string, path: string) => `${root}/${path}`,
-  readDisk: () => Promise.resolve({ kind: 'there', value: { modified: 1, len: 3 } }),
 }))
 vi.mock('../../accounts/src/api', () => ({
   account: world.account,
@@ -19,7 +16,6 @@ vi.mock('../../accounts/src/api', () => ({
       world.puts += 1
       return world.answer()
     },
-    holdPaper: () => Promise.resolve({}),
   },
 }))
 const { ApiError } = await import('../../accounts/src/api')

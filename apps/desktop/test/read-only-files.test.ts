@@ -42,8 +42,6 @@ const answers: Record<string, (args: Record<string, unknown>, path: string) => u
   },
 }
 vi.mock('../src/lib/platform/src/tauri', () => ({
-  isDesktop: true,
-  isNative: true,
   invoke: withLook(async (command: string, args: Record<string, unknown> = {}) => {
     asked.push(command)
     return answers[command]?.(args, text(args.path))

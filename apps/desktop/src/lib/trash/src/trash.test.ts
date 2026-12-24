@@ -31,8 +31,6 @@ vi.mock('../../platform/src/tauri', () => ({
   invoke: withLook((command: string, args?: Record<string, unknown>) => answered(command, args)),
 }))
 vi.mock('../../platform/src/api', () => ({
-  isDesktop: true,
-  isNative: true,
   invoke: (command: string, args?: Record<string, unknown>) => answered(command, args),
 }))
 async function answered(command: string, args?: Record<string, unknown>): Promise<unknown> {
@@ -172,8 +170,6 @@ vi.mock('../../accounts/src/api', () => ({
       remote.spaces = []
       return { ok: true }
     },
-    listSpaces: async () => ({ spaces: [], deleted: [] }),
-    signOut: async () => ({ ok: true }),
   },
 }))
 const { workspace } = await import('../../workspace/src/api')

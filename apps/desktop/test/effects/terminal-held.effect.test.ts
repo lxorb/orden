@@ -10,8 +10,6 @@ let listed: unknown[] = []
 let tmuxListed: unknown[] = []
 vi.mock('../../src/lib/platform/src/tauri', () => ({
   isDesktop: true,
-  isNative: true,
-  platform: () => 'windows',
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     asked.push({ command, args })
     if (command === 'terminal_shells') return Promise.resolve([{ id: 'pwsh', name: 'PowerShell' }])
@@ -46,7 +44,6 @@ vi.mock('../../src/lib/crate/src/native', () => ({
       channels.push(this)
     }
   },
-  invoke: () => Promise.resolve(null),
 }))
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { writeSpec } = await import('../../src/lib/terminal/src/spec')

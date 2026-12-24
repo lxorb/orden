@@ -5,7 +5,6 @@ import { droppedOnSpace, followTreeDrag, leftSpaces, overSpaces } from '../../sr
 const moved = vi.hoisted((): string[] => [])
 vi.mock('../../src/lib/tab-strip/src/to-space', () => ({
   spacesOf: () => [{ id: 'home' }],
-  spacesOfPaths: () => [{ id: 'home' }],
   toSpace: (ids: string[], space: string) => {
     moved.push(`${ids.join()} to ${space}`)
     return Promise.resolve(true)

@@ -10,7 +10,6 @@ vi.mock('../../ai-providers/src/api', () => ({
     for (const piece of pieces) ask.stream(piece)
     return pieces.join('')
   },
-  wasStopped: () => false,
   ai: { providerFor: () => ({ id: 'p', model: 'm' }) },
 }))
 const diary = vi.hoisted(() => ({ live: {}, unsaved: {}, locked: false }))
@@ -20,7 +19,6 @@ vi.mock('../../workspace/src/api', () => ({
       { path: '/notes/Private/Diary.md', note: { live: diary.live } },
       { path: '', note: { live: diary.unsaved } },
     ],
-    activeSpace: { root: '/notes' },
   },
 }))
 vi.mock('../../protect/src/api', () => ({

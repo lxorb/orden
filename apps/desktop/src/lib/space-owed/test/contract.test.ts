@@ -7,9 +7,8 @@ const world = vi.hoisted(() => ({
   kept: undefined as { icon: string | null; tint?: string | null } | undefined,
 }))
 vi.mock('../../accounts/src/api', async (importOriginal) => {
-  const { ApiError, turnedDown } = await importOriginal<{
+  const { ApiError } = await importOriginal<{
     ApiError: new (status: number, message: string, body: unknown) => Error
-    turnedDown: (error: unknown) => boolean
   }>()
   const ask = (what: string) => () => {
     world.asked.push(what)
@@ -30,7 +29,6 @@ vi.mock('../../accounts/src/api', async (importOriginal) => {
       renameSpace: ask('name'),
       reorderSpaces: ask('order'),
     },
-    turnedDown,
   }
 })
 const owed = await import('../src/api')

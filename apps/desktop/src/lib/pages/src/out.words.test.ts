@@ -5,7 +5,6 @@ import { decodePDFRawStream, PDFDict, PDFDocument, PDFName, type PDFRawStream, S
 import { added, emptyPages } from '@orden/markdown/pages'
 import { type Canvas, type CanvasNode, type PageNode, writeCanvas } from '@orden/markdown/canvas'
 
-vi.mock('../../platform/src/bytes', () => ({ fileBytes: () => Promise.resolve(null) }))
 const raster = vi.hoisted(() => ({
   drawn: [] as string[],
   refuse: false,
@@ -49,8 +48,6 @@ vi.mock('../../pdf/src/raster', () => ({
     raster.drawn.push(svg)
     return Promise.resolve(raster.refuse ? null : raster.png)
   },
-  cssColour: (colour: string) => colour,
-  sharpness: (_width: number, _height: number, wanted: number) => wanted,
   paperPicture: (at: { file: string }) =>
     Promise.resolve(at.file === 'Reading.pdf' ? 'data:image/png;base64,UEFHRQ==' : null),
 }))

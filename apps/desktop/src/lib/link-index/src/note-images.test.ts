@@ -26,7 +26,6 @@ vi.mock('./links.svelte', () => ({
   links: {
     fileFor: (name: string) => (found[name] ? `/Work/${found[name]}` : null),
     holdsFile: (path: string) => held.has(path),
-    topOf: () => '/Work',
   },
 }))
 const { notePicture, pictureBeside, picturePath, picturesOf, picturesWrittenOut } = await import('./note-images')

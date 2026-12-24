@@ -12,19 +12,9 @@ const LOCAL = {
 const world = vi.hoisted((): { parent: unknown; children: unknown[] } => ({ parent: null, children: [] }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
-    active: null,
     spaces: [{ id: 'Notes', root: '/n' }],
-    activeSpace: { id: 'Notes' },
-    activeSpaceId: 'Notes',
-    notes: [],
-    documents: [],
-    leftOutOf: () => [],
-    noteText: () => Promise.resolve(null),
-    fileOps: { follow: () => () => undefined },
   },
-  agentMarks: { open: null },
 }))
-vi.mock('../../gates/src/api', () => ({ chatsOn: () => true }))
 const programs = vi.hoisted(() => ({ released: [] as string[] }))
 vi.mock('../src/store/setup', () => ({
   engineOf: () =>
@@ -59,14 +49,6 @@ const PROGRAM_ANSWER = vi.hoisted(() => [
   }),
   JSON.stringify({ type: 'result', subtype: 'success', is_error: false }),
 ])
-vi.mock('../../crate/src/native', () => ({
-  Channel: class {
-    onmessage: (value: unknown) => void = () => undefined
-  },
-}))
-vi.mock('../../ai-providers/src/keys', () => ({
-  readKey: () => Promise.resolve('sk-test'),
-}))
 vi.mock('../../ai-providers/src/api', () => ({
   providerFetch: (url: string, init?: RequestInit) => {
     providerFetched.push(url)
@@ -77,25 +59,15 @@ vi.mock('../../ai-providers/src/api', () => ({
     const login = () => Promise.resolve('claude-code/')
     return { providers: [local], provider: () => local, providerFor: () => local, login }
   })(),
-  usable: () => true,
 }))
 const rewinds = vi.hoisted(() => [] as unknown[])
 vi.mock('../src/review/index', () => ({
-  editMessage: () => Promise.resolve(),
-  lastMessage: () => null,
   openRewind: (...args: unknown[]) => void rewinds.push(args),
   switchBranch: () => true,
-}))
-vi.mock('../src/commands/found', () => ({
-  rootOfSpace: () => '/n',
-  foundNamed: () => Promise.resolve(null),
-  wordsOf: () => Promise.resolve(''),
 }))
 vi.mock('../src/store/chat.svelte', () => ({
   chat: {
     threadOf: (id: string) => ((world.parent as { id: string } | null)?.id === id ? world.parent : null),
-    loadModels: () => Promise.resolve([]),
-    adopt: () => undefined,
     turn: (thread: unknown) => {
       world.children.push(thread)
       return Promise.resolve({ stop: 'end', turn: null, usage: null })

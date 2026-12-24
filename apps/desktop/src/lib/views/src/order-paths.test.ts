@@ -10,7 +10,6 @@ vi.mock('../../link-index/src/api', () => ({
   links: { basesIn: (root: string) => (root === '/s' ? holding : []) },
 }))
 vi.mock('../../workspace/src/api', () => ({
-  workspace: {},
   replaceInNotes: (_: unknown, changes: readonly { path: string; make: (now: string) => string | null }[]) => {
     for (const { path, make } of changes) {
       read.push(path)

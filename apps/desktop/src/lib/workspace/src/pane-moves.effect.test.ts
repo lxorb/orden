@@ -16,7 +16,6 @@ vi.mock('../../platform/src/tauri', () => ({
   },
 }))
 vi.mock('./workspace.svelte', () => ({
-  tabOverview: { open: false },
   workspace: {
     device: {
       get paneFollowsPointer() {

@@ -22,8 +22,6 @@ const NOTES: Record<string, string> = {
 vi.mock('../../../workspace/src/api', () => ({
   workspace: {
     spaces: [{ id: 'space', root: ROOT }],
-    activeSpace: null,
-    leftOutOf: () => [],
   },
 }))
 vi.mock('../../../search/src/api', () => ({

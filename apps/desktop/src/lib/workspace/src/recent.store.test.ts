@@ -1,10 +1,5 @@
-import { expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 
-vi.mock('../../platform/src/tauri', () => ({
-  isDesktop: true,
-  isNative: true,
-  invoke: async () => undefined,
-}))
 const { workspace } = await import('./api')
 test('the recent list is the notes in a space', () => {
   workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])

@@ -16,15 +16,12 @@ const opened: string[] = []
 const peeked: string[] = []
 const listedPaths: string[] = []
 vi.mock('./commands', () => ({
-  CHANGED: 'explorer://changed',
   listFolder: (path: string): Promise<Listing> => {
     listedPaths.push(path)
     const names = DISK[path]
     if (!names) return Promise.reject(new Error(`${path}: No such file or directory`))
     return Promise.resolve(listing(path, names))
   },
-  watchFolder: () => Promise.resolve(),
-  unwatchFolder: () => Promise.resolve(),
   listPlaces: () =>
     Promise.resolve([
       { kind: 'home', path: '/home/me', name: null },
@@ -46,7 +43,6 @@ vi.mock('./commands', () => ({
     changed.push(`make ${folder} ${name}`)
     return Promise.resolve(`${folder}/${name}`)
   },
-  showInSystem: () => Promise.resolve(),
   factsOf: (path: string) =>
     Promise.resolve({
       path,
@@ -67,14 +63,10 @@ vi.mock('./commands', () => ({
     return Promise.resolve({ bytes: new TextEncoder().encode('hello'), cut: false })
   },
   searchBelow: () => Promise.resolve({ found: 0, cut: false, cancelled: false }),
-  clashesIn: () => Promise.resolve([]),
   transfer: (_job: string, sources: string[], folder: string, how: string) => {
     changed.push(`${how} ${sources.join(',')} ${folder}`)
     return Promise.resolve({ done: [], replaced: [], skipped: [], failed: [], cancelled: false })
   },
-  FOUND: 'explorer://found',
-  PROGRESS: 'explorer://progress',
-  cancelJob: () => Promise.resolve(),
 }))
 const changed: string[] = []
 const { workspace } = await import('../../workspace/src/api')

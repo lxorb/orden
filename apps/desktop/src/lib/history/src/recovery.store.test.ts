@@ -14,8 +14,6 @@ vi.mock('../../platform/src/api', () => ({
     sent.calls.push({ command: 'snapshot_note', args: { path, content } })
     return Promise.resolve(!sent.full)
   },
-  isDesktop: true,
-  isNative: true,
 }))
 const open = vi.hoisted(() => ({
   notes: [] as { key: string; path: string; text: string; revision: number }[],
@@ -42,7 +40,6 @@ vi.mock('../../accounts/src/client', () => ({
         server.settings[token] = { ...server.settings[token], ...patch }
         return { settings: server.settings[token] }
       }),
-    signOut: async () => undefined,
   },
 }))
 const { recovery } = await import('./recovery.svelte')

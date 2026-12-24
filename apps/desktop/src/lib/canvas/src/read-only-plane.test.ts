@@ -18,14 +18,10 @@ vi.mock('../../ui-kit/src/prompt.svelte', () => ({
   },
 }))
 vi.mock('../../workspace/src/api', () => ({
-  accountAddress: () => null,
   storeImage: () => {
     asked.stored += 1
     return Promise.resolve('/space/assets/picture.png')
   },
-}))
-vi.mock('../../pdf/src/api', () => ({
-  pdfjs: () => Promise.reject(new Error('no PDF here')),
 }))
 const { run, place, putWords } = await import('./actions')
 const { CanvasStore } = await import('./store.svelte')

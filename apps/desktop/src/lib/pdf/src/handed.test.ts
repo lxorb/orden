@@ -71,7 +71,6 @@ vi.mock('../../platform/src/tauri', () => ({
     return Promise.resolve(world.waiting.length ? { id: world.waiting.length, what: world.waiting.shift() } : null)
   },
 }))
-vi.mock('../../platform/src/log', () => ({ log: () => undefined }))
 vi.mock('@tauri-apps/api/window', () => ({
   getCurrentWindow: () => ({
     listen: (event: string, handler: () => void) => {

@@ -17,12 +17,6 @@ vi.mock('../../workspace/src/api', () => {
   return {
     workspace: {
       spaces,
-      shownSpaces: spaces,
-      sharedRoot: () => false,
-      archivedSpaces: new Set<string>(),
-      activeSpaceId: 'mine',
-      tabs: [],
-      fileOps: { follow: () => undefined },
     },
   }
 })

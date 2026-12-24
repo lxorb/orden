@@ -5,9 +5,6 @@ const OTHER = `c_${'2'.repeat(32)}`
 const POINTER = '/space/Plans.chat'
 const account = vi.hoisted(() => ({ chats: [] as string[], unheard: 0, ended: false }))
 const disk = vi.hoisted(() => ({ pointers: new Map<string, string>(), fails: 0 }))
-vi.mock('../../platform/src/tauri', () => ({
-  invoke: () => Promise.resolve(),
-}))
 vi.mock('./http', () => ({
   listChats: async () => {
     if (account.unheard > 0) {

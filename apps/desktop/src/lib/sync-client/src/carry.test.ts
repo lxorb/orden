@@ -7,15 +7,7 @@ const signIn = { stands: () => session.stood }
 vi.mock('../../accounts/src/api', () => ({ account: { ...session, signIn } }))
 vi.mock('../../collab/src/api', () => ({
   rooms,
-  demoted: () => Promise.resolve(),
-  deviceAccent: () => 'blue',
-  deviceName: () => 'Phone',
-  personFace: () => ({}),
-  personName: () => undefined,
-  TOO_LARGE_FOR_A_ROOM: 'too large',
 }))
-vi.mock('../../ui-kit/src/api', () => ({ busy: { failed: () => undefined } }))
-vi.mock('../../theme/src/api', () => ({ theme: { current: 'light' } }))
 vi.mock('../../collab-rooms/src/api', () => {
   class Room {
     readonly awareness = {}
@@ -33,7 +25,7 @@ vi.mock('../../collab-rooms/src/api', () => {
       return undefined
     }
   }
-  return { CarriedRoom: Room, CarriedPlaneRoom: Room }
+  return { CarriedRoom: Room }
 })
 const { carry, uncarry } = await import('./carry')
 

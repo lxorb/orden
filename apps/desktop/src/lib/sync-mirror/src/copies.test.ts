@@ -28,7 +28,6 @@ vi.mock('../../accounts/src/api', async (original) => {
     api: {
       changes: async () => ({ notes: [await said()], cursor: theirs.version, more: false }),
       readNote: async () => ({ note: await said(), content: theirs.words }),
-      saidAs: () => Promise.reject(new Error('no such version')),
       createNote: async (_token: string, _spaceId: string, path: string, content: string) => ({
         note: { ...(await said()), id: path, path, version: 1, hash: await sha256(content) },
       }),

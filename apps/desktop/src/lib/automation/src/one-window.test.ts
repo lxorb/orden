@@ -50,11 +50,7 @@ vi.mock('../../platform/src/tauri', () => ({
       return Promise.resolve(world.links.length ? { id: 1, what: world.links.shift() } : null)
     return Promise.resolve(command === 'automation_claim' ? world.claims : [])
   },
-  openExternal: () => Promise.resolve(),
 }))
-vi.mock('../../ui-kit/src/busy.svelte', () => ({ busy: { failed: () => undefined } }))
-vi.mock('../../platform/src/log', () => ({ log: () => undefined }))
-vi.mock('./caller', () => ({ callerOf: () => undefined }))
 vi.mock('./verbs', () => ({
   dispatch: (
     verb: string,
@@ -69,9 +65,6 @@ vi.mock('./verbs', () => ({
     if (world.hangs) return new Promise(() => undefined)
     return Promise.resolve({ ok: true, value: {} })
   },
-  isVerb: () => true,
-  linkHearsFrom: () => false,
-  verbForAction: (action: string) => action,
 }))
 async function openWindow(label: string) {
   world.here = label

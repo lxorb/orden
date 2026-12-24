@@ -9,7 +9,6 @@ interface Asked {
 }
 const asked: Asked[] = []
 vi.mock('../../src/lib/pass-sync/src/import-file', () => ({
-  isSealed: () => false,
   importedFrom: (_source: string, name: string) =>
     new Promise((resolve, reject) => {
       asked.push({
@@ -18,9 +17,6 @@ vi.mock('../../src/lib/pass-sync/src/import-file', () => ({
         fail: reject,
       })
     }),
-}))
-vi.mock('../../src/lib/pass-sync/src/store.svelte', () => ({
-  pass: { vaults: [], importItems: async () => ({ added: 0 }) },
 }))
 const chooser: ((files: File[]) => void)[] = []
 vi.mock('../../src/lib/ui-controls/src/choose-files', () => ({

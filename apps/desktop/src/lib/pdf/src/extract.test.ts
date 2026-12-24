@@ -67,11 +67,7 @@ vi.mock('../../platform/src/tauri', () => ({
 }))
 const told = vi.hoisted(() => ({ listed: [] as unknown[][] }))
 vi.mock('./papers', () => ({
-  paperOpened: () => undefined,
-  paperRead: () => undefined,
-  papersFor: () => Promise.resolve(),
   papersListed: (...args: unknown[]) => told.listed.push(args),
-  writePapers: () => Promise.resolve(),
 }))
 vi.mock('../../launch/src/api', () => ({ startup: { turn: () => Promise.resolve() } }))
 const { heldPapers, readPapers, walkedOf } = await import('./extract')

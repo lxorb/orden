@@ -21,7 +21,6 @@ vi.mock('@orden/bases', () => ({
     if (text === 'round') base.extra = base
     return base
   },
-  readAutomations: () => [],
 }))
 vi.mock('./automate', () => ({
   planned: (bases: (typeof ran)[number], removed: unknown[]) => {
@@ -50,22 +49,14 @@ vi.mock('../../workspace/src/api', () => ({
     spaces: [{ id: 'shared', name: 'Shared', root: '/s/Shared' }],
     move: async (from: string, to: string) => void moved.push(`${from} -> ${to}`),
     activeSpace: { id: 'shared', name: 'Shared', root: '/s/Shared' },
-    documentAt: () => null,
     freeName: (dir: string, wanted: string) => (listed.has(`${dir}/${wanted}`) ? `${wanted} 2` : wanted),
     freeNameOnDisk: (dir: string, wanted: string) =>
       Promise.resolve(written.has(`${dir}/${wanted}`) ? wanted.replace(/\.md$/, ' 2.md') : wanted),
-    fileCame: async () => undefined,
     noteText: async (path: string) => written.get(path) ?? '---\nrepeat: daily\n---\n',
-    loadTree: async () => undefined,
-    undone: { stack: [] },
   },
 }))
 vi.mock('../../rows/src/rows.svelte', () => ({
   rows: {
-    get shown() {
-      return this.of
-    },
-    ready: true,
     of: () => [
       {
         kind: 'note',
@@ -75,10 +66,6 @@ vi.mock('../../rows/src/rows.svelte', () => ({
       },
     ],
   },
-}))
-vi.mock('./templates', () => ({
-  templatesFolder: async () => 'Templates',
-  templateWords: async () => '# Daily\n',
 }))
 vi.mock('../../platform/src/api', () => ({
   invoke: async () => undefined,
@@ -93,7 +80,6 @@ vi.mock('../../file-writes/src/api', () => ({
 vi.mock('../../protect/src/api', () => ({
   protection: { locked: (path: string) => [...shut].some((one) => path.startsWith(one)) },
 }))
-vi.mock('../reminders/platform', () => ({ show: () => undefined }))
 const { basesAre, heard, heardChange, repeatTemplates } = await import('./running')
 const { inFlight: moving } = await import('../../file-ops/src/api')
 const TEMPLATE = '/s/Shared/Templates/Daily.md'

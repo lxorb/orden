@@ -11,8 +11,7 @@ vi.mock('./changes', () => ({
   },
 }))
 vi.mock('../../workspace/src/api', () => ({
-  workspace: { spaces: [{ root: '/home/me/Orden/Work' }], undone: { record: vi.fn() } },
-  SHARED_TO_READ: 'This folder is shared with you to read',
+  workspace: { spaces: [{ root: '/home/me/Orden/Work' }] },
 }))
 const { dragged, explorerDragged, isExplorerDrag, isTreeDrag, landing } = await import('../../ui-kit/src/api')
 const { dropHow, dropInto, over, startDrag } = await import('./drag')

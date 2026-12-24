@@ -20,23 +20,12 @@ vi.mock('../../workspace/src/api', () => ({
     get active() {
       return world.active
     },
-    rootHolding: () => null,
-    protection: { locked: () => false },
   },
-}))
-vi.mock('../../modes/src/api', () => ({
-  choices: { page: undefined, exportAppearance: 'light' },
 }))
 vi.mock('../../link-index/src/api', () => ({
   links: {
-    embedSource: () => null,
     embedNote: (name: string) => Promise.resolve({ path: `/s/Work/${name}.md`, content: name }),
-    relativeTarget: () => null,
-    spaceRead: () => Promise.resolve(),
   },
-  picturesOf: () => () => null,
-  pictureBeside: () => (path: string) => path,
-  picturesWrittenOut: (source: string) => source,
   picturePath: (src: string) =>
     ({ 'R&D.png': '/space/Notes/R&D.png', 'attachments/cat.png': '/space/attachments/cat.png' })[src] ?? null,
 }))
@@ -55,7 +44,6 @@ vi.mock('../../platform/src/tauri', () => ({
     const root = (one: string) => /^\/s\/[^/]+(?=\/)/.exec(one)?.[0] ?? null
     return Promise.resolve({ root: root(path), written: root(args?.path ?? ''), path })
   },
-  assetPath: () => null,
 }))
 const { openTarget, renderOptions } = await import('./context')
 const open = (path: string | null) => ({ doc: '# Plan', name: 'Plan.md', path, note: { path, shared: null } })

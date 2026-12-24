@@ -5,25 +5,11 @@ const carried = vi.hoisted(() => [] as unknown[])
 const sent = vi.hoisted(() => [] as string[])
 const refusal = vi.hoisted(() => ({ now: {} }))
 const back = vi.hoisted(() => [] as unknown[])
-vi.mock('../../panes/src/api', () => ({
-  views: { of: () => null },
-}))
 vi.mock('../../ai-providers/src/api', () => ({
   ai: { providerFor: () => ({ id: 'one' }) },
 }))
-vi.mock('./store/around', () => ({
-  noteInFront: () => null,
-  selectionHere: () => ({ text: '', picked: null }),
-  SELECTION_CHIP: {},
-}))
 vi.mock('./store/chat.svelte', () => ({
   chat: {
-    running: [],
-    pending: {},
-    watched: {},
-    watch: () => undefined,
-    unwatch: () => undefined,
-    saw: () => Promise.resolve(),
     backInField: (words: unknown) => void back.push(words),
     sendIn: (_thread: unknown, question: string) => {
       sent.push(question)

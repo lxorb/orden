@@ -17,7 +17,6 @@ vi.mock('@tauri-apps/api/event', () => ({
   listen: () => Promise.resolve(() => undefined),
 }))
 vi.mock('./send', () => ({
-  nativeSending: () => ({}),
   sendWaiting: () => {
     world.sent++
     return Promise.resolve('done')

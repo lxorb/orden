@@ -10,7 +10,6 @@ vi.mock('../../workspace/src/api', () => ({
     get tabs() {
       return tabs
     },
-    spaces: [{ root: '/home/me/Orden/Work' }],
     undone: { record: (one: unknown) => recorded.push(one) },
   },
 }))
@@ -75,7 +74,6 @@ vi.mock('./changes', () => ({
     fences.push(options.fenced === true)
     return Promise.resolve(carries ? [] : paths)
   },
-  renamePath: () => Promise.resolve(),
 }))
 const reached: string[] = []
 vi.mock('./commands', () => ({
@@ -97,7 +95,6 @@ vi.mock('./open', () => ({
 }))
 const asked: { command: string; args: Record<string, unknown> }[] = []
 vi.mock('../../platform/src/api', () => ({
-  platform: () => 'linux',
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     if (command === 'agents_paths') {
       const paths = args.paths as string[]

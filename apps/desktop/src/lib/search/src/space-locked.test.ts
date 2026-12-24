@@ -10,7 +10,6 @@ const asked = vi.hoisted(() => ({
 let told: ((event: { payload: { id: number; hits: Hit[] } }) => void) | null = null
 vi.mock('../../platform/src/api', () => ({
   isNative: true,
-  internal: { routed: false },
   invoke: (command: string, args: { asked: { id: number }; excluded: string[]; query: object }) => {
     if (command !== 'search_space') return Promise.resolve(null)
     asked.excluded = args.excluded
@@ -24,9 +23,6 @@ vi.mock('../../windows/src/api', () => ({
     told = then
     return Promise.resolve(() => (told = null))
   },
-}))
-vi.mock('../../pdf/src/api', () => ({
-  papers: () => Promise.resolve({ papersFor: () => Promise.resolve(), searchPapers: () => [] }),
 }))
 const { workspace } = await import('../../workspace/src/api')
 const { unlocks } = await import('../../protect/src/api')

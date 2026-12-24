@@ -1,7 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import { serveSyncStore } from '../../../../test/sync-store'
 
-vi.mock('../../workspace/src/api', () => ({ workspace: { spaces: [] } }))
 const store = vi.hoisted(() => ({ remoteIdFor: () => null }))
 vi.mock('../../sync-store/src/api', () => ({ sync: store }))
 serveSyncStore(store)

@@ -4,7 +4,6 @@ import { expect, test, vi } from 'vitest'
 import { draw, model } from '../test/stage.svelte'
 
 const drawing = vi.hoisted(() => ({ count: 0 }))
-vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await import('../test/stage.svelte')).panel }))
 vi.mock('./drawn', async (importOriginal) => {
   const real = await importOriginal<typeof import('./drawn')>()
   return {

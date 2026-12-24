@@ -7,7 +7,6 @@ const world = vi.hoisted(() => ({ asked: 0, down: true }))
 const me = { stands: () => true }
 vi.mock('../../accounts/src/api', () => ({
   account: { user: { id: 'u1' }, me },
-  turnedDown: () => false,
   request: () => {
     world.asked++
     return world.down ? Promise.reject(new Error('503')) : Promise.resolve({ id: 't1' })

@@ -22,9 +22,6 @@ vi.mock('../../crate/src/native', () => ({
     onmessage: ((value: unknown) => void) | null = null
   },
 }))
-vi.mock('../../ui-kit/src/message', () => ({
-  message: (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback),
-}))
 vi.stubGlobal('localStorage', memoryStorage(world.stored))
 const { local, KEEPS_UP } = await import('./local.svelte')
 const MACHINE = {

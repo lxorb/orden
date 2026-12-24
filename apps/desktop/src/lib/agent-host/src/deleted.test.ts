@@ -8,7 +8,6 @@ const items: TrashItem[] = []
 vi.mock('../../trash/src/api', () => ({
   trash: {
     items,
-    error: null,
     load: async () => undefined,
     restorable: () => true,
     restore: async (item: TrashItem) => void restored.push(item.id),
@@ -19,7 +18,6 @@ vi.mock('../../workspace/src/api', () => ({
 }))
 vi.mock('../../agent-verbs/src/api', () => ({
   reachable: () => [{ root: '/s/Work', name: 'Work' }],
-  permitted: async () => undefined,
 }))
 serveSyncStore({ remoteIdFor: (root) => (root === '/s/Work' ? 'w1' : null) })
 const { recentlyDeleted } = await import('./deleted')

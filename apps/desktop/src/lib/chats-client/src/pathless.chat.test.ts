@@ -20,9 +20,6 @@ vi.mock('./http', () => ({
       ],
     }
   },
-  eventsOf: () => Promise.resolve(null),
-  stateOf: () => Promise.resolve(null),
-  membersOf: () => Promise.resolve([]),
 }))
 const { chats } = await import('./store.svelte')
 const { chatsOn } = await import('../../gates/src/api')

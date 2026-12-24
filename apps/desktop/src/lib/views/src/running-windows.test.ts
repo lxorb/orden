@@ -3,7 +3,6 @@ import { afterAll, describe, expect, test, vi } from 'vitest'
 const { ran } = vi.hoisted(() => ({ ran: [] as string[] }))
 vi.mock('@orden/bases', () => ({
   readBase: () => ({ orden: { id: 'tasks' } }),
-  readAutomations: () => [],
 }))
 vi.mock('./automate', () => ({
   planned: () => {
@@ -11,20 +10,14 @@ vi.mock('./automate', () => ({
     return { writes: [], moves: [], notices: [] }
   },
 }))
-vi.mock('./act', () => ({
-  writeEach: async () => false,
-}))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
     spaces: [{ id: 'shared', name: 'Shared', root: '/s/Shared' }],
-    activeSpace: { id: 'shared', name: 'Shared', root: '/s/Shared' },
   },
 }))
-vi.mock('../../rows/src/rows.svelte', () => ({ rows: { ready: true, of: () => [] } }))
 vi.mock('../../platform/src/api', () => ({
   readText: async () => '',
 }))
-vi.mock('../reminders/platform', () => ({ show: () => undefined }))
 function sharedLocks(): LockManager {
   const holders = new Set<string>()
   const waiting = new Map<string, (() => void)[]>()

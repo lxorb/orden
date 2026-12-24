@@ -11,16 +11,7 @@ vi.mock('../../launch/src/api', () => ({
 }))
 vi.mock('../../sync-client/src/api', () => ({
   runner: {
-    status: 'idle',
-    lastError: null,
-    lastSyncedAt: null,
-    passing: false,
     start: () => Promise.resolve(),
-    stop: () => Promise.resolve(),
-    passNow: () => Promise.resolve(true),
-    remoteIdFor: () => 'uni',
-    roleKept: () => 'owner',
-    tracked: () => null,
     fileOf: (id: string) => FILES[id] ?? null,
   },
 }))

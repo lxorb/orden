@@ -50,7 +50,6 @@ vi.mock('./render', () => ({
     span: { least: [0, 0, 0], most: [1, 1, 1] },
     mean: '#000000',
   }),
-  toneKey: () => 'tone',
 }))
 vi.mock('./kept', () => ({
   keepSource: async (picture: Blob, name: string) => {

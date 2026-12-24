@@ -41,8 +41,6 @@ vi.mock('../../link-index/src/api', () => ({
     iconOf: (path: string) => index.icons[relative(path)] ?? null,
     tintOf: (path: string) => index.tints[relative(path)] ?? null,
     saysNothing: (path: string) => index.bare.has(relative(path)),
-    faviconOf: () => null,
-    shortcutOf: () => null,
   },
 }))
 const live: Record<string, string> = {}
@@ -75,7 +73,6 @@ vi.mock('../../workspace/src/api', () => ({
     get activeSpace() {
       return { root: index.root }
     },
-    folderIcons: { iconOf: () => null, tintOf: () => null },
     itemMeta: { of: (path: string) => KEPT[path] ?? null },
     tabs,
     entryAt: (path: string) =>

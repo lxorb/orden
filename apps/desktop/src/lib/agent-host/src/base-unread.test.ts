@@ -19,14 +19,10 @@ vi.mock('../../platform/src/api', () => ({
 }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
-    tabs: [],
     spaces: [{ id: 'w', name: 'Work', root: '/s/Work' }],
     activeSpace: { id: 'w', name: 'Work', root: '/s/Work' },
-    spaceOf: () => 'w',
-    fileOps: { follow: () => () => undefined },
   },
 }))
-vi.mock('../../protect/src/api', () => ({ protection: { agentsMay: () => true } }))
 const { editBase } = await import('./tasks')
 afterEach(() => {
   disk.unread = false

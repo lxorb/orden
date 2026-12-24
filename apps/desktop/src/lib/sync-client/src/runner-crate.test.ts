@@ -3,11 +3,6 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { crate, crateStore } from './memory-crate'
 import { locksOf } from '../test/window-pair'
 vi.mock('./store', (original) => crateStore(original as never))
-vi.mock('./app-world', async () => {
-  const { MemoryDisk } = await import('./memory-disk')
-  const { testWorld } = await import('../test/test-world')
-  return { appWorld: () => testWorld(new MemoryDisk()) }
-})
 crate.opening = () => new Promise((opened) => setTimeout(opened, 5))
 const settle = (ms = 50) => new Promise((done) => setTimeout(done, ms))
 async function aWindow() {

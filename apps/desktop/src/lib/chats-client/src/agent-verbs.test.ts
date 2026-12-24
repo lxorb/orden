@@ -21,7 +21,7 @@ const GRANT = {
   mode: 'confirm',
 }
 vi.mock('../../workspace/src/api', () => ({
-  workspace: { spaces: [team, secret, third], activeSpace: team, activeSpaceId: 'team' },
+  workspace: { spaces: [team, secret, third], activeSpace: team },
 }))
 const asked: Record<string, unknown>[] = []
 let answer: Record<string, unknown> = { status: 'ok', result: {} }

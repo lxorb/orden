@@ -4,7 +4,7 @@ import { settleUp } from '../../parting/src/api'
 
 const sent = vi.hoisted(() => ({ icons: 0, archive: 0, graph: 0 }))
 vi.mock('../../accounts/src/api', () => ({
-  account: { signIn: {}, spaces: [], loadSpaces: () => Promise.resolve() },
+  account: { signIn: {} },
   api: {
     saveFolderIcons: (_by: unknown, _id: string, icons: unknown, tints: unknown) => {
       sent.icons++

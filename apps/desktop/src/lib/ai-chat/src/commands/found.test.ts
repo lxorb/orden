@@ -22,7 +22,6 @@ vi.mock('../../../workspace/src/api', () => ({
       { id: 'own', root: '/own' },
       { id: 'team', root: '/team' },
     ],
-    leftOutOf: () => [],
     noteText: (path: string) => Promise.resolve(TEXTS[path] ?? ''),
   },
 }))

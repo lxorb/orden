@@ -1,11 +1,9 @@
 // @vitest-environment jsdom
 import { expect, test, vi } from 'vitest'
 
-vi.mock('../../modes/src/api', () => ({ choices: { exportAppearance: 'light' } }))
 vi.mock('../../pdf/src/api', () => ({
   paperPicture: (at: { file: string }) =>
     Promise.resolve(at.file === 'Reading.pdf' ? 'data:image/png;base64,UEFHRQ==' : null),
-  holdPaper: () => () => undefined,
 }))
 const { planeSvg } = await import('./drawing')
 const PLANE = JSON.stringify({

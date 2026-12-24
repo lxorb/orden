@@ -4,7 +4,7 @@ import { serveSyncStore } from '../../../../test/sync-store'
 
 const sent = vi.hoisted(() => [] as string[])
 vi.mock('../../accounts/src/api', () => ({
-  account: { signIn: {}, spaces: [], loadSpaces: () => Promise.resolve() },
+  account: { signIn: {} },
   api: {
     saveSort: (_by: unknown, _id: string, sort: string) => {
       sent.push(sort)

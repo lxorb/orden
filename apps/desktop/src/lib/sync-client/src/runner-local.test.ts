@@ -6,7 +6,6 @@ const folder = vi.hoisted((): { listed: [] | null } => ({ listed: [] }))
 vi.mock('./store', (original) => crateStore(original as never))
 vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
-  isNative: true,
 }))
 vi.mock('./watching', () => ({
   watchFolders: () => ({ stop: () => undefined, follow: () => undefined, caughtUp: () => undefined }),

@@ -3,7 +3,6 @@ import { memoryStorage } from '../../../../test/storage'
 
 const store = new Map<string, string>()
 vi.stubGlobal('localStorage', memoryStorage(store))
-vi.mock('./runner.svelte', () => ({}))
 const written: string[] = []
 vi.mock('../../file-writes/src/api', () => ({
   writeIfAbsent: async (path: string) => written.push(path) > 0,

@@ -6,7 +6,6 @@ const readOnly = new SpaceRoles()
 const files = new Map<string, string>()
 const written: string[] = []
 vi.mock('../../file-writes/src/api', () => changesIn(files, written))
-vi.mock('../../workspace/src/api', () => ({ workspace: {} }))
 const lockedPaths = new Set<string>()
 vi.mock('../../page-lock/src/api', () => ({
   pageLock: { state: (path: string) => (lockedPaths.has(path) ? 'locked' : null) },

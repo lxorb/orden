@@ -1,10 +1,9 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
+import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import type { CanvasNode } from '@orden/markdown/canvas'
 
-vi.mock('../../modes/src/api', () => ({ choices: { exportAppearance: 'light' } }))
 const { readCanvas } = await import('@orden/markdown/canvas')
 const { inkOnPaper, isPaper, onPaper, paperInk, paperPalette, strokeOnPaper } = await import('./ground')
 const { canvasSvg } = await import('./picture')

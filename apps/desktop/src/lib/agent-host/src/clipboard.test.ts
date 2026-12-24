@@ -3,9 +3,6 @@ import { READER } from '../../automation/src/api'
 import { copySecret } from '../../pass-sync/src/api'
 import { clipboard } from './clipboard'
 
-vi.mock('../../agent-verbs/src/api', () => ({
-  permitted: () => Promise.resolve(),
-}))
 function holding(held: string) {
   vi.stubGlobal('navigator', { clipboard: { readText: () => Promise.resolve(held) } })
 }

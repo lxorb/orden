@@ -99,7 +99,6 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
         }
         return Promise.resolve()
       },
-      signOut: () => Promise.resolve(),
       verifyCode: (email: string) => Promise.resolve({ token: 'session', user: { id: 'u1', email, name: null } }),
       me: () => Promise.resolve({ guest: { id: 'g1', name: 'Windows wren' } }),
       listSpaces: () => Promise.resolve({ spaces: [], deleted: [] }),
@@ -124,9 +123,6 @@ const shown = vi.hoisted(() => ({
   },
 }))
 vi.mock('../../workspace/src/api', () => ({ workspace: shown }))
-vi.mock('../../ui-kit/src/message', () => ({
-  message: (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback),
-}))
 vi.mock('../../collab/src/api', () => ({ deviceName: () => 'Windows' }))
 vi.mock('../../platform/src/api', async (original) =>
   (await import('../../../../test/away')).awayFrom(await original<typeof import('../../platform/src/api')>()),

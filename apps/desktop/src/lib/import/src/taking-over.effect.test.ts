@@ -7,8 +7,6 @@ const seen = vi.hoisted(() => ({
   reloaded: 0,
 }))
 vi.mock('../../handoff/src/api', () => ({
-  WEB: 'https://app.orden.so',
-  LEGACY_WEBS: ['https://orden.so', 'https://nibeditor.com'],
   unpack: (handoff: unknown) => {
     seen.unpacked.push(handoff)
     return Promise.resolve()

@@ -15,7 +15,6 @@ vi.mock('../../platform/src/tauri', () =>
     }),
   }),
 )
-vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined } }))
 const { workspace } = await import('../../workspace/src/api')
 const { firstSpace } = await import('./first-space.svelte')
 const { WELCOME, WELCOME_NAME, WELCOME_SPACE, isUntouchedWelcome } = await import('@orden/contracts')

@@ -1,7 +1,6 @@
 import { expect, test, vi } from 'vitest'
 
 vi.mock('../../platform/src/api', () => ({
-  invoke: () => Promise.resolve([]),
   mustRead: () => Promise.resolve([]),
 }))
 vi.mock('../../sync-store/src/api', () => ({ sync: { tracked: () => ({ id: 'n1' }) } }))
@@ -13,7 +12,6 @@ vi.mock('../../accounts/src/api', () => ({
     noteVersions: () => Promise.resolve({ versions: [{ at: 5_000, size: 3, by: 'Mac' }] }),
   },
 }))
-vi.mock('./recovery.svelte', () => ({ recovery: {} }))
 const { before, fromEvents, fromVersions, listedOf, standing, updatesOf } = await import('./updates')
 const { importantOf } = await import('./api')
 const ana = { id: 'u1', name: 'Ana Silva', avatar: { s: 'a'.repeat(64) } }

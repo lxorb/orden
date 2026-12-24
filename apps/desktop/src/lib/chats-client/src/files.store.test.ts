@@ -1,9 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
 const server = vi.hoisted(() => ({ answers: [] as (Blob | null)[], asked: 0 }))
-vi.mock('../../platform/src/tauri', () => ({
-  invoke: () => Promise.resolve(),
-}))
 vi.mock('./http', () => ({
   fileOf: () => {
     server.asked++

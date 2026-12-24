@@ -22,15 +22,8 @@ vi.mock('../../workspace/src/api', () => ({
     openBlank: (name: string, doc: string, home: string | null) => {
       opened.push([name, doc, home])
     },
-    loadTree: () => Promise.resolve(),
     get activeSpace() {
       return held.active
-    },
-    tree: {
-      name: 'Theirs',
-      path: '/theirs',
-      is_dir: true,
-      children: [{ name: 'Plans', path: '/theirs/Plans', is_dir: true, children: [] }],
     },
   },
   storeBeside: (_: ArrayBuffer, notePath: string, name: string) => {

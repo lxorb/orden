@@ -1,7 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
 
-vi.mock('../../collab/src/api', () => ({ rooms: { present: {}, seen: {}, following: null } }))
 const { workspace } = await import('../../workspace/src/api')
 const Tabs = (await import('./Tabs.svelte')).default
 let shown: ReturnType<typeof mount> | undefined

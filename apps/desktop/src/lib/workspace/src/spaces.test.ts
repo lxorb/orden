@@ -34,14 +34,11 @@ vi.mock('../../platform/src/tauri', () => ({
 }))
 vi.mock('../../accounts/src/account.svelte', () => ({
   account: {
-    signedIn: false,
     get user() {
       return who.user
     },
   },
 }))
-vi.mock('../../sharing/src/api', () => ({ roleAsked: () => Promise.resolve('owner') }))
-vi.mock('../../sync-store/src/api', () => ({ sync: { ending: () => () => Promise.resolve() } }))
 vi.mock('../../left-spaces/src/api', () => ({
   leftByAnother: (root: string) => {
     const now = filtering

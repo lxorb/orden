@@ -15,12 +15,7 @@ const workspace = vi.hoisted(() => ({
     return Promise.resolve()
   },
 }))
-vi.mock('../../workspace/src/api', async () => {
-  const { carvable, mergeable } = await vi.importActual<typeof import('../../workspace/src/note-text')>(
-    '../../workspace/src/note-text',
-  )
-  return { workspace, carvable, mergeable }
-})
+vi.mock('../../workspace/src/api', () => ({ workspace }))
 const asked = vi.hoisted(() => ({ offered: [] as string[], answer: null as string | null }))
 vi.mock('../../ui-kit/src/api', () => ({
   prompt: {

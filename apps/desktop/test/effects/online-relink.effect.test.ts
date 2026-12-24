@@ -1,21 +1,8 @@
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import type { Said } from '../../src/lib/terminal/src/source'
-import { withLook } from '../look'
 import { typing } from './terminal'
 
-vi.mock('../../src/lib/platform/src/tauri', () => ({
-  isDesktop: true,
-  isNative: true,
-  platform: () => 'linux',
-  invoke: withLook(() => Promise.resolve(null)),
-}))
-vi.mock('../../src/lib/crate/src/native', () => ({
-  Channel: class {
-    onmessage: ((message: unknown) => void) | null = null
-  },
-  invoke: () => Promise.resolve(null),
-}))
 let said: ((what: Said) => void) | null = null
 const sent: string[] = []
 const asked: string[] = []

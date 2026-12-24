@@ -5,7 +5,6 @@ const world = vi.hoisted(() => ({
   refuse: false,
 }))
 vi.mock('../../platform/src/api', () => ({
-  printsOut: () => false,
   invoke: (command: string, args?: Record<string, unknown>) => {
     world.asked.push({ command, args })
     return world.refuse ? Promise.reject(new Error('no')) : Promise.resolve(undefined)

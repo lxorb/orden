@@ -12,11 +12,7 @@ const guess = (path: string, score: number): FuzzyHit => ({
   score,
 })
 const hit = (path: string): Hit => ({ path, name: path, line: 1, text: 'tulip', ranges: [] })
-vi.mock('../../pdf/src/api', () => ({
-  papers: () => Promise.resolve({ papersFor: () => Promise.resolve(), searchPapers: () => [] }),
-}))
 vi.mock('../../web-backend/src/api', () => ({
-  searchInternal: () => Promise.resolve(false),
   searchInWorker: (_root: string, _query: unknown, _terms: string[], limit: number, told: Told) => {
     told({
       hits: [hit('/space/Here.md')],

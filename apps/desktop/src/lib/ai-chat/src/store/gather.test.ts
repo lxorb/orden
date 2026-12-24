@@ -33,14 +33,8 @@ vi.mock('../../../workspace/src/api', () => ({
     spaces: [WORK, HOME],
     activeSpace: HOME,
     activeSpaceId: HOME.id,
-    notes: [{ path: '/notes/Home/Plan.md', name: 'Plan.md' }],
-    panelTab: { kind: 'note', path: '/notes/Home/Plan.md' },
-    leftOutOf: () => [],
     noteText: (path: string) => Promise.resolve(disk.get(path) ?? null),
   },
-}))
-vi.mock('../../../scratchpad/src/api', () => ({
-  pad: () => Promise.resolve({ where: () => Promise.resolve('') }),
 }))
 vi.mock('../chat/threads', () => ({
   threadCopy: (space: string, id: string) =>

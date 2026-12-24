@@ -206,10 +206,6 @@ vi.mock('../../ui-kit/src/prompt.svelte', () => ({
     },
   },
 }))
-vi.mock('../../save-place/src/api', () => ({
-  askPlace: () => undefined,
-  saveFront: () => undefined,
-}))
 const { nameFault } = await import('./naming')
 const { workspace } = await import('../../workspace/src/api')
 await (await (await import('../../workspace/src/api')).acrossStarting()).startAcross()

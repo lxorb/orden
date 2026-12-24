@@ -1,9 +1,6 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
-vi.mock('../../src/lib/platform/src/tauri', () => ({
-  invoke: () => Promise.resolve(undefined),
-}))
 Element.prototype.scrollIntoView = () => undefined
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { shortcuts } = await import('../../src/lib/shortcuts/src/api')

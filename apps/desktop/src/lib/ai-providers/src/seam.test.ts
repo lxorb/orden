@@ -45,13 +45,10 @@ async function fakeFetch(args: Record<string, unknown>): Promise<unknown> {
   }, 0)
   return { status: answer.status, headers: [...answer.headers] }
 }
-vi.mock('../../crate/src/native', () => ({ Channel: FakeChannel, invoke: fakeInvoke }))
+vi.mock('../../crate/src/native', () => ({ Channel: FakeChannel }))
 vi.mock('../../platform/src/tauri', () => ({
   invoke: fakeInvoke,
   isDesktop: true,
-}))
-vi.mock('./keys', () => ({
-  readKey: () => Promise.resolve('sk-key'),
 }))
 const fetched: { url: string; init: RequestInit }[] = []
 let reply: () => Response = () => new Response('')

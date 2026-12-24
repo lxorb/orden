@@ -15,13 +15,11 @@ vi.mock('../../link-index/src/api', async () => {
   const { findLinks } = await import('@orden/markdown/links')
   return {
     links: {
-      scanned: () => Promise.resolve(),
       rootOf: () => '/s/Uni',
       held: () =>
         [...state.notes].map(([path, text]) => ({ path: path.slice('/s/Uni/'.length), links: findLinks(text, true) })),
       reachedOf: (_from: string, link: { target: string }) =>
         [...state.inSpace].find((one) => one.endsWith(`/${link.target.split('/').pop() ?? ''}`)) ?? null,
-      fileFor: () => null,
       hearSaves: (hear: (path: string, content: string, arrived: boolean) => void) => {
         state.heard.push(hear)
         return () => undefined

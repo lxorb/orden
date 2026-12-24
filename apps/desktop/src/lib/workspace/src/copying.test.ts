@@ -35,7 +35,6 @@ vi.mock('../../file-writes/src/api', () => ({
     }
     told.push(`copy ${from} -> ${to}`)
   },
-  writeBytes: async () => undefined,
 }))
 const { serveWorkspace } = await import('./services')
 serveWorkspace({

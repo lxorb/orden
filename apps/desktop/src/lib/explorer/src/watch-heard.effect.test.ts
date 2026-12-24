@@ -21,7 +21,6 @@ vi.mock('@tauri-apps/api/event', () => ({
   },
 }))
 vi.mock('./commands', () => ({
-  CHANGED: 'explorer://changed',
   listFolder: (path: string): Promise<Listing> => {
     ears.calls.push(`list ${path}`)
     const names = ears.disk.get(path) ?? []

@@ -15,11 +15,6 @@ vi.mock('./tauri', () => ({
     return Promise.resolve(command === 'look_note' ? sent.look : sent.answer)
   },
 }))
-vi.mock('./windows', () => ({
-  windows: { alone: true, say: () => undefined },
-  oneWriteAt: (_path: string, run: (turn: { write: (work: () => unknown) => unknown }) => Promise<unknown>) =>
-    run({ write: (work) => work() }),
-}))
 const { keepVersion, writeArrivedOver, writeNoteOver } = await import('./note-files')
 afterEach(() => {
   order.length = 0

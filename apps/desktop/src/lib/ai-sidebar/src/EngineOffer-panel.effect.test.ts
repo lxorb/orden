@@ -17,16 +17,12 @@ const world = vi.hoisted(() => {
   }
   return { engine, on: true }
 })
-vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await import('../test/stage.svelte')).panel }))
 vi.mock('../../opencode-client/src/api', () => ({
   engine: world.engine,
-  stoppedLine: (kind: string) => (kind === 'offline' ? 'No connection. Try again.' : kind),
 }))
 vi.mock('../../gates/src/api', () => ({
   opencodeOn: () => world.on,
 }))
-vi.mock('./Conversation.svelte', () => ({ default: () => undefined }))
-vi.mock('./Composer.svelte', () => ({ default: () => undefined }))
 const ChatPanel = (await import('./ChatPanel.svelte')).default
 beforeEach(() => {
   const status = { bytes: 79341311, usable: false }
