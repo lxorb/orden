@@ -151,7 +151,7 @@ describe.each(['in flight', 'answer lost'] as const)(
         await folder(here, 'Old')
         await move(here, 'Work', 'Old/Work')
       })
-      expect(await tree()).toEqual(sorted('Ideas.md', ...THEIRS, 'Old', ...mine('Old/Work')))
+      expect(await tree()).toEqual(sorted('Ideas.md', ...THEIRS, 'Old', ...mine('Old/Work 2')))
     })
     test('a folder in it deleted, takes only what that held', async () => {
       const { tree } = await joining(gap, async (here) => {
