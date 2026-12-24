@@ -214,3 +214,13 @@ test('a class a :global() rule names is written somewhere outside a stylesheet, 
   )
   expect(dead).toEqual([])
 })
+
+test('nothing in a note scrolls but on a screen, since what is scrolled away on paper is lost', () => {
+  const css = themes.filter(({ name }) => /\/(?:base|document|export)\.css$/.test(name)).map((one) => one.css)
+  const shown = css.join('\n').replace(/@media screen[^{]*\{(?:[^{}]*\{[^{}]*\})*\s*\}/g, '')
+  const written = [...shown.matchAll(/([^{};]*#write[^{}]*)\{([^{}]*)\}/g)]
+  expect(written.length).toBeGreaterThan(50)
+  expect(
+    written.filter(([, , body]) => /overflow(?:-x)?:\s*(?:auto|scroll)/.test(body ?? '')).map(([, one]) => one),
+  ).toEqual([])
+})
