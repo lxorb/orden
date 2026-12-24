@@ -258,25 +258,23 @@ export class Across {
   }
   private async takeIn(note: NoteDoc, path: string, disk: string, raw: string) {
     if (this.sentBefore(note, disk)) return
-    if (note.onDisk === null || !asText(note)) {
-      await this.desk.keepVersion(path, raw)
-      const merge = asText(note) ? null : (await import('@orden/markdown/canvas-merge')).mergeCanvasFiles
-      if (!samePath(note.path, path)) return
-      const mine = note.text
-      const words = mine === note.onDisk ? disk : (merge?.(note.onDisk ?? '', mine, disk) ?? mine)
-      if (words !== mine) this.into(note, mine, words)
-      note.onDisk = disk
-      return
-    }
-    const base = unixLines(note.onDisk)
-    const kept = bothRewrote(base, note.text, disk) && (await this.desk.keepVersion(path, raw).catch(() => false))
+    const base = note.onDisk
+    const cards = asText(note) ? null : (await import('@orden/markdown/canvas-merge')).mergeCanvasFiles
+    const kept =
+      base === null || cards
+        ? await this.desk.keepVersion(path, raw)
+        : bothRewrote(base, note.text, disk) && (await this.desk.keepVersion(path, raw).catch(() => false))
     if (!samePath(note.path, path)) return
     const mine = note.text
-    const words = mine === base ? disk : kept ? mine : mergedOn(base, mine, disk)
-    if (words !== mine) this.into(note, mine, words)
+    const both = () => {
+      if (cards) return cards(base ?? '', mine, disk) ?? mine
+      return base === null || kept ? mine : mergedOn(base, mine, disk)
+    }
+    this.into(note, mine, mine === base ? disk : both())
     note.onDisk = disk
   }
   private into(note: NoteDoc, mine: string, words: string) {
+    if (words === mine) return
     try {
       note.took(fold(mine, words))
     } catch (error) {
