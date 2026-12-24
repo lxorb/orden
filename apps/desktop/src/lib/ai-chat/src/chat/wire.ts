@@ -1,4 +1,4 @@
-import type { SignedIn, Effort, ModelInfo, Part, ToolOutput, Usage } from '../../../ai-providers/src/api'
+import type { SignedIn, Effort, ModelInfo, Part, Usage } from '../../../ai-providers/src/api'
 import type { Call, Step } from './transcript'
 
 export { record, text } from '../../../ai-providers/src/api'
@@ -17,7 +17,6 @@ export interface Ask {
   system: string
   tools: ToolDef[]
   steps: Step[]
-  added: unknown[]
   web: boolean
   perMessage: boolean
 }
@@ -29,26 +28,51 @@ export interface Answer {
   refusal?: string
 }
 export interface Heard {
-  changed: number[]
+  changed?: number[]
   model?: string
   usage?: Usage
   trouble?: unknown
 }
-export interface Reader {
-  readonly parts: Part[]
-  heard(event: unknown): Heard
-  finished(saidDone: boolean): boolean
-  answer(): Answer
-}
 export interface Wire {
   request(ask: Ask): { url: string; body: unknown; headers: Record<string, string> }
-  reader(window: number | null): Reader
-  results(results: { call: Call; output: ToolOutput }[]): unknown[]
+  reader(window: number | null): PartsReader
+  messages(steps: readonly Step[]): unknown[]
 }
+type Said<Role extends Step['role']> = Extract<Step, { role: Role }>
+interface Says<M> {
+  user(step: Said<'user'>): M[]
+  assistant(step: Said<'assistant'>): M[]
+  tool(results: Said<'tool'>['results']): M[]
+  compacted?(block: unknown): M[]
+  effort?(effort: Effort): M[]
+}
+export const saying =
+  <M>(says: Says<M>) =>
+  (steps: readonly Step[]): M[] =>
+    steps.flatMap((step) => {
+      switch (step.role) {
+        case 'user':
+          return says.user(step)
+        case 'assistant':
+          return says.assistant(step)
+        case 'tool':
+          return says.tool(step.results)
+        case 'native':
+          return step.messages as M[]
+        case 'compacted':
+          return says.compacted?.(step.block) ?? []
+        case 'effort':
+          return says.effort?.(step.effort) ?? []
+      }
+    })
+export const dataUrl = (one: { mime: string; data: string }): string => `data:${one.mime};base64,${one.data}`
 export abstract class PartsReader {
   readonly parts: Part[] = []
   protected thinking: { part: number; started: number } | null = null
   constructor(protected readonly window: number | null) {}
+  abstract heard(event: unknown): Heard
+  abstract finished(saidDone: boolean): boolean
+  abstract answer(): Answer
   protected add(part: Part): number {
     return this.parts.push(part) - 1
   }

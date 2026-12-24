@@ -158,6 +158,7 @@ export function createApiEngine(setup: Setup & { tools?: Tools }): Engine {
       if (used) turn.usage = used
       if (replays && addedNow.length) turn.replay = { api, model: model.id, messages: addedNow }
     }
+    const asked = (): Step[] => (addedNow.length ? [...steps, { role: 'native', messages: addedNow }] : steps)
     const askNow = (): Ask => ({
       provider,
       model,
@@ -166,8 +167,7 @@ export function createApiEngine(setup: Setup & { tools?: Tools }): Engine {
       fast: !!thread.fast,
       system,
       tools: listing.tools,
-      steps,
-      added: addedNow,
+      steps: asked(),
       web: !!message.web,
       perMessage,
     })
@@ -180,16 +180,7 @@ export function createApiEngine(setup: Setup & { tools?: Tools }): Engine {
       const compacted = await until(
         signal,
         compactionOf(
-          {
-            thread,
-            provider,
-            api,
-            wire,
-            model,
-            system,
-            tools: listing.tools,
-            steps: [...steps, ...(addedNow.length ? [{ role: 'native' as const, messages: addedNow }] : [])],
-          },
+          { thread, provider, api, wire, model, system, tools: listing.tools, steps: asked() },
           signal,
         ).catch(() => null),
       )
@@ -235,17 +226,19 @@ export function createApiEngine(setup: Setup & { tools?: Tools }): Engine {
         if (ending === 'tool') {
           const ran = await runCalls(thread, provider, calls, start, pen, signal)
           const now = tokensIn(wire.request(askNow()).body)
-          const outputs = fitOutputs(ran, roomFor(window(), limitOf(window(), thread.autocompact), now))
-          addedNow = [...addedNow, ...wire.results(outputs)]
+          const results = fitOutputs(ran, roomFor(window(), limitOf(window(), thread.autocompact), now))
+          addedNow = [...addedNow, ...wire.messages([{ role: 'tool', results }])]
         } else if (ending !== 'end') return { stop: ending, ...(refusal ? { text: refusal } : {}) }
         const steered = steering.get(thread.id)?.splice(0) ?? []
         if (steered.length) {
           signed(true)
-          steps = [...steps, { role: 'native', messages: addedNow }]
-          for (const text of steered) {
-            const said = pen.steered(text)
-            if (said.draft) steps = [...steps, userStep(said.draft)]
-          }
+          steps = [
+            ...asked(),
+            ...steered.flatMap((text) => {
+              const { draft } = pen.steered(text)
+              return draft ? [userStep(draft)] : []
+            }),
+          ]
           addedNow = []
           used = null
           pen.begin()
@@ -272,12 +265,12 @@ export function createApiEngine(setup: Setup & { tools?: Tools }): Engine {
     from: number,
     pen: Pen,
     signal: AbortSignal,
-  ): Promise<{ call: Call; output: ToolOutput }[]> {
+  ) {
     const { turn } = pen
     const refuse = (id: string | undefined) => {
       if (id) unawaited(answers.answer(id, false))
     }
-    const runCall = async (call: Call): Promise<{ call: Call; output: ToolOutput }> => {
+    const runCall = async (call: Call) => {
       const ask = async (args = call.args): Promise<ToolOutput> => {
         if (!isRecord(args)) return { text: 'These arguments are not a JSON object.', images: [], error: true }
         if (!allows(thread, call.name)) return keptOut(call.name)
@@ -301,7 +294,7 @@ export function createApiEngine(setup: Setup & { tools?: Tools }): Engine {
       const part = turn.parts[at]
       const state = output.approval || output.error ? 'error' : 'ok'
       if (part?.kind === 'tool') pen.put(turn, at, { ...part, args: call.args, state, result: output, at: Date.now() })
-      return { call, output }
+      return { id: call.id, name: call.name, output }
     }
     await until(
       signal,

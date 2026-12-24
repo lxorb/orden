@@ -6,7 +6,7 @@ import { until } from './stopping'
 import { type Step, stepsOf, textOf, toldTurn } from './transcript'
 import type { Api, Compaction, ModelInfo, Thread } from '../../../ai-providers/src/api'
 import { compactionSpent, estimateText, noUsage, responsesUsage, spend } from './usage'
-import { itemsOf } from './responses'
+import { responses } from './responses'
 import { type Ask, record, text, type ToolDef, type Wire } from './wire'
 import { fitSteps, tokensIn, windowOf } from './window'
 
@@ -46,7 +46,6 @@ function askOf(job: Compacting, steps: Step[]): Ask {
     system: job.system,
     tools: job.tools,
     steps,
-    added: [],
     web: false,
     perMessage: false,
   }
@@ -101,7 +100,7 @@ async function anthropicCompaction(job: Compacting, signal: AbortSignal): Promis
   return { kind: 'anthropic', provider: job.provider.id, model: job.model.id, summary: text(block.content), block }
 }
 async function responsesCompaction(job: Compacting, signal: AbortSignal): Promise<Made | null> {
-  const input = itemsOf(stepsFor(job, 'responses'))
+  const input = responses.messages(stepsFor(job, 'responses'))
   const response = await request(
     job.provider,
     compactUrl(job.provider),
