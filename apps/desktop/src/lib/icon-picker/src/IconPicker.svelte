@@ -19,23 +19,21 @@
     viewport,
     writtenIcon,
   } from '../../ui-kit/src/api'
-  import { Icon } from '../../glyphs/src/api'
+  import { Icon, iconLibrary } from '../../glyphs/src/api'
   import { TickBox, trap } from '../../ui-controls/src/api'
-  import { iconChoice } from './icon-choice.svelte'
+  import { iconChoice, type IconTarget } from './icon-choice.svelte'
   import { offersPlain, tintOf, wear, wornBy } from './icon-target'
-  import { iconLibrary } from '../../glyphs/src/api'
   import {
     iconRecent,
     keptSitePicture,
     LATER_SETS,
-    type LoadedSet,
     mergeSets,
     PICKER_SETS,
     pickerCredit,
     refreshSites,
     siteMasks,
   } from '../../icons/src/api'
-  import { dur, fade, LAYER, scale } from '../../platform/src/api'
+  import { fade, LAYER, scale } from '../../platform/src/api'
   import { sayNotice } from '@orden/contracts'
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
@@ -46,7 +44,6 @@
   const FOUND = 300
   const SITE_ROWS = 2
   let query = $state('')
-  let field = $state<HTMLInputElement>()
   let scroller = $state<HTMLElement>()
   let box = $state<DOMRectReadOnly>()
   let height = $state(0)
@@ -59,7 +56,6 @@
   const target = $derived(iconChoice.target)
   let wanted = $state(false)
   const worn = $derived(target === null ? null : wornBy(target))
-  const written = $derived(readIcon(worn))
   const twins = $derived(outlined ? (iconLibrary.loaded[EMOJI_OUTLINE] ?? null) : null)
   let masks = $state<Record<string, string | null>>({})
   const brands = $derived(outlined ? (iconLibrary.loaded[BRANDS] ?? null) : null)
@@ -79,11 +75,10 @@
   const absent = $derived(PICKER_SETS.every((id) => iconLibrary.absent[id]))
   const held = $derived.by(() => {
     if (pending || absent) return null
-    const parts: { id: string; held: LoadedSet }[] = []
-    for (const id of PICKER_SETS) {
+    const parts = PICKER_SETS.flatMap((id) => {
       const one = iconLibrary.loaded[id]
-      if (one) parts.push({ id, held: one })
-    }
+      return one ? [{ id, held: one }] : []
+    })
     return parts.length ? mergeSets(parts) : null
   })
   const signedIn = $derived(account.me !== null)
@@ -92,18 +87,15 @@
     const set = signedIn ? iconLibrary.loaded[SITE_ICONS] : undefined
     return set && !set.unoffered ? set : null
   })
-  const sites = $derived.by((): IconEntry[] => {
-    return (siteSet?.entries ?? []).map((one) => ({
-      ...one,
-      name: writtenIcon(SITE_ICONS, one.name),
-    }))
-  })
+  const sites = $derived<IconEntry[]>(
+    (siteSet?.entries ?? []).map((one) => ({ ...one, name: writtenIcon(SITE_ICONS, one.name) })),
+  )
   const columns = $derived(Math.max(1, Math.floor((box?.width ?? cell * 8) / cell)))
-  const siteRow = $derived(sites.slice(0, columns * SITE_ROWS))
+  const nearSites = $derived(sites.slice(0, columns * SITE_ROWS).map((one) => one.name))
   const cells = $derived.by(() => {
     if (!held) return []
     if (query) return rankIcons([...sites, ...held.entries], query, FOUND).filter(shows)
-    return [...siteRow.map((one) => one.name), ...held.entries.map((one) => one.name)].filter(shows)
+    return [...nearSites, ...held.entries.map((one) => one.name)].filter(shows)
   })
   type Row = { head: string } | { names: string[] } | { note: string }
   const rows = $derived.by((): Row[] => {
@@ -116,13 +108,8 @@
       return out
     }
     if (query || !held.groups.length) return runs(cells)
-    const near = siteRow.map((one) => one.name).filter(shows)
-    const web: Row[] = !siteSet
-      ? []
-      : [
-          { head: 'Web icons' },
-          ...(near.length ? runs(near) : siteRow.length ? [] : [{ note: 'Sites you visit will appear here' }]),
-        ]
+    const near = nearSites.length ? runs(nearSites.filter(shows)) : [{ note: 'Sites you visit will appear here' }]
+    const web: Row[] = siteSet ? [{ head: 'Web icons' }, ...near] : []
     return [...web, ...held.groups.flatMap((group) => [{ head: group.label }, ...runs(group.names.filter(shows))])]
   })
   const words = $derived.by(() => {
@@ -132,7 +119,6 @@
     for (const entry of sites) map.set(entry.name, entry.words)
     return map
   })
-  const called = (name: string) => words.get(name) ?? name
   const rowOf = $derived.by(() => {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and thrown away inside the derived
     const map = new Map<string, number>()
@@ -145,28 +131,25 @@
     from: Math.max(0, Math.floor(top / cell) - MARGIN),
     to: Math.min(rows.length, Math.ceil((top + height) / cell) + MARGIN),
   })
-  const reads = (_value: unknown) => undefined
-  const FOCUS = 40
-  let focusing: ReturnType<typeof setTimeout> | undefined
+  function toFirst() {
+    at = 0
+    walked = false
+  }
   $effect(() => {
-    const asked = iconChoice.target
-    if (!asked) return
-    const wears = untrack(() => readIcon(wornBy(asked)))
+    if (target) untrack(() => startOn(target))
+  })
+  function startOn(asked: IconTarget) {
+    const wears = readIcon(wornBy(asked))
     const set = iconLibrary.setFor(wears)
     wanted = set !== null && LATER_SETS.has(set)
     if (set === EMOJI_OUTLINE) outlined = true
     else if (wears?.kind === 'emoji') outlined = false
     query = ''
-    at = 0
-    walked = false
     top = 0
-    tint = untrack(() => tintOf(asked))
-    if (untrack(() => iconLibrary.loaded[SITE_ICONS])) {
-      refreshSites()
-    }
-    clearTimeout(focusing)
-    focusing = setTimeout(() => field?.focus(), dur(FOCUS))
-  })
+    tint = tintOf(asked)
+    toFirst()
+    if (iconLibrary.loaded[SITE_ICONS]) refreshSites()
+  }
   $effect(() => {
     if (!target) return
     for (const id of PICKER_SETS) if (wanted || asks || !LATER_SETS.has(id)) iconLibrary.load(id)
@@ -176,7 +159,7 @@
   })
   $effect(() => {
     if (!outlined || !brands || !siteSet) return
-    const asked = query ? rankIcons(sites, query, FOUND) : siteRow.map((one) => one.name)
+    const asked = query ? rankIcons(sites, query, FOUND) : nearSites
     const missing = asked.flatMap((name) => {
       const site = siteOfIcon(name)
       return site === null || brandOf(site) !== null || untrack(() => site in masks) ? [] : [site]
@@ -193,15 +176,9 @@
   $effect(() => {
     if (!wanted && held && height && top + height * 2 >= rows.length * cell) wanted = true
   })
-  $effect(() => {
-    reads(query)
-    at = 0
-    walked = false
-  })
-  $effect(() => () => clearTimeout(focusing))
   $effect(() => layer(target !== null, () => iconChoice.close()))
   function chose(said: string | null) {
-    const asked = iconChoice.target
+    const asked = target
     if (!asked) return
     const site = siteOfIcon(said)
     iconChoice.close()
@@ -219,25 +196,12 @@
       iconRecent.add(kept)
     })
   }
-  function remove() {
-    const asked = iconChoice.target
-    if (!asked) return
-    wear(asked, null, null)
-    iconChoice.close()
-  }
   function paint(colour: string | null) {
     tint = colour
-    const asked = iconChoice.target
-    if (!asked || !takesTint(written) || worn === null) return
-    wear(asked, worn, colour)
+    if (target && takesTint(readIcon(worn))) wear(target, worn, colour)
   }
   function onKey(event: KeyboardEvent) {
-    const steps: Record<string, number> = {
-      ArrowRight: 1,
-      ArrowLeft: -1,
-      ArrowDown: columns,
-      ArrowUp: -columns,
-    }
+    const steps: Record<string, number> = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns, ArrowUp: -columns }
     const step = steps[event.key]
     if (step !== undefined && cells.length) {
       event.preventDefault()
@@ -263,6 +227,20 @@
   }
 </script>
 
+{#snippet choice(icon: string, label: string, here = false)}
+  <button
+    type="button"
+    class="cell"
+    title={label}
+    aria-label={label}
+    class:active={sameIcon(icon, worn)}
+    class:at={here}
+    onclick={() => chose(icon)}
+  >
+    <span class="glyph"><Icon icon={readIcon(icon)} {tint} /></span>
+  </button>
+{/snippet}
+
 {#if target}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div class="orden-scrim scrim" transition:fade={{ duration: LAYER.fade }} onclick={() => iconChoice.close()}></div>
@@ -279,8 +257,8 @@
   >
     <input
       class="orden-field"
-      bind:this={field}
       bind:value={query}
+      oninput={toFirst}
       onkeydown={onKey}
       placeholder="Search icons - work, journal, money…"
       aria-label="Search icons"
@@ -296,17 +274,8 @@
     {#if iconRecent.list.length}
       <div class="recent">
         {#each iconRecent.list as one (one)}
-          {@const label = readIcon(one)?.kind === 'picture' || readIcon(one)?.kind === 'mask' ? 'Web icon' : one}
-          <button
-            type="button"
-            class="cell"
-            title={label}
-            aria-label={label}
-            class:active={sameIcon(one, worn)}
-            onclick={() => chose(one)}
-          >
-            <span class="glyph"><Icon icon={readIcon(one)} {tint} /></span>
-          </button>
+          {@const kind = readIcon(one)?.kind}
+          {@render choice(one, kind === 'picture' || kind === 'mask' ? 'Web icon' : one)}
         {/each}
       </div>
     {/if}
@@ -337,19 +306,7 @@
                 <span class="note">{row.note}</span>
               {:else}
                 {#each row.names as written (written)}
-                  {@const label = called(written)}
-                  {@const value = variant(written)}
-                  <button
-                    type="button"
-                    class="cell"
-                    title={label}
-                    aria-label={label}
-                    class:active={sameIcon(value, worn)}
-                    class:at={walked && cells[at] === written}
-                    onclick={() => chose(value)}
-                  >
-                    <span class="glyph"><Icon icon={readIcon(value)} {tint} /></span>
-                  </button>
+                  {@render choice(variant(written), words.get(written) ?? written, walked && cells[at] === written)}
                 {/each}
               {/if}
             </div>
@@ -360,23 +317,16 @@
 
     {#if target.kind !== 'pass'}
       <div class="tints" role="group" aria-label="Colour">
-        <button
-          type="button"
-          class="tint plain"
-          aria-label="Plain"
-          aria-pressed={tint === null}
-          class:on={tint === null}
-          onclick={() => paint(null)}
-        ></button>
-        {#each ACCENTS as accent (accent.id)}
+        {#each [{ id: null, name: 'Plain', dark: null }, ...ACCENTS] as { id, name, dark } (id)}
           <button
             type="button"
             class="tint"
-            aria-label={accent.name}
-            aria-pressed={tint === accent.id}
-            class:on={tint === accent.id}
-            style:--dot={accent.dark}
-            onclick={() => paint(accent.id)}
+            class:plain={id === null}
+            aria-label={name}
+            aria-pressed={tint === id}
+            class:on={tint === id}
+            style:--dot={dark}
+            onclick={() => paint(id)}
           ></button>
         {/each}
       </div>
@@ -389,7 +339,7 @@
         </button>
       {/if}
       {#if target.kind !== 'pass' && (worn !== null || tint !== null)}
-        <button class="clear" onclick={remove}>Remove icon</button>
+        <button class="clear" onclick={() => chose(null)}>Remove icon</button>
       {/if}
     </div>
 

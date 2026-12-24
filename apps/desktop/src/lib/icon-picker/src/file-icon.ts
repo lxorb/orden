@@ -14,62 +14,46 @@ export async function setFileIcon(path: string, value: string | null, tint: stri
     const folder = folderOfNote(workspace.spaces, path)
     if (folder) workspace.setFolderIcon(folder, null)
     workspace.itemMeta.set(path, { [ICON_KEY]: value, [ICON_COLOUR_KEY]: colour })
-    await withoutOwnKeys(path, [ICON_KEY, ICON_COLOUR_KEY])
-    return
   }
   const before = await workspace.noteText(path)
-  if (before === null) return
-  const edit = isWebTarget(path)
-    ? await webIconEdit(path, before, value, colour)
-    : isChatTarget(path)
-      ? await chatIconEdit(before, value, colour)
-      : isTermTarget(path)
-        ? await termIconEdit(before, value, colour)
-        : isPlaneTarget(path)
-          ? (await import('@orden/markdown/canvas')).canvasIconEdit(before, value, colour)
-          : null
-  if (!edit) return
+  const edit = before === null ? null : await iconEdit(path, before, value, colour)
+  if (before === null || !edit) return
   try {
     await workspace.replaceInNotes([changeOf(path, before, [edit])], { anyFile: true })
   } catch (error) {
     sayNotice(message(error, 'That icon could not be written.'))
   }
 }
-async function withoutOwnKeys(path: string, keys: readonly string[]): Promise<void> {
-  const before = await workspace.noteText(path)
-  if (before === null) return
-  const edit = frontMatterEdits(
-    before,
-    keys.map((one) => [one, null]),
-  )
-  if (!edit) return
-  try {
-    await workspace.replaceInNotes([changeOf(path, before, [edit])])
-  } catch (error) {
-    sayNotice(message(error, 'That icon could not be written.'))
-  }
-}
-async function webIconEdit(
+async function iconEdit(
   path: string,
   before: string,
   icon: string | null,
   colour: string | null,
 ): Promise<TextEdit | null> {
-  const { readWebFile, rewriteShortcut } = await import('@orden/scan/shortcut')
-  const said = /\.webloc$/i.test(path.trim()) ? null : readWebFile(path, before)
-  if (!said) return null
-  return oneEdit(before, rewriteShortcut(said, { chosen: icon, chosenColour: colour }))
-}
-async function chatIconEdit(before: string, icon: string | null, colour: string | null): Promise<TextEdit | null> {
-  const { chatOf, chatText, withIcon } = await import('@orden/chats')
-  const pointer = chatOf(before)
-  return pointer && oneEdit(before, chatText(withIcon(pointer, icon, colour)))
-}
-async function termIconEdit(before: string, icon: string | null, colour: string | null): Promise<TextEdit | null> {
-  const { termOf, termText } = await import('@orden/online/term')
-  const term = termOf(before)
-  if (!term) return null
-  const plain = { v: term.v, machine: term.machine, session: term.session }
-  const worn = icon === null ? plain : { ...plain, icon, ...(colour ? { iconColor: colour } : {}) }
-  return oneEdit(before, termText(worn))
+  if (isMarkdownPath(path)) {
+    return frontMatterEdits(before, [
+      [ICON_KEY, null],
+      [ICON_COLOUR_KEY, null],
+    ])
+  }
+  if (isWebTarget(path)) {
+    const { readWebFile, rewriteShortcut } = await import('@orden/scan/shortcut')
+    const said = /\.webloc$/i.test(path.trim()) ? null : readWebFile(path, before)
+    return said && oneEdit(before, rewriteShortcut(said, { chosen: icon, chosenColour: colour }))
+  }
+  if (isChatTarget(path)) {
+    const { chatOf, chatText, withIcon } = await import('@orden/chats')
+    const pointer = chatOf(before)
+    return pointer && oneEdit(before, chatText(withIcon(pointer, icon, colour)))
+  }
+  if (isTermTarget(path)) {
+    const { termOf, termText } = await import('@orden/online/term')
+    const term = termOf(before)
+    if (!term) return null
+    const plain = { v: term.v, machine: term.machine, session: term.session }
+    const worn = icon === null ? plain : { ...plain, icon, ...(colour ? { iconColor: colour } : {}) }
+    return oneEdit(before, termText(worn))
+  }
+  if (!isPlaneTarget(path)) return null
+  return (await import('@orden/markdown/canvas')).canvasIconEdit(before, icon, colour)
 }
