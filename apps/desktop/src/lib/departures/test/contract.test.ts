@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { Departures } from './departures'
+import { Departures } from '../src/api'
 
 function device(here: string | null | undefined) {
   const world = { here, gone: ['deleted'], held: ['ana', 'bo', 'deleted'], reads: true, writes: true }
@@ -22,7 +22,7 @@ function device(here: string | null | undefined) {
     return { begun: new Promise<void>((go) => (begin = go)), end }
   }
   const signed = { here: () => world.here, gone: (who: string) => world.gone.includes(who) }
-  return { world, forgot, slowly, departures: new Departures(signed, [holding]) }
+  return { world, forgot, slowly, departures: new Departures('things', [holding], signed) }
 }
 
 test('each start forgets what accounts no longer signed in left, all of a deleted one, and nothing of the one here (lxorb/orden-issues#2970)', async () => {

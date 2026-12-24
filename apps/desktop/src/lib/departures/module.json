@@ -1,0 +1,5 @@
+{
+  "name": "departures",
+  "layer": "foundation",
+  "dependsOn": ["accounts", "platform"]
+}

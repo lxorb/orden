@@ -12,5 +12,5 @@ export {
   whole,
 } from './held-database'
 export { keepOnlyOwed } from './keep-only-owed'
-export { disown, owed, owers, oweTogether, type Owing } from './owed'
+export { keptUntilGone, owed, oweTogether, type Owing } from './owed'
 export { putOrBack } from './put-or-back'
