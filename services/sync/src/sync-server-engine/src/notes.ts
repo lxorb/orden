@@ -105,21 +105,15 @@ export async function atNextSeq(
   const seq = (taken?.results[0] as { seq?: number } | undefined)?.seq ?? 1
   return { seq, changes: written?.meta.changes ?? 0 }
 }
-export async function addNote(
+export async function noteMade(
   env: Env,
   spaceId: string,
   path: string,
   content: string,
   by = '',
-  device?: string,
   meta?: ItemMeta,
   maker: string | null = null,
-  vouch = false,
-): Promise<Note> {
-  const space = await env.DB.prepare('select prepared_at from spaces where id = ?')
-    .bind(spaceId)
-    .first<{ prepared_at: number | null }>()
-  if (space?.prepared_at) return await placeNote(env, spaceId, path, content, by, device, meta, maker, vouch)
+): Promise<{ note: Note; insert: D1PreparedStatement; version: D1PreparedStatement }> {
   const note: Note = {
     id: newId(),
     space_id: spaceId,
@@ -152,9 +146,25 @@ export async function addNote(
     note.meta,
     maker,
   )
-  const made = await storedFirst(env, note.hash, content, () =>
-    atNextSeq(env, spaceId, insert, [versionOf(env, note, content, by, null)]),
-  )
+  return { note, insert, version: versionOf(env, note, content, by, null) }
+}
+export async function addNote(
+  env: Env,
+  spaceId: string,
+  path: string,
+  content: string,
+  by = '',
+  device?: string,
+  meta?: ItemMeta,
+  maker: string | null = null,
+  vouch = false,
+): Promise<Note> {
+  const space = await env.DB.prepare('select prepared_at from spaces where id = ?')
+    .bind(spaceId)
+    .first<{ prepared_at: number | null }>()
+  if (space?.prepared_at) return await placeNote(env, spaceId, path, content, by, device, meta, maker, vouch)
+  const { note, insert, version } = await noteMade(env, spaceId, path, content, by, meta, maker)
+  const made = await storedFirst(env, note.hash, content, () => atNextSeq(env, spaceId, insert, [version]))
   if (made) note.seq = made.seq
   await keepBeside(env, note, content, { vouches: vouch, writers: maker ? [maker] : [] })
   return note

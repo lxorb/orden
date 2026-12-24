@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { call, mail, signIn, testEnv, type TestEnv } from './harness'
 
 let env: TestEnv
@@ -95,6 +95,18 @@ describe('the space a new account is given', () => {
     await call(env, `/v1/spaces/${json.spaces[0]?.id ?? ''}`, { method: 'DELETE', token })
     const again = await signIn(env, 'a@b.dev')
     expect((await call(env, '/v1/spaces', { token: again })).json.spaces).toEqual([])
+  })
+  test('comes with the account or not at all, so a sign-in that stopped is given it the next time', async () => {
+    const stopped = () => Promise.reject(new Error('the server stopped'))
+    const batch = vi.spyOn(env.DB, 'batch').mockImplementation((statements) => {
+      for (const one of statements) one.run = stopped
+      return stopped()
+    })
+    await expect(signIn(env, 'a@b.dev')).rejects.toThrow('sign-in failed')
+    expect(env.db.prepare('select email from users').all()).toEqual([])
+    batch.mockRestore()
+    const token = await signIn(env, 'a@b.dev')
+    expect((await call(env, '/v1/spaces', { token })).json.spaces.map((one) => one.name)).toEqual(['Notes'])
   })
   test('is not worth a sign-in when the store will not take the note', async () => {
     env = testEnv({

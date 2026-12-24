@@ -5,6 +5,7 @@ import {
   type Env,
   guestIsIn,
   laterOf,
+  newId,
   now,
   pokeSpace,
   readBody,
@@ -23,7 +24,6 @@ import { published } from './published'
 import { setup } from './setup'
 import { share } from './share'
 import {
-  addSpace,
   atLeast,
   TOO_MANY_SPACES,
   itemsLinkedIn,
@@ -34,6 +34,7 @@ import {
   presentSpace,
   ONLY_THOSE_WHO_MANAGE,
   sharedAmong,
+  spaceMade,
   spaceOf,
   withoutSetup,
 } from './space'
@@ -127,7 +128,7 @@ spaces.post('/', async (context) => {
   if (body.problem) return context.json({ error: body.problem }, 400)
   const label = spaceName(name ?? '')
   if (!label) return context.json({ error: 'give the space a name' }, 400)
-  const space = await addSpace(context.env, user.id, label)
+  const space = await spaceMade(context.env, newId(), user.id, label).first<Space>()
   if (!space) return context.json({ error: TOO_MANY_SPACES }, 409)
   return context.json({ space: presentSpace(space, context.env) }, 201)
 })

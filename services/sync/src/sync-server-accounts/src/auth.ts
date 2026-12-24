@@ -37,11 +37,11 @@ import {
 } from '../../sync-server/src/api'
 import {
   endingDevices,
-  makeFirstSpace,
   ownProfile,
   presentOwnProfile,
   roomsSignedOut,
   startingVersion,
+  withFirstSpace,
 } from '../../sync-server-engine/src/api'
 
 const CODE_TTL = 10 * 60 * 1000
@@ -75,41 +75,25 @@ export async function requireWhoever(env: Env, header: string | undefined): Prom
 export function accountById(env: Env, id: string): Promise<User | null> {
   return env.DB.prepare('select id, email, name, created_at from users where id = ?').bind(id).first<User>()
 }
-async function openSession(env: Env, userId: string, device = ''): Promise<string> {
-  await env.DB.prepare('delete from sessions where expires_at < ?').bind(now()).run()
-  const token = randomToken()
-  await env.DB.prepare(
-    `insert into sessions (token_hash, user_id, created_at, expires_at, id, name, last_used_at)
-     values (?, ?, ?, ?, ?, ?, ?)`,
-  )
-    .bind(await sha256(token), userId, now(), now() + SESSION_TTL, newId(), device, now())
-    .run()
-  return token
-}
 const BY_ADDRESS = `select id, email, name, created_at from users
   where email = ?1 or id = (select user_id from user_addresses where email = ?1)`
 async function accountFor(env: Env, address: string): Promise<User> {
   const held = await env.DB.prepare(BY_ADDRESS).bind(address).first<User>()
   if (held) return held
   const user: User = { id: newId(), email: address, name: null, created_at: now() }
-  const wrote = await env.DB.prepare(
-    `insert into users (id, email, created_at, sync_version) values (?, ?, ?, ?)
-     on conflict(email) do nothing`,
-  )
-    .bind(user.id, user.email, user.created_at, await startingVersion(env))
-    .run()
-  const account = (await env.DB.prepare(BY_ADDRESS).bind(address).first<User>()) ?? user
-  if (wrote.meta.changes > 0) {
-    try {
-      await makeFirstSpace(env, account.id)
-    } catch {
-      // An account is worth more than the note it opens with, so a store that
-      // baulks here does not cost somebody their sign-in. Nothing tries again:
-      // only an account being made is given a space, because a later sign-in
-      // cannot tell an empty rail somebody meant from one that went wrong.
-    }
+  const made = env.DB.prepare(
+    'insert into users (id, email, created_at, sync_version) values (?, ?, ?, ?) on conflict do nothing',
+  ).bind(user.id, user.email, user.created_at, await startingVersion(env))
+  try {
+    await withFirstSpace(env, user.id, made)
+  } catch {
+    // An account is worth more than the note it opens with, so a store that
+    // baulks here does not cost somebody their sign-in. Nothing tries again:
+    // only an account being made is given a space, because a later sign-in
+    // cannot tell an empty rail somebody meant from one that went wrong.
   }
-  return account
+  await made.run()
+  return (await env.DB.prepare(BY_ADDRESS).bind(address).first<User>()) ?? user
 }
 async function claimWhatWasGuested(env: Env, user: User, held: string | null): Promise<void> {
   const guest = held ? await guestForToken(env, held) : null
@@ -121,16 +105,22 @@ export async function signingIn(env: Env, address: string, held: string | null =
   return user
 }
 export async function sessionFor(env: Env, user: User, device = ''): Promise<Session> {
-  const [token, profile] = await Promise.all([openSession(env, user.id, device), ownProfile(env, user.id)])
-  const kept = await env.DB.prepare(
-    'update users set delete_after = null, delete_warned_at = null where id = ? and delete_after is not null',
-  )
-    .bind(user.id)
-    .run()
+  const token = randomToken()
+  const [kept] = await env.DB.batch([
+    env.DB.prepare(
+      'update users set delete_after = null, delete_warned_at = null where id = ? and delete_after is not null',
+    ).bind(user.id),
+    env.DB.prepare(
+      `insert into sessions (token_hash, user_id, created_at, expires_at, id, name, last_used_at)
+       values (?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(await sha256(token), user.id, now(), now() + SESSION_TTL, newId(), device, now()),
+    env.DB.prepare('delete from sessions where expires_at < ?').bind(now()),
+  ])
+  const profile = await ownProfile(env, user.id)
   return {
     token,
     user: { ...presentUser(user), ...(profile ? presentOwnProfile(profile, Date.now()) : {}) },
-    ...(kept.meta.changes > 0 ? { deletionCancelled: true as const } : {}),
+    ...(kept?.meta.changes ? { deletionCancelled: true as const } : {}),
   }
 }
 export async function sendCode(

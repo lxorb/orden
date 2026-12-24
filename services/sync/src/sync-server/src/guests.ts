@@ -46,18 +46,20 @@ export async function newGuest(
     email,
     created_at: now(),
   }
-  await env.DB.prepare('insert into guests (id, name, email, created_at) values (?, ?, ?, ?)')
-    .bind(guest.id, guest.name, guest.email, guest.created_at)
-    .run()
-  return { guest, token: await openGuestSession(env, guest.id) }
-}
-async function openGuestSession(env: Env, guestId: string): Promise<string> {
-  await env.DB.prepare('delete from guest_sessions where expires_at < ?').bind(now()).run()
   const token = randomToken()
-  await env.DB.prepare('insert into guest_sessions (token_hash, guest_id, created_at, expires_at) values (?, ?, ?, ?)')
-    .bind(await sha256(token), guestId, now(), now() + GUEST_TTL)
-    .run()
-  return token
+  await env.DB.batch([
+    env.DB.prepare('delete from guest_sessions where expires_at < ?').bind(now()),
+    env.DB.prepare('insert into guests (id, name, email, created_at) values (?, ?, ?, ?)').bind(
+      guest.id,
+      guest.name,
+      guest.email,
+      guest.created_at,
+    ),
+    env.DB.prepare(
+      'insert into guest_sessions (token_hash, guest_id, created_at, expires_at) values (?, ?, ?, ?)',
+    ).bind(await sha256(token), guest.id, now(), now() + GUEST_TTL),
+  ])
+  return { guest, token }
 }
 export async function guestForToken(env: Env, token: string): Promise<Guest | null> {
   const row = await env.DB.prepare(

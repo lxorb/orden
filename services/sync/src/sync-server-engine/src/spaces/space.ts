@@ -4,7 +4,6 @@ import {
   type App,
   type Env,
   guestIsIn,
-  newId,
   NO_SUCH_SPACE,
   now,
   presentSite,
@@ -42,20 +41,19 @@ export function allows(held: Role, needed: Role): boolean {
 }
 export const MOST_OWN_SPACES = 500
 export const TOO_MANY_SPACES = `that is as many spaces as one account keeps (${MOST_OWN_SPACES})`
-export async function addSpace(
+export function spaceMade(
   env: Env,
+  id: string,
   userId: string,
   name: string,
   icon: string | null = null,
-): Promise<Space | null> {
-  return await env.DB.prepare(
+): D1PreparedStatement {
+  return env.DB.prepare(
     `insert into spaces (id, user_id, name, position, icon, created_at, updated_at)
      select ?1, ?2, ?3, coalesce(max(position), -1) + 1, ?4, ?5, ?5
        from spaces where user_id = ?2 and deleted = 0 having count(*) < ?6
      returning *`,
-  )
-    .bind(newId(), userId, name, icon, now(), MOST_OWN_SPACES)
-    .first<Space>()
+  ).bind(id, userId, name, icon, now(), MOST_OWN_SPACES)
 }
 const REACHED = `select sp.*,
     case when sp.user_id = ?2 then 'owner' else m.role end as role,
