@@ -50,6 +50,7 @@ import { codeHighlighting } from './code-theme'
 import { type FindAsk, findExtensions } from './find'
 import { closeFence, continueInCode, continueLists, leaveQuote, listsNumbered, oneCloser } from './commands'
 import { deleteMarkup } from './nodes'
+import { composedAtACaret } from './composing'
 import { refuseControlCharacters } from './control'
 import { ordenBindings, standardBindings, unclaimedKeymap } from './keymap'
 import { richCopy } from './copy'
@@ -130,6 +131,7 @@ export function editorState(options: StateOptions): EditorState {
         }),
       ),
       EditorView.domEventObservers({ 'orden-keyboard-home': (_event, view) => view.focus() }),
+      composedAtACaret,
       refuseControlCharacters(),
       sharing(),
       listsNumbered,
