@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { providePort } from '@orden/contracts'
 import crateSide from '../../../../src-tauri/crates/web/src/keyboard.rs?raw'
+import pressScript from '../../../../src-tauri/crates/web/src/keyboard_press.js?raw'
 import { settle } from '../../../../test/effects/settle'
 
 const crate = vi.hoisted(() => ({
-  inPage: true,
   owed: false,
-  hold: null as Promise<void> | null,
-  heard: new Map<string, () => void>(),
+  presses: 0,
+  heard: new Map<string, (event: { payload: { press: number; page: boolean } }) => void>(),
   said: [] as string[],
   told: [] as { layers: number; here: boolean }[],
   slow: null as Promise<void> | null,
@@ -21,26 +21,34 @@ vi.mock('../../platform/src/tauri', () => ({
       return undefined
     }
     crate.said.push(command)
-    if (command === 'keyboard_back') return crate.owed
-    if (command !== 'keyboard_went') return undefined
-    if (crate.hold) await crate.hold
-    return crate.inPage
+    return command === 'keyboard_back' ? crate.owed : undefined
   },
 }))
 vi.mock('../../windows/src/api', () => ({
-  hearHere: (name: string, then: () => void) => {
+  hearHere: (name: string, then: (event: { payload: { press: number; page: boolean } }) => void) => {
     crate.heard.set(name, then)
     return Promise.resolve(() => undefined)
   },
 }))
+Object.assign(window, {
+  __TAURI_INTERNALS__: {
+    invoke: (command: string, said?: { press: number }) => {
+      if (command === 'keyboard_pressed') crate.presses = said?.press ?? NaN
+      return Promise.resolve()
+    },
+  },
+})
+// eslint-disable-next-line @typescript-eslint/no-implied-eval -- the script every window is given, run as the window runs it
+const heardFromTheStart = new Function(pressScript) as () => void
+heardFromTheStart()
 const { IN_PAGE } = await import('./keyboard-home')
 const { keyboardBack } = await import('../../platform/src/api')
 const { layer } = await import('../../ui-kit/src/api')
 const { overlays } = await import('../../ui-kit/src/overlays')
 const { IN_A_PAGE, POINTING } = await import('./trap')
-async function pageTookIt() {
+async function pageTookIt(press = crate.presses, page = true) {
   await vi.waitFor(() => expect(crate.heard.has(IN_PAGE)).toBe(true))
-  crate.heard.get(IN_PAGE)?.()
+  crate.heard.get(IN_PAGE)?.({ payload: { press, page } })
   await settle()
 }
 async function windowBlurred() {
@@ -66,9 +74,7 @@ function control(html: string): HTMLElement {
 }
 beforeEach(() => {
   crate.said.length = 0
-  crate.inPage = true
   crate.owed = false
-  crate.hold = null
   blurs = 0
   focused = true
   vi.spyOn(document, 'hasFocus').mockImplementation(() => focused)
@@ -129,21 +135,13 @@ describe('a site taking the keyboard', () => {
     expect(overlays.depth).toBe(0)
     off()
   })
-  test('on the engine s blur alone, as on a Mac, and never plays a second one', async () => {
+  test('after the engine s own blur, as on a Mac, and never plays a second one', async () => {
     const field = control('<input value="https://example.com">')
     field.focus()
     await windowBlurred()
+    await pageTookIt()
     expect(document.activeElement).toBe(document.body)
-    await pageTookIt()
     expect(blurs).toBe(1)
-  })
-  test('plays the window s blur once each time the keyboard goes', async () => {
-    await pageTookIt()
-    await pageTookIt()
-    expect(blurs).toBe(1)
-    window.dispatchEvent(new Event('pointerdown'))
-    await pageTookIt()
-    expect(blurs).toBe(2)
   })
   test('is not given back to the field as the app s page gets the keyboard again', async () => {
     const field = control('<input value="https://example.com">')
@@ -156,7 +154,6 @@ describe('a site taking the keyboard', () => {
 })
 describe('the keyboard going anywhere else', () => {
   test('to another program leaves the field where it was, for the window coming back', async () => {
-    crate.inPage = false
     const field = control('<input value="half typed">')
     field.focus()
     await windowBlurred()
@@ -164,18 +161,12 @@ describe('the keyboard going anywhere else', () => {
     expect(document.documentElement.hasAttribute(IN_A_PAGE)).toBe(false)
   })
   test('a word that arrives after a person pressed here again is not acted on', async () => {
-    let answer: () => void = () => undefined
-    crate.hold = new Promise<void>((done) => {
-      answer = done
-    })
     const field = control('<input value="https://example.com">')
-    field.focus()
-    await vi.waitFor(() => expect(crate.heard.has(IN_PAGE)).toBe(true))
-    crate.heard.get(IN_PAGE)?.()
+    const before = crate.presses
     window.dispatchEvent(new Event('pointerdown'))
+    expect(crate.presses).toBe(before + 1)
     field.focus()
-    answer()
-    await settle()
+    await pageTookIt(before)
     expect(document.activeElement).toBe(field)
   })
 })
@@ -299,7 +290,6 @@ describe('a layer that takes the keyboard before it says it is open', () => {
   })
 })
 test('a layer shut by a press past it leaves the keyboard s home where it was, for the window coming back', async () => {
-  crate.inPage = false
   const field = control('<input aria-label="Title">')
   const opener = control('<button>Colour</button>')
   const page = control('<p>Words</p>')
@@ -483,8 +473,33 @@ describe('what had the keyboard being taken away', () => {
     expect(document.activeElement).toBe(field)
     expect(crate.said).toContain('keyboard_here')
   })
+  test.each([
+    ['the pane shown', () => pane],
+    ['a row pressed before the page', () => control('<button>Row</button>')],
+  ])('by a page that took it from %s, and left with no press, gives it to the pane shown', async (_from, from) => {
+    from().focus()
+    await pageTookIt()
+    expect(document.activeElement).toBe(document.body)
+    await pageTookIt(crate.presses, false)
+    expect(document.activeElement).toBe(pane)
+    expect(document.documentElement.hasAttribute(IN_A_PAGE)).toBe(false)
+  })
+  test('by a page left with no press stays where a later press put it', async () => {
+    control('<input value="Title">').focus()
+    await pageTookIt()
+    const before = crate.presses
+    window.dispatchEvent(new Event('pointerdown'))
+    await pageTookIt(before, false)
+    expect(document.activeElement).toBe(document.body)
+    expect(document.documentElement.hasAttribute(IN_A_PAGE)).toBe(false)
+  })
+  test('by no page stays in the field it is in', async () => {
+    const field = control('<input value="Title">')
+    field.focus()
+    await pageTookIt(crate.presses, false)
+    expect(document.activeElement).toBe(field)
+  })
   test('while another program had it gives it to the pane shown as the window comes back', async () => {
-    crate.inPage = false
     await windowBlurred()
     await windowFocused()
     await vi.waitFor(() => expect(document.activeElement).toBe(pane))

@@ -8,7 +8,7 @@ vi.mock('../../src/lib/platform/src/tauri', () => ({
   isDesktop: true,
   invoke: (command: string) => {
     asked.push(command)
-    return Promise.resolve(command === 'keyboard_back' || command === 'keyboard_went' ? pageTakesIt : undefined)
+    return Promise.resolve(command === 'keyboard_back' ? pageTakesIt : undefined)
   },
 }))
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList

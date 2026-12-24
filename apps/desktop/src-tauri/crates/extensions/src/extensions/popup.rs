@@ -198,6 +198,7 @@ fn closed(app: &AppHandle) {
         return;
     };
     devtools::let_go_of(&label);
+    orden_web::keyboard::closed(app, &label);
     if let Some(view) = app.get_webview(&label) {
         let _doing = orden_crashes::stall::doing("extension popup: closing");
         let _ = view.close();

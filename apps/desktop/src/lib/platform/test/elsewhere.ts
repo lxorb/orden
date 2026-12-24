@@ -184,7 +184,6 @@ export const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
     'keyboard_pressed',
     'keyboard_released',
     'keyboard_watch',
-    'keyboard_went',
     'launch_ahead',
     'list_paper_texts',
     'list_snapshots',

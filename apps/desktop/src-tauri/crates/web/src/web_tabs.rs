@@ -918,7 +918,7 @@ pub fn close_page(app: &AppHandle, label: &str) {
         crate::web_steady::forget(&tab);
         crate::web_pass::forget(&tab);
     }
-    crate::keyboard::closed(label);
+    crate::keyboard::closed(app, label);
     crate::web_follow::unfollow(label);
     crate::web_cut::uncut(label);
     crate::web_drawing::forget(label);

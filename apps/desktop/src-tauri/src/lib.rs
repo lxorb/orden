@@ -343,7 +343,6 @@ macro_rules! desktop_commands {
             orden_web::keyboard::keyboard_here,
             orden_web::keyboard::keyboard_layers,
             orden_web::keyboard::keyboard_own,
-            orden_web::keyboard::keyboard_went,
             orden_web::keyboard::keyboard_back,
             orden_web::web_keys::web_keys_take,
             orden_web::web_keys::web_keys_app,

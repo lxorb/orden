@@ -13,6 +13,13 @@ struct Keyboard {
     shown: BTreeSet<String>,
     layers: usize,
     down: bool,
+    press: u32,
+    told: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+struct Word {
+    press: u32,
+    page: bool,
 }
 #[derive(Clone, Copy, Debug)]
 enum Event<'a> {
@@ -21,8 +28,9 @@ enum Event<'a> {
     Here,
     Own,
     Back(Option<&'a str>, bool),
-    Down,
+    Down(u32),
     Up,
+    Watch(u32, usize),
     Layers(usize, bool),
     Placed(&'a str, bool),
     Closed(&'a str),
@@ -35,10 +43,19 @@ enum Give {
     Page(String),
 }
 impl Keyboard {
+    fn hear(&mut self, event: Event<'_>, press_holds: bool) -> (Give, Option<Word>) {
+        let before = self.told;
+        let given = self.next(event, press_holds);
+        let said = self.told != before || matches!(event, Event::Took(_));
+        (given, said.then_some(Word { press: self.press, page: self.told }))
+    }
     fn next(&mut self, event: Event<'_>, press_holds: bool) -> Give {
         match event {
             Event::Holds(page) => self.holds = page.map(str::to_string),
-            Event::Took(page) => self.want(Some(page)),
+            Event::Took(page) => {
+                self.want(Some(page));
+                self.told = true;
+            }
             Event::Here => self.want(None),
             Event::Own => {
                 self.want(None);
@@ -52,12 +69,16 @@ impl Keyboard {
                     self.due = self.wants.is_some();
                 }
             }
-            Event::Down => {
+            Event::Down(press) => {
+                self.press = press;
                 self.down = press_holds;
                 self.due = false;
                 return Give::Own;
             }
             Event::Up => self.down = false,
+            Event::Watch(press, layers) => {
+                (self.press, self.layers, self.down) = (press, layers, false);
+            }
             Event::Layers(layers, here) => {
                 let opened = layers > self.layers;
                 self.layers = layers;
@@ -75,6 +96,7 @@ impl Keyboard {
                 self.shown.remove(page);
                 self.holds.take_if(|one| one == page);
                 self.due &= self.wants.take_if(|one| one == page).is_none();
+                self.told &= self.wants.is_some();
             }
             Event::Front => return self.open().map_or(Give::Own, Give::Page),
         }
@@ -90,6 +112,7 @@ impl Keyboard {
     fn want(&mut self, page: Option<&str>) {
         if page.is_none_or(crate::web_tabs::is_page) {
             self.due &= self.down && self.wants.as_deref() == page;
+            self.told &= page.is_some();
             self.wants = page.map(str::to_string);
         }
     }
@@ -101,8 +124,12 @@ static KEYBOARDS: Mutex<BTreeMap<String, Keyboard>> = Mutex::new(BTreeMap::new()
 fn keyboard<T>(window: &str, look: impl FnOnce(&mut Keyboard) -> T) -> T {
     look(KEYBOARDS.held().entry(window.to_string()).or_default())
 }
-fn step(window: &str, event: Event<'_>) -> Give {
-    keyboard(window, |one| one.next(event, cfg!(windows)))
+fn step(app: &AppHandle, window: &str, event: Event<'_>) -> Give {
+    let (given, word) = keyboard(window, |one| one.hear(event, cfg!(windows)));
+    if let Some(word) = word {
+        let _ = app.emit_to(window, IN_PAGE, word);
+    }
+    given
 }
 fn give(app: &AppHandle, window: &str, given: &Give) -> bool {
     match given {
@@ -127,11 +154,6 @@ fn overlaps(page: [i32; 4], window: [i32; 4]) -> bool {
     left < right && top < bottom && left < to_x && right > from_x && top < to_y && bottom > from_y
 }
 const IN_PAGE: &str = "orden://keyboard-in-page";
-fn page_took(app: &AppHandle, window: &str, page: &str) {
-    step(window, Event::Took(page));
-    let _ = app.emit_to(window, IN_PAGE, ());
-    crate::web_tabs::page_chosen(app, window, page);
-}
 pub fn page_pressed(window: &str, page: &str) {
     if native::holding(window).as_deref() != Some(page) {
         native::hand_over(page);
@@ -143,21 +165,22 @@ pub fn placed(app: &AppHandle, view: &Webview, visible: bool) {
     if cfg!(windows) && came {
         tell(app, &window);
     }
-    give_in_front(app, &window, &step(&window, Event::Placed(page, visible)));
+    give_in_front(app, &window, &step(app, &window, Event::Placed(page, visible)));
 }
 pub fn covered(app: &AppHandle, window: &str, page: &str) {
     if native::holding(window).as_deref() == Some(page) {
         let _ = native::take(app, window);
     }
 }
-pub fn closed(page: &str) {
-    for keyboard in KEYBOARDS.held().values_mut() {
-        keyboard.next(Event::Closed(page), cfg!(windows));
+pub fn closed(app: &AppHandle, page: &str) {
+    let windows: Vec<String> = KEYBOARDS.held().keys().cloned().collect();
+    for window in windows {
+        step(app, &window, Event::Closed(page));
     }
     native::let_go_of(page);
 }
 pub fn window_came_back(app: &AppHandle, window: &str) {
-    if !give(app, window, &step(window, Event::Front)) {
+    if !give(app, window, &step(app, window, Event::Front)) {
         let _ = native::take(app, window);
     }
 }
@@ -185,13 +208,15 @@ pub fn took(label: &str) {
     let Some(window) = app.get_webview(label).map(|view| view.window().label().to_string()) else {
         return;
     };
-    step(&window, Event::Holds((label != window).then_some(label)));
+    step(app, &window, Event::Holds((label != window).then_some(label)));
     let _ = app.run_on_main_thread(move || tell(app, &window));
 }
 fn tell(app: &AppHandle, window: &str) {
-    if let Some(page) = native::holding(window).filter(|page| crate::web_tabs::is_page(page)) {
-        page_took(app, window, &page);
-    }
+    let Some(page) = native::holding(window) else {
+        return;
+    };
+    step(app, window, Event::Took(&page));
+    crate::web_tabs::page_chosen(app, window, &page);
 }
 pub fn pressed(label: &str, press: crate::web_keys::Press, unused: bool) -> bool {
     let Some((app, window)) = page_of(label) else {
@@ -217,10 +242,10 @@ pub fn left(label: &str, next: bool) {
     };
     let (telling, tab) = (app.clone(), crate::web_tabs::tab_of(label));
     let _ = app.run_on_main_thread(move || {
-        give(&telling, &window, &step(&window, Event::Own));
         if let Some(tab) = tab {
             let _ = telling.emit_to(window.as_str(), LEFT, Left { tab, next });
         }
+        give(&telling, &window, &step(&telling, &window, Event::Own));
     });
 }
 #[tauri::command]
@@ -234,7 +259,7 @@ pub fn keyboard_into(webview: Webview, tab: String, last: bool) -> bool {
         return false;
     }
     native::hand_over(&label);
-    step(&window, Event::Took(&label));
+    step(webview.app_handle(), &window, Event::Took(&label));
     let _ = page.eval(format!("globalThis.ordenIntoLast = {last};\n{INTO_SCRIPT}"));
     true
 }
@@ -243,63 +268,58 @@ fn own_window(webview: &Webview) -> Option<String> {
     (webview.label() == window).then_some(window)
 }
 #[tauri::command]
-pub fn keyboard_pressed(webview: Webview) {
+pub fn keyboard_pressed(webview: Webview, press: u32) {
     if let Some(window) = own_window(&webview) {
-        let given = step(&window, Event::Down);
+        let app = webview.app_handle();
+        let given = step(app, &window, Event::Down(press));
         if own_may_take(&window) {
-            give(webview.app_handle(), &window, &given);
+            give(app, &window, &given);
         }
     }
 }
 #[tauri::command]
 pub fn keyboard_released(webview: Webview) {
     if let Some(window) = own_window(&webview) {
-        give(webview.app_handle(), &window, &step(&window, Event::Up));
+        let app = webview.app_handle();
+        give(app, &window, &step(app, &window, Event::Up));
     }
 }
 #[tauri::command]
-pub fn keyboard_watch(webview: Webview) {
-    let window = webview.window().label().to_string();
-    let given = step(&window, Event::Layers(0, true));
-    give_in_front(webview.app_handle(), &window, &given);
-    let _ = APP.set(webview.app_handle().clone());
+pub fn keyboard_watch(webview: Webview, press: u32, layers: usize) {
+    let app = webview.app_handle();
+    let _ = APP.set(app.clone());
+    if let Some(window) = own_window(&webview) {
+        give_in_front(app, &window, &step(app, &window, Event::Watch(press, layers)));
+        tell(app, &window);
+    }
 }
 #[tauri::command]
 pub fn keyboard_here(webview: Webview) {
-    step(webview.window().label(), Event::Here);
+    step(webview.app_handle(), webview.window().label(), Event::Here);
 }
 #[tauri::command]
 pub fn keyboard_layers(webview: Webview, layers: usize, here: bool) {
     if let Some(window) = own_window(&webview) {
-        let given = step(&window, Event::Layers(layers, here));
-        give_in_front(webview.app_handle(), &window, &given);
+        let app = webview.app_handle();
+        give_in_front(app, &window, &step(app, &window, Event::Layers(layers, here)));
     }
 }
 #[tauri::command]
 pub fn keyboard_own(webview: Webview) {
     if let Some(window) = own_window(&webview) {
         let app = webview.app_handle();
-        if front(app, &window) && own_may_take(&window) {
-            give(app, &window, &step(&window, Event::Own));
+        let given = step(app, &window, Event::Own);
+        if own_may_take(&window) {
+            give_in_front(app, &window, &given);
         }
     }
-}
-#[tauri::command]
-pub fn keyboard_went(webview: Webview) -> bool {
-    let window = webview.window().label().to_string();
-    let Some(page) = native::holding(&window) else {
-        return false;
-    };
-    step(&window, Event::Took(&page));
-    crate::web_tabs::page_chosen(webview.app_handle(), &window, &page);
-    true
 }
 #[tauri::command]
 pub fn keyboard_back(webview: Webview, tab: Option<String>) -> bool {
     let (app, window) = (webview.app_handle(), webview.window().label().to_string());
     let page = tab.and_then(|tab| crate::web_tabs::label_of(&tab));
     let front = front(app, &window);
-    let given = step(&window, Event::Back(page.as_deref(), front));
+    let given = step(app, &window, Event::Back(page.as_deref(), front));
     front && (give(app, &window, &given) || keyboard(&window, |one| one.due))
 }
 mod native {
@@ -325,9 +345,15 @@ mod native {
         let Some(x11) = crate::host::x11_page(platform) else {
             return;
         };
-        let mut pages = PAGES.held();
-        pages.retain(|(one, _, _)| one != label);
-        pages.push((label.to_string(), window.to_string(), x11));
+        {
+            let mut pages = PAGES.held();
+            pages.retain(|(one, _, _)| one != label);
+            pages.push((label.to_string(), window.to_string(), x11));
+        }
+        #[cfg(target_os = "linux")]
+        if holding(window).as_deref() == Some(label) {
+            super::tell(app, window);
+        }
     }
     pub fn let_go_of(label: &str) {
         PAGES.held().retain(|(one, _, _)| one != label);
@@ -367,13 +393,10 @@ mod native {
     }
     #[cfg(target_os = "linux")]
     pub fn x11_took(app: &AppHandle, x11: u32) {
-        let found = PAGES
-            .held()
-            .iter()
-            .find(|(_, _, one)| *one == x11)
-            .map(|(label, window, _)| (label.clone(), window.clone()));
-        if let Some((label, window)) = found {
-            super::page_took(app, &window, &label);
+        let found = PAGES.held().iter().find(|(_, _, one)| *one == x11).map(|one| one.1.clone());
+        if let Some(window) = found {
+            let telling = app.clone();
+            let _ = app.run_on_main_thread(move || super::tell(&telling, &window));
         }
     }
     #[cfg(not(target_os = "linux"))]
@@ -422,7 +445,14 @@ mod tests {
 
     fn every_event() -> Vec<Event<'static>> {
         let mut all = vec![Event::Holds(None), Event::Here, Event::Own];
-        all.extend([Event::Down, Event::Up, Event::Front, Event::Took(POPUP)]);
+        all.extend([
+            Event::Down(1),
+            Event::Up,
+            Event::Front,
+            Event::Watch(0, 0),
+            Event::Took(POPUP),
+            Event::Closed(POPUP),
+        ]);
         for yes in [true, false] {
             all.push(Event::Back(None, yes));
             all.extend((0..3).map(|layers| Event::Layers(layers, yes)));
@@ -448,8 +478,19 @@ mod tests {
             while let Some(before) = open.pop() {
                 for event in every_event() {
                     let mut now = before.clone();
-                    let given = now.next(event, press_holds);
-                    let told = format!("{before:?} {event:?} {now:?} {given:?}");
+                    let (given, word) = now.hear(event, press_holds);
+                    let told = format!("{before:?} {event:?} {now:?} {given:?} {word:?}");
+                    let heard = word.map_or(before.told, |word| word.page);
+                    let page = match event {
+                        Event::Took(_) => true,
+                        Event::Here | Event::Own | Event::Closed(_) => {
+                            before.told && now.wants.is_some()
+                        }
+                        _ => before.told,
+                    };
+                    assert_eq!((heard, now.told), (page, page), "{told}");
+                    assert!(word.is_none_or(|word| word.press == now.press), "{told}");
+                    assert!(word.is_some() || !matches!(event, Event::Took(_)), "{told}");
                     let may = |page: &String| now.layers == 0 && now.shown.contains(page);
                     if let Give::Page(page) = &given {
                         assert!(may(page) && now.wants.as_ref() == Some(page), "{told}");
@@ -463,8 +504,16 @@ mod tests {
                     }
                     assert!(!now.due || now.down || !now.wants.as_ref().is_some_and(may), "{told}");
                     assert!(!now.due || now.wants.is_some(), "{told}");
-                    if matches!(event, Event::Here | Event::Own | Event::Down) {
+                    if matches!(event, Event::Here | Event::Own | Event::Down(_)) {
                         assert!(!now.due, "{told}");
+                    }
+                    let press = match event {
+                        Event::Down(press) | Event::Watch(press, _) => press,
+                        _ => before.press,
+                    };
+                    assert_eq!(now.press, press, "{told}");
+                    if matches!(event, Event::Up | Event::Watch(..)) {
+                        assert!(!now.down, "{told}");
                     }
                     if matches!(event, Event::Back(_, false)) {
                         assert!(!now.due || before.due, "{told}");
@@ -495,7 +544,7 @@ mod tests {
         let under = [&layer[..], &[Event::Back(None, true)]].concat();
         assert_eq!(after(&under, false).1, Give::Nothing);
         assert_eq!(after(&[&under[..], &[Event::Layers(0, false)]].concat(), false).1, page);
-        let press = [Event::Placed(A, true), Event::Down, Event::Back(Some(A), true)];
+        let press = [Event::Placed(A, true), Event::Down(1), Event::Back(Some(A), true)];
         assert_eq!(after(&press, false).1, page);
         assert_eq!(after(&press, true).1, Give::Nothing);
         assert_eq!(after(&[&press[..], &[Event::Up]].concat(), true).1, page);

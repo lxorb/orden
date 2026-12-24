@@ -453,7 +453,7 @@ def scenes(app: Driven, args: argparse.Namespace, site: Site, drive: Drive, puls
         f"const ws = orden.workspace; const web = {json.dumps(web)}; const left = ws.panes.focusedId;"
         " const note = ws.openBlank('Note', '# Note' + String.fromCharCode(10, 10) + 'Words beside the page');"
         " const right = ws.panes.split('row', left); if (!right) return null; ws.moveTab(web, right.id); ws.activate(web);"
-        " if (!ws.panel) ws.toggleSidebar('left'); return { left, note: ws.tabs.find((one) => one.kind !== 'web' && one.title === 'Note')?.id ?? null }"
+        " if (!ws.panel) ws.toggleSidebar('left'); return { left, note: ws.showing(left)?.id ?? null }"
     )
     if not isinstance(split, dict):
         raise SystemExit(f"no note beside the page: {split}")
@@ -471,6 +471,10 @@ def scenes(app: Driven, args: argparse.Namespace, site: Site, drive: Drive, puls
                     drive.hand.key("words"[n], down)
         drive.click(scene, 0.5, 0.15)
         drive.typed(scene, "page")
+    app.eval(f"orden.workspace.activate({json.dumps(split['note'])}); return true")
+    if not app.until("return document.hasFocus() && document.activeElement?.closest('.cm-editor') ? true : null", 5):
+        at = app.eval("return [document.hasFocus(), document.activeElement?.tagName, document.activeElement?.className]")
+        app.wrong.append(f"{scene}: the keyboard did not come from the page to the note chosen, {split['note']}: {at}")
     drive.scene(scene)
     for how in ("minimised", "covered"):
         if args.away > 0:

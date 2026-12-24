@@ -19,6 +19,11 @@ function strayed(event: InputEvent): void {
   event.preventDefault()
   getSelection()?.removeAllRanges()
 }
+interface Word {
+  press: number
+  page: boolean
+}
+const presses = (): number => (window as { __ORDEN_PRESSES__?: number }).__ORDEN_PRESSES__ ?? 0
 const inAPage = () => document.documentElement.hasAttribute(IN_A_PAGE)
 class KeyboardHome {
   private here: HTMLElement | null = null
@@ -31,8 +36,6 @@ class KeyboardHome {
   private settling = 0
   private readonly held = new ResizeObserver(() => this.settle())
   private playing = false
-  private moves = 0
-  private played = -1
   constructor() {
     const capture = { capture: true }
     this.focused(document.activeElement)
@@ -48,15 +51,14 @@ class KeyboardHome {
       if (overlays.depth === 0) this.settle()
     })
     if (isDesktop) {
-      void invoke('keyboard_watch').catch(() => undefined)
       void import('../../windows/src/api')
-        .then(({ hearHere }) => hearHere(IN_PAGE, () => void this.went()))
+        .then(({ hearHere }) => hearHere<Word>(IN_PAGE, ({ payload }) => this.told(payload)))
+        .then(() => invoke('keyboard_watch', { press: presses(), layers: overlays.keyed }))
         .catch(() => undefined)
     }
   }
   private pressed() {
     document.documentElement.setAttribute(POINTING, '')
-    this.moves += 1
     this.astray = false
     this.pressing = true
     this.letGo = true
@@ -67,7 +69,6 @@ class KeyboardHome {
   }
   private focused(at: EventTarget | null) {
     if (!(at instanceof HTMLElement) || adrift(at)) return
-    this.moves += 1
     this.last = at
     this.held.disconnect()
     this.held.observe(at)
@@ -80,7 +81,6 @@ class KeyboardHome {
   }
   private typed(event: KeyboardEvent) {
     if (!event.isTrusted) return
-    this.moves += 1
     if (['Alt', 'Control', 'Shift', 'Meta', 'AltGraph'].includes(event.key)) return
     if (event.key !== 'Escape') document.documentElement.removeAttribute(POINTING)
     if (overlays.depth > 0) return
@@ -100,7 +100,6 @@ class KeyboardHome {
     if (event.target instanceof Node || this.playing) return
     if (!coming) {
       keyboardAway()
-      if (isDesktop) void this.went()
       return
     }
     const fromPage = inAPage()
@@ -110,17 +109,21 @@ class KeyboardHome {
       if (document.hasFocus() && !fromPage) this.orHome()
     })
   }
-  private async went() {
-    const moves = this.moves
-    if (!(await invoke<boolean>('keyboard_went').catch(() => false))) return
-    if (moves === this.moves) this.release()
+  private told({ press, page }: Word) {
+    const last = press === presses()
+    if (page) {
+      if (last) this.release()
+      return
+    }
+    if (!inAPage()) return
+    document.documentElement.removeAttribute(IN_A_PAGE)
+    if (last) this.orHome()
   }
   private release() {
     document.documentElement.setAttribute(IN_A_PAGE, '')
     keyboardAway()
     this.here = null
-    if (document.hasFocus() && this.played !== this.moves) {
-      this.played = this.moves
+    if (document.hasFocus()) {
       this.playing = true
       try {
         dispatchEvent(new FocusEvent('blur'))
