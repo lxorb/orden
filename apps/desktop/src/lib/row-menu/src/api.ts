@@ -55,18 +55,18 @@ export function iconEntries(path: string | null | undefined, folder = false): Me
     },
   ]
 }
-export function stackEntries(paneId: string): MenuEntry[] {
-  if (!workspace.canStack(paneId)) return []
-  return [
-    {
-      label: workspace.stacked(paneId) ? 'Unstack tabs' : 'Stack tabs',
-      icon: Layers,
-      checked: workspace.stacked(paneId),
-      run: () => workspace.toggleStacked(paneId),
-    },
-    DIVIDER,
-  ]
+export const stackRow = (paneId: string) => {
+  const stacked = workspace.stacked(paneId)
+  return {
+    label: stacked ? 'Unstack tabs' : 'Stack tabs',
+    icon: Layers,
+    checked: stacked,
+    disabled: !workspace.canStack(paneId),
+    run: () => workspace.toggleStacked(paneId),
+  }
 }
+export const stackEntries = (paneId: string): MenuEntry[] =>
+  workspace.canStack(paneId) ? [stackRow(paneId), DIVIDER] : []
 export function shareEntry(path: string | null | undefined): MenuEntry[] {
   return path && canShareItem(path) ? [{ label: 'Share', icon: Share, run: () => void shareThisFile(path) }] : []
 }

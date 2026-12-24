@@ -17,25 +17,16 @@
   } = $props()
   let keyed = $state(false)
   const open = $derived(shows ?? (side === 'right' ? workspace.rightShows !== null : !!workspace.openOn(side)))
-  const label = $derived(
-    side === 'left'
-      ? open
-        ? 'Hide left sidebar'
-        : 'Show left sidebar'
-      : open
-        ? 'Hide right sidebar'
-        : 'Show right sidebar',
-  )
+  const label = $derived(`${open ? 'Hide' : 'Show'} ${side} sidebar`)
   let opened = false
   function pressed(event: MouseEvent & { currentTarget: HTMLElement }) {
-    if (flip) {
-      flip()
-      if (event.detail === 0) void handOn(event.currentTarget)
-      return
+    const byKey = event.detail === 0
+    if (flip) flip()
+    else {
+      workspace.toggleSidebar(side)
+      opened = byKey && open
     }
-    workspace.toggleSidebar(side)
-    opened = event.detail === 0 && open
-    if (event.detail === 0) void handOn(event.currentTarget)
+    if (byKey) void handOn(event.currentTarget)
   }
   async function handOn(from: HTMLElement, left = 8) {
     await tick()
@@ -59,9 +50,7 @@
       toggle.focus()
     }
     landed.addEventListener('keydown', back)
-    landed.addEventListener('focusout', () => landed.removeEventListener('keydown', back), {
-      once: true,
-    })
+    landed.addEventListener('focusout', () => landed.removeEventListener('keydown', back), { once: true })
   }
 </script>
 

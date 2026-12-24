@@ -1,15 +1,14 @@
-import { pasteHere, runHere, toggleHighlight } from '@orden/editor'
-import { commandRows } from '@orden/contracts'
-import { HIGHLIGHT_COLOURS } from '@orden/markdown/highlights'
-import { DIVIDER, type MenuGroup, type MenuRow, viewport } from '../../ui-kit/src/api'
-import { copySelection, cutSelection } from '../../ui-controls/src/api'
-import { accountCommands, mediaCommands, plainRow, rowOf } from '../../commands/src/api'
-import { isDesktop, isNative, openExternal } from '../../platform/src/api'
+import { commandRows, webPages } from '@orden/contracts'
+import { DIVIDER, type MenuGroup, type MenuRow } from '../../ui-kit/src/api'
+import { accountCommands, highlightRows, mediaCommands, plain, rowOf } from '../../commands/src/api'
+import { clipboardRows } from '../../context-menu/src/api'
+import { pasteHere } from '@orden/editor'
 import { canPrint, EXPORT_EXTRAS, EXPORT_FORMATS, EXPORT_VARIANTS } from '../../export-formats/src/api'
-import { modes } from '../../modes/src/api'
+import { hiddenKinds } from '../../gates/src/api'
 import type { AppContext } from '../../shortcuts/src/api'
-import { DOWNLOAD_URL } from '../../updates/src/api'
+import { workspace } from '../../workspace/src/api'
 
+const asks = <Row extends object>(row: Row) => ({ ...row, asks: true })
 function exportRows(): MenuRow[] {
   const formats = new Set<string>([...EXPORT_FORMATS, ...EXPORT_EXTRAS].map((one) => `export-${one.id}`))
   const variants = new Set<string>(EXPORT_VARIANTS.map((one) => `export-${one.id}`))
@@ -19,34 +18,45 @@ function exportRows(): MenuRow[] {
     const kind = formats.has(command.id) ? 'format' : variants.has(command.id) ? 'variant' : 'rest'
     if (last !== null && kind !== last) rows.push(DIVIDER)
     last = kind
-    rows.push({
-      label: command.label,
-      hint: command.hint,
-      asks: true,
-      command: command.id.replace(/^export-/, 'export.'),
-      disabled: !!command.disabled,
-      run: command.run,
-    })
+    rows.push(asks({ ...command, command: command.id.replace(/^export-/, 'export.') }))
   }
   return rows
 }
 export function appMenu(context: AppContext): MenuGroup[] {
   const { view } = context
+  const web = workspace.active?.kind === 'web'
+  const locked = !view || view.state.readOnly
   const selected = !!view && !view.state.selection.main.empty
-  const writable = !!view && !view.state.readOnly
   const row = (id: string, more?: Parameters<typeof rowOf>[2]) => rowOf(id, context, more)
   const rows = (...ids: string[]) => ids.map((id) => row(id))
-  const unlessTouch = (some: MenuRow[]) => (viewport.touch ? [] : some)
-  const media = mediaCommands(view).map((one) => ({ ...one, command: one.id }))
+  const media = (id: string) => mediaCommands(view).filter((one) => one.id === id)
+  const reload = (id: string, how: 'reload' | 'fresh') =>
+    row(id, {
+      disabled: !web,
+      run: () => {
+        const tab = workspace.active
+        if (tab?.kind === 'web') void webPages().step(tab.id, how)
+      },
+    })
+  const step = (id: string, run: () => void): MenuRow => {
+    const { command, ...kept } = row(id, { disabled: !web, run })
+    return web && command ? { ...kept, command } : kept
+  }
   return [
     {
       id: 'file',
       label: 'File',
       rows: [
-        { label: 'Export', rows: exportRows() },
-        ...(canPrint ? [row('app.print', { asks: true })] : []),
+        ...rows(...(hiddenKinds.offers('note') ? ['app.new'] : []), 'app.new-kind', 'app.new-window'),
+        ...rows(...(hiddenKinds.offers('private') ? ['app.new-private'] : [])),
         DIVIDER,
-        plainRow('history', { asks: true }),
+        { label: 'Export', rows: exportRows() },
+        ...(canPrint ? [asks(row('app.print'))] : []),
+        DIVIDER,
+        asks(plain.history()),
+        DIVIDER,
+        row('app.close', { disabled: !workspace.active }),
+        ...rows('app.reopen', 'app.close-window'),
       ],
     },
     {
@@ -55,16 +65,15 @@ export function appMenu(context: AppContext): MenuGroup[] {
       rows: [
         ...rows('edit.undo', 'edit.redo'),
         DIVIDER,
-        row('fixed.cut', { disabled: !selected || !writable, run: cutSelection }),
-        row('fixed.copy', { disabled: !selected, run: copySelection }),
-        row('fixed.paste', { disabled: !writable, run: () => view && pasteHere(view) }),
+        ...clipboardRows({ selected, locked, paste: () => view && pasteHere(view) }),
         row('edit.paste-plain'),
         DIVIDER,
         row('edit.select-all'),
         DIVIDER,
-        row('edit.find', { asks: true }),
-        row('edit.replace', { asks: true }),
-        ...unlessTouch(rows('edit.find-next', 'edit.find-previous')),
+        {
+          label: 'Find',
+          rows: [asks(row('edit.find')), asks(row('edit.replace')), ...rows('edit.find-next', 'edit.find-previous')],
+        },
         row('app.search', { label: 'Search' }),
       ],
     },
@@ -81,8 +90,8 @@ export function appMenu(context: AppContext): MenuGroup[] {
         DIVIDER,
         ...rows('paragraph.bullet-list', 'paragraph.ordered-list', 'paragraph.task-list'),
         DIVIDER,
-        ...media.flatMap((one) => (one.id === 'picture' ? [{ ...one, asks: true }] : [])),
-        ...media.filter((one) => one.id === 'record'),
+        ...media('picture').map((one) => ({ ...asks(one), command: one.id })),
+        ...media('record').map((one) => ({ ...one, command: one.id })),
         ...rows('paragraph.footnote', 'paragraph.toc'),
         DIVIDER,
         ...rows('paragraph.rule', 'page-break'),
@@ -93,18 +102,7 @@ export function appMenu(context: AppContext): MenuGroup[] {
       label: 'Format',
       rows: [
         ...rows('format.bold', 'format.italic', 'format.strikethrough', 'format.highlight'),
-        {
-          label: 'Highlight colour',
-          disabled: !writable,
-          rows: HIGHLIGHT_COLOURS.map((colour) => ({
-            label: colour.name,
-            checked: colour.tone === modes.highlightTone,
-            run: () => {
-              modes.set('highlightTone', colour.tone)
-              if (view) runHere(view, toggleHighlight(colour))
-            },
-          })),
-        },
+        { label: 'Highlight colour', disabled: locked, rows: highlightRows(view) },
         DIVIDER,
         ...rows('format.code', 'format.inline-math', 'format.superscript', 'format.subscript'),
         DIVIDER,
@@ -117,34 +115,37 @@ export function appMenu(context: AppContext): MenuGroup[] {
       id: 'view',
       label: 'View',
       rows: [
-        row('app.palette', { asks: true }),
+        asks(row('app.palette')),
         DIVIDER,
-        ...rows('app.reading', 'app.source', 'app.fullscreen'),
-        ...unlessTouch(rows('app.fill-tab')),
-        ...(isDesktop ? [plainRow('always-on-top')] : []),
+        ...rows('app.reading', 'app.source', 'app.fullscreen', 'app.fill-tab'),
+        plain.onTop(),
         DIVIDER,
-        ...unlessTouch([...rows('pane.split-right', 'pane.split-down', 'pane.focus-next'), DIVIDER]),
-        ...rows('app.sidebar', 'app.right-sidebar', 'app.files', 'app.outline'),
-        ...(__AI__ ? unlessTouch(rows('app.ask')) : []),
+        ...rows('pane.split-right', 'pane.split-down', 'pane.focus-next'),
+        DIVIDER,
+        ...rows('app.sidebar', 'app.right-sidebar', 'app.files', 'app.outline', ...(__AI__ ? ['app.ask'] : [])),
         DIVIDER,
         ...rows('view.fold', 'view.fold-all', 'view.fold-more', 'view.fold-less', 'view.unfold-all'),
         DIVIDER,
         ...rows('app.zoom-in', 'app.zoom-out', 'app.zoom-reset'),
+        DIVIDER,
+        reload('web.reload', 'reload'),
+        reload('web.fresh', 'fresh'),
+        step('web.back', () => workspace.goBack()),
+        step('web.forward', () => workspace.goForward()),
       ],
     },
     {
       id: 'help',
       label: 'Help',
       rows: [
-        ...accountCommands().flatMap((one) => [
-          one.id === 'signin' ? { ...one, asks: true } : { ...one, label: 'Sign out' },
-          DIVIDER,
-        ]),
-        ...(isDesktop ? [plainRow('update', { asks: true })] : []),
-        ...(isNative ? [] : [{ label: 'Download the app', run: () => void openExternal(DOWNLOAD_URL) }]),
-        plainRow('whats-new'),
-        plainRow('report-issue'),
-        plainRow('source-code'),
+        row('app.keys'),
+        DIVIDER,
+        ...accountCommands().map((one) => (one.id === 'signin' ? asks(one) : { ...one, label: 'Sign out' })),
+        DIVIDER,
+        asks(plain.update()),
+        plain.news(),
+        plain.report(),
+        plain.source(),
       ],
     },
   ]
