@@ -687,14 +687,14 @@ def spun():
         setTimeout(() => document.documentElement.classList.remove('late'), 700)
       })
     })()""")
-    for name in ("", "held", "held cured", "cured"):
+    for name in ("",):
         ev(f"void (document.documentElement.className = document.documentElement.className.replace(/held|cured/g, '') + ' {name}')")
         off = 0
-        for at in range(24):
+        for at in range(48):
             way = ("LANDSCAPE", "PORTRAIT")[at % 2]
             ev("void (window.seenLog.length = 0)")
             s("POST", "/orientation", {"orientation": way})
-            time.sleep(2.6)
+            time.sleep(3)
             now = ev("readSeen('now')")
             place = ev(PLACE)
             bad = now[4] != 0 or now[7] != 0 or now[3] not in (402, 874) or place["seen"][0] != 0
@@ -711,8 +711,10 @@ def spun():
                 time.sleep(0.4)
                 say("      scrolled back", ev("readSeen('back')"))
             else:
+                shot("turned")
+                keyboard()
                 say(f"   {name or 'as is'} {at} {way} well, the page at most {most} taller than the screen, {now[1:9]}")
-        say(f"   {name or 'as is'}: off {off} of 24")
+        say(f"   {name or 'as is'}: off {off} of 48")
 
 
 def relaunch():
@@ -736,7 +738,7 @@ if not until(90, lambda: ev("!!window.ordenApp", 5)):
     shot("dead")
     say("the page never answered")
     sys.exit(1)
-for step in (starts, spun):
+for step in (starts, words, links, lists, marks, held, spun):
     say(f"== {step.__name__}")
     try:
         step()
