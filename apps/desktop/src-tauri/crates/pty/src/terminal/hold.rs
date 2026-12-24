@@ -490,12 +490,17 @@ fn wait(holder: &Holder, mut child: Box<dyn Child + Send + Sync>) {
         .ok()
         .filter(|status| status.signal().is_none())
         .map_or(-1, |status| i64::from(status.exit_code()));
-    let until = Instant::now() + LINGER;
+    let mut until = Instant::now() + LINGER;
     let mut state = holder.lock();
     state.exit = Some(code);
     state.exited = Some(Instant::now());
     holder.changed.notify_all();
     while !state.drained {
+        if state.lag() > BEHIND {
+            state = holder.wait(state);
+            until = Instant::now() + LINGER;
+            continue;
+        }
         let left = until.saturating_duration_since(Instant::now());
         if left.is_zero() {
             break;
@@ -530,8 +535,10 @@ fn end(holder: &Arc<Holder>) {
                 break;
             }
         }
-        end_tree(holder.shell);
-        let _ = holder.killer.held().kill();
+        if holder.lock().exit.is_none() {
+            end_tree(holder.shell);
+            let _ = holder.killer.held().kill();
+        }
         let master = holder.master.held().take();
         drop(master);
         holder.change(|state| state.swept = true);
