@@ -262,24 +262,26 @@ export class SharedDoc {
     if (selection.ranges.some((range) => range.to > length)) return
     this.state = this.state.update({ selection, ...(userEvent ? { userEvent } : {}) }).state
   }
-  replace(text: string, recorded = true, changes?: readonly Replacement[]) {
+  replace(text: string, recorded = true, changes?: readonly Replacement[]): boolean {
     let change: readonly Replacement[] | Replacement
     if (changes) {
-      if (!changes.length) return
+      if (!changes.length) return false
       change = changes
     } else {
       const held = this.state.doc.toString()
-      if (held === text) return
+      if (held === text) return false
       change = fold(held, text) ?? { from: 0, to: held.length, insert: text }
     }
+    const asked = this.state.changes(change)
     const made = this.state.update({
-      changes: change,
+      changes: asked,
       annotations: Transaction.addToHistory.of(recorded),
     })
     this.state = made.state
     this.carry(made.changes, null)
     this.made(made.changes)
     this.took(made, 'outside')
+    return made.changes === asked && this.state === made.state
   }
   edit(changes: readonly Replacement[] | ChangeSet, stepped?: Stepped): ChangeSet {
     const made = this.state.update({

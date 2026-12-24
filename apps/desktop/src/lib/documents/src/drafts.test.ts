@@ -68,6 +68,25 @@ describe('a tab waiting for a place', () => {
     expect(hasWords(plane)).toBe(true)
   })
 })
+describe('the words a document is given with the change that leads to them', () => {
+  const given = (from: string, to: string, at: number, insert: string) => {
+    const plane = doc(from, { kind: 'canvas' })
+    plane.replace(to, true, { from, changes: [{ from: at, to: at, insert }] })
+    expect(plane.text).toBe(plane.live.text.toString())
+    return plane.text
+  }
+  test('are what its text holds, also where the change leads elsewhere', () => {
+    for (const [at, insert] of [
+      [4, 'more '],
+      [4, 'less '],
+      [0, 'more '],
+    ] as const)
+      expect(given('one two', 'one more two', at, insert)).toBe('one more two')
+  })
+  test('are read from its text where the change would cut a character in two', () => {
+    expect(given('a😀b', 'a\ud83d more \ude00b', 2, ' more ')).toBe('a😀 more b')
+  })
+})
 describe('the name Save offers', () => {
   test('is a note’s first heading or line, and Untitled where there is none', () => {
     expect(offeredName(doc('# Plan for Monday\n\nwords'))).toBe('Plan for Monday')
