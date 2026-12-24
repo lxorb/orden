@@ -47,19 +47,15 @@ fn painted(said: &str) -> Option<Color> {
 fn colour_of(said: &str) -> Option<Color> {
     let inside =
         said.strip_prefix("rgba(").or_else(|| said.strip_prefix("rgb("))?.strip_suffix(')')?;
-    let mut parts = inside.split(',').map(str::trim);
-    let red = parts.next()?.parse::<u8>().ok()?;
-    let green = parts.next()?.parse::<u8>().ok()?;
-    let blue = parts.next()?.parse::<u8>().ok()?;
-    match parts.next() {
-        None => {}
-        Some(alpha) if alpha.parse::<f32>().is_ok_and(|one| one >= 1.0) => {}
-        Some(_) => return None,
-    }
-    if parts.next().is_some() {
-        return None;
-    }
-    Some(Color(red, green, blue, 255))
+    let parts: Vec<&str> = inside.split(',').map(str::trim).collect();
+    let (colour, alpha) = match parts[..] {
+        [red, green, blue] => ([red, green, blue], "1"),
+        [red, green, blue, alpha] => ([red, green, blue], alpha),
+        _ => return None,
+    };
+    let [red, green, blue] = colour.map(|one| one.parse::<u8>().ok());
+    let solid = alpha.parse::<f32>().is_ok_and(|one| one >= 1.0);
+    solid.then_some(Color(red?, green?, blue?, 255))
 }
 #[cfg(test)]
 mod tests {
@@ -73,12 +69,6 @@ mod tests {
         assert_eq!(colour_of("rgba(14, 16, 19, 1)"), Some(Color(14, 16, 19, 255)));
     }
     #[test]
-    fn a_ground_somebody_can_see_through_is_no_ground_to_paint() {
-        assert_eq!(colour_of("rgba(0, 0, 0, 0)"), None);
-        assert_eq!(colour_of("rgba(14, 16, 19, 0.5)"), None);
-        assert_eq!(colour_of("transparent"), None);
-    }
-    #[test]
     fn a_window_is_painted_its_ground_or_the_colour_beneath_a_ground_seen_through() {
         assert_eq!(painted("rgb(14, 16, 19)"), Some(Color(14, 16, 19, 255)));
         assert_eq!(painted("rgb(14, 16, 19)\nrgb(1, 2, 3)"), Some(Color(14, 16, 19, 255)));
@@ -87,9 +77,12 @@ mod tests {
         assert_eq!(painted(""), None);
     }
     #[test]
-    fn nothing_that_is_not_a_colour_is_read_as_one() {
+    fn what_is_seen_through_or_is_no_colour_is_no_ground() {
         for said in [
             "",
+            "rgba(0, 0, 0, 0)",
+            "rgba(14, 16, 19, 0.5)",
+            "transparent",
             "rgb(",
             "rgb(14, 16)",
             "rgb(14, 16, 19",

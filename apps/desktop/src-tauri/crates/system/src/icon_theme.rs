@@ -11,6 +11,11 @@ pub struct Wanted {
 }
 pub const APPS: Wanted = Wanted { context: "Applications", folder: "apps", most_svg: 256 * 1024 };
 pub const KINDS: Wanted = Wanted { context: "MimeTypes", folder: "mimetypes", most_svg: 35 * 1024 };
+#[cfg(any(target_os = "linux", test))]
+pub fn system_dirs(given: &str) -> impl Iterator<Item = PathBuf> + '_ {
+    let given = if given.trim().is_empty() { "/usr/local/share:/usr/share" } else { given };
+    given.split(':').filter(|one| !one.is_empty()).map(PathBuf::from)
+}
 #[cfg(target_os = "linux")]
 pub fn data_dirs() -> Vec<PathBuf> {
     let home = dirs::home_dir();
@@ -19,11 +24,7 @@ pub fn data_dirs() -> Vec<PathBuf> {
             Some(own) => vec![PathBuf::from(own)],
             None => home.iter().map(|one| one.join(".local/share")).collect(),
         };
-    let system = std::env::var("XDG_DATA_DIRS")
-        .ok()
-        .filter(|one| !one.is_empty())
-        .unwrap_or_else(|| "/usr/local/share:/usr/share".to_owned());
-    folders.extend(system.split(':').filter(|one| !one.is_empty()).map(PathBuf::from));
+    folders.extend(system_dirs(&std::env::var("XDG_DATA_DIRS").unwrap_or_default()));
     let exports = home
         .iter()
         .map(|one| one.join(".local/share/flatpak/exports/share"))

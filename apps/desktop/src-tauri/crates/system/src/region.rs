@@ -4,43 +4,39 @@ pub fn script() -> String {
         .filter_map(|(name, told)| Some(format!("window.{name} = '{}'\n", told?)))
         .collect()
 }
+fn read(name: &str) -> Option<(String, Vec<&str>)> {
+    let mut parts = name.split(['.', '@']).next()?.split(['_', '-']);
+    let language = parts.next().filter(|one| matches!(one.len(), 2 | 3) && is_word(one))?;
+    Some((language.to_lowercase(), parts.collect()))
+}
 fn language(name: &str) -> Option<String> {
-    let mut parts = name.split(['.', '@']).next()?.split(['_', '-']).peekable();
-    let language = parts.next()?;
-    if !matches!(language.len(), 2 | 3) || !language.bytes().all(|one| one.is_ascii_alphabetic()) {
-        return None;
-    }
-    let mut said = language.to_lowercase();
-    let script =
-        parts.next_if(|one| one.len() == 4 && one.bytes().all(|one| one.is_ascii_alphabetic()));
-    if let Some((first, rest)) = script.and_then(|one| one.split_at_checked(1)) {
+    let (mut said, mut parts) = read(name)?;
+    if parts.first().is_some_and(|one| one.len() == 4 && is_word(one)) {
+        let (first, rest) = parts.remove(0).split_at(1);
         said = format!("{said}-{}{}", first.to_uppercase(), rest.to_lowercase());
     }
-    if let Some(country) = parts.next_if(|one| is_country(one)) {
+    if let Some(country) = parts.first().filter(|one| is_country(one)) {
         said = format!("{said}-{}", country.to_uppercase());
     }
     Some(said)
 }
 fn tag(name: &str) -> Option<String> {
-    let (id, keywords) = name.split_once('@').unwrap_or((name, ""));
-    let mut parts = id.split('.').next()?.split(['_', '-']);
-    let language = parts.next()?;
-    if !matches!(language.len(), 2 | 3) || !language.bytes().all(|one| one.is_ascii_alphabetic()) {
-        return None;
-    }
-    let chosen = keywords
-        .split(';')
-        .find_map(|one| one.strip_prefix("rg="))
-        .and_then(|one| one.get(..2))
-        .filter(|one| is_country(one));
-    Some(match chosen.or_else(|| parts.find(|one| is_country(one))) {
-        Some(country) => format!("{}-{}", language.to_lowercase(), country.to_uppercase()),
-        None => language.to_lowercase(),
+    let (language, parts) = read(name)?;
+    let chosen = name
+        .split_once('@')
+        .and_then(|(_, keywords)| keywords.split(';').find_map(|one| one.strip_prefix("rg=")))
+        .and_then(|one| one.get(..2));
+    Some(match chosen.into_iter().chain(parts).find(|one| is_country(one)) {
+        Some(country) => format!("{language}-{}", country.to_uppercase()),
+        None => language,
     })
+}
+fn is_word(part: &str) -> bool {
+    part.bytes().all(|one| one.is_ascii_alphabetic())
 }
 fn is_country(part: &str) -> bool {
     match part.len() {
-        2 => part.bytes().all(|one| one.is_ascii_alphabetic()),
+        2 => is_word(part),
         3 => part.bytes().all(|one| one.is_ascii_digit()),
         _ => false,
     }
@@ -58,7 +54,7 @@ fn given() -> String {
 }
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 fn given() -> String {
-    named(|name| std::env::var(name).ok()).unwrap_or_default()
+    first_of(["LC_ALL", "LC_TIME", "LANG"], |name| std::env::var(name).ok()).unwrap_or_default()
 }
 #[cfg(target_os = "macos")]
 fn spoken() -> Option<String> {
@@ -80,86 +76,58 @@ fn spoken() -> Option<String> {
 }
 #[cfg(any(test, not(any(target_os = "macos", target_os = "windows"))))]
 fn spoken_in(of: impl Fn(&str) -> Option<String>) -> Option<String> {
-    let set = |name: &str| of(name).filter(|one| !one.is_empty());
-    let own = language(&["LC_ALL", "LC_MESSAGES", "LANG"].into_iter().find_map(set)?)?;
-    Some(set("LANGUAGE").and_then(|list| list.split(':').find_map(language)).unwrap_or(own))
+    let own = language(&first_of(["LC_ALL", "LC_MESSAGES", "LANG"], &of)?)?;
+    Some(of("LANGUAGE").and_then(|list| list.split(':').find_map(language)).unwrap_or(own))
 }
 #[cfg(any(test, not(any(target_os = "macos", target_os = "windows"))))]
-fn named(of: impl Fn(&str) -> Option<String>) -> Option<String> {
-    ["LC_ALL", "LC_TIME", "LANG"]
-        .into_iter()
-        .find_map(|name| of(name).filter(|one| !one.is_empty()))
+fn first_of(names: [&str; 3], of: impl Fn(&str) -> Option<String>) -> Option<String> {
+    names.into_iter().find_map(|name| of(name).filter(|one| !one.is_empty()))
 }
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn a_system_locale_is_read_as_its_language_and_country() {
-        for (name, read) in [
-            ("de_CH.UTF-8", Some("de-CH")),
-            ("de_DE@euro", Some("de-DE")),
-            ("en_US@rg=chzzzz", Some("en-CH")),
-            ("en_US@calendar=gregorian;rg=dezzzz", Some("en-DE")),
-            ("zh-Hant-TW", Some("zh-TW")),
-            ("es_419", Some("es-419")),
-            ("es-ES_tradnl", Some("es-ES")),
-            ("fr", Some("fr")),
-            ("C.UTF-8", None),
-            ("POSIX", None),
-            ("", None),
-            ("en'-alert(1)", None),
-            ("e'_US", None),
+    fn a_system_locale_is_read_as_a_region_and_as_a_language() {
+        for (name, region, spoken) in [
+            ("de_CH.UTF-8", Some("de-CH"), Some("de-CH")),
+            ("de_DE@euro", Some("de-DE"), Some("de-DE")),
+            ("en_US@rg=chzzzz", Some("en-CH"), Some("en-US")),
+            ("en_US@calendar=gregorian;rg=dezzzz", Some("en-DE"), Some("en-US")),
+            ("zh-Hant-TW", Some("zh-TW"), Some("zh-Hant-TW")),
+            ("zh_hans", Some("zh"), Some("zh-Hans")),
+            ("sr_RS@latin", Some("sr-RS"), Some("sr-RS")),
+            ("es_419", Some("es-419"), Some("es-419")),
+            ("es-ES_tradnl", Some("es-ES"), Some("es-ES")),
+            ("gsw-CH", Some("gsw-CH"), Some("gsw-CH")),
+            ("fr", Some("fr"), Some("fr")),
+            ("C.UTF-8", None, None),
+            ("POSIX", None, None),
+            ("", None, None),
+            ("en'-alert(1)", None, None),
+            ("e'_US", None, None),
+            ("de-C'H", Some("de"), Some("de")),
         ] {
-            assert_eq!(tag(name).as_deref(), read, "{name}");
+            assert_eq!(tag(name).as_deref(), region, "{name}");
+            assert_eq!(language(name).as_deref(), spoken, "{name}");
         }
     }
     #[test]
-    fn the_locale_of_dates_wins_over_the_language() {
-        let read = |held: &[(&str, &str)]| {
-            named(|name| held.iter().find(|one| one.0 == name).map(|one| one.1.to_owned()))
-        };
-        assert_eq!(read(&[("LANG", "en_US"), ("LC_TIME", "de_CH")]).as_deref(), Some("de_CH"));
-        assert_eq!(read(&[("LANG", "en_US"), ("LC_TIME", "")]).as_deref(), Some("en_US"));
-        assert_eq!(read(&[("LC_TIME", "de_CH"), ("LC_ALL", "C")]).as_deref(), Some("C"));
-        assert_eq!(read(&[]), None);
-    }
-    #[test]
-    fn a_system_language_keeps_its_script_and_country() {
-        for (name, read) in [
-            ("de_CH.UTF-8", Some("de-CH")),
-            ("gsw-CH", Some("gsw-CH")),
-            ("gsw", Some("gsw")),
-            ("zh-Hant-TW", Some("zh-Hant-TW")),
-            ("zh_hans", Some("zh-Hans")),
-            ("sr_RS@latin", Some("sr-RS")),
-            ("es_419", Some("es-419")),
-            ("es-ES_tradnl", Some("es-ES")),
-            ("en_US@rg=chzzzz", Some("en-US")),
-            ("C.UTF-8", None),
-            ("POSIX", None),
-            ("", None),
-            ("en'-alert(1)", None),
-            ("de-C'H", Some("de")),
+    fn dates_and_messages_each_follow_their_own_variable_first() {
+        for (held, dates, messages) in [
+            (&[("LANG", "en_US"), ("LC_TIME", "de_CH")][..], Some("de_CH"), Some("en-US")),
+            (&[("LANG", "en_US"), ("LC_TIME", "")], Some("en_US"), Some("en-US")),
+            (&[("LC_TIME", "de_CH"), ("LC_ALL", "C")], Some("C"), None),
+            (&[("LANG", "en_US"), ("LC_MESSAGES", "fr_CA")], Some("en_US"), Some("fr-CA")),
+            (&[("LANG", "en_US"), ("LANGUAGE", "gsw:de_CH:en")], Some("en_US"), Some("gsw")),
+            (&[("LANG", "en_US"), ("LANGUAGE", ":C:")], Some("en_US"), Some("en-US")),
+            (&[("LANGUAGE", "de")], None, None),
+            (&[], None, None),
         ] {
-            assert_eq!(language(name).as_deref(), read, "{name}");
+            let of = |name: &str| held.iter().find(|one| one.0 == name).map(|one| one.1.to_owned());
+            let first = first_of(["LC_ALL", "LC_TIME", "LANG"], of);
+            assert_eq!(first.as_deref(), dates, "{held:?}");
+            assert_eq!(spoken_in(of).as_deref(), messages, "{held:?}");
         }
-    }
-    #[test]
-    fn the_language_of_messages_wins_over_the_locale_of_dates() {
-        let read = |held: &[(&str, &str)]| {
-            spoken_in(|name| held.iter().find(|one| one.0 == name).map(|one| one.1.to_owned()))
-        };
-        assert_eq!(read(&[("LANG", "de_CH.UTF-8")]).as_deref(), Some("de-CH"));
-        assert_eq!(read(&[("LANG", "en_US"), ("LC_TIME", "de_CH")]).as_deref(), Some("en-US"));
-        assert_eq!(read(&[("LANG", "en_US"), ("LC_MESSAGES", "fr_CA")]).as_deref(), Some("fr-CA"));
-        assert_eq!(
-            read(&[("LANG", "en_US"), ("LANGUAGE", "gsw:de_CH:en")]).as_deref(),
-            Some("gsw")
-        );
-        assert_eq!(read(&[("LANG", "en_US"), ("LANGUAGE", ":C:")]).as_deref(), Some("en-US"));
-        assert_eq!(read(&[("LANG", "de_CH"), ("LC_ALL", "C")]).as_deref(), None);
-        assert_eq!(read(&[("LANGUAGE", "de")]).as_deref(), None);
-        assert_eq!(read(&[]), None);
     }
 }

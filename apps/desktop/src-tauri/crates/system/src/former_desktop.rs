@@ -9,38 +9,25 @@ const FORMER: [&str; 5] = [
 ];
 const ASIDE: &str = "before-orden";
 fn renamed(text: &str, now: &str) -> Option<String> {
-    let mut changed = false;
-    let lines: Vec<String> = text
-        .split('\n')
-        .map(|line| {
-            let Some((key, entries)) = line.split_once('=') else {
-                return line.to_owned();
-            };
-            let (entries, end) =
-                entries.strip_suffix('\r').map_or((entries, ""), |rest| (rest, "\r"));
-            if key.trim_start().starts_with('#') {
-                return line.to_owned();
-            }
-            let mut kept: Vec<&str> = Vec::new();
-            let (mut touched, mut named) = (false, false);
-            for entry in entries.split(';') {
-                let former = FORMER.iter().any(|one| one.eq_ignore_ascii_case(entry.trim()));
-                touched |= former;
-                let entry = if former { now } else { entry };
-                let ours = entry.trim() == now;
-                if !(ours && named) {
-                    kept.push(entry);
-                }
-                named |= ours;
-            }
-            if !touched {
-                return line.to_owned();
-            }
-            changed = true;
-            format!("{key}={}{end}", kept.join(";"))
-        })
-        .collect();
-    changed.then(|| lines.join("\n"))
+    let line = |line: &str| renamed_line(line, now).unwrap_or_else(|| line.to_owned());
+    let after = text.split('\n').map(line).collect::<Vec<_>>().join("\n");
+    (after != text).then_some(after)
+}
+fn renamed_line(line: &str, now: &str) -> Option<String> {
+    let former = |entry: &str| FORMER.iter().any(|one| one.eq_ignore_ascii_case(entry.trim()));
+    let (key, entries) = line.split_once('=')?;
+    let (entries, end) = entries.strip_suffix('\r').map_or((entries, ""), |rest| (rest, "\r"));
+    if key.trim_start().starts_with('#') || !entries.split(';').any(former) {
+        return None;
+    }
+    let mut kept: Vec<&str> = Vec::new();
+    for entry in entries.split(';') {
+        let entry = if former(entry) { now } else { entry };
+        if entry.trim() != now || !kept.iter().any(|one| one.trim() == now) {
+            kept.push(entry);
+        }
+    }
+    Some(format!("{key}={}{end}", kept.join(";")))
 }
 fn aside_of(list: &Path) -> PathBuf {
     let mut name = list.file_name().unwrap_or_default().to_os_string();
@@ -60,20 +47,9 @@ pub(crate) fn carried(list: &Path, now: &str) -> Result<bool, String> {
         orden_base::paths::write_atomically(&aside, before.as_bytes())
             .map_err(|error| orden_base::paths::cannot("keep a copy of", list, &error))?;
     }
-    let written = orden_base::paths::write_atomically(list, after.as_bytes());
-    if written.is_ok() && std::fs::read_to_string(list).is_ok_and(|back| back == after) {
-        return Ok(true);
-    }
-    let restored = orden_base::paths::write_atomically(list, before.as_bytes());
-    Err(format!(
-        "{} still names the former desktop entry: {}{}",
-        list.display(),
-        written.err().unwrap_or_else(|| "it did not read back as written".to_owned()),
-        restored
-            .err()
-            .map(|error| format!("; and it was not put back: {error}"))
-            .unwrap_or_default()
-    ))
+    orden_base::paths::write_atomically(list, after.as_bytes())
+        .map_err(|error| orden_base::paths::cannot("rename Orden in", list, &error))?;
+    Ok(true)
 }
 pub(crate) fn lists(config: Option<PathBuf>, data: Option<PathBuf>) -> Vec<PathBuf> {
     [

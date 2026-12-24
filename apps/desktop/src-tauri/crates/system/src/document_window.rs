@@ -17,27 +17,19 @@ pub fn show_document(
     Ok(())
 }
 #[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
 fn mark_document(window: &Window, edited: bool, path: String) -> Result<(), String> {
+    use objc2_app_kit::NSWindow;
     use tauri::Manager as _;
+
     let on = window.clone();
     window
         .run_on_main_thread(move || {
-            if let Ok(handle) = on.ns_window() {
-                set_document_state(handle, edited, &path);
+            let Ok(handle) = on.ns_window() else { return };
+            if let Some(shown) = unsafe { handle.cast::<NSWindow>().as_ref() } {
+                shown.setDocumentEdited(edited);
+                shown.setRepresentedFilename(&objc2_foundation::NSString::from_str(&path));
             }
         })
         .map_err(|error| format!("the window could not be marked: {error}"))
-}
-#[cfg(target_os = "macos")]
-#[allow(unsafe_code)]
-fn set_document_state(handle: *mut std::ffi::c_void, edited: bool, path: &str) {
-    use objc2_app_kit::NSWindow;
-    use objc2_foundation::NSString;
-
-    if handle.is_null() {
-        return;
-    }
-    let ns_window: &NSWindow = unsafe { &*handle.cast::<NSWindow>() };
-    ns_window.setDocumentEdited(edited);
-    ns_window.setRepresentedFilename(&NSString::from_str(path));
 }

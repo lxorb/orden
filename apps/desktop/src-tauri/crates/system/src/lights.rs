@@ -1,5 +1,4 @@
 const BAR: f64 = 38.0;
-#[cfg(target_os = "macos")]
 const TURNED: &str = "orden-full-screen";
 const LEFT: f64 = 12.0;
 fn spot(
@@ -16,7 +15,6 @@ fn spot(
     let top = ((BAR - height) / 2.0).round() - holder_top;
     (x, top)
 }
-#[cfg(target_os = "macos")]
 pub fn hold(window: &tauri::WebviewWindow) {
     use tauri::Manager as _;
     let Ok(pointer) = window.ns_window() else {
@@ -36,9 +34,7 @@ pub fn hold(window: &tauri::WebviewWindow) {
         let _ = window.run_on_main_thread(placing);
     }
 }
-#[cfg(target_os = "macos")]
 pub use native::{adopt, original_of, Answers};
-#[cfg(target_os = "macos")]
 mod native {
     use std::cell::Cell;
     use std::ffi::{c_void, CString};
@@ -334,24 +330,20 @@ mod tests {
         (point.0 - x).abs() < f64::EPSILON && (point.1 - y).abs() < f64::EPSILON
     }
     #[test]
-    fn a_light_is_centred_in_the_bar() {
-        assert!(at(spot((14.0, 14.0), 300.0, 0.0, 23.0, 0, false), LEFT, 12.0));
-        assert!(at(spot((14.0, 16.0), 300.0, 0.0, 20.0, 0, false), LEFT, 11.0));
-    }
-    #[test]
-    fn a_holder_lower_in_the_window_is_allowed_for() {
-        assert!(at(spot((14.0, 14.0), 300.0, 2.0, 23.0, 0, false), LEFT, 10.0));
-    }
-    #[test]
-    fn the_lights_keep_the_systems_own_pitch() {
-        assert!(at(spot((14.0, 14.0), 300.0, 0.0, 23.0, 2, false), LEFT + 46.0, 12.0));
-        assert!(at(spot((14.0, 16.0), 300.0, 0.0, 20.0, 1, false), LEFT + 20.0, 11.0));
-    }
-    #[test]
-    fn a_titlebar_laid_out_right_to_left_is_mirrored() {
+    fn a_light_is_centred_in_the_bar_at_the_systems_pitch_and_mirrored_right_to_left() {
         let right = 300.0 - LEFT - 14.0;
-        assert!(at(spot((14.0, 14.0), 300.0, 0.0, 23.0, 0, true), right, 12.0));
-        assert!(at(spot((14.0, 14.0), 300.0, 0.0, 23.0, 2, true), right - 46.0, 12.0));
+        for (height, holder_top, pitch, index, leftward, x, y) in [
+            (14.0, 0.0, 23.0, 0, false, LEFT, 12.0),
+            (16.0, 0.0, 20.0, 0, false, LEFT, 11.0),
+            (14.0, 2.0, 23.0, 0, false, LEFT, 10.0),
+            (14.0, 0.0, 23.0, 2, false, LEFT + 46.0, 12.0),
+            (16.0, 0.0, 20.0, 1, false, LEFT + 20.0, 11.0),
+            (14.0, 0.0, 23.0, 0, true, right, 12.0),
+            (14.0, 0.0, 23.0, 2, true, right - 46.0, 12.0),
+        ] {
+            let point = spot((14.0, height), 300.0, holder_top, pitch, index, leftward);
+            assert!(at(point, x, y), "{point:?} is not {x}, {y}");
+        }
     }
     #[test]
     fn the_bar_is_as_tall_as_the_themes_say() {
@@ -367,7 +359,6 @@ mod tests {
             "--traffic-lights must clear the zoom button, which ends at {last_light_ends}"
         );
     }
-    #[cfg(target_os = "macos")]
     #[test]
     fn the_page_hears_a_full_screen_turn_by_the_name_it_listens_for() {
         let page = include_str!("../../../../src/lib/windows/src/window-state.svelte.ts");
