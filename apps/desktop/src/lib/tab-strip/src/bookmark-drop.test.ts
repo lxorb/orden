@@ -14,16 +14,14 @@ vi.mock('../../workspace/src/api', () => ({
     ],
     bookmarks: { forEntry: ({ path }: { path: string }) => ({ kind: 'note', path: path.slice(7), text: '' }) },
   },
-  essentials: () =>
-    Promise.resolve({
-      landing: world.landing,
-      place: (marks: unknown[], at: number) => world.placed.push([marks, at]),
-      keepable: (tab: { fresh: boolean }) => tab.fresh,
-      keepUnsaved: (tab: { id: string }, at: number) => world.kept.push([tab.id, at]),
-    }),
+}))
+vi.mock('../../workspace/src/late', () => ({
+  landing: world.landing,
+  place: (marks: unknown[], at: number) => world.placed.push([marks, at]),
+  keepable: (tab: { fresh: boolean }) => tab.fresh,
+  keepUnsaved: (tab: { id: string }, at: number) => world.kept.push([tab.id, at]),
 }))
 const { droppedOnBookmarks } = await import('./bookmark-drop')
-await new Promise((done) => setTimeout(done))
 beforeEach(() => {
   world.placed.length = 0
   world.kept.length = 0
