@@ -747,6 +747,7 @@
     if (phase !== 'gone') return
     holdLater()
     const stands = webPages().holdStill()
+    if (stillness()) webPages().clearWay()
     standsBy = stands ? performance.now() + STANDS : 0
     void stands?.finally(() => (standsBy = 0))
     corner = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--card-radius')) || 0

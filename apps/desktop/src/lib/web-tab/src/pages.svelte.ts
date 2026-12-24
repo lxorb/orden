@@ -155,6 +155,7 @@ export class Page {
   shotAt = 0
   shooting: Promise<void> | null = null
   watched: Watch = 'none'
+  drawn = Promise.resolve()
   stirred = true
   blanking: ReturnType<typeof setTimeout> | undefined
   shown = false
@@ -273,8 +274,8 @@ class Pages {
     const covered = this.still || page.room?.dimmed === true
     page.veil = veilOver(page.veil, covered, page.sent?.visible === true && !page.sent.away)
   }
-  private async veiled(tabId: string, page: Page, quick = false): Promise<void> {
-    await (await still()).stoodIn(this, tabId, page, quick)
+  private async veiled(tabId: string, page: Page, held = false): Promise<void> {
+    await (await still()).stoodIn(this, tabId, page, held)
   }
   private opens(page: Page, work: Promise<unknown>): Promise<void> {
     const opened = () => {
@@ -424,9 +425,10 @@ class Pages {
     this.hold = 'waits'
     const shown = this.inPlace()
     if (shown.length === 0) return null
-    const held = shown.map(([tabId, page]) => {
+    const held = shown.map(async ([tabId, page]) => {
       this.cover(page)
-      return this.veiled(tabId, page, true)
+      await this.veiled(tabId, page, true)
+      unawaited(this.shoot(tabId, true))
     })
     return Promise.all(held).then(() => undefined)
   }
@@ -798,13 +800,14 @@ class Pages {
           }
           void this.saw(tab, url, named)
         }
-        if (was && !on) {
+        const ended = was && !on
+        if (ended) {
           page.landed ??= page.url
           this.painted(tab, page)
           page.shot = null
-          void this.shoot(tab)
         }
-        void this.settle(tab, page)
+        const placed = this.settle(tab, page)
+        void (ended ? placed.then(() => this.shoot(tab)) : placed)
         if (on || !(was || moved)) return
         landed(tab)
         void this.rehouse(tab, page.own)
