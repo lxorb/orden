@@ -156,13 +156,14 @@ describe('how much one evaluation of a guarded base may take', () => {
     const clock = vi.spyOn(performance, 'now').mockImplementation(() => (now += 100))
     const under = '"a".repeat(10000).split("").length == 10000'
     const rows = Array.from({ length: 1000 }, (_, at) => noteRow(`n${at}.md`, {}))
-    const first = answer(baseWith(under, true), 0, rows, context)
+    const base = baseWith(under, true)
+    const first = answer(base, 0, rows, context)
     expect(first.total).toBeGreaterThan(0)
     expect(first.total).toBeLessThan(1000)
     expect(first.partial).toBe(true)
     now += 2000
     clock.mockImplementation(() => now)
-    expect(answer(baseWith(under, true), 0, rows.slice(0, 5), context).total).toBe(5)
+    expect(answer(base, 0, rows.slice(-5), context).total).toBe(5)
     clock.mockRestore()
   })
   test('a count that is no number leaves the clock looking', () => {

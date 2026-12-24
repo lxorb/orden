@@ -17,8 +17,6 @@ interface RowFacts {
 }
 interface Getter {
   run: (scope: Scope) => Val
-  local: boolean
-  clock: boolean
 }
 const PLAIN_NAME = /^[A-Za-z_$][\w$]*$/
 function keyNamed(property: string): string | null {
@@ -37,41 +35,23 @@ const orNull =
 function getter(base: Base, property: string): Getter {
   const formula = property.startsWith('formula.') ? property.slice(8) : null
   if (formula !== null && held(base.formulas, formula) !== undefined)
-    return {
-      local: true,
-      clock: false,
-      run: orNull((scope) => (scope.row ? scope.formula(formula, scope.row) : null)),
-    }
+    return { run: orNull((scope) => (scope.row ? scope.formula(formula, scope.row) : null)) }
   try {
     const compiled = compile(property)
     const key = keyNamed(property)
     const run = orNull(compiled.run)
     return {
-      local: compiled.local,
-      clock: compiled.clock,
       run: (scope) =>
         key !== null && scope.row && Object.hasOwn(scope.row.note, key) ? fieldOf(scope.row.note, key) : run(scope),
     }
   } catch (error) {
     if (!(error instanceof BasesError)) throw error
     const name = bare(property)
-    return {
-      local: true,
-      clock: false,
-      run: (scope) => (scope.row ? fieldOf(scope.row.note, name) : null),
-    }
+    return { run: (scope) => (scope.row ? fieldOf(scope.row.note, name) : null) }
   }
 }
-const thisIds = new WeakMap<Row, number>()
-let thisCount = 0
-function thisId(row: Row): number {
-  const known = thisIds.get(row)
-  if (known !== undefined) return known
-  thisCount += 1
-  thisIds.set(row, thisCount)
-  return thisCount
-}
-const NONE: Getter = { local: true, clock: false, run: () => null }
+const NONE: Getter = { run: () => null }
+const KEYED = ['today', 'me', 'zone'] as const
 export function viewOf(base: Base, view: string | number | undefined): View | undefined {
   if (typeof view === 'number') return base.views[view]
   return base.views.find((one) => one.name === view) ?? base.views[0]
@@ -116,67 +96,57 @@ export function compileView(base: Base, which?: string | number): CompiledView {
   const group = view.groupBy ? getter(base, view.groupBy.property) : NONE
   const sub = view.orden.subGroupBy ? getter(base, view.orden.subGroupBy.property) : NONE
   const shown = view.order.map((column) => getter(base, column))
-  const formulas = Object.values(base.formulas).flatMap((source) => {
-    try {
-      return [compile(source)]
-    } catch {
-      return []
-    }
-  })
-  const getters = [group, sub, ...sorts.map((one) => one.get), ...shown]
-  const local = filter.local && [...formulas, ...getters].every((one) => one.local)
-  const clock = filter.clock || [...formulas, ...getters].some((one) => one.clock)
   const kinds = view.orden.rows ?? 'notes'
   const fanOut = view.type === 'kanban' || view.type === 'board' || view.groupBy?.property === 'task.tags'
   const showCompleted = view.orden.showCompleted ?? false
   let facts = new WeakMap<Row, RowFacts>()
   let factsFor = ''
   const answer = (rows: readonly Row[], context: Context): Answer => {
-    const key = [
-      context.today,
-      clock ? context.now : '',
-      context.this ? thisId(context.this) : '',
-      context.me ?? '',
-      context.zone ?? '',
-    ].join('\n')
-    if (!local || key !== factsFor) {
-      facts = new WeakMap()
-      factsFor = key
-    }
+    const key = KEYED.map((name) => context[name] ?? '').join('\n')
+    if (key !== factsFor) facts = new WeakMap()
+    factsFor = key
+    let beyondRow = 0
+    const watched = new Proxy(context, {
+      get(target, name): unknown {
+        if (!KEYED.some((one) => one === name)) beyondRow++
+        return Reflect.get(target, name)
+      },
+    })
     const read = formulaReader(base.formulas)
     const scope: Scope = {
       row: null,
-      context,
+      context: watched,
       locals: null,
       formula: (name, row) => read(name, row, scope),
     }
-    const words = (context.search ?? '').toLowerCase().split(/\s+/).filter(Boolean)
-    const factsOf = (row: Row): RowFacts => {
-      const known = facts.get(row)
-      if (known) return known
+    const onRow = <T>(row: Row, run: () => T): T => {
       scope.row = row
-      const pass = filter.test(scope)
-      const made: RowFacts = pass
-        ? {
-            pass,
-            sort: sorts.map((one) => one.get.run(scope)),
-            group: group.run(scope),
-            sub: sub.run(scope),
-            words: null,
-          }
-        : { pass, sort: [], group: null, sub: null, words: null }
-      facts.set(row, made)
-      return made
+      const before = beyondRow
+      const { value, partial } = refusing(run)
+      if (beyondRow > before || partial) facts.delete(row)
+      return value
     }
-    const wordsOf = (row: Row, one: RowFacts): string => {
-      if (one.words === null) {
-        scope.row = row
-        one.words = [row.file.basename, row.task?.text ?? '', ...shown.map((get) => text(get.run(scope)))]
-          .join('\n')
-          .toLowerCase()
-      }
-      return one.words
-    }
+    const words = (context.search ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+    const factsOf = (row: Row): RowFacts =>
+      facts.get(row) ??
+      onRow(row, () => {
+        const pass = filter.test(scope)
+        const made: RowFacts = pass
+          ? {
+              pass,
+              sort: sorts.map((one) => one.get.run(scope)),
+              group: group.run(scope),
+              sub: sub.run(scope),
+              words: null,
+            }
+          : { pass, sort: [], group: null, sub: null, words: null }
+        facts.set(row, made)
+        return made
+      })
+    const wordsOf = (row: Row, one: RowFacts): string =>
+      (one.words ??= onRow(row, () =>
+        [row.file.basename, row.task?.text ?? '', ...shown.map((get) => text(get.run(scope)))].join('\n').toLowerCase(),
+      ))
     const kept: { row: Row; facts: RowFacts; at: number }[] = []
     const spaces = new Map<string, Row>()
     rows.forEach((row, at) => {

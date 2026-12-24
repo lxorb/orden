@@ -4,16 +4,12 @@ import type { Filter } from './types'
 
 interface CompiledFilter {
   test: (scope: Scope) => boolean
-  local: boolean
-  clock: boolean
 }
-const ALWAYS: CompiledFilter = { test: () => true, local: true, clock: false }
+const ALWAYS: CompiledFilter = { test: () => true }
 function compileOne(filter: Filter): CompiledFilter {
   if (typeof filter === 'string') {
     const expression = compile(filter)
     return {
-      local: expression.local,
-      clock: expression.clock,
       test: (scope) => {
         try {
           return truthy(expression.run(scope))
@@ -30,15 +26,13 @@ function compileOne(filter: Filter): CompiledFilter {
         ? (['or', filter.or] as const)
         : (['not', filter.not] as const)
   const tests = members.map(compileOne)
-  const local = tests.every((one) => one.local)
-  const clock = tests.some((one) => one.clock)
   switch (kind) {
     case 'and':
-      return { local, clock, test: (scope) => tests.every((one) => one.test(scope)) }
+      return { test: (scope) => tests.every((one) => one.test(scope)) }
     case 'or':
-      return { local, clock, test: (scope) => tests.some((one) => one.test(scope)) }
+      return { test: (scope) => tests.some((one) => one.test(scope)) }
     case 'not':
-      return { local, clock, test: (scope) => !tests.some((one) => one.test(scope)) }
+      return { test: (scope) => !tests.some((one) => one.test(scope)) }
   }
 }
 export function compileFilters(...filters: (Filter | undefined)[]): CompiledFilter {
