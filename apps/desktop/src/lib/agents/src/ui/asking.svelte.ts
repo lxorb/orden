@@ -5,7 +5,6 @@ export interface ReaderAsk {
   id: string
   agent: string
   thread?: string
-  from?: unknown
   kind: 'choice' | 'text'
   message: string
   choices: string[]
@@ -14,36 +13,49 @@ export interface ReaderAsk {
 interface Answered {
   answer: string | null
 }
-type Hearing = (said: Answered) => void
-type Asked = { ask: ReaderAsk } & ({ state: 'open'; hearing: Set<Hearing> } | { state: 'answered'; said: Answered })
+type Asked = { ask: ReaderAsk } & (
+  | { state: 'theirs'; from: unknown }
+  | { state: 'open'; hearing: Set<(said: Answered) => void> }
+  | { state: 'answered'; said: Answered }
+)
 const EXPIRES = 24 * 60 * 60_000
 class Asking {
-  waiting = $state.raw<ReaderAsk[]>([])
-  private readonly own = new Map<string, Asked>()
+  private all = $state.raw<readonly Asked[]>([])
+  readonly waiting: readonly ReaderAsk[] = $derived(
+    this.all.filter((one) => one.state !== 'answered').map((one) => one.ask),
+  )
   private readonly askedOf = new Set<(one: ReaderAsk) => void>()
   private readonly goneOf = new Set<(id: string) => void>()
   constructor() {
-    windows.hear('reader-asked', ({ from, ask }) => this.add({ ...(ask as ReaderAsk), from }))
-    windows.hear('reader-gone', ({ id }) => this.remove(id))
+    windows.hear('reader-asked', ({ from, ask }) => {
+      const theirs = ask as ReaderAsk
+      if (!this.find(theirs.id)) this.put(theirs.id, { ask: theirs, state: 'theirs', from })
+    })
+    windows.hear('reader-gone', ({ id }) => this.put(String(id), null))
     windows.hear('reader-answer', ({ id, answer }) => {
-      if (this.own.has(String(id))) this.answer(String(id), typeof answer === 'string' ? answer : null)
+      if (this.find(String(id))?.state === 'open') this.answer(String(id), typeof answer === 'string' ? answer : null)
     })
     windows.hear('reader-asked?', () => {
-      for (const ask of this.waiting) if (this.own.has(ask.id)) windows.say('reader-asked', { ask })
+      for (const { ask, state } of this.all) if (state === 'open') windows.say('reader-asked', { ask })
     })
     windows.hear('bye', ({ from }) => {
-      for (const one of this.waiting) if (one.from === from) this.remove(one.id)
+      for (const one of this.all) if (one.state === 'theirs' && one.from === from) this.put(one.ask.id, null)
     })
     windows.say('reader-asked?')
   }
-  private add(one: ReaderAsk): void {
-    if (this.waiting.some((other) => other.id === one.id)) return
-    this.waiting = [...this.waiting, one]
-    for (const asked of [...this.askedOf]) asked(one)
+  private find(id: string): Asked | undefined {
+    return this.all.find((one) => one.ask.id === id)
   }
-  private remove(id: unknown): void {
-    this.waiting = this.waiting.filter((one) => one.id !== id)
-    for (const gone of [...this.goneOf]) gone(String(id))
+  private put(id: string, now: Asked | null): void {
+    const waited = this.waits(id)
+    const others = this.all.filter((one) => one.ask.id !== id)
+    this.all = now ? [...others, now] : others
+    if (waited === this.waits(id)) return
+    if (waited) for (const gone of [...this.goneOf]) gone(id)
+    else if (now) for (const asked of [...this.askedOf]) asked(now.ask)
+  }
+  private waits(id: string): boolean {
+    return this.waiting.some((one) => one.id === id)
   }
   onAsked(asked: (one: ReaderAsk) => void): () => void {
     this.askedOf.add(asked)
@@ -61,49 +73,45 @@ class Asking {
       }
       this.goneOf.add(left)
       signal.addEventListener('abort', over, { once: true })
-      if (signal.aborted || !this.waiting.some((one) => one.id === id)) over()
+      if (signal.aborted || !this.waits(id)) over()
     })
   }
   ask(question: Omit<ReaderAsk, 'id'>): ReaderAsk {
-    const one = { ...question, id: `ask_${identifier()}` }
-    this.own.set(one.id, { ask: one, state: 'open', hearing: new Set() })
-    setTimeout(() => this.expire(one.id), EXPIRES)
-    windows.say('reader-asked', { ask: one })
-    this.add(one)
-    return one
-  }
-  private expire(id: string): void {
-    this.answer(id, null)
-    this.own.delete(id)
+    const ask = { ...question, id: `ask_${identifier()}` }
+    setTimeout(() => {
+      this.answer(ask.id, null)
+      this.put(ask.id, null)
+    }, EXPIRES)
+    windows.say('reader-asked', { ask })
+    this.put(ask.id, { ask, state: 'open', hearing: new Set() })
+    return ask
   }
   of(agent: string): ReaderAsk[] {
     return this.waiting.filter((one) => one.agent === agent)
   }
   knows(agent: string, id: string, thread?: string): boolean {
-    const owner = this.own.get(id)?.ask
-    return owner?.agent === agent && owner.thread === thread
+    const one = this.find(id)
+    return !!one && one.state !== 'theirs' && one.ask.agent === agent && one.ask.thread === thread
   }
   answer(id: string, answer: string | null): void {
-    if (!this.waiting.some((one) => one.id === id)) return
-    const one = this.own.get(id)
-    if (one?.state !== 'open') {
+    const one = this.find(id)
+    if (!one || one.state === 'answered') return
+    if (one.state === 'theirs') {
       windows.say('reader-answer', { id, answer })
-      this.remove(id)
+      this.put(id, null)
       return
     }
     const said = { answer }
-    if (one.hearing.size) this.own.delete(id)
-    else this.own.set(id, { ask: one.ask, state: 'answered', said })
+    this.put(id, one.hearing.size ? null : { ask: one.ask, state: 'answered', said })
     for (const heard of one.hearing) heard(said)
     windows.say('reader-gone', { id })
-    this.remove(id)
     unshow(`ask-${id}`)
   }
   heard(id: string, patience: number, signal?: AbortSignal): Promise<Answered | null> {
-    const one = this.own.get(id)
-    if (!one) return Promise.resolve(null)
+    const one = this.find(id)
+    if (!one || one.state === 'theirs') return Promise.resolve(null)
     if (one.state === 'answered') {
-      this.own.delete(id)
+      this.put(id, null)
       return Promise.resolve(one.said)
     }
     return new Promise((settle) => {
@@ -120,14 +128,11 @@ class Asking {
       if (signal?.aborted) heard(null)
     })
   }
-  forget(agent: string): void {
-    for (const one of this.of(agent)) this.answer(one.id, null)
-  }
   keepOnly(agents: ReadonlySet<string>): void {
-    for (const [id, { ask, state }] of this.own) {
+    for (const { ask, state } of this.all) {
       if (ask.thread || agents.has(ask.agent)) continue
-      if (state === 'open') this.answer(id, null)
-      else this.own.delete(id)
+      if (state === 'open') this.answer(ask.id, null)
+      if (state === 'answered') this.put(ask.id, null)
     }
   }
 }

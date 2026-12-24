@@ -1,23 +1,21 @@
 <script lang="ts">
   import { localDate, dur, slide, keep, storedText, invoke, isDesktop, platform } from '../../../platform/src/api'
-  import { BackLayer, Facts, arrive, segmented, held, Unloaded } from '../../../ui-kit/src/api'
+  import { BackLayer, Facts, arrive, held, Unloaded } from '../../../ui-kit/src/api'
   import { onMount } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { account, connectors } from '../../../accounts/src/api'
   import AgentMark from '../settings/AgentMark.svelte'
-  import { grants, tauriCrate } from '../settings/crate'
+  import { crate } from '../crate'
   import { AgentsPane } from '../settings/pane.svelte'
-  import { reach } from '../settings/reach.svelte'
   import { settingsWindow } from '@orden/contracts'
   import AccountSteps from './AccountSteps.svelte'
-  import { type Choice, choices, shownFirst, viaAccount } from './choices'
+  import { type Choice, choices, onThisComputer, shownFirst, viaAccount } from './choices'
   import LocalSteps from './LocalSteps.svelte'
-  import { Hint, Switch } from '../../../ui-controls/src/api'
+  import { Hint, Segmented, Switch } from '../../../ui-controls/src/api'
 
   const { ondetail }: { ondetail?: (open: boolean) => void } = $props()
   const CHOICE_KEY = 'orden:access-choice'
-  const local = reach.offered
-  const pane = reach.standIn ? new AgentsPane(reach.standIn) : local ? new AgentsPane(tauriCrate, grants) : null
+  const pane = isDesktop ? new AgentsPane(crate) : null
   $effect(() => {
     if (!pane) return
     void pane.open()
@@ -41,25 +39,23 @@
         )
       : [],
   )
-  const offered = $derived(choices(local, !!account.user))
+  const offered = $derived(choices(isDesktop, !!account.user))
   let picked = $state<Choice | null>(null)
   const choice = $derived(picked ?? shownFirst(offered, storedText(CHOICE_KEY)))
-  const LABELS: Record<Choice, () => string> = {
-    'claude-code': () => 'Claude Code',
-    codex: () => 'Codex',
-    antigravity: () => 'Antigravity',
-    claude: () => 'Claude',
-    chatgpt: () => 'ChatGPT',
-    other: () => 'Other',
+  const LABELS: Record<Choice, string> = {
+    'claude-code': 'Claude Code',
+    codex: 'Codex',
+    antigravity: 'Antigravity',
+    claude: 'Claude',
+    chatgpt: 'ChatGPT',
+    other: 'Other',
   }
   function pick(one: Choice) {
     picked = one
     keep(CHOICE_KEY, one)
   }
-  const when = (at: number | null | undefined) =>
-    at === null || at === undefined
-      ? 'Not used yet.'
-      : `Last used ${localDate(at, { dateStyle: 'short', timeStyle: 'medium' })}.`
+  const when = (at: number | null = null) =>
+    at === null ? 'Not used yet.' : `Last used ${localDate(at, { dateStyle: 'short', timeStyle: 'medium' })}.`
   const access = (readOnly: boolean) => (readOnly ? 'Reads your notes.' : 'Reads and writes your notes.')
   const anything = $derived(
     listed.length > 0 || (!!account.user && (connectors.clients.length > 0 || !!connectors.token?.exists)),
@@ -187,21 +183,20 @@
           </div>
         {/if}
 
-        {#if choice && (!local || pane?.ready)}
+        {#if choice && (!pane || pane.ready)}
           <h3>{anything ? 'Connect another' : 'Connect'}</h3>
-          <div class="orden-segmented" role="tablist" use:segmented>
-            {#each offered as one (one)}
-              <button role="tab" class:on={choice === one} aria-selected={choice === one} onclick={() => pick(one)}>
-                {LABELS[one]()}
-              </button>
-            {/each}
-          </div>
+          <Segmented
+            label="Connect"
+            options={offered.map((value) => ({ label: LABELS[value], value }))}
+            value={choice}
+            onpick={pick}
+          />
 
-          {#if pane && (choice === 'claude-code' || choice === 'codex' || choice === 'antigravity' || choice === 'other')}
+          {#if pane && onThisComputer(choice)}
             <LocalSteps {pane} client={choice} />
           {/if}
-          {#if account.user && (viaAccount(choice) || choice === 'other')}
-            <AccountSteps client={viaAccount(choice) ? choice : 'other'} />
+          {#if account.user && viaAccount(choice)}
+            <AccountSteps client={choice} />
           {/if}
         {/if}
       {/if}

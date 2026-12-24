@@ -1,60 +1,57 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
-  import { Copyable } from '../../../ui-controls/src/api'
-  import { CopyButton } from '../../../ui-controls/src/api'
+  import { Copyable, CopyButton } from '../../../ui-controls/src/api'
   import { dur, slide } from '../../../platform/src/api'
-  import { type McpClient, mcpLine } from '../mcp'
+  import { mcpLine } from '../mcp'
   import type { AgentsPane } from '../settings/pane.svelte'
+  import type { LocalChoice } from './choices'
 
-  const { pane, client }: { pane: AgentsPane; client: 'claude-code' | 'codex' | 'antigravity' | 'other' } = $props()
-  const lineOf = (way: typeof client): McpClient =>
-    way === 'claude-code' ? 'claude' : way === 'codex' ? 'codex' : 'json'
-  let making = $state(false)
+  const { pane, client }: { pane: AgentsPane; client: LocalChoice } = $props()
+  let made = $state.raw<'folded' | 'naming' | { token: string | null }>('folded')
+  const open = $derived(made !== 'folded')
   let name = $state('')
-  const line = $derived(pane.program === null ? null : mcpLine(pane.program, lineOf(client)))
+  const line = $derived(pane.program === null ? null : mcpLine(pane.program, client))
   function fold() {
-    making = !making
-    if (making) return
-    pane.minted = null
+    made = open ? 'folded' : 'naming'
     name = ''
+  }
+  async function make(event: Event) {
+    event.preventDefault()
+    const asked = { token: null }
+    made = asked
+    const token = await pane.mint(name)
+    if (made === asked) made = token === null ? 'naming' : { token }
   }
 </script>
 
 {#if line !== null}
-  {#if client === 'antigravity'}
-    <p class="hint">
-      In Antigravity, open the … menu at the top of the agent panel, then MCP Servers → Manage MCP Servers → View raw
-      config, and add this entry to it.
-    </p>
-    <pre>{line}</pre>
-    <CopyButton value={line} wide />
-  {:else if client === 'other'}
-    <pre>{line}</pre>
-    <CopyButton value={line} wide />
-  {:else}
+  {#if client === 'claude-code' || client === 'codex'}
     <Copyable label="Command" value={line} />
+  {:else}
+    {#if client === 'antigravity'}
+      <p class="hint">
+        In Antigravity, open the … menu at the top of the agent panel, then MCP Servers → Manage MCP Servers → View raw
+        config, and add this entry to it.
+      </p>
+    {/if}
+    <pre>{line}</pre>
+    <CopyButton value={line} wide />
   {/if}
 {/if}
 
 {#if client === 'other'}
-  <button class="disclose" aria-expanded={making} onclick={fold}>
-    <svg class="chevron" class:open={making} viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" /></svg>
+  <button class="disclose" aria-expanded={open} onclick={fold}>
+    <svg class="chevron" class:open viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" /></svg>
     A client on another machine?
   </button>
 
-  {#if making}
+  {#if open}
     <div class="made" transition:slide={{ duration: dur(180), easing: cubicOut }}>
-      {#if pane.minted}
-        <Copyable value={pane.minted.token} />
+      {#if typeof made === 'object' && made.token !== null}
+        <Copyable value={made.token} />
         <p class="hint">Shown only once.</p>
       {:else}
-        <form
-          class="make"
-          onsubmit={(event) => {
-            event.preventDefault()
-            void pane.mint(name)
-          }}
-        >
+        <form class="make" onsubmit={(event) => void make(event)}>
           <input
             class="named"
             bind:value={name}

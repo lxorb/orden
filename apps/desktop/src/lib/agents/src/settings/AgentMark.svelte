@@ -1,7 +1,6 @@
 <script lang="ts">
-  import { accentFor } from '../../../theme/src/api'
+  import { accentFor, theme } from '../../../theme/src/api'
   import { initial } from '../../../ui-kit/src/api'
-  import { theme } from '../../../theme/src/api'
 
   const { name }: { name: string } = $props()
 </script>

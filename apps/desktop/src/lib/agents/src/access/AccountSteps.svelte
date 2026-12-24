@@ -1,15 +1,17 @@
 <script lang="ts">
+  import type { Snippet } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { MCP_URL, connectors } from '../../../accounts/src/api'
   import { Copyable, CopyButton, Outward, Switch } from '../../../ui-controls/src/api'
   import { openExternal, dur, fly, slide } from '../../../platform/src/api'
+  import type { AccountChoice } from './choices'
 
-  const { client }: { client: 'claude' | 'chatgpt' | 'other' } = $props()
+  const { client }: { client: AccountChoice } = $props()
   const CLAUDE_CONNECTORS = 'https://claude.ai/settings/connectors'
   const CHATGPT_PLUGINS = 'https://chatgpt.com/plugins'
   const CLAUDE_CODE = `claude mcp add --transport http orden ${MCP_URL}`
-  let showCode = $state(false)
-  let showConfig = $state(false)
+  let unfolded = $state<AccountChoice | null>(null)
+  const open = $derived(unfolded === client)
   const config = (token?: string | null) =>
     JSON.stringify(
       {
@@ -25,8 +27,48 @@
     )
 </script>
 
-{#snippet chevron(open: boolean)}
-  <svg class="chevron" class:open viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" /></svg>
+{#snippet folding(label: string, inside: Snippet)}
+  <button class="disclose" aria-expanded={open} onclick={() => (unfolded = open ? null : client)}>
+    <svg class="chevron" class:open viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" /></svg>
+    {label}
+  </button>
+  {#if open}
+    <div class="disclosed" transition:slide={{ duration: dur(180), easing: cubicOut }}>{@render inside()}</div>
+  {/if}
+{/snippet}
+{#snippet inCode()}
+  <Copyable label="Command" value={CLAUDE_CODE} />
+  <p class="hint">Run it in a terminal, then type /mcp in Claude Code to sign in.</p>
+{/snippet}
+{#snippet byHand()}
+  <p class="hint">For a client that takes a JSON block instead of a URL.</p>
+  <pre>{config()}</pre>
+  <CopyButton value={config()} wide />
+
+  <p class="hint">A client that cannot sign in can be given a token instead. It is shown only once.</p>
+  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+  <div class="switch" onclick={() => connectors.setReadOnly(!connectors.readOnly)}>
+    <span class="name">Let it write to my notes, not only read them</span>
+    <Switch
+      on={!connectors.readOnly}
+      label="Let it write to my notes, not only read them"
+      onchange={(on: boolean) => connectors.setReadOnly(!on)}
+    />
+  </div>
+
+  {#if connectors.freshToken}
+    <div class="fresh" transition:slide={{ duration: dur(200), easing: cubicOut }}>
+      <pre>{config(connectors.freshToken)}</pre>
+      <CopyButton value={config(connectors.freshToken)} wide />
+    </div>
+  {:else}
+    <button class="orden-button" disabled={connectors.busy} onclick={() => connectors.createToken()}>
+      {connectors.token?.exists ? 'Replace the token' : 'Create a token'}
+    </button>
+  {/if}
+  {#if connectors.error}
+    <p class="hint bad">{connectors.error}</p>
+  {/if}
 {/snippet}
 
 {#key client}
@@ -49,16 +91,7 @@
         </li>
       </ol>
 
-      <button class="disclose" aria-expanded={showCode} onclick={() => (showCode = !showCode)}>
-        {@render chevron(showCode)}
-        Using Claude Code instead?
-      </button>
-      {#if showCode}
-        <div class="disclosed" transition:slide={{ duration: dur(180), easing: cubicOut }}>
-          <Copyable label="Command" value={CLAUDE_CODE} />
-          <p class="hint">Run it in a terminal, then type /mcp in Claude Code to sign in.</p>
-        </div>
-      {/if}
+      {@render folding('Using Claude Code instead?', inCode)}
     {:else if client === 'chatgpt'}
       <ol class="steps">
         <li>
@@ -83,50 +116,13 @@
         </li>
       </ol>
     {:else}
-      <div class="steps-wrap">
-        <p class="note">
-          Any MCP client that speaks Streamable HTTP with OAuth. Give it the URL: it registers itself and opens Orden’s
-          sign-in page.
-        </p>
-        <Copyable label="Server URL" value={MCP_URL} />
+      <p class="note">
+        Any MCP client that speaks Streamable HTTP with OAuth. Give it the URL: it registers itself and opens Orden’s
+        sign-in page.
+      </p>
+      <Copyable label="Server URL" value={MCP_URL} />
 
-        <button class="disclose" aria-expanded={showConfig} onclick={() => (showConfig = !showConfig)}>
-          {@render chevron(showConfig)}
-          Show config
-        </button>
-        {#if showConfig}
-          <div class="disclosed" transition:slide={{ duration: dur(180), easing: cubicOut }}>
-            <p class="hint">For a client that takes a JSON block instead of a URL.</p>
-            <pre>{config()}</pre>
-            <CopyButton value={config()} wide />
-
-            <p class="hint">A client that cannot sign in can be given a token instead. It is shown only once.</p>
-            <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-            <div class="switch" onclick={() => connectors.setReadOnly(!connectors.readOnly)}>
-              <span class="name">Let it write to my notes, not only read them</span>
-              <Switch
-                on={!connectors.readOnly}
-                label="Let it write to my notes, not only read them"
-                onchange={(on: boolean) => connectors.setReadOnly(!on)}
-              />
-            </div>
-
-            {#if connectors.freshToken}
-              <div class="fresh" transition:slide={{ duration: dur(200), easing: cubicOut }}>
-                <pre>{config(connectors.freshToken)}</pre>
-                <CopyButton value={config(connectors.freshToken)} wide />
-              </div>
-            {:else}
-              <button class="orden-button" disabled={connectors.busy} onclick={() => connectors.createToken()}>
-                {connectors.token?.exists ? 'Replace the token' : 'Create a token'}
-              </button>
-            {/if}
-            {#if connectors.error}
-              <p class="hint bad">{connectors.error}</p>
-            {/if}
-          </div>
-        {/if}
-      </div>
+      {@render folding('Show config', byHand)}
     {/if}
   </div>
 {/key}
@@ -141,9 +137,6 @@
   .switch .name {
     flex: 1;
     min-width: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
   }
   .steps-wrap {
     display: flex;
