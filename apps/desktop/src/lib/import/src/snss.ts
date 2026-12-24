@@ -39,8 +39,8 @@ interface Tab {
   pages: Map<number, { url: string; title: string }>
   selected: number | null
 }
-export function readSnss(bytes: Uint8Array): SnssSession | 'locked' | null {
-  if (bytes.length < 8 || SIGNATURE.some((byte, at) => bytes[at] !== byte)) return null
+export function readSnss(bytes: Uint8Array): SnssSession | 'locked' {
+  if (bytes.length < 8 || SIGNATURE.some((byte, at) => bytes[at] !== byte)) throw new Error('not a session')
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   if (!CLEAR.has(view.getInt32(4, true))) return 'locked'
   const tabs = new Map<number, Tab>()
@@ -66,7 +66,10 @@ export function readSnss(bytes: Uint8Array): SnssSession | 'locked' | null {
     const id = bytes[at] ?? -1
     const said = new Reader(bytes.subarray(at + 1, at + size))
     at += size
-    tried(() => apply(id, said))
+    tried(() => {
+      apply(id, said)
+      return id
+    })
   }
   function apply(id: number, said: Reader) {
     switch (id) {

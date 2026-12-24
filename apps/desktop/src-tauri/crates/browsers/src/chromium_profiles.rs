@@ -112,7 +112,9 @@ fn arc_homes(local: &Path) -> Vec<PathBuf> {
 pub fn read_arc_sidebar(profile: String) -> Result<String, String> {
     let listed = profiles("arc");
     let one = listed_at("arc", &profile, &listed)?;
-    let path = sidebar_of(Path::new(&one.path)).ok_or("Arc keeps no sidebar here")?;
+    let Some(path) = sidebar_of(Path::new(&one.path)) else {
+        return Ok("null".to_string());
+    };
     let size = fs::metadata(&path).map_err(|error| format!("{ARC_SIDEBAR}: {error}"))?.len();
     if size > MOST_SIDEBAR_BYTES {
         return Err(format!("{ARC_SIDEBAR} is larger than any sidebar"));

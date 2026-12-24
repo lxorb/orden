@@ -19,7 +19,7 @@ export async function zenSession(profile: ZenProfile, told: Arriving): Promise<S
     ? await browserJson(told, 'places.sqlite', 'read_zen_places', profile.path)
     : null
   for (const file of profile.files.filter((one) => one.includes('session'))) {
-    const session = readZenSession(mozJson(await zenFile(told, profile.path, file)), places)
+    const session = readZenSession(await zenFile(told, profile.path, file, mozJson), places)
     if (session) return withBookmarks(session, places)
   }
   throw new Error('Zen’s tabs could not be read.')
