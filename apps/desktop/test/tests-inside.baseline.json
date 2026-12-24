@@ -546,7 +546,6 @@
   "apps/desktop/src/lib/import/src/zen-plan.test.ts": 3,
   "apps/desktop/src/lib/import/src/zen-versions.test.ts": 3,
   "apps/desktop/src/lib/import/src/zen.test.ts": 2,
-  "apps/desktop/src/lib/kept-for-good/src/kept-for-good.test.ts": 2,
   "apps/desktop/src/lib/keytip/src/icon-tip.effect.test.ts": 2,
   "apps/desktop/src/lib/keytip/src/tip.effect.test.ts": 2,
   "apps/desktop/src/lib/launch/src/former-left.test.ts": 4,

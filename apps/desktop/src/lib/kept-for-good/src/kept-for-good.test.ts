@@ -35,13 +35,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 test('asks the browser to keep what is here once, and not again after it said no', async () => {
-  const { keptForGood } = await import('./kept-for-good.svelte')
+  const { keptForGood } = await import('./api')
   await keptForGood.ask()
   await keptForGood.ask()
   expect(asked).toBe(1)
   expect(keptForGood.held).toBe(false)
   vi.resetModules()
-  const later = await import('./kept-for-good.svelte')
+  const later = await import('./api')
   await later.keptForGood.ask()
   expect(asked).toBe(1)
   answer = true
@@ -51,7 +51,7 @@ test('asks the browser to keep what is here once, and not again after it said no
 })
 test('Firefox, which lays its own question over the page, is asked only by a press', async () => {
   agent = FIREFOX
-  const { keptForGood } = await import('./kept-for-good.svelte')
+  const { keptForGood } = await import('./api')
   await keptForGood.ask()
   expect(asked).toBe(0)
   await keptForGood.again()
