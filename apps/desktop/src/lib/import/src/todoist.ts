@@ -5,12 +5,12 @@ import { NO_PRIORITY, type Priority, type Remind, type TaskFields } from '@orden
 import { asWords } from '@orden/markdown/words'
 import { readCsv } from './csv'
 import { dayOf, wallClock } from './meta'
-import { given, list, oneLine, parsedJson, type Said, written } from './said'
+import { given, list, oneLine, type Said, written } from './said'
 import { safeName } from './names'
 import type { ImportPlan, Planned } from './plan'
 import type { Source } from './sources'
 import { grouped } from '../../link-index/src/api'
-import { asRecord, isRecord, nameOf } from '../../platform/src/api'
+import { asRecord, isRecord, nameOf, parsed, quietly } from '../../platform/src/api'
 import { clockTime, linkWords } from './words'
 
 interface Project {
@@ -212,7 +212,7 @@ function csvDate(said: string): { due: string; time?: string } | null {
     : { due }
 }
 function attachmentsIn(said: string): string {
-  return said.replace(/\[\[file\s+(\{.*?\})\]\]/gs, (whole, json: string) => linkTo(parsedJson(json)) || whole)
+  return said.replace(/\[\[file\s+(\{.*?\})\]\]/gs, (whole, json: string) => linkTo(parsed(json)) || whole)
 }
 function linkTo(said: unknown): string {
   const file = asRecord(said)
@@ -328,11 +328,8 @@ async function pages(get: Fetch, token: string, path: string, rows = 'results'):
     const response = await get(url, { headers: { Authorization: `Bearer ${token}` } })
     if (response.status === 401 || response.status === 403) throw new Error(REFUSED)
     if (!response.ok) throw new Error(UNREACHABLE)
-    const said = asRecord(
-      await response.json().catch(() => {
-        throw new Error(UNREACHABLE)
-      }),
-    )
+    const said: unknown = await response.json().catch(quietly)
+    if (!isRecord(said)) throw new Error(UNREACHABLE)
     out.push(...list(said[rows]))
     cursor = text(said.next_cursor) || null
     if (!cursor) break
@@ -340,6 +337,10 @@ async function pages(get: Fetch, token: string, path: string, rows = 'results'):
   return out
 }
 const REFUSED = 'Todoist did not take that token.'
+function notOnThisPlan(error: unknown): Said[] {
+  if (error instanceof Error && error.message === REFUSED) return []
+  throw error
+}
 const UNREACHABLE = 'Todoist could not be reached.'
 function dueOf(due: unknown): Pick<Task, 'due' | 'time' | 'zone' | 'repeats'> {
   if (!isRecord(due)) return {}
@@ -402,7 +403,7 @@ export async function readTodoistAccount(get: Fetch, token: string, options: Api
     pages(get, token, '/projects'),
     pages(get, token, '/sections'),
     pages(get, token, '/tasks'),
-    pages(get, token, '/reminders').catch(() => []),
+    pages(get, token, '/reminders').catch(notOnThisPlan),
   ])
   let done: Said[] = []
   if (options.completed) {
@@ -417,7 +418,7 @@ export async function readTodoistAccount(get: Fetch, token: string, options: Api
   }
   const people = new Map<string, string>()
   for (const project of projects.filter((one) => one.is_shared === true)) {
-    const those = await pages(get, token, `/projects/${id(project.id)}/collaborators`).catch(() => [])
+    const those = await pages(get, token, `/projects/${id(project.id)}/collaborators`).catch(notOnThisPlan)
     for (const one of those) people.set(id(one.id), text(one.name) || text(one.email))
   }
   const reminds = grouped(reminders, (one) => [id(one.item_id)])
