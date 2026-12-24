@@ -146,7 +146,7 @@ export async function trashWords(ws: Places, note: NoteDoc): Promise<void> {
   const path = joinPath(root, file)
   const entry = await invoke<{ id: string }>('trash_words', { path, content: note.text })
   ws.closed.stack = ws.closed.stack.map((one) =>
-    one.draft.share === note.key && one.trashed === undefined ? { ...one, trashed: entry.id } : one,
+    one.draft.share === note.share && one.trashed === undefined ? { ...one, trashed: entry.id } : one,
   )
   ws.scheduleSession()
 }

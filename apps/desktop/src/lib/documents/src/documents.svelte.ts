@@ -51,6 +51,7 @@ export type Waits = 'sync' | 'folder'
 export class NoteDoc {
   readonly key = identifier()
   readonly keys = [this.key]
+  share = this.key
   readonly kind: TabKind
   private at = $state<string | null>(null)
   seenIn: RootId | null = null

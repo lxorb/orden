@@ -327,7 +327,7 @@ export class Saving {
     return { kind: 'written', words: landed.words, at: path, fresh }
   }
   private async wrote(note: NoteDoc, path: string, content: string, made: boolean, fresh: boolean) {
-    if (!note.dirty) this.ws.wroteAll(path, note.key, content)
+    if (!note.dirty) this.ws.wroteAll(path, note.share, content)
     const before = note.live.withoutOwn()
     links.noteSaved(path, content, fresh && !made ? 'here' : { before: made ? null : before, after: note.text })
     if (/\.css$|snippets\.json$/.test(path)) {

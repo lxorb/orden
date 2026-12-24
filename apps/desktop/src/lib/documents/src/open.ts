@@ -39,6 +39,11 @@ export class OpenDocuments {
       note.keys.includes(share) && (note.path === null || samePath(note.path, path)) && !(note.waits && unsaved)
     return this.all.find(known) ?? null
   }
+  cameAs(note: NoteDoc, share: string) {
+    const { all } = this
+    if (!all.includes(note) && !all.some((one) => one.share === share)) note.share = share
+    note.keys.push(share)
+  }
   async glance(path: string, read: Reading): Promise<{ note: NoteDoc; letGo: () => void } | null> {
     const made: { letGo?: () => void } = {}
     const note = await this.opening(path, async (at) => {

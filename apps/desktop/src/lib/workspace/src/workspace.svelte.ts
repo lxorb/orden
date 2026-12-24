@@ -1062,7 +1062,7 @@ class Workspace {
         }
         const same = draft.share ? this.opened.knownAs(draft.share, draft.path, draft.dirty) : null
         const view = (note: NoteDoc) => {
-          if (draft.share) note.keys.push(draft.share)
+          if (draft.share) this.opened.cameAs(note, draft.share)
           const tab = this.viewOf(note, paneId, draft)
           return this.opened.put(made.find((one) => one?.note === note && one.essential === tab.essential) ?? tab)
         }
@@ -1348,7 +1348,7 @@ class Workspace {
       scroll: tab.scroll ?? 0,
       anchor: tab.anchor,
       ...(tab.folds?.length ? { folds: tab.folds } : {}),
-      share: tab.note.key,
+      share: tab.note.share,
       ...(tab.reading ? { reading: true } : {}),
       ...(tab.note.wants === 'note' ? { source: tab.source } : {}),
       ...(tab.page === undefined ? {} : { page: tab.page }),
@@ -1383,16 +1383,16 @@ class Workspace {
   private closedWith(stack: ClosedTabs['stack'], note: NoteDoc): ClosedTabs['stack'] {
     const paneId = this.panes.focusedId
     const draft = this.draftOf(new Tab(note, paneId))
-    const listed = stack.some((one) => one.draft.share === note.key)
+    const listed = stack.some((one) => one.draft.share === note.share)
     if (!listed) return [...stack, { draft, paneId, at: 0 }]
-    return stack.map((one) => (one.draft.share === note.key ? { ...one, draft } : one))
+    return stack.map((one) => (one.draft.share === note.share ? { ...one, draft } : one))
   }
   private closedNow(): ClosedTabs['stack'] {
-    const inTabs = new Set(this.tabs.map((tab) => tab.note.key))
+    const inTabs = new Set(this.tabs.map((tab) => tab.note.share))
     const closed = this.closed.stack.map((one) => (inTabs.has(one.draft.share ?? '') ? wordless(one) : one))
     return this.documents
       .filter((note) => note.dirty && here(note) && (!isDraft(note) || hasWords(note)))
-      .filter((note) => !inTabs.has(note.key))
+      .filter((note) => !inTabs.has(note.share))
       .reduce((stack, note) => this.closedWith(stack, note), closed)
   }
   get persisted(): Promise<boolean> {

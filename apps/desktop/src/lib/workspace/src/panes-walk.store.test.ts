@@ -92,12 +92,14 @@ function wrongIn({ ws, sets }: Window): string[] {
     'a file is two documents': files.some((one) =>
       files.some((other) => other.path === one.path && other.note !== one.note),
     ),
+    'a draft is two documents': twice(
+      ws.opened.shown.flatMap(({ path, text }) => (path === null && text.startsWith('draft ') ? [text] : [])),
+    ),
     'a space has Settings twice': inSpace.some(({ tabs }) => tabs.filter((one) => one.kind === 'settings').length > 1),
     'a space has a kept note twice': inSpace.some(({ tabs }) => twice(tabs.flatMap((one) => one.essential ?? []))),
   }).flatMap(([what, is]) => (is ? [what] : []))
 }
-async function walk(seed: number, plant?: Plant): Promise<string | null> {
-  const { chance, any, of } = dice(seed)
+function firstWindow(plant?: Plant) {
   disk.reset()
   localStorage.clear()
   for (const { root } of SPACES) {
@@ -105,7 +107,11 @@ async function walk(seed: number, plant?: Plant): Promise<string | null> {
     for (const name of ['a', 'b', 'c', 'd', 'e']) disk.files.set(`${root}/${name}.md`, `${root} ${name}\n`)
   }
   localStorage.setItem('orden:workspace', JSON.stringify({ version: 2, spaces: SPACES, activeSpace: 'one' }))
-  let win = await newWindow(plant)
+  return newWindow(plant)
+}
+async function walk(seed: number, plant?: Plant): Promise<string | null> {
+  const { chance, any, of } = dice(seed)
+  let win = await firstWindow(plant)
   let made = 0
   const said: string[] = []
   const owed: unknown[] = []
@@ -279,6 +285,22 @@ test(
     expect((await walked(FROM, COUNT)).join('\n\n')).toBe('')
   },
 )
+test('a draft closed in one of its two panes is still that draft when it is reopened two starts later', async () => {
+  let { ws } = await firstWindow()
+  const { id, note } = ws.openUnsaved('note', '')
+  note.replace('draft', true)
+  ws.split('row', id)
+  ws.close(id)
+  for (let start = 0; start < 2; start += 1) {
+    ws.persist()
+    await ws.persisted
+    ws.persist = () => undefined
+    ws = (await newWindow()).ws
+  }
+  await ws.reopenClosed()
+  expect(ws.opened.shown.map((one) => one.text)).toEqual(['draft'])
+  ws.persist = () => undefined
+})
 test.each<[string, Plant]>([
   ['a pane left empty stays', (ws) => vi.spyOn(ws.panes, 'close').mockReturnValue(true)],
   ['a document is not known again', (ws) => vi.spyOn(ws.opened, 'knownAs').mockReturnValue(null)],

@@ -242,5 +242,6 @@ describe('unwritten words meeting an open document', () => {
     const words = workspace.tabs.map((one) => one.note).filter((note) => note !== waiting)
     expect(words.map((note) => note.text)).toContain('base\ntyped\n')
     expect(new Set(words).size).toBe(1)
+    expect(words[0]!.share).not.toBe(waiting.share)
   })
 })
