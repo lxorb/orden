@@ -26,3 +26,16 @@ test.each([
   expect(shown(view.state)).toBe(after)
   expect(view.contentDOM.contains(written)).toBe(true)
 })
+test('an input method that writes nothing between two marks leaves every mark drawn', async () => {
+  const view = noteView('$x$\n**eagle*‸*')
+  view.focus()
+  view.contentDOM.dispatchEvent(new CompositionEvent('compositionstart', { bubbles: true }))
+  const { node } = view.domAtPos(12)
+  const marks = node as Text
+  for (const data of ['*か*', '**']) {
+    marks.data = data
+    document.getSelection()!.collapse(marks, data.length - 1)
+    await new Promise((done) => setTimeout(done, 20))
+  }
+  expect(view.contentDOM.lastElementChild!.textContent).toBe('**eagle**')
+})
