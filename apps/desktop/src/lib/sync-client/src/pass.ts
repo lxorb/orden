@@ -50,7 +50,7 @@ import { fileOfUpdates, holdsDocument, judge, shapeOf, turn, unixLines } from '.
 import { deleted, dropUnmade, makes, type Ready, readied, unstackedNames } from './create'
 import { wordsThere } from './early'
 import { type Outboxed, settle, type SpaceState } from './places'
-import { keptHere } from './keeping'
+import { keptHere, listedOnly } from './keeping'
 import { notWritten, project, setAside, staysHere, trouble } from './project'
 import { type OpRecord, withBase } from './records'
 import { isOwnFile as carriedOwn, withBlocksOf as withTasksOf } from '@orden/sync-core'
@@ -312,7 +312,10 @@ async function deletedAsRead(
   if (!words || !alive()) return false
   if (!space.outbox.includes(sent)) return true
   const went = new Set([...space.gone.values()].flatMap((one) => [...one.paths.keys()]))
-  const had = (one: EntryRow) => !!one.written_hash && (words.get(one.id) ?? one.file_key) === one.written_hash
+  const had = (one: EntryRow) =>
+    listedOnly(core, space, one)
+      ? one.seq !== null && one.seq <= seen
+      : !!one.written_hash && (words.get(one.id) ?? one.file_key) === one.written_hash
   const hers = (one: EntryRow): boolean =>
     !one.local_path && (one.kind === 'folder' ? went.has(one.id) && inside(one.id).every(hers) : had(one))
   const parts = (one: EntryRow): string[] => (hers(one) ? [one.id] : inside(one.id).flatMap(parts))

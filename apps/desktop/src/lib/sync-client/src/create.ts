@@ -5,6 +5,7 @@ import { inForeignCopy, kindOfName, type MetaPatch, type EntryKind, type Op } fr
 import type { Core } from './core'
 import { type Doc, MINE } from './docs'
 import { holdsDocument, type Shape, shapeOf, turn, unixLines } from './kinds'
+import { listedOnly } from './keeping'
 import { folderOf, hiddenPath, joined, leftBehind, nameOf, SEP, type SpaceState } from './places'
 import { foldedOut } from './ingest'
 import { project, staysHere, wrote, wroteNow } from './project'
@@ -253,7 +254,7 @@ function fileShows(core: Core, space: SpaceState, entry: EntryRow): boolean {
   const { behind, pulled } = core.numbers.get(entry.id) ?? {}
   if (entry.local_path && (behind || (entry.file_key ?? entry.written_hash) !== entry.written_hash)) return false
   const known = core.wanted(space.id).get(entry.id)
-  if (!known || (space.keepsFew && !core.hasDoc(entry.id))) return true
+  if (!known || listedOnly(core, space, entry)) return true
   return pulled !== undefined && known.docSeq <= pulled
 }
 export function removed(core: Core, space: SpaceState, path: string, by: 'person' | Absent, back?: string): void {
