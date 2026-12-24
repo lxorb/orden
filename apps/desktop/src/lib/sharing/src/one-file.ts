@@ -1,13 +1,12 @@
 import { syncStore, workspaceView, unawaited } from '@orden/contracts'
 import type { SharedItem } from '../../accounts/src/api'
 import { account } from '../../accounts/src/api'
-import { insideSpace, keep, spaceHolding, storedText, waited } from '../../platform/src/api'
+import { found, insideSpace, keep, spaceHolding, storedText, waited } from '../../platform/src/api'
 import { sharedWithYou } from './sharing.svelte'
 import { openWithin } from './shared-tree'
 import { joining } from './joining.svelte'
 
-const LOOK = 150
-const PATIENCE = 20_000
+const LOOKING = { waits: { first: 150, most: 2_000 }, within: 20_000 }
 const TREE_AT_MOST = 2000
 const SHOWN = 'orden:link-shown'
 function keptAt(item: SharedItem): string | null {
@@ -15,28 +14,18 @@ function keptAt(item: SharedItem): string | null {
   const path = space ? insideSpace(space.root, item.path) : null
   return path && syncStore()?.idOf(path) === item.id ? path : null
 }
-async function appearing<T>(look: () => T | null, meanwhile?: () => Promise<unknown>): Promise<T | null> {
-  const until = Date.now() + PATIENCE
-  let found = look()
-  while (!found && Date.now() < until) {
-    await meanwhile?.()
-    await waited(LOOK)
-    found = look()
-  }
-  return found
-}
 async function openWhereKept(item: SharedItem): Promise<boolean> {
   if (!account.user) return false
   const holds = () => account.spaces.some((one) => one.id === item.space.id)
   if (!holds()) await account.loadSpaces().catch(() => undefined)
   if (!holds()) return false
-  const path = await appearing(
-    () => keptAt(item),
-    async () => {
-      const store = syncStore()
-      if (store?.engineReady && !store.passing) await store.pass()
-    },
-  )
+  const path = await found(async () => {
+    const at = keptAt(item)
+    const store = syncStore()
+    if (at || !store?.engineReady || store.passing) return at
+    await store.pass()
+    return keptAt(item)
+  }, LOOKING)
   if (!path) return false
   const view = workspaceView()
   const space = spaceHolding(view.spaces, path)
@@ -61,7 +50,7 @@ export async function landInSpace(id: string): Promise<void> {
   await account.loadSpaces().catch(() => undefined)
   const store = syncStore()
   if (store) unawaited(store.pass().catch(() => false))
-  const space = await appearing(() => keptSpace(id))
+  const space = await found(() => keptSpace(id), LOOKING)
   if (space) await workspaceView().showSpace(space.id)
 }
 function hold(token: string, root: string) {

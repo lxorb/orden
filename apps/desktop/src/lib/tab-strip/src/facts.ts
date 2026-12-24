@@ -2,8 +2,9 @@ import { tabKindLoaded, type TabStream, type TabUsage } from '@orden/contracts'
 import type { Tab } from '../../documents/src/api'
 import { readableSize } from '../../accounts/src/api'
 import { hiddenKinds } from '../../gates/src/api'
+import { retrying } from '../../platform/src/api'
 
-const EVERY = 1000
+const WAITS = { first: 1000, most: 1000 }
 export const runsTerminals = () => hiddenKinds.offers('terminal') || hiddenKinds.offers('remote')
 export function usageLine(usage: TabUsage, size: (bytes: number) => string): string[] {
   const parts = [`CPU ${Math.round(usage.cpu)}%`, `RAM ${size(usage.memory)}`]
@@ -21,7 +22,7 @@ export function streamLine(stream: TabStream): string[] {
 }
 export function watchFacts(tab: Tab, said: (lines: string[][]) => void): () => void {
   let over = false
-  let timer: ReturnType<typeof setTimeout> | undefined
+  const looking = retrying(() => void read(), { waits: WAITS })
   let release: (() => void) | null = null
   const read = async () => {
     const kind = await tabKindLoaded(tab.kind)
@@ -39,12 +40,12 @@ export function watchFacts(tab: Tab, said: (lines: string[][]) => void): () => v
       return
     }
     said(lines)
-    timer = setTimeout(() => void read(), EVERY)
+    looking.again()
   }
   void read()
   return () => {
     over = true
-    clearTimeout(timer)
+    looking.rest()
     release?.()
     release = null
   }

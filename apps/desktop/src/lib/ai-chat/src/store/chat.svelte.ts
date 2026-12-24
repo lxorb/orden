@@ -1,6 +1,6 @@
 import { untrack } from 'svelte'
 import { answerThreadSpaces } from '../../../automation/src/api'
-import { afterQuiet, whenQuiet, invoke, locksHere, onceAFrame, log, stands } from '../../../platform/src/api'
+import { afterQuiet, whenQuiet, invoke, locksHere, onceAFrame, retrying, log, stands } from '../../../platform/src/api'
 import { unawaited, untilLoaded, pressLoaded } from '@orden/contracts'
 import { prompt } from '../../../ui-kit/src/api'
 import { owes, writing } from '../../../parting/src/api'
@@ -455,18 +455,19 @@ class Chat implements Panel {
     this.headsSoon()
   }
   private readonly headsSoon = whenQuiet(() => void this.list.read(), KEEP_QUIET, KEEP_AT_MOST)
-  private askingAgain: ReturnType<typeof setTimeout> | null = null
+  private readonly looking = retrying(() => this.askAgain(), { waits: { first: ANSWER_BEAT, most: 4 * ANSWER_BEAT } })
   private askSoon(id?: string): void {
-    this.askingAgain ??= setTimeout(() => this.askAgain(), ANSWER_BEAT)
+    this.looking.again()
     if (id)
       void locksHere().then((locks) => {
         if (locks) this.awaitFreed(id)
       })
   }
   private askAgain(): void {
-    this.askingAgain = null
-    for (const id of new Set([...Object.keys(this.queued), ...(this.open ? [this.open.id] : [])])) {
-      if (!this.live.get(id)?.elsewhere) continue
+    const near = new Set([...Object.keys(this.queued), ...(this.open ? [this.open.id] : [])])
+    const elsewhere = [...near].filter((id) => this.live.get(id)?.elsewhere)
+    if (!elsewhere.length) this.looking.rest()
+    for (const id of elsewhere) {
       this.awaitFreed(id)
       void this.readAgain(id)
     }

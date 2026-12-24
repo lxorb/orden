@@ -1,14 +1,14 @@
 import { providePort } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
-import { reload } from '../../platform/src/api'
+import { found, reload } from '../../platform/src/api'
 
 const PRESSES = ['pointerdown', 'pointerup', 'pointercancel']
 const UNLOADED = ['dynamically imported module', 'Importing a module script failed', 'Unable to preload CSS']
 function unloaded(error: unknown): boolean {
   return error instanceof Error && UNLOADED.some((one) => error.message.includes(one))
 }
-const SETTLING = 250
+const SETTLING = { first: 250, most: 500 }
 const AGAIN_BY_ITSELF = 60_000
 const pause = (time: number) => new Promise<void>((go) => setTimeout(go, time))
 interface Waiting {
@@ -102,7 +102,7 @@ class Reloading {
     if (this.leaving) return
     this.leaving = true
     this.giveUp()
-    while (this.holding() || (this.settled && !(await this.settled()))) await pause(SETTLING)
+    await found(async () => (!this.holding() && (!this.settled || (await this.settled()))) || null, { waits: SETTLING })
     await reload()
   }
   private holding(): boolean {
