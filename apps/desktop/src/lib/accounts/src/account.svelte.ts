@@ -24,7 +24,7 @@ import {
   without,
 } from '../../platform/src/api'
 import { Left, prompt } from '../../ui-kit/src/api'
-import { joinInTurn, SignInForm } from './sign-in-form.svelte'
+import { type Asked, joinInTurn, SignInForm } from './sign-in-form.svelte'
 import { oweSignOut, saySignOuts } from './sign-outs-owed'
 import { SpaceList } from './space-list.svelte'
 
@@ -80,7 +80,18 @@ function statusOf(error: unknown): number | null {
   return error instanceof Error && 'status' in error && typeof error.status === 'number' ? error.status : null
 }
 class Holder extends SpaceList {
-  token = $state<string | null>(null)
+  private sitting = $state.raw<{ readonly token: string | null }>({ token: null })
+  get token(): string | null {
+    return this.sitting.token
+  }
+  set token(token: string | null) {
+    if (token !== this.token) this.sitting = { token }
+  }
+  question(): Asked {
+    const { sitting } = this
+    const saved = storedText(STORAGE_KEY)
+    return { stands: () => this.sitting === sitting && storedText(STORAGE_KEY) === saved }
+  }
   private holder = $state.raw<Account | null>(null)
   private held = $state.raw<Held | null>(null)
   private wishes = $state.raw<readonly Partial<Account>[]>([])
@@ -296,9 +307,18 @@ class Holder extends SpaceList {
     this.form.done()
     arriving.begin()
   }
-  async arrive(token: string, { user, guest }: SignedIn, { was }: { was?: string | undefined } = {}) {
+  async arrive(
+    asked: Asked,
+    token: string,
+    { user, guest }: SignedIn,
+    { was }: { was?: string | undefined } = {},
+  ): Promise<boolean> {
+    if (user) user = await this.whole(token, user)
+    if (!asked.stands()) {
+      oweSignOut(token)
+      return false
+    }
     if (user) {
-      user = await this.whole(token, user)
       const { id } = user
       this.became.change((names) => ({ ...without(names, id), ...(was ? { [was]: id } : {}) }))
       if (was) keep(GUEST_WAS, was.slice(GUEST.length))
@@ -311,6 +331,7 @@ class Holder extends SpaceList {
     this.entered()
     this.askLater()
     await this.loadSpaces().catch(() => undefined)
+    return true
   }
   async signOut(how: End | 'asked' = 'told') {
     if (how === 'asked' && this.signedIn && !(await this.mayLeave())) return

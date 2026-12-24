@@ -595,7 +595,7 @@ describe('a link to one file, followed with no account', () => {
     world.gate = gate()
     const started = joining.start()
     await vi.waitFor(() => expect(world.asked).toHaveLength(1))
-    await account.arrive('session', { user: { id: 'u1', email: 'ada@example.com', name: null } })
+    await account.arrive(account.question(), 'session', { user: { id: 'u1', email: 'ada@example.com', name: null } })
     world.gate = gate()
     world.through = { token: 'g-token', guest: { id: 'g1', name: 'Ada' }, item: board }
     go[0]?.()

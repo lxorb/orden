@@ -63,7 +63,7 @@ async function walk(device: Device, dice: Dice) {
     say(life, 'opens')
     life.account.forgetWithSession((how, user) => {
       const untold = removed.get(user ?? '')
-      if (how === 'deleted' && !untold) strange.push(`${life.name} heard ${String(user)} as deleted`)
+      if (how === 'deleted' && user !== null && !untold) strange.push(`${life.name} heard ${user} as deleted`)
       if (how === 'expired' && untold?.has(life)) strange.push(`${life.name} did not hear that ${String(user)} is gone`)
       untold?.delete(life)
     })
@@ -81,7 +81,7 @@ async function walk(device: Device, dice: Dice) {
       if (life.account.token) return
       const { token, guest } = server.newGuest()
       say(life, `is let in as ${guest.id}`)
-      quiet(life.account.arrive(token, { guest }))
+      quiet(life.account.arrive(life.account.question(), token, { guest }))
     },
     signOut: (life) => {
       if (!life.account.token) return

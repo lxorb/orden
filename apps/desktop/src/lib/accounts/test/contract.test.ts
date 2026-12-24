@@ -59,7 +59,7 @@ describe('what a module keeps for an account', () => {
     account.forgetWithSession((how, user) => told.push([how, user]))
     const ada = { id: 'ua', email: 'ada@example.org', name: 'Ada' }
     for (const how of ['told', 'deleted'] as const) {
-      await account.arrive(how, { user: ada })
+      await account.arrive(account.question(), how, { user: ada })
       await account.signOut(how)
     }
     expect(told).toEqual([
@@ -411,7 +411,7 @@ describe('the account a sign-in leaves', () => {
   test('and asks again for it when /v1/me could not be reached', async () => {
     vi.useFakeTimers()
     reached = false
-    await account.arrive('coded', { user })
+    await account.arrive(account.question(), 'coded', { user })
     expect(account.user?.syncVersion).toBeUndefined()
     reached = true
     await elapse(60_000)
@@ -419,7 +419,7 @@ describe('the account a sign-in leaves', () => {
     vi.useRealTimers()
   })
   test('and through a link or a token handed over', async () => {
-    await account.arrive('coded', { user })
+    await account.arrive(account.question(), 'coded', { user })
     expect(account.user?.syncVersion).toBe(2)
   })
 })

@@ -46,11 +46,15 @@ export class Countdown {
     this.ticking?.()
   }
 }
+export interface Asked {
+  stands(): boolean
+}
 interface Whose {
   readonly token: string | null
   readonly guestWho: string | undefined
   readonly unreached: boolean
-  arrive(token: string, as: { user: Account }, was: { was: string | undefined }): Promise<void>
+  question(): Asked
+  arrive(asked: Asked, token: string, as: { user: Account }, was: { was: string | undefined }): Promise<boolean>
 }
 export class SignInForm {
   constructor(private readonly account: Whose) {}
@@ -118,6 +122,7 @@ export class SignInForm {
   }
   private async verified(email: string, code: string): Promise<boolean> {
     const { token: held, guestWho: was } = this.account
+    const asked = this.account.question()
     const session = await this.tried(() => api.verifyCode(email, code, was && held ? held : undefined))
     if (!session) return false
     const { token, user } = session
@@ -130,7 +135,6 @@ export class SignInForm {
       this.stayingAs = token
     }
     unawaited(untilLoaded(() => import('../../kept-for-good/src/api')).then((one) => one.keptForGood.ask()))
-    await this.account.arrive(token, { user }, { was })
-    return true
+    return await this.account.arrive(asked, token, { user }, { was })
   }
 }

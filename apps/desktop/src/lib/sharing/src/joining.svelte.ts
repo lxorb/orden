@@ -1,4 +1,4 @@
-import { api, fromServer, type Invitation, type Joined, account, turnedDown } from '../../accounts/src/api'
+import { api, type Asked, fromServer, type Invitation, type Joined, account, turnedDown } from '../../accounts/src/api'
 import { forget, inFront, keep, retrying, shownName, storedText } from '../../platform/src/api'
 import { message } from '../../ui-kit/src/api'
 import { deviceName } from '../../collab/src/api'
@@ -143,6 +143,7 @@ class Joining {
     this.error = null
     this.watch()
     const { signIn } = account
+    const asked = account.question()
     const joined = await this.heard(
       token,
       () =>
@@ -160,28 +161,31 @@ class Joining {
     )
     if (!joined) return
     if (!signIn && account.signIn) await this.walkThrough(joined.token)
-    else await this.landed(joined)
+    else await this.landed(joined, asked)
   }
   private over(step: 'gone' | 'declined' | null) {
     this.stopAsking()
     this.step = step
     this.closed = false
   }
-  private async landed(joined: Joined) {
+  private async landed(joined: Joined, asked: Asked) {
     this.landing = true
     try {
-      await this.settle(joined)
+      await this.settle(joined, asked)
     } finally {
       this.landing = false
     }
   }
-  private async settle(joined: Joined) {
+  private async settle(joined: Joined, asked: Asked) {
     if (joined.code && joined.email) {
       account.form.askForCode(joined.email, joined.resendIn ?? 0)
       return
     }
-    if (joined.token) await account.arrive(joined.token, joined)
-    else if (joined.guest) account.heardGuest(joined.guest)
+    if (joined.token && !(await account.arrive(asked, joined.token, joined))) {
+      await this.walkThrough()
+      return
+    }
+    if (!joined.token && joined.guest) account.heardGuest(joined.guest)
     if (joined.user) await (await settling()).settleLocalNotes()
     if (joined.waiting) {
       if (joined.from && this.invitation) this.invitation = { ...this.invitation, from: joined.from }

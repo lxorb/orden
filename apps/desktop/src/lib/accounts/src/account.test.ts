@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/storage'
 import type { RemoteSpace } from './routes'
@@ -16,7 +17,7 @@ const server = {
   people: (): Said | Promise<Said> => [200, { people: [] }],
   nicks: (): Said => [200, { nicks: {} }],
   code: (): Said => [200, { resendIn: 30 }],
-  verify: (): Said => [200, { token: 'session', ...US }],
+  verify: (): Said | Promise<Said> => [200, { token: 'session', ...US }],
   chats: (): Said | Promise<Said> => [200, {}],
   spaces: (): Said | Promise<Said> => [200, { spaces: [], deleted: [] }],
 }
@@ -434,15 +435,31 @@ test('a guest is signed in with no account behind it, so nothing it changes is o
   expect(told).toBe(1)
   account.holdsNoAccount(() => told++)
   expect(told).toBe(2)
-  await account.arrive('link-session', { guest: { id: 'g1', name: 'Windows wren' } })
+  await account.arrive(account.question(), 'link-session', { guest: { id: 'g1', name: 'Windows wren' } })
   expect(account).toMatchObject({ settling: { on: false }, syncable: true })
+})
+test.each([
+  ['here', () => account.signOut('deleted')],
+  ['in another window, which this one has not heard of yet', () => kept.delete('orden:session')],
+])('an answer to a sign-in asked before the account was left %s signs nobody in', async (_where, leave) => {
+  await account.form.verify('123456')
+  let answer: (said: Said) => void = () => undefined
+  server.verify = () => new Promise((done) => (answer = done))
+  const late = account.form.verify('123456')
+  await vi.waitFor(() => expect(server.asked.filter((one) => one === '/v1/auth/verify')).toHaveLength(2))
+  await leave()
+  answer([200, { token: 'late', ...US }])
+  expect(await late).toBe(false)
+  expect([account.token === 'late', saved()]).toEqual([false, null])
+  const session = createHash('sha256').update('late').digest('hex')
+  await vi.waitFor(() => expect(kept.get('orden:sign-outs-owed')).toContain(session))
 })
 test('a window that hears late that its account was left takes nothing of the next one from the device', async () => {
   await account.form.verify('123456')
   const late = account
   await launch()
   await restored('session')
-  await account.arrive('next', OTHER)
+  await account.arrive(account.question(), 'next', OTHER)
   const next = new Map(kept)
   expect(next.get('orden:account-known')).toContain('other@example.com')
   await late.signOut('expired')
@@ -450,21 +467,21 @@ test('a window that hears late that its account was left takes nothing of the ne
   await vi.waitFor(() => expect(kept).toEqual(next))
 })
 describe('what is here for one account', () => {
-  test.each<[string, () => Promise<void>, typeof US | typeof GUEST, (string | null)[], string?]>([
+  test.each<[string, () => Promise<unknown>, typeof US | typeof GUEST, (string | null)[], string?]>([
     ['nobody', () => Promise.resolve(), US, []],
-    ['the same account', () => account.arrive('first', US), US, []],
-    ['another account', () => account.arrive('first', OTHER), US, ['u2']],
+    ['the same account', () => account.arrive(account.question(), 'first', US), US, []],
+    ['another account', () => account.arrive(account.question(), 'first', OTHER), US, ['u2']],
     ['the same account, never reached', () => offlineAs(), US, []],
     ['another account, never reached', () => offlineAs(OTHER), US, ['u2']],
     ['somebody unknown, never reached', () => offlineAs({}), US, [null]],
-    ['a guest who then signs in', () => account.arrive('first', GUEST), US, [], 'guest:g1'],
-    ['an account a guest follows', () => account.arrive('first', US), GUEST, ['u1']],
+    ['a guest who then signs in', () => account.arrive(account.question(), 'first', GUEST), US, [], 'guest:g1'],
+    ['an account a guest follows', () => account.arrive(account.question(), 'first', US), GUEST, ['u1']],
   ])(
     'is let go of before the next arrives, unless it is the same person: %s',
     async (_was, before, next, left, was) => {
       await before()
       const told = forgetting()
-      await account.arrive('next', next, { was })
+      await account.arrive(account.question(), 'next', next, { was })
       expect(told).toEqual(left)
       expect(saved()).toBe('next')
       expect(await account.signIn?.ask((token) => Promise.resolve(token))).toBe('next')

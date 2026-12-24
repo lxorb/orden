@@ -98,10 +98,10 @@ function room(words: string): Y.Doc {
   doc.getText(TEXT).insert(0, words)
   return doc
 }
-async function typedBy(who: Parameters<Window['account']['arrive']>[1]) {
+async function typedBy(who: Parameters<Window['account']['arrive']>[2]) {
   const window = await launch()
   await firstStart(window.workspace)
-  await window.account.arrive('first', who)
+  await window.account.arrive(window.account.question(), 'first', who)
   window.workspace.openShared(ITEM, '# Plan\n')
   window.type(TYPED)
   return window
@@ -128,12 +128,12 @@ test('words typed in an account wait for it, and the next one here neither sees 
   const left = first.account.signOut()
   await hidden(first)
   await left
-  await first.account.arrive('second', person('bob'))
+  await first.account.arrive(first.account.question(), 'second', person('bob'))
   await hidden(first)
   const second = await again()
   await hidden(second)
   await second.account.signOut()
-  await second.account.arrive('third', who)
+  await second.account.arrive(second.account.question(), 'third', who)
   await vi.waitFor(() => expect(second.showing().map((one) => one.text)).toEqual([TYPED]))
   expect(await second.workspace.persisted).toBe(true)
   const third = await again()
@@ -157,7 +157,7 @@ test.each(['before the room answered', 'after the line was lost', 'before the ap
     } else {
       await window.account.signOut()
       window.follow()
-      await window.account.arrive('second', person('ada'))
+      await window.account.arrive(window.account.question(), 'second', person('ada'))
       await vi.waitFor(() => expect(window.showing()).toHaveLength(1))
     }
     doc.getText(TEXT).insert(doc.getText(TEXT).length, 'theirs\n')
@@ -223,7 +223,7 @@ test('a guest who signs out leaves the words as an unsaved note, which the next 
   await account.signOut()
   const words = () => workspace.tabs.map(({ note }) => [note.text, note.dirty, note.shared])
   await vi.waitFor(() => expect(words()).toEqual([[TYPED, true, null]]))
-  await account.arrive('second', person('bob'))
+  await account.arrive(account.question(), 'second', person('bob'))
   expect(words()).toEqual([[TYPED, true, null]])
   expect(showing()).toEqual([])
   expect(workspace.openNotes).toEqual([])
@@ -231,11 +231,11 @@ test('a guest who signs out leaves the words as an unsaved note, which the next 
 test('a guest who makes an account keeps what was typed and closed as a guest', async () => {
   const { workspace, account, showing } = await typedBy(GUEST)
   workspace.closeShared(ITEM.id)
-  await account.arrive('second', person('ada'), { was: 'guest:g1' })
+  await account.arrive(account.question(), 'second', person('ada'), { was: 'guest:g1' })
   expect(workspace.closed.any).toBe(true)
   await account.signOut()
   expect(workspace.closed.any).toBe(false)
-  await account.arrive('third', person('ada'))
+  await account.arrive(account.question(), 'third', person('ada'))
   await vi.waitFor(() => expect(workspace.closed.any).toBe(true))
   expect(showing()).toEqual([])
   await workspace.reopenClosed()
@@ -254,7 +254,7 @@ test('an account that is deleted leaves none of its words here, nor in a window 
   await next.workspace.sharedFor()
   expect(await next.workspace.persisted).toBe(true)
   expect(localStorage.getItem('orden:workspace')).not.toContain('ada')
-  await next.account.arrive('second', person('ada'))
+  await next.account.arrive(next.account.question(), 'second', person('ada'))
   await next.workspace.sharedFor()
   expect(next.showing()).toEqual([])
 })
@@ -268,7 +268,7 @@ test('words an earlier version kept without saying whose they are stay as an uns
   localStorage.setItem('orden:workspace', JSON.stringify(kept))
   const words = ({ workspace }: Window) => workspace.tabs.map(({ note }) => [note.text, note.dirty, note.shared])
   const first = await again()
-  await first.account.arrive('second', person('ada'))
+  await first.account.arrive(first.account.question(), 'second', person('ada'))
   expect(words(first)).toEqual([[TYPED, true, null]])
   await first.workspace.reopenClosed()
   expect(words(first)).toContainEqual(['typed, then closed', true, null])
