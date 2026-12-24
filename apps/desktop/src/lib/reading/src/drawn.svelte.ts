@@ -13,23 +13,24 @@ const FALLBACK_WIDTH = 640
 const MOST_PIXELS = 4 * 1024 * 1024
 const DRAWN = 'embed-drawn'
 const SHEET = 'embed-sheet'
-const fills = new WeakMap<HTMLElement, number>()
+const current = new WeakMap<HTMLElement, symbol>()
 export function drawFile(card: HTMLElement, file: Drawn): () => void {
   let near = false
-  let due = !card.classList.contains(DRAWN)
   const follow = () =>
     following(file, () => {
-      due = true
+      current.delete(card)
       look()
     })
-  let unfollow = due ? null : follow()
+  let unfollow = current.has(card) ? follow() : null
   function look() {
-    if (!near || !due) return
-    due = false
+    if (!near || current.has(card)) return
     unfollow ??= follow()
-    const mine = (fills.get(card) ?? 0) + 1
-    fills.set(card, mine)
-    void fill(card, file, () => mine === fills.get(card) && card.isConnected)
+    const mine = Symbol(file.path)
+    current.set(card, mine)
+    const latest = () => current.get(card) === mine
+    void fill(card, file, () => latest() && card.isConnected).then((landed) => {
+      if (!landed && latest()) current.delete(card)
+    })
   }
   const seen = new IntersectionObserver(
     (entries) => {
@@ -88,13 +89,14 @@ function askedBy(card: HTMLElement, root: string): Drawn | null {
   const page = Number(card.dataset.page)
   return { kind, path, root, page: Number.isInteger(page) && page >= 1 ? page : null }
 }
-async function fill(card: HTMLElement, file: Drawn, showing: () => boolean): Promise<void> {
+async function fill(card: HTMLElement, file: Drawn, showing: () => boolean): Promise<boolean> {
   const width = Math.round(card.clientWidth) || FALLBACK_WIDTH
   const drawing = await (file.kind === 'pdf' ? paperPage(file, width) : plane(file)).catch(() => null)
-  if (drawing === null || !showing()) return
+  if (drawing === null || !showing()) return false
   const sheet = card.querySelector(`.${SHEET}`) ?? into(card)
   sheet.replaceChildren(drawing)
   card.classList.add(DRAWN)
+  return true
 }
 function into(card: HTMLElement): HTMLElement {
   const named = card.querySelector('a[href]')

@@ -14,11 +14,10 @@ providePort('backend.web', {
     return Promise.reject(new Error('not there'))
   },
 })
+let look: (near: boolean) => void = () => undefined
 vi.stubGlobal('IntersectionObserver', function seen(told: (entries: { isIntersecting: boolean }[]) => void) {
-  return {
-    observe: () => queueMicrotask(() => told([{ isIntersecting: true }])),
-    disconnect: () => undefined,
-  }
+  look = (near) => told([{ isIntersecting: near }])
+  return { observe: () => queueMicrotask(() => look(true)), disconnect: () => undefined }
 })
 providePort('canvas.pictures', {
   svg: (plane) => {
@@ -68,7 +67,12 @@ test('a canvas set into a note is drawn again when it changes, once, also after 
   await Promise.resolve()
   links.noteSaved('/space/Plan.canvas', '{}')
   await drawn(3)
+  look(false)
+  links.noteSaved('/space/Plan.canvas', '{}')
   stopAgain()
+  const stopLast = drawFile(card, file)
+  await drawn(4)
+  stopLast()
 })
 test('a page of a PDF set into a note is read again when the PDF is replaced', async () => {
   const { paperRewritten } = await import('../../pdf/src/api')
