@@ -46,7 +46,7 @@
     try {
       const found = new URL(url, here)
       return found.origin === new URL(here).origin && !SERVER.test(found.pathname)
-    } catch (_refused) {
+    } catch {
       return false
     }
   }

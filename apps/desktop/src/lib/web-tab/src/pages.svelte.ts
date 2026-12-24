@@ -380,7 +380,7 @@ class Pages {
       page.said = said
       try {
         layered(await invoke('web_place', args))
-      } catch (error) {
+      } catch {
         if (page.sent !== one || this.held.get(tabId) !== page) return
         page.sent = null
         if (visible && onScreen) await this.closed(tabId, page, { to: 'close' })
