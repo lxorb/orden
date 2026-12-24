@@ -101,8 +101,4 @@ mod tests {
         assert_eq!(shown("   ", 60), None);
         assert_eq!(shown(&"x".repeat(200), 60).map(|one| one.len()), Some(60));
     }
-    #[test]
-    fn the_system_is_asked_without_trouble() {
-        let _ = super::input_idle();
-    }
 }

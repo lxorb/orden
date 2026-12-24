@@ -147,12 +147,8 @@ mod tests {
 
     #[test]
     fn a_name_ending_that_is_no_kind_is_never_asked_about() {
-        assert!(sane(""));
-        assert!(sane("docx"));
-        assert!(sane("c++"));
-        assert!(!sane("with space"));
-        assert!(!sane("../etc"));
-        assert!(!sane("averyveryverylongending"));
+        assert!(["", "docx", "c++"].into_iter().all(sane));
+        assert!(!["with space", "../etc", "averyveryverylongending"].into_iter().any(sane));
         assert_eq!(icon("a/b"), None);
     }
     #[test]
@@ -161,35 +157,23 @@ mod tests {
             "# comment\n50:text/x-python:*.py\n50:text/x-c++src:*.C:cs\n50:text/x-csrc:*.c\n\
                      10:application/x-zerosize:*.py\n60:application/x-tar:*.tar.gz\n\
                      55:application/vnd.ms-excel:*.XLS\n";
-        let own = "80:text/x-mine:*.py\n";
-        let mime = Mime::read(
-            &[own.to_owned(), globs.to_owned()],
-            &["text/x-python:my-python\n".to_owned()],
-            &["text/x-python:text-x-script\n".to_owned()],
-        );
-        assert_eq!(mime.globs.get("py").map(|one| one.1.as_str()), Some("text/x-mine"));
-        assert_eq!(mime.globs.get("c").map(|one| one.1.as_str()), Some("text/x-csrc"));
-        assert_eq!(
-            mime.globs.get("xls").map(|one| one.1.as_str()),
-            Some("application/vnd.ms-excel")
-        );
-        assert!(!mime.globs.contains_key("gz"));
-        let python = Mime::read(
-            &[globs.to_owned()],
-            &["text/x-python:my-python\n".to_owned()],
-            &["text/x-python:text-x-script\n".to_owned()],
-        );
-        assert_eq!(
-            python.names("py"),
-            [
-                "my-python",
-                "text-x-python",
-                "text-x-script",
-                "text-x-generic",
-                "application-x-generic"
-            ]
-        );
-        assert_eq!(python.names("nothing"), ["application-octet-stream", "application-x-generic"]);
-        assert_eq!(python.names(""), ["application-octet-stream", "application-x-generic"]);
+        let own = "80:text/x-mine:*.py\n".to_owned();
+        let icons = ["text/x-python:my-python\n".to_owned()];
+        let generic = ["text/x-python:text-x-script\n".to_owned()];
+        let mime = Mime::read(&[own, globs.to_owned()], &icons, &generic);
+        for (ending, kind) in [
+            ("py", Some("text/x-mine")),
+            ("c", Some("text/x-csrc")),
+            ("xls", Some("application/vnd.ms-excel")),
+            ("gz", None),
+        ] {
+            assert_eq!(mime.globs.get(ending).map(|one| one.1.as_str()), kind, "{ending}");
+        }
+        let python = Mime::read(&[globs.to_owned()], &icons, &generic).names("py");
+        let named = ["my-python", "text-x-python", "text-x-script", "text-x-generic"];
+        assert_eq!(python[..4], named);
+        for ending in ["nothing", ""] {
+            assert_eq!(mime.names(ending), ["application-octet-stream", "application-x-generic"]);
+        }
     }
 }

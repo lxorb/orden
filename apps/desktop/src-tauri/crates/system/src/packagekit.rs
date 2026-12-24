@@ -47,9 +47,9 @@ impl PackageKit {
         version: &str,
         format: Format,
     ) -> Result<bool, Failure> {
-        match self.run("RefreshCache", &(false,)) {
-            Err(why @ (Failure::Absent | Failure::Refused)) => return Err(why),
-            _ => {}
+        let refreshed = self.run("RefreshCache", &(false,));
+        if let Err(why @ (Failure::Absent | Failure::Refused)) = refreshed {
+            return Err(why);
         }
         let offered = self.run("GetUpdates", &(NO_FILTER,))?;
         let Some(id) = offered.iter().find(|id| offers(id, package, version, format)) else {
@@ -143,7 +143,7 @@ fn plain(version: &str, format: Format) -> String {
 }
 #[cfg(test)]
 mod tests {
-    use super::{plain, Failure, Format, PackageKit, NOT_AUTHORIZED, ONLY_TRUSTED, UNTRUSTED};
+    use super::{offers, Failure, Format, PackageKit, NOT_AUTHORIZED, ONLY_TRUSTED, UNTRUSTED};
     use orden_base::Held as _;
     use std::os::unix::net::UnixStream;
     use std::path::Path;
@@ -229,9 +229,6 @@ mod tests {
     ) {
         bus.emit_signal(None::<&str>, path, super::TRANSACTION, name, body).expect("a signal");
     }
-    fn asked(log: &Asked) -> Vec<String> {
-        log.held().clone()
-    }
     fn offering(ids: &'static [&'static str]) -> impl Fn(&str) -> Ends {
         move |method| match method {
             "GetUpdates" => Ends { packages: ids.to_vec(), ..FINE },
@@ -243,7 +240,7 @@ mod tests {
         let (kit, log) =
             mock(offering(&["glibc;2.41-1;x86_64;fedora", "orden;0.20.0-1;x86_64;orden"]));
         assert_eq!(kit.update_from_repository("orden", "0.20.0", Format::Rpm), Ok(true));
-        let asked = asked(&log);
+        let asked = log.held().clone();
         assert!(asked.contains(&r#"SetHints(Ok(["interactive=true"]))"#.to_owned()), "{asked:?}");
         assert_eq!(
             asked
@@ -265,14 +262,7 @@ mod tests {
     fn a_repository_with_another_version_is_left_alone() {
         let (kit, log) = mock(offering(&["orden;0.19.1~1101-1;x86_64;orden-unstable"]));
         assert_eq!(kit.update_from_repository("orden", "0.20.0", Format::Rpm), Ok(false));
-        assert!(!asked(&log).iter().any(|call| call.starts_with("UpdatePackages")));
-    }
-    #[test]
-    fn a_build_of_main_is_found_as_rpm_and_apt_write_it() {
-        let (kit, _) = mock(offering(&["orden;0.19.1~1101-1;aarch64;orden-unstable"]));
-        assert_eq!(kit.update_from_repository("orden", "0.19.1-1101", Format::Rpm), Ok(true));
-        let (kit, _) = mock(offering(&["orden;0.19.1-1101;amd64;apt.orden.so"]));
-        assert_eq!(kit.update_from_repository("orden", "0.19.1-1101", Format::Deb), Ok(true));
+        assert!(!log.held().iter().any(|call| call.starts_with("UpdatePackages")));
     }
     #[test]
     fn a_refresh_that_fails_still_reads_the_index() {
@@ -287,7 +277,7 @@ mod tests {
     fn a_file_is_installed_as_one_packagekit_cannot_vouch_for() {
         let (kit, log) = mock(|_| FINE);
         assert_eq!(kit.install_file(Path::new("/home/a/.cache/orden-0.20.0.rpm")), Ok(()));
-        assert!(asked(&log).contains(&format!(
+        assert!(log.held().contains(&format!(
             r#"InstallFiles(Ok(({UNTRUSTED}, ["/home/a/.cache/orden-0.20.0.rpm"])))"#
         )));
     }
@@ -310,11 +300,17 @@ mod tests {
         );
     }
     #[test]
-    fn versions_are_read_the_way_the_app_writes_them() {
-        assert_eq!(plain("0.20.0-1", Format::Rpm), "0.20.0");
-        assert_eq!(plain("1:0.20.0-1", Format::Rpm), "0.20.0");
-        assert_eq!(plain("0.19.1~1101-1", Format::Rpm), "0.19.1-1101");
-        assert_eq!(plain("0.19.1-1101", Format::Deb), "0.19.1-1101");
-        assert_eq!(plain("0.20.0", Format::Deb), "0.20.0");
+    fn a_package_offers_a_version_as_rpm_and_apt_write_it() {
+        for (id, version, format, offered) in [
+            ("orden;0.20.0-1;x86_64;orden", "0.20.0", Format::Rpm, true),
+            ("orden;1:0.20.0-1;x86_64;orden", "0.20.0", Format::Rpm, true),
+            ("orden;0.19.1~1101-1;aarch64;orden-unstable", "0.19.1-1101", Format::Rpm, true),
+            ("orden;0.19.1-1101;amd64;apt.orden.so", "0.19.1-1101", Format::Deb, true),
+            ("orden;0.20.0;amd64;apt.orden.so", "0.20.0", Format::Deb, true),
+            ("orden;0.19.1~1101-1;x86_64;orden", "0.19.1", Format::Rpm, false),
+            ("ordenx;0.20.0-1;x86_64;orden", "0.20.0", Format::Rpm, false),
+        ] {
+            assert_eq!(offers(id, "orden", version, format), offered, "{id} for {version}");
+        }
     }
 }

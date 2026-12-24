@@ -33,31 +33,22 @@ fn families(faces: impl Iterator<Item = (String, bool)>) -> Vec<Family> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{families, Family};
+    use super::families;
 
-    fn family(name: &str, mono: bool) -> Family {
-        Family { name: name.to_owned(), mono }
-    }
     #[test]
-    fn each_family_is_one_row_however_many_faces_it_has() {
+    fn each_family_is_one_row_and_a_hidden_or_nameless_face_is_none() {
         let faces = [
             ("Noto Sans", false),
             ("Noto Sans", false),
             ("noto sans", false),
             ("DejaVu Sans Mono", false),
             ("DejaVu Sans Mono", true),
+            (".SF NS", false),
+            ("", true),
+            ("  ", false),
         ];
-        assert_eq!(
-            families(faces.into_iter().map(|(name, mono)| (name.to_owned(), mono))),
-            vec![family("DejaVu Sans Mono", true), family("Noto Sans", false)]
-        );
-    }
-    #[test]
-    fn a_platform_s_hidden_faces_and_nameless_ones_are_not_offered() {
-        let faces = [(".SF NS", false), ("", true), ("  ", false), ("Inter", false)];
-        assert_eq!(
-            families(faces.into_iter().map(|(name, mono)| (name.to_owned(), mono))),
-            vec![family("Inter", false)]
-        );
+        let rows = families(faces.into_iter().map(|(name, mono)| (name.to_owned(), mono)));
+        let rows: Vec<_> = rows.iter().map(|one| (one.name.as_str(), one.mono)).collect();
+        assert_eq!(rows, [("DejaVu Sans Mono", true), ("Noto Sans", false)]);
     }
 }
