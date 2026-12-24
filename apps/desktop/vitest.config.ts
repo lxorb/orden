@@ -66,6 +66,7 @@ export default defineConfig({
           environment: 'node',
           setupFiles: [
             'test/loads.ts',
+            'test/hashes.ts',
             'test/invariants.ts',
             'src/lib/backend-ports.ts',
             'test/writes-open.ts',
@@ -87,7 +88,13 @@ export default defineConfig({
           css: true,
           include: [`src/**/*.${app}.test.ts`, `test/**/*.${app}.test.ts`],
           environment: 'node' as const,
-          setupFiles: ['test/loads.ts', 'test/invariants.ts', 'src/lib/backend-ports.ts', 'test/writes-open.ts'],
+          setupFiles: [
+            'test/loads.ts',
+            'test/hashes.ts',
+            'test/invariants.ts',
+            'src/lib/backend-ports.ts',
+            'test/writes-open.ts',
+          ],
           ...clocks,
         },
       })),
@@ -101,6 +108,7 @@ export default defineConfig({
           setupFiles: [
             'test/effects/jsdom-layout.ts',
             'test/loads.ts',
+            'test/hashes.ts',
             'test/invariants.ts',
             'src/lib/backend-ports.ts',
             'test/writes-open.ts',
