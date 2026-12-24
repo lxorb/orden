@@ -26,7 +26,7 @@ beforeEach(() => {
   workspace.undone.stack = []
 })
 const saved = async (tab = workspace.active!, ...where: [string?, string?]) => {
-  await workspace.selectSpace('away')
+  await workspace.showSpace('away')
   await workspace.save(tab, ...where)
 }
 const dropped = (name: string, folder: string) => {

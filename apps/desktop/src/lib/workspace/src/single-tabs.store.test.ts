@@ -33,7 +33,7 @@ describe('a tab that is one of its kind', () => {
     workspace.restored = true
     workspace.openSettings()
     const work = workspace.settingsTab
-    await workspace.selectSpace('food')
+    await workspace.showSpace('food')
     expect(workspace.settingsTab).toBeNull()
     workspace.openSettings()
     const food = workspace.settingsTab
@@ -49,10 +49,10 @@ describe('a tab that is one of its kind', () => {
     await fetched()
     workspace.restored = true
     workspace.openSettings()
-    await workspace.selectSpace('food')
+    await workspace.showSpace('food')
     workspace.openSettings()
     workspace.openSettings()
-    await workspace.selectSpace('work')
+    await workspace.showSpace('work')
     workspace.openSettings()
     expect(workspace.activeSpaceId).toBe('work')
     expect(workspace.active?.kind).toBe('settings')
@@ -63,10 +63,10 @@ describe('a tab that is one of its kind', () => {
     const sets = await fetched()
     workspace.restored = true
     workspace.openSettings()
-    await workspace.selectSpace('food')
+    await workspace.showSpace('food')
     workspace.openSettings()
     const food = workspace.settingsTab
-    await workspace.selectSpace('work')
+    await workspace.showSpace('work')
     const work = workspace.settingsTab!
     await sets.adopt([work], 'food')
     expect(workspace.tabs.filter((one) => one.kind === 'settings').map((one) => one.id)).toEqual([food?.id])

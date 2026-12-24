@@ -50,7 +50,7 @@ def seeded(token: str, name: str, notes: list[str]) -> str:
 def device(browser, token: str, space: str, count: int):
     page = WORKER.page(browser, token, **kit.DESK)
     wait_for(page, f"window.ordenApp.workspace.spaces.some((one) => one.name === {json.dumps(space)})", f"the space {space}")
-    page.evaluate("(name) => { const ws = window.ordenApp.workspace; return ws.selectSpace(ws.spaces.find((one) => one.name === name).id) }", space)
+    page.evaluate("(name) => { const ws = window.ordenApp.workspace; return ws.showSpace(ws.spaces.find((one) => one.name === name).id) }", space)
     wait_for(page, f"async () => Object.values(await ({HERE})()).filter((one) => one.includes('words of')).length === {count}", "every note")
     return page
 
@@ -150,7 +150,7 @@ def two_accounts_one_name(browser) -> None:
     check(not any("alice" in path for path in seen), f"bob sees what alice left: {seen!r}")
     named = "window.ordenApp.workspace.spaces.map((one) => one.name)"
     wait_for(page, f"{named}.includes('Journal')", "bob's Journal")
-    page.evaluate("() => { const ws = window.ordenApp.workspace; return ws.selectSpace(ws.spaces.find((one) => one.name === 'Journal').id) }")
+    page.evaluate("() => { const ws = window.ordenApp.workspace; return ws.showSpace(ws.spaces.find((one) => one.name === 'Journal').id) }")
     wait_for(page, f"async () => 'bob day.md' in await ({HERE})()", "bob's note")
     check(list(page.evaluate(HERE)) == ["bob day.md"], f"bob's Journal holds {list(page.evaluate(HERE))}")
     for name, whose, wanted in (("alice", person("alice"), ", and late ones"), ("bob", bob, "words of bob day")):

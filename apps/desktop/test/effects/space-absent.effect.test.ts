@@ -15,7 +15,7 @@ test('a set out of sight stays when its space leaves the list', async () => {
   await import('../../src/lib/workspace/src/sets.svelte')
   flushSync()
   workspace.openWebsite()
-  await workspace.selectSpace('food')
+  await workspace.showSpace('food')
   expect(workspace.tabs).toHaveLength(1)
   workspace.changeSpaces(() => workspace.spaces.filter((one) => one.id !== 'work'))
   flushSync()
