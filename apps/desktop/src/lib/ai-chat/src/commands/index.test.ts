@@ -23,7 +23,7 @@ const { passageAttachments } = await import('../store/citations')
 const { commands, effortIn } = await import('./index')
 const { ROWS } = await import('./table')
 const { tasks } = await import('../commands/tasks.svelte')
-const ended: Ended = { stop: 'end', turn: null, usage: null }
+const ended: Ended = { stop: 'end', turn: null }
 function fakePanel(thread: Thread) {
   const calls: string[] = []
   const log =

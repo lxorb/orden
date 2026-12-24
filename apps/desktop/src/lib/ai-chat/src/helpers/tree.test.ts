@@ -41,7 +41,7 @@ const model = (id: string): ModelInfo => ({
 })
 const CLAUDE: Provider = { id: 'claude-code', kind: 'claude-code', name: '', model: '' }
 const CODEX: Provider = { id: 'codex', kind: 'codex', name: '', model: '' }
-const stopped: Ended = { stop: 'stopped', turn: null, usage: null }
+const stopped: Ended = { stop: 'stopped', turn: null }
 const turns: {
   thread: Thread
   signal: AbortSignal | undefined
@@ -53,7 +53,7 @@ function held(thread: Thread, signal?: AbortSignal): Promise<Ended> {
     signal?.addEventListener('abort', () => resolve(stopped), { once: true })
   })
 }
-const finished: Ended = { stop: 'end', turn: null, usage: null }
+const finished: Ended = { stop: 'end', turn: null }
 const roads: Roads = {
   offered: () =>
     Promise.resolve([

@@ -6,7 +6,6 @@ import type { Ended } from '../commands/types'
 const said = (text: string): Ended => ({
   stop: 'end',
   turn: { id: 'm', role: 'model', at: 0, parts: [{ kind: 'text', text }] },
-  usage: null,
 })
 describe('/loop', () => {
   test('reads an interval first, and the prompt after it', () => {
@@ -83,7 +82,7 @@ describe('/loop', () => {
       { every: 60_000, prompt: 'p' },
       'p',
       {
-        turn: () => Promise.resolve({ stop: 'error', error: 'signed out', turn: null, usage: null }),
+        turn: () => Promise.resolve({ stop: 'error', error: 'signed out', turn: null }),
         wait: () => Promise.resolve(),
         ended: (why) => ends.push(why),
       },

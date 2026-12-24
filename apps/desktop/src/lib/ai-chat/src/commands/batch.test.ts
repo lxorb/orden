@@ -41,7 +41,7 @@ vi.mock('../../../search/src/api', async (importOriginal) => ({
 const { batch } = await import('./helpers')
 async function batched(instruction: string): Promise<string[]> {
   const asked: string[] = []
-  const ended: Ended = { stop: 'end', turn: null, usage: null }
+  const ended: Ended = { stop: 'end', turn: null }
   const host = {
     turn: (_thread: Thread, text: string) => {
       asked.push(/\[\[(.*)\]\]/.exec(text)?.[1] ?? '')
@@ -73,7 +73,7 @@ test('/batch over a search that did not finish says so under its count', async (
 test('/batch runs helpers of the thread, which its line opens (#1062)', async () => {
   const adopted: Thread[] = []
   const line = vi.fn()
-  const ended: Ended = { stop: 'end', turn: null, usage: null }
+  const ended: Ended = { stop: 'end', turn: null }
   const host = {
     turn: () => Promise.resolve(ended),
     adopt: (thread: Thread) => adopted.push(thread),
@@ -93,7 +93,7 @@ test('/batch runs helpers of the thread, which its line opens (#1062)', async ()
 })
 test('/batch helpers keep out what the thread keeps out', async () => {
   const adopted: Thread[] = []
-  const ended: Ended = { stop: 'end', turn: null, usage: null }
+  const ended: Ended = { stop: 'end', turn: null }
   const host = {
     turn: () => Promise.resolve(ended),
     adopt: (thread: Thread) => adopted.push(thread),
