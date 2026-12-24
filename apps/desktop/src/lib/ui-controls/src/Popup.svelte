@@ -38,6 +38,7 @@
     {...rest}
     class="orden-layer pop"
     class:rows
+    style:min-width={rows && from ? `${from.offsetWidth}px` : undefined}
     bind:this={node}
     use:hang={{ side: above ? 'above' : 'below', gap: 4, from: from ?? null }}
     transition:fly={{ y: above ? 4 : -4, duration: dur(120), easing: cubicOut }}
