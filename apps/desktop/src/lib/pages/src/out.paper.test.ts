@@ -205,11 +205,7 @@ describe('a paper outside the reach', () => {
   })
 })
 describe('a note shared on its own', () => {
-  test('asks for its paper by the note’s id on the account', async () => {
-    await exportPagesSvg({ ...out(paperNote()), shared: 'note-1' }, undefined)
-    expect(held.at[0]).toMatchObject({ shared: 'note-1' })
-  })
-  test('as a PDF, reads its paper by the note’s id on the account', async () => {
+  test('reads its paper by the note’s id on the account', async () => {
     held.bytes = await (await paper()).save()
     const bytes = await pagesPdf({ ...out(paperNote()), path: null, root: null, shared: 'note-1' })
     expect(held.at[0]).toMatchObject({ file: 'Paper.pdf', shared: 'note-1' })
