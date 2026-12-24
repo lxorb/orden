@@ -9,8 +9,9 @@
   let painted = false
   $effect(() => {
     const now = { ...scene, ratio: Math.min(3, pixelRatio.now), repaint: repaints.now }
-    if (!element) return
-    const paint = () => element && paintFar(element, now)
+    const on = element
+    if (!on) return
+    const paint = () => paintFar(on, now)
     if (!painted) {
       painted = true
       paint()

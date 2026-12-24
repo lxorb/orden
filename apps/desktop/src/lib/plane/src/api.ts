@@ -50,7 +50,6 @@ export {
   type Box,
   boxOf,
   caught,
-  type EdgeEnds,
   edgeEnds,
   edgeMiddle,
   edgePath,
