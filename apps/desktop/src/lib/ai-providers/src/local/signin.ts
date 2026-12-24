@@ -28,11 +28,11 @@ export function signingShell<T extends { id: string }>(
   return chosen && fits(chosen) ? chosen : (list.find(fits) ?? chosen)
 }
 export async function signIn({ id, kind }: { id: string; kind: LocalKind }, program: string, out = false) {
+  const failed = () => new Error(out ? 'Could not sign out.' : 'Could not sign in.')
   const terminal = portOf('terminal.lines')
-  if (!terminal.ok) return false
+  if (!terminal.ok) throw failed()
   const home = await invoke<string | null>('ai_cli_home', { tool: kind, home: nameIn(await ai.login(id)) })
   const windows = platform() === 'windows'
-  return await terminal.value.typeIn(`${loginLine(kind, program, windows, out, home)}\r`, (list, chosen) =>
-    signingShell(list, chosen, windows),
-  )
+  const line = `${loginLine(kind, program, windows, out, home)}\r`
+  if (!(await terminal.value.typeIn(line, (list, chosen) => signingShell(list, chosen, windows)))) throw failed()
 }

@@ -54,8 +54,9 @@ vi.mock('../../platform/src/tauri', async (original) => {
 })
 
 describe('the module stands on its own', () => {
-  test('signing in to a local program answers no while no module lends a terminal', async () => {
-    await expect(localCli.signIn({ id: 'claude-code', kind: 'claude-code' }, '/usr/bin/claude')).resolves.toBe(false)
+  test('signing in to a local program says it could not while no module lends a terminal', async () => {
+    const account = { id: 'claude-code', kind: 'claude-code' } as const
+    await expect(localCli.signIn(account, '/usr/bin/claude')).rejects.toThrow('Could not sign in.')
   })
 })
 describe('an Orden account leaving the device', () => {

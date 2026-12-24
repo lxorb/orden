@@ -98,13 +98,9 @@
   }
   async function add({ kind, key, name, baseUrl }: Adding): Promise<string | null> {
     if (kind === 'chatgpt') {
-      try {
-        await (await chatgptPlan()).signInToPlan()
-      } catch (error) {
-        const said = error instanceof Error ? error.message : String(error)
-        if (said === 'stopped') return ''
-        return said === 'timed out' ? 'Could not sign in.' : message(new Error(said), 'Could not sign in.')
-      }
+      const { signInToPlan, signInTrouble } = await chatgptPlan()
+      const trouble = await signInToPlan().then(() => null, signInTrouble)
+      if (trouble !== null) return trouble
     }
     const made = ai.add(kind)
     if (kind === 'compatible') ai.update(made.id, { name, baseUrl })

@@ -1,4 +1,5 @@
 import { invoke } from '../../platform/src/api'
+import { message } from '../../ui-kit/src/api'
 import { keepLogin } from './keys'
 import { REACHED } from './local/heard'
 import { plans } from './local/status.svelte'
@@ -10,6 +11,7 @@ import { freshLogin, nameIn } from './vault/shelf'
 
 const kind = 'chatgpt'
 const SIGN_IN = 'Sign in to ChatGPT first.'
+const UNSIGNED = 'Could not sign in.'
 const LATER = 'ChatGPT is not answering right now. Try again in a moment.'
 const REFUSALS: Record<string, string> = {
   subscription_sharing_user_not_eligible: 'This ChatGPT plan cannot be used here.',
@@ -24,6 +26,11 @@ export async function signInToPlan(id?: string): Promise<string> {
   if (ai.logins[its] !== login) throw new Error('stopped')
   await plans.check({ id: its, kind })
   return its
+}
+export function signInTrouble(error: unknown): string {
+  const said = reason(error)
+  if (said === 'stopped') return ''
+  return said === 'timed out' ? UNSIGNED : message(new Error(said), UNSIGNED)
 }
 export async function signOutOfPlan(id: string): Promise<void> {
   await invoke('chatgpt_sign_out', { name: nameIn(await ai.login(id)) })
