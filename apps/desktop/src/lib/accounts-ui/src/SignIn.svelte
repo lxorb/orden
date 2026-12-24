@@ -21,8 +21,7 @@
   const heading = $derived(joining.invitation?.signIn ? `Sign in to join ${joining.invitation.space}` : 'Sign in')
   function close() {
     account.open = false
-    account.step = 'email'
-    account.error = null
+    account.changeEmail()
   }
   $effect(() => layer(account.open, close))
   const Toast = $derived(toastDoor.one)
