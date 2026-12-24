@@ -1,4 +1,4 @@
-import { type EditorState, Facet } from '@codemirror/state'
+import type { EditorState } from '@codemirror/state'
 import {
   activateHover,
   closeHoverTooltip,
@@ -10,6 +10,7 @@ import {
 import { isTabFile, linkTarget, sectionLine, sectionOf } from '@orden/markdown/links'
 import { element } from '../element'
 import { isExternal } from '../external'
+import { given } from '../given'
 import { modifierHeld } from '../links'
 import { type LinkSpan, linkAt } from './at'
 import { noteIndex, resolveLink, shownTarget } from './notes'
@@ -46,9 +47,7 @@ function lineStart(text: string, line: number | null): number | null {
     .reduce((at, one) => at + one.length + 1, 0)
 }
 export type PreviewMount = (host: HTMLElement, note: PreviewNote) => Promise<(() => void) | null>
-export const previewEditor = Facet.define<PreviewMount, PreviewMount>({
-  combine: (values) => values[0] ?? (() => Promise.resolve(null)),
-})
+export const previewEditor = given<PreviewMount>(() => Promise.resolve(null))
 const shown = new WeakMap<EditorView, { key: string; create: (view: EditorView) => TooltipView }>()
 let asking = false
 let locked = false

@@ -1,12 +1,10 @@
-import { type Extension, Facet } from '@codemirror/state'
+import type { Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
+import { given } from '../given'
 import { aimAt, later, typedOver } from '../writing'
 import { linkWriter, noteIndex } from './notes'
 
-export const noteCarrier = Facet.define<
-  (transfer: DataTransfer | null) => readonly string[],
-  (transfer: DataTransfer | null) => readonly string[]
->({ combine: (values) => values[0] ?? (() => []) })
+export const noteCarrier = given<(transfer: DataTransfer | null) => readonly string[]>(() => [])
 const noteLinksCode = () => import('./note-links')
 function over(event: DragEvent, view: EditorView): boolean {
   if (view.state.readOnly || !carried(event, view).length) return false

@@ -1,9 +1,10 @@
 import { type EditorState, type Extension, type Line, StateEffect, StateField } from '@codemirror/state'
-import { type BlockInfo, BlockType, Decoration, EditorView } from '@codemirror/view'
+import { Decoration, EditorView } from '@codemirror/view'
 import { element } from '../element'
 import { gripDots } from '../icon'
 import { OrdenWidget } from '../live-preview/widget'
 import { drawnAsRead, linesIn } from '../nodes'
+import { textBlockAt } from '../scroll'
 import { landing, moveBlock } from './move'
 import { blockAt, blocksIn, type BlockSpan, withListIds, writtenLine } from './span'
 
@@ -51,12 +52,6 @@ export function dropAt(state: EditorState, pos: number, upperHalf: (block: Block
   }
   if (upperHalf(block)) return block.from
   return writtenLine(state, doc.lineAt(block.to).number + 1, 1)?.from ?? doc.length
-}
-export function textBlockAt(view: EditorView, pos: number): BlockInfo {
-  const block = view.lineBlockAt(pos)
-  const parts: BlockType | readonly BlockInfo[] = block.type
-  if (typeof parts === 'number') return block
-  return parts.find((one) => one.type === BlockType.Text && one.from <= pos && pos <= one.to) ?? block
 }
 function landingAt(view: EditorView, y: number): number | null {
   const edge = view.contentDOM.getBoundingClientRect()

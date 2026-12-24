@@ -1,6 +1,7 @@
 import { syntaxTree } from '@codemirror/language'
-import { type EditorState, Facet, type Text } from '@codemirror/state'
+import type { EditorState, Text } from '@codemirror/state'
 import type { Tree } from '@lezer/common'
+import { given } from './given'
 
 export const HEADING_LEVEL: Readonly<Record<string, number>> = {
   ATXHeading1: 1,
@@ -13,9 +14,7 @@ export const HEADING_LEVEL: Readonly<Record<string, number>> = {
 export const headingMark = (words: string): string => /^#{1,6}[ \t]+/.exec(words)?.[0] ?? ''
 export const headingLevel = (name: string): number | null => HEADING_LEVEL[name] ?? null
 export { headingText } from '@orden/markdown/links'
-export const numberHeadings = Facet.define<boolean, boolean>({
-  combine: (values) => values[0] ?? false,
-})
+export const numberHeadings = given(false)
 const UNNUMBERED: ReadonlyMap<number, string> = new Map()
 const numbered = new WeakMap<Text, { tree: Tree; numbers: ReadonlyMap<number, string> }>()
 export function headingNumbersOf(state: EditorState): ReadonlyMap<number, string> {

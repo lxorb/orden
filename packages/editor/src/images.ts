@@ -1,6 +1,7 @@
 import { type Extension, Facet } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { embedKind, encodeTarget, formatWikilink } from '@orden/markdown/links'
+import { given } from './given'
 import type { DocView } from './shared'
 import { fileLinkName, type NoteIndex, noteIndex, spacePathOf } from './wikilink/notes'
 import { aimAt, later, typedOver } from './writing'
@@ -12,14 +13,12 @@ export interface CarriedFiles {
   read: (transfer: DataTransfer | null) => Promise<File[]> | null
 }
 export type ImageResolver = (src: string, wikilink?: boolean) => string
-export const imageResolver = Facet.define<ImageResolver, ImageResolver>({
-  combine: (values) => values[0] ?? ((src) => src),
-})
+export const imageResolver = given<ImageResolver>((src) => src)
 export interface ImageNotes {
   note: (address: string) => string | null
   heard: (listener: () => void) => () => void
 }
-export const imageNotes = Facet.define<ImageNotes, ImageNotes | null>({ combine: (values) => values[0] ?? null })
+export const imageNotes = given<ImageNotes | null>(null)
 const isImage = (file: File): boolean => file.type.startsWith('image/')
 const isKept = (file: File): boolean => isImage(file) || embedKind(file.name) !== null
 function markdownFor(file: File, path: string, index: NoteIndex): string {

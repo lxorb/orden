@@ -1,5 +1,6 @@
-import { Compartment, type EditorState, Facet, type Extension, type StateEffect } from '@codemirror/state'
+import { Compartment, type EditorState, type Extension, type StateEffect } from '@codemirror/state'
 import { type Command, type EditorView, keymap, type KeyBinding } from '@codemirror/view'
+import { given } from './given'
 import type { WritingCommand } from './writing'
 
 interface Bound {
@@ -31,9 +32,7 @@ export const besides = (id: string, label: string, key: string, run: Command, re
   ...rest,
 })
 export type KeyOverrides = Record<string, string | null>
-const shortcutKeys = Facet.define<KeyOverrides, KeyOverrides>({
-  combine: (values) => values[0] ?? {},
-})
+const shortcutKeys = given<KeyOverrides>({})
 const chosen = new Compartment()
 export const shortcutExtensions = (overrides: KeyOverrides = {}): Extension => chosen.of(shortcutKeys.of(overrides))
 export const shortcutEffect = (overrides: KeyOverrides): StateEffect<unknown> =>

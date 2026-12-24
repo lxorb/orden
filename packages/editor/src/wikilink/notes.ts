@@ -1,4 +1,4 @@
-import { type EditorState, type Extension, Facet, StateEffect, StateField } from '@codemirror/state'
+import { type EditorState, type Extension, StateEffect, StateField } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import {
   asSpelled,
@@ -12,6 +12,7 @@ import {
   type Wikilink,
 } from '@orden/markdown/links'
 import { shownName } from '@orden/markdown/note-name'
+import { given } from '../given'
 import type { LinkPress } from '../links'
 
 export interface NoteRef {
@@ -54,9 +55,7 @@ export interface NoteIndex {
 }
 export type BaseAsk = { code: string } | { target: string; view: string | null }
 const EMPTY: NoteIndex = { notes: [], files: [], path: null, read: () => Promise.resolve(null) }
-export const noteIndex = Facet.define<NoteIndex, NoteIndex>({
-  combine: (values) => values[0] ?? EMPTY,
-})
+export const noteIndex = given(EMPTY)
 const setIndex = StateEffect.define<NoteIndex>()
 const indexField = StateField.define<NoteIndex>({
   create: () => EMPTY,
@@ -80,9 +79,7 @@ export interface NoteJump {
   kind?: LinkKind
 }
 export type NoteOpener = (jump: NoteJump, press?: LinkPress) => void
-export const noteOpener = Facet.define<NoteOpener, NoteOpener>({
-  combine: (values) => values[0] ?? (() => undefined),
-})
+export const noteOpener = given<NoteOpener>(() => undefined)
 export interface LinkWrite {
   name: string
   markdown?: string | null
@@ -92,9 +89,7 @@ export interface LinkWrite {
   shown?: string | null
   file?: string | null
 }
-export const linkWriter = Facet.define<(target: LinkWrite) => string, (target: LinkWrite) => string>({
-  combine: (values) => values[0] ?? wikilinkFor,
-})
+export const linkWriter = given<(target: LinkWrite) => string>(wikilinkFor)
 function wikilinkFor(target: LinkWrite): string {
   const inner = target.fragment ? `${target.name}#${target.fragment}` : target.name
   return `[[${inner}${target.shown ? `|${target.shown}` : ''}]]`
