@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { hang, inSight, layerHolds, placeOf, portal } from './portal'
 
 const at = { left: 100, top: 100, right: 300, bottom: 120 }
@@ -79,6 +79,19 @@ describe('the action', () => {
     expect(bubble.style.position).toBe('fixed')
     hung.destroy?.()
     expect(bubble.isConnected).toBe(false)
+  })
+  test.each([
+    ['portalled', portal],
+    ['hung', (node: HTMLElement) => hang(node, below)],
+  ])('a field in a %s layer hears that it is left before the layer goes', (_how, action) => {
+    const { bubble } = holder()
+    const layer = action(bubble)
+    const field = bubble.appendChild(document.createElement('input'))
+    const left = vi.fn(() => field.isConnected)
+    field.addEventListener('blur', left)
+    field.focus()
+    layer.destroy?.()
+    expect(left.mock.results).toEqual([{ type: 'return', value: true }])
   })
   test('leaves the bubble untouched when it is placed again where it already is', async () => {
     const { bubble } = holder()

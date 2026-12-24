@@ -258,6 +258,17 @@ test('words being composed in a note stay in it when another note is switched to
   expect(first.state.doc.toString()).toBe('worThe first note.')
   expect(second.state.doc.toString()).toBe('dThe second note.')
 })
+test('a field in a note, as its title is, hears that it is left when another note is shown', async () => {
+  const { two, paneId } = opened()
+  const first = await drawn(paneId)
+  const field = first.dom.appendChild(document.createElement('input'))
+  const left = vi.fn(() => field.isConnected)
+  field.addEventListener('blur', left)
+  field.focus()
+  workspace.activate(two)
+  flushSync()
+  expect(left.mock.results).toEqual([{ type: 'return', value: true }])
+})
 test('a note shown when the hidden one did not have the keyboard does not take it', async () => {
   const { two, paneId } = opened()
   await drawn(paneId)

@@ -31,7 +31,7 @@
   import { firstScreen } from '../../first-screen/src/api'
   import { isRemote, mark, onceAFrame, onPicturesMoved, pictureNote, tabRoom } from '../../platform/src/api'
   import { modes } from '../../modes/src/api'
-  import { carriedIntoNotes, type OverlayScrollbar, overlayScrollbar, viewport } from '../../ui-kit/src/api'
+  import { carriedIntoNotes, leaveField, type OverlayScrollbar, overlayScrollbar, viewport } from '../../ui-kit/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { pastesMarkup, sharedFromVault, sharedWithYou, trustsHtmlIn } from '../../sharing/src/api'
   import { pageLock } from '../../page-lock/src/api'
@@ -151,7 +151,7 @@
   }
   function leave(from: EditorView, go: () => void) {
     const had = from.hasFocus
-    if (had) from.contentDOM.blur()
+    leaveField(from.dom)
     go()
     if (had) handoff.left()
   }

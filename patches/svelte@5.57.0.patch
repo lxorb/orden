@@ -1,3 +1,30 @@
+diff --git a/src/internal/client/dom/operations.js b/src/internal/client/dom/operations.js
+index 21b5ee4ecb49b11fe0cffc4bdb5e5cf39c71a1e8..6c5411be1414f39cfbc63961617c7a5db8b31123 100644
+--- a/src/internal/client/dom/operations.js
++++ b/src/internal/client/dom/operations.js
+@@ -235,9 +235,22 @@ export function sibling(node, count = 1, is_text = false) {
+  * @returns {void}
+  */
+ export function clear_text_content(node) {
++	if (document.activeElement !== node) let_go(node);
+ 	node.textContent = '';
+ }
+ 
++/**
++ * Only Chromium tells a focused field that is taken out of the page that it is left.
++ * Everywhere else what it writes on `change` or `blur` would be lost.
++ * @param {Node} node
++ * @returns {void}
++ */
++export function let_go(node) {
++	var at = /** @type {HTMLElement | null} */ (document.activeElement);
++
++	if (at !== null && at !== document.body && node.contains(at)) at.blur();
++}
++
+ /**
+  * Returns `true` if we're updating the current block, for example `condition` in
+  * an `{#if condition}` block just changed. In this case, the branch should be
 diff --git a/src/internal/client/reactivity/batch.js b/src/internal/client/reactivity/batch.js
 index 8251f7929844cf66a09fae3db2140172274e2c31..b76b44c7879a83d8c7b7e4bd5e7c5b539b3f304f 100644
 --- a/src/internal/client/reactivity/batch.js
@@ -83,6 +110,35 @@ index 8251f7929844cf66a09fae3db2140172274e2c31..b76b44c7879a83d8c7b7e4bd5e7c5b53
  /**
   * This is similar to `mark_reactions`, but it only marks async/block effects
   * depending on `value` and at least one of the other `sources`, so that
+diff --git a/src/internal/client/reactivity/effects.js b/src/internal/client/reactivity/effects.js
+index e69a639a94b2378b849842ccc26f3cb91e58aae2..5d9eb09eb921dd4bbfee3296e4254fdeb378a10b 100644
+--- a/src/internal/client/reactivity/effects.js
++++ b/src/internal/client/reactivity/effects.js
+@@ -41,7 +41,7 @@ import { invoke_error_boundary } from '../error-handling.js';
+ import * as e from '../errors.js';
+ import { DEV } from 'esm-env';
+ import { define_property } from '../../shared/utils.js';
+-import { get_next_sibling } from '../dom/operations.js';
++import { get_next_sibling, let_go } from '../dom/operations.js';
+ import { component_context, dev_current_component_function, dev_stack } from '../context.js';
+ import { Batch, collected_effects, current_batch } from './batch.js';
+ import { flatten } from './async.js';
+@@ -579,6 +579,7 @@ export function remove_effect_dom(node, end) {
+ 		/** @type {TemplateNode | null} */
+ 		var next = node === end ? null : get_next_sibling(node);
+ 
++		let_go(node);
+ 		node.remove();
+ 		node = next;
+ 	}
+@@ -752,6 +753,7 @@ export function move_effect(effect, fragment) {
+ 		/** @type {TemplateNode | null} */
+ 		var next = node === end ? null : get_next_sibling(node);
+ 
++		let_go(node);
+ 		fragment.append(node);
+ 		node = next;
+ 	}
 diff --git a/src/internal/client/reactivity/utils.js b/src/internal/client/reactivity/utils.js
 index 0d27cb8b843d5186568e5f80d93d4ca6a8cbf893..39d6d9be059aaaaaa7aa4c1a4184daa24bd7e1e7 100644
 --- a/src/internal/client/reactivity/utils.js
