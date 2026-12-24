@@ -5,7 +5,7 @@ import { isRecord, isString, Kept } from '../../platform/src/api'
 const OWED_KEY = 'orden:kinds-owed'
 let owed: AccountOwed | null = null
 const owing = () =>
-  (owed ??= new AccountOwed(OWED_KEY, undefined, (theirs) => hiddenKinds.change(() => hiddenOf(theirs.hiddenKinds))))
+  (owed ??= new AccountOwed(OWED_KEY, take, (theirs) => hiddenKinds.change(() => hiddenOf(theirs.hiddenKinds))))
 const MOST_KINDS = 32
 const KIND = /^[a-z][a-z-]{0,23}$/
 export function hiddenOf(value: unknown): string[] {
@@ -44,19 +44,18 @@ export function forgetDeveloper() {
   kept.change(() => rest)
   if (developer === false) setCoding(false)
 }
+function take({ hiddenKinds: theirs }: AccountSettings) {
+  const taken = hiddenOf(theirs)
+  if (theirs !== undefined && taken.join() !== hiddenKinds.hidden.join()) hiddenKinds.change(() => taken)
+}
 export function receive(remote: AccountSettings) {
   owing().follows()
-  const theirs = remote.hiddenKinds
   if (owing().standing) {
     share()
     return
   }
-  if (theirs === undefined) {
-    if (hiddenKinds.hidden.length) share()
-  } else {
-    const taken = hiddenOf(theirs)
-    if (taken.join('\0') !== hiddenKinds.hidden.join('\0')) hiddenKinds.change(() => taken)
-  }
+  if (remote.hiddenKinds === undefined && hiddenKinds.hidden.length) share()
+  else take(remote)
   if (remote.developer !== false) return
   setCoding(false)
   owing().send({ developer: true })

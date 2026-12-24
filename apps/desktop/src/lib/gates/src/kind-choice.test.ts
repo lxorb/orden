@@ -3,14 +3,14 @@ import { memoryStorage } from '../../../../test/disk'
 
 vi.stubGlobal('localStorage', memoryStorage())
 const saved = vi.hoisted(() => [] as [string, unknown][])
-const net = vi.hoisted(() => ({ down: false }))
+const net = vi.hoisted(() => ({ down: false, answer: {} }))
 vi.mock('../../accounts/src/client', async (actual) => ({
   ...(await actual<typeof import('../../accounts/src/client')>()),
   api: {
     saveSettings: (token: string, patch: unknown) => {
       if (net.down) return Promise.reject(new Error('offline'))
       saved.push([token, patch])
-      return Promise.resolve({ settings: {} })
+      return Promise.resolve({ settings: net.answer })
     },
   },
 }))
@@ -39,6 +39,7 @@ afterEach(() => {
   token = null
   user = null
   net.down = false
+  net.answer = {}
   vi.restoreAllMocks()
 })
 describe('the kinds offered', () => {
@@ -147,6 +148,14 @@ describe('the account', () => {
     receive({ hiddenKinds: [] })
     expect(hiddenKinds.hidden).toEqual([EXPERIMENTAL_WORD])
     await vi.waitFor(() => expect(saved).toEqual([['token', { hiddenKinds: [EXPERIMENTAL_WORD] }]]))
+  })
+  test('answers a change with what another device chose meanwhile, which the next change here keeps', async () => {
+    token = 'token'
+    net.answer = { hiddenKinds: ['web', 'canvas'] }
+    setKind('canvas', false)
+    await vi.waitFor(() => expect(hiddenKinds.hidden).toEqual(['web', 'canvas']))
+    setKind('pages', false)
+    await vi.waitFor(() => expect(saved.at(-1)).toEqual(['token', { hiddenKinds: ['web', 'canvas', 'pages'] }]))
   })
   test('that never heard of it takes this machine’s list', async () => {
     setKind('pages', false)
