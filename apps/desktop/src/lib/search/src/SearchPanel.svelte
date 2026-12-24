@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Entry } from '@orden/contracts'
+  import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { shownName, relativeTo, dur, fly } from '../../platform/src/api'
   import { Mascot } from '../../mascot/src/api'
@@ -79,7 +80,8 @@
     return offered(asking.typed, asking.field === 'path' ? folders : names)
   })
   $effect(() => {
-    search.forSpace(workspace.activeSpace?.root ?? null)
+    const root = workspace.activeSpace?.root ?? null
+    untrack(() => search.forSpace(root))
   })
   const follows = (_value: unknown) => undefined
   $effect(() => {
