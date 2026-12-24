@@ -108,7 +108,7 @@ describe('a browser signed out of', () => {
     const drop = vi.spyOn(workspace, 'dropSpace').mockImplementation((root) => {
       dropped.push(root)
       leftGone(root)
-      return Promise.resolve()
+      return Promise.resolve(true)
     })
     const look = vi.spyOn(needPort('sync.workspace'), 'lookSpace').mockResolvedValue('')
     runner.runs(engine as never)

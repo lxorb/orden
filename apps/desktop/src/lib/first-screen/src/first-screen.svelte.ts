@@ -55,7 +55,7 @@ class FirstScreen {
     const front = frontOf(state)
     if (!front) return
     if (protection.locked(front.path)) {
-      forget(KEY)
+      this.forget()
       return
     }
     const kept = stored(KEY) as Kept | null
@@ -83,6 +83,9 @@ class FirstScreen {
   type(words: string): void {
     const to = this.showing ?? this.typed
     if (to) this.typed = { path: to.path, words: (this.typed?.words ?? '') + words }
+  }
+  forget(): void {
+    forget(KEY)
   }
   drop(): void {
     if (this.showing) mark('first screen dropped')

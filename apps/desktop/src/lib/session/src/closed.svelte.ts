@@ -1,6 +1,6 @@
 import { movedTo, nameOf, samePath, within } from '../../platform/src/api'
 import { unixLines } from '../../documents/src/api'
-import type { FileOp } from '../../file-ops/src/api'
+import { type FileOp, outlives } from '../../file-ops/src/api'
 import { type ClosedTab, type Draft, unwritten } from './session'
 
 export const MOST_CLOSED = 20
@@ -50,6 +50,7 @@ export class ClosedTabs {
         delete draft.base
         return { ...closed, draft }
       })
+      this.stack = this.stack.filter(({ draft }) => draft.path === null || outlives(op, draft.path))
       return
     }
     if (op.op === 'moved') this.remade((closed) => tabMoved(closed, op.from, op.to))

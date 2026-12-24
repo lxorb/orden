@@ -14,6 +14,19 @@ FACE = """(selector) => {
 }"""
 
 
+KEPT = """async () => {
+  const said = [JSON.stringify(localStorage)]
+  const text = (_, one) => (ArrayBuffer.isView(one) ? new TextDecoder().decode(one) : one)
+  const done = (ask) => new Promise((go, no) => ((ask.onsuccess = () => go(ask.result)), (ask.onerror = no)))
+  for (const { name } of await indexedDB.databases()) {
+    const db = await done(indexedDB.open(name))
+    for (const store of db.objectStoreNames) said.push(name + JSON.stringify(await done(db.transaction(store).objectStore(store).getAll()), text))
+    db.close()
+  }
+  return said.filter((one) => /lecture \\d|uni \\d/.test(one)).map((one) => one.slice(0, 300))
+}"""
+
+
 def account_page(page) -> None:
     page.evaluate("() => window.ordenApp.settings.show('account')")
     page.get_by_text("Second email").first.wait_for()
@@ -59,6 +72,7 @@ def arrives(browser) -> None:
     page.get_by_role("button", name="Create a space").wait_for()
     left = page.evaluate("() => window.ordenApp.workspace.spaces.map((one) => one.name)")
     DRIVE.check("Uni" not in left, f"signed out, the account's spaces are still here: {left}")
+    WORKER.until(page, lambda: not page.evaluate(KEPT), "nothing of the account's notes to be left in the browser")
 
 
 def confirms(page, button: str, address: str, field: str) -> None:

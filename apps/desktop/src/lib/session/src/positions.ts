@@ -1,6 +1,6 @@
 import type { FoldLines } from '@orden/editor'
 import { movedTo, samePath } from '../../platform/src/api'
-import type { FileOp } from '../../file-ops/src/api'
+import { type FileOp, outlives } from '../../file-ops/src/api'
 import type { Position } from './session'
 
 const KEPT = 300
@@ -36,7 +36,10 @@ export class Positions {
     this.places = Object.fromEntries(entries)
   }
   follow(op: FileOp) {
-    if (op.op !== 'moved') return
+    if (op.op !== 'moved') {
+      this.places = Object.fromEntries(Object.entries(this.places).filter(([path]) => outlives(op, path)))
+      return
+    }
     const was = Object.entries(this.places)
     const now = was.map(([path, place]): [string, Position] => [movedTo(path, op.from, op.to) ?? path, place])
     if (now.some(([path], at) => path !== was[at]?.[0])) this.places = Object.fromEntries(now)

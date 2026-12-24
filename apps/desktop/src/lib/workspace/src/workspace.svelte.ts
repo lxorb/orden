@@ -701,7 +701,7 @@ class Workspace {
       if (op.op === 'moved') rowIds.moved(op.from, op.to)
       else if (op.op === 'removed') rowIds.gone(op.path)
     })
-    for (const store of [...this.spaceStores, this.protection, unlocks]) {
+    for (const store of [...this.spaceStores, this.protection, unlocks, firstScreen]) {
       const kept = store === this.protection ? keepingShared(store) : keeping(store)
       this.fileOps.follow(this.rowStores.has(store) ? (op) => this.unshown(op) && kept(op) : kept)
     }
@@ -2223,8 +2223,8 @@ class Workspace {
   async deleteSpace(id: string, keep = false, ended?: () => void) {
     return (await changes()).deleteSpace(this, id, keep, ended)
   }
-  async dropSpace(root: string, look: string) {
-    await (await changes()).dropSpace(this, root, look)
+  async dropSpace(root: string, look: string): Promise<boolean> {
+    return await (await changes()).dropSpace(this, root, look)
   }
   async loadTree() {
     const root = this.activeSpace?.root

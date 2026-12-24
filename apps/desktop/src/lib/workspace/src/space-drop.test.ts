@@ -28,10 +28,10 @@ describe('a space dropped for good', () => {
     }
     const marked: (string | null)[] = []
     leaveSpaces('alice', [uni.root])
-    await dropSpace(ws as never, uni.root, 'seen')
+    expect(await dropSpace(ws as never, uni.root, 'seen')).toBe(false)
     expect([ws.heldSpaces, leftBy(uni.root)]).toEqual([[uni], 'alice'])
     unchanged = true
-    await dropSpace(ws as never, uni.root, 'seen')
+    expect(await dropSpace(ws as never, uni.root, 'seen')).toBe(true)
     expect(ws.heldSpaces).toEqual([])
     expect([marked[0], leftBy(uni.root)]).toEqual(['alice', null])
   })

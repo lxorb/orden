@@ -2,6 +2,7 @@ import { untrack } from 'svelte'
 import { afterQuiet, forget, isNumber, Kept, recordOf, stored, stringList, without } from '../../platform/src/api'
 
 const USED_KEY = 'orden:palette-used'
+const NOTE = 'note:'
 const DAY = 24 * 60 * 60 * 1000
 export const HALF_LIFE = 7 * DAY
 const MOST = 400
@@ -73,6 +74,11 @@ class Frecency {
   }
   forget(key: string) {
     if (key in this.counted()) this.kept?.change((uses) => without(uses, key))
+  }
+  keepNotes(stays: (path: string) => boolean) {
+    for (const key of Object.keys(this.counted())) {
+      if (key.startsWith(NOTE) && !stays(key.slice(NOTE.length))) this.forget(key)
+    }
   }
 }
 export const frecency = new Frecency()

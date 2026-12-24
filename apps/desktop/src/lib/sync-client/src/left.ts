@@ -1,6 +1,7 @@
 import { type HoldCheck, spend } from '@orden/sync-core'
 import { leftByAnother } from '../../left-spaces/src/api'
-import { log, samePath, windows } from '../../platform/src/api'
+import { amend, asRecord, log, samePath, windows, without } from '../../platform/src/api'
+import { MIRRORS_KEY } from '../../sync-mirror/src/api'
 import { prompt } from '../../ui-kit/src/api'
 import { workspace } from './ports'
 import type { Core } from './core'
@@ -112,7 +113,11 @@ export async function sentRoots(roots: readonly string[], unsent: () => Promise<
 export async function dropLeft(sent: Sent): Promise<void> {
   for (const [root, look] of sent) {
     try {
-      await workspace().dropSpace(root, look)
+      if (!(await workspace().dropSpace(root, look))) continue
+      amend(MIRRORS_KEY, (was) => {
+        const saved = asRecord(was())
+        return { ...saved, mirrors: without(asRecord(saved.mirrors), root) }
+      })
     } catch (error) {
       log('warn', `sync: a space signed out of stays in this browser - ${String(error)}`)
     }

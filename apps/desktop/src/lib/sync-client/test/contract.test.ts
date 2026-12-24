@@ -419,7 +419,7 @@ describe('a space signed out of (#2252)', () => {
   function shown(roots: readonly string[], dropped: string[] = []) {
     return providePort('sync.workspace', {
       spaces: roots.map((root, at) => ({ id: `w${String(at)}`, root, name: root })),
-      dropSpace: (root: string) => Promise.resolve(void dropped.push(root)),
+      dropSpace: (root: string) => Promise.resolve(dropped.push(root) > 0),
     } as never)
   }
   async function signedOutOf(run: () => Promise<void>) {

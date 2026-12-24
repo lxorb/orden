@@ -14,7 +14,7 @@ import {
   within,
   withinSpace,
 } from '../../platform/src/api'
-import type { FileOp } from '../../file-ops/src/api'
+import { type FileOp, outlives } from '../../file-ops/src/api'
 
 const RECENT_KEY = 'orden:recent'
 const ICONS_KEY = 'orden:icons'
@@ -102,7 +102,12 @@ export class DeviceView {
     this.reopen(moved)
   }
   private forget(op: FileOp) {
-    if (op.op === 'removed') this.reopen((path) => (within(op.path, path) === null ? path : null))
+    if (op.op !== 'removed') return
+    this.reopen((path) => (within(op.path, path) === null ? path : null))
+    if (outlives(op, op.path)) return
+    const stays = (path: string) => outlives(op, path)
+    this.kept.recent.change((recent) => recent.filter(stays))
+    void untilLoaded(() => import('../../matching/src/api')).then((one) => one.frecency.keepNotes(stays))
   }
   keepOpen(root: string, spelled: (path: string) => string | null) {
     this.reopen((path) => (withinSpace(root, path) === null ? path : spelled(path)))

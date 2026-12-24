@@ -60,6 +60,8 @@ export const keeping =
     }
     return undefined
   }
+export const outlives = (op: FileOp, path: string): boolean =>
+  op.op !== 'removed' || op.kind !== 'space' || !!op.back || within(op.path, path) === null
 export function keepingShared(store: KeptByPath): Follower {
   const kept = keeping(store)
   return (op) => (op.heard && !op.watched ? undefined : kept(op))
