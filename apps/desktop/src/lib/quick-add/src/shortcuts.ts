@@ -1,35 +1,30 @@
-import { absurd } from '@orden/contracts'
-import { KEPT_HOME, locksHere, locksWork, log, lookThrough, nameOf, within, joinPath } from '../../platform/src/api'
+import {
+  isRecord,
+  isString,
+  joinPath,
+  KEPT_HOME,
+  locksHere,
+  locksWork,
+  log,
+  lookThrough,
+  nameOf,
+  within,
+} from '../../platform/src/api'
 import { keptCameFrom, keptFolder } from '../../web-backend/src/api'
 import { invoke as crate } from '../../crate/src/api'
+import { addTask } from '../../tasks-model/src/api'
 import { hearHere } from '../../windows/src/api'
 
-const TAKING = 'orden:shortcuts-added'
-const ADDED = 'orden://shortcuts-added'
 export const TAKEN = '.shortcuts'
 const OPEN_TASK = /^[-*+]\s+\[ \]\s+(.+)$/
-interface Added {
-  id: string
-  text: string
-}
 type Add = (text: string) => Promise<boolean>
-async function addedHere(text: string): Promise<boolean> {
-  const { addTask } = await import('../../tasks-model/src/api')
-  return (await addTask(text, { typed: false })) !== null
-}
-function addedOf(said: unknown): Added[] {
-  if (!Array.isArray(said)) return []
-  return said.filter(
-    (one): one is Added =>
-      typeof one === 'object' &&
-      one !== null &&
-      typeof (one as Added).id === 'string' &&
-      typeof (one as Added).text === 'string',
-  )
-}
+const addedHere: Add = async (text) => (await addTask(text, { typed: false })) !== null
+const unread = (path: string) => new Error(`${path} will not read, so nothing is written over it`)
 async function waiting(add: Add): Promise<number> {
+  const all = await crate<unknown>('shortcuts_added').catch(() => [])
   let count = 0
-  for (const one of addedOf(await crate<unknown>('shortcuts_added').catch(() => []))) {
+  for (const one of Array.isArray(all) ? (all as unknown[]) : []) {
+    if (!isRecord(one) || !isString(one.id) || !isString(one.text)) continue
     if (!(await add(one.text))) break
     await crate('shortcuts_added_taken', { id: one.id }).catch(() => undefined)
     count += 1
@@ -38,16 +33,8 @@ async function waiting(add: Add): Promise<number> {
 }
 async function textOf(path: string): Promise<string | null> {
   const read = await lookThrough(crate, path)
-  switch (read.kind) {
-    case 'text':
-      return read.text
-    case 'gone':
-      return null
-    case 'unread':
-      throw new Error(`${path} will not read, so nothing is written over it`)
-    default:
-      return absurd(read)
-  }
+  if (read.kind === 'unread') throw unread(path)
+  return read.kind === 'text' ? read.text : null
 }
 const linesOf = (text: string) => text.split(/\r?\n/).map((line) => line.trim())
 function linesSince(before: string, now: string): string[] {
@@ -58,17 +45,14 @@ function linesSince(before: string, now: string): string[] {
     return at < 0
   })
 }
+interface Listed {
+  children?: { name: string; path: string; is_dir: boolean }[]
+}
 async function backupOf(from: string, rest: string): Promise<string | null> {
-  const backups = joinPath(joinPath(await crate<string>('spaces_root'), KEPT_HOME), '.backups')
-  const tree = await crate<{ children?: { name: string; path: string; is_dir: boolean }[] }>('read_tree', {
-    root: backups,
-    options: { every: true },
-  }).catch(() => null)
-  const named = `${nameOf(from)} `
-  const found = (tree?.children ?? [])
-    .filter((one) => one.is_dir && one.name.startsWith(named))
-    .sort((a, b) => (a.name < b.name ? 1 : -1))
-  for (const one of found) {
+  const root = joinPath(joinPath(await crate<string>('spaces_root'), KEPT_HOME), '.backups')
+  const tree = await crate<Listed>('read_tree', { root, options: { every: true } }).catch(() => null)
+  const found = (tree?.children ?? []).filter((one) => one.is_dir && one.name.startsWith(`${nameOf(from)} `))
+  for (const one of found.sort((a, b) => (a.name < b.name ? 1 : -1))) {
     const text = await textOf(joinPath(one.path, rest))
     if (text !== null) return text
   }
@@ -77,9 +61,8 @@ async function backupOf(from: string, rest: string): Promise<string | null> {
 type Kept = NonNullable<Awaited<ReturnType<typeof keptFolder>>>
 async function keptText(kept: Kept, rest: string): Promise<string> {
   const text = await kept.readText(rest)
-  if (text !== null) return text
-  if ((await kept.read(rest)) !== null) throw new Error(`${rest} will not read, so nothing is written over it`)
-  return ''
+  if (text === null && (await kept.read(rest)) !== null) throw unread(rest)
+  return text ?? ''
 }
 async function leftBehind(add: Add): Promise<number> {
   const left = await crate<string | null>('shortcuts_left_inbox').catch(() => null)
@@ -110,26 +93,25 @@ async function leftBehind(add: Add): Promise<number> {
 async function exclusive<T>(run: () => Promise<T>): Promise<T> {
   const locks = locksHere()
   if (!locks || !(await locksWork(locks))) return run()
-  return locks.request(TAKING, run) as Promise<T>
+  return locks.request('orden:shortcuts-added', run) as Promise<T>
 }
 let said = ''
+function tell(words: string): void {
+  if (words && words !== said) log('warn', words)
+  said = words
+}
 export const takeAdded = (add: Add = addedHere): Promise<number> =>
   exclusive(async () => {
-    const behind = await leftBehind(add).then(
-      (count) => {
-        said = ''
-        return count
-      },
-      (error: unknown) => {
-        const words = `shortcuts: the old inbox was not read: ${String(error)}`
-        if (words !== said) log('warn', words)
-        said = words
-        return 0
-      },
-    )
+    let behind = 0
+    try {
+      behind = await leftBehind(add)
+      tell('')
+    } catch (error) {
+      tell(`shortcuts: the old inbox was not read: ${String(error)}`)
+    }
     return behind + (await waiting(add))
   })
 export async function hearShortcuts(): Promise<void> {
   await takeAdded()
-  await hearHere(ADDED, () => void takeAdded())
+  await hearHere('orden://shortcuts-added', () => void takeAdded())
 }
