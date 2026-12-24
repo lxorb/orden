@@ -335,7 +335,7 @@ async function deletedAsRead(
 function deleting(space: SpaceState, id: string): boolean {
   return space.outbox.some(({ record }) => record.t === 'op' && record.op.t === 'delete' && record.op.id === id)
 }
-function handing(space: SpaceState, id: string): Outboxed | undefined {
+export function handing(space: SpaceState, id: string): Outboxed | undefined {
   return space.outbox.find(({ record }) => record.t === 'merge' && record.merge.mine === id)
 }
 function remaking(space: SpaceState, id: string): boolean {
