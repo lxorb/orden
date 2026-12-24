@@ -433,7 +433,7 @@ describe('import and export', () => {
     const brought = await store.importItems({ vaults: [{ name: 'Elsewhere', items }], skipped: [before] }, home)
     expect(brought).toEqual({ added: 2, skipped: [before, { reason: ITEM_TOO_LONG, title: 'Long' }] })
     expect(store.items.map((one) => one.content.title).sort()).toEqual(['Bank', 'One', 'Two'])
-    await store.exclusive(async (held) => {
+    await store.whole(async (held) => {
       if (!held) throw new Error('locked')
       const put = { vault: home, id: newId(), envelope: newEnvelope(login('Before', { note }), 1) }
       return { change: (await sealPuts(deviceRows, held, [put])).change, answer: undefined }

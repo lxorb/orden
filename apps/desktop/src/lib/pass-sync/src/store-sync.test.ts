@@ -218,7 +218,7 @@ describe('the store under sync', () => {
     const [moved] = await readItems()
     if (!moved) throw new Error('nothing was kept')
     await store.move([id], left)
-    const scan = { name: 'scan.pdf', type: 'application/pdf', bytes: new Uint8Array([4, 2]) }
+    const scan = { id: 'scan', name: 'scan.pdf', type: 'application/pdf', bytes: new Uint8Array([4, 2]) }
     const { attachments } = await store.attach(id, scan)
     await store.exclusive(() => Promise.resolve({ change: { items: [{ ...moved, pending: false }] }, answer: null }))
     expect(store.items).toMatchObject([{ id, vault: shown, attachments: [] }])

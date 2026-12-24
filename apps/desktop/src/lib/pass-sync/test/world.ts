@@ -6,9 +6,9 @@ import type { Held } from '../src/rows'
 import type { PassStore } from '../src/store.svelte'
 import type { TrustProblem } from '../src/trust-problem'
 
-export const ORIGIN = 'https://orden.so'
+const ORIGIN = 'https://orden.so'
 const TRACED = process.env.PASS_TRACE !== undefined
-export const FAST = { m: 64, t: 1, p: 1 }
+const FAST = { m: 64, t: 1, p: 1 }
 export interface Person {
   email: string
   id: string

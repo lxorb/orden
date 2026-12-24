@@ -28,7 +28,7 @@ async function ownVault({ defaultVault }: World, held: Held, gone: ReadonlySet<s
   const made = await newVaultRow(held.opened, { name, color: 'purple', icon: 'home' })
   return [made.id, [made]]
 }
-export async function intoOwnVault(
+async function intoOwnVault(
   world: World,
   held: Held,
   gone: ReadonlySet<string>,

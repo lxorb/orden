@@ -31,7 +31,7 @@ interface Ended {
 type Work = (at: Window, chance: Chance, run: Run) => Promise<unknown>
 const FIELDS = ['username', 'password', 'note'] as const
 const ROLES = ['viewer', 'editor', 'manager'] as const
-export class Dice implements Chance {
+class Dice implements Chance {
   constructor(private state: number) {}
   next(): number {
     this.state = (this.state + 0x6d2b79f5) >>> 0
@@ -130,7 +130,7 @@ const WORK = {
     const item = itemOf(at, chance)
     const file = run.token(at.device, 'f')
     const bytes = new TextEncoder().encode(`bytes of ${file.token}`)
-    await at.pass.attach(item.id, { name: file.token, type: 'text/plain', bytes })
+    await at.pass.attach(item.id, { id: crypto.randomUUID(), name: file.token, type: 'text/plain', bytes })
     file.kept = true
   },
   detach: async (at, chance, run) => {
@@ -193,7 +193,7 @@ const WORK = {
   cut: (at, chance) => Promise.resolve((at.device.cutIn = chance.int(40))),
   window: (at) => (at.device.windows.length < 2 ? at.device.open() : Promise.resolve(at.device.windows.pop())),
 } satisfies Record<string, Work>
-export type Kind = keyof typeof WORK
+type Kind = keyof typeof WORK
 const ODDS: Partial<Record<Kind, number>> = {
   edit: 14,
   create: 5,
