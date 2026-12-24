@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Canvas } from '@orden/markdown/canvas'
-  import { type Found, matches } from './find'
+  import { matches } from './find'
   import { FindBar } from '../../reading/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
 
@@ -15,7 +15,7 @@
     onclose,
   }: {
     canvas: Canvas
-    hits?: readonly Found[]
+    hits?: readonly string[]
     asked?: number
     marking?: boolean
     onmarking?: (on: boolean) => void
@@ -46,8 +46,8 @@
   function go(step: number) {
     if (!found.length) return
     at = at < 0 ? (step > 0 ? 0 : found.length - 1) : (at + step + found.length) % found.length
-    const one = found[at]
-    if (one) onpick(one.id)
+    const id = found[at]
+    if (id) onpick(id)
   }
   function onKey(event: KeyboardEvent) {
     if (!shortcuts.pressed('canvas.find', event)) return

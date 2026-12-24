@@ -1,36 +1,26 @@
+import type { Canvas, CanvasNode } from '@orden/markdown/canvas'
 import { sought } from '@orden/markdown/words'
-import type { Canvas } from '@orden/markdown/canvas'
 
-export interface Found {
-  id: string
-}
-function flattened(text: string): string {
-  return text.replace(/\s+/g, ' ').trim()
-}
-export function matches(canvas: Canvas, term: string): Found[] {
-  const wanted = sought(flattened(term))
+const flattened = (text: string): string => sought(text.replace(/\s+/g, ' ').trim())
+export function matches({ nodes, edges }: Canvas, term: string): string[] {
+  const wanted = flattened(term)
   if (!wanted) return []
-  const found: Found[] = []
-  const meet = (id: string, text: string) => {
-    if (sought(flattened(text)).includes(wanted)) found.push({ id })
-  }
-  for (const node of canvas.nodes) meet(node.id, saysOf(node))
-  for (const edge of canvas.edges) if (edge.label) meet(edge.id, edge.label)
-  return found
+  const says = (text: string | undefined) => text !== undefined && flattened(text).includes(wanted)
+  const found = [...nodes.filter((node) => says(saysOf(node))), ...edges.filter((edge) => says(edge.label))]
+  return found.map((one) => one.id)
 }
-function saysOf(node: Canvas['nodes'][number]): string {
+function saysOf(node: CanvasNode): string | undefined {
   switch (node.type) {
     case 'text':
+    case 'shape':
       return node.text
     case 'file':
       return node.file
     case 'link':
       return node.url
     case 'group':
-      return node.label ?? ''
-    case 'shape':
-      return node.text ?? ''
+      return node.label
     case 'page':
-      return ''
+      return undefined
   }
 }

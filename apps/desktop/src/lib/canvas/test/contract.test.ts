@@ -44,7 +44,7 @@ const plane = {
 }
 describe('finding words on a plane', () => {
   test('meets cards and arrow labels in any case', () => {
-    expect(matches(plane, 'OPTICS')).toEqual([{ id: 'a' }, { id: 'b' }, { id: 'e' }])
+    expect(matches(plane, 'OPTICS')).toEqual(['a', 'b', 'e'])
   })
   test('finds nothing for nothing', () => {
     expect(matches(plane, '   ')).toEqual([])

@@ -125,24 +125,35 @@ function sheetsOf(pages: readonly PageNode[]): PageNode[] {
     }))
   })
 }
-function rulingSvg(page: PageNode, rule: string): string {
-  const tile = (w: number, h: number, body: string) =>
-    `<pattern id="ruling" patternUnits="userSpaceOnUse" width="${w}" height="${h}">${body}</pattern>`
-  const step = rulingStep(page.pattern, page.spacing)
-  switch (page.pattern) {
+type Bar = readonly [left: number, top: number, width: number, height: number]
+function rulingOf({ width, pattern, spacing }: PageNode): { size: Size; bars: Bar[] } | null {
+  const step = rulingStep(pattern, spacing)
+  const size = { width: step, height: step }
+  switch (pattern) {
     case 'lines':
-      return tile(page.width, step, `<rect y="${step - 1}" width="${page.width}" height="1" fill="${rule}"/>`)
+      return { size: { width, height: step }, bars: [[0, step - 1, width, 1]] }
     case 'grid':
-      return tile(
-        step,
-        step,
-        `<rect y="${step - 1}" width="${step}" height="1" fill="${rule}"/><rect x="${step - 1}" width="1" height="${step}" fill="${rule}"/>`,
-      )
+      return {
+        size,
+        bars: [
+          [0, step - 1, step, 1],
+          [step - 1, 0, 1, step],
+        ],
+      }
     case 'dots':
-      return tile(step, step, `<circle cx="${step / 2}" cy="${step / 2}" r="1" fill="${rule}"/>`)
+      return { size, bars: [[step / 2 - 0.75, step / 2 - 0.75, 1.5, 1.5]] }
     case 'blank':
-      return ''
+      return null
   }
+}
+function rulingSvg(page: PageNode, rule: string): string {
+  const ruling = rulingOf(page)
+  if (!ruling) return ''
+  const { width, height } = ruling.size
+  const bars = ruling.bars.map(([x, y, w, h]) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${rule}"/>`)
+  const dot = `<circle cx="${width / 2}" cy="${height / 2}" r="1" fill="${rule}"/>`
+  const body = page.pattern === 'dots' ? dot : bars.join('')
+  return `<pattern id="ruling" patternUnits="userSpaceOnUse" width="${width}" height="${height}">${body}</pattern>`
 }
 export function pageSvg(
   out: PagesOut,
@@ -342,24 +353,6 @@ function placeOf(scale: number, turn: number, x: number, y: number): Six {
   const sin = Math.round(Math.sin((turn * Math.PI) / 180))
   return [scale * cos, scale * sin, -scale * sin, scale * cos, x, y]
 }
-function cellOf(page: PageNode): { width: number; height: number; body: string } | null {
-  const bar = (left: number, top: number, w: number, h: number) => `${left} ${-(top + h)} ${w} ${h} re`
-  const step = rulingStep(page.pattern, page.spacing)
-  switch (page.pattern) {
-    case 'lines':
-      return { width: page.width, height: step, body: bar(0, step - 1, page.width, 1) }
-    case 'grid':
-      return {
-        width: step,
-        height: step,
-        body: `${bar(0, step - 1, step, 1)} ${bar(step - 1, 0, 1, step)}`,
-      }
-    case 'dots':
-      return { width: step, height: step, body: bar(step / 2 - 0.75, step / 2 - 0.75, 1.5, 1.5) }
-    case 'blank':
-      return null
-  }
-}
 function rulingPdf(
   lib: PdfLib,
   doc: import('pdf-lib').PDFDocument,
@@ -368,18 +361,20 @@ function rulingPdf(
   palette: Palette,
   place: Six,
 ): import('pdf-lib').PDFOperator[] {
-  const cell = cellOf(page)
-  if (!cell) return []
+  const ruling = rulingOf(page)
+  if (!ruling) return []
+  const { width, height } = ruling.size
+  const bars = ruling.bars.map(([left, top, w, h]) => `${left} ${-(top + h)} ${w} ${h} re`)
   const colour = hexOf(palette.dot ?? '')
   const tile = doc.context.register(
-    doc.context.stream(`${colour.r} ${colour.g} ${colour.b} rg ${cell.body} f`, {
+    doc.context.stream(`${colour.r} ${colour.g} ${colour.b} rg ${bars.join(' ')} f`, {
       Type: 'Pattern',
       PatternType: 1,
       PaintType: 1,
       TilingType: 1,
-      BBox: [0, -cell.height, cell.width, 0],
-      XStep: cell.width,
-      YStep: cell.height,
+      BBox: [0, -height, width, 0],
+      XStep: width,
+      YStep: height,
       Matrix: place,
       Resources: {},
     }),
@@ -428,11 +423,12 @@ async function cardPdf(
   return png ? { image: await doc.embedPng(png), box } : null
 }
 function laidSvg(card: TextCard, runs: readonly Run[], palette: Palette): string {
-  const look = frameOf(card, palette)
+  const edge = edgeOf(card, palette)
   const d = framePath(card.x, card.y, card.width, card.height)
-  const frame = look
-    ? `<path d="${d}" fill="${palette.surface ?? '#ffffff'}"/>${look.wash ? `<path d="${d}" fill="${look.wash}" fill-opacity="0.09"/>` : ''}<path d="${d}" fill="none" stroke="${look.edge}"/>`
-    : ''
+  const wash = card.color === undefined ? '' : `<path d="${d}" fill="${edge}" fill-opacity="0.09"/>`
+  const frame = card.bare
+    ? ''
+    : `<path d="${d}" fill="${palette.surface ?? '#ffffff'}"/>${wash}<path d="${d}" fill="none" stroke="${edge}"/>`
   const halo = card.bare
     ? ` paint-order="stroke" stroke="${escapeAll(palette.bg ?? '#ffffff')}" stroke-width="3" stroke-linejoin="round"`
     : ''
@@ -447,12 +443,8 @@ function laidSvg(card: TextCard, runs: readonly Run[], palette: Palette): string
 function round(value: number): number {
   return Math.round(value * 100) / 100
 }
-function frameOf(card: CanvasNode & { type: 'text' }, palette: Palette): { edge: string; wash: string | null } | null {
-  if (card.bare) return null
-  if (card.color === undefined) return { edge: palette.line ?? '', wash: null }
-  const colour = inkColour(card.color, palette)
-  return { edge: colour, wash: colour }
-}
+const edgeOf = ({ color }: TextCard, palette: Palette): string =>
+  color === undefined ? (palette.line ?? '') : inkColour(color, palette)
 function framePath(x: number, y: number, width: number, height: number): string {
   const r = 8
   const [l, t, rt, b] = [x + 0.5, y + 0.5, x + width - 0.5, y + height - 0.5]
@@ -490,13 +482,13 @@ async function wordsPdf(
     lib.clip(),
     lib.endPath(),
   )
-  const look = frameOf(card, palette)
-  if (look) {
+  if (!card.bare) {
+    const edge = rgbOf(lib, edgeOf(card, palette))
     const d = framePath(left, top, card.width, card.height)
     const draw = (how: object) => sheet.drawSvgPath(d, { x: 0, y: 0, ...how })
     draw({ color: rgbOf(lib, '#ffffff'), borderWidth: 0 })
-    if (look.wash) draw({ color: rgbOf(lib, look.wash), opacity: 0.09, borderWidth: 0 })
-    draw({ borderColor: rgbOf(lib, look.edge), borderWidth: 1 })
+    if (card.color !== undefined) draw({ color: edge, opacity: 0.09, borderWidth: 0 })
+    draw({ borderColor: edge, borderWidth: 1 })
   }
   for (const run of runs) {
     const font = await fonts(run)
