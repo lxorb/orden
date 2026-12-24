@@ -61,10 +61,10 @@ const archive = await import('./space-archive')
 const { account } = await import('../../accounts/src/api')
 const double = account as unknown as import('../../accounts/test/fakes').AccountDouble
 function owing(): boolean {
-  const kept = JSON.parse(localStorage.getItem('orden:archived-spaces-owed') ?? 'null') as {
-    owed?: Record<string, unknown>
-  } | null
-  const owed = kept?.owed ?? {}
+  const kept = JSON.parse(localStorage.getItem('orden:account-settings') ?? '{}') as {
+    owed?: Record<string, Record<string, unknown>>
+  }
+  const owed = kept.owed?.['archived-spaces'] ?? {}
   return [double.user?.id ?? '', ''].some((who) => who in owed)
 }
 const settled = () => vi.waitFor(() => expect(owing()).toBe(false))
@@ -137,7 +137,7 @@ describe('the account', () => {
   })
   test('is sent what was archived here without a connection beside what another device archived meanwhile, and both stay away (lxorb/orden-issues#2715)', async () => {
     const heard = { who: 'a', settings: { archivedSpaces: [] } }
-    localStorage.setItem('orden:settings-heard', JSON.stringify(heard))
+    localStorage.setItem('orden:account-settings', JSON.stringify({ heard }))
     await archive.receive({ archivedSpaces: [] })
     server.settings = { archivedSpaces: ['id-Old'] }
     server.offline = true

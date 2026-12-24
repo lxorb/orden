@@ -34,7 +34,6 @@ import {
 import { opening } from '../../documents/src/api'
 
 const STORAGE_KEY = 'orden:modes'
-const OWED_KEY = 'orden:modes-owed'
 const ZOOM_STEPS = [0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2]
 export const INTERFACE_ZOOMS = [0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2]
 export const KEEP_MONTH = 30
@@ -228,7 +227,7 @@ class Modes extends (Object as unknown as new () => Settings) {
   private readonly views = new Set<EditorView>()
   private readonly shown = new WeakMap<EditorView, Shown>()
   private readonly owed = new AccountOwed(
-    OWED_KEY,
+    'modes',
     CARRIED,
     (remote) => this.take(remote),
     (owed) => this.backToDefaults(owed),

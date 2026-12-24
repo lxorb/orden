@@ -17,6 +17,8 @@ const { account } = await import('../../accounts/src/api')
 const { chooseWeekStart, weekChosen } = await import('../../week/src/api')
 const { setWeekStart } = await import('./week')
 const { receiveWeekStart } = await import('./week-owed')
+const owed = () =>
+  (JSON.parse(held.get('orden:account-settings') ?? '{}') as { owed?: Record<string, unknown> }).owed?.['week-start']
 const signIn = (id: string) => {
   account.token = id
   account.user = { id } as typeof account.user
@@ -31,7 +33,7 @@ beforeEach(() => {
 test('the first day of the week goes to the account, and one picked elsewhere is taken', async () => {
   setWeekStart(1)
   await vi.waitFor(() => expect(server.sent).toEqual([{ weekStart: 1 }]))
-  await vi.waitFor(() => expect(held.has('orden:week-start-owed')).toBe(false))
+  await vi.waitFor(() => expect(owed()).toBeUndefined())
   receiveWeekStart({ weekStart: 0 })
   expect(weekChosen()).toBe(0)
   receiveWeekStart({})
@@ -42,7 +44,7 @@ test('the first day of the week goes to the account, and one picked elsewhere is
 test('one picked offline is sent later rather than undone by the account’s older one', async () => {
   server.offline = true
   setWeekStart(1)
-  await vi.waitFor(() => expect(held.has('orden:week-start-owed')).toBe(true))
+  await vi.waitFor(() => expect(owed()).toBeDefined())
   await new Promise((done) => setTimeout(done))
   server.offline = false
   receiveWeekStart({ weekStart: 0 })

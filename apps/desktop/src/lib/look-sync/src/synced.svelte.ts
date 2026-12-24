@@ -6,7 +6,6 @@ import { carried } from './carried'
 import { LookSync } from './look-sync'
 import { weekOwed } from './week'
 
-const HOLDER = 'orden:look-holder'
 const LOOK_AGAIN = 30_000
 export interface Following {
   wearable?: (look: Look) => Look
@@ -17,17 +16,13 @@ let started = false
 export async function syncLook(following: Following = {}): Promise<void> {
   if (started) return
   started = true
-  const [{ account, AccountOwed, api, heardSettings }, { hub }, { every, keep, storedText }] = await untilLoaded(() =>
+  const [{ account, AccountOwed, api, heardSettings }, { hub }, { every }] = await untilLoaded(() =>
     Promise.all([import('../../accounts/src/api'), import('../../hub/src/api'), import('../../platform/src/api')]),
   )
   const wearable = following.wearable ?? ((look: Look) => look)
   const looks = new LookSync({
-    owed: (taken) => new AccountOwed('orden:look-owed', ['look'], taken),
+    owed: (taken) => new AccountOwed('look', ['look'], taken),
     who: () => account.user?.id ?? null,
-    holder: {
-      read: () => storedText(HOLDER),
-      write: (who) => keep(HOLDER, who),
-    },
     given: () => theme.given(),
     wearFirst: () => theme.wearFirst(),
     look: () => (following.picksNoTheme ? carried(theme.look(), lookIn(heardSettings()?.look)) : theme.look()),

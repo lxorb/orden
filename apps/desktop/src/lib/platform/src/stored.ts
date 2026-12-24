@@ -1,15 +1,9 @@
 import './former-keys'
 import { sayNotice } from '@orden/contracts'
 import { log } from './log'
+import { asRecord, parsed } from './parsed'
+export { asRecord, isRecord, parsed } from './parsed'
 
-export function parsed(text: string | null, change?: (key: string, value: unknown) => unknown): unknown {
-  if (text === null) return null
-  try {
-    return JSON.parse(text, change) as unknown
-  } catch {
-    return null
-  }
-}
 export function storedText(key: string): string | null {
   try {
     return localStorage.getItem(key)
@@ -70,9 +64,6 @@ export function forget(key: string): void {
     // Nothing to do and nobody to tell.
   }
 }
-export const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-export const asRecord = (value: unknown): Record<string, unknown> => (isRecord(value) ? value : {})
 export function stringList(value: unknown): string[] | null {
   if (!Array.isArray(value)) return null
   return value.every((one) => typeof one === 'string') ? value : null

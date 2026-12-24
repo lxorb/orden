@@ -7,7 +7,7 @@ const DARK_GLASS: Look = { theme: 'glass', scheme: 'dark', values: { '*': { acce
 const LIGHT_ROSE: Look = { theme: 'file:rose', scheme: 'light', values: {}, css: ':root{}' }
 const CLASSIC: Look = { theme: 'default', scheme: 'system', values: {} }
 const FIRST: Look = { theme: 'graphite', scheme: 'system', values: { '*': { accent: 'green' } } }
-const OWED = 'orden:look-owed'
+const SETTINGS = 'orden:account-settings'
 const kept = new Map<string, string>()
 const server = {
   settings: {} as Record<string, Record<string, unknown>>,
@@ -27,6 +27,7 @@ vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
   else await server.held
   return new Response(JSON.stringify({ settings }))
 })
+const { carryKeys } = await import('../../platform/src/former-keys')
 const { account, AccountOwed, api } = await import('../../accounts/src/api')
 const asked = () => vi.waitFor(() => expect(server.asked).toBe(1))
 function device(start: Look, given = false) {
@@ -48,12 +49,8 @@ function device(start: Look, given = false) {
     hear: () => sync.adopt(account.me!),
   }
   const sync = new LookSync({
-    owed: (taken) => new AccountOwed(OWED, ['look'], taken),
+    owed: (taken) => new AccountOwed('look', ['look'], taken),
     who: () => account.user?.id ?? null,
-    holder: {
-      read: () => kept.get('orden:look-holder') ?? null,
-      write: (who) => void kept.set('orden:look-holder', who),
-    },
     given: () => one.given,
     wearFirst: () => {
       if (one.firstFails) return Promise.reject(new Error('not worn'))
@@ -76,7 +73,7 @@ async function signIn(id: string) {
   account.token = id
   account.user = known(id)
 }
-const sent = () => vi.waitFor(() => expect(kept.has(OWED)).toBe(false))
+const sent = () => vi.waitFor(() => expect(JSON.parse(kept.get(SETTINGS) ?? '{}')).not.toHaveProperty('owed.look'))
 const lookOf = (who: string) => server.settings[who]?.look
 beforeEach(async () => {
   Object.assign(server, { settings: {}, away: false, asked: 0, held: null })
@@ -132,7 +129,8 @@ describe('a theme that follows the account', () => {
     server.settings.a = { look: LIGHT_ROSE }
     kept.set('orden:look-holder', 'a')
     kept.set('orden:settings-heard', JSON.stringify({ who: 'a', settings: { look: LIGHT_ROSE } }))
-    kept.set(OWED, JSON.stringify({ who }))
+    kept.set('orden:look-owed', JSON.stringify({ who }))
+    carryKeys(localStorage)
     const updated = device(DARK_GLASS)
     await updated.hear()
     await sent()

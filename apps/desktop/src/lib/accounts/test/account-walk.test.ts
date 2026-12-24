@@ -187,11 +187,11 @@ async function walk(device: Device, dice: Dice) {
     [...device.stored].filter((one) => server.sessions.has(one)),
     'every session this device let go of has ended',
   ).toEqual([])
+  const settings = JSON.parse(device.kept.get('orden:account-settings') ?? '{}') as object
+  device.kept.set('orden:account-settings', JSON.stringify({ ...settings, owed: {} }))
   const left = Object.fromEntries([...device.kept].filter(([, value]) => tagsIn(value).size))
-  expect(
-    Object.keys(left).filter((key) => key !== 'orden:test-owed'),
-    JSON.stringify(left),
-  ).toEqual([])
+  device.kept.set('orden:account-settings', JSON.stringify(settings))
+  expect(left).toEqual({})
   for (const [id, preset] of typed) {
     if (!last || !server.people.has(id)) continue
     device.in(last, () => {

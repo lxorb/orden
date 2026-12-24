@@ -5,7 +5,6 @@ import type { Tab } from '../../documents/src/api'
 import { failed, workspace } from '../../workspace/src/api'
 
 const STORAGE_KEY = 'orden:recovery'
-const OWED_KEY = 'orden:recovery-owed'
 const MINUTE = 60 * 1000
 const DAY = 24 * 60 * MINUTE
 interface Keeping {
@@ -82,7 +81,7 @@ class Recovery {
     this.ticker = every(() => void this.snapshot(), this.every * MINUTE)
   }
   private readonly owed = new AccountOwed(
-    OWED_KEY,
+    'recovery',
     ['recoveryEvery', 'recoveryDays'],
     (remote) => this.take(remote),
     (owed) => this.backToDefaults(owed),

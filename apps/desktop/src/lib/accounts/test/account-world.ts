@@ -260,7 +260,7 @@ export class Device {
       life.usage = one.usage
       life.wish = profiles.chooseAvailability
       life.wear = profiles.wearFace
-      life.owed = new one.AccountOwed('orden:test-owed', ['preset'], () => undefined)
+      life.owed = new one.AccountOwed('test', ['preset'], () => undefined)
       life.settle = async () => {
         const { me } = one.account
         await this.pause(300)

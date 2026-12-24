@@ -2,7 +2,6 @@ import { type Hours, isHours, MUTED_FOR_GOOD } from '@orden/chats/notify'
 import { account, AccountOwed, type AccountSettings, availabilityOf } from '../../accounts/src/api'
 import { isBoolean, isRecord, Kept } from '../../platform/src/api'
 
-const OWED_KEY = 'orden:chat-hush-owed'
 export const WEEKDAYS = [1, 2, 3, 4, 5]
 export const EVERY_DAY = [0, 1, 2, 3, 4, 5, 6]
 export const WORKING_HOURS: Hours = { days: WEEKDAYS, from: 9 * 60, to: 18 * 60 }
@@ -29,7 +28,7 @@ class Hush {
     return this.kept.value.sound
   }
   private readonly owed = new AccountOwed(
-    OWED_KEY,
+    'chat-hush',
     ['chatHours', 'chatPreviews', 'chatSound'],
     (settings) => this.taken(settings),
     (owed) => {

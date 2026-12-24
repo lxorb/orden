@@ -2,7 +2,7 @@ import { AccountOwed, type AccountSettings } from '../../accounts/src/api'
 import { chooseWeekStart, type WeekStart, weekStartOf } from '../../week/src/api'
 
 const owed = new AccountOwed(
-  'orden:week-start-owed',
+  'week-start',
   ['weekStart'],
   ({ weekStart }) => {
     const start = weekStartOf(weekStart)

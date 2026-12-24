@@ -86,7 +86,7 @@ class Shortcuts {
     this.choice('custom', (held) => without(held, id))
   }
   private readonly owed = new AccountOwed(
-    'orden:shortcuts-owed',
+    'shortcuts',
     ['shortcuts', 'preset'],
     (answer) => this.take(answer),
     (owed) => this.change(knownPreset(owed.preset) ?? 'default', () => usable(owed.shortcuts)),

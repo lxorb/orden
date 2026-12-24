@@ -2,7 +2,6 @@ import { account, AccountOwed, type AccountSettings, api, heardSettings } from '
 import { keep, storedText, whenBack } from '../../platform/src/api'
 import { REMIND_BEFORE } from './phone'
 
-const OWED_KEY = 'orden:todo-remind-owed'
 const OLD_KEY = 'orden:todo-reminders'
 const OFF = -1
 function beforeOf(value: unknown): number | undefined {
@@ -12,7 +11,7 @@ const oldOff = (): boolean => storedText(OLD_KEY) === 'off'
 export class Reminders {
   before = $state(0)
   private readonly owed = new AccountOwed(
-    OWED_KEY,
+    'todo-remind',
     ['remindBefore'],
     (settings) => this.took(settings),
     (owed) => this.took(owed),

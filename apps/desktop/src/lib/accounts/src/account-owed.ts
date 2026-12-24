@@ -1,14 +1,19 @@
 import { account } from './account.svelte'
 import { api, type SignIn, turnedDown } from './client'
 import type { AccountSettings } from './routes'
-import { amend, asRecord, forget, inTurn, isRecord, keep, stored, storedText } from '../../platform/src/api'
+import { amend, asRecord, inTurn, isRecord, stored } from '../../platform/src/api'
 
 interface Kept {
   patch: AccountSettings
   base: AccountSettings
 }
+interface Held {
+  heard?: unknown
+  holder: Record<string, unknown>
+  owed: Record<string, unknown>
+}
 type Name = keyof AccountSettings
-const SETTINGS_HEARD = 'orden:settings-heard'
+const KEY = 'orden:account-settings'
 const ordered = (_: string, one: unknown) =>
   isRecord(one) ? Object.fromEntries(Object.entries(one).sort(([a], [b]) => a.localeCompare(b))) : one
 export const said = (value: unknown): string | undefined => JSON.stringify(value, ordered)
@@ -38,51 +43,63 @@ function apart({ patch, base }: Kept, from: AccountSettings): Kept | null {
   const names = (Object.keys(patch) as Name[]).filter((name) => said(patch[name]) !== said(from[name]))
   return names.length ? { patch: only(patch, names), base: only(base, names) } : null
 }
-export function heardSettings(): AccountSettings | undefined {
-  const kept = stored(SETTINGS_HEARD)
+function heldIn(kept: unknown): Held {
+  const { heard, holder, owed } = asRecord(kept)
+  return { heard, holder: asRecord(holder), owed: asRecord(owed) }
+}
+const held = () => heldIn(stored(KEY))
+function change(make: (held: Held) => Partial<Held>): void {
+  amend(KEY, (was) => {
+    const held = heldIn(was())
+    return { ...held, ...make(held) }
+  })
+}
+export function heardSettings({ heard } = held()): AccountSettings | undefined {
   const who = account.known?.id
-  return isRecord(kept) && who && kept.who === who && isRecord(kept.settings) ? kept.settings : undefined
+  return isRecord(heard) && who && heard.who === who && isRecord(heard.settings) ? heard.settings : undefined
 }
 export class AccountOwed<N extends Name = Name> {
   sends = 0
   constructor(
-    readonly key: string,
+    private readonly group: string,
     private readonly names: readonly N[],
     private readonly taken: (settings: Pick<AccountSettings, N>) => void,
     private readonly reset?: (owed: AccountSettings) => void,
   ) {
-    account.forgetWithSession(() => {
-      this.keep('', null)
-      forget(SETTINGS_HEARD)
-    })
-    account.holdsNoAccount(() => this.keep('', null))
+    account.forgetWithSession(() => change((held) => ({ ...this.keeping(held, '', null), heard: undefined })))
+    account.holdsNoAccount(() => change((held) => this.keeping(held, '', null)))
   }
-  private owing(kept = stored(this.key)): Record<string, Kept> {
-    if (!isRecord(kept)) return {}
-    const all = isRecord(kept.owed) ? kept.owed : { [typeof kept.who === 'string' ? kept.who : '']: kept }
+  private owing({ owed } = held()): Record<string, Kept> {
     return Object.fromEntries(
-      Object.entries(all).flatMap(([who, one]) =>
+      Object.entries(asRecord(owed[this.group])).flatMap(([who, one]) =>
         isRecord(one) && isRecord(one.patch) ? [[who, { patch: one.patch, base: asRecord(one.base) }]] : [],
       ),
     )
   }
-  private keep(who: string, kept: Kept | null): void {
-    amend(this.key, (was) => {
-      const rest = Object.entries(this.owing(was())).filter(([one]) => one !== who && one !== '')
-      const owed = Object.fromEntries([...rest, ...(kept ? [[who, kept] as const] : [])])
-      return Object.keys(owed).length ? { owed } : undefined
-    })
+  private keeping(held: Held, who: string, kept: Kept | null): Pick<Held, 'owed'> {
+    const rest = Object.entries(this.owing(held)).filter(([one]) => one !== who && one !== '')
+    const all = Object.fromEntries([...rest, ...(kept ? [[who, kept] as const] : [])])
+    return { owed: { ...held.owed, [this.group]: Object.keys(all).length ? all : undefined } }
+  }
+  get holder(): unknown {
+    return held().holder[this.group]
+  }
+  heldBy(who: string): void {
+    change(({ holder }) => ({ holder: { ...holder, [this.group]: who } }))
   }
   follows(): void {
     const who = account.user?.id
-    if (!who || !this.reset) return
-    const holder = storedText(`${this.key}:holder`)
-    if (holder === who) return
-    if (holder !== null) this.reset(this.mine?.patch ?? {})
-    keep(`${this.key}:holder`, who)
+    const { holder, reset } = this
+    if (!who || !reset || holder === who) return
+    if (holder !== undefined) reset(this.mine?.patch ?? {})
+    this.heldBy(who)
   }
   private get who(): string {
     return account.known?.id ?? ''
+  }
+  get unsaid(): boolean {
+    const all = asRecord(held().owed[this.group])
+    return [this.who, ''].some((who) => who in all && !(who in this.owing()))
   }
   get mine(): Kept | null {
     const { who } = this
@@ -98,13 +115,15 @@ export class AccountOwed<N extends Name = Name> {
     if (account.me) void this.settle(account.me)
     return false
   }
+  private hearing(held: Held, theirs: AccountSettings): Pick<Held, 'heard'> {
+    const names: readonly string[] = this.names
+    const rest = Object.entries(heardSettings(held) ?? {}).filter(([name]) => !names.includes(name))
+    return { heard: { who: this.who, settings: { ...Object.fromEntries(rest), ...theirs } } }
+  }
   take(remote: AccountSettings, asked = this.sends): boolean {
     if (this.standing || this.sends !== asked) return false
-    const { who } = this
-    const names: readonly string[] = this.names
-    const theirs = only(remote, names)
-    const rest = Object.entries(heardSettings() ?? {}).filter(([name]) => !names.includes(name))
-    if (who) amend(SETTINGS_HEARD, () => ({ who, settings: { ...Object.fromEntries(rest), ...theirs } }))
+    const theirs = only(remote, this.names)
+    if (this.who) change((held) => this.hearing(held, theirs))
     this.taken(theirs)
     return true
   }
@@ -112,14 +131,14 @@ export class AccountOwed<N extends Name = Name> {
     this.sends++
     if (account.noAccountForSure) return
     const owed = over(this.mine ?? { patch: {}, base: {} }, patch, heardSettings() ?? {})
-    this.keep(this.who, apart(owed, owed.base))
+    change((held) => this.keeping(held, this.who, apart(owed, owed.base)))
     if (account.me) void this.settle(account.me)
   }
   async settle(me: SignIn): Promise<void> {
     this.follows()
     if (!this.standing) return
     await inTurn(
-      () => `${this.key}:${this.who}`,
+      () => `${KEY}:${this.group}:${this.who}`,
       async (turn) => {
         const { who, mine: kept } = this
         if (!kept) return
@@ -136,7 +155,9 @@ export class AccountOwed<N extends Name = Name> {
   }
   private answered(who: string, kept: Kept, answer: AccountSettings | true): void {
     if (this.who !== who) return
-    this.keep(who, apart(this.mine ?? kept, kept.patch))
-    if (answer !== true) this.take(answer)
+    const left = apart(this.mine ?? kept, kept.patch)
+    const theirs = left || answer === true ? null : only(answer, this.names)
+    change((held) => ({ ...this.keeping(held, who, left), ...(who && theirs && this.hearing(held, theirs)) }))
+    if (theirs) this.taken(theirs)
   }
 }

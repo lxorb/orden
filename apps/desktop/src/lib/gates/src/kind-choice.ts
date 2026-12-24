@@ -2,10 +2,9 @@ import { AccountOwed, type AccountSettings } from '../../accounts/src/api'
 import { gated, hiddenKinds, type KindName } from './gates.svelte'
 import { isRecord, isString, Kept } from '../../platform/src/api'
 
-const OWED_KEY = 'orden:kinds-owed'
 let owed: AccountOwed<'hiddenKinds' | 'developer'> | null = null
 const owing = () =>
-  (owed ??= new AccountOwed(OWED_KEY, ['hiddenKinds', 'developer'], take, (theirs) =>
+  (owed ??= new AccountOwed('kinds', ['hiddenKinds', 'developer'], take, (theirs) =>
     hiddenKinds.change(() => hiddenOf(theirs.hiddenKinds)),
   ))
 const MOST_KINDS = 32

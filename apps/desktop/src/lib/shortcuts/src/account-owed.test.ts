@@ -55,7 +55,7 @@ async function relaunched() {
 }
 async function settled() {
   const { freed } = await import('../../platform/src/api')
-  await freed(`orden:shortcuts-owed:${world.user?.id ?? ''}`)
+  await freed(`orden:account-settings:shortcuts:${world.user?.id ?? ''}`)
   await vi.dynamicImportSettled()
   await new Promise((done) => setTimeout(done, 0))
 }

@@ -27,7 +27,10 @@ afterEach(() => {
 const settle = () =>
   vi.waitFor(() => {
     expect(server.saved.length).toBeGreaterThan(0)
-    expect(localStorage.getItem('orden:todo-remind-owed')).toBeNull()
+    expect(JSON.parse(localStorage.getItem('orden:account-settings') ?? '{}')).not.toHaveProperty([
+      'owed',
+      'todo-remind',
+    ])
   })
 describe('the reminders of Orden Todo', () => {
   test('take the time the account keeps, and Off as off', async () => {

@@ -1,11 +1,9 @@
 import { lookIn, type Look } from '@orden/sync-core'
 import type { AccountOwed, SignIn } from '../../accounts/src/api'
-import { isRecord, stored } from '../../platform/src/api'
 
 export interface LookWorld {
   owed(taken: (remote: { look?: unknown }) => void): AccountOwed<'look'>
   who(): string | null
-  holder: { read(): string | null; write(who: string): void }
   given(): boolean
   wearFirst(): Promise<void>
   look(): Look
@@ -26,15 +24,13 @@ export class LookSync {
   }
   async adopt(me: SignIn): Promise<void> {
     const { owed } = this
-    const { holder } = this.world
     const who = this.world.who()
-    const wearer = holder.read()
-    const bareMark = stored(owed.key)
-    if (isRecord(bareMark) && (bareMark.who === null || bareMark.who === who)) this.picked()
-    if (who && wearer !== who) {
-      if (wearer !== null) await this.world.wearFirst()
+    const { holder } = owed
+    if (owed.unsaid) this.picked()
+    if (who && holder !== who) {
+      if (holder !== undefined) await this.world.wearFirst()
       if (!me.stands()) return
-      holder.write(who)
+      owed.heldBy(who)
     }
     await owed.settle(me)
     if (!me.stands() || owed.standing) return
