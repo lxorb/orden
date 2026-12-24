@@ -890,6 +890,16 @@ describe('a session let go', () => {
     expect(opened[0]?.said).toHaveLength(1)
     expect(opened[0]?.said[0]?.text).toMatch(/Be brief\.[^]*one[^]*two/)
   })
+  test('a message stopped before the program was told it reaches the program with the next one', async () => {
+    const built = engine(CLAUDE)
+    const on = thread(CLAUDE)
+    await send(CLAUDE, on, 'one', built)
+    await send(CLAUDE, on, 'two', built, AbortSignal.abort())
+    expect(opened[0]?.said).toHaveLength(1)
+    await send(CLAUDE, on, 'three', built)
+    expect(opened).toHaveLength(2)
+    expect(opened[1]?.said[0]?.text).toMatch(/one[^]*two[^]*three/)
+  })
   test('a stopped /compact ends at once, and the next message goes on in a fresh session that knows the chat (lxorb/orden-issues#2031)', async () => {
     const built = engine(CLAUDE)
     const on = thread(CLAUDE)
