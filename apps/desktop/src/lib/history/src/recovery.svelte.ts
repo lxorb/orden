@@ -27,9 +27,6 @@ class Recovery {
   get days(): number {
     return this.kept.value.days
   }
-  restore() {
-    this.kept.reread()
-  }
   private heard() {
     if (this.sweeper === undefined) return
     this.retime()

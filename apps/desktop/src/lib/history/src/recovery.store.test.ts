@@ -3,6 +3,8 @@ import { memoryStorage } from '../../../../test/disk'
 import type { Tab } from '../../documents/src/api'
 import type { Me } from '../../accounts/test/fakes'
 
+const page = new EventTarget()
+vi.stubGlobal('window', page)
 vi.stubGlobal('localStorage', memoryStorage())
 const sent = vi.hoisted(() => ({
   calls: [] as { command: string; args: Record<string, unknown> }[],
@@ -191,7 +193,7 @@ describe('another window', () => {
     const stop = recovery.start()
     sent.calls = []
     localStorage.setItem('orden:recovery', JSON.stringify({ every: 0, days: 30 }))
-    recovery.restore()
+    page.dispatchEvent(Object.assign(new Event('storage'), { key: 'orden:recovery' }))
     stop()
     expect(recovery.days).toBe(30)
     expect(recovery.every).toBe(0)

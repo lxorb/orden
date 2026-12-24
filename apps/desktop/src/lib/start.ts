@@ -19,7 +19,6 @@ import {
 import { eachInTurn, type Step, startup, Stops } from './launch/src/api'
 import { choices, modes } from './modes/src/api'
 import { warmDoors } from './features'
-import { recovery } from './history/src/api'
 import { record } from './sync-mirror/src/api'
 import { settings } from './settings/src/api'
 import { forgetDeveloper, hiddenKinds } from './gates/src/api'
@@ -29,7 +28,6 @@ import { theme } from './theme/src/api'
 import { fetchAcross, writer } from './documents/src/api'
 import { convertAll, keepWorking } from './web-backend/src/api'
 import { settled, updates } from './updates/src/api'
-import { startRunner } from './views/src/api'
 import { acrossStarting, blankTabs, closing, featureGates, outsideHearing, workspace } from './workspace/src/api'
 import { providePort, unawaited } from '@orden/contracts'
 
@@ -74,7 +72,6 @@ export function start(): () => void {
     forget('orden:toolbar-owed')
   }, 20_000)
   if (__AI__) installAiRunner()
-  recovery.restore()
   record.restore()
   account.forgetWithSession(() => {
     record.forgetEverything()
@@ -112,7 +109,7 @@ export function start(): () => void {
     stops.keep(() => clearInterval(sweeper))
   })
   whileWaiting((until) => void busy.run('Waiting for another window', () => until))
-  const stopRecovery = recovery.start()
+  void import('./history/src/api').then(({ recovery }) => stops.keep(recovery.start()))
   const stopStrayDrops = guardDrops((paths) => void openPdfs(paths))
   void (async () => (await closing()).guardClose(() => import('./quitting/src/api')))()
   const stopReloading = reloading.watch(async () => {
@@ -128,7 +125,8 @@ export function start(): () => void {
   void startup
     .turn('right')
     .then(() => import('./rows/src/api'))
-    .then(() => startRunner())
+    .then(() => import('./views/src/api'))
+    .then((one) => one.startRunner())
   void startup
     .turn('right')
     .then(featureGates)
@@ -238,7 +236,6 @@ export function start(): () => void {
   return () => {
     stops.end()
     clearTimeout(settling)
-    stopRecovery()
     stopReloading()
     stopStrayDrops()
     stopLooking()
