@@ -25,6 +25,7 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
   return {
     ...original,
     api: {
+      signOut: () => Promise.resolve({ ok: true as const }),
       createSpace: async (_token: string, name: string) => {
         world.made.push(name)
         await world.onMade?.()
@@ -139,7 +140,8 @@ function signedIn(id: string, spaces: string[]) {
   account.spaces = spaces.map((name) => ({ id: `${id}-${name}`, name, role: 'owner' })) as never
   account.deletedSpaces = []
 }
-beforeEach(() => {
+beforeEach(async () => {
+  await account.signOut()
   localStorage.clear()
   for (const one of ['a', 'b', 'u1']) forgetAccount(one)
   world.spaces = [
@@ -160,12 +162,6 @@ beforeEach(() => {
   world.onDisk = []
   world.reading = null
   world.locks = () => Promise.resolve()
-  account.guest = null
-  account.user = null
-  account.token = null
-  account.spaces = []
-  account.deletedSpaces = []
-  account.lockedSpaces = []
 })
 test('the locks of the account are here before pairing is done, and pairing outlives their failure', async () => {
   signedIn('b', ['Fresh'])
@@ -273,16 +269,14 @@ describe('a space a guest has to sign in for (lxorb/orden-issues#1973)', () => {
   async function removedWith(locked: string[], unsent: boolean | null): Promise<string[]> {
     world.spaces = [{ id: 'kept', name: 'Team', root: '/Team' }]
     account.user = null
-    account.guest = { id: 'g1', name: 'Windows wren' }
     account.token = 'guest-session'
+    account.heardGuest({ id: 'g1', name: 'Windows wren' })
     account.spaces = []
     account.deletedSpaces = []
     account.lockedSpaces = locked
     const { pairs, pairing: held } = pairing()
     pairs.push({ root: '/Team', spaceId: 'team', shared: true })
     await pairSpaces('guest-session', unsent === null ? held : { ...held, unsent: () => Promise.resolve(unsent) })
-    account.guest = null
-    account.lockedSpaces = []
     return world.removed
   }
   test('stays on the device while it holds something unsent', async () => {
@@ -523,8 +517,8 @@ test('an order chosen while the account could not be reached is not undone by it
 test('a guest who left a space while away leaves it once the account answers', async () => {
   world.spaces = []
   account.user = null
-  account.guest = { id: 'g1', name: 'Ada' }
   account.token = 'token-g'
+  account.heardGuest({ id: 'g1', name: 'Ada' })
   account.spaces = [{ id: 'theirs', name: 'Theirs', role: 'write' }] as never
   const who = holder()
   expect(who).toBe('guest:g1')
@@ -535,5 +529,4 @@ test('a guest who left a space while away leaves it once the account answers', a
   await pairSpaces('token-g', held)
   expect(world.ended).toEqual(['leave theirs'])
   expect(world.adopted).toEqual([])
-  account.guest = null
 })

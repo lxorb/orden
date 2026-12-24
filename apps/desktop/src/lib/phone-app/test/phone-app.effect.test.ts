@@ -13,7 +13,7 @@ test('the sign-in stands before the app, greets who came in, settles the account
   })
   onTestFinished(async () => {
     vi.useRealTimers()
-    account.token = account.guest = null
+    await account.signOut()
     await unmount(app)
   })
   await vi.waitFor(() => expect(shows()).toEqual([true, false]))
@@ -24,7 +24,7 @@ test('the sign-in stands before the app, greets who came in, settles the account
   expect([shows(), account.settling]).toEqual([[true, false], false])
   await elapse(2500)
   expect(shows()).toEqual([false, true])
-  account.guest = { id: 'g', name: 'Wren' }
+  account.heardGuest({ id: 'g', name: 'Wren' })
   await elapse(0)
   expect(shows()).toEqual([true, false])
 })

@@ -39,7 +39,7 @@ let close: (() => void) | undefined
 beforeEach(async () => {
   world.read = []
   account.token = 'guest-session'
-  account.guest = { id: 'g1', name: 'Windows wren' }
+  account.heardGuest({ id: 'g1', name: 'Windows wren' })
   sharedWithYou.items = [{ ...folder }]
   sharedWithYou.trees = {
     analysis: {

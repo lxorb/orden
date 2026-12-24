@@ -608,7 +608,15 @@ describe('where a document’s words came from', () => {
     ['the space, for one shared with the reader', NOTE, 'space', () => paired('space-1', 'read')],
     ['the space, for one file shared with the reader', document(null, false, 'item-1'), 'space', () => undefined],
     ['a paste, once markup was put in', document('/elsewhere/loose.md', true), 'paste', () => undefined],
-    ['a guest, where a link let one in', LOOSE, 'guest', () => (account.guest = { id: 'g1', name: 'Someone' })],
+    [
+      'a guest, where a link let one in',
+      LOOSE,
+      'guest',
+      () => {
+        account.user = null
+        account.heardGuest({ id: 'g1', name: 'Someone' })
+      },
+    ],
     [
       'the room, while somebody else is in the file',
       NOTE,
@@ -629,8 +637,8 @@ describe('where a document’s words came from', () => {
     ],
   ])('is %s', (_what, note, origin, arrange) => {
     arrange()
-    onTestFinished(() => {
-      account.guest = null
+    onTestFinished(async () => {
+      await account.signOut()
       rooms.present = {}
     })
     expect(originOfDocument(note)).toBe(origin)

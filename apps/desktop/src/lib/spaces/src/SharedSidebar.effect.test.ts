@@ -8,6 +8,7 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
   return {
     ...original,
     api: {
+      signOut: () => Promise.resolve({ ok: true as const }),
       readNote: (_token: string, id: string) => {
         world.read.push(id)
         return Promise.resolve({ content: `# ${id}\n` })
@@ -53,7 +54,7 @@ beforeEach(() => {
   for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)
   account.token = 'guest-session'
   account.user = null
-  account.guest = { id: 'g1', name: 'Windows wren' }
+  account.heardGuest({ id: 'g1', name: 'Windows wren' })
   account.spaces = []
   sharedWithYou.items = [{ ...folder }]
   sharedWithYou.trees = { trip: { root: { id: 'trip', path: 'Trip/Trip.md' }, notes } }
@@ -61,15 +62,13 @@ beforeEach(() => {
   target = document.createElement('div')
   document.body.append(target)
 })
-afterEach(() => {
+afterEach(async () => {
   close?.()
   close = undefined
   viewport.device = 'desktop'
   viewport.narrow = false
   target.remove()
-  account.guest = null
-  account.user = null
-  account.token = null
+  await account.signOut()
   joining.link = null
   sharedWithYou.items = []
   sharedWithYou.trees = {}
@@ -237,7 +236,6 @@ describe('a shared note with nothing inside (lxorb/orden-issues#1892)', () => {
 describe('the way back for an account that came by the link (lxorb/orden-issues#1892)', () => {
   const back = () => [...target.querySelectorAll('button')].find((one) => one.textContent.trim() === 'Back to my space')
   beforeEach(() => {
-    account.guest = null
     account.user = { id: 'u1', email: 'ada@example.com', name: 'Ada' }
   })
   test('sits beside the fold button, and takes the account back with the link put away', async () => {
