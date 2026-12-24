@@ -12,6 +12,7 @@ vi.mock('../../platform/src/tauri', () =>
         landing.now()
         if (String(args?.from) === power.fails) return Promise.reject(new Error('no space left on device'))
       }
+      if (String(args?.path).startsWith('/former')) return Promise.reject(new Error('is outside the notes folder'))
       if (command === power.cut) return new Promise(() => undefined)
       if (command === power.fails) return Promise.reject(new Error('no space left on device'))
       if (command === 'rehome_snapshots') return Promise.resolve(power.rehomed.push(args))
@@ -140,4 +141,24 @@ test('a rename by another program takes the versions along', async () => {
   const { outsideHearing } = await import('./api')
   await (await outsideHearing()).heardChange({ kind: 'renamed', from: A, path: B, dir: false } as never)
   expect(power.rehomed).toEqual([{ from: A, to: B }])
+})
+test('a rename begins only once the move it owes is on the disk', async () => {
+  disk.folders.add('/s')
+  disk.files.set(A, 'words')
+  disk.files.delete(B)
+  const workspace = await start()
+  const table = vi.spyOn(indexedDB, 'open').mockImplementation(() => {
+    throw new Error('no table')
+  })
+  await expect(workspace.renameOnDisk(A, B, 'file')).rejects.toThrow('no table')
+  table.mockRestore()
+  expect([disk.files.has(A), disk.files.has(B)]).toEqual([true, false])
+  await workspace.finishHalves()
+  expect(power.rehomed).toEqual([])
+})
+test('the move of a spaces folder is finished by the next start, though the former folder cannot be asked', async () => {
+  localStorage.setItem('orden:moving', JSON.stringify([{ from: '/former', to: '/s', kind: 'space' }]))
+  await (await start()).finishHalves()
+  expect(power.rehomed).toEqual([{ from: '/former', to: '/s' }])
+  expect(localStorage.getItem('orden:moving')).toBeNull()
 })
