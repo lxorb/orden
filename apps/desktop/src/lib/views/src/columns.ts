@@ -23,10 +23,12 @@ import {
   type TaskChange,
   type TaskRow,
   type Value,
+  isDuration,
+  isLink,
 } from '@orden/bases'
 import type { RowChange } from '../../rows/src/api'
 import type { Holds, HoldsOf } from './filter-rows'
-import { dayIn, isDurationValue, isLinkValue } from './values'
+import { dayIn } from './values'
 
 export type Editor =
   | 'text'
@@ -121,7 +123,7 @@ function noteHolds(base: Base, key: string, rows: readonly Row[]): Holds | undef
     if (value === undefined || value === null) continue
     if (typeof value === 'boolean') return 'truth'
     if (typeof value === 'number') return 'number'
-    if (isLinkValue(value)) link = true
+    if (isLink(value)) link = true
     else if (typeof value === 'string' || Array.isArray(value) || ('kind' in value && value.kind === 'date'))
       other = true
     else return undefined
@@ -210,7 +212,7 @@ const STATUS_BY_NAME: Partial<Record<string, string>> = {
   done: 'x',
   cancelled: '-',
 }
-function priorityOf(value: Value): Priority | undefined {
+export function priorityOf(value: Value): Priority | undefined {
   const said = typeof value === 'number' ? String(value) : typeof value === 'string' ? value.trim() : ''
   return PRIORITY_BY_WORD.get(said.toLowerCase().replace(/^p(?=\d$)/, ''))
 }
@@ -222,7 +224,7 @@ function statusOf(value: Value): string | undefined {
 }
 function minutesOf(value: Value): number | undefined {
   if (typeof value === 'number') return value >= 0 ? Math.round(value) : undefined
-  if (isDurationValue(value)) return Math.round(value.ms / 60_000)
+  if (isDuration(value)) return Math.round(value.ms / 60_000)
   return typeof value === 'string' ? (readDuration(value) ?? undefined) : undefined
 }
 export function statusChange(task: TaskFields, status: string): TaskChange | null {
@@ -305,7 +307,7 @@ export const formatOf = (base: Base, property: string): string | undefined =>
   base.orden.properties[formatKey(property)]?.format
 function holdsLink(value: Value | undefined): boolean {
   if (Array.isArray(value)) return value.some(holdsLink)
-  return isLinkValue(value)
+  return isLink(value)
 }
 export function relationsOf(rows: readonly Row[]): string[] {
   const keys = new Set<string>()
@@ -333,7 +335,7 @@ export function reverseOffers(
     if (row.kind !== 'note') continue
     for (const [key, value] of Object.entries(row.note)) {
       if (found.has(key) || taken.has(key) || !holdsLink(value)) continue
-      const targets = (Array.isArray(value) ? value : [value]).flatMap((one) => (isLinkValue(one) ? [one.target] : []))
+      const targets = (Array.isArray(value) ? value : [value]).flatMap((one) => (isLink(one) ? [one.target] : []))
       const points = targets.some((target) => {
         const path = context.resolve?.(target, row)
         return path != null && here.has(keyOf(row.root, path))

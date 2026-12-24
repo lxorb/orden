@@ -1,7 +1,8 @@
+import { readAs, type Shape, withKept, writtenAs } from './base-file'
 import { scopeFor } from './expr/compile'
 import { refusing, underGuard } from './expr/pattern'
 import { compileFilters } from './filter'
-import { bare, held, isPlain, type Plain, present, rest, word, wordsAt } from './plain'
+import { bare, held, isPlain, word, wordsAt } from './plain'
 import { filledValues, fillTemplate, type Filling } from './templates'
 import type { Base, Context, Row, Value } from './types'
 import { text } from './expr/runtime'
@@ -15,46 +16,33 @@ export interface Automation {
   off?: boolean
   kept: Record<string, unknown>
 }
-const KNOWN = ['when', 'set', 'move', 'notify', 'off']
-function readTrigger(raw: unknown): Trigger | null {
+function readTrigger(raw: unknown): Trigger | undefined {
   if (raw === 'added') return { added: true }
-  if (!isPlain(raw)) return null
+  if (!isPlain(raw)) return undefined
   if (raw.added === true) return { added: true }
   const property = word(raw.property)
-  if (!property) return null
+  if (!property) return undefined
   const is = word(raw.is)
   return is === undefined ? { property } : { property, is }
 }
+const SHAPE: Shape<Automation> = {
+  when: readTrigger,
+  set: wordsAt,
+  move: word,
+  notify: word,
+  off: (raw) => raw === true || undefined,
+}
 export function readAutomations(base: Base): Automation[] {
-  const raw = base.orden.kept.automations
-  if (!Array.isArray(raw)) return []
-  return raw.flatMap((one): Automation[] => {
-    const when = isPlain(one) && readTrigger(one.when)
-    if (!when) return []
-    const automation: Automation = { when, set: wordsAt(one.set), kept: rest(one, KNOWN) }
-    for (const key of ['move', 'notify'] as const) {
-      const said = word(one[key])
-      if (said !== undefined) automation[key] = said
-    }
-    return [one.off === true ? { ...automation, off: true } : automation]
-  })
+  const { automations } = base.orden.kept
+  if (!Array.isArray(automations)) return []
+  return automations.map((raw) => readAs(SHAPE, raw)).filter((one) => 'when' in one)
 }
-const plainOf = ({ when, set, move, notify, off, kept }: Automation): Plain => ({
-  ...present([
-    ['when', 'added' in when ? 'added' : when],
-    ['set', set],
-    ['move', move],
-    ['notify', notify],
-    ['off', off ? true : undefined],
-  ]),
-  ...kept,
-})
-export function withAutomations(base: Base, automations: readonly Automation[]): Base {
-  const kept = { ...base.orden.kept }
-  if (automations.length) kept.automations = automations.map(plainOf)
-  else Reflect.deleteProperty(kept, 'automations')
-  return { ...base, orden: { ...base.orden, kept } }
-}
+export const withAutomations = (base: Base, automations: readonly Automation[]): Base =>
+  withKept(
+    base,
+    'automations',
+    automations.map((one) => writtenAs(SHAPE, one, 'added' in one.when ? { when: 'added' } : {})),
+  )
 export interface Effect {
   set: Record<string, Value | null>
   move?: string

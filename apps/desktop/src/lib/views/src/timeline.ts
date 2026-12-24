@@ -1,6 +1,6 @@
-import { addDays, dayNumber, type Row, type Value } from '@orden/bases'
+import { addDays, dayNumber, type Row, type Value, isDate } from '@orden/bases'
 import { deadlineOf, startOf } from '@orden/markdown/task-dates'
-import { dayIn, isDateValue } from './values'
+import { dayIn } from './values'
 
 export type Scale = 'day' | 'week' | 'month' | 'quarter'
 export const SCALES: readonly Scale[] = ['day', 'week', 'month', 'quarter']
@@ -18,10 +18,10 @@ export interface Bar {
   ownDates?: boolean
 }
 const shiftIn = (value: Value, day: string | null): number =>
-  isDateValue(value) && day !== null ? dayNumber(value.iso) - dayNumber(day) : 0
+  isDate(value) && day !== null ? dayNumber(value.iso) - dayNumber(day) : 0
 function timeIn(value: Value): string {
   if (typeof value === 'string') return value.slice(10)
-  if (!isDateValue(value) || !value.time) return ''
+  if (!isDate(value) || !value.time) return ''
   const zone = value.zone === 'UTC' ? 'Z' : (value.zone ?? '')
   return `T${value.time.replace(/^(\d{2}:\d{2}):00$/, '$1')}${zone}`
 }
