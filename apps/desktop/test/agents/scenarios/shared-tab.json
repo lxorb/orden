@@ -222,7 +222,7 @@
       "keyboard": "unchanged"
     },
     {
-      "reader_eval": "await orden.workspace.selectSpace('{here}'); localStorage.removeItem('orden:space-tabs'); await new Promise((go) => setTimeout(go, 1000)); orden.workspace.close('{reader}'); return orden.workspace.activeSpaceId"
+      "reader_eval": "await orden.workspace.showSpace('{here}'); localStorage.removeItem('orden:space-tabs'); await new Promise((go) => setTimeout(go, 1000)); orden.workspace.close('{reader}'); return orden.workspace.activeSpaceId"
     }
   ]
 }

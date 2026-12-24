@@ -18,9 +18,9 @@ describe('the shown space going away in another window', () => {
     workspace.activeSpaceId = 'work'
     const { sets } = await import('./sets.svelte')
     await workspace.open(`${WORK.root}/Plan.md`)
-    await workspace.selectSpace('food')
+    await workspace.showSpace('food')
     await workspace.open(`${FOOD.root}/Food.md`)
-    await workspace.selectSpace('work')
+    await workspace.showSpace('work')
     expect(shown(workspace)).toEqual([`${WORK.root}/Plan.md`])
     disk.folders.delete(WORK.root)
     disk.files.delete(`${WORK.root}/Plan.md`)

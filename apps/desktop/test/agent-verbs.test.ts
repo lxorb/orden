@@ -99,7 +99,6 @@ const workspace = {
     return tabs[0]
   },
   showSpace: vi.fn(),
-  selectSpace: vi.fn(),
   keepsArchived: (path: string) => path === '/s/Home/Old.md',
   remove: vi.fn((path: string) => Promise.resolve(void files.delete(path))),
   rename: vi.fn(() => Promise.resolve()),
@@ -792,7 +791,7 @@ describe('every verb', () => {
       expect(said.status, verb).toBe(['note_screenshot', 'read_pdf', 'pdf_highlights'].includes(verb) ? 'error' : 'ok')
       expect(front(), verb).toEqual(was)
       expect([JSON.stringify(tabs), workspace.activeSpaceId], verb).toEqual([shown, 'work'])
-      for (const one of ['showSpace', 'selectSpace', 'openEntry', 'close', 'activate', 'split'] as const) {
+      for (const one of ['showSpace', 'openEntry', 'close', 'activate', 'split'] as const) {
         expect(workspace[one], `${verb} ${one}`).not.toHaveBeenCalled()
       }
     }

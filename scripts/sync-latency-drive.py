@@ -425,7 +425,7 @@ def main() -> int:
             threading.Thread(target=watch, args=(native, stop), daemon=True).start()
             native.until(f"return window.ordenApp.workspace.spaces.some((one) => one.name === {json.dumps(SPACE)})", "[native] the space")
             native.eval(
-                f"const ws = window.ordenApp.workspace; await ws.selectSpace(ws.spaces.find((one) => one.name === {json.dumps(SPACE)}).id);"
+                f"const ws = window.ordenApp.workspace; await ws.showSpace(ws.spaces.find((one) => one.name === {json.dumps(SPACE)}).id);"
                 " await ws.loadTree(); return true"
             )
             native.until(f"const p = (() => {{ {PATHS} }})(); return p.includes('Seed.md') && p.includes('Second.md')", "[native] the seeds")
@@ -433,7 +433,7 @@ def main() -> int:
             web_until(page, "(n) => window.ordenApp.workspace.spaces.some((one) => one.name === n)", "[web] the space", SPACE)
             page.evaluate(
                 "async (name) => { const ws = window.ordenApp.workspace;"
-                " await ws.selectSpace(ws.spaces.find((one) => one.name === name).id); await ws.loadTree() }",
+                " await ws.showSpace(ws.spaces.find((one) => one.name === name).id); await ws.loadTree() }",
                 SPACE,
             )
             web_until(page, f"() => {{ const p = (() => {{ {PATHS} }})(); return p.includes('Seed.md') }}", "[web] the seeds")

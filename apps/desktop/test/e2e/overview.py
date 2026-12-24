@@ -67,9 +67,9 @@ def spaces(page: Page, *names: str) -> None:
     for name in names:
         page.evaluate(
             "async (name) => { const ws = window.ordenApp.workspace; const home = ws.activeSpaceId; await ws.addSpace(name);"
-            " await ws.selectSpace(ws.spaces.find((one) => one.name === name).id);"
+            " await ws.showSpace(ws.spaces.find((one) => one.name === name).id);"
             " for (const one of ['one', 'two']) ws.openBlank(`${name} ${one}`, `# ${name} ${one}`);"
-            " await ws.selectSpace(home) }",
+            " await ws.showSpace(home) }",
             name,
         )
 @DRIVE.part(**DESK)
@@ -77,7 +77,7 @@ def opens_over_every_tab(page: Page) -> None:
     opened(DRIVE, page, "Plan", "Pinned")
     tree(page)
     page.evaluate(
-        "async () => { const ws = window.ordenApp.workspace; const home = ws.activeSpaceId; await ws.addSpace('Empty'); await ws.selectSpace(home);"
+        "async () => { const ws = window.ordenApp.workspace; const home = ws.activeSpaceId; await ws.addSpace('Empty'); await ws.showSpace(home);"
         " ws.bookmarks.toggle(ws.bookmarks.forEntry({ path: ws.files.find((one) => one.name === 'Pinned.md').path, is_dir: false })) }"
     )
     page.locator(".tiles .tile").first.click()
@@ -105,7 +105,7 @@ def opens_over_every_tab(page: Page) -> None:
             )
             shown(page, False)
     page.evaluate(
-        "async () => { const ws = window.ordenApp.workspace; await ws.selectSpace(ws.spaces.find((one) => one.name === 'Empty').id) }"
+        "async () => { const ws = window.ordenApp.workspace; await ws.showSpace(ws.spaces.find((one) => one.name === 'Empty').id) }"
     )
     page.evaluate("() => localStorage.setItem('orden:overview-spaces', 'this')")
     shown(page)
