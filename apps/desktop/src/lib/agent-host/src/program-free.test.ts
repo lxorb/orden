@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { providePort } from '@orden/contracts'
 
 const repository = vi.hoisted(() => ({ at: '/s/Work/site', whole: true }))
 vi.mock('../../platform/src/api', async (original) => ({
@@ -11,6 +12,7 @@ vi.mock('../../platform/src/api', async (original) => ({
 }))
 const { memoryStorage } = await import('../../../../test/disk')
 vi.stubGlobal('localStorage', memoryStorage())
+providePort('backend.web', { invoke: <T>() => Promise.resolve(0 as T) })
 await import('../../terminal-ports')
 const { answerTheCrate } = await import('./crate')
 const { workspace } = await import('../../workspace/src/api')
