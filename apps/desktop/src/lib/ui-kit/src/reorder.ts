@@ -1,4 +1,5 @@
 import { tick } from 'svelte'
+import { untilDragOver } from '../../platform/src/api'
 import { touchLift } from './touch-lift'
 
 const ROW_KIND = 'application/x-orden-row'
@@ -87,8 +88,8 @@ export class Reorder {
       event.dataTransfer?.setData(ROW_KIND, key)
       if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'
       this.take(key)
+      untilDragOver(() => this.clear())
     }
-    const ended = () => this.clear()
     const keyed = (event: KeyboardEvent) => {
       if (key === null || !event.altKey || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return
       const at = this.rows().findIndex((one) => one.dataset.reorder === key)
@@ -101,7 +102,6 @@ export class Reorder {
     }
     mark()
     node.addEventListener('dragstart', started)
-    node.addEventListener('dragend', ended)
     node.addEventListener('keydown', keyed)
     const lift = touchLift(node, {
       start: () => {
@@ -121,7 +121,6 @@ export class Reorder {
       destroy: () => {
         lift.destroy()
         node.removeEventListener('dragstart', started)
-        node.removeEventListener('dragend', ended)
         node.removeEventListener('keydown', keyed)
       },
     }

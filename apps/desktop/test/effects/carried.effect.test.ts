@@ -32,14 +32,18 @@ describe('a drag over the panes', () => {
     ['a drop', () => window.dispatchEvent(new Event('drop'))],
     ['a move with no button held, its row gone', pointer('pointermove', 0)],
     ['the next press', pointer('pointerdown', 1)],
-  ])('is over with %s, and leaves no zone lit', (_, ends) => {
+    ['a pane that took it', (panes: Panes) => panes.dropped()],
+  ])('is over with %s, said once, and leaves no zone lit', (_, ends) => {
     const panes = new Panes(() => undefined)
-    panes.dragged({ tabId: 'first' })
-    panes.dragged({ tabId: 't1' })
+    const ended: string[] = []
+    panes.dragged({ tabId: 'first' }, () => ended.push('first'))
+    panes.dragged({ tabId: 't1' }, () => ended.push('t1'))
     panes.landing = { kind: 'pane', paneId: 'p1', zone: 'middle' }
     pointer('pointermove', 1)()
     expect(panes.dragging).toEqual({ tabId: 't1' })
-    ends()
+    ends(panes)
+    panes.dropped()
+    expect(ended).toEqual(['first', 't1'])
     expect(panes.dragging).toBeNull()
     expect(panes.landing).toBeNull()
   })

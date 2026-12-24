@@ -12,7 +12,7 @@ import {
 } from '../../ui-kit/src/api'
 import { linkNotes, patchTodos, placeTodos } from './acts'
 import { type Shown } from './shown.svelte'
-import { shownName } from '../../platform/src/api'
+import { shownName, untilDragOver } from '../../platform/src/api'
 import { shifted } from './glide'
 import { listening } from './listening'
 import { type Spot, TodoDrag } from './todo-drag.svelte'
@@ -131,10 +131,10 @@ export class Carrying {
       }
       carryTodo(event.dataTransfer, todo.id, todo.title)
       this.started(todo, column)
-    }
-    const end = () => {
-      if (this.drag.on && !this.drag.settling) this.drag.clear()
-      this.taking = null
+      untilDragOver(() => {
+        if (this.drag.on && !this.drag.settling) this.drag.clear()
+        this.taking = null
+      })
     }
     const over = (event: DragEvent) => {
       if (isTreeDrag(event.dataTransfer)) {
@@ -163,7 +163,6 @@ export class Carrying {
     }
     const unheard = listening(node, {
       dragstart: start,
-      dragend: end,
       dragover: over,
       dragenter: over,
       dragleave: leave,
@@ -225,15 +224,15 @@ export class Carrying {
       }
       carryTodoColumn(event.dataTransfer, mine)
       this.drag.startColumn(mine)
-    }
-    const end = () => {
-      if (!this.drag.settling) this.drag.clear()
+      untilDragOver(() => {
+        if (!this.drag.settling) this.drag.clear()
+      })
     }
     return {
       update(next: string) {
         mine = next
       },
-      destroy: listening(node, { dragstart: start, dragend: end }),
+      destroy: listening(node, { dragstart: start }),
     }
   }
   row = (node: HTMLElement, moveColumn: (key: string, at: number) => Promise<unknown>) => {

@@ -1,4 +1,5 @@
 import { listenOver } from '../../ui-kit/src/api'
+import { untilDragOver } from '../../platform/src/api'
 import { type Space, workspace } from '../../workspace/src/api'
 import { spacesOf, spacesOfPaths, toSpace } from './to-space'
 
@@ -57,32 +58,29 @@ export function leftSpaces(): void {
   light(null)
   close()
 }
-let following: AbortController | null = null
+let following: (() => void) | null = null
 export function followTreeDrag(paths: readonly string[]): void {
   const carried = { paths }
-  following?.abort()
-  const done = new AbortController()
-  following = done
-  const stop = () => {
+  following?.()
+  const heard = new AbortController()
+  following = untilDragOver(() => {
+    heard.abort()
     leftSpaces()
-    done.abort()
-  }
+  })
   const dragover = (event: DragEvent) => {
     if (!overSpaces(carried, { x: event.clientX, y: event.clientY })) return
     event.preventDefault()
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
   }
   const drop = (event: DragEvent) => {
-    const landed = droppedOnSpace(carried)
-    stop()
-    if (!landed) return
+    if (!droppedOnSpace(carried)) return
+    following?.()
     event.preventDefault()
     event.stopPropagation()
   }
-  const options = { capture: true, signal: done.signal }
+  const options = { capture: true, signal: heard.signal }
   listenOver(window, dragover, options)
   window.addEventListener('drop', drop, options)
-  window.addEventListener('dragend', stop, options)
 }
 function light(element: HTMLElement | null) {
   if (element === over) return

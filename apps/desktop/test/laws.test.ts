@@ -174,7 +174,7 @@ const ONLY_IN: Law[] = [
       'lib/back-swipe/src/swipes.ts',
       'lib/canvas/src/actions.ts',
       'lib/downloads/src/api.ts',
-      'lib/panes/src/panes.svelte.ts',
+      'lib/platform/src/drag-over.ts',
       'lib/surfaces/src/RenameNotice.svelte',
       'lib/tab-cycle/src/tab-cycle.svelte.ts',
       'lib/tab-strip/src/hover-card.svelte.ts',

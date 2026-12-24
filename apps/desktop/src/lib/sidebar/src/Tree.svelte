@@ -297,16 +297,15 @@
   const markPath = (entry: Entry, own: Entry | null) => own?.path ?? entry.path
   function startDrag(event: DragEvent, path: string) {
     if (!host.own) return
+    workspace.panes.dragged({ tabId: null }, endDrag)
     const paths = workspace.dragPayload(path)
     carry(event.dataTransfer, paths)
     load = { path, paths }
     void liftCode()
-    workspace.panes.dragged({ tabId: null }, endDrag)
     void spaceDropping().then((drop) => drop.followTreeDrag(paths))
     webPages().carryIn(paths)
   }
   function endDrag() {
-    workspace.panes.dropped()
     webPages().carriedIn()
     carriedNothing()
     letGo()
@@ -401,12 +400,7 @@
       box.scrollTop = at
       where.refresh()
     }
-    const heard = [
-      listenOver(box, onDragOver),
-      on(box, 'dragleave', offList),
-      on(box, 'drop', () => rollAt(null)),
-      on(box, 'dragend', () => rollAt(null)),
-    ]
+    const heard = [listenOver(box, onDragOver), on(box, 'dragleave', offList), on(box, 'drop', () => rollAt(null))]
     return () => {
       stop?.()
       for (const unheard of heard) unheard()
@@ -658,7 +652,6 @@
       use:longPress={(event) => showRowMenu(event, entry, name)}
       use:touchLift={lifting(entry)}
       ondragstart={(event) => startDrag(event, entry.path)}
-      ondragend={endDrag}
       use:dropOver={(event) => overRow(event, entry)}
       ondragleave={(event) => stillInside(event) || dropTarget.clear()}
       ondrop={(event) => drop(event, entry)}

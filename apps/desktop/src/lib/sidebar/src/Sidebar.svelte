@@ -60,7 +60,7 @@
   import { rowMenus } from '../../row-menu/src/api'
   import { DEEPEST, SHALLOWEST } from '../../space-kept/src/api'
   import { holdPanes, letPanes, SidebarWidth } from './sidebar-width.svelte'
-  import { dur, fly, KeptSwitch } from '../../platform/src/api'
+  import { dur, fly, KeptSwitch, untilDragOver } from '../../platform/src/api'
   import { chatsOn, hiddenKinds, timeOn } from '../../gates/src/api'
   import { canWriteAt } from '../../sharing/src/api'
   import Bookmarks from './Bookmarks.svelte'
@@ -174,14 +174,14 @@
       },
     })
     const dragged = (event: DragEvent) => {
-      carrying = event.type === 'dragstart' && !!aside?.contains(event.target as Node)
+      carrying = !!aside?.contains(event.target as Node)
+      if (carrying) untilDragOver(() => (carrying = false))
     }
     const heard = [
       stop,
       on(window, 'pointermove', (event) => edgePeek.moved(event), { passive: true }),
       on(document, 'mouseout', (event) => event.relatedTarget === null && edgePeek.away()),
       on(window, 'dragstart', dragged, { capture: true }),
-      on(window, 'dragend', dragged, { capture: true }),
     ]
     return () => {
       for (const unheard of heard) unheard()

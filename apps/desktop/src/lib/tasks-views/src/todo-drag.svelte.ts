@@ -1,4 +1,5 @@
 import type { Grouping, Todo } from '../../tasks-model/src/api'
+import { untilDragOver } from '../../platform/src/api'
 import { scrollerOf } from '../../ui-kit/src/api'
 import { autoScrollBy } from '../../windows/src/api'
 import { listening } from './listening'
@@ -91,6 +92,7 @@ export class TodoDrag {
 export function edgeScroll(node: HTMLElement, axis: 'x' | 'y' = 'y') {
   let at: number | null = null
   let rolling: number | null = null
+  let ended: (() => void) | null = null
   const scrolls = (one: HTMLElement) =>
     axis === 'x' ? one.scrollWidth > one.clientWidth : one.scrollHeight > one.clientHeight
   const target = (): HTMLElement => (axis === 'x' || scrolls(node) ? node : (scrollerOf(node) ?? node))
@@ -111,9 +113,12 @@ export function edgeScroll(node: HTMLElement, axis: 'x' | 'y' = 'y') {
   const follow = (x: number, y: number) => {
     const box = target().getBoundingClientRect()
     at = axis === 'y' ? y - box.top : x - box.left
+    ended ??= untilDragOver(stop)
     rolling ??= requestAnimationFrame(roll)
   }
   const stop = () => {
+    ended?.()
+    ended = null
     at = null
     if (rolling !== null) cancelAnimationFrame(rolling)
     rolling = null
@@ -137,12 +142,10 @@ export function edgeScroll(node: HTMLElement, axis: 'x' | 'y' = 'y') {
     drop: stop,
     'orden-lift': touched,
   })
-  const unended = listening(window, { dragend: stop })
   return {
     destroy() {
       stop()
       unheard()
-      unended()
     },
   }
 }

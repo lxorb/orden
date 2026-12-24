@@ -1,5 +1,5 @@
 import { successor } from './recency'
-import { identifier } from '../../platform/src/api'
+import { identifier, untilDragOver } from '../../platform/src/api'
 import {
   type Along,
   canSplit,
@@ -38,34 +38,19 @@ export class Panes {
   dragging = $state.raw<Dragging | null>(null)
   landing = $state.raw<Landing | null>(null)
   dragged(what: Dragging, ended?: () => void) {
-    this.settled()
+    this.dropped()
     this.dragging = what
-    const over = new AbortController()
-    const done = () => {
-      this.settled()
-      this.dragging = null
-      this.landing = null
+    this.over = untilDragOver(() => {
+      this.dropped()
       ended?.()
-    }
-    const moved = (event: PointerEvent) => {
-      if (event.buttons === 0) done()
-    }
-    window.addEventListener('dragend', done, { signal: over.signal })
-    window.addEventListener('drop', done, { signal: over.signal })
-    window.addEventListener('pointerdown', done, { capture: true, signal: over.signal })
-    window.addEventListener('pointermove', moved, { capture: true, signal: over.signal })
-    this.settling = () => over.abort()
+    })
   }
   dropped() {
-    this.settled()
     this.dragging = null
     this.landing = null
+    this.over?.()
   }
-  private settled() {
-    this.settling?.()
-    this.settling = null
-  }
-  private settling: (() => void) | null = null
+  private over: (() => void) | null = null
   private readonly changed: () => void
   constructor(changed: () => void) {
     this.changed = changed
