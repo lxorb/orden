@@ -1,39 +1,33 @@
+import { asRecord, isRecord } from '../../platform/src/api'
 import { readBookmarks } from './firefox'
+import { list, parsedJson, type Said, text } from './said'
 import type { Sidebar, SidebarFolder, SidebarSpace, SidebarTab } from './sidebar'
-import { isObject, list, Made, type Said, siteMark, text } from './sidebar-made'
+import { containerOf, Made, shownEntry, siteMark } from './sidebar-made'
 
-export type ZenSession = Sidebar
-export interface ZenPlaces {
-  spaces: unknown[]
-  pins: unknown[]
-  bookmarks: unknown
-  assigned: unknown[]
-}
-export function readZenSession(said: unknown, places: ZenPlaces | null = null): ZenSession | null {
-  if (!isObject(said)) return null
+export function readZenSession(said: unknown, places: unknown = null): Sidebar | null {
+  if (!isRecord(said)) return null
   const sidebar = Array.isArray(said.spaces) ? said : fromWindows(list(said.windows))
-  const own = list(sidebar?.spaces)
-  const spaces = inOrder(own.length ? own : list(places?.spaces).map(spaceRow))
-    .map(spaceOf)
-    .filter((one): one is SidebarSpace => one !== null)
+  const own = list(sidebar.spaces)
+  const kept = asRecord(places)
+  const spaces = (own.length ? own : list(kept.spaces).map(spaceRow))
+    .map((one, at) => ({ one, position: placeOf(one, at) }))
+    .sort((a, b) => a.position - b.position)
+    .flatMap(({ one }) => spaceOf(one) ?? [])
   if (!spaces.length) return null
-  const folders = list(sidebar?.folders)
-  const tabs = list(sidebar?.tabs)
-  if (own.length || !places) {
-    return {
-      spaces,
-      folders: folders.map(folderOf).filter((one): one is SidebarFolder => one !== null),
-      tabs: tabsOf(tabs),
-    }
+  const folders = list(sidebar.folders)
+  const tabs = list(sidebar.tabs)
+  if (own.length || !isRecord(places)) {
+    return { spaces, folders: folders.flatMap((one) => folderOf(one) ?? []), tabs: tabsOf(tabs) }
   }
-  return pinnedIn(spaces, folders, tabs, list(places.pins))
+  return pinnedIn(spaces, folders, tabs, list(kept.pins))
 }
-export function withBookmarks(sidebar: ZenSession, places: ZenPlaces | null): ZenSession {
+export function withBookmarks(sidebar: Sidebar, places: unknown): Sidebar {
   const [first] = sidebar.spaces
-  if (!first || !places || !isObject(places.bookmarks)) return sidebar
+  const { bookmarks, assigned } = asRecord(places)
+  if (!first || !isRecord(bookmarks)) return sidebar
   const order = sidebar.spaces.map((one) => one.id)
   const shown = new Map<string, string>()
-  for (const row of list(places.assigned)) {
+  for (const row of list(assigned)) {
     const guid = text(row.bookmark_guid)
     const space = text(row.workspace_uuid)
     if (!guid || !space || !order.includes(space)) continue
@@ -41,7 +35,7 @@ export function withBookmarks(sidebar: ZenSession, places: ZenPlaces | null): Ze
     if (held === undefined || order.indexOf(space) < order.indexOf(held)) shown.set(guid, space)
   }
   const made = new Made(first.id)
-  readBookmarks(places.bookmarks, made, (guid, around) => (guid === null ? around : (shown.get(guid) ?? around)))
+  readBookmarks(bookmarks, made, (guid, around) => shown.get(guid ?? '') ?? around)
   return {
     ...sidebar,
     folders: [...sidebar.folders, ...made.kept()],
@@ -49,41 +43,21 @@ export function withBookmarks(sidebar: ZenSession, places: ZenPlaces | null): Ze
     dropped: (sidebar.dropped ?? 0) + made.dropped,
   }
 }
-const inOrder = (spaces: Said[]): Said[] =>
-  spaces
-    .map((one, at) => ({ one, at, position: Number(one.position) }))
-    .sort(
-      (a, b) =>
-        (Number.isFinite(a.position) ? a.position : a.at) - (Number.isFinite(b.position) ? b.position : b.at) ||
-        a.at - b.at,
-    )
-    .map(({ one }) => one)
-function fromWindows(windows: Said[]): Said | null {
+const placeOf = (one: Said, otherwise: number): number => {
+  const position = Number(one.position)
+  return Number.isFinite(position) ? position : otherwise
+}
+function fromWindows(windows: Said[]): Said {
   const normal = windows.filter((one) => !one.isPrivate && !one.isPopup && !one.isTaskbarTab)
   const first = normal.find((one) => list(one.spaces).length) ?? normal[0]
-  if (!first) return null
-  return {
-    spaces: first.spaces,
-    folders: first.folders,
-    tabs: normal.flatMap((one) => list(one.tabs)),
-  }
+  return { ...first, tabs: normal.flatMap((one) => list(one.tabs)) }
 }
 const spaceRow = (row: Said): Said => ({
-  uuid: row.uuid,
-  name: row.name,
-  icon: row.icon,
-  position: row.position,
+  ...row,
   containerTabId: row.container_id,
   theme: { gradientColors: parsed(row.theme_colors) },
 })
-function parsed(value: unknown): unknown {
-  if (typeof value !== 'string') return value
-  try {
-    return JSON.parse(value) as unknown
-  } catch {
-    return null
-  }
-}
+const parsed = (value: unknown): unknown => (typeof value === 'string' ? parsedJson(value) : value)
 function spaceOf(one: Said): SidebarSpace | null {
   const id = text(one.uuid)
   if (!id) return null
@@ -96,8 +70,7 @@ function spaceOf(one: Said): SidebarSpace | null {
   }
 }
 function colourOf(theme: unknown): [number, number, number] | null {
-  if (!isObject(theme)) return null
-  const dots = list(theme.gradientColors)
+  const dots = list(asRecord(theme).gradientColors)
   const dot = dots.find((one) => one.isPrimary === true) ?? dots[0]
   const c = dot?.c
   if (!Array.isArray(c) || c.length < 3) return null
@@ -125,29 +98,21 @@ function tabsOf(tabs: Said[]): SidebarTab[] {
     const key = idOf(one) ?? `#${at}`
     if (!kept.get(key)) kept.set(key, tabOf(one))
   })
-  return [...kept.values()].filter((one): one is SidebarTab => one !== null)
-}
-function pinnedEntry(one: Said): Said | null {
-  const initial = isObject(one._zenPinnedInitialState) ? one._zenPinnedInitialState : null
-  if (initial && isObject(initial.entry)) return initial.entry
-  const older = parsed(one.zenPinnedEntry)
-  return isObject(older) ? older : null
+  return [...kept.values()].flatMap((one) => one ?? [])
 }
 function tabOf(one: Said): SidebarTab | null {
-  const entries = list(one.entries)
-  const index = Math.min(Math.max(Number(one.index) || entries.length, 1), entries.length)
-  const entry = entries[index - 1]
-  const initial = isObject(one._zenPinnedInitialState) ? one._zenPinnedInitialState : null
-  const first = pinnedEntry(one)
-  const url = text(entry?.url) ?? text(one.userTypedValue) ?? text(first?.url)
+  const entry = shownEntry(one)
+  const initial = asRecord(one._zenPinnedInitialState)
+  const first = asRecord(initial.entry ?? parsed(one.zenPinnedEntry))
+  const url = text(entry?.url) ?? text(one.userTypedValue) ?? text(first.url)
   if (!url || url === 'about:blank') return null
   const essential = flag(one.zenEssential)
-  const home = text(first?.url)
+  const home = text(first.url)
   return {
-    title: text(one.zenStaticLabel) ?? text(entry?.title) ?? text(first?.title) ?? url,
+    title: text(one.zenStaticLabel) ?? text(entry?.title) ?? text(first.title) ?? url,
     url,
     home: home && home !== url ? home : null,
-    icon: siteMark(one.image) ?? siteMark(initial?.image) ?? siteMark(one.zenPinnedIcon),
+    icon: siteMark(one.image) ?? siteMark(initial.image) ?? siteMark(one.zenPinnedIcon),
     pinned: essential || flag(one.pinned),
     essential,
     space: essential ? null : text(one.zenWorkspace),
@@ -156,26 +121,15 @@ function tabOf(one: Said): SidebarTab | null {
   }
 }
 function pinnedIn(spaces: SidebarSpace[], folders: Said[], tabs: Said[], pins: Said[]): Sidebar {
-  const pinOf = new Map<string, string>()
-  for (const one of folders) {
-    const id = text(one.id)
-    const pin = text(one.pinId)
-    if (id && pin) pinOf.set(id, pin)
-  }
+  const pinOf = new Map(folders.map((one) => [text(one.id), text(one.pinId)]))
   const byPin = new Map<string, Said>()
   for (const one of tabs) {
     const id = text(one.zenPinnedId)
     if (id && !byPin.has(id)) byPin.set(id, one)
   }
-  const rows = pins
-    .map((one, at) => ({ one, at, position: Number(one.position) }))
-    .sort(
-      (a, b) =>
-        Number(flag(b.one.is_essential)) - Number(flag(a.one.is_essential)) ||
-        (Number.isFinite(a.position) ? a.position : 0) - (Number.isFinite(b.position) ? b.position : 0) ||
-        a.at - b.at,
-    )
-    .map(({ one }) => one)
+  const rows = pins.sort(
+    (a, b) => Number(flag(b.is_essential)) - Number(flag(a.is_essential)) || placeOf(a, 0) - placeOf(b, 0),
+  )
   const pinned = rows
     .filter((one) => !flag(one.is_group))
     .flatMap((pin): SidebarTab[] => {
@@ -205,29 +159,16 @@ function pinnedIn(spaces: SidebarSpace[], folders: Said[], tabs: Said[], pins: S
     ...tab,
     folder: tab.folder === null ? null : (pinOf.get(tab.folder) ?? tab.folder),
   }))
-  const pinFolders = rows.filter((one) => flag(one.is_group)).flatMap(pinFolderOf)
+  const pinFolders = rows.filter((one) => flag(one.is_group)).flatMap((one) => pinFolderOf(one) ?? [])
   const made = new Set(pinFolders.map((one) => one.id))
-  const others = folders
-    .filter((one) => !made.has(pinOf.get(text(one.id) ?? '') ?? ''))
-    .map(folderOf)
-    .filter((one): one is SidebarFolder => one !== null)
+  const others = folders.filter((one) => !made.has(pinOf.get(text(one.id)) ?? '')).flatMap((one) => folderOf(one) ?? [])
   return { spaces, folders: [...pinFolders, ...others], tabs: [...pinned, ...rest] }
 }
-function pinFolderOf(pin: Said): SidebarFolder[] {
-  const id = text(pin.uuid)
-  if (!id) return []
-  return [
-    {
-      id,
-      name: text(pin.title) ?? 'Folder',
-      icon: text(pin.folder_icon),
-      parent: text(pin.folder_parent_uuid),
-      space: text(pin.workspace_uuid),
-      split: false,
-    },
-  ]
-}
-function containerOf(value: unknown): number {
-  const said = Number(value)
-  return Number.isInteger(said) && said > 0 ? said : 0
-}
+const pinFolderOf = (pin: Said): SidebarFolder | null =>
+  folderOf({
+    id: pin.uuid,
+    name: pin.title,
+    userIcon: pin.folder_icon,
+    parentId: pin.folder_parent_uuid,
+    workspaceId: pin.workspace_uuid,
+  })
