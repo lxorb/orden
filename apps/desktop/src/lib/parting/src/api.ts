@@ -12,6 +12,7 @@ export {
   surfacesToWords,
   trayKeeper,
   tuckedAway,
+  underWay,
   wordsKept,
   writeOwed,
   writing,

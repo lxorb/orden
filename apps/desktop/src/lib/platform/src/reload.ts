@@ -1,8 +1,8 @@
-import { GIVE_UP, wordsKept, writeOwed } from '../../parting/src/api'
+import { GIVE_UP, writeOwed, written } from '../../parting/src/api'
 import { waited } from './timing'
 
 export async function reload(): Promise<void> {
   writeOwed()
-  await Promise.race([wordsKept(), waited(GIVE_UP)])
+  await Promise.race([written(), waited(GIVE_UP)])
   location.reload()
 }

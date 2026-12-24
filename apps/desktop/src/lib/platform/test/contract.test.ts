@@ -33,6 +33,7 @@ import {
   wordsHash,
   WRITES,
 } from '../src/api'
+import { stillWriting, written as quitWaits } from '../../parting/src/api'
 import { answeredCase } from '../src/space-paths'
 import { afterQuiet, sentQuiet } from '../src/timing'
 import { ELSEWHERE } from './elsewhere'
@@ -54,6 +55,8 @@ describe('the module stands on its own', () => {
       'tauri.ts: ../../crate/src/api',
       'tauri.ts: ../../crate/src/api',
       'timing.ts: ../../parting/src/api',
+      'windows.ts: ../../parting/src/api',
+      'writes.ts: ../../parting/src/api',
     ])
   })
   test('loads outside the app as the web build: no native host, no platform name', () => {
@@ -522,6 +525,19 @@ describe('a write into a space asks the one gate first', () => {
     const { sent, said } = await written(null, () => invoke('create_folder', { path: '/Mine/New' }))
     expect(sent).toEqual([])
     expect((said as WriteRefused).why).toBe('unguarded')
+  })
+  test('every write is waited for by the quit from the call to its answer, also one that sync sends, and a read is not', async () => {
+    const waitedFor = async (send: typeof invoke, command: string) => {
+      const answer = send(command, {}).catch(() => undefined)
+      const during = stillWriting()
+      await Promise.all([answer, quitWaits()])
+      return during && !stillWriting()
+    }
+    for (const send of [invoke, invokeArriving]) {
+      for (const command of Object.keys(WRITES))
+        expect([command, await waitedFor(send, command)]).toEqual([command, true])
+      expect(await waitedFor(send, 'read_note')).toBe(false)
+    }
   })
   test('a rename, a move or a trash out of a space shared to read is refused; a copy out of it, and letting the whole space go from this machine, are let through', async () => {
     const refused = [
