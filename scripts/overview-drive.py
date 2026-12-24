@@ -336,7 +336,7 @@ def pops(smalls: list[numpy.ndarray], kept: list[int], times: list[float], press
             continue
         if any(start < times[i] and end > stood_from for start, end in stalls):
             continue
-        if times[i] - stood_from >= 200 and stood_from > since:
+        if times[i - 1] - stood_from >= 200 and stood_from > since:
             found.append((i, round(moved, 1), round(times[i] - since)))
     return found
 def sheet(frames: list[tuple[float, Image.Image]], path: pathlib.Path) -> None:
@@ -436,7 +436,8 @@ def round_trip(app: App, desk: Desk, name: str, hole: dict[str, float] | None, o
         time.sleep(0.35)
     time.sleep(1.2)
     how += " " + toggled(app, desk, False, pressed)
-    time.sleep(1.8)
+    app.until("!document.documentElement.hasAttribute('data-overview')", 8)
+    time.sleep(0.8)
     frames = film.stop()
     log = app.eval(TAKE)
     if not isinstance(log, dict) or "frames" not in log:
