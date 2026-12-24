@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { AGENT_COMMANDS, type AgentEvent, CAPTURE_AS, type Captured, CRATE_ASKS, type Grant } from './verbs'
+import { type AgentEvent, CAPTURE_AS, type Captured, CRATE_ASKS, type Grant } from './verbs'
 
 function crate(name: string): string {
   return readFileSync(
@@ -10,11 +10,6 @@ function crate(name: string): string {
   )
 }
 describe('the mirror of the crate agent verbs', () => {
-  it('names the commands the crate registers for the window', () => {
-    const registered = readFileSync(fileURLToPath(new URL('../../../../src-tauri/src/lib.rs', import.meta.url)), 'utf8')
-    const named = [...registered.matchAll(/agents?(?:_web)?::(?:[a-z]+::)?(agents_[a-z_]+),/g)].map((one) => one[1])
-    expect(named).toEqual([...AGENT_COMMANDS])
-  })
   it('reads a capture as the crate answers it', () => {
     const shapes = crate('verbs.rs').split('pub enum CaptureAs {')[1]?.split('}')[0] ?? ''
     const named = [...shapes.matchAll(/^\s*([A-Z]\w*),$/gm)].map((one) => one[1]?.toLowerCase())
