@@ -158,6 +158,21 @@ describe('the browser sync store', () => {
     expect(again.opened.device === store.opened.device).toBe(!gone)
     await again.close()
   })
+  test('opens again after an opening that failed', async () => {
+    const name = account()
+    const opening = vi.spyOn(indexedDB, 'open')
+    const store = await openWeb(name)
+    const held = opening.mock.results.at(-1)?.value as IDBOpenDBRequest
+    forceCloseDatabase(held.result as never)
+    opening.mockImplementationOnce(() => {
+      throw new Error('the browser would not')
+    })
+    await expect(store.write([file('a')])).rejects.toThrow('the browser would not')
+    opening.mockRestore()
+    await store.write([file('a')])
+    expect((await store.read([scan('files')]))[0]).toHaveLength(1)
+    await store.close()
+  })
   test('is gone after signing out', async () => {
     const name = account()
     const store: SyncStore = await openWeb(name)
