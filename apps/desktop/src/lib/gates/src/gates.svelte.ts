@@ -31,13 +31,6 @@ const GATED: readonly KindName[] = ['explorer', 'pass']
 export function gated(kind: KindName): boolean {
   return GATED.includes(kind)
 }
-export function chosenOn(kind: KindName, hidden: readonly string[]): boolean {
-  return gated(kind) || !hidden.includes(kind)
-}
-export function shownOf(here: readonly KindName[], hidden: readonly string[]): KindName[] {
-  const shown = here.filter((kind) => chosenOn(kind, hidden))
-  return shown.length ? shown : here.slice(0, 1)
-}
 class HiddenKinds {
   private readonly kept = new Kept<readonly string[]>(KINDS_KEY, (saved) => stringList(saved) ?? [], {
     form: UNLESS_EMPTY,
@@ -48,8 +41,13 @@ class HiddenKinds {
   change(make: (hidden: readonly string[]) => readonly string[]): void {
     this.kept.change(make)
   }
+  chosen(kind: KindName): boolean {
+    return gated(kind) || !this.hidden.includes(kind)
+  }
   get shown(): KindName[] {
-    return shownOf(kindsHere(), this.hidden)
+    const here = kindsHere()
+    const shown = here.filter((kind) => this.chosen(kind))
+    return shown.length ? shown : here.slice(0, 1)
   }
   offers(kind: KindName): boolean {
     return this.shown.includes(kind)
@@ -77,14 +75,11 @@ class ChatSpaces {
   )
 }
 export const chatSpaces = new ChatSpaces()
-export function chatsInSpace(id: string | null | undefined): boolean {
-  if (chatSpaces.everywhere) return true
-  return !!id && account.chatSpaces.includes(id)
-}
 export function chatsIn(path: string | null | undefined): boolean {
   if (chatSpaces.everywhere) return true
   const holder = path ? spaceHolding(workspaceView().spaces, path) : null
-  return !!holder && chatsInSpace(syncStore()?.spaceIdKept(holder.root) ?? null)
+  const id = holder && syncStore()?.spaceIdKept(holder.root)
+  return !!id && account.chatSpaces.includes(id)
 }
 export function chatsMadeHere(app: OrdenApp = __ORDEN_APP__): boolean {
   return app === 'orden' && !!account.me && chatsIn(workspaceView().activeRoot)

@@ -1,5 +1,5 @@
 import { AccountOwed, type AccountSettings } from '../../accounts/src/api'
-import { chosenOn, gated, hiddenKinds, type KindName, kindsHere, shownOf } from './gates.svelte'
+import { gated, hiddenKinds, type KindName } from './gates.svelte'
 import { isRecord, isString, Kept } from '../../platform/src/api'
 
 const OWED_KEY = 'orden:kinds-owed'
@@ -8,25 +8,20 @@ const owing = () =>
   (owed ??= new AccountOwed(OWED_KEY, take, (theirs) => hiddenKinds.change(() => hiddenOf(theirs.hiddenKinds))))
 const MOST_KINDS = 32
 const KIND = /^[a-z][a-z-]{0,23}$/
-export function hiddenOf(value: unknown): string[] {
+function hiddenOf(value: unknown): string[] {
   if (!Array.isArray(value)) return []
   const words = value.filter((one): one is string => isString(one) && KIND.test(one))
   return [...new Set(words)].slice(0, MOST_KINDS)
 }
-export function mayHide(kind: KindName, here: readonly KindName[], hidden: readonly string[]) {
-  const shown = shownOf(here, hidden)
-  return shown.includes(kind) && shown.length > 1
-}
 export function turnedOff(kind: KindName): boolean {
-  return !chosenOn(kind, hiddenKinds.hidden) && !hiddenKinds.offers(kind)
+  return !hiddenKinds.chosen(kind) && !hiddenKinds.offers(kind)
 }
 export function locked(kind: KindName): boolean {
-  return hiddenKinds.offers(kind) && !mayHide(kind, kindsHere(), hiddenKinds.hidden)
+  return hiddenKinds.offers(kind) && hiddenKinds.shown.length === 1
 }
 export function setKind(kind: KindName, on: boolean) {
-  const hidden = hiddenKinds.hidden
-  if (gated(kind) || on === chosenOn(kind, hidden)) return
-  if (!on && !mayHide(kind, kindsHere(), hidden)) return
+  if (gated(kind) || on === hiddenKinds.chosen(kind)) return
+  if (!on && (locked(kind) || !hiddenKinds.offers(kind))) return
   hide([kind], !on)
 }
 export function setWord(word: string, on: boolean) {
