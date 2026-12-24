@@ -149,12 +149,12 @@ class CompletionsReader extends PartsReader implements Reader {
     const fn = record(piece.function)
     const id = text(piece.id)
     let arriving = this.calls.filter((one) => one.index === index).at(-1)
-    if (!arriving || (id && arriving.id && id !== arriving.id)) {
+    if (!arriving || (id && arriving.id && id !== arriving.id && text(fn.name))) {
       const part = this.add({ kind: 'tool', id: '', verb: '', args: {}, state: 'running' })
       arriving = { index, id: '', name: '', json: '', part }
       this.calls.push(arriving)
     }
-    arriving.id = id || arriving.id
+    arriving.id ||= id
     arriving.name += text(fn.name)
     arriving.json += text(fn.arguments)
     const part = this.parts[arriving.part]
