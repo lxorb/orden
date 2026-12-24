@@ -860,18 +860,17 @@ export function blocksOf(text: string): NoteBlock[] {
 export const withoutBlockIds = (text: string): string => replacingBlockIds(text, (kept) => kept)
 const ANCHOR_OPEN = '\uE0F0'
 const ANCHOR_CLOSE = '\uE0F1'
-const TABLE_RULE = /^\s*\|?[\s:|-]+\|?\s*$/
 export function blockIdsAnchored(text: string, holds: (line: number, words: string) => boolean): string {
   return replacingBlockIds(text, (kept, row, id) => {
     const words = kept.slice(kept.lastIndexOf('\n') + 1)
-    if (row.code || !holds(row.line, words) || TABLE_RULE.test(words)) return kept
+    if (row.code || !holds(row.line, words)) return kept
     const mark = `${ANCHOR_OPEN}${id}${ANCHOR_CLOSE}`
     const after = (held: string) => (/\|\s*$/.test(held) ? held.replace(/\|\s*$/, `${mark} |`) : `${held} ${mark}`)
     if (words.trim() !== '') return after(kept)
     const start = kept.length - words.length - 1
     const above = start < 0 ? '' : kept.slice(kept.lastIndexOf('\n', start - 1) + 1, start)
     if (above.trim() === '') return `${kept}${mark}\n${words}`
-    if (!holds(row.line - 1, above) || TABLE_RULE.test(above)) return kept
+    if (!holds(row.line - 1, above)) return kept
     return `${after(kept.slice(0, start))}${kept.slice(start)}`
   })
 }

@@ -341,7 +341,7 @@ function anchored(words: string): string {
     if (!(error instanceof RangeError)) throw error
     return withoutBlockIds(words)
   }
-  const lines: (boolean | Set<string>)[] = []
+  const lines: (boolean | 'row' | Set<string>)[] = []
   let above: boolean | Set<string> = false
   let at = 0
   let line = 0
@@ -362,19 +362,21 @@ function anchored(words: string): string {
             : false
     if (token.type !== 'space') above = here
     const last = line + linesIn(raw) - (raw.endsWith('\n') ? 1 : 0)
-    for (let one = lines.length; one <= last; one++) lines.push(here)
+    for (let one = lines.length; one <= last; one++)
+      lines.push(token.type === 'table' ? one !== line + 1 && 'row' : here)
     line += linesIn(raw)
     at = from + raw.length
   }
   return blockIdsAnchored(words, (line, kept) => {
     const here = lines[line] ?? above
+    if (here === 'row') return true
     if (NO_ANCHOR.test(kept)) return false
     if (typeof here === 'boolean') return here
     const said = kept.trim()
     return said === '' || [...here].some((one) => said.endsWith(one))
   })
 }
-const NO_ANCHOR = /^\s*(?:>\s*)*(?:\[!|\*\[)/
+const NO_ANCHOR = /^\s*(?:>\s*)*(?:\[!|\*\[)|^[\s:|-]+$/
 function leafLines(token: Token): Set<string> {
   const out = new Set<string>()
   const walk = (one: Token) => {

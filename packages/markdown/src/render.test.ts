@@ -490,6 +490,13 @@ describe('a named block on a page a link to it is followed on', () => {
     ['> said ^abc\n', ['said <span id="^abc"></span>'], [], anchors],
     ['_said_ ^abc\n', ['<em>said</em>', 'id="^abc"'], [], anchors],
     ['| a | b |\n| --- | --- |\n| 1 | 2 | ^t1\n| 3 | 4 |\n', ['<td>2 <span id="^t1"></span></td>'], [], anchors],
+    [
+      '| a | b |\n| - | - |\n| - | - | ^t1\n| - | -- |\n^t2\n',
+      ['<th>b</th>', '<td>- <span id="^t1"></span></td>', '<td>-- <span id="^t2"></span></td>'],
+      [],
+      anchors,
+    ],
+    ['| a | b |\n| - | - |\n^t1\n', ['<th>b</th>'], ['id="^t1"'], anchors],
     ['text <b title="a ^id\nb">x</b>\n', [], ['\uE0F0', '<span id="^id"'], anchors],
     ['one ^a\r\n\r\ntwo ^b\r\n\r\nthree ^c', ['id="^a"', 'id="^b"', 'id="^c"'], [], anchors],
     ['one\r\n\r\n<div>\r\nz ^z\r\n</div>\r\n', [], ['id="^z"'], anchors],
