@@ -20,7 +20,7 @@
   let held = $state<T | null>(null)
   let host = $state<HTMLElement | null>(null)
   let wide = $state(0)
-  let swiped = false
+  let swiped = $state(false)
   const side = $derived(host && getComputedStyle(host).direction === 'rtl' ? -1 : 1)
   const swipe = new SideSwipe<true>(
     () => ({ wide, side }),
