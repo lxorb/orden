@@ -1,4 +1,5 @@
 import { arrived } from './arrived'
+import { askHub } from './hub/reach'
 import { cleanPersonName, NAME_LIMIT, newId, now, randomToken, sha256 } from './crypto'
 import type { Env, Guest, User } from './types'
 
@@ -119,13 +120,14 @@ export function guestMayReach(method: string, path: string): boolean {
   return OPEN_TO_GUESTS.some((one) => one.method === method && one.path.test(path))
 }
 export async function claimGuest(env: Env, guestId: string, user: User): Promise<void> {
-  await env.DB.batch([
+  const [seated] = await env.DB.batch<{ space_id: string }>([
     env.DB.prepare(
       `insert into space_members (space_id, email, item, role, joined_at, created_at)
        select g.space_id, ?2, g.item, g.role, ?4, ?4 from guest_members g
         where g.guest_id = ?1 and g.joined_at is not null
           and not exists (select 1 from spaces where id = g.space_id and user_id = ?3)
-       on conflict(space_id, email, item) do update set ${arrived('?4')}`,
+       on conflict(space_id, email, item) do update set ${arrived('?4')}
+       returning space_id`,
     ).bind(guestId, user.email, user.id, now()),
     env.DB.prepare(
       `insert into space_requests (space_id, email, item, role, created_at)
@@ -146,6 +148,9 @@ export async function claimGuest(env: Env, guestId: string, user: User): Promise
     ).bind(guestId, user.id, user.email),
     ...emptyGuestGone(env, guestId),
   ])
+  for (const space of new Set(seated?.results.map((one) => one.space_id))) {
+    await askHub(env, user.id, 'poke', { 'x-orden-space': space, 'x-orden-seq': '0' })
+  }
 }
 const emptyGuestGone = (env: Env, guestId: string): D1PreparedStatement[] => [
   env.DB.prepare(

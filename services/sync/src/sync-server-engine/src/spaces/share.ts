@@ -41,12 +41,12 @@ import {
   noRoom,
   PERSON,
   type Place,
+  reseat,
   roomForAnItem,
   roomForItem,
   roomForMember,
   roomForPerson,
   seatAt,
-  seatChanged,
   type Seats,
   seatsOf,
   seatsUsed,
@@ -293,9 +293,8 @@ share.post('/:id/share/invite', manages(), about(true, true), async (context) =>
   if (full) return context.json({ error: full }, 409)
   const may = await mayMail(env, email, machineOf(context.req))
   if (may.refusal) return refusedMail(context, may.refusal)
-  const before = await seatAt(env, 'space_members', place)
   const token = randomToken()
-  const invited = await env.DB.prepare(
+  const invite = env.DB.prepare(
     `insert into space_members (space_id, item, email, role, admin, invite_hash, expires_at, created_at)
      select ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
       where ${roomForMember('?1', '?3', '?2', '?9')} and ${roomForItem('?1', '?2', '?10')}
@@ -305,23 +304,21 @@ share.post('/:id/share/invite', manages(), about(true, true), async (context) =>
        admin = excluded.admin,
        invite_hash = coalesce(excluded.invite_hash, space_members.invite_hash),
        expires_at = excluded.expires_at`,
+  ).bind(
+    ...place,
+    role,
+    granted.admin ? 1 : 0,
+    may.ok ? await sha256(token) : null,
+    now() + INVITE_TTL,
+    now(),
+    MOST_MEMBERS,
+    MOST_ITEMS,
   )
-    .bind(
-      ...place,
-      role,
-      granted.admin ? 1 : 0,
-      may.ok ? await sha256(token) : null,
-      now() + INVITE_TTL,
-      now(),
-      MOST_MEMBERS,
-      MOST_ITEMS,
-    )
-    .run()
-  if (!invited.meta.changes) return context.json({ error: await whyFull(env, place) }, 409)
+  const { wrote, before } = await reseat(env, 'space_members', place, invite)
+  if (!wrote) return context.json({ error: await whyFull(env, place) }, 409)
   await onceShared(env, space.id, scope.id)
   await dropSeat(env, 'space_requests', place)
   if (before?.role !== role) await told(context, 'shared', email, role)
-  if (before) await seatChanged(env, 'space_members', place, role)
   if (may.ok) {
     const message = inviteMessage({
       space: space.name,
@@ -340,12 +337,11 @@ share.patch('/:id/share/members/:email', manages(), about(true), async (context)
   if (body.problem) return context.json({ error: body.problem }, 400)
   if (!granted) return context.json({ error: SAY_WHICH_ROLE }, 400)
   const place = addressed(context)
-  const held = await seatAt(context.env, 'space_members', place)
-  if (!held) return context.json({ error: NOBODY_THERE }, 404)
-  await context.env.DB.prepare(`update space_members set role = ?4, admin = ?5 where ${atPlace('space_members')}`)
-    .bind(...place, granted.role, granted.admin ? 1 : 0)
-    .run()
-  await seatChanged(context.env, 'space_members', place, granted.role)
+  const grant = context.env.DB.prepare(
+    `update space_members set role = ?4, admin = ?5 where ${atPlace('space_members')}`,
+  ).bind(...place, granted.role, granted.admin ? 1 : 0)
+  const { wrote } = await reseat(context.env, 'space_members', place, grant)
+  if (!wrote) return context.json({ error: NOBODY_THERE }, 404)
   return await sheet(context)
 })
 share.delete('/:id/share/members/:email', manages(), about(), async (context) => {
@@ -414,11 +410,10 @@ share.post('/:id/share/requests/:email', manages(), about(true), async (context)
   const place = addressed(context)
   const waiting = await seatAt(env, 'space_requests', place)
   if (!waiting) return context.json({ error: NOBODY_THERE }, 404)
-  const before = await seatAt(env, 'space_members', place)
-  if (!(await admit(env, place, waiting.role, true))) return context.json({ error: await whyFull(env, place) }, 409)
+  const seated = await admit(env, place, waiting.role, true)
+  if (!seated) return context.json({ error: await whyFull(env, place) }, 409)
   await dropSeat(env, 'space_requests', place)
-  if (before?.role !== waiting.role) await told(context, 'shared', place[2], waiting.role)
-  await seatChanged(env, 'space_members', place, waiting.role)
+  if (seated.before?.role !== waiting.role) await told(context, 'shared', place[2], waiting.role)
   return await sheet(context)
 })
 share.delete('/:id/share/requests/:email', manages(), about(), async (context) => {
@@ -428,17 +423,15 @@ share.delete('/:id/share/requests/:email', manages(), about(), async (context) =
 share.post('/:id/share/guests/:guest', manages(), about(true), async (context) => {
   const { env } = context
   const place = guested(context)
-  const admitted = await env.DB.prepare(
+  const letIn = env.DB.prepare(
     `update guest_members set joined_at = ?4
       where ${atPlace('guest_members')} and ${WAITING}
         and (select count(*) from guest_members
               where space_id = ?1 and item = ?2 and joined_at is not null) < ?5
         and ${roomForPerson('?1', '?2', '?4')}`,
-  )
-    .bind(...place, now(), MOST_GUESTS)
-    .run()
-  const seat = await seatAt(env, 'guest_members', place)
-  if (!admitted.meta.changes) {
+  ).bind(...place, now(), MOST_GUESTS)
+  const { wrote, after: seat } = await reseat(env, 'guest_members', place, letIn)
+  if (!wrote) {
     const waits = seat?.joined_at === null && seat.declined_at === null
     return waits
       ? context.json({ error: await whyFull(env, place) }, 409)
@@ -446,7 +439,6 @@ share.post('/:id/share/guests/:guest', manages(), about(true), async (context) =
   }
   await onceShared(env, place[0], place[1])
   await told(context, 'shared', await guestName(env, place[2]), seat?.role)
-  if (seat) await seatChanged(env, 'guest_members', place, seat.role)
   return await sheet(context)
 })
 share.patch('/:id/share/guests/:guest', manages(), about(true), async (context) => {
@@ -455,12 +447,12 @@ share.patch('/:id/share/guests/:guest', manages(), about(true), async (context) 
   if (body.problem) return context.json({ error: body.problem }, 400)
   if (!isGiven(role)) return context.json({ error: SAY_WHICH_ROLE }, 400)
   const place = guested(context)
-  const held = await seatAt(context.env, 'guest_members', place)
-  if (!held) return context.json({ error: 'nobody by that name' }, 404)
-  await context.env.DB.prepare(`update guest_members set role = ?4 where ${atPlace('guest_members')}`)
-    .bind(...place, role)
-    .run()
-  await seatChanged(context.env, 'guest_members', place, role)
+  const grant = context.env.DB.prepare(`update guest_members set role = ?4 where ${atPlace('guest_members')}`).bind(
+    ...place,
+    role,
+  )
+  const { wrote } = await reseat(context.env, 'guest_members', place, grant)
+  if (!wrote) return context.json({ error: 'nobody by that name' }, 404)
   return await sheet(context)
 })
 share.delete('/:id/share/guests/:guest', manages(), about(), async (context) => {
