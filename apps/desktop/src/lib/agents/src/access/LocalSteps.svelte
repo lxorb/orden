@@ -7,21 +7,21 @@
   import type { LocalChoice } from './choices'
 
   const { pane, client }: { pane: AgentsPane; client: LocalChoice } = $props()
-  let made = $state.raw<'folded' | 'naming' | { token: string | null }>('folded')
+  let made = $state.raw<'folded' | 'naming' | 'asking' | { token: string }>('folded')
   const open = $derived(made !== 'folded')
   let name = $state('')
   const line = $derived(pane.program === null ? null : mcpLine(pane.program, client))
   function fold() {
+    if (made === 'asking') return
     made = open ? 'folded' : 'naming'
     name = ''
   }
   async function make(event: Event) {
     event.preventDefault()
     if (made !== 'naming') return
-    const asked = { token: null }
-    made = asked
+    made = 'asking'
     const token = await pane.mint(name)
-    if (made === asked) made = token === null ? 'naming' : { token }
+    made = token === null ? 'naming' : { token }
   }
 </script>
 
@@ -48,7 +48,7 @@
 
   {#if open}
     <div class="made" transition:slide={{ duration: dur(180), easing: cubicOut }}>
-      {#if typeof made === 'object' && made.token !== null}
+      {#if typeof made === 'object'}
         <Copyable value={made.token} />
         <p class="hint">Shown only once.</p>
       {:else}
