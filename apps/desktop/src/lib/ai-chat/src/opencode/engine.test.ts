@@ -153,8 +153,36 @@ describe('models that may keep or train on your data (lxorb/orden-issues#1868)',
     expect(one.model).toBe('opencode/beam-free')
     expect(asked(calls)).toEqual([expect.objectContaining({ providerID: 'opencode', modelID: 'beam-free' })])
   })
+  test('a new chat stopped while OpenCode starts still leaves one with its next message', async () => {
+    const stopper = new AbortController()
+    const { engine, calls } = wired(quiet, {
+      providers: () => Promise.resolve(zen),
+      ready: () => {
+        stopper.abort()
+        return Promise.resolve()
+      },
+    })
+    const one = thread({ model: 'opencode/big-pickle' })
+    expect((await sent(engine, one, stopper.signal)).at(-1)).toEqual({ type: 'done', stop: 'stopped' })
+    await sent(engine, one)
+    expect(asked(calls)).toEqual([expect.objectContaining({ providerID: 'anthropic', modelID: 'claude' })])
+  })
+  test.each([
+    ['no other model is there', () => Promise.resolve({ ...zen, connected: [] })],
+    ['the models cannot be listed', () => Promise.reject(new Error('no list'))],
+  ])('a new chat on one sends nothing when %s', async (_, providers) => {
+    const { engine, calls } = wired(quiet, { providers })
+    const events = await sent(engine, thread({ model: 'opencode/big-pickle' }))
+    expect(events.at(-1)).toMatchObject({ type: 'done', stop: 'error' })
+    expect(asked(calls)).toEqual([])
+  })
   test('a chat already on one keeps it after the switch is turned off', async () => {
-    const { engine, calls } = wired(quiet, { providers: () => Promise.resolve(zen) })
+    const answered = (hear: (event: Event) => void) => {
+      hear(busy)
+      hear({ type: 'message.updated', properties: { info: answer } } as Event)
+      hear(idle)
+    }
+    const { engine, calls } = wired(answered, { providers: () => Promise.resolve(zen) })
     const one = thread({ model: 'opencode/big-pickle' })
     keeping.show(true)
     await sent(engine, one)
