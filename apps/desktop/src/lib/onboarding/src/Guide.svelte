@@ -5,7 +5,21 @@
   import { imeTook, layer } from '../../ui-kit/src/api'
   import { workspace } from '../../workspace/src/api'
   import { gate } from './gate.svelte'
-  import { allBut, type Box, EDGE, placeCard, placePointer, shownBox, STOPS, type Stop, stopAfter } from './guide'
+  import {
+    allBut,
+    type Box,
+    EDGE,
+    placeCard,
+    placePointer,
+    shownBox,
+    STOPS,
+    type Stop,
+    stopAfter,
+    type Walk,
+    walked,
+    type Window,
+  } from './guide'
+  import { hiddenKinds } from '../../gates/src/api'
 
   const PAD = 4
   const RADIUS = 10
@@ -15,7 +29,7 @@
   const FOCUSES = 'button, [tabindex="0"], [contenteditable="true"]'
   const UNRINGED = { preventScroll: true, focusVisible: false }
   const EDITS = new Set(['a', 'c', 'v', 'x', 'y', 'z'])
-  let at = $state(0)
+  let walk = $state.raw<Walk>({ at: 0, to: null, since: 0 })
   let room = $state.raw({ width: innerWidth, height: innerHeight })
   let target = $state.raw<Box | null>(null)
   let marked = $state.raw<Box | null>(null)
@@ -23,6 +37,7 @@
   let width = $state(0)
   let height = $state(0)
   let card = $state<HTMLElement>()
+  const at = $derived(walk.at)
   const stop = $derived(STOPS[at] ?? STOPS[0])
   const last = $derived(at === STOPS.length - 1)
   const pointing = $derived(stop.does === 'press' && target !== null)
@@ -43,27 +58,35 @@
   }
   const parts = (at?: string) => (at ? [...document.querySelectorAll<HTMLElement>(at)] : [])
   const same = (one: Box | null, other: Box | null) => JSON.stringify(one) === JSON.stringify(other)
-  const shows = (one: Stop) => !one.at || shownBox(parts(one.at), room) !== null
-  async function go(to: number) {
-    if (to >= STOPS.length) {
+  const drawn = (one: Stop) => !one.at || shownBox(parts(one.at), room) !== null
+  const now = (): Window => ({
+    notes: hiddenKinds.offers('note'),
+    writing: workspace.active?.kind === 'note',
+    bars: workspace.panes.fills === null,
+    left: workspace.openOn('left') !== null,
+    right: workspace.rightShows !== null,
+  })
+  async function arrived() {
+    if (walk.at >= STOPS.length) {
       end()
       return
     }
-    at = to
     await tick()
     if (stop.does === 'read') reachable().at(-1)?.focus()
     else reachable()[0]?.focus(UNRINGED)
   }
   function next() {
     if (stop.does === 'write' && workspace.active) void workspace.save(workspace.active)
-    void go(stopAfter(at, shows))
+    walk = { ...walk, to: stopAfter(walk.at, now()) }
   }
   const end = () => (gate.guiding = false)
-  function look() {
+  function look(time: number) {
     const seen = { width: innerWidth, height: innerHeight }
     if (seen.width !== room.width || seen.height !== room.height) room = seen
-    const following = STOPS[at + 1]
-    if (stop.does === 'press' && following && shows(following)) void go(at + 1)
+    const { at } = walk
+    walk = walked(walk, now(), drawn, time)
+    if (walk.at !== at) void arrived()
+    if (walk.to !== null) return
     const box = shownBox(parts(stop.at), room)
     if (!same(box, target)) target = box
     const mark = shownBox(parts(stop.marks), room)
@@ -97,9 +120,9 @@
     const before = workspace.active
     workspace.newTab()
     if (before?.path) workspace.close(before.id)
-    void go(0)
-    let frame = requestAnimationFrame(function again() {
-      look()
+    void arrived()
+    let frame = requestAnimationFrame(function again(time) {
+      look(time)
       frame = requestAnimationFrame(again)
     })
     return () => cancelAnimationFrame(frame)
