@@ -9,11 +9,9 @@ async function moved(root: string, from: string, to: string): Promise<void> {
   const { movedIn } = await (await import('../../../automation/src/api')).automationMoving()
   await movedIn(root, from, to, true)
 }
-function rootOf(change: FileChange, thread: Pick<Thread, 'space'>): string | null {
-  const named = change.space
-  const space =
-    (named ? spaceNamed(workspace.spaces, named) : undefined) ?? workspace.spaces.find((one) => one.id === thread.space)
-  return space?.root ?? null
+export function rootOf({ space }: { space?: string }, thread: Pick<Thread, 'space'>): string | null {
+  const named = space ? spaceNamed(workspace.spaces, space) : undefined
+  return (named ?? workspace.spaces.find((one) => one.id === thread.space))?.root ?? null
 }
 const unmade = new WeakSet()
 function deletion(path: string): Extract<FileAction, { kind: 'delete' }> | null {
