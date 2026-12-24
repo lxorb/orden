@@ -264,6 +264,7 @@ describe('mistakes', () => {
   test('a method a value does not have is an error when run', () => {
     expect(() => run('(5).lower()')).toThrow('number has no lower()')
     expect(() => run('number("abc")')).toThrow(BasesError)
+    expect(() => run('duration("-")')).toThrow('"-" is not a duration')
   })
 })
 describe('what Object.prototype holds is no property', () => {
