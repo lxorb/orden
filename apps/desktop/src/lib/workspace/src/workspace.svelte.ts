@@ -3752,6 +3752,7 @@ class Workspace {
       const tab = open && open.kind !== 'web' ? this.secondView(open.note, {}) : await this.tabOpenedOn(path)
       if (tab) this.moveTab(tab.id, made.id)
     }
+    if (!this.panes.at(made.id)) return
     this.panes.left(made.id, this.tabs)
     if (!this.panes.at(made.id)) this.panes.focus(paneId)
   }

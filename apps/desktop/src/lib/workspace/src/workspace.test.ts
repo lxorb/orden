@@ -947,6 +947,21 @@ describe('a note in two panes', () => {
     expect(workspace.active?.note).toBe(shown?.note)
     expect(workspace.active?.id).not.toBe(shown?.id)
   })
+  test('leaves the reader where they went when the pane made for notes dropped beside is closed before the last one opened', async () => {
+    await workspace.open('/space/a.md')
+    workspace.split('row')
+    const [left, right] = workspace.panes.all
+    if (!left || !right) throw new Error('the split did not happen')
+    const landing = { kind: 'pane', paneId: right.id, zone: 'right' } as const
+    const opening = workspace.dropNotes(['/space/a.md', '/space/b.md'], landing)
+    const made = workspace.panes.all.find((one) => one.id !== left.id && one.id !== right.id)
+    if (!made) throw new Error('no pane was made for them')
+    await workspace.closePane(made.id)
+    workspace.focusPane(left.id)
+    await opening
+    expect(workspace.panes.all.map((one) => one.id)).toEqual([left.id, right.id])
+    expect(workspace.panes.focusedId).toBe(left.id)
+  })
   test('opens the second pane where the note is being read', async () => {
     const tab = await openTab('/space/a.md')
     workspace.noteView(tab.id, 2, 40, 1)
