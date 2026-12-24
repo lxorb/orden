@@ -1,5 +1,4 @@
 const SCHEMES = ['orden:', 'web+orden:'] as const
-const CALLBACK_KEYS = ['x-success', 'x-error', 'x-cancel'] as const
 interface Callbacks {
   success: string | null
   error: string | null
@@ -23,22 +22,16 @@ export function readUri(uri: string): Followable | null {
   if (!scheme) return null
   const rest = trimmed.slice(scheme.length).replace(/^\/+/, '')
   const cut = rest.indexOf('?')
-  const said = (cut < 0 ? rest : rest.slice(0, cut)).replace(/\/+$/, '')
   const query = cut < 0 ? '' : rest.slice(cut + 1)
-  const action = said.replace(/^x-callback-url\//i, '').toLowerCase()
+  const action = (cut < 0 ? rest : rest.slice(0, cut))
+    .replace(/\/+$/, '')
+    .replace(/^x-callback-url\//i, '')
+    .toLowerCase()
   if (!/^[a-z][a-z.-]*$/.test(action)) return null
-  const given: Record<string, string> = {}
-  for (const [name, value] of new URLSearchParams(query)) {
-    const key = name.toLowerCase()
-    if (!Object.hasOwn(given, key)) given[key] = value
-  }
-  const callbacks: Callbacks = {
-    success: given['x-success'] ?? null,
-    error: given['x-error'] ?? null,
-    cancel: given['x-cancel'] ?? null,
-  }
-  const args = Object.fromEntries(Object.entries(given).filter(([key]) => !CALLBACK_KEYS.some((one) => one === key)))
-  return { action, args, callbacks }
+  const said = [...new URLSearchParams(query)].map(([name, value]) => [name.toLowerCase(), value] as const)
+  const given: Record<string, string> = Object.fromEntries(said.reverse())
+  const { 'x-success': success = null, 'x-error': error = null, 'x-cancel': cancel = null, ...args } = given
+  return { action, args, callbacks: { success, error, cancel } }
 }
 export function callbackKind(url: string | null): 'external' | 'orden' | null {
   if (!url) return null
