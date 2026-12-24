@@ -8,11 +8,10 @@ use std::fs;
 use std::path::{Path, PathBuf, MAIN_SEPARATOR};
 
 use crate::highlights::{read_sidecar, sidecar_of, write_sidecar};
-use crate::history::{self, versions_of};
 use crate::notes::{self, held, Was};
 use crate::space_watch::folder_there;
 use crate::tree::{tree_at, TreeOptions, MAX_ENTRIES};
-use crate::{spaces, themes, trash};
+use crate::{history, spaces, themes, trash};
 
 const TABLE: &str = include_str!("../../../../../src/lib/web-backend/test/file-commands.json");
 const FIELDS: [&str; 8] =
@@ -149,10 +148,8 @@ fn asked(
             told(trash::binned(base, &path, args.kind, args.alone, args.arrived, was, held)?)
         }
         "trash_words" => told(trash::words_kept(base, &path, &args.content)?),
-        "snapshot_note" => {
-            told(history::keep_in(&versions_of(&history, &note)?, &note, &args.content)?)
-        }
-        "list_snapshots" => told(history::listed(&versions_of(&history, &note)?)?),
+        "snapshot_note" => told(history::keep_in(&history, &note, &args.content)?),
+        "list_snapshots" => told(history::listed(&history, &note)?),
         "read_snapshot" => told(history::version_in(&history, &args.path)?),
         "rehome_snapshots" => told(history::rehome_in(&history, &was_at, &now_at)?),
         "list_themes" => told(themes::listed(&looks)?),
