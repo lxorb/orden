@@ -1,47 +1,24 @@
 import type { Entry } from './entry'
-import { isRecord, isString, stringList } from '../../platform/src/api'
-import { isPriority } from '../../tasks-model/src/api'
 
-export const CHANNEL = 'orden-quick-add'
+const CHANNEL = 'orden-quick-add'
 export const ANSWERING = 'orden-quick-add-answering'
 export type Said =
   | { kind: 'hello' }
   | { kind: 'world'; lang: string; smart: boolean }
   | { kind: 'task'; id: string; entry: Entry; open: boolean }
   | { kind: 'added'; id: string; ok: boolean }
-const optional = (value: unknown, check: (one: unknown) => boolean) => value === undefined || check(value)
-function isEntry(value: unknown): value is Entry {
-  if (!isRecord(value) || !isString(value.title)) return false
-  const days = ['start', 'startTime', 'deadline', 'deadlineTime', 'repeat']
-  return (
-    stringList(value.labels) !== null &&
-    days.every((key) => optional(value[key], (one) => one === null || isString(one))) &&
-    optional(value.priority, isPriority) &&
-    optional(value.description, isString)
-  )
-}
-export function heard(value: unknown): Said | null {
-  if (!isRecord(value)) return null
-  if (value.kind === 'hello') return { kind: 'hello' }
-  if (value.kind === 'world' && isString(value.lang) && typeof value.smart === 'boolean') {
-    return { kind: 'world', lang: value.lang, smart: value.smart }
-  }
-  if (value.kind === 'task' && isString(value.id) && isEntry(value.entry) && typeof value.open === 'boolean') {
-    return { kind: 'task', id: value.id, entry: value.entry, open: value.open }
-  }
-  if (value.kind === 'added' && isString(value.id) && typeof value.ok === 'boolean') {
-    return { kind: 'added', id: value.id, ok: value.ok }
-  }
-  return null
+export function talking(heard: (said: Said) => void): { say(said: Said): void; close(): void } {
+  const channel = new BroadcastChannel(CHANNEL)
+  channel.onmessage = (event: MessageEvent<Said>) => heard(event.data)
+  return { say: (said) => channel.postMessage(said), close: () => channel.close() }
 }
 export function asking(say: (said: Said) => void, within: number) {
   const waiting = new Map<string, (ok: boolean) => void>()
   const unsettled = new Map<string, string>()
   return {
-    heard(said: Said) {
-      if (said.kind !== 'added') return
-      waiting.get(said.id)?.(said.ok)
-      waiting.delete(said.id)
+    answered(id: string, ok: boolean) {
+      waiting.get(id)?.(ok)
+      waiting.delete(id)
     },
     ask(entry: Entry, open: boolean): Promise<boolean> {
       const same = JSON.stringify([entry, open])

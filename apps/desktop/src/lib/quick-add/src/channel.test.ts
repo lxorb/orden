@@ -1,40 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { addingOnce, asking, heard, type Said } from './channel'
+import { addingOnce, asking, type Said } from './channel'
 
-describe('what the global window and the app say', () => {
-  const task = { title: 'Call mum', labels: ['family'], start: '2026-11-20' }
-  test('is heard when it is one of ours', () => {
-    expect(heard({ kind: 'hello' })).toEqual({ kind: 'hello' })
-    expect(heard({ kind: 'task', id: 'a3', entry: task, open: false })).toEqual({
-      kind: 'task',
-      id: 'a3',
-      entry: task,
-      open: false,
-    })
-    expect(heard({ kind: 'added', id: 'a3', ok: false })).toEqual({
-      kind: 'added',
-      id: 'a3',
-      ok: false,
-    })
-    expect(heard({ kind: 'world', lang: 'de', smart: true })?.kind).toBe('world')
-  })
-  test('and nothing else is', () => {
-    expect(heard(null)).toBeNull()
-    expect(heard('task')).toBeNull()
-    expect(heard({ kind: 'task', id: '1', entry: { title: 1, labels: [] }, open: false })).toBeNull()
-    expect(heard({ kind: 'task', entry: task, open: false })).toBeNull()
-    expect(heard({ kind: 'added', id: 1, ok: true })).toBeNull()
-    expect(
-      heard({
-        kind: 'task',
-        id: '1',
-        entry: { ...task, priority: 9 },
-        open: true,
-      }),
-    ).toBeNull()
-    expect(heard({ kind: 'world', lang: 5, smart: true })).toBeNull()
-  })
-})
 describe('a task the app was slow to answer for', () => {
   const task = { title: 'Call mum', labels: [] }
   afterEach(() => {
@@ -52,8 +18,8 @@ describe('a task the app was slow to answer for', () => {
     const [one, two, three] = sent.map((said) => (said.kind === 'task' ? said.id : ''))
     expect(two).toBe(one)
     expect(three).not.toBe(one)
-    asked.heard({ kind: 'added', id: one ?? '', ok: true })
-    asked.heard({ kind: 'added', id: three ?? '', ok: true })
+    asked.answered(one ?? '', true)
+    asked.answered(three ?? '', true)
     expect(await again).toBe(true)
     expect(await other).toBe(true)
     void asked.ask(task, false)

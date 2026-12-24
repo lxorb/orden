@@ -1,26 +1,18 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { invoke, region, whenBack } from '../../platform/src/api'
-  import { asking, CHANNEL, heard, type Said } from './channel'
+  import { asking, talking } from './channel'
   import type { Entry } from './entry'
   import QuickAdd from './QuickAdd.svelte'
 
   let langs = $state<string[]>([region()])
   let smart = $state(true)
   let shown = $state(0)
-  const channel = new BroadcastChannel(CHANNEL)
-  const say = (said: Said) => channel.postMessage(said)
+  const { say, close } = talking((said) => {
+    if (said.kind === 'added') asked.answered(said.id, said.ok)
+    if (said.kind === 'world') [langs, smart] = [[said.lang], said.smart]
+  })
   const asked = asking(say, 10_000)
-  channel.onmessage = (event: MessageEvent) => {
-    const said = heard(event.data)
-    if (said?.kind === 'added') {
-      asked.heard(said)
-      return
-    }
-    if (said?.kind !== 'world') return
-    langs = [said.lang]
-    smart = said.smart
-  }
   const hide = (raise = false) => void invoke('quick_add_hide', { raise }).catch(() => undefined)
   let sending = 0
   let failed = false
@@ -50,7 +42,7 @@
     return () => {
       stopBack()
       window.removeEventListener('blur', left)
-      channel.close()
+      close()
     }
   })
 </script>
