@@ -134,6 +134,24 @@ describe('words no file has yet', () => {
     await startAgain()
     expect([...(await wordsBack()), ...(await takenAsDrafts())]).toEqual([last])
   })
+  test('of a start that could not read their store are not taken for older ones', async () => {
+    void writeSession(KEY, session([draft('a', '1')]))
+    const old = localStorage.getItem(KEY)!
+    for (const doc of ['12', '123']) {
+      void writeSession(KEY, session([draft('a', doc)]))
+      await onlyNames()
+    }
+    localStorage.setItem(KEY, old)
+    await startAgain()
+    const broken = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+      throw new DOMException('not now', 'UnknownError')
+    })
+    await wordsBack()
+    expect(await writeSession(KEY, session([draft('a', 'typed since')]))).toBe(true)
+    await startAgain()
+    broken.mockRestore()
+    expect((await wordsBack()).map((one) => one.doc)).toEqual(['typed since'])
+  })
   test('outlast any run of typing, starts and kills', async () => {
     vi.stubGlobal('localStorage', memoryStorage(undefined, 150_000))
     const long = 'x'.repeat(100_001)
