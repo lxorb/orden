@@ -2,7 +2,6 @@ import type { PickedFile, Entry } from '@orden/contracts'
 import { isHousekeeping } from '@orden/markdown/housekeeping'
 import { foldName, isPdfTarget } from '@orden/markdown/links'
 import { isReserved } from '@orden/markdown/note-name'
-import { freePath } from '@orden/markdown/paths'
 import { copiesInto, namedNote } from '../../tree/src/api'
 import { links } from '../../link-index/src/api'
 import {
@@ -36,7 +35,7 @@ export interface Copies extends HoldsOpen {
   showEntry(entry: Entry): void
   heardGone(path: string): void
   freshEntry(path: string, isFolder: boolean): Entry
-  freeNameOnDisk(dir: string, wanted: string): Promise<string>
+  freeNameOnDisk(dir: string, wanted: string, spoken?: (name: string) => boolean): Promise<string>
   fileCame(path: string, kind: 'file' | 'folder', back: null): Promise<void>
   pageNoteForPdf(path: string): Promise<string | null>
   savingSettled(): Promise<void>
@@ -150,25 +149,17 @@ export async function bringIn(
   const folders = new Map<string, Copied>()
   const wrote: PickedFile[] = []
   const taken = new Set<string>()
-  const freeIn = async (dir: string, wanted: string) => {
-    let name = await ws.freeNameOnDisk(dir, wanted)
-    while (taken.has(foldName(joinPath(dir, name)))) {
-      name = await ws.freeNameOnDisk(
-        dir,
-        freePath(name, (one) => taken.has(foldName(joinPath(dir, one)))),
-      )
-    }
-    return name
-  }
+  const freeIn = async (dir: string, wanted: string) =>
+    joinPath(dir, await ws.freeNameOnDisk(dir, wanted, (name) => taken.has(foldName(joinPath(dir, name)))))
   let failed: unknown = null
   try {
     for (const file of files) {
       const [top, ...rest] = partsOf(file)
       if (top === undefined) continue
       const known = rest.length ? folders.get(top) : undefined
-      const head = known?.path ?? joinPath(into, await freeIn(into, top))
+      const head = known?.path ?? (await freeIn(into, top))
       let path = rest.length ? joinPath(head, rest.join('/')) : head
-      if (taken.has(foldName(path))) path = joinPath(folderOf(path), await freeIn(folderOf(path), nameOf(path)))
+      if (taken.has(foldName(path))) path = await freeIn(folderOf(path), nameOf(path))
       const landed = await writeFresh(path, new Uint8Array(await file.arrayBuffer()), known ? path : head)
       taken.add(foldName(landed))
       wrote.push(file)

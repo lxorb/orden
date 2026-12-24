@@ -26,7 +26,7 @@ export interface Composes extends HoldsOpen {
   fileGone(path: string, kind: 'file', back?: string): Promise<void>
   retarget(from: string, to: string, how?: Retargeting): Promise<number>
   open(path: string): Promise<void>
-  freeNameOnDisk(dir: string, wanted: string): Promise<string>
+  freeNameOnDisk(dir: string, wanted: string, spoken: (name: string) => boolean): Promise<string>
   loadTree(): Promise<void>
   rootHolding(path: string | null): string | null
   readonly protection: {
@@ -109,10 +109,7 @@ async function carve(
   const wanted = cut()
   if (!wanted) return
   const folder = folderOf(path)
-  let file = await ws.freeNameOnDisk(folder, `${wanted.name}.md`)
-  for (let other = 2; links.takesOver(joinPath(folder, file)) && other < 100; other++) {
-    file = await ws.freeNameOnDisk(folder, `${wanted.name} ${other}.md`)
-  }
+  const file = await ws.freeNameOnDisk(folder, `${wanted.name}.md`, (name) => links.takesOver(joinPath(folder, name)))
   const stem = file.replace(/\.md$/, '')
   const named = cut(stem) ?? wanted
   const carved = { ...named, taken: bodyFor(stem, named.taken) }
