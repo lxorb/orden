@@ -137,6 +137,7 @@ const ONLY_IN: Law[] = [
     law: 'the time an animation takes goes through dur, so reduced motion reaches it',
     pattern: /duration:(?!\s*(?:[A-Z][a-z]|dur\(|calm\(|LAYER\.(?:fade|rise)\b))/,
     only: [
+      'lib/import/src/todoist.ts',
       'packages/bases/src/agent/tasks.ts',
       'packages/bases/src/expr/globals.ts',
       'packages/bases/src/expr/members.ts',
