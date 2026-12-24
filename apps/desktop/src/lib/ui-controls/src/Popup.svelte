@@ -77,7 +77,7 @@
   }
   .heading {
     flex: none;
-    padding: 14px 20px 0;
+    padding: var(--touch-pad) calc(var(--space-4) + var(--space-1)) 0;
     font-family: var(--font-ui);
     font-weight: var(--weight-strong);
   }
