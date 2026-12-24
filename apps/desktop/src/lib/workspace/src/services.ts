@@ -14,6 +14,7 @@ interface PaperFollowing {
 }
 interface PaperSheets {
   readonly paperRewritten: (path: string) => void
+  readonly papersCaughtUp: (root: string) => void
   readonly sheetArrived: (path: string) => void
 }
 interface PdfPages {
@@ -101,7 +102,12 @@ let served: WorkspaceServices = {
   mayCarryBetween: () => true,
   papers: () => Promise.resolve({ paperMoved: () => undefined, paperGone: () => undefined }),
   readPapers: none,
-  sheets: () => Promise.resolve({ paperRewritten: () => undefined, sheetArrived: () => undefined }),
+  sheets: () =>
+    Promise.resolve({
+      paperRewritten: () => undefined,
+      papersCaughtUp: () => undefined,
+      sheetArrived: () => undefined,
+    }),
   pdfPages: missing,
   sites: {
     heldElsewhere: () => Promise.resolve(false),
