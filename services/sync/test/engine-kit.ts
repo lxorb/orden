@@ -28,7 +28,7 @@ export interface Device {
     move(from: string, to: string): Promise<void>
   }
   engine: {
-    core: Core & { world: unknown }
+    core: Core & { world: { account: { ask(route: string, ...asked: unknown[]): Promise<unknown> } } }
     pass(space: string): Promise<{ finished: boolean; full: boolean; pulled: number } | null>
     quit(): Promise<void>
     created(path: string, dir: boolean, text?: string): Promise<string | null>
