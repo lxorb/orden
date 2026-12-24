@@ -15,5 +15,13 @@ interface Harness {
 interface Worker {
   default: { fetch(request: Request, env: Env): Promise<Response> }
 }
-export const { default: worker } = (await import(/* @vite-ignore */ `${SERVICE}src/index.ts`)) as Worker
-export const { call, signIn, testEnv } = (await import(/* @vite-ignore */ `${SERVICE}test/harness.ts`)) as Harness
+const service = (path: string): Promise<unknown> => import(/* @vite-ignore */ `${SERVICE}${path}`)
+export const { default: worker } = (await service('src/index.ts')) as Worker
+const harness = (await service('test/harness.ts')) as Harness
+const { live } = (await service('test/sync2.ts')) as { live: (env: Env) => unknown }
+export const { call, signIn } = harness
+export function testEnv(): Env {
+  const env = harness.testEnv()
+  live(env)
+  return env
+}

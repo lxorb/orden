@@ -447,11 +447,12 @@ describe('a root that is not the one its notes were last seen in', () => {
     for (let round = 0; round < 2; round += 1) await pass()
     const [cafe, ...rest] = (await live()).filter((one) => one.path !== 'one.md')
     expect(rest).toEqual([])
+    expect(drive.files.get(full(cafe?.path ?? ''))).toBe('another note\n')
     const body = { path: cafe?.path, content: 'typed elsewhere\n', version: cafe?.version }
     expect((await call(env, `/v1/notes/${cafe?.id ?? ''}`, { token, method: 'PUT', body })).status).toBe(200)
     for (let round = 0; round < 2; round += 1) await pass()
     expect(Object.fromEntries(drive.files)).toEqual({
-      [full(theirs)]: 'typed elsewhere\n',
+      [full(cafe?.path ?? '')]: 'typed elsewhere\n',
       [full('one.md')]: words('one.md'),
     })
   })

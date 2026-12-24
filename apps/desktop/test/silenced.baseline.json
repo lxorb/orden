@@ -221,7 +221,7 @@
   "apps/desktop/src/lib/surfaces/src/PromptSheet.svelte": 1,
   "apps/desktop/src/lib/sync-client/src/runner.svelte.ts": 4,
   "apps/desktop/src/lib/sync-mirror/src/alone.test.ts": 1,
-  "apps/desktop/src/lib/sync-mirror/test/service.ts": 2,
+  "apps/desktop/src/lib/sync-mirror/test/service.ts": 1,
   "apps/desktop/src/lib/tab-fill/src/FillBar.svelte": 1,
   "apps/desktop/src/lib/tab-strip/src/TabNameField.svelte": 1,
   "apps/desktop/src/lib/tab-strip/src/Tabs.svelte": 2,
