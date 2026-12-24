@@ -326,6 +326,7 @@ describe('the trash', () => {
   })
   test('reads of its list what can be read, and still takes a note', async () => {
     const good = { id: '1', kind: 'note', name: 'a.md', from: '/Notes/a.md', trashedAt: 1 }
+    await put('/.trash/1/a.md', 'words')
     for (const [kept, left] of [
       ['not json', []],
       ['{"id":"1"}', []],
@@ -337,6 +338,16 @@ describe('the trash', () => {
     await write('/Notes/Idea.md')
     await trash('/Notes/Idea.md')
     expect(await binned()).toEqual(['/Notes/Idea.md', '/Notes/a.md'])
+  })
+  test('gives its room back when the browser takes no more', async () => {
+    await write('/Notes/Idea.md', 'first')
+    const { id } = await trash('/Notes/Idea.md')
+    const full = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw new DOMException('', 'QuotaExceededError')
+    })
+    await webInvoke('purge_trash', { ids: [id] })
+    full.mockRestore()
+    expect([await binned(), await held()]).toEqual([[], {}])
   })
 })
 describe('the tree', () => {
