@@ -400,7 +400,25 @@ describe('a merge taken back', () => {
   test('writes both notes, the one that left under the id it left with, and points the links back at it', async () => {
     await undoLastFileAction(store(MERGE))
     expect([disk.get('/s/b.md'), disk.get('/s/a.md')]).toEqual(['# b', '# a'])
-    expect(told).toEqual(['saved /s/b.md', 'held /s/a.md merged-1', 'back /s/a.md', 'retargeted /s/b.md -> /s/a.md'])
+    expect(told).toEqual(['held /s/a.md merged-1', 'back /s/a.md', 'saved /s/b.md', 'retargeted /s/b.md -> /s/a.md'])
+  })
+  test('writes nothing while the note it went into has been written in since, and is then still there to undo', async () => {
+    disk.set('/s/b.md', '# b, since')
+    const ws = store(MERGE)
+    await undoLastFileAction(ws)
+    expect([disk.get('/s/a.md'), disk.get('/s/b.md')]).toEqual([undefined, '# b, since'])
+    expect(ws.undone.stack).toEqual([MERGE])
+  })
+  test('puts the note back once, however often the other one will not be written', async () => {
+    refused.add('write_note /s/b.md')
+    const ws = store(MERGE)
+    await undoLastFileAction(ws)
+    expect([disk.get('/s/a.md'), disk.get('/s/b.md')]).toEqual(['# a', MERGE.intoAfter])
+    await undoLastFileAction(ws)
+    refused.clear()
+    await undoLastFileAction(ws)
+    expect([disk.get('/s/a.md'), disk.get('/s/b.md'), disk.has('/s/a 2.md')]).toEqual(['# a', '# b', false])
+    expect(ws.undone.stack).toEqual([])
   })
   test('writes the note that left beside one that has arrived at its name', async () => {
     disk.set('/s/a.md', '# a, arrived since')
