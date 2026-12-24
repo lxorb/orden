@@ -11,6 +11,7 @@ use tauri::{AppHandle, Emitter as _, Manager as _};
 use super::bin::{self, Ticket};
 use super::listing::{asked, listed, touches, Entry};
 use super::reach::{Explored, Use};
+use super::watch::unwatched_below;
 use orden_base::paths::{first_spot, lies, path_key, same_path, taken, Place};
 use orden_base::Held as _;
 
@@ -171,11 +172,15 @@ pub async fn explorer_transfer(
         let plan = planned_by(&froms, &folder, &item_how, clash, &touches(&app), &mut out);
         let mut replaced = Vec::new();
         carried_each(&app, &running, plan, &mut out, |from, to, meter| {
-            if clash == Clash::Replace && fs::symlink_metadata(to).is_ok() {
-                replaced.push(bin::trash(to).map_err(|stays| stays.why)?);
-            }
             let item = item_how(from);
-            carried(from, to, item, &running, meter)?;
+            let _unwatched = (item == How::Move).then(|| unwatched_below(&app, from));
+            let mut carry = || carried(from, to, item, &running, meter);
+            if clash == Clash::Replace && fs::symlink_metadata(to).is_ok() {
+                let _put_away = unwatched_below(&app, to);
+                bin::replaced(to, &mut replaced, carry)?;
+            } else {
+                carry()?;
+            }
             Ok(item != how)
         });
         out.replaced = replaced;
@@ -387,9 +392,6 @@ impl Meter<'_> {
     }
 }
 fn carried(from: &Path, to: &Path, how: How, running: &Job, meter: &mut Meter) -> Result<(), Stop> {
-    if fs::symlink_metadata(to).is_ok() {
-        return Err(Stop::Failed(format!("{} is there already", to.display())));
-    }
     if to.parent().is_some_and(|folder| into_itself(from, folder)) {
         return Err(Stop::Failed(INTO_ITSELF.to_owned()));
     }
@@ -432,6 +434,7 @@ pub async fn explorer_put(
         }
         let running = Job::begin(&job);
         carried_each(&app, &running, judged, &mut out, |from, to, meter| {
+            let _unwatched = (how == How::Move).then(|| unwatched_below(&app, from));
             carried(from, to, how, &running, meter).map(|()| false)
         });
         Ok(out)

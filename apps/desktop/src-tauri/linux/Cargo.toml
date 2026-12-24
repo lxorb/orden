@@ -42,6 +42,7 @@ xattr = "1"
 windows = "0.58"
 tempfile = "3"
 dirs = "6"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 getrandom = "0.3"
 tauri-plugin-dialog = { version = "=3.0.0-alpha.4", default-features = false, features = ["xdg-portal"] }
 base64 = "0.22"
@@ -115,8 +116,7 @@ tauri-plugin-deep-link = "=3.0.0-alpha.3"
 tauri-plugin-updater = "=3.0.0-alpha.3"
 tauri-plugin-notification = "=3.0.0-alpha.3"
 raw-window-handle = "0.6"
-trash = { version = "5.3", default-features = false, features = ["chrono", "coinit_apartmentthreaded", "freedesktop"] }
-notify = "8.2.2"
+notify = "9.0.1"
 file-id = "0.2"
 winapi-util = "0.1"
 sha2 = "0.10"
