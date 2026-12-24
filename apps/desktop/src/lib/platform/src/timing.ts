@@ -268,6 +268,18 @@ export function oneAtATime<Result>(run: () => Promise<Result>): () => Promise<Re
   }
   return ask
 }
+export function onePerKey() {
+  const last = new Map<string, Promise<void>>()
+  return <T>(key: string, run: () => Promise<T>): Promise<T> => {
+    const mine = (last.get(key) ?? Promise.resolve()).then(run)
+    const over = () => {
+      if (last.get(key) === ended) last.delete(key)
+    }
+    const ended = mine.then(over, over)
+    last.set(key, ended)
+    return mine
+  }
+}
 export class InOrder {
   private asked = 0
   private heard = 0
