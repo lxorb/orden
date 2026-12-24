@@ -94,10 +94,6 @@ describe('the note in front of the sitting', () => {
     expect(frontOf(lone(draft({ kind: 'canvas' })))).toBeNull()
     expect(frontOf(lone(draft({ reading: true })))).toBeNull()
   })
-  test('is read off a strip written before there were panes', () => {
-    const old: Session = { spaces: [], activeSpace: null, panel: null, tabs: [draft()], active: 0 }
-    expect(frontOf(old)?.path).toBe(PATH)
-  })
 })
 describe('the first frame', () => {
   const words = (text: string | null) => () => Promise.resolve(text)

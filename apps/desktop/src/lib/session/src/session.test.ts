@@ -13,10 +13,13 @@ import {
   readLayout,
   readPosition,
   readSession,
+  type Session,
   withoutText,
 } from './session'
 
 const spaceless = { spaces: [], activeSpace: null }
+const tabsIn = (session: Session | null) =>
+  (session?.layout ? panesOf(session.layout.frame) : []).flatMap((one) => one.tabs)
 describe('reading a session that was written down', () => {
   test('brings back the spaces, the strip and where each note was', () => {
     const session = readSession({
@@ -31,8 +34,8 @@ describe('reading a session that was written down', () => {
       positions: { '/Notes/a.md': { cursor: 4, scroll: 20, anchor: 2, at: 7 } },
     })
     expect(session?.spaces).toHaveLength(1)
-    expect(session?.tabs?.map((tab) => tab.name)).toEqual(['a.md', 'Untitled'])
-    expect(session?.active).toBe(1)
+    expect(tabsIn(session).map((tab) => tab.name)).toEqual(['a.md', 'Untitled'])
+    expect(session?.layout?.frame).toMatchObject({ kind: 'pane', pane: { active: 1 } })
     expect(session?.positions?.['/Notes/a.md']).toEqual({ cursor: 4, scroll: 20, anchor: 2, at: 7 })
   })
   test('answers nothing for an entry that is not one', () => {
@@ -51,20 +54,20 @@ describe('reading a session that was written down', () => {
     })
     expect(session).toMatchObject({ activeSpace: null, panel: null, positions: {} })
     expect(session?.spaces.map((space) => space.id)).toEqual(['s'])
-    expect(session?.tabs?.map((tab) => tab.name)).toEqual(['a.md'])
+    expect(tabsIn(session).map((tab) => tab.name)).toEqual(['a.md'])
   })
   test('still reads the open paths an older version wrote', () => {
     const session = readSession({
       ...spaceless,
       panel: null,
-      openPaths: ['/Notes/a.md', '/Notes/b.md'],
-      activePath: '/Notes/b.md',
+      openPaths: ['/Notes/a.md', '/Notes/b.pdf'],
+      activePath: '/Notes/b.pdf',
     })
-    expect(session).toMatchObject({
-      openPaths: ['/Notes/a.md', '/Notes/b.md'],
-      activePath: '/Notes/b.md',
-    })
-    expect(session?.tabs).toBeUndefined()
+    expect(tabsIn(session)).toMatchObject([
+      { path: '/Notes/a.md', kind: 'note' },
+      { path: '/Notes/b.pdf', kind: 'pdf' },
+    ])
+    expect(session?.layout?.frame).toMatchObject({ kind: 'pane', pane: { active: 1 } })
   })
   test('brings back both sides: what is on the right, what it showed last, what it knew', () => {
     const session = readSession({
@@ -259,7 +262,7 @@ describe('reading an arrangement of panes', () => {
     }
     expect(readDraft(app)).toBeNull()
     expect(panesRead(value).flatMap((one) => one.tabs.map((tab) => tab.path))).toEqual(['/Notes/a.md'])
-    expect(readSession({ ...spaceless, tabs: [app] })?.tabs).toEqual([])
+    expect(tabsIn(readSession({ ...spaceless, tabs: [app] }))).toEqual([])
     expect(holdsRetiredTab({ layout: value })).toBe(false)
   })
   test('takes the sidebar from the arrangement rather than from beside it', () => {
