@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { askPart, chatReplies, chatsUnread, helperRun, lookAtLaunch, type Panel, sidebarParts } from '../src/api'
-import { type Answer, type AnswerEvent, isLive, nextAnswer } from '../src/store/answer'
+import { type Answer, type AnswerEvent, cutBy, isLive, nextAnswer } from '../src/store/answer'
 
 const LOCAL = {
   id: 'compatible-1',
@@ -251,17 +251,22 @@ describe('a chat that runs', () => {
 })
 test('every step from every state of an answer holds to its rules', () => {
   const sent = { text: 'Why do herons stand?', attachments: [] }
+  const kept = Promise.resolve()
   const events: AnswerEvent[] = [
     { type: 'begin', stopper: new AbortController(), sent, follows: true },
     { type: 'claimed' },
     { type: 'asked' },
     { type: 'lost' },
+    { type: 'stop' },
     { type: 'end', until: null },
     { type: 'end', until: 7 },
+    { type: 'keeping', kept },
+    { type: 'kept', kept },
     { type: 'wait' },
     { type: 'unwait' },
     { type: 'forget' },
   ]
+  const untilOf = (one: Answer | undefined) => (one && 'until' in one ? one.until : undefined)
   const keyOf = (one: Answer | undefined) =>
     JSON.stringify(one, (name, value: unknown) => (name === 'stopper' ? undefined : value))
   const seen = new Map<string, Answer | undefined>([[keyOf(undefined), undefined]])
@@ -269,27 +274,33 @@ test('every step from every state of an answer holds to its rules', () => {
     for (const event of events) {
       const now = nextAnswer(was, event)
       const said = `${keyOf(was)} ${event.type}`
+      const cuts = event.type === 'stop' || event.type === 'lost'
       if (isLive(was)) {
         expect(isLive(now), said).toBe(event.type !== 'end')
         if (isLive(now)) {
+          const { stopped, lost } = cutBy(was)
           expect(now.stopper, said).toBe(was.stopper)
-          expect(now.lost, said).toBe(was.lost || event.type === 'lost')
+          expect(cutBy(now), said).toMatchObject({
+            stopped: stopped || event.type === 'stop',
+            lost: lost || event.type === 'lost',
+          })
           expect(now.sent, said).toBe(event.type === 'asked' ? null : was.sent)
-          expect(now.at, said).toBe(event.type === 'claimed' ? 'answering' : was.at)
-        } else expect(now?.until, said).toBe(event.type === 'end' && event.until !== null ? event.until : undefined)
+          const claims = event.type === 'claimed' && was.at === 'sending'
+          expect(now.at, said).toBe(cuts ? 'stopping' : claims ? 'answering' : was.at)
+        } else expect(untilOf(now), said).toBe(event.type === 'end' && event.until !== null ? event.until : undefined)
       } else {
         expect(isLive(now), said).toBe(event.type === 'begin')
-        if (now && !isLive(now)) expect(now.until, said).toBe(was?.until)
-        if (event.type === 'forget') expect(now, said).toBeUndefined()
-        if (was && event.type === 'wait') expect(now?.at, said).toBe('waiting')
-        if (event.type !== 'wait' && event.type !== 'begin' && was?.at === 'limited' && now)
-          expect(now.at, said).toBe('limited')
+        if (!isLive(now)) expect(untilOf(now), said).toBe(event.type === 'forget' ? undefined : untilOf(was))
+        if (event.type === 'keeping') expect(now, said).toMatchObject({ kept })
+        if (untilOf(was) !== undefined && event.type === 'wait') expect(now?.at, said).toBe('waiting')
+        if (event.type !== 'wait' && event.type !== 'begin' && event.type !== 'forget' && was?.at === 'limited')
+          expect(now?.at, said).toBe('limited')
       }
       seen.set(keyOf(now), now)
     }
   }
   expect([...seen.values()].map((one) => one?.at)).toEqual(
-    expect.arrayContaining([undefined, 'claiming', 'answering', 'limited', 'waiting']),
+    expect.arrayContaining([undefined, 'sending', 'answering', 'stopping', 'ended', 'limited', 'waiting']),
   )
 })
 describe('a helper started for a chat in another window', () => {
