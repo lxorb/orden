@@ -22,6 +22,21 @@ export function noteUnusedBy(env: Env, userId: string, hashes: readonly string[]
         where user_id = ?1 and hash in (select value from json_each(?2)) ${RESTAMP}`,
   ).bind(userId, JSON.stringify(hashes), at)
 }
+export async function holdsAgain(env: Env, userId: string, hashes: readonly string[], at: number): Promise<boolean> {
+  if (!hashes.length) return true
+  const named = JSON.stringify(hashes)
+  const [, held] = await env.DB.batch([
+    env.DB.prepare(
+      `update unused_blobs set since = max(since + 1, ?3)
+        where user_id = ?1 and hash in (select value from json_each(?2))`,
+    ).bind(userId, named, at),
+    env.DB.prepare('select hash from blobs where user_id = ?1 and hash in (select value from json_each(?2))').bind(
+      userId,
+      named,
+    ),
+  ])
+  return held?.results.length === new Set(hashes).size
+}
 export function noteChatFiles(env: Env, where: string, at: number, ...bound: string[]): D1PreparedStatement {
   return env.DB.prepare(
     `insert into unused_blobs (user_id, hash, since)
@@ -45,7 +60,7 @@ export async function sweepUnused(
   asked?: { user: string; since: number },
 ): Promise<number> {
   const { results } = await env.DB.prepare(
-    `select user_id, hash from unused_blobs u
+    `select user_id, hash, since from unused_blobs u
       where (since <= ?2
              and not exists (select 1 from devices d
                               where d.user_id = u.user_id and d.revoked_at is null
@@ -55,19 +70,19 @@ export async function sweepUnused(
       order by user_id = ?3 and since >= ?4 desc, since, hash limit ?1`,
   )
     .bind(most, at - GRACE, asked?.user ?? '', asked?.since ?? 0, at - DEVICES_COUNT_FOR)
-    .all<{ user_id: string; hash: string }>()
+    .all<{ user_id: string; hash: string; since: number }>()
   const done = reading()
   let decided = 0
   for (const one of results) {
-    const settled = await letGo(env, one.user_id, one.hash, true, done)
+    const settled = await letGo(env, one.user_id, one.hash, one.since, done)
     const versioned = done.versioned.has(`${one.user_id} ${one.hash}`)
     const gone = settled && !versioned
     await env.DB.prepare(
       gone
-        ? 'delete from unused_blobs where user_id = ?1 and hash = ?2'
-        : 'update unused_blobs set since = ?3 where user_id = ?1 and hash = ?2',
+        ? 'delete from unused_blobs where user_id = ?1 and hash = ?2 and since = ?3'
+        : 'update unused_blobs set since = ?4 where user_id = ?1 and hash = ?2 and since = ?3',
     )
-      .bind(one.user_id, one.hash, ...(gone ? [] : [versioned ? at : at - GRACE]))
+      .bind(one.user_id, one.hash, one.since, ...(gone ? [] : [versioned ? at : at - GRACE]))
       .run()
     if (gone) decided += 1
   }

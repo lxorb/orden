@@ -286,9 +286,10 @@ export async function letGo(
   env: Env,
   userId: string,
   hash: string,
-  own = false,
+  noted: number | null = null,
   done: Reading = reading(),
 ): Promise<boolean> {
+  const own = noted !== null
   const owed = await usedElsewhere(env, userId, new Set([hash]), own)
   if (owed.has(userId)) return true
   const mine = await env.DB.prepare(
@@ -312,8 +313,9 @@ export async function letGo(
     env.DB.prepare(
       `delete from blobs where hash = ?1 and user_id = ?2
           and not exists (select 1 from users where id = ?2
-                           and ?1 in (json_extract(avatar, '$.s'), json_extract(avatar, '$.l')))`,
-    ).bind(hash, userId),
+                           and ?1 in (json_extract(avatar, '$.s'), json_extract(avatar, '$.l')))
+          and (?3 is null or exists (select 1 from unused_blobs where user_id = ?2 and hash = ?1 and since = ?3))`,
+    ).bind(hash, userId, noted),
   ])
   const others = await env.DB.prepare('select 1 from blobs where hash = ? limit 1').bind(hash).first()
   if (!others) await env.NOTES.delete(blobKey(hash))

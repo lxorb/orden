@@ -983,7 +983,7 @@ describe('chats', () => {
   })
   describe('scheduled', () => {
     const failing = (still: () => boolean) =>
-      env.justBefore(/select distinct hash from blobs/, () => {
+      env.justBefore(/update unused_blobs set since = max/, () => {
         if (!still()) return
         failing(still)
         throw new Error('D1 is not answering')
@@ -1486,23 +1486,49 @@ describe('chats', () => {
         await sweep()
         expect(holders(hash)).toEqual([])
       })
-      test('and a post whose file is told while the sweep asks its chat keeps it (lxorb/orden-issues#3018)', async () => {
+      test.each(['told', 'posted'])('and one %s as its chat is asked stays (lxorb/orden-issues#3018)', async (what) => {
         const chat = await newChat()
         const other = await newChat()
         const hash = await picture('writer')
         await postedAndDeleted(other, hash)
-        env.justBefore(/insert into chat_files/, () => {
-          throw new Error('the database is away')
-        })
-        await posted(chat, hash)
+        const postedUntold = async () => {
+          env.justBefore(/insert into chat_files/, () => {
+            throw new Error('the database is away')
+          })
+          await posted(chat, hash)
+        }
+        if (what === 'told') await postedUntold()
+        at(201_000)
         const { log } = logs.of(chat)
         const answer = log.fetch.bind(log)
         const asked = vi.spyOn(log, 'fetch').mockImplementationOnce(async (request) => {
-          expect(await fireAt(202_000, chat)).toBe(true)
-          return await answer(request)
+          if (what === 'told') expect(await fireAt(202_000, chat)).toBe(true)
+          const said = await answer(request)
+          if (what === 'posted') await postedUntold()
+          return said
         })
         await sweep()
         expect(asked).toHaveBeenCalled()
+        expect(holders(hash)).toEqual([ids.writer])
+        if (what === 'posted') await fireAt(204_000, chat)
+        expect(await fetched('reader', chat, hash)).toBe(200)
+      })
+      test('and a chat is asked between two posts, not while it takes one (lxorb/orden-issues#3018)', async () => {
+        const chat = await newChat()
+        const hash = await picture('writer')
+        await postedAndDeleted(chat, hash)
+        let swept: Promise<number> | undefined
+        const batch = env.DB.batch.bind(env.DB)
+        vi.spyOn(env.DB, 'batch').mockImplementationOnce(async (all) => {
+          const done = await batch(all)
+          at(201_000)
+          swept = sweep()
+          await Promise.race([swept, new Promise((soon) => setTimeout(soon, 100))])
+          return done
+        })
+        await posted(chat, hash)
+        await swept
+        expect(swept).toBeDefined()
         expect(holders(hash)).toEqual([ids.writer])
         expect(await fetched('reader', chat, hash)).toBe(200)
       })

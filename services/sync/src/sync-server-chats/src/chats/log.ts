@@ -5,7 +5,6 @@ import { clientFrameOf, isWho, messageOf, type Refusal, type ServerFrame } from 
 import { BEAT, BEAT_ANSWER } from '@orden/sync-core'
 import {
   amended,
-  among,
   closedBack,
   isObject,
   OPEN_HEADER,
@@ -22,6 +21,7 @@ import {
   turns,
   type Env,
 } from '../../../sync-server/src/api'
+import { holdsAgain } from '../../../sync-server-engine/src/api'
 import {
   admit,
   type Asker,
@@ -189,8 +189,9 @@ export class ChatLog implements DurableObject {
   private async answer(ask: Exclude<ChatAsk, 'erase' | 'open' | 'revoke'>, request: Request): Promise<Response> {
     const headers = request.headers
     if (ask === 'held-files') {
-      const held = filesHeldBy(this.sql, headers.get('x-orden-held-by') ?? '')
-      return Response.json({ hashes: [...held, ...filesOwed(this.sql)] })
+      const by = headers.get('x-orden-held-by') ?? ''
+      const hashes = await this.inTurn(() => Promise.resolve([...filesHeldBy(this.sql, by), ...filesOwed(this.sql)]))
+      return Response.json({ hashes })
     }
     await this.askSignIns()
     if (ask === 'profile') {
@@ -480,15 +481,9 @@ export class ChatLog implements DurableObject {
   private async holds(person: Sender, event: Event): Promise<boolean> {
     const post = event.kind === 'schedule' ? event.post : event
     if (post.kind !== 'post' && post.kind !== 'edit') return true
-    const hashes = [...new Set(filesOf(post))]
+    const hashes = filesOf(post)
     if (hashes.length && person.guest) return false
-    const held = await among(
-      this.env,
-      hashes,
-      'select distinct hash from blobs where user_id = ?2 and hash in (select value from json_each(?1))',
-      person.id,
-    )
-    return held.length === hashes.length
+    return await holdsAgain(this.env, person.id, hashes, Date.now())
   }
   private sayScheduled(who: Who): void {
     this.everyone({ t: 'scheduled' }, (them) => them.who === who)
