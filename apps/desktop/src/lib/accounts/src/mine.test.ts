@@ -5,7 +5,7 @@ import type { AccountDouble, Me } from '../test/fakes'
 vi.mock('./account.svelte', async () => ({
   account: (await import('../test/fakes')).accountDouble(),
 }))
-const server = vi.hoisted(() => ({ held: null as Promise<void> | null }))
+const server = vi.hoisted(() => ({ held: null as Promise<void> | null, asked: (): void => undefined }))
 vi.mock('./calls', () => ({
   saveProfile: (me: Me, changes: Record<string, unknown>) =>
     me.ask(async () => {
@@ -18,6 +18,7 @@ vi.mock('./calls', () => ({
       return nick
     }),
   sendPicture: async (_me: Me, one: string) => {
+    server.asked()
     await server.held
     return one
   },
@@ -62,8 +63,9 @@ describe('what this account says of itself', () => {
     const wear = (one: string) => wearFace(one as never, { left: 0, top: 0, side: 1 })
     const slow = async (one: string) => {
       const free = hold()
+      const asked = new Promise<void>((resolve) => (server.asked = resolve))
       const wearing = wear(one)
-      await vi.dynamicImportSettled()
+      await asked
       server.held = null
       return () => (free(), wearing)
     }
