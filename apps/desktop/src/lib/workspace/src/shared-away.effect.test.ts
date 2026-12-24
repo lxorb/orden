@@ -167,6 +167,14 @@ test.each(['before the room answered', 'after the line was lost', 'before the ap
     expect(window.showing().map((one) => one.text)).toEqual([doc.getText(TEXT).toJSON()])
   },
 )
+test('a note that is no longer shared keeps what was typed and not sent as an unsaved note, and takes a new name', async () => {
+  const { workspace } = await typedBy(person('ada'))
+  const tabs = () => workspace.tabs.map(({ note }) => [note.name, note.text, note.dirty, note.shared])
+  workspace.sharedAs(ITEM.id, 'Renamed')
+  expect(tabs()).toEqual([['Renamed', TYPED, true, ITEM.id]])
+  workspace.sharedAs(ITEM.id, null)
+  expect(tabs()).toEqual([['Renamed', TYPED, true, null]])
+})
 test('two versions of one shared note are both kept when the closed one comes back', async () => {
   const { workspace, type } = await typedBy(person('ada'))
   workspace.closeShared(ITEM.id)
