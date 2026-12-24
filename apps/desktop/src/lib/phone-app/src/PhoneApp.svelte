@@ -7,7 +7,7 @@
   import { loadSignIn } from '../../sign-in/src/api'
   import { SheetMenu, SheetPrompt } from '../../ui-controls/src/api'
   import { Unloaded } from '../../ui-kit/src/api'
-  import { OwnUndo } from '../../undo-toast/src/api'
+  import OwnUndo from './OwnUndo.svelte'
   import { signedIn } from './signed-in'
 
   const {

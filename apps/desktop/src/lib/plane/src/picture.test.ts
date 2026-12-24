@@ -512,7 +512,7 @@ describe('a plane PDF that cannot be written where it was meant to go', () => {
       await exportCanvasPdf(drawing, undefined)
       expect(busy.trouble).toBe('The file could not be written, so it goes to the print dialog')
       expect(world.printed).toHaveLength(1)
-      busy.clear()
+      busy.troubles.only()
       world.printed = []
       await expect(exportCanvasPdf(drawing, () => Promise.resolve('/out/Plane.pdf'))).rejects.toThrow(
         'could not be written',
@@ -522,7 +522,7 @@ describe('a plane PDF that cannot be written where it was meant to go', () => {
     } finally {
       world.desktop = false
       world.target = null
-      busy.clear()
+      busy.troubles.only()
     }
   })
 })

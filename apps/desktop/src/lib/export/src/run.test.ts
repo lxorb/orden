@@ -148,7 +148,7 @@ test('every format that carries pictures says how many it could not', async () =
   const note = { source: `# Trip\n\n![](gone.png)\n\n![](${gone})\n\n![](here.png)\n`, name: 'Trip.md', path: null }
   const said: Record<string, string | null> = {}
   for (const id of ['pdf', 'html', 'md-assets', 'textbundle', 'docx', 'rtf', 'epub', 'jpg', 'png'] as const) {
-    busy.clear()
+    busy.troubles.only()
     await runExport(id, note, {}, undefined)
     said[id] = busy.trouble
   }

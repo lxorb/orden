@@ -1,10 +1,10 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { providePort } from '@orden/contracts'
+import { providePort, sayNotice } from '@orden/contracts'
 import { watchKeyboard } from '../../src/lib/ui-controls/src/api'
-import { said, toastDoor } from '../../src/lib/ui-kit/src/api'
-import { UNDO_LINGER, undoToast } from '../../src/lib/undo-toast/src/api'
-import { focusEditor, focusShown, workspace } from '../../src/lib/workspace/src/api'
+import { LINGER, notice, said, toastDoor } from '../../src/lib/ui-kit/src/api'
+import { undoToast } from '../../src/lib/undo-toast/src/api'
+import { failed, focusEditor, focusShown, workspace } from '../../src/lib/workspace/src/api'
 import UndoToast from '../../src/lib/workspace/src/UndoToast.svelte'
 
 providePort('shell.focus', { editor: focusEditor, shown: focusShown })
@@ -22,6 +22,11 @@ afterEach(async () => {
   vi.useRealTimers()
 })
 const undo = () => document.querySelector<HTMLButtonElement>('button.undo')
+function after(ms: number) {
+  vi.advanceTimersByTime(ms)
+  flushSync()
+  return notice.now ?? undoToast.kind
+}
 function deleted(path: string) {
   workspace.undone.record({ kind: 'delete', path, content: 'a' })
   flushSync()
@@ -55,9 +60,38 @@ test('stays as long as the keyboard is on it', () => {
   vi.useFakeTimers()
   deleted('A.md')
   undo()?.focus()
-  vi.advanceTimersByTime(UNDO_LINGER * 2)
-  expect(undoToast.kind).toBe('delete')
+  flushSync()
+  expect(after(LINGER * 2)).toBe('delete')
   undo()?.blur()
-  vi.advanceTimersByTime(UNDO_LINGER)
-  expect(undoToast.kind).toBeNull()
+  flushSync()
+  expect(after(LINGER)).toBeNull()
+})
+test('what is told before there is anything to show it is shown in full, one after the other, and then the newest wins', async () => {
+  await unmount(shown)
+  vi.useFakeTimers()
+  sayNotice('That icon could not be written.')
+  sayNotice('No access')
+  after(LINGER * 10)
+  const gone = providePort('shell.notice', notice)
+  shown = mount(UndoToast, { target: document.body })
+  expect(after(0)).toBe('That icon could not be written.')
+  expect(after(LINGER - 1)).toBe('That icon could not be written.')
+  expect(after(1)).toBe('No access')
+  sayNotice('Saved')
+  expect(after(0)).toBe('Saved')
+  expect(after(LINGER)).toBeNull()
+  gone()
+})
+test('a failure and an undo told together are shown one after the other', async () => {
+  await unmount(shown)
+  vi.useFakeTimers()
+  failed.tell('Not moved', () => undefined)
+  undoToast.offer('done', () => undefined)
+  shown = mount(UndoToast, { target: document.body })
+  after(0)
+  after(LINGER - 1)
+  expect(document.body.textContent).toContain('Not moved')
+  after(1)
+  expect(document.body.textContent).toContain('Completed')
+  expect(after(LINGER)).toBeNull()
 })

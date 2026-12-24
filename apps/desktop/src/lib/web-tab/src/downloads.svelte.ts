@@ -73,7 +73,7 @@ class Downloads {
     try {
       await invoke('web_download_open', { id: one.id, withSystem: !inOrden })
     } catch {
-      const { unread } = await (await import('../../workspace/src/api')).notices()
+      const { unread } = await import('../../workspace/src/api')
       unread.say(one.path)
       return
     }

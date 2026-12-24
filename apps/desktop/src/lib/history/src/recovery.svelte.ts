@@ -2,7 +2,7 @@ import { AccountOwed, type AccountSettings } from '../../accounts/src/api'
 import { DEFAULT_DAYS, DEFAULT_MINUTES, keepDays, SNAPSHOT_MINUTES, snapshotMinutes } from '../../snapshots/src/api'
 import { every, invoke, isRecord, Kept, versionKept } from '../../platform/src/api'
 import type { Tab } from '../../documents/src/api'
-import { notices, workspace } from '../../workspace/src/api'
+import { failed, workspace } from '../../workspace/src/api'
 
 const STORAGE_KEY = 'orden:recovery'
 const OWED_KEY = 'orden:recovery-owed'
@@ -61,7 +61,7 @@ class Recovery {
   }
   async putBack(text: string, tab: Tab, again: () => void): Promise<boolean> {
     if (tab.path !== null && (await versionKept(tab.path, tab.note.text))) return workspace.restoreVersion(text, tab)
-    ;(await notices()).failed.tell('Not done', again)
+    failed.tell('Not done', again)
     return false
   }
   private async snapshot() {

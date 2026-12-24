@@ -1,33 +1,14 @@
-import { askSheet } from '@orden/contracts'
-import { UNDO_LINGER } from '../../undo-toast/src/api'
+import { Standing } from '../../ui-kit/src/api'
 
-class Trouble {
-  said = $state<string | null>(null)
+class Trouble extends Standing<string> {
   last = $state<string | null>(null)
-  private timer: ReturnType<typeof setTimeout> | undefined
-  show(words: string) {
-    this.said = words
+  override say(words: string) {
     this.last = words
-    this.linger()
-  }
-  hold() {
-    clearTimeout(this.timer)
-  }
-  linger() {
-    clearTimeout(this.timer)
-    this.timer = setTimeout(() => this.dismiss(), UNDO_LINGER)
-  }
-  dismiss() {
-    this.said = null
-    clearTimeout(this.timer)
+    super.say(words)
   }
   forget() {
-    this.dismiss()
     this.last = null
+    this.only()
   }
 }
-export const syncTrouble = new Trouble()
-export function troubleToast(words: string): void {
-  syncTrouble.show(words)
-  void askSheet('undo-toast')
-}
+export const syncTrouble = new Trouble({ on: 'undo-toast' })

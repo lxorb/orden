@@ -16,6 +16,7 @@ import { spaceDeleted } from './space-deleted'
 import { forgetHome, homeOf, leftByAnother, leftGone, leftMoved } from '../../left-spaces/src/api'
 import type { Space } from './workspace.svelte'
 import { firstShown, type HoldsSpaces, sameName, showSpace, tabSets } from './spaces'
+import { failed } from './notices.svelte'
 import { services } from './services'
 
 function refused(error: unknown): null {
@@ -94,7 +95,6 @@ export async function renameSpace(ws: HoldsSpaces, id: string, name: string) {
     done.moved = true
   })
   if (!done.moved) {
-    const { failed } = await import('./notices.svelte')
     failed.tell('Not done', () => void renameSpace(ws, id, name))
     return
   }

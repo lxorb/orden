@@ -1,7 +1,7 @@
 import { SpaceRoles } from '../../../../test/roles'
 import { memoryStorage } from '../../../../test/disk'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import type { PickedFile } from '@orden/contracts'
+import { type PickedFile, providePort } from '@orden/contracts'
 vi.stubGlobal('localStorage', memoryStorage())
 const readOnly = new SpaceRoles()
 
@@ -62,12 +62,12 @@ const fileAsking = () =>
       return Promise.resolve(sure)
     },
   })
-const gateNote = { show: vi.fn() }
+const say = vi.fn()
+providePort('shell.notice', { say })
 vi.mock('../../workspace/src/api', () => ({
   workspace,
   fileClipboard,
   fileAsking,
-  notices: () => Promise.resolve({ gateNote }),
   SHARED_TO_READ: 'This folder is shared with you to read',
 }))
 const asked: string[] = []
@@ -495,7 +495,7 @@ describe("a file explorer's changes", () => {
       '/home/me/Downloads/Empty',
     ])
     await vi.waitFor(() =>
-      expect(gateNote.show.mock.calls).toEqual([
+      expect(say.mock.calls).toEqual([
         ['the disk is full'],
         ['b.txt: in use'],
         ['Not all of Empty could be brought in, so it stays'],

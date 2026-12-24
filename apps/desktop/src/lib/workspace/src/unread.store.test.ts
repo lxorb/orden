@@ -14,23 +14,24 @@ vi.mock('../../platform/src/tauri', async (original) => ({
     return Promise.resolve(null)
   },
 }))
+const { notice } = await import('../../ui-kit/src/api')
 const { unread } = await import('./notices.svelte')
 beforeEach(() => {
-  unread.dismiss()
+  notice.only()
   disk.files = new Set(['/space/Broken.pdf'])
 })
 test('a file that is there and would not read is said so in the browser too', async () => {
   disk.native = false
   expect(await unread.there('/space/Broken.pdf')).toBe(true)
-  expect(unread.shown).toBe(true)
+  expect(notice.now).toBe('That file could not be read')
 })
 test('and in the app', async () => {
   disk.native = true
   expect(await unread.there('/space/Broken.pdf')).toBe(true)
-  expect(unread.shown).toBe(true)
+  expect(notice.now).toBe('That file could not be read')
 })
 test('a file that is not there at all is not said to be unreadable', async () => {
   disk.native = false
   expect(await unread.there('/space/Gone.pdf')).toBe(false)
-  expect(unread.shown).toBe(false)
+  expect(notice.now).toBeNull()
 })

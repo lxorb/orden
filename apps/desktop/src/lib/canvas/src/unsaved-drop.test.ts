@@ -46,7 +46,7 @@ const picture = () => new File([new Uint8Array([1, 2, 3])], 'shot.png', { type: 
 beforeEach(() => {
   disk.written.length = 0
   disk.assets.length = 0
-  busy.clear()
+  busy.troubles.only()
   workspace.changeSpaces(() => [{ id: 'local', name: 'space', root: '/space' }])
   workspace.activeSpaceId = 'local'
 })

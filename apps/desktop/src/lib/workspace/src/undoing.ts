@@ -38,6 +38,7 @@ import {
   runsBy,
 } from '../../file-undo/src/api'
 import { type LeftTab, tabMoved } from '../../session/src/api'
+import { failed } from './notices.svelte'
 import { services } from './services'
 
 export interface PutsBack extends HoldsOpen {
@@ -71,13 +72,12 @@ export async function undoLastFileAction(ws: PutsBack, only?: FileAction): Promi
     ? await eachStep(steps, (step) => undoOne(ws, step), services().undoOutside)
     : steps
   ws.undone.drop(left.reverse())
-  if (left.length) await stayed(ws.undone, 'last', (step) => ws.undoFileAction(step))
+  if (left.length) stayed(ws.undone, 'last', (step) => ws.undoFileAction(step))
   await ws.loadTree()
 }
-export async function stayed(undone: FileActions, on: 'last' | 'next', again: (step: FileAction) => Promise<void>) {
+export function stayed(undone: FileActions, on: 'last' | 'next', again: (step: FileAction) => Promise<void>) {
   const step = undone[on]
   if (!step) return
-  const { failed } = await import('./notices.svelte')
   failed.tell(on === 'last' ? 'Not undone' : 'Not done', () => void again(step), {
     skip: () => undone.giveUp(step),
     stands: () => undone[on] === step,
@@ -200,7 +200,7 @@ export async function bookmarksTurned(
 }
 export async function takeBack(ws: PutsBack, action: Extract<FileAction, { kind: 'import' }>): Promise<void> {
   if ((await undoOne(ws, action)) === null) ws.undone.giveUp(action)
-  else if (ws.undone.last === action) await stayed(ws.undone, 'last', (step) => ws.undoFileAction(step))
+  else if (ws.undone.last === action) stayed(ws.undone, 'last', (step) => ws.undoFileAction(step))
 }
 async function binMade(ws: PutsBack, { path, folder }: Copied) {
   if (!(await fileThere(path))) return

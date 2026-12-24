@@ -89,7 +89,7 @@ describe('a database while they are off', () => {
   })
   test('says why it does not open when its link is followed', async () => {
     const { busy } = await import('../../ui-kit/src/api')
-    busy.trouble = null
+    busy.troubles.only()
     await workspace.openEntry('/s/B.base')
     expect(opened()).toEqual([])
     expect(busy.trouble).toBe('Databases are off. Turn them on in Settings.')

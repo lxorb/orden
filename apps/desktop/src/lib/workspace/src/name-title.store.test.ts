@@ -53,8 +53,8 @@ const settled = async () => {
   await workspace.writesSettled()
 }
 const { faultSaid } = await import('../../platform/src/api')
-const { notices, titleOf } = await import('./api')
-const { failed, gateNote } = await notices()
+const { failed, titleOf } = await import('./api')
+const { notice } = await import('../../ui-kit/src/api')
 describe('a note is named only by its path, and its words never rename it', () => {
   test('a heading typed in the text, the same as the name or not, leaves the name alone', async () => {
     await fresh({ '/s/Plan.md': '# Plan\n\nWords\n' })
@@ -147,7 +147,7 @@ describe('retitle, the one way a typed title becomes a name', () => {
     expect(Object.fromEntries(disk.files)).toEqual(was)
     await workspace.renameRow('/s/Trip/Trip.md', 'Day')
     expect(Object.fromEntries(disk.files)).toEqual(was)
-    expect(gateNote.said).toBe(faultSaid('taken'))
+    expect(notice.now).toBe(faultSaid('taken'))
   })
   test('a note named like its space is a note of its own: renamed alone, and kept when it is the last (lxorb/orden-issues#2552)', async () => {
     await fresh({ '/s/s.md': 'Home\n', '/s/Plan.md': 'Words\n' })

@@ -1,5 +1,5 @@
-import { afterEach, describe, expect, test, vi } from 'vitest'
-import { nextBatch, UNDO_LINGER, undoToast } from './undo-toast.svelte'
+import { afterEach, describe, expect, test } from 'vitest'
+import { nextBatch, undoToast } from './undo-toast.svelte'
 import type { FileAction } from '../../file-undo/src/api'
 
 const deleted = (path: string): FileAction => ({ kind: 'delete', path, content: '' })
@@ -51,7 +51,6 @@ describe('what the toast offers', () => {
 describe('the toast', () => {
   afterEach(() => {
     undoToast.dismiss()
-    vi.useRealTimers()
   })
   test('what it has said once is not news', () => {
     const old = deleted('Old.md')
@@ -69,18 +68,6 @@ describe('the toast', () => {
     undoToast.heard([a, b])
     expect(undoToast.kind).toBeNull()
     undoToast.heard([a])
-    expect(undoToast.kind).toBeNull()
-  })
-  test('goes after a few seconds, unless the pointer is on it', () => {
-    vi.useFakeTimers()
-    const a = deleted('A.md')
-    undoToast.heard([a])
-    expect(undoToast.kind).toBe('delete')
-    undoToast.hold()
-    vi.advanceTimersByTime(UNDO_LINGER * 2)
-    expect(undoToast.kind).toBe('delete')
-    undoToast.linger()
-    vi.advanceTimersByTime(UNDO_LINGER)
     expect(undoToast.kind).toBeNull()
   })
   test('Undo takes the whole batch back, newest first, and goes', async () => {

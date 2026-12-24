@@ -1,5 +1,5 @@
 import './former-keys'
-import { portProvided, sayNotice } from '@orden/contracts'
+import { sayNotice } from '@orden/contracts'
 import { log } from './log'
 
 export function parsed(text: string | null, change?: (key: string, value: unknown) => unknown): unknown {
@@ -49,7 +49,7 @@ export function amend(key: string, make: (was: () => unknown) => unknown, { nami
 let told = false
 function lost() {
   if (told) return
-  told = portProvided('shell.notice')
+  told = true
   sayNotice('Storage would take no more, so some of what this machine knows is not kept.')
   log('warn', 'storage would take no more, so some of what this machine knows is not kept')
 }

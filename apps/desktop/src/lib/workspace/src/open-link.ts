@@ -1,7 +1,7 @@
 import { portOf, settingsWindow } from '@orden/contracts'
 import type { LinkPress, NoteJump, NoteOpener } from '@orden/editor'
 import { howFor, linkAsk, type TabAsk, tabAsk } from './new-tab'
-import { viewport } from '../../ui-kit/src/api'
+import { notice, viewport } from '../../ui-kit/src/api'
 import { log, openableAddress, openExternal } from '../../platform/src/api'
 import { isWebAddress } from '@orden/scan/web-address'
 import { workspace } from './workspace.svelte'
@@ -32,7 +32,7 @@ export async function openOutside(href: string): Promise<void> {
     log('warn', `link: ${String(error)}`)
     return false
   })
-  if (!opened) (await import('./notices.svelte')).gateNote.show('This link can’t be opened')
+  if (!opened) notice.say('This link can’t be opened')
 }
 export function followHref(href: string, press: LinkPress): void {
   const pane = settingsPane(href)

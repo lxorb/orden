@@ -17,23 +17,22 @@ const { Disk, memoryStorage } = await import('../../../../test/disk')
 const disk = new Disk()
 held.disk = disk
 vi.stubGlobal('localStorage', memoryStorage())
-const { notices, workspace } = await import('./api')
+const { workspace } = await import('./api')
+const { notice } = await import('../../ui-kit/src/api')
 const { links } = await import('../../link-index/src/api')
 const { startup } = await import('../../launch/src/api')
 void startup.shown()
 test('files brought in never land in a folder that may only be read: none is named as landed, and the person is told', async () => {
-  const { gateNote } = await notices()
   readOnly.add('/notes/Theirs')
   workspace.changeSpaces(() => [{ id: 'theirs', name: 'Theirs', root: '/notes/Theirs' }])
   const landed = await workspace.bringIn([new File(['a'], 'a.md')], '/notes/Theirs', true, true)
   expect(landed).toEqual([])
   expect(workspace.entryAt('/notes/Theirs/a.md')).toBeNull()
-  expect(gateNote.said).toBe('This folder is shared with you to read')
-  gateNote.dismiss()
+  expect(notice.now).toBe('This folder is shared with you to read')
+  notice.only()
   readOnly.clear()
 })
 test('a copy, a move, an undone move or an own copy into a folder that may only be read lands nothing there, and the person is told each time', async () => {
-  const { gateNote } = await notices()
   disk.folders.add('/notes/Mine')
   disk.folders.add('/notes/Theirs')
   disk.files.set('/notes/Mine/a.md', 'a')
@@ -54,14 +53,14 @@ test('a copy, a move, an undone move or an own copy into a folder that may only 
   ]
   const told: (string | null)[] = []
   for (const one of tries) {
-    gateNote.dismiss()
+    notice.only()
     await one()
-    told.push(gateNote.said)
+    told.push(notice.now)
   }
   expect(told).toEqual(tries.map(() => 'This folder is shared with you to read'))
   expect([...disk.files.keys()].filter((path) => path.startsWith('/notes/Theirs/'))).toEqual([])
   expect(disk.files.get('/notes/Mine/a.md')).toBe('a')
-  gateNote.dismiss()
+  notice.only()
   readOnly.clear()
 })
 test('files brought in land byte for byte: a picture address, a text that is not UTF-8, a byte order mark, a zip', async () => {

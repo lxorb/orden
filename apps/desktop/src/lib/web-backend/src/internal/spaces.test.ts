@@ -83,7 +83,7 @@ afterEach(async () => {
   disk.clear()
   disk.put('/spaces', null)
   said.clear()
-  busy.clear()
+  busy.troubles.only()
 })
 describe('a new space', () => {
   test("is a folder of Orden's own, listed beside the crate's, its root a file nothing goes under", async () => {
@@ -614,7 +614,7 @@ describe('a folder moved in as a kept space', () => {
     disk.fill('/spaces/Notes', NOTES)
     const { ws } = workspace('Notes')
     ws.loadTree = () => Promise.reject(new Error('in use'))
-    busy.clear()
+    busy.troubles.only()
     await convertAll(ws)
     expect(busy.trouble).toBeNull()
     expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: kept('Notes') }])
@@ -623,7 +623,7 @@ describe('a folder moved in as a kept space', () => {
     disk.fill('/spaces/Notes', { ...NOTES, 'Link/Far.md': 'far' })
     disk.shut.add('/spaces/Notes/Link')
     const starts = async () => {
-      busy.clear()
+      busy.troubles.only()
       await convertAll(workspace('Notes').ws)
       return busy.trouble?.includes('Notes') === true
     }

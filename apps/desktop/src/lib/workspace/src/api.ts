@@ -34,7 +34,7 @@ export const spaceSets = () => import('./sets.svelte')
 export const essentials = () => import('./essentials.svelte')
 export const spaceChanges = () => import('./space-changes')
 export const fileUndoing = () => import('./undoing')
-export const notices = () => import('./notices.svelte')
+export { failed, unread } from './notices.svelte'
 export const firstVisiting = () => import('./first-visit.svelte')
 export const loadUndoToast = () => import('./UndoToast.svelte')
 export {

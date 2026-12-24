@@ -19,7 +19,7 @@ import {
   vaultTemplates,
   asked,
 } from '../../platform/src/api'
-import { notices, workspace } from '../../workspace/src/api'
+import { unread, workspace } from '../../workspace/src/api'
 import { writeNewNote } from '../../file-writes/src/api'
 import { clockHere } from './days'
 
@@ -66,7 +66,7 @@ export async function templateWords(path: string | null, title: string): Promise
   }
   const text = path === null ? null : await workspace.noteText(path)
   if (text !== null) return bodyFor(title, withoutTemplateKeys(fillTemplate(text, { title, ...clockHere() })))
-  if (path === null || !(await (await notices()).unread.there(path))) sayNotice(NO_TEMPLATE)
+  if (path === null || !(await unread.there(path))) sayNotice(NO_TEMPLATE)
   return null
 }
 export async function pickTemplate(): Promise<void> {

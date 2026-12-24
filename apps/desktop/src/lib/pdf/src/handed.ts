@@ -3,7 +3,7 @@ import { isHtmlTarget } from '@orden/markdown/links'
 import { unawaited } from '@orden/contracts'
 import { log, invoke, isMarkdownPath, nameOf, opensFromOutside, takesHanded } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
-import { notices, workspace } from '../../workspace/src/api'
+import { unread, workspace } from '../../workspace/src/api'
 import { arrivalOf } from './arrival'
 import { stemOf } from '@orden/markdown/shown'
 
@@ -38,7 +38,6 @@ async function show(handed: string) {
   }
   const bytes = await invoke<ArrayBuffer>('read_file', { path: handed }).catch(() => null)
   if (bytes === null) {
-    const { unread } = await notices()
     unread.say(handed)
     return
   }

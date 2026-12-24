@@ -275,7 +275,8 @@ describe('an undo or a redo where the gate refuses to write', () => {
     }
   })
   test('is told by its own step: Retry asks for that step, and the notice goes once another is on top (lxorb/orden-issues#2214)', async () => {
-    const { failed } = await (await import('./api')).notices()
+    const { failed } = await import('./api')
+    failed.only()
     const step: FileAction = { kind: 'rename', from: '/ro/c.md', to: '/ro/d.md', folder: false }
     const ws = store(step)
     const retried: [string, FileAction | undefined][] = []

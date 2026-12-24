@@ -1,20 +1,21 @@
-import { whenQuiet } from '../../platform/src/api'
 import { DROPPED } from './reloading.svelte'
+import { Standing } from './standing.svelte'
 
 const TROUBLE_SHOWN = 5000
 class Busy {
   private depth = $state(0)
   label = $state<string | null>(null)
   told = $state<string | null>(null)
-  trouble = $state<string | null>(null)
-  private readonly clearing = whenQuiet(() => (this.trouble = null), TROUBLE_SHOWN)
-  private shownFor: ReturnType<typeof setTimeout> | undefined
+  readonly troubles = new Standing<string>({ ms: TROUBLE_SHOWN })
   private readonly underway = new Set<string>()
+  get trouble(): string | null {
+    return this.troubles.now
+  }
   get active(): boolean {
     return this.depth > 0
   }
   async run<T>(label: string, work: () => Promise<T>): Promise<T> {
-    if (this.depth === 0) this.clear()
+    if (this.depth === 0) this.troubles.pass()
     this.depth += 1
     this.label = label
     try {
@@ -31,22 +32,7 @@ class Busy {
     this.told = said
   }
   failed(reason: string, shown?: number) {
-    if (!reason) return
-    this.trouble = reason
-    clearTimeout(this.shownFor)
-    if (shown === undefined) {
-      this.clearing()
-      return
-    }
-    this.clearing.cancel()
-    this.shownFor = setTimeout(() => {
-      if (this.trouble === reason) this.trouble = null
-    }, shown)
-  }
-  clear() {
-    this.clearing.cancel()
-    clearTimeout(this.shownFor)
-    this.trouble = null
+    if (reason) this.troubles.say(reason, shown)
   }
   start(label: string, work: () => Promise<unknown>, once?: string) {
     void this.doing(label, work, once)

@@ -249,7 +249,7 @@ describe('a tab with nowhere to come back to', () => {
   })
   test('closed in a space archived since: stays closed, and says so', async () => {
     const { busy } = await import('../../src/lib/ui-kit/src/busy.svelte')
-    busy.clear()
+    busy.troubles.only()
     await workspace.showSpace('home')
     await workspace.openEntry(FOOD)
     workspace.close(tabAt(FOOD).id)

@@ -72,7 +72,7 @@ describe('showing a file where it sits', () => {
     state.gone = true
     await reveal('/home/me/gone.pdf')
     expect(busy.trouble).toBe('That file could not be read')
-    busy.clear()
+    busy.troubles.only()
   })
   test('is asked of the system nowhere else, but for an agent that asks the system by name', () => {
     const own = sources(LIB, /\.(ts|svelte)$/)
