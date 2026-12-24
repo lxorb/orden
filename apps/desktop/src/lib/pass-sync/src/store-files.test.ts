@@ -4,9 +4,9 @@ import { FILE_PART } from '@orden/pass/file-sizes'
 import type { Alias } from '@orden/pass/types'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import '../test/no-device'
-import { NotHere } from './attachments'
+import { NotHere, openedAttachment, sealedAttachment } from './attachments'
 import { deviceRows } from './device-rows'
-import type { FileApi } from './file-api'
+import { type FileApi, FileRefused } from './file-api'
 import { queuedUpload, waitingFiles } from './file-queue'
 import { forgetLocal, inPassTurn, readFileParts, readMeta } from './local'
 import { configurePass, PassStore } from './store.svelte'
@@ -117,12 +117,30 @@ describe('a file attached to an item', () => {
         const bytes = parts[part]?.bytes
         return bytes ? Promise.resolve(bytes) : Promise.reject(new Error('none'))
       },
+      list: () => Promise.resolve([]),
       remove: () => Promise.resolve(),
     }
     store.fileSource = () => Promise.resolve(remote)
     expect(await store.fileBytes(item.id, id)).toEqual(new Uint8Array([3, 1, 4]))
     expect(asked).toEqual([`${vault}/${item.id}/${id}/0`])
     expect(await readFileParts(item.id, id)).toHaveLength(1)
+  })
+  test('is fetched from the other vault of its item when the shown one has not got it', async () => {
+    const itemKey = crypto.getRandomValues(new Uint8Array(32))
+    const [id, there] = [crypto.randomUUID(), crypto.randomUUID()]
+    const { attachment, files } = await sealedAttachment({ id, itemKey }, picked(new Uint8Array([3, 1, 4])))
+    const remote: FileApi = {
+      put: () => Promise.reject(new Error('no')),
+      get: (at) =>
+        at === there && files[0]
+          ? Promise.resolve(files[0].bytes)
+          : Promise.reject(new FileRefused(404, 'no such file')),
+      list: () => Promise.resolve([]),
+      remove: () => Promise.resolve(),
+    }
+    const vaults = [crypto.randomUUID(), there]
+    const bytes = await openedAttachment({ id, itemKey }, vaults, attachment, () => Promise.resolve(remote))
+    expect(bytes).toEqual(new Uint8Array([3, 1, 4]))
   })
 })
 describe('the alias service', () => {

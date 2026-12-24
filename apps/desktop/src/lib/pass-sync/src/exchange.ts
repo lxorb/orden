@@ -2,6 +2,7 @@ import type { Changes, ItemRow as WireItem } from '@orden/pass/wire'
 import { inTurn } from '../../platform/src/api'
 import { waitingFiles } from './file-queue'
 import { onePlace } from './one-place'
+import { refOf } from './local'
 import type { Exchange, SyncWorld } from './sync-world'
 import { appliedChanges, type Pulled } from './pull'
 import { pushed } from './push'
@@ -36,9 +37,14 @@ async function isAllSent({ rows }: SyncWorld): Promise<boolean> {
   return !own.some((one) => one?.pending) && !(await waitingFiles(rows)).length
 }
 async function metInOne(world: Exchange): Promise<boolean> {
+  const filesAt = new Map<string, ReadonlySet<string>>()
   let met = false
-  while (await world.whole((held) => onePlace(world, held))) met = true
-  return met
+  for (;;) {
+    const next = await world.whole((held) => onePlace(world, held, filesAt))
+    if (next === 'apart') return met
+    if (next === 'met') met = true
+    else filesAt.set(refOf(next), new Set(await (await world.files?.())?.api.list(next.vault, next.id).catch(() => [])))
+  }
 }
 async function exchanged(world: Exchange): Promise<Outcome> {
   const cursor = await cursorOf(world.rows)

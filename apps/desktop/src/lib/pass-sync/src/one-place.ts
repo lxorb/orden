@@ -31,7 +31,14 @@ export async function mergedRow(
 function sideOf({ key, row, item }: HeldItem): Side {
   return { envelope: envelopeOf(item), itemKey: key, at: row.at, body: row.body }
 }
-async function met(world: Exchange, held: Held, into: HeldItem, from: HeldItem): Promise<Change | null> {
+export type FilesAt = ReadonlyMap<string, ReadonlySet<string>>
+async function met(
+  world: Exchange,
+  held: Held,
+  into: HeldItem,
+  from: HeldItem,
+  filesAt: FilesAt,
+): Promise<Change | ItemRef | null> {
   const { rows } = world
   const unsent = from.row.pending
   if (unsent ? await accountHolds(world, from.row) : into.row.pending) return null
@@ -44,7 +51,13 @@ async function met(world: Exchange, held: Held, into: HeldItem, from: HeldItem):
     const kept = holdsAll(mine.envelope, theirs.envelope) ? {} : await keptAsOwn(world, held, from.row, theirs)
     return { ...kept, items: [...(kept.items ?? []), gone] }
   }
-  if (!unsent && !(isOwn(box.vault) && isOwn(old.vault) && !theirs.envelope.attachments.length)) return null
+  if (!unsent) {
+    if (!isOwn(box.vault) || !isOwn(old.vault)) return null
+    const files = [...mine.envelope.attachments, ...theirs.envelope.attachments]
+    const kept = filesAt.get(refOf(into.row))
+    if (files.length && !kept) return { vault: into.row.vault, id: into.row.id }
+    if (!files.every((one) => kept?.has(one.id))) return null
+  }
   const base = unsent ? await itemBaseOf(rows, from.row.vault, from.row.id) : null
   const was = base && (await openedRow(old.key, { ...from.row, ...base }))
   const here = { ...theirs.envelope, folder: mine.envelope.folder }
@@ -61,13 +74,23 @@ async function met(world: Exchange, held: Held, into: HeldItem, from: HeldItem):
     dropVersions: ends ? [from.row] : [],
   }
 }
-export async function onePlace(world: Exchange, held: Held | null): Promise<Done<boolean>> {
+export async function onePlace(
+  world: Exchange,
+  held: Held | null,
+  filesAt: FilesAt = new Map(),
+): Promise<Done<'met' | 'apart' | ItemRef>> {
   for (const one of held?.places.values() ?? []) {
     const shown = held?.items.get(one.row.id)
     if (!held || !shown || shown === one) continue
-    const [into, from] = shown.row.pending && !one.row.pending ? [one, shown] : [shown, one]
-    const change = await met(world, held, into, from)
-    if (change) return { change, answer: true }
+    const pairs: [HeldItem, HeldItem][] = [
+      [shown, one],
+      [one, shown],
+    ]
+    for (const [into, from] of shown.row.pending && !one.row.pending ? pairs.reverse() : pairs) {
+      const change = await met(world, held, into, from, filesAt)
+      if (change && 'vault' in change) return { answer: change }
+      if (change) return { change, answer: 'met' }
+    }
   }
-  return { answer: false }
+  return { answer: 'apart' }
 }

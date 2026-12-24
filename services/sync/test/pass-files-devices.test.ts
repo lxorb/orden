@@ -35,6 +35,7 @@ interface Device {
   move(id: string, vault: string): Promise<void>
   removeVault(id: string): Promise<void>
   item(id: string): Item
+  pending(): { key: string; body: string }[]
 }
 interface FileApi {
   get(vault: string, item: string, file: string, part: number): Promise<Uint8Array<ArrayBuffer>>
@@ -44,7 +45,7 @@ interface Asker {
 }
 interface Kit {
   TestDevice: new (kdf: typeof FAST) => Device
-  PassApi: new (call: unknown) => unknown
+  PassApi: new (call: unknown) => { putItem(vault: string, id: string, sent: object): Promise<unknown> }
   fetchCall(fetcher: (request: Request) => Promise<Response>, base: string, token: string): unknown
   syncOnce(world: unknown): Promise<string>
   fileApi(base: string, me: Asker, fetcher: (input: string, init: RequestInit) => Promise<Response>): FileApi
@@ -264,6 +265,43 @@ describe('a file attached on one device', () => {
     expect(await synced(b, new Kept())).toBe('synced')
     expect(b.item(id).vault).toBe(home)
     expect(await downloaded(b, id, b.item(id).attachments[0]!)).toEqual(new Uint8Array([1, 2, 3]))
+  })
+  async function twoPlaces(holder: 'Home' | 'Personal' | null) {
+    const a = new k.TestDevice(FAST)
+    const kept = new Kept()
+    const personal = await a.setup(PASSWORD)
+    const home = await a.makeVault('Home')
+    const id = await a.create(personal, { ...blank('note'), title: 'Deed' })
+    await attached(a, kept, id, new Uint8Array([1, 2, 3]))
+    expect(await synced(a, kept)).toBe('synced')
+    const b = await another()
+    await b.change(id, (one) => ({ ...one, content: { ...one.content, title: 'Newer' } }))
+    const [{ key, body } = { key: '', body: '' }] = b.pending()
+    await a.move(id, home)
+    expect(await synced(a, kept)).toBe('synced')
+    const api = new k.PassApi(k.fetchCall(worker, BASE, token))
+    await api.putItem(personal, id, { rev: 2, key, body, keyVersion: 1 })
+    const at = holder === null ? crypto.randomUUID() : holder === 'Home' ? home : personal
+    env.db.prepare('update pass_file_parts set vault_id = ?').run(at)
+    const places = () => env.db.prepare('select vault_id from pass_items where id = ? and deleted_at is null').all(id)
+    expect(places()).toHaveLength(2)
+    for (const one of [a, b, a]) expect(await synced(one, kept)).toBe('synced')
+    return { a, b, id, at, places }
+  }
+  test.each(['Home', 'Personal'] as const)(
+    'keeps the place that holds it of an item in two vaults: %s (lxorb/orden-issues#2725)',
+    async (holder) => {
+      const { a, b, id, at, places } = await twoPlaces(holder)
+      expect(places()).toEqual([{ vault_id: at }])
+      for (const one of [a, b]) {
+        expect(one.item(id)).toMatchObject({ vault: at, content: { title: 'Newer' } })
+        expect(await downloaded(one, id, one.item(id).attachments[0]!)).toEqual(new Uint8Array([1, 2, 3]))
+      }
+    },
+  )
+  test('deletes neither place of its item when neither is known to hold it (lxorb/orden-issues#2689)', async () => {
+    const { places } = await twoPlaces(null)
+    expect(places()).toHaveLength(2)
   })
   test('is sent under a new id where a copy of its item in another vault has its own', async () => {
     const a = new k.TestDevice(FAST)

@@ -310,17 +310,14 @@ describe('Pass on two devices of one account', () => {
     expect(placesOf(id)).toHaveLength(1)
     expect([a, b].map((one) => content(one, id).password)).toEqual(['two', 'two'])
   })
-  async function twoPlaces(attachments: Envelope['attachments']): Promise<{ a: Device; b: Device; id: string }> {
+  async function twoPlaces(): Promise<{ a: Device; b: Device; id: string }> {
     const { a, b, id } = await twoDevices()
-    await a.change(id, (one) => ({ ...one, attachments }))
-    await synced(a)
-    await synced(b)
     const work = await a.makeVault('Work')
     await b.change(id, (one) => written(one, { password: 'hidden' }))
     const { key, body } = b.pending()[0] as { key: string; body: string }
     await a.move(id, work)
     await synced(a)
-    const sent = { rev: 3, key, body, keyVersion: 1 }
+    const sent = { rev: 2, key, body, keyVersion: 1 }
     await new k.PassApi(k.fetchCall(worker, 'https://orden.so', token)).putItem(a.vaultNamed('Personal').id, id, sent)
     expect(placesOf(id)).toHaveLength(2)
     expect(await synced(a)).toBe('synced')
@@ -328,13 +325,9 @@ describe('Pass on two devices of one account', () => {
     return { a, b, id }
   }
   test('makes one of an item the account has in two vaults, with the last edit (lxorb/orden-issues#2689)', async () => {
-    const { a, b, id } = await twoPlaces([])
+    const { a, b, id } = await twoPlaces()
     expect(placesOf(id)).toEqual([a.item(id).vault])
     expect([a, b].map((one) => content(one, id).password)).toEqual(['hidden', 'hidden'])
-  })
-  test('deletes neither place of an item with files, whose files are in one of them (lxorb/orden-issues#2689)', async () => {
-    const { id } = await twoPlaces([{ id: 'f', name: 'scan.pdf', type: '', size: 1, key: '' }])
-    expect(placesOf(id)).toHaveLength(2)
   })
   test('takes what arrived while locked when it next opens, and keeps what it replaced', async () => {
     const { a, b, id } = await twoDevices()

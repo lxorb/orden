@@ -27,6 +27,7 @@ function worldWith(waiting: FileWaiting[], put: FileApi['put'], held: object | n
         sent.push(item)
       },
       get: () => Promise.resolve(new Uint8Array()),
+      list: () => Promise.resolve([]),
       remove: () => Promise.resolve(),
     },
     parts: () => Promise.resolve([{ item: '', file: '', part: 0, parts: 1, bytes: BYTES }]),

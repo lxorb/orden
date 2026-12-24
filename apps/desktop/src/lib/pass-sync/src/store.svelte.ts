@@ -316,10 +316,13 @@ export class PassStore {
     return this.serial((held) => changes.detached(held, id, file))
   }
   async fileBytes(id: string, file: string): Promise<Uint8Array<ArrayBuffer>> {
-    const { key, item } = heldItem(this.held(), id)
+    const held = this.held()
+    const { key: itemKey, item } = heldItem(held, id)
     const attachment = item.attachments.find((one) => one.id === file)
     if (!attachment) throw new Error('pass: no such file')
-    return await (await files()).openedAttachment(key, item, attachment, this.fileSource)
+    const others = [...held.places.values()].filter(({ row }) => row.id === id && row.vault !== item.vault)
+    const vaults = [item.vault, ...others.map(({ row }) => row.vault)]
+    return await (await files()).openedAttachment({ id, itemKey }, vaults, attachment, this.fileSource)
   }
   refusedFiles(id: string): Promise<ReadonlyMap<string, string>> {
     return refusedUploads(deviceRows, id)

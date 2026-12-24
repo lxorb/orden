@@ -1,6 +1,6 @@
 import { openFile, partsOf, sealFile } from '@orden/pass/files'
-import type { Attachment, Item } from '@orden/pass/types'
-import { fileApi, type FileApi } from './file-api'
+import type { Attachment } from '@orden/pass/types'
+import { fileApi, FileRefused, type FileApi } from './file-api'
 import { readFileParts, writeFileParts, type FilePartRow } from './local'
 import { newId } from './rows'
 
@@ -58,27 +58,39 @@ export async function copiedAttachment(
     return null
   }
 }
-async function fetchedParts(remote: FileApi, item: Item, attachment: Attachment): Promise<FilePartRow[]> {
+async function fetchedParts(
+  remote: FileApi,
+  id: string,
+  [vault = '', ...others]: readonly string[],
+  attachment: Attachment,
+): Promise<FilePartRow[]> {
   const parts = partsOf(attachment.size)
   const rows: FilePartRow[] = []
-  for (let part = 0; part < parts; part++) {
-    const bytes = await remote.get(item.vault, item.id, attachment.id, part)
-    rows.push({ item: item.id, file: attachment.id, part, parts, bytes })
+  try {
+    for (let part = 0; part < parts; part++) {
+      const bytes = await remote.get(vault, id, attachment.id, part)
+      rows.push({ item: id, file: attachment.id, part, parts, bytes })
+    }
+  } catch (error) {
+    if (others.length && error instanceof FileRefused && error.status === 404) {
+      return await fetchedParts(remote, id, others, attachment)
+    }
+    throw error
   }
   await writeFileParts(rows)
   return rows
 }
 export async function openedAttachment(
-  itemKey: Uint8Array<ArrayBuffer>,
-  item: Item,
+  { id, itemKey }: Owner,
+  vaults: readonly string[],
   attachment: Attachment,
   remote: () => Promise<FileApi | null> = accountFiles,
 ): Promise<Uint8Array<ArrayBuffer>> {
-  let rows = await readFileParts(item.id, attachment.id)
+  let rows = await readFileParts(id, attachment.id)
   if (rows.length !== partsOf(attachment.size)) {
     const api = await remote()
     if (!api) throw new NotHere()
-    rows = await fetchedParts(api, item, attachment)
+    rows = await fetchedParts(api, id, vaults, attachment)
   }
-  return await openFile(itemKey, item.id, attachment.id, attachment.key, inOrder(rows), attachment.size)
+  return await openFile(itemKey, id, attachment.id, attachment.key, inOrder(rows), attachment.size)
 }

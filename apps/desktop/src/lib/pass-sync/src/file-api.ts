@@ -1,4 +1,4 @@
-import { jsonIn, recordIn } from '@orden/pass/shape'
+import { eachIn, jsonIn, recordIn } from '@orden/pass/shape'
 import type { SignIn } from '../../accounts/src/api'
 import { BYTES_WITHIN, fetchInTime } from '../../platform/src/api'
 
@@ -23,6 +23,7 @@ export interface FileApi {
     bytes: Uint8Array<ArrayBuffer>,
   ): Promise<void>
   get(vault: string, item: string, file: string, part: number): Promise<Uint8Array<ArrayBuffer>>
+  list(vault: string, item: string): Promise<string[]>
   remove(vault: string, item: string, file: string): Promise<void>
 }
 async function refusal(response: Response): Promise<FileRefused> {
@@ -52,10 +53,16 @@ export function fileApi(
     })
   const nothing = () => Promise.resolve()
   const bytesOf = async (response: Response) => new Uint8Array(await response.arrayBuffer())
+  const idsOf = async (response: Response) =>
+    eachIn(recordIn(jsonIn(await response.text()))?.files, (one) => {
+      const id = recordIn(one)?.id
+      return typeof id === 'string' ? id : null
+    })
   return {
     put: (vault, item, file, part, parts, bytes) =>
       asked('PUT', [vault, item, file], `?part=${String(part)}&parts=${String(parts)}`, nothing, bytes),
     get: (vault, item, file, part) => asked('GET', [vault, item, file], `?part=${String(part)}`, bytesOf),
+    list: (vault, item) => asked('GET', [vault, item], '', idsOf),
     remove: (vault, item, file) => asked('DELETE', [vault, item, file], '', nothing),
   }
 }

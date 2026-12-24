@@ -5,7 +5,7 @@ import type { Window } from './world'
 
 interface Shown {
   at: Window
-  places: { vault: string; id: string; shared: boolean; hasFiles: boolean; tokens: string[]; whole: string }[]
+  places: { vault: string; id: string; shared: boolean; tokens: string[]; whole: string }[]
   history: Set<string>
   vaults: string
   keys: Map<string, Uint8Array<ArrayBuffer>>
@@ -27,7 +27,6 @@ async function shownOn(at: Window): Promise<Shown> {
     vault: item.vault,
     id: item.id,
     shared: (held.vaults.get(item.vault)?.row.members ?? 1) > 1,
-    hasFiles: item.attachments.length > 0,
     tokens: tokensOf(item),
     whole: JSON.stringify([item.vault, item.id, item.content, item.trashed, item.attachments.map((one) => one.id)]),
   }))
@@ -129,7 +128,7 @@ export async function judged(run: Run): Promise<string[]> {
   }
   for (const one of shown) {
     const own = one.places.filter((place) => !place.shared)
-    const ids = own.filter((place) => !place.hasFiles).map((place) => place.id)
+    const ids = own.map((place) => place.id)
     const twice = ids.filter((id, at) => ids.indexOf(id) !== at)
     const { email } = one.at.device.person
     const wroteIn = (vaults: readonly string[]) =>

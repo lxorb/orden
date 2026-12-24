@@ -259,7 +259,7 @@ describe('the store under sync', () => {
     await behind.unlock({ password: MINE })
     await ahead.move([id], work.id)
     const world = { rows: deviceRows, gone: new Set() } as unknown as Parameters<typeof onePlace>[0]
-    expect(await behind.whole((held) => onePlace(world, held))).toBe(false)
+    expect(await behind.whole((held) => onePlace(world, held))).toBe('apart')
     expect(behind.items).toMatchObject([{ id, vault: work.id }])
   })
   test('keeps what another window wrote last when it takes a renewed vault key', async () => {
