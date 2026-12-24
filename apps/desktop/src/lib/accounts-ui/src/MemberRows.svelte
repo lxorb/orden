@@ -69,7 +69,7 @@
 {#if !who}
   <div aria-hidden="true">
     {#each [0, 1, 2] as row (row)}
-      <div class="row person orden-setting">
+      <div class="row person titled orden-setting">
         <span class="bone face"></span>
         <span class="name">
           <span class="bone words"></span>
@@ -85,7 +85,7 @@
     {#each who.requests as person (whoIs(person))}
       <div
         class="row person asking orden-setting"
-        class:setting={!titled}
+        class:titled
         class:waiting={store.waiting(whoIs(person))}
         transition:fade={{ duration: dur(130) }}
       >
@@ -110,7 +110,7 @@
 
   {#if titled}<h3>Who has access</h3>{/if}
 
-  <div class="row person orden-setting" class:setting={!titled}>
+  <div class="row person orden-setting" class:titled>
     {@render face(who.owner)}
     <span class="name">
       <span class="named"
@@ -125,7 +125,7 @@
   {#each who.members as person (whoIs(person))}
     <div
       class="row person orden-setting"
-      class:setting={!titled}
+      class:titled
       class:waiting={store.waiting(whoIs(person))}
       transition:fade={{ duration: dur(130) }}
     >
@@ -176,11 +176,9 @@
     outline-offset: 2px;
   }
   .name > small {
-    display: block;
-    font-size: var(--text-xs);
-    color: var(--muted);
+    margin: 0;
   }
-  .person:not(.setting) {
+  .person.titled {
     padding: var(--space-1) 0;
   }
   .worn {

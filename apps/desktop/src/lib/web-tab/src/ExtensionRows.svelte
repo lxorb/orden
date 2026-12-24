@@ -19,7 +19,7 @@
 </script>
 
 {#each extensions.list as one (one.id)}
-  <div class="orden-setting setting extension">
+  <div class="orden-setting extension">
     <button class="name" aria-expanded={opened === one.id} onclick={() => (opened = opened === one.id ? null : one.id)}>
       {#if one.picture}
         <img src={one.picture} alt="" draggable="false" />
@@ -75,7 +75,7 @@
   {/if}
 {/each}
 
-<ExtensionLink look="orden-setting setting" />
+<ExtensionLink look="orden-setting" />
 {#if extensions.failed}
   <p class="warn">{extensions.failed}</p>
 {:else if extensions.asking}

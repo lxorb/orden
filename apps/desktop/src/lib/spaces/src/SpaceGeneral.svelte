@@ -3,7 +3,7 @@
   import { canWriteAt, managesSpace } from '../../sharing/src/api'
   import { settingsSpace } from './api'
   import SpaceBadge from './SpaceBadge.svelte'
-  import { EditRow, EditSheet, Switch } from '../../ui-controls/src/api'
+  import { EditRow, EditSheet, Setting, Switch } from '../../ui-controls/src/api'
   import { chatsIn } from '../../gates/src/api'
   import { workspace } from '../../workspace/src/api'
   import { chatsShown, turnChats, turnsChats } from './space-chats.svelte'
@@ -29,6 +29,15 @@
   }
 </script>
 
+{#snippet chats()}
+  <span class="orden-named">Chats</span>
+  <small
+    >{turns
+      ? 'For everyone in this space. Turning them off hides the chats and keeps them.'
+      : 'The owner or an admin of this space turns chats on or off.'}</small
+  >
+{/snippet}
+
 {#if space}
   <EditRow label="Name" value={space.name} onedit={names ? edit : undefined} />
   <EditSheet open={editing} title="Rename space" ready={!!typed.trim()} onsave={save} onclose={() => (editing = false)}>
@@ -43,34 +52,21 @@
       /></label
     >
   </EditSheet>
-  <div class="orden-setting setting">
-    <span class="name"><span class="what">Icon</span></span>
+  <Setting label="Icon">
     <button class="orden-glyph" disabled={!icons} aria-label="Choose an icon" onclick={() => iconChoice.space(space.id)}
       ><SpaceBadge {space} /></button
     >
-  </div>
+  </Setting>
   {#if chatting}
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="orden-setting setting" class:pressable={turns} onclick={() => flip(!chatsOn)}>
-      <span class="name">
-        <span class="what">Chats</span>
-        <small
-          >{turns
-            ? 'For everyone in this space. Turning them off hides the chats and keeps them.'
-            : 'The owner or an admin of this space turns chats on or off.'}</small
-        >
-      </span>
+    <Setting label={chats} onpress={turns ? () => flip(!chatsOn) : undefined}>
       <Switch on={chatsOn} label="Chats" disabled={!turns} onchange={flip} />
-    </div>
+    </Setting>
   {/if}
 {/if}
 
 <style>
-  .name .what {
-    display: block;
-  }
-  .name small {
-    font-size: var(--text-xs);
-    color: var(--muted);
+  small {
+    display: inline;
+    margin: 0;
   }
 </style>

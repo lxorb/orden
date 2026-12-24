@@ -20,17 +20,17 @@
 </script>
 
 {#if members.who === null && members.error}
-  <div class="orden-setting setting">
+  <div class="orden-setting">
     <span class="name" class:wrong={manages} class:seats={!manages}>
       {manages ? members.error : 'Only the owner and admins can see who is in this space.'}
     </span>
   </div>
 {:else}
   {#if members.error}
-    <div class="orden-setting setting"><span class="name wrong">{members.error}</span></div>
+    <div class="orden-setting"><span class="name wrong">{members.error}</span></div>
   {/if}
   {#if members.seats}
-    <div class="orden-setting setting">
+    <div class="orden-setting">
       <span class="name seats">{members.seats.used} of {members.seats.most} places used</span>
     </div>
   {/if}
@@ -53,9 +53,6 @@
 <style>
   .access {
     gap: var(--space-2);
-  }
-  .access .name {
-    flex: 1;
   }
   .copy {
     height: 28px;
