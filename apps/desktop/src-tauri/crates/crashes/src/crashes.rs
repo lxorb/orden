@@ -1,5 +1,5 @@
 use orden_base::Held as _;
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
 use std::sync::{Mutex, OnceLock};
 use std::time::{Duration, Instant};
@@ -27,8 +27,8 @@ const ALIVE_EVERY: Duration = Duration::from_secs(30);
 const DRILL: &str = "ORDEN_CRASH_DRILL";
 const QUIET: [&str; 4] = ["write_log", "crash_alive", "crash_context", "crash_reports_waiting"];
 static APP: OnceLock<AppHandle> = OnceLock::new();
-static CLAIMED: Mutex<Option<HashMap<String, Instant>>> = Mutex::new(None);
-static JS_SEEN: Mutex<Option<HashSet<String>>> = Mutex::new(None);
+static CLAIMED: Mutex<BTreeMap<String, Instant>> = Mutex::new(BTreeMap::new());
+static JS_SEEN: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 static INVARIANTS_SEEN: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 static ALIVE_AT: Mutex<Option<Instant>> = Mutex::new(None);
 static REFUSED: Mutex<u64> = Mutex::new(0);
@@ -144,15 +144,7 @@ pub fn end_within(within: Duration, last_words: impl FnOnce() + Send + 'static) 
 pub use native::asked_to_end;
 pub fn window_gone(label: &str) {
     renderer::gone(label);
-    if let Some(seen) = PAGES_SEEN.held().as_mut() {
-        seen.remove(label);
-    }
-    report::windows(renderer_count());
 }
-fn renderer_count() -> usize {
-    PAGES_SEEN.held().as_ref().map_or(0, HashSet::len)
-}
-static PAGES_SEEN: Mutex<Option<HashSet<String>>> = Mutex::new(None);
 fn whose(label: &str) -> &'static str {
     if label == "main" {
         "The window’s"
@@ -188,8 +180,7 @@ pub fn page_ended(label: &str, why: &'static str) {
     let _ = ends().send(Ended { whose: whose(label), why, doing: crate::stall::doing_now(), at });
 }
 fn claimed(id: &str) -> bool {
-    let mut held = CLAIMED.held();
-    let claims = held.get_or_insert_with(HashMap::new);
+    let mut claims = CLAIMED.held();
     claims.retain(|_, at| at.elapsed() < CLAIM);
     if claims.contains_key(id) {
         return true;
@@ -198,9 +189,7 @@ fn claimed(id: &str) -> bool {
     false
 }
 fn unclaimed(id: &str) {
-    if let Some(claims) = CLAIMED.held().as_mut() {
-        claims.remove(id);
-    }
+    CLAIMED.held().remove(id);
 }
 #[tauri::command(async)]
 pub fn crash_reports_waiting() -> Vec<Report> {
@@ -230,14 +219,13 @@ pub fn crash_report_sent(id: String) -> Result<(), String> {
 pub fn crash_report_unsent(id: String) {
     unclaimed(&id);
 }
-fn first_seen(seen: &Mutex<Option<HashSet<String>>>, most: usize, said: String) -> bool {
-    let mut held = seen.held();
-    let seen = held.get_or_insert_with(HashSet::new);
-    seen.len() < most && seen.insert(said)
+fn first_js(said: String) -> bool {
+    let mut seen = JS_SEEN.held();
+    seen.len() < MOST_JS && seen.insert(said)
 }
 pub fn js_report(message: &str, stack: &str) -> Option<Report> {
     let first = message.lines().next().unwrap_or_default().trim();
-    if first.is_empty() || !first_seen(&JS_SEEN, MOST_JS, first.chars().take(160).collect()) {
+    if first.is_empty() || !first_js(first.chars().take(160).collect()) {
         return None;
     }
     let mut report = report::fresh("js", first);
@@ -266,13 +254,10 @@ pub fn window_may_wait(at: String) {
 }
 #[tauri::command(async)]
 pub fn crash_alive(webview: Webview, visible: bool) {
-    let label = webview.label().to_owned();
-    let fresh = PAGES_SEEN.held().get_or_insert_with(HashSet::new).insert(label.clone());
-    if fresh {
-        report::windows(renderer_count());
-        watch_page(webview.app_handle(), &label);
+    let label = webview.label();
+    if renderer::heard(label, whose(label), visible) {
+        watch_page(webview.app_handle(), label);
     }
-    renderer::heard(&label, whose(&label), visible);
 }
 #[tauri::command(async)]
 pub fn crash_context(kinds: BTreeMap<String, u32>) {

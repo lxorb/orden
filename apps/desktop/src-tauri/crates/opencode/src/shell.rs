@@ -4,7 +4,7 @@ use std::io;
 use std::path::Path;
 use std::process::ExitCode;
 
-use orden_base::paths::write_atomically;
+use orden_base::paths::{with_mode, write_atomically};
 
 use crate::env::{Dirs, HOME_VAR, MOVED, SECRETS, UNSET_SUFFIX, USER_PREFIX, USER_SHELL_VAR};
 
@@ -18,7 +18,7 @@ const SETTLED: [(&str, &str); 2] = [
 pub fn unix_wrapper() -> String {
     let mut out = String::from("#!/bin/sh\n");
     let _ = writeln!(out, "unset {} {HOME_VAR}", SECRETS.join(" "));
-    for var in MOVED {
+    for (var, _) in MOVED {
         let kept = format!("{USER_PREFIX}{var}");
         let gone = format!("{kept}{UNSET_SUFFIX}");
         let _ = writeln!(
@@ -36,7 +36,7 @@ pub fn shell_env(get: impl Fn(&str) -> Option<String>) -> (Vec<String>, Vec<(Str
     let mut gone: Vec<String> =
         SECRETS.iter().chain([&HOME_VAR, &USER_SHELL_VAR]).map(|one| (*one).to_owned()).collect();
     let mut set = Vec::new();
-    for var in MOVED {
+    for (var, _) in MOVED {
         let kept = format!("{USER_PREFIX}{var}");
         let unset = format!("{kept}{UNSET_SUFFIX}");
         if get(&unset).is_some() {
@@ -77,8 +77,8 @@ pub fn wrapped() -> ExitCode {
     }
 }
 pub fn prepare(dirs: &Dirs, real: &Path, wrapper: Option<&Path>) -> io::Result<()> {
-    for var in MOVED {
-        fs::create_dir_all(dirs.moved_to(var))?;
+    for (_, folder) in MOVED {
+        fs::create_dir_all(dirs.root.join(folder))?;
     }
     fs::create_dir_all(dirs.home())?;
     let own = dirs.own_config();
@@ -113,41 +113,29 @@ pub fn prepare(dirs: &Dirs, real: &Path, wrapper: Option<&Path>) -> io::Result<(
         if fs::read_to_string(&shell).ok().as_ref() != Some(&wrapper) {
             write_atomically(&shell, wrapper.as_bytes()).map_err(io::Error::other)?;
         }
-        runnable(&shell)
+        with_mode(&shell, 0o700)
     }
 }
 #[cfg(unix)]
-fn locked(dir: &std::path::Path) -> io::Result<()> {
-    use std::os::unix::fs::PermissionsExt as _;
-    fs::set_permissions(dir, fs::Permissions::from_mode(0o555))
+fn locked(dir: &Path) -> io::Result<()> {
+    with_mode(dir, 0o555)
 }
 #[cfg(unix)]
-fn unlocked(dir: &std::path::Path) -> io::Result<()> {
-    use std::os::unix::fs::PermissionsExt as _;
-    fs::set_permissions(dir, fs::Permissions::from_mode(0o755))
-}
-#[cfg(unix)]
-fn runnable(file: &std::path::Path) -> io::Result<()> {
-    use std::os::unix::fs::PermissionsExt as _;
-    fs::set_permissions(file, fs::Permissions::from_mode(0o700))
+fn unlocked(dir: &Path) -> io::Result<()> {
+    with_mode(dir, 0o755)
 }
 #[cfg(not(unix))]
-fn locked(dir: &std::path::Path) -> io::Result<()> {
+fn locked(dir: &Path) -> io::Result<()> {
     let mut permissions = fs::metadata(dir)?.permissions();
     permissions.set_readonly(true);
     fs::set_permissions(dir, permissions)
 }
 #[cfg(not(unix))]
 #[allow(clippy::permissions_set_readonly_false)]
-fn unlocked(dir: &std::path::Path) -> io::Result<()> {
+fn unlocked(dir: &Path) -> io::Result<()> {
     let mut permissions = fs::metadata(dir)?.permissions();
     permissions.set_readonly(false);
     fs::set_permissions(dir, permissions)
-}
-#[cfg(not(unix))]
-#[allow(clippy::unnecessary_wraps)]
-fn runnable(_: &std::path::Path) -> io::Result<()> {
-    Ok(())
 }
 #[cfg(test)]
 mod tests {
@@ -213,10 +201,10 @@ mod tests {
         prepare(&dirs, Path::new("/bin/sh"), None).expect("prepared twice");
         assert!(orden_base::paths::put(dirs.own_config().join("x.json"), "{}").is_err());
         assert!(fs::create_dir(dirs.own_config().join("plugins")).is_err());
-        for var in MOVED {
-            assert!(dirs.moved_to(var).is_dir(), "{var}");
+        for (_, folder) in MOVED {
+            assert!(dirs.root.join(folder).is_dir(), "{folder}");
         }
-        assert!(orden_base::paths::put(dirs.moved_to("XDG_DATA_HOME").join("x"), "x").is_ok());
+        assert!(orden_base::paths::put(dirs.root.join("data").join("x"), "x").is_ok());
         unlocked(&dirs.own_config()).expect("unlocked to clean up");
     }
     #[test]
