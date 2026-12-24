@@ -64,7 +64,7 @@ export function follows(node: HTMLElement, follow: Follow) {
     const [dx, dy] = [now.x - from.x, now.y - from.y]
     const run = held.run ?? claim(dx, dy)
     if (run === 'leaves') forget()
-    if (run === 'leaves' || run === 'waits') return
+    if (run === 'leaves' || run === 'waits' || finger !== held) return
     held.run = run
     run.move(dx, dy)
     if (!follow.passive) event.preventDefault()
