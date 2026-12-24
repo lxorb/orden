@@ -39,6 +39,7 @@ export type Change =
   | { t: 'taken'; chat: string; events: Event[] }
   | { t: 'list' }
   | { t: 'blocked'; blocked: readonly Who[] }
+type Delete = Extract<Event, { kind: 'delete' }>
 interface Swap {
   out?: readonly OwedRow[]
   into?: readonly OwedRow[]
@@ -425,16 +426,20 @@ export class ChatEngine {
         id === message || postedIn(event) === message || ('target' in event && event.target === message),
     )
   }
-  async takeBack(chat: string, event: Extract<Event, { kind: 'delete' }>, back = false): Promise<void> {
-    await this.swap(() => {
-      const about = this.rowsAbout(chat, event.target)
-      const line = about.some((row) => row.id === event.target && !postedIn(row.event))
-      if (line) return { out: about, back }
-      return {
-        out: about.some((row) => postedIn(row.event)) ? about : [],
-        into: [this.owed(chat, event)],
-        back,
-      }
+  private without(chat: string, event: Delete): Swap {
+    const about = this.rowsAbout(chat, event.target)
+    const line = about.some((row) => row.id === event.target && !postedIn(row.event))
+    if (line) return { out: about }
+    return { out: about.some((row) => postedIn(row.event)) ? about : [], into: [this.owed(chat, event)] }
+  }
+  async takeBack(chat: string, event: Delete): Promise<void> {
+    await this.swap(() => this.without(chat, event))
+    unawaited(this.flush(chat))
+  }
+  async unsend(chat: string, choose: () => Promise<{ event: Delete; also: CacheChange[] } | null>): Promise<void> {
+    await this.swap(async () => {
+      const chosen = await choose()
+      return chosen ? { ...this.without(chat, chosen.event), also: chosen.also, back: true } : {}
     })
     unawaited(this.flush(chat))
   }

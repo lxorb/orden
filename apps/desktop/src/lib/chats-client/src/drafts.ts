@@ -114,6 +114,17 @@ export class Drafts {
     this.waiting.delete(key)
     return offer
   }
+  private row(key: string): CacheChange {
+    const text = this.whole(key)
+    const chat = this.rowOf(key)
+    if (!this.known) this.asides.add(chat)
+    return text === undefined ? { t: 'undraft', chat } : { t: 'draft', draft: { chat, text, at: Date.now() } }
+  }
+  regained(chat: string, text: string, parent?: string): CacheChange {
+    const key = draftKeyOf(chat, parent)
+    this.keep(key, joined(this.of(key), text))
+    return this.row(key)
+  }
   letGo(): void {
     this.cache = null
     this.reading.rest()
@@ -122,18 +133,14 @@ export class Drafts {
   }
   save(): Promise<void> {
     if (!this.cache || !this.unsaved.size) return this.saving
-    const at = Date.now()
     const keys = [...this.unsaved]
     const merged = this.known ? [...this.asides] : []
     this.unsaved.clear()
     if (this.known) this.asides.clear()
-    else for (const key of keys) this.asides.add(this.rowOf(key))
-    const drafts = keys.map((key): CacheChange => {
-      const text = this.whole(key)
-      const chat = this.rowOf(key)
-      return text === undefined ? { t: 'undraft', chat } : { t: 'draft', draft: { chat, text, at } }
-    })
-    const changes = [...drafts, ...merged.map((chat): CacheChange => ({ t: 'undraft', chat }))]
+    const changes = [
+      ...keys.map((key) => this.row(key)),
+      ...merged.map((chat): CacheChange => ({ t: 'undraft', chat })),
+    ]
     const written = this.cache.write(changes).catch((error: unknown) => {
       for (const key of keys) this.unsaved.add(key)
       for (const row of merged) this.asides.add(row)

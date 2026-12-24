@@ -397,7 +397,9 @@ describe('three devices in one chat', () => {
     engine.listen((change) => change.t === 'outbox' && went.push(...(change.went ?? [])))
     const write = cache.write.bind(cache)
     vi.spyOn(cache, 'write').mockImplementationOnce((changes) => gate().then(() => write(changes)))
-    const back = engine.takeBack(CHAT, { kind: 'delete', id: 'e2', target: 'm1' }, true)
+    const back = engine.unsend(CHAT, () =>
+      Promise.resolve({ event: { kind: 'delete', id: 'e2', target: 'm1' }, also: [] }),
+    )
     await vi.waitFor(() => expect(gates).toHaveLength(2))
     gates[0]?.()
     await engine.sync(CHAT)

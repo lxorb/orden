@@ -164,8 +164,8 @@ export class ChatPage {
     this.drafts.keep(editKeyOf(this.id, post.message), post.body, post.body)
     this.doing = null
   }
-  unsend(): Promise<string | null> {
-    return store().unsend(this.id)
+  unsend(parent?: string): void {
+    void store().unsend(this.id, parent)
   }
   editedWords(message: Message): string {
     return this.drafts.of(editKeyOf(this.id, message.id), message.body)

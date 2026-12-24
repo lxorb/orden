@@ -21,6 +21,7 @@ const world = vi.hoisted(() => ({
   read: [] as (() => void)[],
   reading: false,
   sent: [] as string[],
+  wrote: [] as unknown[],
   full: false,
   unread: '',
   files: new Map<string, File>(),
@@ -79,6 +80,7 @@ vi.mock('../../platform/src/api', () => ({
     if (command !== 'chat_store_write') return Promise.resolve()
     if (world.full) return Promise.reject(new Error('disk full'))
     world.files.set(asked.account, file)
+    world.wrote.push((asked.changes ?? []).map((one) => one.t))
     for (const { t, ...change } of asked.changes ?? []) {
       const id = String(change.id)
       const chat = String(change.chat)
@@ -420,9 +422,24 @@ describe('words written as one account (lxorb/orden-issues#2175)', () => {
     await chats.forget()
     await signedIn('bo')
     for (const go of world.read.splice(0)) go()
-    expect(await unsending).toBeNull()
+    await unsending
     await chats.reconnected()
     expect([world.sent, [...(world.files.get('bo')?.outbox.keys() ?? [])]]).toEqual([[], []])
+  })
+  test('and taken back go to the draft in the one write that ends their message, as last changed, in the chat or the thread (lxorb/orden-issues#3053)', async () => {
+    await signedIn('gus')
+    world.online = false
+    const said = await post('said')
+    await post('replied', { parent: 'm0' })
+    await chats.write(CHAT, { kind: 'edit', target: said, body: 'said better' }, chats.accountId)
+    chats.drafts.keep(CHAT, 'typed since')
+    world.wrote = []
+    await chats.unsend(CHAT)
+    const text = (key: string) => world.files.get('gus')?.drafts.get(key)?.text
+    expect(world.wrote[0]).toEqual(['unqueue', 'unqueue', 'queue', 'draft'])
+    expect(text(CHAT)).toBe('typed since\n\nsaid better')
+    await chats.unsend(CHAT, 'm0')
+    expect(text(`${CHAT}/m0`)).toBe('replied')
   })
   test('sent from anywhere but the composer leave the draft that account has begun (lxorb/orden-issues#2194)', async () => {
     await signedIn('ivy')

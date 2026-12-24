@@ -16,6 +16,7 @@ import { ChatEngine } from './engine'
 import { ChatFiles } from './files.svelte'
 import { heldFiles } from './held-files.svelte'
 import { Once } from './once'
+import { overlay } from './overlay'
 import { forgetMoves, ownPointersHere, ownPointersOf } from './places'
 import { Pointed } from './pointed'
 import { chatName } from './pointers'
@@ -413,24 +414,24 @@ class Store {
   scheduled(chat: string): Promise<Scheduled[] | null> {
     return this.on.server.scheduledOf(chat)
   }
-  async unsend(chat: string): Promise<string | null> {
-    const { me, here, account: as } = this
-    if (!here || !me) return null
-    const now = Date.now()
-    const waiting = here.engine
-      .pending(chat)
-      .filter((row) => row.event.kind === 'post' && now - row.madeAt <= UNSEND_WITHIN)
-      .at(-1)
-    if (waiting?.event.kind === 'post') {
-      const { body, message } = waiting.event
-      await here.engine.takeBack(chat, { kind: 'delete', id: newId(), target: message }, true)
-      return body
-    }
-    const last = (await here.cache.window({ chat, limit: 20 }))
-      .map((one) => one.message)
-      .filter((one) => one.author === me && !one.deleted && now - one.at <= UNSEND_WITHIN)
-      .at(-1)
-    return last && (await this.write(chat, { kind: 'delete', target: last.id }, as)) ? last.body : null
+  async unsend(chat: string, parent?: string): Promise<void> {
+    const { me, here } = this
+    if (!here || !me) return
+    const { drafts, engine, cache } = here
+    const since = Date.now() - UNSEND_WITHIN
+    const listed = parent ? (one: Message) => one.parent === parent : isMain
+    await engine.unsend(chat, async () => {
+      const placed = await cache.window({ chat, limit: 20, ...(parent ? { parent } : {}) })
+      const { messages, pending } = overlay(placed, engine.pending(chat), me, listed)
+      const last = [...messages, ...pending]
+        .filter((one) => one.author === me && !one.deleted && one.at >= since)
+        .at(-1)
+      if (!last || this.here !== here) return null
+      return {
+        event: { kind: 'delete', id: newId(), target: last.id },
+        also: last.body ? [drafts.regained(chat, last.body, parent)] : [],
+      }
+    })
   }
   owes(message: string): boolean {
     this.heardSends()
