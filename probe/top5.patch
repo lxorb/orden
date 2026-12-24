@@ -1,0 +1,541 @@
+diff --git a/apps/desktop/src/lib/ai-chat/src/store/chat.svelte.ts b/apps/desktop/src/lib/ai-chat/src/store/chat.svelte.ts
+index adc35b1921..62f98abf34 100644
+--- a/apps/desktop/src/lib/ai-chat/src/store/chat.svelte.ts
++++ b/apps/desktop/src/lib/ai-chat/src/store/chat.svelte.ts
+@@ -108,7 +108,7 @@ import type { Attached, Ended, Once, Panel, Way } from '../commands/types'
+ import { type Queued, queuedWords, Sends } from './sends.svelte'
+ import { engineOf } from './setup'
+ import { snapshot } from './snapshot'
+-import { keepWaiting, takeWaiting, type Waiting } from './waiting'
++import { keepWaiting, leaveWaiting, takeWaiting, type Waiting } from './waiting'
+ import { tokens } from './numbers'
+ import { switchCost } from '../switch-cost'
+ import { editMessage, lastMessage, openRewind, switchBranch } from '../review/index'
+@@ -357,9 +357,17 @@ class Chat implements Panel {
+       delete thread.archived
+       thread.state = now
+     }
+-    this.relist()
++    if (this.lives[thread.id]?.at === 'claiming') this.listAgain(thread)
++    else void this.changedHead(thread)
++  }
++  private listAgain(thread: Thread): void {
++    if (!isDeleted(thread.id)) this.live.set(thread.id, isHere(thread))
+     if (thread === this.open) this.head = headOf(thread)
+-    if (this.lives[thread.id]?.at !== 'claiming') void this.kept(thread)
++    this.relist()
++  }
++  private changedHead(thread: Thread): Promise<void> {
++    this.listAgain(thread)
++    return this.kept(thread)
+   }
+   private async kept(thread: Thread): Promise<void> {
+     if (!isNew(thread)) await keepThread(thread).catch(() => undefined)
+@@ -374,8 +382,7 @@ class Chat implements Panel {
+     if (!thread) return
+     if (on) thread.pinned = Date.now()
+     else delete thread.pinned
+-    this.relist()
+-    await this.kept(thread)
++    await this.changedHead(thread)
+   }
+   private async findParentsOnce(spaces: readonly string[]): Promise<void> {
+     let wrote = 0
+@@ -486,6 +493,7 @@ class Chat implements Panel {
+     this.watched = Object.fromEntries([...this.watching].map((one) => [one.id, [...one.turns]]))
+   })
+   watch(thread: Thread): void {
++    this.live.set(thread.id, isHere(thread))
+     this.watching.add(thread)
+     this.watched = { ...this.watched, [thread.id]: [...thread.turns] }
+   }
+@@ -513,9 +521,7 @@ class Chat implements Panel {
+       this.show(thread)
+     }
+     this.relist()
+-    void keepThread(thread)
+-      .catch(() => undefined)
+-      .then(() => this.refreshHeads())
++    void keepThread(thread).catch(() => undefined)
+   }
+   startAside(space: string, title: string, mode: Mode, text: string, only?: string[]): Promise<Ended> {
+     const thread = { ...this.fresh(), space, title, mode, ...(only ? { only } : {}) }
+@@ -523,27 +529,21 @@ class Chat implements Panel {
+     return this.turn(thread, text)
+   }
+   touched(thread: Thread): void {
+-    this.live.set(thread.id, isHere(thread))
+-    this.relist()
+     if (thread === this.open) {
+       this.everything = true
+       this.draw()
+     }
+-    void this.kept(thread)
++    void this.changedHead(thread)
+   }
+   answered(thread: Thread): void {
+     thread.answered = Date.now()
+-    this.live.set(thread.id, isHere(thread))
+-    this.relist()
+-    void this.kept(thread)
++    void this.changedHead(thread)
+   }
+   async saw(id: string): Promise<void> {
+-    const thread = this.threadOf(id) ?? (await this.held(id))
++    const thread = await this.held(id)
+     if (!thread) return
+-    const seen = Date.now()
+-    thread.seen = seen
+-    this.relist()
+-    await this.kept(thread)
++    thread.seen = Date.now()
++    await this.changedHead(thread)
+   }
+   showThreads(query = ''): void {
+     if (this.listing && !query) {
+@@ -609,12 +609,10 @@ class Chat implements Panel {
+     thread.answering = turn.id
+     this.beat ??= setInterval(() => this.answersAlive(), ANSWER_BEAT)
+     this.unkept.delete(thread)
+-    const listed = this.every.some((one) => one.id === thread.id)
+-    const kept = keepThread(thread).catch(() => undefined)
++    void this.kept(thread)
+     const over = this.sends.leaving(thread)
+     onceKept(thread.id, (written) => written && over(true))
+     if (thread === this.open) rememberOpen(thread.id)
+-    if (!listed) void kept.then(() => this.refreshHeads())
+   }
+   private readonly writtenThere = new Set<string>()
+   private readonly reading = new Map<string, Promise<Thread | null>>()
+@@ -724,8 +722,11 @@ class Chat implements Panel {
+     const words = text.trim()
+     if (!thread || !turn || !words || this.answers(thread)) return
+     this.editing = null
+-    void editMessage(thread, turn, words, this)
++    const { id, chips, around } = queuedWords(words)
++    this.resent = { id, chat: thread.id, text: words, chips, around }
++    void editMessage(thread, turn, words, this).finally(() => (this.resent = null))
+   }
++  private resent = $state.raw<Waiting | null>(null)
+   fill(thread: Thread, text: string): void {
+     if (thread === this.open) this.editing = this.changing = null
+     if (text.trim()) this.giveBack(thread, queuedWords(text))
+@@ -878,35 +879,46 @@ class Chat implements Panel {
+         .map(({ id, text, chips, around, once }) => ({ id, chat, text, chips, around, ...(once ? { once } : {}) })),
+     )
+     const field = { id: this.field, chat: this.head?.id ?? '', text, chips }
+-    return text.trim() || chips.length ? [...sends, field] : sends
++    return [...(this.resent ? [this.resent] : []), ...sends, ...(text.trim() || chips.length ? [field] : [])]
+   }
+   readonly waitingSoon = afterQuiet(() => writing(this.keepWaiting()), KEEP_QUIET, KEEP_AT_MOST)
+   private wordsLeft = false
+   private async keepWaiting(): Promise<void> {
+     if (this.wordsLeft) await this.wordsBack(this.every)
+-    const kept = this.waiting().map(({ around, ...one }) => {
++    await keepWaiting(workspace.windowSlot, this.waitingMay())
++  }
++  leaveWaiting(): void {
++    leaveWaiting(workspace.windowSlot, this.waitingMay())
++  }
++  private waitingMay(): Waiting[] {
++    const may = this.waiting().map(({ around, ...one }) => {
+       const root = workspace.spaces.find((space) => space.id === this.spaceOf(one.chat))?.root
+       return { ...one, chips: chipsMay(one.chips), ...(around ? { around: aroundMay(around, root) } : {}) }
+     })
+-    await keepWaiting(workspace.windowSlot, $state.snapshot(kept))
++    return $state.snapshot(may)
+   }
+   private async wordsBack(heads: readonly Listed[]): Promise<string | undefined> {
+     let from: string | undefined
+     this.wordsLeft = false
+     try {
+       await workspace.spacesKnown()
+-      for (const { id, chat, text, chips: held, around, once } of (await takeWaiting(workspace.windowSlot)).reverse()) {
+-        const chips = held.filter((one) => one.kind !== 'tab')
+-        const head = heads.find((one) => one.id === chat)
+-        const said = head && (await threadCopy(head.space, chat).catch(() => null))
+-        if (said?.turns.some((turn) => turn.draft?.id === id)) continue
+-        if (around && head) {
+-          this.sends.ahead(chat, { id, text, chips, around, ...(once ? { once } : {}), at: 'back' })
+-        } else {
+-          this.backInField({ text, chips })
+-          from = chat
++      await takeWaiting(workspace.windowSlot, async (rows) => {
++        const chats = await Promise.all(
++          heads
++            .filter((head) => rows.some((one) => one.chat === head.id))
++            .map((head) => threadCopy(head.space, head.id).catch(() => null)),
++        )
++        const said = new Set(chats.flatMap((one) => one?.turns.map((turn) => turn.draft?.id) ?? []))
++        for (const { id, chat, text, chips: held, around, once } of rows.filter((one) => !said.has(one.id)).reverse()) {
++          const chips = held.filter((one) => one.kind !== 'tab')
++          if (around && heads.some((one) => one.id === chat)) {
++            this.sends.ahead(chat, { id, text, chips, around, ...(once ? { once } : {}), at: 'back' })
++          } else {
++            this.backInField({ text, chips })
++            from = chat
++          }
+         }
+-      }
++      })
+       this.waitingSoon()
+     } catch (error) {
+       this.wordsLeft = true
+@@ -1035,8 +1047,8 @@ class Chat implements Panel {
+     unclaimAnswer(thread.id)
+     if (life?.lost) this.awaitFreed(thread.id)
+     if (thread === this.open) rememberOpen(thread.id)
++    this.relist()
+     this.spare(thread)
+-    await this.refreshHeads()
+   }
+   private spare(thread: Thread): void {
+     const { id } = thread
+@@ -1051,6 +1063,7 @@ class Chat implements Panel {
+       onceKept(id, () => this.spare(thread))
+     )
+       return
++    this.relist()
+     this.live.delete(id)
+     this.spared++
+   }
+@@ -1107,15 +1120,14 @@ class Chat implements Panel {
+     const text = this.text.trim()
+     if (!text || !thread || !this.running.includes(thread.id)) return
+     this.taken()
+-    this.steerWords(thread, text)
++    this.steerWith(thread, queuedWords(text))
+   }
+-  private steerWords(thread: Thread, text: string): void {
++  private steerWith(thread: Thread, { settle, ...send }: Queued): void {
++    this.sends.ahead(thread.id, { ...send, at: 'steering' })
++    settle?.({ stop: 'stopped', turn: null, usage: null })
+     const provider = ai.provider(thread.provider)
+-    if (!provider) return
+-    const send: Queued = { ...queuedWords(text), at: 'steering' }
+-    this.sends.ahead(thread.id, send)
+-    void engineOf(provider.kind)
+-      .then((engine) => engine.steer(thread, text))
++    void Promise.resolve(provider && engineOf(provider.kind))
++      .then((engine) => engine?.steer(thread, send.text))
+       .catch(() => false)
+       .then((took) => {
+         const life = this.lives[thread.id]
+@@ -1182,8 +1194,9 @@ class Chat implements Panel {
+       void this.run(thread, one)
+       return
+     }
+-    this.unqueue(id)
+-    this.steerWords(thread, one.text)
++    if (one.chips.length) return
++    this.changing = null
++    this.steerWith(thread, one)
+   }
+   moveQueued(from: number, to: number): void {
+     if (this.open) this.sends.reorder(this.open.id, from, to)
+@@ -1240,7 +1253,7 @@ class Chat implements Panel {
+     rememberMode(mode)
+     if (!thread) return
+     putFields(thread, { mode })
+-    this.changedHead(thread)
++    void this.changedHead(thread)
+   }
+   nextMode(): void {
+     this.setMode(nextMode(this.open?.mode ?? lastMode()))
+@@ -1297,7 +1310,7 @@ class Chat implements Panel {
+     if (changed) thread.usage = noUsage(info?.window ?? null)
+     else if (info) thread.usage = { ...thread.usage, window: info.window ?? thread.usage.window }
+     if (!info?.fast) delete thread.fast
+-    this.changedHead(thread)
++    void this.changedHead(thread)
+     const listed = ai.provider(provider)
+     if (listed) void this.loadModels(listed)
+   }
+@@ -1318,19 +1331,14 @@ class Chat implements Panel {
+     const level = effort === 'next' ? nextEffort(thread.effort, model.efforts) : within(effort, model.efforts)
+     putFields(thread, { effort: level })
+     rememberEffort(thread.provider, thread.model, level)
+-    this.changedHead(thread)
++    void this.changedHead(thread)
+   }
+   setFast(on?: boolean): void {
+     const thread = this.open
+     if (!thread || !this.model?.fast) return
+     if (on ?? !thread.fast) thread.fast = true
+     else delete thread.fast
+-    this.changedHead(thread)
+-  }
+-  private changedHead(thread: Thread): void {
+-    if (thread === this.open) this.head = headOf(thread)
+-    this.relist()
+-    void this.kept(thread)
++    void this.changedHead(thread)
+   }
+   compact(focus?: string): void {
+     if (this.open) void this.compacted(this.open, focus)
+@@ -1381,8 +1389,7 @@ class Chat implements Panel {
+     const named = name ?? (await prompt.ask({ title: 'Rename', value: thread.title }))
+     if (!named?.trim()) return
+     thread.title = named.trim()
+-    this.changedHead(thread)
+-    unawaited(this.refreshHeads())
++    unawaited(this.changedHead(thread))
+   }
+   branch(name?: string, from?: string): void {
+     const thread = this.open
+@@ -1392,7 +1399,7 @@ class Chat implements Panel {
+     this.show(copy)
+     this.relist()
+     rememberOpen(copy.id)
+-    void this.kept(copy).then(() => this.refreshHeads())
++    void this.kept(copy)
+     this.focus()
+   }
+   voice(on?: boolean): void {
+@@ -1438,7 +1445,6 @@ class Chat implements Panel {
+     if (archived) this.end(thread.id, 'archive')
+     await this.kept(thread)
+     if (archived && thread === this.open) this.newThread()
+-    await this.refreshHeads()
+   }
+   async remove(id = this.open?.id): Promise<void> {
+     if (!id) return
+@@ -1461,7 +1467,7 @@ class Chat implements Panel {
+     }
+     this.end(id, 'delete')
+     this.forgetThread(id)
+-    await this.refreshHeads()
++    this.relist()
+   }
+   heardDeleted(id: string): void {
+     this.end(id, 'delete', false)
+@@ -1494,6 +1500,7 @@ void import('../helpers/helpers.svelte').then(({ helpers }) => {
+ owes('work', () => {
+   for (const done of keepOwed()) writing(done.catch(() => undefined))
+ })
++owes('end', () => chat.leaveWaiting())
+ tasks.watch((id) => chat.worked(id))
+ panelKeepsUnread()
+ $effect.root(() => {
+diff --git a/apps/desktop/src/lib/ai-chat/src/store/chat.test.ts b/apps/desktop/src/lib/ai-chat/src/store/chat.test.ts
+index 61083854fb..6cc2437125 100644
+--- a/apps/desktop/src/lib/ai-chat/src/store/chat.test.ts
++++ b/apps/desktop/src/lib/ai-chat/src/store/chat.test.ts
+@@ -143,6 +143,7 @@ vi.mock('../review/index', () => ({
+   editMessage: (_thread: unknown, turn: string, text: string, panel: { send(text: string): void }) => {
+     edits.push(`${turn}:${text}`)
+     panel.send(text)
++    return Promise.resolve()
+   },
+   lastMessage: () => null,
+   openRewind: (...args: unknown[]) => void rewinds.push(args),
+@@ -163,8 +164,10 @@ const ticking = vi.hoisted(() => ({
+   answer: null as { id: string; ticked: boolean } | null,
+   asked: [] as string[],
+ }))
++const asksName = vi.hoisted(() => vi.fn<() => Promise<string | null>>())
+ vi.mock('../../../ui-kit/src/prompt.svelte', () => ({
+   prompt: {
++    ask: asksName,
+     confirm: () => Promise.resolve(true),
+     chooseTicking: (options: { title: string }) => {
+       ticking.asked.push(options.title)
+@@ -641,6 +644,32 @@ describe('the field while a message is changed', () => {
+     expect(steer).toHaveBeenCalledWith(expect.anything(), 'second')
+     expect(sentWords()).toEqual(['first'])
+   })
++  test('keeps a queued message whole when its note cannot go into the running answer', async () => {
++    const chat = await asked()
++    const answer = await queuedBehind(chat)
++    chat.chips = [{ kind: 'words', id: 'Herons', label: 'Herons', text: 'Herons fish.' }]
++    chat.text = 'with a note'
++    chat.submit(around)
++    chat.steerQueued(chat.queue[1]!.id)
++    expect(chat.queue[1]).toMatchObject({ text: 'with a note', chips: [{ id: 'Herons' }] })
++    expect(engine.steer).not.toHaveBeenCalled()
++    answer()
++  })
++  test('lists a chat by the name typed while its answer ended behind another chat', async () => {
++    const chat = await asked()
++    const id = chat.thread!.id
++    const answer = await queuedBehind(chat)
++    chat.unqueue(chat.queue[0]!.id)
++    let named: (name: string) => void = () => undefined
++    asksName.mockReturnValueOnce(new Promise((resolve) => (named = resolve)))
++    const renamed = chat.rename(undefined, id)
++    chat.newThread()
++    answer()
++    await waitFor(() => expect(chat.threadOf(id)).toBeNull())
++    named('Herons')
++    await renamed
++    expect(chat.heads.find((one) => one.id === id)?.title).toBe('Herons')
++  })
+   async function heldAfterAnswer(chat: Awaited<ReturnType<typeof asked>>) {
+     const answer = await queuedBehind(chat)
+     chat.text = 'my draft'
+diff --git a/apps/desktop/src/lib/ai-chat/src/store/waiting.ts b/apps/desktop/src/lib/ai-chat/src/store/waiting.ts
+index 17eea24c06..6eb5d13fa3 100644
+--- a/apps/desktop/src/lib/ai-chat/src/store/waiting.ts
++++ b/apps/desktop/src/lib/ai-chat/src/store/waiting.ts
+@@ -1,5 +1,16 @@
+ import { owed, oweTogether } from '../../../held-database/src/api'
+-import { ifFree, livingWindows, locksHere, locksWork, log } from '../../../platform/src/api'
++import {
++  forget,
++  ifFree,
++  isRecord,
++  keep,
++  livingWindows,
++  locksHere,
++  locksWork,
++  log,
++  stored,
++  stringList,
++} from '../../../platform/src/api'
+ import { loadSlots } from '../../../session/src/api'
+ import type { Way } from '../commands/types'
+ import type { Around } from './gather'
+@@ -13,12 +24,46 @@ export interface Waiting {
+   around?: Around
+   once?: Way
+ }
++interface Change {
++  was: readonly string[]
++  now: readonly Waiting[]
++}
+ const WHO = 'chats'
+ const rows = owed<Waiting & { window: number }>('ai-waiting')
+ let written: readonly string[] | null = null
+ let last = ''
++const idsOf = (list: readonly Waiting[]) => list.map((one) => one.id)
++const without = (list: readonly Waiting[], ids: readonly string[]) => list.filter((one) => !ids.includes(one.id))
+ const rowsOf = async (window: number) =>
+   (await rows.of(WHO)).map((one) => one.value).filter((one) => one.window === window)
++function write(window: number, { was, now }: Change): Promise<void> {
++  const ids = idsOf(now)
++  return oweTogether([
++    ...was.filter((id) => !ids.includes(id)).map((id) => rows.owing(WHO, id, () => undefined)),
++    ...now.map((one) => rows.owing(WHO, one.id, () => ({ ...one, window }))),
++  ])
++}
++const LEFT = 'orden:ai-waiting-left:'
++const leftKey = (window: number) => LEFT + String(window)
++const isChange = (one: unknown): one is Change => isRecord(one) && !!stringList(one.was) && Array.isArray(one.now)
++function leftBy(window: number): Change {
++  const left = stored(leftKey(window))
++  return isChange(left) ? left : { was: [], now: [] }
++}
++const windowsLeft = () =>
++  Object.keys(localStorage).flatMap((key) => (key.startsWith(LEFT) ? [Number(key.slice(LEFT.length))] : []))
++export function leaveWaiting(window: number, now: readonly Waiting[]): void {
++  const { was, now: before } = written ? { was: written, now: [] } : leftBy(window)
++  const left: Change = { was, now: [...without(before, idsOf(now)), ...now] }
++  if (!left.was.length && !left.now.length) return
++  if (keep(leftKey(window), JSON.stringify(left), true)) return
++  forget(leftKey(window))
++  log('warn', 'ai: storage took no copy of the words the page left')
++}
++async function land(window: number): Promise<void> {
++  await write(window, leftBy(window))
++  forget(leftKey(window))
++}
+ async function ifGone(window: number, mine: number, work: () => Promise<void>): Promise<void> {
+   const { ownSlot, slotLock } = await loadSlots()
+   const locks = locksHere()
+@@ -29,28 +74,28 @@ async function ifGone(window: number, mine: number, work: () => Promise<void>):
+   } else if (mine === 0 && !(await livingWindows()).map(ownSlot).includes(window)) await work()
+ }
+ async function takeOver(from: number, to: number): Promise<void> {
++  await land(from)
+   const left = await rowsOf(from)
+   await oweTogether(left.map(({ id }) => rows.owing(WHO, id, (was) => was && { ...was, window: to })))
+ }
+-export async function takeWaiting(window: number): Promise<Waiting[]> {
+-  const others = new Set((await rows.of(WHO)).map((one) => one.value.window))
++export async function takeWaiting(window: number, put: (mine: readonly Waiting[]) => Promise<void>): Promise<void> {
++  const others = new Set([...(await rows.of(WHO)).map((one) => one.value.window), ...windowsLeft()])
+   others.delete(window)
+   for (const one of others) await ifGone(one, window, () => takeOver(one, window))
++  await land(window)
+   const mine = await rowsOf(window)
+-  written = mine.map((one) => one.id)
+-  return mine
++  await put(mine)
++  written = idsOf(mine)
+ }
+ export async function keepWaiting(window: number, now: readonly Waiting[]): Promise<void> {
+   const was = written
+   const words = JSON.stringify([window, now])
+   if (!was || words === last) return
+   last = words
+-  const ids = (written = now.map((one) => one.id))
++  written = idsOf(now)
+   try {
+-    await oweTogether([
+-      ...was.filter((id) => !ids.includes(id)).map((id) => rows.owing(WHO, id, () => undefined)),
+-      ...now.map((one) => rows.owing(WHO, one.id, () => ({ ...one, window }))),
+-    ])
++    await write(window, { was, now })
++    if (last === words) forget(leftKey(window))
+   } catch (error) {
+     last = ''
+     written = [...new Set([...was, ...written])]
+diff --git a/apps/desktop/src/lib/ai-chat/test/waiting.effect.test.ts b/apps/desktop/src/lib/ai-chat/test/waiting.effect.test.ts
+index 2c5576084d..3213b0a30c 100644
+--- a/apps/desktop/src/lib/ai-chat/test/waiting.effect.test.ts
++++ b/apps/desktop/src/lib/ai-chat/test/waiting.effect.test.ts
+@@ -217,6 +217,27 @@ test('a message sent is on the disk at once, before anything is gathered for it'
+   chat.waitingSoon.cancel()
+   await vi.waitFor(async () => expect(await onDisk()).toEqual(['asked just now']))
+ })
++test('words a page left before the disk had them are back, also when the next page is left before it read them (lxorb/orden-issues#2767)', async () => {
++  const leave = async () => {
++    const { settleUp, written } = await import('../../parting/src/api')
++    settleUp()
++    const left = Object.entries(localStorage)
++    await written()
++    for (const [key, value] of left) localStorage.setItem(key, value)
++    vi.stubGlobal('indexedDB', new IDBFactory())
++  }
++  const { chat } = await busyWith('second')
++  chat.text = 'half a thou'
++  await leave()
++  const known = vi.spyOn(place, 'spacesKnown').mockReturnValueOnce(new Promise(() => undefined))
++  const next = await start()
++  await vi.waitFor(() => expect(known).toHaveBeenCalled())
++  next.chat.text = 'and more'
++  await leave()
++  const last = await start()
++  await vi.waitFor(() => expect(texts(last.chat.queue)).toEqual(['second']))
++  expect(last.chat.text).toBe('half a thou\n\nand more')
++})
+ test('the first message of a chat that never reached the disk comes back to the field', async () => {
+   engine.begins = false
+   const before = await start()
+diff --git a/apps/desktop/src/lib/ai-sidebar/src/Queue.effect.test.ts b/apps/desktop/src/lib/ai-sidebar/src/Queue.effect.test.ts
+index c4d7ffc7da..a8fc1bb424 100644
+--- a/apps/desktop/src/lib/ai-sidebar/src/Queue.effect.test.ts
++++ b/apps/desktop/src/lib/ai-sidebar/src/Queue.effect.test.ts
+@@ -54,6 +54,9 @@ test('only words are offered to a running answer, and only where it takes them (
+   expect(target.querySelector('.queued .bubble')).toBeNull()
+   expect(button('Remove')).toBeDefined()
+   expect(steer()).toBeUndefined()
++  panel.queue = [{ ...one('q'), chips: [{ kind: 'file', id: 'Herons.md', label: 'Herons.md' }] }]
++  flushSync()
++  expect(steer()).toBeUndefined()
+ })
+ test('a queued message dragged is the one that lands though the first was sent meanwhile', () => {
+   panel.queue = ['a', 'b', 'c', 'd'].map(one)
+diff --git a/apps/desktop/src/lib/ai-sidebar/src/Queue.svelte b/apps/desktop/src/lib/ai-sidebar/src/Queue.svelte
+index f1f8501b86..645a7b3d20 100644
+--- a/apps/desktop/src/lib/ai-sidebar/src/Queue.svelte
++++ b/apps/desktop/src/lib/ai-sidebar/src/Queue.svelte
+@@ -38,7 +38,7 @@
+ 
+ {#snippet tools(one: (typeof queue)[number])}
+   <span class="tools">
+-    {#if chat.canSteer && one.text && !one.chips.some((chip) => chip.image)}
++    {#if chat.canSteer && one.text && !one.chips.length}
+       <Tool
+         label="Send into the running answer"
+         title="Send now, into the running answer"
