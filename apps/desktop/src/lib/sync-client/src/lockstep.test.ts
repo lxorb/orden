@@ -55,8 +55,7 @@ const FAULTS: [string, Omit<Options, 'seed'>][] = [
     {
       device: broken(({ disk }) => {
         const write = disk.write.bind(disk)
-        let count = 0
-        disk.write = (...given) => (++count % 5 ? write(...given) : Promise.resolve())
+        disk.write = (path, text, was) => (hash32(text) % 5 ? write(path, text, was) : Promise.resolve())
       }),
     },
   ],
@@ -100,8 +99,27 @@ const FAULTS: [string, Omit<Options, 'seed'>][] = [
     {
       device: broken((device) => {
         const act = device.act.bind(device)
-        let count = 0
-        device.act = (action) => act(action.t === 'type' && ++count % 5 === 0 ? { ...action, at: 1 } : action)
+        device.act = (action) =>
+          act(action.t === 'type' && hash32(action.words) % 5 === 0 ? { ...action, at: 1 } : action)
+      }),
+    },
+  ],
+  [
+    'an engine that leaves out one typed word in seven',
+    {
+      device: broken((device) => {
+        const act = device.act.bind(device)
+        device.act = (action) =>
+          action.t === 'type' && hash32(action.words) % 7 === 0 ? Promise.resolve() : act(action)
+      }),
+    },
+  ],
+  [
+    'an engine with which a deleted note is still there',
+    {
+      device: broken((device) => {
+        const act = device.act.bind(device)
+        device.act = (action) => (action.t === 'delete' ? Promise.resolve() : act(action))
       }),
     },
   ],
@@ -226,46 +244,18 @@ test('a core of one step function runs beside the engine on the same disk and ac
   }
   expect((await beside({ ...pair, now: { device: toy(forgets), ...alone } }, 1, 6)).said).toContain('owes owed')
 })
-const line = { note: 'Line.md', at: 1 / 15 }
-const made = [act(0, { t: 'create', folder: null, name: line.note, words: 'a b c d e f g h' }), pass(0), settle]
-const FAULTS_OF_TODAY: [string, Step[], string][] = [
-  [
-    'a word is left out where another program changed the line it was typed in (lxorb/orden-issues#2857)',
-    [
-      ...made,
-      act(0, { t: 'type', ...line, words: 'x' }),
-      act(0, { t: 'edit-file', ...line, words: 'y\n', cut: 0 }),
-      pass(0),
-    ],
-    'a y\n b c d e f g h',
-  ],
-  [
-    'a word typed and not saved is gone after a power cut',
-    [
-      ...made,
-      act(0, { t: 'type', ...line, words: 'x' }),
-      { t: 'crash', device: 0 },
-      { t: 'launch', device: 0 },
-      pass(0),
-    ],
-    'a b c d e f g h',
-  ],
-  [
-    'a deleted note is back where another device arranged the list (lxorb/orden-issues#3033)',
-    [
-      ...made,
-      pass(1),
-      settle,
-      act(1, { t: 'delete', target: line.note }),
-      act(0, { t: 'place', target: 'Plan.md', at: 1 }),
-      pass(0),
-      settle,
-      pass(1),
-    ],
-    'a b c d e f g h',
-  ],
-]
-test.each(FAULTS_OF_TODAY)('today’s engine, named for the comparison: %s', async (_, script, words) => {
-  const { account } = await simulate({ seed: 7, devices: 2, faults: CALM, script: [...script, settle], ...engine })
-  expect(Object.values(account.texts)).toContain(words)
+test('today’s engine, named for the comparison: a word typed and not saved is gone after a power cut', async () => {
+  const line = { note: 'Line.md', at: 1 / 15 }
+  const script: Step[] = [
+    act(0, { t: 'create', folder: null, name: line.note, words: 'a b c d e f g h' }),
+    pass(0),
+    settle,
+    act(0, { t: 'type', ...line, words: 'x' }),
+    { t: 'crash', device: 0 },
+    { t: 'launch', device: 0 },
+    pass(0),
+    settle,
+  ]
+  const { account } = await simulate({ seed: 7, devices: 2, faults: CALM, script, ...engine })
+  expect(Object.values(account.texts)).toContain('a b c d e f g h')
 })

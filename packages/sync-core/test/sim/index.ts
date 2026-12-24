@@ -13,7 +13,7 @@ export type {
   View,
 } from './adapters'
 export { pathsIn, picked } from './adapters'
-export { markersIn, stem } from './checks'
+export { markersIn } from './checks'
 export { CALM, Clock } from './network'
 export { type Difference, type Kind, type Known, lockstep, type Pair, saidOf, wordsOf } from './lockstep'
 export { Random } from './random'

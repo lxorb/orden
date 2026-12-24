@@ -8,7 +8,6 @@ import {
   type Pair,
   Random,
   saidOf,
-  stem,
   type Step,
   wordsOf,
 } from '@orden/sync-core/sim'
@@ -71,27 +70,10 @@ function cutWhileTyping({ since, kind, words }: Difference): boolean {
   }
   return false
 }
-function deletedBesidePlace({ since, kind, words, old }: Difference): boolean {
-  if (kind !== 'stale' && kind !== 'lost') return false
-  const acts = actsIn(since).map(({ action }) => action)
-  const plain = (path: string) => path.split('/').map(stem).join('/')
-  const gone = acts.flatMap((one) => (one.t === 'delete' ? [plain(String(one.target))] : []))
-  const isGone = (path: string) => gone.some((at) => plain(path) === at || plain(path).startsWith(`${at}/`))
-  const left = new Set(Object.entries(old).flatMap(([path, text]) => (text && isGone(path) ? wordsOf(text) : [])))
-  return acts.some((one) => one.t === 'place') && words.every((word) => left.has(word))
-}
 export const KNOWN: readonly Known[] = [
   { name: 'two wrote in one note: either order is right', holds: wroteBeside },
   { name: 'two arranged one folder, or two rows have one position: either order is right', holds: arrangedBeside },
-  {
-    name: 'two sides rewrote one place: the engine leaves out one of them, or says a word twice (lxorb/orden-issues#2857)',
-    holds: ({ kind }) => kind === 'kept' || kind === 'once',
-  },
   { name: 'typed and not saved when the power is cut: the engine loses it', holds: cutWhileTyping },
-  {
-    name: 'deleted while another device arranged the list: the engine may bring it back (lxorb/orden-issues#3033)',
-    holds: deletedBesidePlace,
-  },
 ]
 const MIRROR: Partial<Record<Kind, Kind>> = {
   lost: 'found',
