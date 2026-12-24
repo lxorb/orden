@@ -158,225 +158,111 @@ describe('the markdown for one thing', () => {
   })
 })
 describe('what a share becomes', () => {
-  const day = new Date('2026-09-12T10:00:00Z')
-  test('shared words are words, and a tag in them opens no markup', () => {
-    const plan = sharedPlan(
+  type Carried = Partial<SharedItem> & { body?: string | Uint8Array; at?: string }
+  const planned = (items: Carried[], subject = '', folder = '', title = '') =>
+    sharedPlan(
       arrived({
-        subject: 'A page',
-        items: [item({ text: 'Fine <img src=https://t.example/p.gif><style>body{display:none}</style>' })],
+        subject,
+        items: items.map(({ body, at: _at, ...one }) => item({ size: body?.length ?? 0, ...one })),
       }),
-      new Map(),
-      day,
-      new Map(),
+      new Map(items.flatMap(({ body }, at) => (body ? [[at, typeof body === 'string' ? bytes(body) : body]] : []))),
+      new Date('2026-09-12T10:00:00Z'),
+      new Map(items.flatMap(({ at: stored }, at) => (stored ? [[at, stored]] : []))),
+      folder,
+      title,
     )
-    const note = plan.files[0]
-    const text = note?.kind === 'note' ? note.text : ''
+  const paths = (plan: ReturnType<typeof planned>) => plan.files.map((one) => one.path)
+  const words = (plan: ReturnType<typeof planned>) => plan.files.map((one) => (one.kind === 'note' ? one.text : null))
+  const PDF: Carried = { name: 'Lecture 4.pdf', mime: 'application/pdf', body: '%PDF' }
+  const HUT: Carried = { name: 'hut.png', mime: 'image/png', body: 'png' }
+  const markdown = (name: string, body: string): Carried => ({ name, mime: 'text/markdown', body })
+  test('shared words are words, and a tag in them opens no markup', () => {
+    const [text] = words(
+      planned([{ text: 'Fine <img src=https://t.example/p.gif><style>body{display:none}</style>' }], 'A page'),
+    )
     expect(text).toContain('Fine \\<img src=https://t.example/p.gif>\\<style>')
     expect(text).not.toMatch(/(?<!\\)<(?=[A-Za-z/])/)
   })
   test('a link, with where it came from and when', () => {
-    const plan = sharedPlan(
-      arrived({ subject: 'A page', items: [item({ text: 'Read this: https://x.test/a' })] }),
-      new Map(),
-      day,
-      new Map(),
-    )
-    expect(plan.files).toHaveLength(1)
-    const note = plan.files[0]
-    expect(note?.kind).toBe('note')
-    expect(note?.path).toBe('A page.md')
-    expect(note?.kind === 'note' && note.text).toBe(
-      '---\ndate: 2026-09-12\nsource: https://x.test/a\n---\n\n# A page\n\nRead this: https://x.test/a\n',
-    )
+    expect(planned([{ text: 'Read this: https://x.test/a' }], 'A page').files).toEqual([
+      {
+        kind: 'note',
+        path: 'A page.md',
+        text: '---\ndate: 2026-09-12\nsource: https://x.test/a\n---\n\n# A page\n\nRead this: https://x.test/a\n',
+      },
+    ])
   })
   test('shared words read back as themselves, and shared markdown stays markdown', () => {
-    const plan = sharedPlan(
-      arrived({
-        subject: 'Prices',
-        items: [
-          item({ mime: 'text/plain', text: 'Tickets $5-$10, format is %%d\nrest' }),
-          item({ mime: 'text/markdown', text: 'Some **bold** and $x^2$' }),
-        ],
-      }),
-      new Map(),
-      day,
-      new Map(),
+    const plan = planned(
+      [
+        { mime: 'text/plain', text: 'Tickets $5-$10, format is %%d\nrest' },
+        { mime: 'text/markdown', text: 'Some **bold** and $x^2$' },
+      ],
+      'Prices',
     )
-    const note = plan.files[0]
-    expect(note?.kind === 'note' && note.text).toContain(
-      'Tickets \\$5-\\$10, format is %\\%d\nrest\n\nSome **bold** and $x^2$',
-    )
+    expect(words(plan)[0]).toContain('Tickets \\$5-\\$10, format is %\\%d\nrest\n\nSome **bold** and $x^2$')
     expect(sharedMarkdown(arrived({ items: [item({ text: 'wait ~5 or ~10' })] }))).toBe('wait \\~5 or \\~10')
   })
   test('a picture is drawn in the note from where it was stored, and the plan writes no file for it', () => {
-    const plan = sharedPlan(
-      arrived({ items: [item({ name: 'holiday.png', mime: 'image/png', size: 3 })] }),
-      new Map([[0, bytes('png')]]),
-      day,
-      new Map([[0, 'https://orden.so/i/ab12.png']]),
-    )
-    expect(plan.files.map((one) => one.path)).toEqual(['holiday.md'])
-    const note = plan.files[0]
-    expect(note?.kind === 'note' && note.text).toContain('![](https://orden.so/i/ab12.png)')
+    const plan = planned([{ ...HUT, at: 'https://orden.so/i/ab12.png' }])
+    expect(paths(plan)).toEqual(['hut.md'])
+    expect(words(plan)[0]).toContain('![](https://orden.so/i/ab12.png)')
   })
   test('into a folder chosen in the space, under a title typed over the one found', () => {
-    const plan = sharedPlan(
-      arrived({
-        subject: 'Found title',
-        items: [item({ text: 'Two huts' }), item({ name: 'hut.png', mime: 'image/png', size: 3 })],
-      }),
-      new Map([[1, bytes('png')]]),
-      day,
-      new Map([[1, '../../assets/hut.png']]),
+    const plan = planned(
+      [{ text: 'Two huts' }, { ...HUT, at: '../../assets/hut.png' }],
+      'Found title',
       'Trips/Alps/',
       '  Huts to try  ',
     )
-    expect(plan.files.map((one) => one.path)).toEqual(['Trips/Alps/Huts to try.md'])
-    const note = plan.files[0]
-    expect(note?.kind === 'note' && note.text).toContain('# Huts to try')
-    expect(note?.kind === 'note' && note.text).toContain('![](../../assets/hut.png)')
+    expect(paths(plan)).toEqual(['Trips/Alps/Huts to try.md'])
+    expect(words(plan)[0]).toContain('# Huts to try')
+    expect(words(plan)[0]).toContain('![](../../assets/hut.png)')
+    expect(paths(planned([{ text: 'x' }], 'Found', '', ' '))).toEqual(['Found.md'])
   })
-  test('a shared note file and a paper go into the chosen folder too', () => {
-    const note = sharedPlan(
-      arrived({ items: [item({ name: 'plan.md', mime: 'text/markdown', size: 4 })] }),
-      new Map([[0, bytes('# Plan')]]),
-      day,
-      new Map(),
-      'Work',
-    )
-    expect(note.files.map((one) => one.path)).toEqual(['Work/plan.md'])
-    const paper = sharedPlan(
-      arrived({ items: [item({ name: 'deck.pdf', mime: 'application/pdf', size: 3 })] }),
-      new Map([[0, bytes('pdf')]]),
-      day,
-      new Map(),
-      'Work',
-    )
-    expect(paper.files.map((one) => one.path)).toEqual(['Work/deck.pdf'])
-    const typed = (mime: string, name: string) =>
-      sharedPlan(
-        arrived({ items: [item({ name, mime, size: 3 })] }),
-        new Map([[0, bytes('abc')]]),
-        day,
-        new Map(),
-        '',
-        'Typed over',
-      ).files.map((one) => one.path)
-    expect(typed('application/pdf', 'deck.pdf')).toEqual(['Typed over.pdf'])
-    expect(typed('text/markdown', 'plan.md')).toEqual(['Typed over.md'])
-  })
-  test('a title typed empty keeps the one found', () => {
-    const plan = sharedPlan(
-      arrived({ subject: 'Found', items: [item({ text: 'x' })] }),
-      new Map(),
-      day,
-      new Map(),
-      '',
-      ' ',
-    )
-    expect(plan.files.map((one) => one.path)).toEqual(['Found.md'])
+  test('a shared note file and a paper go into the chosen folder, under the title typed', () => {
+    const plan = markdown('plan.md', '# Plan')
+    expect(paths(planned([plan], '', 'Work'))).toEqual(['Work/plan.md'])
+    expect(paths(planned([PDF], '', 'Work'))).toEqual(['Work/Lecture 4.pdf'])
+    expect(paths(planned([PDF], '', '', 'Typed over'))).toEqual(['Typed over.pdf'])
+    expect(paths(planned([plan], '', '', 'Typed over'))).toEqual(['Typed over.md'])
   })
   test('a PDF on its own is its notebook, as one imported is (#400)', async () => {
-    const plan = sharedPlan(
-      arrived({ items: [item({ name: 'Lecture 4.pdf', mime: 'application/pdf', size: 4 })] }),
-      new Map([[0, bytes('%PDF')]]),
-      day,
-      new Map(),
-    )
+    const plan = planned([PDF])
     expect(plan.format).toBe('pdf-pages')
     const [paper] = plan.files
     expect(paper).toMatchObject({ kind: 'file', path: 'Lecture 4.pdf', pages: true })
     expect(paper?.kind === 'file' && (await paper.bytes())).toEqual(bytes('%PDF'))
   })
-  test('but a PDF with words, or beside another file, is a file a note is about', () => {
-    const paper = item({ name: 'paper.pdf', mime: 'application/pdf', size: 4 })
-    const said = sharedPlan(
-      arrived({ items: [item({ text: 'Read this first' }), paper] }),
-      new Map([[1, bytes('%PDF')]]),
-      day,
-      new Map([[1, 'assets/paper.pdf']]),
-    )
-    expect(said.files.map((one) => one.path)).toEqual(['Read this first.md'])
+  test('a file is its own note, with the words it holds, whatever encoding they are in', () => {
+    const plan = planned([
+      markdown('Kit list.md', '# Kit\n\nA tent'),
+      { name: 'Café.txt', mime: 'text/plain', body: Uint8Array.from([0x43, 0x61, 0x66, 0xe9]) },
+      { name: 'Wide.txt', mime: 'text/plain', body: Uint8Array.from([0xff, 0xfe, 0x57, 0x00, 0xe9, 0x00]) },
+    ])
+    expect(paths(plan)[0]).toBe('Kit list.md')
+    expect(words(plan)).toEqual(['# Kit\n\nA tent', 'Café', 'Wé'])
   })
-  test('a markdown file is its own note, with its own bytes', () => {
-    const plan = sharedPlan(
-      arrived({
-        items: [item({ name: 'Kit list.md', mime: 'text/markdown', size: 9 })],
-      }),
-      new Map([[0, bytes('# Kit\n\nA tent')]]),
-      day,
-      new Map(),
+  test('words and pictures and a file, a PDF as well, in one note', () => {
+    const plan = planned(
+      [{ text: 'What we need' }, { ...HUT, at: 'assets/hut.png' }, { ...PDF, at: 'assets/route.pdf' }],
+      'Trip',
     )
-    expect(plan.files).toEqual([{ kind: 'note', path: 'Kit list.md', text: '# Kit\n\nA tent' }])
-  })
-  test('a text file in another encoding is the words it holds', () => {
-    const plan = sharedPlan(
-      arrived({
-        items: [
-          item({ name: 'Café.txt', mime: 'text/plain', size: 4 }),
-          item({ name: 'Wide.txt', mime: 'text/plain', size: 6 }),
-        ],
-      }),
-      new Map([
-        [0, Uint8Array.from([0x43, 0x61, 0x66, 0xe9])],
-        [1, Uint8Array.from([0xff, 0xfe, 0x57, 0x00, 0xe9, 0x00])],
-      ]),
-      day,
-      new Map(),
-    )
-    expect(plan.files.map((one) => (one.kind === 'note' ? one.text : null))).toEqual(['Café', 'Wé'])
-  })
-  test('words and pictures and a file, in one note', () => {
-    const plan = sharedPlan(
-      arrived({
-        subject: 'Trip',
-        items: [
-          item({ text: 'What we need' }),
-          item({ name: 'tent.png', mime: 'image/png', size: 3 }),
-          item({ name: 'route.pdf', mime: 'application/pdf', size: 3 }),
-        ],
-      }),
-      new Map([
-        [1, bytes('png')],
-        [2, bytes('pdf')],
-      ]),
-      day,
-      new Map([
-        [1, 'assets/tent.png'],
-        [2, 'assets/route.pdf'],
-      ]),
-    )
-    expect(plan.files.map((one) => one.path)).toEqual(['Trip.md'])
-    const note = plan.files[0]
-    const text = note?.kind === 'note' ? note.text : ''
+    expect(paths(plan)).toEqual(['Trip.md'])
+    const [text] = words(plan)
     expect(text).toContain('What we need')
-    expect(text).toContain('![](assets/tent.png)')
-    expect(text).toContain('[route.pdf](assets/route.pdf)')
+    expect(text).toContain('![](assets/hut.png)')
+    expect(text).toContain('[Lecture 4.pdf](assets/route.pdf)')
     expect(text).not.toContain('source:')
   })
   test('two notes of one name, in any case, are two notes', () => {
-    const plan = sharedPlan(
-      arrived({
-        subject: 'Trip',
-        items: [
-          item({ name: 'Kit.md', mime: 'text/markdown', size: 3 }),
-          item({ name: 'kit.md', mime: 'text/markdown', size: 3 }),
-        ],
-      }),
-      new Map([0, 1].map((at) => [at, bytes(`file ${at}`)])),
-      day,
-      new Map(),
-    )
-    expect(plan.files.map((one) => one.path)).toEqual(['Kit.md', 'kit 2.md'])
+    expect(paths(planned([markdown('Kit.md', 'one'), markdown('kit.md', 'two')], 'Trip'))).toEqual([
+      'Kit.md',
+      'kit 2.md',
+    ])
   })
   test('a file nothing carried bytes for is left out entirely', () => {
-    const plan = sharedPlan(
-      arrived({ items: [item({ name: 'gone.png', mime: 'image/png', size: 40 })] }),
-      new Map(),
-      day,
-      new Map(),
-    )
-    expect(plan.files).toEqual([])
+    expect(planned([{ name: 'gone.png', mime: 'image/png', size: 40 }]).files).toEqual([])
   })
   test('the words that came over, however many items carried them', () => {
     expect(sharedWords(arrived({ items: [item({ text: 'one' }), item({ text: 'two' })] }))).toBe('one\n\ntwo')
