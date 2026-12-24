@@ -267,6 +267,7 @@ const mathsPreview = ViewPlugin.fromClass(
 const coveredBelow = (covered: () => number) => EditorView.scrollMargins.of(() => ({ bottom: covered() }))
 export function createEditor(options: EditorOptions): EditorView {
   const view = new EditorView({ parent: options.parent, state: editorState(options) })
+  view.scrollDOM.addEventListener('focus', () => view.focus())
   options.shared?.join(view)
   return view
 }
