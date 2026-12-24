@@ -1,5 +1,6 @@
 import { providePort } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
+import { SvelteMap } from 'svelte/reactivity'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { Disk } from '../../../../test/disk'
 
@@ -13,6 +14,11 @@ providePort('backend.web', {
     if (command === 'read_snapshot') return new Promise<T>((done) => asked.set(String(args?.path), done as () => void))
     return (await disk.invoke(command, args)) as T
   },
+})
+const synced = new SvelteMap([['at', 0]])
+vi.doMock('./updates', async (original) => {
+  const real = await original<typeof import('./updates')>()
+  return { ...real, listedOf: (path: string) => (synced.get('at'), real.listedOf(path)) }
 })
 const { default: History } = await (await import('./api')).loadHistory()
 const { workspace } = await import('../../workspace/src/api')
@@ -34,6 +40,11 @@ test('the version put back is the one picked, never the one shown before its tex
   await answers('old', 'the first thought')
   await answers('new', 'a second thought')
   await vi.waitFor(() => expect(restore()).toBeDefined())
+  const page = document.querySelector('.page')?.textContent
+  synced.set('at', 1)
+  await vi.waitFor(() => expect(asked.has('new')).toBe(true))
+  flushSync()
+  expect([document.querySelector('.page')?.textContent, !!restore()]).toEqual([page, true])
   document.querySelector<HTMLElement>('.updates li:last-child button')?.click()
   flushSync()
   expect(restore()).toBeUndefined()
