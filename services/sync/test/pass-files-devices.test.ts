@@ -198,6 +198,7 @@ describe('a file attached on one device', () => {
     a.rows.write(await k.forgottenAttachment(a.rows, personal, id, attachment.id))
     await a.change(id, (one) => ({ ...one, attachments: [] }))
     expect(await synced(a, kept)).toBe('synced')
+    await sweepLeftovers(env)
     expect(objects()).toEqual([])
     expect(await k.waitingFiles(a.rows)).toEqual([])
   })

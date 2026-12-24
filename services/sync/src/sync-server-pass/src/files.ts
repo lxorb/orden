@@ -114,11 +114,8 @@ files.put('/files/:vault/:item/:file', async (context) => {
     })
   } catch (error) {
     if (!before) {
-      await context.env.DB.prepare(
-        'delete from pass_file_parts where item_id = ? and file_id = ? and part = ? and vault_id = ?',
-      )
-        .bind(item, file, part, vault)
-        .run()
+      const where = 'vault_id = ?1 and item_id = ?2 and file_id = ?3 and part = ?4'
+      await context.env.DB.batch(filesGone(context.env.DB, where, [vault, item, file, part]))
     }
     throw error
   }
@@ -167,11 +164,9 @@ files.delete('/files/:vault/:item/:file', async (context) => {
   if (!ok) return context.json({ error: NOT_A_FILE }, 400)
   const held = await vaultFor(context, vault, 'editor')
   if (held instanceof Response) return held
-  const known = (await partsOf(context.env, item, file)).filter((one) => one.vault_id === vault)
-  if (!known.length) return context.json({ error: NO_SUCH_FILE }, 404)
-  await context.env.DB.prepare('delete from pass_file_parts where item_id = ? and file_id = ? and vault_id = ?')
-    .bind(item, file, vault)
-    .run()
-  await context.env.NOTES.delete(known.map((one) => fileObject(item, file, one.part)))
+  const db = context.env.DB
+  const where = `vault_id = ?1 and item_id = ?2 and file_id = ?3 and ${holdsSql('?1', '?4', 'editor')}`
+  const results = await db.batch(filesGone(db, where, [vault, item, file, context.get('user').email]))
+  if (!results[1]?.meta.changes) return context.json({ error: NO_SUCH_FILE }, 404)
   return context.json({ ok: true })
 })

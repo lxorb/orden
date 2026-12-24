@@ -147,8 +147,9 @@ describe('a file in an item', () => {
     await put(ada, at, 'b', '?part=1&parts=2')
     expect((await passCall(env, ada, 'DELETE', `/files/${at}`)).status).toBe(200)
     expect((await get(ada, at)).status).toBe(404)
-    expect(objects()).toEqual([])
     expect((await passCall(env, ada, 'DELETE', `/files/${at}`)).status).toBe(404)
+    await sweepLeftovers(env)
+    expect(objects()).toEqual([])
   })
 })
 describe('the files of an item', () => {
