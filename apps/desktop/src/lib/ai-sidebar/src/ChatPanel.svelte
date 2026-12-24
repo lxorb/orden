@@ -1,3 +1,7 @@
+<script lang="ts" module>
+  let opening = $state.raw<{ host: string } | null>(null)
+</script>
+
 <script lang="ts">
   import AppWindow from 'lucide/dist/esm/icons/app-window.mjs'
   import Archive from 'lucide/dist/esm/icons/archive.mjs'
@@ -33,7 +37,7 @@
   const { wide = false, tab }: { wide?: boolean; tab?: Tab } = $props()
   const host = untrack(() => tab?.id ?? (wide ? 'tab' : 'side'))
   setHost(host)
-  let turning = $state(false)
+  const turning = $derived(opening?.host === host)
   const bound = $derived(!tab || (tab.address ?? null) === (chat.head?.kept ? chat.head.id : null))
   const shown = $derived(!turning && (bound || chat.host === host))
   const front = $derived(
@@ -108,14 +112,20 @@
     }
     if (!tab || turning) return
     const want = tab.address
-    if (!bound && !want) chat.newThread()
-    if (bound || !want) {
+    const here = bound && !opening
+    if (!here && !want) {
+      opening = null
+      chat.newThread()
+    }
+    if (here || !want) {
       chat.listing = true
       return
     }
-    turning = true
+    const mine = { host }
+    opening = mine
     void chat.openThread(want, false).finally(() => {
-      turning = false
+      if (opening !== mine) return
+      opening = null
       const gone = !chat.threadOf(want)
       if (gone) tab.address = undefined
       if (chat.host !== host) return
