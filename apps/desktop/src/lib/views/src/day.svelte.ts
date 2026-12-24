@@ -1,16 +1,16 @@
 import { whileShown } from '../../panes/src/api'
-import { todayHere } from './days'
+import { dayOf } from '../../platform/src/api'
 
 const LOOK_EVERY = 60_000
 class Day {
-  #today = $state(todayHere())
+  #today = $state(dayOf())
   #heard = false
   get today(): string {
     this.#hear()
     return this.#today
   }
   again(): void {
-    const now = todayHere()
+    const now = dayOf()
     if (now !== this.#today) this.#today = now
   }
   #hear() {

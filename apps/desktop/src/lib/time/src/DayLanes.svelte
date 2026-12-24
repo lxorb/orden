@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { pad } from '@orden/markdown/days'
   import { instantAt, localDate } from '../../platform/src/api'
   import { held, Unloaded } from '../../ui-kit/src/api'
   import ActivityMark from './ActivityMark.svelte'
@@ -36,9 +37,7 @@
   const nowShown = $derived(from <= now && now < to)
   const hours = $derived.by(() => {
     const step = [1, 2, 3, 4, 6].find((one) => pixels(one * HOUR) >= 56) ?? 12
-    const marks = Array.from({ length: 24 / step + 1 }, (_, index) =>
-      instantAt(dated, `${String(index * step).padStart(2, '0')}:00`),
-    )
+    const marks = Array.from({ length: 24 / step + 1 }, (_, index) => instantAt(dated, `${pad(index * step)}:00`))
     return [...new Set(marks)].filter((one) => from <= one && one <= to)
   })
 </script>

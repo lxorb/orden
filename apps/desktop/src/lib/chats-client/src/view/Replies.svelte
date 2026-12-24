@@ -2,7 +2,7 @@
   import type { Message } from '@orden/chats'
   import { onMount, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { dur, fly, localNumber } from '../../../platform/src/api'
+  import { dayOf, dur, fly, localNumber } from '../../../platform/src/api'
   import { BackLayer } from '../../../ui-kit/src/api'
   import { PhoneHeader } from '../../../phone-kit/src/api'
   import type { Shown } from '../shapes'
@@ -13,7 +13,6 @@
   import MessageSheet from './MessageSheet.svelte'
   import { rowsOf } from './rows'
   import { atBottom } from './scroll'
-  import { dayOf } from './when'
 
   const {
     page,

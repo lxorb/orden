@@ -1,17 +1,13 @@
-import { addDays, weekday } from '@orden/bases/dates'
-import { dayOf, localDate, region } from '../../platform/src/api'
+import { addDays, civil, dayNumber, isoOf, pad, weekday } from '@orden/markdown/days'
+import { dayOf, instantAt, localDate, region } from '../../platform/src/api'
 
 interface CalendarDay {
   iso: string
   day: number
   inMonth: boolean
 }
-const two = (count: number) => String(count).padStart(2, '0')
 export function dateOf(iso: string): Date | null {
-  const parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso)
-  if (!parts) return null
-  const date = new Date(Number(parts[1]), Number(parts[2]) - 1, Number(parts[3]), 12)
-  return dayOf(date) === iso ? date : null
+  return civil(iso) && new Date(instantAt(iso, '12:00'))
 }
 export function weekBounds(iso: string, first: number): { from: string; to: string } {
   const back = (weekday(iso) - first + 7) % 7
@@ -64,7 +60,7 @@ export function readDate(typed: string, today = dayOf()): string | null {
   })
   const thisYear = Number(today.slice(0, 4))
   const year = said.year === undefined ? thisYear : said.year < 100 ? 2000 + said.year : said.year
-  const iso = `${String(year).padStart(4, '0')}-${two(said.month ?? 0)}-${two(said.day ?? 0)}`
+  const iso = isoOf(year, said.month ?? 0, said.day ?? 0)
   return dateOf(iso) ? iso : null
 }
 export function readClock(typed: string): string | null {
@@ -82,7 +78,7 @@ export function readClock(typed: string): string | null {
     hours = (hours % 12) + (half === 'p' ? 12 : 0)
   }
   if (hours > 23 || minutes > 59) return null
-  return `${two(hours)}:${two(minutes)}`
+  return `${pad(hours)}:${pad(minutes)}`
 }
 export function clockWords(clock: string): string {
   const parts = /^(\d{2}):(\d{2})/.exec(clock)
@@ -109,12 +105,12 @@ export function clockAfter(clock: string, minutes: number): string {
   const parts = /^(\d{2}):(\d{2})/.exec(clock)
   const now = parts ? Number(parts[1]) * 60 + Number(parts[2]) : 0
   const next = (((now + minutes) % 1440) + 1440) % 1440
-  return `${two(Math.floor(next / 60))}:${two(next % 60)}`
+  return `${pad(Math.floor(next / 60))}:${pad(next % 60)}`
 }
 export function dayWords(iso: string, today = dayOf(), long: 'long' | 'short' = 'long'): string {
   const date = dateOf(iso)
   if (!date) return iso
-  const away = Math.round((date.getTime() - (dateOf(today)?.getTime() ?? date.getTime())) / 86_400_000)
+  const away = dayNumber(iso) - dayNumber(today)
   if (away === 0) return 'Today'
   if (away === 1) return 'Tomorrow'
   if (away === -1) return 'Yesterday'

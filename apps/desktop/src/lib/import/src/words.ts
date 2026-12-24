@@ -1,5 +1,5 @@
+import { pad } from '@orden/markdown/days'
 import { OPENS_MARKUP } from '@orden/markdown/words'
-import { twoDigits } from './meta'
 
 const LITERAL = new RegExp(`\\\\(?!\\\\*${OPENS_MARKUP.source})|[[\\]]`, 'g')
 export const linkWords = (text: string): string => text.replace(LITERAL, (one) => `\\${one}`)
@@ -30,5 +30,5 @@ export const monthOf = (name = ''): number => MONTHS.findIndex((one) => one.toLo
 export function clockTime(said: string, minute = '00', half = ''): string | null {
   const hour = Number(said)
   const later = /pm/i.test(half) && hour < 12 ? 12 : /am/i.test(half) && hour === 12 ? -12 : 0
-  return hour + later > 23 || Number(minute) > 59 ? null : `${twoDigits(hour + later)}:${minute}`
+  return hour + later > 23 || Number(minute) > 59 ? null : `${pad(hour + later)}:${minute}`
 }

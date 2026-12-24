@@ -1,4 +1,4 @@
-import { civil, isoOf, todayOf } from './dates'
+import { civil, isoOf, todayOf } from '@orden/markdown/days'
 import { DAYS_DE, DAYS_EN, MONTHS_DE, MONTHS_EN } from './day-names'
 
 export interface DateWordOptions {

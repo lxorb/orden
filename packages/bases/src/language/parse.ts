@@ -1,6 +1,6 @@
 import { TAG_NAME } from '@orden/markdown/tags'
 import { tagsIn } from '@orden/markdown/task-line'
-import { addDays } from '../dates'
+import { addDays } from '@orden/markdown/days'
 import { nextDate, type Rule, ruleText } from '../recurrence'
 import { TODO_LIMITS } from '../todo-changes'
 import { DE } from './de'

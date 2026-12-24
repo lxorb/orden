@@ -1,3 +1,4 @@
+import { pad } from '@orden/markdown/days'
 import { foldName, encodeTarget } from '@orden/markdown/links'
 import { stemOf } from '@orden/markdown/shown'
 import { folderOf, relativePath } from '../../platform/src/api'
@@ -5,7 +6,7 @@ import { graphLinks } from './block-links'
 import { wordsOnly } from './convert'
 import { flattenedLine } from './counted'
 import { folderPlan } from './folder'
-import { dayOf, type Meta, twoDigits } from './meta'
+import { dayOf, type Meta } from './meta'
 import { joined, Names, pageLink, safeName, safeNames } from './names'
 import type { ImportPlan } from './plan'
 import type { Source } from './sources'
@@ -129,14 +130,14 @@ function journalTitle(day: string, format: string): string {
   const monthName = MONTHS[month - 1] ?? ''
   const said: Record<string, string> = {
     yyyy: String(year),
-    yy: twoDigits(year % 100),
+    yy: pad(year % 100),
     MMMM: monthName,
     MMM: monthName.slice(0, 3),
-    MM: twoDigits(month),
+    MM: pad(month),
     M: String(month),
     EEEE: weekday,
     do: ordinal(date),
-    dd: twoDigits(date),
+    dd: pad(date),
     d: String(date),
   }
   return format.replace(/yyyy|yy|M{1,4}|E{1,4}|do|dd|d/g, (token) => said[token] ?? weekday.slice(0, 3))

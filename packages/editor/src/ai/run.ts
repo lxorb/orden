@@ -1,7 +1,7 @@
 import { type EditorState, type Extension, StateEffect, StateField, type TransactionSpec } from '@codemirror/state'
 import { fenceCode, fenceLanguage, fenceLead, fenceNear, opensFence } from '../fence'
 import { given } from '../given'
-import { todayHere } from '../task-days'
+import { todayOf } from '@orden/markdown/days'
 import { ANSWER, documentOf, type SharedDoc } from '../shared'
 import { answerParts, answerSpan, isAiLanguage, mentionsNote } from './block'
 
@@ -145,7 +145,7 @@ function beginAnswer(view: AiView, id: number, model: string) {
   if (live.body !== null) return
   const found = aiFenceAt(view.state, live.from)
   if (!found) return
-  const parts = answerParts(`answered by ${model}, ${todayHere()}`)
+  const parts = answerParts(`answered by ${model}, ${todayOf()}`)
   const head = within(parts.head, found.lead)
   const tail = within(parts.tail, found.lead)
   const existing = answerSpan(view.state.doc.toString().split('\n'), found.closeLine, found.lead)

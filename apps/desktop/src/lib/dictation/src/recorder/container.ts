@@ -1,5 +1,5 @@
-import { todayOf } from '@orden/bases'
-import { clockOf } from './transcript'
+import { dayOf } from '../../../platform/src/api'
+import { clockIn } from './transcript'
 
 const CONTAINERS = [
   'audio/webm;codecs=opus',
@@ -32,5 +32,5 @@ export function canRecordHere(): boolean {
   return !!devices && bestContainer() !== null
 }
 export function recordingName(at: Date, extension: string): string {
-  return `recording-${todayOf(at)}-${clockOf(at)}.${extension}`
+  return `recording-${dayOf(at)}-${clockIn(at)}.${extension}`
 }

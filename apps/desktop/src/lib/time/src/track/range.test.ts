@@ -1,4 +1,4 @@
-import { isoOf } from '@orden/bases/dates'
+import { isoOf } from '@orden/markdown/days'
 import { describe, expect, test } from 'vitest'
 import { chooseWeekStart } from '../../../week/src/api'
 import { daysIn, holdsToday, rangeOf, steppedRange, titleOf, withinRange } from './range'

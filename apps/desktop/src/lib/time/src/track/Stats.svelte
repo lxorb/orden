@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { addDays } from '@orden/bases/dates'
+  import { addDays } from '@orden/markdown/days'
   import type { TimeRange } from '@orden/contracts'
   import { BACK_MARK, NEXT_MARK, NextRow, SwitchRow } from '../../../phone-kit/src/api'
   import { dayOf, instantAt } from '../../../platform/src/api'

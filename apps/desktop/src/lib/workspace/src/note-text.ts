@@ -1,5 +1,6 @@
 import { canWriteAt } from '../../sharing/src/api'
 import { type Entry, SomeUnwritten } from '@orden/contracts'
+import { todayOf } from '@orden/markdown/days'
 import { oneEdit } from '@orden/markdown/edits'
 import { CodeBlocks, WORDS } from '@orden/markdown/fences'
 import { isTagName } from '@orden/markdown/tags'
@@ -38,10 +39,7 @@ export async function noteText(ws: HoldsNotes, path: string): Promise<string | n
   return readText(path)
 }
 export async function toggleTaskAt(ws: HoldsNotes, path: string, asked: number, hash?: string): Promise<boolean> {
-  const [{ lineOfTask }, { tick, todayOf }] = await Promise.all([
-    import('@orden/bases'),
-    import('@orden/bases/occurrence'),
-  ])
+  const { lineOfTask, tick } = await import('@orden/bases')
   const make: Make = (now) => {
     const starts = lineStarts(now)
     const found = hash === undefined ? null : lineOfTask(now, { line: asked, hash })

@@ -1,7 +1,6 @@
-import { todayOf } from '@orden/bases'
-import { daysAgo, localDate, region } from '../../../platform/src/api'
+import { addDays, weekday } from '@orden/markdown/days'
+import { dayOf, daysAgo, instantAt, localDate, region } from '../../../platform/src/api'
 
-export const dayOf = (at: number): string => todayOf(new Date(at))
 export function timeOf(at: number): string {
   return localDate(at, { hour: 'numeric', minute: '2-digit' })
 }
@@ -29,16 +28,12 @@ export interface Later {
   label: string
   at: number
 }
-function onDay(now: number, days: number, hour: number): number {
-  const when = new Date(now)
-  when.setDate(when.getDate() + days)
-  return when.setHours(hour, 0, 0, 0)
-}
-export const tomorrowMorning = (now: number): number => onDay(now, 1, 9)
-const toMonday = (now: number): number => (8 - new Date(now).getDay()) % 7 || 7
-export const mondayMorning = (now: number): number => onDay(now, toMonday(now), 9)
+const nineIn = (now: number, days: number): number => instantAt(addDays(dayOf(now), days), '09:00')
+export const tomorrowMorning = (now: number): number => nineIn(now, 1)
+const toMonday = (now: number): number => (8 - weekday(dayOf(now))) % 7 || 7
+export const mondayMorning = (now: number): number => nineIn(now, toMonday(now))
 export function laterChoices(now: number): Later[] {
-  const evening = onDay(now, 0, 18)
+  const evening = instantAt(dayOf(now), '18:00')
   const choices: Later[] = [{ label: `In ${stretch(1, 'hour')}`, at: now + 60 * 60 * 1000 }]
   if (evening - now >= 2 * 60 * 60 * 1000) choices.push({ label: `Today at ${timeOf(evening)}`, at: evening })
   const tomorrow = tomorrowMorning(now)

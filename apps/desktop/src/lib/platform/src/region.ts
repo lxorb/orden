@@ -1,4 +1,4 @@
-import { dayNumber, todayOf } from '@orden/bases/dates'
+import { dayNumber, pad, todayOf } from '@orden/markdown/days'
 
 function memo<Options, Format>(make: (region: string, options: Options) => Format) {
   const held = new Map<string, Format>()
@@ -54,7 +54,7 @@ export const daysAgo = (at: number | Date, now: number | Date = new Date()): num
   dayNumber(dayOf(now)) - dayNumber(dayOf(at))
 export function clockOf(at: number | Date = new Date()): string {
   const date = new Date(at)
-  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`
+  return `${pad(date.getHours())}:${pad(date.getMinutes())}`
 }
 export const instantAt = (day: string, clock = '00:00'): number => new Date(`${day}T${clock}`).getTime()
 export const midnightOf = (at: number): number => instantAt(dayOf(at))
@@ -62,7 +62,6 @@ export function elapsed(seconds: number): string {
   const whole = Math.max(0, Math.round(seconds))
   const minutes = Math.floor(whole / 60) % 60
   const hours = Math.floor(whole / 3600)
-  const rest = String(whole % 60).padStart(2, '0')
-  if (!hours) return `${minutes}:${rest}`
-  return `${hours}:${String(minutes).padStart(2, '0')}:${rest}`
+  const rest = pad(whole % 60)
+  return hours ? `${hours}:${pad(minutes)}:${rest}` : `${minutes}:${rest}`
 }

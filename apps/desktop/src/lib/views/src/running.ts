@@ -7,6 +7,7 @@ import {
   readAutomations,
   repeatDue,
   type Row,
+  todayOf,
 } from '@orden/bases'
 import { withProperties } from '@orden/bases/agent'
 import { sayNotice } from '@orden/contracts'
@@ -42,7 +43,7 @@ import { notePath, writeEachUnasked } from './act'
 import { type HeldBase, planned } from './automate'
 import { contextFor } from './context'
 import { landing, onLanded } from '../../file-ops/src/api'
-import { clockHere, nowHere, todayHere } from './days'
+import { clockHere, nowHere } from './days'
 import { templatesFolder, templateWords } from './templates'
 
 interface Listed {
@@ -105,7 +106,7 @@ export async function idsLeftOut(into: string): Promise<((path: string, text: st
     const relative = within(space.root, path, space.root)
     const row = relative ? noteRowsOf(space, relative, text).find((one) => one.kind === 'note') : undefined
     if (!row) return null
-    const context = contextFor({ rows: rows.of(space.root), today: todayHere(), now: nowHere() })
+    const context = contextFor({ rows: rows.of(space.root), today: todayOf(), now: nowHere() })
     const gone: Record<string, null> = {}
     for (const one of bases) {
       const id = one.base.orden.id
@@ -155,7 +156,7 @@ async function run({ change, chain }: Waiting, bases: readonly HeldBase[]) {
   const { root, path, removed, added } = change
   if (!(await fileThere(insideSpace(root, path)))) return
   const all = rows.of(root)
-  const context = contextFor({ rows: all, today: todayHere(), now: nowHere() })
+  const context = contextFor({ rows: all, today: todayOf(), now: nowHere() })
   const fresh = bases.filter((one) => !chain.includes(one.path))
   const plan = planned(fresh, removed, added, all, context, clockHere())
   const next = [...chain, ...plan.ran]
@@ -245,7 +246,7 @@ async function makeRepeats(turn: Turn) {
   const space = workspace.activeSpace
   if (!space || !rows.ready || !canWriteAt(space.root)) return
   const folder = joinPath(space.root, await templatesFolder(space.root))
-  const today = todayHere()
+  const today = todayOf()
   for (const row of rows.of(space.root)) {
     if (row.kind !== 'note' || typeof row.note.repeat !== 'string') continue
     const path = insideSpace(space.root, row.path)

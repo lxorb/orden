@@ -1,4 +1,4 @@
-import { todayOf } from '@orden/bases'
+import { todayOf } from '@orden/markdown/days'
 import type { PaperInches } from './frame'
 import { escapeAll } from '@orden/markdown/html'
 import { frontMatter, frontMatterValue } from '@orden/markdown'

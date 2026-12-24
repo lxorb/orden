@@ -2,14 +2,13 @@ import { type Event, matches, parseSearch, type Post, ulid, type Who } from '@or
 import { hiddenEvent } from '@orden/chats/hidden'
 import type { ChatCategory, ChatList, ChatRow, Results } from '@orden/chats/wire'
 import type { ChatPlaces, ChatPlacesHeard } from '@orden/contracts'
-import { spaceHolding } from '../../platform/src/api'
+import { dayOf, spaceHolding } from '../../platform/src/api'
 import { MemoryCache, type RowChange } from './cache'
 import { MemoryChat } from './memory-chat'
 import { type ChatServer, idOf } from './server'
 import type { ChatMember, Hit } from './shapes'
 import type { Heard, Live } from './socket'
 import { type ChatsStore, storeOn } from './store.svelte'
-import { dayOf } from './view/when'
 
 interface Room {
   readonly path: string
