@@ -7,7 +7,7 @@ interface Pulled<To> {
   beside: To | null
 }
 interface Moved<To> extends Pulled<To> {
-  settles?: { to: To | null; ms: number }
+  settles?: { to: To | null; ms: number | null }
 }
 export class SideSwipe<To> {
   at = $state.raw<Moved<To> | null>(null)
@@ -18,9 +18,9 @@ export class SideSwipe<To> {
     private readonly landed: (to: To) => void,
   ) {
     $effect(() => {
-      const settles = this.at?.settles
-      if (!settles) return
-      const settled = setTimeout(() => this.land(), settles.ms)
+      const ms = this.at?.settles?.ms ?? null
+      if (ms === null) return
+      const settled = setTimeout(() => this.land(), ms)
       return () => clearTimeout(settled)
     })
   }
@@ -35,7 +35,7 @@ export class SideSwipe<To> {
   }
   slide(beside: To, way: Way) {
     this.finger = null
-    const from: Moved<To> = { across: 0, beside }
+    const from: Moved<To> = { across: 0, beside, settles: { to: beside, ms: null } }
     this.at = from
     requestAnimationFrame(() => {
       if (this.at === from) this.settle(from, way, true, PUSH_MS)
