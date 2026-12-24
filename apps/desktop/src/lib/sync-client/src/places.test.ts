@@ -449,6 +449,28 @@ describe('an answer to a folder op', () => {
     expect(['O', 'I', 'N'].map((id) => held.confirmed().entries.get(id)?.deleted)).toEqual([false, false, false])
   })
 })
+test('a new file moved into a new folder stays where it is while the answer for the folder is awaited (lxorb/orden-issues#2829)', async () => {
+  const disk = new MemoryDisk()
+  for (const one of ['/r', '/r/Trip']) disk.folders.add(one)
+  disk.bytes.set('/r/Trip/photo.png', new Uint8Array([1]))
+  const folder = { ...row('F', 'folder', null, 'Trip', 'Trip'), seq: null }
+  const photo = { ...row('P', 'file', 'F', 'photo.png', 'Trip/photo.png'), seq: null }
+  const create: Op = { op: 'a', t: 'create', id: 'P', kind: 'file', parent: 'F', name: 'photo.png', seen: 0 }
+  const mkdir: Op = { op: 'b', t: 'mkdir', id: 'F', parent: null, name: 'Trip', seen: 0 }
+  const outbox = [
+    { row: {} as never, record: { t: 'op', op: create } as const },
+    { row: {} as never, record: { t: 'op', op: mkdir, sent: true } as const },
+  ]
+  const space = new SpaceState(spaceRow('s', '/r', 0), [folder, photo], outbox, 'd', {
+    platform: 'linux',
+    foldsCase: true,
+    disk,
+    join: (a: string, b: string) => `${a}/${b}`,
+  } as never)
+  await settle(space, { keeps: () => false, judged: looks(disk), forget: () => undefined })
+  expect(photo.local_path).toBe('Trip/photo.png')
+  expect([...disk.bytes.keys()]).toEqual(['/r/Trip/photo.png'])
+})
 describe('a folder that stands where another folder is wanted', () => {
   async function settledIn(note: EntryRow) {
     const disk = new MemoryDisk()

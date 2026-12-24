@@ -53,6 +53,10 @@ export interface Outboxed {
   readonly row: OutboxRow
   readonly record: Outgoing
 }
+function sentFirst(ones: readonly Outboxed[]): Outboxed[] {
+  const sent = ({ record }: Outboxed) => record.t === 'op' && record.sent === true
+  return [...ones.filter(sent), ...ones.filter((one) => !sent(one))]
+}
 export class Unsent {
   private readonly marks = new Map<string, object>()
   has(id: string): boolean {
@@ -184,7 +188,7 @@ export class SpaceState {
       this.rows.set(row.id, row)
       this.hold(row.id, row.local_path)
     }
-    this.waiting = [...outbox]
+    this.waiting = sentFirst(outbox)
   }
   get id(): string {
     return this.row.space_id
@@ -333,7 +337,7 @@ export class SpaceState {
     const has = new Set(ones)
     for (const one of had) if (!has.has(one)) this.owe('outbox', one.row.op_id)
     for (const one of has) if (!had.has(one)) this.owe('outbox', one.row.op_id, () => one.row)
-    this.waiting = [...ones]
+    this.waiting = sentFirst(ones)
     this.changed()
   }
   reword(one: Outboxed, record: Outgoing, op_id = one.row.op_id): void {
