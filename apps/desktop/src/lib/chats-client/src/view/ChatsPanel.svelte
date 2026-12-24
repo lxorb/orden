@@ -7,7 +7,7 @@
   import { onlyHere } from './here'
   import { host } from './host'
   import { Glyph } from '../../../chat-kit/src/api'
-  import { Select } from '../../../ui-controls/src/api'
+  import { Segmented, Select } from '../../../ui-controls/src/api'
   import { chatName } from './open'
   import type { ChatCategory } from '@orden/chats/wire'
   import {
@@ -225,16 +225,17 @@
   </label>
 
   {#if showing === 'chats' && priorities.on}
-    <div class="orden-segmented arranged" role="radiogroup" aria-label="Chats">
-      {#each [['all', 'All'], ['priority', 'By priority']] as const as [way, label] (way)}
-        <button
-          type="button"
-          role="radio"
-          aria-checked={arranged === way}
-          class:on={arranged === way}
-          onclick={() => (arranged = way)}>{label}</button
-        >
-      {/each}
+    <div class="arranged">
+      <Segmented
+        still
+        label="Chats"
+        options={[
+          { value: 'all', label: 'All' },
+          { value: 'priority', label: 'By priority' },
+        ]}
+        value={arranged}
+        onpick={(way: typeof arranged) => (arranged = way)}
+      />
     </div>
   {/if}
 
