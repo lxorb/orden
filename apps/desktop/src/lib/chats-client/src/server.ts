@@ -2,6 +2,7 @@ import { type Event, mentionsIn, type Post, type Who } from '@orden/chats'
 import { type ChatList, isWho, type Result } from '@orden/chats/wire'
 import type { ChatPlaces } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
+import { until } from '../../platform/src/api'
 import type { Remote } from './engine'
 import { heldFiles } from './held-files.svelte'
 import * as http from './http'
@@ -35,6 +36,8 @@ function me(): Who | null {
   return isWho(who) ? who : null
 }
 export const onAccount: Grounds = { server: { ...http, live }, me, places, cache: cacheOf }
+export const chatsCame = (chats: { readonly ready: boolean; readonly me: Who | null }): Promise<boolean> =>
+  until(() => chats.ready || (!chats.me && account.noAccountForSure))
 export const idOf = (who: Who): string => who.slice(who.indexOf(':') + 1)
 export function idHere(): string | null {
   const who = me()
