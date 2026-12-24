@@ -212,11 +212,16 @@ export class TableView {
     this.table.addEventListener('mouseover', this.pointing)
     this.render()
   }
-  span(): Span | null {
-    const { editor, dom, start, source } = this
-    if (!editor.contentDOM.contains(dom)) return null
+  private held(): Span | null {
+    const { editor, start, source } = this
     const end = (start ?? 0) + source.length
-    if (start !== null && editor.state.doc.sliceString(start, end) === source) return { from: start, to: end }
+    return start !== null && editor.state.doc.sliceString(start, end) === source ? { from: start, to: end } : null
+  }
+  span(): Span | null {
+    const { editor, dom } = this
+    if (!editor.contentDOM.contains(dom)) return null
+    const held = this.held()
+    if (held) return held
     const at = Math.min(editor.posAtDOM(dom), editor.state.doc.length)
     return tableAt(editor.state, editor.state.doc.lineAt(at).to)
   }
@@ -795,7 +800,8 @@ export class TableView {
       if (!this.range) this.showSource(cell)
     })
     cell.addEventListener('blur', () => {
-      if (attached(cell)) leftCell(this.editor, this.placeIn(cell))
+      const passed = { range: this.writes ?? null, whole: () => null }
+      if (attached(cell)) leftCell(this.editor, this.held() ? this.placeIn(cell) : passed)
       queueMicrotask(() => {
         this.left(cell)
         documentOf(this.editor)?.settle()

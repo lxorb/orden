@@ -4,6 +4,7 @@ import type { EditorView } from '@codemirror/view'
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import { createEditor } from '../editor'
 import { noRects } from '../../test/views'
+import { cellPlace } from './widget'
 
 const TABLE = 'words\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\nend'
 const errors: unknown[] = []
@@ -57,4 +58,9 @@ test('a table replaced by other words with a cell mid-edit keeps those words', (
   expect(asked).not.toHaveBeenCalled()
   expect(errors).toEqual([])
   expect(view.state.doc.toString()).toBe('words\n\nprose\n\nend')
+})
+test('the place left in a table that is taken away stays inside the note', () => {
+  const view = typedCell()
+  view.dispatch({ changes: { from: 7, to: view.state.doc.length } })
+  expect(cellPlace(view)).toMatchObject({ from: 7, to: 7 })
 })
