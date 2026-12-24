@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import { account } from '../../accounts/src/api'
 import { message, reloading } from '../../ui-kit/src/api'
 import { sayNotice } from '@orden/contracts'
@@ -85,7 +86,7 @@ class Voice {
   }
   async finish(again?: Place): Promise<boolean> {
     const { run } = this
-    const running = await run?.opened.catch(() => null)
+    const running = await run?.opened.catch(quietly)
     if (!run || !running || this.run !== run) return false
     return (run.finishing ??= this.written(run, running, again))
   }
@@ -104,10 +105,9 @@ class Voice {
     }
   }
   cancel(): void {
-    void this.end()?.opened.then(
-      (running) => running.cancel(),
-      () => undefined,
-    )
+    void this.end()
+      ?.opened.then((running) => running.cancel())
+      .catch(quietly)
   }
   gone(owner: Dictates): void {
     if (this.run?.owner === owner) this.leave()
@@ -115,12 +115,11 @@ class Voice {
   }
   private leave(): void {
     const run = this.end()
-    void run?.opened.then(
-      (running) => {
+    void run?.opened
+      .then((running) => {
         if (running.leave()) this.failed = run
-      },
-      () => undefined,
-    )
+      })
+      .catch(quietly)
   }
   private end(): Run | null {
     const { run } = this
@@ -134,10 +133,7 @@ class Voice {
   }
   part(): void {
     for (const run of [this.end(), this.failed]) {
-      void run?.opened.then(
-        (running) => running.part(),
-        () => undefined,
-      )
+      void run?.opened.then((running) => running.part()).catch(quietly)
     }
     this.failed = null
   }

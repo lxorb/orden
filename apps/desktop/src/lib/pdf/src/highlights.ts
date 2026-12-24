@@ -1,4 +1,4 @@
-import { isRecord, isNumber, isString } from '../../platform/src/api'
+import { isRecord, isNumber, isString, tried } from '../../platform/src/api'
 
 export { PDF_SIDECAR as SIDECAR } from '@orden/markdown/links'
 const VERSION = 1
@@ -38,12 +38,9 @@ function readHighlight(value: unknown): Highlight | null {
 }
 export function readSheet(text: string): Sheet {
   if (!text.trim()) return emptySheet()
-  let parsed: unknown
-  try {
-    parsed = JSON.parse(text)
-  } catch {
-    return leftAlone('damaged')
-  }
+  const read = tried(() => ({ sheet: JSON.parse(text) as unknown }))
+  if (!read) return leftAlone('damaged')
+  const parsed = read.sheet
   if (!isRecord(parsed)) return emptySheet()
   const highlights = Array.isArray(parsed.highlights)
     ? parsed.highlights.map(readHighlight).filter((one): one is Highlight => one !== null)

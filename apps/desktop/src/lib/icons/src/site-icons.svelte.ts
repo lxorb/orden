@@ -1,5 +1,5 @@
 import { account, api, type SignIn } from '../../accounts/src/api'
-import { isNumber, isRecord, isString, Kept, quietly } from '../../platform/src/api'
+import { isNumber, isRecord, isString, Kept, quietly, tried } from '../../platform/src/api'
 
 const MOST_SITES = 300
 const MOST_TEXT = 1024 * 1024
@@ -28,25 +28,16 @@ function readSite(value: unknown): HeldSite | null {
 function readList(value: unknown): HeldSite[] {
   return Array.isArray(value) ? value.flatMap((one) => readSite(one) ?? []) : []
 }
+const addressOf = (url: string) => tried(() => new URL(url))
 export function siteOf(url: string | null | undefined): string | null {
   if (!url) return null
-  try {
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read once and thrown away
-    const parsed = new URL(url)
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null
-    const host = parsed.hostname.toLowerCase().replace(/^www\./, '')
-    return host.includes('.') && !/^[\d.]+$/.test(host) && !host.includes(':') ? host : null
-  } catch {
-    return null
-  }
+  const parsed = addressOf(url)
+  if (parsed?.protocol !== 'https:' && parsed?.protocol !== 'http:') return null
+  const host = parsed.hostname.toLowerCase().replace(/^www\./, '')
+  return host.includes('.') && !/^[\d.]+$/.test(host) && !host.includes(':') ? host : null
 }
 export function labelOf(url: string | null | undefined, title: string): string {
-  try {
-    // eslint-disable-next-line svelte/prefer-svelte-reactivity -- read once and thrown away
-    return new URL(url ?? '').pathname === '/' ? title.trim().slice(0, 120) : ''
-  } catch {
-    return ''
-  }
+  return addressOf(url ?? '')?.pathname === '/' ? title.trim().slice(0, 120) : ''
 }
 export function bounded(list: readonly HeldSite[]): HeldSite[] {
   const sorted = [...list].sort((one, other) => other.seen - one.seen).slice(0, MOST_SITES)
@@ -64,7 +55,8 @@ async function draws(picture: string): Promise<boolean> {
   try {
     await image.decode()
     return image.naturalWidth > 0
-  } catch {
+  } catch (error: unknown) {
+    quietly(error)
     return false
   }
 }
@@ -138,7 +130,7 @@ class SiteIcons {
           ? was.picture
           : one.hash === null
             ? null
-            : await api.siteIconPicture(me, one.site).catch(() => was?.picture ?? null)
+            : ((await api.siteIconPicture(me, one.site).catch(quietly)) ?? was?.picture ?? null)
       next.push({ site: one.site, label: one.label, seen: one.seen, hash: one.hash, picture })
     }
     if (!me.stands() || this.cleared !== clearing) return
@@ -164,7 +156,7 @@ class SiteIcons {
           ? was.picture
           : row.hash === null
             ? null
-            : await api.siteIconPicture(me, row.site).catch(() => null)
+            : ((await api.siteIconPicture(me, row.site).catch(quietly)) ?? null)
       if (!me.stands() || this.cleared !== clearing) return
       const now = { site: row.site, label: row.label, seen: row.seen, hash: row.hash, picture }
       this.kept.change((list) => bounded([now, ...list.filter((one) => one.site !== row.site)]))

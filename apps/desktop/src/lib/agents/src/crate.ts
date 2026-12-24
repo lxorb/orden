@@ -1,4 +1,4 @@
-import { invoke, isDesktop } from '../../platform/src/api'
+import { invoke, isDesktop, quietly } from '../../platform/src/api'
 import type { Approval, Grant, Minted, Overview, Picture } from '../../agent-protocol/src/api'
 import { hearAgents } from '../../automation/src/api'
 import { Grants } from './grants.svelte'
@@ -22,7 +22,7 @@ const asked = {
   shell: (key: string | null): Promise<void> => invoke('agents_shell', { key }),
   holds: () => invoke('agents_hold', { hide: false }),
   hide: () => invoke('agents_hold', { hide: true }),
-  program: () => invoke('mcp_program').catch(() => null),
+  program: async () => (await invoke('mcp_program').catch(quietly)) ?? null,
   hear: hearAgents,
 }
 export const crate = { ...asked, grants: new Grants(asked) }

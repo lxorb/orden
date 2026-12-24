@@ -1,11 +1,11 @@
 import { accelerator } from '../../ui-controls/src/api'
-import { heldForLife, invoke, windows } from '../../platform/src/api'
+import { heldForLife, invoke, quietly, windows } from '../../platform/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
 import { quickAdd } from './asked.svelte'
 import type { Sent } from './sent'
 import { addTask } from './write'
 
-const hold = (key: string | null) => void invoke('quick_add_key', { key }).catch(() => undefined)
+const hold = (key: string | null) => void invoke('quick_add_key', { key }).catch(quietly)
 export function listen(): () => void {
   const stopping = new AbortController()
   const answering = () => {

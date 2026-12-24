@@ -1,6 +1,6 @@
 import { sought } from '@orden/markdown/words'
 import { door } from '@orden/markdown/door'
-import { invoke, isDesktop } from '../../platform/src/api'
+import { invoke, isDesktop, quietly } from '../../platform/src/api'
 
 export interface Family {
   name: string
@@ -11,13 +11,16 @@ interface LocalFont {
 }
 const families = door(listed)
 export function installedFamilies(): Promise<Family[]> {
-  return families().catch(() => [])
+  return families().catch((error: unknown) => {
+    quietly(error)
+    return []
+  })
 }
 async function listed(): Promise<Family[]> {
   if (isDesktop) return await invoke('font_families')
   const query = (globalThis as { queryLocalFonts?: () => Promise<LocalFont[]> }).queryLocalFonts
   if (!query) return []
-  const found = await query().catch(() => [])
+  const found = (await query().catch(quietly)) ?? []
   const names = [...new Set(found.map((one) => one.family.trim()).filter(Boolean))]
   return names.sort((a, b) => a.localeCompare(b)).map((name) => ({ name, mono: monospaced(name) }))
 }

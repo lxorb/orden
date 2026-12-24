@@ -1,3 +1,4 @@
+import { quietly } from '../../../platform/src/api'
 import { hexOf, type Span } from '../../../theme/src/api'
 import type { Held } from './held'
 import { blurred, fitted, measured, sideFor, toned } from './pixels'
@@ -12,7 +13,8 @@ export async function decode(picture: Blob): Promise<Drawable> {
   try {
     const bitmap = await createImageBitmap(picture)
     return { image: bitmap, width: bitmap.width, height: bitmap.height }
-  } catch {
+  } catch (error: unknown) {
+    quietly(error)
     const address = URL.createObjectURL(picture)
     try {
       const image = new Image()

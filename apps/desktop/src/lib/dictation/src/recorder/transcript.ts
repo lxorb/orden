@@ -1,5 +1,5 @@
 import { formatWikilink } from '@orden/markdown/links'
-import { clockOf, dayOf } from '../../../platform/src/api'
+import { clockOf, dayOf, tried } from '../../../platform/src/api'
 
 export function embedFor(name: string): string {
   return formatWikilink({ target: name, heading: null, block: null, alias: null, embed: true })
@@ -7,11 +7,7 @@ export function embedFor(name: string): string {
 export function languageName(code: string, locale: string): string {
   const tidy = code.trim().toLowerCase()
   if (!tidy) return ''
-  try {
-    return new Intl.DisplayNames([locale], { type: 'language' }).of(tidy) ?? tidy
-  } catch {
-    return tidy
-  }
+  return tried(() => new Intl.DisplayNames([locale], { type: 'language' }).of(tidy)) ?? tidy
 }
 export function transcriptCallout(text: string, language: string, model: string): string {
   return [

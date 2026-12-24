@@ -1,3 +1,5 @@
+import { quietly } from '../../../platform/src/api'
+
 export interface Part {
   rows?: number
   width: number
@@ -10,7 +12,8 @@ export async function pixelsOf(src: string, part: Part): Promise<Uint8ClampedArr
   picture.src = src
   try {
     await picture.decode()
-  } catch {
+  } catch (error: unknown) {
+    quietly(error)
     return null
   }
   const width = picture.naturalWidth
@@ -25,7 +28,8 @@ export async function pixelsOf(src: string, part: Part): Promise<Uint8ClampedArr
   paint.drawImage(picture, 0, 0, width, rows, 0, 0, part.width, part.height)
   try {
     return paint.getImageData(0, 0, part.width, part.height).data
-  } catch {
+  } catch (error: unknown) {
+    quietly(error)
     return null
   }
 }

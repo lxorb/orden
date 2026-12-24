@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { dur, localDate, slide, whenQuiet } from '../../../platform/src/api'
+  import { dur, localDate, slide, whenQuiet, quietly } from '../../../platform/src/api'
   import { Facts } from '../../../ui-controls/src/api'
   import { workspace } from '../../../workspace/src/api'
   import { ACTIVE_FOR } from '../../../agent-protocol/src/api'
@@ -39,12 +39,12 @@
     return [word, about]
   })
   const latest = $derived(activity.seen.doing[agent]?.at ?? 0)
-  const readSoon = whenQuiet(() => void activity.readLog().catch(() => undefined), LOG_EVERY, LOG_EVERY)
+  const readSoon = whenQuiet(() => void activity.readLog().catch(quietly), LOG_EVERY, LOG_EVERY)
   $effect(() => {
     if (latest !== 0) readSoon()
   })
   onMount(() => {
-    void activity.readLog().catch(() => undefined)
+    void activity.readLog().catch(quietly)
     return () => readSoon.cancel()
   })
   function titleOf(tab: string): string | null {

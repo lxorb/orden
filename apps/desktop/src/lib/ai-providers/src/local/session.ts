@@ -1,4 +1,4 @@
-import { identifier, invoke } from '../../../platform/src/api'
+import { identifier, invoke, quietly } from '../../../platform/src/api'
 import { Channel } from '../../../crate/src/api'
 import type { ModelInfo } from '../chat/types'
 import { KINDS, type LocalKind } from '../kinds'
@@ -82,7 +82,7 @@ export async function openSession(opening: Opening, heard: (said: Heard) => void
   let last: Promise<unknown> = Promise.resolve()
   const inTurn = <T>(run: () => Promise<T>): Promise<T> => {
     const next = last.then(run)
-    last = next.catch(() => undefined)
+    last = next.catch(quietly)
     return next
   }
   return {
@@ -97,7 +97,7 @@ export async function openSession(opening: Opening, heard: (said: Heard) => void
     },
     async close() {
       ended = true
-      await inTurn(() => invoke('ai_cli_stop', { id })).catch(() => undefined)
+      await inTurn(() => invoke('ai_cli_stop', { id })).catch(quietly)
     },
   }
 }

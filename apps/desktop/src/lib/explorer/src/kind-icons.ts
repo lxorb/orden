@@ -1,5 +1,5 @@
 import { SvelteMap } from 'svelte/reactivity'
-import { invoke, isDesktop } from '../../platform/src/api'
+import { invoke, isDesktop, quietly } from '../../platform/src/api'
 import { Few } from './few'
 import { endingOf } from './order'
 
@@ -16,7 +16,7 @@ export class KindIcons {
     this.#few =
       ask &&
       new Few(async (kind) => {
-        const url = await ask(kind).catch(() => null)
+        const url = await ask(kind).catch(quietly)
         if (url) this.#shown.set(kind, url)
       })
   }

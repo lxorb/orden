@@ -3,7 +3,7 @@ import { freePath } from '@orden/markdown/paths'
 import { message, prompt } from '../../ui-kit/src/api'
 import { fileAsking, fileClipboard, SHARED_TO_READ, workspace } from '../../workspace/src/api'
 import { canWriteAt } from '../../sharing/src/api'
-import { folderOf, nameOf, invoke, joinPath, within } from '../../platform/src/api'
+import { folderOf, nameOf, invoke, joinPath, within, quietly } from '../../platform/src/api'
 import type { Outside, OutsideStep, OutsideTicket } from '../../file-undo/src/api'
 import {
   type Clash,
@@ -198,7 +198,7 @@ export async function carry(
       return [...sources]
     }
   }
-  const names = into ? [] : await clashesIn([...inside, ...outside], folder).catch(() => [])
+  const names = into ? [] : ((await clashesIn([...inside, ...outside], folder).catch(quietly)) ?? [])
   const clash = names.length ? await clashFor(names) : 'keep'
   if (clash === null) return [...sources]
   const mixed = !into || outside.length > 0
@@ -294,7 +294,7 @@ async function bringInto(paths: readonly string[], folder: string, moving: boole
   return leftOf(paths, moving && whole.length ? await toTrash(whole, tell) : whole)
 }
 async function gather(path: string, top: string, into: PickedFile[]): Promise<boolean> {
-  const listing = await listFolder(path).catch(() => null)
+  const listing = await listFolder(path).catch(quietly)
   if (!listing) {
     into.push(broughtFile(path, top))
     return true

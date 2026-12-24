@@ -1,3 +1,5 @@
+import { quietly } from '../../platform/src/api'
+
 export const marked = (name: string, value: string): HTMLElement | null =>
   document.querySelector<HTMLElement>(`[data-${name}="${value.replace(/["\\]/g, '\\$&')}"]`)
 export function shownBox(paneId: string): DOMRect | null {
@@ -33,7 +35,8 @@ function painted(paint: () => unknown): boolean {
   try {
     paint()
     return true
-  } catch {
+  } catch (error: unknown) {
+    quietly(error)
     return false
   }
 }

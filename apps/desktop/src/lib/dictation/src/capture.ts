@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import { closeMicrophone, openMicrophone } from './recorder/microphone'
 import { RATE, resampled } from './recorder/wav'
 
@@ -15,7 +16,8 @@ export async function capture(heard: (sound: Float32Array) => void, over: () => 
 function contextAtRate(): AudioContext {
   try {
     return new AudioContext({ sampleRate: RATE })
-  } catch {
+  } catch (error: unknown) {
+    quietly(error)
     return new AudioContext()
   }
 }
@@ -51,12 +53,12 @@ async function listening(
   source.connect(processor)
   processor.connect(mute)
   mute.connect(context.destination)
-  if (context.state === 'suspended') await context.resume().catch(() => undefined)
+  if (context.state === 'suspended') await context.resume().catch(quietly)
   return () => {
     processor.onaudioprocess = null
     for (const node of [source, processor, mute]) node.disconnect()
     closeMicrophone(stream)
-    void context.close().catch(() => undefined)
+    void context.close().catch(quietly)
   }
   /* eslint-enable @typescript-eslint/no-deprecated */
 }

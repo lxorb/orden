@@ -1,5 +1,5 @@
 import { door } from '@orden/markdown/door'
-import { invoke, isDesktop, oneAtATime } from '../../platform/src/api'
+import { invoke, isDesktop, oneAtATime, quietly } from '../../platform/src/api'
 import { hearThenTake } from '../../windows/src/api'
 
 export interface GlobalKeys {
@@ -45,14 +45,14 @@ export function noteFor(keys: GlobalKeys | null, id: string, shown: string | nul
 class Global {
   keys = $state.raw<GlobalKeys | null>(null)
   readonly #read = oneAtATime(async () => {
-    this.keys = await invoke('global_keys').catch(() => this.keys)
+    this.keys = (await invoke('global_keys').catch(quietly)) ?? this.keys
   })
   readonly #heard = door(() => hearThenTake('orden://global-keys', () => void this.#read()))
   follow() {
-    if (isDesktop) void this.#heard().catch(() => undefined)
+    if (isDesktop) void this.#heard().catch(quietly)
   }
   change() {
-    void invoke('global_keys_change').catch(() => undefined)
+    void invoke('global_keys_change').catch(quietly)
   }
 }
 export const globalKeys = new Global()

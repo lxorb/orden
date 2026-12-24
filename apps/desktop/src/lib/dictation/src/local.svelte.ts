@@ -1,6 +1,6 @@
 import { door } from '@orden/markdown/door'
 import { message } from '../../ui-kit/src/api'
-import { KeptText, invoke, isDesktop } from '../../platform/src/api'
+import { KeptText, invoke, isDesktop, quietly } from '../../platform/src/api'
 
 type Fit = 'fits' | 'platform' | 'cores' | 'memory'
 interface Machine {
@@ -28,7 +28,7 @@ class Local {
     this.machine = await invoke('dictation_local')
   })
   ask(): Promise<void> {
-    return isDesktop ? this.read().catch(() => undefined) : Promise.resolve()
+    return isDesktop ? this.read().catch(quietly) : Promise.resolve()
   }
   get fits(): boolean {
     void this.ask()

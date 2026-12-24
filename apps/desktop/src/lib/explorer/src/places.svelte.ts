@@ -8,6 +8,7 @@ import Image from 'lucide/dist/esm/icons/image.mjs'
 import Library from 'lucide/dist/esm/icons/library.mjs'
 import Monitor from 'lucide/dist/esm/icons/monitor.mjs'
 import Music from 'lucide/dist/esm/icons/music.mjs'
+import { quietly } from '../../platform/src/api'
 import type { ListingPlace as Place, PlaceKind } from '../../crate/src/api'
 import { listPlaces } from './commands'
 
@@ -33,7 +34,8 @@ class Places {
   ask(): Promise<Place[]> {
     return (this.#asked ??= listPlaces().then(
       (found) => (this.list = found),
-      () => {
+      (error: unknown) => {
+        quietly(error)
         this.#asked = null
         return this.list
       },

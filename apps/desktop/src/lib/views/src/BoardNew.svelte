@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { quietly } from '../../platform/src/api'
   import { ADD_MARK } from './marks'
   import { addNote } from './add'
   import { type Place, valuesAt } from './columns'
@@ -32,7 +33,8 @@
     try {
       const properties = valuesAt(base, kit.live.rows, places)
       path = await addNote(base, kit.live.at, kit.home, { title, open: false, properties })
-    } catch {
+    } catch (error: unknown) {
+      quietly(error)
       if (!words) words = title
       typing = true
       return

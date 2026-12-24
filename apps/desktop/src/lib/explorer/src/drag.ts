@@ -10,7 +10,7 @@ import {
   isTreeDrag,
   message,
 } from '../../ui-kit/src/api'
-import { identifier, invoke, joinPath, platform } from '../../platform/src/api'
+import { identifier, invoke, joinPath, platform, quietly } from '../../platform/src/api'
 import type { OutsideStep } from '../../file-undo/src/api'
 import { fileAsking, workspace } from '../../workspace/src/api'
 import { carry, freeName, landsIn, record, takenNames } from './changes'
@@ -126,7 +126,7 @@ async function landed(folder: string, name: string, files: readonly PickedFile[]
     }
     return await renameTo(joinPath(folder, held), name)
   } catch (error) {
-    await deleteForGood([joinPath(folder, held)]).catch(() => undefined)
+    await deleteForGood([joinPath(folder, held)]).catch(quietly)
     throw error
   }
 }

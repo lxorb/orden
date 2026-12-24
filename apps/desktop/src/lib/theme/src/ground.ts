@@ -1,4 +1,4 @@
-import { keep, invoke, isDesktop } from '../../platform/src/api'
+import { keep, invoke, isDesktop, quietly } from '../../platform/src/api'
 
 const KEY = 'orden:ground'
 let asked = false
@@ -12,7 +12,7 @@ export function rememberGround(): void {
     if (!ground) return
     keep(KEY, ground)
     if (isDesktop) {
-      void invoke('remember_ground', { colour: ground, paint: paintOf(ground) }).catch(() => undefined)
+      void invoke('remember_ground', { colour: ground, paint: paintOf(ground) }).catch(quietly)
     }
   })
 }

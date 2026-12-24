@@ -1,4 +1,5 @@
 import { SvelteMap } from 'svelte/reactivity'
+import { quietly } from '../../../platform/src/api'
 import { message } from '../../../ui-kit/src/api'
 import type { AgentEvent, Grant } from '../../../agent-protocol/src/api'
 import type { Crate } from '../crate'
@@ -32,10 +33,7 @@ export class AgentsPane {
     })
   }
   close(): void {
-    void this.hearing?.then(
-      (stop) => stop(),
-      () => undefined,
-    )
+    void this.hearing?.then((stop) => stop()).catch(quietly)
   }
   private async trying<T>(work: () => Promise<T>): Promise<T | null> {
     try {

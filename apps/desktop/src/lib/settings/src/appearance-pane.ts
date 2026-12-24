@@ -1,5 +1,5 @@
 import { choosesFrame, DEFAULTS, type FontPlace, INTERFACE_ZOOMS, modes } from '../../modes/src/api'
-import { invoke } from '../../platform/src/api'
+import { invoke, quietly } from '../../platform/src/api'
 import { SCHEME_CHOICES, SCHEME_NAMES, WALLPAPER_THEME, wallpaper } from '../../theme-looks/src/api'
 import {
   appSettings,
@@ -162,7 +162,7 @@ function ownFields(): Field[] {
 }
 export function appearancePane(): Pane {
   const linux = choosesFrame()
-  if (linux) void modes.askInterfaceZoom().catch(() => undefined)
+  if (linux) void modes.askInterfaceZoom().catch(quietly)
   return {
     id: 'appearance',
     label: 'Appearance',

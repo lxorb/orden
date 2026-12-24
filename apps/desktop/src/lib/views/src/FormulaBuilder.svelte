@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tried } from '../../platform/src/api'
   import { sought } from '@orden/markdown/words'
   import { cellValue, compile, GLOBALS } from '@orden/bases'
   import { untrack } from 'svelte'
@@ -15,15 +16,7 @@
   const name = $derived(formula.now)
   let typed = $derived(name !== undefined ? (base?.formulas[name] ?? '') : '')
   let caret = $state(0)
-  const reads = $derived.by(() => {
-    if (!typed.trim()) return true
-    try {
-      compile(typed)
-      return true
-    } catch {
-      return false
-    }
-  })
+  const reads = $derived(!typed.trim() || tried(() => compile(typed)) !== null)
   const preview = $derived.by(() => {
     const first = live.answer?.groups.find((group) => group.rows.length)?.rows[0]
     if (!base || !first || !typed.trim() || !reads) return ''

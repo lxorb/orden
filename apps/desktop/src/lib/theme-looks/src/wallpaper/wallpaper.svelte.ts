@@ -1,7 +1,16 @@
 import { sayNotice, type Scheme, unawaited } from '@orden/contracts'
 import { theme } from '../../../theme/src/api'
 import { chooseFiles, PICTURES } from '../../../ui-controls/src/api'
-import { fileBytes, forget, heardElsewhere, inTurn, amend, afterQuiet, onceAFrame } from '../../../platform/src/api'
+import {
+  fileBytes,
+  forget,
+  heardElsewhere,
+  inTurn,
+  amend,
+  afterQuiet,
+  onceAFrame,
+  quietly,
+} from '../../../platform/src/api'
 import { message } from '../../../ui-kit/src/api'
 import { writing } from '../../../parting/src/api'
 import { DARK_KEY, type Held, heldDark, heldWallpaper, WALLPAPER_KEY, WALLPAPER_THEME } from './held'
@@ -48,7 +57,7 @@ class Wallpaper {
   }, 400)
   private inTurn<T>(run: () => Promise<T>): Promise<T> {
     const mine = this.turn.then(run)
-    this.turn = mine.catch(() => undefined)
+    this.turn = mine.catch(quietly)
     return mine
   }
   private async keepMade(): Promise<void> {
@@ -74,8 +83,8 @@ class Wallpaper {
         const source = { name, picture: await decode(copy) }
         const { held, crisp } = await this.make(source, true)
         const keepAndName = async () => {
-          await keepSource(copy, name).catch(() => {
-            throw new Error(UNKEPT)
+          await keepSource(copy, name).catch((cause: unknown) => {
+            throw new Error(UNKEPT, { cause })
           })
           this.name(slot, { ...held, focus: [0.5, 0.5] })
         }
@@ -98,7 +107,7 @@ class Wallpaper {
     if (file) await this.take(file, scheme)
   }
   async takeFrom(path: string): Promise<void> {
-    const bytes = await fileBytes(path).catch(() => new Uint8Array())
+    const bytes = (await fileBytes(path).catch(quietly)) ?? new Uint8Array()
     await this.take(new Blob([bytes as BlobPart]))
   }
   clear(scheme: Scheme = 'light'): void {
@@ -171,8 +180,8 @@ class Wallpaper {
     const held = this.sources[slot]
     if (held?.name === name) return held
     const kept = await keptSource(name)
-    const picture = kept ? await decode(kept).catch(() => null) : null
-    return (this.sources[slot] = picture && { name, picture })
+    const picture = kept ? await decode(kept).catch(quietly) : null
+    return (this.sources[slot] = picture ? { name, picture } : null)
   }
   private async make({ name, picture }: Named<Drawable>, kept: boolean) {
     const { blur, saturation } = wallpaperDials()

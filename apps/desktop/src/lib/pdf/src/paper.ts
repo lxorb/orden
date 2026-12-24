@@ -142,7 +142,8 @@ async function reading<T>(at: PaperAt, none: T, read: (one: Held) => Promise<T>)
   one.reads += 1
   try {
     return await read(one)
-  } catch {
+  } catch (error: unknown) {
+    quietly(error)
     return none
   } finally {
     one.reads -= 1
@@ -221,7 +222,10 @@ function asked(one: Held, key: string, number: number, density: number): Drawing
       queue.push(made)
       unawaited(pump())
     },
-    () => drop(made),
+    (error: unknown) => {
+      quietly(error)
+      drop(made)
+    },
   )
   return made
 }
@@ -263,7 +267,7 @@ async function pump() {
   if (pumping) return
   pumping = true
   for (let drawing = next(); drawing; drawing = next()) {
-    const paper = await draw(drawing).catch(() => null)
+    const paper = await draw(drawing).catch(quietly)
     if (drawing.stop.signal.aborted || !paper) {
       paper?.image.close()
       drop(drawing)
@@ -319,10 +323,8 @@ export const linksOf = (at: PaperAt, number: number): Promise<PaperLink[]> =>
 export const paperIsLocked = (at: PaperAt): Promise<boolean> =>
   reading(at, false, async (one) => {
     const { doc } = (await one.open).pdf
-    return doc.getPermissions().then(
-      (allowed) => allowed !== null,
-      () => true,
-    )
+    const allowed = await doc.getPermissions().catch(quietly)
+    return allowed !== null
   })
 function awayOf(one: Held): Promise<number | null> {
   one.away ??= one.open
@@ -330,7 +332,10 @@ function awayOf(one: Held): Promise<number | null> {
       const data = await bytes()
       return held.get(one.key) === one ? ((await paperAway())?.openAway(data) ?? null) : null
     })
-    .catch(() => null)
+    .catch((error: unknown) => {
+      quietly(error)
+      return null
+    })
   return one.away
 }
 async function rendered(
@@ -422,7 +427,7 @@ async function readTexts(one: Held): Promise<string[]> {
     const content = await doc
       .getPage(number)
       .then((page) => page.getTextContent())
-      .catch(() => null)
+      .catch(quietly)
     texts.push(textOfRuns(runsOfItems(content?.items ?? [])))
   }
   return texts
@@ -499,5 +504,5 @@ function forget(one: Held | undefined) {
   void one.away?.then(async (doc) => {
     if (doc !== null) (await untilLoaded(async () => paperAway()))?.closeAway(doc)
   })
-  void one.open.then(({ pdf }) => pdf.close()).catch(() => undefined)
+  void one.open.then(({ pdf }) => pdf.close()).catch(quietly)
 }

@@ -1,5 +1,5 @@
 import { message } from '../../ui-kit/src/api'
-import { nameOf, samePath, waited, whenQuiet } from '../../platform/src/api'
+import { nameOf, samePath, waited, whenQuiet, quietly } from '../../platform/src/api'
 import type { Tab } from '../../documents/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Entry, type Listing, listFolder, watchFolder } from './commands'
@@ -232,7 +232,7 @@ export class ExplorerView {
       const unanswered = error instanceof Unanswered
       this.wrong = unanswered ? `${folderName(folder)} did not answer.` : message(error, 'could not read this folder')
       missed?.()
-      if (unanswered) void asked.then(lands, () => undefined)
+      if (unanswered) void asked.then(lands, quietly)
     }
   }
   #leave() {

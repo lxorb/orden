@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tried } from '../../platform/src/api'
   import { groupName, type Row, isLink } from '@orden/bases'
   import { linkModifier } from '@orden/editor'
   import { notePicture } from '../../link-index/src/api'
@@ -29,11 +30,7 @@
     const target = typeof value === 'string' ? value : isLink(value) ? value.target : null
     if (!target) return null
     if (/^https?:\/\//i.test(target)) {
-      try {
-        return { host: new URL(target).host }
-      } catch {
-        return null
-      }
+      return tried(() => ({ host: new URL(target).host }))
     }
     const path = notePath(row)
     return { src: notePicture(target, path, '') }

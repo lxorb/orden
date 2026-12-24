@@ -1,5 +1,5 @@
 import type { Value } from '@orden/bases'
-import { localNumber } from '../../platform/src/api'
+import { localNumber, tried } from '../../platform/src/api'
 
 export const FORMATS = [
   'number',
@@ -19,11 +19,7 @@ export interface Shown {
   share?: number
 }
 function number(value: number, options: Intl.NumberFormatOptions): string {
-  try {
-    return localNumber(value, options)
-  } catch {
-    return localNumber(value)
-  }
+  return tried(() => localNumber(value, options)) ?? localNumber(value)
 }
 export function formatted(value: Value, format: string | undefined): Shown | null {
   if (format === undefined || value === null) return null

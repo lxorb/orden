@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { quietly } from '../../platform/src/api'
   import { type Entry, type Listing, listFolder, watchFolder } from './commands'
   import EntryMark from './EntryMark.svelte'
   import { under } from './follow'
@@ -17,7 +18,7 @@
     let stopWatching: (() => void) | null = null
     const read = async () => {
       const asked = (latest = listFolder(at))
-      const found = await asked.catch(() => null)
+      const found = (await asked.catch(quietly)) ?? null
       if (latest !== asked) return
       listing = found
       if (found) stopWatching ??= watchFolder(found.path, () => void read())

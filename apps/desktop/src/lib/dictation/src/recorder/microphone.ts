@@ -1,3 +1,4 @@
+import { quietly } from '../../../platform/src/api'
 import type { VoiceRecording } from '@orden/contracts'
 import { bestContainer, extensionOf } from './container'
 
@@ -16,7 +17,7 @@ export async function openMicrophone(over: () => void = () => undefined): Promis
   const gaveUp = new Promise<never>((_resolve, reject) => {
     ran = window.setTimeout(() => {
       reject(new Error('That microphone could not be opened.'))
-      opening.then(closeMicrophone, () => undefined)
+      opening.then(closeMicrophone, quietly)
     }, PATIENCE)
   })
   try {

@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import { asked, heldDatabase } from '../../held-database/src/api'
 
 export interface Face {
@@ -50,12 +51,12 @@ const held = heldDatabase(NAME, 2, (request, oldVersion) => {
   else request.transaction?.objectStore(STORE).delete(IDBKeyRange.bound('web:', 'web:\uffff'))
 })
 const change = (ask: (store: IDBObjectStore) => IDBRequest): Promise<void> =>
-  held.within<unknown>(STORE, 'readwrite', ask).then(
-    () => undefined,
-    () => undefined,
-  )
+  held
+    .within<unknown>(STORE, 'readwrite', ask)
+    .then(() => undefined)
+    .catch(quietly)
 export async function upgradeFaces(): Promise<void> {
-  await held.shape().catch(() => undefined)
+  await held.shape().catch(quietly)
 }
 export const readFaces = (): Promise<[string, Face][]> =>
   held
@@ -67,7 +68,10 @@ export const readFaces = (): Promise<[string, Face][]> =>
         return typeof name === 'string' && isFace(face) ? [[name, face]] : []
       })
     })
-    .catch(() => [])
+    .catch((error: unknown) => {
+      quietly(error)
+      return []
+    })
 export const writeFace = (key: string, face: Face): Promise<void> => change((store) => store.put(face, key))
 export const forgetFaces = (keys: readonly string[]): Promise<unknown> =>
   Promise.all(keys.map((key) => change((store) => store.delete(key))))

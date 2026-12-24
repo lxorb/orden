@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import {
   BRANDS,
   EMOJI_OUTLINE,
@@ -22,11 +23,8 @@ async function loadTags(): Promise<Map<string, string>> {
     for (const [name, words] of Object.entries(tags)) {
       found.set(squash(name), words.join(' ').toLowerCase())
     }
-  } catch {
-    // The plugin build leaves the file out and a chunk can fail to arrive. Either way
-    // every set still loads: an icon found by its name alone is the picker as it was,
-    // and a picker that would not open because a list of search words was missing is
-    // a picker as it never was.
+  } catch (error: unknown) {
+    quietly(error)
   }
   tagged = found
   return found
@@ -70,9 +68,8 @@ async function loadEmojiWords(): Promise<Map<string, string>> {
       found.push(...(one.keywords ?? []), shortcode)
       said.set(plain(one.char), found)
     }
-  } catch {
-    // The plugin leaves the emoji out altogether, so this never runs there; and a
-    // chunk that will not arrive costs the keywords rather than the set.
+  } catch (error: unknown) {
+    quietly(error)
   }
   return new Map(
     [...said].map(([char, words]) => [

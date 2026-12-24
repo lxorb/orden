@@ -1,7 +1,7 @@
 import type { Entry } from '@orden/contracts'
 import { type Base, readBase, writeBase } from '@orden/bases'
 import { links } from '../../link-index/src/api'
-import { movedTo, relativeTo } from '../../platform/src/api'
+import { movedTo, relativeTo, tried } from '../../platform/src/api'
 import { filesUnder, workspace, writeUnasked } from '../../workspace/src/api'
 import { drawnFences } from './drawn-fences'
 
@@ -28,13 +28,8 @@ function movedOrder(base: Base, from: string, to: string): Base | null {
 }
 export function movedWords(text: string, fenced: boolean, was: string, now: string): string | null {
   const rewrite = (words: string): string | null => {
-    let base: Base
-    try {
-      base = readBase(words)
-    } catch {
-      return null
-    }
-    const next = movedOrder(base, was, now)
+    const base = tried(() => readBase(words))
+    const next = base && movedOrder(base, was, now)
     return next ? writeBase(next, words) : null
   }
   if (!fenced) return rewrite(text)

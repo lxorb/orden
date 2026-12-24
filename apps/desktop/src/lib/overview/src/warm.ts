@@ -1,6 +1,6 @@
 import { portOf } from '@orden/contracts'
 import { links } from '../../link-index/src/api'
-import { picturesDrawn } from '../../platform/src/api'
+import { picturesDrawn, quietly } from '../../platform/src/api'
 import { readingHtml, unreadableHtml } from '../../reading/src/api'
 import { trustsHtmlIn } from '../../sharing/src/api'
 import { noteBehind, protection } from '../../protect/src/api'
@@ -39,7 +39,11 @@ function reading(tab: Tab, height: number): Asked {
   const trusted = trustsHtmlIn(tab.note)
   return {
     key: [links.locksSeen(), picturesDrawn(), scheme, trusted, text],
-    make: () => readingHtml({ text, path: tab.path }, scheme, trusted).catch(() => unreadableHtml(text)),
+    make: () =>
+      readingHtml({ text, path: tab.path }, scheme, trusted).catch((error: unknown) => {
+        quietly(error)
+        return unreadableHtml(text)
+      }),
   }
 }
 function picture(tab: Tab, { w, h }: Size): Asked | null {
@@ -53,7 +57,7 @@ function picture(tab: Tab, { w, h }: Size): Asked | null {
       const { path, shown: name } = tab
       const root = workspace.spaces.find((one) => one.id === workspace.spaceOfTab(tab))?.root ?? null
       const pages = tab.kind === 'pages'
-      const seen = camera ?? (pages || !path ? null : await port.value.view(path).catch(() => null))
+      const seen = camera ?? (pages || !path ? null : ((await port.value.view(path).catch(quietly)) ?? null))
       const look = pages
         ? ({ kind: 'top', width, height } as const)
         : ({ kind: 'camera', camera: seen, width, height } as const)
@@ -76,7 +80,7 @@ export function askOf(tab: Tab, size: Size): Asked | null {
 export async function madeOf(tab: Tab, { key, make }: Asked): Promise<string> {
   const known = kept.get(tab.id)
   if (known?.key && key?.every((one, i) => one === known.key?.[i])) return known.made
-  const made = (await make().catch(() => null)) ?? ''
+  const made = (await make().catch(quietly)) ?? ''
   kept.set(tab.id, { key, made })
   return made
 }

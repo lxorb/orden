@@ -1,6 +1,6 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
-  import { dur, slide } from '../../../platform/src/api'
+  import { dur, slide, quietly } from '../../../platform/src/api'
   import { started } from './live.svelte'
   import Spark from './Spark.svelte'
 
@@ -8,7 +8,7 @@
   const activity = started()
   const approval = $derived(activity.seen.approvals.find((one) => one.id === id) ?? null)
   function done() {
-    if (approval) void activity.answer(approval, true).catch(() => undefined)
+    if (approval) void activity.answer(approval, true).catch(quietly)
   }
 </script>
 

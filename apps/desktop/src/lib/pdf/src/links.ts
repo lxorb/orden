@@ -1,5 +1,5 @@
 import { boxOf, toViewport, type Transform } from './highlights'
-import { isNumber, isRecord, isString } from '../../platform/src/api'
+import { isNumber, isRecord, isString, quietly } from '../../platform/src/api'
 
 export interface PaperLink {
   left: number
@@ -46,11 +46,11 @@ export function placed(
   }
 }
 export async function paperOfDest(doc: Destinations, dest: unknown): Promise<number | null> {
-  const explicit = isString(dest) ? await doc.getDestination(dest).catch(() => null) : dest
+  const explicit = isString(dest) ? await doc.getDestination(dest).catch(quietly) : dest
   if (!Array.isArray(explicit)) return null
   const target: unknown = explicit[0]
   if (isNumber(target)) return Math.floor(target) + 1
   if (!isRecord(target)) return null
-  const index = await doc.getPageIndex(target as never).catch(() => null)
-  return index === null ? null : index + 1
+  const index = await doc.getPageIndex(target as never).catch(quietly)
+  return index === undefined ? null : index + 1
 }

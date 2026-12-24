@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { cubicOut } from 'svelte/easing'
-  import { dur, fly } from '../../../platform/src/api'
+  import { dur, fly, quietly } from '../../../platform/src/api'
   import { layer } from '../../../ui-kit/src/api'
   import AgentMark from '../settings/AgentMark.svelte'
   import type { Activity } from './activity.svelte'
@@ -11,7 +11,7 @@
   const client = $derived(asking?.summary ?? '')
   let card = $state<HTMLElement>()
   function answer(allow: boolean) {
-    if (asking) void activity.answer(asking, allow).catch(() => undefined)
+    if (asking) void activity.answer(asking, allow).catch(quietly)
   }
   $effect(() => layer(true, () => answer(false)))
   onMount(() => {

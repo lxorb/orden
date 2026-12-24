@@ -46,7 +46,7 @@ import {
   reverseFormula,
   type Row,
 } from '@orden/bases'
-import { region } from '../../platform/src/api'
+import { region, tried } from '../../platform/src/api'
 import { DIVIDER, menu, type MenuEntry } from '../../ui-kit/src/api'
 import { asOneUndo, writeEach } from './act'
 import {
@@ -106,12 +106,8 @@ const FORMAT_LOOKS: Record<string, { label: string; icon: IconNode }> = {
   phone: { label: 'Phone', icon: Phone },
 }
 function currencyName(code: string): string {
-  try {
-    const parts = new Intl.NumberFormat(region(), { style: 'currency', currency: code }).formatToParts(0)
-    return parts.find((part) => part.type === 'currency')?.value ?? code
-  } catch {
-    return code
-  }
+  const parts = tried(() => new Intl.NumberFormat(region(), { style: 'currency', currency: code }).formatToParts(0))
+  return parts?.find((part) => part.type === 'currency')?.value ?? code
 }
 function additions(kit: Kit, columns: readonly string[]): MenuEntry[] {
   const live = kit.live

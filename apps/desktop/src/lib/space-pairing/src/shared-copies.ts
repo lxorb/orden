@@ -10,6 +10,7 @@ import {
   stored,
   stringList,
   within,
+  quietly,
 } from '../../platform/src/api'
 import { endSpace } from '../../space-owed/src/api'
 import { type Entry, workspace } from '../../workspace/src/api'
@@ -77,7 +78,7 @@ async function twinned(
     const one = await copy(inside)
     return !!one && one === (await original(inside))
   }
-  return await sameBytes(file.path, twin).catch(() => false)
+  return (await sameBytes(file.path, twin).catch(quietly)) ?? false
 }
 async function mendCopy(
   token: By,

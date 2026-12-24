@@ -1,7 +1,7 @@
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import workerUrl from './pdf-worker?worker&url'
 import { door } from '@orden/markdown/door'
-import { fileBytes, forReader, mark, type Reached, samePath, sha256, whenQuiet } from '../../platform/src/api'
+import { fileBytes, forReader, mark, type Reached, samePath, sha256, whenQuiet, quietly } from '../../platform/src/api'
 import { PDF_TO_CSS } from './pages'
 import { decodesImages } from './engine'
 
@@ -27,7 +27,8 @@ function workerOf(library: Library): InstanceType<Library['PDFWorker']> {
   const made = new library.PDFWorker()
   shared = made
   mark('pdf worker started')
-  made.promise.catch(() => {
+  made.promise.catch((error: unknown) => {
+    quietly(error)
     if (shared === made) shared = null
   })
   return made
@@ -38,7 +39,7 @@ export function warmPdf(): void {
       workerOf(library)
       if (!users) ending()
     })
-    .catch(() => undefined)
+    .catch(quietly)
 }
 export function loading(library: Library, data: Uint8Array) {
   const task = library.getDocument({ data, isImageDecoderSupported: decodesImages(), worker: workerOf(library) })
@@ -64,7 +65,7 @@ let lent: { path: string; opened: OpenPdf } | null = null
 let rewritten = 0
 const unlent = whenQuiet(() => lend(null), LENT_FOR)
 function lend(next: typeof lent) {
-  void lent?.opened.close().catch(() => undefined)
+  void lent?.opened.close().catch(quietly)
   lent = next
   unlent.cancel()
   if (next) unlent()
@@ -104,7 +105,7 @@ export async function pageSizes(from: string | Uint8Array): Promise<{ width: num
     if (typeof from === 'string' && rewritten === before) lend({ path: from, opened })
     return sizes
   } finally {
-    if (lent?.opened !== opened) await opened.close().catch(() => undefined)
+    if (lent?.opened !== opened) await opened.close().catch(quietly)
   }
 }
 async function sizesOf(doc: PDFDocumentProxy): Promise<{ width: number; height: number }[]> {

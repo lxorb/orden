@@ -1,5 +1,5 @@
 import { isScheme, portOf, type Scheme } from '@orden/contracts'
-import { forget, isNumber, isRecord, isString, amend, stored } from '../../platform/src/api'
+import { forget, isNumber, isRecord, isString, amend, stored, quietly } from '../../platform/src/api'
 
 export interface Ground {
   colour: string
@@ -130,5 +130,5 @@ export const chrome = new Chrome()
 export function landed(tab: string): void {
   if (!chrome.on) return
   const looks = portOf('theme.looks')
-  if (looks.ok) void looks.value.landed(tab).catch(() => undefined)
+  if (looks.ok) void looks.value.landed(tab).catch(quietly)
 }

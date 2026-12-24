@@ -1,6 +1,6 @@
 <script lang="ts">
   import { portOf, type SettingsSectionId } from '@orden/contracts'
-  import { dur, slide } from '../../platform/src/api'
+  import { dur, slide, quietly } from '../../platform/src/api'
   import { answerOf, apply, brief, made, type Answer, type Change, type Offer } from './ask-settings'
 
   const {
@@ -45,7 +45,8 @@
   function readable(reply: string, all: Offer[]): Answer {
     try {
       return answerOf(reply, all)
-    } catch {
+    } catch (error: unknown) {
+      quietly(error)
       return { say: reply.trim(), show: [], changes: [] }
     }
   }

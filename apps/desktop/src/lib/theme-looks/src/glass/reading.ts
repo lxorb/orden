@@ -1,5 +1,5 @@
 import { hexOf } from '../../../theme/src/api'
-import { invoke, isDesktop } from '../../../platform/src/api'
+import { invoke, isDesktop, quietly, tried } from '../../../platform/src/api'
 import { webPages } from '@orden/contracts'
 import { groundSaid, type PageSaid, stripGround } from './colours'
 import { pixelsOf } from './pictures'
@@ -58,17 +58,14 @@ function readFrame(win: Window): PageSaid {
 }
 async function asked(tab: string): Promise<PageSaid | null> {
   if (isDesktop) {
-    return Promise.race([
-      invoke('web_tint', { tab }).catch(() => null),
+    const said = await Promise.race([
+      invoke('web_tint', { tab }).catch(quietly),
       new Promise<null>((go) => setTimeout(() => go(null), ANSWERS)),
     ])
+    return said ?? null
   }
   const frame = document.querySelector<HTMLIFrameElement>(`iframe[data-web-tab="${CSS.escape(tab)}"]`)
-  try {
-    return frame?.contentWindow ? readFrame(frame.contentWindow) : null
-  } catch {
-    return null
-  }
+  return tried(() => (frame?.contentWindow ? readFrame(frame.contentWindow) : null))
 }
 async function fromStill(tab: string): Promise<string | null> {
   await webPages().shoot(tab)

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { fromTodoist } from '@orden/bases'
-  import { region } from '../../platform/src/api'
+  import { region, tried } from '../../platform/src/api'
   import { Segmented } from '../../ui-controls/src/api'
   import ConditionRow from './ConditionRow.svelte'
   import { edited, setFilter, setViewOrden } from './edit'
@@ -46,15 +46,10 @@
   function readTyped() {
     const words = typed.trim()
     if (!words) return
-    try {
-      const [first] = fromTodoist(words, { lang: region(), today: live.today })
-      if (first !== undefined) {
-        kit.change(setFilter, first)
-        typed = ''
-      }
-    } catch {
-      // Words Todoist's grammar cannot read stay in the field to be corrected.
-    }
+    const first = tried(() => fromTodoist(words, { lang: region(), today: live.today }))?.[0]
+    if (first === undefined) return
+    kit.change(setFilter, first)
+    typed = ''
   }
   const describe = (filter: unknown): string => (typeof filter === 'string' ? filter : JSON.stringify(filter))
 </script>

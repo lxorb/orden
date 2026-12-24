@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import { account } from './account.svelte'
 import { api } from './client'
 
@@ -30,9 +31,8 @@ class Usage {
       if (limit && used / limit > this.fraction) this.dismissed = false
       this.used = used
       this.limit = limit
-    } catch {
-      // Not worth an error of its own: the number is informational, and the
-      // server refuses anything over the limit whatever this says.
+    } catch (error: unknown) {
+      quietly(error)
     }
   }
 }

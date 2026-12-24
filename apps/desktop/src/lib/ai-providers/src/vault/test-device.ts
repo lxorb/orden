@@ -326,7 +326,7 @@ export async function opened(machine: Machine) {
     }),
     removesKey: within((id: string) => keys.forgetKey(id)),
     removes: within(async (id: string) => {
-      const key = keys.forgetKey(id).catch(() => undefined)
+      const key = Promise.allSettled([keys.forgetKey(id)])
       ai.remove(id)
       await key
       await ai.written()

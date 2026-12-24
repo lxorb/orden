@@ -1,5 +1,5 @@
 import { unawaited } from '@orden/contracts'
-import { invoke, isDesktop } from '../../../platform/src/api'
+import { invoke, isDesktop, quietly } from '../../../platform/src/api'
 import type { Ask } from '../complete'
 import { KINDS, type LocalKind } from '../kinds'
 import { cutShort } from '../providers'
@@ -63,7 +63,7 @@ export async function askLocal(ask: Ask & { provider: { kind: LocalKind } }): Pr
     else if (said.kind === 'line') line(read(said.line))
     else if (said.error) line({ trouble: said.error, ended: 'error' })
   })
-  const stop = () => void asking.stop().catch(() => undefined)
+  const stop = () => void asking.stop().catch(quietly)
   signal?.addEventListener('abort', stop, { once: true })
   try {
     if (signal?.aborted) stop()

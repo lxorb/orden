@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import { isKeptPicture } from '../../ui-kit/src/api'
 import { sitePicture } from './site-set'
 
@@ -9,7 +10,8 @@ async function drawn(src: string, size: number): Promise<string | null> {
   image.src = src
   try {
     await image.decode()
-  } catch {
+  } catch (error: unknown) {
+    quietly(error)
     return null
   }
   const canvas = document.createElement('canvas')
@@ -26,18 +28,19 @@ async function drawn(src: string, size: number): Promise<string | null> {
   pen.drawImage(image, (size - width) / 2, (size - height) / 2, width, height)
   try {
     return canvas.toDataURL('image/png')
-  } catch {
+  } catch (error: unknown) {
+    quietly(error)
     return null
   }
 }
 export async function keptPicture(src: string, paint: Painter = drawn): Promise<string | null> {
   for (const size of SIZES) {
-    const made = await paint(src, size).catch(() => null)
-    if (made !== null && isKeptPicture(made)) return made
+    const made = await paint(src, size).catch(quietly)
+    if (made && isKeptPicture(made)) return made
   }
   return null
 }
 export async function keptSitePicture(site: string, paint: Painter = drawn): Promise<string | null> {
-  const src = await sitePicture(site).catch(() => null)
-  return src === null ? null : keptPicture(src, paint)
+  const src = await sitePicture(site).catch(quietly)
+  return !src ? null : keptPicture(src, paint)
 }

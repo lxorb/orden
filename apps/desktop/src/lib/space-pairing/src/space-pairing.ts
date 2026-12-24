@@ -5,7 +5,7 @@ import { forgetSeedSpace, seedSpaceRoot } from '../../seeded/src/api'
 import { seedsGone, untouchedSeedSpace } from './seed-space'
 import { planSpaces } from './space-plan'
 import { mendSharedCopies } from './shared-copies'
-import { log, nameOf, samePath, invoke, readText } from '../../platform/src/api'
+import { log, nameOf, samePath, invoke, readText, quietly } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { endsOwed, holder, iconSent, orderSent, settleEnds, settleNames } from '../../space-owed/src/api'
 
@@ -16,9 +16,9 @@ export function pairSpaces(token: By, pairing: SyncPairing): Promise<void> {
   if (running) return running
   const made: string[] = []
   const now = last
-    .catch(() => undefined)
+    .catch(quietly)
     .then(() => pairOnce(token, pairing, made))
-    .then(() => (made.length ? account.loadSpaces().catch(() => undefined) : undefined))
+    .then(() => (made.length ? account.loadSpaces().catch(quietly) : undefined))
     .finally(rolesPaired)
     .finally(() => inTheAir.delete(pairing))
   last = now
@@ -158,8 +158,8 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
     const owed = owes === null ? false : await iconSent(token, owes, remote.id)
     const unsaid = owed ? null : workspace.applyIcon(root, remote.icon ?? null, remote.tint)
     if (unsaid && remote.role === 'owner') {
-      await api.setSpaceIcon(token, remote.id, remote.icon ?? null, unsaid).catch(() => undefined)
-      await account.loadSpaces().catch(() => undefined)
+      await api.setSpaceIcon(token, remote.id, remote.icon ?? null, unsaid).catch(quietly)
+      await account.loadSpaces().catch(quietly)
     }
     pairing.share(pair.root, remote.role !== 'owner')
     if (holding === null) continue
@@ -167,9 +167,9 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
   }
   if (me && who) {
     const pairs = paired()
-    await import('../../protect/src/api').then((one) => one.pulled(me, who, pairs)).catch(() => undefined)
+    await import('../../protect/src/api').then((one) => one.pulled(me, who, pairs)).catch(quietly)
   }
-  if (who) await mendSharedCopies(token, who, pairing, mirrors).catch(() => undefined)
+  if (who) await mendSharedCopies(token, who, pairing, mirrors).catch(quietly)
   if (owes !== null && (await orderSent(token, owes))) return
   const order = paired()
   workspace.applySpaceOrder(

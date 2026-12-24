@@ -9,6 +9,7 @@ import {
   lookThrough,
   nameOf,
   within,
+  quietly,
 } from '../../platform/src/api'
 import { keptCameFrom, keptFolder } from '../../web-backend/src/api'
 import { invoke as crate } from '../../crate/src/api'
@@ -21,12 +22,12 @@ type Add = (text: string) => Promise<boolean>
 const addedHere: Add = async (text) => (await addTask(text, { typed: false })) !== null
 const unread = (path: string) => new Error(`${path} will not read, so nothing is written over it`)
 async function waiting(add: Add): Promise<number> {
-  const all = await crate('shortcuts_added').catch(() => [])
+  const all = await crate('shortcuts_added').catch(quietly)
   let count = 0
   for (const one of Array.isArray(all) ? (all as unknown[]) : []) {
     if (!isRecord(one) || !isString(one.id) || !isString(one.text)) continue
     if (!(await add(one.text))) break
-    await crate('shortcuts_added_taken', { id: one.id }).catch(() => undefined)
+    await crate('shortcuts_added_taken', { id: one.id }).catch(quietly)
     count += 1
   }
   return count
@@ -47,7 +48,7 @@ function linesSince(before: string, now: string): string[] {
 }
 async function backupOf(from: string, rest: string): Promise<string | null> {
   const root = joinPath(joinPath(await crate('spaces_root'), KEPT_HOME), '.backups')
-  const tree = await crate('read_tree', { root, options: { every: true } }).catch(() => null)
+  const tree = await crate('read_tree', { root, options: { every: true } }).catch(quietly)
   const found = (tree?.children ?? []).filter((one) => one.is_dir && one.name.startsWith(`${nameOf(from)} `))
   for (const one of found.sort((a, b) => (a.name < b.name ? 1 : -1))) {
     const text = await textOf(joinPath(one.path, rest))
@@ -62,7 +63,7 @@ async function keptText(kept: Kept, rest: string): Promise<string> {
   return text ?? ''
 }
 async function leftBehind(add: Add): Promise<number> {
-  const left = await crate('shortcuts_left_inbox').catch(() => null)
+  const left = await crate('shortcuts_left_inbox').catch(quietly)
   if (!left) return 0
   for (const { root, from } of await keptCameFrom()) {
     const rest = within(from, left)

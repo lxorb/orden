@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import { unawaited } from '@orden/contracts'
 import { takeSound } from './recorder/sound'
 import type { Take } from './recorder/take'
@@ -132,7 +133,8 @@ export class Session implements Listening {
       this.shownTo = to
       if (ends) this.from = to
       this.live = 'ready'
-    } catch {
+    } catch (error: unknown) {
+      quietly(error)
       this.live = 'off'
     }
     return this.hearLive()
@@ -197,7 +199,7 @@ export class Session implements Listening {
     const { take } = this
     void take
       ?.stop()
-      .catch(() => undefined)
+      .catch(quietly)
       .finally(() => take.letGo())
   }
   release(): void {

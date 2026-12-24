@@ -4,7 +4,7 @@ import type { TabAct } from '../../../workspace/src/api'
 import { workspace } from '../../../workspace/src/api'
 import type { AgentEvent, Approval } from '../../../agent-protocol/src/api'
 import { touchedBy } from '../../../agent-docs/src/api'
-import { isThisWindow } from '../../../platform/src/api'
+import { isThisWindow, quietly } from '../../../platform/src/api'
 import type { Crate } from '../crate'
 import { keepInNote } from './keep'
 import { type Call, callsOf, sessionMarkdown, today } from './session'
@@ -39,7 +39,7 @@ export class Activity {
     if (event.kind === 'show' && isThisWindow(event.window)) void this.show(event.tab, event.front)
     const { grants } = this.crate
     if (event.kind === 'connected' && event.agents.some((one) => grants.named(one) === undefined)) {
-      void grants.read().catch(() => undefined)
+      void grants.read().catch(quietly)
     }
   }
   wrote(agent: string, tabs: readonly string[]): void {
@@ -49,7 +49,7 @@ export class Activity {
   private read = { day: '', to: 0 }
   private logging: Promise<void> = Promise.resolve()
   readLog(): Promise<void> {
-    this.logging = this.logging.catch(() => undefined).then(() => this.readMore())
+    this.logging = this.logging.catch(quietly).then(() => this.readMore())
     return this.logging
   }
   private async readMore(): Promise<void> {

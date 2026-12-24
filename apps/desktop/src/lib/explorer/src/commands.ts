@@ -1,5 +1,5 @@
 import { door } from '@orden/markdown/door'
-import { invoke, isDesktop, samePath } from '../../platform/src/api'
+import { invoke, isDesktop, samePath, quietly } from '../../platform/src/api'
 import type { OutsideTicket } from '../../file-undo/src/api'
 import type { ListingPlace, Wires } from '../../crate/src/api'
 import { leftOf, went } from './follow'
@@ -40,7 +40,7 @@ export function watchFolder(folder: string, changed: () => void, at = folder): (
   hearers.add(hear)
   const watched = hearChanges()
     .then(() => hearers.has(hear) && invoke('explorer_watch', { folder: at }).then(() => true))
-    .catch(() => false)
+    .catch(quietly)
   void watched.then((on) => on && hearers.has(hear) && changed())
   return () => {
     hearers.delete(hear)

@@ -1,5 +1,5 @@
 import { api, account } from '../../../accounts/src/api'
-import { asRecord, found, parsed } from '../../../platform/src/api'
+import { asRecord, found, parsed, quietly } from '../../../platform/src/api'
 import {
   headersWithoutType,
   heardUrl,
@@ -60,7 +60,7 @@ async function heardByProvider(
       signal: AbortSignal.timeout(HEARD_WITHIN),
     })
       .then(async (response) => ({ ok: response.ok, status: response.status, said: await response.text() }))
-      .catch(() => null)
+      .catch(quietly)
     if (!answer) throw new Error(`Could not reach ${heardUrl(provider)}`)
     const { ok, status, said } = answer
     if (!ok) {

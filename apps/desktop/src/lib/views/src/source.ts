@@ -1,7 +1,7 @@
 import { readBase, type Row, writeBase } from '@orden/bases'
 import { links } from '../../link-index/src/api'
 import { rows } from '../../rows/src/api'
-import { insideSpace, samePath, spaceHolding } from '../../platform/src/api'
+import { insideSpace, samePath, spaceHolding, quietly } from '../../platform/src/api'
 import { noteText, replaceInNotes, workspace } from '../../workspace/src/api'
 import type { Shown, Source } from './live.svelte'
 import { drawnFences } from './drawn-fences'
@@ -78,8 +78,8 @@ export function fenceSource(code: string, path: string | null, stranger = false)
       if (path !== null) remember(fenceKey(path, words), now)
     },
     async load() {
-      const text = path === null ? null : await noteText(workspace, path).catch(() => null)
-      fixed = text === null || fenceAt(text, words) === null
+      const text = path === null ? null : await noteText(workspace, path).catch(quietly)
+      fixed = !text || fenceAt(text, words) === null
       return readBase(words)
     },
     async change(edit) {

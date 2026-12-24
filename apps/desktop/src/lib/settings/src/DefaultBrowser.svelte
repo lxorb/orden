@@ -1,11 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { dur, fade, invoke } from '../../platform/src/api'
+  import { dur, fade, invoke, quietly } from '../../platform/src/api'
   import { settings } from './window.svelte'
 
   let is = $state<boolean | null>(null)
   async function check() {
-    is = await invoke('default_browser').catch(() => false)
+    is = (await invoke('default_browser').catch(quietly)) ?? false
   }
   async function make() {
     await settings.tried(() => invoke('make_default_browser'))
@@ -25,7 +25,7 @@
         if (gone) unlisten()
         else stop = unlisten
       })
-      .catch(() => undefined)
+      .catch(quietly)
     return () => {
       gone = true
       stop?.()

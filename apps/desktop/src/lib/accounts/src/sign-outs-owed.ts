@@ -1,5 +1,5 @@
 import { unawaited } from '@orden/contracts'
-import { isRecord, isString, Kept, retrying, sha256, UNLESS_EMPTY } from '../../platform/src/api'
+import { isRecord, isString, Kept, retrying, sha256, UNLESS_EMPTY, quietly } from '../../platform/src/api'
 import { request } from './client'
 
 interface Unnamed {
@@ -27,9 +27,7 @@ async function nameThem(): Promise<void> {
   }
 }
 async function heard({ session }: Owed): Promise<boolean> {
-  const said = await request<{ ok?: unknown } | null>(`/v1/auth/signout/${session}`, { method: 'POST' }).catch(
-    () => null,
-  )
+  const said = await request<{ ok?: unknown } | null>(`/v1/auth/signout/${session}`, { method: 'POST' }).catch(quietly)
   return said?.ok === true
 }
 async function say(): Promise<void> {

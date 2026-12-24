@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import { isKeptMask, MASKED } from '../../ui-kit/src/api'
 import { silhouette } from './silhouette'
 import { sitePicture } from './site-set'
@@ -12,7 +13,8 @@ async function masked(src: string, size: number): Promise<string | null> {
   image.src = src
   try {
     await image.decode()
-  } catch {
+  } catch (error: unknown) {
+    quietly(error)
     return null
   }
   const canvas = document.createElement('canvas')
@@ -32,18 +34,19 @@ async function masked(src: string, size: number): Promise<string | null> {
     for (let at = 0; at < shape.length; at++) ink.data[at * 4 + 3] = shape[at] ?? 0
     pen.putImageData(ink, 0, 0)
     return `${MASKED}${canvas.toDataURL('image/png')}`
-  } catch {
+  } catch (error: unknown) {
+    quietly(error)
     return null
   }
 }
 export async function keptMask(src: string, mask: Masker = masked): Promise<string | null> {
   for (const size of SIZES) {
-    const made = await mask(src, size).catch(() => null)
-    if (made !== null && isKeptMask(made)) return made
+    const made = await mask(src, size).catch(quietly)
+    if (made && isKeptMask(made)) return made
   }
   return null
 }
 export async function keptSiteMask(site: string, mask: Masker = masked): Promise<string | null> {
-  const src = await sitePicture(site).catch(() => null)
-  return src === null ? null : keptMask(src, mask)
+  const src = await sitePicture(site).catch(quietly)
+  return !src ? null : keptMask(src, mask)
 }

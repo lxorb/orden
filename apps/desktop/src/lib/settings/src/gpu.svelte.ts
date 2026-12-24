@@ -1,7 +1,7 @@
 import { sayNotice } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { prompt } from '../../ui-kit/src/api'
-import { invoke } from '../../platform/src/api'
+import { invoke, quietly } from '../../platform/src/api'
 import { restart } from '../../updates/src/api'
 
 class Gpu {
@@ -13,7 +13,7 @@ class Gpu {
     this.line = line
   })
   ask(): Promise<void> {
-    return this.read().catch(() => undefined)
+    return this.read().catch(quietly)
   }
   async set(on: boolean) {
     try {

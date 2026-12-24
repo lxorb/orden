@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import { providerFetch } from './fetching'
 import { readKey } from './keys'
 import { isLocal } from './kinds'
@@ -68,7 +69,7 @@ async function answered(provider: SignedIn, url: string, init: RequestInit): Pro
     throw new Error(`Could not reach ${url}`)
   })
   if (response.ok) return response
-  throw new Error(await refusal(sseJson(await response.text().catch(() => '')), response.status, provider))
+  throw new Error(await refusal(sseJson((await response.text().catch(quietly)) ?? ''), response.status, provider))
 }
 export async function refusal(body: unknown, status: number, provider: SignedIn): Promise<string> {
   const said = (await planSaid(provider, status, body)) ?? troubleIn(body)

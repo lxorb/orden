@@ -10,7 +10,7 @@ import {
   type View,
 } from '@orden/bases'
 import { guardedAt, rows as store } from '../../rows/src/api'
-import { whenQuiet } from '../../platform/src/api'
+import { whenQuiet, quietly, tried } from '../../platform/src/api'
 import { followed, menu } from '../../ui-kit/src/api'
 import { toneColour } from './chips'
 import { columnsOf, holdsOf, knownProperties } from './columns'
@@ -116,7 +116,8 @@ export class LiveView {
       this.once = true
       if (this.at >= base.views.length) this.at = 0
       this.failed = false
-    } catch {
+    } catch (error: unknown) {
+      quietly(error)
       this.failed = true
     }
   }
@@ -139,11 +140,7 @@ export class LiveView {
   readonly answer = $derived.by((): Answer | null => {
     const base = this.base
     if (!base) return null
-    try {
-      return answered(base, this.at, this.rows, this.context)
-    } catch {
-      return null
-    }
+    return tried(() => answered(base, this.at, this.rows, this.context))
   })
   readonly locked = $derived(this.base?.orden.locked === true || this.view?.orden.locked === true)
   colourOf(row: Row): string | null {
@@ -186,7 +183,7 @@ export class LiveView {
     this.at = Math.max(0, Math.min(show ?? (kept < 0 ? this.#at : kept), next.views.length - 1))
     this.changing++
     const written = this.writing.then(() => this.source.change(step))
-    this.writing = written.catch(() => false)
+    this.writing = written.catch(quietly)
     try {
       return await written
     } finally {

@@ -219,7 +219,7 @@ class Themes {
     this.early = earlySheet()
     if ('FontFace' in globalThis) wearGeist()
     this.apply()
-    this.listed = this.reload({ atLaunch: true }).catch(() => undefined)
+    this.listed = this.reload({ atLaunch: true }).catch(quietly)
     this.hearOthers()
   }
   private prefer(scheme: Scheme | null) {
@@ -246,7 +246,7 @@ class Themes {
     heardElsewhere([STORAGE_KEY, SCHEME_KEY, SETTINGS_KEY], () => {
       this.readKept()
       this.apply()
-      if (!this.lists(this.keptId)) this.listed = this.reload().catch(() => undefined)
+      if (!this.lists(this.keptId)) this.listed = this.reload().catch(quietly)
     })
   }
   private lists(id: string): boolean {
@@ -258,7 +258,7 @@ class Themes {
   }
   warm() {
     for (const theme of this.all) {
-      if (theme.css === undefined && theme.load) void this.fetched(theme).catch(() => undefined)
+      if (theme.css === undefined && theme.load) void this.fetched(theme).catch(quietly)
     }
   }
   async pageLook(asked: Scheme | 'app', on?: Scheme): Promise<PageLook> {
@@ -330,7 +330,7 @@ class Themes {
       await this.loadCustom()
       return
     }
-    const sheets = await Promise.all(found.map((file) => themeSheet(file.path).catch(() => '')))
+    const sheets = await Promise.all(found.map((file) => themeSheet(file.path).catch(quietly)))
     const held = this.files
     this.files = found.map((file, at): ThemeInfo => {
       const whole = sheets[at] ?? ''
@@ -355,7 +355,7 @@ class Themes {
     await this.loadCustom()
   }
   private async loadCustom() {
-    const css = await customSheet().catch(() => '')
+    const css = (await customSheet().catch(quietly)) ?? ''
     styleTag(CUSTOM_ID, css.trim() && everySurface(css))
   }
   select(id: string) {
@@ -535,11 +535,9 @@ class Themes {
     if (typeof sheet === 'string') this.wear(sheet, kept)
     else {
       if (early !== undefined) this.wear(early, false)
-      void sheet
-        .catch(() => '')
-        .then((css) => {
-          if (applying === this.applied) this.wear(css, kept)
-        })
+      void sheet.catch(quietly).then((css = '') => {
+        if (applying === this.applied) this.wear(css, kept)
+      })
     }
     if (this.owns) {
       if (theme.pictured === true) this.wakeWallpaper()
@@ -556,7 +554,7 @@ class Themes {
       .turn('doors')
       .then(() => looks())
       .then((port) => (this.active.pictured === true ? port.wakeWallpaper() : undefined))
-      .catch(() => undefined)
+      .catch(quietly)
   }
   private followWhatIsOpen(glass: boolean, kept: boolean) {
     if (!glass) {
@@ -567,11 +565,11 @@ class Themes {
     chrome.wake(this.current)
     void looks()
       .then((port) => port.follow())
-      .catch(() => undefined)
+      .catch(quietly)
   }
   private wear(css: string, kept: boolean) {
     this.inject(css)
-    if (isDesktop && this.owns) void invoke('wear_page_styles', { css }).catch(() => undefined)
+    if (isDesktop && this.owns) void invoke('wear_page_styles', { css }).catch(quietly)
     const sheet = css.replace(STAMP_LINE, '')
     if (sheet !== this.sheet && (this.wearing !== this.id || !declares(sheet))) this.declared = []
     this.wearing = this.id
@@ -584,7 +582,7 @@ class Themes {
   }
   private async readOwn(theme: ThemeInfo) {
     if (!theme.own) return
-    const list = await theme.own().catch(() => null)
+    const list = await theme.own().catch(quietly)
     if (!list || this.id !== theme.id) return
     this.owned = { id: theme.id, list }
     this.paintSettings()

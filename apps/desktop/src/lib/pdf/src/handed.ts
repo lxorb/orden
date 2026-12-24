@@ -2,7 +2,7 @@ import { plainWords } from '@orden/markdown/escapes'
 import { isHtmlTarget } from '@orden/markdown/links'
 import { unawaited } from '@orden/contracts'
 import type { LaunchArrived } from '../../crate/src/api'
-import { log, invoke, isMarkdownPath, nameOf, opensFromOutside, takesHanded } from '../../platform/src/api'
+import { log, invoke, isMarkdownPath, nameOf, opensFromOutside, takesHanded, quietly } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { hearHere } from '../../windows/src/api'
 import { unread, workspace } from '../../workspace/src/api'
@@ -39,8 +39,8 @@ async function show(handed: string) {
     await workspace.open(held)
     return
   }
-  const bytes = await invoke('read_file', { path: handed }).catch(() => null)
-  if (bytes === null) {
+  const bytes = await invoke('read_file', { path: handed }).catch(quietly)
+  if (!bytes) {
     unread.say(handed)
     return
   }

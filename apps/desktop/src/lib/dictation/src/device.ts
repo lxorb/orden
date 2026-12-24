@@ -1,4 +1,13 @@
-import { answer, frameWord, isRecord, method, nearestLanguage, parsed, systemLocale } from '../../platform/src/api'
+import {
+  answer,
+  frameWord,
+  isRecord,
+  method,
+  nearestLanguage,
+  parsed,
+  systemLocale,
+  quietly,
+} from '../../platform/src/api'
 import type { Hooks, Listening } from './listening'
 import { type Field, Spot } from './spot'
 
@@ -146,7 +155,8 @@ function onWeb(to: Source): Recogniser {
     }
     try {
       one.start()
-    } catch {
+    } catch (error: unknown) {
+      quietly(error)
       to.ended()
     }
   }
@@ -161,7 +171,8 @@ function onWeb(to: Source): Recogniser {
         }
         try {
           one.stop()
-        } catch {
+        } catch (error: unknown) {
+          quietly(error)
           done()
         }
       }),
@@ -169,8 +180,8 @@ function onWeb(to: Source): Recogniser {
       one.onresult = one.onend = one.onerror = one.onspeechstart = one.onspeechend = null
       try {
         one.abort()
-      } catch {
-        // Already stopped, which is where this wanted it.
+      } catch (error: unknown) {
+        quietly(error)
       }
     },
   }

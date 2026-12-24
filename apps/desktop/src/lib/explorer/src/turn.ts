@@ -1,6 +1,6 @@
 import { portOf } from '@orden/contracts'
 import type { Tab } from '../../documents/src/api'
-import { samePath } from '../../platform/src/api'
+import { samePath, quietly } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { folderIn } from './spec'
 import { viewOf } from './view.svelte'
@@ -21,7 +21,12 @@ export function turnTab(tab: Tab): Tab | null {
 }
 function cdThere(shown: Tab, folder: string): Promise<boolean> {
   const going = portOf('terminal.going')
-  return going.ok ? going.value.goTo(shown.id, folder).catch(() => false) : Promise.resolve(false)
+  return going.ok
+    ? going.value.goTo(shown.id, folder).catch((error: unknown) => {
+        quietly(error)
+        return false
+      })
+    : Promise.resolve(false)
 }
 export function turnExplorer() {
   const tab = workspace.active

@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import { pressLoaded } from '@orden/contracts'
 import { type Base, pressed, readButtons, type Row } from '@orden/bases'
 import { openOutside } from '../../workspace/src/api'
@@ -15,9 +16,8 @@ export async function pressButton(base: Base, name: string, row: Row): Promise<v
     )
     try {
       await runCommand({ id: press.command }, 'link')
-    } catch {
-      // A command that is gone or may not run from here does nothing; the rest of the
-      // press already happened.
+    } catch (error: unknown) {
+      quietly(error)
     }
   }
   if (press.open !== undefined) await openOutside(press.open)

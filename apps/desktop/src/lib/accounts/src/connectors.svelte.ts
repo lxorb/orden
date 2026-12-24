@@ -2,7 +2,7 @@ import { api, type SignIn } from './client'
 import type { Connector } from './routes'
 import { account } from './account.svelte'
 import { message } from '../../ui-kit/src/api'
-import { every, isRecord, Kept, KeptText } from '../../platform/src/api'
+import { every, isRecord, Kept, KeptText, quietly } from '../../platform/src/api'
 
 export type Client = 'claude' | 'chatgpt' | 'other'
 const POLL = 4000
@@ -40,8 +40,8 @@ class Connectors {
       const { clients, ...token } = await api.connector(account.me)
       this.clients = clients
       this.token = token
-    } catch {
-      // A failed refresh keeps what was last known.
+    } catch (error: unknown) {
+      quietly(error)
     }
   }
   watch(): () => void {

@@ -1,4 +1,4 @@
-import { samePath, isRecord, isString, stringList } from '../../platform/src/api'
+import { samePath, isRecord, isString, stringList, parsed } from '../../platform/src/api'
 
 export interface Spec {
   folder: string
@@ -7,12 +7,7 @@ export interface Spec {
 }
 const KEPT = 50
 export function readSpec(text: string): Spec | null {
-  let value: unknown
-  try {
-    value = JSON.parse(text)
-  } catch {
-    return null
-  }
+  const value = parsed(text)
   if (!isRecord(value) || !isString(value.folder) || !value.folder) return null
   return {
     folder: value.folder,

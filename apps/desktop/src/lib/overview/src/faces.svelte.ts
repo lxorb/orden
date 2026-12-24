@@ -1,7 +1,7 @@
 import { untrack } from 'svelte'
 import { webPages, untilLoaded } from '@orden/contracts'
 import type { Tab } from '../../documents/src/api'
-import { every } from '../../platform/src/api'
+import { every, quietly } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { TAB_KINDS } from '../../tab-kinds/src/api'
 import { evicted, type Face, forgetFaces, LARGEST, readFaces, upgradeFaces, writeFace } from './faces'
@@ -32,7 +32,7 @@ function warmSoon(tabs: readonly Tab[], open: readonly Tab[]) {
   const go = () => {
     if (overviewOpen()) return
     void faces.read()
-    warming = warming.then(() => import('./warm').then((one) => one.warmed(tabs, open))).catch(() => undefined)
+    warming = warming.then(() => import('./warm').then((one) => one.warmed(tabs, open))).catch(quietly)
   }
   warmTimer = setTimeout(() => idly(go), WARM_QUIET)
 }

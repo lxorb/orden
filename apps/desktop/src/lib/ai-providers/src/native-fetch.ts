@@ -1,6 +1,6 @@
 import { base64 } from '@orden/pass/bytes'
 import { Channel } from '../../crate/src/api'
-import { invoke } from '../../platform/src/api'
+import { invoke, quietly } from '../../platform/src/api'
 import { reason, record } from './read'
 
 const NO_BODY = new Set([101, 204, 205, 304])
@@ -17,7 +17,7 @@ export async function nativeFetch(url: string, init: RequestInit): Promise<Respo
   let control: ReadableStreamDefaultController<Uint8Array> | null = null
   let refuse: (why: unknown) => void = () => undefined
   const refused = new Promise<never>((_, no) => (refuse = no))
-  refused.catch(() => undefined)
+  refused.catch(quietly)
   const close = (why?: unknown) => {
     open = false
     signal?.removeEventListener('abort', aborted)
@@ -28,7 +28,7 @@ export async function nativeFetch(url: string, init: RequestInit): Promise<Respo
     if (!open) return
     close(why)
     refuse(why)
-    void invoke('ai_fetch_stop', { id }).catch(() => undefined)
+    void invoke('ai_fetch_stop', { id }).catch(quietly)
   }
   const aborted = () => halt(signal?.reason)
   const body = new ReadableStream<Uint8Array>({

@@ -1,3 +1,4 @@
+import { quietly } from './asked'
 import { getContext, setContext, untrack } from 'svelte'
 import { every as ticking, inTime } from './timing'
 
@@ -38,9 +39,11 @@ export function loadedFor<K, V>(pick: () => K | null, load: (picked: K) => Promi
     const into = now
     if (!into) return
     let last = true
-    void load(into.of).then((value) => {
-      if (last) into.value = value
-    })
+    void load(into.of)
+      .then((value) => {
+        if (last) into.value = value
+      })
+      .catch(quietly)
     return () => {
       last = false
     }

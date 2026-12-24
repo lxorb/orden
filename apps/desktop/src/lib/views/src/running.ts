@@ -175,7 +175,7 @@ async function run({ change, cause: { act, ran } }: Waiting, bases: readonly Hel
     if (folder === null) continue
     await invoke('create_folder', { path: folder }).catch(quietly)
     const from = insideSpace(root, move.row.path)
-    await workspace.undone.within(() => workspace.move(from, folder), cause).catch(() => undefined)
+    await workspace.undone.within(() => workspace.move(from, folder), cause).catch(quietly)
   }
   for (const notice of plan.notices) {
     notify(notice.base, notice.words, `automation:${notice.row.path}`, () => {

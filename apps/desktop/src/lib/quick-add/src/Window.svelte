@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import { invoke, region, whenBack, windows } from '../../platform/src/api'
+  import { invoke, quietly, region, whenBack, windows } from '../../platform/src/api'
   import { hear, together } from '../../ui-kit/src/api'
   import { quickAdd } from './asked.svelte'
   import type { Entry } from './entry'
@@ -8,7 +8,7 @@
   import { sent } from './sent'
 
   let shown = $state(0)
-  const hide = (raise = false) => void invoke('quick_add_hide', { raise }).catch(() => undefined)
+  const hide = (raise = false) => void invoke('quick_add_hide', { raise }).catch(quietly)
   let sending = 0
   let failed = false
   async function added(entry: Entry, open: boolean): Promise<boolean> {
@@ -45,7 +45,7 @@
       onsubmit={added}
       ondone={hide}
       onclose={closed}
-      onpicking={(open: boolean) => void invoke('quick_add_tall', { tall: open }).catch(() => undefined)}
+      onpicking={(open: boolean) => void invoke('quick_add_tall', { tall: open }).catch(quietly)}
     />
   {/key}
 </main>

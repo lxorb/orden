@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import type { Grant } from '../../agent-protocol/src/api'
 
 export type Edit = (grant: Grant) => Grant | null
@@ -21,7 +22,7 @@ export class Grants {
         if (this.asked === 1) this.all = all
       })
       .finally(() => (this.asked -= 1))
-    this.last = done.catch(() => undefined)
+    this.last = done.catch(quietly)
     return done
   }
   read(): Promise<void> {

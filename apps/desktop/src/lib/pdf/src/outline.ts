@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import { paperOfDest } from './links'
 
@@ -14,7 +15,7 @@ interface Item {
 }
 type Reading = Pick<PDFDocumentProxy, 'getOutline' | 'getDestination' | 'getPageIndex'>
 export async function readOutline(doc: Reading): Promise<PdfHeading[]> {
-  const top = ((await doc.getOutline().catch(() => null)) ?? []) as Item[]
+  const top = ((await doc.getOutline().catch(quietly)) ?? []) as Item[]
   const out: PdfHeading[] = []
   const walk = async (items: readonly Item[], level: number) => {
     for (const item of items) {

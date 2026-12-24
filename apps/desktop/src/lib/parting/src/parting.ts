@@ -36,7 +36,10 @@ export function writing(work: Promise<unknown>): void {
 }
 let words: Promise<boolean> = Promise.resolve(false)
 export function keepsWords(work: Promise<boolean>): void {
-  words = work.catch(() => false)
+  words = work.catch((error: unknown) => {
+    reportError(error)
+    return false
+  })
   writing(work)
 }
 export const wordsKept = () => words

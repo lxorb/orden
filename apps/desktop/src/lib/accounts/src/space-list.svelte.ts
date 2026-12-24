@@ -1,5 +1,5 @@
 import { portOf } from '@orden/contracts'
-import { InOrder } from '../../platform/src/api'
+import { InOrder, quietly } from '../../platform/src/api'
 import { api, type SignIn } from './client'
 import type { RemoteSpace } from './routes'
 
@@ -38,10 +38,10 @@ export abstract class SpaceList {
     } finally {
       this.wished = this.wished.filter((one) => one !== wish)
     }
-    await this.loadSpaces().catch(() => undefined)
+    await this.loadSpaces().catch(quietly)
   }
   listOnce(): void {
-    if (!this.listed) void this.loadSpaces().catch(() => undefined)
+    if (!this.listed) void this.loadSpaces().catch(quietly)
   }
   spaceEnded(id: string) {
     this.listings.past()

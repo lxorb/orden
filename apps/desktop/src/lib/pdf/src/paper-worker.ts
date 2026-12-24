@@ -46,11 +46,12 @@ function open(doc: number, bytes: ArrayBuffer) {
   } as unknown as Parameters<typeof library.getDocument>[0])
   docs.set(doc, task)
 }
-function close(doc: number) {
+async function close(doc: number) {
   const held = docs.get(doc)
   docs.delete(doc)
-  void held?.destroy().catch(() => undefined)
+  await held?.destroy()
 }
+const over = () => undefined
 async function draw(asked: Extract<AwayAsked, { kind: 'draw' }>): Promise<ImageBitmap | null> {
   const { id, scale, offsetX, offsetY } = asked
   const held = docs.get(asked.doc)
@@ -80,17 +81,15 @@ answering((asked: AwayAsked): unknown => {
       open(asked.doc, asked.bytes)
       return null
     case 'close':
-      close(asked.doc)
-      return null
+      return close(asked.doc)
     case 'drop':
       dropped.add(asked.id)
       running.get(asked.id)?.cancel()
       return null
-    case 'draw':
-      line = line
-        .then(() => draw(asked))
-        .catch(() => null)
-        .finally(() => dropped.delete(asked.id))
-      return line
+    case 'draw': {
+      const drawn = line.then(() => draw(asked)).finally(() => dropped.delete(asked.id))
+      line = drawn.then(over, over)
+      return drawn
+    }
   }
 })

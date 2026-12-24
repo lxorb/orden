@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { quietly, tried } from '../../platform/src/api'
   import { untrack } from 'svelte'
   import { TabMark } from '../../marks/src/api'
   import { webPages } from '@orden/contracts'
@@ -69,21 +70,17 @@
     const decode = (one: string) => {
       if (typeof node.decode !== 'function') decodedShot = one
       else
-        void node.decode().then(
-          () => (decodedShot = one),
-          () => undefined,
-        )
+        void node
+          .decode()
+          .then(() => (decodedShot = one))
+          .catch(quietly)
     }
     decode(first)
     return { update: decode }
   }
   const whence = $derived.by(() => {
     if (tab.kind === 'web') {
-      try {
-        return new URL(webPages().of(tab.id).url ?? '').host
-      } catch {
-        return ''
-      }
+      return tried(() => new URL(webPages().of(tab.id).url ?? '').host) ?? ''
     }
     const path = tab.path ?? ''
     return path.slice(0, path.lastIndexOf('/')).replace(/^\//, '')

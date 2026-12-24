@@ -1,3 +1,4 @@
+import { quietly } from '../../../platform/src/api'
 import { mount, unmount, untrack } from 'svelte'
 import { notify, unshow } from '../../../notify/src/api'
 import { agentMarks, openAgentSession } from '../../../workspace/src/api'
@@ -20,7 +21,11 @@ export function started(source: Crate = crate): Activity {
   running = activity
   agentMarks.heard = true
   agentMarks.act = (tab, what) => void activity.act(tab, what)
-  agentMarks.hide = () => source.hide().catch(() => false)
+  agentMarks.hide = () =>
+    source.hide().catch((error: unknown) => {
+      quietly(error)
+      return false
+    })
   unfollow = $effect.root(() => {
     $effect(() => {
       const worn = wornAt(activity.seen, activity.now, (agent) => activity.colourOf(agent))
@@ -57,7 +62,7 @@ export function started(source: Crate = crate): Activity {
     })
     $effect(() => {
       const system = key === null ? null : accelerator(key, shortcuts.platform)
-      untrack(() => void source.shell(system).catch(() => undefined))
+      untrack(() => void source.shell(system).catch(quietly))
     })
     $effect(() => {
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- handed on at once, never drawn
@@ -98,7 +103,7 @@ export function started(source: Crate = crate): Activity {
       return () => void unmount(bubble, { outro: true })
     })
   })
-  void activity.load().catch(() => undefined)
+  void activity.load().catch(quietly)
   return activity
 }
 const questionTag = (id: string) => `agent-question-${id}`
@@ -113,7 +118,7 @@ export function start(source: Crate = crate): (event: AgentEvent) => void {
   return (event) => activity.hear(event)
 }
 export function stopAgents(): void {
-  void running?.crate.stop().catch(() => undefined)
+  void running?.crate.stop().catch(quietly)
 }
 export function wrote(agent: string, tabs: readonly string[]): void {
   started().wrote(agent, tabs)

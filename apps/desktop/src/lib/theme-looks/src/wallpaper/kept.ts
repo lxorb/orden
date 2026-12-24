@@ -1,3 +1,4 @@
+import { quietly } from '../../../platform/src/api'
 import { asked, heldDatabase } from '../../../held-database/src/api'
 
 const NAME = 'orden-wallpaper'
@@ -10,7 +11,8 @@ export async function keptSource(key: string): Promise<Blob | null> {
   try {
     const found: unknown = await held.within<unknown>(STORE, 'readonly', (store) => store.get(key))
     return found instanceof Blob ? found : null
-  } catch {
+  } catch (error: unknown) {
+    quietly(error)
     return null
   }
 }
@@ -19,12 +21,8 @@ export async function forgetOthers(named: readonly unknown[]): Promise<void> {
     .within(STORE, 'readwrite', function* (store) {
       for (const key of yield* asked(store.getAllKeys())) if (!named.includes(key)) store.delete(key)
     })
-    .catch(() => undefined)
+    .catch(quietly)
 }
 export async function forgetSource(key: string): Promise<void> {
-  try {
-    await held.within(STORE, 'readwrite', (store) => store.delete(key))
-  } catch {
-    // Nothing kept is what was asked for.
-  }
+  await held.within(STORE, 'readwrite', (store) => store.delete(key)).catch(quietly)
 }

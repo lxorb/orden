@@ -24,6 +24,7 @@ import {
   stored,
   storedText,
   without,
+  quietly,
 } from '../../platform/src/api'
 import { Left, prompt } from '../../ui-kit/src/api'
 import { type Asked, joinInTurn, SignInForm } from './sign-in-form.svelte'
@@ -271,7 +272,7 @@ class Holder extends SpaceList {
       else this.goWithDevice()
       return true
     }
-    await this.loadSpaces().catch(() => undefined)
+    await this.loadSpaces().catch(quietly)
     return this.token !== token || this.signedIn
   }
   async recheck(): Promise<void> {
@@ -286,7 +287,7 @@ class Holder extends SpaceList {
   }
   async reread(): Promise<void> {
     const newest = this.reading()
-    const who = this.me && (await api.me(this.me).catch(() => null))
+    const who = this.me && (await api.me(this.me).catch(quietly))
     if (who?.user && newest()) this.user = who.user
   }
   private readonly answers = new InOrder()
@@ -297,7 +298,7 @@ class Holder extends SpaceList {
   }
   private async whole(token: string, user: Account): Promise<Account> {
     if (user.syncVersion !== undefined) return user
-    const who = (await api.me(token).catch(() => null))?.user
+    const who = (await api.me(token).catch(quietly))?.user
     return who?.id === user.id ? who : user
   }
   private leaveFor(token: string | null, next: string | null | undefined) {
@@ -332,7 +333,7 @@ class Holder extends SpaceList {
     this.store(token)
     this.entered()
     this.askLater()
-    await this.loadSpaces().catch(() => undefined)
+    await this.loadSpaces().catch(quietly)
     return true
   }
   async signOut(how: End | 'asked' = 'told') {
@@ -347,7 +348,7 @@ class Holder extends SpaceList {
   async change(work: () => Promise<Partial<Account>>, wish: Partial<Account> = {}) {
     this.wishes = [...this.wishes, wish]
     const changed = this.lastChange.then(work)
-    this.lastChange = changed.catch(() => undefined)
+    this.lastChange = changed.catch(quietly)
     try {
       const facts = await changed
       if (this.holder) this.user = { ...this.holder, ...facts }
@@ -399,9 +400,7 @@ class Holder extends SpaceList {
   }
   private keepOnlyOwed() {
     if (isNative) return
-    void import('../../held-database/src/api')
-      .then((held) => held.keepOnlyOwed(() => this.whoseStays()))
-      .catch(() => undefined)
+    void import('../../held-database/src/api').then((held) => held.keepOnlyOwed(() => this.whoseStays())).catch(quietly)
   }
   private whoseStays(): Here | undefined {
     const account = this.whoIsIn()

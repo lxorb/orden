@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import { identifier } from '../../platform/src/api'
+  import { identifier, quietly } from '../../platform/src/api'
   import { readableSize } from '../../accounts/src/api'
   import { when } from '../../ui-controls/src/api'
   import { cancelJob, type Count, countIn, type Entry, type Facts, factsOf, peekAt } from './commands'
@@ -27,7 +27,7 @@
     if (!at) return
     let gone = false
     const read = <T,>(asked: Promise<T>, land: (found: T) => void) =>
-      void asked.then((found) => !gone && land(found)).catch(() => undefined)
+      void asked.then((found) => !gone && land(found)).catch(quietly)
     read(factsOf(at), (found) => (facts = found))
     const as = shown && !shown.folder ? shownAs(shown.name, shown.size) : null
     if (as === 'text') read(peekAt(at, MOST_TEXT), ({ bytes }) => (words = textOf(bytes)))
@@ -58,7 +58,7 @@
       .then((found) => {
         if (counting === job && !found.cancelled) count = found
       })
-      .catch(() => undefined)
+      .catch(quietly)
       .finally(() => {
         if (counting === job) counting = null
       })

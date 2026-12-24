@@ -1,3 +1,4 @@
+import { parsed, quietly } from '../../platform/src/api'
 import { unawaited } from '@orden/contracts'
 export const SSE_DONE = '[DONE]'
 export function sseLines(held: string, chunk: string): { payloads: string[]; rest: string } {
@@ -15,12 +16,7 @@ export function sseLines(held: string, chunk: string): { payloads: string[]; res
   return { payloads, rest }
 }
 export function sseJson(payload: string): unknown {
-  if (payload === SSE_DONE) return null
-  try {
-    return JSON.parse(payload)
-  } catch {
-    return null
-  }
+  return payload === SSE_DONE ? null : parsed(payload)
 }
 export async function* sseEvents(body: ReadableStream<Uint8Array>, done?: () => void): AsyncGenerator {
   const reader = body.getReader()
@@ -43,6 +39,6 @@ export async function* sseEvents(body: ReadableStream<Uint8Array>, done?: () => 
       if (ended) return
     }
   } finally {
-    unawaited(reader.cancel().catch(() => undefined))
+    unawaited(reader.cancel().catch(quietly))
   }
 }

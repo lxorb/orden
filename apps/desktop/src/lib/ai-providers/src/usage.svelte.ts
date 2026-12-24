@@ -1,4 +1,4 @@
-import { invoke } from '../../platform/src/api'
+import { invoke, quietly } from '../../platform/src/api'
 import type { ProviderKind } from './kinds'
 import type { Provider } from './providers'
 import { list, record } from './read'
@@ -37,11 +37,11 @@ class Usage {
   }
   async look({ id, kind }: Pick<Provider, 'id' | 'kind'>, force = false): Promise<void> {
     if (kind !== 'claude-code' && kind !== 'codex') return
-    const login = await ai.login(id).catch(() => null)
-    if (login === null) return
+    const login = await ai.login(id).catch(quietly)
+    if (!login) return
     if (!force && Date.now() - (this.asked.get(login) ?? -Infinity) < USAGE_EVERY) return
     this.asked.set(login, Date.now())
-    const said = await invoke('ai_cli_usage', { tool: kind, home: nameIn(login) }).catch(() => undefined)
+    const said = await invoke('ai_cli_usage', { tool: kind, home: nameIn(login) }).catch(quietly)
     if (said === undefined) return
     this.weeks = { ...this.weeks, [login]: weeklyIn(kind, said) }
   }

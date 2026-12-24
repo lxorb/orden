@@ -1,3 +1,4 @@
+import { quietly } from '../../platform/src/api'
 import { SvelteMap } from 'svelte/reactivity'
 import { type Peek, peekAt } from './commands'
 import { Few } from './few'
@@ -25,7 +26,8 @@ async function shrunk(name: string, read: Peek): Promise<string | null> {
     canvas.getContext('2d')?.drawImage(picture, 0, 0, canvas.width, canvas.height)
     picture.close()
     return URL.createObjectURL(await canvas.convertToBlob({ type: 'image/webp', quality: 0.8 }))
-  } catch {
+  } catch (error: unknown) {
+    quietly(error)
     return blob.size <= WHOLE_MOST ? URL.createObjectURL(blob) : null
   }
 }
@@ -42,7 +44,7 @@ export class Thumbs {
       if (!still()) return
       const url = await read(path, THUMB_MOST)
         .then((found) => shrink(name, found))
-        .catch(() => null)
+        .catch(quietly)
       if (!url) return
       if (!still()) {
         URL.revokeObjectURL(url)

@@ -1,5 +1,5 @@
 import type { Picture } from '../../../agent-protocol/src/api'
-import { oneAtATime } from '../../../platform/src/api'
+import { oneAtATime, quietly } from '../../../platform/src/api'
 
 export const LOOK_EVERY = 2000
 export class Watching {
@@ -11,7 +11,8 @@ export class Watching {
       try {
         this.picture = await peek()
         this.failed = false
-      } catch {
+      } catch (error: unknown) {
+        quietly(error)
         this.failed = true
       }
     })

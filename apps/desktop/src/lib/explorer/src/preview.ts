@@ -1,4 +1,4 @@
-import { mimeOfPath } from '../../platform/src/api'
+import { mimeOfPath, tried } from '../../platform/src/api'
 import { endingOf } from './order'
 
 export type Media = 'picture' | 'sound' | 'film'
@@ -19,10 +19,6 @@ export function mediaBlob(name: string, read: { bytes: Uint8Array; cut: boolean 
   return read.cut ? null : new Blob([read.bytes.slice().buffer], { type })
 }
 export function textOf(bytes: Uint8Array): string | null {
-  try {
-    if (bytes.includes(0)) return null
-    return new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: bytes.length >= MOST_TEXT })
-  } catch {
-    return null
-  }
+  if (bytes.includes(0)) return null
+  return tried(() => new TextDecoder('utf-8', { fatal: true }).decode(bytes, { stream: bytes.length >= MOST_TEXT }))
 }

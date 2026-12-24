@@ -1,3 +1,4 @@
+import { quietly } from '../../../platform/src/api'
 import type { Accounts } from '../accounts'
 import { fingerprint } from './crypto'
 import { agrees, baseOf, type Contents, contentsIn, contentsText } from './merge'
@@ -50,7 +51,7 @@ export class Vault {
   constructor(private readonly world: VaultWorld) {}
   private inLine(work: () => Promise<void>): Promise<void> {
     const done = this.line.then(() => this.world.alone(work))
-    this.line = done.catch(() => undefined)
+    this.line = done.catch(quietly)
     return done
   }
   refresh(): Promise<void> {
@@ -61,7 +62,8 @@ export class Vault {
       () => {
         this.owed = false
       },
-      () => {
+      (error: unknown) => {
+        quietly(error)
         this.owed = true
       },
     )

@@ -1,3 +1,5 @@
+import { tried } from '../../../platform/src/api'
+
 export type Registrable = (host: string) => string | null
 const SCHEMED = /^[a-z][a-z0-9+.-]*:\/\//
 const NUMERIC = /^(\d{1,3}\.){3}\d{1,3}$|^\[[0-9a-f:.]+\]$/
@@ -14,13 +16,8 @@ export function typedSite(typed: string, registrable: Registrable): string | nul
   return registrable(host) ?? host
 }
 function hostIn(url: string): string | null {
-  try {
-    const parsed = new URL(url)
-    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null
-    return parsed.hostname || null
-  } catch {
-    return null
-  }
+  const read = tried(() => new URL(url))
+  return read && /^https?:$/.test(read.protocol) && read.hostname ? read.hostname : null
 }
 export async function registrable(): Promise<Registrable> {
   const { getDomain } = await import('tldts')
