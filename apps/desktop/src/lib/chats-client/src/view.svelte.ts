@@ -1,4 +1,5 @@
 import type { Kept, Message, Who } from '@orden/chats'
+import { unawaited } from '@orden/contracts'
 import { TYPING_EVERY, TYPING_SHOWN } from '@orden/chats/limits'
 import type { ChatEntry, ChatMember, Presence, Scheduled, Shown } from './shapes'
 import { scheduledAfter, type Step, stepOf } from './scheduled'
@@ -59,8 +60,22 @@ class Listing {
   heard(change: Change): void {
     if (change.t === 'outbox') this.draw()
     if (change.t !== 'messages') return
+    if (change.whole) {
+      unawaited(this.again())
+      return
+    }
     this.page?.since.push(change)
     this.put(taken(this.span, change, this.filter))
+  }
+  private again(): Promise<void> {
+    const { rows, atEnd } = this.span
+    const middle = rows[rows.length >> 1]
+    if (!middle) return this.first()
+    const many = rows.length
+    return atEnd ? this.latest(Math.max(this.opening, many), many) : this.around(middle.message.seq, many)
+  }
+  protected first(): Promise<void> {
+    return this.latest()
   }
   private put(span: Span): void {
     if (span === this.span) return
@@ -93,10 +108,9 @@ class Listing {
       return (span) => ({ ...span, rows: [...span.rows, ...rows], atEnd: rows.length < PAGE })
     })
   }
-  async latest(): Promise<void> {
-    const limit = this.opening
+  async latest(limit = this.opening, least = this.least): Promise<void> {
     const placed = await this.paged(async () => {
-      const { rows, whole } = await this.filled(this.rows({ limit }), (some) => some.length >= this.least)
+      const { rows, whole } = await this.filled(this.rows({ limit }), (some) => some.length >= least)
       return () => ({ rows, atStart: rows.length < limit && whole, atEnd: true })
     })
     if (placed) await this.topUp()
@@ -106,15 +120,15 @@ class Listing {
     if (this.atStart || this.loading || room <= 0) return
     await this.paged(() => this.before(firstOf(this.span) ?? Number.MAX_SAFE_INTEGER, room))
   }
-  protected async around(seq: number): Promise<void> {
+  protected async around(seq: number, limit = OPENING): Promise<void> {
     await this.paged(async () => {
-      const half = OPENING / 2
+      const half = Math.floor(limit / 2)
       const older = (some: readonly Kept[]) => some.filter((one) => one.message.seq < seq).length
-      const near = this.rows({ around: seq, limit: OPENING })
+      const near = this.rows({ around: seq, limit })
       const { rows, whole } = await this.filled(near, (some) => older(some) >= half)
       const before = older(rows)
       const atStart = before < half && whole
-      return () => ({ rows, atStart, atEnd: rows.length - before < OPENING - half })
+      return () => ({ rows, atStart, atEnd: rows.length - before < limit - half })
     })
   }
   private complete(): boolean {
@@ -173,7 +187,8 @@ class Replies extends Listing {
   }
   override heard(change: Change): void {
     super.heard(change)
-    if (change.t === 'messages' && change.kept.some((one) => one.message.id === this.parentId)) void this.drawParent()
+    if (change.t !== 'messages') return
+    if (change.whole || change.kept.some((one) => one.message.id === this.parentId)) void this.drawParent()
   }
   seenAgain(): void {
     this.draw()
@@ -239,16 +254,18 @@ export class View extends Listing {
   get role() {
     return this.entry?.role ?? null
   }
-  async open(): Promise<void> {
+  protected override first(): Promise<void> {
     const head = this.host.engine.chats.get(this.chat)?.seq ?? 0
+    return this.lineAt > 0 && this.lineAt < head ? this.around(this.lineAt + 1) : this.latest()
+  }
+  async open(): Promise<void> {
     setTimeout(() => {
       if (this.closed) return
       void this.askScheduled()
       void this.connect()
       this.relist()
     }, 0)
-    const shown = this.lineAt > 0 && this.lineAt < head ? this.around(this.lineAt + 1) : this.latest()
-    await Promise.all([shown, this.host.engine.sync(this.chat)])
+    await Promise.all([this.first(), this.host.engine.sync(this.chat)])
     await this.topUp()
   }
   private step(steps: readonly Step[]): void {

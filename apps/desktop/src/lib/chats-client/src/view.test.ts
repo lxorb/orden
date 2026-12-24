@@ -171,6 +171,17 @@ describe('a chat’s window', () => {
     expect(view.messages).toHaveLength(201)
     expect(view.messages[99]?.body).toBe('mended')
   })
+  test('shows a chat copied afresh as the copy is, with nothing left of what went meanwhile (lxorb/orden-issues#2756)', async () => {
+    const account = new Account()
+    const { view, engine } = await opened(account)
+    expect(view.atStart).toBe(true)
+    said(account, 3)
+    await engine.sync(CHAT)
+    const last = view.messages.at(-1)?.id ?? ''
+    account.place('user:ben', { kind: 'delete', id: 'd1', target: last })
+    await engine.recopy()
+    await vi.waitFor(() => expect(view.messages.map((one) => one.seq)).toEqual([1, 2]))
+  })
   test('asks the account for no more once it is closed', async () => {
     const account = new Account()
     said(account, 1200)
