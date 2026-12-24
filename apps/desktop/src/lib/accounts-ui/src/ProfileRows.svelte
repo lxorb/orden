@@ -10,7 +10,7 @@
   import StatusRow from './StatusRow.svelte'
   import { account, AVAILABILITIES, AVAILABILITY_LOOKS, availabilityOf, readAvailability } from '../../accounts/src/api'
   import { chooseAvailability, removeFace } from '../../profiles/src/api'
-  import { chooseFiles, Glyph as Mark, Hint, PICTURES, Select } from '../../ui-controls/src/api'
+  import { chooseFiles, Glyph as Mark, PICTURES, Select, Setting } from '../../ui-controls/src/api'
   import type { Snippet } from 'svelte'
 
   const { children }: { children?: Snippet } = $props()
@@ -103,21 +103,17 @@
     <StatusRow />
 
     {#if account.statusShown}
-      <div class="orden-setting setting">
-        <span class="name"
-          ><span class="orden-named"
-            >Status<Hint
-              text="What the others see of you on every device. Do not disturb silences chat notifications; Offline hides that you are here."
-            /></span
-          ></span
-        >
+      <Setting
+        label="Status"
+        hint="What the others see of you on every device. Do not disturb silences chat notifications; Offline hides that you are here."
+      >
         <Select
           value={availabilityOf(user)}
           options={AVAILABILITIES.map((value) => ({ value, ...AVAILABILITY_LOOKS[value] }))}
           label="Status"
           onchange={(value: string) => void kept(() => chooseAvailability(readAvailability(value)))}
         />
-      </div>
+      </Setting>
     {/if}
   </div>
   {#if wrong}<p class="wrong">{wrong}</p>{/if}

@@ -34,10 +34,10 @@
 
 <div class="card">
   {#if sessions === 'offline'}
-    <div class="orden-setting setting"><span class="text orden-one-line" role="status">Offline</span></div>
+    <div class="orden-setting"><span class="text orden-one-line" role="status">Offline</span></div>
   {:else if sessions !== 'unread'}
     {#each sessions as session (session.id)}
-      <div class="orden-setting setting">
+      <div class="orden-setting">
         <span class="name">
           {session.name || 'A device'}
           {#if session.current}<small>this one</small>{/if}
@@ -61,8 +61,7 @@
     color: var(--muted-strong);
   }
   small {
+    display: inline;
     margin-inline-start: var(--space-2);
-    font-size: var(--text-xs);
-    color: var(--muted);
   }
 </style>

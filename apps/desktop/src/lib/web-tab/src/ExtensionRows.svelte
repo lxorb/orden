@@ -24,7 +24,7 @@
 </script>
 
 {#each extensions.list as one (one.id)}
-  <div class="orden-setting setting extension">
+  <div class="orden-setting extension">
     <button class="name" aria-expanded={opened === one.id} onclick={() => (opened = opened === one.id ? null : one.id)}>
       {#if one.picture}
         <img src={one.picture} alt="" draggable="false" />
@@ -80,7 +80,7 @@
   {/if}
 {/each}
 
-<form class="orden-setting setting" onsubmit={add}>
+<form class="orden-setting" onsubmit={add}>
   <input
     class="orden-field"
     type="url"

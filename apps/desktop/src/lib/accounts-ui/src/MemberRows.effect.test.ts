@@ -130,7 +130,7 @@ describe('the people in a space', () => {
     expect(target.querySelector('h3')).toBeNull()
     expect(rowOf('eve@example.com').textContent).toContain('Accept')
     expect(rows()).toHaveLength(7)
-    for (const one of rows()) expect([...one.classList]).toEqual(expect.arrayContaining(['orden-setting', 'setting']))
+    for (const one of rows()) expect(one.matches('.orden-setting:not(.titled)')).toBe(true)
   })
 })
 describe('when and where a member last came in (#2555)', () => {

@@ -3,7 +3,7 @@
   import Copy from 'lucide/dist/esm/icons/copy.mjs'
   import { account } from '../../accounts/src/api'
   import { said } from '../../ui-kit/src/api'
-  import { Select, Sheet } from '../../ui-controls/src/api'
+  import { Select, Setting, Sheet } from '../../ui-controls/src/api'
   import {
     createLink,
     lifeName,
@@ -81,7 +81,7 @@
     {:else}
       <form class="form" onsubmit={made}>
         <p class="orden-quiet">Anybody with the link sees this item without an account. Its attachments stay out.</p>
-        <div class="orden-setting row">
+        <div class="orden-setting">
           <span class="name">Expires after</span>
           <div class="pick">
             <Select
@@ -92,8 +92,7 @@
             />
           </div>
         </div>
-        <label class="orden-setting row">
-          <span class="name">Max views</span>
+        <Setting as="label" label="Max views">
           <input
             class="orden-field is-value views"
             type="text"
@@ -103,7 +102,7 @@
             aria-label="Max views"
             bind:value={now.views}
           />
-        </label>
+        </Setting>
         {#if !fits}
           <p class="orden-wrong" role="alert">
             Choose 1 to {MOST_LINK_VIEWS} views, or leave it empty.
@@ -129,7 +128,7 @@
   .link {
     padding: 0 var(--space-2) var(--space-2);
   }
-  .row {
+  .form > :global(.orden-setting) {
     gap: var(--space-2);
     padding: var(--space-1) 0;
   }

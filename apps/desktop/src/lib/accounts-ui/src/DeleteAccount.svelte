@@ -3,6 +3,7 @@
   import { onMount } from 'svelte'
   import { account, Countdown, fromServer, markLeaving, request, type SignIn } from '../../accounts/src/api'
   import { dur, fade, region } from '../../platform/src/api'
+  import { Setting } from '../../ui-controls/src/api'
   import { message } from '../../ui-kit/src/api'
 
   const { onend }: { onend: () => void } = $props()
@@ -97,8 +98,8 @@
         void prove()
       }}
     >
-      <label class="orden-setting setting">
-        <span class="name">Code sent to <strong>{account.user?.email}</strong></span>
+      {#snippet sent()}Code sent to <strong>{account.user?.email}</strong>{/snippet}
+      <Setting as="label" label={sent}>
         <input
           class="orden-field is-value code"
           bind:this={field}
@@ -109,8 +110,8 @@
           autocomplete="one-time-code"
           spellcheck="false"
         />
-      </label>
-      <div class="orden-setting setting">
+      </Setting>
+      <div class="orden-setting">
         <button type="button" class="orden-chip resend" disabled={busy || resend.left > 0} onclick={() => void mail()}>
           {resend.words}
         </button>
@@ -147,14 +148,14 @@
     flex-direction: column;
     width: 100%;
   }
-  .name strong {
+  strong {
     font-weight: var(--weight-strong);
     color: var(--text-strong);
   }
   .resend {
     margin-inline-end: auto;
   }
-  .setting > .code {
+  .code.orden-field.is-value {
     flex: none;
     inline-size: 8rem;
   }
