@@ -30,80 +30,30 @@ export function changeBetween(before: Canvas, made: Canvas): { after: Canvas; to
 function diff<T extends Thing>(before: T[], made: T[], placedWas: Placing, placedIs: Placing, touched: Touched): T[] {
   const found = hunksOf(before, made)
   if (!found.length) return before
-  const was = found.flatMap((hunk) => hunk.was)
-  const stay = new Set(found.flatMap((hunk) => hunk.is))
-  const left = new Map(was.filter((thing) => !stay.has(thing)).map((thing) => [thing.id, thing]))
+  const was = new Map(found.flatMap((hunk) => hunk.was.map((thing) => [thing.id, thing])))
+  const is = new Set(found.flatMap((hunk) => hunk.is.map((thing) => thing.id)))
   const after = [...made]
-  const known = [...made]
-  const hunks = found.map((hunk) => ({
-    was: hunk.was,
-    is: hunk.is.map((thing, index) => {
-      const old = left.get(thing.id)
-      if (!old) return thing
-      const [one, other] = [placedWas(old), placedIs(thing)]
-      if (!means(one, other)) return thing
-      if (sameCorner(one, other)) after[hunk.at + index] = old
-      return (known[hunk.at + index] = old)
-    }),
-  }))
-  const is = hunks.flatMap((hunk) => hunk.is)
-  if (hunks.length === 1) {
-    sorted(was, is, touched)
-    return after
+  for (const hunk of found) {
+    for (const [index, thing] of hunk.is.entries()) {
+      const old = was.get(thing.id)
+      if (old === thing) continue
+      const [one, other] = [old && placedWas(old), placedIs(thing)]
+      if (!one || !means(one, other)) touched.changed.push(thing.id)
+      else if (sameCorner(one, other)) after[hunk.at + index] = one.drawn
+    }
   }
-  const sides = { was: new Map<T, number>(), is: new Map<T, number>() }
-  hunks.forEach((hunk, at) => {
-    for (const thing of hunk.was) sides.was.set(thing, at)
-    for (const thing of hunk.is) sides.is.set(thing, at)
-  })
-  if (sorted(was, is, touched, sides)) return after
-  const [span] = spanOf(before, known)
-  if (span) sorted(span.was, span.is, touched)
+  for (const id of was.keys()) if (!is.has(id)) touched.removed.push(id)
+  const idsOf = (things: readonly T[], held: { has(id: string): boolean }) =>
+    things.flatMap(({ id }) => (held.has(id) ? [id] : []))
+  if (found.every((hunk) => equal(idsOf(hunk.was, is), idsOf(hunk.is, was)))) return after
+  const places = new Map(before.map((thing, at) => [thing.id, at]))
+  const both = made.flatMap(({ id }) => places.get(id) ?? [])
+  const stayed = standing(both, (one, other) => one < other)
+  for (const [index, at] of both.entries()) {
+    const moved = stayed.has(index) ? undefined : before[at]
+    if (moved) touched.shifted.push(moved.id)
+  }
   return after
-}
-function sorted<T extends Thing>(
-  wasMiddle: readonly T[],
-  isMiddle: readonly T[],
-  touched: Touched,
-  sides?: { was: ReadonlyMap<T, number>; is: ReadonlyMap<T, number> },
-): boolean {
-  if (wasMiddle.length === 0) {
-    for (const thing of isMiddle) touched.changed.push(thing.id)
-    return true
-  }
-  if (isMiddle.length === 0) {
-    for (const thing of wasMiddle) touched.removed.push(thing.id)
-    return true
-  }
-  const held = new Set(wasMiddle)
-  const kept = new Set(isMiddle)
-  const fresh = isMiddle.filter((thing) => !held.has(thing))
-  const left = wasMiddle.filter((thing) => !kept.has(thing))
-  const freshIds = new Map(fresh.map((thing) => [thing.id, thing]))
-  const leftIds = new Map(left.map((thing) => [thing.id, thing]))
-  if (sides) {
-    for (const thing of isMiddle) {
-      if (held.has(thing) && sides.was.get(thing) !== sides.is.get(thing)) return false
-    }
-    for (const [id, thing] of freshIds) {
-      const was = leftIds.get(id)
-      if (was && sides.was.get(was) !== sides.is.get(thing)) return false
-    }
-  }
-  for (const thing of fresh) touched.changed.push(thing.id)
-  for (const [id] of leftIds) {
-    if (!freshIds.has(id)) touched.removed.push(id)
-  }
-  const was = wasMiddle.filter((thing) => kept.has(thing) || freshIds.has(thing.id))
-  const both = isMiddle.filter((thing) => held.has(thing) || leftIds.has(thing.id))
-  if (was.length === both.length && was.every((thing, at) => thing === both[at] || thing.id === both[at]?.id))
-    return true
-  const places = new Map(was.map((thing, index) => [thing.id, index]))
-  const stayed = standing(both, (one, other) => (places.get(one.id) ?? 0) < (places.get(other.id) ?? 0))
-  for (const [index, thing] of both.entries()) {
-    if (!stayed.has(index)) touched.shifted.push(thing.id)
-  }
-  return true
 }
 export interface Hunk<T> {
   at: number
@@ -170,18 +120,18 @@ function spanOf<T>(before: readonly T[], after: readonly T[]): Hunk<T>[] {
     },
   ]
 }
-export function standing<T extends object>(items: readonly T[], before: (one: T, other: T) => boolean): Set<number> {
+export function standing<T>(items: readonly T[], before: (one: T, other: T) => boolean): Set<number> {
   const starts: number[] = []
   const next: number[] = []
   for (let index = items.length - 1; index >= 0; index--) {
     const item = items[index]
-    if (!item) continue
+    if (item === undefined) continue
     let low = 0
     let high = starts.length
     while (low < high) {
       const middle = (low + high) >> 1
       const start = items[starts[middle] ?? 0]
-      if (start && before(item, start)) low = middle + 1
+      if (start !== undefined && before(item, start)) low = middle + 1
       else high = middle
     }
     next[index] = starts[low - 1] ?? -1

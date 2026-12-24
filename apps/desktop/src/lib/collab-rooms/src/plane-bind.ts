@@ -1,5 +1,5 @@
 import { merged } from '@orden/markdown/canvas-merge'
-import { PINS, planeIsEmpty, pushPlane, readPlane, rootsOf, stepPlane } from '@orden/rooms/plane'
+import { planeIsEmpty, pushPlane, readPlane, rootsOf } from '@orden/rooms/plane'
 import { walked } from '@orden/rooms/walk'
 import * as Y from 'yjs'
 import { type Canvas, emptyCanvas } from '@orden/markdown/canvas'
@@ -35,8 +35,7 @@ export class PlaneBinding implements SharedPlane {
   }
   push(before: Canvas, after: Canvas, how: Pushed = 'step') {
     if (how === 'step') this.history.stopCapturing()
-    if (how === 'aside') this.doc.transact(() => pushPlane(this.doc, before, after), this.by)
-    else stepPlane(this.doc, before, after, HERE)
+    this.doc.transact(() => pushPlane(this.doc, before, after), how === 'aside' ? this.by : HERE)
   }
   undo(): boolean {
     return walked(this.doc, this.history, 'undo', this.by)
@@ -55,8 +54,7 @@ export class PlaneBinding implements SharedPlane {
     this.surface.historyIs({ undo: this.history.canUndo(), redo: this.history.canRedo() })
   }
   private readonly heard = (events: Y.YEvent<Y.AbstractType<unknown>>[]) => {
-    const from: unknown = events[0]?.transaction.origin
-    if (from === HERE || from === PINS) return
+    if (events[0]?.transaction.origin === HERE) return
     const ids = changedIn(events)
     if (ids.size) this.surface.arrived(readPlane(this.doc, this.surface.canvas, ids))
   }

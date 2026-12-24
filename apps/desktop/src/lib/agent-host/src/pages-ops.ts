@@ -1,4 +1,4 @@
-import { added, moved, onPage, pagesOf, removed as pageRemoved, settled } from '@orden/markdown/pages'
+import { added, moved, pageAt, pagesOf, removed as pageRemoved, settled } from '@orden/markdown/pages'
 import type { Canvas, CanvasNode, PageNode } from '@orden/markdown/canvas'
 import { Refused } from '../../reader-verbs/src/api'
 import type { Box } from '../../plane/src/api'
@@ -13,8 +13,8 @@ export function shown(node: CanvasNode): ShownNode {
   return { ...rest, fontSize: size }
 }
 function pageNumberOf(pages: readonly PageNode[], box: Box): number | null {
-  const at = pages.findIndex((page) => onPage({ points: [{ x: box.x, y: box.y }] }, page))
-  return at < 0 ? null : at + 1
+  const page = pageAt(pages, box)
+  return page && pages.indexOf(page) + 1
 }
 export function readablePages(canvas: Canvas, reads: ReadonlyMap<string, Read> = new Map()) {
   const laid = settled(canvas)
@@ -29,7 +29,7 @@ export function readablePages(canvas: Canvas, reads: ReadonlyMap<string, Read> =
       width: page.width,
       height: page.height,
       ...(page.file ? { pdf: { file: page.file, page: page.page } } : {}),
-      ink: laid.ink.filter((stroke) => onPage(stroke, page)).length,
+      ink: laid.ink.filter(({ points: [first] }) => first && pageAt([page], first)).length,
       ...(reads.has(page.id) ? { fontSize: reads.get(page.id)?.size, fields: reads.get(page.id)?.fields } : {}),
     })),
     nodes: laid.nodes
