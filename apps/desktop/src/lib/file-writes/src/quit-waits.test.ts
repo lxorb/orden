@@ -1,6 +1,6 @@
 import { providePort } from '@orden/contracts'
 import { expect, test, vi } from 'vitest'
-import { written } from '../../parting/src/api'
+import { stillWriting, written } from '../../parting/src/api'
 import { changeText, type HoldsOpen, hearWrites, writeBytes, writeBytesIfAbsent } from './api'
 
 const shell = { asked: [] as string[], slow: '', answer: undefined as (() => void) | undefined }
@@ -43,7 +43,24 @@ test.each([
   const changing = change()
   const quit = written().then(() => [...shell.asked])
   await vi.waitFor(() => expect(shell.answer).toBeDefined())
+  expect(stillWriting()).toBe(true)
   shell.answer?.()
   expect(await quit).toContain(last)
+  await changing
+})
+test('the quit waits for a change to a note that is open, while the version before it is still being kept', async () => {
+  Object.assign(shell, { asked: [], slow: 'snapshot_note', answer: undefined })
+  let saved = false
+  const note = { text: 'old\n', dirty: false, live: { since: () => null }, edited: () => undefined }
+  const open = {
+    documentAt: () => note,
+    saveNow: () => Promise.resolve({ kind: 'written' }).finally(() => (saved = true)),
+  } as unknown as HoldsOpen
+  const changing = changeText(open, '/s/Plan.md', () => 'new\n', { keep: true })
+  const quit = written().then(() => saved)
+  await vi.waitFor(() => expect(shell.answer).toBeDefined())
+  expect(stillWriting()).toBe(true)
+  shell.answer?.()
+  expect(await quit).toBe(true)
   await changing
 })
