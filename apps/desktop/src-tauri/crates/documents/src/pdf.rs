@@ -40,10 +40,6 @@ static ENGINE: OnceLock<Engine> = OnceLock::new();
 pub fn hand_engine(engine: Engine) {
     let _ = ENGINE.set(engine);
 }
-#[tauri::command]
-pub fn pdf_supported() -> bool {
-    true
-}
 pub fn printing(paper: &PdfPage) -> Value {
     let margin = paper.margin.max(0.0);
     json!({
@@ -67,9 +63,6 @@ struct Writing {
 }
 #[tauri::command]
 pub async fn print_pdf(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
-    if !pdf_supported() {
-        return Err("printing to a file is not available here".into());
-    }
     let (Writing { output, page }, bytes) =
         orden_base::sent::raw_sent::<Writing>(request.headers(), request.body())?;
     let html = String::from_utf8(bytes.into_owned())
@@ -271,9 +264,5 @@ mod tests {
         }
         assert!(super::written_alone(&path, "again").is_err());
         assert_eq!(std::fs::read_to_string(&path).expect("the file"), "words");
-    }
-    #[test]
-    fn chromium_writes_the_file_itself() {
-        assert!(super::pdf_supported());
     }
 }

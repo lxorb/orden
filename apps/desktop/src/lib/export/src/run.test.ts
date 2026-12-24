@@ -12,9 +12,9 @@ vi.mock('../../platform/src/tauri', async (original) => {
     ...tauri,
     isNative: true,
     isMobile: false,
-    isDesktop: true,
-    invoke: (command: string, args?: Record<string, unknown>) =>
-      command === 'pdf_supported' ? Promise.resolve(pdf.supported) : tauri.invoke(command, args),
+    get isDesktop() {
+      return pdf.supported
+    },
   }
 })
 vi.mock('./image', () => ({ toImages: () => Promise.resolve([new Uint8Array([1])]) }))
