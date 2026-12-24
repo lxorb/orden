@@ -16,8 +16,12 @@ const ACCOUNTS = JSON.stringify({
   version: 1,
   accounts: [
     { id: 'openai', kind: 'openai', name: '', model: '' },
+    { id: 'gemini', kind: 'gemini', name: '', model: '' },
     { id: 'chatgpt', kind: 'chatgpt', name: '', model: '' },
   ],
+  names: { openai: 'openai', gemini: `ai-0123abcd-${'0'.repeat(32)}` },
+  logins: { chatgpt: 'chatgpt/refresh' },
+  owner: '',
 })
 const { carryKeys } = await import('./api')
 test('the keys an older version kept are carried by name until the keyring took them all, and then never again', async () => {

@@ -62,6 +62,15 @@ test('with no other tab at all the older store is carried and deleted', async ()
   expect(await names()).not.toContain('former-c')
   expect(await names()).toContain('new-c')
 })
+test('a store asked for twice at once is carried once', async () => {
+  await kept('former-e2', 'note', 'written before')
+  const tab = await freshTab()
+  const removing = vi.spyOn(indexedDB, 'deleteDatabase')
+  const asked = [tab.databaseName('former-e2', 'new-e2'), tab.databaseName('former-e2', 'new-e2')]
+  expect(await Promise.all(asked)).toEqual(['new-e2', 'new-e2'])
+  expect(removing).toHaveBeenCalledTimes(1)
+  removing.mockRestore()
+})
 test('with no older store at all, no older tab is waited for', async () => {
   const older = olderTab('former-d:windows')
   const asking = vi.spyOn(BroadcastChannel.prototype, 'postMessage')

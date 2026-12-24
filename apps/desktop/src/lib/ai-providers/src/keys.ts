@@ -2,7 +2,7 @@ import { invoke, inTurn, isDesktop, keep, log, secrets, storedText } from '../..
 import { added } from './accounts'
 import { LOGIN, type SignedIn } from './providers'
 import { ai } from './store.svelte'
-import { freshName } from './vault/crypto'
+import { freshName, printIn } from './vault/crypto'
 import { without } from './vault/merge'
 import { noted } from './vault/removed'
 import { at, EARLIER, type Edit, named, nameIn, type Shelf } from './vault/shelf'
@@ -11,7 +11,7 @@ const PATIENCE = 5 * 60_000
 const CARRIED = 'orden:keyring-carried'
 export async function carryKeys(): Promise<void> {
   if (storedText(CARRIED) !== null) return
-  const names = named(await ai.fresh()).filter((name) => !name.includes('/') || name === EARLIER)
+  const names = named(await ai.fresh()).filter((name) => (name.includes('/') ? name === EARLIER : !printIn(name)))
   if (names.length) await invoke('secrets_carry', { names })
   keep(CARRIED, 'yes')
 }

@@ -4,12 +4,16 @@ use tauri::AppHandle;
 
 #[cfg(not(target_os = "macos"))]
 mod store {
+    use std::sync::Mutex;
+
     use keyring::{Entry, Error};
+    use orden_base::Held as _;
     use tauri::AppHandle;
 
     use super::file;
     use crate::former_keyring::{carried, Carried, FORMER_SERVICE};
 
+    static TURN: Mutex<()> = Mutex::new(());
     fn entry(service: &str, account: &str) -> Result<Entry, Error> {
         Entry::new(service, account)
     }
@@ -35,6 +39,7 @@ mod store {
         )
     }
     pub fn carry(account: &str) -> Result<(), String> {
+        let _turn = TURN.held();
         moved(account).map_err(|error| error.to_string())?.trouble.map_or(Ok(()), Err)
     }
     fn kept(app: &AppHandle, account: &str) -> Result<Option<String>, Error> {
@@ -74,6 +79,7 @@ mod store {
         }
     }
     pub fn get(app: &AppHandle, account: &str) -> Result<Option<String>, String> {
+        let _turn = TURN.held();
         let kept = kept(app, account);
         let reachable = matches!(kept, Ok(None));
         let found = either(kept, || file::get(app, account))?;
@@ -85,6 +91,7 @@ mod store {
         Ok(found)
     }
     pub fn set(app: &AppHandle, account: &str, secret: &str) -> Result<(), String> {
+        let _turn = TURN.held();
         let written = entry(super::SERVICE, account).and_then(|one| one.set_password(secret));
         if written.is_ok() {
             let _ = forget(FORMER_SERVICE, account);
@@ -92,6 +99,7 @@ mod store {
         wrote(written, || file::delete(app, account), || file::set(app, account, secret))
     }
     pub fn delete(app: &AppHandle, account: &str) -> Result<(), String> {
+        let _turn = TURN.held();
         wrote(
             forget(super::SERVICE, account).and_then(|()| forget(FORMER_SERVICE, account)),
             || file::delete(app, account),
