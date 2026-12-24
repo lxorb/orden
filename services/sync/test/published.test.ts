@@ -237,11 +237,11 @@ describe('what a published note embeds', () => {
 test('a published note shows the picture kept beside it in a folder, and none that a guest of the note names', async () => {
   live(env)
   await call(env, `/v2/spaces/${space}/prepare`, { token, method: 'POST' })
-  const kept = async (seed: number, folder: string) => {
-    const { hash, bytes } = file(64, seed)
-    const headers = { 'content-type': 'image/png' }
-    await call(env, `/v2/blobs/${hash}?space=${space}`, { method: 'PUT', token, raw: bytes, headers })
-    const name = `${hash.slice(0, 16)}.png`
+  const kept = async (bytes: Uint8Array, type: string, folder: string) => {
+    const hash = createHash('sha256').update(bytes).digest('hex')
+    const headers = { 'content-type': type }
+    await call(env, `/v1/blobs/${hash}?space=${space}`, { method: 'PUT', token, raw: bytes, headers })
+    const name = `${hash.slice(0, 16)}.${type === 'image/png' ? 'png' : 'svg'}`
     const ops = [
       { op: `1-${folder}`, t: 'mkdir', id: folder, parent: null, name: folder, seen: 0 },
       { op: `2-${folder}`, t: 'create', id: name, kind: 'file', parent: folder, name, hash, seen: 0 },
@@ -250,20 +250,28 @@ test('a published note shows the picture kept beside it in a folder, and none th
     expect(made.json.results, made.text).toMatchObject([{ ok: true }, { ok: true }])
     return { hash, name }
   }
-  const beside = await kept(1, 'assets')
-  const other = await kept(2, 'other')
+  const svg = '<svg xmlns="http://www.w3.org/2000/svg"><text>Plan</text></svg>'
+  const beside = await kept(file(64, 1).bytes, 'image/png', 'assets')
+  const other = await kept(file(64, 2).bytes, 'image/png', 'other')
+  const drawn = await kept(new TextEncoder().encode(svg), 'image/svg+xml', 'drawn')
+  const plan = await addNote('Plan.md', `![[${other.name}]]\n\n![[${drawn.name}]]\n`)
+  publish(plan, 'plan-a1')
+  expect((await open('/p/plan-a1')).text).toContain(drawn.hash)
+  await call(env, `/v1/notes/${plan}`, { method: 'DELETE', token })
   const words = `![](assets/${beside.name})\n\n![[${beside.name}]]\n`
   const note = await addNote('Trip.md', words)
   publish(note, 'trip-a1')
   const guest = await joined(env, token, space, 'friend@example.com', 'write', { item: note })
-  const body = { content: `${words}\n![[${other.name}]]\n`, baseVersion: 1 }
+  const body = { content: `${words}\n![[${other.name}]]\n\n![[${drawn.name}]]\n`, baseVersion: 1 }
   const put = await call(env, `/v1/notes/${note}`, { method: 'PUT', token: guest, body })
   expect(put.status, put.text).toBe(200)
   const page = await open('/p/trip-a1')
   expect(page.text.match(new RegExp(`src="/i/${beside.hash}.png"`, 'g'))).toHaveLength(2)
   expect((await call(env, `/i/${beside.hash}.png`)).status).toBe(200)
   expect(page.text).not.toContain(other.hash)
+  expect(page.text).not.toContain(drawn.hash)
   expect((await call(env, `/i/${other.hash}.png`)).status).toBe(404)
+  expect((await call(env, `/i/${drawn.hash}.svg`)).status).toBe(404)
 })
 describe('a published canvas and notebook', () => {
   test('a canvas is its drawing, read only', async () => {
