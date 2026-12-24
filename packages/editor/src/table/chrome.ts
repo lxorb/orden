@@ -42,7 +42,8 @@ export class TableChrome {
       row: pressable('orden-table-add orden-table-add-row', 'Add row', plus()),
       column: pressable('orden-table-add orden-table-add-column', 'Add column', plus()),
     }
-    host.dom.append(this.grips.row, this.grips.column, this.adds.row, this.adds.column, this.line)
+    const tools = [this.grips.row, this.grips.column, this.adds.row, this.adds.column, this.line]
+    host.dom.append(element('div', 'orden-table-chrome', {}, element('div', 'orden-table-tools', {}, ...tools)))
     for (const axis of ['row', 'column'] as const) {
       this.grips[axis].addEventListener('pointerdown', (event) => this.pressed(event, axis))
       this.adds[axis].addEventListener('mousedown', (event) => {

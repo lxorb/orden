@@ -33,15 +33,22 @@
   --block-room: calc(2 * var(--space-5));
   max-width: calc(var(--measure) - 2 * var(--space-5));
   min-width: 0;
-  margin: 0 max(var(--block-room), calc(50% - var(--measure) / 2 + var(--space-5)));
+  --text-side: max(var(--block-room), 50cqi - var(--measure) / 2 + var(--space-5));
+  --text-start: max(var(--fold-room, var(--block-room)), var(--text-side));
+  --table-edge: var(--text-side);
+  --table-past: min(
+    var(--table-edge),
+    max(var(--space-5), (var(--text-start) + var(--text-side)) / 2 - var(--block-room))
+  );
+  margin: 0 var(--text-side);
   padding: var(--space-7) 0 45vh;
 }
 @media (hover: none) {
   .cm-editor #write {
     --block-room: var(--space-5);
     --fold-room: calc(var(--touch-target) + var(--space-1));
-    --fold-short: max(0px, var(--fold-room) - max(var(--block-room), 50cqi - var(--measure) / 2 + var(--space-5)));
-    margin-inline-start: max(var(--fold-room), calc(50% - var(--measure) / 2 + var(--space-5)));
+    --fold-short: max(0px, var(--fold-room) - var(--text-side));
+    margin-inline-start: var(--text-start);
   }
   .cm-editor #write > .cm-line:where(#write[dir='ltr'] > [dir='rtl'], #write[dir='rtl'] > [dir='ltr']) {
     --fold-start: var(--fold-short);
@@ -641,8 +648,8 @@
 .orden-table-scroll {
   position: relative;
   width: max-content;
-  min-width: calc(100% + var(--space-5));
-  max-width: calc(100% + max(var(--space-5), (100cqi - 100%) / 2 - var(--block-room)));
+  min-width: calc(100% + min(var(--space-5), var(--table-past)));
+  max-width: calc(100% + var(--table-past));
   overflow-x: auto;
 }
 .cm-line.orden-quote .orden-table-scroll {
@@ -650,7 +657,7 @@
   max-width: 100%;
 }
 #write > .orden-table-wrap {
-  --reach: calc(100% + max(var(--space-5), (100cqi - 100%) / 2 - var(--block-room)));
+  --reach: calc(100% + var(--table-past));
   width: max-content;
   min-width: var(--reach);
   max-width: calc(var(--reach) + max(0px, (100cqi - 100%) / 2 - var(--fold-room, var(--block-room))));
@@ -795,6 +802,22 @@
 }
 .orden-table-pick.is-shown {
   display: block;
+}
+.orden-table-chrome {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: calc(-1 * var(--fold-room, var(--block-room))) calc(-1 * var(--beyond));
+  --beyond: var(--table-edge);
+  overflow-x: clip;
+  pointer-events: none;
+}
+#write > .orden-table-wrap > .orden-table-chrome {
+  --beyond: calc(var(--table-edge) - var(--table-past));
+}
+.orden-table-tools {
+  position: absolute;
+  inset-block: 0;
+  inset-inline: var(--fold-room, var(--block-room)) var(--beyond);
 }
 .orden-table-grip {
   position: absolute;
