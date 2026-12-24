@@ -452,6 +452,28 @@ describe('a step cut short, by a quit or lost power', () => {
       expect(ends.length).toBeGreaterThan(10)
     },
   )
+  test.each([
+    ['a merge', B],
+    ['a split', `${SPACE}/Later.md`],
+  ] as const)(
+    'leaves the words where they were if %s was cut and its other note no longer says them',
+    async (name, to) => {
+      storage.clear()
+      await (await start(NOTES))[name]()
+      const writes = sent.filter((one) => /^(write|delete)_note/.test(one)).length
+      let twice = 0
+      for (let left = 0; left < writes * 2 + 3; left++) {
+        storage.clear()
+        await cutAt(left, (await start(NOTES))[name])
+        if (disk.get(A) !== TEXT || !disk.get(to)?.includes('second')) continue
+        twice++
+        disk.set(to, 'something else\n')
+        await (await start()).finish()
+        expect(disk.get(A)).toBe(TEXT)
+      }
+      expect(twice).toBeGreaterThan(0)
+    },
+  )
   test('leaves a note that was written in since the cut', async () => {
     storage.clear()
     await cutAt(3, (await start(NOTES))['a merge'])
