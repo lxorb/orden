@@ -371,8 +371,9 @@
     return inside(box, event.clientX, event.clientY)
   }
   function drop(event: DragEvent & { currentTarget: HTMLElement }, entry: Entry) {
-    if (!host.own || !lift) return
+    if (!host.own) return
     event.preventDefault()
+    if (!lift) return
     lift.aimNowhere()
     if (workspace.arranged.dragging) {
       workspace.arranged.drop()
