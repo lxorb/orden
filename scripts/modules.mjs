@@ -164,6 +164,7 @@ function sourcesOf(dir, found = []) {
   }
   return found
 }
+export const LATE = 'src/late.ts'
 const ENDINGS = ['', '.ts', '.svelte.ts', '.svelte', '.js', '/index.ts']
 function reachesOnlyApis(module, root, problems, modules) {
   if (module.lang !== 'ts') return
@@ -174,8 +175,7 @@ function reachesOnlyApis(module, root, problems, modules) {
       const target = resolve(dirname(file), specifier.replace(/\?.*$/, ''))
       if (target === module.absolute || target.startsWith(module.absolute + sep)) continue
       const other = moduleOf(target, modules)
-      const api = other && join(other.absolute, other.api).replace(/\.ts$/, '')
-      if (api && target.replace(/\.ts$/, '') === api) {
+      if (other && [other.api, LATE].some((one) => join(other.absolute, one) === `${target.replace(/\.ts$/, '')}.ts`)) {
         if (!module.dependsOn.includes(other.name))
           problems.push(
             `${relative(root, file).split(sep).join('/')}: reaches '${other.name}', which ${module.file} does not declare`,

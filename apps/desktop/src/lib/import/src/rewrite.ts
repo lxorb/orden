@@ -4,11 +4,11 @@ import { appliedEdits, type TextEdit } from '@orden/markdown/edits'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { embedSize, endsAs, findLinks, foldName } from '@orden/markdown/links'
 import { type LinkFormat, linkTo, linkWriting } from '../../link-format/src/api'
-import { grouped, type Paths, rewriting, type Written } from '../../link-index/src/api'
+import { grouped, type Paths, type Written } from '../../link-index/src/api'
+import { aboutIn, inTableRow, pathsAs, reachedIn, retargetLinks } from '../../link-index/src/late'
 import { folderOf, isMarkdownPath, nameOf, withoutExtension } from '../../platform/src/api'
 import type { FormatId } from './plan'
 
-const { aboutIn, inTableRow, pathsAs, reachedIn, retargetLinks } = await rewriting()
 export interface Export {
   there: Paths
   here: Paths

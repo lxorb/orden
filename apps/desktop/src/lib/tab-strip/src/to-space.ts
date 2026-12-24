@@ -3,9 +3,9 @@ import FolderInput from 'lucide/dist/esm/icons/folder-input.mjs'
 import { type MenuEntry, prompt } from '../../ui-kit/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import type { Tab } from '../../documents/src/api'
-import { type Space, spaceMoving, workspace } from '../../workspace/src/api'
+import { type Space, workspace } from '../../workspace/src/api'
+import { mayCarry, movingOf, moveToSpace, spacesFor } from '../../workspace/src/late'
 
-const { mayCarry, movingOf, moveToSpace, spacesFor } = await spaceMoving()
 const tabsOf = (ids: readonly string[]) => workspace.tabs.filter((one) => ids.includes(one.id))
 const spacesOfMoving = (moving: Parameters<typeof spacesFor>[0]): Space[] =>
   spacesFor(moving, workspace, canWriteAt, mayCarry).filter((one) => !workspace.archivedSpaces.has(one.root))

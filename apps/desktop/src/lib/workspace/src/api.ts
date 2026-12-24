@@ -16,7 +16,6 @@ export {
 } from './workspace.svelte'
 export { agentMarks, type TabAct, type Worn } from './agent-marks.svelte'
 export { dropOnList, fileClipboard, listMotion, moving } from './list-landing.svelte'
-export const tabHiding = () => import('./hidden-tabs.svelte')
 export { keptCoverOf, setCoverPosition } from './kept-cover'
 export {
   carvable,
