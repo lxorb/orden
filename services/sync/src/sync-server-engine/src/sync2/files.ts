@@ -177,7 +177,10 @@ v2Blobs.put('/:hash', async (context) => {
   if ('refused' in writing) return context.json({ error: writing.refused }, writing.status)
   const { space, owner } = writing
   const { mine } = await held(context.env, owner, hash)
-  if (mine && who.kind === 'user') return context.json({ hash, stored: false })
+  if (mine && who.kind === 'user') {
+    await usableIn(context.env, space, hash)
+    return context.json({ hash, stored: false })
+  }
   const body = await bytesAtMost(context.req.raw, ONE_REQUEST)
   if (!body) return context.json({ error: TOO_BIG }, 413)
   if ((await sha256(body)) !== hash || spellsADiagramName(body)) {

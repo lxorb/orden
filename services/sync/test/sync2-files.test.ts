@@ -63,6 +63,16 @@ describe('bytes up', () => {
     expect(env.keys().some((key) => key.startsWith('blobs/'))).toBe(false)
   })
 })
+describe('bytes sent for a space', () => {
+  test('are that space’s too when the account kept them before', async () => {
+    const data = bytes(300, 7)
+    const hash = await hashOf(data)
+    expect((await upload(data)).json).toEqual({ hash, stored: true })
+    const again = await call(env, `/v2/blobs/${hash}?space=${space}`, { method: 'PUT', token, raw: data })
+    expect(again.json).toEqual({ hash, stored: false })
+    expect(env.db.prepare('select hash from space_blobs where space_id = ?').all(space)).toEqual([{ hash }])
+  })
+})
 describe('bytes down', () => {
   test('to the space it is in, and to nobody by its hash alone', async () => {
     const data = bytes(512)
