@@ -322,7 +322,7 @@ class Store {
       profile: (chat, who) => {
         if (!who.startsWith('user:')) return
         void untilLoaded(() => import('../../profiles/src/api')).then(({ people }) =>
-          people.refresh(who.slice(5), this.entry(chat)?.space),
+          people.refresh({ ids: [who.slice(5)], space: this.entry(chat)?.space }),
         )
         this.people.forget()
       },

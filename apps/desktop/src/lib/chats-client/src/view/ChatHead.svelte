@@ -51,8 +51,7 @@
     }),
   )
   $effect(() => {
-    const list = ids
-    return people.watch(() => list)
+    return people.watch({ ids, space: page.space })
   })
   async function showPins(element: Element) {
     pinned = await page.pinned()

@@ -44,8 +44,7 @@
   $effect(() => layer(!!shown, close, () => [box]))
   $effect(() => {
     if (!shown) return
-    const id = shown.id
-    return people.watch(() => [id])
+    return people.watch({ ids: [shown.id], space: shown.space })
   })
 </script>
 

@@ -14,6 +14,7 @@ const server = {
   rename: (): Said | Promise<Said> => [200, US],
   profile: (): Said | Promise<Said> => [200, { profile: {} }],
   people: (): Said | Promise<Said> => [200, { people: [] }],
+  nicks: (): Said => [200, { nicks: {} }],
   code: (): Said => [200, { resendIn: 30 }],
   verify: (): Said => [200, { token: 'session', ...US }],
   chats: (): Said | Promise<Said> => [200, {}],
@@ -31,6 +32,7 @@ vi.stubGlobal('fetch', async (url: string, init: RequestInit = {}) => {
     '/v1/me': init.method === 'PATCH' ? server.rename : server.me,
     '/v2/me/profile': server.profile,
     '/v2/people': server.people,
+    '/v2/spaces/s/nicks': server.nicks,
     '/v1/auth/code': server.code,
     '/v1/auth/verify': server.verify,
     '/v1/spaces': server.spaces,
@@ -217,13 +219,30 @@ test('an answer about a person never puts an older one back', async () => {
   const { people } = await import('../../profiles/src/api')
   people.of('u2')
   await vi.waitFor(() => expect(answers).toHaveLength(1))
-  people.refresh('u2')
+  people.refresh({ ids: ['u2'] })
   await vi.waitFor(() => expect(answers).toHaveLength(2))
   answers[1]?.(called('New'))
   await vi.waitFor(() => expect(people.of('u2')?.name).toBe('New'))
   answers[0]?.(called('Old'))
   await new Promise((done) => setTimeout(done, 20))
   expect(people.of('u2')?.name).toBe('New')
+})
+test('whoever is shown has the name and the nickname the account holds now, though no message told of the change', async () => {
+  await account.form.verify('123456')
+  const called = (name: string, nick: string) =>
+    Object.assign(server, {
+      people: (): Said => [200, { people: ['u2', 'u3'].map((id) => ({ id, name })) }],
+      nicks: (): Said => [200, { nicks: { u3: nick } }],
+    })
+  const { people } = await import('../../profiles/src/api')
+  const names = () => [people.called('u2', 's'), people.called('u3', 's')]
+  called('Old', 'Oldie')
+  names()
+  await vi.waitFor(() => expect(names()).toEqual(['Old', 'Oldie']))
+  called('New', 'Newie')
+  const stop = people.watch({ ids: ['u2', 'u3'], space: 's' })
+  await vi.waitFor(() => expect(names()).toEqual(['New', 'Newie']))
+  stop()
 })
 test('an answer about the spaces never puts an older one back', async () => {
   await account.form.verify('123456')

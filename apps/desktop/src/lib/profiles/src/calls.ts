@@ -65,10 +65,6 @@ export async function fetchPeople(token: By, list: readonly string[]): Promise<P
   const people = isRecord(answer) && Array.isArray(answer.people) ? answer.people : []
   return people.map(readPerson).filter((one): one is Person => one !== null)
 }
-export async function fetchPresence(token: By, list: readonly string[]): Promise<Record<string, Presence>> {
-  const answer = asRecord(await request<unknown>(`/v2/presence?ids=${ids(list)}`, { token }))
-  return Object.fromEntries(Object.entries(asRecord(answer.presence)).map(([id, state]) => [id, readPresence(state)]))
-}
 async function profileOf(path: string, options: Parameters<typeof request>[1]): Promise<OwnProfile> {
   return (await request<{ profile: OwnProfile }>(path, options)).profile
 }

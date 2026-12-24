@@ -1,9 +1,13 @@
-import { account, type Presence, presenceOfMine, wornAvailability } from '../../accounts/src/api'
+import { account, presenceOfMine, wornAvailability } from '../../accounts/src/api'
 import { every, InOrder } from '../../platform/src/api'
-import { fetchNicks, fetchPeople, fetchPresence, type Person } from './calls'
+import { fetchNicks, fetchPeople, type Person } from './calls'
 
 const AT_ONCE = 200
-const PRESENCE_EVERY = 60_000
+const ASK_EVERY = 60_000
+interface Shown {
+  ids: readonly string[]
+  space?: string | null | undefined
+}
 class People {
   known = $state.raw<Record<string, Person>>({})
   nicknames = $state.raw<Record<string, Record<string, string>>>({})
@@ -24,7 +28,7 @@ class People {
   private readonly waiting = new Set<string>()
   private readonly spacesAsked = new Set<string>()
   private readonly orders = new Map<string, InOrder>()
-  private readonly watchers = new Set<() => readonly string[]>()
+  private readonly watchers = new Set<Shown>()
   private ticking: (() => void) | undefined
   of(id: string): Person | undefined {
     const mine = this.mine
@@ -33,11 +37,13 @@ class People {
     if (!known) this.ask(id)
     return known
   }
-  refresh(id: string, space?: string | null): void {
-    if (space && this.spacesAsked.has(space)) void this.askNicks(space)
-    if (this.mine?.id === id) return
-    this.asked.delete(id)
-    this.ask(id)
+  refresh({ ids, space }: Shown): void {
+    if (space) void this.askNicks(space)
+    for (const id of ids) {
+      if (this.mine?.id === id) continue
+      this.asked.delete(id)
+      this.ask(id)
+    }
   }
   called(id: string, space?: string | null): string | undefined {
     if (space) {
@@ -53,12 +59,12 @@ class People {
     }
     return this.nicknames[space] ?? {}
   }
-  watch(ids: () => readonly string[]): () => void {
-    this.watchers.add(ids)
-    queueMicrotask(() => void this.tick())
-    this.ticking ??= every(() => void this.tick(), PRESENCE_EVERY)
+  watch(shown: Shown): () => void {
+    this.watchers.add(shown)
+    queueMicrotask(() => this.tick())
+    this.ticking ??= every(() => this.tick(), ASK_EVERY)
     return () => {
-      this.watchers.delete(ids)
+      this.watchers.delete(shown)
       if (this.watchers.size) return
       this.ticking?.()
       this.ticking = undefined
@@ -92,7 +98,7 @@ class People {
       } catch {
         setTimeout(() => {
           for (const id of chunk) this.asked.delete(id)
-        }, PRESENCE_EVERY)
+        }, ASK_EVERY)
       }
     }
   }
@@ -109,25 +115,9 @@ class People {
       this.spacesAsked.delete(space)
     }
   }
-  private async tick(): Promise<void> {
-    const { me } = account
-    if (!me || (typeof document !== 'undefined' && document.hidden)) return
-    const mine = this.mine?.id
-    const ids = [...new Set([...this.watchers].flatMap((one) => one()))].filter((id) => id !== mine)
-    if (!ids.length) return
-    try {
-      const said = await fetchPresence(me, ids.slice(0, AT_ONCE))
-      this.heard(said)
-    } catch {
-      // What was known stands until the next minute.
-    }
-  }
-  private heard(said: Record<string, Presence>): void {
-    const moved = Object.entries(said).flatMap(([id, presence]) => {
-      const known = this.known[id]
-      return known && known.presence !== presence ? [[id, { ...known, presence }] as const] : []
-    })
-    if (moved.length) this.known = { ...this.known, ...Object.fromEntries(moved) }
+  private tick(): void {
+    if (typeof document !== 'undefined' && document.hidden) return
+    for (const shown of this.watchers) this.refresh(shown)
   }
   forget(): void {
     this.known = {}
