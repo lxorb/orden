@@ -34,7 +34,7 @@ async function newTerminal(call: Call): Promise<string | null> {
     ...(beside ? { beside } : {}),
     activate: false,
   })
-  return openedBy(call, tab, false)?.id ?? null
+  return openedBy(call, tab)?.id ?? null
 }
 export const terminalTabs: AgentTabKind = {
   open: (...asked) => newTerminal(callOf(...asked)),

@@ -1,5 +1,7 @@
 import type { PDFPageProxy } from 'pdfjs-dist'
-import type { Box, Mark, Sheet, Widget, Words } from './page-fields'
+import { boxOf, toViewport } from '../../pdf/src/api'
+import type { Box } from '../../plane/src/api'
+import type { Mark, Sheet, Widget, Words } from './page-fields'
 
 type Matrix = [number, number, number, number, number, number]
 type Ops = Record<string, number>
@@ -9,17 +11,9 @@ function times(one: readonly number[], other: readonly number[]): Matrix {
   const [g = 1, h = 0, i = 0, j = 1, k = 0, l = 0] = other
   return [a * g + c * h, b * g + d * h, a * i + c * j, b * i + d * j, a * k + c * l + e, b * k + d * l + f]
 }
-function point(matrix: readonly number[], x: number, y: number): [number, number] {
-  const [a = 1, b = 0, c = 0, d = 1, e = 0, f = 0] = matrix
-  return [a * x + c * y + e, b * x + d * y + f]
-}
 function boxThrough(matrix: readonly number[], x0: number, y0: number, x1: number, y1: number): Box {
-  const corners = [point(matrix, x0, y0), point(matrix, x1, y0), point(matrix, x0, y1), point(matrix, x1, y1)]
-  const low = (values: number[]) => values.reduce((one, other) => Math.min(one, other))
-  const high = (values: number[]) => values.reduce((one, other) => Math.max(one, other))
-  const xs = corners.map(([x]) => x)
-  const ys = corners.map(([, y]) => y)
-  return { x: low(xs), y: low(ys), width: high(xs) - low(xs), height: high(ys) - low(ys) }
+  const { left, top, width, height } = boxOf([x0, y0, x1, y0, x0, y1, x1, y1], toViewport(matrix as Matrix))
+  return { x: left, y: top, width, height }
 }
 const PAINTS = [
   'stroke',

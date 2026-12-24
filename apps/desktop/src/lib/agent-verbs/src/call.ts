@@ -1,7 +1,7 @@
 import { type AgentAnswer, type AgentCaller as Caller, type AgentScope as Scope, overWhy } from '@orden/contracts'
 import { holds, said, type Said, words, yes } from '../../automation/src/api'
 import type { Agent as Writer } from '../../agent-docs/src/api'
-import { Refused } from './problem'
+import { Refused } from '../../reader-verbs/src/api'
 
 export interface Call {
   verb: string

@@ -1,9 +1,9 @@
-import type { AgentAnswer } from '@orden/contracts'
 import { basesOn } from '../../gates/src/api'
 import { workspace } from '../../workspace/src/api'
 import { askReader } from './ask'
 import { bookmarks } from './bookmarks'
-import { type Call, done, gatedBy, reachable, type Verb, verbsOf } from '../../agent-verbs/src/api'
+import { type Call, done, gatedBy, type Verb, verbsOf } from '../../agent-verbs/src/api'
+import { reachable } from '../../reader-verbs/src/api'
 import { readCanvas, editCanvas } from './canvas'
 import { noteScreenshot } from './screenshot'
 import { noteEditor } from './editor'
@@ -22,7 +22,7 @@ import { agentResult, runAgent } from './helpers'
 import { createFolder, listNotes, moveFile, trashFile } from './tree'
 import { listVersions, restoreVersion } from './versions'
 
-function listSpaces(call: Call): AgentAnswer {
+function listSpaces(call: Call) {
   return done(
     reachable(call).map((space) => ({
       id: space.id,

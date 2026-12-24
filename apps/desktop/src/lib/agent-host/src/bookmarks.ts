@@ -1,23 +1,20 @@
 import { shownPath } from '@orden/markdown/shown'
 import type { Bookmark } from '@orden/contracts'
-import type { AgentAnswer } from '../../automation/src/api'
 import { MOST_BOOKMARKS, sameBookmark } from '../../space-kept/src/api'
 import { workspace } from '../../workspace/src/api'
 import {
-  permitted,
   type Call,
   done,
+  markdownNote,
   maybe,
   need,
   oneOf,
-  short,
-  Refused,
-  judged,
-  markdownNote,
-  type Place,
+  permitted,
   placeOf,
   sharedSource,
+  short,
 } from '../../agent-verbs/src/api'
+import { judged, type Place, Refused } from '../../reader-verbs/src/api'
 import { entryIn } from './tree'
 
 async function bookmarkOf(call: Call, place: Place): Promise<Bookmark> {
@@ -33,7 +30,7 @@ async function bookmarkOf(call: Call, place: Place): Promise<Bookmark> {
 function shown(mark: Bookmark) {
   return { kind: mark.kind, path: mark.path, text: mark.text }
 }
-export async function bookmarks(call: Call): Promise<AgentAnswer> {
+export async function bookmarks(call: Call) {
   const place = placeOf(call)
   const root = place.space.root
   const held = workspace.bookmarks.of(root)
@@ -42,19 +39,16 @@ export async function bookmarks(call: Call): Promise<AgentAnswer> {
       return done(held.map(shown), sharedSource(place))
     case 'add': {
       const mark = await bookmarkOf(call, place)
-      const kept = (now: readonly Bookmark[]) => {
-        if (now.some((one) => sameBookmark(one, mark))) return true
-        if (now.length >= MOST_BOOKMARKS) {
-          throw new Refused('failed', `a space keeps at most ${MOST_BOOKMARKS} bookmarks`)
-        }
-        return false
+      const without = () => {
+        const now = workspace.bookmarks.of(root)
+        if (now.some((one) => sameBookmark(one, mark))) return null
+        if (now.length < MOST_BOOKMARKS) return now
+        throw new Refused('failed', `a space keeps at most ${MOST_BOOKMARKS} bookmarks`)
       }
-      if (kept(workspace.bookmarks.of(root))) return done({ ...shown(mark), added: false }, sharedSource(place))
-      await permitted(call, null, `Bookmark ${mark.text || shownPath(mark.path)}`)
-      const now = workspace.bookmarks.of(root)
-      if (kept(now)) return done({ ...shown(mark), added: false }, sharedSource(place))
-      workspace.bookmarks.put(root, [...now, mark])
-      return done({ ...shown(mark), added: true }, sharedSource(place))
+      if (without()) await permitted(call, null, `Bookmark ${mark.text || shownPath(mark.path)}`)
+      const now = without()
+      if (now) workspace.bookmarks.put(root, [...now, mark])
+      return done({ ...shown(mark), added: now !== null }, sharedSource(place))
     }
     case 'remove': {
       const mark = await bookmarkOf(call, place).catch(() => null)

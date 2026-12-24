@@ -1,8 +1,8 @@
 import { type AgentReaderPort, portOf, STOPPED } from '@orden/contracts'
-import type { AgentAnswer } from '../../automation/src/api'
 import { show } from '../../notify/src/api'
 import { openAgentSession } from '../../workspace/src/api'
-import { type Call, count, done, inTime, maybe, need, overAfter, Refused } from '../../agent-verbs/src/api'
+import { type Call, count, done, inTime, maybe, need, overAfter } from '../../agent-verbs/src/api'
+import { Refused } from '../../reader-verbs/src/api'
 
 const WAIT = 60_000
 const MOST_WAIT = 120_000
@@ -15,7 +15,7 @@ function readerPort(): AgentReaderPort {
   if (!port.ok) throw new Refused('failed', 'the agents are not running')
   return port.value
 }
-export async function askReader(call: Call): Promise<AgentAnswer> {
+export async function askReader(call: Call) {
   const agent = call.caller.agent
   if (agent === null) throw new Refused('by_hand', 'the command line asks the reader nothing')
   const thread = call.caller.thread
@@ -80,7 +80,7 @@ export async function askReader(call: Call): Promise<AgentAnswer> {
   })
   return heard(call, reader, asked, patience)
 }
-async function heard(call: Call, reader: AgentReaderPort, id: string, patience: number): Promise<AgentAnswer> {
+async function heard(call: Call, reader: AgentReaderPort, id: string, patience: number) {
   const said = await reader.heard(id, patience, call.over)
   if (said === null && call.over.reason === STOPPED) {
     reader.answer(id, null)
