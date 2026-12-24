@@ -12,12 +12,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - runner: windows-latest
-            target: x86_64-pc-windows-msvc
-          - runner: macos-latest
-            target: aarch64-apple-darwin
-    runs-on: ${{ matrix.runner }}
+        round: [1, 2]
+        ref: [3b7533edc050ff81fa470d88120864e1776eac5d, 6e38511a12bcfeff3930953d20e00937997e8b32]
+    runs-on: windows-latest
     timeout-minutes: 120
     defaults:
       run:
@@ -27,9 +24,11 @@ jobs:
       PYTHONIOENCODING: utf-8
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          ref: ${{ matrix.ref }}
       - uses: ./.github/actions/desktop-setup
         with:
-          target: ${{ matrix.target }}
+          target: x86_64-pc-windows-msvc
       - if: runner.os == 'macOS'
         uses: ./.github/actions/mac-python
       - name: The probe
@@ -37,35 +36,35 @@ jobs:
           VITE_ORDEN_API: http://127.0.0.1:47290
         run: |
           printf '{"identifier":"%s","version":"99.0.0","bundle":{"createUpdaterArtifacts":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:9/latest.json"]}}}' "$IDENTIFIER" > soak.json
-          release=apps/desktop/src-tauri/target/${{ matrix.target }}/release
+          release=apps/desktop/src-tauri/target/x86_64-pc-windows-msvc/release
           if [ "$RUNNER_OS" = Windows ]; then
-            bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} --no-bundle --ignore-version-mismatches --config ../../soak.json
+            bash scripts/linux-cef.sh tauri build --target x86_64-pc-windows-msvc --no-bundle --ignore-version-mismatches --config ../../soak.json
             bash scripts/cef-beside.sh $release
             echo "EXE=$(cygpath -w "$PWD/$release/orden.exe")" >>"$GITHUB_ENV"
           else
-            bash scripts/linux-cef.sh tauri build --target ${{ matrix.target }} --bundles app --ignore-version-mismatches --config ../../soak.json
+            bash scripts/linux-cef.sh tauri build --target x86_64-pc-windows-msvc --bundles app --ignore-version-mismatches --config ../../soak.json
             app=$(ls -d $release/bundle/macos/*.app | head -1)
             echo "EXE=$PWD/$app/Contents/MacOS/$(ls "$app/Contents/MacOS" | head -1)" >>"$GITHUB_ENV"
           fi
-      - name: The day of work
-        if: runner.os == 'Windows'
+      - name: The drills
         run: |
           python -m pip install --quiet pillow mss numpy
-          python scripts/hang-soak-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out soak --minutes 25 --work day --seed 1
-      - name: Starts and quits
-        if: runner.os == 'macOS'
-        run: python3 scripts/start-soak.py --exe "$EXE" --identifier "$IDENTIFIER" --minutes 20 --seed 1
-      - name: What the window's thread took
+          python - <<'EOF'
+          p = "scripts/hang-soak-drive.py"
+          t = open(p, encoding="utf-8").read()
+          look = """
+              for one in sorted(run.reports().rglob("*")):
+                  if one.is_file():
+                      print("KEPT %s %s %s" % (when, one.relative_to(run.reports()), one.read_text(encoding="utf-8", errors="replace")[:300].replace(chr(10), " ") if one.suffix == ".json" else one.stat().st_size), flush=True)
+          """
+          look = "def kept(run, when):" + look
+          assert t.count("    run.kill()\n    time.sleep(2)\n    run.start()\n") == 1
+          t = t.replace("    run.kill()\n    time.sleep(2)\n    run.start()\n", "    kept(run, 'held')\n    run.kill()\n    time.sleep(2)\n    kept(run, 'killed')\n    run.start()\n    time.sleep(5)\n    kept(run, 'started')\n")
+          t = t.replace("def drill(run: Run)", look + "\ndef drill(run: Run)")
+          open(p, "w", encoding="utf-8").write(t)
+          EOF
+          python -m py_compile scripts/hang-soak-drive.py
+          python scripts/hang-soak-drive.py --exe "$EXE" --identifier "$IDENTIFIER" --out soak --minutes 1 --work day --seed 1
+      - name: The log
         if: always()
-        run: |
-          seen=0
-          for dir in soak "$HOME/Library/Logs/$IDENTIFIER" "$HOME/Library/Application Support/$IDENTIFIER" "${LOCALAPPDATA:-/none}/$IDENTIFIER" "${APPDATA:-/none}/$IDENTIFIER"; do
-            [ -d "$dir" ] || continue
-            logs=$(find "$dir" -name 'orden.log*' | wc -l)
-            seen=$((seen + logs))
-            echo "LOOKED $dir $logs logs"
-            find "$dir" -name 'orden.log*' -exec cat {} + | sed -n 's/.*\(stall: .*\)/\1/p' | sort | uniq -c | sort -rn | head -40
-            find "$dir" -path '*crash-reports*' -name '*.json' | head -20
-            find "$dir" -name running.json | while read -r one; do echo "MARKER $one"; cat "$one" | cut -c1-300; echo; done
-          done
-          [ "$seen" -gt 0 ]
+        run: find soak -name 'orden.log*' -exec cat {} +
