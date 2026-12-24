@@ -1,6 +1,6 @@
 import type { Wikilink } from '@orden/markdown'
 import { decodeTarget, isPdfTarget } from '@orden/markdown/links'
-import { BESIDE, type Env, type Note, type Shut, type Space, type SpaceFile } from '../../sync-server/src/api'
+import { type Env, type Note, type Shut, type Space, type SpaceFile } from '../../sync-server/src/api'
 import { against, fileNamed, filesByName, named, pictured, withoutMarkdown } from '../../sync-server-engine/src/api'
 
 export interface Listed {
@@ -55,7 +55,7 @@ function pageUrl(around: Around, path: string): string | null {
 }
 export function linkTo(around: Around, target: string): string | null {
   if (!target) return null
-  return isPdfTarget(target) ? (fileNamed(around.files, '', target) ?? null) : pageUrl(around, target)
+  return isPdfTarget(target) ? (fileNamed(around.files, '', 'named', target) ?? null) : pageUrl(around, target)
 }
 export function resolvers(around: Around, from: string) {
   return {
@@ -63,7 +63,7 @@ export function resolvers(around: Around, from: string) {
     resolveNoteHref: (target: string) => {
       const written = decodeTarget(target.trim())
       if (!written) return null
-      if (isPdfTarget(written)) return fileNamed(around.files, from, BESIDE + written) ?? null
+      if (isPdfTarget(written)) return fileNamed(around.files, from, 'beside', written) ?? null
       const path = against(from, written)
       return pageUrl(around, path) ?? pageUrl(around, written)
     },

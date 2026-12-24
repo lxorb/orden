@@ -98,18 +98,18 @@ export {
 } from './under'
 export {
   assetsNamedIn,
-  BESIDE,
   DIAGRAM,
   diagramsNamed,
   forgetPictures,
   hashNamed,
   htmlIsLive,
   keepPictures,
-  PICTURED,
   pictureHash,
   picturesOf,
   picturesOfMeta,
   RESTAMP,
+  type Way,
+  wayWritten,
 } from './pictures'
 export { programMayReach } from './programs'
 export {

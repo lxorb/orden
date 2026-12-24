@@ -1,5 +1,13 @@
 import { decodeTarget, foldName } from '@orden/markdown/links'
-import { BESIDE, type Env, type Note, PICTURED, shutFor, type Space, type SpaceFile } from '../../sync-server/src/api'
+import {
+  type Env,
+  type Note,
+  shutFor,
+  type Space,
+  type SpaceFile,
+  type Way,
+  wayWritten,
+} from '../../sync-server/src/api'
 import { readSpaceFiles } from './spaces/files'
 
 const MOST_SPACES = 50
@@ -33,9 +41,9 @@ export function pictured<T>(files: ReadonlyMap<string, T>, from: string, said: s
   }
   return undefined
 }
-export function fileNamed<T>(files: ReadonlyMap<string, T>, from: string, name: string): T | undefined {
-  if (name.startsWith(PICTURED)) return pictured(files, from, name.slice(PICTURED.length))
-  return files.get(foldName(name.startsWith(BESIDE) ? against(from, name) : name.replace(/\\/g, '/')))
+export function fileNamed<T>(files: ReadonlyMap<string, T>, from: string, way: Way, target: string): T | undefined {
+  if (way === 'pictured') return pictured(files, from, target)
+  return files.get(foldName(way === 'beside' ? against(from, target) : target.replace(/\\/g, '/')))
 }
 export async function filesLinked(
   env: Env,
@@ -49,7 +57,9 @@ export async function filesLinked(
   )
     .bind(JSON.stringify([...paths.keys()]))
     .all<{ note_id: string; name: string }>()
-  return new Set(results.flatMap((one) => fileNamed(files, paths.get(one.note_id) ?? '', one.name) ?? []))
+  return new Set(
+    results.flatMap(({ note_id, name }) => fileNamed(files, paths.get(note_id) ?? '', ...wayWritten(name)) ?? []),
+  )
 }
 export async function linkedInPublic(env: Env, hash: string): Promise<boolean> {
   const { results: spaces } = await env.DB.prepare(

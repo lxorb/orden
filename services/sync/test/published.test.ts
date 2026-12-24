@@ -264,6 +264,25 @@ test.each([
   expect((await call(env, `/i/${paper.hash}.pdf`)).status).toBe(200)
   expect(await fillPublished(env)).toBe(0)
 })
+test.each(['[[!pay.pdf]]', '![[!pay.pdf]]', '[it](!pay.pdf)', '![it](!pay.pdf)'])(
+  'a published note leads to the file of the very name it says: %s',
+  async (content) => {
+    const [said, other] = [file(64, 5), file(65, 6)]
+    const headers = { 'content-type': 'application/pdf' }
+    for (const { hash, bytes } of [said, other]) {
+      await call(env, `/v1/blobs/${hash}?space=${space}`, { method: 'PUT', token, raw: bytes, headers })
+    }
+    const files = [
+      { path: 'Trips/!pay.pdf', hash: said.hash },
+      { path: 'Papers/pay.pdf', hash: other.hash },
+    ]
+    await call(env, `/v1/spaces/${space}/files`, { method: 'PUT', token, body: { files } })
+    publish(await addNote('Trips/Trip.md', content), 'trip-a1')
+    expect((await open('/p/trip-a1')).text).toContain(`/i/${said.hash}.pdf`)
+    expect((await call(env, `/i/${said.hash}.pdf`)).status).toBe(200)
+    expect((await call(env, `/i/${other.hash}.pdf`)).status).toBe(404)
+  },
+)
 test('a published note shows the picture kept beside it in a folder, and none that a guest of the note names', async () => {
   live(env)
   await call(env, `/v2/spaces/${space}/prepare`, { token, method: 'POST' })

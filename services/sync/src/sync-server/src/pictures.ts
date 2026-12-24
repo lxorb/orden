@@ -36,8 +36,12 @@ export const pictureHash = (address: string): string | undefined => PICTURE.exec
 export function picturesOfMeta(meta: Readonly<Record<string, string>> | null | undefined): string[] {
   return Object.values(meta ?? {}).flatMap((said) => pictureHash(said) ?? [])
 }
-export const BESIDE = './'
-export const PICTURED = '!'
+export type Way = 'named' | 'beside' | 'pictured'
+const written = (way: Way, target: string): string => `${way}\n${foldName(target.trim())}`
+export function wayWritten(name: string): [Way, string] {
+  const end = name.indexOf('\n')
+  return [name.slice(0, end) as Way, name.slice(end + 1)]
+}
 export const DIAGRAM = 'svg/'
 const MOST_DIAGRAMS = 24
 export function diagramsNamed(
@@ -59,12 +63,12 @@ export function picturesOf(source: string, liveHtml = false): Set<string> {
     const hash = address ? pictureHash(address) : undefined
     if (hash) found.add(hash)
   }
-  const link = (target: string | undefined, place = '') => {
-    if (target && isNoteTarget(target) && isPdfTarget(target)) found.add(foldName(place + target.trim()))
+  const link = (target: string | undefined, way: Way) => {
+    if (target && isNoteTarget(target) && isPdfTarget(target)) found.add(written(way, target))
   }
-  const picture = (address: string | undefined, place = PICTURED) => {
+  const picture = (address: string | undefined, way: Way = 'pictured') => {
     add(address)
-    link(address, place)
+    link(address, way)
   }
   const html = liveHtml
     ? (markup: string) => {
@@ -77,9 +81,7 @@ export function picturesOf(source: string, liveHtml = false): Set<string> {
   const canvas = cardsOf(source)
   if (canvas) {
     for (const card of canvas) {
-      if (card.type === 'file') {
-        picture(card.file, '')
-      }
+      if (card.type === 'file') picture(card.file, 'named')
       add(card.background)
       if (typeof card.text === 'string') {
         for (const hash of picturesOf(card.text, liveHtml)) found.add(hash)
@@ -95,9 +97,9 @@ export function picturesOf(source: string, liveHtml = false): Set<string> {
 }
 function visit(
   value: unknown,
-  picture: (address: string | undefined, place?: string) => void,
+  picture: (address: string | undefined, way?: Way) => void,
   html: (markup: string) => void,
-  link: (target: string | undefined, place?: string) => void,
+  link: (target: string | undefined, way: Way) => void,
 ): void {
   if (Array.isArray(value)) {
     for (const one of value) visit(one, picture, html, link)
@@ -108,15 +110,15 @@ function visit(
   if (token.type === 'code' || token.type === 'codespan') return
   if (token.type === 'image' && typeof token.href === 'string') picture(token.href)
   if (token.type === 'link' && typeof token.href === 'string') {
-    link(decodeTarget(token.href.split('#')[0]?.trim() ?? ''), BESIDE)
+    link(decodeTarget(token.href.split('#')[0]?.trim() ?? ''), 'beside')
   }
   if (token.type === 'html' && typeof token.text === 'string') {
     html(token.text)
   }
   if (token.type === 'embed' || token.type === 'wikilink') {
-    const written = token.link as { embed?: boolean; target?: string } | undefined
-    if (written?.embed) picture(written.target, '')
-    else link(written?.target)
+    const said = token.link as { embed?: boolean; target?: string } | undefined
+    if (said?.embed) picture(said.target, 'named')
+    else link(said?.target, 'named')
   }
   for (const inner of Object.values(token)) {
     if (inner && typeof inner === 'object') visit(inner, picture, html, link)
