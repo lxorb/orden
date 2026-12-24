@@ -44,9 +44,10 @@ function writingMarkup(before: string): boolean {
     COMMENT_OPENING.test(before.slice(0, -1))
   )
 }
+const drawingLine = (before: string) => BREAK.test(before) || (before.includes('|') && DIVIDER_ROW.test(before))
 export function smartReplacement(before: string): Replacement | null {
   if (writingMarkup(before)) return null
-  const markup = BREAK.test(before) || (before.includes('|') && DIVIDER_ROW.test(before))
+  const markup = drawingLine(before)
   for (const rule of RULES) {
     if (markup && rule.dash) continue
     const [, replaced = ''] = rule.pattern.exec(before) ?? []
@@ -94,3 +95,33 @@ export const smartPunctuation = (): Extension =>
       return true
     }),
   )
+const PRESSED: Record<string, string> = {
+  '“': '"',
+  '”': '"',
+  '„': '"',
+  '‘': "'",
+  '’': "'",
+  '‚': "'",
+  '–': '--',
+  '—': '--',
+  '…': '...',
+}
+function pressedFor(state: EditorState, pos: number, sign: string): string | null {
+  const keys = PRESSED[sign]
+  if (!keys) return null
+  const before = state.sliceDoc(state.doc.lineAt(pos).from, pos) + keys
+  return keepsStraightQuotes(state, pos) || writingMarkup(before) || drawingLine(before) ? keys : null
+}
+export const signsAsPressed = Prec.high(
+  EditorView.inputHandler.of((view, from, to, text) => {
+    if (navigator.maxTouchPoints < 2 || !/iPhone|iPad|Macintosh/.test(navigator.userAgent)) return false
+    const keys = pressedFor(view.state, from, text)
+    if (!keys) return false
+    view.dispatch({
+      changes: { from, to, insert: keys },
+      selection: { anchor: from + keys.length },
+      userEvent: 'input.type',
+    })
+    return true
+  }),
+)

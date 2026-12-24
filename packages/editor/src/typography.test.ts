@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import '@orden/markdown/eager'
-import { describe, expect, test } from 'vitest'
-import { noteState } from '../test/notes'
+import { EditorView } from '@codemirror/view'
+import { describe, expect, test, vi } from 'vitest'
+import { noteState, noteView, shown } from '../test/notes'
 import { inCodeSpan, keepsStraightQuotes, smartReplacement } from './typography'
 
 function type(before: string, character: string): string {
@@ -72,6 +73,28 @@ test.each([
   ['```js', true],
 ])('%j ends in code: %s', (line, wanted) => {
   expect(inCodeSpan(line, line.length)).toBe(wanted)
+})
+test.each([
+  ['```js\nlet a = ‸\n```', '“', '```js\nlet a = "‸\n```'],
+  ['a `b‸`', '’', "a `b'‸`"],
+  ['$$\na‸\n$$', '…', '$$\na...‸\n$$'],
+  ['---\na: ‸\n---', '„', '---\na: "‸\n---'],
+  ['‸', '—', '--‸'],
+  ['-‸', '—', '---‸'],
+  ['| ‸', '—', '| --‸'],
+  ['<!‸', '—', '<!--‸'],
+  ['[[Bob‸', '’', "[[Bob'‸"],
+  ['he said ‸', '“', 'he said “‸'],
+  ['reeds ‸', '—', 'reeds —‸'],
+])('a sign an iPhone puts for the keys pressed stays only in prose: %s %s', (marked, sign, wanted) => {
+  vi.stubGlobal('navigator', { maxTouchPoints: 5, userAgent: 'iPhone' })
+  const view = noteView(marked)
+  const { head } = view.state.selection.main
+  const put = () => view.state.replaceSelection(sign)
+  if (!view.state.facet(EditorView.inputHandler).some((takes) => takes(view, head, head, sign, put as never)))
+    view.dispatch(put())
+  vi.unstubAllGlobals()
+  expect(shown(view.state)).toBe(wanted)
 })
 describe('quotes stay straight where the caret is not in prose', () => {
   test.each([
