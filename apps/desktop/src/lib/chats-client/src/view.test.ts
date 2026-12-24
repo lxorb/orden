@@ -67,6 +67,14 @@ function said(account: Account, count: number, who: Who = 'user:ben') {
   }
 }
 describe('a chat’s window', () => {
+  test('opens with its messages though the device could not read them at first (lxorb/orden-issues#3030)', async () => {
+    const account = new Account()
+    said(account, 3)
+    const cache = new MemoryCache()
+    vi.spyOn(cache, 'window').mockRejectedValueOnce(new Error('disk busy'))
+    const { view } = await opened(account, 0, cache)
+    expect(view.messages.map((one) => one.body)).toEqual(['line 0', 'line 1', 'line 2'])
+  })
   test('opens at the newest, and pages back to the first message', async () => {
     const account = new Account()
     said(account, 450)

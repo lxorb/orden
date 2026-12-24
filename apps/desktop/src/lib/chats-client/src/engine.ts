@@ -73,7 +73,9 @@ export class ChatEngine {
     })
     for (const chat of new Set(this.outbox.map((row) => row.chat))) this.say({ t: 'outbox', chat })
     this.say({ t: 'list' })
-    await this.drop((row) => saysEvent(row) && row.refused !== null && !mayStay(row.event))
+    await this.drop((row) => saysEvent(row) && row.refused !== null && !mayStay(row.event)).catch((error: unknown) =>
+      log('warn', `chats: what the server refused stays until the next start: ${String(error)}`),
+    )
   }
   listen(listener: (change: Change) => void): () => void {
     this.listeners.add(listener)
