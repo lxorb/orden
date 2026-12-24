@@ -124,7 +124,6 @@
   "apps/desktop/src/lib/shortcuts/src/account-owed.test.ts": 1,
   "apps/desktop/src/lib/showcase/src/home-page.effect.test.ts": 7,
   "apps/desktop/src/lib/sidebar/src/SyncNotice.effect.test.ts": 2,
-  "apps/desktop/src/lib/space-kept/src/graph.test.ts": 1,
   "apps/desktop/src/lib/space-kept/test/contract.test.ts": 3,
   "apps/desktop/src/lib/space-pairing/src/space-pairing.test.ts": 1,
   "apps/desktop/src/lib/sync-client/src/browser-store.test.ts": 1,

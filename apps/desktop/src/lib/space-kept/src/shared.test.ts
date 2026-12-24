@@ -331,6 +331,19 @@ describe.each(Object.entries(kinds))('%s, changed here and on another device at 
     await settled()
     expect([kind.on(0), kind.on(1), server.sent]).toEqual([true, false, kind.stamped ? 2 : 1])
   })
+  test('changed back after an answer was lost, it stays so though the app is gone at once', async () => {
+    server.held = structuredClone(kind.first)
+    const here = kind.open()
+    await here.adopt()
+    server.lost = 'answer'
+    here.turn(0)
+    await settled()
+    here.turn(0)
+    vi.clearAllTimers()
+    await kind.open().adopt()
+    await settled()
+    expect(kind.on(0)).toBe(false)
+  })
   test('is sent by who may only read the space where it is their own list, and else stays here', async () => {
     server.held = structuredClone(kind.first)
     server.role = 'read'
