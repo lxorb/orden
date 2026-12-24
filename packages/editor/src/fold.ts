@@ -217,7 +217,7 @@ const READ_BEFORE_DRAWN = 25
 export function withFolds(given: EditorState, lines: readonly FoldLines[]): EditorState {
   const state = given.field(waiting).length ? readWithin(given, READ_BEFORE_DRAWN) : given
   const { count, ranges } = shutWhereRead(state)
-  const all = [...foldsFor(state, lines), ...ranges].sort((one, other) => one.from - other.from || one.to - other.to)
+  const all = [...foldsFor(state, lines), ...ranges]
   if (!count && !all.length) return state
   return state.update({
     effects: [shutThrough.of(count), ...all.map((range) => foldEffect.of(range))],

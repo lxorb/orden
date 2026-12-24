@@ -1,5 +1,5 @@
 diff --git a/dist/index.cjs b/dist/index.cjs
-index 68d14f396f563ca15f51a55eec3c943b64ca14c0..e0661b2a93f5e341cdc72462d16010002074857a 100644
+index 68d14f396f563ca15f51a55eec3c943b64ca14c0..d85deeb64380bfe28e75afdca0da802beb2d3db5 100644
 --- a/dist/index.cjs
 +++ b/dist/index.cjs
 @@ -382,13 +382,35 @@ class ParseContext {
@@ -112,7 +112,17 @@ index 68d14f396f563ca15f51a55eec3c943b64ca14c0..e0661b2a93f5e341cdc72462d1601000
          if (!newCx.work(20 /* Work.Apply */, upto))
              newCx.takeTree();
          return new LanguageState(newCx);
-@@ -2737,6 +2801,7 @@ exports.indentUnit = indentUnit;
+@@ -1337,7 +1401,8 @@ const foldState = state.StateField.define({
+                     view.Decoration.replace({ widget: new PreparedFoldWidget(preparePlaceholder(tr.state, value)) });
+                 return widget.range(value.from, value.to);
+             });
+-            folded = folded.update({ add: decorations });
++            // Patched (pnpm patch): the effects of one transaction come in any order.
++            folded = folded.update({ add: decorations, sort: true });
+         }
+         // Clear folded ranges that cover the selection head
+         if (tr.selection)
+@@ -2737,6 +2802,7 @@ exports.indentUnit = indentUnit;
  exports.language = language;
  exports.languageDataProp = languageDataProp;
  exports.matchBrackets = matchBrackets;
@@ -137,7 +147,7 @@ index f13ef6eea775d6c23d537ce4846e92ddd5837f11..e39b87ffdceb9be014821c6130e7db30
 +
 +export { type Config, DocInput, HighlightStyle, IndentContext, LRLanguage, Language, LanguageDescription, LanguageSupport, type MatchResult, ParseContext, StreamLanguage, type StreamParser, StringStream, type Sublanguage, type TagStyle, TreeIndentContext, bidiIsolates, bracketMatching, bracketMatchingHandle, codeFolding, continuedIndent, defaultHighlightStyle, defineLanguageFacet, delimitedIndent, ensureSyntaxTree, flatIndent, foldAll, foldCode, foldEffect, foldGutter, foldInside, foldKeymap, foldNodeProp, foldService, foldState, foldable, foldedRanges, forceParsing, getIndentUnit, getIndentation, highlightingFor, indentNodeProp, indentOnInput, indentRange, indentService, indentString, indentUnit, language, languageDataProp, matchBrackets, parseLater, sublanguageProp, syntaxHighlighting, syntaxParserRunning, syntaxTree, syntaxTreeAvailable, toggleFold, unfoldAll, unfoldCode, unfoldEffect };
 diff --git a/dist/index.js b/dist/index.js
-index 1873fde2b33afaf2e35c88a0098cc46ad167a949..821e4c41e8d57137fd5b7da0e6c4ea43284ffafd 100644
+index 1873fde2b33afaf2e35c88a0098cc46ad167a949..7a854856bb64d308367258f968795d9d93d4becb 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -1,5 +1,5 @@
@@ -257,7 +267,17 @@ index 1873fde2b33afaf2e35c88a0098cc46ad167a949..821e4c41e8d57137fd5b7da0e6c4ea43
          if (!newCx.work(20 /* Work.Apply */, upto))
              newCx.takeTree();
          return new LanguageState(newCx);
-@@ -2690,4 +2754,4 @@ const marks = {
+@@ -1335,7 +1399,8 @@ const foldState = /*@__PURE__*/StateField.define({
+                     Decoration.replace({ widget: new PreparedFoldWidget(preparePlaceholder(tr.state, value)) });
+                 return widget.range(value.from, value.to);
+             });
+-            folded = folded.update({ add: decorations });
++            // Patched (pnpm patch): the effects of one transaction come in any order.
++            folded = folded.update({ add: decorations, sort: true });
+         }
+         // Clear folded ranges that cover the selection head
+         if (tr.selection)
+@@ -2690,4 +2755,4 @@ const marks = {
      auto: /*@__PURE__*/Decoration.mark({ class: "cm-iso", inclusive: true, attributes: { dir: "auto" }, bidiIsolate: null })
  };
  
