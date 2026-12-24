@@ -45,7 +45,7 @@ fn the_plugin_the_crate_and_the_swift_library_share_one_name() {
 #[test]
 fn only_orden_todo_turns_it_on_and_grants_what_its_page_calls() {
     assert!(TODO.contains(&format!("\"{NAME}\": {{")), "Orden Todo does not turn the plugin on");
-    for granted in ["schedule", "taken"] {
+    for granted in ["schedule", "presses", "answered"] {
         assert!(
             TODO.contains(&format!("\"{NAME}:allow-{granted}\"")),
             "Orden Todo does not grant {granted}"

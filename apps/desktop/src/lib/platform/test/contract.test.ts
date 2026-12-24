@@ -680,6 +680,7 @@ describe('a write into a space asks the one gate first', () => {
         writes: false,
       },
       'apps/desktop/src/lib/todo-app/src/alarms.ts': { why: 'the reminders of an iPhone', writes: false },
+      'apps/desktop/src/lib/tasks-model/src/presses.ts': { why: 'the presses an iPhone keeps', writes: false },
       'apps/desktop/src/lib/dictation/src/listening.ts': { why: 'dictation, which writes no file', writes: false },
     }
     const crate = join(LIB, 'crate', 'src')

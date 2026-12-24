@@ -119,6 +119,7 @@ export type LibraryKept = { id: string; store: LinkStore; version: string; enabl
 export type Limits = { tabs: number; calls: number; navigations: number; memory: number }
 export type LimitsIn = { tabs: number; calls: number; navigations: number; memory?: number | undefined }
 export type LinkAct = 'done' | 'open'
+export type LinkActIn = 'done' | 'open'
 export type LinkKind = 'wikilink' | 'markdown'
 export type LinkStore = 'chrome' | 'edge' | 'firefox'
 export type LinksLink = { kind: LinkKind; target: string; heading: string | null; block: string | null; alias: string | null; embed: boolean; line: number; text: string }
@@ -179,6 +180,7 @@ export type ReachRefusal = { path: string; said: string }
 export type RealHeld = { root: string | null; written: string | null; path: string }
 export type RectIn = { x: number; y: number; width: number; height: number }
 export type RemindersPressed = { act: LinkAct; space: string; path: string; hash: string; line: number }
+export type RemindersPressedIn = { act: LinkActIn; space: string; path: string; hash: string; line: number }
 export type RemoteAbout = { colour?: string; group?: string; pinned?: boolean; last?: number; command?: string }
 export type RemoteAboutIn = { colour?: string | null | undefined; group?: string | null | undefined; pinned?: boolean | undefined; last?: number | null | undefined; command?: string | null | undefined }
 export type RemoteKept = { own: Own[]; about: Record<string, RemoteAbout>; order: string[]; groups: string[] }
@@ -522,9 +524,10 @@ export interface Commands {
   rehome_snapshots: { args: { from: string; to: string }; gives: number }
   remember_ground: { args: { colour: string; paint?: string | null | undefined }; gives: undefined }
   remember_launch: { args: { plan: AheadPlanIn }; gives: undefined }
+  reminders_press_taken: { args: { press: RemindersPressedIn }; gives: undefined }
+  reminders_pressed: { args: {  }; gives: RemindersPressed[] }
   reminders_quietly: { args: {  }; gives: undefined }
   reminders_set: { args: { reminders: readonly PlannedIn[]; words: WordsIn }; gives: boolean }
-  reminders_taken: { args: {  }; gives: RemindersPressed[] }
   remote_config_open: { args: {  }; gives: undefined }
   remote_end: { args: { host: string; key: string }; gives: undefined }
   remote_hosts: { args: {  }; gives: Hosts }

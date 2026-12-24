@@ -1,5 +1,5 @@
 export { pageOf, TodoNav } from './nav.svelte'
 export { countsOf, groupsOf } from './views'
-export { placeOf, planOf, pressesOf, REMIND_BEFORE, remindWords, sharedWords, widgetOf } from './phone'
+export { placeOf, planOf, REMIND_BEFORE, remindWords, sharedWords, widgetOf } from './phone'
 export { followHanded, watchPhone } from './phone.svelte'
 export const loadTodoApp = () => import('./TodoApp.svelte')

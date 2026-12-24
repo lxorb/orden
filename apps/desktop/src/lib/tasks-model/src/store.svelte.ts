@@ -38,6 +38,7 @@ export interface StoreWorld {
   now(): number
 }
 class Unread extends Error {}
+const NOT_KEPT = err(failure('tasks-model', 'failed', 'the todo was not kept'))
 const missing = (what: string) => err(failure('tasks-model', 'missing', what))
 const refused = (what: string) => err(failure('tasks-model', 'invalid', what))
 const stale = (what: string) => err(failure('tasks-model', 'conflict', what))
@@ -151,7 +152,7 @@ export class TodoStore {
     } catch (error) {
       if (error instanceof Unread) return err(failure('tasks-model', 'refused', error.message))
       log('warn', `the todos were not kept: ${String(error)}`)
-      return err(failure('tasks-model', 'failed', 'the todo was not kept'))
+      return NOT_KEPT
     }
     if (this.server) this.sendSoon()
     return ok(turns)
@@ -187,7 +188,7 @@ export class TodoStore {
   }
   private async made(patch: TodoPatch & { title: string }, id: string): Promise<Result<Todo>> {
     const records = await this.openRecords()
-    if (!records) return missing('the todos are not open yet')
+    if (!records) return NOT_KEPT
     const read = checked(patch, await tools())
     if (!read.ok) return read
     const there = this.todo(id)
@@ -243,7 +244,7 @@ export class TodoStore {
     const saw = seen !== undefined ? seen : first ? occurrenceOf(first) : undefined
     const loaded = await tools()
     const records = await this.openRecords()
-    if (!records) return missing('the todos are not open yet')
+    if (!records) return NOT_KEPT
     const was = this.todo(id)
     if (!was) return missing(`no todo ${id}`)
     const read = checked(typeof change === 'function' ? change(was) : change, loaded, was)
@@ -330,20 +331,20 @@ export class TodoStore {
   }
   async remove(id: string): Promise<Result<void>> {
     const records = await this.openRecords()
-    if (!records) return missing('the todos are not open yet')
+    if (!records) return NOT_KEPT
     if (!this.todo(id)) return missing(`no todo ${id}`)
     const kept = await this.write(records, [{ id, fields: { gone: true } }], null)
     return kept.ok ? ok(undefined) : kept
   }
   async restore(id: string): Promise<Result<Todo>> {
     const records = await this.openRecords()
-    if (!records) return missing('the todos are not open yet')
+    if (!records) return NOT_KEPT
     if (records.fieldsOf(id)?.gone !== true) return missing(`no deleted todo ${id}`)
     return this.wrote(records, id, { gone: false }, null)
   }
   async arrange(change: BoardChange): Promise<Result<Board>> {
     const records = await this.openRecords()
-    if (!records) return missing('the todos are not open yet')
+    if (!records) return NOT_KEPT
     const fields = boardFields(change, records.fieldsOf(BOARD_ID))
     const wrote = await this.write(records, [{ id: BOARD_ID, fields }], null)
     return wrote.ok ? ok(this.board) : wrote

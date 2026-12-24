@@ -100,7 +100,6 @@ class TodayWidget : AppWidgetProvider() {
         context,
         intent(context)
           .putExtra(MainActivity.EXTRA_TICK, task.at)
-          .putExtra(MainActivity.EXTRA_TICK_SPACE, task.space)
           .apply { task.occurrence?.let { putExtra(MainActivity.EXTRA_TICK_OCCURRENCE, it) } },
         at,
       )
@@ -137,7 +136,7 @@ class TodayWidget : AppWidgetProvider() {
         val anchor = one.optString("at")
         if (text.isEmpty() || anchor.isEmpty()) continue
         val occurrence = if (one.has("occurrence")) one.optString("occurrence") else null
-        tasks.add(Task(text, anchor, one.optString("space"), one.optString("path"), occurrence))
+        tasks.add(Task(text, anchor, one.optString("path"), occurrence))
         if (tasks.size == most) break
       }
       return tasks
@@ -146,7 +145,6 @@ class TodayWidget : AppWidgetProvider() {
     internal class Task(
       val text: String,
       val at: String,
-      val space: String,
       val path: String,
       val occurrence: String?,
     )

@@ -9,7 +9,8 @@ vi.mock('../../platform/src/api', () => ({
   heldForLife: (_name: string, run: () => Promise<unknown>) => void run(),
   invoke: (command: string, args?: Record<string, unknown>) => {
     world.calls.push({ command, args })
-    if (command === 'reminders_taken') return Promise.resolve(world.presses.splice(0))
+    if (command === 'reminders_pressed') return Promise.resolve([...world.presses])
+    if (command === 'reminders_press_taken') return Promise.resolve(world.presses.splice(0, 1))
     return Promise.resolve(command === 'reminders_set')
   },
 }))

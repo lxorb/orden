@@ -18,6 +18,5 @@ class TodayWidgetTest {
       )
     assertEquals(listOf("t1", "t2", "t3"), tasks.map { it.at })
     assertEquals(listOf("2026-11-15", "", null), tasks.map { it.occurrence })
-    assertEquals(listOf("", "", "Home"), tasks.map { it.space })
   }
 }

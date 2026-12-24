@@ -20,7 +20,8 @@ export interface OrdenSystem {
   secretWrite(said: string, name: string, secret: string): void
   secretForget(said: string, name: string): void
   reminders(said: string, json: string): void
-  remindersTaken(said: string): string
+  presses(said: string): string
+  pressTaken(said: string, press: string): void
   ownerCan(said: string): boolean
   ownerCheck(said: string, reason: string): void
   exactAlarms(): boolean
@@ -105,8 +106,6 @@ export function answer(name: string, fn: ((text: string) => void) | (() => void)
 export interface Handed {
   command: string
   open: string
-  tick: string
-  tickOccurrence: string | undefined
   link: string
 }
 function handedOf(json: string): Handed {
@@ -115,8 +114,6 @@ function handedOf(json: string): Handed {
   return {
     command: words('command') ?? '',
     open: words('open') ?? '',
-    tick: words('tick') ?? '',
-    tickOccurrence: words('tickOccurrence'),
     link: words('link') ?? '',
   }
 }

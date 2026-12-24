@@ -1,5 +1,5 @@
 {
   "name": "tasks-model",
   "layer": "content",
-  "dependsOn": ["contracts", "accounts", "sync-core", "bases", "markdown", "platform", "held-database"]
+  "dependsOn": ["contracts", "accounts", "crate", "sync-core", "bases", "markdown", "platform", "held-database"]
 }

@@ -160,12 +160,16 @@ class RemindersPlugin: Plugin, UNUserNotificationCenterDelegate {
     }
   }
 
-  @objc public func taken(_ invoke: Invoke) {
+  @objc public func presses(_ invoke: Invoke) {
+    invoke.resolve(kept.string(forKey: pressesKey) ?? "[]")
+  }
+
+  @objc public func answered(_ invoke: Invoke) throws {
+    let press = try invoke.parseArgs(Press.self)
     keeping.lock()
-    let waiting = kept.string(forKey: pressesKey) ?? "[]"
-    kept.set("[]", forKey: pressesKey)
+    kept.set(Times.without(kept.string(forKey: pressesKey), press), forKey: pressesKey)
     keeping.unlock()
-    invoke.resolve(waiting)
+    invoke.resolve()
   }
 
   func userNotificationCenter(
