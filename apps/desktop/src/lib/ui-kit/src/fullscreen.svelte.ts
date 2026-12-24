@@ -1,14 +1,15 @@
 import { whenQuiet, currentWindow, isDesktop, platform } from '../../platform/src/api'
+import { hear } from './hear'
 
 function whenScreenGivenBack(given: () => void): () => void {
   if (typeof document === 'undefined' || !document.fullscreenElement) return () => undefined
-  const heard = () => {
-    if (document.fullscreenElement) return
-    stop()
-    given()
-  }
-  const stop = () => document.removeEventListener('fullscreenchange', heard)
-  document.addEventListener('fullscreenchange', heard)
+  const stop = hear(document, {
+    fullscreenchange: () => {
+      if (document.fullscreenElement) return
+      stop()
+      given()
+    },
+  })
   return stop
 }
 interface Panes {

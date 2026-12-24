@@ -1,3 +1,5 @@
+import { hear, together } from './hear'
+
 interface Point {
   x: number
   y: number
@@ -14,7 +16,7 @@ interface Follow {
   passive?: boolean
 }
 interface Finger {
-  on: EventTarget
+  unheard: () => void
   id: number
   from: Point
   last: Point & { at: number }
@@ -29,14 +31,13 @@ export function follows(node: HTMLElement, follow: Follow) {
     const was = finger
     if (!was) return null
     finger = null
-    was.on.removeEventListener('touchend', ended)
-    was.on.removeEventListener('touchcancel', cancelled)
+    was.unheard()
     follow.over?.()
     return was
   }
   const cancelled = () => forget()?.run?.undone()
-  const ended = (event: Event) => {
-    if (own(event as TouchEvent)) return
+  const ended = (event: TouchEvent) => {
+    if (own(event)) return
     const was = forget()
     was?.run?.drop(was.speed)
   }
@@ -47,10 +48,8 @@ export function follows(node: HTMLElement, follow: Follow) {
     if (!claim) return
     const from = { x: touch.clientX, y: touch.clientY }
     const last = { ...from, at: event.timeStamp }
-    const on = event.target ?? node
-    finger = { on, id: touch.identifier, from, last, speed: { x: 0, y: 0 }, claim, run: null }
-    on.addEventListener('touchend', ended)
-    on.addEventListener('touchcancel', cancelled)
+    const unheard = hear(event.target ?? node, { touchend: ended, touchcancel: cancelled })
+    finger = { unheard, id: touch.identifier, from, last, speed: { x: 0, y: 0 }, claim, run: null }
   }
   const moved = (event: TouchEvent) => {
     const held = finger
@@ -69,13 +68,14 @@ export function follows(node: HTMLElement, follow: Follow) {
     run.move(dx, dy)
     if (!follow.passive) event.preventDefault()
   }
-  node.addEventListener('touchstart', started, { passive: true })
-  node.addEventListener('touchmove', moved, { passive: !!follow.passive })
+  const unheard = together(
+    hear(node, { touchstart: started }, { passive: true }),
+    hear(node, { touchmove: moved }, { passive: !!follow.passive }),
+  )
   return {
     forget,
     destroy: () => {
-      node.removeEventListener('touchstart', started)
-      node.removeEventListener('touchmove', moved)
+      unheard()
       cancelled()
     },
   }

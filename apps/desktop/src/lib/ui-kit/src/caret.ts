@@ -1,10 +1,11 @@
 import type { TabKind } from '@orden/contracts'
+import { each, hear } from './hear'
 
 export interface Showing {
   kind: TabKind
   reading: boolean
 }
-export interface Claims {
+interface Claims {
   overlaid: boolean
   renaming: boolean
   touch: boolean
@@ -12,12 +13,11 @@ export interface Claims {
 let stayingOn: Element | null = null
 export function staysOn(at: Element): void {
   stayingOn = at
-  const goes = ['focusout', 'keydown', 'pointerdown']
   const gone = () => {
     if (stayingOn === at) stayingOn = null
-    for (const event of goes) at.removeEventListener(event, gone, true)
+    unheard()
   }
-  for (const event of goes) at.addEventListener(event, gone, true)
+  const unheard = hear(at, each(['focusout', 'keydown', 'pointerdown'], gone), { capture: true })
 }
 export function keyboardStays(): boolean {
   return stayingOn !== null && document.activeElement === stayingOn

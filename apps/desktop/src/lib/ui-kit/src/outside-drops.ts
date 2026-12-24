@@ -1,5 +1,6 @@
 import { every, fileBytes, mimeOfPath, UNKNOWN_TYPE, nameOf } from '../../platform/src/api'
 import { carriedNothing, carryOutside } from './drag-paths'
+import { together } from './hear'
 
 export interface Said {
   paths?: string[] | null
@@ -18,28 +19,16 @@ export interface Engine {
   read: (path: string) => Promise<Uint8Array>
   ratio: () => number
 }
-const engine: Engine = { read: fileBytes, ratio: () => window.devicePixelRatio || 1 }
+const here: Engine = { read: fileBytes, ratio: () => window.devicePixelRatio || 1 }
 function typeOf(path: string): string {
   return mimeOfPath(path) ?? UNKNOWN_TYPE
 }
 type Holding = 'hover' | 'paths' | readonly File[]
 function holding(paths: readonly string[], what: Holding, effect: DataTransfer['dropEffect'] = 'none'): DataTransfer {
   const transfer = new DataTransfer()
-  let allowed: DataTransfer['effectAllowed'] = 'copy'
-  let wanted = effect
   Object.defineProperties(transfer, {
-    effectAllowed: {
-      get: () => allowed,
-      set: (value: DataTransfer['effectAllowed']) => {
-        allowed = value
-      },
-    },
-    dropEffect: {
-      get: () => wanted,
-      set: (value: DataTransfer['dropEffect']) => {
-        wanted = value
-      },
-    },
+    effectAllowed: { value: 'copy', writable: true },
+    dropEffect: { value: effect, writable: true },
   })
   if (typeof what === 'string') carryOutside(transfer, paths)
   if (what === 'hover') {
@@ -74,22 +63,13 @@ function said(
 }
 export class OutsideDrops {
   private held: Held | null = null
-  private readonly engine: Engine
-  constructor(using: Engine = engine) {
-    this.engine = using
-  }
+  constructor(private readonly engine: Engine = here) {}
   entered(event: Said) {
     this.left()
     const paths = (event.paths ?? []).filter((one) => one.length > 0)
     if (!paths.length) return
-    this.held = {
-      paths,
-      target: null,
-      x: 0,
-      y: 0,
-      taken: false,
-      rest: every(() => this.step(), AT_REST),
-    }
+    const rest = every(() => this.step(), AT_REST)
+    this.held = { paths, target: null, x: 0, y: 0, taken: false, rest }
     this.moved(event)
   }
   moved(event: Said) {
@@ -125,7 +105,7 @@ export class OutsideDrops {
         return
       }
       if (!said('drop', target, holding(paths, 'paths'), held)) return
-      const files = await this.files(paths)
+      const files = await filesAt(paths, this.engine.read)
       if (files.length && target.isConnected) said('drop', target, holding(paths, files), held)
     } finally {
       carriedNothing()
@@ -149,13 +129,10 @@ export class OutsideDrops {
     const over = holding(held.paths, 'hover', 'copy')
     held.taken = !said('dragover', under, over, held) && over.dropEffect !== 'none'
   }
-  private files(paths: readonly string[]): Promise<File[]> {
-    return filesAt(paths, this.engine.read)
-  }
 }
 export async function filesAt(
   paths: readonly string[],
-  read: (path: string) => Promise<Uint8Array> = engine.read,
+  read: (path: string) => Promise<Uint8Array> = here.read,
 ): Promise<File[]> {
   const files = await Promise.all(
     paths.map(async (path) => {
@@ -167,16 +144,13 @@ export async function filesAt(
 }
 export async function hearOutsideDrops(): Promise<() => void> {
   const { getCurrentWindow } = await import('@tauri-apps/api/window')
-  const here = getCurrentWindow()
+  const own = getCurrentWindow()
   const drops = new OutsideDrops()
-  const stops = await Promise.all([
-    here.listen<Said>('tauri://drag-enter', (event) => drops.entered(event.payload)),
-    here.listen<Said>('tauri://drag-over', (event) => drops.moved(event.payload)),
-    here.listen<Said>('tauri://drag-drop', (event) => void drops.dropped(event.payload)),
-    here.listen('tauri://drag-leave', () => drops.left()),
+  const deaf = await Promise.all([
+    own.listen<Said>('tauri://drag-enter', (event) => drops.entered(event.payload)),
+    own.listen<Said>('tauri://drag-over', (event) => drops.moved(event.payload)),
+    own.listen<Said>('tauri://drag-drop', (event) => void drops.dropped(event.payload)),
+    own.listen('tauri://drag-leave', () => drops.left()),
   ])
-  return () => {
-    drops.left()
-    for (const stop of stops) stop()
-  }
+  return together(() => drops.left(), ...deaf)
 }

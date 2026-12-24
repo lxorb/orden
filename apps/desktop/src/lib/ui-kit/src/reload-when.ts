@@ -1,10 +1,11 @@
+import { each, hear, together } from './hear'
 import { overlays } from './overlays'
 import { keep, storedText, isNative, reload, whenQuiet } from '../../platform/src/api'
 
 const HANDS_OFF = 3000
 const RELOADED_FOR = 'orden:reloaded-for'
 const RELOADED = 'reloaded'
-const HANDS = ['keydown', 'pointerdown', 'pointerup', 'pointercancel', 'pointermove', 'wheel']
+const HANDS = ['keydown', 'pointerdown', 'pointerup', 'pointercancel', 'pointermove', 'wheel'] as const
 interface Missing {
   held: () => boolean
   settled: () => Promise<boolean>
@@ -52,21 +53,21 @@ function handsOff(page: Missing): Promise<void> {
     const look = whenQuiet(() => {
       if (page.held() || overlays.depth > 0 || inField()) look()
       else {
-        stop()
+        unheard()
         done()
       }
     }, HANDS_OFF)
-    const touched = () => look()
     const hidden = () => {
       if (document.hidden) look.flush()
     }
-    const stop = () => {
-      look.cancel()
-      for (const hand of HANDS) removeEventListener(hand, touched, true)
-      document.removeEventListener('visibilitychange', hidden)
-    }
-    for (const hand of HANDS) addEventListener(hand, touched, { capture: true, passive: true })
-    document.addEventListener('visibilitychange', hidden)
+    const unheard = together(
+      hear(
+        window,
+        each(HANDS, () => look()),
+        { capture: true, passive: true },
+      ),
+      hear(document, { visibilitychange: hidden }),
+    )
     look()
     hidden()
   })

@@ -1,4 +1,5 @@
 import { createSubscriber } from 'svelte/reactivity'
+import { hear } from '../../ui-kit/src/api'
 
 const MINUTE = 60_000
 export const eachMinute = createSubscriber((update) => {
@@ -11,9 +12,9 @@ export const eachMinute = createSubscriber((update) => {
     wait()
   }
   wait()
-  document.addEventListener('visibilitychange', update)
+  const unheard = hear(document, { visibilitychange: update })
   return () => {
     clearTimeout(timer)
-    document.removeEventListener('visibilitychange', update)
+    unheard()
   }
 })

@@ -1,18 +1,8 @@
 import { IN_A_PAGE } from '../../platform/src/api'
-import { POINTING } from '../../ui-kit/src/api'
+import { hear, POINTING } from '../../ui-kit/src/api'
 
-const FOCUSABLE = [
-  'button',
-  '[href]',
-  'input',
-  'select',
-  'textarea',
-  'summary',
-  '[tabindex]',
-  '[contenteditable="true"]',
-]
-  .map((one) => `${one}:not(:disabled):not([tabindex="-1"])`)
-  .join(', ')
+const STOPS = ['button', '[href]', 'input', 'select', 'textarea', 'summary', '[tabindex]', '[contenteditable="true"]']
+const FOCUSABLE = STOPS.map((one) => `${one}:not(:disabled):not([tabindex="-1"])`).join(', ')
 function within(node: HTMLElement): HTMLElement[] {
   return [...node.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
     (one) => one.getClientRects().length > 0 && one.getAttribute('aria-hidden') !== 'true',
@@ -47,30 +37,13 @@ export function trap(node: HTMLElement, holds = true) {
   function onKey(event: KeyboardEvent) {
     if (event.key !== 'Tab') return
     const stops = within(node)
-    if (!stops.length) {
-      event.preventDefault()
-      return
-    }
-    const first = stops[0]
-    const last = stops.at(-1)
-    if (!first || !last) return
+    const [edge, turn] = event.shiftKey ? [stops[0], stops.at(-1)] : [stops.at(-1), stops[0]]
     const at = document.activeElement
-    if (!node.contains(at)) {
-      event.preventDefault()
-      ;(event.shiftKey ? last : first).focus()
-      return
-    }
-    if (event.shiftKey && at === first) {
-      event.preventDefault()
-      last.focus()
-      return
-    }
-    if (!event.shiftKey && at === last) {
-      event.preventDefault()
-      first.focus()
-    }
+    if (edge && at !== edge && node.contains(at)) return
+    event.preventDefault()
+    turn?.focus()
   }
-  node.addEventListener('keydown', onKey)
+  const unheard = hear(node, { keydown: onKey })
   function ours(): boolean {
     const at = document.activeElement
     if (at === null || at === document.body || at === document.documentElement) return true
@@ -92,7 +65,7 @@ export function trap(node: HTMLElement, holds = true) {
   return {
     destroy() {
       leaving.disconnect()
-      node.removeEventListener('keydown', onKey)
+      unheard()
       giveBack()
     },
   }

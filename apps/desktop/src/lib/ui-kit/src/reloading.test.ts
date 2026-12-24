@@ -48,8 +48,7 @@ beforeEach(() => {
   vi.useFakeTimers()
   vi.resetModules()
   events = new EventTarget()
-  vi.stubGlobal('addEventListener', events.addEventListener.bind(events))
-  vi.stubGlobal('removeEventListener', events.removeEventListener.bind(events))
+  vi.stubGlobal('window', events)
   doc = Object.assign(new EventTarget(), {
     hidden: false,
     activeElement: null,

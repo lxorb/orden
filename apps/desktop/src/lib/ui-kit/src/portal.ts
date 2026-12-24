@@ -1,6 +1,7 @@
 import type { SettingsPartHost, SettingsPartView } from '@orden/contracts'
 import type { Component } from 'svelte'
 import { mountInTab } from '../../platform/src/api'
+import { each, hear } from './hear'
 import { type Box, popupRoom, type Size } from './popup-room'
 
 const origins = new WeakMap<object, Element>()
@@ -57,24 +58,19 @@ export function placeOf(
   const above = at.top - gap - size.height
   const fitsBelow = below + size.height <= room.bottom
   const fitsAbove = above >= room.top
-  const side =
-    hanging.side === 'below'
-      ? fitsBelow || !fitsAbove
-        ? 'below'
-        : 'above'
-      : fitsAbove || !fitsBelow
-        ? 'above'
-        : 'below'
+  const side = fitsBelow === fitsAbove ? hanging.side : fitsBelow ? 'below' : 'above'
   return { left, top: side === 'below' ? below : above, side }
 }
 export function inSight(at: Box, clips: readonly Box[]): boolean {
-  let { left, top, right, bottom } = at
-  for (const one of clips) {
-    left = Math.max(left, one.left)
-    top = Math.max(top, one.top)
-    right = Math.min(right, one.right)
-    bottom = Math.min(bottom, one.bottom)
-  }
+  const { left, top, right, bottom } = clips.reduce(
+    (seen, clip) => ({
+      left: Math.max(seen.left, clip.left),
+      top: Math.max(seen.top, clip.top),
+      right: Math.min(seen.right, clip.right),
+      bottom: Math.min(seen.bottom, clip.bottom),
+    }),
+    at,
+  )
   return right >= left && bottom >= top
 }
 function clipsOf(node: HTMLElement): HTMLElement[] {
@@ -84,10 +80,6 @@ function clipsOf(node: HTMLElement): HTMLElement[] {
     if (style.overflowX !== 'visible' || style.overflowY !== 'visible') found.push(up)
   }
   return found
-}
-function boxOf(node: Element): Box {
-  const box = node.getBoundingClientRect()
-  return { left: box.left, top: box.top, right: box.right, bottom: box.bottom }
 }
 function drawn(node: Element): boolean {
   if (typeof node.checkVisibility !== 'function') return true
@@ -117,15 +109,21 @@ export function hang(node: HTMLElement, hanging: Hanging = {}) {
   node.style.inset = 'auto'
   node.style.margin = '0'
   let frame = 0
+  const put = (what: 'visibility' | 'width' | 'left' | 'top', value: string) => {
+    if (node.style[what] !== value) node.style[what] = value
+  }
   const place = () => {
     frame = 0
     if (!from.isConnected) return
-    const at = boxOf(from)
-    const seen = drawn(from) && inSight(at, clips.map(boxOf))
-    const visibility = seen ? '' : 'hidden'
-    if (node.style.visibility !== visibility) node.style.visibility = visibility
-    const width = `${at.right - at.left}px`
-    if (options.stretch && node.style.width !== width) node.style.width = width
+    const at = from.getBoundingClientRect()
+    const seen =
+      drawn(from) &&
+      inSight(
+        at,
+        clips.map((one) => one.getBoundingClientRect()),
+      )
+    put('visibility', seen ? '' : 'hidden')
+    if (options.stretch) put('width', `${at.right - at.left}px`)
     const style = getComputedStyle(from)
     const inset =
       typeof options.inset === 'string' ? parseFloat(style.getPropertyValue(options.inset)) || 0 : (options.inset ?? 0)
@@ -136,10 +134,8 @@ export function hang(node: HTMLElement, hanging: Hanging = {}) {
       { side: options.side ?? 'below', gap: options.gap ?? 4, inset, align: options.align ?? 'start' },
       style.direction === 'rtl',
     )
-    const left = `${spot.left}px`
-    const top = `${spot.top}px`
-    if (node.style.left !== left) node.style.left = left
-    if (node.style.top !== top) node.style.top = top
+    put('left', `${spot.left}px`)
+    put('top', `${spot.top}px`)
     if (node.dataset.side !== spot.side) node.dataset.side = spot.side
     if (moving()) soon()
   }
@@ -149,7 +145,7 @@ export function hang(node: HTMLElement, hanging: Hanging = {}) {
   place()
   if (focused instanceof HTMLElement) focused.focus({ preventScroll: true })
   const moved = ['scroll', 'resize', 'transitionrun', 'animationstart'] as const
-  for (const one of moved) window.addEventListener(one, soon, { capture: true, passive: true })
+  const unheard = hear(window, each(moved, soon), { capture: true, passive: true })
   const sized = typeof ResizeObserver === 'function' ? new ResizeObserver(soon) : null
   sized?.observe(node)
   for (let up: HTMLElement | null = from; up && up !== document.body; up = up.parentElement) sized?.observe(up)
@@ -160,7 +156,7 @@ export function hang(node: HTMLElement, hanging: Hanging = {}) {
     },
     destroy() {
       cancelAnimationFrame(frame)
-      for (const one of moved) window.removeEventListener(one, soon, { capture: true })
+      unheard()
       sized?.disconnect()
       takeOff(node)
     },

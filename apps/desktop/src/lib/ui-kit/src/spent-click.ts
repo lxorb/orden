@@ -1,3 +1,5 @@
+import { hear } from './hear'
+
 const WITHIN = 700
 let armed: (() => void) | null = null
 export function spendClick(press: { pointerType: string }, any = false): void {
@@ -10,13 +12,9 @@ export function spendClick(press: { pointerType: string }, any = false): void {
   const timer = setTimeout(() => done(), WITHIN)
   const done = () => {
     clearTimeout(timer)
-    window.removeEventListener('click', spend, true)
-    window.removeEventListener('auxclick', spend, true)
-    window.removeEventListener('pointerdown', done, true)
+    unheard()
     armed = null
   }
-  window.addEventListener('click', spend, true)
-  window.addEventListener('auxclick', spend, true)
-  window.addEventListener('pointerdown', done, true)
+  const unheard = hear(window, { click: spend, auxclick: spend, pointerdown: done }, { capture: true })
   armed = done
 }

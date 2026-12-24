@@ -1,4 +1,5 @@
 import { focusEditorRegion } from '@orden/contracts'
+import { hear } from './hear'
 import { chorded } from './keys'
 import { spelled, type Spelling, stepped } from './list-keys'
 import { overlays } from './overlays'
@@ -28,20 +29,9 @@ export interface RovingOptions {
   long?: LongList
   held?: boolean
 }
-const DOWN: Record<string, string> = {
-  ArrowDown: 'ArrowDown',
-  ArrowUp: 'ArrowUp',
-  Home: 'Home',
-  End: 'End',
-}
-const ACROSS: Record<string, string> = {
-  ArrowRight: 'ArrowDown',
-  ArrowLeft: 'ArrowUp',
-  Home: 'Home',
-  End: 'End',
-}
-const ENDS = new Set(['Home', 'End'])
-const HELD = new Set(['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'Enter'])
+const ENDS: Record<string, string> = { Home: 'Home', End: 'End' }
+const DOWN: Record<string, string> = { ArrowDown: 'ArrowDown', ArrowUp: 'ArrowUp', ...ENDS }
+const ACROSS: Record<string, string> = { ArrowRight: 'ArrowDown', ArrowLeft: 'ArrowUp', ...ENDS }
 export function roving(node: HTMLElement, options: RovingOptions = {}) {
   if (options.inner) return {}
   let settings = options
@@ -82,15 +72,15 @@ export function roving(node: HTMLElement, options: RovingOptions = {}) {
     if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
       return
     }
-    const bare = !chorded(event) || (settings.held === true && HELD.has(event.key))
+    const bare =
+      !chorded(event) || (settings.held === true && (event.key === 'Enter' || event.key in DOWN || event.key in ACROSS))
     const long = settings.long
     const rows = rowsOf()
     const row = rowOf(event)
     const at = row ? (long ? long.indexOf(row) : rows.indexOf(row)) : -1
     const count = long ? long.count() : rows.length
     const own = bare ? event.key : null
-    const pressed = ENDS.has(event.key) ? own : settings.keyOf ? settings.keyOf(event) : own
-    const key = pressed
+    const key = settings.keyOf && !(event.key in ENDS) ? settings.keyOf(event) : own
     const moves = settings.across ? ACROSS : DOWN
     const move = key === null ? undefined : moves[key]
     if (move !== undefined) {
@@ -105,18 +95,14 @@ export function roving(node: HTMLElement, options: RovingOptions = {}) {
     if (!bare) return
     switch (event.key) {
       case 'Enter':
+      case ' ': {
         if (!row) return
         event.preventDefault()
-        if (settings.open) settings.open(row)
+        const open = (event.key === ' ' ? settings.peek : undefined) ?? settings.open
+        if (open) open(row)
         else row.click()
         return
-      case ' ':
-        if (!row) return
-        event.preventDefault()
-        if (settings.peek) settings.peek(row)
-        else if (settings.open) settings.open(row)
-        else row.click()
-        return
+      }
       case 'Delete':
       case 'Backspace':
         if (!row || !settings.remove) return
@@ -162,13 +148,9 @@ export function roving(node: HTMLElement, options: RovingOptions = {}) {
     })
     return true
   }
-  function onFocusIn() {
-    apply()
-  }
-  const watch = new MutationObserver(() => apply())
+  const watch = new MutationObserver(apply)
   watch.observe(node, { childList: true, subtree: true })
-  node.addEventListener('keydown', onKey)
-  node.addEventListener('focusin', onFocusIn)
+  const unheard = hear(node, { keydown: onKey, focusin: apply })
   apply()
   return {
     update(next: RovingOptions) {
@@ -177,8 +159,7 @@ export function roving(node: HTMLElement, options: RovingOptions = {}) {
     },
     destroy() {
       watch.disconnect()
-      node.removeEventListener('keydown', onKey)
-      node.removeEventListener('focusin', onFocusIn)
+      unheard()
     },
   }
 }

@@ -1,4 +1,5 @@
 import { isMobile, startInsets } from '../../platform/src/api'
+import { hear } from './hear'
 import { chorded, type Keystroke } from './keys'
 
 export type Device = 'phone' | 'tablet' | 'desktop'
@@ -21,9 +22,6 @@ const DESKTOP = /Windows NT|X11|CrOS/
 function handheld(machine: Machine): boolean {
   if (!machine.finger || DESKTOP.test(machine.agent)) return false
   return machine.handheld === true || HANDHELD.test(machine.agent)
-}
-interface UserAgentData {
-  mobile?: boolean
 }
 class Viewport {
   keyboard = $state(0)
@@ -50,8 +48,7 @@ class Viewport {
     this.glass = window.matchMedia(FINGER)
     this.glass.addEventListener('change', shape)
     this.shape()
-    window.addEventListener('resize', shape)
-    window.addEventListener('orientationchange', shape)
+    hear(window, { resize: shape, orientationchange: shape })
     const seen = window.visualViewport
     if (!seen) {
       startInsets()
@@ -64,8 +61,7 @@ class Viewport {
       measure()
     })
     measure()
-    seen.addEventListener('resize', measure)
-    seen.addEventListener('scroll', measure)
+    hear(seen, { resize: measure, scroll: measure })
     window.addEventListener('focusin', () => this.showTyped())
   }
   private shape() {
@@ -81,15 +77,8 @@ class Viewport {
     root.toggleAttribute('data-narrow', this.narrow)
   }
   private machine(): Machine {
-    const said: (Navigator & { userAgentData?: UserAgentData }) | null =
-      typeof navigator === 'undefined' ? null : navigator
-    const hints = said?.userAgentData
-    return {
-      native: isMobile,
-      handheld: typeof hints?.mobile === 'boolean' ? hints.mobile : null,
-      agent: said?.userAgent ?? '',
-      finger: this.glass?.matches ?? false,
-    }
+    const { userAgent: agent, userAgentData } = navigator as Navigator & { userAgentData?: { mobile?: boolean } }
+    return { native: isMobile, handheld: userAgentData?.mobile ?? null, agent, finger: this.glass?.matches ?? false }
   }
   private measure(seen: VisualViewport) {
     const slid = this.touch && seen.offsetTop > 0 && Math.abs(seen.scale - 1) < 0.01

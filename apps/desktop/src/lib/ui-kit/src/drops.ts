@@ -1,5 +1,6 @@
 import { opensFromOutside } from '../../platform/src/api'
 import { isFileDrop, listenOver, outsideRows } from './drag-paths'
+import { hear, together } from './hear'
 
 const openedOf = (transfer: DataTransfer | null) => outsideRows(transfer).filter(opensFromOutside)
 export function guardDrops(opened: (paths: readonly string[]) => void): () => void {
@@ -24,12 +25,5 @@ export function guardDrops(opened: (paths: readonly string[]) => void): () => vo
   const drop = (event: DragEvent) => {
     if (!event.defaultPrevented && isFileDrop(event.dataTransfer)) event.preventDefault()
   }
-  const unheard = listenOver(window, over)
-  window.addEventListener('drop', taken, true)
-  window.addEventListener('drop', drop)
-  return () => {
-    unheard()
-    window.removeEventListener('drop', taken, true)
-    window.removeEventListener('drop', drop)
-  }
+  return together(listenOver(window, over), hear(window, { drop: taken }, { capture: true }), hear(window, { drop }))
 }
