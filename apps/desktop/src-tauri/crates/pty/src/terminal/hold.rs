@@ -24,7 +24,7 @@ const COPY: &str = "orden-hold-";
 const SAID: &str = "orden-hold ";
 const REFUSED: &str = "orden-hold-refused ";
 const KEPT: usize = 4 << 20;
-const BEHIND: usize = 1 << 20;
+const BEHIND: u64 = 1 << 20;
 const PART: usize = 64 * 1024;
 const GREETED_WITHIN: Duration = Duration::from_secs(5);
 const STARTED_WITHIN: Duration = Duration::from_secs(20);
@@ -186,7 +186,7 @@ struct Client {
     id: u64,
     at: u64,
     taken: u64,
-    writer: bool,
+    size: Option<(u16, u16)>,
     told: bool,
 }
 #[derive(Default)]
@@ -208,22 +208,20 @@ impl State {
     fn client(&mut self, id: u64) -> Option<&mut Client> {
         self.clients.iter_mut().find(|one| one.id == id)
     }
-    fn writing(&self, id: u64) -> bool {
-        self.clients.iter().any(|one| one.id == id && one.writer)
+    fn writer(&self) -> Option<&Client> {
+        self.clients.last()
     }
-    fn lag(&self) -> usize {
-        let end = self.ring.end();
-        self.clients
-            .iter()
-            .filter(|one| one.writer)
-            .map(|one| usize::try_from(end.saturating_sub(one.at)).unwrap_or(usize::MAX))
-            .max()
-            .unwrap_or(0)
+    fn writing(&self, id: u64) -> bool {
+        self.writer().is_some_and(|one| one.id == id)
+    }
+    fn lag(&self) -> u64 {
+        self.writer().map_or(0, |one| self.ring.end().saturating_sub(one.at))
+    }
+    fn wanted(&self) -> (u16, u16) {
+        self.writer().and_then(|one| one.size).unwrap_or(self.size)
     }
     fn take(&mut self, id: u64) {
-        for one in &mut self.clients {
-            one.writer = one.id == id;
-        }
+        self.clients.sort_by_key(|one| one.id == id);
     }
     fn took(&mut self, id: u64, count: u64) {
         let Some(client) = self.client(id) else {
@@ -275,14 +273,36 @@ impl Holder {
     }
     fn part(&self, id: u64) {
         self.change(|state| state.clients.retain(|one| one.id != id));
+        self.fit();
     }
-    fn resize(&self, cols: u16, rows: u16) {
-        if let Some(master) = self.master.held().as_deref() {
-            let _ = master.resize(size(cols, rows));
-        }
+    fn fit(&self) {
+        let master = self.master.held();
+        let Some(master) = master.as_deref() else {
+            return;
+        };
+        let wanted = {
+            let mut state = self.lock();
+            let wanted = state.wanted();
+            if state.size == wanted {
+                return;
+            }
+            state.size = wanted;
+            wanted
+        };
+        let _ = master.resize(size(wanted));
+    }
+    fn redraw(&self) {
+        let master = self.master.held();
+        let Some(master) = master.as_deref() else {
+            return;
+        };
+        let (cols, rows) = self.lock().size;
+        let _ = master.resize(size((cols, rows.saturating_sub(1))));
+        thread::sleep(Duration::from_millis(50));
+        let _ = master.resize(size((cols, rows)));
     }
 }
-fn size(cols: u16, rows: u16) -> PtySize {
+fn size((cols, rows): (u16, u16)) -> PtySize {
     PtySize {
         rows: rows.clamp(1, 1000),
         cols: cols.clamp(2, 1000),
@@ -382,7 +402,7 @@ fn hold(spec: Spec, say: impl Fn(String)) -> Result<(), String> {
 type Opened = (Arc<Holder>, Box<dyn Read + Send>, Box<dyn Child + Send + Sync>, TcpListener);
 fn open(spec: &Spec) -> Result<Opened, String> {
     let pair = native_pty_system()
-        .openpty(size(spec.cols, spec.rows))
+        .openpty(size((spec.cols, spec.rows)))
         .map_err(|error| format!("could not open a terminal: {error}"))?;
     let mut command = CommandBuilder::new(&spec.program);
     command.args(&spec.args);
@@ -538,15 +558,16 @@ fn attached(holder: &Arc<Holder>, mut stream: TcpStream) {
         let mut state = holder.lock();
         let id = state.next;
         state.next += 1;
-        let writer = flags & wire::TAKING != 0 || !state.clients.iter().any(|one| one.writer);
         let at = state.taken.clamp(state.ring.start, state.ring.end());
-        state.clients.push(Client { id, at, taken: at, writer, told: writer });
-        if writer {
-            state.take(id);
+        let place = if flags & wire::TAKING == 0 { 0 } else { state.clients.len() };
+        state.clients.insert(place, Client { id, at, taken: at, size: None, told: false });
+        let writer = state.writing(id);
+        if let Some(client) = state.client(id) {
+            client.told = writer;
         }
         let hi = state.hi(holder.shell, writer);
         let nudge = writer && state.ring.start > 0 && state.exit.is_none();
-        (id, hi, state.ring.until(at), nudge.then_some(state.size))
+        (id, hi, state.ring.until(at), nudge)
     };
     holder.changed.notify_all();
     let sending = Arc::clone(holder);
@@ -563,22 +584,16 @@ fn attached(holder: &Arc<Holder>, mut stream: TcpStream) {
                 }
             }
             Ok((wire::SIZE, body)) => {
-                let Some((cols, rows)) = wire::size_of(&body) else {
-                    continue;
-                };
-                let resizes = {
-                    let mut state = holder.lock();
-                    let writes = state.writing(id);
-                    if writes {
-                        state.size = (cols, rows);
-                    }
-                    writes
-                };
-                if resizes {
-                    holder.resize(cols, rows);
+                if let (Some(size), Some(client)) = (wire::size_of(&body), holder.lock().client(id))
+                {
+                    client.size = Some(size);
                 }
+                holder.fit();
             }
-            Ok((wire::TAKE, _)) => holder.change(|state| state.take(id)),
+            Ok((wire::TAKE, _)) => {
+                holder.change(|state| state.take(id));
+                holder.fit();
+            }
             Ok((wire::END, _)) => end(holder),
             Ok((wire::NAME, body)) => renamed(holder, &body),
             Ok((wire::SEEN, body)) => {
@@ -622,14 +637,7 @@ enum Next {
     Writer(bool),
     Exit(i64),
 }
-fn send(
-    holder: &Holder,
-    id: u64,
-    mut out: TcpStream,
-    hi: &wire::Hi,
-    screen: &[u8],
-    nudge: Option<(u16, u16)>,
-) {
+fn send(holder: &Holder, id: u64, mut out: TcpStream, hi: &wire::Hi, screen: &[u8], nudge: bool) {
     let greeted = serde_json::to_vec(hi)
         .map_err(std::io::Error::other)
         .and_then(|hi| wire::send(&mut out, wire::HI, &hi))
@@ -638,10 +646,8 @@ fn send(
         holder.part(id);
         return;
     }
-    if let Some((cols, rows)) = nudge {
-        holder.resize(cols, rows.saturating_sub(1).max(1));
-        thread::sleep(Duration::from_millis(50));
-        holder.resize(cols, rows);
+    if nudge {
+        holder.redraw();
     }
     loop {
         let next = {
@@ -650,6 +656,7 @@ fn send(
                 let start = state.ring.start;
                 let end = state.ring.end();
                 let exit = state.exit.filter(|_| state.drained);
+                let writer = state.writing(id);
                 let Some(client) = state.client(id) else {
                     return;
                 };
@@ -658,9 +665,9 @@ fn send(
                     holder.part(id);
                     return;
                 }
-                if client.writer != client.told {
-                    client.told = client.writer;
-                    break Next::Writer(client.writer);
+                if client.told != writer {
+                    client.told = writer;
+                    break Next::Writer(writer);
                 }
                 if client.at < end {
                     let at = client.at;

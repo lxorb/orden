@@ -1,7 +1,7 @@
 import { type Usage, usageOf } from '@orden/online/load'
 import type { DownReason, ImageKind } from '@orden/online/wire'
 import { Channel } from '../../crate/src/api'
-import { asRecord, isNumber, isRecord, invoke } from '../../platform/src/api'
+import { asRecord, isNumber, isRecord, invoke, oneAtATime } from '../../platform/src/api'
 import type { Destination } from './remote/hosts'
 import type { Allowed } from './running'
 import { filled } from './spec'
@@ -50,6 +50,8 @@ export const endKept = (key: string, _may: Allowed): Promise<unknown> =>
   invoke('pty_end', { key }).catch(() => undefined)
 export class PtySource implements Source {
   private spawned: Promise<unknown> | null = null
+  private size = { cols: 0, rows: 0 }
+  private readonly sizing = oneAtATime(() => this.tell('pty_resize', this.size))
   constructor(
     readonly id: string,
     readonly shell: string,
@@ -92,7 +94,8 @@ export class PtySource implements Source {
     await this.tell('pty_write', { data, binary })
   }
   resize(cols: number, rows: number): void {
-    void this.tell('pty_resize', { cols, rows })
+    this.size = { cols, rows }
+    void this.sizing()
   }
   seen(bytes: number): void {
     void this.tell('pty_seen', { bytes })
