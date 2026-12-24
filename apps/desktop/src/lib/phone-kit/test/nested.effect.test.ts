@@ -26,6 +26,7 @@ function swiped(target: Element, from = 100): void {
 async function phoneBack(): Promise<void> {
   const heard = new Promise((done) => window.addEventListener('popstate', done, { once: true }))
   history.back()
+  await elapse(1)
   await heard
   flushSync()
 }
@@ -64,7 +65,6 @@ describe('a page pushed over a pushed page', () => {
     expect(at('[data-first]')).not.toBeNull()
   })
   test("goes back on the phone's Back, the topmost first, and one that turned into another page goes back again", async () => {
-    vi.useRealTimers()
     for (const count of [1, 2, 3, 4]) {
       await phoneBack()
       expect(closed).toEqual(['inner', 'outer', 'below', 'below'].slice(0, count))
@@ -87,17 +87,17 @@ describe('a page pushed over a pushed page', () => {
     expect(closed).toEqual(['inner', 'outer'])
   })
   test("goes back once when the phone's Back comes while a swipe still settles, and the next page swipes too", async () => {
-    vi.useRealTimers()
     await phoneBack()
     await phoneBack()
     const below = at('[data-pushed="below"] [data-phone-header]')
     if (!below) throw new Error('the page below is not drawn')
     swiped(below)
     await phoneBack()
-    await new Promise((done) => setTimeout(done, 450))
+    await elapse(600)
     expect(closed).toEqual(['inner', 'outer', 'below'])
     swiped(below)
-    await vi.waitFor(() => expect(closed).toEqual(['inner', 'outer', 'below', 'below']))
+    await elapse(600)
+    expect(closed).toEqual(['inner', 'outer', 'below', 'below'])
   })
   test('stays when the phone takes the finger away, and settles when the row under the finger is gone', async () => {
     const [second, own] = [at('[data-second]'), at('[data-own]')]
