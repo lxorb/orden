@@ -3,7 +3,7 @@ import { askSheet, unawaited, webPages } from '@orden/contracts'
 import { focusEditor } from './focus'
 import { identifier, log, without, forget, isRecord, ownerOf, stored, isDesktop } from '../../platform/src/api'
 import { IN_A_PAGE } from '../../ui-controls/src/api'
-import type { Tab } from '../../documents/src/api'
+import { hasWords, isDraft, type Tab } from '../../documents/src/api'
 import { archivedRefused, workspace } from './workspace.svelte'
 import { type Frame, pane, paneIn, paneInUse, panesIn } from '../../panes/src/api'
 import { GLOBAL, readSets, type SetDraft, type SetsDraft, setKey, sharedGoesTo, tidied } from './sets'
@@ -299,11 +299,15 @@ class Sets {
     return out
   })
   async gone(space: string, ended?: () => void): Promise<void> {
+    await this.built(space).catch(() => undefined)
     this.drafted = without(this.drafted, space)
     workspace.scheduleSession()
-    await this.building.get(space)?.catch(() => undefined)
     if (space === this.on) this.on = GLOBAL
     else {
+      this.carry(
+        this.tabsOf(space).filter((tab) => isDraft(tab.note) && hasWords(tab.note)),
+        workspace.panes.focusedId,
+      )
       workspace.closeEach(this.tabsOf(space).map((tab) => tab.id))
       this.aside = without(this.aside, space)
     }

@@ -54,6 +54,19 @@ describe('the space on screen deleted', () => {
     expect(workspace.activeSpaceId).toBe('food')
     expect(names(workspace.tabs)).toEqual([])
   })
+  test.each([true, false])(
+    'leaves a note nobody saved yet open, its set built (%s) or not, as it is in no space',
+    async (built) => {
+      const first = await window([WORK, FOOD], 'work')
+      await fetched()
+      first.openUnsaved('note', 'words of a new note')
+      await first.showSpace('food')
+      const workspace = built ? first : await window([WORK, FOOD], 'food', first.setsWritten())
+      await workspace.deleteSpace('work')
+      expect(workspace.tabs.map((one) => one.doc)).toEqual(['words of a new note'])
+      expect(workspace.panes.at(workspace.tabs[0]?.paneId ?? '')).not.toBeNull()
+    },
+  )
   test('leaves nothing for the next launch', async () => {
     const workspace = await window([WORK, FOOD], 'work')
     await fetched()
