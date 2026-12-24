@@ -197,29 +197,19 @@ pub fn pair_client(app: &AppHandle, caller: &Caller, pair: &verbs::Pair) -> Answ
     }
     let client = orden_base::letters::plain_name(&pair.client);
     if client.is_empty() || client.chars().count() > 60 {
-        return Answer::error(Code::BadArguments, "a client's name is 1 to 60 characters");
+        return verbs::bad("a client's name is 1 to 60 characters");
     }
     let key = approvals::key("agent_pair", &[&client]);
     let wait = Duration::from_millis(pair.wait_ms.unwrap_or(0)).min(LONGEST_PAIRING_WAIT);
     let started = Instant::now();
     loop {
-        let asking = approvals::Asking {
-            built_in: false,
-            agent: PAIRING,
-            name: &client,
-            category: Category::Pairing,
-            summary: client.clone(),
-            site: None,
-            tab: None,
-            key: key.clone(),
-            thread: None,
-            call: None,
-        };
+        let (summary, key) = (client.clone(), key.clone());
+        let asking = approvals::Asking::by(PAIRING, &client, Category::Pairing, summary, key);
         if approvals::allowed(&asking) {
-            return match state(app).grants.mint(app, &client, Grant::own) {
-                Ok((grant, token)) => Answer::ok(Paired { agent: grant.id, token }),
-                Err(why) => Answer::error(Code::Failed, why),
-            };
+            let made = state(app).grants.mint(app, &client, Grant::own).map_err(verbs::failed);
+            return Answer::of(
+                made.map(|(grant, token)| Answer::ok(Paired { agent: grant.id, token })),
+            );
         }
         let asked = approvals::ask_unoffered(app, approvals::Unoffered::Pairing, asking);
         if !matches!(asked, Answer::NeedsApproval { .. }) || started.elapsed() >= wait {
@@ -238,13 +228,9 @@ pub fn may_ask_the_window(caller: &Caller, verb: &str) -> Result<(), String> {
     }
     match tools::find(verb).map(|tool| tool.by) {
         None | Some(AnsweredBy::Crate) => Err(format!("{verb} is not a verb an agent may call")),
-        Some(AnsweredBy::Window(Some(scope))) if !caller.holds(scope) => Err(format!(
-            "{verb} needs {}, which this agent was not granted",
-            serde_json::to_value(scope)
-                .ok()
-                .and_then(|one| one.as_str().map(str::to_string))
-                .unwrap_or_default()
-        )),
+        Some(AnsweredBy::Window(Some(scope))) if !caller.holds(scope) => {
+            Err(format!("{verb} needs {}, which this agent was not granted", verbs::word(scope)))
+        }
         Some(AnsweredBy::Window(_)) => Ok(()),
     }
 }
@@ -290,27 +276,8 @@ mod tests {
         kept.sites.insert("bank.example".into(), grants::SiteRule::Deny);
         kept.spaces = grants::Spaces::Named(vec!["Work".into()]);
         let grant = kept.with_full_permissions();
-        for category in [
-            Category::Paying,
-            Category::Sending,
-            Category::Publishing,
-            Category::Deleting,
-            Category::SigningIn,
-            Category::Settings,
-            Category::Terminal,
-            Category::Files,
-            Category::Writing,
-            Category::Showing,
-            Category::Takeover,
-            Category::Tools,
-        ] {
-            assert!(!grant.asks(category), "{category:?}");
-        }
-        assert!(grant.asks_nothing());
-        for scope in Scope::ALL {
-            assert!(grant.holds(scope), "{scope:?}");
-            assert!(grant.scopes.contains(&scope), "{scope:?} is held and not told");
-        }
+        assert!(!Category::ALL.iter().any(|one| grant.asks(*one)));
+        assert_eq!(grant.scopes, Scope::ALL);
         let agent = Caller::Agent(Box::new(grant.clone()));
         assert!(may_ask_the_window(&agent, "write_setting").is_ok());
         assert!(

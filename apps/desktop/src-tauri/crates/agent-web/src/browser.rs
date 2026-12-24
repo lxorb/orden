@@ -7,15 +7,16 @@ use crate::engines::{self, bad, failed, Element, Page, View};
 use crate::snapshot::{self, Asked, Wanted};
 use crate::tabs::{self, Tab};
 use orden_agents::approvals::{self, Asking};
-use orden_agents::files::hidden_within;
+use orden_agents::endpoint::{self, SOON};
+use orden_agents::files::{hidden_within, reached, reaches};
 use orden_agents::grants::{Grant, Scope, SiteRule, Spaces};
 use orden_agents::keys;
 use orden_agents::policy::{self, Act, Facts};
 use orden_agents::shell::tell;
 use orden_agents::verbs::{
-    Acted, Answer, ApprovalAnswer, Category, Closed, Code, Dialog, DownloadList, Evaluated, Event,
-    FieldValue, Found, Opened, PageText, Picture, Snapped, StorageOp, Store, Stored, TabList, Verb,
-    Waited, World,
+    window, Acted, Answer, ApprovalAnswer, Category, Closed, Code, Dialog, DownloadList, Evaluated,
+    Event, FieldValue, Found, Opened, PageText, Picture, Snapped, StorageOp, Store, Stored,
+    TabList, Verb, Waited, World,
 };
 use orden_agents::Caller;
 use orden_base::paths::{below, lies, placed, Place as Placed};
@@ -132,20 +133,9 @@ fn open_tab(app: &AppHandle, caller: &Caller, open: &orden_agents::verbs::Open) 
     }
 }
 fn store_for(app: &AppHandle, space: Option<&str>, url: &str) -> Option<String> {
-    let asked = orden_agents::verbs::window::StoreAsk {
-        space: space.map(str::to_string),
-        url: url.to_string(),
-    };
-    orden_agents::endpoint::ask(
-        app,
-        orden_agents::verbs::window::STORE_FOR,
-        serde_json::to_value(asked).unwrap_or_default(),
-        Duration::from_millis(800),
-    )
-    .ok()
-    .and_then(|value| serde_json::from_value::<orden_agents::verbs::window::StoreSaid>(value).ok())
-    .and_then(|said| said.store)
-    .and_then(|store| orden_web::web_stores::named(Some(&store)).ok().flatten().map(str::to_string))
+    let asked = serde_json::json!({ "space": space, "url": url });
+    let said = endpoint::ask(app, window::STORE_FOR, asked, SOON).ok()?;
+    orden_web::web_stores::named(said["store"].as_str()).ok().flatten().map(str::to_string)
 }
 fn place(app: &AppHandle, caller: &Caller, tab: &str) -> Result<(Place, View), Answer> {
     let shown = tabs::shown_as(tab);
@@ -343,7 +333,6 @@ impl<'a, 'p> Doing<'a, 'p> {
         key: &approvals::Key,
     ) -> Result<(), Answer> {
         approvals::unless_allowed(self.app, self.asking(grant, category, summary, url, key))
-            .map_or(Ok(()), Err)
     }
     fn asking<'g>(
         &self,
@@ -745,11 +734,8 @@ fn act(doing: Doing<'_, '_>, verb: Verb) -> Answer {
                 if let Caller::Agent(grant) = caller {
                     let outside: Vec<&(PathBuf, bool)> =
                         files.iter().filter(|(_, inside)| !inside).collect();
-                    if let Some(no) = outside
-                        .iter()
-                        .find_map(|(path, _)| orden_agents::files::fenced_out(app, path))
-                    {
-                        return Err(no);
+                    for (path, _) in &outside {
+                        reaches(app, path)?;
                     }
                     let key = doing.key("browser_upload", Some(&upload.files.join("|")));
                     let key = approvals::on_page(&key, &page.url(), "");
@@ -969,7 +955,7 @@ fn files_of(
                 return Err(absent());
             }
             if matches!(caller, Caller::Agent(_)) && twin.is_none() {
-                handed_from_own(root.as_deref(), &orden_base::paths::own_folders(app), &path)?;
+                reached(root.as_deref(), &orden_base::paths::own_folders(app), &path)?;
             }
             let mut inside = in_the_spaces(root.as_deref(), &path)?;
             if let (Caller::Agent(grant), Some(root)) = (caller, &root) {
@@ -1017,17 +1003,7 @@ fn kept_from_agents(app: &AppHandle, root: Option<&Path>, path: &Path) -> Result
 }
 fn may_hand(app: &AppHandle, path: &Path) -> bool {
     let path = plain(path).to_string_lossy().into_owned();
-    let asked = orden_agents::verbs::window::HandAsk { path };
-    orden_agents::endpoint::ask(
-        app,
-        orden_agents::verbs::window::MAY_HAND,
-        serde_json::to_value(asked).unwrap_or_default(),
-        Duration::from_millis(800),
-    )
-    .is_ok_and(|value| value.as_bool() == Some(true))
-}
-fn handed_from_own(spaces: Option<&Path>, own: &[PathBuf], path: &Path) -> Result<(), Answer> {
-    orden_agents::files::behind_but_spaces(spaces, own, path).map_or(Ok(()), Err)
+    endpoint::agreed(app, window::MAY_HAND, serde_json::json!({ "path": path }))
 }
 fn beyond_the_grant(root: &Path, path: &Path, spaces: &Spaces) -> bool {
     if matches!(spaces, Spaces::All(_)) {
@@ -1044,7 +1020,7 @@ fn beyond_the_grant(root: &Path, path: &Path, spaces: &Spaces) -> bool {
 #[cfg(test)]
 mod tests {
     #[cfg(unix)]
-    use super::handed_from_own;
+    use super::reached;
     use super::{
         beyond_the_grant, handing_granted, hidden_within, in_the_spaces, modifiers, policy,
         question_key, seen, Act, Caller, Facts, Grant, Scope,
@@ -1100,7 +1076,7 @@ mod tests {
         let sneaking = spaces.join("Work").join("sneaking.json");
         std::os::unix::fs::symlink(&secret, &sneaking).unwrap();
         let fenced = [own.clone()];
-        let handed = |path: &Path| handed_from_own(Some(&spaces), &fenced, path);
+        let handed = |path: &Path| reached(Some(&spaces), &fenced, path);
         assert!(handed(&secret).is_err());
         assert!(handed(&alias.join("automation.json")).is_err());
         assert!(handed(&free).is_ok());

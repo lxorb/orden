@@ -36,6 +36,7 @@ string_slice = "deny"
 tauri = "=3.0.0-alpha.5"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
+serde_with = { version = "3", default-features = false, features = ["macros"] }
 percent-encoding = "2"
 libc = "0.2"
 xattr = "1"

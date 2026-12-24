@@ -4,13 +4,13 @@ use serde_json::json;
 use tauri::{AppHandle, Manager as _};
 
 use crate::engines::View;
+use orden_agents::endpoint::{self, SOON};
 use orden_agents::grants::Spaces;
 use orden_agents::verbs::{window, ReaderTab};
 
-const ASKING: Duration = Duration::from_millis(800);
 const LENDING: Duration = Duration::from_secs(15);
 fn listed(app: &AppHandle) -> Option<Vec<ReaderTab>> {
-    orden_agents::endpoint::ask(app, window::READER_TABS, json!({}), ASKING)
+    endpoint::ask(app, window::READER_TABS, json!({}), SOON)
         .ok()
         .and_then(|value| serde_json::from_value(value).ok())
 }
@@ -44,12 +44,6 @@ fn pages(app: &AppHandle) -> Vec<ReaderTab> {
         .collect()
 }
 pub fn page(app: &AppHandle, tab: &str) -> Option<View> {
-    let lend = window::Lend { tab: tab.to_string() };
-    let _ = orden_agents::endpoint::ask(
-        app,
-        window::LEND,
-        serde_json::to_value(lend).unwrap_or_default(),
-        LENDING,
-    );
+    let _ = endpoint::ask(app, window::LEND, json!({ "tab": tab }), LENDING);
     crate::engines::view(app, &orden_web::web_tabs::label_of(tab)?)
 }

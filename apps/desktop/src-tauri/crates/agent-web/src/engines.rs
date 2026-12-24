@@ -13,6 +13,7 @@ use orden_agents::policy::Facts;
 use orden_agents::verbs::{Answer, Code, Store};
 
 pub use crate::page::Element;
+pub use orden_agents::verbs::{bad, failed};
 
 const TWIN: &str = "agent__twin";
 pub fn twin_of(reader: Option<&str>) -> String {
@@ -93,12 +94,6 @@ pub fn view(app: &AppHandle, label: &str) -> Option<View> {
         return Some(View::Windowless(page));
     }
     app.get_webview(label).map(View::Webview)
-}
-pub fn failed(why: impl Into<String>) -> Answer {
-    Answer::error(Code::Failed, why)
-}
-pub fn bad(why: impl Into<String>) -> Answer {
-    Answer::error(Code::BadArguments, why)
 }
 pub fn cut(text: String, most: usize) -> String {
     match shortened(&text, most) {

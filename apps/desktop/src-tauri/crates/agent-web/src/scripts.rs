@@ -91,11 +91,7 @@ pub fn words(app: &tauri::AppHandle, shape: ReadAs, said: &Value) -> (String, St
     let markdown = orden_agents::endpoint::ask(
         app,
         orden_agents::verbs::window::MARKDOWN,
-        serde_json::to_value(orden_agents::verbs::window::Convert {
-            html: html.clone(),
-            url: url.clone(),
-        })
-        .unwrap_or_default(),
+        serde_json::json!({ "html": html, "url": url }),
         Duration::from_secs(5),
     )
     .ok()

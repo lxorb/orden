@@ -46,6 +46,7 @@ fn taken(app: &AppHandle, caller: &Caller, tab: &str, asked: Asked) -> Answer {
     let since = orden_agents::stop::since_for(caller);
     crate::browser::on_tab(app, caller, tab, VERB, since, false, |_, page| {
         let url = page.url();
+        let here = || Captured { url: url.clone(), title: page.title(), ..Captured::default() };
         let captured = match asked.shape {
             CaptureAs::Clip => page.clip().map(|(url, title, html)| Captured {
                 url,
@@ -53,33 +54,17 @@ fn taken(app: &AppHandle, caller: &Caller, tab: &str, asked: Asked) -> Answer {
                 html: Some(html),
                 ..Captured::default()
             }),
-            CaptureAs::Screenshot => {
-                page.screenshot(None, asked.full_page, None).map(|picture| Captured {
-                    url: url.clone(),
-                    title: page.title(),
-                    png: Some(picture.png),
-                    ..Captured::default()
-                })
-            }
-            CaptureAs::Pdf => {
-                asked.paper.as_ref().ok_or_else(no_paper).and_then(|paper| page.pdf(paper)).map(
-                    |pdf| Captured {
-                        url: url.clone(),
-                        title: page.title(),
-                        pdf: Some(pdf),
-                        ..Captured::default()
-                    },
-                )
-            }
+            CaptureAs::Screenshot => page
+                .screenshot(None, asked.full_page, None)
+                .map(|picture| Captured { png: Some(picture.png), ..here() }),
+            CaptureAs::Pdf => asked
+                .paper
+                .as_ref()
+                .ok_or_else(no_paper)
+                .and_then(|paper| page.pdf(paper))
+                .map(|pdf| Captured { pdf: Some(pdf), ..here() }),
         };
-        match captured {
-            Ok(captured) => Answer::Ok {
-                result: serde_json::to_value(captured).unwrap_or_default(),
-                untrusted: Some(url),
-                dialog: None,
-            },
-            Err(refused) => refused,
-        }
+        Answer::of(captured.map(|captured| Answer::untrusted(url.clone(), captured)))
     })
 }
 #[cfg(test)]
