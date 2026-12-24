@@ -421,6 +421,30 @@ describe('an answer always ends (lxorb/orden-issues#1743)', () => {
     await vi.advanceTimersByTimeAsync(60_000)
     expect(abort).toHaveBeenCalledTimes(asked)
   })
+  test('a Stop taken before the answer began is asked again once it has (lxorb/orden-issues#2978)', async () => {
+    const halt = new AbortController()
+    let works = false
+    let tell: (event: Event) => void = () => undefined
+    const cuts: boolean[] = []
+    const { engine } = wired((hear) => (tell = hear), {
+      busy: () => Promise.resolve(works),
+      abort: () => {
+        cuts.push(works)
+        works = false
+        return Promise.resolve(true)
+      },
+    })
+    const events: EngineEvent[] = []
+    void engine.send(thread(), { text: 'Hi', attachments: [] }, (event) => events.push(event), halt.signal)
+    await vi.advanceTimersByTimeAsync(0)
+    halt.abort()
+    await vi.advanceTimersByTimeAsync(100)
+    works = true
+    tell(busy)
+    await vi.advanceTimersByTimeAsync(11_000)
+    expect([cuts, works]).toEqual([[false, true], false])
+    expect(events.at(-1)).toEqual({ type: 'done', stop: 'stopped' })
+  })
   test('a Stop that OpenCode never answers ends as failed, not as stopped (lxorb/orden-issues#2978)', async () => {
     const halt = new AbortController()
     const gone = () => Promise.reject(new Error('gone'))

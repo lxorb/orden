@@ -94,8 +94,12 @@ export function createOpenCodeEngine(
     const last = feed.turns(session).at(-1)
     return last?.role === 'model' && last.took !== undefined ? { stop: 'end' } : { stop: 'error', text: FAILED }
   }
-  function halt(session: string, signal: AbortSignal): Promise<true | null> {
-    const taken = () => wiring.abort(session).then(() => true as const)
+  function halt(session: string, begun: () => boolean, signal: AbortSignal): Promise<true | null> {
+    const taken = async () => {
+      const running = begun()
+      await until(signal, wiring.abort(session))
+      return running || null
+    }
     const asked = () => Promise.race([taken(), after(LOOKS_FOR, null)]).catch(() => null)
     return found(asked, { waits: STOPS, signal })
   }
@@ -136,7 +140,7 @@ export function createOpenCodeEngine(
     const over = new AbortController()
     const stop = async () => {
       stopped = true
-      await halt(session, over.signal)
+      await halt(session, () => false, over.signal)
     }
     const run = async () => {
       loaded.delete(session)
@@ -214,9 +218,9 @@ export function createOpenCodeEngine(
       signal.throwIfAborted()
       let landed = false
       const asked = wiring.prompt(session, userStep(message).text, how).then(() => (landed = true))
-      const stopTaken = () => asked.then(() => halt(session, over.signal))
-      const answered = Promise.race([asked.then(() => ended), ended])
       const begun = () => busy || !!mine.size
+      const stopTaken = () => asked.then(() => halt(session, begun, over.signal))
+      const answered = Promise.race([asked.then(() => ended), ended])
       const cut = () => signal.aborted && landed
       unawaited(fellQuiet(session, begun, cut, over.signal).then(settle, () => undefined))
       return await ending(signal, answered, stopTaken, () => ({ stop: 'stopped' }))
