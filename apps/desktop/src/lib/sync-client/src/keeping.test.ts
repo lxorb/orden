@@ -522,7 +522,10 @@ describe('a browser that keeps only the words it uses', () => {
     expect(account.tree.entries.get(IDEAS)?.deleted).toBe(true)
     expect(browser.engine.awayFiles().map((one) => one.path)).toEqual([`${ROOT}/Plan.md`])
   })
-  test('and takes them too where the account keeps another note of the folder, whose newer words this device never showed', async () => {
+  test.each([
+    ['one that lists its notes lets the listed go', true],
+    ['one that keeps them all leaves a note that has not come yet', false],
+  ])('where the account keeps another note of the folder, %s', async (_, lazy) => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const other = await fresh(account, 'o', { lazy: false })
     await other.engine.pass(SPACE)
@@ -534,13 +537,15 @@ describe('a browser that keeps only the words it uses', () => {
       )
     }
     await other.engine.pass(SPACE)
-    const browser = await fresh(account, 'b')
+    const browser = await fresh(account, 'b', { lazy, index: lazy })
     await browser.engine.pass(SPACE)
     await browser.engine.fetch(`${ROOT}/Box/Plan.md`)
     const doc = await other.engine.hold(PLAN)
     doc?.live?.transact(() => doc.live?.getText(TEXT).insert(0, 'Later. '), HERE)
     await pageSaves(other, `${ROOT}/Box/Plan.md`, doc?.text() ?? '')
     await other.engine.letGo(PLAN)
+    await other.disk.typed(`${ROOT}/Box/New.md`, 'new')
+    await other.engine.created(`${ROOT}/Box/New.md`, false, 'new')
     await other.engine.pass(SPACE)
     browser.unanswered.push('pull')
     await browser.engine.pass(SPACE)
@@ -550,6 +555,7 @@ describe('a browser that keeps only the words it uses', () => {
     await browser.engine.pass(SPACE)
     expect(account.tree.entries.get(IDEAS)?.deleted).toBe(true)
     expect(account.tree.entries.get(PLAN)?.deleted).toBe(false)
+    expect([...account.tree.entries.values()].find((one) => one.name === 'New.md')?.deleted).toBe(lazy)
   })
   test('a canvas, a pages file and a folder never fetched move to another space whole (#1187)', async () => {
     const { account, work, browser } = await keptAwayInHome()
