@@ -1,4 +1,4 @@
-use crate::{written, Written};
+use crate::{blank, written, Written};
 use std::borrow::Cow;
 use std::collections::{HashMap, VecDeque};
 use std::ops::Range;
@@ -51,7 +51,7 @@ impl CodeBlocks {
                     }
                 }
                 Container::Item(width) => {
-                    if line.get(at..).is_none_or(|rest| rest.trim().is_empty()) {
+                    if line.get(at..).is_none_or(|rest| rest.trim_matches(blank).is_empty()) {
                         at = line.len();
                     } else if indent >= width {
                         at += width;
@@ -64,7 +64,10 @@ impl CodeBlocks {
         }
         let rest = line.get(at..).unwrap_or_default();
         if matched < self.containers.len() {
-            if self.leaf == Leaf::Paragraph && !rest.trim().is_empty() && !opens_block(rest) {
+            if self.leaf == Leaf::Paragraph
+                && !rest.trim_matches(blank).is_empty()
+                && !opens_block(rest)
+            {
                 return CodeLine::Words;
             }
             self.containers.truncate(matched);
@@ -81,7 +84,7 @@ impl CodeBlocks {
             return CodeLine::Code;
         }
         if self.leaf == Leaf::Indented {
-            if rest.trim().is_empty() || spaces_at(rest, 0) >= 4 {
+            if rest.trim_matches(blank).is_empty() || spaces_at(rest, 0) >= 4 {
                 return CodeLine::Code;
             }
             self.leaf = Leaf::Nothing;
@@ -112,7 +115,7 @@ impl CodeBlocks {
             self.leaf = Leaf::Nothing;
             rest = text.get(width..).unwrap_or("");
         }
-        if rest.trim().is_empty() {
+        if rest.trim_matches(blank).is_empty() {
             self.leaf = Leaf::Nothing;
             return CodeLine::Words;
         }

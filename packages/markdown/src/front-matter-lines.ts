@@ -82,7 +82,7 @@ function staysOpen(line: string, open: Open): boolean {
   }
   return true
 }
-const BLOCK_SCALAR = /^[|>][-+0-9]*[ \t]*(?:#.*)?$/
+const BLOCK_SCALAR = /^[|>][-+0-9]*[ \t]*(?:#[^\n]*)?$/
 const PROPERTIES = /^(?:[&!][^ \t]*(?:[ \t]+|$))+/
 export function valueEnd(source: string, from: number, limit: number): number {
   const lineEnd = (at: number) => {

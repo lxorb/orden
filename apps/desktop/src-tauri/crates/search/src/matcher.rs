@@ -13,7 +13,7 @@ use crate::query::{Compare, Query, Unit};
 use crate::tags::tags_in;
 use crate::tasks::task_at;
 use crate::turn::{Budget, Turn};
-use crate::{written, Written};
+use crate::{blank, written, Written};
 
 const LINE: usize = 200;
 #[derive(Clone, Copy)]
@@ -272,7 +272,7 @@ fn units_in(body: &str, starts: &[usize], unit: Unit) -> Vec<Region> {
         let breaks = if sectioned {
             code.line(text) == CodeLine::Words && heading(text)
         } else {
-            text.trim().is_empty()
+            text.trim_matches(blank).is_empty()
         };
         if breaks {
             if let Some(from) = open.take() {
@@ -321,9 +321,6 @@ fn patterned(pattern: &Pattern, body: &str, region: Region, budget: &Budget) -> 
     let text = body.get(region.from..region.to).unwrap_or_default();
     let found = pattern.spans(text, budget).into_iter().filter(|hit| !hit.is_empty());
     found.map(|hit| Span { from: region.from + hit.start, to: region.from + hit.end }).collect()
-}
-fn is_space(c: char) -> bool {
-    c == '\u{feff}' || (c.is_whitespace() && c != '\u{85}')
 }
 fn clip(one: Region, other: Region) -> Option<Region> {
     let from = one.from.max(other.from);
@@ -379,7 +376,9 @@ impl Matcher {
         if spans.is_empty() {
             let past = past_front_matter(&note.body, facts.starts());
             let line = (past..facts.starts().len())
-                .find(|&index| !line_text(&note.body, facts.starts(), index).trim().is_empty())
+                .find(|&index| {
+                    !line_text(&note.body, facts.starts(), index).trim_matches(blank).is_empty()
+                })
                 .unwrap_or(0);
             return vec![row(note, facts.starts(), line, &[])];
         }
@@ -598,11 +597,11 @@ fn wall_clock(said: &str) -> Option<&str> {
     Some(CLOCK.captures(said)?.iter().flatten().nth(1)?.as_str())
 }
 fn says_null(value: &str) -> bool {
-    matches!(value.trim(), "" | "~" | "null" | "Null" | "NULL")
+    matches!(value.trim_matches(blank), "" | "~" | "null" | "Null" | "NULL")
 }
 fn order(value: &str, asked: &str) -> Ordering {
-    let one = value.trim();
-    let other = asked.trim();
+    let one = value.trim_matches(blank);
+    let other = asked.trim_matches(blank);
     if a_number(one) && a_number(other) {
         let here: f64 = one.parse().unwrap_or(f64::NAN);
         let there: f64 = other.parse().unwrap_or(f64::NAN);
@@ -616,8 +615,8 @@ fn order(value: &str, asked: &str) -> Ordering {
     one.to_lowercase().cmp(&other.to_lowercase())
 }
 fn alike(value: &str, asked: &str) -> bool {
-    let one = value.trim();
-    let other = asked.trim();
+    let one = value.trim_matches(blank);
+    let other = asked.trim_matches(blank);
     let measured = (a_number(one) && a_number(other))
         || (wall_clock(one).is_some() && wall_clock(other).is_some());
     if measured {
@@ -660,8 +659,8 @@ fn line_text<'a>(body: &'a str, starts: &[usize], line: usize) -> &'a str {
 fn row(note: &Note, starts: &[usize], line: usize, spans: &[Span]) -> Hit {
     let from = starts.get(line).copied().unwrap_or_default();
     let raw = line_text(&note.body, starts, line);
-    let lead = raw.len() - raw.trim_start_matches(is_space).len();
-    let trimmed = raw.trim_matches(is_space);
+    let lead = raw.len() - raw.trim_start_matches(blank).len();
+    let trimmed = raw.trim_matches(blank);
     let text: String = trimmed.chars().take(LINE).collect();
     let mut ranges = Vec::new();
     for span in spans {

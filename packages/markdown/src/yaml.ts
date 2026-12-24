@@ -63,7 +63,7 @@ function members(inside: string): string[] {
   if (out.length === 0 || inside.slice(start).trim() !== '') out.push(inside.slice(start))
   return out
 }
-const ITEM = /^[ \t]*-(?=[ \t]|\r?$)[ \t]*(.*?)\r?$/
+const ITEM = /^[ \t]*-(?=[ \t]|\r?$)[ \t]*([^\n]*?)\r?$/
 export function listItem(line: string): string | null {
   const written = writtenListItem(line)
   return written === null ? null : unquoted(written)

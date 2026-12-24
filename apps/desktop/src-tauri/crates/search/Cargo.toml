@@ -12,7 +12,6 @@ workspace = true
 [dependencies]
 orden-base = { path = "../base" }
 orden-notes = { path = "../notes" }
-orden-web-engine = { path = "../web-engine" }
 tauri.workspace = true
 serde.workspace = true
 serde_json.workspace = true

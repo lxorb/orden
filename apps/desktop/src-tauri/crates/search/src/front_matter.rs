@@ -1,4 +1,4 @@
-use crate::{written, Written};
+use crate::{blank, lines, pieces, written, Written};
 use std::borrow::Cow;
 
 const BLANKS: [char; 2] = [' ', '\t'];
@@ -54,17 +54,17 @@ fn is_key_line(text: &str) -> bool {
     let Some((key, value)) = text.split_at_checked(past) else {
         return false;
     };
-    let key = key.strip_suffix(':').unwrap_or(key).trim_end();
+    let key = key.strip_suffix(':').unwrap_or(key).trim_end_matches(blank);
     if key.contains("://") || key.chars().count() > MOST_KEY_CHARACTERS {
         return false;
     }
-    let words = key.split_whitespace().count();
+    let words = pieces(key).count();
     if words > MOST_KEY_WORDS {
         return false;
     }
-    let value = value.trim();
+    let value = value.trim_matches(blank);
     !(words >= SENTENCE_KEY_WORDS
-        && value.split_whitespace().count() >= SENTENCE_VALUE_WORDS
+        && pieces(value).count() >= SENTENCE_VALUE_WORDS
         && value.ends_with(['.', '!', '?', '…']))
 }
 fn past_quote(line: &[u8], at: usize) -> Option<usize> {
@@ -294,10 +294,11 @@ pub struct KeyLine<'a> {
 impl KeyLine<'_> {
     pub fn items(&self) -> Vec<String> {
         if self.whole.contains('\n') {
-            let joined: Vec<&str> = self.whole.lines().map(|one| uncommented(one.trim())).collect();
+            let joined: Vec<&str> =
+                lines(self.whole).map(|one| uncommented(one.trim_matches(blank))).collect();
             flow_items(&joined.join(" "))
-        } else if uncommented(self.said.trim()).is_empty() {
-            dash_items(self.under.lines())
+        } else if uncommented(self.said.trim_matches(blank)).is_empty() {
+            dash_items(lines(self.under))
         } else {
             flow_items(self.said)
         }
@@ -344,7 +345,7 @@ fn key_of(line: &str) -> Option<(String, &str)> {
             let (quoted, rest) = line.split_at_checked(past_quote(line.as_bytes(), 0)?)?;
             (unquoted(quoted).unwrap_or_default(), rest)
         }
-        first if first.is_whitespace() || first == '#' || first == '-' => return None,
+        first if blank(first) || first == '#' || first == '-' => return None,
         _ => {
             let (name, said) = line
                 .match_indices(':')
@@ -357,7 +358,7 @@ fn key_of(line: &str) -> Option<(String, &str)> {
     said_after(said).then_some((name, said))
 }
 fn said_after(rest: &str) -> bool {
-    rest.chars().next().is_none_or(char::is_whitespace)
+    rest.chars().next().is_none_or(blank)
 }
 fn uncommented(value: &str) -> &str {
     let mut past = 0;
@@ -371,21 +372,21 @@ fn uncommented(value: &str) -> &str {
                 past = past_quote(value.as_bytes(), at).unwrap_or(value.len());
             }
         } else if before.bytes().next_back().is_none_or(|one| one.is_ascii_whitespace()) {
-            return before.trim_end();
+            return before.trim_end_matches(blank);
         }
     }
     value
 }
 fn opens_quote(before: &str) -> bool {
-    let before = before.trim_end();
+    let before = before.trim_end_matches(blank);
     before.is_empty() || before.ends_with('[') || before.ends_with(',')
 }
 fn opens_scalar(before: &str) -> bool {
-    let trimmed = before.trim_end();
+    let trimmed = before.trim_end_matches(blank);
     if trimmed.ends_with([':', '[', ',']) {
         return true;
     }
-    let lead = trimmed.trim_start();
+    let lead = trimmed.trim_start_matches(blank);
     lead.is_empty() || (lead == "-" && trimmed.len() < before.len())
 }
 pub fn read_in_quotes(line: &str) -> String {
@@ -399,7 +400,7 @@ pub fn read_in_quotes(line: &str) -> String {
             continue;
         }
         if one == "#" {
-            if before.chars().next_back().is_none_or(char::is_whitespace) {
+            if before.chars().next_back().is_none_or(blank) {
                 break;
             }
         } else if opens_scalar(before) {
@@ -420,8 +421,13 @@ pub fn read_in_quotes(line: &str) -> String {
 }
 fn flow_items(value: &str) -> Vec<String> {
     let value = uncommented(value);
-    if let Some(list) = value.trim().strip_prefix('[').and_then(|one| one.strip_suffix(']')) {
-        return members(list).into_iter().filter_map(|one| unquoted(one.trim())).collect();
+    if let Some(list) =
+        value.trim_matches(blank).strip_prefix('[').and_then(|one| one.strip_suffix(']'))
+    {
+        return members(list)
+            .into_iter()
+            .filter_map(|one| unquoted(one.trim_matches(blank)))
+            .collect();
     }
     unquoted(value).into_iter().collect()
 }
@@ -436,12 +442,12 @@ fn members(inside: &str) -> Vec<&str> {
         if one == "," {
             out.push(part(start, at));
             start = at + 1;
-        } else if part(start, at).trim().is_empty() {
+        } else if part(start, at).trim_matches(blank).is_empty() {
             done = past_quote(inside.as_bytes(), at).unwrap_or(inside.len());
         }
     }
     let last = part(start, inside.len());
-    if out.is_empty() || !last.trim().is_empty() {
+    if out.is_empty() || !last.trim_matches(blank).is_empty() {
         out.push(last);
     }
     out
@@ -449,7 +455,7 @@ fn members(inside: &str) -> Vec<&str> {
 fn dash_items<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<String> {
     let mut out = Vec::new();
     for line in lines {
-        let line = line.trim();
+        let line = line.trim_matches(blank);
         if line.is_empty() || line.starts_with('#') {
             continue;
         }
@@ -459,14 +465,14 @@ fn dash_items<'a>(lines: impl Iterator<Item = &'a str>) -> Vec<String> {
         if !said_after(item) {
             break;
         }
-        if let Some(said) = unquoted(uncommented(item.trim())) {
+        if let Some(said) = unquoted(uncommented(item.trim_matches(blank))) {
             out.push(said);
         }
     }
     out
 }
 fn unquoted(value: &str) -> Option<String> {
-    let value = value.trim();
+    let value = value.trim_matches(blank);
     let bare = if let Some(inside) = within(value, '\'') {
         inside.replace("''", "'")
     } else if let Some(inside) = within(value, '"') {

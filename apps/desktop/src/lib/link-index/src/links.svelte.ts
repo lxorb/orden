@@ -186,9 +186,20 @@ const sameNote = (held: ScannedNote | undefined, read: ScannedNote): boolean =>
   !!held &&
   ((!!read.stamp && unchanged(held.stamp, read.stamp)) ||
     ((!read.stamp || canonical(held.stamp) === canonical(read.stamp)) && wordsOfNote(held) === wordsOfNote(read)))
+const webRead = ({ path, words, stamp }: NonNullable<SpaceLinks['webs']>[number]): ScannedNote => ({
+  ...scanShortcut(path, words),
+  stamp,
+})
 const scanLinks = (root: string): Promise<SpaceLinks | null> =>
   invoke<SpaceLinks | undefined>('scan_links', { root }).then(
-    (found) => (found ? { ...found, files: found.files.filter((one) => !isChatTarget(one)) } : null),
+    (found) =>
+      found
+        ? {
+            ...found,
+            notes: [...found.notes, ...(found.webs ?? []).map(webRead)],
+            files: found.files.filter((one) => !isChatTarget(one)),
+          }
+        : null,
     () => null,
   )
 export const BREATHE_EVERY = 500

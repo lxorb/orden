@@ -5,15 +5,13 @@ use regex_syntax::hir::{Class, HirKind};
 
 use crate::steps::Letters;
 pub(crate) use crate::steps::Pattern;
+use crate::{SPACE, WORD};
 
 const LEAST_BUDGET: usize = 250_000;
 const STEPS_PER_BYTE: usize = 200;
 const MOST_BUDGET: usize = 100_000_000;
 const LONGEST_SOURCE: usize = 4096;
 const DEEPEST: usize = 64;
-const WORD: &str = "0-9A-Za-z_";
-const SPACE: &str =
-    "\t-\r \u{a0}\u{1680}\u{2000}-\u{200a}\u{2028}\u{2029}\u{202f}\u{205f}\u{3000}\u{feff}";
 const WITHIN_A_LINE: &str = "[^\n\r\u{2028}\u{2029}]";
 const LOOKS: [(&str, bool, bool); 4] =
     [("?=", false, false), ("?!", false, true), ("?<=", true, false), ("?<!", true, true)];

@@ -18,7 +18,7 @@ export interface KeyLine {
   ends: number
   value: { from: number; to: number }
 }
-const KEY = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s#-].*?)[ \t]*:(?=\s|$)/
+const KEY = /^("(?:[^"\\]|\\.)*"|'(?:[^']|'')*'|[^\s#-][^\n]*?)[ \t]*:(?=\s|$)/
 const NAME = /^(?![\s#\-?:,[\]{}&*!|>'"%@`])(?!.*:(?:\s|$))(?!.*\s#)[^\p{Cc}\p{Zl}\p{Zp}]+(?<!\s)$/u
 const depthOf = (line: string): number => line.length - line.replace(/^[ \t]+/, '').length
 export const isPropertyName = (name: string): boolean => NAME.test(name) && isKeyLine(`${name}: x`)
