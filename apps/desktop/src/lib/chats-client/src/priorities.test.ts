@@ -50,6 +50,11 @@ describe('chat priorities', () => {
     await priorities.heard('d', 'Other', [said('hi', 9)])
     expect(last).toContain('"Server down" from Ops: "prod is down" -> urgent')
     expect(new Priorities().lessons).toHaveLength(1)
+    priorities.useAsker(() => () => {
+      priorities.reassign('d', 'important', { title: 'Other', from: '', words: '' })
+      return Promise.resolve('unimportant')
+    })
+    expect(await priorities.heard('d', 'Other', [said('hi again', 10)])).toBe('important')
   })
   test("an Orden chat's level kept before is read back under the chat, and other services' go", () => {
     localStorage.setItem(
