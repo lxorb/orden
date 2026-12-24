@@ -8,6 +8,7 @@ const disk = vi.hoisted(() => ({
   files: new Map<string, { modified: number; pages: string[][] | null }>(),
   opened: [] as string[],
   walks: 0,
+  away: '',
 }))
 const entry = (path: string, modified: number, children?: Entry[]): Entry => ({
   name: path.split('/').pop() ?? '',
@@ -40,7 +41,8 @@ vi.mock('./document', () => ({
   openDocument: (path: string) => {
     disk.opened.push(path)
     const pages = disk.files.get(path)?.pages
-    if (!pages) return Promise.reject(new Error('locked'))
+    if (path === disk.away) return Promise.reject(new Error('the drive did not answer'))
+    if (!pages) return Promise.reject(Object.assign(new Error('locked'), { name: 'PasswordException' }))
     return Promise.resolve({
       hash: 'h',
       close: () => Promise.resolve(),
@@ -94,4 +96,13 @@ test('a list with no change to its PDFs reads nothing', async () => {
   const { walks } = disk
   await extract.readPapers('/space', [...files(), entry('/space/Notes/Plan.md', 9)])
   expect(disk.walks).toBe(walks)
+}, 10_000)
+test('a PDF that could not be reached is read when the space is listed again', async () => {
+  disk.files.set(INK, { modified: 1, pages: [['ink']] })
+  disk.away = INK
+  await extract.readPapers('/space', files())
+  expect(hits('ink')).toEqual([])
+  disk.away = ''
+  await extract.readPapers('/space', files())
+  expect(hits('ink')).toEqual([INK])
 }, 10_000)

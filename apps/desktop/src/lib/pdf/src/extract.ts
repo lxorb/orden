@@ -1,8 +1,8 @@
 import { isPdfTarget } from '@orden/markdown/links'
-import { forReader, invoke, breathe, mark, oneAtATime, waited } from '../../platform/src/api'
+import { forReader, invoke, breathe, mark, oneAtATime, waited, quietly } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import type { Entry } from '@orden/contracts'
-import { openDocument } from './document'
+import { openDocument, unreadable } from './document'
 import { textOnPaper } from './find'
 import { type Paper, paperFromStore, paperRead, papersFor, papersListed, papersUnread } from './papers'
 import type { PaperText } from './text-cache'
@@ -25,12 +25,16 @@ export async function papersChanged(): Promise<void> {
 const pass = oneAtATime(async () => {
   await startup.turn('search')
   if (!asked) return
-  const { root, seen } = asked
+  const now = asked
+  const { root, seen } = now
   const here = () => asked?.root === root
-  const tree = seen ? await invoke('read_tree', { root, options: { papers: true } }).catch(() => null) : NOTHING
+  const again = () => {
+    if (asked === now) asked = null
+  }
+  const tree = seen ? await invoke('read_tree', { root, options: { papers: true } }).catch(quietly) : NOTHING
   if (!here()) return
   if (!tree) {
-    asked = null
+    again()
     return
   }
   const listed = new Map(pdfsIn(tree))
@@ -38,13 +42,20 @@ const pass = oneAtATime(async () => {
   await papersListed(root, listed)
   await papersFor(root)
   const sparing = (navigator as { connection?: { saveData?: boolean } }).connection?.saveData === true
+  let missed = false
   for (const paper of papersUnread(root)) {
     if (!here()) return
     await paperFromStore(paper.path)
     if (paper.read || sparing) continue
-    await paperRead(paper, await wordsOf(paper))
+    try {
+      await paperRead(paper, await wordsOf(paper))
+    } catch (error: unknown) {
+      quietly(error)
+      missed = true
+    }
     await breathe()
   }
+  if (missed) again()
   mark('papers read')
   await waited(SETTLE)
 })
@@ -54,7 +65,10 @@ const pdfsIn = ({ children }: Pick<Entry, 'children'>): [string, number][] =>
     one.is_dir ? pdfsIn(one) : isPdfTarget(one.name) ? [[one.path, one.modified] as const] : [],
   )
 async function wordsOf({ path, modified }: Paper): Promise<PaperText | null> {
-  const held = await openDocument(forReader(path)).catch(() => null)
+  const held = await openDocument(forReader(path)).catch((error: unknown) => {
+    if (!unreadable(error)) throw error
+    quietly(error)
+  })
   if (!held) return null
   const words: PaperText = { path, hash: held.hash, modified, pages: [], characters: 0 }
   try {
@@ -68,9 +82,8 @@ async function wordsOf({ path, modified }: Paper): Promise<PaperText | null> {
       words.characters += text.length
       await breathe()
     }
-  } catch {
-    // A paper that falls apart half way through has the pages it gave up until
-    // then, which is more than it had before.
+  } catch (error: unknown) {
+    quietly(error)
   } finally {
     await held.close()
   }
