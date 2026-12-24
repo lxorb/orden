@@ -3,7 +3,7 @@ import { invoke } from '../../platform/src/api'
 import { SCHEME_CHOICES, SCHEME_NAMES, WALLPAPER_THEME, wallpaper } from '../../theme-looks/src/api'
 import {
   appSettings,
-  builtIns,
+  BUILT_INS,
   type Scheme,
   type SchemeChoice,
   theme,
@@ -122,7 +122,7 @@ function themeField(setting: ThemeSetting, owner = theme.id): Field {
 }
 export async function themeDeclarations(): Promise<Field[]> {
   const fields = appSettings().map((one) => themeField(one, SHARED))
-  for (const one of builtIns()) {
+  for (const one of BUILT_INS) {
     if (!one.own) continue
     const list = await one.own()
     fields.push(...list().map((setting) => themeField(setting, one.id)))
