@@ -4,6 +4,7 @@ import { settingRows } from './palette-rows'
 
 let size = 16
 let numbers = false
+let locked = false
 let mode = 'dark'
 const PANES: Pane[] = [
   {
@@ -29,6 +30,7 @@ const PANES: Pane[] = [
             kind: 'switch',
             hint: '',
             label: 'Number headings',
+            locked: () => locked,
             get: () => numbers,
             set: (to) => (numbers = to),
           },
@@ -59,17 +61,20 @@ const PANES: Pane[] = [
     ],
   },
 ]
-const rows = settingRows(
-  [
-    { id: 'editor', label: 'Editor' },
-    { id: 'appearance', label: 'Appearance' },
-    { id: 'account', label: 'Account' },
-  ],
-  PANES,
-  [{ section: 'account', label: 'Display name', text: [] }],
-  'Settings',
-)
+const rowsNow = () =>
+  settingRows(
+    [
+      { id: 'editor', label: 'Editor' },
+      { id: 'appearance', label: 'Appearance' },
+      { id: 'account', label: 'Account' },
+    ],
+    PANES,
+    [{ section: 'account', label: 'Display name', text: [] }],
+    'Settings',
+  )
+const rows = rowsNow()
 beforeEach(() => {
+  locked = false
   size = 16
   numbers = false
   mode = 'dark'
@@ -112,5 +117,9 @@ describe('what a setting says it is set to', () => {
     row('Number headings')?.press?.()
     expect(numbers).toBe(true)
     expect(row('Text size')?.press).toBeNull()
+  })
+  test('cannot be flipped while its switch is locked', () => {
+    locked = true
+    expect(rowsNow().find((one) => one.label === 'Number headings')?.press).toBeNull()
   })
 })

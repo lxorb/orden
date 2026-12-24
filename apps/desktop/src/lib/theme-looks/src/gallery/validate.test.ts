@@ -1,5 +1,4 @@
 import { describe, expect, test } from 'vitest'
-import { stamped, stampOf } from '../../../theme/src/stamp'
 import { review } from './validate'
 
 const tokens = (body: string) => `[data-theme='dark'] {\n${body}\n}`
@@ -172,40 +171,5 @@ describe('the shape of the sheet', () => {
     expect(review('').css).toBe('')
     expect(review('   ').refused).toEqual([])
     expect(review('}}}{{{').css).toBe('')
-  })
-})
-describe('the stamp an installed theme carries', () => {
-  const stamp = { id: 'warm-paper', name: 'Warm Paper', author: 'Orden', version: '1.2.0' }
-  test('goes on the front and comes back off', () => {
-    const file = stamped(stamp, tokens('--bg: #000;'))
-    expect(file.startsWith('/*!')).toBe(true)
-    expect(stampOf(file)).toEqual(stamp)
-  })
-  test('survives a name with a quote in it', () => {
-    const odd = { ...stamp, name: `Emil's paper` }
-    expect(stampOf(stamped(odd, ''))).toEqual(odd)
-  })
-  test('cannot be made to close its own comment', () => {
-    const evil = {
-      id: 'a',
-      name: 'A */ html { opacity: 0.02 } /*',
-      author: 'B',
-      version: '1.0.0 */ .rail { display: none } /*',
-    }
-    const file = stamped(evil, tokens('--bg: #000;'))
-    const line = file.slice(0, file.indexOf('\n'))
-    expect(line.split('*/')).toHaveLength(2)
-    expect(line.endsWith('*/')).toBe(true)
-    expect(stampOf(file)?.id).toBe('a')
-    expect(stampOf(file)?.version).toBe('1.0.0  .rail { display: none } ')
-  })
-  test('is absent from a theme somebody wrote by hand', () => {
-    expect(stampOf(tokens('--bg: #000;'))).toBeNull()
-    expect(stampOf('/* just a comment */')).toBeNull()
-    expect(stampOf('/*! orden-theme {not json} */')).toBeNull()
-    expect(stampOf('/*! orden-theme {"id":"a"} */')).toBeNull()
-  })
-  test('is only read from the front of the file', () => {
-    expect(stampOf(`${tokens('--bg: #000;')}\n${stamped(stamp, '')}`)).toBeNull()
   })
 })

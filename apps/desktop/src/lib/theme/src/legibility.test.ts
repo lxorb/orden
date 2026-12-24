@@ -10,6 +10,7 @@ describe('reading a colour', () => {
     expect(rgbOf('rgb(1, 2, 3)')).toEqual([1, 2, 3])
     expect(rgbOf('rgba(1, 2, 3, 0.5)')).toEqual([1, 2, 3])
     expect(rgbOf('rgb(255 255 255 / 0.04)')).toEqual([255, 255, 255])
+    expect(rgbOf('rgba(300 -5 7 / 0.5)')).toEqual([255, 0, 7])
   })
   test('and nothing else', () => {
     for (const said of ['', 'red', '#ff', 'rgb(1, 2)', 'color(srgb 1 1 1)', 'rgb(a, b, c)']) {
