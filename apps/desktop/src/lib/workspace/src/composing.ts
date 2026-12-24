@@ -47,19 +47,14 @@ export async function mergeInto(ws: Composes, from: string, into: string): Promi
   const [fromContent, intoContent] = await Promise.all([words(from), words(into)])
   if (fromContent === null || intoContent === null) return
   const coming = (await links.rebased(fromContent, from, into)) ?? fromContent
-  const { merged } = await carving()
+  const [{ merged }, { putWordsBack, undoOf }] = await Promise.all([carving(), import('./undoing')])
   const wrote = await changeText(ws, into, (now) => merged(now, coming), { keep: true }).catch(unwritten)
   const relinks: Rewrote[] = []
   const stop = async (why: string) => {
-    const { putWordsBack, undoOf } = await import('./undoing')
-    const step = undoOf([{ path: into, ...wrote }, ...relinks])
-    const kept = await putWordsBack(ws, step).then(
-      () => null,
-      (error: unknown) => String(error),
-    )
-    if (kept === null) throw new Error(`${from} is not merged: ${why}`)
-    ws.undone.record(step)
-    throw new Error(`${from} is half merged into ${into}: undo puts it back (${kept})`)
+    const left = await putWordsBack(ws, undoOf([{ path: into, ...wrote }, ...relinks]))
+    if (!left) throw new Error(`${from} is not merged: ${why}`)
+    ws.undone.record(left)
+    throw new Error(`${from} is half merged into ${into}: undo puts it back`)
   }
   if (wrote.kind !== 'written') await stop(`${into} was not written (${wrote.kind}) ${wrote.why}`)
   keptLike(ws, from, into)

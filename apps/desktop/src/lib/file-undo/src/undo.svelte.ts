@@ -56,7 +56,7 @@ export type FileStep =
     }
   | {
       kind: 'replace'
-      notes: { path: string; content: string; after: string; edits: Edit[]; taken?: string; down?: boolean }[]
+      notes: { path: string; content: string; after: string; edits: Edit[]; taken?: string }[]
     }
   | { kind: 'import'; paths: string[]; wrote: Record<string, string[]> }
   | ({ kind: 'copy' } & Copied)
