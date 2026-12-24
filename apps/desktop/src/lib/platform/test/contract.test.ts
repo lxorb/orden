@@ -478,9 +478,10 @@ describe('a write into a space asks the one gate first', () => {
       'g',
     ])
   })
-  test('every command of the app and of the browser is named once: a write and how its paths are found, or one that writes into no space', () => {
+  test('every command of the app and of the browser is named once: a write and how its paths are found, or what else it can end', () => {
     const named = new Map<string, number>()
-    for (const one of [...Object.keys(WRITES), ...ELSEWHERE]) named.set(one, (named.get(one) ?? 0) + 1)
+    for (const one of [...Object.keys(WRITES), ...Object.values(ELSEWHERE).flat()])
+      named.set(one, (named.get(one) ?? 0) + 1)
     const commands = [...new Set([...commandsOfTheApp(), ...commandsOfTheBrowser()])]
     expect(commands.length).toBeGreaterThan(300)
     expect(commands.filter((one) => !named.has(one))).toEqual([])
