@@ -204,6 +204,7 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
     const ready = new Map<string, Ready | null>()
     for (const op of refusedGone) if (makesAnew(op)) ready.set(op.op, await readiedAnew(core, space, op))
     const unread: { one: Outboxed; op: Op & { t: 'delete' } }[] = []
+    const restored = new Set<Outboxed>()
     let byOp = opsOf(space)
     const apart = new Set<string | null>()
     const last = lastPlaced(sent)
@@ -229,6 +230,11 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
       }
       if ('refused' in result && result.refused === 'edited' && op.t === 'delete' && op.seen < one.row.seen) {
         unread.push({ one, op })
+        continue
+      }
+      if (unread.length && op.t === 'restore' && 'ok' in result) {
+        space.answered(op, result)
+        restored.add(one)
         continue
       }
       const within = 'parent' in op && apart.has(op.parent)
@@ -273,6 +279,10 @@ async function sendOps(core: Core, space: SpaceState, alive: () => boolean, room
     await core.commit()
     if (!alive()) return false
     for (const { one, op } of unread) if (!(await deletedAsRead(core, space, one, op, alive))) return false
+    if (!restored.size) continue
+    space.outbox = space.outbox.filter((other) => !restored.has(other))
+    space.changed()
+    await core.commit()
   }
   return true
 }
@@ -297,7 +307,9 @@ async function deletedAsRead(
   const went = new Set([...space.gone.values()].flatMap((one) => [...one.paths.keys()]))
   const had = (one: EntryRow) => !!one.written_hash && (words.get(one.id) ?? one.file_key) === one.written_hash
   const hers = (one: EntryRow): boolean =>
-    !one.local_path && (one.kind === 'folder' ? went.has(one.id) && inside(one.id).every(hers) : had(one))
+    !one.local_path &&
+    !space.isLive(one.id) &&
+    (one.kind === 'folder' ? went.has(one.id) && inside(one.id).every(hers) : had(one))
   const parts = (one: EntryRow): string[] => (hers(one) ? [one.id] : inside(one.id).flatMap(parts))
   const goes = top().flatMap(parts)
   if (goes.includes(op.id)) {
