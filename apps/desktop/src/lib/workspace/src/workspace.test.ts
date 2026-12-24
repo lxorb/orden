@@ -1010,6 +1010,7 @@ describe('where a note was last looked at', () => {
     const tab = workspace.tabs.find((one) => one.path === '/space/a.md')!
     workspace.noteView(tab.id, 1, 77)
     workspace.close(tab.id)
+    workspace.persist()
     const saved = JSON.parse(localStorage.getItem('orden:workspace') ?? '{}') as {
       positions?: Record<string, { cursor: number; scroll: number }>
     }
@@ -1043,6 +1044,7 @@ describe('where a note was last looked at', () => {
       workspace.noteView(tab.id, index, index)
     }
     workspace.activate(last)
+    workspace.persist()
     now.mockRestore()
     const saved = JSON.parse(localStorage.getItem('orden:workspace') ?? '{}') as {
       positions?: Record<string, unknown>
@@ -1380,18 +1382,15 @@ describe('closing what is in a pane', () => {
     expect(workspace.panes.count).toBe(1)
     expect(workspace.tabs.map((tab) => tab.path)).toEqual(['/space/a.md'])
   })
-  test('a closed pane comes back whole with one reopen, and is written once', async () => {
+  test('a closed pane comes back whole with one reopen', async () => {
     await workspace.open('/space/a.md')
     await beside('/space/b.md')
     await workspace.open('/space/c.md')
     const paneId = workspace.panes.focusedId
     expect(workspace.tabsIn(paneId).map((tab) => tab.path)).toEqual(['/space/b.md', '/space/c.md'])
-    const writes = vi.spyOn(workspace, 'persist')
     await workspace.closePane(paneId)
-    expect(writes).toHaveBeenCalledTimes(1)
     await workspace.reopenClosed()
     expect(workspace.tabs.map((tab) => tab.path).sort()).toEqual(['/space/a.md', '/space/b.md', '/space/c.md'])
-    writes.mockRestore()
   })
   test("a closed pane's tabs come back after the tabs of the pane they reopen into", async () => {
     await workspace.open('/space/a.md')
@@ -2648,6 +2647,7 @@ describe('a canvas that comes back after a restart', () => {
   })
   test('and the session keeps no second copy of a plane that is on disk', async () => {
     await workspace.openCanvas('/space/plan.canvas')
+    workspace.persist()
     const written = JSON.parse(localStorage.getItem('orden:workspace') ?? '{}') as {
       layout?: { frame: { pane?: { tabs?: { path: string | null; doc: string }[] } } }
     }

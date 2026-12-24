@@ -24,7 +24,6 @@ export interface HoldsSpaces {
   formerId(root: string): string | null
   clearSelection(): void
   loadTree(): Promise<void>
-  persist(): void
 }
 async function withKept(ahead: { name: string; path: string }[]): Promise<{ name: string; path: string }[] | null> {
   if (!isDesktop) return ahead
@@ -112,9 +111,7 @@ export function moveSpace(ws: HoldsSpaces, id: string, beforeId: string | null):
 function reorder(ws: HoldsSpaces, make: (all: Space[]) => Space[]): boolean {
   const before = ws.spaces
   ws.changeSpaces(make)
-  const moved = ws.spaces.some((space, index) => space.id !== before[index]?.id)
-  if (moved) ws.persist()
-  return moved
+  return ws.spaces.some((space, index) => space.id !== before[index]?.id)
 }
 export function applySpaceOrder(ws: HoldsSpaces, roots: string[]): boolean {
   const at = (root: string) => {
@@ -133,5 +130,4 @@ export async function selectSpace(ws: HoldsSpaces, id: string) {
   ws.activeSpaceId = id
   ws.clearSelection()
   await ws.loadTree()
-  ws.persist()
 }

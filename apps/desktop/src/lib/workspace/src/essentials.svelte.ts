@@ -214,7 +214,7 @@ async function showEssential(path: string) {
   const open = ws.opened.at(path)
   const web = open?.kind === 'web' ? ws.tabHere((one) => one.note === open) : null
   if (web) {
-    web.essential = path
+    ws.stand(web, path)
     ws.activate(web.id)
     return
   }
@@ -238,7 +238,7 @@ export async function keepAsTab(path: string): Promise<string | null> {
     await openInStrip(path, {})
     return ws.activeTabId
   }
-  held.essential = null
+  ws.stand(held, null)
   ws.activate(held.id)
   return held.id
 }
@@ -254,5 +254,5 @@ export function kept() {
   if (root === undefined) return
   const files = workspace.essentialsOf(root)
   const shown = workspace.tabs.filter((one) => workspace.panes.at(one.paneId) !== null)
-  for (const one of released(shown, files)) one.essential = null
+  for (const one of released(shown, files)) workspace.stand(one, null)
 }

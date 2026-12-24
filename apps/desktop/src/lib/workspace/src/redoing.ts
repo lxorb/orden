@@ -14,7 +14,6 @@ export interface DoesAgain extends Copies {
   fileCame: PutsBack['fileCame']
   readonly bookmarks: { turn(root: string, from: Bookmark[], to: Bookmark[]): void }
   loadTree(): Promise<void>
-  persist(): void
   takesWritesAt(...paths: string[]): Promise<boolean>
 }
 export async function redoLastFileAction(ws: DoesAgain, only?: FileAction): Promise<void> {
@@ -29,7 +28,6 @@ export async function redoLastFileAction(ws: DoesAgain, only?: FileAction): Prom
   if (left.length) await stayed(ws.undone, 'next', (step) => ws.redoFileAction(step))
   else ws.undone.giveUp(action)
   await ws.loadTree()
-  ws.persist()
 }
 const notAgain = (step: Inside) => (error: unknown) => {
   log('warn', `redo: ${step.kind} not done again - ${String(error)}`)

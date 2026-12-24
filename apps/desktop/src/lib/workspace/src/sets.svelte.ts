@@ -63,7 +63,6 @@ class Sets {
     if (this.on !== GLOBAL && this.aside[GLOBAL]) {
       this.carry(this.tabsOf(GLOBAL), workspace.panes.focusedId)
       this.aside = without(this.aside, GLOBAL)
-      workspace.persist()
     }
   }
   async toSpace(id: string): Promise<void> {
@@ -72,7 +71,6 @@ class Sets {
     await this.going
     ws.clearSelection()
     await ws.loadTree()
-    ws.persist()
   }
   private async swap(id: string): Promise<void> {
     const ws = workspace
@@ -227,7 +225,6 @@ class Sets {
       if (one === this.on) this.retidyOn()
       else if (one !== null) this.retidy(one)
     }
-    ws.persist()
     if (!isDesktop || !shown.length) return
     const hidden = await hiddenTabs()
     await hidden.left(shown.filter((tab) => !ws.panes.at(tab.paneId)))
@@ -303,6 +300,7 @@ class Sets {
   })
   async gone(space: string, ended?: () => void): Promise<void> {
     this.drafted = without(this.drafted, space)
+    workspace.scheduleSession()
     await this.building.get(space)?.catch(() => undefined)
     if (space === this.on) this.on = GLOBAL
     else {

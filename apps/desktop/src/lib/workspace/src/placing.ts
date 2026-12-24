@@ -12,6 +12,7 @@ import {
 } from '../../platform/src/api'
 import { sameSite, settleShortcuts } from '@orden/scan/settle'
 import { readWebFile, writeShortcut } from '@orden/scan/shortcut'
+import { canWriteAt } from '../../sharing/src/api'
 import type { Space } from './workspace.svelte'
 import type { ClosedTabs } from '../../session/src/api'
 import { type NoteDoc, type Tab, UNTITLED, draftFile } from '../../documents/src/api'
@@ -28,49 +29,62 @@ export interface Places extends HoldsOpen {
   freshEntry(path: string, isFolder: boolean): Entry
   loadTree(): Promise<void>
   remember(path: string): void
-  persist(): void
+  scheduleSession(): void
   spaceOf(note: NoteDoc): string | null
   isOpen(path: string): boolean
 }
 type Claim = (path: string, run: () => Promise<NoteDoc | null>) => Promise<NoteDoc | null>
-export async function keepWeb(ws: Places, claim: Claim, tab: Tab, dir: string, file?: string): Promise<string | null> {
-  const { canWriteAt } = await import('../../sharing/src/api')
+interface Landing {
+  readonly dir: string
+  readonly named: string
+  readonly over?: boolean
+}
+async function landsOn(
+  ws: Places,
+  claim: Claim,
+  { note }: Tab,
+  { dir, named, over = false }: Landing,
+  write: (target: string) => Promise<string | null>,
+): Promise<string | null> {
   if (!canWriteAt(dir)) return null
-  const pages = webPages()
-  const title = file ? shownName(file) : (pages.of(tab.id).title || tab.name || UNTITLED).trim()
-  const named = file ?? `${nameFromTitle(title) ?? UNTITLED}.url`
-  const page = pages.of(tab.id)
-  const url = page.url ?? tab.address ?? ''
-  const over = await sameNoteAt(ws, joinPath(dir, named), url)
-  let target = over?.path
-  while (target === undefined) {
-    const name = await ws.freeNameOnDisk(dir, named)
-    if (ws.freeName(dir, name) === name) target = joinPath(dir, name)
+  let name = named
+  while (!over) {
+    name = await ws.freeNameOnDisk(dir, named)
+    if (ws.freeName(dir, name) === name) break
   }
+  const target = joinPath(dir, name)
   const kept = await claim(target, async () => {
-    const fresh = (own: string | null) => writeShortcut(url, title, new Date(), undefined, page.kept ?? undefined, own)
-    let text: string
-    let landed = target
+    const at = await write(target)
+    if (at === null) return null
+    note.path = at
+    note.name = nameOf(at)
+    ws.remember(at)
+    if (!over) ws.showEntry(ws.freshEntry(at, false))
+    await ws.loadTree()
+    return note
+  })
+  return kept === note ? note.path : null
+}
+export async function keepWeb(ws: Places, claim: Claim, tab: Tab, dir: string, file?: string): Promise<string | null> {
+  const page = webPages().of(tab.id)
+  const title = file ? shownName(file) : (page.title || tab.name || UNTITLED).trim()
+  const named = file ?? `${nameFromTitle(title) ?? UNTITLED}.url`
+  const url = page.url ?? tab.address ?? ''
+  const over = await holdsSite(ws, joinPath(dir, named), url)
+  const words = (own: string | null) => writeShortcut(url, title, new Date(), undefined, page.kept ?? undefined, own)
+  return landsOn(ws, claim, tab, { dir, named, over }, async (target) => {
     if (over) {
-      const settled = (now: string) => settleShortcuts(target, now, fresh(readWebFile(target, now)?.own ?? null), true)
+      const settled = (now: string) => settleShortcuts(target, now, words(readWebFile(target, now)?.own ?? null), true)
       const wrote = await asked(() => changeText(ws, target, settled))
       if (!wrote || wrote.kind === 'left') return null
-      text = wrote.after
-    } else {
-      text = fresh(await ownFor(tab, url))
-      const made = await asked(() => writeNewNote(target, text))
-      if (made === null) return null
-      landed = made
+      tab.note.replace(wrote.after, false)
+      return target
     }
-    tab.note.path = landed
-    tab.note.name = nameOf(landed)
-    tab.note.replace(text, false)
-    ws.remember(landed)
-    if (!over) ws.showEntry(ws.freshEntry(landed, false))
-    await ws.loadTree()
-    return tab.note
+    const text = words(await ownFor(tab, url))
+    const at = await asked(() => writeNewNote(target, text))
+    if (at !== null) tab.note.replace(text, false)
+    return at
   })
-  return kept === tab.note ? tab.note.path : null
 }
 export async function keepTerm(
   ws: Places & { fileCame(path: string, kind: 'file', back: null): Promise<void> },
@@ -79,31 +93,16 @@ export async function keepTerm(
   dir: string,
   file?: string,
 ): Promise<string | null> {
-  const { canWriteAt } = await import('../../sharing/src/api')
-  if (!canWriteAt(dir)) return null
   const name =
     shownName(file ?? tab.name)
       .replace(/[\\/]/g, ' ')
       .trim() || UNTITLED
-  let target: string | undefined
-  while (target === undefined) {
-    const free = await ws.freeNameOnDisk(dir, `${name}.term`)
-    if (ws.freeName(dir, free) === free) target = joinPath(dir, free)
-  }
-  const at = target
   const words = tab.doc
-  const kept = await claim(at, async () => {
-    const made = await asked(() => writeNewNote(at, words))
-    if (made === null) return null
-    tab.note.path = made
-    tab.note.name = nameOf(made)
-    ws.remember(made)
-    ws.showEntry(ws.freshEntry(made, false))
-    await ws.fileCame(made, 'file', null)
-    await ws.loadTree()
-    return tab.note
+  return landsOn(ws, claim, tab, { dir, named: `${name}.term` }, async (target) => {
+    const at = await asked(() => writeNewNote(target, words))
+    if (at !== null) await ws.fileCame(at, 'file', null)
+    return at
   })
-  return kept === tab.note ? tab.note.path : null
 }
 async function ownFor(tab: Tab, url: string): Promise<string | null> {
   if (!tab.apart) return null
@@ -132,17 +131,15 @@ function originOf(url: string): string | null {
     return null
   }
 }
-async function sameNoteAt(ws: Places, path: string, url: string): Promise<{ path: string; text: string } | null> {
-  if (ws.isOpen(path)) return null
+async function holdsSite(ws: Places, path: string, url: string): Promise<boolean> {
+  if (ws.isOpen(path)) return false
   const text = await readText(path)
   const said = text === null ? null : readWebFile(path, text)
-  if (text === null || !said || !sameSite(said.home ?? said.url, url)) return null
-  return { path, text }
+  return said !== null && sameSite(said.home ?? said.url, url)
 }
 export async function trashWords(ws: Places, note: NoteDoc): Promise<void> {
   const own = ws.spaces.find((one) => one.id === note.home) ?? ws.activeSpace
   if (!own) return
-  const { canWriteAt } = await import('../../sharing/src/api')
   const file = draftFile(note)
   const roots = [own, ws.activeSpace, ...ws.spaces].flatMap((one) => (one ? [one.root] : []))
   const root = roots.find((one) => canWriteAt(joinPath(one, file))) ?? own.root
@@ -151,7 +148,7 @@ export async function trashWords(ws: Places, note: NoteDoc): Promise<void> {
   ws.closed.stack = ws.closed.stack.map((one) =>
     one.draft.share === note.key && one.trashed === undefined ? { ...one, trashed: entry.id } : one,
   )
-  ws.persist()
+  ws.scheduleSession()
 }
 export async function untrash(id: string): Promise<boolean> {
   const held = await readDisk('list_trash')
