@@ -663,7 +663,7 @@ describe('what is done before the first pass of a space, in a window with no eng
     expect([...here.disk.files.keys()]).toEqual([`${renamed}/Ideas.md`])
   })
 })
-test.each(['no engine here', 'the first pass under way', 'the first pass over'])(
+test.each(['no engine here, nor a list of the folder', 'the first pass under way', 'the first pass over'])(
   'what a person does to files is done while the account never answers: %s (lxorb/orden-issues#2558)',
   async (when) => {
     const reference = new ReferenceAccount(new Clock(), SEEDED)
@@ -680,8 +680,10 @@ test.each(['no engine here', 'the first pass under way', 'the first pass over'])
     worlds.made = () => here.world
     await pairedWithSim(root, async () => {
       workspace.changeSpaces(() => [{ id: 'local', name: 'here', root }])
-      if (when === 'no engine here') await following('u1', {})
-      else {
+      if (when.startsWith('no engine here')) {
+        await following('u1', {})
+        Object.assign(here.world, { list: () => Promise.reject(new Error('not listed')) })
+      } else {
         await leading('u1', here.store, here.world)
         const passed = runner.passNow()
         if (silent) await vi.waitFor(() => expect(waiting).not.toHaveLength(0))
