@@ -16,7 +16,7 @@
   const count = $derived(tabs.length === 1 ? '1 tab' : `${tabs.length} tabs`)
   let held = $state.raw<{ id: string; x: number; dx: number; wide: number } | null>(null)
   let slid = false
-  let flung = 0
+  let flung = $state(0)
   $effect(() => {
     if (workspace.panel) onclose()
   })

@@ -16,7 +16,7 @@
     "test": "vitest run",
     "test:live": "vitest run --config vitest.live.config.ts",
     "sim:long": "vitest run --config vitest.long.config.ts",
-    "check": "svelte-check --tsconfig ./tsconfig.json"
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings"
   },
   "dependencies": {
     "@codemirror/language": "^6.12.4",

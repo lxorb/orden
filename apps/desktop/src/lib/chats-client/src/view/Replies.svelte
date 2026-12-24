@@ -1,6 +1,6 @@
 <script lang="ts">
   import type { Message } from '@orden/chats'
-  import { onMount } from 'svelte'
+  import { onMount, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { dur, fly, localNumber } from '../../../platform/src/api'
   import { BackLayer } from '../../../ui-kit/src/api'
@@ -33,7 +33,7 @@
   let scroller = $state<HTMLElement>()
   let sheet = $state<{ show: (event: MouseEvent, message: Message) => void }>()
   let composer = $state<{ focus: () => void }>()
-  const replies = page.view.replies(parent)
+  const replies = untrack(() => page.view.replies(parent))
   onMount(() => {
     page.repliesAtEnd = true
     if (!pushed || !page.messages.find((one) => one.id === parent)?.replies) composer?.focus()

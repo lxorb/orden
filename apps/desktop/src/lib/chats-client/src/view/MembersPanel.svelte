@@ -146,7 +146,6 @@
   {/if}
   <div
     class="list orden-scrolls"
-    role="list"
     bind:clientHeight={height}
     onscroll={(event) => (top = event.currentTarget.scrollTop)}
   >
@@ -162,7 +161,6 @@
           {:else if line.kind === 'member'}
             <button
               type="button"
-              role="listitem"
               class="member"
               data-who={line.member.who}
               style:top="{top}px"
