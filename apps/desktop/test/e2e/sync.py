@@ -96,7 +96,8 @@ def versions(browser) -> None:
     desk.locator('[data-note-head] button[aria-label="More"]').click()
     desk.get_by_role("menuitem", name="Version history").click()
     desk.locator(".updates button").last.click()
-    desk.locator(".view .page", has_text="the first thought").wait_for()
+    first = desk.locator(".view .page", has_text="the first thought")
+    first.filter(has_not_text="a second thought").wait_for()
     desk.get_by_role("button", name="Restore this version").click()
     gone = "!window.orden.state.doc.toString().includes('a second thought')"
     for page in (desk, laptop):
