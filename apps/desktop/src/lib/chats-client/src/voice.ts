@@ -2,7 +2,7 @@ import { ulid } from '@orden/chats/ids'
 import { portOf } from '@orden/contracts'
 import { owed, oweTogether, type Owing } from '../../held-database/src/api'
 import { holdIfFree, log, oneAtATime } from '../../platform/src/api'
-import { drop, type HeldFile } from './kept-cache'
+import type { HeldFile } from './kept-cache'
 import type { Filed } from './shapes'
 import { hold } from './view/attachments.svelte'
 import { sound } from './view/prepare'
@@ -88,7 +88,6 @@ export async function finishLeft(who: string): Promise<void> {
       .finally(free)
   }
 }
-export const dropLeft = (who: string): Promise<void> => drop(pieces, who, () => true).catch(waits)
 export function wordsInVoice(bytes: ArrayBuffer): Promise<string> {
   const voice = portOf('voice')
   return voice.ok ? voice.value.wordsIn(bytes) : Promise.reject(new Error(voice.error.message))

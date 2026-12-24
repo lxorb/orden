@@ -25,6 +25,28 @@ export async function oweTogether(owing: readonly Owing[]): Promise<void> {
     }
   })
 }
+export async function owers(which: (kind: string) => boolean): Promise<readonly string[]> {
+  return database.within(STORE, 'readonly', function* (rows) {
+    const found = new Set<string>()
+    const keys = rows.index(BY).openKeyCursor()
+    for (let at = yield* asked(keys); at; at = yield* asked(keys)) {
+      const [kind, who] = at.key as [string, string]
+      if (which(kind)) found.add(who)
+      at.continue([kind, who, []])
+    }
+    return [...found]
+  })
+}
+export async function disown(which: (kind: string) => boolean, who: string): Promise<void> {
+  await database.within(STORE, 'readwrite', function* (rows) {
+    const keys = rows.index(BY).openKeyCursor()
+    for (let at = yield* asked(keys); at; at = yield* asked(keys)) {
+      const [kind, by] = at.key as [string, string]
+      if (which(kind) && by === who) rows.delete(at.primaryKey)
+      at.continue()
+    }
+  })
+}
 export function owed<T>(kind: string) {
   const owing = (who: string, key: string, next: (was: T | undefined) => T | undefined): Owing => ({
     by: [kind, who, key],

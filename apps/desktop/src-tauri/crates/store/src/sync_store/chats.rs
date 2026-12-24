@@ -2,6 +2,7 @@ use rusqlite::types::Value as Sql;
 use rusqlite::{params_from_iter, Connection, ErrorCode, TransactionBehavior};
 use serde::Deserialize;
 use serde_json::{json, Map, Value as Json};
+use std::collections::BTreeSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
@@ -205,6 +206,25 @@ impl ChatStore {
         }
         batch.commit()?;
         Ok(())
+    }
+    fn forget_shown(&mut self) -> Result<bool, Failed> {
+        waits_for_disk(&self.conn, true)?;
+        let batch = self.conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let waiting: bool = batch.query_row(
+            "select exists (select 1 from outbox) or exists (select 1 from drafts)",
+            [],
+            |row| row.get(0),
+        )?;
+        if !waiting {
+            return Ok(false);
+        }
+        batch.execute_batch(
+            "delete from messages; delete from chats; insert into words (words) values ('delete-all');",
+        )?;
+        batch.commit()?;
+        self.conn.execute_batch("vacuum")?;
+        self.conn.query_row("pragma wal_checkpoint(truncate)", [], |_| Ok(()))?;
+        Ok(true)
     }
     fn close(self) -> Result<(), String> {
         self.conn.close().map_err(|(_, error)| format!("the chats' store would not close: {error}"))
@@ -474,6 +494,14 @@ fn with_chats<T>(
     let path = chats_path(app, account)?;
     let stores = app.state::<super::Stores>();
     let mut held = stores.1.lock();
+    in_store(&mut held, path, account, act)
+}
+fn in_store<T>(
+    held: &mut Option<(String, PathBuf, ChatStore)>,
+    path: PathBuf,
+    account: &str,
+    act: impl FnOnce(&mut ChatStore) -> Result<T, Failed>,
+) -> Result<T, String> {
     if held.as_ref().is_none_or(|(open, ..)| open != account) {
         if let Some((_, _, other)) = held.take() {
             other.close()?;
@@ -497,6 +525,22 @@ fn with_chats<T>(
         Err(failed) => Err(failed.said),
     }
 }
+fn accounts_in(dir: &Path) -> Result<BTreeSet<String>, String> {
+    let files = match fs::read_dir(dir).and_then(Iterator::collect::<std::io::Result<Vec<_>>>) {
+        Ok(files) => files,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeSet::new()),
+        Err(error) => return Err(cannot("read", dir, &error)),
+    };
+    let account = |file: &fs::DirEntry| {
+        let name = file.file_name().into_string().ok()?;
+        Some(name.split_once(".chats.db")?.0.to_owned())
+    };
+    Ok(files.iter().filter_map(account).collect())
+}
+#[tauri::command(async)]
+pub fn chat_store_accounts(app: AppHandle) -> Result<BTreeSet<String>, String> {
+    accounts_in(&super::data_dir(&app)?.join("sync"))
+}
 #[tauri::command(async)]
 pub fn chat_store_read(app: AppHandle, account: String, asks: Vec<Ask>) -> Result<Json, String> {
     with_chats(&app, &account, |store| store.read(&asks).map(Json::Array))
@@ -510,29 +554,31 @@ pub fn chat_store_write(
     with_chats(&app, &account, |store| store.write(&changes))
 }
 #[tauri::command(async)]
-pub fn chat_store_forget(app: AppHandle, account: String) -> Result<(), String> {
+pub fn chat_store_forget(app: AppHandle, account: String, all: bool) -> Result<(), String> {
     let path = chats_path(&app, &account)?;
-    {
-        let stores = app.state::<super::Stores>();
-        let mut held = stores.1.lock();
-        if held.as_ref().is_some_and(|(open, ..)| *open == account) {
-            if let Some((_, _, open)) = held.take() {
-                open.close()?;
-            }
+    let files = files_of(&path);
+    let stores = app.state::<super::Stores>();
+    let mut held = stores.1.lock();
+    let waiting =
+        !all && path.exists() && in_store(&mut held, path, &account, ChatStore::forget_shown)?;
+    if !waiting && held.as_ref().is_some_and(|(open, ..)| *open == account) {
+        if let Some((_, _, open)) = held.take() {
+            open.close()?;
         }
     }
-    for one in files_of(&path) {
-        match fs::remove_file(&one) {
+    let [.., aside] = &files;
+    for one in if waiting { std::slice::from_ref(aside) } else { &files } {
+        match fs::remove_file(one) {
             Ok(()) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(cannot("delete", &one, &error)),
+            Err(error) => return Err(cannot("delete", one, &error)),
         }
     }
     Ok(())
 }
 #[cfg(test)]
 mod tests {
-    use super::{Ask, Change, ChatStore};
+    use super::{accounts_in, Ask, Change, ChatStore};
     use serde_json::{json, Value as Json};
     use std::path::Path;
 
@@ -585,6 +631,39 @@ mod tests {
         assert_eq!(seqs(&around), [8, 9, 10, 11]);
         let other = ask(&mut store, json!({ "t": "window", "chat": "d", "limit": 3 }));
         assert_eq!(seqs(&other), Vec::<i64>::new());
+    }
+    #[test]
+    fn after_a_sign_out_the_store_holds_only_the_words_not_sent_yet() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let mut store = opened(&dir.path().join("a.chats.db"));
+        let shown: Vec<Json> = (1..=200).map(|seq| message("c", seq, "harbour")).collect();
+        write(&mut store, Json::Array(shown));
+        write(&mut store, json!([{ "t": "draft", "chat": "c", "text": "unsent", "at": 1 }]));
+        assert!(matches!(store.forget_shown(), Ok(true)));
+        let held: Vec<u8> = std::fs::read_dir(dir.path())
+            .expect("the folder")
+            .flat_map(|one| std::fs::read(one.expect("a file").path()).expect("its bytes"))
+            .collect();
+        let holds = |word: &str| held.windows(word.len()).any(|part| part == word.as_bytes());
+        assert_eq!([holds("unsent"), holds("harbour")], [true, false]);
+        write(&mut store, json!([{ "t": "undraft", "chat": "c" }, message("c", 1, "harbour")]));
+        let found = ask(&mut store, json!({ "t": "search", "words": ["harbour"], "limit": 9 }));
+        assert_eq!(seqs(&found), [1]);
+        let full = "create temp trigger full before delete on messages begin select raise(fail, 'full'); end";
+        store.conn.execute_batch(full).expect("a store without room");
+        assert!(matches!(store.forget_shown(), Ok(false)));
+    }
+    #[test]
+    fn the_accounts_with_a_store_are_told_and_a_folder_that_cannot_be_read_is_an_error() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let store = dir.path().join("a.chats.db");
+        for name in ["a.chats.db", "b.chats.db.damaged", "c.db"] {
+            drop(opened(&dir.path().join(name)));
+        }
+        let found = accounts_in(dir.path()).expect("the accounts");
+        assert_eq!(found.into_iter().collect::<Vec<_>>(), ["a", "b"]);
+        assert!(accounts_in(&dir.path().join("none")).is_ok_and(|none| none.is_empty()));
+        assert!(accounts_in(&store).is_err());
     }
     #[test]
     fn replies_are_a_window_of_their_own() {

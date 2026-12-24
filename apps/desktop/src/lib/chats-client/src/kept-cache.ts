@@ -34,17 +34,6 @@ export function filesLeft(who: string, changes: readonly CacheChange[]): Owing[]
     one.t === 'unqueue' ? (one.holds ?? []).flatMap((id) => lettingGo(who, id, one.id, one.back)) : [],
   )
 }
-export async function drop<T>(
-  from: ReturnType<typeof owed<T>>,
-  who: string,
-  which: (value: T) => boolean,
-): Promise<void> {
-  await from.paid((await from.of(who)).filter((one) => which(one.value)))
-}
-export async function dropFiles(who: string): Promise<void> {
-  await drop(kept, who, () => true)
-  await drop(taken, who, () => true)
-}
 export async function cacheOf(id: string, user: boolean): Promise<ChatCache> {
   return isNative && user ? (await import('./native-cache')).nativeCache(id) : new KeptCache(id)
 }
@@ -84,10 +73,5 @@ class KeptCache extends MemoryCache {
     const owing = [...rows, ...filesTaken(this.who, changes), ...filesLeft(this.who, changes)]
     if (owing.length) await oweTogether(owing)
     await super.write(changes)
-  }
-  override async forget(): Promise<void> {
-    await drop(unsent, this.who, () => true)
-    await drop(drafts, this.who, () => true)
-    await super.forget()
   }
 }

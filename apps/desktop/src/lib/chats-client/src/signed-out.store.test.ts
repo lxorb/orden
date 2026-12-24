@@ -48,8 +48,14 @@ vi.mock('../../accounts/src/api', () => ({
 }))
 vi.mock('../../platform/src/api', () => ({
   isNative: true,
-  invoke: (command: string, asked: { account: string; asks?: Row[]; changes?: Row[] }) => {
-    if (command === 'chat_store_forget') world.files.delete(asked.account)
+  invoke: (command: string, asked: { account: string; all?: boolean; asks?: Row[]; changes?: Row[] }) => {
+    if (command === 'chat_store_accounts') return Promise.resolve([...world.files.keys()])
+    if (command === 'chat_store_forget') {
+      if (world.full) return Promise.reject(new Error('disk full'))
+      const { outbox, drafts, chats } = world.files.get(asked.account) ?? {}
+      if (asked.all || !(outbox?.size || drafts?.size)) world.files.delete(asked.account)
+      else chats?.clear()
+    }
     const file = world.files.get(asked.account) ?? {
       chats: new Map<string, Row>(),
       outbox: new Map<string, Row>(),
@@ -90,6 +96,11 @@ vi.mock('../../platform/src/api', () => ({
 }))
 const { chats } = await (await import('./api')).chatStore()
 const { account } = await import('../../accounts/src/api')
+await account.restore()
+async function signedOut(how?: 'deleted') {
+  await account.signOut(how)
+  await chats.forget(how === 'deleted')
+}
 async function signedIn(id: string) {
   account.token = `token-${id}`
   account.user = { id, email: `${id}@example.com`, name: null }
@@ -126,7 +137,7 @@ beforeEach(async () => {
 describe('signing out (lxorb/orden-issues#2158)', () => {
   test('forgets the chats it was shown but keeps what the reader wrote and has not sent, which the same account sends when it signs in again', async () => {
     await wroteOffline()
-    await chats.forget()
+    await signedOut()
     expect([...(world.files.get('ana')?.chats.keys() ?? [])]).toEqual([])
     world.online = true
     await signedIn('bo')
@@ -140,8 +151,16 @@ describe('signing out (lxorb/orden-issues#2158)', () => {
   test('with nothing waiting to be sent, leaves no chat store of the account behind', async () => {
     await signedIn('ana')
     expect(world.files.has('ana')).toBe(true)
-    await chats.forget()
+    await signedOut()
     expect(world.files.has('ana')).toBe(false)
+  })
+  test('the disk took no change of, is finished once it does (lxorb/orden-issues#2970)', async () => {
+    await signedIn('ana')
+    world.full = true
+    await signedOut()
+    expect(world.files.has('ana')).toBe(true)
+    world.full = false
+    await vi.waitFor(() => expect(world.files.has('ana')).toBe(false), 5000)
   })
   test('of an account that is deleted, leaves nothing of it behind, though words were waiting, while a plain sign-out of it keeps them', async () => {
     await (await import('./api')).wakeChats()
@@ -162,10 +181,12 @@ describe('signing out (lxorb/orden-issues#2158)', () => {
     chats.drafts.keep(CHAT, 'private words')
     world.full = true
     await vi.advanceTimersByTimeAsync(1000)
-    await chats.forget(true)
+    const left = signedOut('deleted')
     world.full = false
     await vi.advanceTimersByTimeAsync(60_000)
-    expect(world.files.has('gone')).toBe(false)
+    vi.useRealTimers()
+    await left
+    await vi.waitFor(() => expect(world.files.has('gone')).toBe(false))
   })
   test('of an account that is deleted, leaves nothing of it behind, though the answer to a post comes after', async () => {
     await (await import('./api')).wakeChats()

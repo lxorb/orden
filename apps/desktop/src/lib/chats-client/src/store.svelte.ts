@@ -7,8 +7,9 @@ import { categoryNameOf, type ChatCategory, chatPokeOf, isWho } from '@orden/cha
 import { unawaited, untilLoaded } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { isNative, amend, found, log, stored } from '../../platform/src/api'
-import { type ChatCache, isMain, leave, type RowChange } from './cache'
+import { type ChatCache, isMain, type RowChange } from './cache'
 import { Counts } from './counts'
+import { BLOCKED, type Departures, departures } from './departures'
 import { Drafts } from './drafts'
 import { ChatEngine } from './engine'
 import { ChatFiles } from './files.svelte'
@@ -33,7 +34,6 @@ import {
 import { type Host, View } from './view.svelte'
 
 const ASKED_AT_ONCE = 8
-const BLOCKED = 'orden:chat-blocked'
 const neverShared = (path: string) => /\.url$/i.test(path)
 const newId = () => ulid(Date.now(), Math.random)
 function keptBlocks(id: string): Who[] {
@@ -73,7 +73,10 @@ class Store {
     this.sends.add(hear)
     return () => this.sends.delete(hear)
   })
-  constructor(private readonly on: Grounds) {
+  constructor(
+    private readonly on: Grounds,
+    private readonly departures: Departures | null,
+  ) {
     this.files = new ChatFiles(on.server, () => on.me())
   }
   get accountId(): string | null {
@@ -110,6 +113,7 @@ class Store {
     this.stop()
     if (!id) return
     const user = this.me?.startsWith('user:') === true
+    await this.departures?.arrives(id)
     const cache = await this.on.cache(id, user)
     const where = await this.on.places()
     if (this.wanted !== id || this.account !== null) return
@@ -186,20 +190,18 @@ class Store {
     await pointed?.look()
   }
   async forget(accountGone = false): Promise<void> {
-    const cache = this.here?.cache
     const who = this.wanted
     if (accountGone && who) {
       this.held.get(who)?.letGo()
       this.held.delete(who)
-      heldFiles.forget(who)
-      unawaited(untilLoaded(() => import('./voice')).then((voice) => voice.dropLeft(who)))
+      heldFiles.close(who)
     }
     const saved = this.here?.drafts.save()
     this.wanted = null
     this.stop()
     this.files.forget(true)
     await saved
-    if (cache) await leave(cache, accountGone).catch(() => undefined)
+    await this.departures?.settle()
   }
   private stop(): void {
     void this.here?.drafts.save()
@@ -576,5 +578,5 @@ class Store {
   }
 }
 export type ChatsStore = Store
-export const storeOn = (on: Grounds): ChatsStore => new Store(on)
-export const chats = storeOn(onAccount)
+export const storeOn = (on: Grounds): ChatsStore => new Store(on, null)
+export const chats = new Store(onAccount, departures)
