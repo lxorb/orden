@@ -19,31 +19,31 @@ export function keysMoved(listener: () => void): () => void {
   moved.add(listener)
   return () => moved.delete(listener)
 }
-export async function writeKey(id: string, secret: string, quiet = false): Promise<void> {
+export async function writeKey(id: string, secret: string): Promise<void> {
   const trimmed = secret.trim()
-  if (!trimmed) return forgetKey(id, quiet)
+  if (!trimmed) return forgetKey(id)
   const { owner } = ai
   const { missed, unused } = await placed({ [id]: trimmed }, (shelf, names) =>
     at(shelf, owner, (table, now) => ({
       ...table,
       names: { ...table.names, ...(names[id] ? { [now(id)]: names[id] } : {}) },
-      removed: quiet ? table.removed : noted(table, 'keys', now(id), false),
+      removed: noted(table, 'keys', now(id), false),
     })),
   )
   if (id in missed) throw missed[id] as Error
   if (unused.length) throw new Error('that key could not be saved')
-  if (!quiet) for (const one of moved) one()
+  for (const one of moved) one()
 }
-export async function forgetKey(id: string, quiet = false): Promise<void> {
+export async function forgetKey(id: string): Promise<void> {
   const { owner } = ai
   await placed({}, (shelf) =>
     at(shelf, owner, (table, now) => ({
       ...table,
       names: without(table.names, [now(id)]),
-      removed: quiet ? table.removed : noted(table, 'keys', now(id), true),
+      removed: noted(table, 'keys', now(id), true),
     })),
   )
-  if (!quiet) for (const one of moved) one()
+  for (const one of moved) one()
 }
 export async function forgetCopies(): Promise<void> {
   if (isDesktop) await invoke('secret_copies_forget')
