@@ -1,9 +1,11 @@
 import 'fake-indexeddb/auto'
 import { beforeEach, expect, test, vi } from 'vitest'
+import { EditorState, type EditorView, type TransactionSpec } from '@orden/editor'
 import { disk, machine } from '../../../../../test/machine'
 import { memoryStorage } from '../../../../../test/disk'
 import { fakeLocks } from '../../../../../test/fake-locks'
 import { serveSyncStore } from '../../../../../test/sync-store'
+import type { recognise } from '../device'
 import type { Piece } from './pieces'
 
 const microphone = vi.hoisted(() => ({
@@ -40,6 +42,14 @@ vi.mock('./microphone', async (importOriginal) => ({
     return { type: 'audio/webm', stop: () => Promise.resolve() }
   },
 }))
+type Hearer = Parameters<typeof recognise>[0]
+const ear = vi.hoisted(() => ({ to: null as Hearer | null }))
+vi.mock('../device', () => ({
+  recognise: (to: Hearer) => {
+    ear.to = to
+    return Promise.resolve({ finish: () => Promise.resolve(), stop: () => undefined })
+  },
+}))
 vi.mock('@orden/contracts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@orden/contracts')>()),
   sayNotice: (words: string) => void said.push(words),
@@ -52,8 +62,12 @@ const { account } = await import('../../../accounts/src/api')
 await account.restore()
 const { leaveSpaces, leftGone } = await import('../../../left-spaces/src/api')
 const { finishLeft } = await import('./finish')
+const { dictatingInNote, toggleInNote } = await import('../in-note')
+const { views } = await import('../../../panes/src/api')
 const { pieces } = await import('./pieces')
 const { recorder } = await import('./recording.svelte')
+const { recordRows } = await import('./commands')
+const { listen } = await import('./microphone')
 const { take } = await import('./take')
 const NOTE = '/space/Lecture.md'
 const hand = (...bytes: number[]) => microphone.piece?.(new Blob([new Uint8Array(bytes)]), 'audio/webm')
@@ -75,7 +89,7 @@ const embeds = (path = NOTE) => disk.files.get(path)?.match(/!\[\[recording-[^\]
 async function taking() {
   const note = workspace.active?.note
   if (!note) throw new Error('no note is open')
-  return take(note, NOTE, () => undefined)
+  return take(note, NOTE, () => undefined, listen)
 }
 beforeEach(async () => {
   disk.reset()
@@ -90,6 +104,7 @@ beforeEach(async () => {
   workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/space' }])
   workspace.activeSpaceId = 's'
   workspace.tabs = []
+  views.forget(workspace.panes.focusedId)
   await workspace.loadTree()
   await workspace.open(NOTE)
 })
@@ -317,4 +332,57 @@ test('a recording that grows full stops and is kept, not left listening', async 
   microphone.over?.('')
   await vi.waitFor(() => expect(embeds()).toBe(1))
   expect(recorder.on).toBe(false)
+})
+const bytesOf = (words: string) => [...new TextEncoder().encode(words)].join(' ')
+function shown() {
+  const view = {
+    state: EditorState.create(),
+    dispatch: (spec: TransactionSpec) => {
+      view.state = view.state.update(spec).state
+    },
+    focus: () => undefined,
+  }
+  views.put(workspace.panes.focusedId, view as unknown as EditorView)
+  const lock = () =>
+    (view.state = EditorState.create({ doc: view.state.doc, extensions: EditorState.readOnly.of(true) }))
+  return { view, lock }
+}
+async function dictating() {
+  ear.to = null
+  toggleInNote()
+  await vi.waitFor(() => expect(ear.to).not.toBeNull())
+}
+async function stopped() {
+  toggleInNote()
+  await vi.waitFor(() => expect(dictatingInNote()).toBe(false))
+}
+test('words said while no note can be written are kept like a recording, and the rest go into the note', async () => {
+  const { view, lock } = shown()
+  await dictating()
+  ear.to?.heard('One.', true)
+  lock()
+  expect(recordRows(view)[0]).toMatchObject({ label: 'Stop', disabled: false })
+  ear.to?.heard('Two.', true)
+  ear.to?.heard('Three.', true)
+  await vi.waitFor(async () => expect(await kept()).toBe(3))
+  await finishLeft()
+  expect(sounds()).toEqual([])
+  await stopped()
+  expect(view.state.doc.toString()).toBe('One.')
+  expect(sounds()).toEqual([bytesOf('Two. Three. ')])
+  expect(said).toEqual([expect.stringMatching(/^Saved to recording-.*\.md$/)])
+  expect(await left()).toEqual([])
+})
+test('words no note and no disk would take stay in the page, and Stop can be pressed again', async () => {
+  shown().lock()
+  await dictating()
+  const put = vi.spyOn(pieces, 'put').mockRejectedValue(new Error('full'))
+  ear.to?.heard('One.', true)
+  toggleInNote()
+  await vi.waitFor(() => expect(said).toEqual(['That recording could not be saved.']))
+  expect(dictatingInNote()).toBe(true)
+  put.mockRestore()
+  await stopped()
+  expect(sounds()).toEqual([bytesOf('One. ')])
+  expect(await left()).toEqual([])
 })

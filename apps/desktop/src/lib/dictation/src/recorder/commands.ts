@@ -23,9 +23,7 @@ export function recordRows(view?: object): CommandExtension[] {
       label: dictatingInNote() ? 'Stop' : 'Dictate',
       byHand: true,
       disabled: !canDictateInNote(editor),
-      run: () => {
-        if (editor) toggleInNote(editor)
-      },
+      run: toggleInNote,
     },
     {
       id: 'record',

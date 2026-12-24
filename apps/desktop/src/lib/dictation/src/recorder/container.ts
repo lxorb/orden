@@ -8,6 +8,7 @@ const CONTAINERS = [
   'audio/mp4',
   'audio/ogg;codecs=opus',
 ] as const
+export const WORDS = 'text/markdown'
 const EXTENSIONS: Readonly<Record<string, string>> = {
   'audio/webm': 'weba',
   'audio/ogg': 'oga',
@@ -16,6 +17,7 @@ const EXTENSIONS: Readonly<Record<string, string>> = {
   'audio/mpeg': 'mp3',
   'audio/wav': 'wav',
   'audio/x-wav': 'wav',
+  [WORDS]: 'md',
 }
 export function extensionOf(type: string): string {
   const family = type.split(';')[0]?.trim().toLowerCase() ?? ''

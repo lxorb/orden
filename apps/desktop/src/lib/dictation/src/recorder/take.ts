@@ -2,7 +2,7 @@ import { unawaited } from '@orden/contracts'
 import { ifFree, locksHere, log, oneAtATime } from '../../../platform/src/api'
 import { type NoteDoc, workspace } from '../../../workspace/src/api'
 import { onAccount, spaceAt } from './home'
-import { listen } from './microphone'
+import type { Hand, Microphone } from './microphone'
 import { pieces, whoRecords } from './pieces'
 
 export const UNSAVED = 'That recording could not be saved.'
@@ -26,14 +26,20 @@ export async function own(id: string): Promise<Owner | 'taken'> {
   letGo()
   return 'taken'
 }
-export interface Take {
+export interface Take<M extends Microphone = Microphone> {
   readonly id: string
+  readonly microphone: M
   readonly into: string
   readonly owes: boolean
   stop(): Promise<void>
   letGo(): void
 }
-export async function take(note: NoteDoc, path: string, over: (why: string) => void): Promise<Take> {
+export async function take<M extends Microphone>(
+  note: NoteDoc,
+  path: string,
+  over: (why: string) => void,
+  hears: (piece: Hand, over: (why: string) => void) => Promise<M>,
+): Promise<Take<M>> {
   const id = crypto.randomUUID()
   const started = Date.now()
   const owed: { at: number; blob: Blob; type: string }[] = [{ at: 0, blob: new Blob(), type: '' }]
@@ -72,12 +78,13 @@ export async function take(note: NoteDoc, path: string, over: (why: string) => v
   }
   try {
     await landed()
-    const microphone = await listen((blob, type) => {
+    const microphone = await hears((blob, type) => {
       owed.push({ at: next++, blob, type })
       void land()
     }, over)
     return {
       id,
+      microphone,
       get into() {
         return where()
       },

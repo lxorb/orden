@@ -31,7 +31,7 @@ export interface Microphone {
   readonly type: string
   stop(): Promise<void>
 }
-type Hand = (blob: Blob, type: string) => void
+export type Hand = (blob: Blob, type: string) => void
 export async function listen(piece: Hand, over: (why: string) => void = () => undefined): Promise<Microphone> {
   const type = bestContainer()
   if (type === null) throw new Error('this build cannot record')
