@@ -18,6 +18,7 @@ import { readPerson } from '../src/read'
 import { elapse, memoryStorage } from './fakes'
 
 const SRC = join(import.meta.dirname, '../src')
+const owing = (key: string, reset?: (owed: object) => void) => new AccountOwed(key, () => undefined, reset)
 describe('the module stands on its own', () => {
   test('nothing under src reaches the sign-in sheet, the profile views or the sync engine', () => {
     const reaching = readdirSync(SRC)
@@ -290,7 +291,8 @@ describe('a list or a map kept on the account', () => {
     expect(server.settings.shortcuts).toEqual({ find: 'Mod-Shift-f', open: 'Mod-o' })
   })
   test('changed offline and sent after a reload heard newer settings still keeps the other device’s change', async () => {
-    const owed = new AccountOwed('orden:test-owed-settings')
+    const landed: unknown[] = []
+    const owed = new AccountOwed('orden:test-owed-settings', (answer) => landed.push(answer.archivedSpaces))
     await heard({ archivedSpaces: ['a'] })
     server.offline = true
     owed.send({ archivedSpaces: ['a', 'c'] })
@@ -301,6 +303,7 @@ describe('a list or a map kept on the account', () => {
     expect(heardSettings()?.archivedSpaces).toEqual(['a', 'b'])
     await owed.settle(account.me!)
     expect(server.settings.archivedSpaces).toEqual(['a', 'b', 'c'])
+    expect(landed).toEqual([['a', 'b', 'c']])
     expect(owed.standing).toBe(false)
   })
   test('sent beside a change of this device’s own does not overwrite what it did not change', async () => {
@@ -314,7 +317,7 @@ describe('a list or a map kept on the account', () => {
   const BACK = { ...FIRST, shortcuts: { save: 'Mod-s', find: 'Mod-g' } }
   test('changed back in this window or another while the change is on its way is changed back on the account (lxorb/orden-issues#2633)', async () => {
     await heard(FIRST)
-    const [here, there] = [new AccountOwed('orden:test-owed-back'), new AccountOwed('orden:test-owed-back')]
+    const [here, there] = [owing('orden:test-owed-back'), owing('orden:test-owed-back')]
     let free: () => void = () => undefined
     server.held = new Promise((resolve) => (free = resolve))
     here.send(CHANGED)
@@ -330,13 +333,13 @@ describe('a list or a map kept on the account', () => {
   async function answerLost(first: Record<string, unknown>, change: Record<string, unknown>) {
     await heard(first)
     server.loses = true
-    const before = new AccountOwed('orden:test-owed-lost')
+    const before = owing('orden:test-owed-lost')
     before.send(change)
     await vi.waitFor(() => expect(server.settings).toEqual(change))
     await navigator.locks.request('orden:test-owed-lost:u1', () => undefined)
     expect(before.standing).toBe(true)
     server.loses = false
-    return new AccountOwed('orden:test-owed-lost')
+    return owing('orden:test-owed-lost')
   }
   test('changed back after the answer to the change was lost is changed back on the account, beside what another device added (lxorb/orden-issues#2633)', async () => {
     const owed = await answerLost(FIRST, CHANGED)
@@ -393,7 +396,7 @@ describe('settings owed when the account signs out', () => {
     account.user = { id: who, email: `${who}@example.org`, name: who }
   }
   test('reach that account the next time it signs in, and never another', async () => {
-    const owed = new AccountOwed('orden:test-owed-leaving')
+    const owed = owing('orden:test-owed-leaving')
     as('alice')
     offline = true
     owed.send({ developer: true, quietMarks: true })
@@ -414,7 +417,7 @@ describe('settings owed when the account signs out', () => {
   })
   test('another account signing in does not take on the last account’s local settings, and the last one gets its own back', async () => {
     let reset = 0
-    const owed = new AccountOwed('orden:test-owed-held', undefined, () => reset++)
+    const owed = owing('orden:test-owed-held', () => reset++)
     as('alice')
     await owed.settle(account.me!)
     expect(reset).toBe(0)
@@ -431,7 +434,7 @@ describe('settings owed when the account signs out', () => {
   })
   test('a store put back for the account that signs in starts from what that account still owes', async () => {
     const given: unknown[] = []
-    const owed = new AccountOwed('orden:test-owed-given', undefined, (patch) => given.push(patch))
+    const owed = owing('orden:test-owed-given', (patch) => given.push(patch))
     offline = true
     as('alice')
     await owed.settle(account.me!)
@@ -447,7 +450,7 @@ describe('settings owed when the account signs out', () => {
     expect(accounts.alice).toEqual({ vim: true })
   })
   test('a change one account still owes is kept beside what another then owes', async () => {
-    const owed = new AccountOwed('orden:test-owed-two')
+    const owed = owing('orden:test-owed-two')
     offline = true
     as('alice')
     owed.send({ vim: true })

@@ -2,7 +2,7 @@ import { lookIn, type Look } from '@orden/sync-core'
 import type { AccountOwed, SignIn } from '../../accounts/src/api'
 
 export interface LookWorld {
-  owed: AccountOwed
+  owed(landed: (answer: { look?: unknown }) => void): AccountOwed
   who(): string | null
   holder: { read(): string | null; write(who: string): void }
   given(): boolean
@@ -12,13 +12,20 @@ export interface LookWorld {
   read(me: SignIn): Promise<{ look?: unknown }>
 }
 export class LookSync {
-  constructor(private readonly world: LookWorld) {}
+  private readonly owed: AccountOwed
+  constructor(private readonly world: LookWorld) {
+    this.owed = world.owed(({ look }) => {
+      const theirs = lookIn(look)
+      if (theirs) void world.wear(theirs)
+    })
+  }
   picked(): void {
     const look = lookIn(this.world.look())
-    if (look) this.world.owed.send({ look })
+    if (look) this.owed.send({ look })
   }
   async adopt(me: SignIn): Promise<void> {
-    const { owed, holder } = this.world
+    const { owed } = this
+    const { holder } = this.world
     const who = this.world.who()
     const wearer = holder.read()
     if (who && wearer !== who) {

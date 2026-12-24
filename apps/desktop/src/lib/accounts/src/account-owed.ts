@@ -54,7 +54,7 @@ export class AccountOwed {
   sends = 0
   constructor(
     readonly key: string,
-    readonly landed?: (settings: AccountSettings) => void,
+    private readonly landed: (settings: AccountSettings) => void,
     private readonly reset?: (owed: AccountSettings) => void,
   ) {
     account.forgetWithSession(() => {
@@ -134,6 +134,6 @@ export class AccountOwed {
       return
     }
     this.keep(who, null)
-    if (answer !== true) this.landed?.(answer)
+    if (answer !== true) this.landed(answer)
   }
 }
