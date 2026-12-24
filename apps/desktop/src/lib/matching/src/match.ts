@@ -1,4 +1,4 @@
-import { foldName } from '@orden/markdown/links'
+import { sought } from '@orden/markdown/words'
 import { walked } from './fuzzy'
 
 const startsWord = (haystack: string, at: number) => at === 0 || /[\s/\\_.-]/.test(haystack.charAt(at - 1))
@@ -21,8 +21,8 @@ export function fuzzyFolded(needle: string, haystack: string): number | null {
   return best === null ? null : best.score - Math.floor(haystack.length / 12)
 }
 export function fuzzyPlaces(query: string, text: string): number[] | null {
-  const needle = foldName(query)
-  const haystack = foldName(text)
+  const needle = sought(query)
+  const haystack = sought(text)
   if (!needle || haystack.length !== text.length) return null
   const best = bestStart(needle, haystack)
   if (!best) return null

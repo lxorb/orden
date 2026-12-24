@@ -1,10 +1,10 @@
-import { foldName } from '@orden/markdown/links'
+import { sought } from '@orden/markdown/words'
 
 export function fuzzy(query: string, text: string): number | null {
-  return query ? foldedFuzzy(foldName(query), text) : 0
+  return query ? foldedFuzzy(sought(query), text) : 0
 }
 function foldedFuzzy(folded: string, text: string): number | null {
-  const score = walked(folded, foldName(text), 0)
+  const score = walked(folded, sought(text), 0)
   return score === null ? null : score - Math.floor(text.length / 12)
 }
 export function walked(needle: string, haystack: string, first: number, at?: number[]) {
@@ -32,7 +32,7 @@ function foldedAny(folded: string, texts: readonly string[]): number | null {
   return best
 }
 export function rank<T>(query: string, items: readonly T[], label: (item: T) => string | readonly string[]): T[] {
-  const folded = foldName(query)
+  const folded = sought(query)
   const score = (said: string | readonly string[]) => {
     if (typeof said === 'string') return query ? foldedFuzzy(folded, said) : 0
     if (query) return foldedAny(folded, said)

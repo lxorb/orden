@@ -1,3 +1,4 @@
+import { sought } from '@orden/markdown/words'
 import type { SettingsSectionId } from '@orden/contracts'
 import { choicesOf, type Field, type Group, type Pane, rowsOf } from './fields'
 
@@ -10,9 +11,9 @@ export type Hit =
   | { kind: 'field'; section: SettingsSectionId; pane: Pane; group: Group; field: Field }
   | { kind: 'place'; section: SettingsSectionId; label: string }
 export function search(query: string, panes: Pane[], places: Place[]): Hit[] {
-  const needle = query.trim().toLowerCase()
+  const needle = sought(query.trim())
   if (!needle) return []
-  const has = (text: string) => text.toLowerCase().includes(needle)
+  const has = (text: string) => sought(text).includes(needle)
   return [
     ...rowsOf(panes)
       .filter(({ field, group, pane }) => words(field, group, pane).some(has))

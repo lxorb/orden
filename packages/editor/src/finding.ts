@@ -24,6 +24,7 @@ import {
   type Text,
 } from '@codemirror/state'
 import { type Command, Decoration, type DecorationSet, EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import { fold } from '@orden/markdown/words'
 import { type FindSpec, type FindTally, marksMatches, MOST_COUNTED, NO_TALLY, remark, SLOW_TALLY } from './find'
 import { TRIAL_MS, trialCost } from './find-trial'
 import { foldsIn } from './nodes'
@@ -215,6 +216,7 @@ export function queryFor(spec: FindSpec): SearchQuery {
     replace: spec.replace,
     literal: !spec.regexp,
     caseSensitive: spec.caseSensitive,
+    fold,
     regexp: spec.regexp,
     wholeWord: spec.wholeWord,
   })

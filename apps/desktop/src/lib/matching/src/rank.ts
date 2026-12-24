@@ -1,4 +1,4 @@
-import { foldName } from '@orden/markdown/links'
+import { sought } from '@orden/markdown/words'
 import { fuzzyFolded, nearly } from './match'
 
 export type Kind = 'tab' | 'note' | 'bookmark' | 'host' | 'command' | 'page' | 'heading' | 'setting'
@@ -87,7 +87,7 @@ function scored<T>({ words, typed, short }: Typed, one: Candidate<T>, slips: boo
   return 100 * found + naming + KIND[one.kind] + (short ? SHORT[one.kind] : 0) + usePoints(one.use) + one.lift
 }
 export function ranked<T>(term: string, candidates: readonly Candidate<T>[], most = MOST): T[] {
-  const folded = foldName(term.trim().slice(0, LONGEST))
+  const folded = sought(term.trim().slice(0, LONGEST))
   if (!folded) return candidates.slice(0, most).map((one) => one.item)
   const typed = typedOf(folded)
   const pass = (slips: boolean) => {
