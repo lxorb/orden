@@ -925,6 +925,14 @@ describe('a path no space would take', () => {
     await expect(applyImport(plan, target)).rejects.toThrow(/outside the space/)
     expect(wrote).toEqual([])
   })
+  test('while a name no disk holds is written with one it does, and its links follow', async () => {
+    const landed = await applyImport(
+      planOf([note('Q: Home.md', 'See [[aux/con]].\n'), note('aux/con.md', 'x')]),
+      target,
+    )
+    expect(pathsOf(landed)).toEqual(['/Work/Q: Home.md', '/Work/_aux/_con.md'])
+    expect(landed[0]?.file).toMatchObject({ text: 'See [[_aux/_con]].\n' })
+  })
   test('while an import of ordinary names writes every one of them', async () => {
     const landed = await applyImport(planOf([note('Plan.md', '# Plan'), file('assets/x.png')]), {
       root: '/Work',

@@ -10,6 +10,7 @@ import {
   onDisk,
   takenOnDisk,
   joinPath,
+  nameable,
   samePath,
   sha256,
   shownName,
@@ -120,7 +121,7 @@ async function told(paths: string[], mine: Imported) {
 }
 function judged(files: readonly Planned[]): Planned[] {
   return files.map((file) => {
-    const inside = insideOnly(file.path)
+    const inside = insideOnly(/^[A-Za-z]:[^/]/.test(file.path) ? `./${file.path}` : file.path)
     if (inside === null) {
       log('error', `import: ${file.path} is not a path inside a space, so nothing was written`)
       throw new Error(ESCAPING)
@@ -218,7 +219,7 @@ export function restamped(
   const held = new Set(there)
   const moved = new Map<string, string>()
   const placed = new Map<Planned, string>()
-  const inside = (path: string) => (under ? `${under}/${path}` : path)
+  const inside = (path: string) => [under, path.split('/').map(nameable).join('/')].filter(Boolean).join('/')
   const clashes = (candidate: string) => {
     const other = pairOf(candidate)
     return held.has(nameKey(candidate)) || (other !== null && there.has(nameKey(other)))
@@ -268,7 +269,8 @@ export function restamped(
     const free = notes.get(file) ?? freePath(note === undefined ? into(wanted) : paperOf(note), clashes)
     held.add(nameKey(free))
     landedAt.set(nameKey(file.path), free)
-    if (free !== wanted) moved.set(file.path, under ? free.slice(under.length + 1) : free)
+    const now = under ? free.slice(under.length + 1) : free
+    if (now !== file.path) moved.set(file.path, now)
     placed.set(file, free)
   }
   const stepped = (path: string) => {
