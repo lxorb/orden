@@ -116,8 +116,8 @@ function worded(
   words = text,
 ): void {
   const doc = core.made(entry.id, shape, 1)
-  doc.becomes(text)
-  doc.becomes(words)
+  doc.becomes('', text)
+  doc.becomes(text, words)
   wroteNow(core, space, entry, text, digest)
 }
 function creating({ id, parent, name, kind }: EntryRow, mergeable?: string): Omit<CreateOp, 'op' | 'seen'> {

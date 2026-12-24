@@ -269,8 +269,8 @@ export class Doc {
     const doc = this.open()
     change(doc)
   }
-  becomes(text: string) {
-    this.write((live) => turn(this.shape, live, fileOf(this.shape, live), text, MINE))
+  becomes(from: string, to: string) {
+    this.write((live) => turn(this.shape, live, from, to, MINE))
     this.flush()
   }
   restart(confirmed: Uint8Array, seq: number, epoch: number, client: number) {

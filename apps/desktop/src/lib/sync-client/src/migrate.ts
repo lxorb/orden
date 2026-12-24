@@ -363,7 +363,7 @@ async function reconcile(core: Core, space: SpaceState, one: Matched, update: Ui
     // the account's stands, as v1's own merge has it, and the file is kept as a version
     // before it is written (`project`).
   } else if (one.tracked?.hash === remoteDigest) {
-    doc.becomes(local)
+    doc.becomes(remote, local)
   } else if (isUntouchedWelcome(one.entry.local_path, local)) {
     // Orden's own words, and nobody's: the account's note is the one there is.
   } else {
@@ -372,7 +372,7 @@ async function reconcile(core: Core, space: SpaceState, one: Matched, update: Ui
       const sides = { base: ancestor, local, remote, times: { local: core.world.now(), remote: 0 } }
       merges(core, space, doc, sides, { t: 'file', base: ancestor, local })
     } else if (local.includes(remote)) {
-      doc.becomes(local)
+      doc.becomes(remote, local)
     } else if (!one.tracked && !remote.includes(local)) {
       const path = await copyPath(core, space, one.entry.name, folderOf(one.entry.local_path))
       const copy = space.entries.get((await made(core, space, { path, folder: false, text: local })) ?? '')

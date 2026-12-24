@@ -31,7 +31,10 @@ export async function rejoin(
     judged = judge(now.shape, now.base, now.local, now.remote, now.times, now.merged)
   }
   const { base, local, remote, times } = now
-  const took = () => doc.took(update, seq)
+  const took = () => {
+    doc.took(update, seq)
+    return doc.text()
+  }
   if (!merges(core, space, doc, { base, local, remote, times }, { t: 'moved', update, seq, at }, by, judged, took)) {
     return 'held'
   }
@@ -46,15 +49,14 @@ export function merges(
   asks: Conflict,
   by: string | null = null,
   judged = judge(doc.shape, sides.base, sides.local, sides.remote, sides.times),
-  first?: () => void,
+  first?: () => string,
 ): boolean {
   core.met(doc.shape, { id: doc.id, ...sides }, judged)
   if (judged.resolution === null) {
     core.hold(doc, asks, by)
     return false
   }
-  first?.()
-  doc.becomes(judged.resolution)
+  doc.becomes(first?.() ?? sides.remote, judged.resolution)
   keepLosers(core, space, doc.id, judged.lost, sides.local, sides.remote)
   return true
 }
@@ -71,7 +73,7 @@ export function typedSince(
   const typed = judge(doc.shape, base, words, chosen, times)
   const met = judge(doc.shape, chosen, typed.resolution ?? chosen, now, times)
   const local = [typed, met].some((one) => one.resolution === null || one.lost.local)
-  doc.becomes(met.resolution ?? now)
+  doc.becomes(now, met.resolution ?? now)
   keepLosers(core, space, doc.id, { local, remote: false }, words, now)
 }
 export function keepLosers(

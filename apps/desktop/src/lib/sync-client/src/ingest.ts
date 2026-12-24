@@ -155,7 +155,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   const base = doc.shape === 'words' ? known.reduce((one, other) => agreed(one, other, file)) : last
   const ancestor = older ? shared(file, base) : base
   if (ancestor === ours) {
-    doc.becomes(file)
+    doc.becomes(ancestor, file)
     return landed()
   }
   if (answer && asked !== null) {

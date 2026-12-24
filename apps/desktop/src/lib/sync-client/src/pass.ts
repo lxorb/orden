@@ -607,7 +607,7 @@ async function mergeDays(core: Core, space: SpaceState) {
     const base = create.mergeable?.text ?? ''
     const remote = theirs.text()
     if (target.parent === null && carriedOwn(target.name)) {
-      theirs.becomes(withTasksOf(remote, words))
+      theirs.becomes(remote, withTasksOf(remote, words))
     } else {
       const sides = { base, local: words, remote, times: { local: ours.pendingAt, remote: theirs.pendingAt } }
       merges(core, space, theirs, sides, { t: 'merge', base, local: words, from: mine }, core.by.get(into) ?? null)
