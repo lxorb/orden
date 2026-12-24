@@ -69,6 +69,6 @@ export async function dropOf(user: string): Promise<void> {
     log('warn', `a deleted account's recordings were not dropped: ${String(error)}`)
   }
 }
-account.forgetWithSession((_kept, accountGone, user) => {
-  if (accountGone && user) unawaited(dropOf(user))
+account.forgetWithSession((how, user) => {
+  if (how === 'deleted' && user) unawaited(dropOf(user))
 })

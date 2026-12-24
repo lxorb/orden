@@ -75,7 +75,7 @@ async function offlineAs(who: { user?: typeof US.user } = US) {
 }
 function forgetting() {
   const told: (string | null)[] = []
-  account.forgetWithSession((_kept, _gone, user) => told.push(user))
+  account.forgetWithSession((_how, user) => told.push(user))
   return told
 }
 describe('signing in with a code', () => {

@@ -24,11 +24,7 @@ class Usage {
     this.full = false
   }
   async refresh() {
-    if (!account.me) {
-      this.used = 0
-      this.limit = 0
-      return
-    }
+    if (!account.me) return
     try {
       const { used, limit } = await api.usage(account.me)
       if (limit && used / limit > this.fraction) this.dismissed = false
@@ -41,6 +37,7 @@ class Usage {
   }
 }
 export const usage = new Usage()
+account.forgetWithSession(() => usage.reset())
 export function readableSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
   const units = ['KB', 'MB', 'GB']

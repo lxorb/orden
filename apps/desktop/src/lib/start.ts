@@ -1,6 +1,6 @@
 import { oneWindow } from './web-tab/src/api'
 import { door } from '@orden/markdown/door'
-import { account, connectors, retireChats } from './accounts/src/api'
+import { account, retireChats } from './accounts/src/api'
 import { busy, guardDrops, outsideDrops, reloading, viewport } from './ui-kit/src/api'
 import { installAiRunner } from './ai-chat/src/api'
 import { joining } from './sharing/src/api'
@@ -65,7 +65,6 @@ export function start(): () => void {
   shortcuts.restore()
   hiddenKinds.restore()
   forgetDeveloper()
-  connectors.restore()
   choices.restore()
   gate.restore()
   const settling = setTimeout(() => {

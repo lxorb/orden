@@ -37,6 +37,7 @@ vi.mock('../../platform/src/tauri', () => ({
 vi.mock('../../accounts/src/account.svelte', () => ({
   account: {
     signedIn: false,
+    forgetWithSession: () => undefined,
     get user() {
       return who.user
     },

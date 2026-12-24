@@ -16,11 +16,8 @@ class Arriving {
     return this.onTheWay
   }
   begin() {
-    this.done = 0
-    this.total = null
-    this.stuck = false
+    this.reset()
     this.showing = true
-    this.onTheWay.clear()
     this.stalling()
   }
   listing(paths: readonly string[]) {

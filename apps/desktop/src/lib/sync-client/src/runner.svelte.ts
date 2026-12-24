@@ -1977,9 +1977,9 @@ async function listingOf(signIn: SyncSignIn, spaceId: string): Promise<V1Listing
 function signInOf(id: string): () => SyncSignIn | null {
   return () => (runner.holderNow() === id ? account.signIn : null)
 }
-account.forgetWithSession((keepHere) => {
+account.forgetWithSession((how) => {
   const id = runner.accountNow
-  if (id) void runner.signedOut(id, keepHere)
+  if (id) void runner.signedOut(id, how === 'deleted')
 })
 account.askBeforeLeaving(() => runner.sentBeforeLeaving())
 function pageNotes(engine: Engine): Carried[] {

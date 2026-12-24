@@ -35,32 +35,22 @@ class Connectors {
   get readOnly(): boolean {
     return this.reads.value.readOnly
   }
-  restore() {
-    account.forgetWithSession(() => {
-      this.clients = []
-      this.token = null
-      this.freshToken = null
-      this.busy = false
-      this.error = null
-    })
+  forget() {
+    this.clients = []
+    this.token = null
+    this.freshToken = null
+    this.busy = false
+    this.error = null
   }
   choose(client: Client) {
     this.picked.change(() => client)
   }
   async load() {
-    if (!account.me) {
-      this.clients = []
-      this.token = null
-      return
-    }
+    if (!account.me) return
     try {
-      const listed = await api.connector(account.me)
-      this.clients = listed.clients
-      this.token = {
-        exists: listed.exists,
-        readOnly: listed.readOnly,
-        lastUsedAt: listed.lastUsedAt,
-      }
+      const { clients, ...token } = await api.connector(account.me)
+      this.clients = clients
+      this.token = token
     } catch {
       // A failed refresh keeps what was last known.
     }
@@ -113,3 +103,4 @@ class Connectors {
   }
 }
 export const connectors = new Connectors()
+account.forgetWithSession(() => connectors.forget())

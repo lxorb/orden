@@ -107,7 +107,7 @@ export const world: VaultWorld = {
   },
 }
 export const vault = new Vault(world)
-account.forgetWithSession((kept, _, user) => void vault.left(user, kept))
+account.forgetWithSession((how, user) => void vault.left(user, how === 'deleted'))
 let started = false
 export function startVault(): void {
   if (started) return

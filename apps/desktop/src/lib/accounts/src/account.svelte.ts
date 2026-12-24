@@ -4,7 +4,6 @@ import { api, ApiError, BASE, fromServer, SignIn } from './client'
 import type { Presence } from './face'
 import type { Account, Guest, RemoteSpace } from './routes'
 import { arriving } from './arriving.svelte'
-import { usage } from './usage.svelte'
 import {
   fetchPicturesWith,
   heardElsewhere,
@@ -16,7 +15,9 @@ import {
   forget,
   keep,
   amend,
+  localDate,
   parsed,
+  stored,
   storedText,
   waited,
   locksWork,
@@ -26,11 +27,11 @@ import { busy, Left, prompt } from '../../ui-kit/src/api'
 import { called, type Person } from './person'
 
 const STORAGE_KEY = 'orden:session'
+const LEAVING = 'orden:leaving'
 const LAST_KNOWN = 'orden:account-known'
 const BEFORE_KNOWN = ['orden:todos-owner', 'orden:session-owner']
 const UNSETTLED = 'orden:unsettled'
 const SETTLING = 'orden:settling'
-const LEAVING = 'orden:leaving'
 const CHAT_SPACES = 'orden:chat-spaces'
 export const GUEST_WAS = 'orden:guest-was'
 const BECAME = 'orden:guests-became'
@@ -67,14 +68,46 @@ function heldIn(saved: unknown, token: string): Held | null {
   return { token, who: saved.who, known: knownIn(saved.known) }
 }
 export type Step = 'email' | 'code'
-export type Leaving = 'asked' | 'told' | 'deleted' | 'expired'
-type Ended = (kept: boolean, accountGone: boolean, user: string | null, pressed: boolean) => void
+export type End = 'told' | 'deleted' | 'expired'
+export type Ended = (how: End, user: string | null) => void
 const TRIES = [400, 1200, 2500]
 function rejected(error: unknown): boolean {
   return fromServer(error) && error.status === 401
 }
 function statusOf(error: unknown): number | null {
   return error instanceof Error && 'status' in error && typeof error.status === 'number' ? error.status : null
+}
+interface Leaving {
+  email: string
+  on: number
+}
+export function markLeaving(email: string, on: unknown): void {
+  if (typeof on === 'number' && on > Date.now()) amend(LEAVING, () => ({ email, on }))
+}
+export function leavingNow(at = Date.now()): Leaving | null {
+  const saved = stored(LEAVING)
+  if (!isRecord(saved) || typeof saved.email !== 'string' || typeof saved.on !== 'number') return null
+  if (saved.on > at) return { email: saved.email, on: saved.on }
+  forget(LEAVING)
+  return null
+}
+export function leavingDay(on: number): string {
+  return localDate(on, { dateStyle: 'long' })
+}
+export class Countdown {
+  left = $state(0)
+  private timer: ReturnType<typeof setInterval> | undefined
+  from(seconds: number) {
+    this.stop()
+    this.left = seconds
+    this.timer = setInterval(() => {
+      this.left -= 1
+      if (this.left <= 0) this.stop()
+    }, 1000)
+  }
+  stop() {
+    clearInterval(this.timer)
+  }
 }
 class Holder {
   token = $state<string | null>(null)
@@ -175,7 +208,10 @@ class Holder {
   email = $state('')
   error = $state<string | null>(null)
   busy = $state(false)
-  resendIn = $state(0)
+  private readonly resend = new Countdown()
+  get resendIn(): number {
+    return this.resend.left
+  }
   settling = $state(false)
   restoring = $state(false)
   private lookedFor: () => void = () => undefined
@@ -284,7 +320,7 @@ class Holder {
     } catch (error) {
       if (!rejected(error)) return false
       if (await locksWork()) await locks()?.request(JOINING, () => undefined)
-      if (this.token === token) this.forget()
+      if (this.token === token) this.forget('expired')
       return true
     }
     await this.loadSpaces().catch(() => undefined)
@@ -319,7 +355,7 @@ class Holder {
     try {
       const { resendIn } = await api.requestCode(address)
       this.step = 'code'
-      this.startResendTimer(resendIn)
+      this.resend.from(resendIn)
     } catch (error) {
       this.error = error instanceof ApiError ? error.message : 'could not reach the server'
     } finally {
@@ -359,7 +395,7 @@ class Holder {
     this.error = null
     this.step = 'code'
     this.open = true
-    this.startResendTimer(resendIn)
+    this.resend.from(resendIn)
   }
   private async whole(token: string, user: Account): Promise<Account> {
     if (user.syncVersion !== undefined) return user
@@ -368,7 +404,7 @@ class Holder {
   }
   private leaveFor(token: string, next: string | null) {
     if (!this.token || this.token === token) return
-    if (this.who === null || this.who !== next) this.forget()
+    if (this.who === null || this.who !== next) this.forget('expired')
   }
   async arrive(token: string, { user, guest }: SignedIn, { heard = false, staying = false } = {}) {
     if (user) user = await this.whole(token, user)
@@ -380,7 +416,7 @@ class Holder {
     }
     if (was && this.ownerNow(guestId(was)) === user?.id) keep(GUEST_WAS, was.id)
     else this.leaveFor(token, user?.id ?? (guest ? guestId(guest) : null))
-    this.stopResendTimer()
+    this.resend.stop()
     if (user && !heard) this.holdSettling(user.id)
     if (user) this.settling = true
     this.signedInAs(token, { user, guest })
@@ -428,10 +464,10 @@ class Holder {
     if (held && unsettled()) await held.request(SETTLING, turn)
     else await turn()
   }
-  async signOut(how: Leaving = 'told') {
+  async signOut(how: End | 'asked' = 'told') {
     if (how === 'asked' && this.signedIn && !(await this.mayLeave())) return
     const token = this.token
-    this.forget(how === 'deleted', how === 'deleted', how !== 'expired')
+    this.forget(how === 'asked' ? 'told' : how)
     if (token) await api.signOut(token).catch(() => undefined)
   }
   async leave() {
@@ -494,19 +530,18 @@ class Holder {
   private askAgain(token: string, tries: number) {
     void this.asked(token).then(() => this.askLater(token, tries))
   }
-  private forget(kept = false, accountGone = false, pressed = false) {
+  private forget(how: End) {
     const user = this.known?.id ?? null
-    if (accountGone && user) this.became.change((names) => ({ ...names, [user]: NOBODY }))
+    if (how === 'deleted' && user) this.became.change((names) => ({ ...names, [user]: NOBODY }))
     else this.became.reread()
     clearTimeout(this.asking)
     arriving.reset()
-    usage.reset()
     if (storedText(STORAGE_KEY) === this.token) forget(STORAGE_KEY)
     this.chatsKept.change(() => [])
     forget(CHAT_SPACES)
     if (this.askingHere) forget(UNSETTLED)
     this.letGoOfSettling()
-    this.stopResendTimer()
+    this.resend.stop()
     this.token = null
     this.user = null
     this.wishes = []
@@ -520,20 +555,7 @@ class Holder {
     this.lockedSpaces = []
     this.listed = false
     prompt.dismissAll()
-    for (const clear of this.alsoForget) clear(kept, accountGone, user, pressed)
-  }
-  private resendTimer: ReturnType<typeof setInterval> | undefined
-  private startResendTimer(seconds: number) {
-    this.stopResendTimer()
-    this.resendIn = seconds
-    this.resendTimer = setInterval(() => {
-      this.resendIn -= 1
-      if (this.resendIn <= 0) this.stopResendTimer()
-    }, 1000)
-  }
-  private stopResendTimer() {
-    clearInterval(this.resendTimer)
-    this.resendTimer = undefined
+    for (const clear of this.alsoForget) clear(how, user)
   }
 }
 export const account = new Holder()

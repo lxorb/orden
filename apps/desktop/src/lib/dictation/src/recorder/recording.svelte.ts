@@ -83,6 +83,6 @@ class Recorder {
 }
 export const recorder = new Recorder()
 reloading.holds(() => recorder.on || recorder.saving)
-account.forgetWithSession((_kept, accountGone, user) => {
-  unawaited(recorder.leave().then(() => (accountGone && user ? dropOf(user) : undefined)))
+account.forgetWithSession((how, user) => {
+  unawaited(recorder.leave().then(() => (how === 'deleted' && user ? dropOf(user) : undefined)))
 })

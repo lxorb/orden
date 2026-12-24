@@ -18,6 +18,7 @@ import {
 } from '../../platform/src/api'
 import { meetAcross, type NoteDoc, unixLines } from '../../documents/src/api'
 import type { FileOp } from '../../file-ops/src/api'
+import type { End } from '../../accounts/src/api'
 
 interface Joined {
   readonly free: Promise<void>
@@ -326,13 +327,14 @@ export class Across {
   }
 }
 interface Leaves {
-  forgetWithSession(clear: (kept: boolean, accountGone: boolean, user: string | null, pressed: boolean) => void): void
-  signOut(how: 'told' | 'deleted' | 'expired'): Promise<unknown>
+  forgetWithSession(clear: (how: End) => void): void
+  signOut(how: End): Promise<unknown>
 }
 export function relaySignOut(account: Leaves, windows: Pick<Windows, 'say' | 'hear'>): void {
   let told = false
-  account.forgetWithSession((kept, accountGone, _user, pressed) => {
-    if (!told) windows.say('signed-out', { kept, accountGone, pressed })
+  account.forgetWithSession((how) => {
+    const accountGone = how === 'deleted'
+    if (!told) windows.say('signed-out', { kept: accountGone, accountGone, pressed: how !== 'expired' })
   })
   windows.hear('signed-out', ({ accountGone, pressed }) => {
     told = true
