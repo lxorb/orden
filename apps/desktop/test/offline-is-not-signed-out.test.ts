@@ -1,7 +1,5 @@
-import { afterEach, expect, test, vi } from 'vitest'
-import { memoryStorage } from './disk'
+import { afterEach, expect, test } from 'vitest'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { account } = await import('../src/lib/accounts/src/api')
 const { accountRows } = await import('../src/lib/settings/src/account-rows')
 const { places } = await import('../src/lib/settings/src/places')

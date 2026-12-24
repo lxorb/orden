@@ -10,12 +10,6 @@ vi.stubGlobal(
   },
 )
 Element.prototype.scrollIntoView = () => undefined
-Element.prototype.animate = () =>
-  ({
-    cancel: () => undefined,
-    finished: Promise.resolve(),
-    effect: { getComputedTiming: () => ({ delay: 0, duration: 0 }) },
-  }) as unknown as Animation
 
 const nothing = () => vi.fn((..._said: unknown[]): unknown => undefined)
 const fresh = () => ({

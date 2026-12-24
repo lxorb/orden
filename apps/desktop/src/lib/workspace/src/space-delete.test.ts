@@ -4,7 +4,6 @@ import { serveSyncStore } from '../../../../test/sync-store'
 const sent: string[] = []
 let trees = new Map<string, unknown>()
 vi.mock('../../platform/src/tauri', () => ({
-  isNative: false,
   invoke: (command: string, args?: Record<string, unknown>) => {
     sent.push(command)
     if (command === 'read_tree') return Promise.resolve(trees.get(String(args?.root)) ?? null)
@@ -26,7 +25,6 @@ const synced = vi.hoisted(() => ({
   holds: (path: string) => Promise.resolve(!unpushed.has(path)),
   ending: () => Promise.resolve({ owe: () => undefined, tell: () => Promise.resolve() }),
 }))
-vi.mock('../../sharing/src/api', () => ({ roleAsked: () => Promise.resolve('owner') }))
 vi.mock('../../sync-store/src/api', () => ({ sync: synced }))
 serveSyncStore(synced)
 const { deleteSpace } = await import('./space-changes')

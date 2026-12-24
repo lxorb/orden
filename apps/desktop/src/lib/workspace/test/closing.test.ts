@@ -3,8 +3,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 const heard = new Map<string, () => void>()
 const did: string[] = []
 let closeAsked: (event: { preventDefault(): void }) => void
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   currentWindow: () =>
     Promise.resolve({

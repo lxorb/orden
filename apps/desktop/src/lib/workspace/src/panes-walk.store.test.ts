@@ -1,17 +1,14 @@
 import { expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 import { type Frame, type Landing, type Pane, panesIn } from '../../panes/src/api'
 import type { Tab } from '../../documents/src/api'
 import { panesOf } from '../../session/src/api'
 
-vi.mock('../../platform/src/tauri', (original) => machine(original))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/tauri', () => machine())
+vi.mock('../../platform/src/api', () => ({
   markPainted: () => undefined,
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: '' })
 const SPACES = [
   { id: 'one', name: 'One', root: '/spaces/One' },

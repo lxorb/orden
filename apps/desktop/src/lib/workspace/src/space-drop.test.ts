@@ -1,13 +1,11 @@
 import { describe, expect, test, vi } from 'vitest'
 
 let unchanged = false
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args?: Record<string, unknown>) => {
     return Promise.resolve(command === 'drop_space' && args?.since === 7 ? unchanged : null)
   },
 }))
-vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
 const { dropSpace } = await import('./space-changes')
 const { leaveSpaces, leftBy } = await import('../../left-spaces/src/api')
 describe('a space dropped for good', () => {

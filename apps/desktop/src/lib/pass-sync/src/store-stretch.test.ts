@@ -3,8 +3,7 @@ import { stretch } from '@orden/pass/crypto'
 import { describe, expect, test, vi } from 'vitest'
 
 const native = vi.hoisted(() => ({ asked: [] as string[] }))
-vi.mock('../../platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isNative: true,
   isDesktop: true,
   invoke: (command: string) => {

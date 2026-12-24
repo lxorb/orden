@@ -26,8 +26,6 @@ vi.mock('../../accounts/src/api', () => ({
     get signIn() {
       return server.signIn
     },
-    spaces: [],
-    loadSpaces: () => Promise.resolve(),
   },
   api: {
     saveSpacePart: (_by: unknown, _id: string, _part: string, body: object) => {
@@ -121,12 +119,6 @@ describe('a folder that holds only pictures', () => {
 })
 function inMemory() {
   vi.useFakeTimers()
-  const store = new Map<string, string>()
-  vi.stubGlobal('localStorage', {
-    getItem: (key: string) => store.get(key) ?? null,
-    setItem: (key: string, value: string) => void store.set(key, value),
-    removeItem: (key: string) => void store.delete(key),
-  })
   vi.stubGlobal('window', new EventTarget())
 }
 function outOfMemory() {

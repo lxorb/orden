@@ -4,8 +4,7 @@ import { settle } from '../../../../test/effects/settle'
 
 const TOKEN = 'f3a1'.repeat(16)
 const minted = vi.hoisted(() => ({ names: [] as string[], give: [] as ((minted: { token: string }) => void)[] }))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   platform: () => 'linux',
   storedText: () => 'other',

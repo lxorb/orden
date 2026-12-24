@@ -1,16 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
-const held = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => held.get(key) ?? null,
-  setItem: (key: string, value: string) => void held.set(key, value),
-  removeItem: (key: string) => void held.delete(key),
-  key: (index: number) => [...held.keys()][index] ?? null,
-  get length() {
-    return held.size
-  },
-  clear: () => held.clear(),
-})
 const world = vi.hoisted(() => ({
   who: null as string | null,
   answer: 0,
@@ -18,9 +7,8 @@ const world = vi.hoisted(() => ({
   kept: undefined as { icon: string | null; tint?: string | null } | undefined,
 }))
 vi.mock('../../accounts/src/api', async (importOriginal) => {
-  const { ApiError, turnedDown } = await importOriginal<{
+  const { ApiError } = await importOriginal<{
     ApiError: new (status: number, message: string, body: unknown) => Error
-    turnedDown: (error: unknown) => boolean
   }>()
   const ask = (what: string) => () => {
     world.asked.push(what)
@@ -42,12 +30,11 @@ vi.mock('../../accounts/src/api', async (importOriginal) => {
       renameSpace: ask('name'),
       reorderSpaces: ask('order'),
     },
-    turnedDown,
   }
 })
 const owed = await import('../src/api')
 beforeEach(() => {
-  held.clear()
+  localStorage.clear()
   world.who = null
   world.answer = 0
   world.asked = []

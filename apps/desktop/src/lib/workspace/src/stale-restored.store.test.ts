@@ -1,10 +1,9 @@
 import { describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 
 const refused = vi.hoisted(() => ({ write: false }))
-vi.mock('../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../platform/src/tauri', () =>
+  machine({
     invoke: (command: string, args?: Record<string, unknown>) => {
       if (command === 'write_note') {
         if (refused.write) return Promise.reject(new Error('no room'))
@@ -17,7 +16,6 @@ vi.mock('../../platform/src/tauri', (original) =>
 )
 const writes: string[] = []
 const versions: string[] = []
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { startAcross } = await import('./across')
 await startAcross()

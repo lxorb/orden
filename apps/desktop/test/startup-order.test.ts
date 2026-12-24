@@ -1,6 +1,5 @@
 import 'fake-indexeddb/auto'
 import { expect, test, vi } from 'vitest'
-import { memoryStorage } from './disk'
 import { withLook } from './look'
 
 let frames = 0
@@ -25,13 +24,11 @@ const row = (path: string, children?: unknown[]) => ({
   children: children ?? [],
 })
 const sent: { command: string; listed: boolean; frames: number }[] = []
-vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
+vi.mock('../src/lib/platform/src/tauri', () => ({
   isNative: true,
-  isDesktop: false,
   invoke: withLook(async (command: string, args?: Record<string, unknown>) => {
     const { workspace } = await import('../src/lib/workspace/src/api')
-    sent.push({ command, listed: !!workspace.tree, frames })
+    if (command !== 'write_log') sent.push({ command, listed: !!workspace.tree, frames })
     const root = typeof args?.root === 'string' ? args.root : '/space'
     if (command === 'list_spaces') return ['space', 'other'].map((name) => ({ name, path: `/${name}` }))
     if (command === 'read_tree')
@@ -43,7 +40,6 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
     return command === 'scan_links' ? { notes: [], files: [] } : undefined
   }),
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../src/lib/workspace/src/api')
 const { links } = await import('../src/lib/link-index/src/api')
 const { startup } = await import('../src/lib/launch/src/api')

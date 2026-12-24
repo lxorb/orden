@@ -9,8 +9,7 @@ const server = vi.hoisted(() => ({
 vi.mock('./account.svelte', async () => ({
   account: (server.account = (await import('../test/fakes')).accountDouble()),
 }))
-vi.mock('./client', async (original) => ({
-  ...(await original<object>()),
+vi.mock('./client', () => ({
   api: {
     usage: (me: Me) =>
       me.ask(() => new Promise((done) => server.held.push(() => done({ used: server.used, limit: 100 })))),

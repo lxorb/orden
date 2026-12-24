@@ -1,11 +1,8 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.mock('../../spelling/src/api', async (original) => ({
-  ...(await original<typeof import('../../spelling/src/api')>()),
+vi.mock('../../spelling/src/api', () => ({
   choosable: true,
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { modes } = await import('../../modes/src/api')
 const { spellingGroups } = await import('./spelling-pane')
 const { inForceNow } = await import('../../spelling/src/api')

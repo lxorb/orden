@@ -9,8 +9,7 @@ const server = vi.hoisted((): { blobs: number; up: string[]; sent: Event[]; lose
   sent: [],
   loses: false,
 }))
-vi.mock('../../accounts/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/api')>()),
+vi.mock('../../accounts/src/api', () => ({
   request: (path: string, { body }: { body?: { events?: Event[]; hashes?: string[] } }) => {
     if (path.endsWith('/members')) return Promise.resolve({ members: [] })
     if (body?.hashes) return Promise.resolve({ kept: body.hashes.filter((one) => server.up.includes(one)) })

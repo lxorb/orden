@@ -47,7 +47,6 @@ vi.mock('../../platform/src/tauri', () => ({
     if (command === 'read_note') return Promise.reject(new Error('not found'))
     return Promise.reject(new Error(`no ${command} here`))
   },
-  joinPath: (dir: string, relative: string) => `${dir}/${relative}`,
   isDesktop: true,
 }))
 vi.mock('./apply', () => ({

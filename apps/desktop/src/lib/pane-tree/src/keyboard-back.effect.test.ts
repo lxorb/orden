@@ -1,29 +1,8 @@
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { withLook } from '../../../../test/look'
+import { disk, machine } from '../../../../test/machine'
 
-const asked = vi.hoisted(() => [] as string[])
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
-  isDesktop: true,
-  isNative: true,
-  invoke: withLook((command: string, args?: { path?: string }) => {
-    asked.push(command)
-    if (command === 'read_note') return Promise.resolve(`Words of ${args?.path ?? ''}.`)
-    return Promise.resolve(undefined)
-  }),
-}))
-vi.mock('../../surfaces/src/api', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../surfaces/src/api')>()
-  const counted = () => import('../test/Counted.svelte').then((one) => one.default)
-  return { ...real, tabSurfaces: { ...real.tabSurfaces, terminal: counted, web: counted } }
-})
-Element.prototype.animate = () =>
-  ({
-    cancel: () => undefined,
-    finished: Promise.resolve(),
-    effect: { getComputedTiming: () => ({ delay: 0, duration: 0 }) },
-  }) as unknown as Animation
+vi.mock('../../platform/src/tauri', () => machine())
 Element.prototype.scrollIntoView = () => undefined
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList
 Range.prototype.getBoundingClientRect = () => new DOMRect()
@@ -41,6 +20,7 @@ beforeEach(() => {
   workspace.tabs = []
   workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   workspace.activeSpaceId = 's'
+  for (const name of ['A', 'B', 'Closed']) disk.files.set(`/space/${name}.md`, `Words of ${name}.`)
   target = document.createElement('div')
   document.body.append(target)
   keyboardInApp = false
@@ -63,10 +43,10 @@ function onAPage(): { one: string; two: string; page: string } {
   workspace.activate(page)
   shown = mount(Pane, { target, props: { pane: workspace.panes.focused } })
   flushSync()
-  asked.length = 0
+  disk.sent.length = 0
   return { one, two, page }
 }
-const taken = () => asked.filter((one) => one === 'keyboard_own').length
+const taken = () => disk.asked('keyboard_own').length
 test.each([
   ['a press on its tab or a pick in the overview', ({ one }: { one: string }) => workspace.activate(one)],
   ['Ctrl+Tab', () => cycleTab(-1)],
@@ -98,7 +78,7 @@ test('a step back or forth in a note tab while the keyboard is in a page takes i
   flushSync()
   const note = workspace.active
   expect(note?.path).toBe('/space/B.md')
-  asked.length = 0
+  disk.sent.length = 0
   workspace.goBack(note?.id ?? null)
   await vi.waitFor(() => expect(workspace.active?.path).toBe('/space/A.md'))
   flushSync()

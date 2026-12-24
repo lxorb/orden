@@ -1,8 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 
 const kept = vi.hoisted(() => new Map<string, unknown>())
-vi.mock('../../../theme/src/api', async (real) => ({
-  ...(await real<object>()),
+vi.mock('../../../theme/src/api', () => ({
   theme: { keptFor: (owner: string, id: string) => (owner === 'wallpaper' ? kept.get(id) : undefined) },
 }))
 const { TINT_INITIAL } = await import('./look')

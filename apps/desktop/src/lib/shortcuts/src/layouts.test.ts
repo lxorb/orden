@@ -3,9 +3,8 @@ import { join, relative } from 'node:path'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { parseCombination } from '../../ui-kit/src/keys'
 import { LAYOUTS, letterUnder, pressOn, readsLayout } from '../../ui-kit/test/layouts'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { shortcuts, SHORTCUTS } = await import('./api')
 const PLATFORMS = ['win', 'linux', 'mac'] as const
 const onPlatform = (platform: string) => {

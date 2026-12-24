@@ -1,8 +1,7 @@
 import { flushSync } from 'svelte'
 import { expect, test, vi } from 'vitest'
 
-vi.mock('../../opencode-client/src/api', async (actual) => ({
-  ...(await actual<typeof import('../../opencode-client/src/api')>()),
+vi.mock('../../opencode-client/src/api', () => ({
   openCodeStatus: () => Promise.resolve({ state: 'running' }),
   opencode: {
     providers: () => Promise.resolve({ all: [], connected: ['openai'], default: {} }),

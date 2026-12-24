@@ -1,9 +1,9 @@
 import '../../sync-ports'
 import { needPort, providePort } from '@orden/contracts'
-import { expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 import { tokenOf, withLook } from '../../../../test/look'
 
-const { Disk, memoryStorage } = await import('../../../../test/disk')
+const { Disk } = await import('../../../../test/disk')
 const d = new Disk()
 const ROOT = '/s'
 const PATH = '/s/Plan.md'
@@ -34,7 +34,6 @@ providePort('backend.web', {
     return out as T
   }),
 })
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, acrossStarting } = await import('../../workspace/src/api')
 await (await acrossStarting()).startAcross()
 const { appWorld } = await import('./api')

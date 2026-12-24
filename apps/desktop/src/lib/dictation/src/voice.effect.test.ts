@@ -14,7 +14,7 @@ const world = vi.hoisted(() => ({
   left: 0,
   released: 0,
   owes: true,
-  signOut: (): void => undefined,
+  leaving: [] as (() => void)[],
   done: [] as (() => void)[],
   opens: Promise.resolve(),
   local: { fits: false, ready: false, keepsUp: true, fetched: 0 },
@@ -58,7 +58,6 @@ vi.mock('./local.svelte', () => ({
   },
 }))
 vi.mock('./device', () => ({
-  speechRecogniser: () => (globalThis as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition,
   listenOnDevice: () => {
     world.started.push({ engine: 'device', words: [] })
     return Promise.resolve({
@@ -77,20 +76,10 @@ vi.mock('../../accounts/src/account.svelte', () => ({
     get me() {
       return world.token
     },
-    forgetWithSession: (clear: () => void) => (world.signOut = clear),
+    forgetWithSession: (clear: () => void) => void world.leaving.push(clear),
   },
 }))
 vi.mock('../../ai-providers/src/api', () => ({ transcriberNow: () => world.provider }))
-vi.mock('../../shortcuts/src/api', () => ({
-  shortcuts: {
-    pressed: (id: string, event: KeyboardEvent) =>
-      id === 'field.dictate' && event.altKey && event.key.toLowerCase() === 'v',
-    tip: () => () => () => undefined,
-  },
-}))
-vi.mock('../../ui-kit/src/message', () => ({
-  message: (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback),
-}))
 const { engines } = await import('./engines.svelte')
 const { voice } = await import('./voice.svelte')
 const { dictating, HOLD } = await import('./keys')
@@ -332,7 +321,7 @@ describe('a dictation that could not be written down (#2536)', () => {
     expect(button().getAttribute('aria-label')).toBe('Try again')
   })
   test('goes with the account that spoke it', async () => {
-    world.signOut()
+    for (const clear of world.leaving) clear()
     await settle()
     expect(button().getAttribute('aria-label')).toBe('Dictate')
   })

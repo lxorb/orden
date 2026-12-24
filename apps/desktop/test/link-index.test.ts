@@ -69,8 +69,7 @@ function rowsOf(root: string) {
     files: inside.filter((one) => !isNote(one)).map(own),
   }
 }
-vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
+vi.mock('../src/lib/platform/src/tauri', async () => ({
   invoke: withLook(async (command: string, args?: Args) => {
     const path = textOf(args, 'path').slice(ROOT.length + 1)
     switch (command) {
@@ -112,8 +111,7 @@ vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
     }
   }),
 }))
-vi.mock('../src/lib/sharing/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/sharing/src/sharing.svelte')>()),
+vi.mock('../src/lib/sharing/src/api', () => ({
   canWriteAt: (path: string) => !odd.readOnly.has(path),
   trustsHtmlAt: (path: string | null) => path === null || !odd.theirs.has(path),
 }))

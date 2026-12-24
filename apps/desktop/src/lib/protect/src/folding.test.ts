@@ -1,5 +1,4 @@
 import { expect, test } from 'vitest'
-import '../test/storage'
 
 const { answeredCase, pathKey } = await import('../../platform/src/space-paths')
 const { Protection } = await import('./protection.svelte')

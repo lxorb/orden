@@ -1,10 +1,8 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
 
 const disk = vi.hoisted(() => ({ written: [] as string[], kept: new Map<string, string>(), assets: [] as string[] }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: withLook((command: string, args?: { path?: string; name?: string; content?: string }) => {
     if (command === 'write_note') disk.written.push(args?.path ?? '')
@@ -19,8 +17,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
   }),
 }))
 vi.mock('../../ui-kit/src/prompt.svelte', () => ({ prompt: { choose: () => Promise.resolve('all') } }))
-vi.mock('../../pdf/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../pdf/src/api')>()),
+vi.mock('../../pdf/src/api', () => ({
   pdfjs: () => Promise.resolve({}),
   loading: () => ({
     promise: Promise.resolve({
@@ -35,7 +32,6 @@ vi.mock('../../pdf/src/api', async (importOriginal) => ({
     destroy: () => Promise.resolve(),
   }),
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const sheet = { getContext: () => ({}), toBlob: (done: (blob: Blob) => void) => done(new Blob(['png'])) }
 const { run } = await import('./actions')
 const { CanvasStore } = await import('./store.svelte')

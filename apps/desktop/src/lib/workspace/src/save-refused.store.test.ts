@@ -1,13 +1,12 @@
 import '../../sync-ports'
 import { providePort } from '@orden/contracts'
-import { expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 
-const { Disk, memoryStorage } = await import('../../../../test/disk')
+const { Disk } = await import('../../../../test/disk')
 const d = new Disk()
 providePort('backend.web', {
   invoke: <T>(command: string, args?: Record<string, unknown>) => d.invoke(command, args) as Promise<T>,
 })
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./api')
 await (await (await import('./api')).acrossStarting()).startAcross()
 const ROOT = '/spaces/Theirs'

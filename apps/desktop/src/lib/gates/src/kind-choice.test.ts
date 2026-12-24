@@ -1,11 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const saved = vi.hoisted(() => [] as [string, unknown][])
 const net = vi.hoisted(() => ({ down: false, answer: {} }))
-vi.mock('../../accounts/src/client', async (actual) => ({
-  ...(await actual<typeof import('../../accounts/src/client')>()),
+vi.mock('../../accounts/src/client', () => ({
   api: {
     saveSettings: (token: string, patch: unknown) => {
       if (net.down) return Promise.reject(new Error('offline'))

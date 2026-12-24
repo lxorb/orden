@@ -3,8 +3,7 @@ import { elapse } from '../../../../test/effects/settle'
 import { forReader } from '../../platform/src/api'
 
 const disk = vi.hoisted(() => ({ bytes: 1, open: 0 }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   fileBytes: () => Promise.resolve(new Uint8Array([disk.bytes])),
 }))
 vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => ({

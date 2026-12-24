@@ -33,15 +33,11 @@ vi.mock('./verbs', async () => {
   }
 })
 vi.mock('../../platform/src/tauri', () => ({
-  isNative: false,
-  isDesktop: false,
-  invoke: () => Promise.resolve(null),
   openExternal: (url: string) => {
     world.went.push(url)
     return Promise.resolve()
   },
 }))
-vi.stubGlobal('localStorage', (await import('../../../../test/disk')).memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const { startAutomation } = await import('./start')
 const { busy } = await import('../../ui-kit/src/busy.svelte')

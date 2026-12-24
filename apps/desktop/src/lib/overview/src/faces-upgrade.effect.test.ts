@@ -1,8 +1,6 @@
 import 'fake-indexeddb/auto'
-import { expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 
-const { memoryStorage } = await import('../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 function writtenBefore(): Promise<void> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open('orden-overview-faces', 1)

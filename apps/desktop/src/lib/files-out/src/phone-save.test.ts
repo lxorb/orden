@@ -6,9 +6,6 @@ let answer: boolean | null = true
 vi.mock('../../platform/src/tauri', () => ({
   isNative: true,
   isMobile: true,
-  isDesktop: false,
-  folderOf: (path: string) => path.replace(/[\\/][^\\/]*$/, ''),
-  joinPath: (dir: string, relative: string) => `${dir}/${relative}`,
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     calls.push({ command, args })
     if (command === 'spaces_root') return Promise.resolve('/phone/spaces')
@@ -18,7 +15,6 @@ vi.mock('../../platform/src/tauri', () => ({
   },
 }))
 vi.mock('../../platform/src/hand-out', () => ({
-  handsOut: () => true,
   handOut: (name: string, blob: Blob) => {
     handed.push({ name, blob })
     return Promise.resolve(answer)

@@ -4,8 +4,7 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, expect, test, vi } from 'vitest'
 
 const logged = vi.hoisted(() => [] as string[])
-vi.mock('../../src/lib/platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/api')>()),
+vi.mock('../../src/lib/platform/src/api', () => ({
   log: (level: string, text: string) => logged.push(`${level} ${text}`),
 }))
 const { held } = await import('./region-state.svelte')

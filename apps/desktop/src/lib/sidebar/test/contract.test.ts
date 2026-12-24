@@ -2,9 +2,8 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { registerSidebarPart } from '@orden/contracts'
 import { render } from 'svelte/server'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 
-vi.mock('../../surfaces/src/api', () => ({ showFeedback: () => undefined }))
 const { SidebarFoot } = await import('../src/api')
 const LIB = join(import.meta.dirname, '../..')
 

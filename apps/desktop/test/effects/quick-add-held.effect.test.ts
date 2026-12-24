@@ -3,8 +3,7 @@ import { fakeLocks } from '../fake-locks'
 import { settle } from './settle'
 
 const keys: unknown[] = []
-vi.mock('../../src/lib/platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../../src/lib/platform/src/tauri')>()),
+vi.mock('../../src/lib/platform/src/tauri', () => ({
   invoke: vi.fn((command: string, args?: { key?: string | null }) => {
     if (command === 'quick_add_key') keys.push(args?.key)
     return Promise.resolve()
@@ -16,7 +15,7 @@ const { listen } = await quickAnywhere()
 let stop: (() => void) | undefined
 function elsewhere(key: string, newValue: string) {
   localStorage.setItem(key, newValue)
-  window.dispatchEvent(new StorageEvent('storage', { key, newValue, storageArea: localStorage }))
+  window.dispatchEvent(new StorageEvent('storage', { key, newValue }))
 }
 afterEach(() => {
   quickAdd.anywhere.set(true)

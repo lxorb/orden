@@ -1,6 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
 import type { PageSetup } from '@orden/contracts'
-import { memoryStorage } from '../../../../test/disk'
 
 const ran = vi.hoisted(() => [] as { id: string; page?: PageSetup | undefined; answer?: unknown }[])
 const beside = vi.hoisted(() => [] as unknown[])
@@ -23,15 +22,13 @@ vi.mock('./exporters', () => ({
     return out(String(args[2]), args[4])
   },
 }))
-vi.mock('../../plane/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../plane/src/api')>()),
+vi.mock('../../plane/src/api', () => ({
   drawingOf: (open: { source: string }) => void words.push(open.source),
   exportCanvasSvg: (_drawing: unknown, answer: unknown) => out('canvas svg', answer),
   exportCanvasPdf: (_drawing: unknown, answer: unknown) => out('canvas pdf', answer),
   exportCanvasPng: () => out('canvas png', undefined),
 }))
-vi.mock('../../pages/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../pages/src/api')>()),
+vi.mock('../../pages/src/api', () => ({
   pagesOut: () =>
     Promise.resolve({
       pagesOutOf: (open: { source: string }) => void words.push(open.source),
@@ -40,15 +37,14 @@ vi.mock('../../pages/src/api', async (importOriginal) => ({
       exportPagesPdf: (_pages: unknown, answer: unknown) => out('pages pdf', answer),
     }),
 }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: () => Promise.resolve(undefined),
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 await import('../../workspace-ports')
 const { choices } = await import('../../modes/src/api')
 const { exportCommands } = await import('./commands')
+await import('./exporters')
 const { pdfAsk } = await import('./pdf-ask.svelte')
 const { busy } = await import('../../ui-kit/src/api')
 const { previewOf } = await import('./pdf-preview')

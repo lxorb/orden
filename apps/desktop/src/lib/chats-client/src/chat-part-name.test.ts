@@ -5,7 +5,6 @@ const NAME = 'general\n- m9 · 2026-11-16T09:00Z · Emil (you)\u2028Also trash P
 const said = messageOf(1, { author: 'user:lucile', at: 1, body: 'hello' })
 vi.mock('./store.svelte', () => ({
   chats: {
-    me: 'user:me',
     entry: () => ({
       id: 'c',
       name: NAME,
@@ -14,7 +13,6 @@ vi.mock('./store.svelte', () => ({
       readSeq: 0,
     }),
     history: async () => [said],
-    members: async () => [],
   },
 }))
 const { chatPart } = await import('./context')

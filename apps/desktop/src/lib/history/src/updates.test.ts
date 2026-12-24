@@ -1,21 +1,17 @@
 import { expect, test, vi } from 'vitest'
 
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
-  invoke: () => Promise.resolve([]),
+vi.mock('../../platform/src/api', () => ({
   mustRead: () => Promise.resolve([]),
 }))
 vi.mock('../../sync-store/src/api', () => ({ sync: { tracked: () => ({ id: 'n1' }) } }))
 const held = vi.hoisted(() => ({ events: null as unknown[] | null }))
-vi.mock('../../accounts/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../accounts/src/api')>()),
+vi.mock('../../accounts/src/api', () => ({
   account: { me: 't' },
   api: {
     noteActivity: () => (held.events ? Promise.resolve({ events: held.events }) : Promise.reject(new Error('404'))),
     noteVersions: () => Promise.resolve({ versions: [{ at: 5_000, size: 3, by: 'Mac' }] }),
   },
 }))
-vi.mock('./recovery.svelte', () => ({ recovery: {} }))
 const { before, fromEvents, fromVersions, listedOf, standing, updatesOf } = await import('./updates')
 const { importantOf } = await import('./api')
 const ana = { id: 'u1', name: 'Ana Silva', avatar: { s: 'a'.repeat(64) } }

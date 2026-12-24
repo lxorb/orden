@@ -5,13 +5,11 @@ import { providePort } from '@orden/contracts'
 import type { Call } from '../../agent-verbs/src/api'
 
 const seen = vi.hoisted(() => ({ looks: [] as unknown[], reaches: [] as unknown[], reach: () => false }))
-vi.mock('../../agent-verbs/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../agent-verbs/src/api')>()),
+vi.mock('../../agent-verbs/src/api', () => ({
   sharedSource: () => null,
   onDisk: (_place: unknown, relative: string) => `/s/${relative}`,
 }))
-vi.mock('../../reader-verbs/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../reader-verbs/src/api')>()),
+vi.mock('../../reader-verbs/src/api', () => ({
   agentReach: () => seen.reach,
 }))
 vi.mock('./canvas', () => ({
@@ -27,7 +25,6 @@ vi.mock('./canvas', () => ({
     }),
 }))
 vi.mock('./notes', () => ({
-  at: (named: unknown) => named,
   noteOf: () => ({ relative: 'Plan.md', place: { space: { root: '/s', id: 'Home', name: 'Home' } } }),
 }))
 vi.mock('./docs', () => ({ notes: { readNote: () => Promise.resolve({ text: '# Plan' }) } }))

@@ -1,8 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const opened = vi.hoisted(() => [] as string[])
-vi.mock('../../ui-kit/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../ui-kit/src/api')>()),
+vi.mock('../../ui-kit/src/api', () => ({
   viewport: { touch: false },
 }))
 vi.mock('../../shortcuts/src/api', () => ({

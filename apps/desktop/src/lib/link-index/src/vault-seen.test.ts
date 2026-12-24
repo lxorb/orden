@@ -2,17 +2,12 @@ import { beforeEach, expect, test, vi } from 'vitest'
 
 const marks = new Set<string>()
 let answers: (() => void)[] | null = null
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isVault: async (root: string) => {
     const is = marks.has(root)
     if (answers) await new Promise<void>((go) => answers?.push(go))
     return is
   },
-  invoke: (command: string) =>
-    command === 'scan_links'
-      ? Promise.resolve({ notes: [], files: [] })
-      : Promise.reject(new Error(`no ${command} here`)),
 }))
 const { spaceLinks } = await import('./api')
 const { startup } = await import('../../launch/src/api')

@@ -27,8 +27,6 @@ vi.mock('../../platform/src/tauri', () => ({
     if (command === 'read_note' || command === 'read_asset') throw new Error('nothing there')
     return ''
   },
-  isNative: false,
-  joinPath: (dir: string, relative: string) => `${dir}/${relative}`,
 }))
 vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined, wrote: () => undefined } }))
 const { IN_THE_AIR_AT_MOST, Saving } = await import('./saving.svelte')

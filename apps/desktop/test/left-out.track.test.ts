@@ -1,8 +1,6 @@
 import { iconChoosing, NO_TIME_PLACES, portProvided, providePort, timePlaces } from '@orden/contracts'
-import { expect, test, vi } from 'vitest'
-import { memoryStorage } from './disk'
+import { expect, test } from 'vitest'
 
-vi.stubGlobal('localStorage', memoryStorage())
 await import('../src/lib/no-workspace-ports')
 const { timeOn } = await import('../src/lib/gates/src/api')
 const { openTime } = await import('../src/lib/time/src/open')

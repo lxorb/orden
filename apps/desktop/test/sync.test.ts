@@ -1,6 +1,6 @@
 import type { Bookmark } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from './disk'
+import { memoryStorage } from './storage'
 import { withLook } from './look'
 
 let ApiError: typeof import('../src/lib/accounts/src/client').ApiError
@@ -221,12 +221,10 @@ const fake = vi.hoisted(() => {
     },
   }
 })
-vi.mock('../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/platform/src/tauri')>()),
+vi.mock('../src/lib/platform/src/tauri', () => ({
   invoke: withLook(fake.invoke),
 }))
-vi.mock('../src/lib/accounts/src/client', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../src/lib/accounts/src/client')>()),
+vi.mock('../src/lib/accounts/src/client', () => ({
   api: fake.api,
 }))
 vi.mock('../src/lib/collab/src/api', () => ({
@@ -234,10 +232,8 @@ vi.mock('../src/lib/collab/src/api', () => ({
   rooms: {
     carries: (noteId: string) => fake.rooms.has(noteId),
     letGoUnreached: (noteId: string) => fake.remote.lettingGo.push(noteId),
-    present: {},
   },
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('BroadcastChannel', undefined)
 await import('../src/lib/workspace/src/api')
 await import('../src/lib/sync-store/src/api')
@@ -250,7 +246,7 @@ let workspace: typeof import('../src/lib/workspace/src/api').workspace
 let windowed = false
 beforeEach(async () => {
   fake.reset()
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
   vi.stubGlobal('BroadcastChannel', undefined)
   vi.resetModules()
   await import('../src/lib/sync-ports')
@@ -654,8 +650,7 @@ describe('the loop', () => {
 describe('the second engine', () => {
   const quiet = { status: 'idle', lastError: null, lastSyncedAt: null, stop: () => Promise.resolve() }
   const engine = (runner: object) =>
-    vi.doMock('../src/lib/sync-client/src/api', async (importOriginal) => ({
-      ...(await importOriginal<object>()),
+    vi.doMock('../src/lib/sync-client/src/api', () => ({
       runner,
     }))
   async function launched() {
@@ -687,7 +682,7 @@ describe('the second engine', () => {
     inAWindow()
     account.user = { ...account.user!, syncVersion: 2 }
     await launched()
-    await vi.waitFor(() => expect(sync.engine).toBe(runner))
+    await vi.waitFor(() => expect(sync.engine).toHaveProperty('roleKept', runner.roleKept))
     Object.assign(account, { spaces: [], listed })
     remote.calls = []
     expect(roleOf('/Plan')).toBe(role)

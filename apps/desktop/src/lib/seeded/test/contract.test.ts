@@ -1,19 +1,8 @@
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 
-const held = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => held.get(key) ?? null,
-  setItem: (key: string, value: string) => void held.set(key, value),
-  removeItem: (key: string) => void held.delete(key),
-  key: (index: number) => [...held.keys()][index] ?? null,
-  get length() {
-    return held.size
-  },
-  clear: () => held.clear(),
-})
 const seeded = await import('../src/api')
 beforeEach(() => {
-  held.clear()
+  localStorage.clear()
   seeded.forgetSeedStore()
 })
 describe('whether the welcome notes were written', () => {
@@ -35,7 +24,7 @@ describe('whether the welcome notes were written', () => {
       read: () => Promise.reject(new Error('gone')),
       write: () => Promise.reject(new Error('gone')),
     })
-    held.clear()
+    localStorage.clear()
     expect(await seeded.wasSeeded()).toBe(false)
     await expect(seeded.markSeeded()).resolves.toBeUndefined()
   })

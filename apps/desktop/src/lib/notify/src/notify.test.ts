@@ -74,7 +74,7 @@ describe('notices on a desktop', () => {
       reply: { placeholder: 'r', send: 's', replied },
     })
     const id = lastId()
-    await settled()
+    await vi.waitFor(() => expect(world.pressed).not.toBeNull())
     world.pressed?.({ payload: { id, act: 'reply', text: 'on it' } })
     world.pressed?.({ payload: { id, act: 'reply', text: '   ' } })
     world.pressed?.({ payload: { id, act: 'open' } })

@@ -1,16 +1,12 @@
 import { SpaceRoles } from '../../../../../test/roles'
-import { memoryStorage } from '../../../../../test/disk'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-vi.stubGlobal('localStorage', memoryStorage())
 const readOnly = new SpaceRoles()
 
 const editor = vi.hoisted(() => ({ readOnly: false }))
-vi.mock('./container', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./container')>()),
+vi.mock('./container', () => ({
   canRecordHere: () => true,
 }))
-vi.mock('../../../panes/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../panes/src/api')>()),
+vi.mock('../../../panes/src/api', () => ({
   views: { of: () => ({ state: { readOnly: editor.readOnly, field: () => null } }) },
 }))
 const { workspace } = await import('../../../workspace/src/api')

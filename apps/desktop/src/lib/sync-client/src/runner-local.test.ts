@@ -1,15 +1,13 @@
 import '../../sync-ports'
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { crate, crateStore } from './memory-crate'
 const folder = vi.hoisted((): { listed: [] | null; typed: (path: string, words: string) => void } => ({
   listed: [],
   typed: () => undefined,
 }))
 vi.mock('./store', (original) => crateStore(original as never))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   isNative: true,
 }))
@@ -24,7 +22,7 @@ vi.mock('./cadence', async (importOriginal) => {
     waits.push(wait)
     return wait
   }
-  return { ...original, nextPassIn }
+  return { nextPassIn }
 })
 vi.mock('./app-world', async () => {
   const { MemoryDisk } = await import('./memory-disk')
@@ -38,7 +36,6 @@ vi.mock('./app-world', async () => {
   }
 })
 crate.opening = () => new Promise((opened) => setTimeout(opened, 5))
-vi.stubGlobal('localStorage', memoryStorage())
 const { get, MemoryStore, put, runner, scan } = await import('./api')
 const { entryRow, rootKey, rootOf, rootRow, spaceRow } = await import('../test/sim-device')
 const { account } = await import('../../accounts/src/account.svelte')

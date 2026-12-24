@@ -1,11 +1,9 @@
 import { expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 import { firstStart } from '../../../../test/window-lives'
 
-vi.mock('../../platform/src/tauri', (original) => machine(original))
+vi.mock('../../platform/src/tauri', () => machine())
 disk.folders.add('/spaces/Work')
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: '' })
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
 const ITEM = { id: 'shared-plan', name: 'Plan', path: '/Team/Plan.md' }

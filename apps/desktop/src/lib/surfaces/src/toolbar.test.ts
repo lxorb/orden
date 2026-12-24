@@ -1,7 +1,5 @@
-import { expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { expect, test } from 'vitest'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { barFor, glyphFor, markFor } = await import('./toolbar.svelte')
 const { nameFor } = await import('../../shortcuts/src/api')
 test('both bars hold every button they name, and each wears an icon or a mark and has a name', () => {

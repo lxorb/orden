@@ -1,8 +1,6 @@
 import type { EditorView } from '@orden/editor'
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 import { beforeEach, expect, test, vi } from 'vitest'
-vi.stubGlobal('localStorage', memoryStorage())
 const readOnly = new SpaceRoles()
 
 const { links } = await import('../../link-index/src/api')

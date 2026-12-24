@@ -1,7 +1,5 @@
-import { expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { expect, test } from 'vitest'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const { visited } = await import('./visited')
 test('a space that keeps its web data apart keeps its history apart', () => {
   visited.saw('orden:web-visits', 'a', 'https://ethz.ch/', 'ETH')

@@ -3,8 +3,6 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 const right = vi.hoisted(() => ({ shows: null as string | null, closed: 0 }))
 vi.mock('../../workspace/src/api', () => ({
   workspace: {
-    tabs: [],
-    tabHere: () => null,
     outside: (path: string) => !path.startsWith('/space/'),
     showRight: (what: string) => {
       right.shows = what
@@ -13,8 +11,6 @@ vi.mock('../../workspace/src/api', () => ({
       right.shows = null
       right.closed++
     },
-    closePanel: () => undefined,
-    activate: () => undefined,
   },
 }))
 const api = await import('../src/api')

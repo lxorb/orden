@@ -1,17 +1,15 @@
 import { describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 
 const held = new Set<string>()
-vi.mock('../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../platform/src/tauri', () =>
+  machine({
     invoke: (command: string, args?: Record<string, unknown>) =>
       command === 'rename_note' && held.has(String(args?.from))
         ? Promise.reject(new Error('used by another program'))
         : disk.invoke(command, args),
   }),
 )
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 await (await (await import('./api')).acrossStarting()).startAcross()
 const { startup } = await import('../../launch/src/api')

@@ -1,13 +1,12 @@
 import { IDBFactory } from 'fake-indexeddb'
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 import { onlyNames } from '../../../../test/window-lives'
 import { type Draft, loadSessionsLeft, loadWritten, readSession, type Session } from '../src/api'
 
 const waiting = vi.hoisted(() => new Map<() => void, number>())
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   whenQuiet: (run: () => void, ms: number) =>
     Object.assign(() => void waiting.set(run, ms), { cancel: () => void waiting.delete(run), flush: run }),
 }))

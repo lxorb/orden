@@ -1,13 +1,11 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 const world = vi.hoisted(() => ({
   answer: null as string | null,
   asked: [] as { title: string; options: string[] }[],
   ended: [] as string[],
 }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   invoke: () => Promise.resolve(undefined),
 }))
 vi.mock('../../ui-kit/src/prompt.svelte', () => ({
@@ -25,7 +23,6 @@ vi.mock('./online/calls', () => ({
     return Promise.resolve()
   },
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 const { serveWorkspace } = await import('../../workspace/src/services')
 serveWorkspace({ mayEnd: (await import('./closing')).mayEnd })

@@ -1,20 +1,16 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const server = vi.hoisted((): { saved: unknown[]; held: Record<string, unknown> } => ({ saved: [], held: {} }))
-vi.mock('../../accounts/src/client', async (importOriginal) => {
-  const original = await importOriginal<typeof import('../../accounts/src/client')>()
-  return {
-    ...original,
-    api: {
-      settings: () => Promise.resolve({ settings: { ...server.held } }),
-      saveSettings: (_token: string, patch: Record<string, unknown>) => {
-        server.saved.push(patch)
-        Object.assign(server.held, patch)
-        return Promise.resolve({ settings: { ...server.held } })
-      },
+vi.mock('../../accounts/src/client', () => ({
+  api: {
+    settings: () => Promise.resolve({ settings: { ...server.held } }),
+    saveSettings: (_token: string, patch: Record<string, unknown>) => {
+      server.saved.push(patch)
+      Object.assign(server.held, patch)
+      return Promise.resolve({ settings: { ...server.held } })
     },
-  }
-})
+  },
+}))
 const { account } = await import('../../accounts/src/api')
 const { Reminders } = await import('./remind.svelte')
 beforeEach(() => {

@@ -26,8 +26,7 @@ vi.mock('../../accounts/src/account.svelte', () => ({
     settling: { done: () => (world.settled += 1) },
   },
 }))
-vi.mock('../../platform/src/stored', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/stored')>()),
+vi.mock('../../platform/src/stored', () => ({
   stored: () => world.record,
 }))
 vi.mock('./meeting', () => ({ meeting: () => Promise.resolve(world.met) }))

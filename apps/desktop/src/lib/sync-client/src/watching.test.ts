@@ -43,8 +43,7 @@ beforeEach(() => {
 const roots = vi.hoisted(() => ({
   id: (_root: string): string | null => 'disk',
 }))
-vi.mock('../../crate/src/api', async (original) => ({
-  ...(await original<typeof import('../../crate/src/api')>()),
+vi.mock('../../crate/src/api', () => ({
   scanSpace: () => listing.answer(),
 }))
 providePort('backend.web', {

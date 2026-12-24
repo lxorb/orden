@@ -1,8 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
 const sent = vi.hoisted(() => [] as { command: string; args: unknown }[])
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   invoke: (command: string, args: unknown) => {
     sent.push({ command, args })

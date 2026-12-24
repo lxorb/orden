@@ -1,8 +1,7 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 
 const crate = vi.hoisted(() => ({ text: '', full: false, gate: Promise.resolve() }))
-vi.mock('../../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../../platform/src/api')>()),
+vi.mock('../../../platform/src/api', () => ({
   isDesktop: true,
   invoke: async (command: string, args?: { was: unknown; kept: unknown }) => {
     if (command === 'remote_hosts') {

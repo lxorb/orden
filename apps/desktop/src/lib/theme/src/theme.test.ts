@@ -2,7 +2,7 @@ import { glassCss } from '@orden/themes/glass'
 import { graphiteCss } from '@orden/themes/graphite'
 import { wallpaperCss } from '@orden/themes/wallpaper'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 import '../../theme-ports'
 
 let kept = memoryStorage()
@@ -111,7 +111,6 @@ vi.mock('../../platform/src/tauri', () => ({
     return Promise.resolve('')
   },
 }))
-vi.mock('../../ui-kit/src/insets', () => ({ tintSystemBars: () => undefined }))
 const shown = vi.hoisted(() => ({
   scheme: null as 'light' | 'dark' | null,
   told: [] as ('light' | 'dark' | null)[],

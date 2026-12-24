@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
+import { memoryStorage } from '../../../../test/storage'
 
 const ROOT = '/s'
 type Notes = Record<string, 'password' | 'device'>
@@ -31,8 +31,7 @@ written.set = (key, text) => {
   return Map.prototype.set.call(written, key, text) as typeof written
 }
 vi.stubGlobal('localStorage', storage)
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   onDisk: (path: string) => Promise.resolve(path === world.taken ? 'there' : 'gone'),
   readDisk: () =>
     Promise.resolve(

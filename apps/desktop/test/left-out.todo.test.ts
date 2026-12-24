@@ -1,11 +1,8 @@
 import { expect, test, vi } from 'vitest'
 import { keyHint, keyPressed, portProvided } from '@orden/contracts'
-import { memoryStorage } from './disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const opened: string[] = []
-vi.mock('../src/lib/platform/src/api', async (original) => ({
-  ...(await original<typeof import('../src/lib/platform/src/api')>()),
+vi.mock('../src/lib/platform/src/api', () => ({
   openOwn: (url: string) => Promise.resolve(opened.push(url) > 0),
 }))
 await import('../src/lib/no-workspace-ports')

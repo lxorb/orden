@@ -1,11 +1,9 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { runCommand } from '@orden/contracts'
 
 const notes = new Map<string, string>()
 const text = (value: unknown) => (typeof value === 'string' ? value : '')
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   isNative: true,
   invoke: async (command: string, args?: Record<string, unknown>) => {
@@ -20,7 +18,6 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
     return Promise.resolve(text === undefined ? { kind: 'gone' } : { kind: 'text', text })
   },
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const { chosen, pick, pickingOf, placeBlock, runOf } = await import('./picking.svelte')
 const { gathered, moved, nearestSlot } = await import('./layout')

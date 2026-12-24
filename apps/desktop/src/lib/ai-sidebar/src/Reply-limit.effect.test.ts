@@ -3,8 +3,7 @@ import { draw, model, panel } from '../test/stage.svelte'
 
 const shown = vi.hoisted(() => [] as string[])
 vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await import('../test/stage.svelte')).panel }))
-vi.mock('@orden/contracts', async (actual) => ({
-  ...(await actual<typeof import('@orden/contracts')>()),
+vi.mock('@orden/contracts', () => ({
   settingsWindow: () => ({ show: (pane: string) => void shown.push(pane) }),
 }))
 const { ai } = await import('../../ai-providers/src/api')

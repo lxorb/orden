@@ -1,10 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 const windowed = vi.hoisted(() => ({ calls: [] as boolean[] }))
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
-  invoke: () => Promise.resolve(undefined),
+vi.mock('../../platform/src/api', () => ({
   currentWindow: () =>
     Promise.resolve({
       setFullscreen: (on: boolean) => {
@@ -13,7 +10,6 @@ vi.mock('../../platform/src/api', async (importOriginal) => ({
       },
     }),
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 const { NoteDoc, Tab } = await import('../../documents/src/api')
 const { fullscreen } = await import('../../ui-kit/src/api')

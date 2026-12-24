@@ -19,25 +19,15 @@ const tabs = [
 ]
 const lent: unknown[] = []
 vi.mock('../../workspace/src/api', () => ({
-  agentMarks: { opened: {}, on: {} },
-  openAgentSession: () => undefined,
   workspace: {
     spaces: [spaceA],
     activeSpace: spaceA,
     tabs,
     activeTabId: 'tw',
-    previewTabId: null,
-    spaceOf: (note: { home: string }) => note.home,
     showing: (pane: string) => (pane === 'p1' ? tabs[0] : null),
-    outside: () => false,
-    webAddressOf: (tab: { address?: string }) => tab.address ?? null,
-    panes: { at: (id: string) => (id === 'p1' ? { id } : null), focusedId: 'p1', frame: {} },
   },
 }))
-vi.mock('@orden/contracts', async (original) => ({
-  ...(await original<typeof import('@orden/contracts')>()),
-  webPages: () => ({ addressOf: () => null }),
-  agentTabKindParts: () => ({}),
+vi.mock('@orden/contracts', () => ({
   portOf: (name: string) =>
     name === 'web.lending'
       ? {
@@ -53,14 +43,6 @@ vi.mock('@orden/contracts', async (original) => ({
         }
       : { ok: false },
 }))
-vi.mock('../../panes/src/api', async (original) => ({
-  ...(await original<typeof import('../../panes/src/api')>()),
-  views: { of: () => undefined },
-  panesIn: () => [{ id: 'p1' }],
-  paneToward: () => null,
-}))
-vi.mock('./docs', () => ({ notes: {} }))
-vi.mock('./tree', () => ({ entryIn: vi.fn(), moveFile: vi.fn() }))
 const { protection } = await import('../../protect/src/api')
 vi.spyOn(protection, 'agentsMay').mockImplementation((path) => path !== lockedWeb)
 const { answerTheCrate } = await import('./crate')

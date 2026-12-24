@@ -22,9 +22,8 @@ import {
 } from '../src/lib/automation/src/api'
 import { hearAgents, tellAgents } from '../src/lib/automation/test/fakes'
 import { FileOps, keeping, type Kind } from '../src/lib/file-ops/src/api'
-import { freshAnswer, memoryStorage } from './disk'
+import { freshAnswer } from './disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 type Args = Record<string, unknown>
 const work = { id: 'work', name: 'Work', root: '/s/Work' }
@@ -81,7 +80,7 @@ const workspace = {
   spaces: SPACES,
   shownSpaces: SPACES,
   rootHolding: (path: string) => SPACES.find((one) => path.startsWith(`${one.root}/`))?.root ?? null,
-  itemMeta: { of: () => null, set: () => undefined },
+  itemMeta: { of: () => null, set: () => undefined, hear: () => undefined },
   activeSpaceId: 'work',
   get activeSpace() {
     return SPACES.find((one) => one.id === this.activeSpaceId) ?? null
@@ -243,12 +242,10 @@ async function crate(command: string, args: Args = {}): Promise<unknown> {
       return null
   }
 }
-vi.mock('../src/lib/platform/src/tauri', async (original) => ({
-  ...(await original<typeof import('../src/lib/platform/src/tauri')>()),
+vi.mock('../src/lib/platform/src/tauri', () => ({
   invoke: withLook(crate),
 }))
-vi.mock('../src/lib/crate/src/native', async (original) => ({
-  ...(await original<typeof import('../src/lib/crate/src/native')>()),
+vi.mock('../src/lib/crate/src/native', () => ({
   Channel: class {
     onmessage: (message: unknown) => void = () => undefined
   },
@@ -275,6 +272,9 @@ vi.mock('../src/lib/link-index/src/api', () => {
     root = '/s/Work'
     archivedIn: (root: string) => ReadonlySet<string> = () => new Set()
     build = async (root: string) => (this.root = root)
+    hearShown = () => undefined
+    hearOwn = () => undefined
+    hearMoves = () => undefined
     readOf = async (root: string) => Object.assign(new Links(), { root })
     backlinks(path: string) {
       const name = path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/, '')
@@ -289,14 +289,12 @@ vi.mock('../src/lib/link-index/src/api', () => {
   }
   return { links: new Links(), spaceLinks: () => new Links() }
 })
-vi.mock('@orden/scan/search/query', async (original) => ({
-  ...(await original<typeof import('@orden/scan/search/query')>()),
+vi.mock('@orden/scan/search/query', () => ({
   parseQuery: (text: string) => ({ text }),
 }))
 const searched: string[] = []
 let ended = 'whole'
-vi.mock('../src/lib/search/src/api', async (original) => ({
-  ...(await original<typeof import('../src/lib/search/src/api')>()),
+vi.mock('../src/lib/search/src/api', () => ({
   searched: async (root: string, query: { text: string }, _most: number, excluded: string[]) => {
     searched.push(root)
     const hits = [...files]
@@ -332,7 +330,9 @@ const docs = {
   writeNote: vi.fn(async (_agent: unknown, at: At, _text?: string, _rev?: string) => ({ path: at.path, rev: 'r2' })),
 }
 vi.mock('../src/lib/agent-docs/src/late', () => ({ notes: docs }))
-vi.mock('../src/lib/automation/src/agent-events', () => import('../src/lib/automation/test/fakes'))
+vi.mock('../src/lib/automation/src/agent-events', async () => ({
+  hearAgents: (await import('../src/lib/automation/test/fakes')).hearAgents,
+}))
 void hearAgents(stopHeard)
 providePort('agents.reader', {
   knows: () => Promise.resolve(false),
@@ -442,8 +442,7 @@ providePort('web.pages', {
   articleOf: async (page) => (await (await webNotes()).articleOf(page)).html,
   clipNote: async (page, on) => (await webNotes()).clipNote(page, on),
 })
-vi.mock('../src/lib/history/src/api', async (original) => ({
-  ...(await original<typeof import('../src/lib/history/src/api')>()),
+vi.mock('../src/lib/history/src/api', () => ({
   versionsOf: () => Promise.resolve([{ at: 1_000, size: 9, path: '/h/1', by: '' }]),
   versionText: () => Promise.resolve('old words'),
 }))

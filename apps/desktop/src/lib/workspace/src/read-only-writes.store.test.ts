@@ -8,8 +8,7 @@ const held = vi.hoisted(() => {
   }
   return { disk: null as import('../../../../test/disk').Disk | null, checked: true, sent: [] as string[] }
 })
-vi.mock('../../crate/src/api', async (original) => ({
-  ...(await original<typeof import('../../crate/src/api')>()),
+vi.mock('../../crate/src/api', () => ({
   invoke: (command: string, args?: Record<string, unknown>) => {
     held.sent.push(command)
     return held.disk!.invoke(command, args)
@@ -24,14 +23,12 @@ vi.mock('../../sharing/src/api', async (original) => {
       (!held.checked || (path !== THEIRS && !path.startsWith(`${THEIRS}/`))) && real.canWriteAt(path),
   }
 })
-vi.mock('../../gates/src/api', async (original) => ({
-  ...(await original<typeof import('../../gates/src/api')>()),
+vi.mock('../../gates/src/api', () => ({
   basesOn: () => true,
 }))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
+const { Disk } = await import('../../../../test/disk')
 const disk = new Disk()
 held.disk = disk
-vi.stubGlobal('localStorage', memoryStorage())
 const { SHARED_TO_READ, storeImage, workspace } = await import('./api')
 let why: 'read' | 'unguarded' = 'read'
 const { WRITES } = await import('../../platform/src/api')

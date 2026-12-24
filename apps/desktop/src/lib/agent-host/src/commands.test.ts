@@ -14,16 +14,14 @@ const row = (id: string) => ({
     await answer?.(true)
   },
 })
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: async (_command: string, args: { path: string }) => ({
     status: 'ok',
     result: { path: args.path },
   }),
   reachedAt: (reach: (path: string) => boolean, path: string) => Promise.resolve(reach(path) ? path : null),
 }))
-vi.mock('@orden/contracts', async (original) => ({
-  ...(await original<typeof import('@orden/contracts')>()),
+vi.mock('@orden/contracts', () => ({
   commandRowsLoaded: async () => undefined,
 }))
 vi.mock('../../commands/src/api', () => ({
@@ -35,8 +33,7 @@ vi.mock('../../commands/src/api', () => ({
     row('undo-file'),
   ],
 }))
-vi.mock('../../reader-verbs/src/api', async (original) => ({
-  ...(await original<typeof import('../../reader-verbs/src/api')>()),
+vi.mock('../../reader-verbs/src/api', () => ({
   placeFor: () => undefined,
 }))
 vi.mock('../../panes/src/api', () => ({ views: { of: () => undefined } }))

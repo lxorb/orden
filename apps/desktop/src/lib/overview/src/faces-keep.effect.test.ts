@@ -2,8 +2,7 @@ import { afterEach, expect, test, vi } from 'vitest'
 import { flushSync } from 'svelte'
 
 const store = vi.hoisted(() => ({ written: [] as [string, unknown][], gone: [] as string[] }))
-vi.mock('./faces', async (real) => ({
-  ...(await real<typeof import('./faces')>()),
+vi.mock('./faces', () => ({
   writeFace: (key: string, face: unknown) => {
     store.written.push([key, face])
     return Promise.resolve()
@@ -12,10 +11,7 @@ vi.mock('./faces', async (real) => ({
     store.gone.push(...keys)
     return Promise.resolve()
   },
-  readFaces: () => Promise.resolve([]),
 }))
-const { memoryStorage } = await import('../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('../../workspace/src/api')
 const { pages } = await import('../../web-tab/src/pages.svelte')
 const { faces } = await import('./faces.svelte')

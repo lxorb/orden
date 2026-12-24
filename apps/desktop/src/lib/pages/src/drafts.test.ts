@@ -1,16 +1,7 @@
 import { expect, test, vi } from 'vitest'
 
 const sizing = vi.hoisted(() => ({ asked: 0, answer: (): void => undefined }))
-vi.stubGlobal('localStorage', {
-  getItem: () => null,
-  setItem: () => undefined,
-  removeItem: () => undefined,
-  clear: () => undefined,
-  key: () => null,
-  length: 0,
-})
-vi.mock('../../pdf/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../pdf/src/api')>()),
+vi.mock('../../pdf/src/api', () => ({
   pageSizes: () => {
     sizing.asked += 1
     return new Promise<{ width: number; height: number }[]>((resolve) => {

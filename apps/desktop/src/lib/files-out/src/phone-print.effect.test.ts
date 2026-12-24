@@ -3,8 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const printed: string[] = []
 const papers: string[] = []
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   fileBytes: () => Promise.resolve(new Uint8Array(3)),
 }))
 const { printSheet, sheetWith } = await import('./sheet')

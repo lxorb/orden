@@ -5,8 +5,7 @@ const service = vi.hoisted(() => ({
   sent: [] as unknown[][],
   answers: [] as { resolve: (said: unknown) => void; reject: (error: Error) => void }[],
 }))
-vi.mock('../../accounts/src/api', async (original) => ({
-  ...(await original<typeof import('../../accounts/src/api')>()),
+vi.mock('../../accounts/src/api', () => ({
   request: (...call: unknown[]) => {
     service.sent.push(call)
     return new Promise((resolve, reject) => service.answers.push({ resolve, reject }))

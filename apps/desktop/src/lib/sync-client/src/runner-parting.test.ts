@@ -6,8 +6,6 @@ import { elapse } from '../../../../test/effects/settle'
 vi.mock('../../platform/src/api', async (original) =>
   (await import('../../../../test/away')).awayFrom(await original<typeof import('../../platform/src/api')>()),
 )
-const { memoryStorage } = await import('../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 const { runner } = await import('./runner.svelte')
 const { written } = await import('../../parting/src/api')
 const { account } = await import('../../accounts/src/api')

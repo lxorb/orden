@@ -20,8 +20,7 @@ const FILES: Record<string, string> = {
     '<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict><key>URL</key><string>https://example.com/soup</string></dict></plist>\n',
 }
 const PICTURES = ['assets/3f2a9c.png', 'Journal/pics/sea.png', 'pics/sea.png', 'kept/beach.png', 'kept/dune.png']
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
+vi.mock('../../src/lib/platform/src/tauri', () => ({
   invoke: withLook((command: string, args?: { path?: string }) => {
     const at = (args?.path ?? '').slice(ROOT.length + 1)
     if (command === 'read_note') return Promise.resolve(NOTES[at] ?? FILES[at] ?? null)

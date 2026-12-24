@@ -1,16 +1,5 @@
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, test } from 'vitest'
 
-const held = new Map<string, string>()
-vi.stubGlobal('localStorage', {
-  getItem: (key: string) => held.get(key) ?? null,
-  setItem: (key: string, value: string) => void held.set(key, value),
-  removeItem: (key: string) => void held.delete(key),
-  key: (index: number) => [...held.keys()][index] ?? null,
-  get length() {
-    return held.size
-  },
-  clear: () => held.clear(),
-})
 const { forgetAccount, forgetHome, homeOf, keepHomes, leaveSpaces, leftBy, leftByAnother, leftGone, leftMoved } =
   await import('../src/api')
 describe('the spaces this device left', () => {
@@ -38,7 +27,7 @@ describe('the spaces this device left', () => {
 })
 describe('the space each folder here was paired with', () => {
   test('is kept for the account that paired it, one folder for each space', () => {
-    held.clear()
+    localStorage.clear()
     keepHomes('a', [{ root: '/h/Team', spaceId: 's1' }])
     expect(homeOf('/h/Team', 'a')).toBe('s1')
     expect(homeOf('/h/Team', 'b')).toBe(null)
@@ -48,13 +37,13 @@ describe('the space each folder here was paired with', () => {
     expect(homeOf('/h/Team 2', 'a')).toBe('s1')
   })
   test('is never kept for a folder another account left here', () => {
-    held.clear()
+    localStorage.clear()
     leaveSpaces('a', ['/h/Work'])
     keepHomes('b', [{ root: '/h/Work', spaceId: 's2' }])
     expect(homeOf('/h/Work', 'b')).toBe(null)
   })
   test('follows a renamed folder, goes with a deleted one, and outlives signing out', () => {
-    held.clear()
+    localStorage.clear()
     leaveSpaces('a', ['/h/Team'])
     keepHomes('a', [{ root: '/h/Team', spaceId: 's1' }])
     forgetAccount('a')

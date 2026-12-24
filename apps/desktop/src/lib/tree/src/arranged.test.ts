@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { shownNames } from './api'
 import { Arranged, arrangedMap, MOST_ARRANGED, MOST_NAMES, STORAGE_KEY } from './arranged.svelte'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.stubGlobal('localStorage', memoryStorage())
 const ROOT = '/space'
 let arranged: Arranged
 beforeEach(() => {

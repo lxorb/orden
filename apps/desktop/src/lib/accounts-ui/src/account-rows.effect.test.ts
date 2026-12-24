@@ -3,8 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 
 const server = vi.hoisted(() => ({ removed: 0, ended: 0, away: false, changed: [] as unknown[] }))
-vi.mock('../../profiles/src/api', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../profiles/src/api', () => ({
   changeProfile: (change: unknown) => {
     server.changed.push(change)
     return Promise.resolve()

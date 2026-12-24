@@ -2,7 +2,6 @@ import 'fake-indexeddb/auto'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { EditorState, type EditorView, type TransactionSpec } from '@orden/editor'
 import { disk, machine } from '../../../../../test/machine'
-import { memoryStorage } from '../../../../../test/disk'
 import { fakeLocks } from '../../../../../test/fake-locks'
 import { serveSyncStore } from '../../../../../test/sync-store'
 import type { recognise } from '../device'
@@ -15,8 +14,8 @@ const microphone = vi.hoisted(() => ({
 }))
 const room = { full: false }
 const said = vi.hoisted(() => [] as string[])
-vi.mock('../../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../../platform/src/tauri', () =>
+  machine({
     isDesktop: false,
     invoke: (command: string, args: Record<string, unknown> = {}) => {
       if (command !== 'save_asset') return disk.invoke(command, args)
@@ -34,8 +33,7 @@ vi.mock('../../../platform/src/tauri', (original) =>
     },
   }),
 )
-vi.mock('./microphone', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./microphone')>()),
+vi.mock('./microphone', () => ({
   listen: async (piece: (blob: Blob, type: string) => void, over?: (why: string) => void) => {
     await microphone.opens
     Object.assign(microphone, { piece, over })
@@ -50,12 +48,10 @@ vi.mock('../device', () => ({
     return Promise.resolve({ finish: () => Promise.resolve(), stop: () => undefined })
   },
 }))
-vi.mock('@orden/contracts', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@orden/contracts')>()),
+vi.mock('@orden/contracts', () => ({
   sayNotice: (words: string) => void said.push(words),
 }))
 vi.stubGlobal('navigator', { userAgent: '', locks: fakeLocks() })
-vi.stubGlobal('localStorage', memoryStorage())
 const { acrossStarting, workspace } = await import('../../../workspace/src/api')
 await (await acrossStarting()).startAcross()
 const { account } = await import('../../../accounts/src/api')

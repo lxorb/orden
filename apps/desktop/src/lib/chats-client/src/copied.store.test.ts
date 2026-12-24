@@ -25,8 +25,7 @@ serveSyncStore(store)
 vi.mock('../../platform/src/api', async (original) =>
   (await import('../../../../test/away')).awayFrom(await original<typeof import('../../platform/src/api')>()),
 )
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isNative: false,
   isDesktop: false,
   invoke: (command: string, args?: { root?: string; path?: string }) => {
@@ -35,8 +34,7 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     return Promise.resolve(kind ? stands(command, treeOf(args?.path ?? '')) : undefined)
   },
 }))
-vi.mock('./http', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./http')>()),
+vi.mock('./http', () => ({
   listChats: async () => {
     const { chatRow } = await import('./test-account')
     if (!account.heard) throw new Error('offline')

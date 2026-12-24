@@ -1,8 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 
 const held = vi.hoisted(() => ({ light: null as string | null, dark: null as string | null, chose: [] as string[] }))
-vi.mock('../../theme-looks/src/api', async (real) => ({
-  ...(await real<object>()),
+vi.mock('../../theme-looks/src/api', () => ({
   wallpaper: {
     of: (scheme: 'light' | 'dark') => {
       const picture = (scheme === 'dark' ? held.dark : null) ?? held.light
@@ -10,12 +9,8 @@ vi.mock('../../theme-looks/src/api', async (real) => ({
     },
     owns: (scheme: 'light' | 'dark') => (scheme === 'dark' ? held.dark : held.light) !== null,
     choose: (scheme: string) => void held.chose.push(scheme),
-    clear: () => undefined,
-    place: () => undefined,
   },
 }))
-const { memoryStorage } = await import('../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 const { pictureField } = await import('./appearance-pane')
 function shown() {
   const field = pictureField()

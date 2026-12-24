@@ -1,11 +1,10 @@
 import { NEVER_OVER } from '@orden/contracts'
 import { expect, test, vi } from 'vitest'
-import { freshAnswer, memoryStorage } from '../../../../test/disk'
+import { freshAnswer } from '../../../../test/disk'
 import { withLook } from '../../../../test/look'
 
 const notes: Record<string, string> = {}
-vi.mock('../../platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/tauri')>()),
+vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
   invoke: withLook((command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
@@ -16,7 +15,6 @@ vi.mock('../../platform/src/tauri', async (importOriginal) => ({
     return doc === undefined ? Promise.reject(new Error(`no ${path}`)) : Promise.resolve(doc)
   }),
 }))
-vi.stubGlobal('localStorage', memoryStorage())
 vi.mock('./tree', () => ({
   entryIn: () => Promise.resolve({ path: '/space/Finance/Bank.url', is_dir: false }),
   moveFile: vi.fn(),

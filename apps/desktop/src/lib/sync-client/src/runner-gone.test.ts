@@ -1,8 +1,6 @@
 import '../../sync-ports'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
-const { memoryStorage } = await import('../../../../test/disk')
-vi.stubGlobal('localStorage', memoryStorage())
 const { runner } = await import('./runner.svelte')
 const { keptAway } = await import('../../away/src/api')
 afterEach(async () => {

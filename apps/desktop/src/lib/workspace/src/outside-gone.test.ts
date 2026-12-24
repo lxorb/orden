@@ -5,13 +5,12 @@ import { settle } from '../../../../test/effects/settle'
 import type { FileOp } from '../../file-ops/src/api'
 import type { NoteDoc } from '../../documents/src/api'
 
-const { Disk, memoryStorage } = await import('../../../../test/disk')
+const { Disk } = await import('../../../../test/disk')
 const d = new Disk()
 providePort('backend.web', {
   invoke: <T>(command: string, args?: Record<string, unknown>) =>
     d.invoke(command === 'path_exists' ? 'file_there' : command, args) as Promise<T>,
 })
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace, acrossStarting, outsideHearing } = await import('./api')
 await (await acrossStarting()).startAcross()
 const { heardNews } = await outsideHearing()

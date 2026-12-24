@@ -2,8 +2,7 @@ import { expect, test, vi } from 'vitest'
 import { lockAllEntry, loadLockScreen, protectEntries } from '../src/api'
 
 const open = vi.hoisted(() => ({ any: false }))
-vi.mock('../../protect/src/api', async (actual) => ({
-  ...(await actual<object>()),
+vi.mock('../../protect/src/api', () => ({
   unlocks: {
     get any() {
       return open.any

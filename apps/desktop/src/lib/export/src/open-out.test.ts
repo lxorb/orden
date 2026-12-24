@@ -1,7 +1,5 @@
 import { SpaceRoles } from '../../../../test/roles'
-import { memoryStorage } from '../../../../test/disk'
 import { expect, test, vi } from 'vitest'
-vi.stubGlobal('localStorage', memoryStorage())
 const theirs = new SpaceRoles()
 
 vi.mock('../../workspace/src/api', () => ({
@@ -15,9 +13,7 @@ vi.mock('../../workspace/src/api', () => ({
         note: { path: '/space/Board.canvas', shared: null },
       }
     },
-    protection: { locked: () => false },
     rootHolding: () => '/space',
-    wordsNow: () => undefined,
   },
 }))
 const { openTarget } = await import('./context')

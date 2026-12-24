@@ -5,7 +5,6 @@ import { parseOrden } from '@orden/pass/import/orden'
 import type { Login, Website } from '@orden/pass/types'
 import { ITEM_TOO_LONG, MOST_ITEM_BYTES, MOST_VAULTS, TOO_MANY_VAULTS } from '@orden/pass/wire'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 import { fake } from '../test/fake-device'
 import { deviceRows } from './device-rows'
 import { forgetLocal } from './local'
@@ -64,7 +63,7 @@ async function everythingKept(): Promise<string> {
 }
 beforeEach(async () => {
   await forgetLocal()
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
 })
 describe('setting up and unlocking', () => {
   test('a first setup opens Pass with one vault, Personal, and a recovery code', async () => {

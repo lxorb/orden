@@ -8,8 +8,7 @@ const asked: { command: string; args: Record<string, unknown> }[] = []
 let stillHeld = false
 let listed: unknown[] = []
 let tmuxListed: unknown[] = []
-vi.mock('../../src/lib/platform/src/tauri', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../src/lib/platform/src/tauri')>()),
+vi.mock('../../src/lib/platform/src/tauri', () => ({
   isDesktop: true,
   isNative: true,
   platform: () => 'windows',

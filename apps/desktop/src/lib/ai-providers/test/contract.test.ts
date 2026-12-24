@@ -29,14 +29,12 @@ const FakeChannel = vi.hoisted(
       onmessage: (value: unknown) => void = () => undefined
     },
 )
-vi.mock('../../crate/src/native', async (original) => ({
-  ...(await original<object>()),
+vi.mock('../../crate/src/native', () => ({
   Channel: FakeChannel,
 }))
 vi.mock('../../platform/src/tauri', async (original) => {
   const real = await original<{ invoke: (command: string, args?: Record<string, unknown>) => Promise<unknown> }>()
   return {
-    ...real,
     get isDesktop() {
       return road.desktop
     },

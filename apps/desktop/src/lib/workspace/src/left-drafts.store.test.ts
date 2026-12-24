@@ -1,10 +1,8 @@
 import { expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.mock('../../platform/src/tauri', (original) => machine(original))
+vi.mock('../../platform/src/tauri', () => machine())
 disk.folders.add('/spaces/One').add('/spaces/Two')
-vi.stubGlobal('localStorage', memoryStorage())
 function fakeLocks(): LockManager {
   return {
     request(name: string, ...rest: unknown[]) {

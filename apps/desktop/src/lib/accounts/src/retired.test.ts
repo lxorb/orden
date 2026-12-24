@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, test } from 'vitest'
+import { describe, expect, test } from 'vitest'
 import { forgetRetiredChats, type RetiredWorld, retiredSecrets, secretName } from './retired'
 
 const LINKED = [
@@ -26,7 +26,6 @@ function world() {
   }
   return { said, forgot, dropped, asked: () => asked }
 }
-beforeEach(() => localStorage.clear())
 describe('a secret name of a chat service gone', () => {
   test('is one the vault took, and differs per account', () => {
     const one = secretName('mail', 'emil@example.org', 'password')

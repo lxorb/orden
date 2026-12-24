@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { memoryStorage } from '../../../../test/disk'
 
 const shell = vi.hoisted(() => ({
   os: 'linux',
@@ -7,22 +6,17 @@ const shell = vi.hoisted(() => ({
   worn: false,
   asked: [] as boolean[],
 }))
-vi.mock('../../platform/src/tauri', async (importOriginal) => {
-  const real = await importOriginal<typeof import('../../platform/src/tauri')>()
-  return {
-    ...real,
-    isDesktop: true,
-    platform: () => shell.os,
-    invoke: (command: string, args?: Record<string, unknown>) => {
-      if (command !== 'set_frame') return Promise.resolve(undefined)
-      const system = args?.system === true
-      shell.asked.push(system)
-      if (shell.takes) shell.worn = system
-      return Promise.resolve(shell.worn)
-    },
-  }
-})
-vi.mock('../../spelling/src/api', () => ({ tellEngine: () => undefined, inForceNow: () => [] }))
+vi.mock('../../platform/src/tauri', () => ({
+  isDesktop: true,
+  platform: () => shell.os,
+  invoke: (command: string, args?: Record<string, unknown>) => {
+    if (command !== 'set_frame') return Promise.resolve(undefined)
+    const system = args?.system === true
+    shell.asked.push(system)
+    if (shell.takes) shell.worn = system
+    return Promise.resolve(shell.worn)
+  },
+}))
 async function launched(os: string) {
   shell.os = os
   vi.resetModules()
@@ -35,7 +29,7 @@ async function launched(os: string) {
 }
 const kept = () => JSON.parse(localStorage.getItem('orden:modes') ?? '{}') as Record<string, unknown>
 beforeEach(() => {
-  vi.stubGlobal('localStorage', memoryStorage())
+  localStorage.clear()
   vi.stubGlobal('document', {
     documentElement: {
       style: { setProperty: () => undefined },

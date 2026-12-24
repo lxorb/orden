@@ -1,12 +1,11 @@
 import { describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 
 const refused = vi.hoisted(() => ({ times: 0 }))
 type Asked = (command: string, args: Record<string, unknown>) => Promise<unknown> | undefined
 const outside = vi.hoisted(() => ({ asked: null as Asked | null }))
-vi.mock('../../platform/src/tauri', (original) =>
-  machine(original, {
+vi.mock('../../platform/src/tauri', () =>
+  machine({
     invoke: (command: string, args?: Record<string, unknown>) => {
       if (command === 'write_note' && refused.times > 0) {
         refused.times -= 1
@@ -18,7 +17,6 @@ vi.mock('../../platform/src/tauri', (original) =>
 )
 const { elapse } = await import('../../../../test/effects/settle')
 const { TURN_HUNG_AFTER, waited } = await import('../../platform/src/api')
-vi.stubGlobal('localStorage', memoryStorage())
 const { workspace } = await import('./workspace.svelte')
 const { startAcross } = await import('./across')
 await import('../../sync-ports')

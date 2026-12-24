@@ -10,8 +10,7 @@ interface Listed {
   children: Listed[]
 }
 vi.mock('../../accounts/src/api', async () => (await import('../test/server')).accounts)
-vi.mock('../../platform/src/api', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: (command: string, args: { root: string }) =>
     command === 'read_tree' && trees[args.root]
       ? Promise.resolve(trees[args.root])

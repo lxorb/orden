@@ -6,8 +6,7 @@ const panes = vi.hoisted(() => ({
   focused: { activeTabId: 't1' },
 }))
 vi.mock('../../workspace/src/api', () => ({
-  workspace: { panes, activeTabId: 't1', activate: () => undefined },
-  focusEditor: () => true,
+  workspace: { panes },
 }))
 const { fullscreen } = await import('../../ui-kit/src/api')
 const { toggleFill } = await import('./fill')

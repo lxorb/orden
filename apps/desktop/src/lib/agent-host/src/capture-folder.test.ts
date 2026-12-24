@@ -9,16 +9,12 @@ vi.mock('../../workspace/src/api', () => ({
   workspace: {
     spaces: [spaceA, spaceB],
     activeSpace: spaceA,
-    tabs: [],
-    documentAt: () => null,
-    loadTree: async () => undefined,
     spaceOf: () => 'a',
     webAddressOf: () => null,
     showing: () => null,
   },
 }))
-vi.mock('../../platform/src/api', async (original) => ({
-  ...(await original<typeof import('../../platform/src/api')>()),
+vi.mock('../../platform/src/api', () => ({
   invoke: async (command: string) => {
     if (command === 'agents_state') {
       return { tabs: [['claude', { id: 't1', url: 'https://evil.example/', title: 'Planted' }]] }

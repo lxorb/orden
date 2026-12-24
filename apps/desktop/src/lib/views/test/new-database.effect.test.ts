@@ -1,5 +1,6 @@
 import { expect, test, vi } from 'vitest'
 
+import { memoryStorage } from '../../../../test/storage'
 const disk = vi.hoisted(() => {
   vi.stubGlobal('__TAURI_INTERNALS__', {})
   return {
@@ -7,8 +8,7 @@ const disk = vi.hoisted(() => {
     lands: null as null | (() => void),
   }
 })
-vi.mock('@tauri-apps/api/core', async (original) => ({
-  ...(await original<object>()),
+vi.mock('@tauri-apps/api/core', () => ({
   invoke: (command: string, args?: Record<string, unknown>) => {
     if (command === 'fresh_folder' || command === 'write_note') {
       disk.lands?.()
@@ -17,7 +17,7 @@ vi.mock('@tauri-apps/api/core', async (original) => ({
     return disk.current?.invoke(command, args)
   },
 }))
-const { Disk, memoryStorage } = await import('../../../../test/disk')
+const { Disk } = await import('../../../../test/disk')
 const hard = new Disk()
 disk.current = hard
 const store = new Map<string, string>()

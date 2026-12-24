@@ -1,10 +1,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
-import { memoryStorage } from '../../../../test/disk'
 
-vi.mock('../../platform/src/tauri', (original) => machine(original, { isDesktop: false }))
+vi.mock('../../platform/src/tauri', () => machine({ isDesktop: false }))
 const ending = vi.hoisted(() => ({ answer: true, asked: [] as string[][], left: [] as number[] }))
-vi.stubGlobal('localStorage', memoryStorage())
 const WORK = { id: 'work', name: 'Work', root: '/spaces/Work' }
 const FOOD = { id: 'food', name: 'Food', root: '/spaces/Food' }
 async function window(spaces: (typeof WORK)[], active: string | null, setsRead?: unknown) {
