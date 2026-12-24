@@ -116,7 +116,6 @@ function editTexts(edits: unknown): string[] {
   })
   return texts
 }
-const ifRev = (call: Call) => maybe(call, 'if_rev') ?? undefined
 export async function readNote(call: Call) {
   const named = await noteOf(call)
   const { place, relative } = named
@@ -146,7 +145,7 @@ export async function editNote(call: Call) {
   const carried = await picturesFor(named, editTexts(call.args.edits))
   const edits = editsWith(call.args.edits, (words) => moved(words, carried))
   return done({
-    ...(await noteEdited(call, note, edits, ifRev(call))),
+    ...(await noteEdited(call, note, edits, maybe(call, 'if_rev'))),
     ...pictureNotes(carried),
   })
 }
@@ -161,7 +160,7 @@ async function sent(call: Call, note: Writing, doing: string, change: (words: st
 }
 export async function writeNote(call: Call) {
   const note = await noteWriting(call)
-  const read = ifRev(call) ?? wholeText('').rev
+  const read = maybe(call, 'if_rev') ?? wholeText('').rev
   return sent(call, note, 'Write', async (words) => {
     const { rev } = wholeText(unixLines(words))
     return { ...(await noteWritten(call, note, words, read)), rev }
@@ -171,7 +170,7 @@ export async function appendNote(call: Call) {
   const under = maybe(call, 'under')
   const at = under === null ? { end: true } : { heading: under }
   const note = await noteWriting(call)
-  return sent(call, note, 'Add to', (words) => noteEdited(call, note, [{ at, insert_after: words }]))
+  return sent(call, note, 'Add to', (words) => noteEdited(call, note, [{ at, insert_after: words }], null))
 }
 export async function addPicture(call: Call) {
   if (isPlaneCall(call)) return addPictureCard(call)
@@ -185,7 +184,7 @@ export async function addPicture(call: Call) {
   const address = await kept(given, notePathOf(named), carried)
   const line = pictureWritten(address, text(call, 'alt') ?? '', width, height)
   const edit = { at: where, insert_after: line }
-  const answer = await madeOrChanged(call, named, line, () => noteEdited(call, note, [edit]))
+  const answer = await madeOrChanged(call, named, line, () => noteEdited(call, note, [edit], null))
   return done({ ...answer, picture: address, ...pictureNotes(carried) })
 }
 const isPlain = (value: unknown): value is number | boolean => typeof value === 'number' || typeof value === 'boolean'
@@ -234,14 +233,15 @@ export async function setTask(call: Call) {
   const read = await notes.readNote(at(note), note.reached, ['text', 'tasks'])
   const row = taskIn(read.tasks ?? [], call.args.at)
   if (row.done === wanted) return done({ path: relative, changed: false })
-  const line = (read.text ?? '').split('\n')[row.line] ?? ''
+  const { text: words, rev } = wholeText(read.text ?? '')
+  const line = words.split('\n')[row.line] ?? ''
   const task = taskAt(line)
   if (!task) throw new Refused('not_found', `that task has moved in ${relative}`)
   await permitted(call, null, `${wanted ? 'Tick' : 'Clear'} a task in ${shownPath(relative)}`)
   const box = task.box + 1
   const ticked = line.slice(0, box) + (wanted ? 'x' : ' ') + line.slice(box + 1)
   const edit = { at: row.anchor, replace: ticked }
-  return done(await noteEdited(call, sealed, [edit], read.rev))
+  return done(await noteEdited(call, sealed, [edit], rev))
 }
 export async function createNote(call: Call) {
   const kind = fileKindOf(call)
@@ -255,7 +255,7 @@ export async function createNote(call: Call) {
   return done({ ...answer, space: place.space.id, ...pictureNotes(carried) })
 }
 export async function madeOrAdded(call: Call, named: Named, whole: string, added: object): Promise<boolean> {
-  const change = async () => noteEdited(call, await Writing.of(call, named), [added])
+  const change = async () => noteEdited(call, await Writing.of(call, named), [added], null)
   return 'created' in (await madeOrChanged(call, named, whole, change))
 }
 type Edited = ReturnType<typeof noteEdited>

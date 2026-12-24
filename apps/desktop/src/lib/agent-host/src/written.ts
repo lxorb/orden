@@ -39,8 +39,8 @@ export class Writing {
 }
 export const noteWritten = (call: Call, note: Writing, text: string, ifRev: string) =>
   notes.writeNote(writerOf(call), at(note.judged), text, ifRev, call.over)
-export const noteEdited = (call: Call, note: Writing, edits: unknown, ifRev?: string) =>
-  notes.editNote(writerOf(call), at(note.judged), edits, ifRev, call.over)
+export const noteEdited = (call: Call, note: Writing, edits: unknown, ifRev: string | null) =>
+  notes.editNote(writerOf(call), at(note.judged), edits, ifRev ?? undefined, call.over)
 export const noteChanged = (call: Call, note: Writing, make: (text: string) => string) =>
   notes.changeNote(writerOf(call), at(note.judged), make, call.over)
 export async function fileChanged(note: Writing, make: Make, keep = false): Promise<Changed> {

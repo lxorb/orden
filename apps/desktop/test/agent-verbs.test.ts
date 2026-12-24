@@ -1312,7 +1312,8 @@ describe('a note', () => {
     const tick = (at: Args, caller?: Caller) => inSoup('set_task', { at, done: true }, caller)
     await tick({ task: '- [ ] Buy milk', nth: 1 }, inThread())
     const edit = { at: { task: 'Buy milk' }, replace: '- [x] Buy milk' }
-    expect(docs.editNote.mock.lastCall?.slice(0, 4)).toEqual([{ ...WRITER, thread: 'thread-1' }, SOUP, [edit], 'r1'])
+    const { rev } = wholeText('# Soup\n\n- [ ] Buy milk\n')
+    expect(docs.editNote.mock.lastCall?.slice(0, 4)).toEqual([{ ...WRITER, thread: 'thread-1' }, SOUP, [edit], rev])
     docs.editNote.mockClear()
     expect(await tick({ task: 'Buy milk', nth: 2 })).toMatchObject({ code: 'not_found' })
     const anchor = (nth: number) => ({ task: 'water plants', nth })
