@@ -114,6 +114,22 @@ describe('a second address (#2029)', () => {
       second: 'ann@work.example',
     })
   })
+  test('is not put back by a change under way while the owner undoes it, nor swapped once the second one is another', async () => {
+    const undo = undoIn((await confirmed('ann@work.example', 'second')).mailed)
+    const swap = () => call(env, '/v1/account/addresses/second/primary', { token, method: 'POST' })
+    env.beforeBatch(/update users set email/, async () => {
+      env.db.exec("update user_addresses set email = 'ann@else.example'")
+    })
+    expect((await swap()).status).toBe(409)
+    env.beforeBatch(/update users set email/, async () => {
+      expect((await call(env, `/v1/account/undo/${undo}`, { method: 'POST' })).status).toBe(200)
+      env.db
+        .prepare('insert into user_addresses (email, user_id, created_at) values (?, ?, 1)')
+        .run('ann@else.example', (env.db.prepare('select id from users').get() as { id: string }).id)
+    })
+    expect((await swap()).status).toBe(409)
+    expect(env.db.prepare('select email from users').get()).toEqual({ email: 'ann@example.com' })
+  })
   test('that belongs to another account is refused, before the code and after it', async () => {
     const bob = await signIn(env, 'bob@example.com')
     const asked = await call<Addresses>(env, '/v1/account/addresses/code', {

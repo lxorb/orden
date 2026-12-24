@@ -3,6 +3,8 @@ import {
   addressMessage,
   addressMovedMessage,
   type App,
+  type Basis,
+  basis,
   cachedStands,
   cachedValue,
   cacheRow,
@@ -19,15 +21,16 @@ import {
   readBody,
   refusedMail,
   sendLetter,
+  sessionIn,
   sha256,
   TOKEN,
-  TOOK_TOO_LONG,
   TRY_IN_AN_HOUR,
   type User,
+  whileStands,
   within,
   withLetter,
 } from '../../sync-server/src/api'
-import { accountById, type Code, endEverySession, rightCode, sendCode, withCode } from './auth'
+import { accountById, type Code, endEverySession, rightCode, sendCode, sessionStands, withCode } from './auth'
 
 const TAKEN = 'that address belongs to another account'
 const YOURS = 'that address is already yours'
@@ -35,11 +38,7 @@ const LONGEST_ADDRESS = 254
 const UNDO = 'address-undo'
 const UNDO_FOR = 7 * 24 * 60 * 60 * 1000
 const MOVED_ON = 'your addresses were changed meanwhile, look at them again'
-function conflictIn(error: unknown): string | null {
-  const said = String(error)
-  if (/address taken|UNIQUE constraint failed/.test(said)) return TAKEN
-  return said.includes('NOT NULL constraint failed: users.email') ? MOVED_ON : null
-}
+const taken = (error: unknown): boolean => /address taken|UNIQUE constraint failed/.test(String(error))
 async function secondOf(env: Env, userId: string): Promise<string | null> {
   const held = await env.DB.prepare('select email from user_addresses where user_id = ?')
     .bind(userId)
@@ -67,6 +66,15 @@ function secondRow(env: Env, userId: string, email: string) {
     now(),
   )
 }
+const addressesStand = (userId: string, email: string, second: string | null): Basis =>
+  basis(
+    `exists (select 1 from users where id = ? and email = ?)
+       and (select email from user_addresses where user_id = ?) is ?`,
+    userId,
+    email,
+    userId,
+    second,
+  )
 interface Addresses {
   email: string
   second: string | null
@@ -76,16 +84,19 @@ function signingInWith(env: Env, userId: string, from: string, to: Addresses): D
   joining.delete(to.email)
   return [
     env.DB.prepare('delete from user_addresses where user_id = ?').bind(userId),
-    env.DB.prepare('update users set email = case when email = ?2 then ?3 end where id = ?1').bind(
-      userId,
-      from,
-      to.email,
-    ),
+    env.DB.prepare('update users set email = ? where id = ?').bind(to.email, userId),
     ...(to.second ? [secondRow(env, userId, to.second)] : []),
     ...[...joining].flatMap((address) => movedAddress(env, address, to.email)),
   ]
 }
-async function changed(env: Env, user: User, second: string | null, to: Addresses, code?: Code): Promise<boolean> {
+async function changed(
+  env: Env,
+  user: User,
+  mine: Basis,
+  second: string | null,
+  to: Addresses,
+  code?: Code,
+): Promise<boolean> {
   const hash = await sha256(randomToken())
   const added = to.email === user.email ? to.second : null
   const signsIn = added
@@ -104,18 +115,19 @@ async function changed(env: Env, user: User, second: string | null, to: Addresse
     ...signingInWith(env, user.id, user.email, to),
     ...withLetter(env, cacheRow(env, UNDO, hash, undo, UNDO_FOR), letter),
   ]
-  if (!(await (code ? withCode(env, code, [], change) : env.DB.batch(change)))) return false
+  const on = [mine, addressesStand(user.id, user.email, second)] as const
+  if (!(await (code ? withCode(env, code, on, change) : whileStands(env, on, change)))) return false
   await sendLetter(env, letter)
   return true
 }
 async function moved(context: Context<App>, second: string | null, to: Addresses, code?: Code): Promise<Response> {
   const user = context.get('user')
   try {
-    if (!(await changed(context.env, user, second, to, code))) return context.json({ error: TOOK_TOO_LONG }, 400)
+    const mine = sessionStands(await sessionIn(context.req.header('authorization')), user.id)
+    if (!(await changed(context.env, user, mine, second, to, code))) return context.json({ error: MOVED_ON }, 409)
   } catch (error) {
-    const conflict = conflictIn(error)
-    if (!conflict) throw error
-    return context.json({ error: conflict }, 409)
+    if (!taken(error)) throw error
+    return context.json({ error: TAKEN }, 409)
   }
   return context.json(await shown(context.env, user.id))
 }
@@ -218,19 +230,16 @@ addressUndo.post('/:token', async (context) => {
   const { userId, was: email } = undo
   const from = (await accountById(env, userId))?.email
   if (!from) return context.html(page(EXPIRED), 404)
+  const held = await secondOf(env, userId)
   const second = undo.second && !(await takenBy(env, undo.second, userId)) ? undo.second : null
   try {
-    const done = await endEverySession(env, userId, [undo.stands], {
+    const done = await endEverySession(env, userId, [undo.stands, addressesStand(userId, from, held)], {
       along: [...signingInWith(env, userId, from, { email, second }), undoSpent(env, userId, undo.key)],
     })
-    if (done === null) return context.html(page(EXPIRED), 404)
+    if (done === null) return context.html(page('Your addresses just changed. Try again.'), 409)
   } catch (error) {
-    const conflict = conflictIn(error)
-    if (!conflict) throw error
-    return context.html(
-      page(conflict === TAKEN ? `${email} belongs to another account now.` : 'Your addresses just changed. Try again.'),
-      409,
-    )
+    if (!taken(error)) throw error
+    return context.html(page(`${email} belongs to another account now.`), 409)
   }
   return context.html(page(`Your Orden account signs in with ${undo.was} again. Every device was signed out.`))
 })
