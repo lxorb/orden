@@ -45,7 +45,7 @@ vi.mock('./act', async (importOriginal) => ({
     writing.most = Math.max(writing.most, writing.now)
     await writing.hold
     writing.now--
-    return { written: pairs.filter((one) => one.change.note).length, left: [] }
+    return { written: pairs.filter((one) => one.change.note).length, left: [], owed: [] }
   },
 }))
 vi.mock('../../workspace/src/api', () => ({

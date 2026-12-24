@@ -37,7 +37,7 @@ import { guardedAt, rows, noteRowsOf, type OwnChange } from '../../rows/src/api'
 import { notWritten, workspace } from '../../workspace/src/api'
 import { joinLast } from '../../file-undo/src/api'
 import { changeText, writeIfAbsent } from '../../file-writes/src/api'
-import { writeEachUnasked } from './act'
+import { notePath, writeEachUnasked } from './act'
 import { type HeldBase, planned } from './automate'
 import { contextFor } from './context'
 import { landing, onLanded } from '../../file-ops/src/api'
@@ -130,6 +130,7 @@ interface Waiting {
 const SETTLE = 80
 const HEARD = 'own-change'
 const chains = new Map<string, Chain>()
+const owedChains = new Map<string, Chain>()
 const waiting = new Set<Waiting>()
 const lastRun = new Map<string, Promise<void>>()
 const keyOf = ({ root, path }: { root: string; path: string }) => `${root}\n${path}`
@@ -160,10 +161,13 @@ async function run({ change, chain }: Waiting, bases: readonly HeldBase[]) {
   const changing = new Set([keyOf(change), ...plan.writes.map(({ row }) => keyOf(row))])
   for (const key of changing) chains.set(key, next)
   try {
-    const { written, left } = await writeEachUnasked(plan.writes)
+    const { written, left, owed } = await writeEachUnasked(plan.writes)
+    const missed = [...left, ...owed]
     if (written) await joinLast(workspace.undone)
-    if (left.length) sayNotice(notWritten(left))
-    if (left.includes(insideSpace(root, path))) return
+    for (const { row } of plan.writes)
+      if (owed.includes(notePath(row)) && workspace.documentAt(notePath(row))?.dirty) owedChains.set(keyOf(row), next)
+    if (missed.length) sayNotice(notWritten(missed))
+    if (missed.includes(insideSpace(root, path))) return
     for (const move of plan.moves) {
       const folder = folderAt(root, move.folder)
       if (folder === null) continue
@@ -226,7 +230,9 @@ export function heardChange({ root, path, removed, added, from }: OwnChange) {
     added: notes(added),
     from: from && { ...from, rows: notes(from.rows) },
   }
-  const chain = chains.get(keyOf(from ?? change)) ?? []
+  const key = keyOf(from ?? change)
+  const chain = [...(chains.get(key) ?? []), ...(owedChains.get(key) ?? [])]
+  owedChains.delete(key)
   windows.say(HEARD, { change, chain })
   heard(change, chain)
 }

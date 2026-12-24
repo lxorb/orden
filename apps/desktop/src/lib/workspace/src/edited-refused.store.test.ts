@@ -88,6 +88,16 @@ test('a write that did not go down asks the account nothing new until it has', a
   await pass()
   expect(offers).toEqual(['a [[old]]\n', after])
 })
+test('a change nobody asked for says which open notes it did not reach on disk', async () => {
+  const note = await opened('a\n')
+  const { writeUnasked } = await import('./api')
+  const adds = (words: string) => writeUnasked(workspace, [{ path: PATH, make: (now) => `${now}${words}` }])
+  refused.times = 1
+  expect(await adds('b\n')).toMatchObject({ written: 1, left: [], owed: [PATH] })
+  expect([disk.files.get(PATH), note.dirty]).toEqual(['a\n', true])
+  expect(await adds('c\n')).toMatchObject({ written: 1, left: [], owed: [] })
+  expect(disk.files.get(PATH)).toBe('a\nb\nc\n')
+})
 test('a note asked for blank is not opened blank where the disk will not say whether one is there (lxorb/orden-issues#2240)', async () => {
   await opened('')
   disk.files.delete(PATH)

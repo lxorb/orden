@@ -16,7 +16,7 @@ const { files, notes, moved, told, disk } = vi.hoisted(() => ({
   notes: new Map<string, string>(),
   moved: [] as string[],
   told: [] as string[],
-  disk: { full: false },
+  disk: { full: false, owes: null as (() => void) | null, busy: false },
 }))
 const rowsIn = (path: string): Row[] => {
   const text = notes.get(path)
@@ -24,13 +24,22 @@ const rowsIn = (path: string): Row[] => {
 }
 vi.mock('../../workspace/src/api', () => ({
   writeUnasked: async (_ws: unknown, changes: { path: string; make: (now: string) => string | null }[]) => {
-    if (disk.full) return { written: 0, left: changes.map((one) => one.path) }
+    if (disk.full) return { written: 0, left: changes.map((one) => one.path), owed: [] }
+    if (disk.busy) {
+      disk.busy = false
+      disk.owes = () => {
+        disk.owes = null
+        for (const { path, make } of changes) rewritten(path.slice(ROOT.length + 1), make)
+      }
+      return { written: changes.length, left: [], owed: changes.map((one) => one.path) }
+    }
     for (const { path, make } of changes) rewritten(path.slice(ROOT.length + 1), make)
-    return { written: changes.length, left: [] }
+    return { written: changes.length, left: [], owed: [] }
   },
   notWritten: (left: string[]) => `${left.join()} could not be written.`,
   workspace: {
     spaces: [SPACE],
+    documentAt: () => ({ dirty: disk.owes !== null }),
     tabs: [],
     get files() {
       return [...files.keys()].map((path) => ({ path, name: path.split('/').at(-1) }))
@@ -115,6 +124,22 @@ test('where the set could not be written, the note is not moved, nothing says it
   sets('Inbox/a.md', 'Closed')
   await written()
   expect([moved, told, notices.length]).toEqual([['Archive/a.md'], ['Closed'], 1])
+})
+test('an open note whose words are not on disk yet is not moved, and once they are, no base answers a second time', async () => {
+  const notices: string[] = []
+  onTestFinished(providePort('shell.notice', { say: (words) => void notices.push(words) }))
+  disk.busy = true
+  sets('Inbox/a.md', 'Closed')
+  await written()
+  expect([moved, told, notices.length]).toEqual([[], [], 1])
+  disk.owes?.()
+  await written()
+  disk.busy = true
+  sets('Inbox/a.md', 'Done')
+  await written()
+  disk.owes?.()
+  await written()
+  expect(notes.get('Inbox/a.md')).toContain('status: Done')
 })
 test('what another device changed between two changes made here is not taken for one of them', async () => {
   sets('Inbox/a.md', 'Waiting')

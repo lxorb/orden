@@ -99,7 +99,7 @@ export async function replaceInNotes(ws: HoldsNotes, changes: Changes, keeping: 
 export const writeUnasked = (ws: HoldsNotes, changes: Changes, keeping: Keeping = {}) =>
   writeAll(ws, changes, { undoable: false, ...keeping }, false)
 async function writeAll(ws: HoldsNotes, changes: Changes, keeping: Keeping, person: boolean) {
-  const nothing = { several: false, written: 0, left: [] as string[] }
+  const nothing = { several: false, written: 0, left: [] as string[], owed: [] as string[] }
   const notes = keeping.anyFile === true ? changes : changes.filter((one) => isMarkdownPath(one.path))
   if (!notes.length) return nothing
   const { protection } = await import('../../protect/src/api')
@@ -110,6 +110,7 @@ async function writeAll(ws: HoldsNotes, changes: Changes, keeping: Keeping, pers
   const several = writable.length > 1
   const done: Undone[] = []
   const left: string[] = []
+  const owed: string[] = []
   const missed = (path: string, why: string): null => {
     log('warn', `${path} was not written: ${why}`)
     left.push(path)
@@ -123,15 +124,16 @@ async function writeAll(ws: HoldsNotes, changes: Changes, keeping: Keeping, pers
       ? asked(writing)
       : writing().catch((error: unknown) => missed(path, String(error))))
     if (wrote?.kind === 'left' && 'edits' in one) missed(path, 'it says something else now')
+    if (wrote && wrote.kind !== 'written' && wrote.kind !== 'left') owed.push(path)
     if (!wrote || wrote.kind === 'left' || wrote.kind === 'gone') continue
     if (wrote.before !== wrote.after || 'make' in one)
       done.push({ path, content: wrote.before, after: wrote.after, edits: wrote.back })
     else done.push({ path, content: one.before, after: one.after, edits: one.back })
   }
-  if (!done.length) return { several, written: 0, left }
+  if (!done.length) return { several, written: 0, left, owed }
   if (keeping.undoable !== false) ws.undone.record({ kind: 'replace', notes: done })
   await ws.loadTree()
   const { sync } = await import('../../sync-store/src/api')
   sync.nudge()
-  return { several, written: done.length, left }
+  return { several, written: done.length, left, owed }
 }
