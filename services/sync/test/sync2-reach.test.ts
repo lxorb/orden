@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
-import { hash32, type Op, type OpContext, type TreeEntry } from '@orden/sync-core'
+import { hash32, kindOfName, type Op, type OpContext, type TreeEntry } from '@orden/sync-core'
 import { type ByPath, creatingAt, movingTo } from '../src/sync-server-engine/src/sync2/ops'
 import { changeTree, reachOf, readReach, readTree, type Tree } from '../src/sync-server-engine/src/sync2/tree'
 import { call, signIn, type TestEnv, testEnv } from './harness'
@@ -14,7 +14,8 @@ beforeEach(async () => {
   space = (await call(env, '/v1/spaces', { token, body: { name: 'Reach' } })).json.space.id
 })
 afterEach(() => env.close())
-const NAMES = ['a.md', 'A.md', 'a 2.md', 'b.md', 'Plan.md', 'x/y.md', `${'l'.repeat(250)}.md`]
+const PAPERS = ['x.pdf', 'X.pdf', 'x.pdf.highlights.json', 'x 2.pdf']
+const NAMES = ['a.md', 'A.md', 'a 2.md', 'b.md', 'Plan.md', 'x/y.md', `${'l'.repeat(250)}.md`, ...PAPERS]
 const FOLDERS = ['F', 'f', 'G', 'F 2', 'Ω', 'd'.repeat(253)]
 class Dice {
   private at = 0
@@ -37,15 +38,8 @@ function anOp(dice: Dice, entries: readonly TreeEntry[], cursor: number): Op {
   const op = fresh('op')
   const roll = entries.length < 4 ? dice.next(2) : dice.next(9)
   if (roll === 0) {
-    return {
-      op,
-      t: 'create',
-      id: fresh('n'),
-      kind: 'note',
-      parent: place(),
-      name: dice.pick(NAMES),
-      seen,
-    }
+    const name = dice.pick(NAMES)
+    return { op, t: 'create', id: fresh('n'), kind: kindOfName(name), parent: place(), name, seen }
   }
   if (roll === 1) {
     const made: Op = { op, t: 'mkdir', id: fresh('f'), parent: place(), name: dice.pick(FOLDERS), seen }
@@ -150,6 +144,23 @@ describe('a tree op that reads only what it reaches', () => {
     expect(part.state.entries.size).toBeLessThan(20)
     expect(part.apply(rename, context)).toMatchObject({ ok: true, name: 'n70 2.md' })
   })
+})
+test('a note moved out unaware stays though the folder whose delete took it is no longer above it', async () => {
+  const make = { kind: 'note', parent: 'g', seen: 0 } as const
+  await oneStep(
+    [
+      { op: '1', t: 'mkdir', id: 'f', parent: null, name: 'F', seen: 0 },
+      { op: '2', t: 'mkdir', id: 'g', parent: 'f', name: 'G', seen: 0 },
+      { op: '3', t: 'create', id: 'x', name: 'x.md', ...make },
+    ],
+    'd1',
+  )
+  const { cursor: seen } = (await readTree(env, space)).state
+  await oneStep([{ op: '4', t: 'create', id: 'y', name: 'y.md', ...make }], 'd3')
+  await oneStep([{ op: '5', t: 'delete', id: 'f', seen }], 'd1')
+  await oneStep([{ op: '6', t: 'move', id: 'g', parent: null, seen: seen + 9 }], 'd1')
+  await oneStep([{ op: '7', t: 'move', id: 'x', parent: null, seen }], 'd2')
+  expect((await readTree(env, space)).entry('x')).toMatchObject({ deleted: false, parent: null })
 })
 test('ops in a folder that joins one of its name reach what that folder holds', async () => {
   const made = (device: string) => {

@@ -573,9 +573,13 @@ class Rows {
     await this.folderRows(where('parent_id'), parent ?? '', prefix)
     await this.noteRows(where('folder_id'), parent ?? '', prefix)
   }
-  async deletedAt(parent: string | null, name: string) {
-    const where = `space_id = ?1 and coalesce(folder_id, '') = ?2 and name_key = ?3 and deleted = 1`
-    await this.noteRows(where, parent ?? '', nameKey(name))
+  async deletedAt(places: ReadonlySet<string>) {
+    if (!places.size) return
+    const keys = [...places].map((place) => place.slice(place.indexOf('\u0000') + 1))
+    const where = 'space_id = ?1 and deleted = 1 and name_key in (select value from json_each(?2))'
+    for (const row of await notesWhere(this.env, where, this.spaceId, JSON.stringify(keys))) {
+      if (places.has(placeAt(row.parent, nameKey(row.name ?? '')))) this.notes.set(row.id, row)
+    }
   }
   async foldersNamed(parents: readonly (string | null)[], name: string): Promise<string[]> {
     const found: string[] = []
@@ -659,19 +663,17 @@ export async function readReach(
     if (one.name !== undefined) names.add(one.id, one.name)
   }
   const named = new Map<string, { parent: string | null; name: string }>()
+  const beside = new Set<string>()
   const name = (parent: string | null, wanted: string) => {
-    if (wanted) named.set(placeAt(parent, wanted), { parent, name: wanted })
+    const pdf = pdfOfSidecar(wanted)
+    if (wanted) named.set(placeAt(parent, pdf ?? wanted), { parent, name: pdf ?? wanted })
+    if (pdf !== null) beside.add(placeAt(parent, nameKey(pdf)))
+    else if (isPdfTarget(wanted)) beside.add(placeAt(parent, nameKey(`${wanted}${PDF_SIDECAR}`)))
   }
   for (const [id, places] of parents) {
-    for (const parent of places) {
-      for (const wanted of names.get(id) ?? []) {
-        name(parent, wanted)
-        const beside = pdfOfSidecar(wanted) ?? (isPdfTarget(wanted) ? `${wanted}${PDF_SIDECAR}` : '')
-        name(parent, beside)
-        if (beside) await rows.deletedAt(parent, beside)
-      }
-    }
+    for (const parent of places) for (const wanted of names.get(id) ?? []) name(parent, wanted)
   }
+  await rows.deletedAt(beside)
   for (const row of rows.folders.values()) if (row.deleted === 1) name(row.parent, row.name)
   for (const one of named.values()) await rows.named(one.parent, one.name)
   if ([...rows.notes.values()].some((row) => row.deleted === 0 && hiddenFrom(maker, row.maker))) {

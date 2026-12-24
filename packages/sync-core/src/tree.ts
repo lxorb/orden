@@ -151,8 +151,8 @@ function foldersAbove(state: TreeState, parent: string | null): TreeEntry[] {
   }
   return out
 }
-function pdfOf(state: TreeState, { parent, name }: Place): TreeEntry | undefined {
-  const pdf = pdfOfSidecar(name)
+function pdfOf(state: TreeState, { kind, parent, name }: Place & { kind: EntryKind }): TreeEntry | undefined {
+  const pdf = kind === 'file' ? pdfOfSidecar(name) : null
   if (pdf === null) return undefined
   const key = nameKey(pdf)
   const live = holding(state, parent, key).find((one) => one.kind === 'file')
@@ -269,7 +269,7 @@ class Rules {
     const existing = state.entries.get(id)
     if (existing) return existing.deleted ? { op: op.op, refused: 'gone' } : placement(op, existing)
     if (!isPlace(state, parent)) return { op: op.op, refused: 'gone' }
-    const pdf = pdfOf(state, { parent, name: wanted })
+    const pdf = pdfOf(state, { kind, parent, name: wanted })
     const lost = pdf && (pdf.deletedIn ?? 0) > op.seen ? [pdf] : []
     back(state, [...lost, ...foldersAbove(state, parent)].reverse(), OPEN, device)
     const entry: TreeEntry = {
@@ -322,8 +322,8 @@ class Rules {
     const moving = to.parent === entry.parent ? [] : [entry, ...under(state, entry.id)]
     const ids = new Set(moving.map((one) => one.id))
     const along = moving.filter((one) => {
-      const folder = state.entries.get(wentWith(one) ?? '')
-      return folder?.kind === 'folder' && !ids.has(folder.id) && (one.deletedIn ?? 0) > op.seen
+      const folder = wentWith(one)
+      return folder !== undefined && !ids.has(folder) && (one.deletedIn ?? 0) > op.seen
     })
     if (!entry.deleted || along.includes(entry)) {
       back(state, foldersAbove(state, to.parent).reverse(), OPEN, device)
@@ -374,8 +374,7 @@ class Rules {
     const entry = state.entries.get(op.id)
     if (!entry) return { op: op.op, refused: 'gone' }
     if (entry.deleted) {
-      const folder = wentWith(entry)
-      if (folder !== undefined && folder !== pdfOf(state, entry)?.id) {
+      if (wentWith(entry) !== undefined && !unseen(entry, WORDS, op.seen, device)) {
         this.gone(entry, [entry, ...comesBackWith(state, entry.id)])
       }
       return { op: op.op, ok: true }
@@ -410,10 +409,11 @@ class Rules {
   }
   gone(target: TreeEntry, entries: readonly TreeEntry[]) {
     const batch = this.state.cursor + 1
+    const along = target.kind === 'folder' ? { [`${ALONG}${target.id}`]: batch } : {}
     for (const one of [...entries].reverse()) {
       one.deleted = true
       one.deletedIn = batch
-      if (one !== target) one.changesBy = { ...one.changesBy, [`${ALONG}${target.id}`]: batch }
+      if (one !== target) one.changesBy = { ...one.changesBy, ...along }
       stamp(this.state, one, this.device)
     }
   }

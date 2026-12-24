@@ -41,6 +41,7 @@ const DEEDS: Record<string, Deed> = {
     { t: 'delete', id: 'marks' },
   ],
   'delete F': [{ t: 'delete', id: 'F' }],
+  'write n and delete F': [{ wrote: 'n' }, { t: 'delete', id: 'F' }],
   'delete G': [{ t: 'delete', id: 'G' }],
 }
 function arrived(order: readonly string[]): TreeState {
