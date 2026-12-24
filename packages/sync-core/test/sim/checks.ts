@@ -19,6 +19,7 @@ export interface Ledger {
   deletedLast: Set<string>
   joined: Map<string, string>
   named: Map<string, string>
+  folders: Set<string>
   renamed: Map<string, Set<string>>
 }
 export function ledger(initial: Iterable<string>): Ledger {
@@ -33,6 +34,7 @@ export function ledger(initial: Iterable<string>): Ledger {
     deletedLast: new Set(),
     joined: new Map(),
     named: new Map(),
+    folders: new Set(),
     renamed: new Map(),
   }
 }
@@ -141,7 +143,9 @@ export function judge(
   const real = (id: string) => (live.has(id) ? id : (account.aliases?.[id] ?? book.joined.get(id) ?? id))
   const unwanted = new Set([...book.deletedLast].map(real))
   for (const id of new Set([...book.restored].map(real))) {
-    if (!live.has(id) && !unwanted.has(id)) failures.push(`${id} was restored and is not there`)
+    if (!live.has(id) && !unwanted.has(id)) {
+      failures.push(`${book.folders.has(id) ? 'folder ' : ''}${id} was restored and is not there`)
+    }
   }
   const given = new Map<string, Set<string>>()
   for (const [id, names] of book.renamed) {

@@ -578,10 +578,10 @@ export class EngineDevice implements DeviceAdapter {
     }
     const key = (path: string) => (this.disk.platform === 'other' ? path : nameKey(path))
     const known = new Set([this.root, ...[...paths.values()].map((path) => this.full(path))].map(key))
-    const stray = [...this.disk.files.keys(), ...this.disk.folders].filter(
-      (path) => !known.has(key(path)) && path.startsWith(`${this.root}/`),
-    )
-    return { missing, stray }
+    const unknown = (paths: Iterable<string>) =>
+      [...paths].filter((path) => !known.has(key(path)) && path.startsWith(`${this.root}/`))
+    const folders = unknown(this.disk.folders).map((path) => `${path}/`)
+    return { missing, stray: [...unknown(this.disk.files.keys()), ...folders] }
   }
   classified(): Classification[] {
     return this.met.splice(0)
