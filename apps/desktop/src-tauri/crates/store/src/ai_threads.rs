@@ -1,7 +1,5 @@
-use orden_base::Held as _;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
 
 use serde_json::{json, Map, Value};
 use tauri::AppHandle;
@@ -13,7 +11,7 @@ use orden_base::words::is_id;
 
 const MOST_BYTES: usize = 64 * 1024 * 1024;
 const MOST_WORDS: usize = 2_000;
-static LISTS: Mutex<()> = Mutex::new(());
+static LISTS: orden_base::Slow<()> = orden_base::Slow::new(());
 type Fields = Map<String, Value>;
 fn fields_in(text: &[u8]) -> Option<Fields> {
     serde_json::from_slice(text).ok()
@@ -57,7 +55,7 @@ fn space_dir(root: &Path, space: &str) -> Result<PathBuf, String> {
 }
 pub fn list(root: &Path, space: &str) -> Result<Vec<Value>, String> {
     let dir = space_dir(root, space)?;
-    let _held = LISTS.held();
+    let _held = LISTS.slowly();
     let files = match fs::read_dir(&dir).and_then(Iterator::collect::<std::io::Result<Vec<_>>>) {
         Ok(files) => files,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),

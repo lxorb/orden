@@ -91,7 +91,7 @@ impl Live {
 }
 pub struct Hub {
     host: Box<dyn Host>,
-    editing: Mutex<()>,
+    editing: orden_base::Slow<()>,
     live: Mutex<BTreeMap<String, Arc<Live>>>,
     me: Weak<Hub>,
 }
@@ -116,7 +116,7 @@ impl Hub {
     pub fn new(host: impl Host) -> Arc<Self> {
         Arc::new_cyclic(|me| Self {
             host: Box::new(host),
-            editing: Mutex::new(()),
+            editing: orden_base::Slow::new(()),
             live: Mutex::new(BTreeMap::new()),
             me: me.clone(),
         })
@@ -139,7 +139,7 @@ impl Hub {
         &self,
         change: impl FnOnce(&mut Vec<Server>) -> Result<T, String>,
     ) -> Result<T, String> {
-        let _held = self.editing.held();
+        let _held = self.editing.slowly();
         kept::SERVERS.update(&self.host.folder()?, |kept| change(&mut kept.servers))
     }
     fn stored(&self, id: &str) -> Result<Stored, String> {
@@ -157,7 +157,7 @@ impl Hub {
         self.host.keep(&account(id), Some(&text))
     }
     fn keep_grant(&self, id: &str, grant: Grant) {
-        let _held = self.editing.held();
+        let _held = self.editing.slowly();
         if self.server(id).is_err() {
             return;
         }
@@ -330,7 +330,7 @@ impl Hub {
     pub fn sign_out(&self, id: &str) -> Result<ServerView, String> {
         let server = self.server(id)?;
         {
-            let _held = self.editing.held();
+            let _held = self.editing.slowly();
             let mut stored = self.stored(id)?;
             stored.oauth = stored.oauth.map(Grant::signed_out);
             self.keep_stored(id, &stored)?;

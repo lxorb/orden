@@ -1,7 +1,6 @@
 use std::fmt::Write as _;
 use std::fs;
 use std::io::Write as _;
-use std::path::PathBuf;
 use std::sync::{LazyLock, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 use tauri::AppHandle;
@@ -21,7 +20,7 @@ static ON: LazyLock<bool> = LazyLock::new(|| {
 static STARTED: LazyLock<(Instant, u64)> = LazyLock::new(|| (Instant::now(), clock::now()));
 static BEFORE: LazyLock<Duration> = LazyLock::new(|| before_main().unwrap_or(Duration::ZERO));
 static MARKS: Mutex<Vec<Mark>> = Mutex::new(Vec::new());
-static FOLLOWED: OnceLock<PathBuf> = OnceLock::new();
+static FOLLOWED: OnceLock<std::sync::mpsc::Sender<String>> = OnceLock::new();
 static LAUNCHED: Watched<Option<Instant>> = Watched::new(None);
 pub fn after_launch(after: Duration, most: Duration) -> bool {
     LAUNCHED.until(most.saturating_sub(STARTED.0.elapsed()), Option::is_some);
@@ -57,17 +56,23 @@ pub fn follow(identifier: &str) {
         return;
     }
     let Some(dir) = dirs::config_dir().map(|one| one.join(identifier)) else { return };
+    let path = dir.join("startup-steps.log");
+    if fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let _ = fs::remove_file(&path);
+    let steps = crate::lane::lane(move |steps: String| {
+        if let Ok(mut out) = fs::OpenOptions::new().create(true).append(true).open(&path) {
+            let _ = out.write_all(steps.as_bytes());
+        }
+    });
     let marks = MARKS.held();
     let mut so_far = String::new();
     for one in &*marks {
         let _ = writeln!(so_far, "{}", one.step);
     }
-    let path = dir.join("startup-steps.log");
-    if fs::create_dir_all(&dir).is_ok()
-        && crate::paths::write_atomically(&path, so_far.as_bytes()).is_ok()
-    {
-        let _ = FOLLOWED.set(path);
-    }
+    let _ = steps.send(so_far);
+    let _ = FOLLOWED.set(steps);
 }
 pub fn mark(step: &str) {
     push(step, along());
@@ -147,10 +152,8 @@ fn push_with(step: &str, at: Duration, cpu: Option<Duration>) {
     let mut marks = MARKS.held();
     let mark = Mark { step: step.to_owned(), at, cpu };
     let place = marks.partition_point(|held| held.at <= mark.at);
-    if let Some(path) = FOLLOWED.get() {
-        if let Ok(mut out) = fs::OpenOptions::new().append(true).open(path) {
-            let _ = writeln!(out, "{}", mark.step);
-        }
+    if let Some(steps) = FOLLOWED.get() {
+        let _ = steps.send(format!("{}\n", mark.step));
     }
     marks.insert(place, mark);
 }

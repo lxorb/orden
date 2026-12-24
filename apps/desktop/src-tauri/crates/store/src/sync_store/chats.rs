@@ -1,11 +1,10 @@
-use orden_base::Held as _;
 use rusqlite::types::Value as Sql;
 use rusqlite::{params_from_iter, Connection, ErrorCode, TransactionBehavior};
 use serde::Deserialize;
 use serde_json::{json, Map, Value as Json};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, MutexGuard};
+use std::sync::MutexGuard;
 use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
@@ -16,10 +15,10 @@ const MIGRATIONS: [&str; 1] = [include_str!("chats.sql")];
 const PATIENCE: Duration = Duration::from_secs(5);
 const MOST_ROWS: u32 = 5000;
 #[derive(Default)]
-pub struct ChatStores(Mutex<Option<(String, PathBuf, ChatStore)>>);
+pub struct ChatStores(orden_base::Slow<Option<(String, PathBuf, ChatStore)>>);
 impl ChatStores {
     fn lock(&self) -> MutexGuard<'_, Option<(String, PathBuf, ChatStore)>> {
-        self.0.held()
+        self.0.slowly()
     }
 }
 #[derive(Deserialize, Debug)]
