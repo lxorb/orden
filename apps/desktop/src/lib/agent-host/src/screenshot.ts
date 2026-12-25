@@ -1,8 +1,8 @@
 import { portOf } from '@orden/contracts'
 import { isImageTarget } from '@orden/markdown/links'
 import { type Call, done, maybe, onDisk, placeOf, sharedSource } from '../../agent-verbs/src/api'
-import { agentReach, judged, readable, Refused } from '../../reader-verbs/src/api'
-import { fileBytes, toBase64 } from '../../platform/src/api'
+import { agentReach, bytesAt, judged, readable, Refused } from '../../reader-verbs/src/api'
+import { toBase64 } from '../../platform/src/api'
 import { picturesFound } from '../../workspace/src/api'
 import { numberOf } from './canvas-ops'
 import { canvasShown, isPlaneCall } from './canvas'
@@ -116,7 +116,7 @@ async function noteShot(call: Call) {
 async function pictureShot(call: Call, path: string) {
   const place = placeOf(call)
   const relative = judged(place, path)
-  const bytes = await fileBytes(await readable(call, onDisk(place, relative), relative))
+  const bytes = await bytesAt(await readable(call, onDisk(place, relative), relative))
   const file = (await picturesFound()).pictureFile(bytes, relative)
   if (typeof file === 'string') throw new Refused('failed', file)
   const { picture } = await cut(call, await pictureLoaded(file, relative)).catch((why: unknown) => {

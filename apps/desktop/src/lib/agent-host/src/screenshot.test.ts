@@ -17,11 +17,7 @@ vi.mock('../../reader-verbs/src/api', () => ({
     if (path.includes('Locked')) return Promise.reject(new Error('locked'))
     return Promise.resolve(path)
   },
-}))
-vi.mock('../../platform/src/api', async (real) => ({
-  ...(await real<object>()),
-  fileBytes: (path: string) =>
-    Promise.resolve(new Uint8Array(path === '/s/heron.jpg' ? [0xff, 0xd8, 0xff] : [1, 2, 3])),
+  bytesAt: (path: string) => Promise.resolve(new Uint8Array(path === '/s/heron.jpg' ? [0xff, 0xd8, 0xff] : [1, 2, 3])),
 }))
 vi.mock('./canvas', () => ({
   isPlaneCall: (call: Call) => !String(call.args.path).endsWith('.md'),
