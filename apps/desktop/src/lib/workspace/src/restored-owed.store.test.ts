@@ -135,7 +135,10 @@ test('words of a restored note on their way to its file are known to the next st
   await workspace.writesSettled()
   const { session } = await leftSession('orden:workspace')
   const [draft] = panesOf(readLayout((session as Session).layout)!.frame).flatMap((pane) => pane.tabs)
-  expect(draft).toMatchObject({ share: 'k1', doc: disk.files.get(PATH), next: [disk.files.get(PATH)] })
+  const own = { share: 'k1', doc: disk.files.get(PATH), next: [disk.files.get(PATH)], seenIn: 'disk' }
+  expect(draft).toMatchObject(own)
+  localStorage.setItem('orden:workspace', JSON.stringify({ version: 2, tabs: [] }))
+  expect((await leftSession('orden:workspace')).lost).toMatchObject([{ ...own, path: PATH }])
 })
 test('closing it lets it go', async () => {
   disk.files.set(PATH, 'base\n')

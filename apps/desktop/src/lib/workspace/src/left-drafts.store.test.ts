@@ -160,3 +160,38 @@ test.each(cases)(
       expect.soft([onFile, beside]).toEqual([expect.stringMatching(windows === 2 ? /MINE[^]*OURS/ : /MINE/), []])
   },
 )
+
+const card = (...texts: string[]) =>
+  JSON.stringify({
+    nodes: texts.map((text, at) => ({ id: `n${at}`, type: 'text', text, x: at * 300, y: 0, width: 200, height: 100 })),
+    edges: [],
+  })
+const begun = { doc: MINE, next: [MINE] }
+const plane = { kind: 'canvas', base: card('one'), doc: card('one', 'MINE') }
+const FATES = {
+  'a first write was begun and the file is not there': { row: begun, file: null, beside: true },
+  'a first write was begun and the file is not to be read': { row: begun, file: `${MINE}THEIRS\n`, beside: true },
+  'a later write was begun and the file is not there': { row: { ...begun, base: BASE }, file: null, beside: true },
+  'the file is empty': { row: { doc: MINE, base: BASE }, file: '', beside: true },
+  'the file is empty, in a tab': { row: { doc: MINE, base: BASE }, file: '', beside: true, open: true },
+  'the canvas is as it was': { row: plane, file: plane.base, beside: false },
+  'the canvas is as it was, in a tab': { row: plane, file: plane.base, beside: false, open: true },
+}
+test.each(Object.entries(FATES))('words left where %s are whole, and in one place', async (name, fate) => {
+  localStorage.clear()
+  disk.reset()
+  disk.folders.add('/spaces/One').add('/spaces/Two')
+  const { row, file, beside } = fate
+  const path = `/spaces/One/${name}.${row === plane ? 'canvas' : 'md'}`
+  if (file !== null) disk.files.set(path, file)
+  if (name.endsWith('not to be read')) disk.unreadable.add(path)
+  const session = (tabs: object[]) =>
+    JSON.stringify({ version: 2, spaces, activeSpace: 'one', panel: null, layout: pane('p1', tabs), closed: [] })
+  const one = { ...draft(name, ''), path, seenIn: 'disk' }
+  localStorage.setItem('orden:workspace', session('open' in fate ? [{ ...one, ...row, doc: '', dirty: false }] : []))
+  localStorage.setItem('orden:workspace:1', session([{ ...one, ...row, share: name }]))
+  const { workspace } = await start()
+  workspace.persist = () => undefined
+  const owed = workspace.documents.filter((note) => note.dirty)
+  expect(owed.map((note) => [note.path, note.text])).toEqual([[beside ? null : path, row.doc]])
+})

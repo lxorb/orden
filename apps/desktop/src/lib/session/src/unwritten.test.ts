@@ -98,6 +98,13 @@ describe('a tab with unwritten words', () => {
     const came = await back(newer, { doc: BASE, base: BASE })
     expect(came).toMatchObject({ text: newer, dirty: false })
   })
+  test('where the file is empty now: the words are whole, on their tab or as a draft', async () => {
+    const { desk } = disk('')
+    expect(await cameBack(draft(), desk)).toMatchObject({ path: '/s/Both.md', text: OLD, dirty: true, onDisk: '' })
+    const apart = { ...desk, shown: false, versionKept: () => Promise.resolve(false) }
+    expect(await cameBack(draft(), apart)).toMatchObject({ path: null, text: OLD, dirty: true })
+    expect(await back('', { doc: BASE, next: [BASE] })).toMatchObject({ text: '', dirty: false })
+  })
   test('where the file has gone: a draft of its own, in the space it was in', async () => {
     expect(await back(null)).toEqual({
       path: null,
@@ -164,6 +171,17 @@ describe('with no version to go by: a session of an older build, a note not yet 
       dirty: true,
       onDisk: null,
     })
+  })
+  test('no file to be read, though a first write was begun or no tab shows the words: a draft, for the file may have been there', async () => {
+    for (const gone of [true, false]) {
+      const { desk } = disk(null, gone)
+      expect(await cameBack(draft({ ...none, next: [OLD] }), desk)).toMatchObject({
+        path: null,
+        text: OLD,
+        dirty: true,
+      })
+      expect(await cameBack(draft(none), { ...desk, shown: false })).toMatchObject({ path: null, text: OLD })
+    }
   })
   test('the file says them: clean', async () => {
     const { desk, versionKept } = disk(OLD)

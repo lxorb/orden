@@ -82,7 +82,16 @@ test('a stop between any two steps of typing, recording and saving leaves the la
 })
 test('words that went down before any session with them landed are owed', async () => {
   const [key, share] = [sessionOf(10_000), newShare()] as const
-  const draft = { kind: 'note' as const, path: '/a.md', name: 'a.md', dirty: true, share, doc: 'typed', base: '' }
+  const draft = {
+    kind: 'note' as const,
+    path: '/a.md',
+    name: 'a.md',
+    dirty: true,
+    share,
+    doc: 'typed',
+    base: '',
+    seenIn: 'disk',
+  }
   await writeSession(key, { tabs: [] })
   await keysLeft(0)
   const before = localStorage.getItem(key) ?? ''
@@ -94,6 +103,10 @@ test('words that went down before any session with them landed are owed', async 
   void writeSession(key, { tabs: [draft] })
   await keysLeft(0)
   localStorage.setItem(key, before)
-  expect((await leftSession(key)).lost).toMatchObject([{ share, doc: 'typed', base: '' }])
+  expect((await leftSession(key)).lost).toMatchObject([{ share, doc: 'typed', base: '', seenIn: 'disk' }])
   never.mockRestore()
+  await writeSession(key, { tabs: [{ ...draft, doc: 'typed on' }] })
+  await keysLeft(0)
+  localStorage.setItem(key, before)
+  expect((await leftSession(key)).lost).toMatchObject([{ share, doc: 'typed on', base: '', seenIn: 'disk' }])
 })
