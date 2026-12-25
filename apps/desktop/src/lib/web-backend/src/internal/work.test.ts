@@ -19,6 +19,7 @@ class Disk implements WorkDisk {
   readonly dirs = new Set<string>()
   readonly unread = new Set<string>()
   seen: string | null = null
+  since: string | null = null
   seenUnread = false
   there = true
   id = crypto.randomUUID()
@@ -150,6 +151,13 @@ class Disk implements WorkDisk {
   async saveSeen(words: string) {
     await this.before?.('save', '')
     this.seen = words
+  }
+  loadSince(): Promise<Read> {
+    return Promise.resolve(this.since === null ? { kind: 'gone' } : { kind: 'text', text: this.since })
+  }
+  async saveSince(words: string) {
+    await this.before?.('save', '')
+    this.since = words
   }
 }
 const open: InternalFolder[] = []
@@ -314,9 +322,73 @@ describe("a kept space's working folder", () => {
     await idle(mirror)
     expect(disk.inside()).toEqual({ 'Plan.md': 'one', 'Old.md': 'old' })
     disk.before = null
-    disk.rescan()
+    await folder.write('New.md', 'new')
     await idle(mirror)
-    await alike({ folder, disk }, { 'Plan.md': 'two' })
+    await alike({ folder, disk }, { 'Plan.md': 'two', 'New.md': 'new' })
+  })
+  test('one save of the record that fails at the start leaves no note out of the folder', async () => {
+    const files = { 'a.md': 'a', 'b.md': 'b', 'c.md': 'c' }
+    const folder = await store()
+    for (const [rel, words] of Object.entries(files)) await folder.write(rel, words)
+    const disk = new Disk()
+    disk.before = (op) => {
+      if (op !== 'save') return undefined
+      disk.before = null
+      return Promise.reject(new Error('sharing violation'))
+    }
+    const { mirror } = await started(folder, disk)
+    await folder.write('a.md', 'a2')
+    await idle(mirror)
+    await alike({ folder, disk }, { ...files, 'a.md': 'a2' })
+  })
+  test('a note saved again while its words are being recorded is laid only once the newer words are recorded', async () => {
+    const { folder, disk } = await seeded({ 'Plan.md': 'one' })
+    let step: 'record' | 'lay' | 'laid' = 'record'
+    await new Promise<void>((stopped) => {
+      disk.before = async (op) => {
+        if (op === 'write') step = 'laid'
+        else if (op === 'save' && step === 'record') {
+          step = 'lay'
+          await folder.write('Plan.md', 'three')
+        } else if (op === 'save' && step === 'laid') {
+          stopped()
+          await new Promise(() => undefined)
+        }
+      }
+      void folder.write('Plan.md', 'two')
+    })
+    disk.before = null
+    await folder.write('Plan.md', 'four')
+    await started(folder, disk)
+    await alike({ folder, disk }, { 'Plan.md': 'four' })
+  })
+  test('a save of a note keeps a line about that note, and the whole record only when many have changed', async () => {
+    const files = Object.fromEntries(Array.from({ length: 100 }, (_, at) => [`${String(at)}.md`, 'one']))
+    const { folder, mirror, disk } = await seeded(files)
+    const whole = disk.seen
+    for (const words of ['two', 'three', 'four']) {
+      await folder.write('1.md', words)
+      await idle(mirror)
+    }
+    expect(disk.seen).toBe(whole)
+    expect(Object.keys(JSON.parse(disk.since ?? '') as object)).toEqual(['.root', '1.md'])
+    for (const rel of Object.keys(files)) await folder.write(rel, 'five')
+    await idle(mirror)
+    expect(disk.seen).not.toBe(whole)
+  })
+  test('the lines kept since an older whole record say nothing about a newer one', async () => {
+    const world = await seeded({ 'Plan.md': 'one' })
+    const { folder, disk } = world
+    await folder.write('Plan.md', 'two')
+    await idle(world.mirror)
+    await world.mirror.stop()
+    const { since } = disk
+    for (const words of ['three', 'four']) {
+      await folder.write('Plan.md', words)
+      await (await started(folder, disk)).mirror.stop()
+      expect(disk.since).toBe(since)
+    }
+    await alike(world, { 'Plan.md': 'four' })
   })
   test('a store whose index will not read at the start is carried out once it reads', async () => {
     const bytes = new MemoryBytes()
@@ -691,6 +763,7 @@ test('a save on either side at any step of a pass is kept, with every version bu
         if (inApp) await folder.write('Plan.md', inApp)
         if (inApp === undefined) await folder.remove('Plan.md')
         await idle(mirror)
+        disk.before = null
         await mirror.stop()
         if (replaced === undefined) {
           expect(step, said).toBeGreaterThan(5)
