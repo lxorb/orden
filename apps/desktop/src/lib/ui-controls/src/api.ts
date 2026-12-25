@@ -53,7 +53,7 @@ export { agoShort, relativeStep, when } from './when'
 export { keytipIn, keytipOut } from './keytip'
 export { chooseFiles, PICTURES } from './choose-files'
 export { droppedFiles, filesUnder, pickFiles, pickFolder, tidyPath } from './picking'
-export { hidePointerWhileTyping, takesWords, writes } from './typing-pointer'
+export { hidePointerWhileTyping, writes } from './typing-pointer'
 export const watchKeyboard = () => import('./keyboard-home')
 export * from './chip-field'
 export { default as ChipInput } from './ChipInput.svelte'

@@ -21,7 +21,8 @@ vi.stubGlobal('Element', FakeElement)
 vi.stubGlobal('HTMLElement', FakeElement)
 vi.stubGlobal('HTMLInputElement', FakeInput)
 vi.stubGlobal('HTMLTextAreaElement', FakeTextArea)
-const { HIDDEN, TypingPointer, takesWords, writes } = await import('./typing-pointer')
+const { HIDDEN, TypingPointer, writes } = await import('./typing-pointer')
+const { takesWords } = await import('../../ui-kit/src/api')
 const note = Object.assign(new FakeElement(), { isContentEditable: true })
 interface Key {
   key: string

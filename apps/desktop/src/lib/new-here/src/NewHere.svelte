@@ -5,9 +5,8 @@
   import { kindOfLetter, type NewKindRow, offeredKinds, slotsOf } from './new-kinds'
   import { walked } from './sun-keys'
   import { type Aim, INNER, type Point, quarterOf, REACH, RESTING } from './sun-shape'
-  import { menu, overlays, viewport } from '../../ui-kit/src/api'
+  import { menu, overlays, takesWords, viewport } from '../../ui-kit/src/api'
   import { isDesktop, stillness } from '../../platform/src/api'
-  import { takesWords } from '../../ui-controls/src/api'
   import { tabOverview, toggleTabOverview, workspace } from '../../workspace/src/api'
 
   const { paneId, chosenOn }: { paneId: string; chosenOn?: string } = $props()

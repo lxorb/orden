@@ -22,6 +22,13 @@ export function staysOn(at: Element): void {
 export function keyboardStays(): boolean {
   return stayingOn !== null && document.activeElement === stayingOn
 }
+const WORDLESS = /^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/
+export function takesWords(target: EventTarget | null): boolean {
+  const field = target instanceof HTMLInputElement
+  if (field || target instanceof HTMLTextAreaElement)
+    return !target.readOnly && !target.disabled && !(field && WORDLESS.test(target.type))
+  return target instanceof HTMLElement && target.isContentEditable
+}
 export function takesCaret(showing: Showing | null, claims: Claims): boolean {
   if (showing?.kind !== 'note' || showing.reading) return false
   return !claims.overlaid && !claims.renaming && !claims.touch

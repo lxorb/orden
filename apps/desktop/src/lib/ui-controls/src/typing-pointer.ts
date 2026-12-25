@@ -1,11 +1,10 @@
-import { each, hear, together } from '../../ui-kit/src/api'
+import { each, hear, takesWords, together } from '../../ui-kit/src/api'
 
 export const HIDDEN = 'orden-typing'
 const RULE = `.${HIDDEN} { cursor: none !important; }`
 const WRITING_KEYS = new Set(['Enter', 'Backspace', 'Delete'])
 const COMPOSING_KEYS = new Set(['Process', 'Dead'])
 const NAMED_KEY = /^[A-Z][A-Za-z\d]+$/
-const WORDLESS = /^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/
 export function writes(event: KeyboardEvent, mac: boolean): boolean {
   if (event.metaKey) return false
   const altGraph = event.getModifierState('AltGraph')
@@ -13,12 +12,6 @@ export function writes(event: KeyboardEvent, mac: boolean): boolean {
   if (event.altKey && !altGraph && !mac) return false
   const key = event.key
   return WRITING_KEYS.has(key) || COMPOSING_KEYS.has(key) || (key !== '' && !NAMED_KEY.test(key))
-}
-export function takesWords(target: EventTarget | null): boolean {
-  const field = target instanceof HTMLInputElement
-  if (field || target instanceof HTMLTextAreaElement)
-    return !target.readOnly && !target.disabled && !(field && WORDLESS.test(target.type))
-  return target instanceof HTMLElement && target.isContentEditable
 }
 function deepest(event: Event): Element | null {
   const first = event.composedPath()[0]
