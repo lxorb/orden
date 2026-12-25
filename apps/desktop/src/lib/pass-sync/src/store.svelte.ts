@@ -394,7 +394,7 @@ export class PassStore {
       removedItems(
         deviceRows,
         held,
-        editableItems(held).filter((one) => which(one.item)),
+        editableItems(held).flatMap((one) => (which(one.item) ? [one.row] : [])),
       ),
     )
   }

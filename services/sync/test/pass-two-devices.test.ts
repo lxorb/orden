@@ -52,6 +52,7 @@ interface Kit {
   changePassword(keyring: Keyring, opened: Opened, password: string, params: typeof FAST): Promise<Keyring>
   newRecovery(keyring: Keyring, opened: Opened): Promise<{ keyring: Keyring; recovery: string }>
   changedKeyring(row: KeyringRow, keyring: Keyring): unknown
+  changedVaultRow(box: unknown, given: { name: string }): Promise<unknown>
   supersededOf(rows: Rows): Promise<string[]>
   openVersion(
     key: Uint8Array<ArrayBuffer>,
@@ -66,7 +67,7 @@ async function kit(): Promise<Kit> {
   const at = (file: string) => new URL(`../../../${file}`, import.meta.url).href
   const loaded = await Promise.all(
     [
-      ...['test-device', 'sync', 'exchange', 'adopt', 'synced'].map(
+      ...['test-device', 'sync', 'exchange', 'adopt', 'synced', 'vault-made'].map(
         (file) => `apps/desktop/src/lib/pass-sync/src/${file}.ts`,
       ),
       'packages/pass/src/keys.ts',
@@ -313,15 +314,19 @@ describe('Pass on two devices of one account', () => {
     expect(placesOf(id)).toHaveLength(1)
     expect([a, b].map((one) => content(one, id).password)).toEqual(['two', 'two'])
   })
-  function cutSync(device: Device, at: number): Promise<string> {
+  function cutSync(
+    device: Device,
+    at: number,
+    then: () => Promise<unknown> = () => Promise.reject(new Error('cut')),
+  ): Promise<string> {
     let steps = 0
-    const step = () => {
-      if (steps++ === at) throw new Error('cut')
+    const step = async () => {
+      if (steps++ === at) await then()
     }
     const fetcher = async (request: Request) => {
-      step()
+      await step()
       const answer = await worker(request)
-      step()
+      await step()
       return answer
     }
     const api = new k.PassApi(k.fetchCall(fetcher, 'https://orden.so', token))
@@ -329,7 +334,7 @@ describe('Pass on two devices of one account', () => {
     type Run = (held: unknown) => Promise<unknown>
     const cut = (run: Run) => async (held: unknown) => {
       const done = await run(held)
-      step()
+      await step()
       return done
     }
     const exclusive = (run: Run) => world.exclusive(cut(run))
@@ -372,6 +377,147 @@ describe('Pass on two devices of one account', () => {
       expect(at).toBeGreaterThan(8)
     },
   )
+  const titles = (one: Device) => one.items.map((item) => item.content.title).sort()
+  interface Locks {
+    request(name: string, ...asked: unknown[]): Promise<unknown>
+  }
+  async function apart(run: () => Promise<unknown>): Promise<void> {
+    const { locks } = Reflect.get(globalThis, 'navigator') as { locks: Locks }
+    const request = locks.request.bind(locks)
+    const ofItsOwn = vi.spyOn(locks, 'request')
+    ofItsOwn.mockImplementation((name, ...asked) => request(`b/${name}`, ...asked))
+    await run().finally(() => ofItsOwn.mockRestore())
+  }
+  interface Two {
+    b: Device
+    work: string
+    home: string
+    bank: string
+    safe: string
+  }
+  const BANK = 'Bank one'
+  const elsewhere: [string, (two: Two) => Promise<unknown>, seen: string[], unseen: string[]][] = [
+    ['nothing', () => Promise.resolve(), [BANK], [BANK]],
+    [
+      'an edit',
+      ({ b, safe }) => b.change(safe, (one) => written(one, { password: 'two' })),
+      [BANK],
+      [BANK, 'Safe two'],
+    ],
+    ['a new item', ({ b, work }) => b.create(work, login('New', { password: 'two' })), [BANK], [BANK, 'New two']],
+    ['an item moved in', ({ b, bank, work }) => b.move(bank, work), [], [BANK]],
+    ['an item moved out', ({ b, safe, home }) => b.move(safe, home), [BANK, 'Safe one'], [BANK, 'Safe one']],
+    ['a deletion', ({ b, safe }) => b.remove(safe), [BANK], [BANK]],
+    ['the same deletion', ({ b, work }) => b.removeVault(work), [BANK], [BANK]],
+  ]
+  test.each(elsewhere)(
+    'deletes with a vault what the device had seen and keeps the rest, wherever the exchange is cut, after %s elsewhere (lxorb/orden-issues#3098)',
+    async (_, act, seen, unseen) => {
+      const { a, b } = await twoDevices()
+      const home = a.vaultNamed('Personal').id
+      for (const when of ['taken', 'not taken', 'during'] as const) {
+        let isReached = true
+        let at = 0
+        for (; isReached; at++) {
+          for (const { id } of a.items) await a.remove(id)
+          const bank = await a.create(home, login('Bank', { password: 'one' }))
+          const work = await a.makeVault('Work')
+          await a.create(work, login('Door', { password: 'one' }))
+          const safe = await a.create(work, login('Safe', { password: 'one' }))
+          await synced(a)
+          await synced(b)
+          const acts = async () => {
+            await act({ b, work, home, bank, safe })
+            await synced(b)
+          }
+          if (when !== 'during') await acts()
+          if (when === 'taken') await synced(a)
+          if (a.vaults.some((one) => one.id === work)) await a.removeVault(work)
+          isReached = false
+          const cut = async () => {
+            isReached = true
+            if (when !== 'during') throw new Error('cut')
+            await apart(acts)
+          }
+          await cutSync(a, at, cut).catch((error: unknown) => expect((error as Error).message).toBe('cut'))
+          for (const device of [a, b, a, b]) expect(await synced(device), `${when} ${String(at)}`).toBe('synced')
+          const shown = (one: Device) =>
+            one.items.map((item) => `${item.content.title} ${(item.content as Login).password}`).sort()
+          const isUntouched = when === 'during' && !isReached
+          const kept = isUntouched ? [BANK] : when === 'taken' ? seen : unseen
+          expect([a, b].map(shown), `${when} ${String(at)}`).toEqual([kept, kept])
+          expect([a, b].map((one) => one.pending())).toEqual([[], []])
+        }
+        expect(at).toBeGreaterThan(4)
+      }
+    },
+  )
+  test('deletes with a vault what the device itself wrote there, wherever that exchange was cut (lxorb/orden-issues#3098)', async () => {
+    const { a, b } = await twoDevices()
+    for (const isKnown of [true, false]) {
+      let said = 'cut'
+      for (let at = 0; said === 'cut'; at++) {
+        const work = await a.makeVault('Work')
+        const safe = await a.create(work, login('Safe', { password: 'one' }))
+        if (isKnown) await synced(a)
+        await a.change(safe, (one) => written(one, { password: 'two' }))
+        await a.create(work, login('New', { password: 'two' }))
+        said = await cutSync(a, at).catch((error: unknown) => (error as Error).message)
+        await synced(b)
+        const isThere = b.vaults.some((one) => one.id === work)
+        if (isThere) await b.create(work, login('Late'))
+        await synced(b)
+        await a.removeVault(work)
+        for (const device of [a, b, a, b]) expect(await synced(device), String(at)).toBe('synced')
+        const all = isThere ? ['Bank', 'Late'] : ['Bank']
+        expect([a, b].map(titles), String(at)).toEqual([all, all])
+        if (isThere) await a.removeVault(work)
+        for (const device of [a, b]) expect(await synced(device), String(at)).toBe('synced')
+        expect([a, b].map((one) => one.vaults.length)).toEqual([1, 1])
+      }
+    }
+  })
+  test('brings a vault back as the account has it, whenever it was deleted in an exchange (lxorb/orden-issues#3098)', async () => {
+    const { a, b } = await twoDevices()
+    let isReached = true
+    for (let at = 0; isReached; at++) {
+      const work = await a.makeVault('Work')
+      await a.create(work, login('Door'))
+      await synced(a)
+      await synced(b)
+      isReached = false
+      let asked = 0
+      await synced(a, async (request) => {
+        if (asked++ === at) {
+          isReached = true
+          b.rows.write({ vaults: [await k.changedVaultRow(b.held?.vaults.get(work), { name: 'Renamed' })] })
+          await b.create(work, login('New'))
+          await apart(() => synced(b))
+          await a.removeVault(work)
+        }
+        return await worker(request)
+      })
+      for (const device of [a, b, a, b]) expect(await synced(device), String(at)).toBe('synced')
+      expect(titles(b), String(at)).toEqual(titles(a))
+      expect(b.vaults.map((one) => one.name).sort(), String(at)).toEqual(a.vaults.map((one) => one.name).sort())
+      expect(titles(a).includes('New'), String(at)).toBe(isReached)
+      expect(titles(a).includes('Door'), String(at)).toBe(!isReached)
+      await a.removeVault(work)
+    }
+  })
+  test('deletes a vault with an item it cannot open (lxorb/orden-issues#3098)', async () => {
+    const { a } = await twoDevices()
+    const work = await a.makeVault('Work')
+    await synced(a)
+    const unreadable = { rev: 0, key: 'AAAA', body: 'AAAA', keyVersion: 1 }
+    await new k.PassApi(k.fetchCall(worker, 'https://orden.so', token)).putItem(work, FIRST_ID, unreadable)
+    await synced(a)
+    expect(placesOf(FIRST_ID)).toEqual([work])
+    await a.removeVault(work)
+    expect(await synced(a)).toBe('synced')
+    expect(placesOf(FIRST_ID)).toEqual([])
+    expect(a.vaults).toHaveLength(1)
+  })
   test('keeps no words of a vault that went away while Pass was locked', async () => {
     const { a, b } = await twoDevices()
     const work = await a.makeVault('Work')

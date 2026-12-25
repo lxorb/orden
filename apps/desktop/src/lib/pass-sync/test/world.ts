@@ -390,7 +390,7 @@ export interface Chance {
 export class World {
   n = 0
   readonly landings: Landing[] = []
-  readonly closed: { n: number; vault: string }[] = []
+  readonly closed: { n: number; vault: string; seen: Record<string, number> }[] = []
   readonly outs: { n: number; vault: string; email: string }[] = []
   readonly distrusted: (TrustProblem & { by: string })[] = []
   readonly keys = new Map<string, { person: Person; key: string }>()
@@ -445,7 +445,8 @@ export class World {
       this.heard.push(
         `${String(n)} ${device.name} ${method} ${pathname.replace('/v2/pass/', '').replace(/[0-9a-f-]{36}/g, (one) => one.slice(0, 4))}`,
       )
-      if (what === 'vaults' && method === 'DELETE' && !id) this.closed.push({ n, vault })
+      if (what === 'vaults' && method === 'DELETE' && !id)
+        this.closed.push({ n, vault, ...(JSON.parse(text) as { seen: Record<string, number> }) })
       if (what === 'vaults' && method === 'DELETE' && id === 'members') this.outs.push({ n, vault, email: more })
       if (what !== 'items' || method === 'DELETE' || method === 'GET') return
       const body = JSON.parse(text) as { to?: string; key: string; body: string; keyVersion: number }

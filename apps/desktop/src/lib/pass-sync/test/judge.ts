@@ -88,7 +88,8 @@ export async function judged(run: Run): Promise<string[]> {
   const isEnded = (one: Written): boolean => {
     const { token, device, n } = one
     const lands = landed.get(token) ?? []
-    if (lands.some((it) => world.closed.some((one) => one.vault === it.vault && it.n < one.n))) return true
+    if (lands.some((it) => world.closed.some((one) => one.vault === it.vault && it.n < one.n && one.seen[it.id])))
+      return true
     return ended.some((end) => {
       if (end.tokens.has(token)) return true
       const inside = lands.some((it) => end.items.has(it.id) && it.n <= Math.max(end.knew, 0))

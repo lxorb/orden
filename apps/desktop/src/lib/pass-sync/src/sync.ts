@@ -99,8 +99,8 @@ export class PassApi {
   ): Promise<Answer<Landed>> {
     return this.wrote(`/vaults/${encodeURIComponent(id)}`, 'PUT', sent)
   }
-  deleteVault(id: string): Promise<Answer<Landed>> {
-    return this.wrote(`/vaults/${encodeURIComponent(id)}`, 'DELETE')
+  deleteVault(id: string, seen: Record<string, number>): Promise<Answer<Landed>> {
+    return this.wrote(`/vaults/${encodeURIComponent(id)}`, 'DELETE', { seen })
   }
   leaveVault(id: string, email: string): Promise<Answer<Landed>> {
     const path = `/vaults/${encodeURIComponent(id)}/members/${encodeURIComponent(email)}`
