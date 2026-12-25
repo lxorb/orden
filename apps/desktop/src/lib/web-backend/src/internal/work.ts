@@ -109,7 +109,7 @@ interface Base {
   seen: Seen
   laying: Laying
 }
-type Kept = { [ROOT]?: { id: RootId | null; at?: string; laying?: Laying } } & Seen
+type Kept = { [ROOT]?: { id: RootId | null; at?: string; laying?: Laying } } & Record<string, Was | null>
 function baseOf(read: Read, later: Read): Base {
   const none = { root: null, seen: {}, laying: {} }
   if (read.kind === 'gone' || (read.kind === 'text' && !read.text.trim())) return none
@@ -122,9 +122,11 @@ function baseOf(read: Read, later: Read): Base {
     return none
   }
   const { [ROOT]: whole, ...seen } = value as Kept
-  const { [ROOT]: since, ...lines } = ((later.kind === 'text' && parsed(later.text)) || {}) as Kept
+  const { [ROOT]: since, ...lines } = ((later.kind === 'text' ? parsed(later.text) : null) ?? {}) as Kept
   const root = whole?.at && whole.at === since?.at ? since : whole
-  const last = Object.entries(root === whole ? seen : { ...seen, ...lines }).filter(([, was]) => was)
+  const last = Object.entries(root === whole ? seen : { ...seen, ...lines }).flatMap(([rel, was]) =>
+    was ? [[rel, was] as const] : [],
+  )
   return { root: root?.id ?? null, seen: Object.fromEntries(last), laying: root?.laying ?? {} }
 }
 export class Mirror {
