@@ -2,7 +2,7 @@ import type { ItemRow, Version } from '@orden/pass/wire'
 import { ITEM_TOO_LONG, MOST_ITEM_BYTES, MOST_ITEMS, MOST_VAULTS, MOST_VERSIONS } from '@orden/pass/wire'
 import { afterEach, beforeEach, describe, expect, test } from 'vitest'
 import { QUOTA, storageOf } from '../src/sync-server/src/storage'
-import { type TestEnv, testEnv } from './harness'
+import { call, type TestEnv, testEnv } from './harness'
 import { anId, pass, passCall, type Person, person, sealed, sharedVault } from './pass-fakes'
 
 let env: TestEnv
@@ -84,6 +84,34 @@ describe('a vault', () => {
     expect(after.items).toEqual([])
     expect(env.db.prepare('select count(*) as n from pass_items').get()).toEqual({ n: 0 })
     expect((await api.item(ada, vault, anId())).status).toBe(404)
+  })
+  test('is deleted over the items it was seen with, and answers with those that are newer (lxorb/orden-issues#3098)', async () => {
+    const [one, two, gone] = [anId(), anId(), anId()]
+    for (const id of [one, two, gone]) await api.item(ada, vault, id)
+    await api.item(ada, vault, two, 1)
+    await passCall(env, ada, 'DELETE', `/items/${vault}/${gone}?rev=1`)
+    const over = (seen: unknown) => passCall(env, ada, 'DELETE', `/vaults/${vault}`, { seen })
+    const before = await api.changes(ada)
+    for (const [seen, newer] of [
+      [{}, [one, two]],
+      [{ [one]: 1 }, [two]],
+      [{ [one]: 1, [two]: 1 }, [two]],
+      [{ [one]: 2, [two]: 2, [gone]: 1 }, [one]],
+    ] as const) {
+      const said = await over(seen)
+      expect(said.status).toBe(409)
+      const rows = before.items.filter((row) => newer.some((id) => id === row.id))
+      expect(said.json).toEqual({ error: 'stale', current: rows.sort((a, b) => (a.id < b.id ? -1 : 1)) })
+    }
+    for (const junk of [[], 'all', null, { [one]: 'one' }]) expect((await over(junk)).status).toBe(400)
+    for (const raw of ['{"seen":{', 'all', 'null', '[]', '{}']) {
+      const said = await call(env, `/v2/pass/vaults/${vault}`, { method: 'DELETE', token: ada.token, raw })
+      expect(said.status, raw).toBe(400)
+    }
+    const after = await api.changes(ada)
+    expect({ ...after, seq: 0 }).toEqual({ ...before, seq: 0 })
+    expect((await over({ [one]: 1, [two]: 2, [gone]: 1 })).status).toBe(200)
+    expect((await over({})).status).toBe(404)
   })
   test('refuses junk', async () => {
     for (const body of [
