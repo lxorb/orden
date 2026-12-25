@@ -362,7 +362,7 @@ export class SharedDoc {
     }
     return null
   }
-  withoutOwn(): string {
+  withoutOwn(): Text {
     let words = this.state.doc
     let past = ChangeSet.empty(words.length)
     for (let at = this.recent.length - 1, doc = words; at >= 0 && doc !== this.told; at--) {
@@ -377,7 +377,7 @@ export class SharedDoc {
       doc = step.before
     }
     this.told = this.state.doc
-    return words.toString()
+    return words
   }
   touchedWithin(ms: number, now = Date.now()): { from: number; to: number }[] {
     const touched: { from: number; to: number }[] = []

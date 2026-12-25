@@ -410,8 +410,8 @@ test('a document says what it would hold without what was made here, however the
         note.arrived([{ from, to, insert }])
       }
     }
-    expect(Array.from(note.withoutOwn()).sort(), String(seed)).toEqual(Array.from(theirs).sort())
-    expect(note.withoutOwn()).toBe(note.text.toString())
+    expect(Array.from(note.withoutOwn().toString()).sort(), String(seed)).toEqual(Array.from(theirs).sort())
+    expect(note.withoutOwn()).toBe(note.text)
   }
 })
 describe('where the reader typed lately', () => {

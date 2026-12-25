@@ -101,7 +101,7 @@ export function namesOf(note: { path: string; aliases: readonly string[] }): Rea
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and thrown away inside the call
   return new Set([comparable(nameOf(note.path)), ...folded])
 }
-export type Saved = 'arrived' | 'here' | { before: string | null; after: string }
+export type Saved = 'arrived' | 'here' | { before: { toString: () => string } | null; after: string }
 // eslint-disable-next-line svelte/prefer-svelte-reactivity -- listeners, never rendered
 export const hearing = new Set<(path: string, content: string, by: Saved) => void>()
 const showing: ((root: string) => void)[] = []
@@ -1135,7 +1135,7 @@ function toldHere(told: Told, relative: string, content: string, by: Saved, caus
   if (by === 'arrived' || !isMarkdownPath(relative)) return
   const read = (words: string) => ({ ...noteRead(relative, words), stamp: stampNow(told, relative, words) })
   if (by === 'here') tellOwn(told, read(content), undefined, cause)
-  else tellOwn(told, read(by.after), by.before === null ? null : read(by.before), cause)
+  else tellOwn(told, read(by.after), by.before === null ? null : read(by.before.toString()), cause)
 }
 function stampNow(told: Told, relative: string, content: string): Stamp {
   const now = Date.now()
