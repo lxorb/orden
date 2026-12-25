@@ -122,6 +122,8 @@ pub fn with_token(params: &mut Value, token: &str) {
     params["config"][format!("mcp_servers.{SERVER}.env")][TOKEN_VAR] = json!(token);
 }
 const TOOL_SECONDS: u64 = 600;
+const CLAUDE_SEARCH: &str = "WebSearch";
+const GEMINI_SEARCH: &str = "google_web_search";
 pub const CLAUDE_SESSION_ENV: [(&str, &str); 2] =
     [("CLAUDE_CODE_DISABLE_CLAUDE_MDS", "1"), ("MCP_TOOL_TIMEOUT", "600000")];
 pub fn mcp_config(orden: &Path) -> Value {
@@ -167,7 +169,10 @@ impl Caps {
 fn with(args: &mut Vec<String>, flag: &str, value: Option<&str>) {
     args.extend(value.into_iter().flat_map(|value| [flag, value]).map(str::to_owned));
 }
-fn claude_base(input: bool, partial: bool) -> Vec<String> {
+fn searches(mode: Option<Mode>, without: &[String]) -> bool {
+    mode.is_some() && tools_of(without).1.is_empty()
+}
+fn claude_base(input: bool, partial: bool, own: &str) -> Vec<String> {
     let mut args = vec!["-p".to_owned()];
     if input {
         args.extend(["--input-format".to_owned(), "stream-json".to_owned()]);
@@ -176,7 +181,7 @@ fn claude_base(input: bool, partial: bool) -> Vec<String> {
     if partial {
         args.push("--include-partial-messages".to_owned());
     }
-    args.extend(["--tools", "", "--strict-mcp-config"].map(str::to_owned).to_vec());
+    args.extend(["--tools", own, "--strict-mcp-config"].map(str::to_owned).to_vec());
     args
 }
 fn present(caps: &Caps, flags: &[&str]) -> Vec<String> {
@@ -184,7 +189,7 @@ fn present(caps: &Caps, flags: &[&str]) -> Vec<String> {
 }
 pub fn ask(model: Option<&str>, caps: &Caps) -> Result<Vec<String>, String> {
     let model = checked_model(model)?;
-    let mut args = claude_base(false, true);
+    let mut args = claude_base(false, true, "");
     args.extend(["--system-prompt".to_owned(), SYSTEM.to_owned()]);
     args.extend(present(caps, &["--no-session-persistence", "--safe-mode"]));
     let nobody = caps.has("--permission-prompts").then_some("none");
@@ -198,7 +203,8 @@ pub fn claude_session(shape: Shape, caps: &Caps, config: &Path) -> Result<Vec<St
     }
     let model = checked_model(shape.model)?;
     let effort = shape.effort.map(|one| one.word(Tool::ClaudeCode)).transpose()?;
-    let mut args = claude_base(true, true);
+    let own = if searches(shape.mode, shape.without) { CLAUDE_SEARCH } else { "" };
+    let mut args = claude_base(true, true, own);
     if shape.mode.is_some() {
         let (listed, left) = tools_of(shape.without);
         let named = |names: &[String]| {
@@ -208,7 +214,7 @@ pub fn claude_session(shape: Shape, caps: &Caps, config: &Path) -> Result<Vec<St
             "--mcp-config".to_owned(),
             config.to_string_lossy().into_owned(),
             "--allowedTools".to_owned(),
-            if left.is_empty() { format!("mcp__{SERVER}") } else { named(&listed) },
+            if left.is_empty() { format!("mcp__{SERVER},{CLAUDE_SEARCH}") } else { named(&listed) },
         ]);
         if !left.is_empty() {
             args.extend(["--disallowedTools".to_owned(), named(&left)]);
@@ -225,7 +231,7 @@ pub fn claude_session(shape: Shape, caps: &Caps, config: &Path) -> Result<Vec<St
     Ok(args)
 }
 pub fn claude_listing(caps: &Caps) -> Vec<String> {
-    let mut args = claude_base(true, false);
+    let mut args = claude_base(true, false, "");
     args.extend(["--system-prompt".to_owned(), SYSTEM.to_owned()]);
     args.extend(present(caps, &["--no-session-persistence", "--safe-mode"]));
     args
@@ -234,6 +240,7 @@ pub fn codex_server() -> Vec<String> {
     let mut args = vec!["app-server".to_owned()];
     for setting in [
         "features.shell_tool=false",
+        "features.view_image=false",
         "web_search='disabled'",
         "tools.web_search=false",
         "mcp_servers={}",
@@ -261,7 +268,10 @@ pub fn codex_thread(
         config.insert(key("args"), json!(["mcp"]));
         config.insert(key("startup_timeout_sec"), json!(30));
         config.insert(key("tool_timeout_sec"), json!(TOOL_SECONDS));
-        if !left.is_empty() {
+        config.insert(key("default_tools_approval_mode"), json!("approve"));
+        if left.is_empty() {
+            config.insert("web_search".to_owned(), json!("cached"));
+        } else {
             config.insert(key("enabled_tools"), json!(listed));
             config.insert(key("env"), json!({ KEPT_OUT_VAR: left.join(",") }));
         }
@@ -293,14 +303,16 @@ const GEMINI_BUILTINS: [&str; 14] = [
     "search_file_content",
     "grep_search",
     "web_fetch",
-    "google_web_search",
+    GEMINI_SEARCH,
     "save_memory",
     "write_todos",
     "activate_skill",
 ];
 pub fn gemini_settings(mode: Option<Mode>, without: &[String], orden: &Path) -> Value {
+    let mut excluded = GEMINI_BUILTINS.to_vec();
+    excluded.retain(|one| *one != GEMINI_SEARCH || !searches(mode, without));
     let mut settings = json!({
-        "tools": { "exclude": GEMINI_BUILTINS },
+        "tools": { "exclude": excluded },
         "skills": { "enabled": false },
         "hooksConfig": { "enabled": false },
         "general": { "disableAutoUpdate": true },
@@ -446,10 +458,10 @@ mod tests {
             assert!(!all.contains(&"--safe-mode".to_owned()));
             assert!(all.contains(&"--restricted".to_owned()));
             assert_eq!(value_of(&all, "--input-format"), Some("stream-json"));
-            assert_eq!(value_of(&all, "--allowedTools"), Some("mcp__orden"));
+            assert_eq!(value_of(&all, "--allowedTools"), Some("mcp__orden,WebSearch"));
             assert!(!all.contains(&"--disallowedTools".to_owned()));
             assert_eq!(value_of(&all, "--permission-mode"), Some("dontAsk"));
-            assert_eq!(value_of(&all, "--tools"), Some(""));
+            assert_eq!(value_of(&all, "--tools"), Some("WebSearch"));
             assert!(all.contains(&"--strict-mcp-config".to_owned()));
             assert!(!all.iter().any(|one| one.contains("skip-permissions")));
             assert!(!all.iter().any(|one| one == "bypassPermissions"));
@@ -457,6 +469,25 @@ mod tests {
         let words = claude_session(Shape::default(), &caps, &config()).expect("words");
         assert!(!words.contains(&"--mcp-config".to_owned()));
         assert!(!words.contains(&"--allowedTools".to_owned()));
+    }
+    #[test]
+    fn every_program_searches_the_web_in_a_chat_with_all_its_tools_and_in_no_other() {
+        let caps = Caps::from_help(CLAUDE_HELP);
+        let orden = Path::new("orden");
+        let searched = |mode, without: &[String]| {
+            let shape = Shape { mode, without, ..Shape::default() };
+            let claude = claude_session(shape, &caps, &config()).expect("args");
+            let codex = codex_thread(mode, None, without, orden, Path::new("ai"));
+            let gemini = gemini_settings(mode, without, orden)["tools"]["exclude"].clone();
+            [
+                value_of(&claude, "--tools") == Some("WebSearch"),
+                codex["config"]["web_search"] == "cached",
+                !gemini.as_array().expect("excluded").contains(&json!("google_web_search")),
+            ]
+        };
+        assert_eq!(searched(Some(Mode::Approve), &[]), [true; 3]);
+        assert_eq!(searched(Some(Mode::Auto), &["edit_note".to_owned()]), [false; 3]);
+        assert_eq!(searched(None, &[]), [false; 3]);
     }
     #[test]
     fn a_thread_s_tools_left_out_are_never_shown() {
@@ -509,6 +540,7 @@ mod tests {
         assert_eq!(args[0], "app-server");
         for setting in [
             "features.shell_tool=false",
+            "features.view_image=false",
             "mcp_servers={}",
             "sandbox_mode='read-only'",
             "approval_policy='never'",
@@ -545,6 +577,7 @@ mod tests {
         assert_eq!(kept["model"], "gpt-5.1-codex");
         let config = &kept["config"];
         assert_eq!(config["mcp_servers.orden.args"], json!(["mcp"]));
+        assert_eq!(config["mcp_servers.orden.default_tools_approval_mode"], "approve");
         assert!(config.get("mcp_servers.orden.env_vars").is_none());
         let enabled = config["mcp_servers.orden.enabled_tools"].as_array().expect("enabled");
         assert!(enabled.contains(&json!("read_note")));

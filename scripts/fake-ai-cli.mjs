@@ -114,7 +114,8 @@ async function claude() {
     return
   }
   if (!has('-p')) return refuse('only -p is faked')
-  if (after('--tools') !== '') return refuse('asked with tools')
+  const own = has('--mcp-config') ? ['', 'WebSearch'] : ['']
+  if (!own.includes(after('--tools'))) return refuse('asked with tools')
   if (!has('--strict-mcp-config')) return refuse('asked with the MCP servers of whoever runs it')
   if (!after('--system-prompt')) return refuse('asked without a system prompt')
   if (after('--input-format') === 'stream-json') return claudeSession()
@@ -201,7 +202,8 @@ function claudeSession() {
     return refuse(`asked with ${error.message}`)
   }
   const allowed = (after('--allowedTools') ?? '').split(',').filter(Boolean)
-  if (allowed.some((one) => !one.startsWith('mcp__orden'))) return refuse('asked with tools')
+  if (allowed.some((one) => !one.startsWith('mcp__orden') && one !== after('--tools')))
+    return refuse('asked with tools')
   if (after('--permission-mode') !== 'dontAsk') return refuse('asked with a permission mode')
   if (has('--safe-mode') || has('--dangerously-skip-permissions')) return refuse('asked unsafely')
   const session = 'fake-session'
@@ -441,10 +443,12 @@ function appServer() {
     if (params.approvalPolicy !== 'never') return fail(id, 'asks somebody')
     if (params.ephemeral !== true) return fail(id, 'kept on disk')
     const config = params.config ?? {}
-    if (Object.keys(config).some((key) => !key.startsWith('mcp_servers.orden.')))
+    if (Object.keys(config).some((key) => !key.startsWith('mcp_servers.orden.') && key !== 'web_search'))
       return fail(id, 'configured beyond Orden')
     if (config['mcp_servers.orden.command']) {
       if (config['mcp_servers.orden.args']?.join(' ') !== 'mcp') return fail(id, 'not orden mcp')
+      if (config['mcp_servers.orden.default_tools_approval_mode'] !== 'approve')
+        return fail(id, 'its tools wait for Codex')
       if (process.env.ORDEN_MCP_TOKEN) return fail(id, 'one token for every thread')
       if (!config['mcp_servers.orden.env']?.ORDEN_MCP_TOKEN) return fail(id, 'orden mcp has no token')
     }
