@@ -1,6 +1,9 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::io::{ErrorKind, Read as _};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::Mutex;
 use std::time::Duration;
 
 use base64::engine::general_purpose::STANDARD;
@@ -10,7 +13,7 @@ use tauri::{AppHandle, Manager as _};
 
 use crate::approvals::{self, Asking};
 use crate::grants::{Grant, Mode, Scope};
-use crate::verbs::window::PICTURE;
+use crate::verbs::window::FILE;
 use crate::verbs::{
     bad, failed, word, Answer, Category, Code, Drawn, FileEntry, FileKind, Files, FilesDone,
     FilesOp,
@@ -22,9 +25,13 @@ use orden_base::paths::{
     unnamed, Place, Rooted, MOST_PICTURE,
 };
 use orden_base::trees::trees_of;
+use orden_base::Held as _;
 use orden_notes::notes::{bytes_over, held, read_at, removed_if, Nothing, Was, Wrote};
 
-const DRAWN_IN: Duration = Duration::from_secs(30);
+static NEXT: AtomicU64 = AtomicU64::new(1);
+static LENT: Mutex<BTreeMap<u64, String>> = Mutex::new(BTreeMap::new());
+const SHOWN_IN: Duration = Duration::from_secs(30);
+const PDF: &[u8] = b"%PDF-";
 const MOST_READ: usize = 1_000_000;
 const MOST_LISTED: usize = 500;
 const MOST_WALKED: usize = 20_000;
@@ -39,11 +46,13 @@ pub fn answer(app: &AppHandle, caller: &Caller, asked: &Files) -> Answer {
         };
         let trees = trees_of(app, &touched(asked.op, &path, to.as_deref())).inside_spaces();
         let held = tauri::async_runtime::block_on(trees.taken()).map_err(failed)?;
-        let mut result = done(asked, &path, to.as_deref(), &fenced).map_err(failed)?;
+        let (mut result, whole) = done(asked, &path, to.as_deref(), &fenced).map_err(failed)?;
         drop(held);
-        if result.base64 && !asked.base64 {
-            let picture = serde_json::json!({ "path": path });
-            let said = crate::endpoint::ask(app, PICTURE, picture, DRAWN_IN);
+        if let Some(whole) = whole {
+            let said = lending(&whole, |id| {
+                let file = serde_json::json!({ "path": path, "held": id });
+                crate::endpoint::ask(app, FILE, file, SHOWN_IN)
+            });
             result = seen(result, said).map_err(failed)?;
         }
         Ok(if reads(asked.op) {
@@ -53,14 +62,37 @@ pub fn answer(app: &AppHandle, caller: &Caller, asked: &Files) -> Answer {
         })
     }))
 }
+fn lending<T>(whole: &[u8], ask: impl FnOnce(u64) -> T) -> T {
+    let id = NEXT.fetch_add(1, Ordering::Relaxed);
+    LENT.held().insert(id, STANDARD.encode(whole));
+    let said = ask(id);
+    LENT.held().remove(&id);
+    said
+}
+pub fn lent(id: u64) -> Answer {
+    let body = LENT.held().get(&id).cloned();
+    body.map_or_else(|| failed("that file is no longer lent"), |body| encoded(&body))
+}
+fn encoded(body: &str) -> Answer {
+    Answer::ok(serde_json::json!({ "body": body, "base64": true }))
+}
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+enum Shown {
+    Picture { picture: Drawn },
+    Words { text: String, truncated: bool },
+}
 fn seen(read: FilesDone, said: Result<Value, String>) -> Result<FilesDone, String> {
-    let drawn: Option<Drawn> = said
+    let shown: Option<Shown> = said
         .and_then(|said| serde_json::from_value(said).map_err(|why| why.to_string()))
         .map_err(|why| format!("{why}. With base64 you read its bytes instead"))?;
-    Ok(match drawn {
-        None => read,
-        picture => FilesDone { path: read.path, rev: read.rev, picture, ..FilesDone::default() },
-    })
+    let (picture, content, truncated) = match shown {
+        None => return Ok(read),
+        Some(Shown::Picture { picture }) => (Some(picture), None, false),
+        Some(Shown::Words { text, truncated }) => (None, Some(text), truncated),
+    };
+    let FilesDone { path, rev, .. } = read;
+    Ok(FilesDone { path, content, picture, truncated, rev, ..FilesDone::default() })
 }
 pub fn writable(app: &AppHandle, caller: &Caller, asked: &str) -> Result<PathBuf, Answer> {
     reachable(app, caller, asked, FilesOp::Write)
@@ -119,7 +151,7 @@ pub fn picture(app: &AppHandle, caller: &Caller, asked: &str) -> Answer {
     Answer::of(reachable(app, caller, asked, FilesOp::Read).and_then(|path| {
         let bytes = at_most(&path, MOST_PICTURE).map_err(failed)?;
         let bytes = bytes.ok_or_else(|| failed(format!("{asked} is larger than 24 MB")))?;
-        Ok(Answer::ok(serde_json::json!({ "body": STANDARD.encode(bytes), "base64": true })))
+        Ok(encoded(&STANDARD.encode(bytes)))
     }))
 }
 pub fn pick_reach(app: &AppHandle, path: &Path) -> PathBuf {
@@ -357,10 +389,11 @@ fn done(
     path: &Path,
     to: Option<&Path>,
     fenced: &[PathBuf],
-) -> Result<FilesDone, String> {
+) -> Result<(FilesDone, Option<Vec<u8>>), String> {
     let mut out = FilesDone { path: path.display().to_string(), ..FilesDone::default() };
+    let mut whole = None;
     match asked.op {
-        FilesOp::Read => read(path, asked.base64, &mut out)?,
+        FilesOp::Read => whole = read(path, asked.base64, &mut out)?,
         FilesOp::Write => written(path, &content(asked)?, asked.if_rev.clone(), READ_FIRST)?,
         FilesOp::Append => {
             let (old, rev) = match read_at(path, held) {
@@ -390,7 +423,7 @@ fn done(
             walk(path, fenced, &mut out, |_, file| file.modified > since)?;
         }
     }
-    Ok(out)
+    Ok((out, whole))
 }
 fn needed(to: Option<&Path>) -> Result<&Path, String> {
     to.ok_or_else(|| "say where it goes, as to".to_owned())
@@ -406,19 +439,22 @@ fn content(asked: &Files) -> Result<Vec<u8>, String> {
         Ok(words.as_bytes().to_vec())
     }
 }
-fn read(path: &Path, base64: bool, out: &mut FilesDone) -> Result<(), String> {
+fn read(path: &Path, base64: bool, out: &mut FilesDone) -> Result<Option<Vec<u8>>, String> {
     if path.is_dir() {
         return Err(format!("{} is a folder: list it", path.display()));
     }
     let failing = |why| format!("{}: {why}", path.display());
     let ((whole, rev), _) = read_at(path, held).map_err(failing)?;
-    let mut bytes = whole.map_or_else(|| start_of(path), Ok).map_err(failing)?;
+    let cut = whole.is_none();
+    let bytes = whole.map_or_else(|| start_of(path), Ok).map_err(failing)?;
     (out.truncated, out.rev) = (bytes.len() > MOST_READ, Some(rev));
-    bytes.truncate(MOST_READ);
-    let text = std::str::from_utf8(&bytes).ok().filter(|_| !base64);
+    let first = &bytes[..bytes.len().min(MOST_READ)];
+    let text = std::str::from_utf8(first).ok().filter(|_| !base64 && !first.starts_with(PDF));
     out.base64 = text.is_none();
-    out.content = Some(text.map_or_else(|| STANDARD.encode(&bytes), str::to_owned));
-    Ok(())
+    out.content = Some(text.map_or_else(|| STANDARD.encode(first), str::to_owned));
+    let shown = out.base64 && !base64 && !cut;
+    Ok(Some(bytes)
+        .filter(|all| shown && u64::try_from(all.len()).is_ok_and(|len| len <= MOST_PICTURE)))
 }
 fn start_of(path: &Path) -> std::io::Result<Vec<u8>> {
     let mut bytes = vec![0; MOST_READ + 1];
@@ -710,8 +746,40 @@ mod tests {
     fn files(op: FilesOp, path: &Path) -> Files {
         Files { op, path: path.display().to_string(), ..Files::default() }
     }
+    fn done(
+        asked: &Files,
+        path: &Path,
+        to: Option<&Path>,
+        fenced: &[PathBuf],
+    ) -> Result<FilesDone, String> {
+        super::done(asked, path, to, fenced).map(|(out, _)| out)
+    }
     #[test]
-    fn a_picture_read_is_the_picture_and_any_other_file_its_bytes() {
+    fn what_the_window_shows_is_the_very_bytes_the_call_read() {
+        let (_dir, root) = temp();
+        let whole = |name: &str, bytes: &[u8], base64| {
+            let path = root.join(name);
+            orden_base::paths::write_atomically(&path, bytes).expect("a file");
+            let asked = Files { base64, ..files(FilesOp::Read, &path) };
+            super::done(&asked, &path, None, &[]).expect("read").1
+        };
+        let picture = [b"\x89PNG\xff".as_slice(), &vec![7; MOST_READ]].concat();
+        assert_eq!(whole("heron.png", &picture, false), Some(picture.clone()));
+        assert_eq!(whole("heron.png", &picture, true), None);
+        assert_eq!(whole("plan.txt", b"words", false), None);
+        assert_eq!(whole("bill.pdf", b"%PDF-1.4 words", false), Some(b"%PDF-1.4 words".to_vec()));
+        let big = vec![0xff; usize::try_from(MOST_PICTURE).expect("a length") + 1];
+        assert_eq!(whole("big.png", &big, false), None);
+        let mut id = 0;
+        let body = lending(b"heron", |one| {
+            id = one;
+            serde_json::json!(lent(one))
+        });
+        assert_eq!(body["result"]["body"], STANDARD.encode(b"heron"));
+        assert_eq!(lent(id).status(), "error");
+    }
+    #[test]
+    fn a_picture_read_is_the_picture_a_pdf_its_words_and_any_other_file_its_bytes() {
         let read = FilesDone {
             path: "/home/ada/Downloads/heron.png".into(),
             content: Some("iVBOR".into()),
@@ -722,8 +790,15 @@ mod tests {
         };
         assert_eq!(seen(read.clone(), Ok(Value::Null)), Ok(read.clone()));
         let drawn = serde_json::json!({ "mime": "image/webp", "data": "UklGR" });
-        let shown = serde_json::json!(seen(read.clone(), Ok(drawn.clone())).expect("shown"));
-        assert_eq!(shown, serde_json::json!({ "path": read.path, "rev": "r1", "picture": drawn }));
+        let shown = |said: Value| serde_json::json!(seen(read.clone(), Ok(said)).expect("shown"));
+        assert_eq!(
+            shown(serde_json::json!({ "picture": drawn })),
+            serde_json::json!({ "path": read.path, "rev": "r1", "picture": drawn })
+        );
+        assert_eq!(
+            shown(serde_json::json!({ "text": "Page 1", "truncated": true })),
+            serde_json::json!({ "path": read.path, "rev": "r1", "content": "Page 1", "truncated": true })
+        );
         assert!(seen(read, Err("no window".into())).is_err_and(|why| why.contains("base64")));
     }
     #[test]

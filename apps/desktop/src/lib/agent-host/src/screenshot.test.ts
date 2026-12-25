@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { providePort } from '@orden/contracts'
 import type { Call } from '../../agent-verbs/src/api'
 
-const seen = vi.hoisted(() => ({ looks: [] as unknown[], reaches: [] as unknown[], reach: () => false }))
+const seen = vi.hoisted(() => ({ looks: [] as unknown[], reaches: [] as unknown[], reach: () => false, wide: 10 }))
 vi.mock('../../agent-verbs/src/api', () => ({
   sharedSource: () => null,
   onDisk: (_place: unknown, relative: string) => `/s/${relative}`,
@@ -73,6 +73,20 @@ beforeEach(() => {
   seen.looks = []
   seen.reaches = []
   vi.stubGlobal('createImageBitmap', () => Promise.resolve({ width: 10, height: 10, close: () => undefined }))
+  seen.wide = 10
+  URL.createObjectURL = () => 'blob:held'
+  URL.revokeObjectURL = () => undefined
+  vi.stubGlobal(
+    'Image',
+    class {
+      onload: () => void = () => undefined
+      naturalWidth = seen.wide
+      naturalHeight = seen.wide
+      set src(_address: string) {
+        queueMicrotask(() => this.onload())
+      }
+    },
+  )
   HTMLCanvasElement.prototype.getContext = (() => ({ drawImage: () => undefined })) as never
   HTMLCanvasElement.prototype.toBlob = function (done: BlobCallback) {
     done(new Bytes(['png']) as unknown as Blob)
@@ -90,6 +104,13 @@ describe('a screenshot of a note', () => {
     expect(await noteScreenshot(call({ path: 'heron.jpg' }))).toMatchObject({ result: { width: 10, height: 10 } })
     await expect(noteScreenshot(call({ path: 'words.png' }))).rejects.toThrow('words.png is not a picture')
     await expect(noteScreenshot(call({ path: 'Locked/heron.jpg' }))).rejects.toThrow('locked')
+  })
+  test('of a picture file that cannot be drawn is refused with the way to go on', async () => {
+    seen.wide = 23_000
+    await expect(noteScreenshot(call({ path: 'heron.jpg' }))).rejects.toThrow('PNG of it with process')
+    seen.wide = 10
+    vi.stubGlobal('createImageBitmap', () => Promise.reject(new DOMException('no size', 'InvalidStateError')))
+    await expect(noteScreenshot(call({ path: 'heron.jpg' }))).rejects.toThrow('PNG of it with process')
   })
   test('is drawn in the window’s own theme when none is named, for a note, a canvas and a notebook', async () => {
     await noteScreenshot(call({ path: 'Plan.md' }))

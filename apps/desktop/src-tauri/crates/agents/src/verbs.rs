@@ -822,7 +822,7 @@ pub mod window {
     pub const MARKDOWN: &str = "agent.markdown";
     pub const MAY_HAND: &str = "agent.may_hand";
     pub const PROGRAM_FREE: &str = "agent.program_free";
-    pub const PICTURE: &str = "agent.picture";
+    pub const FILE: &str = "agent.file";
 }
 #[cfg(test)]
 mod tests {

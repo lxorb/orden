@@ -134,7 +134,7 @@ export function placeAsked(call: Call, otherwise: Record<string, unknown>): Reco
   if (!isRecord(where)) throw new Refused('bad_arguments', 'at is a place, as edit_note and edit_canvas take it')
   return where
 }
-export const ON_DISK = /^(?:~[\\/]|[a-z]:[\\/]|[\\/])/i
+const ON_DISK = /^(?:~[\\/]|[a-z]:[\\/]|[\\/])/i
 function sourceOf(call: Call): 'data' | 'file' | 'url' | 'clipboard' {
   const given = (['data', 'file', 'url'] as const).filter((one) => maybe(call, one) !== null)
   const [source, ...rest] = flag(call, 'clipboard') ? [...given, 'clipboard' as const] : given
@@ -190,7 +190,7 @@ async function fromCrate(
 }
 export async function crateBytes(
   call: Pick<Call, 'caller'>,
-  from: { file: string } | { url: string },
+  from: { file: string } | { url: string } | { held: number },
 ): Promise<Uint8Array> {
   const got = await askCrate(invoke('agents_picture', { by: signedBy(call.caller), from }))
   if (typeof got.status === 'number' && (got.status < 200 || got.status > 299)) {

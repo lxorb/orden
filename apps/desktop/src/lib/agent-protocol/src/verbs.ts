@@ -8,7 +8,7 @@ export const CRATE_ASKS = [
   'agent.markdown',
   'agent.may_hand',
   'agent.program_free',
-  'agent.picture',
+  'agent.file',
   'agent.working_folder',
 ] as const
 export type CrateAsk = (typeof CRATE_ASKS)[number]

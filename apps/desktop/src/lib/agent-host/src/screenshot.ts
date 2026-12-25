@@ -6,6 +6,7 @@ import { fileBytes, toBase64 } from '../../platform/src/api'
 import { picturesFound } from '../../workspace/src/api'
 import { numberOf } from './canvas-ops'
 import { canvasShown, isPlaneCall } from './canvas'
+import { pictureLoaded, undrawn } from './file-shown'
 import { noteOf } from './notes'
 import type { Box } from '../../plane/src/api'
 import { at } from './written'
@@ -33,8 +34,8 @@ function areaAsked(call: Call, whole: Size, origin: { x: number; y: number }): B
   return { x, y, width, height }
 }
 const blobOf = (bytes: Uint8Array) => new Blob([bytes.slice()], { type: 'image/png' })
-async function cut(call: Call, blob: Blob, size?: Size, origin = { x: 0, y: 0 }) {
-  const image = await createImageBitmap(blob)
+async function cut(call: Call, from: Blob | HTMLImageElement, size?: Size, origin = { x: 0, y: 0 }) {
+  const image = await createImageBitmap(from)
   try {
     const whole = size ?? image
     const area = areaAsked(call, whole, origin)
@@ -118,7 +119,10 @@ async function pictureShot(call: Call, path: string) {
   const bytes = await fileBytes(await readable(call, onDisk(place, relative), relative))
   const file = (await picturesFound()).pictureFile(bytes, relative)
   if (typeof file === 'string') throw new Refused('failed', file)
-  return done((await cut(call, file)).picture, sharedSource(place, relative))
+  const { picture } = await cut(call, await pictureLoaded(file, relative)).catch((why: unknown) => {
+    throw why instanceof Refused ? why : undrawn(relative)
+  })
+  return done(picture, sharedSource(place, relative))
 }
 export async function noteScreenshot(call: Call) {
   const path = maybe(call, 'path')

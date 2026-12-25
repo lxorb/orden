@@ -56,6 +56,7 @@ pub async fn agents_dialog_path(app: AppHandle, call: Call, path: String, write:
 pub enum PictureFrom {
     File(String),
     Url(String),
+    Held(u64),
 }
 #[tauri::command]
 pub async fn agents_picture(app: AppHandle, by: By, from: PictureFrom) -> Answer {
@@ -63,6 +64,7 @@ pub async fn agents_picture(app: AppHandle, by: By, from: PictureFrom) -> Answer
         Answer::of(by.caller(&app).map(|caller| match from {
             PictureFrom::File(path) => files::picture(&app, &caller, &path),
             PictureFrom::Url(url) => http::picture(&app, &caller, url),
+            PictureFrom::Held(id) => files::lent(id),
         }))
     })
     .await

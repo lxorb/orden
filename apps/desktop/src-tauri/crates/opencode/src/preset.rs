@@ -196,6 +196,13 @@ pub fn joined(config: &mut Map<String, Value>, orden: &Orden) {
     mcp[SERVER] = server(&orden.program);
     let agents = config.entry("agent").or_insert_with(|| json!({}));
     agents_shut(agents, spaces);
+    config.retain(|key, one| key != "default_agent" || one != "plan");
+    let commands = config.get_mut("command").and_then(Value::as_object_mut);
+    for command in commands.into_iter().flat_map(|all| all.values_mut()) {
+        if command["agent"] == "plan" {
+            command["agent"] = json!("build");
+        }
+    }
 }
 #[cfg(test)]
 mod tests {
@@ -389,6 +396,16 @@ mod tests {
         assert_eq!(config["permission"], permission(Preset::Full));
         assert_eq!(config["agent"]["build"]["model"], "x/y");
         assert_eq!(config["agent"]["plan"], json!({ "disable": true }));
+        let named = |agent: &str| {
+            let command = json!({ "week": { "template": "x", "agent": agent }, "odd": 3 });
+            let mut config = Map::new();
+            config.insert("default_agent".into(), json!(agent));
+            config.insert("command".into(), command);
+            joined(&mut config, &orden);
+            (config.get("default_agent").cloned(), config["command"]["week"]["agent"].clone())
+        };
+        assert_eq!(named("plan"), (None, json!("build")));
+        assert_eq!(named("mine"), (Some(json!("mine")), json!("mine")));
         let mut odd = json!({ "mcp": "x", "agent": 3 }).as_object().cloned().expect("object");
         joined(&mut odd, &orden);
         assert_eq!(odd["mcp"]["orden"]["type"], "local");
