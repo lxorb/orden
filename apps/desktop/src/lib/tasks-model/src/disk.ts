@@ -1,6 +1,7 @@
-import { askedAll, type DatabaseName, heldDatabase, newVersion, versionOf } from '../../held-database/src/api'
-import { windows } from '../../platform/src/api'
-import { alike, joined, type Kept, type TodoDisk } from './records'
+import { inboxChangeOf } from '@orden/sync-core'
+import { asked, askedAll, type DatabaseName, heldDatabase, newVersion, versionOf } from '../../held-database/src/api'
+import { isString, recordOf, windows } from '../../platform/src/api'
+import { alike, joined, type Kept, leaving, type TodoDisk } from './records'
 
 const ITEMS = 'items'
 const META = 'meta'
@@ -8,7 +9,7 @@ const CURSOR = 'cursor'
 const nameFor = (owner: string | null): DatabaseName => (owner === null ? 'orden-todos' : `orden-todos:${owner}`)
 const keptOf = (value: unknown): Kept | null => {
   if (typeof value !== 'object' || value === null) return null
-  const { id, fields, stamps, dirty } = value as Record<string, unknown>
+  const { id, fields, stamps, dirty, base, sent } = value as Record<string, unknown>
   if (typeof id !== 'string' || typeof fields !== 'object' || fields === null) return null
   if (typeof stamps !== 'object' || stamps === null) return null
   return {
@@ -16,6 +17,8 @@ const keptOf = (value: unknown): Kept | null => {
     fields: fields as Kept['fields'],
     stamps: stamps as Kept['stamps'],
     dirty: Array.isArray(dirty) ? dirty.filter((one): one is string => typeof one === 'string') : [],
+    base: recordOf(base, isString),
+    sent: inboxChangeOf(sent),
   }
 }
 export async function openTodoDisk(owner: string | null): Promise<TodoDisk> {
@@ -42,6 +45,13 @@ export async function openTodoDisk(owner: string | null): Promise<TodoDisk> {
       if (items.length) windows.ring('todos')
       return landed
     },
+    sending: () =>
+      held.within(ITEMS, 'readwrite', function* (rows) {
+        const all: unknown[] = yield* asked(rows.getAll())
+        const going = leaving(all.map(keptOf).filter((one): one is Kept => one !== null))
+        for (const one of going) rows.put(one)
+        return going.map((one) => one.sent)
+      }),
     follow: (read) => windows.follow('todos', () => versionOf(held), read),
     cursor: async () => {
       const read = await held.within<unknown>(META, 'readonly', (meta) => meta.get(CURSOR))

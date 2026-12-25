@@ -16,6 +16,7 @@ export {
   type TodoChange,
   type TodoPatch,
   titledOf,
+  typedOver,
 } from './todo'
 export {
   ALL_LABELS,

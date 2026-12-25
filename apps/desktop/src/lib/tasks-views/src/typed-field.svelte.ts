@@ -9,7 +9,8 @@ class Typing {
   words = $state('')
   readonly part = newPart()
   refused = false
-  kept: string | null
+  again = false
+  kept: string
   readonly keep = oneAtATime(() => this.write(this))
   constructor(
     readonly first: Said,
@@ -22,7 +23,7 @@ export class TypedField {
   private typing = $state.raw<Typing | null>(null)
   constructor(
     private readonly said: () => Said,
-    private readonly write: (id: string, words: string, part: string) => Promise<string | null>,
+    private readonly write: (id: string, words: string, part: string, from: string) => Promise<string | null>,
     private readonly cleaned: (words: string) => string | null = (words) => words,
   ) {}
   get part(): string | null {
@@ -41,8 +42,9 @@ export class TypedField {
   }
   private async wrote(typing: Typing): Promise<void> {
     const words = this.cleaned(typing.words)
-    if (words === null || words === typing.kept) return
-    typing.refused = (await this.write(typing.first.id, words, typing.part)) !== null
+    if (words === null || (words === typing.kept && !typing.again)) return
+    typing.again = false
+    typing.refused = (await this.write(typing.first.id, words, typing.part, typing.kept)) !== null
     if (typing.refused) this.typing ??= typing
     else typing.kept = words
   }
@@ -59,9 +61,10 @@ export class TypedField {
     const { first, kept } = typing
     const mine = id === first.id
     typing.words = this.cleaned(typing.words) ?? (mine && kept === first.words ? words : first.words)
-    if (mine && words !== typing.words && typing.words !== first.words) typing.kept = null
+    const again = mine && words !== typing.words && typing.words !== first.words
+    typing.again = again
     const landed = typing.keep()
-    if (typing.words !== typing.kept) await landed
+    if (again || typing.words !== typing.kept) await landed
     if (this.typing === typing && !typing.refused) this.typing = null
   }
 }

@@ -856,6 +856,7 @@ describe('tasks-model contract', () => {
     const plain: TodoDisk = {
       items: () => held.items(),
       put: (items) => MemoryTodoDisk.prototype.put.call(held, items, null),
+      sending: () => held.sending(),
       cursor: () => held.cursor(),
       drop: (items) => held.drop(items),
       follow: (read) => held.follow(read),
@@ -901,11 +902,63 @@ describe('tasks-model contract', () => {
     }
   })
 })
+test.each([true, false])(
+  'the words two devices write into one todo end the same on both, whole and once, in every order of writing, sending and lost answers, an account that merges: %s',
+  async (merges) => {
+    const ways = ['write', 'sync', 'lost answer', 'write while sending', 'write while asking'] as const
+    const steps = [0, 1].flatMap((who) => ways.map((way) => ({ who, way })))
+    const walks = [1, 2, 3].reduce(
+      (all) => all.flatMap((walk) => steps.map((step) => [...walk, step])),
+      [...steps.filter(({ who }) => who === 0).map((step) => [step])],
+    )
+    for (const walk of walks) {
+      const account = new MemoryTodoServer().forUser('u')
+      let tick = 0
+      let words = 0
+      const devices = [0, 1].map(
+        (late) => new TodoRecords(new MemoryTodoDisk(), () => NOON - late * 5_000 + (tick += 1)),
+      )
+      const write = async (device: TodoRecords | undefined) => {
+        const { title, description } = device?.fieldsOf('t') ?? {}
+        const word = `w${String((words += 1))}`
+        const fields = { title: `${String(title)} ${word}`, description: `${String(description)}\n${word}` }
+        await device?.change([{ id: 't', fields }], null)
+      }
+      const exchange = async (device: TodoRecords | undefined, way: (typeof ways)[number]) => {
+        const during = async <T>(when: typeof way, asked: Promise<T>) => {
+          const said = await asked
+          if (way !== when) return said
+          way = 'sync'
+          await write(device)
+          return said
+        }
+        await device?.exchange({
+          push: async (sent) => {
+            const changes = merges ? sent : sent.map(({ id, fields, stamps }) => ({ id, fields, stamps }))
+            return (await during('write while sending', account.push(changes))) && way !== 'lost answer'
+          },
+          pull: (since) => during('write while asking', account.pull(since)),
+        })
+      }
+      await devices[0]?.change([{ id: 't', fields: { title: 'Pack', description: 'Pack' } }], null)
+      for (const one of devices) await exchange(one, 'sync')
+      for (const { who, way } of walk) await (way === 'write' ? write(devices[who]) : exchange(devices[who], way))
+      for (const one of [...devices, ...devices]) await exchange(one, 'sync')
+      const said = devices.map((one) => one.fieldsOf('t'))
+      const on = walk.map(({ who, way }) => `${String(who)} ${way}`).join(', ')
+      expect(said[1], on).toEqual(said[0])
+      const all = ['Pack', ...Array.from({ length: words }, (_, at) => `w${String(at + 1)}`)].sort()
+      const held = ['title', 'description'].map((key) => String(said[0]?.[key]).split(/\s+/).sort())
+      if (merges) expect(held, on).toEqual([all, all])
+    }
+  },
+)
 test('two copies of a todo join to the same one whichever comes first, and a field the account has is never sent again', () => {
+  const plain = { id: 'a', base: {}, sent: null }
   const copies: Kept[] = [
-    { id: 'a', fields: {}, stamps: {}, dirty: [] },
+    { ...plain, fields: {}, stamps: {}, dirty: [] },
     ...['1', '2'].flatMap((at) =>
-      [[], ['title']].map((dirty): Kept => ({ id: 'a', fields: { title: at }, stamps: { title: at }, dirty })),
+      [[], ['repeat']].map((dirty): Kept => ({ ...plain, fields: { repeat: at }, stamps: { repeat: at }, dirty })),
     ),
   ]
   const both = (one: Kept, two: Kept) => joined(one, two, null)

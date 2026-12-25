@@ -135,13 +135,12 @@ class Life {
       await hops(dice.below(12))
       return said
     }
+    const written = <T>(run: () => Promise<T>): Promise<T> =>
+      device.full ? Promise.reject(new Error('the disk is full')) : run()
     return {
       items: () => late(() => device.disk.items()),
-      put: (...sent) =>
-        late(() => {
-          if (device.full) return Promise.reject(new Error('the disk is full'))
-          return device.disk.put(...sent)
-        }),
+      put: (...sent) => late(() => written(() => device.disk.put(...sent))),
+      sending: () => late(() => written(() => device.disk.sending())),
       cursor: () => late(() => device.disk.cursor()),
       drop: (items) => late(() => device.disk.drop(items)),
       follow: (read) => {

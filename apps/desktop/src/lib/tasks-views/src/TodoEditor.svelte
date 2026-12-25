@@ -9,6 +9,7 @@
     type Priority,
     type Todo,
     type TodoChange,
+    typedOver,
   } from '../../tasks-model/src/api'
   import { DateField, Hint, Select, Switch } from '../../ui-controls/src/api'
   import { Cross, hear } from '../../ui-kit/src/api'
@@ -29,7 +30,7 @@
   } = $props()
   const title = new TypedField(
     () => ({ id: todo.id, words: todo.title }),
-    (id, title) => change({ title }, id),
+    (id, title, _part, from) => change(typedOver('title', from, title), id),
     (words) => words.replace(/[\r\n]+/g, ' ').trim() || null,
   )
   function typeTitle(words: string) {
@@ -43,7 +44,7 @@
   })
   const description = new TypedField(
     () => ({ id: todo.id, words: todo.description }),
-    (id, description) => change({ description }, id),
+    (id, description, _part, from) => change(typedOver('description', from, description), id),
   )
   const subtask = new TypedField(
     () => ({ id: todo.id, words: '' }),

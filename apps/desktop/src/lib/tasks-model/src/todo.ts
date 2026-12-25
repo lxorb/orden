@@ -10,7 +10,7 @@ import {
   todoTimes,
 } from '@orden/bases'
 import { err, failure, ok, type Result } from '@orden/contracts'
-import { inboxChangeOf, inboxStamp, type InboxFields, type InboxValue } from '@orden/sync-core'
+import { inboxChangeOf, inboxStamp, type InboxFields, type InboxValue, mergedWords } from '@orden/sync-core'
 import { asRecord, parsed } from '../../platform/src/api'
 
 export const PRIORITIES = [0, 1, 2, 3] as const
@@ -46,6 +46,12 @@ export interface Todo {
 }
 export type TodoPatch = Partial<Omit<Todo, 'id' | 'created' | 'doneAt'>>
 export type TodoChange = TodoPatch | ((now: Todo) => TodoPatch)
+export const typedOver =
+  (key: 'title' | 'description', from: string, words: string) =>
+  (now: Todo): TodoPatch => {
+    const both = mergedWords(key, from, words, now[key])
+    return both === now[key] ? {} : { [key]: both }
+  }
 export const occurrenceField = (todo: Pick<Todo, 'start' | 'deadline' | 'repeat'>): { occurrence?: string } =>
   todo.repeat === null ? {} : { occurrence: occurrenceOf(todo) ?? '' }
 export const occurrenceSeen = (occurrence: string | undefined): string | null | undefined =>

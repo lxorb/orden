@@ -22,7 +22,7 @@ function editor(first: Todo) {
   document.body.append(target)
   const onchange = vi.fn()
   vi.spyOn(todos, 'change').mockImplementation((_from, _id, patch) => {
-    onchange(patch)
+    onchange(typeof patch === 'function' ? patch(first) : patch)
     return Promise.resolve(ok(first))
   })
   const props = reactive({ todo: first })

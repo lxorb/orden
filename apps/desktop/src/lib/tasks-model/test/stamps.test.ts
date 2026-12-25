@@ -31,7 +31,7 @@ test('a todo changed on a device whose clock is behind keeps the change over one
   await phone.store.exchange()
   expect(phone.store.todo('tclaude')).toMatchObject({ done: true, priority: 3 })
 })
-test('two windows of one device that change a todo in the same instant end with the same one of the two', async () => {
+test('two windows of one device that change a todo in the same instant end with the words of both', async () => {
   const server = new MemoryTodoServer()
   const windows = [0, 1].map(() => storeOn(new MemoryTodoDisk(), { now: () => NOON }))
   for (const one of windows) await one.opened({ owner: 'u', server: server.forUser('u') })
@@ -42,8 +42,7 @@ test('two windows of one device that change a todo in the same instant end with 
   await first.change(BY_HAND, id, { title: 'Call Ann' })
   await second.change(BY_HAND, id, { title: 'Call Ben' })
   for (const one of [first, second, first]) await one.exchange()
-  expect(['Call Ann', 'Call Ben']).toContain(first.todo(id)?.title)
-  expect(second.todo(id)?.title).toBe(first.todo(id)?.title)
+  expect([first, second].map((one) => one.todo(id)?.title)).toEqual(['Call Ben Ann', 'Call Ben Ann'])
 })
 test('two devices apart under one stamp of an older app are the same again once the todo travels', async () => {
   const stamp = inboxStamp(NOON, 0, 'phone')
@@ -59,7 +58,7 @@ test('two devices apart under one stamp of an older app are the same again once 
     const server = new MemoryTodoServer()
     await server.forUser('u').push([saying(there)])
     const disk = new MemoryTodoDisk()
-    await disk.put([{ ...saying(here), dirty: [] }], null, 1)
+    await disk.put([{ ...saying(here), dirty: [], base: {}, sent: null }], null, 1)
     const openDisk = (owner: string | null) => Promise.resolve(owner === null ? new MemoryTodoDisk() : disk)
     const [laptop, phone] = [storeOn(disk, { openDisk }), storeOn(new MemoryTodoDisk())]
     for (const one of [laptop, phone]) {

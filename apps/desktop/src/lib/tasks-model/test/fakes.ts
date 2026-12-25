@@ -1,7 +1,7 @@
-import { mergedInbox, type InboxHeld } from '@orden/sync-core'
+import { type InboxChange, type InboxHeld, mergedInbox } from '@orden/sync-core'
 import { followed, type Following } from '../../platform/src/api'
 import type { Todo } from '../src/api'
-import { alike, joined, type Judge, type Kept, type TodoDisk, type TodoServer } from '../src/records'
+import { alike, joined, type Judge, type Kept, leaving, type TodoDisk, type TodoServer } from '../src/records'
 import { NO_LIST, type StoreWorld, TodoStore } from '../src/store.svelte'
 
 export const todoOf = (over: Partial<Todo> = {}): Todo => ({
@@ -53,6 +53,11 @@ export class MemoryTodoDisk implements TodoDisk {
     if (items.length) for (const ring of [...this.bells]) ring()
     return Promise.resolve(landed)
   }
+  sending(): Promise<InboxChange[]> {
+    const going = leaving([...this.held.values()])
+    for (const one of going) this.held.set(one.id, one)
+    return Promise.resolve(structuredClone(going.map((one) => one.sent)))
+  }
   follow(read: () => Promise<unknown>, heard: (look: () => void) => void = (look) => look()): Following {
     const look = followed(() => Promise.resolve(this.version), read)
     const bell = () => heard(() => void look().catch(() => undefined))
@@ -98,6 +103,7 @@ export class MemoryTodoServer {
         for (const change of changes) {
           const was = held.rows.get(change.id) ?? null
           const merged = mergedInbox(was, change)
+          if (!merged.changed) continue
           held.rows.set(change.id, { fields: merged.fields, stamps: merged.stamps, seq: held.next })
           held.next += 1
         }
