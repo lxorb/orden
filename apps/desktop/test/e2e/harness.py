@@ -665,8 +665,11 @@ class _Closing:
             return
         for one in list(SPAWNED):
             end(one)
-        if self.gave is not None:
-            self.drive.wrong(f"{type(self.gave).__name__}: {self.gave}")
+        if isinstance(self.gave, SystemExit):
+            self.drive.wrong(str(self.gave))
+        elif self.gave is not None:
+            print(f"::error::{type(self.gave).__name__}: {' / '.join(str(self.gave).splitlines())}", flush=True)
+            os._exit(1)
         code = self.drive.verdict()
         fresh_app._judged()
         sys.stdout.flush()
