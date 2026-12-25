@@ -24,6 +24,7 @@ use orden_base::paths::{
     at_most, below, made, opened_to_pour, own_folders, placed, real, real_entry, relative_to,
     unnamed, Place, Rooted, MOST_PICTURE,
 };
+use orden_base::shown::media_kind;
 use orden_base::trees::trees_of;
 use orden_base::Held as _;
 use orden_notes::notes::{bytes_over, held, read_at, removed_if, Nothing, Was, Wrote};
@@ -452,9 +453,23 @@ fn read(path: &Path, base64: bool, out: &mut FilesDone) -> Result<Option<Vec<u8>
     let text = std::str::from_utf8(first).ok().filter(|_| !base64 && !first.starts_with(PDF));
     out.base64 = text.is_none();
     out.content = Some(text.map_or_else(|| STANDARD.encode(first), str::to_owned));
-    let shown = out.base64 && !base64 && !cut;
-    Ok(Some(bytes)
-        .filter(|all| shown && u64::try_from(all.len()).is_ok_and(|len| len <= MOST_PICTURE)))
+    if base64 || !out.base64 {
+        return Ok(None);
+    }
+    if !cut && u64::try_from(bytes.len()).is_ok_and(|len| len <= MOST_PICTURE) {
+        return Ok(Some(bytes));
+    }
+    let kind = media_kind(path).unwrap_or_default();
+    if first.starts_with(PDF) || kind.starts_with("image/") || kind == "application/pdf" {
+        let megabytes = |size: u64| size.div_ceil(1024 * 1024);
+        return Err(format!(
+            "{} is {} MB, and a picture or a PDF is shown at most {} MB large: make a smaller one of it with process and read that",
+            path.display(),
+            megabytes(fs::metadata(path).map_err(failing)?.len()),
+            megabytes(MOST_PICTURE),
+        ));
+    }
+    Ok(None)
 }
 fn start_of(path: &Path) -> std::io::Result<Vec<u8>> {
     let mut bytes = vec![0; MOST_READ + 1];
@@ -769,7 +784,21 @@ mod tests {
         assert_eq!(whole("plan.txt", b"words", false), None);
         assert_eq!(whole("bill.pdf", b"%PDF-1.4 words", false), Some(b"%PDF-1.4 words".to_vec()));
         let big = vec![0xff; usize::try_from(MOST_PICTURE).expect("a length") + 1];
-        assert_eq!(whole("big.png", &big, false), None);
+        assert_eq!(whole("big.zip", &big, false), None);
+        assert_eq!(whole("big.png", &big, true), None);
+        let refused = |name: &str, bytes: &[u8]| {
+            let path = root.join(name);
+            orden_base::paths::write_atomically(&path, bytes).expect("a file");
+            super::done(&files(FilesOp::Read, &path), &path, None, &[]).expect_err("too large")
+        };
+        for name in ["big.png", "big.HEIC", "big.pdf"] {
+            let why = refused(name, &big);
+            assert!(why.contains("25 MB") && why.contains("at most 24 MB"), "{name}: {why}");
+        }
+        assert!(refused("bill", &[PDF, big.as_slice()].concat()).contains("at most 24 MB"));
+        let vast =
+            vec![0xff; usize::try_from(orden_notes::notes::MOST_NOTE_BYTES).expect("a length") + 1];
+        assert!(refused("vast.png", &vast).contains("65 MB"));
         let mut id = 0;
         let body = lending(b"heron", |one| {
             id = one;
