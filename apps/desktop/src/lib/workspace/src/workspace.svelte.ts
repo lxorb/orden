@@ -1000,7 +1000,8 @@ class Workspace {
     const { wants: kind, name, share, text: doc, goingDown: next } = note
     const base = was !== 'none' && was.kind === 'text' ? was.text : undefined
     const of = this.whose(note)
-    await this.kept?.by.goesDown(this.kept.key, { kind, name, path, share, of, dirty: true, doc, next, base })
+    const words = { kind, name, path, share, of, dirty: true, doc, next, base, ...note.seenSoFar }
+    await this.kept?.by.goesDown(this.kept.key, words)
   }
   private arriving: Layout | null = null
   private async takeWhatWasLeft(slot: number) {
@@ -1009,15 +1010,17 @@ class Workspace {
       if (!(await keysLeft(slot)).length) return
       const { asDrafts, takeSessionsLeft } = await loadSessionsLeft()
       const take = async (drafts: Draft[]) => {
-        const says = async (path: string) =>
+        const read = async (path: string) =>
           this.documents.find((one) => samePath(one.path, path))?.text ?? (await readText(path))
         const aside = await sets()
-        const notes = await asDrafts(drafts, says, (path) => this.spaceIdAt(path))
+        const notes = await asDrafts(drafts, (draft) => ({ ...this.asksOf(draft), read }))
         const tabs = await this.tabsFrom(notes, this.panes.focusedId)
         const ones = new Set(
           this.tabs.filter((tab) => TAB_KINDS[tab.kind].single && this.panes.at(tab.paneId)).map((tab) => tab.kind),
         )
-        const taken = firstOnes(tabs, ones).filter((tab) => tab !== null)
+        const open = new Set(this.tabs.map((tab) => tab.note))
+        const fresh = tabs.filter(({ note, path }) => !open.has(note) && (path === null || !this.outside(path)))
+        const taken = firstOnes(fresh, ones).filter((tab) => tab !== null)
         this.tabs = [...this.tabs, ...taken]
         await aside.fileAway(taken)
         this.persist()
@@ -1051,18 +1054,18 @@ class Workspace {
             ? { ...draft, kind: 'pages', path, name: nameOf(path), dirty: false, doc: '' }
             : { ...draft, dirty: false }
         }
-        const away = viewport.touch || (!!draft.path && draft.address !== undefined)
-        if (draft.kind === 'web' && !isDesktop && away) return null
-        if (draft.path && !(await this.opens(draft.path))) {
-          log('info', `restore: ${draft.path} is outside every space, so its tab is not put back`)
-          return null
-        }
-        const same = draft.share ? this.opened.knownAs(draft.share, draft.path, draft.dirty) : null
         const view = (note: NoteDoc) => {
           if (draft.share) this.opened.cameAs(note, draft.share)
           const tab = this.viewOf(note, paneId, draft)
           return this.opened.put(made.find((one) => one?.note === note && one.essential === tab.essential) ?? tab)
         }
+        const away = viewport.touch || (!!draft.path && draft.address !== undefined)
+        if (draft.kind === 'web' && !isDesktop && away) return null
+        if (draft.path && !(await this.opens(draft.path))) {
+          log('info', `restore: ${draft.path} is outside every space, so its tab is not put back`)
+          return draft.dirty && holdsWords(draft.kind) ? view(this.wordsAlone(draft)) : null
+        }
+        const same = draft.share ? this.opened.knownAs(draft.share, draft.path, draft.dirty) : null
         if (same) return this.opened.put(this.viewOf(same, paneId, draft))
         const words = draft.dirty ? await loadUnwritten() : null
         const meet = (open: NoteDoc) => view(words ? this.wordsMeet(words, open, draft) : open)
@@ -1134,15 +1137,14 @@ class Workspace {
   private spaceIdAt(path: string): string | null {
     return spaceHolding(this.spaces, path)?.id ?? null
   }
+  private readonly asksOf = ({ seenIn }: Draft) => ({
+    read: (path: string) => readText(path),
+    spaceOf: (path: string) => this.spaceIdAt(path),
+    gone: (path: string) => this.goneFrom(seenIn, path),
+  })
   private async wordsBack(draft: Draft & { path: string }, shown = true): Promise<() => NoteDoc> {
     const unwritten = await loadUnwritten()
-    const back = await unwritten.cameBack(draft, {
-      shown,
-      read: (one) => readText(one),
-      versionKept,
-      spaceOf: (one) => this.spaceIdAt(one),
-      gone: (one) => this.goneFrom(draft.seenIn, one),
-    })
+    const back = await unwritten.cameBack(draft, { ...this.asksOf(draft), shown, versionKept })
     return () => {
       const open = back.path === null ? null : this.opened.at(back.path)
       if (open) return back.dirty ? this.wordsMeet(unwritten, open, draft) : open

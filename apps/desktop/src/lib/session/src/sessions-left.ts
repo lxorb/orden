@@ -16,7 +16,7 @@ import {
 } from '../../platform/src/api'
 import { leftLately, ownSlot, slotLock, slotOf, UNLOCKED } from './slot'
 import { keysLeft, leftSession, sharesHeld } from './written'
-import { wordsOnto } from './unwritten'
+import { type Asks, cameBack, wordsOnto } from './unwritten'
 
 function parted(value: unknown, found: Draft[]): unknown {
   if (Array.isArray(value)) return value.map((one) => parted(one, found))
@@ -107,21 +107,26 @@ export async function takeSessionsLeft(
   }
   return waiting
 }
+const APART = { shown: false, versionKept: () => Promise.resolve(false) }
 export async function asDrafts(
   drafts: readonly Draft[],
-  says: (path: string) => Promise<string | null>,
-  spaceOf: (path: string) => string | null = () => null,
+  asks: (draft: Draft) => Omit<Asks, keyof typeof APART>,
 ): Promise<Draft[]> {
   const out: Draft[] = []
   for (const [at, draft] of drafts.entries()) {
-    const share = takenAs(draft)
-    if (draft.path === null) out.push({ ...draft, share })
-    else if (!saidBeside(draft, at, drafts) && !saidThere(draft, await says(draft.path))) {
-      const made: Draft = { ...draft, path: null, dirty: true, space: spaceOf(draft.path) ?? draft.space, share }
-      delete made.base
-      delete made.next
-      out.push(made)
+    const { path } = draft
+    const taken: Draft = { ...draft, share: takenAs(draft) }
+    if (path !== null) {
+      if (saidBeside(draft, at, drafts)) continue
+      const back = await cameBack({ ...draft, path }, { ...asks(draft), ...APART })
+      if (!back.dirty) continue
+      if (back.path === null) {
+        Object.assign(taken, { path: null, space: back.home ?? draft.space })
+        delete taken.base
+        delete taken.next
+      }
     }
+    out.push(taken)
   }
   return out
 }
@@ -134,8 +139,7 @@ function saidBeside(draft: Draft, at: number, drafts: readonly Draft[]): boolean
   }
   return false
 }
-function saidThere(draft: Draft, read: string | null): boolean {
-  if (read === null) return false
+function saidThere(draft: Draft, read: string): boolean {
   const disk = unixLines(read)
   const words = unixLines(draft.doc)
   return disk === words || wordsOnto(draft, 'note', disk) === disk

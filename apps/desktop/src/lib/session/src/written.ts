@@ -25,7 +25,7 @@ const STORE = 'drafts'
 const OWED = ''
 type Words = Pick<
   Draft,
-  'kind' | 'name' | 'path' | 'dirty' | 'space' | 'of' | 'lent' | 'doc' | 'base' | 'next' | 'unsent'
+  'kind' | 'name' | 'path' | 'dirty' | 'space' | 'of' | 'lent' | 'seenIn' | 'doc' | 'base' | 'next' | 'unsent'
 > & {
   share: Share
   at?: number
@@ -89,8 +89,8 @@ const textsOf = ({ doc, base, next, unsent }: Words): (string | undefined)[] => 
   ...Object.values(unsent ?? {}),
 ]
 const partsOf = (words: Words): unknown[] => {
-  const { kind, name, path, dirty, space, of, lent } = words
-  return [kind, name, path, dirty, space, of, lent?.id, lent?.to, ...textsOf(words)]
+  const { kind, name, path, dirty, space, of, lent, seenIn } = words
+  return [kind, name, path, dirty, space, of, lent?.id, lent?.to, seenIn, ...textsOf(words)]
 }
 function same(one: Words | null | undefined, other: Words): boolean {
   if (!one) return false
@@ -113,10 +113,10 @@ function rowOf(share: string): Words | null {
   return row && (row.at ?? 0) >= (saved.get(share) ?? 0) ? row : null
 }
 function copied(
-  { kind, name, path, dirty, space, of, lent, doc, base, next, unsent, share }: Words,
+  { kind, name, path, dirty, space, of, lent, seenIn, doc, base, next, unsent, share }: Words,
   at: number,
 ): Words {
-  const apart = { lent: lent && { ...lent }, unsent: unsent && { ...unsent } }
+  const apart = { lent: lent && { ...lent }, unsent: unsent && { ...unsent }, ...(seenIn && { seenIn }) }
   return { kind, name, path, dirty, space, of, doc, base, next, share, at, ...apart }
 }
 function writeDown({ at, key, state, words, given }: Said, quiet: boolean) {

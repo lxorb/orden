@@ -1881,7 +1881,7 @@ describe('a canvas that comes back after a restart', () => {
   })
 })
 describe('a tab on a file outside every space, after the update', () => {
-  test('is left out quietly, and the rest of the sitting comes back', async () => {
+  test('is left out quietly but for its unsaved words, and the rest of the sitting comes back', async () => {
     notes['/config/custom.css'] = 'body {}'
     await workspace.applyLayout(
       laidOut([
@@ -1893,7 +1893,8 @@ describe('a tab on a file outside every space, after the update', () => {
       ]),
       false,
     )
-    expect(workspace.tabs.map((one) => one.path)).toEqual(['/space/a.md', '/config/custom.css'])
+    expect(workspace.tabs.map((one) => one.path)).toEqual(['/space/a.md', null, '/config/custom.css'])
+    expect(workspace.tabs[1]?.note).toMatchObject({ text: '# typed', dirty: true })
     const touched = sent.filter((one) => one.path.startsWith('/elsewhere/'))
     expect(touched.map((one) => one.command)).not.toContain('read_note')
     expect(touched.map((one) => one.command)).not.toContain('write_note')

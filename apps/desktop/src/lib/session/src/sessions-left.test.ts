@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../test/storage'
-import { newShare } from '../../platform/src/api'
+import { type Absent, newShare } from '../../platform/src/api'
 import { asDrafts, takeSessionsLeft } from './sessions-left'
 import type { Draft } from './session'
 import { LEAVING_GRACE } from './slot'
@@ -56,6 +56,13 @@ interface Left {
 const paneLeft = (kept: string) => (JSON.parse(kept) as { layout: { frame: { pane: Left } } }).layout.frame.pane
 const draftWords = 'DRAFT WORDS'
 const unsaved = tab({ path: null, doc: draftWords })
+const file =
+  (says: string | null, gone = says === null) =>
+  () => ({
+    read: () => Promise.resolve(says),
+    spaceOf: () => 'space-1',
+    gone: () => Promise.resolve(gone ? ({} as Absent) : null),
+  })
 describe('what a window that went left', () => {
   test('moves: a reload taking it again finds nothing, and the first entry keeps its tabs', async () => {
     const { calls, taken, kept } = await leave(
@@ -76,7 +83,7 @@ describe('what a window that went left', () => {
     expect(storage.getItem('orden:workspace:2')).toContain(draftWords)
   })
   test('was taken once, however often the words went on to another window since', async () => {
-    const [first] = await asDrafts([{ ...unsaved, kind: 'note', share: 's' } as Draft], () => Promise.resolve(null))
+    const [first] = await asDrafts([{ ...unsaved, kind: 'note', share: 's' } as Draft], file(null))
     const held = tab({ path: null, doc: 'typed on', share: `${first?.share}/again` })
     const storage = stored({
       'orden:workspace': session([held]),
@@ -188,9 +195,8 @@ describe('wherever the session held them', () => {
 })
 describe('words on a file that went on without them', () => {
   const note = (fields: object) =>
-    ({ ...tab({ path: '/s/a.md', doc: 'unwritten', dirty: true }), ...fields }) as unknown as Draft
-  const drafted = (notes: Draft[], says: string | null, spaceOf?: () => string) =>
-    asDrafts(notes, () => Promise.resolve(says), spaceOf)
+    ({ ...tab({ kind: 'note', path: '/s/a.md', doc: 'unwritten', dirty: true }), ...fields }) as unknown as Draft
+  const drafted = (notes: Draft[], says: string | null, gone?: boolean) => asDrafts(notes, file(says, gone))
   test('stay, as a draft of their own, where the file says something else', async () => {
     const out = await drafted([note({ share: 'k' })], 'what the file says')
     expect(out).toHaveLength(1)
@@ -198,16 +204,23 @@ describe('words on a file that went on without them', () => {
     expect(out[0]?.share).toMatch(/^k\/./)
   })
   test('stay where the file has gone', async () => {
-    expect((await drafted([note({})], null))[0]).toMatchObject({ path: null, doc: 'unwritten' })
+    expect((await drafted([note({ base: '' })], null))[0]).toMatchObject({ path: null, doc: 'unwritten' })
+  })
+  test.each([
+    ['is as they left it', 'base\n', false],
+    ['went on beside them', 'above\nbase\n', false],
+    ['will not read', null, false],
+  ])('stay on the file, with the version they were typed on, where it %s', async (_, says, gone) => {
+    const mine = note({ doc: 'base\nmine\n', base: 'base\n', share: 'k' })
+    const [one, ...more] = await drafted([mine], says, gone)
+    expect(more).toEqual([])
+    expect(one).toEqual({ ...mine, share: one?.share })
+    expect(one?.share).toMatch(/^k\/./)
   })
   test.each([
     ['the file says them', { doc: 'same' }, 'same'],
     ['the file says them in CRLF', { doc: 'a\nb\n' }, 'a\r\nb\r\n'],
-    [
-      'the file has gone on with them in it',
-      { kind: 'note', doc: 'base\nmine\n', base: 'base\n' },
-      'base\nmine\nand a newer line\n',
-    ],
+    ['the file has gone on with them in it', { doc: 'base\nmine\n', base: 'base\n' }, 'base\nmine\nand a newer line\n'],
   ])('are not kept where %s', async (_, fields, says) => {
     expect(await drafted([note(fields)], says)).toEqual([])
   })
@@ -219,11 +232,13 @@ describe('words on a file that went on without them', () => {
     expect(out.map((one) => one.doc)).toEqual(['unwritten', 'other'])
   })
   test('belong to the space that holds their file', async () => {
-    const out = await drafted([note({})], 'what the file says', () => 'space-1')
+    const out = await drafted([note({})], 'what the file says')
     expect(out[0]).toMatchObject({ path: null, space: 'space-1' })
   })
-  test('forget the version they were typed on', async () => {
-    const out = await drafted([note({ doc: 'mine', base: 'old' })], 'other')
+  test('stay apart, without the version they were typed on, where both rewrote it', async () => {
+    const [base, doc, says] = ['the plan was this ', 'my own words ', 'quite another text '].map((one) => one.repeat(9))
+    const out = await drafted([note({ doc, base })], says ?? '')
+    expect(out).toMatchObject([{ path: null, doc }])
     expect(out[0]).not.toHaveProperty('base')
   })
 })
@@ -242,7 +257,7 @@ describe('one document in two places of a left session', () => {
     (
       await asDrafts(
         docs.map((doc) => ({ ...held, doc })),
-        () => Promise.resolve('base\n'),
+        file('base\n'),
       )
     ).map((one) => one.doc)
   test('the newer words are the ones kept, whichever is found first', async () => {

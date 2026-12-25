@@ -1,7 +1,14 @@
 import { expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
 
-vi.mock('../../platform/src/tauri', () => machine())
+vi.mock('../../platform/src/tauri', () =>
+  machine({
+    invoke: (command: string, args?: Record<string, unknown>) =>
+      command === 'file_there' && String(args?.path).startsWith('/away/')
+        ? Promise.reject(new Error('outside every space'))
+        : disk.invoke(command, args),
+  }),
+)
 disk.folders.add('/spaces/One').add('/spaces/Two')
 function fakeLocks(): LockManager {
   return {
@@ -47,7 +54,8 @@ async function start() {
   startup.turn = (stage) => (stage === 'doors' ? new Promise(() => undefined) : turn(stage))
   const { workspace } = await import('./workspace.svelte')
   await workspace.restore()
-  await vi.waitFor(() => expect(localStorage.getItem('orden:workspace:1')).toBeNull(), { timeout: 15_000 })
+  const left = () => ['orden:workspace:1', 'orden:workspace:2'].map((key) => localStorage.getItem(key))
+  await vi.waitFor(() => expect(left()).toEqual([null, null]), { timeout: 15_000 })
   const { sets } = await import('./sets.svelte')
   await sets.wake()
   const here = workspace.tabs.filter((one) => workspace.panes.at(one.paneId))
@@ -58,7 +66,7 @@ async function start() {
     await workspace.persisted
     workspace.persist = () => undefined
   }
-  return { saying, typed }
+  return { saying, typed, workspace }
 }
 const apart = [['WRITTEN IN NO SPACE'], ['WRITTEN IN TWO']]
 test("a closed window's leftover draft goes to its own space's set, one of no space to the set on screen, and neither comes twice where the window that took them ended before it could say so", async () => {
@@ -96,3 +104,59 @@ test('a draft typed in differently by the window it came from and the one that t
   localStorage.setItem('orden:workspace:1', session([{ ...draft('Bar', 'X THREE'), share: 's' }]))
   expect((await start()).saying()).toEqual([['X, AND ON', 'X THREE'], []])
 })
+
+const BASE = '# Plan\n\nfirst\n\nsecond\n'
+const MINE = BASE.replace('first', 'first MINE')
+const FILES = {
+  'as it was': BASE,
+  'gone on elsewhere': `${BASE}\nTHEIRS\n`,
+  'changed in the same place': BASE.replace('first', 'THEIRS'),
+  'saying the words': MINE,
+  'not there': null,
+  'not to be read': BASE,
+  'outside every space': BASE,
+  'out of reach': BASE,
+}
+const cases = (Object.keys(FILES) as (keyof typeof FILES)[]).flatMap((file) =>
+  [true, false].flatMap((based) =>
+    [true, false].flatMap((open) =>
+      [1, 2].map((windows) => ({ file, based, open, windows, run: `${file} ${based} ${open} ${windows}` })),
+    ),
+  ),
+)
+test.each(cases)(
+  'words of a file $file, are there once (typed on a known version: $based, tab open: $open, windows left: $windows)',
+  async ({ file, based, open, windows, run }) => {
+    localStorage.clear()
+    disk.reset()
+    disk.folders.add('/spaces/One').add('/spaces/Two')
+    const folder = { 'outside every space': '/config', 'out of reach': '/away' }[file as string] ?? '/spaces/One'
+    const path = `${folder}/${run}.md`
+    const says = FILES[file]
+    if (says !== null) disk.files.set(path, says)
+    if (file === 'not to be read') disk.unreadable.add(path)
+    const session = (tabs: object[]) =>
+      JSON.stringify({ version: 2, spaces, activeSpace: 'one', panel: null, layout: pane('p1', tabs), closed: [] })
+    const plan = { ...draft(`${run}.md`, MINE), path, base: based ? BASE : undefined, seenIn: 'disk', share: run }
+    localStorage.setItem('orden:workspace', session(open ? [{ ...plan, doc: '', dirty: false, base: undefined }] : []))
+    const typed = [MINE, BASE.replace('second', 'second OURS')].slice(0, windows)
+    for (const [at, doc] of typed.entries())
+      localStorage.setItem(`orden:workspace:${at + 1}`, session([{ ...plan, doc, share: `${run} ${at}` }]))
+    const { workspace } = await start()
+    workspace.persist = () => undefined
+    const onFile =
+      workspace.documents.find((note) => note.path === path && note.dirty)?.text ?? disk.files.get(path) ?? ''
+    const beside = workspace.tabs.filter((tab) => tab.path === null).map((tab) => tab.doc)
+    const places = [...beside, onFile]
+    const times = (word: string) => places.filter((text) => text.includes(word)).length
+    expect.soft(times('MINE')).toBe(1)
+    if (windows === 2) expect.soft(times('OURS')).toBe(1)
+    if (says?.includes('THEIRS')) expect.soft(onFile).toContain('THEIRS')
+    const paths = workspace.tabs.flatMap((tab) => tab.path ?? [])
+    expect.soft(paths).toHaveLength(new Set(paths).size)
+    if (file === 'outside every space' && !open) expect.soft(paths).toEqual([])
+    const home = based && ['as it was', 'gone on elsewhere', 'outside every space'].includes(file)
+    if (home)
+      expect.soft([onFile, beside]).toEqual([expect.stringMatching(windows === 2 ? /MINE[^]*OURS/ : /MINE/), []])
+  },
+)
