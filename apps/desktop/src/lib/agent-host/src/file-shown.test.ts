@@ -44,8 +44,7 @@ vi.mock('../../pdf/src/api', async (real) => ({
       },
     }),
 }))
-vi.mock('./pdf-text', async (real) => ({ ...(await real<object>()), runsOf: (items: unknown) => items }))
-const { answerTheCrate } = await import('./crate')
+const { answerTheCrate } = await import('./api')
 const read = (name: string, held: number) => answerTheCrate('agent.file', { path: `/home/ada/Downloads/${name}`, held })
 const size = { width: 40, height: 30 }
 beforeEach(() => {
