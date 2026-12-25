@@ -96,9 +96,10 @@ export class TodoRecords {
       const over = dirty.map((key) => was?.stamps[key])
       const stamp = this.writer.stamp(over, mends)
       const stamps = Object.fromEntries(dirty.map((key) => [key, stamp]))
-      return joined(was, { id, fields, stamps, dirty }, judge)
+      return { id, fields, stamps, dirty }
     })
-    for (const one of touched) this.held.set(one.id, one)
+    const shown = touched.map((one) => joined(this.held.get(one.id), one, judge))
+    for (const one of shown) this.held.set(one.id, one)
     this.told()
     await putOrBack(
       () => this.land(touched, judge),

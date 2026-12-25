@@ -1597,12 +1597,6 @@ describe('to-dos', () => {
     expect(paid).toMatchObject({ title: 'Pay', description: 'Ask twice', deadline: '2099-12-15', done: false })
     expect(await todo('update_task', { id, title: 'Pay more', if_rev: paid.rev })).toMatchObject({ title: 'Pay more' })
   })
-  test('take every label of calls sent at once', async () => {
-    const { id } = await todo('add_task', { title: 'Rent' })
-    const labels = ['home', 'money', 'soon']
-    await Promise.all(labels.map((label) => todo('update_task', { id, addLabels: [label] })))
-    expect(todos.todo(id)?.labels).toEqual(labels)
-  })
   test('that repeat are ticked once for the date the agent read, and a tick sent again is refused', async () => {
     const { id } = await todo('add_task', { title: 'Pay rent', deadline: '2099-11-15', repeat: 'every month' })
     const tick = { id, done: true, occurrence: '2099-11-15' }

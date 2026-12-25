@@ -23,7 +23,6 @@ test('a judged change is judged on what the disk holds, not on what this window 
   await app.change([{ id: 'a', fields: { title: 'Rent', description: '' } }], null)
   await person.load()
   await person.change([{ id: 'a', fields: { description: 'Ask first' } }], null)
-  const was = await disk.items()
   const change = app.change(
     [
       { id: 'copy', fields: { title: 'Pay' } },
@@ -36,11 +35,24 @@ test('a judged change is judged on what the disk holds, not on what this window 
   expect(app.fieldsOf('a')?.title).toBe('Pay')
   const server = new MemoryTodoServer().forUser('u')
   const exchanged = app.exchange(server)
+  const next = app.change([{ id: 'a', fields: { priority: 2 } }], null)
   await expect(change).rejects.toThrow('unread')
-  expect(await exchanged).toBe(true)
-  expect((await server.pull(0))?.items).toMatchObject([
-    { id: 'a', fields: { title: 'Rent', description: 'Ask first' } },
-  ])
-  const now = was.map((one) => ({ ...one, dirty: [] }))
-  expect([await disk.items(), app.fieldsOf('a')?.title, app.fieldsOf('copy')]).toEqual([now, 'Rent', null])
+  await next
+  expect([await exchanged, await app.exchange(server)]).toEqual([true, true])
+  const fields = { title: 'Rent', description: 'Ask first', priority: 2 }
+  for (const items of [await disk.items(), (await server.pull(0))?.items]) {
+    expect(items?.map((one) => [one.id, one.fields])).toEqual([['a', fields]])
+  }
+  expect([app.fieldsOf('a'), app.fieldsOf('copy')]).toEqual([fields, null])
+})
+test('changes an agent sends at once each start from the one before', async () => {
+  const { store, add } = await windowOf()
+  const made = await add('Labelled')
+  if (!made.ok) throw new Error('not added')
+  const labels = ['home', 'money', 'soon']
+  const agent = { unread: () => null }
+  await Promise.all(
+    labels.map((one) => store.change(agent, made.value.id, (now) => ({ labels: [...now.labels, one] }))),
+  )
+  expect(store.todo(made.value.id)?.labels).toEqual(labels)
 })
