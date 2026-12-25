@@ -63,7 +63,7 @@ const ownTexts = ({ base, next }: Draft): string[] => [...(next ?? []), base ?? 
 const wentOnFrom = (own: readonly string[], text: string): string | null =>
   [...own].sort((one, other) => distance(one, text) - distance(other, text))[0] ?? null
 export function mergedOver(base: string, words: string, holds: string): string | null {
-  const emptied = holds === '' && base !== '' && base !== words
+  const emptied = holds.trim() === '' && base.trim() !== '' && base !== words
   return emptied || bothRewrote(base, words, holds) ? null : mergedOn(base, words, holds)
 }
 export function wordsOnto(draft: Draft, kind: Draft['kind'], holds: string): string | null {

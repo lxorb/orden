@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import type { Absent } from '../../platform/src/api'
 import type { Draft } from './session'
-import { cameBack } from './unwritten'
+import { cameBack, mergedOver, wordsOnto } from './unwritten'
 
 const BASE = '# Both\n\nbase line\n'
 const OLD = `${BASE}OLD-FROM-A\n`
@@ -104,6 +104,13 @@ describe('a tab with unwritten words', () => {
     const apart = { ...desk, shown: false, versionKept: () => Promise.resolve(false) }
     expect(await cameBack(draft(), apart)).toMatchObject({ path: null, text: OLD, dirty: true })
     expect(await back('', { doc: BASE, next: [BASE] })).toMatchObject({ text: '', dirty: false })
+  })
+  test('where nothing but white space is left in the file: the same, and a file that never held more takes the words', async () => {
+    for (const blank of ['\n', ' \n\n']) {
+      expect(await back(blank)).toMatchObject({ path: '/s/Both.md', text: OLD, dirty: true, onDisk: blank })
+      expect(wordsOnto(draft(), 'note', blank)).toBeNull()
+      expect(mergedOver(blank, `${blank}typed\n`, blank)).toBe(`${blank}typed\n`)
+    }
   })
   test('where the file has gone: a draft of its own, in the space it was in', async () => {
     expect(await back(null)).toEqual({
