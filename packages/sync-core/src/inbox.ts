@@ -1,3 +1,5 @@
+import { mergedOn } from './merged-on'
+
 const INBOX_ID = /^[A-Za-z0-9_-]{1,64}$/
 const INBOX_FIELD = /^[a-z][A-Za-z0-9]{0,31}$/
 const INBOX_STAMP = /^[0-9a-z]{9}-[0-9a-z]{4}-[A-Za-z0-9_-]{1,32}$/
@@ -8,10 +10,12 @@ export const MOST_INBOX_ITEMS = 100_000
 export type InboxValue = string | number | boolean | null | readonly string[]
 export type InboxFields = Record<string, InboxValue>
 export type InboxStamps = Record<string, string>
+export type InboxWords = Record<string, string>
 export interface InboxChange {
   id: string
   fields: InboxFields
   stamps: InboxStamps
+  base?: InboxWords
 }
 export interface InboxItem extends InboxChange {
   seq: number
@@ -35,17 +39,18 @@ const isValue = (value: unknown): value is InboxValue =>
   typeof value === 'boolean' ||
   (typeof value === 'number' && Number.isFinite(value)) ||
   (Array.isArray(value) && value.every((one) => typeof one === 'string'))
+const STAMP_TIME = 9
+const digits = (count: number, many: number): string =>
+  Math.max(0, Math.floor(count)).toString(36).padStart(many, '0').slice(-many)
 export function inboxStamp(at: number, count: number, device: string): string {
-  const time = Math.max(0, Math.floor(at)).toString(36).padStart(9, '0').slice(-9)
-  const step = Math.max(0, Math.floor(count)).toString(36).padStart(4, '0').slice(-4)
-  return `${time}-${step}-${device}`
+  return `${digits(at, STAMP_TIME)}-${digits(count, 4)}-${device}`
 }
 export function newer(stamp: string | undefined, than: string | undefined): boolean {
   if (stamp === undefined) return false
   if (than === undefined) return true
   return stamp > than
 }
-const STAMP_TIME = 9
+const whoseChange = (stamp: string): string => stamp.slice(STAMP_TIME)
 function justAfter(stamps: readonly (string | undefined)[]): number {
   const times = stamps.map((one) => parseInt(one?.slice(0, STAMP_TIME) ?? '', 36))
   return times.reduce((most, at) => (at >= most ? at + 1 : most), 0)
@@ -65,7 +70,7 @@ export class InboxWriter {
 }
 export function inboxChangeOf(value: unknown): InboxChange | null {
   if (!isRecord(value)) return null
-  const { id, fields, stamps } = value
+  const { id, fields, stamps, base } = value
   if (typeof id !== 'string' || !INBOX_ID.test(id)) return null
   if (!isRecord(fields) || !isRecord(stamps)) return null
   const keys = Object.keys(fields)
@@ -75,7 +80,12 @@ export function inboxChangeOf(value: unknown): InboxChange | null {
     const stamp = stamps[key]
     if (typeof stamp !== 'string' || !INBOX_STAMP.test(stamp)) return null
   }
-  const change = { id, fields: fields as InboxFields, stamps: stamps as InboxStamps }
+  const change: InboxChange = { id, fields: fields as InboxFields, stamps: stamps as InboxStamps }
+  if (base !== undefined) {
+    if (!isRecord(base) || bytesOf(JSON.stringify(base)) > MOST_INBOX_BYTES) return null
+    if (Object.entries(base).some(([key, words]) => typeof words !== 'string' || !(key in fields))) return null
+    change.base = base as InboxWords
+  }
   return inboxFits(change) ? change : null
 }
 export function inboxFits(change: InboxChange): boolean {
@@ -106,10 +116,28 @@ export function inboxPageOf(body: unknown): InboxPage | null {
   }
   return { items, cursor: body.cursor, more: body.more === true }
 }
-export function mergedInbox(
-  held: InboxHeld | null,
-  change: { fields: InboxFields; stamps: InboxStamps },
-): InboxHeld & { changed: boolean } {
+export function mergedWords(key: string, base: string, words: string, there: string): string {
+  const both = mergedOn(base, words, there) || words
+  return key === 'title' ? both.replace(/\s*\n\s*/g, ' ') : both
+}
+function onHeld(held: InboxHeld, change: InboxChange): InboxChange {
+  const [fields, stamps] = [{ ...change.fields }, { ...change.stamps }]
+  for (const [key, base] of Object.entries(change.base ?? {})) {
+    const [words, there, stamp, was] = [fields[key], held.fields[key], stamps[key], held.stamps[key]]
+    if (typeof words !== 'string' || typeof there !== 'string' || !stamp || !was) continue
+    if (whoseChange(stamp) === whoseChange(was)) continue
+    const both = mergedWords(key, base, words, there)
+    if (both === words && newer(stamp, was)) continue
+    fields[key] = both
+    stamps[key] = digits(justAfter([stamp, was]), STAMP_TIME) + whoseChange(stamp)
+  }
+  return { id: change.id, fields, stamps }
+}
+export function mergedInbox(held: InboxHeld | null, change: InboxChange): InboxHeld & { changed: boolean } {
+  const both = held && change.base ? laterOf(held, onHeld(held, change)) : null
+  return both && inboxFits({ id: change.id, ...both }) ? both : laterOf(held, change)
+}
+function laterOf(held: InboxHeld | null, change: InboxChange): InboxHeld & { changed: boolean } {
   const fields: InboxFields = { ...held?.fields }
   const stamps: InboxStamps = { ...held?.stamps }
   let changed = false

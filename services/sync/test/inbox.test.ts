@@ -62,6 +62,31 @@ describe('the inbox an account keeps', () => {
     await write([todo('a', { text: 'A' }, 1), todo('a', { due: '2026-11-08' }, 2)])
     expect(await fieldsOf()).toEqual({ a: { text: 'A', due: '2026-11-08' } })
   })
+  test('keeps the words two devices wrote over the same ones, takes a change sent again once, and goes by time without them', async () => {
+    const from = (description: string, words: string, time: number, device: string) => ({
+      ...todo('a', { description: words }, time, device),
+      base: { description },
+    })
+    await write([todo('a', { description: 'Pack' })])
+    const laptop = [
+      from('Pack', 'Pack the tent', 3, 'laptop'),
+      from('Pack the tent', 'Pack the big tent', 4, 'laptop2'),
+    ]
+    const phone = from('Pack', 'Pack\nand the map', 9, 'phone')
+    await write([phone])
+    await write(laptop)
+    const both = { a: { description: 'Pack the big tent\nand the map' } }
+    expect(await fieldsOf()).toEqual(both)
+    const { cursor } = (await read()).json
+    expect((await write(laptop)).status).toBe(200)
+    expect((await read(cursor)).json.items).toEqual([])
+    await write([todo('a', { description: 'older' }, 2)])
+    expect(await fieldsOf()).toEqual(both)
+    await write([todo('a', { description: 'newer' }, 20)])
+    expect(await fieldsOf()).toEqual({ a: { description: 'newer' } })
+    expect((await write([{ ...phone, base: { description: 3 } }])).status).toBe(400)
+    expect((await write([{ ...phone, base: { title: 'x' } }])).status).toBe(400)
+  })
   test('pages a long inbox', async () => {
     for (let page = 0; page <= INBOX_PAGE / 200; page += 1) {
       await write(Array.from({ length: 200 }, (_, index) => todo(`p${page}-${index}`, { text: 'x' })))

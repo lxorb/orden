@@ -67,7 +67,7 @@ function together(changes: readonly InboxChange[]): InboxChange[] {
   for (const change of changes) {
     const was = byId.get(change.id)
     const { fields, stamps } = was ? mergedInbox(was, change) : change
-    byId.set(change.id, { id: change.id, fields, stamps })
+    byId.set(change.id, { id: change.id, fields, stamps, base: { ...change.base, ...was?.base } })
   }
   return [...byId.values()]
 }
