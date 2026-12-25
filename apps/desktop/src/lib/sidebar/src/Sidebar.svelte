@@ -129,16 +129,6 @@
   })
   const shut = $derived(!open)
   const peek = $derived(side === 'left' && shut && edgePeek.out)
-  let floating = $state(false)
-  $effect(() => {
-    if (peek || !shut) {
-      floating = peek
-      return
-    }
-    if (!untrack(() => floating)) return
-    const settled = setTimeout(() => (floating = false), dur(130))
-    return () => clearTimeout(settled)
-  })
   let carrying = false
   let column = $state<HTMLElement>()
   $effect(() => {
@@ -384,7 +374,6 @@
   bind:this={column}
   class="column"
   class:shut
-  class:floating
   class:peek
   inert={shut && !peek && !viewport.drawer}
   style:--panel-width={size.pixels !== null && !viewport.touch ? `${size.pixels}px` : undefined}
@@ -395,7 +384,7 @@
     bind:clientWidth={asideWidth}
     data-region={side === 'right' ? 'right' : undefined}
     data-sidebar
-    data-covers={peek ? 'edge' : floating ? '' : undefined}
+    data-covers={peek ? 'edge' : undefined}
     aria-label={side === 'right' ? 'Right sidebar' : `${workspace.activeSpace?.name ?? 'Space'} panel`}
     class:resizing={size.dragging}
     class:right={side === 'right'}
@@ -675,15 +664,12 @@
     overflow: clip;
     visibility: hidden;
   }
-  :global(:root:not([data-touch], [data-drawer])) .column.shut:not(.peek) aside {
-    transform: translateX(calc(-100% - var(--card-inset) - var(--space-6)));
-  }
-  .column.shut.floating {
+  .column.shut.peek {
     position: relative;
     visibility: visible;
     overflow: visible;
   }
-  .column.shut.floating aside {
+  .column.shut.peek aside {
     position: absolute;
     inset-block: var(--card-inset);
     inset-inline-start: var(--card-inset);
@@ -697,7 +683,6 @@
       var(--card-shadow),
       0 0 0 1px var(--card-edge),
       var(--shadow-lg);
-    transition: transform var(--dur-fast) var(--ease-out) -16ms;
   }
   :global([data-touch]) .column {
     display: contents;

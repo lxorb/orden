@@ -144,7 +144,7 @@ describe('a shut side', () => {
     expect(side('left')).toMatch(shut)
     expect(side('left')).toContain('<aside')
   })
-  test('the window’s edge that keeps the peek out is cut from a web page with it, and a sidebar floating shut is not', () => {
+  test('the window’s edge that keeps the peek out is cut from a web page with it, and a shut sidebar is not', () => {
     const aside = () => /<aside[^>]*>/.exec(side('left'))?.[0] ?? ''
     edgePeek.out = true
     expect(aside()).toContain('data-covers="edge"')

@@ -118,6 +118,15 @@
       linear-gradient(var(--side-ground), var(--side-ground)),
       linear-gradient(var(--chrome-ground), var(--chrome-ground)), var(--bg);
   }
+  :global([data-drawer]) .drawer aside {
+    transition: transform var(--dur-base) var(--ease-out);
+  }
+  :global([data-drawer]) .drawer:not(.open) aside {
+    transform: translateX(-100%);
+    transition:
+      transform var(--dur-base) var(--ease-out),
+      visibility 0s var(--dur-base);
+  }
   .head {
     flex: none;
     display: flex;

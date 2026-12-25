@@ -13,7 +13,12 @@ FRAMES = """(side) => {
       .map((one) => [one, [...document.querySelectorAll(one)].filter((node) => node.checkVisibility({ visibilityProperty: true })).map((node) => {
         const { x, y, width } = node.getBoundingClientRect()
         return [x, y, width].map(Math.round).join()
-      }).join(' ')]))
+      }).join(' ')]).concat([['the top line', topLine()]]))
+  const scroller = [...document.querySelectorAll('.cm-scroller')].find((one) => one.checkVisibility({ visibilityProperty: true }))
+  const edge = scroller?.getBoundingClientRect().top
+  const lines = () => [...(scroller?.querySelectorAll('.cm-line') ?? [])]
+  const words = lines().find((one) => one.textContent && one.getBoundingClientRect().top > edge)?.textContent
+  const topLine = () => Math.round(lines().find((one) => one.textContent === words)?.getBoundingClientRect().top ?? -1)
   const was = open()
   const seen = []
   const look = () => {
@@ -131,7 +136,14 @@ def at_once(page: Any, over: str) -> None:
                 DRIVE.check(not late, f"the {side} sidebar beside {over} was not there or gone in one frame: {late}")
 @DRIVE.part(**kit.DESK)
 def instant(page) -> None:
-    write(page, {"Plan.md": "plan " * 400})
+    write(page, {"Plan.md": "plan " * 400, "Long.md": "\n\n".join(f"P{at} " + "words that wrap when it gets narrow " * (4 + at % 5) for at in range(160))})
+    DRIVE.open_note(page, "Long")
+    for width in (900, 640, 1280):
+        page.set_viewport_size({"width": width, "height": 800})
+        page.locator(".cm-scroller:visible").hover()
+        page.mouse.wheel(0, 3000)
+        DRIVE.wait_for(page, STILL, "the note to stand")
+        at_once(page, f"the middle of a long note in a window of {width}")
     DRIVE.open_note(page, "Plan")
     page.evaluate("() => window.ordenApp.workspace.split('row')")
     at_once(page, "two notes")

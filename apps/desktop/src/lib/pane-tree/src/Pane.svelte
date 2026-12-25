@@ -495,7 +495,6 @@
     box-shadow:
       var(--card-shadow),
       0 0 0 1px var(--card-edge);
-    transition: border-radius var(--dur-base) var(--ease-out);
   }
   .pane.at-left {
     border-top-left-radius: var(--left-edge, var(--card-radius));
