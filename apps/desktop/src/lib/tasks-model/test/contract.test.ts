@@ -21,7 +21,7 @@ import {
   TodoStore,
 } from '../src/api'
 import { added, MemoryTodoDisk, MemoryTodoServer, storeOn, todoOf as todo } from './fakes'
-import { joined, type Kept, type TodoDisk, TodoRecords } from '../src/records'
+import { type Kept, pulled, type TodoDisk, TodoRecords, written } from '../src/records'
 
 class HeldDisk extends MemoryTodoDisk {
   holding = false
@@ -660,7 +660,7 @@ describe('tasks-model contract', () => {
       fields: { ...held.fields, space: 'home' },
       stamps: { ...held.stamps, space: held.stamps.title ?? '' },
     }
-    await disk.put([spaced], null)
+    await disk.put([spaced], () => spaced)
     const later = world(null, disks)
     await later.open(null)
     expect(Object.keys(later.store.todo(made.id) ?? {})).not.toContain('space')
@@ -855,7 +855,7 @@ describe('tasks-model contract', () => {
     const { waiting } = held
     const plain: TodoDisk = {
       items: () => held.items(),
-      put: (items) => MemoryTodoDisk.prototype.put.call(held, items, null),
+      put: (changes, step) => MemoryTodoDisk.prototype.put.call(held, changes, step),
       sending: () => held.sending(),
       cursor: () => held.cursor(),
       drop: (items) => held.drop(items),
@@ -953,20 +953,45 @@ test.each([true, false])(
     }
   },
 )
-test('two copies of a todo join to the same one whichever comes first, and a field the account has is never sent again', () => {
-  const plain = { id: 'a', base: {}, sent: null }
-  const copies: Kept[] = [
-    { ...plain, fields: {}, stamps: {}, dirty: [] },
-    ...['1', '2'].flatMap((at) =>
-      [[], ['repeat']].map((dirty): Kept => ({ ...plain, fields: { repeat: at }, stamps: { repeat: at }, dirty })),
-    ),
-  ]
-  const both = (one: Kept, two: Kept) => joined(one, two, null)
-  for (const one of copies) {
-    expect(both(one, one)).toEqual(one)
-    for (const two of copies) {
-      expect(both(one, two)).toEqual(both(two, one))
-      for (const three of copies) expect(both(both(one, two), three)).toEqual(both(one, both(two, three)))
+test('a field is unsent until the account has its value, whichever page of the account comes first', () => {
+  const page = (at: string) => ({ id: 'a', fields: { repeat: at }, stamps: { repeat: at } })
+  const pages = ['1', '2', '3'].map(page)
+  const starts: (Kept | undefined)[] = [undefined, written(undefined, page('2')), pulled(undefined, page('2'))]
+  for (const start of starts) {
+    for (const one of pages) {
+      for (const two of pages) {
+        const both = pulled(pulled(start, one), two)
+        expect(both).toEqual(pulled(pulled(start, two), one))
+        const last = [start ? '2' : '', one.fields.repeat, two.fields.repeat].sort().at(-1)
+        const told = start?.dirty.length === 0 || [one, two].some((it) => it.fields.repeat === last)
+        expect([both.fields.repeat, both.dirty]).toEqual([last, told ? [] : ['repeat']])
+      }
     }
   }
+})
+test('an answer that comes late to one window leaves alone what another window has sent since', async () => {
+  const accounts = new MemoryTodoServer()
+  const server = accounts.forUser('u')
+  const disk = new MemoryTodoDisk()
+  const [one, two] = [new TodoRecords(disk, () => 1), new TodoRecords(disk, () => 1)]
+  const typed = (title: string) => one.change([{ id: 'a', fields: { title } }], null)
+  await typed('Pack')
+  await one.exchange(server)
+  await typed('Pack milk')
+  const answers: (() => void)[] = []
+  const push: TodoServer['push'] = async (changes) => {
+    const said = await server.push(changes)
+    if (!answers.length) await new Promise<void>((done) => answers.push(done))
+    return said
+  }
+  const late = two.exchange({ ...server, push })
+  await vi.waitFor(() => expect(answers).toHaveLength(1))
+  expect(await one.exchange(server)).toBe(true)
+  await typed('Pack milk bread')
+  accounts.down = true
+  expect(await one.exchange(server)).toBe(false)
+  accounts.down = false
+  answers[0]?.()
+  expect(await late).toBe(true)
+  expect((await server.pull(0))?.items.map((item) => item.fields.title)).toEqual(['Pack milk bread'])
 })

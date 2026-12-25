@@ -1,7 +1,7 @@
 import { inboxChangeOf } from '@orden/sync-core'
 import { asked, askedAll, type DatabaseName, heldDatabase, newVersion, versionOf } from '../../held-database/src/api'
 import { isString, recordOf, windows } from '../../platform/src/api'
-import { alike, joined, type Kept, leaving, type TodoDisk } from './records'
+import { alike, type Kept, leaving, type TodoDisk } from './records'
 
 const ITEMS = 'items'
 const META = 'meta'
@@ -33,16 +33,16 @@ export async function openTodoDisk(owner: string | null): Promise<TodoDisk> {
       const all = await held.within<unknown[]>(ITEMS, 'readonly', (rows) => rows.getAll())
       return all.map(keptOf).filter((one): one is Kept => one !== null)
     },
-    put: async (items, judge, cursor) => {
+    put: async (changes, step, cursor) => {
       const landed = await held.within([ITEMS, META], 'readwrite', function* (rows, meta) {
-        const were = yield* askedAll<unknown>(items.map((item) => rows.get(item.id)))
-        const result = items.map((item, at) => joined(keptOf(were[at]), item, judge))
+        const were = yield* askedAll<unknown>(changes.map((change) => rows.get(change.id)))
+        const result = changes.map((change, at) => step(keptOf(were[at]), change))
         for (const kept of result) rows.put(kept)
         if (cursor !== undefined) meta.put(cursor, CURSOR)
-        if (items.length) newVersion(meta)
+        if (changes.length) newVersion(meta)
         return result
       })
-      if (items.length) windows.ring('todos')
+      if (changes.length) windows.ring('todos')
       return landed
     },
     sending: () =>

@@ -127,8 +127,8 @@ const USERS: [string, string, () => Promise<unknown>, () => Promise<unknown>][] 
   [
     'todos with the place reached',
     'orden-todos',
-    async () => (await openTodoDisk(null)).put([todo('a', 'old')], null, 1),
-    async () => (await openTodoDisk(null)).put([todo('b', 'new'), todo('c', 'new')], null, 2),
+    async () => (await openTodoDisk(null)).put([todo('a', 'old')], (_, one) => one as never, 1),
+    async () => (await openTodoDisk(null)).put([todo('b', 'new'), todo('c', 'new')], (_, one) => one as never, 2),
   ],
   ['pieces of a recording', 'orden-recordings', () => pieces.put([piece(1)]), () => pieces.put([piece(2), piece(3)])],
   [

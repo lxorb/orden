@@ -24,10 +24,12 @@ export interface Kept extends InboxHeld {
   base: InboxWords
   sent: InboxChange | null
 }
-export type Judge = (was: Kept | null | undefined, item: Kept) => void
+type Was = Kept | null | undefined
+export type Judge = (was: Was, change: InboxChange) => void
+export type Step = (was: Was, change: InboxChange) => Kept
 export interface TodoDisk {
   items(): Promise<Kept[]>
-  put(items: readonly Kept[], judge: Judge | null, cursor?: number): Promise<Kept[]>
+  put(changes: readonly InboxChange[], step: Step, cursor?: number): Promise<Kept[]>
   sending(): Promise<InboxChange[]>
   cursor(): Promise<number>
   drop(items: readonly Kept[]): Promise<void>
@@ -37,33 +39,44 @@ export interface TodoDisk {
 export const alike = (one: Kept | null | undefined, other: Kept): boolean =>
   JSON.stringify(one) === JSON.stringify(other)
 const WORDS = ['title', 'description']
-function wordsOf(keys: readonly string[], valueOf: (key: string) => InboxValue | undefined): InboxWords {
-  const words = keys.filter((key) => WORDS.includes(key)).map((key) => [key, valueOf(key)] as const)
-  return Object.fromEntries(words.filter((one): one is [string, string] => typeof one[1] === 'string'))
+const only = <T>(of: Record<string, T>, keys: readonly string[]): Record<string, T> =>
+  Object.fromEntries(Object.entries(of).filter(([key]) => keys.includes(key)))
+const isWords = (one: [string, InboxValue]): one is [string, string] =>
+  WORDS.includes(one[0]) && typeof one[1] === 'string'
+const wordsOf = (fields: InboxFields): InboxWords => Object.fromEntries(Object.entries(fields).filter(isWords))
+const firstOf = ({ id, fields, stamps, base = {} }: InboxChange, dirty: string[]): Kept => ({
+  ...{ id, fields, stamps, dirty, base },
+  sent: null,
+})
+export function written(was: Was, change: InboxChange): Kept {
+  if (!was) return firstOf(change, Object.keys(change.fields))
+  const { fields, stamps } = mergedInbox(was, change)
+  const fresh = Object.keys(stamps).filter((key) => stamps[key] !== was.stamps[key] && !was.dirty.includes(key))
+  const base = { ...was.base, ...only(wordsOf(was.fields), fresh) }
+  return { ...was, fields, stamps, dirty: [...was.dirty, ...fresh], base }
 }
-export function joined(was: Kept | null | undefined, item: Kept, judge: Judge | null): Kept {
-  judge?.(was, item)
-  if (!was) return item
-  const { sent } = was
-  const arrived = sent && Object.entries(sent.stamps).every(([key, stamp]) => item.stamps[key] === stamp) ? sent : null
-  const unsent = item.dirty.length ? [] : WORDS.filter((key) => was.dirty.includes(key))
-  const taken = Object.entries(item.stamps).filter(([key, stamp]) => !unsent.includes(key) || stamp === was.stamps[key])
-  const { fields, stamps } = mergedInbox(was, { ...item, stamps: Object.fromEntries(taken) })
-  const has = (key: string) => {
-    const told = [was, item].filter((one) => one.stamps[key] === stamps[key] && !one.dirty.includes(key))
-    return told.length > 0 && told.every((one) => JSON.stringify(one.fields[key]) === JSON.stringify(fields[key]))
-  }
-  const dirty = Object.keys(stamps).filter((key) => !has(key))
-  const base = wordsOf(dirty, (key) => arrived?.fields[key] ?? (was.dirty.includes(key) ? was.base : was.fields)[key])
-  return { id: item.id, fields, stamps, dirty, base, sent: arrived ? null : sent }
+function answered(was: Was, change: InboxChange): Kept {
+  if (!was) return firstOf(change, [])
+  if (JSON.stringify(was.sent?.stamps) !== JSON.stringify(change.stamps)) return was
+  const dirty = was.dirty.filter((key) => was.stamps[key] !== change.stamps[key])
+  return { ...was, dirty, base: only(was.base, dirty), sent: null }
+}
+export function pulled(was: Was, { id, fields: values, stamps: theirs }: InboxChange): Kept {
+  if (!was) return firstOf({ id, fields: values, stamps: theirs }, [])
+  const waits = (key: string) => WORDS.includes(key) && was.dirty.includes(key) && theirs[key] !== was.stamps[key]
+  const taken = Object.keys(theirs).filter((key) => !waits(key))
+  const { fields, stamps } = mergedInbox(was, { id, fields: values, stamps: only(theirs, taken) })
+  const dirty = Object.keys(stamps).filter((key) =>
+    theirs[key] === stamps[key] ? JSON.stringify(values[key]) !== JSON.stringify(fields[key]) : was.dirty.includes(key),
+  )
+  return { ...was, fields, stamps, dirty, base: only(was.base, dirty) }
 }
 export function leaving(items: readonly Kept[]): (Kept & { sent: InboxChange })[] {
   const out = items.flatMap((one) => {
-    const only = <T>(of: Record<string, T>) =>
-      Object.fromEntries(Object.entries(of).filter(([key]) => one.dirty.includes(key)))
-    const { id, fields, stamps, base } = one
-    const sent = one.sent ?? inboxChangeOf({ id, fields: only(fields), stamps: only(stamps), base })
-    return sent ? [{ ...one, sent }] : []
+    const { id, fields, stamps, dirty, base, sent } = one
+    if (sent) return [{ ...one, sent }]
+    const next = inboxChangeOf({ id, fields: only(fields, dirty), stamps: only(stamps, dirty), base })
+    return next ? [{ ...one, sent: next, base: { ...base, ...wordsOf(next.fields) } }] : []
   })
   return out.slice(0, MOST_INBOX_CHANGES)
 }
@@ -72,14 +85,6 @@ function readOver(memory: Kept, disk: Kept): Kept {
   const holder = (key: string) => (disk.stamps[key] === stamps[key] ? disk : memory)
   return { ...disk, fields, stamps, dirty: Object.keys(stamps).filter((key) => holder(key).dirty.includes(key)) }
 }
-const onServer = ({ id, fields, stamps }: InboxChange): Kept => ({
-  id,
-  fields,
-  stamps,
-  dirty: [],
-  base: {},
-  sent: null,
-})
 const MOST_PAGES = 50
 export class TodoRecords {
   private held = new Map<string, Kept>()
@@ -127,19 +132,23 @@ export class TodoRecords {
     judge: Judge | null,
     mends = false,
   ): Promise<void> {
-    const touched = changes.map(({ id, fields }): Kept => {
+    const touched = changes.map(({ id, fields }): InboxChange => {
       const was = this.held.get(id)
-      const dirty = Object.keys(fields)
-      const over = dirty.map((key) => was?.stamps[key])
+      const keys = Object.keys(fields)
+      const over = keys.map((key) => was?.stamps[key])
       const stamp = this.writer.stamp(over, mends)
-      const stamps = Object.fromEntries(dirty.map((key) => [key, stamp]))
-      return { id, fields, stamps, dirty, base: wordsOf(dirty, (key) => was?.fields[key]), sent: null }
+      const stamps = Object.fromEntries(keys.map((key) => [key, stamp]))
+      return { id, fields, stamps, base: only(wordsOf(was?.fields ?? {}), keys) }
     })
-    const shown = touched.map((one) => joined(this.held.get(one.id), one, judge))
+    const judged: Step = (was, change) => {
+      judge?.(was, change)
+      return written(was, change)
+    }
+    const shown = touched.map((one) => judged(this.held.get(one.id), one))
     for (const one of shown) this.held.set(one.id, one)
     this.told()
     await putOrBack(
-      () => this.land(touched, judge),
+      () => this.land(touched, judged),
       () => this.disk.items(),
       (onDisk) => {
         for (const one of touched) this.held.delete(one.id)
@@ -150,25 +159,25 @@ export class TodoRecords {
   }
   async adopt(items: readonly Kept[]): Promise<void> {
     await this.land(
-      items.map((one) => ({ ...one, dirty: Object.keys(one.fields), base: {}, sent: null })),
-      null,
+      items.map(({ id, fields, stamps }) => ({ id, fields, stamps })),
+      written,
     )
   }
   async exchange(server: TodoServer): Promise<boolean> {
     for (let page = 0; page < MOST_PAGES; page += 1) {
       for (let sending = await this.disk.sending(); sending.length; sending = await this.disk.sending()) {
         if (!(await server.push(sending))) return false
-        await this.land(sending.map(onServer), null)
+        await this.land(sending, answered)
       }
       const got = await server.pull(this.cursor)
       if (!got) return false
-      const landed = await this.land(got.items.map(onServer), null)
+      const landed = await this.land(got.items, pulled)
       const left = got.items.some(({ stamps }, at) =>
         Object.entries(stamps).some(([key, stamp]) => newer(stamp, landed[at]?.stamps[key])),
       )
       if (left) continue
       this.cursor = Math.max(this.cursor, got.cursor)
-      await this.disk.put([], null, this.cursor)
+      await this.disk.put([], pulled, this.cursor)
       if (!got.more) break
     }
     return true

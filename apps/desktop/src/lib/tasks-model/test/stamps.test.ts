@@ -58,7 +58,7 @@ test('two devices apart under one stamp of an older app are the same again once 
     const server = new MemoryTodoServer()
     await server.forUser('u').push([saying(there)])
     const disk = new MemoryTodoDisk()
-    await disk.put([{ ...saying(here), dirty: [], base: {}, sent: null }], null, 1)
+    await disk.put([saying(here)], (_was, one) => ({ ...one, dirty: [], base: {}, sent: null }), 1)
     const openDisk = (owner: string | null) => Promise.resolve(owner === null ? new MemoryTodoDisk() : disk)
     const [laptop, phone] = [storeOn(disk, { openDisk }), storeOn(new MemoryTodoDisk())]
     for (const one of [laptop, phone]) {
