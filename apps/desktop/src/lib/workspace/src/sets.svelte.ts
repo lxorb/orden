@@ -123,7 +123,7 @@ class Sets {
   }
   private bringIn(key: string, set: Aside | undefined) {
     const ws = workspace
-    const lost = this.on !== GLOBAL && !ws.spaces.some((one) => setKey(one.id) === this.on)
+    const lost = this.on !== GLOBAL && !ws.shownSpaces.some((one) => setKey(one.id) === this.on)
     this.aside = without(this.aside, key)
     this.on = key
     const { frame, focusedId } = set ? this.tidy(set) : { frame: pane(identifier()), focusedId: '' }

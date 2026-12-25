@@ -162,8 +162,11 @@ export class Panes {
     this.changed()
   }
   activate(id: string, tabId: string | null) {
+    if (id === this.focusedId) this.asked()
+    this.show(id, tabId)
+  }
+  show(id: string, tabId: string | null) {
     const one = paneIn(this.frame, id)
-    if (one && id === this.focusedId) this.asked()
     if (!one || one.activeTabId === tabId) return
     one.activeTabId = tabId
     if (tabId) this.usedNow(tabId)

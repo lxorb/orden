@@ -3,11 +3,13 @@ import { flushSync } from 'svelte'
 import { beforeEach, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 import { disk, machine } from '../../../../test/machine'
+import type { Layout } from '../../session/src/api'
 
 vi.mock('../../platform/src/tauri', () => machine({ isDesktop: false }))
 const { workspace } = await import('./workspace.svelte')
 await import('../../workspace-ports')
 const { serveWorkspace } = await import('./services')
+const { Panes } = await import('../../panes/src/api')
 const { outsideHearing, spaceSets } = await import('./api')
 const { caretInto } = await import('../../app-support')
 const ROOT = '/spaces/Work'
@@ -111,11 +113,18 @@ test.each<[string, string, 'input' | 'button', Ends]>([
   pane.remove()
   field.remove()
 })
-test.each<[string, string[], string[]]>([
-  ['a tab', ['Here.md'], []],
-  ['a tab, with another opened meanwhile', ['Here.md'], ['Away.md']],
-  ['an empty pane', [], []],
-])('the start that puts back %s leaves the keyboard in the field in use', async (_, kept, meanwhile) => {
+const putBack = (layout: Layout) => workspace.applyLayout(layout, false)
+async function firstNote() {
+  const { frame, focusedId, unasked } = new Panes(() => undefined)
+  workspace.panes.restore(frame, focusedId, unasked)
+  await workspace.openFirst(at('Here.md'))
+}
+test.each<[string, string[], string[], string | null, (layout: Layout) => Promise<void>]>([
+  ['puts back a tab', ['Here.md'], [], 'Here.md', putBack],
+  ['puts back a tab, with another opened meanwhile', ['Here.md'], ['Away.md'], 'Away.md', putBack],
+  ['puts back an empty pane', [], [], null, putBack],
+  ['has no session and opens the first note', [], [], 'Here.md', firstNote],
+])('the start that %s leaves the keyboard in the field in use', async (_, kept, meanwhile, front, put) => {
   const only = async (names: string[]) => {
     for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)
     for (const name of names) await workspace.openEntry(at(name))
@@ -125,9 +134,9 @@ test.each<[string, string[], string[]]>([
   await only(meanwhile)
   const field = document.body.appendChild(document.createElement('input'))
   field.focus()
-  await workspace.applyLayout(layout, false)
+  await put(layout)
   flushSync()
-  expect(workspace.active?.path ?? null).toBe([...meanwhile, ...kept].map(at)[0] ?? null)
+  expect(workspace.active?.path ?? null).toBe(front && at(front))
   const pane = document.body.appendChild(document.createElement('div'))
   pane.dataset.pane = workspace.panes.focusedId
   const editor = createEditor({ parent: pane, doc: 'words' })
@@ -144,8 +153,9 @@ test.each<[string, string[], string[]]>([
   field.remove()
 })
 test.each([
-  ['that is no longer there leaves the keyboard in the field in use', true],
-  ['for another gives the keyboard to the note', false],
+  ['that is no longer there leaves the keyboard in the field in use', 'gone'],
+  ['that is archived leaves the keyboard in the field in use', 'archived'],
+  ['for another gives the keyboard to the note', null],
 ])('the space left %s', async (_, lost) => {
   const work = { id: 'work', name: 'Work', root: ROOT }
   const home = { id: 'home', name: 'Home', root: '/spaces/Home' }
@@ -162,8 +172,10 @@ test.each([
   await settle()
   const field = document.body.appendChild(document.createElement('input'))
   field.focus()
-  if (lost) workspace.changeSpaces(() => [home])
-  await sets.toSpace('home')
+  if (lost === 'gone') workspace.changeSpaces(() => [home])
+  workspace.archivedSpaces.set(ROOT, lost === 'archived')
+  await (lost === 'archived' ? workspace.leaveArchived() : sets.toSpace('home'))
+  workspace.archivedSpaces.set(ROOT, false)
   expect(workspace.active?.path).toBe(`${home.root}/There.md`)
   const stop = caretInto(editor, workspace.active)
   await settle()

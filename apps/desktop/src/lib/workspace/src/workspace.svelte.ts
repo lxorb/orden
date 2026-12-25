@@ -1302,12 +1302,13 @@ class Workspace {
     }
     const still =
       inFront && (this.tabs.includes(inFront) ? inFront : this.tabs.find((one) => one.note === inFront.note))
-    if (still) this.bringForward(still)
-    else if (!this.activeTabId && this.tabs.length) {
+    if (still) {
+      this.panes.restore(this.panes.frame, still.paneId, !asked)
+      this.panes.show(still.paneId, still.id)
+    } else if (!this.activeTabId && this.tabs.length) {
       const { focusedId } = this.panes
-      this.panes.activate(focusedId, this.panes.successorOf(this.tabsIn(focusedId).map((one) => one.id)))
+      this.panes.show(focusedId, this.panes.successorOf(this.tabsIn(focusedId).map((one) => one.id)))
     }
-    this.panes.restore(this.panes.frame, this.panes.focusedId, !asked)
     this.onePane()
     webPages().keepOnly(this.tabs.map((tab) => tab.id))
     this.persist()
@@ -2124,7 +2125,9 @@ class Workspace {
   async openFirst(path: string) {
     await this.openEntry(path, { activate: false })
     const only = this.tabs.length === 1 ? this.tabs[0] : null
-    if (only && samePath(only.path, path)) this.activate(only.id)
+    if (!only || !samePath(only.path, path)) return
+    this.showNote()
+    this.panes.show(only.paneId, only.id)
   }
   secondView(note: NoteDoc, how: OpenHow, essential: string | null = null): Tab {
     const tab = this.tabOn(note)
