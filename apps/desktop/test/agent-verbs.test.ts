@@ -1530,12 +1530,13 @@ describe('to-dos', () => {
     }
     const { id } = await todo('add_task', full)
     const [shown] = (await resultOf<{ todos: Args[] }>('list_tasks', {}, all())).todos
-    expect(shown).toEqual({ ...full, id, done: false })
+    const rev = expect.any(String) as string
+    expect(shown).toEqual({ ...full, id, done: false, rev })
     const NOTHING = { title: null, description: null, labels: null, addLabels: null, priority: null, done: null }
     expect(await todo('update_task', { id, ...NOTHING })).toEqual(shown)
     const CLEAR = { description: '', start: null, startTime: null, deadline: '', deadlineTime: null, repeat: null }
-    const cleared = { id, title: 'Pack', labels: ['home'], start: null, deadline: null, priority: 2, done: false }
-    expect(await todo('update_task', { id, ...CLEAR })).toEqual(cleared)
+    const cleared = { id, title: 'Pack', labels: ['home'], start: null, deadline: null, priority: 2, done: false, rev }
+    expect(await todo('update_task', { id, ...CLEAR, if_rev: shown?.rev })).toEqual(cleared)
     expect(await todo('update_task', { id, priority: ' 3 ' }, READER)).toMatchObject({ priority: 3 })
     await todo('add_task', { title: 'Call mum', done: true }, READER)
     expect(await listed({})).toHaveLength(2)
@@ -1568,6 +1569,31 @@ describe('to-dos', () => {
     const asking = agent({ spaces: 'all', mode: 'confirm' })
     const changed = await todo('update_task', { id, labels: ['trip', 'family'] }, asking)
     expect(changed).toMatchObject({ labels: ['trip', 'urgent', 'family'] })
+  })
+  test('keep the words a person wrote until a call names the rev they were given with, whatever else it changes', async () => {
+    const { id, rev } = await todo('add_task', { title: 'Rent', deadline: '2099-11-15', repeat: 'every month' })
+    await todos.change(NO_LIST, id, { description: 'Ask first' })
+    const was = todos.todos
+    const refused = {
+      code: 'rev_changed',
+      message: `todo ${id} holds words this call has not read: list_tasks, then send its rev as if_rev`,
+    }
+    for (const words of [{ title: 'Pay' }, { description: '' }, { title: 'Pay', description: 'Paid' }]) {
+      for (const more of [{}, { priority: 2 }, { addLabels: ['home'] }, { done: true }]) {
+        for (const read of [{}, { if_rev: '' }, { if_rev: rev }]) {
+          expect(await call('update_task', { id, ...words, ...more, ...read }, all())).toMatchObject(refused)
+        }
+      }
+    }
+    expect(todos.todos).toEqual(was)
+    const ranked = await todo('update_task', { id, priority: 2 })
+    const asking = agent({ spaces: 'all', mode: 'confirm' })
+    beforeAnswer = () => void todos.change(NO_LIST, id, { description: 'Ask twice' })
+    expect(await call('update_task', { id, title: 'Pay', if_rev: ranked.rev }, asking)).toMatchObject(refused)
+    const [now] = (await resultOf<{ todos: Args[] }>('list_tasks', {}, all())).todos
+    const paid = await todo('update_task', { id, title: 'Pay', done: true, if_rev: now?.rev })
+    expect(paid).toMatchObject({ title: 'Pay', description: 'Ask twice', deadline: '2099-12-15', done: false })
+    expect(await todo('update_task', { id, title: 'Pay more', if_rev: paid.rev })).toMatchObject({ title: 'Pay more' })
   })
   test('that repeat are ticked once for the date the agent read, and a tick sent again is refused', async () => {
     const { id } = await todo('add_task', { title: 'Pay rent', deadline: '2099-11-15', repeat: 'every month' })

@@ -1,3 +1,4 @@
+import { todoRev, unreadTodo } from '@orden/contracts'
 import { said, type Said, yes } from '../../automation/src/api'
 import {
   isPriority,
@@ -33,6 +34,7 @@ export function todoOut(todo: Todo) {
     ...(todo.description ? { description: todo.description } : {}),
     ...(todo.repeat ? { repeat: todo.repeat } : {}),
     ...(todo.subtasks.length ? { subtasks: todo.subtasks } : {}),
+    rev: todoRev(todo),
   }
 }
 function textsOf(value: unknown): string[] | undefined {
@@ -116,8 +118,10 @@ export async function updateTodo(args: Said, { id, labels: had }: Todo) {
   const labelled = (now: Todo) => ({ ...patch, labels: labelsChanged(now.labels, { add, remove }) })
   const seen = args.occurrence === null ? undefined : whenArg(args, 'occurrence', DAY)
   if (seen && !/^\d{4}-\d{2}-\d{2}$/.test(seen)) throw new Refused('bad_arguments', 'occurrence is a day as YYYY-MM-DD')
-  const kept = await todos.change(NO_LIST, id, add.length || remove.length ? labelled : patch, seen)
+  const change = add.length || remove.length ? labelled : patch
+  const kept = await todos.change(NO_LIST, id, change, seen, (now) => unreadTodo(now, patch, said(args, 'if_rev')))
   if (kept.ok) return todoOut(kept.value)
+  if (kept.error.kind === 'refused') throw new Refused('rev_changed', kept.error.message)
   if (kept.error.kind !== 'conflict') throw new Refused('bad_arguments', kept.error.message)
   throw new Refused('rev_changed', `${kept.error.message}; ${TICK_NOT_AGAIN}`)
 }

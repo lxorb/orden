@@ -129,6 +129,7 @@ export async function writeInbox(
   userId: string,
   sent: readonly InboxChange[],
   by: string,
+  judge?: (held: InboxHeld | null) => void,
 ): Promise<{ cursor: number } | 'full'> {
   let changes = together(sent)
   let cursor = 0
@@ -141,6 +142,7 @@ export async function writeInbox(
     const plans: Planned[] = []
     for (const change of changes) {
       const was = held.get(change.id) ?? null
+      judge?.(was)
       const merged = mergedInbox(was, change)
       if (!merged.changed || !inboxFits({ id: change.id, ...merged })) continue
       plans.push({

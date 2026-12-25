@@ -18,7 +18,7 @@ import {
   type TodoTimes,
 } from '@orden/bases'
 import { linkContext } from '@orden/bases/links'
-import { TODO_TOOLS } from '@orden/contracts'
+import { TODO_TOOLS, todoRev, unreadTodo } from '@orden/contracts'
 import { PROTECTED, shutFor, objectIn, type Shut, type Env, type Note } from '../../../sync-server/src/api'
 import {
   baseRowsOf,
@@ -267,7 +267,15 @@ function undone(subtasks: unknown[]): unknown[] {
     return held ? JSON.stringify({ ...held, done: false }) : one
   })
 }
-async function keep(env: Env, userId: string, id: string, fields: Fields): Promise<void> {
+const NO_TODO = (id: string): string => `There is no todo ${id}.`
+const shown = (todo: Todo | null) => todo && { ...todo, rev: todoRev(todo) }
+async function keep(
+  env: Env,
+  userId: string,
+  id: string,
+  fields: Fields,
+  judge?: Parameters<typeof writeInbox>[4],
+): Promise<void> {
   const held = await heldInbox(env, userId, id)
   const keys = Object.keys(fields)
   const stamp = new InboxWriter(() => Date.now()).stamp(keys.map((key) => held?.stamps[key]))
@@ -276,7 +284,7 @@ async function keep(env: Env, userId: string, id: string, fields: Fields): Promi
   if (!inboxFits({ id, ...mergedInbox(held, change) })) {
     throw new Said('That would make the todo too large for a device to read. Say it in fewer words.')
   }
-  const kept = await writeInbox(env, userId, [change], 'mcp')
+  const kept = await writeInbox(env, userId, [change], 'mcp', judge)
   if (kept === 'full') throw new Said('That is more todos than an account keeps.')
 }
 async function list(env: Env, token: TokenRow, args: Args): Promise<unknown> {
@@ -300,7 +308,7 @@ async function list(env: Env, token: TokenRow, args: Args): Promise<unknown> {
       }
       return b.priority - a.priority || a.order - b.order
     })
-  return { total: todos.length, todos: todos.slice(0, limit) }
+  return { total: todos.length, todos: todos.slice(0, limit).map(shown) }
 }
 function mayWrite(token: TokenRow): void {
   if (token.read_only) throw new Said('This token may only read. Allow writing in Orden’s settings first.')
@@ -327,7 +335,7 @@ async function add(env: Env, token: TokenRow, args: Args): Promise<unknown> {
     created: Date.now(),
   }
   await keep(env, token.user_id, id, fields)
-  return todoOf(id, fields)
+  return shown(todoOf(id, fields))
 }
 async function update(env: Env, token: TokenRow, args: Args): Promise<unknown> {
   mayWrite(token)
@@ -335,8 +343,16 @@ async function update(env: Env, token: TokenRow, args: Args): Promise<unknown> {
   if (id === undefined) throw new Said('update_task takes the id of a todo.')
   const was = (await heldTodos(env, token.user_id)).get(id)
   const before = was ? todoOf(id, was) : null
-  if (!was || !before) throw new Said(`There is no todo ${id}.`)
+  if (!was || !before) throw new Said(NO_TODO(id))
   const patch = patchOf(args, before)
+  const change = async (fields: Fields) => {
+    await keep(env, token.user_id, id, fields, (held) => {
+      const now = held && todoOf(id, held.fields)
+      const refused = now ? unreadTodo(now, fields, words(args, 'if_rev')) : NO_TODO(id)
+      if (refused !== null) throw new Said(refused)
+    })
+    return shown(todoOf(id, { ...was, ...fields }))
+  }
   const seen = args.occurrence === null ? undefined : dayArg(args, 'occurrence')
   const to = todoOf(id, { ...was, ...patch })
   if (patch.done === true && !before.done && to) {
@@ -346,6 +362,11 @@ async function update(env: Env, token: TokenRow, args: Args): Promise<unknown> {
     }
     const over = to.repeat === null ? null : tickedOver(to, clockOf(new Date(), await zoneOf(env, token.user_id)).today)
     if (over) {
+      if (patch.title !== undefined || patch.description !== undefined) {
+        const { title, description, if_rev, ...tick } = args
+        await update(env, token, { id, title, description, if_rev })
+        return update(env, token, tick)
+      }
       await keep(env, token.user_id, over.copy, {
         ...was,
         ...patch,
@@ -354,16 +375,12 @@ async function update(env: Env, token: TokenRow, args: Args): Promise<unknown> {
         repeat: null,
         gone: false,
       })
-      const moved: Fields = { ...patch, ...over.next, done: false, subtasks: undone(to.subtasks) }
-      await keep(env, token.user_id, id, moved)
-      return todoOf(id, { ...was, ...moved })
+      return change({ ...patch, ...over.next, done: false, subtasks: undone(to.subtasks) })
     }
   }
   if (patch.done === before.done) delete patch.done
   else if (typeof patch.done === 'boolean') patch.doneAt = patch.done ? Date.now() : null
-  if (!Object.keys(patch).length) return before
-  await keep(env, token.user_id, id, patch)
-  return todoOf(id, { ...was, ...patch })
+  return Object.keys(patch).length ? change(patch) : shown(before)
 }
 async function query(env: Env, token: TokenRow, args: Args, seen: Space[]): Promise<unknown> {
   const space = await spaceOf(env, token, args, seen)

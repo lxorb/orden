@@ -256,8 +256,8 @@ async function writeNote(env: Env, space: Space, path: string, args: Args, token
   if (hiddenPath(path)) return HIDDEN(path)
   const read = await wordsNoteAt(env, space.id, path)
   const before = read ? await noteText(env, space.id, read) : ''
-  const seen = text(args, 'if_rev') ?? wholeText('').rev
-  if (read && wholeText(before).rev !== seen) return unreadWords(path, 'read_note')
+  const unread = unreadWords(path, before, text(args, 'if_rev') ?? wholeText('').rev, 'read_note')
+  if (read && unread !== null) return unread
   const content = await picturesWritten(env, space.id, token.user_id, path, text(args, 'content') ?? '', before)
   const put = await putNote(env, space, path, content, token.device, read, undefined, token.user_id)
   if (put === MOVED) return changedWhileWriting(path)

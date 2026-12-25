@@ -17,5 +17,21 @@ export function wholeText(text: string): WholeText {
   h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909)
   return { text, rev: (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36) as WholeText['rev'] }
 }
-export const unreadWords = (path: string, reading: string): string =>
-  `${path} holds words this call has not read: ${reading}, then send its rev as if_rev`
+export const unreadWords = (path: string, now: string, seen: string | null | undefined, reading: string) =>
+  wholeText(now).rev === seen
+    ? null
+    : `${path} holds words this call has not read: ${reading}, then send its rev as if_rev`
+interface TodoWords {
+  readonly title: string
+  readonly description: string
+}
+const wordsOfTodo = ({ title, description }: TodoWords): string => JSON.stringify([title, description])
+export const todoRev = (todo: TodoWords): WholeText['rev'] => wholeText(wordsOfTodo(todo)).rev
+export const unreadTodo = (
+  now: TodoWords & { readonly id: string; readonly done: boolean },
+  { title, description }: { readonly title?: unknown; readonly description?: unknown },
+  seen: string | null | undefined,
+): string | null =>
+  title === undefined && description === undefined
+    ? null
+    : unreadWords(`todo ${now.id}`, wordsOfTodo(now), seen, now.done ? 'list_tasks with done true' : 'list_tasks')

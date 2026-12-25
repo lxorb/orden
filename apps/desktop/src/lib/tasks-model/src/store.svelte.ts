@@ -2,7 +2,7 @@ import { otherOccurrence, timesWith, timeWithoutDay } from '@orden/bases'
 import { err, failure, ok, type Result, turned, unlike, unawaited } from '@orden/contracts'
 import type { InboxFields } from '@orden/sync-core'
 import { dayOf, log, oneAtATime, sentQuiet } from '../../platform/src/api'
-import { TodoRecords, type TodoDisk, type TodoServer } from './records'
+import { type Judge, TodoRecords, type TodoDisk, type TodoServer } from './records'
 import { nextOrder } from './query'
 import { type Board, type BoardChange, BOARD_ID, boardFields, boardOf } from './board'
 import {
@@ -33,6 +33,7 @@ export interface StoreWorld {
   openDisk(owner: string | null): Promise<TodoDisk>
   now(): number
 }
+class Unread extends Error {}
 const missing = (what: string) => err(failure('tasks-model', 'missing', what))
 const refused = (what: string) => err(failure('tasks-model', 'invalid', what))
 const stale = (what: string) => err(failure('tasks-model', 'conflict', what))
@@ -147,6 +148,7 @@ export class TodoStore {
     try {
       await records.change(...change)
     } catch (error) {
+      if (error instanceof Unread) return err(failure('tasks-model', 'refused', error.message))
       log('warn', `the todos were not kept: ${String(error)}`)
       return err(failure('tasks-model', 'failed', 'the todo was not kept'))
     }
@@ -157,9 +159,10 @@ export class TodoStore {
     records: TodoRecords,
     id: string,
     fields: InboxFields,
+    judge?: Judge,
     ...also: Parameters<TodoRecords['change']>[0]
   ): Promise<Result<Todo>> {
-    const kept = await this.write(records, [...also, { id, fields }])
+    const kept = await this.write(records, [...also, { id, fields }], false, judge)
     const now = todoOf(id, records.fieldsOf(id) ?? {})
     return kept.ok ? (now ? ok(now) : missing(`no todo ${id}`)) : kept
   }
@@ -203,15 +206,29 @@ export class TodoStore {
     const fits = fitsOneChange(id, whole)
     return fits.ok ? this.wrote(records, id, whole) : fits
   }
-  async change(from: TodoList | null, id: string, change: TodoChange, seen?: string | null): Promise<Result<Todo>> {
+  async change(
+    from: TodoList | null,
+    id: string,
+    change: TodoChange,
+    seen?: string | null,
+    unread?: (now: Todo) => string | null,
+  ): Promise<Result<Todo>> {
     const leave = from?.shows(id) ? from.stay(id) : undefined
+    const judge: Judge | undefined =
+      unread &&
+      ((held, item) => {
+        if (item.id !== id) return
+        const now = todoOf(id, held?.fields ?? {})
+        const why = now ? unread(now) : `no todo ${id}`
+        if (why !== null) throw new Unread(why)
+      })
     try {
-      return await this.changed(id, change, seen)
+      return await this.changed(id, change, seen, judge)
     } finally {
       leave?.()
     }
   }
-  private async changed(id: string, change: TodoChange, seen?: string | null): Promise<Result<Todo>> {
+  private async changed(id: string, change: TodoChange, seen?: string | null, judge?: Judge): Promise<Result<Todo>> {
     await this.openRecords()
     const first = this.todo(id)
     const saw = seen !== undefined ? seen : first ? occurrenceOf(first) : undefined
@@ -232,12 +249,12 @@ export class TodoStore {
     if (!Object.keys(fields).length) return ok(was)
     const fits = fitsOneChange(id, { ...records.fieldsOf(id), ...fields })
     if (!fits.ok) return fits
-    if (patch.done !== true || was.done) return this.wrote(records, id, fields)
+    if (patch.done !== true || was.done) return this.wrote(records, id, fields, judge)
     const day = occurrenceOf(was)
     if (was.repeat !== null && saw !== undefined && saw !== day) return stale(otherOccurrence(day))
     const to = { ...was, ...patch }
     const over = loaded[1].tickedOver(to, dayOf(this.world.now()))
-    return over ? this.moveOn(records, was, patch, to, over) : this.wrote(records, id, fields)
+    return over ? this.moveOn(records, was, patch, to, over, judge) : this.wrote(records, id, fields, judge)
   }
   private async moveOn(
     records: TodoRecords,
@@ -245,6 +262,7 @@ export class TodoStore {
     patch: TodoPatch,
     to: Todo,
     { copy, next }: { copy: string; next: TodoPatch },
+    judge?: Judge,
   ): Promise<Result<Todo>> {
     const now = this.world.now()
     const subtasks = to.subtasks.map((one) => ({ ...one, done: false }))
@@ -261,7 +279,7 @@ export class TodoStore {
       return { id, before, after: { ...before, ...written } }
     }
     const turns: Moved['turns'] = [turn(was.id, fields), turn(copy, done)]
-    const wrote = await this.wrote(records, was.id, fields, { id: copy, fields: done })
+    const wrote = await this.wrote(records, was.id, fields, judge, { id: copy, fields: done })
     if (wrote.ok) this.moved = [...this.moved.filter((one) => one.was.id !== was.id), { was, turns }]
     return wrote
   }
@@ -284,10 +302,8 @@ export class TodoStore {
       ...todo.after,
       ...(records.together(was.id, MOVED_BY_TICK) && fieldsOf({ start, deadline, repeat })),
     }
-    const wrote = await this.wrote(records, was.id, turnedBack({ ...todo, after }, fieldsOf({ subtasks })), {
-      id: copy.id,
-      fields: turnedBack(copy),
-    })
+    const open = turnedBack({ ...todo, after }, fieldsOf({ subtasks }))
+    const wrote = await this.wrote(records, was.id, open, undefined, { id: copy.id, fields: turnedBack(copy) })
     if (wrote.ok) this.moved = this.moved.filter((one) => one !== back)
     return wrote
   }

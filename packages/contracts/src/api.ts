@@ -1,7 +1,7 @@
 export type { Branded } from './ids'
 export { err, failure, ok, type Result } from './result'
 export type { Entry } from './item'
-export { unixLines, unreadWords, type WholeText, wholeText } from './note'
+export { todoRev, unixLines, unreadTodo, unreadWords, type WholeText, wholeText } from './note'
 export {
   isScheme,
   isSchemeChoice,

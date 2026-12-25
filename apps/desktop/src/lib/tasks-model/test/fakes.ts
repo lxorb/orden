@@ -1,7 +1,7 @@
 import { mergedInbox, type InboxHeld } from '@orden/sync-core'
 import { followed, type Following } from '../../platform/src/api'
 import type { Todo } from '../src/api'
-import { alike, joined, type Kept, type TodoDisk, type TodoServer } from '../src/records'
+import { alike, joined, type Judge, type Kept, type TodoDisk, type TodoServer } from '../src/records'
 import { NO_LIST, type StoreWorld, TodoStore } from '../src/store.svelte'
 
 export const todoOf = (over: Partial<Todo> = {}): Todo => ({
@@ -45,13 +45,10 @@ export class MemoryTodoDisk implements TodoDisk {
   items(): Promise<Kept[]> {
     return Promise.resolve([...this.held.values()].map((one) => structuredClone(one)))
   }
-  put(items: readonly Kept[], cursor = this.at): Promise<Kept[]> {
+  put(items: readonly Kept[], cursor = this.at, judge?: Judge): Promise<Kept[]> {
+    const landed = items.map((item) => joined(this.held.get(item.id), structuredClone(item), judge))
+    for (const kept of landed) this.held.set(kept.id, kept)
     this.at = cursor
-    const landed = items.map((item) => {
-      const kept = joined(this.held.get(item.id), structuredClone(item))
-      this.held.set(item.id, kept)
-      return kept
-    })
     if (items.length) this.version += 1
     if (items.length) for (const ring of [...this.bells]) ring()
     return Promise.resolve(landed)

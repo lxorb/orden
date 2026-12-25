@@ -19,9 +19,10 @@ export interface Kept extends InboxHeld {
   id: string
   dirty: string[]
 }
+export type Judge = (was: Kept | null | undefined, item: Kept) => void
 export interface TodoDisk {
   items(): Promise<Kept[]>
-  put(items: readonly Kept[], cursor?: number): Promise<Kept[]>
+  put(items: readonly Kept[], cursor?: number, judge?: Judge): Promise<Kept[]>
   cursor(): Promise<number>
   drop(items: readonly Kept[]): Promise<void>
   follow(read: () => Promise<unknown>): Following
@@ -29,7 +30,8 @@ export interface TodoDisk {
 }
 export const alike = (one: Kept | null | undefined, other: Kept): boolean =>
   JSON.stringify(one) === JSON.stringify(other)
-export function joined(was: Kept | null | undefined, item: Kept): Kept {
+export function joined(was: Kept | null | undefined, item: Kept, judge?: Judge): Kept {
+  judge?.(was, item)
   if (!was) return item
   const { fields, stamps } = mergedInbox(was, item)
   const sent = (key: string) => {
@@ -80,19 +82,20 @@ export class TodoRecords {
     }
     if (changed) this.told()
   }
-  private async land(items: readonly Kept[], cursor?: number): Promise<void> {
-    this.take(await this.disk.put(items, cursor))
+  private async land(...put: Parameters<TodoDisk['put']>): Promise<void> {
+    this.take(await this.disk.put(...put))
   }
-  async change(changes: readonly { id: string; fields: InboxFields }[], mends = false): Promise<void> {
+  async change(changes: readonly { id: string; fields: InboxFields }[], mends = false, judge?: Judge): Promise<void> {
     const touched = changes.map(({ id, fields }): Kept => {
       const was = this.held.get(id)
       const dirty = Object.keys(fields)
       const over = dirty.map((key) => was?.stamps[key])
       const stamp = this.writer.stamp(over, mends)
       const kept = joined(was, { id, fields, stamps: Object.fromEntries(dirty.map((key) => [key, stamp])), dirty })
-      this.held.set(id, kept)
+      if (!judge) this.held.set(id, kept)
       return kept
     })
+    if (judge) return this.land(touched, undefined, judge)
     this.told()
     await putOrBack(
       () => this.land(touched),

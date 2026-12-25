@@ -54,7 +54,7 @@ async function tool(key: string, name: string, args: Record<string, unknown> = {
 }
 async function json(key: string, name: string, args: Record<string, unknown> = {}) {
   return JSON.parse(await tool(key, name, args)) as Record<string, unknown> & {
-    todos: { id: string; title: string; repeat?: string | null }[]
+    todos: { id: string; title: string; rev: string; repeat?: string | null }[]
   }
 }
 async function basesTurned(on: boolean) {
@@ -350,7 +350,8 @@ describe('the todos, with Orden closed', () => {
     const devices = items.map(({ fields: { order: _, created: __, ...fields } }) => fields)
     expect(devices).toHaveLength(2)
     expect(devices[1]).toEqual(devices[0])
-    const changed = await json(key, 'update_task', { at: said.id, title: 'Post it', text: 'Send it', due: null })
+    const both = { at: said.id, title: 'Post it', text: 'Send it', due: null, if_rev: said.rev }
+    const changed = await json(key, 'update_task', both)
     expect(changed).toMatchObject({ id: said.id, title: 'Post it', deadline: null })
   })
   test('an argument a todo tool does not take is refused by its name, and nothing changes', async () => {
@@ -428,11 +429,11 @@ describe('the todos, with Orden closed', () => {
       priority: 2,
       repeat: 'every month',
     }
-    const id = (await json(key, 'add_task', full)).id as string
+    const { id, rev: if_rev } = (await json(key, 'add_task', full)) as unknown as { id: string; rev: string }
     const kept = { title: 'Pack', description: 'bags', labels: ['home'], priority: 2, done: false }
     const left = { title: null, description: null, labels: null, addLabels: null, removeLabels: null, done: null }
     expect(await json(key, 'update_task', { id, ...left })).toMatchObject({ ...kept, start: '2099-11-10' })
-    expect(await json(key, 'update_task', { id, title: null, text: 'Pack the bags' })).toMatchObject({
+    expect(await json(key, 'update_task', { id, title: null, text: 'Pack the bags', if_rev })).toMatchObject({
       title: 'Pack the bags',
     })
     expect(await json(key, 'update_task', { id, priority: null })).toMatchObject({ priority: 2 })
@@ -680,14 +681,55 @@ describe('bases, with Orden closed', () => {
     expect(answer).toMatchObject({ total: 1, groups: [{ rows: [{ path: 'Trip.md' }] }] })
   })
 })
+describe('words a person wrote in a todo', () => {
+  const rows = () => env.db.prepare('select id, fields from inbox_items order by id').all() as { fields: string }[]
+  const personWrites = (description: string) =>
+    env.db
+      .prepare("update inbox_items set fields = json_set(fields, '$.description', ?), seq = seq + 100")
+      .run(description)
+  const refused = (id: unknown) =>
+    `todo ${String(id)} holds words this call has not read: list_tasks, then send its rev as if_rev`
+  test('are replaced only by a call that names the rev they were given with, whatever else it changes', async () => {
+    const key = await connector()
+    const { id, rev } = await json(key, 'add_task', { title: 'Rent', deadline: today, repeat: 'every month' })
+    personWrites('Ask first')
+    const was = rows()
+    for (const words of [{ title: 'Pay' }, { description: '' }, { title: 'Pay', description: 'Paid' }]) {
+      for (const more of [{}, { priority: 2 }, { done: true }]) {
+        for (const if_rev of [undefined, '', rev]) {
+          expect(await tool(key, 'update_task', { id, ...words, ...more, if_rev })).toBe(refused(id))
+        }
+      }
+    }
+    expect(rows()).toEqual(was)
+    const ranked = await json(key, 'update_task', { id, priority: 2 })
+    expect(ranked).toMatchObject({ description: 'Ask first', rev: (await json(key, 'list_tasks')).todos[0]?.rev })
+    const ticked = { id, title: 'Pay', done: true, occurrence: today, if_rev: ranked.rev }
+    expect(await json(key, 'update_task', ticked)).toMatchObject({ title: 'Pay', deadline: '2027-01-12', done: false })
+    expect(rows().map((one) => JSON.parse(one.fields) as unknown)).toMatchObject(
+      Array(2).fill({ title: 'Pay', description: 'Ask first' }),
+    )
+  })
+  test('are kept when they arrive between the look and the write', async () => {
+    const key = await connector()
+    const { id, rev } = await json(key, 'add_task', { title: 'Rent' })
+    const batch = env.DB.batch.bind(env.DB)
+    vi.spyOn(env.DB, 'batch').mockImplementationOnce((all) => {
+      personWrites('Ask first')
+      return batch(all)
+    })
+    expect(await tool(key, 'update_task', { id, description: 'Paid', if_rev: rev })).toBe(refused(id))
+    expect(await json(key, 'list_tasks')).toMatchObject({ todos: [{ description: 'Ask first' }] })
+  })
+})
 describe('changes within one millisecond', () => {
   test('an update in the same millisecond as the add still lands', async () => {
     const key = await connector(false)
     vi.spyOn(Date, 'now').mockReturnValue(Date.now())
     try {
-      const made = JSON.parse(await tool(key, 'add_task', { title: 'Plan' })) as { id: string }
-      await tool(key, 'update_task', { id: made.id, title: 'Plan more' })
-      await tool(key, 'update_task', { id: made.id, description: 'And then some' })
+      const made = await json(key, 'add_task', { title: 'Plan' })
+      const more = await json(key, 'update_task', { id: made.id, title: 'Plan more', if_rev: made.rev })
+      await tool(key, 'update_task', { id: made.id, description: 'And then some', if_rev: more.rev })
       expect((await json(key, 'list_tasks', {})).todos).toMatchObject([
         { id: made.id, title: 'Plan more', description: 'And then some' },
       ])

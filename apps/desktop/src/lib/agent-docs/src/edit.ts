@@ -1,4 +1,4 @@
-import { overWhy, STOPPED, unreadWords, wholeText } from '@orden/contracts'
+import { overWhy, STOPPED, unreadWords } from '@orden/contracts'
 import type { ChangeSet } from '@orden/editor'
 import { changeOf } from '@orden/scan/search/replace'
 import type { NoteDoc } from '../../documents/src/api'
@@ -101,8 +101,9 @@ function changed(asked: Asked): Promise<NoteEdited> {
   return startsBefore(over, late, (go) => inTurnOf(agent, note, go), run)
 }
 function refuseStale(text: string, { ifRev, note: { relative } }: Asked) {
-  if (ifRev === undefined || wholeText(text).rev === ifRev) return
-  throw new DocError('rev_changed', relative, unreadWords(relative, 'read_note with include ["text"]'))
+  if (ifRev === undefined) return
+  const unread = unreadWords(relative, text, ifRev, 'read_note with include ["text"]')
+  if (unread !== null) throw new DocError('rev_changed', relative, unread)
 }
 function selectedIn(desk: Desk, open: NoteDoc): Selected | null {
   const { from, to } = desk.frontView(open)?.state.selection.main ?? {}

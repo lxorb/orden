@@ -1,7 +1,7 @@
 {
   "list_tasks": {
     "scope": "notes.read",
-    "description": "The account's todos, open ones unless `done` is true; `label` narrows to one label. Each todo's `id` is what update_task takes.",
+    "description": "The account's todos, open ones unless `done` is true; `label` narrows to one label. Each todo's `id` is what update_task takes, and its `rev` what `if_rev` takes there.",
     "inputSchema": {
       "type": "object",
       "properties": { "label": { "type": "string" }, "done": { "type": "boolean" }, "limit": { "type": "integer" } }
@@ -30,7 +30,7 @@
   },
   "update_task": {
     "scope": "notes.write",
-    "description": "Change one todo by its `id`: only the arguments you give. `labels` sets the list; `addLabels`/`removeLabels` keep other labels, also ones added since you read it (applied after `labels`, adds last). Days are YYYY-MM-DD, times HH:MM, `priority` 0 to 3, `repeat` a rule as in add_task. `null` takes off a day, a time or `repeat` (`\"\"` a time or `repeat`), and leaves any other argument as it was. Done on a repeating todo moves it on and keeps a done copy: pass the `deadline` (or `start`) you read as `occurrence`, empty without a date; a tick for a date it no longer has is refused: do not tick it again with the old one.",
+    "description": "Change one todo by its `id`: only the arguments you give. `title` and `description` need `if_rev`, the `rev` the todo was last given to you with. `labels` sets the list; `addLabels`/`removeLabels` keep other labels, also ones added since you read it (applied after `labels`, adds last). Days are YYYY-MM-DD, times HH:MM, `priority` 0 to 3, `repeat` a rule as in add_task. `null` takes off a day, a time or `repeat` (`\"\"` a time or `repeat`), and leaves any other argument as it was. Done on a repeating todo moves it on and keeps a done copy: pass the `deadline` (or `start`) you read as `occurrence`, empty without a date; a tick for a date it no longer has is refused: do not tick it again with the old one.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -38,6 +38,7 @@
         "done": { "type": "boolean" },
         "title": { "type": "string" },
         "description": { "type": "string" },
+        "if_rev": { "type": "string" },
         "labels": { "type": "array", "items": { "type": "string" } },
         "addLabels": { "type": "array", "items": { "type": "string" } },
         "removeLabels": { "type": "array", "items": { "type": "string" } },
