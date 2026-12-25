@@ -63,6 +63,10 @@ describe('merging a change into a to-do', () => {
     }
     const titled = mergedInbox(heldAs('title', 'Call Ben'), change('title', 'Mail', 'Write to Ann'))
     expect(titled.fields).toEqual({ title: 'Write to Ann Call Ben' })
+    const cleared = mergedInbox(heldAs('description', ''), change('description', 'Pack', 'Pack', 9))
+    expect(cleared.fields).toEqual({ description: '' })
+    const halves = mergedInbox(heldAs('title', 'Call'), change('title', 'Call Ann', 'Ann'))
+    expect(halves.fields).toEqual({ title: 'Ann' })
     const long = (letter: string) => `${letter} `.repeat(MOST_INBOX_BYTES / 3)
     const tooLong = mergedInbox(heldAs('description', long('a')), change('description', '', long('b'), 9))
     expect(tooLong.fields).toEqual({ description: long('b') })

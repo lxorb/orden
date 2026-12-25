@@ -117,8 +117,8 @@ export function inboxPageOf(body: unknown): InboxPage | null {
   return { items, cursor: body.cursor, more: body.more === true }
 }
 export function mergedWords(key: string, base: string, words: string, there: string): string {
-  const both = mergedOn(base, words, there) || words
-  return key === 'title' ? both.replace(/\s*\n\s*/g, ' ') : both
+  const both = mergedOn(base, words, there)
+  return key === 'title' ? (both || words).replace(/\s*\n\s*/g, ' ') : both
 }
 function onHeld(held: InboxHeld, change: InboxChange): InboxChange {
   const [fields, stamps] = [{ ...change.fields }, { ...change.stamps }]
