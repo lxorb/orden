@@ -1,5 +1,6 @@
 import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import { disk, machine } from './machine'
+import type { Saved } from '../src/lib/link-index/src/api'
 import type { Share } from '../src/lib/platform/src/api'
 
 const versions: string[] = []
@@ -267,7 +268,8 @@ test('a save tells what was typed here apart from what arrived in the same note 
   const { links } = await import('../src/lib/link-index/src/api')
   const { note } = await opened('one\n')
   const heard: unknown[] = []
-  onTestFinished(links.hearSaves((_path, content, by) => heard.push([content, by])))
+  const words = (by: Saved) => (typeof by === 'string' ? by : { ...by, before: by.before?.toString() })
+  onTestFinished(links.hearSaves((_path, content, by) => heard.push([content, words(by)])))
   typed('typed\n')
   note.live.arrived([{ from: 0, to: 3, insert: 'ONE' }])
   await workspace.writeNow()
