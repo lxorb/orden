@@ -47,9 +47,16 @@ def drives(only: str | None, shard: str | None) -> list[Path]:
 def budget(source: str, patience: int) -> int:
     found = BUDGET.search(source)
     return max(patience, int(found.group(1))) if found else patience
-def known_of(drive: Path, status: str, why: str) -> tuple[str, str]:
+def told(drive: Path) -> str:
     log = LOGS / f"{drive.stem}.log"
-    said = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+    return log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
+def fault_of(drive: Path, code: int, why: str) -> str:
+    said = told(drive)
+    last = [one.strip() for one in said.splitlines() if one.strip()][-1:]
+    named = re.findall(r"^::error::(.*)$", said, re.MULTILINE)
+    return "; ".join([why or f"exit {code}", *(named or last or ["it wrote nothing"])])
+def known_of(drive: Path, status: str, why: str) -> tuple[str, str]:
+    said = told(drive)
     gone = re.findall(r"^KNOWN NO LONGER: (.*) - take it off", said, re.MULTILINE)
     held = re.findall(r"^KNOWN: (.*)$", said, re.MULTILINE)
     if status == "pass" and held:
@@ -58,9 +65,7 @@ def known_of(drive: Path, status: str, why: str) -> tuple[str, str]:
         return status, "; ".join([why, *(f"no longer: {one}" for one in gone)]).strip("; ")
     return status, why
 def said_skipped(drive: Path) -> str:
-    log = LOGS / f"{drive.stem}.log"
-    said = log.read_text(encoding="utf-8", errors="replace") if log.exists() else ""
-    found = re.findall(r"^\s*SKIPPED: (.*)$", said, re.MULTILINE)
+    found = re.findall(r"^\s*SKIPPED: (.*)$", told(drive), re.MULTILINE)
     return found[-1].strip() if found else ""
 def kind_of(source: str) -> str:
     return "checks" if COUNTED.search(source) or WALKED.search(source) else "shows"
@@ -177,6 +182,7 @@ def main() -> int:
                 print(f"=== {one.name}, alone ===" if lone else f"=== {one.name} ===", flush=True)
             code, took, why = run(one, budget(sources[one], said.patience), environment, echo or lone)
             status = "pass" if code == 0 else ("timeout" if code == 124 and why else "FAIL")
+            why = fault_of(one, code, why) if code else why
             status, why = known_of(one, status, why)
             if status == "pass" and (skip := said_skipped(one)):
                 status, why = "skipped", skip
@@ -185,6 +191,8 @@ def main() -> int:
                 results[one.stem] = result
                 if not echo or lone:
                     print(f"  {status:8} {took:6.0f}s  {one.name}", flush=True)
+                if code and not echo and not lone:
+                    print("\n".join(["::group::" + one.name, *told(one).splitlines()[-60:], "::endgroup::"]), flush=True)
     threads = [threading.Thread(target=work, daemon=True) for _ in range(max(1, said.jobs))]
     try:
         for thread in threads:
@@ -245,7 +253,8 @@ def report(table: list[Result], wall: float) -> None:
         mark = {"pass": "pass", "known": "known", "skipped": "skipped"}.get(
             one.status, f"**{one.status}**"
         )
-        rows.append(f"| {one.drive} | {mark} | {one.seconds:.0f}s | {one.kind} | {one.note} |")
+        note = one.note.replace("|", "\\|")
+        rows.append(f"| {one.drive} | {mark} | {one.seconds:.0f}s | {one.kind} | {note} |")
     (harness.SHOTS / "results.md").write_text(
         f"### Drives\n\n{summary}\n\n" + "\n".join(rows) + "\n", encoding="utf-8"
     )

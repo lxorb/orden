@@ -649,9 +649,9 @@ class _Closing:
         self.driver: int | None = None
         self.done = threading.Event()
         self.fired = False
-        self.clean = True
+        self.gave: BaseException | None = None
     def start(self) -> None:
-        self.clean = sys.exc_info()[1] is None
+        self.gave = sys.exc_info()[1]
         threading.Thread(target=self._watch, name="closing watch", daemon=True).start()
     def _watch(self) -> None:
         if self.done.wait(TEARDOWN):
@@ -665,7 +665,10 @@ class _Closing:
             return
         for one in list(SPAWNED):
             end(one)
-        code = self.drive.verdict() if self.clean and not fresh_app.BROKEN else 1
+        if self.gave is not None:
+            self.drive.wrong(f"{type(self.gave).__name__}: {self.gave}")
+        code = self.drive.verdict()
+        fresh_app._judged()
         sys.stdout.flush()
         os._exit(code)
 ASYNC = re.compile(r"\s*async\b")
@@ -989,7 +992,7 @@ class Drive:
                 raise
             self.failures.append(said)
         except Exception:
-            if not (closing.fired and closing.clean):
+            if not closing.fired or closing.gave is not None:
                 raise
             say("closing was ended from outside; the drive's steps had all run")
         finally:
