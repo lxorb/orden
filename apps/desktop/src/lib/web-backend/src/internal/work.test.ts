@@ -21,6 +21,7 @@ class Disk implements WorkDisk {
   seen: string | null = null
   since: string | null = null
   seenUnread = false
+  sinceUnread = false
   there = true
   id = crypto.randomUUID()
   writes = 0
@@ -153,6 +154,7 @@ class Disk implements WorkDisk {
     this.seen = words
   }
   loadSince(): Promise<Read> {
+    if (this.sinceUnread) return Promise.resolve({ kind: 'unread' })
     return Promise.resolve(this.since === null ? { kind: 'gone' } : { kind: 'text', text: this.since })
   }
   async saveSince(words: string) {
@@ -220,6 +222,13 @@ async function whileClosed(files: Record<string, string>, change: (world: World)
 async function alike({ folder, disk }: Pick<World, 'folder' | 'disk'>, want: Record<string, string | null>, said = '') {
   expect(await insideOf(folder), `the store ${said}`).toEqual(want)
   expect(disk.inside(), `the folder ${said}`).toEqual(want)
+}
+function failOnce(disk: Disk, what: Op) {
+  disk.before = (op) => {
+    if (op !== what) return undefined
+    disk.before = null
+    return Promise.reject(new Error('sharing violation'))
+  }
 }
 const recorded = (disk: Disk) => JSON.parse(disk.seen ?? '{}') as Record<string, Record<string, unknown>>
 const paths = (disk: Disk) =>
@@ -326,20 +335,24 @@ describe("a kept space's working folder", () => {
     await idle(mirror)
     await alike({ folder, disk }, { 'Plan.md': 'two', 'New.md': 'new' })
   })
-  test('one save of the record that fails at the start leaves no note out of the folder', async () => {
-    const files = { 'a.md': 'a', 'b.md': 'b', 'c.md': 'c' }
+  test('one save of the record that fails at the start leaves nothing out of the folder', async () => {
+    const files = { 'a.md': 'a', 'b.md': 'b' }
     const folder = await store()
+    await folder.mkdir('Empty')
     for (const [rel, words] of Object.entries(files)) await folder.write(rel, words)
     const disk = new Disk()
-    disk.before = (op) => {
-      if (op !== 'save') return undefined
-      disk.before = null
-      return Promise.reject(new Error('sharing violation'))
-    }
-    const { mirror } = await started(folder, disk)
+    failOnce(disk, 'save')
+    await started(folder, disk)
+    await alike({ folder, disk }, { ...files, Empty: null })
+  })
+  test('a file that could not be written once is written when the next note is saved', async () => {
+    const { folder, mirror, disk } = await seeded({ 'a.md': 'a', 'b.md': 'b' })
+    failOnce(disk, 'write')
     await folder.write('a.md', 'a2')
     await idle(mirror)
-    await alike({ folder, disk }, { ...files, 'a.md': 'a2' })
+    await folder.write('b.md', 'b2')
+    await idle(mirror)
+    await alike({ folder, disk }, { 'a.md': 'a2', 'b.md': 'b2' })
   })
   test('a note saved again while its words are being recorded is laid only once the newer words are recorded', async () => {
     const { folder, disk } = await seeded({ 'Plan.md': 'one' })
@@ -550,6 +563,8 @@ describe('a working folder that does not show its files deletes nothing in the s
   test.each([
     ['will not read', (disk: Disk) => (disk.seenUnread = true)],
     ['is not JSON', (disk: Disk) => (disk.seen = 'not json')],
+    ['has later lines that will not read', (disk: Disk) => (disk.sinceUnread = true)],
+    ['has later lines that are not JSON', (disk: Disk) => (disk.since = 'not json')],
   ])(
     'when its record %s: both sides are merged, and it is written anew (lxorb/orden-issues#2240)',
     async (_, spoil) => {
@@ -559,7 +574,7 @@ describe('a working folder that does not show its files deletes nothing in the s
         spoil(disk)
       })
       const { folder, disk } = world
-      disk.seenUnread = false
+      disk.seenUnread = disk.sinceUnread = false
       const merged = { 'Gone.md': 'one', 'Changed.md': 'one', 'Changed copy.md': 'edited in a terminal' }
       await alike(world, merged)
       expect(paths(disk)).toEqual(Object.keys(merged).sort())
@@ -795,6 +810,17 @@ test('a stop at any step leaves no copy of words Orden wrote, and loses none a p
       (folder) => folder.move('Plan.md', 'Road.md'),
       app('third', 'Road.md'),
     ],
+    'the note is renamed and removed': [
+      app('second'),
+      (folder) => folder.move('Plan.md', 'Road.md'),
+      (folder) => folder.remove('Road.md'),
+    ],
+    'the note is renamed and removed, and another has its name and words': [
+      app('second'),
+      (folder) => folder.move('Plan.md', 'Road.md'),
+      (folder) => folder.remove('Road.md'),
+      (folder) => folder.write('Plan.md', 'second'),
+    ],
     'the file is renamed and the note written': [
       app('second'),
       (_, disk) => disk.files.has('Plan.md') && disk.move('Plan.md', 'Road.md'),
@@ -840,7 +866,7 @@ test('a stop at any step leaves no copy of words Orden wrote, and loses none a p
           await Promise.race([idle(mirror), stop])
         }
         const noted = await notes()
-        const unheard = disk.files.has('Road.md') && !(await folder.at('Road.md'))
+        const unheard = change.startsWith('the file') && disk.files.has('Road.md') && !(await folder.at('Road.md'))
         if (when === 'after') await program?.(folder, disk)
         disk.before = null
         await (await started(folder, disk)).mirror.stop()
