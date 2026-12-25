@@ -1,7 +1,6 @@
 import { ChangedSince, type Read } from '@orden/contracts'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import type { SpaceChange, SpaceNews } from '../../../crate/src/api'
-import { settleUp, stillWriting, written } from '../../../parting/src/api'
 import { sha256 } from '../../../platform/src/api'
 import { InternalFolder } from './folder'
 import { insideOf, MemoryBytes } from './memory'
@@ -14,7 +13,7 @@ vi.mock('../../../crate/src/native', () => ({ invoke }))
 const ROOT = '/spaces/.orden/.work/Notes'
 const encode = (words: string) => new TextEncoder().encode(words)
 const text = (bytes: Uint8Array | null | undefined) => (bytes ? new TextDecoder().decode(bytes) : null)
-type Op = 'list' | 'identity' | 'look' | 'read' | 'write' | 'remove'
+type Op = 'list' | 'identity' | 'look' | 'read' | 'write' | 'remove' | 'rename' | 'save'
 class Disk implements WorkDisk {
   readonly root = ROOT
   readonly dirs = new Set<string>()
@@ -58,7 +57,7 @@ class Disk implements WorkDisk {
     this.tell({ kind: 'modified', ...this.listed(rel) })
   }
   move(from: string, to: string) {
-    void this.rename(from, to)
+    this.moved(from, to)
     this.tell({ kind: 'renamed', from: `${ROOT}/${from}`, ...this.listed(to) })
   }
   vanish() {
@@ -125,7 +124,11 @@ class Disk implements WorkDisk {
     this.dirs.delete(rel)
     return Promise.resolve()
   }
-  rename(from: string, to: string) {
+  async rename(from: string, to: string) {
+    await this.before?.('rename', from)
+    this.moved(from, to)
+  }
+  private moved(from: string, to: string) {
     const under = (rel: string) => rel === from || rel.startsWith(`${from}/`)
     for (const [rel, file] of [...this.files]) {
       if (!under(rel) || !this.files.delete(rel)) continue
@@ -133,7 +136,6 @@ class Disk implements WorkDisk {
     }
     for (const rel of [...this.dirs])
       if (under(rel) && this.dirs.delete(rel)) this.dirs.add(`${to}${rel.slice(from.length)}`)
-    return Promise.resolve()
   }
   watch(heard: (news: SpaceNews) => void) {
     this.heard = heard
@@ -145,9 +147,9 @@ class Disk implements WorkDisk {
     if (this.seenUnread) return Promise.resolve({ kind: 'unread' })
     return Promise.resolve(this.seen === null ? { kind: 'gone' } : { kind: 'text', text: this.seen })
   }
-  saveSeen(words: string) {
+  async saveSeen(words: string) {
+    await this.before?.('save', '')
     this.seen = words
-    return Promise.resolve()
   }
 }
 const open: InternalFolder[] = []
@@ -237,13 +239,13 @@ describe("a kept space's working folder", () => {
     let ended = false
     let end = (): void => undefined
     invoke.mockImplementation((command) =>
-      command === 'write_bytes' ? new Promise<null>((done) => (end = () => done(null))) : Promise.resolve(null),
+      command === 'create_folder' ? new Promise<null>((done) => (end = () => done(null))) : Promise.resolve(null),
     )
     leave()
     await kept
     await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('create_folder', expect.anything()))
     const going = letGoWorking(folder.name).then(() => (ended = true))
-    await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith('write_bytes', expect.anything()))
+    await folder.identity()
     expect(ended).toBe(false)
     end()
     await going
@@ -304,20 +306,17 @@ describe("a kept space's working folder", () => {
     await idle(mirror)
     expect([...disk.files.keys()].sort()).toEqual(['Copy/Deep/Idea.md', 'Copy/Plan.md', 'Z.md'])
   })
-  test('what it has seen is written when the app goes, not lost inside the wait', async () => {
-    const disk = new Disk()
-    disk.saveSeen = async (words) => {
-      await Promise.resolve()
-      disk.seen = words
-    }
-    const { mirror } = await seeded({ 'Plan.md': 'one' }, disk)
-    expect(disk.seen).toBeNull()
-    settleUp()
-    expect([stillWriting(), disk.seen]).toEqual([true, null])
-    await written()
-    expect(stillWriting()).toBe(false)
-    expect(paths(disk)).toEqual(['Plan.md'])
-    await mirror.stop()
+  test('nothing is written or removed there while the record of it cannot be kept', async () => {
+    const { folder, mirror, disk } = await seeded({ 'Plan.md': 'one', 'Old.md': 'old' })
+    disk.before = (op) => op === 'save' && Promise.reject(new Error('the disk is full'))
+    await folder.write('Plan.md', 'two')
+    await folder.remove('Old.md')
+    await idle(mirror)
+    expect(disk.inside()).toEqual({ 'Plan.md': 'one', 'Old.md': 'old' })
+    disk.before = null
+    disk.rescan()
+    await idle(mirror)
+    await alike({ folder, disk }, { 'Plan.md': 'two' })
   })
   test('a store whose index will not read at the start is carried out once it reads', async () => {
     const bytes = new MemoryBytes()
@@ -471,8 +470,10 @@ describe('a working folder that does not show its files deletes nothing in the s
     })
     expect(disk.files.size).toBe(filled)
     disk.before = null
+    disk.dirs.add('Shut')
+    disk.unread.add('Shut')
     await started(folder, disk)
-    await alike({ folder, disk }, files)
+    await alike({ folder, disk }, { ...files, Shut: null })
   })
   test.each([
     ['will not read', (disk: Disk) => (disk.seenUnread = true)],
@@ -699,6 +700,87 @@ test('a save on either side at any step of a pass is kept, with every version bu
         const versions = ['saved meanwhile', inApp, inFolder].filter((one) => one && one !== replaced)
         expect(Object.values(kept), said).toEqual(expect.arrayContaining(versions))
         expect(disk.inside(), said).toEqual(kept)
+      }
+    }
+  }
+})
+test('a stop at any step leaves no copy of words Orden wrote, and loses none a program wrote before the stop or after it', async () => {
+  type Act = (folder: InternalFolder, disk: Disk) => unknown
+  const app =
+    (words: string, rel = 'Plan.md'): Act =>
+    async (folder) =>
+      (await folder.at(rel)) && folder.write(rel, words)
+  const writes: Act = (_, disk) => disk.put('Plan.md', 'from a program')
+  const removes: Act = (_, disk) => disk.drop('Plan.md')
+  const acts: Record<string, Act[]> = {
+    'the note stays': [],
+    'the note is written twice': [app('second'), app('third')],
+    'the note takes its words back': [app('second'), app('first')],
+    'the note is removed': [app('second'), (folder) => folder.remove('Plan.md')],
+    'the note is renamed and written': [
+      app('second'),
+      (folder) => folder.move('Plan.md', 'Road.md'),
+      app('third', 'Road.md'),
+    ],
+    'the file is renamed and the note written': [
+      app('second'),
+      (_, disk) => disk.files.has('Plan.md') && disk.move('Plan.md', 'Road.md'),
+      app('third', 'Road.md'),
+    ],
+  }
+  const programs: [string, Act | null, 'before' | 'after'][] = [
+    ['no program', null, 'after'],
+    ['a program writing before the stop', writes, 'before'],
+    ['a program writing after the stop', writes, 'after'],
+    ['a program removing before the stop', removes, 'before'],
+    ['a program removing after the stop', removes, 'after'],
+  ]
+  for (const [change, inApp] of Object.entries(acts)) {
+    for (const [who, program, when] of programs) {
+      for (let [step, stopped] = [0, true]; stopped; step += 1) {
+        const said = `${change}, ${who}, stopped after step ${String(step)}`
+        const folder = await store()
+        await folder.write('Plan.md', 'first')
+        const disk = new Disk()
+        const words = () => [...disk.files.values()].map((file) => text(file.bytes))
+        const notes = async () => Object.values(await insideOf(folder))
+        const mirror = new Mirror(folder, disk)
+        stopped = false
+        let left = step
+        const stop = new Promise<void>((done) => {
+          disk.before = () => {
+            if (left-- > 0) return undefined
+            stopped = true
+            done()
+            return new Promise(() => undefined)
+          }
+        })
+        await Promise.race([mirror.start(), stop])
+        for (const act of inApp) {
+          await act(folder, disk)
+          await Promise.race([idle(mirror), stop])
+        }
+        const laid = words()
+        const sure = typeof recorded(disk)['Plan.md']?.hash === 'string'
+        if (when === 'before') {
+          await program?.(folder, disk)
+          await Promise.race([idle(mirror), stop])
+        }
+        const noted = await notes()
+        const unheard = disk.files.has('Road.md') && !(await folder.at('Road.md'))
+        if (when === 'after') await program?.(folder, disk)
+        disk.before = null
+        await (await started(folder, disk)).mirror.stop()
+        const kept = await notes()
+        expect(disk.inside(), said).toEqual(await insideOf(folder))
+        const own = noted.filter((one) => one !== 'from a program')
+        const unlaid = own.filter((one) => !laid.includes(one))
+        const must = [...(program ? unlaid : noted), ...(program === writes ? ['from a program'] : [])]
+        const may = [...own, ...must, ...(unheard ? laid : [])]
+        expect(kept, said).toEqual(expect.arrayContaining(must))
+        expect(may, said).toEqual(expect.arrayContaining(kept))
+        if (!unheard) expect(new Set(kept).size, said).toBe(kept.length)
+        if (sure && !inApp.length) expect(kept, said).toEqual(program ? must : noted)
       }
     }
   }

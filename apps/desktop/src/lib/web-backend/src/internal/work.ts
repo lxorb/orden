@@ -3,7 +3,6 @@ import { numbered } from '@orden/markdown/paths'
 import { ChangedSince, contentsOf, type Read, wasOf } from '@orden/contracts'
 import {
   absentFrom,
-  afterQuiet,
   deletedOver,
   endingOf,
   folderOf,
@@ -41,12 +40,13 @@ import { type Mounted, mountOf, mounts } from './roots'
 
 export const WORK = '.work'
 export const WORK_KEPT = '.work.json'
-const SAVE_AFTER = 1000
+const MOST_HELD = 32 * 1024 * 1024
+type Hash = string | null
 export interface Was {
   size: number
   mtime: number
   modified: number
-  hash?: string
+  hash?: Hash | Hash[]
   dir?: true
 }
 export type Seen = Record<string, Was>
@@ -59,11 +59,11 @@ export interface WorkDisk {
   readonly root: string
   list(): Promise<Listed[]>
   read(rel: string): Promise<Uint8Array | null>
-  write(rel: string, bytes: Uint8Array, over: string | null): Promise<unknown>
+  write(rel: string, bytes: Uint8Array, over: Hash): Promise<unknown>
   look(rel: string): Promise<There>
   identity(): Promise<RootId | null>
   mkdir(rel: string): Promise<unknown>
-  remove(rel: string, over: string | null): Promise<unknown>
+  remove(rel: string, over: Hash): Promise<unknown>
   rmdir(rel: string): Promise<unknown>
   rename(from: string, to: string): Promise<unknown>
   watch(heard: (news: SpaceNews) => void): Promise<() => void>
@@ -83,7 +83,7 @@ function copyBeside(rel: string, counter: number): string {
 }
 interface Words {
   bytes: Uint8Array | null
-  hash: string | null
+  hash: Hash
 }
 async function wordsIn(side: string, there: unknown, read: () => Promise<Uint8Array | null>): Promise<Words> {
   if (!there) return { bytes: null, hash: null }
@@ -92,10 +92,11 @@ async function wordsIn(side: string, there: unknown, read: () => Promise<Uint8Ar
   return { bytes, hash: await sha256(bytes) }
 }
 type Step = 'none' | 'to store' | 'to work' | 'both'
-function next(base: string | null, store: string | null, work: string | null): Step {
+const ownIn = (was: Was | undefined, unhashed?: Hash) => [was?.hash ?? unhashed].flat()
+function next(own: readonly (Hash | undefined)[], store: Hash, work: Hash): Step {
   if (store === work) return 'none'
-  if (work === base) return 'to work'
-  if (store === base) return 'to store'
+  if (own.includes(work)) return 'to work'
+  if (own.every((one) => one === store)) return 'to store'
   if (work === null) return 'to work'
   return store === null ? 'to store' : 'both'
 }
@@ -120,7 +121,9 @@ function baseOf(read: Read): Base {
 export class Mirror {
   private seen: Seen = {}
   private turn: Promise<unknown> = Promise.resolve()
-  private readonly saving = afterQuiet(() => this.save(), SAVE_AFTER, 5 * SAVE_AFTER)
+  private unsaved = false
+  private due: (Words & { rel: string; over: Hash })[] = []
+  private held = 0
   private stops: (() => void)[] = []
   private root: RootId | null = null
   private told = new Map<string, string>()
@@ -129,7 +132,7 @@ export class Mirror {
     private readonly disk: WorkDisk,
   ) {}
   private queue(run: () => Promise<void>): Promise<void> {
-    const mine = this.turn.then(run, run)
+    const mine = this.turn.then(run).finally(() => this.save())
     this.turn = mine.catch((error: unknown) => {
       log('warn', `working folder ${this.disk.root}: ${String(error)}`)
     })
@@ -168,15 +171,15 @@ export class Mirror {
   async stop(): Promise<void> {
     for (const stop of this.stops.splice(0)) stop()
     await this.turn
-    await this.save()
   }
   settled(): Promise<void> {
     return this.turn.then(() => undefined)
   }
   private async save() {
-    this.saving.cancel()
+    if (!this.unsaved) return
     const kept = this.root === null ? this.seen : { [ROOT]: { id: this.root }, ...this.seen }
-    await this.disk.saveSeen(JSON.stringify(kept)).catch(() => undefined)
+    await this.disk.saveSeen(JSON.stringify(kept))
+    this.unsaved = false
   }
   private failed(rel: string) {
     return (error: unknown) => this.warn(`${rel} was left as it is: ${String(error)}`, rel)
@@ -185,7 +188,7 @@ export class Mirror {
     if (this.told.get(about) !== said) log('warn', `working folder ${this.disk.root}: ${said}`)
     this.told.set(about, said)
   }
-  private over(hash: string | null): Check {
+  private over(hash: Hash): Check {
     return async (there) => {
       const bytes = there?.key ? await this.folder.bytes.read(there.key) : null
       return (bytes && (await sha256(bytes))) === hash
@@ -194,10 +197,11 @@ export class Mirror {
   private put(rel: string, was: Was | null) {
     if (was) this.seen[rel] = was
     else Reflect.deleteProperty(this.seen, rel)
-    this.saving()
+    this.unsaved = true
   }
-  private record(rel: string, hash: string | null, stamps = { size: -1, mtime: 0, modified: 0 }) {
+  private record(rel: string, hash: Hash | Hash[], stamps = { size: -1, mtime: 0, modified: 0 }) {
     this.put(rel, hash === null ? null : { ...stamps, hash })
+    if (!Array.isArray(hash)) this.told.delete(rel)
   }
   private recordDir(rel: string) {
     const entry = this.folder.atNow(rel)
@@ -229,7 +233,7 @@ export class Mirror {
     }
     if (!aligned && (await this.align(work))) return this.settle(only, true)
     const covered = (rel: string) => unread.some((one) => rel === one || rel.startsWith(`${one}/`))
-    const held = Object.keys(this.seen).filter((rel) => store.has(rel))
+    const held = Object.keys(this.seen).filter((rel) => store.has(rel) && !ownIn(this.seen[rel]).includes(null))
     const missing = held.filter((rel) => !work.has(rel) && !covered(rel))
     const strange = unread.filter((rel) => this.seen[rel]?.dir ?? !this.seen[rel])
     const lost = await this.nowhere(missing, work, strange)
@@ -239,7 +243,7 @@ export class Mirror {
     if (missed && !absentFrom(this.root, looked.now, missed)) for (const rel of lost) this.put(rel, null)
     if (this.root !== looked.now) {
       this.root = looked.now
-      this.saving()
+      this.unsaved = true
     }
     const paths = new Set(
       [...store.keys(), ...work.keys(), ...Object.keys(this.seen).filter((rel) => !only || only.has(rel))].filter(
@@ -247,9 +251,12 @@ export class Mirror {
       ),
     )
     const files = [...paths].filter((rel) => !(store.get(rel)?.dir ?? work.get(rel)?.dir ?? this.seen[rel]?.dir))
+    const moved = new Set([...paths].flatMap((rel) => (store.has(rel) ? [] : ownIn(this.seen[rel]))))
     for (const rel of files.sort()) {
-      await this.file(rel, store.get(rel), work.get(rel)).then(() => this.told.delete(rel), this.failed(rel))
+      await this.file(rel, store.get(rel), work.get(rel), moved).catch(this.failed(rel))
+      if (this.held > MOST_HELD) await this.lay()
     }
+    await this.lay()
     const left = new Set<string>()
     for (const { path, entry } of await this.folder.list()) if (entry.key) left.add(path)
     for (const rel of Object.keys(this.seen)) if (!this.seen[rel]?.dir) left.add(rel)
@@ -268,14 +275,14 @@ export class Mirror {
     work: ReadonlyMap<string, Listed>,
     unread: string[],
   ): Promise<string[]> {
-    const words = new Set<string>()
+    const words = new Set<Hash | undefined>()
     for (const [rel, { dir }] of missing.length ? work : []) {
       if (dir || this.seen[rel]) continue
       const bytes = await this.disk.read(rel)
       if (bytes) words.add(await sha256(bytes))
       else unread.push(rel)
     }
-    return missing.filter((rel) => !words.has(this.seen[rel]?.hash ?? ''))
+    return missing.filter((rel) => !ownIn(this.seen[rel]).some((one) => words.has(one)))
   }
   private async align(work: Map<string, Listed>): Promise<boolean> {
     const key = (rel: string) => this.folder.keyOf(rel)
@@ -313,7 +320,12 @@ export class Mirror {
     }
     return out
   }
-  private async file(rel: string, store: { modified: number } | undefined, work: Stamp | undefined): Promise<void> {
+  private async file(
+    rel: string,
+    store: { modified: number } | undefined,
+    work: Stamp | undefined,
+    moved: ReadonlySet<Hash | undefined>,
+  ): Promise<void> {
     const was = this.seen[rel]
     const storeKept = store?.modified === was?.modified
     const workKept = work?.size === was?.size && work?.mtime === was?.mtime
@@ -321,11 +333,25 @@ export class Mirror {
     const ours = await wordsIn('the store', store, () => this.folder.read(rel))
     const theirs = await wordsIn('the working folder', work, () => this.disk.read(rel))
     const unhashed = storeKept ? ours.hash : workKept ? theirs.hash : ''
-    const step = next(was ? (was.hash ?? unhashed) : null, ours.hash, theirs.hash)
+    const step = next(ownIn(was, was ? unhashed : null), ours.hash, theirs.hash)
     if (step === 'to store') return this.toStore(rel, theirs, ours.hash, work)
-    if (step === 'both') await this.keepBeside(rel, theirs)
-    if (step !== 'none') return this.toWork(rel, ours, theirs.hash)
+    if (step === 'both' && (was || !moved.has(theirs.hash))) await this.keepBeside(rel, theirs)
+    if (step !== 'none') {
+      this.record(rel, [theirs.hash, ours.hash])
+      this.due.push({ rel, over: theirs.hash, ...ours })
+      this.held += ours.bytes?.byteLength ?? 0
+      return
+    }
     this.record(rel, ours.hash, store && work && { size: work.size, mtime: work.mtime, modified: store.modified })
+  }
+  private async lay() {
+    const due = this.due.splice(0)
+    this.held = 0
+    if (due.length) await this.save()
+    for (const { rel, bytes, hash, over } of due) {
+      const laid = bytes ? this.disk.write(rel, bytes, over) : this.disk.remove(rel, over)
+      await laid.then(() => this.record(rel, hash), this.failed(rel))
+    }
   }
   private async dir(
     rel: string,
@@ -356,19 +382,15 @@ export class Mirror {
       if (await this.over(hash)(this.folder.atNow(at))) return
     }
   }
-  private async toStore(rel: string, { bytes, hash }: Words, over: string | null, work: Stamp | undefined) {
+  private async toStore(rel: string, { bytes, hash }: Words, over: Hash, work: Stamp | undefined) {
     if (work && bytes) {
       const modified = await this.folder.write(rel, bytes, this.over(over))
       if (modified === null) throw new ChangedSince(rel)
       this.record(rel, hash, { size: work.size, mtime: work.mtime, modified })
     } else if (!(await this.disk.look(rel))) {
       if (!(await this.folder.remove(rel, this.over(over)))) throw new ChangedSince(rel)
-      this.put(rel, null)
+      this.record(rel, null)
     }
-  }
-  private async toWork(rel: string, { bytes, hash }: Words, over: string | null) {
-    await (bytes ? this.disk.write(rel, bytes, over) : this.disk.remove(rel, over))
-    this.record(rel, hash)
   }
   private async heard(
     changes: readonly SpaceChange[],
@@ -412,7 +434,7 @@ export class Mirror {
       Reflect.deleteProperty(this.seen, rel)
       if (was) this.seen[`${to}${rel.slice(from.length)}`] = was
     }
-    this.saving()
+    this.unsaved = true
   }
 }
 export const workFolderOf = (folder: string): string => joinPath(joinPath(folderOf(folder), WORK), nameOf(folder))
@@ -424,7 +446,7 @@ function crateDisk(folder: string): WorkDisk {
     const rel = within(root, path)
     return rel ? joinPath(root, ordenPath(rel)) : path
   }
-  const holding = async (rel: string, over: string | null) => {
+  const holding = async (rel: string, over: Hash) => {
     const there = await lookThrough(crate, at(rel))
     if ((await contentsOf(there, sha256)) !== over) throw new ChangedSince(rel)
     return wasOf(there)
