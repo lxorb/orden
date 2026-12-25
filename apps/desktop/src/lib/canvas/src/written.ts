@@ -30,6 +30,14 @@ function placesOf(pieces: readonly string[]): Map<string, number> {
   return places
 }
 function runChanges(was: readonly string[], now: readonly string[], base: number): Replacement[] {
+  const least = Math.min(was.length, now.length)
+  let [head, tail] = [0, 0]
+  while (head < least && was[head] === now[head]) head++
+  while (tail < least - head && was.at(-1 - tail) === now.at(-1 - tail)) tail++
+  const start = was.slice(0, head).reduce((at, piece) => at + piece.length, base)
+  return changesWithin(was.slice(head, was.length - tail), now.slice(head, now.length - tail), start)
+}
+function changesWithin(was: readonly string[], now: readonly string[], base: number): Replacement[] {
   const [places, own] = [placesOf(now), placesOf(was)]
   const shared = was.flatMap((piece, from) => {
     const to = places.get(piece) ?? SEVERAL

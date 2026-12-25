@@ -80,6 +80,7 @@ const marksKept = invertedEffects.of((transaction) =>
 )
 const leads = (unit: number) => unit >= 0xd800 && unit <= 0xdbff
 const trails = (unit: number) => unit >= 0xdc00 && unit <= 0xdfff
+const HALVES = /\p{Surrogate}/gu
 function parted(doc: Text, at: number): boolean {
   if (at <= 0 || at >= doc.length) return false
   const halves = doc.sliceString(at - 1, at + 1)
@@ -102,12 +103,9 @@ const wholeCharacters = EditorState.transactionFilter.of((made) => {
     }
     const start = Math.max(fromB - 1, 0)
     const words = doc.sliceString(start, Math.min(toB + 1, doc.length))
-    for (let at = fromB; at < toB; at++) {
-      const unit = words.charCodeAt(at - start)
-      const half = leads(unit)
-        ? !trails(words.charCodeAt(at - start + 1))
-        : trails(unit) && !leads(words.charCodeAt(at - start - 1))
-      if (half) mended.push({ from: at, to: at + 1 })
+    for (const { index } of words.matchAll(HALVES)) {
+      const at = start + index
+      if (at >= fromB && at < toB) mended.push({ from: at, to: at + 1 })
     }
   })
   return mended.length ? [made, { changes: mended, sequential: true }] : made
