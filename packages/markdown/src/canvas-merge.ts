@@ -1,6 +1,5 @@
 import {
   type Canvas,
-  type CanvasEdge,
   type CanvasNode,
   endless,
   isPage,
@@ -11,7 +10,8 @@ import {
   writeCanvas,
 } from './canvas'
 import { either, holdsExtras, mergedExtras } from './canvas-extras'
-import { stamped, stampedArrival, TOMBSTONE_KEPT, touchedIn } from './canvas-stamp'
+import { changedSince, type Since, TOMBSTONE_KEPT } from './canvas-stamp'
+import { equal } from './equal'
 import { joining, laidOnPages, pagesOf, pagesUnder, type Placed, placing, samePlaced } from './pages'
 
 type Times = Readonly<Record<string, number>>
@@ -101,16 +101,23 @@ function tallest(...sides: readonly Canvas[]): (node: CanvasNode) => CanvasNode 
     return height === undefined || height === node.height ? node : { ...node, height }
   }
 }
-export function merged(ours: Canvas, theirs: Canvas, now = Date.now()): Canvas {
+type Things = ReadonlyMap<string, Placed>
+type Settle = <T extends Thing>(kept: Placed<T>) => Placed<T>
+export function merged(ours: Canvas, theirs: Canvas, now = Date.now(), settle: Settle = (kept) => kept): Canvas {
   const gone = latest(ours.gone, theirs.gone, (_, when) => now - when < TOMBSTONE_KEPT)
   const buried = asked(gone)
   const [mine, yours] = [placing(pagesOf(ours)), placing(pagesOf(theirs))]
+  const made = new Set<string>()
   const together = <T extends Thing>(one: readonly T[], other: readonly T[], wanted?: ReadonlySet<string>) =>
     mergeList(
       sideOf(one.map(mine), ours),
       sideOf(other.map(yours), theirs),
       (id, at) => gone[id] === undefined || buried(id) < at || !!wanted?.has(id),
-    )
+    ).map((kept) => {
+      const out = settle(kept)
+      if (out !== kept) made.add(kept.id)
+      return out
+    })
   const inked = together(ours.ink, theirs.ink)
   const tall = tallest(ours, theirs)
   const cardsOf = (wanted?: ReadonlySet<string>) => together(ours.nodes.map(tall), theirs.nodes.map(tall), wanted)
@@ -125,6 +132,7 @@ export function merged(ours: Canvas, theirs: Canvas, now = Date.now()): Canvas {
   const held = new Set([...nodes, ...edges, ...ink].map((one) => one.id))
   const at = latest(ours.at, theirs.at, (id) => gone[id] === undefined || held.has(id))
   for (const id of written) if (gone[id] !== undefined && buried(id) >= (at[id] ?? 0)) at[id] = buried(id) + 1
+  for (const id of made) at[id] = Math.max(now, (at[id] ?? 0) + 1)
   const moved = latest(ours.moved, theirs.moved, (id) => held.has(id))
   const icon = first([ours.icon, theirs.icon])
   const tints = [ours, theirs].map((one) => ((one.icon ?? null) === icon ? one.iconColor : null))
@@ -144,39 +152,58 @@ export function merged(ours: Canvas, theirs: Canvas, now = Date.now()): Canvas {
 }
 const first = (said: readonly (string | null | undefined)[]): string | null =>
   said.filter((one) => typeof one === 'string').sort()[0] ?? null
-const thingsOf = (canvas: Canvas) =>
-  byId<Thing>([...canvas.nodes, ...canvas.edges, ...canvas.ink].map(placing(pagesOf(canvas))))
-function same(one?: Placed, other?: Placed): boolean {
-  return one && other ? samePlaced(one, other) : one === other
-}
-type Words = (base: string, ours: string, theirs: string) => string
-const SAID = ['text', 'label'] as const
-type Spoken = CanvasNode | CanvasEdge
-const kindOf = (thing: Spoken) => ('type' in thing ? thing.type : 'edge')
-const saidBy = (thing: Spoken, key: (typeof SAID)[number]): string =>
-  (thing as Partial<Record<typeof key, string>>)[key] ?? ''
-function speaking(was: Canvas, ours: Canvas, theirs: Canvas, words: Words): (canvas: Canvas) => Canvas {
-  const sides = [was, ours, theirs].map(
-    (side) => new Map<string, Spoken>([...side.nodes, ...side.edges].map((one) => [one.id, one])),
+const thingsOf = (canvas: Canvas, wanted: ReadonlySet<string>): Things =>
+  byId(
+    [...canvas.nodes, ...canvas.edges, ...canvas.ink]
+      .filter((one) => wanted.has(one.id))
+      .map<Placed>(placing(pagesOf(canvas))),
   )
-  const since = (side: Canvas, id: string) => (touchedIn(side, id) ?? 0) > (touchedIn(was, id) ?? 0)
-  const said = <T extends Spoken>(thing: T): T => {
-    const [base, mine, yours] = sides.map((side) => side.get(thing.id))
-    if (!mine || !yours || kindOf(mine) !== kindOf(yours)) return thing
-    if (base && (kindOf(mine) !== kindOf(base) || !since(ours, thing.id) || !since(theirs, thing.id))) return thing
-    const both = SAID.map((key) => {
-      const [one = '', other = ''] = [saidBy(mine, key), saidBy(yours, key)].sort()
-      return [key, words(base ? saidBy(base, key) : '', one, other)] as const
-    })
-    const changed = both.filter(([key, now]) => now !== saidBy(thing, key))
-    return changed.length ? { ...thing, ...Object.fromEntries(changed) } : thing
+type Words = (base: string, ours: string, theirs: string) => string
+type Fields = Partial<Record<string, unknown>>
+const SAID = new Set(['text', 'label'])
+const PLACE = new Set(['x', 'y', 'points', 'unit'])
+const kindOf = ({ drawn }: Placed) => ('type' in drawn ? drawn.type : 'points' in drawn ? 'ink' : 'edge')
+const samePlace = (one: Placed, other: Placed) => {
+  const [here, there] = [one, other].map(({ page, drawn }) => {
+    const place = Object.fromEntries(Object.entries(drawn).filter(([key]) => PLACE.has(key)))
+    return { id: '', page, drawn: place as unknown as Thing }
+  }) as [Placed, Placed]
+  return samePlaced(here, there)
+}
+function settledBy<T>(was: T, ours: T, theirs: T, same: (one: T, other: T) => boolean, both: () => T): T {
+  if (same(was, ours) || same(ours, theirs)) return theirs
+  return same(was, theirs) ? ours : both()
+}
+function settling(was: Canvas, { ours, theirs, both }: Since, words: Words): Settle {
+  const sides = [was, ours, theirs].map((side) => thingsOf(side, both))
+  return <T extends Thing>(kept: Placed<T>): Placed<T> => {
+    const [base, one, other] = sides.map((side) => side.get(kept.id))
+    const kind = kindOf(kept)
+    if (!one || !other || kind === 'page' || [base ?? kept, one, other].some((side) => kindOf(side) !== kind))
+      return kept
+    const place = base ? settledBy<Placed>(base, one, other, samePlace, () => kept) : kept
+    const drawings = [base, one, other, kept, place].map((side): Fields => ({ ...side?.drawn }))
+    const settled = (key: string) => {
+      const [start, left, right, last, placed] = drawings.map((drawing) => drawing[key])
+      if (PLACE.has(key)) return placed
+      return settledBy(start, left, right, equal, () => {
+        if (!SAID.has(key)) return last
+        const [first = '', second = ''] = [left, right].map((text) => (text ?? '') as string).sort()
+        return words((start ?? '') as string, first, second)
+      })
+    }
+    const fields = Object.keys({ ...one.drawn, ...other.drawn }).map((key) => [key, settled(key)] as const)
+    const drawn = Object.fromEntries(fields.filter(([, value]) => value !== undefined)) as unknown as T
+    const made = { ...kept, page: place.page, drawn }
+    return samePlaced(made, kept) ? kept : made
   }
-  return (canvas) => ({ ...canvas, nodes: canvas.nodes.map(said), edges: canvas.edges.map(said) })
 }
-export function mergedOver(was: Canvas, ours: Canvas, theirs: Canvas, words: Words, now = Date.now()): Canvas {
-  const both = merged(ours, theirs, now)
-  return stamped(both, speaking(was, ours, theirs, words)(both), now)
-}
+const joined = (was: Canvas, since: Since, words: Words, now: number): Canvas =>
+  merged(since.ours, since.theirs, now, settling(was, since, words))
+export const mergedOver = (was: Canvas, ours: Canvas, theirs: Canvas, words: Words, now = Date.now()): Canvas =>
+  joined(was, changedSince(was, ours, theirs, now), words, now)
+export const mergedLagging = (was: Canvas, ours: Canvas, arrived: Canvas, words: Words, now = Date.now()): Canvas =>
+  joined(was, changedSince(was, ours, arrived, now, true), words, now)
 export function mergeCanvasFiles(
   base: string,
   ours: string,
@@ -192,16 +219,15 @@ export function mergeCanvasFiles(
   }
   if (!weighs(mine)) return theirs
   if (!weighs(yours)) return ours
-  const [one, other] = [stampedArrival(was, mine, now), stampedArrival(was, yours, now)]
-  const speak = speaking(was, one.canvas, other.canvas, words)
-  const [ourThings, theirThings] = [thingsOf(speak(mine)), thingsOf(speak(yours))]
-  const undecided = [...one.untimed, ...other.untimed].some(
-    (id) =>
-      touchedIn(one.canvas, id) !== touchedIn(was, id) &&
-      touchedIn(other.canvas, id) !== touchedIn(was, id) &&
-      !same(ourThings.get(id), theirThings.get(id)),
-  )
-  return undecided ? null : writeCanvas(mergedOver(was, one.canvas, other.canvas, words, now))
+  const since = changedSince(was, mine, yours, now)
+  const settle = settling(was, since, words)
+  const asking = new Set([...since.both].filter((id) => since.undated.has(id)))
+  const [ourThings, theirThings] = [thingsOf(mine, asking), thingsOf(yours, asking)]
+  const undecided = [...asking].some((id) => {
+    const [one, other] = [ourThings.get(id), theirThings.get(id)]
+    return one && other ? !samePlaced(settle(one), settle(other)) : one !== other
+  })
+  return undecided ? null : writeCanvas(joined(was, since, words, now))
 }
 export const weighs = (canvas: Canvas): boolean =>
   holdsExtras(canvas.extras) ||

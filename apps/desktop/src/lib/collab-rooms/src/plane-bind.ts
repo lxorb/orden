@@ -1,5 +1,4 @@
 import { mergedOver } from '@orden/markdown/canvas-merge'
-import { stampedArrival } from '@orden/markdown/canvas-stamp'
 import { planeIsEmpty, pushPlane, readPlane, rootsOf } from '@orden/rooms/plane'
 import { walked } from '@orden/rooms/walk'
 import * as Y from 'yjs'
@@ -23,7 +22,7 @@ export class PlaneBinding implements SharedPlane {
     if (was) {
       surface.follow()
       const theirs = planeIsEmpty(doc) ? null : readPlane(doc)
-      const both = theirs ? unchanged(met(was, surface.canvas, theirs), theirs) : surface.canvas
+      const both = theirs ? unchanged(mergedOver(was, surface.canvas, theirs, mergedOn), theirs) : surface.canvas
       doc.transact(() => pushPlane(doc, theirs ?? emptyCanvas(), both), by)
     }
     surface.arrived(readPlane(doc))
@@ -61,9 +60,6 @@ export class PlaneBinding implements SharedPlane {
     const ids = changedIn(events)
     if (ids.size) this.surface.arrived(readPlane(this.doc, this.surface.canvas, ids))
   }
-}
-function met(was: Canvas, ours: Canvas, theirs: Canvas): Canvas {
-  return mergedOver(was, stampedArrival(was, ours).canvas, stampedArrival(was, theirs).canvas, mergedOn)
 }
 function unchanged(together: Canvas, theirs: Canvas): Canvas {
   const held = new Map<string, unknown>()

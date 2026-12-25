@@ -28,7 +28,7 @@ function withShared(base: string, mine: string, theirs: string): string {
     .join('\n')
 }
 export class LentWords extends LentDoc {
-  private read = ''
+  private read: string | SharedDoc['roomWords'] = ''
   private unbind: () => void = () => undefined
   constructor(
     private readonly note: SharedDoc,
@@ -39,18 +39,21 @@ export class LentWords extends LentDoc {
     if ('read' in unsent) this.read = unsent.read
     else {
       this.restore(unsent)
+      this.read = wordsAt(this.doc, this.ledger.kept)
       this.meet(this.doc.getText(TEXT).toJSON())
     }
     this.follow()
   }
   override unsent(): Unsent {
-    return this.joined ? super.unsent() : { read: this.read }
+    return this.joined ? super.unsent() : { read: this.read.toString() }
   }
   protected join() {
-    this.meet(this.read)
+    this.meet(this.read.toString())
+  }
+  protected shared() {
+    this.read = this.note.roomWords
   }
   protected startOver() {
-    this.read = wordsAt(this.doc, this.ledger.kept)
     this.unbind()
   }
   private meet(base: string) {

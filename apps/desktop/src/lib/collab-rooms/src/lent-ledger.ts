@@ -7,7 +7,7 @@ export interface Ledger {
 export type LedgerEvent =
   | { is: 'typed' }
   | { is: 'heard'; has: Clocks }
-  | { is: 'acked'; stored: Clocks; has: Clocks }
+  | { is: 'acked'; stored: Clocks; has: Clocks; gone: boolean }
   | { is: 'met'; room: Clocks }
   | { is: 'joined' }
 export const APART: Ledger = { at: 'apart', kept: new Map(), owed: false }
@@ -28,7 +28,7 @@ export function next(ledger: Ledger, event: LedgerEvent): Ledger {
       return { ...ledger, kept: grown(kept, event.has, event.has) }
     case 'acked': {
       const now = grown(kept, event.stored, event.has)
-      return { ...ledger, kept: now, owed: owed && !(at === 'joined' && covers(now, event.has)) }
+      return { ...ledger, kept: now, owed: owed && !(at === 'joined' && event.gone && covers(now, event.has)) }
     }
     case 'met':
       return at === 'joined' && !covers(event.room, kept) ? APART : ledger

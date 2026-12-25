@@ -156,6 +156,29 @@ describe('a note shared alone', () => {
     expect(server.words).toBe(words(back))
     expect(back.dirty).toBe(false)
   })
+  test.each([
+    ['rewritten', '11'],
+    ['erased', ''],
+  ])('keeps a word %s but not yet stored that way when the server begins anew', async (_how, insert) => {
+    const note = shared('Meeting at 10\n')
+    const first = new Server('Meeting at 10\n')
+    const socket = await joined(first)
+    const ack = () => {
+      const sv = Y.encodeStateVector(first.doc)
+      socket.wire.heard(ackFrame(1, sv, Y.encodeStateAsUpdateV2(first.doc, sv)))
+    }
+    ack()
+    expect(note.dirty).toBe(false)
+    note.live.edit([{ from: 11, to: 13, insert }])
+    ack()
+    expect(note.dirty).toBe(true)
+    const anew = new Server('Meeting at 10\n')
+    socket.went(1006)
+    meets(socket, anew)
+    await until(() => sockets.latest() !== socket, 'the room to be joined with a new document')
+    await joined(anew)
+    expect([words(note), anew.words]).toEqual(Array(2).fill(`Meeting at ${insert}\n`))
+  })
   test('puts unsent words once into a document the server began anew', async () => {
     const note = shared('# One\ngone\n')
     const first = new Server('# One\ngone\n')

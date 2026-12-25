@@ -8,8 +8,8 @@ import {
   takeParsed,
   writeCanvas,
 } from '@orden/markdown/canvas'
-import { mergedOver, weighs } from '@orden/markdown/canvas-merge'
-import { stamped, stampedArrival } from '@orden/markdown/canvas-stamp'
+import { mergedLagging, weighs } from '@orden/markdown/canvas-merge'
+import { stamped } from '@orden/markdown/canvas-stamp'
 import { mergedOn } from '@orden/sync-core'
 import { changesBetween, type Written, written } from './written'
 import { grownWithWords } from '../../plane/src/api'
@@ -214,8 +214,7 @@ export class NotePlane implements PlaneSurface {
   private with(arrived: Canvas): Canvas {
     const was = this.kind.parse(this.based().text)
     const { icon = null, iconColor = null, extras } = arrived
-    const theirs = stampedArrival(was, arrived).canvas
-    const together: Canvas = { ...mergedOver(was, this.canvas, theirs, mergedOn), icon, iconColor }
+    const together: Canvas = { ...mergedLagging(was, this.canvas, arrived, mergedOn), icon, iconColor }
     if (extras) together.extras = extras
     else delete together.extras
     return together

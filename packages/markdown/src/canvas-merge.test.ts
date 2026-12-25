@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { type Canvas, type CanvasNode, emptyCanvas, type InkStroke, readCanvas, writeCanvas } from './canvas'
 import { equal } from './canvas-diff'
-import { mergeCanvasFiles, merged } from './canvas-merge'
+import { mergeCanvasFiles, merged, mergedOver } from './canvas-merge'
 import { stamped, TOMBSTONE_KEPT } from './canvas-stamp'
 import { added, moved as turned, newPage, pagesOf, removed } from './pages'
 
@@ -210,6 +210,73 @@ describe('merging two copies of a canvas, the same whichever side asks', () => {
     ])
     expect(settles(file(card('a', 'a', 5), card('b')), file(card('a', 'a', 9), card('b')))).toBeNull()
     expect(settles(file(card('a', 'A'), card('b')), file(card('b')))).toBeNull()
+  })
+})
+
+describe('with a base, a change is what differs from it, whatever the times say', () => {
+  const start = base('a', 'b')
+  type Change = 'none' | 'text' | 'x' | 'color' | 'text x' | 'gone'
+  const CHANGES: Change[] = ['none', 'text', 'x', 'color', 'text x', 'gone']
+  const TIMES = [40, 90, 100, 110, 160]
+  const changed = (change: Change, at: number, who: 'left' | 'right'): Canvas => {
+    const [x, color] = who === 'left' ? ([50, '1'] as const) : ([90, '2'] as const)
+    const plain = card('a', change.includes('text') ? who : 'a', change.includes('x') ? x : 0)
+    const node = change === 'color' ? { ...plain, color } : plain
+    if (change === 'gone') return { ...start, nodes: [card('b')], at: { b: 100 }, gone: { a: at } }
+    return { ...start, nodes: [node, card('b')], at: { a: at, b: 100 } }
+  }
+  const cases = CHANGES.flatMap((left) => CHANGES.map((right) => [left, right] as const))
+  const dated = (change: Change, at: number) => (at === 100 && change !== 'gone' ? 1000 : Math.max(at, 101))
+  test.each(cases)('here %s, there %s', (left, right) => {
+    for (const [here, there] of TIMES.flatMap((one) => TIMES.map((other) => [one, other] as const))) {
+      const [ours, theirs] = [changed(left, here, 'left'), changed(right, there, 'right')]
+      const both = mergedOver(start, ours, theirs, spoken, 1000)
+      expect(writeCanvas(mergedOver(start, theirs, ours, spoken, 1000))).toBe(writeCanvas(both))
+      const node = words(both, 'a')
+      for (const side of [start, ours, theirs]) expect(words(merged(both, side, 1000), 'a')).toEqual(node)
+      expect(both.at.a ?? both.gone.a).toBeGreaterThanOrEqual(Math.max(here, there))
+      const lead = dated(left, here) - dated(right, there)
+      const either = <T>(part: string, mine: T, yours: T, was: T): readonly T[] => {
+        const [one, other] = [left.includes(part), right.includes(part)]
+        if (one && other) return lead > 0 ? [mine] : lead < 0 ? [yours] : [mine, yours]
+        return [one ? mine : other ? yours : was]
+      }
+      const [away, ...others] = [left, right].sort((one) => (one === 'gone' ? -1 : 1))
+      if (away === 'gone') {
+        const over = left === 'gone' ? -lead : lead
+        expect(!!node).toBe(!['none', 'gone'].includes(others[0]!) && over > 0)
+        continue
+      }
+      const said = left.includes('text') && right.includes('text') ? ['left a right'] : null
+      expect(said ?? either('text', 'left', 'right', 'a')).toContain(node && 'text' in node && node.text)
+      expect(either('x', 50, 90, 0)).toContain(node?.x)
+      expect(either<string | undefined>('color', '1', '2', undefined)).toContain(node?.color)
+    }
+  })
+  test.each(cases.filter((sides) => !sides.includes('gone')))('without one, here %s and there %s', (left, right) => {
+    for (const [here, there] of TIMES.flatMap((one) => TIMES.map((other) => [one, other] as const))) {
+      const [ours, theirs] = [changed(left, here, 'left'), changed(right, there, 'right')]
+      const both = writeCanvas(mergedOver(emptyCanvas(), ours, theirs, spoken, 1000))
+      for (const [change, word] of [
+        [left, 'left'],
+        [right, 'right'],
+      ] as const) {
+        if (change.includes('text')) expect(both).toContain(word)
+      }
+    }
+  })
+  test('an order changed on one side stands over the untouched one, whatever its time', () => {
+    const three = { ...base('a', 'b', 'c'), moved: { c: 500 } }
+    for (const at of [40, 500, 900]) {
+      const other = { ...moved(three, 'c', 'a', 'b'), moved: { c: at } }
+      for (const both of [
+        mergedOver(three, three, other, spoken, 1000),
+        mergedOver(three, other, three, spoken, 1000),
+      ]) {
+        expect(ids(both)).toEqual(['c', 'a', 'b'])
+        expect(both.moved?.c).toBeGreaterThan(500)
+      }
+    }
   })
 })
 

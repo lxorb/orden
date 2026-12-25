@@ -114,8 +114,9 @@ describe('one card written in on both sides', () => {
   const was = plane(card('a', 'One'))
   const said = (text: string, now: number) => stamped(was, plane(card('a', text)), now)
   const words = (canvas: Canvas) => canvas.nodes.map((one) => 'text' in one && one.text)
-  async function heard(here: Canvas, there: Canvas, knows = true) {
-    const { engine, note } = await device(was)
+  async function heard(here: Canvas, there: Canvas, read = was) {
+    const { engine } = await device(was)
+    const note = { onDisk: writeCanvas(read) }
     const doc = await engine.hold(ID)
     if (!doc) throw new Error('no document')
     const theirs = new Y.Doc()
@@ -123,7 +124,7 @@ describe('one card written in on both sides', () => {
     pushPlane(theirs, readPlane(theirs), there)
     doc.took(Y.encodeStateAsUpdateV2(theirs), 2)
     const board = surface(here)
-    const join = await attachPlane(engine, ID, knows ? note : { onDisk: writeCanvas(here) }, board, () => true)
+    const join = await attachPlane(engine, ID, note, board, () => true)
     return { board, doc, join, engine, note }
   }
   test('keeps the words of both, whichever came later, and joins again without repeating them', async () => {
@@ -139,9 +140,13 @@ describe('one card written in on both sides', () => {
       expect(words(board.canvas)).toEqual(['One here there too'])
     }
   })
-  test('keeps the words of both when the document never held the file the canvas was read from', async () => {
-    const { board } = await heard(said('mine', 1), said('other', 2), false)
+  test('from a file the document does not know, brings what was changed here since and nothing that was not', async () => {
+    const read = said('Buy milk', 1)
+    const { board } = await heard(said('mine', 2), said('other', 3), read)
     expect(words(board.canvas)).toEqual([expect.stringMatching(/mine[^]*other|other[^]*mine/)])
+    const idle = await heard(read, said('Buy bread', 3), read)
+    expect(words(idle.board.canvas)).toEqual(['Buy bread'])
+    expect([idle.doc.flush(), idle.doc.hasPending]).toEqual([false, false])
   })
   test('takes a document begun anew as it is, and writes nothing of its own into it', async () => {
     const { board, doc } = await heard(said('One here', 2), was)

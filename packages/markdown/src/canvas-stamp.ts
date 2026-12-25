@@ -47,30 +47,46 @@ function movesAfter(
   for (const id of shifted) moved[id] = onward(now, timeIn(was ?? {}, id))
   return Object.keys(moved).length ? moved : undefined
 }
-export const touchedIn = (canvas: Canvas, id: string) => timeIn(canvas.at, id) ?? timeIn(canvas.gone, id)
-const sameTimes = (one: Record<string, number> = {}, other: Record<string, number> = {}): boolean =>
-  [...Object.keys(one), ...Object.keys(other)].every((id) => timeIn(one, id) === timeIn(other, id))
-export function stampedArrival(
-  was: Canvas,
-  arrived: Canvas,
-  now = Date.now(),
-): { canvas: Canvas; untimed: readonly string[] } {
-  const seen = stamped(was, arrived, now)
-  const told = (id: string) =>
-    timeIn(arrived.at, id) !== timeIn(was.at, id) || timeIn(arrived.gone, id) !== timeIn(was.gone, id)
-  const times = (name: 'at' | 'gone') => {
-    const out = noTimes()
-    for (const id of new Set([...Object.keys(seen[name]), ...Object.keys(arrived[name])])) {
-      const when = timeIn((told(id) ? arrived : seen)[name], id)
-      if (when !== undefined) out[id] = when
+const touchedIn = (canvas: Canvas, id: string) => timeIn(canvas.at, id) ?? timeIn(canvas.gone, id)
+type Times = Record<string, number>
+export interface Since {
+  readonly ours: Canvas
+  readonly theirs: Canvas
+  readonly both: ReadonlySet<string>
+  readonly undated: ReadonlySet<string>
+}
+export function changedSince(was: Canvas, ours: Canvas, theirs: Canvas, now: number, lags = false): Since {
+  const known = new Set([...was.nodes, ...was.edges, ...was.ink].map(({ id }) => id))
+  const undated = new Set<string>()
+  const sideOf = (canvas: Canvas) => {
+    const { touched } = changeBetween(was, canvas)
+    const seen = (id: string) => !lags || (touchedIn(canvas, id) ?? 0) >= (touchedIn(was, id) ?? 0)
+    const [changed, removed] = [touched.changed.filter(seen), touched.removed.filter(seen)]
+    return { canvas, changed, removed, shifted: touched.shifted, touched: new Set([...changed, ...removed]) }
+  }
+  type Side = ReturnType<typeof sideOf>
+  const dated = ({ canvas, changed, removed, shifted }: Side, other: Side): Canvas => {
+    const [at, gone, away] = [noTimes(), Object.assign(noTimes(), canvas.gone), new Set(removed)]
+    for (const [id, when] of Object.entries(canvas.at)) if (!away.has(id)) at[id] = when
+    const date = (times: Times, id: string, unsaid: number, least: number) => {
+      const told = (['at', 'gone'] as const).some((name) => timeIn(canvas[name], id) !== timeIn(was[name], id))
+      if (!told) undated.add(id)
+      const alone = known.has(id) && !other.touched.has(id)
+      const beaten = alone ? Math.max(touchedIn(other.canvas, id) ?? 0, least) : 0
+      times[id] = onward(told ? (timeIn(times, id) ?? unsaid) : now, touchedIn(was, id), beaten)
     }
-    return out
+    for (const id of changed) date(at, id, now, 0)
+    for (const id of removed) date(gone, id, 0, now - TOMBSTONE_KEPT)
+    if (!shifted.length) return { ...canvas, at, gone }
+    const [moved, before] = [Object.assign(noTimes(), canvas.moved), was.moved ?? {}]
+    const beaten = other.shifted.length ? {} : (other.canvas.moved ?? {})
+    const told = Object.keys(moved).filter((id) => moved[id] !== timeIn(before, id))
+    for (const id of told.length ? told : shifted) {
+      moved[id] = onward(told.length ? (moved[id] ?? now) : now, timeIn(before, id), timeIn(beaten, id))
+    }
+    return { ...canvas, at, gone, moved }
   }
-  const moved = sameTimes(was.moved, arrived.moved) ? seen.moved : arrived.moved
-  return {
-    canvas: { ...arrived, at: times('at'), gone: times('gone'), ...(moved ? { moved } : {}) },
-    untimed: [...Object.keys(seen.at), ...Object.keys(seen.gone)].filter(
-      (id) => !told(id) && touchedIn(seen, id) !== touchedIn(was, id),
-    ),
-  }
+  const [mine, yours] = [sideOf(ours), sideOf(theirs)]
+  const both = new Set([...mine.touched].filter((id) => yours.touched.has(id)))
+  return { ours: dated(mine, yours), theirs: dated(yours, mine), both, undated }
 }

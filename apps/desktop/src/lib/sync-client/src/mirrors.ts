@@ -162,7 +162,7 @@ export class Mirror {
     const disk = of.onDisk
     const said = await this.landing(disk, null).catch(() => null)
     if (this.gone() || !said) return
-    const was = planeBase(of, this.leader, this.id, disk, said)
+    const was = planeBase(of, surface, this.leader, this.id, disk, said)
     const binding = new PlaneBinding(this.doc, surface, (at, drawing) => this.hands.moved(at, drawing), was)
     givenLast.delete(of)
     this.unbind = () => binding.part()

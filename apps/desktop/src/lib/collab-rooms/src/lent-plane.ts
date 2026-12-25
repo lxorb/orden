@@ -1,4 +1,5 @@
-import { type InkStroke, readCanvas, writeCanvas } from '@orden/markdown/canvas'
+import { type Canvas, type InkStroke, readCanvas, writeCanvas } from '@orden/markdown/canvas'
+import { changeBetween } from '@orden/markdown/canvas-diff'
 import type { PlaneSurface, Point } from '@orden/markdown/plane'
 import { readPlane } from '@orden/rooms/plane'
 import * as Y from 'yjs'
@@ -7,25 +8,28 @@ import { LentDoc, type LentTo } from './lent-doc'
 import type { Clocks } from './lent-ledger'
 import { PlaneBinding } from './plane-bind'
 
-function planeAt(doc: Y.Doc, clocks: Clocks): string {
+function unwrittenSince(doc: Y.Doc, clocks: Clocks): Canvas {
   const whole = new Y.Doc({ gc: false })
   Y.applyUpdate(whole, Y.encodeStateAsUpdate(doc))
   const at = Y.createSnapshot(Y.createDeleteSetFromStructStore(whole.store), new Map(clocks))
-  return writeCanvas(readPlane(Y.createDocFromSnapshot(whole, at)))
+  const [was, is] = [readPlane(Y.createDocFromSnapshot(whole, at)), readPlane(doc)]
+  const written = new Set(changeBetween(was, is).touched.changed)
+  const same = <T extends { id: string }>(things: T[]) => things.filter(({ id }) => !written.has(id))
+  return { ...was, nodes: same(was.nodes), edges: same(was.edges), ink: same(was.ink) }
 }
 export class LentPlane extends LentDoc {
   hand: (at: Point | null, drawing: InkStroke | null) => void = () => undefined
-  private read = ''
+  private read: Canvas
   private surface: PlaneSurface | null = null
   private binding: PlaneBinding | null = null
   constructor(unsent: Unsent, to: LentTo) {
     super(to)
-    if ('read' in unsent) this.read = unsent.read
-    else this.restore(unsent)
+    if (!('read' in unsent)) this.restore(unsent)
+    this.read = 'read' in unsent ? readCanvas(unsent.read) : unwrittenSince(this.doc, this.ledger.kept)
     this.follow()
   }
   override unsent(): Unsent {
-    return this.joined ? super.unsent() : { read: this.read }
+    return this.joined ? super.unsent() : { read: writeCanvas(this.read) }
   }
   on(surface: PlaneSurface) {
     this.surface = surface
@@ -41,12 +45,14 @@ export class LentPlane extends LentDoc {
   }
   protected join(reads: boolean) {
     if (!this.surface) return
-    const was = this.joined ? readPlane(this.doc) : readCanvas(this.read)
+    const was = this.joined ? readPlane(this.doc) : this.read
     this.binding = new PlaneBinding(this.doc, this.surface, (at, drawing) => this.hand(at, drawing), reads ? null : was)
     this.settle()
   }
+  protected shared() {
+    if (this.surface) this.read = this.surface.canvas
+  }
   protected startOver() {
-    this.read = planeAt(this.doc, this.ledger.kept)
     this.parted()
   }
 }

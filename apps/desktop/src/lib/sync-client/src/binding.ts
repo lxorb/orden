@@ -2,7 +2,8 @@ import type { SharedDoc } from '@orden/editor'
 import { TEXT } from '@orden/rooms'
 import { fold } from '@orden/rooms/fold'
 import type * as Y from 'yjs'
-import { type Canvas, type InkStroke, readCanvas, writeCanvas } from '@orden/markdown/canvas'
+import { type Canvas, emptyCanvas, type InkStroke, readCanvas, writeCanvas } from '@orden/markdown/canvas'
+import { changeBetween } from '@orden/markdown/canvas-diff'
 import { type PlaneSurface, type Point } from '@orden/markdown/plane'
 import { bind, PlaneBinding } from '../../collab-rooms/src/api'
 import { MINE, type Doc } from './docs'
@@ -40,9 +41,19 @@ export function baseOf(note: { readonly onDisk: string | null }, to?: object, id
     asked: asked?.disk === (note.onDisk ?? null) ? asked.words : null,
   }
 }
-export function planeBase(note: object, to: object, id: string, disk: string | null, said: Landing): Canvas {
-  const inBoth = said === 'go' || said === 'again' ? disk : null
-  return readCanvas(givenTo(note, to, id) ?? inBoth ?? '')
+export function planeBase(
+  note: { readonly onDisk: string | null },
+  surface: PlaneSurface,
+  to: object,
+  id: string,
+  disk: string | null,
+  said: Landing,
+): Canvas {
+  const inBoth = givenTo(note, to, id) ?? (said === 'go' || said === 'again' ? disk : null)
+  if (inBoth !== null) return readCanvas(inBoth)
+  surface.follow()
+  const read = readCanvas(note.onDisk ?? '')
+  return said === 'unread' && changeBetween(read, surface.canvas).after === read ? read : emptyCanvas()
 }
 function agree(engine: Engine, id: string, note: Meeting, doc: Doc, { base, asked }: Base): () => Promise<void> {
   const { shape } = doc
@@ -196,7 +207,7 @@ export async function attachPlane(
   const join: PlaneJoin = { part: () => undefined, hand: null }
   const joined = (live: Y.Doc, was: Canvas | null) =>
     new PlaneBinding(live, surface, (at, drawing) => join.hand?.(at, drawing), was, MINE)
-  let binding = joined(doc.live, planeBase(note, engine, id, disk, said))
+  let binding = joined(doc.live, planeBase(note, surface, engine, id, disk, said))
   doc.replaced = (fresh) => {
     binding.part()
     binding = joined(fresh, null)
