@@ -371,7 +371,7 @@ export class Mirror {
     const was = this.seen[rel]
     const storeKept = store?.modified === was?.modified
     const workKept = work?.size === was?.size && work?.mtime === was?.mtime
-    if (was && storeKept && workKept) return
+    if (was && storeKept && workKept && !Object.hasOwn(this.laying, rel)) return
     const ours = await wordsIn('the store', store, () => this.folder.read(rel))
     const theirs = await wordsIn('the working folder', work, () => this.disk.read(rel))
     const unhashed = storeKept ? ours.hash : workKept ? theirs.hash : ''

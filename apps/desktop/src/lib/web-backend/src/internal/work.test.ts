@@ -806,7 +806,7 @@ test('a save on either side at any step of a pass is kept, with every version bu
     }
   }
 })
-test('a stop at any step leaves no copy of words Orden wrote, and loses none a program wrote before the stop or after it', async () => {
+describe('a stop at any step leaves no copy of words Orden wrote, and loses none a program wrote before the stop or after it', () => {
   type Act = (folder: InternalFolder, disk: Disk) => unknown
   const app =
     (words: string, rel = 'Plan.md'): Act =>
@@ -858,7 +858,7 @@ test('a stop at any step leaves no copy of words Orden wrote, and loses none a p
     ['a program removing before the stop', removes, 'before'],
     ['a program removing after the stop', removes, 'after'],
   ]
-  for (const [change, inApp] of Object.entries(acts)) {
+  test.each(Object.entries(acts))('%s', async (change, inApp) => {
     for (const [who, program, when] of programs) {
       for (let [step, stopped] = [0, true]; stopped; step += 1) {
         const said = `${change}, ${who}, stopped after step ${String(step)}`
@@ -897,6 +897,7 @@ test('a stop at any step leaves no copy of words Orden wrote, and loses none a p
         await (await started(folder, disk)).mirror.stop()
         const kept = await notes()
         expect(disk.inside(), said).toEqual(await insideOf(folder))
+        expect(recorded(disk)['.root']?.laying, said).toEqual({})
         const own = noted.filter((one) => one !== 'from a program')
         const unlaid = own.filter((one) => !laid.includes(one))
         const must = [...(program ? unlaid : noted), ...(program === writes ? ['from a program'] : [])]
@@ -907,5 +908,31 @@ test('a stop at any step leaves no copy of words Orden wrote, and loses none a p
         if (sure && !inApp.length) expect(kept, said).toEqual(program ? must : noted)
       }
     }
-  }
+  })
+  test('a note renamed and named back goes once a program removes its file', async () => {
+    for (let [step, stopped] = [0, false]; step === 0 || stopped; step += 1) {
+      const { folder, mirror, disk } = await seeded({ 'Plan.md': 'one' })
+      stopped = false
+      let left = step
+      const stop = new Promise<void>((done) => {
+        disk.before = () => {
+          if (left-- > 0) return undefined
+          stopped = true
+          done()
+          return new Promise(() => undefined)
+        }
+      })
+      await folder.move('Plan.md', 'Road.md')
+      await Promise.race([idle(mirror), stop])
+      await folder.move('Road.md', 'Plan.md')
+      await Promise.race([idle(mirror), stop])
+      disk.before = null
+      const again = await started(folder, disk)
+      disk.drop('Plan.md')
+      await idle(again.mirror)
+      await again.mirror.stop()
+      await alike({ folder, disk }, {}, `stopped after step ${String(step)}`)
+      expect(recorded(disk)['.root']?.laying).toEqual({})
+    }
+  })
 })
