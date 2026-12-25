@@ -8,6 +8,7 @@ vi.mock('../../platform/src/tauri', () => machine({ isDesktop: false }))
 const { workspace } = await import('./workspace.svelte')
 await import('../../workspace-ports')
 const { serveWorkspace } = await import('./services')
+const { outsideHearing, spaceSets } = await import('./api')
 const { caretInto } = await import('../../app-support')
 const ROOT = '/spaces/Work'
 const at = (name: string) => `${ROOT}/${name}`
@@ -61,31 +62,89 @@ test('what an agent opens behind leaves the tab in front, the pane, the space an
   expect(workspace.tabs.length).toBe(count + 5)
   input.remove()
 })
-test('a tab whose file went elsewhere leaves the keyboard in the field outside the panes, before and after the next key', async () => {
+type Ends = (path: string) => unknown
+test.each<[string, string, 'input' | 'button', Ends]>([
+  ['told gone', 'stays', 'input', (path) => workspace.fileGone(path, 'file')],
+  ['deleted by another program', 'stays', 'input', (path) => deletedOutside(path)],
+  [
+    'found missing',
+    'stays',
+    'input',
+    (path) => workspace.fileWentFrom(workspace.documentAt(path)!, { now: 'gone' } as never),
+  ],
+  ['no longer shared', 'stays', 'input', (path) => noLongerShared(path)],
+  ['closed by the app', 'stays', 'input', () => workspace.close(workspace.activeTabId!)],
+  ['told gone, with a row in use', 'goes to the note', 'button', (path) => workspace.fileGone(path, 'file')],
+  ['closed by the person', 'goes to the note', 'input', () => workspace.closeActive()],
+])('a tab %s: the keyboard %s, and the next tab picked has it', async (_, expected, used, ends) => {
   await workspace.openEntry(at('Away.md'), { beside: true })
   await workspace.openEntry(at('Board.canvas'), { beside: true })
   const pane = document.body.appendChild(document.createElement('div'))
   pane.dataset.pane = workspace.panes.focusedId
   const editor = createEditor({ parent: pane, doc: 'words' })
-  const input = document.body.appendChild(document.createElement('input'))
-  input.focus()
-  const goes = async (name: string) => {
-    disk.files.delete(at(name))
-    await workspace.fileGone(at(name), 'file')
+  const field = document.body.appendChild(document.createElement(used))
+  const after = expected === 'stays' ? field : editor.contentDOM
+  const owed = async () => {
     flushSync()
-    expect(workspace.tabs.some((tab) => tab.path === at(name))).toBe(false)
-    caretInto(editor, workspace.active)
+    const stop = caretInto(editor, workspace.active)
+    await settle()
+    stop()
   }
-  await goes('Board.canvas')
-  await settle()
-  expect(document.activeElement).toBe(input)
-  await goes('Away.md')
-  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
-  expect(document.activeElement).toBe(input)
-  caretInto(editor, workspace.active)
-  await settle()
+  field.focus()
+  disk.files.delete(at('Board.canvas'))
+  await ends(at('Board.canvas'))
+  expect(workspace.active?.path).toBe(at('Away.md'))
+  await owed()
+  expect(document.activeElement).toBe(after)
+  field.focus()
+  const stop = caretInto(editor, workspace.active)
+  field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  expect(document.activeElement).toBe(after)
+  stop()
+  field.focus()
+  workspace.activate(workspace.tabs.find((tab) => tab.path === at('Here.md'))!.id)
+  await owed()
   expect(document.activeElement).toBe(editor.contentDOM)
   editor.destroy()
   pane.remove()
-  input.remove()
+  field.remove()
 })
+test.each([
+  ['that is no longer there leaves the keyboard in the field in use', true],
+  ['for another gives the keyboard to the note', false],
+])('the space left %s', async (_, lost) => {
+  const work = { id: 'work', name: 'Work', root: ROOT }
+  const home = { id: 'home', name: 'Home', root: '/spaces/Home' }
+  const { sets } = await spaceSets()
+  disk.folders.add(home.root)
+  disk.files.set(`${home.root}/There.md`, '# There\n')
+  workspace.changeSpaces(() => [work, home])
+  await sets.toSpace('home')
+  await workspace.openEntry(`${home.root}/There.md`)
+  const pane = document.body.appendChild(document.createElement('div'))
+  pane.dataset.pane = workspace.panes.focusedId
+  const editor = createEditor({ parent: pane, doc: 'words' })
+  await sets.toSpace('work')
+  await settle()
+  const field = document.body.appendChild(document.createElement('input'))
+  field.focus()
+  if (lost) workspace.changeSpaces(() => [home])
+  await sets.toSpace('home')
+  expect(workspace.active?.path).toBe(`${home.root}/There.md`)
+  const stop = caretInto(editor, workspace.active)
+  await settle()
+  stop()
+  expect(document.activeElement).toBe(lost ? field : editor.contentDOM)
+  editor.destroy()
+  pane.remove()
+  field.remove()
+})
+async function deletedOutside(path: string) {
+  const { heardNews } = await outsideHearing()
+  const change = { kind: 'removed', path, dir: false, id: 'a' } as const
+  await heardNews({ root: ROOT, scan: false, gone: false, changes: [change] })
+}
+function noLongerShared(path: string) {
+  workspace.opened.at(path)!.lent = { id: 'lent', to: 'me' }
+  workspace.closeShared('lent')
+}

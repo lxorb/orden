@@ -1,6 +1,6 @@
 import { tick } from 'svelte'
 import { askSheet, unawaited, webPages } from '@orden/contracts'
-import { focusEditor } from './focus'
+import { focusEditor, lossLeavesKeyboard } from './focus'
 import {
   IN_A_PAGE,
   identifier,
@@ -123,19 +123,19 @@ class Sets {
   }
   private bringIn(key: string, set: Aside | undefined) {
     const ws = workspace
+    const lost = this.on !== GLOBAL && !ws.spaces.some((one) => setKey(one.id) === this.on)
     this.aside = without(this.aside, key)
     this.on = key
     const { frame, focusedId } = set ? this.tidy(set) : { frame: pane(identifier()), focusedId: '' }
-    ws.panes.swapped(() => ws.panes.restore(frame, focusedId, set?.fills ?? null))
+    ws.panes.swapped(() => ws.panes.restore(frame, focusedId, set?.fills ?? null, lost))
     ws.previewTabId = set?.preview ?? null
     ws.heldTabId = set?.held ?? null
   }
   private async settle(left: string, to: string, coming: Aside | undefined) {
     await tick()
     const front = workspace.active?.kind
-    if (coming && typeof document !== 'undefined' && (front === 'note' || (front === 'web' && coming.inPage))) {
-      focusEditor()
-    }
+    const theirs = front === 'note' || (front === 'web' && coming?.inPage)
+    if (coming && theirs && typeof document !== 'undefined' && !lossLeavesKeyboard()) focusEditor()
     if (!isDesktop) return
     const hidden = await hiddenTabs()
     hidden.came(this.tabsOf(to))

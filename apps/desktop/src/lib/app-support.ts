@@ -5,7 +5,7 @@ import { modes } from './modes/src/api'
 import { shortcuts } from './shortcuts/src/api'
 import { spaceArchiving } from './spaces/src/api'
 import { keyboardStays, overlays, takesCaret, viewport } from './ui-kit/src/api'
-import { focusEditor, workspace } from './workspace/src/api'
+import { focusEditor, lossLeavesKeyboard, workspace } from './workspace/src/api'
 import type { EditorView } from '@orden/editor'
 
 interface Hears {
@@ -109,8 +109,9 @@ interface Shown {
   kind: NonNullable<Parameters<typeof takesCaret>[0]>['kind']
   reading: boolean
 }
+const keepsKeyboard = () => keyboardStays() || lossLeavesKeyboard()
 export function caretInto(current: EditorView | null | undefined, tab: Shown | null | undefined): () => void {
-  const free = () => overlays.depth === 0 && workspace.naming === null && !viewport.touch && !keyboardStays()
+  const free = () => overlays.depth === 0 && workspace.naming === null && !viewport.touch && !keepsKeyboard()
   const note = () =>
     !!current &&
     takesCaret(tab ? { kind: tab.kind, reading: tab.reading } : null, {
@@ -119,7 +120,7 @@ export function caretInto(current: EditorView | null | undefined, tab: Shown | n
       touch: viewport.touch,
     })
   const intoNote = () => {
-    if (current && note() && !keyboardStays() && !current.contentDOM.contains(document.activeElement)) current.focus()
+    if (current && note() && !keepsKeyboard() && !current.contentDOM.contains(document.activeElement)) current.focus()
   }
   return caretAfterPaint(intoNote, () => {
     if (note()) intoNote()

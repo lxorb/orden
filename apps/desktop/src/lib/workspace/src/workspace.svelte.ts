@@ -111,7 +111,7 @@ import {
 } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import { besideAt, howFor, type LinkAsk, type TabAsk } from './new-tab'
-import { carried, carriedRows, busy, message, notice, readTint, staysOutside, viewport } from '../../ui-kit/src/api'
+import { carried, carriedRows, busy, message, notice, readTint, viewport } from '../../ui-kit/src/api'
 import type { TreeRow } from '../../ui-kit/src/api'
 import { scanFootnotes } from './footnotes'
 import { eachAlone, GIVE_UP, keepsWords, surfacesToWords, wordsKept } from '../../parting/src/api'
@@ -693,10 +693,7 @@ class Workspace {
       if (op.op === 'moved' && op.kind !== 'space') this.showsMove(op.from, op.to, true)
     })
     this.fileOps.follow((op) => {
-      this.opened.follow(op, (id) => {
-        staysOutside()
-        this.close(id)
-      })
+      this.opened.follow(op, (id) => this.close(id))
       this.scheduleSession()
     })
     this.fileOps.follow((op) => this.positions.follow(op))
@@ -2587,9 +2584,17 @@ class Workspace {
   }
   async closeAsking(id: string) {
     const tab = this.tabById(id)
-    const ended = tab && (await this.mayClose([tab], () => void this.closeAsking(id)))
+    if (tab) await this.closeAsked([tab], () => void this.closeAsking(id))
+  }
+  private async closeAsked(tabs: readonly Tab[], again: () => void, batch?: number) {
+    const ended = await this.mayClose(tabs, again)
     if (!ended) return
-    this.close(id)
+    this.closeEach(
+      tabs.map((tab) => tab.id),
+      true,
+      batch,
+    )
+    this.panes.asked()
     ended()
   }
   async closeActive() {
@@ -2603,14 +2608,7 @@ class Workspace {
   }
   async closeMany(ids: readonly string[]) {
     const going = this.tabs.filter((one) => ids.includes(one.id))
-    const ended = await this.mayClose(going, () => void this.closeMany(ids))
-    if (!ended) return
-    this.closeEach(
-      going.map((one) => one.id),
-      true,
-      Date.now(),
-    )
-    ended()
+    await this.closeAsked(going, () => void this.closeMany(ids), Date.now())
   }
   async closeAllIn(paneId: string) {
     await this.closeMany(this.tabsIn(paneId).map((one) => one.id))
@@ -3761,15 +3759,7 @@ class Workspace {
   }
   async closePane(paneId: string = this.panes.focusedId) {
     if (this.panes.count < 2) return
-    const tabs = this.heldIn(paneId)
-    const ended = await this.mayClose(tabs, () => void this.closePane(paneId))
-    if (!ended) return
-    this.closeEach(
-      tabs.map((tab) => tab.id),
-      true,
-      Date.now(),
-    )
-    ended()
+    await this.closeAsked(this.heldIn(paneId), () => void this.closePane(paneId), Date.now())
   }
   twins(paneId: string): string[] {
     const note = this.showing(paneId)?.note

@@ -30,7 +30,11 @@ export interface Dragging {
 }
 export class Panes {
   frame = $state<Frame>(pane(identifier()))
-  private front = $state.raw<{ pane: string; fills: boolean }>({ pane: '', fills: false })
+  private front = $state.raw<{ pane: string; fills: boolean; byLoss: boolean }>({
+    pane: '',
+    fills: false,
+    byLoss: false,
+  })
   wide = $state(0)
   tall = $state(0)
   swapping = false
@@ -73,10 +77,16 @@ export class Panes {
     return fills && pane === this.focusedId ? pane : null
   }
   set fills(pane: string | null) {
-    this.front = { pane: pane ?? this.focusedId, fills: pane !== null }
+    this.front = { ...this.front, pane: pane ?? this.focusedId, fills: pane !== null }
   }
   private work(pane: string) {
-    this.front = { pane, fills: false }
+    this.front = { pane, fills: false, byLoss: false }
+  }
+  get byLoss(): boolean {
+    return this.front.byLoss
+  }
+  asked() {
+    this.front = { ...this.front, byLoss: false }
   }
   at(id: string): Pane | null {
     return paneIn(this.frame, id)
@@ -117,8 +127,10 @@ export class Panes {
   }
   left(id: string, tabs: readonly HeldTab[], place?: number) {
     const was = this.at(id)?.activeTabId
+    const { id: pane, activeTabId } = this.focused
     const { frame, focusedId } = settled(this, id, tabs, (strip) => this.successorOf(strip, place))
-    this.restore(frame, focusedId)
+    const stands = focusedId === pane && paneIn(frame, pane)?.activeTabId === activeTabId
+    this.restore(frame, focusedId, this.fills, this.byLoss || !stands)
     const now = this.at(id)?.activeTabId
     if (now && now !== was) this.usedNow(now)
     this.changed()
@@ -153,6 +165,7 @@ export class Panes {
     const one = paneIn(this.frame, id)
     if (!one || one.activeTabId === tabId) return
     one.activeTabId = tabId
+    if (id === this.focusedId) this.asked()
     if (tabId) this.usedNow(tabId)
     else if (this.fills === id) this.fills = null
     this.changed()
@@ -183,9 +196,9 @@ export class Panes {
     this.frame = this.focused
     this.changed()
   }
-  restore(frame: Frame, focusedId: string, fills = this.fills) {
+  restore(frame: Frame, focusedId: string, fills = this.fills, byLoss = false) {
     if (frame !== this.frame) this.frame = frame
-    this.front = { pane: focusedId, fills: fills === focusedId && this.at(focusedId)?.activeTabId !== null }
+    this.front = { pane: focusedId, fills: fills === focusedId && this.at(focusedId)?.activeTabId !== null, byLoss }
   }
 }
 const keyOf = (where: Landing | null): string | null =>

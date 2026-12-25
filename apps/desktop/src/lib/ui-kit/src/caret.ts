@@ -19,10 +19,6 @@ export function staysOn(at: Element): void {
   }
   const unheard = hear(at, each(['focusout', 'keydown', 'pointerdown'], gone), { capture: true })
 }
-export function staysOutside(): void {
-  const at = typeof document === 'undefined' ? null : document.activeElement
-  if (at && at !== document.body && !at.closest('[data-pane]')) staysOn(at)
-}
 export function keyboardStays(): boolean {
   return stayingOn !== null && document.activeElement === stayingOn
 }
