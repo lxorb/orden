@@ -431,7 +431,7 @@ def queue(page: Page, hand: Hand) -> bool:
     field = page.locator(".ask textarea")
     field.fill("Go on")
     field.press("Enter")
-    page.wait_for_function("window.__chat.busy")
+    page.locator(".ask .answer", has_text="Thinking").wait_for(timeout=8000)
     for words in ("one", "two", "three"):
         field.fill(words)
         field.press("Enter")
@@ -486,7 +486,7 @@ OUTSIDE: dict[str, Callable[[Page, Hand], bool | str]] = {
     "a note file into the AI chat": taken("Outside.md", ".ask", "window.__chat.chips.length === 1", chat, 0.5, 0.4),
 }
 MODEL = kit.Model(DRIVE, "Thinking ")
-MODEL.pause = 20
+MODEL.pause = STUCK
 FILES: Files | None = None
 def fresh(browser: Any) -> Page:
     page: Page = DRIVE.page(browser, viewport=VIEW)
