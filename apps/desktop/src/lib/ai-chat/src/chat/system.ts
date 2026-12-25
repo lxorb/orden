@@ -3,7 +3,8 @@ import type { Thread } from '../../../ai-providers/src/api'
 const CITE = 'Name the note or page each claim comes from as a [[wikilink]] or its address.'
 const PARTLY =
   'Change part of a note with edit_note rather than write_note: they may be typing in it. Put a picture in a note with add_picture.'
-const WORDS = 'Speak of notes, notebooks and pictures, never of folders, files or paths.'
+const WORDS =
+  'What is in Orden you call notes, notebooks and pictures, never files. The rest of this computer is in reach too. Make the call: Orden asks the reader where it must, so never say you cannot reach something before a call was refused.'
 export const MATHS =
   'Write all maths as TeX between dollars, even a lone symbol: $…$ inline and $$…$$ on lines of their own, never bare h_j, x₀ or ≤ in the text. Outside maths, write a subscript as H~2~O.'
 export const SYSTEM: Record<Thread['mode'], string> = {
@@ -37,4 +38,4 @@ export const SYSTEM: Record<Thread['mode'], string> = {
   ].join(' '),
 }
 export const OWN_TOOLS =
-  'Your own edit, write and bash tools reach only your working folder, for scratch work such as a plot or a cut PDF; the reader’s notes, notebooks and pictures change only through the orden_ tools, a picture through orden_add_picture.'
+  'Your own tools read and write this computer’s files outside Orden, asking the reader where they must, and scratch work such as a plot or a cut PDF goes in your working folder; the reader’s notes, notebooks and pictures change only through the orden_ tools, a picture through orden_add_picture.'

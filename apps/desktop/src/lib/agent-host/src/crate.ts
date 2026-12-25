@@ -42,6 +42,7 @@ const ANSWERS: Record<CrateAsk, (args: Said) => unknown> = {
     return path !== null && protection.agentsMay(path)
   },
   'agent.program_free': programFree,
+  'agent.picture': (args) => import('./picture-read').then((one) => one.pictureRead(said(args, 'path') ?? '')),
   'agent.working_folder': (args) => {
     const path = said(args, 'path')
     return path === null ? null : workingPath(path)

@@ -492,12 +492,18 @@ told! {
         content: Option<String>,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         base64: bool,
+        picture: Option<Drawn>,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
         truncated: bool,
         #[serde(skip_serializing_if = "Vec::is_empty")]
         entries: Vec<FileEntry>,
         now: Option<u64>,
         rev: Option<String>,
+    }
+    #[derive(Deserialize)]
+    struct Drawn {
+        mime: String,
+        data: String,
     }
     struct FileEntry {
         path: String,
@@ -816,6 +822,7 @@ pub mod window {
     pub const MARKDOWN: &str = "agent.markdown";
     pub const MAY_HAND: &str = "agent.may_hand";
     pub const PROGRAM_FREE: &str = "agent.program_free";
+    pub const PICTURE: &str = "agent.picture";
 }
 #[cfg(test)]
 mod tests {

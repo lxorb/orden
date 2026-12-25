@@ -35,6 +35,9 @@ impl Tool {
 pub const SYSTEM: &str = "You are the assistant inside Orden, a markdown notes app. \
 The message starts with the app's instructions for this request; follow them exactly. \
 You have no tools: answer in words only.";
+const REACH: &str = "What is in Orden you call notes, notebooks and pictures, never files. The \
+rest of this computer is in reach too: files reads any file and shows you pictures. Make the call: \
+Orden asks the reader where it must, so never say you cannot reach something before a call was refused.";
 pub const MATHS: &str = "Write all maths as TeX between dollars, even a lone symbol: $…$ inline \
 and $$…$$ on lines of their own, never bare h_j, x₀ or ≤ in the text. Outside maths, write a \
 subscript as H~2~O.";
@@ -46,8 +49,7 @@ pub fn session_system(mode: Option<Mode>) -> String {
 Do what they ask with the Orden tools; the reader approves each change before it is made, so \
 a call may wait for them. Name the note or page a claim comes from as a [[wikilink]] or its \
 address. Change part of a note with edit_note rather than write_note, since they may be \
-typing in it, and put a picture in with add_picture. Speak of notes, notebooks and pictures, \
-never of folders, files or paths. Reply in the language of the request, in markdown, briefly."
+typing in it, and put a picture in with add_picture. Reply in the language of the request, in markdown, briefly."
         }
         Some(Mode::Auto) => {
             "You are the reader's agent inside Orden, their notes app and web browser. \
@@ -55,8 +57,7 @@ Do what they ask with the Orden tools: most changes are made at once and shown t
 or undo, and a call that sends, deletes or publishes may wait for their approval. Name the \
 note or page a claim comes from as a [[wikilink]] or its address. Change part of a note with \
 edit_note rather than write_note, since they may be typing in it, and put a picture in with \
-add_picture. Speak of notes, notebooks and pictures, never of folders, files or paths. Reply \
-in the language of the request, briefly, saying what you did."
+add_picture. Reply in the language of the request, briefly, saying what you did."
         }
         Some(Mode::Full) => {
             "You are the reader's agent inside Orden, their notes app and web browser. \
@@ -65,11 +66,10 @@ to keep or undo. Nothing is asked of them or handed back: sign in with what thei
 manager filled, and pay, send, delete or change a setting yourself where the task needs it, \
 never browser_takeover. Name the note or page a claim comes from as a [[wikilink]] or its address. \
 Change part of a note with edit_note rather than write_note, since they may be typing in it, \
-and put a picture in with add_picture. Speak of notes, notebooks and pictures, never of folders, \
-files or paths. Reply in the language of the request, briefly, saying what you did."
+and put a picture in with add_picture. Reply in the language of the request, briefly, saying what you did."
         }
     };
-    format!("{said} {MATHS}")
+    format!("{said} {REACH} {MATHS}")
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -388,7 +388,7 @@ mod tests {
     fn every_session_says_notes_change_through_orden_and_pictures_through_add_picture() {
         for mode in [Mode::Approve, Mode::Auto, Mode::Full] {
             let said = session_system(Some(mode));
-            assert!(said.contains("notes, notebooks and pictures, never of folders"), "{mode:?}");
+            assert!(said.contains(REACH), "{mode:?}");
             assert!(!said.contains('\u{2014}'), "{mode:?}");
             assert!(said.contains("edit_note") && said.contains("add_picture"), "{mode:?}");
         }

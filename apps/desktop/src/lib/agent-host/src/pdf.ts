@@ -1,6 +1,6 @@
 import { shownPath } from '@orden/markdown/shown'
 import { isPdfTarget } from '@orden/markdown/links'
-import type { Reached } from '../../platform/src/api'
+import { type Reached, withinSpace } from '../../platform/src/api'
 import {
   COLOURS,
   frozen,
@@ -9,6 +9,7 @@ import {
   marksWritten,
   editHighlights,
   loadHighlights,
+  openBytes,
   openDocument,
   paperText,
 } from '../../pdf/src/api'
@@ -28,6 +29,7 @@ import {
 } from '../../agent-verbs/src/api'
 import { judged, type Place, readable, Refused } from '../../reader-verbs/src/api'
 import { pagesAsked, quadsOver, quoteIn, type Run, runsOf } from './pdf-text'
+import { crateBytes, ON_DISK } from './pictures'
 
 const MOST_CHARACTERS = 200_000
 async function pdfOf(call: Call): Promise<{ place: Place; relative: string; path: Reached }> {
@@ -41,26 +43,34 @@ async function pdfOf(call: Call): Promise<{ place: Place; relative: string; path
   if (!isPdfTarget(relative)) throw new Refused('bad_arguments', `${relative} is not a PDF`)
   return { place, relative, path: await readable(call, onDisk(place, relative), relative) }
 }
-async function opened(path: Reached) {
-  return openDocument(path).catch(() => {
-    throw new Refused('failed', 'that PDF could not be read')
-  })
+const unread = (): never => {
+  throw new Refused('failed', 'that PDF could not be read')
 }
-async function runsOn(doc: Awaited<ReturnType<typeof opened>>['doc'], number: number): Promise<Run[]> {
+async function runsOn(doc: Awaited<ReturnType<typeof openBytes>>['doc'], number: number): Promise<Run[]> {
   const page = await doc.getPage(number)
   const runs = runsOf((await page.getTextContent()).items)
   page.cleanup()
   return runs
 }
-export async function readPdf(call: Call) {
+async function paperAsked(call: Call) {
+  const asked = maybe(call, 'tab') === null ? maybe(call, 'path') : null
+  if (asked !== null && ON_DISK.test(asked) && withinSpace(placeOf(call).space.root, asked) === null) {
+    needScope(call, 'files', 'a PDF outside the spaces')
+    const bytes = await crateBytes(call, { file: asked })
+    return { relative: asked, held: await openBytes(bytes).catch(unread), kept: null }
+  }
   const { relative, path } = await pdfOf(call)
-  const held = await opened(path)
+  const held = await openDocument(path).catch(unread)
+  return { relative, held, kept: await paperText(path, held.hash) }
+}
+export async function readPdf(call: Call) {
+  const { relative, held, kept: paper } = await paperAsked(call)
   try {
     const count = held.doc.numPages
     const pages: { page: number; text: string }[] = []
     let characters = 0
     let truncated = false
-    const kept = new Map((await paperText(path, held.hash))?.pages ?? [])
+    const kept = new Map(paper?.pages ?? [])
     for (const page of pagesAsked(maybe(call, 'pages'), count)) {
       const text = kept.get(page) ?? (await runsOn(held.doc, page)).map((run) => run.str).join('')
       if (characters + text.length > MOST_CHARACTERS) {
@@ -123,7 +133,7 @@ async function markOf(call: Call, path: Reached): Promise<Highlight> {
   const quote = need(call, 'quote')
   const asked = Number(call.args.page)
   const colour = colourOf(call.args.colour)
-  const held = await opened(path)
+  const held = await openDocument(path).catch(unread)
   try {
     const pages = Number.isInteger(asked) && asked >= 1 ? [asked] : pagesAsked(null, held.doc.numPages)
     const found: { page: number; runs: Run[]; from: number; to: number }[] = []

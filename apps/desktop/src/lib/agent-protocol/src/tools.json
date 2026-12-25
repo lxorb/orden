@@ -6,7 +6,7 @@
     "annotations": { "readOnlyHint": true, "openWorldHint": false }
   },
   "files": {
-    "description": "Files and folders anywhere on this computer outside the spaces (inside them use the note tools). Paths absolute or ~/. Asks first unless the reader allowed the folder; delete is for good. write and delete need `if_rev`, the `rev` read gave, for a file that is there.",
+    "description": "Files and folders anywhere on this computer outside the spaces (inside them use the note tools). Paths absolute or ~/. read shows you a picture as it looks. Asks first unless the reader allowed the folder; delete is for good. write and delete need `if_rev`, the `rev` read gave, for a file that is there.",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -512,7 +512,7 @@
   },
   "note_screenshot": {
     "scope": "notes.read",
-    "description": "PNG of a note, canvas or notebook's `page`, in `theme` or the reader's. area: [x, y, width, height] in read_canvas's units (notes 800 px wide).",
+    "description": "PNG of a note, picture file, canvas or notebook's `page`, in `theme` or the reader's. area: [x, y, width, height] in read_canvas's units (notes 800 px wide).",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -528,7 +528,7 @@
   },
   "read_pdf": {
     "scope": "notes.read",
-    "description": "A PDF's text, whole or some pages.",
+    "description": "A PDF's text, whole or some pages. path in the space, or absolute or ~/ anywhere on this computer.",
     "inputSchema": {
       "type": "object",
       "properties": {

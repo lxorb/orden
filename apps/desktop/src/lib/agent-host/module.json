@@ -15,6 +15,7 @@
     "commands",
     "documents",
     "editor",
+    "feedback",
     "file-ops",
     "file-writes",
     "history",

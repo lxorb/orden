@@ -703,7 +703,10 @@ describe('every verb', () => {
         verb,
         at(args, `${path}${/\.\w+$/.exec(fileOf(args))?.[0] ?? ''}`),
       ])
-      await eachRefused(moved, 'bad_arguments', agent, () => undefined)
+      const anywhere = path.startsWith('/') ? 'read_pdf' : ''
+      const [asFile, inSpace] = [true, false].map((one) => moved.filter(([verb]) => (verb === anywhere) === one))
+      await eachRefused(inSpace ?? [], 'bad_arguments', agent, () => undefined)
+      await eachRefused(asFile ?? [], 'not_granted', agent, () => undefined)
     }
     await eachRefused([['move_file', { path: 'Soup.md', to: '../Secret/x' }]], 'bad_arguments', agent, () => undefined)
   })

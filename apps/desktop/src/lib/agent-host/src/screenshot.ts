@@ -1,7 +1,9 @@
 import { portOf } from '@orden/contracts'
-import { type Call, done, maybe, onDisk, sharedSource } from '../../agent-verbs/src/api'
-import { agentReach, Refused } from '../../reader-verbs/src/api'
-import { toBase64 } from '../../platform/src/api'
+import { isImageTarget } from '@orden/markdown/links'
+import { type Call, done, maybe, onDisk, placeOf, sharedSource } from '../../agent-verbs/src/api'
+import { agentReach, judged, readable, Refused } from '../../reader-verbs/src/api'
+import { fileBytes, toBase64 } from '../../platform/src/api'
+import { picturesFound } from '../../workspace/src/api'
 import { numberOf } from './canvas-ops'
 import { canvasShown, isPlaneCall } from './canvas'
 import { noteOf } from './notes'
@@ -110,9 +112,19 @@ async function noteShot(call: Call) {
   const { picture } = await cut(call, blobOf(bytes))
   return done(picture, sharedSource(named.place, named.relative))
 }
+async function pictureShot(call: Call, path: string) {
+  const place = placeOf(call)
+  const relative = judged(place, path)
+  const bytes = await fileBytes(await readable(call, onDisk(place, relative), relative))
+  const file = (await picturesFound()).pictureFile(bytes, relative)
+  if (typeof file === 'string') throw new Refused('failed', file)
+  return done((await cut(call, file)).picture, sharedSource(place, relative))
+}
 export async function noteScreenshot(call: Call) {
-  if (maybe(call, 'tab') === null && maybe(call, 'path') === null) {
-    throw new Refused('bad_arguments', 'name a tab or a path')
+  const path = maybe(call, 'path')
+  if (maybe(call, 'tab') === null) {
+    if (path === null) throw new Refused('bad_arguments', 'name a tab or a path')
+    if (isImageTarget(path)) return pictureShot(call, path)
   }
   return isPlaneCall(call) ? planeShot(call) : noteShot(call)
 }

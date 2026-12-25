@@ -72,6 +72,7 @@ describe('an agent at the dispatcher', () => {
       'agent.working_folder',
       'agent.may_hand',
       'agent.program_free',
+      'agent.picture',
     ]) {
       expect(await dispatch(verb, { yes: true }, [], 'here', every), verb).toMatchObject({
         ok: false,

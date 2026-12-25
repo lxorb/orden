@@ -1,15 +1,19 @@
 use std::fs;
 use std::io::{ErrorKind, Read as _};
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use base64::engine::general_purpose::STANDARD;
 use base64::Engine as _;
+use serde_json::Value;
 use tauri::{AppHandle, Manager as _};
 
 use crate::approvals::{self, Asking};
 use crate::grants::{Grant, Mode, Scope};
+use crate::verbs::window::PICTURE;
 use crate::verbs::{
-    bad, failed, word, Answer, Category, Code, FileEntry, FileKind, Files, FilesDone, FilesOp,
+    bad, failed, word, Answer, Category, Code, Drawn, FileEntry, FileKind, Files, FilesDone,
+    FilesOp,
 };
 use crate::Caller;
 use orden_base::clock;
@@ -20,6 +24,7 @@ use orden_base::paths::{
 use orden_base::trees::trees_of;
 use orden_notes::notes::{bytes_over, held, read_at, removed_if, Nothing, Was, Wrote};
 
+const DRAWN_IN: Duration = Duration::from_secs(30);
 const MOST_READ: usize = 1_000_000;
 const MOST_LISTED: usize = 500;
 const MOST_WALKED: usize = 20_000;
@@ -33,14 +38,29 @@ pub fn answer(app: &AppHandle, caller: &Caller, asked: &Files) -> Answer {
             Caller::Agent(_) => fences(app),
         };
         let trees = trees_of(app, &touched(asked.op, &path, to.as_deref())).inside_spaces();
-        let _held = tauri::async_runtime::block_on(trees.taken()).map_err(failed)?;
-        let result = done(asked, &path, to.as_deref(), &fenced).map_err(failed)?;
+        let held = tauri::async_runtime::block_on(trees.taken()).map_err(failed)?;
+        let mut result = done(asked, &path, to.as_deref(), &fenced).map_err(failed)?;
+        drop(held);
+        if result.base64 && !asked.base64 {
+            let picture = serde_json::json!({ "path": path });
+            let said = crate::endpoint::ask(app, PICTURE, picture, DRAWN_IN);
+            result = seen(result, said).map_err(failed)?;
+        }
         Ok(if reads(asked.op) {
             Answer::untrusted(path.display().to_string(), result)
         } else {
             Answer::ok(result)
         })
     }))
+}
+fn seen(read: FilesDone, said: Result<Value, String>) -> Result<FilesDone, String> {
+    let drawn: Option<Drawn> = said
+        .and_then(|said| serde_json::from_value(said).map_err(|why| why.to_string()))
+        .map_err(|why| format!("{why}. With base64 you read its bytes instead"))?;
+    Ok(match drawn {
+        None => read,
+        picture => FilesDone { path: read.path, rev: read.rev, picture, ..FilesDone::default() },
+    })
 }
 pub fn writable(app: &AppHandle, caller: &Caller, asked: &str) -> Result<PathBuf, Answer> {
     reachable(app, caller, asked, FilesOp::Write)
@@ -689,6 +709,22 @@ mod tests {
     }
     fn files(op: FilesOp, path: &Path) -> Files {
         Files { op, path: path.display().to_string(), ..Files::default() }
+    }
+    #[test]
+    fn a_picture_read_is_the_picture_and_any_other_file_its_bytes() {
+        let read = FilesDone {
+            path: "/home/ada/Downloads/heron.png".into(),
+            content: Some("iVBOR".into()),
+            base64: true,
+            truncated: true,
+            rev: Some("r1".into()),
+            ..FilesDone::default()
+        };
+        assert_eq!(seen(read.clone(), Ok(Value::Null)), Ok(read.clone()));
+        let drawn = serde_json::json!({ "mime": "image/webp", "data": "UklGR" });
+        let shown = serde_json::json!(seen(read.clone(), Ok(drawn.clone())).expect("shown"));
+        assert_eq!(shown, serde_json::json!({ "path": read.path, "rev": "r1", "picture": drawn }));
+        assert!(seen(read, Err("no window".into())).is_err_and(|why| why.contains("base64")));
     }
     #[test]
     fn a_file_is_written_read_moved_copied_and_deleted() {
