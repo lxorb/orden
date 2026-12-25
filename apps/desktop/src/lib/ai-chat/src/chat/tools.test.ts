@@ -63,14 +63,14 @@ describe('the crate is asked', () => {
     })
   })
   test('for a call, and a refusal of the call is the model’s to read rather than a failure', async () => {
-    answer = new Error('edit_note is not a tool in this mode')
-    const output = await crateTools.call(CLAUDE, 'plan', 'edit_note', { path: 'a.md' }, { id: 't1', space: 'Notes' })
+    answer = new Error('edit_note is not a tool here')
+    const output = await crateTools.call(CLAUDE, 'approve', 'edit_note', { path: 'a.md' }, { id: 't1', space: 'Notes' })
     expect(asked.at(-1)).toMatchObject({
       command: 'ai_agent_call',
-      args: { mode: 'plan', tool: 'edit_note', args: { path: 'a.md' } },
+      args: { mode: 'approve', tool: 'edit_note', args: { path: 'a.md' } },
     })
     expect(output).toEqual({
-      text: 'edit_note is not a tool in this mode',
+      text: 'edit_note is not a tool here',
       images: [],
       error: true,
     })
@@ -148,7 +148,7 @@ describe('an account the vault moved to a fresh id', () => {
     const { keepMoves } = await import('../../../ai-providers/src/api')
     keepMoves({ moved: 'moved-7' })
     answer = { instructions: '', tools: [] }
-    await crateTools.list({ ...CLAUDE, id: 'moved-7' }, 'plan')
+    await crateTools.list({ ...CLAUDE, id: 'moved-7' }, 'approve')
     expect(asked.at(-1)?.args.agent).toEqual({ id: 'moved', name: 'Claude' })
   })
 })

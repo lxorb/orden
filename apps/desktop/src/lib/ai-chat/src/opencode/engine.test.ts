@@ -3,7 +3,7 @@ import type { EngineEvent, Thread } from '../../../ai-providers/src/api'
 import { keeping, type Event, type Message, type Providers } from '../../../opencode-client/src/api'
 import type { Answers } from '../chat/approvals'
 import { OWN_TOOLS, SYSTEM } from '../chat/system'
-import { createOpenCodeEngine, modelOf, presetOf, type Client, type Wiring } from './engine'
+import { createOpenCodeEngine, modelOf, type Client, type Wiring } from './engine'
 
 const S = 'ses_1'
 const tokens = { input: 10, output: 5, reasoning: 0, cache: { read: 0, write: 0 } }
@@ -90,7 +90,7 @@ function wired(
     { provider: () => null, instructions: () => Promise.resolve('Be brief.'), ...(answers ? { answers } : {}) },
     wiring,
     wiring,
-    () => 'plan',
+    () => 'notes',
   )
   return { engine, calls }
 }
@@ -211,7 +211,7 @@ describe('the OpenCode engine (#2470)', () => {
       'prompt',
       S,
       'How do herons hunt?',
-      { agent: 'plan', system: expect.stringContaining('Be brief.'), providerID: 'anthropic', modelID: 'claude' },
+      { agent: 'notes', system: expect.stringContaining('Be brief.'), providerID: 'anthropic', modelID: 'claude' },
     ])
     expect(one.turns.map((turn) => turn.role)).toEqual(['you', 'model'])
     expect(one.turns[1]?.parts).toEqual([{ kind: 'text', text: 'By standing still.' }])
@@ -227,7 +227,7 @@ describe('the OpenCode engine (#2470)', () => {
     )
   })
   test('tells OpenCode what the other engines are told, and that its own tools stay in its folder (lxorb/orden-issues#1959)', async () => {
-    for (const mode of ['approve', 'auto', 'full', 'plan'] as const) {
+    for (const mode of ['approve', 'auto', 'full'] as const) {
       const { engine, calls } = wired((hear) => {
         hear(busy)
         hear(idle)
@@ -237,7 +237,7 @@ describe('the OpenCode engine (#2470)', () => {
       const system = (prompt?.[3] as { system?: string } | undefined)?.system ?? ''
       expect(system).toBe([SYSTEM[mode], OWN_TOOLS, 'Be brief.'].join('\n\n'))
       expect(system).toContain('notes, notebooks and pictures, never of folders, files or paths')
-      if (mode !== 'plan') expect(system).toMatch(/edit_note[\s\S]*add_picture/)
+      expect(system).toMatch(/edit_note[\s\S]*add_picture/)
     }
     expect(OWN_TOOLS).toContain('working folder')
     expect(OWN_TOOLS).toContain('orden_add_picture')
@@ -323,13 +323,7 @@ describe('the OpenCode engine (#2470)', () => {
     const models = await engine.models({ id: 'p', kind: 'anthropic', name: 'P', model: 'm' })
     expect(models.map((one) => [one.id, one.window])).toEqual([['anthropic/claude', 200000]])
   })
-  test('reads the preset from the chat’s mode and the model as provider/model', () => {
-    expect([presetOf('approve'), presetOf('auto'), presetOf('full'), presetOf('plan')]).toEqual([
-      'approve',
-      'auto',
-      'full',
-      'approve',
-    ])
+  test('reads the model as provider/model', () => {
     expect(modelOf('anthropic/claude-sonnet')).toEqual({ providerID: 'anthropic', modelID: 'claude-sonnet' })
     expect(modelOf('gpt')).toEqual({})
   })

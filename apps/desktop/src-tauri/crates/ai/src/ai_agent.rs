@@ -25,7 +25,6 @@ pub enum Mode {
     Auto,
     #[serde(alias = "agent")]
     Full,
-    Plan,
 }
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -49,7 +48,6 @@ impl Mode {
             Mode::Approve => "approve",
             Mode::Auto => "auto",
             Mode::Full => "full",
-            Mode::Plan => "plan",
         }
     }
 }
@@ -77,7 +75,7 @@ fn supervised(mut grant: Grant, chat: &Chat) -> Grant {
             grant.asks.clear();
         }
         Mode::Full => grant = grant.with_full_permissions(),
-        Mode::Auto | Mode::Plan => {}
+        Mode::Auto => {}
     }
     grant.chat = Some(orden_agents::grants::Chat {
         mode: chat.mode.word().to_owned(),
@@ -188,12 +186,6 @@ pub fn lent(app: &AppHandle, token: &str, thread: Option<&str>) -> Option<Grant>
     grant.lease = Some(lease);
     Some(if only_hard { hard_only(grant) } else { grant })
 }
-pub fn in_mode(mode: Mode, name: &str, reads_only: bool) -> bool {
-    match mode {
-        Mode::Plan => reads_only || name == "create_note" || name == "run_agent",
-        Mode::Approve | Mode::Auto | Mode::Full => true,
-    }
-}
 fn window_verbs(app: &AppHandle) -> Option<BTreeSet<String>> {
     let said = orden_agents::endpoint::ask(app, "verbs", json!({}), Duration::from_secs(2)).ok()?;
     serde_json::from_value(said.get("verbs")?.clone()).ok()
@@ -201,7 +193,6 @@ fn window_verbs(app: &AppHandle) -> Option<BTreeSet<String>> {
 fn listed(grant: &Grant, window: Option<&BTreeSet<String>>, mode: Mode) -> Vec<Value> {
     tools::listed(&supervised(grant.clone(), &Chat::of(mode)), window)
         .into_iter()
-        .filter(|tool| in_mode(mode, &tool.name, host::reads_only(tool)))
         .map(|tool| json!(tool))
         .collect()
 }
@@ -223,15 +214,14 @@ impl Outside for Live<'_> {
         approvals::unless_allowed(self.0, asking)
     }
 }
-fn outside_in_mode(mode: Mode, offered: &Offered) -> bool {
+fn is_on(offered: &Offered) -> bool {
     !matches!(offered.tool.permission, Permission::Off)
-        && (mode != Mode::Plan || offered.tool.read_only)
 }
 fn outside_asks(mode: Mode, tool: &ToolInfo) -> bool {
     match mode {
         Mode::Full => false,
         Mode::Approve => true,
-        Mode::Auto | Mode::Plan => matches!(tool.permission, Permission::Ask),
+        Mode::Auto => matches!(tool.permission, Permission::Ask),
     }
 }
 fn outside_shown(offered: &Offered) -> Value {
@@ -248,12 +238,12 @@ fn outside_shown(offered: &Offered) -> Value {
         "annotations": { "readOnlyHint": tool.read_only },
     })
 }
-fn outside_listed(outside: &impl Outside, mode: Mode) -> (Vec<Value>, BTreeSet<String>) {
+fn outside_listed(outside: &impl Outside) -> (Vec<Value>, BTreeSet<String>) {
     let mut servers = BTreeSet::new();
     let tools = outside
         .offered()
         .iter()
-        .filter(|one| one.exposed.starts_with(OUTSIDE) && outside_in_mode(mode, one))
+        .filter(|one| one.exposed.starts_with(OUTSIDE) && is_on(one))
         .map(|one| {
             servers.insert(one.server_name.clone());
             outside_shown(one)
@@ -352,8 +342,8 @@ fn outside_call(
     let offered = outside
         .offered()
         .into_iter()
-        .find(|one| one.exposed == exposed && outside_in_mode(mode, one))
-        .ok_or_else(|| format!("{exposed} is not a tool in this mode"))?;
+        .find(|one| one.exposed == exposed && is_on(one))
+        .ok_or_else(|| format!("{exposed} is not a tool here"))?;
     let refused = |answer: Answer| {
         let body = serde_json::to_string(&answer).unwrap_or_default();
         let mut rendered = host::rendered(exposed, &args, 200, &body);
@@ -388,7 +378,7 @@ pub async fn ai_agent_tools(app: AppHandle, agent: Builtin, mode: Mode) -> Resul
         let grant = grant_for(&app, &agent)?;
         let window = window_verbs(&app);
         let mut tools = listed(&grant, window.as_ref(), mode);
-        let (outside, servers) = outside_listed(&Live(&app), mode);
+        let (outside, servers) = outside_listed(&Live(&app));
         tools.extend(outside);
         Ok(json!({
             "instructions": instructions_with(&servers),
@@ -437,7 +427,7 @@ pub async fn ai_agent_call(
         let window = window_verbs(&app);
         let shown = listed(&grant, window.as_ref(), mode);
         if !shown.iter().any(|one| one["name"] == tool.as_str()) {
-            return Err(format!("{tool} is not a tool in this mode"));
+            return Err(format!("{tool} is not a tool here"));
         }
         let args = defaults(&tool, if args.is_object() { args } else { json!({}) });
         Ok(ran(&app, supervised(grant, &chat), &tool, &args))
@@ -561,21 +551,13 @@ mod tests {
             .collect()
     }
     #[test]
-    fn plan_adds_the_plans_own_note_and_nothing_else_that_writes() {
-        let plan = names(Mode::Plan, &grant());
-        assert!(plan.contains("create_note") && plan.contains("read_note"));
-        assert!(plan.contains("browser_snapshot") && plan.contains("read_terminal"));
-        assert!(!plan.contains("edit_note") && !plan.contains("write_note"));
-        assert!(!plan.contains("browser_click") && !plan.contains("type_terminal"));
-    }
-    #[test]
     fn the_permission_modes_list_everything_the_grant_reaches_and_no_more() {
         let grant = grant();
         let agent = names(Mode::Auto, &grant);
         assert_eq!(names(Mode::Approve, &grant), agent);
         assert!(agent.contains("edit_note") && agent.contains("browser_click"));
         assert!(!agent.contains("browser_evaluate") && agent.contains("type_terminal"));
-        assert!(names(Mode::Plan, &grant).is_subset(&agent));
+        assert!(["files", "process", "http"].iter().all(|one| agent.contains(*one)));
         let full = names(Mode::Full, &grant);
         assert!(agent.is_subset(&full) && full.contains("browser_evaluate"));
         for verb in [
@@ -671,10 +653,8 @@ mod tests {
     }
     #[test]
     fn a_mode_is_laid_over_a_call_as_the_grant_says() {
-        let stored = grant();
-        let plan = supervised(stored.clone(), &Chat::of(Mode::Plan));
-        assert_eq!(plan.chat.as_ref().map(|chat| chat.mode.as_str()), Some("plan"));
-        assert_eq!(Grant { chat: None, ..plan }, stored);
+        let auto = supervised(grant(), &Chat::of(Mode::Auto));
+        assert_eq!(auto.chat.as_ref().map(|chat| chat.mode.as_str()), Some("auto"));
         let laid = grant();
         assert_eq!(laid.mode, GrantMode::Unsupervised);
         assert!(laid.asks.is_empty());
@@ -683,12 +663,8 @@ mod tests {
     }
     #[test]
     fn a_lent_caller_tells_the_window_its_whole_chat() {
-        for (mode, word) in [
-            (Mode::Approve, "approve"),
-            (Mode::Auto, "auto"),
-            (Mode::Full, "full"),
-            (Mode::Plan, "plan"),
-        ] {
+        for (mode, word) in [(Mode::Approve, "approve"), (Mode::Auto, "auto"), (Mode::Full, "full")]
+        {
             let chat = Chat {
                 mode,
                 without: vec!["browser_open".into()],
@@ -756,16 +732,11 @@ mod tests {
         };
         assert!(refused(&narrow, "edit_note") && refused(&narrow, "browser_open"));
         assert!(!refused(&narrow, "read_note") && !refused(&narrow, "agent_status"));
-        let plan = Chat::of(Mode::Plan);
-        for verb in ["edit_note", "write_note", "browser_click"] {
-            assert!(refused(&plan, verb), "{verb}");
-        }
-        for verb in ["create_note", "run_agent", "read_note", "agent_status"] {
-            assert!(!refused(&plan, verb), "{verb}");
-        }
         let kept = Chat { without: vec!["mcp__fake__shout".into()], ..Chat::of(Mode::Full) };
         assert!(refused(&kept, "mcp__fake__shout") && !refused(&kept, "edit_note"));
-        assert!(!refused(&Chat::of(Mode::Full), "edit_note"));
+        for mode in [Mode::Approve, Mode::Auto, Mode::Full] {
+            assert!(!refused(&Chat::of(mode), "edit_note") && !refused(&Chat::of(mode), "files"));
+        }
         let told = Caller::Agent(Box::new(supervised(grant(), &narrow))).told().expect("told");
         assert!(told["chat"].get("kept_out").is_none());
     }
@@ -785,7 +756,6 @@ mod tests {
             open.allows("write_note") && open.allows("mcp__any__tool") && !open.allows("edit_note")
         );
         assert!(!Chat { only: Some(Vec::new()), ..Chat::of(Mode::Full) }.allows("read_note"));
-        assert!(Chat::of(Mode::Plan).allows("edit_note"));
     }
     #[test]
     fn a_provider_id_that_is_not_one_makes_no_grant() {
@@ -798,8 +768,8 @@ mod tests {
     #[test]
     fn modes_read_as_the_window_names_them() {
         let read: Vec<Mode> =
-            serde_json::from_str(r#"["approve","auto","full","plan","agent"]"#).expect("modes");
-        assert_eq!(read, [Mode::Approve, Mode::Auto, Mode::Full, Mode::Plan, Mode::Full]);
+            serde_json::from_str(r#"["approve","auto","full","agent"]"#).expect("modes");
+        assert_eq!(read, [Mode::Approve, Mode::Auto, Mode::Full, Mode::Full]);
         assert!(serde_json::from_str::<Mode>(r#""ask""#).is_err());
     }
     struct Fake {
@@ -854,7 +824,7 @@ mod tests {
         rendered["_meta"][META]["status"].as_str().unwrap_or("ran")
     }
     const META: &str = "so.orden.Orden/answer";
-    const MODES: [Mode; 4] = [Mode::Approve, Mode::Auto, Mode::Full, Mode::Plan];
+    const MODES: [Mode; 3] = [Mode::Approve, Mode::Auto, Mode::Full];
     #[test]
     fn each_mode_lists_and_asks_for_outside_tools_as_their_permission_says() {
         let every = || {
@@ -868,12 +838,11 @@ mod tests {
         };
         for mode in MODES {
             let outside = fake(every());
-            let (tools, _) = outside_listed(&outside, mode);
+            let (tools, _) = outside_listed(&outside);
             let names: BTreeSet<String> =
                 tools.iter().filter_map(|one| one["name"].as_str().map(str::to_owned)).collect();
-            for (name, read_only, permission) in every() {
-                let listed =
-                    !matches!(permission, Permission::Off) && (mode != Mode::Plan || read_only);
+            for (name, _, permission) in every() {
+                let listed = !matches!(permission, Permission::Off);
                 assert_eq!(names.contains(&exposed(name)), listed, "{mode:?} {name}");
                 let grant = agent(&format!("table-{mode:?}-{name}"));
                 let called =
@@ -886,7 +855,7 @@ mod tests {
                 let asks = match mode {
                     Mode::Full => false,
                     Mode::Approve => true,
-                    Mode::Auto | Mode::Plan => matches!(permission, Permission::Ask),
+                    Mode::Auto => matches!(permission, Permission::Ask),
                 };
                 assert_eq!(status(&rendered) == "needs_approval", asks, "{mode:?} {name}");
                 assert_eq!(matches!(answer, Answer::NeedsApproval { .. }), asks, "{mode:?} {name}");
@@ -899,7 +868,6 @@ mod tests {
                 Mode::Full => vec!["look", "peek", "make", "shout"],
                 Mode::Approve => vec![],
                 Mode::Auto => vec!["look", "make"],
-                Mode::Plan => vec!["look"],
             };
             assert_eq!(ran, expected, "{mode:?}");
         }
@@ -993,7 +961,7 @@ mod tests {
         assert!(
             outside_call(&outside, &grant, Mode::Auto, "mcp__other__read_file", json!({})).is_err()
         );
-        let (tools, servers) = outside_listed(&outside, Mode::Auto);
+        let (tools, servers) = outside_listed(&outside);
         assert_eq!(
             tools,
             [json!({

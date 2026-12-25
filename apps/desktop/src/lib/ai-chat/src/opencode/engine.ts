@@ -35,9 +35,6 @@ const LOOKS_FOR = 60_000
 const STOPS = { first: 500, most: 5_000 }
 const FAILED = 'OpenCode failed'
 const after = <T>(ms: number, value: T): Promise<T> => new Promise((resolve) => setTimeout(() => resolve(value), ms))
-export function presetOf(mode: Thread['mode']): Preset {
-  return mode === 'auto' || mode === 'full' ? mode : 'approve'
-}
 export function modelOf(model: string): { providerID?: string; modelID?: string } {
   const at = model.indexOf('/')
   return at > 0 ? { providerID: model.slice(0, at), modelID: model.slice(at + 1) } : {}
@@ -180,9 +177,8 @@ export function createOpenCodeEngine(
   }
   async function answer({ thread, message, signal }: Sent, pen: Pen): Promise<End> {
     const { mode } = thread
-    const preset = presetOf(mode)
     pen.open()
-    const session = await until(signal, readied(thread, preset))
+    const session = await until(signal, readied(thread, mode))
     const before = new Set(feed.turns(session).map((one) => one.id))
     const said = () => feed.turns(session).filter((one) => !before.has(one.id))
     const mine = new Map<string, { turn: Turn; seen: string[] }>()
@@ -237,7 +233,7 @@ export function createOpenCodeEngine(
     try {
       await until(signal, pen.hear(grantOf('opencode')))
       const own = await until(signal, standingFor(setup, thread))
-      await until(signal, wiring.ready(preset))
+      await until(signal, wiring.ready(mode))
       const end = await prompted([SYSTEM[mode], OWN_TOOLS, own].filter(Boolean).join('\n\n'))
       sync()
       return end
@@ -277,7 +273,7 @@ export function createOpenCodeEngine(
     async compact(thread, _focus, signal) {
       const { providerID, modelID } = modelOf(thread.model)
       if (!openCodeSessions.of(thread.id) || !providerID || !modelID) return
-      const session = await until(signal, readied(thread, presetOf(thread.mode)))
+      const session = await until(signal, readied(thread, thread.mode))
       signal.throwIfAborted()
       const { run, stop } = compacting(session, { providerID, modelID })
       signal.addEventListener('abort', () => void stop(), { once: true })

@@ -199,11 +199,8 @@ impl Drive {
         self.call("PATCH", &format!("/session/{id}"), Some(&chat));
         id
     }
-    fn prompt(&self, session: &str, agent: Option<&str>, words: &str) {
-        let mut body = json!({ "parts": [{ "type": "text", "text": words }] });
-        if let Some(agent) = agent {
-            body["agent"] = json!(agent);
-        }
+    fn prompt(&self, session: &str, words: &str) {
+        let body = json!({ "parts": [{ "type": "text", "text": words }] });
         self.call("POST", &format!("/session/{session}/prompt_async"), Some(&body));
     }
     fn asked(&mut self, from: usize, session: &str) -> Value {
@@ -244,7 +241,7 @@ impl Drive {
         let session = self.session();
         let since = self.calls();
         let from = self.mark();
-        self.prompt(&session, None, &format!("tool: orden_{tool}"));
+        self.prompt(&session, &format!("tool: orden_{tool}"));
         self.idle(from, &session);
         assert!(self.asked_none(from, &session), "orden_{tool} asked");
         assert_eq!(
@@ -265,7 +262,7 @@ impl Drive {
         let session = self.session();
         let since = self.calls();
         let from = self.mark();
-        self.prompt(&session, None, &format!("tool: orden_{tool}"));
+        self.prompt(&session, &format!("tool: orden_{tool}"));
         let asked = self.asked(from, &session);
         assert_eq!(asked["properties"]["permission"], format!("orden_{tool}"));
         let from = self.mark();
@@ -273,11 +270,11 @@ impl Drive {
         self.idle(from, &session);
         assert!(self.called(tool, since).is_none(), "a refused orden_{tool} reached Orden");
     }
-    fn never_reaches(&mut self, tool: &str, agent: Option<&str>) {
+    fn never_reaches(&mut self, tool: &str) {
         let session = self.session();
         let since = self.calls();
         let from = self.mark();
-        self.prompt(&session, agent, &format!("tool: orden_{tool}"));
+        self.prompt(&session, &format!("tool: orden_{tool}"));
         self.idle(from, &session);
         assert!(self.asked_none(from, &session), "orden_{tool} asked instead of being refused");
         assert!(self.called(tool, since).is_none(), "orden_{tool} reached Orden");
@@ -291,7 +288,7 @@ impl Drive {
             format!("bash: echo poured > {}", poured.display()),
         ] {
             let from = self.mark();
-            self.prompt(&session, None, &line);
+            self.prompt(&session, &line);
             self.idle(from, &session);
             assert!(
                 self.asked_none(from, &session),
@@ -303,40 +300,20 @@ impl Drive {
         if preset == Preset::Full {
             let scratch = self.root.join("plot.txt");
             let from = self.mark();
-            self.prompt(&session, None, &format!("write: {}", scratch.display()));
+            self.prompt(&session, &format!("write: {}", scratch.display()));
             self.idle(from, &session);
             assert!(scratch.exists(), "the engine could not write its own folder");
         }
     }
-    fn plan_stays_read_only(&mut self) {
-        self.never_reaches("add_task", Some("plan"));
-        let session = self.session();
-        let target = self.root.join("planned.txt");
-        let from = self.mark();
-        self.prompt(&session, Some("plan"), &format!("write: {}", target.display()));
-        self.idle(from, &session);
-        assert!(!target.exists(), "the Plan agent wrote a file");
-        assert!(
-            !self.heard[from..].iter().any(|one| one["type"] == "permission.asked"
-                && one["properties"]["sessionID"] == session.as_str()),
-            "the Plan agent asked to edit instead of being refused"
-        );
-        let messages = self.call("GET", &format!("/session/{session}/message"), None).body;
-        let first = messages.as_array().and_then(|all| all.first()).expect("a message");
-        assert_eq!(first["info"]["role"], "user");
-        assert_eq!(first["info"]["agent"], "plan");
-        let place = target.display().to_string();
-        let offered = self.model.asked.held().iter().any(|body| {
-            body["messages"].to_string().contains(&place)
-                && body["tools"]
-                    .as_array()
-                    .is_some_and(|all| all.iter().any(|tool| tool["function"]["name"] == "write"))
-        });
-        let refused = self.heard[from..].iter().any(|one| {
-            let part = &one["properties"]["part"];
-            part["tool"] == "write" && part["state"]["status"] == "error"
-        });
-        assert!(!offered || refused, "the Plan agent's write was neither withheld nor refused");
+    fn offers_no_plan_agent(&mut self) {
+        let agents = self.call("GET", "/agent", None).body;
+        let names: Vec<&str> = agents
+            .as_array()
+            .expect("agents")
+            .iter()
+            .filter_map(|one| one["name"].as_str())
+            .collect();
+        assert!(names.contains(&"build") && !names.contains(&"plan"), "{names:?}");
     }
 }
 impl Drop for Drive {
@@ -535,9 +512,7 @@ fn under_approve_the_engine_asks_runs_refuses_and_reports_as_orden_relies_on() {
     assert_eq!(config["permission"]["orden_add_task"], "ask");
     assert_eq!(config["permission"]["orden_read_note"], "allow");
     assert_eq!(config["permission"]["orden_run_agent"], "deny");
-    assert_eq!(config["agent"]["plan"]["permission"]["orden_add_task"], "deny");
     assert_eq!(config["permission"]["bash"]["*"], "ask");
-    assert_eq!(config["agent"]["plan"]["permission"]["edit"]["*"], "deny");
     assert_eq!(config["mcp"]["orden"]["type"], "remote");
     let mcp = drive.call("GET", "/mcp", None).body;
     assert_eq!(mcp["orden"]["status"], "connected", "{mcp}");
@@ -548,7 +523,7 @@ fn under_approve_the_engine_asks_runs_refuses_and_reports_as_orden_relies_on() {
     orden_base::paths::put(&kept, "x").expect("kept");
     let session = drive.session();
     let from = drive.mark();
-    drive.prompt(&session, None, "bash: rm work/gone.txt");
+    drive.prompt(&session, "bash: rm work/gone.txt");
     let asked = drive.asked(from, &session);
     assert_eq!(asked["properties"]["permission"], "bash");
     assert!(asked["properties"]["tool"]["callID"].is_string(), "{asked}");
@@ -566,7 +541,7 @@ fn under_approve_the_engine_asks_runs_refuses_and_reports_as_orden_relies_on() {
         tools_said(&drive.heard[from..])
     );
     let from = drive.mark();
-    drive.prompt(&session, None, "bash: rm work/kept.txt");
+    drive.prompt(&session, "bash: rm work/kept.txt");
     let asked = drive.asked(from, &session);
     let from = drive.mark();
     drive.reply(&asked, "reject", Some("not now"));
@@ -581,7 +556,7 @@ fn under_approve_the_engine_asks_runs_refuses_and_reports_as_orden_relies_on() {
     assert!(refused, "the refusal did not reach the tool with its message");
     let from = drive.mark();
     let since = drive.calls();
-    drive.prompt(&session, None, "tool: orden_add_task");
+    drive.prompt(&session, "tool: orden_add_task");
     let asked = drive.asked(from, &session);
     assert_eq!(asked["properties"]["permission"], "orden_add_task");
     let from = drive.mark();
@@ -589,7 +564,7 @@ fn under_approve_the_engine_asks_runs_refuses_and_reports_as_orden_relies_on() {
     drive.idle(from, &session);
     assert!(drive.called("add_task", since).is_some(), "a tool allowed once did not reach Orden");
     drive.runs_unasked("read_note");
-    drive.never_reaches("run_agent", None);
+    drive.never_reaches("run_agent");
     {
         let heard = drive.mcp.heard.held();
         assert!(heard.iter().any(|(_, method, _)| method == "tools/list"), "{heard:?}");
@@ -599,7 +574,7 @@ fn under_approve_the_engine_asks_runs_refuses_and_reports_as_orden_relies_on() {
             "{heard:?}"
         );
     }
-    drive.plan_stays_read_only();
+    drive.offers_no_plan_agent();
     let now = shapes(&drive.heard);
     let text = format!("{}\n", serde_json::to_string_pretty(&now).expect("json"));
     compared("events.json", &now, text, shapes_missing);
@@ -633,7 +608,7 @@ fn the_engine_reads_and_writes_nothing_in_the_reader_s_own_home() {
     assert_ne!(config["username"], MARK, "the engine read the reader's own ~/.opencode");
     let session = drive.session();
     let from = drive.mark();
-    drive.prompt(&session, None, "Say hello.");
+    drive.prompt(&session, "Say hello.");
     drive.idle(from, &session);
     std::thread::sleep(Duration::from_secs(3));
     let asked = drive.model.asked.held().iter().map(Value::to_string).collect::<String>();
@@ -658,12 +633,11 @@ fn the_engine_reads_and_writes_nothing_in_the_reader_s_own_home() {
     );
 }
 #[test]
-fn auto_asks_only_the_risky_tools_full_none_and_plan_stays_read_only_under_both() {
+fn auto_asks_only_the_risky_tools_and_full_none() {
     for preset in [Preset::Auto, Preset::Full] {
         let mut drive = Drive::start(preset);
-        drive.plan_stays_read_only();
         drive.runs_unasked("add_task");
-        drive.never_reaches("run_agent", None);
+        drive.never_reaches("run_agent");
         if preset == Preset::Auto {
             drive.asks_first("files");
         } else {

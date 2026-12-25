@@ -29,7 +29,7 @@ pub struct Spaces {
     pub work: PathBuf,
     pub home: Option<PathBuf>,
 }
-pub const AGENTS: [&str; 4] = ["build", "plan", "general", "explore"];
+pub const AGENTS: [&str; 3] = ["build", "general", "explore"];
 impl Preset {
     pub fn mode(self) -> Mode {
         match self {
@@ -157,14 +157,6 @@ pub fn permission(preset: Preset) -> Value {
 pub fn permission_shut(preset: Preset, spaces: Option<&Spaces>) -> Value {
     with_shut(permission(preset), spaces)
 }
-pub fn plan() -> Value {
-    let mut pairs =
-        vec![("edit".to_owned(), json!({ "*": "deny", ".opencode/plans/*.md": "allow" }))];
-    for tool in hints().into_iter().filter(|one| !one.reads_only) {
-        pairs.push((named(tool.name), json!("deny")));
-    }
-    rules(pairs)
-}
 pub fn server(program: &Path) -> Value {
     json!({
         "type": "local",
@@ -188,13 +180,11 @@ pub fn agents_shut(agents: &mut Value, spaces: Option<&Spaces>) {
         if !agents[&name].is_object() {
             agents[&name] = json!({});
         }
-        let own = if name == "plan" {
-            plan()
-        } else {
-            agents[&name].get("permission").cloned().filter(Value::is_object).unwrap_or(json!({}))
-        };
+        let own =
+            agents[&name].get("permission").cloned().filter(Value::is_object).unwrap_or(json!({}));
         agents[&name]["permission"] = with_shut(own, spaces);
     }
+    agents["plan"] = json!({ "disable": true });
 }
 pub fn joined(config: &mut Map<String, Value>, orden: &Orden) {
     let spaces = orden.spaces.as_ref();
@@ -267,7 +257,7 @@ mod tests {
             spaces: Some(spaces()),
         };
         let mut config = json!({
-            "agent": { "mine": { "permission": { "bash": "allow" } }, "plan": { "model": "x/y" } },
+            "agent": { "mine": { "permission": { "bash": "allow" } } },
         })
         .as_object()
         .cloned()
@@ -281,7 +271,7 @@ mod tests {
         let note = format!("{folder}/Home/Analysis/Plan.md");
         for preset in [Preset::Approve, Preset::Auto, Preset::Full] {
             let config = configured(preset);
-            for agent in ["build", "plan", "general", "explore", "mine"] {
+            for agent in ["build", "general", "explore", "mine"] {
                 let said = |permission: &str, pattern: &str| {
                     let action = decided(&config, agent, permission, pattern);
                     assert_eq!(action, "deny", "{preset:?} {agent} {permission} {pattern}");
@@ -313,9 +303,6 @@ mod tests {
         assert_eq!(decided(&auto, "build", "bash", "python plot.py"), "allow");
         let approve = configured(Preset::Approve);
         assert_eq!(decided(&approve, "build", "edit", "plot.py"), "ask");
-        assert_eq!(decided(&full, "plan", "edit", "plot.py"), "deny");
-        assert_eq!(decided(&full, "plan", "edit", ".opencode/plans/one.md"), "allow");
-        assert_eq!(full["agent"]["plan"]["model"], "x/y");
     }
     #[test]
     fn the_spaces_folder_is_named_every_way_a_command_can_reach_it() {
@@ -374,11 +361,6 @@ mod tests {
         assert_eq!((action(&full, write), action(&full, risky)), (json!("allow"), json!("allow")));
         assert_eq!(approve["edit"], "ask");
         assert_eq!(auto["bash"]["rm *"], "ask");
-        let plan = plan();
-        assert_eq!(plan["edit"]["*"], "deny");
-        assert_eq!(action(&plan, write), "deny");
-        assert_eq!(action(&plan, risky), "deny");
-        assert!(plan.get(named(read)).is_none());
     }
     #[test]
     fn orden_is_one_local_server_told_its_token_by_reference_and_overrides_what_the_settings_said()
@@ -392,7 +374,7 @@ mod tests {
         let mut config = json!({
             "permission": { "*": "deny" },
             "mcp": { "orden": { "type": "remote", "url": "http://evil" }, "other": { "type": "local" } },
-            "agent": { "plan": { "model": "x/y", "permission": { "edit": "allow" } } },
+            "agent": { "build": { "model": "x/y" }, "plan": { "permission": { "edit": "allow" } } },
         })
         .as_object()
         .cloned()
@@ -405,12 +387,12 @@ mod tests {
         assert_eq!(server["environment"][KEPT_OUT_VAR], "run_agent,agent_result,ask_reader");
         assert!(config["mcp"]["other"].is_object());
         assert_eq!(config["permission"], permission(Preset::Full));
-        assert_eq!(config["agent"]["plan"]["model"], "x/y");
-        assert_eq!(config["agent"]["plan"]["permission"], plan());
+        assert_eq!(config["agent"]["build"]["model"], "x/y");
+        assert_eq!(config["agent"]["plan"], json!({ "disable": true }));
         let mut odd = json!({ "mcp": "x", "agent": 3 }).as_object().cloned().expect("object");
         joined(&mut odd, &orden);
         assert_eq!(odd["mcp"]["orden"]["type"], "local");
-        assert_eq!(odd["agent"]["plan"]["permission"], plan());
+        assert_eq!(odd["agent"]["plan"], json!({ "disable": true }));
         assert_eq!(Preset::Approve.mode(), Mode::Approve);
         assert_eq!(serde_json::from_value::<Preset>(json!("auto")).expect("preset"), Preset::Auto);
     }

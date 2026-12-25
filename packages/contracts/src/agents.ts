@@ -70,7 +70,7 @@ interface AgentGrant {
   readonly sites: Readonly<Record<string, string>>
 }
 interface AgentChat {
-  readonly mode: 'approve' | 'auto' | 'full' | 'plan'
+  readonly mode: 'approve' | 'auto' | 'full'
   readonly without?: readonly string[]
   readonly only?: readonly string[]
   readonly space?: string

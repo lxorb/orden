@@ -1799,11 +1799,11 @@ describe('an answer on its way', () => {
       expect(onDisk(thread.id)).toMatchObject({ mode: 'approve', model: 'm', effort: 'auto' })
     })
     expect(thread).toMatchObject({ mode: 'auto', model: 'other', effort: 'high' })
-    chat.setMode('plan')
-    await waitFor(() => expect(onDisk(thread.id)).toMatchObject({ mode: 'plan', model: 'm' }))
+    chat.setMode('full')
+    await waitFor(() => expect(onDisk(thread.id)).toMatchObject({ mode: 'full', model: 'm' }))
     engaged[0]?.()
     await ended
-    expect(thread).toMatchObject({ mode: 'plan', model: 'm', effort: 'auto' })
+    expect(thread).toMatchObject({ mode: 'full', model: 'm', effort: 'auto' })
     expect(thread).not.toHaveProperty('own')
   })
   test('is written again while nothing arrives, so another window knows it is alive', async () => {
@@ -2677,7 +2677,7 @@ describe('a chat started outside the panel', () => {
   test('is an Approve chat, whatever mode a chat in the panel was last put in', async () => {
     const chat = await opened()
     await waitFor(() => expect(chat.head).not.toBeNull())
-    chat.setMode('plan')
+    chat.setMode('auto')
     const { thread, ended } = chat.startHere('What does this word mean?', [], {
       front: null,
       selection: '',
@@ -2686,7 +2686,7 @@ describe('a chat started outside the panel', () => {
     await ended
     expect(thread.mode).toBe('approve')
     chat.newThread()
-    expect(chat.thread?.mode).toBe('plan')
+    expect(chat.thread?.mode).toBe('auto')
   })
 })
 describe('a chat whose provider changed under it', () => {

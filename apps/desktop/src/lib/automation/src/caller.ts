@@ -20,7 +20,7 @@ export const READER: Caller = { agent: null }
 function texts(value: unknown): string[] {
   return Array.isArray(value) ? value.filter((one): one is string => typeof one === 'string') : []
 }
-const CHAT_MODES = ['approve', 'auto', 'full', 'plan'] as const
+const CHAT_MODES = ['approve', 'auto', 'full'] as const
 type ChatMode = (typeof CHAT_MODES)[number]
 const isChatMode = (value: unknown): value is ChatMode => CHAT_MODES.some((one) => one === value)
 function chatOf(told: unknown) {

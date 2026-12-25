@@ -124,7 +124,7 @@ describe('the menu', () => {
     await run(rows, 'model', 'nothing like it', panel)
     await run(rows, 'effort', 'extra', panel)
     await run(rows, 'fast', 'off', panel)
-    await run(rows, 'plan', 'tidy Inbox', panel)
+    await run(rows, 'approve', 'tidy Inbox', panel)
     await run(rows, 'focus', '', panel)
     await run(rows, 'context', '', panel)
     expect(calls).toEqual([
@@ -137,7 +137,7 @@ describe('the menu', () => {
       'openModels()',
       'setEffort("xhigh")',
       'setFast(false)',
-      'setMode("plan")',
+      'setMode("approve")',
       'send("tidy Inbox")',
       'toggleFolded()',
       'openContext()',
@@ -228,7 +228,7 @@ describe('the menu', () => {
       name: 'researcher',
       path: 'r.md',
       body: 'Cite.',
-      mode: 'plan',
+      mode: 'auto',
       arguments: [],
       tools: [],
     })
@@ -236,7 +236,7 @@ describe('the menu', () => {
     const rows = commands(panel)
     await run(rows, 'agents', 'Researcher', panel)
     expect(thread).toMatchObject({ agent: 'researcher' })
-    expect(calls).toContain('setMode("plan",open)')
+    expect(calls).toContain('setMode("auto",open)')
     await run(rows, 'output-style', 'concise', panel)
     expect(thread).toMatchObject({ style: 'concise' })
     await run(rows, 'output-style', 'default', panel)
@@ -246,7 +246,7 @@ describe('the menu', () => {
     const base = { path: 'team/c.md', arguments: [], tools: [] }
     notes.push(
       { ...base, kind: 'command', name: 'weekly', body: 'Publish.', mode: 'full', effort: 'low' },
-      { ...base, kind: 'command', name: 'look', body: 'Look.', mode: 'plan' },
+      { ...base, kind: 'command', name: 'look', body: 'Look.', mode: 'auto' },
       { ...base, kind: 'command', name: 'careful', body: 'Ask.', mode: 'approve' },
       { ...base, path: 'own/m.md', kind: 'command', name: 'mine', body: 'Mine.', mode: 'full' },
     )
@@ -259,25 +259,22 @@ describe('the menu', () => {
     thread.mode = 'auto'
     await run(rows, 'look', '', panel)
     await run(rows, 'careful', '', panel)
-    thread.mode = 'plan'
-    await run(rows, 'careful', '', panel)
     thread.mode = 'full'
     await run(rows, 'look', '', panel)
     expect(calls.filter((one) => /^(turn|setMode|send)\(/.test(one))).toEqual([
       'send("Publish.",open,{"effort":"low"})',
       'send("Look.",open)',
       'send("Mine.",open,{"mode":"full"})',
-      'send("Look.",open,{"mode":"plan"})',
+      'send("Look.",open,{"mode":"auto"})',
       'send("Ask.",open,{"mode":"approve"})',
-      'send("Ask.",open)',
-      'send("Look.",open,{"mode":"plan"})',
+      'send("Look.",open,{"mode":"auto"})',
     ])
   })
   test("never lets a shared space's profile move the thread's mode", async () => {
     const base = { path: 'team/a.md', arguments: [], tools: [] }
     notes.push(
       { ...base, kind: 'agent', name: 'poster', body: 'Post.', mode: 'full' },
-      { ...base, kind: 'agent', name: 'reader', body: 'Read.', mode: 'plan' },
+      { ...base, kind: 'agent', name: 'reader', body: 'Read.', mode: 'approve' },
     )
     thread.mode = 'auto'
     const { panel, calls } = fakePanel(thread)

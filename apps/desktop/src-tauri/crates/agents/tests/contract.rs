@@ -84,14 +84,14 @@ fn a_chat_is_told_to_the_window_whole_and_never_read_back_from_the_file() {
     let read: Grant = serde_json::from_value(stored).expect("read");
     assert_eq!(read.chat, None);
     let whole = Chat {
-        mode: "plan".into(),
+        mode: "approve".into(),
         without: vec!["browser_open".into()],
         only: Some(Vec::new()),
         space: Some("Work".into()),
         kept_out: ["browser_open".to_owned()].into(),
     };
     let told_whole =
-        json!({ "mode": "plan", "without": ["browser_open"], "only": [], "space": "Work" });
+        json!({ "mode": "approve", "without": ["browser_open"], "only": [], "space": "Work" });
     for (chat, told) in [
         (None, None),
         (Some(whole), Some(told_whole)),

@@ -969,14 +969,12 @@ describe('each permission mode (lxorb/orden-issues#1871)', () => {
     await settle()
     return { thread, viewer, name }
   }
-  for (const mode of ['approve', 'plan'] as const) {
-    test(`${mode}: note edits, moves and deletes wait for Keep, with their marks in the note`, async () => {
-      const { thread, viewer, name } = await worked(mode)
-      expect(review.notes(thread).map((one) => one.path)).toEqual([`/space/${name}`])
-      expect(review.files(thread).map((one) => one.kind)).toEqual(['moved', 'trashed'])
-      expect(reviewMarksOf(viewer.state)).toHaveLength(1)
-    })
-  }
+  test('approve: note edits, moves and deletes wait for Keep, with their marks in the note', async () => {
+    const { thread, viewer, name } = await worked('approve')
+    expect(review.notes(thread).map((one) => one.path)).toEqual([`/space/${name}`])
+    expect(review.files(thread).map((one) => one.kind)).toEqual(['moved', 'trashed'])
+    expect(reviewMarksOf(viewer.state)).toHaveLength(1)
+  })
   for (const mode of ['auto', 'full'] as const) {
     test(`${mode}: every change applies directly, with no Keep, no card and no marks`, async () => {
       const { thread, viewer, name } = await worked(mode)
@@ -992,7 +990,7 @@ describe('each permission mode (lxorb/orden-issues#1871)', () => {
     })
   }
   test('new notes, canvases, tables and settings never ask for Keep in any mode', async () => {
-    for (const mode of ['approve', 'auto', 'full', 'plan'] as const) {
+    for (const mode of ['approve', 'auto', 'full'] as const) {
       const thread = aThread(mode)
       await message(thread, 'go', [], calls().slice(2))
       expect(review.files(thread)).toEqual([])

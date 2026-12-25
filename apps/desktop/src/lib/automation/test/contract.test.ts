@@ -10,22 +10,22 @@ describe('who asks', () => {
   })
   test('a built-in grant carries its chat, any other grant or a mode no chat has carries none', () => {
     const grant = { id: 'orden-anthropic', name: 'Claude', mode: 'unsupervised', built_in: true }
-    const chat = { mode: 'plan', without: ['edit_note', 4], only: ['read_note'], space: 'Work' }
+    const chat = { mode: 'auto', without: ['edit_note', 4], only: ['read_note'], space: 'Work' }
     expect(api.callerOf({ ...grant, chat })).toHaveProperty('chat', {
-      mode: 'plan',
+      mode: 'auto',
       without: ['edit_note'],
       only: ['read_note'],
       space: 'Work',
     })
-    expect(api.callerOf({ ...grant, chat: { mode: 'plan', without: [], only: [], space: '' } })).toHaveProperty(
+    expect(api.callerOf({ ...grant, chat: { mode: 'auto', without: [], only: [], space: '' } })).toHaveProperty(
       'chat',
       {
-        mode: 'plan',
+        mode: 'auto',
         only: [],
       },
     )
     expect(api.callerOf({ ...grant, chat: { mode: 'write everything' } })).not.toHaveProperty('chat')
-    expect(api.callerOf({ ...grant, chat_mode: 'plan' })).not.toHaveProperty('chat')
+    expect(api.callerOf({ ...grant, chat_mode: 'auto' })).not.toHaveProperty('chat')
     expect(api.callerOf(grant)).not.toHaveProperty('chat')
     expect(api.callerOf({ id: 'claude-code', mode: 'unsupervised', chat })).not.toHaveProperty('chat')
   })

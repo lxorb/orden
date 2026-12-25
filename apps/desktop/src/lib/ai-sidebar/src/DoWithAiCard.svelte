@@ -28,10 +28,7 @@
     <div class="orden-setting-value">
       <Select
         value={task.mode}
-        options={MODES.filter((one) => one !== 'plan').map((one) => ({
-          value: one,
-          label: modeWord(one),
-        }))}
+        options={MODES.map((one) => ({ value: one, label: modeWord(one) }))}
         onchange={(value: string) => rememberTaskMode(modeIn(value) ?? task.mode)}
         label="Do with AI"
         plain

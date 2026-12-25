@@ -123,7 +123,6 @@ const ROWS: readonly Row[] = [
   row('fast [on|off]', [], 'The faster tier', ({ args, panel }) => panel.setFast(onOff(args))),
   row('output-style [style]', ['personality', 'style'], 'How answers read', inThread(outputStyle)),
   row('approve [task]', ['ask'], 'Approve mode', inMode('approve')),
-  row('plan [task]', [], 'Plan mode', inMode('plan')),
   row('auto [task]', ['agent'], 'Auto mode', inMode('auto')),
   row('full [task]', ['yolo', 'bypass'], 'Full permissions', inMode('full')),
   row('agents [name]', ['subagents'], 'Agent profile', inThread(agents)),

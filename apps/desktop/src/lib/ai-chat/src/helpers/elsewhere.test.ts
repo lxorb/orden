@@ -38,8 +38,8 @@ afterEach(() => {
   world.adopted.length = 0
 })
 describe('a helper whose parent chat lives in another window', () => {
-  test.each<Mode>(['plan', 'approve'])('works in the asker’s %s mode, never a wider one', async (mode) => {
-    const said = await runAgent({ prompt: 'Find the herons.' }, { thread: 'plan-thread-in-window-2', mode })
+  test.each<Mode>(['auto', 'approve'])('works in the asker’s %s mode, never a wider one', async (mode) => {
+    const said = await runAgent({ prompt: 'Find the herons.' }, { thread: 'a-thread-in-window-2', mode })
     expect(said).not.toHaveProperty('refused')
     expect(world.adopted.map((one) => one.mode)).toEqual([mode])
   })

@@ -64,7 +64,7 @@ function features(): Feature[] {
             word: OPENCODE_WORD,
             label: 'OpenCode engine',
             hint: 'Runs the AI chat through OpenCode, with its agents, models and permission presets; old chats stay readable.',
-            words: ['opencode', 'engine', 'agent', 'agents', 'ai', 'plan', 'build'],
+            words: ['opencode', 'engine', 'agent', 'agents', 'ai', 'build'],
           },
         ]
       : []),

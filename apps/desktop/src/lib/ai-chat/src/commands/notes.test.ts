@@ -37,7 +37,7 @@ describe('a note as a command', () => {
       expect.objectContaining({
         kind: 'agent',
         name: 'researcher',
-        mode: 'plan',
+        mode: 'approve',
         tools: ['search_notes', 'read_note'],
       }),
     ])

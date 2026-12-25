@@ -6,15 +6,13 @@ interface AgentRow {
   name: string
   description: string
 }
-const BUILT_IN: AgentRow[] = [
-  { name: 'build', description: 'Works on your notes with the tools you allow' },
-  { name: 'plan', description: 'Reads and plans, changes nothing' },
-]
+const BUILT_IN: AgentRow[] = [{ name: FIRST_AGENT, description: 'Works on your notes with the tools you allow' }]
 class OpenCodeAgents {
   private readonly chosen = new Kept('orden:opencode-agents', (saved) => recordOf(saved, isString))
   rows = $state.raw<AgentRow[]>(BUILT_IN)
   of(thread: string): string {
-    return this.chosen.value[thread] ?? FIRST_AGENT
+    const chosen = this.chosen.value[thread]
+    return chosen === undefined || chosen === 'plan' ? FIRST_AGENT : chosen
   }
   choose(thread: string, name: string): void {
     this.chosen.change((chosen) => ({ ...chosen, [thread]: name }))

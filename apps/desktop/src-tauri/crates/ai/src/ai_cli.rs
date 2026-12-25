@@ -456,7 +456,7 @@ pub struct Opening {
     space: Option<String>,
 }
 pub(crate) fn kept_out_of(chat: &Chat) -> std::collections::BTreeSet<String> {
-    args::refused_in(chat.mode, &chat.without, chat.only.as_deref())
+    args::kept_out(&chat.without, chat.only.as_deref()).into_iter().collect()
 }
 impl Opening {
     fn chat(&self) -> Option<Chat> {
@@ -565,7 +565,7 @@ fn claude_command(
     command.envs(args::CLAUDE_SESSION_ENV);
     if let Some(token) = token {
         command.env(args::TOKEN_VAR, token);
-        command.env(args::KEPT_OUT_VAR, args::left_out(opening.mode, &opening.without));
+        command.env(args::KEPT_OUT_VAR, args::left_out(&opening.without));
     }
     Ok(command)
 }
@@ -968,10 +968,10 @@ mod tests {
     fn a_claude_code_session_answers_turn_after_turn_and_is_told_what_to_use() {
         let dir = tempfile::tempdir().expect("a folder");
         let shape = Shape {
-            mode: Some(Mode::Plan),
+            mode: Some(Mode::Approve),
             model: Some("opus"),
             effort: Some(Effort::High),
-            without: &[],
+            without: &["edit_note".to_owned()],
         };
         let (claude, heard) = claude_session("answer", shape, dir.path());
         claude.say(&turn("what is a heron")).expect("said");
@@ -1060,10 +1060,14 @@ mod tests {
         host.open(
             "one",
             one,
-            Some(Mode::Plan),
+            Some(Mode::Approve),
             Some("gpt-fake"),
             Some(Effort::Xhigh),
-            codex_app::From { fork_of: None, token: Some("abc123"), without: &[] },
+            codex_app::From {
+                fork_of: None,
+                token: Some("abc123"),
+                without: &["edit_note".to_owned()],
+            },
         )
         .expect("opened");
         let other = codex_app::From { token: Some("def456"), ..codex_app::From::default() };

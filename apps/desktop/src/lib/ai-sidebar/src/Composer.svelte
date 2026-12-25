@@ -232,7 +232,7 @@
     chat.submit(around())
   }
   const KEYS: readonly (readonly [string, () => void])[] = [
-    ['ai.mode', nextMode],
+    ['ai.mode', () => chat.nextMode()],
     ['ai.model', () => (chat.popover = chat.popover === 'model' ? null : 'model')],
     ['ai.effort', () => chat.setEffort('next')],
     ['ai.steer', () => (chat.canSteer ? chat.steer() : void submit())],
@@ -337,13 +337,11 @@
       checked: mode === one,
       run: () => chat.setMode(one),
     })
-    const presets = MODES.filter((one) => one !== 'plan').map(row)
-    menu.show(event, openCode ? presets : [...presets, DIVIDER, row('plan')], { title: 'Permissions' })
+    menu.show(event, MODES.map(row), { title: 'Permissions' })
   }
   const listedHead = $derived(head ? chat.heads.find((one) => one.id === head.id) : undefined)
   const earlier = $derived(openCode && !!listedHead && openCodeSessions.earlier(listedHead))
-  const told = $derived(head?.mode ?? FIRST_MODE)
-  const mode = $derived(openCode && told === 'plan' ? 'approve' : told)
+  const mode = $derived(head?.mode ?? FIRST_MODE)
   const agent = $derived(head ? openCodeAgents.of(head.id) : FIRST_AGENT)
   const agentAbout = $derived(openCodeAgents.rows.find((one) => one.name === agent)?.description ?? '')
   async function agentMenu(event: MouseEvent) {
@@ -356,14 +354,10 @@
       checked: agent === one.name,
       run: () => openCodeAgents.choose(id, one.name),
     })
-    const isBuiltIn = (one: { name: string }) => one.name === 'build' || one.name === 'plan'
+    const isBuiltIn = (one: { name: string }) => one.name === FIRST_AGENT
     const builtIn = openCodeAgents.rows.filter(isBuiltIn).map(row)
     const own = openCodeAgents.rows.filter((one) => !isBuiltIn(one)).map(row)
     menu.show(event, own.length ? [...builtIn, DIVIDER, ...own] : builtIn, { title: 'Agent' })
-  }
-  function nextMode() {
-    if (openCode) chat.setMode(mode === 'approve' ? 'auto' : 'approve')
-    else chat.nextMode()
   }
   const searching = $derived(chat.chips.some((one) => one.kind === 'web'))
   function toggleWeb() {

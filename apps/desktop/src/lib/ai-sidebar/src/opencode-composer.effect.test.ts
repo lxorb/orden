@@ -11,7 +11,6 @@ vi.mock('../../opencode-client/src/api', () => ({
     agents: () =>
       Promise.resolve([
         { name: 'build', mode: 'primary', description: 'Builds' },
-        { name: 'plan', mode: 'primary', description: 'Plans' },
         { name: 'explore', mode: 'subagent' },
         { name: 'notes', mode: 'primary', description: 'Tidies notes' },
         { name: 'title', mode: 'primary', hidden: true },
@@ -43,19 +42,18 @@ beforeEach(() => {
 })
 afterEach(() => vi.restoreAllMocks())
 describe('the composer with the OpenCode engine (#2470)', () => {
-  test('offers the three permission presets, and steps between Approve and Auto alone with the mode key', () => {
+  test('offers the three permission modes, and steps on with the mode key', () => {
     const { target } = draw(Composer)
     target.querySelector<HTMLButtonElement>('.controls .mode:not(.agent)')?.click()
     expect(menus).toEqual([['Approve', 'Auto', 'Full permissions']])
     press(target.querySelector('textarea'), 'Tab', { shiftKey: true })
-    expect(panel.setMode).toHaveBeenLastCalledWith('auto')
-    expect(panel.nextMode).not.toHaveBeenCalled()
+    expect(panel.nextMode).toHaveBeenCalledOnce()
   })
   test('chooses the chat’s agent from OpenCode’s, leaving out helpers and hidden ones', async () => {
     const { target, texts } = draw(Composer)
     expect(texts('.controls .agent')).toEqual(['Build'])
     target.querySelector<HTMLButtonElement>('.controls .agent')?.click()
-    await vi.waitFor(() => expect(menus).toEqual([['Build', 'Plan', 'Notes']]))
+    await vi.waitFor(() => expect(menus).toEqual([['Build', 'Notes']]))
     flushSync()
     expect(openCodeAgents.of('c1')).toBe('notes')
     expect(texts('.controls .agent')).toEqual(['Notes'])

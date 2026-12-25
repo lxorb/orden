@@ -42,14 +42,14 @@ const ask = (told: Record<string, unknown>) =>
 describe("a helper asked for by the app's own agent", () => {
   test("works in the mode, tools and space of the chat that asked, not the grant's", async () => {
     asked.length = 0
-    const chat = { mode: 'plan', without: ['edit_note'], only: ['read_note'], space: 'Work' }
+    const chat = { mode: 'auto', without: ['edit_note'], only: ['read_note'], space: 'Work' }
     expect(await ask({ ...grant, chat })).toMatchObject({ status: 'ok' })
-    expect(asked).toMatchObject([{ mode: 'plan', without: ['edit_note'], only: ['read_note'], space: 'Work' }])
+    expect(asked).toMatchObject([{ mode: 'auto', without: ['edit_note'], only: ['read_note'], space: 'Work' }])
   })
   test('is refused, and none is started, when the mode of the chat that asked is not known', async () => {
     asked.length = 0
     await expect(ask(grant)).rejects.toThrow('the mode of the chat that asked is not known')
-    await expect(ask({ ...grant, chat_mode: 'plan' })).rejects.toThrow('the mode of the chat that asked is not known')
+    await expect(ask({ ...grant, chat_mode: 'auto' })).rejects.toThrow('the mode of the chat that asked is not known')
     expect(asked).toEqual([])
   })
 })

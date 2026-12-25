@@ -83,9 +83,9 @@ describe('a helper', () => {
   })
   test('works in its parent’s mode, and a profile’s instructions come first', async () => {
     const { made, runs } = roads()
-    const plan = { ...parent('p2'), mode: 'plan' as const }
-    await helpers.start({ ...asked(plan, 'sonnet'), instructions: 'You review.' }, made)
-    expect(runs[0]?.thread.mode).toBe('plan')
+    const auto = { ...parent('p2'), mode: 'auto' as const }
+    await helpers.start({ ...asked(auto, 'sonnet'), instructions: 'You review.' }, made)
+    expect(runs[0]?.thread.mode).toBe('auto')
     expect(runs[0]?.text).toBe('You review.\n\nFind the herons.')
   })
   test('a model nobody offers is refused with the ones there are, and nothing runs', async () => {
