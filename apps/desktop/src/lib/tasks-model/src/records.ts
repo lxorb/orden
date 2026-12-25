@@ -22,7 +22,7 @@ export interface Kept extends InboxHeld {
 export type Judge = (was: Kept | null | undefined, item: Kept) => void
 export interface TodoDisk {
   items(): Promise<Kept[]>
-  put(items: readonly Kept[], cursor?: number, judge?: Judge): Promise<Kept[]>
+  put(items: readonly Kept[], judge: Judge | null, cursor?: number): Promise<Kept[]>
   cursor(): Promise<number>
   drop(items: readonly Kept[]): Promise<void>
   follow(read: () => Promise<unknown>): Following
@@ -30,7 +30,7 @@ export interface TodoDisk {
 }
 export const alike = (one: Kept | null | undefined, other: Kept): boolean =>
   JSON.stringify(one) === JSON.stringify(other)
-export function joined(was: Kept | null | undefined, item: Kept, judge?: Judge): Kept {
+export function joined(was: Kept | null | undefined, item: Kept, judge: Judge | null): Kept {
   judge?.(was, item)
   if (!was) return item
   const { fields, stamps } = mergedInbox(was, item)
@@ -85,20 +85,23 @@ export class TodoRecords {
   private async land(...put: Parameters<TodoDisk['put']>): Promise<void> {
     this.take(await this.disk.put(...put))
   }
-  async change(changes: readonly { id: string; fields: InboxFields }[], mends = false, judge?: Judge): Promise<void> {
+  async change(
+    changes: readonly { id: string; fields: InboxFields }[],
+    judge: Judge | null,
+    mends = false,
+  ): Promise<void> {
     const touched = changes.map(({ id, fields }): Kept => {
       const was = this.held.get(id)
       const dirty = Object.keys(fields)
       const over = dirty.map((key) => was?.stamps[key])
       const stamp = this.writer.stamp(over, mends)
-      const kept = joined(was, { id, fields, stamps: Object.fromEntries(dirty.map((key) => [key, stamp])), dirty })
-      if (!judge) this.held.set(id, kept)
-      return kept
+      const stamps = Object.fromEntries(dirty.map((key) => [key, stamp]))
+      return joined(was, { id, fields, stamps, dirty }, judge)
     })
-    if (judge) return this.land(touched, undefined, judge)
+    for (const one of touched) this.held.set(one.id, one)
     this.told()
     await putOrBack(
-      () => this.land(touched),
+      () => this.land(touched, judge),
       () => this.disk.items(),
       (onDisk) => {
         for (const one of touched) this.held.delete(one.id)
@@ -108,10 +111,13 @@ export class TodoRecords {
     )
   }
   async adopt(items: readonly Kept[]): Promise<void> {
-    await this.land(items.map((one) => ({ ...one, dirty: Object.keys(one.fields) })))
+    await this.land(
+      items.map((one) => ({ ...one, dirty: Object.keys(one.fields) })),
+      null,
+    )
   }
-  private sending(): InboxChange[] {
-    return [...this.held.values()]
+  private async sending(): Promise<InboxChange[]> {
+    return (await this.disk.items())
       .flatMap(({ id, fields, stamps, dirty }) => {
         const only = <T>(of: Record<string, T>) =>
           Object.fromEntries(Object.entries(of).filter(([key]) => dirty.includes(key)))
@@ -122,14 +128,14 @@ export class TodoRecords {
   }
   async exchange(server: TodoServer): Promise<boolean> {
     const onServer = ({ id, fields, stamps }: InboxChange): Kept => ({ id, fields, stamps, dirty: [] })
-    for (let sending = this.sending(); sending.length; sending = this.sending()) {
+    for (let sending = await this.sending(); sending.length; sending = await this.sending()) {
       if (!(await server.push(sending))) return false
-      await this.land(sending.map(onServer))
+      await this.land(sending.map(onServer), null)
     }
     for (let page = 0; page < MOST_PAGES; page += 1) {
       const got = await server.pull(this.cursor)
       if (!got) return false
-      await this.land(got.items.map(onServer), Math.max(this.cursor, got.cursor))
+      await this.land(got.items.map(onServer), null, Math.max(this.cursor, got.cursor))
       this.cursor = Math.max(this.cursor, got.cursor)
       if (!got.more) break
     }

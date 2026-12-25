@@ -32,7 +32,7 @@ vi.mock('../../tasks-model/src/api', async (importOriginal) => {
     startTodos: () => undefined,
   }
 })
-const { NO_LIST, todos } = await import('../../tasks-model/src/api')
+const { BY_HAND, NO_LIST, todos } = await import('../../tasks-model/src/api')
 const { modes } = await import('../../modes/src/api')
 const { startTodoReminders } = await import('./api')
 const { answerPresses } = await import('./start.svelte')
@@ -58,7 +58,7 @@ describe('desktop todo reminders', () => {
     )
     modes.set('remindBefore', 15)
     await vi.waitFor(() => expect(lastSet()?.map((one) => one.at)).toEqual([nineMinus(15)]))
-    await todos.change(NO_LIST, made.value.id, { title: 'Water the ferns' })
+    await todos.change(BY_HAND, made.value.id, { title: 'Water the ferns' })
     await vi.waitFor(() => expect(lastSet()?.map((one) => one.title)).toEqual(['Water the ferns']))
     modes.set('remindBefore', -1)
     await vi.waitFor(() => expect(lastSet()).toEqual([]))

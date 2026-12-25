@@ -508,7 +508,7 @@ const { theme } = await import('../src/lib/theme/src/api')
 vi.spyOn(theme, 'setScheme').mockReturnValue(undefined)
 const { protection } = await import('../src/lib/protect/src/protection.svelte')
 const { unlocks } = await import('../src/lib/protect/src/unlocked.svelte')
-const { NO_LIST, todos } = await import('../src/lib/tasks-model/src/api')
+const { BY_HAND, todos } = await import('../src/lib/tasks-model/src/api')
 const { wholeText } = await import('../src/lib/agent-docs/src/api')
 const EVERY =
   'context notes.read notes.write tree workspace workspace.focus browser browser.reader settings terminal'.split(' ')
@@ -1557,7 +1557,7 @@ describe('to-dos', () => {
   })
   test('keep a label given since the agent read them when labels are added and taken off by name', async () => {
     const { id } = await todo('add_task', { title: 'Pack', labels: ['home'] })
-    await todos.change(NO_LIST, id, (now) => ({ labels: [...now.labels, 'trip'] }))
+    await todos.change(BY_HAND, id, (now) => ({ labels: [...now.labels, 'trip'] }))
     const by = { addLabels: ['  family '], removeLabels: [' home'] }
     expect(await todo('update_task', { id, ...by })).toMatchObject({ labels: ['trip', 'family'] })
     const whole = { labels: ['a', 'b'], addLabels: ['c', 'b'], removeLabels: ['b', 'a'] }
@@ -1565,14 +1565,14 @@ describe('to-dos', () => {
   })
   test('keep a label given while the reader was asked about the whole list an agent sent', async () => {
     const { id } = await todo('add_task', { title: 'Pack', labels: ['home', 'trip'] })
-    beforeAnswer = () => void todos.change(NO_LIST, id, (now) => ({ labels: [...now.labels, 'urgent'] }))
+    beforeAnswer = () => void todos.change(BY_HAND, id, (now) => ({ labels: [...now.labels, 'urgent'] }))
     const asking = agent({ spaces: 'all', mode: 'confirm' })
     const changed = await todo('update_task', { id, labels: ['trip', 'family'] }, asking)
     expect(changed).toMatchObject({ labels: ['trip', 'urgent', 'family'] })
   })
   test('keep the words a person wrote until a call names the rev they were given with, whatever else it changes', async () => {
     const { id, rev } = await todo('add_task', { title: 'Rent', deadline: '2099-11-15', repeat: 'every month' })
-    await todos.change(NO_LIST, id, { description: 'Ask first' })
+    await todos.change(BY_HAND, id, { description: 'Ask first' })
     const was = todos.todos
     const refused = {
       code: 'rev_changed',
@@ -1586,14 +1586,22 @@ describe('to-dos', () => {
       }
     }
     expect(todos.todos).toEqual(was)
-    const ranked = await todo('update_task', { id, priority: 2 })
     const asking = agent({ spaces: 'all', mode: 'confirm' })
-    beforeAnswer = () => void todos.change(NO_LIST, id, { description: 'Ask twice' })
-    expect(await call('update_task', { id, title: 'Pay', if_rev: ranked.rev }, asking)).toMatchObject(refused)
+    for (const theirs of [{ description: 'Ask twice' }, { title: 'Rent due' }]) {
+      const ranked = await todo('update_task', { id, priority: 2 })
+      beforeAnswer = () => void todos.change(BY_HAND, id, theirs)
+      expect(await call('update_task', { id, title: 'Pay', if_rev: ranked.rev }, asking)).toMatchObject(refused)
+    }
     const [now] = (await resultOf<{ todos: Args[] }>('list_tasks', {}, all())).todos
     const paid = await todo('update_task', { id, title: 'Pay', done: true, if_rev: now?.rev })
     expect(paid).toMatchObject({ title: 'Pay', description: 'Ask twice', deadline: '2099-12-15', done: false })
     expect(await todo('update_task', { id, title: 'Pay more', if_rev: paid.rev })).toMatchObject({ title: 'Pay more' })
+  })
+  test('take every label of calls sent at once', async () => {
+    const { id } = await todo('add_task', { title: 'Rent' })
+    const labels = ['home', 'money', 'soon']
+    await Promise.all(labels.map((label) => todo('update_task', { id, addLabels: [label] })))
+    expect(todos.todo(id)?.labels).toEqual(labels)
   })
   test('that repeat are ticked once for the date the agent read, and a tick sent again is refused', async () => {
     const { id } = await todo('add_task', { title: 'Pay rent', deadline: '2099-11-15', repeat: 'every month' })

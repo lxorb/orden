@@ -45,7 +45,7 @@ export class MemoryTodoDisk implements TodoDisk {
   items(): Promise<Kept[]> {
     return Promise.resolve([...this.held.values()].map((one) => structuredClone(one)))
   }
-  put(items: readonly Kept[], cursor = this.at, judge?: Judge): Promise<Kept[]> {
+  put(items: readonly Kept[], judge: Judge | null, cursor = this.at): Promise<Kept[]> {
     const landed = items.map((item) => joined(this.held.get(item.id), structuredClone(item), judge))
     for (const kept of landed) this.held.set(kept.id, kept)
     this.at = cursor

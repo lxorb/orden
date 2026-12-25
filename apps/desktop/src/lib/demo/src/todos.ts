@@ -1,4 +1,4 @@
-import { addTask, NO_LIST, type TodoPatch, todos } from '../../tasks-model/src/api'
+import { addTask, BY_HAND, type TodoPatch, todos } from '../../tasks-model/src/api'
 import { baseOpening } from '../../views/src/api'
 import { box, Carried, fill, frame, nudged, phone, rest, shown, stepOf, stepper, until, type LoopScene } from './kit'
 import { keysOf, type Move, PAUSE, typedAt } from './motion'
@@ -45,7 +45,7 @@ export function todosScene(you: Pointer): LoopScene {
   let made: string | null = null
   const row = () => document.querySelector<HTMLElement>(`[data-todo="${made}"]`)
   const change = async (what: TodoPatch) => {
-    if (made) await todos.change(NO_LIST, made, what)
+    if (made) await todos.change(BY_HAND, made, what)
   }
   const remove = async () => {
     if (made) await todos.remove(made)

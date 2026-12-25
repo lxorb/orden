@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { providePort } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vitest'
-import { NO_LIST, addTask, todos } from '../../tasks-model/src/api'
+import { BY_HAND, addTask, todos } from '../../tasks-model/src/api'
 import { menu, type MenuEntry, prompt } from '../../ui-kit/src/api'
 import { undoToast } from '../../undo-toast/src/api'
 import { TodosBoard, TodosPanel } from '../src/api'
@@ -159,8 +159,8 @@ describe.each(VIEWS)('picking todos in the %s', (_, View) => {
   })
   test('the menu of a picked todo acts on all of them and says how many, an unpicked one is picked alone', async () => {
     const [a = '', b = '', c = ''] = await made('Pick a', 'Pick b', 'Pick c')
-    await todos.change(NO_LIST, c, { labels: ['home'] })
-    await todos.change(NO_LIST, b, { labels: ['work'] })
+    await todos.change(BY_HAND, c, { labels: ['home'] })
+    await todos.change(BY_HAND, b, { labels: ['work'] })
     const { press, row, picked } = shown(View)
     press(a, { ctrlKey: true })
     press(b, { ctrlKey: true })
@@ -194,7 +194,7 @@ describe.each(VIEWS)('picking todos in the %s', (_, View) => {
     list()?.dispatchEvent(new Event('scroll'))
     flushSync()
     expect(picked()).toEqual([a, b])
-    await todos.change(NO_LIST, b, { start: '2999-01-01' })
+    await todos.change(BY_HAND, b, { start: '2999-01-01' })
     await vi.waitFor(() => {
       flushSync()
       expect(picked()).toEqual([a])

@@ -36,7 +36,7 @@ export {
   sortedTodos,
 } from './query'
 export { followingMoves } from './relink'
-export { NO_LIST, TodoStore, type StoreWorld, type TodoList } from './store.svelte'
+export { BY_HAND, NO_LIST, TodoStore, type StoreWorld, type TodoList } from './store.svelte'
 export type { TodoServer } from './records'
 export { startTodos, todos } from './start.svelte'
 export { addEntry, addTask, listed } from './actions'

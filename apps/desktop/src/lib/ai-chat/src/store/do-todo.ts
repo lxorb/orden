@@ -1,12 +1,12 @@
 import { AGENT_WINDOW_VERBS, TOOL_NAMES } from '../../../agent-protocol/src/api'
 import { occurrenceField, type Todo } from '../../../tasks-model/src/api'
-import { unawaited, pressLoaded } from '@orden/contracts'
+import { unawaited, pressLoaded, todoRev } from '@orden/contracts'
 import { prompt } from '../../../ui-kit/src/api'
 import { DEFAULT_ASK, TASK_TOOLS, taskPrefs, type TaskTool } from './prefs'
 
 const FINISH = [
   'When it is done and you are sure it is, tick it with update_task (done: true) by its id below; if it has an Occurrence below, pass that date as occurrence, or an empty occurrence when it says none.',
-  'If you are not sure, or what it asks is unclear, or you need something from me, leave it open and say what you need in its description with update_task.',
+  'If you are not sure, or what it asks is unclear, or you need something from me, leave it open and say what you need in its description with update_task, passing the Rev below as if_rev.',
   'Always end with one of these two update_task calls: words in this chat alone are never read.',
 ].join(' ')
 export function askOf(todo: Todo, ask = DEFAULT_ASK): string {
@@ -15,7 +15,8 @@ export function askOf(todo: Todo, ask = DEFAULT_ASK): string {
   const about = [
     `Todo: ${todo.title}`,
     `Id: ${todo.id}`,
-    ...(todo.description.trim() ? [`Description: ${todo.description.trim()}`] : []),
+    `Rev: ${todoRev(todo)}`,
+    ...(todo.description ? [`Description: ${todo.description}`] : []),
     ...(todo.deadline ? [`Deadline: ${[todo.deadline, todo.deadlineTime].filter(Boolean).join(' ')}`] : []),
     ...(occurrence === undefined ? [] : [`Occurrence: ${occurrence || 'none'}`]),
     ...(todo.subtasks.length

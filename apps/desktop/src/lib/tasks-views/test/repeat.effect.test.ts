@@ -3,7 +3,7 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import { addDays } from '@orden/bases'
 import { dayOf } from '../../platform/src/api'
-import { NO_LIST, addTask, todos } from '../../tasks-model/src/api'
+import { BY_HAND, addTask, todos } from '../../tasks-model/src/api'
 import { undoToast } from '../../undo-toast/src/api'
 import { TodosPanel } from '../src/api'
 
@@ -52,7 +52,7 @@ test('ticking a repeating row moves its date and keeps it in the list, and Undo 
   const made = await addTask('Pay rent', { typed: false })
   const id = made?.id ?? ''
   const deadline = addDays(dayOf(), -3)
-  await todos.change(NO_LIST, id, { repeat: 'every week', deadline })
+  await todos.change(BY_HAND, id, { repeat: 'every week', deadline })
   const target = shown()
   const tick = target.querySelector<HTMLInputElement>(`[data-todo="${id}"] .tick`)
   if (!tick) throw new Error('no tick')

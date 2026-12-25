@@ -129,11 +129,11 @@ export async function writeInbox(
   userId: string,
   sent: readonly InboxChange[],
   by: string,
-  judge?: (held: InboxHeld | null) => void,
-): Promise<{ cursor: number } | 'full'> {
+  judge: ((held: InboxHeld | null) => void) | null,
+): Promise<{ cursor: number } | 'full' | 'busy'> {
   let changes = together(sent)
   let cursor = 0
-  for (let tries = 0; tries < TRIES && changes.length; tries += 1) {
+  for (let tries = 0; tries < TRIES; tries += 1) {
     const held = await heldOf(
       env,
       userId,
@@ -153,20 +153,21 @@ export async function writeInbox(
         seq: plans.length,
       })
     }
-    if (!plans.length) break
+    if (!plans.length) return { cursor }
     const done = await written(env, userId, plans, by)
     if (done === 'full') return 'full'
     const { last, lost } = done
     cursor = last
     const again = new Set(lost)
     changes = changes.filter((one) => again.has(one.id))
+    if (!changes.length) return { cursor }
   }
-  return { cursor }
+  return 'busy'
 }
 export const inbox = keptRoutes({
   since: inboxSince,
   changesOf: inboxChangesOf,
-  write: writeInbox,
+  write: (env, userId, changes, by) => writeInbox(env, userId, changes, by, null),
   notAChange: 'that is not a change to the inbox',
   tooMany: 'that is more to-dos than an account’s inbox keeps',
 })

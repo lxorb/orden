@@ -118,8 +118,8 @@ export async function updateTodo(args: Said, { id, labels: had }: Todo) {
   const labelled = (now: Todo) => ({ ...patch, labels: labelsChanged(now.labels, { add, remove }) })
   const seen = args.occurrence === null ? undefined : whenArg(args, 'occurrence', DAY)
   if (seen && !/^\d{4}-\d{2}-\d{2}$/.test(seen)) throw new Refused('bad_arguments', 'occurrence is a day as YYYY-MM-DD')
-  const change = add.length || remove.length ? labelled : patch
-  const kept = await todos.change(NO_LIST, id, change, seen, (now) => unreadTodo(now, patch, said(args, 'if_rev')))
+  const agent = { unread: (now: Todo) => unreadTodo(now, patch, said(args, 'if_rev')) }
+  const kept = await todos.change(agent, id, add.length || remove.length ? labelled : patch, seen)
   if (kept.ok) return todoOut(kept.value)
   if (kept.error.kind === 'refused') throw new Refused('rev_changed', kept.error.message)
   if (kept.error.kind !== 'conflict') throw new Refused('bad_arguments', kept.error.message)

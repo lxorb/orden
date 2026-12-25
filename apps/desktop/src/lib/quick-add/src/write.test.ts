@@ -16,7 +16,7 @@ test('a task sent again under its id is the todo it already is', async () => {
   const milk = { title: 'Buy milk', labels: [] }
   const first = await addTask(milk, { id: 'sent-1' })
   expect(first?.id).toBe('sent-1')
-  await todos.change(null, 'sent-1', { done: true })
+  await todos.change('by hand', 'sent-1', { done: true })
   expect((await addTask(milk, { id: 'sent-1' }))?.done).toBe(true)
   expect(todos.todos.filter((one) => one.title === 'Buy milk')).toHaveLength(1)
 })

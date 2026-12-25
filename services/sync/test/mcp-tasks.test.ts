@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { call, type RpcView, signIn, testEnv, type TestEnv } from './harness'
 import { running } from './room'
-import { type InboxPage, inboxPageOf } from '@orden/sync-core'
+import { type InboxPage, inboxPageOf, inboxStamp } from '@orden/sync-core'
 import { doneCopyId } from '@orden/bases'
 
 let env: TestEnv
@@ -720,6 +720,23 @@ describe('words a person wrote in a todo', () => {
     })
     expect(await tool(key, 'update_task', { id, description: 'Paid', if_rev: rev })).toBe(refused(id))
     expect(await json(key, 'list_tasks')).toMatchObject({ todos: [{ description: 'Ask first' }] })
+  })
+  test('a change that loses every race to them is said to be not kept, to an agent and to a device', async () => {
+    const key = await connector()
+    const { id } = await json(key, 'add_task', { title: 'Rent' })
+    const batch = env.DB.batch.bind(env.DB)
+    const racing = vi.spyOn(env.DB, 'batch').mockImplementation((all) => {
+      personWrites('Ask first')
+      return batch(all)
+    })
+    expect(await tool(key, 'update_task', { id, priority: 2 })).toBe(
+      `Other changes to todo ${String(id)} kept arriving first, so this one was not kept: try again.`,
+    )
+    const changes = [{ id, fields: { priority: 2 }, stamps: { priority: inboxStamp(Date.now() + 1, 0, 'phone') } }]
+    expect((await call(env, '/v2/inbox', { token, body: { changes } })).status).toBe(503)
+    racing.mockRestore()
+    expect((await call(env, '/v2/inbox', { token, body: { changes } })).status).toBe(200)
+    expect((await json(key, 'list_tasks')).todos).toMatchObject([{ priority: 2 }])
   })
 })
 describe('changes within one millisecond', () => {

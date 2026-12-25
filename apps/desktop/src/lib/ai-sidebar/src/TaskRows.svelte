@@ -37,8 +37,8 @@
     const done = !isDone(one)
     ticked[one.at] = done
     void import('../../tasks-model/src/api')
-      .then(({ NO_LIST, occurrenceSeen, todos }) =>
-        todos.change(NO_LIST, one.at, { done }, occurrenceSeen(one.occurrence)),
+      .then(({ BY_HAND, occurrenceSeen, todos }) =>
+        todos.change(BY_HAND, one.at, { done }, occurrenceSeen(one.occurrence)),
       )
       .catch(() => null)
       .then((landed) => {

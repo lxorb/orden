@@ -1,5 +1,5 @@
 import { expect, test, vi } from 'vitest'
-import { NO_LIST } from '../src/api'
+import { BY_HAND, NO_LIST } from '../src/api'
 import { added, MemoryTodoDisk, MemoryTodoServer, storeOn } from './fakes'
 
 test('a page of the account the disk refused is not passed over: it is asked for again and kept', async () => {
@@ -37,8 +37,8 @@ test('what the disk took is told as kept, though the account changed hands befor
   const store = storeOn(disk, { openDisk: (owner) => Promise.resolve(owner === null ? disk : new MemoryTodoDisk()) })
   await store.opened({ owner: null, server: null })
   const put = disk.put.bind(disk)
-  vi.spyOn(disk, 'put').mockImplementationOnce(async (items, cursor) => {
-    const kept = await put(items, cursor)
+  vi.spyOn(disk, 'put').mockImplementationOnce(async (...sent) => {
+    const kept = await put(...sent)
     await store.opened({ owner: 'u', server: null })
     return kept
   })
@@ -52,12 +52,12 @@ test('what the disk refuses is refused to the caller and not shown as kept', asy
   const kept = await added(store, { title: 'Kept' })
   const put = vi.spyOn(disk, 'put').mockRejectedValue(new Error('disk full'))
   expect((await store.add(NO_LIST, { title: 'Lost' })).ok).toBe(false)
-  expect((await store.change(NO_LIST, kept.id, { title: 'Changed' })).ok).toBe(false)
-  const both = [store.change(NO_LIST, kept.id, { priority: 1 }), store.change(NO_LIST, kept.id, { priority: 2 })]
+  expect((await store.change(BY_HAND, kept.id, { title: 'Changed' })).ok).toBe(false)
+  const both = [store.change(BY_HAND, kept.id, { priority: 1 }), store.change(BY_HAND, kept.id, { priority: 2 })]
   expect((await Promise.all(both)).map((one) => one.ok)).toEqual([false, false])
   expect((await store.remove(kept.id)).ok).toBe(false)
   expect(store.todos).toEqual([kept])
   put.mockRestore()
-  expect((await store.change(NO_LIST, kept.id, { title: 'Changed' })).ok).toBe(true)
+  expect((await store.change(BY_HAND, kept.id, { title: 'Changed' })).ok).toBe(true)
   expect(store.todos.map((one) => one.title)).toEqual(['Changed'])
 })

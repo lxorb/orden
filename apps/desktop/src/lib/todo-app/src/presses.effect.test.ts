@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
-import { addTask, laidOut, NO_LIST, todos } from '../../tasks-model/src/api'
+import { addTask, laidOut, BY_HAND, todos } from '../../tasks-model/src/api'
 import { followHanded, planOf, pressesOf, watchPhone, widgetOf } from './api'
 
 const TODAY = '2026-12-12'
@@ -9,7 +9,7 @@ afterEach(() => vi.useRealTimers())
 test('Done pressed twice on the reminder of a repeating todo ticks the date it reminded of once', async () => {
   const made = await addTask('Pay rent', { typed: false })
   if (!made) throw new Error('no todo')
-  await todos.change(NO_LIST, made.id, { deadline: '2099-11-15', repeat: 'every month' })
+  await todos.change(BY_HAND, made.id, { deadline: '2099-11-15', repeat: 'every month' })
   const plan = JSON.parse(planOf(laidOut(todos.todos, Date.parse(TODAY), 0, {}))) as {
     reminders: { path: string; hash: string }[]
   }
@@ -17,7 +17,7 @@ test('Done pressed twice on the reminder of a repeating todo ticks the date it r
   expect(reminder?.hash).toBe('2099-11-15')
   const handedBack = JSON.stringify([{ act: 'done', path: made.id, hash: reminder?.hash }])
   for (const press of [...pressesOf(handedBack), ...pressesOf(handedBack)]) {
-    await todos.change(NO_LIST, press.id, { done: true }, press.hash || undefined)
+    await todos.change(BY_HAND, press.id, { done: true }, press.hash || undefined)
   }
   expect(todos.todos.filter((one) => one.title === 'Pay rent' && one.done).map((one) => one.deadline)).toEqual([
     '2099-11-15',
@@ -29,7 +29,7 @@ test('a reminder a move east puts into the past is handed to the phone to ring a
   vi.setSystemTime(new Date(`${TODAY}T05:00:00.000Z`))
   const made = await addTask('Board the train', { typed: false })
   if (!made) throw new Error('no todo')
-  await todos.change(NO_LIST, made.id, { deadline: TODAY })
+  await todos.change(BY_HAND, made.id, { deadline: TODAY })
   const plans: { reminders: { at: number }[]; late: { title: string }[] }[] = []
   const page = window as unknown as Record<'__ordenFrame', (word: string) => void>
   vi.stubGlobal('__ORDEN_SYSTEM__', {
@@ -53,7 +53,7 @@ test('a reminder a move east puts into the past is handed to the phone to ring a
 test('Done pressed twice on the widget row of a repeating todo ticks the date the row showed once', async () => {
   const made = await addTask('Water plants', { typed: false })
   if (!made) throw new Error('no todo')
-  await todos.change(NO_LIST, made.id, { deadline: TODAY, repeat: 'every week' })
+  await todos.change(BY_HAND, made.id, { deadline: TODAY, repeat: 'every week' })
   const widget = JSON.parse(widgetOf(todos.todos, TODAY)) as { today: { tasks: { at: string; occurrence?: string }[] } }
   const row = widget.today.tasks.find((one) => one.at === made.id)
   expect(row?.occurrence).toBe(TODAY)
@@ -63,7 +63,7 @@ test('Done pressed twice on the widget row of a repeating todo ticks the date th
   const ticks: Promise<boolean>[] = []
   const none = () => undefined
   const tick = (id: string, seen?: string | null) =>
-    void ticks.push(todos.change(NO_LIST, id, { done: true }, seen).then((one) => one.ok))
+    void ticks.push(todos.change(BY_HAND, id, { done: true }, seen).then((one) => one.ok))
   const stop = followHanded({ add: none, open: none, go: none, tick })
   await vi.waitFor(() => expect(ticks).toHaveLength(1))
   expect(await ticks[0]).toBe(true)

@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
-import { addTask, NO_LIST, todos } from '../../tasks-model/src/api'
+import { addTask, BY_HAND, todos } from '../../tasks-model/src/api'
 import { shellWorld, Shown, TodoEditor, TodosPanel } from '../src/api'
 
 let close: (() => void) | undefined
@@ -16,7 +16,7 @@ async function opened(labels: string[], subtasks: string[]) {
   const made = await addTask(`Pack ${String(Math.random())}`, { typed: false })
   if (!made) throw new Error('no todo')
   const id = made.id
-  await todos.change(NO_LIST, id, {
+  await todos.change(BY_HAND, id, {
     labels,
     subtasks: subtasks.map((title, at) => ({ id: `s${String(at)}`, title, done: false })),
   })
@@ -122,7 +122,7 @@ describe('what is typed into the todo editor', () => {
     await vi.waitFor(() => expect(todos.todo(id)?.title).toBe(`${was}s`))
     type(was)
     await vi.waitFor(() => expect(todos.todo(id)?.title).toBe(was))
-    await todos.change(NO_LIST, id, { title: 'Pack the tent' })
+    await todos.change(BY_HAND, id, { title: 'Pack the tent' })
     field.blur()
     await settle()
     expect(todos.todo(id)?.title).toBe('Pack the tent')

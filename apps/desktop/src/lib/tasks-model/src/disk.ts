@@ -30,7 +30,7 @@ export async function openTodoDisk(owner: string | null): Promise<TodoDisk> {
       const all = await held.within<unknown[]>(ITEMS, 'readonly', (rows) => rows.getAll())
       return all.map(keptOf).filter((one): one is Kept => one !== null)
     },
-    put: async (items, cursor, judge) => {
+    put: async (items, judge, cursor) => {
       const landed = await held.within([ITEMS, META], 'readwrite', function* (rows, meta) {
         const were = yield* askedAll<unknown>(items.map((item) => rows.get(item.id)))
         const result = items.map((item, at) => joined(keptOf(were[at]), item, judge))

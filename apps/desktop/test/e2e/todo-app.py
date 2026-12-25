@@ -74,7 +74,7 @@ def todos_are_added_ticked_opened_and_deleted(browser: Any) -> None:
     check(page.locator(PAGE).count() == 1, "Back from the calendar closed the page of the todo too")
     back(DRIVE, page, PAGE)
     page.evaluate(
-        "() => window.ordenApp.todos().then((all) => all.change(null, all.todos.find((one) => one.title === 'Buy milk').id, { description: 'See [[Shopping list]]' }))"
+        "() => window.ordenApp.todos().then((all) => all.change('by hand', all.todos.find((one) => one.title === 'Buy milk').id, { description: 'See [[Shopping list]]' }))"
     )
     row(page, "Buy milk").locator("button.note").tap()
     waited(page, "window.ordenOpened[0] === 'orden://open?path=Shopping%20list'", "a linked note opening in Orden Notes")

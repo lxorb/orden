@@ -4,6 +4,7 @@ import { vi } from 'vitest'
 import { after, pass } from '../../../../test/effects/settle'
 import { Scheduler } from '../../todo-reminders/src/api'
 import {
+  BY_HAND,
   NO_LIST,
   columnsOf,
   type Grouping,
@@ -79,7 +80,6 @@ function diced(seed: number) {
 }
 type Dice = ReturnType<typeof diced>
 type TodoDisk = Awaited<ReturnType<StoreWorld['openDisk']>>
-type Kept = Awaited<ReturnType<TodoDisk['items']>>[number]
 const clock = () => Number(vi.getMockedSystemTime())
 const hops = (many: number) =>
   Array.from({ length: many }).reduce<Promise<void>>((last) => last.then(() => undefined), Promise.resolve())
@@ -137,10 +137,10 @@ class Life {
     }
     return {
       items: () => late(() => device.disk.items()),
-      put: (items: readonly Kept[], cursor?: number) =>
+      put: (...sent) =>
         late(() => {
           if (device.full) return Promise.reject(new Error('the disk is full'))
-          return device.disk.put(items, cursor)
+          return device.disk.put(...sent)
         }),
       cursor: () => late(() => device.disk.cursor()),
       drop: (items) => late(() => device.disk.drop(items)),
@@ -430,7 +430,7 @@ class Walk {
       device,
       life,
       `ticks ${was.id} "${was.title}" on ${String(day)}`,
-      () => life.store.change(NO_LIST, was.id, { done: true }, day),
+      () => life.store.change(BY_HAND, was.id, { done: true }, day),
       over
         ? {
             [was.id]: [
@@ -476,7 +476,7 @@ class Walk {
       device,
       life,
       `takes back the tick of ${was.id}`,
-      () => life.store.change(NO_LIST, was.id, { done: false }),
+      () => life.store.change(BY_HAND, was.id, { done: false }),
       { [was.id]: ['done'] },
     )
     if (over) this.ticks.delete(`${was.id} ${String(day)}`)
@@ -549,7 +549,7 @@ class Walk {
       device,
       life,
       `drags ${todo.id} from ${from.name} to ${to.name}`,
-      () => life.store.change(NO_LIST, todo.id, (held) => movedPatch(held, grouping, from.key, to.key, now) ?? {}),
+      () => life.store.change(BY_HAND, todo.id, (held) => movedPatch(held, grouping, from.key, to.key, now) ?? {}),
       namedBy(todo, patch),
     )
     if ('deadline' in patch) this.forget(todo.id)
@@ -578,7 +578,7 @@ class Walk {
       device,
       life,
       `changes ${todo.id}: ${JSON.stringify(patch)}`,
-      () => life.store.change(NO_LIST, todo.id, patch),
+      () => life.store.change(BY_HAND, todo.id, patch),
       namedBy(todo, patch),
     )
     if ('start' in patch || 'repeat' in patch) this.forget(todo.id)
@@ -640,7 +640,7 @@ class Walk {
         device,
         life,
         `unticks ${one.id}`,
-        () => life.store.change(NO_LIST, one.id, { done: false }),
+        () => life.store.change(BY_HAND, one.id, { done: false }),
         {
           [one.id]: ['done'],
         },

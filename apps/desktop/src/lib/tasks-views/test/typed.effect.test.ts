@@ -3,7 +3,7 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { addDays } from '@orden/bases'
 import { dayOf } from '../../platform/src/api'
-import { NO_LIST, addTask, todos } from '../../tasks-model/src/api'
+import { BY_HAND, addTask, todos } from '../../tasks-model/src/api'
 import { settle } from '../../../../test/effects/settle'
 import { TodosBoard, TodosPanel } from '../src/api'
 
@@ -84,7 +84,7 @@ describe('a todo typed in Todoist style', () => {
   test('a sign offers the labels there are', async () => {
     await addTask('Old one', { typed: false })
     const one = todos.todos.find((todo) => todo.title === 'Old one')
-    if (one) await todos.change(NO_LIST, one.id, { labels: ['home', 'work'] })
+    if (one) await todos.change(BY_HAND, one.id, { labels: ['home', 'work'] })
     const target = shown(TodosPanel)
     const field = target.querySelector<HTMLInputElement>('[data-todos-add]')
     type(field, 'Call #ho')

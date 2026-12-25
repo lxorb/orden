@@ -6,7 +6,7 @@ import { askToShow, notify } from '../../notify/src/api'
 import { dayOf, heldForLife, instantAt, invoke, isDesktop, log } from '../../platform/src/api'
 import {
   keepMoments,
-  NO_LIST,
+  BY_HAND,
   REMIND_AT,
   type Reminder,
   setMoments,
@@ -50,7 +50,7 @@ export async function answerPresses(): Promise<void> {
   for (const { act, path, hash } of presses) {
     if (typeof path !== 'string' || !path) continue
     if (act === 'done')
-      await todos.change(NO_LIST, path, { done: true }, typeof hash === 'string' && hash ? hash : undefined)
+      await todos.change(BY_HAND, path, { done: true }, typeof hash === 'string' && hash ? hash : undefined)
     else if (act === 'open') showTodos()
   }
   if (presses.length) await invoke('reminders_quietly').catch(() => undefined)

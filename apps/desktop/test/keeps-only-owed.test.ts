@@ -15,7 +15,7 @@ const todo = (id: string, dirty: string[]) => ({ id, fields: { title: id }, stam
 const entry = (id: string, own: null | undefined[]) => ({ kind: 'entry', id, value: { note: id }, seq: 1, own, at: 1 })
 async function fills(owner: string | null) {
   const todos = await openTodoDisk(owner)
-  await todos.put([todo('told', []), todo('owed', ['title'])] as never, 7)
+  await todos.put([todo('told', []), todo('owed', ['title'])] as never, null, 7)
   const time = await openTimeDisk(owner)
   const rows = [entry('told', null), entry('owed', [undefined])]
   await time.put(rows, (_was, one) => one, { since: 0, cursor: 7 })

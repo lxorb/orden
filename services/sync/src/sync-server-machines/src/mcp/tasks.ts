@@ -274,7 +274,7 @@ async function keep(
   userId: string,
   id: string,
   fields: Fields,
-  judge?: Parameters<typeof writeInbox>[4],
+  judge: Parameters<typeof writeInbox>[4],
 ): Promise<void> {
   const held = await heldInbox(env, userId, id)
   const keys = Object.keys(fields)
@@ -286,6 +286,8 @@ async function keep(
   }
   const kept = await writeInbox(env, userId, [change], 'mcp', judge)
   if (kept === 'full') throw new Said('That is more todos than an account keeps.')
+  if (kept === 'busy')
+    throw new Said(`Other changes to todo ${id} kept arriving first, so this one was not kept: try again.`)
 }
 async function list(env: Env, token: TokenRow, args: Args): Promise<unknown> {
   if (args.limit != null && !(Number.isInteger(args.limit) && Number(args.limit) > 0)) {
@@ -334,7 +336,7 @@ async function add(env: Env, token: TokenRow, args: Args): Promise<unknown> {
     order: order + 1,
     created: Date.now(),
   }
-  await keep(env, token.user_id, id, fields)
+  await keep(env, token.user_id, id, fields, null)
   return shown(todoOf(id, fields))
 }
 async function update(env: Env, token: TokenRow, args: Args): Promise<unknown> {
@@ -367,14 +369,8 @@ async function update(env: Env, token: TokenRow, args: Args): Promise<unknown> {
         await update(env, token, { id, title, description, if_rev })
         return update(env, token, tick)
       }
-      await keep(env, token.user_id, over.copy, {
-        ...was,
-        ...patch,
-        done: true,
-        doneAt: Date.now(),
-        repeat: null,
-        gone: false,
-      })
+      const copied = { ...was, ...patch, done: true, doneAt: Date.now(), repeat: null, gone: false }
+      await keep(env, token.user_id, over.copy, copied, null)
       return change({ ...patch, ...over.next, done: false, subtasks: undone(to.subtasks) })
     }
   }

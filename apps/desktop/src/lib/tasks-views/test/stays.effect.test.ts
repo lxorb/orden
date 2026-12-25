@@ -4,7 +4,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { root, watch } from '../../../../test/effects/runes.svelte'
 import { addDays } from '@orden/bases'
 import { dayOf } from '../../platform/src/api'
-import { NO_LIST, type TodoChange, addTask, todos } from '../../tasks-model/src/api'
+import { BY_HAND, NO_LIST, type TodoChange, addTask, todos } from '../../tasks-model/src/api'
 import { patchTodo, patchTodos, tickTodos } from '../src/acts'
 import { shellWorld, Shown, TodosBoard, TodosPanel } from '../src/api'
 
@@ -19,7 +19,7 @@ afterEach(async () => {
 async function made(patch: TodoChange = {}) {
   const one = await addTask('Oil the winch', { typed: false })
   if (!one) throw new Error('no todo')
-  await todos.change(NO_LIST, one.id, patch)
+  await todos.change(BY_HAND, one.id, patch)
   return one.id
 }
 test.each([

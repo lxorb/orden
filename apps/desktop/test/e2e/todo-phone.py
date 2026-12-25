@@ -121,7 +121,7 @@ def boots() -> None:
 def a_reminder_outlives_a_restart() -> None:
     today()
     page = PHONE.page
-    page.evaluate(f"void {TODOS}.change(null, {held('Call the dentist')}.id, {{ deadline: {DAY}(2) }})")
+    page.evaluate(f"void {TODOS}.change('by hand', {held('Call the dentist')}.id, {{ deadline: {DAY}(2) }})")
     due = page.evaluate(f"{DAY}(new Date().getHours() < 9 ? 0 : 2)")
     check(until(30, lambda: rings() == [due], 2), f"the next reminder is on {due}, and the exact alarms are {rings()}")
     stops()

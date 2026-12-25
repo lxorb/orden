@@ -139,6 +139,6 @@ describe('what a tile or a widget asked for', () => {
     world.handed = JSON.stringify({ tick: 't1', ...shown })
     page.__ordenHanded()
     await vi.waitFor(() => expect(world.logged.some((one) => one.includes('t1 was not ticked'))).toBe(true))
-    expect(world.ticked).toEqual([[null, 't1', { done: true }, seen]])
+    expect(world.ticked).toEqual([['by hand', 't1', { done: true }, seen]])
   })
 })

@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import { expect, test, vi } from 'vitest'
+import { MemoryTodoServer } from './fakes'
 
 async function windowOf() {
   vi.resetModules()
@@ -19,21 +20,27 @@ test('a judged change is judged on what the disk holds, not on what this window 
   const [{ openTodoDisk }, { TodoRecords }] = await Promise.all([import('../src/disk'), import('../src/records')])
   const disk = await openTodoDisk('judged')
   const [app, person] = [new TodoRecords(disk, Date.now), new TodoRecords(disk, Date.now)]
-  await app.change([{ id: 'a', fields: { title: 'Rent', description: '' } }])
+  await app.change([{ id: 'a', fields: { title: 'Rent', description: '' } }], null)
   await person.load()
-  await person.change([{ id: 'a', fields: { description: 'Ask first' } }])
+  await person.change([{ id: 'a', fields: { description: 'Ask first' } }], null)
   const was = await disk.items()
   const change = app.change(
     [
       { id: 'copy', fields: { title: 'Pay' } },
       { id: 'a', fields: { title: 'Pay' } },
     ],
-    false,
     (held, item) => {
       if (item.id === 'a' && held?.fields.description !== '') throw new Error('unread')
     },
   )
-  expect(app.fieldsOf('a')?.title).toBe('Rent')
+  expect(app.fieldsOf('a')?.title).toBe('Pay')
+  const server = new MemoryTodoServer().forUser('u')
+  const exchanged = app.exchange(server)
   await expect(change).rejects.toThrow('unread')
-  expect([await disk.items(), app.fieldsOf('a')?.title, app.fieldsOf('copy')]).toEqual([was, 'Rent', null])
+  expect(await exchanged).toBe(true)
+  expect((await server.pull(0))?.items).toMatchObject([
+    { id: 'a', fields: { title: 'Rent', description: 'Ask first' } },
+  ])
+  const now = was.map((one) => ({ ...one, dirty: [] }))
+  expect([await disk.items(), app.fieldsOf('a')?.title, app.fieldsOf('copy')]).toEqual([now, 'Rent', null])
 })

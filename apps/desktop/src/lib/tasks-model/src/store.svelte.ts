@@ -28,6 +28,10 @@ export interface TodoList {
   stay(id: string): () => void
 }
 export const NO_LIST = null
+export const BY_HAND = 'by hand'
+export interface ByAgent {
+  readonly unread: (now: Todo) => string | null
+}
 export interface StoreWorld {
   started(): Promise<void>
   openDisk(owner: string | null): Promise<TodoDisk>
@@ -159,10 +163,10 @@ export class TodoStore {
     records: TodoRecords,
     id: string,
     fields: InboxFields,
-    judge?: Judge,
+    judge: Judge | null,
     ...also: Parameters<TodoRecords['change']>[0]
   ): Promise<Result<Todo>> {
-    const kept = await this.write(records, [...also, { id, fields }], false, judge)
+    const kept = await this.write(records, [...also, { id, fields }], judge)
     const now = todoOf(id, records.fieldsOf(id) ?? {})
     return kept.ok ? (now ? ok(now) : missing(`no todo ${id}`)) : kept
   }
@@ -204,31 +208,37 @@ export class TodoStore {
     })
     const whole = { ...fields, kind: KIND, created: now, doneAt: null }
     const fits = fitsOneChange(id, whole)
-    return fits.ok ? this.wrote(records, id, whole) : fits
+    return fits.ok ? this.wrote(records, id, whole, null) : fits
   }
   async change(
-    from: TodoList | null,
+    from: TodoList | typeof BY_HAND | ByAgent,
     id: string,
     change: TodoChange,
     seen?: string | null,
-    unread?: (now: Todo) => string | null,
   ): Promise<Result<Todo>> {
-    const leave = from?.shows(id) ? from.stay(id) : undefined
-    const judge: Judge | undefined =
-      unread &&
-      ((held, item) => {
+    if (from === BY_HAND) return this.changed(null, id, change, seen)
+    if ('unread' in from) {
+      const judge: Judge = (held, item) => {
         if (item.id !== id) return
         const now = todoOf(id, held?.fields ?? {})
-        const why = now ? unread(now) : `no todo ${id}`
+        const why = now ? from.unread(now) : `no todo ${id}`
         if (why !== null) throw new Unread(why)
-      })
+      }
+      return this.changed(judge, id, change, seen)
+    }
+    const leave = from.shows(id) ? from.stay(id) : undefined
     try {
-      return await this.changed(id, change, seen, judge)
+      return await this.changed(null, id, change, seen)
     } finally {
       leave?.()
     }
   }
-  private async changed(id: string, change: TodoChange, seen?: string | null, judge?: Judge): Promise<Result<Todo>> {
+  private async changed(
+    judge: Judge | null,
+    id: string,
+    change: TodoChange,
+    seen?: string | null,
+  ): Promise<Result<Todo>> {
     await this.openRecords()
     const first = this.todo(id)
     const saw = seen !== undefined ? seen : first ? occurrenceOf(first) : undefined
@@ -262,7 +272,7 @@ export class TodoStore {
     patch: TodoPatch,
     to: Todo,
     { copy, next }: { copy: string; next: TodoPatch },
-    judge?: Judge,
+    judge: Judge | null,
   ): Promise<Result<Todo>> {
     const now = this.world.now()
     const subtasks = to.subtasks.map((one) => ({ ...one, done: false }))
@@ -303,7 +313,7 @@ export class TodoStore {
       ...(records.together(was.id, MOVED_BY_TICK) && fieldsOf({ start, deadline, repeat })),
     }
     const open = turnedBack({ ...todo, after }, fieldsOf({ subtasks }))
-    const wrote = await this.wrote(records, was.id, open, undefined, { id: copy.id, fields: turnedBack(copy) })
+    const wrote = await this.wrote(records, was.id, open, null, { id: copy.id, fields: turnedBack(copy) })
     if (wrote.ok) this.moved = this.moved.filter((one) => one !== back)
     return wrote
   }
@@ -315,25 +325,25 @@ export class TodoStore {
       const next = !one.done && records.together(one.id, MOVED_BY_TICK) ? movedPast(one, isDone, today) : null
       return next ? [{ id: one.id, fields: fieldsOf({ ...next, done: false }) }] : []
     })
-    if (changes.length) await this.write(records, changes, true)
+    if (changes.length) await this.write(records, changes, null, true)
   }
   async remove(id: string): Promise<Result<void>> {
     const records = await this.openRecords()
     if (!records) return missing('the todos are not open yet')
     if (!this.todo(id)) return missing(`no todo ${id}`)
-    return this.write(records, [{ id, fields: { gone: true } }])
+    return this.write(records, [{ id, fields: { gone: true } }], null)
   }
   async restore(id: string): Promise<Result<Todo>> {
     const records = await this.openRecords()
     if (!records) return missing('the todos are not open yet')
     if (records.fieldsOf(id)?.gone !== true) return missing(`no deleted todo ${id}`)
-    return this.wrote(records, id, { gone: false })
+    return this.wrote(records, id, { gone: false }, null)
   }
   async arrange(change: BoardChange): Promise<Result<Board>> {
     const records = await this.openRecords()
     if (!records) return missing('the todos are not open yet')
     const fields = boardFields(change, records.fieldsOf(BOARD_ID))
-    const wrote = await this.write(records, [{ id: BOARD_ID, fields }])
+    const wrote = await this.write(records, [{ id: BOARD_ID, fields }], null)
     return wrote.ok ? ok(this.board) : wrote
   }
   readonly exchange = oneAtATime(() => this.exchanged())

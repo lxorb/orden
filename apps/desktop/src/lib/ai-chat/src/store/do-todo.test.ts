@@ -1,3 +1,4 @@
+import { todoRev } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import type { Todo } from '../../../tasks-model/src/api'
 import { AGENT_WINDOW_VERBS } from '../../../agent-protocol/src/api'
@@ -27,7 +28,7 @@ describe('a todo done with AI', () => {
     const asked = askOf(todo, '')
     expect(asked).toContain('Do this todo for me.')
     expect(asked).toContain('Id: tabc')
-    expect(asked).toContain('Description: Before Friday')
+    expect(asked).toContain(`Rev: ${todoRev(todo)}\nDescription: Before Friday`)
     expect(asked).toContain('Deadline: 2026-11-21')
     expect(asked).toContain('[x] Pick a seat')
     expect(asked).toContain('update_task')
