@@ -342,7 +342,7 @@ export class Mirror {
       const there = this.folder.atNow(rel) ? this.folder.spelled(rel) : rel
       const named = there !== rel && was === rel ? there : rel
       if (there !== rel) {
-        const moving = named === rel ? this.folder.move(there, rel) : this.rename(rel, named)
+        const moving = named === rel ? this.folder.move(there, rel) : this.disk.rename(rel, named)
         if (!(await moving.then(() => true, this.failed(rel)))) continue
         aligned = true
       }
@@ -462,19 +462,19 @@ export class Mirror {
     this.renamed(from, to, async (was) => {
       const there = dir ? null : await this.disk.look(from)
       const same = typeof there === 'object' && there?.size === was.size && there.mtime === was.mtime
-      if (!dir && !same) throw new ChangedSince(from)
-      await this.rename(from, to)
+      const pending = Object.keys(this.laying).some((rel) => rel.startsWith(`${from}/`))
+      if (dir ? pending : !same) throw new ChangedSince(from)
+      const going = Object.entries(this.seen).filter(
+        ([rel, { hash }]) => hash && (rel === from || rel.startsWith(`${from}/`)),
+      )
+      for (const [rel, one] of going) {
+        this.put(`${to}${rel.slice(from.length)}`, null, one.hash)
+        this.put(rel, one, null)
+      }
+      await this.save()
+      await this.disk.rename(from, to)
+      for (const [rel, one] of going) this.put(rel, one)
     })
-  private async rename(from: string, to: string) {
-    for (const [rel, was] of Object.entries(this.seen)) {
-      if (!was.hash || (rel !== from && !rel.startsWith(`${from}/`))) continue
-      const named = `${to}${rel.slice(from.length)}`
-      this.put(named, this.seen[named] ?? null, was.hash)
-      this.put(rel, was, null)
-    }
-    await this.save()
-    await this.disk.rename(from, to)
-  }
   private readonly renamedInWork = (from: string, to: string) =>
     this.renamed(from, to, () => this.folder.move(from, to))
   private moveSeen(from: string, to: string) {
@@ -482,7 +482,7 @@ export class Mirror {
       if (rel !== from && !rel.startsWith(`${from}/`)) continue
       const [was = null, laying] = [this.seen[rel], this.laying[rel]]
       this.put(rel, null)
-      this.put(`${to}${rel.slice(from.length)}`, was, was ? undefined : laying)
+      this.put(`${to}${rel.slice(from.length)}`, was, laying)
     }
   }
 }

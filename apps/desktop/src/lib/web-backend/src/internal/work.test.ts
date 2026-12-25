@@ -354,6 +354,20 @@ describe("a kept space's working folder", () => {
     await idle(mirror)
     await alike({ folder, disk }, { 'a.md': 'a2', 'b.md': 'b2' })
   })
+  test('a folder renamed while a file in it is still to be written gets that file, and is then a folder like any other', async () => {
+    const { folder, mirror, disk } = await seeded({ 'Dir/a.md': 'a', 'Dir/b.md': 'b' })
+    failOnce(disk, 'write')
+    await folder.write('Dir/a.md', 'a2')
+    await idle(mirror)
+    await folder.move('Dir', 'New')
+    await idle(mirror)
+    await alike({ folder, disk }, { New: null, 'New/a.md': 'a2', 'New/b.md': 'b' })
+    await folder.move('New', 'Far')
+    await idle(mirror)
+    disk.drop('Far/b.md')
+    await idle(mirror)
+    await alike({ folder, disk }, { Far: null, 'Far/a.md': 'a2' })
+  })
   test('a note saved again while its words are being recorded is laid only once the newer words are recorded', async () => {
     const { folder, disk } = await seeded({ 'Plan.md': 'one' })
     let step: 'record' | 'lay' | 'laid' = 'record'
@@ -815,6 +829,16 @@ test('a stop at any step leaves no copy of words Orden wrote, and loses none a p
       (folder) => folder.move('Plan.md', 'Road.md'),
       (folder) => folder.remove('Road.md'),
     ],
+    'the note has the case of its name changed and is written': [
+      app('second'),
+      (folder) => folder.move('Plan.md', 'plan.md'),
+      app('third', 'plan.md'),
+    ],
+    'the note is in a folder that is renamed and emptied': [
+      (folder) => folder.move('Plan.md', 'Old/Plan.md'),
+      (folder) => folder.move('Old', 'New'),
+      (folder) => folder.remove('New/Plan.md'),
+    ],
     'the note is renamed and removed, and another has its name and words': [
       app('second'),
       (folder) => folder.move('Plan.md', 'Road.md'),
@@ -838,11 +862,12 @@ test('a stop at any step leaves no copy of words Orden wrote, and loses none a p
     for (const [who, program, when] of programs) {
       for (let [step, stopped] = [0, true]; stopped; step += 1) {
         const said = `${change}, ${who}, stopped after step ${String(step)}`
-        const folder = await store()
+        const folds = change.includes('the case')
+        const folder = await store(new MemoryBytes(), folds)
         await folder.write('Plan.md', 'first')
-        const disk = new Disk()
+        const disk = new Disk(folds ? new Folded() : undefined)
         const words = () => [...disk.files.values()].map((file) => text(file.bytes))
-        const notes = async () => Object.values(await insideOf(folder))
+        const notes = async () => Object.values(await insideOf(folder)).filter((one) => one !== null)
         const mirror = new Mirror(folder, disk)
         stopped = false
         let left = step
