@@ -549,15 +549,21 @@ class Driven(App):
         if not isinstance(root, str):
             raise SystemExit(f"the app showed no space: {root}")
         return root
-    def written(self, path: pathlib.Path, words: str | bytes) -> str:
+    def put(self, path: pathlib.Path, words: str | bytes) -> None:
         if isinstance(words, str):
-            verb, content = "write_note", f"content: {json.dumps(words)}, was: 'none'"
+            verb, content = "write_note", f"content: {json.dumps(words)}"
         else:
             verb, content = "write_bytes", f"bytes: Uint8Array.from(atob({json.dumps(base64.b64encode(words).decode())}), (one) => one.charCodeAt(0))"
-        said = self.eval(f"return await orden.invoke('{verb}', {{ path: {json.dumps(str(path))}, {content} }}) !== 'changed'", 30)
-        listed = self.until(f"void orden.workspace.loadTree(); return orden.workspace.entryAt({json.dumps(str(path))}) ? true : null", 30, 1)
-        if said is not True or listed is not True:
-            raise SystemExit(f"the app wrote no {path} into the space: {said}, listed {listed}")
+        folder = f"await orden.invoke('create_folder', {{ path: {json.dumps(str(path.parent))} }})"
+        said = self.eval(f"{folder}; return await orden.invoke('{verb}', {{ path: {json.dumps(str(path))}, {content}, was: 'none' }}) !== 'changed'", 30)
+        if said is not True:
+            raise SystemExit(f"the app wrote no {path} into the space: {said}")
+    def written(self, path: pathlib.Path, words: str | bytes) -> str:
+        self.put(path, words)
+        return self.listed(path)
+    def listed(self, path: pathlib.Path) -> str:
+        if self.until(f"void orden.workspace.loadTree(); return orden.workspace.entryAt({json.dumps(str(path))}) ? true : null", 30, 1) is not True:
+            raise SystemExit(f"the space's tree does not list {path}")
         return str(path)
     def log(self) -> tuple[pathlib.Path, int]:
         folder = self.eval("return await window.__TAURI_INTERNALS__.invoke('own_place', { which: 'log' })", 20)

@@ -28,7 +28,7 @@ folder = Path(root)
 lecture, leaflet, sketch = folder / "Lecture.pdf", folder / "Leaflet.pdf", folder / "Sketch.pages"
 def put(path, bytes_):
     said = run(
-        f"orden.invoke('write_bytes', {{ path: {json.dumps(str(path))}, bytes: Uint8Array.from(atob({json.dumps(base64.b64encode(bytes_).decode())}), (one) => one.charCodeAt(0)) }})"
+        f"orden.invoke('write_bytes', {{ path: {json.dumps(str(path))}, bytes: Uint8Array.from(atob({json.dumps(base64.b64encode(bytes_).decode())}), (one) => one.charCodeAt(0)), was: 'none' }})"
         ".then(() => 'done', (error) => 'refused: ' + error)"
     )
     if said != "done":

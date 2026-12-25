@@ -110,9 +110,8 @@ def walk(app: Driven, _: object) -> None:
     if why := shown(app, "first page", 90):
         app.wrong.append(f"an HTML file handed to Orden at launch: {why}")
     site = pathlib.Path(app.space("Pages")) / "Site"
-    inside = str(site / "index.html")
     files = {
-        inside: (
+        "index.html": (
             "<!doctype html><title>inside page</title><link rel=stylesheet href=look/style.css>"
             "<img src=pic.svg><a id=next href=other.html>next</a><script>"
             "addEventListener('load', () => {"
@@ -121,29 +120,18 @@ def walk(app: Driven, _: object) -> None:
             " document.title = look && pic ? 'inside page whole' : `inside page look=${look} pic=${pic}`;"
             " setTimeout(() => document.getElementById('next').click(), 3000) })</script>"
         ),
-        str(site / "look" / "style.css"): "body { color: rgb(1, 2, 3) }",
-        str(site / "pic.svg"): "<svg xmlns='http://www.w3.org/2000/svg' width='7' height='5'/>",
-        str(site / "other.html"): "<!doctype html><title>other page</title><p>other page",
+        "look/style.css": "body { color: rgb(1, 2, 3) }",
+        "pic.svg": "<svg xmlns='http://www.w3.org/2000/svg' width='7' height='5'/>",
+        "other.html": "<!doctype html><title>other page</title><p>other page",
     }
-    for path, content in files.items():
-        written = app.eval(
-            "await orden.invoke('write_bytes', { path: %s, bytes: new TextEncoder().encode(%s) }); return true"
-            % (json.dumps(path), json.dumps(content)),
-            30,
-        )
-        if written is not True:
-            raise SystemExit(f"the app wrote no {path} into the space: {written}")
-    listed = app.until(
-        f"void orden.workspace.loadTree(); return orden.workspace.entryAt({json.dumps(inside)}) ? true : null", 30, 1
-    )
-    if listed is not True:
-        app.wrong.append("the space's tree does not list its HTML file")
-    else:
-        app.eval(f"await orden.workspace.openRow({json.dumps(inside)}); return true")
-        if why := shown(app, "inside page whole"):
-            app.wrong.append(f"an HTML file opened from the tree, with the style and picture beside it: {why}")
-        elif why := shown(app, "other page"):
-            app.wrong.append(f"a link in it to another HTML file: {why}")
+    for name, content in files.items():
+        app.put(site / name, content.encode())
+    inside = app.listed(site / "index.html")
+    app.eval(f"await orden.workspace.openRow({json.dumps(inside)}); return true")
+    if why := shown(app, "inside page whole"):
+        app.wrong.append(f"an HTML file opened from the tree, with the style and picture beside it: {why}")
+    elif why := shown(app, "other page"):
+        app.wrong.append(f"a link in it to another HTML file: {why}")
     handing = ["open", "-a", str(app.exe.parents[2]), "second.htm"] if sys.platform == "darwin" else [str(app.exe), "second.htm"]
     try:
         subprocess.run(handing, env=app.env, cwd=str(app.cwd), timeout=60, check=False)
