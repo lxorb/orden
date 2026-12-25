@@ -39,6 +39,9 @@ class Device implements PlaneSurface {
     device.join()
     return device
   }
+  follow() {
+    return undefined
+  }
   arrived(canvas: Canvas) {
     this.canvas = canvas
     this.arrivals++
@@ -71,7 +74,7 @@ class Device implements PlaneSurface {
     this.binding?.part()
   }
   private join() {
-    this.binding = new PlaneBinding(this.doc, this, () => undefined)
+    this.binding = new PlaneBinding(this.doc, this, () => undefined, emptyCanvas())
   }
 }
 function carry(from: Device, to: Device) {

@@ -507,7 +507,7 @@ describe('a note open in the engine’s window', () => {
     const empty = '{"nodes":[],"edges":[]}'
     await disk.typed('/s/b.canvas', empty)
     await engine.created('/s/b.canvas', false, empty)
-    const note = { key: 'c', path: '/s/b.canvas', kind: 'canvas' } as unknown as NoteDoc
+    const note = { key: 'c', path: '/s/b.canvas', kind: 'canvas', onDisk: empty } as unknown as NoteDoc
     const open = vi.spyOn(workspace, 'openNotes', 'get').mockReturnValue([{ key: 'c', path: '/s/b.canvas', note }])
     stops.push(() => {
       open.mockRestore()
@@ -516,6 +516,7 @@ describe('a note open in the engine’s window', () => {
     const drawn = (): { -readonly [Part in keyof PlaneSurface]: PlaneSurface[Part] } => ({
       canvas: emptyCanvas(),
       shared: null,
+      follow: () => undefined,
       arrived(canvas) {
         this.canvas = canvas
       },

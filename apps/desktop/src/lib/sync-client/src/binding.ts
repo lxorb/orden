@@ -2,11 +2,12 @@ import type { SharedDoc } from '@orden/editor'
 import { TEXT } from '@orden/rooms'
 import { fold } from '@orden/rooms/fold'
 import type * as Y from 'yjs'
-import type { InkStroke } from '@orden/markdown/canvas'
+import { type Canvas, type InkStroke, readCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { type PlaneSurface, type Point } from '@orden/markdown/plane'
 import { bind, PlaneBinding } from '../../collab-rooms/src/api'
 import { MINE, type Doc } from './docs'
 import type { Engine } from './engine'
+import type { Landing } from './ingest'
 import { judge, turn } from './kinds'
 
 interface Meeting {
@@ -28,13 +29,20 @@ export interface Base {
 }
 export const askedLast = new WeakMap<object, { disk: string | null; words: string }>()
 export const givenLast = new WeakMap<object, { to: object; id: string; words: string }>()
+function givenTo(note: object, to?: object, id?: string): string | null {
+  const given = givenLast.get(note)
+  return given && given.to === to && given.id === id ? given.words : null
+}
 export function baseOf(note: { readonly onDisk: string | null }, to?: object, id?: string): Base {
   const asked = askedLast.get(note)
-  const given = givenLast.get(note)
   return {
-    base: given && given.to === to && given.id === id ? given.words : (note.onDisk ?? ''),
+    base: givenTo(note, to, id) ?? note.onDisk ?? '',
     asked: asked?.disk === (note.onDisk ?? null) ? asked.words : null,
   }
+}
+export function planeBase(note: object, to: object, id: string, disk: string | null, said: Landing): Canvas {
+  const inBoth = said === 'go' || said === 'again' ? disk : null
+  return readCanvas(givenTo(note, to, id) ?? inBoth ?? '')
 }
 function agree(engine: Engine, id: string, note: Meeting, doc: Doc, { base, asked }: Base): () => Promise<void> {
   const { shape } = doc
@@ -176,22 +184,26 @@ export interface PlaneJoin {
 export async function attachPlane(
   engine: Engine,
   id: string,
+  note: { readonly onDisk: string | null },
   surface: PlaneSurface,
   holds: () => boolean,
   again?: () => void,
 ): Promise<PlaneJoin | null> {
+  const disk = note.onDisk
+  const said = await engine.landing(id, disk, null)
   const doc = await engine.hold(id)
   if (!doc?.live || !holds()) return null
   const join: PlaneJoin = { part: () => undefined, hand: null }
-  const joined = (live: Y.Doc) =>
-    new PlaneBinding(live, surface, (at, drawing) => join.hand?.(at, drawing), false, MINE)
-  let binding = joined(doc.live)
+  const joined = (live: Y.Doc, was: Canvas | null) =>
+    new PlaneBinding(live, surface, (at, drawing) => join.hand?.(at, drawing), was, MINE)
+  let binding = joined(doc.live, planeBase(note, engine, id, disk, said))
   doc.replaced = (fresh) => {
     binding.part()
-    binding = joined(fresh)
+    binding = joined(fresh, null)
     again?.()
   }
   join.part = () => {
+    givenLast.set(note, { to: engine, id, words: writeCanvas(surface.canvas) })
     binding.part()
     doc.replaced = null
     void engine.letGo(id)

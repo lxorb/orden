@@ -1760,7 +1760,7 @@ class Runner {
         'relay' in one.on
           ? this.relayHold(engine, one.id, holds, again)
           : one.on.surface
-            ? attachPlane(engine, one.id, one.on.surface, holds, again)
+            ? attachPlane(engine, one.id, one.on.note, one.on.surface, holds, again)
             : attach(engine, one.id, one.on.note, holds, again, () => {
                 rooms.shown(key)
                 this.mirrors.free(one.id)

@@ -65,6 +65,7 @@ function surface(): PlaneSurface {
   return {
     canvas: emptyCanvas(),
     shared: null,
+    follow: () => undefined,
     arrived: () => undefined,
     handsAre: () => undefined,
     historyIs: () => undefined,
@@ -229,6 +230,21 @@ describe('a canvas shared alone', () => {
     await until(() => !back.note.dirty, 'the canvas to be stored')
     expect(back.says()).toEqual([expect.stringContaining('lost')])
     expect(readPlane(server.doc).nodes).toMatchObject([{ id: 'card', text: back.says()[0] }])
+  })
+  test('puts unsent words once into the card of a document the server began anew', async () => {
+    const { write } = shared(board('plan'))
+    const first = new Server('')
+    const socket = await joined(first)
+    carry(socket, first)
+    stored(first, socket)
+    write('plan mine')
+    const anew = new Server('')
+    pushPlane(anew.doc, emptyCanvas(), board('plan theirs'))
+    socket.went(1006)
+    meets(socket, anew)
+    await until(() => sockets.latest() !== socket, 'the room to be joined with a new document')
+    await joined(anew)
+    expect(readPlane(anew.doc).nodes).toMatchObject([{ id: 'card', text: 'plan mine theirs' }])
   })
   test('is unsent as well when its text changed first, drawn or not, until the server has it', async () => {
     const { note, change, draws } = shared(board('plan'))

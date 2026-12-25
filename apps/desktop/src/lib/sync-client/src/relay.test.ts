@@ -5,7 +5,8 @@ import { beforeEach, describe, expect, test } from 'vitest'
 import { settle as settled } from '../../../../test/effects/settle'
 import { applyAwarenessUpdate, Awareness, encodeAwarenessUpdate } from 'y-protocols/awareness'
 import * as Y from 'yjs'
-import { type Canvas, type CanvasNode, emptyCanvas } from '@orden/markdown/canvas'
+import { type Canvas, type CanvasNode, emptyCanvas, writeCanvas } from '@orden/markdown/canvas'
+import { stamped } from '@orden/markdown/canvas-stamp'
 import type { Hand, PlaneSurface, SharedPlane } from '@orden/markdown/plane'
 import { rooms } from '../../collab/src/api'
 import { bind } from '../../collab-rooms/src/api'
@@ -52,7 +53,7 @@ class Device {
           this.follow()
         }
       },
-      ask: (_what, args) => Promise.resolve(this.meet(name, args)),
+      ask: (what, args) => Promise.resolve(what === 'live-file' ? 'go' : this.meet(name, args)),
       who: () => ({ name: 'Firefox', accent: 'green', id: 'u1', person: 'Emil' }),
       scheme: () => 'light',
     })
@@ -109,6 +110,9 @@ class Surface implements PlaneSurface {
   shared: SharedPlane | null = null
   hands: readonly Hand[] = []
   constructor(public canvas: Canvas) {}
+  follow() {
+    return undefined
+  }
   arrived(canvas: Canvas) {
     this.canvas = canvas
   }
@@ -124,18 +128,18 @@ class Surface implements PlaneSurface {
     this.shared?.push(before, next)
   }
 }
-function card(id: string): CanvasNode {
-  return { id, type: 'text', x: 0, y: 0, width: 250, height: 60, text: id }
+function card(id: string, text = id): CanvasNode {
+  return { id, type: 'text', x: 0, y: 0, width: 250, height: 60, text }
 }
 function board(...ids: string[]): Canvas {
-  return { ...emptyCanvas(), nodes: ids.map(card) }
+  return { ...emptyCanvas(), nodes: ids.map((id) => card(id)) }
 }
-function drawingOf(key: string, surface: Surface) {
+function drawingOf(key: string, surface: Surface, onDisk: string | null = null) {
   rooms.drawing(key, surface)
   return {
     key,
     path: 'Boards/plan.canvas',
-    note: { key, path: 'Boards/plan.canvas', shared: null, kind: 'canvas' } as unknown as NoteDoc,
+    note: { key, path: 'Boards/plan.canvas', shared: null, kind: 'canvas', onDisk } as unknown as NoteDoc,
   }
 }
 beforeEach(() => {
@@ -307,6 +311,16 @@ describe('a canvas open in a window that does not sync', () => {
     device.window('w2').follow([drawingOf('k1', surface)], () => ID)
     await settled()
     expect(readPlane(device.live).nodes.map((one) => one.id)).toEqual(['a', 'drawn before'])
+  })
+  test('keeps the words both windows wrote in one card before it joined', async () => {
+    const said = (text: string, now: number) => stamped(board('a'), { ...board('a'), nodes: [card('a', text)] }, now)
+    const device = new Device('')
+    device.drawn(said('a there', 2))
+    const surface = new Surface(said('a here', 1))
+    device.window('w2').follow([drawingOf('k1', surface, writeCanvas(board('a')))], () => ID)
+    await settled()
+    expect(surface.canvas.nodes).toMatchObject([{ id: 'a', text: 'a here there' }])
+    expect(readPlane(device.live).nodes).toMatchObject([{ id: 'a', text: 'a here there' }])
   })
   test('shows its hand to the room and the room’s hands to it, and lets go when closed', async () => {
     const device = new Device('')

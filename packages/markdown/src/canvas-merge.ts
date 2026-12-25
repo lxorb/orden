@@ -162,11 +162,11 @@ function speaking(was: Canvas, ours: Canvas, theirs: Canvas, words: Words): (can
   const since = (side: Canvas, id: string) => (touchedIn(side, id) ?? 0) > (touchedIn(was, id) ?? 0)
   const said = <T extends Spoken>(thing: T): T => {
     const [base, mine, yours] = sides.map((side) => side.get(thing.id))
-    if (!base || !mine || !yours || !since(ours, thing.id) || !since(theirs, thing.id)) return thing
-    if (kindOf(mine) !== kindOf(base) || kindOf(yours) !== kindOf(base)) return thing
+    if (!mine || !yours || kindOf(mine) !== kindOf(yours)) return thing
+    if (base && (kindOf(mine) !== kindOf(base) || !since(ours, thing.id) || !since(theirs, thing.id))) return thing
     const both = SAID.map((key) => {
       const [one = '', other = ''] = [saidBy(mine, key), saidBy(yours, key)].sort()
-      return [key, words(saidBy(base, key), one, other)] as const
+      return [key, words(base ? saidBy(base, key) : '', one, other)] as const
     })
     const changed = both.filter(([key, now]) => now !== saidBy(thing, key))
     return changed.length ? { ...thing, ...Object.fromEntries(changed) } : thing

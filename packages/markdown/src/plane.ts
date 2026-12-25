@@ -25,6 +25,7 @@ export interface SharedPlane {
 export interface PlaneSurface {
   readonly canvas: Canvas
   shared: SharedPlane | null
+  follow: () => unknown
   arrived: (canvas: Canvas) => void
   handsAre: (hands: readonly Hand[]) => void
   historyIs: (reachable: Reachable) => void

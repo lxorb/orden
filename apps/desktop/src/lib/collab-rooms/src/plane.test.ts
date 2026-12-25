@@ -2,7 +2,8 @@ import { describe, expect, test, vi } from 'vitest'
 import { syncStep1, syncUpdate } from '@orden/rooms'
 import { readPlane, seedPlane } from '@orden/rooms/plane'
 import * as Y from 'yjs'
-import { type Canvas, type CanvasNode, emptyCanvas } from '@orden/markdown/canvas'
+import { type Canvas, type CanvasNode, emptyCanvas, writeCanvas } from '@orden/markdown/canvas'
+import { stamped } from '@orden/markdown/canvas-stamp'
 import type { Hand, PlaneSurface, Reachable, SharedPlane } from '@orden/markdown/plane'
 import * as sockets from '../../../../test/room-sockets'
 
@@ -33,6 +34,9 @@ class Surface implements PlaneSurface {
   constructor(canvas: Canvas) {
     this.canvas = canvas
   }
+  follow() {
+    return undefined
+  }
   arrived(canvas: Canvas) {
     this.canvas = canvas
     this.arrivals++
@@ -44,8 +48,8 @@ class Surface implements PlaneSurface {
     this.reachable = reachable
   }
 }
-function card(id: string, x = 0): CanvasNode {
-  return { id, type: 'text', x, y: 0, width: 250, height: 60, text: id }
+function card(id: string, x = 0, text = id): CanvasNode {
+  return { id, type: 'text', x, y: 0, width: 250, height: 60, text }
 }
 function drawn(...nodes: CanvasNode[]): Canvas {
   return { ...emptyCanvas(), nodes }
@@ -56,10 +60,11 @@ function carry(socket: sockets.FakeSocket, server: Server) {
     if (back) socket.wire.heard(back)
   }
 }
-function joining(file: Canvas, theirs: Canvas) {
+const to = { stored: () => undefined, again: () => undefined, keeps: () => false }
+function joining(file: Canvas, theirs: Canvas, read = '') {
   const surface = new Surface(file)
   const server = new Server(theirs)
-  const carrying = new LentPlane(null, { stored: () => undefined, again: () => undefined, keeps: () => false })
+  const carrying = new LentPlane({ read }, to)
   const room = new CarriedPlaneRoom({
     carrying,
     ...sockets.entering(),
@@ -76,8 +81,8 @@ function joining(file: Canvas, theirs: Canvas) {
 function settled(): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, 0))
 }
-async function inTheRoom(file: Canvas, room: Canvas) {
-  const held = joining(file, room)
+async function inTheRoom(...asked: Parameters<typeof joining>) {
+  const held = joining(...asked)
   held.socket.arrive()
   held.socket.wire.heard(syncStep1(held.server.doc))
   carry(held.socket, held.server)
@@ -112,5 +117,20 @@ describe('a canvas whose tab has not moved on', () => {
     held.server.elsewhere(drawn(card('a'), card('theirs', 400)), held.socket)
     carry(held.socket, held.server)
     expect(ids(held.surface.canvas).sort()).toEqual(['a', 'theirs'])
+  })
+})
+describe('one card written in on both sides', () => {
+  const was = drawn(card('a', 0, 'plan'))
+  const said = (text: string, now: number) => stamped(was, drawn(card('a', 0, text)), now)
+  const words = (canvas: Canvas) => canvas.nodes.map((one) => 'text' in one && one.text)
+  test('keeps the words of both when the room answers, and those of neither twice', async () => {
+    const held = await inTheRoom(said('plan here', 1), said('plan there', 2), writeCanvas(was))
+    expect(words(held.surface.canvas)).toEqual(['plan here there'])
+    expect(words(held.server.plane)).toEqual(['plan here there'])
+  })
+  test('keeps the words of both when nothing says what they began as', async () => {
+    const held = await inTheRoom(said('plan here', 1), said('other', 2))
+    expect(words(held.server.plane)).toEqual([expect.stringContaining('plan here')])
+    expect(words(held.server.plane)).toEqual([expect.stringContaining('other')])
   })
 })

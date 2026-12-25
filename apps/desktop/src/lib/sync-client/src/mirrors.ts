@@ -14,9 +14,10 @@ import {
   TheirCursors,
   type Who,
 } from '../../collab-rooms/src/api'
+import { writeCanvas } from '@orden/markdown/canvas'
 import type { PlaneSurface } from '@orden/markdown/plane'
 import type { Scheme } from '../../theme/src/api'
-import { askedLast, baseOf, givenLast, type Handed } from './binding'
+import { askedLast, baseOf, givenLast, type Handed, planeBase } from './binding'
 import { MINE } from './docs'
 import type { Landing } from './ingest'
 import { turn } from './kinds'
@@ -61,7 +62,7 @@ export interface Apart {
   readonly free: Promise<void>
   hands(): Promise<Handed>
 }
-type Shown = { note: LiveNote; surface?: never } | { surface: PlaneSurface; note?: never }
+type Shown = { note: LiveNote; surface?: never; of?: never } | { surface: PlaneSurface; of: LiveNote; note?: never }
 const lanes = new WeakMap<LiveNote, Promise<unknown>>()
 function inTurn<T>(note: LiveNote, run: () => Promise<T>): Promise<T> {
   const mine = (lanes.get(note) ?? Promise.resolve()).then(run)
@@ -131,8 +132,8 @@ export class Mirror {
   }
   private async meeting(): Promise<void> {
     if (this.gone()) return
-    if (this.surface) {
-      await this.meetPlane(this.surface)
+    if (this.shown.surface) {
+      await this.meetPlane(this.shown.surface, this.shown.of)
       return
     }
     const note = this.note
@@ -154,11 +155,16 @@ export class Mirror {
     this.unbind = bind(note.live, text)
     this.present()
   }
-  private async meetPlane(surface: PlaneSurface): Promise<void> {
+  private async meetPlane(surface: PlaneSurface, of: LiveNote): Promise<void> {
     const met = metOf(await this.line.ask('live-meet', { id: this.id, plane: true }))
     if (this.gone() || !met) return
     this.metWith(met)
-    const binding = new PlaneBinding(this.doc, surface, (at, drawing) => this.hands.moved(at, drawing))
+    const disk = of.onDisk
+    const said = await this.landing(disk, null).catch(() => null)
+    if (this.gone() || !said) return
+    const was = planeBase(of, this.leader, this.id, disk, said)
+    const binding = new PlaneBinding(this.doc, surface, (at, drawing) => this.hands.moved(at, drawing), was)
+    givenLast.delete(of)
     this.unbind = () => binding.part()
     this.present()
   }
@@ -266,8 +272,11 @@ export class Mirrors {
     for (const [key, mirror] of this.held) {
       const still = wanted.get(key)
       if (still?.id === mirror.id && mirror.holds(still.shown)) continue
-      const { id, joined, note } = mirror
-      if (joined && note) givenLast.set(note, { to: this.leader, id, words: note.text })
+      const { id, joined, shown } = mirror
+      if (joined) {
+        const words = shown.surface ? writeCanvas(shown.surface.canvas) : shown.note.text
+        givenLast.set(shown.of ?? shown.note, { to: this.leader, id, words })
+      }
       mirror.leave()
       this.held.delete(key)
     }
@@ -376,5 +385,5 @@ export class Mirrors {
 function shownOf(note: LiveNote, surface: PlaneSurface | undefined): Shown | null {
   const kind = roomKindOf(note)
   if (kind === 'words') return { note }
-  return kind === 'plane' && surface ? { surface } : null
+  return kind === 'plane' && surface ? { surface, of: note } : null
 }
