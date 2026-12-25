@@ -111,7 +111,7 @@ import {
 } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import { besideAt, howFor, type LinkAsk, type TabAsk } from './new-tab'
-import { carried, carriedRows, busy, message, notice, readTint, viewport } from '../../ui-kit/src/api'
+import { carried, carriedRows, busy, message, notice, readTint, staysOutside, viewport } from '../../ui-kit/src/api'
 import type { TreeRow } from '../../ui-kit/src/api'
 import { scanFootnotes } from './footnotes'
 import { eachAlone, GIVE_UP, keepsWords, surfacesToWords, wordsKept } from '../../parting/src/api'
@@ -693,7 +693,10 @@ class Workspace {
       if (op.op === 'moved' && op.kind !== 'space') this.showsMove(op.from, op.to, true)
     })
     this.fileOps.follow((op) => {
-      this.opened.follow(op, (id) => this.close(id))
+      this.opened.follow(op, (id) => {
+        staysOutside()
+        this.close(id)
+      })
       this.scheduleSession()
     })
     this.fileOps.follow((op) => this.positions.follow(op))

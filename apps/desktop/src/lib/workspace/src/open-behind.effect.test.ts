@@ -1,11 +1,14 @@
+import { createEditor } from '@orden/editor'
 import { flushSync } from 'svelte'
 import { beforeEach, expect, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 import { disk, machine } from '../../../../test/machine'
 
 vi.mock('../../platform/src/tauri', () => machine({ isDesktop: false }))
 const { workspace } = await import('./workspace.svelte')
 await import('../../workspace-ports')
 const { serveWorkspace } = await import('./services')
+const { caretInto } = await import('../../app-support')
 const ROOT = '/spaces/Work'
 const at = (name: string) => `${ROOT}/${name}`
 const scratched: string[] = []
@@ -56,5 +59,33 @@ test('what an agent opens behind leaves the tab in front, the pane, the space an
   expect(view()).toEqual(before)
   expect(scratched).toEqual([])
   expect(workspace.tabs.length).toBe(count + 5)
+  input.remove()
+})
+test('a tab whose file went elsewhere leaves the keyboard in the field outside the panes, before and after the next key', async () => {
+  await workspace.openEntry(at('Away.md'), { beside: true })
+  await workspace.openEntry(at('Board.canvas'), { beside: true })
+  const pane = document.body.appendChild(document.createElement('div'))
+  pane.dataset.pane = workspace.panes.focusedId
+  const editor = createEditor({ parent: pane, doc: 'words' })
+  const input = document.body.appendChild(document.createElement('input'))
+  input.focus()
+  const goes = async (name: string) => {
+    disk.files.delete(at(name))
+    await workspace.fileGone(at(name), 'file')
+    flushSync()
+    expect(workspace.tabs.some((tab) => tab.path === at(name))).toBe(false)
+    caretInto(editor, workspace.active)
+  }
+  await goes('Board.canvas')
+  await settle()
+  expect(document.activeElement).toBe(input)
+  await goes('Away.md')
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+  expect(document.activeElement).toBe(input)
+  caretInto(editor, workspace.active)
+  await settle()
+  expect(document.activeElement).toBe(editor.contentDOM)
+  editor.destroy()
+  pane.remove()
   input.remove()
 })
