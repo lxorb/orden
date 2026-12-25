@@ -145,7 +145,7 @@
     if (page.life.at !== 'over' || page.life.failure?.failure !== 'offline') return
     return hear(window, { online: () => void pages.step(tab.id, 'reload') })
   })
-  $effect(() => heldOrLet(pages.still, workspace.panes.steady))
+  $effect(() => heldOrLet(pages.still))
   $effect(() => hushArrivals(pages.still))
   $effect(() => {
     const on = shown
@@ -191,7 +191,6 @@
       pages.rouse(tab.id)
       return
     }
-    if (workspace.panes.steady !== null && !page.live) return
     const box = rect()
     if (!box) {
       if (page.wanted) pages.hide(tab.id)

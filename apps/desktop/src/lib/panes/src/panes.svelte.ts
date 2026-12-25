@@ -41,7 +41,6 @@ export class Panes {
   }
   used: string[] = []
   sliding = $state.raw<{ split: string; at: number } | null>(null)
-  steady = $state<number | null>(null)
   dragging = $state.raw<Dragging | null>(null)
   landing = $state.raw<Landing | null>(null)
   land(where: Landing | null) {

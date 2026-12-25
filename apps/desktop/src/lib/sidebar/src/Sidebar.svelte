@@ -59,7 +59,7 @@
   } from '../../surfaces/src/api'
   import { rowMenus } from '../../row-menu/src/api'
   import { DIALS } from '../../space-kept/src/api'
-  import { holdPanes, letPanes, SidebarWidth } from './sidebar-width.svelte'
+  import { SidebarWidth } from './sidebar-width.svelte'
   import { dur, fly, KeptSwitch, untilDragOver, quietly as inTheLog } from '../../platform/src/api'
   import { chatsOn, hiddenKinds, timeOn } from '../../gates/src/api'
   import { canWriteAt } from '../../sharing/src/api'
@@ -69,7 +69,6 @@
   import SpaceSwitcher from './SpaceSwitcher.svelte'
   import Tree from './Tree.svelte'
   import { folding, type OutlineKit } from './outline-note'
-  import { startup } from '../../launch/src/api'
 
   const {
     side = 'left',
@@ -128,13 +127,7 @@
     if (!twin && offered(chosen)) return chosen
     return mine.find((one) => one.id !== 'scratchpad' && !(twin && one.id === chosen))?.id ?? chosen
   })
-  let entered = $state(untrack(() => !startup.reached('index')))
-  onMount(() => {
-    if (entered) return
-    const next = requestAnimationFrame(() => (entered = true))
-    return () => cancelAnimationFrame(next)
-  })
-  const shut = $derived(!open || !entered)
+  const shut = $derived(!open)
   const peek = $derived(side === 'left' && shut && edgePeek.out)
   let floating = $state(false)
   $effect(() => {
@@ -198,29 +191,6 @@
   $effect(() => {
     if (!shut && side === 'left') untrack(() => edgePeek.hide())
   })
-  let slide = $state.raw<object | null>(null)
-  const moving = $derived(slide !== null)
-  let wasShut = untrack(() => shut)
-  $effect.pre(() => {
-    if (shut === wasShut) return
-    wasShut = shut
-    slide = !viewport.touch && dur(1) > 0 ? {} : null
-    if (slide && !viewport.drawer) untrack(() => holdPanes(workspace.panes, side, column, shut))
-  })
-  $effect(() => {
-    const mine = slide
-    if (mine === null) {
-      untrack(() => letPanes(workspace.panes, side))
-      return
-    }
-    void Promise.allSettled(column?.getAnimations().map((one) => one.finished) ?? []).then(() => {
-      if (slide === mine) slide = null
-    })
-  })
-  $effect(() => () => letPanes(workspace.panes, side))
-  const covering = $derived(
-    side === 'right' && !viewport.drawer && (moving || (workspace.panes.steady !== null && !shut)),
-  )
   interface Tab {
     id: Shown
     label: string
@@ -383,18 +353,18 @@
     )
   let kept: Shown[] = []
   const opened = $derived.by(() => (kept = kept.includes(showing) ? kept : [...kept, showing]))
-  function keeps(node: HTMLElement, on: boolean) {
+  function keeps(node: HTMLElement, was: { on: boolean; shut: boolean }) {
     let top = 0
     const heard = () => {
       if (!node.hidden) top = node.scrollTop
     }
     return {
-      update(next: boolean) {
-        if (next && !on) {
+      update(now: typeof was) {
+        if (now.on && !was.on) {
           node.scrollTop = top
-          slideIn(node)
+          if (!was.shut) slideIn(node)
         }
-        on = next
+        was = now
       },
       destroy: hear(node, { scroll: heard }, { passive: true }),
     }
@@ -413,14 +383,10 @@
 <div
   bind:this={column}
   class="column"
-  class:right={side === 'right'}
   class:shut
   class:floating
   class:peek
-  class:moving
-  class:resizing={size.dragging}
   inert={shut && !peek && !viewport.drawer}
-  data-covers={covering ? '' : undefined}
   style:--panel-width={size.pixels !== null && !viewport.touch ? `${size.pixels}px` : undefined}
   style:--panel-share={size.share}
 >
@@ -588,7 +554,7 @@
           inert={id !== showing}
           use:scrollbar={id}
           use:pullable
-          use:keeps={id === showing}
+          use:keeps={{ on: id === showing, shut }}
         >
           {#if held && holdable && id === showing}
             <p class="holding orden-one-line">{workspace.panelTab?.shown ?? ''}</p>
@@ -703,31 +669,19 @@
     min-height: 0;
     --panel-cap: max(var(--panel-narrowest), var(--panel-room) * var(--panel-share, 1));
     width: min(var(--panel-width, var(--sidebar-width)), var(--panel-cap, 100vw));
-    transition:
-      width var(--dur-base) var(--ease-out),
-      visibility 0s;
-  }
-  .column.right {
-    justify-content: flex-end;
   }
   .column.shut {
     width: 0;
+    overflow: clip;
     visibility: hidden;
-    transition:
-      width var(--dur-base) var(--ease-out),
-      visibility 0s var(--dur-base);
   }
-  :global(:root:not([data-touch], [data-drawer])) .column.shut:not(.moving, .right, .peek) aside {
+  :global(:root:not([data-touch], [data-drawer])) .column.shut:not(.peek) aside {
     transform: translateX(calc(-100% - var(--card-inset) - var(--space-6)));
-  }
-  :global(:root:not([data-touch], [data-drawer])) .column.right.shut:not(.moving, .peek) aside {
-    transform: translateX(calc(100% + var(--card-inset) + var(--space-6)));
   }
   .column.shut.floating {
     position: relative;
     visibility: visible;
     overflow: visible;
-    transition: none;
   }
   .column.shut.floating aside {
     position: absolute;
@@ -744,16 +698,6 @@
       0 0 0 1px var(--card-edge),
       var(--shadow-lg);
     transition: transform var(--dur-fast) var(--ease-out) -16ms;
-  }
-  .column.shut.floating.peek aside {
-    transform: none;
-  }
-  .column.moving,
-  .column.shut {
-    overflow: clip;
-  }
-  .column.resizing {
-    transition: none;
   }
   :global([data-touch]) .column {
     display: contents;
@@ -986,13 +930,6 @@
   }
   :global([data-touch]:not([data-drawer])) aside {
     width: 20rem;
-    animation: dock var(--dur-base) var(--ease-out);
-  }
-  @keyframes dock {
-    from {
-      opacity: 0;
-      transform: translateX(-12px);
-    }
   }
   :global([data-touch]) .head {
     padding-top: var(--inset-top);

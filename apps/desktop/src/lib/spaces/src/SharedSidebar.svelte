@@ -84,7 +84,6 @@
     display: flex;
     min-height: 0;
     width: var(--sidebar-width);
-    transition: width var(--dur-base) var(--ease-out);
     --scrim-z: var(--z-drawer);
   }
   .shared-sidebar:not(.open) {
@@ -100,14 +99,9 @@
     padding-inline-start: var(--inset-left);
     border-inline-end: 1px solid var(--chrome-seam);
     background: var(--side-ground, var(--side-bar-bg-color));
-    transition: transform var(--dur-base) var(--ease-out);
   }
   .shared-sidebar:not(.open) aside {
     visibility: hidden;
-    transform: translateX(-100%);
-    transition:
-      transform var(--dur-base) var(--ease-out),
-      visibility 0s var(--dur-base);
   }
   .drawer {
     width: 0;

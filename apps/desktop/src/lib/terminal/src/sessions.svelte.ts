@@ -124,10 +124,7 @@ class Session implements Fronted, Taker {
     const box = seen.at(-1)?.contentRect
     if (!box?.width || !box.height) return
     const size = `${Math.round(box.width)}x${Math.round(box.height)}`
-    if (size === this.boxed) return
-    requestAnimationFrame(() => {
-      if (this.fit()) this.boxed = size
-    })
+    if (size !== this.boxed && this.fit()) this.boxed = size
   })
   writer = $state(true)
   get pty(): string | null {

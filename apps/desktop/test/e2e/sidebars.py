@@ -1,11 +1,32 @@
 import json
 from typing import Any
 import kit
+from canvas_kit import paper
 from harness import Drive
 from tree_kit import STILL, write
 
 DRIVE = Drive(__file__)
-STAND = f"!document.querySelector('.column.moving') && {STILL}"
+FRAMES = """(side) => {
+  const open = () => window.ordenApp.workspace.openOn(side) !== null
+  const boxes = () => Object.fromEntries(
+    ['[data-panes]', '[data-pane]', 'header .heads', '[data-strip]', '[data-sidebar]', '.stack > .body:not([hidden])', '.cm-content', '.canvas', '.xterm-screen', '.pages .sheet']
+      .map((one) => [one, [...document.querySelectorAll(one)].filter((node) => node.checkVisibility({ visibilityProperty: true })).map((node) => {
+        const { x, y, width } = node.getBoundingClientRect()
+        return [x, y, width].map(Math.round).join()
+      }).join(' ')]))
+  const was = open()
+  const seen = []
+  const look = () => {
+    if (open() !== was) seen.push(boxes())
+    if (seen.length < 20) next()
+    else window.frames20 = seen
+  }
+  const painted = new MessageChannel()
+  painted.port1.onmessage = look
+  const next = () => requestAnimationFrame(() => painted.port2.postMessage(null))
+  window.frames20 = null
+  next()
+}"""
 MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
 IPAD = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
 SPLIT = {"viewport": {"width": 636, "height": 800}}
@@ -77,7 +98,7 @@ def pressed(page: Any, side: str, press: Any) -> None:
     is_open = OPEN.format(json.dumps(side))
     spots = []
     for _ in range(3):
-        DRIVE.wait_for(page, STAND, "the sidebar to stand")
+        DRIVE.wait_for(page, STILL, "the sidebar to stand")
         DRIVE.wait_for(page, f"({PRESSED})({json.dumps(side)}).length === 1", f"one button of the {side} sidebar")
         spots.append(page.evaluate(PRESSED, side)[0])
         was = page.evaluate(is_open)
@@ -92,12 +113,36 @@ def buttons(page) -> None:
     pressed(page, "left", page.mouse.click)
     pressed(page, "right", page.mouse.click)
     page.evaluate("() => window.ordenApp.workspace.closePanel()")
-    DRIVE.wait_for(page, STAND, "the sidebar to go")
+    DRIVE.wait_for(page, STILL, "the sidebar to go")
     page.mouse.move(400, 400)
     page.mouse.move(0, 400, steps=4)
     page.locator(".column.peek .row[data-path$='/Plan.md']").wait_for()
     page.mouse.move(640, 400, steps=4)
     page.locator(".column.peek").wait_for(state="detached")
+def at_once(page: Any, over: str) -> None:
+    for side, key in (("left", "Control+Shift+L"), ("right", "Control+.")):
+        for way in (lambda: page.keyboard.press(key), lambda: page.mouse.click(*page.evaluate(PRESSED, side)[0])):
+            for _ in range(2):
+                page.evaluate(FRAMES, side)
+                way()
+                DRIVE.wait_for(page, "window.frames20 !== null", f"the {side} sidebar to turn beside {over}", 10)
+                first, *_, last = page.evaluate("() => window.frames20")
+                late = {part: [first[part], last[part]] for part in first if first[part] != last[part]}
+                DRIVE.check(not late, f"the {side} sidebar beside {over} was not there or gone in one frame: {late}")
+@DRIVE.part(**kit.DESK)
+def instant(page) -> None:
+    write(page, {"Plan.md": "plan " * 400})
+    DRIVE.open_note(page, "Plan")
+    page.evaluate("() => window.ordenApp.workspace.split('row')")
+    at_once(page, "two notes")
+    page.evaluate("() => window.ordenApp.workspace.createCanvas(window.ordenApp.workspace.activeSpace.root, 'Board.canvas')")
+    page.locator(".canvas:visible").first.wait_for()
+    at_once(page, "a canvas")
+    page.evaluate(TERMINAL)
+    DRIVE.wait_for(page, "window.session?.term.element?.getBoundingClientRect().width", "a terminal")
+    at_once(page, "a terminal")
+    paper(DRIVE, page, kit.pdf([["words"], ["more"]]))
+    at_once(page, "a PDF")
 def touched(page: Any) -> None:
     write(page, {"Plan.md": "plan\n"})
     DRIVE.check(page.evaluate("() => document.documentElement.dataset.device") == "tablet", "a tablet is not taken for one")
@@ -116,7 +161,7 @@ def ipad(page) -> None:
 def split(page) -> None:
     touched(page)
     page.evaluate("() => { const ws = window.ordenApp.workspace; ws.closePanel(); ws.closeRight() }")
-    DRIVE.wait_for(page, STAND, "the sidebars to go")
+    DRIVE.wait_for(page, STILL, "the sidebars to go")
     finger = page.context.new_cdp_session(page)
     for step in range(13):
         kind = "touchMove" if step else "touchStart"
