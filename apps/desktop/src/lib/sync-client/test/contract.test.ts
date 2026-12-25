@@ -731,6 +731,73 @@ describe('a folder made here, deleted and restored before the account folds it i
     expect(report.failures).toEqual([])
   })
 })
+test('a note restored and moved into one of two folders whose names differ only in case stays when the other goes (lxorb/orden-issues#3110)', async () => {
+  const gone: string[] = []
+  const report = await simulate({
+    seed: 7,
+    faults: CALM,
+    script: [
+      act(2, { t: 'delete', target: 'Ideas.md' }),
+      act(2, { t: 'mkdir', folder: null, name: 'work' }),
+      act(2, { t: 'restore', id: 'n2' }),
+      act(2, { t: 'mkdir', folder: null, name: 'Work' }),
+      act(2, { t: 'move', target: 'Ideas.md', folder: 'Work 2' }),
+      act(2, { t: 'delete', target: 'work' }),
+      pass(2),
+      settle,
+    ],
+    device: engineDevice,
+    account: (clock, seeded) => {
+      const account = new ReferenceAccount(clock, seeded)
+      const handle = account.handle.bind(account)
+      account.handle = async (...asked) => {
+        const reply = await handle(...asked)
+        gone.push(...((await account.view()).gone ?? []))
+        return reply
+      }
+      return account
+    },
+  })
+  expect(report.failures).toEqual([])
+  expect(gone).not.toContain('n2')
+  expect(report.account.entries.map((one) => one.name).sort()).toEqual(['Ideas.md', 'Plan.md', 'Work 2'])
+})
+test.each(['before', 'after'])(
+  'a folder made while the device hears of its own "work", %s the account answers, is one beside it, though another device has placed that in the order (lxorb/orden-issues#3110)',
+  async (when) => {
+    let make: (() => Promise<void>) | undefined
+    const report = await simulate({
+      seed: 7,
+      faults: CALM,
+      script: [act(2, { t: 'mkdir', folder: null, name: 'work' }), pass(2), settle, pass(2), settle],
+      device: (id, ...rest) => {
+        const device = engineDevice(id, ...rest)
+        if (id === 'd2') make = () => device.act({ t: 'mkdir', folder: null, name: 'Work' })
+        return device
+      },
+      account: (clock, seeded) => {
+        const account = new ReferenceAccount(clock, seeded)
+        const handle = account.handle.bind(account)
+        account.handle = async (device, route, body) => {
+          const work = [...account.tree.entries.values()].find((one) => one.name === 'work')
+          if (device !== 'd2' || route !== 'feed' || !work || !make) return handle(device, route, body)
+          const making = make
+          make = undefined
+          const place = { op: 'far', t: 'place' as const, id: work.id, pos: 'a1', seen: account.tree.cursor }
+          await askedThrough(account, 'd1', 'ops', { ops: [place] })
+          if (when === 'before') await making()
+          const reply = await handle(device, route, body)
+          if (when === 'after') await making()
+          return reply
+        }
+        return account
+      },
+    })
+    expect(make).toBeUndefined()
+    expect(report.failures.filter((one) => !one.endsWith('(Work 2) was made by nobody'))).toEqual([])
+    expect(report.account.entries.map((one) => one.name).sort()).toEqual(['Ideas.md', 'Plan.md', 'Work 2', 'work'])
+  },
+)
 describe('what was deleted and restored while other devices wrote (lxorb/orden-issues#2029)', () => {
   test.each([
     ...[1039004592, 207956886, 1039004034, 1039004533, 1039004556, 1039002412, 1039019400].map(

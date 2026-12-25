@@ -1,7 +1,7 @@
-import { isOwnFile as carriedOwn } from '@orden/sync-core'
+import { folderBeside, isOwnFile as carriedOwn } from '@orden/sync-core'
 import { freeName, freePath, unstacked } from '@orden/markdown/paths'
 import { fileMade } from './files'
-import { kindOfName, type CreateOp, type MetaPatch, type EntryKind, type Op } from '@orden/sync-core'
+import { kindOfName, type CreateOp, type MetaPatch, type MkdirOp, type EntryKind, type Op } from '@orden/sync-core'
 import type { Core } from './core'
 import type { Doc } from './docs'
 import { holdsDocument, type Shape, shapeOf, unixLines } from './kinds'
@@ -43,6 +43,15 @@ async function leftBehind(space: SpaceState, folder: string) {
     await disk.rmdir(space.full(at)).catch(() => undefined)
   }
 }
+function queueFolder(
+  core: Core,
+  space: SpaceState,
+  made: Pick<MkdirOp, 'id' | 'parent' | 'name'>,
+  again = false,
+): void {
+  const alone = !again && !folderBeside(space.shown(), made)
+  queue(core, space, { t: 'mkdir', ...made, ...(alone ? { mergeable: true } : {}) })
+}
 function folderFor(core: Core, space: SpaceState, path: string): string | null {
   const known = space.folderAt(path)
   if (known !== undefined) return known
@@ -50,7 +59,7 @@ function folderFor(core: Core, space: SpaceState, path: string): string | null {
   const id = freshId(() => core.world.random())
   const name = nameOf(path)
   space.add(entryRow(space, id, 'folder', parent, name, path))
-  queue(core, space, { t: 'mkdir', id, parent, name, mergeable: true })
+  queueFolder(core, space, { id, parent, name })
   return id
 }
 function entryRow(
@@ -129,7 +138,7 @@ export function makes(core: Core, space: SpaceState, { what, kind, text, digest,
   const entry = { ...entryRow(space, id, kind, parent, name, what.path), ...bytes }
   space.add(entry)
   const again = what.id !== undefined
-  if (what.folder) queue(core, space, { t: 'mkdir', id, parent, name, ...(again ? {} : { mergeable: true }) })
+  if (what.folder) queueFolder(core, space, { id, parent, name }, again)
   else {
     const hash = bytes?.written_hash
     const op = { ...creating(entry, what.mergeable), ...(hash ? { hash } : {}) }

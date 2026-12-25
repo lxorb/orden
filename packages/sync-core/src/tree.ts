@@ -103,8 +103,11 @@ function holding(state: TreeState, parent: string | null, key: string): TreeEntr
       state.entries.get(entry.id) === entry && !entry.deleted && entry.parent === parent && nameKey(entry.name) === key,
   )
 }
-function folderNamed(state: TreeState, parent: string | null, key: string): TreeEntry | undefined {
-  return holding(state, parent, key).find((entry) => entry.kind === 'folder')
+export function folderBeside(
+  state: TreeState,
+  { parent, name }: Pick<MkdirOp, 'parent' | 'name'>,
+): TreeEntry | undefined {
+  return holding(state, parent, nameKey(heldName(name))).find((entry) => entry.kind === 'folder')
 }
 const aliasesOf = new WeakMap<TreeState, Map<string, string>>()
 function aliased(state: TreeState, op: Op): Op {
@@ -285,7 +288,7 @@ class Rules {
   }
   joined(op: MkdirOp): OpResult | null {
     if (!op.mergeable || this.state.entries.has(op.id)) return null
-    const folder = folderNamed(this.state, op.parent, nameKey(heldName(op.name)))
+    const folder = folderBeside(this.state, op)
     return folder ? { op: op.op, merged: folder.id } : null
   }
   there(op: Op): TreeEntry | null {
