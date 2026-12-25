@@ -49,7 +49,7 @@ export async function moveToSpace(ids: readonly string[], space: string): Promis
   }
   if (moved.length) {
     const { sets } = await import('./sets.svelte')
-    await sets.adopt(moved, space)
+    await sets.adopt(moved, space, false)
   }
   if (refused.length) {
     failed.tell('Not moved', () => void moveToSpace(refused, space))
@@ -103,6 +103,7 @@ export async function tabsFollow(path: string): Promise<void> {
   await sets.adopt(
     ws.tabs.filter((tab) => tab.path !== null && samePath(tab.path, path)),
     space,
+    false,
   )
 }
 async function fileMoved(path: string, root: string, done: Map<string, boolean>) {

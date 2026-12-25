@@ -130,7 +130,7 @@ export class Panes {
     const { id: pane, activeTabId } = this.focused
     const { frame, focusedId } = settled(this, id, tabs, (strip) => this.successorOf(strip, place))
     const stands = focusedId === pane && paneIn(frame, pane)?.activeTabId === activeTabId
-    this.restore(frame, focusedId, this.fills, this.byLoss || !stands)
+    this.restore(frame, focusedId, this.byLoss || !stands)
     const now = this.at(id)?.activeTabId
     if (now && now !== was) this.usedNow(now)
     this.changed()
@@ -163,9 +163,9 @@ export class Panes {
   }
   activate(id: string, tabId: string | null) {
     const one = paneIn(this.frame, id)
+    if (one && id === this.focusedId) this.asked()
     if (!one || one.activeTabId === tabId) return
     one.activeTabId = tabId
-    if (id === this.focusedId) this.asked()
     if (tabId) this.usedNow(tabId)
     else if (this.fills === id) this.fills = null
     this.changed()
@@ -196,7 +196,7 @@ export class Panes {
     this.frame = this.focused
     this.changed()
   }
-  restore(frame: Frame, focusedId: string, fills = this.fills, byLoss = false) {
+  restore(frame: Frame, focusedId: string, byLoss: boolean, fills = this.fills) {
     if (frame !== this.frame) this.frame = frame
     this.front = { pane: focusedId, fills: fills === focusedId && this.at(focusedId)?.activeTabId !== null, byLoss }
   }

@@ -1290,7 +1290,7 @@ class Workspace {
     }
     this.tabs = [...made, ...aside]
     if (!asked) this.arriving = null
-    this.panes.restore(frame, focusedId)
+    this.panes.restore(frame, focusedId, false)
     if (asked || !this.panelChosen) this.showLeft(panels.leftPanelFrom(layout.panel, this.rightHere))
     this.panelChosen = false
     for (const tab of rescued) {

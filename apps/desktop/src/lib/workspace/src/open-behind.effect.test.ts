@@ -76,7 +76,7 @@ test.each<[string, string, 'input' | 'button', Ends]>([
   ['closed by the app', 'stays', 'input', () => workspace.close(workspace.activeTabId!)],
   ['told gone, with a row in use', 'goes to the note', 'button', (path) => workspace.fileGone(path, 'file')],
   ['closed by the person', 'goes to the note', 'input', () => workspace.closeActive()],
-])('a tab %s: the keyboard %s, and the next tab picked has it', async (_, expected, used, ends) => {
+])('a tab %s: the keyboard %s, and a tab picked has it, the one in front too', async (_, expected, used, ends) => {
   await workspace.openEntry(at('Away.md'), { beside: true })
   await workspace.openEntry(at('Board.canvas'), { beside: true })
   const pane = document.body.appendChild(document.createElement('div'))
@@ -101,10 +101,12 @@ test.each<[string, string, 'input' | 'button', Ends]>([
   field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
   expect(document.activeElement).toBe(after)
   stop()
-  field.focus()
-  workspace.activate(workspace.tabs.find((tab) => tab.path === at('Here.md'))!.id)
-  await owed()
-  expect(document.activeElement).toBe(editor.contentDOM)
+  for (const name of ['Away.md', 'Here.md']) {
+    field.focus()
+    workspace.activate(workspace.tabs.find((tab) => tab.path === at(name))!.id)
+    await owed()
+    expect(document.activeElement).toBe(editor.contentDOM)
+  }
   editor.destroy()
   pane.remove()
   field.remove()

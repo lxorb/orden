@@ -127,7 +127,7 @@ class Sets {
     this.aside = without(this.aside, key)
     this.on = key
     const { frame, focusedId } = set ? this.tidy(set) : { frame: pane(identifier()), focusedId: '' }
-    ws.panes.swapped(() => ws.panes.restore(frame, focusedId, set?.fills ?? null, lost))
+    ws.panes.swapped(() => ws.panes.restore(frame, focusedId, lost, set?.fills ?? null))
     ws.previewTabId = set?.preview ?? null
     ws.heldTabId = set?.held ?? null
   }
@@ -179,10 +179,10 @@ class Sets {
     for (const space of new Set(homes.values())) {
       if (space === null || space === here) continue
       const going = tabs.filter((tab) => homes.get(tab) === space)
-      await this.adopt(going, space)
+      await this.adopt(going, space, false)
     }
   }
-  async adopt(tabs: readonly Tab[], space: string): Promise<void> {
+  async adopt(tabs: readonly Tab[], space: string, byLoss: boolean): Promise<void> {
     const ws = workspace
     const key = setKey(space)
     await this.built(key)
@@ -209,7 +209,7 @@ class Sets {
       this.aside = { ...this.aside, [key]: this.fresh(moving) }
     }
     for (const one of left) {
-      if (one === this.on) this.retidyOn()
+      if (one === this.on) this.retidyOn(byLoss)
       else if (one !== null) this.retidy(one)
     }
     if (!isDesktop || !shown.length) return
@@ -219,10 +219,10 @@ class Sets {
   private keyOf(tab: Tab): string | null {
     return workspace.panes.at(tab.paneId) ? this.on : this.setOf(tab)
   }
-  private retidyOn() {
+  private retidyOn(byLoss: boolean) {
     const ws = workspace
     const { frame, focusedId } = this.tidy(ws.panes)
-    ws.panes.restore(frame, focusedId)
+    ws.panes.restore(frame, focusedId, byLoss)
   }
   private fresh(tabs: readonly Tab[]): Aside {
     const made = pane(identifier())

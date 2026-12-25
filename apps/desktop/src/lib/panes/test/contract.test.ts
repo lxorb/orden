@@ -46,6 +46,7 @@ describe('the panes of a window', () => {
       panes.restore(
         { kind: 'split', id: 's', along: 'row', parts: [left, right].map((frame) => ({ share: 0.5, frame })) },
         'a',
+        false,
       )
       panes.fills = 'a'
       return panes
@@ -55,8 +56,8 @@ describe('the panes of a window', () => {
       (panes) => panes.split('row', 'a'),
       (panes) => panes.deselect('a'),
       (panes) => panes.left('a', tabs.slice(1)),
-      (panes) => panes.restore(pane('a', null), 'a'),
-      (panes) => panes.restore(pane('c', 'c'), 'c'),
+      (panes) => panes.restore(pane('a', null), 'a', false),
+      (panes) => panes.restore(pane('c', 'c'), 'c', false),
     ]
     for (const end of ends) {
       const panes = filled()

@@ -185,7 +185,7 @@ async function walk(seed: number, plant?: Plant): Promise<string | null> {
     toSpace() {
       const [tab, { id }] = [inStrip(), of(SPACES)]
       if (tab?.kind === 'settings') mayGo.add(tab.id)
-      return tab && win.sets.adopt([tab], id)
+      return tab && win.sets.adopt([tab], id, false)
     },
     rename: () => win.ws.rename(file(), `r${(made += 1)}.md`),
     narrow: () => win.ws.collapsePanes(),

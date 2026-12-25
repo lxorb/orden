@@ -66,7 +66,7 @@ describe('a tab that is one of its kind', () => {
     const food = workspace.settingsTab
     await workspace.showSpace('work')
     const work = workspace.settingsTab!
-    await sets.adopt([work], 'food')
+    await sets.adopt([work], 'food', false)
     expect(workspace.tabs.filter((one) => one.kind === 'settings').map((one) => one.id)).toEqual([food?.id])
   })
 })
