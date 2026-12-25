@@ -24,7 +24,7 @@ test('before the first session of a start, only a note the last one named gets a
   expect((await leftSession(key)).session).toMatchObject({ tabs: [{ share: known, doc: 'newer' }] })
   localStorage.removeItem(key)
 })
-test('a stop between any two steps of typing, recording and saving leaves the last words that stood', async () => {
+test('a stop between any two steps of typing, recording and saving leaves the last words that stood, on a disk whose list of tabs is current, one behind or from before the note was open', async () => {
   const stops = runs(6).filter((run) => run.filter((step) => step === 'type').length < texts.length)
   for (const [at, run] of stops.entries()) {
     const [key, share] = [sessionOf(at + 1), newShare()] as const
@@ -53,13 +53,16 @@ test('a stop between any two steps of typing, recording and saving leaves the la
       },
       save: () => saves[now.step]?.(),
     }
+    await writeSession(key, { tabs: [] })
+    const before = localStorage.getItem(key) ?? ''
     await steps.record()
     for (const step of run) await steps[step]()
-    for (const session of [older, newer].filter(Boolean)) {
+    for (const session of [before, older, newer].filter(Boolean)) {
       localStorage.setItem(key, session)
-      const { tabs } = (await leftSession(key)).session as { tabs: (Draft & { path: string })[] }
+      const { session: kept, lost } = await leftSession(key)
+      const { tabs } = kept as { tabs: Draft[] }
       const back = await Promise.all(
-        tabs.map((left) =>
+        ([...tabs, ...lost] as (Draft & { path: string })[]).map((left) =>
           cameBack(left, {
             shown: true,
             read: () => Promise.resolve(text(now.file)),
@@ -70,9 +73,27 @@ test('a stop between any two steps of typing, recording and saving leaves the la
         ),
       )
       const least = Math.max(now.stood, now.file)
-      expect(texts.slice(least, now.typed + 1), run.join(' ')).toContain(back[0])
+      expect(texts.slice(least, now.typed + 1), run.join(' ')).toContain(back[0] ?? text(now.file))
+      expect(back.length, run.join(' ')).toBeLessThan(2)
     }
     await (await leftSession(key)).taken(await recorded())
     localStorage.removeItem(key)
   }
+})
+test('words that went down before any session with them landed are owed', async () => {
+  const [key, share] = [sessionOf(10_000), newShare()] as const
+  const draft = { kind: 'note' as const, path: '/a.md', name: 'a.md', dirty: true, share, doc: 'typed', base: '' }
+  await writeSession(key, { tabs: [] })
+  await keysLeft(0)
+  const before = localStorage.getItem(key) ?? ''
+  const never = vi.spyOn(IDBObjectStore.prototype, 'get').mockImplementation(() => {
+    throw new DOMException('the app ended here')
+  })
+  void writeSession(key, { tabs: [draft] })
+  void goesDown(key, draft)
+  void writeSession(key, { tabs: [draft] })
+  await keysLeft(0)
+  localStorage.setItem(key, before)
+  expect((await leftSession(key)).lost).toMatchObject([{ share, doc: 'typed', base: '' }])
+  never.mockRestore()
 })

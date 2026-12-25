@@ -249,8 +249,10 @@ function named(key: string) {
 function* heldOf(store: IDBObjectStore, key: string, { drafts, judge }: ReturnType<typeof named>) {
   const all = (yield* asked(store.getAll(rowsOf(key)))) as (Words | Owed)[]
   const none: Owed = { share: OWED, owed: [] }
-  const { owed, at = 0 } = all.find((one) => 'owed' in one) ?? none
-  const fated = (all.filter((one) => !('owed' in one)) as Words[]).map((row) => {
+  const { owed: noted, at = 0 } = all.find((one) => 'owed' in one) ?? none
+  const words = all.filter((one) => !('owed' in one)) as Words[]
+  const owed = [...noted, ...words.filter((row) => (row.at ?? 0) > at).map(({ share }) => share)]
+  const fated = words.map((row) => {
     const named = drafts.filter((one) => one.share === row.share)
     const fates = (named.length ? named : [undefined]).map((one) => judge(at, one, row, owed.includes(row.share)).row)
     return { row, fate: fates.find((one) => one === 'stays') ?? fates[0] }
