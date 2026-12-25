@@ -30,10 +30,10 @@ export interface Dragging {
 }
 export class Panes {
   frame = $state<Frame>(pane(identifier()))
-  private front = $state.raw<{ pane: string; fills: boolean; byLoss: boolean }>({
+  private front = $state.raw<{ pane: string; fills: boolean; unasked: boolean }>({
     pane: '',
     fills: false,
-    byLoss: false,
+    unasked: true,
   })
   wide = $state(0)
   tall = $state(0)
@@ -80,13 +80,13 @@ export class Panes {
     this.front = { ...this.front, pane: pane ?? this.focusedId, fills: pane !== null }
   }
   private work(pane: string) {
-    this.front = { pane, fills: false, byLoss: false }
+    this.front = { pane, fills: false, unasked: false }
   }
-  get byLoss(): boolean {
-    return this.front.byLoss
+  get unasked(): boolean {
+    return this.front.unasked
   }
   asked() {
-    this.front = { ...this.front, byLoss: false }
+    this.front = { ...this.front, unasked: false }
   }
   at(id: string): Pane | null {
     return paneIn(this.frame, id)
@@ -130,7 +130,7 @@ export class Panes {
     const { id: pane, activeTabId } = this.focused
     const { frame, focusedId } = settled(this, id, tabs, (strip) => this.successorOf(strip, place))
     const stands = focusedId === pane && paneIn(frame, pane)?.activeTabId === activeTabId
-    this.restore(frame, focusedId, this.byLoss || !stands)
+    this.restore(frame, focusedId, this.unasked || !stands)
     const now = this.at(id)?.activeTabId
     if (now && now !== was) this.usedNow(now)
     this.changed()
@@ -196,9 +196,9 @@ export class Panes {
     this.frame = this.focused
     this.changed()
   }
-  restore(frame: Frame, focusedId: string, byLoss: boolean, fills = this.fills) {
+  restore(frame: Frame, focusedId: string, unasked: boolean, fills = this.fills) {
     if (frame !== this.frame) this.frame = frame
-    this.front = { pane: focusedId, fills: fills === focusedId && this.at(focusedId)?.activeTabId !== null, byLoss }
+    this.front = { pane: focusedId, fills: fills === focusedId && this.at(focusedId)?.activeTabId !== null, unasked }
   }
 }
 const keyOf = (where: Landing | null): string | null =>

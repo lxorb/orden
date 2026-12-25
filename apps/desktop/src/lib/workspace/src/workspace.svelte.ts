@@ -1292,7 +1292,7 @@ class Workspace {
     }
     this.tabs = [...made, ...aside]
     if (!asked) this.arriving = null
-    this.panes.restore(frame, focusedId, false)
+    this.panes.restore(frame, focusedId, !asked)
     if (asked || !this.panelChosen) this.showLeft(panels.leftPanelFrom(layout.panel, this.rightHere))
     this.panelChosen = false
     for (const tab of rescued) {
@@ -1307,6 +1307,7 @@ class Workspace {
       const { focusedId } = this.panes
       this.panes.activate(focusedId, this.panes.successorOf(this.tabsIn(focusedId).map((one) => one.id)))
     }
+    this.panes.restore(this.panes.frame, this.panes.focusedId, !asked)
     this.onePane()
     webPages().keepOnly(this.tabs.map((tab) => tab.id))
     this.persist()

@@ -88,10 +88,10 @@ export function focusEditor(still = false): boolean {
   void keyboardBack(tab.id)
   return true
 }
-export function lossLeavesKeyboard(): boolean {
-  const { byLoss, focusedId } = workspace.panes
+export function unaskedLeavesKeyboard(): boolean {
+  const { unasked, focusedId } = workspace.panes
   const at = document.activeElement
-  return byLoss && takesWords(at) && !boxOfPane(focusedId)?.contains(at)
+  return unasked && takesWords(at) && !boxOfPane(focusedId)?.contains(at)
 }
 export function focusShown(): boolean {
   return going !== null || focusEditor(true)

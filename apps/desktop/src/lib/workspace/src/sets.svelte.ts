@@ -1,6 +1,6 @@
 import { tick } from 'svelte'
 import { askSheet, unawaited, webPages } from '@orden/contracts'
-import { focusEditor, lossLeavesKeyboard } from './focus'
+import { focusEditor, unaskedLeavesKeyboard } from './focus'
 import {
   IN_A_PAGE,
   identifier,
@@ -135,7 +135,7 @@ class Sets {
     await tick()
     const front = workspace.active?.kind
     const theirs = front === 'note' || (front === 'web' && coming?.inPage)
-    if (coming && theirs && typeof document !== 'undefined' && !lossLeavesKeyboard()) focusEditor()
+    if (coming && theirs && typeof document !== 'undefined' && !unaskedLeavesKeyboard()) focusEditor()
     if (!isDesktop) return
     const hidden = await hiddenTabs()
     hidden.came(this.tabsOf(to))
@@ -182,7 +182,7 @@ class Sets {
       await this.adopt(going, space, false)
     }
   }
-  async adopt(tabs: readonly Tab[], space: string, byLoss: boolean): Promise<void> {
+  async adopt(tabs: readonly Tab[], space: string, unasked: boolean): Promise<void> {
     const ws = workspace
     const key = setKey(space)
     await this.built(key)
@@ -209,7 +209,7 @@ class Sets {
       this.aside = { ...this.aside, [key]: this.fresh(moving) }
     }
     for (const one of left) {
-      if (one === this.on) this.retidyOn(byLoss)
+      if (one === this.on) this.retidyOn(unasked)
       else if (one !== null) this.retidy(one)
     }
     if (!isDesktop || !shown.length) return
@@ -219,10 +219,10 @@ class Sets {
   private keyOf(tab: Tab): string | null {
     return workspace.panes.at(tab.paneId) ? this.on : this.setOf(tab)
   }
-  private retidyOn(byLoss: boolean) {
+  private retidyOn(unasked: boolean) {
     const ws = workspace
     const { frame, focusedId } = this.tidy(ws.panes)
-    ws.panes.restore(frame, focusedId, byLoss)
+    ws.panes.restore(frame, focusedId, unasked)
   }
   private fresh(tabs: readonly Tab[]): Aside {
     const made = pane(identifier())

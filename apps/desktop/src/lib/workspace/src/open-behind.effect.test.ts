@@ -111,6 +111,38 @@ test.each<[string, string, 'input' | 'button', Ends]>([
   pane.remove()
   field.remove()
 })
+test.each<[string, string[], string[]]>([
+  ['a tab', ['Here.md'], []],
+  ['a tab, with another opened meanwhile', ['Here.md'], ['Away.md']],
+  ['an empty pane', [], []],
+])('the start that puts back %s leaves the keyboard in the field in use', async (_, kept, meanwhile) => {
+  const only = async (names: string[]) => {
+    for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)
+    for (const name of names) await workspace.openEntry(at(name))
+  }
+  await only(kept)
+  const layout = workspace.layout()
+  await only(meanwhile)
+  const field = document.body.appendChild(document.createElement('input'))
+  field.focus()
+  await workspace.applyLayout(layout, false)
+  flushSync()
+  expect(workspace.active?.path ?? null).toBe([...meanwhile, ...kept].map(at)[0] ?? null)
+  const pane = document.body.appendChild(document.createElement('div'))
+  pane.dataset.pane = workspace.panes.focusedId
+  const editor = createEditor({ parent: pane, doc: 'words' })
+  const armed = () => caretInto(workspace.active && editor, workspace.active)
+  armed()
+  field.dispatchEvent(new KeyboardEvent('keydown', { key: 'q', bubbles: true }))
+  expect(document.activeElement).toBe(field)
+  const stop = armed()
+  await settle()
+  stop()
+  expect(document.activeElement).toBe(field)
+  editor.destroy()
+  pane.remove()
+  field.remove()
+})
 test.each([
   ['that is no longer there leaves the keyboard in the field in use', true],
   ['for another gives the keyboard to the note', false],

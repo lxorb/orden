@@ -42,7 +42,7 @@ export {
   focusShown,
   focusList,
   intoSide,
-  lossLeavesKeyboard,
+  unaskedLeavesKeyboard,
   openAgentSession,
   openSpaces,
   revealPanel,

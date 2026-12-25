@@ -5,7 +5,7 @@ import { modes } from './modes/src/api'
 import { shortcuts } from './shortcuts/src/api'
 import { spaceArchiving } from './spaces/src/api'
 import { keyboardStays, overlays, takesCaret, viewport } from './ui-kit/src/api'
-import { focusEditor, lossLeavesKeyboard, workspace } from './workspace/src/api'
+import { focusEditor, unaskedLeavesKeyboard, workspace } from './workspace/src/api'
 import type { EditorView } from '@orden/editor'
 
 interface Hears {
@@ -109,7 +109,7 @@ interface Shown {
   kind: NonNullable<Parameters<typeof takesCaret>[0]>['kind']
   reading: boolean
 }
-const keepsKeyboard = () => keyboardStays() || lossLeavesKeyboard()
+const keepsKeyboard = () => keyboardStays() || unaskedLeavesKeyboard()
 export function caretInto(current: EditorView | null | undefined, tab: Shown | null | undefined): () => void {
   const free = () => overlays.depth === 0 && workspace.naming === null && !viewport.touch && !keepsKeyboard()
   const note = () =>
