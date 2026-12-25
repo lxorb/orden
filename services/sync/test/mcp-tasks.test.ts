@@ -732,11 +732,12 @@ describe('words a person wrote in a todo', () => {
     expect(await tool(key, 'update_task', { id, priority: 2 })).toBe(
       `Other changes to todo ${String(id)} kept arriving first, so this one was not kept: try again.`,
     )
-    const changes = [{ id, fields: { priority: 2 }, stamps: { priority: inboxStamp(Date.now() + 1, 0, 'phone') } }]
+    const stamps = { repeat: inboxStamp(Date.UTC(2026, 10, 19), 0, 'phone') }
+    const changes = [{ id, fields: { repeat: 'every week' }, stamps }]
     expect((await call(env, '/v2/inbox', { token, body: { changes } })).status).toBe(503)
     racing.mockRestore()
     expect((await call(env, '/v2/inbox', { token, body: { changes } })).status).toBe(200)
-    expect((await json(key, 'list_tasks')).todos).toMatchObject([{ priority: 2 }])
+    expect((await json(key, 'list_tasks')).todos).toMatchObject([{ priority: 0, repeat: 'every week' }])
   })
 })
 describe('changes within one millisecond', () => {

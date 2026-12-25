@@ -1,12 +1,19 @@
 import 'fake-indexeddb/auto'
 import { expect, test, vi } from 'vitest'
+import type { StoreWorld, TodoServer } from '../src/api'
 import { MemoryTodoServer } from './fakes'
 
-async function windowOf() {
+type Disk = Awaited<ReturnType<StoreWorld['openDisk']>>
+async function windowOf(over: (disk: Disk) => Partial<Disk> = () => ({}), server: TodoServer | null = null) {
   vi.resetModules()
   const [{ NO_LIST, TodoStore }, { openTodoDisk }] = await Promise.all([import('../src/api'), import('../src/disk')])
-  const store = new TodoStore({ started: () => Promise.resolve(), openDisk: openTodoDisk, now: Date.now })
-  await store.opened({ owner: null, server: null })
+  const openDisk = async (owner: string | null) => {
+    const disk = await openTodoDisk(owner)
+    return { ...disk, ...over(disk) }
+  }
+  const store = new TodoStore({ started: () => Promise.resolve(), openDisk, now: Date.now })
+  await store.opened({ owner: null, server })
+  await store.exchange()
   return { store, add: (title: string) => store.add(NO_LIST, { title }) }
 }
 test('each todo added in one window is shown in the other', async () => {
@@ -17,33 +24,39 @@ test('each todo added in one window is shown in the other', async () => {
   }
 })
 test('a judged change is judged on what the disk holds, not on what this window last read, and lands whole or not at all', async () => {
-  const [{ openTodoDisk }, { TodoRecords }] = await Promise.all([import('../src/disk'), import('../src/records')])
-  const disk = await openTodoDisk('judged')
-  const [app, person] = [new TodoRecords(disk, Date.now), new TodoRecords(disk, Date.now)]
-  await app.change([{ id: 'a', fields: { title: 'Rent', description: '' } }], null)
-  await person.load()
-  await person.change([{ id: 'a', fields: { description: 'Ask first' } }], null)
-  const change = app.change(
-    [
-      { id: 'copy', fields: { title: 'Pay' } },
-      { id: 'a', fields: { title: 'Pay' } },
-    ],
-    (held, item) => {
-      if (item.id === 'a' && held?.fields.description !== '') throw new Error('unread')
-    },
-  )
-  expect(app.fieldsOf('a')?.title).toBe('Pay')
+  const { store: person, add } = await windowOf()
+  const made = await add('Rent')
+  if (!made.ok) throw new Error('not added')
+  const { id } = made.value
+  await person.change('by hand', id, { deadline: '2099-11-15', repeat: 'every month' })
   const server = new MemoryTodoServer().forUser('u')
-  const exchanged = app.exchange(server)
-  const next = app.change([{ id: 'a', fields: { priority: 2 } }], null)
-  await expect(change).rejects.toThrow('unread')
-  await next
-  expect([await exchanged, await app.exchange(server)]).toEqual([true, true])
-  const fields = { title: 'Rent', description: 'Ask first', priority: 2 }
-  for (const items of [await disk.items(), (await server.pull(0))?.items]) {
-    expect(items?.map((one) => [one.id, one.fields])).toEqual([['a', fields]])
-  }
-  expect([app.fieldsOf('a'), app.fieldsOf('copy')]).toEqual([fields, null])
+  const many = person.todos.length
+  let gate = Promise.resolve()
+  const waiting: (() => void)[] = []
+  const { store: app } = await windowOf(
+    (disk) => ({
+      put: (...sent) => gate.then(() => disk.put(...sent)),
+      follow: (read) => ({ look: () => read().then(() => undefined), stop: () => undefined }),
+    }),
+    server,
+  )
+  await person.change('by hand', id, { description: 'Ask first' })
+  gate = new Promise((done) => waiting.push(done))
+  const agent = { unread: ({ description }: { description: string }) => (description ? 'unread' : null) }
+  const change = app.change(agent, id, { title: 'Pay', done: true })
+  await vi.waitFor(() => expect([app.todo(id)?.title, app.todos.length]).toEqual(['Pay', many + 1]))
+  const exchanged = app.exchange()
+  const next = app.change('by hand', id, { priority: 2 })
+  const sent = async () => (await server.pull(0))?.items.find((one) => one.id === id)?.fields
+  await vi.waitFor(async () => expect(await sent()).toMatchObject({ title: 'Rent', description: 'Ask first' }))
+  for (const opens of waiting) opens()
+  expect(await change).toMatchObject({ ok: false, error: { kind: 'refused', message: 'unread' } })
+  expect([(await next).ok, await exchanged, await app.exchange()]).toEqual([true, true, true])
+  const kept = { title: 'Rent', description: 'Ask first', priority: 2, deadline: '2099-11-15' }
+  expect(await sent()).toMatchObject(kept)
+  expect((await server.pull(0))?.items).toHaveLength(many)
+  const { store: later } = await windowOf()
+  for (const one of [app, later]) expect([one.todo(id), one.todos.length]).toMatchObject([kept, many])
 })
 test('changes an agent sends at once each start from the one before', async () => {
   const { store, add } = await windowOf()
