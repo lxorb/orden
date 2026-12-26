@@ -43,9 +43,9 @@ function remember(slot: number) {
 }
 export const LEAVING_GRACE = 10_000
 const leavingMark = (slot: number): KeyFor<'orden:window-left'> => `orden:window-left:${slot}`
-export function leftLately(slot: number, storage: Pick<Storage, 'getItem'>, now = Date.now()): boolean {
-  const at = Number(storage.getItem(leavingMark(slot)))
-  return at > 0 && now - at < LEAVING_GRACE
+export function graceLeft(slot: number, storage: Pick<Storage, 'getItem'>, now: number): number {
+  const since = now - Number(storage.getItem(leavingMark(slot)))
+  return Math.abs(since) < LEAVING_GRACE ? LEAVING_GRACE - since : 0
 }
 function holdingFrom(slot: number): number {
   forget(leavingMark(slot))

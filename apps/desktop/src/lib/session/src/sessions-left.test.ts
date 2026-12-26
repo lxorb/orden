@@ -94,19 +94,20 @@ describe('what a window that went left', () => {
     expect(take).not.toHaveBeenCalled()
     expect(storage.getItem('orden:workspace:1')).toBeNull()
   })
-  test('a session left this moment may be a reload coming back: it is left for its grace', async () => {
-    const now = 1_000_000
+  test('a session left this moment may be a reload coming back: it is left for its grace, and taken the moment that ends', async () => {
+    let now = 1_000_000
     const storage = stored({
       'orden:workspace:1': session([unsaved]),
       'orden:window-left:1': String(now - 100),
+      'orden:workspace:2': session([tab({ path: null, doc: 'LEFT EARLIER' })]),
+      'orden:window-left:2': String(now - 4_000),
     })
     const take = vi.fn(() => Promise.resolve())
-    expect(await takeSessionsLeft(0, take, locks, now)).toBe(true)
-    expect(take).not.toHaveBeenCalled()
-    expect(storage.getItem('orden:workspace:1')).not.toBeNull()
-    expect(await takeSessionsLeft(0, take, locks, now + LEAVING_GRACE)).toBe(false)
-    expect(take).toHaveBeenCalledTimes(1)
-    expect(storage.getItem('orden:workspace:1')).toBeNull()
+    const waits: number[] = []
+    for (let wait = -1; wait; now += wait) waits.push((wait = await takeSessionsLeft(0, take, locks, now)))
+    expect(waits).toEqual([LEAVING_GRACE - 4_000, 3_900, 0])
+    expect(take).toHaveBeenCalledTimes(2)
+    expect([1, 2].map((slot) => storage.getItem(`orden:workspace:${slot}`))).toEqual([null, null])
   })
 })
 describe('wherever the session held them', () => {

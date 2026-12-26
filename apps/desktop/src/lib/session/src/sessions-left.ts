@@ -14,7 +14,7 @@ import {
   storage,
   wordsHash,
 } from '../../platform/src/api'
-import { leftLately, ownSlot, slotLock, slotOf, UNLOCKED } from './slot'
+import { graceLeft, ownSlot, slotLock, slotOf, UNLOCKED } from './slot'
 import { keysLeft, leftSession, sharesHeld } from './written'
 import { type Asks, cameBack, wordsOnto } from './unwritten'
 
@@ -76,16 +76,17 @@ export async function takeSessionsLeft(
   take: (drafts: Draft[]) => Promise<void>,
   locks?: LockManager,
   now = Date.now(),
-): Promise<boolean> {
+): Promise<number> {
   const telling = await locksHere(locks)
   const living = new Set((await livingWindows()).map(ownSlot))
-  let waiting = false
+  let soonest = 0
   for (const key of await keysLeft(mine)) {
     const slot = slotOf(key)
     if (slot === null || living.has(slot)) continue
     if (!telling && (mine !== 0 || slot < UNLOCKED)) continue
-    if (leftLately(slot, storage, now)) {
-      waiting = true
+    const wait = graceLeft(slot, storage, now)
+    if (wait) {
+      soonest = Math.min(soonest || wait, wait)
       continue
     }
     let working: Promise<void> = Promise.resolve()
@@ -105,7 +106,7 @@ export async function takeSessionsLeft(
       log('warn', `session: ${key} stays - ${String(error)}`)
     })
   }
-  return waiting
+  return soonest
 }
 const APART = { shown: false, versionKept: () => Promise.resolve(false) }
 export async function asDrafts(

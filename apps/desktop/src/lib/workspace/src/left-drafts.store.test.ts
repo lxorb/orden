@@ -94,6 +94,19 @@ test('a changed file another window left comes back though a draft of another na
   localStorage.setItem('orden:workspace:1', session([plan]))
   expect((await start()).saying()).toEqual([['TODO', 'TODO'], []])
 })
+test('a draft of a window closed just before the start is there as soon as that window can no longer be a reload', async () => {
+  localStorage.clear()
+  const session = (tabs: object[]) =>
+    JSON.stringify({ version: 2, spaces, activeSpace: 'one', panel: null, layout: pane('p1', tabs), closed: [] })
+  localStorage.setItem('orden:workspace', session([]))
+  localStorage.setItem('orden:workspace:1', session([draft('Bar', 'JUST LEFT')]))
+  const ends = Date.now() + 2_000
+  localStorage.setItem('orden:window-left:1', String(ends - 10_000))
+  expect((await start()).saying()).toEqual([['JUST LEFT'], []])
+  const late = Date.now() - ends
+  expect(late).toBeGreaterThanOrEqual(0)
+  expect(late).toBeLessThan(4_500)
+})
 test('a draft typed in differently by the window it came from and the one that took it is kept as both', async () => {
   localStorage.clear()
   const session = (tabs: object[]) =>
