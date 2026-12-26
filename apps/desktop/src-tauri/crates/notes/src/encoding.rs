@@ -28,6 +28,41 @@ pub fn rewritten(read: &[u8], content: &str) -> Option<Vec<u8>> {
     let bytes = encoded(&next, encoding)?;
     decoded(&bytes).is_some_and(|(back, _)| back == next).then_some(bytes)
 }
+pub fn text_in(bytes: &[u8], cut: bool) -> Option<String> {
+    let end = if cut { last_whole(bytes) } else { bytes.len() };
+    let (words, encoding) = decoded(&bytes[..end])?;
+    (encoding != Encoding::Windows1252 && !words.contains('\0')).then(|| words.into_owned())
+}
+fn last_whole(bytes: &[u8]) -> usize {
+    let unit = match wide_mark(bytes) {
+        [0xff, _] => u16::from_le_bytes,
+        [0xfe, _] => u16::from_be_bytes,
+        _ => {
+            return from_utf8(bytes)
+                .err()
+                .filter(|why| why.error_len().is_none())
+                .map_or(bytes.len(), |why| why.valid_up_to())
+        }
+    };
+    let (pairs, _) = bytes.as_chunks();
+    let half = pairs.last().is_some_and(|last| (0xd800..0xdc00).contains(&unit(*last)));
+    (pairs.len() - usize::from(half)) * 2
+}
+pub fn wide_mark(bytes: &[u8]) -> &[u8] {
+    if matches!(bytes, [0xff, 0xfe, ..] | [0xfe, 0xff, ..]) {
+        &bytes[..2]
+    } else {
+        &[]
+    }
+}
+pub fn like(before: &[u8], words: &str) -> Vec<u8> {
+    let words_only = words.strip_prefix(MARK).unwrap_or(words);
+    match wide_mark(before) {
+        [0xff, _] => words_only.encode_utf16().flat_map(u16::to_le_bytes).collect(),
+        [0xfe, _] => words_only.encode_utf16().flat_map(u16::to_be_bytes).collect(),
+        _ => words.as_bytes().to_vec(),
+    }
+}
 fn decoded(bytes: &[u8]) -> Option<(Cow<'_, str>, Encoding)> {
     if let Ok(words) = from_utf8(bytes) {
         return Some((words.into(), Encoding::Utf8));
@@ -91,7 +126,7 @@ fn crlf_in(bytes: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{byte, decoded, encoded, letter, rewritten, words_in};
+    use super::{byte, decoded, encoded, letter, like, rewritten, text_in, words_in};
 
     #[test]
     fn whatever_reads_as_words_goes_back_to_the_same_bytes() {
@@ -135,6 +170,21 @@ mod tests {
             words_in(b"\xe0 la carte \x96 5 \x80").as_deref(),
             Some("\u{e0} la carte \u{2013} 5 \u{20ac}")
         );
+    }
+    #[test]
+    fn a_text_is_a_text_wherever_it_is_cut() {
+        let words = "\u{feff}caf\u{e9} \u{4f60}\u{1f426} end";
+        for before in [&b""[..], b"\xff\xfe", b"\xfe\xff"] {
+            let bytes = [before, &like(before, words)].concat();
+            assert_eq!(text_in(&bytes, false).as_deref(), Some(words));
+            for end in 2..=bytes.len() {
+                let part = text_in(&bytes[..end], true);
+                assert!(part.is_some_and(|part| words.starts_with(&part)), "{before:?} {end}");
+            }
+        }
+        for bytes in [&b"a\0b"[..], b"\x89PNG\r\n", b"broken \xe9 inside", b"d\xe9j\xe0 vu"] {
+            assert_eq!((text_in(bytes, true), text_in(bytes, false)), (None, None), "{bytes:?}");
+        }
     }
     #[test]
     fn words_go_back_as_they_were_kept_or_not_at_all() {

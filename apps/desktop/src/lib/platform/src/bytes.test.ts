@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { decoded, sha256, toBase64 } from './bytes'
+import { decoded, sha256, toBase64, textIn } from './bytes'
 
 describe('the hash', () => {
   test('is the digest of the bytes, so the same file is the same hash', async () => {
@@ -29,4 +29,18 @@ describe('a data URI read back', () => {
   test('is nothing when it is not a data URI at all', async () => {
     expect(await decoded('not a uri')).toEqual(new Uint8Array())
   })
+})
+test('bytes are text when they are UTF-8 or marked UTF-16 without a zero, and nothing else is (lxorb/orden-issues#3135)', () => {
+  const wide = (words: string, big: boolean) => {
+    const units = Uint16Array.from({ length: words.length + 1 }, (_, at) => (at ? words.charCodeAt(at - 1) : 0xfeff))
+    return new Uint8Array(units.buffer).map((_, at, all) => all[at ^ Number(big)] ?? 0)
+  }
+  const utf8 = new TextEncoder().encode('Käuzchen')
+  for (const bytes of [utf8, wide('Käuzchen', false), wide('Käuzchen', true)]) expect(textIn(bytes)).toBe('Käuzchen')
+  for (const bytes of [
+    [97, 0, 98],
+    [0x89, 80, 78, 71],
+    [100, 0xe9, 106],
+  ])
+    expect(textIn(new Uint8Array(bytes))).toBeNull()
 })

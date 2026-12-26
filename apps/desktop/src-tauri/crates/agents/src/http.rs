@@ -2,6 +2,7 @@ use orden_base::lane::waited;
 use orden_base::paths::MOST_PICTURE;
 use orden_base::trees::{trees_of, Trees};
 use orden_base::Held as _;
+use orden_notes::text_in;
 use std::collections::{BTreeMap, HashSet};
 use std::io::Write as _;
 use std::net::{SocketAddr, ToSocketAddrs};
@@ -202,25 +203,13 @@ async fn read(
         }
     }
     done.size = u64::try_from(bytes.len()).unwrap_or(u64::MAX);
-    let (body, base64) = body_of(bytes, done.truncated);
+    let (body, base64) = body_of(&bytes, done.truncated);
     done.body = Some(body);
     done.base64 = base64;
     Ok(done)
 }
-fn body_of(bytes: Vec<u8>, cut: bool) -> (String, bool) {
-    match String::from_utf8(bytes) {
-        Ok(text) => (text, false),
-        Err(error) => {
-            let broken = error.utf8_error();
-            let bytes = error.into_bytes();
-            if cut && broken.error_len().is_none() {
-                let whole = &bytes[..broken.valid_up_to()];
-                (String::from_utf8_lossy(whole).into_owned(), false)
-            } else {
-                (STANDARD.encode(&bytes), true)
-            }
-        }
-    }
+fn body_of(bytes: &[u8], cut: bool) -> (String, bool) {
+    text_in(bytes, cut).map_or_else(|| (STANDARD.encode(bytes), true), |text| (text, false))
 }
 async fn saved(
     response: &mut reqwest::Response,
@@ -440,11 +429,11 @@ mod tests {
     }
     #[test]
     fn a_body_is_words_where_it_is_text_and_base64_where_not() {
-        assert_eq!(body_of(b"hi".to_vec(), false), ("hi".into(), false));
-        assert_eq!(body_of(vec![0xff, 0x00], false), ("/wA=".into(), true));
+        assert_eq!(body_of(b"hi", false), ("hi".into(), false));
+        assert_eq!(body_of(&[0xff, 0x00], false), ("/wA=".into(), true));
         let mut cut = "gr\u{fc}".as_bytes().to_vec();
         cut.pop();
-        assert_eq!(body_of(cut, true), ("gr".into(), false));
+        assert_eq!(body_of(&cut, true), ("gr".into(), false));
     }
     #[test]
     fn headers_said_twice_are_joined() {

@@ -27,6 +27,15 @@ export function utf8Of(bytes: Uint8Array): string | null {
     return null
   }
 }
+const WIDE = { '255,254': 'utf-16le', '254,255': 'utf-16be' } as Record<string, string | undefined>
+export function textIn(bytes: Uint8Array): string | null {
+  try {
+    const words = new TextDecoder(WIDE[bytes.slice(0, 2).join()] ?? 'utf-8', { fatal: true }).decode(bytes)
+    return words.includes('\0') ? null : words
+  } catch {
+    return null
+  }
+}
 const hexOf = (bytes: Uint8Array): string => [...bytes].map((one) => one.toString(16).padStart(2, '0')).join('')
 export async function sha256(data: string | Uint8Array | ArrayBuffer): Promise<string> {
   const bytes = typeof data === 'string' ? new TextEncoder().encode(data) : data

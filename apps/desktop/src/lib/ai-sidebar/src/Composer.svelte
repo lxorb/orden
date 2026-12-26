@@ -9,7 +9,7 @@
   import type { Entry } from '@orden/contracts'
   import { shownPath } from '@orden/markdown/shown'
   import { Cross, DIVIDER, enterSends, type IconNode, menu, layer } from '../../ui-kit/src/api'
-  import { region, fly, samePath, withinSpace } from '../../platform/src/api'
+  import { region, fly, samePath, textIn, withinSpace } from '../../platform/src/api'
   import { chooseFiles, Facts, Glyph, Lit, longPaste } from '../../ui-controls/src/api'
   import { links } from '../../link-index/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
@@ -307,9 +307,10 @@
     reading += file.size
     untilRead(
       file
-        .text()
-        .then((text) => {
-          if (text.includes('\u0000')) notTaken(name)
+        .arrayBuffer()
+        .then((bytes) => {
+          const text = textIn(new Uint8Array(bytes))
+          if (text === null) notTaken(name)
           else addChip({ kind: 'words', id: crypto.randomUUID(), label: file.name, text })
         }, unread)
         .finally(() => (reading -= file.size)),

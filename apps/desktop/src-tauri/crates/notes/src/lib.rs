@@ -16,3 +16,4 @@ mod tests {
 pub mod themes;
 pub mod trash;
 pub mod tree;
+pub use encoding::{like, text_in, wide_mark};

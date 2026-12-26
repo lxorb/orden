@@ -28,6 +28,7 @@ use orden_base::shown::media_kind;
 use orden_base::trees::trees_of;
 use orden_base::Held as _;
 use orden_notes::notes::{bytes_over, held, read_at, removed_if, Nothing, Was, Wrote};
+use orden_notes::{like, text_in, wide_mark};
 
 static NEXT: AtomicU64 = AtomicU64::new(1);
 static LENT: Mutex<BTreeMap<u64, String>> = Mutex::new(BTreeMap::new());
@@ -395,14 +396,22 @@ fn done(
     let mut whole = None;
     match asked.op {
         FilesOp::Read => whole = read(path, asked.base64, &mut out)?,
-        FilesOp::Write => written(path, &content(asked)?, asked.if_rev.clone(), READ_FIRST)?,
+        FilesOp::Write => {
+            let before = if path.is_file() && !asked.base64 {
+                start_of(path, 2).unwrap_or_default()
+            } else {
+                Vec::new()
+            };
+            let bytes = content(asked, wide_mark(&before))?;
+            written(path, &bytes, asked.if_rev.clone(), READ_FIRST)?;
+        }
         FilesOp::Append => {
             let (old, rev) = match read_at(path, held) {
                 Ok(((old, rev), _)) => (old.ok_or("it is too large to add to")?, Some(rev)),
                 Err(why) if why.kind() == ErrorKind::NotFound => (Vec::new(), None),
                 Err(why) => return Err(format!("{}: {why}", path.display())),
             };
-            written(path, &[old, content(asked)?].concat(), rev, "add to it again")?;
+            written(path, &content(asked, &old)?, rev, "add to it again")?;
         }
         FilesOp::List => list(path, &mut out)?,
         FilesOp::Stat => out.entries.push(entry(path)?),
@@ -432,13 +441,14 @@ fn needed(to: Option<&Path>) -> Result<&Path, String> {
 fn outside_of<'a>(from: &Path, to: &'a Path) -> Result<&'a Path, String> {
     orden_base::carry::into_itself(from, to).map(|()| to)
 }
-fn content(asked: &Files) -> Result<Vec<u8>, String> {
+fn content(asked: &Files, before: &[u8]) -> Result<Vec<u8>, String> {
     let words = asked.content.as_deref().ok_or("say what goes in it, as content")?;
-    if asked.base64 {
-        STANDARD.decode(words).map_err(|why| format!("content is not base64: {why}"))
+    let more = if asked.base64 {
+        STANDARD.decode(words).map_err(|why| format!("content is not base64: {why}"))?
     } else {
-        Ok(words.as_bytes().to_vec())
-    }
+        like(before, words)
+    };
+    Ok([before, &more].concat())
 }
 fn read(path: &Path, base64: bool, out: &mut FilesDone) -> Result<Option<Vec<u8>>, String> {
     if path.is_dir() {
@@ -447,12 +457,13 @@ fn read(path: &Path, base64: bool, out: &mut FilesDone) -> Result<Option<Vec<u8>
     let failing = |why| format!("{}: {why}", path.display());
     let ((whole, rev), _) = read_at(path, held).map_err(failing)?;
     let cut = whole.is_none();
-    let bytes = whole.map_or_else(|| start_of(path), Ok).map_err(failing)?;
+    let bytes = whole.map_or_else(|| start_of(path, MOST_READ + 1), Ok).map_err(failing)?;
     (out.truncated, out.rev) = (bytes.len() > MOST_READ, Some(rev));
     let first = &bytes[..bytes.len().min(MOST_READ)];
-    let text = std::str::from_utf8(first).ok().filter(|_| !base64 && !first.starts_with(PDF));
+    let raw = base64 || first.starts_with(PDF);
+    let text = if raw { None } else { text_in(first, out.truncated) };
     out.base64 = text.is_none();
-    out.content = Some(text.map_or_else(|| STANDARD.encode(first), str::to_owned));
+    out.content = Some(text.unwrap_or_else(|| STANDARD.encode(first)));
     if base64 || !out.base64 {
         return Ok(None);
     }
@@ -471,8 +482,8 @@ fn read(path: &Path, base64: bool, out: &mut FilesDone) -> Result<Option<Vec<u8>
     }
     Ok(None)
 }
-fn start_of(path: &Path) -> std::io::Result<Vec<u8>> {
-    let mut bytes = vec![0; MOST_READ + 1];
+fn start_of(path: &Path, most: usize) -> std::io::Result<Vec<u8>> {
+    let mut bytes = vec![0; most];
     fs::File::open(path)?.read_exact(&mut bytes)?;
     Ok(bytes)
 }
@@ -584,8 +595,8 @@ fn searched(relative: &str, file: &FileEntry, glob: Option<&str>, text: Option<&
     if file.kind != FileKind::File || file.size > MOST_SEARCHED {
         return false;
     }
-    fs::read_to_string(&file.path)
-        .is_ok_and(|words| words.to_lowercase().contains(&text.to_lowercase()))
+    let words = fs::read(&file.path).ok().and_then(|bytes| text_in(&bytes, false));
+    words.is_some_and(|words| words.to_lowercase().contains(&text.to_lowercase()))
 }
 fn globbed(glob: &str, name: &str) -> bool {
     let glob: Vec<char> = glob.chars().collect();
@@ -898,7 +909,21 @@ mod tests {
             (part.truncated, part.content.map(|words| words.len())),
             (true, Some(MOST_READ))
         );
-        run(FilesOp::Delete, "", part.rev).expect("deleted");
+        for one in ["\u{e4}", "\u{4f60}", "\u{1f426}"] {
+            orden_base::paths::put(&path, format!("a{}", one.repeat(MOST_READ / 2)))
+                .expect("large");
+            let part = run(FilesOp::Read, "", None).expect("read");
+            assert!(
+                part.truncated && !part.base64 && part.content.is_some_and(|it| it.ends_with(one))
+            );
+        }
+        orden_base::paths::put(&path, b"\xff\xfeh\0i\0").expect("wide");
+        let wide = run(FilesOp::Read, "", None).expect("read");
+        assert_eq!(wide.content.as_deref(), Some("\u{feff}hi"));
+        run(FilesOp::Write, "\u{feff}ho", wide.rev).expect("over it");
+        run(FilesOp::Append, "!", None).expect("added");
+        assert_eq!(fs::read(&path).expect("there"), b"\xff\xfeh\0o\0!\0");
+        run(FilesOp::Delete, "", read()).expect("deleted");
         assert!(!path.exists());
         orden_base::paths::put(&path, "kept").expect("kept");
         let mut only_read = fs::metadata(&path).expect("there").permissions();
