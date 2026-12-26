@@ -66,12 +66,14 @@ describe('the untrusted mark', () => {
   })
   it('is written in one pass over the words', () => {
     const reads = vi.spyOn(String.prototype, 'codePointAt')
-    const steps = ['<', '<u', '< /', `<${'\u200b'.repeat(9)}`, '<p>some words</p>\n'].map((part) => {
-      const words = part.repeat(1_000)
-      reads.mockClear()
-      untrusted('x', words)
-      return reads.mock.calls.length / words.length
-    })
+    const steps = ['<', '\uff1c', '\ufe64', '<u', '< /', `<${'\u200b'.repeat(9)}`, '<p>some words</p>\n'].map(
+      (part) => {
+        const words = part.repeat(1_000)
+        reads.mockClear()
+        untrusted('x', words)
+        return reads.mock.calls.length / words.length
+      },
+    )
     reads.mockRestore()
     expect(Math.max(...steps)).toBeLessThan(2.1)
   })
