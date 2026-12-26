@@ -11,7 +11,7 @@ import { isNative, amend, found, log, stored } from '../../platform/src/api'
 import { type ChatCache, isMain, type RowChange } from './cache'
 import { Counts } from './counts'
 import { BLOCKED, departures } from './departures'
-import { Drafts } from './drafts'
+import { Drafts, type Leaving } from './drafts'
 import { ChatEngine } from './engine'
 import { ChatFiles } from './files.svelte'
 import { heldFiles } from './held-files.svelte'
@@ -366,7 +366,7 @@ class Store {
   private async send(chat: string, event: Event, as: string | null, from?: string, holds?: string[]): Promise<void> {
     const engine = this.outboxOf(as)
     if (event.kind === 'delete') return engine.takeBack(chat, event)
-    const queued = (draft?: string) => engine.queue(chat, event, draft, holds)
+    const queued = (draft?: Leaving) => engine.queue(chat, event, draft, holds)
     await (from === undefined ? queued() : this.drafts.hand(from, queued))
   }
   async write(chat: string, act: Act, as: string | null): Promise<boolean> {

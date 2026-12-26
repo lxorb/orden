@@ -7,6 +7,10 @@ const ASIDE = '/aside/'
 const isAside = ({ chat }: DraftRow) => chat.includes(ASIDE)
 const keyOf = (row: string) => row.replace(/\/aside\/.*$/, '')
 const byAge = (a: DraftRow, b: DraftRow) => a.at - b.at
+export interface Leaving {
+  row: () => CacheChange
+  wrote: () => void
+}
 export class Drafts {
   private readonly texts = new SvelteMap<string, string>()
   private readonly unsaved = new Set<string>()
@@ -74,7 +78,7 @@ export class Drafts {
     this.unsaved.add(key)
     this.saveSoon()
   }
-  async hand(key: string, queued: (draft: string) => Promise<void>): Promise<void> {
+  async hand(key: string, queued: (draft: Leaving) => Promise<void>): Promise<void> {
     const held = this.handed.get(key) ?? { under: 0, rows: [] }
     const row = { words: this.of(key) }
     this.handed.set(key, held)
@@ -82,8 +86,10 @@ export class Drafts {
     held.under += 1
     this.texts.delete(key)
     try {
-      await queued(this.rowOf(key))
-      held.rows = held.rows.filter((one) => one !== row)
+      await queued({
+        row: () => this.row(key, row),
+        wrote: () => (held.rows = held.rows.filter((one) => one !== row)),
+      })
     } finally {
       held.under -= 1
       if (!held.under) {
@@ -93,8 +99,9 @@ export class Drafts {
       }
     }
   }
-  private whole(key: string): string | undefined {
-    const parts = [...(this.handed.get(key)?.rows ?? []).map((one) => one.words), this.of(key)].filter(Boolean)
+  private whole(key: string, sent?: { words: string }): string | undefined {
+    const left = (this.handed.get(key)?.rows ?? []).filter((one) => one !== sent)
+    const parts = [...left.map((one) => one.words), this.of(key)].filter(Boolean)
     return isProse(key) && parts.length ? parts.join('\n\n') : parts.at(-1)
   }
   offer(chat: string, text: string, more: { parent?: string; note?: string } = {}): void {
@@ -114,8 +121,8 @@ export class Drafts {
     this.waiting.delete(key)
     return offer
   }
-  private row(key: string): CacheChange {
-    const text = this.whole(key)
+  private row(key: string, sent?: { words: string }): CacheChange {
+    const text = this.whole(key, sent)
     const chat = this.rowOf(key)
     if (!this.known) this.asides.add(chat)
     return text === undefined ? { t: 'undraft', chat } : { t: 'draft', draft: { chat, text, at: Date.now() } }

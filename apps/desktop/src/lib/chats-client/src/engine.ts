@@ -23,6 +23,7 @@ import {
   type RowChange,
   saysEvent,
 } from './cache'
+import type { Leaving } from './drafts'
 import { foldAll, type Rows } from './fold'
 import { asPost, postedIn } from './shapes'
 
@@ -45,6 +46,7 @@ interface Swap {
   into?: readonly OwedRow[]
   also?: readonly CacheChange[]
   back?: boolean
+  wrote?: (() => void) | undefined
 }
 const BATCH = 50
 const PAGES_A_TURN = 20
@@ -388,11 +390,11 @@ export class ChatEngine {
   pending(chat: string): readonly OutboxRow[] {
     return this.events(chat).filter((row) => !this.settled(row))
   }
-  async queue(chat: string, event: Event, draft?: string, holds: readonly string[] = []): Promise<void> {
+  async queue(chat: string, event: Event, draft?: Leaving, holds: readonly string[] = []): Promise<void> {
     const checked = eventOf(event)
     if (!checked) throw new Error(`a ${event.kind} the account would not read`)
     const row = this.owed(chat, checked, holds)
-    await this.swap(() => ({ into: [row], also: draft ? [{ t: 'undraft', chat: draft }] : [] }))
+    await this.swap(() => ({ into: [row], also: draft ? [draft.row()] : [], wrote: draft?.wrote }))
     unawaited(this.flush(chat))
   }
   private owed(chat: string, event: OwedRow['event'], holds: readonly string[] = []): OwedRow {
@@ -400,7 +402,7 @@ export class ChatEngine {
   }
   private swap(pick: () => Swap | Promise<Swap>): Promise<boolean> {
     return this.line('outbox', async () => {
-      const { out = [], into = [], also = [], back = false } = await pick()
+      const { out = [], into = [], also = [], back = false, wrote } = await pick()
       const was = new Map(this.outbox.map((row) => [row.id, row]))
       const changes: CacheChange[] = [
         ...out.map(({ id, holds }): CacheChange => ({ t: 'unqueue', id, holds, back })),
@@ -409,6 +411,7 @@ export class ChatEngine {
       ]
       if (!changes.length) return false
       await this.cache.write(changes)
+      wrote?.()
       for (const { id } of out) {
         was.delete(id)
         this.placed.delete(id)
