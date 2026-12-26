@@ -4,6 +4,7 @@
   "dependsOn": [
     "contracts",
     "accounts",
+    "chats",
     "crate",
     "platform",
     "sync-client",

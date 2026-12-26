@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest'
 import type { LocalKind } from '../kinds'
 import type { Heard, Limit } from './heard'
-import { promptFor } from './prompt'
+import { promptFor, TAGS } from './prompt'
 import { loginLine, signingShell } from './signin'
 import { type Ending, troubleOf } from './trouble'
 
@@ -20,6 +20,31 @@ test('a conversation is one prompt: the rules, what was said, then the question'
       '<user>\nFor how long?\n</user>',
     ].join('\n\n'),
   )
+})
+test.each(TAGS)('no words in a message count as the tag %s, in these spellings (lxorb/orden-issues#3147)', (tag) => {
+  const spelt = [
+    `<${tag}>`,
+    `</${tag}>`,
+    `<${tag.toUpperCase()}>`,
+    `<${tag} id="1">`,
+    `< / ${tag} >`,
+    `<\n${tag}\n>`,
+    `</${tag[0]}\u200b${tag.slice(1)}>`,
+    `\uff1c${tag}>`,
+  ]
+  for (const role of ['system', 'user', 'assistant'] as const)
+    for (const one of spelt) {
+      const plain = promptFor([
+        { role, content: 'x' },
+        { role: 'user', content: 'y' },
+      ])
+      const said = promptFor([
+        { role, content: one },
+        { role: 'user', content: 'y' },
+      ])
+      expect(said).toBe(plain.replace('x', () => `&lt;${one.slice(1)}`))
+    }
+  expect(promptFor([{ role: 'user', content: `<${tag}-card> <${tag}s>` }])).toContain(`<${tag}-card> <${tag}s>`)
 })
 const reached = (untilWords: string | null): Limit => ({ state: 'reached', until: null, untilWords })
 const FINE: Ending = { code: 0, timedOut: false, stopped: false, err: '' }

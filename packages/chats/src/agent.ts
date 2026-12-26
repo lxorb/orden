@@ -51,7 +51,7 @@ function seenAfter(words: string, from: number): string {
   }
   return Array.from(out.normalize('NFKC').toLowerCase(), (one) => LATIN[one] ?? one).join('')
 }
-const inert = (words: string, tags: RegExp): string =>
+export const inert = (words: string, tags: RegExp): string =>
   words.replace(/[<\uFF1C\uFE64]/g, (one, at: number) => (tags.test(seenAfter(words, at + 1)) ? '&lt;' : one))
 const attribute = (source: string): string =>
   Array.from(source)
