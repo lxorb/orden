@@ -5,6 +5,7 @@ import {
   keep,
   type KeyFor,
   storedKeys,
+  storedText,
   windowNumber,
   quietly,
   tried,
@@ -43,9 +44,11 @@ function remember(slot: number) {
 }
 export const LEAVING_GRACE = 10_000
 const leavingMark = (slot: number): KeyFor<'orden:window-left'> => `orden:window-left:${slot}`
-export function graceLeft(slot: number, storage: Pick<Storage, 'getItem'>, now: number): number {
-  const since = now - Number(storage.getItem(leavingMark(slot)))
-  return Math.abs(since) < LEAVING_GRACE ? LEAVING_GRACE - since : 0
+export const leftAt = (slot: number): number => Number(storedText(leavingMark(slot)))
+export function graceLeft(left: number, now: number): number {
+  const came = performance.getEntriesByType('navigation').at(0) as PerformanceNavigationTiming | undefined
+  const since = now - left
+  return came?.type !== 'navigate' && Math.abs(since) < LEAVING_GRACE ? LEAVING_GRACE - since : 0
 }
 function holdingFrom(slot: number): number {
   forget(leavingMark(slot))

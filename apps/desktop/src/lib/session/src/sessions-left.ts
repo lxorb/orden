@@ -11,10 +11,9 @@ import {
   isRecord,
   recorded,
   shareTaken,
-  storage,
   wordsHash,
 } from '../../platform/src/api'
-import { graceLeft, ownSlot, slotLock, slotOf, UNLOCKED } from './slot'
+import { graceLeft, LEAVING_GRACE, leftAt, ownSlot, slotLock, slotOf, UNLOCKED } from './slot'
 import { keysLeft, leftSession, sharesHeld } from './written'
 import { type Asks, cameBack, wordsOnto } from './unwritten'
 
@@ -80,13 +79,15 @@ export async function takeSessionsLeft(
   const telling = await locksHere(locks)
   const living = new Set((await livingWindows()).map(ownSlot))
   let soonest = 0
+  const again = (wait: number) => (soonest = Math.min(soonest || wait, wait))
   for (const key of await keysLeft(mine)) {
     const slot = slotOf(key)
     if (slot === null || living.has(slot)) continue
     if (!telling && (mine !== 0 || slot < UNLOCKED)) continue
-    const wait = graceLeft(slot, storage, now)
+    const left = leftAt(slot)
+    const wait = graceLeft(left, now)
     if (wait) {
-      soonest = Math.min(soonest || wait, wait)
+      again(wait)
       continue
     }
     let working: Promise<void> = Promise.resolve()
@@ -100,8 +101,11 @@ export async function takeSessionsLeft(
       else if (!drafts.length || (isRecord(rest) && !amend(key, () => rest))) return
       await taken(await recorded())
     }
-    if (telling) await ifFree(telling, slotLock(slot), () => (working = work()))
-    else working = work()
+    if (telling) {
+      const patient = left ? { signal: AbortSignal.timeout(LEAVING_GRACE) } : undefined
+      const held = await ifFree(telling, slotLock(slot), () => (working = work()), patient)
+      if (patient && held !== 'held') again(LEAVING_GRACE)
+    } else working = work()
     await working.catch((error: unknown) => {
       log('warn', `session: ${key} stays - ${String(error)}`)
     })

@@ -278,10 +278,15 @@ export const freed = (name: string): Promise<void> =>
     () => name,
     () => Promise.resolve(),
   )
-export function ifFree(locks: LockManager, name: string, work: () => Promise<unknown>): Promise<Held> {
+export function ifFree(
+  locks: LockManager,
+  name: string,
+  work: () => Promise<unknown>,
+  how: LockOptions = { ifAvailable: true },
+): Promise<Held> {
   return new Promise((resolve) => {
     void (async () =>
-      locks.request(name, { ifAvailable: true }, (lock) => {
+      locks.request(name, how, (lock) => {
         resolve(lock ? 'held' : 'taken')
         return lock ? work() : undefined
       }))().catch(() => resolve('broken'))
