@@ -140,31 +140,27 @@ impl Space {
     ) -> Settled {
         let mut names = Names { root, inside: HashMap::new(), left: HashMap::new() };
         let mut told: BTreeSet<PathBuf> = BTreeSet::new();
-        for rel in touched.iter().filter(|rel| !rel.as_os_str().is_empty() && !ignored_path(rel)) {
-            let id = identity(&root.join(rel));
-            let known = self.paths.get(rel);
-            if id.is_some() && known.is_none_or(|known| known.id != id) {
-                let own = names.spelled(rel);
-                if let Some(id) = id.filter(|_| known.is_some() && own != *rel) {
-                    names.left.insert(id, rel.clone());
-                }
-                told.insert(own);
-            }
-            told.insert(rel.clone());
-        }
-        let mut order: Vec<&PathBuf> = told.iter().collect();
-        order.sort_by_key(|rel| (rel.components().count(), (*rel).clone()));
+        let mut fresh: Vec<PathBuf> = touched.iter().cloned().collect();
         let mut seen = Vec::new();
-        let mut waiting = Vec::new();
-        for _ in 0..=order.len() {
+        loop {
+            for rel in fresh.drain(..) {
+                self.tell(&mut names, rel, &mut told);
+            }
             let before = seen.len();
-            for rel in &order {
+            for rel in by_depth(&told) {
                 self.arrived(&mut names, rel, &mut seen);
+            }
+            for one in &seen[before..] {
+                if let Seen::Renamed { to, .. } = one {
+                    fresh.extend(self.beneath(&mut names, touched, &to.rel));
+                }
             }
             if seen.len() == before {
                 break;
             }
         }
+        let order = by_depth(&told);
+        let mut waiting = Vec::new();
         let unread = order.iter().any(|rel| unknown(root, rel))
             || seen.iter().any(|one| matches!(one, Seen::Created(made) if made.unlisted));
         let mut unsure = false;
@@ -200,6 +196,46 @@ impl Space {
             self.stayed(&mut names, rel, &mut seen);
         }
         Settled { seen, waiting, unsure }
+    }
+    fn tell(&self, names: &mut Names, rel: PathBuf, told: &mut BTreeSet<PathBuf>) {
+        if rel.as_os_str().is_empty() || ignored_path(&rel) {
+            return;
+        }
+        let id = identity(&names.root.join(&rel));
+        let known = self.paths.get(&rel);
+        if id.is_some() && known.is_none_or(|known| known.id != id) {
+            let own = names.spelled(&rel);
+            if let Some(id) = id.filter(|_| known.is_some() && own != rel) {
+                names.left.insert(id, rel.clone());
+            }
+            told.insert(own);
+        }
+        told.insert(rel);
+    }
+    fn beneath(
+        &self,
+        names: &mut Names,
+        touched: &BTreeSet<PathBuf>,
+        folder: &Path,
+    ) -> Vec<PathBuf> {
+        let mut ends: HashSet<&Path> = HashSet::new();
+        for rel in touched {
+            let mut parts = rel.components();
+            while parts.next().is_some() {
+                ends.insert(parts.as_path());
+            }
+        }
+        let mut told = Vec::new();
+        for path in self.under(folder) {
+            let listed = self.paths[&path].dir.then(|| names.of(&path)).flatten();
+            let here = listed.into_iter().flatten().map(|name| path.join(name));
+            told.extend(here.filter(|one| !self.paths.contains_key(one)));
+            let touched = after(folder, &path).is_some_and(|rest| ends.contains(rest.as_path()));
+            if touched || !names.list(&path) {
+                told.push(path);
+            }
+        }
+        told
     }
     fn arrived(&mut self, names: &mut Names, rel: &Path, seen: &mut Vec<Seen>) {
         if self.paths.contains_key(rel) || found(names.root, rel).is_none() || !names.list(rel) {
@@ -330,6 +366,11 @@ impl Names<'_> {
         }
         own
     }
+}
+fn by_depth(told: &BTreeSet<PathBuf>) -> Vec<&PathBuf> {
+    let mut order: Vec<&PathBuf> = told.iter().collect();
+    order.sort_by_key(|rel| rel.components().count());
+    order
 }
 fn hidden_arrivals(root: &Path, touched: &BTreeSet<PathBuf>) -> Vec<Found> {
     touched
@@ -479,6 +520,37 @@ mod tests {
             ["modified Archive/Deep/Two.md"],
             "what was in it is known at its new place"
         );
+    }
+    #[test]
+    fn what_happens_in_a_folder_is_told_when_the_folder_is_renamed_too() {
+        let (dir, mut space) = space_with(&["Trip/Day.md", "Trip/Idea.md", "Trip/Old.md"]);
+        let root = dir.path();
+        let moved = |from: &str, to: &str| {
+            orden_base::carry::replace(&root.join(from), &root.join(to)).expect("renamed");
+        };
+        moved("Trip/Day.md", "Trip/Plan.md");
+        fs::remove_file(root.join("Trip/Old.md")).expect("removed");
+        moved("Trip", "Box");
+        orden_base::paths::put(root.join("Box/Idea.md"), "longer words").expect("edited");
+        moved("Box", "Cabin");
+        let inside = ["Trip/Day.md", "Trip/Plan.md", "Trip/Old.md", "Box/Idea.md"];
+        assert_eq!(
+            said(&settle(&mut space, root, &[&inside[..], &["Trip", "Box", "Cabin"]].concat())),
+            [
+                "renamed Trip Cabin",
+                "renamed Cabin/Day.md Cabin/Plan.md",
+                "removed Cabin/Old.md",
+                "modified Cabin/Idea.md"
+            ]
+        );
+        moved("Cabin/Plan.md", "Cabin/Night.md");
+        moved("Cabin", "Trip");
+        assert_eq!(
+            said(&settle(&mut space, root, &["Cabin", "Trip"])),
+            ["renamed Cabin Trip", "renamed Trip/Plan.md Trip/Night.md"],
+            "also when only the folder is told"
+        );
+        assert_eq!(space.len(), 3);
     }
     #[test]
     #[cfg_attr(target_os = "linux", ignore = "its disk tells upper and lower case apart")]
