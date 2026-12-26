@@ -1,15 +1,14 @@
 import type { Input } from '@lezer/common'
 import { tags } from '@lezer/highlight'
-import type { BlockContext, BlockParser, Element, InlineContext, Line, MarkdownConfig } from '@lezer/markdown'
+import type { BlockContext, InlineContext, Line, MarkdownConfig } from '@lezer/markdown'
 import { stripLine } from '@orden/markdown/comments'
-import { CodeBlocks, MATHS_MARK } from '@orden/markdown/fences'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
+import { restOf } from '@orden/markdown/grammar'
 import { parseWikilink, shownSpan } from '@orden/markdown/links'
+import { markTags } from '@orden/markdown/mark-tags'
+import { asks, readsOnToTheEnd } from '@orden/markdown/reuse'
 import { tagAt } from '@orden/markdown/tags'
 import { outsideComments } from './comment-state'
-import { closerAhead, depthOf, insideContainers } from './fences'
-import { asks, readsOnToTheEnd } from './reuse'
-import { markTags } from './tags'
 import {
   BACKSLASH,
   BANG,
@@ -23,7 +22,7 @@ import {
   isSpace,
   NEWLINE,
   PERCENT,
-} from './syntax'
+} from '@orden/markdown/syntax'
 
 const COMMENT_DELIMITER = { resolve: 'PercentComment', mark: 'PercentCommentMark' }
 const PercentComment: MarkdownConfig = {
@@ -208,91 +207,9 @@ const InlineMath: MarkdownConfig = {
     },
   ],
 }
-const ONE_LINE = /^\$\$(?![\s$])[^\n]*?(?<![\s$])\$\$$/
-const restOf = (line: Line) => line.text.slice(line.pos).trimEnd()
-const closesFormula = (line: Line): boolean => MATHS_MARK.test(line.text.slice(line.basePos))
-function goesOn(cx: BlockContext, line: Line): boolean {
-  if (insideContainers(cx, line)) return true
-  const rest = line.text.slice(line.basePos)
-  if (rest.trim() === '' || new CodeBlocks().opensBlock(rest)) return false
-  for (let depth = depthOf(line); depth < cx.depth; depth++)
-    if (cx.parentType(depth).name === 'Blockquote') return false
-  return true
-}
-function closesBelow(cx: BlockContext, line: Line): boolean {
-  let lines = 0
-  return closerAhead(cx, line, DOLLAR, 2, goesOn, () => ++lines > 1 && closesFormula(line))
-}
-const BlockMath: MarkdownConfig = {
-  defineNodes: [{ name: 'BlockMath', block: true, style: markTags.math }],
-  parseBlock: [
-    {
-      name: 'BlockMath',
-      before: 'HorizontalRule',
-      endLeaf: (_cx: BlockContext, line: Line) =>
-        line.next === DOLLAR && (ONE_LINE.test(restOf(line)) || MATHS_MARK.test(restOf(line))),
-      parse(cx: BlockContext, line: Line) {
-        const rest = restOf(line)
-        if (ONE_LINE.test(rest)) {
-          const at = cx.lineStart + line.pos
-          const end = at + rest.length
-          cx.addElement(
-            cx.elt('BlockMath', at, end, [cx.elt('MathMark', at, at + 2), cx.elt('MathMark', end - 2, end)]),
-          )
-          cx.nextLine()
-          return true
-        }
-        if (!MATHS_MARK.test(rest) || !closesBelow(cx, line)) return false
-        const from = cx.lineStart + line.pos
-        const marks = [cx.elt('MathMark', from, from + 2)]
-        let to = from + 2
-        for (let lines = 1; cx.nextLine() && goesOn(cx, line); lines++) {
-          marks.push(...line.markers)
-          if (lines > 1 && closesFormula(line)) {
-            const close = cx.lineStart + line.pos
-            marks.push(cx.elt('MathMark', close, close + 2))
-            to = close + 2
-            cx.nextLine()
-            break
-          }
-        }
-        cx.addElement(cx.elt('BlockMath', from, to, marks))
-        return true
-      },
-    },
-  ],
-}
-const lineBlock = (
-  name: string,
-  before: string,
-  opens: RegExp,
-  parts: (cx: BlockContext, from: number, text: string, match: RegExpExecArray) => Element[],
-): BlockParser => ({
-  name,
-  before,
-  endLeaf: (_cx, line) => opens.test(line.text.slice(line.pos)),
-  parse(cx, line) {
-    const text = line.text.slice(line.pos)
-    const match = opens.exec(text)
-    if (!match) return false
-    const from = cx.lineStart + line.pos
-    cx.addElement(cx.elt(name, from, from + text.length, parts(cx, from, text, match)))
-    cx.nextLine()
-    return true
-  },
-})
-function labelled(cx: BlockContext, kind: string, from: number, [whole, label = '']: RegExpExecArray): Element[] {
-  const closes = from + 2 + label.length
-  return [
-    cx.elt(`${kind}Mark`, from, from + 2),
-    cx.elt(`${kind}Label`, from + 2, closes),
-    cx.elt(`${kind}Mark`, closes, from + whole.length),
-  ]
-}
 const Footnote: MarkdownConfig = {
   defineNodes: [
     { name: 'FootnoteRef', style: markTags.footnote },
-    { name: 'FootnoteDef', block: true },
     { name: 'FootnoteMark', style: tags.processingInstruction },
     { name: 'FootnoteLabel', style: tags.labelName },
   ],
@@ -332,12 +249,6 @@ const Footnote: MarkdownConfig = {
       },
     },
   ],
-  parseBlock: [
-    lineBlock('FootnoteDef', 'LinkReference', /^\[\^([^\]\s]+)\]:/, (cx, from, text, match) => [
-      ...labelled(cx, 'Footnote', from, match),
-      ...cx.parser.parseInline(text.slice(match[0].length), from + match[0].length),
-    ]),
-  ],
 }
 const FrontMatter: MarkdownConfig = {
   defineNodes: [
@@ -373,39 +284,4 @@ const FrontMatter: MarkdownConfig = {
     },
   ],
 }
-const DefinitionList: MarkdownConfig = {
-  defineNodes: [
-    { name: 'DefinitionDetail', block: true },
-    { name: 'DefinitionMark', style: tags.processingInstruction },
-  ],
-  parseBlock: [
-    lineBlock('DefinitionDetail', 'SetextHeading', /^:[ \t]+\S/, (cx, from, text) => [
-      cx.elt('DefinitionMark', from, from + 1),
-      ...cx.parser.parseInline(text.slice(1), from + 1),
-    ]),
-  ],
-}
-const Abbreviation: MarkdownConfig = {
-  defineNodes: [
-    { name: 'AbbrevDef', block: true },
-    { name: 'AbbrevMark', style: tags.processingInstruction },
-    { name: 'AbbrevLabel', style: tags.labelName },
-  ],
-  parseBlock: [
-    lineBlock('AbbrevDef', 'LinkReference', /^\*\[([^\]\n]+)\]:/, (cx, from, _text, match) =>
-      labelled(cx, 'Abbrev', from, match),
-    ),
-  ],
-}
-export {
-  Abbreviation,
-  BlockMath,
-  DefinitionList,
-  Footnote,
-  FrontMatter,
-  Hashtag,
-  Highlight,
-  InlineMath,
-  PercentComment,
-  Wikilink,
-}
+export { Footnote, FrontMatter, Hashtag, Highlight, InlineMath, PercentComment, Wikilink }

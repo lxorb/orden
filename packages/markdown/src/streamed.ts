@@ -1,3 +1,5 @@
+import { underOf } from './lead'
+
 type Maths = 'inline' | 'display' | null
 const BLANK = /[ \t]/
 const LINE_LEAD = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*/
@@ -177,7 +179,7 @@ export function dollarMaths(text: string): string {
 }
 const TEX_LIKE = /[\\^_{}]/
 export function settled(text: string): string {
-  let fence: { mark: string; size: number } | null = null
+  let fence: { mark: string; size: number; under: string } | null = null
   let display: { at: number; inline: string } | null = null
   let last = ''
   let at = 0
@@ -198,7 +200,7 @@ export function settled(text: string): string {
     }
     const opens = /^(`{3,}|~{3,})/.exec(rest)?.[1]
     if (opens) {
-      fence = { mark: opens.charAt(0), size: opens.length }
+      fence = { mark: opens.charAt(0), size: opens.length, under: underOf(line.slice(0, lead)) }
       continue
     }
     const trimmed = rest.trimEnd()
@@ -206,7 +208,7 @@ export function settled(text: string): string {
       display = { at: start, inline: trimmed.slice(2).trim() }
     }
   }
-  if (fence) return text
+  if (fence) return `${text.replace(/\n$/, '')}\n${fence.under}${fence.mark.repeat(fence.size)}`
   if (display) {
     const formula = text.slice(display.at).replace(/^[^$]*\$\$/, '')
     if (!formula.trim()) return text.slice(0, display.at).trimEnd()

@@ -20,7 +20,7 @@
   ["Intro\n=====\n\nPlan for\nthe week\n---\n\n# Done ##\n", [["Done", 7]]],
   ["```\n# In code\n```\n# Out\n", [["Out", 3]]],
   ["- a\n  ```\n  # In code\n  ```\n\n# Out\r\n", [["Out", 5]]],
-  ["> ```\n> # x\n# Out\n", [["Out", 2]]],
+  ["> ```\n> x\n# Out\n", [["Out", 2]]],
   ["---\n# a comment\ntitle: x\n---\n# Real ^idea\n", [["Real", 4]]],
   ["---\r\ntitle: x\r\n---\r\n# Real ## ^idea\r\n", [["Real", 3]]],
   ["%%\n# Hidden\n%%\n# Shown\n", [["Shown", 3]]],

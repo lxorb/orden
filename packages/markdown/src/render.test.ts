@@ -61,6 +61,16 @@ describe('a note drawn', () => {
     expect(documentTitle('just text\n\n## Part\n')).toBeNull()
   })
   test.each([
+    ['one\ntwo\n| - | - |', '<p>one<br>two<br>| - | - |</p>'],
+    ['a\nb\n---', '<p>a<br>b</p><hr>'],
+    ['> # h\na', '<blockquote><h1>h</h1></blockquote><p>a</p>'],
+    ['- a\n# h', '<ul><li>a</li></ul><h1>h</h1>'],
+    ['```\n*a*', '<p>```<br><em>a</em></p>'],
+    ['a\nt\n: d', '<dl><dt>a<br>t</dt><dd>d</dd></dl>'],
+  ])('%j holds the blocks the editor shows', (source, html) => {
+    expect(renderMarkdown(source).replace(/\n/g, '')).toBe(html)
+  })
+  test.each([
     ['text\n-', '<p>text<br>-</p>\n'],
     ['text\n=', '<p>text<br>=</p>\n'],
     ['text\n- item', '<p>text</p>\n<ul>\n<li>item</li>\n</ul>\n'],
@@ -288,7 +298,7 @@ describe('callouts', () => {
     ['> [!note] Title\n> ===\n', ['data-callout="note"', '<span>Title</span>'], ['[!note]']],
     ['> Just a quote.\n', ['<blockquote>'], ['callout']],
     ['>     [!note] T\n', ['<blockquote>', '[!note]'], ['callout']],
-    ['> \t[!note] T\n', ['<blockquote>', '[!note]'], ['callout']],
+    ['> \t[!note] T\n', ['data-callout="note"', '<span>T</span>'], ['[!note]']],
     ['> ```md\n> [!note] x\n> ```\n', ['<blockquote>', '[!note]'], ['callout']],
     ['> ~~~\n> [!note] x\n> ~~~\n', ['<blockquote>', '[!note]'], ['callout']],
     ['> ## [!note] x\n', ['<blockquote>', '[!note]'], ['callout']],

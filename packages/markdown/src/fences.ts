@@ -247,15 +247,3 @@ export class CodeBlocks {
     return WORDS
   }
 }
-export function formulaEnd(text: string): number {
-  const code = new CodeBlocks()
-  for (let from = 0, lines = 0; from <= text.length; lines++) {
-    const next = text.indexOf('\n', from)
-    const end = next === -1 ? text.length : next
-    code.line(text.slice(from, end))
-    if (lines > 0 && code.formula === lines) return end
-    if (!code.inFormula) return -1
-    from = end + 1
-  }
-  return -1
-}
