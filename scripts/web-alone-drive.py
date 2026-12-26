@@ -179,11 +179,12 @@ class Drive:
         self.on = to_screen(app)
         self.wrong: list[str] = []
         self.dead: dict[str, set[float]] = {}
+        self.shut: dict[str, str] = {}
     def screen(self, x: float, y: float) -> tuple[int, int]:
         there = self.on(x, y)
         return round(there[0]), round(there[1])
     def name_of(self, tab: str | None) -> str | None:
-        return next((name for name, one in self.tabs.items() if one == tab), tab)
+        return next((name for name, one in self.tabs.items() if one == tab), self.shut.get(tab or "", tab))
     def panes(self) -> list[dict[str, Any]]:
         said = self.app.eval(PANES)
         return said if isinstance(said, list) else []
@@ -261,6 +262,7 @@ class Drive:
         name = self.name_of(pane["front"]) if pane else None
         if name not in COLOURS:
             return self.told(self.luck.choice(list(COLOURS)))
+        self.shut[self.tabs[name]] = name
         self.app.eval(f"orden.workspace.close({json.dumps(self.tabs[name])}, false); return true")
         self.dead.setdefault(name, set()).update(one.get("life") or 0 for _, who, one in HEARD if who == name)
         again = self.app.eval(f"return orden.workspace.openPage({json.dumps(self.url + name)}, 'behind')")
@@ -322,10 +324,11 @@ class Drive:
             return
         held = self.app.eval(HELD)
         front = self.name_of(pane["front"])
+        shown = [self.name_of(one) for one in pane["shown"]]
         _, _, early = self.press(self.middle(pane, True))
         quiet = isinstance(held, dict) and not held.get("overview") and not held.get("still")
-        if quiet and early and early[0] != front:
-            self.wrong.append(f"switch {number}, {how}: right after it the pane had {front} in front and a press reached {early}" + self.why(self.pressed_at, self.middle(pane, True), "press"))
+        if quiet and early and early[0] not in (front, *shown):
+            self.wrong.append(f"switch {number}, {how}: right after it the pane had {front} in front, still showed {shown} and a press reached {early}" + self.why(self.pressed_at, self.middle(pane, True), "press"))
             return
         told = waited(lambda: (lambda one: one if one and self.unsaid(one) is None else None)(self.focused()), ARRIVES, 0.02)
         if not told:

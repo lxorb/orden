@@ -48,7 +48,8 @@ class Watch:
     def run(self) -> None:
         read = reader()
         while self.going:
-            self.seen.append((time.monotonic(), named(read(round(self.at[0]), round(self.at[1])))))
+            name = named(read(round(self.at[0]), round(self.at[1])))
+            self.seen.append((time.monotonic(), name))
             time.sleep(0.002)
     def __enter__(self) -> Watch:
         self.thread.start()
@@ -65,13 +66,14 @@ def runs(seen: list[tuple[float, str]], since: float) -> list[tuple[float, str]]
 BURST = """
 const ids = %s
 const pane = document.querySelector('.sidebar') || document.body
-const started = performance.now()
+const at = []
 for (let i = 0; i < ids.length; i++) {
   if (i) await new Promise((go) => setTimeout(go, %d))
   pane.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+  at.push(Date.now() / 1000)
   orden.workspace.activate(ids[i])
 }
-return performance.now() - started
+return at
 """
 HEARD = """
 window.__heard = []
@@ -97,7 +99,18 @@ def spot_of(app: App, tab: str, on: Callable[[float, float], Point]) -> Point | 
         print(f"::error::{error}", flush=True)
         return str(error)
     return on(x, y)
-def pressed(app: App, tabs: dict[str, str], on: Callable[[float, float], Point], order: list[str], wrong: list[str]) -> float | str:
+def went_back(shown: list[tuple[float, str]], picks: list[tuple[float, str]]) -> str | None:
+    at = 0
+    for when, name in shown:
+        if name in ("other", picks[at][1]):
+            continue
+        now = max(one for one, (picked, _) in enumerate(picks) if one == 0 or picked <= when)
+        to = next((one for one in (now, now - 1) if one > at and picks[one][1] == name), None)
+        if to is None:
+            return f"{name} came into the pane after {picks[at][1]}, {round((when - picks[now][0]) * 1000)} ms after switch {now} had picked {picks[now][1]}"
+        at = to
+    return None
+def pressed(app: App, tabs: dict[str, str], on: Callable[[float, float], Point], order: list[str], wrong: list[str], picks: list[tuple[float, str]]) -> float | str:
     hand = Hand()
     app.eval(HEARD)
     aimed: list[tuple[str, Point]] = []
@@ -109,6 +122,7 @@ def pressed(app: App, tabs: dict[str, str], on: Callable[[float, float], Point],
         if isinstance(spot, str):
             return spot
         aimed.append((name, spot))
+        picks.append((time.monotonic(), name))
         hand.click(*spot)
     took = (time.monotonic() - started) * 1000
     waited(lambda: app.eval("return window.__heard.length") == len(aimed), 2)
@@ -121,14 +135,23 @@ def pressed(app: App, tabs: dict[str, str], on: Callable[[float, float], Point],
         if landed != name:
             wrong.append(f"press {number} was aimed at the {name} tab at {spot} and landed on {landed} at ({one.get('x')}, {one.get('y')})")
     return took
-def burst(app: App, at: Point, tabs: dict[str, str], order: list[str], on: Callable[[float, float], Point] | None) -> list[str]:
-    last, before = order[-1], order[-2]
+def burst(app: App, at: Point, tabs: dict[str, str], front: str, order: list[str], on: Callable[[float, float], Point] | None) -> list[str]:
+    last = order[-1]
     gap = round(WITHIN * 1000 / SWITCHES)
     code = BURST % (json.dumps([tabs[name] for name in order]), gap)
     with Watch(at) as watch:
         waited(lambda: len(watch.seen) > 0, 5)
         missed: list[str] = []
-        took = pressed(app, tabs, on, order, missed) if on else app.eval(code, 20)
+        began = time.monotonic()
+        picks = [(began, front)]
+        if on:
+            took = pressed(app, tabs, on, order, missed, picks)
+        else:
+            clock = time.time() - time.monotonic()
+            took = app.eval(code, 20)
+            if isinstance(took, list):
+                picks += [(at - clock, name) for at, name in zip(took, order)]
+                took = (took[-1] - took[0]) * 1000
         stopped = time.monotonic()
         time.sleep(WATCHED)
     if isinstance(took, str) and on:
@@ -143,11 +166,11 @@ def burst(app: App, at: Point, tabs: dict[str, str], order: list[str], on: Calla
     if came is None or came - stopped > ARRIVES:
         return [*wrong, f"{last} was not in the pane within {ARRIVES} s of the last switch: {line}"]
     strays = [name for when, name in after if when >= came and name != last]
-    early = [name for when, name in after if when < came and name not in (before, last, "other")]
+    back = went_back(runs(watch.seen, began), picks)
     if strays:
         wrong.append(f"after {last} came, the pane showed {', '.join(strays)} again: {line}")
-    if early:
-        wrong.append(f"before {last} came, the pane showed {', '.join(early)}, switched away from earlier: {line}")
+    if back:
+        wrong.append(f"{back}: {line}")
     return wrong
 def page(handler: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str], bytes]:
     name = handler.path.strip("/")
@@ -186,7 +209,7 @@ def walk(app: Driven, _: object) -> None:
                         app.eval(f"orden.pages.freeze({json.dumps(tab)}); return true")
                 time.sleep(1)
             app.front()
-            said = burst(app, on(*at), tabs, order, way)
+            said = burst(app, on(*at), tabs, front, order, way)
             app.wrong += [f"{'frozen' if frozen else 'running'} pages, {'pressed' if way else 'told'}: {one}" for one in said]
             gone = app.eval(f"const open = new Set(orden.workspace.tabs.map((t) => t.id)); return {json.dumps(list(tabs.values()))}.filter((id) => !open.has(id))")
             if gone:
