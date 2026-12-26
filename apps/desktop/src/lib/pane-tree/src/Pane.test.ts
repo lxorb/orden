@@ -26,7 +26,7 @@ describe('a kind with a surface of its own', () => {
     expect(TAB_KINDS.channel.editor).toBe(false)
     expect(SOURCE).toContain('<Door open={finding} load={() => findBar()} loud>')
     expect(SOURCE).toMatch(/const place = \$derived\(writing && view/)
-    expect(SOURCE).toContain('const finding = $derived(place !== null && findingIn === place)')
+    expect(SOURCE).toContain('const finding = $derived(place !== null && findingIn?.place === place)')
   })
 })
 describe('a protected tab', () => {

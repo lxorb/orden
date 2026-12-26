@@ -8,6 +8,7 @@ interface FindFlags {
   wholeWord: boolean
 }
 export interface FindBarProps {
+  asked?: object | null
   query: string
   count: number
   current: number

@@ -204,7 +204,7 @@ class Session implements Fronted, Taker {
       term,
       {
         paste: () => this.handing.fromClipboard(),
-        find: () => (this.finding.shown = true),
+        find: () => (this.finding.shown = {}),
         clear: () => this.clear(),
       },
       (key) => {

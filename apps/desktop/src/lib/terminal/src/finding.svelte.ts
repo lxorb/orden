@@ -3,7 +3,7 @@ import type { Terminal } from '@xterm/xterm'
 import { findColours } from './look'
 
 export class Finding {
-  shown = $state(false)
+  shown = $state.raw<object | null>(null)
   query = $state('')
   found = $state({ count: 0, at: -1 })
   private readonly searching = new SearchAddon()
@@ -28,7 +28,7 @@ export class Finding {
     else this.searching.findNext(this.query, options(false))
   }
   close() {
-    this.shown = false
+    this.shown = null
     this.searching.clearDecorations()
     this.term.clearSelection()
     this.term.focus()

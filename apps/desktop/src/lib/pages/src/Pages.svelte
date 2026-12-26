@@ -205,9 +205,8 @@
   }
   const hitId = (hit: PaperHit): string => `paper:${hit.paper}:${hit.at}`
   const MOST_HITS = 500
-  let finding = $state(false)
+  let finding = $state.raw<object | null>(null)
   let marking = $state(true)
-  let askedFind = $state(0)
   let term = $state('')
   let texts = $state.raw<readonly string[]>([])
   let looking = $state<string | null>(null)
@@ -265,7 +264,7 @@
     looking = null
   }
   function stopFinding() {
-    finding = false
+    finding = null
     term = ''
     looking = null
     host?.focus({ preventScroll: true })
@@ -556,8 +555,7 @@
   }
   function acted(event: KeyboardEvent): boolean {
     if (shortcuts.pressed('canvas.find', event)) {
-      finding = true
-      askedFind++
+      finding = {}
       return true
     }
     const wanted = toolPressed(event)
@@ -745,7 +743,7 @@
     <CanvasFind
       {canvas}
       hits={found}
-      asked={askedFind}
+      asked={finding}
       {marking}
       onmarking={(on: boolean) => (marking = on)}
       onterm={seek}
