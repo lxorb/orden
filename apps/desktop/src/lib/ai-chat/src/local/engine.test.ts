@@ -162,6 +162,8 @@ const claudeTurn = (text: string, window = 200000) => [
     modelUsage: { 'claude-opus-5-5': { contextWindow: window } },
   }),
 ]
+const READ =
+  '<assistant>\n(called read_note {"path":"Herons.md"})\n</assistant>\n<assistant>\n(read_note answered) Herons wade.\n</assistant>'
 beforeEach(() => {
   opened = []
   listed = null
@@ -422,7 +424,7 @@ describe('a Claude Code thread', () => {
     expect(opened[1]?.said[0]?.text).toBe(
       [
         '<instructions>\nFile papers under Reading.\n</instructions>',
-        '<conversation>\n<user>\none\n</user>\n<assistant>\nHerons wait.\n</assistant>\n</conversation>',
+        `<conversation>\n<user>\none\n</user>\n${READ}\n<assistant>\nHerons wait.\n</assistant>\n</conversation>`,
         '<user>\ntwo\n</user>',
       ].join('\n\n'),
     )
@@ -457,7 +459,7 @@ describe('a Claude Code thread', () => {
     expect(opened[0]?.closed).toBe(true)
     expect(opened[1]?.said[0]?.text).toBe(
       [
-        '<conversation>\n<user>\none\n</user>\n<assistant>\nHerons wait.\n</assistant>\n</conversation>',
+        `<conversation>\n<user>\none\n</user>\n${READ}\n<assistant>\nHerons wait.\n</assistant>\n</conversation>`,
         '<user>\ntwo\n</user>',
       ].join('\n\n'),
     )
@@ -836,33 +838,59 @@ describe('a long chat whose program session ended, seeded again', () => {
     return turns
   }
   const usage = (window: number | null) => ({ input: 0, cached: 0, output: 0, reasoning: 0, window })
+  let built: ReturnType<typeof engine>
   async function seedOf(provider: Provider, more: Partial<Thread>, reply: () => string[]) {
     opened = []
     answer = (_, said) => (said.kind === 'turn' ? reply() : [])
     const on = thread(provider, more)
-    await send(provider, on, 'and now?', engine(provider))
-    const first = opened[0]?.said[0]?.text
+    built = engine(provider)
+    await send(provider, on, 'and now?', built)
+    const first = opened.at(-1)?.said[0]?.text
     return { seed: typeof first === 'string' ? first : '', on }
   }
   test.each(kinds)(
-    'keeps $provider.name’s seed inside half its window, newest first, and says what it left out',
+    'gives $provider.name the whole chat again, with what its tools answered (lxorb/orden-issues#3153)',
     async ({ provider, reply }) => {
-      const { seed, on } = await seedOf(provider, { turns: long(300), usage: usage(200_000) }, reply)
-      expect(estimateText(seed)).toBeLessThan(100_000)
-      expect(seed).toContain('answer 299')
-      expect(seed).not.toContain('answer 0\n')
-      expect(seed).toMatch(/\d+ earlier messages are left out to fit the model’s window/)
+      const turns = long(100)
+      const picture = { mime: 'image/png', data: 'aGk=' }
+      turns[0]!.draft!.attachments = [{ label: 'heron.png', image: picture }]
+      const result = { text: 'Egrets wade.', images: [], error: false }
+      turns[1]!.parts.push({ kind: 'tool', id: 't', verb: 'read_note', args: { path: 'E.md' }, state: 'ok', result })
+      const { seed, on } = await seedOf(provider, { turns, usage: usage(200_000) }, reply)
+      expect(estimateText(seed)).toBeGreaterThan(100_000)
+      for (let at = 0; at < 100; at++)
+        for (const said of ['question', 'answer']) expect(seed).toContain(`${said} ${at}\n`)
+      expect(seed).toMatch(/read_note[^]*E\.md[^]*Egrets wade\./)
       expect(seed.trimEnd().endsWith('and now?\n</user>')).toBe(true)
-      expect(on.turns.at(-1)?.parts[0]).toEqual({ kind: 'notice', code: 'compacted', text: '' })
+      expect(opened[0]?.said[0]).toMatchObject({ images: provider === GEMINI ? [] : [picture] })
+      expect(on.turns.at(-1)?.parts.some((one) => one.kind === 'notice')).toBe(false)
     },
   )
   test.each(kinds)(
-    'keeps $provider.name’s seed inside a careful window where none is known',
+    'sums up for $provider.name a chat its window does not hold, and only then says so (lxorb/orden-issues#3153)',
     async ({ provider, reply }) => {
-      const { seed } = await seedOf(provider, { turns: long(300), usage: usage(null) }, reply)
-      expect(estimateText(seed)).toBeLessThan(64_000)
+      const turns = long(110)
+      const size = estimateText(JSON.stringify(turns.map((one) => one.draft?.text ?? one.parts)))
+      expect(size).toBeGreaterThan(102_400)
+      expect(size).toBeLessThan(128_000)
+      const { seed, on } = await seedOf(provider, { turns, usage: usage(null) }, reply)
+      expect(opened).toHaveLength(3)
+      expect(seed).toContain('<summary of="the conversation so far">\nHerons wait.')
+      expect(seed).not.toContain('question')
+      expect(compactionIn(on.turns)).toMatchObject({ summary: 'Herons wait.', upTo: 'm109' })
+      expect(on.turns.at(-1)?.parts.filter((one) => one.kind === 'notice')).toMatchObject([COMPACTED])
+      await send(provider, on, 'and then?', built)
+      expect(opened.at(-1)?.said.at(-1)).toMatchObject({ text: 'and then?' })
     },
   )
+  test('counts the pictures of a chat too when it looks whether the window holds it (lxorb/orden-issues#3153)', async () => {
+    const turns = long(2)
+    const image = { mime: 'image/png', data: 'aGk=' }
+    turns[0]!.draft!.attachments = Array.from({ length: 80 }, () => ({ label: 'heron.png', image }))
+    const { on } = await seedOf(CLAUDE, { turns, usage: usage(null) }, () => claudeTurn('Herons wait.'))
+    expect(opened.at(-1)?.said[0]).toMatchObject({ images: [] })
+    expect(compactionIn(on.turns)?.summary).toBe('Herons wait.')
+  })
   test.each(kinds)(
     'seeds $provider.name with the summary for what was compacted, never the turns before it',
     async ({ provider, reply }) => {
@@ -882,11 +910,6 @@ describe('a long chat whose program session ended, seeded again', () => {
       expect(on.turns.at(-1)?.parts.some((one) => one.kind === 'notice')).toBe(false)
     },
   )
-  test('seeds a short chat whole, and says nothing was left out', async () => {
-    const { seed } = await seedOf(CLAUDE, { turns: long(2), usage: usage(200_000) }, () => claudeTurn('ok'))
-    expect(seed).toContain('question 0')
-    expect(seed).not.toContain('left out')
-  })
   const noLines = {
     'claude-code': '{"type":"result","is_error":true,"result":"the model says no"}',
     codex: '{"method":"turn/completed","params":{"turn":{"status":"failed","error":{"message":"the model says no"}}}}',

@@ -72,8 +72,7 @@ export class Models {
   counted(thread: Thread, was: Of): void {
     const info = this.listed(thread)
     if (thread.provider !== was.provider) thread.usage = noUsage(info?.window ?? null)
-    else if (info && thread.model !== was.model)
-      thread.usage = { ...thread.usage, window: info.window ?? thread.usage.window }
+    else if (info && thread.model !== was.model) thread.usage = { ...thread.usage, window: info.window }
   }
   async replaceGone(thread: Thread, provider: Provider, signal: AbortSignal): Promise<void> {
     const known = await until(signal, this.load(provider)).catch(() => [])

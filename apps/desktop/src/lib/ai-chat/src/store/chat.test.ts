@@ -1569,6 +1569,9 @@ describe('a chat while it answers', () => {
     expect(runsWith()).toEqual(chosen)
     expect(chat.head?.usage).toMatchObject({ input: 0, window: 32_000 })
     await waitFor(() => expect(engine.release).toHaveBeenCalledTimes(1))
+    chat.known.by = { q: [{ id: 'unmeasured', name: 'Unmeasured', efforts: ['auto'], window: null } as never] }
+    await chat.chooseModel('q', 'unmeasured')
+    expect(thread.usage.window).toBeNull()
   })
   test('keeps the message of a chat whose delete was refused while it was gathered', async () => {
     const chat = await asked(['work', 'home'])
