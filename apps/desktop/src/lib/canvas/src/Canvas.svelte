@@ -114,8 +114,7 @@
   let touchMultiTapAt = 0
   let placed = $state(false)
   let narrowed = $state(false)
-  let finding = $state(false)
-  let askedFind = $state(0)
+  let finding = $state.raw<object | null>(null)
   const camera = $derived(store.camera)
   let wheelFrom: Camera | null = null
   const STILL_AFTER = 180
@@ -145,8 +144,7 @@
   let twisted = 0
   let twistedTo = 0
   function find() {
-    finding = true
-    askedFind++
+    finding = {}
   }
   function twist(x: number, y: number, by: number) {
     if (turn !== twistedTo) twisted = unsnapped(turn)
@@ -901,13 +899,13 @@
   {#if finding}
     <CanvasFind
       canvas={store.canvas}
-      asked={askedFind}
+      asked={finding}
       onpick={(id: string) => {
         store.pick(id)
         store.frameOver([id], width, height)
       }}
       onclose={() => {
-        finding = false
+        finding = null
         host?.focus({ preventScroll: true })
       }}
     />

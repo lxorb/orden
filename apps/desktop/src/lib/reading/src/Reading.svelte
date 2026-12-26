@@ -256,7 +256,7 @@
     )
   }
   const painter = {}
-  let finding = $state(false)
+  let finding = $state.raw<object | null>(null)
   let query = $state('')
   let current = $state(0)
   const words = $derived(finding && page ? wordsOf(page.element) : { text: '', pieces: [] })
@@ -294,7 +294,7 @@
     paint(painter, 'orden-find-here', [])
   }
   function closeFind() {
-    finding = false
+    finding = null
     query = ''
     unpaint()
     scroller?.focus({ preventScroll: true })
@@ -304,7 +304,7 @@
     if (!focused || event.defaultPrevented || keyElsewhere(event, root)) return
     if (shortcuts.pressed('edit.find', event)) {
       event.preventDefault()
-      finding = true
+      finding = {}
     } else if (finding && event.key === 'Escape') {
       event.preventDefault()
       closeFind()
@@ -319,7 +319,7 @@
 
 <div class="read" {style} bind:this={root}>
   {#if finding}
-    <FindBar {query} count={found.length} {current} onstep={step} onclose={closeFind} onquery={typed} />
+    <FindBar asked={finding} {query} count={found.length} {current} onstep={step} onclose={closeFind} onquery={typed} />
   {/if}
 
   <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->

@@ -7,7 +7,7 @@
   const {
     canvas,
     hits,
-    asked = 0,
+    asked,
     marking,
     onmarking,
     onterm,
@@ -16,7 +16,7 @@
   }: {
     canvas: Canvas
     hits?: readonly string[]
-    asked?: number
+    asked: object
     marking?: boolean
     onmarking?: (on: boolean) => void
     onterm?: (term: string) => void
@@ -34,11 +34,6 @@
   function field(): HTMLInputElement | null {
     return host?.querySelector<HTMLInputElement>('input.query') ?? null
   }
-  $effect(() => {
-    follows(asked)
-    field()?.focus()
-    field()?.select()
-  })
   $effect(() => {
     follows(found.length)
     at = -1
@@ -68,6 +63,7 @@
   onpointerup={(event) => event.stopPropagation()}
 >
   <FindBar
+    {asked}
     query={term}
     count={found.length}
     current={at}

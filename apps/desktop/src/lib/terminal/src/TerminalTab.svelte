@@ -33,6 +33,7 @@
 <div class="terminal" data-region="editor">
   {#if finding.shown}
     <FindBar
+      asked={finding.shown}
       query={finding.query}
       count={finding.found.count}
       current={finding.found.at}

@@ -12,6 +12,7 @@
   import { shortcuts } from '../../shortcuts/src/api'
 
   const {
+    asked = {},
     query,
     count,
     current,
@@ -47,6 +48,7 @@
   let replaceField = $state<HTMLInputElement>()
   const flagged = $derived((flags ? FLAGS.length : 0) + (onmarking ? 1 : 0))
   $effect(() => {
+    if (!asked) return
     const landing = replacing && replaceField ? replaceField : field
     landing?.focus()
     landing?.select()

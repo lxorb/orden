@@ -153,8 +153,8 @@
   }
   type FindFlags = Pick<FindSpec, 'caseSensitive' | 'regexp' | 'wholeWord'>
   const place = $derived(writing && view && tab ? { view, note: tab.note } : null)
-  let findingIn = $state.raw<object | null>(null)
-  const finding = $derived(place !== null && findingIn === place)
+  let findingIn = $state.raw<{ place: object | null } | null>(null)
+  const finding = $derived(place !== null && findingIn?.place === place)
   let replacing = $state(false)
   let spec = $state<FindSpec>(NO_FIND)
   let tally = $state<FindTally>(NO_TALLY)
@@ -172,7 +172,7 @@
   function openFinding(ask: FindAsk) {
     replacing = ask.replace
     void look(ask.seed ? { ...spec, query: spec.regexp ? ask.pattern : ask.seed } : spec)
-    findingIn = place
+    findingIn = { place }
   }
   function shutFinding() {
     findingIn = null
@@ -267,6 +267,7 @@
     <Door open={finding} load={() => findBar()} loud>
       {#snippet children(FindBar)}
         <FindBar
+          asked={findingIn}
           query={spec.query}
           count={tally.count}
           current={tally.current}
