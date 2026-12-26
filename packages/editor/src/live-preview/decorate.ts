@@ -22,7 +22,7 @@ import { emojiFor } from '../emoji'
 import { HEADING_LEVEL, headingNumbersOf, numberHeadings } from '../headings'
 import { fenceCaption, fenceCode, fenceLanguage } from '../fence'
 import { bareHref, bareTarget, hrefOf, linkDestination, linkTitle } from '../links'
-import { depthIn, enclosingNamed, linesIn, linkAddress, linkBrackets, type Span } from '../nodes'
+import { depthIn, enclosingNamed, linesIn, linkAddress, linkBrackets, type Span, keepingUnread } from '../nodes'
 import { tagTitle } from '../tag-press'
 import { calloutOf, writtenRightToLeft } from '@orden/markdown/callouts'
 import { readChart } from '@orden/markdown/chart-read'
@@ -672,10 +672,10 @@ export const livePreviewDecorations = ViewPlugin.fromClass(
         landed ||
         this.behind
       ) {
-        this.rebuild(update)
+        this.rebuild(update, sealed)
       }
     }
-    private rebuild(update: ViewUpdate) {
+    private rebuild(update: ViewUpdate, sealed: boolean) {
       if (update.view.compositionStarted) {
         this.decorations = this.decorations.map(update.changes)
         this.atomic = this.atomic.map(update.changes)
@@ -683,8 +683,8 @@ export const livePreviewDecorations = ViewPlugin.fromClass(
         return
       }
       const built = buildDecorations(update.view.state, update.view.visibleRanges)
-      this.decorations = built.decorations
-      this.atomic = built.atomic
+      this.decorations = sealed ? built.decorations : keepingUnread(built.decorations, this.decorations, update)
+      this.atomic = sealed ? built.atomic : keepingUnread(built.atomic, this.atomic, update)
       this.behind = false
     }
     catchUp(view: EditorView) {
