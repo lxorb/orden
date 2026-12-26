@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from 'svelte'
+  import { untrack } from 'svelte'
   import { layer, message } from '../../../ui-kit/src/api'
   import { fly } from '../../../platform/src/api'
   import { checkpoints, review } from '../chat-parts'
@@ -26,13 +26,14 @@
     'summarize-from': () => 'Summarize from here',
     'summarize-to': () => 'Summarize up to here',
   }
-  onMount(() => {
-    const named = messages.findIndex((one) => one.id === sheet.turn)
-    if (named >= 0) {
-      picked = sheet.turn
-      lit = 0
-    } else lit = Math.max(0, messages.length - 1)
-    root?.focus()
+  $effect(() => {
+    const { turn } = sheet
+    untrack(() => {
+      picked = messages.some((one) => one.id === turn) ? turn : null
+      lit = picked === null ? Math.max(0, messages.length - 1) : 0
+      trouble = null
+      root?.focus()
+    })
   })
   function wordsOf(index: number): string {
     return (messages[index]?.draft?.text ?? '').replace(/\s+/g, ' ').trim() || '…'

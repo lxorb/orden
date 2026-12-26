@@ -378,7 +378,7 @@
     store.plane.readOnly = !pageLock.editable(tab.note)
   })
   $effect(() => {
-    if (focused && store.editing === null && !finding) frontTakes(host)
+    if (focused && store.editing === null) frontTakes(host)
   })
   $effect(() => {
     const element = host

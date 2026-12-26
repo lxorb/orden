@@ -1,7 +1,7 @@
 import { flushSync } from 'svelte'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
-import { draw, panel, press } from '../test/stage.svelte'
+import { draw, model, panel, press, you } from '../test/stage.svelte'
 
 vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await import('../test/stage.svelte')).panel }))
 const ran = vi.hoisted(() => [] as string[])
@@ -180,4 +180,33 @@ describe('what is pasted beside the words', () => {
     expect(shrunk).toHaveLength(20)
     expect(panel.trouble).toContain('one-more.png was not added')
   })
+})
+test.each([
+  ['open', false],
+  ['still going away', true],
+])('a rewind asked for while the sheet is %s is the one shown, and has the keyboard', async (_, closes) => {
+  const { review } = await import('../../ai-chat/src/late')
+  Element.prototype.animate = () => ({ cancel: () => undefined }) as unknown as Animation
+  const turns = [you('one', 'the first question'), model('x'), you('two', 'the second question'), model('y')]
+  const thread = { id: 't', provider: 'p', turns } as never
+  panel.head = { id: 't', usage: {} }
+  panel.thread = thread
+  const { target, field } = composer()
+  const about = () => target.querySelector('.rewind .asked')?.textContent.trim()
+  const set = (sheet: typeof review.sheet) => {
+    review.sheet = sheet
+    flushSync()
+  }
+  const asked = (turn: string | null) => set({ thread, panel: panel as never, turn })
+  asked('one')
+  expect(about()).toBe('the first question')
+  if (closes) set(null)
+  expect(target.querySelector('.rewind')).not.toBeNull()
+  field.focus()
+  asked('two')
+  expect(about()).toBe('the second question')
+  expect(document.activeElement).toBe(target.querySelector('.rewind'))
+  asked(null)
+  expect(about()).toBeUndefined()
+  set(null)
 })

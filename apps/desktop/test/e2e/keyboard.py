@@ -222,6 +222,12 @@ def what_comes_in_front_of_a_field(page: Page) -> None:
         page.locator(".findbar:visible").wait_for(state="detached")
         words = page.evaluate(f"() => {WS}.active.note?.text ?? ''")
         DRIVE.check("Quokka" not in words, f"what was looked for in {name} was written into it")
+        page.keyboard.press("Control+f")
+        DRIVE.waited(page, f"{AT}.matches('.findbar input')", f"the find bar of {name} once more")
+        page.locator(tab("Birch")).click()
+        DRIVE.waited(page, IN_NOTE, "Birch to have the keyboard")
+        page.locator(tab(name)).click()
+        DRIVE.waited(page, there, f"{name}, left with its find bar open and chosen again, to have the keyboard")
 @DRIVE.part(**DESK)
 def the_notes_own_menu(page: Page) -> None:
     DRIVE.seed(page, "# Menu key\n\nfirst para here\n\nlast words here\n")

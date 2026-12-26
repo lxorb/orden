@@ -90,6 +90,7 @@
     new Promise((settle) => {
       const done = (chosen: string | null) => {
         over = null
+        input?.focus()
         settle(chosen)
       }
       over = { kind, value: value ?? '', at: input?.getBoundingClientRect() ?? new DOMRect(), fromToday, done }

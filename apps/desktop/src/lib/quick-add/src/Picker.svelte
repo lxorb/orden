@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { onMount, tick } from 'svelte'
   import { fade, LAYER } from '../../platform/src/api'
+  import { trap } from '../../ui-controls/src/api'
   import { DIVIDER, layer, type MenuEntry, spendClick, walkableRows } from '../../ui-kit/src/api'
 
   const {
@@ -14,12 +14,10 @@
   } = $props()
   const walkable = $derived(walkableRows(rows))
   let cursor = $state(0)
-  let list = $state<HTMLElement>()
   $effect(() => layer(true, onclose))
-  onMount(() => {
+  $effect(() => {
     const checked = rows.findIndex((row) => row !== DIVIDER && row.checked === true)
     cursor = Math.max(walkable.indexOf(checked), 0)
-    void tick().then(() => list?.focus())
   })
   function choose(row: MenuEntry) {
     if (row === DIVIDER || row.disabled) return
@@ -52,7 +50,7 @@
   }}
 ></div>
 <ul
-  bind:this={list}
+  use:trap
   class="orden-layer picker"
   role="menu"
   tabindex="-1"
