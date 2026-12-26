@@ -114,3 +114,21 @@ test('a table drawn anew while typing gives the cell its focus back without scro
   expect(document.activeElement?.textContent).toBe('monx')
   expect(focused.slice(from)).toEqual([{ preventScroll: true }])
 })
+test.each([
+  '| a | b |\n| -- | -- |\n| mon |\n| - | - |\n| 3 | 4 |',
+  '> a | b\n> --- | ---\n> mon | 2',
+  '> > a | b\n> > --- | ---\n> > mon | 2',
+  '> > > a | b\n> > --- | ---\nmon | 2',
+])('each letter typed in a cell of %j is written in it', (table) => {
+  const doc = `top\n\n${table}\n\nend`
+  const view = createEditor({ parent: document.body, doc, selection: { anchor: 0 } })
+  open.push(view)
+  forceParsing(view, doc.length, 10_000)
+  const cell = [...view.dom.querySelectorAll<HTMLElement>('td')].find((one) => one.textContent === 'mon')
+  cell?.focus()
+  for (let typed = 0; typed < 3; typed++) {
+    if (!(document.activeElement instanceof HTMLTableCellElement)) throw new Error('the cell lost the caret')
+    type(document.activeElement)
+  }
+  expect(view.state.doc.toString()).toContain('monxxx')
+})
