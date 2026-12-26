@@ -1031,3 +1031,31 @@ test('words typed and not sent before a tick stay in the done copy another devic
   const notes = [one, two].map((store) => store.todo(`${id}-2026-11-14`)?.description)
   expect(notes).toEqual(['The fern too', 'The fern too'])
 })
+describe('a tick in a window that has not heard of another', () => {
+  const opened = async () => {
+    const disk = new MemoryTodoDisk()
+    const [app, other] = [storeOn(disk), storeOn(disk)]
+    const follow = vi.spyOn(disk, 'follow')
+    follow.mockImplementationOnce((read) => new MemoryTodoDisk().follow(read))
+    for (const store of [app, other]) await store.opened({ owner: null, server: null })
+    const { id } = await added(app, { title: 'Water', deadline: '2026-11-14', repeat: 'every day' })
+    return { app, other, id, copy: `${id}-2026-11-14` }
+  }
+  test('of a todo that was deleted there takes nothing back once the todo is restored', async () => {
+    const { app, other, id } = await opened()
+    await other.remove(id)
+    expect((await app.change(BY_HAND, id, { done: true })).ok).toBe(false)
+    expect((await app.restore(id)).ok).toBe(true)
+    await app.change(BY_HAND, id, { done: false })
+    expect(app.todo(id)).toMatchObject({ title: 'Water', done: false })
+  })
+  test('over a done copy that was changed there gives that change back when it is undone', async () => {
+    const { app, other, id, copy } = await opened()
+    await app.change(BY_HAND, id, { done: true })
+    await app.change(BY_HAND, id, { deadline: '2026-11-14' })
+    await other.change(BY_HAND, copy, { priority: 3 })
+    expect(app.todo(copy)?.priority).toBe(0)
+    for (const done of [true, false]) await app.change(BY_HAND, id, { done })
+    expect(app.todo(copy)?.priority).toBe(3)
+  })
+})

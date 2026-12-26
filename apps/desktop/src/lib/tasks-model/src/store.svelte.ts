@@ -288,11 +288,12 @@ export class TodoStore {
       { id: was.id, fields },
     ]
     const kept = await this.write(records, both, judge)
-    if (kept.ok) {
+    const shown = this.shown(records, was.id, kept)
+    if (kept.ok && shown.ok) {
       const others = this.moved.filter((one) => one.was.id !== was.id)
       this.moved = [...others, { was, copy, turns: kept.value }]
     }
-    return this.shown(records, was.id, kept)
+    return shown
   }
   private async moveBack(records: TodoRecords, was: Todo, back: Moved): Promise<Result<Todo>> {
     const turnedBack = (id: string, since: InboxFields = {}, also: InboxFields = {}): InboxFields => {
