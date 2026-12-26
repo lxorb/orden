@@ -33,7 +33,7 @@ index 24325c8bd1340397080d209d9c6b0ff9cc0f60fb..9150ab1302559b566e2ca05f4c2affc6
      parser with the given name. The default configuration defines
      inline parsers with names Escape, Entity, InlineCode, HTMLTag,
 diff --git a/dist/index.js b/dist/index.js
-index e5725e7b76c21832da1a3d2ed188ae042c06224c..a7da19d9c7245d10a04fabcc5a36880c326f9c94 100644
+index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730626cc814 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -257,7 +257,7 @@ const DefaultSkipMarkup = {
@@ -74,6 +74,15 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..a7da19d9c7245d10a04fabcc5a36880c
  function inList(cx, type) {
      for (let i = cx.stack.length - 1; i >= 0; i--)
          if (cx.stack[i].type == type)
+@@ -376,7 +389,7 @@ const HTMLBlockStyle = [
+     [/^\s*<![A-Z]/, />/],
+     [/^\s*<!\[CDATA\[/, /\]\]>/],
+     [/^\s*<\/?(?:address|article|aside|base|basefont|blockquote|body|caption|center|col|colgroup|dd|details|dialog|dir|div|dl|dt|fieldset|figcaption|figure|footer|form|frame|frameset|h1|h2|h3|h4|h5|h6|head|header|hr|html|iframe|legend|li|link|main|menu|menuitem|nav|noframes|ol|optgroup|option|p|param|section|source|summary|table|tbody|td|tfoot|th|thead|title|tr|track|ul)(?:\s|\/?>|$)/i, EmptyLine],
+-    [/^\s*(?:<\/[a-z][\w-]*\s*>|<[a-z][\w-]*(\s+[a-z:_][\w-.]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*>)\s*$/i, EmptyLine]
++    [/^\s*(?!<img[\s\/>])(?:<\/[a-z][\w-]*\s*>|<[a-z][\w-]*(\s+[a-z:_][\w-.]*(?:\s*=\s*(?:[^\s"'=<>`]+|'[^']*'|"[^"]*"))?)*\s*>)\s*$/i, EmptyLine]
+ ];
+ function isHTMLBlock(line, _cx, breaking) {
+     if (line.next != 60 /* '<' */)
 @@ -493,6 +506,8 @@ const DefaultBlockParsers = {
          return true;
      },
@@ -320,7 +329,16 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..a7da19d9c7245d10a04fabcc5a36880c
              parse(cx, next, pos) {
                  if (next != 126 /* '~' */ || cx.char(pos + 1) != 126 || cx.char(pos + 2) == 126)
                      return -1;
-@@ -2101,17 +2174,22 @@ class TableParser {
+@@ -2093,7 +2166,7 @@ function hasPipe(str, start) {
+     }
+     return false;
+ }
+-const delimiterLine = /^[>\s]*\|?(\s*:?-+:?\s*\|)+(\s*:?-+:?\s*)?$/;
++const delimiterLine = /^[>\s]*\|?(\s*:?-+:?\s*\|)+(\s*:?-+:?)?\s*$/;
+ class TableParser {
+     constructor() {
+         // Null means we haven't seen the second line yet, false means this
+@@ -2101,19 +2174,27 @@ class TableParser {
          // parsed the given rows so far.
          this.rows = null;
      }
@@ -351,8 +369,13 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..a7da19d9c7245d10a04fabcc5a36880c
 +                cx.elt("TableDelimiter", cx.lineStart + line.pos, cx.lineStart + line.text.length)];
          }
          else if (this.rows) { // Line after the second
++            // Patched (pnpm patch): a line indented as code is no row and ends the table.
++            if (line.indent >= line.baseIndent + 4)
++                return this.finish(cx, leaf);
              let content = [];
-@@ -2150,7 +2228,7 @@ const Table = {
+             parseRow(cx, line.text, line.pos, content, cx.lineStart);
+             this.rows.push(cx.elt("TableRow", cx.lineStart + line.pos, cx.lineStart + line.text.length, content));
+@@ -2150,7 +2231,7 @@ const Table = {
              name: "Table",
              leaf(_, leaf) { return hasPipe(leaf.content, 0) ? new TableParser : null; },
              endLeaf(cx, line, leaf) {
@@ -361,7 +384,7 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..a7da19d9c7245d10a04fabcc5a36880c
                      return false;
                  let next = cx.peekLine();
                  return delimiterLine.test(next) && parseRow(cx, line.text, line.basePos) == parseRow(cx, next, line.basePos);
-@@ -2199,17 +2277,27 @@ function count(str, from, to, ch) {
+@@ -2199,17 +2280,27 @@ function count(str, from, to, ch) {
              result++;
      return result;
  }
@@ -391,7 +414,7 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..a7da19d9c7245d10a04fabcc5a36880c
          else if (last == ";" && (m = /&(?:#\d+|#x[a-f\d]+|\w+);$/.exec(text.slice(from, end))))
              end = from + m.index;
          else
-@@ -2237,15 +2325,27 @@ const Autolink = {
+@@ -2237,15 +2328,27 @@ const Autolink = {
                  let pos = absPos - cx.offset;
                  if (pos && /\w/.test(cx.text[pos - 1]))
                      return -1;
@@ -421,7 +444,7 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..a7da19d9c7245d10a04fabcc5a36880c
                      }
                  }
                  else if (m[3]) { // email address
-@@ -2274,7 +2374,7 @@ Extension bundle containing [`Table`](#Table),
+@@ -2274,7 +2377,7 @@ Extension bundle containing [`Table`](#Table),
  */
  const GFM = [Table, TaskList, Strikethrough, Autolink];
  function parseSubSuper(ch, node, mark) {
@@ -430,7 +453,7 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..a7da19d9c7245d10a04fabcc5a36880c
          if (next != ch || cx.char(pos + 1) == ch)
              return -1;
          let elts = [cx.elt(mark, pos, pos + 1)];
-@@ -2288,7 +2388,7 @@ function parseSubSuper(ch, node, mark) {
+@@ -2288,7 +2391,7 @@ function parseSubSuper(ch, node, mark) {
                  break;
          }
          return -1;
@@ -439,7 +462,7 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..a7da19d9c7245d10a04fabcc5a36880c
  }
  /**
  Extension providing
-@@ -2328,6 +2428,7 @@ const Emoji = {
+@@ -2328,6 +2431,7 @@ const Emoji = {
      defineNodes: [{ name: "Emoji", style: tags.character }],
      parseInline: [{
              name: "Emoji",

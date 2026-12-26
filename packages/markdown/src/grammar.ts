@@ -38,8 +38,9 @@ const BlockMath: MarkdownConfig = {
     {
       name: 'BlockMath',
       before: 'HorizontalRule',
-      endLeaf: (_cx: BlockContext, line: Line) =>
-        line.next === DOLLAR && (ONE_LINE.test(restOf(line)) || MATHS_MARK.test(restOf(line))),
+      endLeaf: (cx: BlockContext, line: Line) =>
+        line.next === DOLLAR &&
+        (ONE_LINE.test(restOf(line)) || (MATHS_MARK.test(restOf(line)) && closesBelow(cx, line))),
       parse(cx: BlockContext, line: Line) {
         const rest = restOf(line)
         if (ONE_LINE.test(rest)) {
