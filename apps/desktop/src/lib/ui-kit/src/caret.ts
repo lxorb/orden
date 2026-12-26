@@ -30,19 +30,23 @@ export function takesWords(target: EventTarget | null): boolean {
     return !target.readOnly && !target.disabled && !(field && WORDLESS.test(target.type))
   return target instanceof HTMLElement && target.isContentEditable
 }
-let asked = false
+const ANY = {}
+let turnedTo: unknown = ANY
 export function asks(): void {
-  asked = true
+  turnedTo = ANY
 }
-export const front = { chosen: (): unknown => null }
+export const front = { chosen: (): unknown => null, shown: (): unknown => null }
+export function frontMayTake(): boolean {
+  return turnedTo === ANY || (turnedTo === front.shown() && !takesWords(document.activeElement))
+}
 export function frontTakes(at: { focus: (how?: FocusOptions) => unknown } | null | undefined): void {
   front.chosen()
-  if (asked || !takesWords(document.activeElement)) at?.focus({ preventScroll: true })
+  if (frontMayTake()) handedBack(() => at?.focus({ preventScroll: true }))
 }
 export function handedBack(focus: () => void): void {
-  const before = asked
+  const before = turnedTo
   focus()
-  asked = before
+  turnedTo = before
 }
 let acts = 0
 export const readerActs = (): number => acts
@@ -50,8 +54,8 @@ function heard(event: Event): void {
   const act = event.isTrusted && event.type !== 'focusin' && event.type !== 'beforeinput'
   if (act) acts += 1
   if (event.type === 'wheel') return
-  if (takesWords(event.target) || (event as KeyboardEvent).key === 'Escape') asked = false
-  else if (act) asked = true
+  if (takesWords(event.target) || (event as KeyboardEvent).key === 'Escape') turnedTo = front.shown()
+  else if (act && event.target !== document.body) asks()
 }
 if (typeof document !== 'undefined' && 'addEventListener' in document) {
   const kinds = ['keydown', 'beforeinput', 'pointerdown', 'focusin', 'wheel'] as const

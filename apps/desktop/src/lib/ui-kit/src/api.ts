@@ -55,7 +55,7 @@ export const outsideDrops = () => import('./outside-drops')
 export const reloadWhen = () => import('./reload-when')
 export { escapeLeaves, fullscreen, holdsKeys, type KeyHolder } from './fullscreen.svelte'
 export { asks, front, frontTakes, handedBack, keyboardStays, readerActs } from './caret'
-export { staysOn, takesCaret, takesWords } from './caret'
+export { frontMayTake, staysOn, takesCaret, takesWords } from './caret'
 export { keyElsewhere, tabKeys } from './layer-keys'
 export { default as Door } from './Door.svelte'
 export { default as BackButton } from './BackButton.svelte'

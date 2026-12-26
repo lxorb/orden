@@ -1,4 +1,5 @@
 import type { FileMark } from '@orden/contracts'
+import { asks } from './caret'
 
 interface Held {
   title: string
@@ -78,6 +79,7 @@ class Prompt implements Shown {
     return this.show({ mode: 'find', ...asked }, until).then((answer) => answer?.id ?? null)
   }
   pick(id: string) {
+    asks()
     this.answer({ id, ticked: this.ticked })
   }
   private show(shown: Partial<Shown>, until?: AbortSignal): Promise<Answer | null> {

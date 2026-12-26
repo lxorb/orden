@@ -110,7 +110,7 @@ import {
 } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import { besideAt, howFor, type LinkAsk, type TabAsk } from './new-tab'
-import { carried, carriedRows, busy, message, notice, readTint, viewport } from '../../ui-kit/src/api'
+import { asks, carried, carriedRows, busy, message, notice, readTint, viewport } from '../../ui-kit/src/api'
 import type { TreeRow } from '../../ui-kit/src/api'
 import { scanFootnotes } from './footnotes'
 import { eachAlone, GIVE_UP, keepsWords, surfacesToWords, wordsKept } from '../../parting/src/api'
@@ -3235,6 +3235,7 @@ class Workspace {
     const { path, making } = naming
     if (making) this.hideEntry(path)
     if (name === null) return
+    asks()
     const dir = folderOf(path)
     const space = this.spaces.find((one) => samePath(one.root, path))
     if (making === 'web') await this.createWebsite(dir, name)

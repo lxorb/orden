@@ -161,6 +161,7 @@
   const filled = $derived(workspace.panes.fills !== null)
   treeView.shown = Tree
   front.chosen = () => workspace.panes.chosen
+  front.shown = () => untrack(() => workspace.active?.note ?? workspace.activeTabId)
   const bare = $derived(fullscreen.hides || alone.on)
   const flush = $derived(bare || filled)
   const wayOut = $derived(fullscreen.hides && workspace.active?.kind !== 'web')

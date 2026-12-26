@@ -1,5 +1,5 @@
 import { focusShownPane } from '@orden/contracts'
-import { holdsKeys, mayBeCommand, overlays, viewport } from '../../ui-kit/src/api'
+import { frontMayTake, handedBack, holdsKeys, mayBeCommand, overlays, viewport } from '../../ui-kit/src/api'
 import {
   IN_A_PAGE,
   invoke,
@@ -179,8 +179,9 @@ class KeyboardHome {
     if (overlays.depth === 0 && this.lost()) this.home()
   }
   private home() {
-    if (this.here && standing(this.here)) this.here.focus({ preventScroll: true })
-    else if (viewport.touch || !focusShownPane()) return
+    const { here } = this
+    if (here && standing(here)) handedBack(() => here.focus({ preventScroll: true }))
+    else if (viewport.touch || !frontMayTake() || !focusShownPane()) return
     document.activeElement?.dispatchEvent(new Event('orden-keyboard-home'))
   }
 }

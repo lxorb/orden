@@ -1,6 +1,23 @@
 import { expect, test, vi } from 'vitest'
-import { asks, frontTakes } from './api'
+import { asks, front, frontTakes } from './api'
 
+test.each([
+  ['the same note is still in front', null, false, true],
+  ['another came in front by itself', 'another', false, false],
+  ['another was chosen', 'another', true, true],
+])('a field written in is gone, and %s: the note in front may take the keyboard', (_, now, chosen, taken) => {
+  const field = document.body.appendChild(document.createElement('input'))
+  field.focus()
+  key(field, 'm')
+  front.shown = () => now
+  if (chosen) asks()
+  field.remove()
+  key(document.body, 'm')
+  const focus = vi.fn()
+  frontTakes({ focus })
+  expect(focus).toHaveBeenCalledTimes(Number(taken))
+  front.shown = () => null
+})
 const key = (at: Element, name: string) => at.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }))
 test.each<[string, boolean, (field: HTMLElement, row: HTMLElement) => void]>([
   ['in use keeps the keyboard', false, () => undefined],

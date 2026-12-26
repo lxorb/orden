@@ -5,7 +5,7 @@
   import { kindOfLetter, type NewKindRow, offeredKinds, slotsOf } from './new-kinds'
   import { walked } from './sun-keys'
   import { type Aim, INNER, type Point, quarterOf, REACH, RESTING } from './sun-shape'
-  import { menu, overlays, takesWords, viewport } from '../../ui-kit/src/api'
+  import { frontMayTake, frontTakes, menu, overlays, takesWords, viewport } from '../../ui-kit/src/api'
   import { isDesktop, stillness } from '../../platform/src/api'
   import { tabOverview, toggleTabOverview, workspace } from '../../workspace/src/api'
 
@@ -73,13 +73,14 @@
   const showingHere = () => chosenOn === undefined || workspace.showing(paneId)?.id === chosenOn
   $effect(() => {
     if (workspace.panes.focusedId !== paneId || !showingHere()) return
-    if (idle(document.activeElement)) element?.focus(UNASKED)
+    if (idle(document.activeElement)) frontTakes({ focus: () => element?.focus(UNASKED) })
   })
   function hears(): boolean {
     if (launched || tabOverview.open || overlays.depth > 0) return false
     if (workspace.panes.focusedId !== paneId || !showingHere()) return false
     const at = document.activeElement
-    return idle(at) || (!takesWords(at) && !!element?.closest('[data-pane]')?.contains(at))
+    if (idle(at)) return frontMayTake()
+    return !takesWords(at) && !!element?.closest('[data-pane]')?.contains(at)
   }
   function steered(event: KeyboardEvent): boolean {
     const at = document.activeElement
@@ -110,7 +111,7 @@
   }
 </script>
 
-<svelte:window onkeydowncapture={onKey} />
+<svelte:document onkeydowncapture={onKey} />
 
 <div
   class="here"
