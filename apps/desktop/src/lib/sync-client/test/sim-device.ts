@@ -581,30 +581,38 @@ export class EngineDevice implements DeviceAdapter {
     const engine = await this.engineNow()
     if (!engine) return { entries: [], texts: {} }
     return await engine.core.use(async () => {
-      const entries = this.live(engine).map(({ id, kind, parent, name, pos }) => ({
-        id,
-        kind,
-        parent,
-        name,
-        ...(pos === undefined ? {} : { pos }),
-      }))
-      const texts: Record<string, string> = {}
-      const space = engine.core.spaces.get(SPACE)
-      const kept = (id: string) => {
-        const entry = space?.entries.get(id)
-        return !space || !entry || !away(space, entry)
+      const opened = new Set<string>()
+      for (;;) {
+        const seen = this.shown(engine, opened)
+        if (!Array.isArray(seen)) return seen
+        for (const id of seen) {
+          opened.add(id)
+          await engine.core.doc(id)
+        }
       }
-      for (const entry of entries) {
-        if (!holdsDocument(entry.kind) || !kept(entry.id)) continue
-        texts[entry.id] = (await engine.core.doc(entry.id))?.text() ?? ''
-      }
-      for (const id of engine.core.numbers.keys()) {
-        if (id in texts || !engine.core.hasPending(id)) continue
-        texts[id] = (await engine.core.doc(id))?.text() ?? ''
-      }
-      const far = entries.filter((entry) => !kept(entry.id)).map((entry) => entry.id)
-      return far.length ? { entries, texts, away: far, heard: space?.row.cursor ?? 0 } : { entries, texts }
     })
+  }
+  private shown(engine: Engine, opened: ReadonlySet<string>): View | string[] {
+    const entries = this.live(engine).map(({ id, kind, parent, name, pos }) => ({
+      id,
+      kind,
+      parent,
+      name,
+      ...(pos === undefined ? {} : { pos }),
+    }))
+    const space = engine.core.spaces.get(SPACE)
+    const far = entries.filter(({ id }) => {
+      const entry = space?.entries.get(id)
+      return space && entry && away(space, entry)
+    })
+    const noted = entries.filter((entry) => holdsDocument(entry.kind) && !far.includes(entry))
+    const unsent = [...engine.core.numbers.keys()].filter((id) => engine.core.hasPending(id))
+    const ids = [...new Set([...noted.map((entry) => entry.id), ...unsent])]
+    const closed = ids.filter((id) => !opened.has(id))
+    if (closed.length) return closed
+    const texts = Object.fromEntries(ids.map((id) => [id, engine.core.docs.get(id)?.text() ?? '']))
+    if (!far.length) return { entries, texts }
+    return { entries, texts, away: far.map((entry) => entry.id), heard: space?.row.cursor ?? 0 }
   }
   async filed(): Promise<{ missing: string[]; stray: string[] }> {
     const engine = await this.engineNow()

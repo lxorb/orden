@@ -3,20 +3,25 @@ import {
   act,
   apart,
   CALM,
+  Clock,
   crowded,
   failedSeeds,
   markersIn,
   pass,
+  Random,
+  ReferenceAccount,
   replays,
   type Report,
   roads,
+  SEEDED,
   settle,
   simulate,
   type Step,
   textOf,
+  type View,
   type Walk,
 } from '@orden/sync-core/sim'
-import { engineDevice, skewedDevice } from '../test/sim-device'
+import { engineDevice, EngineDevice, skewedDevice } from '../test/sim-device'
 import { walked } from '../test/walks/walk'
 
 const engine = (options: Walk): Promise<Report> => simulate({ ...options, device: engineDevice })
@@ -71,6 +76,31 @@ describe('an account that deletes a note without the words the deleting device h
     while (seed < 220 && !(await skewed({ seed, plant })).failures.length) seed += 1
     expect(seed).toBeLessThan(220)
   })
+})
+test('a view taken at any moment while a day note joins the one of the account holds its words (lxorb/orden-issues#3143)', async () => {
+  const clock = new Clock()
+  const account = new ReferenceAccount(clock, SEEDED)
+  const made = async (seed: number, words: string) => {
+    const device = new EngineDevice(`d${String(seed)}`, clock, new Random(seed), SEEDED)
+    await device.act({ t: 'append-day', name: '2026-09-30.md', words })
+    return device
+  }
+  const [first, second] = [await made(0, 'mk1z'), await made(2, 'mk2z')]
+  await first.pass((...asked) => account.handle(first.id, ...asked))
+  const views: Promise<View>[] = []
+  const watch = async () => {
+    for (let turn = 0; turn < 200; turn++) {
+      views.push(second.view())
+      await Promise.resolve()
+    }
+  }
+  await second.pass((...asked) => {
+    void watch()
+    return account.handle(second.id, ...asked)
+  })
+  const seen = (await Promise.all(views)).map(({ texts }) => Object.values(texts).flatMap(markersIn))
+  expect(seen.filter((markers) => !markers.includes('mk2z'))).toEqual([])
+  expect(seen.at(-1)?.sort()).toEqual(['mk1z', 'mk2z'])
 })
 test('a note made offline with the words of one on the account, deleted, restored and typed in, hands those words to that note once (lxorb/orden-issues#2114)', async () => {
   const make = (device: number) =>
