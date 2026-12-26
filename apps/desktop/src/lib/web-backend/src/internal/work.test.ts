@@ -471,6 +471,24 @@ describe("a kept space's working folder", () => {
     await (await started(folder, disk)).mirror.stop()
     await alike({ folder, disk }, { 'plan.md': 'edited after the rename', 'idea.md': 'idea, edited while closed' })
   })
+  test('the case of a name changed there and changed back in the app is carried each time, with no start between', async () => {
+    const into = await store(new MemoryBytes(), true)
+    const { folder, mirror, disk } = await seeded({ 'Plan.md': 'one' }, new Disk(true), into)
+    disk.move('Plan.md', 'plan.md')
+    await idle(mirror)
+    await alike({ folder, disk }, { 'plan.md': 'one' })
+    await folder.move('plan.md', 'Plan.md')
+    await idle(mirror)
+    await alike({ folder, disk }, { 'Plan.md': 'one' })
+  })
+  test('a folder whose accents alone are written another way carries what was edited in it in the same pass', async () => {
+    const [was, now] = ['Cafe\u0301', 'Caf\u00e9']
+    const world = await whileClosed({ [`${was}/Plan.md`]: 'one' }, async ({ folder }) => {
+      await folder.move(was, now)
+      await folder.write(`${now}/Plan.md`, 'two')
+    })
+    await alike(world, { [now]: null, [`${now}/Plan.md`]: 'two' })
+  })
 })
 describe('a working folder that does not show its files deletes nothing in the store', () => {
   const HELD = { 'Plan.md': 'ship it', 'Lists/Milk.md': 'milk' }
