@@ -10,12 +10,20 @@ import { ensureSyntaxTree, foldable, foldedRanges, syntaxTree } from '@codemirro
 import {
   type EditorState,
   type Line,
+  type Range,
   type SelectionRange,
   type StateCommand,
   type Text,
   Transaction,
 } from '@codemirror/state'
-import { type DecorationSet, type EditorView, type KeyBinding, ViewPlugin, type ViewUpdate } from '@codemirror/view'
+import {
+  type Decoration,
+  type DecorationSet,
+  type EditorView,
+  type KeyBinding,
+  ViewPlugin,
+  type ViewUpdate,
+} from '@codemirror/view'
 import type { SyntaxNode, Tree } from '@lezer/common'
 
 const covers = (tree: Tree, { doc }: EditorState, to: number): boolean =>
@@ -44,6 +52,26 @@ export function linesIn({ doc }: { doc: Text }, ranges: readonly Span[]): Line[]
   }
   return [...lines.values()]
 }
+export function keepingUnread(
+  fresh: DecorationSet,
+  drawn: DecorationSet,
+  { state, changes }: ViewUpdate,
+): DecorationSet {
+  const read = syntaxTree(state).length
+  if (read >= state.doc.length) return fresh
+  const kept: Range<Decoration>[] = []
+  const asLong = (from: number, to: number, { point }: Decoration) =>
+    !point || from === to || changes.mapPos(to, -1) - changes.mapPos(from, 1) === to - from
+  const inOneLine = (from: number, to: number) => to <= state.doc.lineAt(from).to
+  const besideCaret = (from: number, to: number) =>
+    state.selection.ranges.some((range) => range.from <= to && range.to >= from)
+  const moved = drawn.update({ filter: asLong }).map(changes)
+  moved.between(read, state.doc.length, (from, to, one) => {
+    if (from < read) return
+    if (!one.point || from === to || (inOneLine(from, to) && !besideCaret(from, to))) kept.push(one.range(from, to))
+  })
+  return fresh.update({ filter: (from) => from < read, add: kept, sort: true })
+}
 interface Sight {
   state: EditorState
   visible: readonly Span[]
@@ -64,7 +92,9 @@ export function drawnAsRead(
       }
       update(update: ViewUpdate) {
         const read = syntaxTree(update.startState) !== syntaxTree(update.state)
-        if (read || update.docChanged || update.viewportChanged || moved(update)) this.decorations = drawn(update.view)
+        if (moved(update)) this.decorations = drawn(update.view)
+        else if (read || update.docChanged || update.viewportChanged)
+          this.decorations = keepingUnread(drawn(update.view), this.decorations, update)
       }
     },
     { decorations: (plugin) => plugin.decorations },
