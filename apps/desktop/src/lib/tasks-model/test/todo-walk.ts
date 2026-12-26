@@ -25,6 +25,7 @@ import {
 } from '../src/api'
 import { MemoryTodoDisk, MemoryTodoServer } from './fakes'
 import { movedOn } from './walk-calendar'
+import { type Text, TEXTS, Words } from './walk-words'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -63,6 +64,7 @@ const RULES = [
   'every week for 3 times',
   'every day until March 2, 2028',
 ]
+const WHEN_DONE = /when done|every!/
 const CLOCKS = [null, null, '09:00', '00:30', '02:30', '23:45', '16:05']
 const LABELS = ['home', 'work', 'far away']
 
@@ -102,6 +104,8 @@ class Life {
   store: TodoStore
   scheduler: Scheduler
   wake = () => Promise.resolve()
+  end: () => void = () => undefined
+  readonly ended = new Promise<void>((done) => (this.end = done))
   constructor(
     readonly device: Device,
     readonly rings: boolean,
@@ -135,13 +139,16 @@ class Life {
       await hops(dice.below(12))
       return said
     }
-    const written = <T>(run: () => Promise<T>): Promise<T> =>
-      device.full ? Promise.reject(new Error('the disk is full')) : run()
+    const written = <T>(run: () => Promise<T>): Promise<T> => {
+      if (!device.full) return run()
+      device.trouble()
+      return Promise.reject(new Error('the disk is full'))
+    }
     return {
       items: () => late(() => device.disk.items()),
       put: (...sent) => late(() => written(() => device.disk.put(...sent))),
       sending: () => late(() => written(() => device.disk.sending())),
-      alone: (work) => work(),
+      alone: (work) => device.alone(this, work),
       cursor: () => late(() => device.disk.cursor()),
       drop: (items) => late(() => device.disk.drop(items)),
       follow: (read) => {
@@ -166,6 +173,9 @@ class Device {
   full = false
   zone: string
   moments: Moments = {}
+  private troubles = 0
+  private turn: Promise<void> = Promise.resolve()
+  private readonly sent = new Map<string, number>()
   private plan: readonly Reminder[] = []
   readonly heard: { key: string; now: number; travels: number }[] = []
   travels = 0
@@ -187,7 +197,32 @@ class Device {
   private reached(): void {
     if (!this.online) throw new Error('offline')
   }
-  private server(): TodoServer {
+  alone<T>(life: Life, work: () => Promise<T>): Promise<T> {
+    const mine = this.turn.then(() => (life.alive ? work() : new Promise<never>(() => undefined)))
+    const done = mine.then(
+      () => undefined,
+      () => undefined,
+    )
+    this.turn = this.turn.then(() => Promise.race([done, life.ended]))
+    return mine
+  }
+  trouble(): void {
+    this.troubles += 1
+  }
+  private sends(life: Life, changes: Parameters<TodoServer['push']>[0]): void {
+    for (const { id, stamps } of changes) {
+      for (const key of TEXTS.filter((one) => stamps[one] !== undefined)) {
+        const what = `${id} ${key} ${String(stamps[key])}`
+        const before = this.sent.get(what)
+        this.sent.set(what, life.alive ? this.troubles : -1)
+        if (before === undefined) continue
+        this.walk.words.sentAgain(id, key)
+        if (life.alive && before === this.troubles)
+          this.walk.wrong(`${this.name} sent ${what} again, though it was answered`)
+      }
+    }
+  }
+  private server(life: Life): TodoServer {
     const { walk } = this
     const real = walk.server.forUser('me')
     const over = async <T>(run: () => Promise<T>): Promise<T> => {
@@ -195,14 +230,23 @@ class Device {
       this.reached()
       const said = await run()
       await walk.wait(walk.dice.below(900))
-      this.reached()
-      if (walk.dice.below(12) === 0) throw new Error('the answer was lost')
+      if (!this.online || !life.alive || walk.dice.below(12) === 0) {
+        this.trouble()
+        throw new Error('the answer was lost')
+      }
       after(5, () => {
         for (const life of this.lives) this.look(life)
       })
       return said
     }
-    return { pull: (since) => over(() => real.pull(since)), push: (changes) => over(() => real.push(changes)) }
+    return {
+      pull: (since) => over(() => real.pull(since)),
+      push: (changes) =>
+        over(() => {
+          this.sends(life, changes)
+          return real.push(changes)
+        }),
+    }
   }
   async open(): Promise<Life> {
     const life = new Life(
@@ -210,7 +254,7 @@ class Device {
       this.lives.every((one) => !one.rings),
     )
     this.lives.push(life)
-    await life.store.opened({ owner: 'me', server: this.server() })
+    await life.store.opened({ owner: 'me', server: this.server(life) })
     this.look(life)
     return life
   }
@@ -219,6 +263,8 @@ class Device {
   }
   kill(life: Life): void {
     life.alive = false
+    life.end()
+    this.trouble()
     life.scheduler.stop()
     this.lives.splice(this.lives.indexOf(life), 1)
   }
@@ -279,11 +325,13 @@ class Walk {
   readonly dice: Dice
   readonly devices: Device[]
   readonly log: string[] = []
+  readonly words = new Words()
   private readonly bad: string[] = []
   private readonly written = new Map<string, { value: string; by: string; day: string }>()
   private readonly ticks = new Map<string, Tick>()
   private readonly everDone = new Set<string>()
   private made = 0
+  private came: 'kept' | 'refused' | 'unknown' = 'kept'
   constructor(seed: number) {
     this.dice = diced(seed)
     vi.useFakeTimers()
@@ -341,6 +389,7 @@ class Walk {
       if (!fresh) continue
       const day = ticks ? `${id}-${occurrenceOf(fresh) ?? ''}` : ''
       for (const key of Object.keys(fresh) as (keyof Todo)[]) {
+        if (TEXTS.some((one) => one === key)) continue
         const value = JSON.stringify(fresh[key])
         const unlike = JSON.stringify(old?.[key]) !== value
         if (said[id]?.includes(key) || (unlike && !(said[id] && !old)))
@@ -362,6 +411,7 @@ class Walk {
     const alone = device.lives.length === 1
     const dies = this.dice.below(40) === 0
     if (this.dice.below(60) === 0) device.full = true
+    this.came = dies ? 'unknown' : 'kept'
     const asked = run()
     if (dies) {
       void asked.catch(() => undefined)
@@ -386,6 +436,7 @@ class Walk {
     }
     const said = await asked
     if (!said.ok) {
+      this.came = 'refused'
       const refused = device.full
       device.full = false
       this.say(`${device.name} is refused${refused ? ', the disk is full' : ''}: ${JSON.stringify(said)}`)
@@ -426,6 +477,7 @@ class Walk {
     const day = occurrenceOf(was)
     const copy = `${was.id}-${day ?? today}`
     if (over) this.everDone.add(copy)
+    const held = (await device.disk.items()).some((one) => one.id === copy)
     const said = await this.act(
       device,
       life,
@@ -442,11 +494,12 @@ class Walk {
           }
         : { [was.id]: ['done'] },
     )
+    if (over && this.came !== 'refused') this.words.copied(copy, was, held, this.came === 'kept')
     if (!said) return
     const now = life.store.todo(was.id)
     if (!now) return
     const copies = life.store.todos.filter((one) => one.id.startsWith(`${was.id}-`) && one.done)
-    if (now.done || (occurrenceOf(now) !== day && !/when done|every!/.test(was.repeat ?? ''))) {
+    if (now.done || (occurrenceOf(now) !== day && !WHEN_DONE.test(was.repeat ?? ''))) {
       this.ticks.set(`${was.id} ${String(day)}`, { id: was.id, day, whole: !over })
     }
     if (over) {
@@ -557,10 +610,21 @@ class Walk {
     const held = columnsOf(life.store.todos, grouping, now).filter((one) => one.todos.some(({ id }) => id === todo.id))
     if (!held.some((one) => one.key === to.key)) this.wrong(`${todo.id} is not in ${to.name} after the drag`)
   }
+  private async type(device: Device, life: Life, { id }: Todo, key: Text): Promise<void> {
+    const typed: [string, string][] = []
+    const change = (held: Todo): TodoPatch => {
+      const now = this.words.edited(this.dice, key, held[key])
+      typed.push([held[key], now])
+      this.say(`${device.name} types ${JSON.stringify([held[key], now])}`)
+      return { [key]: now }
+    }
+    const run = () => life.store.change(BY_HAND, id, change)
+    await this.act(device, life, `edits the ${key} of ${id}`, run, { [id]: [] })
+    for (const [was, now] of typed) this.words.wrote(id, key, was, now, this.came)
+  }
   private async edit(device: Device, life: Life, todo: Todo): Promise<void> {
+    if (this.dice.below(3) === 0) return this.type(device, life, todo, this.dice.below(3) ? 'description' : 'title')
     const kinds: (() => TodoPatch)[] = [
-      () => ({ title: `todo ${String(++this.made)}` }),
-      () => ({ description: `words ${String(++this.made)}` }),
       () => ({ labels: LABELS.filter(() => this.dice.below(2) === 0) }),
       () => ({ priority: this.dice.below(4) as Todo['priority'] }),
       () => this.times(device),
@@ -617,7 +681,7 @@ class Walk {
     const turn = this.dice.below(100)
     if (!todos.length || turn < 16) {
       const fields = {
-        title: `todo ${String(++this.made)}`,
+        title: `todo ${this.words.fresh()}`,
         ...this.times(device),
         subtasks: this.subtasks(),
         labels: LABELS.filter(() => this.dice.below(3) === 0),
@@ -630,7 +694,11 @@ class Walk {
         () => life.store.add(NO_LIST, fields),
         {},
       )
-      if (said?.ok) this.say(`it is ${(said as unknown as { value: Todo }).value.id}`)
+      if (said?.ok) {
+        const { id, title } = (said as unknown as { value: Todo }).value
+        this.words.wrote(id, 'title', '', title, 'kept')
+        this.say(`it is ${id}`)
+      } else this.words.unsure(fields.title)
     } else if (turn < 42 && open.length) await this.tick(device, life, this.dice.pick(open))
     else if (turn < 45) {
       const done = todos.filter((one) => one.done)
@@ -716,9 +784,10 @@ class Walk {
         this.wrong(`${id} has ${key} ${JSON.stringify(held[key as keyof Todo])}, ${by} left ${value} last`)
       }
     }
+    for (const [id, texts] of last) for (const what of this.words.wrong(id, texts)) this.wrong(what)
     for (const { id, day } of this.ticks.values()) {
       const todo = last.get(id)
-      if (todo && !todo.done && occurrenceOf(todo) === day) {
+      if (todo && !todo.done && !WHEN_DONE.test(todo.repeat ?? '') && occurrenceOf(todo) === day) {
         this.wrong(`${id} was ticked on ${String(day)} and is open there again`)
       }
     }
