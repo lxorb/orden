@@ -29,9 +29,13 @@ pub fn rewritten(read: &[u8], content: &str) -> Option<Vec<u8>> {
     decoded(&bytes).is_some_and(|(back, _)| back == next).then_some(bytes)
 }
 pub fn text_in(bytes: &[u8], cut: bool) -> Option<String> {
-    let end = if cut { last_whole(bytes) } else { bytes.len() };
-    let (words, encoding) = decoded(&bytes[..end])?;
-    (encoding != Encoding::Windows1252 && !words.contains('\0')).then(|| words.into_owned())
+    let bytes = if cut { &bytes[..last_whole(bytes)] } else { bytes };
+    let words = match wide_mark(bytes) {
+        [0xff, _] => wide(bytes, u16::from_le_bytes)?,
+        [0xfe, _] => wide(bytes, u16::from_be_bytes)?,
+        _ => from_utf8(bytes).ok()?.to_owned(),
+    };
+    Some(words.replace('\0', ""))
 }
 fn last_whole(bytes: &[u8]) -> usize {
     let unit = match wide_mark(bytes) {
@@ -173,7 +177,7 @@ mod tests {
     }
     #[test]
     fn a_text_is_a_text_wherever_it_is_cut() {
-        let words = "\u{feff}caf\u{e9} \u{4f60}\u{1f426} end";
+        let words = "\u{feff}\u{1b}[1mcaf\u{e9} \u{4f60}\u{1f426} end";
         for before in [&b""[..], b"\xff\xfe", b"\xfe\xff"] {
             let bytes = [before, &like(before, words)].concat();
             assert_eq!(text_in(&bytes, false).as_deref(), Some(words));
@@ -182,7 +186,10 @@ mod tests {
                 assert!(part.is_some_and(|part| words.starts_with(&part)), "{before:?} {end}");
             }
         }
-        for bytes in [&b"a\0b"[..], b"\x89PNG\r\n", b"broken \xe9 inside", b"d\xe9j\xe0 vu"] {
+        for bytes in [&b"\xef\xbb\xbfa\0b"[..], b"\xff\xfea\0\0\0b\0"] {
+            assert_eq!(text_in(bytes, false).as_deref(), Some("\u{feff}ab"));
+        }
+        for bytes in [&b"\x89PNG\r\n"[..], b"broken \xe9 inside", b"d\xe9j\xe0 vu"] {
             assert_eq!((text_in(bytes, true), text_in(bytes, false)), (None, None), "{bytes:?}");
         }
     }
