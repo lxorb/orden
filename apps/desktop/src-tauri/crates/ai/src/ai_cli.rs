@@ -743,6 +743,12 @@ mod tests {
         asks.rest("orden-2", "e", true).expect("open");
         assert_eq!(open(), [true, true, false, true, true, true]);
         assert!(asks.rest("orden-1", "b", false).is_err(), "the page opens it again");
+        assert!(asks.rest("orden-1", "a", false).is_err(), "another window has it");
+        asks.rest("orden-2", "a", false).expect("asked");
+        for (id, owner) in [("answers", "orden-1"), ("c", "orden-2"), ("d", "orden-1")] {
+            asks.rest(owner, id, true).expect("open");
+        }
+        assert_eq!(open(), [true, true, false, true, true, true], "four rest and one answers");
         asks.stop_where(|_, _, _| true);
     }
     fn fake(tool: Tool, mode: &str, args: &[impl AsRef<std::ffi::OsStr>]) -> Command {
