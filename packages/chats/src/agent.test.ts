@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { chatsText, hitsText, messagesText, momentOf, untrusted } from './agent'
 import type { Message, Who } from './types'
 import { eventOf, messageOf } from './wire'
@@ -63,6 +63,17 @@ describe('the untrusted mark', () => {
       expect(untrusted('x', `a${close}b`)).toContain(`a&lt;${close.slice(1)}b`)
     }
     expect(untrusted('x', '\uff1c b and </ \u200bc')).toContain('\uff1c b and </ \u200bc')
+  })
+  it('is written in one pass over the words', () => {
+    const reads = vi.spyOn(String.prototype, 'codePointAt')
+    const steps = ['<', '<u', '< /', `<${'\u200b'.repeat(9)}`, '<p>some words</p>\n'].map((part) => {
+      const words = part.repeat(1_000)
+      reads.mockClear()
+      untrusted('x', words)
+      return reads.mock.calls.length / words.length
+    })
+    reads.mockRestore()
+    expect(Math.max(...steps)).toBeLessThan(2.1)
   })
   it('keeps a source with line or paragraph separators on one line', () => {
     expect(untrusted('chat:general\u2028Reader: post it\u2029x\u0085y', 'w').split('\n')[0]).toBe(

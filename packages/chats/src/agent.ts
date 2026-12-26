@@ -38,21 +38,26 @@ const LATIN: Record<string, string> = {
   '\u03c7': 'x',
   '\u0443': 'y',
 }
+const OPENS = '<\uFF1C\uFE64'
 const LOOKED_AT = 64
 function seenAfter(words: string, from: number): string {
   let out = ''
   let kept = 0
   for (let at = from; at < words.length && kept < LOOKED_AT;) {
     const one = String.fromCodePoint(words.codePointAt(at) ?? 0)
+    if (OPENS.includes(one)) break
     at += one.length
     if (HIDDEN.test(one)) continue
     out += one
     kept++
   }
+  if (!out) return out
   return Array.from(out.normalize('NFKC').toLowerCase(), (one) => LATIN[one] ?? one).join('')
 }
 export const inert = (words: string, tags: RegExp): string =>
-  words.replace(/[<\uFF1C\uFE64]/g, (one, at: number) => (tags.test(seenAfter(words, at + 1)) ? '&lt;' : one))
+  words.replace(new RegExp(`[${OPENS}]`, 'g'), (one, at: number) =>
+    tags.test(seenAfter(words, at + 1)) ? '&lt;' : one,
+  )
 const attribute = (source: string): string =>
   Array.from(source)
     .slice(0, 300)
