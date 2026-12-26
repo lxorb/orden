@@ -29,6 +29,11 @@ export interface Kept extends InboxHeld {
 type Was = Kept | null | undefined
 export type Judge = (was: Was, change: InboxChange) => void
 export type Step = (was: Was, change: InboxChange) => Kept
+interface Turn {
+  readonly before: InboxFields | null
+  readonly after: InboxFields
+}
+export type Turns = ReadonlyMap<string, Turn>
 export interface TodoDisk {
   items(): Promise<Kept[]>
   put(changes: readonly InboxChange[], step: Step, cursor?: number): Promise<Kept[]>
@@ -130,7 +135,8 @@ export class TodoRecords {
     changes: readonly { id: string; fields: InboxFields; copyOf?: string }[],
     judge: Judge | null,
     mends = false,
-  ): Promise<void> {
+  ): Promise<Turns> {
+    const turns = new Map<string, Turn>()
     const touched = changes.map(({ id, fields, copyOf = '' }): InboxChange => {
       const was = this.held.get(id)
       const of = this.held.get(copyOf)
@@ -142,7 +148,9 @@ export class TodoRecords {
     })
     const judged: Step = (was, change) => {
       judge?.(was, change)
-      return written(was, change)
+      const now = written(was, change)
+      turns.set(now.id, { before: was?.fields ?? null, after: now.fields })
+      return now
     }
     const shown = touched.map((one) => judged(this.held.get(one.id), one))
     for (const one of shown) this.held.set(one.id, one)
@@ -156,6 +164,7 @@ export class TodoRecords {
         this.told()
       },
     )
+    return turns
   }
   async adopt(items: readonly Kept[]): Promise<void> {
     await this.land(

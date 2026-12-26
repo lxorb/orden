@@ -2,7 +2,7 @@ import { otherOccurrence, timesWith, timeWithoutDay } from '@orden/bases'
 import { err, failure, ok, type Result, turned, unlike, unawaited } from '@orden/contracts'
 import type { InboxFields } from '@orden/sync-core'
 import { dayOf, log, oneAtATime, sentQuiet } from '../../platform/src/api'
-import { type Judge, TodoRecords, type TodoDisk, type TodoServer } from './records'
+import { type Judge, TodoRecords, type TodoDisk, type TodoServer, type Turns } from './records'
 import { nextOrder } from './query'
 import { type Board, type BoardChange, BOARD_ID, boardFields, boardOf } from './board'
 import {
@@ -44,14 +44,10 @@ const stale = (what: string) => err(failure('tasks-model', 'conflict', what))
 const DAYLESS = { startTime: 'startTime needs a start', deadlineTime: 'deadlineTime needs a deadline' } as const
 const MOVED_BY_TICK = ['start', 'deadline', 'repeat', 'done'] as const
 const RULE = 'repeat is a rule like "every 3 days" or "every! 10 days"'
-interface Turn {
-  readonly id: string
-  readonly before: InboxFields | null
-  readonly after: InboxFields
-}
 interface Moved {
   readonly was: Todo
-  readonly turns: readonly [Turn, Turn]
+  readonly copy: string
+  readonly turns: Turns
 }
 interface Open {
   readonly owner: string | null
@@ -148,16 +144,17 @@ export class TodoStore {
           .filter((one): one is Todo => one !== null)
       : []
   }
-  private async write(records: TodoRecords, ...change: Parameters<TodoRecords['change']>): Promise<Result<void>> {
+  private async write(records: TodoRecords, ...change: Parameters<TodoRecords['change']>): Promise<Result<Turns>> {
+    let turns: Turns
     try {
-      await records.change(...change)
+      turns = await records.change(...change)
     } catch (error) {
       if (error instanceof Unread) return err(failure('tasks-model', 'refused', error.message))
       log('warn', `the todos were not kept: ${String(error)}`)
       return err(failure('tasks-model', 'failed', 'the todo was not kept'))
     }
     if (this.server) this.sendSoon()
-    return ok(undefined)
+    return ok(turns)
   }
   private async wrote(
     records: TodoRecords,
@@ -166,7 +163,9 @@ export class TodoStore {
     judge: Judge | null,
     ...also: Parameters<TodoRecords['change']>[0]
   ): Promise<Result<Todo>> {
-    const kept = await this.write(records, [...also, { id, fields }], judge)
+    return this.shown(records, id, await this.write(records, [...also, { id, fields }], judge))
+  }
+  private shown(records: TodoRecords, id: string, kept: Result<Turns>): Result<Todo> {
     const now = todoOf(id, records.fieldsOf(id) ?? {})
     return kept.ok ? (now ? ok(now) : missing(`no todo ${id}`)) : kept
   }
@@ -284,20 +283,25 @@ export class TodoStore {
       doneAt: now,
       gone: false,
     }
-    const turn = (id: string, written: InboxFields): Turn => {
-      const before = records.fieldsOf(id)
-      return { id, before, after: { ...before, ...written } }
+    const both = [
+      { id: copy, fields: done, copyOf: was.id },
+      { id: was.id, fields },
+    ]
+    const kept = await this.write(records, both, judge)
+    if (kept.ok) {
+      const others = this.moved.filter((one) => one.was.id !== was.id)
+      this.moved = [...others, { was, copy, turns: kept.value }]
     }
-    const turns: Moved['turns'] = [turn(was.id, fields), turn(copy, done)]
-    const wrote = await this.wrote(records, was.id, fields, judge, { id: copy, fields: done, copyOf: was.id })
-    if (wrote.ok) this.moved = [...this.moved.filter((one) => one.was.id !== was.id), { was, turns }]
-    return wrote
+    return this.shown(records, was.id, kept)
   }
   private async moveBack(records: TodoRecords, was: Todo, back: Moved): Promise<Result<Todo>> {
-    const turnedBack = ({ id, before, after }: Turn, also: InboxFields = {}): InboxFields => {
+    const turnedBack = (id: string, since: InboxFields = {}, also: InboxFields = {}): InboxFields => {
       const now = records.fieldsOf(id)
+      const turn = back.turns.get(id)
       const next: InboxFields = {
-        ...(before && before.gone !== true ? turned(now, after, before) : { ...now, gone: true }),
+        ...(turn?.before && turn.before.gone !== true
+          ? turned(now, { ...turn.after, ...since }, turn.before)
+          : { ...now, gone: true }),
         ...also,
       }
       return Object.fromEntries(unlike(now, next).map((key) => [key, next[key] ?? null]))
@@ -306,14 +310,10 @@ export class TodoStore {
       ...one,
       done: one.done || back.was.subtasks.some((old) => old.id === one.id && old.done),
     }))
-    const [todo, copy] = back.turns
     const { start, deadline, repeat } = was
-    const after = {
-      ...todo.after,
-      ...(records.together(was.id, MOVED_BY_TICK) && fieldsOf({ start, deadline, repeat })),
-    }
-    const open = turnedBack({ ...todo, after }, fieldsOf({ subtasks }))
-    const wrote = await this.wrote(records, was.id, open, null, { id: copy.id, fields: turnedBack(copy) })
+    const since = records.together(was.id, MOVED_BY_TICK) ? fieldsOf({ start, deadline, repeat }) : {}
+    const open = turnedBack(was.id, since, fieldsOf({ subtasks }))
+    const wrote = await this.wrote(records, was.id, open, null, { id: back.copy, fields: turnedBack(back.copy) })
     if (wrote.ok) this.moved = this.moved.filter((one) => one !== back)
     return wrote
   }
@@ -331,7 +331,8 @@ export class TodoStore {
     const records = await this.openRecords()
     if (!records) return missing('the todos are not open yet')
     if (!this.todo(id)) return missing(`no todo ${id}`)
-    return this.write(records, [{ id, fields: { gone: true } }], null)
+    const kept = await this.write(records, [{ id, fields: { gone: true } }], null)
+    return kept.ok ? ok(undefined) : kept
   }
   async restore(id: string): Promise<Result<Todo>> {
     const records = await this.openRecords()

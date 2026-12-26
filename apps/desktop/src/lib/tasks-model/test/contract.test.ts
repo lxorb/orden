@@ -139,9 +139,9 @@ test('what the app mends never wins over what a person did to the same todo in t
   expect([app, person].map((one) => one.fieldsOf('a')?.deadline)).toEqual(['2026-11-20', '2026-11-20'])
 })
 describe('a repeating todo', () => {
-  const opened = async () => {
-    const { store, open } = world(null)
-    await open(null)
+  const opened = async (server: MemoryTodoServer | null = null) => {
+    const { store, open } = world(server)
+    await open(server && 'u')
     const add = async (repeat: string, start: string | null, deadline: string | null = null) => {
       const made = await added(store, {
         title: 'Pay rent',
@@ -195,18 +195,20 @@ describe('a repeating todo', () => {
     expect(copies()).toHaveLength(0)
   })
   test('undone on a date that was done before, it gives back the done copy of then as it was', async () => {
-    const { store, add, copies } = await opened()
+    const { store, add, copies } = await opened(new MemoryTodoServer())
     const id = await add('every day', null, TODAY)
     await store.change(BY_HAND, id, { done: true })
     const [first] = copies()
     if (!first) throw new Error('no done copy')
-    await store.change(BY_HAND, first.id, { description: 'Paid in cash' })
-    const kept = copies()
-    await store.change(BY_HAND, id, { deadline: TODAY })
+    await store.change(BY_HAND, first.id, { title: 'Pay the rent', description: 'Paid in cash' })
+    await store.exchange()
+    const kept = store.todo(first.id)
+    await store.change(BY_HAND, id, { deadline: TODAY, title: 'Send', description: 'By card' })
     await store.change(BY_HAND, id, { done: true })
+    expect(store.todo(first.id)?.title).not.toBe(kept?.title)
     await store.change(BY_HAND, id, { done: false })
     expect(store.todo(id)).toMatchObject({ deadline: TODAY, done: false })
-    expect(copies()).toEqual(kept)
+    expect(store.todo(first.id)).toEqual(kept)
   })
   test('one with no next date is simply done, and a rule it cannot read is refused', async () => {
     const { store, add, copies } = await opened()
