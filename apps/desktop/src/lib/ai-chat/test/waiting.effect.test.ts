@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto'
 import { flushSync } from 'svelte'
 import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 import { fakeLocks } from '../../../../test/fake-locks'
 
 const shelf = vi.hoisted(() => new Map<string, string>())
@@ -267,15 +268,29 @@ test('the first message of a chat that never reached the disk comes back to the 
   await quit()
   expect(await onDisk()).toEqual(['asked just now\n\nand then'])
 })
-test('a window takes what a closed one left, and leaves an open one its own', async () => {
+test('a window takes what a closed one left, at its start and while it stays, and leaves an open one its own', async () => {
   place.windowSlot = 1
   const other = await busyWith('of the other')
   await other.quit()
   const locks = fakeLocks()
-  void locks.request('orden:window:1', () => new Promise(() => undefined))
+  let close = (): void => undefined
+  void locks.request('orden:window:1', () => new Promise<void>((over) => (close = over)))
   const beside = await start(0, locks)
   await vi.waitFor(() => expect(beside.chat.heads).toHaveLength(1))
   expect(beside.chat.queued).toEqual({})
+  beside.chat.text = 'my own'
+  const queued = () => texts(Object.values(beside.chat.queued).flat())
+  for (const said of ['reloads', 'closed', 'closed']) {
+    localStorage.setItem('orden:window-left:1', String(said === 'closed' ? 1 : Date.now()))
+    close()
+    window.dispatchEvent(new StorageEvent('storage', { key: 'orden:window-left:1' }))
+    if (said === 'closed') await vi.waitFor(() => expect(queued()).toEqual(['of the other']))
+    else await settle()
+    expect([queued().length, beside.chat.text]).toEqual([said === 'closed' ? 1 : 0, 'my own'])
+  }
+  await beside.quit()
+  beside.chat.text = ''
+  await beside.quit()
   const { chat, quit } = await start()
   await vi.waitFor(() => expect(texts(Object.values(chat.queued).flat())).toEqual(['of the other']))
   await quit()

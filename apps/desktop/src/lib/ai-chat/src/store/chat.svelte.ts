@@ -21,7 +21,6 @@ import {
   latestThread,
   leaveTo,
   lend,
-  type Listed,
   newThread,
   onceKept,
   otherWindowDeleted,
@@ -82,6 +81,7 @@ import { type Queued, queuedWords, Sends } from './sends.svelte'
 import { engineOf } from './setup'
 import { snapshot } from './snapshot'
 import { keepWaiting, leaveWaiting, type Waiting } from './waiting'
+import { loadSlots } from '../../../session/src/api'
 import { mayBeKept, wordsBack } from './words-back'
 import { maySwitch, switchCost } from '../switch-cost'
 import { checkpoints } from '../review/changes'
@@ -178,8 +178,8 @@ class Chat implements Panel {
     unawaited(findParentsOnce(spaces).then((found) => found && this.list.read()))
     if (this.arrived || !spaces.length) return
     this.arrived = true
-    const from = await this.wordsBack(heads)
-    const { last, before } = from === undefined ? lastOpen() : { last: from, before: [] }
+    await this.lookForWords()
+    const { last, before } = this.cameFrom === undefined ? lastOpen() : { last: this.cameFrom, before: [] }
     const id =
       heads.find((one) => one.id === last)?.id ?? heads.find((one) => before.includes(one.id) && !one.archived)?.id
     const open = this.open
@@ -651,8 +651,19 @@ class Chat implements Panel {
   }
   readonly waitingSoon = afterQuiet(() => writing(this.keepWaiting()), KEEP_QUIET, KEEP_AT_MOST)
   private wordsLeft = false
+  private cameFrom: string | undefined
+  private look: ((starting: boolean) => Promise<void>) | undefined
+  private async lookForWords(): Promise<void> {
+    try {
+      this.look ??= (await loadSlots()).looksForLeft((starting) => this.wordsBack(starting))
+      await this.look(true)
+    } catch (error) {
+      this.wordsLeft = true
+      log('warn', `ai: what waited to be sent could not be read: ${String(error)}`)
+    }
+  }
   private async keepWaiting(): Promise<void> {
-    if (this.wordsLeft) await this.wordsBack(this.every)
+    if (this.wordsLeft) await this.lookForWords()
     await keepWaiting(workspace.windowSlot, this.waitingMay())
   }
   leaveWaiting(): void {
@@ -661,18 +672,20 @@ class Chat implements Panel {
   private waitingMay(): Waiting[] {
     return $state.snapshot(mayBeKept(this.waiting(), (chat) => (chat ? this.spaceOf(chat) : this.space)))
   }
-  private async wordsBack(heads: readonly Listed[]): Promise<string | undefined> {
+  private async wordsBack(starting: boolean): Promise<number> {
     this.wordsLeft = false
     try {
-      const from = await wordsBack(heads, {
+      const { from, wait } = await wordsBack(this.every, starting, {
         queue: (chat, send) => this.sends.ahead(chat, send),
         field: (words) => this.backInField(words),
       })
       this.waitingSoon()
-      return from
+      this.cameFrom = from
+      return wait
     } catch (error) {
       this.wordsLeft = true
       log('warn', `ai: what waited to be sent could not be read: ${String(error)}`)
+      return 0
     }
   }
   private async claimed(thread: Thread, signal: AbortSignal): Promise<boolean> {

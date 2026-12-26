@@ -1,8 +1,12 @@
 import { owes } from '../../parting/src/api'
 import {
+  after,
   heardElsewhere,
   ifFree,
+  livingWindows,
   locksHere,
+  log,
+  onePerKey,
   forget,
   keep,
   type KeyFor,
@@ -16,10 +20,10 @@ import { readSession, type Session } from './session'
 
 export const FIRST_SESSION = 'orden:workspace'
 const REMEMBERED = 'orden:window-slot'
-export const UNLOCKED = 1e6
-export const ownSlot = (window: number) => window && UNLOCKED + window
+const UNLOCKED = 1e6
+const ownSlot = (window: number) => window && UNLOCKED + window
 const RELOAD_AT_MOST = 1_500
-export const slotLock = (slot: number) => `orden:window:${slot}`
+const slotLock = (slot: number) => `orden:window:${slot}`
 export type SessionKey = typeof FIRST_SESSION | KeyFor<typeof FIRST_SESSION>
 export const sessionOf = (slot: number): SessionKey => (slot === 0 ? FIRST_SESSION : `${FIRST_SESSION}:${slot}`)
 export const isSession = (key: string): key is SessionKey => slotOf(key) !== null
@@ -47,12 +51,59 @@ function remember(slot: number) {
 export const LEAVING_GRACE = 10_000
 export const CLOSED = 1
 const leavingMark = (slot: number): KeyFor<'orden:window-left'> => `orden:window-left:${slot}`
-export const whenOneLeaves = (look: () => void) => heardElsewhere((key) => key.startsWith('orden:window-left:'), look)
-export const leftAt = (slot: number): number => Number(storedText(leavingMark(slot)))
-export function graceLeft(left: number, now: number): number {
+const leftAt = (slot: number): number => Number(storedText(leavingMark(slot)))
+function graceLeft(left: number, now: number): number {
   const came = performance.getEntriesByType('navigation').at(0) as PerformanceNavigationTiming | undefined
   const since = now - left
   return came?.type !== 'navigate' && Math.abs(since) < LEAVING_GRACE ? LEAVING_GRACE - since : 0
+}
+export async function ofThoseGone(
+  slots: Iterable<number>,
+  mine: number,
+  starting: boolean,
+  take: (slot: number) => Promise<void>,
+  locks?: LockManager,
+  now = Date.now(),
+): Promise<number> {
+  const telling = await locksHere(locks)
+  const living = new Set((await livingWindows()).map(ownSlot))
+  let soonest = 0
+  const again = (wait: number) => (soonest = Math.min(soonest || wait, wait))
+  for (const slot of slots) {
+    if (slot === mine || living.has(slot)) continue
+    if (!telling && (mine !== 0 || slot < UNLOCKED)) continue
+    const left = leftAt(slot)
+    if (!starting && left !== CLOSED) continue
+    const wait = graceLeft(left, now)
+    if (wait) {
+      again(wait)
+      continue
+    }
+    let working: Promise<void> | undefined
+    const work = () => (working = take(slot))
+    if (telling) {
+      const patient = left ? { signal: AbortSignal.timeout(LEAVING_GRACE) } : undefined
+      const held = await ifFree(telling, slotLock(slot), work, patient)
+      if (patient && held !== 'held') again(LEAVING_GRACE)
+    }
+    await (telling ? working : work())?.catch((error: unknown) => {
+      log('warn', `window ${slot}: what it left stays - ${String(error)}`)
+    })
+  }
+  return soonest
+}
+export function looksForLeft(take: (starting: boolean) => Promise<number>): (starting: boolean) => Promise<void> {
+  const inTurn = onePerKey()
+  const look = (starting: boolean) =>
+    inTurn('left', async () => {
+      const wait = await take(starting)
+      if (wait) after(() => void look(starting), wait)
+    })
+  heardElsewhere(
+    (key) => key.startsWith('orden:window-left:'),
+    () => void look(false),
+  )
+  return look
 }
 function holdingFrom(slot: number): number {
   forget(leavingMark(slot))

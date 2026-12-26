@@ -73,7 +73,6 @@ import {
   withinSpace,
   nameFromContent,
   shownName,
-  after,
   afterQuiet,
   inTime,
   isRecord,
@@ -89,7 +88,6 @@ import {
   joinPath,
   openExternal,
   oneAtATime,
-  onePerKey,
   oneWriteAt,
   answered,
   mark,
@@ -1006,15 +1004,8 @@ class Workspace {
   }
   private arriving: Layout | null = null
   private async lookForLeft(slot: number) {
-    const { whenOneLeaves } = await loadSlots()
-    const inTurn = onePerKey()
-    const look = (starting: boolean) =>
-      void inTurn('left', async () => {
-        const wait = await this.takeWhatWasLeft(slot, starting)
-        if (wait) after(() => look(starting), wait)
-      })
-    whenOneLeaves(() => look(false))
-    look(true)
+    const { looksForLeft } = await loadSlots()
+    await looksForLeft((starting) => this.takeWhatWasLeft(slot, starting))(true)
   }
   private async takeWhatWasLeft(slot: number, starting: boolean): Promise<number> {
     try {

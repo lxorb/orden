@@ -1,19 +1,7 @@
 import { unixLines } from '../../documents/src/api'
 import { type Draft, readClosed, readDraft, unwritten, wordsOnly } from './session'
-import {
-  forget,
-  ifFree,
-  amend,
-  locksHere,
-  livingWindows,
-  log,
-  isNumber,
-  isRecord,
-  recorded,
-  shareTaken,
-  wordsHash,
-} from '../../platform/src/api'
-import { CLOSED, graceLeft, LEAVING_GRACE, leftAt, ownSlot, slotLock, slotOf, UNLOCKED } from './slot'
+import { forget, amend, isNumber, isRecord, recorded, shareTaken, wordsHash } from '../../platform/src/api'
+import { ofThoseGone, sessionOf, slotOf } from './slot'
 import { keysLeft, leftSession, sharesHeld } from './written'
 import { type Asks, cameBack, wordsOnto } from './unwritten'
 
@@ -75,44 +63,21 @@ export async function takeSessionsLeft(
   take: (drafts: Draft[]) => Promise<void>,
   starting: boolean,
   locks?: LockManager,
-  now = Date.now(),
+  now?: number,
 ): Promise<number> {
-  const telling = await locksHere(locks)
-  const living = new Set((await livingWindows()).map(ownSlot))
-  let soonest = 0
-  const again = (wait: number) => (soonest = Math.min(soonest || wait, wait))
-  for (const key of await keysLeft(mine)) {
-    const slot = slotOf(key)
-    if (slot === null || living.has(slot)) continue
-    if (!telling && (mine !== 0 || slot < UNLOCKED)) continue
-    const left = leftAt(slot)
-    if (!starting && left !== CLOSED) continue
-    const wait = graceLeft(left, now)
-    if (wait) {
-      again(wait)
-      continue
-    }
-    let working: Promise<void> = Promise.resolve()
-    const work = async () => {
-      const { session, lost, taken } = await leftSession(key)
-      const drafts = lost.flatMap((one) => readDraft(one) ?? [])
-      const rest = parted(session, drafts)
-      const coming = await untaken(drafts)
-      if (coming.length) await take(coming)
-      if (slot !== 0) forget(key)
-      else if (!drafts.length || (isRecord(rest) && !amend(key, () => rest))) return
-      await taken(await recorded())
-    }
-    if (telling) {
-      const patient = left ? { signal: AbortSignal.timeout(LEAVING_GRACE) } : undefined
-      const held = await ifFree(telling, slotLock(slot), () => (working = work()), patient)
-      if (patient && held !== 'held') again(LEAVING_GRACE)
-    } else working = work()
-    await working.catch((error: unknown) => {
-      log('warn', `session: ${key} stays - ${String(error)}`)
-    })
+  const slots = (await keysLeft(mine)).flatMap((key) => slotOf(key) ?? [])
+  const work = async (slot: number) => {
+    const key = sessionOf(slot)
+    const { session, lost, taken } = await leftSession(key)
+    const drafts = lost.flatMap((one) => readDraft(one) ?? [])
+    const rest = parted(session, drafts)
+    const coming = await untaken(drafts)
+    if (coming.length) await take(coming)
+    if (slot !== 0) forget(key)
+    else if (!drafts.length || (isRecord(rest) && !amend(key, () => rest))) return
+    await taken(await recorded())
   }
-  return soonest
+  return ofThoseGone(slots, mine, starting, work, locks, now)
 }
 const APART = { shown: false, versionKept: () => Promise.resolve(false) }
 export async function asDrafts(

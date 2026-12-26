@@ -1,17 +1,5 @@
 import { owed, oweTogether } from '../../../held-database/src/api'
-import {
-  amend,
-  forget,
-  ifFree,
-  isRecord,
-  type KeyFor,
-  livingWindows,
-  locksHere,
-  log,
-  stored,
-  storedKeys,
-  stringList,
-} from '../../../platform/src/api'
+import { amend, forget, isRecord, type KeyFor, log, stored, storedKeys, stringList } from '../../../platform/src/api'
 import { loadSlots } from '../../../session/src/api'
 import type { Way } from '../commands/types'
 import type { Around } from './gather'
@@ -63,28 +51,25 @@ async function land(window: number): Promise<void> {
   await write(window, changeIn(stored(leftKey(window))))
   forget(leftKey(window))
 }
-async function ifGone(window: number, mine: number, work: () => Promise<void>): Promise<void> {
-  const { ownSlot, slotLock } = await loadSlots()
-  const locks = await locksHere()
-  if (locks) {
-    let working: Promise<void> | undefined
-    await ifFree(locks, slotLock(window), () => (working = work()))
-    await working
-  } else if (mine === 0 && !(await livingWindows()).map(ownSlot).includes(window)) await work()
-}
 async function takeOver(from: number, to: number): Promise<void> {
   await land(from)
   const left = await rowsOf(from)
   await oweTogether(left.map(({ id }) => rows.owing(WHO, id, (was) => was && { ...was, window: to })))
 }
-export async function takeWaiting(window: number, put: (mine: readonly Waiting[]) => Promise<void>): Promise<void> {
+export async function takeWaiting(
+  window: number,
+  starting: boolean,
+  put: (come: readonly Waiting[]) => Promise<void>,
+): Promise<number> {
+  const { ofThoseGone } = await loadSlots()
   const others = new Set([...(await rows.of(WHO)).map((one) => one.value.window), ...windowsLeft()])
-  others.delete(window)
-  for (const one of others) await ifGone(one, window, () => takeOver(one, window))
-  await land(window)
-  const mine = await rowsOf(window)
-  await put(mine)
-  mayHold = idsOf(mine)
+  const wait = await ofThoseGone(others, window, starting, (one) => takeOver(one, window))
+  if (!mayHold) await land(window)
+  const come = without(await rowsOf(window), mayHold ?? [])
+  await put(come)
+  if (come.length) last = ''
+  mayHold = [...(mayHold ?? []), ...idsOf(come)]
+  return wait
 }
 export async function keepWaiting(window: number, now: readonly Waiting[]): Promise<void> {
   const was = mayHold
@@ -95,7 +80,7 @@ export async function keepWaiting(window: number, now: readonly Waiting[]): Prom
   try {
     await write(window, { was, now })
     if (last !== words) return
-    mayHold = idsOf(now)
+    mayHold = mayHold.filter((id) => !was.includes(id) || idsOf(now).includes(id))
     forget(leftKey(window))
   } catch (error) {
     last = ''

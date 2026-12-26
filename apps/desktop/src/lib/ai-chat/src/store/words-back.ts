@@ -15,10 +15,14 @@ interface Panel {
   queue: (chat: string, send: Queued) => void
   field: (words: { text: string; chips: readonly Mention[] }) => void
 }
-export async function wordsBack(heads: readonly Listed[], { queue, field }: Panel): Promise<string | undefined> {
+export async function wordsBack(
+  heads: readonly Listed[],
+  starting: boolean,
+  { queue, field }: Panel,
+): Promise<{ from: string | undefined; wait: number }> {
   let from: string | undefined
   await workspace.spacesKnown()
-  await takeWaiting(workspace.windowSlot, async (rows) => {
+  const wait = await takeWaiting(workspace.windowSlot, starting, async (rows) => {
     const chats = await Promise.all(
       heads
         .filter((head) => rows.some((one) => one.chat === head.id))
@@ -35,5 +39,5 @@ export async function wordsBack(heads: readonly Listed[], { queue, field }: Pane
       }
     }
   })
-  return from
+  return { from, wait }
 }

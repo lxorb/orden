@@ -5,6 +5,7 @@ from typing import Any
 import kit
 from ai_kit import FIELD, STOP, ask, idle, panel, says, send
 from harness import Drive
+from tabs_kit import beside as another
 
 DRIVE = Drive(__file__)
 MODEL = kit.Model(DRIVE)
@@ -226,4 +227,29 @@ def long(page: Any) -> None:
             break
         DRIVE.settled(page)
     says(page, "Question 0", "Line 0 of answer 0.")
+@DRIVE.part(**kit.DESK)
+def in_a_window_that_is_closed(page: Any) -> None:
+    ready(page)
+    reloads, closes = another(DRIVE, page), another(DRIVE, page)
+    typed = {page: "MINE", reloads: "ITS-OWN", closes: "HALF-A-THOUGHT"}
+    for one in (reloads, closes):
+        panel(one)
+    for one, said in typed.items():
+        one.bring_to_front()
+        one.locator(FIELD).click()
+        one.keyboard.type(said)
+    DRIVE.settled(reloads)
+    reloads.route("**/*.js", lambda _: None)
+    reloads.reload(wait_until="commit")
+    with closes.expect_event("close"):
+        closes.close(run_before_unload=True)
+    field = f"document.querySelector({json.dumps(FIELD)})?.value"
+    DRIVE.wait_for(page, f"{field}.split('HALF-A-THOUGHT').length === 2 && {field}.includes('MINE')", "the words of a closed window beside its own")
+    DRIVE.check("ITS-OWN" not in page.locator(FIELD).input_value(), "words taken from a window that only reloads")
+    reloads.unroute("**/*.js")
+    DRIVE.ready(reloads)
+    reloads.wait_for_function(f"() => {field} !== undefined || window.ordenApp")
+    if not reloads.locator(FIELD).count():
+        panel(reloads)
+    DRIVE.wait_for(reloads, f"{field} === 'ITS-OWN'", "its own words after a reload")
 raise SystemExit(DRIVE.play("the AI panel asks, stops, queues, branches, lists, keeps and draws"))
