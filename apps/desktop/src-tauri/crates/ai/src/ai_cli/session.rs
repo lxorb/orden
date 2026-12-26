@@ -61,7 +61,9 @@ impl Claude {
             Say::Model { model } => {
                 self.control(json!({ "subtype": "set_model", "model": model }), Some("model"))
             }
-            Say::Effort { effort } => effort_line(*effort)?,
+            Say::Effort { effort } => {
+                return self.ask(effort_set(*effort)?, super::TELLING).map(drop)
+            }
             Say::Fast { .. } => return Err("Claude Code has no fast mode headless".into()),
         };
         self.running
@@ -109,9 +111,6 @@ fn user(text: &str, images: &[Image]) -> String {
     };
     content.push(json!({ "type": "text", "text": words }));
     message(Value::Array(content))
-}
-fn command(line: &str) -> String {
-    message(json!([{ "type": "text", "text": line }]))
 }
 fn message(content: Value) -> String {
     json!({
@@ -163,9 +162,9 @@ fn refusal(id: &str, request: &Value) -> String {
     };
     json!({ "type": "control_response", "response": response }).to_string()
 }
-fn effort_line(effort: Option<Effort>) -> Result<String, String> {
-    let word = effort.map(|one| one.word(Tool::ClaudeCode)).transpose()?.unwrap_or("auto");
-    Ok(command(&format!("/effort {word}")))
+fn effort_set(effort: Option<Effort>) -> Result<Value, String> {
+    let level = effort.map(|one| one.word(Tool::ClaudeCode)).transpose()?;
+    Ok(json!({ "subtype": "apply_flag_settings", "settings": { "effortLevel": level } }))
 }
 #[cfg(test)]
 mod tests {
@@ -192,12 +191,13 @@ mod tests {
         assert_eq!(message["message"]["content"][0]["text"], " /model opus");
     }
     #[test]
-    fn effort_is_typed_as_claude_code_s_own_command() {
-        let line = effort_line(Some(Effort::Xhigh)).expect("line");
-        assert_eq!(parsed(&line)["message"]["content"][0]["text"], "/effort xhigh");
-        let line = effort_line(None).expect("line");
-        assert_eq!(parsed(&line)["message"]["content"][0]["text"], "/effort auto");
-        assert!(effort_line(Some(Effort::Off)).is_err());
+    fn effort_is_a_setting_and_never_a_message_with_an_answer_of_its_own() {
+        let asked = effort_set(Some(Effort::Xhigh)).expect("request");
+        assert_eq!(asked["subtype"], "apply_flag_settings");
+        assert_eq!(asked["settings"]["effortLevel"], "xhigh");
+        let asked = effort_set(None).expect("request");
+        assert_eq!(asked["settings"], json!({ "effortLevel": null }));
+        assert!(effort_set(Some(Effort::Off)).is_err());
     }
     #[test]
     fn a_reply_goes_to_who_asked_and_a_request_of_its_own_is_refused() {

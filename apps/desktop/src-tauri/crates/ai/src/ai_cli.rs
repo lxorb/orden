@@ -992,10 +992,8 @@ mod tests {
         until(&heard, TELLING, |one| reply_to(one, "model"));
         claude.say(&Say::Effort { effort: Some(Effort::Max) }).expect("said");
         claude.say(&turn("/clear and then a second one")).expect("said");
-        let second = until(&heard, TELLING, |one| {
-            line_has(one, "\"type\":\"result\"") && !line_has(one, "effort")
-        });
-        assert!(second.iter().any(|one| line_has(one, "effort set to max")));
+        let second = until(&heard, TELLING, |one| line_has(one, "\"type\":\"result\""));
+        assert!(second.iter().any(|one| line_has(one, "\"effort\":\"max\"")));
         assert!(second.iter().any(|one| line_has(one, "You asked: /clear and then a second one")));
         assert!(second.iter().any(|one| line_has(one, "\"model\":\"sonnet\"")));
         claude.stop();

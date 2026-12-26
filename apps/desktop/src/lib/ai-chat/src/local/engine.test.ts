@@ -17,6 +17,7 @@ let opened: Open[] = []
 let answer: (open: Open, said: Record<string, unknown>) => string[] = () => []
 let listed: unknown = null
 let steering = Promise.resolve()
+let refused = ''
 const line = (channel: FakeChannel, text: string) => channel.onmessage({ kind: 'line', line: text })
 async function fakeInvoke(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
   if (command === 'ai_cli_models') return listed
@@ -45,6 +46,7 @@ async function fakeInvoke(command: string, args: Record<string, unknown> = {}): 
     const said = args.say as Record<string, unknown>
     open.said.push(said)
     if (said.kind === 'steer') await steering
+    if (said.kind === refused) throw new Error('no such request')
     setTimeout(() => {
       for (const one of answer(open, said)) line(open.channel, one)
     }, 0)
@@ -166,6 +168,7 @@ const READ =
   '<assistant>\n(called read_note {"path":"Herons.md"})\n</assistant>\n<assistant>\n(read_note answered) Herons wade.\n</assistant>'
 beforeEach(() => {
   opened = []
+  refused = ''
   listed = null
   answer = (_, said) => (said.kind === 'turn' ? claudeTurn('Herons wait.') : [])
 })
@@ -402,6 +405,19 @@ describe('a Claude Code thread', () => {
     expect(opened[0]?.said[1]).toEqual({ kind: 'model', model: 'sonnet' })
     expect(opened[0]?.said[2]).toEqual({ kind: 'effort', effort: 'max' })
     expect(opened[0]?.said[3]).toEqual({ kind: 'turn', text: 'two', images: [] })
+  })
+  test('an effort the program refuses is said, and the message waits for it (lxorb/orden-issues#3149)', async () => {
+    const built = engine(CLAUDE)
+    const on = thread(CLAUDE)
+    await send(CLAUDE, on, 'one', built)
+    on.effort = 'max'
+    refused = 'effort'
+    const events = await send(CLAUDE, on, 'two', built)
+    expect(events.at(-1)).toEqual({ type: 'done', stop: 'error', error: 'no such request' })
+    expect(opened[0]?.said.map((one) => one.kind)).toEqual(['turn', 'effort'])
+    refused = ''
+    await send(CLAUDE, on, 'three', built)
+    expect(opened.at(-1)?.said.at(-1)?.text).toMatch(/one[^]*two[^]*three/)
   })
   test('hands the session only the tools the thread may use, and none it keeps out', async () => {
     const on = thread(CLAUDE, { only: ['update_task', 'list_tasks'], without: ['list_tasks'] })

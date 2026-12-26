@@ -227,6 +227,9 @@ function claudeSession() {
       case 'set_model':
         state.model = request.model
         return answer(id, undefined)
+      case 'apply_flag_settings':
+        state.effort = request.settings.effortLevel
+        return answer(id, undefined)
       case 'get_usage':
         return answer(id, {
           subscription_type: 'max',
@@ -276,10 +279,6 @@ function claudeSession() {
       effort: state.effort,
       session_id: session,
     })
-    if (text.startsWith('/effort ')) {
-      state.effort = text.slice('/effort '.length)
-      return result(`effort set to ${state.effort}`)
-    }
     if (mode === 'signed-out') {
       return say({
         type: 'result',
