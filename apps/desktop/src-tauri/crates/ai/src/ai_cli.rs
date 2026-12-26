@@ -34,7 +34,8 @@ fn claude_code_offered() -> bool {
     !matches!(option_env!("ORDEN_CLAUDE_CODE"), Some("off" | "0" | "false"))
 }
 const ASKING: Duration = Duration::from_secs(300);
-const IDLE: Duration = Duration::from_secs(600);
+const IDLE: Duration = Duration::from_secs(3600);
+const RESTING: usize = 4;
 const TELLING: Duration = Duration::from_secs(30);
 const GONE: &str = "the page that asked has gone";
 #[derive(Default)]
@@ -50,6 +51,7 @@ struct Placed {
     owner: String,
     home: Option<Home>,
     opening: u64,
+    rests: Option<u64>,
     stands: Stands,
 }
 enum Stands {
@@ -128,7 +130,8 @@ impl Asks {
             return Err(format!("{id} is already open"));
         }
         let owner = owner.to_owned();
-        all.places.insert(id.clone(), Placed { owner, home: home.clone(), opening, stands });
+        all.places
+            .insert(id.clone(), Placed { owner, home: home.clone(), opening, rests: None, stands });
         Ok(Place { asks: self, home, id, opening })
     }
     fn leave(&self, owner: &str, home: &Home) -> Result<Place<'_>, String> {
@@ -153,6 +156,22 @@ impl Asks {
         let gone = self.0.held().taken(|one, placed| one == id && placed.opening == opening);
         drop(gone);
     }
+    fn rest(&self, owner: &str, id: &str, on: bool) -> Result<(), String> {
+        let mut all = self.0.held();
+        all.last += 1;
+        let now = all.last;
+        let open = |one: &&mut Placed| one.owner == owner && matches!(one.stands, Stands::Open(..));
+        let one = all.places.get_mut(id).filter(open).ok_or_else(|| format!("{id} is not open"))?;
+        one.rests = on.then_some(now);
+        let mut resting: Vec<u64> = all.places.values().filter_map(|one| one.rests).collect();
+        resting.sort_unstable_by(|one, other| other.cmp(one));
+        let over = resting.get(RESTING).copied();
+        let open =
+            all.taken(|_, one| over.is_some_and(|over| one.rests.is_some_and(|at| at <= over)));
+        drop(all);
+        end_each(open);
+        Ok(())
+    }
     fn close(&self, owner: &str, id: &str) {
         self.stop_where(|one, name, _| one == owner && name == Some(id));
     }
@@ -163,13 +182,16 @@ impl Asks {
             let hosts = all.hosts.extract_if(|key, _| mine(&key.owner, None, key.home.as_ref()));
             (open, hosts.collect())
         };
-        for (id, one) in open {
-            if let Stands::Open(on, _loan) = one.stands {
-                on.end(&id);
-            }
-        }
+        end_each(open);
         for (_, host) in hosts {
             host.stop();
+        }
+    }
+}
+fn end_each(open: Vec<(String, Placed)>) {
+    for (id, one) in open {
+        if let Stands::Open(on, _loan) = one.stands {
+            on.end(&id);
         }
     }
 }
@@ -434,6 +456,10 @@ pub async fn ai_cli_ask(
     .await
 }
 #[tauri::command(async)]
+pub fn ai_cli_rest(webview: Webview, id: String, on: bool) -> Result<(), String> {
+    webview.state::<Asks>().rest(webview.label(), &id, on)
+}
+#[tauri::command(async)]
 pub fn ai_cli_stop(webview: Webview, id: String) {
     webview.state::<Asks>().close(webview.label(), &id);
 }
@@ -695,6 +721,29 @@ mod tests {
         assert!(open("late") && !open("failed"), "a start that failed leaves nothing");
         asks.0.held().closing = true;
         assert!(place("quitting").is_err());
+    }
+    #[test]
+    fn the_chats_that_rested_last_stay_open_and_one_that_answers_always_does() {
+        let asks = Asks::default();
+        let ids = ["answers", "a", "b", "c", "d", "e"];
+        for (at, id) in ids.iter().enumerate() {
+            let owner = if at % 2 == 0 { "orden-1" } else { "orden-2" };
+            let started = start(Command::new("node"), Vec::new(), TELLING, |_| {}).expect("node");
+            let place = asks.place(owner, None, Some((*id).to_owned())).expect("a place");
+            place.filled(On::Asked(started), None);
+        }
+        let open = || ids.map(|id| asks.0.held().places.contains_key(id));
+        for (id, owner) in [("a", "orden-2"), ("b", "orden-1"), ("c", "orden-2"), ("d", "orden-1")]
+        {
+            asks.rest(owner, id, true).expect("open");
+        }
+        asks.rest("orden-2", "a", false).expect("asked again");
+        asks.rest("orden-2", "a", true).expect("answered");
+        assert_eq!(open(), [true; 6]);
+        asks.rest("orden-2", "e", true).expect("open");
+        assert_eq!(open(), [true, true, false, true, true, true]);
+        assert!(asks.rest("orden-1", "b", false).is_err(), "the page opens it again");
+        asks.stop_where(|_, _, _| true);
     }
     fn fake(tool: Tool, mode: &str, args: &[impl AsRef<std::ffi::OsStr>]) -> Command {
         let mut command = Command::new("node");

@@ -101,7 +101,7 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
     const mine = held?.session.opening.login === login && held.account === provider.id
     const fits = mine && held.reach === reachKey(thread) && held.standing === instructionsKept.text
     const knows = asked !== null && held?.told === asked && held.compacted === compactionIn(thread.turns)?.upTo
-    if (held && !held.session.ended && fits && knows) return held
+    if (held && !held.session.ended && fits && knows && (await until(signal, held.session.rest(false)))) return held
     if (held) await until(signal, held.session.close())
     const standing = instructionsKept.text
     const seed = await until(signal, seeding())
@@ -321,7 +321,9 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
           return await answer(sent, pen)
         } finally {
           running.delete(thread.id)
+          const live = sessions.get(thread.id)
           if (releasing.has(thread.id)) letGo(thread.id)
+          else if (live) unawaited(live.session.rest(true))
         }
       })
     },

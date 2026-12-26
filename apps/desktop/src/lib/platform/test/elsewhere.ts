@@ -110,6 +110,7 @@ export const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
     'ai_cli_home',
     'ai_cli_models',
     'ai_cli_open',
+    'ai_cli_rest',
     'ai_cli_say',
     'ai_cli_status',
     'ai_cli_usage',

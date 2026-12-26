@@ -12,6 +12,7 @@ interface Open {
   channel: FakeChannel
   said: Record<string, unknown>[]
   closed: boolean
+  rests?: boolean
 }
 let opened: Open[] = []
 let answer: (open: Open, said: Record<string, unknown>) => string[] = () => []
@@ -37,6 +38,10 @@ async function fakeInvoke(command: string, args: Record<string, unknown> = {}): 
   }
   const open = opened.find((one) => one.id === args.id)
   if (!open) throw new Error(`${String(args.id)} is not open`)
+  if (command === 'ai_cli_rest') {
+    if (open.closed) throw new Error(`${open.id} is not open`)
+    open.rests = args.on === true
+  }
   if (command === 'ai_cli_stop') {
     open.closed = true
     open.channel.onmessage({ kind: 'end', code: null, timedOut: false, stopped: true, err: '' })
@@ -1076,6 +1081,17 @@ describe('a session let go', () => {
     expect(compactionIn(on.turns)).toBeDefined()
     expect(steered).toBe(false)
     await vi.waitFor(() => expect(opened.at(-1)?.closed).toBe(true))
+  })
+  test('a program the app ended while its chat rested is opened again, told the whole chat (lxorb/orden-issues#3159)', async () => {
+    const built = engine(CLAUDE)
+    const on = thread(CLAUDE)
+    await send(CLAUDE, on, 'one', built)
+    await vi.waitFor(() => expect(opened[0]?.rests).toBe(true))
+    const resting = opened[0]
+    if (resting) resting.closed = true
+    await send(CLAUDE, on, 'two', built)
+    expect(opened).toHaveLength(2)
+    expect(opened[1]?.said[0]?.text).toMatch(/one[^]*two/)
   })
   test('a message stopped before the program was told it reaches the program with the next one', async () => {
     const built = engine(CLAUDE)

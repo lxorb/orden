@@ -64,6 +64,7 @@ export interface Session {
   readonly opening: Opening
   readonly ended: boolean
   say(say: Say): Promise<void>
+  rest(on: boolean): Promise<boolean>
   close(): Promise<void>
 }
 export async function openSession(opening: Opening, heard: (said: Heard) => void): Promise<Session> {
@@ -93,6 +94,15 @@ export async function openSession(opening: Opening, heard: (said: Heard) => void
     async say(say) {
       const sent = 'text' in say ? { ...say, text: unbroken(say.text) } : say
       await inTurn(() => invoke('ai_cli_say', { id, say: sent }))
+    },
+    async rest(on) {
+      return inTurn(() => invoke('ai_cli_rest', { id, on })).then(
+        () => true,
+        (error: unknown) => {
+          quietly(error)
+          return false
+        },
+      )
     },
     async close() {
       ended = true

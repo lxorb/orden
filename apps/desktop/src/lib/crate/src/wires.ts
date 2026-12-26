@@ -321,6 +321,7 @@ export interface Commands {
   ai_cli_home: { args: { tool: ArgsToolIn; home?: string | null | undefined }; gives: string | null }
   ai_cli_models: { args: { tool: ArgsToolIn; home?: string | null | undefined }; gives: unknown }
   ai_cli_open: { args: { id: string; opening: AiCliOpeningIn; output: Channel<unknown> }; gives: undefined }
+  ai_cli_rest: { args: { id: string; on: boolean }; gives: undefined }
   ai_cli_say: { args: { id: string; say: unknown }; gives: undefined }
   ai_cli_status: { args: { tool: ArgsToolIn; home?: string | null | undefined }; gives: AiCliStatus | null }
   ai_cli_stop: { args: { id: string }; gives: undefined }
