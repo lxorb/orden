@@ -1,6 +1,6 @@
 import { endingOf } from './edits'
 import { isHeading, offsetAt } from './lead'
-import { blockIdOf, itemLines, LIST_ITEM, openFenceIn, ownLine, quoteAround, type Row, rowsOf } from './links'
+import { blockIdOf, itemLines, LIST_ITEM, ownLine, quoteAround, type Row, rowsOf } from './links'
 
 const RULE = /^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|=+[ \t]*)$/u
 const TABLE_RULE = /^[\s|:-]*-[\s|:-]*$/u
@@ -51,7 +51,6 @@ export function namedBlock(source: string, line: number, id: () => string): { id
   }
   const from = row.held?.first ?? quoteAround(rows, line)?.first ?? line
   const end = endOf(rows, from)
-  if (openFenceIn(rows, from, end)) return null
   const last = rows[end] ?? row
   const under = rows.slice(end + 1).find((one) => one.text.trim())
   const had =

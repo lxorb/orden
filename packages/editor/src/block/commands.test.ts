@@ -280,7 +280,6 @@ describe('a link to a block', () => {
     ['a\n\n```\n‸x\n``` ^abc\n\nb\n', '#^abc'],
     ['p‸ara\n\n^have\n\nb\n', '#^have'],
     ['---\nt‸itle: x\n---\n\nb\n', undefined],
-    ['a\n\n```\n‸x\n', undefined],
   ])('%j writes nothing where there is a name, or no place for one', (marked, target) => {
     const { targets, text } = linked(marked)
     expect(targets).toEqual(target ? [target] : [])

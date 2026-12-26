@@ -1,4 +1,4 @@
-import { CODE, CodeBlocks, type CodeLine, closingTicks, HELD, OPENS, WORDS } from './fences'
+import { type Below, belowIn, CODE, CodeBlocks, type CodeLine, closingTicks, HELD, OPENS, WORDS } from './fences'
 import { frontMatterBlock } from './front-matter'
 import { holdersEnd } from './lead'
 
@@ -111,14 +111,14 @@ export class NoteLines {
   hidden = false
   shown = ''
   constructor(
-    private readonly last: LastOf,
+    private readonly below: Below,
     at = 0,
     private readonly keepsWidths = false,
   ) {
     this.at = at
   }
-  goingOn(last: LastOf, at: number): NoteLines {
-    const twin = new NoteLines(last, at, this.keepsWidths)
+  goingOn(below: Below, at: number): NoteLines {
+    const twin = new NoteLines(below, at, this.keepsWidths)
     twin.code = this.code.copy()
     twin.within = this.within?.copy() ?? null
     twin.quoted = this.quoted
@@ -135,7 +135,7 @@ export class NoteLines {
   get formula(): number {
     return this.code.formula
   }
-  get raw(): unknown {
+  get raw(): boolean {
     return this.code.raw
   }
   line(line: string): CodeLine {
@@ -143,18 +143,18 @@ export class NoteLines {
     this.shown = line
     this.hidden = this.within !== null
     if (this.within) {
-      const kind = this.within.line(line)
+      const kind = this.within.line(line, this.below, this.at)
       const { text, inside } = this.stripped(line)
       this.shown = keptInQuote(line, text, this.quoted)
-      const drawn = this.code.line(this.shown)
+      const drawn = this.code.line(this.shown, this.below, this.at)
       this.inside = inside
       if (inside === null) this.within = null
       this.block &&= inside !== null
       return drawn === HELD ? HELD : kind === HELD ? CODE : kind
     }
-    if (!COMMENTS.some((one) => line.includes(one.open))) return this.code.line(line)
+    if (!COMMENTS.some((one) => line.includes(one.open))) return this.code.line(line, this.below, this.at)
     const before = this.code.copy()
-    const kind = this.code.line(line)
+    const kind = this.code.line(line, this.below, this.at)
     if (kind === CODE) return kind
     if (kind === OPENS) {
       const mark = this.code.fence ?? ''
@@ -173,24 +173,20 @@ export class NoteLines {
       this.quoted = QUOTE_LEAD.exec(line)?.[0] ?? ''
     }
     this.code = before
-    const drawn = this.code.line(text)
+    const drawn = this.code.line(text, this.below, this.at)
     return inside === null ? drawn : kind
   }
   private stripped(line: string) {
-    return stripLine(line, this.inside, this.keepsWidths, undefined, (close) => this.last(close) >= this.at)
+    return stripLine(line, this.inside, this.keepsWidths, undefined, (close) => this.below.last(close) >= this.at)
   }
 }
-export type LastOf = (close: string) => number
-export function lastOf(text: string): LastOf {
-  const found = new Map<string, number>()
-  return (close) => {
-    const at = found.get(close) ?? text.lastIndexOf(close)
-    found.set(close, at)
-    return at
-  }
+export function closingFence(text: string): string | null {
+  const reader = new NoteLines(belowIn(text, true))
+  for (const line of text.split('\n')) reader.line(line)
+  return reader.reader.closingLine
 }
 function strippedLines(source: string, keepsWidths = false): string[] {
-  const reader = new NoteLines(lastOf(source), 0, keepsWidths)
+  const reader = new NoteLines(belowIn(source), 0, keepsWidths)
   return source.split('\n').map((line) => {
     reader.line(line)
     return reader.shown

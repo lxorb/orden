@@ -1,4 +1,5 @@
 import { lexMarkdown } from '@orden/markdown'
+import { rowsOf } from '@orden/markdown/links'
 import { expect, test } from 'vitest'
 import { ordenMarkdownParser } from './extensions'
 
@@ -94,6 +95,7 @@ const FENCES = [
   '  ```',
   '- ```',
 ]
+const NESTED = ['> ```', '> ~~~', '> - ```', '>   ```', '>\t```', '- > ```', '  > ```', '1. ```', '2) e', '-', '\tt']
 const BLOCKS = [
   ['- ', '> - r', '- > s', '\tt', '>\tt', '-\tt', '- [ ] t', '- [x] u', '***', '===', 'text\n---'],
   ['| a | b |', '| - | - |', '| - | - |  ', '| 1 | 2 |', '| - |', 'a |', '> | a | b |', '> | - | - |', '  | - | - |'],
@@ -115,5 +117,19 @@ const BLOCKS = [
 test('the page holds the blocks the editor shows, but for block names and definitions, pictures and contents drawn on their own', () => {
   for (const note of notes([...FENCES, ...BLOCKS], 6000)) {
     expect(pageBlocks(note), JSON.stringify(note)).toEqual(editorBlocks(note))
+  }
+})
+test('the index finds the fences the editor shows', () => {
+  for (const note of notes([...FENCES, ...NESTED], 6000)) {
+    const code = note.split('\n').map(() => false)
+    ordenMarkdownParser.parse(note).iterate({
+      enter: ({ name, from, to }) => {
+        if (name === 'FencedCode') code.fill(true, linesIn(note, from), linesIn(note, to) + 1)
+      },
+    })
+    expect(
+      rowsOf(note).map((row) => row.code?.fenced === true),
+      JSON.stringify(note),
+    ).toEqual(code)
   }
 })

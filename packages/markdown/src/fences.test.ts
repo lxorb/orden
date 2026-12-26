@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { CODE, CodeBlocks, closesFence, closingTicks, fenceMark, HELD, OPENS, WORDS } from './fences'
+import { belowIn, CODE, CodeBlocks, closesFence, closingTicks, fenceMark, HELD, OPENS, WORDS } from './fences'
 
 describe('the mark a fence line carries', () => {
   test('three or more of either character; with the info string after it, which is not part of the mark; indented by up to three spaces', () => {
@@ -52,17 +52,19 @@ describe('the run that closes a code span', () => {
 })
 function walk(note: string): string {
   const code = new CodeBlocks()
+  const below = belowIn(note)
+  let at = 0
   const letters = { [WORDS]: 'w', [CODE]: 'c', [OPENS]: 'o', [HELD]: 'h' }
   return note
     .split('\n')
-    .map((line) => letters[code.line(line)])
+    .map((line) => letters[code.line(line, below, (at += line.length + 1))])
     .join('')
 }
 describe('which lines are code', () => {
   test('a fence at the margin; a fence inside a quote, which ends with the quote; a fence inside a list item; indented code, but not an indented line carrying a paragraph on', () => {
     expect(walk('a\n```\n#x\n```\nb')).toBe('woccw')
     expect(walk('> ```css\n> #fff\n> ```\n> b')).toBe('occw')
-    expect(walk('> ```\n> #no\n#yes')).toBe('ocw')
+    expect(walk('> ```\n> #no\n#yes')).toBe('www')
     expect(walk('- item\n\n  ```\n  #no\n  ```\n#yes')).toBe('wwoccw')
     expect(walk('Notes\n\n    #include\n\n#yes')).toBe('wwccw')
     expect(walk('words\n    #yes')).toBe('ww')
