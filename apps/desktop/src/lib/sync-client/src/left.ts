@@ -127,14 +127,21 @@ export async function leaveUnsent(): Promise<boolean> {
   })
   return answer === 'leave'
 }
-export async function dropLeft(accountId: string, sent: Sent): Promise<void> {
+export async function dropLeft(accountId: string, sent: Sent): Promise<() => Promise<void>> {
+  const dropped: (() => Promise<void>)[] = []
   for (const [root, look] of sent) {
     try {
       const { leaveRecord } = await leftRecord()
-      if (await workspace().dropSpace(root, look)) leaveRecord(accountId, (held) => without(held, root))
+      const gone = await workspace().dropSpace(root, look)
+      if (!gone) continue
+      dropped.push(gone)
+      leaveRecord(accountId, (held) => without(held, root))
     } catch (error) {
       log('warn', `sync: a space signed out of stays in this browser - ${String(error)}`)
     }
   }
-  windows.say('spaces-again')
+  return async () => {
+    await Promise.allSettled(dropped.map((gone) => gone()))
+    windows.say('spaces-again')
+  }
 }

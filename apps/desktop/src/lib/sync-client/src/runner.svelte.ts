@@ -99,6 +99,7 @@ const ASKS_AT_MOST = 30_000
 const ASK_ALIVE_EVERY = 10_000
 const ASK_LONGEST = 10 * 60_000
 const SIGN_OUT_WAITS = 10_000
+const NOTHING_SENT: Sent = new Map()
 async function leftIn(accountId: string, spaceId: string, root: string): Promise<LeftKnown | null> {
   const { spacesLeft } = await leftRecord()
   const all = Object.values(spacesLeft(accountId))
@@ -419,13 +420,15 @@ class Runner {
   private sentNow(engine: Engine, roots: readonly string[]): Promise<Sent> {
     return sentRoots(engine, roots, (id) => this.firstDone(engine, id))
   }
-  private async sentOf(engine: Engine, roots: readonly string[]): Promise<Sent | null> {
+  private async sentOf(engine: Engine | null, accountId: string): Promise<Sent> {
+    if (!engine || this.local || isNative()) return NOTHING_SENT
+    const roots = ownRoots(accountId)
     await workspace()
       .writesSettled()
       .catch(() => undefined)
     return this.sentNow(engine, roots).catch((error: unknown) => {
       log('warn', `sync: every space signed out of stays in this browser - ${String(error)}`)
-      return null
+      return NOTHING_SENT
     })
   }
   private async watch(engine: Engine): Promise<void> {
@@ -586,33 +589,52 @@ class Runner {
     }))
   }
   signedOut(accountId: string, keepHere = false): Promise<void> {
-    this.leaving ??= this.leave(accountId, keepHere).finally(() => (this.leaving = null))
+    return this.leaves(accountId, keepHere ? NOTHING_SENT : null)
+  }
+  private leaves(accountId: string, sent: Sent | null, end = () => undefined): Promise<void> {
+    this.leaving ??= this.leave(accountId, sent, end)
+      .catch((error: unknown) => log('warn', `sync: signing out left something behind - ${String(error)}`))
+      .finally(() => (this.leaving = null))
     return this.leaving
   }
-  async sentBeforeLeaving(): Promise<boolean> {
-    if (isNative()) return true
+  async signOut(end: () => undefined): Promise<void> {
+    if (isNative()) {
+      end()
+      return
+    }
     await workspace()
       .writeNow()
       .catch(() => undefined)
-    const engine = this.engine
-    if (!engine) {
-      await Promise.race([this.passNow().catch(() => false), waited(SIGN_OUT_WAITS)])
-      return (await this.ask('unsent', {})) === true ? await leaveUnsent() : true
+    if (this.leaving) {
+      await this.leaving
+      return
     }
+    const { engine, accountId } = this
+    if (!engine || accountId === null) {
+      await Promise.race([this.passNow().catch(() => false), waited(SIGN_OUT_WAITS)])
+      if ((await this.ask('unsent', {})) === true && !(await leaveUnsent())) return
+      if ((await this.ask('leave', {})) !== true) end()
+      return
+    }
+    const sent = await this.sentBeforeLeaving(engine)
+    if (sent) await this.leaves(accountId, sent, end)
+  }
+  async sentBeforeLeaving(engine: Engine): Promise<Sent | null> {
     const roots = ownRoots(this.accountId)
     const until = Date.now() + SIGN_OUT_WAITS
     for (let round = 0; ; round += 1) {
-      if ((await this.sentNow(engine, roots)).size === roots.length) return true
-      if (round >= SENDING_ROUNDS || Date.now() >= until || this.status === 'offline') break
-      if (this.engine !== engine) return true
+      const sent = await this.sentNow(engine, roots)
+      if (sent.size === roots.length) return sent
+      if (round >= SENDING_ROUNDS || Date.now() >= until || this.status === 'offline') {
+        return (await leaveUnsent()) ? sent : null
+      }
+      if (this.engine !== engine) return sent
       await Promise.race([this.passNow().catch(() => false), waited(until - Date.now())])
     }
-    return await leaveUnsent()
   }
-  private async leave(accountId: string, keepHere: boolean): Promise<void> {
+  private async leave(accountId: string, proven: Sent | null, end: () => undefined): Promise<void> {
     const engine = this.current
-    const roots = ownRoots(accountId)
-    const sent = engine && !this.local && !isNative() && !keepHere ? await this.sentOf(engine, roots) : null
+    const sent = proven ?? (await this.sentOf(engine, accountId))
     if (engine) {
       try {
         await this.recordFor(accountId, engine)
@@ -633,13 +655,16 @@ class Runner {
     if (led) {
       forgetMadeDeviceId(accountId)
       try {
-        await forgetSyncStore(accountId)
-        if (sent?.size) await dropLeft(accountId, sent)
+        const dropped = await forgetSyncStore(accountId)
+          .then(() => dropLeft(accountId, sent))
+          .finally(end)
+        await dropped()
       } finally {
         this.letGoLead()
       }
       return
     }
+    end()
     const giving = new AbortController()
     const late = setTimeout(() => giving.abort(), SIGN_OUT_WAITS)
     const lead = await leadSync(giving.signal, accountId)
@@ -1543,6 +1568,12 @@ class Runner {
       const roots = ownRoots(this.accountId)
       return (await this.sentNow(engine, roots)).size < roots.length
     }
+    if (said.what === 'leave') {
+      const { engine, accountId } = this
+      if (!engine || accountId === null) return false
+      unawaited(this.leaves(accountId, null, () => void account.signOut()))
+      return true
+    }
     if (said.what === 'holds') return await this.holds(args.path ?? '')
     if (said.what === 'id-at') return await this.idAt(args.path ?? '')
     if (said.what === 'fetch-away') {
@@ -1962,7 +1993,7 @@ account.forgetWithSession((how) => {
   const id = runner.accountNow
   return id ? runner.signedOut(id, how === 'deleted') : undefined
 })
-account.askBeforeLeaving(() => runner.sentBeforeLeaving())
+account.leavesThrough((end) => runner.signOut(end))
 function pageNotes(engine: Engine): Carried[] {
   const out: Carried[] = []
   for (const space of engine.core.spaces.values()) {

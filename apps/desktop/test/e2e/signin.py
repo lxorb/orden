@@ -14,6 +14,26 @@ FACE = """(selector) => {
 }"""
 
 
+DISK_CLOSES = """() => {
+  const never = new Proxy(() => undefined, { get: () => never, set: () => true, apply: () => never })
+  IDBDatabase.prototype.transaction = never
+  location.reload()
+}"""
+RELOADS_ONCE_OUT = f"""() => {{
+  const {{ removeItem }} = Storage.prototype
+  Storage.prototype.removeItem = function (key) {{
+    removeItem.call(this, key)
+    if (key === 'orden:session') ({DISK_CLOSES})()
+  }}
+}}"""
+RELOADS_BEFORE_OUT = f"""() => {{
+  const {{ setItem }} = Storage.prototype
+  Storage.prototype.setItem = function (key, value) {{
+    if (key !== 'orden:sign-outs-owed') return setItem.call(this, key, value)
+    Storage.prototype.setItem = Storage.prototype.removeItem = () => undefined
+    ;({DISK_CLOSES})()
+  }}
+}}"""
 KEPT = """async () => {
   const said = [JSON.stringify(localStorage)]
   const text = (_, one) => (ArrayBuffer.isView(one) ? new TextDecoder().decode(one) : one)
@@ -30,6 +50,13 @@ KEPT = """async () => {
 def account_page(page) -> None:
     page.evaluate("() => window.ordenApp.settings.show('account')")
     page.get_by_text("Second email").first.wait_for()
+
+
+def signs_out(page, reloads: str) -> None:
+    account_page(page)
+    page.evaluate(reloads)
+    with page.expect_navigation(timeout=60_000):
+        page.get_by_role("button", name="Sign out", exact=True).click()
 
 
 def slowed(page) -> None:
@@ -65,14 +92,25 @@ def arrives(browser) -> None:
     both = WORKER.agreed(token, met, page)
     DRIVE.check("before there was an account" in str(both), f"what was written before signing in is not kept: {both}")
     DRIVE.check(all(f"met {at}.md" in both for at in range(3)), f"the account's own notes are gone: {both}")
-    account_page(page)
-    page.get_by_role("button", name="Sign out", exact=True).click()
-    DRIVE.wait_for(page, SIGNED_OUT, "the sign-out")
-    page.reload()
+    signs_out(page, RELOADS_ONCE_OUT)
     page.get_by_role("button", name="Create a space").wait_for()
     left = page.evaluate("() => window.ordenApp.workspace.spaces.map((one) => one.name)")
     DRIVE.check("Uni" not in left, f"signed out, the account's spaces are still here: {left}")
     WORKER.until(page, lambda: not page.evaluate(KEPT), "nothing of the account's notes to be left in the browser")
+
+
+@DRIVE.part(bare=True)
+def cut_short(browser) -> None:
+    [token] = WORKER.people("Gus")
+    notes = {f"uni {at}.md": f"# uni {at}\n" for at in range(6)}
+    uni, _ = WORKER.space(token, "Uni", notes)
+    page = WORKER.at(browser, token, "Uni", "uni 5.md")
+    before = WORKER.agreed(token, uni, page)
+    signs_out(page, RELOADS_BEFORE_OUT)
+    DRIVE.ready(page)
+    WORKER.into(page, "Uni")
+    after = WORKER.agreed(token, uni, page)
+    DRIVE.check(before == after and len(after) == len(notes), f"cut short, signing out changed the account: {after}")
 
 
 def confirms(page, button: str, address: str, field: str) -> None:

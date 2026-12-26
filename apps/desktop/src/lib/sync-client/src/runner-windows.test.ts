@@ -38,11 +38,20 @@ vi.mock('./store', () => ({
 }))
 const worlds = vi.hoisted(() => ({ made: (): unknown => null }))
 vi.mock('./app-world', () => ({ appWorld: () => worlds.made() }))
-const leaving = vi.hoisted(() => ({ asked: 0 }))
+const leaving = vi.hoisted(() => ({ asked: 0, steps: [] as string[] }))
 vi.mock('./left', () => ({
   leaveUnsent: () => {
     leaving.asked += 1
     return Promise.resolve(false)
+  },
+  ownRoots: () => [],
+  sentRoots: () => Promise.resolve(new Map()),
+  dropLeft: () => {
+    leaving.steps.push(`${opening.forgotten.join()} forgotten, spaces dropped`)
+    return Promise.resolve(() => {
+      leaving.steps.push('no longer shown')
+      return Promise.resolve()
+    })
   },
 }))
 const joining = vi.hoisted(() => ({
@@ -583,17 +592,49 @@ describe('signing out in a window with no engine', () => {
     expect(opening.forgotten).toEqual(['a'])
   })
 })
+describe('signing out, asked, where the engine runs', () => {
+  const over = () => {
+    leaving.steps.push('session over')
+    return undefined
+  }
+  const inOrder = ['a forgotten, spaces dropped', 'session over', 'no longer shown']
+  test('ends the session once, and only after all that goes has gone from the disk', async () => {
+    leaving.steps.length = 0
+    await leading('a')
+    await Promise.all([runner.signOut(over), runner.signOut(over)])
+    expect(leaving.steps).toEqual(inOrder)
+  })
+  test('does the same when another window asks', async () => {
+    leaving.steps.length = 0
+    await leading('a')
+    const ends = vi.spyOn(account, 'signOut').mockImplementation(() => {
+      over()
+      return Promise.resolve()
+    })
+    const answers = heardByOther('sync-said')
+    other.say('sync-ask', { account: 'a', id: 'x', what: 'leave', args: {} })
+    await vi.waitFor(() => expect(leaving.steps).toEqual(inOrder))
+    expect(answers.map((one) => one.value)).toEqual([true])
+    ends.mockRestore()
+  })
+})
 describe('signing out, asked, in a window with no engine', () => {
-  const leader = (unsent: boolean) => {
+  const leader = (unsent: boolean, leaves: true | null) => {
     stops.push(
       other.hear('sync-ask', (said) => {
-        const value = said.what === 'unsent' ? unsent : said.what === 'pass' ? true : null
+        const value =
+          said.what === 'unsent' ? unsent : said.what === 'pass' ? true : said.what === 'leave' ? leaves : null
         other.say('sync-said', { account: 'a', id: said.id, to: windows.me, value })
       }),
     )
   }
-  for (const unsent of [true, false]) {
-    test(`asks the engine's window, and asks the reader only when changes are unsent (${String(unsent)})`, async () => {
+  test.each([
+    { unsent: true, leaves: null, ended: 0 },
+    { unsent: false, leaves: null, ended: 1 },
+    { unsent: false, leaves: true as const, ended: 0 },
+  ])(
+    'asks the reader only when changes are unsent, and ends the session itself only where the window of the engine does not: %o',
+    async ({ unsent, leaves, ended }) => {
       leaving.asked = 0
       signedInAs('a')
       locks.busy('orden-sync:a')
@@ -601,12 +642,15 @@ describe('signing out, asked, in a window with no engine', () => {
       await flush()
       other.say('sync-leader', { account: 'a' })
       await flush()
-      leader(unsent)
-      const left = await runner.sentBeforeLeaving()
-      expect(leaving.asked).toBe(unsent ? 1 : 0)
-      expect(left).toBe(!unsent)
-    })
-  }
+      leader(unsent, leaves)
+      let ends = 0
+      await runner.signOut(() => {
+        ends += 1
+        return undefined
+      })
+      expect([leaving.asked, ends]).toEqual([unsent ? 1 : 0, ended])
+    },
+  )
 })
 describe('the id sync gave a file, in a window that does not run sync', () => {
   test('is none while nobody runs it, and asked of the window that does', async () => {

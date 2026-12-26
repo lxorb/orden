@@ -205,9 +205,12 @@ class Holder extends SpaceList {
   private heardNoAccount() {
     for (const clear of this.unheard) clear()
   }
-  private mayLeave: () => Promise<boolean> = () => Promise.resolve(true)
-  askBeforeLeaving(ask: () => Promise<boolean>) {
-    this.mayLeave = ask
+  private leaving = (end: () => undefined): Promise<void> => {
+    end()
+    return Promise.resolve()
+  }
+  leavesThrough(leaving: (end: () => undefined) => Promise<void>) {
+    this.leaving = leaving
   }
   private following = false
   private followElsewhere() {
@@ -337,8 +340,12 @@ class Holder extends SpaceList {
     return true
   }
   async signOut(how: End | 'asked' = 'told') {
-    if (how === 'asked' && this.signedIn && !(await this.mayLeave())) return
-    if (this.token) oweSignOut(this.token)
+    const { token } = this
+    if (how === 'asked' && this.signedIn) {
+      await this.leaving(() => void (this.token === token && this.signOut()))
+      return
+    }
+    if (token) oweSignOut(token)
     this.forget(how === 'asked' ? 'told' : how)
   }
   async leave() {

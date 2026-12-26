@@ -284,16 +284,18 @@ test('a file changed here counts as unsent, so signing out asks first, until the
   const asked = vi.spyOn(prompt, 'choose').mockResolvedValue('stay')
   const kept = vi.spyOn(needPort('sync.workspace'), 'lookSpace').mockResolvedValue([])
   workspace.changeSpaces(() => [{ id: '1', name: 'r', root: ROOT }])
-  runner.runs({ core, waiting: () => false, stop: () => undefined } as never)
+  const engine = { core, waiting: () => false, stop: () => undefined } as never
+  runner.runs(engine)
+  const proven = async () => (await runner.sentBeforeLeaving(engine)) !== null
   const { up } = core.world.blobs
   core.world.blobs.up = async (hash) => {
-    expect(await runner.sentBeforeLeaving()).toBe(false)
+    expect(await proven()).toBe(false)
     if (hash === 'hash:first') await save('second, which nobody reports')
     return up(hash)
   }
   core.touched.add('a')
   await pass()
-  expect(await runner.sentBeforeLeaving()).toBe(false)
+  expect(await proven()).toBe(false)
   const look = disk.look.bind(disk)
   let looks = 0
   disk.look = async (path) => {
@@ -306,9 +308,9 @@ test('a file changed here counts as unsent, so signing out asks first, until the
     return seen
   }
   await pass()
-  expect(await runner.sentBeforeLeaving()).toBe(false)
+  expect(await proven()).toBe(false)
   await pass()
-  expect(await runner.sentBeforeLeaving()).toBe(true)
+  expect(await proven()).toBe(true)
   expect(sent.at(-1)).toBe('replace a hash:third, reported as the last look ends')
   kept.mockRestore()
   asked.mockRestore()

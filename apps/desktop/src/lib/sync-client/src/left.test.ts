@@ -17,7 +17,7 @@ describe('a space signed out of (#2252)', () => {
     return providePort('sync.workspace', {
       spaces: roots.map((root, at) => ({ id: `w${String(at)}`, root, name: root })),
       lookSpace: () => Promise.resolve([...rows()].map((path) => [path, 't'])),
-      dropSpace: (root: string) => Promise.resolve(dropped.push(root) > 0),
+      dropSpace: (root: string) => Promise.resolve(dropped.push(root) > 0 ? () => Promise.resolve() : null),
     } as never)
   }
   async function sentSpace(beside: readonly string[] = []) {
@@ -48,7 +48,10 @@ describe('a space signed out of (#2252)', () => {
   ])('%s: the record left for the next sign-in names what is still here', async (_said, drops, left) => {
     const mirrors = Object.fromEntries(['/s/A', '/s/B'].map((root) => [root, { spaceId: root, notes: {} }]))
     localStorage.setItem('orden:mirrors', JSON.stringify({ account: 'alice', mirrors }))
-    const here = providePort('sync.workspace', { spaces: [], dropSpace: () => Promise.resolve(drops) } as never)
+    const here = providePort('sync.workspace', {
+      spaces: [],
+      dropSpace: () => Promise.resolve(drops ? () => Promise.resolve() : null),
+    } as never)
     await dropLeft('alice', new Map([['/s/A', []]]))
     const kept = JSON.parse(localStorage.getItem('orden:mirrors') ?? '{}') as { mirrors: object }
     expect(Object.keys(kept.mirrors)).toEqual(left)

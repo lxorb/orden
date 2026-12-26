@@ -16,7 +16,7 @@ export interface AccountDouble {
   readonly signedIn: boolean
   readonly noAccountForSure: boolean
   forgetWithSession(clear: Ended): void
-  askBeforeLeaving(ask: () => Promise<boolean>): void
+  leavesThrough(leaving: (end: () => undefined) => Promise<void>): void
   holdsNoAccount(clear: () => void): void
   loadSpaces(): Promise<void>
   change(work: () => Promise<Partial<Account>>): Promise<void>
@@ -55,7 +55,7 @@ export function accountDouble(id: string | null = 'a'): AccountDouble {
       return !double.token
     },
     forgetWithSession: (clear) => void clears.add(clear),
-    askBeforeLeaving: () => undefined,
+    leavesThrough: () => undefined,
     holdsNoAccount: () => undefined,
     loadSpaces: () => Promise.resolve(),
     change: async (work) => {
