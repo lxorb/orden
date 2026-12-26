@@ -1,4 +1,4 @@
-export { Coast } from './coast'
+export { Motion, notchedWheel, wheelEase } from './motion'
 export {
   type Camera,
   clampScale,
@@ -10,7 +10,6 @@ export {
   heldGestures,
   intoSight,
   nodeAt,
-  notchedWheel,
   NOTCH,
   panned,
   pinching,
@@ -23,7 +22,5 @@ export {
   turned,
   turnOf,
   unsnapped,
-  wheelEase,
   zoomed,
-  zoomGlide,
 } from './camera'

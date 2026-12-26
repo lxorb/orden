@@ -81,7 +81,7 @@ export class Stage {
         if (!typing) return
         const { top, bottom } = screenBox(store.camera, { width, height }, node)
         const by = intoSight(top - BAR_ROOM, bottom, room, CARD_MARGIN)
-        if (by) on.pan(0, -by)
+        if (by) store.pan(0, -by)
       })
     })
   }

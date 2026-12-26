@@ -430,7 +430,7 @@ describe('a step of a mouse wheel', () => {
     frames(3)
     expect(store.top).toBeGreaterThan(top + step / 2)
     expect(store.top).toBeLessThan(top + step)
-    frames(6)
+    frames(15)
     expect(store.top).toBeCloseTo(top + step, 6)
   })
   test('adds to the steps before it that still glide', () => {
@@ -439,7 +439,7 @@ describe('a step of a mouse wheel', () => {
       store.scrollBy({ x: 0, y: 120 }, true)
       frames(2)
     }
-    frames(12)
+    frames(24)
     expect(store.top).toBeCloseTo(top + 5 * step, 6)
   })
   test('goes on from where the page stands when it cuts off a turn to a page', () => {
@@ -448,7 +448,7 @@ describe('a step of a mouse wheel', () => {
     frames(6)
     const { top } = store
     store.scrollBy({ x: 0, y: 120 }, true)
-    frames(12)
+    frames(24)
     expect(store.top).toBeCloseTo(top + step, 6)
   })
   test('that ends near the top of a page settles on it, even when the look comes before the glide is over', () => {

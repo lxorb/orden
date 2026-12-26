@@ -3,7 +3,7 @@
   import { chorded, layer, overlays, Cross, retried, quietly } from '../../ui-kit/src/api'
   import { resting as sprung, SHARE, land, spring, step } from '../../springs/src/api'
   import { stillness, keep, storedText } from '../../platform/src/api'
-  import { zoomGlide } from '../../camera/src/api'
+  import { Motion } from '../../camera/src/api'
   import { trap } from '../../ui-controls/src/api'
   import { spaceSets, tabOverview, workspace } from '../../workspace/src/api'
   import { mayCarry, movingOf, moveToSpace, spacesFor } from '../../workspace/src/late'
@@ -90,8 +90,8 @@
   let readZoom = $state(1)
   let restZoom = $state(1)
   let unmoved = false
-  const zoomer = zoomGlide<Point>({
-    scale: () => camera.zoom,
+  const motion = new Motion<Point>({
+    camera: () => ({ x: camera.x, y: camera.y, scale: camera.zoom }),
     zoom: (at, by) => look(zoomedAt(camera, at, by)),
     still: stillness,
   })
@@ -110,7 +110,7 @@
   }
   function flyTo(goal: Camera, leaving = NOBODY) {
     if (!out) return
-    zoomer.stop()
+    motion.stop()
     restZoom = goal.zoom
     trip = stillness() ? null : { goal, leaving }
     if (trip) run()
@@ -794,7 +794,7 @@
   }
   function leave() {
     if (phase === 'still') phase = 'flying'
-    zoomer.stop()
+    motion.stop()
     trip = null
     hand = FREE
     chosen = []
@@ -1036,9 +1036,9 @@
   function wheeled(event: WheelEvent) {
     event.preventDefault()
     look(camera)
-    const from = zoomer.goal()
+    const from = motion.scaleGoal
     const { zoom, ease } = aimed(from, event)
-    if (out) zoomer.toward(pointOf(event), zoom / from, ease)
+    if (out) motion.zoom(pointOf(event), zoom / from, ease)
   }
   const offstage = retried(() => import('./Offstage.svelte'))
 </script>

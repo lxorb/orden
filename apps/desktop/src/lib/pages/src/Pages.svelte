@@ -181,9 +181,6 @@
     hit: hitFor,
     sketch: () => sketched,
     aim: () => null,
-    pan: (dx, dy) => {
-      store.camera = store.held({ ...camera, x: camera.x - dx / camera.scale, y: camera.y - dy / camera.scale })
-    },
     apply,
     menu: menuAt,
     drop: () => {
@@ -255,7 +252,7 @@
     centre(node)
   }
   function centre({ x, y, width, height }: Box) {
-    store.camera = store.held({ ...camera, x: x + width / 2, y: y + height / 2 })
+    store.look({ ...camera, x: x + width / 2, y: y + height / 2 })
   }
   function foundAt(box: Box) {
     if (!centring) return
@@ -306,9 +303,6 @@
   $effect(() => () => papers.release())
   $effect(() => {
     if (focused && store.editing === null) host?.focus({ preventScroll: true })
-  })
-  $effect(() => () => {
-    store.halt()
   })
   const STAYS = { x: 0, y: 0 }
   const dragging = $derived.by(() => {
@@ -388,7 +382,6 @@
     if (target instanceof Element && target.closest('.orden-scrollbar')) return
     stopSnapping()
     if (!pointing.down(event)) return
-    store.halt()
     if (target instanceof Element && target.closest('.words.live')) event.preventDefault()
     if (pointing.gesture?.kind !== 'choose') letGo(host)
   }
@@ -489,10 +482,7 @@
         content: () => (store.range.last - store.range.first) * store.camera.scale + store.pane.height,
         visible: () => store.pane.height,
         at: () => (store.camera.y - store.range.first) * store.camera.scale,
-        to: (at) => {
-          store.halt()
-          store.camera = store.held({ ...store.camera, y: store.range.first + at / store.camera.scale })
-        },
+        to: (at) => store.look({ ...store.camera, y: store.range.first + at / store.camera.scale }),
       }),
     )
     bar = one
@@ -510,7 +500,6 @@
     if (!element) return
     return heldGestures(element, (at, by) => {
       stopSnapping()
-      store.halt()
       store.zoomAt(pointing.screenAt(at), by)
     })
   })
@@ -534,9 +523,7 @@
   }
   function onwheel(event: WheelEvent) {
     event.preventDefault()
-    pointing.halt()
     if (event.ctrlKey || event.metaKey) {
-      store.halt()
       stopSnapping()
       if (!pinching()) store.glideAt(pointing.screenAt(event), ctrlWheelZoom(event), wheelEase(event))
       return
@@ -564,7 +551,6 @@
     const turn = TURNS[event.key]
     const move = turn ? () => store.turnTo(showing + turn) : MOVES.find(([id]) => shortcuts.pressed(id, event))?.[1]
     if (!move) return false
-    store.halt()
     move()
     return true
   }
@@ -617,7 +603,6 @@
     if (tools.which !== 'select' && tools.which !== 'hand') return
     const card = tools.which === 'select' && writable ? cards.find((node) => within(node, point)) : undefined
     if (card && run.writeAt(store, card.id, { x: event.clientX, y: event.clientY })) return
-    store.halt()
     const fitted = store.fitted
     if (fitted && Math.abs(camera.scale - fitted) < fitted * 0.005) store.fitPage()
     else store.fitAgain()
@@ -725,7 +710,7 @@
         {camera}
         {width}
         {height}
-        ongo={(at: { x: number; y: number }) => (store.camera = { ...camera, x: at.x, y: at.y })}
+        ongo={(at: { x: number; y: number }) => store.look({ ...camera, x: at.x, y: at.y })}
       />
     {/if}
   </div>

@@ -1,4 +1,4 @@
-import { type Camera, clampScale, CLOSEST, framingBox, turnOf, zoomed, zoomGlide } from '../../camera/src/api'
+import { type Camera, clampScale, CLOSEST, framingBox, Motion, panned, turnOf, zoomed } from '../../camera/src/api'
 import type { Canvas } from '@orden/markdown/canvas'
 import { type Box, idSet, pickedBox, planeBox, removed, type TextNode, withNode, withText } from '../../plane/src/api'
 import { CANVAS, NotePlane } from './note-plane.svelte'
@@ -8,7 +8,7 @@ import type { NoteDoc, Tab } from '../../documents/src/api'
 
 const PADDING = 48
 const writingOf = (id: string): string => `writing:${id}`
-export interface Sighted {
+interface Sighted {
   x: number
   y: number
   width: number
@@ -88,23 +88,25 @@ export class CanvasStore {
   protected get closest(): number {
     return CLOSEST
   }
-  private readonly zoomer = zoomGlide<Sighted>({
-    scale: () => this.camera.scale,
+  readonly motion = new Motion<Sighted>({
+    camera: () => this.camera,
+    pan: (dx, dy) => this.pan(dx, dy),
     zoom: (at, by) => this.zoomNow(at, by),
     limit: (scale) => clampScale(scale, this.closest),
     still: stillness,
   })
-  zoomToward(at: Sighted, by: number, ease?: number) {
-    this.zoomer.toward(at, by, ease)
+  held(next: Camera): Camera {
+    return next
   }
-  zoomGoal(): number {
-    return this.zoomer.goal()
+  pan(dx: number, dy: number) {
+    this.camera = this.held(panned(this.camera, dx, dy))
   }
-  stillZoom() {
-    this.zoomer.stop()
+  look(next: Camera) {
+    this.motion.stop()
+    this.camera = this.held(next)
   }
   protected zoomNow(at: Sighted, by: number) {
-    this.camera = zoomed(this.camera, at.width, at.height, at.x, at.y, by, this.closest)
+    this.camera = this.held(zoomed(this.camera, at.width, at.height, at.x, at.y, by, this.closest))
   }
   protected get keptView(): KeptView {
     return this.camera
@@ -176,9 +178,8 @@ export class CanvasStore {
     if (this.picked.length) this.picked = []
   }
   fit(width: number, height: number) {
-    this.stillZoom()
     const box = planeBox(this.canvas)
-    if (box) this.camera = this.framingTurned(box, width, height)
+    if (box) this.look(this.framingTurned(box, width, height))
   }
   private endsOfEdges(ids: readonly string[]): string[] {
     const wanted = idSet(ids)
@@ -197,9 +198,8 @@ export class CanvasStore {
     this.frameOver(this.picked, width, height)
   }
   frameOver(ids: readonly string[], width: number, height: number) {
-    this.stillZoom()
     const box = pickedBox(this.canvas, ids) ?? pickedBox(this.canvas, this.endsOfEdges(ids))
-    if (box) this.camera = this.framingTurned(box, width, height)
+    if (box) this.look(this.framingTurned(box, width, height))
     else this.fit(width, height)
   }
 }

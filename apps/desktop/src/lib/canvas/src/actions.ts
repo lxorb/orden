@@ -400,10 +400,10 @@ function upright(store: CanvasStore, { width, height }: Pane): boolean {
   return true
 }
 function zoomedBy(store: CanvasStore, { width, height }: Pane, by: number) {
-  store.zoomToward({ x: width / 2, y: height / 2, width, height }, by)
+  store.motion.zoom({ x: width / 2, y: height / 2, width, height }, by)
 }
 export function actualSize(store: CanvasStore, pane: Pane) {
-  zoomedBy(store, pane, 1 / store.zoomGoal())
+  zoomedBy(store, pane, 1 / store.motion.scaleGoal)
 }
 interface KeyView extends Pane {
   onfind: () => void

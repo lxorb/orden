@@ -1,5 +1,5 @@
 import type { Canvas, InkPoint } from '@orden/markdown/canvas'
-import { Coast, graphPoint, screenPoint } from '../../camera/src/api'
+import { graphPoint, screenPoint } from '../../camera/src/api'
 import {
   type Asked,
   type Box,
@@ -51,7 +51,6 @@ export interface Surface {
   hit: (point: Point, coarse: boolean, over: EventTarget | null) => Hit
   sketch: () => Sketch
   aim: () => Point | null
-  pan: (dx: number, dy: number) => void
   apply: (effect: Asked, event?: PointerEvent) => void
   menu: (point: Point, buttons: number) => void
   drop: () => void
@@ -61,7 +60,6 @@ export class Pointing {
   readonly #contacts = new Contacts()
   readonly #stylus = new Stylus(navigator)
   readonly #right = new RightPan()
-  readonly #coast: Coast
   #glass: { left: number; top: number } | null = null
   #floating = 0
   #rubs: Rubbing
@@ -102,9 +100,8 @@ export class Pointing {
   constructor(on: Surface) {
     this.on = on
     this.#rubs = new Rubbing(this.index)
-    this.#coast = new Coast({ camera: () => on.store.camera, pan: on.pan })
     $effect(() => () => {
-      this.#coast.stop()
+      on.store.motion.stop()
       window.clearTimeout(this.#floating)
       if (this.machine.press) this.send({ kind: 'cancel', id: this.machine.press.id })
     })
@@ -186,7 +183,7 @@ export class Pointing {
     return this.gesture !== null || next.effects.some((one) => one.do !== 'leave')
   }
   #apply(effect: Effect, sketch: Sketch, event?: PointerEvent) {
-    const { store, pan, apply, menu: show } = this.on
+    const { store, apply, menu: show } = this.on
     switch (effect.do) {
       case 'pick':
         if (effect.ids.length === 1 && effect.ids[0]) store.pick(effect.ids[0], effect.adding)
@@ -222,7 +219,7 @@ export class Pointing {
         menu.hide()
         break
       case 'pan':
-        pan(effect.dx, effect.dy)
+        store.pan(effect.dx, effect.dy)
         break
       case 'menu':
         spendClick({ pointerType: 'touch' })
@@ -250,9 +247,6 @@ export class Pointing {
     window.clearTimeout(this.#floating)
     this.#floating = window.setTimeout(() => this.gone(), PEN_GONE)
   }
-  halt() {
-    this.#coast.stop()
-  }
   ownsMenu(event: MouseEvent): boolean {
     return this.#right.ownsMenu(event.timeStamp)
   }
@@ -278,7 +272,7 @@ export class Pointing {
     const pen = kind === 'pen'
     this.#stylus.saw(event)
     if (this.#contacts.echo(event)) return false
-    const stills = this.#coast.stop()
+    const stills = this.on.store.motion.hold(event)
     this.lastPen = pen
     if (event.button === 2 && !pen) {
       if (this.#right.down(event)) this.#capture(id)
@@ -313,7 +307,7 @@ export class Pointing {
     this.#stylus.saw(event)
     if (this.#right.holds(event)) {
       const by = this.#right.move(event)
-      if (by) this.on.pan(by.dx, by.dy)
+      if (by) this.on.store.pan(by.dx, by.dy)
       return
     }
     const { press } = this.machine
@@ -336,8 +330,8 @@ export class Pointing {
     else if (kind === 'pen') this.#floats()
     const guessed = sampled(typeof event.getPredictedEvents === 'function' ? event.getPredictedEvents() : [])
     this.send({ kind: 'move', id, at, screen: this.screenAt(event), samples, guessed })
-    if (this.gesture?.kind === 'pan' && mine && kind !== 'mouse') {
-      this.#coast.track(id, clientX, clientY, event.timeStamp)
+    if (this.gesture?.kind === 'pan' && !this.gesture.pressed && mine && kind !== 'mouse') {
+      this.on.store.motion.follow(id, samplesOf(event))
     }
   }
   readonly up = (event: PointerEvent) => {
@@ -354,8 +348,7 @@ export class Pointing {
     const hit = this.on.hit(at, pointerType === 'touch', null)
     const lift = event.type === 'pointerup' ? at : null
     this.send({ kind: 'up', id, at, screen: this.screenAt(event), hit, lift }, event)
-    if (this.gesture === null) this.#coast.release(id, event.timeStamp)
-    else this.#coast.forget()
+    this.on.store.motion.release(event)
     if (pointerType === 'touch') this.gone()
     else if (pointerType === 'pen') this.#floats()
   }
@@ -365,7 +358,7 @@ export class Pointing {
     this.send({ kind: 'doubt', id })
     if (this.#doubted === id) return
     this.#contacts.went(id)
-    this.#coast.forget()
+    this.on.store.motion.letGo(event)
     this.gone()
   }
 }

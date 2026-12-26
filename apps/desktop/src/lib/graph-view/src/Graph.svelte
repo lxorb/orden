@@ -7,7 +7,7 @@
   import { graphFilter, type Keeps } from './filter'
   import { masked } from './mask'
   import { type GraphColours, Layout, paint } from '../../graph-drawing/src/api'
-  import { type Camera, Coast, framing, graphPoint, nodeAt, panned, zoomed } from '../../camera/src/api'
+  import { type Camera, framing, graphPoint, Motion, nodeAt, panned, zoomed } from '../../camera/src/api'
   import { hear, wheelPixels } from '../../ui-kit/src/api'
   import { relativeTo, stillness } from '../../platform/src/api'
   import { repaints } from '../../repaints/src/api'
@@ -55,7 +55,7 @@
   let lastY = 0
   let travelled = 0
   const fingers = new Fingers()
-  const coast = new Coast({
+  const motion = new Motion({
     camera: () => camera,
     pan: (dx, dy) => {
       camera = panned(camera, dx, dy)
@@ -141,7 +141,7 @@
     if (canvas) return hear(canvas, { wheel: onWheel }, { passive: false })
   })
   onDestroy(() => {
-    coast.stop()
+    motion.stop()
     if (frame) cancelAnimationFrame(frame)
   })
   let laidOut: { graph: NoteGraph; by: string } | null = null
@@ -278,7 +278,7 @@
       return
     }
     if (event.button !== 0) return
-    coast.stop()
+    motion.hold(event)
     canvas?.setPointerCapture(event.pointerId)
     fingers.press(event.pointerId, { x: event.clientX, y: event.clientY })
     clicked = null
@@ -319,7 +319,7 @@
       if (drag === 'pan') {
         touched = true
         camera = panned(camera, dx, dy)
-        if (event.pointerType !== 'mouse') coast.track(event.pointerId, event.clientX, event.clientY, event.timeStamp)
+        if (event.pointerType !== 'mouse' && travelled > A_CLICK) motion.follow(event.pointerId, [event])
         schedule()
       } else if (travelled > A_CLICK) {
         touched = true
@@ -345,10 +345,10 @@
     const was = drag
     drag = 'none'
     if (event.type !== 'pointerup') {
-      coast.forget()
+      motion.letGo(event)
       return
     }
-    coast.release(event.pointerId, event.timeStamp)
+    motion.release(event)
     if (typeof was === 'object' && travelled <= A_CLICK) open(indexOf(was.node), tabAsk(event))
   }
   function onDoubleClick(event: MouseEvent) {
@@ -362,7 +362,6 @@
   }
   function onWheel(event: WheelEvent) {
     event.preventDefault()
-    coast.stop()
     touched = true
     const by = Math.exp(-wheelPixels(event).y * 0.0015)
     camera = zoomed(camera, width, height, ...spotOf(event.clientX, event.clientY), by)

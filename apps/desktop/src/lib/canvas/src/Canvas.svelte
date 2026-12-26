@@ -30,7 +30,6 @@
     ctrlWheelZoom,
     graphPoint,
     heldGestures,
-    panned,
     pinching,
     settledTurn,
     snapped,
@@ -192,7 +191,6 @@
     hit: (point, coarse) => hitFor(point, coarse),
     sketch: () => sketched,
     aim: () => pullTo,
-    pan: (dx, dy) => (store.camera = panned(camera, dx, dy)),
     apply,
     menu: (point, buttons) => showMenu(point, false, buttons),
     drop: () => menu.hide(),
@@ -407,7 +405,7 @@
     height = element.offsetHeight
     store.size = { width, height }
     if (placed && viewport.touch && was && height !== was) {
-      store.camera = panned(camera, 0, -(height - was) / 2)
+      store.pan(0, -(height - was) / 2)
     }
     if (placed) return
     placed = true
@@ -471,22 +469,18 @@
   }
   function onWheel(event: WheelEvent) {
     event.preventDefault()
-    pointing.halt()
     const held = event.ctrlKey || event.metaKey
     if (held && pinching()) return
     const notched = !held && freeScroll.notched(event)
     if (notched && !wheelFrom) wheelFrom = camera
-    if (freeScroll.flipped && wheelFrom) {
-      store.stillZoom()
-      store.camera = wheelFrom
-    }
+    if (freeScroll.flipped && wheelFrom) store.look(wheelFrom)
     if (!notched) wheelFrom = null
     if (held || notched) {
-      store.zoomToward({ ...pointing.screenAt(event), width, height }, ctrlWheelZoom(event), wheelEase(event))
+      store.motion.zoom({ ...pointing.screenAt(event), width, height }, ctrlWheelZoom(event), wheelEase(event))
       return
     }
     const by = freeScroll.wheel(event)
-    store.camera = panned(camera, -by.x, -by.y)
+    store.pan(-by.x, -by.y)
   }
   function onDoubleClick(event: MouseEvent) {
     if (touchMultiTapAt > 0 && event.timeStamp - touchMultiTapAt < 300) return

@@ -92,6 +92,15 @@ def scrolling(page) -> None:
     ck.fingers(page, (ck.middle(page, 0, -150), ck.middle(page, 0, 150)))
     now = ck.still(DRIVE, page)
     DRIVE.check(now["y"] > was["y"] + 200, f"a finger did not scroll the notebook back up: {was} to {now}")
+    up = ck.middle(page, 0, 150), ck.middle(page, 0, -150)
+    ways = []
+    for flicks in (1, 2):
+        page.locator(THUMB).first.click()
+        was = ck.still(DRIVE, page)
+        for _ in range(flicks):
+            ck.fingers(page, up)
+        ways.append(was["y"] - ck.still(DRIVE, page)["y"])
+    DRIVE.check(ways[1] > ways[0] * 2.2, f"a second flick did not add to the speed of the first: {ways} px")
     page.set_viewport_size({"width": 900, "height": 620})
     ck.still(DRIVE, page)
     sheet, whole = page.locator(".pages:visible .sheet").first.bounding_box(), ck.surface(page).bounding_box()
