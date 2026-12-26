@@ -262,6 +262,26 @@ describe('words and the draft they were written in change places in one write (l
     await signedIn('kim')
     await vi.waitFor(() => expect(world.sent).toEqual(['Dear @Lea']))
   })
+  test('so words that reach the draft while a message is being queued are in it with the message (lxorb/orden-issues#3083)', async () => {
+    await signedIn('kim')
+    chats.drafts.keep(CHAT, 'Dear all')
+    writeOwed()
+    await vi.waitFor(() => expect(onDisk()).toEqual([[], { [CHAT]: 'Dear all' }]))
+    const sending = post('Dear all', { from: CHAT })
+    chats.drafts.keep(CHAT, 'And one more')
+    await sending
+    expect(onDisk()).toEqual([['Dear all'], { [CHAT]: 'And one more' }])
+  })
+  test('so of two messages sent at once neither is a draft again (lxorb/orden-issues#3083)', async () => {
+    await signedIn('kim')
+    world.posting = false
+    const send = (text: string) => {
+      chats.drafts.keep(CHAT, text)
+      return post(text, { from: CHAT })
+    }
+    await Promise.all([send('one'), send('two')])
+    expect(onDisk()).toEqual([['one', 'two'], {}])
+  })
   test('so words the outbox refuses stay the draft they were, a message as an edit', async () => {
     await signedIn('kim')
     const edited = `${CHAT}/edit/m1`
@@ -290,7 +310,10 @@ describe('words and the draft they were written in change places in one write (l
   })
   const slowly = () => {
     const waiting: { done: () => void; fail: (error: Error) => void }[] = []
-    const queued = () => new Promise<void>((done, fail) => waiting.push({ done, fail }))
+    const queued = async ({ wrote }: { wrote: () => void }) => {
+      await new Promise<void>((done, fail) => waiting.push({ done, fail }))
+      wrote()
+    }
     return { waiting, queued }
   }
   test('so every send takes the words of its moment, and what is typed meanwhile stays (lxorb/orden-issues#2652)', async () => {
