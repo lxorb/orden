@@ -80,6 +80,7 @@ export {
   askSheet,
   focusEditorRegion,
   focusShownPane,
+  keyboardInApp,
   type PortName,
   needPort,
   portOf,

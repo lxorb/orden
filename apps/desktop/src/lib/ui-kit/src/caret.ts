@@ -1,5 +1,6 @@
 import type { TabKind } from '@orden/contracts'
 import { each, hear } from './hear'
+import { overlays } from './overlays'
 
 export interface Showing {
   kind: TabKind
@@ -31,17 +32,22 @@ export function takesWords(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.isContentEditable
 }
 let asked = false
+let pressed: EventTarget | null = null
 export function asks(): void {
   asked = true
 }
 export const front = { chosen: (): unknown => null }
 export function frontTakes(at: { focus: (how?: FocusOptions) => unknown } | null | undefined): void {
   front.chosen()
-  if (asked || !takesWords(document.activeElement)) at?.focus({ preventScroll: true })
+  if (asked || ![pressed, document.activeElement].some(takesWords)) at?.focus({ preventScroll: true })
 }
+let handing = false
+export const handingBack = (): boolean => handing
 export function handedBack(focus: () => void): void {
   const before = asked
+  handing = true
   focus()
+  handing = false
   asked = before
 }
 let acts = 0
@@ -50,12 +56,23 @@ function heard(event: Event): void {
   const act = event.isTrusted && event.type !== 'focusin' && event.type !== 'beforeinput'
   if (act) acts += 1
   if (event.type === 'wheel') return
+  pressed = event.type === 'pointerdown' ? event.target : null
   if (takesWords(event.target) || (event as KeyboardEvent).key === 'Escape') asked = false
   else if (act) asked = true
 }
 if (typeof document !== 'undefined' && 'addEventListener' in document) {
   const kinds = ['keydown', 'beforeinput', 'pointerdown', 'focusin', 'wheel'] as const
   hear(document, each(kinds, heard), { capture: true, passive: true })
+}
+export function letFieldGo(): void {
+  const at = document.activeElement
+  if (overlays.keyed > 0 || at === document.body || !(at instanceof HTMLElement)) return
+  const selection = getSelection()
+  const anchor = selection?.anchorNode
+  if (selection && !selection.isCollapsed && anchor && at.contains(anchor)) {
+    selection.removeAllRanges()
+  }
+  at.blur()
 }
 export function takesCaret(showing: Showing | null, claims: Claims): boolean {
   if (showing?.kind !== 'note' || showing.reading) return false

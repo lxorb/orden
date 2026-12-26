@@ -92,6 +92,7 @@
     const into = (event: FocusEvent) => {
       if (!slot.matches(':focus-visible')) return
       const last = cameFromAfter(slot, event.relatedTarget)
+      workspace.activate(tab.id)
       void invoke('keyboard_into', { tab: tab.id, last }).catch(() => undefined)
     }
     return hear(slot, { focus: into })
@@ -386,7 +387,7 @@
   const site = $derived(siteOf(page.url))
   const takeover = $derived(agentMarks.takeovers[tab.id] ?? null)
   $effect(() => {
-    if (!page.find.open || page.loading) return
+    if (!page.find.asked || page.loading) return
     untrack(() => seek(tab.id, page, page.find.query, 'fresh'))
   })
   function onKeydown(event: KeyboardEvent) {
@@ -448,7 +449,7 @@
       void fullscreen.toggle(workspace.panes)
     },
     print: () => void pages.print(tab.id),
-    find: isDesktop ? () => (page.find.open = true) : undefined,
+    find: isDesktop ? () => (page.find.asked = {}) : undefined,
     get lock() {
       const path = tab.path
       if (path === null || locked === 'archived' || (locked === null && !pageLock.lockable(path))) return undefined
@@ -601,9 +602,10 @@
     {/await}
   {/if}
 
-  {#if page.find.open}
+  {#if page.find.asked}
     {#await findBar() then FindBar}
       <FindBar
+        asked={page.find.asked}
         query={page.find.query}
         count={page.find.count}
         current={page.find.at}
@@ -667,6 +669,10 @@
       class:fitted={page.under !== null}
       style:background-image={picture === null ? 'none' : `url(${picture})`}
       bind:this={hole}
+      onmousedown={(event) => {
+        event.preventDefault()
+        workspace.activate(tab.id)
+      }}
       use:dropOver={(event) => hole && overPage(tab.id, hole, event, page.zoom)}
       ondragleave={() => leftPage(tab.id)}
       ondrop={(event) => hole && droppedOnPage(tab.id, hole, event, page.zoom)}

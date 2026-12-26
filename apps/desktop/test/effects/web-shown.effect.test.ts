@@ -179,7 +179,9 @@ test('F6 steps the keyboard into the page, where it was, and out of it to the pa
   for (const [way, after] of [[1, 'right'] as const, [-1, 'tabs'] as const]) {
     asked.length = 0
     expect(stepRegionFocus(way)).toBe(true)
-    expect(asked).toEqual([{ command: 'keyboard_back', args: { tab: tab.id } }])
+    await vi.waitFor(() =>
+      expect(asked).toMatchObject([{ command: 'keyboard_wants', args: { tab: tab.id, layers: 0 } }]),
+    )
     ;(document.activeElement as HTMLElement).blur()
     document.documentElement.setAttribute(IN_A_PAGE, '')
     expect(stepRegionFocus(way)).toBe(true)
@@ -187,13 +189,22 @@ test('F6 steps the keyboard into the page, where it was, and out of it to the pa
     document.documentElement.removeAttribute(IN_A_PAGE)
   }
 })
+test('a press on the page takes the keyboard from the address one was writing', async () => {
+  const { tab, field } = await opened()
+  field.focus()
+  field.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }))
+  world.hears.get('orden://web-chosen')?.({ tab: tab.id })
+  await frames()
+  expect(asked.filter((one) => one.command === 'keyboard_wants').at(-1)?.args).toMatchObject({ tab: tab.id })
+  expect(document.activeElement).not.toBe(field)
+})
 test('F6 steps through the bar of a tab whose page is not there', async () => {
   world.building = new Promise(() => undefined)
   const { at } = await betweenRegions()
   asked.length = 0
   const walked = [1, 1].map((way) => (stepRegionFocus(way), at()))
   expect(walked).toEqual(['editor', 'right'])
-  expect(commands()).not.toContain('keyboard_back')
+  expect(commands()).not.toContain('keyboard_wants')
 })
 test("a page's F6 goes to the address under a tab's card, and stays with a menu that is open", async () => {
   const { field } = await opened()
@@ -305,17 +316,18 @@ test.each([
   const ready = startup.shown()
   await frames()
   await ready
+  asked.length = 0
   if (address) workspace.openPage(address)
   else workspace.openWebsite()
-  draw(workspace.tabs.at(-1)!)
+  const tab = workspace.tabs.at(-1)!
+  draw(tab)
   await frames()
-  asked.length = 0
   kept.shown = true
   await frames()
   const field = document.querySelector('.web input')
   if (page) expect(document.activeElement).not.toBe(field)
   else await soon(() => expect(document.activeElement).toBe(field))
-  expect(commands().includes('keyboard_back')).toBe(page)
+  expect(asked.filter((one) => one.command === 'keyboard_wants').at(-1)?.args.tab ?? null).toBe(page ? tab.id : null)
 })
 test('a key pressed in a dialog over the page, or already taken, is not for the page', async () => {
   await opened()

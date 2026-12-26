@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { providePort } from '@orden/contracts'
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 
 const called: { command: string; args: Record<string, unknown> }[] = []
@@ -241,21 +242,25 @@ describe('a modifier tapped twice in a page', () => {
   })
 })
 describe('an ask', () => {
-  test('for the find opens the bar', () => {
+  test('for the find opens the bar, and is a new ask each time', () => {
     const one = new Page()
     answer({ tab: 't1', key: 'find' }, one)
-    expect(one.find.open).toBe(true)
+    const { asked } = one.find
+    expect(asked).not.toBeNull()
+    answer({ tab: 't1', key: 'find' }, one)
+    expect(one.find.asked).not.toBeNull()
+    expect(one.find.asked).not.toBe(asked)
     expect(called).toEqual([])
   })
   test('for a step opens a shut bar too, as Chrome does', () => {
     const one = new Page()
     sought('t1', one, 'next')
-    expect(one.find.open).toBe(true)
+    expect(one.find.asked).not.toBeNull()
     expect(called).toEqual([])
   })
   test("for a step walks an open bar's matches", async () => {
     const one = new Page()
-    one.find.open = true
+    one.find.asked = {}
     one.find.query = 'orden'
     answer({ tab: 't1', key: 'previous' }, one)
     await settle()
@@ -266,7 +271,7 @@ describe('an ask', () => {
     answer({ tab: 't1', key: 'address' }, one)
     const first = addressing.asked
     expect(first?.page).toBe(one)
-    expect(one.find.open).toBe(false)
+    expect(one.find.asked).toBeNull()
     answer({ tab: 't1', key: 'address' }, one)
     expect(addressing.asked).not.toBe(first)
     expect(addressing.asked?.page).toBe(one)
@@ -275,19 +280,18 @@ describe('an ask', () => {
 describe('the bar', () => {
   test('lets go of the marks when the word is gone, and when it closes', async () => {
     const one = new Page()
-    one.find = { open: true, query: 'a', count: 3, at: 1 }
+    one.find = { asked: {}, query: 'a', count: 3, at: 1 }
     seek('t1', one, '', 'fresh')
     expect(one.find).toMatchObject({ query: '', count: 0, at: -1 })
     shut('t1', one)
-    expect(one.find.open).toBe(false)
+    expect(one.find.asked).toBeNull()
     await settle()
-    expect(called.map((one) => one.command)).toEqual(['web_find_stop', 'web_find_stop', 'keyboard_back'])
+    expect(called.map((one) => one.command)).toEqual(['web_find_stop', 'web_find_stop'])
   })
-  test('gives the page its keyboard back as it closes, as in Chrome', async () => {
-    const one = new Page()
-    one.find = { open: true, query: 'a', count: 3, at: 1 }
-    shut('t1', one)
-    await settle()
-    expect(called.at(-1)).toEqual({ command: 'keyboard_back', args: { tab: 't1' } })
+  test('gives the page its keyboard back as it closes, as in Chrome', () => {
+    const editor = vi.fn(() => true)
+    onTestFinished(providePort('shell.focus', { editor, shown: () => false, inApp: () => undefined }))
+    shut('t1', new Page())
+    expect(editor).toHaveBeenCalledOnce()
   })
 })

@@ -5,7 +5,7 @@ import { modes } from './modes/src/api'
 import { shortcuts } from './shortcuts/src/api'
 import { spaceArchiving } from './spaces/src/api'
 import { frontTakes, keyboardStays, overlays, takesCaret, viewport } from './ui-kit/src/api'
-import { editorTakes, workspace } from './workspace/src/api'
+import { editorTakes, pageInFront, workspace } from './workspace/src/api'
 import type { EditorView } from '@orden/editor'
 
 interface Hears {
@@ -124,6 +124,6 @@ export function caretInto(current: EditorView | null | undefined, tab: Shown | n
   }
   return caretAfterPaint(intoNote, () => {
     if (note()) intoNote()
-    else if (free()) editorTakes()
+    else if (free() && pageInFront() === null) editorTakes()
   })
 }

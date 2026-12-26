@@ -37,7 +37,7 @@ export function webRows(): CommandExtension[] {
       agents: 'view',
       label: 'Find',
       hint: shortcuts.hint('edit.find'),
-      run: () => (page.find.open = true),
+      run: () => (page.find.asked = {}),
     },
     {
       id: 'web-mute',

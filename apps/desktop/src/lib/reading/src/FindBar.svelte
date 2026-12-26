@@ -12,7 +12,7 @@
   import { shortcuts } from '../../shortcuts/src/api'
 
   const {
-    asked = {},
+    asked,
     query,
     count,
     current,

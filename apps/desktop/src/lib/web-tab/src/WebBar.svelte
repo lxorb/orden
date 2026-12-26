@@ -1,6 +1,7 @@
 <script lang="ts">
   import { inkOf } from '../../glyphs/src/api'
   import Glyph from './Glyph.svelte'
+  import { keyboardInApp } from '@orden/contracts'
   import { onMount, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import ArrowDownToLine from 'lucide/dist/esm/icons/arrow-down-to-line.mjs'
@@ -12,8 +13,8 @@
   import RotateCw from 'lucide/dist/esm/icons/rotate-cw.mjs'
   import X from 'lucide/dist/esm/icons/x.mjs'
   import { middleOpens } from '../../workspace/src/api'
-  import { hear, LOCK_MARK, longPress, overlays, together } from '../../ui-kit/src/api'
-  import { dur, scale, IN_A_PAGE, isDesktop, keyboardBack } from '../../platform/src/api'
+  import { frontTakes, hear, LOCK_MARK, longPress, overlays, together } from '../../ui-kit/src/api'
+  import { dur, isDesktop, scale } from '../../platform/src/api'
   import { shortcuts, showTab } from '../../shortcuts/src/api'
   import AddressField from './AddressField.svelte'
   import PrivateMark from './PrivateMark.svelte'
@@ -86,20 +87,15 @@
   function arrive() {
     const was = page.keyboard
     page.keyboard = null
-    if (focused && (was === 'address' || (blank && !page.seen))) take()
-    else if (focused && !blank && isDesktop) void keyboardBack(tab)
+    if (focused && (was === 'address' || (blank && !page.seen))) frontTakes({ focus: take })
     page.seen = true
-  }
-  function leave() {
-    field?.keep()
-    if (focused && document.documentElement.hasAttribute(IN_A_PAGE)) page.keyboard = 'page'
   }
   let wasShown = untrack(() => shown)
   $effect(() => {
     const on = shown
     if (on === wasShown) return
     wasShown = on
-    untrack(on ? arrive : leave)
+    untrack(on ? arrive : () => field?.keep())
   })
   onMount(() => {
     if (shown) arrive()
@@ -119,19 +115,10 @@
       event.preventDefault()
       onstep('stop')
     }
-    const unheard = together(hear(window, { keydown: key }, true), hear(window, { keydown: escape }))
-    const root = document.documentElement
-    const paged = new MutationObserver(() => {
-      if (shown && focused && root.hasAttribute(IN_A_PAGE)) page.keyboard = 'page'
-    })
-    paged.observe(root, { attributes: true, attributeFilter: [IN_A_PAGE] })
-    return () => {
-      paged.disconnect()
-      unheard()
-      if (shown && focused && document.documentElement.hasAttribute(IN_A_PAGE)) page.keyboard = 'page'
-    }
+    return together(hear(window, { keydown: key }, true), hear(window, { keydown: escape }))
   })
   function take() {
+    keyboardInApp(true)
     field?.take()
   }
   const answered = untrack(() => addressing.asked)

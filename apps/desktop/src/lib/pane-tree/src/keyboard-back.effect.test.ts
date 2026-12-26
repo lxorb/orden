@@ -1,18 +1,23 @@
 import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
+import { settle } from '../../../../test/effects/settle'
 import { disk, machine } from '../../../../test/machine'
 
 vi.mock('../../platform/src/tauri', () => machine())
+vi.mock('../../windows/src/api', () => ({ hearHere: () => Promise.resolve(() => undefined) }))
 Element.prototype.scrollIntoView = () => undefined
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList
 Range.prototype.getBoundingClientRect = () => new DOMRect()
-const { workspace } = await import('../../workspace/src/api')
+const { providePort } = await import('@orden/contracts')
+const { keyboard, workspace } = await import('../../workspace/src/api')
 const { cycleTab } = await import('../../tab-cycle/src/api')
+const { asks } = await import('../../ui-kit/src/api')
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
 const Pane = (await import('./Pane.svelte')).default
 let target: HTMLElement
 let shown: ReturnType<typeof mount> | null = null
-let keyboardInApp = false
+let unport: () => void
+const asked = vi.spyOn(disk, 'invoke')
 const realFocus = document.hasFocus.bind(document)
 beforeEach(() => {
   viewport.device = 'desktop'
@@ -23,8 +28,8 @@ beforeEach(() => {
   for (const name of ['A', 'B', 'Closed']) disk.files.set(`/space/${name}.md`, `Words of ${name}.`)
   target = document.createElement('div')
   document.body.append(target)
-  keyboardInApp = false
-  document.hasFocus = () => keyboardInApp
+  document.hasFocus = () => false
+  unport = providePort('shell.focus', { editor: () => false, shown: () => false, inApp: (has) => keyboard.inApp(has) })
 })
 afterEach(() => {
   if (shown) void unmount(shown, { outro: false })
@@ -32,6 +37,7 @@ afterEach(() => {
   target.remove()
   workspace.tabs = []
   document.hasFocus = realFocus
+  unport()
 })
 function onAPage(): { one: string; two: string; page: string } {
   workspace.openBlank('One', 'The first note.')
@@ -43,60 +49,79 @@ function onAPage(): { one: string; two: string; page: string } {
   workspace.activate(page)
   shown = mount(Pane, { target, props: { pane: workspace.panes.focused } })
   flushSync()
-  disk.sent.length = 0
+  asked.mockClear()
   return { one, two, page }
 }
-const taken = () => disk.asked('keyboard_own').length
-test.each([
-  ['a press on its tab or a pick in the overview', ({ one }: { one: string }) => workspace.activate(one)],
+const wants = async (): Promise<unknown> => {
+  flushSync()
+  await settle()
+  const said = asked.mock.calls.filter(([command]) => command === 'keyboard_wants').at(-1)
+  return said ? (said[1]?.tab ?? 'the app') : 'nothing new'
+}
+test.each<[string, (tabs: { one: string }) => unknown]>([
+  ['a press on its tab or a pick in the overview', ({ one }) => workspace.activate(one)],
   ['Ctrl+Tab', () => cycleTab(-1)],
   ['a new note', () => workspace.openBlank('Three', '')],
   [
     'a terminal',
     () => workspace.openUnsaved('terminal', JSON.stringify({ shell: 'bash', folder: null, key: 'k' }), 'Shell'),
   ],
-])('a switch from a web page by %s takes the keyboard from the page at once', (_, go) => {
+  ['quick open', () => workspace.openEntry('/space/Closed.md')],
+  ['a click in the list', () => workspace.openEntry('/space/Closed.md', { preview: true })],
+])('a switch from a web page by %s takes the keyboard from the page at once', async (_, go) => {
   const tabs = onAPage()
-  go(tabs)
-  flushSync()
-  expect(taken()).toBe(1)
+  await go(tabs)
+  expect(await wants()).toBe('the app')
 })
-test.each([
-  ['quick open', (path: string) => workspace.openEntry(path)],
-  ['a click in the list', (path: string) => workspace.openEntry(path, { preview: true })],
-])('a note opened from a web page by %s takes the keyboard from the page once it is shown', async (_, go) => {
-  onAPage()
-  await go('/space/Closed.md')
-  flushSync()
-  expect(workspace.active?.path).toBe('/space/Closed.md')
-  expect(taken()).toBe(1)
-})
-test('a step back or forth in a note tab while the keyboard is in a page takes it back', async () => {
-  onAPage()
-  await workspace.openEntry('/space/A.md', { preview: true })
-  await workspace.openEntry('/space/B.md', { preview: true })
-  flushSync()
-  const note = workspace.active
-  expect(note?.path).toBe('/space/B.md')
-  disk.sent.length = 0
-  workspace.goBack(note?.id ?? null)
-  await vi.waitFor(() => expect(workspace.active?.path).toBe('/space/A.md'))
-  flushSync()
-  expect(taken()).toBe(1)
-  workspace.goForward(note?.id ?? null)
-  await vi.waitFor(() => expect(workspace.active?.path).toBe('/space/B.md'))
-  flushSync()
-  expect(taken()).toBe(2)
-})
-test('a switch with the keyboard already in the app, or to a web page, asks for nothing', () => {
-  const { one, two, page } = onAPage()
-  keyboardInApp = true
-  workspace.activate(one)
-  flushSync()
-  workspace.activate(two)
-  flushSync()
-  keyboardInApp = false
+test('the keyboard is wanted for the page in front of the pane in use, however it came to be that, but for a field one writes in', async () => {
+  const { one, page } = onAPage()
+  workspace.split('row', page)
+  const beside = workspace.active?.id
+  expect(beside).not.toBe(page)
+  expect(await wants()).toBe(beside)
   workspace.activate(page)
+  expect(await wants()).toBe(page)
+  workspace.focusPane(workspace.tabs.find((tab) => tab.id === beside)?.paneId ?? '')
+  expect(await wants()).toBe(beside)
+  const other = workspace.tabs.find((tab) => tab.id === page)?.paneId ?? ''
+  workspace.panes.pointAt(other)
   flushSync()
-  expect(taken()).toBe(0)
+  expect(workspace.panes.focusedId).toBe(other)
+  expect(await wants()).toBe(beside)
+  workspace.activate(page)
+  expect(await wants()).toBe(page)
+  workspace.activate(beside ?? '')
+  expect(await wants()).toBe(beside)
+  keyboard.inApp(true)
+  expect(await wants()).toBe('the app')
+  workspace.activate(beside ?? '')
+  expect(await wants()).toBe(beside)
+  keyboard.inApp(true)
+  expect(await wants()).toBe('the app')
+  keyboard.inApp(false)
+  expect(await wants()).toBe(beside)
+  const field = document.body.appendChild(document.createElement('input'))
+  field.focus()
+  keyboard.inApp(true)
+  workspace.activate(page)
+  expect(await wants()).toBe('the app')
+  asks()
+  workspace.activate(page)
+  expect(await wants()).toBe(page)
+  field.remove()
+  workspace.activate(one)
+  expect(await wants()).toBe('the app')
+})
+test('a press on a field over the page of another pane never sends the keyboard to that page', async () => {
+  const { page } = onAPage()
+  workspace.split('row', page)
+  await wants()
+  asked.mockClear()
+  const field = document.body.appendChild(document.createElement('input'))
+  onTestFinished(() => field.remove())
+  field.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+  keyboard.inApp(true)
+  workspace.focusPane(workspace.tabs.find((tab) => tab.id === page)?.paneId ?? '')
+  expect(await wants()).toBe('the app')
+  expect(asked.mock.calls.filter(([command, args]) => command === 'keyboard_wants' && args?.tab === page)).toEqual([])
 })

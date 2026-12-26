@@ -7,7 +7,7 @@ import { undoToast } from '../../src/lib/undo-toast/src/api'
 import { failed, focusEditor, focusShown, workspace } from '../../src/lib/workspace/src/api'
 import UndoToast from '../../src/lib/workspace/src/UndoToast.svelte'
 
-providePort('shell.focus', { editor: focusEditor, shown: focusShown })
+providePort('shell.focus', { editor: focusEditor, shown: focusShown, inApp: () => undefined })
 await Promise.all([toastDoor.ask(), watchKeyboard()])
 let shown: ReturnType<typeof mount>
 beforeEach(() => {

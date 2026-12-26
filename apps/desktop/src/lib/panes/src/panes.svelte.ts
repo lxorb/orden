@@ -30,7 +30,7 @@ export interface Dragging {
 }
 export class Panes {
   frame = $state<Frame>(pane(identifier()))
-  private front = $state.raw({ pane: '', fills: false })
+  private front = $state.raw<{ pane: string; fills: boolean; keys?: string }>({ pane: '', fills: false })
   chosen = $state.raw({})
   wide = $state(0)
   tall = $state(0)
@@ -69,6 +69,7 @@ export class Panes {
   readonly count: number = $derived(this.all.length)
   readonly focused: Pane = $derived(paneInUse(this.frame, this.front.pane))
   readonly focusedId: string = $derived(this.focused.id)
+  readonly keyed: Pane = $derived(paneInUse(this.frame, this.front.keys ?? this.front.pane))
   get fills(): string | null {
     const { pane, fills } = this.front
     return fills && pane === this.focusedId ? pane : null
@@ -83,8 +84,12 @@ export class Panes {
     return paneIn(this.frame, id)
   }
   focus(id: string) {
-    if (id === this.focusedId || !paneIn(this.frame, id)) return
+    if ((id === this.focusedId && this.keyed.id === id) || !paneIn(this.frame, id)) return
     this.work(id)
+    this.changed()
+  }
+  pointAt(id: string) {
+    this.front = { pane: id, fills: false, keys: this.keyed.id }
     this.changed()
   }
   focusNext() {

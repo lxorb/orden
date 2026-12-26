@@ -1,20 +1,20 @@
 import { createEditor, type EditorView } from '@orden/editor'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { idle, settle } from './settle'
 
 const asked: string[] = []
-let pageTakesIt = false
 vi.mock('../../src/lib/platform/src/tauri', () => ({
   isDesktop: true,
   invoke: (command: string) => {
     asked.push(command)
-    return Promise.resolve(command === 'keyboard_back' || command === 'keyboard_went' ? pageTakesIt : undefined)
+    return Promise.resolve(undefined)
   },
 }))
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList
 Range.prototype.getBoundingClientRect = () => new DOMRect()
 Element.prototype.getClientRects = () => [new DOMRect(0, 0, 10, 10)] as unknown as DOMRectList
 const { overlays } = await import('../../src/lib/ui-kit/src/overlays')
+const { IN_A_PAGE } = await import('../../src/lib/platform/src/api')
 await import('../../src/lib/ui-controls/src/keyboard-home')
 const { caretAfterPaint } = await import('../../src/lib/app-support')
 const { focusEditor, stepRegionFocus, workspace } = await import('../../src/lib/workspace/src/api')
@@ -43,7 +43,6 @@ beforeEach(() => {
   editor = createEditor({ parent: place, doc: 'Words' })
   terminal = place.appendChild(document.createElement('textarea'))
   terminal.className = 'xterm-helper-textarea'
-  pageTakesIt = false
   window.dispatchEvent(new FocusEvent('blur'))
   asked.length = 0
 })
@@ -71,10 +70,10 @@ test('a layer closing gives the keyboard back to the note, though a button was p
   await vi.waitFor(() => expect(focused()).toBe(editor.contentDOM))
 })
 test('or to the site that had it, however long that takes to be shown', async () => {
-  terminal.focus()
-  pageTakesIt = true
+  document.documentElement.setAttribute(IN_A_PAGE, '')
+  onTestFinished(() => document.documentElement.removeAttribute(IN_A_PAGE))
   layer()()
-  await vi.waitFor(() => expect(asked).toContain('keyboard_back'))
+  await vi.waitFor(() => expect(asked).toContain('keyboard_wants'))
   vi.spyOn(document, 'hasFocus').mockReturnValue(true)
   await idle(1500)
   expect(focused()).toBe(document.body)

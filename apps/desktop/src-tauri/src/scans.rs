@@ -32,7 +32,7 @@ fn a_command_on_the_window_s_thread_waits_for_nothing_itself() {
             );
         }
     }
-    assert!(checked > 50, "the scan found the commands it is about ({checked})");
+    assert!(checked > 40, "the scan found the commands it is about ({checked})");
     assert!(late.is_empty(), "waits on the window's thread, say async: {late:#?}");
 }
 fn holds_over_something_slow(lines: &[&str], at: usize) -> bool {

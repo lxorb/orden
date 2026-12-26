@@ -24,7 +24,7 @@ describe('a web tab kept mounted behind another of its pane', () => {
     expect(tab).toMatch(/<WebBar\b[^>]*?\{shown\}/)
     expect(tab).toMatch(/<WebHistory\b[^>]*?\{shown\}/)
     const bar = readFileSync(join(import.meta.dirname, '../src/WebBar.svelte'), 'utf8')
-    expect(bar).toMatch(/untrack\(on \? arrive : leave\)/)
+    expect(bar).toMatch(/untrack\(on \? arrive : \(\) => field\?\.keep\(\)\)/)
   })
 })
 const SITE = 'https://a.example/'

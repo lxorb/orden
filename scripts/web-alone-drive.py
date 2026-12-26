@@ -69,6 +69,14 @@ return [...document.querySelectorAll('[data-pane]')].flatMap((node) => {
     box: { x: box.x, y: box.y, width: box.width, height: box.height } }]
 })
 """
+ADDRESS = """
+const box = [...document.querySelectorAll(`[data-pane="${%s}"] input[aria-label="Address"]`)].map((one) => one.getBoundingClientRect()).find((one) => one.width > 8)
+return [box.x + box.width / 2, box.y + box.height / 2]
+"""
+WRITTEN = """
+const at = document.activeElement
+return at?.closest('[data-pane]')?.dataset.pane === %s && at.getAttribute('aria-label') === 'Address' && at.value === 'kkk' ? 'kkk' : null
+"""
 HELD = "return { overview: !!document.documentElement.dataset.overview || !!document.querySelector('.canvas .window'), still: orden.pages.still }"
 STATE = """
 const ws = orden.workspace
@@ -229,16 +237,18 @@ class Drive:
     def told(self, name: str) -> str:
         self.app.eval(f"orden.workspace.activate({json.dumps(self.tabs[name])}); return true")
         return f"told to {name}"
+    def click(self, at: tuple[int, int], held: float = 0.02) -> None:
+        self.pointer.move(*at)
+        time.sleep(0.03)
+        self.pointer.press(True)
+        time.sleep(held)
+        self.pointer.press(False)
     def pressed(self, name: str) -> str:
         try:
             x, y = self.screen(*tab_press.tab_at(self.app.eval, tab_press.pick(self.tabs[name]), name, 2.0))
         except tab_press.Unpressable:
             return self.told(name)
-        self.pointer.move(x, y)
-        time.sleep(0.03)
-        self.pointer.press(True)
-        time.sleep(0.02)
-        self.pointer.press(False)
+        self.click((x, y))
         return f"pressed {name}"
     def overview(self) -> str:
         self.pointer.alt_alt()
@@ -248,11 +258,7 @@ class Drive:
             self.pointer.escape()
             return "the overview, which never opened"
         one = self.luck.choice(windows)
-        self.pointer.move(*self.screen(one["x"], one["y"]))
-        time.sleep(0.05)
-        self.pointer.press(True)
-        time.sleep(0.03)
-        self.pointer.press(False)
+        self.click(self.screen(one["x"], one["y"]))
         time.sleep(0.3)
         if self.app.eval("return !!document.querySelector('.canvas .window') || null") is True:
             self.pointer.escape()
@@ -317,6 +323,14 @@ class Drive:
             if name == front and not any(one.get("kind") == "painted" for one in told[last:]):
                 return f"{story}, not painted since it showed"
         return None
+    def typed(self) -> list[str]:
+        until = time.monotonic() + ARRIVES
+        got: list[str] = []
+        while not got and time.monotonic() < until:
+            since = time.monotonic()
+            self.pointer.tap("k")
+            got = self.heard(since, 0.3, "key")
+        return got
     def at_once(self, how: str, number: int) -> None:
         time.sleep(self.luck.choice([0.0, 0.02, 0.06, 0.12, 0.25]))
         pane = self.focused()
@@ -338,6 +352,11 @@ class Drive:
                 self.wrong.append(f"switch {number}, {how}: the pane's pages did not say what they show: {why}")
             return
         pane = told
+        front = self.name_of(pane["front"])
+        if quiet and how.startswith("pressed") and front in COLOURS:
+            keys = self.typed()
+            if keys[:1] != [front]:
+                self.wrong.append(f"switch {number}, {how}: once {front} stood in the pane a key typed reached {keys or 'no page'}")
         held = self.app.eval(HELD)
         before, after, got = self.press(self.middle(pane, True))
         if before != after or not isinstance(held, dict) or held.get("overview"):
@@ -386,6 +405,27 @@ class Drive:
             want = [self.name_of(pane["front"])] if pane["kind"] == "web" else []
             if got[:1] != want:
                 self.wrong.append(f"switch {number}, {how}: a press in the pane of {self.name_of(pane['front'])}, showing {before}, reached {got or 'no page'}" + self.why(self.pressed_at, self.middle(pane, True), "press"))
+    def bars(self) -> None:
+        for start, side in ((LEFT[0], RIGHT[0]), (RIGHT[0], LEFT[0]), (LEFT[0], LEFT[0]), (RIGHT[0], RIGHT[0])) * 2:
+            what = f"the address over {side} pressed while {start} was in use"
+            for name in (LEFT[0], RIGHT[0], start):
+                self.told(name)
+            if not waited(lambda: self.typed()[:1] == [start], ARRIVES, 0.05):
+                self.wrong.append(f"{what}: before it no key typed reached {start}")
+                continue
+            pane = next(one for one in self.panes() if one["front"] == self.tabs[side])
+            since = time.monotonic()
+            self.click(self.screen(*self.app.eval(ADDRESS % json.dumps(pane["id"]))), self.luck.choice([0.02, 0.1, 0.4]))
+            time.sleep(self.luck.choice([0.1, 0.3]))
+            for _ in range(3):
+                self.pointer.tap("k")
+            words = waited(lambda: self.app.eval(WRITTEN % json.dumps(pane["id"])) or None, 1.0, 0.05)
+            if (got := self.heard(since, 0.3, "key")) or words != "kkk":
+                self.wrong.append(f"{what}: 3 keys typed reached {got or 'no page'}, and the field has {words}")
+            self.pointer.escape()
+            self.pointer.escape()
+            if (keys := self.typed())[:1] != [side]:
+                self.wrong.append(f"{what}: once it was left a key typed reached {keys or 'no page'}")
 def opened(app: App, url: str) -> dict[str, str]:
     tabs: dict[str, str] = {}
     def page(name: str) -> None:
@@ -446,6 +486,8 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
             break
         if number % 20 == 0:
             print(f"switch {number}: {how}, {len(drive.wrong)} wrong so far", flush=True)
+    if not drive.wrong:
+        drive.bars()
     app.wrong.extend(drive.wrong)
     failed = {name: said.get("failed") for _, name, said in HEARD if said.get("failed")}
     gaps = {}

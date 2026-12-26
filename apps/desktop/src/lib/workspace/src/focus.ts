@@ -1,8 +1,9 @@
 import { boxOfPane, paneAround } from '../../panes/src/api'
-import { IN_A_PAGE, isDesktop, keyboardBack } from '../../platform/src/api'
+import { IN_A_PAGE } from '../../platform/src/api'
 import type { Panel } from '../../session/src/api'
 import { frontTakes } from '../../ui-kit/src/api'
 import { agentMarks } from './agent-marks.svelte'
+import { pageInFront } from './keyboard.svelte'
 import { isRegion, type Region, REGIONS, stepRegion } from './regions'
 import { workspace } from './workspace.svelte'
 
@@ -75,17 +76,17 @@ function focusRegion(name: Region, panel?: Panel, still = false): boolean {
   if (!entry) return false
   const page = entry.dataset.webTab
   if (page !== undefined) {
-    void keyboardBack(page)
+    workspace.activate(page)
     return true
   }
   entry.focus({ preventScroll: still })
   return document.activeElement === entry
 }
 export function focusEditor(still = false): boolean {
-  const tab = workspace.active
-  if (tab?.kind !== 'web' || !isDesktop || workspace.isNewTab(tab)) return focusRegion('editor', undefined, still)
+  const page = pageInFront()
+  if (page === null) return focusRegion('editor', undefined, still)
   stopGoing()
-  void keyboardBack(tab.id)
+  workspace.activate(page)
   return true
 }
 export const editorTakes = (): void => frontTakes({ focus: () => focusEditor() })

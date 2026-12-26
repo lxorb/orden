@@ -288,6 +288,7 @@ const ONLY_IN: Law[] = [
       'lib/overview/src/Overview.svelte',
       'lib/pane-tree/src/editor-states.ts',
       'lib/ui-controls/src/Cropper.svelte',
+      'lib/ui-controls/src/keyboard-home.ts',
     ],
   },
   {
@@ -317,6 +318,7 @@ const ONLY_IN: Law[] = [
       'lib/titlebar/src/Titlebar.svelte',
       'lib/ui-controls/src/Cropper.svelte',
       'lib/ui-controls/src/Hint.svelte',
+      'lib/ui-controls/src/keyboard-home.ts',
       'lib/ui-controls/src/typing-pointer.ts',
       'lib/ui-kit/src/drags.ts',
       'lib/ui-kit/src/follows.ts',

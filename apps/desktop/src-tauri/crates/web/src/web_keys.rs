@@ -324,11 +324,13 @@ fn page_took_focus(mode: u8, detail: u8) -> bool {
     !matches!(mode, 1 | 2) && !matches!(detail, 5..=7)
 }
 #[cfg(target_os = "linux")]
-pub use grabbed::{focus_in, focus_to, listen};
+pub use grabbed::{button_down, focus_in, focus_to, follow, in_front, listen, under_pointer};
 
 #[cfg(not(target_os = "linux"))]
 pub fn listen(_webview: &tauri::webview::PlatformWebview, _app: tauri::AppHandle, _window: String) {
 }
+#[cfg(not(target_os = "linux"))]
+pub fn follow(_webview: &tauri::webview::PlatformWebview, _app: &tauri::AppHandle) {}
 #[cfg(not(target_os = "linux"))]
 pub fn focus_to(_page: u32) {}
 #[cfg(target_os = "linux")]
@@ -345,7 +347,7 @@ mod grabbed {
     };
     use x11rb::protocol::xproto::{
         ChangeWindowAttributesAux, ConnectionExt as _, EventMask, Grab, GrabMode, InputFocus,
-        Keycode, Keysym, ModMask, Window,
+        KeyButMask, Keycode, Keysym, ModMask, Window,
     };
     use x11rb::protocol::Event;
     use x11rb::rust_connection::RustConnection;
@@ -505,19 +507,29 @@ mod grabbed {
             }
             now
         }
+        fn follow(&self, webview: u32) {
+            let focus = ChangeWindowAttributesAux::new().event_mask(EventMask::FOCUS_CHANGE);
+            let _ = self.x.change_window_attributes(webview, &focus);
+            let _ = self.x.flush();
+        }
+        fn around(&self, inner: u32) -> Vec<u32> {
+            let above = |at: &u32| {
+                let tree = self.x.query_tree(*at).ok()?.reply().ok()?;
+                (tree.parent != 0 && tree.parent != tree.root).then_some(tree.parent)
+            };
+            std::iter::successors(Some(inner), above).take(16).collect()
+        }
+        fn focus(&self) -> Option<u32> {
+            Some(self.x.get_input_focus().ok()?.reply().ok()?.focus)
+        }
         fn focused(&self, pages: &[u32]) -> Option<u32> {
-            let mut at = self.x.get_input_focus().ok()?.reply().ok()?.focus;
-            for _ in 0..16 {
-                if pages.contains(&at) {
-                    return Some(at);
-                }
-                let tree = self.x.query_tree(at).ok()?.reply().ok()?;
-                if tree.parent == 0 || tree.parent == tree.root {
-                    return None;
-                }
-                at = tree.parent;
-            }
-            None
+            self.around(self.focus()?).into_iter().find(|at| pages.contains(at))
+        }
+        fn in_front(&self, page: u32) -> bool {
+            let on_nothing = u32::from(InputFocus::POINTER_ROOT);
+            self.focus().is_some_and(|focus| {
+                focus <= on_nothing || self.around(focus).last() == self.around(page).last()
+            })
         }
         fn heard(
             &self,
@@ -575,7 +587,13 @@ mod grabbed {
                     }
                     Event::FocusIn(focus) => {
                         if page_took_focus(u8::from(focus.mode), u8::from(focus.detail)) {
-                            crate::keyboard::x11_took(app, focus.event);
+                            crate::keyboard::x11_moved(app, focus.event, true);
+                        }
+                        continue;
+                    }
+                    Event::FocusOut(focus) => {
+                        if page_took_focus(u8::from(focus.mode), u8::from(focus.detail)) {
+                            crate::keyboard::x11_moved(app, focus.event, false);
                         }
                         continue;
                     }
@@ -621,9 +639,7 @@ mod grabbed {
         let telling = app.clone();
         let _ = app.run_on_main_thread(move || {
             if said.down && !said.keeps_page() {
-                if let Some(ours) = telling.get_webview(&window) {
-                    orden_placement::placement::keyboard_to(&ours);
-                }
+                crate::keyboard::lend(&telling, &window);
             }
             let _ = PRESSED.tell(&telling, &window, &said);
         });
@@ -681,9 +697,32 @@ mod grabbed {
     pub fn focus_in(pages: &[u32]) -> Option<u32> {
         GRABS.get()?.as_ref()?.focused(pages)
     }
+    pub fn in_front(page: u32) -> bool {
+        GRABS.get().and_then(Option::as_ref).is_some_and(|grabs| grabs.in_front(page))
+    }
+    pub fn under_pointer(page: u32) -> bool {
+        let within = || {
+            let grabs = GRABS.get()?.as_ref()?;
+            let at = grabs.x.query_pointer(page).ok()?.reply().ok()?;
+            let size = grabs.x.get_geometry(page).ok()?.reply().ok()?;
+            let inside = |at: i16, size: u16| u16::try_from(at).is_ok_and(|at| at < size);
+            Some(at.same_screen && inside(at.win_x, size.width) && inside(at.win_y, size.height))
+        };
+        within().unwrap_or(false)
+    }
+    pub fn button_down() -> bool {
+        let buttons = KeyButMask::BUTTON1 | KeyButMask::BUTTON2 | KeyButMask::BUTTON3;
+        let asked = || {
+            let grabs = GRABS.get()?.as_ref()?;
+            grabs.x.query_pointer(grabs.root).ok()?.reply().ok()
+        };
+        asked().is_some_and(|said| said.mask.intersects(buttons))
+    }
     pub fn focus_to(page: u32) {
         if let Some(Some(grabs)) = GRABS.get() {
-            let _ = grabs.x.set_input_focus(InputFocus::PARENT, page, x11rb::CURRENT_TIME);
+            let tree = grabs.x.query_tree(page).ok().and_then(|asked| asked.reply().ok());
+            let typed_in = tree.and_then(|tree| tree.children.last().copied()).unwrap_or(page);
+            let _ = grabs.x.set_input_focus(InputFocus::PARENT, typed_in, x11rb::CURRENT_TIME);
             let _ = grabs.x.flush();
         }
     }
@@ -693,9 +732,13 @@ mod grabbed {
         };
         let Some(grabs) = grabs(&app) else { return };
         grabs.pages.held().insert(page, window);
-        let focus = ChangeWindowAttributesAux::new().event_mask(EventMask::FOCUS_CHANGE);
-        let _ = grabs.x.change_window_attributes(page, &focus);
+        grabs.follow(page);
         grabs.grab(page);
+    }
+    pub fn follow(webview: &tauri::webview::PlatformWebview, app: &AppHandle) {
+        if let (Some(own), Some(grabs)) = (crate::host::x11_page(webview), grabs(app)) {
+            grabs.follow(own);
+        }
     }
     #[cfg(test)]
     mod tests {

@@ -6,14 +6,11 @@ const state = vi.hoisted(() => ({
   follows: true,
   carried: [] as string[],
   web: null as string | null,
-  asked: [] as { command: string; args: unknown }[],
+  activated: [] as string[],
 }))
 vi.mock('../../platform/src/tauri', () => ({
   isDesktop: true,
-  invoke: (command: string, args: unknown) => {
-    state.asked.push({ command, args })
-    return Promise.resolve(true)
-  },
+  invoke: () => Promise.resolve(true),
 }))
 vi.mock('./workspace.svelte', () => ({
   workspace: {
@@ -27,9 +24,11 @@ vi.mock('./workspace.svelte', () => ({
       get focusedId() {
         return state.focused
       },
+      keyed: { id: 'a', activeTabId: null },
       get dragging() {
         return state.carried.length ? { tabId: state.carried[0] } : null
       },
+      pointAt: (id: string) => (state.focused = id),
       focusToward: (toward: string) => {
         const next = toward === 'right' && state.focused === 'a' ? 'b' : null
         if (next) state.focused = next
@@ -38,6 +37,8 @@ vi.mock('./workspace.svelte', () => ({
     },
     focusPane: (id: string) => (state.focused = id),
     isNewTab: () => false,
+    tabById: () => null,
+    activate: (id: string) => state.activated.push(id),
     get active() {
       return state.focused === state.web ? { id: `tab-${state.focused}`, kind: 'web' } : { kind: 'note' }
     },
@@ -64,7 +65,7 @@ beforeEach(() => {
   state.follows = true
   state.carried = []
   state.web = null
-  state.asked = []
+  state.activated = []
   document.documentElement.removeAttribute('data-keyboard-in-page')
 })
 describe('Alt and a way', () => {
@@ -86,7 +87,7 @@ describe('Alt and a way', () => {
     state.web = 'b'
     movePane('right')
     await settle()
-    expect(state.asked).toEqual([{ command: 'keyboard_back', args: { tab: 'tab-b' } }])
+    expect(state.activated).toEqual(['tab-b'])
   })
   test('at the window edge moves nothing', () => {
     note('a').focus()

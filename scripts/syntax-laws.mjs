@@ -43,13 +43,13 @@ const LAWS = {
   },
   'front-takes': {
     files: [DESKTOP],
-    ignores: [...TESTS, `${LIB}/web-tab/src/{WebBar,WebHistory}.svelte`],
+    ignores: TESTS,
     message:
       'What takes the keyboard because it is in front takes it through frontTakes() of ui-kit: it knows whether the person is writing in a field.',
     broken: {
       [`${IF_FOCUSED}[callee.property.name='focus'][callee.object.name!='focused']`]:
         '$effect(() => { if (focused && on) host.focus() })',
-      [`${IF_FOCUSED}[callee.name=/^(focusEditor|keyboardBack)$/]`]: 'if (focused) focusEditor()',
+      [`${IF_FOCUSED}[callee.name='focusEditor']`]: 'if (focused) focusEditor()',
     },
   },
   'note-writes': {

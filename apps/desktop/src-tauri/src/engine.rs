@@ -94,7 +94,6 @@ pub(crate) fn own_window<'a, M: tauri::Manager<orden_base::Engine>>(
         .initialization_script(orden_system::gpu::SCRIPT)
         .initialization_script(orden_system::region::script())
         .initialization_script(orden_web::page_scale::SCRIPT)
-        .initialization_script(orden_web::keyboard::PRESS_SCRIPT)
 }
 pub(crate) fn own_profile<'a, M: tauri::Manager<orden_base::Engine>>(
     app: &tauri::AppHandle<orden_base::Engine>,
