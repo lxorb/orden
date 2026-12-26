@@ -297,6 +297,29 @@ test('a window takes what a closed one left, at its start and while it stays, an
   expect((await start(1)).chat.queued).toEqual({})
   expect(await onDisk()).toEqual(['of the other'])
 })
+test.each([
+  ['went on since it was written down', 'mine', 'mine and more', 'theirs\n\nmine and more'],
+  ['holds the same words', 'theirs', 'theirs', 'theirs'],
+])('words of a closed window come once, and are kept once, where the field %s', async (_, written, now, all) => {
+  const locks = fakeLocks()
+  let close = (): void => undefined
+  void locks.request('orden:window:1', () => new Promise<void>((over) => (close = over)))
+  const { chat, quit } = await start(0, locks)
+  await vi.waitFor(() => expect(chat.thread).not.toBeNull())
+  const { owed, oweTogether } = await import('../../held-database/src/api')
+  const row = { id: 'left', chat: '', text: 'theirs', chips: [], window: 1 }
+  await oweTogether([owed<object>('ai-waiting').owing('chats', row.id, () => row)])
+  chat.text = written
+  await vi.waitFor(async () => expect((await onDisk()).sort()).toEqual([written, 'theirs'].sort()))
+  chat.text = now
+  localStorage.setItem('orden:window-left:1', '1')
+  close()
+  window.dispatchEvent(new StorageEvent('storage', { key: 'orden:window-left:1' }))
+  await vi.waitFor(async () => {
+    await quit()
+    expect([chat.text, await onDisk()]).toEqual([all, [all]])
+  })
+})
 test('a deleted chat leaves nothing that waited, and a note shut to agents is not written beside a message', async () => {
   shut.add('/notes/Work/Diary.md')
   const { chat, quit } = await busyWith()

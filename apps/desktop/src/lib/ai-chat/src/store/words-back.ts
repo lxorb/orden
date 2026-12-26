@@ -14,11 +14,12 @@ export const mayBeKept = (words: readonly Waiting[], spaceOf: (chat: string) => 
 interface Panel {
   queue: (chat: string, send: Queued) => void
   field: (words: { text: string; chips: readonly Mention[] }) => void
+  composed: () => Promise<void>
 }
 export async function wordsBack(
   heads: readonly Listed[],
   starting: boolean,
-  { queue, field }: Panel,
+  { queue, field, composed }: Panel,
 ): Promise<{ from: string | undefined; wait: number }> {
   let from: string | undefined
   await workspace.spacesKnown()
@@ -28,6 +29,7 @@ export async function wordsBack(
         .filter((head) => rows.some((one) => one.chat === head.id))
         .map((head) => threadCopy(head.space, head.id).catch(() => null)),
     )
+    await composed()
     const said = new Set(chats.flatMap((one) => one?.turns.map((turn) => turn.draft?.id) ?? []))
     for (const { id, chat, text, chips: held, around, once } of rows.filter((one) => !said.has(one.id)).reverse()) {
       const chips = held.filter((one) => one.kind !== 'tab')

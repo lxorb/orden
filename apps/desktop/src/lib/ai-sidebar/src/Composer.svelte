@@ -272,6 +272,21 @@
   function onInput() {
     caret = field?.selectionStart ?? 0
   }
+  $effect.pre(() => {
+    const now = chat.text
+    if (!field || field.value === now || field !== document.activeElement) return
+    const { value, selectionStart, selectionEnd } = field
+    const kept = (at: number) => now.length - (now.endsWith(value.slice(at)) ? value.length - at : 0)
+    field.value = now
+    field.setSelectionRange(kept(selectionStart), kept(selectionEnd))
+    onInput()
+  })
+  let composed = (): void => undefined
+  const composing = () => {
+    composed()
+    chat.composed = new Promise((done) => (composed = done))
+  }
+  $effect(() => () => composed())
   let drawing = 0
   let reading = 0
   let filesRead: Promise<unknown> = Promise.resolve()
@@ -537,6 +552,8 @@
           aria-label="Ask about this space"
           onkeydown={onKey}
           oninput={onInput}
+          oncompositionstart={composing}
+          oncompositionend={() => composed()}
           onclick={onInput}
           onkeyup={onInput}
           onpaste={onPaste}></textarea>

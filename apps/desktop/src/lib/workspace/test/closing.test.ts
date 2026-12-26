@@ -25,7 +25,7 @@ vi.stubGlobal('document', new EventTarget())
 vi.stubGlobal('addEventListener', (name: string, run: () => void) => void heard.set(name, run))
 vi.stubGlobal('reportError', (error: Error) => did.push(error.message))
 await (await closing()).guardClose(() => Promise.reject(new Error('not asked for')))
-for (const turn of ['words', 'work', 'last', 'end'] as const) {
+for (const turn of ['words', 'work', 'last', 'end', 'gone'] as const) {
   owes(turn, () => {
     throw new Error(`${turn} failed`)
   })
@@ -35,6 +35,7 @@ const close = () => closeAsked({ preventDefault: () => did.push('held') })
 const quit = () => heard.get('orden://quit')?.()
 const WRITTEN = ['words failed', 'words', 'work failed', 'work', 'last failed', 'last']
 const ENDED = [...WRITTEN, 'end failed', 'end']
+const GONE = ['gone failed', 'gone']
 beforeEach(() => {
   did.length = 0
   leave(false)
@@ -42,7 +43,7 @@ beforeEach(() => {
 })
 test('a close is held before anything runs, and a write that throws stops no other and not the window', async () => {
   close()
-  await vi.waitFor(() => expect(did).toEqual(['held', ...WRITTEN, ...ENDED, ...WRITTEN, 'destroyed']))
+  await vi.waitFor(() => expect(did).toEqual(['held', ...WRITTEN, ...ENDED, ...WRITTEN, ...GONE, 'destroyed']))
 })
 test('a quit gives up on a file that never lands, and ends the window only once the session has said where the words are', async () => {
   vi.useFakeTimers()
@@ -58,7 +59,7 @@ test('a quit gives up on a file that never lands, and ends the window only once 
     expect(did).toEqual([...ENDED, ...WRITTEN])
     answer(true)
     await vi.advanceTimersByTimeAsync(0)
-    expect(did).toEqual([...ENDED, ...WRITTEN, 'destroyed'])
+    expect(did).toEqual([...ENDED, ...WRITTEN, ...GONE, 'destroyed'])
   } finally {
     land()
     vi.useRealTimers()
@@ -67,7 +68,7 @@ test('a quit gives up on a file that never lands, and ends the window only once 
 test('a window left for another asks every surface for its words, and a page that ends says goodbye too (lxorb/orden-issues#2122)', () => {
   heard.get('blur')?.()
   heard.get('pagehide')?.()
-  expect(did).toEqual([...WRITTEN, ...ENDED])
+  expect(did).toEqual([...WRITTEN, ...ENDED, ...GONE])
 })
 test('a close into the tray writes what is owed and leaves the window', async () => {
   keptInTray(async () => {

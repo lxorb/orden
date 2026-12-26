@@ -638,6 +638,7 @@ class Chat implements Panel {
     if (text.trim() && now !== text.trim()) this.text = now ? `${text}\n\n${this.text}` : text
     this.chips = [...chips, ...this.chips.filter((one) => !chips.includes(one))]
   }
+  composed: Promise<void> = Promise.resolve()
   private readonly field = crypto.randomUUID()
   waiting(): Waiting[] {
     const { text, chips } = this
@@ -678,6 +679,7 @@ class Chat implements Panel {
       const { from, wait } = await wordsBack(this.every, starting, {
         queue: (chat, send) => this.sends.ahead(chat, send),
         field: (words) => this.backInField(words),
+        composed: () => this.composed,
       })
       this.waitingSoon()
       this.cameFrom = from

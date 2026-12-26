@@ -1,4 +1,4 @@
-import { owes } from '../../parting/src/api'
+import { isLeaving, owes } from '../../parting/src/api'
 import {
   after,
   heardElsewhere,
@@ -80,7 +80,9 @@ export async function ofThoseGone(
       continue
     }
     let working: Promise<void> | undefined
-    const work = () => (working = take(slot))
+    const work = async () => {
+      if (starting || leftAt(slot) === CLOSED) await (working = take(slot))
+    }
     if (telling) {
       const patient = left ? { signal: AbortSignal.timeout(LEAVING_GRACE) } : undefined
       const held = await ifFree(telling, slotLock(slot), work, patient)
@@ -96,7 +98,7 @@ export function looksForLeft(take: (starting: boolean) => Promise<number>): (sta
   const inTurn = onePerKey()
   const look = (starting: boolean) =>
     inTurn('left', async () => {
-      const wait = await take(starting)
+      const wait = isLeaving() ? 0 : await take(starting)
       if (wait) after(() => void look(starting), wait)
     })
   heardElsewhere(

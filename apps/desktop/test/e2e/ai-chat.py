@@ -231,13 +231,15 @@ def long(page: Any) -> None:
 def in_a_window_that_is_closed(page: Any) -> None:
     ready(page)
     reloads, closes = another(DRIVE, page), another(DRIVE, page)
-    typed = {page: "MINE", reloads: "ITS-OWN", closes: "HALF-A-THOUGHT"}
+    typed = {page: "MINE three", reloads: "ITS-OWN", closes: "HALF-A-THOUGHT"}
     for one in (reloads, closes):
         panel(one)
     for one, said in typed.items():
         one.bring_to_front()
         one.locator(FIELD).click()
         one.keyboard.type(said)
+    for _ in "three":
+        page.keyboard.press("ArrowLeft")
     DRIVE.settled(reloads)
     reloads.route("**/*.js", lambda _: None)
     reloads.reload(wait_until="commit")
@@ -245,6 +247,8 @@ def in_a_window_that_is_closed(page: Any) -> None:
         closes.close(run_before_unload=True)
     field = f"document.querySelector({json.dumps(FIELD)})?.value"
     DRIVE.wait_for(page, f"{field}.split('HALF-A-THOUGHT').length === 2 && {field}.includes('MINE')", "the words of a closed window beside its own")
+    page.keyboard.type("two ")
+    DRIVE.wait_for(page, f"{field}.endsWith('MINE two three')", "the caret to stay where it was in the words of this window")
     DRIVE.check("ITS-OWN" not in page.locator(FIELD).input_value(), "words taken from a window that only reloads")
     reloads.unroute("**/*.js")
     DRIVE.ready(reloads)
