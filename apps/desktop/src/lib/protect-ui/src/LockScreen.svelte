@@ -5,6 +5,7 @@
   import { deviceCan, deviceName } from '../../owner-check/src/api'
   import { nameOf, shownName } from '../../platform/src/api'
   import { protection } from '../../protect/src/api'
+  import { frontTakes } from '../../ui-kit/src/api'
   import { openedWithin, unlockAt, unlockByDevice } from './unlocking'
 
   const { path, focused = false }: { path: string; focused?: boolean } = $props()
@@ -28,7 +29,7 @@
     busy = false
   }
   $effect(() => {
-    if (focused) field?.focus({ preventScroll: true })
+    if (focused) frontTakes(field)
   })
   async function unlock(event: SubmitEvent) {
     event.preventDefault()

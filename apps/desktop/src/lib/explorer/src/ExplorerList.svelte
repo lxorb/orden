@@ -58,10 +58,8 @@
     clearTimeout(opening)
   })
   const entryAt = $derived(cursorAt >= 0 ? cursorAt : 0)
-  export function focus() {
-    const row = scroller?.querySelector<HTMLElement>('[data-entry]')
-    ;(row ?? scroller)?.focus({ preventScroll: true })
-  }
+  export const first = () => scroller?.querySelector<HTMLElement>('[data-entry]') ?? scroller
+  export const focus = () => first()?.focus({ preventScroll: true })
   let holding: readonly Entry[] | null = null
   $effect.pre(() => {
     const shown = rows

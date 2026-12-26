@@ -16,6 +16,8 @@ const API = '/^(\\.\\.\\/)+src\\/api(\\.ts)?$/'
 const FROM_API = `ImportDeclaration[source.value=${API}]`
 const MOCKING = ['apps/desktop/**/*.test.ts', 'apps/desktop/**/test/**/*.ts']
 const FRONT = 'MemberExpression[property.name=/^active(Space|SpaceId|Root)$/]'
+const IF_FOCUSED =
+  "IfStatement:matches([test.name='focused'], :has(.test Identifier[name='focused'])) > .consequent CallExpression"
 const LAWS = {
   'one-note-reader': {
     files: ['packages/*/src/**/*.ts', DESKTOP, 'services/*/src/**/*.ts'],
@@ -37,6 +39,17 @@ const LAWS = {
       'ImportSpecifier[imported.name=/^(?:CodeBlocks|NoteLines|closesFence|fenceMark)$/]':
         "import { fenceMark } from '@orden/markdown/fences'",
       'Literal[regex.pattern=/`{3}|~{3}|[`~][{]3|%%/]': 'const FENCE = /^(`{3,}|~{3,})/',
+    },
+  },
+  'front-takes': {
+    files: [DESKTOP],
+    ignores: [...TESTS, `${LIB}/web-tab/src/{WebBar,WebHistory}.svelte`],
+    message:
+      'What takes the keyboard because it is in front takes it through frontTakes() of ui-kit: it knows whether the person is writing in a field.',
+    broken: {
+      [`${IF_FOCUSED}[callee.property.name='focus'][callee.object.name!='focused']`]:
+        '$effect(() => { if (focused && on) host.focus() })',
+      [`${IF_FOCUSED}[callee.name=/^(focusEditor|keyboardBack)$/]`]: 'if (focused) focusEditor()',
     },
   },
   'note-writes': {

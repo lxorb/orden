@@ -24,10 +24,36 @@ export function keyboardStays(): boolean {
 }
 const WORDLESS = /^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/
 export function takesWords(target: EventTarget | null): boolean {
+  if (target instanceof Element && target.closest('[inert]')) return false
   const field = target instanceof HTMLInputElement
   if (field || target instanceof HTMLTextAreaElement)
     return !target.readOnly && !target.disabled && !(field && WORDLESS.test(target.type))
   return target instanceof HTMLElement && target.isContentEditable
+}
+let asked = false
+export function asks(): void {
+  asked = true
+}
+export function frontTakes(at: { focus: (how?: FocusOptions) => unknown } | null | undefined): void {
+  if (asked || !takesWords(document.activeElement)) at?.focus({ preventScroll: true })
+}
+export function handedBack(focus: () => void): void {
+  const before = asked
+  focus()
+  asked = before
+}
+let acts = 0
+export const readerActs = (): number => acts
+function heard(event: Event): void {
+  const act = event.isTrusted && event.type !== 'focusin' && event.type !== 'beforeinput'
+  if (act) acts += 1
+  if (event.type === 'wheel') return
+  if (takesWords(event.target) || (event as KeyboardEvent).key === 'Escape') asked = false
+  else if (act) asked = true
+}
+if (typeof document !== 'undefined' && 'addEventListener' in document) {
+  const kinds = ['keydown', 'beforeinput', 'pointerdown', 'focusin', 'wheel'] as const
+  hear(document, each(kinds, heard), { capture: true, passive: true })
 }
 export function takesCaret(showing: Showing | null, claims: Claims): boolean {
   if (showing?.kind !== 'note' || showing.reading) return false

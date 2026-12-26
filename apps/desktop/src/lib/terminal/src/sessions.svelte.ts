@@ -7,7 +7,7 @@ import '@xterm/xterm/css/xterm.css'
 import Unplug from 'lucide/dist/esm/icons/unplug.mjs'
 import { untrack } from 'svelte'
 import { copyText } from '../../ui-controls/src/api'
-import { DIVIDER } from '../../ui-kit/src/api'
+import { DIVIDER, frontTakes } from '../../ui-kit/src/api'
 import {
   identifier,
   invoke,
@@ -322,7 +322,7 @@ class Session implements Fronted, Taker {
   private place(): Place {
     return this.online ? { space: null, key: this.onlineKey } : placeOf(this.tab)
   }
-  async attach(place: HTMLElement, focus: boolean): Promise<void> {
+  async attach(place: HTMLElement, focused: boolean): Promise<void> {
     place.append(this.host)
     if (!this.opened) {
       this.opened = true
@@ -341,7 +341,7 @@ class Session implements Fronted, Taker {
       this.drawn = true
       this.replay(history)
     }
-    if (focus) this.focus()
+    if (focused) this.cameFront()
   }
   private async lastScreen(): Promise<History | null> {
     if (this.online) {
@@ -506,9 +506,12 @@ class Session implements Fronted, Taker {
   focus() {
     if (this.drawn && !this.hidden) this.term.focus()
   }
-  show(on: boolean, focus: boolean) {
+  private cameFront() {
+    frontTakes({ focus: () => this.focus() })
+  }
+  show(on: boolean, focused: boolean) {
     this.hidden = !on
-    if (on && focus) this.focus()
+    if (on && focused) this.cameFront()
     else if (!on && this.host.contains(document.activeElement)) requestAnimationFrame(() => this.letGo())
   }
   private letGo() {

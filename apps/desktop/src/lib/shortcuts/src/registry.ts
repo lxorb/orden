@@ -23,7 +23,7 @@ import { chatsOn, explorerOn, hiddenKinds, passOn, timeOn, todosOn } from '../..
 import { stepSpace, toggleSpacePicker } from '../../spaces/src/api'
 import { closeWindow, invoke, isDesktop, reload, quietly } from '../../platform/src/api'
 import { protection } from '../../protect/src/api'
-import { fullscreen, type Platform, viewport } from '../../ui-kit/src/api'
+import { asks, fullscreen, type Platform, viewport } from '../../ui-kit/src/api'
 import type { Toward } from '../../panes/src/api'
 import type { UsageVia } from '@orden/sync-core'
 
@@ -565,6 +565,7 @@ export function runEntry(id: string, context: AppContext, via?: UsageVia): boole
   const entry = BY_ID.get(id)
   if (!entry?.run || !offeredHere(entry) || (entry.scope === 'editor' && !context.view)) return false
   if (via) void untilLoaded(() => import('../../usage/src/api')).then((one) => one.ran(id, via))
+  asks()
   entry.run(context)
   return true
 }

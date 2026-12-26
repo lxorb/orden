@@ -38,11 +38,11 @@ export { failed, unread } from './notices.svelte'
 export const firstVisiting = () => import('./first-visit.svelte')
 export const loadUndoToast = () => import('./UndoToast.svelte')
 export {
+  editorTakes,
   focusEditor,
   focusShown,
   focusList,
   intoSide,
-  unaskedLeavesKeyboard,
   openAgentSession,
   openSpaces,
   revealPanel,

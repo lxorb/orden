@@ -12,6 +12,7 @@ const { serveWorkspace } = await import('./services')
 const { Panes } = await import('../../panes/src/api')
 const { outsideHearing, spaceSets } = await import('./api')
 const { caretInto } = await import('../../app-support')
+const { asks } = await import('../../ui-kit/src/api')
 const ROOT = '/spaces/Work'
 const at = (name: string) => `${ROOT}/${name}`
 const scratched: string[] = []
@@ -77,7 +78,7 @@ test.each<[string, string, 'input' | 'button', Ends]>([
   ['no longer shared', 'stays', 'input', (path) => noLongerShared(path)],
   ['closed by the app', 'stays', 'input', () => workspace.close(workspace.activeTabId!)],
   ['told gone, with a row in use', 'goes to the note', 'button', (path) => workspace.fileGone(path, 'file')],
-  ['closed by the person', 'goes to the note', 'input', () => workspace.closeActive()],
+  ['closed by the person', 'goes to the note', 'input', () => (asks(), workspace.closeActive())],
 ])('a tab %s: the keyboard %s, and a tab picked has it, the one in front too', async (_, expected, used, ends) => {
   await workspace.openEntry(at('Away.md'), { beside: true })
   await workspace.openEntry(at('Board.canvas'), { beside: true })
@@ -99,12 +100,14 @@ test.each<[string, string, 'input' | 'button', Ends]>([
   await owed()
   expect(document.activeElement).toBe(after)
   field.focus()
+  if (after !== field) asks()
   const stop = caretInto(editor, workspace.active)
   field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
   expect(document.activeElement).toBe(after)
   stop()
   for (const name of ['Away.md', 'Here.md']) {
     field.focus()
+    asks()
     workspace.activate(workspace.tabs.find((tab) => tab.path === at(name))!.id)
     await owed()
     expect(document.activeElement).toBe(editor.contentDOM)
@@ -113,10 +116,39 @@ test.each<[string, string, 'input' | 'button', Ends]>([
   pane.remove()
   field.remove()
 })
+test.each([
+  ['stays in the field a person has written in since', true],
+  ['goes to the note while nobody has done anything since', false],
+])('a note chosen from a field that comes late: the keyboard %s', async (_, written) => {
+  const field = document.body.appendChild(document.createElement('input'))
+  field.focus()
+  asks()
+  const { invoke } = disk
+  let answer: () => void = () => undefined
+  const slow = new Promise<void>((done) => (answer = done))
+  disk.invoke = (command, args) => slow.then(() => invoke(command, args))
+  const coming = workspace.openEntry(at('Away.md'))
+  await settle()
+  if (written) field.dispatchEvent(new KeyboardEvent('keydown', { key: 'm', bubbles: true }))
+  disk.invoke = invoke
+  answer()
+  await coming
+  expect(workspace.active?.path).toBe(at('Away.md'))
+  const pane = document.body.appendChild(document.createElement('div'))
+  pane.dataset.pane = workspace.panes.focusedId
+  const editor = createEditor({ parent: pane, doc: 'words' })
+  const stop = caretInto(editor, workspace.active)
+  await settle()
+  stop()
+  expect(document.activeElement).toBe(written ? field : editor.contentDOM)
+  editor.destroy()
+  pane.remove()
+  field.remove()
+})
 const putBack = (layout: Layout) => workspace.applyLayout(layout, false)
 async function firstNote() {
-  const { frame, focusedId, unasked } = new Panes(() => undefined)
-  workspace.panes.restore(frame, focusedId, unasked)
+  const { frame, focusedId } = new Panes(() => undefined)
+  workspace.panes.restore(frame, focusedId)
   await workspace.openFirst(at('Here.md'))
 }
 test.each<[string, string[], string[], string | null, (layout: Layout) => Promise<void>]>([
@@ -172,6 +204,7 @@ test.each([
   await settle()
   const field = document.body.appendChild(document.createElement('input'))
   field.focus()
+  if (!lost) asks()
   if (lost === 'gone') workspace.changeSpaces(() => [home])
   workspace.archivedSpaces.set(ROOT, lost === 'archived')
   await (lost === 'archived' ? workspace.leaveArchived() : sets.toSpace('home'))

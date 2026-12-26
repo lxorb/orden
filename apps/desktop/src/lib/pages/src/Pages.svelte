@@ -9,7 +9,7 @@
   import Scan from 'lucide/dist/esm/icons/scan.mjs'
   import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
   import ZoomIn from 'lucide/dist/esm/icons/zoom-in.mjs'
-  import { said, surfaceScrollbar, tabKeys, viewport, menu, type MenuEntry } from '../../ui-kit/src/api'
+  import { frontTakes, said, surfaceScrollbar, tabKeys, viewport, menu, type MenuEntry } from '../../ui-kit/src/api'
   import { untrack } from 'svelte'
   import {
     arriving,
@@ -302,7 +302,7 @@
   })
   $effect(() => () => papers.release())
   $effect(() => {
-    if (focused && store.editing === null) host?.focus({ preventScroll: true })
+    if (focused && store.editing === null) frontTakes(host)
   })
   const STAYS = { x: 0, y: 0 }
   const dragging = $derived.by(() => {

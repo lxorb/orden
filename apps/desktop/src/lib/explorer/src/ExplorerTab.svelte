@@ -1,6 +1,6 @@
 <script lang="ts">
   import { localNumber } from '../../platform/src/api'
-  import { tabKeys } from '../../ui-kit/src/api'
+  import { frontTakes, tabKeys } from '../../ui-kit/src/api'
   import { onMount, untrack } from 'svelte'
   import { shortcuts } from '../../shortcuts/src/api'
   import { fileClipboard, workspace } from '../../workspace/src/api'
@@ -31,7 +31,7 @@
   let typing = $state(false)
   let filtering = $state(false)
   let looking = $state(false)
-  let list = $state<{ focus: () => void; menuHere: () => void }>()
+  let list = $state<{ first: () => HTMLElement | undefined; focus: () => void; menuHere: () => void }>()
   onMount(() => {
     void view.appear()
     return () => {
@@ -40,7 +40,7 @@
   })
   const shownFolder = $derived(view.listing?.path ?? null)
   $effect(() => {
-    if (focused && shownFolder !== null) untrack(() => list?.focus())
+    if (focused && shownFolder !== null) untrack(() => frontTakes(list?.first()))
   })
   const counted = $derived.by(() => {
     const all = view.rows.length === 1 ? '1 item' : `${view.rows.length} items`

@@ -1,5 +1,6 @@
 import { tapOf } from '../../double-tap/src/api'
 import {
+  asks,
   CODES,
   matchesCombination,
   parseCombination,
@@ -208,6 +209,7 @@ export function describeMenuBar(sources: MenuBarSources): MenuBar {
     const standIn = row.command ? STAND_INS[row.command] : undefined
     runs.set(id, () => {
       ran(row.command, 'menu')
+      asks()
       row.run()
     })
     return {

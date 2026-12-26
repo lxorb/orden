@@ -86,6 +86,16 @@ test('a tab left with the bar up comes back with neither bar nor marks, and the 
   expect(marks(view)).toBe(0)
   expect(marks(await found())).toBe(2)
 })
+test('a tab left with the bar up leaves the keyboard in a field outside the pane', async () => {
+  await found()
+  const field = document.body.appendChild(document.createElement('input'))
+  field.focus()
+  workspace.activate(two.id)
+  await settle()
+  expect(bar()).toBeNull()
+  expect(document.activeElement).toBe(field)
+  field.remove()
+})
 test('reading a note and coming back leaves neither bar nor marks', async () => {
   await found()
   one.reading = true

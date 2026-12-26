@@ -22,6 +22,7 @@
     Door,
     dragged,
     dropOver,
+    frontTakes,
     isTreeDrag,
     whileHere,
     viewport,
@@ -178,7 +179,7 @@
   }
   let hadBar = false
   $effect(() => {
-    if (!finding && hadBar) view?.focus()
+    if (!finding && hadBar) frontTakes(view)
     hadBar = finding
     return finding && view ? markMatches(view) : undefined
   })

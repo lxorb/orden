@@ -8,6 +8,7 @@
     cover,
     currentPlatform,
     type Followed,
+    frontTakes,
     menu,
     overlays,
     pageHeight,
@@ -500,7 +501,7 @@
   function land(on: EditorView, line: number) {
     workspace.showNote()
     landOnLine(on, line)
-    on.focus()
+    frontTakes(on)
   }
   async function moveSectionTo(from: Followed, to: Followed) {
     const tab = workspace.panelTab

@@ -16,7 +16,7 @@ vi.mock('../../platform/src/tauri', () => ({
   },
 }))
 const { workspace } = await import('../../workspace/src/api')
-const { prompt } = await import('../../ui-kit/src/api')
+const { asks, prompt } = await import('../../ui-kit/src/api')
 const ExplorerTab = (await import('./ExplorerTab.svelte')).default
 const { viewOf } = await import('./view.svelte')
 let target: HTMLElement
@@ -48,6 +48,16 @@ const focusedName = () =>
   document.activeElement?.closest('.rows')
     ? (document.activeElement.querySelector('.orden-row-label')?.textContent ?? '')
     : null
+test('it comes in front of a field in use without its keyboard, and takes it once chosen', async () => {
+  const field = target.appendChild(document.createElement('input'))
+  field.focus()
+  await explorer()
+  expect(document.activeElement).toBe(field)
+  close?.()
+  asks()
+  await explorer()
+  expect(focusedName()).toBe('alpha.txt')
+})
 test('a row put in the trash leaves the keyboard on the next row, so Ctrl+Z right after undoes it', async () => {
   const undo = vi.spyOn(workspace, 'undoFileAction').mockResolvedValue(undefined)
   try {

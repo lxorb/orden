@@ -1,6 +1,6 @@
 import { tick } from 'svelte'
 import { askSheet, unawaited, webPages } from '@orden/contracts'
-import { focusEditor, unaskedLeavesKeyboard } from './focus'
+import { editorTakes } from './focus'
 import {
   IN_A_PAGE,
   identifier,
@@ -123,11 +123,10 @@ class Sets {
   }
   private bringIn(key: string, set: Aside | undefined) {
     const ws = workspace
-    const lost = this.on !== GLOBAL && !ws.shownSpaces.some((one) => setKey(one.id) === this.on)
     this.aside = without(this.aside, key)
     this.on = key
     const { frame, focusedId } = set ? this.tidy(set) : { frame: pane(identifier()), focusedId: '' }
-    ws.panes.swapped(() => ws.panes.restore(frame, focusedId, lost, set?.fills ?? null))
+    ws.panes.swapped(() => ws.panes.restore(frame, focusedId, set?.fills ?? null))
     ws.previewTabId = set?.preview ?? null
     ws.heldTabId = set?.held ?? null
   }
@@ -135,7 +134,7 @@ class Sets {
     await tick()
     const front = workspace.active?.kind
     const theirs = front === 'note' || (front === 'web' && coming?.inPage)
-    if (coming && theirs && typeof document !== 'undefined' && !unaskedLeavesKeyboard()) focusEditor()
+    if (coming && theirs && typeof document !== 'undefined') editorTakes()
     if (!isDesktop) return
     const hidden = await hiddenTabs()
     hidden.came(this.tabsOf(to))
@@ -179,10 +178,10 @@ class Sets {
     for (const space of new Set(homes.values())) {
       if (space === null || space === here) continue
       const going = tabs.filter((tab) => homes.get(tab) === space)
-      await this.adopt(going, space, false)
+      await this.adopt(going, space)
     }
   }
-  async adopt(tabs: readonly Tab[], space: string, unasked: boolean): Promise<void> {
+  async adopt(tabs: readonly Tab[], space: string): Promise<void> {
     const ws = workspace
     const key = setKey(space)
     await this.built(key)
@@ -209,7 +208,7 @@ class Sets {
       this.aside = { ...this.aside, [key]: this.fresh(moving) }
     }
     for (const one of left) {
-      if (one === this.on) this.retidyOn(unasked)
+      if (one === this.on) this.retidyOn()
       else if (one !== null) this.retidy(one)
     }
     if (!isDesktop || !shown.length) return
@@ -219,10 +218,10 @@ class Sets {
   private keyOf(tab: Tab): string | null {
     return workspace.panes.at(tab.paneId) ? this.on : this.setOf(tab)
   }
-  private retidyOn(unasked: boolean) {
+  private retidyOn() {
     const ws = workspace
     const { frame, focusedId } = this.tidy(ws.panes)
-    ws.panes.restore(frame, focusedId, unasked)
+    ws.panes.restore(frame, focusedId)
   }
   private fresh(tabs: readonly Tab[]): Aside {
     const made = pane(identifier())

@@ -1295,7 +1295,7 @@ class Workspace {
     }
     this.tabs = [...made, ...aside]
     if (!asked) this.arriving = null
-    this.panes.restore(frame, focusedId, !asked)
+    this.panes.restore(frame, focusedId)
     if (asked || !this.panelChosen) this.showLeft(panels.leftPanelFrom(layout.panel, this.rightHere))
     this.panelChosen = false
     for (const tab of rescued) {
@@ -1306,7 +1306,7 @@ class Workspace {
     const still =
       inFront && (this.tabs.includes(inFront) ? inFront : this.tabs.find((one) => one.note === inFront.note))
     if (still) {
-      this.panes.restore(this.panes.frame, still.paneId, !asked)
+      this.panes.restore(this.panes.frame, still.paneId)
       this.panes.show(still.paneId, still.id)
     } else if (!this.activeTabId && this.tabs.length) {
       const { focusedId } = this.panes
@@ -2603,7 +2603,6 @@ class Workspace {
       true,
       batch,
     )
-    this.panes.asked()
     ended()
   }
   async closeActive() {

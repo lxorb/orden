@@ -21,7 +21,7 @@ beforeEach(async () => {
   workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
   for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)
   const first = pane('first')
-  workspace.panes.restore(first, first.id, false)
+  workspace.panes.restore(first, first.id)
   workspace.activeSpaceId = 's'
   workspace.clearSelection()
   await workspace.loadTree()

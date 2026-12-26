@@ -8,7 +8,7 @@ export async function openNote(name: string): Promise<void> {
     await openOwn(noteLink(name))
     return
   }
-  const [{ followNote, workspace }, { links }] = await pressLoaded(() =>
+  const [{ workspace }, { links }] = await pressLoaded(() =>
     Promise.all([import('../../workspace/src/api'), import('../../link-index/src/api')]),
   )
   const target = targetOf(name)
@@ -21,7 +21,7 @@ export async function openNote(name: string): Promise<void> {
     await links.spaceRead(root)
     const path = links.reachedOf(root, { kind: 'wikilink', target })
     if (path === null) continue
-    followNote({ path, target, heading: null, block: null, page: null }, undefined, root)
+    await workspace.followLink({ path, target, heading: null, block: null, page: null }, 'plain', root)
     return
   }
 }

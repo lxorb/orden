@@ -1,6 +1,7 @@
 import { paletteKind, searching } from '@orden/contracts'
 import { joinPath } from '../../platform/src/api'
 import type { SchemeChoice } from '../../theme/src/api'
+import { asks } from '../../ui-kit/src/api'
 import { ran } from '../../usage/src/api'
 import { howFor, linkAsk, type Press, tabAsk, workspace } from '../../workspace/src/api'
 import type { Row } from './kinds'
@@ -26,6 +27,7 @@ export function choose(row: Row, press: Press | undefined, term: string, goto?: 
     const opened = workspace.openPage(url, ask)
     if (opened) paletteKind('visits').opened(opened, term, url)
   }
+  asks()
   switch (row.kind) {
     case 'command':
       if (row.command.disabled) return 'nothing'

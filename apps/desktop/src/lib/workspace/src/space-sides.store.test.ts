@@ -83,7 +83,7 @@ describe('a switch between two spaces with tabs of their own', () => {
     workspace.openWebsite()
     const sets = await fetched()
     const web = workspace.tabs.find((one) => one.kind === 'web')!
-    await sets.adopt([web], 'food', false)
+    await sets.adopt([web], 'food')
     await workspace.showSpace('food')
     expect(sides(workspace)).toEqual([null, null])
   })

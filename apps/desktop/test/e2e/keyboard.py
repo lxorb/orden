@@ -2,7 +2,7 @@ import json
 from playwright.sync_api import Page
 import harness
 from harness import Drive
-from kit import DESK
+from kit import DESK, pdf, put
 from tabs_kit import WS, front_is, holds, opened, tab, tabs_are, tree
 
 NEEDS = ("tab-stops",)
@@ -123,6 +123,74 @@ def the_strip(page: Page) -> None:
     page.keyboard.press("Control+Tab")
     page.keyboard.press("Control+w")
     DRIVE.wait_for(page, "document.querySelectorAll('[data-strip] .pick').length === 2", "Ctrl+W to close a tab")
+@DRIVE.part(**DESK)
+def a_field_in_use(page: Page) -> None:
+    opened(DRIVE, page, *NOTES)
+    field, pad = "[data-todos-panel] [data-todos-add]", "[data-scratchpad-card] .cm-content"
+    keys = ("Shift", "ArrowLeft", "Home", "Control+a", "Enter")
+    def kept(field: str, *pressed: str) -> None:
+        page.locator(field).click()
+        for key in pressed:
+            page.keyboard.type("Buy ")
+            page.keyboard.press(key)
+            for way in ("ws.activate(other.id)", "ws.goto = { path: ws.active.path, line: 2 }"):
+                page.evaluate(f"() => {{ const ws = {WS}, other = ws.tabs.find((one) => one.id !== ws.activeTabId); {way} }}")
+                page.wait_for_timeout(120)
+                here = page.evaluate(f"() => {AT}?.matches({json.dumps(field)})")
+                DRIVE.check(here, f"{key} in {field}, then {way} by the program, took the keyboard from the field")
+    page.evaluate(f"() => {WS}.showPanel('tasks')")
+    kept(field, *keys, "Escape")
+    for name, choose in (
+        ("Birch", lambda: page.keyboard.press("Enter")),
+        ("Cedar", page.locator(".palette .orden-row").first.click),
+    ):
+        page.locator(field).click()
+        page.keyboard.press("Control+k")
+        DRIVE.wait_for(page, PALETTE, "the palette from the todo field")
+        page.keyboard.type(name)
+        page.locator(".palette .orden-row", has_text=name).first.wait_for()
+        choose()
+        front_is(DRIVE, page, name, "chosen in the palette from the todo field")
+        DRIVE.waited(page, IN_NOTE, f"{name}, chosen in the palette from the todo field, to have the keyboard")
+    page.locator(field).click()
+    page.keyboard.press("Control+Tab")
+    DRIVE.waited(page, IN_NOTE, "the next tab, asked for from the todo field, to have the keyboard")
+    page.keyboard.press("Control+Shift+X")
+    kept(pad, *keys, "Backspace", "Control+b")
+    page.keyboard.press("Control+End")
+    page.keyboard.type(" [[Alder]] and")
+    page.locator("[data-scratchpad-card] .orden-link").last.click(modifiers=["Control", "Shift"])
+    front_is(DRIVE, page, "Alder", "a link followed in the scratchpad")
+    DRIVE.waited(page, f"{IN_NOTE} && !{AT}.closest('[data-scratchpad-card]')", "its note to have the keyboard")
+@DRIVE.part(**DESK)
+def what_comes_in_front_of_a_field(page: Page) -> None:
+    opened(DRIVE, page, *NOTES[:3])
+    fronts = {"Alder": "a note after one with an open find bar", "Cedar": "a note being read"}
+    page.evaluate(f"() => {WS}.toggleReading({WS}.tabs.find((one) => one.shown === 'Cedar').id)")
+    root = page.evaluate(f"() => {WS}.activeSpace.root")
+    put(page, f"{root}/Paper.pdf", pdf([["one"]]), "application/pdf")
+    for name, make in (("Board", "createCanvas(root, 'Board')"), ("Paper", "openPdf(root + '/Paper.pdf')")):
+        page.evaluate(f"async (root) => {{ await {WS}.{make}; {WS}.keep({WS}.activeTabId) }}", root)
+        fronts[name] = f"the surface of {name}"
+    page.locator(tab("Birch")).click()
+    DRIVE.waited(page, IN_NOTE, "a click on Birch to give it the keyboard")
+    page.keyboard.press("Control+f")
+    page.locator(".findbar input").first.wait_for()
+    field = "[data-todos-panel] [data-todos-add]"
+    page.evaluate(f"() => {WS}.showPanel('tasks')")
+    page.locator(field).click()
+    for name, what in fronts.items():
+        page.keyboard.type("Buy ")
+        page.evaluate(f"(name) => {WS}.activate({WS}.tabs.find((one) => one.shown === name).id)", name)
+        front_is(DRIVE, page, name, "put there by the program")
+        page.wait_for_timeout(300)
+        DRIVE.check(page.evaluate(f"() => {AT}?.matches({json.dumps(field)})"), f"{what} took the keyboard from the field")
+        page.locator(field).focus()
+    for name, what in fronts.items():
+        page.locator(field).click()
+        page.locator(tab(name)).click()
+        there = f"{AT}.matches('.cm-content, .scroller, .canvas, .pages')"
+        DRIVE.waited(page, there, f"{what}, chosen by a click, to have the keyboard")
 @DRIVE.part(**DESK)
 def the_notes_own_menu(page: Page) -> None:
     DRIVE.seed(page, "# Menu key\n\nfirst para here\n\nlast words here\n")

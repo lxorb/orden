@@ -4,6 +4,7 @@
     carriesFiles,
     dragged as draggedPaths,
     dropOver,
+    frontTakes,
     hear,
     isTreeDrag,
     tabKeys,
@@ -379,7 +380,7 @@
     store.plane.readOnly = !pageLock.editable(tab.note)
   })
   $effect(() => {
-    if (focused && store.editing === null && !finding) host?.focus({ preventScroll: true })
+    if (focused && store.editing === null && !finding) frontTakes(host)
   })
   $effect(() => {
     const element = host

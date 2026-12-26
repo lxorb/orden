@@ -4,7 +4,7 @@
   import { tick, untrack } from 'svelte'
   import { searching, untilLoaded } from '@orden/contracts'
   import FindBar from './FindBar.svelte'
-  import { keyElsewhere, menu, scrollbar } from '../../ui-kit/src/api'
+  import { frontTakes, keyElsewhere, menu, scrollbar } from '../../ui-kit/src/api'
   import { modes } from '../../modes/src/api'
   import { picturesDrawn } from '../../platform/src/api'
   import { placesIn } from '@orden/scan/search/find'
@@ -153,7 +153,7 @@
     undrawn = undefined
   })
   $effect(() => {
-    if (focused) scroller?.focus({ preventScroll: true })
+    if (focused) frontTakes(scroller)
   })
   function follow(event: MouseEvent) {
     if (!opensLink(event)) return
