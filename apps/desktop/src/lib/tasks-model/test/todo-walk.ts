@@ -567,9 +567,7 @@ class Walk {
     if (over && MOVED.some((key) => back[key] !== was[key])) {
       this.wrong(`undo left the date: ${unlikeText([back], [was])}`)
     }
-    const [had, has] = [others, life.store.todos].map((all) =>
-      all.filter((one) => one.id !== was.id && agreed.has(one.id)),
-    )
+    const [had, has] = [others, life.store.todos].map((all) => all.filter((one) => one.id !== was.id))
     if (!between && had && has && shownText(had) !== shownText(has)) {
       this.wrong(`undo of ${was.id} changed another todo: ${unlikeText(had, has)}`)
     }
@@ -667,6 +665,8 @@ class Walk {
   }
   private async tickAgain(device: Device, life: Life, todo: Todo, copy: Todo): Promise<void> {
     await this.type(device, life, copy, this.dice.below(3) ? 'description' : 'title')
+    if (life.alive && this.dice.below(2))
+      await this.type(device, life, todo, this.dice.below(2) ? 'description' : 'title')
     if (!life.alive) return
     const { start, deadline } = copy
     const said = await this.act(
