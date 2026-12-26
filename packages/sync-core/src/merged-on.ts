@@ -185,7 +185,8 @@ function sideOf(base: Pieces, level: Level, side: Read): Side {
 }
 function chosen(was: string | null, one: string | null, other: string | null): string | null {
   if (one === null || other === null) return one ?? other
-  return one === was || (other !== was && other.length > one.length) ? other : one
+  const longer = other.length - one.length || Number(other > one)
+  return one === was || (other !== was && longer > 0) ? other : one
 }
 function earlier(one: Added, other: Added): boolean {
   const opens = ({ gap }: Added) => Number(!!gap?.includes('\n', 1))
