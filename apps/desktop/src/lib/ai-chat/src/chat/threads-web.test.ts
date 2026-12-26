@@ -25,6 +25,7 @@ test('threads written at once in one space are all in its list', async () => {
   if (!gone) throw new Error('no thread')
   await Promise.all([deleteThread('space-1', gone.id), ...rest.map((one) => writeThread(one))])
   expect((await listThreads('space-1')).map((one) => one.id).sort()).toEqual(rest.map((one) => one.id).sort())
+  expect(Object.keys(localStorage).filter((key) => key.includes('ai-left'))).toEqual([])
 })
 test('a thread is listed with its words for the search', async () => {
   const thread = newThread('space-3', 'anthropic', 'claude-opus-5-5', 'high', 'full')
@@ -77,4 +78,17 @@ test('what a chat was changed to as the page went is there at the next start, an
   expect(heads.find((one) => one.id === changed.id)).toMatchObject({ archived: true, pinned: 5 })
   expect((await next.readThread('space-4', fresh.id))?.turns).toEqual(fresh.turns)
   expect(storedKeys().filter((key) => key.includes('ai-left'))).toEqual([])
+})
+test('a record of an earlier version goes over an older file only (lxorb/orden-issues#3160)', async () => {
+  const thread = { ...newThread('space-5', 'anthropic', 'claude-opus-5-5'), updated: 10 }
+  const you = (id: string) => ({ id, role: 'you' as const, at: 1, draft: { text: id, attachments: [] }, parts: [] })
+  thread.turns.push(you('one'), you('two'))
+  await writeThread(thread)
+  const said = async (at: number) => {
+    keep(`orden:ai-left:${thread.id}`, JSON.stringify({ at, after: ['one'], turns: [you('three')] }))
+    const next = await another()
+    return (await next.readThread('space-5', thread.id))?.turns.map((one) => one.id)
+  }
+  expect(await said(9)).toEqual(['one', 'two'])
+  expect(await said(11)).toEqual(['one', 'three'])
 })

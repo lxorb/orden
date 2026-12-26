@@ -414,11 +414,14 @@ function paid(id: string, written: boolean): void {
   if (!owed.size) keeping.rest()
   for (const run of then) run(written)
 }
-owes('end', () =>
+owes('end', () => {
   eachAlone(owed.values(), ({ thread }) => {
     if (!removed.has(thread.id)) leaveThread(thread)
-  }),
-)
+  })
+  eachAlone(removed, ([id, going]) => {
+    if (going) leaveDeleted(id, going.space)
+  })
+})
 export function owedThread(id: string): Thread | null {
   return owed.get(id)?.thread ?? null
 }
@@ -442,10 +445,10 @@ export async function writeThread(given: Thread): Promise<void> {
   const thread = asWritten(given)
   await lay(await shelf(thread.space), thread)
 }
-const removed = new Map<string, Promise<void> | null>()
+const removed = new Map<string, { space: string; done: Promise<void> } | null>()
 export const isDeleted = (id: string): boolean => removed.has(id)
 export async function staysDeleted(id: string): Promise<boolean> {
-  await removed.get(id)?.catch(() => undefined)
+  await removed.get(id)?.done.catch(() => undefined)
   return removed.has(id)
 }
 async function deleted(space: string, id: string): Promise<void> {
@@ -453,7 +456,6 @@ async function deleted(space: string, id: string): Promise<void> {
   await (await shelf(space)).put(id, null, [])
 }
 export function deleteThread(space: string, id: string): Promise<void> {
-  leaveDeleted(id, space)
   const done = deleted(space, id).then(
     () => {
       removed.set(id, null)
@@ -468,7 +470,7 @@ export function deleteThread(space: string, id: string): Promise<void> {
       throw error
     },
   )
-  removed.set(id, done)
+  removed.set(id, { space, done })
   return done
 }
 const writing = new Map<string, Promise<void>>()

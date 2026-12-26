@@ -57,7 +57,7 @@ export function leftBefore(): Left[] {
 }
 export function withLeft(file: unknown, { value: left }: Left): unknown {
   const was = isRecord(file) ? file : null
-  if (Number(was?.updated) > Number(left.updated)) return null
+  if (Number(was?.updated) > Number(left.updated ?? left.at)) return null
   const after = new Set(list(left.after))
   const turns = [...list(was?.turns).filter((one) => isRecord(one) && after.has(one.id)), ...list(left.turns)]
   return left.space ? { ...left, after: undefined, turns } : was && { ...was, answering: left.answering, turns }
