@@ -59,6 +59,7 @@ export interface Standing {
 export interface Placement {
   pane: Rect
   visible: boolean
+  takes: boolean
   away: boolean
   frame: Frame | null
   cut: Cut | null
@@ -68,19 +69,20 @@ export type Watch = 'none' | 'first' | 'half' | 'sharp'
 export const NOTHING: Over = { cut: null, shaded: null, dimmed: false, frame: null }
 export function awayFrom(pane: Rect): Placement {
   const away = { ...pane, x: -OUT_OF_THE_WAY, y: -OUT_OF_THE_WAY }
-  return { pane: away, visible: true, away: true, frame: null, cut: ALL }
+  return { pane: away, visible: true, takes: true, away: true, frame: null, cut: ALL }
 }
-export function placementOf(page: Standing): Placement | null {
+export function placementOf(page: Standing, sent: Placement | null): Placement | null {
   const { room, stand } = page
-  if (!room || page.blank || stand === 'leaving') return null
+  if (!room || page.blank) return null
+  if (stand === 'leaving') return sent?.visible && !sent.away ? { ...sent, takes: false } : null
   const { pane, frame, corner } = room
   const here = stand === 'in'
   const covered = page.veil === 'stands' || page.hold === 'moves' || (page.hold === 'waits' && page.veil !== 'asked')
   const cut = !here ? null : covered ? ALL : page.grounded ? room.shaded : room.cut
   const seen = page.lent || stand === 'coming' || (here && !(page.dozing && cut?.all))
-  if (!seen) return { pane, visible: false, away: false, frame: null, cut }
+  if (!seen) return { pane, visible: false, takes: true, away: false, frame: null, cut }
   if (!here || page.light !== 'lit' || (cut?.all && page.layering === 'hollows')) return awayFrom(pane)
-  return { pane, visible: true, away: false, frame, cut, ...(corner && { corner }) }
+  return { pane, visible: true, takes: true, away: false, frame, cut, ...(corner && { corner }) }
 }
 export function veilOver(veil: Veil, covered: boolean, seen: boolean): Veil {
   if (!covered) return 'no'

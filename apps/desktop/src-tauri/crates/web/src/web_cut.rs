@@ -184,6 +184,9 @@ pub fn refit(view: &Webview, wide: u32, tall: u32, scale: f64) {
         apply(view, cut, wide, tall, scale, corner);
     }
 }
+pub fn takes(view: &Webview, on: bool) {
+    engine::takes(view, on);
+}
 pub fn uncut(label: &str) {
     given(|all| all.remove(label));
 }
@@ -214,6 +217,23 @@ mod engine {
             };
             let _ = give(x, window, shape.as_deref());
         });
+    }
+    pub fn takes(view: &Webview, on: bool) {
+        let _ = view.with_webview(move |platform| {
+            let (Some(window), Some(x)) = (crate::host::x11_page(&platform), X.as_ref()) else {
+                return;
+            };
+            let _ = input(x, window, on);
+        });
+    }
+    fn input(x: &RustConnection, window: u32, on: bool) -> Option<()> {
+        if on {
+            x.shape_mask(SO::SET, SK::INPUT, window, 0, 0, x11rb::NONE).ok()?;
+        } else {
+            x.shape_rectangles(SO::SET, SK::INPUT, ClipOrdering::UNSORTED, window, 0, 0, &[])
+                .ok()?;
+        }
+        x.flush().ok()
     }
     fn give(x: &RustConnection, window: u32, shape: Option<&[Piece]>) -> Option<()> {
         match shape {
@@ -281,22 +301,38 @@ mod engine {
         CombineRgn, CreateRectRgn, CreateRoundRectRgn, DeleteObject, SetWindowRgn, HRGN, RGN_DIFF,
         RGN_OR,
     };
+    use windows::Win32::UI::Input::KeyboardAndMouse::EnableWindow;
 
-    use super::{Piece, Shape};
+    use super::Shape;
 
+    enum Change {
+        Shape(Shape),
+        Takes(bool),
+    }
     pub fn shape(view: &Webview, shape: Shape) {
+        on_page(view, Change::Shape(shape));
+    }
+    pub fn takes(view: &Webview, on: bool) {
+        on_page(view, Change::Takes(on));
+    }
+    fn on_page(view: &Webview, change: Change) {
         let _ = view.with_webview(move |platform| {
-            let Some(page) =
-                crate::host::page_id(&platform).and_then(|one| isize::try_from(one.0).ok())
-            else {
-                return;
-            };
-            give(HWND(page as _), shape.as_deref());
+            let page = crate::host::page_id(&platform).and_then(|one| isize::try_from(one.0).ok());
+            if let Some(page) = page {
+                give(HWND(page as _), &change);
+            }
         });
     }
-    #[allow(unsafe_code, reason = "the page's window is given its region through GDI")]
-    fn give(window: HWND, shape: Option<&[Piece]>) {
+    #[allow(unsafe_code, reason = "a page's window is given its region and its input by Win32")]
+    fn give(window: HWND, change: &Change) {
         unsafe {
+            let shape = match change {
+                Change::Shape(shape) => shape,
+                Change::Takes(on) => {
+                    let _ = EnableWindow(window, BOOL::from(*on));
+                    return;
+                }
+            };
             let Some(pieces) = shape else {
                 SetWindowRgn(window, HRGN::default(), BOOL::from(true));
                 return;
@@ -329,7 +365,7 @@ mod engine {
 }
 #[cfg(target_os = "macos")]
 mod engine {
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
     use std::ffi::c_void;
     use std::sync::{LazyLock, Mutex};
 
@@ -368,18 +404,29 @@ mod engine {
     }
     type Hollows = Vec<(NSRect, f64)>;
     static HELD: LazyLock<Mutex<HashMap<usize, Hollows>>> = LazyLock::new(Mutex::default);
+    static DEAF: LazyLock<Mutex<HashSet<usize>>> = LazyLock::new(Mutex::default);
     #[allow(unsafe_code)]
-    pub fn shape(view: &Webview, shape: Shape) {
+    fn on_page(view: &Webview, then: impl FnOnce(&NSView) + Send + 'static) {
         let _ = view.with_webview(move |platform| {
-            let Some(page) =
-                crate::host::page_id(&platform).and_then(|one| usize::try_from(one.0).ok())
-            else {
-                return;
-            };
-            let Some(page) = (unsafe { Retained::retain(page as *mut NSView) }) else {
-                return;
-            };
-            give(&page, shape.as_deref());
+            let page = crate::host::page_id(&platform).and_then(|one| usize::try_from(one.0).ok());
+            let page = page.and_then(|one| unsafe { Retained::retain(one as *mut NSView) });
+            if let Some(page) = page {
+                then(&page);
+            }
+        });
+    }
+    pub fn shape(view: &Webview, shape: Shape) {
+        on_page(view, move |page| give(page, shape.as_deref()));
+    }
+    pub fn takes(view: &Webview, on: bool) {
+        on_page(view, move |page| {
+            let key = std::ptr::from_ref(page).addr();
+            if on {
+                DEAF.held().remove(&key);
+            } else {
+                adopt(page, PREFIX, Answers::HitTest(hit));
+                DEAF.held().insert(key);
+            }
         });
     }
     fn give(page: &NSView, shape: Option<&[Piece]>) {
@@ -487,14 +534,15 @@ mod engine {
     }
     fn within(page: &NSView, point: NSPoint) -> bool {
         let key = std::ptr::from_ref(page).addr();
-        HELD.held().get(&key).is_some_and(|hollows| {
+        let hollow = HELD.held().get(&key).is_some_and(|hollows| {
             hollows.iter().any(|(one, _)| {
                 point.x >= one.origin.x
                     && point.x < one.origin.x + one.size.width
                     && point.y >= one.origin.y
                     && point.y < one.origin.y + one.size.height
             })
-        })
+        });
+        hollow || DEAF.held().contains(&key)
     }
     #[allow(unsafe_code)]
     extern "C-unwind" fn hit(this: &NSView, _: Sel, point: NSPoint) -> *mut NSView {

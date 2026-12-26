@@ -621,7 +621,7 @@ export interface Commands {
   web_pass_fill: { args: { tab: string; frame: string; origin: string; form: string; values: Record<string, string>; submit: boolean }; gives: boolean }
   web_pause: { args: { tab: string; paused: boolean }; gives: boolean }
   web_permission_answer: { args: { id: number; allow: boolean }; gives: undefined }
-  web_place: { args: { tab: string; pane: PaneIn; visible: boolean; frame?: WebFollowFrameIn | null | undefined; cut?: CutIn | null | undefined; corner?: FootIn | null | undefined }; gives: Layering }
+  web_place: { args: { tab: string; pane: PaneIn; visible: boolean; takes: boolean; frame?: WebFollowFrameIn | null | undefined; cut?: CutIn | null | undefined; corner?: FootIn | null | undefined }; gives: Layering }
   web_print: { args: { tab: string }; gives: undefined }
   web_shot: { args: { tab: string; quick?: boolean | null | undefined }; gives: string | null }
   web_step: { args: { tab: string; step: WebTabsStepIn; by?: number | null | undefined }; gives: undefined }

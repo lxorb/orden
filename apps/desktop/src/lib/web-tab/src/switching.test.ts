@@ -175,7 +175,9 @@ describe('a switch that lands late', () => {
     await run(1000)
     const shownAgain = calls
       .slice(left)
-      .filter((one) => one.command === 'web_place' && one.args.tab === 'pm' && one.args.visible === true)
+      .filter(
+        (one) => one.command === 'web_place' && one.args.tab === 'pm' && one.args.visible === true && one.args.takes,
+      )
     expect(shownAgain).toEqual([])
     expect(frames.at(-1)?.shown).toEqual(['wa'])
   })

@@ -1459,7 +1459,10 @@ describe('two web tabs switched in one pane', () => {
   const places = () =>
     calls
       .filter((one) => one.command === 'web_place')
-      .map(({ args }) => [args.tab, !args.visible ? 'hidden' : (args.pane as typeof PANE).x < 0 ? 'away' : 'in'])
+      .map(({ args }) => {
+        const at = !args.visible ? 'hidden' : (args.pane as typeof PANE).x < 0 ? 'away' : 'in'
+        return [args.tab, args.takes ? at : `${at}, taking nothing`]
+      })
   const switched = async (from: string, to: string) => {
     await built(from)
     await built(to)
@@ -1472,16 +1475,13 @@ describe('two web tabs switched in one pane', () => {
   }
   test('the one going stands in the pane until the one coming has drawn and is placed over it (lxorb/orden-issues#2994)', async () => {
     await switched('s0', 's1')
-    expect(places()).toEqual([['s1', 'away']])
+    const going = ['s0', 'in, taking nothing']
+    expect(places()).toEqual([going, ['s1', 'away']])
     expect(pages.of('s1').coming).toBe(true)
     drew('s1')
     await settle()
     expect(pages.of('s1').coming).toBe(false)
-    expect(places()).toEqual([
-      ['s1', 'away'],
-      ['s1', 'in'],
-      ['s0', 'hidden'],
-    ])
+    expect(places()).toEqual([going, ['s1', 'away'], ['s1', 'in'], ['s0', 'hidden']])
   })
   test('the one going leaves at once when the one it waits for leaves too, or is closed', async () => {
     for (const [from, to, ends] of [
@@ -1489,7 +1489,10 @@ describe('two web tabs switched in one pane', () => {
       ['v2', 'v3', (tab: string) => void pages.ended(tab)],
     ] as const) {
       await switched(from, to)
-      expect(places()).toEqual([[to, 'away']])
+      expect(places()).toEqual([
+        [from, 'in, taking nothing'],
+        [to, 'away'],
+      ])
       ends(to)
       await settle()
       expect(places()).toContainEqual([from, 'hidden'])
@@ -1562,22 +1565,27 @@ describe('where a page stands, in every state it can be in', () => {
   )
   const waits = (one: (typeof states)[0]) => one.blank || one.stand === 'leaving'
   test('a page that has painted nothing, has no pane, or leaves as another comes in, stays where it is', () => {
-    for (const one of states) expect(placementOf({ ...one, room: null })).toBeNull()
-    for (const one of states.filter(waits)) expect(placementOf(one)).toBeNull()
+    for (const one of states) expect(placementOf({ ...one, room: null }, null)).toBeNull()
+    for (const one of states.filter(waits)) expect(placementOf(one, null)).toBeNull()
+  })
+  test('a page still seen as another comes in takes nothing any more, wherever it stood', () => {
+    const sent = { pane, visible: true, takes: true, away: false, frame: null, cut }
+    for (const one of states.filter((each) => each.stand === 'leaving' && !each.blank))
+      expect(placementOf(one, sent)).toEqual({ ...sent, takes: false })
   })
   const drawn = states.filter((one) => !waits(one))
   test('a page that has left, or is only coming, is never seen in its pane, whoever else is using it', () => {
     for (const one of drawn.filter((each) => each.stand === 'out' || each.stand === 'coming')) {
-      expect(placementOf(one)).toEqual(
+      expect(placementOf(one, null)).toEqual(
         one.lent || one.stand === 'coming'
           ? awayFrom(pane)
-          : { pane, visible: false, away: false, frame: null, cut: null },
+          : { pane, visible: false, takes: true, away: false, frame: null, cut: null },
       )
     }
   })
   test('a page in its pane is never over a layer, and gives way whole once its picture stands in or the overview moves', () => {
     for (const one of drawn.filter((each) => each.stand === 'in')) {
-      const said = placementOf(one)
+      const said = placementOf(one, null)
       const covered = { none: false, waits: one.veil !== 'asked', moves: true }[one.hold] || one.veil === 'stands'
       if (covered && one.dozing && !one.lent) expect(said?.visible).toBe(false)
       else if (one.light !== 'lit') expect(said).toEqual(awayFrom(pane))

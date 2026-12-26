@@ -358,7 +358,8 @@ class Pages {
   }
   private placementOf(page: Page): Placement | null {
     const { room, blank, stand, light, lent, veil, dozing, grounded } = page
-    return placementOf({ room, blank, stand, light, lent, hold: this.hold, veil, dozing, grounded, layering })
+    const { hold } = this
+    return placementOf({ room, blank, stand, light, lent, hold, veil, dozing, grounded, layering }, page.sent)
   }
   private doze(tabId: string, page: Page, covered: boolean): void {
     if (covered === (page.nodding !== undefined)) return
@@ -377,11 +378,11 @@ class Pages {
   }
   private async send(tabId: string, page: Page): Promise<void> {
     if (!page.live || this.held.get(tabId) !== page) return
-    const { room, onScreen } = page
+    const { room, onScreen, stand } = page
     const one = this.placementOf(page)
     if (!one || !room) return
-    const { pane, visible, frame, cut } = one
-    const args = { tab: tabId, pane, visible, frame, cut, corner: one.corner ?? cardCorner() }
+    const { pane, visible, takes, frame, cut } = one
+    const args = { tab: tabId, pane, visible, takes, frame, cut, corner: one.corner ?? cardCorner() }
     const said = JSON.stringify([args, globalThis.devicePixelRatio])
     if (!page.sent || page.said !== said) {
       page.sent = one
@@ -395,6 +396,7 @@ class Pages {
         return
       }
     }
+    if (stand === 'leaving') return
     const was = page.light
     page.light = lightOf(was, one)
     if (page.light === 'waking' && was !== 'waking') {
