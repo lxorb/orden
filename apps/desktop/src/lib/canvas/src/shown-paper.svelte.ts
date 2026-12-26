@@ -10,7 +10,7 @@ import {
   type Part,
 } from '../../pdf/src/api'
 import { retrying } from '../../platform/src/api'
-import { atRest } from './each-frame'
+import { arriving, atRest } from './each-frame'
 import { partStyle } from './placed'
 
 const FIRST = 2
@@ -28,7 +28,7 @@ interface Lies extends Box {
 function show(image: ImageBitmap, on: HTMLCanvasElement) {
   on.width = image.width
   on.height = image.height
-  on.getContext('2d')?.drawImage(image, 0, 0)
+  on.getContext('bitmaprenderer')?.transferFromImageBitmap(image)
 }
 function partSeen({ x, y, width, height, fit, seen }: Lies): Part | null {
   if (!seen) return null
@@ -119,8 +119,10 @@ export class ShownPaper {
   readonly sheet = (on: HTMLCanvasElement) => {
     const image = this.paper?.image
     if (!image?.width) return
-    show(image, on)
-    this.#drawn = image.width
+    return arriving(createImageBitmap(image), (own) => {
+      this.#drawn = own.width
+      show(own, on)
+    })
   }
   readonly close = (on: HTMLCanvasElement) => {
     this.#close = on

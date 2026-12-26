@@ -11,6 +11,7 @@ vi.mock('../../src/lib/pdf/src/api', () => ({
     )
   },
 }))
+vi.stubGlobal('createImageBitmap', () => Promise.resolve({ width: 60, height: 80, close: () => undefined }))
 const CanvasPdf = (await import('../../src/lib/canvas/src/CanvasPdf.svelte')).default
 let close: (() => void) | undefined
 afterEach(() => {
