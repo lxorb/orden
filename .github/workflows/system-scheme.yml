@@ -8,6 +8,7 @@ on:
       - apps/desktop/src/lib/theme/**
       - apps/desktop/src-tauri/linux/tauri-runtime-cef/**
       - apps/desktop/src-tauri/src/appearance.rs
+      - apps/desktop/src-tauri/patches/winit-win32/**
       - scripts/system-scheme-drive.py
       - apps/desktop/src/lib/platform/src/region.ts
       - apps/desktop/src/lib/spelling/**

@@ -191,8 +191,7 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
         print(f"the system wears {worn} and Orden {chosen}: {json.dumps(state)}", flush=True)
         for part in ["app", "media", "native", "page"]:
             if state.get(part) != want:
-                cause = " (known, #3113)" if sys.platform == "win32" and (part, scheme, want, state.get(part)) == ("native", "system", "dark", "light") else ""
-                app.wrong.append(f"the system wears {worn}, Orden {chosen}, and {part} is {state.get(part)}{cause}")
+                app.wrong.append(f"the system wears {worn}, Orden {chosen}, and {part} is {state.get(part)}")
     (args.out / "seen.json").write_text(json.dumps({"seen": seen, "wrong": app.wrong}, indent=1), encoding="utf-8")
 if __name__ == "__main__":
     run(walk, lambda parser: parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path("system-scheme")))
