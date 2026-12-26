@@ -543,7 +543,7 @@ export class Core {
     }
     this.closed(id)
     this.binned.set(id, numbers)
-    this.owe('meta', binnedKey(id), () => ({ key: binnedKey(id), value: JSON.stringify(numbers) }))
+    this.owe('meta', binnedKey(id), () => ({ ...numbersRow(id, numbers), key: binnedKey(id) }))
   }
   async unbinned(id: string): Promise<Doc | null> {
     const numbers = this.binned.get(id)
