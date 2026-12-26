@@ -8,6 +8,7 @@ HERONS = "# Herons\n\nA heron stands still in the shallows for a long time.\n"
 HOVERING = "# Hovering\n\n" + "".join(f"Filler line {at}.\n\n" for at in range(6)) + "A kestrel hovers facing the wind over the verge.\n"
 ARCHIVED = "# Old kestrels\n\nThe secret kestrel roost is behind the mill.\n"
 FIELD = ".ask textarea"
+WS = "window.ordenApp.workspace"
 PANEL = "document.activeElement?.closest('[data-panel]')?.dataset.panel"
 REGION = "document.activeElement?.closest('[data-region]')?.dataset.region"
 RIGHT = "window.ordenApp.workspace.rightPanel"
@@ -89,6 +90,43 @@ def cited(page) -> None:
     wait_for(page, "window.orden.state.doc.toString().includes('It faces the wind [[Hovering]].')", "the answer with its citation as a link")
     page.locator("[data-tool='new-chat']").click()
     page.wait_for_selector(".ask .answer", state="detached")
+
+
+@DRIVE.part(**kit.DESK)
+def undo_across_fields(page) -> None:
+    ready(page)
+    MODEL.ready(page)
+    page.keyboard.press("Control+Shift+A")
+    page.evaluate("() => window.ordenApp.tasks().then(({ openTodos }) => openTodos())")
+    page.locator(FIELD).click()
+    page.keyboard.type("a draft")
+    page.locator("[data-todos-add]:visible").first.click()
+    page.keyboard.type("buy milk")
+    page.keyboard.press("Enter")
+    DRIVE.waited(page, "document.activeElement.matches('[data-todos-add]') && !document.activeElement.value", "the todo to be added", 5)
+    page.locator(FIELD).click()
+    draft = f"document.querySelector('{FIELD}').value"
+    for key, left in (("Control+z", ""), ("Control+Shift+z", "a draft")):
+        for _ in range(8):
+            page.keyboard.press(key)
+            DRIVE.settled(page)
+            if page.evaluate(draft) == left:
+                break
+        said = page.evaluate(draft)
+        check(said == left, f"{key} with another field's edit on top left the draft at {said!r}")
+    DRIVE.open_note(page, "Herons")
+    page.evaluate(f"() => {WS}.showPanel('tasks')")
+    page.locator(".cm-content").first.click()
+    page.keyboard.type("grey ")
+    text = page.evaluate("() => window.orden.state.doc.toString()")
+    todo = page.locator("[data-todos-panel] [data-todos-add]")
+    todo.click()
+    page.keyboard.type("milk")
+    for _ in range(6):
+        page.keyboard.press("Control+z")
+        DRIVE.settled(page)
+    now = page.evaluate("() => window.orden.state.doc.toString()")
+    check(now == text and not todo.input_value(), f"six undos in the todo field left {todo.input_value()!r} in it and made the note {now!r}")
 
 
 @DRIVE.part(**kit.PHONE)

@@ -207,6 +207,16 @@ describe('words typed while the keyboard is on something else', () => {
     editor.dispatchEvent(typed)
     expect(typed.defaultPrevented).toBe(false)
   })
+  test.each([
+    ['takes back the last edit of another field', '<input>', 'historyUndo', false],
+    ['brings it back', '<textarea></textarea>', 'historyRedo', false],
+    ['never takes words out of a note', '<div contenteditable="true">words</div>', 'historyUndo', true],
+  ])('an undo or redo in one field %s', (_, last, inputType, stopped) => {
+    control('<input>').focus()
+    const undone = new InputEvent('beforeinput', { inputType, bubbles: true, cancelable: true })
+    control(last).dispatchEvent(undone)
+    expect(undone.defaultPrevented).toBe(stopped)
+  })
 })
 function key(name: string, trusted = true): void {
   const event = new KeyboardEvent('keydown', { key: name, bubbles: true })
