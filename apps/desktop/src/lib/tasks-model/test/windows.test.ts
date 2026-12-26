@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import { expect, test, vi } from 'vitest'
+import { fakeLocks } from '../../../../test/fake-locks'
 import type { StoreWorld, TodoServer } from '../src/api'
 import { MemoryTodoServer } from './fakes'
 
@@ -68,4 +69,24 @@ test('changes an agent sends at once each start from the one before', async () =
     labels.map((one) => store.change(agent, made.value.id, (now) => ({ labels: [...now.labels, one] }))),
   )
   expect(store.todo(made.value.id)?.labels).toEqual(labels)
+})
+test('two windows of one account exchange one after the other', async () => {
+  vi.stubGlobal('navigator', { locks: fakeLocks() })
+  const disks: Disk[] = []
+  const keep = (disk: Disk) => {
+    disks.push(disk)
+    return {}
+  }
+  for (const over of [keep, keep]) await windowOf(over)
+  const seen: string[] = []
+  const both = disks.map((disk, at) =>
+    disk.alone(async () => {
+      seen.push(`${String(at)} in`)
+      await disk.cursor()
+      seen.push(`${String(at)} out`)
+    }),
+  )
+  await Promise.all(both)
+  expect(seen).toEqual(['0 in', '0 out', '1 in', '1 out'])
+  vi.unstubAllGlobals()
 })

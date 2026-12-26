@@ -25,7 +25,7 @@ import {
 } from '../src/api'
 import { MemoryTodoDisk, MemoryTodoServer } from './fakes'
 import { movedOn } from './walk-calendar'
-import { type Text, TEXTS, Words } from './walk-words'
+import { type Came, type Text, TEXTS, Words } from './walk-words'
 
 const MINUTE = 60_000
 const HOUR = 60 * MINUTE
@@ -331,7 +331,7 @@ class Walk {
   private readonly ticks = new Map<string, Tick>()
   private readonly everDone = new Set<string>()
   private made = 0
-  private came: 'kept' | 'refused' | 'unknown' = 'kept'
+  private came: Came = 'kept'
   constructor(seed: number) {
     this.dice = diced(seed)
     vi.useFakeTimers()
@@ -397,6 +397,11 @@ class Walk {
       }
     }
   }
+  private unsaid(about: string[]): void {
+    for (const [key, one] of this.ticks) if (about.some((id) => id.startsWith(one.id))) this.ticks.delete(key)
+    for (const key of this.written.keys())
+      if (key.startsWith('board') || about.some((id) => key.startsWith(id))) this.written.delete(key)
+  }
   private async act<T extends { ok: boolean }>(
     device: Device,
     life: Life,
@@ -409,6 +414,7 @@ class Walk {
     const before = life.store.todos
     this.say(`${device.name} ${what}`)
     const alone = device.lives.length === 1
+    const about = Object.keys(names)
     const dies = this.dice.below(40) === 0
     if (this.dice.below(60) === 0) device.full = true
     this.came = dies ? 'unknown' : 'kept'
@@ -420,7 +426,6 @@ class Walk {
       device.full = false
       this.say(`${device.name} dies on the way`)
       const back = await device.open()
-      const about = Object.keys(names)
       const touched = (todos: readonly Todo[]) => todos.filter((one) => about.includes(one.id))
       const now = touched(back.store.todos)
       if (![before, life.store.todos].some((all) => shownText(touched(all)) === shownText(now)) && alone) {
@@ -428,15 +433,14 @@ class Walk {
           `${device.name} came back half written: from before ${unlikeText(touched(before), now)}; from after ${unlikeText(touched(life.store.todos), now)}`,
         )
       }
-      for (const [key, one] of this.ticks) if (about.some((id) => id.startsWith(one.id))) this.ticks.delete(key)
-      for (const key of this.written.keys()) {
-        if (key.startsWith('board') || about.some((id) => key.startsWith(id))) this.written.delete(key)
-      }
+      this.unsaid(about)
       return null
     }
     const said = await asked
     if (!said.ok) {
-      this.came = 'refused'
+      const missing = JSON.stringify(said).includes('"kind":"missing"')
+      this.came = missing ? 'unknown' : 'refused'
+      if (missing) this.unsaid(about)
       const refused = device.full
       device.full = false
       this.say(`${device.name} is refused${refused ? ', the disk is full' : ''}: ${JSON.stringify(said)}`)
@@ -470,14 +474,28 @@ class Walk {
       done: this.dice.below(2) === 0,
     }))
   }
+  private async agreed(): Promise<Set<string>> {
+    const stands = new Map<string, string>()
+    const disputed = new Set<string>()
+    for (const device of this.devices) {
+      for (const { id, fields } of await device.disk.items()) {
+        const text = JSON.stringify(Object.entries(fields).sort())
+        if ((stands.get(id) ?? text) !== text) disputed.add(id)
+        stands.set(id, text)
+      }
+    }
+    return new Set([...stands.keys()].filter((id) => !disputed.has(id)))
+  }
   private async tick(device: Device, life: Life, was: Todo): Promise<void> {
     const today = device.today()
     const over = was.repeat === null ? null : movedOn({ ...was, repeat: was.repeat }, today)
-    const others = shownText(life.store.todos.filter((one) => one.id !== was.id))
+    const others = life.store.todos.filter((one) => one.id !== was.id)
     const day = occurrenceOf(was)
     const copy = `${was.id}-${day ?? today}`
     if (over) this.everDone.add(copy)
-    const held = (await device.disk.items()).some((one) => one.id === copy)
+    const copied = (await device.disk.items()).find((one) => one.id === copy)
+    const agreed = await this.agreed()
+    const held = copied ? (copied.fields.gone === true ? 'gone' : 'there') : 'none'
     const said = await this.act(
       device,
       life,
@@ -512,19 +530,25 @@ class Walk {
       if (now.startTime !== (now.start && was.startTime) || now.deadlineTime !== (now.deadline && was.deadlineTime)) {
         this.wrong(`${was.id} lost its time`)
       }
-      if (!copies.some((one) => one.title === was.title && one.deadline === was.deadline && one.start === was.start)) {
+      if (
+        !copies.some(
+          (one) =>
+            (held === 'there' || one.title === was.title) && one.deadline === was.deadline && one.start === was.start,
+        )
+      ) {
         this.wrong(`${was.id} left no done copy of ${String(day)}`)
       }
     } else {
       if (!now.done) this.wrong(`${was.id} is not done`)
-      if (shownText(life.store.todos.filter((one) => one.id !== was.id)) !== others) this.wrong(`${was.id} made a copy`)
+      if (shownText(life.store.todos.filter((one) => one.id !== was.id)) !== shownText(others))
+        this.wrong(`${was.id} made a copy`)
     }
     this.sameInNote(was, today, now)
     if (this.dice.below(3)) return
     const between = this.dice.below(3) === 0
     if (between) await this.pass(this.dice.below(5000))
     if (!life.alive) return
-    const same = shownText([life.store.todo(was.id) ?? now]) === shownText([now])
+    const same = agreed.has(was.id) && shownText([life.store.todo(was.id) ?? now]) === shownText([now])
     const undone = await this.act(
       device,
       life,
@@ -543,8 +567,11 @@ class Walk {
     if (over && MOVED.some((key) => back[key] !== was[key])) {
       this.wrong(`undo left the date: ${unlikeText([back], [was])}`)
     }
-    if (!between && shownText(life.store.todos.filter((one) => one.id !== was.id)) !== others) {
-      this.wrong(`undo of ${was.id} changed another todo`)
+    const [had, has] = [others, life.store.todos].map((all) =>
+      all.filter((one) => one.id !== was.id && agreed.has(one.id)),
+    )
+    if (!between && had && has && shownText(had) !== shownText(has)) {
+      this.wrong(`undo of ${was.id} changed another todo: ${unlikeText(had, has)}`)
     }
   }
   private sameInNote(was: Todo, today: string, now: Todo): void {
@@ -610,19 +637,53 @@ class Walk {
     const held = columnsOf(life.store.todos, grouping, now).filter((one) => one.todos.some(({ id }) => id === todo.id))
     if (!held.some((one) => one.key === to.key)) this.wrong(`${todo.id} is not in ${to.name} after the drag`)
   }
-  private async type(device: Device, life: Life, { id }: Todo, key: Text): Promise<void> {
+  private async type(device: Device, life: Life, { id }: Todo, key: Text, to?: string): Promise<void> {
     const typed: [string, string][] = []
     const change = (held: Todo): TodoPatch => {
-      const now = this.words.edited(this.dice, key, held[key])
+      const now = to ?? this.words.edited(this.dice, key, held[key])
       typed.push([held[key], now])
       this.say(`${device.name} types ${JSON.stringify([held[key], now])}`)
       return { [key]: now }
     }
     const run = () => life.store.change(BY_HAND, id, change)
     await this.act(device, life, `edits the ${key} of ${id}`, run, { [id]: [] })
-    for (const [was, now] of typed) this.words.wrote(id, key, was, now, this.came)
+    const [first] = typed
+    if (!first) return
+    this.words.wrote(id, key, ...first, this.came)
+    if (to !== undefined || this.came !== 'kept' || this.dice.below(2)) return
+    const undone: boolean[] = []
+    const undo = (held: Todo): TodoPatch => {
+      undone.push(held[key] === first[1])
+      return undone[0] ? { [key]: first[0] } : {}
+    }
+    await this.act(device, life, `takes back the ${key} of ${id}`, () => life.store.change(BY_HAND, id, undo), {
+      [id]: [],
+    })
+    if (undone[0]) this.words.back(id, key, first[1], first[0], this.came)
+    const other = this.devices.find((one) => one !== device && one.lives.length)
+    const its = other?.lives[0]
+    const there = its?.store.todo(id)
+    if (key === 'description' && other && its && there) await this.type(other, its, there, key, '')
+  }
+  private async tickAgain(device: Device, life: Life, todo: Todo, copy: Todo): Promise<void> {
+    await this.type(device, life, copy, this.dice.below(3) ? 'description' : 'title')
+    if (!life.alive) return
+    const { start, deadline } = copy
+    const said = await this.act(
+      device,
+      life,
+      `sets ${todo.id} back to ${JSON.stringify([start, deadline])}`,
+      () => life.store.change(BY_HAND, todo.id, { start, deadline }),
+      namedBy(todo, { start, deadline }),
+    )
+    this.forget(todo.id)
+    const now = life.store.todo(todo.id)
+    if (said && now && !now.done) await this.tick(device, life, now)
   }
   private async edit(device: Device, life: Life, todo: Todo): Promise<void> {
+    const copies = life.store.todos.filter((one) => one.done && one.id.startsWith(`${todo.id}-`))
+    if (todo.repeat !== null && copies.length && this.dice.below(3) === 0)
+      return this.tickAgain(device, life, todo, this.dice.pick(copies))
     if (this.dice.below(3) === 0) return this.type(device, life, todo, this.dice.below(3) ? 'description' : 'title')
     const kinds: (() => TodoPatch)[] = [
       () => ({ labels: LABELS.filter(() => this.dice.below(2) === 0) }),
