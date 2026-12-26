@@ -102,7 +102,10 @@ def spot_of(app: App, tab: str, on: Callable[[float, float], Point]) -> Point | 
     return on(x, y)
 def wall() -> float:
     until = time.perf_counter() + 0.04
-    return max(iter(lambda: time.time() - time.perf_counter() if time.perf_counter() < until else None, None))
+    ahead = time.time() - time.perf_counter()
+    while time.perf_counter() < until:
+        ahead = max(ahead, time.time() - time.perf_counter())
+    return ahead
 def went_back(shown: list[tuple[float, str]], picks: list[tuple[float, str]]) -> str | None:
     at = 0
     for when, name in shown:
