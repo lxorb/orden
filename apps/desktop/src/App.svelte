@@ -8,6 +8,7 @@
     cover,
     currentPlatform,
     type Followed,
+    front,
     frontTakes,
     menu,
     overlays,
@@ -159,6 +160,7 @@
   const canWriteHere = $derived(pageLock.editable(workspace.active?.note))
   const filled = $derived(workspace.panes.fills !== null)
   treeView.shown = Tree
+  front.chosen = () => workspace.panes.chosen
   const bare = $derived(fullscreen.hides || alone.on)
   const flush = $derived(bare || filled)
   const wayOut = $derived(fullscreen.hides && workspace.active?.kind !== 'web')
@@ -536,7 +538,8 @@
   $effect(() => {
     const current = view
     const tab = workspace.active
-    const reasons = [workspace.panes.focusedId, tab?.id, tab?.kind, tab?.reading, workspace.naming, palette]
+    const { focusedId, chosen } = workspace.panes
+    const reasons = [focusedId, chosen, tab?.id, tab?.kind, tab?.reading, workspace.naming, palette]
     if (!reasons.length) return
     let stop: (() => void) | null = null
     const arm = (one: NonNullable<typeof kit>) => (stop = one.caretInto(current, tab))
