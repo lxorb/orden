@@ -1,8 +1,8 @@
 import { unixLines } from '../../documents/src/api'
 import { type Draft, readClosed, readDraft, unwritten, wordsOnly } from './session'
-import { forget, amend, isNumber, isRecord, recorded, shareTaken, wordsHash } from '../../platform/src/api'
+import { forget, amend, isNumber, isRecord, recorded } from '../../platform/src/api'
 import { ofThoseGone, sessionOf, slotOf } from './slot'
-import { keysLeft, leftSession, sharesHeld } from './written'
+import { keysLeft, leftSession, sharesHeld, takenAs } from './written'
 import { type Asks, cameBack, wordsOnto } from './unwritten'
 
 function parted(value: unknown, found: Draft[]): unknown {
@@ -52,10 +52,8 @@ function stack(closed: unknown[], found: Draft[]): unknown[] {
     return false
   })
 }
-const takenAs = ({ share, kind, name, path, space, doc }: Draft) =>
-  shareTaken(share, wordsHash(JSON.stringify([kind, name, path, space, doc])))
-async function untaken(drafts: readonly Draft[]): Promise<Draft[]> {
-  const held = await sharesHeld()
+async function untaken(key: string, drafts: readonly Draft[]): Promise<Draft[]> {
+  const held = await sharesHeld(key)
   return drafts.filter((one) => !held.some((share) => `${share}/`.startsWith(`${takenAs(one)}/`)))
 }
 export async function takeSessionsLeft(
@@ -71,7 +69,7 @@ export async function takeSessionsLeft(
     const { session, lost, taken } = await leftSession(key)
     const drafts = lost.flatMap((one) => readDraft(one) ?? [])
     const rest = parted(session, drafts)
-    const coming = await untaken(drafts)
+    const coming = await untaken(key, drafts)
     if (coming.length) await take(coming)
     if (slot !== 0) forget(key)
     else if (!drafts.length || (isRecord(rest) && !amend(key, () => rest))) return

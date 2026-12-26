@@ -5,7 +5,7 @@ import { newShare, recorded, type Share } from '../../platform/src/api'
 import { type Draft, loadSlots, loadUnwritten, loadWritten } from '../src/api'
 
 vi.stubGlobal('localStorage', memoryStorage())
-const { goesDown, keysLeft, leftSession, ownSession, sharesHeld, writeSession } = await loadWritten()
+const { goesDown, keysLeft, leftSession, ownSession, sharesHeld, takenAs, writeSession } = await loadWritten()
 const { cameBack } = await loadUnwritten()
 const { sessionOf } = await loadSlots()
 const STEPS = ['type', 'record', 'save'] as const
@@ -109,4 +109,12 @@ test('words that went down before any session with them landed are owed', async 
   await keysLeft(0)
   localStorage.setItem(key, before)
   expect((await leftSession(key)).lost).toMatchObject([{ share, doc: 'typed on', base: '', seenIn: 'disk' }])
+})
+test('of two sessions with the same words only the later finds them held, so that two windows never both leave them', async () => {
+  const draft = { kind: 'note' as const, path: null, name: 'a', dirty: true, share: newShare(), doc: 'typed' }
+  const [one, other] = [sessionOf(20_001), sessionOf(20_002)]
+  for (const key of [one, other]) localStorage.setItem(key, JSON.stringify({ tabs: [draft] }))
+  expect(await sharesHeld(one)).not.toContain(takenAs(draft))
+  expect(await sharesHeld(other)).toContain(takenAs(draft))
+  for (const key of [one, other]) localStorage.removeItem(key)
 })

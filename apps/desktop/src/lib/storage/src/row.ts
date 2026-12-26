@@ -29,18 +29,22 @@ export interface Older {
   readonly values: Readonly<Record<string, string>>
   readonly gone: readonly string[]
   readonly written: Readonly<Record<string, number>>
+  readonly aside?: Readonly<Record<string, string>>
 }
 export const TAKEN = 'orden-older-taken'
-export function taken({ values, gone, written }: Older, names: readonly string[], get: Get, table: Rows): Rows {
+export function taken({ values, gone, written, aside }: Older, names: readonly string[], get: Get, table: Rows): Rows {
   const before = JSON.parse(table.get(TAKEN)?.text ?? '{}') as Older['written']
   const best = newest(names, get, table)
   const said = [...Object.entries(values), ...gone.map((key) => [key, null] as const)]
   const news = said.flatMap(([key, text]): [string, Row][] => {
     const here = rowIn(get, key)
-    const at = Math.max(here.at, (best.get(key) ?? NEVER).at)
+    const there = best.get(key) ?? NEVER
+    const stays = here.at > there.at ? here : there
     const since = (written[key] ?? 0) > (before[key] ?? Infinity)
     const known = here.text === text || here.at <= (table.get(key) ?? NEVER).at
-    return !isOurs(key) && (at === NEVER.at || (since && known)) ? [[key, { text, at: at + 1 }]] : []
+    if (!isOurs(key) && (stays.at === NEVER.at || (since && known))) return [[key, { text, at: stays.at + 1 }]]
+    const beside = stays.text !== text && written[key] !== before[key] && aside?.[key]
+    return beside ? [[beside, { text, at: 1 }]] : []
   })
   return new Map([...news, [TAKEN, { text: JSON.stringify({ ...before, ...written }), at: NEVER.at }]])
 }

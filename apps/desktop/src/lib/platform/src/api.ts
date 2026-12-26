@@ -54,7 +54,17 @@ export const storedKinds = () => untilLoaded(() => import('./keys'))
 export * from './share'
 export * from './space-paths'
 export * from './stored'
-export { type Keys, type Recorded, recorded, storage } from '../../storage/src/api'
+export {
+  FIRST_SESSION,
+  isSession,
+  type Keys,
+  type Recorded,
+  recorded,
+  type SessionKey,
+  sessionOf,
+  slotOf,
+  storage,
+} from '../../storage/src/api'
 export {
   assetPath,
   assetUrl,

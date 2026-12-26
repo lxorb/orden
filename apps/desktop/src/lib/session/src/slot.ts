@@ -3,6 +3,7 @@ import {
   after,
   heardElsewhere,
   ifFree,
+  isSession,
   livingWindows,
   locksHere,
   log,
@@ -10,6 +11,7 @@ import {
   forget,
   keep,
   type KeyFor,
+  type SessionKey,
   storedKeys,
   storedText,
   windowNumber,
@@ -18,20 +20,12 @@ import {
 } from '../../platform/src/api'
 import { readSession, type Session } from './session'
 
-export const FIRST_SESSION = 'orden:workspace'
+export { FIRST_SESSION, isSession, type SessionKey, sessionOf, slotOf } from '../../platform/src/api'
 const REMEMBERED = 'orden:window-slot'
 const UNLOCKED = 1e6
 const ownSlot = (window: number) => window && UNLOCKED + window
 const RELOAD_AT_MOST = 1_500
 const slotLock = (slot: number) => `orden:window:${slot}`
-export type SessionKey = typeof FIRST_SESSION | KeyFor<typeof FIRST_SESSION>
-export const sessionOf = (slot: number): SessionKey => (slot === 0 ? FIRST_SESSION : `${FIRST_SESSION}:${slot}`)
-export const isSession = (key: string): key is SessionKey => slotOf(key) !== null
-export function slotOf(key: string): number | null {
-  if (key === FIRST_SESSION) return 0
-  const held = key.startsWith(`${FIRST_SESSION}:`) ? Number(key.slice(FIRST_SESSION.length + 1)) : 0
-  return held > 0 && Number.isInteger(held) ? held : null
-}
 export function sessionKeys(): SessionKey[] {
   return storedKeys().filter(isSession)
 }

@@ -1,5 +1,7 @@
+import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { expect, test, vi } from 'vitest'
 import { disk, machine } from '../../../../test/machine'
+import type { Older } from '../../storage/src/api'
 
 vi.mock('../../platform/src/tauri', () =>
   machine({
@@ -207,4 +209,74 @@ test.each(Object.entries(FATES))('words left where %s are whole, and in one plac
   workspace.persist = () => undefined
   const owed = workspace.documents.filter((note) => note.dirty)
   expect(owed.map((note) => [note.path, note.text])).toEqual([[beside ? null : path, row.doc]])
+})
+async function opens(copy: () => Older | null) {
+  vi.resetModules()
+  const asked: string[] = []
+  const invoke = (command: string) => {
+    asked.push(command)
+    return Promise.resolve().then(() => (command === 'kept_left' ? copy() : null))
+  }
+  vi.stubGlobal('window', { __TAURI_INTERNALS__: { invoke } })
+  vi.stubGlobal('document', { documentElement: { dataset: {} } })
+  await (await import('../../../open')).open(() => Promise.resolve())
+  vi.stubGlobal('window', undefined)
+  vi.stubGlobal('document', undefined)
+  const { recorded, storage } = await import('../../storage/src/api')
+  await recorded()
+  return { asked, recorded, storage }
+}
+test.each([
+  ['no older version had written that session before', false],
+  ['the copy could not be read once', true],
+])('words an older version kept come as drafts, once, where %s', async (_name, unread) => {
+  localStorage.clear()
+  vi.stubGlobal('indexedDB', new IDBFactory())
+  vi.stubGlobal('IDBKeyRange', IDBKeyRange)
+  const session = (...tabs: object[]) =>
+    JSON.stringify({ version: 2, spaces, activeSpace: 'one', panel: null, layout: pane('p1', tabs), closed: [] })
+  const both = { ...draft('Both', 'BOTH'), share: 'b' }
+  const older = {
+    'orden:workspace': session(both, { ...draft('Bar', 'TYPED THERE'), share: 's' }),
+    'orden:workspace:1': session({ ...draft('Second', 'IN ITS SECOND WINDOW'), share: 't' }),
+    'orden:font': 'theirs',
+  }
+  const copy = (at: number) => ({
+    values: older,
+    gone: [],
+    written: Object.fromEntries(Object.keys(older).map((key) => [key, at])),
+  })
+  const shown = async (thrownAway?: string) => {
+    const { workspace } = await start()
+    const left = () => Object.keys(localStorage).filter((key) => key.startsWith('orden:workspace:'))
+    await vi.waitFor(() => expect(left()).toEqual([]), { timeout: 5_000 })
+    const words = workspace.tabs.map((one) => one.doc).sort()
+    workspace.tabs = workspace.tabs.filter((one) => one.doc !== thrownAway)
+    workspace.persist()
+    await workspace.persisted
+    return words
+  }
+  if (unread) await opens(() => copy(1))
+  const { recorded, storage } = await opens(() => null)
+  storage.setItem('orden:workspace', session(both))
+  storage.setItem('orden:workspace:1', session())
+  storage.setItem('orden:font', 'mine')
+  await recorded()
+  for (const [key, text] of Object.entries(older)) localStorage.setItem(key, text)
+  if (unread) {
+    const failed = await opens(() => {
+      throw new Error('held by another program')
+    })
+    failed.storage.setItem('orden:size', '12')
+    await failed.recorded()
+    expect(failed.asked).toEqual(['kept_left'])
+  }
+  const { asked, storage: now } = await opens(() => copy(2))
+  await vi.waitFor(() => expect(asked).toEqual(['kept_left', 'kept_taken']))
+  expect(now.getItem('orden:font')).toBe('mine')
+  expect(await shown()).toEqual(['BOTH', 'IN ITS SECOND WINDOW', 'TYPED THERE'])
+  await opens(() => copy(2))
+  expect(await shown('TYPED THERE')).toEqual(['BOTH', 'IN ITS SECOND WINDOW', 'TYPED THERE'])
+  await opens(() => copy(2))
+  expect(await shown()).toEqual(['BOTH', 'IN ITS SECOND WINDOW'])
 })

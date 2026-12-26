@@ -9,8 +9,10 @@ import {
   type Recorded,
   recorded,
   type Share,
+  shareTaken,
   storedText,
   quietly,
+  wordsHash,
 } from '../../platform/src/api'
 import { isTabKind, TAB_KINDS } from '../../tab-kinds/src/api'
 import { judged } from './places'
@@ -332,14 +334,18 @@ export async function leftSession(key: string): Promise<Left> {
     return { session: filled(UNREAD), lost: [], taken: () => Promise.resolve() }
   }
 }
-export async function sharesHeld(): Promise<readonly string[]> {
-  const rows = await database.within(STORE, 'readonly', (store) => store.getAllKeys()).catch(quietly)
-  const shares: unknown[] = (rows ?? []).map((one) => (Array.isArray(one) ? one[1] : null))
-  const seen = (_name: string, value: unknown) => {
-    if (isRecord(value)) shares.push(value.share)
+export const takenAs = ({ share, kind, name, path, space, doc }: Partial<Draft>) =>
+  shareTaken(share, wordsHash(JSON.stringify([kind, name, path, space, doc])))
+export async function sharesHeld(asking: string = FIRST_SESSION): Promise<readonly string[]> {
+  const rows = await database.within(STORE, 'readonly', (store) => store.getAll()).catch(quietly)
+  const shares: unknown[] = []
+  const before = (key: string) => (slotOf(key) ?? Infinity) < (slotOf(asking) ?? 0)
+  const seen = (key: string) => (_name: string, value: unknown) => {
+    if (isRecord(value)) shares.push(value.share, before(key) && isString(value.doc) && takenAs(value))
     return value
   }
-  for (const key of sessionKeys()) parsed(storedText(key), seen)
+  for (const row of (rows ?? []) as { session: string }[]) seen(row.session)('', row)
+  for (const key of sessionKeys()) parsed(storedText(key), seen(key))
   return shares.filter(isString)
 }
 export async function keysLeft(mine: number): Promise<SessionKey[]> {
