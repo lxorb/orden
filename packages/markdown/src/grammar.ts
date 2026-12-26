@@ -10,7 +10,7 @@ import {
   TaskList,
 } from '@lezer/markdown'
 import { closerAhead, depthOf, FencedCode, insideContainers } from './fenced-code'
-import { CodeBlocks, MATHS_MARK } from './fences'
+import { MATHS_MARK, opensBlock } from './fences'
 import { markTags } from './mark-tags'
 import { DOLLAR } from './syntax'
 
@@ -20,7 +20,9 @@ const closesFormula = (line: Line): boolean => MATHS_MARK.test(line.text.slice(l
 function goesOn(cx: BlockContext, line: Line): boolean {
   if (insideContainers(cx, line)) return true
   const rest = line.text.slice(line.basePos)
-  if (rest.trim() === '' || new CodeBlocks().opensBlock(rest)) return false
+  const holders = Array.from({ length: cx.depth }, (_, depth) => cx.parentType(depth).name)
+  const inList = (ordered: boolean) => holders.includes(ordered ? 'OrderedList' : 'BulletList')
+  if (rest.trim() === '' || opensBlock(rest, inList)) return false
   for (let depth = depthOf(line); depth < cx.depth; depth++)
     if (cx.parentType(depth).name === 'Blockquote') return false
   return true

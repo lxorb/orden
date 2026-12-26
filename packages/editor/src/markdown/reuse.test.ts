@@ -74,11 +74,14 @@ describe('parsing again after an edit', () => {
       expect(shape(whole), `stopped at ${stop}`).toBe(shape(read(doc).tree))
     }
   })
-  test('looks at a comment again when what closes it far below goes', () => {
-    const open = Text.of(['a <!-- b', '%% c', ...Array.from({ length: 80 }, (_, at) => `d ${at}`), '-->'])
-    const cut = open.replace(open.length - 3, open.length, Text.empty)
-    const outside = (doc: Text) => outsideComments(new DocInput(doc), 9)
-    expect([outside(open), outside(cut)]).toEqual([false, true])
+  test.each([
+    ['a comment', 'a <!-- b\n%% c', '-->', false],
+    ['a fence', '```\n%%\n%% c', '```', true],
+  ])('looks at %s again when what closes it far below goes', (_, first, last, whole) => {
+    const open = Text.of([...first.split('\n'), ...Array.from({ length: 80 }, (_, at) => `d ${at}`), last])
+    const cut = open.replace(open.length - last.length, open.length, Text.empty)
+    const outside = (doc: Text) => outsideComments(new DocInput(doc), first.length - 4)
+    expect([outside(open), outside(cut), outside(open)]).toEqual([whole, !whole, whole])
   })
   test('reads as a note opened anew does, whatever line is put in or taken out of whatever note', () => {
     const fresh = new Map<string, string>()

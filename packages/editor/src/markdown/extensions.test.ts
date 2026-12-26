@@ -68,6 +68,7 @@ describe('what a note is read as', () => {
     ['text\n```', 'Paragraph "text" Paragraph "```"'],
     ['text\n$$', 'Paragraph "text\\n$$"'],
     ['text\n$$\nmore', 'Paragraph "text\\n$$\\nmore"'],
+    ['> $$\na\n> $$\n> x\n> $$', 'Blockquote(> Paragraph "$$\\na" > BlockMath($$ > > $$))'],
     ['- $$\n$$\n# W1\n$$', 'BulletList(ListItem(- Paragraph "$$\\n$$")) ATXHeading1(#) Paragraph "$$"'],
     ['<img src="a.png">\n- b', 'Paragraph(HTMLTag "<img src=\\"a.png\\">") BulletList(ListItem(- Paragraph "b"))'],
     ['- ```\n  code\n  ```', 'BulletList(ListItem(- FencedCode(``` CodeText "code" ```)))'],
@@ -115,7 +116,7 @@ describe('what a note is read as', () => {
   ])('%j', (doc, wanted) => expect(tree(doc)).toBe(wanted))
   test.each(fenceTable as [string, string, string[]][])(
     'the fences of %j, as every parser of a note reads them',
-    (note, wanted) => {
+    (note) => {
       const text = note.replaceAll('\r\n', '\n')
       const lineOf = (at: number) => text.slice(0, at).split('\n').length - 1
       const lines = text.split('\n').map(() => 'w')
@@ -124,7 +125,7 @@ describe('what a note is read as', () => {
           if (name === 'FencedCode') lines.fill('c', lineOf(from), lineOf(to) + 1)
         },
       })
-      const shown = rowsOf(text).map((row, at) => (row.held || row.hidden || wanted[at] === 'w' ? 'w' : 'c'))
+      const shown = rowsOf(text).map((row) => (row.hidden || !row.code?.fenced ? 'w' : 'c'))
       expect(lines.join('')).toBe(shown.join(''))
     },
   )

@@ -12,8 +12,7 @@ export function drawnFences(text: string): DrawnFence[] {
   return rows.flatMap(({ code, line, text: opener }) => {
     const prefix = code?.fenced && code.first === line ? OPENS_BASE.exec(opener)?.[1]?.length : undefined
     if (prefix === undefined) return []
-    const inside = rows.filter((row) => row.code === code && row.line > line && row.from < text.length)
-    if (code?.closed) inside.pop()
+    const inside = rows.filter((row) => row.code === code && row.line > line).slice(0, -1)
     const from = rows[line + 1]?.from ?? text.length
     const lead = new RegExp(`^[ \\t>]{0,${prefix}}`)
     const words = inside.map((row) => (prefix ? row.text.replace(lead, '') : row.text)).join('\n')

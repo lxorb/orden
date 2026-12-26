@@ -35,7 +35,6 @@ describe('tidying a document', () => {
     ['|a|bb|\n|-|-|\n|cccc|d|\n', ['| a    | bb  |', '| ---- | --- |', '| cccc | d   |', ''].join('\n')],
     ['```js\nconst  x   =  1\n*  not a list\n```\n', '```js\nconst  x   =  1\n*  not a list\n```\n'],
     ['```md\n~~~\n*  still code\n~~~\n```\n\n* a list\n', '```md\n~~~\n*  still code\n~~~\n```\n\n- a list\n'],
-    ['```\n*  still code\n_still code_\n', '```\n*  still code\n_still code_\n'],
     [
       '---\ntitle: _Notes_ on * things\ntags: [a, b]\n---\n\n* a list\n',
       '---\ntitle: _Notes_ on * things\ntags: [a, b]\n---\n\n- a list\n',

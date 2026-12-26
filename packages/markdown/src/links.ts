@@ -1,5 +1,5 @@
-import { lastOf, NoteLines, stripLine } from './comments'
-import { CODE, HELD, OPENS, WORDS } from './fences'
+import { NoteLines, stripLine } from './comments'
+import { belowIn, CODE, HELD, OPENS, WORDS } from './fences'
 import { frontMatterBlock } from './front-matter'
 import { columnOf, indentOf, isHeading, offsetAt } from './lead'
 import { codeAndWords } from './tags'
@@ -407,7 +407,6 @@ interface CodeRun {
   first: number
   fenced: boolean
   ended: boolean
-  closed: boolean
 }
 export interface Row {
   text: string
@@ -426,7 +425,7 @@ export interface Row {
 export function rowsOf(text: string): Row[] {
   const wordsAt = frontMatterBlock(text)?.to ?? 0
   const rows: Row[] = []
-  const reader = new NoteLines(lastOf(text), wordsAt)
+  const reader = new NoteLines(belowIn(text), wordsAt)
   let run: CodeRun | null = null
   let held: Held | null = null
   let comment = -1
@@ -445,18 +444,14 @@ export function rowsOf(text: string): Row[] {
     const kind = matters ? WORDS : reader.line(words)
     const code = reader.reader
     if (kind !== HELD) held = null
-    else if (raw === null || held === null) {
+    else if (!raw || held === null) {
       held = { first: line, last: line }
-      run = { first: line, fenced: false, ended: true, closed: false }
+      run = { first: line, fenced: false, ended: true }
     }
     if (held) held.last = line
     else if (kind === WORDS) run = null
-    else if (kind === OPENS || !run || run.ended || raw !== null)
-      run = { first: line, fenced: kind === OPENS, ended: false, closed: false }
-    if (run && kind === CODE && fence !== null && code.fence === null) {
-      run.ended = true
-      run.closed = code.closedFence
-    }
+    else if (kind === OPENS || !run || run.ended || raw) run = { first: line, fenced: kind === OPENS, ended: false }
+    if (run && kind === CODE && fence !== null && code.fence === null) run.ended = true
     rows.push({
       text: words,
       shown: matters ? words : reader.shown,
@@ -477,7 +472,7 @@ export function rowsOf(text: string): Row[] {
     }
     if (reader.formula > 0) {
       const first = line - reader.formula
-      const kept = { first, fenced: false, ended: true, closed: true }
+      const kept = { first, fenced: false, ended: true }
       run = kept
       keep(first, line, { code: kept, goesOn: true, fenceName: null })
       for (const row of [rows[first], rows[line]]) if (row) row.fenceName = blockIdOf(row.text)
@@ -708,9 +703,6 @@ function looseListStart(rows: readonly Row[], first: number): number {
   return start
 }
 export const LIST_ITEM = /^([ \t]*)(?:[-*+]|\d{1,9}[.)])[ \t]/
-export function openFenceIn(rows: readonly Row[], first: number, last: number): boolean {
-  return rows.slice(first, last + 1).some(({ code }) => code?.fenced === true && !code.closed)
-}
 export function quoteAround(rows: readonly Row[], at: number): Held | null {
   if (!rows[at]?.quoted) return null
   let first = at

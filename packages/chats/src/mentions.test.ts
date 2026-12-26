@@ -36,7 +36,7 @@ describe('mentions', () => {
     expect(mentionsIn('`@Lucile` and ``@here``', MEMBERS)).toEqual([])
     expect(mentionsIn('```\n@Lucile\n```\n@CI', MEMBERS)).toEqual(['program:ci'])
     expect(mentionsIn('~~~ts\n@everyone\n~~~', MEMBERS)).toEqual([])
-    expect(mentionsIn('```\n@Lucile never closed', MEMBERS)).toEqual([])
+    expect(mentionsIn('```\n@Lucile never closed', MEMBERS)).toEqual(['user:lucile'])
   })
   it('reads a mention between two backticks that make no code', () => {
     expect(mentionsIn('a ` here\n\n@Lucile, and a ` there', MEMBERS)).toEqual(['user:lucile'])

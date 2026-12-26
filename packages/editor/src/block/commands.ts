@@ -1,6 +1,6 @@
 import type { ChangeSpec, EditorState, Line, StateCommand } from '@codemirror/state'
 import type { Command, EditorView } from '@codemirror/view'
-import { blockIdOf, freeBlockId, blockIds, itemLines, openFenceIn, ownLine, rowsOf } from '@orden/markdown/links'
+import { blockIdOf, freeBlockId, blockIds, itemLines, ownLine, rowsOf } from '@orden/markdown/links'
 import { columnOf, leadOf, quoteEnd } from '@orden/markdown/lead'
 import { indentItems, outdentItems } from '../list-keys'
 import { headingLevel, headingText } from '../headings'
@@ -98,7 +98,6 @@ function blockTarget(view: EditorView, pos: number): string | null {
     if (code && !verbatim.has(first.number)) return null
   }
   const last = doc.lineAt(ownEnd(view.state, span))
-  if (openFenceIn(rows, at, last.number - 1)) return null
   const under = writtenLine(view.state, last.number + 1, 1)
   const already = ownLine(last.text)
     ? blockIdOf(last.text)

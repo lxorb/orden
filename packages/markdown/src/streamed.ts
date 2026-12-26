@@ -1,4 +1,5 @@
-import { underOf } from './lead'
+import { closingFence } from './comments'
+import { rowsOf } from './links'
 
 type Maths = 'inline' | 'display' | null
 const BLANK = /[ \t]/
@@ -179,28 +180,15 @@ export function dollarMaths(text: string): string {
 }
 const TEX_LIKE = /[\\^_{}]/
 export function settled(text: string): string {
-  let fence: { mark: string; size: number; under: string } | null = null
+  const closer = closingFence(text)
+  if (closer) return `${text.replace(/\n$/, '')}\n${closer}`
   let display: { at: number; inline: string } | null = null
-  let last = ''
-  let at = 0
-  for (const line of text.split('\n')) {
-    const start = at
-    at += line.length + 1
-    last = line
-    const lead = LINE_LEAD.exec(line)?.[0].length ?? 0
-    const rest = line.slice(lead)
-    if (fence) {
-      const marks = /^(`+|~+)[ \t]*$/.exec(rest.replace(/^[ \t>]*/, ''))?.[1]
-      if (marks?.[0] === fence.mark && marks.length >= fence.size) fence = null
-      continue
-    }
+  const rows = rowsOf(text)
+  for (const { text: line, from: start, code } of rows) {
+    if (code) continue
+    const rest = line.slice(LINE_LEAD.exec(line)?.[0].length ?? 0)
     if (display) {
       if (rest.trimEnd().endsWith('$$')) display = null
-      continue
-    }
-    const opens = /^(`{3,}|~{3,})/.exec(rest)?.[1]
-    if (opens) {
-      fence = { mark: opens.charAt(0), size: opens.length, under: underOf(line.slice(0, lead)) }
       continue
     }
     const trimmed = rest.trimEnd()
@@ -208,14 +196,14 @@ export function settled(text: string): string {
       display = { at: start, inline: trimmed.slice(2).trim() }
     }
   }
-  if (fence) return `${text.replace(/\n$/, '')}\n${fence.under}${fence.mark.repeat(fence.size)}`
   if (display) {
     const formula = text.slice(display.at).replace(/^[^$]*\$\$/, '')
     if (!formula.trim()) return text.slice(0, display.at).trimEnd()
     if (!formula.includes('\n')) return `${text.trimEnd()}$$`
     return `${text.trimEnd()}\n$$`
   }
-  const closers = closersFor(last.trimEnd())
+  const last = rows.at(-1)
+  const closers = last && !last.code ? closersFor(last.text.trimEnd()) : ''
   return closers ? text.trimEnd() + closers : text
 }
 function closersFor(line: string): string {

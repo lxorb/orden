@@ -42,10 +42,8 @@ describe('which fence a view was drawn from', () => {
     expect(fenceAt(sample, code)).toBeNull()
     expect(fenceAt(`${sample}\n${quoted}`, code)).toBeNull()
   })
-  test('a fence nothing closes is one, and a front matter value is not', () => {
-    const open = `\`\`\`base\n${code}`
-    const at = fenceAt(open, code)
-    expect(at && open.slice(at.from, at.to)).toBe(code)
+  test('a fence nothing closes is none, and neither is a front matter value', () => {
+    expect(fenceAt(`\`\`\`base\n${code}`, code)).toBeNull()
     const hidden = `---\nnote: \`\`\`base\n---\n${margin}`
     expect(fenceAt(hidden, code)).not.toBeNull()
   })

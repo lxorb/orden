@@ -58,6 +58,10 @@ describe('an answer still arriving', () => {
     ['~~~~\na\n', '~~~~\na\n~~~~'],
     ['- a\n  ```js\n  b', '- a\n  ```js\n  b\n  ```'],
     ['> - ```\n>   b', '> - ```\n>   b\n>   ```'],
+    ['```\na\n```', '```\na\n```'],
+    ['```x``` is code\nmore', '```x``` is code\nmore'],
+    ['> ```\n> a\n\nb', '> ```\n> a\n\nb'],
+    ['    ```\n    a', '    ```\n    a'],
     ['$x$ and **b** done', '$x$ and **b** done'],
   ])('%j is drawn closed', (arriving, closed) => {
     expect(settled(arriving)).toBe(closed)

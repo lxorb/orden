@@ -227,9 +227,8 @@ describe('naming a block', () => {
   test.each([
     ['# Plan\n\n## Tasks\n- Buy milk', 2],
     ['---\nt: x\n---\n\nb\n', 1],
-    ['Intro\n\n```js\nlet a = 1\n', 3],
     ['a', 5],
-  ])('of %j at line %i is refused: a heading, front matter, an open fence, no line', (source, line) => {
+  ])('of %j at line %i is refused: a heading, front matter, no line', (source, line) => {
     expect(namedBlock(source, line, () => 'n')).toBeNull()
   })
 })

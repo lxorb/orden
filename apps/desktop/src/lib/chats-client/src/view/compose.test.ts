@@ -12,6 +12,8 @@ describe('Enter', () => {
   test('goes on writing a fence or a list', () => {
     expect(enterDoes('```js\nconst a = 1', plain)).toBe('editor')
     expect(enterDoes('```js\nconst a = 1\n```\n', plain)).toBe('send')
+    expect(enterDoes('> ~~~\n> a `b', plain)).toBe('editor')
+    expect(enterDoes('```\na\n```', plain)).toBe('send')
     expect(enterDoes('- milk', plain)).toBe('editor')
     expect(enterDoes('1. first', plain)).toBe('editor')
     expect(enterDoes('- [ ] task', plain)).toBe('editor')

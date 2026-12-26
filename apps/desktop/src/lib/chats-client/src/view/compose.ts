@@ -1,18 +1,14 @@
 import type { Member, Who } from '@orden/chats'
 import { MOST_BODY } from '@orden/chats/limits'
 import { folded } from '@orden/chats/search'
-import { rowsOf } from '@orden/markdown/links'
+import { closingFence } from '@orden/markdown/comments'
 
 export type EnterDoes = 'send' | 'line' | 'editor'
 export function enterDoes(before: string, held: { shift: boolean; mod: boolean; soft: boolean }): EnterDoes {
   if (held.mod) return 'send'
   if (held.shift) return 'line'
-  if (held.soft || openFence(before) || inList(before)) return 'editor'
+  if (held.soft || closingFence(before) !== null || inList(before)) return 'editor'
   return 'send'
-}
-function openFence(before: string): boolean {
-  const last = rowsOf(before).at(-1)?.code
-  return last?.fenced === true && !last.closed
 }
 function inList(before: string): boolean {
   const line = before.slice(before.lastIndexOf('\n') + 1)
