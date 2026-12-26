@@ -1,5 +1,6 @@
 import type { Part } from '../../../ai-providers/src/api'
 
+export const NOTHING_TO_COMPACT = 'Nothing to compact'
 type Notice = Extract<Part, { kind: 'notice' }>
 const WORDS: Partial<Record<Notice['code'], string>> = {
   compacted: 'Compacted',

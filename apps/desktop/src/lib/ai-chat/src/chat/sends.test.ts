@@ -7,7 +7,7 @@ function fakeEngine(): Engine {
     models: () => Promise.resolve([]),
     send: () => new Promise((done) => setTimeout(done, 5)),
     steer: () => Promise.resolve(true),
-    compact: () => Promise.resolve(),
+    compact: () => Promise.resolve({ kind: 'summary', model: '', summary: '' }),
   }
 }
 const thread = (id: string, provider: string) => ({ id, provider }) as Thread

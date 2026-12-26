@@ -508,7 +508,8 @@ describe('/compact (lxorb/orden-issues#2031)', () => {
   const first = { info: { ...answer, id: 'msg_0', finish: 'stop' }, parts: [] }
   const part = { id: 'prt_c', sessionID: S, messageID: 'msg_c', type: 'compaction', auto: false }
   const compaction = { info: { ...info, id: 'msg_c', role: 'user' }, parts: [part] }
-  const summary = (more: object) => ({ info: { ...answer, id: 'msg_s', summary: true, ...more }, parts: [] })
+  const words = { id: 'prt_s', sessionID: S, messageID: 'msg_s', type: 'text', text: 'Herons wait.' }
+  const summary = (more: object) => ({ info: { ...answer, id: 'msg_s', summary: true, ...more }, parts: [words] })
   const aborted = { error: { name: 'MessageAbortedError', data: { message: 'Aborted' } } }
   async function chatting(after: object, summarize: (end: () => void) => void, abort: () => void = () => undefined) {
     let held: unknown[] = [first]
@@ -528,10 +529,19 @@ describe('/compact (lxorb/orden-issues#2031)', () => {
     calls.length = 0
     return { engine, one, calls, names: () => calls.map((call) => call[0]) }
   }
-  test('a whole one stays', async () => {
+  test('a whole one stays and is its summary, and one that left nothing is a failure (lxorb/orden-issues#3147)', async () => {
+    const { signal } = new AbortController()
     const { engine, one, names } = await chatting({ finish: 'stop' }, (end) => end())
-    await engine.compact(one, undefined, new AbortController().signal)
+    const made = await engine.compact(one, undefined, signal)
+    expect(made).toEqual({ kind: 'summary', model: one.model, summary: 'Herons wait.' })
     expect(names()).toEqual(['ready', 'summarize'])
+    const refusing = wired(quiet, {
+      messages: () => Promise.resolve([first] as unknown as Message[]),
+      summarize: () => Promise.reject(new Error('Not now')),
+    })
+    await expect(refusing.engine.compact(one, undefined, signal)).rejects.toThrow('Not now')
+    const unknown = { ...one, id: 'never-sent' }
+    await expect(refusing.engine.compact(unknown, undefined, signal)).rejects.toThrow('Nothing to compact')
   })
   test('a stopped one is taken back before the next message is asked', async () => {
     const halt = new AbortController()

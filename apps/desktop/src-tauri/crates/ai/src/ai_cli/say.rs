@@ -32,10 +32,6 @@ pub enum Say {
     Fast {
         on: bool,
     },
-    Compact {
-        #[serde(default)]
-        focus: String,
-    },
 }
 impl Say {
     pub fn checked(self) -> Result<Self, String> {
@@ -50,7 +46,6 @@ impl Say {
             Self::Model { model } if !model_ok(model) => {
                 return Err(format!("{model:?} is not a model name"))
             }
-            Self::Compact { focus } => fits(focus)?,
             _ => {}
         }
         Ok(self)
@@ -75,9 +70,6 @@ fn picture(image: &Image) -> Result<(), String> {
     } else {
         Err("not a picture".to_owned())
     }
-}
-pub fn one_line(text: &str) -> String {
-    text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 pub type Output = std::sync::Arc<dyn Fn(Message) + Send + Sync>;
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -133,9 +125,5 @@ mod tests {
     fn a_long_message_is_refused() {
         let long = "a".repeat(LONGEST_TEXT + 1);
         assert!(said(json!({ "kind": "turn", "text": long })).is_err());
-    }
-    #[test]
-    fn a_command_s_argument_stays_on_its_line() {
-        assert_eq!(one_line("keep the\n/clear  dates"), "keep the /clear dates");
     }
 }

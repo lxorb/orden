@@ -118,6 +118,7 @@ export interface Compaction {
   summary: string
   block?: unknown
 }
+export type Compacted = Omit<Compaction, 'upTo'>
 export type AutoCompact = 'auto' | 'off' | number
 export interface Thread {
   id: string
@@ -164,7 +165,7 @@ export interface Engine {
   models(provider: Provider): Promise<ModelInfo[]>
   send(thread: Thread, message: Draft, on: (event: EngineEvent) => void, signal: AbortSignal): Promise<void>
   steer(thread: Thread, text: string): Promise<boolean>
-  compact(thread: Thread, focus: string | undefined, signal: AbortSignal): Promise<void>
+  compact(thread: Thread, focus: string | undefined, signal: AbortSignal): Promise<Compacted>
   rewound?(thread: Thread): void
   release?(thread: Thread): void
 }

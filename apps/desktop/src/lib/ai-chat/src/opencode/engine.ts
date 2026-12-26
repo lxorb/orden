@@ -3,9 +3,10 @@ import type { Engine, ModelInfo, Thread, Turn } from '../../../ai-providers/src/
 import type { Asking, Event, Message, Preset, Providers, Request } from '../../../opencode-client/src/api'
 import { Feed, keeping, keepsOf, wasAborted } from '../../../opencode-client/src/api'
 import { found, onePerKey } from '../../../platform/src/api'
+import { NOTHING_TO_COMPACT } from '../chat/notices'
 import { atMost, ending, until } from '../chat/stopping'
 import { OWN_TOOLS, SYSTEM } from '../chat/system'
-import { errorText, userStep } from '../chat/transcript'
+import { errorText, textOf, userStep } from '../chat/transcript'
 import { spend } from '../chat/usage'
 import { type End, type Pen, type Sent, type Setup, standingFor, written } from '../chat/writing'
 import { agentOf as grantOf } from '../review/changes'
@@ -139,18 +140,17 @@ export function createOpenCodeEngine(
       return id
     })
   function compacting(session: string, { providerID, modelID }: Required<ReturnType<typeof modelOf>>) {
-    let stopped = false
     const over = new AbortController()
-    const stop = async () => {
-      stopped = true
-      await halt(session, () => false, over.signal)
-    }
+    const stop = () => halt(session, () => false, over.signal)
     const run = async () => {
+      const before = feed.turns(session).at(-1)?.id
       loaded.delete(session)
       const wrong = await client.summarize(session, providerID, modelID).then(() => null, errorText)
       over.abort()
       const left = await load(session)
-      if (left && !stopped) throw new Error(wrong ?? left)
+      const last = feed.turns(session).at(-1)
+      if (last?.role !== 'model' || last.id === before) throw new Error(wrong ?? left ?? FAILED)
+      return textOf(last.parts)
     }
     return { run, stop }
   }
@@ -271,13 +271,14 @@ export function createOpenCodeEngine(
       return Promise.resolve(false)
     },
     async compact(thread, _focus, signal) {
-      const { providerID, modelID } = modelOf(thread.model)
-      if (!openCodeSessions.of(thread.id) || !providerID || !modelID) return
+      const { model } = thread
+      const { providerID, modelID } = modelOf(model)
+      if (!openCodeSessions.of(thread.id) || !providerID || !modelID) throw new Error(NOTHING_TO_COMPACT)
       const session = await until(signal, readied(thread, thread.mode))
       signal.throwIfAborted()
       const { run, stop } = compacting(session, { providerID, modelID })
       signal.addEventListener('abort', () => void stop(), { once: true })
-      await until(signal, inTurn(thread.id, run))
+      return { kind: 'summary', model, summary: await until(signal, inTurn(thread.id, run)) }
     },
   }
 }

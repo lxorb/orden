@@ -3,18 +3,13 @@ import { ANTHROPIC_COMPACT_BETA } from './catalogue'
 import { request } from './request'
 import { round } from './round'
 import { until } from './stopping'
-import { type Step, stepsOf, textOf, toldTurn } from './transcript'
-import type { Api, Compaction, ModelInfo, Thread } from '../../../ai-providers/src/api'
-import { compactionSpent, estimateText, noUsage, responsesUsage, spend } from './usage'
+import { type Step, stepsOf, summaryPrompt, textOf } from './transcript'
+import type { Api, Compacted, ModelInfo, Thread } from '../../../ai-providers/src/api'
+import { compactionSpent, responsesUsage, spend } from './usage'
 import { responses } from './responses'
 import { type Ask, record, text, type ToolDef, type Wire } from './wire'
 import { fitSteps, tokensIn, windowOf } from './window'
 
-const KEEP =
-  'Summarize this conversation so it can be continued from the summary alone. Keep every note path, page address, decision, change made and still to make, and the reader’s latest open request, in their own words where they matter. Do not call tools; reply with the summary only.'
-function summaryPrompt(focus?: string): string {
-  return focus?.trim() ? `${KEEP}\nFocus on: ${focus.trim()}` : KEEP
-}
 interface Compacting {
   thread: Thread
   provider: SignedIn
@@ -26,17 +21,6 @@ interface Compacting {
   focus?: string | undefined
   steps?: Step[]
 }
-export async function compactThread(job: Compacting, signal: AbortSignal): Promise<void> {
-  const { thread } = job
-  const last = thread.turns.at(-1)
-  if (!last) return
-  const made = await compactionOf(job, signal)
-  thread.compaction = { ...made, upTo: last.id }
-  thread.usage = { ...noUsage(job.model.window), input: estimateText(made.summary) }
-  thread.turns.push(toldTurn({ kind: 'notice', code: 'compacted', text: '' }))
-  thread.updated = Date.now()
-}
-type Made = Omit<Compaction, 'upTo'>
 function askOf(job: Compacting, steps: Step[]): Ask {
   return {
     provider: job.provider,
@@ -56,7 +40,7 @@ function stepsFor(job: Compacting, api: Api, after: Step[] = []): Step[] {
   const size = (steps: Step[]) => tokensIn(job.wire.request(askOf(job, [...steps, ...after])).body)
   return [...fitSteps(job.steps ?? stepsOf(job.thread, api, job.model.id), size, most, window), ...after]
 }
-export async function compactionOf(job: Compacting, signal: AbortSignal): Promise<Made> {
+export async function compactionOf(job: Compacting, signal: AbortSignal): Promise<Compacted> {
   if (job.api === 'anthropic' && job.model.compaction) {
     const own = await until(
       signal,
@@ -73,7 +57,7 @@ export async function compactionOf(job: Compacting, signal: AbortSignal): Promis
   }
   return await ownSummary(job, signal)
 }
-async function anthropicCompaction(job: Compacting, signal: AbortSignal): Promise<Made | null> {
+async function anthropicCompaction(job: Compacting, signal: AbortSignal): Promise<Compacted | null> {
   const { url, body, headers } = job.wire.request(askOf(job, stepsFor(job, 'anthropic')))
   const asked = {
     ...record(body),
@@ -99,7 +83,7 @@ async function anthropicCompaction(job: Compacting, signal: AbortSignal): Promis
   if (!block) return null
   return { kind: 'anthropic', provider: job.provider.id, model: job.model.id, summary: text(block.content), block }
 }
-async function responsesCompaction(job: Compacting, signal: AbortSignal): Promise<Made | null> {
+async function responsesCompaction(job: Compacting, signal: AbortSignal): Promise<Compacted | null> {
   const input = responses.messages(stepsFor(job, 'responses'))
   const response = await request(
     job.provider,
@@ -118,7 +102,7 @@ async function responsesCompaction(job: Compacting, signal: AbortSignal): Promis
   if (!Array.isArray(output) || !output.length) return null
   return { kind: 'responses', provider: job.provider.id, model: job.model.id, summary: '', block: output }
 }
-async function ownSummary(job: Compacting, signal: AbortSignal): Promise<Made> {
+async function ownSummary(job: Compacting, signal: AbortSignal): Promise<Compacted> {
   const steps = stepsFor(job, job.api, [{ role: 'user', text: summaryPrompt(job.focus), images: [] }])
   const result = await round(
     job.wire,

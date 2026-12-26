@@ -751,10 +751,12 @@ describe('the field while a message is changed', () => {
     chat.letQueuedGo()
     await waitFor(() => expect(sentWords()).toEqual(['old question', 'second', 'third']))
   })
-  test('sends what was queued while the chat was compacted', async () => {
+  test('sends what was queued while the chat was compacted, after the summary it now goes on from', async () => {
     const chat = await asked()
+    const last = chat.thread?.turns.at(-1)?.id
     let done: () => void = () => undefined
-    const compact = vi.fn(() => new Promise<void>((resolve) => (done = resolve)))
+    const made = { kind: 'summary', model: 'm', summary: 'Herons wait.' }
+    const compact = vi.fn(() => new Promise((resolve) => (done = () => resolve(made))))
     ;(engine as unknown as { compact: unknown }).compact = compact
     engine.send.mockClear()
     chat.compact()
@@ -764,6 +766,12 @@ describe('the field while a message is changed', () => {
     expect(sentWords()).toEqual([])
     done()
     await waitFor(() => expect(sentWords()).toEqual(['second']))
+    expect(chat.thread?.compaction).toEqual({ ...made, upTo: last })
+    expect(chat.thread?.turns.flatMap((one) => one.parts)).toContainEqual({
+      kind: 'notice',
+      code: 'compacted',
+      text: '',
+    })
   })
   test('a chat rewound to before its first message is kept as that, and is no new chat', async () => {
     const chat = await asked()

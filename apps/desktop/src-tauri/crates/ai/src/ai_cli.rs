@@ -1087,8 +1087,6 @@ mod tests {
         assert!(heard.iter().any(|one| line_has(one, "You asked: what is a heron")));
         let others: Vec<Message> = second.try_iter().collect();
         assert!(others.iter().all(|one| !line_has(one, "agentMessage")));
-        host.say("one", Say::Compact { focus: String::new() }).expect("said");
-        until(&first, TELLING, |one| reply_to(one, "compact"));
         let models = host.models(TELLING).expect("models");
         assert!(models["data"][0]["supportedReasoningEfforts"].is_array());
         let limits = host.limits(TELLING).expect("limits");

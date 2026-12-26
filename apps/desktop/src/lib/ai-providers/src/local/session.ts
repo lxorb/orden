@@ -30,7 +30,6 @@ type Say =
   | { kind: 'model'; model: string }
   | { kind: 'effort'; effort: Level | null }
   | { kind: 'fast'; on: boolean }
-  | { kind: 'compact'; focus: string }
 export type Heard =
   | { kind: 'line'; line: string }
   | { kind: 'reply'; to: string; result: unknown; error: string | null }

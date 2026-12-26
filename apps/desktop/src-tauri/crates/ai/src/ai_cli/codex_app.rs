@@ -254,9 +254,6 @@ fn say_now(state: &mut State, running: &Running, id: &str, say: Say) -> Result<(
             route.fast = on;
             return Ok(());
         }
-        Say::Compact { .. } => {
-            ("thread/compact/start", json!({ "threadId": thread }), reply("compact"))
-        }
     };
     send(state, running, method, &params, waiter)
 }

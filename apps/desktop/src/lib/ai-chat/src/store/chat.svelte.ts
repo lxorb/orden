@@ -58,11 +58,12 @@ import {
   steers,
   type Provider,
 } from '../../../ai-providers/src/api'
+import { NOTHING_TO_COMPACT } from '../chat/notices'
 import { noUsage } from '../chat/usage'
 import { tasks } from '../commands/tasks.svelte'
 import { chatsUnread, panelKeepsUnread } from '../unread.svelte'
 import { threadMarkdown } from './export'
-import { readOutside, toldTurn } from '../chat/transcript'
+import { compactThread, readOutside, toldTurn } from '../chat/transcript'
 import { adoptOldAsk, findParentsOnce } from './adopted'
 import { cutBy, isLive } from './answer'
 import { ANSWER_BEAT, AnswerWrites, KEEP_AT_MOST, KEEP_QUIET } from './answer-writes'
@@ -1042,11 +1043,14 @@ class Chat implements Panel {
   }
   private async compacted(thread: Thread, focus?: string): Promise<Stop | undefined> {
     const provider = providerOf(thread)
-    if (!provider || !thread.turns.length) return
+    if (!provider || !thread.turns.length) {
+      if (thread === this.open) this.trouble = provider ? NOTHING_TO_COMPACT : NO_PROVIDER
+      return
+    }
     return await this.alone(thread, async (signal) => {
       const work = async () => {
         const engine = await until(signal, engineOf(provider.kind))
-        await until(signal, engine.compact(thread, focus, signal))
+        compactThread(thread, await until(signal, engine.compact(thread, focus, signal)))
         return endedBy('end')
       }
       const ended = await work().catch(fell(signal))

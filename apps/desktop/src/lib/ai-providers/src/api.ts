@@ -1,6 +1,6 @@
 import { retried } from '../../ui-kit/src/api'
 export { type Account, accountName, repeatable, vendorName, vendorOf } from './accounts'
-export type { Api, Attachment, AutoCompact, Command, Compaction, Draft, Effort } from './chat/types'
+export type { Api, Attachment, AutoCompact, Command, Compacted, Compaction, Draft, Effort } from './chat/types'
 export type { Engine, EngineEvent, Goal, GoalState, ModelInfo, NoticeCode } from './chat/types'
 export type { Part, Question, Stop, Thread, ThreadHead, ToolOutput, ToolState, Turn } from './chat/types'
 export type { Usage } from './chat/types'

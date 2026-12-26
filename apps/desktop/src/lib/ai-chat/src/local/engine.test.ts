@@ -30,6 +30,10 @@ async function fakeInvoke(command: string, args: Record<string, unknown> = {}): 
     })
     return null
   }
+  if (command === 'ai_cli_ask') {
+    await fakeInvoke('ai_cli_open', args)
+    return await fakeInvoke('ai_cli_say', { id: args.id, say: { kind: 'turn', text: args.prompt } })
+  }
   const open = opened.find((one) => one.id === args.id)
   if (!open) throw new Error(`${String(args.id)} is not open`)
   if (command === 'ai_cli_stop') {
@@ -56,6 +60,7 @@ const { createLocalEngine } = await import('./engine')
 const { ai } = await import('../../../ai-providers/src/api')
 const { instructionsKept, standingInstructions } = await import('../store/standing.svelte')
 const { DEFAULT_WINDOW: SEED_WINDOW } = await import('../chat/window')
+const { compactThread } = await import('../chat/transcript')
 const { estimateText } = await import('../chat/usage')
 const CLAUDE: Provider & { kind: 'claude-code' } = {
   id: 'cc',
@@ -882,6 +887,45 @@ describe('a long chat whose program session ended, seeded again', () => {
     expect(seed).toContain('question 0')
     expect(seed).not.toContain('left out')
   })
+  const noLines = {
+    'claude-code': '{"type":"result","is_error":true,"result":"the model says no"}',
+    codex: '{"method":"turn/completed","params":{"turn":{"status":"failed","error":{"message":"the model says no"}}}}',
+    'gemini-cli': '{"type":"result","status":"error","error":{"message":"the model says no"}}',
+  }
+  test.each(kinds)(
+    '/compact with $provider.name is its summary, a reason, or Stop, and the chat goes on from it (lxorb/orden-issues#3147)',
+    async ({ provider, reply }) => {
+      const quiet = () => new AbortController().signal
+      const lastSaid = () => JSON.stringify(opened.at(-1)?.said)
+      answer = (_, said) => (said.kind === 'turn' ? reply() : [])
+      const on = thread(provider, { turns: long(2), usage: usage(200_000) })
+      const before = structuredClone(on)
+      const built = engine(provider)
+
+      answer = (_, said) => (said.kind === 'turn' ? [noLines[provider.kind]] : [])
+      await expect(built.compact(on, undefined, quiet())).rejects.toThrow('the model says no')
+      answer = () => []
+      const halt = new AbortController()
+      const compacting = built.compact(on, undefined, halt.signal)
+      halt.abort()
+      await expect(compacting).rejects.toThrow()
+      expect(on).toEqual(before)
+
+      answer = (_, said) => (said.kind === 'turn' ? reply() : [])
+      await send(provider, on, 'the last question', built)
+      const program = opened.at(-1)
+      compactThread(on, await built.compact(on, 'the shallows', quiet()))
+      expect(lastSaid()).toContain('the last question')
+      expect(lastSaid()).toContain('Focus on: the shallows')
+      expect(on.usage.input).toBe(estimateText('Herons wait.'))
+      expect(on.turns.at(-1)?.parts).toEqual([{ kind: 'notice', code: 'compacted', text: '' }])
+      await send(provider, on, 'and now?', built)
+      expect(program?.closed).toBe(true)
+      expect(lastSaid()).toContain('Herons wait.')
+      expect(lastSaid()).toContain('and now?')
+      expect(lastSaid()).not.toContain('question')
+    },
+  )
 })
 describe('a session let go', () => {
   test('Stop before the program was told anything ends at once, and the next message still tells it the chat', async () => {
@@ -915,19 +959,6 @@ describe('a session let go', () => {
     await send(CLAUDE, on, 'three', built)
     expect(opened).toHaveLength(2)
     expect(opened[1]?.said[0]?.text).toMatch(/one[^]*two[^]*three/)
-  })
-  test('a stopped /compact ends at once, and the next message goes on in a fresh session that knows the chat (lxorb/orden-issues#2031)', async () => {
-    const built = engine(CLAUDE)
-    const on = thread(CLAUDE)
-    await send(CLAUDE, on, 'one', built)
-    const halt = new AbortController()
-    const compacting = built.compact(on, undefined, halt.signal)
-    halt.abort()
-    await compacting
-    await vi.waitFor(() => expect(opened[0]?.closed).toBe(true))
-    await send(CLAUDE, on, 'two', built)
-    expect(opened).toHaveLength(2)
-    expect(JSON.stringify(opened[1]?.said)).toContain('one')
   })
   test('closes at once while nothing runs in it, and a later message opens a fresh one', async () => {
     const built = engine(CLAUDE)

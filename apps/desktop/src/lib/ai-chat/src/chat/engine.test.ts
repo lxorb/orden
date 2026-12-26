@@ -8,6 +8,7 @@ vi.stubGlobal('addEventListener', page.addEventListener.bind(page))
 const { createApiEngine, MOST_ROUNDS } = await import('./engine')
 const { forgetLearnt, learnt } = await import('./learned')
 const { newThread } = await import('./threads')
+const { compactThread } = await import('./transcript')
 const { body, events } = await import('./recorded/read')
 const { tokensIn } = await import('./window')
 const { pacing, TRIES } = await import('./request')
@@ -721,7 +722,7 @@ describe('compaction', () => {
     const thread = newThread('space', 'anthropic', 'claude-opus-5-5', 'high', 'approve')
     await send(thread, 'one')
     thread.goal = { condition: 'herons', state: 'pursuing', started: 0, turns: 1, tokens: 7, budget: { turns: 9 } }
-    await engine.compact(thread, 'the herons', new AbortController().signal)
+    compactThread(thread, await engine.compact(thread, 'the herons', new AbortController().signal))
     expect(thread.goal.tokens).toBe(7)
     expect(sent[1]?.body).toMatchObject({ stream: false, compaction: { type: 'summarize' } })
     expect(sent[1]?.headers['anthropic-beta']).toContain('compact-2026-09-04')
@@ -760,7 +761,7 @@ describe('compaction', () => {
     ]
     const thread = newThread('space', 'anthropic', 'claude-opus-5-5', 'high', 'full')
     await send(thread, 'What is in Birds.md?')
-    await engine.compact(thread, undefined, new AbortController().signal)
+    compactThread(thread, await engine.compact(thread, undefined, new AbortController().signal))
     const asked = sent[3]?.body as { messages: unknown[]; tools?: { name: string }[] }
     expect(JSON.stringify(asked.messages)).toContain('tool_use')
     expect(asked.tools?.map((one) => one.name)).toContain('read_note')
@@ -1039,7 +1040,7 @@ describe('every request a turn sends', () => {
       thread.turns.push({ id: `m${at}`, role: 'model', at, parts: [{ kind: 'text', text: big(3_000) }] })
     }
     answers = [saying('They spoke of herons.')]
-    await engine.compact(thread, undefined, new AbortController().signal)
+    compactThread(thread, await engine.compact(thread, undefined, new AbortController().signal))
     expect(sent).toHaveLength(1)
     expect(Math.max(...sizes())).toBeLessThan(40_000)
     expect(JSON.stringify(sent[0]?.body)).toMatch(/\d+ earlier messages are left out to fit the model’s window/)

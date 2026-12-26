@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 
 use super::args::{Effort, Tool};
 use super::run::{self, Heard, Running};
-use super::say::{one_line, Image, Message, Say};
+use super::say::{Image, Message, Say};
 
 enum Asked {
     Window(&'static str),
@@ -63,7 +63,6 @@ impl Claude {
             }
             Say::Effort { effort } => effort_line(*effort)?,
             Say::Fast { .. } => return Err("Claude Code has no fast mode headless".into()),
-            Say::Compact { focus } => command(format!("/compact {}", one_line(focus)).trim_end()),
         };
         self.running
             .write_line(&line)

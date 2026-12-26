@@ -280,10 +280,6 @@ function claudeSession() {
       state.effort = text.slice('/effort '.length)
       return result(`effort set to ${state.effort}`)
     }
-    if (text.startsWith('/compact')) {
-      say({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'manual' } })
-      return result('')
-    }
     if (mode === 'signed-out') {
       return say({
         type: 'result',
@@ -577,13 +573,6 @@ function appServer() {
         if (turn) turn.interrupted = true
         return reply(id, {})
       }
-      case 'thread/compact/start':
-        reply(id, {})
-        return tell('item/completed', {
-          threadId: params.threadId,
-          turnId: 'compact',
-          item: { type: 'contextCompaction', id: 'cc-1' },
-        })
       case 'account/rateLimits/read':
         return reply(id, {
           rateLimits: {

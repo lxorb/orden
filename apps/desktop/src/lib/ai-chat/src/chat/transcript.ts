@@ -2,6 +2,7 @@ import { defused, untrusted } from '@orden/chats/agent'
 import type {
   Api,
   Attachment,
+  Compacted,
   Compaction,
   Draft,
   Effort,
@@ -11,6 +12,7 @@ import type {
   Turn,
 } from '../../../ai-providers/src/api'
 import { movedSince } from '../../../ai-providers/src/api'
+import { estimateText, noUsage } from './usage'
 
 export type Step =
   | { role: 'user'; text: string; images: { mime: string; data: string }[] }
@@ -33,6 +35,19 @@ export const toldTurn = (...parts: Part[]): Turn => ({
   at: Date.now(),
   parts,
 })
+const KEEP =
+  'Summarize this conversation so it can be continued from the summary alone. Keep every note path, page address, decision, change made and still to make, and the reader’s latest open request, in their own words where they matter. Do not call tools; reply with the summary only.'
+export function summaryPrompt(focus?: string): string {
+  return focus?.trim() ? `${KEEP}\nFocus on: ${focus.trim()}` : KEEP
+}
+export function compactThread(thread: Thread, made: Compacted): void {
+  const last = thread.turns.at(-1)
+  if (!last) return
+  thread.compaction = { ...made, upTo: last.id }
+  thread.usage = { ...noUsage(thread.usage.window), input: estimateText(made.summary) }
+  thread.turns.push(toldTurn({ kind: 'notice', code: 'compacted', text: '' }))
+  thread.updated = Date.now()
+}
 export const textOf = (parts: readonly Part[] = [], between = ''): string =>
   parts.flatMap((part) => (part.kind === 'text' ? [part.text] : [])).join(between)
 export function answeredBy(thread: Pick<Thread, 'turns'>): { provider: string; model: string } | null {

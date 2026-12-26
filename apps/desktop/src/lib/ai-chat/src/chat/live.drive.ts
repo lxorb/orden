@@ -5,6 +5,7 @@ vi.mock('../../../ai-providers/src/keys', () => ({
 }))
 const { createApiEngine } = await import('./engine')
 const { newThread } = await import('./threads')
+const { compactThread } = await import('./transcript')
 import type { EngineEvent, Provider, Thread } from '../../../ai-providers/src/api'
 import type { Tools } from './tools'
 const PROVIDERS: Provider[] = [
@@ -66,7 +67,7 @@ describe('OpenAI, live', () => {
       expect(model?.replay?.messages.length).toBeGreaterThan(1)
       expect(await send(thread, 'And in three words?')).toEqual({ type: 'done', stop: 'end' })
       expect(thread.usage.input).toBeGreaterThan(0)
-      await engine.compact(thread, undefined, new AbortController().signal)
+      compactThread(thread, await engine.compact(thread, undefined, new AbortController().signal))
       expect(thread.compaction?.kind).toBe('responses')
       expect(await send(thread, 'What did the note say?')).toEqual({ type: 'done', stop: 'end' })
     },
@@ -78,7 +79,7 @@ describe('OpenAI, live', () => {
       stop: 'end',
     })
     expect(thread.turns[1]?.parts.some((one) => one.kind === 'tool' && one.state === 'ok')).toBe(true)
-    await engine.compact(thread, undefined, new AbortController().signal)
+    compactThread(thread, await engine.compact(thread, undefined, new AbortController().signal))
     expect(thread.compaction?.kind).toBe('summary')
     expect(await send(thread, 'And again, in three words?')).toEqual({
       type: 'done',

@@ -17,7 +17,7 @@ import { isRecord } from '../../../platform/src/api'
 import { anthropic } from './anthropic'
 import { ASKS, crateAnswers } from './approvals'
 import { catalogue, unlisted, windowIn } from './catalogue'
-import { compactionOf, compactThread } from './compact'
+import { compactionOf } from './compact'
 import { completions } from './completions'
 import { gemini } from './gemini'
 import { within } from './effort'
@@ -27,7 +27,7 @@ import { responses } from './responses'
 import { type Adjusted, round } from './round'
 import { until } from './stopping'
 import { crateTools, type Tools } from './tools'
-import { baseEffort, type Call, errorText, stepsOf, type Step, userStep } from './transcript'
+import { baseEffort, type Call, compactThread, errorText, stepsOf, type Step, userStep } from './transcript'
 import { added, estimate, shouldCompact, spend } from './usage'
 import type { Ask, ToolDef, Wire } from './wire'
 import { fitOutputs, limitOf, roomFor, tokensIn, windowOf } from './window'
@@ -93,10 +93,11 @@ export function createApiEngine(setup: Setup & { tools?: Tools }): Engine {
     const model = await modelOf(provider, thread.model, signal)
     thread.effort = within(thread.effort, model.efforts)
     if (shouldCompact(thread.usage, estimate(message), thread.autocompact)) {
-      await until(
+      const made = await until(
         signal,
-        compactBy(provider, thread, undefined, signal).catch(() => undefined),
+        compactBy(provider, thread, undefined, signal).catch(() => null),
       )
+      if (made) compactThread(thread, made)
     }
     const context = allows(thread, 'get_context')
       ? await until(
@@ -307,7 +308,8 @@ export function createApiEngine(setup: Setup & { tools?: Tools }): Engine {
     const model = await modelOf(provider, thread.model, signal)
     const listing = await listingFor(thread, provider, signal)
     const system = await systemFor(thread, listing.instructions, signal)
-    await compactThread({ thread, provider, api, wire: WIRES[api], model, system, tools: listing.tools, focus }, signal)
+    const job = { thread, provider, api, wire: WIRES[api], model, system, tools: listing.tools, focus }
+    return await compactionOf(job, signal)
   }
   return {
     async models(provider) {
@@ -325,7 +327,7 @@ export function createApiEngine(setup: Setup & { tools?: Tools }): Engine {
       return Promise.resolve(!!list)
     },
     async compact(thread, focus, signal) {
-      await compactBy(await providerOf(thread, signal), thread, focus, signal)
+      return await compactBy(await providerOf(thread, signal), thread, focus, signal)
     },
   }
 }
