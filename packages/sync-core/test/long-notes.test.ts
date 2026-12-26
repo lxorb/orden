@@ -58,4 +58,20 @@ describe('a long note', () => {
     }
     expect(steps(50_000)).toBeLessThan(steps(10_000) * 2)
   })
+  test('wrapped anew by both looks through lists by its length', () => {
+    const looks = (['filter', 'some'] as const).map((name) => vi.spyOn(Array.prototype, name))
+    const steps = (size: number) => {
+      const words = Array.from({ length: size }, (_, at) => `word${at}`)
+      const wrapped = (width: number) =>
+        textOf(words.flatMap((_, at) => (at % width ? [] : [words.slice(at, at + width).join(' ')])))
+      const texts = [wrapped(10), wrapped(7), wrapped(13)] as const
+      for (const look of looks) look.mockClear()
+      mergedOn(...texts)
+      const lists = looks.flatMap(({ mock }) => mock.contexts as unknown[][])
+      return lists.reduce((sum, list) => sum + list.length, 0)
+    }
+    const [short, long] = [steps(1_000), steps(2_000)]
+    for (const look of looks) look.mockRestore()
+    expect(long).toBeLessThan(short * 2.5)
+  })
 })

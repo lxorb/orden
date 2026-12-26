@@ -179,6 +179,13 @@ test.each([
     'red green blue pink\ngold new grey\n',
     'red green\nblue pink\ngold new grey\n',
   ],
+  [
+    'the lines joined by both, and a word cut out by one',
+    '# red green\n# blue pink gold\n',
+    '# red green blue pink gold\n',
+    '# red green pink gold\n',
+    '# red green pink gold\n',
+  ],
   ['code marks for words', '```\n```\nra\n', '```\n```\n```\n```\n', 'eob ra\n', '```\n```\neob\n'],
 ])(
   'two lines one side made one, or one it broke, hold what the other changed there: %s',

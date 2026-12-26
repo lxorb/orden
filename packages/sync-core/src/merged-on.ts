@@ -111,19 +111,24 @@ function kept(base: Pieces, side: Pieces) {
   const [mine, theirs] = [base.flatMap(wordsIn), side.flatMap(wordsIn)]
   const fits = new Map<string, number>()
   let [last, before]: (Word | undefined)[] = []
+  let next = 0
   return alike(mine, theirs).flatMap(([at, to]) => {
     const [here, there] = [mine[at], theirs[to]] as [Word, Word]
     const rows = `${String(here.row)} ${String(there.row)}`
     if (!fits.has(rows)) fits.set(rows, akin(base[here.row]?.text ?? '', side[there.row]?.text ?? ''))
     if (!fits.get(rows)) return []
-    const [one, line, from] = [last?.row === here.row, before?.row === there.row, last?.at ?? 0]
-    ;[last, before] = [here, there]
-    return [{ here, there, from, one, line }]
+    const met = { here, there, at, from: next, one: last?.row === here.row, line: before?.row === there.row }
+    ;[last, before, next] = [here, there, at + 1]
+    return [met]
   })
 }
-function cut(line: Piece, here: number, cuts: readonly { row: number; at: number; open: string }[]): Piece[] {
+interface Cut {
+  at: number
+  open: string
+}
+function cut(line: Piece, cuts: readonly Cut[] = []): Piece[] {
   let [from, gap, open] = [0, line.gap, '']
-  return [...cuts.filter(({ row }) => row === here), { at: Infinity, open: '' }].map((next) => {
+  return [...cuts, { at: Infinity, open: '' }].map((next) => {
     const words = next.at < Infinity ? line.text.slice(from, next.at).trimEnd() : line.text.slice(from)
     const piece = { gap, text: open + words, open, line }
     ;[from, gap, open] = [next.at, line.text.slice(from + words.length, next.at), next.open]
@@ -132,16 +137,28 @@ function cut(line: Piece, here: number, cuts: readonly { row: number; at: number
 }
 function evened(texts: Three): Three {
   const base = texts[0].pieces
+  const everyRow = ({ pieces }: Read) => {
+    let [at, there] = [0, 0]
+    return [...alike(base, pieces), [base.length, pieces.length] as const].every(([to, until]) => {
+      const held = to === at || (to - at === 1 && until - there === 1)
+      ;[at, there] = [to + 1, until + 1]
+      return held
+    })
+  }
+  if (texts.every(everyRow)) return texts
   const words = texts.map(({ pieces }) => kept(base, pieces))
   const rows = words.map((list) => new Set(list.map(({ here }) => here.row)))
-  const broken = words.flat().filter(({ here, one, line }) => one && !line && rows.every((all) => all.has(here.row)))
+  const breaks = words.flat().filter(({ here, one, line }) => one && !line && rows.every((all) => all.has(here.row)))
+  const broken = new Set(breaks.map(({ at }) => at))
   return texts.map((text, side): Read => {
-    const cuts = (words[side] ?? []).flatMap(({ here, there, from, one, line }) => {
-      const breaks = broken.some(({ here: { row, at } }) => row === here.row && at > from && at <= here.at)
-      const open = one ? '' : (base[here.row]?.text.slice(0, here.at) ?? '')
-      return line && (breaks || !one) ? [{ row: there.row, at: there.at, open }] : []
-    })
-    return { ...text, pieces: text.pieces.flatMap((piece, row) => cut(piece, row, cuts)) }
+    const cuts = text.pieces.map((): Cut[] => [])
+    for (const { here, there, at, from, one, line } of words[side] ?? []) {
+      let next = from
+      while (next < at && !broken.has(next)) next++
+      if (!line || (one && !broken.has(next))) continue
+      cuts[there.row]?.push({ at: there.at, open: one ? '' : (base[here.row]?.text.slice(0, here.at) ?? '') })
+    }
+    return { ...text, pieces: text.pieces.flatMap((piece, row) => cut(piece, cuts[row])) }
   }) as Three
 }
 function sideOf(base: Pieces, level: Level, side: Read): Side {
