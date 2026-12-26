@@ -1,7 +1,8 @@
 import { GFM, parser } from '@lezer/markdown'
 import type { SyntaxNodeRef } from '@lezer/common'
+import { NoSetextHeadings } from '@orden/markdown/grammar'
 import { quoteEnd } from '@orden/markdown/lead'
-import { ordenMarkdownExtensions, NoSetextHeadings } from './extensions'
+import { ordenMarkdownExtensions } from './extensions'
 
 export interface SetextEdit {
   from: number

@@ -54,7 +54,10 @@ describe('an answer still arriving', () => {
     ['so $x^2 + ', 'so $x^2 +$'],
     ['a **b $x_1', 'a **b $x_1$**'],
     ['costs $5 and', 'costs $5 and'],
-    ['```js\nlet a = `x', '```js\nlet a = `x'],
+    ['```js\nlet a = `x', '```js\nlet a = `x\n```'],
+    ['~~~~\na\n', '~~~~\na\n~~~~'],
+    ['- a\n  ```js\n  b', '- a\n  ```js\n  b\n  ```'],
+    ['> - ```\n>   b', '> - ```\n>   b\n>   ```'],
     ['$x$ and **b** done', '$x$ and **b** done'],
   ])('%j is drawn closed', (arriving, closed) => {
     expect(settled(arriving)).toBe(closed)

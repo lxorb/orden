@@ -1,12 +1,9 @@
 import type { MarkedExtension, Token, Tokens } from 'marked'
-import { blockMath, definitionList } from './blocks'
 import { calloutChevron, calloutIcon, calloutOf, opensCallout, writtenRightToLeft } from './callouts'
 import { emojiTable, loadEmoji, loadMaths, MOST_EMS, mathsEngine } from './engines'
 import { highlightTone, readHighlight } from './highlights'
 import { escape, fragment } from './html'
 import { rowsOf } from './links'
-import { firstStart, lineStart, matchesAt } from './starts'
-import { tablesByCell } from './table-row'
 import { remembering, WORTH_REMEMBERING } from './tags'
 
 const DISPLAY_IN_LINE = /^\$\$(?![\s$])((?:\\[^\n]|[^\\\n$]|\$(?!\$))+?)(?<!\s)\$\$/
@@ -150,10 +147,9 @@ function drawing(token: Tokens.Generic, own: boolean): string {
   return `<${tag} class="${named}" data-tex="${escape(tex)}">${math(tex, display, own)}</${tag}>`
 }
 export const maths: MarkedExtension = remembering({
-  tokenizer: tablesByCell,
   extensions: [
     {
-      ...blockMath,
+      name: 'blockMath',
       renderer: (token: Tokens.Generic) => drawing(token, true),
     },
     {
@@ -245,14 +241,14 @@ export const emoji: MarkedExtension = remembering({
 export const definitionLists: MarkedExtension = {
   extensions: [
     {
-      ...definitionList,
+      name: 'definitionList',
       renderer(token: Tokens.Generic) {
         const items = token.items as { term: Tokens.Generic[]; details: Tokens.Generic[][] }[]
         const body = items
           .map((item) => {
-            const term = `<dt>${this.parser.parseInline(item.term)}</dt>`
+            const term = item.term.length ? `<dt>${this.parser.parseInline(item.term)}</dt>\n` : ''
             const details = item.details.map((detail) => `<dd>${this.parser.parseInline(detail)}</dd>`).join('\n')
-            return `${term}\n${details}`
+            return `${term}${details}`
           })
           .join('\n')
         return `<dl>\n${body}\n</dl>\n`
@@ -261,27 +257,10 @@ export const definitionLists: MarkedExtension = {
   ],
 }
 const ABBREVIATION = /^\*\[([^\]\n]+)\]:[ \t]*(.*)(?:\n|$)/
-const DEFINITION = /\*\[[^\]\n]+\]:/y
-function definition(src: string, at: number): number | null {
-  const line = lineStart(src, at, { orString: true })
-  return line !== null && matchesAt(DEFINITION, src, at) ? line : null
-}
 export const abbreviations: MarkedExtension = {
   extensions: [
     {
       name: 'abbrDef',
-      level: 'block',
-      start: (src: string) => firstStart(src, ['*['], definition),
-      tokenizer(src: string) {
-        const match = ABBREVIATION.exec(src)
-        if (!match) return undefined
-        return {
-          type: 'abbrDef',
-          raw: match[0],
-          term: match[1] ?? '',
-          title: (match[2] ?? '').trim(),
-        }
-      },
       renderer: () => '',
     },
   ],
@@ -297,7 +276,6 @@ export function collectAbbreviations(source: string): Map<string, string> {
   }
   return found
 }
-const FOOTNOTE_DEF = /\[\^[^\]\s]+\]:\s*\S/y
 const REF_STOPS = new WeakMap<Token[], number>()
 const A_REF_STOP = /[\]\s]/g
 function footnoteRefEnd(src: string, tokens: Token[]): number {
@@ -308,26 +286,10 @@ function footnoteRefEnd(src: string, tokens: Token[]): number {
   if (src.length >= WORTH_REMEMBERING) REF_STOPS.set(tokens, src.length - at)
   return at
 }
-function footnoteDefinition(src: string, at: number): number | null {
-  const line = lineStart(src, at, { orString: true })
-  return line !== null && matchesAt(FOOTNOTE_DEF, src, at) ? line : null
-}
 export const footnotes: MarkedExtension = remembering({
   extensions: [
     {
       name: 'footnoteDef',
-      level: 'block',
-      start: (src: string) => firstStart(src, ['[^'], footnoteDefinition),
-      tokenizer(src: string) {
-        const match = /^\[\^([^\]\s]+)\]:\s*(.+)(?:\r?\n|$)/.exec(src)
-        if (!match) return undefined
-        return {
-          type: 'footnoteDef',
-          raw: match[0],
-          id: match[1] ?? '',
-          tokens: this.lexer.inlineTokens(match[2] ?? ''),
-        }
-      },
       renderer(token: Tokens.Generic) {
         const id = String(token.id)
         const key = fragment(id)

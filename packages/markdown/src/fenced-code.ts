@@ -1,5 +1,5 @@
 import type { BlockContext, Element, Line, MarkdownConfig } from '@lezer/markdown'
-import { fenceName } from '@orden/markdown/fences'
+import { fenceName } from './fences'
 import { readsOnToTheEnd } from './reuse'
 import { BACKTICK, isSpace, TILDE } from './syntax'
 
@@ -11,9 +11,13 @@ function fenceEnd(line: Line): number {
   if (line.next === BACKTICK && line.text.includes('`', pos)) return -1
   return pos
 }
-function closerEnd(line: Line, mark: number, length: number): number {
+function runEnd(line: Line, mark: number): number {
   let pos = line.pos
   if (line.indent - line.baseIndent < 4) while (pos < line.text.length && line.text.charCodeAt(pos) === mark) pos++
+  return pos
+}
+function closerEnd(line: Line, mark: number, length: number): number {
+  const pos = runEnd(line, mark)
   if (pos - line.pos < length) return -1
   if (line.skipSpace(pos) === line.text.length) return pos
   return fenceName(line.text.slice(line.pos)) === null ? -1 : line.text.trimEnd().length
@@ -23,37 +27,55 @@ export const insideContainers = (cx: BlockContext, line: Line): boolean => depth
 interface LineReadingState {
   line: Line
   stack: object[]
+  block: object
 }
-const unclosed = new WeakMap<BlockContext, Map<number, number>>()
+interface Closers {
+  last: readonly number[]
+  end: number
+}
+const known = new WeakMap<object, Map<number, Closers>>()
 export function closerAhead(
   cx: BlockContext,
   line: Line,
   mark: number,
   length: number,
   goesOn: typeof insideContainers,
-  closes: () => boolean,
+  closer: () => number,
 ): boolean {
-  const atTop = cx.depth === 1
-  const shortest = atTop ? unclosed.get(cx)?.get(mark) : undefined
-  const known = shortest !== undefined && length >= shortest
-  if (known) readsOnToTheEnd(cx)
-  const found = !known && scanForCloser(cx, line, goesOn, closes)
-  if (!found && atTop) {
-    const seen = unclosed.get(cx) ?? new Map<number, number>()
-    seen.set(mark, Math.min(seen.get(mark) ?? length, length))
-    unclosed.set(cx, seen)
+  const { block } = cx as unknown as LineReadingState
+  const marks = known.get(block) ?? new Map<number, Closers>()
+  const closers = marks.get(mark)
+  if (closers && cx.lineStart < closers.end && (closers.last[length] ?? -1) <= cx.lineStart) {
+    readsOnToTheEnd(cx)
+    return false
   }
-  return found
+  const last: number[] = []
+  const end = scanForCloser(cx, line, goesOn, () => {
+    const run = closer()
+    last.fill(cx.lineStart, 0, run + 1)
+    while (last.length <= run) last.push(cx.lineStart)
+    return run >= length
+  })
+  if (end !== null) known.set(block, marks.set(mark, { last, end }))
+  return end === null
 }
-function scanForCloser(cx: BlockContext, line: Line, goesOn: typeof insideContainers, closes: () => boolean): boolean {
+function scanForCloser(
+  cx: BlockContext,
+  line: Line,
+  goesOn: typeof insideContainers,
+  closes: () => boolean,
+): number | null {
   const state = cx as unknown as LineReadingState
   const context = { ...state }
   const { markers, ...fields } = state.line
   const savedMarkers = markers.slice()
   const blocks = state.stack.map((block) => ({ ...block }))
   try {
-    while (cx.nextLine() && goesOn(cx, line)) if (closes()) return true
-    return false
+    while (cx.nextLine()) {
+      if (!goesOn(cx, line)) return cx.lineStart
+      if (closes()) return null
+    }
+    return Infinity
   } finally {
     Object.assign(state, context)
     Object.assign(state.line, fields)
@@ -83,8 +105,8 @@ const FencedCode: MarkdownConfig = {
         if (end < 0) return false
         const mark = line.next
         const length = end - line.pos
-        const closes = () => closerEnd(line, mark, length) >= 0
-        if (!closerAhead(cx, line, mark, length, insideContainers, closes)) return false
+        const closer = () => (closerEnd(line, mark, 3) < 0 ? 0 : runEnd(line, mark) - line.pos)
+        if (!closerAhead(cx, line, mark, length, insideContainers, closer)) return false
         const from = cx.lineStart + line.pos
         const infoFrom = line.skipSpace(end)
         let infoTo = line.text.length

@@ -1,6 +1,7 @@
 import { Marked, Renderer, type Tokenizer } from 'marked'
 import { backpedal } from './backpedal'
 import type { Token, Tokens } from 'marked'
+import { BlockLexer } from './block-lexer'
 import { chartFigure } from './chart'
 import { captionIn, languageIn } from './code'
 import { keptWidths, withoutComments } from './comments'
@@ -19,7 +20,6 @@ import {
   slugify,
   withoutBlockIds,
 } from './links'
-import { firstStart, lineStart, matchesAt } from './starts'
 import { hashtags, type TagHref, WORTH_REMEMBERING } from './tags'
 import { ownPicture } from './picture-tag'
 import { iframeCard, iframesAhead, webCard } from './web-embed'
@@ -43,7 +43,6 @@ import {
   maths,
   scripts,
 } from './extensions'
-import { noSetextHeadings, picturesAsWords } from './blocks'
 import { cellWords, place, placed } from './cell'
 
 export interface RenderOptions {
@@ -84,19 +83,9 @@ const plainText = (html: string): string =>
     .trim()
 const defaults = Renderer.prototype as Renderer
 const TOC_MARK = '<!--orden:toc-->'
-const TOC_AT = /\[toc\][ \t]*(?=\r?\n|$)/iy
-const TOC_NEEDLES = ['c]', 'C]']
-const TOC_OPEN = 3
-function tocLine(src: string, at: number): number | null {
-  const open = at - TOC_OPEN
-  if (open < 0) return null
-  const line = lineStart(src, open, { orString: true })
-  return line !== null && matchesAt(TOC_AT, src, open) ? line : null
-}
 const toc = {
   name: 'toc',
   level: 'block' as const,
-  start: (src: string) => firstStart(src, TOC_NEEDLES, tocLine),
   tokenizer(src: string) {
     const match = /^\[toc\][ \t]*(?:\r?\n+|$)/i.exec(src)
     return match ? { type: 'toc', raw: match[0] } : undefined
@@ -175,18 +164,7 @@ const linksFrom = (resolve: LinkResolver, from: EmbeddedNote | undefined): LinkR
   from ? (link) => resolve(link, from) : resolve
 function renderer(options: RenderOptions, headings: Heading[], embeds: Embeds) {
   const marked = new Marked({ gfm: true, breaks: false })
-  marked.use(
-    noSetextHeadings,
-    picturesAsWords,
-    maths,
-    highlight,
-    scripts,
-    emoji,
-    footnotes,
-    callouts,
-    definitionLists,
-    abbreviations,
-  )
+  marked.use(maths, highlight, scripts, emoji, footnotes, callouts, definitionLists, abbreviations)
   marked.use(
     wikilinks({
       embeds,
@@ -195,6 +173,7 @@ function renderer(options: RenderOptions, headings: Heading[], embeds: Embeds) {
       ...(options.resolvePicture ? { resolvePicture: options.resolvePicture } : {}),
     }),
   )
+  marked.use({ hooks: { provideLexer: () => (src, read) => new BlockLexer(read).lex(src) } })
   marked.use(hashtags(options.tagHref))
   marked.use({ tokenizer: { url: bareAddress, del: doubledTilde } })
   const taken = new Map<string, number>()
@@ -303,14 +282,14 @@ ${html}</figure>
 export function codeBlocks(source: string): CodeBlock[] {
   const found: CodeBlock[] = []
   if (!source.includes('```') && !source.includes('~~~')) return found
-  void trusting.walkTokens(trusting.lexer(stripFrontMatter(source)), (token) => {
+  void trusting.walkTokens(lexMarkdown(stripFrontMatter(source)), (token) => {
     if (token.type !== 'code') return
     const fence = token as Tokens.Code
     found.push({ language: languageIn(fence.lang ?? ''), code: fence.text })
   })
   return found
 }
-export const lexMarkdown = (source: string): Token[] => trusting.lexer(source)
+export const lexMarkdown = (source: string): Token[] => new BlockLexer(trusting.defaults).lex(source)
 const needsOwn = (options: RenderOptions): boolean =>
   options.toc === true ||
   options.lines === true ||

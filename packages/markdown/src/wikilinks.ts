@@ -13,7 +13,6 @@ import {
   type Wikilink,
   WIKILINK_INNER as INNER,
 } from './links'
-import { firstStart, lineStart, matchesAt } from './starts'
 import { remembering } from './tags'
 
 export type LinkResolver = (link: Wikilink, from?: EmbeddedNote) => { href: string | null; text?: string } | null
@@ -33,13 +32,7 @@ export function embedSink(): Embeds {
   return { sections: [], marker: (at) => `<!--orden:embed:${stamp}:${at}-->` }
 }
 const EMBED_LINE = new RegExp(`^ {0,3}!\\[\\[(${INNER})\\]\\][ \\t]*(?:\\r?\\n+|$)`)
-const EMBED_AT = new RegExp(`!\\[\\[${INNER}\\]\\][ \\t]*(?=\\r?\\n|$)`, 'y')
 const WIKILINK_AT_START = new RegExp(`^(!?)\\[\\[(${INNER})\\]\\]`)
-function embedLine(src: string, at: number): number | null {
-  const line = lineStart(src, at, { orString: true, blanks: 3 })
-  if (line === null || (line === 0 && at > 0 && !src.startsWith('\n'))) return null
-  return !src.slice(line, at).includes('\t') && matchesAt(EMBED_AT, src, at) ? line : null
-}
 export function wikilinks(options: {
   resolveLink?: LinkResolver
   resolveEmbed?: EmbedResolver
@@ -51,7 +44,6 @@ export function wikilinks(options: {
       {
         name: 'embed',
         level: 'block',
-        start: (src: string) => firstStart(src, ['![['], embedLine),
         tokenizer(src: string) {
           const match = EMBED_LINE.exec(src)
           if (!match) return undefined

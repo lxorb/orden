@@ -1,5 +1,3 @@
-import type { Tokens, TokenizerObject } from 'marked'
-
 export function cellBars(row: string, from = 0): number[] {
   const bars: number[] = []
   for (let at = from; at < row.length; at++) {
@@ -21,7 +19,7 @@ export function cellsOf(row: string): string[] {
 }
 export const barsEscaped = (text: string): string =>
   cellBars(text).reduceRight((held, bar) => `${held.slice(0, bar)}\\${held.slice(bar)}`, text)
-function rowCells(row: string, count = 0): string[] {
+export function rowCells(row: string, count = 0): string[] {
   const cells = cellsOf(row)
   if (!cells[0]?.trim()) cells.shift()
   if (cells.length && !cells.at(-1)?.trim()) cells.pop()
@@ -30,37 +28,4 @@ function rowCells(row: string, count = 0): string[] {
     while (cells.length < count) cells.push('')
   }
   return cells.map((cell) => cell.trim().replace(/\\\|/g, '|'))
-}
-export const tablesByCell: TokenizerObject = {
-  table(src) {
-    const { block, other } = this.rules
-    const found = block.table.exec(src)
-    if (!found?.[1] || !found[2] || !other.tableDelimiter.test(found[2])) return undefined
-    const heads = rowCells(found[1])
-    const marks = found[2].replace(other.tableAlignChars, '').split('|')
-    if (heads.length !== marks.length) return undefined
-    const align = marks.map((mark) =>
-      other.tableAlignRight.test(mark)
-        ? 'right'
-        : other.tableAlignCenter.test(mark)
-          ? 'center'
-          : other.tableAlignLeft.test(mark)
-            ? 'left'
-            : null,
-    )
-    const cell = (text: string, at: number, header: boolean): Tokens.TableCell => ({
-      text,
-      tokens: this.lexer.inline(text),
-      header,
-      align: align[at] ?? null,
-    })
-    const rows = found[3]?.trim() ? found[3].replace(other.tableRowBlankLine, '').split('\n') : []
-    return {
-      type: 'table',
-      raw: found[0].replace(/\n+$/, ''),
-      header: heads.map((text, at) => cell(text, at, true)),
-      align,
-      rows: rows.map((row) => rowCells(row, heads.length).map((text, at) => cell(text, at, false))),
-    }
-  },
 }

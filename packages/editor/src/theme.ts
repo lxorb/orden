@@ -1,7 +1,7 @@
 import { HighlightStyle } from '@codemirror/language'
 import { EditorView } from '@codemirror/view'
 import { tags } from '@lezer/highlight'
-import { markTags } from './markdown/tags'
+import { markTags } from '@orden/markdown/mark-tags'
 
 export const ordenEditorTheme = EditorView.theme({
   '&': {
