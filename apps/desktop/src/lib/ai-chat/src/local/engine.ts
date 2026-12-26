@@ -1,8 +1,18 @@
 import { unawaited } from '@orden/contracts'
 import { reachOf } from '../chat/reach'
 import { ending, until } from '../chat/stopping'
-import { readOutside, sinceCompaction, summaryOf, summaryPrompt, textOf, userStep } from '../chat/transcript'
-import { estimateText, spend } from '../chat/usage'
+import {
+  COMPACTED,
+  compactThread,
+  readOutside,
+  sinceCompaction,
+  summaryOf,
+  summaryPrompt,
+  summed,
+  textOf,
+  userStep,
+} from '../chat/transcript'
+import { spend } from '../chat/usage'
 import { windowOf } from '../chat/window'
 import { type End, goesOn, type Pen, type Sent, type Setup, standingFor, written } from '../chat/writing'
 import { instructionsKept } from '../store/standing.svelte'
@@ -27,6 +37,7 @@ import {
   steers,
 } from '../../../ai-providers/src/api'
 import { agentOf } from '../review/changes'
+import { sizeOf, summing } from './summing'
 
 const { listedModels, openSession, plans, PROGRAMS, promptFor, troubleOf } = localCli
 interface Live {
@@ -64,9 +75,7 @@ function levelOf(kind: LocalKind, effort: Effort): Level | null {
   if (kind === 'claude-code' && (effort === 'off' || effort === 'minimal')) return null
   return effort
 }
-const PER_MESSAGE = 8
-const sizeOf = (one: Message) => estimateText(one.content) + PER_MESSAGE
-function seeded(thread: Thread, instructions: string, message: string, window: number) {
+function seeded(thread: Thread, instructions: string, message: string, window: number): { text: string; left: number } {
   const summary = thread.compaction ? summaryOf(thread.compaction, readOutside(thread.turns)) : null
   const turns = summary ? sinceCompaction(thread.turns, thread.compaction) : thread.turns
   const said: Message[] = []
@@ -95,7 +104,7 @@ function seeded(thread: Thread, instructions: string, message: string, window: n
     from--
   }
   const kept = said.slice(from)
-  return { messages: [...rules, ...head, ...(from ? [note(from)] : []), ...kept, asked], left: from }
+  return { text: promptFor([...rules, ...head, ...(from ? [note(from)] : []), ...kept, asked]), left: from }
 }
 const reachKey = (thread: Thread): string => JSON.stringify([thread.mode, reachOf(thread)])
 export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
@@ -243,7 +252,11 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
           if (!row) pen.say({ kind: 'tool', id, verb: name, args: args ?? {}, state: 'running', ...outcome })
           else if (outcome) pen.put(row.turn, row.index, { ...row.part, ...outcome })
         }
-        if (said.compacted) pen.say({ kind: 'notice', code: 'compacted', text: '' })
+        const upTo = before.turns.at(-1)?.id
+        if (said.compacted && upTo) {
+          compactThread(thread, summed(thread.model, said.compacted), { upTo, say: pen.say })
+          live.compacted = upTo
+        } else if (said.compacted !== undefined) pen.say(COMPACTED)
         pay(thread, live, said)
         if (said.usage) counted(said.usage)
         if (said.ended) ended(said.ended)
@@ -285,11 +298,11 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
       const step = userStep(message)
       const seeding = fresh && !!(instructions || before.turns.length)
       const seed = seeding ? seeded(before, instructions, step.text, windowFor(before)) : null
-      if (seed?.left) pen.say({ kind: 'notice', code: 'compacted', text: '' })
+      if (seed?.left) pen.say(COMPACTED)
       const words = lastAsked(thread.turns)
       const asked = live.session.say({
         kind: 'turn',
-        text: seed ? promptFor(seed.messages) : step.text,
+        text: seed ? seed.text : step.text,
         images: step.images,
       })
       return await ending(
@@ -335,10 +348,9 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
     async compact(thread, focus, signal) {
       const provider = providerOf(thread)
       const { model } = thread
-      const { messages } = seeded(thread, '', summaryPrompt(focus), windowFor(thread))
-      const summary = (await until(signal, complete({ provider, model, messages, signal }))).trim()
-      if (!summary) throw new Error('No answer')
-      return { kind: 'summary', model, summary }
+      const spent = (tokens: Parameters<typeof spend>[1]) => spend(thread, tokens, 'compaction')
+      const ask = (messages: Message[]) => complete({ provider, model, messages, signal, spent })
+      return await until(signal, summing(thread, windowFor(thread), summaryPrompt(focus), ask))
     },
     rewound(thread) {
       const live = sessions.get(thread.id)

@@ -6,6 +6,7 @@ import { type Counted, eventIn, type Heard, type Limit, type SignIn, troubled } 
 const OWN = /^mcp__orden__/
 export function claudeReader(): (line: string) => Heard {
   let streamed = false
+  let summing = false
   let counted: Counted = {}
   return (line) => {
     const event = eventIn(line)
@@ -17,7 +18,7 @@ export function claudeReader(): (line: string) => Heard {
         .find((one) => one.type === type)
     switch (event.type) {
       case 'system':
-        if (event.subtype === 'compact_boundary') return { compacted: true }
+        if (event.subtype === 'compact_boundary') summing = true
         return event.subtype === 'init' ? named(event.model) : {}
       case 'stream_event':
         return streamEvent(record(event.event))
@@ -28,6 +29,10 @@ export function claudeReader(): (line: string) => Heard {
         return words ? { text: words } : {}
       }
       case 'user': {
+        if (summing && event.isSynthetic === true) {
+          summing = false
+          return { compacted: textIn(content) }
+        }
         const tool = blockOf('tool_result')
         if (!tool) return {}
         const words = text(tool.content) || textIn(tool.content)

@@ -509,15 +509,23 @@ describe('/compact (lxorb/orden-issues#2031)', () => {
   const part = { id: 'prt_c', sessionID: S, messageID: 'msg_c', type: 'compaction', auto: false }
   const compaction = { info: { ...info, id: 'msg_c', role: 'user' }, parts: [part] }
   const words = { id: 'prt_s', sessionID: S, messageID: 'msg_s', type: 'text', text: 'Herons wait.' }
-  const summary = (more: object) => ({ info: { ...answer, id: 'msg_s', summary: true, ...more }, parts: [words] })
+  const summary = (more: object, parts: object[] = [words]) => ({
+    info: { ...answer, id: 'msg_s', summary: true, ...more },
+    parts,
+  })
   const aborted = { error: { name: 'MessageAbortedError', data: { message: 'Aborted' } } }
-  async function chatting(after: object, summarize: (end: () => void) => void, abort: () => void = () => undefined) {
+  async function chatting(
+    after: object,
+    summarize: (end: () => void) => void,
+    abort: () => void = () => undefined,
+    parts?: object[],
+  ) {
     let held: unknown[] = [first]
     const { engine, calls } = wired(quiet, {
       messages: () => Promise.resolve(held as Message[]),
       summarize: () =>
         new Promise((resolve) => {
-          held = [first, compaction, summary(after)]
+          held = [first, compaction, summary(after, parts)]
           calls.push(['summarize'])
           summarize(() => resolve(true))
         }),
@@ -540,6 +548,8 @@ describe('/compact (lxorb/orden-issues#2031)', () => {
       summarize: () => Promise.reject(new Error('Not now')),
     })
     await expect(refusing.engine.compact(one, undefined, signal)).rejects.toThrow('Not now')
+    const empty = await chatting({ finish: 'stop' }, (end) => end(), undefined, [])
+    await expect(empty.engine.compact(empty.one, undefined, signal)).rejects.toThrow('No answer')
     const unknown = { ...one, id: 'never-sent' }
     await expect(refusing.engine.compact(unknown, undefined, signal)).rejects.toThrow('Nothing to compact')
   })

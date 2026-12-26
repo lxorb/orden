@@ -117,7 +117,7 @@ vi.mock('../chat/sends', () => ({
   onSent: () => () => undefined,
 }))
 vi.mock('../../../agent-docs/src/presence', () => ({ showAgent: () => undefined }))
-vi.mock('./summary', () => ({ summarized: () => Promise.resolve('summary') }))
+vi.mock('./summary', () => ({ summarized: () => Promise.resolve({ kind: 'summary', model: 'm', summary: 'summary' }) }))
 vi.mock('../../../file-writes/src/api', () => ({
   writeIfAbsent: (path: string, words: string) => {
     if (fake.unwritable.has(path)) return Promise.reject(new Error('the disk is full'))

@@ -999,7 +999,8 @@ class Chat implements Panel {
     const info = this.known.listed(to)
     const cost = switchCost(thread.usage, thread, { ...to, window: info?.window ?? null }, thread.autocompact)
     if (cost && !(await maySwitch(cost, info?.name ?? model))) return false
-    if (cost?.compacts && (await this.compacted(thread)) === 'stopped') return false
+    const compacted = cost?.compacts ? await this.compacted(thread) : 'end'
+    if (compacted && compacted !== 'end') return false
     if (isDeleted(thread.id)) return false
     const was = { provider: thread.provider, model: thread.model }
     this.known.choose(thread, to)
@@ -1029,7 +1030,11 @@ class Chat implements Panel {
     void this.changedHead(thread)
   }
   compact(focus?: string): void {
-    if (this.open) void this.compacted(this.open, focus)
+    const thread = this.open
+    if (!thread) return
+    if (!providerOf(thread)) this.trouble = NO_PROVIDER
+    else if (!thread.turns.length) this.trouble = NOTHING_TO_COMPACT
+    else void this.compacted(thread, focus)
   }
   async alone(thread: Thread, work: (signal: AbortSignal) => Promise<Stop>): Promise<Stop | undefined> {
     if (this.answers(thread)) return
@@ -1043,11 +1048,9 @@ class Chat implements Panel {
   }
   private async compacted(thread: Thread, focus?: string): Promise<Stop | undefined> {
     const provider = providerOf(thread)
-    if (!provider || !thread.turns.length) {
-      if (thread === this.open) this.trouble = provider ? NOTHING_TO_COMPACT : NO_PROVIDER
-      return
-    }
+    if (!provider) return
     return await this.alone(thread, async (signal) => {
+      if (thread === this.open) this.trouble = null
       const work = async () => {
         const engine = await until(signal, engineOf(provider.kind))
         compactThread(thread, await until(signal, engine.compact(thread, focus, signal)))

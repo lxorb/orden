@@ -89,7 +89,6 @@ const REACHED = { state: 'reached', until: null, untilWords: null }
 test.each<[LocalKind, object, Heard]>([
   ['claude-code', { type: 'system', subtype: 'init', model: 'claude-opus-5-5[1m]' }, { model: 'claude-opus-5-5' }],
   ['claude-code', block({ type: 'thinking_delta', thinking: 'Hmm.' }), { thinking: 'Hmm.' }],
-  ['claude-code', { type: 'system', subtype: 'compact_boundary' }, { compacted: true }],
   [
     'claude-code',
     { type: 'result', is_error: true, result: 'Not logged in. Please run /login' },
@@ -116,7 +115,7 @@ test.each<[LocalKind, object, Heard]>([
     { limit: { state: 'near', until: 1000, untilWords: null } },
   ],
   ['codex', said('item/reasoning/summaryTextDelta', { itemId: 'r', delta: 'Hmm.' }), { thinking: 'Hmm.' }],
-  ['codex', said('item/completed', { item: { type: 'contextCompaction', id: 'x' } }), { compacted: true }],
+  ['codex', said('item/completed', { item: { type: 'contextCompaction', id: 'x' } }), { compacted: '' }],
   ['codex', said('turn/completed', { turn: { id: 'u', status: 'completed' } }), { ended: 'end' }],
   ['codex', said('turn/completed', { turn: { id: 'u', status: 'interrupted' } }), { ended: 'stopped' }],
   [
@@ -144,6 +143,13 @@ test.each<[LocalKind, object, Heard]>([
   ],
 ])('%s saying %j is heard as it is meant', (kind, event, heard) => {
   expect(reading(kind)(event)).toEqual(heard)
+})
+test('what Claude Code sums up by itself is heard with its words', () => {
+  const claude = reading('claude-code')
+  const synthetic = { type: 'user', isSynthetic: true, message: { content: [{ type: 'text', text: 'They spoke.' }] } }
+  expect(claude(synthetic)).toEqual({})
+  expect(claude({ type: 'system', subtype: 'compact_boundary' })).toEqual({})
+  expect(claude(synthetic)).toEqual({ compacted: 'They spoke.' })
 })
 test('what a request took is counted, with the window of the model', () => {
   const claude = reading('claude-code')

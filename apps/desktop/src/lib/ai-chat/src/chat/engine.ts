@@ -186,13 +186,12 @@ export function createApiEngine(setup: Setup & { tools?: Tools }): Engine {
         ).catch(() => null),
       )
       if (!compacted) return
-      thread.compaction = { ...compacted, upTo: upTo.id }
+      compactThread(thread, compacted, { upTo: upTo.id, say: pen.say })
       steps = [
         ...stepsOf({ ...thread, turns: before, provider: provider.id }, api, model.id, perMessage),
         { role: 'user', text: GO_ON, images: [] },
       ]
       addedNow = []
-      pen.say({ kind: 'notice', code: 'compacted', text: '' })
     }
     try {
       for (let rounds = 0; rounds < MOST_ROUNDS; rounds++) {

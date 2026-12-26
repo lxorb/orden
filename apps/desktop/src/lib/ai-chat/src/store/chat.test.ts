@@ -839,6 +839,27 @@ describe('the field while a message is changed', () => {
     await waitFor(() => expect(chat.busy).toBe(false))
     await settled()
     expect(chat.trouble).toBeNull()
+    chat.ensure()
+    chat.compact()
+    expect(chat.trouble).toBe('Nothing to compact')
+  })
+  test('a failed compaction says why, keeps the model, and the next one starts without its trouble (lxorb/orden-issues#3147)', async () => {
+    const chat = await asked()
+    const thread = chat.thread!
+    const { model } = thread
+    thread.usage = { ...thread.usage, input: 150_000 }
+    thread.autocompact = 100_000
+    const compact = vi.fn((): Promise<unknown> => Promise.reject(new Error('too long')))
+    ;(engine as unknown as { compact: unknown }).compact = compact
+    ticking.answer = { id: 'switch', ticked: false }
+    expect(await chat.chooseModel('p', 'other')).toBe(false)
+    expect(thread.model).toBe(model)
+    expect(chat.trouble).toBe('too long')
+    compact.mockResolvedValueOnce({ kind: 'summary', model: 'm', summary: 'Herons wait.' })
+    chat.compact()
+    await waitFor(() => expect(chat.busy).toBe(false))
+    expect(thread.compaction?.summary).toBe('Herons wait.')
+    expect(chat.trouble).toBeNull()
   })
   test('stops the answer of a chat archived while it answers, and keeps its whole queue unsent, the message being changed too', async () => {
     const chat = await asked()

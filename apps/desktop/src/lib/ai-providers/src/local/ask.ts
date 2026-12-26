@@ -51,6 +51,7 @@ export async function askLocal(ask: Ask & { provider: { kind: LocalKind } }): Pr
     const { ended } = rest
     Object.assign(heard, rest)
     if (rest.limit) plans.heard(login, rest.limit)
+    if (rest.spent) ask.spent?.(rest.spent)
     if (text) {
       if (!answer) ask.named?.(heard.model ?? (ask.model || KINDS[kind].name))
       answer += text
@@ -68,6 +69,7 @@ export async function askLocal(ask: Ask & { provider: { kind: LocalKind } }): Pr
   try {
     if (signal?.aborted) stop()
     const end = await ended
+    if (heard.total) ask.spent?.(heard.total)
     if (end.stopped || signal?.aborted) throw stopped()
     if (heard.signedOut) plans.signedOut(login)
     const trouble = troubleOf(kind, heard, end, !!answer) ?? (heard.ended === 'end' ? null : cutShort(''))

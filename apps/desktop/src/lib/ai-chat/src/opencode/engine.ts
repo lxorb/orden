@@ -6,7 +6,7 @@ import { found, onePerKey } from '../../../platform/src/api'
 import { NOTHING_TO_COMPACT } from '../chat/notices'
 import { atMost, ending, until } from '../chat/stopping'
 import { OWN_TOOLS, SYSTEM } from '../chat/system'
-import { errorText, textOf, userStep } from '../chat/transcript'
+import { errorText, summed, textOf, userStep } from '../chat/transcript'
 import { spend } from '../chat/usage'
 import { type End, type Pen, type Sent, type Setup, standingFor, written } from '../chat/writing'
 import { agentOf as grantOf } from '../review/changes'
@@ -150,7 +150,7 @@ export function createOpenCodeEngine(
       const left = await load(session)
       const last = feed.turns(session).at(-1)
       if (last?.role !== 'model' || last.id === before) throw new Error(wrong ?? left ?? FAILED)
-      return textOf(last.parts)
+      return last
     }
     return { run, stop }
   }
@@ -278,7 +278,9 @@ export function createOpenCodeEngine(
       signal.throwIfAborted()
       const { run, stop } = compacting(session, { providerID, modelID })
       signal.addEventListener('abort', () => void stop(), { once: true })
-      return { kind: 'summary', model, summary: await until(signal, inTurn(thread.id, run)) }
+      const { parts, usage } = await until(signal, inTurn(thread.id, run))
+      if (usage) spend(thread, usage, 'compaction')
+      return summed(model, textOf(parts))
     },
   }
 }

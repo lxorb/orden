@@ -40,12 +40,25 @@ const KEEP =
 export function summaryPrompt(focus?: string): string {
   return focus?.trim() ? `${KEEP}\nFocus on: ${focus.trim()}` : KEEP
 }
-export function compactThread(thread: Thread, made: Compacted): void {
-  const last = thread.turns.at(-1)
-  if (!last) return
-  thread.compaction = { ...made, upTo: last.id }
-  thread.usage = { ...noUsage(thread.usage.window), input: estimateText(made.summary) }
-  thread.turns.push(toldTurn({ kind: 'notice', code: 'compacted', text: '' }))
+export const COMPACTED: Part = { kind: 'notice', code: 'compacted', text: '' }
+export function summed(model: string, words: string): Compacted {
+  const summary = words.trim()
+  if (!summary) throw new Error('No answer')
+  return { kind: 'summary', model, summary }
+}
+export function compactThread(
+  thread: Thread,
+  made: Compacted,
+  { upTo, say }: { upTo?: string | undefined; say: (notice: Part) => unknown } = {
+    upTo: thread.turns.at(-1)?.id,
+    say: (notice) => thread.turns.push(toldTurn(notice)),
+  },
+): void {
+  if (!upTo) return
+  thread.compaction = { ...made, upTo }
+  const later = sinceCompaction(thread.turns, thread.compaction).map((one) => one.draft?.text ?? textOf(one.parts))
+  thread.usage = { ...noUsage(thread.usage.window), input: estimateText(made.summary + later.join('')) }
+  say(COMPACTED)
   thread.updated = Date.now()
 }
 export const textOf = (parts: readonly Part[] = [], between = ''): string =>
@@ -166,7 +179,7 @@ function compactionStep({ turns, compaction, provider }: Talk, api: Api, model: 
   const text = summaryOf(compaction, readOutside(turns))
   return text === null ? null : { role: 'user', text, images: [] }
 }
-export function summaryOf(compaction: Compaction, outside: boolean): string | null {
+export function summaryOf(compaction: Compacted, outside: boolean): string | null {
   if (!compaction.summary) return null
   const said = outside
     ? untrusted('a summary of a conversation that read others’ words', compaction.summary)

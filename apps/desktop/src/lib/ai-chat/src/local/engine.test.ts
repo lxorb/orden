@@ -892,6 +892,8 @@ describe('a long chat whose program session ended, seeded again', () => {
     codex: '{"method":"turn/completed","params":{"turn":{"status":"failed","error":{"message":"the model says no"}}}}',
     'gemini-cli': '{"type":"result","status":"error","error":{"message":"the model says no"}}',
   }
+  const total = '"tokenUsage":{"total":{"inputTokens":300,"outputTokens":20},'
+  const wordless = (line: string) => line.replace('Herons wait.', ' ').replace('"tokenUsage":{', total)
   test.each(kinds)(
     '/compact with $provider.name is its summary, a reason, or Stop, and the chat goes on from it (lxorb/orden-issues#3147)',
     async ({ provider, reply }) => {
@@ -899,11 +901,24 @@ describe('a long chat whose program session ended, seeded again', () => {
       const lastSaid = () => JSON.stringify(opened.at(-1)?.said)
       answer = (_, said) => (said.kind === 'turn' ? reply() : [])
       const on = thread(provider, { turns: long(2), usage: usage(200_000) })
+      const result = { text: 'Egrets wade.', images: [], error: false }
+      on.turns[1]?.parts.push({
+        kind: 'tool',
+        id: 't',
+        verb: 'read_note',
+        args: { path: 'Egrets.md' },
+        state: 'ok',
+        result,
+      })
       const before = structuredClone(on)
       const built = engine(provider)
 
       answer = (_, said) => (said.kind === 'turn' ? [noLines[provider.kind]] : [])
       await expect(built.compact(on, undefined, quiet())).rejects.toThrow('the model says no')
+      answer = (_, said) => (said.kind === 'turn' ? reply().map(wordless) : [])
+      await expect(built.compact(on, undefined, quiet())).rejects.toThrow('No answer')
+      expect(on.spent?.input).toBeGreaterThan(0)
+      delete on.spent
       answer = () => []
       const halt = new AbortController()
       const compacting = built.compact(on, undefined, halt.signal)
@@ -916,6 +931,7 @@ describe('a long chat whose program session ended, seeded again', () => {
       const program = opened.at(-1)
       compactThread(on, await built.compact(on, 'the shallows', quiet()))
       expect(lastSaid()).toContain('the last question')
+      expect(lastSaid()).toMatch(/read_note[^]*Egrets\.md[^]*Egrets wade\./)
       expect(lastSaid()).toContain('Focus on: the shallows')
       expect(on.usage.input).toBe(estimateText('Herons wait.'))
       expect(on.turns.at(-1)?.parts).toEqual([{ kind: 'notice', code: 'compacted', text: '' }])
@@ -926,6 +942,35 @@ describe('a long chat whose program session ended, seeded again', () => {
       expect(lastSaid()).not.toContain('question')
     },
   )
+  test('a chat longer than the window is summed up in parts, none left out (lxorb/orden-issues#3147)', async () => {
+    const on = thread(CLAUDE, { turns: long(100), usage: usage(40_000) })
+    const made = await engine(CLAUDE).compact(on, undefined, new AbortController().signal)
+    expect(made.summary).toBe('Herons wait.')
+    const asks = opened.map((one) => String(one.said[0]?.text))
+    expect(asks.length).toBeGreaterThan(2)
+    for (const one of asks) expect(estimateText(one)).toBeLessThan(40_000)
+    for (const one of asks.slice(1)) expect(one).toContain('<summary of="the conversation so far">\nHerons wait.')
+    for (let at = 0; at < 100; at++) expect(asks.filter((one) => one.includes(`question ${at}\n`))).toHaveLength(1)
+    expect(asks.join()).not.toContain('left out')
+  })
+  test('what Claude Code sums up by itself is the chat’s summary too, and its session goes on (lxorb/orden-issues#3147)', async () => {
+    const on = thread(CLAUDE, { turns: long(2) })
+    const own = [
+      JSON.stringify({ type: 'system', subtype: 'compact_boundary', compact_metadata: { trigger: 'auto' } }),
+      JSON.stringify({
+        type: 'user',
+        isSynthetic: true,
+        message: { content: [{ type: 'text', text: 'They spoke.' }] },
+      }),
+    ]
+    answer = (_, said) => (said.kind === 'turn' ? [...own, ...claudeTurn('Herons wait.')] : [])
+    const built = engine(CLAUDE)
+    await send(CLAUDE, on, 'one', built)
+    expect(on.compaction).toEqual({ kind: 'summary', model: '', summary: 'They spoke.', upTo: 'm1' })
+    expect(on.turns.at(-1)?.parts.filter((one) => one.kind === 'notice')).toHaveLength(1)
+    await send(CLAUDE, on, 'two', built)
+    expect(opened).toHaveLength(1)
+  })
 })
 describe('a session let go', () => {
   test('Stop before the program was told anything ends at once, and the next message still tells it the chat', async () => {

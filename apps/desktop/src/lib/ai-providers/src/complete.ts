@@ -2,6 +2,7 @@ import { quietly } from '../../platform/src/api'
 import { providerFetch } from './fetching'
 import { readKey } from './keys'
 import { isLocal } from './kinds'
+import type { Spent } from './local/heard'
 import { bodyFor, conversationUrl, cutShort, deltaIn, endIn, headersFor, LOGIN, type Message } from './providers'
 import { modelsIn, modelsUrl, type Provider, reachable, type SignedIn, talkable, troubleIn, usable } from './providers'
 import { record } from './read'
@@ -14,6 +15,7 @@ export interface Ask {
   messages: readonly Message[]
   stream?: (text: string) => void
   named?: (model: string) => void
+  spent?: (tokens: Spent) => void
   signal?: AbortSignal
 }
 export async function complete(ask: Ask): Promise<string> {

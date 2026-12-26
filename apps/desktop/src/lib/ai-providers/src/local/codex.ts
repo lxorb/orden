@@ -29,10 +29,10 @@ export function codexReader(): (line: string) => Heard {
         const done = event.method === 'item/completed'
         if (item.type === 'mcpToolCall') return toolIn(item, done)
         if (item.type === 'agentMessage' && done) return more(text(item.id), text(item.text), true)
-        return item.type === 'contextCompaction' && done ? { compacted: true } : {}
+        return item.type === 'contextCompaction' && done ? { compacted: '' } : {}
       }
       case 'thread/compacted':
-        return { compacted: true }
+        return { compacted: '' }
       case 'thread/tokenUsage/updated': {
         const said = record(params.tokenUsage)
         const usage = countsIn(record(said.last), number(said.modelContextWindow))

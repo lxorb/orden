@@ -53,7 +53,7 @@ function leftOut(count: number): Step {
     images: [],
   }
 }
-function cutTools(step: Step, window: number): Step {
+export function cutTools(step: Step, window: number): Step {
   if (step.role !== 'tool') return step
   return { ...step, results: fitOutputs(step.results, Math.floor(window / 8)) }
 }

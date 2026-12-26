@@ -9,7 +9,7 @@ import { workspace } from '../../../workspace/src/api'
 import { type NoteDoc } from '../../../documents/src/api'
 import { answeringAt, heldThread, onSend, onSent } from '../chat/sends'
 import { forgetCutCompaction } from '../chat/threads'
-import { readOutside, SUMMED_OUTSIDE, toldTurn } from '../chat/transcript'
+import { compactThread, readOutside, SUMMED_OUTSIDE, toldTurn } from '../chat/transcript'
 import { ai, present, type Thread, type Turn } from '../../../ai-providers/src/api'
 import { cutForEdit, switchBranch as switchTail } from './branches'
 import {
@@ -293,17 +293,18 @@ class Review {
       if (compaction && !thread.compaction) redo.compaction = compaction
     } else if (choice === 'summarize-from') {
       const gone = thread.turns.slice(place)
-      const summary = await summarized(thread, gone, signal)
+      const { summary } = await summarized(thread, gone, signal)
       const outside = readOutside(gone) ? SUMMED_OUTSIDE : ''
       const told = toldTurn({ kind: 'notice', code: 'compacted', text: outside }, { kind: 'text', text: summary })
       thread.turns.splice(place, gone.length, told)
       panel.fill(thread, wordsOf(plan.turn))
       unawaited(this.cut(thread, panel))
     } else if (choice === 'summarize-to') {
-      const summary = await summarized(thread, thread.turns.slice(0, place), signal)
-      const marker = toldTurn({ kind: 'notice', code: 'compacted', text: '' })
-      thread.turns.splice(place, 0, marker)
-      thread.compaction = { upTo: marker.id, kind: 'summary', model: thread.model, summary }
+      const made = await summarized(thread, thread.turns.slice(0, place), signal)
+      compactThread(thread, made, {
+        upTo: thread.turns[place - 1]?.id,
+        say: (notice) => thread.turns.splice(place, 0, toldTurn(notice)),
+      })
       panel.touched(thread)
     }
     if (redo.taken.length || redo.turns) this.redo = redo

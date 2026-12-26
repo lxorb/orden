@@ -3,7 +3,7 @@ import { ANTHROPIC_COMPACT_BETA } from './catalogue'
 import { request } from './request'
 import { round } from './round'
 import { until } from './stopping'
-import { type Step, stepsOf, summaryPrompt, textOf } from './transcript'
+import { type Step, stepsOf, summaryPrompt, summed, textOf } from './transcript'
 import type { Api, Compacted, ModelInfo, Thread } from '../../../ai-providers/src/api'
 import { compactionSpent, responsesUsage, spend } from './usage'
 import { responses } from './responses'
@@ -112,7 +112,5 @@ async function ownSummary(job: Compacting, signal: AbortSignal): Promise<Compact
     (usage) => spend(job.thread, usage, 'compaction'),
     signal,
   )
-  const summary = textOf(result.parts)
-  if (!summary.trim()) throw new Error('No answer')
-  return { kind: 'summary', model: job.model.id, summary }
+  return summed(job.model.id, textOf(result.parts))
 }

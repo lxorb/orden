@@ -19,7 +19,7 @@ export interface Counted {
   reasoning?: number
   window?: number
 }
-interface Spent {
+export interface Spent {
   input: number
   cached: number
   output: number
@@ -32,7 +32,7 @@ export interface Heard {
   spent?: Spent
   total?: Spent
   ended?: 'end' | 'stopped' | 'error'
-  compacted?: boolean
+  compacted?: string
   model?: string
   limit?: Limit
   trouble?: string

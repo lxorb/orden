@@ -1,5 +1,5 @@
-import { complete, ai, type Message, type Thread, type Turn } from '../../../ai-providers/src/api'
-import { textOf } from '../chat/transcript'
+import { complete, ai, type Compacted, type Message, type Thread, type Turn } from '../../../ai-providers/src/api'
+import { summed, textOf } from '../chat/transcript'
 
 const KEEP =
   'Summarize this part of a conversation so it can be continued from the summary alone. Keep every note path, page address, decision, change made and still to make, and the reader’s requests, in their own words where they matter. Reply with the summary only.'
@@ -17,14 +17,12 @@ function transcriptOf(turns: readonly Turn[]): string {
   }
   return lines.join('\n\n')
 }
-export async function summarized(thread: Thread, turns: readonly Turn[], signal: AbortSignal): Promise<string> {
+export async function summarized(thread: Thread, turns: readonly Turn[], signal: AbortSignal): Promise<Compacted> {
   const provider = ai.provider(thread.provider)
   if (!provider) throw new Error('That provider is not set up yet.')
   const messages: Message[] = [
     { role: 'system', content: KEEP },
     { role: 'user', content: transcriptOf(turns) },
   ]
-  const summary = await complete({ provider, model: thread.model, messages, signal })
-  if (!summary.trim()) throw new Error('No answer')
-  return summary.trim()
+  return summed(thread.model, await complete({ provider, model: thread.model, messages, signal }))
 }
