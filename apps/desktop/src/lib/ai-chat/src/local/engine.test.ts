@@ -59,7 +59,6 @@ vi.mock('../../../platform/src/tauri', () => ({
 const { createLocalEngine } = await import('./engine')
 const { ai } = await import('../../../ai-providers/src/api')
 const { instructionsKept, standingInstructions } = await import('../store/standing.svelte')
-const { DEFAULT_WINDOW: SEED_WINDOW } = await import('../chat/window')
 const { COMPACTED, compactionIn, compactThread, toldTurn } = await import('../chat/transcript')
 const { estimateText } = await import('../chat/usage')
 const CLAUDE: Provider & { kind: 'claude-code' } = {
@@ -861,7 +860,7 @@ describe('a long chat whose program session ended, seeded again', () => {
     'keeps $provider.name’s seed inside a careful window where none is known',
     async ({ provider, reply }) => {
       const { seed } = await seedOf(provider, { turns: long(300), usage: usage(null) }, reply)
-      expect(estimateText(seed)).toBeLessThan(SEED_WINDOW / 2)
+      expect(estimateText(seed)).toBeLessThan(64_000)
     },
   )
   test.each(kinds)(

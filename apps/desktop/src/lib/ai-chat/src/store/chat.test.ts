@@ -1140,7 +1140,7 @@ describe('a chat while it answers', () => {
       parts: [{ kind: 'text', text: 'the answer' }],
     }
     const chat = await asked(['work'], 'gone', [answer])
-    const { ai } = await import('../../../ai-providers/src/store.svelte')
+    const { ai } = await import('../../../ai-providers/src/api')
     const gone = vi.spyOn(ai, 'provider').mockReturnValue(null)
     chat.retry()
     gone.mockRestore()

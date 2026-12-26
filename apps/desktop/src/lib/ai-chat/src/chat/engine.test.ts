@@ -18,7 +18,7 @@ pacing.sleep = (ms) => {
   waits.push(ms)
   return Promise.resolve()
 }
-import type { Provider } from '../../../ai-providers/src/providers'
+import type { Provider } from '../../../ai-providers/src/api'
 import type { EngineEvent, Mode, Thread, ToolOutput } from '../../../ai-providers/src/chat/types'
 import type { Tools } from './tools'
 import type { ToolDef } from './wire'
@@ -1026,6 +1026,11 @@ describe('every request a turn sends', () => {
         expect.objectContaining({ kind: 'notice', code: 'compacted', text: '' }),
       )
       expect(compactionIn(thread.turns)?.summary).toBe('They read about herons.')
+      const goingOn = sent
+        .map((one) => JSON.stringify(one.body))
+        .filter((one) => one.includes('Go on with the request'))
+      expect(goingOn.length).toBeGreaterThan(0)
+      for (const one of goingOn) expect(one).toContain('They read about herons.')
     },
   )
   test('asks for a summary of a thread bigger than the window inside the window, saying what it left out', async () => {

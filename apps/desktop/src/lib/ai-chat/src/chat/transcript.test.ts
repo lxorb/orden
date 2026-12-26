@@ -12,8 +12,7 @@ import {
   userStep,
 } from './transcript'
 import { newThread } from './threads'
-import { keepMoves } from '../../../ai-providers/src/api'
-import type { Compaction, Thread, Turn } from '../../../ai-providers/src/chat/types'
+import { type Compaction, keepMoves, type Thread, type Turn } from '../../../ai-providers/src/api'
 
 const you = (id: string, text: string, effort: Turn['effort'] = 'high'): Turn => ({
   id,

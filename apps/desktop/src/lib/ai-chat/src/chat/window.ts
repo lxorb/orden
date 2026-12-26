@@ -2,7 +2,7 @@ import type { AutoCompact, ToolOutput } from '../../../ai-providers/src/api'
 import { compactsAt, estimateText, PICTURE } from './usage'
 import type { Step } from './transcript'
 
-export const DEFAULT_WINDOW = 128_000
+const DEFAULT_WINDOW = 128_000
 const BASE64 = /^[A-Za-z0-9+/=]+$/
 export function windowOf(...known: (number | null | undefined)[]): number {
   return known.find((one): one is number => typeof one === 'number' && one > 0) ?? DEFAULT_WINDOW

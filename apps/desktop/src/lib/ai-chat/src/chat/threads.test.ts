@@ -35,7 +35,7 @@ vi.mock('../../../platform/src/tauri', () => ({
     }
   },
 }))
-const beside = vi.hoisted(() => ({}) as { other: import('../../../platform/src/windows').Windows })
+const beside = vi.hoisted(() => ({}) as { other: import('../../../platform/src/api').Windows })
 vi.mock('../../../platform/src/windows', async (original) => {
   const { Windows } = await original<typeof import('../../../platform/src/windows')>()
   const ends: {
@@ -568,9 +568,11 @@ describe('a summary', () => {
   test('is read back from its notice, and one an older Orden kept beside the turns moves into its notice (lxorb/orden-issues#3147)', () => {
     const thread = had()
     thread.turns.splice(2, 0, toldTurn(COMPACTED))
+    thread.turns.push(toldTurn(COMPACTED))
     const old = threadIn(JSON.parse(JSON.stringify({ ...thread, compaction })))!
     expect(old).not.toHaveProperty('compaction')
     expect(compactionIn(old.turns)).toEqual(compaction)
+    expect(old.turns.at(-1)?.parts).toEqual([{ ...COMPACTED, compaction }])
     expect(compactionIn(threadIn(JSON.parse(JSON.stringify(old)))!.turns)).toEqual(compaction)
     expect(compactionIn(threadIn({ ...had(), compaction })!.turns)).toBeUndefined()
   })
