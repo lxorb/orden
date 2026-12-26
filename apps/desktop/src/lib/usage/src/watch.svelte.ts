@@ -9,12 +9,11 @@ import {
   amend,
   oneAtATime,
   stored,
-  isDesktop,
   isMobile,
   isNative,
-  invoke,
   quietly,
   thisApp,
+  windowInFront,
 } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
 import { type Tally, usageChoice } from './choice.svelte'
@@ -79,9 +78,8 @@ function roll(): void {
   if (pings.length) amend(USAGE_PINGED, () => today)
 }
 const sendQueued = oneAtATime(() => flush((events) => request('/v1/usage', { body: { events } })))
-const inFront = (): Promise<boolean> => (isDesktop ? invoke('window_in_front') : Promise.resolve(document.hasFocus()))
 async function tick(): Promise<void> {
-  if (document.visibilityState === 'visible' && (await inFront())) {
+  if (document.visibilityState === 'visible' && (await windowInFront())) {
     const kind = workspace.active?.kind
     if (kind) spent('tabs', kind)
     if (workspace.panel) spent('features', `panel-${workspace.panel}`)

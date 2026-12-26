@@ -14,7 +14,7 @@ test('a pointer moved on a page reaches the element under it, as a pointer moved
   addEventListener('pointermove', heard, { capture: true })
   document.elementFromPoint = () => box
   try {
-    pointerMoved({ tab: 't1', x: 0.5, y: 0.5 }, placed)
+    pointerMoved({ tab: 't1', x: 0.5, y: 0.5, at: Date.now() }, placed)
   } finally {
     removeEventListener('pointermove', heard, { capture: true })
     box.remove()
@@ -38,8 +38,8 @@ test('a pointer gone onto a page leaves what it was over in the app, once, as a 
   document.elementFromPoint = () => hole
   try {
     tab.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }))
-    pointerMoved({ tab: 't1', x: 0.5, y: 0.5 }, placed)
-    pointerMoved({ tab: 't1', x: 0.6, y: 0.5 }, placed)
+    pointerMoved({ tab: 't1', x: 0.5, y: 0.5, at: Date.now() }, placed)
+    pointerMoved({ tab: 't1', x: 0.6, y: 0.5, at: Date.now() }, placed)
   } finally {
     strip.remove()
     hole.remove()

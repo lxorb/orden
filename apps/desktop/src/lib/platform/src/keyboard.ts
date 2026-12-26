@@ -21,6 +21,9 @@ export function keyboardFor(tab: string | null): void {
   now.wants = tab
   say()
 }
+export async function windowInFront(): Promise<boolean> {
+  return document.hasFocus() || (isDesktop && invoke('window_in_front').catch(() => false))
+}
 function say(): void {
   lent = false
   if (!isDesktop) return

@@ -1,7 +1,7 @@
 import { mount } from 'svelte'
 import { on } from 'svelte/events'
-import { every } from '../../platform/src/api'
-import { pointing, viewport } from '../../ui-kit/src/api'
+import { every, windowInFront } from '../../platform/src/api'
+import { pointerOn, pointing, viewport } from '../../ui-kit/src/api'
 import Tip from './Tip.svelte'
 
 interface Shown {
@@ -21,10 +21,12 @@ const PASSING = { capture: true, passive: true }
 export function follow(node: HTMLElement, label: () => string, keys: () => string | undefined, first: Event) {
   let waiting: ReturnType<typeof setTimeout> | undefined
   let away: (() => void)[] = []
-  let by: ':hover' | ':focus-visible' = ':hover'
-  const still = () => node.isConnected && node.matches(by) && document.hasFocus()
+  let rests = pointerOn
+  const focused = (one: Element) => one.matches(':focus-visible')
+  const still = () => node.isConnected && rests(node)
   const leave = () => {
     clearTimeout(waiting)
+    waiting = undefined
     for (const off of away.splice(0)) off()
     if (tip.shown?.over === node) tip.shown = null
   }
@@ -35,7 +37,7 @@ export function follow(node: HTMLElement, label: () => string, keys: () => strin
     drawn ??= mount(Tip, { target: document.body })
     tip.shown = { label: text, keys: keys() ?? '', at: node.getBoundingClientRect(), over: node }
     away = [
-      every(() => !still() && leave(), CHECK),
+      every(() => (still() ? void windowInFront().then((yes) => yes || leave()) : leave()), CHECK),
       on(window, 'blur', leave),
       on(window, 'scroll', leave, PASSING),
       on(window, 'wheel', leave, PASSING),
@@ -44,14 +46,15 @@ export function follow(node: HTMLElement, label: () => string, keys: () => strin
     ]
   }
   const enter = () => {
-    by = ':hover'
+    rests = pointerOn
     clearTimeout(waiting)
-    waiting = setTimeout(show, WAIT)
+    const mine = setTimeout(() => void windowInFront().then((yes) => yes && waiting === mine && show()), WAIT)
+    waiting = mine
   }
   const focus = () => {
     if (pointing()) return
-    by = ':focus-visible'
-    show()
+    rests = focused
+    if (document.hasFocus()) show()
   }
   const heard = [
     on(node, 'pointerenter', enter),

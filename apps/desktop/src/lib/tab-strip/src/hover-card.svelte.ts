@@ -1,6 +1,6 @@
 import { webPages } from '@orden/contracts'
 import { mount } from 'svelte'
-import { overlays, viewport } from '../../ui-kit/src/api'
+import { overlays, pointerOn, viewport } from '../../ui-kit/src/api'
 import type { Tab } from '../../documents/src/api'
 import { boxOfPane } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -62,8 +62,9 @@ class Hovering {
     this.aim = aim
     clearTimeout(this.timer)
     void this.stillFor(tab)
-    if (this.card || focused || performance.now() - this.leftAt < REENTRY) void this.show(aim)
-    else this.timer = setTimeout(() => void this.show(aim), PREVIEW_MS)
+    const wait = this.card || performance.now() - this.leftAt < REENTRY ? 0 : PREVIEW_MS
+    if (focused) void this.show(aim)
+    else this.timer = setTimeout(() => (pointerOn(node) ? void this.show(aim) : this.leave(tab.id)), wait)
   }
   leave(tabId: string) {
     if (this.hushed === tabId) this.hushed = null

@@ -1,10 +1,13 @@
 import { flushSync } from 'svelte'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { computed } from '../../../../test/effects/runes.svelte'
+import { elapse } from '../../../../test/effects/settle'
 
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
+const held = vi.hoisted(() => ({ front: null as Promise<boolean> | null }))
+vi.mock('../../platform/src/api', () => ({ windowInFront: () => held.front ?? Promise.resolve(document.hasFocus()) }))
 const { shortcuts } = await import('../../shortcuts/src/shortcuts.svelte')
-const { POINTING, viewport } = await import('../../ui-kit/src/api')
+const { pointerToPage, POINTING, viewport } = await import('../../ui-kit/src/api')
 const { tip } = await import('./tips.svelte')
 const under = new Set<Element>()
 const matches: (this: Element, selector: string) => boolean = Reflect.get(Element.prototype, 'matches')
@@ -27,9 +30,7 @@ async function hover(one: Element, pointerType = 'mouse', rest = 500) {
   const inner = one.querySelector('svg') ?? one
   inner.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType }))
   one.dispatchEvent(new PointerEvent('pointerenter', { pointerType }))
-  await vi.dynamicImportSettled()
-  vi.advanceTimersByTime(rest)
-  flushSync()
+  await elapse(rest)
 }
 const leave = (one: Element) => one.dispatchEvent(new PointerEvent('pointerleave'))
 const shown = () => {
@@ -63,8 +64,7 @@ describe('a tooltip with a shortcut', () => {
     const back = button('Back', 'app.back')
     await hover(back, 'mouse', 100)
     expect(shown()).toBeNull()
-    vi.advanceTimersByTime(400)
-    flushSync()
+    await elapse(400)
     expect(shown()).toEqual(['Back', 'Alt', '←'])
     leave(back)
     expect(shown()).toBeNull()
@@ -110,14 +110,14 @@ describe('a tooltip with a shortcut', () => {
     const back = button('Back', 'app.back')
     await hover(back)
     document.dispatchEvent(new MouseEvent('mouseout', { relatedTarget: back }))
-    vi.advanceTimersByTime(1000)
+    await elapse(1000)
     expect(shown()?.[0]).toBe('Back')
   })
   test('never shows when the pointer was gone before the rest was over, with no leave heard', async () => {
     const back = button('Back', 'app.back')
     await hover(back, 'mouse', 0)
     under.delete(back)
-    vi.advanceTimersByTime(500)
+    await elapse(500)
     expect(shown()).toBeNull()
   })
   test.each<[string, (over: HTMLElement) => void]>([
@@ -151,7 +151,7 @@ describe('a tooltip with a shortcut', () => {
     const back = button('Back', 'app.back')
     await hover(back)
     happen(back)
-    vi.advanceTimersByTime(250)
+    await elapse(250)
     expect(shown()).toBeNull()
   })
 })
@@ -188,4 +188,45 @@ describe('a button that is only an icon (lxorb/orden-issues#1904)', () => {
     await hover(icon('Forward'), 'touch')
     expect(shown()).toBeNull()
   })
+})
+test('shows while a web page has the keyboard, as long as the window is in front', async () => {
+  onTestFinished(() => {
+    held.front = null
+  })
+  vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+  held.front = Promise.resolve(true)
+  const reload = button('Reload', 'web.reload')
+  await hover(reload)
+  await elapse(250)
+  expect(shown()?.[0]).toBe('Reload')
+  held.front = Promise.resolve(false)
+  await elapse(250)
+  expect(shown()).toBeNull()
+  await hover(reload)
+  await elapse(250)
+  expect(shown()).toBeNull()
+})
+test('stays away when its button is pressed before the window has said it is in front', async () => {
+  onTestFinished(() => {
+    held.front = null
+  })
+  let say: (front: boolean) => void = () => undefined
+  held.front = new Promise((done) => (say = done))
+  const reload = button('Reload', 'web.reload')
+  await hover(reload)
+  reload.dispatchEvent(new PointerEvent('pointerdown'))
+  say(true)
+  await elapse(0)
+  expect(shown()).toBeNull()
+})
+test('a button the pointer was over before it went onto a page says nothing, though the app hears of it after', async () => {
+  const back = button('Back', 'app.back')
+  expect(pointerToPage(performance.now() + 1)).toBe(false)
+  await hover(back)
+  expect(shown()?.[0]).toBe('Back')
+  expect(pointerToPage(0)).toBe(true)
+  await elapse(250)
+  expect(shown()).toBeNull()
+  await hover(back)
+  expect(shown()).toBeNull()
 })

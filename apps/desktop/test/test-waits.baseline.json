@@ -65,7 +65,6 @@
   "apps/desktop/src/lib/history/src/recovery.store.test.ts": 10,
   "apps/desktop/src/lib/hub/src/hub.test.ts": 11,
   "apps/desktop/src/lib/import/src/apply.test.ts": 1,
-  "apps/desktop/src/lib/keytip/src/tip.effect.test.ts": 5,
   "apps/desktop/src/lib/launch/src/startup.test.ts": 5,
   "apps/desktop/src/lib/launch/test/contract.test.ts": 4,
   "apps/desktop/src/lib/link-index/src/marks-forgotten.test.ts": 1,

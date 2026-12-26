@@ -65,6 +65,20 @@ class ContextMenu {
 export function pointing(): boolean {
   return typeof document !== 'undefined' && document.documentElement.hasAttribute(POINTING)
 }
+let inApp = 0
+let onPage = Number.NEGATIVE_INFINITY
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function')
+  window.addEventListener('pointermove', (event) => event.isTrusted && (inApp = Math.max(inApp, event.timeStamp)), {
+    capture: true,
+    passive: true,
+  })
+export function pointerToPage(since: number): boolean {
+  onPage = Math.max(onPage, performance.now() - Math.max(0, since))
+  return onPage >= inApp
+}
+export function pointerOn(node: Element): boolean {
+  return inApp > onPage && node.matches(':hover')
+}
 function openerOf(event: MouseEvent): Element | null {
   const at = event.currentTarget ?? event.target
   if (typeof Element === 'undefined' || !(at instanceof Element)) return null

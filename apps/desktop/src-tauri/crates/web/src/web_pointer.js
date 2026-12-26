@@ -20,7 +20,17 @@
       near = edge
       last = event.timeStamp
       const bound = globalThis.ordenPointed
-      if (typeof bound === 'function') bound(JSON.stringify({ x: x / width, y: y / height }))
+      if (typeof bound === 'function') {
+        const at = Date.now() - performance.now() + event.timeStamp
+        bound(JSON.stringify({ x: x / width, y: y / height, at }))
+      }
+    },
+    { capture: true, passive: true },
+  )
+  addEventListener(
+    'pointerout',
+    function (event) {
+      if (event.isTrusted && !event.relatedTarget) last = -Infinity
     },
     { capture: true, passive: true },
   )
