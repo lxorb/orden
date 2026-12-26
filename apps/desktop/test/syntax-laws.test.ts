@@ -42,6 +42,7 @@ test('every law is on for the files it names, whatever other laws the same files
   expect(await Promise.all(AT.map(on))).toEqual([
     [
       'one-note-reader',
+      'front-takes',
       'note-writes',
       'swallowed',
       'account-in-time',
@@ -55,6 +56,7 @@ test('every law is on for the files it names, whatever other laws the same files
     ],
     [
       'one-note-reader',
+      'front-takes',
       'note-writes',
       'swallowed',
       'account-in-time',

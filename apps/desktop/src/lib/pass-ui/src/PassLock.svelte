@@ -2,6 +2,7 @@
   import Lock from 'lucide/dist/esm/icons/lock.mjs'
   import { deviceName } from '../../owner-check/src/api'
   import { LEFT_BEHIND, pass, PIN_TRIES, supersededWord, type Unlock } from '../../pass-sync/src/api'
+  import { frontTakes } from '../../ui-kit/src/api'
   import Gate from './Gate.svelte'
 
   const { focused = false }: { focused?: boolean } = $props()
@@ -22,7 +23,7 @@
     if (pass.settings.lock === 'password' && (way === 'pin' || way === 'device')) way = 'password'
   })
   $effect(() => {
-    if (focused && way !== 'device') field?.focus({ preventScroll: true })
+    if (focused && way !== 'device') frontTakes(field)
   })
   function asked(): Unlock {
     switch (way) {

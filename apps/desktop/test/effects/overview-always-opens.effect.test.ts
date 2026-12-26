@@ -36,7 +36,7 @@ beforeEach(async () => {
   await workspace.showSpace('work')
   for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)
   const first = pane('first')
-  workspace.panes.restore(first, first.id, false)
+  workspace.panes.restore(first, first.id)
   await workspace.loadTree()
   workspace.bookmarks.put('/spaces/Work', [{ kind: 'note', path: 'Pinned.md', text: '' }])
   await workspace.openEntry('/spaces/Work/Plan.md')

@@ -9,6 +9,17 @@ globalThis.ResizeObserver = NoLayout
 globalThis.requestAnimationFrame = (run: FrameRequestCallback) =>
   setTimeout(() => run(performance.now()), 16) as unknown as number
 globalThis.cancelAnimationFrame = (frame: number) => clearTimeout(frame)
+if (!('inert' in HTMLElement.prototype)) {
+  Object.defineProperty(HTMLElement.prototype, 'inert', {
+    get(this: HTMLElement) {
+      return this.hasAttribute('inert')
+    },
+    set(this: HTMLElement, on: boolean) {
+      this.toggleAttribute('inert', on)
+    },
+    configurable: true,
+  })
+}
 if (typeof Element.prototype.getAnimations !== 'function') Element.prototype.getAnimations = () => []
 const PLAIN = /[-\w\u0080-\uffff]/
 function cssEscape(value: string): string {

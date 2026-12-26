@@ -65,7 +65,7 @@ async function bringHere(tab: Tab): Promise<void> {
   const space = workspace.activeSpaceId
   if (space !== null) {
     await (await spaceMoving()).moveToSpace([tab.id], space)
-    if (!workspace.tabHere((one) => one.id === tab.id)) await (await spaceSets()).sets.adopt([tab], space, false)
+    if (!workspace.tabHere((one) => one.id === tab.id)) await (await spaceSets()).sets.adopt([tab], space)
   }
   workspace.activate(tab.id)
 }

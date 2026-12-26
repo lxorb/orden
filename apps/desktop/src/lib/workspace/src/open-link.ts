@@ -1,7 +1,7 @@
 import { portOf, settingsWindow } from '@orden/contracts'
 import type { LinkPress, NoteJump, NoteOpener } from '@orden/editor'
 import { howFor, linkAsk, type TabAsk, tabAsk } from './new-tab'
-import { notice, viewport } from '../../ui-kit/src/api'
+import { asks, notice, viewport } from '../../ui-kit/src/api'
 import { log, openableAddress, openExternal } from '../../platform/src/api'
 import { isWebAddress } from '@orden/scan/web-address'
 import { workspace } from './workspace.svelte'
@@ -35,6 +35,7 @@ export async function openOutside(href: string): Promise<void> {
   if (!opened) notice.say('This link can’t be opened')
 }
 export function followHref(href: string, press: LinkPress): void {
+  asks()
   const pane = settingsPane(href)
   if (pane) {
     settingsWindow().show(pane)
@@ -55,6 +56,7 @@ export function followHref(href: string, press: LinkPress): void {
   if (page !== null) workspace.openPage(page, ask)
 }
 export function followNote(jump: NoteJump, press?: LinkPress, from?: string | null): void {
+  asks()
   void workspace.followLink(jump, press ? linkAsk(press) : 'plain', from)
 }
 export function followNoteFrom(from: string | null): NoteOpener {

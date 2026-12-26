@@ -1,5 +1,5 @@
 import { IN_A_PAGE } from '../../platform/src/api'
-import { hear, POINTING } from '../../ui-kit/src/api'
+import { handedBack, hear, POINTING } from '../../ui-kit/src/api'
 
 const STOPS = ['button', '[href]', 'input', 'select', 'textarea', 'summary', '[tabindex]', '[contenteditable="true"]']
 const FOCUSABLE = STOPS.map((one) => `${one}:not(:disabled):not([tabindex="-1"])`).join(', ')
@@ -51,11 +51,11 @@ export function trap(node: HTMLElement, holds = true) {
   }
   function giveBack() {
     if (!ours()) return
-    if (from instanceof HTMLElement && standing(from)) {
-      from.focus()
-      return
-    }
-    around.find((one) => standing(one) && one.hasAttribute('tabindex'))?.focus()
+    const to =
+      from instanceof HTMLElement && standing(from)
+        ? from
+        : around.find((one) => standing(one) && one.hasAttribute('tabindex'))
+    handedBack(() => to?.focus())
   }
   const leaving = new MutationObserver(() => {
     if (node.inert) giveBack()

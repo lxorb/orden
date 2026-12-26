@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 class FakeElement {
   isContentEditable = false
+  readonly closest = () => null
   readonly worn = new Set<string>()
   readonly classList = {
     add: (name: string) => this.worn.add(name),

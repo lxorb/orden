@@ -14,8 +14,8 @@ vi.mock('../../workspace/src/api', () => ({
       { id: 'work', root: '/s/work' },
     ],
     activeSpace: { id: 'work', root: '/s/work' },
+    followLink: (...said: unknown[]) => void desk.followed.push(said),
   },
-  followNote: (...said: unknown[]) => void desk.followed.push(said),
 }))
 vi.mock('../../link-index/src/api', () => ({
   links: {
@@ -50,7 +50,7 @@ describe('tasks-views contract', () => {
   test('a note chip opens only a note that is there, first in the space in sight, then in the other spaces, and after a rename the renamed one', async () => {
     const opened = (path: string, target: string, root: string) => [
       { path, target, heading: null, block: null, page: null },
-      undefined,
+      'plain',
       root,
     ]
     desk.notes.set('/s/home', { Plan: 'Work/Plan.md', Only: 'Only.md' })

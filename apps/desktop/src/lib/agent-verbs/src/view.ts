@@ -1,4 +1,5 @@
 import { tried } from '../../platform/src/api'
+import { readerActs } from '../../ui-kit/src/api'
 import { tabOverview, workspace } from '../../workspace/src/api'
 
 interface View {
@@ -8,22 +9,7 @@ interface View {
   overview: boolean
   focus: Element | null
 }
-let readerActs = 0
-let hearing = false
 const slipped = new Set<(verb: string) => void>()
-function hearReader(): void {
-  if (hearing || typeof window === 'undefined') return
-  hearing = true
-  for (const kind of ['pointerdown', 'keydown', 'wheel'] as const) {
-    window.addEventListener(
-      kind,
-      (event) => {
-        if (event.isTrusted) readerActs += 1
-      },
-      { capture: true, passive: true },
-    )
-  }
-}
 const viewNow = (): View | null =>
   tried(() => ({
     space: workspace.activeSpace?.id ?? null,
@@ -53,13 +39,12 @@ async function putBack(view: View): Promise<void> {
   if (focusMoved(view) && view.focus instanceof HTMLElement) view.focus.focus({ preventScroll: true })
 }
 export async function keepingView<T>(verb: string, run: () => Promise<T>): Promise<T> {
-  hearReader()
   const before = viewNow()
-  const acts = readerActs
+  const acts = readerActs()
   try {
     return await run()
   } finally {
-    if (readerActs === acts && moved(before, viewNow())) {
+    if (readerActs() === acts && moved(before, viewNow())) {
       for (const hear of slipped) hear(verb)
       await putBack(before)
     }
