@@ -10,9 +10,11 @@ import { headOf, wordsOf } from '../chat/thread-file'
 import { chatsOf, isDeleted, isNew, type Listed, listEveryThread, unreadOf } from '../chat/threads'
 import { tasks } from '../commands/tasks.svelte'
 import type { Answers } from './answers.svelte'
+import type { Sends } from './sends.svelte'
 
 export class Listing {
-  every = $state.raw<readonly Listed[]>([])
+  private known = $state.raw<readonly Listed[]>([])
+  readonly every = $derived(this.merged(this.known))
   readonly heads = $derived(chatsOf(this.every))
   readonly unread = $derived(unreadOf(this.every))
   readonly states = $derived(statesOf(this.every))
@@ -22,6 +24,7 @@ export class Listing {
   constructor(
     private readonly live: Map<string, Thread>,
     private readonly lives: Answers,
+    private readonly sends: Sends,
   ) {}
   spaceOf(id: string): string | null {
     return (this.live.get(id) ?? this.every.find((one) => one.id === id))?.space ?? null
@@ -30,14 +33,14 @@ export class Listing {
     const { spaces } = this
     const read = await this.onDisk(spaces)
     if (this.spaces !== spaces) return false
-    this.every = this.merged(read)
+    this.known = read
     return true
   }
   again(): void {
-    this.every = this.merged(this.every)
+    this.known = this.merged(this.known)
   }
   moved(moves: readonly Move[]): void {
-    this.every = this.merged(this.every.map((one) => ({ ...one, provider: movedTo(one.provider, moves) })))
+    this.known = this.every.map((one) => ({ ...one, provider: movedTo(one.provider, moves) }))
   }
   spare(id: string): void {
     this.again()
@@ -67,7 +70,7 @@ export class Listing {
     const isShown = (thread: Thread) =>
       !isDeleted(thread.id) &&
       this.spaces.includes(thread.space) &&
-      (!isNew(thread) || this.lives.running.includes(thread.id))
+      (!isNew(thread) || this.lives.running.includes(thread.id) || !!this.sends.queued[thread.id])
     const mine = [...this.live.values()].filter(isShown).map((thread) => ({
       ...headOf(thread, this.wordsIn(thread)),
       space: thread.space,

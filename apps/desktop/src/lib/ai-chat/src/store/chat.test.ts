@@ -2476,6 +2476,28 @@ describe('a chat in the list the moment it changes (#1111)', () => {
     open()
     await waitFor(() => expect(chat.running).toEqual([]))
   })
+  test('stays there while its first message waits, stopped before it was sent, and only so long (lxorb/orden-issues#3081)', async () => {
+    const chat = await opened()
+    let open: () => void = () => undefined
+    gathering.gate = new Promise((done) => {
+      open = done
+    })
+    onTestFinished(() => open())
+    chat.text = 'plan the week'
+    chat.submit({ front: null, selection: '' })
+    const id = chat.thread?.id ?? ''
+    chat.stop()
+    await waitFor(() => expect(chat.running).toEqual([]))
+    expect(chat.heads.map((one) => one.id)).toEqual([id])
+    chat.newThread()
+    chat.showThreads()
+    await settled()
+    expect(chat.heads.map((one) => one.id)).toEqual([id])
+    await chat.openThread(id)
+    expect(chat.queue.map((one) => one.text)).toEqual(['plan the week'])
+    chat.unqueue(chat.queue[0]?.id ?? '')
+    expect(chat.heads).toEqual([])
+  })
   test('started from elsewhere is there at once', async () => {
     const chat = await opened(['work', 'home'])
     const aside = chat.startAside('home', 'Book the dentist', 'auto', 'Do this task')

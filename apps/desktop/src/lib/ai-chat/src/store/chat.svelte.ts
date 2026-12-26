@@ -94,7 +94,8 @@ class Chat implements Panel {
   turns = $state.raw<Turn[]>([])
   private readonly live = new Map<string, Thread>()
   private readonly lives = new Answers((id) => void this.due(id))
-  private readonly list = new Listing(this.live, this.lives)
+  private readonly sends = new Sends()
+  private readonly list = new Listing(this.live, this.lives, this.sends)
   every = $derived(this.list.every)
   heads = $derived(this.list.heads)
   unread = $derived(this.list.unread)
@@ -102,7 +103,6 @@ class Chat implements Panel {
   running = $derived(this.lives.running)
   pending = $derived(this.lives.pending)
   resets = $derived(this.lives.resets)
-  private readonly sends = new Sends()
   queued = $derived(this.sends.queued)
   steering = $derived(this.sends.steering)
   trouble = $state<string | null>(null)
@@ -755,7 +755,6 @@ class Chat implements Panel {
     const was = this.lives.step(id, { type: 'end', until: null })
     this.handBack(thread)
     this.sends.unsaid(thread, undefined, cutBy(was).stopped)
-    this.list.again()
     if (thread === this.open) this.redraw()
     if (!thread.elsewhere) void this.readAgain(id)
   }
@@ -767,7 +766,6 @@ class Chat implements Panel {
     hold(thread)
     this.saidEdit.end(thread.id)
     this.live.set(thread.id, isHere(thread))
-    this.list.again()
     this.move(thread, { type: 'start' })
     return isLive(was) ? was.stopper : stopper
   }
@@ -790,7 +788,6 @@ class Chat implements Panel {
     this.writes.over(thread)
     const until = stop === 'error' && limit?.state === 'reached' ? limit.until : null
     const was = this.lives.step(thread.id, { type: 'end', until })
-    this.list.again()
     this.move(thread, { type: 'end', stop, busy: tasks.of(thread.id).length > 0 })
     const { stopped, lost } = cutBy(was)
     this.sends.unsaid(thread, lost && !send?.settle ? send?.id : undefined, stopped)
