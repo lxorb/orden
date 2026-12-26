@@ -114,6 +114,11 @@ def a_deleted_row_and_its_undo(page: Page) -> None:
 def the_strip(page: Page) -> None:
     opened(DRIVE, page, *NOTES)
     page.locator(tab("Cedar")).click()
+    page.evaluate(f"() => {WS}.showPanel('tasks')")
+    page.locator("[data-todos-panel] [data-todos-add]").click()
+    page.keyboard.type("Buy milk")
+    page.locator(tab("Cedar")).click()
+    DRIVE.waited(page, IN_NOTE, "a click on the tab in front to take the keyboard from the todo field to its note")
     to_region(page, "tabs")
     page.keyboard.press("Delete")
     tabs_are(DRIVE, page, [["Alder", "Birch", "Damson"]], "Delete on the strip to close the tab in front")
@@ -123,6 +128,9 @@ def the_strip(page: Page) -> None:
     page.keyboard.press("Control+Tab")
     page.keyboard.press("Control+w")
     DRIVE.wait_for(page, "document.querySelectorAll('[data-strip] .pick').length === 2", "Ctrl+W to close a tab")
+def painted(page: Page) -> None:
+    for _ in range(3):
+        DRIVE.settled(page)
 @DRIVE.part(**DESK)
 def a_field_in_use(page: Page) -> None:
     opened(DRIVE, page, *NOTES)
@@ -135,7 +143,7 @@ def a_field_in_use(page: Page) -> None:
             page.keyboard.press(key)
             for way in ("ws.activate(other.id)", "ws.goto = { path: ws.active.path, line: 2 }"):
                 page.evaluate(f"() => {{ const ws = {WS}, other = ws.tabs.find((one) => one.id !== ws.activeTabId); {way} }}")
-                page.wait_for_timeout(120)
+                painted(page)
                 here = page.evaluate(f"() => {AT}?.matches({json.dumps(field)})")
                 DRIVE.check(here, f"{key} in {field}, then {way} by the program, took the keyboard from the field")
     page.evaluate(f"() => {WS}.showPanel('tasks')")
@@ -183,14 +191,25 @@ def what_comes_in_front_of_a_field(page: Page) -> None:
         page.keyboard.type("Buy ")
         page.evaluate(f"(name) => {WS}.activate({WS}.tabs.find((one) => one.shown === name).id)", name)
         front_is(DRIVE, page, name, "put there by the program")
-        page.wait_for_timeout(300)
+        painted(page)
         DRIVE.check(page.evaluate(f"() => {AT}?.matches({json.dumps(field)})"), f"{what} took the keyboard from the field")
         page.locator(field).focus()
+    there = f"{AT}.matches('.cm-content, .scroller, .canvas, .pages')"
     for name, what in fronts.items():
-        page.locator(field).click()
-        page.locator(tab(name)).click()
-        there = f"{AT}.matches('.cm-content, .scroller, .canvas, .pages')"
-        DRIVE.waited(page, there, f"{what}, chosen by a click, to have the keyboard")
+        for when in ("chosen by a click", "clicked while it is in front"):
+            page.locator(field).click()
+            page.locator(tab(name)).click()
+            DRIVE.waited(page, there, f"{what}, {when}, to have the keyboard")
+        page.keyboard.press("Control+f")
+        DRIVE.waited(page, f"{AT}.matches('.findbar input')", f"Ctrl+F to open the find bar of {name}")
+        page.keyboard.type("Wo")
+        page.evaluate(f"() => {WS}.activate({WS}.activeTabId)")
+        painted(page)
+        page.keyboard.type("rd")
+        said = page.evaluate(f"() => {AT}.value")
+        DRIVE.check(said == "Word", f"the find bar of {name}, chosen again by the program, was left with {said!r}")
+        page.keyboard.press("Escape")
+        DRIVE.waited(page, there, f"{name} to have the keyboard once its find bar is closed")
 @DRIVE.part(**DESK)
 def the_notes_own_menu(page: Page) -> None:
     DRIVE.seed(page, "# Menu key\n\nfirst para here\n\nlast words here\n")

@@ -31,6 +31,7 @@ export interface Dragging {
 export class Panes {
   frame = $state<Frame>(pane(identifier()))
   private front = $state.raw({ pane: '', fills: false })
+  chosen = $state.raw({})
   wide = $state(0)
   tall = $state(0)
   swapping = false
@@ -150,6 +151,7 @@ export class Panes {
     this.changed()
   }
   activate(id: string, tabId: string | null) {
+    this.chosen = {}
     this.show(id, tabId)
   }
   show(id: string, tabId: string | null) {

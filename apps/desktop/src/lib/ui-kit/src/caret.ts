@@ -34,7 +34,9 @@ let asked = false
 export function asks(): void {
   asked = true
 }
+export const front = { chosen: (): unknown => null }
 export function frontTakes(at: { focus: (how?: FocusOptions) => unknown } | null | undefined): void {
+  front.chosen()
   if (asked || !takesWords(document.activeElement)) at?.focus({ preventScroll: true })
 }
 export function handedBack(focus: () => void): void {

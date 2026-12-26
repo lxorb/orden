@@ -27,11 +27,7 @@
       )
     return () => session.detach()
   })
-  $effect(() => {
-    const on = shown
-    const focus = focused
-    untrack(() => session.show(on, focus))
-  })
+  $effect(() => session.show(shown, focused))
 </script>
 
 <div class="terminal" data-region="editor">

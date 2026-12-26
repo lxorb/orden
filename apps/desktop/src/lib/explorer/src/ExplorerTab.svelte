@@ -40,7 +40,7 @@
   })
   const shownFolder = $derived(view.listing?.path ?? null)
   $effect(() => {
-    if (focused && shownFolder !== null) untrack(() => frontTakes(list?.first()))
+    if (focused && shownFolder !== null) frontTakes(untrack(() => list?.first()))
   })
   const counted = $derived.by(() => {
     const all = view.rows.length === 1 ? '1 item' : `${view.rows.length} items`

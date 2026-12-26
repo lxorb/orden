@@ -507,7 +507,7 @@ class Session implements Fronted, Taker {
     if (this.drawn && !this.hidden) this.term.focus()
   }
   private cameFront() {
-    frontTakes({ focus: () => this.focus() })
+    frontTakes({ focus: () => untrack(() => this.focus()) })
   }
   show(on: boolean, focused: boolean) {
     this.hidden = !on
