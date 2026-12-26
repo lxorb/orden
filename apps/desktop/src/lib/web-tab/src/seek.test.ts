@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { runInNewContext } from 'node:vm'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { providePort } from '@orden/contracts'
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { settle } from '../../../../test/effects/settle'
 
 const called: { command: string; args: Record<string, unknown> }[] = []
@@ -281,13 +282,12 @@ describe('the bar', () => {
     shut('t1', one)
     expect(one.find.open).toBe(false)
     await settle()
-    expect(called.map((one) => one.command)).toEqual(['web_find_stop', 'web_find_stop', 'keyboard_back'])
+    expect(called.map((one) => one.command)).toEqual(['web_find_stop', 'web_find_stop'])
   })
-  test('gives the page its keyboard back as it closes, as in Chrome', async () => {
-    const one = new Page()
-    one.find = { open: true, query: 'a', count: 3, at: 1 }
-    shut('t1', one)
-    await settle()
-    expect(called.at(-1)).toEqual({ command: 'keyboard_back', args: { tab: 't1' } })
+  test('gives the page its keyboard back as it closes, as in Chrome', () => {
+    const editor = vi.fn(() => true)
+    onTestFinished(providePort('shell.focus', { editor, shown: () => false, inApp: () => undefined }))
+    shut('t1', new Page())
+    expect(editor).toHaveBeenCalledOnce()
   })
 })

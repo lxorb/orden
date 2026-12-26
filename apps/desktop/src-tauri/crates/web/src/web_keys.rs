@@ -324,7 +324,7 @@ fn page_took_focus(mode: u8, detail: u8) -> bool {
     !matches!(mode, 1 | 2) && !matches!(detail, 5..=7)
 }
 #[cfg(target_os = "linux")]
-pub use grabbed::{focus_in, focus_to, listen};
+pub use grabbed::{button_down, focus_in, focus_to, listen};
 
 #[cfg(not(target_os = "linux"))]
 pub fn listen(_webview: &tauri::webview::PlatformWebview, _app: tauri::AppHandle, _window: String) {
@@ -345,7 +345,7 @@ mod grabbed {
     };
     use x11rb::protocol::xproto::{
         ChangeWindowAttributesAux, ConnectionExt as _, EventMask, Grab, GrabMode, InputFocus,
-        Keycode, Keysym, ModMask, Window,
+        KeyButMask, Keycode, Keysym, ModMask, Window,
     };
     use x11rb::protocol::Event;
     use x11rb::rust_connection::RustConnection;
@@ -621,9 +621,7 @@ mod grabbed {
         let telling = app.clone();
         let _ = app.run_on_main_thread(move || {
             if said.down && !said.keeps_page() {
-                if let Some(ours) = telling.get_webview(&window) {
-                    orden_placement::placement::keyboard_to(&ours);
-                }
+                crate::keyboard::lend(&telling, &window);
             }
             let _ = PRESSED.tell(&telling, &window, &said);
         });
@@ -680,6 +678,14 @@ mod grabbed {
     }
     pub fn focus_in(pages: &[u32]) -> Option<u32> {
         GRABS.get()?.as_ref()?.focused(pages)
+    }
+    pub fn button_down() -> bool {
+        let buttons = KeyButMask::BUTTON1 | KeyButMask::BUTTON2 | KeyButMask::BUTTON3;
+        let asked = || {
+            let grabs = GRABS.get()?.as_ref()?;
+            grabs.x.query_pointer(grabs.root).ok()?.reply().ok()
+        };
+        asked().is_some_and(|said| said.mask.intersects(buttons))
     }
     pub fn focus_to(page: u32) {
         if let Some(Some(grabs)) = GRABS.get() {

@@ -92,6 +92,7 @@
     const into = (event: FocusEvent) => {
       if (!slot.matches(':focus-visible')) return
       const last = cameFromAfter(slot, event.relatedTarget)
+      workspace.activate(tab.id)
       void invoke('keyboard_into', { tab: tab.id, last }).catch(() => undefined)
     }
     return hear(slot, { focus: into })
@@ -667,6 +668,10 @@
       class:fitted={page.under !== null}
       style:background-image={picture === null ? 'none' : `url(${picture})`}
       bind:this={hole}
+      onmousedown={(event) => {
+        event.preventDefault()
+        workspace.activate(tab.id)
+      }}
       use:dropOver={(event) => hole && overPage(tab.id, hole, event, page.zoom)}
       ondragleave={() => leftPage(tab.id)}
       ondrop={(event) => hole && droppedOnPage(tab.id, hole, event, page.zoom)}

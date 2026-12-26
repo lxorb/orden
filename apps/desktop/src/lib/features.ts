@@ -33,7 +33,7 @@ import { hiddenKinds } from './gates/src/api'
 import { loadSettingsPanel, settings } from './settings/src/api'
 import { loadPrivateMark, loadWebTab, siteDropping, webDataSheet } from './web-tab/src/api'
 import { warmCalls } from './accounts/src/api'
-import { focusEditor, focusShown, noteCovers, paneMoves } from './workspace/src/api'
+import { focusEditor, focusShown, keyboard, noteCovers, paneMoves } from './workspace/src/api'
 import { previewCards, surfacesWarm } from './pane-tree/src/api'
 import { startup } from './launch/src/api'
 import { registerMarks } from './marks/src/api'
@@ -93,7 +93,11 @@ if (__AI__)
     },
   })
 providePort('shell.sheets', sheets)
-providePort('shell.focus', { editor: focusEditor, shown: focusShown })
+providePort('shell.focus', {
+  editor: focusEditor,
+  shown: focusShown,
+  inApp: (has) => keyboard.inApp(has),
+})
 providePort('shell.notice', notice)
 providePort('icons.choice', iconChoice)
 if (__ORDEN_APP__ === 'orden')

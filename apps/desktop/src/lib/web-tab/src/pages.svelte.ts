@@ -2,7 +2,7 @@ import { providePort, unawaited, untilLoaded } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import type { Gives, Wires } from '../../crate/src/api'
 import { landed } from '../../theme/src/api'
-import { replay } from '../../ui-kit/src/api'
+import { asks, replay } from '../../ui-kit/src/api'
 import {
   isNumber,
   isRecord,
@@ -13,6 +13,7 @@ import {
   storedText,
   invoke,
   isDesktop,
+  keyboardAgain,
 } from '../../platform/src/api'
 import { isExtensionPage, isWebAddress, keysOf } from '@orden/scan/web-address'
 import type { NotArrived } from './heard'
@@ -83,7 +84,11 @@ type Opening = Wires['orden://web-open']
 export async function chooseTab(tab: string): Promise<void> {
   const { workspace } = await untilLoaded(() => import('../../workspace/src/api'))
   const one = workspace.tabs.find((each) => each.id === tab)
-  if (!one || workspace.activeTabId === tab || workspace.showing(one.paneId)?.id !== tab) return
+  if (!one || workspace.showing(one.paneId)?.id !== tab) {
+    keyboardAgain()
+    return
+  }
+  asks()
   workspace.activate(tab)
 }
 export function cardCorner(within?: Element | null): Foot {
@@ -102,7 +107,7 @@ export class Page {
   url = $state<string | null>(null)
   title = $state('')
   halfTyped: HalfTyped | null = null
-  keyboard: 'address' | 'page' | null = null
+  keyboard: 'address' | null = null
   seen = false
   icon = $state<string | null>(null)
   kept = $state<string | null>(null)

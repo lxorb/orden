@@ -37,6 +37,7 @@ export const fileUndoing = () => import('./undoing')
 export { failed, unread } from './notices.svelte'
 export const firstVisiting = () => import('./first-visit.svelte')
 export const loadUndoToast = () => import('./UndoToast.svelte')
+export { keyboard, pageInFront } from './keyboard.svelte'
 export {
   editorTakes,
   focusEditor,

@@ -31,11 +31,7 @@ const KEYS: [(&str, Key); 9] = [
     ("orden-escape", Key::Escape),
 ];
 fn passed(app: &tauri::AppHandle, window: &str, tab: &str, key: Key) {
-    use tauri::Manager;
-
-    if let Some(ours) = app.get_webview(window) {
-        orden_placement::placement::keyboard_to(&ours);
-    }
+    crate::keyboard::lend(app, window);
     let _ = PASSED.tell(app, window, &Passed { tab, key });
 }
 pub const PAGE_SCRIPT: &str = r"(function () {
@@ -412,8 +408,7 @@ pub fn heard_on_chromium(app: &tauri::AppHandle, window: &str, tab: &str, payloa
         "orden-popup-blocked" => crate::web_tabs::popup_blocked(app, window, tab, &url),
         "orden-pressed" => {
             if let Some(page) = crate::web_tabs::label_of(tab) {
-                crate::keyboard::page_pressed(window, &page);
-                crate::web_tabs::page_chosen(app, window, &page);
+                crate::keyboard::page_pressed(app, window, &page);
             }
         }
         "orden-behind" => crate::web_tabs::opened_beside(app, window, tab, &url, true),

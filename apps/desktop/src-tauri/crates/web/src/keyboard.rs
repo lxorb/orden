@@ -6,167 +6,106 @@ use std::sync::Mutex;
 
 use tauri::{AppHandle, Manager as _, Webview};
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+use crate::web_tabs::{is_page, opened_for};
+
+#[derive(Debug, Default)]
 struct Keyboard {
     holds: Option<String>,
     wants: Option<String>,
-    due: bool,
     shown: BTreeSet<String>,
     layers: usize,
-    down: bool,
-}
-#[derive(Clone, Copy, Debug)]
-enum Event<'a> {
-    Holds(Option<&'a str>),
-    Took(&'a str),
-    Here,
-    Own,
-    Back(Option<&'a str>, bool),
-    Down,
-    Up,
-    Layers(usize, bool),
-    Placed(&'a str, bool),
-    Closed(&'a str),
-    Front,
-}
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum Give {
-    Nothing,
-    Own,
-    Page(String),
+    lent: bool,
+    said: u64,
 }
 impl Keyboard {
-    fn next(&mut self, event: Event<'_>, press_holds: bool) -> Give {
-        match event {
-            Event::Holds(page) => self.holds = page.map(str::to_string),
-            Event::Took(page) => self.want(Some(page)),
-            Event::Here => self.want(None),
-            Event::Own => {
-                self.want(None);
-                return Give::Own;
-            }
-            Event::Back(page, front) => {
-                if page.is_some() {
-                    self.want(page);
-                }
-                if front {
-                    self.due = self.wants.is_some();
-                }
-            }
-            Event::Down => {
-                self.down = press_holds;
-                self.due = false;
-                return Give::Own;
-            }
-            Event::Up => self.down = false,
-            Event::Layers(layers, here) => {
-                let opened = layers > self.layers;
-                self.layers = layers;
-                if opened && !(here && self.wants.is_none()) {
-                    return Give::Own;
-                }
-            }
-            Event::Placed(page, true) => {
-                self.shown.insert(page.to_string());
-            }
-            Event::Placed(page, false) => {
-                self.shown.remove(page);
-            }
-            Event::Closed(page) => {
-                self.shown.remove(page);
-                self.holds.take_if(|one| one == page);
-                self.due &= self.wants.take_if(|one| one == page).is_none();
-            }
-            Event::Front => return self.open().map_or(Give::Own, Give::Page),
-        }
-        if !self.due || self.down {
-            return Give::Nothing;
-        }
-        let Some(page) = self.open() else {
-            return Give::Nothing;
-        };
-        self.due = false;
-        Give::Page(page)
-    }
-    fn want(&mut self, page: Option<&str>) {
-        if page.is_none_or(crate::web_tabs::is_page) {
-            self.due &= self.down && self.wants.as_deref() == page;
-            self.wants = page.map(str::to_string);
+    fn hear(&mut self, wants: Option<String>, layers: usize, said: u64) {
+        if said > self.said {
+            (self.wants, self.layers, self.lent, self.said) = (wants, layers, false, said);
         }
     }
-    fn open(&self) -> Option<String> {
-        self.wants.clone().filter(|page| self.layers == 0 && self.shown.contains(page))
+    fn home<'a>(&'a self, window: &'a str) -> &'a str {
+        let wants = self.wants.as_deref().filter(|_| self.layers == 0 && !self.lent);
+        self.shown
+            .iter()
+            .find(|page| wants.is_some() && opened_for(page) == wants)
+            .map_or(window, String::as_str)
+    }
+    fn due(&self, window: &str, holding: Option<&str>) -> Option<String> {
+        let home = self.home(window);
+        (home != holding.unwrap_or(window)).then(|| home.to_string())
     }
 }
 static KEYBOARDS: Mutex<BTreeMap<String, Keyboard>> = Mutex::new(BTreeMap::new());
 fn keyboard<T>(window: &str, look: impl FnOnce(&mut Keyboard) -> T) -> T {
     look(KEYBOARDS.held().entry(window.to_string()).or_default())
 }
-fn step(window: &str, event: Event<'_>) -> Give {
-    keyboard(window, |one| one.next(event, cfg!(windows)))
+fn settle(app: &AppHandle, window: &str) {
+    settle_from(app, window, native::holding(window).as_deref());
 }
-fn give(app: &AppHandle, window: &str, given: &Give) -> bool {
-    match given {
-        Give::Nothing => false,
-        Give::Own => native::take(app, window),
-        Give::Page(page) => native::take(app, page),
+fn settle_from(app: &AppHandle, window: &str, holding: Option<&str>) {
+    let Some(home) = keyboard(window, |one| one.due(window, holding)) else {
+        return;
+    };
+    let front = app.get_webview(window).is_some_and(|own| in_front(&own.window()));
+    if front && (home == window || !native::pressing() || under_pointer(app, &home)) {
+        native::take(app, &home);
     }
 }
-fn front(app: &AppHandle, window: &str) -> bool {
-    app.get_webview(window).is_some_and(|own| in_front(&own.window()))
+fn under_pointer(app: &AppHandle, page: &str) -> bool {
+    let within = || {
+        let view = app.get_webview(page)?;
+        let (at, window) = (app.cursor_position().ok()?, view.window().inner_position().ok()?);
+        let (from, size) = (view.position().ok()?, view.size().ok()?);
+        let (x, y) = (at.x - f64::from(window.x + from.x), at.y - f64::from(window.y + from.y));
+        Some(x >= 0.0 && y >= 0.0 && x < f64::from(size.width) && y < f64::from(size.height))
+    };
+    within().unwrap_or(false)
 }
-fn give_in_front(app: &AppHandle, window: &str, given: &Give) -> bool {
-    *given != Give::Nothing && front(app, window) && give(app, window, given)
-}
-fn seen(given: Give) -> Give {
-    match given {
-        Give::Page(page) if !native::seen(&page) => Give::Nothing,
-        given => given,
+fn told_of(app: &AppHandle, window: &str, label: &str) {
+    let page = (label != window).then_some(label);
+    if page.is_some() && native::pressing() && under_pointer(app, label) {
+        crate::web_tabs::page_chosen(app, window, label);
+    } else {
+        settle_from(app, window, page);
     }
 }
-fn own_may_take(window: &str) -> bool {
-    !cfg!(windows) || native::holding(window).is_some()
-}
-#[cfg_attr(not(any(windows, test)), allow(dead_code))]
-fn overlaps(page: [i32; 4], window: [i32; 4]) -> bool {
-    let [left, top, right, bottom] = page;
-    let [from_x, from_y, to_x, to_y] = window;
-    left < right && top < bottom && left < to_x && right > from_x && top < to_y && bottom > from_y
-}
-const IN_PAGE: Wire<()> = Wire::new("orden://keyboard-in-page");
-fn page_took(app: &AppHandle, window: &str, page: &str) {
-    step(window, Event::Took(page));
-    let _ = IN_PAGE.tell(app, window, &());
+pub fn page_pressed(app: &AppHandle, window: &str, page: &str) {
+    if keyboard(window, |one| one.home(window) == page) {
+        settle(app, window);
+    }
     crate::web_tabs::page_chosen(app, window, page);
-}
-pub fn page_pressed(window: &str, page: &str) {
-    if native::holding(window).as_deref() != Some(page) {
-        native::hand_over(page);
-    }
 }
 pub fn placed(app: &AppHandle, view: &Webview, visible: bool) {
     let (window, page) = (view.window().label().to_string(), view.label());
-    let came = visible && !keyboard(&window, |one| one.shown.contains(page));
-    if cfg!(windows) && came {
-        tell(app, &window);
-    }
-    give_in_front(app, &window, &step(&window, Event::Placed(page, visible)));
-}
-pub fn covered(app: &AppHandle, window: &str, page: &str) {
-    if native::holding(window).as_deref() == Some(page) {
-        let _ = native::take(app, window);
+    let changed = keyboard(&window, |one| {
+        if visible {
+            one.shown.insert(page.to_string())
+        } else {
+            one.shown.remove(page)
+        }
+    });
+    if changed {
+        settle(app, &window);
     }
 }
 pub fn closed(page: &str) {
     for keyboard in KEYBOARDS.held().values_mut() {
-        keyboard.next(Event::Closed(page), cfg!(windows));
+        keyboard.shown.remove(page);
+        keyboard.holds.take_if(|one| one == page);
     }
     native::let_go_of(page);
 }
 pub fn window_came_back(app: &AppHandle, window: &str) {
-    if !give(app, window, &step(window, Event::Front)) {
-        let _ = native::take(app, window);
+    let home = keyboard(window, |one| one.home(window).to_string());
+    if (home != window && native::pressing()) || !native::take(app, &home) {
+        native::take(app, window);
     }
+}
+const LENT: Wire<()> = Wire::new("orden://keyboard-lent");
+pub fn lend(app: &AppHandle, window: &str) {
+    keyboard(window, |one| one.lent = true);
+    native::take(app, window);
+    let _ = LENT.tell(app, window, &());
 }
 pub const PRESS_SCRIPT: &str = include_str!("keyboard_press.js");
 const INTO_SCRIPT: &str = include_str!("keyboard_into.js");
@@ -192,12 +131,10 @@ pub fn took(label: &str) {
     let Some(window) = app.get_webview(label).map(|view| view.window().label().to_string()) else {
         return;
     };
-    step(&window, Event::Holds((label != window).then_some(label)));
-    let _ = app.run_on_main_thread(move || tell(app, &window));
-}
-fn tell(app: &AppHandle, window: &str) {
-    if let Some(page) = native::holding(window).filter(|page| crate::web_tabs::is_page(page)) {
-        page_took(app, window, &page);
+    keyboard(&window, |one| one.holds = (label != window).then(|| label.to_string()));
+    if label == window || is_page(label) {
+        let label = label.to_string();
+        let _ = app.run_on_main_thread(move || told_of(app, &window, &label));
     }
 }
 pub fn pressed(label: &str, press: crate::web_keys::Press, unused: bool) -> bool {
@@ -210,9 +147,7 @@ pub fn pressed(label: &str, press: crate::web_keys::Press, unused: bool) -> bool
     let telling = app.clone();
     let _ = app.run_on_main_thread(move || {
         if !said.keeps_page() {
-            if let Some(ours) = telling.get_webview(&window) {
-                orden_placement::placement::keyboard_to(&ours);
-            }
+            lend(&telling, &window);
         }
         let _ = crate::web_keys::PRESSED.tell(&telling, &window, &said);
     });
@@ -224,7 +159,7 @@ pub fn left(label: &str, next: bool) {
     };
     let (telling, tab) = (app.clone(), crate::web_tabs::tab_of(label));
     let _ = app.run_on_main_thread(move || {
-        give(&telling, &window, &step(&window, Event::Own));
+        lend(&telling, &window);
         if let Some(tab) = tab {
             let _ = LEFT.tell(&telling, &window, &Left { tab, next });
         }
@@ -236,78 +171,32 @@ pub fn keyboard_into(webview: Webview, tab: String, last: bool) -> bool {
     let Ok(page) = crate::web_tabs::found(webview.app_handle(), &tab) else {
         return false;
     };
-    let label = page.label().to_string();
-    if page.window().label() != window || !native::take(webview.app_handle(), &label) {
-        return false;
-    }
-    native::hand_over(&label);
-    step(&window, Event::Took(&label));
-    let _ = page.eval(format!("globalThis.ordenIntoLast = {last};\n{INTO_SCRIPT}"));
-    true
+    page.window().label() == window
+        && page.eval(format!("globalThis.ordenIntoLast = {last};\n{INTO_SCRIPT}")).is_ok()
 }
 fn own_window(webview: &Webview) -> Option<String> {
     let window = webview.window().label().to_string();
     (webview.label() == window).then_some(window)
 }
 #[tauri::command]
-pub fn keyboard_pressed(webview: Webview) {
-    if let Some(window) = own_window(&webview) {
-        let given = step(&window, Event::Down);
-        if own_may_take(&window) {
-            give(webview.app_handle(), &window, &given);
-        }
-    }
-}
-#[tauri::command]
 pub fn keyboard_released(webview: Webview) {
     if let Some(window) = own_window(&webview) {
-        give(webview.app_handle(), &window, &seen(step(&window, Event::Up)));
+        hold_own(webview.app_handle(), &window);
+    }
+}
+fn hold_own(app: &AppHandle, window: &str) {
+    if cfg!(target_os = "linux") && keyboard(window, |one| one.home(window) == window) {
+        native::take(app, window);
     }
 }
 #[tauri::command]
-pub fn keyboard_watch(webview: Webview) {
-    let window = webview.window().label().to_string();
-    let given = step(&window, Event::Layers(0, true));
-    give_in_front(webview.app_handle(), &window, &given);
+pub fn keyboard_wants(webview: Webview, tab: Option<String>, layers: usize, said: u64) {
     let _ = APP.set(webview.app_handle().clone());
-}
-#[tauri::command]
-pub fn keyboard_here(webview: Webview) {
-    step(webview.window().label(), Event::Here);
-}
-#[tauri::command]
-pub fn keyboard_layers(webview: Webview, layers: usize, here: bool) {
     if let Some(window) = own_window(&webview) {
-        let given = step(&window, Event::Layers(layers, here));
-        give_in_front(webview.app_handle(), &window, &given);
+        keyboard(&window, |one| one.hear(tab, layers, said));
+        settle(webview.app_handle(), &window);
+        hold_own(webview.app_handle(), &window);
     }
-}
-#[tauri::command]
-pub fn keyboard_own(webview: Webview) {
-    if let Some(window) = own_window(&webview) {
-        let app = webview.app_handle();
-        if front(app, &window) && own_may_take(&window) {
-            give(app, &window, &step(&window, Event::Own));
-        }
-    }
-}
-#[tauri::command]
-pub fn keyboard_went(webview: Webview) -> bool {
-    let window = webview.window().label().to_string();
-    let Some(page) = native::holding(&window) else {
-        return false;
-    };
-    step(&window, Event::Took(&page));
-    crate::web_tabs::page_chosen(webview.app_handle(), &window, &page);
-    true
-}
-#[tauri::command]
-pub fn keyboard_back(webview: Webview, tab: Option<String>) -> bool {
-    let (app, window) = (webview.app_handle(), webview.window().label().to_string());
-    let page = tab.and_then(|tab| crate::web_tabs::label_of(&tab));
-    let front = front(app, &window);
-    let given = step(&window, Event::Back(page.as_deref(), front));
-    front && (give(app, &window, &seen(given)) || keyboard(&window, |one| one.due))
 }
 mod native {
     use orden_base::Held as _;
@@ -318,79 +207,80 @@ mod native {
     use tauri::webview::PlatformWebview;
     use tauri::{AppHandle, Manager};
 
-    static PAGES: Mutex<Vec<(String, String, u32)>> = Mutex::new(Vec::new());
-    #[cfg(windows)]
-    static WINDOWS: Mutex<Vec<(String, u64)>> = Mutex::new(Vec::new());
+    static PAGES: Mutex<Vec<(String, String, u64)>> = Mutex::new(Vec::new());
     pub fn page(app: &AppHandle, platform: &PlatformWebview, label: &str, window: &str) {
         let _ = super::APP.set(app.clone());
-        #[cfg(windows)]
-        if let Some(id) = crate::host::page_id(platform) {
-            let mut windows = WINDOWS.held();
-            windows.retain(|(one, _)| one != label);
-            windows.push((label.to_string(), id.0));
-        }
-        let Some(x11) = crate::host::x11_page(platform) else {
+        let Some(native) = crate::host::page_id(platform) else {
             return;
         };
         let mut pages = PAGES.held();
         pages.retain(|(one, _, _)| one != label);
-        pages.push((label.to_string(), window.to_string(), x11));
+        pages.push((label.to_string(), window.to_string(), native.0));
     }
     pub fn let_go_of(label: &str) {
         PAGES.held().retain(|(one, _, _)| one != label);
-        #[cfg(windows)]
-        WINDOWS.held().retain(|(one, _)| one != label);
     }
     #[cfg(windows)]
-    pub fn window_of(label: &str) -> Option<windows::Win32::Foundation::HWND> {
-        let id = WINDOWS.held().iter().find(|(one, _)| one == label).map(|(_, id)| *id)?;
-        let id = usize::try_from(id).ok()?;
-        Some(windows::Win32::Foundation::HWND(id as *mut _))
-    }
+    pub use win32::{holding, pressing};
     #[cfg(windows)]
-    #[allow(unsafe_code, reason = "a page's window is read through Win32")]
-    pub fn seen(label: &str) -> bool {
-        use windows::Win32::Foundation::RECT;
-        use windows::Win32::UI::WindowsAndMessaging::{
-            GetAncestor, GetWindowRect, IsWindowVisible, GA_ROOT,
+    #[allow(unsafe_code, reason = "the buttons and the keyboard's window are read through Win32")]
+    mod win32 {
+        use orden_base::Held as _;
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::Input::KeyboardAndMouse::{
+            GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
         };
-        let Some(page) = window_of(label) else {
-            return true;
-        };
-        let (mut at, mut whole) = (RECT::default(), RECT::default());
-        let read = unsafe {
-            IsWindowVisible(page).as_bool()
-                && GetWindowRect(page, &raw mut at).is_ok()
-                && GetWindowRect(GetAncestor(page, GA_ROOT), &raw mut whole).is_ok()
-        };
-        read && super::overlaps(
-            [at.left, at.top, at.right, at.bottom],
-            [whole.left, whole.top, whole.right, whole.bottom],
-        )
+        use windows::Win32::UI::WindowsAndMessaging::{GetGUIThreadInfo, IsChild, GUITHREADINFO};
+
+        pub fn pressing() -> bool {
+            let down = |button: i32| unsafe { GetAsyncKeyState(button) } < 0;
+            [VK_LBUTTON, VK_MBUTTON, VK_RBUTTON].iter().any(|one| down(i32::from(one.0)))
+        }
+        pub fn holding(window: &str) -> Option<String> {
+            let mut said = GUITHREADINFO {
+                cbSize: u32::try_from(size_of::<GUITHREADINFO>()).ok()?,
+                ..Default::default()
+            };
+            unsafe { GetGUIThreadInfo(0, &raw mut said) }.ok()?;
+            let has = |page: u64| {
+                let Ok(page) = usize::try_from(page).map(|at| HWND(at as *mut _)) else {
+                    return false;
+                };
+                page == said.hwndFocus || unsafe { IsChild(page, said.hwndFocus) }.as_bool()
+            };
+            let pages = super::PAGES.held();
+            let found = pages.iter().find(|(_, holder, page)| holder == window && has(*page));
+            found.map(|(label, _, _)| label.clone())
+        }
     }
-    #[cfg(not(windows))]
-    pub fn seen(_label: &str) -> bool {
-        true
+    #[cfg(target_os = "macos")]
+    pub fn pressing() -> bool {
+        objc2_app_kit::NSEvent::pressedMouseButtons() != 0
+    }
+    #[cfg(target_os = "linux")]
+    pub fn pressing() -> bool {
+        crate::web_keys::button_down()
     }
     #[cfg(target_os = "linux")]
     pub fn x11_took(app: &AppHandle, x11: u32) {
         let found = PAGES
             .held()
             .iter()
-            .find(|(_, _, one)| *one == x11)
+            .find(|(_, _, one)| *one == u64::from(x11))
             .map(|(label, window, _)| (label.clone(), window.clone()));
         if let Some((label, window)) = found {
-            super::page_took(app, &window, &label);
+            let telling = app.clone();
+            let _ = app.run_on_main_thread(move || super::told_of(&telling, &window, &label));
         }
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(not(any(windows, target_os = "linux")))]
     pub fn holding(window: &str) -> Option<String> {
         let page = super::keyboard(window, |one| one.holds.clone())?;
         let mine = super::APP
             .get()
             .and_then(|app| app.get_webview(&page))
             .is_some_and(|view| view.window().label() == window);
-        (mine && seen(&page)).then_some(page)
+        mine.then_some(page)
     }
     #[cfg(target_os = "linux")]
     pub fn holding(window: &str) -> Option<String> {
@@ -398,20 +288,22 @@ mod native {
             .held()
             .iter()
             .filter(|(_, holder, _)| holder == window)
-            .map(|(label, _, x11)| (*x11, label.clone()))
+            .filter_map(|(label, _, x11)| Some((u32::try_from(*x11).ok()?, label.clone())))
             .collect();
         let found = crate::web_keys::focus_in(&pages.keys().copied().collect::<Vec<_>>())?;
         pages.get(&found).cloned()
     }
-    pub fn hand_over(label: &str) {
-        let found = PAGES.held().iter().find(|(one, _, _)| one == label).map(|(_, _, x11)| *x11);
-        if let Some(x11) = found {
-            crate::web_keys::focus_to(x11);
-        }
+    pub fn hand_over(label: &str) -> bool {
+        let found = PAGES.held().iter().find(|(one, _, _)| one == label).map(|(_, _, one)| *one);
+        found.and_then(|one| u32::try_from(one).ok()).map(crate::web_keys::focus_to).is_some()
     }
     pub fn take(app: &AppHandle, label: &str) -> bool {
-        orden_placement::placement::away().is_none()
-            && app.get_webview(label).is_some_and(|page| page.set_focus().is_ok())
+        let took = orden_placement::placement::away().is_none()
+            && app.get_webview(label).is_some_and(|page| page.set_focus().is_ok());
+        if took {
+            hand_over(label);
+        }
+        took
     }
 }
 pub use native::page;
@@ -420,105 +312,35 @@ pub use native::x11_took;
 
 #[cfg(test)]
 mod tests {
-    use super::{Event, Give, Keyboard};
-    use std::collections::BTreeSet;
+    use super::Keyboard;
 
-    const A: &str = "web-a";
-    const B: &str = "web-b";
-    const POPUP: &str = "own-extension-popup-0";
+    const A: &str = "web-a/global";
+    const B: &str = "web-b/global";
 
-    fn every_event() -> Vec<Event<'static>> {
-        let mut all = vec![Event::Holds(None), Event::Here, Event::Own];
-        all.extend([Event::Down, Event::Up, Event::Front, Event::Took(POPUP)]);
-        for yes in [true, false] {
-            all.push(Event::Back(None, yes));
-            all.extend((0..3).map(|layers| Event::Layers(layers, yes)));
-            for page in [A, B] {
-                all.extend([Event::Back(Some(page), yes), Event::Placed(page, yes)]);
-            }
-        }
-        for page in [A, B] {
-            all.extend([Event::Holds(Some(page)), Event::Took(page), Event::Closed(page)]);
-        }
-        all
-    }
-    fn after(events: &[Event<'_>], press_holds: bool) -> (Keyboard, Give) {
-        let mut keyboard = Keyboard::default();
-        let given = events.iter().map(|event| keyboard.next(*event, press_holds)).last();
-        (keyboard, given.unwrap_or(Give::Nothing))
-    }
     #[test]
-    fn whatever_happened_before_a_page_is_given_the_keyboard_only_where_it_may_have_it() {
-        for press_holds in [true, false] {
-            let mut known = BTreeSet::from([Keyboard::default()]);
-            let mut open = vec![Keyboard::default()];
-            while let Some(before) = open.pop() {
-                for event in every_event() {
-                    let mut now = before.clone();
-                    let given = now.next(event, press_holds);
-                    let told = format!("{before:?} {event:?} {now:?} {given:?}");
-                    let may = |page: &String| now.layers == 0 && now.shown.contains(page);
-                    if let Give::Page(page) = &given {
-                        assert!(may(page) && now.wants.as_ref() == Some(page), "{told}");
-                        let paid = !now.due && !now.down;
-                        assert!(paid || matches!(event, Event::Front), "{told}");
-                    }
-                    assert!(!now.down || press_holds, "{told}");
-                    assert!(!now.due || now.down || !now.wants.as_ref().is_some_and(may), "{told}");
-                    assert!(!now.due || now.wants.is_some(), "{told}");
-                    if matches!(event, Event::Here | Event::Own | Event::Down) {
-                        assert!(!now.due, "{told}");
-                    }
-                    if matches!(event, Event::Back(_, false)) {
-                        assert!(!now.due || before.due, "{told}");
-                    }
-                    if matches!(event, Event::Layers(_, true)) && before.wants.is_none() {
-                        assert_eq!(given, Give::Nothing, "{told}");
-                    }
-                    if let Event::Closed(page) = event {
-                        let left = [now.holds.as_deref(), now.wants.as_deref()];
-                        assert!(!left.contains(&Some(page)) && !now.shown.contains(page), "{told}");
-                    }
-                    if known.insert(now.clone()) {
-                        open.push(now);
-                    }
-                }
-            }
-            assert!(known.len() > 100, "{}", known.len());
-        }
-    }
-    #[test]
-    fn a_page_that_cannot_have_the_keyboard_yet_is_given_it_the_moment_it_can() {
-        let page = Give::Page(A.into());
-        let late = [Event::Back(Some(A), true), Event::Placed(B, true), Event::Took(POPUP)];
-        assert_eq!(after(&late, false).1, Give::Nothing);
-        assert_eq!(after(&[&late[..], &[Event::Placed(A, true)]].concat(), false).1, page);
-        let layer = [Event::Placed(A, true), Event::Took(A), Event::Layers(1, false)];
-        assert_eq!(after(&layer, false).1, Give::Own);
-        let under = [&layer[..], &[Event::Back(None, true)]].concat();
-        assert_eq!(after(&under, false).1, Give::Nothing);
-        assert_eq!(after(&[&under[..], &[Event::Layers(0, false)]].concat(), false).1, page);
-        let press = [Event::Placed(A, true), Event::Down, Event::Back(Some(A), true)];
-        assert_eq!(after(&press, false).1, page);
-        assert_eq!(after(&press, true).1, Give::Nothing);
-        assert_eq!(after(&[&press[..], &[Event::Up]].concat(), true).1, page);
-    }
-    #[test]
-    fn a_window_that_comes_back_gives_it_to_the_page_that_had_it_if_that_is_shown() {
-        let had = [Event::Placed(A, true), Event::Took(A), Event::Front];
-        assert_eq!(after(&had, false).1, Give::Page(A.into()));
-        for gone in [Event::Placed(A, false), Event::Closed(A), Event::Here, Event::Layers(1, true)]
-        {
-            assert_eq!(after(&[had[0], had[1], gone, Event::Front], false).1, Give::Own);
-        }
-    }
-    #[test]
-    fn a_page_put_off_the_window_is_not_seen() {
-        let window = [0, 0, 1024, 768];
-        assert!(super::overlaps([0, 76, 1024, 721], window));
-        assert!(super::overlaps([-10, -10, 5, 5], window));
-        assert!(!super::overlaps([-20000, -19999, -18976, -19354], window));
-        assert!(!super::overlaps([1024, 0, 2048, 768], window));
-        assert!(!super::overlaps([10, 10, 10, 400], window));
+    fn whoever_has_the_keyboard_it_goes_to_the_page_wanted_and_to_the_app_where_none_is_or_can_be()
+    {
+        let mut one = Keyboard::default();
+        let everyone = [None, Some(A), Some(B)];
+        let goes = |one: &Keyboard| everyone.map(|holding| one.due("main", holding));
+        let to = |home: &str| {
+            everyone.map(|now| (now.unwrap_or("main") != home).then(|| home.to_string()))
+        };
+        assert_eq!(goes(&one), to("main"));
+        one.shown.insert(B.into());
+        assert_eq!(goes(&one), to("main"));
+        one.hear(Some("a".into()), 0, 2);
+        one.hear(None, 0, 1);
+        assert_eq!(goes(&one), to("main"));
+        one.shown.insert(A.into());
+        assert_eq!(goes(&one), to(A));
+        one.layers = 1;
+        assert_eq!(goes(&one), to("main"));
+        (one.layers, one.lent) = (0, true);
+        assert_eq!(goes(&one), to("main"));
+        (one.lent, one.wants) = (false, Some("b".into()));
+        assert_eq!(goes(&one), to(B));
+        one.wants = None;
+        assert_eq!(goes(&one), to("main"));
     }
 }

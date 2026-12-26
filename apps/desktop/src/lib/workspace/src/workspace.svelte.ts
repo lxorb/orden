@@ -555,7 +555,7 @@ class Workspace {
     this.scheduleSession()
     for (const [tab, keeper] of secondWebTabs(before, next)) this.asUnsaved(tab, keeper)
   }
-  private tabById(id: string | null): Tab | undefined {
+  tabById(id: string | null): Tab | undefined {
     return this.tabs.find((one) => one.id === id)
   }
   private urlIn(tab: Tab): string | null {

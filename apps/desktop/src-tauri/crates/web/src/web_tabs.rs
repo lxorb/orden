@@ -714,9 +714,6 @@ pub fn web_place(
     }
     let _doing = orden_crashes::stall::doing("web_place: keyboard");
     let covered = !seen || cut.is_some_and(|cut| cut.all);
-    if visible && covered {
-        crate::keyboard::covered(&app, window.label(), view.label());
-    }
     crate::keyboard::placed(&app, &view, visible && !covered);
     Ok(crate::web_cut::LAYERING)
 }

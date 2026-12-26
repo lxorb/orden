@@ -9,7 +9,7 @@
   import { region, localDate } from '../../platform/src/api'
   import { Mascot } from '../../mascot/src/api'
   import { tabAsk, type TabAsk } from '../../workspace/src/api'
-  import { menu } from '../../ui-kit/src/api'
+  import { frontTakes, menu } from '../../ui-kit/src/api'
   import { dayName, historyRows, onScreen } from './history-list'
   import { shownHost } from '@orden/scan/web-address'
   import { siteMark } from './pages.svelte'
@@ -50,14 +50,14 @@
       const said = Number.parseFloat(getComputedStyle(box).getPropertyValue('--row-height'))
       if (said > 0) rowHeight = said
     }
-    if (focused && inSight) field?.focus({ preventScroll: true })
+    if (focused && inSight) frontTakes(field)
   })
   let wasShown = untrack(() => inSight)
   $effect(() => {
     const on = inSight
     if (on === wasShown) return
     wasShown = on
-    if (on && untrack(() => focused)) untrack(() => field?.focus({ preventScroll: true }))
+    if (on && untrack(() => focused)) untrack(() => frontTakes(field))
   })
   function titleOf(visit: Visit): string {
     return visit.title === '' ? shownHost(visit.url) : visit.title

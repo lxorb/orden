@@ -83,7 +83,7 @@
   "apps/desktop/src-tauri/crates/web/src/chromium_pump.rs": 4,
   "apps/desktop/src-tauri/crates/web/src/downloads.rs": 1,
   "apps/desktop/src-tauri/crates/web/src/host/x11.rs": 1,
-  "apps/desktop/src-tauri/crates/web/src/keyboard.rs": 2,
+  "apps/desktop/src-tauri/crates/web/src/keyboard.rs": 1,
   "apps/desktop/src-tauri/crates/web/src/page_scale.rs": 2,
   "apps/desktop/src-tauri/crates/web/src/pinch.rs": 13,
   "apps/desktop/src-tauri/crates/web/src/web_cut.rs": 10,

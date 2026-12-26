@@ -109,3 +109,4 @@ export function sayNotice(words: string): void {
 }
 export const focusEditorRegion = (): boolean => provided['shell.focus']?.editor() ?? false
 export const focusShownPane = (): boolean => provided['shell.focus']?.shown() ?? false
+export const keyboardInApp = (has: boolean): void => provided['shell.focus']?.inApp(has)

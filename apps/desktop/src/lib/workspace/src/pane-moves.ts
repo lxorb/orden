@@ -26,7 +26,10 @@ function followed(event: PointerEvent) {
   const id = event.target instanceof Element ? paneAround(event.target)?.id : undefined
   const leaving = workspace.panes.focusedId
   if (!id || id === leaving) return
-  const stays = keyboardStays(leaving)
+  if (keyboardStays(leaving)) {
+    workspace.panes.pointAt(id)
+    return
+  }
   workspace.focusPane(id)
-  if (!stays) focusEditor()
+  focusEditor()
 }

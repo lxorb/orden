@@ -2,7 +2,7 @@ import { pressLoaded, untilLoaded } from '@orden/contracts'
 import { hostsTrackedBy, onHostsRead } from '@orden/scan/web-address'
 import { createSubscriber } from 'svelte/reactivity'
 export { carryKeys } from './former-keys'
-import { invoke, isDesktop } from './tauri'
+import { invoke } from './tauri'
 
 hostsTrackedBy(createSubscriber((update) => onHostsRead(update)))
 export { ASSET_PLACE, assetType } from './asset-route'
@@ -96,9 +96,6 @@ export * from './trace'
 export const iCloud = () => import('./icloud-placeholder')
 export * from './images'
 export const takeKeyboard = (): Promise<void> => invoke('take_keyboard').catch(() => undefined)
-export function keyboardOutOfPages(): void {
-  if (isDesktop && !document.hasFocus()) void invoke('keyboard_own').catch(() => undefined)
-}
 export * from './keyboard'
 export const stallWatch = () => import('./stalls')
 export const secrets = () => import('./secrets')

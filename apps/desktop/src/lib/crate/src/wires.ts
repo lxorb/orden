@@ -419,15 +419,9 @@ export interface Commands {
   keep_after_move: { args: { text: string }; gives: undefined }
   kept_left: { args: {  }; gives: KeptKept | null }
   kept_taken: { args: {  }; gives: undefined }
-  keyboard_back: { args: { tab?: string | null | undefined }; gives: boolean }
-  keyboard_here: { args: {  }; gives: undefined }
   keyboard_into: { args: { tab: string; last: boolean }; gives: boolean }
-  keyboard_layers: { args: { layers: number; here: boolean }; gives: undefined }
-  keyboard_own: { args: {  }; gives: undefined }
-  keyboard_pressed: { args: {  }; gives: undefined }
   keyboard_released: { args: {  }; gives: undefined }
-  keyboard_watch: { args: {  }; gives: undefined }
-  keyboard_went: { args: {  }; gives: boolean }
+  keyboard_wants: { args: { tab?: string | null | undefined; layers: number; said: number }; gives: undefined }
   launch_ahead: { args: {  }; gives: AheadAnswer | null }
   list_paper_texts: { args: {  }; gives: PaperFile[] }
   list_snapshots: { args: { path: string }; gives: HistorySnapshot[] }
@@ -662,8 +656,8 @@ export interface Wires {
   'orden://extensions': null
   'orden://global-keys': null
   'orden://icloud': Fetching
-  'orden://keyboard-in-page': null
   'orden://keyboard-left-page': KeyboardLeft
+  'orden://keyboard-lent': null
   'orden://mcp': null
   'orden://notice': NoticesAnswer
   'orden://open-pages': null

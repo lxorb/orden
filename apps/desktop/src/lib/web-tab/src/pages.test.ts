@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import type { Tab } from '../../documents/src/api'
 
 interface Call {
@@ -78,6 +78,7 @@ const { cardCorner, pages } = await import('./pages.svelte')
 const { ALL, awayFrom, lightOf, NOTHING, OUT_OF_THE_WAY, placementOf, watchOf } = await import('./placing')
 const lending = await (await import('./api')).webLending()
 const { webPages } = await import('@orden/contracts')
+const { keyboardFor } = await import('../../platform/src/api')
 const { grants, siteOf } = await import('./permissions.svelte')
 const { saver } = await import('./saver.svelte')
 await Promise.all([
@@ -1006,14 +1007,22 @@ describe('a page a person presses in or types into', () => {
     await settle()
     expect(did).toEqual([])
   })
+  test('a page still standing after another tab of its pane was picked hands the keyboard to that one', async () => {
+    keyboardFor('c')
+    onTestFinished(() => keyboardFor(null))
+    await built('b')
+    fronts = { left: 'a', right: 'c' }
+    inFront = 'c'
+    const chosen = await hearing('orden://web-chosen')
+    chosen({ tab: 'b' })
+    await vi.waitFor(() => expect(last('keyboard_wants')).toMatchObject({ tab: 'c' }))
+    expect(did).toEqual([])
+  })
   test('makes its tab, in the other pane, the one being worked in', async () => {
     await built('b')
     const chosen = await hearing('orden://web-chosen')
     chosen({ tab: 'b' })
     await vi.waitFor(() => expect(did).toEqual(['activate b']))
-    chosen({ tab: 'b' })
-    await settle()
-    expect(did).toEqual(['activate b'])
   })
   test('chooses no tab it does not hold', async () => {
     const chosen = await hearing('orden://web-chosen')
