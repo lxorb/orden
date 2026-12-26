@@ -58,6 +58,7 @@ describe('parsing again after an edit', () => {
     ['a quote after a formula with a space behind it', '> c\n> $$x$$ ', [12, 0, '\n> c']],
     ['a quote that ends with a space', '- a\n> $$x$$ \n> c\n> $$x$$ ', [0, 4, '']],
     ['a first block whose first letters became others', 'ab\nc', [0, 2, '# ']],
+    ['a quoted line with a tab, joined to the quote above it', '> # a\n\n>\t  b', [5, 1, '']],
   ])('reads %s as a note opened anew does', (_, doc, ...edits) => {
     const now = edits.reduce((before, edit) => edited(before, ...edit), read(doc))
     expect(shape(now.tree)).toBe(shape(read(now.doc).tree))

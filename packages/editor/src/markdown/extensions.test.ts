@@ -146,6 +146,25 @@ describe('what a note is read as', () => {
     expect(names(`${'- '.repeat(99)}x\n`, 'ListItem')).toBe(99)
     expect(names(`${'> '.repeat(150)}x\n`, 'Blockquote')).toBe(100)
   })
+  test('a tab after a quote mark, on the first line and on those after it, as the page does', () => {
+    const docs = [
+      '> - a\n>\t- b',
+      '> 1. a\n>\t- b',
+      '>\t  b',
+      '> # a\n>\t  b',
+      '> a\n>\n>\t  b',
+      '>\t\tb',
+      '> a\n>\n>\t\tb',
+    ]
+    for (const doc of docs) {
+      const html = renderMarkdown(doc)
+      const page = ['<ul', '<ol', '<li', '<pre'].map((tag) => html.split(tag).length - 1)
+      expect(
+        ['BulletList', 'OrderedList', 'ListItem', 'CodeBlock'].map((name) => names(doc, name)),
+        doc,
+      ).toEqual(page)
+    }
+  })
   test('an address with 32 brackets in it, and no more', () => {
     const link = (deep: number) => `[a](${'('.repeat(deep)}b${')'.repeat(deep)})`
     expect([names(link(32), 'URL'), names(link(33), 'URL')]).toEqual([1, 0])

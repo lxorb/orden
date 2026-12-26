@@ -36,6 +36,24 @@ diff --git a/dist/index.js b/dist/index.js
 index e5725e7b76c21832da1a3d2ed188ae042c06224c..a7da19d9c7245d10a04fabcc5a36880c326f9c94 100644
 --- a/dist/index.js
 +++ b/dist/index.js
+@@ -257,7 +257,7 @@ const DefaultSkipMarkup = {
+         if (line.next != 62 /* '>' */)
+             return false;
+         line.markers.push(elt(Type.QuoteMark, cx.lineStart + line.pos, cx.lineStart + line.pos + 1));
+-        line.moveBase(line.pos + (space(line.text.charCodeAt(line.pos + 1)) ? 2 : 1));
++        line.moveBase(line.pos + isBlockquote(line));
+         bl.end = cx.lineStart + line.text.length;
+         return true;
+     },
+@@ -297,7 +297,7 @@ function isFencedCode(line) {
+     return pos;
+ }
+ function isBlockquote(line) {
+-    return line.next != 62 /* '>' */ ? -1 : line.text.charCodeAt(line.pos + 1) == 32 ? 2 : 1;
++    return line.next != 62 /* '>' */ ? -1 : space(line.text.charCodeAt(line.pos + 1)) ? 2 : 1;
+ }
+ function isHorizontalRule(line, cx, breaking) {
+     if (line.next != 42 && line.next != 45 && line.next != 95 /* '_-*' */)
 @@ -316,6 +316,19 @@ function isHorizontalRule(line, cx, breaking) {
          return -1;
      return count < 3 ? -1 : 1;
