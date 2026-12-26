@@ -770,6 +770,9 @@ class Drive:
     def wait_for(self, page: Any, expression: str, what: str, patience: float = PATIENCE) -> Any:
         if ASYNC.match(expression):
             return awaited(page, expression, what, patience)
+        before, app, _ = expression.partition("window.ordenApp.")
+        if app and "=>" not in before:
+            expression = f"window.ordenApp && ({expression})"
         try:
             came = page.wait_for_function(expression, timeout=patience * 1000, polling=50)
         except Exception as error:
