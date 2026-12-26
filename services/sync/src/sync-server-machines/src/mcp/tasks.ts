@@ -42,7 +42,7 @@ import {
   rowWords,
   viewNamed,
 } from '@orden/bases/agent'
-import { type InboxChange, inboxFits, InboxWriter, mergedInbox } from '@orden/sync-core'
+import { copyBase, type InboxChange, inboxFits, InboxWriter, mergedInbox } from '@orden/sync-core'
 import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
 import { askedSpace, HIDDEN, hiddenPath, marked, putNote, type Space, spaceSource, wordsAt } from './tools'
 import { object, string, tool } from './tool'
@@ -275,12 +275,14 @@ async function keep(
   id: string,
   fields: Fields,
   judge: Parameters<typeof writeInbox>[4],
+  copyOf?: Fields,
 ): Promise<void> {
   const held = await heldInbox(env, userId, id)
   const keys = Object.keys(fields)
   const stamp = new InboxWriter(() => Date.now()).stamp(keys.map((key) => held?.stamps[key]))
   const stamps = Object.fromEntries(keys.map((key) => [key, stamp]))
-  const change = { id, fields: fields as InboxChange['fields'], stamps }
+  const base = copyOf && copyBase(held, { fields: copyOf as InboxChange['fields'] })
+  const change = { id, fields: fields as InboxChange['fields'], stamps, ...(base && { base }) }
   if (!inboxFits({ id, ...mergedInbox(held, change) })) {
     throw new Said('That would make the todo too large for a device to read. Say it in fewer words.')
   }
@@ -370,7 +372,7 @@ async function update(env: Env, token: TokenRow, args: Args): Promise<unknown> {
         return update(env, token, tick)
       }
       const copied = { ...was, ...patch, done: true, doneAt: Date.now(), repeat: null, gone: false }
-      await keep(env, token.user_id, over.copy, copied, null)
+      await keep(env, token.user_id, over.copy, copied, null, was)
       return change({ ...patch, ...over.next, done: false, subtasks: undone(to.subtasks) })
     }
   }

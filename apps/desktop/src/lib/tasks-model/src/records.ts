@@ -1,14 +1,16 @@
 import {
+  copyBase,
   inboxChangeOf,
   InboxWriter,
+  isInboxWords,
   mergedInbox,
   MOST_INBOX_CHANGES,
   type InboxChange,
   type InboxFields,
   type InboxHeld,
   type InboxPage,
-  type InboxValue,
   type InboxWords,
+  inboxWords,
   newer,
 } from '@orden/sync-core'
 import { putOrBack } from '../../held-database/src/api'
@@ -39,12 +41,8 @@ export interface TodoDisk {
 }
 export const alike = (one: Kept | null | undefined, other: Kept): boolean =>
   JSON.stringify(one) === JSON.stringify(other)
-const WORDS = ['title', 'description']
 const only = <T>(of: Record<string, T>, keys: readonly string[]): Record<string, T> =>
   Object.fromEntries(Object.entries(of).filter(([key]) => keys.includes(key)))
-const isWords = (one: [string, InboxValue]): one is [string, string] =>
-  WORDS.includes(one[0]) && typeof one[1] === 'string'
-const wordsOf = (fields: InboxFields): InboxWords => Object.fromEntries(Object.entries(fields).filter(isWords))
 const firstOf = ({ id, fields, stamps, base = {} }: InboxChange, dirty: string[]): Kept => ({
   ...{ id, fields, stamps, dirty, base },
   sent: null,
@@ -53,7 +51,7 @@ export function written(was: Was, change: InboxChange): Kept {
   if (!was) return firstOf(change, Object.keys(change.fields))
   const { fields, stamps } = mergedInbox(was, change)
   const fresh = Object.keys(stamps).filter((key) => stamps[key] !== was.stamps[key] && !was.dirty.includes(key))
-  const base = { ...was.base, ...only(wordsOf(was.fields), fresh) }
+  const base = { ...was.base, ...only(inboxWords(was.fields), fresh) }
   return { ...was, fields, stamps, dirty: [...was.dirty, ...fresh], base }
 }
 function answered(was: Was, change: InboxChange): Kept {
@@ -64,7 +62,7 @@ function answered(was: Was, change: InboxChange): Kept {
 }
 export function pulled(was: Was, { id, fields: values, stamps: theirs }: InboxChange): Kept {
   if (!was) return firstOf({ id, fields: values, stamps: theirs }, [])
-  const waits = (key: string) => WORDS.includes(key) && was.dirty.includes(key) && theirs[key] !== was.stamps[key]
+  const waits = (key: string) => isInboxWords(key) && was.dirty.includes(key) && theirs[key] !== was.stamps[key]
   const taken = Object.keys(theirs).filter((key) => !waits(key))
   const { fields, stamps } = mergedInbox(was, { id, fields: values, stamps: only(theirs, taken) })
   const dirty = Object.keys(stamps).filter((key) =>
@@ -77,7 +75,7 @@ export function leaving(items: readonly Kept[]): (Kept & { sent: InboxChange })[
     const { id, fields, stamps, dirty, base, sent } = one
     if (sent) return [{ ...one, sent }]
     const next = inboxChangeOf({ id, fields: only(fields, dirty), stamps: only(stamps, dirty), base })
-    return next ? [{ ...one, sent: next, base: { ...base, ...wordsOf(next.fields) } }] : []
+    return next ? [{ ...one, sent: next, base: { ...base, ...inboxWords(next.fields) } }] : []
   })
   return out.slice(0, MOST_INBOX_CHANGES)
 }
@@ -129,17 +127,18 @@ export class TodoRecords {
     return landed
   }
   async change(
-    changes: readonly { id: string; fields: InboxFields }[],
+    changes: readonly { id: string; fields: InboxFields; copyOf?: string }[],
     judge: Judge | null,
     mends = false,
   ): Promise<void> {
-    const touched = changes.map(({ id, fields }): InboxChange => {
+    const touched = changes.map(({ id, fields, copyOf = '' }): InboxChange => {
       const was = this.held.get(id)
+      const of = this.held.get(copyOf)
       const keys = Object.keys(fields)
       const over = keys.map((key) => was?.stamps[key])
       const stamp = this.writer.stamp(over, mends)
       const stamps = Object.fromEntries(keys.map((key) => [key, stamp]))
-      return { id, fields, stamps, base: only(wordsOf(was?.fields ?? fields), keys) }
+      return { id, fields, stamps, base: only(of ? copyBase(was, of) : inboxWords(was?.fields ?? {}), keys) }
     })
     const judged: Step = (was, change) => {
       judge?.(was, change)

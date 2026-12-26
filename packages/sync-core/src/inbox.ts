@@ -116,6 +116,14 @@ export function inboxPageOf(body: unknown): InboxPage | null {
   }
   return { items, cursor: body.cursor, more: body.more === true }
 }
+export const isInboxWords = (key: string): boolean => key === 'title' || key === 'description'
+export const inboxWords = (fields: InboxFields): InboxWords =>
+  Object.fromEntries(
+    Object.entries(fields).filter((one): one is [string, string] => isInboxWords(one[0]) && typeof one[1] === 'string'),
+  )
+export function copyBase(copy: InboxHeld | null | undefined, of: Pick<InboxChange, 'fields' | 'base'>): InboxWords {
+  return copy?.fields.gone === true ? inboxWords(copy.fields) : { ...inboxWords(of.fields), ...of.base }
+}
 export function mergedWords(key: string, base: string, words: string, there: string): string {
   const both = mergedOn(base, words, there)
   return key === 'title' ? (both || words).replace(/\s*\n\s*/g, ' ') : both

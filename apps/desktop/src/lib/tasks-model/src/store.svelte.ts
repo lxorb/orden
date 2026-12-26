@@ -289,7 +289,7 @@ export class TodoStore {
       return { id, before, after: { ...before, ...written } }
     }
     const turns: Moved['turns'] = [turn(was.id, fields), turn(copy, done)]
-    const wrote = await this.wrote(records, was.id, fields, judge, { id: copy, fields: done })
+    const wrote = await this.wrote(records, was.id, fields, judge, { id: copy, fields: done, copyOf: was.id })
     if (wrote.ok) this.moved = [...this.moved.filter((one) => one.was.id !== was.id), { was, turns }]
     return wrote
   }
