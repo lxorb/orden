@@ -49,7 +49,7 @@ class Watch:
         read = reader()
         while self.going:
             name = named(read(round(self.at[0]), round(self.at[1])))
-            self.seen.append((time.monotonic(), name))
+            self.seen.append((time.perf_counter(), name))
             time.sleep(0.002)
     def __enter__(self) -> Watch:
         self.thread.start()
@@ -87,6 +87,7 @@ if (!window.__hearing) {
       tab: on?.closest('[data-box]')?.getAttribute('data-box') ?? null,
       shut: !!on?.closest('.shut'),
       button: event.button,
+      at: Date.now() / 1000,
     })
   }, true)
 }
@@ -99,6 +100,9 @@ def spot_of(app: App, tab: str, on: Callable[[float, float], Point]) -> Point | 
         print(f"::error::{error}", flush=True)
         return str(error)
     return on(x, y)
+def wall() -> float:
+    until = time.perf_counter() + 0.04
+    return max(iter(lambda: time.time() - time.perf_counter() if time.perf_counter() < until else None, None))
 def went_back(shown: list[tuple[float, str]], picks: list[tuple[float, str]]) -> str | None:
     at = 0
     for when, name in shown:
@@ -110,21 +114,20 @@ def went_back(shown: list[tuple[float, str]], picks: list[tuple[float, str]]) ->
             return f"{name} came into the pane after {picks[at][1]}, {round((when - picks[now][0]) * 1000)} ms after switch {now} had picked {picks[now][1]}"
         at = to
     return None
-def pressed(app: App, tabs: dict[str, str], on: Callable[[float, float], Point], order: list[str], wrong: list[str], picks: list[tuple[float, str]]) -> float | str:
+def pressed(app: App, tabs: dict[str, str], on: Callable[[float, float], Point], order: list[str], wrong: list[str], picks: list[tuple[float, str]], clock: float) -> float | str:
     hand = Hand()
     app.eval(HEARD)
     aimed: list[tuple[str, Point]] = []
-    started = time.monotonic()
+    started = time.perf_counter()
     for at, name in enumerate(order):
         if at:
-            time.sleep(max(0.0, started + at * WITHIN / SWITCHES - time.monotonic()))
+            time.sleep(max(0.0, started + at * WITHIN / SWITCHES - time.perf_counter()))
         spot = spot_of(app, tabs[name], on)
         if isinstance(spot, str):
             return spot
         aimed.append((name, spot))
-        picks.append((time.monotonic(), name))
         hand.click(*spot)
-    took = (time.monotonic() - started) * 1000
+    took = (time.perf_counter() - started) * 1000
     waited(lambda: app.eval("return window.__heard.length") == len(aimed), 2)
     heard = app.eval("return window.__heard") or []
     names = {tab: name for name, tab in tabs.items()}
@@ -134,6 +137,7 @@ def pressed(app: App, tabs: dict[str, str], on: Callable[[float, float], Point],
         landed = "its cross" if one.get("shut") else names.get(one.get("tab"), one.get("tab"))
         if landed != name:
             wrong.append(f"press {number} was aimed at the {name} tab at {spot} and landed on {landed} at ({one.get('x')}, {one.get('y')})")
+    picks += [(one["at"] - clock, name) for name, one in zip(order, heard)]
     return took
 def burst(app: App, at: Point, tabs: dict[str, str], front: str, order: list[str], on: Callable[[float, float], Point] | None) -> list[str]:
     last = order[-1]
@@ -142,17 +146,17 @@ def burst(app: App, at: Point, tabs: dict[str, str], front: str, order: list[str
     with Watch(at) as watch:
         waited(lambda: len(watch.seen) > 0, 5)
         missed: list[str] = []
-        began = time.monotonic()
+        began = time.perf_counter()
+        clock = wall()
         picks = [(began, front)]
         if on:
-            took = pressed(app, tabs, on, order, missed, picks)
+            took = pressed(app, tabs, on, order, missed, picks, clock)
         else:
-            clock = time.time() - time.monotonic()
             took = app.eval(code, 20)
             if isinstance(took, list):
                 picks += [(at - clock, name) for at, name in zip(took, order)]
                 took = (took[-1] - took[0]) * 1000
-        stopped = time.monotonic()
+        stopped = time.perf_counter()
         time.sleep(WATCHED)
     if isinstance(took, str) and on:
         return [took]
