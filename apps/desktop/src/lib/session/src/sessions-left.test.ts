@@ -119,14 +119,16 @@ describe('what a window that went left', () => {
     expect([1, 2, 3].map((slot) => storage.getItem(`orden:workspace:${slot}`))).toEqual([null, null, null])
   })
   test.each([
-    ['navigate', true, 0],
-    ['navigate', false, LEAVING_GRACE],
-    ['reload', true, LEAVING_GRACE],
-  ])('by a start of type %s, its lock let go: %s, says to look again in %i ms', async (type, letGo, wait) => {
+    ['navigate', 'leaving, its lock let go', 0, 1],
+    ['navigate', 'leaving, its lock still held', LEAVING_GRACE, 0],
+    ['navigate', 'living', 0, 0],
+    ['reload', 'leaving, its lock let go', LEAVING_GRACE, 0],
+  ])('by a start of type %s, the window %s: look again in %i ms, taken %i times', async (type, other, wait, times) => {
     const now = Date.now()
-    stored({ 'orden:workspace:1': session([unsaved]), 'orden:window-left:1': String(now) })
+    const mark = other === 'living' ? {} : { 'orden:window-left:1': String(now) }
+    stored({ 'orden:workspace:1': session([unsaved]), ...mark })
     vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type } as PerformanceNavigationTiming])
-    if (!letGo) vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort())
+    if (other.endsWith('held')) vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort())
     const leaving = {
       request: async (name: string, { ifAvailable, signal }: LockOptions, run: (lock: object | null) => unknown) => {
         if (name === 'orden:window:1' && ifAvailable) return run(null)
@@ -137,7 +139,7 @@ describe('what a window that went left', () => {
     } as unknown as LockManager
     const take = vi.fn(() => Promise.resolve())
     expect(await takeSessionsLeft(0, take, leaving, now)).toBe(wait)
-    expect(take).toHaveBeenCalledTimes(wait ? 0 : 1)
+    expect(take).toHaveBeenCalledTimes(times)
   })
 })
 describe('wherever the session held them', () => {
