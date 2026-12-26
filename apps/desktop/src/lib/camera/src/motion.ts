@@ -1,5 +1,5 @@
-export const ZOOM_EASE = 0.08
-export const ZOOM_FOLLOW = 0.035
+const ZOOM_EASE = 0.08
+const ZOOM_FOLLOW = 0.035
 export const notchedWheel = (turn: { deltaY: number; deltaMode?: number }): boolean =>
   (turn.deltaMode ?? 0) !== 0 || (Math.abs(turn.deltaY) >= 50 && Number.isInteger(turn.deltaY))
 export const wheelEase = (turn: { deltaY: number; deltaMode?: number }): number =>
@@ -20,7 +20,7 @@ interface Camera {
   scale: number
   turn?: number
 }
-export interface Frames {
+interface Frames {
   ask(run: (now: number) => void): number
   drop(frame: number): void
   now(): number
@@ -82,7 +82,7 @@ function flung({ carried, since, seen }: Held, at: number): Speed | null {
   const along = at - since > CARRIED ? 0 : Math.max(0, (own.x * carried.x + own.y * carried.y) / fast)
   return times(own, (Math.min(MOST, fast) + along) / fast)
 }
-export function slowed(speed: Speed, ms: number): { speed: Speed; went: Speed } {
+function slowed(speed: Speed, ms: number): { speed: Speed; went: Speed } {
   const fast = Math.hypot(speed.x, speed.y)
   if (!fast) return { speed: NONE, went: NONE }
   const root = Math.sqrt(fast)

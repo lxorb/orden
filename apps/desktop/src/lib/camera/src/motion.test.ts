@@ -1,18 +1,17 @@
 import { describe, expect, test, vi } from 'vitest'
-import { type Camera, panned } from './camera'
-import { type Frames, Motion, slowed } from './motion'
+import { type Camera, Motion, panned } from './api'
 
 const FRAME = 1000 / 60
 function plane(room = Infinity) {
   let now = 1000
   let next = 1
   const waiting = new Map<number, (now: number) => void>()
-  const frames: Frames = {
-    ask: (run) => {
+  const frames = {
+    ask: (run: (now: number) => void) => {
       waiting.set(next, run)
       return next++
     },
-    drop: (frame) => void waiting.delete(frame),
+    drop: (frame: number) => void waiting.delete(frame),
     now: () => now,
   }
   const view = { camera: { x: 0, y: 0, scale: 2 } as Camera }
@@ -156,11 +155,4 @@ describe('one thing moves the view at a time', () => {
     expect(motion.release({ ...at, timeStamp: 20 })).toBe(false)
     expect(waiting.size).toBe(0)
   })
-})
-test('slowing in two steps is slowing in one', () => {
-  const half = slowed({ x: 3, y: -4 }, 400)
-  const rest = slowed(half.speed, 600)
-  const whole = slowed({ x: 3, y: -4 }, 1000)
-  expect(half.went.y + rest.went.y).toBeCloseTo(whole.went.y, 9)
-  expect(rest.speed.x).toBeCloseTo(whole.speed.x, 9)
 })

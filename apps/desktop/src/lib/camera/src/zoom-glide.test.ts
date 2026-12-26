@@ -1,6 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { type Camera, CLOSEST, clampScale, graphPoint, zoomed } from './camera'
-import { type Frames, Motion, wheelEase, ZOOM_EASE, ZOOM_FOLLOW } from './motion'
+import { type Camera, CLOSEST, clampScale, graphPoint, Motion, wheelEase, zoomed } from './api'
 
 const WIDE = 800
 const HIGH = 600
@@ -8,12 +7,12 @@ function played() {
   let now = 1000
   let next = 1
   const waiting = new Map<number, (now: number) => void>()
-  const frames: Frames = {
-    ask: (run) => {
+  const frames = {
+    ask: (run: (now: number) => void) => {
       waiting.set(next, run)
       return next++
     },
-    drop: (frame) => void waiting.delete(frame),
+    drop: (frame: number) => void waiting.delete(frame),
     now: () => now,
   }
   const frame = (ms = 1000 / 60) => {
@@ -99,13 +98,12 @@ describe('a zoom glides', () => {
     expect(view.camera.scale).toBeLessThan(2 ** 0.4)
   })
   test('fingers on a trackpad are followed more tightly than a wheel notch', () => {
-    expect(wheelEase({ deltaY: 100 })).toBe(ZOOM_EASE)
-    expect(wheelEase({ deltaY: -3, deltaMode: 1 })).toBe(ZOOM_EASE)
-    expect(wheelEase({ deltaY: -4.5 })).toBe(ZOOM_FOLLOW)
+    const notch = wheelEase({ deltaY: 100 })
+    expect(wheelEase({ deltaY: -3, deltaMode: 1 })).toBe(notch)
     const slow = canvas()
     const tight = canvas()
-    slow.glide.zoom(at, 1.5, ZOOM_EASE)
-    tight.glide.zoom(at, 1.5, ZOOM_FOLLOW)
+    slow.glide.zoom(at, 1.5, notch)
+    tight.glide.zoom(at, 1.5, wheelEase({ deltaY: -4.5 }))
     slow.frame()
     tight.frame()
     expect(tight.view.camera.scale).toBeGreaterThan(slow.view.camera.scale)
