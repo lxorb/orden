@@ -192,12 +192,13 @@ class Switches:
         away = self.screen(*self.rest())
         perf.point(*away)
         time.sleep(0.4)
-        missed = self.aim(how, to)
-        if missed:
-            return {"error": missed}
         before = self.app.eval(LOOK)
         band = perf.Band(self.band())
         self.app.eval("window.__perf.start(); window.__perf.ipc = []; window.__perf.replies = []; window.__perf.focusAtKey = []; return true")
+        missed = self.aim(how, to)
+        if missed:
+            band.stop()
+            return {"error": missed}
         pressed = time.time() * 1000
         self.go(how)
         press([MARK])
