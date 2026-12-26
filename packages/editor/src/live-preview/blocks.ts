@@ -12,6 +12,7 @@ import {
   type Transaction,
 } from '@codemirror/state'
 import { Decoration, type DecorationSet, EditorView, type WidgetType } from '@codemirror/view'
+import { isWritten } from '../block/span'
 import { isExternal } from '../external'
 import { fenceCode, fenceLanguage } from '../fence'
 import { given } from '../given'
@@ -33,7 +34,16 @@ import { parseLedTable } from '../table/model'
 import { TableWidget } from '../table/widget'
 import { dragging } from './dragging'
 import { noReveal, overlaps } from './reveal'
-import { BaseWidget, ChartWidget, DiagramWidget, labelOf, MathWidget, QueryWidget, RENDERED_LANGUAGES } from './render'
+import {
+  BaseWidget,
+  ChartWidget,
+  DiagramWidget,
+  type Gaps,
+  labelOf,
+  MathWidget,
+  QueryWidget,
+  RENDERED_LANGUAGES,
+} from './render'
 import { headings, TocWidget } from './toc'
 import { WebEmbedWidget } from './web'
 
@@ -97,6 +107,15 @@ function drawnAt(place: Place, widget: WidgetType, from: number, span: Span): Ra
     ? Decoration.replace({ widget }).range(from, span.to)
     : Decoration.replace({ widget, block: true }).range(span.from, span.to)
 }
+const FORMULA_OPENS = /^[\s>]*\$\$/
+function gapsAround(state: EditorState, { from, to }: Span): Gaps {
+  const first = state.doc.lineAt(from)
+  const after = state.doc.lineAt(to).number + 1
+  return {
+    above: isWritten(state, first.number - 1) && !leadOf(first.text).marker,
+    below: isWritten(state, after) && !FORMULA_OPENS.test(state.doc.line(after).text),
+  }
+}
 function scan(state: EditorState, reveals: boolean, region: Span, equations: Equations, out: Scanned) {
   const { ranges, spans } = out
   const doc = state.doc
@@ -133,11 +152,14 @@ function scan(state: EditorState, reveals: boolean, region: Span, equations: Equ
             true,
             equations.numbers.get(node.from),
             equations.labels,
+            gapsAround(state, span),
           )
+          const { quote, indent } = leadOf(doc.lineAt(node.from).text)
+          const from = span.from + indent === node.from ? span.from + quote : node.from
           ranges.push(
             standsAlone(state, node.from)
               ? Decoration.replace({ widget, block: true }).range(span.from, span.to)
-              : Decoration.replace({ widget }).range(node.from, node.to),
+              : Decoration.replace({ widget }).range(from, node.to),
           )
           return false
         }

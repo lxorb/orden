@@ -56,9 +56,9 @@ describe('what is drawn in place of its source', () => {
     ['> Proof\n> $$\n> x\n> $$', '$$\n> x\n> $$'],
     ['> [!proof] Beweis\n> $$\n> x\n> $$', '$$\n> x\n> $$'],
     ['> > $$\n> > x\n> > $$', '$$\n> > x\n> > $$'],
-    ['- Proof\n  $$x$$\n- next', '$$x$$'],
+    ['- Proof\n  $$x$$\n- next', '  $$x$$'],
     ['- $$x$$', '$$x$$'],
-    ['1. Proof\n   $$\n   x\n   $$', '$$\n   x\n   $$'],
+    ['1. Proof\n   $$\n   x\n   $$', '   $$\n   x\n   $$'],
     ['- $$\nx\n$$', '$$\nx\n$$'],
     ['- item\n  > $$\n  > x\n  > $$', '$$\n  > x\n  > $$'],
   ])('the formula of %j is drawn without what holds it', (note, text) => {
@@ -66,7 +66,7 @@ describe('what is drawn in place of its source', () => {
     expect(more).toEqual([])
     expect(found?.text).toBe(text)
     expect((found?.widget as MathWidget).tex).toBe('x')
-    expect((found?.widget as MathWidget).eq(new MathWidget('x', true))).toBe(true)
+    expect((found?.widget as MathWidget).pressedThrough).toBe(true)
   })
   test('a press on it goes to the editor, but for maths in a row of words', () => {
     for (const widget of [new MathWidget('x', true), new DiagramWidget('graph TD', 'mermaid'), new ChartWidget('a, 1')])

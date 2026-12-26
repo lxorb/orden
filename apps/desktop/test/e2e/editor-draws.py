@@ -117,6 +117,34 @@ def every_block(page) -> None:
     page.locator(".cm-line", has_text="After the box.").click()
     DRIVE.waited(page, "/^> \\| Draft +\\| Ana Lee +\\|$/m.test(window.orden.state.doc.toString())", "a quoted cell to keep its quote", 5)
 @DRIVE.part(**kit.DESK)
+def room_of_formulas(page) -> None:
+    note = Note(DRIVE, page)
+    gaps = """(rows) => {
+      for (const one of document.getAnimations()) if (one.animationName === 'settle-in') one.finish()
+      const boxes = [...document.querySelectorAll(rows)].map((one) => (one.querySelector('.katex-display > .katex') ?? one).getBoundingClientRect())
+      return boxes.slice(1).map((box, at) => Math.round(box.top - boxes[at].bottom))
+    }"""
+    for lead, head in (("", ""), ("> ", ""), ("> ", "> [!note] Box\n"), ("  ", "- one\n"), (">   ", "> - one\n")):
+        lines = ("above", "$$", "a", "$$", "$$", "\\frac{b}{c}", "$$", "below")
+        note.write(f"top§\n\n{head}" + "\n".join(lead + one for one in lines))
+        page.wait_for_function("() => document.querySelectorAll('.orden-math-block .katex').length === 2")
+        token = page.evaluate("() => 1.15 * parseFloat(getComputedStyle(document.querySelector('.cm-content')).fontSize)")
+        got = page.evaluate(gaps, ".cm-content > *")[-3:]
+        check(all(abs(one - token) <= 1.5 for one in got), f"formulas after {head + lead!r} stand {got} apart, not {token} each")
+    note.write("top\n\n> above\n> §\n> $$\n> a\n> $$\n>\n> below")
+    page.wait_for_selector(".orden-math-block .katex")
+    got = page.evaluate(gaps, ".cm-content > *")[-4:]
+    check(max(got) <= 3, f"empty lines beside a formula are {got} apart from it")
+    note.type("x")
+    got = page.evaluate(gaps, ".cm-content > *")[-3]
+    check(abs(got - token) <= 1.5, f"a line that is no longer empty stands {got} above its formula, not {token}")
+    note.write("above\n\n$$\na\n$$\n\n$$\nb\n$$\n\nbelow§")
+    def read() -> None:
+        page.wait_for_selector("article#write .katex")
+        got = page.evaluate(gaps, "article#write > *")[-3:]
+        check(all(abs(one - token) <= 1.5 for one in got), f"formulas that are read stand {got} apart, not {token} each")
+    read_and_back(page, read)
+@DRIVE.part(**kit.DESK)
 def marks_alone(page) -> None:
     note = Note(DRIVE, page)
     page.evaluate("() => window.ordenApp.modes.set('quietMarks', true)")

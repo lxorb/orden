@@ -382,7 +382,7 @@ select option {
   font-weight: 400;
 }
 #write p {
-  margin: 0 0 1.15em;
+  margin: 0 0 var(--paragraph-gap);
 }
 #write strong {
   font-weight: 650;
@@ -2212,7 +2212,7 @@ select:focus-visible,
 }
 #write ul,
 #write ol {
-  margin: 0 0 1.15em;
+  margin: 0 0 var(--paragraph-gap);
   padding-inline-start: 1.55em;
 }
 #write li {
@@ -2468,7 +2468,15 @@ select:focus-visible,
   color: var(--accent);
   transform: translateX(2px);
 }
-#write .math-block,
+#write .math-block {
+  display: flow-root;
+  margin: var(--paragraph-gap) 0;
+  text-align: center;
+}
+#write .katex-display {
+  margin: -0.6em 0;
+  padding: 0.6em 0;
+}
 #write .diagram {
   margin: 1.7em 0;
   text-align: center;
@@ -2476,7 +2484,7 @@ select:focus-visible,
 @media screen {
   #write pre,
   #write .reading-table,
-  #write .math-block,
+  #write .katex-display,
   #write .diagram {
     overflow-x: auto;
   }

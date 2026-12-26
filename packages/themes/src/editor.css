@@ -5,6 +5,11 @@
   padding: 0;
   touch-action: pan-y pinch-zoom;
 }
+#write > .cm-line > :is(div, nav) {
+  display: inline-block;
+  width: 100%;
+  vertical-align: top;
+}
 #write img.cm-widgetBuffer {
   display: inline;
   width: 0;
@@ -1181,10 +1186,15 @@
 }
 .orden-math-block {
   position: relative;
-  display: block;
+  display: flow-root;
   text-align: center;
-  overflow-x: auto;
   animation: settle-in var(--dur-base) var(--ease-out);
+}
+.orden-gap-above {
+  border-top: var(--paragraph-gap) solid transparent;
+}
+.orden-gap-below {
+  border-bottom: var(--paragraph-gap) solid transparent;
 }
 .orden-math-number {
   position: absolute;

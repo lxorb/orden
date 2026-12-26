@@ -33,6 +33,7 @@
   --zoom: 1;
   --text-content: calc(16.5px * var(--zoom));
   --leading-content: 1.72;
+  --paragraph-gap: 1.15em;
   --weight-row: 450;
   --weight-strong: 600;
   --space-1: 4px;

@@ -3,6 +3,7 @@ import { MOST_EMS } from '@orden/markdown/engines'
 import { RENDERED_LANGUAGES } from '@orden/markdown/diagrams'
 import { loadMaths, mathsEngine } from '@orden/markdown/engines'
 import { element } from '../element'
+import type { EditorView } from '@codemirror/view'
 import type { BaseAsk, NoteIndex } from '../wikilink/notes'
 import { OrdenWidget } from './widget'
 import 'katex/dist/katex.min.css'
@@ -17,6 +18,10 @@ export function prepare(tex: string, labels = NO_LABELS): string {
     return number ? `(${number})` : whole
   })
 }
+export interface Gaps {
+  above: boolean
+  below: boolean
+}
 export class MathWidget extends OrdenWidget {
   override readonly pressedThrough: boolean
   private readonly shown: string
@@ -25,14 +30,25 @@ export class MathWidget extends OrdenWidget {
     private readonly block: boolean,
     private readonly number?: number,
     labels = NO_LABELS,
+    private readonly gaps: Gaps = { above: true, below: true },
   ) {
     const shown = prepare(tex, labels)
-    super(shown, block, number)
+    super(shown, block, number, gaps.above, gaps.below)
     this.pressedThrough = block
     this.shown = shown
   }
+  private spaced(host: HTMLElement) {
+    host.classList.toggle('orden-gap-above', this.gaps.above)
+    host.classList.toggle('orden-gap-below', this.gaps.below)
+  }
+  override updateDOM(dom: HTMLElement, _view: EditorView, from: MathWidget) {
+    if (!this.block || !from.block || this.shown !== from.shown || this.number !== from.number) return false
+    this.spaced(dom)
+    return true
+  }
   toDOM() {
     const host = this.block ? element('div', 'orden-math-block') : element('span', 'orden-math-inline')
+    if (this.block) this.spaced(host)
     const body = this.number ? element('span') : host
     if (this.number) host.append(body, element('span', 'orden-math-number', {}, `(${this.number})`))
     const engine = mathsEngine()
