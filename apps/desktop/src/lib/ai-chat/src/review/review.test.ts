@@ -132,6 +132,7 @@ vi.mock('../../../file-writes/src/api', () => ({
 const { deskWith } = await import('../../../agent-docs/src/test-desk')
 const { editNote } = await import('../../../agent-docs/src/edit')
 const { review, switchBranch } = await import('./review.svelte')
+const { COMPACTED, compactionIn, readOutside, toldTurn } = await import('../chat/transcript')
 const { busy } = await import('../../../ui-kit/src/busy.svelte')
 const { ai } = await import('../../../ai-providers/src/api')
 class Viewer {
@@ -288,7 +289,6 @@ describe('a rewind', () => {
         },
       ],
     )
-    const { readOutside } = await import('../chat/transcript')
     expect(readOutside(thread.turns)).toBe(true)
     await review.rewind(thread, 'second', 'summarize-from', panelOf())
     expect(thread.turns.some((one) => one.id === 'second-answer')).toBe(false)
@@ -301,15 +301,15 @@ describe('a rewind', () => {
     await message(thread, 'first', [], [])
     await message(thread, 'second', [], [])
     const compaction = { upTo: 'second', kind: 'summary', model: 'm', summary: 'short' } as const
-    thread.compaction = compaction
+    thread.turns.push(toldTurn({ ...COMPACTED, compaction }))
     await review.rewind(thread, 'second', 'conversation', panelOf())
-    expect(thread.compaction).toBeUndefined()
+    expect(compactionIn(thread.turns)).toBeUndefined()
     await review.putBack(thread, panelOf())
-    expect(thread.compaction).toEqual(compaction)
+    expect(compactionIn(thread.turns)).toEqual(compaction)
     const before = thread.turns[thread.turns.findIndex((one) => one.id === 'second') - 1]
     Object.assign(thread, { branches: { [before?.id ?? '']: { tails: [[], []], at: 0 } } })
     expect(switchBranch(thread, 'second', 1)).toBe(true)
-    expect(thread.compaction).toBeUndefined()
+    expect(compactionIn(thread.turns)).toBeUndefined()
   })
   test('sends a note the thread made since to Recently deleted', async () => {
     const thread = await madeNote()
@@ -458,16 +458,21 @@ describe('a local session', () => {
     expect(review.canRedo(thread)).toBe(false)
     expect(thread.turns).toHaveLength(4)
   })
-  test('is told of a switch to another branch', async () => {
+  test('is told of a switch to another branch, whose summary stays with it (lxorb/orden-issues#3147)', async () => {
     const thread = aThread()
     await message(thread, 'first', [])
     await message(thread, 'second', [])
     await review.edit(thread, 'second', 'again', panelOf())
     await message(thread, 'other', [])
+    const compaction = { upTo: 'first-answer', kind: 'summary', model: 'm', summary: 'short' } as const
+    thread.turns.push(toldTurn({ ...COMPACTED, compaction }))
     fake.rewound = []
     expect(switchBranch(thread, 'other', -1)).toBe(true)
     expect(thread.turns.map((one) => one.id)).toEqual(['first', 'first-answer', 'second', 'second-answer'])
+    expect(compactionIn(thread.turns)).toBeUndefined()
     await vi.waitFor(() => expect(fake.rewound).toEqual([thread.id]))
+    expect(switchBranch(thread, 'second', 1)).toBe(true)
+    expect(compactionIn(thread.turns)).toEqual(compaction)
   })
 })
 describe('a rewind over a thread that did things in any order', () => {

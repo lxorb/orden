@@ -76,7 +76,7 @@ const {
   unreadOf,
   writeThread,
 } = await import('./threads')
-const { COMPACTED, toldTurn } = await import('./transcript')
+const { COMPACTED, compactionIn, toldTurn } = await import('./transcript')
 import type { Thread } from '../../../ai-providers/src/api'
 function had(): Thread {
   const thread = newThread('space-1', 'anthropic', 'claude-opus-5-5', 'high', 'full')
@@ -115,13 +115,6 @@ function had(): Thread {
     },
     { id: 'y2', role: 'you', at: 3, draft: { text: 'And then?', attachments: [] }, parts: [] },
   ]
-  thread.compaction = {
-    upTo: 'm1',
-    kind: 'anthropic',
-    model: 'claude-opus-5-5',
-    summary: 'so far',
-    block: { type: 'compaction' },
-  }
   thread.usage = { input: 3_000, cached: 1_000, output: 20, reasoning: 0, window: 1_000_000 }
   return thread
 }
@@ -570,19 +563,31 @@ describe('a file another window is still answering in', () => {
     expect(JSON.parse(writes.at(-1) ?? '{}')).not.toHaveProperty('answeringAt')
   })
 })
+describe('a summary', () => {
+  const compaction = { upTo: 'm1', kind: 'summary', model: 'm', summary: 'so far' }
+  test('is read back from its notice, and one an older Orden kept beside the turns moves into its notice (lxorb/orden-issues#3147)', () => {
+    const thread = had()
+    thread.turns.splice(2, 0, toldTurn(COMPACTED))
+    const old = threadIn(JSON.parse(JSON.stringify({ ...thread, compaction })))!
+    expect(old).not.toHaveProperty('compaction')
+    expect(compactionIn(old.turns)).toEqual(compaction)
+    expect(compactionIn(threadIn(JSON.parse(JSON.stringify(old)))!.turns)).toEqual(compaction)
+    expect(compactionIn(threadIn({ ...had(), compaction })!.turns)).toBeUndefined()
+  })
+})
 describe('a branch', () => {
   test('is a copy up to a turn under a new id, with the compaction only if it is in it', () => {
     const thread = had()
-    thread.turns.splice(2, 0, { ...toldTurn(COMPACTED), id: 'c' })
+    const compaction = { upTo: 'm1', kind: 'summary', model: 'm', summary: 'so far' } as const
+    thread.turns.splice(2, 0, { ...toldTurn({ ...COMPACTED, compaction }), id: 'c' })
     const whole = branchThread(thread, 'y2', 'Herons again')
     expect(whole.id).not.toBe(thread.id)
     expect(whole.turns.map((one) => one.id)).toEqual(['y1', 'm1', 'c', 'y2'])
-    expect(whole.compaction?.upTo).toBe('m1')
+    expect(compactionIn(whole.turns)).toEqual(compaction)
     expect(whole.title).toBe('Herons again')
     const early = branchThread(thread, 'y1')
     expect(early.turns.map((one) => one.id)).toEqual(['y1'])
-    expect(early).not.toHaveProperty('compaction')
-    expect(branchThread(thread, 'm1')).not.toHaveProperty('compaction')
+    expect(compactionIn(branchThread(thread, 'm1').turns)).toBeUndefined()
     early.turns.push({ id: 'z', role: 'you', at: 0, parts: [] })
     expect(thread.turns).toHaveLength(4)
   })

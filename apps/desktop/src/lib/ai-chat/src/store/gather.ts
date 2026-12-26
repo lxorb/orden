@@ -6,7 +6,7 @@ import { pad } from '../../../scratchpad/src/api'
 import { insideSpace, relativeTo, within, withinSpace } from '../../../platform/src/api'
 import { workspace } from '../../../workspace/src/api'
 import { threadCopy } from '../chat/threads'
-import { readOutside, sinceCompaction, textOf } from '../chat/transcript'
+import { compactionIn, readOutside, sinceCompaction, textOf } from '../chat/transcript'
 import { fromOthers, fromOthersIn, rootOfSpace } from '../commands/found'
 import type { Attachment, Draft, Mode } from '../../../ai-providers/src/api'
 import { excerpt, retrieve } from '../retrieve'
@@ -103,8 +103,8 @@ async function threadAttachment(space: string, id: string, label: string): Promi
   const thread = await threadCopy(space, id).catch(() => null)
   if (!thread) return null
   const words = [
-    thread.compaction?.summary ?? '',
-    ...sinceCompaction(thread.turns, thread.compaction).map((turn) =>
+    compactionIn(thread.turns)?.summary ?? '',
+    ...sinceCompaction(thread.turns).map((turn) =>
       turn.role === 'you' ? `> ${turn.draft?.text ?? ''}` : textOf(turn.parts),
     ),
   ]

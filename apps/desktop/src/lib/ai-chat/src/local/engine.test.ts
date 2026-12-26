@@ -60,7 +60,7 @@ const { createLocalEngine } = await import('./engine')
 const { ai } = await import('../../../ai-providers/src/api')
 const { instructionsKept, standingInstructions } = await import('../store/standing.svelte')
 const { DEFAULT_WINDOW: SEED_WINDOW } = await import('../chat/window')
-const { compactThread } = await import('../chat/transcript')
+const { COMPACTED, compactionIn, compactThread, toldTurn } = await import('../chat/transcript')
 const { estimateText } = await import('../chat/usage')
 const CLAUDE: Provider & { kind: 'claude-code' } = {
   id: 'cc',
@@ -874,7 +874,8 @@ describe('a long chat whose program session ended, seeded again', () => {
         model: 'm',
         summary: 'They spoke of herons and egrets.',
       }
-      const { seed, on } = await seedOf(provider, { turns, usage: usage(200_000), compaction }, reply)
+      turns.splice(5, 0, toldTurn({ ...COMPACTED, compaction }))
+      const { seed, on } = await seedOf(provider, { turns, usage: usage(200_000) }, reply)
       expect(seed).toContain('They spoke of herons and egrets.')
       expect(seed).not.toContain('question 4\n')
       expect(seed).toContain('question 5')
@@ -934,7 +935,7 @@ describe('a long chat whose program session ended, seeded again', () => {
       expect(lastSaid()).toMatch(/read_note[^]*Egrets\.md[^]*Egrets wade\./)
       expect(lastSaid()).toContain('Focus on: the shallows')
       expect(on.usage.input).toBe(estimateText('Herons wait.'))
-      expect(on.turns.at(-1)?.parts).toEqual([{ kind: 'notice', code: 'compacted', text: '' }])
+      expect(on.turns.at(-1)?.parts).toMatchObject([{ kind: 'notice', code: 'compacted', text: '' }])
       await send(provider, on, 'and now?', built)
       expect(program?.closed).toBe(true)
       expect(lastSaid()).toContain('Herons wait.')
@@ -968,7 +969,7 @@ describe('a long chat whose program session ended, seeded again', () => {
     answer = (_, said) => (said.kind === 'turn' ? [...own, ...claudeTurn('Herons wait.')] : [])
     const built = engine(CLAUDE)
     await send(CLAUDE, on, 'one', built)
-    expect(on.compaction).toEqual({ kind: 'summary', model: '', summary: 'They spoke.', upTo: 'm1' })
+    expect(compactionIn(on.turns)).toEqual({ kind: 'summary', model: '', summary: 'They spoke.', upTo: 'm1' })
     expect(on.turns.at(-1)?.parts.filter((one) => one.kind === 'notice')).toHaveLength(1)
     await send(CLAUDE, on, 'two', built)
     expect(opened).toHaveLength(1)

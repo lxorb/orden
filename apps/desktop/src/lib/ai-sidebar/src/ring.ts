@@ -1,4 +1,4 @@
-import { compactsAt, estimate, estimateText, filled } from './chat-parts'
+import { compactsAt, estimate, estimateText, filled, sinceCompaction } from './chat-parts'
 import type { AutoCompact, Turn, Usage } from '../../ai-providers/src/api'
 
 export interface Bands {
@@ -12,10 +12,9 @@ export interface Bands {
   fraction: number | null
   warn: boolean
 }
-export function attachedIn(turns: readonly Turn[], since?: string): number {
-  const from = since ? turns.findIndex((one) => one.id === since) + 1 : 0
+export function attachedIn(turns: readonly Turn[]): number {
   let sum = 0
-  for (const turn of turns.slice(from)) {
+  for (const turn of sinceCompaction(turns)) {
     if (turn.role === 'you' && turn.draft) sum += estimate({ text: '', attachments: turn.draft.attachments })
   }
   return sum

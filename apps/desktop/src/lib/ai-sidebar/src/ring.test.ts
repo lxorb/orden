@@ -32,7 +32,19 @@ describe('the ring', () => {
       parts: [],
       draft: { text: '', attachments: [{ label: 'n', text: 'x'.repeat(400) }] },
     }))
-    expect(attachedIn(turns)).toBeGreaterThan(attachedIn(turns, 'a'))
-    expect(attachedIn(turns, 'b')).toBe(0)
+    const all = attachedIn(turns)
+    const since = (upTo: string) => {
+      const compaction = { upTo, kind: 'summary', model: '', summary: 'so far' } as const
+      const told: Turn = {
+        id: 'c',
+        role: 'model',
+        at: 0,
+        parts: [{ kind: 'notice', code: 'compacted', text: '', compaction }],
+      }
+      return attachedIn([...turns, told])
+    }
+    expect(all).toBeGreaterThan(since('a'))
+    expect(since('a')).toBeGreaterThan(0)
+    expect(since('b')).toBe(0)
   })
 })

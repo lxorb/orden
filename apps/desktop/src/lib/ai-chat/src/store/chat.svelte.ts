@@ -11,7 +11,6 @@ import { chosenIn } from '../chat/thread-file'
 import {
   branchThread,
   deleteThread,
-  forgetCutCompaction,
   isDeleted,
   isHere,
   isNew,
@@ -962,7 +961,6 @@ class Chat implements Panel {
       return
     }
     lend(thread, { turns: thread.turns.slice(0, thread.turns.indexOf(asked)) })
-    forgetCutCompaction(thread)
     this.everything = true
     this.redraw()
     void this.answering(thread, draft, (signal) =>

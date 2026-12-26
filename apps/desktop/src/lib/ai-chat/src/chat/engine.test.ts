@@ -8,7 +8,7 @@ vi.stubGlobal('addEventListener', page.addEventListener.bind(page))
 const { createApiEngine, MOST_ROUNDS } = await import('./engine')
 const { forgetLearnt, learnt } = await import('./learned')
 const { newThread } = await import('./threads')
-const { compactThread } = await import('./transcript')
+const { compactionIn, compactThread } = await import('./transcript')
 const { body, events } = await import('./recorded/read')
 const { tokensIn } = await import('./window')
 const { pacing, TRIES } = await import('./request')
@@ -726,11 +726,11 @@ describe('compaction', () => {
     expect(thread.goal.tokens).toBe(7)
     expect(sent[1]?.body).toMatchObject({ stream: false, compaction: { type: 'summarize' } })
     expect(sent[1]?.headers['anthropic-beta']).toContain('compact-2026-09-04')
-    expect(thread.compaction).toMatchObject({
+    expect(compactionIn(thread.turns)).toMatchObject({
       kind: 'anthropic',
       summary: 'They asked about herons.',
     })
-    expect(thread.turns.at(-1)?.parts).toEqual([{ kind: 'notice', code: 'compacted', text: '' }])
+    expect(thread.turns.at(-1)?.parts).toMatchObject([{ kind: 'notice', code: 'compacted', text: '' }])
     await send(thread, 'two')
     const after = sent[2]?.body as { messages: { role: string; content: unknown }[] }
     expect(after.messages[0]).toEqual({
@@ -765,7 +765,7 @@ describe('compaction', () => {
     const asked = sent[3]?.body as { messages: unknown[]; tools?: { name: string }[] }
     expect(JSON.stringify(asked.messages)).toContain('tool_use')
     expect(asked.tools?.map((one) => one.name)).toContain('read_note')
-    expect(thread.compaction).toMatchObject({
+    expect(compactionIn(thread.turns)).toMatchObject({
       kind: 'summary',
       summary: 'Herons stand still, then they do not.',
     })
@@ -784,7 +784,7 @@ describe('compaction', () => {
     await send(thread, 'one')
     expect(thread.usage).toMatchObject({ input: 7_000, window: 8_192 })
     await send(thread, 'two')
-    expect(thread.compaction).toMatchObject({ kind: 'summary', summary: 'A summary of it.' })
+    expect(compactionIn(thread.turns)).toMatchObject({ kind: 'summary', summary: 'A summary of it.' })
     const asked = sent[2]?.body as { messages: { role: string; content: unknown }[] }
     expect(asked.messages.map((one) => one.role)).toEqual(['system', 'user', 'user'])
     expect(asked.messages[1]?.content).toContain('A summary of it.')
@@ -1022,8 +1022,10 @@ describe('every request a turn sends', () => {
       )
       expect(heard.at(-1)).toEqual({ type: 'done', stop: 'end' })
       expect(Math.max(...sizes())).toBeLessThan(40_000)
-      expect(thread.turns.at(-1)?.parts).toContainEqual({ kind: 'notice', code: 'compacted', text: '' })
-      expect(thread.compaction?.summary).toBe('They read about herons.')
+      expect(thread.turns.at(-1)?.parts).toContainEqual(
+        expect.objectContaining({ kind: 'notice', code: 'compacted', text: '' }),
+      )
+      expect(compactionIn(thread.turns)?.summary).toBe('They read about herons.')
     },
   )
   test('asks for a summary of a thread bigger than the window inside the window, saying what it left out', async () => {
@@ -1044,7 +1046,7 @@ describe('every request a turn sends', () => {
     expect(sent).toHaveLength(1)
     expect(Math.max(...sizes())).toBeLessThan(40_000)
     expect(JSON.stringify(sent[0]?.body)).toMatch(/\d+ earlier messages are left out to fit the model’s window/)
-    expect(thread.compaction?.summary).toBe('They spoke of herons.')
+    expect(compactionIn(thread.turns)?.summary).toBe('They spoke of herons.')
   })
 })
 describe('the reader’s standing instructions', () => {

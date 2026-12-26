@@ -4,6 +4,7 @@ import type { Draft, EngineEvent, Part, Thread, Turn } from '../../../ai-provide
 
 const { fakeLocks } = await import('../../../../../test/fake-locks')
 const { waitFor } = vi
+const { COMPACTED, compactionIn, toldTurn } = await import('../chat/transcript')
 interface Line {
   name: string
   onmessage: ((event: { data: unknown }) => void) | null
@@ -738,15 +739,16 @@ describe('the field while a message is changed', () => {
     engine.send.mockImplementationOnce(() => new Promise<void>((resolve) => (answer = resolve)))
     engine.send.mockClear()
     const thread = chat.thread!
-    thread.compaction = {
+    const compaction = {
       upTo: thread.turns.at(-1)!.id,
       kind: 'summary',
       model: 'm',
-      summary: 'an answer since taken back',
-    }
+      summary: 'since taken back',
+    } as const
+    thread.turns.push(toldTurn({ ...COMPACTED, compaction }))
     chat.retry()
     await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(1))
-    expect(thread.compaction).toBeUndefined()
+    expect(compactionIn(thread.turns)).toBeUndefined()
     chat.text = 'second'
     chat.submit(around)
     chat.text = 'third'
@@ -774,11 +776,9 @@ describe('the field while a message is changed', () => {
     expect(sentWords()).toEqual([])
     done()
     await waitFor(() => expect(sentWords()).toEqual(['second']))
-    expect(chat.thread?.compaction).toEqual({ ...made, upTo: last })
     expect(chat.thread?.turns.flatMap((one) => one.parts)).toContainEqual({
-      kind: 'notice',
-      code: 'compacted',
-      text: '',
+      ...COMPACTED,
+      compaction: { ...made, upTo: last },
     })
   })
   test('a chat rewound to before its first message is kept as that, and is no new chat', async () => {
@@ -866,7 +866,7 @@ describe('the field while a message is changed', () => {
     compact.mockResolvedValueOnce({ kind: 'summary', model: 'm', summary: 'Herons wait.' })
     chat.compact()
     await waitFor(() => expect(chat.busy).toBe(false))
-    expect(thread.compaction?.summary).toBe('Herons wait.')
+    expect(compactionIn(thread.turns)?.summary).toBe('Herons wait.')
     expect(chat.trouble).toBeNull()
   })
   test('stops the answer of a chat archived while it answers, and keeps its whole queue unsent, the message being changed too', async () => {
@@ -1205,7 +1205,9 @@ describe('a chat while it answers', () => {
   ] as const)(
     'Ask again leaves the message and its answer in the file until the message is asked, and in the chat when it is %s before',
     async (_, act, trouble) => {
-      const chat = await asked(['work', 'home'], 'p', [{ id: 'm1', role: 'model', at: 2, parts: [] }])
+      const compaction = { upTo: 'u1', kind: 'summary', model: 'm', summary: 'so far' } as const
+      const parts = [{ ...COMPACTED, compaction }]
+      const chat = await asked(['work', 'home'], 'p', [{ id: 'm1', role: 'model', at: 2, parts }])
       const thread = chat.thread!
       const { keepThread } = await import('../chat/threads')
       const inFile = () => onDisk(thread.id)?.turns.map((one) => one.id)
@@ -1227,6 +1229,7 @@ describe('a chat while it answers', () => {
       await waitFor(() => expect(chat.busy).toBe(false))
       expect(chat.trouble).toBe(trouble)
       expect(thread.turns.map((one) => one.id)).toEqual(['u1', 'm1'])
+      expect(compactionIn(thread.turns)).toEqual(compaction)
       expect(inFile()).toEqual(['u1', 'm1'])
     },
   )

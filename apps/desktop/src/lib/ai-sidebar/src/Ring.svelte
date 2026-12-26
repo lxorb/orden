@@ -12,12 +12,11 @@
   const bands = $derived.by(() => {
     if (!head) return null
     const window = head.usage.window ?? chat.model?.window ?? null
-    const since = chat.thread?.compaction?.upTo
     return bandsOf(
       head.usage,
       window,
       instructionsSent(head.id),
-      attachedIn(chat.turns, since),
+      attachedIn(chat.turns),
       next,
       chat.thread?.autocompact,
     )

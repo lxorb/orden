@@ -1,7 +1,19 @@
 import { describe, expect, test } from 'vitest'
-import { baseEffort, partsAsSteps, stepsOf, untrusted, userStep } from './transcript'
+import {
+  baseEffort,
+  COMPACTED,
+  compactionIn,
+  compactThread,
+  partsAsSteps,
+  sinceCompaction,
+  stepsOf,
+  toldTurn,
+  untrusted,
+  userStep,
+} from './transcript'
+import { newThread } from './threads'
 import { keepMoves } from '../../../ai-providers/src/api'
-import type { Thread, Turn } from '../../../ai-providers/src/chat/types'
+import type { Compaction, Thread, Turn } from '../../../ai-providers/src/chat/types'
 
 const you = (id: string, text: string, effort: Turn['effort'] = 'high'): Turn => ({
   id,
@@ -37,10 +49,9 @@ const answered: Turn = {
     messages: [{ role: 'assistant', content: ['native'] }],
   },
 }
-const thread = (turns: Turn[], change: Partial<Thread> = {}): Pick<Thread, 'turns' | 'compaction' | 'provider'> => ({
-  turns,
+const thread = (turns: Turn[], compaction?: Compaction): Pick<Thread, 'turns' | 'provider'> => ({
+  turns: compaction ? [...turns, toldTurn({ ...COMPACTED, compaction })] : turns,
   provider: 'claude',
-  ...change,
 })
 describe('a turn', () => {
   test('goes back as the provider’s own record to the same API and model', () => {
@@ -65,7 +76,7 @@ describe('a turn', () => {
       { role: 'assistant', text: 'It says A.', calls: [] },
     ])
     expect(stepsOf(thread([you('y1', 'hi'), answered]), 'responses', 'gpt-5.5')).toEqual(steps)
-    const other = thread([you('y1', 'hi'), answered], { provider: 'another account' })
+    const other = { ...thread([you('y1', 'hi'), answered]), provider: 'another account' }
     expect(stepsOf(other, 'anthropic', 'claude-opus-5-5')).toEqual(steps)
   })
   test('a call that never answered goes back as stopped, so the next request is whole', () => {
@@ -112,14 +123,12 @@ describe('a compaction', () => {
   test('is the provider’s own block first, and only the turns after it', () => {
     const steps = stepsOf(
       thread(turns, {
-        compaction: {
-          upTo: 'm1',
-          kind: 'anthropic',
-          provider: 'claude',
-          model: 'claude-opus-5-5',
-          summary: 'so far',
-          block: { type: 'compaction' },
-        },
+        upTo: 'm1',
+        kind: 'anthropic',
+        provider: 'claude',
+        model: 'claude-opus-5-5',
+        summary: 'so far',
+        block: { type: 'compaction' },
       }),
       'anthropic',
       'claude-opus-5-5',
@@ -129,23 +138,30 @@ describe('a compaction', () => {
       { role: 'user', text: 'two', images: [] },
     ])
   })
+  test('is the one made last, also when it stands for fewer turns than the one before (lxorb/orden-issues#3147)', () => {
+    const all = newThread('space', 'claude', 'm', 'auto', 'full')
+    all.turns = [...turns]
+    const made = (summary: string) => ({ kind: 'summary', model: 'm', summary }) as const
+    compactThread(all, made('both'))
+    compactThread(all, made('one'), { upTo: 'm1', say: (one) => all.turns.splice(2, 0, toldTurn(one)) })
+    expect(compactionIn(all.turns)).toEqual({ ...made('one'), upTo: 'm1' })
+    expect(sinceCompaction(all.turns).map((one) => one.id)).toContain('y2')
+  })
   test('stays the provider’s own when the account got another id since', () => {
     keepMoves({ moved: 'claude' })
     const model = 'claude-opus-5-5'
     const block = { type: 'compaction' }
     const compaction = { upTo: 'm1', kind: 'anthropic', provider: 'moved', model, summary: 'so far', block } as const
-    expect(stepsOf(thread(turns, { compaction }), 'anthropic', model)[0]).toEqual({ role: 'compacted', block })
+    expect(stepsOf(thread(turns, compaction), 'anthropic', model)[0]).toEqual({ role: 'compacted', block })
   })
   test('is its words for any other model', () => {
     const steps = stepsOf(
       thread(turns, {
-        compaction: {
-          upTo: 'm1',
-          kind: 'anthropic',
-          model: 'claude-opus-5-5',
-          summary: 'so far',
-          block: {},
-        },
+        upTo: 'm1',
+        kind: 'anthropic',
+        model: 'claude-opus-5-5',
+        summary: 'so far',
+        block: {},
       }),
       'completions',
       'llama',
@@ -159,9 +175,7 @@ describe('a compaction', () => {
   })
   test('with no words anybody can read, the turns it stood for are sent instead', () => {
     const steps = stepsOf(
-      thread(turns, {
-        compaction: { upTo: 'm1', kind: 'responses', model: 'gpt-5.5', summary: '', block: [] },
-      }),
+      thread(turns, { upTo: 'm1', kind: 'responses', model: 'gpt-5.5', summary: '', block: [] }),
       'anthropic',
       'claude-opus-5-5',
     )

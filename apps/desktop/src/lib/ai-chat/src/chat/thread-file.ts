@@ -109,6 +109,8 @@ const outputIn = (value: Value): ToolOutput => ({
   ...fitting<Pick<ToolOutput, keyof typeof SAID>>(SAID, value),
   ...(Array.isArray(value.questions) ? { questions: value.questions.filter(isQuestion).map(questionIn) } : {}),
 })
+const compactionOf = (value: unknown): Compaction | undefined =>
+  isRecord(value) && isString(value.upTo) ? (value as unknown as Compaction) : undefined
 function partIn(value: unknown): Part | null {
   if (!isRecord(value)) return null
   const { kind, result, change, id, verb } = value
@@ -117,7 +119,10 @@ function partIn(value: unknown): Part | null {
   if (kind === 'notice') {
     const code = NOTICES.find((one) => one === value.code)
     const threads = strings(value.threads)
-    return code ? { kind, code, text: text(value.text), ...(threads.length ? { threads } : {}) } : null
+    const compaction = compactionOf(value.compaction)
+    return code
+      ? { kind, code, text: text(value.text), ...(threads.length ? { threads } : {}), ...present({ compaction }) }
+      : null
   }
   if (kind !== 'tool' || !isString(id) || !isString(verb)) return null
   return {
@@ -158,6 +163,12 @@ function cutOff(turns: Turn[], answering: string): void {
   turn.parts.push({ kind: 'notice', code: 'stopped', text: '' })
 }
 const READ_HERE = ['always', 'without', 'only', 'answering', 'answeringAt', 'answeringIn', 'elsewhere', 'compaction']
+function placeOld(turns: Turn[], compaction: Compaction): void {
+  const from = turns.findIndex((one) => one.id === compaction.upTo)
+  const parts = from < 0 ? [] : turns.slice(from).flatMap((one) => one.parts)
+  const told = parts.flatMap((one) => (one.kind === 'notice' && one.code === 'compacted' ? [one] : [])).at(-1)
+  if (told) told.compaction = compaction
+}
 export function threadIn(value: unknown, elsewhere = false): Thread | null {
   if (!isRecord(value)) return null
   const { id, space, provider, model, effort, mode, compaction } = value
@@ -166,6 +177,8 @@ export function threadIn(value: unknown, elsewhere = false): Thread | null {
     .map(turnIn)
     .filter((one) => one !== null)
   if (isString(value.answering) && !elsewhere) cutOff(turns, value.answering)
+  const old = compactionOf(compaction)
+  if (old) placeOld(turns, old)
   const updated = number(value.updated)
   const kept = strings(value.without)
   return {
@@ -184,7 +197,6 @@ export function threadIn(value: unknown, elsewhere = false): Thread | null {
     usage: usageIn(value.usage),
     created: number(value.created),
     updated,
-    ...(isRecord(compaction) && isString(compaction.upTo) ? { compaction: compaction as unknown as Compaction } : {}),
     ...present({ elsewhere }),
   }
 }

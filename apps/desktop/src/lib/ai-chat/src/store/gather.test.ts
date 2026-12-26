@@ -12,6 +12,7 @@ const disk = vi.hoisted(
 )
 const searched = vi.hoisted(() => [] as string[])
 const othersWrite = vi.hoisted(() => new Set<string>())
+const POND = vi.hoisted(() => ({ kind: 'own', model: 'm', summary: 'Koi need shade.', upTo: 'm1' }))
 vi.mock('../../../sharing/src/api', () => ({
   reachedByOthers: (path: string | null) => path !== null && othersWrite.has(path),
   reachedByOthersIn: (root: string) => [...othersWrite].some((path) => path.startsWith(`${root}/`)),
@@ -72,7 +73,6 @@ vi.mock('../chat/threads', () => ({
           : space === 'home' && id === 'pond'
             ? {
                 id: 'pond',
-                compaction: { kind: 'own', model: 'm', summary: 'Koi need shade.', upTo: 'm1' },
                 turns: [
                   {
                     id: 'u1',
@@ -85,7 +85,7 @@ vi.mock('../chat/threads', () => ({
                     id: 'm1',
                     role: 'model',
                     at: 2,
-                    parts: [{ kind: 'notice', code: 'compacted', text: '' }],
+                    parts: [{ kind: 'notice', code: 'compacted', text: '', compaction: POND }],
                   },
                   {
                     id: 'u2',

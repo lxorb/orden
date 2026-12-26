@@ -40,7 +40,7 @@ const KEEP =
 export function summaryPrompt(focus?: string): string {
   return focus?.trim() ? `${KEEP}\nFocus on: ${focus.trim()}` : KEEP
 }
-export const COMPACTED: Part = { kind: 'notice', code: 'compacted', text: '' }
+export const COMPACTED = { kind: 'notice', code: 'compacted', text: '' } as const
 export function summed(model: string, words: string): Compacted {
   const summary = words.trim()
   if (!summary) throw new Error('No answer')
@@ -55,10 +55,11 @@ export function compactThread(
   },
 ): void {
   if (!upTo) return
-  thread.compaction = { ...made, upTo }
-  const later = sinceCompaction(thread.turns, thread.compaction).map((one) => one.draft?.text ?? textOf(one.parts))
-  thread.usage = { ...noUsage(thread.usage.window), input: estimateText(made.summary + later.join('')) }
-  say(COMPACTED)
+  const later = thread.turns.slice(thread.turns.findIndex((one) => one.id === upTo) + 1)
+  for (const { parts } of later) for (const part of parts) if (part.kind === 'notice') delete part.compaction
+  const words = later.map((one) => one.draft?.text ?? textOf(one.parts)).join('')
+  thread.usage = { ...noUsage(thread.usage.window), input: estimateText(made.summary + words) }
+  say({ ...COMPACTED, compaction: { ...made, upTo } })
   thread.updated = Date.now()
 }
 export const textOf = (parts: readonly Part[] = [], between = ''): string =>
@@ -165,12 +166,18 @@ function replayFor(turn: Turn, provider: string, api: Api, model: string): unkno
   if (replay?.api !== api || replay.model !== model) return null
   return movedSince(turn.provider ?? '', turn.at) === provider ? replay.messages : null
 }
-export function sinceCompaction(turns: readonly Turn[], compaction: Compaction | undefined): Turn[] {
+export const compactionIn = (turns: readonly Turn[]): Compaction | undefined =>
+  turns
+    .flatMap(({ parts }) => parts.flatMap((one) => (one.kind === 'notice' && one.compaction ? [one.compaction] : [])))
+    .at(-1)
+export function sinceCompaction(turns: readonly Turn[]): Turn[] {
+  const compaction = compactionIn(turns)
   if (!compaction) return [...turns]
   const at = turns.findIndex((one) => one.id === compaction.upTo)
   return at < 0 ? [...turns] : turns.slice(at + 1)
 }
-function compactionStep({ turns, compaction, provider }: Talk, api: Api, model: string): Step | null {
+function compactionStep({ turns, provider }: Talk, api: Api, model: string): Step | null {
+  const compaction = compactionIn(turns)
   if (!compaction) return null
   const since = turns.find((one) => one.id === compaction.upTo)?.at ?? 0
   const by = movedSince(compaction.provider ?? '', since)
@@ -186,10 +193,10 @@ export function summaryOf(compaction: Compacted, outside: boolean): string | nul
     : defused(compaction.summary)
   return `<summary of="the conversation so far">\n${said}\n</summary>`
 }
-type Talk = Pick<Thread, 'turns' | 'compaction' | 'provider'>
+type Talk = Pick<Thread, 'turns' | 'provider'>
 export function stepsOf(thread: Talk, api: Api, model: string, perMessage = false): Step[] {
   const head = compactionStep(thread, api, model)
-  const turns = head ? sinceCompaction(thread.turns, thread.compaction) : thread.turns
+  const turns = head ? sinceCompaction(thread.turns) : thread.turns
   const steps: Step[] = head ? [head] : []
   let effort: Effort | undefined
   for (const turn of turns) {
@@ -207,8 +214,8 @@ export function stepsOf(thread: Talk, api: Api, model: string, perMessage = fals
   }
   return steps
 }
-export function baseEffort(thread: Pick<Thread, 'turns' | 'compaction'>, current: Effort): Effort {
-  const turns = sinceCompaction(thread.turns, thread.compaction)
+export function baseEffort(thread: Pick<Thread, 'turns'>, current: Effort): Effort {
+  const turns = sinceCompaction(thread.turns)
   return turns.find((one) => one.role === 'you' && one.effort)?.effort ?? current
 }
 export function outputText(output: ToolOutput): string {

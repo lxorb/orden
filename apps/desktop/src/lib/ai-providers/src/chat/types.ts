@@ -62,7 +62,7 @@ export type Part =
       change?: { path: string; added: number; removed: number }
       at?: number
     }
-  | { kind: 'notice'; code: NoticeCode; text: string; threads?: string[] }
+  | { kind: 'notice'; code: NoticeCode; text: string; threads?: string[]; compaction?: Compaction }
 export interface Attachment {
   label: string
   text?: string
@@ -145,7 +145,6 @@ export interface Thread {
   archived?: boolean
   state?: SessionState
   pinned?: number
-  compaction?: Compaction
   autocompact?: AutoCompact
   spent?: { input: number; output: number; cost?: number }
 }

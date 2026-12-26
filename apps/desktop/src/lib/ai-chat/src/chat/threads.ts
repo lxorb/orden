@@ -80,18 +80,11 @@ export function chatsOf<T extends ThreadHead>(heads: readonly T[]): T[] {
 function copied<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
 }
-export function forgetCutCompaction(thread: Thread): void {
-  const at = thread.turns.findIndex((one) => one.id === thread.compaction?.upTo)
-  const since = at < 0 ? [] : thread.turns.slice(at + 1)
-  const told = since.some(({ parts }) => parts.some((one) => one.kind === 'notice' && one.code === 'compacted'))
-  if (!told) delete thread.compaction
-}
 export function branchThread(thread: Thread, upTo: string, title?: string): Thread {
   const left = { goal: undefined, helpers: undefined, parent: undefined }
   const copy = copied<object>({ ...thread, ...thread.own, ...HERE_ONLY, ...left }) as Thread
   const at = copy.turns.findIndex((one) => one.id === upTo)
   if (at >= 0) copy.turns = copy.turns.slice(0, at + 1)
-  forgetCutCompaction(copy)
   const now = Date.now()
   return {
     ...copy,

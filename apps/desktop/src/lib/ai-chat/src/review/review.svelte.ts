@@ -8,7 +8,6 @@ import { withinSpace, dur, onceAFrame } from '../../../platform/src/api'
 import { workspace } from '../../../workspace/src/api'
 import { type NoteDoc } from '../../../documents/src/api'
 import { answeringAt, heldThread, onSend, onSent } from '../chat/sends'
-import { forgetCutCompaction } from '../chat/threads'
 import { compactThread, readOutside, SUMMED_OUTSIDE, toldTurn } from '../chat/transcript'
 import { ai, present, type Thread, type Turn } from '../../../ai-providers/src/api'
 import { cutForEdit, switchBranch as switchTail } from './branches'
@@ -44,7 +43,6 @@ interface Redo {
   thread: string
   taken: Taken[]
   turns: Turn[] | null
-  compaction?: Thread['compaction']
 }
 class Went {
   more = 0
@@ -287,10 +285,8 @@ class Review {
     const place = thread.turns.findIndex((one) => one.id === turn)
     if (choice === 'both' || choice === 'conversation') {
       redo.turns = thread.turns.splice(place)
-      const { compaction } = thread
       panel.fill(thread, wordsOf(plan.turn))
       unawaited(this.cut(thread, panel))
-      if (compaction && !thread.compaction) redo.compaction = compaction
     } else if (choice === 'summarize-from') {
       const gone = thread.turns.slice(place)
       const { summary } = await summarized(thread, gone, signal)
@@ -310,7 +306,6 @@ class Review {
     if (redo.taken.length || redo.turns) this.redo = redo
   }
   private cut(thread: Thread, panel: ReviewPanel): Promise<void> {
-    forgetCutCompaction(thread)
     thread.updated = Date.now()
     panel.touched(thread)
     return rewound(thread)
@@ -348,7 +343,6 @@ class Review {
       this.redo = null
       if (redo.turns) {
         thread.turns.push(...redo.turns)
-        if (redo.compaction) thread.compaction = redo.compaction
         const [back] = redo.turns
         if (back) panel.unfill(thread, wordsOf(back))
         panel.touched(thread)
@@ -423,7 +417,6 @@ async function rewound(thread: Thread): Promise<void> {
 }
 export function switchBranch(thread: Thread, turn: string, step: number): boolean {
   if (!switchTail(thread, turn, step)) return false
-  forgetCutCompaction(thread)
   void rewound(thread)
   return true
 }

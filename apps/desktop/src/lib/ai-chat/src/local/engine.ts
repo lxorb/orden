@@ -3,6 +3,7 @@ import { reachOf } from '../chat/reach'
 import { ending, until } from '../chat/stopping'
 import {
   COMPACTED,
+  compactionIn,
   compactThread,
   readOutside,
   sinceCompaction,
@@ -76,8 +77,9 @@ function levelOf(kind: LocalKind, effort: Effort): Level | null {
   return effort
 }
 function seeded(thread: Thread, instructions: string, message: string, window: number): { text: string; left: number } {
-  const summary = thread.compaction ? summaryOf(thread.compaction, readOutside(thread.turns)) : null
-  const turns = summary ? sinceCompaction(thread.turns, thread.compaction) : thread.turns
+  const compaction = compactionIn(thread.turns)
+  const summary = compaction ? summaryOf(compaction, readOutside(thread.turns)) : null
+  const turns = summary ? sinceCompaction(thread.turns) : thread.turns
   const said: Message[] = []
   for (const turn of turns) {
     if (turn.role === 'you' && turn.draft) said.push({ role: 'user', content: userStep(turn.draft).text })
@@ -132,7 +134,7 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
     const held = sessions.get(thread.id)
     const mine = held?.session.opening.login === login && held.account === provider.id
     const fits = mine && held.reach === reachKey(thread) && held.standing === instructionsKept.text
-    const knows = (held?.told === null || held?.told === asked) && held.compacted === thread.compaction?.upTo
+    const knows = (held?.told === null || held?.told === asked) && held.compacted === compactionIn(thread.turns)?.upTo
     if (held && !held.session.ended && fits && knows) return held
     if (held) await until(signal, held.session.close())
     const early: Heard[] = []
@@ -161,7 +163,7 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
       session,
       reach: reachKey(thread),
       standing: instructionsKept.text,
-      compacted: thread.compaction?.upTo,
+      compacted: compactionIn(thread.turns)?.upTo,
       model: thread.model,
       effort: thread.effort,
       fast: !!thread.fast,

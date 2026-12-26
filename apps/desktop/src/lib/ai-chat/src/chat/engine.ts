@@ -123,7 +123,6 @@ export function createApiEngine(setup: Setup & { tools?: Tools }): Engine {
       {
         turns: thread.turns.slice(0, -1),
         provider: provider.id,
-        ...(thread.compaction ? { compaction: thread.compaction } : {}),
       },
       api,
       model.id,
@@ -188,7 +187,12 @@ export function createApiEngine(setup: Setup & { tools?: Tools }): Engine {
       if (!compacted) return
       compactThread(thread, compacted, { upTo: upTo.id, say: pen.say })
       steps = [
-        ...stepsOf({ ...thread, turns: before, provider: provider.id }, api, model.id, perMessage),
+        ...stepsOf(
+          { turns: [...before, { ...pen.turn, parts: pen.turn.parts.slice(-1) }], provider: provider.id },
+          api,
+          model.id,
+          perMessage,
+        ),
         { role: 'user', text: GO_ON, images: [] },
       ]
       addedNow = []
