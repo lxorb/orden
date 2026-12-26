@@ -1,0 +1,110 @@
+name: testflight
+
+on:
+  workflow_dispatch:
+    inputs:
+      app:
+        description: 'The app to sign and send to TestFlight'
+        type: choice
+        required: true
+        default: notes
+        options: [notes, todo, chat, track]
+
+concurrency:
+  group: testflight-${{ inputs.app }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ios:
+    if: ${{ github.ref == 'refs/heads/unstable' || startsWith(github.ref, 'refs/tags/v') }}
+    runs-on: macos-latest
+    timeout-minutes: 90
+    env:
+      APP: ${{ inputs.app }}
+      APPLE_DEVELOPMENT_TEAM: ${{ secrets.APPLE_DEVELOPMENT_TEAM }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      APPLE_API_KEY: ${{ secrets.APPLE_API_KEY }}
+    steps:
+      - name: Every secret the signing needs is set
+        env:
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: |
+          missing=0
+          for name in APPLE_DEVELOPMENT_TEAM APPLE_API_ISSUER APPLE_API_KEY APPLE_API_PRIVATE_KEY; do
+            [ -n "${!name}" ] && continue
+            echo "::error::$name is not set"
+            missing=1
+          done
+          exit "$missing"
+
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - id: decide
+        run: bash scripts/build-version.sh
+
+      - uses: ./.github/actions/node
+
+      - uses: ./.github/actions/rust
+        with:
+          targets: aarch64-apple-ios
+
+      - name: The Xcode project, with the privacy manifest in it
+        run: |
+          pnpm --filter @orden/desktop exec tauri ios init
+          cd apps/desktop/src-tauri/gen/apple
+          cp ../../PrivacyInfo.xcprivacy ./*_iOS/
+          xcodegen generate --spec project.yml
+
+      - name: The app's own id, icons and Info.plist
+        run: |
+          echo "IDENTIFIED=$(node scripts/ios-app.mjs "$APP")" >>"$GITHUB_ENV"
+          mv apps/desktop/src-tauri/Info.plist apps/desktop/src-tauri/Info.ios.plist "$RUNNER_TEMP/"
+
+      - name: The key App Store Connect knows
+        env:
+          APPLE_API_PRIVATE_KEY: ${{ secrets.APPLE_API_PRIVATE_KEY }}
+        run: |
+          key="$HOME/.private_keys/AuthKey_$APPLE_API_KEY.p8"
+          mkdir -p "${key%/*}"
+          (umask 077 && printf '%s\n' "$APPLE_API_PRIVATE_KEY" >"$key")
+          echo "APPLE_API_KEY_PATH=$key" >>"$GITHUB_ENV"
+
+      - name: Build and sign the app
+        env:
+          VERSION: ${{ steps.decide.outputs.version }}
+          CODE: ${{ steps.decide.outputs.code }}
+          ORDEN_RELEASE: ${{ steps.decide.outputs.channel }}
+        run: |
+          numbered=$(jq -cn --arg version "${VERSION%%-*}" --arg code "$CODE" \
+            '{version: $version, bundle: {iOS: {bundleVersion: $code}}}')
+          pnpm --filter @orden/desktop exec tauri ios build --target aarch64 \
+            --export-method app-store-connect \
+            --config "src-tauri/tauri.$APP.conf.json" \
+            --config "$IDENTIFIED" \
+            --config "$numbered"
+
+      - name: What was signed is this app, with its privacy manifest
+        run: |
+          ipa=$(find "$PWD/apps/desktop/src-tauri/gen/apple/build" -name '*.ipa' | head -1)
+          test -n "$ipa"
+          echo "IPA=$ipa" >>"$GITHUB_ENV"
+          unzip -q "$ipa" -d "$RUNNER_TEMP/ipa"
+          app=$(find "$RUNNER_TEMP/ipa/Payload" -maxdepth 1 -name '*.app' | head -1)
+          codesign --verify --strict "$app"
+          test -f "$app/PrivacyInfo.xcprivacy"
+          node scripts/ios-app.mjs "$APP" --check "$app"
+
+      - name: Send it to TestFlight
+        run: |
+          xcrun altool --upload-app --type ios --file "$IPA" \
+            --apiKey "$APPLE_API_KEY" --apiIssuer "$APPLE_API_ISSUER"
+
+      - name: Take the key away
+        if: always()
+        run: rm -rf "$HOME/.private_keys"
