@@ -28,7 +28,17 @@ class Disk implements WorkDisk {
   before: ((op: Op, rel: string) => unknown) | null = null
   private clock = 5000
   private heard: ((news: SpaceNews) => void) | null = null
-  constructor(readonly files = new Map<string, { bytes: Uint8Array; mtime: number }>()) {}
+  readonly files = new Map<string, { bytes: Uint8Array; mtime: number }>()
+  constructor(private readonly folds = false) {}
+  private at(rel: string) {
+    if (!this.folds) return rel
+    const names = [...this.dirs, ...this.files.keys()]
+    return rel.split('/').reduce((above, part) => {
+      const path = above ? `${above}/${part}` : part
+      const real = names.find((one) => nameKey(`${one}/`).startsWith(nameKey(`${path}/`)))
+      return real?.slice(0, path.length) ?? path
+    }, '')
+  }
   private tell(...changes: SpaceChange[]) {
     const heard = this.heard
     if (heard) queueMicrotask(() => heard({ root: ROOT, changes, scan: false, gone: false }))
@@ -45,13 +55,14 @@ class Disk implements WorkDisk {
     const dirs = [...this.dirs].map((rel) => [rel, null] as const)
     return Object.fromEntries([...dirs, ...[...this.files].map(([rel, { bytes }]) => [rel, text(bytes)] as const)])
   }
-  put(rel: string, words: string, told = true) {
+  put(path: string, words: string, told = true) {
+    const rel = this.at(path)
     const kind = this.files.has(rel) ? 'modified' : 'created'
     this.files.set(rel, { bytes: encode(words), mtime: (this.clock += 7) })
     if (told) this.tell({ kind, ...this.listed(rel) })
   }
   drop(rel: string, told = true) {
-    this.files.delete(rel)
+    this.files.delete(this.at(rel))
     if (told) this.tell({ kind: 'removed', path: `${ROOT}/${rel}`, dir: false, id: null })
   }
   shut(rel: string) {
@@ -87,22 +98,25 @@ class Disk implements WorkDisk {
   }
   async read(rel: string) {
     await this.before?.('read', rel)
-    return this.files.get(rel)?.bytes ?? null
+    return this.files.get(this.at(rel))?.bytes ?? null
   }
-  private async holding(rel: string, over: string | null) {
+  private async holding(path: string, over: string | null) {
+    const rel = this.at(path)
     const file = this.files.get(rel)
     const hash = file ? await sha256(file.bytes) : null
     if (hash !== over || this.files.get(rel) !== file) throw new ChangedSince(rel)
   }
-  async write(rel: string, bytes: Uint8Array, over: string | null) {
-    await this.before?.('write', rel)
+  async write(path: string, bytes: Uint8Array, over: string | null) {
+    await this.before?.('write', path)
+    const rel = this.at(path)
     await this.holding(rel, over)
     this.writes += 1
     this.files.set(rel, { bytes, mtime: (this.clock += 7) })
     this.tell({ kind: over === null ? 'created' : 'modified', ...this.listed(rel) })
   }
-  async look(rel: string): Promise<There> {
-    await this.before?.('look', rel)
+  async look(path: string): Promise<There> {
+    await this.before?.('look', path)
+    const rel = this.at(path)
     const file = this.files.get(rel)
     if (this.hidden(rel)) return 'unread'
     if (file) return { size: file.bytes.byteLength, mtime: file.mtime }
@@ -113,7 +127,7 @@ class Disk implements WorkDisk {
     return this.there ? this.id : null
   }
   mkdir(rel: string) {
-    if (rel) this.dirs.add(rel)
+    if (rel) this.dirs.add(this.at(rel))
     else this.there = true
     return Promise.resolve()
   }
@@ -123,14 +137,17 @@ class Disk implements WorkDisk {
     this.drop(rel)
   }
   rmdir(rel: string) {
-    this.dirs.delete(rel)
+    this.dirs.delete(this.at(rel))
     return Promise.resolve()
   }
   async rename(from: string, to: string) {
     await this.before?.('rename', from)
     this.moved(from, to)
   }
-  private moved(from: string, to: string) {
+  private moved(was: string, now: string) {
+    const from = this.at(was)
+    const own = now.lastIndexOf('/') + 1
+    const to = (own ? `${this.at(now.slice(0, own - 1))}/` : '') + now.slice(own)
     const under = (rel: string) => rel === from || rel.startsWith(`${from}/`)
     for (const [rel, file] of [...this.files]) {
       if (!under(rel) || !this.files.delete(rel)) continue
@@ -166,23 +183,6 @@ const open: InternalFolder[] = []
 afterEach(() => {
   for (const one of open.splice(0)) one.close()
 })
-class Folded<T> extends Map<string, T> {
-  private spelling(rel: string) {
-    return [...this.keys()].find((one) => nameKey(one) === nameKey(rel)) ?? rel
-  }
-  override get(rel: string) {
-    return super.get(this.spelling(rel))
-  }
-  override has(rel: string) {
-    return super.has(this.spelling(rel))
-  }
-  override delete(rel: string) {
-    return super.delete(this.spelling(rel))
-  }
-  override set(rel: string, value: T) {
-    return super.set(this.spelling(rel), value)
-  }
-}
 async function store(bytes = new MemoryBytes(), foldsCase = false) {
   let keys = 0
   let clock = 1000
@@ -460,9 +460,8 @@ describe("a kept space's working folder", () => {
     await alike({ folder, disk }, want)
   })
   test('a name whose case alone is changed there is renamed in the store, and what is written after it goes in', async () => {
-    const folding = new Disk(new Folded<{ bytes: Uint8Array; mtime: number }>())
     const into = await store(new MemoryBytes(), true)
-    const { folder, mirror, disk } = await seeded({ 'Plan.md': 'first', 'Idea.md': 'idea' }, folding, into)
+    const { folder, mirror, disk } = await seeded({ 'Plan.md': 'first', 'Idea.md': 'idea' }, new Disk(true), into)
     disk.move('Plan.md', 'plan.md')
     disk.put('plan.md', 'edited after the rename')
     await idle(mirror)
@@ -865,7 +864,7 @@ describe('a stop at any step leaves no copy of words Orden wrote, and loses none
         const folds = change.includes('the case')
         const folder = await store(new MemoryBytes(), folds)
         await folder.write('Plan.md', 'first')
-        const disk = new Disk(folds ? new Folded() : undefined)
+        const disk = new Disk(folds)
         const words = () => [...disk.files.values()].map((file) => text(file.bytes))
         const notes = async () => Object.values(await insideOf(folder)).filter((one) => one !== null)
         const mirror = new Mirror(folder, disk)
@@ -933,6 +932,53 @@ describe('a stop at any step leaves no copy of words Orden wrote, and loses none
       await again.mirror.stop()
       await alike({ folder, disk }, {}, `stopped after step ${String(step)}`)
       expect(recorded(disk)['.root']?.laying).toEqual({})
+    }
+  })
+})
+describe('a note goes once a program removes its file, whatever became of the case of its name before', () => {
+  const cases = ['Dir', 'Dir/Plan.md'].flatMap((from) =>
+    ['the app', 'a program'].flatMap((who) => ['a stop', 'a file in use'].map((fault) => [from, who, fault] as const)),
+  )
+  test.each(cases)('%s is put in lower case by %s, with %s at any step', async (from, who, fault) => {
+    const to = from.toLowerCase()
+    for (const typed of [false, true]) {
+      for (const spelling of ['Dir/Plan.md', 'dir/plan.md']) {
+        for (let [step, met] = [0, true]; met; step += 1) {
+          const said = `${typed ? 'typed on, ' : ''}removed as ${spelling}, step ${String(step)}`
+          const into = await store(new MemoryBytes(), true)
+          await into.mkdir('Dir')
+          const { folder, mirror, disk } = await seeded({ 'Dir/Plan.md': 'one', 'Z.md': 'z' }, new Disk(true), into)
+          met = false
+          let wait = step
+          const stop = new Promise<void>((done) => {
+            disk.before = (op) => {
+              if (wait-- > 0) return undefined
+              met = true
+              if (fault === 'a file in use') return wait > -3 && Promise.reject(new Error(`${op}: in use`))
+              done()
+              return new Promise(() => undefined)
+            }
+          })
+          if (who === 'the app') await folder.move(from, to)
+          else disk.move(from, to)
+          if (typed) await folder.write('Dir/Plan.md', 'two')
+          await Promise.race([idle(mirror), stop])
+          if (fault === 'a stop') disk.before = null
+          const again = fault === 'a stop' ? (await started(folder, disk)).mirror : mirror
+          disk.before = null
+          const newest = typed ? 'two' : 'one'
+          const laid = Object.values(disk.inside()).includes(newest)
+          const top = from === 'Dir' ? to : 'Dir'
+          const name = `${top}${folder.spelled('Dir/Plan.md').slice(top.length)}`
+          disk.drop(spelling)
+          await idle(again)
+          await again.stop()
+          await (await started(folder, disk)).mirror.stop()
+          const left = { [top]: null, 'Z.md': 'z' }
+          await alike({ folder, disk }, laid ? left : { ...left, [name]: newest }, said)
+          expect(recorded(disk)['.root']?.laying, said).toEqual({})
+        }
+      }
     }
   })
 })

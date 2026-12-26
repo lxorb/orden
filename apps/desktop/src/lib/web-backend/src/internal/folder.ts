@@ -144,9 +144,7 @@ export class InternalFolder {
     this.id = newest?.id
     this.gen = newest?.gen ?? 0
     this.into = first ? 1 : 0
-    for (const [path, entry] of Object.entries(newest?.paths ?? {})) {
-      this.paths.set(this.keyOf(path), { path, entry })
-    }
+    for (const [path, entry] of Object.entries(newest?.paths ?? {})) this.place(path, entry)
     this.trashed = newest?.trash ?? []
     this.known = news
     this.become({ kind: 'readable' })
@@ -280,6 +278,11 @@ export class InternalFolder {
   spelled(path: string): string {
     return this.paths.get(this.keyOf(path))?.path ?? path
   }
+  private place(path: string, entry: InternalEntry) {
+    const own = Math.max(path.lastIndexOf('/'), 0)
+    const at = this.spelled(path.slice(0, own)) + path.slice(own)
+    this.paths.set(this.keyOf(at), { path: at, entry })
+  }
   async holds(path: string): Promise<boolean> {
     return (await this.at(path)) !== null || !path
   }
@@ -322,12 +325,10 @@ export class InternalFolder {
     return (await this.through(path, ({ key }) => this.bytes.read(key, piece))) ?? null
   }
   private folders(path: string, at: number): void {
-    for (const folder of parentsOf(path)) {
+    for (const folder of parentsOf(path).reverse()) {
       const there = this.atNow(folder)
       if (there?.key) throw new Error(`${folder} is a file`)
-      if (there) break
-      const entry = { key: null, made: at, modified: at, size: 0 }
-      this.paths.set(this.keyOf(folder), { path: folder, entry })
+      if (!there) this.place(folder, { key: null, made: at, modified: at, size: 0 })
     }
   }
   async mkdir(path: string): Promise<void> {
@@ -352,8 +353,7 @@ export class InternalFolder {
       const size = rewrote ?? (await this.keep(key, what))
       written = at
       this.folders(path, at)
-      const entry = { made: at, ...there?.entry, key, modified: at, size }
-      this.paths.set(this.keyOf(path), { path: there?.path ?? path, entry })
+      this.place(there?.path ?? path, { made: at, ...there?.entry, key, modified: at, size })
       if (there && rewrote === null) this.trashed.push(this.setAside(there, at))
       return true
     })
@@ -373,8 +373,7 @@ export class InternalFolder {
     await this.change(() => {
       const there = this.paths.get(this.keyOf(path))
       if (!there?.entry.key) throw new Error(`no file at ${path}`)
-      const entry = { ...there.entry, modified, made: made ?? there.entry.made }
-      this.paths.set(this.keyOf(path), { path: there.path, entry })
+      this.place(there.path, { ...there.entry, modified, made: made ?? there.entry.made })
       return true
     })
   }
@@ -411,7 +410,7 @@ export class InternalFolder {
       }
       this.folders(to, this.world.now())
       this.forget(moving)
-      for (const one of landed) this.paths.set(this.keyOf(one.path), one)
+      for (const { path, entry } of landed) this.place(path, entry)
       return true
     })
   }
@@ -469,7 +468,7 @@ export class InternalFolder {
       if (there && (there.key || entry.key)) throw new Error(`something is at ${path} already`)
       if (there) continue
       this.folders(path, this.world.now())
-      this.paths.set(this.keyOf(path), { path, entry })
+      this.place(path, entry)
     }
   }
   async remove(path: string, was?: number | Check, beside: readonly string[] = []): Promise<boolean> {
