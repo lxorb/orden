@@ -186,6 +186,15 @@ describe('maths', () => {
     ['Say $x$ 1 time.\n', ['math-inline']],
     ['From $5-$10 a head, or $5 and $9.\n', ['$5-$10'], ['math-']],
     ['$$$$\n', [], ['math-block']],
+    [
+      '$$a \\\\ b \\tag{7}$$\n',
+      [
+        'katex-html math-tagged',
+        '<span class="math-lines"><span class="katex-base">',
+        '</span></span><span class="katex-tag">',
+      ],
+    ],
+    ['$$a + b$$\n', ['katex-html'], ['math-tagged', 'math-lines']],
     ['Costs $$5 and $$6 in total.\n', [], ['math-']],
     [
       'The sum $$E = mc^2$$ sits here.\n',

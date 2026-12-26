@@ -160,6 +160,31 @@ def room_of_formulas(page) -> None:
         check(all(abs(one - token) <= 1.5 for one in got), f"formulas that are read stand {got} apart, not {token} each")
     read_and_back(page, read)
 @DRIVE.part(**kit.DESK)
+def numbers_of_formulas(page) -> None:
+    note = Note(DRIVE, page)
+    page.evaluate("() => window.ordenApp.modes.set('equationNumbers', true)")
+    terms = " + ".join(f"x_{{{at}}}" for at in range(1, 41))
+    note.write(f"top§\n\n$$\n{terms} \\tag{{7}}\n$$\n\n$$\n{terms}\n$$\n\n$$\na \\tag{{8}}\n$$\n\nend")
+    apart = """(end) => [...document.querySelectorAll('.katex-display')].map((shown) => {
+      shown.scrollLeft = end ? shown.scrollWidth : 0
+      const box = shown.getBoundingClientRect()
+      const terms = [...shown.querySelectorAll('.katex-base')].map((one) => one.getBoundingClientRect())
+      const number = shown.closest('.orden-math-block')?.querySelector('.orden-math-number')
+      const tag = number ?? shown.querySelector('.katex-tag .text')
+      if (!tag) return null
+      const range = document.createRange()
+      range.selectNodeContents(tag)
+      const right = Math.max(...terms.map((one) => one.right))
+      return Math.round(range.getBoundingClientRect().left - (number ? Math.min(right, box.right) : right))
+    })"""
+    def alone(where: str, count: int) -> None:
+        page.wait_for_function("(count) => document.querySelectorAll('.katex-display').length === count", arg=count)
+        for end in (False, True):
+            got = [one for one in page.evaluate(apart, end) if one is not None]
+            check(len(got) >= 2 and all(one > 4 for one in got), f"numbers {where} stand {got} px after their formulas, scrolled {end}")
+    alone("in the editor", 3)
+    read_and_back(page, lambda: alone("while reading", 3))
+@DRIVE.part(**kit.DESK)
 def marks_alone(page) -> None:
     note = Note(DRIVE, page)
     page.evaluate("() => window.ordenApp.modes.set('quietMarks', true)")

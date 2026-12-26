@@ -2474,8 +2474,32 @@ select:focus-visible,
   text-align: center;
 }
 #write .katex-display {
+  direction: ltr;
   margin: -0.6em 0;
   padding: 0.6em 0;
+}
+.katex-display > .katex > .katex-html.math-tagged {
+  display: flex;
+  align-items: last baseline;
+  width: max-content;
+  min-width: 100%;
+}
+.math-tagged::before {
+  content: '';
+  flex: 1 1 1em;
+}
+.math-lines {
+  flex: none;
+}
+.math-lines > .katex-newline {
+  display: block;
+}
+.katex-display > .katex > .katex-html.math-tagged > .katex-tag {
+  position: static;
+  flex: 1 0 0;
+  min-width: max-content;
+  padding-inline-start: 1em;
+  text-align: end;
 }
 #write .diagram {
   margin: 1.7em 0;

@@ -128,7 +128,13 @@ body {
   #write .katex-display > .katex {
     white-space: normal;
   }
-  #write .katex-display > .katex > .katex-html {
+  #write .katex-display > .katex > .math-tagged {
+    width: auto;
+  }
+  #write .math-lines {
+    flex: 0 1 auto;
+  }
+  #write :is(.katex-display > .katex > .katex-html:not(.math-tagged), .math-lines) {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;

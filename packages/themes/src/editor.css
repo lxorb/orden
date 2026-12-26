@@ -1200,11 +1200,22 @@
   + .orden-math-source {
   padding-top: var(--paragraph-gap);
 }
+.orden-math-block:has(> .orden-math-number) {
+  display: flex;
+  align-items: center;
+}
+.orden-math-block:has(> .orden-math-number)::before {
+  content: '';
+  flex: 1 1000 0.9em;
+}
+.orden-math-block:has(> .orden-math-number) > :first-child {
+  min-width: 0;
+}
 .orden-math-number {
-  position: absolute;
-  inset-inline-end: 0;
-  top: 50%;
-  transform: translateY(-50%);
+  flex: 1 0 0;
+  min-width: max-content;
+  padding-inline-start: 1em;
+  text-align: end;
   color: var(--muted);
   font-family: var(--font-content);
   font-size: 0.9em;

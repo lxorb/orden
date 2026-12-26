@@ -12,9 +12,12 @@ export function reaching(drawn: string): string {
     return past ? strut.replace('katex-strut', `katex-strut${past}`) : strut
   })
 }
+const TAGGED = /class="katex-html"([^>]*>)(.*)(?=<span class="katex-tag">)/s
+const besideItsTag = (drawn: string): string =>
+  drawn.replace(TAGGED, 'class="katex-html math-tagged"$1<span class="math-lines">$2</span>')
 const renderToString: typeof katex.renderToString = (tex, options) => {
   const drawn = katex.renderToString(tex, options)
-  return options?.displayMode ? drawn : reaching(drawn)
+  return options?.displayMode ? besideItsTag(drawn) : reaching(drawn)
 }
 const render: typeof katex.render = (tex, host, options) => {
   host.innerHTML = renderToString(tex, options)
