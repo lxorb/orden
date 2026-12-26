@@ -13,7 +13,7 @@ import {
   shareTaken,
   wordsHash,
 } from '../../platform/src/api'
-import { graceLeft, LEAVING_GRACE, leftAt, ownSlot, slotLock, slotOf, UNLOCKED } from './slot'
+import { CLOSED, graceLeft, LEAVING_GRACE, leftAt, ownSlot, slotLock, slotOf, UNLOCKED } from './slot'
 import { keysLeft, leftSession, sharesHeld } from './written'
 import { type Asks, cameBack, wordsOnto } from './unwritten'
 
@@ -73,6 +73,7 @@ async function untaken(drafts: readonly Draft[]): Promise<Draft[]> {
 export async function takeSessionsLeft(
   mine: number,
   take: (drafts: Draft[]) => Promise<void>,
+  starting: boolean,
   locks?: LockManager,
   now = Date.now(),
 ): Promise<number> {
@@ -85,6 +86,7 @@ export async function takeSessionsLeft(
     if (slot === null || living.has(slot)) continue
     if (!telling && (mine !== 0 || slot < UNLOCKED)) continue
     const left = leftAt(slot)
+    if (!starting && left !== CLOSED) continue
     const wait = graceLeft(left, now)
     if (wait) {
       again(wait)

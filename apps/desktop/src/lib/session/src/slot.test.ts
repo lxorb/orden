@@ -57,11 +57,11 @@ describe('a window takes a session of its own', () => {
     const { takeSessionsLeft } = await loadSessionsLeft()
     const take = vi.fn(() => Promise.resolve())
     living = [0, 2, 3]
-    await takeSessionsLeft(0, take)
+    await takeSessionsLeft(0, take, true)
     living = [0, 3]
-    await takeSessionsLeft(slots[2] ?? 0, take)
+    await takeSessionsLeft(slots[2] ?? 0, take, true)
     expect(take).not.toHaveBeenCalled()
-    await takeSessionsLeft(0, take)
+    await takeSessionsLeft(0, take, true)
     expect(take).toHaveBeenCalledTimes(1)
     expect(slots.map((slot) => storage.getItem(sessionOf(slot)) !== null)).toEqual([true, false, true])
     expect(await takeSlot(fakeLocks()), 'the first is only for the main window').toBe(1)

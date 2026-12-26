@@ -1,4 +1,4 @@
-import { isLeaving, leave, settleUp, trayKeeper, tuckedAway, writeOwed } from '../../parting/src/api'
+import { goodbye, isLeaving, leave, settleUp, trayKeeper, tuckedAway, writeOwed } from '../../parting/src/api'
 import { currentWindow, isDesktop, isMobile } from '../../platform/src/api'
 import { install, settled, settledForInstaller, updates } from '../../updates/src/api'
 import { agentMarks } from './agent-marks.svelte'
@@ -15,7 +15,10 @@ export async function guardClose(quitting: () => Promise<Quitting>): Promise<voi
     } else if (isMobile) void workspace.loadTree()
   })
   addEventListener('blur', () => writeOwed())
-  addEventListener('pagehide', () => settleUp())
+  addEventListener('pagehide', () => {
+    settleUp()
+    goodbye()
+  })
   const window = await currentWindow()
   await window.onCloseRequested((event) => void onClose(event, window))
   if (isDesktop) {
@@ -46,6 +49,7 @@ async function quit(window: Closable): Promise<void> {
     await settled()
     await install(updates.channel, true)
   } finally {
+    goodbye()
     await window.destroy().catch((error: unknown) => {
       leave(false)
       throw error

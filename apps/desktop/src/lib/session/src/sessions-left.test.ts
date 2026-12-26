@@ -3,7 +3,7 @@ import { memoryStorage } from '../../../../test/storage'
 import { type Absent, newShare } from '../../platform/src/api'
 import { asDrafts, takeSessionsLeft } from './sessions-left'
 import type { Draft } from './session'
-import { LEAVING_GRACE } from './slot'
+import { CLOSED, LEAVING_GRACE } from './slot'
 
 function stored(entries: Record<string, string>): Storage {
   const storage = memoryStorage(new Map(Object.entries(entries)))
@@ -45,6 +45,7 @@ async function leave(key: string, value: string, mine: number, reloads = 1) {
         calls.push(drafts)
         return Promise.resolve()
       },
+      true,
       locks,
     )
   }
@@ -82,7 +83,7 @@ describe('what a window that went left', () => {
   test('stays where it is if it could not be taken', async () => {
     const storage = stored({ 'orden:workspace:2': session([unsaved]) })
     const take = vi.fn(() => Promise.reject(new Error('no')))
-    await takeSessionsLeft(0, take, locks).catch(() => undefined)
+    await takeSessionsLeft(0, take, true, locks).catch(() => undefined)
     expect(storage.getItem('orden:workspace:2')).toContain(draftWords)
   })
   test('was taken once, however often the words went on to another window since', async () => {
@@ -93,7 +94,7 @@ describe('what a window that went left', () => {
       'orden:workspace:1': session([{ ...unsaved, share: 's' }]),
     })
     const take = vi.fn(() => Promise.resolve())
-    await takeSessionsLeft(0, take, locks)
+    await takeSessionsLeft(0, take, true, locks)
     expect(take).not.toHaveBeenCalled()
     expect(storage.getItem('orden:workspace:1')).toBeNull()
   })
@@ -111,7 +112,7 @@ describe('what a window that went left', () => {
     const waits: number[] = []
     const calls: number[] = []
     for (let wait = -1; wait; now += wait) {
-      waits.push((wait = await takeSessionsLeft(0, take, locks, now)))
+      waits.push((wait = await takeSessionsLeft(0, take, true, locks, now)))
       calls.push(take.mock.calls.length)
     }
     expect(waits).toEqual([LEAVING_GRACE - 4_000, 3_900, 0])
@@ -123,9 +124,14 @@ describe('what a window that went left', () => {
     ['navigate', 'leaving, its lock still held', LEAVING_GRACE, 0],
     ['navigate', 'living', 0, 0],
     ['reload', 'leaving, its lock let go', LEAVING_GRACE, 0],
+    ['reload', 'closed', 0, 1],
+    ['none', 'leaving, its lock let go', 0, 0],
+    ['none', 'crashed', 0, 0],
+    ['none', 'closed', 0, 1],
   ])('by a start of type %s, the window %s: look again in %i ms, taken %i times', async (type, other, wait, times) => {
     const now = Date.now()
-    const mark = other === 'living' ? {} : { 'orden:window-left:1': String(now) }
+    const said = { living: null, crashed: null, closed: CLOSED }[other]
+    const mark = said === null ? {} : { 'orden:window-left:1': String(said ?? now) }
     stored({ 'orden:workspace:1': session([unsaved]), ...mark })
     vi.spyOn(performance, 'getEntriesByType').mockReturnValue([{ type } as PerformanceNavigationTiming])
     if (other.endsWith('held')) vi.spyOn(AbortSignal, 'timeout').mockReturnValue(AbortSignal.abort())
@@ -138,7 +144,7 @@ describe('what a window that went left', () => {
       },
     } as unknown as LockManager
     const take = vi.fn(() => Promise.resolve())
-    expect(await takeSessionsLeft(0, take, leaving, now)).toBe(wait)
+    expect(await takeSessionsLeft(0, take, type !== 'none', leaving, now)).toBe(wait)
     expect(take).toHaveBeenCalledTimes(times)
   })
 })

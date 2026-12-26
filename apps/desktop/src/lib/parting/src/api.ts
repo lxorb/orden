@@ -1,6 +1,7 @@
 export {
   eachAlone,
   GIVE_UP,
+  goodbye,
   isLeaving,
   keepsWords,
   keptInTray,

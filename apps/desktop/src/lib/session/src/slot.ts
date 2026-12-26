@@ -1,4 +1,6 @@
+import { owes } from '../../parting/src/api'
 import {
+  heardElsewhere,
   ifFree,
   locksHere,
   forget,
@@ -43,7 +45,9 @@ function remember(slot: number) {
   }
 }
 export const LEAVING_GRACE = 10_000
+export const CLOSED = 1
 const leavingMark = (slot: number): KeyFor<'orden:window-left'> => `orden:window-left:${slot}`
+export const whenOneLeaves = (look: () => void) => heardElsewhere((key) => key.startsWith('orden:window-left:'), look)
 export const leftAt = (slot: number): number => Number(storedText(leavingMark(slot)))
 export function graceLeft(left: number, now: number): number {
   const came = performance.getEntriesByType('navigation').at(0) as PerformanceNavigationTiming | undefined
@@ -53,9 +57,11 @@ export function graceLeft(left: number, now: number): number {
 function holdingFrom(slot: number): number {
   forget(leavingMark(slot))
   remember(slot)
+  let comesBack = !('onpageswap' in globalThis)
   if (typeof window !== 'undefined') {
-    window.addEventListener('pagehide', () => keep(leavingMark(slot), String(Date.now())))
+    window.addEventListener('pageswap', ({ activation }) => (comesBack = activation !== null))
   }
+  owes('gone', () => keep(leavingMark(slot), String(comesBack ? Date.now() : CLOSED)))
   return slot
 }
 const forever = () => new Promise<never>(() => undefined)

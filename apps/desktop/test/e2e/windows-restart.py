@@ -1,5 +1,6 @@
 import json
 from collections.abc import Callable
+from contextlib import suppress
 from playwright.sync_api import Browser, BrowserContext, Error, Page
 from harness import Drive, harmless
 from kit import DESK
@@ -52,6 +53,10 @@ def close(*pages: Page) -> None:
     for page in pages:
         with page.expect_event("close"):
             page.close(run_before_unload=True)
+def crash(page: Page) -> None:
+    with page.expect_event("crash"), suppress(Error):
+        page.goto("chrome://crash", timeout=5000)
+    page.close()
 def held(page: Page, words: str, what: str) -> None:
     many = f"{WS}.tabs.filter((one) => one.note.text.includes({json.dumps(words)})).length === 1"
     DRIVE.wait_for(page, many, f"{words} in one tab {what}")
@@ -95,6 +100,35 @@ def with_no_room_to_write_it_down(browser: Browser) -> None:
     held(c, "WORDS-WITH-NO-ROOM", "where the storage is full")
     close(c)
     held(launch(context), "WORDS-WITH-NO-ROOM", "once there is room again")
+@DRIVE.part(bare=True)
+def closed_beside_one_that_stays(browser: Browser) -> None:
+    context = DRIVE.context(browser, **DESK)
+    a = launch(context)
+    opened(DRIVE, a, "Both")
+    path = a.evaluate(f"() => {WS}.active.path")
+    reloads, crashes, b = beside(DRIVE, a), beside(DRIVE, a), beside(DRIVE, a, "Both")
+    draft(DRIVE, reloads, "ITS-OWN")
+    draft(DRIVE, crashes, "OF-A-CRASH")
+    crashes.evaluate(f"async () => {{ {WS}.persist(); await {WS}.persisted }}")
+    crash(crashes)
+    put_in(a, "MINE-IN-A ")
+    put_in(b, "OF-THE-SAME-FILE ")
+    b.evaluate(f"() => {{ {WS}.saving.hurry = () => {{}} }}")
+    draft(DRIVE, b, "ONLY-IN-B")
+    reloads.route("**/*.js", lambda _: None)
+    reloads.reload(wait_until="commit")
+    close(b)
+    held(a, "ONLY-IN-B", "of the window that stays")
+    for words in ("ITS-OWN", "OF-A-CRASH"):
+        DRIVE.check(not a.evaluate(f"(words) => {WS}.tabs.some((one) => one.note.text.includes(words))", words), f"{words} taken from a window that may come back")
+    reloads.unroute("**/*.js")
+    DRIVE.ready(reloads)
+    for words in ("ITS-OWN", "OF-A-CRASH"):
+        held(reloads, words, "after a reload that another window's close fell into")
+    once(DRIVE, a, path, ["MINE-IN-A", "OF-THE-SAME-FILE", "Words about Both"])
+    close(reloads)
+    for words in ("ITS-OWN", "OF-A-CRASH"):
+        held(a, words, "of the window that stays, once that one is closed too")
 def old_words(browser: Browser, gone: bool) -> None:
     context = DRIVE.context(browser, **DESK)
     a = launch(context)
@@ -105,7 +139,7 @@ def old_words(browser: Browser, gone: bool) -> None:
     a.evaluate(
         f"() => {{ const ws = {WS}; ws.persist(); ws.persist = () => true; ws.saving.hurry = () => {{}} }}"
     )
-    a.close()
+    crash(a)
     if gone:
         b.evaluate(f"async (path) => {WS}.remove(path)", path)
     else:

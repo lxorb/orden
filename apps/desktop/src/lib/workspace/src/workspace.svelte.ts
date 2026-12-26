@@ -89,6 +89,7 @@ import {
   joinPath,
   openExternal,
   oneAtATime,
+  onePerKey,
   oneWriteAt,
   answered,
   mark,
@@ -942,7 +943,7 @@ class Workspace {
     if (!state) {
       const first = this.tabs.length ? undefined : this.files[0]
       if (first) await this.openFirst(first.path)
-      unawaited(this.takeWhatWasLeft(slot))
+      unawaited(this.lookForLeft(slot))
       return
     }
     if (state.layout) await this.applyLayout(state.layout, false)
@@ -951,7 +952,7 @@ class Workspace {
     this.onePane()
     await this.leaveArchived()
     for (const one of this.closed.stack) unawaited(this.closedWritten(one))
-    unawaited(this.takeWhatWasLeft(slot))
+    unawaited(this.lookForLeft(slot))
     markPainted('active tab painted')
   }
   private takeUp(state: Session) {
@@ -1004,10 +1005,21 @@ class Workspace {
     await this.kept?.by.goesDown(this.kept.key, words)
   }
   private arriving: Layout | null = null
-  private async takeWhatWasLeft(slot: number) {
+  private async lookForLeft(slot: number) {
+    const { whenOneLeaves } = await loadSlots()
+    const inTurn = onePerKey()
+    const look = (starting: boolean) =>
+      void inTurn('left', async () => {
+        const wait = await this.takeWhatWasLeft(slot, starting)
+        if (wait) after(() => look(starting), wait)
+      })
+    whenOneLeaves(() => look(false))
+    look(true)
+  }
+  private async takeWhatWasLeft(slot: number, starting: boolean): Promise<number> {
     try {
       const { keysLeft } = await loadWritten()
-      if (!(await keysLeft(slot)).length) return
+      if (!(await keysLeft(slot)).length) return 0
       const { asDrafts, takeSessionsLeft } = await loadSessionsLeft()
       const take = async (drafts: Draft[]) => {
         const read = async (path: string) =>
@@ -1026,10 +1038,10 @@ class Workspace {
         this.persist()
         if (!(await this.persisted)) throw new Error('no room to write them down')
       }
-      const wait = await takeSessionsLeft(slot, take)
-      if (wait) after(() => void this.takeWhatWasLeft(slot), wait)
+      return await takeSessionsLeft(slot, take, starting)
     } catch (error) {
       log('warn', `session: what another window left stays where it is - ${String(error)}`)
+      return 0
     }
   }
   private async tabsFrom(drafts: Draft[], paneId: string): Promise<Tab[]> {

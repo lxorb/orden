@@ -70,7 +70,7 @@ const rows = async () =>
 async function takenAsDrafts(asked: LockManager | null = locks): Promise<Draft[]> {
   const { takeSessionsLeft } = await loadSessionsLeft()
   const taken: Draft[] = []
-  await takeSessionsLeft(0, (drafts) => Promise.resolve(void taken.push(...drafts)), asked ?? undefined)
+  await takeSessionsLeft(0, (drafts) => Promise.resolve(void taken.push(...drafts)), true, asked ?? undefined)
   return taken
 }
 const refusing = () =>
@@ -493,7 +493,7 @@ test('words another window left are there once, when the storage is full while t
   const taking = async (drafts: Draft[]) => {
     if (!(await writeSession(KEY, session(drafts)))) throw new Error('no room')
   }
-  await takeSessionsLeft(0, taking, locks)
+  await takeSessionsLeft(0, taking, true, locks)
   full.mockRestore()
   await startAgain()
   expect([...(await wordsBack()), ...(await takenAsDrafts())].map((one) => one.doc)).toEqual(['LEFT'])

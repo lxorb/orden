@@ -1,5 +1,11 @@
-type Turn = 'words' | 'work' | 'last' | 'end'
-const owing: Record<Turn, Set<() => void>> = { words: new Set(), work: new Set(), last: new Set(), end: new Set() }
+type Turn = 'words' | 'work' | 'last' | 'end' | 'gone'
+const owing: Record<Turn, Set<() => void>> = {
+  words: new Set(),
+  work: new Set(),
+  last: new Set(),
+  end: new Set(),
+  gone: new Set(),
+}
 export function owes(turn: Turn, write: () => void): void {
   owing[turn].add(write)
 }
@@ -18,6 +24,7 @@ function write(...turns: Turn[]): void {
 export const surfacesToWords = () => write('words')
 export const writeOwed = () => write('words', 'work', 'last')
 export const settleUp = () => write('words', 'work', 'last', 'end')
+export const goodbye = () => write('gone')
 export const GIVE_UP = 3000
 let leaving = false
 export function leave(gone: boolean): void {
