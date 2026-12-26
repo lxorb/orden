@@ -1,11 +1,8 @@
-export function copySelection(): void {
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- the Clipboard API cannot read the focused element's selection
-  document.execCommand('copy')
-}
-export function cutSelection(): void {
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- nothing in the Clipboard API removes the selection it copied
-  document.execCommand('cut')
-}
+export const act = (way: 'copy' | 'cut' | 'delete' | 'insertText', words?: string): boolean =>
+  // eslint-disable-next-line @typescript-eslint/no-deprecated -- nothing else copies, cuts or types as the reader does, with the field's own undo
+  document.execCommand(way, false, words)
+export const copySelection = (): void => void act('copy')
+export const cutSelection = (): void => void act('cut')
 export async function copyText(text: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text)

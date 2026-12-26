@@ -1,6 +1,7 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { LOCK_MARK, ORDER_MARK } from '../../ui-kit/src/api'
+  import { writeField } from '../../ui-controls/src/api'
   import ArrangeBuilder from './ArrangeBuilder.svelte'
   import AutomationsBuilder from './AutomationsBuilder.svelte'
   import ButtonBuilder from './ButtonBuilder.svelte'
@@ -131,7 +132,7 @@
           if (event.key === 'Escape' && live.typed) {
             event.preventDefault()
             event.stopPropagation()
-            live.search('')
+            writeField(event.currentTarget, '')
           }
         }}
       />

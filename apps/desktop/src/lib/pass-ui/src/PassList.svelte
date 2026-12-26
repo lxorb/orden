@@ -1,5 +1,6 @@
 <script lang="ts">
   import { BackButton, keyElsewhere, menu } from '../../ui-kit/src/api'
+  import { writeField } from '../../ui-controls/src/api'
   import { Mascot } from '../../mascot/src/api'
   import { blank } from '@orden/pass/envelope'
   import type { Item } from '@orden/pass/types'
@@ -166,7 +167,7 @@
         onkeydown={(event) => {
           if (event.key === 'Escape' && ui.query) {
             event.preventDefault()
-            ui.query = ''
+            writeField(event.currentTarget, '')
           } else if (event.key === 'ArrowDown') {
             stepTo(event)
           }

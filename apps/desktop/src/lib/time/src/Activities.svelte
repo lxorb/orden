@@ -6,7 +6,7 @@
   import { dur, fly } from '../../platform/src/api'
   import { iconChoosing } from '@orden/contracts'
   import { ownColour } from '../../theme/src/api'
-  import { Reorder, Sheet, Swatches } from '../../ui-controls/src/api'
+  import { Reorder, Sheet, Swatches, writeField } from '../../ui-controls/src/api'
   import { DIVIDER, hang, menu, layer, prompt, Twist } from '../../ui-kit/src/api'
   import { archiving, GOALS, moves, named } from './activity-acts'
   import ActivityMark from './ActivityMark.svelte'
@@ -36,7 +36,7 @@
   )
   function added() {
     if (adding.trim()) time.addActivity(adding)
-    adding = ''
+    writeField(adder, '')
   }
   async function askGoal(activity: Activity, per: Per, title: string) {
     const was = time.goalFor(activity.id, per)

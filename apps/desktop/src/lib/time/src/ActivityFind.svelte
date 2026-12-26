@@ -2,7 +2,7 @@
   import { sought } from '@orden/markdown/words'
   import { tick, untrack } from 'svelte'
   import ActivityMark from './ActivityMark.svelte'
-  import { Lit } from '../../ui-controls/src/api'
+  import { Lit, writeField } from '../../ui-controls/src/api'
   import { activityName } from './records'
   import { time } from './time.svelte'
 
@@ -54,7 +54,7 @@
     if (event.key === 'Escape') {
       event.preventDefault()
       event.stopPropagation()
-      if (typed) typed = ''
+      if (typed) writeField(field, '')
       else onescape()
     } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()

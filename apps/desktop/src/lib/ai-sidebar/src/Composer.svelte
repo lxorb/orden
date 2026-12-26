@@ -10,7 +10,7 @@
   import { shownPath } from '@orden/markdown/shown'
   import { Cross, DIVIDER, enterSends, type IconNode, menu, layer } from '../../ui-kit/src/api'
   import { region, fly, samePath, textIn, withinSpace } from '../../platform/src/api'
-  import { chooseFiles, Facts, Glyph, Lit, longPaste } from '../../ui-controls/src/api'
+  import { chooseFiles, Facts, Glyph, Lit, longPaste, writeField } from '../../ui-controls/src/api'
   import { links } from '../../link-index/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { views, whileShown } from '../../panes/src/api'
@@ -272,15 +272,7 @@
   function onInput() {
     caret = field?.selectionStart ?? 0
   }
-  $effect.pre(() => {
-    const now = chat.text
-    if (!field || field.value === now || field !== document.activeElement) return
-    const { value, selectionStart, selectionEnd } = field
-    const kept = (at: number) => now.length - (now.endsWith(value.slice(at)) ? value.length - at : 0)
-    field.value = now
-    field.setSelectionRange(kept(selectionStart), kept(selectionEnd))
-    onInput()
-  })
+  $effect.pre(() => writeField(field, chat.text))
   let composed = (): void => undefined
   const composing = () => {
     composed()

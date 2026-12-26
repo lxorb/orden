@@ -5,7 +5,7 @@
   import type { Who } from '@orden/chats'
   import { cubicOut } from 'svelte/easing'
   import { drags, layer, menu, type MenuEntry, viewport } from '../../../ui-kit/src/api'
-  import { copyText } from '../../../ui-controls/src/api'
+  import { copyText, writeField } from '../../../ui-controls/src/api'
   import { dur, fly, localNumber } from '../../../platform/src/api'
   import { Avatar } from '../../../faces/src/api'
   import { host } from './host'
@@ -137,7 +137,7 @@
         onkeydown={(event) => {
           if (event.key === 'Escape' && filter) {
             event.preventDefault()
-            filter = ''
+            writeField(event.currentTarget, '')
           }
         }}
       />

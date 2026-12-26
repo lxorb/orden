@@ -10,6 +10,7 @@
   import { Mascot } from '../../mascot/src/api'
   import { tabAsk, type TabAsk } from '../../workspace/src/api'
   import { menu } from '../../ui-kit/src/api'
+  import { writeField } from '../../ui-controls/src/api'
   import { dayName, historyRows, onScreen } from './history-list'
   import { shownHost } from '@orden/scan/web-address'
   import { siteMark } from './pages.svelte'
@@ -119,7 +120,7 @@
         if (event.key === 'Escape' && typed) {
           event.preventDefault()
           event.stopPropagation()
-          typed = ''
+          writeField(event.currentTarget, '')
         } else if (event.key === 'ArrowDown') {
           event.preventDefault()
           focusRow(1)

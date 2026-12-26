@@ -9,6 +9,7 @@ globalThis.ResizeObserver = NoLayout
 globalThis.requestAnimationFrame = (run: FrameRequestCallback) =>
   setTimeout(() => run(performance.now()), 16) as unknown as number
 globalThis.cancelAnimationFrame = (frame: number) => clearTimeout(frame)
+Object.defineProperty(document, 'execCommand', { value: () => false, writable: true, configurable: true })
 if (!('inert' in HTMLElement.prototype)) {
   Object.defineProperty(HTMLElement.prototype, 'inert', {
     get(this: HTMLElement) {

@@ -11,6 +11,7 @@ import {
   type TextField,
 } from '../../ui-kit/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
+import { act } from '../../ui-controls/src/api'
 
 export function showFieldMenu(event: MouseEvent, field: TextField): void {
   menu.show(event, fieldEntries(field), { keepFocus: true })
@@ -65,8 +66,7 @@ async function pasteInto(field: TextField): Promise<void> {
   if (!text) return
   field.focus()
   if (!field.matches(':focus')) return
-  // eslint-disable-next-line @typescript-eslint/no-deprecated -- the only edit a field's own undo keeps
-  if (document.execCommand('insertText', false, text)) return
+  if (act('insertText', text)) return
   const end = field.value.length
   try {
     field.setRangeText(text, field.selectionStart ?? end, field.selectionEnd ?? end, 'end')

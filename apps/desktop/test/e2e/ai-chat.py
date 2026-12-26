@@ -231,7 +231,7 @@ def long(page: Any) -> None:
 def in_a_window_that_is_closed(page: Any) -> None:
     ready(page)
     reloads, closes = another(DRIVE, page), another(DRIVE, page)
-    typed = {page: "MINE three", reloads: "ITS-OWN", closes: "HALF-A-THOUGHT"}
+    typed = {page: "😁 MINE three", reloads: "ITS-OWN", closes: "😀 HALF-A-THOUGHT"}
     for one in (reloads, closes):
         panel(one)
     for one, said in typed.items():
@@ -249,6 +249,11 @@ def in_a_window_that_is_closed(page: Any) -> None:
     DRIVE.wait_for(page, f"{field}.split('HALF-A-THOUGHT').length === 2 && {field}.includes('MINE')", "the words of a closed window beside its own")
     page.keyboard.type("two ")
     DRIVE.wait_for(page, f"{field}.endsWith('MINE two three')", "the caret to stay where it was in the words of this window")
+    whole = page.locator(FIELD).input_value()
+    DRIVE.check(whole == "😀 HALF-A-THOUGHT\n\n😁 MINE two three", f"the words are not whole: {whole!r}")
+    for keys in ["Control+z"] * 9 + ["Control+Shift+z"] * 9:
+        page.keyboard.press(keys)
+    DRIVE.check(page.locator(FIELD).input_value() == whole, "undo and redo write other words than were there")
     DRIVE.check("ITS-OWN" not in page.locator(FIELD).input_value(), "words taken from a window that only reloads")
     reloads.unroute("**/*.js")
     DRIVE.ready(reloads)

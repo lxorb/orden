@@ -12,7 +12,7 @@
   import Waiting from './review/Waiting.svelte'
   import Thinking from './Thinking.svelte'
   import { Cross, enterSends, hear, layer, scrollbar, together } from '../../ui-kit/src/api'
-  import { Copied, longPaste, trap } from '../../ui-controls/src/api'
+  import { Copied, longPaste, trap, writeField } from '../../ui-controls/src/api'
   import { dur, fade, fly, LAYER, scale } from '../../platform/src/api'
   import { workspace } from '../../workspace/src/api'
   import { settingsWindow } from '@orden/contracts'
@@ -32,6 +32,7 @@
   const turns = $derived(quick.turns)
   const last = $derived(turns.at(-1))
   const done = $derived(last?.role === 'model' && !quick.running ? last : null)
+  $effect.pre(() => writeField(field, now.question))
   $effect(() => layer(quick.open && !docked, () => quick.close()))
   $effect(() => {
     if (docked && quick.open) requestAnimationFrame(() => field?.focus())

@@ -13,6 +13,7 @@
     type Token,
     tokenAt,
   } from './chip-field'
+  import { writeField } from './write-field'
 
   /* eslint-disable prefer-const -- value, kept and input are bindable, and a $props() pattern cannot be split */
   let {
@@ -47,6 +48,7 @@
   $effect.pre(() => {
     if (value !== seen) untrack(carry)
   })
+  $effect.pre(() => writeField(input, value))
   export function cut(length: number): void {
     carry()
     kept = kept.filter((one) => one.from >= length).map(({ from, to }) => ({ from: from - length, to: to - length }))

@@ -1,3 +1,5 @@
+import { writeField } from '../../ui-controls/src/api'
+
 export type Field = HTMLTextAreaElement | HTMLInputElement
 export function spacedIn(before: string, words: string, after: string): string {
   if (!words) return ''
@@ -68,9 +70,8 @@ export class Spot {
   private write(value: string): void {
     if (value === this.field.value) return
     this.writing = true
-    this.field.value = value
+    writeField(this.field, value)
     this.written = value
-    this.field.dispatchEvent(new Event('input', { bubbles: true }))
     this.writing = false
   }
   private readonly typed = () => {

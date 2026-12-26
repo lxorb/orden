@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { Spot, spacedIn } from './spot'
 
 let box: HTMLElement
@@ -43,6 +43,19 @@ describe('dictated words', () => {
     spot.show('Kannst du bitte den Pull Request reviewen?', false)
     expect(one.value).toBe('Kannst du bitte den Pull Request reviewen?')
     expect(one.selectionStart).toBe(one.value.length)
+  })
+  test('are whole, and told once, in a field whose browser takes only a part of them', () => {
+    const one = field('Hallo Welt', 5)
+    const told: string[] = []
+    one.addEventListener('input', () => told.push(one.value))
+    vi.spyOn(document, 'execCommand').mockImplementationOnce((_way, _ui, words) => {
+      one.value = String(words).slice(0, 12)
+      one.dispatchEvent(new Event('input', { bubbles: true }))
+      return true
+    })
+    new Spot(one, () => undefined).show('liebe', false)
+    expect(one.value).toBe('Hallo liebe Welt')
+    expect(told).toEqual(['Hallo liebe Welt'])
   })
   test('raise an input, so a field bound to state takes them as typing', () => {
     const one = field('', 0)

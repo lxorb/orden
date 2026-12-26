@@ -1,6 +1,7 @@
 export { default as CanvasColours } from './CanvasColours.svelte'
 export { default as CanvasKey } from './CanvasKey.svelte'
-export { copySelection, copyText, cutSelection } from './clipboard'
+export { act, copySelection, copyText, cutSelection } from './clipboard'
+export { writeField } from './write-field'
 export { Copied, SAID_FOR } from './copied.svelte'
 export { copyPicture } from './copy-picture'
 export { percent, TERMINAL_CONTRAST } from './content-ground'
