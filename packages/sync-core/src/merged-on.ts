@@ -7,6 +7,8 @@ import { charAt, charBefore, isWordChar, tokens } from '@orden/rooms/words'
 interface Piece {
   gap: string | null
   text: string
+  open?: string
+  line?: Piece
 }
 type Pieces = readonly Piece[]
 interface Read {
@@ -14,6 +16,7 @@ interface Read {
   pieces: Pieces
   tail: string
 }
+type Three = [Read, Read, Read]
 interface Added extends Piece {
   after: number
   before: number
@@ -35,16 +38,15 @@ interface Level {
 }
 function read(list: readonly string[]): Read {
   const pieces: Piece[] = []
-  let [lead, gap, end] = ['', '', '']
+  let [lead, gap] = ['', '']
   for (const piece of list) {
     if (piece.trim()) {
-      end = piece.endsWith('\n') ? '\n' : ''
       if (!pieces.length) lead = gap
-      pieces.push({ gap: pieces.length ? gap : null, text: piece.slice(0, piece.length - end.length) })
-      gap = ''
+      pieces.push({ gap: pieces.length ? gap : null, text: piece.replace(/\n$/, '') })
+      gap = piece.endsWith('\n') ? '\n' : ''
     } else gap += piece
   }
-  return { lead, pieces, tail: end + gap }
+  return { lead, pieces, tail: gap }
 }
 function alike(one: Pieces, other: Pieces, sticks = false): readonly Pair[] {
   const coded = coder()
@@ -91,8 +93,58 @@ function paired(one: Pieces, other: Pieces, fits: (one: string, other: string) =
   }
   return out
 }
-function sideOf(base: Pieces, level: Level, text: string): Side {
-  const side = read(level.split(text))
+const inLine = (gap: string | null) => gap !== null && !gap.includes('\n')
+const marksIn = (text: string) => /^\s*(?:(?:[-*+>]|#+|\d+[.)])\s+|\[[ xX]\]\s+)*/.exec(text)?.[0].length ?? 0
+const without = (open: string, text: string) =>
+  text.slice(text.startsWith(open) ? open.length : marksIn(text.slice(0, marksIn(open) + 1)))
+type Word = Piece & { row: number; at: number }
+function wordsIn({ text }: Piece, row: number): Word[] {
+  let [at, end] = [0, 0]
+  return tokens(text).flatMap((token) => {
+    const word = { gap: null, text: token, row, at }
+    end += token.length
+    if (lettersIn(token) || !token.trim()) at = end
+    return lettersIn(token) ? [word] : []
+  })
+}
+function kept(base: Pieces, side: Pieces) {
+  const [mine, theirs] = [base.flatMap(wordsIn), side.flatMap(wordsIn)]
+  const fits = new Map<string, number>()
+  let [last, before]: (Word | undefined)[] = []
+  return alike(mine, theirs).flatMap(([at, to]) => {
+    const [here, there] = [mine[at], theirs[to]] as [Word, Word]
+    const rows = `${String(here.row)} ${String(there.row)}`
+    if (!fits.has(rows)) fits.set(rows, akin(base[here.row]?.text ?? '', side[there.row]?.text ?? ''))
+    if (!fits.get(rows)) return []
+    const [one, line, from] = [last?.row === here.row, before?.row === there.row, last?.at ?? 0]
+    ;[last, before] = [here, there]
+    return [{ here, there, from, one, line }]
+  })
+}
+function cut(line: Piece, here: number, cuts: readonly { row: number; at: number; open: string }[]): Piece[] {
+  let [from, gap, open] = [0, line.gap, '']
+  return [...cuts.filter(({ row }) => row === here), { at: Infinity, open: '' }].map((next) => {
+    const words = next.at < Infinity ? line.text.slice(from, next.at).trimEnd() : line.text.slice(from)
+    const piece = { gap, text: open + words, open, line }
+    ;[from, gap, open] = [next.at, line.text.slice(from + words.length, next.at), next.open]
+    return piece
+  })
+}
+function evened(texts: Three): Three {
+  const base = texts[0].pieces
+  const words = texts.map(({ pieces }) => kept(base, pieces))
+  const rows = words.map((list) => new Set(list.map(({ here }) => here.row)))
+  const broken = words.flat().filter(({ here, one, line }) => one && !line && rows.every((all) => all.has(here.row)))
+  return texts.map((text, side): Read => {
+    const cuts = (words[side] ?? []).flatMap(({ here, there, from, one, line }) => {
+      const breaks = broken.some(({ here: { row, at } }) => row === here.row && at > from && at <= here.at)
+      const open = one ? '' : (base[here.row]?.text.slice(0, here.at) ?? '')
+      return line && (breaks || !one) ? [{ row: there.row, at: there.at, open }] : []
+    })
+    return { ...text, pieces: text.pieces.flatMap((piece, row) => cut(piece, row, cuts)) }
+  }) as Three
+}
+function sideOf(base: Pieces, level: Level, side: Read): Side {
   const held = new Map<number, Piece>()
   const added: Added[] = []
   let [after, here] = [-1, 0]
@@ -102,9 +154,9 @@ function sideOf(base: Pieces, level: Level, text: string): Side {
     let [left, right] = [here, until]
     while (marks && left < until && side.pieces[left]?.gap === '') left++
     while (marks && right > here && side.pieces[right]?.gap === '') right--
-    for (const [at, { gap, text }] of own.entries()) {
+    for (const [at, one] of own.entries()) {
       const sticks = Number(here + at >= right) - Number(here + at < left)
-      added.push({ gap: level.rows ? gap : (gap ?? piece?.gap ?? null), text, after, before, sticks })
+      added.push({ ...one, gap: level.rows ? one.gap : (one.gap ?? piece?.gap ?? null), after, before, sticks })
     }
     if (piece) held.set(before, piece)
     after = before
@@ -117,7 +169,7 @@ function chosen(was: string | null, one: string | null, other: string | null): s
   return one === was || (other !== was && other.length > one.length) ? other : one
 }
 function earlier(one: Added, other: Added): boolean {
-  const opens = ({ gap }: Added) => Number(!!gap?.includes('\n'))
+  const opens = ({ gap }: Added) => Number(!!gap?.includes('\n', 1))
   const first = other.after - one.after || other.before - one.before || opens(other) - opens(one)
   return (first || other.sticks - one.sticks || one.sticks) >= 0
 }
@@ -125,8 +177,8 @@ function together(one: readonly Added[], other: readonly Added[], same: Pairs<Ad
   if (!one.length || !other.length) return [...one, ...other]
   const out: Piece[] = []
   let opened = false
-  const put = ({ gap, text }: Piece, sticks: number) => {
-    out.push({ gap: opened ? '' : gap, text })
+  const put = (piece: Piece, sticks: number) => {
+    out.push(opened ? { ...piece, gap: '' } : piece)
     opened = sticks > 0
   }
   let [at, there] = [0, 0]
@@ -142,7 +194,7 @@ function together(one: readonly Added[], other: readonly Added[], same: Pairs<Ad
     const [mine, theirs] = [one[to], other[until]]
     if (mine && theirs) {
       const fuller = theirs.text.trim().length - mine.text.trim().length || theirs.text.length - mine.text.length
-      put({ gap: chosen('', mine.gap, theirs.gap), text: (fuller < 0 ? mine : theirs).text }, mine.sticks)
+      put({ ...(fuller < 0 ? mine : theirs), gap: chosen('', mine.gap, theirs.gap) }, mine.sticks)
     }
     at = to + 1
     there = until + 1
@@ -185,15 +237,19 @@ function movedOnce(base: Pieces, one: Side, other: Side): void {
   }
 }
 function merged(level: Level, base: string, local: string, remote: string): string {
-  const was = read(level.split(base))
-  const [one, other] = [sideOf(was.pieces, level, local), sideOf(was.pieces, level, remote)]
+  const texts = [base, local, remote].map((text) => read(level.split(text))) as Three
+  const [was, mineRead, theirsRead] = level.rows ? evened(texts) : texts
+  const [one, other] = [sideOf(was.pieces, level, mineRead), sideOf(was.pieces, level, theirsRead)]
   if (level.rows) movedOnce(was.pieces, one, other)
   let [first, said, last, blank] = ['', '', '', '']
+  let from: (Piece | undefined)[] = []
   const more = (old: string | null, now?: string | null) =>
     level.rows && now ? now.slice(old?.length ?? Infinity) : ''
-  const say = (piece: Piece) => {
-    said += (said && level.between(last, piece)) + piece.text
-    last = piece.text
+  const say = (piece: Piece, hard: string | null = null, beside = piece) => {
+    const gap = inLine(piece.gap) && !from.includes(piece.line) ? hard : piece.gap
+    const text = inLine(gap) ? without(piece.open ?? '', piece.text) : piece.text
+    said += (said && level.between(last, { gap, text })) + text
+    ;[last, from] = [text, [piece.line, beside.line]]
   }
   let [mine, theirs]: [Added[], Added[]] = [[], []]
   let [here, there] = [0, 0]
@@ -204,11 +260,11 @@ function merged(level: Level, base: string, local: string, remote: string): stri
     if (piece && !(left && right)) {
       const edited = left ?? right
       const text = edited && edited.text !== piece.text && level.both(piece.text, edited.text, '')
-      if (text) (left ? mine : theirs).push({ gap: edited.gap, text, after: at - 1, before: at + 1, sticks: 0 })
+      if (text) (left ? mine : theirs).push({ ...edited, open: '', text, after: at - 1, before: at + 1, sticks: 0 })
       else blank += more(piece.gap, edited?.gap)
       continue
     }
-    together(mine, theirs, level.same).forEach(say)
+    for (const one of together(mine, theirs, level.same)) say(one)
     mine = []
     theirs = []
     if (!piece || !left || !right) break
@@ -217,8 +273,10 @@ function merged(level: Level, base: string, local: string, remote: string): stri
     const gap = blank ? (now ?? '') + blank : now
     if (!said) first = more(piece.gap, gap)
     blank = ''
-    if (left.text === text || left.text === right.text) say({ gap, text: right.text })
-    else say({ gap, text: right.text === text ? left.text : level.both(text, left.text, right.text) })
+    const same = left.text === text || left.text === right.text
+    const both = same ? right.text : right.text === text ? left.text : level.both(text, left.text, right.text)
+    const [soft, beside] = inLine(left.gap) && (left.open ?? '') >= (right.open ?? '') ? [left, right] : [right, left]
+    say({ ...soft, gap, text: both }, piece.gap, beside)
   }
   const around = (which: 'lead' | 'tail') =>
     chosen(
@@ -286,7 +344,9 @@ const lines: Level = {
     let [at, there] = [0, 0]
     return [...paired(base, side, akin), [base.length, side.length] as const].flatMap(([to, until]) => {
       const even = to - at === until - there
-      const out = Array.from({ length: even ? to - at : 0 }, (_, one) => [at + one, there + one] as const)
+      const beside = Array.from({ length: even ? to - at : 0 }, (_, one) => [at + one, there + one] as const)
+      const wordy = (piece?: Piece) => tokens(piece?.text ?? '').some(lettersIn)
+      const out = beside.filter(([one, two]) => wordy(base[one]) === wordy(side[two]))
       if (to < base.length && until < side.length) out.push([to, until])
       ;[at, there] = [to + 1, until + 1]
       return out
@@ -303,7 +363,7 @@ const lines: Level = {
     const apart = wrote(one) && wrote(other) && !heldIn(one, other) && !heldIn(other, one)
     return apart ? `${one}\n${other}` : merged(words, base, one, other)
   },
-  between: (_, { gap }) => `\n${gap ?? ''}`,
+  between: (_, { gap }) => gap ?? '\n',
 }
 export function mergedOn(base: string, local: string, remote: string): string {
   if (local === base || local === remote) return remote

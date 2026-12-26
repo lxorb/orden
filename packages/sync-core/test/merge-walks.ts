@@ -2,7 +2,7 @@ import { Random } from './sim/random'
 
 export const KINDS = ['daily', 'enter', 'near', 'edit', 'join', 'both', 'wrap', 'plain', 'matter'] as const
 export type Kind = (typeof KINDS)[number]
-export type Fault = 'lost' | 'matter' | 'fence' | 'twice' | 'order' | 'broken' | 'split' | 'back' | 'glued'
+export type Fault = 'lost' | 'matter' | 'fence' | 'twice' | 'order' | 'stray' | 'broken' | 'split' | 'back' | 'glued'
 interface Line {
   mark: string
   words: string[]
@@ -192,6 +192,18 @@ function turned(local: string, remote: string, out: string): boolean {
     }),
   )
 }
+function strayed(base: string, side: string, out: string): boolean {
+  const [was, now] = [new Set(wordsOf(base)), new Set(wordsOf(out))]
+  const rows = out.split('\n').map((line) => new Set(wordsOf(line)))
+  return side.split('\n').some((line) => {
+    const beside = wordsOf(line).filter((word) => was.has(word) && now.has(word))
+    const typed = wordsOf(line).filter((word) => !was.has(word) && now.has(word))
+    return (
+      beside.length > 0 &&
+      typed.some((word) => !rows.some((has) => has.has(word) && beside.some((one) => has.has(one))))
+    )
+  })
+}
 function ofOneLine({ lines, sides }: Three, out: string): readonly Fault[] {
   const rows = out.split('\n').map((line) => new Set(wordsOf(line)))
   return lines.flatMap((line, row): Fault[] => {
@@ -222,6 +234,7 @@ export function faultsOf(three: Three, out: string): Set<Fault> {
   if (sides.every(hasMatter) && !hasMatter(out)) faults.add('matter')
   if (!sides.some(endsInCode) && endsInCode(out)) faults.add('fence')
   if (turned(local, remote, out)) faults.add('order')
+  if ([local, remote].some((side) => strayed(base, side, out))) faults.add('stray')
   const lines = new Set(out.split('\n'))
   const isNew = (line: string) => wordsOf(line).length && wordsOf(line).every((word) => !was(word))
   if ([local, remote].some((side) => side.split('\n').some((line) => isNew(line) && !lines.has(line)))) {

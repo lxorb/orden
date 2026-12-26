@@ -6,11 +6,11 @@ import { type Fault, faultsOf, KINDS, type Kind, threeOf } from './merge-walks'
 const SEEDS = 1_000
 const HARM: readonly Fault[] = ['lost', 'matter', 'fence', 'glued']
 const KNOWN: Record<Kind, { devices: number; file: number; known: Partial<Record<Fault, readonly number[]>> }> = {
-  daily: { devices: 25, file: 35, known: { lost: [191, 220, 510, 816] } },
-  enter: { devices: 29, file: 33, known: { lost: [313, 510, 871], matter: [247] } },
+  daily: { devices: 26, file: 37, known: { lost: [191, 220, 510, 816] } },
+  enter: { devices: 24, file: 27, known: { lost: [313, 510, 871], matter: [247] } },
   near: {
-    devices: 221,
-    file: 221,
+    devices: 224,
+    file: 224,
     known: {
       lost: [
         35, 79, 90, 146, 173, 207, 217, 239, 272, 281, 313, 318, 337, 338, 341, 437, 438, 506, 510, 518, 531, 542, 570,
@@ -18,14 +18,14 @@ const KNOWN: Record<Kind, { devices: number; file: number; known: Partial<Record
       ],
     },
   },
-  edit: { devices: 29, file: 33, known: { lost: [220, 510] } },
-  join: { devices: 8, file: 8, known: { lost: [505] } },
-  both: { devices: 144, file: 144, known: { lost: [437, 963] } },
+  edit: { devices: 22, file: 27, known: { lost: [220, 510] } },
+  join: { devices: 11, file: 11, known: { lost: [505] } },
+  both: { devices: 10, file: 10, known: { lost: [437, 963] } },
   wrap: { devices: 1, file: 2, known: { lost: [386, 437] } },
   plain: { devices: 1, file: 1, known: {} },
   matter: {
-    devices: 160,
-    file: 168,
+    devices: 161,
+    file: 169,
     known: {
       lost: [
         34, 36, 47, 81, 94, 95, 113, 116, 131, 168, 179, 193, 212, 238, 255, 307, 343, 349, 355, 356, 360, 376, 378,

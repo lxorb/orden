@@ -128,6 +128,64 @@ test.each([
   )
   expect(wrong).toEqual([])
 })
+const table = (...rows: string[]) => `| do | when |\n| --- | --- |\n${rows.map((row) => `| ${row} |\n`).join('')}`
+test.each([
+  [
+    'a line between them',
+    '- Buy the milk today\n- Call: the garage tomorrow\n',
+    '- Buy the milk today and Call: the garage tomorrow\n',
+    '- Buy the fresh milk today\n- a new line\n- Call: the garage tomorrow\n',
+    '- Buy the fresh milk today and\n- a new line\n- Call: the garage tomorrow\n',
+  ],
+  [
+    'words in both, one of them cut out',
+    '1. utkid ugpl\n1. viglddq xpx ynkgbt gdhs\n',
+    '1. utkid viglddq xpx ynkgbt gdhs\n',
+    '1. oyqtu utkid ugpl\n1. viglddq xpx ynkgbt pqyszi gdhs\n',
+    '1. oyqtu utkid viglddq xpx ynkgbt pqyszi gdhs\n',
+  ],
+  [
+    'other numbers',
+    '1. wash the car\n2. feed the cat\n',
+    '1. wash the car - feed the cat\n',
+    '1. call Ann\n2. wash the red car\n3. feed the old cat\n',
+    '1. call Ann\n2. wash the red car - feed the old cat\n',
+  ],
+  [
+    'a box checked',
+    '- [ ] wash the car\n- [ ] feed the cat\n',
+    '- [ ] wash the car and feed the cat\n',
+    '- [ ] wash the car\n- [x] feed the old cat\n',
+    '- [ ] wash the car and feed the old cat\n',
+  ],
+  [
+    'a cell',
+    table('wash the car | today', 'feed the cat | tomorrow'),
+    table('wash the car feed the cat | today tomorrow'),
+    table('wash the red car | today', 'feed the cat | tomorrow'),
+    table('wash the red car feed the cat | today tomorrow'),
+  ],
+  [
+    'a paragraph between them',
+    'one two three\n\nfour five six\n',
+    'one two three four five six\n',
+    'one two three\n\nnew words\n\nfour five six\n',
+    'one two three\n\nnew words\n\nfour five six\n',
+  ],
+  [
+    'the line broken at another place',
+    'red green blue pink gold grey\n',
+    'red green\nblue pink gold grey\n',
+    'red green blue pink\ngold new grey\n',
+    'red green\nblue pink\ngold new grey\n',
+  ],
+  ['code marks for words', '```\n```\nra\n', '```\n```\n```\n```\n', 'eob ra\n', '```\n```\neob\n'],
+])(
+  'two lines one side made one, or one it broke, hold what the other changed there: %s',
+  (_, base, one, other, both) => {
+    expect(mergedOn(base, one, other)).toBe(both)
+  },
+)
 test('marks two sides put around words beside each other, or around one word, stay with their words', () => {
   const kinds = ['** **', '[[ ]]', '` `', '( )', '" "'].map((one) => one.split(' ') as [string, string])
   const around = (word: string, [open, close]: [string, string]) => open + word + close

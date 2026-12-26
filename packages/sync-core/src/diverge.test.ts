@@ -142,10 +142,7 @@ describe('diverge', () => {
     expect(result.verdict).toBe('diverged')
   })
   test('a fence the merge would leave open asks', () => {
-    const base = 'A long first paragraph that nobody touches at all.\nqq\n'
-    const local = '```\nA long first paragraph that nobody touches at all.\n```\n'
-    const remote = 'A long first paragraph that nobody touches at all.\nzz\n'
-    const result = diverge(base, local, remote, REMOTE_NEWER)
+    const result = diverge('cc\ncc\n```\n```\n', '```\ncc\n\ncc\n```\n', '', REMOTE_NEWER)
     expect(result.broken).toBe('fence')
     expect(result.verdict).toBe('diverged')
   })
