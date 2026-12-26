@@ -74,7 +74,7 @@ export class Drafts {
     this.unsaved.add(key)
     this.saveSoon()
   }
-  async hand(key: string, queued: (draft: string) => Promise<void>): Promise<void> {
+  async hand(key: string, queued: (draft: () => CacheChange) => Promise<void>): Promise<void> {
     const held = this.handed.get(key) ?? { under: 0, rows: [] }
     const row = { words: this.of(key) }
     this.handed.set(key, held)
@@ -82,7 +82,7 @@ export class Drafts {
     held.under += 1
     this.texts.delete(key)
     try {
-      await queued(this.rowOf(key))
+      await queued(() => this.row(key, row))
       held.rows = held.rows.filter((one) => one !== row)
     } finally {
       held.under -= 1
@@ -93,8 +93,9 @@ export class Drafts {
       }
     }
   }
-  private whole(key: string): string | undefined {
-    const parts = [...(this.handed.get(key)?.rows ?? []).map((one) => one.words), this.of(key)].filter(Boolean)
+  private whole(key: string, sent?: { words: string }): string | undefined {
+    const left = (this.handed.get(key)?.rows ?? []).filter((one) => one !== sent)
+    const parts = [...left.map((one) => one.words), this.of(key)].filter(Boolean)
     return isProse(key) && parts.length ? parts.join('\n\n') : parts.at(-1)
   }
   offer(chat: string, text: string, more: { parent?: string; note?: string } = {}): void {
@@ -114,8 +115,8 @@ export class Drafts {
     this.waiting.delete(key)
     return offer
   }
-  private row(key: string): CacheChange {
-    const text = this.whole(key)
+  private row(key: string, sent?: { words: string }): CacheChange {
+    const text = this.whole(key, sent)
     const chat = this.rowOf(key)
     if (!this.known) this.asides.add(chat)
     return text === undefined ? { t: 'undraft', chat } : { t: 'draft', draft: { chat, text, at: Date.now() } }

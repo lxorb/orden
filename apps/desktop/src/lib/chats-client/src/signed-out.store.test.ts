@@ -262,6 +262,16 @@ describe('words and the draft they were written in change places in one write (l
     await signedIn('kim')
     await vi.waitFor(() => expect(world.sent).toEqual(['Dear @Lea']))
   })
+  test('so words that reach the draft while a message is being queued are in it with the message (lxorb/orden-issues#3083)', async () => {
+    await signedIn('kim')
+    chats.drafts.keep(CHAT, 'Dear all')
+    writeOwed()
+    await vi.waitFor(() => expect(onDisk()).toEqual([[], { [CHAT]: 'Dear all' }]))
+    const sending = post('Dear all', { from: CHAT })
+    chats.drafts.keep(CHAT, 'And one more')
+    await sending
+    expect(onDisk()).toEqual([['Dear all'], { [CHAT]: 'And one more' }])
+  })
   test('so words the outbox refuses stay the draft they were, a message as an edit', async () => {
     await signedIn('kim')
     const edited = `${CHAT}/edit/m1`

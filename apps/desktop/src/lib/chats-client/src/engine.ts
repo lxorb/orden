@@ -388,11 +388,11 @@ export class ChatEngine {
   pending(chat: string): readonly OutboxRow[] {
     return this.events(chat).filter((row) => !this.settled(row))
   }
-  async queue(chat: string, event: Event, draft?: string, holds: readonly string[] = []): Promise<void> {
+  async queue(chat: string, event: Event, draft?: () => CacheChange, holds: readonly string[] = []): Promise<void> {
     const checked = eventOf(event)
     if (!checked) throw new Error(`a ${event.kind} the account would not read`)
     const row = this.owed(chat, checked, holds)
-    await this.swap(() => ({ into: [row], also: draft ? [{ t: 'undraft', chat: draft }] : [] }))
+    await this.swap(() => ({ into: [row], also: draft ? [draft()] : [] }))
     unawaited(this.flush(chat))
   }
   private owed(chat: string, event: OwedRow['event'], holds: readonly string[] = []): OwedRow {

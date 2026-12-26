@@ -8,7 +8,7 @@ import { unawaited, untilLoaded } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import type { Departures } from '../../departures/src/api'
 import { isNative, amend, found, log, stored } from '../../platform/src/api'
-import { type ChatCache, isMain, type RowChange } from './cache'
+import { type CacheChange, type ChatCache, isMain, type RowChange } from './cache'
 import { Counts } from './counts'
 import { BLOCKED, departures } from './departures'
 import { Drafts } from './drafts'
@@ -366,7 +366,7 @@ class Store {
   private async send(chat: string, event: Event, as: string | null, from?: string, holds?: string[]): Promise<void> {
     const engine = this.outboxOf(as)
     if (event.kind === 'delete') return engine.takeBack(chat, event)
-    const queued = (draft?: string) => engine.queue(chat, event, draft, holds)
+    const queued = (draft?: () => CacheChange) => engine.queue(chat, event, draft, holds)
     await (from === undefined ? queued() : this.drafts.hand(from, queued))
   }
   async write(chat: string, act: Act, as: string | null): Promise<boolean> {
