@@ -65,10 +65,16 @@ describe('a note drawn', () => {
     ['a\nb\n---', '<p>a<br>b</p><hr>'],
     ['> # h\na', '<blockquote><h1>h</h1></blockquote><p>a</p>'],
     ['- a\n# h', '<ul><li>a</li></ul><h1>h</h1>'],
+    ['a\n$$', '<p>a<br>$$</p>'],
     ['```\n*a*', '<p>```<br><em>a</em></p>'],
+    ['<img src="a.png">\n# h', '<p><img src="a.png"></p><h1>h</h1>'],
     ['a\nt\n: d', '<dl><dt>a<br>t</dt><dd>d</dd></dl>'],
   ])('%j holds the blocks the editor shows', (source, html) => {
     expect(renderMarkdown(source).replace(/\n/g, '')).toBe(html)
+  })
+  test('a line indented as code ends a table, and spaces may follow the rule', () => {
+    const html = renderMarkdown('| a | b |\n| - | - |  \n| 1 | 2 |\n    c')
+    expect(html).toMatch(/<td>2<\/td>[^]*<\/table>[^]*<pre><code>c/)
   })
   test.each([
     ['text\n-', '<p>text<br>-</p>\n'],

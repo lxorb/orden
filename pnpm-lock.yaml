@@ -32,7 +32,7 @@ patchedDependencies:
     hash: 0e3c553a46d717658063ea854b5e2d085d60fc12bf9d024832c207917d320be9
     path: patches/@lezer__common@1.5.2.patch
   '@lezer/markdown@1.7.2':
-    hash: 991c4bd1c329c746591a3dd511781cda26ce5f9b096f02da94c27c18676a0cc7
+    hash: 5b4037be546161473bbf226ac3ea77ce67eb2885ad6f0c6c0a3d253bbb102c09
     path: patches/@lezer__markdown@1.7.2.patch
   '@replit/codemirror-vim-core@0.1.0':
     hash: 154d5ece6f8e5a6a147dc035fe28de5c27022df90c6c99f9b3a85c8be0ecd2a4
@@ -365,7 +365,7 @@ importers:
         version: 1.5.4
       '@lezer/markdown':
         specifier: ^1.7.2
-        version: 1.7.2(patch_hash=991c4bd1c329c746591a3dd511781cda26ce5f9b096f02da94c27c18676a0cc7)
+        version: 1.7.2(patch_hash=5b4037be546161473bbf226ac3ea77ce67eb2885ad6f0c6c0a3d253bbb102c09)
       '@orden/contracts':
         specifier: workspace:*
         version: link:../contracts
@@ -457,7 +457,7 @@ importers:
         version: 1.2.3
       '@lezer/markdown':
         specifier: ^1.7.2
-        version: 1.7.2(patch_hash=991c4bd1c329c746591a3dd511781cda26ce5f9b096f02da94c27c18676a0cc7)
+        version: 1.7.2(patch_hash=5b4037be546161473bbf226ac3ea77ce67eb2885ad6f0c6c0a3d253bbb102c09)
       '@mozilla/readability':
         specifier: ^0.6.0
         version: 0.6.0
@@ -3950,7 +3950,7 @@ snapshots:
       '@codemirror/state': 6.7.2(patch_hash=67dbffff46ee0b6c1e65a54ee83f59b0af6f23cadce2c288bfda13b6ad443af4)
       '@codemirror/view': 6.43.11(patch_hash=36cc6cf5ec9fc36f04f902c3cd2f08a4eb6a4b5e3813dd2783205d9b917cdc0c)
       '@lezer/common': 1.5.2(patch_hash=0e3c553a46d717658063ea854b5e2d085d60fc12bf9d024832c207917d320be9)
-      '@lezer/markdown': 1.7.2(patch_hash=991c4bd1c329c746591a3dd511781cda26ce5f9b096f02da94c27c18676a0cc7)
+      '@lezer/markdown': 1.7.2(patch_hash=5b4037be546161473bbf226ac3ea77ce67eb2885ad6f0c6c0a3d253bbb102c09)
 
   '@codemirror/lang-php@6.0.2':
     dependencies:
@@ -4482,7 +4482,7 @@ snapshots:
     dependencies:
       '@lezer/common': 1.5.2(patch_hash=0e3c553a46d717658063ea854b5e2d085d60fc12bf9d024832c207917d320be9)
 
-  '@lezer/markdown@1.7.2(patch_hash=991c4bd1c329c746591a3dd511781cda26ce5f9b096f02da94c27c18676a0cc7)':
+  '@lezer/markdown@1.7.2(patch_hash=5b4037be546161473bbf226ac3ea77ce67eb2885ad6f0c6c0a3d253bbb102c09)':
     dependencies:
       '@lezer/common': 1.5.2(patch_hash=0e3c553a46d717658063ea854b5e2d085d60fc12bf9d024832c207917d320be9)
       '@lezer/highlight': 1.2.3
