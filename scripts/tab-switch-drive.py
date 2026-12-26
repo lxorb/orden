@@ -254,6 +254,15 @@ class Switches:
                 return "in the new tab"
             return "outside the new tab" if grew else "nowhere seen"
         return "outside the new tab" if grew or typed_terminal else "not in the app, so in the page or lost"
+def told_apart(answer: perf.Answer) -> perf.Answer:
+    def said(asked: Any) -> tuple[int, dict[str, str], bytes]:
+        code, heads, body = answer(asked)
+        kind, _, number = asked.path.strip("/").partition("/")
+        if kind == "page":
+            ink = 80 * int(number) - 40
+            body += f"<div style='position:fixed;inset:0;margin:auto;width:60vw;height:60vh;background:rgb({ink},{ink},{ink})'></div>".encode()
+        return code, heads, body
+    return said
 def content(app: App, url: str) -> None:
     app.eval("for (const tab of [...orden.workspace.tabs]) orden.workspace.close(tab.id, false); return true")
     time.sleep(1)
@@ -327,7 +336,7 @@ def options(parser: argparse.ArgumentParser) -> None:
 def walk(app: Driven, args: argparse.Namespace) -> None:
     args.out.mkdir(parents=True, exist_ok=True)
     perf.calm()
-    url = app.site(perf.pages_of()).url
+    url = app.site(told_apart(perf.pages_of())).url
     app.output = open(args.out / "app.log", "wb")
     app.start()
     desk = perf.drive.Desk(app.pid)
