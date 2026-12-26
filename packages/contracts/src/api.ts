@@ -174,6 +174,7 @@ export { DEFAULT_PAGE_SETUP, ORIENTATIONS, type PageSetup, type Paper, PAPER_SIZ
 export type { VoiceRecording } from './voice'
 export type {
   Cause,
+  SpaceDropped,
   SpaceLook,
   SyncFileDoer,
   SyncFileKind,

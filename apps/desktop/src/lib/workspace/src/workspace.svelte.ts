@@ -17,6 +17,7 @@ import {
   type OpenHow,
   type OpenNote,
   type Saved,
+  type SpaceDropped,
   type SpaceLook,
   unawaited,
   untilLoaded,
@@ -2221,7 +2222,7 @@ class Workspace {
   async deleteSpace(id: string, keep = false, ended?: () => void) {
     return (await changes()).deleteSpace(this, id, keep, ended)
   }
-  async dropSpace(root: string, look: SpaceLook): Promise<boolean> {
+  async dropSpace(root: string, look: SpaceLook): Promise<SpaceDropped> {
     return await (await changes()).dropSpace(this, root, look)
   }
   async loadTree() {

@@ -310,6 +310,23 @@ test('signing out forgets the session, and a listing of its spaces that comes ba
   expect(account).toMatchObject({ signedIn: false, token: null, name: null, spaces: [], listed: false })
   expect(saved()).toBeNull()
 })
+test('a sign-out asked for ends the very session it was asked in, once what it waits for is done', async () => {
+  await account.form.verify('123456')
+  let end: () => undefined = () => undefined
+  account.leavesThrough((over) => {
+    end = over
+    return Promise.resolve()
+  })
+  await account.signOut('asked')
+  expect(saved()).toBe('session')
+  server.verify = () => [200, { token: 'other', ...OTHER }]
+  await account.form.verify('123456')
+  end()
+  expect([account.user?.id, saved()]).toEqual(['u2', 'other'])
+  await account.signOut('asked')
+  end()
+  expect([account.signedIn, saved()]).toEqual([false, null])
+})
 test('a deletion that stopped halfway is finished as one by the next start', async () => {
   await account.form.verify('123456')
   let held = new Map<string, string>()

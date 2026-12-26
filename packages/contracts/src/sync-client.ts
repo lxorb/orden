@@ -62,6 +62,7 @@ interface SyncWriteHearing {
   wrote(path: string, content: string): void
 }
 export type SpaceLook = readonly (readonly [path: string, turn: string | undefined])[]
+export type SpaceDropped = (() => Promise<void>) | null
 interface SyncSpace {
   readonly id: string
   readonly name: string
@@ -101,7 +102,7 @@ export interface SyncWorkspacePort<Note extends SyncNote = SyncNote> {
   open(path: string): Promise<unknown>
   openBehind(path: string): Promise<unknown>
   lookSpace(root: string): Promise<SpaceLook>
-  dropSpace(root: string, look: SpaceLook): Promise<boolean>
+  dropSpace(root: string, look: SpaceLook): Promise<SpaceDropped>
   loadTree(): Promise<unknown>
   writeNow(): Promise<unknown>
   writesSettled(): Promise<unknown>

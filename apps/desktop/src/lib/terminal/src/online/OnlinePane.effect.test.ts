@@ -33,7 +33,7 @@ vi.mock('../../../accounts/src/api', async (original) => {
     ...rest,
     account: {
       me: 'token',
-      askBeforeLeaving: () => undefined,
+      leavesThrough: () => undefined,
       holdsNoAccount: () => undefined,
     },
     request: (path: string) => {
