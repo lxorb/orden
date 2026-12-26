@@ -1,10 +1,11 @@
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { computed } from '../../../../test/effects/runes.svelte'
+import { elapse } from '../../../../test/effects/settle'
 
 vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' })
 const { shortcuts } = await import('../../shortcuts/src/shortcuts.svelte')
-const { POINTING, viewport } = await import('../../ui-kit/src/api')
+const { pointerToPage, POINTING, viewport } = await import('../../ui-kit/src/api')
 const { tip } = await import('./tips.svelte')
 const under = new Set<Element>()
 const matches: (this: Element, selector: string) => boolean = Reflect.get(Element.prototype, 'matches')
@@ -188,4 +189,15 @@ describe('a button that is only an icon (lxorb/orden-issues#1904)', () => {
     await hover(icon('Forward'), 'touch')
     expect(shown()).toBeNull()
   })
+})
+test('a button the pointer was over before it went onto a page says nothing, though the app hears of it after', async () => {
+  const back = button('Back', 'app.back')
+  expect(pointerToPage(performance.now() + 1)).toBe(false)
+  await hover(back)
+  expect(shown()?.[0]).toBe('Back')
+  expect(pointerToPage(0)).toBe(true)
+  await elapse(250)
+  expect(shown()).toBeNull()
+  await hover(back)
+  expect(shown()).toBeNull()
 })

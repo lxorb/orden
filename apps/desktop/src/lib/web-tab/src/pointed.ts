@@ -1,4 +1,5 @@
 import type { Pointed } from '../../crate/src/api'
+import { pointerToPage } from '../../ui-kit/src/api'
 import type { Rect } from './placing'
 
 export function pointedAt(
@@ -32,7 +33,7 @@ function leftFor(under: Element | Window, at: { clientX: number; clientY: number
 }
 export function pointerMoved(said: Pointed, placed: (tab: string) => Rect | null): void {
   const at = pointedAt(said, placed)
-  if (!at) return
+  if (!at || !pointerToPage(Date.now() - said.at)) return
   const under = document.elementFromPoint(at.clientX, at.clientY) ?? window
   leftFor(under, at)
   under.dispatchEvent(new PointerEvent('pointermove', { ...at, pointerType: 'mouse', bubbles: true, composed: true }))

@@ -1,7 +1,7 @@
 import { mount } from 'svelte'
 import { on } from 'svelte/events'
 import { every } from '../../platform/src/api'
-import { pointing, viewport } from '../../ui-kit/src/api'
+import { pointerOn, pointing, viewport } from '../../ui-kit/src/api'
 import Tip from './Tip.svelte'
 
 interface Shown {
@@ -21,8 +21,9 @@ const PASSING = { capture: true, passive: true }
 export function follow(node: HTMLElement, label: () => string, keys: () => string | undefined, first: Event) {
   let waiting: ReturnType<typeof setTimeout> | undefined
   let away: (() => void)[] = []
-  let by: ':hover' | ':focus-visible' = ':hover'
-  const still = () => node.isConnected && node.matches(by) && document.hasFocus()
+  let rests = pointerOn
+  const focused = (one: Element) => one.matches(':focus-visible')
+  const still = () => node.isConnected && rests(node) && document.hasFocus()
   const leave = () => {
     clearTimeout(waiting)
     for (const off of away.splice(0)) off()
@@ -44,13 +45,13 @@ export function follow(node: HTMLElement, label: () => string, keys: () => strin
     ]
   }
   const enter = () => {
-    by = ':hover'
+    rests = pointerOn
     clearTimeout(waiting)
     waiting = setTimeout(show, WAIT)
   }
   const focus = () => {
     if (pointing()) return
-    by = ':focus-visible'
+    rests = focused
     show()
   }
   const heard = [

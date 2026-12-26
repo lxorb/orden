@@ -8,17 +8,19 @@ const POINTED: Wire<Pointed> = Wire::new("orden://web-pointer");
 struct Said {
     x: f64,
     y: f64,
+    at: f64,
 }
 #[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct Pointed {
     tab: String,
     x: f64,
     y: f64,
+    at: f64,
 }
 pub fn read(tab: &str, payload: &str) -> Option<Pointed> {
-    let Said { x, y } = serde_json::from_str(payload).ok()?;
+    let Said { x, y, at } = serde_json::from_str(payload).ok()?;
     let inside = |one: f64| (0.0..=1.0).contains(&one);
-    (inside(x) && inside(y)).then(|| Pointed { tab: tab.to_string(), x, y })
+    (inside(x) && inside(y)).then(|| Pointed { tab: tab.to_string(), x, y, at })
 }
 pub fn heard(app: &tauri::AppHandle, window: &str, tab: &str, payload: &str) {
     if let Some(pointed) = read(tab, payload) {
@@ -32,17 +34,18 @@ mod tests {
     #[test]
     fn a_pointer_on_the_page_is_told_as_a_share_of_its_width_and_height() {
         assert_eq!(
-            read("t1", r#"{"x":0.001,"y":0.5}"#),
-            Some(Pointed { tab: "t1".into(), x: 0.001, y: 0.5 })
+            read("t1", r#"{"x":0.001,"y":0.5,"at":7.5}"#),
+            Some(Pointed { tab: "t1".into(), x: 0.001, y: 0.5, at: 7.5 })
         );
         for said in [
             "",
             "null",
-            r#"{"x":"0","y":0}"#,
-            r#"{"x":0}"#,
-            r#"{"x":-0.1,"y":0}"#,
-            r#"{"x":0,"y":1.5}"#,
-            r#"{"x":1e300,"y":0}"#,
+            r#"{"x":"0","y":0,"at":0}"#,
+            r#"{"x":0,"at":0}"#,
+            r#"{"x":0,"y":0}"#,
+            r#"{"x":-0.1,"y":0,"at":0}"#,
+            r#"{"x":0,"y":1.5,"at":0}"#,
+            r#"{"x":1e300,"y":0,"at":0}"#,
         ] {
             assert_eq!(read("t1", said), None, "{said}");
         }
@@ -51,8 +54,8 @@ mod tests {
     fn the_script_only_listens_in_the_top_document_and_says_through_the_binding() {
         assert!(SCRIPT.contains(&format!("globalThis.{BINDING}")));
         assert!(SCRIPT.contains("window.top !== window"));
-        assert_eq!(SCRIPT.matches("addEventListener(").count(), 1);
-        assert!(SCRIPT.contains("passive: true"));
+        assert_eq!(SCRIPT.matches("addEventListener(").count(), 2);
+        assert_eq!(SCRIPT.matches("passive: true").count(), 2);
         assert!(!SCRIPT.contains("preventDefault"));
         assert!(!SCRIPT.contains("stopPropagation"));
     }
