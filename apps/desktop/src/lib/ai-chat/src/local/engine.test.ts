@@ -1036,6 +1036,47 @@ describe('a session let go', () => {
     expect(opened[0]?.said).toHaveLength(1)
     expect(opened[0]?.said[0]?.text).toMatch(/Be brief\.[^]*one[^]*two/)
   })
+  test('Stop between the opening of a program and the first message has the next one open another, told both', async () => {
+    const halt = new AbortController()
+    const asked = () => {
+      halt.abort()
+      return QUIET.asked()
+    }
+    const built = createLocalEngine('claude-code', {
+      provider: () => CLAUDE,
+      answers: { ...QUIET, asked },
+      instructions: () => Promise.resolve(''),
+    })
+    const on = thread(CLAUDE)
+    await send(CLAUDE, on, 'one', built, halt.signal)
+    expect(opened.map((one) => one.said)).toEqual([[]])
+    await send(CLAUDE, on, 'two', built)
+    expect(opened).toHaveLength(2)
+    expect(opened[1]?.said[0]?.text).toMatch(/one[^]*two/)
+  })
+  test('a chat let go while it is summed up closes its program after the answer, and takes no steer before (lxorb/orden-issues#3153)', async () => {
+    const built = engine(CLAUDE)
+    const on = thread(CLAUDE, { usage: { input: 0, cached: 0, output: 0, reasoning: 0, window: 1_000 } })
+    const old = {
+      id: 'm',
+      role: 'model' as const,
+      at: 0,
+      parts: [{ kind: 'text' as const, text: 'Egrets wade. '.repeat(400) }],
+    }
+    on.turns.push(old)
+    let steered: boolean | null = null
+    answer = (_, said) => {
+      if (said.kind === 'turn' && opened.length === 1) {
+        void built.steer(on, 'wait').then((one) => (steered = one))
+        built.release?.(on)
+      }
+      return said.kind === 'turn' ? claudeTurn('Herons wait.') : []
+    }
+    await send(CLAUDE, on, 'one', built)
+    expect(compactionIn(on.turns)).toBeDefined()
+    expect(steered).toBe(false)
+    await vi.waitFor(() => expect(opened.at(-1)?.closed).toBe(true))
+  })
   test('a message stopped before the program was told it reaches the program with the next one', async () => {
     const built = engine(CLAUDE)
     const on = thread(CLAUDE)

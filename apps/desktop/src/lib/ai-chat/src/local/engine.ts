@@ -71,7 +71,7 @@ function levelOf(kind: LocalKind, effort: Effort): Level | null {
 const reachKey = (thread: Thread): string => JSON.stringify([thread.mode, reachOf(thread)])
 export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
   const sessions = new Map<string, Live>()
-  const running = new Map<string, (text: string) => void>()
+  const running = new Map<string, ((text: string) => void) | null>()
   const windows = new Map<string, number>()
   const releasing = new Set<string>()
   let listed: ModelInfo[] = []
@@ -304,9 +304,7 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
         },
       )
     } finally {
-      running.delete(thread.id)
       live.hear = null
-      if (releasing.has(thread.id)) letGo(thread.id)
     }
   }
   return {
@@ -317,7 +315,15 @@ export function createLocalEngine(kind: LocalKind, setup: Setup): Engine {
     },
     send(thread, message, on, signal) {
       const sent = { thread, message, signal }
-      return written(setup, sent, on, (pen) => answer(sent, pen))
+      return written(setup, sent, on, async (pen) => {
+        running.set(thread.id, null)
+        try {
+          return await answer(sent, pen)
+        } finally {
+          running.delete(thread.id)
+          if (releasing.has(thread.id)) letGo(thread.id)
+        }
+      })
     },
     async steer(thread, text) {
       const steered = running.get(thread.id)
