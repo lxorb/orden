@@ -1,7 +1,7 @@
 import type { Compacted, Message, Thread } from '../../../ai-providers/src/api'
 import { outputText, readOutside, type Step, stepsOf, summaryOf, summed } from '../chat/transcript'
 import { estimateText, PICTURE } from '../chat/usage'
-import { cutTools, limitOf } from '../chat/window'
+import { cutToFit, limitOf } from '../chat/window'
 
 const PER_MESSAGE = 8
 export const sizeOf = (all: Message[], pictures = 0) =>
@@ -31,8 +31,7 @@ export async function summing(
 ): Promise<Compacted> {
   const asked: Message = { role: 'user', content: prompt }
   const most = limitOf(window) - sizeOf([asked])
-  const whole = messagesOf(thread)
-  let left = sizeOf(whole) <= most ? whole : stepsIn(thread).flatMap((one) => saidIn(cutTools(one, window)))
+  let left = cutToFit(stepsIn(thread), (all) => sizeOf(all.flatMap(saidIn)), most).flatMap(saidIn)
   for (let least = 1; ; least = 2) {
     const part: Message[] = []
     let room = most

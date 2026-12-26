@@ -38,7 +38,7 @@ function stepsFor(job: Compacting, api: Api, after: Step[] = []): Step[] {
   const window = windowOf(job.thread.usage.window, job.model.window)
   const most = window - Math.min(8_192, Math.round(window / 8))
   const size = (steps: Step[]) => tokensIn(job.wire.request(askOf(job, [...steps, ...after])).body)
-  return [...fitSteps(job.steps ?? stepsOf(job.thread, api, job.model.id), size, most, window), ...after]
+  return [...fitSteps(job.steps ?? stepsOf(job.thread, api, job.model.id), size, most), ...after]
 }
 export async function compactionOf(job: Compacting, signal: AbortSignal): Promise<Compacted> {
   if (job.api === 'anthropic' && job.model.compaction) {

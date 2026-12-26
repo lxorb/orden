@@ -89,6 +89,11 @@ function attribute(label: string): string {
 }
 export { untrusted }
 const OPENED = `<${MARK} source="`
+export function openedAt(text: string, end: number): string {
+  const at = text.lastIndexOf(OPENED, end)
+  const shut = text.indexOf(`</${MARK}>`, at)
+  return at < 0 || (shut >= 0 && shut < end) ? '' : text.slice(at, text.indexOf('>', at) + 1)
+}
 export const SUMMED_OUTSIDE = 'outside'
 export function readOutside(turns: readonly Turn[]): boolean {
   return (

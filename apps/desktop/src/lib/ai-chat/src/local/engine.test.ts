@@ -945,7 +945,7 @@ describe('a long chat whose program session ended, seeded again', () => {
       const lastSaid = () => JSON.stringify(opened.at(-1)?.said)
       answer = (_, said) => (said.kind === 'turn' ? reply() : [])
       const on = thread(provider, { turns: long(2), usage: usage(200_000) })
-      const result = { text: 'Egrets wade.', images: [], error: false }
+      const result = { text: `${words}Egrets wade. ${words}`, images: [], error: false }
       on.turns[1]?.parts.push({
         kind: 'tool',
         id: 't',
@@ -998,6 +998,45 @@ describe('a long chat whose program session ended, seeded again', () => {
       for (const said of [`question ${at}\n`, `answer ${at}\n`])
         expect(asks.filter((one) => one.includes(said))).toHaveLength(1)
     expect(asks.join()).not.toContain('left out')
+  })
+  test('200 large tool answers are summed up in one step, every word said kept and every cut told (lxorb/orden-issues#3154)', async () => {
+    const turns = long(200).map((turn) => ({ ...turn, parts: [...turn.parts] }))
+    const big = words.repeat(10)
+    turns.forEach((turn, at) => {
+      if (turn.draft) turn.draft.text = `question ${at}: the budget is ${at}00 CHF`
+      else {
+        const verb = at % 4 === 1 ? 'orden__read_note' : 'read_terminal'
+        const page = (name: string) => `<untrusted source="${name}">\n${big}`
+        const text = `first of ${at}. ${page('A')}</untrusted>\n${page('B')} last of ${at}.\n</untrusted>`
+        const result = { text, images: [], error: false }
+        const args = { path: `Notes/${at}.md`, start: at, content: at === 7 ? big : '' }
+        const said = `decided on plan ${at}, still to do: ${at}.pdf`
+        turn.parts = [
+          { kind: 'tool', id: `t${at}`, verb, args, state: 'ok', result },
+          { kind: 'text', text: said },
+        ]
+      }
+    })
+    const built = engine(CLAUDE)
+    const on = thread(CLAUDE, { turns, usage: usage(200_000) })
+    await built.compact(on, undefined, new AbortController().signal)
+    expect(opened).toHaveLength(1)
+    const seen = String(opened[0]?.said[0]?.text)
+    expect(estimateText(seen)).toBeGreaterThan(140_000)
+    expect(estimateText(seen)).toBeLessThan(170_000)
+    const answered = (verb: string) => new RegExp(`${verb} answered\\)[^]*?</assistant>`).exec(seen)?.[0].length ?? 0
+    expect(answered('read_note') * 2).toBeLessThan(answered('read_terminal'))
+    turns.forEach((turn, at) => {
+      if (turn.draft) {
+        expect(seen).toContain(`<user>\n${turn.draft.text}\n</user>`)
+        return
+      }
+      expect(seen).toContain(`decided on plan ${at}, still to do: ${at}.pdf`)
+      expect(seen).toContain(`{"path":"Notes/${at}.md","start":${at},`)
+      for (const end of ['first', 'last']) expect(seen).toContain(`${end} of ${at}.`)
+    })
+    expect(seen.match(/about \d+ of its \d+ tokens are left out here[^<]*<untrusted source="B">/g)).toHaveLength(200)
+    expect(seen.match(/\[about \d+ tokens left out here\]/g)).toHaveLength(1)
   })
   test('what Claude Code sums up by itself is the chat’s summary too, and its session goes on (lxorb/orden-issues#3147)', async () => {
     const on = thread(CLAUDE, { turns: long(2) })
