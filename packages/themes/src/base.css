@@ -2491,7 +2491,7 @@ select:focus-visible,
 .math-lines {
   flex: none;
 }
-.math-lines > .katex-newline {
+.math-tagged > .math-lines > .katex-newline {
   display: block;
 }
 .katex-display > .katex > .katex-html.math-tagged > .katex-tag {
@@ -2500,6 +2500,28 @@ select:focus-visible,
   min-width: max-content;
   padding-inline-start: 1em;
   text-align: end;
+}
+@media print {
+  #write .katex-display > .katex {
+    white-space: normal;
+  }
+  #write :is(.katex-display > .katex > .katex-html:not(.math-tagged), .math-lines) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: safe center;
+    row-gap: 0.6em;
+  }
+  #write .katex-display .katex-newline {
+    flex-basis: 100%;
+  }
+  .katex-display > .katex > .katex-html.math-tagged {
+    flex-wrap: wrap;
+    width: auto;
+  }
+  .math-lines {
+    flex: 0 1 auto;
+  }
 }
 #write .diagram {
   margin: 1.7em 0;

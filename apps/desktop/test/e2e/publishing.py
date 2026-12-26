@@ -9,7 +9,9 @@ from harness import Drive
 DRIVE = Drive(__file__, served=False)
 WORKER = Online(DRIVE)
 FIXTURE = harness.SERVICE / "test" / "everything.md"
-ANOTHER = "# Another note\n\nThe other note itself.\n\n## Why it works\n\nBecause.\n"
+TERMS = " + ".join(f"x_{{{at}}}" for at in range(60))
+NUMBERED = f"$$\na \\\\ b \\tag{{7}}\n$$\n\n$$\n\\begin{{align}} a &= {TERMS} \\tag{{1}} \\\\ b &= c \\tag{{2}} \\end{{align}}\n$$\n"
+ANOTHER = f"# Another note\n\nThe other note itself.\n\n## Why it works\n\nBecause.\n\n{NUMBERED}"
 SHAPE = """() => {
   const left = 'footer, p.back, p.by, .orden-note-head, .properties, .orden-fence-copy'
   const walk = (node, deep) => [...node.children].filter((one) => !one.matches(left)).map((one) => {
@@ -65,6 +67,23 @@ def the_note_itself(browser) -> None:
     DRIVE.wait_for(page, "navigator.clipboard.readText()", "the copied code")
     copied = page.evaluate("() => navigator.clipboard.readText()")
     DRIVE.check(f"{copied}\n" == code.text_content(), f"Copy code copied {copied[:80]!r}")
+    page.goto(f"{WORKER.origin}/p/{slugs[1]}")
+    page.locator("#write .katex-display").first.wait_for()
+    for media in ("screen", "print"):
+        page.emulate_media(media=media)
+        first, second = page.evaluate(
+            "() => [...document.querySelector('#write .katex-display').querySelectorAll('.katex-base')].map((one) => one.getBoundingClientRect().bottom)"
+        )
+        DRIVE.check(second - first > 10, f"two lines of a numbered formula stand {second - first} apart on {media}")
+    bottom, top, right, width = page.evaluate("""() => {
+      const last = [...document.querySelectorAll('#write .katex-display')].at(-1)
+      const [terms, numbers] = [...last.querySelectorAll('.math-lines, .katex-tag')].map((one) => one.getBoundingClientRect())
+      return [terms.bottom, numbers.top, numbers.right, innerWidth]
+    }""")
+    DRIVE.check(
+        bottom <= top + 0.5 and right <= width,
+        f"in print the numbers start at {top} and end at {right}, the formula ends at {bottom} on a page {width} wide",
+    )
 
 
 @DRIVE.part(bare=True)
