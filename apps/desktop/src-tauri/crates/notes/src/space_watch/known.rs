@@ -1,6 +1,9 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::ffi::OsString;
+use std::fs;
 use std::path::{Path, PathBuf};
 
+use super::identity::identity;
 use super::walk::{found, found_hidden, ignored_path, present, unknown, walk, Found, Walked};
 use crate::tree::MAX_ENTRIES;
 
@@ -135,17 +138,28 @@ impl Space {
         hold: bool,
         released: &BTreeSet<PathBuf>,
     ) -> Settled {
-        let mut order: Vec<&PathBuf> = touched
-            .iter()
-            .filter(|rel| !rel.as_os_str().is_empty() && !ignored_path(rel))
-            .collect();
+        let mut names = Names { root, inside: HashMap::new(), left: HashMap::new() };
+        let mut told: BTreeSet<PathBuf> = BTreeSet::new();
+        for rel in touched.iter().filter(|rel| !rel.as_os_str().is_empty() && !ignored_path(rel)) {
+            let id = identity(&root.join(rel));
+            let known = self.paths.get(rel);
+            if id.is_some() && known.is_none_or(|known| known.id != id) {
+                let own = names.spelled(rel);
+                if let Some(id) = id.filter(|_| known.is_some() && own != *rel) {
+                    names.left.insert(id, rel.clone());
+                }
+                told.insert(own);
+            }
+            told.insert(rel.clone());
+        }
+        let mut order: Vec<&PathBuf> = told.iter().collect();
         order.sort_by_key(|rel| (rel.components().count(), (*rel).clone()));
         let mut seen = Vec::new();
         let mut waiting = Vec::new();
         for _ in 0..=order.len() {
             let before = seen.len();
             for rel in &order {
-                self.arrived(root, rel, &mut seen);
+                self.arrived(&mut names, rel, &mut seen);
             }
             if seen.len() == before {
                 break;
@@ -156,7 +170,9 @@ impl Space {
         let mut unsure = false;
         let mut hidden: Option<Vec<Found>> = None;
         for rel in &order {
-            if !self.paths.contains_key(*rel) || present(root, rel) {
+            if !self.paths.contains_key(*rel)
+                || (present(root, rel) && !names.left.values().any(|one| one == *rel))
+            {
                 continue;
             }
             if hold && !released.contains(*rel) {
@@ -181,32 +197,42 @@ impl Space {
             }
         }
         for rel in &order {
-            self.stayed(root, rel, &mut seen);
+            self.stayed(&mut names, rel, &mut seen);
         }
         Settled { seen, waiting, unsure }
     }
-    fn arrived(&mut self, root: &Path, rel: &Path, seen: &mut Vec<Seen>) {
-        if self.paths.contains_key(rel) {
+    fn arrived(&mut self, names: &mut Names, rel: &Path, seen: &mut Vec<Seen>) {
+        if self.paths.contains_key(rel) || found(names.root, rel).is_none() || !names.list(rel) {
             return;
         }
-        let Some(now) = found(root, rel) else {
-            return;
-        };
-        let mut above = PathBuf::new();
-        for part in rel.parent().into_iter().flat_map(Path::components) {
-            above.push(part);
-            if !self.paths.contains_key(&above) {
-                if let Some(folder) = found(root, &above) {
-                    self.insert(&folder);
-                    seen.push(Seen::Created(folder));
+        let mut step = PathBuf::new();
+        for part in rel.components() {
+            step.push(part);
+            if self.paths.contains_key(&step) {
+                continue;
+            }
+            let Some(now) = found(names.root, &step) else {
+                continue;
+            };
+            if let Some(rel) = now.id.as_ref().and_then(|id| names.left.get(id)).cloned() {
+                if let Some(was) = self.remove_tree(&rel) {
+                    seen.push(Seen::Removed { rel, dir: was.dir, id: was.id });
                 }
             }
+            if step == rel {
+                self.arriving(names, now, seen);
+            } else {
+                self.placed(names, now, seen);
+            }
         }
-        self.arriving(root, now, seen);
     }
-    fn arriving(&mut self, root: &Path, now: Found, seen: &mut Vec<Seen>) {
+    fn elsewhere(&self, now: &Found) -> Option<PathBuf> {
+        self.ids.get(now.id.as_ref()?).filter(|known| **known != now.rel).cloned()
+    }
+    fn arriving(&mut self, names: &mut Names, now: Found, seen: &mut Vec<Seen>) {
+        let root = names.root;
         let rel = now.rel.clone();
-        let Some(folder) = self.placed(root, now, seen) else {
+        let Some(folder) = self.placed(names, now, seen) else {
             return;
         };
         let mut inside = Vec::new();
@@ -220,24 +246,19 @@ impl Space {
         folder.unlisted = listed.is_err() || !whole;
         for one in inside {
             if !self.paths.contains_key(&one.rel) {
-                self.placed(root, one, seen);
+                self.placed(names, one, seen);
             }
         }
     }
     fn placed<'s>(
         &mut self,
-        root: &Path,
+        names: &mut Names,
         now: Found,
         seen: &'s mut Vec<Seen>,
     ) -> Option<&'s mut Found> {
-        let from = now
-            .id
-            .as_ref()
-            .and_then(|id| self.ids.get(id))
-            .filter(|old| {
-                old.as_path() != now.rel && found(root, old).and_then(|there| there.id) != now.id
-            })
-            .cloned();
+        let from = self.elsewhere(&now).filter(|old| {
+            found(names.root, old).and_then(|there| there.id) != now.id || !names.list(old)
+        });
         if let Some(from) = from {
             self.move_tree(&from, &now.rel);
             self.insert(&now);
@@ -252,17 +273,17 @@ impl Space {
             }
         }
     }
-    fn stayed(&mut self, root: &Path, rel: &Path, seen: &mut Vec<Seen>) {
+    fn stayed(&mut self, names: &mut Names, rel: &Path, seen: &mut Vec<Seen>) {
         let Some(known) = self.paths.get(rel).cloned() else {
             return;
         };
-        let Some(now) = found(root, rel) else {
+        let Some(now) = found(names.root, rel) else {
             return;
         };
         if now.dir != known.dir {
             self.remove_tree(rel);
             seen.push(Seen::Removed { rel: rel.to_path_buf(), dir: known.dir, id: known.id });
-            self.arriving(root, now, seen);
+            self.arriving(names, now, seen);
             return;
         }
         if known.dir || (now.mark.is_some() && now.mark == known.mark && now.id == known.id) {
@@ -275,6 +296,39 @@ impl Space {
         }
         self.insert(&now);
         seen.push(Seen::Modified(now));
+    }
+}
+struct Names<'a> {
+    root: &'a Path,
+    inside: HashMap<PathBuf, Option<HashSet<OsString>>>,
+    left: HashMap<String, PathBuf>,
+}
+impl Names<'_> {
+    fn of(&mut self, folder: &Path) -> Option<&HashSet<OsString>> {
+        let at = self.root.join(folder);
+        let names = self.inside.entry(folder.to_path_buf()).or_insert_with(|| {
+            fs::read_dir(at).ok().map(|all| all.flatten().map(|one| one.file_name()).collect())
+        });
+        names.as_ref()
+    }
+    fn list(&mut self, rel: &Path) -> bool {
+        rel.ancestors().all(|one| match (one.parent(), one.file_name()) {
+            (Some(folder), Some(name)) => self.of(folder).is_none_or(|all| all.contains(name)),
+            _ => true,
+        })
+    }
+    fn spelled(&mut self, rel: &Path) -> PathBuf {
+        let mut own = PathBuf::new();
+        for part in rel.components().map(|part| part.as_os_str().to_owned()) {
+            let at = self.root.join(&own);
+            let all = self.of(&own).filter(|all| !all.contains(&part));
+            let id = all.and_then(|_| identity(&at.join(&part)));
+            let listed = id.and_then(|id| {
+                self.of(&own)?.iter().find(|one| identity(&at.join(one)).as_ref() == Some(&id))
+            });
+            own.push(listed.cloned().unwrap_or(part));
+        }
+        own
     }
 }
 fn hidden_arrivals(root: &Path, touched: &BTreeSet<PathBuf>) -> Vec<Found> {
@@ -425,6 +479,62 @@ mod tests {
             ["modified Archive/Deep/Two.md"],
             "what was in it is known at its new place"
         );
+    }
+    #[test]
+    #[cfg_attr(target_os = "linux", ignore = "its disk tells upper and lower case apart")]
+    fn a_name_that_changes_its_case_and_back_is_renamed_each_time() {
+        let (dir, mut space) = space_with(&["Plan.md", "Trip/Day.md"]);
+        let root = dir.path();
+        assert!(root.join("plan.MD").exists(), "the disk takes both spellings");
+        let mut renamed = |from: &str, to: &str, touched: &[&str]| {
+            crate::notes::move_entry(&root.join(from), &root.join(to), true).expect("respelled");
+            let seen = said(&settle(&mut space, root, touched));
+            assert_eq!(space.len(), 3, "one entry has one name");
+            seen
+        };
+        for (from, to) in [("Plan.md", "plan.md"), ("plan.md", "Plan.md")] {
+            assert_eq!(renamed(from, to, &[from, to]), [format!("renamed {from} {to}")]);
+        }
+        for (from, to) in [("Trip", "trip"), ("trip", "Trip")] {
+            let day = format!("{to}/Day.md");
+            assert_eq!(renamed(from, to, &[&day]), [format!("renamed {from} {to}")]);
+        }
+        orden_base::paths::put(root.join("trip").join("day.md"), "longer words").expect("edited");
+        orden_base::paths::put(root.join("trip").join("Night.md"), "new").expect("made");
+        assert_eq!(
+            said(&settle(&mut space, root, &["PLAN.md", "trip/day.md", "trip/Night.md"])),
+            ["created Trip/Night.md", "modified Trip/Day.md"],
+            "another spelling is what the disk lists"
+        );
+    }
+    #[test]
+    #[cfg_attr(target_os = "linux", ignore = "its disk tells upper and lower case apart")]
+    fn a_file_made_again_in_another_case_and_one_just_written_are_each_told_once() {
+        let (dir, mut space) = space_with(&["Plan.md", "Day.md", "Idea.md"]);
+        let root = dir.path();
+        fs::remove_file(root.join("Plan.md")).expect("removed");
+        orden_base::paths::put(root.join("plan.md"), "new words").expect("made again");
+        assert_eq!(
+            said(&settle(&mut space, root, &["Plan.md", "plan.md"])),
+            ["removed Plan.md", "created plan.md"]
+        );
+        assert_eq!(space.len(), 3, "one entry has one name");
+        for name in ["Day.md", "Idea.md"] {
+            let file = fs::File::options().write(true).open(root.join(name)).expect("opened");
+            let soon = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
+            file.set_modified(soon).expect("written a moment ago");
+        }
+        let mut seen = said(&settle(&mut space, root, &["day.md", "idea.md"]));
+        seen.sort();
+        assert_eq!(seen, ["modified Day.md", "modified Idea.md"]);
+    }
+    #[test]
+    fn a_second_name_the_disk_lists_beside_the_first_is_a_note_of_its_own() {
+        let (dir, mut space) = space_with(&["Plan.md"]);
+        let root = dir.path();
+        fs::hard_link(root.join("Plan.md"), root.join("Twin.md")).expect("linked");
+        assert_eq!(said(&settle(&mut space, root, &["Twin.md"])), ["created Twin.md"]);
+        assert_eq!(space.len(), 2);
     }
     #[test]
     fn a_folder_removed_is_one_answer() {
