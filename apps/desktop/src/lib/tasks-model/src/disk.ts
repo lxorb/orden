@@ -1,6 +1,6 @@
 import { inboxChangeOf } from '@orden/sync-core'
 import { asked, askedAll, type DatabaseName, heldDatabase, newVersion, versionOf } from '../../held-database/src/api'
-import { isString, recordOf, windows } from '../../platform/src/api'
+import { inTurn, isString, recordOf, windows } from '../../platform/src/api'
 import { alike, type Kept, leaving, type TodoDisk } from './records'
 
 const ITEMS = 'items'
@@ -52,6 +52,7 @@ export async function openTodoDisk(owner: string | null): Promise<TodoDisk> {
         for (const one of going) rows.put(one)
         return going.map((one) => one.sent)
       }),
+    alone: (work) => inTurn(() => `orden:exchange:${nameFor(owner)}`, work),
     follow: (read) => windows.follow('todos', () => versionOf(held), read),
     cursor: async () => {
       const read = await held.within<unknown>(META, 'readonly', (meta) => meta.get(CURSOR))

@@ -141,6 +141,7 @@ class Life {
       items: () => late(() => device.disk.items()),
       put: (...sent) => late(() => written(() => device.disk.put(...sent))),
       sending: () => late(() => written(() => device.disk.sending())),
+      alone: (work) => work(),
       cursor: () => late(() => device.disk.cursor()),
       drop: (items) => late(() => device.disk.drop(items)),
       follow: (read) => {

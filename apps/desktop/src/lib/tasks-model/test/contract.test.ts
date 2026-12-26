@@ -857,6 +857,7 @@ describe('tasks-model contract', () => {
       items: () => held.items(),
       put: (changes, step) => MemoryTodoDisk.prototype.put.call(held, changes, step),
       sending: () => held.sending(),
+      alone: (work) => held.alone(work),
       cursor: () => held.cursor(),
       drop: (items) => held.drop(items),
       follow: (read) => held.follow(read),

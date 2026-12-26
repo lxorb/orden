@@ -31,6 +31,7 @@ export interface TodoDisk {
   items(): Promise<Kept[]>
   put(changes: readonly InboxChange[], step: Step, cursor?: number): Promise<Kept[]>
   sending(): Promise<InboxChange[]>
+  alone<T>(work: () => Promise<T>): Promise<T>
   cursor(): Promise<number>
   drop(items: readonly Kept[]): Promise<void>
   follow(read: () => Promise<unknown>): Following
@@ -163,7 +164,10 @@ export class TodoRecords {
       written,
     )
   }
-  async exchange(server: TodoServer): Promise<boolean> {
+  exchange(server: TodoServer): Promise<boolean> {
+    return this.disk.alone(() => this.exchanged(server))
+  }
+  private async exchanged(server: TodoServer): Promise<boolean> {
     for (let page = 0; page < MOST_PAGES; page += 1) {
       for (let sending = await this.disk.sending(); sending.length; sending = await this.disk.sending()) {
         if (!(await server.push(sending))) return false

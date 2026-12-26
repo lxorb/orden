@@ -58,6 +58,9 @@ export class MemoryTodoDisk implements TodoDisk {
     for (const one of going) this.held.set(one.id, one)
     return Promise.resolve(structuredClone(going.map((one) => one.sent)))
   }
+  alone<T>(work: () => Promise<T>): Promise<T> {
+    return work()
+  }
   follow(read: () => Promise<unknown>, heard: (look: () => void) => void = (look) => look()): Following {
     const look = followed(() => Promise.resolve(this.version), read)
     const bell = () => heard(() => void look().catch(() => undefined))
