@@ -1,18 +1,20 @@
 import { closingFence } from './comments'
+import { belowIn, CODE, CodeBlocks, OPENS } from './fences'
+import { holdersEnd } from './lead'
 import { rowsOf } from './links'
 
 type Maths = 'inline' | 'display' | null
 const BLANK = /[ \t]/
 const LINE_LEAD = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*/
+const MAY_BE_MORE = /^(?:\d{1,9}|`+|~+|[-*_ \t]+)?$|^(?:```|~~~)/
+const NOTHING_BELOW = belowIn('', true)
 export class TexDelimiters {
   #rest = ''
-  #fence: { mark: string; size: number } | null = null
+  #blocks = new CodeBlocks()
+  #line = ''
   #code = 0
   #maths: Maths = null
-  #fresh = true
   #row = false
-  #words = false
-  #last = '\n'
   #breakNext = false
   push(piece: string): string {
     this.#rest += piece
@@ -27,13 +29,18 @@ export class TexDelimiters {
     let at = 0
     const write = (words: string) => {
       if (!words) return
-      if (this.#breakNext) {
-        this.#breakNext = false
-        if (!words.startsWith('\n')) out += '\n'
+      const said = this.#breakNext && !words.startsWith('\n') ? `\n${words}` : words
+      this.#breakNext = false
+      out += said
+      const lines = said.split('\n')
+      const last = lines.pop() ?? ''
+      for (const line of lines) {
+        this.#blocks.line(this.#line + line, NOTHING_BELOW, 0)
+        this.#line = ''
       }
-      out += words
-      this.#last = words.at(-1) ?? this.#last
+      this.#line += last
     }
+    const spoken = () => /[^ \t>]/.test(this.#line)
     const blanks = (from: number) => {
       let to = from
       while (to < text.length && BLANK.test(text.charAt(to))) to++
@@ -47,53 +54,23 @@ export class TexDelimiters {
     reading: while (at < text.length) {
       const one = text.charAt(at)
       if (one === '\n') {
+        if (!spoken() || this.#code === Infinity) this.#code = 0
+        if (!spoken() && this.#maths === 'inline') this.#maths = null
         write('\n')
         at++
-        if (!this.#words) {
-          this.#code = 0
-          if (this.#maths === 'inline') this.#maths = null
-        }
-        this.#words = false
-        this.#fresh = true
         continue
       }
-      if (this.#fence) {
+      if (!this.#line && this.#maths !== 'display') {
         const end = text.indexOf('\n', at)
-        const line = end === -1 ? text.slice(at) : text.slice(at, end)
-        if (this.#fresh) {
-          const lead = /^[ \t>]*/.exec(line)?.[0].length ?? 0
-          const mark = this.#fence.mark
-          const rest = line.slice(lead)
-          const could = new RegExp(`^\\${mark}*[ \\t]*$`).test(rest)
-          if (could && end === -1 && !final) break reading
-          const marks = rest.length - rest.replace(new RegExp(`^\\${mark}+`), '').length
-          if (could && marks >= this.#fence.size) this.#fence = null
+        const line = text.slice(at, end === -1 ? undefined : end)
+        const rest = line.slice(holdersEnd(line))
+        if (end === -1 && !final && MAY_BE_MORE.test(rest)) break reading
+        this.#row = this.#maths === null && rest.startsWith('|')
+        const kind = this.#blocks.copy().line(line, NOTHING_BELOW, 0)
+        if (kind === CODE || kind === OPENS) {
+          this.#code = Infinity
+          this.#maths = null
         }
-        this.#fresh = false
-        this.#words = true
-        write(line)
-        at += line.length
-        continue
-      }
-      if (this.#fresh && this.#code === 0 && this.#maths === null) {
-        const lead = LINE_LEAD.exec(text.slice(at))?.[0].length ?? 0
-        const from = at + lead
-        if (from === text.length && !final) break reading
-        const mark = text.charAt(from)
-        this.#row = mark === '|'
-        if (mark === '`' || mark === '~') {
-          const to = run(from)
-          if (to === text.length && !final) break reading
-          if (to - from >= 3) {
-            this.#fence = { mark, size: to - from }
-            this.#fresh = false
-            this.#words = true
-            write(text.slice(at, to))
-            at = to
-            continue
-          }
-        }
-        this.#fresh = false
       }
       if (one === '`' && this.#maths === null) {
         const to = run(at)
@@ -101,13 +78,11 @@ export class TexDelimiters {
         const size = to - at
         if (this.#code === 0) this.#code = size
         else if (this.#code === size) this.#code = 0
-        this.#words = true
         write(text.slice(at, to))
         at = to
         continue
       }
       if (this.#code > 0) {
-        if (!BLANK.test(one)) this.#words = true
         write(one)
         at++
         continue
@@ -120,8 +95,6 @@ export class TexDelimiters {
           continue
         }
         const next = text.charAt(at + 1)
-        const spoken = this.#words
-        this.#words = true
         if (next === '(' && this.#maths === null) {
           const from = blanks(at + 2)
           if (from === text.length && !final) break reading
@@ -133,7 +106,7 @@ export class TexDelimiters {
         if (next === '[' && this.#maths === null) {
           const from = blanks(at + 2)
           if (from === text.length && !final) break reading
-          write(spoken && this.#last !== '\n' ? '\n$$' : '$$')
+          write(spoken() ? '\n$$' : '$$')
           if (text.charAt(from) !== '\n') write('\n')
           this.#maths = 'display'
           at = from
@@ -146,7 +119,7 @@ export class TexDelimiters {
           continue
         }
         if (next === ']' && this.#maths === 'display') {
-          write(this.#last === '\n' ? '$$' : '\n$$')
+          write(this.#line ? '\n$$' : '$$')
           this.#maths = null
           this.#breakNext = true
           at += 2
@@ -165,7 +138,6 @@ export class TexDelimiters {
         at = to
         continue
       }
-      if (one !== '>' && !BLANK.test(one)) this.#words = true
       write(one === '|' && this.#row && this.#maths === 'inline' ? '\\|' : one)
       at++
     }

@@ -23,6 +23,14 @@ const SPELLINGS: [string, string][] = [
   ['Already $x$ and $$y$$.', 'Already $x$ and $$y$$.'],
   ['Press the ` key.\n\nThen \\(x\\)', 'Press the ` key.\n\nThen $x$'],
   ['a `b\nc \\(x\\)\nd` and \\(y\\)', 'a `b\nc \\(x\\)\nd` and $y$'],
+  ['- ```\n  \\(x\\)\n\nSo \\(y\\)', '- ```\n  \\(x\\)\n\nSo $y$'],
+  ['> 1. ~~~~\n>    ~~~\n>    \\(x\\)\n\n\\(y\\)', '> 1. ~~~~\n>    ~~~\n>    \\(x\\)\n\n$y$'],
+  ['Press ` now\n```\n\\(x\\)\n```\n\\(y\\)', 'Press ` now\n```\n\\(x\\)\n```\n$y$'],
+  ['``` a`b\n\n\\(y\\)', '``` a`b\n\n$y$'],
+  ['a\n\n    \\(x\\)', 'a\n\n    \\(x\\)'],
+  ['> \\[ a \\]', '> $$\na\n$$'],
+  ['-     -->\\(x\\)', '-     -->\\(x\\)'],
+  ['*     **b** \\(x\\)', '*     **b** \\(x\\)'],
 ]
 describe('LaTeX delimiters, spelled a note’s way', () => {
   test.each(SPELLINGS)('%j', (written, spelled) => {
