@@ -2,6 +2,7 @@ import '../../sync-ports'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { emptyCanvas, readCanvas } from '@orden/markdown/canvas'
 import type { PlaneSurface } from '@orden/markdown/plane'
+import { MINE, TEXT } from '@orden/rooms'
 import type { NoteDoc } from '../../documents/src/api'
 import type { Said } from '../../platform/src/api'
 import type { Windows } from '../../platform/src/windows'
@@ -427,6 +428,33 @@ describe('a note open in the engine’s window', () => {
     reached.mockRestore()
     await runner.passNow()
     await vi.waitFor(() => expect(rooms.has('k')).toBe(true))
+  })
+  test('keeps each change apart while its room sends each by itself (lxorb/orden-issues#3104)', async () => {
+    const { id, note, engine } = await opened()
+    await vi.waitFor(() => expect(isJoined(note)).toBe(true))
+    const entry = engine.core.entry(id)
+    if (!entry) throw new Error('no entry')
+    engine.core.spaceOf(id)?.put(entry, { seq: 1 })
+    const listing = vi.spyOn(account, 'loadSpaces').mockRejectedValue(new TypeError('offline'))
+    const carry = vi.spyOn(rooms, 'carry').mockResolvedValue(null)
+    stops.push(() => {
+      for (const spy of [listing, carry]) spy.mockRestore()
+      Object.assign(account, { token: null })
+    })
+    Object.assign(account, { token: 'first' })
+    await runner.passNow()
+    await vi.waitFor(() => expect(carry).toHaveBeenCalled())
+    const doc = engine.core.docs.get(id)
+    const typed = (on: boolean) => {
+      carry.mock.lastCall?.[1].carrying.live?.(on)
+      const before = doc?.pending.length ?? 0
+      for (const word of ['one ', 'two ']) {
+        doc?.open().transact((turn) => turn.doc.getText(TEXT).insert(0, word), MINE)
+      }
+      doc?.flush()
+      return (doc?.pending.length ?? 0) - before
+    }
+    expect([typed(true), typed(false)]).toEqual([2, 1])
   })
   test('is attached by the engine that follows one stopped while its attach ran', async () => {
     let release: () => void = () => undefined

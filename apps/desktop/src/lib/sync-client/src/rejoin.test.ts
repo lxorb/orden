@@ -73,6 +73,78 @@ function here(local: string) {
   return { doc, world, type, meet, state, goes, holds: core.hold }
 }
 type Here = ReturnType<typeof here>
+describe('a room that took only some of what was typed in it (lxorb/orden-issues#3104)', () => {
+  function typing(start: string) {
+    const one = here(start)
+    const sent: Uint8Array[] = []
+    const [live, first] = [one.doc.open(), one.doc.whole()]
+    live.on('update', (update: Uint8Array) => sent.push(update))
+    one.doc.sendsEach(true)
+    const edit = (at: number, gone: number, words: string) => {
+      live.transact(() => {
+        live.getText(TEXT).delete(at, gone)
+        live.getText(TEXT).insert(at, words)
+      }, HERE)
+    }
+    const room = (got: number) => {
+      const doc = new Y.Doc()
+      Y.applyUpdateV2(doc, first)
+      for (const update of sent.slice(0, got)) Y.applyUpdate(doc, update)
+      return doc
+    }
+    return { doc: one.doc, edit, room, sent }
+  }
+  test('has the note as it stood after the last change it took', () => {
+    const { doc, edit, room } = typing(BASE)
+    edit(4, 4, '')
+    edit(4, 0, 'new ')
+    doc.flush()
+    expect(doc.sharedWith(Y.encodeStateAsUpdateV2(room(1)))).toBe('one three\n')
+  })
+  test('has a version this device had, whatever was typed, sent and changed there', () => {
+    let at = 7
+    const roll = (below: number) => {
+      at = (Math.imul(at, 1664525) + 1013904223) >>> 0
+      return Math.floor((at / 2 ** 32) * below)
+    }
+    for (let run = 0; run < 500; run++) {
+      const { doc, edit, room, sent } = typing(`mine ${BASE}`)
+      const versions = [{ text: doc.text(), cut: false }]
+      const types = (times: number) => {
+        for (let left = times; left; left--) {
+          const from = roll(doc.text().length - 6)
+          const cut = roll(3) === 0
+          edit(from, cut ? 1 + roll(5) : roll(3), cut ? '' : 'new words'.slice(roll(8)))
+          versions.push({ text: doc.text(), cut })
+          if (!roll(3)) doc.flush()
+        }
+      }
+      types(roll(9))
+      const got = roll(sent.length + 1)
+      doc.sendsEach(false)
+      types(roll(4))
+      doc.flush()
+      const there = room(got)
+      const words = there.getText(TEXT)
+      if (words.length > 9) words.delete(roll(words.length - 9), 1 + roll(8))
+      const after = versions.slice(got + 1).findIndex(({ cut }) => !cut)
+      const may = versions.slice(got, after < 0 ? undefined : got + 1 + after)
+      expect(may.map(({ text }) => text)).toContain(doc.sharedWith(Y.encodeStateAsUpdateV2(there)))
+    }
+  })
+  test.each([true, false])('keeps a long unconfirmed text in few records, in a room %s', (on) => {
+    const { doc, edit } = typing(BASE)
+    doc.sendsEach(on)
+    for (let typed = 0; typed < 3000; typed++) {
+      edit(0, 0, 'k')
+      if (typed % 40 === 0) doc.flush()
+    }
+    doc.flush()
+    expect(doc.pending.length).toBeLessThan(on ? 1003 : 3)
+    const again = Doc.fromRow(doc.row(), doc.numbers(), 'words', Date.now, () => undefined)
+    expect(again.text()).toBe('k'.repeat(3000) + BASE)
+  })
+})
 interface Meanwhile {
   name: string
   does: (one: Here, room: Uint8Array) => unknown

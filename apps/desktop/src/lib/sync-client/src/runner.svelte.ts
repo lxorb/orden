@@ -1841,6 +1841,7 @@ class Runner {
           return epoch === doc.epoch
         },
         live: (on) => {
+          doc.sendsEach(on)
           if (on) core.carried.add(id)
           else core.carried.delete(id)
         },

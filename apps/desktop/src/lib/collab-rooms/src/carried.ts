@@ -21,6 +21,7 @@ export interface Carrying {
   parted?(): void
 }
 interface Meeting {
+  judged: boolean
   knew: Uint8Array
   asked?: Uint8Array
   answer?: Uint8Array
@@ -36,8 +37,10 @@ class CarryingDoor extends RoomDoor {
     super(opening, doc, [ROOM_V2, ...(device === undefined ? [] : [`${DEVICE_PROTOCOL}${device}`])])
   }
   protected override question(): Uint8Array {
-    this.meeting = this.carrying.pending() ? { knew: this.carrying.confirmedSv(), waiting: [] } : null
-    return this.meeting ? syncStep1Of(this.meeting.knew) : super.question()
+    const judged = this.carrying.pending()
+    const knew = judged ? this.carrying.confirmedSv() : Y.encodeStateVector(this.doc)
+    this.meeting = { judged, knew, waiting: [] }
+    return syncStep1Of(knew)
   }
   protected override sending(): boolean {
     return !this.meeting && this.speaks()
@@ -56,18 +59,20 @@ class CarryingDoor extends RoomDoor {
     return !!meeting.asked && !!meeting.answer
   }
   protected override async meets(): Promise<boolean> {
-    const { asked, answer } = this.meeting ?? {}
-    return !asked || !answer || (await this.carrying.met(answer, asked, this.reads)) === 'go'
+    const { judged, asked, answer } = this.meeting ?? {}
+    if (judged && asked && answer) return (await this.carrying.met(answer, asked, this.reads)) === 'go'
+    if (answer) take(this.doc, answer, ROOM)
+    return true
   }
   protected override together() {
     const { meeting } = this
-    this.meeting = null
     if (meeting) {
       for (const update of meeting.waiting) take(this.doc, update, ROOM)
       this.line.send(syncStep2Of(Y.encodeStateAsUpdate(this.doc, meeting.asked), meeting.knew))
     }
-    super.together()
     this.carrying.live?.(true)
+    this.meeting = null
+    super.together()
   }
   protected override apart() {
     this.carrying.live?.(false)

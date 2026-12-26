@@ -1,14 +1,5 @@
 import { type SyncSignIn, unawaited } from '@orden/contracts'
-import {
-  awarenessUpdate,
-  forget,
-  isCatchUp,
-  receive,
-  saysReading,
-  syncStep1,
-  syncUpdate,
-  touchesRows,
-} from '@orden/rooms'
+import { awarenessUpdate, forget, receive, saysReading, syncUpdate, touchesRows } from '@orden/rooms'
 import { NEW_EPOCH, NOW_READS, shutOut, SIGNED_OUT } from '@orden/sync-core'
 import { Awareness } from 'y-protocols/awareness'
 import * as Y from 'yjs'
@@ -171,17 +162,15 @@ export abstract class RoomDoor {
     const others = [...this.awareness.getStates().keys()].filter((id) => id !== this.doc.clientID)
     forget(this.awareness, others, 'gone')
   }
-  protected question(): Uint8Array {
-    return syncStep1(this.doc)
-  }
   protected hear(message: Uint8Array): boolean {
     const answer = receive(message, this.doc, this.awareness, ROOM)
     if (answer) this.line.send(answer)
-    return isCatchUp(message)
+    return false
   }
   protected get reads(): boolean {
     return this.visit?.reads === true
   }
+  protected abstract question(): Uint8Array
   protected abstract sending(): boolean
   protected abstract meets(): Promise<boolean>
   protected abstract apart(): void
