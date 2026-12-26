@@ -1059,7 +1059,6 @@ class Workspace {
             : { ...draft, dirty: false }
         }
         const view = (note: NoteDoc) => {
-          if (draft.share) this.opened.cameAs(note, draft.share)
           const tab = this.viewOf(note, paneId, draft)
           return this.opened.put(made.find((one) => one?.note === note && one.essential === tab.essential) ?? tab)
         }
@@ -1216,6 +1215,7 @@ class Workspace {
     return look.now
   }
   private viewOf(note: NoteDoc, paneId: string, draft: Draft): Tab {
+    if (draft.share) this.opened.cameAs(note, draft.share)
     const tab = new Tab(note, paneId)
     putAt(tab, draft)
     tab.reading = draft.reading === true
