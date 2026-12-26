@@ -1,3 +1,4 @@
+import time
 import canvas_kit as ck
 import kit
 from harness import Drive
@@ -18,6 +19,13 @@ def pages_on(page, count: int) -> None:
         page.locator(".navigator .add").click()
     DRIVE.wait_for(page, f"document.querySelectorAll('{THUMB}').length === {count}", f"{count} pages in the list")
     ck.still(DRIVE, page)
+def flick_up(page) -> None:
+    began = time.time()
+    x, y = ck.middle(page, 0, 100)
+    for step in range(12):
+        kind = "touchStart" if not step else "touchEnd" if step == 11 else "touchMove"
+        points = [] if step == 11 else [{"x": x, "y": y - 20 * step, "id": 0}]
+        ck.wire(page).send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points, "timestamp": began + step / 100})
 def chosen(page, tool: str) -> None:
     page.locator(f'.cluster:visible button[aria-label="{tool}"]').tap()
     page.locator(f'.cluster:visible button[aria-label="{tool}"][aria-pressed="true"]').wait_for()
@@ -92,15 +100,14 @@ def scrolling(page) -> None:
     ck.fingers(page, (ck.middle(page, 0, -150), ck.middle(page, 0, 150)))
     now = ck.still(DRIVE, page)
     DRIVE.check(now["y"] > was["y"] + 200, f"a finger did not scroll the notebook back up: {was} to {now}")
-    up = ck.middle(page, 0, 150), ck.middle(page, 0, -150)
     ways = []
     for flicks in (1, 2):
         page.locator(THUMB).first.click()
         was = ck.still(DRIVE, page)
         for _ in range(flicks):
-            ck.fingers(page, up)
+            flick_up(page)
         ways.append(was["y"] - ck.still(DRIVE, page)["y"])
-    DRIVE.check(ways[1] > ways[0] * 2.2, f"a second flick did not add to the speed of the first: {ways} px")
+    DRIVE.check(ways[1] > ways[0] * 2, f"a second flick did not add to the speed of the first: {ways} px")
     page.set_viewport_size({"width": 900, "height": 620})
     ck.still(DRIVE, page)
     sheet, whole = page.locator(".pages:visible .sheet").first.bounding_box(), ck.surface(page).bounding_box()

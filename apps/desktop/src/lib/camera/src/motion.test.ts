@@ -31,10 +31,10 @@ function plane(room = Infinity) {
     for (const run of due) run(now)
   }
   const finger = (clientY: number) => ({ pointerId: 1, clientX: 100, clientY, timeStamp: now })
-  const flick = (speed: number, { waits = 0, rests = 0 } = {}) => {
+  const flick = (speed: number, { waits = 0, rests = 0, moves = 8 } = {}) => {
     const caught = motion.hold(finger(500))
     now += waits
-    for (let one = 1; one <= 8; one++) {
+    for (let one = 1; one <= moves; one++) {
       now += 10
       motion.follow(1, [finger(500 - one * speed * 10)])
     }
@@ -86,12 +86,18 @@ describe('a flick', () => {
   test.each([
     ['the other way', -2, {}, -2],
     ['after the finger rested on the page', 2, { waits: 150 }, 2],
+    ['after a slow drag that never paused', 0.3, { moves: 100 }, 0.3],
   ])('%s starts from its own speed', (_name, way, held, expected) => {
     const { flick, speed } = plane()
     flick(4)
     speed()
     flick(way, held)
     expect(speed()).toBeCloseTo(expected, 1)
+  })
+  test('moves on from where the finger lifted, without a jump over the time since it last moved', () => {
+    const { flick, speed } = plane()
+    flick(2, { rests: 40 })
+    expect(speed()).toBeCloseTo(2, 1)
   })
   test('leaves the page alone when the finger rested before it lifted, or barely moved', () => {
     expect(plane().flick(2, { rests: 80 }).coasts).toBe(false)

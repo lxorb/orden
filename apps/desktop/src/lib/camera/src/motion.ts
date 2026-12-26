@@ -6,7 +6,7 @@ export const wheelEase = (turn: { deltaY: number; deltaMode?: number }): number 
   notchedWheel(turn) ? ZOOM_EASE : ZOOM_FOLLOW
 const WATCHED = 60
 const RESTED = 50
-const CARRIED = 100
+const CARRIED = 200
 const LEAST = 0.1
 const MOST = 8
 const BRAKE = 0.001
@@ -44,6 +44,7 @@ interface Held {
   is: 'held'
   by: number
   carried: Speed
+  since: number
   seen: readonly Seen[]
 }
 type Going<At> =
@@ -67,23 +68,18 @@ const NONE: Speed = { x: 0, y: 0 }
 const sameSpot = (one: Camera, other: Camera): boolean =>
   one.x === other.x && one.y === other.y && one.scale === other.scale && one.turn === other.turn
 const times = ({ x, y }: Speed, by: number): Speed => ({ x: x * by, y: y * by })
-function followed({ by, carried, seen }: Held, x: number, y: number, at: number): Held {
-  const rested = at - (seen.at(-1)?.at ?? at) > CARRIED
-  return {
-    is: 'held',
-    by,
-    carried: rested ? NONE : carried,
-    seen: [...seen.filter((one) => at - one.at <= WATCHED), { x, y, at }],
-  }
-}
-function flung({ carried, seen }: Held, at: number): Speed | null {
+const followed = (held: Held, x: number, y: number, at: number): Held => ({
+  ...held,
+  seen: [...held.seen.filter((one) => at - one.at <= WATCHED), { x, y, at }],
+})
+function flung({ carried, since, seen }: Held, at: number): Speed | null {
   const [first, last] = [seen[0], seen.at(-1)]
   if (!first || !last || last.at <= first.at || at - last.at > RESTED) return null
   const span = last.at - first.at
   const own = { x: (last.x - first.x) / span, y: (last.y - first.y) / span }
   const fast = Math.hypot(own.x, own.y)
   if (fast < LEAST) return null
-  const along = Math.max(0, (own.x * carried.x + own.y * carried.y) / fast)
+  const along = at - since > CARRIED ? 0 : Math.max(0, (own.x * carried.x + own.y * carried.y) / fast)
   return times(own, (Math.min(MOST, fast) + along) / fast)
 }
 export function slowed(speed: Speed, ms: number): { speed: Speed; went: Speed } {
@@ -107,12 +103,12 @@ export class Motion<At = never> {
   }
   hold({ pointerId: by, clientX: x, clientY: y, timeStamp: at }: Finger): boolean {
     const was = this.#now()
-    this.#rest({ is: 'held', by, carried: was.is === 'coast' ? was.speed : NONE, seen: [{ x, y, at }] })
+    this.#rest({ is: 'held', by, carried: was.is === 'coast' ? was.speed : NONE, since: at, seen: [{ x, y, at }] })
     return was.is === 'coast'
   }
   follow(by: number, moves: readonly Omit<Finger, 'pointerId'>[]) {
     const was = this.#state
-    const held: Held = was.is === 'held' && was.by === by ? was : { is: 'held', by, carried: NONE, seen: [] }
+    const held: Held = was.is === 'held' && was.by === by ? was : { is: 'held', by, carried: NONE, since: 0, seen: [] }
     this.#rest(moves.reduce((one, { clientX, clientY, timeStamp }) => followed(one, clientX, clientY, timeStamp), held))
   }
   release({ pointerId, timeStamp }: Finger): boolean {
@@ -120,7 +116,7 @@ export class Motion<At = never> {
     if (was.is !== 'held' || was.by !== pointerId) return false
     const speed = flung(was, timeStamp)
     this.#rest()
-    return speed !== null && this.#go({ is: 'coast', speed }, was.seen.at(-1)?.at)
+    return speed !== null && this.#go({ is: 'coast', speed }, timeStamp)
   }
   letGo({ pointerId }: Finger) {
     if (this.#state.is === 'held' && this.#state.by === pointerId) this.#rest()
