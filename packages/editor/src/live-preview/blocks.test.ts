@@ -56,9 +56,9 @@ describe('what is drawn in place of its source', () => {
     ['> Proof\n> $$\n> x\n> $$', '$$\n> x\n> $$'],
     ['> [!proof] Beweis\n> $$\n> x\n> $$', '$$\n> x\n> $$'],
     ['> > $$\n> > x\n> > $$', '$$\n> > x\n> > $$'],
-    ['- Proof\n  $$x$$\n- next', '  $$x$$'],
+    ['- Proof\n  $$x$$\n- next', '$$x$$'],
     ['- $$x$$', '$$x$$'],
-    ['1. Proof\n   $$\n   x\n   $$', '   $$\n   x\n   $$'],
+    ['1. Proof\n   $$\n   x\n   $$', '$$\n   x\n   $$'],
     ['- $$\nx\n$$', '$$\nx\n$$'],
     ['- item\n  > $$\n  > x\n  > $$', '$$\n  > x\n  > $$'],
   ])('the formula of %j is drawn without what holds it', (note, text) => {

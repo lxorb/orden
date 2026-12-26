@@ -138,6 +138,21 @@ def room_of_formulas(page) -> None:
     note.type("x")
     got = page.evaluate(gaps, ".cm-content > *")[-3]
     check(abs(got - token) <= 1.5, f"a line that is no longer empty stands {got} above its formula, not {token}")
+    for lead, head in (("", ""), ("> ", "")):
+        note.write(f"{head}" + "\n".join(lead + one for one in ("$$", "a", "$$", "$$", "b§", "$$")))
+        page.wait_for_selector(".orden-math-source")
+        got = page.evaluate("() => parseFloat(getComputedStyle(document.querySelector('.orden-math-source')).paddingTop)")
+        check(got > 10, f"an open formula after {lead!r} stands {got} below the one above it")
+    for way in ("click", "ArrowDown"):
+        note.write("- item§\n\n  $$\n  e\n  $$\n\nend")
+        page.wait_for_selector(".orden-math-block .katex")
+        if way == "click":
+            page.locator(".orden-math-block .katex").click()
+        else:
+            note.keys("ArrowDown ArrowDown")
+        note.type("z")
+        written = note.read()
+        check("\n  z$$\n" in written or "\n  $$z\n" in written or "\n  ez\n" in written or "\n  ze\n" in written, f"what is typed after {way} leaves the item: {written!r}")
     note.write("above\n\n$$\na\n$$\n\n$$\nb\n$$\n\nbelow§")
     def read() -> None:
         page.wait_for_selector("article#write .katex")

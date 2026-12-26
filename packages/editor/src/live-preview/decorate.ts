@@ -26,7 +26,7 @@ import { depthIn, enclosingNamed, linesIn, linkAddress, linkBrackets, type Span 
 import { tagTitle } from '../tag-press'
 import { calloutOf, writtenRightToLeft } from '@orden/markdown/callouts'
 import { readChart } from '@orden/markdown/chart-read'
-import { quoteEnd } from '@orden/markdown/lead'
+import { leadOf, quoteEnd } from '@orden/markdown/lead'
 import { onEngines } from '@orden/markdown/engines'
 import { readHighlight } from '@orden/markdown/highlights'
 import { blockIdOf, embedKind, isNoteTarget, linkTarget } from '@orden/markdown/links'
@@ -446,6 +446,10 @@ class Decorator {
       this.markLines(node, 'orden-math-source')
       return true
     }
+    const line = this.state.doc.lineAt(node.from)
+    const { quote, indent } = leadOf(line.text)
+    if (line.from + indent === node.from && !lineRevealed(this.state, node.from))
+      this.conceal(line.from + quote, node.from, false)
     return false
   }
   private listMark(node: SyntaxNode) {

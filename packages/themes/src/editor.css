@@ -1196,6 +1196,10 @@
 .orden-gap-below {
   border-bottom: var(--paragraph-gap) solid transparent;
 }
+:is(.orden-math-block, .cm-line:has(> .orden-math-block)):not(.orden-gap-below, :has(> .orden-gap-below))
+  + .orden-math-source {
+  padding-top: var(--paragraph-gap);
+}
 .orden-math-number {
   position: absolute;
   inset-inline-end: 0;

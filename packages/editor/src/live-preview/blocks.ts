@@ -154,12 +154,10 @@ function scan(state: EditorState, reveals: boolean, region: Span, equations: Equ
             equations.labels,
             gapsAround(state, span),
           )
-          const { quote, indent } = leadOf(doc.lineAt(node.from).text)
-          const from = span.from + indent === node.from ? span.from + quote : node.from
           ranges.push(
             standsAlone(state, node.from)
               ? Decoration.replace({ widget, block: true }).range(span.from, span.to)
-              : Decoration.replace({ widget }).range(from, node.to),
+              : Decoration.replace({ widget }).range(node.from, node.to),
           )
           return false
         }
