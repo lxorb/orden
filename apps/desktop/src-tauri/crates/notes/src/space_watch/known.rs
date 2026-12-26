@@ -553,11 +553,10 @@ mod tests {
         assert_eq!(space.len(), 3);
     }
     #[test]
-    #[cfg_attr(target_os = "linux", ignore = "its disk tells upper and lower case apart")]
     fn a_name_that_changes_its_case_and_back_is_renamed_each_time() {
         let (dir, mut space) = space_with(&["Plan.md", "Trip/Day.md"]);
         let root = dir.path();
-        assert!(root.join("plan.MD").exists(), "the disk takes both spellings");
+        let folds = root.join("plan.MD").exists();
         let mut renamed = |from: &str, to: &str, touched: &[&str]| {
             crate::notes::move_entry(&root.join(from), &root.join(to), true).expect("respelled");
             let seen = said(&settle(&mut space, root, touched));
@@ -571,32 +570,39 @@ mod tests {
             let day = format!("{to}/Day.md");
             assert_eq!(renamed(from, to, &[&day]), [format!("renamed {from} {to}")]);
         }
-        orden_base::paths::put(root.join("trip").join("day.md"), "longer words").expect("edited");
-        orden_base::paths::put(root.join("trip").join("Night.md"), "new").expect("made");
+        let touched = if folds {
+            ["PLAN.md", "trip/day.md", "trip/Night.md"]
+        } else {
+            ["Plan.md", "Trip/Day.md", "Trip/Night.md"]
+        };
+        orden_base::paths::put(root.join(touched[1]), "longer words").expect("edited");
+        orden_base::paths::put(root.join(touched[2]), "new").expect("made");
         assert_eq!(
-            said(&settle(&mut space, root, &["PLAN.md", "trip/day.md", "trip/Night.md"])),
+            said(&settle(&mut space, root, &touched)),
             ["created Trip/Night.md", "modified Trip/Day.md"],
             "another spelling is what the disk lists"
         );
     }
     #[test]
-    #[cfg_attr(target_os = "linux", ignore = "its disk tells upper and lower case apart")]
     fn a_file_made_again_in_another_case_and_one_just_written_are_each_told_once() {
         let (dir, mut space) = space_with(&["Plan.md", "Day.md", "Idea.md"]);
         let root = dir.path();
+        let folds = root.join("plan.MD").exists();
         fs::remove_file(root.join("Plan.md")).expect("removed");
         orden_base::paths::put(root.join("plan.md"), "new words").expect("made again");
-        assert_eq!(
-            said(&settle(&mut space, root, &["Plan.md", "plan.md"])),
-            ["removed Plan.md", "created plan.md"]
-        );
+        let mut seen = said(&settle(&mut space, root, &["Plan.md", "plan.md"]));
+        if !folds {
+            seen.sort_by(|a, b| b.cmp(a));
+        }
+        assert_eq!(seen, ["removed Plan.md", "created plan.md"]);
         assert_eq!(space.len(), 3, "one entry has one name");
         for name in ["Day.md", "Idea.md"] {
             let file = fs::File::options().write(true).open(root.join(name)).expect("opened");
             let soon = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
             file.set_modified(soon).expect("written a moment ago");
         }
-        let mut seen = said(&settle(&mut space, root, &["day.md", "idea.md"]));
+        let touched = if folds { ["day.md", "idea.md"] } else { ["Day.md", "Idea.md"] };
+        let mut seen = said(&settle(&mut space, root, &touched));
         seen.sort();
         assert_eq!(seen, ["modified Day.md", "modified Idea.md"]);
     }
