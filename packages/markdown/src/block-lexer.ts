@@ -1,7 +1,8 @@
 import type { SyntaxNode } from '@lezer/common'
 import { Lexer, type Token, type Tokens, type TokensList } from 'marked'
 import { blockParser } from './grammar'
-import { columnOf, quoteEnd } from './lead'
+import { columnOf, holdersEnd, isHeading, quoteEnd } from './lead'
+import { blockMark } from './links'
 import { rowCells } from './table-row'
 
 interface Holder {
@@ -20,11 +21,33 @@ const alignOf = (rule: string): Tokens.Table['align'][number] =>
 
 export class BlockLexer<P = string, R = string> extends Lexer<P, R> {
   private src = ''
+  private readonly marks = new Map<number, string>()
+  private readonly alone: { at: number; mark: string }[] = []
   override lex(src: string): TokensList {
     this.src = src.replace(/\r\n?/g, '\n')
+    this.mark((this.options as { names?: ReadonlyMap<number, string> }).names)
     const top = blockParser.parse(this.src).topNode
     for (const token of this.read(top, { quotes: 0, column: 0 })) this.tokens.push(token)
     return super.lex('')
+  }
+  private mark(names?: ReadonlyMap<number, string>) {
+    if (!names?.size) return
+    let above = { at: 0, line: '' }
+    for (const [row, line] of this.src.split('\n').entries()) {
+      const id = names.get(row)
+      const here = { at: row ? above.at + above.line.length + 1 : 0, line }
+      const { at, line: words } = !line.slice(holdersEnd(line)) ? above : here
+      const said = words.slice(holdersEnd(words))
+      if (id && (!said || said.startsWith('[!') || isHeading(said))) this.alone.push({ at, mark: blockMark(id) })
+      else if (id) this.marks.set(at, (this.marks.get(at) ?? '') + blockMark(id))
+      above = here
+    }
+  }
+  private unplaced(before: number): Token[] {
+    const count = this.alone.findIndex(({ at }) => at > before)
+    return this.alone
+      .splice(0, count < 0 ? this.alone.length : count)
+      .map(({ mark }) => ({ type: 'paragraph', raw: '', text: mark, tokens: this.inline(mark) }))
   }
   private read(parent: SyntaxNode, holder: Holder, prose: Prose = 'paragraph'): Token[] {
     const out: Token[] = []
@@ -34,18 +57,23 @@ export class BlockLexer<P = string, R = string> extends Lexer<P, R> {
       const gap = above ? this.src.slice(above.to, node.from) : ''
       if (BLANK_LINE.test(gap)) out.push({ type: 'space', raw: gap })
       if (node.name === 'DefinitionDetail') this.define(out, above ?? node, node)
-      else out.push(...this.block(node, holder, prose))
+      else {
+        if (above || !parent.parent) out.push(...this.unplaced(node.from))
+        out.push(...this.block(node, holder, prose))
+      }
       above = node
     }
+    const item = parent.name === 'ListItem' && parent.nextSibling
+    out.push(...this.unplaced(item ? item.from : parent.parent ? parent.to : Infinity))
     return out
   }
   private block(node: SyntaxNode, holder: Holder, prose: Prose): Token[] {
     const raw = this.src.slice(node.from, node.to)
     switch (node.name) {
       case 'Paragraph':
-        return this.prose(this.words(this.indented(node.from, holder), node.to, holder), prose)
+        return this.prose(this.words(this.indented(node.from, holder), node.to, holder), node.from, prose)
       case 'Task':
-        return this.prose(this.words(node.from + 3, node.to, holder).trimStart(), prose)
+        return this.prose(this.words(node.from + 3, node.to, holder).trimStart(), node.from, prose)
       case 'HorizontalRule':
         return [{ type: 'hr', raw }]
       case 'Blockquote': {
@@ -67,13 +95,13 @@ export class BlockLexer<P = string, R = string> extends Lexer<P, R> {
       }
       case 'FootnoteDef': {
         const [, id = '', words = ''] = /^\[\^([^\]]+)\]:(.*)/.exec(raw) ?? []
-        return [{ type: 'footnoteDef', raw, id, tokens: this.inline(words.trim()) }]
+        return [{ type: 'footnoteDef', raw, id, tokens: this.inline(words.trim() + this.nameAt(node.from)) }]
       }
       case 'AbbrevDef':
         return [{ type: 'abbrDef', raw }]
       case 'LinkReference': {
         const def = this.options.tokenizer?.def(this.words(node.from, node.to, holder))
-        if (!def) return this.prose(raw, prose)
+        if (!def) return this.prose(raw, node.from, prose)
         this.tokens.links[def.tag] ??= def
         return [{ ...def, raw }]
       }
@@ -88,20 +116,28 @@ export class BlockLexer<P = string, R = string> extends Lexer<P, R> {
       }
     }
   }
-  private prose(words: string, type: Prose): Token[] {
+  private lineAt = (at: number): number => this.src.lastIndexOf('\n', at - 1) + 1
+  private nameAt = (at: number): string => this.marks.get(this.lineAt(at)) ?? ''
+  private prose(words: string, from: number, type: Prose): Token[] {
     const out: Token[] = []
+    let raw = ''
     let text = ''
     const close = () => {
       const said = text.replace(/\n$/, '')
-      if (said.trim()) out.push({ type, raw: text, text: said, tokens: this.inline(said) })
+      if (raw.trim()) out.push({ type, raw, text: said, tokens: this.inline(said) })
+      raw = ''
       text = ''
     }
+    let at = from
     for (const line of words.split(/(?<=\n)/)) {
+      const mark = this.nameAt(at)
+      at = this.src.indexOf('\n', at) + 1
       let own: Tokens.Generic | undefined
       for (const read of this.options.extensions?.block ?? [])
         own ??= read.call({ lexer: this as unknown as Lexer }, line, out)
       if (!own) {
-        text += line
+        raw += line
+        text += mark ? line.replace(/\n?$/, (end) => mark + end) : line
         continue
       }
       close()
@@ -116,7 +152,7 @@ export class BlockLexer<P = string, R = string> extends Lexer<P, R> {
     if (out.at(-1)?.type !== 'definitionList') out.push({ type: 'definitionList', raw: '', from, items: [] })
     const list = out.at(-1) as Definitions
     if (term || !list.items.length) list.items.push({ term: term?.tokens ?? [], details: [] })
-    list.items.at(-1)?.details.push(this.inline(this.src.slice(node.from + 1, node.to).trim()))
+    list.items.at(-1)?.details.push(this.inline(this.src.slice(node.from + 1, node.to).trim() + this.nameAt(node.from)))
     list.raw = this.src.slice(list.from, node.to)
   }
   private list(node: SyntaxNode, holder: Holder, raw: string): Tokens.List {
@@ -160,18 +196,18 @@ export class BlockLexer<P = string, R = string> extends Lexer<P, R> {
   private table(node: SyntaxNode, raw: string): Tokens.Table {
     const cells = (one: SyntaxNode | null, count?: number) => rowCells(this.src.slice(one?.from, one?.to), count)
     const align = cells(node.getChild('TableDelimiter')).map(alignOf)
-    const row = (one: SyntaxNode | null, header: boolean) =>
-      cells(one, align.length).map((text, at) => ({
-        text,
-        tokens: this.inline(text),
-        header,
-        align: align[at] ?? null,
-      }))
+    const row = (one: SyntaxNode | null, header: boolean) => {
+      const mark = this.nameAt(one?.from ?? 0)
+      return cells(one, align.length).map((cell, at) => {
+        const text = at === align.length - 1 ? cell + mark : cell
+        return { text, tokens: this.inline(text), header, align: align[at] ?? null }
+      })
+    }
     const rows = node.getChildren('TableRow').map((one) => row(one, false))
     return { type: 'table', raw, align, header: row(node.getChild('TableHeader'), true), rows }
   }
   private columnAt(at: number): number {
-    return columnOf(this.src.slice(this.src.lastIndexOf('\n', at - 1) + 1, at))
+    return columnOf(this.src.slice(this.lineAt(at), at))
   }
   private indented(from: number, { column }: Holder): number {
     let at = from

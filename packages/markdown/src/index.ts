@@ -1,4 +1,4 @@
-import { Marked, Renderer, type Tokenizer } from 'marked'
+import { Marked, type MarkedOptions, Renderer, type Tokenizer } from 'marked'
 import { backpedal } from './backpedal'
 import type { Token, Tokens } from 'marked'
 import { BlockLexer } from './block-lexer'
@@ -13,7 +13,6 @@ import { htmlBlockCard, ownMarkup } from './html-block'
 import {
   blockAnchorsDrawn,
   blockMarksOff,
-  blockIdsAnchored,
   headingRows,
   isNoteTarget,
   sizedAlt,
@@ -311,67 +310,9 @@ function inside(options: RenderOptions): RenderOptions {
   delete rest.lines
   return rest
 }
-function anchored(words: string): string {
-  const read = withoutComments(withoutBlockIds(words))
-  let tokens: Token[]
+function parsedOrPlain(marked: Marked, body: string, names: ReadonlyMap<number, string>): string {
   try {
-    tokens = lexMarkdown(read)
-  } catch (error) {
-    if (!(error instanceof RangeError)) throw error
-    return withoutBlockIds(words)
-  }
-  const lines: (boolean | 'row' | Set<string>)[] = []
-  let above: boolean | Set<string> = false
-  let at = 0
-  let line = 0
-  for (const token of tokens) {
-    const whole = read.indexOf(token.raw, at)
-    const raw = whole === -1 ? (token.raw.split('\n')[0] ?? '') : token.raw
-    const from = whole === -1 ? read.indexOf(raw, at) : whole
-    if (from === -1) continue
-    line += linesIn(read.slice(at, from))
-    while (lines.length < line) lines.push(false)
-    const here: boolean | Set<string> =
-      token.type === 'space'
-        ? above
-        : token.type === 'paragraph' || token.type === 'table'
-          ? true
-          : token.type === 'list' || token.type === 'blockquote'
-            ? leafLines(token)
-            : false
-    if (token.type !== 'space') above = here
-    const last = line + linesIn(raw) - (raw.endsWith('\n') ? 1 : 0)
-    for (let one = lines.length; one <= last; one++)
-      lines.push(token.type === 'table' ? one !== line + 1 && 'row' : here)
-    line += linesIn(raw)
-    at = from + raw.length
-  }
-  return blockIdsAnchored(words, (line, kept) => {
-    const here = lines[line] ?? above
-    if (NO_ANCHOR.test(kept) || (here !== 'row' && TABLE_RULE.test(kept))) return false
-    if (!(here instanceof Set)) return here !== false
-    const said = kept.trim()
-    return said === '' || [...here].some((one) => said.endsWith(one))
-  })
-}
-const NO_ANCHOR = /^\s*(?:>\s*)*(?:\[!|\*\[)/
-const TABLE_RULE = /^[\s:|-]+$/
-function leafLines(token: Token): Set<string> {
-  const out = new Set<string>()
-  const walk = (one: Token) => {
-    if (one.type === 'paragraph' || one.type === 'text') {
-      for (const line of one.raw.split('\n')) if (line.trim()) out.add(line.trim())
-      return
-    }
-    const inside = one as { tokens?: Token[]; items?: Token[] }
-    for (const child of inside.tokens ?? inside.items ?? []) walk(child)
-  }
-  walk(token)
-  return out
-}
-function parsedOrPlain(marked: Marked, body: string): string {
-  try {
-    return marked.parse(body, { async: false, breaks: true })
+    return marked.parse(body, { async: false, breaks: true, names } as MarkedOptions & { async: false })
   } catch (error) {
     if (!(error instanceof RangeError)) throw error
     return `<p>${escape(body)}</p>\n`
@@ -383,9 +324,10 @@ export function renderMarkdown(source: string, options: RenderOptions = {}): str
   const marked = needsOwn(options) ? renderer(options, headings, embeds) : options.escapeHtml ? publishing : trusting
   const written = stripFrontMatter(source)
   const words = written.replace(/\r\n?/g, '\n')
-  const body = withoutComments(options.blockAnchors ? anchored(words) : withoutBlockIds(words), true)
+  const names = new Map<number, string>()
+  const body = withoutComments(withoutBlockIds(words, options.blockAnchors ? names : undefined), true)
   if (options.lines) marked.use(sourceLines(body, linesIn(source.slice(0, source.length - written.length))))
-  let html = parsedOrPlain(marked, body)
+  let html = parsedOrPlain(marked, body, names)
   if (options.blockAnchors) html = blockAnchorsDrawn(html)
   html = markAbbreviations(html, collectAbbreviations(body))
   if (options.toc) {

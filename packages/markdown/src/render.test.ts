@@ -521,6 +521,12 @@ describe('a named block on a page a link to it is followed on', () => {
       [],
       anchors,
     ],
+    ...[
+      ...['- | a | b |\n  | - | - |\n  | 1 | 2 | ^t1\n', '> | a | b |\n> | - | - |\n> | 1 | 2 |\n> ^t1\n'],
+      ...['| a | b |\n| - | - |\n| 1 | 2 | 3 | ^t1\n', '> - a | b\n>   --- | ---\n>   1 | 2 | 3 ^t1\n'],
+    ].map((table): Row => [table, ['<td>1</td>\n<td>2 <span id="^t1"></span></td>'], [], anchors]),
+    ['> [!note] Said ^c\n> words\n', ['<span id="^c"></span>\n<div class="callout'], [], anchors],
+    ['>\n> ^b\n> [!note] Said ^c\n', ['<div class="callout', 'id="^b"', 'id="^c"'], [], anchors],
     ['| a | b |\n| - | - |\n^t1\n', ['<th>b</th>'], ['id="^t1"'], anchors],
     ['| a | b |\n| - | - |\n| HTML | 2 |\n*[HTML]: Hyper ^t1\n', ['title="Hyper"'], ['\uE0F0'], anchors],
     ['text <b title="a ^id\nb">x</b>\n', [], ['\uE0F0', '<span id="^id"'], anchors],
@@ -531,12 +537,11 @@ describe('a named block on a page a link to it is followed on', () => {
     ['Words ^abc\n', '<p>Words <span id="^abc"></span></p>\n'],
     ['Words\n\n^abc\n', '<p>Words</p>\n<span id="^abc"></span>\n'],
     ['word\n^own\nmore\n', '<p>word <span id="^own"></span></p>\n<p>more</p>\n'],
-  ])('%j has an id of its name, at the end of its words', (source, html) => {
+    ['# Title ^abc\n', '<span id="^abc"></span>\n<h1>Title</h1>\n'],
+  ])('%j has an id of its name, at the end of its words or above its heading', (source, html) => {
     expect(anchored(source).trimEnd()).toBe(html.trimEnd())
   })
   test.each([
-    ['# Title ^abc\n', '# Title\n'],
-    ['> [!note] ^abc\n> said\n', '> [!note]\n> said\n'],
     ['```ts\ncode\n``` ^abc\n', '```ts\ncode\n```\n'],
     ['<div title="a ^abc\n"></div>\n', '<div title="a\n"></div>\n'],
     ['$$\na\n$$ ^2\n', '$$\na\n$$\n'],

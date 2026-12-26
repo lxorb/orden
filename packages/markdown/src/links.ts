@@ -849,23 +849,9 @@ export function blocksOf(text: string): NoteBlock[] {
   }
   return found
 }
-export const withoutBlockIds = (text: string): string => replacingBlockIds(text, (kept) => kept)
 const ANCHOR_OPEN = '\uE0F0'
 const ANCHOR_CLOSE = '\uE0F1'
-export function blockIdsAnchored(text: string, holds: (line: number, words: string) => boolean): string {
-  return replacingBlockIds(text, (kept, row, id) => {
-    const words = kept.slice(kept.lastIndexOf('\n') + 1)
-    if (row.code || !holds(row.line, words)) return kept
-    const mark = `${ANCHOR_OPEN}${id}${ANCHOR_CLOSE}`
-    const after = (held: string) => (/\|\s*$/.test(held) ? held.replace(/\|\s*$/, `${mark} |`) : `${held} ${mark}`)
-    if (words.trim() !== '') return after(kept)
-    const start = kept.length - words.length - 1
-    const above = start < 0 ? '' : kept.slice(kept.lastIndexOf('\n', start - 1) + 1, start)
-    if (above.trim() === '') return `${kept}${mark}\n${words}`
-    if (!holds(row.line - 1, above)) return kept
-    return `${after(kept.slice(0, start))}${kept.slice(start)}`
-  })
-}
+export const blockMark = (id: string): string => ` ${ANCHOR_OPEN}${id}${ANCHOR_CLOSE}`
 export function blockMarksOff(text: string): string {
   if (!text.includes(ANCHOR_OPEN)) return text
   return text.replace(new RegExp(`\\s?${ANCHOR_OPEN}[\\w-]+${ANCHOR_CLOSE}`, 'g'), '')
@@ -881,7 +867,7 @@ export function blockAnchorsDrawn(html: string): string {
     .replace(new RegExp(`<p>\\s*${mark}\\s*</p>`, 'g'), (_, id: string) => anchor(id))
     .replace(new RegExp(mark, 'g'), (_, id: string) => anchor(id))
 }
-function replacingBlockIds(text: string, by: (kept: string, row: Row, id: string) => string): string {
+export function withoutBlockIds(text: string, names?: Map<number, string>): string {
   let out = ''
   let at = 0
   for (const row of rowsOf(text)) {
@@ -891,7 +877,8 @@ function replacingBlockIds(text: string, by: (kept: string, row: Row, id: string
     const caret = end - id.length - 1
     const before = text[caret - 1]
     const from = before === ' ' || before === '\t' ? caret - 1 : caret
-    out += by(text.slice(at, from), row, id)
+    out += text.slice(at, from)
+    if (!row.code) names?.set(row.line, id)
     at = end
   }
   return at === 0 ? text : out + text.slice(at)
