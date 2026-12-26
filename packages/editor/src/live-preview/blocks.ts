@@ -17,7 +17,7 @@ import { isExternal } from '../external'
 import { fenceCode, fenceLanguage } from '../fence'
 import { given } from '../given'
 import { mathsOf } from '../markdown/maths'
-import { LISTS, type Span } from '../nodes'
+import type { Span } from '../nodes'
 import { readChart } from '@orden/markdown/chart-read'
 import { htmlBlockCard } from '@orden/markdown/html-block'
 import { leadOf } from '@orden/markdown/lead'
@@ -258,55 +258,44 @@ function buildBlocks(state: EditorState, reveals = true): Blocks {
     chosen: chosenFor(state, reveals, out.spans),
   }
 }
-function runIn(parent: SyntaxNode, from: number, to: number): Span {
-  const first = parent.childAfter(from - 1)
-  const last = parent.childBefore(to + 1)
-  return {
-    from: first && first.from < from ? first.from : from,
-    to: last && last.to > to ? last.to : to,
-  }
+interface Placed extends Span {
+  tree: Tree
 }
-function listAround(parent: SyntaxNode, from: number, to: number): SyntaxNode | null {
-  const inside = parent.childAfter(from - 1)
-  if (!inside || !LISTS.has(inside.name)) return null
-  return inside.from < from && inside.to > to ? inside : null
+function childrenOf(tree: Tree, at: number, out: Placed[] = []): Placed[] {
+  tree.children.forEach((child, index) => {
+    if (!('children' in child)) return
+    const from = at + (tree.positions[index] ?? 0)
+    if (child.type.isAnonymous) childrenOf(child, from, out)
+    else out.push({ tree: child, from, to: from + child.length })
+  })
+  return out
 }
-function settle(transaction: Transaction, region: Span): Span {
-  const changes = transaction.changes
-  const back = changes.invertedDesc
-  const oldTree = syntaxTree(transaction.startState)
-  const newTree = syntaxTree(transaction.state)
-  const oldEnd = transaction.startState.doc.length
-  const newEnd = transaction.state.doc.length
-  let from = Math.min(region.from, region.to)
-  let to = Math.max(region.from, region.to)
-  let newParent = newTree.topNode
-  let oldParent = oldTree.topNode
-  if (oldTree.length === oldEnd && newTree.length === newEnd) {
-    for (;;) {
-      const inNew = listAround(newParent, from, to)
-      const inOld = listAround(oldParent, back.mapPos(from, -1), back.mapPos(to, 1))
-      if (!inNew || inOld?.name !== inNew.name) break
-      if (changes.mapPos(inOld.from, -1) !== inNew.from) break
-      if (changes.mapPos(inOld.to, 1) !== inNew.to) break
-      newParent = inNew
-      oldParent = inOld
+function readAgain({ startState, state, changes }: Transaction): Span[] {
+  const out: Span[] = []
+  const compare = (old: Placed, now: Placed) => {
+    const gone = childrenOf(old.tree, old.from)
+    const made = childrenOf(now.tree, now.from)
+    const start = made.findIndex(({ tree }, at) => tree !== gone[at]?.tree)
+    const first = start < 0 ? made.length : start
+    while (made.length > first && gone.length > first && made.at(-1)?.tree === gone.at(-1)?.tree) {
+      made.pop()
+      gone.pop()
     }
-  }
-  const topLevel = newParent.parent === null
-  for (;;) {
-    const fresh = runIn(newParent, from, to)
-    const old = runIn(oldParent, back.mapPos(fresh.from, -1), back.mapPos(fresh.to, 1))
-    let nextFrom = Math.min(fresh.from, changes.mapPos(old.from, -1))
-    let nextTo = Math.max(fresh.to, changes.mapPos(old.to, 1))
-    if (topLevel && (nextTo + 1 >= newTree.length || back.mapPos(nextTo, 1) + 1 >= oldTree.length)) {
-      nextTo = newEnd
+    const left = new Map(gone.slice(first).map((one) => [one.tree, one]))
+    const fresh = made.slice(first).filter(({ tree }) => !left.delete(tree))
+    const holders = [...left.values()].filter(({ tree }) => HOLDERS.has(tree.type.name)).slice(0, MOST_SETTLED)
+    const was = new Map(holders.map((one) => [changes.mapPos(one.from, -1), one]))
+    for (const one of fresh) {
+      const before = was.get(one.from)
+      if (before?.tree.type === one.tree.type && left.delete(before.tree)) compare(before, one)
+      else out.push({ from: one.from, to: one.to })
     }
-    nextFrom = Math.max(0, Math.min(nextFrom, newTree.length, changes.mapPos(oldTree.length, -1)))
-    if (nextFrom === from && nextTo === to) return { from, to }
-    from = nextFrom
-    to = nextTo
+    for (const { from, to } of fewer([...left.values()]))
+      out.push({ from: changes.mapPos(from, -1), to: changes.mapPos(to, 1) })
   }
+  const top = (tree: Tree) => ({ tree, from: 0, to: tree.length })
+  compare(top(syntaxTree(startState)), top(syntaxTree(state)))
+  return out
 }
 function merged(regions: Span[]): Span[] {
   const sorted = [...regions].sort((one, other) => one.from - other.from)
@@ -318,7 +307,7 @@ function merged(regions: Span[]): Span[] {
   }
   return out
 }
-function touched(regions: readonly Span[], from: number, to: number) {
+function touching(regions: readonly Span[], from: number, to: number): Span | null {
   let low = 0
   let high = regions.length
   while (low < high) {
@@ -327,9 +316,11 @@ function touched(regions: readonly Span[], from: number, to: number) {
     else high = middle
   }
   const near = regions[low]
-  return near !== undefined && near.from <= to
+  return near !== undefined && near.from <= to ? near : null
 }
+const touched = (regions: readonly Span[], from: number, to: number) => touching(regions, from, to) !== null
 const MOST_SETTLED = 64
+const HOLDERS = new Set(['BulletList', 'OrderedList', 'ListItem', 'Blockquote'])
 function withNeighbourLines(doc: Text, from: number, to: number): Span {
   const first = doc.lineAt(from)
   const last = doc.lineAt(to)
@@ -338,7 +329,7 @@ function withNeighbourLines(doc: Text, from: number, to: number): Span {
     to: last.number < doc.lines ? doc.line(last.number + 1).to : last.to,
   }
 }
-function fewer(wanted: Span[]): Span[] {
+function fewer(wanted: readonly Span[]): readonly Span[] {
   if (wanted.length <= MOST_SETTLED) return wanted
   let from = Infinity
   let to = -Infinity
@@ -354,8 +345,8 @@ function rebuiltAround(value: Blocks, transaction: Transaction, chosen: boolean)
   const newTree = syntaxTree(state)
   const changes = transaction.changes
   const oldEnd = changes.mapPos(oldTree.length, 1)
-  if (!transaction.docChanged && oldTree !== newTree && oldEnd === newTree.length) return null
-  const wanted: Span[] = []
+  const wanted =
+    oldTree === newTree ? [] : readAgain(transaction).map(({ from, to }) => withNeighbourLines(state.doc, from, to))
   changes.iterChangedRanges((_fromA, _toA, fromB, toB) => wanted.push(withNeighbourLines(state.doc, fromB, toB)))
   if (oldEnd !== newTree.length) {
     const from = Math.min(oldEnd, newTree.length)
@@ -374,7 +365,7 @@ function rebuiltAround(value: Blocks, transaction: Transaction, chosen: boolean)
     const before = value.spans[at]
     if ((before && crosses([before], was)) || crosses([span], now)) wanted.push(span)
   })
-  const regions = merged(fewer(wanted).map((region) => settle(transaction, region)))
+  const regions = merged(wanted)
   const first = regions[0]
   const last = regions[regions.length - 1]
   if (!first || !last) return { ...value, spans, chosen }
@@ -387,7 +378,14 @@ function rebuiltAround(value: Blocks, transaction: Transaction, chosen: boolean)
     if (renumbered) return null
   }
   const out: Scanned = { ranges: [], spans: [], toc: value.toc }
-  for (const region of regions) scan(state, chosen, region, equationsOf(state), out)
+  for (const region of regions) {
+    const found: Scanned = { ranges: [], spans: [], toc: false }
+    scan(state, chosen, region, equationsOf(state), found)
+    const mine = ({ from, to }: Span) => touching(regions, from, to) === region
+    out.ranges.push(...found.ranges.filter(mine))
+    out.spans.push(...found.spans.filter(mine))
+    out.toc ||= found.toc
+  }
   const kept = spans.filter((span) => !touched(regions, span.from, span.to))
   const all = [...kept, ...out.spans].sort((one, other) => one.from - other.from)
   return {

@@ -91,6 +91,15 @@ describe('the blocks drawn after an edit', () => {
     expect(contents(after)[0]?.eq(wanted)).toBe(true)
     expect(contents(buildBlockDecorations(current))[0]?.eq(wanted)).toBe(true)
   })
+  test('a note shown on its line is drawn again when the lines under it are read as something else', () => {
+    const doc = `${'word '.repeat(40)}\n\n![[Note]]\n$$\na\nb\nc\n$$\n\n${'word '.repeat(40)}`
+    const at = doc.lastIndexOf('$$')
+    const current = parsed(state(doc).update({ changes: { from: at, to: at + 2 }, userEvent: 'delete' }).state)
+    const text = current.doc.toString()
+    expect(described(current.field(blockDecorations).decorations, text)).toEqual(
+      described(buildBlockDecorations(current), text),
+    )
+  })
   test('only the blocks around the edit are looked at again', () => {
     const doc = Array.from({ length: 60 }, (_, i) => `para ${i}\n\n${TABLE}\n`).join('')
     let current = state(doc, 2)
@@ -169,6 +178,8 @@ describe('the blocks drawn after an edit', () => {
       '    code\n',
       '<div>\n',
       '[toc]\n',
+      '%%',
+      '%%\n',
       'x',
       ' word',
       '-',

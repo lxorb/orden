@@ -1,7 +1,9 @@
+import { DocInput } from '@codemirror/language'
+import { Text } from '@codemirror/state'
 import { type Tree, TreeFragment } from '@lezer/common'
 import { describe, expect, test } from 'vitest'
+import { outsideComments } from './comment-state'
 import { ordenMarkdownParser } from './extensions'
-import { seeded } from '../../test/random'
 
 interface Read {
   doc: string
@@ -10,9 +12,11 @@ interface Read {
 const read = (doc: string): Read => ({ doc, tree: ordenMarkdownParser.parse(doc) })
 function edited({ doc, tree }: Read, at: number, removed: number, inserted: string): Read {
   const next = doc.slice(0, at) + inserted + doc.slice(at + removed)
-  const fragments = TreeFragment.applyChanges(TreeFragment.addTree(tree), [
-    { fromA: at, toA: at + removed, fromB: at, toB: at + inserted.length },
-  ])
+  const fragments = TreeFragment.applyChanges(
+    TreeFragment.addTree(tree),
+    [{ fromA: at, toA: at + removed, fromB: at, toB: at + inserted.length }],
+    1,
+  )
   return { doc: next, tree: ordenMarkdownParser.parse(next, fragments) }
 }
 function shape(tree: Tree): string {
@@ -31,31 +35,9 @@ const LISTS = {
   ordered: (i: number) => `${i + 1}. item ${i}\n`,
   nested: (i: number) => `${'  '.repeat(i % 3)}- item ${i}\n`,
 }
-const PIECES = [
-  '- a\n',
-  '- [ ] b\n',
-  '  - c\n',
-  '1. d\n',
-  '> e\n',
-  '\n',
-  '\n\n',
-  'para *x* [l](y)\nover lines\n',
-  '```\n',
-  '~~~\n',
-  '    code\n',
-  '    ',
-  '# H\n',
-  '---\n',
-  'k: v\n',
-  '| a | b |\n| - | - |\n',
-  '<div>\n',
-  '$$\n',
-  '\n%%\nhidden\n%%\n\n',
-  '%%',
-  'words %% said\nover %% lines\n',
-  '<!--',
-  '-->',
-]
+const LINES = ['', 'a', '- a', '  b', '> c', '```', '$$', '%%', 'd %% e', '<!-- f', '<pre>', '---', '| g |']
+const notesOf = (lines: number): string[][] =>
+  lines ? notesOf(lines - 1).flatMap((above) => LINES.map((line) => [...above, line])) : [[]]
 describe('parsing again after an edit', () => {
   test.each(Object.entries(LISTS))('keeps the items of a long list of %s when the words after it change', (_, line) => {
     const items = Array.from({ length: 400 }, (_, i) => line(i))
@@ -70,26 +52,51 @@ describe('parsing again after an edit', () => {
     const after = edited(read(`${start}| - | - |\n| c | d |`), start.length, '| - | - |\n'.length, '')
     expect(shape(after.tree)).toBe(shape(read(`${start}| c | d |`).tree))
   })
-  test('reads as a note opened anew does, at every key typed, cut and taken back', () => {
-    const random = seeded(7)
-    const piece = () => PIECES[random(PIECES.length)] ?? ''
-    for (let round = 0; round < 80; round++) {
-      const words = Array.from({ length: 10 + random(60) }, piece).join('')
-      let now = read(round % 3 ? words : `---\ntitle: x\n---\n${words}`)
-      const step = (at: number, removed: number, inserted: string) => {
-        const before = now
-        now = edited(before, at, removed, inserted)
-        if (shape(now.tree) === shape(read(now.doc).tree)) return
-        expect.fail(`${JSON.stringify(before.doc)} at ${at} without ${removed} with ${JSON.stringify(inserted)}`)
-      }
-      for (let turn = 0; turn < 10; turn++) {
-        const anywhere = random(turn % 2 ? now.doc.length + 1 : 10)
-        const at = Math.min(now.doc.length, random(2) ? anywhere : now.doc.lastIndexOf('\n', anywhere) + 1)
-        const typed = piece()
-        for (let key = 0; key < typed.length; key++) step(at + key, 0, typed[key] ?? '')
-        if (random(2)) step(at, typed.length, '')
-        const cut = Math.min(random(now.doc.length + 1), now.doc.length)
-        step(cut, Math.min(1 + random(6), now.doc.length - cut), '')
+  test.each<[string, string, ...[at: number, removed: number, inserted: string][]]>([
+    ['a comment whose end came nearer', '<!-- f\n| - |\n%% i\n---\n</pre>\nd %% e\n-->', [0, 0, 'a'], [34, 4, '']],
+    ['a fence closed far below others left open', '\n```\n\n``` y\n```` x', [1, 0, '``` y\n'], [24, 0, '\n```']],
+    ['a quote after a formula with a space behind it', '> c\n> $$x$$ ', [12, 0, '\n> c']],
+    ['a quote that ends with a space', '- a\n> $$x$$ \n> c\n> $$x$$ ', [0, 4, '']],
+    ['a first block whose first letters became others', 'ab\nc', [0, 2, '# ']],
+  ])('reads %s as a note opened anew does', (_, doc, ...edits) => {
+    const now = edits.reduce((before, edit) => edited(before, ...edit), read(doc))
+    expect(shape(now.tree)).toBe(shape(read(now.doc).tree))
+  })
+  test('reads on from where a parse was stopped as a note opened anew does', () => {
+    const doc = '> c\n> $$x$$ \n\n- a\n  b\n- a\n\n```\na\n```'
+    for (let stop = 0; stop <= doc.length; stop++) {
+      const parse = ordenMarkdownParser.startParse(doc)
+      parse.stopAt(stop)
+      let part: Tree | null = null
+      while (!part) part = parse.advance()
+      const whole = ordenMarkdownParser.parse(doc, TreeFragment.addTree(part, [], true))
+      expect(shape(whole), `stopped at ${stop}`).toBe(shape(read(doc).tree))
+    }
+  })
+  test('looks at a comment again when what closes it far below goes', () => {
+    const open = Text.of(['a <!-- b', '%% c', ...Array.from({ length: 80 }, (_, at) => `d ${at}`), '-->'])
+    const cut = open.replace(open.length - 3, open.length, Text.empty)
+    const outside = (doc: Text) => outsideComments(new DocInput(doc), 9)
+    expect([outside(open), outside(cut)]).toEqual([false, true])
+  })
+  test('reads as a note opened anew does, whatever line is put in or taken out of whatever note', () => {
+    const fresh = new Map<string, string>()
+    const anew = (doc: string) => {
+      const known = fresh.get(doc) ?? shape(read(doc).tree)
+      fresh.set(doc, known)
+      return known
+    }
+    for (const lines of notesOf(3)) {
+      const before = read(lines.join('\n'))
+      for (let at = 0, start = 0; at <= lines.length; start += (lines[at++]?.length ?? 0) + 1) {
+        const line = lines[at]
+        const edits = LINES.map((put) =>
+          line === undefined ? edited(before, before.doc.length, 0, `\n${put}`) : edited(before, start, 0, `${put}\n`),
+        )
+        if (at < lines.length - 1) edits.push(edited(before, start, (line?.length ?? 0) + 1, ''))
+        for (const now of edits)
+          if (shape(now.tree) !== anew(now.doc))
+            expect.fail(`${JSON.stringify(before.doc)} to ${JSON.stringify(now.doc)}`)
       }
     }
   }, 60_000)

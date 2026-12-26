@@ -1,55 +1,69 @@
+import { Text } from '@codemirror/state'
 import type { Input } from '@lezer/common'
-import { lastOf, type LastOf, NoteLines } from '@orden/markdown/comments'
+import { type LastOf, lastOf, NoteLines } from '@orden/markdown/comments'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 
-interface Read {
-  reader: NoteLines
-  at: number
+interface Stretch {
+  before: string
+  after: NoteLines
+  stands: string
+  closes: readonly { mark: string; at: number; said: boolean }[]
+  inside: readonly number[]
 }
-const commentReaders = new WeakMap<Input, Read>()
-const sameStart = new WeakMap<Input, { before: Input; upTo: number }>()
-export function sameTextUpTo(input: Input, before: Input, upTo: number): void {
-  sameStart.set(input, { before, upTo })
-}
-const frontMatterEnds = new WeakMap<Input, number>()
-export function frontMatterEnd(input: Input): number {
-  const kept = frontMatterEnds.get(input)
-  if (kept !== undefined) return kept
-  const opens = /^\uFEFF?---/.test(input.read(0, Math.min(4, input.length)))
-  const end = opens ? (frontMatterBlock(input.read(0, input.length))?.to ?? 0) : 0
-  frontMatterEnds.set(input, end)
-  return end
-}
-const lasts = new WeakMap<Input, LastOf>()
-const lastIn =
-  (input: Input): LastOf =>
-  (close) => {
-    const last = lasts.get(input) ?? lastOf(input.read(0, input.length))
-    lasts.set(input, last)
-    return last(close)
+const stretches = new WeakMap<Text, Stretch>()
+const stretchesOf = (doc: Text): readonly Text[] => (doc.children ? doc.children.flatMap(stretchesOf) : [doc])
+function readStretch(part: Text, before: string, reader: NoteLines, last: LastOf, from: number, start: number) {
+  const closes: { mark: string; at: number; said: boolean }[] = []
+  const inside: number[] = []
+  let at = 0
+  let next = 0
+  const after = reader.goingOn(
+    (mark) => {
+      const where = last(mark)
+      closes.push({ mark, at: next, said: where >= from + next })
+      return where
+    },
+    Math.max(from, start),
+  )
+  for (const line of part.iterLines()) {
+    next = at + line.length + 1
+    if (from + at >= start) {
+      if (after.inside !== null && line.includes('%%')) inside.push(at)
+      after.line(line)
+    }
+    at = next
   }
-function readerFor(input: Input, at: number): Read {
-  const last = lastIn(input)
-  const same = sameStart.get(input)
-  const earlier = same ? commentReaders.get(same.before) : undefined
-  const sameFront = same && frontMatterEnd(input) === frontMatterEnd(same.before)
-  if (sameFront && earlier && earlier.at <= same.upTo && earlier.at <= at) {
-    const reader = earlier.reader.goingOn(last)
-    if (reader) return { reader, at: earlier.at }
-  }
-  const start = frontMatterEnd(input)
-  return { reader: new NoteLines(last, start), at: start }
+  const read: Stretch = { before, after, stands: after.standing, closes, inside }
+  stretches.set(part, read)
+  return read
 }
-export function commentsAt(input: Input, at: number): NoteLines {
-  let held = commentReaders.get(input)
-  if (!held || held.at > at) {
-    held = readerFor(input, at)
-    commentReaders.set(input, held)
+function linesInComments(doc: Text, text: string): ReadonlySet<number> {
+  const start = /^\uFEFF?---/.test(text) ? (frontMatterBlock(text)?.to ?? 0) : 0
+  const last = lastOf(text)
+  const all = new Set<number>()
+  let reader = new NoteLines(last, start)
+  let stands = reader.standing
+  let from = 0
+  for (const part of stretchesOf(doc)) {
+    const before = `${Math.max(0, start - from)} ${stands}`
+    const known = stretches.get(part)
+    const same =
+      known?.before === before && known.closes.every(({ mark, at, said }) => last(mark) >= from + at === said)
+    const read = same ? known : readStretch(part, before, reader, last, from, start)
+    for (const at of read.inside) all.add(from + at)
+    reader = read.after
+    stands = read.stands
+    from += part.length + 1
   }
-  if (at <= held.at) return held.reader
-  const lines = input.read(held.at, at).split('\n')
-  lines.pop()
-  for (const line of lines) held.reader.line(line)
-  held.at = at
-  return held.reader
+  return all
+}
+const read = new WeakMap<object, ReadonlySet<number>>()
+export function outsideComments(input: Input, lineStart: number): boolean {
+  const { doc } = input as { doc?: Text }
+  const known = read.get(doc ?? input)
+  if (known) return !known.has(lineStart)
+  const text = input.read(0, input.length)
+  const inside = linesInComments(doc ?? Text.of(text.split('\n')), text)
+  read.set(doc ?? input, inside)
+  return !inside.has(lineStart)
 }

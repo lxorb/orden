@@ -12,9 +12,11 @@ import {
   Wikilink,
 } from './constructs'
 import { FencedCode } from './fences'
+import { ReadAgain } from './reuse'
 
 export const NoSetextHeadings: MarkdownConfig = { remove: ['SetextHeading'] }
 export const ordenMarkdownExtensions = [
+  ReadAgain,
   Wikilink,
   PercentComment,
   Highlight,

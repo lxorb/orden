@@ -106,7 +106,6 @@ export class NoteLines {
   private within: CodeBlocks | null = null
   private quoted = ''
   private at: number
-  private leaned: ReadonlyMap<string, number> = new Map()
   inside: string | null = null
   block = false
   hidden = false
@@ -118,13 +117,11 @@ export class NoteLines {
   ) {
     this.at = at
   }
-  goingOn(last: LastOf): NoteLines | null {
-    for (const [close, on] of this.leaned) if (last(close) >= Math.abs(on) !== on > 0) return null
-    const twin = new NoteLines(last, this.at, this.keepsWidths)
+  goingOn(last: LastOf, at: number): NoteLines {
+    const twin = new NoteLines(last, at, this.keepsWidths)
     twin.code = this.code.copy()
     twin.within = this.within?.copy() ?? null
     twin.quoted = this.quoted
-    twin.leaned = this.leaned
     twin.inside = this.inside
     twin.block = this.block
     return twin
@@ -180,11 +177,7 @@ export class NoteLines {
     return inside === null ? drawn : kind
   }
   private stripped(line: string) {
-    return stripLine(line, this.inside, this.keepsWidths, undefined, (close) => {
-      const closed = this.last(close) >= this.at
-      this.leaned = new Map([...this.leaned, [close, closed ? this.at : -this.at]])
-      return closed
-    })
+    return stripLine(line, this.inside, this.keepsWidths, undefined, (close) => this.last(close) >= this.at)
   }
 }
 export type LastOf = (close: string) => number

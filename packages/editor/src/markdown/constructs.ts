@@ -6,8 +6,9 @@ import { CodeBlocks, MATHS_MARK } from '@orden/markdown/fences'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { parseWikilink, shownSpan } from '@orden/markdown/links'
 import { tagAt } from '@orden/markdown/tags'
-import { commentsAt } from './comment-state'
+import { outsideComments } from './comment-state'
 import { closerAhead, depthOf, insideContainers } from './fences'
+import { asks, readsOnToTheEnd } from './reuse'
 import { markTags } from './tags'
 import {
   BACKSLASH,
@@ -65,8 +66,7 @@ const PercentComment: MarkdownConfig = {
 }
 function opensPercentBlock(cx: BlockContext, rest: string): boolean {
   if (!rest.startsWith('%%') || stripLine(rest, null).inside !== '%%') return false
-  const { input } = cx as unknown as { input: Input }
-  return commentsAt(input, cx.lineStart).inside === null
+  return asks(cx, cx.lineStart, outsideComments)
 }
 const HIGHLIGHT_DELIMITER = { resolve: 'Highlight', mark: 'HighlightMark' }
 const Highlight: MarkdownConfig = {
@@ -352,7 +352,10 @@ const FrontMatter: MarkdownConfig = {
         if (cx.lineStart !== 0 || line.text.trim() !== '---') return false
         const { input } = cx as unknown as { input: Input }
         const block = frontMatterBlock(input.read(0, input.length))
-        if (!block) return false
+        if (!block) {
+          readsOnToTheEnd(cx)
+          return false
+        }
         const marks = [cx.elt('FrontMatterMark', block.from, block.from + 3)]
         let to = block.from + 3
         while (cx.nextLine()) {
