@@ -8,13 +8,13 @@ import {
   takeParsed,
   writeCanvas,
 } from '@orden/markdown/canvas'
-import { mergedLagging, weighs } from '@orden/markdown/canvas-merge'
-import { stamped } from '@orden/markdown/canvas-stamp'
+import { mergedOver, weighs } from '@orden/markdown/canvas-merge'
+import { begunFrom, stamped, type Texts } from '@orden/markdown/canvas-stamp'
 import { mergedOn } from '@orden/sync-core'
 import { changesBetween, type Written, written } from './written'
 import { grownWithWords } from '../../plane/src/api'
 import { idle } from '../../platform/src/api'
-import { carried, NO_WAYS, recorded, walked } from './history'
+import { carried, KEPT, NO_WAYS, recorded, walked } from './history'
 import type { CanvasStore } from './store.svelte'
 import type { Hand, PlaneSurface, Reachable, SharedPlane } from '@orden/markdown/plane'
 import type { NoteDoc } from '../../documents/src/api'
@@ -41,13 +41,14 @@ export class NotePlane implements PlaneSurface {
   private ways = $state.raw(NO_WAYS)
   private during: string | null = null
   private at: number
-  private base: { readonly canvas: Canvas; said?: Written }
+  private held: Texts
+  private said: Written | null = null
   constructor(
     readonly note: NoteDoc,
     private readonly kind: PlaneKind,
   ) {
     this.#canvas = kind.parse(note.text)
-    this.base = { canvas: this.canvas }
+    this.held = [this.canvas]
     this.at = note.revision
     void this.warm()
   }
@@ -78,7 +79,7 @@ export class NotePlane implements PlaneSurface {
   went(view: CanvasStore) {
     views = views.filter((one) => one !== view)
     if (this.views.length) return
-    this.base = { canvas: this.base.canvas }
+    this.said = null
     if (!this.canUndo && !this.canRedo) planes.delete(this.note)
   }
   #shared = $state.raw<SharedPlane | null>(null)
@@ -99,7 +100,8 @@ export class NotePlane implements PlaneSurface {
     const changes = last.text === this.note.text ? changesBetween(last, next.runs) : null
     if (changes?.length) this.note.replace(next.text, true, { from: last.text, changes })
     else if (next.text !== this.note.text) this.note.replace(next.text)
-    this.base = { canvas: this.canvas, said: next }
+    this.held = [this.canvas, ...this.held.slice(0, KEPT)]
+    this.said = next
     this.at = this.note.revision
   }
   get canUndo(): boolean {
@@ -193,7 +195,7 @@ export class NotePlane implements PlaneSurface {
     this.at = revision
     const [arrived, ours] = [this.kind.parse(text), this.canvas]
     const restored = this.note.restoredAt === revision && !this.readOnly
-    const changed = this.note.dirty || ours !== this.base.canvas || (this.views.length > 0 && this.ways.undo.length > 0)
+    const changed = this.note.dirty || ours !== this.held[0] || (this.views.length > 0 && this.ways.undo.length > 0)
     if (!restored && (this.shared || changed)) {
       const together = weighs(arrived) ? this.with(arrived) : ours
       this.ways = carried(this.ways, ours, together)
@@ -202,7 +204,8 @@ export class NotePlane implements PlaneSurface {
       this.commit()
       return true
     }
-    this.base = { canvas: arrived }
+    this.held = [arrived, ...this.held.slice(-1)]
+    this.said = null
     if (restored) this.edit(() => arrived)
     else {
       this.ways = carried(this.ways, ours, arrived)
@@ -212,19 +215,19 @@ export class NotePlane implements PlaneSurface {
     return true
   }
   private with(arrived: Canvas): Canvas {
-    const was = this.kind.parse(this.based().text)
+    const was = this.kind.parse(written(this.kind.runs(begunFrom(this.held, arrived))).text)
     const { icon = null, iconColor = null, extras } = arrived
-    const together: Canvas = { ...mergedLagging(was, this.canvas, arrived, mergedOn), icon, iconColor }
+    const together: Canvas = { ...mergedOver(was, this.canvas, arrived, mergedOn), icon, iconColor }
     if (extras) together.extras = extras
     else delete together.extras
     return together
   }
   private based(): Written {
-    return (this.base.said ??= written(this.kind.runs(this.base.canvas)))
+    return (this.said ??= written(this.kind.runs(this.held[0])))
   }
   private async warm() {
-    const { base } = this
-    const { ink } = base.canvas
+    const [last] = this.held
+    const { ink } = last
     let from = 0
     while (from < ink.length) {
       await idle()
@@ -238,7 +241,7 @@ export class NotePlane implements PlaneSurface {
       from = to
     }
     await idle()
-    if (this.base === base) this.based()
+    if (this.held[0] === last) this.based()
   }
 }
 const planes = new WeakMap<NoteDoc, NotePlane>()

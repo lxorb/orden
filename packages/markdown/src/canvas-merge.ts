@@ -202,8 +202,6 @@ const joined = (was: Canvas, since: Since, words: Words, now: number): Canvas =>
   merged(since.ours, since.theirs, now, settling(was, since, words))
 export const mergedOver = (was: Canvas, ours: Canvas, theirs: Canvas, words: Words, now = Date.now()): Canvas =>
   joined(was, changedSince(was, ours, theirs, now), words, now)
-export const mergedLagging = (was: Canvas, ours: Canvas, arrived: Canvas, words: Words, now = Date.now()): Canvas =>
-  joined(was, changedSince(was, ours, arrived, now, true), words, now)
 export function mergeCanvasFiles(
   base: string,
   ours: string,

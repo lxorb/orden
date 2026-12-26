@@ -55,14 +55,22 @@ export interface Since {
   readonly both: ReadonlySet<string>
   readonly undated: ReadonlySet<string>
 }
-export function changedSince(was: Canvas, ours: Canvas, theirs: Canvas, now: number, lags = false): Since {
+export type Texts = readonly [Canvas, ...Canvas[]]
+export function begunFrom(held: Texts, arrived: Canvas): Canvas {
+  const timesOf = ({ at, gone }: Canvas) => [...Object.entries(at), ...Object.entries(gone)]
+  if (!timesOf(arrived).length) return held.find((one) => changeBetween(one, arrived).after === one) ?? held[0]
+  const knows = (one: Canvas) => {
+    const times = timesOf(one)
+    return times.length > 0 && times.every(([id, when]) => (touchedIn(arrived, id) ?? 0) >= when)
+  }
+  return held.find(knows) ?? held.at(-1) ?? held[0]
+}
+export function changedSince(was: Canvas, ours: Canvas, theirs: Canvas, now: number): Since {
   const known = new Set([...was.nodes, ...was.edges, ...was.ink].map(({ id }) => id))
   const undated = new Set<string>()
   const sideOf = (canvas: Canvas) => {
-    const { touched } = changeBetween(was, canvas)
-    const seen = (id: string) => !lags || (touchedIn(canvas, id) ?? 0) >= (touchedIn(was, id) ?? 0)
-    const [changed, removed] = [touched.changed.filter(seen), touched.removed.filter(seen)]
-    return { canvas, changed, removed, shifted: touched.shifted, touched: new Set([...changed, ...removed]) }
+    const { changed, removed, shifted } = changeBetween(was, canvas).touched
+    return { canvas, changed, removed, shifted, touched: new Set([...changed, ...removed]) }
   }
   type Side = ReturnType<typeof sideOf>
   const dated = ({ canvas, changed, removed, shifted }: Side, other: Side): Canvas => {
