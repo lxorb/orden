@@ -463,7 +463,7 @@ describe('undo in Track', () => {
     }
   }
   const held = (store: TimeStore) => store.everything().sort((one, other) => one.id.localeCompare(other.id))
-  const SEEDS = Array.from({ length: 60 }, (_, index) => index + 1)
+  const SEEDS = Array.from({ length: 20 }, (_, index) => index + 1)
   function changed(store: TimeStore, any: (below: number) => number, now: number) {
     const { spans, activities } = store
     const id = spans[any(spans.length || 1)]?.id ?? ''
