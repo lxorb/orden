@@ -14,6 +14,7 @@ import { POINTING } from './trap'
 
 const LEAVING = 300
 const DRAGGED = new Set(['insertFromDrop', 'deleteByDrag'])
+const UNDONE_BY_BROWSER = 'input, textarea, [contenteditable="plaintext-only"]'
 const LAYERS = '.orden-screen, .orden-layer, .orden-bubble'
 function standing(at: HTMLElement): boolean {
   return at.isConnected && holdsKeys(at)
@@ -21,7 +22,8 @@ function standing(at: HTMLElement): boolean {
 function strayed(event: InputEvent): void {
   const at = event.target
   const keyboard = document.activeElement
-  if (!(at instanceof Node) || DRAGGED.has(event.inputType)) return
+  if (!(at instanceof Element) || DRAGGED.has(event.inputType)) return
+  if (event.inputType.startsWith('history') && at.matches(UNDONE_BY_BROWSER)) return
   if (adrift(keyboard) || at.contains(keyboard)) return
   event.preventDefault()
   getSelection()?.removeAllRanges()
