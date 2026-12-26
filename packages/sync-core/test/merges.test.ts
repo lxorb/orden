@@ -193,6 +193,39 @@ test.each([
     expect(mergedOn(base, one, other)).toBe(both)
   },
 )
+test.each([
+  ['numbers', '2. feed the cat\n', '1. feed the old cat\n', '3. feed the cat now\n', '. feed the old cat now\n'],
+  ['bullets', '- feed the cat\n', '* feed the cat\n', '+ feed the cat\n', ' feed the cat\n'],
+  ['kinds of block', 'feed the cat\n', '# feed the cat\n', '- feed the cat\n', ' feed the cat\n'],
+  ['boxes', '- feed the cat\n', '- [ ] feed the cat\n', '- [x] feed the cat\n', '] feed the cat\n'],
+  ['marks within an indent', '2. feed the cat\n', '   1. feed the cat\n', '3. feed the cat\n', '. feed the cat\n'],
+])('a line two sides opened with other %s opens as one of them wrote it', (_, base, one, other, end) => {
+  const openings = [one, other].map((text) => text.trimStart().slice(0, text.trimStart().indexOf(' feed')))
+  for (const merged of [mergedOn(base, one, other), mergedOn(base, other, one)]) {
+    expect(merged.endsWith(end)).toBe(true)
+    expect(openings).toContain(merged.trimStart().slice(0, merged.trimStart().indexOf(' feed')))
+  }
+})
+test.each([
+  [
+    'a number and a box',
+    '2. [ ] feed the cat\n',
+    '3. [ ] feed the cat\n',
+    '2. [x] feed the cat\n',
+    '3. [x] feed the cat\n',
+  ],
+  ['a quote and a number', '2. feed the cat\n', '> 2. feed the cat\n', '3. feed the cat\n', '> 3. feed the cat\n'],
+  [
+    'a number of a line that went',
+    '1. a b\n2. c d\n3. e f\n',
+    '1. a b\n3. c d\n3. e f\n',
+    '1. a b\n3. e f\n',
+    '1. a b\n3. e f\n',
+  ],
+])('%s, each changed by one side, are each taken once', (_, base, one, other, both) => {
+  expect(mergedOn(base, one, other)).toBe(both)
+  expect(mergedOn(base, other, one)).toBe(both)
+})
 test('marks two sides put around words beside each other, or around one word, stay with their words', () => {
   const kinds = ['** **', '[[ ]]', '` `', '( )', '" "'].map((one) => one.split(' ') as [string, string])
   const around = (word: string, [open, close]: [string, string]) => open + word + close

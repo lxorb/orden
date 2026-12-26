@@ -94,9 +94,11 @@ function paired(one: Pieces, other: Pieces, fits: (one: string, other: string) =
   return out
 }
 const inLine = (gap: string | null) => gap !== null && !gap.includes('\n')
-const marksIn = (text: string) => /^\s*(?:(?:[-*+>]|#+|\d+[.)])\s+|\[[ xX]\]\s+)*/.exec(text)?.[0].length ?? 0
+const openingOf = (text: string) =>
+  /^([\s>]*)((?:(?:[-*+>]|#+|\d+[.)])\s+)*)((?:\[[ xX]\]\s+)?)/.exec(`${text.trimEnd()} `)?.slice(1) ?? []
+const marksIn = (text: string) => Math.min(openingOf(text).join('').length, text.length)
 const without = (open: string, text: string) =>
-  text.slice(text.startsWith(open) ? open.length : marksIn(text.slice(0, marksIn(open) + 1)))
+  text.slice(text.startsWith(open) ? open.length : marksIn(text.slice(0, open.trim() ? marksIn(open) + 1 : 0)))
 type Word = Piece & { row: number; at: number }
 function wordsIn({ text }: Piece, row: number): Word[] {
   let [at, end] = [0, 0]
@@ -378,7 +380,15 @@ const lines: Level = {
       return was.size > 0 && now.length > 0 && !now.some((token) => was.has(token))
     }
     const apart = wrote(one) && wrote(other) && !heldIn(one, other) && !heldIn(other, one)
-    return apart ? `${one}\n${other}` : merged(words, base, one, other)
+    if (apart) return `${one}\n${other}`
+    const text = merged(
+      words,
+      ...([base, one, other].map((side) => side.slice(marksIn(side))) as [string, string, string]),
+    )
+    const [old = [], mine = [], theirs = []] = [base, one, other || one].map(openingOf)
+    const opening = old.map((mark, at) => chosen(mark, mine[at] ?? '', theirs[at] ?? ''))
+    if (text || other) return opening.join('') + text
+    return old[1] ? '' : mine.slice(1).join('')
   },
   between: (_, { gap }) => gap ?? '\n',
 }
