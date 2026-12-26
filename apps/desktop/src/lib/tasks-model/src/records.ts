@@ -138,7 +138,7 @@ export class TodoRecords {
       const over = keys.map((key) => was?.stamps[key])
       const stamp = this.writer.stamp(over, mends)
       const stamps = Object.fromEntries(keys.map((key) => [key, stamp]))
-      return { id, fields, stamps, base: only(wordsOf(was?.fields ?? {}), keys) }
+      return { id, fields, stamps, base: only(wordsOf(was?.fields ?? fields), keys) }
     })
     const judged: Step = (was, change) => {
       judge?.(was, change)

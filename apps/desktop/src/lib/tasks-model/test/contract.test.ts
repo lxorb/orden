@@ -995,3 +995,19 @@ test('an answer that comes late to one window leaves alone what another window h
   expect(await late).toBe(true)
   expect((await server.pull(0))?.items.map((item) => item.fields.title)).toEqual(['Pack milk bread'])
 })
+test('words typed into a done copy stay when another device ticks the same occurrence later', async () => {
+  const server = new MemoryTodoServer().forUser('u')
+  const [one, two] = [storeOn(new MemoryTodoDisk()), storeOn(new MemoryTodoDisk())]
+  await one.opened({ owner: 'u', server })
+  const { id } = await added(one, { title: 'Water', deadline: '2026-11-14', repeat: 'every day' })
+  await one.exchange()
+  await two.opened({ owner: 'u', server })
+  await two.exchange()
+  for (const store of [one, two]) {
+    expect((await store.change(BY_HAND, id, { done: true })).ok).toBe(true)
+    if (store === one) await one.change(BY_HAND, `${id}-2026-11-14`, { description: 'The fern too' })
+  }
+  for (const store of [one, two, one]) await store.exchange()
+  const notes = [one, two].map((store) => store.todo(`${id}-2026-11-14`)?.description)
+  expect(notes).toEqual(['The fern too', 'The fern too'])
+})
