@@ -673,6 +673,7 @@ pub fn web_place(
     tab: String,
     pane: Pane,
     visible: bool,
+    takes: bool,
     frame: Option<crate::web_follow::Frame>,
     cut: Option<crate::web_cut::Cut>,
     corner: Option<crate::web_cut::Foot>,
@@ -712,9 +713,10 @@ pub fn web_place(
         crate::page_hide::no_ground(&view);
         view.show().map_err(|error| format!("that page could not be shown: {error}"))?;
     }
+    crate::web_cut::takes(&view, takes);
     let _doing = orden_crashes::stall::doing("web_place: keyboard");
     let covered = !seen || cut.is_some_and(|cut| cut.all);
-    crate::keyboard::placed(&app, &view, visible && !covered);
+    crate::keyboard::placed(&app, &view, visible && takes && !covered);
     Ok(crate::web_cut::LAYERING)
 }
 fn on_screen(page: (i32, i32, u32, u32), window: (u32, u32)) -> bool {
