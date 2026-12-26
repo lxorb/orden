@@ -1,4 +1,4 @@
-import { expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 import * as Y from 'yjs'
 import { type Canvas, readCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { mergeCanvasFiles } from '@orden/markdown/canvas-merge'
@@ -6,9 +6,8 @@ import { stamped } from '@orden/markdown/canvas-stamp'
 import { pushPlane, readPlane, seedPlane } from '@orden/rooms/plane'
 import { mergedOn } from '@orden/sync-core'
 
-vi.mock('../../plane/src/api', () => ({}))
 const { NoteDoc, Tab } = await import('../../documents/src/api')
-const { CanvasStore } = await import('./store.svelte')
+const { CanvasStore } = await import('./api')
 const card = { id: 'a', type: 'text', x: 0, y: 0, width: 200, height: 80, text: 'Alpha' } as const
 const START = writeCanvas({ nodes: [card], edges: [], ink: [], at: { a: 5 }, gone: {} })
 const wordsOf = (canvas: Canvas) => canvas.nodes.map((one) => ('text' in one ? one.text : '')).join(' ')
