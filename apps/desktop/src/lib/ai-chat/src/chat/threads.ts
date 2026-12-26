@@ -4,7 +4,9 @@ import {
   isString,
   isNative,
   found,
+  inTurn,
   invoke,
+  log,
   parsed,
   retrying,
   stands,
@@ -21,7 +23,7 @@ import {
   type ThreadHead,
 } from '../../../ai-providers/src/api'
 import { answerFreed, claimAnswer, isLost, isPursued, stillAnswering, unclaimAnswer, whoAnswers } from './claims'
-import { forgetLeft, leaveTurns, withLeft } from './left'
+import { forgetLeft, leaveDeleted, leaveThread, leftBefore, otherWindowLeft, withLeft } from './left'
 import { eachAlone, owes } from '../../../parting/src/api'
 import { aliveIn, answeredLately, asWritten, headIn, headOf, threadIn } from './thread-file'
 import { noUsage } from './usage'
@@ -191,7 +193,10 @@ const heardOf = (kind: string) => (listener: (id: string) => void) =>
   windows.hear(kind, ({ id }) => {
     if (isString(id)) listener(id)
   })
-export const otherWindowWrote = heardOf('thread-written')
+export function otherWindowWrote(listener: (id: string) => void): void {
+  heardOf('thread-written')(listener)
+  otherWindowLeft(listener)
+}
 export function sayStopped(id: string): void {
   windows.say('thread-stopped', { id })
 }
@@ -229,7 +234,36 @@ interface Shelf {
   read: (id: string) => Promise<string | null | undefined>
   put: (id: string, body: string | null, head: readonly unknown[]) => Promise<unknown>
 }
+const lay = ({ put }: Shelf, thread: Thread): Promise<unknown> =>
+  put(thread.id, jsonOf(thread), [{ ...headOf(thread), ...aliveIn(thread) }])
+async function landLeft(space: string, store: Shelf): Promise<void> {
+  const answering = await whoAnswers()
+  for (const left of leftBefore()) {
+    const { id, value } = left
+    if ((value.space ?? space) !== space || answering(id) === 'there') continue
+    if (value.deleted === true) {
+      await store.put(id, null, [])
+      removed.set(id, null)
+      windows.say('thread-deleted', { id, space })
+    } else {
+      const file = parsed((await store.read(id)) ?? null)
+      if (!file && !value.space) continue
+      const thread = threadIn(withLeft(file, left))
+      if (thread) await lay(store, thread)
+    }
+    left.over()
+  }
+}
 async function shelf(space: string): Promise<Shelf> {
+  const store = await shelfOf(space)
+  if (leftBefore().length)
+    await inTurn(
+      () => 'orden-ai-left',
+      (turn) => turn.write(() => landLeft(space, store)),
+    ).catch((error: unknown) => log('warn', `ai: a chat the page left stays where it is: ${String(error)}`))
+  return store
+}
+async function shelfOf(space: string): Promise<Shelf> {
   if (isNative)
     return {
       heads: () => invoke('ai_threads_list', { space }),
@@ -330,7 +364,7 @@ async function fileOf(space: string, id: string): Promise<{ thread: Thread; valu
     const at = marked ? (await whoAnswers())(id) : 'nowhere'
     const elsewhere = at === 'there' || (at === 'unknown' && answeredLately(value))
     if (!marked || elsewhere) {
-      const thread = threadIn(elsewhere ? value : withLeft(id, value), elsewhere)
+      const thread = threadIn(value, elsewhere)
       return thread && { thread, value, text }
     }
     over = text
@@ -380,7 +414,11 @@ function paid(id: string, written: boolean): void {
   if (!owed.size) keeping.rest()
   for (const run of then) run(written)
 }
-owes('end', () => eachAlone(owed.values(), ({ thread }) => leaveTurns(thread)))
+owes('end', () =>
+  eachAlone(owed.values(), ({ thread }) => {
+    if (!removed.has(thread.id)) leaveThread(thread)
+  }),
+)
 export function owedThread(id: string): Thread | null {
   return owed.get(id)?.thread ?? null
 }
@@ -402,8 +440,7 @@ export function keepOwed(): Promise<void>[] {
 }
 export async function writeThread(given: Thread): Promise<void> {
   const thread = asWritten(given)
-  const body = jsonOf(thread)
-  await (await shelf(thread.space)).put(thread.id, body, [{ ...headOf(thread), ...aliveIn(thread) }])
+  await lay(await shelf(thread.space), thread)
 }
 const removed = new Map<string, Promise<void> | null>()
 export const isDeleted = (id: string): boolean => removed.has(id)
@@ -416,6 +453,7 @@ async function deleted(space: string, id: string): Promise<void> {
   await (await shelf(space)).put(id, null, [])
 }
 export function deleteThread(space: string, id: string): Promise<void> {
+  leaveDeleted(id, space)
   const done = deleted(space, id).then(
     () => {
       removed.set(id, null)
@@ -424,6 +462,7 @@ export function deleteThread(space: string, id: string): Promise<void> {
     },
     (error: unknown) => {
       removed.delete(id)
+      forgetLeft(id)
       const left = owedThread(id)
       if (left) unawaited(keepThread(left).catch(() => undefined))
       throw error

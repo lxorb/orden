@@ -248,6 +248,10 @@ async function had(space: string, title: string, updated: number) {
   return thread
 }
 const CLOCK = ['setTimeout', 'clearTimeout', 'Date'] as const
+const restarted = () => {
+  vi.resetModules()
+  return import('../chat/threads')
+}
 describe('the panel’s chats', () => {
   test('are one list of every space’s, newest first, each still kept where it was asked', async () => {
     await had('work', 'Quarterly plan', 1_000)
@@ -1798,22 +1802,24 @@ describe('an answer on its way', () => {
   test('is read back with every word shown, though the disk took none since it began', async () => {
     const { one, written, word } = await answering()
     await waitFor(() => expect(written()?.answering).toBe('answer'))
-    const { withLeft } = await import('../chat/left')
     const { settleUp } = await import('../../../parting/src/api')
-    const read = () => withLeft(one.thread.id, { ...written() }).turns
     refusing.write = true
     word('Herons stand')
     settleUp()
+    await settled()
     expect(written()?.turns[1]?.parts).toEqual([])
-    expect(read()).toEqual(one.thread.turns)
-    const tried = { id: 'an earlier try', role: 'model', at: 1, parts: [] }
-    expect(withLeft(one.thread.id, { ...written(), turns: [tried] }).turns).toEqual(one.thread.turns)
+    const { unclaimAnswer } = await import('../chat/claims')
+    unclaimAnswer(one.thread.id)
     refusing.write = false
+    const next = await restarted()
+    expect((await next.readThread('work', one.thread.id))?.turns[1]?.parts).toEqual([
+      { kind: 'text', text: 'Herons stand' },
+      { kind: 'notice', code: 'stopped', text: '' },
+    ])
     word('Herons stand still')
     settleUp()
     await waitFor(() => expect(written()?.turns).toEqual(one.thread.turns))
     await settled()
-    expect(read()).toEqual(written()?.turns)
     expect(
       Object.keys(localStorage).filter((name) => name.startsWith('orden:') && name.includes(one.thread.id)),
     ).toEqual([])
@@ -2914,8 +2920,7 @@ describe('a chat not written yet', () => {
     expect(chat.threadOf(thread.id)).toBeNull()
   })
   test('is written again by itself after the disk refused it', async () => {
-    vi.resetModules()
-    const { keepThread, newThread, owedThread } = await import('../chat/threads')
+    const { keepThread, newThread, owedThread } = await restarted()
     vi.useFakeTimers()
     const thread = newThread('work', 'p', 'm')
     refusing.write = true

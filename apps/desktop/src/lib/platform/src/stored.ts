@@ -61,12 +61,16 @@ function lost(error: unknown) {
   log('warn', `storage would take no more, so some of what this machine knows is not kept: ${String(error)}`)
 }
 export const tellRefused = (): void => whenRefused(lost)
-export function heardElsewhere(keys: readonly string[], heard: (key: string | null) => void): () => void {
+export function heardElsewhere(
+  keys: readonly string[] | ((key: string) => boolean),
+  heard: (key: string | null) => void,
+): () => void {
   if (typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
     return () => undefined
   }
+  const asked = typeof keys === 'function' ? keys : (key: string) => keys.includes(key)
   const hear = (event: StorageEvent) => {
-    if (event.key === null || keys.includes(event.key)) heard(event.key)
+    if (event.key === null || asked(event.key)) heard(event.key)
   }
   window.addEventListener('storage', hear)
   return () => window.removeEventListener('storage', hear)

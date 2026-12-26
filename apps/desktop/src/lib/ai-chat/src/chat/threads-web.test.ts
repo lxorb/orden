@@ -4,7 +4,14 @@ import { expect, test, vi } from 'vitest'
 vi.mock('../../../platform/src/tauri', () => ({
   invoke: () => Promise.reject(new Error('not here')),
 }))
-const { deleteThread, listThreads, newThread, writeThread } = await import('./threads')
+const { deleteThread, keepThread, listThreads, newThread, writeThread } = await import('./threads')
+const { keep, storedKeys, storedText } = await import('../../../platform/src/api')
+const { webMeta } = await import('../../../web-backend/src/api')
+const { settleUp } = await import('../../../parting/src/api')
+const another = () => {
+  vi.resetModules()
+  return import('./threads')
+}
 test('threads written at once in one space are all in its list', async () => {
   const made = Array.from({ length: 12 }, (_, at) => {
     const thread = newThread('space-1', 'anthropic', 'claude-opus-5-5', 'high', 'full')
@@ -38,8 +45,7 @@ test('a thread is listed with its words for the search', async () => {
   expect((await listThreads('space-3')).map((one) => one.words)).toEqual(['What is in Birds.md? Herons.'])
 })
 test('threads two windows write at once in one space are all in its list', async () => {
-  vi.resetModules()
-  const other = await import('./threads')
+  const other = await another()
   const made = Array.from({ length: 12 }, (_, at) => {
     const thread = newThread('space-2', 'anthropic', 'claude-opus-5-5', 'high', 'full')
     thread.title = `Chat ${String(at)}`
@@ -47,4 +53,28 @@ test('threads two windows write at once in one space are all in its list', async
   })
   await Promise.all(made.map((one, at) => (at % 2 ? other.writeThread(one) : writeThread(one))))
   expect((await listThreads('space-2')).map((one) => one.id).sort()).toEqual(made.map((one) => one.id).sort())
+})
+test('what a chat was changed to as the page went is there at the next start, and goes over nothing newer (lxorb/orden-issues#3160)', async () => {
+  type One = ReturnType<typeof newThread>
+  const [changed, gone, fresh, newer] = ['Herons', 'Egrets', 'Terns', 'Storks'].map((title) => ({
+    ...newThread('space-4', 'anthropic', 'claude-opus-5-5'),
+    title,
+  })) as [One, One, One, One]
+  for (const one of [changed, gone, newer]) await keepThread(one)
+  const refused = vi.spyOn(await webMeta(), 'change').mockRejectedValue(new Error('the page is gone'))
+  Object.assign(changed, { archived: true, title: 'Snowy', pinned: 5 })
+  fresh.turns.push({ id: 'y', role: 'you', at: 1, draft: { text: 'Quite new', attachments: [] }, parts: [] })
+  const going = [keepThread(changed), deleteThread('space-4', gone.id), keepThread(fresh), keepThread(newer)]
+  settleUp()
+  const left = storedKeys().map((key) => [key, storedText(key) ?? ''] as const)
+  await Promise.allSettled(going)
+  refused.mockRestore()
+  await writeThread({ ...newer, title: 'Newer', updated: newer.updated + 1 })
+  for (const [key, text] of left) keep(key as Parameters<typeof keep>[0], text)
+  const next = await another()
+  const heads = await next.listThreads('space-4')
+  expect(heads.map((one) => one.title).sort()).toEqual(['Newer', 'Snowy', 'Terns'])
+  expect(heads.find((one) => one.id === changed.id)).toMatchObject({ archived: true, pinned: 5 })
+  expect((await next.readThread('space-4', fresh.id))?.turns).toEqual(fresh.turns)
+  expect(storedKeys().filter((key) => key.includes('ai-left'))).toEqual([])
 })

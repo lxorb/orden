@@ -1,22 +1,64 @@
-import { isNumber, isRecord, isString, keep, type KeyFor, log, forget, stored } from '../../../platform/src/api'
-import type { Thread } from '../../../ai-providers/src/api'
+import {
+  amend,
+  heardElsewhere,
+  isRecord,
+  stored,
+  type KeyFor,
+  log,
+  forget,
+  parsed,
+  storedKeys,
+  storedText,
+} from '../../../platform/src/api'
+import { list, type Thread } from '../../../ai-providers/src/api'
 import { asWritten } from './thread-file'
 
-const keyOf = (id: string): KeyFor<'orden:ai-left'> => `orden:ai-left:${id}`
-export function leaveTurns(given: Thread): void {
-  const { id, turns, answering } = asWritten(given)
-  const asked = Math.max(0, turns.map((one) => one.role === 'you' && !one.steered).lastIndexOf(true))
-  const after = turns.slice(0, asked).map((one) => one.id)
-  const left = JSON.stringify({ at: Date.now(), answering, after, turns: turns.slice(asked) })
-  if (!keep(keyOf(id), left, true)) log('warn', 'ai: storage took no copy of an answer the page left')
+const LEFT = 'orden:ai-left:'
+const MOST = 256 * 1024
+const keyOf = (id: string): KeyFor<'orden:ai-left'> => `${LEFT}${id}`
+const mine = new Set<string>()
+export interface Left {
+  id: string
+  value: Record<string, unknown>
+  over: () => void
 }
-export const forgetLeft = (id: string): void => forget(keyOf(id))
-export function withLeft(id: string, value: Record<string, unknown>): Record<string, unknown> {
-  if (!isString(value.answering) || !Array.isArray(value.turns)) return value
-  const left = stored(keyOf(id))
-  if (!isRecord(left) || !isNumber(left.at) || !Array.isArray(left.turns) || !Array.isArray(left.after)) return value
-  if (isNumber(value.answeringAt) && value.answeringAt > left.at) return value
-  const after = new Set<unknown>(left.after)
-  const before = value.turns.filter(isRecord).filter((one) => after.has(one.id))
-  return { ...value, turns: [...before, ...left.turns.filter(isRecord)], answering: left.answering }
+function leave(id: string, value: object): void {
+  mine.add(id)
+  if (!amend(keyOf(id), () => value, { quiet: true })) log('warn', 'ai: storage took no copy of a chat the page left')
+}
+export const leaveDeleted = (id: string, space: string): void => leave(id, { space, deleted: true })
+export function leaveThread(given: Thread): void {
+  const thread = asWritten(given)
+  const { id, turns } = thread
+  const short = JSON.stringify(thread).length < MOST
+  const asked = short ? 0 : Math.max(0, turns.map((one) => one.role === 'you' && !one.steered).lastIndexOf(true))
+  leave(id, { ...thread, after: turns.slice(0, asked).map((one) => one.id), turns: turns.slice(asked) })
+}
+export function forgetLeft(id: string): void {
+  if (mine.delete(id)) forget(keyOf(id))
+}
+export function otherWindowLeft(listener: (id: string) => void): void {
+  heardElsewhere(
+    (key) => key.startsWith(LEFT) && stored(key) !== null,
+    (key) => key && listener(key.slice(LEFT.length)),
+  )
+}
+export function leftBefore(): Left[] {
+  return storedKeys().flatMap((key) => {
+    const id = key.slice(LEFT.length)
+    if (!key.startsWith(LEFT) || mine.has(id)) return []
+    const text = storedText(key)
+    const value = parsed(text)
+    const over = () => {
+      if (storedText(key) === text) forget(key)
+    }
+    return isRecord(value) ? [{ id, value, over }] : []
+  })
+}
+export function withLeft(file: unknown, { value: left }: Left): unknown {
+  const was = isRecord(file) ? file : null
+  if (Number(was?.updated) > Number(left.updated)) return null
+  const after = new Set(list(left.after))
+  const turns = [...list(was?.turns).filter((one) => isRecord(one) && after.has(one.id)), ...list(left.turns)]
+  return left.space ? { ...left, after: undefined, turns } : was && { ...was, answering: left.answering, turns }
 }
