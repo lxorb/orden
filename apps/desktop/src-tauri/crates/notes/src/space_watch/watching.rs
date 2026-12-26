@@ -148,9 +148,9 @@ struct Kept {
     failed_at: Option<Instant>,
 }
 impl Kept {
-    fn becomes(&mut self, space: Space) -> Space {
+    fn becomes(&mut self, space: Space) {
         self.released.clear();
-        std::mem::replace(&mut self.space, space)
+        self.space = space;
     }
 }
 pub struct Armed {
@@ -228,7 +228,7 @@ fn work(shared: &Shared, watcher: &Mutex<RecommendedWatcher>, mut sink: Sink, mu
         if one.rooted == Rooted::Away {
             continue;
         }
-        one.space = Space::read(&shared.path(at)).unwrap_or_default();
+        one.space = Space::read(&shared.path(at));
         if !tell(Heard { unwatched: one.unwatched, ..Heard::said(at, Said::Scan) }) {
             return;
         }
@@ -259,12 +259,13 @@ fn work(shared: &Shared, watcher: &Mutex<RecommendedWatcher>, mut sink: Sink, mu
                     heard.push(Heard::said(at, Said::Gone));
                 }
                 Some(Turn::Back(unwatched)) => {
-                    one.becomes(Space::read(path).unwrap_or_default());
+                    one.becomes(Space::read(path));
                     heard.push(Heard { unwatched, ..Heard::said(at, Said::Scan) });
                 }
                 Some(Turn::Again(unwatched)) => {
-                    let was = one.becomes(Space::read(path).unwrap_or_default());
-                    let moves = was.moves_into(&one.space, path);
+                    one.released.clear();
+                    let mut moves = one.space.read_again(path, &told.touched);
+                    moves.retain(|one| matches!(one, Seen::Renamed { .. }));
                     heard.extend(moves.chunks(MOST_CHANGES).map(changes));
                     heard.push(Heard { unwatched, ..Heard::said(at, Said::Scan) });
                 }

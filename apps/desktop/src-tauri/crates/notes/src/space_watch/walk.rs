@@ -41,11 +41,8 @@ pub fn ignored_path(rel: &Path) -> bool {
     }
     rel.components().any(|part| part.as_os_str().to_str().is_none_or(ignored))
 }
-pub fn found(root: &Path, rel: &Path) -> Option<Found> {
-    looked(root, rel).ok().flatten().map(|one| identified(root, one))
-}
-pub fn unknown(root: &Path, rel: &Path) -> bool {
-    looked(root, rel).is_err()
+pub fn found(root: &Path, rel: &Path) -> std::io::Result<Option<Found>> {
+    Ok(looked(root, rel)?.map(|one| identified(root, one)))
 }
 pub fn found_hidden(root: &Path, rel: &Path) -> Option<Found> {
     measured(root, rel).ok().flatten().map(|one| identified(root, one))
@@ -94,14 +91,6 @@ pub fn says_gone(error: &std::io::Error) -> bool {
 }
 pub fn folder_there(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|meta| meta.is_dir())
-}
-pub fn present(root: &Path, rel: &Path) -> bool {
-    !rel.as_os_str().is_empty()
-        && !ignored_path(rel)
-        && match fs::symlink_metadata(root.join(rel)) {
-            Ok(meta) => !meta.file_type().is_symlink(),
-            Err(error) => !says_gone(&error),
-        }
 }
 #[derive(Debug)]
 pub enum Walked {
@@ -222,7 +211,7 @@ pub fn everything(root: &Path) -> Result<Vec<Found>, String> {
 #[cfg(test)]
 mod tests {
     #[cfg(unix)]
-    use super::present;
+    use super::found;
     use super::{everything, ignored, walk, Walked};
     use orden_base::paths::link_to;
     use std::fs;
@@ -371,9 +360,10 @@ mod tests {
         assert!(shut.unlisted, "it is not empty, it is unread");
         assert!(all.iter().any(|one| one.rel == Path::new("Open.md")));
         assert!(!all.iter().any(|one| one.rel.ends_with("Inside.md")));
-        assert!(present(root, Path::new("Shut/Inside.md")), "nobody could look: that is not gone");
-        assert!(!present(root, Path::new("Open.md/Inside.md")));
-        assert!(!present(root, Path::new("Never.md")));
+        let there = |rel: &str| found(root, Path::new(rel));
+        assert!(there("Shut/Inside.md").is_err(), "nobody could look: that is not gone");
+        assert!(there("Open.md/Inside.md").expect("looked").is_none());
+        assert!(there("Never.md").expect("looked").is_none());
     }
     #[cfg(unix)]
     #[test]
