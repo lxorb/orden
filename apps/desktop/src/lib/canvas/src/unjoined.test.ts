@@ -87,7 +87,8 @@ function world(clock: number, clients: readonly [number, number]) {
       arrives(writeCanvas(open))
     },
   }
-  return { steps, lost: () => [...own, ...others].filter((one) => !wordsOf(store.canvas).includes(one)), store, note }
+  const lost = () => [...own, ...others].filter((one) => !wordsOf(store.canvas).includes(one))
+  return { steps, lost, store, note, save, arrives }
 }
 const NAMES = Object.keys(world(1000, [1, 2]).steps)
 const ways = (length: number): string[][] =>
@@ -114,3 +115,24 @@ test.each([
   }
   expect([bad.length, bad.slice(0, 12)]).toEqual([0, []])
 })
+test.each([
+  ['its times', 100, true],
+  ['no times', 40, false],
+] as const)(
+  'a program that writes the first text with a word more and %s takes back none of %i saves',
+  (_, saves, timed) => {
+    const { store, save, arrives } = world(1000, [1, 2])
+    const drawn = Array.from({ length: saves }, (_, at) => ({ ...card, id: `c${at}`, text: `drawn${at}`, x: at * 300 }))
+    for (const one of drawn) {
+      store.edit((canvas) => ({ ...canvas, nodes: [...canvas.nodes, one] }))
+      save()
+    }
+    const late = adding('late')(readCanvas(START))
+    arrives(writeCanvas(timed ? late : { ...late, at: {} }))
+    expect(wordsOf(store.canvas).split(' ').sort()).toEqual(['Alpha', 'late', ...drawn.map((one) => one.text)].sort())
+    const nodes = store.canvas.nodes.filter((one) => one.id !== 'c0')
+    arrives(writeCanvas({ ...store.canvas, nodes, at: {}, gone: {} }))
+    expect(store.canvas.nodes.map((one) => one.id)).toEqual(nodes.map((one) => one.id))
+    store.gone()
+  },
+)

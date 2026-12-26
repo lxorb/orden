@@ -56,14 +56,37 @@ export interface Since {
   readonly undated: ReadonlySet<string>
 }
 export type Texts = readonly [Canvas, ...Canvas[]]
+const wordsIn = (thing: object): string[] => JSON.stringify(thing).split(/[\s",:{}[\]]+/)
+function lacking(words: readonly string[], other: readonly string[]): number {
+  const there = new Set(other)
+  return words.filter((word) => !there.has(word)).length
+}
+function apart(one: Canvas, other: Canvas): number {
+  const { changed, removed } = changeBetween(one, other).touched
+  if (!changed.length) return removed.length
+  const [was, is] = [one, other].map(
+    ({ nodes, edges, ink }) => new Map([...nodes, ...edges, ...ink].map((thing) => [thing.id, thing])),
+  )
+  return changed.reduce((far, id) => {
+    const [before, after] = [was?.get(id), is?.get(id)]
+    if (!before || !after) return far + 1
+    const [mine, theirs] = [wordsIn(before), wordsIn(after)]
+    const differ = lacking(mine, theirs) + lacking(theirs, mine)
+    return far + differ / (1 + differ)
+  }, removed.length)
+}
+function nearest(held: Texts, arrived: Canvas): Canvas {
+  const { after } = changeBetween(held[0], arrived)
+  const far = held.map((base) => ({ base, by: apart(base, after) }))
+  return far.reduce((least, one) => (one.by < least.by ? one : least)).base
+}
 export function begunFrom(held: Texts, arrived: Canvas): Canvas {
   const timesOf = ({ at, gone }: Canvas) => [...Object.entries(at), ...Object.entries(gone)]
-  if (!timesOf(arrived).length) return held.find((one) => changeBetween(one, arrived).after === one) ?? held[0]
   const knows = (one: Canvas) => {
     const times = timesOf(one)
     return times.length > 0 && times.every(([id, when]) => (touchedIn(arrived, id) ?? 0) >= when)
   }
-  return held.find(knows) ?? held.at(-1) ?? held[0]
+  return held.find(knows) ?? nearest(held, arrived)
 }
 export function changedSince(was: Canvas, ours: Canvas, theirs: Canvas, now: number): Since {
   const known = new Set([...was.nodes, ...was.edges, ...was.ink].map(({ id }) => id))

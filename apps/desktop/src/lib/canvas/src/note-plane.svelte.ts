@@ -100,7 +100,7 @@ export class NotePlane implements PlaneSurface {
     const changes = last.text === this.note.text ? changesBetween(last, next.runs) : null
     if (changes?.length) this.note.replace(next.text, true, { from: last.text, changes })
     else if (next.text !== this.note.text) this.note.replace(next.text)
-    this.held = [this.canvas, ...this.held.slice(0, KEPT)]
+    this.held = [this.canvas, ...this.held.slice(0, KEPT), ...this.held.slice(KEPT).slice(-1)]
     this.said = next
     this.at = this.note.revision
   }
