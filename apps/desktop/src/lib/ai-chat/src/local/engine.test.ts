@@ -950,7 +950,9 @@ describe('a long chat whose program session ended, seeded again', () => {
     expect(asks.length).toBeGreaterThan(2)
     for (const one of asks) expect(estimateText(one)).toBeLessThan(40_000)
     for (const one of asks.slice(1)) expect(one).toContain('<summary of="the conversation so far">\nHerons wait.')
-    for (let at = 0; at < 100; at++) expect(asks.filter((one) => one.includes(`question ${at}\n`))).toHaveLength(1)
+    for (let at = 0; at < 100; at++)
+      for (const said of [`question ${at}\n`, `answer ${at}\n`])
+        expect(asks.filter((one) => one.includes(said))).toHaveLength(1)
     expect(asks.join()).not.toContain('left out')
   })
   test('what Claude Code sums up by itself is the chat’s summary too, and its session goes on (lxorb/orden-issues#3147)', async () => {

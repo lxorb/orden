@@ -76,6 +76,7 @@ const {
   unreadOf,
   writeThread,
 } = await import('./threads')
+const { COMPACTED, toldTurn } = await import('./transcript')
 import type { Thread } from '../../../ai-providers/src/api'
 function had(): Thread {
   const thread = newThread('space-1', 'anthropic', 'claude-opus-5-5', 'high', 'full')
@@ -572,16 +573,18 @@ describe('a file another window is still answering in', () => {
 describe('a branch', () => {
   test('is a copy up to a turn under a new id, with the compaction only if it is in it', () => {
     const thread = had()
+    thread.turns.splice(2, 0, { ...toldTurn(COMPACTED), id: 'c' })
     const whole = branchThread(thread, 'y2', 'Herons again')
     expect(whole.id).not.toBe(thread.id)
-    expect(whole.turns.map((one) => one.id)).toEqual(['y1', 'm1', 'y2'])
+    expect(whole.turns.map((one) => one.id)).toEqual(['y1', 'm1', 'c', 'y2'])
     expect(whole.compaction?.upTo).toBe('m1')
     expect(whole.title).toBe('Herons again')
     const early = branchThread(thread, 'y1')
     expect(early.turns.map((one) => one.id)).toEqual(['y1'])
     expect(early).not.toHaveProperty('compaction')
+    expect(branchThread(thread, 'm1')).not.toHaveProperty('compaction')
     early.turns.push({ id: 'z', role: 'you', at: 0, parts: [] })
-    expect(thread.turns).toHaveLength(3)
+    expect(thread.turns).toHaveLength(4)
   })
   test('its head is what the list draws', () => {
     expect(headOf(had())).toMatchObject({

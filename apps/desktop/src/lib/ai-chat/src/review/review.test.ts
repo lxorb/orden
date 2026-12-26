@@ -306,6 +306,10 @@ describe('a rewind', () => {
     expect(thread.compaction).toBeUndefined()
     await review.putBack(thread, panelOf())
     expect(thread.compaction).toEqual(compaction)
+    const before = thread.turns[thread.turns.findIndex((one) => one.id === 'second') - 1]
+    Object.assign(thread, { branches: { [before?.id ?? '']: { tails: [[], []], at: 0 } } })
+    expect(switchBranch(thread, 'second', 1)).toBe(true)
+    expect(thread.compaction).toBeUndefined()
   })
   test('sends a note the thread made since to Recently deleted', async () => {
     const thread = await madeNote()

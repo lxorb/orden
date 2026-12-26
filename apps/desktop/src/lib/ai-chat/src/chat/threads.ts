@@ -81,7 +81,10 @@ function copied<T>(value: T): T {
   return JSON.parse(JSON.stringify(value)) as T
 }
 export function forgetCutCompaction(thread: Thread): void {
-  if (!thread.turns.some((one) => one.id === thread.compaction?.upTo)) delete thread.compaction
+  const at = thread.turns.findIndex((one) => one.id === thread.compaction?.upTo)
+  const since = at < 0 ? [] : thread.turns.slice(at + 1)
+  const told = since.some(({ parts }) => parts.some((one) => one.kind === 'notice' && one.code === 'compacted'))
+  if (!told) delete thread.compaction
 }
 export function branchThread(thread: Thread, upTo: string, title?: string): Thread {
   const left = { goal: undefined, helpers: undefined, parent: undefined }

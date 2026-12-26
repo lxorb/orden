@@ -4,6 +4,9 @@ import { effortsOf, list, number, record, text, textIn } from '../read'
 import { type Counted, eventIn, type Heard, type Limit, type SignIn, troubled } from './heard'
 
 const OWN = /^mcp__orden__/
+const BEFORE_SUMMARY = /^This session is being continued[^]*?\nSummary:\n/
+const AFTER_SUMMARY =
+  /\n+(?:Continue the conversation from where|If you need specific details from before|The messages after this summary)[^]*$/
 export function claudeReader(): (line: string) => Heard {
   let streamed = false
   let summing = false
@@ -31,7 +34,7 @@ export function claudeReader(): (line: string) => Heard {
       case 'user': {
         if (summing && event.isSynthetic === true) {
           summing = false
-          return { compacted: textIn(content) }
+          return { compacted: textIn(content).replace(BEFORE_SUMMARY, '').replace(AFTER_SUMMARY, '') }
         }
         const tool = blockOf('tool_result')
         if (!tool) return {}

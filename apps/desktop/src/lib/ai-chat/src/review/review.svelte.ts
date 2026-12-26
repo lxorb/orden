@@ -423,6 +423,7 @@ async function rewound(thread: Thread): Promise<void> {
 }
 export function switchBranch(thread: Thread, turn: string, step: number): boolean {
   if (!switchTail(thread, turn, step)) return false
+  forgetCutCompaction(thread)
   void rewound(thread)
   return true
 }

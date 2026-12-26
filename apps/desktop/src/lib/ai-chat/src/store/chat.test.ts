@@ -737,8 +737,16 @@ describe('the field while a message is changed', () => {
     let answer: () => void = () => undefined
     engine.send.mockImplementationOnce(() => new Promise<void>((resolve) => (answer = resolve)))
     engine.send.mockClear()
+    const thread = chat.thread!
+    thread.compaction = {
+      upTo: thread.turns.at(-1)!.id,
+      kind: 'summary',
+      model: 'm',
+      summary: 'an answer since taken back',
+    }
     chat.retry()
     await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(1))
+    expect(thread.compaction).toBeUndefined()
     chat.text = 'second'
     chat.submit(around)
     chat.text = 'third'

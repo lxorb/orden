@@ -146,10 +146,12 @@ test.each<[LocalKind, object, Heard]>([
 })
 test('what Claude Code sums up by itself is heard with its words', () => {
   const claude = reading('claude-code')
-  const synthetic = { type: 'user', isSynthetic: true, message: { content: [{ type: 'text', text: 'They spoke.' }] } }
+  const told =
+    'This session is being continued from a previous conversation that ran out of context.\n\n<system-reminder>\n</system-reminder>\nSummary:\nThey spoke.\n\nOf herons.\nContinue the conversation from where it left off without asking the user any further questions. Resume directly.'
+  const synthetic = { type: 'user', isSynthetic: true, message: { content: [{ type: 'text', text: told }] } }
   expect(claude(synthetic)).toEqual({})
   expect(claude({ type: 'system', subtype: 'compact_boundary' })).toEqual({})
-  expect(claude(synthetic)).toEqual({ compacted: 'They spoke.' })
+  expect(claude(synthetic)).toEqual({ compacted: 'They spoke.\n\nOf herons.' })
 })
 test('what a request took is counted, with the window of the model', () => {
   const claude = reading('claude-code')
