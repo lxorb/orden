@@ -78,10 +78,9 @@ account.forgetWithSession(() => {
   reminding.rest()
 })
 const readPast = oneAtATime(() =>
-  takeBack((lead) => {
-    if (lead.to !== 'chat' || !lead.replied || lead.as !== chats.accountId) return false
-    return lead.replied.seq <= (chats.entry(lead.chat)?.readSeq ?? 0)
-  }),
+  takeBack(
+    (lead) => lead.to === 'chat' && !!lead.replied && lead.replied.seq <= (chats.entry(lead.chat)?.readSeq ?? 0),
+  ),
 )
 chats.watch(() => {
   residency.chats = chats.list.length > 0

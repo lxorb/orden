@@ -83,7 +83,7 @@ export function started(source: Crate = crate): Activity {
     const told = new Set<string>()
     const waits = (id: string) => activity.questions.some((one) => one.id === id)
     $effect(() => {
-      const [now, known] = [activity.questions, activity.known]
+      const now = activity.questions
       untrack(() => {
         for (const one of now) {
           if (told.has(one.id)) continue
@@ -91,7 +91,7 @@ export function started(source: Crate = crate): Activity {
           const lead = { to: 'agent', agent: one.agent, approval: one.id } as const
           notify(activity.nameOf(one.agent), one.summary, `agent-question-${one.id}`, lead)
         }
-        if (known) void takeBack((lead) => lead.to === 'agent' && !!lead.approval && !waits(lead.approval))
+        void takeBack((lead) => lead.to === 'agent' && !!lead.approval && !waits(lead.approval))
       })
     })
     const pairing = $derived(activity.seen.approvals.some((one) => one.category === 'pairing'))

@@ -28,7 +28,7 @@ function open(lead: NoticeLead): void {
   }
 }
 const signedOut = (user: string | null) =>
-  void takeBack((lead) => lead.to === 'chat' && (user === null || lead.as === user))
+  void takeBack((lead) => lead.to === 'chat' && account.who !== `guest:${lead.as}` && [null, lead.as].includes(user))
 account.forgetWithSession((_how, user) => signedOut(user))
 account.holdsNoAccount(() => signedOut(null))
 providePort('notices', {

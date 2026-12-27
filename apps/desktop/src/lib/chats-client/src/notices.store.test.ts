@@ -27,7 +27,9 @@ const world = vi.hoisted(() => {
   }
   const ends: ((how: string, user: string) => void)[] = []
   const nobody: (() => void)[] = []
-  return { heard, chats, entry, hub, ends, nobody, answer: {}, up: [] as Up[], made: 0 }
+  const slow: Promise<void>[] = []
+  const who = null as string | null
+  return { heard, chats, entry, hub, ends, nobody, slow, who, answer: {}, up: [] as Up[], made: 0 }
 })
 vi.mock('./store.svelte', () => ({ chats: world.chats }))
 vi.mock('../../sync-client/src/api', () => ({ deviceActivity: () => ({ active: true }), hub: world.hub }))
@@ -36,6 +38,9 @@ vi.mock('./http', () => ({
 }))
 vi.mock('../../accounts/src/api', () => ({
   account: {
+    get who() {
+      return world.who
+    },
     space: () => null,
     forgetWithSession: (run: (typeof world.ends)[number]) => world.ends.push(run),
     holdsNoAccount: (run: () => void) => world.nobody.push(run),
@@ -43,13 +48,14 @@ vi.mock('../../accounts/src/api', () => ({
 }))
 vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
-  invoke: (command: string, args: { notice: Up; name: string }) => {
+  invoke: async (command: string, args: { notice: Up; name: string }) => {
     if (command === 'notice_show') {
       const { tag, lead } = args.notice
+      await world.slow.pop()
       world.up = [...world.up.filter((one) => one.tag !== tag), { id: `n${world.made++}`, tag, lead }]
     }
     if (command === 'notice_clear') world.up = world.up.filter(({ id, tag }) => ![id, tag].includes(args.name))
-    return Promise.resolve(command === 'notices_up' ? [...world.up] : null)
+    return command === 'notices_up' ? [...world.up] : null
   },
 }))
 async function page() {
@@ -117,8 +123,30 @@ describe('a notification shown by a page that was loaded again since (lxorb/orde
     await page()
     for (const run of world.ends) run('signed-out', 'ada')
     await shows('a1', 'r2')
-    await page()
+    const { takeBack } = await page()
+    world.who = 'guest:bo'
+    for (const run of world.nobody) run()
+    await takeBack(() => false)
+    expect(tags()).toEqual(['a1', 'r2'])
+    world.who = null
     for (const run of world.nobody) run()
     await shows('a1')
   })
+})
+test('a notification still on its way to the screen is taken back once it is there (lxorb/orden-issues#3212)', async () => {
+  const { show, unshow } = await page()
+  const lead = { to: 'chat', as: 'ada', chat: CHAT, message: 'm1' } as const
+  const signOut = () => {
+    for (const run of world.ends) run('signed-out', 'ada')
+  }
+  for (const takenBack of [signOut, () => unshow('late')]) {
+    world.up = []
+    const made = world.made
+    let arrive: () => void = () => undefined
+    world.slow.push(new Promise((done) => (arrive = done)))
+    show({ title: 'Reminder', body: 'call', tag: 'late', lead })
+    takenBack()
+    arrive()
+    await vi.waitFor(() => expect([world.made, world.up]).toEqual([made + 1, []]))
+  }
 })
