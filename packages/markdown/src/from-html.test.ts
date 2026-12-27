@@ -178,7 +178,7 @@ describe('words that look like markdown', () => {
     ['Tickets cost $5-$10 each', 'Tickets cost \\$5-\\$10 each'],
     ['It takes ~5 min or ~10 min.', 'It takes \\~5 min or \\~10 min.'],
     ['2^10 and 3^4', '2\\^10 and 3\\^4'],
-    ['~~kept~~ and a ~ b', '\\~\\~kept\\~~ and a ~ b'],
+    ['~~kept~~ and a ~ b', '\\~\\~kept\\~\\~ and a ~ b'],
     ['+ Lesen', '\\+ Lesen'],
     ['# 1 der Liste', '\\# 1 der Liste'],
     ['> sagte sie', '\\> sagte sie'],

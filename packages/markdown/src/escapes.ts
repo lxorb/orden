@@ -1,14 +1,11 @@
-import { Autolink, parser } from '@lezer/markdown'
+import { Autolink, type Element, Emoji, parser } from '@lezer/markdown'
+import { blockParser } from './grammar'
 import { columnOf } from './lead'
-import { codeAndWords, PUNCTUATION } from './tags'
-import { Hashtag } from './word-grammar'
+import { codeAndWords } from './tags'
+import { Hashtag, wordParser } from './word-grammar'
 import { OPENS_MARKUP } from './words'
 
-const bracketsOf = (text: string): string => text.replace(OPENS_MARKUP, '\\<')
-const WORD = /[\p{L}\p{N}]/u
 const BLANK = /\s/
-const A_BLOCK = /^(?:-(?=[\s-]|$)|\+ |>|~~~|=+|#{1,6} )/
-const A_NUMBER = /^(\d+)([.)]) /
 const A_CODE_SPAN = /(`{1,3})([^`]+)\1(?!`)/y
 const A_STRONG = /(\*\*|__)([^`*_[\]\\<%$=]+)\1/y
 const ADDRESS = /https?:\/\/|www\./
@@ -53,75 +50,70 @@ function keptAt(text: string, at: number): string | null {
   }
   return null
 }
-const isWord = (one: string | undefined): boolean => one !== undefined && WORD.test(one)
-const isBlank = (one: string | undefined): boolean => one !== undefined && BLANK.test(one)
-function escapeAt(text: string, at: number, midLine: boolean): string {
-  const one = text[at] ?? ''
-  const before = text[at - 1]
-  const after = text[at + 1]
-  switch (one) {
-    case '\\':
-      return after === undefined || PUNCTUATION.test(after) ? '\\\\' : '\\'
-    case '_':
-      return isWord(before) && isWord(after) ? '_' : '\\_'
-    case '*':
-      return midLine && isBlank(before) && isBlank(after) ? '*' : '\\*'
-    case '~':
-    case '^':
-      return isBlank(after) ? one : `\\${one}`
-    case '%':
-      return before === '%' ? '\\%' : '%'
-    case '=':
-      return before === '=' ? '\\=' : '='
-    case '$':
-      return isBlank(before) && isBlank(after) ? '$' : '\\$'
-    case '`':
-    case '[':
-    case ']':
-      return `\\${one}`
-    default:
-      return one
+const thingParser = parser.configure([
+  Emoji,
+  { remove: ['Escape', 'InlineCode', 'Emphasis', 'HardBreak', 'Link', 'Image', 'LinkEnd'] },
+])
+const NO_EMOJI = /^:\d\d?:$/
+function thingsIn(text: string): Set<number> {
+  const found = new Set<number>()
+  for (const { from, to } of thingParser.parseInline(text, 0)) {
+    const thing = text.slice(from, to)
+    if (!NO_EMOJI.test(thing)) found.add(thing.startsWith(':') ? to - 1 : from)
   }
+  return found
+}
+const readsAt = (pieces: readonly (Element & { children?: readonly Element[] })[], at: number): boolean =>
+  pieces.some(({ from, to, children }) => from <= at && at < to && (!children?.length || readsAt(children, at)))
+const A_MARK = /[\\*_~^$%=[\]`]/
+const ALWAYS = /[[\]`]/
+const EDGES = [' ', 'x', '.']
+function readsBetween(before: string | undefined, one: string, after: string | undefined): boolean {
+  if (before === one || ALWAYS.test(one)) return true
+  return (before ? [before === '\\' ? '\\\\' : before] : EDGES).some((left) =>
+    (after ? [after === one ? '\\' : after] : EDGES).some((right) =>
+      readsAt(wordParser.parseInline(`${one}x${left}${one}${right}x${one}`, 0), 2 + left.length),
+    ),
+  )
+}
+function isWords(text: string): boolean {
+  const first = blockParser.parse(text).topNode.firstChild
+  return !first || (first.name === 'Paragraph' && !first.nextSibling)
 }
 export function escapeText(text: string, { addresses = false }: { addresses?: boolean } = {}): string {
-  const out: string[] = []
   const found = addressesIn(text)
-  const numbered = A_NUMBER.exec(text)
-  const block = numbered ? null : A_BLOCK.exec(text)
-  let escaped = numbered ? `${numbered[1]}\\${numbered[2]} ` : block ? `\\${block[0]}` : ''
-  let at = (numbered?.[0] ?? block?.[0] ?? '').length
-  let midLine = at > 0
-  while (at < text.length) {
-    const address = found.get(at)
-    if (address && !addresses) {
-      for (const end = at + address.length; at < end; at++) {
-        escaped += escapeAt(text, at, midLine)
-      }
-      midLine = true
-      continue
-    }
-    if (address) {
-      out.push(bracketsOf(escaped + address).slice(0, -address.length))
-      out.push(heldAddress(address))
-      escaped = ''
-      at += address.length
-      midLine = true
-      continue
-    }
-    const kept = keptAt(text, at)
-    if (kept) {
-      out.push(bracketsOf(escaped), kept)
-      escaped = ''
-      at += kept.length
-      midLine = true
-      continue
-    }
-    escaped += escapeAt(text, at, midLine)
-    midLine ||= !isBlank(text[at])
-    at += 1
+  const untagged = text.replace(OPENS_MARKUP, ' ')
+  const things = thingsIn(untagged)
+  const asked = new Map<string, boolean>()
+  const isMark = (at: number): boolean => {
+    if (!A_MARK.test(text.charAt(at))) return false
+    const around = text.slice(Math.max(at - 1, 0), at + 2)
+    const known = asked.get(around) ?? readsBetween(text[at - 1], text.charAt(at), text[at + 1])
+    if (at > 0) asked.set(around, known)
+    return known
   }
-  out.push(bracketsOf(escaped))
-  return out.join('')
+  let out = ''
+  let addressEnd = 0
+  let strongEnd = -1
+  for (let at = 0; at < text.length;) {
+    const address = found.get(at)
+    if (address) addressEnd = at + address.length
+    if (addresses && address) {
+      out += heldAddress(address)
+      at = addressEnd
+      continue
+    }
+    const run = at >= addressEnd ? keptAt(text, at) : null
+    const strong = run !== null && !run.startsWith('`')
+    if (strong) strongEnd = at + run.length - 2
+    const kept = strong || at === strongEnd ? text.slice(at, at + 2) : (run ?? text.charAt(at))
+    const held = kept.length === 1 && (kept !== untagged.charAt(at) || things.has(at) || isMark(at))
+    out += held ? `\\${kept}` : kept
+    at += kept.length
+  }
+  const line = out.trim()
+  const plain = [line, `${line} x`, `${line.replace(/[^|]/g, 'x')}\n${line}`].every(isWords)
+  return plain ? out : out.replace(/^\s*\d*/, '$&\\')
 }
 const A_LIST_ITEM = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+/
 export function plainWords(text: string): string {

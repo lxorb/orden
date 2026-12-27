@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, test } from 'vitest'
 import { readsLongLines } from '../../../scripts/growth'
+import { loadEmoji } from './engines'
 import { escapeText, headingWords, heldEscapes, plainWords, released, shownWords } from './escapes'
 import { renderMarkdown } from './index'
 
@@ -61,7 +62,7 @@ describe('a page’s text, as a note may hold it', () => {
     test('is not written in front of an underscore inside a word; and is still written where the underscore can open emphasis; nor in front of a star that leans neither way', () => {
       expect(escapeText('cx_out and snake_case_name')).toBe('cx_out and snake_case_name')
       expect(escapeText('_start and end_')).toBe('\\_start and end\\_')
-      expect(escapeText('a _ b')).toBe('a \\_ b')
+      expect(escapeText('a _ b')).toBe('a _ b')
       expect(escapeText('_out')).toBe('\\_out')
       expect(escapeText('out_')).toBe('out\\_')
       expect(escapeText('2 * 3 = 6')).toBe('2 * 3 = 6')
@@ -107,9 +108,10 @@ describe('a page’s text, as a note may hold it', () => {
       expect(escapeText('# 1 der Liste')).toBe('\\# 1 der Liste')
       expect(escapeText('> sagte sie')).toBe('\\> sagte sie')
       expect(escapeText('- eins')).toBe('\\- eins')
-      expect(escapeText('--- und weiter')).toBe('\\--- und weiter')
-      expect(escapeText('=== und weiter')).toBe('\\=== und weiter')
-      expect(escapeText('~~~ und weiter')).toBe('\\~~~ und weiter')
+      expect(escapeText('---')).toBe('\\---')
+      expect(escapeText('-|-')).toBe('\\-|-')
+      expect(escapeText(': ')).toBe('\\: ')
+      expect(escapeText('~~~ und weiter')).toBe('\\~\\~\\~ und weiter')
       expect(escapeText('1. eins')).toBe('1\\. eins')
       expect(escapeText('1) eins')).toBe('1\\) eins')
     })
@@ -147,43 +149,38 @@ describe('a page’s text, as a note may hold it', () => {
     expect(escapeText('https:// and mailto:a_b [x]', PROSE)).toBe('https:// and mailto:a_b \\[x\\]')
     expect(escapeText('https://ex.com/a%%b', PROSE)).toBe('https://ex.com/a%\\%b')
   })
-  test('an address among any marks links to the words it shows, and the page shows the text it was given', () => {
-    const pieces = [
-      'a',
-      'b1',
-      '/',
-      '(',
-      ')',
-      '&',
-      ';',
-      '.',
-      ',',
-      '?',
-      '!',
-      ':',
-      '*',
-      '_',
-      "'",
-      '"',
-      '~',
-      '-',
-      '#',
-    ].concat(['[', ']', '`', '\\', '$', '=', '%', '^', '<', ' ', 'é', 'www.a.b', 'https://a.b/', 'http://a_b.c'])
+  test('any words among any marks are on the page as they were, and an address links to the words it shows', async () => {
+    await loadEmoji()
+    const pieces = Array.from('ab1é/()&;.,?!:*_\'"~-+#[]`\\$=%^<>|@  \u00a0').concat([
+      '~~',
+      '**',
+      '==',
+      '$$',
+      'smile',
+      ':smile:',
+      '<-a@b.c>',
+      'www.a.b',
+      'https://a.b/',
+      'http://a_b.c',
+    ])
     const page = document.createElement('div')
+    const words = (text: string) => text.replaceAll('__', '**').trim()
     let seed = 11
     for (let round = 0; round < 20_000; round++) {
-      let text = 'x '
+      let text = round % 2 ? 'x ' : ''
       for (let count = 0; count < 9; count++) {
         seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
         text += pieces[Math.floor((seed / 2 ** 32) * pieces.length)] ?? ''
       }
       page.innerHTML = renderMarkdown(escapeText(text, PROSE))
-      if (!page.querySelector('code, strong')) expect(page.textContent.trim(), text).toBe(text.trim())
-      for (const link of page.querySelectorAll('a.url')) {
+      for (const strong of page.querySelectorAll('strong')) strong.replaceWith('**', ...strong.childNodes, '**')
+      if (!page.querySelector('code')) expect(words(page.textContent), text).toBe(words(text))
+      for (const link of page.querySelectorAll('a.url[href^=http]')) {
         const address = encodeURI(link.textContent).replaceAll('%25', '%')
         expect(link.getAttribute('href')?.replace(/^http:\/\/www/, 'www'), text).toBe(address)
       }
     }
+    expect(plainWords('a & b &amp; c at 10:30:45')).toBe('a & b \\&amp; c at 10:30:45')
   })
   test('is written in time that grows with its length', () => {
     readsLongLines((line) => escapeText(line, PROSE))

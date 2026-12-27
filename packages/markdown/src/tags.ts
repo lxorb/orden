@@ -1,7 +1,7 @@
 import { closingTicks } from './fences'
 import { attributeUrl, escapeAll } from './html'
 
-export const PUNCTUATION = /[!-/:-@[-`{-~]/
+const PUNCTUATION = /[!-/:-@[-`{-~]/
 const TICKS = /`+/y
 function ticksAt(text: string, at: number): string {
   TICKS.lastIndex = at
