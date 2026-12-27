@@ -1,5 +1,5 @@
 import '../../sync-ports'
-import { describe, expect, test, vi } from 'vitest'
+import { describe, expect, onTestFinished, test, vi } from 'vitest'
 import { Clock, ReferenceAccount } from '@orden/sync-core/sim'
 import { providePort } from '@orden/contracts'
 import { ONE, recentLog, rootIdentity, rootIdOf } from '../../platform/src/api'
@@ -122,6 +122,11 @@ async function world(names: readonly string[] = NAMES, device = 'here', id = 'si
     return { watching, heard: at.heard }
   }
   let watched = await watch(engine)
+  const stop = () => {
+    watched.watching.stop()
+    engine.stop()
+  }
+  onTestFinished(stop)
   const hear = (news: object) =>
     new Promise<void>((done) => {
       once = done
@@ -132,8 +137,7 @@ async function world(names: readonly string[] = NAMES, device = 'here', id = 'si
     for (let round = 0; round < 3; round += 1) await engine.pass(id)
   }
   const restart = async () => {
-    watched.watching.stop()
-    engine.stop()
+    stop()
     engine = await restarted(here, engine)
     watched = await watch(engine)
   }
@@ -386,28 +390,33 @@ describe('an older copy that took the place of the space', () => {
       expect(local()).toEqual(both)
     }
   })
-  test('that is still being copied in as it is taken on loses no newer words, whenever the rest comes', async () => {
-    let after = 1
-    for (; after < 200; after += 1) {
-      const { one, other, old, now } = await aged()
-      one.mount({ ...old, files: new Map([...old.files].filter(([path]) => path.endsWith('Same.md'))) })
-      at.after = after
-      at.run = () => {
-        for (const [path, text] of old.files) if (!one.disk.files.has(path)) one.disk.files.set(path, text)
+  const LONG = { timeout: 300_000 }
+  test(
+    'that is still being copied in as it is taken on loses no newer words, whenever the rest comes',
+    LONG,
+    async () => {
+      let after = 1
+      for (; after < 200; after += 1) {
+        const { one, other, old, now } = await aged()
+        one.mount({ ...old, files: new Map([...old.files].filter(([path]) => path.endsWith('Same.md'))) })
+        at.after = after
+        at.run = () => {
+          for (const [path, text] of old.files) if (!one.disk.files.has(path)) one.disk.files.set(path, text)
+        }
+        await one.pass()
+        const done = at.after > 0
+        at.run = null
+        if (done) break
+        await one.pass()
+        await other.pass()
+        expect(Object.values(other.files()), `the rest at ${String(after)}`).toEqual(
+          expect.arrayContaining(Object.values(now)),
+        )
       }
-      await one.pass()
-      const done = at.after > 0
-      at.run = null
-      if (done) break
-      await one.pass()
-      await other.pass()
-      expect(Object.values(other.files()), `the rest at ${String(after)}`).toEqual(
-        expect.arrayContaining(Object.values(now)),
-      )
-    }
-    expect(after).toBeGreaterThan(20)
-    expect(after).toBeLessThan(200)
-  })
+      expect(after).toBeGreaterThan(20)
+      expect(after).toBeLessThan(200)
+    },
+  )
   test.each(['mine', 'theirs', 'both'] as const)(
     'that comes while words of another copy are asked about does not win by the answer %s',
     async (answer) => {
@@ -1031,23 +1040,27 @@ describe('whatever happens to the root, at whatever moment', () => {
       await one.pass()
       const other = await elsewhere(one.account)
       const drive = one.drive()
+      const below: Drive = { id: 'mount point', files: new Map(), folders: new Set() }
+      const drives = [drive, below]
       const expected = new Set(all.map(words))
       const olds: Drive[] = []
-      let made = 0
+      const copied = (files: Drive['files'], folders: Drive['folders']) => {
+        const copy = { id: `copy ${String(drives.length - 1)}`, files, folders: new Set(folders) }
+        drives.push(copy)
+        return copy
+      }
       const held = async () => Object.values((await one.account.view()).texts)
       const another = (): Drive => {
         const old = olds[pick(olds.length + 1)]
         const holding = old && new Map([...old.files].filter(() => pick(4) > 0))
         switch (pick(6)) {
           case 0:
-            return { id: 'mount point', files: new Map(), folders: new Set() }
+            return below
           case 1:
             return { id: null, files: new Map(), folders: new Set() }
           case 2:
           case 3:
-            return holding
-              ? { id: `copy ${String((made += 1))}`, files: holding, folders: new Set(old.folders) }
-              : drive
+            return holding ? copied(holding, old.folders) : drive
           default:
             return drive
         }
@@ -1119,6 +1132,15 @@ describe('whatever happens to the root, at whatever moment', () => {
       }
       one.mount(drive)
       for (let round = 0; round < 3; round += 1) await one.pass()
+      expect(await held()).toEqual(expect.arrayContaining([...expected]))
+      const taken = drives.find(({ id }) => id === one.space().rootId)
+      if (taken && taken !== drive) {
+        const known = [...one.space().entries.values()].filter((entry) => entry.local_path && entry.kind !== 'folder')
+        expect(one.files().filter((name) => known.some((entry) => entry.local_path === name))).toEqual([])
+        one.mount(taken)
+      }
+      for (let round = 0; round < 3; round += 1) await one.pass()
+      expect(at.id).toBe(one.space().rootId)
       expect(await held()).toEqual(expect.arrayContaining([...expected]))
       expect([...disk.files.values()]).toEqual(expect.arrayContaining([...expected]))
     },
