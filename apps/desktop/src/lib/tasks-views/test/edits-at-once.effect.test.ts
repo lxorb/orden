@@ -6,6 +6,7 @@ import { addTask, BY_HAND, todos } from '../../tasks-model/src/api'
 import { shellWorld, Shown, TodoEditor, TodosPanel } from '../src/api'
 
 let close: (() => void) | undefined
+const askedOnceGone = vi.fn()
 afterEach(async () => {
   close?.()
   close = undefined
@@ -27,7 +28,10 @@ async function opened(labels: string[], subtasks: string[]) {
     props: {
       get todo() {
         const now = todos.todo(id)
-        if (!now) throw new Error('gone')
+        if (!now) {
+          askedOnceGone()
+          throw new Error('gone')
+        }
         return now
       },
       shown: new Shown(shellWorld(() => [])),
@@ -65,6 +69,26 @@ describe('the todo editor writes one label or subtask at a time', () => {
     field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
     target.querySelector<HTMLButtonElement>('[aria-label="Remove subtask"]')?.click()
     await vi.waitFor(() => expect(todos.todo(id)?.subtasks.map((one) => one.title)).toEqual(['map']))
+  })
+  test('a todo that goes while its change is on its way is not asked for again (lxorb/orden-issues#3111)', async () => {
+    const { id, target } = await opened(['home'], [])
+    let answer = (): void => undefined
+    const answered = new Promise<void>((done) => (answer = done))
+    const change = todos.change.bind(todos)
+    const held = vi.spyOn(todos, 'change').mockImplementation(async (...asked) => {
+      const said = await change(...asked)
+      await answered
+      return said
+    })
+    target.querySelector<HTMLButtonElement>('[aria-label="Remove label home"]')?.click()
+    await vi.waitFor(() => expect(todos.todo(id)?.labels).toEqual([]))
+    close?.()
+    close = undefined
+    await todos.remove(id)
+    answer()
+    await settle()
+    held.mockRestore()
+    expect(askedOnceGone).not.toHaveBeenCalled()
   })
 })
 describe('what is typed into the todo editor', () => {

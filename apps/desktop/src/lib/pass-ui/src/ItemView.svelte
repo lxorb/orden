@@ -83,12 +83,13 @@
     said.say('Moved to trash')
   }
   async function removeForGood() {
+    const { id } = item
     const agreed = await sure({
       title: `Delete ${content.title || 'Untitled'} for good?`,
       detail: 'This cannot be undone.',
       confirmLabel: 'Delete',
     })
-    if (agreed) await pass.remove([item.id])
+    if (agreed) await pass.remove([id])
   }
   async function duplicated() {
     const made = await pass.duplicate(item.id)

@@ -34,7 +34,8 @@
       busy = null
     }
   }
-  async function remove(id: string, name: string) {
+  async function remove(file: string, name: string) {
+    const { id } = item
     const agreed = await sure({
       title: `Remove ${name}?`,
       detail: 'The file is deleted from this item.',
@@ -43,7 +44,7 @@
     if (!agreed) return
     wrong = null
     try {
-      await pass.detach(item.id, id)
+      await pass.detach(id, file)
     } catch (error) {
       wrong = message(error, 'The file could not be removed.')
     }

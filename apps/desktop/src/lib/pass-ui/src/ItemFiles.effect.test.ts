@@ -141,6 +141,28 @@ describe('the passkeys of a login', () => {
       expect(after.kind === 'login' && after.passkeys).toEqual([])
     })
   })
+  test('one is taken off the login it was asked for, whatever is shown by the answer (lxorb/orden-issues#3111)', async () => {
+    const content = { ...blank('login'), title: 'GitHub', passkeys: [passkey] }
+    const asked = await pass.create(vault, content)
+    const other = await pass.create(vault, content)
+    let answer = (_: boolean): void => undefined
+    fake.confirm.mockReturnValue(new Promise<boolean>((done) => (answer = done)))
+    let shown = asked
+    showing(ItemView, {
+      ui: new PassUi(null),
+      get item() {
+        return shown
+      },
+    })
+    press('Remove the passkey for github.com')
+    shown = other
+    answer(true)
+    const kept = (id: string) => {
+      const { content } = current(id)
+      return content.kind === 'login' && content.passkeys.length
+    }
+    await vi.waitFor(() => expect([kept(asked.id), kept(other.id)]).toEqual([0, 1]))
+  })
   test('cannot be removed in the trash', async () => {
     const made = await pass.create(vault, { ...blank('login'), title: 'Old', passkeys: [passkey] })
     await pass.trash([made.id])

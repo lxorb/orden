@@ -10,7 +10,8 @@
 
   const { item, content }: { item: Item; content: Login } = $props()
   const editable = $derived(item.trashed === null && mayEditItem(item, pass.vaults))
-  async function remove(id: string, site: string) {
+  async function remove(passkey: string, site: string) {
+    const { id } = item
     const agreed = await sure({
       title: `Remove the passkey for ${site}?`,
       detail: 'You will no longer be able to sign in with it.',
@@ -18,8 +19,8 @@
     })
     if (!agreed) return
     orSaid(
-      pass.update(item.id, (now) =>
-        now.kind === 'login' ? { ...now, passkeys: now.passkeys.filter((one) => one.id !== id) } : now,
+      pass.update(id, (now) =>
+        now.kind === 'login' ? { ...now, passkeys: now.passkeys.filter((one) => one.id !== passkey) } : now,
       ),
     )
   }

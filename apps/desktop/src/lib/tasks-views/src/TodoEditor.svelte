@@ -93,7 +93,7 @@
   const subtasksDone = $derived(subtasks.filter((one) => one.done).length)
   async function change(patch: TodoChange, id = todo.id): Promise<string | null> {
     const said = await patchTodo(shown, id, patch)
-    if (id === todo.id) refused = said
+    if (id === seen) refused = said
     return said
   }
   const onEnter = (act: (from: HTMLElement) => void) => (event: KeyboardEvent & { currentTarget: HTMLElement }) => {
