@@ -72,6 +72,10 @@ impl CefX11Host {
     gtk_window.set_child(Some(&default_vbox));
 
     let parent_xid = window_xid(window)?;
+    // The X server keeps no order between two connections, and a window made under one
+    // it does not have yet is never made. GTK, this host and Chromium each have their
+    // own, so each window is with the server before the next one is made under it.
+    gtk::prelude::WidgetExt::display(&gtk_window).sync();
     let initial_size = window.surface_size();
     let (xid, unseen, colormap) = create_cef_container(parent_xid, initial_size)?;
 
@@ -343,6 +347,7 @@ fn create_cef_container(
 
     let unseen = (xlib.XCreateSimpleWindow)(display, xid, 0, 0, 1, 1, 0, 0, 0);
     (xlib.XMapWindow)(display, xid);
+    (xlib.XSync)(display, 0);
     Some((xid, unseen, colormap))
   })
 }
