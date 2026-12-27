@@ -5,10 +5,11 @@ import io
 import json
 import math
 import struct
+import sys
 import threading
 import wave
 from typing import Any
-from native_app import Driven, Hand, box, middle, run, to_screen, waited
+from native_app import Driven, Hand, box, middle, paced, run, to_screen, waited
 
 AWAY = 6 * 60_000
 BEATS = 5
@@ -38,17 +39,26 @@ beat()
 </script>"""
 FILL = """<!doctype html><title>fill</title><body style="margin:0;height:100vh;background:#fff"><script>
 let locked = false
-addEventListener('click', async () => {
+let keys = 0
+addEventListener('keydown', (event) => { if (event.key === 'ArrowLeft') keys++ })
+addEventListener('click', async (event) => {
+  if (event.clientY < 100) return
   await document.documentElement.requestFullscreen()
   locked = await navigator.keyboard.lock(['Escape']).then(() => true, String)
 })
 const beat = async () => {
-  await fetch('/said', { method: 'POST', body: JSON.stringify({ kind: 'fill', at: innerWidth, pressed: !!document.fullscreenElement, locked }) })
-  if (await fetch('/order-fill').then((said) => said.text()) !== 'stop') return beat()
+  await fetch('/said', { method: 'POST', body: JSON.stringify({ kind: 'fill', at: innerWidth, pressed: !!document.fullscreenElement, tall: innerHeight === screen.height, locked, keys }) })
+  const order = await fetch('/order-fill').then((said) => said.text())
+  if (order === 'hang') for (const ask = new XMLHttpRequest(); ask.responseText !== 'stop'; ask.send()) ask.open('GET', '/order-hung', false)
+  if (order !== 'stop') return beat()
   document.exitFullscreen()
 }
 beat()
 </script>"""
+CROSS_AT = 69
+MENU = """const one = document.querySelector('.orden-layer[role=menu]')
+const cut = orden.pages.of(orden.workspace.activeTabId).sent?.cut
+return [!!one && document.hasFocus(), (cut?.hollows ?? []).length > 0]"""
 WHOLE_WINDOW = "return await window.__TAURI_INTERNALS__.invoke('window_is_fullscreen')"
 def tone() -> bytes:
     kept = io.BytesIO()
@@ -65,12 +75,16 @@ def moving(said: list[Any], kind: str) -> bool:
         return len(at) > BEATS and at[-1] > at[0]
     return waited(went, 5) is True
 def walk(app: Driven, _: argparse.Namespace) -> None:
-    stops = {kind: threading.Event() for kind in (*WAYS, *FRAMES, "fill", "never")}
+    stops = {kind: threading.Event() for kind in (*WAYS, *FRAMES, "fill", "hung", "never")}
+    hangs = threading.Event()
     sound = tone()
     def answer(handler: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str], bytes]:
         name = handler.path[1:]
         if name == "tone":
             return 200, {"content-type": "audio/wav"}, sound
+        if name == "order-fill" and hangs.is_set():
+            hangs.clear()
+            return 200, {"cache-control": "no-store"}, b"hang"
         if name.startswith("order-"):
             return 200, {"cache-control": "no-store"}, b"stop" if stops[name[6:]].wait(0.25) else b"go"
         if name in FRAMES:
@@ -130,15 +144,78 @@ def walk(app: Driven, _: argparse.Namespace) -> None:
         app.wrong.append(f"fill: the page asked for the whole screen and has it not: {site.said[-1:]}")
     if waited(lambda: site.said[-1].get("locked") is True, 5) is not True:
         app.wrong.append(f"fill: the page could not lock Escape: {site.said[-1:]}")
-    for down in (True, False):
-        hand.key("Escape", down)
-    back("Escape was pressed")
+    def escaped(how: str) -> None:
+        for _ in range(4 if sys.platform == "darwin" else 1):
+            for down in (True, False):
+                hand.key("Escape", down)
+            if waited(lambda: app.eval(fills + "one.filling") is False, 2) is True:
+                break
+        back(f"{how}, Escape was pressed")
+    def typed(how: str) -> None:
+        had = site.said[-1]["keys"]
+        def heard() -> bool:
+            for down in (True, False):
+                hand.key("Left", down)
+            return waited(lambda: site.said[-1]["keys"] > had, 1) is True
+        if waited(heard, 8) is not True:
+            app.wrong.append(f"fill: {how} and the page hears no keys: {site.said[-1:]}")
+    escaped("the page runs")
+    typed("Escape was pressed")
+    if sys.platform == "win32":
+        app.eval("await window.__TAURI_INTERNALS__.invoke('plugin:window|maximize', { label: 'main' }); return true")
+        app.until("return await window.__TAURI_INTERNALS__.invoke('plugin:window|is_maximized', { label: 'main' }) || null", 10)
     at = middle(box(app, tab))
     def again() -> bool:
         hand.click(*to_screen(app)(*at))
         return whole()
     if waited(again, 8) is not True:
         app.wrong.append(f"fill: the page asked once more and has it not: {site.said[-1:]}")
+    if waited(lambda: site.said[-1]["tall"], 5) is not True:
+        app.wrong.append(f"fill: the page is not as tall as the screen: {site.said[-1:]}")
+    def menu() -> bool:
+        hand.click(*to_screen(app)(*at), right=True)
+        return waited(lambda: app.eval(MENU) == [True, True], 2 if sys.platform == "darwin" else 8) is True
+    if waited(menu, 8) is not True:
+        app.wrong.append(f"fill: a right click shows no menu over the whole screen: {app.eval(MENU)}")
+    for down in (True, False):
+        hand.key("Escape", down)
+    if waited(lambda: app.eval(MENU) == [False, False], 8) is not True or not whole():
+        app.wrong.append(f"fill: Escape closed the menu and with it the whole screen: {app.eval(MENU)}")
+    typed("Escape closed the menu")
+    for down in (True, False):
+        hand.key("Tab", down)
+    typed("Tab went past the end of the page")
+    def cross(how: str) -> None:
+        def out() -> bool:
+            place, wide = to_screen(app), app.eval("return innerWidth")
+            def press() -> bool:
+                hand.click(*place(wide / 2, CROSS_AT))
+                return app.eval(fills + "one.filling") is False
+            for _, y in zip(paced(2, 0.5), (300, 0)):
+                hand.move(*place(wide / 2, y))
+            return waited(press, 3, 0.5) is True
+        if waited(out, 15) is not True:
+            app.wrong.append(f"fill: {how}, and no cross at the top edge led out")
+        back(f"{how}, the cross was pressed")
+        if waited(lambda: app.eval(WHOLE_WINDOW) is False, 8) is not True:
+            app.wrong.append(f"fill: {how}, the cross was pressed and the window is still full screen")
+    leaves = escaped if sys.platform == "darwin" else cross
+    leaves("the page runs")
+    if waited(lambda: site.said[-1]["pressed"] is False, 8) is not True:
+        app.wrong.append(f"fill: the screen was left and the page believes it has it: {site.said[-1:]}")
+    typed("the screen was left")
+    if waited(again, 8) is not True:
+        app.wrong.append(f"fill: the page asked once it was left and has it not: {site.said[-1:]}")
+    hangs.set()
+    if waited(lambda: not hangs.is_set(), 5) is not True:
+        app.wrong.append("fill: the page was never told to hang")
+    told = len(site.said)
+    leaves("the page hangs")
+    if len(site.said) != told:
+        app.wrong.append(f"fill: the page did not hang until it was left: {site.said[-1:]}")
+    stops["hung"].set()
+    if waited(again, 20) is not True:
+        app.wrong.append(f"fill: the page asked after it hung and has it not: {site.said[-1:]}")
     stops["fill"].set()
     back("the page left it")
 if __name__ == "__main__":

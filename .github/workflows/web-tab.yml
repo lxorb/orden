@@ -281,13 +281,16 @@ jobs:
             *) python "${drive[@]}" ;;
           esac
 
-      - name: A page that sounds plays on in the background
+      - name: A page that sounds plays on in the background, and one that asks for the whole screen gets it
         if: ${{ !cancelled() && env.EXE != '' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' web-plays ')) }}
         timeout-minutes: 10
         run: |
           drive=(scripts/web-plays-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
           case "$RUNNER_OS" in
-            Linux) xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}" ;;
+            Linux)
+              bash scripts/ci-apt.sh openbox
+              xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- bash -c 'openbox & exec "$0" "$@"' python3 "${drive[@]}"
+              ;;
             Windows) python "${drive[@]}" ;;
             *) python3 "${drive[@]}" ;;
           esac

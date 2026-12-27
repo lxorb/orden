@@ -93,15 +93,17 @@
   const picture = $derived(page.shot ?? page.under?.picture ?? null)
   let hole = $state<HTMLElement>()
   let broken = $state<string | null>(null)
+  function keyboardInto(last: boolean) {
+    workspace.activate(tab.id)
+    void invoke('keyboard_into', { tab: tab.id, last }).catch(() => undefined)
+  }
   $effect(() => {
     const slot = hole
     if (!slot) return
     slot.tabIndex = page.live ? 0 : -1
     const into = (event: FocusEvent) => {
       if (!slot.matches(':focus-visible')) return
-      const last = cameFromAfter(slot, event.relatedTarget)
-      workspace.activate(tab.id)
-      void invoke('keyboard_into', { tab: tab.id, last }).catch(() => undefined)
+      keyboardInto(cameFromAfter(slot, event.relatedTarget))
     }
     return hear(slot, { focus: into })
   })
@@ -120,9 +122,11 @@
     }
   }
   function coverOf(box: Rect): Omit<Over, 'frame'> & { held?: Element | null } {
-    if (page.filling || !hole) return { cut: null, shaded: null, dimmed: false }
-    const { layers, held } = coverOver(hole)
+    if (!hole) return { cut: null, shaded: null, dimmed: false }
+    const { layers: all, held } = coverOver(hole)
+    const layers = page.filling ? all.filter((one) => one.node?.closest('[role="menu"]')) : all
     watchLayers(layers)
+    if (page.filling) return { cut: cutOf(box, layers), shaded: null, dimmed: false }
     const dimmed = filling.by !== null || (workspace.panes.dragging?.tabId ?? null) !== null || dims(hole)
     return { cut: cutOf(box, layers), shaded: cutOf(box, layers, true), dimmed, held }
   }
@@ -172,6 +176,7 @@
     if (held) leave(held)
     if (held?.wanted) pages.hide(tab.id)
   }
+  const layered = () => overlays.layers > 0 && !menu.open
   function leave(one: Page) {
     if (!one.filling) return
     one.filling = false
@@ -219,7 +224,7 @@
     }
     const { cut, shaded, dimmed, held } = coverOf(box)
     const corner = page.filling ? ([0, 0] as const) : cardCorner(hole)
-    if ((shaded || dimmed) && hole && moving(hole)) follow()
+    if ((shaded || dimmed || page.filling) && hole && moving(hole)) follow()
     if (!page.live) page.own = apart
     const showing = pages.show(tab.id, address, box, { cut, shaded, dimmed, frame: frameOf(), corner })
     const stranger = hole && !dimmed && !page.filling ? strangerOver(hole) : null
@@ -252,7 +257,9 @@
       void untilLoaded(() => import('../../windows/src/api'))
         .then(({ hearHere }) =>
           hearHere('orden://keyboard-left-page', (said) => {
-            if (said.tab === tab.id && hole) focusBeside(hole, said.next)
+            if (said.tab !== tab.id) return
+            if (page.filling) keyboardInto(!said.next)
+            else if (hole) focusBeside(hole, said.next)
           }),
         )
         .then((stop) => {
@@ -285,7 +292,7 @@
       hear(window, { pointerdown: pressed, keydown: pressed, keyup: released }, true),
     )
     const unwatch = overlays.watch(() => {
-      if (overlays.layers > 0) leave(page)
+      if (layered()) leave(page)
       follow()
     })
     const unarrive = watchArrivals(now)
@@ -318,9 +325,18 @@
   $effect(() => {
     const on = page.filling
     untrack(() => {
-      if (on && overlays.layers > 0) return leave(page)
+      if (on && layered()) return leave(page)
       void (on ? filling.take(tab.id) : filling.give(tab.id))
     })
+    if (!on) return
+    const escaped = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || overlays.depth > 0) return
+      event.preventDefault()
+      event.stopPropagation()
+      leave(page)
+      workspace.activate(tab.id)
+    }
+    return hear(window, { keydown: escaped }, true)
   })
   let whole = false
   $effect(() => {
