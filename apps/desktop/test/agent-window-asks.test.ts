@@ -1,4 +1,4 @@
-import { needPort, NEVER_OVER, providePort } from '@orden/contracts'
+import { needPort, NEVER_OVER, type NoticeLead, providePort } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { answeredWithin, callerOf, stopHeard } from '../src/lib/automation/src/api'
 import { hearAgents, tellAgents } from '../src/lib/automation/test/fakes'
@@ -20,6 +20,7 @@ vi.mock('../src/lib/ui-controls/src/clipboard', () => ({
 const shown: Notice[] = []
 const unshown: string[] = []
 vi.mock('../src/lib/notify/src/api', () => ({
+  notify: (title: string, body: string, tag: string, lead: NoticeLead) => shown.push({ title, body, tag, lead }),
   show: (one: Notice) => shown.push(one),
   unshow: (tag: string) => unshown.push(tag),
 }))
@@ -97,8 +98,16 @@ describe('a question put to the reader', () => {
     expect(await needPort('notices').reply(lead, 'Ada', 'p1')).toBe(true)
     expect(await line.said).toMatchObject({ result: { answer: 'Ada' } })
     expect(asking.of('claude')).toEqual([])
-    expect(await needPort('notices').reply(lead, 'late', 'p2')).toBe(true)
-    expect(opened).toEqual(['claude', 'claude'])
+  })
+  test('that is over, or that this version does not know, gives the reader back the words typed for it (lxorb/orden-issues#2983)', async () => {
+    const notices = needPort('notices')
+    const later = { to: 'calendar' } as unknown as NoticeLead
+    for (const lead of [{ to: 'agent', agent: 'claude', question: 'gone' } as const, later]) {
+      expect(await notices.reply(lead, 'late', 'p2')).toBe(true)
+      expect(shown.pop()).toEqual({ title: 'Not sent', body: 'late', tag: 'unsent-p2', lead })
+      notices.open(lead)
+    }
+    expect(opened).toEqual(['claude'])
   })
   test('ends with a stop or a pause of its agent and no other, and when the agent goes', async () => {
     for (const event of [

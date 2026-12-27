@@ -1,5 +1,6 @@
 import { chatLink } from '@orden/chats/links'
-import { absurd, needPort, type NoticeLead, providePort, runCommand } from '@orden/contracts'
+import { needPort, type NoticeLead, providePort, runCommand } from '@orden/contracts'
+import { notify } from './notify/src/api'
 import { log } from './platform/src/api'
 import { openAgentSession, workspace } from './workspace/src/api'
 export { hearPresses } from './notify/src/api'
@@ -22,7 +23,7 @@ function open(lead: NoticeLead): void {
       void runCommand('views.todos')
       return
     default:
-      absurd(lead)
+      log('warn', `notices: a press leads where this version does not go: ${Object.keys(lead satisfies never).join()}`)
   }
 }
 providePort('notices', {
@@ -32,14 +33,14 @@ providePort('notices', {
       const { notices } = await (await import('./chats-client/src/api')).chatNotices()
       return notices.answered(lead.chat, lead.replied, words, id)
     }
-    if (!__AI__ || lead.to !== 'agent' || lead.question === undefined) return true
-    const { asking } = await import('./agents/src/api')
-    if (asking.waits(lead.question)) {
-      asking.answer(lead.question, words)
-      return true
+    if (__AI__ && lead.to === 'agent' && lead.question !== undefined) {
+      const { asking } = await import('./agents/src/api')
+      if (asking.waits(lead.question)) {
+        asking.answer(lead.question, words)
+        return true
+      }
     }
-    log('warn', 'agents: a reply came for a question that is gone')
-    openAgentSession(lead.agent)
+    notify('Not sent', words, `unsent-${id}`, lead)
     return true
   },
 })
