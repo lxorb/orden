@@ -2,10 +2,15 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { elapse } from '../../../../test/effects/settle'
 
-const system = vi.hoisted(() => ({ asked: [] as unknown[][], answer: null as string | null }))
+const system = vi.hoisted(() => ({
+  asked: [] as unknown[][],
+  answer: null as string | null,
+  heard: (): void => undefined,
+}))
 vi.mock('./system-update', () => ({
   updateBySystem: (...args: unknown[]) => {
     system.asked.push(args)
+    system.heard()
     return Promise.resolve(system.answer)
   },
 }))
@@ -27,6 +32,11 @@ function show(managed: boolean, bySystem = false) {
   flushSync()
 }
 const buttons = () => [...target.querySelectorAll('button')]
+const askedBy = (press: () => void) =>
+  new Promise<void>((resolve) => {
+    system.heard = resolve
+    press()
+  })
 const words = () => target.querySelector('p')?.textContent
 beforeEach(() => {
   vi.useFakeTimers()
@@ -92,18 +102,14 @@ describe('where the system updates the install', () => {
   })
   test('updates the version on the channel followed', async () => {
     show(true, true)
-    buttons()[1]?.click()
-    await elapse(0)
-    await vi.dynamicImportSettled()
+    await askedBy(() => buttons()[1]?.click())
     expect(system.asked).toEqual([['1.4.0', 'unstable']])
   })
   test('says the command where it could not', async () => {
     system.answer = 'sudo dnf upgrade --refresh orden'
     show(true, true)
-    buttons()[1]?.click()
+    await askedBy(() => buttons()[1]?.click())
     await elapse(0)
-    await vi.dynamicImportSettled()
-    flushSync()
     expect(words()).toBe('To update, run this in a terminal:')
     expect(target.querySelector('code')?.textContent).toBe('sudo dnf upgrade --refresh orden')
     expect(buttons().map((button) => button.textContent.trim())).toEqual(['Copy', 'Later'])
