@@ -2,7 +2,7 @@ import { movedTo, samePath } from '../../platform/src/api'
 import type { Core } from './core'
 import { workspace } from './ports'
 
-export async function followRoots(core: Pick<Core, 'spaces' | 'rootMoved' | 'commit'>) {
+export async function followRoots(core: Pick<Core, 'spaces' | 'rootCopied' | 'commit'>) {
   const moves = workspace().rootMoves()
   if (!moves.length) return
   for (const space of core.spaces.values()) {
@@ -12,7 +12,7 @@ export async function followRoots(core: Pick<Core, 'spaces' | 'rootMoved' | 'com
       if (to !== null) break
     }
     const taken = [...core.spaces.values()].some((one) => samePath(one.row.root, to ?? ''))
-    if (to !== null && !taken) core.rootMoved(space.id, to)
+    if (to !== null && !taken) core.rootCopied(space, to)
   }
   await core.commit()
   workspace().forgetRootMoves()

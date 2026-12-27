@@ -1,17 +1,20 @@
 use orden_base::Held as _;
 use serde::Serialize;
 use std::fmt::Write as _;
-use std::fs;
 use std::path::{Path, PathBuf};
+use std::{fs, io};
 use tauri::AppHandle;
 
-use orden_base::carry::copy_whole;
+use crate::notes::icloud;
+use orden_base::carry::{copy_whole, delete, entries_of, rename_new, things_in};
 use orden_base::paths::{
-    self, cannot, config_dir, lies_in, made, same_bytes, write_atomically, SPACES_KEPT,
-    SPACES_OUTSIDE,
+    self, cannot, config_dir, free_spot, if_there, lies_in, made, same_bytes, same_path,
+    write_atomically, SPACES_KEPT, SPACES_OUTSIDE,
 };
+use orden_base::rebased::rebase_spaces_home;
 
 const TAKEN: &str = "spaces-taken-in";
+const COMING: &str = "Spaces.coming";
 const KEPT: &str = ".orden";
 const FROM: &str = ".from";
 const RETIRED: &str = ".retired";
@@ -29,23 +32,31 @@ pub struct TakenIn {
     moved: Vec<Moved>,
     left: Vec<String>,
 }
-fn outside_pending() -> Option<PathBuf> {
-    SPACES_OUTSIDE.held().clone()
-}
 #[tauri::command]
-pub fn outside_spaces() -> Option<String> {
-    outside_pending().map(|folder| folder.to_string_lossy().to_string())
+pub fn outside_spaces(app: AppHandle) -> Option<String> {
+    let pending = SPACES_OUTSIDE.held().clone();
+    let pending = pending.map(|folder| folder.to_string_lossy().to_string());
+    pending.or_else(|| Some(whole_before(&app).ok()??.from))
+}
+fn whole_before(app: &AppHandle) -> Result<Option<Moved>, String> {
+    let own = paths::spaces_dir(app)?;
+    let taken = taken_before(&config_dir(app)?.join(TAKEN));
+    Ok(taken.into_iter().find(|one| same_path(Path::new(&one.to), &own)))
 }
 #[tauri::command(async)]
 pub fn take_in_outside(app: AppHandle) -> Result<Option<TakenIn>, String> {
     let _one = TAKING.slowly();
-    let Some(folder) = outside_pending() else {
+    if let Some(moved) = whole_before(&app)? {
+        return Ok(Some(TakenIn { folder: moved.from.clone(), moved: vec![moved], left: vec![] }));
+    }
+    let Some(folder) = SPACES_OUTSIDE.held().clone().filter(|folder| folder.is_dir()) else {
         return Ok(None);
     };
-    if !folder.is_dir() {
-        return Ok(None);
-    }
     let own = paths::spaces_root(&app)?;
+    if same_path(&folder, &own) {
+        let moved = moved_home(&app, &folder);
+        return moved.map(Some).inspect_err(|_| *SPACES_OUTSIDE.held() = None);
+    }
     let taken = take_in_from(&folder, &own, &config_dir(&app)?.join(TAKEN));
     for name in &taken.left {
         orden_base::logs::say(
@@ -62,9 +73,99 @@ pub fn settle_outside(app: AppHandle) -> Result<(), String> {
     let own = paths::spaces_dir(&app)?;
     let settings = config_dir(&app)?;
     SPACES_KEPT.keep(&settings, &own.to_string_lossy())?;
-    let _ = fs::remove_file(settings.join(TAKEN));
+    let record = settings.join(TAKEN);
+    if_there(&record, fs::remove_file(&record))
+        .map_err(|error| cannot("remove", &record, &error))?;
     *SPACES_OUTSIDE.held() = None;
     Ok(())
+}
+fn moved_home(app: &AppHandle, folder: &Path) -> Result<TakenIn, String> {
+    let away = not_here(folder);
+    if !away.is_empty() {
+        let said = format!("{} files of {} are only in the cloud", away.len(), folder.display());
+        fetch(app, away);
+        return Err(said);
+    }
+    let own = paths::own_spaces(app)?;
+    let moved = whole_into(folder, &own, &config_dir(app)?)?;
+    paths::spaces_moved(app, own);
+    Ok(TakenIn { folder: moved.from.clone(), moved: vec![moved], left: vec![] })
+}
+fn whole_into(folder: &Path, own: &Path, settings: &Path) -> Result<Moved, String> {
+    let home = own.parent().ok_or("the spaces have no folder around them")?;
+    made(home)?;
+    for left in entries_of(home).map_err(|error| cannot("read", home, &error))? {
+        if left.file_name().to_string_lossy().contains(COMING) {
+            delete(left.path()).map_err(|error| cannot("remove", &left.path(), &error))?;
+        }
+    }
+    let coming = home.join(COMING);
+    let real = if fs::symlink_metadata(folder).is_ok_and(|kind| kind.is_symlink()) {
+        fs::canonicalize(folder).map_err(|error| cannot("read", folder, &error))?
+    } else {
+        folder.to_path_buf()
+    };
+    copy_whole(&real, &coming)?;
+    copied_alike(&real, &coming)?;
+    rebase_spaces_home(&coming.join(KEPT), &[(folder.to_path_buf(), own.to_path_buf())]);
+    let moved =
+        Moved { from: folder.to_string_lossy().to_string(), to: own.to_string_lossy().to_string() };
+    let record = settings.join(TAKEN);
+    if fs::symlink_metadata(own).is_ok() && fs::remove_dir(own).is_err() {
+        if taken_before(&record).contains(&moved) {
+            delete(own)
+        } else {
+            rename_new(own, &free_spot(own, false))
+        }
+        .map_err(|error| cannot("move", own, &error))?;
+    }
+    made(settings)?;
+    write_atomically(&record, format!("{}\t{}\n", moved.from, moved.to).as_bytes())?;
+    rename_new(&coming, own).map_err(|error| cannot("move", &coming, &error))?;
+    SPACES_KEPT.keep(settings, &moved.to)?;
+    Ok(moved)
+}
+fn not_here(folder: &Path) -> Vec<PathBuf> {
+    let mut away = Vec::new();
+    for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+        let (path, name) = (entry.path(), entry.file_name());
+        let named = name.to_str().and_then(icloud::evicted_name);
+        if let Some(target) = named.map(|name| folder.join(name)).filter(|one| icloud::evicted(one))
+        {
+            away.push(target);
+        } else if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            away.extend(not_here(&path));
+        } else if entry.metadata().is_ok_and(|meta| in_the_cloud(&meta)) {
+            away.push(path);
+        }
+    }
+    away
+}
+#[cfg(not(windows))]
+fn in_the_cloud(meta: &fs::Metadata) -> bool {
+    icloud::is_dataless(meta)
+}
+#[cfg(windows)]
+fn in_the_cloud(meta: &fs::Metadata) -> bool {
+    use std::os::windows::fs::MetadataExt as _;
+
+    const OFFLINE: u32 = 0x1000;
+    const RECALL_ON_OPEN: u32 = 0x4_0000;
+    const RECALL_ON_DATA_ACCESS: u32 = 0x40_0000;
+    meta.file_attributes() & (OFFLINE | RECALL_ON_OPEN | RECALL_ON_DATA_ACCESS) != 0
+}
+fn fetch(app: &AppHandle, away: Vec<PathBuf>) {
+    #[cfg(target_os = "macos")]
+    let app = app.clone();
+    #[cfg(not(target_os = "macos"))]
+    let _ = app;
+    orden_base::lane::aside(move || {
+        for one in away {
+            #[cfg(target_os = "macos")]
+            let _ = icloud::fetched(&app, &one);
+            let _ = fs::File::open(&one).and_then(|mut file| io::copy(&mut file, &mut io::sink()));
+        }
+    });
 }
 fn take_in_from(folder: &Path, own: &Path, record: &Path) -> TakenIn {
     let mut done = taken_before(record);
@@ -177,8 +278,7 @@ fn copied_alike(from: &Path, to: &Path) -> Result<(), String> {
         return Ok(());
     }
     if from.is_dir() {
-        for entry in fs::read_dir(from).map_err(|error| cannot("read", from, &error))? {
-            let entry = entry.map_err(|error| cannot("read", from, &error))?;
+        for entry in things_in(from).map_err(|error| cannot("read", from, &error))? {
             copied_alike(&entry.path(), &to.join(entry.file_name()))?;
         }
         return Ok(());
@@ -191,7 +291,8 @@ fn copied_alike(from: &Path, to: &Path) -> Result<(), String> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{take_in_from, Moved, TAKEN};
+    use super::{not_here, take_in_from, taken_before, whole_into, Moved, COMING, TAKEN};
+    use orden_base::paths::SPACES_KEPT;
     use std::fs;
     use std::path::Path;
 
@@ -245,6 +346,72 @@ mod tests {
         let taken = take_in_from(&vault, &own, &dir.path().join(TAKEN));
         assert_eq!((taken.moved.len(), taken.left.len()), (1, 0));
         assert_eq!(said_in(&own.join("Work").join("Plans.md")), "# Plans");
+    }
+    #[test]
+    fn the_folder_in_documents_comes_home_whole_with_its_trash_and_stays_as_it_was() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let former = dir.path().join("Documents").join("Former");
+        let (data, settings) = (dir.path().join("data"), dir.path().join("settings"));
+        let own = data.join("Spaces");
+        put_text(&former.join("Work").join("Plans.md"), "# Plans");
+        put_text(&former.join(".trash").join("1-2").join("Gone.md"), "gone");
+        put_text(
+            &former.join(".orden").join("Notes").join(".from"),
+            &former.join("Notes").to_string_lossy(),
+        );
+        put_text(&own.join("Else").join("Kept.md"), "of another time");
+        put_text(&data.join(COMING).join("Work").join("Plans.md"), "cut short");
+        put_text(&data.join(format!(".{COMING}.7-1.orden.tmp")).join("Half.md"), "cut short");
+        let path = |at: &Path| at.to_string_lossy().to_string();
+        let moved = whole_into(&former, &own, &settings).expect("all of it");
+        assert_eq!(moved, Moved { from: path(&former), to: path(&own) });
+        assert_eq!(taken_before(&settings.join(TAKEN)), vec![moved]);
+        assert!(SPACES_KEPT.is(&settings, &path(&own)));
+        assert_eq!(said_in(&own.join("Work").join("Plans.md")), "# Plans");
+        assert_eq!(said_in(&own.join(".trash").join("1-2").join("Gone.md")), "gone");
+        assert_eq!(
+            said_in(&own.join(".orden").join("Notes").join(".from")),
+            path(&own.join("Notes"))
+        );
+        assert_eq!(said_in(&former.join("Work").join("Plans.md")), "# Plans");
+        assert_eq!(said_in(&data.join("Spaces 2").join("Else").join("Kept.md")), "of another time");
+        assert_eq!(fs::read_dir(&data).expect("the data").count(), 2);
+    }
+    #[test]
+    fn a_folder_that_cannot_come_whole_does_not_come_at_all() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let former = dir.path().join("Former");
+        let (data, settings) = (dir.path().join("data"), dir.path().join("settings"));
+        put_text(&former.join("Home").join("List.md"), "- milk");
+        put_text(&former.join("Work").join("Plans.md"), "# Plans");
+        put_text(&settings, "a file where the settings should go");
+        assert!(whole_into(&former, &data.join("Spaces"), &settings).is_err());
+        assert!(!data.join("Spaces").exists());
+        assert_eq!(said_in(&former.join("Work").join("Plans.md")), "# Plans");
+    }
+    #[test]
+    fn a_copy_the_start_never_said_is_made_anew_from_what_the_folder_holds_since() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let former = dir.path().join("Former");
+        let (data, settings) = (dir.path().join("data"), dir.path().join("settings"));
+        let plans = former.join("Work").join("Plans.md");
+        put_text(&plans, "# Plans");
+        whole_into(&former, &data.join("Spaces"), &settings).expect("all of it");
+        SPACES_KEPT.keep(&settings, &former.to_string_lossy()).expect("as before the power cut");
+        put_text(&plans, "# Newer plans");
+        whole_into(&former, &data.join("Spaces"), &settings).expect("all of it");
+        assert_eq!(said_in(&data.join("Spaces").join("Work").join("Plans.md")), "# Newer plans");
+        assert_eq!(fs::read_dir(&data).expect("the data").count(), 1);
+    }
+    #[test]
+    fn a_note_that_is_only_in_the_cloud_is_known_before_anything_is_copied() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let work = dir.path().join("Work");
+        put_text(&work.join("Here.md"), "here");
+        assert!(not_here(dir.path()).is_empty());
+        put_text(&work.join(".Away.md.icloud"), "bplist00 Away.md");
+        put_text(&work.join(".Mine.md.icloud"), "a file of my own");
+        assert_eq!(not_here(dir.path()), vec![work.join("Away.md")]);
     }
     #[test]
     fn a_kept_space_comes_whole_and_the_folder_it_was_made_of_does_not() {

@@ -398,6 +398,11 @@ export class Core {
     this.spaces.get(spaceId)?.says({ root })
     this.rootsChanged()
   }
+  rootCopied(space: SpaceState, root: string): void {
+    Object.assign(space, { rootId: null, left: undefined })
+    this.owe('meta', rootKey(space.id))
+    this.rootMoved(space.id, root)
+  }
   spaceOf(id: string): SpaceState | null {
     for (const space of this.spaces.values()) if (space.entries.has(id)) return space
     return null

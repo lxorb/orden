@@ -25,6 +25,8 @@ pub mod printed;
 #[cfg(desktop)]
 pub mod program;
 pub mod real;
+#[cfg(desktop)]
+pub mod rebased;
 pub mod sent;
 pub mod shown;
 pub mod sought;

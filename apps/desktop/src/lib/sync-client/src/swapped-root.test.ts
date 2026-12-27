@@ -561,6 +561,46 @@ describe('an older copy that took the place of the space', () => {
     expect([...one.engine().core.held.keys()]).toEqual(['n1'])
   })
 })
+test('a space whose folder came whole to another place is the same space, and its unsent words arrive (lxorb/orden-issues#3205)', async () => {
+  const one = await world()
+  expect(await firstPass(one.engine().core, one.space(), null)).toBe(true)
+  await one.pass()
+  const other = await elsewhere(one.account)
+  const before = await one.account.view()
+  const [typed, late] = [`${words('Note 1.md')}typed offline\n`, `${words('Note 2.md')}typed as Orden was closed\n`]
+  const online = one.here.world.account
+  one.here.world.account = { ...online, ask: () => Promise.reject(new Error('offline')) }
+  await one.disk.typed(`${one.root}/Note 1.md`, typed)
+  await one.engine().foreign(`${one.root}/Note 1.md`)
+  await one
+    .engine()
+    .pass('sim')
+    .catch(() => undefined)
+  await one.disk.typed(`${one.root}/Note 2.md`, late)
+  const to = '/data/Spaces/Sim'
+  const former = [...one.disk.files]
+  one.disk.folders.add(to)
+  for (const [path, text] of former) one.disk.files.set(`${to}${path.slice(one.root.length)}`, text)
+  const listed = at.list
+  at.list = () => (listed() as { path: string }[]).filter(({ path }) => path.startsWith(`${to}/`))
+  at.id = 'home'
+  one.engine().core.rootCopied(one.space(), to)
+  await one.engine().core.commit()
+  await one.restart()
+  one.here.world.account = online
+  for (let round = 0; round < 2; round += 1) {
+    await one.hear({ root: to, scan: true })
+    for (let time = 0; time < 3; time += 1) await one.engine().pass('sim')
+    await other.pass()
+  }
+  expect(one.space()).toMatchObject({ row: { root: to }, rootId: 'home' })
+  expect((await one.account.view()).entries).toEqual(before.entries)
+  const now = { ...Object.fromEntries(NAMES.map((name) => [name, words(name)])), 'Note 1.md': typed, 'Note 2.md': late }
+  expect(other.files()).toEqual(now)
+  expect(Object.fromEntries(NAMES.map((name) => [name, one.disk.files.get(`${to}/${name}`)]))).toEqual(now)
+  expect([...one.disk.files].filter(([path]) => path.startsWith(`${one.root}/`))).toEqual(former)
+  expect(one.engine().core.held.size).toBe(0)
+})
 test('a note deleted while its drive was away goes from the drive when it is back', async () => {
   const one = await world()
   expect(await firstPass(one.engine().core, one.space(), null)).toBe(true)

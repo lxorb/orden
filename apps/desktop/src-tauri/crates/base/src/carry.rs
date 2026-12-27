@@ -303,7 +303,7 @@ pub fn into_itself(source: &Path, target: &Path) -> Result<(), String> {
 pub fn entries_of(folder: &Path) -> io::Result<Vec<fs::DirEntry>> {
     every(fs::read_dir(folder)?)
 }
-fn things_in(folder: &Path) -> io::Result<Vec<fs::DirEntry>> {
+pub fn things_in(folder: &Path) -> io::Result<Vec<fs::DirEntry>> {
     let mut all = entries_of(folder)?;
     all.retain(|one| !holds_what_is_beside(&one.path()));
     Ok(all)

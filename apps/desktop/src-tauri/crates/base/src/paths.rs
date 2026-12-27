@@ -6,8 +6,6 @@ use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Component, Path, PathBuf, Prefix};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
-#[cfg(desktop)]
-use std::sync::OnceLock;
 use tauri::{AppHandle, Manager};
 
 use crate::gone::{is_gone, says_gone};
@@ -244,7 +242,7 @@ pub static SPACES_KEPT: Word = Word::new("spaces-folder");
 #[cfg(desktop)]
 pub static SPACES_OUTSIDE: Mutex<Option<PathBuf>> = Mutex::new(None);
 #[cfg(desktop)]
-static SPACES_CHOSEN: OnceLock<PathBuf> = OnceLock::new();
+static SPACES_CHOSEN: Mutex<Option<PathBuf>> = Mutex::new(None);
 pub fn spaces_dir(app: &AppHandle) -> Result<PathBuf, String> {
     if let Some(named) = folder_named(std::env::var_os(SPACES_DIR).as_deref()) {
         return Ok(named);
@@ -253,7 +251,16 @@ pub fn spaces_dir(app: &AppHandle) -> Result<PathBuf, String> {
 }
 #[cfg(desktop)]
 fn default_spaces(_app: &AppHandle) -> Result<PathBuf, String> {
-    SPACES_CHOSEN.get().cloned().ok_or_else(|| "the spaces folder is not decided yet".to_string())
+    SPACES_CHOSEN.held().clone().ok_or_else(|| "the spaces folder is not decided yet".to_string())
+}
+#[cfg(desktop)]
+pub fn own_spaces(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(data_dir(app)?.join(SPACES))
+}
+#[cfg(desktop)]
+pub fn spaces_moved(app: &AppHandle, to: PathBuf) {
+    let _ = app.asset_protocol_scope().allow_directory(&to, true);
+    *SPACES_CHOSEN.held() = Some(to);
 }
 #[cfg(desktop)]
 pub fn decide_spaces(app: &AppHandle) {
@@ -262,7 +269,7 @@ pub fn decide_spaces(app: &AppHandle) {
     }
     match chosen_spaces(app) {
         Ok(chosen) => {
-            let _ = SPACES_CHOSEN.set(chosen);
+            *SPACES_CHOSEN.held() = Some(chosen);
         }
         Err(error) => crate::logs::say(app, "error", &format!("the spaces folder: {error}")),
     }
@@ -272,10 +279,10 @@ fn chosen_spaces(app: &AppHandle) -> Result<PathBuf, String> {
     let settings = config_dir(app)?;
     let kept = SPACES_KEPT.read(&settings);
     let said = kept.as_ref().ok().and_then(Option::as_deref);
-    let fresh = data_dir(app)?.join(SPACES);
+    let fresh = own_spaces(app)?;
     let former = crate::former_spaces::former_documents(app).ok();
     let outside = outside_folder(said, &[Some(fresh.as_path()), former.as_deref()]);
-    let old = former.filter(|dir| dir.is_dir());
+    let old = former.clone().filter(|dir| dir.is_dir() && !fresh.is_dir());
     if let Some(outside) = outside {
         *SPACES_OUTSIDE.held() = Some(outside);
         return Ok(spaces_folder(None, old, fresh));
@@ -290,6 +297,9 @@ fn chosen_spaces(app: &AppHandle) -> Result<PathBuf, String> {
             crate::logs::say(app, "warn", &named);
         }
         let _ = SPACES_KEPT.keep(&settings, &chosen.to_string_lossy());
+    }
+    if former.is_some_and(|former| same_path(&former, &chosen)) {
+        *SPACES_OUTSIDE.held() = Some(chosen.clone());
     }
     Ok(chosen)
 }

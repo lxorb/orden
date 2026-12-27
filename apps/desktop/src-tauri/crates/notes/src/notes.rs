@@ -6,7 +6,7 @@ use std::time::{Duration, UNIX_EPOCH};
 use tauri::ipc::Request;
 use tauri::AppHandle;
 
-#[cfg(any(target_os = "macos", test))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod icloud;
 
 use orden_base::carry::{copy_whole, into_itself, move_whole, rename_unsettled, respell, settled};
