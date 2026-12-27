@@ -12,7 +12,7 @@ PART = (
     "## Part kw{n}a\n\nWords of kw{n}b run on for a while, with $x_{n}$ inline and more words to wrap the line, "
     "so that the last of them stand under the first and kw{n}f is where they end.\n\n"
     "$$\n\\text{{kw{n}c}} = \\frac{{i^2}}{{2}}\n$$\n\n![a picture](wide.png)\n\n> [!note] Callout kw{n}d\n> inside\n\n"
-    "- item kw{n}e\n- another\n\n![[Inner]]\n\n"
+    "- item kw{n}e\n- another\n- a third\n- last kw{n}g\n\n```\nkw{n}h\n```\n\n![[Inner]]\n\n"
 )
 TOP = """(() => {
   const edge = window.orden.scrollDOM.getBoundingClientRect().top
@@ -78,24 +78,31 @@ def reading_and_editing(page: Page) -> None:
         "# Picture\n\n![a picture](wide.png)\n\nPicture words come next.\n\n",
         "# Formula\n\n$$\n\\text{sum} = \\frac{i^2}{2}\n$$\n\n",
     )
-    DRIVE.seed(page, "# Inner\n\nInner words.\n", *(top + parts for top in tops))
-    for name, word, lift, higher_in_reading in (
-        ("Matter", "Matter words", 10, 0),
-        ("Picture", "Picture words", -12, 0),
-        ("Formula", "sum", 10, 0),
-        ("Switching", "Switching", 10, 0),
-        ("Switching", "kw1b", -25, 0),
-        ("Switching", "kw1f", 0, 0),
-        ("Switching", "Inner words", 10, 10),
-        ("Switching", "kw3d", 0, 0),
-        ("Switching", "kw6b", -12, 0),
+    items = "".join(f"- item li{n:03}\n" for n in range(200))
+    long = f"# Long\n\n{items}\n- one\n-\n- three\n\n" + "Words after it.\n\n" * 40
+    DRIVE.seed(page, "# Inner\n\nInner words.\n", long, *(top + parts for top in tops))
+    for name, word, lift in (
+        ("Matter", "Matter words", 10),
+        ("Picture", "Picture words", -12),
+        ("Formula", "sum", 10),
+        ("Switching", "Switching", 10),
+        ("Switching", "kw1b", -25),
+        ("Switching", "kw1f", 0),
+        ("Switching", "Inner words", 10),
+        ("Switching", "kw2a", 6),
+        ("Switching", "kw2g", 6),
+        ("Switching", "kw2h", 6),
+        ("Switching", "kw3d", 0),
+        ("Switching", "kw6b", -12),
+        ("Long", "li150", 6),
+        ("Long", "three", -4),
     ):
         DRIVE.open_note(page, name)
         DRIVE.settled(page)
         at = page.evaluate(STEADY, [word, lift])
         if DRIVE.check(at and at["seen"], f"{word} of {name} is not in sight to begin with"):
             for time in ("once", "twice"):
-                turned(page, word, at["top"] - higher_in_reading, True, f"turned to reading {time}")
+                turned(page, word, at["top"], True, f"turned to reading {time}")
                 turned(page, word, at["top"], False, f"turned back to editing {time}")
 def long_notes(page: Page, *names: str) -> None:
     DRIVE.seed(

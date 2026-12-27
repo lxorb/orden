@@ -3,6 +3,7 @@ import type { Wikilink } from './links'
 interface Base<Type extends string> {
   type: Type
   raw: string
+  from?: number
 }
 interface Said<Type extends string> extends Base<Type> {
   text: string
@@ -34,6 +35,7 @@ export type Word =
   | Address<'link' | 'image'>
 export interface Item {
   raw: string
+  from: number
   text: string
   task: boolean
   checked: boolean

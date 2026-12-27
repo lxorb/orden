@@ -27,13 +27,40 @@ export function textBlockAt(view: EditorView, pos: number): BlockInfo {
   const beside = ({ type }: BlockInfo) => type === BlockType.WidgetBefore || type === BlockType.WidgetAfter
   return parts.find((one) => !beside(one) && one.from <= pos && pos <= one.to) ?? whole
 }
+const LEFT_OUT = '.cm-line > div:not([class])'
+const DRAWN = `img, svg, hr, .orden-rule, input, canvas, video, iframe, ${LEFT_OUT}`
+export function leadOf(block: Element, within: Node): number {
+  const walk = document.createTreeWalker(within, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, (node) =>
+    node instanceof HTMLButtonElement ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT,
+  )
+  walk.currentNode = block
+  for (let node: Node | null = block; node; node = walk.nextNode()) {
+    if (node instanceof Element ? !node.matches(DRAWN) : !node.textContent?.trim()) continue
+    const range = document.createRange()
+    range.selectNode(node)
+    const box = range.getClientRects()[0]
+    if (box?.height) return box.top - block.getBoundingClientRect().top
+  }
+  return 0
+}
+const NO_WORDS = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]*)?$/
+const HOLDERS = new Set(['Document', 'Blockquote', 'ListItem'])
 function blockStart(view: EditorView, pos: number): number {
   const doc = view.state.doc
   let line = doc.lineAt(pos)
-  while (!line.text.trim() && line.number < doc.lines) line = doc.line(line.number + 1)
-  let node: SyntaxNode = syntaxTree(view.state).resolveInner(line.from, 1)
-  while (node.parent?.parent) node = node.parent
+  while (NO_WORDS.test(line.text) && line.number < doc.lines) line = doc.line(line.number + 1)
+  const end = line.from + line.text.trimEnd().length
+  let node: SyntaxNode = syntaxTree(view.state).resolveInner(end, -1)
+  while (node.parent && !HOLDERS.has(node.parent.name)) node = node.parent
   return node.parent ? Math.min(node.from, line.from) : line.from
+}
+function topAt(view: EditorView, pos: number): number {
+  const top = view.documentTop + textBlockAt(view, pos).top
+  if (pos < view.viewport.from || pos > view.viewport.to) return top
+  const { node, offset } = view.domAtPos(pos)
+  let block = node === view.contentDOM ? node.childNodes[offset] : node
+  while (block?.parentNode && block.parentNode !== view.contentDOM) block = block.parentNode
+  return block instanceof Element ? top + leadOf(block, view.contentDOM) : top
 }
 export function spotOf(view: EditorView): Spot {
   const kept = held.get(view)
@@ -50,7 +77,7 @@ export function spotOf(view: EditorView): Spot {
   const matter = frontMatterBlock(view.state.doc.toString())
   const at = matter && part.from < matter.to ? Math.min(matter.to, view.state.doc.length) : part.from
   const from = blockStart(view, at)
-  return { line: view.state.doc.lineAt(from).number - 1, lift: height - textBlockAt(view, from).top }
+  return { line: view.state.doc.lineAt(from).number - 1, lift: edge - topAt(view, from) }
 }
 function spotTop(view: EditorView, spot: Spot): number {
   const scroller = view.scrollDOM
@@ -61,7 +88,7 @@ function spotTop(view: EditorView, spot: Spot): number {
   }
   const doc = view.state.doc
   const pos = doc.line(Math.min(spot.line + 1, doc.lines)).from
-  return scroller.scrollTop + textBlockAt(view, pos).top + view.documentTop - edge + spot.lift
+  return scroller.scrollTop + topAt(view, pos) - edge + spot.lift
 }
 const held = new WeakMap<EditorView, { readonly spot: Spot; readonly at: number }>()
 export function toSpot(view: EditorView, spot: Spot): void {
@@ -77,9 +104,9 @@ function keep(view: EditorView): void {
   held.set(view, { spot, at: view.scrollDOM.scrollTop })
 }
 export const heldSpot = [
-  EditorView.updateListener.of(({ view, docChanged, geometryChanged }) => {
+  EditorView.updateListener.of(({ view, docChanged, geometryChanged, viewportChanged }) => {
     if (docChanged) held.delete(view)
-    else if (geometryChanged) keep(view)
+    else if (geometryChanged || viewportChanged) keep(view)
   }),
   EditorView.domEventObservers({
     scroll: (_, view) => {

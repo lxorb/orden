@@ -1,23 +1,30 @@
 import type { Block } from './tokens'
 
-const UNSEEN = new Set(['space', 'def', 'footnoteDef', 'abbrDef'])
+const UNSEEN = new Set(['def', 'footnoteDef', 'abbrDef'])
 export const newlines = (text: string): number => text.split('\n').length - 1
 export function sourceLines(tokens: readonly Block[], read: string, first: number): Block[] {
-  const out: Block[] = []
   let at = 0
   let line = first
-  for (const token of tokens) {
-    const from = token.raw ? read.indexOf(token.raw, at) : -1
-    if (from === -1) {
-      out.push(token)
-      continue
-    }
+  let marked = -1
+  const mark = ({ from }: { from?: number }): Block[] => {
+    if (from === undefined) return []
     line += newlines(read.slice(at, from))
-    const blank = /^\n*/.exec(token.raw)?.[0].length ?? 0
-    if (!UNSEEN.has(token.type)) out.push({ type: 'sourceLine', raw: '', line: line + blank })
-    out.push(token)
-    line += newlines(token.raw)
-    at = from + token.raw.length
+    at = from
+    if (line === marked) return []
+    marked = line
+    return [{ type: 'sourceLine', raw: '', line }]
   }
-  return out
+  const all = (blocks: readonly Block[]): Block[] =>
+    blocks.flatMap((block) => {
+      if (UNSEEN.has(block.type)) return [block]
+      const above = mark(block)
+      if (block.type === 'blockquote') {
+        const inside = all(block.tokens)
+        return [...above, { ...block, tokens: inside[0]?.type === 'sourceLine' ? inside.slice(1) : inside }]
+      }
+      if (block.type !== 'list') return [...above, block]
+      const items = block.items.map((item) => ({ ...item, tokens: [...mark(item), ...all(item.tokens)] }))
+      return [...above, { ...block, items }]
+    })
+  return all(tokens)
 }

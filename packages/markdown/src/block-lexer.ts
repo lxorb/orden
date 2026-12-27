@@ -82,7 +82,7 @@ class Blocks {
       if (node.name === 'DefinitionDetail') this.define(out, above ?? node, node)
       else {
         if (above || !parent.parent) out.push(...this.unplaced(node.from))
-        out.push(...this.block(node, holder, prose))
+        for (const one of this.block(node, holder, prose)) out.push({ from: node.from, ...one })
       }
       above = node
     }
@@ -150,13 +150,16 @@ class Blocks {
     let text = ''
     const close = () => {
       const said = text.replace(/\n$/, '')
-      if (raw.trim()) out.push({ type, raw, text: said, tokens: this.inline(said) })
+      if (raw.trim()) out.push({ type, raw, from: start, text: said, tokens: this.inline(said) })
       raw = ''
       text = ''
     }
     let at = from
+    let start = from
     for (const line of words.split(/(?<=\n)/)) {
       const mark = this.nameAt(at)
+      const here = at
+      if (!raw.trim()) start = here
       at = this.src.indexOf('\n', at) + 1
       const own = ownLine(line, this.reading.toc === true)
       if (!own) {
@@ -165,7 +168,7 @@ class Blocks {
         continue
       }
       close()
-      out.push(own)
+      out.push({ ...own, from: here })
     }
     close()
     return out
@@ -208,7 +211,7 @@ class Blocks {
     const task = first?.name === 'Task'
     const checked = task && this.src.charAt(first.from + 1) !== ' '
     const tokens = this.read(node, { ...holder, column }, 'text')
-    return { raw, task, checked, text: raw, tokens }
+    return { raw, from: node.from, task, checked, text: raw, tokens }
   }
   private code(node: SyntaxNode, holder: Holder, raw: string): Code {
     const info = node.getChild('CodeInfo')
