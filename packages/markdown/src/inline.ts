@@ -1,10 +1,9 @@
-import type { Token } from 'marked'
 import { emojiTable, loadEmoji } from './engines'
 import { readHighlight } from './highlights'
 import { parseWikilink, shownText } from './links'
+import { type Links, said as wordsOf, type Word } from './tokens'
 import { wordParser } from './word-grammar'
 
-export type Links = ReadonlyMap<string, { href: string; title?: string | null }>
 interface Piece {
   type: number
   from: number
@@ -29,16 +28,16 @@ const WRAPS: Record<string, 'em' | 'strong' | 'del' | 'subscript' | 'superscript
   Superscript: 'superscript',
   Highlight: 'highlight',
 }
-export function wordTokens(src: string, links: Links | undefined, breaks = false): Token[] {
+export function wordTokens(src: string, links: Links | undefined, breaks = false): Word[] {
   let inLink = false
   let depth = 0
-  const text = (raw: string, said = raw): Token => ({ type: 'text', raw, text: said })
+  const text = (raw: string, said = raw): Word => ({ type: 'words', raw, text: said })
   const slice = ({ from, to }: { from: number; to: number }) => src.slice(from, to)
-  const inside = (piece: Piece, open = 1, close = -1): Token[] => {
+  const inside = (piece: Piece, open = 1, close = -1): Word[] => {
     const parts = piece.children ?? []
     return read(parts.slice(open, close), parts[open - 1]?.to ?? piece.from, parts.at(close)?.from ?? piece.to)
   }
-  function plain(out: Token[], from: number, to: number) {
+  function plain(out: Word[], from: number, to: number) {
     if (from >= to) return
     const lines = breaks ? src.slice(from, to).split('\n') : [src.slice(from, to)]
     for (const [at, line] of lines.entries()) {
@@ -49,8 +48,8 @@ export function wordTokens(src: string, links: Links | undefined, breaks = false
       if (!last) out.push({ type: 'br', raw: `${line.slice(end)}\n` })
     }
   }
-  function read(pieces: readonly Piece[], from: number, to: number): Token[] {
-    const out: Token[] = []
+  function read(pieces: readonly Piece[], from: number, to: number): Word[] {
+    const out: Word[] = []
     let at = from
     for (let index = 0; index < pieces.length; index++) {
       const piece = pieces[index]
@@ -84,7 +83,7 @@ export function wordTokens(src: string, links: Links | undefined, breaks = false
     plain(out, at, to)
     return out
   }
-  function drawn(piece: Piece): Token[] {
+  function drawn(piece: Piece): Word[] {
     const raw = slice(piece)
     const name = nameOf(piece)
     const wrap = WRAPS[name]
@@ -121,13 +120,22 @@ export function wordTokens(src: string, links: Links | undefined, breaks = false
       case 'Autolink': {
         const url = raw.slice(1, -1)
         if (inLink) return [text(raw, url)]
-        return [{ type: 'link', raw, text: url, href: EMAIL.test(url) ? `mailto:${url}` : url, tokens: [text(url)] }]
+        return [
+          {
+            type: 'link',
+            raw,
+            text: url,
+            href: EMAIL.test(url) ? `mailto:${url}` : url,
+            title: null,
+            tokens: [text(url)],
+          },
+        ]
       }
       case 'URL': {
         const url = unescaped(raw)
         if (inLink) return [text(raw, url)]
         const href = EMAIL.test(url) ? `mailto:${url}` : /^www\./i.test(url) ? `http://${url}` : url
-        return [{ type: 'link', raw, text: url, href, tokens: [text(raw, url)] }]
+        return [{ type: 'link', raw, text: url, href, title: null, tokens: [text(raw, url)] }]
       }
       case 'InlineMath': {
         const [open, close] = piece.children ?? []
@@ -158,14 +166,7 @@ export function wordTokens(src: string, links: Links | undefined, breaks = false
         return [text(raw)]
     }
   }
-  const wordsOf = (tokens: readonly Token[]): string =>
-    tokens
-      .map((one) => {
-        const inner: Token[] | undefined = 'tokens' in one ? one.tokens : undefined
-        return inner ? wordsOf(inner) : 'text' in one ? String(one.text) : ''
-      })
-      .join('')
-  function linked(piece: Piece, raw: string, image: boolean): Token[] {
+  function linked(piece: Piece, raw: string, image: boolean): Word[] {
     const parts = piece.children ?? []
     const closing = parts.findIndex((part, at) => at > 0 && nameOf(part) === 'LinkMark')
     const [open, close] = [parts[0]?.to ?? 0, parts[closing]?.from ?? 0]

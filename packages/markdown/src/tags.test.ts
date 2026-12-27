@@ -91,7 +91,7 @@ describe('a tag on a page', () => {
     const [paragraph] = lexMarkdown('Filed #work')
     const inline = (paragraph as { tokens?: { type: string; text?: string }[] }).tokens ?? []
     expect(inline.map((one) => [one.type, one.text])).toEqual([
-      ['text', 'Filed '],
+      ['words', 'Filed '],
       ['hashtag', '#work'],
     ])
   })

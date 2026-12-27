@@ -42,7 +42,7 @@ function editorBlocks(doc: string): string[] {
   return out
 }
 interface PageToken {
-  type: string
+  type?: string
   raw: string
   tokens?: PageToken[]
   items?: PageToken[]
@@ -51,7 +51,7 @@ function pageBlocks(doc: string): string[] {
   const out: string[] = []
   const read = (tokens: PageToken[], start: number) => {
     let at = start
-    for (const { type, raw, tokens: inside = [], items = [] } of tokens) {
+    for (const { type = '', raw, tokens: inside = [], items = [] } of tokens) {
       const words = raw.trim()
       const from = doc.indexOf(words.split('\n', 1)[0] ?? '', at)
       const kind = kindOf(type)
@@ -68,7 +68,7 @@ function pageBlocks(doc: string): string[] {
       at = from + (doc.startsWith(words, from) ? words.length : 1)
     }
   }
-  read(lexMarkdown(doc), 0)
+  read(lexMarkdown(doc) as PageToken[], 0)
   return out
 }
 function* notes(lines: readonly string[], many: number, between = '\n'): Generator<string> {
@@ -165,12 +165,12 @@ function editorWords(doc: string): string[] {
 function pageWords(doc: string): string[] {
   const kinds = new Set(Object.values(DRAWN))
   const read = (tokens: PageToken[]): string[] =>
-    tokens.flatMap(({ type, raw, tokens: held = [], items = [] }) => [
+    tokens.flatMap(({ type = '', raw, tokens: held = [], items = [] }) => [
       ...(kinds.has(type) ? [`${type} ${raw}`] : []),
       ...(type === 'image' ? [] : read(held)),
       ...read(items),
     ])
-  return read(lexMarkdown(doc))
+  return read(lexMarkdown(doc) as PageToken[])
 }
 const WORDS = ['a', ' ', 'b ', '\n', '\\', '*', '**', '_', '~', '~~', '==', '^', '`', '``', '$', '$ ', '5'].concat(
   ['[', ']', '](u.md)', '](h "t")', '![', '[^1]', '[^', '[[n|b]]', '#tag', ':+1:', '<b>', '<', '>', '<!-- c -->'],

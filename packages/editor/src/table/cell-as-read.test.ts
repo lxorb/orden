@@ -42,7 +42,10 @@ const SYNTAX = [
   '<svg onload="alert(1)"><use href="data:x"/></svg>',
 ]
 const DEFINED = '\n[ref]: https://ref.test\n\n*[HTML]: Markup\n'
-const defined = { links: new Map([['ref', { href: 'https://ref.test' }]]), abbreviations: new Map([['HTML', 'Markup']]) }
+const defined = {
+  links: new Map([['ref', { href: 'https://ref.test' }]]),
+  abbreviations: new Map([['HTML', 'Markup']]),
+}
 function readAs(source: string, escapeHtml: boolean): string | undefined {
   const page = document.createElement('template')
   page.innerHTML = renderMarkdown(`| a |\n| - |\n| ${source} |\n${DEFINED}`, { ...shared, escapeHtml })

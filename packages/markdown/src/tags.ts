@@ -1,4 +1,3 @@
-import type { MarkedExtension, Tokens } from 'marked'
 import { closingTicks } from './fences'
 import { attributeUrl, escapeAll } from './html'
 
@@ -115,19 +114,11 @@ function closedBy(name: string | null, underscores: number): string | null {
   return NAME.test(cut) ? cut : null
 }
 export type TagHref = (tag: string) => string | null
-export const hashtags = (href?: TagHref): MarkedExtension => ({
-  extensions: [
-    {
-      name: 'hashtag',
-      renderer(token: Tokens.Generic) {
-        const name = String(token.name)
-        const said = `data-tag="${escapeAll(name)}"`
-        const shown = escapeAll(`${HASH}${name}`)
-        const target = href?.(name) ?? null
-        return target === null
-          ? `<span class="tag" ${said}>${shown}</span>`
-          : `<a class="tag" href="${attributeUrl(target)}" ${said}>${shown}</a>`
-      },
-    },
-  ],
-})
+export function tagDrawn(name: string, href?: TagHref): string {
+  const said = `data-tag="${escapeAll(name)}"`
+  const shown = escapeAll(`${HASH}${name}`)
+  const target = href?.(name) ?? null
+  return target === null
+    ? `<span class="tag" ${said}>${shown}</span>`
+    : `<a class="tag" href="${attributeUrl(target)}" ${said}>${shown}</a>`
+}

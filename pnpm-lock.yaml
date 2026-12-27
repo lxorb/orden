@@ -43,9 +43,6 @@ patchedDependencies:
   knip@6.44.1:
     hash: a8e34d0aec1f986637e502d0e6586e9830bcb9f3be8d10fa4a5967f72160c39b
     path: patches/knip@6.44.1.patch
-  marked@18.0.11:
-    hash: ebb600bdabbc3f4ee562f8a9890ba1699a77359c2b265193cf934e81c1db0710
-    path: patches/marked@18.0.11.patch
   style-mod@4.1.3:
     hash: 9bd7b503353269b4b53eb5c263d11325b11038bca50e388890668f7383e20d50
     path: patches/style-mod@4.1.3.patch
@@ -191,9 +188,6 @@ importers:
       lucide-static:
         specifier: ^1.40.0
         version: 1.40.0
-      marked:
-        specifier: ^18.0.11
-        version: 18.0.11(patch_hash=ebb600bdabbc3f4ee562f8a9890ba1699a77359c2b265193cf934e81c1db0710)
       mermaid:
         specifier: ^11.17.2
         version: 11.17.2
@@ -470,9 +464,6 @@ importers:
       lucide:
         specifier: ^1.40.0
         version: 1.40.0
-      marked:
-        specifier: ^18.0.11
-        version: 18.0.11(patch_hash=ebb600bdabbc3f4ee562f8a9890ba1699a77359c2b265193cf934e81c1db0710)
       node-emoji:
         specifier: ^2.2.0
         version: 2.2.0
@@ -3068,11 +3059,6 @@ packages:
 
   marked@16.4.2:
     resolution: {integrity: sha512-TI3V8YYWvkVf3KJe1dRkpnjs68JUPyEa5vjKrp1XEEJUAOaQc+Qj+L1qWbPd0SJuAdQkFU0h73sXXqwDYxsiDA==}
-    engines: {node: '>= 20'}
-    hasBin: true
-
-  marked@18.0.11:
-    resolution: {integrity: sha512-HnslJfsZkRPBDJRHvVtAaWlZHEpSu7u8LgQuJCELjRKuWR+hpq4A7sLq3p8HaI9ypVoXDXxV34CsQJEe1+J5Aw==}
     engines: {node: '>= 20'}
     hasBin: true
 
@@ -6067,8 +6053,6 @@ snapshots:
     optional: true
 
   marked@16.4.2: {}
-
-  marked@18.0.11(patch_hash=ebb600bdabbc3f4ee562f8a9890ba1699a77359c2b265193cf934e81c1db0710): {}
 
   mdn-data@2.27.1: {}
 

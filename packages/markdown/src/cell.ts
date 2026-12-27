@@ -1,5 +1,5 @@
-import type { MarkedExtension, Token, Tokens } from 'marked'
 import { stripLine } from './comments'
+import type { Word } from './tokens'
 
 export interface CellWords {
   text: string
@@ -27,25 +27,17 @@ export function cellWords(source: string): CellWords {
   return { text, starts: back(true), ends: back(false) }
 }
 const AS_WORDS = /<(?:noembed|noframes|noscript|plaintext|style|textarea|title|xmp)\b/i
-export function placed(tokens: Token[], words: CellWords): Token[] {
+export function placed(tokens: Word[], words: CellWords): Word[] {
   return AS_WORDS.test(words.text) ? tokens : placedIn(tokens, words.text, 0, words)
 }
-function placedIn(tokens: Token[], raw: string, from: number, words: CellWords): Token[] {
+function placedIn(tokens: Word[], raw: string, from: number, words: CellWords): Word[] {
   let at = 0
   return tokens.flatMap((token) => {
     const found = Math.max(raw.indexOf(token.raw, at), at)
     const start = from + found
     at = found + token.raw.length
     const inner = 'tokens' in token && token.type !== 'image' ? token.tokens : undefined
-    const held = inner ? { ...token, tokens: placedIn(inner, token.raw, start, words) } : token
+    const held = inner ? ({ ...token, tokens: placedIn(inner, token.raw, start, words) } as Word) : token
     return [{ type: 'place', raw: '', from: words.starts(start), to: words.ends(from + at) }, held]
   })
-}
-export const place: MarkedExtension = {
-  extensions: [
-    {
-      name: 'place',
-      renderer: ({ from, to }: Tokens.Generic) => `<!--${String(from)} ${String(to)}-->`,
-    },
-  ],
 }

@@ -1,18 +1,7 @@
-import type { MarkedExtension, Tokens } from 'marked'
 import { attributeUrl, escape, fragment, pathHref, safeHref } from './html'
 import { DOCUMENT, iconMarkup, PLANE } from './icons'
-import {
-  embedKind,
-  embedWords,
-  isTabFile,
-  pageFragment,
-  parseWikilink,
-  sectionOf,
-  shownText,
-  slugify,
-  type Wikilink,
-  WIKILINK_INNER as INNER,
-} from './links'
+import { embedKind, embedWords, isTabFile, pageFragment, sectionOf, shownText, slugify, type Wikilink } from './links'
+import type { Drawers } from './tokens'
 
 export type LinkResolver = (link: Wikilink, from?: EmbeddedNote) => { href: string | null; text?: string } | null
 export type EmbedResolver = (link: Wikilink) => string | EmbeddedNote | null
@@ -30,42 +19,21 @@ export function embedSink(): Embeds {
   const stamp = Math.random().toString(36).slice(2, 10)
   return { sections: [], marker: (at) => `<!--orden:embed:${stamp}:${at}-->` }
 }
-const EMBED_LINE = new RegExp(`^ {0,3}!\\[\\[(${INNER})\\]\\][ \\t]*(?:\\r?\\n+|$)`)
-export function wikilinks(options: {
+export interface Resolvers {
   resolveLink?: LinkResolver
   resolveEmbed?: EmbedResolver
   resolvePicture?: PictureResolver
   embeds: Embeds
-}): MarkedExtension {
-  return {
-    extensions: [
-      {
-        name: 'embed',
-        level: 'block',
-        tokenizer(src: string) {
-          const match = EMBED_LINE.exec(src)
-          if (!match) return undefined
-          const link = parseWikilink(match[1] ?? '', true)
-          if (!link) return undefined
-          return { type: 'embed', raw: match[0], text: shownText(link), link }
-        },
-        renderer(token: Tokens.Generic) {
-          const link = token.link as Wikilink
-          const shown = media(link, options.resolvePicture) ?? card(link, options) ?? frame(link, options)
-          return shown ?? `<p>${anchor(link, options.resolveLink, String(token.text ?? ''))}</p>\n`
-        },
-      },
-      {
-        name: 'wikilink',
-        renderer(token: Tokens.Generic) {
-          const link = token.link as Wikilink
-          const shown = link.embed ? media(link, options.resolvePicture) : null
-          return shown ?? anchor(link, options.resolveLink, String(token.text ?? ''))
-        },
-      },
-    ],
-  }
 }
+export const wikilinks = (options: Resolvers): Pick<Drawers, 'wikilink' | 'embed'> => ({
+  embed: ({ link, text }) =>
+    media(link, options.resolvePicture) ??
+    card(link, options) ??
+    frame(link, options) ??
+    `<p>${anchor(link, options.resolveLink, text)}</p>\n`,
+  wikilink: ({ link, text }) =>
+    (link.embed ? media(link, options.resolvePicture) : null) ?? anchor(link, options.resolveLink, text),
+})
 function anchor(link: Wikilink, resolve: LinkResolver | undefined, text: string): string {
   const resolved = resolve?.(link) ?? null
   const target = resolved?.href ?? null

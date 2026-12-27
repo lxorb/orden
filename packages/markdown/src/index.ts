@@ -1,13 +1,11 @@
-import { Marked, type MarkedOptions, Renderer } from 'marked'
-import type { Token, Tokens } from 'marked'
-import { BlockLexer } from './block-lexer'
+import { lexed } from './block-lexer'
 import { chartFigure } from './chart'
 import { captionIn, languageIn } from './code'
 import { keptWidths, withoutComments } from './comments'
 import { type Cover, coverFigure, coverOf } from './cover'
 import { stripFrontMatter } from './front-matter'
 import { newlines as linesIn, sourceLines } from './source-lines'
-import { attributeUrl, escape, pathHref, safeHref, safeSrc } from './html'
+import { attributeUrl, escape, escapeAll, pathHref, safeHref, safeSrc } from './html'
 import { htmlBlockCard, ownMarkup } from './html-block'
 import {
   blockAnchorsDrawn,
@@ -18,8 +16,19 @@ import {
   slugify,
   withoutBlockIds,
 } from './links'
-import { type Links, wordTokens } from './inline'
-import { hashtags, type TagHref } from './tags'
+import { wordTokens } from './inline'
+import { type TagHref, tagDrawn } from './tags'
+import {
+  type Block,
+  type Draw,
+  type Drawers,
+  drawing,
+  type Links,
+  type Cell,
+  type Item,
+  type Table,
+  type Word,
+} from './tokens'
 import { ownPicture } from './picture-tag'
 import { iframeCard, iframesAhead, webCard } from './web-embed'
 import {
@@ -31,17 +40,8 @@ import {
   type PictureResolver,
   wikilinks,
 } from './wikilinks'
-import {
-  abbreviations,
-  callouts,
-  collectAbbreviations,
-  definitionLists,
-  emoji,
-  footnotes,
-  highlight,
-  maths,
-} from './extensions'
-import { cellWords, place, placed } from './cell'
+import { collectAbbreviations, constructs } from './extensions'
+import { cellWords, placed } from './cell'
 
 export interface RenderOptions {
   footnotes?: boolean
@@ -79,17 +79,7 @@ const plainText = (html: string): string =>
     .replace(/&quot;/g, '"')
     .replace(/&#39;/g, "'")
     .trim()
-const defaults = Renderer.prototype as Renderer
 const TOC_MARK = '<!--orden:toc-->'
-const toc = {
-  name: 'toc',
-  level: 'block' as const,
-  tokenizer(src: string) {
-    const match = /^\[toc\][ \t]*(?:\r?\n+|$)/i.exec(src)
-    return match ? { type: 'toc', raw: match[0] } : undefined
-  },
-  renderer: () => `${TOC_MARK}\n`,
-}
 function noteLink(href: string): { target: string; fragment: string } | null {
   const written = href.trim()
   if (!written || written.startsWith('/') || written.startsWith('#')) return null
@@ -110,112 +100,131 @@ const AN_ESCAPE = /\\([!-/:-@[-`{-~])/g
 const LINE_BREAK = /^<br\s*\/?>$/i
 const linksFrom = (resolve: LinkResolver, from: EmbeddedNote | undefined): LinkResolver =>
   from ? (link) => resolve(link, from) : resolve
-function renderer(options: RenderOptions, headings: Heading[], embeds: Embeds) {
-  const marked = new Marked({ gfm: true, breaks: false })
-  marked.use(maths, highlight, emoji, footnotes, callouts, definitionLists, abbreviations)
-  marked.use(
-    wikilinks({
+function listItem({ task, checked, tokens }: Item, draw: Draw): string {
+  if (!task) return `<li>${draw.blocks(tokens)}</li>\n`
+  const box = /(type="checkbox">) /
+  return `<li class="${checked ? 'task-list-item is-done' : 'task-list-item'}">${draw.blocks(tokens).replace(box, '$1')}</li>\n`
+}
+function tableDrawn({ raw, align, header, rows }: Table, draw: Draw): string {
+  const row = (cells: readonly Cell[], tag: string) => {
+    const drawn = cells.map(({ tokens }, at) => {
+      const side = align[at] ? ` align="${align[at]}"` : ''
+      return `<${tag}${side}>${draw.words(tokens)}</${tag}>\n`
+    })
+    return `<tr>\n${drawn.join('')}</tr>\n`
+  }
+  const widths = keptWidths(raw, header.length)?.map((one) => (one ? `<col width="${one}">` : '<col>'))
+  const columns = widths?.length ? `<colgroup>${widths.join('')}</colgroup>` : ''
+  const body = rows.length ? `<tbody>${rows.map((one) => row(one, 'td')).join('')}</tbody>` : ''
+  return `<div class="reading-table"><table>${columns}\n<thead>\n${row(header, 'th')}</thead>\n${body}</table>\n</div>`
+}
+const titled = (title: string | null | undefined): string => (title ? ` title="${escape(title)}"` : '')
+const wrapped =
+  (tag: string) =>
+  ({ tokens }: { tokens: Word[] }, draw: Draw): string =>
+    `<${tag}>${draw.words(tokens)}</${tag}>`
+const nothing = () => ''
+function renderer(options: RenderOptions, headings: Heading[], embeds: Embeds): Draw {
+  const taken = new Map<string, number>()
+  const drawers: Drawers = {
+    ...constructs,
+    ...wikilinks({
       embeds,
       ...(options.resolveLink ? { resolveLink: linksFrom(options.resolveLink, options.from) } : {}),
       ...(options.resolveEmbed ? { resolveEmbed: options.resolveEmbed } : {}),
       ...(options.resolvePicture ? { resolvePicture: options.resolvePicture } : {}),
     }),
-  )
-  marked.use({ hooks: { provideLexer: () => (src, read) => new BlockLexer(read).lex(src) } })
-  marked.use(hashtags(options.tagHref))
-  const taken = new Map<string, number>()
-  marked.use({
-    renderer: {
-      listitem(token: Tokens.ListItem) {
-        const html = defaults.listitem.call(this, token)
-        if (!token.task) return html
-        const classes = token.checked ? 'task-list-item is-done' : 'task-list-item'
-        return html.replace(/^<li>/, `<li class="${classes}">`).replace(/(type="checkbox">) /, '$1')
-      },
-      link(token: Tokens.Link) {
-        const body = this.parser.parseInline(token.tokens)
-        const from = options.from
-        const nested = from && options.resolveNoteFrom ? localLink(token.href) : null
-        const there = nested && from ? (options.resolveNoteFrom?.(nested.target, from) ?? null) : null
-        const nestedHref = nested && there !== null ? pathHref(there) : null
-        if (nested && nestedHref !== null) {
-          const title = token.title ? ` title="${escape(token.title)}"` : ''
-          return `<a class="wikilink" href="${nestedHref}${nested.fragment}"${title}>${body}</a>`
-        }
-        const resolve = options.resolveNoteHref
-        const written = resolve ? noteLink(token.href) : null
-        if (resolve && written) {
-          const found = resolve(written.target)
-          const foundHref = found === null ? null : pathHref(found)
-          if (foundHref === null) return body
-          return `<a href="${foundHref}${written.fragment}">${body}</a>`
-        }
-        const href = safeHref(token.href) ? attributeUrl(token.href) : ''
-        if (!href) return body
-        const bare = !token.raw.startsWith('[') || token.text.replace(AN_ESCAPE, '$1') === token.href
-        const attributes = [bare ? ' class="url"' : '', ` href="${href}"`]
-        if (token.title) attributes.push(` title="${escape(token.title)}"`)
-        return `<a${attributes.join('')}>${body}</a>`
-      },
-      image(token: Tokens.Image) {
-        const card = webCard(token.href)
-        if (card) return card
-        const { alt, size } = sizedAlt(this.parser.parseInline(token.tokens, this.parser.textRenderer))
-        const found = options.resolvePicture?.(token.href, false, null) ?? token.href
-        const src = safeSrc(token.href) ? attributeUrl(found) : ''
-        if (!src) return escape(alt)
-        const attributes = [` src="${src}"`, ` alt="${escape(alt)}"`]
-        if (size) attributes.push(` width="${String(size.width)}"`)
-        if (size?.height) attributes.push(` height="${String(size.height)}"`)
-        if (token.title) attributes.push(` title="${escape(token.title)}"`)
-        return `<img${attributes.join('')}>`
-      },
-      table(token: Tokens.Table) {
-        const drawn = defaults.table.call(this, token)
-        const widths = keptWidths(token.raw, token.header.length)
-        const columns = widths?.map((one) => (one ? `<col width="${one}">` : '<col>')).join('')
-        const sized = columns ? drawn.replace('<table>', `<table><colgroup>${columns}</colgroup>`) : drawn
-        return `<div class="reading-table">${sized}</div>`
-      },
-      heading(token: Tokens.Heading) {
-        const html = defaults.heading.call(this, token)
-        if (!options.toc) return html
-        const text = plainText(html)
-        const base = slugify(text)
-        const seen = taken.get(base) ?? 0
-        taken.set(base, seen + 1)
-        const id = seen ? `${base}-${seen}` : base
-        headings.push({ level: token.depth, text, id })
-        return html.replace(/^<h(\d)>/, `<h$1 id="${id}">`)
-      },
-      code(token: Tokens.Code) {
-        const info = token.lang?.trim() ?? ''
-        const language = languageIn(info)
-        if (language.toLowerCase() === 'chart') {
-          const drawn = chartFigure(token.text, { locale: options.locale })
-          if (drawn) return drawn
-        }
-        const custom = options.code?.(token.text, language)
-        return captioned(custom ?? defaults.code.call(this, token), captionIn(info))
-      },
-      text(token: Tokens.Text | Tokens.Escape) {
-        return defaults.text.call(this, 'escaped' in token ? { ...token, escaped: false } : token)
-      },
-      html(token: Tokens.HTML | Tokens.Tag) {
-        const written = options.escapeHtml ? token.text : blockMarksOff(token.text)
-        const { tags, rest: text } = iframesAhead(written)
-        const cards = tags.map((tag) => iframeCard(tag) ?? '').join('')
-        if (text !== written && !text.trim()) return cards
-        if (options.escapeHtml) return cards + (LINE_BREAK.test(text) ? '<br>' : (ownPicture(text) ?? escape(text)))
-        return cards + (htmlBlockCard(text) ?? ownMarkup(text))
-      },
+    space: nothing,
+    def: nothing,
+    abbrDef: nothing,
+    toc: () => `${TOC_MARK}\n`,
+    hr: () => '<hr>\n',
+    br: () => '<br>',
+    sourceLine: ({ line }) => `<!--line ${line}-->`,
+    place: ({ from, to }) => `<!--${from} ${to}-->`,
+    checkbox: ({ checked }) => `<input ${checked ? 'checked="" ' : ''}disabled="" type="checkbox"> `,
+    words: ({ text }) => escape(text),
+    emoji: ({ text }) => text,
+    codespan: ({ text }) => `<code>${escapeAll(text)}</code>`,
+    hashtag: ({ name }) => tagDrawn(name, options.tagHref),
+    em: wrapped('em'),
+    strong: wrapped('strong'),
+    del: wrapped('del'),
+    subscript: wrapped('sub'),
+    superscript: wrapped('sup'),
+    paragraph: ({ tokens }, draw) => `<p>${draw.words(tokens)}</p>\n`,
+    text: ({ tokens }, draw) => draw.words(tokens),
+    list({ ordered, start, items }, draw) {
+      const tag = ordered ? 'ol' : 'ul'
+      const from = ordered && start !== 1 ? ` start="${start}"` : ''
+      return `<${tag}${from}>\n${items.map((item) => listItem(item, draw)).join('')}</${tag}>\n`
     },
-  })
-  if (options.toc) marked.use({ extensions: [toc] })
-  return marked
+    table: tableDrawn,
+    link(token, draw) {
+      const body = draw.words(token.tokens)
+      const from = options.from
+      const nested = from && options.resolveNoteFrom ? localLink(token.href) : null
+      const there = nested && from ? (options.resolveNoteFrom?.(nested.target, from) ?? null) : null
+      const nestedHref = nested && there !== null ? pathHref(there) : null
+      if (nested && nestedHref !== null)
+        return `<a class="wikilink" href="${nestedHref}${nested.fragment}"${titled(token.title)}>${body}</a>`
+      const resolve = options.resolveNoteHref
+      const written = resolve ? noteLink(token.href) : null
+      if (resolve && written) {
+        const found = resolve(written.target)
+        const foundHref = found === null ? null : pathHref(found)
+        if (foundHref === null) return body
+        return `<a href="${foundHref}${written.fragment}">${body}</a>`
+      }
+      const href = safeHref(token.href) ? attributeUrl(token.href) : ''
+      if (!href) return body
+      const bare = !token.raw.startsWith('[') || token.text.replace(AN_ESCAPE, '$1') === token.href
+      return `<a${bare ? ' class="url"' : ''} href="${href}"${titled(token.title)}>${body}</a>`
+    },
+    image(token) {
+      const card = webCard(token.href)
+      if (card) return card
+      const { alt, size } = sizedAlt(token.text)
+      const found = options.resolvePicture?.(token.href, false, null) ?? token.href
+      const src = safeSrc(token.href) ? attributeUrl(found) : ''
+      if (!src) return escape(alt)
+      const wide = size ? ` width="${String(size.width)}"` : ''
+      const high = size?.height ? ` height="${String(size.height)}"` : ''
+      return `<img src="${src}" alt="${escape(alt)}"${wide}${high}${titled(token.title)}>`
+    },
+    heading({ depth, tokens }, draw) {
+      const body = draw.words(tokens)
+      if (!options.toc) return `<h${depth}>${body}</h${depth}>\n`
+      const text = plainText(body)
+      const base = slugify(text)
+      const seen = taken.get(base) ?? 0
+      taken.set(base, seen + 1)
+      const id = seen ? `${base}-${seen}` : base
+      headings.push({ level: depth, text, id })
+      return `<h${depth} id="${id}">${body}</h${depth}>\n`
+    },
+    code({ text, lang = '' }) {
+      const info = lang.trim()
+      const language = languageIn(info)
+      if (language.toLowerCase() === 'chart') {
+        const drawn = chartFigure(text, { locale: options.locale })
+        if (drawn) return drawn
+      }
+      const named = language ? ` class="language-${escape(language)}"` : ''
+      const plain = () => `<pre><code${named}>${escapeAll(text.replace(/\n$/, ''))}\n</code></pre>\n`
+      return captioned(options.code?.(text, language) ?? plain(), captionIn(info))
+    },
+    html(token) {
+      const written = options.escapeHtml ? token.text : blockMarksOff(token.text)
+      const { tags, rest: text } = iframesAhead(written)
+      const cards = tags.map((tag) => iframeCard(tag) ?? '').join('')
+      if (text !== written && !text.trim()) return cards
+      if (options.escapeHtml) return cards + (LINE_BREAK.test(text) ? '<br>' : (ownPicture(text) ?? escape(text)))
+      return cards + (htmlBlockCard(text) ?? ownMarkup(text))
+    },
+  }
+  return drawing(drawers)
 }
-const trusting = renderer({}, [], embedSink())
-const publishing = renderer({ escapeHtml: true }, [], embedSink())
 export { frontMatter, frontMatterList, frontMatterValue, stripFrontMatter } from './front-matter'
 export const documentTitle = (source: string): string | null =>
   headingRows(source).find((one) => one.level === 1 && one.text)?.text ?? null
@@ -229,26 +238,17 @@ ${html}</figure>
 export function codeBlocks(source: string): CodeBlock[] {
   const found: CodeBlock[] = []
   if (!source.includes('```') && !source.includes('~~~')) return found
-  void trusting.walkTokens(lexMarkdown(stripFrontMatter(source)), (token) => {
-    if (token.type !== 'code') return
-    const fence = token as Tokens.Code
-    found.push({ language: languageIn(fence.lang ?? ''), code: fence.text })
-  })
+  const look = (blocks: readonly Block[]) => {
+    for (const block of blocks) {
+      if (block.type === 'code') found.push({ language: languageIn(block.lang ?? ''), code: block.text })
+      else if (block.type === 'blockquote') look(block.tokens)
+      else if (block.type === 'list') for (const item of block.items) look(item.tokens)
+    }
+  }
+  look(lexMarkdown(stripFrontMatter(source)))
   return found
 }
-export const lexMarkdown = (source: string): Token[] => new BlockLexer(trusting.defaults).lex(source)
-const needsOwn = (options: RenderOptions): boolean =>
-  options.toc === true ||
-  options.lines === true ||
-  options.code !== undefined ||
-  options.resolveLink !== undefined ||
-  options.resolveNoteHref !== undefined ||
-  options.resolveNoteFrom !== undefined ||
-  options.tagHref !== undefined ||
-  options.resolveEmbed !== undefined ||
-  options.resolvePicture !== undefined ||
-  options.headings !== undefined ||
-  options.locale !== undefined
+export const lexMarkdown = (source: string): Block[] => lexed(source)
 function inside(options: RenderOptions): RenderOptions {
   const rest = { ...options }
   delete rest.resolveEmbed
@@ -258,24 +258,17 @@ function inside(options: RenderOptions): RenderOptions {
   delete rest.lines
   return rest
 }
-function parsedOrPlain(marked: Marked, body: string, names: ReadonlyMap<number, string>): string {
-  try {
-    return marked.parse(body, { async: false, breaks: true, names } as MarkedOptions & { async: false })
-  } catch (error) {
-    if (!(error instanceof RangeError)) throw error
-    return `<p>${escape(body)}</p>\n`
-  }
-}
 export function renderMarkdown(source: string, options: RenderOptions = {}): string {
   const headings: Heading[] = options.headings ?? []
   const embeds = embedSink()
-  const marked = needsOwn(options) ? renderer(options, headings, embeds) : options.escapeHtml ? publishing : trusting
+  const draw = renderer(options, headings, embeds)
   const written = stripFrontMatter(source)
   const words = written.replace(/\r\n?/g, '\n')
   const names = new Map<number, string>()
   const body = withoutComments(withoutBlockIds(words, options.blockAnchors ? names : undefined), true)
-  if (options.lines) marked.use(sourceLines(body, linesIn(source.slice(0, source.length - written.length))))
-  let html = parsedOrPlain(marked, body, names)
+  const tokens = lexed(body, { names, breaks: true, toc: options.toc === true })
+  const first = linesIn(source.slice(0, source.length - written.length))
+  let html = draw.blocks(options.lines ? sourceLines(tokens, body, first) : tokens)
   if (options.blockAnchors) html = blockAnchorsDrawn(html)
   html = markAbbreviations(html, collectAbbreviations(body))
   if (options.toc) {
@@ -311,18 +304,11 @@ export interface Defined {
 }
 export type CellOptions = Pick<RenderOptions, 'escapeHtml' | 'resolveLink' | 'resolvePicture' | 'tagHref'>
 export function cellRenderer(options: CellOptions): (source: string, defined?: Defined) => string {
-  const marked = renderer(options, [], embedSink())
-  marked.use(place)
+  const draw = renderer(options, [], embedSink())
   return (source, defined) => {
     const words = cellWords(source)
-    try {
-      const tokens = placed(wordTokens(words.text, defined?.links), words)
-      const html = marked.Parser.parseInline(tokens, marked.defaults)
-      return defined ? markAbbreviations(html, defined.abbreviations) : html
-    } catch (error) {
-      if (!(error instanceof RangeError)) throw error
-      return escape(source)
-    }
+    const html = draw.words(placed(wordTokens(words.text, defined?.links), words))
+    return defined ? markAbbreviations(html, defined.abbreviations) : html
   }
 }
 function coverFound(source: string, options: RenderOptions): Cover | null {

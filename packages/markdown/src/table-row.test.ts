@@ -1,4 +1,3 @@
-import type { Tokens } from 'marked'
 import { describe, expect, test } from 'vitest'
 import './eager'
 import { lexMarkdown, renderMarkdown } from './index'
@@ -46,7 +45,7 @@ describe('a | inside a formula in a table', () => {
   test('exports read the same cells', () => {
     const [found] = lexMarkdown(table('| $5 \\| 10$ | $\\|y\\|$ \\| z |'))
     expect(found?.type).toBe('table')
-    expect((found as Tokens.Table).rows[0]?.map((cell) => cell.text)).toEqual(['$5 | 10$', '$|y|$ | z'])
+    expect((found?.type === 'table' ? found.rows[0] : [])?.map((cell) => cell.text)).toEqual(['$5 | 10$', '$|y|$ | z'])
   })
   test('every bar without a backslash splits, and is the one that gets a backslash', () => {
     expect(cellsOf(' $5 | 10$ | a \\| b | `$` ')).toEqual([' $5 ', ' 10$ ', ' a \\| b ', ' `$` '])

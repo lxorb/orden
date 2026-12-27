@@ -2,8 +2,8 @@ import { documentTitle, frontMatterValue, lexMarkdown, type Wikilink, withoutCom
 import { calloutOf } from '@orden/markdown/callouts'
 import { coverOf } from '@orden/markdown/cover'
 import { stripFrontMatter } from '@orden/markdown/front-matter'
-import { embedKind, embedWords, shownText, sizedAlt, withoutBlockIds } from '@orden/markdown/links'
-import type { Token, Tokens } from 'marked'
+import { embedKind, embedWords, sizedAlt, withoutBlockIds } from '@orden/markdown/links'
+import type { Block as Read, Item as ListItem, Paragraph, Word } from '@orden/markdown/tokens'
 import { stemOf } from '../../files-out/src/api'
 import { paragraphsOf, parsed, pictureOf, unseen } from './html-words'
 
@@ -65,10 +65,10 @@ type Marks = Omit<Span, 'text'>
 const VOID = /^(?:area|base|br|col|embed|hr|img|input|link|meta|source|track|wbr)$/
 const flowed = (span: Span): Span =>
   span.text === '\n' || span.display === true ? span : { ...span, text: span.text.replace(/[ \t]*\n[ \t]*/gu, '\n') }
-function spansOf(tokens: readonly Token[] | undefined, marks: Marks = {}): Span[] {
+function spansOf(tokens: readonly Word[], marks: Marks = {}): Span[] {
   const out: Span[] = []
   let passing: string | null = null
-  for (const token of tokens ?? []) {
+  for (const token of tokens) {
     if (token.type !== 'html') {
       if (passing === null) for (const span of spansOfToken(token, marks)) out.push(span)
       continue
@@ -86,8 +86,13 @@ function spansOf(tokens: readonly Token[] | undefined, marks: Marks = {}): Span[
   }
   return out.filter((span) => span.text !== '' || span.picture !== undefined || span.note !== undefined).map(flowed)
 }
-function spansOfToken(token: Token, marks: Marks = {}): Span[] {
-  const inner = (extra: Marks = {}) => spansOf((token as Tokens.Generic).tokens, { ...marks, ...extra })
+function noteSpan(link: Wikilink, text: string, marks: Marks = {}): Span {
+  if (!link.embed || embedKind(link.target) !== 'image') return { ...marks, text }
+  const { alt, size } = embedWords(link.alias)
+  return { ...marks, text: alt, picture: link.target, ...sizeOf(size) }
+}
+function spansOfToken(token: Word, marks: Marks): Span[] {
+  const inner = (extra: Marks = {}) => spansOf('tokens' in token ? token.tokens : [], { ...marks, ...extra })
   switch (token.type) {
     case 'strong':
       return inner({ bold: true })
@@ -96,47 +101,38 @@ function spansOfToken(token: Token, marks: Marks = {}): Span[] {
     case 'del':
       return inner({ strike: true })
     case 'highlight':
-      return inner(typeof token.tone === 'number' ? { mark: true, tone: token.tone } : { mark: true })
+      return inner(token.tone !== null ? { mark: true, tone: token.tone } : { mark: true })
     case 'superscript':
       return inner({ sup: true })
     case 'subscript':
       return inner({ sub: true })
     case 'link': {
-      const link = token as Tokens.Link
-      const spans = spansOf(link.tokens, { ...marks, href: link.href })
-      return spans.length ? spans : [{ ...marks, href: link.href, text: link.href }]
+      const spans = inner({ href: token.href })
+      return spans.length ? spans : [{ ...marks, href: token.href, text: token.href }]
     }
     case 'image': {
-      const image = token as Tokens.Image
-      const { alt, size } = sizedAlt(image.text)
-      const words = alt === '' ? (image.title ?? '') : alt
-      return [{ ...marks, text: words, picture: image.href, ...sizeOf(size) }]
+      const { alt, size } = sizedAlt(token.text)
+      const words = alt === '' ? (token.title ?? '') : alt
+      return [{ ...marks, text: words, picture: token.href, ...sizeOf(size) }]
     }
     case 'codespan':
-      return [{ ...marks, code: true, text: (token as Tokens.Codespan).text }]
+      return [{ ...marks, code: true, text: token.text }]
     case 'inlineMath':
-      return [
-        { ...marks, maths: true, text: String(token.text ?? ''), ...(token.display === true && { display: true }) },
-      ]
+      return [{ ...marks, maths: true, text: token.text, ...(token.display && { display: true }) }]
     case 'footnoteRef':
-      return [{ ...marks, note: String(token.id ?? ''), text: '' }]
+      return [{ ...marks, note: token.id, text: '' }]
     case 'wikilink':
-    case 'embed': {
-      const link = token.link as Wikilink | undefined
-      if (link?.embed === true && embedKind(link.target) === 'image') {
-        const { alt: named, size } = embedWords(link.alias)
-        return [{ ...marks, text: named, picture: link.target, ...sizeOf(size) }]
-      }
-      return [{ ...marks, text: link ? shownText(link) : token.raw }]
-    }
+      return [noteSpan(token.link, token.text, marks)]
     case 'br':
       return [{ ...marks, text: '\n' }]
-    default: {
-      const nested = (token as Tokens.Generic).tokens
-      if (nested?.length) return spansOf(nested, marks)
-      const text: unknown = (token as Tokens.Generic).text
-      return typeof text === 'string' ? [{ ...marks, text }] : []
-    }
+    case 'words':
+    case 'emoji':
+    case 'hashtag':
+      return [{ ...marks, text: token.text }]
+    case 'html':
+    case 'checkbox':
+    case 'place':
+      return []
   }
 }
 const wordsOf = (spans: readonly Span[]): string => spans.map((span) => span.text).join('')
@@ -160,26 +156,24 @@ function prose(spans: Span[]): Block[] {
   close()
   return out
 }
-function itemOf(token: Tokens.ListItem, notes: Footnote[]): Item {
-  const own: Token[] = []
-  const under: Token[] = []
+function itemOf(token: ListItem, notes: Footnote[]): Item {
+  const own: Paragraph[] = []
+  const under: Read[] = []
   for (const child of token.tokens) {
     if (child.type === 'text' || child.type === 'paragraph') {
       if (own.length) under.push(child)
       else own.push(child)
     } else under.push(child)
   }
-  const [first, ...rest] = prose(spansOf(own))
+  const [first, ...rest] = prose(own.flatMap(({ tokens }) => spansOf(tokens)))
   const lead = first?.kind === 'paragraph' ? first.spans : []
   const held = first && first.kind !== 'paragraph' ? [first, ...rest] : rest
   return {
     spans: lead,
     blocks: [...held, ...blocksOf(under, notes)],
-    checked: token.task ? token.checked === true : null,
+    checked: token.task ? token.checked : null,
   }
 }
-const alignOf = (value: string | null | undefined): Align =>
-  value === 'left' || value === 'center' || value === 'right' ? value : null
 function callout(blocks: Block[]): { label: string | null; blocks: Block[] } {
   const first = blocks[0]
   const found = first?.kind === 'paragraph' && calloutOf(wordsOf(first.spans))
@@ -194,74 +188,69 @@ function callout(blocks: Block[]): { label: string | null; blocks: Block[] } {
   const rest = spans.length ? [{ ...first, spans }, ...blocks.slice(1)] : blocks.slice(1)
   return { label: found.title || found.label, blocks: rest }
 }
-function blocksOf(tokens: readonly Token[], notes: Footnote[]): Block[] {
+function blocksOf(tokens: readonly Read[], notes: Footnote[]): Block[] {
   const out: Block[] = []
   for (const token of tokens) {
     switch (token.type) {
       case 'space':
       case 'def':
       case 'abbrDef':
+      case 'toc':
+      case 'checkbox':
+      case 'sourceLine':
         break
       case 'footnoteDef':
-        notes.push({
-          label: String(token.id ?? ''),
-          spans: spansOf(token.tokens),
-        })
+        notes.push({ label: token.id, spans: spansOf(token.tokens) })
         break
       case 'heading': {
-        const heading = token as Tokens.Heading
-        out.push({ kind: 'heading', level: heading.depth, spans: spansOf(heading.tokens) })
+        out.push({ kind: 'heading', level: token.depth, spans: spansOf(token.tokens) })
         break
       }
       case 'paragraph':
-        out.push(...prose(spansOf((token as Tokens.Paragraph).tokens)))
+        out.push(...prose(spansOf(token.tokens)))
         break
       case 'text': {
-        const spans = spansOf([token])
+        const spans = spansOf(token.tokens)
         if (!spans.every(blank)) out.push(...prose(spans))
         break
       }
       case 'code': {
-        const fence = token as Tokens.Code
-        out.push({ kind: 'code', language: fence.lang?.trim() ?? '', code: fence.text })
+        out.push({ kind: 'code', language: token.lang?.trim() ?? '', code: token.text })
         break
       }
       case 'blockMath':
-        out.push({ kind: 'maths', tex: String(token.text ?? '') })
+        out.push({ kind: 'maths', tex: token.text })
         break
       case 'embed':
-        out.push({ kind: 'paragraph', spans: spansOfToken(token) })
+        out.push({ kind: 'paragraph', spans: [noteSpan(token.link, token.text)] })
         break
       case 'blockquote': {
-        const quote = token as Tokens.Blockquote
-        const inside = callout(blocksOf(quote.tokens, notes))
+        const inside = callout(blocksOf(token.tokens, notes))
         out.push({ kind: 'quote', label: inside.label, blocks: inside.blocks })
         break
       }
       case 'list': {
-        const list = token as Tokens.List
         out.push({
           kind: 'list',
-          ordered: list.ordered,
-          start: typeof list.start === 'number' ? list.start : 1,
-          items: list.items.map((item) => itemOf(item, notes)),
+          ordered: token.ordered,
+          start: token.start,
+          items: token.items.map((item) => itemOf(item, notes)),
         })
         break
       }
       case 'table': {
-        const table = token as Tokens.Table
         out.push({
           kind: 'table',
-          align: table.align.map(alignOf),
-          head: table.header.map((cell) => spansOf(cell.tokens)),
-          rows: table.rows.map((row) => row.map((cell) => spansOf(cell.tokens))),
+          align: token.align,
+          head: token.header.map((cell) => spansOf(cell.tokens)),
+          rows: token.rows.map((row) => row.map((cell) => spansOf(cell.tokens))),
         })
         break
       }
       case 'definitionList':
         out.push({
           kind: 'terms',
-          entries: (token.items as { term: Token[]; details: Token[][] }[]).map((entry) => ({
+          entries: token.items.map((entry) => ({
             term: spansOf(entry.term),
             details: entry.details.map((detail) => spansOf(detail)),
           })),
@@ -271,14 +260,11 @@ function blocksOf(tokens: readonly Token[], notes: Footnote[]): Block[] {
         out.push({ kind: 'rule' })
         break
       case 'html': {
-        const html = String((token as Tokens.Generic).text ?? '')
+        const html = token.text
         if (PAGE_BREAK.test(html)) out.push({ kind: 'break' })
         for (const spans of paragraphsOf(html)) out.push({ kind: 'paragraph', spans })
         break
       }
-      default:
-        out.push(...prose(spansOf((token as Tokens.Generic).tokens)))
-        break
     }
   }
   return out
