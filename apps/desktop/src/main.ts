@@ -1,5 +1,14 @@
 import './lib/backend-ports'
-import { invoke, isDesktop, isMobile, platform, mark, markPainted, watchFirstInput } from './lib/platform/src/api'
+import {
+  after,
+  invoke,
+  isDesktop,
+  isMobile,
+  platform,
+  mark,
+  markPainted,
+  watchFirstInput,
+} from './lib/platform/src/api'
 import './lib/launch/src/renamed.svelte'
 import './lib/sync-ports'
 import './lib/theme-ports'
@@ -11,8 +20,9 @@ import './lib/workspace-ports'
 import './lib/reader-ports'
 import './lib/features'
 import '@orden/themes'
-import { mount } from 'svelte'
+import { mount, unmount } from 'svelte'
 import App from './App.svelte'
+import { Sweep } from './lib/ui-kit/src/api'
 import { watchPresses } from './lib/downloads/src/api'
 
 mark('modules evaluated')
@@ -32,8 +42,16 @@ if (isMobile && (await (await import('./lib/workspace/src/moved')).spacesMoved()
 if ((window as { ordenOldDatabases?: boolean }).ordenOldDatabases) {
   await (await import('./lib/handoff/src/api')).carryOldDatabases().catch(() => undefined)
 }
+async function takenIn(into: HTMLElement): Promise<boolean> {
+  const shown: Record<string, unknown>[] = []
+  const inTime = after(() => shown.push(mount(Sweep, { target: into })), 1000)
+  const taken = await (await import('./lib/workspace/src/outside')).takeIn()
+  inTime()
+  await Promise.all(shown.map((one) => unmount(one)))
+  return taken
+}
 const outside: unknown = await (window as { ordenOutside?: Promise<unknown> }).ordenOutside
-if (isDesktop && typeof outside === 'string' && (await (await import('./lib/workspace/src/outside')).takeIn())) {
+if (isDesktop && typeof outside === 'string' && (await takenIn(target))) {
   location.reload()
   await new Promise<never>(() => undefined)
 }

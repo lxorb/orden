@@ -410,3 +410,26 @@ pub(super) fn folder_like(source: &Path, target: &Path) -> io::Result<()> {
     unsafe { CreateDirectoryExW(PCWSTR(from.as_ptr()), PCWSTR(to.as_ptr()), None) }
         .or_else(|_| fs::create_dir(target))
 }
+#[cfg(all(unix, desktop))]
+pub fn room_in(folder: &Path) -> io::Result<u64> {
+    fn wide(many: impl Into<u64>) -> u64 {
+        many.into()
+    }
+    let folder = c_path(folder)?;
+    let mut disk = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    if unsafe { libc::statvfs(folder.as_ptr(), disk.as_mut_ptr()) } != 0 {
+        return Err(io::Error::last_os_error());
+    }
+    let disk = unsafe { disk.assume_init() };
+    Ok(wide(disk.f_bavail).saturating_mul(wide(disk.f_frsize)))
+}
+#[cfg(windows)]
+pub fn room_in(folder: &Path) -> io::Result<u64> {
+    use windows::core::PCWSTR;
+    use windows::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
+
+    let (folder, mut room) = (of_any_length(folder)?, 0);
+    unsafe { GetDiskFreeSpaceExW(PCWSTR(folder.as_ptr()), Some(&raw mut room), None, None) }
+        .map_err(|error| of_windows(&error))?;
+    Ok(room)
+}

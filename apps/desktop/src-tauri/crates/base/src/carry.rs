@@ -19,6 +19,8 @@ use crate::Held as _;
 
 #[allow(unsafe_code)]
 mod system;
+#[cfg(desktop)]
+pub use system::room_in;
 
 #[derive(Clone, Copy)]
 enum Links {

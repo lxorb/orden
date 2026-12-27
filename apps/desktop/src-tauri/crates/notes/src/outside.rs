@@ -6,7 +6,7 @@ use std::{fs, io};
 use tauri::AppHandle;
 
 use crate::notes::icloud;
-use orden_base::carry::{copy_whole, delete, entries_of, rename_new, things_in};
+use orden_base::carry::{copy_whole, delete, entries_of, rename_new, room_in, things_in};
 use orden_base::paths::{
     self, cannot, config_dir, free_spot, lies_in, made, same_bytes, same_path, write_atomically,
     SPACES_KEPT, SPACES_OUTSIDE, SPACES_TAKEN,
@@ -20,6 +20,8 @@ const FROM: &str = ".from";
 const RETIRED: &str = ".retired";
 const CONVERTING: &str = ".converting";
 const MAX_TRIES: usize = 500;
+const SPARE: u64 = 1 << 30;
+type Room = fn(&Path) -> io::Result<u64>;
 static TAKING: orden_base::Slow<()> = orden_base::Slow::new(());
 #[derive(Serialize, Debug, PartialEq, Eq)]
 pub struct Moved {
@@ -54,7 +56,7 @@ pub fn take_in_outside(app: AppHandle) -> Result<Option<TakenIn>, String> {
         let taken = moved_home(&app, &folder);
         return taken.map(Some).inspect_err(|_| *SPACES_OUTSIDE.held() = None);
     }
-    let taken = take_in_from(&folder, &own, &config_dir(&app)?.join(TAKEN));
+    let taken = take_in_from(&folder, &own, &config_dir(&app)?.join(TAKEN), room_in);
     for name in &taken.left {
         orden_base::logs::say(
             &app,
@@ -82,7 +84,7 @@ fn moved_home(app: &AppHandle, folder: &Path) -> Result<TakenIn, String> {
         return Err(said);
     }
     let own = paths::own_spaces(app)?;
-    match whole_into(folder, &own) {
+    match whole_into(folder, &own, room_in) {
         Ok(None) => {}
         Ok(Some(aside)) => {
             let said = format!("the spaces folder in the way is now {}", aside.display());
@@ -104,7 +106,7 @@ fn whole(folder: &Path, own: &Path) -> TakenIn {
     let moved = Moved { from: from.clone(), to: own.to_string_lossy().to_string() };
     TakenIn { folder: from, moved: vec![moved], left: vec![] }
 }
-fn whole_into(folder: &Path, own: &Path) -> Result<Option<PathBuf>, String> {
+fn whole_into(folder: &Path, own: &Path, free_in: Room) -> Result<Option<PathBuf>, String> {
     let home = own.parent().ok_or("the spaces have no folder around them")?;
     made(home)?;
     for left in entries_of(home).map_err(|error| cannot("read", home, &error))? {
@@ -118,8 +120,7 @@ fn whole_into(folder: &Path, own: &Path) -> Result<Option<PathBuf>, String> {
     } else {
         folder.to_path_buf()
     };
-    copy_whole(&real, &coming)?;
-    copied_alike(&real, &coming)?;
+    copied(&real, &coming, free_in)?;
     rebase_spaces_home(&coming.join(KEPT), &[(folder.to_path_buf(), own.to_path_buf())]);
     SPACES_TAKEN.keep(&coming, &folder.to_string_lossy())?;
     let in_the_way = fs::symlink_metadata(own).is_ok() && fs::remove_dir(own).is_err();
@@ -172,7 +173,7 @@ fn fetch(app: &AppHandle, away: Vec<PathBuf>) {
         }
     });
 }
-fn take_in_from(folder: &Path, own: &Path, record: &Path) -> TakenIn {
+fn take_in_from(folder: &Path, own: &Path, record: &Path, free_in: Room) -> TakenIn {
     let mut done = taken_before(record);
     let mut left = Vec::new();
     for (from, into, kept) in spaces_outside(folder, own) {
@@ -180,13 +181,16 @@ fn take_in_from(folder: &Path, own: &Path, record: &Path) -> TakenIn {
         if done.iter().any(|one| one.from == root) {
             continue;
         }
-        match carried_into(&from, &into, kept) {
+        match carried_into(&from, &into, kept, free_in) {
             Ok(to) => {
                 let moved = Moved { from: root, to: space_root_of(&to, kept) };
                 note_taken(record, &done, &moved);
                 done.push(moved);
             }
-            Err(_) => left.push(leaf_name(&from)),
+            Err(error) => {
+                orden_base::logs::note("error", &error);
+                left.push(leaf_name(&from));
+            }
         }
     }
     TakenIn { folder: folder.to_string_lossy().to_string(), moved: done, left }
@@ -257,7 +261,7 @@ fn undotted_folders(dir: &Path) -> Vec<PathBuf> {
     found.sort();
     found
 }
-fn carried_into(from: &Path, into: &Path, kept: bool) -> Result<PathBuf, String> {
+fn carried_into(from: &Path, into: &Path, kept: bool, free_in: Room) -> Result<PathBuf, String> {
     let name = leaf_name(from);
     made(into)?;
     let mut to = into.join(&name);
@@ -267,39 +271,72 @@ fn carried_into(from: &Path, into: &Path, kept: bool) -> Result<PathBuf, String>
         }
         to = into.join(format!("{name} {counter}"));
     }
-    copy_whole(from, &to)?;
-    if let Err(error) = copied_alike(from, &to) {
-        let _ = orden_base::carry::delete(&to);
-        return Err(error);
-    }
+    copied(from, &to, free_in)?;
     if kept && to.file_name() != from.file_name() {
-        let _ = orden_base::carry::rename_new(&to.join(&name), &to.join(leaf_name(&to)));
+        let _ = rename_new(&to.join(&name), &to.join(leaf_name(&to)));
     }
     Ok(to)
 }
-fn copied_alike(from: &Path, to: &Path) -> Result<(), String> {
-    let kind = fs::symlink_metadata(from).map_err(|error| cannot("read", from, &error))?;
-    if kind.is_symlink() && !from.is_file() {
-        return Ok(());
+fn copied(from: &Path, to: &Path, free_in: Room) -> Result<(), String> {
+    let files = files_in(from, to)?;
+    let needed = files.iter().fold(SPARE, |sum, (_, _, size)| sum.saturating_add(*size));
+    let disk = to.parent().unwrap_or(to);
+    let free = free_in(disk).map_err(|error| cannot("measure", disk, &error))?;
+    if needed > free {
+        return Err(format!("{} needs {needed} free bytes, not {free}", from.display()));
     }
-    if from.is_dir() {
-        for entry in things_in(from).map_err(|error| cannot("read", from, &error))? {
-            copied_alike(&entry.path(), &to.join(entry.file_name()))?;
+    copy_whole(from, to)?;
+    let unlike = files.iter().find(|(from, to, _)| !same_bytes(from, to).unwrap_or(false));
+    let Some((from, _, _)) = unlike else { return Ok(()) };
+    let _ = delete(to);
+    Err(format!("{} did not copy as it was", from.display()))
+}
+fn files_in(from: &Path, to: &Path) -> Result<Vec<(PathBuf, PathBuf, u64)>, String> {
+    let said = |error: io::Error| cannot("read", from, &error);
+    if from.is_file() {
+        let size = fs::metadata(from).map_err(said)?.len();
+        return Ok(vec![(from.to_path_buf(), to.to_path_buf(), size)]);
+    }
+    let mut all = Vec::new();
+    if fs::symlink_metadata(from).map_err(said)?.is_dir() {
+        for entry in things_in(from).map_err(said)? {
+            all.extend(files_in(&entry.path(), &to.join(entry.file_name()))?);
         }
-        return Ok(());
     }
-    match same_bytes(from, to) {
-        Ok(true) => Ok(()),
-        Ok(false) => Err(format!("{} did not copy as it was", from.display())),
-        Err(error) => Err(cannot("compare", from, &error)),
-    }
+    Ok(all)
 }
 #[cfg(test)]
 mod tests {
-    use super::{came_from, not_here, take_in_from, whole_into, Moved, COMING, TAKEN};
+    use super::{came_from, not_here, Moved, TakenIn, COMING, SPARE, TAKEN};
     use orden_base::paths::SPACES_TAKEN;
     use std::fs;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
+
+    fn whole_into(folder: &Path, own: &Path) -> Result<Option<PathBuf>, String> {
+        super::whole_into(folder, own, |_| Ok(u64::MAX))
+    }
+    fn take_in_from(folder: &Path, own: &Path, record: &Path) -> TakenIn {
+        super::take_in_from(folder, own, record, |_| Ok(u64::MAX))
+    }
+    #[test]
+    fn a_folder_that_has_no_room_is_not_copied_and_one_that_just_has_it_is() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let (outside, data) = (dir.path().join("Outside"), dir.path().join("data"));
+        let (own, record) = (data.join("Spaces"), dir.path().join(TAKEN));
+        put_text(&outside.join("Work").join("Plans.md"), "12345");
+        put_text(&outside.join("Work").join("deep").join("List.md"), "123");
+        let short = |_: &Path| Ok(SPARE + 7);
+        assert!(super::whole_into(&outside, &own, short).is_err());
+        assert_eq!(fs::read_dir(&data).expect("the data").count(), 0);
+        let taken = super::take_in_from(&outside, &own, &record, short);
+        assert_eq!((taken.moved.len(), taken.left), (0, vec!["Work".to_owned()]));
+        assert_eq!(fs::read_dir(&own).expect("the spaces").count(), 0);
+        assert_eq!(said_in(&outside.join("Work").join("Plans.md")), "12345");
+        let taken = super::take_in_from(&outside, &own, &record, |_| Ok(SPARE + 8));
+        assert_eq!((taken.moved.len(), taken.left.len()), (1, 0));
+        assert!(super::whole_into(&outside, &own, |_| Ok(SPARE + 8)).is_ok());
+        assert_eq!(said_in(&own.join("Work").join("deep").join("List.md")), "123");
+    }
 
     fn put_text(path: &Path, text: &str) {
         fs::create_dir_all(path.parent().expect("a folder")).expect("its folder");
