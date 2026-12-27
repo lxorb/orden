@@ -45,7 +45,7 @@ use crate::DebugEnvironment;
 use crate::external_message_pump::CefExternalPump;
 use crate::platform::EventLoopExt;
 use crate::{
-  cef_impl::{client as browser_client, ipc, request_context, request_handler},
+  cef_impl::{client as browser_client, ipc, lent, request_context, request_handler},
   macros::wrap_with_args,
   webview::{
     self, AppWebview, CefWebviewAttributes, CefWebviewDispatcher, Webview, WebviewMessage,
@@ -1599,14 +1599,7 @@ pub(crate) type AfterWindowCreationCallback = Box<dyn for<'a> Fn(RawWindow<'a>) 
 pub(crate) enum Message<T: UserEvent> {
   EventLoop(EventLoopMessage),
   BrowserClosed(WindowId, u32),
-  PopupPending(crate::popup::PopupRequest, Arc<crate::popup::PopupFamily>),
-  PopupCreated(
-    crate::popup::PopupRequest,
-    i32,
-    Arc<crate::popup::PopupFamily>,
-  ),
-  PopupAborted(crate::popup::PopupRequest),
-  PopupClosed(i32),
+  AllLetGo,
   Unhosted(browser_client::Unhosted),
   /// CEF handed us the teardown of a webview's browser, keyed by the webview's
   /// process-unique id. See `TauriCefChildLifeSpanHandler::do_close`.
@@ -1816,9 +1809,6 @@ pub(crate) struct AppState<T: UserEvent> {
   pub(crate) closing_windows: Vec<AppWindow>,
   pub(crate) winid_id_to_window_id_map: HashMap<WinitWindowId, WindowId>,
   pub(crate) callback: Box<dyn FnMut(RunEvent<T>)>,
-  pub(crate) live_browsers: usize,
-  live_popups: HashMap<i32, Arc<crate::popup::PopupFamily>>,
-  pending_popups: Vec<(crate::popup::PopupRequest, Arc<crate::popup::PopupFamily>)>,
   unhosted: HashMap<i32, Browser>,
   pub(crate) exiting: bool,
 }
@@ -1847,9 +1837,6 @@ impl<T: UserEvent> WinitCefApp<T> {
         closing_windows: Vec::new(),
         winid_id_to_window_id_map: HashMap::new(),
         callback,
-        live_browsers: 0,
-        live_popups: HashMap::new(),
-        pending_popups: Vec::new(),
         unhosted: HashMap::new(),
         exiting: false,
       },
@@ -1912,26 +1899,10 @@ impl<T: UserEvent> WinitCefApp<T> {
   fn handle_message(&mut self, event_loop: &dyn ActiveEventLoop, message: Message<T>) {
     match message {
       Message::EventLoop(message) => self.handle_event_loop_message(event_loop, message),
-      Message::PopupPending(request, family) => {
-        self.state.pending_popups.push((request, family));
-      }
-      Message::PopupCreated(request, id, family) => {
-        self
-          .state
-          .pending_popups
-          .retain(|(pending, _)| !pending.is_same(&request));
-        self.state.live_popups.insert(id, family);
-      }
-      Message::PopupAborted(request) => {
-        self
-          .state
-          .pending_popups
-          .retain(|(pending, _)| !pending.is_same(&request));
-        self.exit_if_done(event_loop);
-      }
-      Message::PopupClosed(id) => {
-        self.state.live_popups.remove(&id);
-        self.exit_if_done(event_loop);
+      Message::AllLetGo => {
+        if self.state.exiting {
+          self.exit_if_done(event_loop);
+        }
       }
       Message::Unhosted(browser_client::Unhosted::Made(browser)) => {
         if self.state.exiting
@@ -1949,7 +1920,7 @@ impl<T: UserEvent> WinitCefApp<T> {
         // Standalone webview.close() and app shutdown keep the child in state
         // until this callback, so cleanup happens here. Individual window
         // teardown removes child bookkeeping first; then this message is only
-        // the lifecycle acknowledgement that lets live_browsers drain.
+        // the acknowledgement that lets the closing window go.
         //
         // The window_id baked into the browser's handlers can be stale after a
         // reparent, so locate the webview by its process-unique id across every
@@ -1992,8 +1963,6 @@ impl<T: UserEvent> WinitCefApp<T> {
             .closing_windows
             .retain(|appwindow| !appwindow.children.is_empty());
         }
-
-        self.state.live_browsers = self.state.live_browsers.saturating_sub(1);
 
         // A window that just lost its last webview has nothing left to show, so
         // it follows the webview out through the regular close path — listeners
@@ -2283,7 +2252,7 @@ impl<T: UserEvent> WinitCefApp<T> {
       .remove(&appwindow.window.id());
     // The window is gone from state, so BrowserClosed will not find these
     // children later. Clean registry entries while we still hold them; the CEF
-    // shutdown drain is still enforced by live_browsers.
+    // shutdown drain is still enforced by `lent`.
     for child in &appwindow.children {
       self.remove_scheme_handler_entries(child);
       child.popup_family.close_all();
@@ -2312,7 +2281,7 @@ impl<T: UserEvent> WinitCefApp<T> {
       self.state.closing_windows.push(appwindow);
     }
 
-    // A window still waiting on its browsers holds `live_browsers` above zero,
+    // A window still waiting on its browsers stays in `closing_windows`,
     // so this cannot exit the loop out from under a close in flight.
     self.exit_if_done(event_loop);
   }
@@ -2362,7 +2331,7 @@ impl<T: UserEvent> WinitCefApp<T> {
     // Keep each child reachable until CEF acknowledges its close. On macOS and
     // Windows, do_close queues DestroyWebviewHostWindow, which needs this state
     // to destroy the native child view and trigger on_before_close. Dropping
-    // the windows here can strand live_browsers and prevent process exit.
+    // the windows here can strand a browser and prevent process exit.
     for appwindow in self.state.windows.values() {
       for child in &appwindow.children {
         child.popup_family.close_all();
@@ -2387,31 +2356,15 @@ impl<T: UserEvent> WinitCefApp<T> {
   }
 
   fn exit_if_done(&mut self, event_loop: &dyn ActiveEventLoop) {
-    // A reservation is normally resolved by `PopupCreated` or `PopupAborted`,
-    // but CEF discards popups without always reporting the abort — the opener
-    // can be torn down first, or the abort can arrive for a browser its opener
-    // no longer matches. Teardown (window close, app shutdown, the root's own
-    // native close) revokes the family, and a revoked family never admits a
-    // popup again, so its reservations are dead and must not hold the process
-    // open. Reservations of live families still gate the exit until CEF
-    // resolves them.
-    self
-      .state
-      .pending_popups
-      .retain(|(_, family)| !family.is_revoked());
-
-    if self.state.live_browsers != 0
-      || !self.state.live_popups.is_empty()
-      || !self.state.pending_popups.is_empty()
+    if !self.state.exiting
+      && self.state.windows.is_empty()
+      && self.state.closing_windows.is_empty()
+      && self.request_exit(None)
     {
-      return;
-    }
-
-    if !self.state.exiting && self.state.windows.is_empty() && self.request_exit(None) {
       self.close_all_browsers();
     }
 
-    if self.state.exiting && self.state.unhosted.is_empty() {
+    if self.state.exiting && lent::is_all_back() && !event_loop.exiting() {
       self.run_callback(RunEvent::Exit);
       #[cfg(windows)]
       crate::platform::ran_to_the_end();
@@ -3896,7 +3849,9 @@ impl<T: UserEvent> Runtime<T> for CefRuntime<T> {
       self.scheme_registry,
     );
     let _ = self.event_loop.run_app(app);
-    cef::shutdown();
+    if lent::is_all_back() {
+      cef::shutdown();
+    }
   }
 }
 

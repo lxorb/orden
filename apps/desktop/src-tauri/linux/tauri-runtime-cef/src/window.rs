@@ -859,7 +859,6 @@ impl<T: UserEvent> WinitCefApp<T> {
       Self::build_and_attach_webview(
         &self.context,
         &self.scheme_registry,
-        &mut self.state.live_browsers,
         &mut appwindow,
         webview_id,
         browser_client::DragDropEventTarget::Window,

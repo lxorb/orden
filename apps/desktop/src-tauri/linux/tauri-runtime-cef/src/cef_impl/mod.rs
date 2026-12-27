@@ -5,6 +5,7 @@
 pub(crate) mod client;
 pub(crate) mod cookie;
 pub(crate) mod ipc;
+pub(crate) mod lent;
 pub(crate) mod preferences;
 pub(crate) mod request_context;
 pub(crate) mod request_handler;

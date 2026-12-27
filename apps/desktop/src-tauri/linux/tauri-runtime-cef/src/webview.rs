@@ -628,7 +628,6 @@ impl<T: UserEvent> WinitCefApp<T> {
     Self::build_and_attach_webview(
       context,
       scheme_registry,
-      &mut state.live_browsers,
       appwindow,
       webview_id,
       browser_client::DragDropEventTarget::Webview,
@@ -636,13 +635,12 @@ impl<T: UserEvent> WinitCefApp<T> {
     )
   }
 
-  /// Builds a webview and attaches it to `appwindow`, bumping `live_browsers`
-  /// and relaying it out. Works whether `appwindow` already lives in `state` or
-  /// is still being assembled, so window and child creation share one path.
+  /// Builds a webview and attaches it to `appwindow`, relaying it out. Works
+  /// whether `appwindow` already lives in `state` or is still being assembled,
+  /// so window and child creation share one path.
   pub(crate) fn build_and_attach_webview(
     context: &RuntimeContext<T>,
     scheme_registry: &request_handler::SchemeRegistry,
-    live_browsers: &mut usize,
     appwindow: &mut AppWindow,
     webview_id: u32,
     drag_drop_event_target: browser_client::DragDropEventTarget,
@@ -722,7 +720,6 @@ impl<T: UserEvent> WinitCefApp<T> {
       child.host.set_accessibility_state(crate::accessibility::state(true));
     }
 
-    *live_browsers += 1;
     appwindow.children.push(child);
     layout_app_window(appwindow);
     Ok(())
@@ -856,6 +853,7 @@ impl<T: UserEvent> WinitCefApp<T> {
 
     let mut client =
       browser_client::TauriCefBrowserClient::build(browser_client::TauriCefBrowserClientArgs {
+        lent: crate::cef_impl::lent::Lent::new(),
         context: context.clone(),
         window_id,
         webview_id,

@@ -8,7 +8,7 @@ use cef::*;
 use tauri_runtime::{UserEvent, window::WindowId};
 
 use crate::{
-  cef_impl::{ipc, request_handler},
+  cef_impl::{ipc, lent::Lent, request_handler},
   macros::wrap_with_args,
   runtime::{CefRuntime, Message, RuntimeContext},
 };
@@ -107,6 +107,7 @@ wrap_with_args! {
   wrap_client => TauriCefBrowserClientArgs;
 
   pub(crate) struct TauriCefBrowserClient<T: UserEvent> {
+    lent: Arc<Lent>,
     pub(crate) context: RuntimeContext<T>,
     pub(crate) window_id: WindowId,
     pub(crate) webview_id: u32,
@@ -183,6 +184,7 @@ wrap_with_args! {
       let create_popup: Arc<life_span::PopupClientFactory> = Arc::new(move |opener, state| {
         let events = state.clone();
         TauriCefBrowserClient::build(TauriCefBrowserClientArgs {
+          lent: Lent::new(),
           context: context.clone(),
           window_id,
           webview_id,

@@ -17,6 +17,8 @@ use std::sync::{Arc, OnceLock};
 
 use cef::*;
 
+use crate::cef_impl::lent::Lent;
+
 pub(crate) enum Unhosted {
   Made(Browser),
   Closed(i32),
@@ -150,6 +152,7 @@ wrap_client! {
   struct UnhostedClient {
     handler: Option<Arc<crate::UnhostedTabHandler>>,
     heard: Arc<Heard>,
+    lent: Arc<Lent>,
   }
 
   impl Client {
@@ -168,6 +171,7 @@ wrap_client! {
     label: String,
     heard: Arc<Heard>,
     browsing: RequestHandler,
+    lent: Arc<Lent>,
   }
 
   impl Client {
@@ -195,7 +199,7 @@ pub(crate) fn serve(handler: Option<Arc<crate::UnhostedTabHandler>>, heard: Arc<
 /// The client every browser Chrome's own UI makes is given.
 pub(crate) fn client() -> Option<Client> {
   let (handler, heard) = SERVED.get()?.clone();
-  Some(UnhostedClient::new(handler, heard))
+  Some(UnhostedClient::new(handler, heard, Lent::new()))
 }
 
 fn windowed(client: &mut Client, address: &str, context: &RequestContext) -> Option<Browser> {
@@ -217,7 +221,7 @@ pub(crate) fn page(label: &str, address: &str, context: &RequestContext) -> Opti
   let (handler, heard) = SERVED.get()?.clone();
   let own = Arc::new(OnceLock::new());
   let browsing = PageRequestHandler::new(handler, address.to_owned(), own.clone());
-  let mut client = PageClient::new(label.to_owned(), heard, browsing);
+  let mut client = PageClient::new(label.to_owned(), heard, browsing, Lent::new());
   let browser = windowed(&mut client, address, context)?;
   let _ = own.set(browser.identifier());
   Some(browser)

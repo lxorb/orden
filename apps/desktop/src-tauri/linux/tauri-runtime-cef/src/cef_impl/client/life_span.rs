@@ -68,8 +68,6 @@ wrap_with_args! {
       }
       if let (Some(browser), Some(opener)) = (browser.as_deref(), self.opener.as_ref()) {
         if let Some(family) = self.popup_family.upgrade() {
-          let _ = self.sender.send(Message::PopupCreated(opener.clone(), browser.identifier(), family.clone()));
-          self.context.wake_event_loop();
           family.created(browser, opener, &self.frame_navigation_state);
         } else if let Some(host) = browser.host() {
           host.close_browser(1);
@@ -120,11 +118,6 @@ wrap_with_args! {
           let (Some(browser), Some(client), Some(family)) =
             (browser, client, self.popup_family.upgrade()) else { return 1; };
           let Some(request) = family.reserve(&self.frame_navigation_state, browser.identifier(), popup_id) else { return 1; };
-          if self.sender.send(Message::PopupPending(request.clone(), family.clone())).is_err() {
-            family.abort(&self.frame_navigation_state, popup_id);
-            return 1;
-          }
-          self.context.wake_event_loop();
           // Keep CEF's popup creation and JavaScript opener relationship. Only
           // its client changes: root IPC, load/title callbacks and close handling
           // cannot be inherited by a different native browser lifetime.
@@ -150,10 +143,8 @@ wrap_with_args! {
     fn on_before_popup_aborted(&self, browser: Option<&mut Browser>, popup_id: std::os::raw::c_int) {
       let Some(browser) = browser else { return; };
       if !self.frame_navigation_state.has_browser_id(browser.identifier()) { return; }
-      if let Some(family) = self.popup_family.upgrade()
-        && let Some(request) = family.abort(&self.frame_navigation_state, popup_id) {
-        let _ = self.sender.send(Message::PopupAborted(request));
-        self.context.wake_event_loop();
+      if let Some(family) = self.popup_family.upgrade() {
+        family.abort(&self.frame_navigation_state, popup_id);
       }
     }
 
@@ -209,10 +200,6 @@ wrap_with_args! {
         family.closed(&self.frame_navigation_state, browser.identifier());
       }
       if browser.is_popup() != 0 {
-        if self.opener.is_some() {
-          let _ = self.sender.send(Message::PopupClosed(browser.identifier()));
-          self.context.wake_event_loop();
-        }
         return;
       }
       let _ = self

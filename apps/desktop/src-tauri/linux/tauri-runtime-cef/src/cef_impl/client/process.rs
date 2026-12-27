@@ -27,6 +27,12 @@ wrap_browser_process_handler! {
       #[cfg(target_os = "macos")]
       crate::platform::keep_chrome_windows_away();
       let context = self.context.clone();
+      crate::cef_impl::lent::on_all_back(move || {
+        if context.sender.send(Message::AllLetGo).is_ok() {
+          context.wake_event_loop();
+        }
+      });
+      let context = self.context.clone();
       super::unhosted::serve(
         self.unhosted_tab_handler.clone(),
         Arc::new(move |unhosted| {

@@ -175,7 +175,7 @@ fn body<'a>(source: &'a str, start: &str, end: &str) -> &'a str {
     source.split(start).nth(1).unwrap_or_default().split(end).next().unwrap_or_default()
 }
 #[test]
-fn every_browser_chrome_makes_is_heard_and_closed_before_the_runtime_exits() {
+fn every_browser_is_heard_and_closed_and_its_client_back_before_the_runtime_exits() {
     let unhosted = read(&root().join("src/cef_impl/client/unhosted.rs"));
     let made = body(&unhosted, "fn on_after_created(", "\n    }\n");
     assert!(made.contains("(self.heard)(Unhosted::Made(browser.clone()));"), "{made}");
@@ -189,7 +189,7 @@ fn every_browser_chrome_makes_is_heard_and_closed_before_the_runtime_exits() {
     assert!(carry.contains("windowed(&mut client, "), "{carry}");
     let page = body(&unhosted, "pub(crate) fn page(", "\n}\n");
     let browsing = page.find("PageRequestHandler::new(handler, address.to_owned(), own.clone())");
-    let client = page.find("PageClient::new(label.to_owned(), heard, browsing)");
+    let client = page.find("PageClient::new(label.to_owned(), heard, browsing, Lent::new())");
     let opened = page.find("windowed(&mut client, address, context)?");
     assert!(browsing.is_some() && browsing < client && client < opened, "{page}");
     let kept = body(&unhosted, "struct PageRequestHandler {", "\n}\n");
@@ -202,11 +202,16 @@ fn every_browser_chrome_makes_is_heard_and_closed_before_the_runtime_exits() {
     assert!(closing.contains("host.close_browser(1);"), "{closing}");
     let done = body(&runtime, "fn exit_if_done(", "\n  }\n");
     let asked = done
-        .find("self.request_exit(None) {\n      self.close_all_browsers();")
+        .find("self.request_exit(None)\n    {\n      self.close_all_browsers();")
         .expect("all is closed once leaving");
     let left = done
-        .find("if self.state.exiting && self.state.unhosted.is_empty() {")
-        .expect("left once all closed");
+        .find("if self.state.exiting && lent::is_all_back() && !event_loop.exiting() {")
+        .expect("left once the engine let go of every client");
+    let hosted = read(&root().join("src/cef_impl/client/mod.rs"));
+    for source in [&unhosted, &hosted] {
+        let counted = source.matches("\n    lent: Arc<Lent>,\n").count();
+        assert_eq!(counted, source.matches("  impl Client {\n").count());
+    }
     let gone = done.rfind("event_loop.exit();").expect("left at all");
     assert!(asked < left && left < gone, "{done}");
     let heard = body(
