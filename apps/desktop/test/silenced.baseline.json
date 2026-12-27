@@ -53,7 +53,7 @@
   "apps/desktop/src-tauri/crates/pty/src/terminal/process.rs": 16,
   "apps/desktop/src-tauri/crates/pty/src/terminal/session.rs": 1,
   "apps/desktop/src-tauri/crates/pty/src/terminal/shells.rs": 1,
-  "apps/desktop/src-tauri/crates/reminders/src/notices.rs": 9,
+  "apps/desktop/src-tauri/crates/reminders/src/notices.rs": 6,
   "apps/desktop/src-tauri/crates/reminders/src/reminders.rs": 4,
   "apps/desktop/src-tauri/crates/reminders/src/reminders/link.rs": 2,
   "apps/desktop/src-tauri/crates/reminders/src/reminders/macos.rs": 4,

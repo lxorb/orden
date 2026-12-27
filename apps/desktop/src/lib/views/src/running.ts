@@ -178,8 +178,9 @@ async function run({ change, cause: { act, ran } }: Waiting, bases: readonly Hel
     await workspace.undone.within(() => workspace.move(from, folder), cause).catch(quietly)
   }
   for (const notice of plan.notices) {
-    notify(notice.base, notice.words, `automation:${notice.row.path}`, () => {
-      void workspace.open(insideSpace(root, notice.row.path))
+    notify(notice.base, notice.words, `automation:${notice.row.path}`, {
+      to: 'note',
+      path: insideSpace(root, notice.row.path),
     })
   }
 }

@@ -414,12 +414,23 @@ describe('words written as one account (lxorb/orden-issues#2175)', () => {
     await chats.forget()
     await signedIn('bo')
     for (const parent of [undefined, undefined, 'm0'])
-      expect(await chats.answer(CHAT, { body: 'Yes', account: 'eve', ...(parent ? { parent } : {}) })).toBe(false)
+      expect(
+        await chats.answer(CHAT, { body: 'Yes', account: 'eve', message: 'p1', ...(parent ? { parent } : {}) }),
+      ).toBe(true)
     writeOwed()
     const text = (key: string) => world.files.get('eve')?.drafts.get(key)?.text
     await vi.waitFor(() => expect([text(CHAT), text(`${CHAT}/m0`)]).toEqual(['half a thought\n\nYes', 'Yes']))
     await chats.reconnected()
     expect([world.sent, [...(world.files.get('bo')?.outbox.keys() ?? [])]]).toEqual([[], []])
+  })
+  test('and answered twice from one notification are one message, that waits in the outbox as any other; signed out they are not taken (lxorb/orden-issues#2983)', async () => {
+    const reply = { body: 'On it', account: 'fay', message: 'p1' }
+    await signedIn('fay')
+    world.online = false
+    expect([await chats.answer(CHAT, reply), await chats.answer(CHAT, reply)]).toEqual([true, true])
+    expect([...(world.files.get('fay')?.outbox.keys() ?? [])]).toEqual(['p1'])
+    await chats.forget()
+    expect(await chats.answer(CHAT, { ...reply, account: null })).toBe(false)
   })
   test('are not taken back by Unsend as another account that signed in while it read them (lxorb/orden-issues#2194)', async () => {
     await signedIn('dee')
@@ -493,7 +504,8 @@ describe('words written as one account (lxorb/orden-issues#2175)', () => {
   })
   test('are kept only for an account this run has held, never opening a store for an unknown one (lxorb/orden-issues#2198)', async () => {
     await signedIn('bo')
-    expect(await chats.answer(`c_8${'1'.repeat(31)}`, { body: 'forged', account: 'stranger' })).toBe(false)
+    const forged = { body: 'forged', account: 'stranger', message: 'p1' }
+    expect(await chats.answer(`c_8${'1'.repeat(31)}`, forged)).toBe(false)
     await chats.reconnected()
     expect([world.files.has('stranger'), world.sent]).toEqual([false, []])
   })

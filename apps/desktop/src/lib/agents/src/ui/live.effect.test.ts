@@ -2,18 +2,12 @@ import { flushSync } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 const shown = vi.hoisted(() => ({
-  notices: [] as { title: string; body: string; tag?: string; opened?: () => void }[],
+  notices: [] as { title: string; body: string; tag: string; lead: unknown }[],
   taken: [] as string[],
-  opened: [] as string[],
 }))
 vi.mock('../../../notify/src/api', () => ({
-  notify: (title: string, body: string, tag?: string, opened?: () => void) => {
-    shown.notices.push({ title, body, ...(tag ? { tag } : {}), ...(opened ? { opened } : {}) })
-  },
+  notify: (title: string, body: string, tag: string, lead: unknown) => shown.notices.push({ title, body, tag, lead }),
   unshow: (tag: string) => shown.taken.push(tag),
-}))
-vi.mock('../../../workspace/src/api', () => ({
-  openAgentSession: (agent: string) => shown.opened.push(agent),
 }))
 const { FakeCrate } = await import('../fake')
 const { ended, start } = await import('./live.svelte')
@@ -21,7 +15,6 @@ afterEach(() => {
   ended()
   shown.notices = []
   shown.taken = []
-  shown.opened = []
 })
 describe("an agent's question", () => {
   test('is a notification, once, with the agent and what it asks', async () => {
@@ -46,8 +39,7 @@ describe("an agent's question", () => {
     fake.connect('Claude Code')
     fake.ask('claude-code', 'paying', 'Place order')
     flushSync()
-    shown.notices[0]?.opened?.()
-    expect(shown.opened).toEqual(['claude-code'])
+    expect(shown.notices[0]?.lead).toEqual({ to: 'agent', agent: 'claude-code' })
   })
   test('is taken back once it has been answered', async () => {
     const fake = new FakeCrate()

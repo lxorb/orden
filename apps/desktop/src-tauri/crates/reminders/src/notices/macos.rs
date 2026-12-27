@@ -11,7 +11,7 @@ use objc2_user_notifications::{
 };
 use tauri::AppHandle;
 
-use super::{Act, Notice};
+use super::Notice;
 use crate::reminders::macos::{asked_centre, bundled, reply_words};
 
 pub const CATEGORY: &str = "orden.notice.reply";
@@ -33,7 +33,7 @@ pub fn reply_action(placeholder: &str, send: &str) -> Retained<UNNotificationAct
         );
     Retained::into_super(action)
 }
-pub fn show(app: &AppHandle, notice: &Notice) -> Result<(), String> {
+pub fn show(app: &AppHandle, window: &str, notice: &Notice) -> Result<(), String> {
     let centre = asked_centre(app)?;
     let content = UNMutableNotificationContent::new();
     content.setTitle(&NSString::from_str(&notice.title));
@@ -47,7 +47,9 @@ pub fn show(app: &AppHandle, notice: &Notice) -> Result<(), String> {
         let sound = UNNotificationSound::defaultSound();
         content.setSound(Some(&*sound));
     }
-    let name = format!("{PREFIX}{}", notice.id);
+    let carried = NSString::from_str(&format!("{window} {}", notice.lead));
+    content.setTargetContentIdentifier(Some(&carried));
+    let name = format!("{PREFIX}{}", crate::reminders::fresh_nonce());
     if let Some(before) = in_showing(|showing| showing.insert(notice.tag.clone(), name.clone())) {
         taken_back(&centre, &[before]);
     }
@@ -60,21 +62,14 @@ pub fn show(app: &AppHandle, notice: &Notice) -> Result<(), String> {
     Ok(())
 }
 pub fn answer(app: &AppHandle, response: &UNNotificationResponse, name: &str) -> bool {
-    let Some(id) = name.strip_prefix(PREFIX) else {
+    if !name.starts_with(PREFIX) {
         return false;
-    };
-    let action = response.actionIdentifier().to_string();
-    if action == SEND {
-        let text = response
-            .downcast_ref::<UNTextInputNotificationResponse>()
-            .map(|typed| typed.userText().to_string());
-        super::answered(app, id, Act::Reply, text);
-    } else {
-        super::answered(app, id, Act::Open, None);
-        if let (None, Some(host)) = (orden_base::labels::host(app), crate::reminders::host()) {
-            (host.reopen)(app);
-        }
     }
+    let carried = response.notification().request().content().targetContentIdentifier();
+    let carried = carried.map(|one| one.to_string()).unwrap_or_default();
+    let (window, lead) = carried.split_once(' ').unwrap_or_default();
+    let typed = response.downcast_ref::<UNTextInputNotificationResponse>();
+    super::answered(app, window, lead, typed.map(|typed| typed.userText().to_string()));
     true
 }
 fn taken_back(centre: &UNUserNotificationCenter, names: &[String]) {

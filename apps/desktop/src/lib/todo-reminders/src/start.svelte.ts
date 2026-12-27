@@ -41,7 +41,7 @@ const host: Host = {
     const reminders = plan.map((one) => ({ ...one, tomorrow: untilTomorrow(one.at) }))
     return invoke('reminders_set', { reminders, words: WORDS })
   },
-  show: (one) => notify(one.title, one.body, `todo-reminder-${one.id}`, showTodos),
+  show: (one) => notify(one.title, one.body, `todo-reminder-${one.id}`, { to: 'todos' }),
   later,
 }
 export const answerPresses = answersPresses(todos, showTodos, () => invoke('reminders_quietly'))

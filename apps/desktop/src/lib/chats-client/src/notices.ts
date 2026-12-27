@@ -1,4 +1,3 @@
-import { onceLoaded, pressLoaded } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { account } from '../../accounts/src/api'
 import { show, unshow } from '../../notify/src/api'
@@ -11,7 +10,6 @@ import { ChatNotices, type NoticeWorld } from './notify'
 import { inFront } from './on-screen'
 import { chats } from './store.svelte'
 
-const opening = onceLoaded(() => import('./view/host-here').then(() => import('./view/open')))
 const world: NoticeWorld = {
   me: () => chats.me,
   account: () => chats.accountId,
@@ -40,14 +38,10 @@ const world: NoticeWorld = {
   now: () => Date.now(),
   show,
   unshow,
-  open(chat, message) {
-    const path = chats.entry(chat)?.path
-    if (path) void pressLoaded(opening).then(({ openChat }) => openChat(path, {}, message))
-  },
-  reply: (chat, body, parent, as) => chats.answer(chat, { body, account: as, ...(parent ? { parent } : {}) }),
+  answer: (chat, draft) => chats.answer(chat, draft),
   read: (chat, seq) => void chats.markRead(chat, seq),
 }
-const notices = new ChatNotices(world, () => ({
+export const notices = new ChatNotices(world, () => ({
   hidden: 'New message',
   reply: 'Reply',
   send: 'Send',
@@ -64,7 +58,7 @@ const ringing = door(async () => {
         title: 'Reminder',
         body: one.line,
         tag: `reminder:${one.id}`,
-        opened: () => world.open(one.chat, one.message),
+        lead: { to: 'chat', chat: one.chat, message: one.message },
       }),
   })
   return reminders

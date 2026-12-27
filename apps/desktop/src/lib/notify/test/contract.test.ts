@@ -1,10 +1,9 @@
+import { providePort } from '@orden/contracts'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-vi.mock('../../platform/src/api', () => ({
-  isDesktop: false,
-  invoke: () => Promise.resolve(null),
-  quietly: () => undefined,
-}))
+vi.mock('../../platform/src/api', () => ({ isDesktop: false }))
+const open = vi.fn()
+providePort('notices', { open, reply: () => Promise.resolve(true) })
 const world = vi.hoisted(() => ({
   refuses: false,
   made: [] as { title: string; options: NotificationOptions; onclick: (() => void) | null }[],
@@ -36,19 +35,16 @@ beforeEach(() => {
 })
 describe('notices in a browser', () => {
   it('are shown by the page where the page may show them', async () => {
-    const opened = vi.fn()
-    show({ title: 'Lucile', body: 'The figures are in', tag: 'c_1', opened })
+    show({ title: 'Lucile', body: 'The figures are in', tag: 'c_1', lead: { to: 'todos' } })
     await settled()
     expect(world.made).toHaveLength(1)
     world.made[0]?.onclick?.()
-    expect(opened).toHaveBeenCalledOnce()
+    expect(open.mock.calls).toEqual([[{ to: 'todos' }]])
   })
   it('are not shown where the page may not, as on Android, and are no error', async () => {
     world.refuses = true
-    const opened = vi.fn()
-    expect(() => show({ title: 'Lucile', body: 'The figures are in', tag: 'c_2', opened })).not.toThrow()
+    expect(() => show({ title: 'Lucile', body: 'The figures are in', tag: 'c_2' })).not.toThrow()
     await settled()
     expect(world.made).toHaveLength(0)
-    expect(opened).not.toHaveBeenCalled()
   })
 })

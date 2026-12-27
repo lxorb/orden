@@ -1,6 +1,5 @@
 import { type AgentReaderPort, portOf, STOPPED } from '@orden/contracts'
 import { show } from '../../notify/src/api'
-import { openAgentSession } from '../../workspace/src/api'
 import { type Call, count, done, inTime, maybe, need, overAfter } from '../../agent-verbs/src/api'
 import { Refused } from '../../reader-verbs/src/api'
 
@@ -32,7 +31,7 @@ export async function askReader(call: Call) {
     throw new Refused('bad_arguments', `a message is at most ${MOST_MESSAGE} characters`)
   }
   if (kind === 'notice') {
-    show({ title: agent.name, body: message, opened: () => openAgentSession(agent.id) })
+    show({ title: agent.name, body: message, lead: { to: 'agent', agent: agent.id } })
     return done({ shown: true })
   }
   if (kind !== 'choice' && kind !== 'text') {
@@ -67,16 +66,8 @@ export async function askReader(call: Call) {
     title: agent.name,
     body: message,
     tag: `ask-${asked}`,
-    opened: () => openAgentSession(agent.id),
-    ...(kind === 'text'
-      ? {
-          reply: {
-            placeholder: placeholder ?? '',
-            send: 'Send',
-            replied: (words: string) => reader.answer(asked, words),
-          },
-        }
-      : {}),
+    lead: { to: 'agent', agent: agent.id, question: asked },
+    ...(kind === 'text' ? { reply: { placeholder: placeholder ?? '', send: 'Send' } } : {}),
   })
   return heard(call, reader, asked, patience)
 }

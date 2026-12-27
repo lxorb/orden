@@ -3,7 +3,8 @@ import { untrack } from 'svelte'
 import { account } from '../../accounts/src/api'
 import { hub } from '../../hub/src/api'
 import { chatsOn } from '../../gates/src/api'
-import { isMobile, log } from '../../platform/src/api'
+import { takePresses } from '../../notify/src/api'
+import { isDesktop, isMobile, log } from '../../platform/src/api'
 import { idHere } from './server'
 import { chats } from './store.svelte'
 import { unreadIn } from './unread'
@@ -16,6 +17,9 @@ $effect.root(() => {
   $effect(() => {
     who()
     untrack(() => void again())
+  })
+  $effect(() => {
+    if (isDesktop && chats.ready) untrack(() => void takePresses())
   })
 })
 registerSidebarPart({

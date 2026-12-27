@@ -21,6 +21,7 @@ export const chatsOnAccount = () => import('./account-chats')
 export const chatContext = () => (__ORDEN_APP__ === 'orden' ? import('./context') : elsewhere())
 export const takeOldShares = async () => (await import('./old-shares')).takeOldShares()
 export const wakeChats = () => import('./start.svelte')
+export const chatNotices = () => import('./notices')
 export const chatsCarried = async (path: string, folder: string) =>
   (await (__ORDEN_APP__ === 'orden' ? import('./leaving') : elsewhere())).chatsCarried(path, folder)
 export const loadChatTab = () => hosted().then(() => import('./view/ChatTab.svelte'))

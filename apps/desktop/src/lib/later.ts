@@ -78,7 +78,9 @@ function startRight(stops: Stops): void {
   void untilLoaded(() => import('./overview/src/api').then((one) => one.wakeFaces()))
   void untilLoaded(() => import('./auto-tidy/src/api')).then((one) => stops.keep(one.startAutoTidy()))
   void eachInTurn(FORMER)
+  const answering = untilLoaded(() => import('./notice-ports'))
   if (!isDesktop) return
+  void answering.then(({ hearPresses }) => hearPresses()).then(stops.keep)
   const heard: Step[] =
     __ORDEN_APP__ === 'orden' && platform() === 'macos'
       ? [

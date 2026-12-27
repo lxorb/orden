@@ -1,5 +1,4 @@
 import { unawaited } from '@orden/contracts'
-import { MOST_BODY } from '@orden/chats/limits'
 import { chatPushLinkOf } from '@orden/chats/push'
 import { untrack } from 'svelte'
 import { account } from '../../accounts/src/api'
@@ -14,7 +13,6 @@ interface Reply {
 export interface Answering {
   readonly ready: boolean
   readonly accountId: string | null
-  post(chat: string, draft: Reply): Promise<unknown>
   answer(chat: string, draft: Reply): Promise<boolean>
 }
 type Holds = (to: NonNullable<ReturnType<typeof chatPushLinkOf>>, words: string, id: string) => Promise<boolean>
@@ -41,11 +39,8 @@ export function watchReplies(chats: Answering): { take: () => void; stop: () => 
   }
   const take = () =>
     next(async ({ chat, as = chats.accountId, parent }, body, message) => {
-      if (!chats.ready || as !== chats.accountId) return false
-      const draft = { body, account: as, message, ...(parent ? { parent } : {}) }
-      if (body.length <= MOST_BODY) await chats.post(chat, draft)
-      else await chats.answer(chat, draft).catch(waits)
-      return true
+      if (as !== chats.accountId) return false
+      return chats.answer(chat, { body, account: as, message, ...(parent ? { parent } : {}) })
     })
   account.forgetWithSession((how, user) => {
     if (how === 'deleted') next(({ as = user }) => Promise.resolve(as === user))

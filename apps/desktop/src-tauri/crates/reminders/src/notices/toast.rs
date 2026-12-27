@@ -43,12 +43,12 @@ mod tests {
 
     fn notice() -> Notice {
         Notice {
-            id: "00ff00ff00ff00ff".into(),
             tag: "c_3f9a".into(),
             title: "Lucile".into(),
             body: "The figures <are> in & \"done\"".into(),
             from: "#thesis".into(),
             silent: true,
+            lead: String::new(),
             reply: None,
         }
     }

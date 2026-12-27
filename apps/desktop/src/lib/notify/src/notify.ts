@@ -1,25 +1,19 @@
-import { door } from '@orden/markdown/door'
-import type { NoticesAnswer } from '../../crate/src/api'
-import { invoke, isDesktop, quietly } from '../../platform/src/api'
+import { type NoticeLead, portOf } from '@orden/contracts'
+import type { NoticesPressed } from '../../crate/src/api'
+import { invoke, isDesktop, oneAtATime, parsed, quietly, retrying } from '../../platform/src/api'
 
-const KEPT = 64
 export interface Notice {
   title: string
   body: string
   tag?: string
   from?: string
   silent?: boolean
-  opened?: () => void
-  reply?: { placeholder: string; send: string; replied: (text: string) => void }
+  lead?: NoticeLead
+  reply?: { placeholder: string; send: string }
 }
-const answering = new Map<string, Notice>()
-const showing = new Map<string, string>()
 const up = new Map<string, Notification>()
-const listening = door(() =>
-  import('../../windows/src/api').then(({ hearHere }) => hearHere('orden://notice', pressed)),
-)
-export function notify(title: string, body: string, tag?: string, opened?: () => void): void {
-  show({ title, body, ...(tag ? { tag } : {}), ...(opened ? { opened } : {}) })
+export function notify(title: string, body: string, tag?: string, lead?: NoticeLead): void {
+  show({ title, body, ...(tag ? { tag } : {}), ...(lead ? { lead } : {}) })
 }
 export function show(one: Notice): void {
   if (isDesktop) {
@@ -41,7 +35,8 @@ export function show(one: Notice): void {
   }
   shown.onclick = () => {
     window.focus()
-    one.opened?.()
+    const notices = portOf('notices')
+    if (one.lead && notices.ok) notices.value.open(one.lead)
     shown.close()
   }
   if (one.tag) up.set(one.tag, shown)
@@ -53,10 +48,6 @@ export function askToShow(): void {
 export function unshow(tag: string): void {
   up.get(tag)?.close()
   up.delete(tag)
-  const id = showing.get(tag)
-  if (id === undefined) return
-  showing.delete(tag)
-  answering.delete(id)
   if (isDesktop) void invoke('notice_clear', { tag: plainTag(tag) }).catch(quietly)
 }
 const LONGEST_TAG = 64
@@ -69,37 +60,34 @@ function plainTag(tag: string): string {
   }
   return `tag-${value.toString(16).padStart(16, '0')}`
 }
-function shownByTheCrate(one: Notice): void {
-  void listening().catch(quietly)
-  const id = fresh()
-  if (one.tag) {
-    const before = showing.get(one.tag)
-    if (before !== undefined) answering.delete(before)
-    showing.set(one.tag, id)
+function shownByTheCrate({ title, body, tag, from = '', silent = false, lead, reply }: Notice): void {
+  const named = plainTag(tag ?? crypto.randomUUID())
+  const notice = { title, body, tag: named, from, silent, lead: JSON.stringify(lead ?? null), reply: reply ?? null }
+  void invoke('notice_show', { notice }).catch(quietly)
+}
+async function carriedOut(lead: NoticeLead | null, words: string | undefined, id: string): Promise<boolean> {
+  if (!lead || words?.trim() === '') return true
+  const notices = portOf('notices')
+  if (!notices.ok) return false
+  if (words !== undefined) return notices.value.reply(lead, words.trim(), id)
+  notices.value.open(lead)
+  return true
+}
+async function taken({ id, lead, text }: NoticesPressed): Promise<boolean> {
+  try {
+    if (await carriedOut(parsed(lead) as NoticeLead | null, text, id)) await invoke('notice_press_taken', { id })
+    return true
+  } catch (error: unknown) {
+    quietly(error)
+    return false
   }
-  answering.set(id, one)
-  for (const old of answering.keys()) {
-    if (answering.size <= KEPT) break
-    answering.delete(old)
-  }
-  void invoke('notice_show', {
-    notice: {
-      id,
-      tag: one.tag === undefined ? id : plainTag(one.tag),
-      title: one.title,
-      body: one.body,
-      from: one.from ?? '',
-      silent: one.silent === true,
-      reply: one.reply ? { placeholder: one.reply.placeholder, send: one.reply.send } : null,
-    },
-  }).catch(quietly)
 }
-function pressed({ id, act, text }: NoticesAnswer): void {
-  const one = answering.get(id)
-  if (act === 'open') one?.opened?.()
-  else if (text?.trim()) one?.reply?.replied(text)
-}
-function fresh(): string {
-  const bytes = crypto.getRandomValues(new Uint8Array(8))
-  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
-}
+const looking = retrying(() => void takePresses())
+export const takePresses = oneAtATime(async () => {
+  let done = true
+  for (const press of (await invoke('notices_pressed').catch(quietly)) ?? []) done = (await taken(press)) && done
+  if (done) looking.rest()
+  else looking.again()
+})
+export const hearPresses = async () =>
+  (await import('../../windows/src/api')).hearThenTake('orden://notice', takePresses)

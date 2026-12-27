@@ -2,7 +2,7 @@ import { createSubscriber } from 'svelte/reactivity'
 import type { Event, Kept, Message, Notify, Post, Who } from '@orden/chats'
 import { type Seen, seenBy } from '@orden/chats/hidden'
 import { ulid } from '@orden/chats/ids'
-import { MOST_FILES, UNSEND_WITHIN } from '@orden/chats/limits'
+import { MOST_BODY, MOST_FILES, UNSEND_WITHIN } from '@orden/chats/limits'
 import { categoryNameOf, type ChatCategory, chatPokeOf, isWho } from '@orden/chats/wire'
 import { unawaited, untilLoaded } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
@@ -401,15 +401,14 @@ class Store {
     await this.send(chat, event, draft.account, draft.from, holds)
     return message
   }
-  async answer(chat: string, draft: Draft): Promise<boolean> {
+  async answer(chat: string, draft: Draft & { message: string }): Promise<boolean> {
     const { account: as, body, parent } = draft
-    let went = false
-    try {
-      went = await this.write(chat, { kind: 'post', ...draft }, as)
-    } finally {
-      if (!went) this.held.get(as ?? '')?.offer(chat, body, parent ? { parent } : {})
-    }
-    return went
+    const mine = as === this.account
+    if (mine && !this.ready) return false
+    if (mine && body.length <= MOST_BODY) return !!(await this.post(chat, draft))
+    const drafts = this.held.get(as ?? '')
+    drafts?.offer(chat, body, parent ? { parent } : {})
+    return drafts !== undefined
   }
   scheduled(chat: string): Promise<Scheduled[] | null> {
     return this.on.server.scheduledOf(chat)

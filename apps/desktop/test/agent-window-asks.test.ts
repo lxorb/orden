@@ -1,7 +1,8 @@
-import { NEVER_OVER, providePort } from '@orden/contracts'
+import { needPort, NEVER_OVER, providePort } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { answeredWithin, callerOf, stopHeard } from '../src/lib/automation/src/api'
 import { hearAgents, tellAgents } from '../src/lib/automation/test/fakes'
+import type { Notice } from '../src/lib/notify/src/api'
 
 type Args = Record<string, unknown>
 const asked: { command: string; args: Args }[] = []
@@ -16,22 +17,17 @@ const copied: string[] = []
 vi.mock('../src/lib/ui-controls/src/clipboard', () => ({
   copyText: (text: string) => Promise.resolve(void copied.push(text)),
 }))
-interface Shown {
-  title: string
-  body: string
-  opened?: () => void
-  reply?: { replied: (text: string) => void }
-}
-const shown: Shown[] = []
+const shown: Notice[] = []
 const unshown: string[] = []
 vi.mock('../src/lib/notify/src/api', () => ({
-  show: (one: Shown) => shown.push(one),
+  show: (one: Notice) => shown.push(one),
   unshow: (tag: string) => unshown.push(tag),
 }))
 const opened: string[] = []
 vi.mock('../src/lib/workspace/src/api', () => ({
   openAgentSession: (agent: string) => opened.push(agent),
 }))
+await import('../src/lib/notice-ports')
 const { clipboard } = await import('../src/lib/agent-host/src/clipboard')
 const { askReader } = await import('../src/lib/agent-host/src/ask')
 const { asking } = await import('../src/lib/agents/src/api')
@@ -91,14 +87,18 @@ describe('a question put to the reader', () => {
     expect(shown[0]).toMatchObject({ title: 'Claude', body: 'Built' })
     const choice = await open(DEPLOY)
     expect(asking.of('claude')).toMatchObject([{ kind: 'choice', choices: ['Yes', 'No'] }])
-    shown[1]?.opened?.()
+    if (shown[1]?.lead) needPort('notices').open(shown[1].lead)
     expect(opened).toEqual(['claude'])
     asking.answer(choice.id, 'Yes')
     expect(await choice.said).toMatchObject({ result: { answer: 'Yes' } })
     const line = await open(NAME)
-    shown[2]?.reply?.replied('Ada')
+    const lead = shown[2]?.lead
+    if (!lead) throw new Error('the question leads nowhere')
+    expect(await needPort('notices').reply(lead, 'Ada', 'p1')).toBe(true)
     expect(await line.said).toMatchObject({ result: { answer: 'Ada' } })
     expect(asking.of('claude')).toEqual([])
+    expect(await needPort('notices').reply(lead, 'late', 'p2')).toBe(true)
+    expect(opened).toEqual(['claude', 'claude'])
   })
   test('ends with a stop or a pause of its agent and no other, and when the agent goes', async () => {
     for (const event of [

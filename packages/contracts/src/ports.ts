@@ -6,6 +6,7 @@ import type { ChatPorts } from './chats'
 import type { FilePorts } from './files'
 import type { ImportPorts } from './import'
 import type { PartPorts } from './loading'
+import type { NoticePorts } from './notices'
 import type { PreviewPorts } from './previews'
 import type { ReaderPorts } from './reader'
 import type { SettingsPorts, SettingsWindowPort } from './settings'
@@ -26,6 +27,7 @@ export type PortMap = AccountPorts &
   ChatPorts &
   FilePorts &
   ImportPorts &
+  NoticePorts &
   PartPorts &
   PreviewPorts &
   ReaderPorts &

@@ -14,8 +14,7 @@ const message = (seq: number, change: Partial<Message> = {}) =>
 function world(log: Message[], change: Partial<Told> = {}, chosen: Partial<Chosen> = {}) {
   const shown: Notice[] = []
   const unshown: string[] = []
-  const opened: string[] = []
-  const replies: { body: string; parent?: string; as?: string }[] = []
+  const replies: object[] = []
   const reads: number[] = []
   let seen = false
   let me: Who | null = ME
@@ -43,10 +42,9 @@ function world(log: Message[], change: Partial<Told> = {}, chosen: Partial<Chose
     now: () => NOW,
     show: (notice) => shown.push(notice),
     unshow: (tag) => unshown.push(tag),
-    open: (_chat, id) => opened.push(id),
-    reply: (_chat, body, parent, as) => {
+    answer: (_chat, draft) => {
       if (refusing) return refusing === 'account' ? Promise.resolve(false) : Promise.reject(refusing)
-      replies.push({ body, ...(parent ? { parent } : {}), as })
+      replies.push(draft)
       return Promise.resolve(true)
     },
     read: (_chat, seq) => reads.push(seq),
@@ -60,7 +58,7 @@ function world(log: Message[], change: Partial<Told> = {}, chosen: Partial<Chose
     notices,
     shown,
     unshown,
-    opened,
+    answer: () => notices.answered(CHAT, { as: 'me', seq: 1, parent: 'm0' }, 'on it', 'p1'),
     replies,
     reads,
     arrive: (upTo: number) =>
@@ -146,20 +144,19 @@ describe('ChatNotices', () => {
     await settled()
     expect(one.shown[0]).toMatchObject({ title: 'New message', body: '', from: '', silent: false })
   })
-  it('opens the message on a press', async () => {
-    const one = world([message(1)])
+  it('says where it leads, and as whom and in which thread it is answered (lxorb/orden-issues#2983)', async () => {
+    const one = world([message(1, { parent: 'm0' })])
     one.arrive(1)
     await settled()
-    one.shown[0]?.opened?.()
-    expect(one.opened).toEqual(['m1'])
+    const replied = { as: 'me', seq: 1, parent: 'm0' }
+    expect(one.shown[0]?.lead).toEqual({ to: 'chat', chat: CHAT, message: 'm1', replied })
   })
   it('answers in the same place, marks the chat read and takes the notification back', async () => {
     const one = world([message(1, { parent: 'm0' })])
     one.arrive(1)
     await settled()
-    one.shown[0]?.reply?.replied(' on it ')
-    await settled()
-    expect(one.replies).toEqual([{ body: 'on it', parent: 'm0', as: 'me' }])
+    expect(await one.answer()).toBe(true)
+    expect(one.replies).toEqual([{ body: 'on it', parent: 'm0', account: 'me', message: 'p1' }])
     expect(one.reads).toEqual([1])
     expect(one.unshown).toEqual([CHAT])
   })
@@ -180,19 +177,19 @@ describe('ChatNotices', () => {
     one.arrive(1)
     await settled()
     one.switchTo('user:other')
-    one.shown[0]?.reply?.replied('on it')
-    await settled()
-    expect(one.replies).toEqual([{ body: 'on it', as: 'me' }])
+    expect(await one.answer()).toBe(true)
+    expect(one.replies).toMatchObject([{ body: 'on it', account: 'me' }])
+    expect(one.reads).toEqual([])
   })
   it('keeps a reply the account refuses from reading the chat, and lets any other failure through (lxorb/orden-issues#2194)', async () => {
     const one = world([message(1)])
     one.arrive(1)
     await settled()
     one.refuse('account')
-    await expect(one.notices.answered(CHAT, message(1), 'on it')).resolves.toBe(false)
+    await expect(one.answer()).resolves.toBe(false)
     expect([one.replies, one.reads]).toEqual([[], []])
     one.refuse(new Error('the disk is full'))
-    await expect(one.notices.answered(CHAT, message(1), 'on it')).rejects.toThrow('the disk is full')
+    await expect(one.answer()).rejects.toThrow('the disk is full')
   })
   it('takes back every notification of the session that ends, reminders included, and does not tell them again (lxorb/orden-issues#2194)', async () => {
     const one = world([message(1)])

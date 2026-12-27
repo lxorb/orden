@@ -1,7 +1,7 @@
 import { quietly } from '../../../platform/src/api'
 import { mount, unmount, untrack } from 'svelte'
 import { notify, unshow } from '../../../notify/src/api'
-import { agentMarks, openAgentSession } from '../../../workspace/src/api'
+import { agentMarks } from '../../../workspace/src/api'
 import { portOf } from '@orden/contracts'
 import { shortcuts } from '../../../shortcuts/src/api'
 import { accelerator } from '../../../ui-controls/src/api'
@@ -87,7 +87,7 @@ export function started(source: Crate = crate): Activity {
         for (const one of now) {
           if (told.has(one.id)) continue
           told.add(one.id)
-          notify(activity.nameOf(one.agent), one.summary, questionTag(one.id), () => openAgentSession(one.agent))
+          notify(activity.nameOf(one.agent), one.summary, questionTag(one.id), { to: 'agent', agent: one.agent })
         }
         for (const id of told) {
           if (now.some((one) => one.id === id)) continue

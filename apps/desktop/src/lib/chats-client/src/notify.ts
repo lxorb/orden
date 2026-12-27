@@ -1,7 +1,9 @@
 import type { Message, Notify, Who } from '@orden/chats'
 import { decide, type Hush, type Ping } from '@orden/chats/notify'
+import type { ChatReplied } from '@orden/contracts'
 import type { Notice } from '../../notify/src/api'
 import { onePerKey } from '../../platform/src/api'
+import type { Draft } from './shapes'
 
 export interface Told {
   place: string | null
@@ -31,8 +33,7 @@ export interface NoticeWorld {
   now(): number
   show(notice: Notice): void
   unshow(tag: string): void
-  open(chat: string, message: string): void
-  reply(chat: string, body: string, parent: string | undefined, as: string): Promise<boolean>
+  answer(chat: string, draft: Draft & { message: string }): Promise<boolean>
   read(chat: string, seq: number): void
 }
 const LONGEST_LINE = 200
@@ -104,7 +105,7 @@ export class ChatNotices {
   private decided(id: string, as: string | null, message: Message, repliesTo: Who | null, name: string): Ping | null {
     const chat = this.world.chat(id)
     const me = this.world.me()
-    if (!chat || !me || this.world.account() !== as || message.seq <= chat.readSeq) return null
+    if (!chat || !me || !as || this.world.account() !== as || message.seq <= chat.readSeq) return null
     const chosen = this.world.chosen()
     const now = this.world.now()
     const local = new Date(now)
@@ -120,7 +121,7 @@ export class ChatNotices {
     if (ping === 'show') this.show(id, as, chat, message, chosen, name)
     return ping
   }
-  private show(id: string, as: string | null, chat: Told, message: Message, chosen: Chosen, name: string): void {
+  private show(id: string, as: string, chat: Told, message: Message, chosen: Chosen, name: string): void {
     const words = this.words()
     this.showing.set(id, message.seq)
     this.world.show({
@@ -129,23 +130,22 @@ export class ChatNotices {
       tag: id,
       from: chosen.previews ? (chat.place ?? '') : '',
       silent: !chosen.sound,
-      opened: () => this.world.open(id, message.id),
-      reply: {
-        placeholder: words.reply,
-        send: words.send,
-        replied: (text) => void this.answered(id, message, text, as),
+      lead: {
+        to: 'chat',
+        chat: id,
+        message: message.id,
+        replied: { as, seq: message.seq, ...(message.parent ? { parent: message.parent } : {}) },
       },
+      reply: { placeholder: words.reply, send: words.send },
     })
   }
-  async answered(
-    id: string,
-    message: Message,
-    text: string,
-    as: string | null = this.world.account(),
-  ): Promise<boolean> {
-    if (!as || !(await this.world.reply(id, text.trim(), message.parent, as))) return false
-    this.world.read(id, message.seq)
-    this.read(id, message.seq)
+  async answered(chat: string, { as, seq, parent }: ChatReplied, body: string, message: string): Promise<boolean> {
+    const draft = { body, account: as, message, ...(parent ? { parent } : {}) }
+    if (!(await this.world.answer(chat, draft))) return false
+    if (this.world.account() === as) {
+      this.world.read(chat, seq)
+      this.read(chat, seq)
+    }
     return true
   }
 }

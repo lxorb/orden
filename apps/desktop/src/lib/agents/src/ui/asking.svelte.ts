@@ -56,7 +56,7 @@ class Asking {
     if (waited) for (const gone of [...this.goneOf]) gone(id)
     else if (now) for (const asked of [...this.askedOf]) asked(now.ask)
   }
-  private waits(id: string): boolean {
+  waits(id: string): boolean {
     return this.waiting.some((one) => one.id === id)
   }
   onAsked(asked: (one: ReaderAsk) => void): () => void {

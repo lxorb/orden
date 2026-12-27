@@ -8,19 +8,16 @@ mod windows;
 use orden_base::wire::Wire;
 use orden_base::words::is_id;
 use orden_base::Held as _;
-use std::collections::HashMap;
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Manager as _};
 
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
-const PRESSED: Wire<Answer> = Wire::new("orden://notice");
+const PRESSED: Wire<()> = Wire::new("orden://notice");
 const LONGEST_TAG: usize = 64;
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Notice {
-    pub id: String,
     pub tag: String,
     pub title: String,
     pub body: String,
@@ -28,6 +25,7 @@ pub struct Notice {
     pub from: String,
     #[cfg_attr(not(any(windows, target_os = "macos", test)), allow(dead_code))]
     pub silent: bool,
+    pub lead: String,
     #[cfg_attr(not(any(windows, target_os = "macos", test)), allow(dead_code))]
     pub reply: Option<Reply>,
 }
@@ -37,53 +35,33 @@ pub struct Reply {
     pub placeholder: String,
     pub send: String,
 }
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "lowercase")]
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
-pub enum Act {
-    Open,
-    Reply,
-}
 #[derive(Clone, Debug, Serialize)]
-#[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
-struct Answer {
+pub struct Pressed {
     id: String,
-    act: Act,
+    lead: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     text: Option<String>,
+    #[serde(skip)]
+    window: String,
 }
-static WINDOWS: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
-fn in_windows<T>(alter: impl FnOnce(&mut HashMap<String, String>) -> T) -> T {
-    let mut held = WINDOWS.held();
-    alter(held.get_or_insert_with(HashMap::new))
-}
-const KEPT: usize = 64;
-fn plain(notice: &Notice) -> bool {
-    is_id(&notice.id, 64) && is_id(&notice.tag, LONGEST_TAG)
-}
+static PRESSES: Mutex<Vec<Pressed>> = Mutex::new(Vec::new());
 fn probing() -> bool {
     orden_placement::placement::away().is_some()
 }
 #[tauri::command(async)]
 pub fn notice_show(webview: tauri::Webview, app: AppHandle, notice: Notice) -> Result<(), String> {
-    if !plain(&notice) {
+    if !is_id(&notice.tag, LONGEST_TAG) {
         return Err("a notice is named by plain characters".into());
     }
     if probing() && !(cfg!(windows) && std::env::var_os("ORDEN_PROBE_NOTICES").is_some()) {
         return Ok(());
     }
-    in_windows(|windows| {
-        if windows.len() >= KEPT {
-            windows.clear();
-        }
-        windows.insert(notice.id.clone(), webview.window().label().to_string());
-    });
-    shown(&app, &notice)
+    shown(&app, webview.window().label(), &notice)
 }
 #[tauri::command(async)]
-pub fn notice_clear(app: AppHandle, tag: String) -> Result<(), String> {
+pub fn notice_clear(app: AppHandle, tag: String) {
     #[cfg(windows)]
-    windows::clear(&app, &tag).map_err(|error| error.message())?;
+    windows::clear(&app, &tag);
     #[cfg(target_os = "macos")]
     {
         let _ = app;
@@ -91,7 +69,6 @@ pub fn notice_clear(app: AppHandle, tag: String) -> Result<(), String> {
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     let _ = (app, tag);
-    Ok(())
 }
 pub fn clear_all(app: &AppHandle) {
     #[cfg(windows)]
@@ -105,17 +82,18 @@ pub fn clear_all(app: &AppHandle) {
     let _ = app;
 }
 #[cfg_attr(not(any(windows, target_os = "macos")), allow(clippy::unnecessary_wraps))]
-fn shown(app: &AppHandle, notice: &Notice) -> Result<(), String> {
+fn shown(app: &AppHandle, window: &str, notice: &Notice) -> Result<(), String> {
     #[cfg(windows)]
     {
-        windows::show(app, notice, probing()).map_err(|error| error.message())
+        windows::show(app, window, notice, probing()).map_err(|error| error.message())
     }
     #[cfg(target_os = "macos")]
     {
-        macos::show(app, notice)
+        macos::show(app, window, notice)
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     {
+        let _ = (window, &notice.lead);
         let (app, title, body) = (app.clone(), notice.title.clone(), notice.body.clone());
         let on_the_window = app.clone();
         let _ = on_the_window.run_on_main_thread(move || {
@@ -126,62 +104,82 @@ fn shown(app: &AppHandle, notice: &Notice) -> Result<(), String> {
         Ok(())
     }
 }
+fn answering(app: &AppHandle, window: &str) -> Option<tauri::Window> {
+    app.get_window(window).or_else(|| orden_base::labels::host(app))
+}
+#[tauri::command(async)]
+pub fn notices_pressed(webview: tauri::Webview, app: AppHandle) -> Vec<Pressed> {
+    let here = webview.window();
+    let mut held = PRESSES.held().clone();
+    held.retain(|one| answering(&app, &one.window).is_some_and(|it| it.label() == here.label()));
+    held
+}
+#[tauri::command(async)]
+pub fn notice_press_taken(id: String) {
+    PRESSES.held().retain(|one| one.id != id);
+}
+pub fn window_gone(app: &AppHandle) {
+    let held = PRESSES.held().clone();
+    for window in held.iter().filter_map(|one| answering(app, &one.window)) {
+        let _ = PRESSED.tell(app, window.label(), &());
+    }
+}
 #[cfg_attr(not(any(windows, target_os = "macos")), allow(dead_code))]
-pub fn answered(app: &AppHandle, id: &str, act: Act, text: Option<String>) {
-    let label = in_windows(|windows| windows.get(id).cloned());
-    let window = label
-        .as_deref()
-        .and_then(|label| app.get_window(label))
-        .or_else(|| orden_base::labels::host(app));
-    let Some(window) = window else {
+pub fn answered(app: &AppHandle, window: &str, lead: &str, text: Option<String>) {
+    let opens = text.is_none();
+    let id = crate::reminders::fresh_nonce();
+    PRESSES.held().push(Pressed { id, lead: lead.into(), text, window: window.into() });
+    let Some(window) = answering(app, window) else {
+        #[cfg(target_os = "macos")]
+        if let Some(host) = crate::reminders::host() {
+            (host.reopen)(app);
+        }
         return;
     };
-    if act == Act::Open {
+    if opens {
         let _ = window.show();
         orden_placement::placement::raised(&window);
     }
-    let answer = Answer { id: id.to_string(), act, text };
-    let _ = PRESSED.tell(app, window.label(), &answer);
+    let _ = PRESSED.tell(app, window.label(), &());
 }
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn notice(id: &str, tag: &str) -> Notice {
-        Notice {
-            id: id.into(),
-            tag: tag.into(),
-            title: String::new(),
-            body: String::new(),
-            from: String::new(),
-            silent: true,
-            reply: None,
-        }
-    }
-    #[test]
-    fn a_notice_is_named_by_plain_characters() {
-        assert!(plain(&notice("00ff00ff00ff00ff", "c_3f9a0c1e5b7d4f2a8c6e0b1d3f5a7c9e")));
-        assert!(plain(&notice("ab", "terminal-12")));
-        assert!(!plain(&notice("", "a")));
-        assert!(!plain(&notice("ab", "")));
-        assert!(!plain(&notice("ab", "a b")));
-        assert!(!plain(&notice("ab", &"x".repeat(65))));
-        assert!(!plain(&notice("a\"b", "a")));
-    }
     #[test]
     fn the_page_reads_a_notice_as_it_writes_one() {
         let read: Notice = serde_json::from_value(serde_json::json!({
-            "id": "00ff", "tag": "c_1", "title": "Lucile", "body": "Hi", "from": "#thesis",
-            "silent": false, "reply": { "placeholder": "Reply", "send": "Send" },
+            "tag": "c_1", "title": "Lucile", "body": "Hi", "from": "#thesis", "silent": false,
+            "lead": "{\"to\":\"todos\"}", "reply": { "placeholder": "Reply", "send": "Send" },
         }))
         .expect("the page's shape");
         assert_eq!(read.reply.map(|reply| reply.send), Some("Send".to_string()));
-        let answer = serde_json::to_value(Answer {
+        let press = |text: Option<&str>| Pressed {
             id: "00ff".into(),
-            act: Act::Reply,
-            text: Some("ok".into()),
-        })
-        .expect("an answer");
-        assert_eq!(answer, serde_json::json!({ "id": "00ff", "act": "reply", "text": "ok" }));
+            lead: read.lead.clone(),
+            text: text.map(str::to_string),
+            window: "main".into(),
+        };
+        let said = |one: Pressed| serde_json::to_value(one).expect("a press");
+        let lead = "{\"to\":\"todos\"}";
+        assert_eq!(said(press(None)), serde_json::json!({ "id": "00ff", "lead": lead }));
+        assert_eq!(
+            said(press(Some("ok"))),
+            serde_json::json!({ "id": "00ff", "lead": lead, "text": "ok" })
+        );
+    }
+    #[test]
+    fn a_press_is_held_until_it_is_named_as_taken() {
+        let press = |id: &str| Pressed {
+            id: id.into(),
+            lead: String::new(),
+            text: None,
+            window: "main".into(),
+        };
+        PRESSES.held().extend([press("a"), press("b")]);
+        notice_press_taken("a".into());
+        notice_press_taken("a".into());
+        let left: Vec<_> = PRESSES.held().drain(..).map(|one| one.id).collect();
+        assert_eq!(left, ["b"]);
     }
 }

@@ -168,6 +168,8 @@ macro_rules! desktop_commands {
             orden_reminders::reminders::reminders_quietly,
             orden_reminders::notices::notice_show,
             orden_reminders::notices::notice_clear,
+            orden_reminders::notices::notices_pressed,
+            orden_reminders::notices::notice_press_taken,
             orden_ai::mcp::program::mcp_program,
             orden_mcp_client::commands::mcp_import,
             orden_mcp_client::commands::mcp_import_scan,

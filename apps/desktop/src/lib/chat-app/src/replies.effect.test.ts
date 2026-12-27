@@ -25,9 +25,8 @@ test('every reply typed on a push stays on the phone until the outbox of its own
     ready: true,
     accountId: 'ada',
     full: true,
-    answer: () => Promise.resolve(false),
-    post: (chat: string, draft: object) => {
-      if (!chats.full) return Promise.resolve(sent.push({ chat, ...draft }))
+    answer: (chat: string, draft: object) => {
+      if (!chats.full) return Promise.resolve(sent.push({ chat, ...draft }) > 0)
       refused++
       return Promise.reject(new Error('the disk is full'))
     },

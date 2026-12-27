@@ -74,7 +74,6 @@
   "apps/desktop/src/lib/mascot/src/animate.test.ts": 11,
   "apps/desktop/src/lib/modes/src/modes.test.ts": 2,
   "apps/desktop/src/lib/note-head/src/focus-back.test.ts": 1,
-  "apps/desktop/src/lib/notify/src/notify.test.ts": 1,
   "apps/desktop/src/lib/notify/test/contract.test.ts": 1,
   "apps/desktop/src/lib/online-link/src/link.test.ts": 1,
   "apps/desktop/src/lib/overview/src/Cells.effect.test.ts": 5,

@@ -151,6 +151,7 @@ export {
   type ChatsPort,
   chatsEnding,
 } from './chats'
+export type { ChatReplied, NoticeLead } from './notices'
 export type { PandocPicture, PickedFile } from './files'
 export type {
   Arrived,

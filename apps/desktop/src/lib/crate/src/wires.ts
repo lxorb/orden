@@ -143,9 +143,8 @@ export type NotesNamedIn = { path: string }
 export type NotesNothingIn = 'none'
 export type NotesStamp = { modified: number; created: number; len: number }
 export type NotesWrittenIn = { path: string; was: OverIn }
-export type NoticeIn = { id: string; tag: string; title: string; body: string; from: string; silent: boolean; reply?: ReplyIn | null | undefined }
-export type NoticesAct = 'open' | 'reply'
-export type NoticesAnswer = { id: string; act: NoticesAct; text?: string }
+export type NoticeIn = { tag: string; title: string; body: string; from: string; silent: boolean; lead: string; reply?: ReplyIn | null | undefined }
+export type NoticesPressed = { id: string; lead: string; text?: string }
 export type Now = { cpu: number | null; memory: number | null; boot: number | null }
 export type OldHomeHome = { from: string; to: string }
 export type One<T> = { id: number; what: T }
@@ -451,7 +450,9 @@ export interface Commands {
   new_window: { args: {  }; gives: undefined }
   note_evicted: { args: { path: string }; gives: boolean }
   notice_clear: { args: { tag: string }; gives: undefined }
+  notice_press_taken: { args: { id: string }; gives: undefined }
   notice_show: { args: { notice: NoticeIn }; gives: undefined }
+  notices_pressed: { args: {  }; gives: NoticesPressed[] }
   obsidian_vault_files: { args: { vault: string }; gives: VaultFile[] }
   obsidian_vaults: { args: {  }; gives: Vault[] }
   old_engine_databases: { args: {  }; gives: string | null }
@@ -668,7 +669,7 @@ export interface Wires {
   'orden://keyboard-left-page': KeyboardLeft
   'orden://keyboard-lent': null
   'orden://mcp': null
-  'orden://notice': NoticesAnswer
+  'orden://notice': null
   'orden://open-pages': null
   'orden://open-pdfs': null
   'orden://open-url': null

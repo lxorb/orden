@@ -897,9 +897,7 @@ class Session implements Fronted, Taker {
     if (this.inFront || now - this.lastNotice < NOTICE_EVERY) return true
     this.lastNotice = now
     const name = this.tab.running?.name ?? this.tab.shown
-    notify(notice.title ?? name, notice.body, `terminal-${this.tab.id}`, () => {
-      workspace.activeTabId = this.tab.id
-    })
+    notify(notice.title ?? name, notice.body, `terminal-${this.tab.id}`, { to: 'tab', tab: this.tab.id })
     return true
   }
   openOffered() {
