@@ -688,6 +688,7 @@ fn first_of_all(handle: &tauri::AppHandle) {
         chrome_page: engine::chrome_page,
         pick_folder: tauri_runtime_cef::pick_folder_for,
         history: engine::history::history,
+        save_cookies: engine::history::save_cookies,
         open_profile: |profile, answered| {
             engine::windowless::on_ui(move || {
                 tauri_runtime_cef::open_profile(&profile, |_| answered());

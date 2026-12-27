@@ -75,7 +75,12 @@ pub fn kept(window: &tauri::Window, then: impl FnOnce() + Send + 'static) {
                 go(&going);
             }
         };
-        keep(&page, answered);
+        let kept = page.clone();
+        keep(&page, move || {
+            if let Ok(engine) = crate::engine::engine() {
+                (engine.save_cookies)(&kept, Box::new(answered));
+            }
+        });
     }
     orden_base::lane::aside(move || {
         std::thread::sleep(PATIENCE);

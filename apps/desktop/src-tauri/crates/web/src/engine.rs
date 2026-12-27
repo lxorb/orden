@@ -42,6 +42,7 @@ pub struct Engine {
     pub chrome_page: fn(&PlatformWebview, &str, &str) -> Option<ChromePage>,
     pub pick_folder: fn(&str, Option<&std::path::Path>),
     pub history: fn(&PlatformWebview) -> Option<Entries>,
+    pub save_cookies: fn(&Webview, Box<dyn FnOnce() + Send>),
     pub open_profile: fn(PathBuf, Box<dyn FnOnce() + Send>),
 }
 static ENGINE: std::sync::OnceLock<Engine> = std::sync::OnceLock::new();

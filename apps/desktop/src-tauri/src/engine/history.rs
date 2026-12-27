@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use cef::*;
+use tauri_runtime_cef::WebviewCefExt as _;
 
 type Seen = Arc<Mutex<Vec<(String, bool)>>>;
 wrap_navigation_entry_visitor! {
@@ -49,4 +50,27 @@ pub(crate) fn history(
     let seen = seen.held().clone();
     let at = seen.iter().position(|(_, current)| *current)?;
     Some((seen.into_iter().map(|(url, _)| url).collect(), at))
+}
+
+type Then = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
+wrap_completion_callback! {
+    struct Saved {
+        then: Then,
+    }
+    impl CompletionCallback {
+        fn on_complete(&self) {
+            let then = self.then.held().take();
+            if let Some(then) = then {
+                then();
+            }
+        }
+    }
+}
+pub(crate) fn save_cookies(view: &tauri::Webview, then: Box<dyn FnOnce() + Send>) {
+    let _ = view.with_cef_webview(move |page| {
+        let context = page.browser().host().and_then(|host| host.request_context());
+        if let Some(cookies) = context.and_then(|context| context.cookie_manager(None)) {
+            cookies.flush_store(Some(&mut Saved::new(Arc::new(Mutex::new(Some(then))))));
+        }
+    });
 }
