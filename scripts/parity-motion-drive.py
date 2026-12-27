@@ -223,18 +223,17 @@ if (!m.bar) {
   m.bits = [...bar.children].slice(1, -1)
   m.probe = probe
   new ResizeObserver(() => { if (m.on) m.saw() }).observe(probe)
-  const pages = orden.pages
-  if (pages && !pages.__mo) {
-    const send = pages.send
-    pages.send = function (...said) {
-      const one = said[2] || {}
-      const row = [performance.timeOrigin + performance.now(), one.pane ? [one.pane.x, one.pane.y, one.pane.width, one.pane.height] : null, null, !!one.visible && !one.away]
-      if (m.on) m.sends.push(row)
-      const done = send.apply(this, said)
-      Promise.resolve(done).finally(() => { row[2] = performance.timeOrigin + performance.now() })
-      return done
+  const send = window.fetch
+  window.fetch = function (to, asked) {
+    const done = send.call(this, to, asked)
+    if (m.on && /[/]web_place$/.test(String(to))) {
+      const { pane, visible } = JSON.parse(asked.body)
+      const row = [performance.timeOrigin + performance.now(), [pane.x, pane.y, pane.width, pane.height], null, visible && pane.x > -10000]
+      m.sends.push(row)
+      const over = () => { row[2] = performance.timeOrigin + performance.now() }
+      done.then(over, () => undefined)
     }
-    pages.__mo = true
+    return done
   }
 }
 const box = (one) => { if (!one) return null; const r = one.getBoundingClientRect(); return r.width > 0 && r.height > 0 ? [r.x, r.y, r.width, r.height] : null }
@@ -715,11 +714,13 @@ def staged(app: App, window: Window, place: Place, out: pathlib.Path, kind: str,
 def row(item: int, check: str, web: Any, note: Any, ok: bool) -> dict[str, Any]:
     return {"item": item, "check": check, "platform": PLATFORM, "web": web, "note": note, "ok": bool(ok)}
 CHECKS = (("split", "split and join"), ("splitter", "resize by the splitter"), ("tabs", "switch tabs"), ("sidebar", "open and close the sidebar"), ("fill", "full window in and out"), ("window", "resize the window"))
-def motion_ok(*sides: dict[str, Any]) -> bool:
+def motion_ok(note: dict[str, Any], web: dict[str, Any] | None = None) -> bool:
+    sides = [note] if web is None else [note, web]
     if any("error" in side or side["read"] < 5 * ROUNDS for side in sides):
         return False
-    late = [side.get("placed_frames", side.get("sent_frames", 0.0)) for side in sides]
-    return max(late) <= PAGE_LATE and all(side[key] == 0 for side in sides for key in ("blank", "jump"))
+    if web is not None and web.get("placed_frames", math.inf) > PAGE_LATE:
+        return False
+    return all(side[key] == 0 for side in sides for key in ("blank", "jump"))
 def shown(said: Any) -> str:
     if not isinstance(said, dict):
         return str(said)
@@ -767,7 +768,7 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
         web_hover, web_idle, web_motion, web_reaches = staged(app, window, place, args.out, "web", base)
         for check, name in CHECKS:
             web, note = steady(web_motion[check]), steady(note_motion[check])
-            rows.append(row(5, name, web, note, motion_ok(web, note)))
+            rows.append(row(5, name, web, note, motion_ok(note, web)))
         reaches = web_reaches and note_reaches
         hover_ok = reaches and web_hover["cells"] >= COLS * ROWS // 2 and note_hover["cells"] >= COLS * ROWS // 2 and web_hover["frames"] <= HOVER_FRAMES and web_hover["frames"] <= note_hover["frames"] + HOVER_SLACK
         rows.append(row(10, "hover latency", web_hover if reaches else {"error": "the OS pointer does not reach the app"}, note_hover, hover_ok))
