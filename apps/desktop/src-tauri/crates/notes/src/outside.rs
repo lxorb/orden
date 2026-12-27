@@ -339,16 +339,20 @@ mod tests {
             put_text(&work.join(format!("{at}.md")), "12345");
         }
         let over = AtomicBool::new(false);
+        let (first, begun) = std::sync::mpsc::channel();
         let came = std::thread::scope(|threads| {
-            threads.spawn(|| {
+            let (work, over) = (&work, &over);
+            threads.spawn(move || {
                 for at in 0..20_000 {
                     if over.load(Ordering::Relaxed) {
                         break;
                     }
                     let new = fs::File::create_new(work.join(format!("new {at}.md")));
                     new.and_then(|new| new.sync_all()).expect("a new file");
+                    let _ = first.send(());
                 }
             });
+            begun.recv().expect("the first new file");
             let came = whole_into(&outside, &own);
             over.store(true, Ordering::Relaxed);
             came
