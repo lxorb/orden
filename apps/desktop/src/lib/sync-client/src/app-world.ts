@@ -33,7 +33,7 @@ import { windowsPath } from './places'
 import { invoke, isDesktop, isNative, joinPath, platform } from './ports'
 import { classifier } from './classify'
 import { accountOver, type Reading, readingOver, remoteFiles } from './transport'
-import { type Read, type SyncSignIn, wasOf } from '@orden/contracts'
+import { type Read, sentWas, type SyncSignIn, wasOf } from '@orden/contracts'
 import { ChangedSince, type Disk, type FileKind, type InList, type World } from './world'
 
 export interface Telling {
@@ -137,7 +137,7 @@ function diskOf(telling: Telling): Disk {
   }
 }
 export const lettingGo = {
-  drop: (path: string) => webInvoke<undefined>('let_go_note', { path }),
+  drop: (path: string, was: Read) => webInvoke<boolean>('let_go_note', { path, was: sentWas(wasOf(was)) }),
 }
 interface Listed {
   path: string

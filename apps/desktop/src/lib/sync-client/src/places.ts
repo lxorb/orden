@@ -167,7 +167,7 @@ export class SpaceState {
   readonly gone: Gone = new Map()
   readonly keeping: Keeping = {
     on: false,
-    going: new TrackedSet(() => this.keeps({})),
+    going: new Tracked<string>(() => this.keeps({})),
     used: new Tracked((id) =>
       this.owe('meta', usedOneKey(this.id, id), () => usedOneRow(this.id, id, this.keeping.used.get(id))),
     ),
@@ -373,6 +373,7 @@ export class SpaceState {
     if (from !== to) {
       this.unhold(id, from)
       this.hold(id, to)
+      this.keeping.going.delete(to)
       this.moves += 1
     }
     this.owe('entries', id, () => {

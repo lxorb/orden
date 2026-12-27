@@ -240,9 +240,9 @@ export class Core {
       for (const path of emptieds.get(space.space_id) ?? []) state.emptied.add(path)
       for (const id of unsures.get(space.space_id) ?? []) state.unsure.add(id)
       Object.assign(state, roots.get(space.space_id))
-      const { going = [], used: old, ...keeping } = keepings.get(space.space_id) ?? {}
+      const { going = new Map<string, string>(), used: old, ...keeping } = keepings.get(space.space_id) ?? {}
       Object.assign(state.keeping, keeping)
-      for (const path of going) state.keeping.going.add(path)
+      for (const [path, hash] of going) state.keeping.going.set(path, hash)
       const { used } = state.keeping
       for (const [id, one] of useds.get(space.space_id) ?? []) used.set(id, one)
       core.spaces.set(space.space_id, state)

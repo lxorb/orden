@@ -478,7 +478,7 @@ export interface Used {
 export interface Keeping {
   on: boolean
   readonly used: Tracked<Used>
-  readonly going: Set<string>
+  readonly going: Map<string, string>
   refused?: boolean
 }
 const KEEP = 'keep:'
@@ -488,7 +488,7 @@ export function keepKey(space: string): string {
 export interface Kept {
   on: boolean
   refused: boolean
-  going: string[]
+  going: Map<string, string>
   used?: Map<string, Used>
 }
 export function keepingOf(row: MetaRow): [string, Kept] | null {
@@ -496,10 +496,16 @@ export function keepingOf(row: MetaRow): [string, Kept] | null {
   try {
     const value: unknown = JSON.parse(row.value)
     if (!isRecord(value)) return null
+    const going = Array.isArray(value.going) ? value.going.filter((one) => typeof one === 'string') : []
+    const hashes = isRecord(value.goingHashes) ? value.goingHashes : {}
+    const hashOf = (path: string) => {
+      const hash = hashes[path]
+      return typeof hash === 'string' ? hash : ''
+    }
     const kept: Kept = {
       on: value.on === true,
       refused: value.refused === true,
-      going: Array.isArray(value.going) ? value.going.filter((one) => typeof one === 'string') : [],
+      going: new Map(going.map((path) => [path, hashOf(path)])),
     }
     if (isRecord(value.used)) {
       kept.used = new Map()
@@ -519,7 +525,8 @@ export function keepingRow(space: string, keeping: Keeping): MetaRow {
     key: keepKey(space),
     value: JSON.stringify({
       on: keeping.on,
-      going: [...keeping.going],
+      going: [...keeping.going.keys()],
+      ...(keeping.going.size ? { goingHashes: Object.fromEntries(keeping.going) } : {}),
       ...(keeping.refused ? { refused: true } : {}),
     }),
   }

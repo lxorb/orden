@@ -300,7 +300,7 @@ function here(entry: EntryRow): boolean {
   return entry.local_path !== ''
 }
 function heldByAnother(space: SpaceState, path: string, entry: EntryRow): boolean {
-  const holder = space.knownAt(path)
+  const holder = space.heldAt(path)
   return holder !== null && holder !== entry
 }
 function unsent(space: SpaceState, id: string): boolean {
@@ -351,7 +351,7 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
   const copies: { entry: EntryRow; at: string }[] = []
   const takenUp = async ({ entry, at }: { entry: EntryRow; at: string }): Promise<'done' | 'nowhere' | 'fold'> => {
     if (here(entry)) {
-      if (space.key(entry.local_path) !== space.key(at) && !space.knownAt(at)) copies.push({ entry, at })
+      if (!space.heldAt(at)) copies.push({ entry, at })
       queueBack(entry)
       return 'done'
     }

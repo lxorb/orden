@@ -81,7 +81,7 @@ export async function hearUnheard(engine: Engine): Promise<void> {
     if (!engine.core.firsts.has(space.id)) continue
     for (const { path, dir } of (await space.disk.list()) ?? []) {
       const full = space.full(path)
-      if (!dir && kept(engine, full, false) && !engine.entryAt(full)) await engine.foreign(full)
+      if (!dir && kept(engine, full, false) && !space.heldAt(path)) await engine.foreign(full)
     }
   }
 }

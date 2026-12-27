@@ -427,7 +427,12 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     await meta.change('identity', (was) => was ?? crypto.randomUUID())
     return (await meta.get('identity')) ?? null
   },
-  let_go_note: ({ path }) => rowsAt(path).drop(normalise(path), []),
+  async let_go_note({ path, was }) {
+    const at = normalise(path)
+    const asked = read(at, askedOf(at, was))
+    const seen = asked !== 'none' && (await readAs(at, asked.token, true))
+    return !!seen && rowsAt(at).drop(at, [], seen)
+  },
   scan_links: ({ root }) => scanLinks(root),
   list_stamps: ({ root }) => listStamps(root),
   spaces_root: () => '/',

@@ -1,3 +1,4 @@
+import type { Read } from '@orden/contracts'
 import type { Core } from './core'
 import { holdsDocument, unixLines } from './kinds'
 import type { SpaceState } from './places'
@@ -49,7 +50,7 @@ function mayLetGo(core: Core, space: SpaceState, entry: EntryRow): boolean {
   return !space.ops(id).length
 }
 export interface LettingGo {
-  drop(path: string): Promise<void>
+  drop(path: string, was: Read): Promise<unknown>
   leaving?(one: Leaving): Promise<void>
   turn?(path: string, run: (turn: Writes) => Promise<boolean>): Promise<boolean>
 }
@@ -135,7 +136,7 @@ async function lettingGo(
     const numbers = core.numbers.get(entry.id)
     core.forget(entry.id)
     core.wanted(space.id).set(entry.id, { docSeq: numbers?.pulled ?? 0, epoch: core.epochs.get(entry.id) ?? 1 })
-    space.keeping.going.add(entry.local_path)
+    if (text !== null) space.keeping.going.set(entry.local_path, entry.written_hash ?? '')
     space.keeping.used.delete(entry.id)
     space.put(entry, { local_path: '', written_hash: null })
     await core.commit()
@@ -143,9 +144,15 @@ async function lettingGo(
     return true
   })
 }
+export async function stillGoing(core: Core, space: SpaceState, path: string, text: string): Promise<boolean> {
+  const hash = space.keeping.going.get(path)
+  return !!hash && (await core.world.digest(unixLines(text))) === hash
+}
 async function finishGoing(core: Core, space: SpaceState, how: LettingGo) {
-  for (const path of [...space.keeping.going]) {
-    if (space.heldAt(path)?.local_path !== path) await how.drop(space.full(path))
+  for (const path of [...space.keeping.going.keys()]) {
+    const seen = await space.disk.look(space.full(path))
+    if (seen.kind === 'unread') continue
+    if (seen.kind === 'text' && (await stillGoing(core, space, path, seen.text))) await how.drop(space.full(path), seen)
     space.keeping.going.delete(path)
   }
   await core.commit()

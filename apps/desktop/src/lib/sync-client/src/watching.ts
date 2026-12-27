@@ -135,11 +135,11 @@ export async function watchFolders(how: Watching): Promise<Watched> {
           if (to !== undefined) lockedAlike(change.path, to)
           behind(how.engine.placed(change.path)?.space.id)
           return changed(how, change).finally(() => {
-            const stands = change.kind === 'removed' && how.engine.entryAt(change.path)
+            const stands = change.kind === 'removed' && how.engine.heldAt(change.path)
             if (!stands) how.tell({ ...news, changes: [change], scan: false })
           })
         },
-        tree: change.kind !== 'modified' || !how.engine.entryAt(change.path),
+        tree: change.kind !== 'modified' || !how.engine.heldAt(change.path),
       })
     }
     void drain()
@@ -193,7 +193,7 @@ async function changed(how: Omit<Watching, 'hear' | 'tell'>, change: SpaceChange
   if (!space || !how.ready(space.id) || !(await space.disk.here())) return
   const { disk } = space
   if (change.kind === 'renamed') {
-    if (!(engine.entryAt(change.from) ? carries : kept)(engine, change.path, change.dir)) {
+    if (!(engine.heldAt(change.from) ? carries : kept)(engine, change.path, change.dir)) {
       if (!kept(engine, change.from, change.dir)) return
       lockedAlike(change.from, change.path)
       return gone(engine, change.from)
@@ -203,8 +203,8 @@ async function changed(how: Omit<Watching, 'hear' | 'tell'>, change: SpaceChange
       await gone(engine, change.from)
       return engine.foreign(change.path, change.dir)
     }
-    const entry = engine.entryAt(change.from)
-    const respelled = entry !== null && entry === engine.entryAt(change.path)
+    const entry = engine.heldAt(change.from)
+    const respelled = entry !== null && entry === engine.heldAt(change.path)
     const left = respelled || !(await disk.exists(change.from))
     const there = await disk.exists(change.path)
     if (!left && there) lockedAlike(change.from, change.path)
@@ -223,7 +223,7 @@ async function changed(how: Omit<Watching, 'hear' | 'tell'>, change: SpaceChange
     await gone(engine, change.path)
     return
   }
-  const known = engine.entryAt(change.path)
+  const known = engine.heldAt(change.path)
   if (change.kind === 'created' || !change.dir) await engine.foreign(change.path, change.dir, change)
   if (known) return
   const inside = change.drive === undefined ? null : relative(space.row.root, change.path, engine.core.world.foldsCase)
@@ -235,7 +235,7 @@ function lockedAlike(from: string, to: string): void {
 }
 async function gone(engine: Engine, path: string): Promise<void> {
   const space = engine.placed(path)?.space
-  if (!space || engine.ownWork(path) || !engine.entryAt(path)) return
+  if (!space || engine.ownWork(path) || !engine.heldAt(path)) return
   const absent = await space.disk.absent(path, ONE)
   if (absent) await engine.missing(path, absent)
 }
@@ -262,7 +262,7 @@ export async function scanned(how: Omit<Watching, 'hear' | 'tell'>, root: string
   const alone = new Alone(
     new Set(
       ours
-        .filter(({ one, inside }) => one.unlisted && (space.knownAt(inside)?.kind ?? 'folder') === 'folder')
+        .filter(({ one, inside }) => one.unlisted && (space.heldAt(inside)?.kind ?? 'folder') === 'folder')
         .map(({ inside }) => space.key(inside)),
     ),
   )
@@ -273,7 +273,7 @@ export async function scanned(how: Omit<Watching, 'hear' | 'tell'>, root: string
   const away = known.filter(({ local_path }) => !seen.has(space.key(local_path)))
   const take = async ({ one, inside }: Found) => {
     if (withAbove(folderOf(space.key(inside))).some((folder) => unknown.has(folder))) return
-    const entry = space.knownAt(inside)
+    const entry = space.heldAt(inside)
     if (one.unlisted && !one.dir) {
       if (entry) await engine.foreign(one.path)
     } else if (!entry || (!one.dir && (entry.mtime !== one.mtime || entry.size !== one.size))) {
@@ -283,7 +283,7 @@ export async function scanned(how: Omit<Watching, 'hear' | 'tell'>, root: string
   }
   const strangers: Found[] = []
   for (const one of ours) {
-    if (space.knownAt(one.inside)) await alone.judge([space.key(one.inside)], () => take(one))
+    if (space.heldAt(one.inside)) await alone.judge([space.key(one.inside)], () => take(one))
     else strangers.push(one)
   }
   const found = new Map(strangers.map(({ one, inside }) => [inside, one]))
@@ -316,7 +316,7 @@ async function followed(
   strangers: ReadonlyMap<string, Listed>,
   alone: Alone,
 ): Promise<void> {
-  const moves = went.map((one) => ({ ...one, entry: space.knownAt(one.from) }))
+  const moves = went.map((one) => ({ ...one, entry: space.heldAt(one.from) }))
   for (const { entry, to } of moves) {
     const one = strangers.get(to)
     if (!one || !entry?.local_path || entry.local_path === to) continue

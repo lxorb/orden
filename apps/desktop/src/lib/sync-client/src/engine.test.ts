@@ -26,7 +26,19 @@ import { MemoryDisk } from './memory-disk'
 import { MemoryStore } from './memory-store'
 import { put, remove, scan, StoreError, type Change } from './store'
 import { wroteNow } from './project'
-import { type Doing, doingKey, GONE_KEPT, rootKey, rootOf, rootRow, wantedOf, wantedRow } from './records'
+import {
+  type Doing,
+  doingKey,
+  GONE_KEPT,
+  keepingOf,
+  keepingRow,
+  rootKey,
+  rootOf,
+  rootRow,
+  Tracked,
+  wantedOf,
+  wantedRow,
+} from './records'
 import { ChangedSince, type World } from './world'
 import { noteOf } from '../test/note-of'
 import { pageSaves } from '../test/page-saves'
@@ -2072,6 +2084,15 @@ describe('the folder watcher', () => {
     await here.engine.pass(SPACE)
     stop()
     expect(await textOn(here.account, PLAN)).toBe('never read mk1z')
+  })
+  test('keeps what is still to be let go in a row that v0.23.4 reads as its own, and reads the row of v0.23.4 (lxorb/orden-issues#3068)', () => {
+    const going = new Map([['Plan.md', 'hash']])
+    const row = keepingRow(SPACE, { on: true, used: new Tracked(() => undefined), going })
+    const value = JSON.parse(String(row.value)) as { going: unknown }
+    expect(value.going).toEqual(['Plan.md'])
+    expect(keepingOf(row)?.[1].going).toEqual(going)
+    const older = { ...row, value: JSON.stringify({ on: true, used: {}, going: ['Plan.md'] }) }
+    expect(keepingOf(older)?.[1].going).toEqual(new Map([['Plan.md', '']]))
   })
   test('keeps what it saw of a folder in a row that v0.23.4 takes for its own and drops with its first commit (lxorb/orden-issues#2848)', () => {
     const row = rootRow(SPACE, { rootId: 'drive', left: 'other' })

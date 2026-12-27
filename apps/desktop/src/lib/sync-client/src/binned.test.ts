@@ -1,4 +1,5 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
+import { ChangedSince } from '@orden/contracts'
 import { frame } from '@orden/sync-core'
 import { Clock, ReferenceAccount, type Route, SEEDED } from '@orden/sync-core/sim'
 import { TEXT } from '@orden/rooms'
@@ -49,6 +50,20 @@ async function binned(device: FreshDevice, path: string, back: string) {
 async function passes(...devices: FreshDevice[]) {
   for (let round = 0; round < 4; round += 1) for (const one of devices) await one.engine.pass('sim')
 }
+test.each<[string, (here: FreshDevice) => Promise<unknown>]>([
+  ['deleted', (here) => bin(here, 'Plan.md')],
+  ['renamed', (here) => move(here, 'Plan.md', 'Mine.md')],
+])(
+  'a note %s here just as sync gives it another name is told as changed, and stays (lxorb/orden-issues#3068)',
+  async (_, acts) => {
+    const { here, there } = await two()
+    await move(there, 'Plan.md', 'Later.md')
+    await passes(there)
+    vi.spyOn(here.engine.core, 'ended').mockImplementationOnce(() => passes(here))
+    await expect(acts(here)).rejects.toThrow(ChangedSince)
+    expect([...here.disk.files.keys()].map(nameOf).sort()).toEqual(['Ideas.md', 'Later.md'])
+  },
+)
 describe('words the account does not have yet, deleted and restored (lxorb/orden-issues#2029)', () => {
   const cases = [false, true].flatMap((folder) =>
     [false, true].flatMap((edited) =>

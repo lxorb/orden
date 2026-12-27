@@ -27,7 +27,7 @@ import { holdsDocument } from './kinds'
 import { holderOf } from '@orden/markdown/pages'
 import { claimed, restNoLonger, waitsForBytes, waitsForRight } from './files'
 import { foldedOut, foldIn, hashWritten, type Landing, landing } from './ingest'
-import { away, awayUnder, type LettingGo, trim, used } from './keeping'
+import { away, awayUnder, type LettingGo, stillGoing, trim, used } from './keeping'
 import { isLocal, localPass } from './local'
 import { hiddenPath, nameOf, norm, type SpaceState } from './places'
 import { handing, pass, type Passed, pullNow, readOnly, resting, settleDisk } from './pass'
@@ -177,6 +177,10 @@ export class Engine implements AskedEngine {
   entryAt(path: string) {
     const placed = this.placed(path)
     return placed?.space.knownAt(placed.path) ?? null
+  }
+  heldAt(path: string) {
+    const placed = this.placed(path)
+    return placed?.space.heldAt(placed.path) ?? null
   }
   leavesOut(path: string): boolean {
     const placed = this.placed(path)
@@ -384,7 +388,7 @@ export class Engine implements AskedEngine {
     await placed?.space.rowStands(placed.path)
     if (!placed || placed.space.unjudged(placed.path)) return null
     if (placed.space.rootId === null) await this.takenUp(placed.space)
-    const there = placed.space.knownAt(placed.path)
+    const there = placed.space.heldAt(placed.path)
     if (there) {
       if (mergeable !== undefined) mergeableAfter(placed.space, there, mergeable)
       await this.core.commit()
@@ -433,7 +437,7 @@ export class Engine implements AskedEngine {
       let found: string | null = null
       for (const one of places) {
         for (let ends = changing(one); ends; ends = changing(one)) await ends
-        if (one !== path && this.entryAt(one)) continue
+        if (one !== path && this.heldAt(one)) continue
         if (!(await this.placed(one)?.space.disk.exists(one))) continue
         found = one
         break
@@ -495,6 +499,10 @@ export class Engine implements AskedEngine {
       return
     }
     const entry = was.space.knownAt(was.path)
+    if (entry && !entry.local_path && (await now.space.disk.exists(to))) {
+      this.unheard.set(to, false)
+      return
+    }
     const here = !entry || (await was.space.disk.here())
     if (here) moved(this.core, was.space, was.path, now.path)
     else intended(this.core, was.space, entry, now.path)
@@ -511,10 +519,10 @@ export class Engine implements AskedEngine {
     })
   }
   async moving(from: string, to: string, run: () => Promise<void>): Promise<void> {
-    await this.free(from, to)
     const was = this.placed(from)
     const now = this.placed(to)
     const entry = was?.space.knownAt(was.path)
+    await this.free(from, to)
     if (was && was.space !== now?.space) {
       await this.leaving(was, entry?.id, async () => {
         await run()
@@ -557,9 +565,10 @@ export class Engine implements AskedEngine {
     await this.inHand(was, id, [], run)
   }
   async removing(path: string, run: () => Promise<unknown>): Promise<void> {
-    await this.free(path)
     const placed = this.placed(path)
-    await this.inHand(placed, placed?.space.knownAt(placed.path)?.id, [path], async () => {
+    const id = placed?.space.knownAt(placed.path)?.id
+    await this.free(path)
+    await this.inHand(placed, id, [path], async () => {
       const back = await run()
       await this.at(path, () => this.remove(path, 'person', typeof back === 'string' ? back : undefined))
     })
@@ -587,7 +596,9 @@ export class Engine implements AskedEngine {
       if (placed) {
         const { space, path } = placed
         await Promise.all(entries.flatMap((entry) => space.settling.get(entry.id) ?? []))
-        if (space.knownAt(path)?.id !== id) throw new ChangedSince(path)
+        const lies = await space.disk.exists(space.full(path))
+        const known = space.knownAt(path)
+        if (known?.id !== id || (known && !known.local_path && lies)) throw new ChangedSince(path)
       }
       await run()
     } finally {
@@ -736,7 +747,7 @@ export class Engine implements AskedEngine {
       }
       const paths = listed ?? [...found].map((entry) => entry.local_path)
       if (mark.replaced) return { mark, missing, standing: await standingIn(this.core, space, disk, paths, missing) }
-      const loose = missing.size ? paths.filter((path) => !space.knownAt(path)) : []
+      const loose = missing.size ? paths.filter((path) => !space.heldAt(path)) : []
       const seen = await standingIn(this.core, space, disk, loose, missing)
       return { mark, missing, standing: seen.filter(({ entry, same }) => same && missing.has(entry)) }
     })
@@ -856,7 +867,7 @@ export class Engine implements AskedEngine {
     const { space } = placed
     const changing = space.changing(placed.path)
     if (changing) return changing.then(() => false)
-    const entry = this.entryAt(path)
+    const entry = space.heldAt(placed.path)
     if (!entry) {
       const at = this.core.went.length ? await this.standing(path) : path
       if (at !== null && at !== path) return this.known(at, folder, settled, stamp)
@@ -867,23 +878,23 @@ export class Engine implements AskedEngine {
     if (entry.kind === 'file') this.core.touched.add(entry.id)
     else await foldedOut(this.core, space, entry)
     await this.core.commit()
-    return this.entryAt(path) === entry
+    return this.heldAt(path) === entry
   }
   private async met({ space, path }: Placed, full: string, folder: boolean, settled: boolean): Promise<boolean> {
     if (space.leavesOut(path)) return true
-    if (space.knownAt(path)) return false
+    if (space.heldAt(path)) return false
     if (!this.core.firsts.has(space.id)) return true
     const awaited = space.wantedAt(path).flatMap((id) => space.entries.get(id) ?? [])
     const unread = awaited.some((one) => !one.local_path && Core.isDocument(one) && !this.core.hasDoc(one.id))
-    if (space.unjudged(path) || (settled ? unread : awaited.length)) {
+    if (space.unjudged(path) || (!space.knownAt(path) && (settled ? unread : awaited.length))) {
       this.unheard.set(full, folder)
       return true
     }
     const document = !folder && holdsDocument(kindOfName(path))
     if (!folder && (isPictureCopy(path) || (!document && !this.core.world.blobs))) return true
     const words = document ? await wordsToKeep(space.disk, full) : (await space.disk.exists(full)) && {}
-    if (!words) return true
-    const free = () => !this.core.hands.size && !space.changing(path) && !space.knownAt(path) && !space.unjudged(path)
+    if (!words || (words.text !== undefined && (await stillGoing(this.core, space, path, words.text)))) return true
+    const free = () => !this.core.hands.size && !space.changing(path) && !space.heldAt(path) && !space.unjudged(path)
     const held = { same: true }
     const id = await this.make(full, folder, words.text, undefined, (ready) => {
       held.same = free()

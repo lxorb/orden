@@ -6,7 +6,8 @@ export const owedSync = owed<Owing>('sync')
 export async function takeOwed(
   engine: {
     foreign(path: string): Promise<void>
-    entryAt(path: string): { id: string } | null | undefined
+    entryAt(path: string): { id: string } | null
+    heldAt(path: string): { id: string } | null
   },
   what: Owing,
   follow: (op: SyncFileOp) => unknown,
@@ -17,7 +18,7 @@ export async function takeOwed(
   }
   const { op } = what
   if (op.op !== 'created' && op.kind !== 'space') {
-    const there = engine.entryAt(op.op === 'moved' ? op.from : op.path)
+    const there = op.op === 'moved' ? engine.entryAt(op.from) : engine.heldAt(op.path)
     if (!there || (what.entry !== undefined && there.id !== what.entry)) return
   }
   await follow(op)

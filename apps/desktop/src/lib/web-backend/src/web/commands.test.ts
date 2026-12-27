@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import type { Entry } from '@orden/contracts'
+import { type Entry, type Read, sentWas, wasOf } from '@orden/contracts'
 import type { SpaceLinks } from '@orden/scan/note'
 import { indexed } from '@orden/scan/indexed'
 import { overRead, saved } from '../../../../../test/look'
@@ -234,6 +234,18 @@ test('a change that landed answers so, though no other tab could be told', async
   expect(await write('/Notes/Idea.md', 'kept')).toBeNull()
   expect(await read('/Notes/Idea.md')).toBe('kept')
 })
+test('a note is let go only as it was read (lxorb/orden-issues#3068)', async () => {
+  const path = '/Notes/Later.md'
+  await webInvoke('create_folder', { path: '/Notes' })
+  await write(path, 'words')
+  const was = sentWas(wasOf(await webInvoke<Read>('look_note', { path, raw: true })))
+  await write(path, 'new words')
+  expect(await webInvoke('let_go_note', { path, was })).toBe(false)
+  expect(await read(path)).toBe('new words')
+  await expect(webInvoke('let_go_note', { path })).rejects.toThrow('came without what was read there')
+  expect(await overRead(webInvoke, 'let_go_note', { path })).toBe(true)
+  expect(await webInvoke('look_note', { path, raw: true })).toEqual({ kind: 'gone' })
+})
 describe('what goes with a file', () => {
   const paper = '/Notes/Talk.pages.pdf'
   beforeEach(async () => {
@@ -245,7 +257,7 @@ describe('what goes with a file', () => {
     const names = async (options = {}) => (await treeOf({ options })).children.map((one) => one.name)
     expect(await names()).toEqual(['Talk.pages'])
     expect(await names({ papers: true })).toEqual(['Talk.pages', 'Talk.pages.pdf'])
-    await webInvoke('let_go_note', { path: '/Notes/Talk.pages' })
+    await overRead(webInvoke, 'let_go_note', { path: '/Notes/Talk.pages' })
     expect(await names()).toEqual(['Talk.pages.pdf'])
     await write('/Notes/New.pages', '{}')
     await rename(paper, '/Notes/New.pages.pdf', { hold: true })
@@ -291,7 +303,7 @@ describe('spaces', () => {
   test.each<[string, () => Promise<unknown>]>([
     ['trashed', () => trash('/Notes/In/Read me.md')],
     ['deleted', () => overRead(webInvoke, 'delete_note', { path: '/Notes/In/Read me.md' })],
-    ['let go', () => webInvoke('let_go_note', { path: '/Notes/In/Read me.md' })],
+    ['let go', () => overRead(webInvoke, 'let_go_note', { path: '/Notes/In/Read me.md' })],
     ['moved to another space', () => rename('/Notes/In/Read me.md', '/Work/Read me.md')],
     ['deleted with its folder', () => goneForGood('/Notes/In', 'folder')],
   ])(

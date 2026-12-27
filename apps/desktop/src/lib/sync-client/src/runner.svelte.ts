@@ -1146,9 +1146,8 @@ class Runner {
         const indexing = this.indexing
         const went = await engine.trim(await keptBudget(), {
           ...lettingGo,
-          drop: async (path: string) => {
-            await lettingGo.drop(path)
-            keptAway.went(path)
+          drop: async (path, was) => {
+            if (await lettingGo.drop(path, was)) keptAway.went(path)
           },
           turn: (path, run) => oneWriteAt(path, run),
           ...(indexing ? { leaving: (one: Leaving) => indexing.leaving(one) } : {}),

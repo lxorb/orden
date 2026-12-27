@@ -477,6 +477,77 @@ describe('a browser that keeps only the words it uses', () => {
     expect(browser.pulled).toEqual([])
     expect(browser.disk.files.size).toBe(0)
   })
+  test.each([
+    ['a note put back', 'Box/Plan.md'],
+    ['a note put back with its folder', 'Box'],
+  ])(
+    '%s where another of its name is listed is the note it was, and no file is left alone (lxorb/orden-issues#3068)',
+    async (_, gone) => {
+      const account = new ReferenceAccount(new Clock(), SEEDED)
+      const other = await fresh(account, 'o', { lazy: false })
+      await other.engine.pass(SPACE)
+      const [plan, boxed] = [`${ROOT}/Plan.md`, `${ROOT}/Box/Plan.md`]
+      await other.disk.mkdir(`${ROOT}/Box`)
+      await other.engine.created(`${ROOT}/Box`, true)
+      await other.engine.moving(plan, boxed, () => other.disk.move(plan, boxed))
+      await other.engine.pass(SPACE)
+      const browser = await fresh(account, 'b')
+      await browser.engine.pass(SPACE)
+      await browser.engine.fetch(boxed)
+      const words = (await browser.disk.read(boxed)) ?? ''
+      await browser.engine.removing(`${ROOT}/${gone}`, async () => {
+        await browser.disk.remove(`${ROOT}/${gone}`)
+        return 'back'
+      })
+      await other.engine.moving(boxed, plan, () => other.disk.move(boxed, plan))
+      await other.disk.typed(boxed, 'another')
+      await other.engine.created(boxed, false, 'another')
+      await other.engine.pass(SPACE)
+      await browser.engine.pass(SPACE)
+      expect(browser.engine.awayFiles().map((one) => one.path)).toContain(boxed)
+      await browser.disk.typed(boxed, words)
+      expect(await browser.engine.restored(`${ROOT}/${gone}`, 'back')).toBe(true)
+      for (const one of [browser, other, browser, other]) await one.engine.pass(SPACE)
+      const live = [...account.tree.entries.values()].filter((one) => one.kind === 'note' && !one.deleted)
+      expect(live).toHaveLength(3)
+      for (const path of browser.disk.files.keys()) expect(browser.engine.entryAt(path)?.local_path).toBeTruthy()
+      expect(browser.disk.files.get(`${ROOT}/${browser.engine.core.entry(PLAN)?.local_path ?? ''}`)).toBe(words)
+    },
+  )
+  test('a note made where another of its name was listed meanwhile is a note of its own, and is sent (lxorb/orden-issues#3068)', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const browser = await fresh(account, 'b')
+    await browser.engine.pass(SPACE)
+    await browser.disk.typed(`${ROOT}/Plan.md`, 'mine')
+    const made = await browser.engine.created(`${ROOT}/Plan.md`, false, 'mine')
+    for (let round = 0; round < 3; round += 1) await browser.engine.pass(SPACE)
+    const names = [PLAN, made ?? ''].map((id) => account.tree.entries.get(id)?.name)
+    expect(names).toEqual(['Plan.md', 'Plan 2.md'])
+    expect([...browser.disk.files]).toEqual([[`${ROOT}/Plan 2.md`, 'mine']])
+    expect(browser.engine.awayFiles().map((one) => one.path)).toContain(`${ROOT}/Plan.md`)
+  })
+  test.each(['deleted', 'renamed'])(
+    'a file %s before its making is through is told as changed, and the listed note of its name stays (lxorb/orden-issues#3068)',
+    async (how) => {
+      const account = new ReferenceAccount(new Clock(), SEEDED)
+      const browser = await fresh(account, 'b')
+      await browser.engine.pass(SPACE)
+      const [plan, mine] = [`${ROOT}/Plan.md`, `${ROOT}/Mine.md`]
+      await browser.disk.typed(plan, 'mine')
+      const made = browser.engine.created(plan, false, 'mine')
+      const acts =
+        how === 'deleted'
+          ? browser.engine.removing(plan, () => browser.disk.remove(plan))
+          : browser.engine.moving(plan, mine, () => browser.disk.move(plan, mine))
+      await expect(acts).rejects.toThrow('changed since it was read')
+      await made
+      for (let round = 0; round < 3; round += 1) await browser.engine.pass(SPACE)
+      const live = [...account.tree.entries.values()].filter((one) => !one.deleted)
+      expect(live.map((one) => one.name).sort()).toEqual(['Ideas.md', 'Plan 2.md', 'Plan.md'])
+      expect(account.tree.entries.get(PLAN)?.name).toBe('Plan.md')
+      expect([...browser.disk.files]).toEqual([[`${ROOT}/Plan 2.md`, 'mine']])
+    },
+  )
   test('a delete of a note kept away takes the words it was listed with, and no later ones', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const other = await fresh(account, 'o', { lazy: false })

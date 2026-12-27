@@ -99,7 +99,7 @@ describe('a launch scan', () => {
         ['g', gone],
       ]),
       key: (path: string) => path,
-      knownAt: () => null,
+      heldAt: () => null,
       paths: () => new Map(),
     }
     const how = {
@@ -165,7 +165,7 @@ describe('a whole scan of a space that is there', () => {
     rootId: 'disk',
     entries,
     key: (path: string) => path,
-    knownAt: (path: string) => entries.get(`${ROOT}/${path}`) ?? null,
+    heldAt: (path: string) => entries.get(`${ROOT}/${path}`) ?? null,
     paths: () => new Map(),
   })
   const engineOf = (space: ReturnType<typeof spaceOf>, on: { there: Set<string> }) => ({
@@ -175,7 +175,7 @@ describe('a whole scan of a space that is there', () => {
     }),
     foreign: vi.fn((_path: string, _dir?: boolean) => Promise.resolve()),
     placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
-    entryAt: (path: string) => space.entries.get(path) ?? null,
+    heldAt: (path: string) => space.entries.get(path) ?? null,
     ownWork: () => false,
     leavesOut: () => false,
     core: {
@@ -224,7 +224,7 @@ describe('what is heard while a first pass runs', () => {
       rootId: 'disk',
       entries,
       key: (path: string) => path,
-      knownAt: () => null,
+      heldAt: () => null,
       paths: () => new Map(),
     }
     let ready = false
@@ -232,7 +232,7 @@ describe('what is heard while a first pass runs', () => {
       engine: {
         foreign,
         placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
-        entryAt: () => null,
+        heldAt: () => null,
         ownWork: () => false,
         leavesOut: () => false,
         core: {
@@ -323,14 +323,14 @@ describe('a rename another program makes', () => {
       rootId: 'disk',
       entries: new Map(),
       key: (path: string) => path,
-      knownAt: () => null,
+      heldAt: () => null,
       paths: () => new Map(),
     }
     const watched = await watchFolders({
       engine: {
         foreign: () => Promise.resolve(),
         placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
-        entryAt: () => null,
+        heldAt: () => null,
         ownWork: () => false,
         leavesOut: () => false,
         core: {
@@ -386,7 +386,7 @@ describe('a note another program moves', () => {
       rootId: 'disk',
       entries: new Map(),
       key: (path: string) => path,
-      knownAt: () => null,
+      heldAt: () => null,
       paths: () => new Map(),
     })
     const spaces = new Map([ROOT, OTHER].map((root) => [root, spaceAt(root)]))
@@ -399,7 +399,7 @@ describe('a note another program moves', () => {
           const root = rootOf(path)
           return { space: spaces.get(root), path: path.slice(root.length + 1) }
         },
-        entryAt: (path: string) => (there.includes(path) ? null : { id: path }),
+        heldAt: (path: string) => (there.includes(path) ? null : { id: path }),
         ownWork: () => false,
         leavesOut: () => false,
         core: {
@@ -496,14 +496,14 @@ describe('a space whose folder is gone', () => {
       rootId: 'disk',
       entries,
       key: (path: string) => path,
-      knownAt: (path: string) => entries.get(`${ROOT}/${path}`) ?? null,
+      heldAt: (path: string) => entries.get(`${ROOT}/${path}`) ?? null,
       paths: () => new Map(),
     }
     const watching = await watchFolders({
       engine: {
         missing: removed,
         placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
-        entryAt: (path: string) => entries.get(path) ?? null,
+        heldAt: (path: string) => entries.get(path) ?? null,
         ownWork: () => false,
         leavesOut: () => false,
         core: {
@@ -572,7 +572,7 @@ describe('a space whose folder came back', () => {
       rootId: 'disk',
       entries,
       key: (path: string) => path,
-      knownAt: (path: string) => entries.get(`${ROOT}/${path}`) ?? null,
+      heldAt: (path: string) => entries.get(`${ROOT}/${path}`) ?? null,
       paths: () => new Map(),
     }
     const on = { batches: 0, there: new Set([files[0]]) }
@@ -583,7 +583,7 @@ describe('a space whose folder came back', () => {
         missing: removed,
         foreign: () => Promise.resolve(),
         placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
-        entryAt: (path: string) => entries.get(path) ?? null,
+        heldAt: (path: string) => entries.get(path) ?? null,
         ownWork: () => false,
         leavesOut: () => false,
         core: {

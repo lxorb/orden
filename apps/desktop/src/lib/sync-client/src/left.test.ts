@@ -2,9 +2,9 @@ import { describe, expect, test, vi } from 'vitest'
 import { providePort } from '@orden/contracts'
 import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
 import { leaveSpaces } from '../../left-spaces/src/api'
-import { freshDevice } from '../test/sim-device'
+import { form, type FreshDevice, freshDevice, restarted } from '../test/sim-device'
 import { bytesOf } from '../test/test-world'
-import { dropLeft, ownRoots, sentRoots } from './left'
+import { dropLeft, hearUnheard, ownRoots, sentRoots } from './left'
 import { firstPass } from './migrate'
 
 const papers = vi.hoisted(() => ({ taken: '' }))
@@ -135,4 +135,129 @@ describe('a space signed out of (#2252)', () => {
     expect(ownRoots('alice')).toEqual([root])
     hidden()
   })
+})
+const [ROOT, PLAN] = ['/fresh/here', '/fresh/here/Plan.md']
+async function listedOnly() {
+  const account = new ReferenceAccount(new Clock(), [])
+  const there = await freshDevice(account, 'there', { 'Plan.md': 'words' })
+  form.few = true
+  const here = await freshDevice(account, 'here')
+  form.few = false
+  for (const one of [there, here]) {
+    expect(await firstPass(one.engine.core, one.space(), null)).toBe(true)
+    await one.engine.pass('sim')
+  }
+  expect(here.engine.awayFiles().map((one) => one.path)).toEqual([PLAN])
+  return { account, there, here, disk: here.disk }
+}
+test.each(['mine', 'words'])(
+  'a file of no note at the name of a listed one, "%s", is taken up at the next start, and can be deleted (lxorb/orden-issues#3068)',
+  async (words) => {
+    const { account, there, here, disk } = await listedOnly()
+    await disk.typed(PLAN, words)
+    const engine = await restarted(here, here.engine)
+    const goes = (path: string) => engine.removing(path, () => disk.remove(path))
+    await expect(goes(PLAN)).rejects.toThrow('changed since it was read')
+    await hearUnheard(engine)
+    const [file = ''] = disk.files.keys()
+    expect(engine.heldAt(file)).toBeTruthy()
+    expect(disk.files.get(file)).toBe(words)
+    await goes(file)
+    expect(disk.files.size).toBe(0)
+    for (const one of [engine, there.engine, engine]) await one.pass('sim')
+    expect(Object.values((await account.view()).texts)).toEqual(['words'])
+    expect([...there.disk.files.values()]).toEqual(['words'])
+  },
+)
+test('a file of no note renamed away from the name of a listed one becomes a note, and the listed one keeps its name (lxorb/orden-issues#3068)', async () => {
+  const { account, there, here, disk } = await listedOnly()
+  await disk.typed('/fresh/here/Mine.md', 'mine')
+  await here.engine.moved(PLAN, '/fresh/here/Mine.md')
+  for (const one of [here, there, here]) await one.engine.pass('sim')
+  const names = [...account.tree.entries.values()].filter((one) => !one.deleted).map((one) => one.name)
+  expect(names.sort()).toEqual(['Mine.md', 'Plan.md'])
+  expect(here.engine.heldAt('/fresh/here/Mine.md')).toBeTruthy()
+})
+test.each<[string, (engine: FreshDevice['engine']) => Promise<unknown>]>([
+  ['the next start', hearUnheard],
+  ['signing out', (engine) => sentRoots(engine, [ROOT], () => Promise.resolve(true))],
+])(
+  'a file still to be let go after a crash makes no second note at %s, though another device wrote meanwhile (lxorb/orden-issues#3068)',
+  async (_, hears) => {
+    const { account, there, here, disk } = await listedOnly()
+    expect(await here.engine.fetch(PLAN)).toBe(true)
+    await here.engine.pass('sim')
+    const drop = (path: string) => disk.remove(path)
+    await expect(here.engine.trim(0, { drop: () => Promise.reject(new Error('closed')) })).rejects.toThrow('closed')
+    expect([...disk.files.keys()]).toEqual([PLAN])
+    await there.disk.typed('/fresh/there/Plan.md', 'other words')
+    await there.engine.foreign('/fresh/there/Plan.md')
+    await there.engine.pass('sim')
+    const engine = await restarted(here, here.engine)
+    await engine.pass('sim')
+    const lookSpace = vi.fn(() => Promise.resolve([[PLAN, 't']]))
+    const hidden = providePort('sync.workspace', { spaces: [], lookSpace } as never)
+    await hears(engine)
+    hidden()
+    await engine.trim(1e9, { drop })
+    for (const one of [engine, there.engine, engine]) await one.pass('sim')
+    expect(Object.values((await account.view()).texts)).toEqual(['other words'])
+    expect(disk.files.size).toBe(0)
+  },
+)
+async function letGoCut() {
+  const { account, there, here, disk } = await listedOnly()
+  expect(await here.engine.fetch(PLAN)).toBe(true)
+  await here.engine.pass('sim')
+  await expect(here.engine.trim(0, { drop: () => Promise.reject(new Error('closed')) })).rejects.toThrow('closed')
+  const engine = await restarted(here, here.engine)
+  const space = engine.core.spaces.get('sim')
+  if (!space) throw new Error('no space')
+  return { account, there, disk, engine, space }
+}
+test.each<[string, (cut: Awaited<ReturnType<typeof letGoCut>>) => Promise<unknown>, string[]]>([
+  ['at once', () => Promise.resolve(), ['new words', 'words']],
+  [
+    'after the note was fetched and deleted',
+    async ({ engine, disk }) => {
+      expect(await engine.fetch(PLAN)).toBe(true)
+      await engine.removing(PLAN, () => disk.remove(PLAN))
+      await engine.pass('sim')
+    },
+    ['new words'],
+  ],
+  [
+    'after the browser came to keep every note and deleted it',
+    async ({ engine, disk, space }) => {
+      space.keeps({ refused: true })
+      for (let n = 0; n < 3; n += 1) await engine.pass('sim')
+      await engine.removing(PLAN, () => disk.remove(PLAN))
+      await engine.pass('sim')
+    },
+    ['new words'],
+  ],
+])(
+  'new words at the place of a file still to be let go are kept and sent, written %s (lxorb/orden-issues#3068)',
+  async (_, before, left) => {
+    const cut = await letGoCut()
+    const { account, there, disk, engine, space } = cut
+    await before(cut)
+    await disk.typed(PLAN, 'new words')
+    await engine.foreign(PLAN)
+    await engine.trim(1e9, { drop: (path) => disk.remove(path) })
+    for (let n = 0; n < 3; n += 1) for (const one of [engine, there.engine]) await one.pass('sim')
+    const live = Object.values((await account.view()).texts).sort()
+    expect(live).toEqual(left)
+    expect([...disk.files.values()]).toContain('new words')
+    for (const path of disk.files.keys()) expect(engine.heldAt(path)).toBeTruthy()
+    expect(space.keeping.going.size).toBe(0)
+  },
+)
+test('words nobody told of at the place of a file still to be let go are not dropped with it (lxorb/orden-issues#3068)', async () => {
+  const { disk, engine } = await letGoCut()
+  await disk.typed(PLAN, 'new words')
+  const drop = vi.fn((path: string) => disk.remove(path))
+  await engine.trim(1e9, { drop })
+  expect(drop).not.toHaveBeenCalled()
+  expect(disk.files.get(PLAN)).toBe('new words')
 })

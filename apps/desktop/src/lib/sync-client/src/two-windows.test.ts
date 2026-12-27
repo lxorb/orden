@@ -119,11 +119,17 @@ describe('one engine across two windows', () => {
   })
 })
 test('a deletion said late takes away the note it was said of, and not a new one at that path', async () => {
-  const engine = (id: string) => ({ foreign: () => Promise.resolve(), entryAt: () => ({ id }) })
+  const engine = (id: string) => ({ foreign: () => Promise.resolve(), entryAt: () => ({ id }), heldAt: () => ({ id }) })
   const op = { op: 'removed', path: '/s/a.md', kind: 'file', root: '/s' } as const
   const follow = vi.fn()
   await takeOwed(engine('new'), { kind: 'op', op, entry: 'old' }, follow)
   expect(follow).not.toHaveBeenCalled()
   await takeOwed(engine('old'), { kind: 'op', op, entry: 'old' }, follow)
   expect(follow).toHaveBeenCalledTimes(1)
+})
+test('a deletion said late of a file no note held takes no listed note of its name (lxorb/orden-issues#3068)', async () => {
+  const engine = { foreign: () => Promise.resolve(), entryAt: () => ({ id: 'listed' }), heldAt: () => null }
+  const follow = vi.fn()
+  await takeOwed(engine, { kind: 'op', op: { op: 'removed', path: '/s/a.md', kind: 'file', root: '/s' } }, follow)
+  expect(follow).not.toHaveBeenCalled()
 })
