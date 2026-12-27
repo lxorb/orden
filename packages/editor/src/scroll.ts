@@ -24,7 +24,8 @@ export const TOP: Spot = { line: -1, lift: -Infinity }
 export function textBlockAt(view: EditorView, pos: number): BlockInfo {
   const whole = view.lineBlockAt(pos)
   const parts = typeof whole.type === 'number' ? [whole] : whole.type
-  return parts.find((one) => one.type === BlockType.Text && one.from <= pos && pos <= one.to) ?? whole
+  const beside = ({ type }: BlockInfo) => type === BlockType.WidgetBefore || type === BlockType.WidgetAfter
+  return parts.find((one) => !beside(one) && one.from <= pos && pos <= one.to) ?? whole
 }
 function blockStart(view: EditorView, pos: number): number {
   const doc = view.state.doc

@@ -1,10 +1,11 @@
 import { cursorDocStart, cursorPageUp, selectDocStart, selectPageUp } from '@codemirror/commands'
 import { EditorSelection, EditorState, type Extension, Facet, type SelectionRange, StateField } from '@codemirror/state'
-import { BlockType, type Command, Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
+import { type Command, Decoration, type DecorationSet, EditorView, keymap } from '@codemirror/view'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { element } from './element'
 import { OrdenWidget } from './live-preview/widget'
 import { measuring } from './measure-again'
+import { textBlockAt } from './scroll'
 
 export type TitleMount = (host: HTMLElement, view: EditorView) => () => void
 const titleMount = Facet.define<TitleMount, TitleMount | null>({ combine: (values) => values.at(-1) ?? null })
@@ -74,13 +75,9 @@ const caretUnderHead = EditorState.transactionFilter.of((transaction) => {
 const topShown = EditorView.scrollHandler.of((view, range) => {
   const scroller = view.scrollDOM
   if (scroller.scrollTop <= 0) return false
-  const whole = view.lineBlockAt(range.head)
   const above = view.documentTop - scroller.getBoundingClientRect().top + scroller.scrollTop
-  if (above + whole.bottom > scroller.clientHeight) return false
-  const parts = typeof whole.type === 'number' ? [whole] : whole.type
-  const line =
-    parts.find((one) => one.type === BlockType.Text && one.from <= range.head && range.head <= one.to) ?? whole
-  if (above + line.top >= scroller.scrollTop) return false
+  if (above + view.lineBlockAt(range.head).bottom > scroller.clientHeight) return false
+  if (above + textBlockAt(view, range.head).top >= scroller.scrollTop) return false
   scroller.scrollTop = 0
   return true
 })

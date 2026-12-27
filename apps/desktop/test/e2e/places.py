@@ -9,7 +9,8 @@ CLOSE = 4
 BOX = "(document.querySelector('article.orden-write')?.closest('.scroller') ?? window.orden.scrollDOM)"
 PAGE = "(document.querySelector('article.orden-write') ?? window.orden.contentDOM)"
 PART = (
-    "## Part kw{n}a\n\nWords of kw{n}b run on for a while, with $x_{n}$ inline and more words to wrap the line.\n\n"
+    "## Part kw{n}a\n\nWords of kw{n}b run on for a while, with $x_{n}$ inline and more words to wrap the line, "
+    "so that the last of them stand under the first and kw{n}f is where they end.\n\n"
     "$$\n\\text{{kw{n}c}} = \\frac{{i^2}}{{2}}\n$$\n\n![a picture](wide.png)\n\n> [!note] Callout kw{n}d\n> inside\n\n"
     "- item kw{n}e\n- another\n\n![[Inner]]\n\n"
 )
@@ -21,8 +22,17 @@ TOP = """(() => {
 AT = f"""
 (word) => {{
   const edge = {BOX}.getBoundingClientRect().top
-  const one = [...{PAGE}.children].find((node) => node.textContent.includes(word) && node.getBoundingClientRect().height)
-  return one ? one.getBoundingClientRect().top - edge : null
+  const texts = document.createTreeWalker({PAGE}, NodeFilter.SHOW_TEXT)
+  while (texts.nextNode()) {{
+    const from = texts.currentNode.data.indexOf(word)
+    if (from < 0) continue
+    const range = document.createRange()
+    range.setStart(texts.currentNode, from)
+    range.setEnd(texts.currentNode, from + word.length)
+    const box = range.getBoundingClientRect()
+    if (box.height) return {{ top: box.top - edge, seen: box.bottom > edge }}
+  }}
+  return null
 }}
 """
 STEADY = f"""
@@ -31,7 +41,7 @@ STEADY = f"""
   const look = () => {{
     const at = ({AT})(word)
     if (at === null) {BOX}.scrollTop += 400
-    else if (Math.abs(at + lift) > 1) {{ {BOX}.scrollTop += at + lift; same = 0 }}
+    else if (Math.abs(at.top + lift) > 1) {{ {BOX}.scrollTop += at.top + lift; same = 0 }}
     else same += 1
     if (same > 12 || ++frames > 300) done(at)
     else requestAnimationFrame(look)
@@ -42,18 +52,36 @@ STEADY = f"""
 def turned(page: Page, word: str, was: float, read: bool, what: str) -> None:
     page.evaluate(f"() => {WS}.toggleReading()")
     page.locator("article.orden-write").first.wait_for(state="visible" if read else "detached")
-    near = f"(() => {{ const at = ({AT})('{word}'); return at !== null && Math.abs(at - {was}) <= {CLOSE} }})()"
+    near = f"(() => {{ const at = ({AT})('{word}'); return at?.seen && Math.abs(at.top - {was}) <= {CLOSE} }})()"
     if not DRIVE.waited(page, near, f"{word} where it was, {what}", 5):
         DRIVE.say(f"{word} stood {was} px from the top, then {page.evaluate(AT, word)}")
 @DRIVE.part(**DESK)
 def reading_and_editing(page: Page) -> None:
     asset(page, "wide.png", png(800, 300), "image/png")
-    DRIVE.seed(page, "# Inner\n\nInner words.\n", "# Switching\n\n" + "".join(PART.format(n=n) for n in range(1, 9)))
-    DRIVE.open_note(page, "Switching")
-    for word, lift in (("kw1b", 30), ("kw3d", 0), ("kw6b", -12)):
-        was = page.evaluate(STEADY, [word, lift])
-        turned(page, word, was, True, "turned to reading")
-        turned(page, word, was, False, "turned back to editing")
+    parts = "".join(PART.format(n=n) for n in range(1, 9))
+    tops = (
+        "# Switching\n\n",
+        "---\ntags: [one]\n---\n\n# Matter\n\nMatter words come first.\n\n",
+        "# Picture\n\n![a picture](wide.png)\n\nPicture words come next.\n\n",
+        "# Formula\n\n$$\n\\text{sum} = \\frac{i^2}{2}\n$$\n\n",
+    )
+    DRIVE.seed(page, "# Inner\n\nInner words.\n", *(top + parts for top in tops))
+    for name, word, lift in (
+        ("Matter", "Matter words", 10),
+        ("Picture", "Picture words", -12),
+        ("Formula", "sum", 10),
+        ("Switching", "Switching", 10),
+        ("Switching", "kw1b", -25),
+        ("Switching", "kw1f", 0),
+        ("Switching", "kw3d", 0),
+        ("Switching", "kw6b", -12),
+    ):
+        DRIVE.open_note(page, name)
+        DRIVE.settled(page)
+        at = page.evaluate(STEADY, [word, lift])
+        if DRIVE.check(at and at["seen"], f"{word} of {name} is not in sight to begin with"):
+            turned(page, word, at["top"], True, "turned to reading")
+            turned(page, word, at["top"], False, "turned back to editing")
 def long_notes(page: Page, *names: str) -> None:
     DRIVE.seed(
         page, *(f"# {name}\n\n" + "\n\n".join(f"{name} line {at} runs on." for at in range(1, 200)) for name in names)

@@ -142,7 +142,7 @@
     scheduled = requestAnimationFrame(() => {
       scheduled = 0
       if (!scroller || !page) return
-      tab.spot = spotIn(scroller, page)
+      tab.spot = held ?? spotIn(scroller, page)
       workspace.notePlace(tab.id, scroller.scrollTop, offsetIn(scroller, page))
     })
   }
