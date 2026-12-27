@@ -13,8 +13,9 @@ export {
   SharedDoc,
   sharing,
   undoEdit,
+  typedOver,
 } from './shared'
-export { canRun, inCell, type Landing, later, runHere, runSpec, typedOver, type WritingCommand } from './writing'
+export { canRun, inCell, type Landing, later, runHere, runSpec, type WritingCommand } from './writing'
 export { type AiAsk, setAiRunner } from './ai/run'
 export { calloutSign, insertAiBlock, setCalloutSign } from './commands'
 export {

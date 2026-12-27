@@ -1,7 +1,7 @@
 import type { EditorState, Extension } from '@codemirror/state'
-import { EditorSelection } from '@codemirror/state'
 import { type Command, EditorView } from '@codemirror/view'
 import { enclosingNamed, nodeAt } from './nodes'
+import { typedOver } from './shared'
 
 const CLOSED = new Set(['FencedCode', 'CodeBlock', 'BlockMath'])
 const PICTURE = /^\s*(?:!\[[^\]]*\]\([^)]*\)|!\[\[[^\]]*\]\])\s*$/
@@ -17,12 +17,7 @@ export function tailOf(state: EditorState): { at: number; insert: string } | nul
 function open(view: EditorView): boolean {
   const tail = tailOf(view.state)
   if (!tail) return false
-  view.dispatch({
-    changes: { from: tail.at, insert: tail.insert },
-    selection: EditorSelection.cursor(tail.at + tail.insert.length),
-    scrollIntoView: true,
-    userEvent: 'input',
-  })
+  view.dispatch(typedOver({ from: tail.at }, tail.insert))
   return true
 }
 export const openParagraphBelow: Command = (view) => (view.state.readOnly ? false : open(view))

@@ -20,10 +20,7 @@ export function onOwnLine(state: EditorState, text: string) {
   const line = state.doc.lineAt(range.from)
   const before = range.from === line.from ? '' : '\n'
   const after = range.to === line.to ? '' : '\n'
-  return {
-    ...typedOver(state, `${before}${text}${after}`),
-    selection: { anchor: range.from + before.length + text.length },
-  }
+  return typedOver(range, before + text, 'input', after)
 }
 export async function appendTo(path: string, text: string): Promise<boolean> {
   const before = mayRecordInto(path) ? await workspace.noteText(path) : null

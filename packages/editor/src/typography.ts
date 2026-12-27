@@ -2,6 +2,7 @@ import { type EditorState, type Extension, Prec } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { NOT_PROSE } from './code'
 import { enclosingNamed, nodeAt } from './nodes'
+import { typedOver } from './shared'
 
 const RULES: { pattern: RegExp; insert: string; dash?: boolean }[] = [
   { pattern: /(?:^|[\s([{"'])(?:[*_]{1,3}|~~|==)?(")$/, insert: '“' },
@@ -87,11 +88,7 @@ export const smartPunctuation = (): Extension =>
       const replacement = smartReplacement(view.state.doc.sliceString(line.from, from) + text)
       if (!replacement) return false
       const start = from - (replacement.consumed - 1)
-      view.dispatch({
-        changes: { from: start, to, insert: replacement.insert },
-        selection: { anchor: start + replacement.insert.length },
-        userEvent: 'input.type',
-      })
+      view.dispatch(typedOver({ from: start, to }, replacement.insert, 'input.type'))
       return true
     }),
   )
@@ -119,11 +116,7 @@ export const signsAsPressed = Prec.high(
     if (navigator.maxTouchPoints < 2 || !/iPhone|iPad|Macintosh/.test(navigator.userAgent)) return false
     const keys = pressedFor(view.state, from, text)
     if (!keys) return false
-    view.dispatch({
-      changes: { from, to, insert: keys },
-      selection: { anchor: from + keys.length },
-      userEvent: 'input.type',
-    })
+    view.dispatch(typedOver({ from, to }, keys, 'input.type'))
     return true
   }),
 )

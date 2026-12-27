@@ -1,9 +1,10 @@
-import { EditorSelection, type EditorState, type SelectionRange, type TransactionSpec } from '@codemirror/state'
+import { type EditorState, type SelectionRange, type TransactionSpec } from '@codemirror/state'
 import type { Tree } from '@lezer/common'
 import { inCode, insideCode } from './code'
 import { inside } from './commands'
 import { enclosingNamed, treeTo } from './nodes'
 import { ADDRESS } from './paste'
+import { putIn } from './shared'
 
 const NOT_WORDS = new Set([
   'Link',
@@ -75,11 +76,7 @@ export function linkedPaste(state: EditorState, text: string): TransactionSpec |
   return {
     ...state.changeByRange((range) => {
       const { from, to } = inside(state, range.from, range.to)
-      const insert = `[${label(state, from, to)}](${target})`
-      return {
-        changes: { from, to, insert },
-        range: EditorSelection.cursor(from + insert.length),
-      }
+      return putIn({ from, to }, `[${label(state, from, to)}](${target})`)
     }),
     scrollIntoView: true,
     userEvent: 'input.paste',

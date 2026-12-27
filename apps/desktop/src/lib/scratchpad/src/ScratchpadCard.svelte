@@ -42,11 +42,10 @@
       path = at
       release = held.release
       const { live } = held.note
-      const end = live.text.length
       const made = createEditor({
         parent: host,
         shared: live,
-        selection: { anchor: Math.min(caret ?? end, end) },
+        selection: caret === null ? 'end' : { anchor: caret },
         notes: links.index(path),
         openNote: followNoteFrom(path),
         openLink: followHref,

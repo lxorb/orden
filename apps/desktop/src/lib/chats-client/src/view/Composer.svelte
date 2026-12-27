@@ -163,13 +163,9 @@
     return editor ? editor.state.doc.toString() : firstWords.replace(/\n$/, '')
   }
   function setText(words: string) {
-    if (editor) {
-      const insert = editor.state.toText(words)
-      editor.dispatch({
-        changes: { from: 0, to: editor.state.doc.length, insert },
-        selection: { anchor: insert.length },
-      })
-      return
+    if (kit && editor) {
+      const { changes, selection } = kit.typedOver({ from: 0, to: editor.state.doc.length }, words)
+      return editor.dispatch({ changes, selection })
     }
     firstWords = words
     written(words)
@@ -251,13 +247,9 @@
     if (made) into.append(made.dom)
   }
   function pick(choice: Member | Special) {
-    if (!editor || !mention) return
+    if (!kit || !editor || !mention) return
     const caret = editor.state.selection.main.head
-    const words = mentionText(choice)
-    editor.dispatch({
-      changes: { from: mention.from, to: caret, insert: words },
-      selection: { anchor: mention.from + words.length },
-    })
+    editor.dispatch(kit.typedOver({ from: mention.from, to: caret }, mentionText(choice)))
     mention = null
     editor.focus()
   }

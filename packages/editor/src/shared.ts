@@ -9,7 +9,7 @@ import {
   type StateCommand,
   StateEffect,
   StateField,
-  type Text,
+  Text,
   Transaction,
   type TransactionSpec,
 } from '@codemirror/state'
@@ -157,6 +157,17 @@ function eachRun([write, ...rest]: (() => void)[]) {
   } finally {
     if (rest.length) eachRun(rest)
   }
+}
+export const docOf = (words: string): Text => Text.of(words.split(/\r\n?|\n/))
+export function putIn({ from, to = from }: { from: number; to?: number }, words: string, after = '') {
+  return {
+    changes: { from, to, insert: docOf(words + after) },
+    range: EditorSelection.cursor(from + docOf(words).length),
+  }
+}
+export function typedOver(place: { from: number; to?: number }, words: string, userEvent = 'input', after = '') {
+  const { changes, range: selection } = putIn(place, words, after)
+  return { changes, selection, scrollIntoView: true, userEvent }
 }
 export class SharedDoc {
   private state: EditorState

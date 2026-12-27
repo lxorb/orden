@@ -2,7 +2,8 @@ import { onceLoaded, pressLoaded } from '@orden/contracts'
 import type { Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { given } from '../given'
-import { aimAt, later, typedOver } from '../writing'
+import { typedOver } from '../shared'
+import { aimAt, later } from '../writing'
 import { linkWriter, noteIndex } from './notes'
 
 export const noteCarrier = given<(transfer: DataTransfer | null) => readonly string[]>(() => [])
@@ -24,7 +25,11 @@ export const noteDrops: Extension = EditorView.domEventHandlers({
     const land = later(view)
     void pressLoaded(noteLinksCode).then(({ noteLinks }) =>
       land((state) =>
-        typedOver(state, noteLinks(state.facet(noteIndex), paths, state.facet(linkWriter)), 'input.drop'),
+        typedOver(
+          state.selection.main,
+          noteLinks(state.facet(noteIndex), paths, state.facet(linkWriter)),
+          'input.drop',
+        ),
       ),
     )
     return true

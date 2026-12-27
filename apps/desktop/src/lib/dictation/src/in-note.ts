@@ -60,8 +60,9 @@ function placeFor(note: NoteDoc, { keep }: Spoken): (words: string) => void {
         keep(words)
         return null
       }
-      const { from } = state.selection.main
-      return typedOver(state, spacedIn(state.sliceDoc(Math.max(0, from - 1), from), words, ''))
+      const picked = state.selection.main
+      const { from } = picked
+      return typedOver(picked, spacedIn(state.sliceDoc(Math.max(0, from - 1), from), words, ''))
     })
 }
 reloading.holds(dictatingInNote)

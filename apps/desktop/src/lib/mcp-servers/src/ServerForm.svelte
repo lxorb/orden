@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
+  import { onDestroy, untrack } from 'svelte'
   import { AddSetting, DetailHead, FieldSetting, Segmented, Setting } from '../../ui-controls/src/api'
   import { Cross } from '../../ui-kit/src/api'
   import { draftOf, madeOf, type ServerView } from './mcp'
@@ -26,6 +26,8 @@
     draft.rows.splice(at, 1)
     replacing = {}
   }
+  let left = false
+  onDestroy(() => (left = true))
   async function save() {
     const made = madeOf(draft, view)
     if ('problem' in made) {
@@ -36,7 +38,7 @@
     saving = true
     const saved = await mcp.save(made.server, made.secrets)
     saving = false
-    if (saved) onsaved(saved)
+    if (saved && !left) onsaved(saved)
   }
 </script>
 

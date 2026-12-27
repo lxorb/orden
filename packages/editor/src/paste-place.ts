@@ -2,7 +2,8 @@ import { EditorSelection, type EditorState, type SelectionRange, type Transactio
 import { fenceMark } from '@orden/markdown/fences'
 import { calloutEnd, holdersEnd, isItem, leadOf, quoteEnd, underOf } from '@orden/markdown/lead'
 import { enclosingNamed, nodeAt } from './nodes'
-import { emptyItemAt, everywhere, keptBreak, type Landing, plainAt, withLineFeeds } from './paste'
+import { emptyItemAt, everywhere, keptBreak, type Landing, withLineFeeds } from './paste'
+import { putIn } from './shared'
 
 const INNERMOST = /(?:>[ \t]?|([-*+])[ \t]+(?:\[[ xX]\][ \t]+)?|\d+([.)])[ \t]+(?:\[[ xX]\][ \t]+)?)[ \t]*$/
 function sameKind(prefix: string): { outer: string; marks: RegExp } | null {
@@ -35,10 +36,7 @@ function intoEmptyItem(state: EditorState, range: SelectionRange, text: string):
   const body = text.replace(/\n/g, `\n${kept}`)
   const from = line.from + kept.length
   const under = lazyLineBelow(state, line.number + 1) ? `\n${kept.trimEnd()}` : ''
-  return {
-    changes: { from, to: line.to, insert: body + under },
-    range: EditorSelection.cursor(from + body.length),
-  }
+  return putIn({ from, to: line.to }, body, under)
 }
 function inTable(state: EditorState, at: number): boolean {
   return enclosingNamed(nodeAt(state, at, 1), 'Table') !== null
@@ -124,19 +122,16 @@ function placedAt(state: EditorState, range: SelectionRange, written: string): L
       ? `\n${lead}`
       : ''
   const plain = !opens && !closes && !under && !over && !ahead
-  if (!inFront && plain && (!lead || !text.includes('\n'))) return plainAt(range, text)
+  if (!inFront && plain && (!lead || !text.includes('\n'))) return putIn(range, text)
   const from = opens ? line.from + before.trimEnd().length : range.from
   const to = closes ? range.to + (after.length - after.trimStart().length) : range.to
   const head = over + (opens ? gap : '') + held(text) + ahead
-  return {
-    changes: { from, to, insert: head + (closes || (opens && after.trim()) ? gap : '') + under },
-    range: EditorSelection.cursor(from + head.length),
-  }
+  return putIn({ from, to }, head, (closes || (opens && after.trim()) ? gap : '') + under)
 }
 export function plainly(state: EditorState, written: string): TransactionSpec {
   const text = withLineFeeds(written)
   return everywhere(state, (picked) => {
     const range = keptBreak(state, picked, text)
-    return intoEmptyItem(state, range, text) ?? plainAt(range, text)
+    return intoEmptyItem(state, range, text) ?? putIn(range, text)
   })
 }

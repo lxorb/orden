@@ -12,6 +12,7 @@ import { isWritten } from './block/span'
 import { placeOf, verbatimBlockAt } from './code'
 import { type Lines, linesOf } from './commands'
 import { enclosingNamed, nodeAt, treeTo } from './nodes'
+import { putIn } from './shared'
 
 const blank = (line: Line) => line.text.trim() === ''
 interface Run extends Lines {
@@ -295,10 +296,7 @@ export const insertLineAbove: StateCommand = ({ state, dispatch }) => {
         range: EditorSelection.cursor(above.to + 1 + words + (divider.text[words] === '|' ? 2 : 0)),
       }
     }
-    return {
-      changes: { from: line.from, insert: beside + state.lineBreak },
-      range: EditorSelection.cursor(line.from + beside.length),
-    }
+    return putIn({ from: line.from }, beside, state.lineBreak)
   })
   dispatch(state.update(update, { scrollIntoView: true, userEvent: 'input' }))
   return true

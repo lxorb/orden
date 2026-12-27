@@ -1,16 +1,14 @@
 import { sharedEnd, sharedStart } from '@orden/markdown/edits'
 
 export type ContextKind = 'selection' | 'note' | 'page' | 'thread'
-export function insertion(doc: string, at: number, answer: string): { from: number; insert: string; caret: number } {
+export function insertion(doc: string, at: number, answer: string): { from: number; words: string; trail: string } {
   const end = doc.indexOf('\n', Math.min(Math.max(at, 0), doc.length))
   const from = end === -1 ? doc.length : end
-  const words = answer.trim()
   const before = doc.slice(0, from)
   const after = doc.slice(from)
   const lead = before.trim() ? '\n'.repeat(2 - breaks(/\n*$/, before)) : ''
   const trail = after.trim() ? '\n'.repeat(2 - breaks(/^\n*/, after)) : ''
-  const insert = `${lead}${words}${trail}`
-  return { from, insert, caret: from + lead.length + words.length }
+  return { from, words: lead + answer.trim(), trail }
 }
 function breaks(at: RegExp, text: string): number {
   return Math.min(2, at.exec(text)?.[0].length ?? 0)

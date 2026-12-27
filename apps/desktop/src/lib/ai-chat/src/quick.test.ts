@@ -3,8 +3,8 @@ import { carried, insertion } from './quick'
 
 describe('where an answer goes into the note', () => {
   const put = (doc: string, at: number, answer: string) => {
-    const { from, insert } = insertion(doc, at, answer)
-    return doc.slice(0, from) + insert + doc.slice(from)
+    const { from, words, trail } = insertion(doc, at, answer)
+    return doc.slice(0, from) + words + trail + doc.slice(from)
   }
   test('on lines of its own under the line it was asked from', () => {
     expect(put('one\ntwo\nthree', 1, 'answer')).toBe('one\n\nanswer\n\ntwo\nthree')
@@ -17,11 +17,6 @@ describe('where an answer goes into the note', () => {
   })
   test('as the whole of an empty note', () => {
     expect(put('', 0, 'answer')).toBe('answer')
-  })
-  test('with the caret after it', () => {
-    const doc = 'one\ntwo'
-    const { from, insert, caret } = insertion(doc, 0, 'answer')
-    expect((doc.slice(0, from) + insert).slice(0, caret).endsWith('answer')).toBe(true)
   })
 })
 describe('where it was asked from, once the note changed meanwhile', () => {

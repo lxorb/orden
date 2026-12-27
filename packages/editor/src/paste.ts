@@ -14,6 +14,7 @@ import { fenceLead, fenceNear } from './fence'
 import { wordsBesidePicture } from './images'
 import { loadLineCommands } from './line-door'
 import { enclosingNamed, nodeAt } from './nodes'
+import { putIn } from './shared'
 import { later } from './writing'
 
 const converter = (): Promise<(html: string) => string> =>
@@ -52,18 +53,10 @@ export interface Landing {
 export function withLineFeeds(text: string): string {
   return text.replace(/\r\n?/g, '\n')
 }
-export function plainAt(range: SelectionRange, written: string): Landing {
-  const text = withLineFeeds(written)
-  return {
-    changes: { from: range.from, to: range.to, insert: text },
-    range: EditorSelection.cursor(range.from + text.length),
-  }
-}
 export function everywhere(state: EditorState, land: (range: SelectionRange) => Landing): TransactionSpec {
   return { ...state.changeByRange(land), scrollIntoView: true, userEvent: 'input.paste' }
 }
-const inserted = (state: EditorState, text: string): TransactionSpec =>
-  everywhere(state, (range) => plainAt(range, text))
+const inserted = (state: EditorState, text: string): TransactionSpec => everywhere(state, (range) => putIn(range, text))
 function codeLead(state: EditorState, range: SelectionRange): string {
   const block = fenceNear(state, range.from) ?? enclosingNamed(nodeAt(state, range.from, 1), 'BlockMath')
   return block ? fenceLead(state, block) : ''
@@ -72,7 +65,7 @@ function heldInCode(state: EditorState, text: string): TransactionSpec | null {
   if (!/[\r\n]/.test(text) || state.selection.ranges.every((range) => !codeLead(state, range))) {
     return null
   }
-  return everywhere(state, (range) => plainAt(range, text.replace(/\r\n?|\n/g, `\n${codeLead(state, range)}`)))
+  return everywhere(state, (range) => putIn(range, text.replace(/\r\n?|\n/g, `\n${codeLead(state, range)}`)))
 }
 const asText = (state: EditorState, text: string): TransactionSpec | null =>
   text ? (heldInCode(state, text) ?? inserted(state, text)) : null

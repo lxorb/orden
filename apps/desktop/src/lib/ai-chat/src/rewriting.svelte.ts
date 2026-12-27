@@ -1,5 +1,5 @@
 import { askSheet, type CommandExtension } from '@orden/contracts'
-import { documentOf, type EditorView, type SharedDoc } from '@orden/editor'
+import { documentOf, type EditorView, type SharedDoc, typedOver } from '@orden/editor'
 import { systemLocale } from '../../platform/src/api'
 import { message } from '../../ui-kit/src/api'
 import { complete, wasStopped, ai, type Provider } from '../../ai-providers/src/api'
@@ -75,8 +75,8 @@ class Rewriting {
       now.trouble = 'The words chosen are no longer in the note, so nothing was replaced.'
       return
     }
-    const { from, to } = there
-    view.dispatch({ changes: { from, to, insert }, selection: { anchor: from, head: from + insert.length } })
+    const { changes, selection } = typedOver(there, insert)
+    view.dispatch({ changes, selection: { anchor: there.from, head: selection.head } })
     view.focus()
     this.close()
   }

@@ -160,7 +160,7 @@
       ...(onfollow ? { openNote: (jump: NoteJump, press?: LinkPress) => onfollow(jump, press, canvasPath) } : {}),
       openLink: followHref,
       shortcuts: shortcuts.forEditor,
-      selection: { anchor: said.length },
+      selection: 'end',
       onSelection: (one: EditorView) => views.moved(one, growsWithWords(node)),
     })
     editor = view

@@ -64,7 +64,7 @@ import { aiPlace } from './ai/run'
 import { completionExtensions, modeExtensions } from './modes'
 import { parseAhead } from './parse-ahead'
 import { popupRoom } from './popup-room'
-import { documentOf, fromInput, type SharedDoc, sharing, undoSteps } from './shared'
+import { documentOf, fromInput, type SharedDoc, sharing, undoSteps, docOf } from './shared'
 import { boundKeymap, type KeyOverrides, shortcutExtensions } from './shortcuts'
 import { tableBindings } from './table/keymap'
 import { ordenHighlightStyle, ordenEditorTheme } from './theme'
@@ -72,7 +72,7 @@ import { signsAsPressed } from './typography'
 
 export interface StateOptions {
   doc?: string
-  selection?: { anchor: number; head?: number }
+  selection?: { anchor: number } | 'end'
   shared?: SharedDoc
   onChange?: (doc: Text) => void
   onImage?: ImageSink
@@ -115,10 +115,11 @@ export function editorState(options: StateOptions): EditorState {
   const { doc = '', onChange, onImage, resolveImage, onSelection } = options
   const { openLink, openNote, nameBlock, writeLink, shared, selection, folds } = options
   const { editPreview, carriedNotes } = options
-  const text = shared ? shared.text : doc
+  const text = shared ? shared.text : docOf(doc)
+  const anchor = selection === 'end' ? text.length : Math.max(0, selection?.anchor ?? 0)
   const state = EditorState.create({
     doc: text,
-    ...(selection ? { selection: { anchor: Math.min(Math.max(0, selection.anchor), text.length) } } : {}),
+    selection: { anchor: Math.min(anchor, text.length) },
     extensions: [
       undoSteps,
       Prec.highest(EditorView.domEventHandlers({ cut: heldByAWidget, paste: heldByAWidget })),

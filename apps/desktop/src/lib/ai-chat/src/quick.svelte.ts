@@ -1,5 +1,5 @@
 import { askSheet, onceLoaded, unawaited, pressLoaded } from '@orden/contracts'
-import { documentOf, type EditorView, type SharedDoc, type Text } from '@orden/editor'
+import { documentOf, type EditorView, type SharedDoc, type Text, typedOver } from '@orden/editor'
 import { Draft } from '../../drafts/src/api'
 import { views } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -210,13 +210,8 @@ class Quick {
     if (view?.dom.isConnected && !view.state.readOnly && documentOf(view) === target?.shows) {
       const doc = view.state.doc.toString()
       const at = view.state.doc === target.doc ? target.at : carried(target.doc.toString(), doc, target.at)
-      const { from, insert, caret } = insertion(doc, Math.min(at, doc.length), text)
-      view.dispatch({
-        changes: { from, insert },
-        selection: { anchor: caret },
-        scrollIntoView: true,
-        userEvent: 'input.paste',
-      })
+      const { from, words, trail } = insertion(doc, Math.min(at, doc.length), text)
+      view.dispatch(typedOver({ from }, words, 'input.paste', trail))
       this.close()
       view.focus()
       return

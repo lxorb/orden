@@ -16,15 +16,6 @@ import { caretInCell, cellPlace } from './table/widget'
 export type Landing = (make: (state: EditorState) => TransactionSpec | null) => void
 export type WritingCommand = (target: DocView) => boolean
 
-export const typedOver = (state: Pick<EditorState, 'selection'>, text: string, userEvent = 'input') => {
-  const { from, to } = state.selection.main
-  return {
-    changes: { from, to, insert: text },
-    selection: EditorSelection.cursor(from + text.length),
-    scrollIntoView: true,
-    userEvent,
-  }
-}
 const at = (state: EditorState, selection: EditorSelection): EditorState =>
   state.update({ selection, filter: false }).state
 const only = (range: SelectionRange) => EditorSelection.create([range])

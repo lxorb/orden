@@ -4,7 +4,8 @@ import { embedKind, encodeTarget, formatWikilink } from '@orden/markdown/links'
 import { given } from './given'
 import type { DocView } from './shared'
 import { fileLinkName, type NoteIndex, noteIndex, spacePathOf } from './wikilink/notes'
-import { aimAt, later, typedOver } from './writing'
+import { typedOver } from './shared'
+import { aimAt, later } from './writing'
 
 export type ImageSink = (file: File) => Promise<string | null>
 export type Storing = (store: () => Promise<void>) => Promise<void>
@@ -48,7 +49,11 @@ export async function receiveImages(view: DocView, files: readonly File[] | Prom
   if (!kept.length) return
   land((state) => {
     const index = state.facet(noteIndex)
-    return typedOver(state, kept.map(({ file, path }) => markdownFor(file, path, index)).join('\n'), 'input.paste')
+    return typedOver(
+      state.selection.main,
+      kept.map(({ file, path }) => markdownFor(file, path, index)).join('\n'),
+      'input.paste',
+    )
   })
 }
 const filesTaken = Facet.define<{ sink: ImageSink; carried: CarriedFiles | undefined; storing: Storing }>()

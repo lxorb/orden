@@ -61,7 +61,7 @@ import {
   type Span,
   treeTo,
 } from './nodes'
-import { COMPOSITION_SETTLES } from './shared'
+import { COMPOSITION_SETTLES, putIn, typedOver } from './shared'
 
 const SPACE = /^\s?$/u
 const PUNCTUATION = /^[\p{P}\p{S}]$/u
@@ -571,14 +571,9 @@ const insertBlock = (build: () => Block, room: Room = {}): StateCommand =>
     const ended = text.endsWith('\n')
     const goesOn = ended ? (room.below ? next : '') : (room.below ? blank : '') + next
     const below = to < end.to ? goesOn : room.below && !ended && isWritten(state, end.number + 1) ? blank : ''
-    const led = text.replaceAll('\n', next)
+    const led = (words: string) => words.replaceAll('\n', next)
     dispatch(
-      state.update({
-        changes: { from, to, insert: above + led + below },
-        selection: { anchor: from + above.length + text.slice(0, caret).replaceAll('\n', next).length },
-        scrollIntoView: true,
-        userEvent: 'input',
-      }),
+      state.update(typedOver({ from, to }, above + led(text.slice(0, caret)), 'input', led(text.slice(caret)) + below)),
     )
     return true
   })
@@ -615,12 +610,7 @@ function leftWith(state: EditorState, line: Line, lead: string): TransactionSpec
   const left = state.update({ changes: { from: line.from, to: line.to, insert: lead } })
   const apart = apartFromWords(left.newDoc, line.from + lead.length)
   const kept = (apart?.above ?? '') + lead
-  return {
-    changes: { from: line.from, to: line.to, insert: kept + (apart?.below ?? '') },
-    selection: { anchor: line.from + kept.length },
-    scrollIntoView: true,
-    userEvent: 'input',
-  }
+  return typedOver(line, kept, 'input', apart?.below)
 }
 const HOLDS_NO_FENCE = new Set(['CodeBlock', 'HTMLBlock', 'CommentBlock', 'Comment', 'BlockMath', 'FrontMatter'])
 const takesALaterOpener = (state: EditorState, code: SyntaxNode, mark: string): boolean =>
@@ -653,14 +643,7 @@ export const closeFence: StateCommand = ({ state, dispatch }) => {
   const mark = fenceMark(line.text.slice(holdersEnd(line.text)))
   if (!range.empty || range.head !== line.to || !mark || !needsCloser(state, line, mark)) return false
   const pad = placeOf(state, line).under
-  dispatch(
-    state.update({
-      changes: { from: line.to, insert: `\n${pad}\n${pad}${mark}` },
-      selection: { anchor: line.to + 1 + pad.length },
-      scrollIntoView: true,
-      userEvent: 'input',
-    }),
-  )
+  dispatch(state.update(typedOver({ from: line.to }, `\n${pad}`, 'input', `\n${pad}${mark}`)))
   return true
 }
 function ontoCloser(state: EditorState): TransactionSpec | null {
@@ -707,11 +690,7 @@ export const continueInCode: StateCommand = ({ state, dispatch }) => {
     const { text } = state.doc.lineAt(range.head)
     const lead = code ? fenceLead(state, code) : ''
     const own = text.trim() && text.startsWith(lead) ? /^[ \t]*/.exec(text.slice(lead.length)) : null
-    const insert = `\n${lead}${own?.[0] ?? ''}`
-    return {
-      changes: { from: range.from, to: range.to, insert },
-      range: EditorSelection.cursor(range.from + insert.length),
-    }
+    return putIn(range, `\n${lead}${own?.[0] ?? ''}`)
   })
   dispatch(state.update(update, { scrollIntoView: true, userEvent: 'input' }))
   return true
@@ -831,11 +810,7 @@ function wrapped(bang: '' | '!'): StateCommand {
       const { from, to } = range.empty ? range : inside(state, range.from, range.to)
       if (!takesWords(state, from, to)) return { range }
       const label = state.doc.sliceString(from, to)
-      const insert = `${bang}[${label}]()`
-      return {
-        changes: { from, to, insert },
-        range: EditorSelection.cursor(from + insert.length - 1),
-      }
+      return putIn({ from, to }, `${bang}[${label}](`, ')')
     })
     dispatch(state.update(update, { scrollIntoView: true, userEvent: 'input' }))
     return true
@@ -939,12 +914,7 @@ function belowFold(state: EditorState, fold: Span): TransactionSpec | null {
   const cut = last.text.slice(0, fold.to - last.from)
   const under = midLine ? `\n${cut}` : heading && words(next) ? blank : ''
   const opened = `${above}\n${lead}`
-  return {
-    changes: { from: fold.to, insert: opened + under },
-    selection: EditorSelection.cursor(fold.to + opened.length),
-    scrollIntoView: true,
-    userEvent: 'input',
-  }
+  return typedOver({ from: fold.to }, opened, 'input', under)
 }
 const continueListsAt: StateCommand = ({ state, dispatch }) => {
   const ended = endEmptyTask(state)

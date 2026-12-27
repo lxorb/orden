@@ -35,7 +35,7 @@ const back = vi.hoisted(() => {
             ...Object.keys(secrets?.env ?? {}),
             ...Object.keys(secrets?.headers ?? {}),
           ])
-          return swap({
+          const saved = swap({
             ...server,
             id: server.id || 'made',
             state: 'starting',
@@ -44,6 +44,7 @@ const back = vi.hoisted(() => {
             secretsSet: names.filter((one) => set.has(one)),
             signIn: old?.signIn ?? 'none',
           })
+          return (state.held ?? Promise.resolve()).then(() => saved)
         }
         case 'mcp_server_switch': {
           const view = at(args.id)
@@ -235,6 +236,20 @@ describe('the MCP servers settings', () => {
     await press('Edit')
     expect(target.textContent).toContain('Saved')
     expect(target.innerHTML).not.toContain('s3cret')
+  })
+  test('stay where the reader went while a server was being saved', async () => {
+    let release: () => void = () => undefined
+    back.held = new Promise((done) => (release = done))
+    await shown(McpServers, {})
+    await press('Add server')
+    await type('Name', 'Late')
+    await type('Command', 'npx')
+    await press('Add')
+    target.querySelector<HTMLElement>('[aria-label^="Back"]')?.click()
+    await settle()
+    release()
+    await settle()
+    expect(target.textContent).toContain('Add server')
   })
   test('add a server at a URL with a header, and refuse an address that is no URL', async () => {
     back.servers = []

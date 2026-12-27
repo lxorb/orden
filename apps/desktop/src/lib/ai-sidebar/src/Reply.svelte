@@ -70,7 +70,7 @@
   }
   function insert() {
     if (!view || view.state.readOnly) return
-    later(view, undefined, true)((state) => typedOver(state, inserted(), 'input.paste'))
+    later(view, undefined, true)((state) => typedOver(state.selection.main, inserted(), 'input.paste'))
   }
   const copied = new Copied()
   function againMenu(event: MouseEvent) {

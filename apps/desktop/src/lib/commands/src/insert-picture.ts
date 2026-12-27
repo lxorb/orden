@@ -20,7 +20,7 @@ async function putChosen(view: EditorView, asked: Parameters<typeof chooseFiles>
     const land = later(view, undefined, true)
     const [file] = await chooseFiles(asked)
     const src = file && (await imageInto(file, tab))
-    if (src) land((state) => typedOver(state, `![${alt(file.name)}](${encodeTarget(src)})`))
+    if (src) land((state) => typedOver(state.selection.main, `![${alt(file.name)}](${encodeTarget(src)})`))
   })
 }
 function alt(name: string): string {

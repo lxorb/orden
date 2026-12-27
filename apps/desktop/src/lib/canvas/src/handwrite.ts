@@ -29,11 +29,7 @@ function ownParagraph({ doc, selection }: EditorState, text: string) {
   const end = doc.lineAt(range.to)
   const below = end.number < doc.lines ? doc.line(end.number + 1).text : null
   const roomBelow = !doc.sliceString(range.to, end.to).trim() && below !== null && !below.trim()
-  const insert = `${before}${text}${roomBelow ? '\n' : '\n\n'}`
-  return {
-    ...typedOver({ selection }, insert),
-    selection: { anchor: range.from + insert.length + (roomBelow ? end.to - range.to + 1 : 0) },
-  }
+  return typedOver({ from: range.from, to: roomBelow ? end.to + 1 : range.to }, `${before}${text}\n\n`)
 }
 export async function handwrite(): Promise<void> {
   const tab = workspace.active
