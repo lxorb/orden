@@ -15,6 +15,10 @@ const MARKS: Readonly<Record<string, { mark: string; name: string }>> = {
 }
 const CUT = '\0'
 export const SEAM = `<${CUT}`
+const MOST_READINGS = 12
+const LOOSE = /\\[^]|[*_~^$%=:<]/g
+const HOLDS_SIGNS =
+  /Mark$|Delimiter$|^(?:HTMLTag|URL|Target|Inline|Emoji|Wikilink|Percent|\w*Emphasis|Strike|High|Su\w+script)/
 const RAISED = new Set(['sup', 'sub'])
 const TAGS = new Set(['sup', 'sub', 'mark', 'code'])
 const PLAIN = new Set(['Document', 'Paragraph'])
@@ -47,8 +51,8 @@ function readings(text: string, placeOf: readonly number[]): Reading[] {
   pageParser.parse(text).iterate({
     enter({ name, from, to }) {
       if (name === 'Escape' && SIGN.test(text.charAt(from + 1))) return
-      if (name === 'URL' && text.startsWith('](', from - 2)) return
-      const one = { name, from: placeOf[from] ?? 0, to: placeOf[to] ?? 0 }
+      const aimed = name === 'URL' && text.startsWith('](', from - 2)
+      const one = { name: aimed ? 'Target' : name, from: placeOf[from] ?? 0, to: placeOf[to] ?? 0 }
       if (one.from < one.to && !PLAIN.has(name)) found.push(one)
     },
   })
@@ -67,7 +71,7 @@ function fenced(one: Marked, words: string) {
   const pad = /^`|`$|^ .*[^ ].* $/.test(said) ? ' ' : ''
   Object.assign(one, { open: one.open + pad, close: pad + one.open })
 }
-function read(text: string): { words: string; marks: Marked[]; known: Set<string> } {
+function read(text: string): { words: string; marks: Marked[]; known: Map<string, Reading> } {
   const marks: Marked[] = []
   const open: Marked[] = []
   const closed = new Map<string, Marked>()
@@ -104,7 +108,7 @@ function read(text: string): { words: string; marks: Marked[]; known: Set<string
   })
   pass(text.length + 1)
   for (const one of marks) if (one.tag === 'code') fenced(one, words)
-  return { words, marks, known: new Set(readings(text, placeOf).map(keyOf)) }
+  return { words, marks, known: new Map(readings(text, placeOf).map((one) => [keyOf(one), one])) }
 }
 function write(words: string, marks: readonly Marked[], held: ReadonlySet<number>) {
   const ends = marks.flatMap(({ open, close, from, to }, order) => [
@@ -159,21 +163,28 @@ function forgedAt(forged: readonly Reading[], words: string): number[] {
 }
 export function marked(tagged: string): string {
   const { words, marks, known } = read(tagged)
+  const lines = words.split(/(?<! {2})\n/).flatMap((line, at) => new Array<number>(line.length + 1).fill(at))
   const chars = words.replace(ANY_TAG, (tag) => CUT.repeat(tag.length)).split('')
   for (const { tag, from, to } of marks) if (tag === 'code') chars.fill('x', from, to)
   const shapes = chars.join('')
+  const fixed = new Array<boolean>(words.length)
+  for (const { name, from, to } of known.values()) if (HOLDS_SIGNS.test(name)) fixed.fill(true, from, to)
   const held = new Set<number>()
+  const reread = new Map<number | undefined, number>()
   for (let kept = marks; ;) {
     const { text, found } = write(words, kept, held)
     const are = new Set(found.map(keyOf))
     const missed = kept.filter((one) => one.open !== one.raw && !are.has(keyOf(one)))
+    let unsettled = missed.map((one) => one.from)
     if (!missed.length) {
-      for (const one of kept) known.add(keyOf(one))
-      const before = held.size
-      const forged = found.filter((one) => !known.has(keyOf(one)))
-      for (const at of forgedAt(forged, words)) held.add(at)
-      if (held.size === before) return text
+      for (const one of kept) known.set(keyOf(one), one)
+      const forged = found.filter((one) => one.name !== 'Target' && !known.has(keyOf(one)))
+      unsettled = forgedAt(forged, words).filter((at) => !held.has(at))
+      if (!unsettled.length) return text
+      for (const at of unsettled) held.add(at)
     }
+    for (const line of new Set(unsettled.map((at) => lines[at]))) reread.set(line, (reread.get(line) ?? 0) + 1)
+    const last = (at: number) => reread.get(lines[at]) === MOST_READINGS
     const gone = new Set<Marked>()
     let end = -1
     for (const one of missed.sort((a, b) => a.to - b.to || b.from - a.from)) {
@@ -181,6 +192,10 @@ export function marked(tagged: string): string {
       end = one.to
       if (!lessened(one, shapes)) gone.add(one)
     }
+    for (const one of kept) if (last(one.from) && one.open !== one.raw && !asTag(one)) gone.add(one)
     kept = kept.filter((one) => !gone.has(one))
+    if ([...reread.values()].includes(MOST_READINGS))
+      for (const { 0: sign, index } of words.matchAll(LOOSE))
+        if (sign.length === 1 && last(index) && !fixed[index]) held.add(index)
   }
 }
