@@ -9,14 +9,14 @@ use tauri::AppHandle;
 #[cfg(any(target_os = "macos", test))]
 pub mod icloud;
 
-use orden_base::carry::{copy_whole, into_itself, move_whole, rename_new, respell};
+use orden_base::carry::{copy_whole, into_itself, move_whole, rename_unsettled, respell, settled};
 use orden_base::clock;
 use orden_base::paths::{
     at_most, at_most_stamped, below, below_spaces, cannot, chosen, claimed_as, copy_held,
     drop_held, if_there, in_spaces, is_pdf, made, made_new, move_held, move_paper,
     named_for_every_machine, openable, opened_file, opened_to_pour, own_path, paper_in_the_way,
-    picked_write, pour_into, replace_if, same_entry, slashed, spaces_dir, unless_missing,
-    within_reach, write_in_place, Put,
+    picked_write, pour_into, replace_if, same_entry, slashed, spaces_dir, within_reach,
+    write_in_place, Put,
 };
 use orden_base::trees::trees_of;
 use sha2::{Digest as _, Sha256};
@@ -155,7 +155,7 @@ pub(crate) fn taken_as_read(
         return Ok(None);
     }
     let aside = aside_of(target)?;
-    match rename_new(target, &aside) {
+    match rename_unsettled(target, &aside) {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(_) if kept_aside(target) => return Ok(None),
         moved => moved.map_err(|error| cannot("take", target, &error))?,
@@ -408,30 +408,36 @@ pub async fn delete_note(
                 return deleted(&below_spaces(&app, &path)?, &was);
             }
             let own = own_path(&app, &path)?;
-            unless_missing(fs::remove_file(&own))
+            stays_gone(&own, fs::remove_file(&own))
                 .map(Wrote::Landed)
                 .map_err(|error| cannot("delete", &own, &error))
         })
         .await
 }
+pub(crate) fn stays_gone(target: &Path, removed: std::io::Result<()>) -> std::io::Result<()> {
+    match removed {
+        Err(error) if !says_gone(&error) => Err(error),
+        _ => settled(target),
+    }
+}
 pub(crate) fn deleted(target: &Path, was: &Was) -> Result<Wrote<()>, String> {
-    let gone = || fs::symlink_metadata(target).is_err_and(|error| says_gone(&error));
-    if *was == Was::Nothing(Nothing::None) && gone() {
-        return Ok(Wrote::Landed(()));
+    match fs::symlink_metadata(target) {
+        Err(error) if *was == Was::Nothing(Nothing::None) && says_gone(&error) => {
+            stays_gone(target, Err(error))
+                .map(Wrote::Landed)
+                .map_err(|error| cannot("delete", target, &error))
+        }
+        _ => removed_if(target, was, held),
     }
-    let wrote = removed_if(target, was, held)?;
-    if wrote == Wrote::Landed(()) {
-        drop_held(target);
-    }
-    Ok(wrote)
 }
 pub fn removed_if(target: &Path, was: &Was, identity: Identity) -> Result<Wrote<()>, String> {
     let Some(aside) = taken_as_read(target, was, identity)? else {
         return Ok(Wrote::Changed);
     };
     fs::remove_file(&aside)
-        .map(|()| Wrote::Landed(()))
-        .map_err(|error| put_back(&aside, target, &cannot("delete", target, &error)))
+        .map_err(|error| put_back(&aside, target, &cannot("delete", target, &error)))?;
+    drop_held(target);
+    settled(target).map(Wrote::Landed).map_err(|error| cannot("delete", target, &error))
 }
 #[tauri::command]
 pub async fn rename_note(
@@ -574,10 +580,9 @@ pub async fn remove_empty_folder(
     trees_of(&app, &[&path]).held_off(move || emptied(&below_spaces(&app, &path)?)).await
 }
 pub(crate) fn emptied(target: &Path) -> Result<Option<&'static str>, String> {
-    match fs::remove_dir(target) {
+    match stays_gone(target, fs::remove_dir(target)) {
         Err(error) if error.kind() == std::io::ErrorKind::DirectoryNotEmpty => Ok(Some("filled")),
-        Err(error) if !says_gone(&error) => Err(cannot("delete", target, &error)),
-        _ => Ok(None),
+        done => done.map(|()| None).map_err(|error| cannot("delete", target, &error)),
     }
 }
 #[derive(Clone, Copy, PartialEq, Eq, serde::Serialize)]
@@ -833,6 +838,7 @@ mod tests {
     #[test]
     fn each_way_in_hands_its_was_on() {
         use super::{Was, Wrote};
+        use orden_base::Held as _;
         let nothing = Some(Was::Nothing(super::Nothing::None));
         let mut headers = tauri::http::HeaderMap::new();
         let args = r#"{"path":"/a.png","was":"none"}"#;
@@ -849,6 +855,11 @@ mod tests {
         assert!(note.exists());
         fs::remove_file(&note).expect("another program");
         assert_eq!(super::deleted(&note, &nothing), Ok(Wrote::Landed(())));
+        let broken = (dir.path().to_path_buf(), if cfg!(windows) { 1117 } else { 5 });
+        orden_base::carry::UNFLUSHED.held().push(broken);
+        assert!(super::deleted(&note, &nothing).is_err());
+        assert!(super::emptied(&note).is_err());
+        assert!(crate::trash::gone_from(dir.path(), &note).is_err());
     }
     const PNG: &[u8] = &[0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0xff];
     fn path(dir: &tempfile::TempDir, name: &str) -> String {

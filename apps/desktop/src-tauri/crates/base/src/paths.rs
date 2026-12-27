@@ -210,8 +210,12 @@ pub fn unless_missing(gone: std::io::Result<()>) -> std::io::Result<()> {
 pub fn made(dir: &Path) -> Result<(), String> {
     let new: Vec<_> = dir.ancestors().take_while(|one| !one.exists()).collect();
     fs::create_dir_all(dir).map_err(|error| cannot("create", dir, &error))?;
-    new.into_iter().rev().for_each(crate::carry::settled);
-    Ok(())
+    new.iter().rev().try_for_each(|one| crate::carry::settled(one)).map_err(|error| {
+        for one in &new {
+            let _ = fs::remove_dir(one);
+        }
+        cannot("create", dir, &error)
+    })
 }
 pub fn made_private(dir: PathBuf) -> Result<PathBuf, String> {
     made(&dir)?;
@@ -1173,7 +1177,7 @@ pub enum Taken {
 fn landed(target: &Path, made: std::io::Result<()>) -> Result<bool, String> {
     match made {
         Ok(()) => {
-            crate::carry::settled(target);
+            crate::pours::replaced(target);
             Ok(true)
         }
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
@@ -1220,7 +1224,9 @@ pub fn claimed_as(
         }
         let made = match &temp {
             Some(temp) => crate::carry::rename_new(temp, one),
-            None => fs::create_dir(one),
+            None => fs::create_dir(one).and_then(|()| {
+                crate::carry::settled(one).inspect_err(|_| drop(fs::remove_dir(one)))
+            }),
         };
         match landed(one, made) {
             Ok(true) => true,

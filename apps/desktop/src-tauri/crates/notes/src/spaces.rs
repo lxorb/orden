@@ -1,18 +1,15 @@
 use serde::Serialize;
 use std::ffi::OsStr;
-use std::fs;
-use std::io::ErrorKind;
 use std::path::Path;
 use tauri::AppHandle;
 
 use crate::notes::{move_entry, respelled};
 use orden_base::letters::within;
-use orden_base::paths::{self, cannot, is_reserved, judged_space, same_entry};
+use orden_base::paths::{self, is_reserved, judged_space, same_entry};
 use orden_base::trees::trees_of;
 
 const MAX_NAME: usize = 64;
 const MOST_NAME_BYTES: usize = 200;
-const MAX_TRIES: usize = 500;
 #[derive(Serialize)]
 pub struct Space {
     name: String,
@@ -38,18 +35,7 @@ pub fn create_space(app: AppHandle, name: String) -> Result<Space, String> {
 }
 pub(crate) fn created(dir: &Path, name: &str) -> Result<Space, String> {
     let wanted = folder_name(name).ok_or("that name cannot be used for a folder")?;
-    let mut candidate = wanted.clone();
-    for counter in 2..=MAX_TRIES {
-        let path = dir.join(&candidate);
-        match fs::create_dir(&path) {
-            Ok(()) => return Ok(space_at(&path)),
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => {
-                candidate = format!("{wanted} {counter}");
-            }
-            Err(error) => return Err(cannot("create", &path, &error)),
-        }
-    }
-    Err(format!("there are already too many spaces called {wanted}"))
+    paths::claimed(&dir.join(wanted), None, |_| false).map(|path| space_at(&path))
 }
 #[tauri::command]
 pub async fn rename_space(app: AppHandle, from: String, name: String) -> Result<Space, String> {

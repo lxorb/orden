@@ -19,7 +19,7 @@ use orden_base::paths::{
 };
 use orden_base::trees::{trees_of, Trees};
 
-use crate::notes::{held, put_back, taken_as_read, Identity, Was, Wrote};
+use crate::notes::{held, put_back, stays_gone, taken_as_read, Identity, Was, Wrote};
 use crate::space_watch::says_gone;
 
 const MANIFEST: &str = "manifest.json";
@@ -414,7 +414,11 @@ pub(crate) async fn folder_deleted(
 }
 pub(crate) fn gone_from(base: &Path, folder: &Path) -> Result<Option<PathBuf>, String> {
     match fs::symlink_metadata(folder) {
-        Err(error) if says_gone(&error) => return Ok(None),
+        Err(error) if says_gone(&error) => {
+            return stays_gone(folder, Err(error))
+                .map(|()| None)
+                .map_err(|error| cannot("delete", folder, &error));
+        }
         Ok(meta) if meta.is_file() => {
             return Err(format!("{} is not a folder", folder.display()));
         }

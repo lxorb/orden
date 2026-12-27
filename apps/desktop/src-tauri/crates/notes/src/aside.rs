@@ -4,7 +4,7 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-use orden_base::carry::rename_new;
+use orden_base::carry::{rename_unsettled, settled};
 use orden_base::lane::off_the_runtime;
 use orden_base::letters::within;
 use orden_base::paths::{cannot, first_spot, MAX_DEPTH};
@@ -47,7 +47,7 @@ pub fn taken_from(aside: &str) -> Option<&str> {
 }
 pub fn put_back(aside: &Path, target: &Path) -> Result<(), String> {
     let failed = Cell::new(None);
-    let spot = first_spot(target, true, |one| match rename_new(aside, one) {
+    let spot = first_spot(target, true, |one| match rename_unsettled(aside, one) {
         Ok(()) => true,
         Err(error) if error.kind() == io::ErrorKind::AlreadyExists => false,
         Err(_) if fs::symlink_metadata(one).is_ok() => false,
@@ -63,7 +63,7 @@ pub fn put_back(aside: &Path, target: &Path) -> Result<(), String> {
     if spot != target {
         eprintln!("orden: {} was put back as {}", target.display(), spot.display());
     }
-    Ok(())
+    settled(&spot).map_err(|error| cannot("put back", target, &error))
 }
 pub fn kept_aside(target: &Path) -> bool {
     aside_of(target).is_ok_and(|aside| match fs::symlink_metadata(aside) {

@@ -471,6 +471,78 @@ fn a_note_that_cannot_be_put_back_is_there_unread_and_never_written_over_until_i
     }
 }
 #[test]
+fn no_name_is_said_to_be_given_or_taken_before_its_folder_is_flushed() {
+    use orden_base::carry::{copy_whole, delete, move_whole, UNFLUSHED};
+    use orden_base::Held as _;
+    use std::path::Path;
+    type Way = fn(&Path, &Path, &notes::Was) -> Result<(), String>;
+    let broken = if cfg!(windows) { 1117 } else { 5 };
+    let tries: [(&str, Way, &[&str]); 9] = [
+        (
+            "new",
+            |_, a, _| fresh(&a.with_file_name("b.md"), &a.with_file_name("b.md"), b"b").map(drop),
+            &["a.md"],
+        ),
+        (
+            "new folder",
+            |_, a, _| notes::fresh_folder_at(&a.with_file_name("B")).map(drop),
+            &["a.md"],
+        ),
+        ("rename", |_, a, _| move_whole(a, &a.with_file_name("b.md"), "rename"), &["a.md"]),
+        ("move out", |out, a, _| move_whole(a, &out.join("b.md"), "move"), &["a.md"]),
+        ("copy", |_, a, _| copy_whole(a, &a.with_file_name("b.md")), &["a.md"]),
+        ("delete", |_, a, was| notes::removed_if(a, was, notes::held).map(drop), &[]),
+        ("delete for good", |_, a, _| delete(a).map_err(|error| error.to_string()), &[]),
+        (
+            "bin",
+            |out, a, was| {
+                trash::binned(out, a, "note".into(), false, false, Some(was), notes::held).map(drop)
+            },
+            &["a.md"],
+        ),
+        (
+            "put back",
+            |_, a, _| {
+                let _ = orden_base::carry::replace(a, &aside::aside_of(a)?);
+                aside::back_at(a)
+            },
+            &["a.md"],
+        ),
+    ];
+    for (what, does, after) in tries {
+        let dir = tempfile::tempdir().expect("a space");
+        let folder = dir.path().join("Folder");
+        let note = folder.join("a.md");
+        std::fs::create_dir(&folder).expect("a folder");
+        orden_base::paths::put(&note, "words").expect("a note");
+        let was = read(&note);
+        UNFLUSHED.held().push((folder.clone(), broken));
+        let refused = does(dir.path(), &note, &was).expect_err(what);
+        assert!(refused.contains("could not sync"), "{what}: {refused}");
+        assert_eq!(names(&folder), after, "{what}");
+    }
+}
+#[cfg(unix)]
+#[test]
+fn a_folder_that_may_be_written_and_not_opened_still_takes_names_and_gives_them_up() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().expect("a space");
+    let folder = dir.path().join("Folder");
+    std::fs::create_dir(&folder).expect("a folder");
+    let may = |mode| {
+        let mode = std::fs::Permissions::from_mode(mode);
+        std::fs::set_permissions(&folder, mode).expect("the folder's mode");
+    };
+    let (note, moved) = (folder.join("a.md"), folder.join("b.md"));
+    may(0o300);
+    let made = fresh(&note, &note, b"words");
+    let went = orden_base::carry::move_whole(&note, &moved, "rename");
+    let gone = notes::removed_if(&moved, &read(&moved), notes::held);
+    may(0o755);
+    assert_eq!((made.is_ok(), went, gone), (true, Ok(()), Ok(notes::Wrote::Landed(()))));
+    assert!(names(&folder).is_empty());
+}
+#[test]
 fn a_take_in_flight_in_this_process_is_waited_for_and_never_put_back() {
     let dir = tempfile::tempdir().expect("a space");
     let root = dir.path().to_path_buf();

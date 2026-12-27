@@ -8,7 +8,8 @@ use std::sync::{Mutex, OnceLock};
 #[cfg(unix)]
 use system::beside_copied;
 use system::{
-    beside, carried, folder_like, holds_what_is_beside, renamed_unless_taken, unsupported, Beside,
+    beside, carried, disk_failed, folder_like, holds_what_is_beside, renamed_unless_taken,
+    unsupported, Beside,
 };
 
 use crate::kept::Kept;
@@ -82,9 +83,13 @@ pub fn move_whole_by(source: &Path, target: &Path, watch: Watch) -> Result<(), S
     moved_by(source, target, "move", rename_new, |from, to| copy_kept_by(from, to, watch))
 }
 pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
+    rename_unsettled(from, to)?;
+    both_settled(from, to).inspect_err(|_| drop(rename_unsettled(to, from)))
+}
+pub fn rename_unsettled(from: &Path, to: &Path) -> io::Result<()> {
     crate::pours::finish_in(from)?;
     if from != to && crate::paths::same_entry(from, to) {
-        return respell(from, to).map_err(io::Error::other);
+        return respelled(from, to);
     }
     match renamed_unless_taken(from, to) {
         Err(error) if unsupported(&error) => renamed_into_claim(from, to),
@@ -93,23 +98,39 @@ pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
 }
 pub fn replace(from: &Path, to: &Path) -> io::Result<()> {
     raw::rename(from, to)?;
-    settled(to);
+    both_settled(from, to)?;
+    crate::pours::replaced(to);
     Ok(())
 }
-pub(crate) fn settled(entry: &Path) {
+pub fn settled(entry: &Path) -> io::Result<()> {
+    entry.parent().map_or(Ok(()), settled_in)?;
     crate::pours::replaced(entry);
-    if let Some(folder) = entry.parent() {
-        settled_in(folder);
-    }
+    Ok(())
 }
-fn settled_in(folder: &Path) {
+fn both_settled(from: &Path, to: &Path) -> io::Result<()> {
+    let (old, new) = (from.parent(), to.parent());
+    new.into_iter().chain(old.filter(|one| Some(*one) != new)).try_for_each(settled_in)
+}
+fn settled_in(folder: &Path) -> io::Result<()> {
     static SAID: std::sync::Once = std::sync::Once::new();
-    if let Err(error) = synced(folder) {
-        SAID.call_once(|| crate::logs::note("warn", &cannot("sync", folder, &error)));
+    let flushed = opened_folder(folder).and_then(|folder| folder.sync_all());
+    #[cfg(any(test, feature = "testing"))]
+    let flushed = flushed.and_then(|()| unflushed(folder));
+    let Err(error) = flushed else { return Ok(()) };
+    let said = cannot("sync", folder, &error);
+    if disk_failed(&error) {
+        return Err(io::Error::new(error.kind(), said));
     }
+    SAID.call_once(|| crate::logs::note("warn", &said));
+    Ok(())
 }
-fn synced(folder: &Path) -> io::Result<()> {
-    opened_folder(folder)?.sync_all()
+#[cfg(any(test, feature = "testing"))]
+pub static UNFLUSHED: Mutex<Vec<(PathBuf, i32)>> = Mutex::new(Vec::new());
+#[cfg(any(test, feature = "testing"))]
+fn unflushed(folder: &Path) -> io::Result<()> {
+    let all = UNFLUSHED.held();
+    let error = all.iter().find(|(one, _)| one == folder);
+    error.map_or(Ok(()), |(_, code)| Err(io::Error::from_raw_os_error(*code)))
 }
 fn opened_folder(folder: &Path) -> io::Result<fs::File> {
     let mut options = fs::OpenOptions::new();
@@ -129,28 +150,28 @@ fn renamed_into_claim(from: &Path, to: &Path) -> io::Result<()> {
         if fs::symlink_metadata(to).is_ok() {
             return Err(io::ErrorKind::AlreadyExists.into());
         }
-        return replace(from, to);
+        return raw::rename(from, to);
     }
     if from.parent().map(crate::paths::disk_of) != to.parent().map(crate::paths::disk_of) {
         return Err(io::ErrorKind::CrossesDevices.into());
     }
     drop(fs::File::create_new(to)?);
-    replace(from, to).inspect_err(|_| {
+    raw::rename(from, to).inspect_err(|_| {
         if fs::symlink_metadata(to).is_ok_and(|left| left.len() == 0) {
             let _ = fs::remove_file(to);
         }
     })
 }
 pub fn respell(source: &Path, target: &Path) -> Result<(), String> {
+    respelled(source, target)
+        .and_then(|()| settled(target).inspect_err(|_| drop(respelled(target, source))))
+        .map_err(|error| cannot("rename", source, &error))
+}
+fn respelled(source: &Path, target: &Path) -> io::Result<()> {
     let is_file = !source.is_dir();
     let step = crate::paths::first_spot(source, is_file, |one| fs::symlink_metadata(one).is_err());
-    rename_new(source, &step).map_err(|error| cannot("rename", source, &error))?;
-    rename_new(&step, target).map_err(|error| {
-        let _ = rename_new(&step, source);
-        cannot("rename", source, &error)
-    })?;
-    settled(target);
-    Ok(())
+    rename_unsettled(source, &step)?;
+    rename_unsettled(&step, target).inspect_err(|_| drop(rename_unsettled(&step, source)))
 }
 fn moved_by(
     source: &Path,
@@ -160,32 +181,32 @@ fn moved_by(
     copy: impl FnOnce(&Path, &Path) -> Result<(), String>,
 ) -> Result<(), String> {
     match rename(source, target) {
-        Ok(()) => {
-            let (from, to) = (source.parent(), target.parent());
-            to.into_iter().chain(from.filter(|one| Some(*one) != to)).for_each(settled_in);
-            return Ok(());
-        }
+        Ok(()) => return Ok(()),
         Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {}
         Err(error) => return Err(cannot(verb, source, &error)),
     }
     let away = temp_beside(source)?;
     let before = stamps(source).map_err(|error| cannot("read", source, &error))?;
     copy(source, target)?;
-    settled(target);
     if let Err(lost) = all_there(&before, target) {
         let _ = taken_away(target);
         return Err(cannot(verb, source, &lost));
     }
-    if let Err(error) = rename(source, &away) {
-        let _ = taken_away(target);
-        return Err(cannot(verb, source, &error));
-    }
-    if stamps(&away).ok() != Some(before) {
-        match rename_new(&away, source) {
-            Ok(()) => drop(taken_away(target)),
-            Err(error) => crate::logs::note("warn", &cannot("put back", &away, &error)),
+    let refused = match rename(source, &away) {
+        Ok(()) if stamps(&away).is_ok_and(|now| now == before) => None,
+        Ok(()) => {
+            if let Err(error) = rename_new(&away, source) {
+                crate::logs::note("warn", &cannot("put back", &away, &error));
+            }
+            Some("it changed meanwhile".to_owned())
         }
-        return Err(cannot(verb, source, &"it changed meanwhile"));
+        Err(error) => Some(error.to_string()),
+    };
+    if let Some(why) = refused {
+        if fs::symlink_metadata(source).is_ok() {
+            let _ = taken_away(target);
+        }
+        return Err(cannot(verb, source, &why));
     }
     let gone = away.with_extension(GONE);
     let left = if rename_new(&away, &gone).is_ok() { &gone } else { &away };
@@ -298,7 +319,9 @@ fn copy_or_nothing(source: &Path, target: &Path, links: Links, watch: Watch) -> 
     let temp = temp_beside(target)?;
     copy_all(source, &temp, links, watch)
         .and_then(|()| {
-            named(&temp, target, &rename_new).map_err(|error| cannot("copy", source, &error))
+            named(&temp, target, &rename_unsettled)
+                .and_then(|()| settled(target).inspect_err(|_| drop(taken_away(target))))
+                .map_err(|error| cannot("copy", source, &error))
         })
         .inspect_err(|_| {
             let _ = taken_away(&temp);
@@ -323,6 +346,7 @@ fn named(
             Ok(())
         })
     });
+    let all = all.and_then(|()| settled_in(target));
     if all.is_err() {
         for one in &landed {
             let _ = taken_away(one);
@@ -360,13 +384,13 @@ fn copy_all(source: &Path, target: &Path, links: Links, watch: Watch) -> Result<
     beside_copied(source, target);
     match links {
         Links::Followed => settled_in(target),
-        Links::Kept => finished(target, &kind).map_err(said)?,
+        Links::Kept => finished(target, &kind),
     }
-    Ok(())
+    .map_err(said)
 }
 fn finished(file: &Path, kind: &fs::Metadata) -> io::Result<()> {
     if kind.is_dir() {
-        settled_in(file);
+        settled_in(file)?;
         if let (Ok(open), Ok(modified)) = (opened_folder(file), kind.modified()) {
             let _ = open.set_modified(modified);
         }
@@ -405,7 +429,8 @@ fn relinked(source: &Path, target: &Path, points: io::Result<PathBuf>) -> Result
 pub fn delete(path: impl AsRef<Path>) -> io::Result<()> {
     let path = path.as_ref();
     if !fs::symlink_metadata(path)?.is_dir() {
-        return taken_away(path);
+        taken_away(path)?;
+        return settled(path);
     }
     let aside = temp_beside(path).map_err(io::Error::other)?.with_extension(GONE);
     let name = aside.file_name().unwrap_or_default().to_owned();
@@ -531,10 +556,11 @@ impl Drop for Unreadable {
 mod tests {
     use super::{
         beside, copy_kept, copy_kept_by, copy_whole, every, finished_delete, into_itself,
-        move_whole, named, rename_new, renamed_into_claim, renamed_unless_taken, synced,
-        unreadable,
+        move_whole, named, opened_folder, rename_new, renamed_into_claim, renamed_unless_taken,
+        settled, unreadable, UNFLUSHED,
     };
     use crate::paths::link_to;
+    use crate::Held as _;
     use std::fs;
     use std::io;
     use std::path::Path;
@@ -558,7 +584,15 @@ mod tests {
     }
     #[test]
     fn a_folder_is_synced_on_every_system() {
-        synced(tempfile::tempdir().expect("a folder").path()).expect("synced");
+        let dir = tempfile::tempdir().expect("a folder");
+        opened_folder(dir.path()).and_then(|folder| folder.sync_all()).expect("synced");
+        let broken = if cfg!(windows) { 1117 } else { 5 };
+        for (name, code, done) in [("strange", 22, true), ("broken", broken, false)] {
+            let folder = dir.path().join(name);
+            fs::create_dir(&folder).expect("a folder");
+            UNFLUSHED.held().push((folder.clone(), code));
+            assert_eq!(settled(&folder.join("a.md")).is_ok(), done, "{name}");
+        }
     }
     fn trip(dir: &Path) -> std::path::PathBuf {
         let trip = dir.join("Trip");
@@ -712,6 +746,20 @@ mod tests {
         assert!(refused.is_err());
         whole_trip(&source);
         assert_eq!(fs::read_dir(dir.path()).expect("the folder").count(), 1, "the copy stayed");
+    }
+    #[test]
+    fn a_folder_taken_away_and_not_put_back_keeps_its_copy_across_disks() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let (source, target) = (trip(dir.path()), dir.path().join("Moved"));
+        let mut across = across();
+        let refused = moved_by(&source, &target, "move", |from, to| {
+            across(from, to)?;
+            Err(io::Error::other("the disk failed"))
+        });
+        assert!(refused.is_err_and(|said| said.contains("the disk failed")));
+        assert!(!source.exists());
+        whole_trip(&target);
+        assert_eq!(fs::read_dir(dir.path()).expect("the folder").count(), 2, "one of the two went");
     }
     #[test]
     fn words_written_into_the_first_one_after_its_copy_are_kept_and_nothing_moves() {

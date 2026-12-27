@@ -61,7 +61,7 @@ fn brought_back(back: &Path, path: &Path) -> Result<(), String> {
     let said = |error: std::io::Error| format!("{}: {error}", path.display());
     std::fs::symlink_metadata(back).map_err(said)?;
     if let Some(folder) = path.parent().filter(|one| !one.is_dir()) {
-        std::fs::create_dir_all(folder).map_err(said)?;
+        orden_base::paths::made(folder)?;
     }
     orden_base::carry::move_whole(back, path, "restore")
 }
