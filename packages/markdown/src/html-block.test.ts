@@ -1,6 +1,19 @@
 import { describe, expect, test } from 'vitest'
-import { htmlBlockCard } from './html-block'
+import { growth, GROWS_AT_MOST } from '../../../scripts/growth'
+import { htmlBlockCard, ownMarkup } from './html-block'
 
+test('a block of HTML is read in time that grows with its length, whatever is left open', () => {
+  for (const piece of ['<a "', '<a \'"', '<a "\'"', '<!--', '<!', '<style>', '<style>a</style', '<a b=', '<'])
+    expect(
+      growth((count: number) => ownMarkup(piece.repeat(count)), 20_000),
+      piece,
+    ).toBeLessThan(GROWS_AT_MOST)
+  expect(growth((count: number) => ownMarkup(`<a ${'b '.repeat(count)}>`), 20_000)).toBeLessThan(GROWS_AT_MOST)
+}, 60_000)
+test('a tag of any length is read', () => {
+  const src = `data:image/png;base64,${'A'.repeat(12_000_000)}`
+  expect(ownMarkup(`<img src=${src}>`)).toHaveLength(src.length + 12)
+})
 const BLOCK = '<div id="dial"></div>\n<script>document.title = "x"</script>'
 describe('a block of the note’s own HTML that does something', () => {
   test('becomes a card that holds the block without running it', () => {

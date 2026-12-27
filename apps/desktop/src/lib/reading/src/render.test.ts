@@ -96,14 +96,14 @@ describe('the page a note is read on', () => {
 })
 describe('the HTML in a note', () => {
   const HOSTILE = '<img src=x onerror="alert(1)">\n\n<u>underlined</u>\n'
-  test('runs, for a note the reader wrote', async () => {
+  test('is drawn, for a note the reader wrote', async () => {
     const html = await readingHtml(note(HOSTILE), 'light', true)
-    expect(html).toContain('<img src=x onerror="alert(1)">')
+    expect(html).toContain('<img src="asset://x">')
     expect(html).toContain('<u>underlined</u>')
   })
   test('is the characters it is made of, for a note from anywhere else', async () => {
     const html = await readingHtml(note(HOSTILE), 'light', false)
-    expect(html).not.toContain('<img src=x')
+    expect(html).not.toContain('<img src=')
     expect(html).not.toContain('<u>underlined</u>')
     expect(html).toContain('&lt;img src=x onerror=&quot;alert(1)&quot;&gt;')
     expect(html).toContain('&lt;u&gt;underlined&lt;/u&gt;')

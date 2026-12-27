@@ -199,11 +199,11 @@ describe('an export of somebody else\u2019s note', () => {
   const NOTE = '# Plan\n\n<img src=x onerror="alert(1)">\n'
   test('shows their HTML as the characters it is made of', () => {
     const html = buildHtml(NOTE, 'Plan.md', { escapeHtml: true })
-    expect(html).not.toContain('<img src=x')
+    expect(html).not.toContain('<img src=')
     expect(html).toContain('&lt;img src=x onerror=')
   })
   test('and the reader\u2019s own is still markup', () => {
-    expect(buildHtml(NOTE, 'Plan.md')).toContain('<img src=x onerror="alert(1)">')
+    expect(buildHtml(NOTE, 'Plan.md')).toContain('<p><img src="x"></p>')
   })
 })
 describe('the content policy an exported page carries', () => {

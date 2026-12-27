@@ -31,19 +31,19 @@ describe('a card on the plane', () => {
     const html = cardHtml('See [[Plan]].\n', '/space/Board.canvas', true)
     expect(html).toContain('href="Plan.md"')
   })
-  test('runs the HTML in it, for a plane the reader drew', () => {
-    expect(cardHtml(HOSTILE, null, true)).toContain('<img src=x onerror="alert(1)">')
+  test('draws the HTML in it, for a plane the reader drew', () => {
+    expect(cardHtml(HOSTILE, null, true)).toContain('<img src="x"> and <u>more</u>')
   })
   test('shows the HTML as characters, for a plane from anywhere else', () => {
     const html = cardHtml(HOSTILE, null, false)
-    expect(html).not.toContain('<img src=x')
+    expect(html).not.toContain('<img src=')
     expect(html).not.toContain('<u>more</u>')
     expect(html).toContain('&lt;img src=x')
   })
   test('remembers the two answers apart', () => {
-    expect(cardHtml(HOSTILE, null, true)).toContain('<img src=x')
-    expect(cardHtml(HOSTILE, null, false)).not.toContain('<img src=x')
-    expect(cardHtml(HOSTILE, null, true)).toContain('<img src=x')
+    expect(cardHtml(HOSTILE, null, true)).toContain('<img src=')
+    expect(cardHtml(HOSTILE, null, false)).not.toContain('<img src=')
+    expect(cardHtml(HOSTILE, null, true)).toContain('<img src=')
   })
 })
 describe('a picture in a card', () => {

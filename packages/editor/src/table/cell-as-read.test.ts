@@ -67,7 +67,7 @@ describe.each([
 describe('what a cell draws never acts by itself', () => {
   const acts = (cell: HTMLElement) => [
     cell.querySelectorAll('script, iframe, object, embed').length,
-    [...cell.querySelectorAll('a')].filter((one) => /script:/i.test(one.getAttribute('href') ?? '')).length,
+    [...cell.querySelectorAll('a')].filter((one) => /script:$/i.test(one.protocol)).length,
   ]
   test.each([
     '<script>window.hurt = 1</script>',
