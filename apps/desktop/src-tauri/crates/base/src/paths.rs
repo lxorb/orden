@@ -240,6 +240,8 @@ pub const SPACES: &str = "Spaces";
 #[cfg(desktop)]
 pub static SPACES_KEPT: Word = Word::new("spaces-folder");
 #[cfg(desktop)]
+pub static SPACES_TAKEN: Word = Word::new(".taken-in");
+#[cfg(desktop)]
 pub static SPACES_OUTSIDE: Mutex<Option<PathBuf>> = Mutex::new(None);
 #[cfg(desktop)]
 static SPACES_CHOSEN: Mutex<Option<PathBuf>> = Mutex::new(None);
@@ -281,13 +283,7 @@ fn chosen_spaces(app: &AppHandle) -> Result<PathBuf, String> {
     let said = kept.as_ref().ok().and_then(Option::as_deref);
     let fresh = own_spaces(app)?;
     let former = crate::former_spaces::former_documents(app).ok();
-    let outside = outside_folder(said, &[Some(fresh.as_path()), former.as_deref()]);
-    let old = former.clone().filter(|dir| dir.is_dir() && !fresh.is_dir());
-    if let Some(outside) = outside {
-        *SPACES_OUTSIDE.held() = Some(outside);
-        return Ok(spaces_folder(None, old, fresh));
-    }
-    let chosen = spaces_folder(said, old, fresh);
+    let (chosen, outside) = spaces_at(said, fresh, former);
     if let Err(error) = &kept {
         crate::logs::say(app, "error", &format!("the spaces folder: {error}"));
     } else if folder_named(said.map(OsStr::new)).is_none() {
@@ -296,23 +292,36 @@ fn chosen_spaces(app: &AppHandle) -> Result<PathBuf, String> {
                 format!("the spaces folder: {said:?} names no folder, so it is chosen anew");
             crate::logs::say(app, "warn", &named);
         }
-        let _ = SPACES_KEPT.keep(&settings, &chosen.to_string_lossy());
+        if outside.is_none() {
+            let _ = SPACES_KEPT.keep(&settings, &chosen.to_string_lossy());
+        }
     }
-    if former.is_some_and(|former| same_path(&former, &chosen)) {
-        *SPACES_OUTSIDE.held() = Some(chosen.clone());
-    }
+    *SPACES_OUTSIDE.held() = outside;
     Ok(chosen)
+}
+#[cfg(desktop)]
+fn spaces_at(
+    said: Option<&str>,
+    fresh: PathBuf,
+    former: Option<PathBuf>,
+) -> (PathBuf, Option<PathBuf>) {
+    let outside = outside_folder(said, &[Some(fresh.as_path()), former.as_deref()]);
+    let named = folder_named(said.map(OsStr::new)).filter(|_| outside.is_none());
+    let taken = SPACES_TAKEN.read(&fresh);
+    let settled = named.as_ref().is_some_and(|named| same_path(named, &fresh));
+    if settled || !matches!(taken, Ok(None)) {
+        let taken = taken.ok().flatten().map(PathBuf::from).filter(|_| !settled);
+        return (fresh, outside.or(taken));
+    }
+    let in_use = || fs::read_dir(&fresh).is_ok_and(|mut all| all.next().is_some());
+    match former.filter(|former| named.is_some() || (former.is_dir() && !in_use())) {
+        Some(former) => (former.clone(), outside.or(Some(former))),
+        None => (fresh, outside),
+    }
 }
 #[cfg(mobile)]
 fn default_spaces(app: &AppHandle) -> Result<PathBuf, String> {
     crate::former_spaces::spaces(app)
-}
-#[cfg(desktop)]
-pub(crate) fn spaces_folder(said: Option<&str>, old: Option<PathBuf>, fresh: PathBuf) -> PathBuf {
-    if let Some(kept) = folder_named(said.map(str::trim).map(OsStr::new)) {
-        return kept;
-    }
-    old.unwrap_or(fresh)
 }
 #[cfg(desktop)]
 pub(crate) fn outside_folder(said: Option<&str>, own: &[Option<&Path>]) -> Option<PathBuf> {
@@ -1621,18 +1630,39 @@ mod tests {
             path(&all)
         };
         let fresh = root(&["data", "so.orden.Orden", "Spaces"]);
-        let old = root(&["home", "Documents", "Former"]);
-        assert_eq!(super::spaces_folder(None, None, fresh.clone()), fresh);
-        assert_eq!(super::spaces_folder(None, Some(old.clone()), fresh.clone()), old);
-        let kept = fresh.to_string_lossy().to_string();
-        assert_eq!(
-            super::spaces_folder(Some(&kept), Some(old.clone()), root(&["elsewhere"])),
-            fresh
-        );
-        let edited = format!("{}\n", old.to_string_lossy());
-        assert_eq!(super::spaces_folder(Some(&edited), None, fresh.clone()), old);
-        assert_eq!(super::spaces_folder(Some("Spaces"), None, fresh.clone()), fresh);
-        assert_eq!(super::spaces_folder(Some(""), Some(old.clone()), fresh), old);
+        let former = root(&["home", "Documents", "Former"]);
+        for said in [None, Some(""), Some("Spaces"), fresh.to_str()] {
+            let at = super::spaces_at(said, fresh.clone(), Some(former.clone()));
+            assert_eq!(at, (fresh.clone(), None));
+        }
+    }
+    #[cfg(desktop)]
+    #[test]
+    fn the_folder_in_documents_is_used_until_a_whole_copy_says_it_came_from_there() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let (fresh, former) = (dir.path().join("Spaces"), dir.path().join("Former"));
+        let vault = dir.path().join("Vault");
+        let at = |said: Option<&Path>| {
+            let said = said.map(|said| said.to_string_lossy().to_string());
+            super::spaces_at(said.as_deref(), fresh.clone(), Some(former.clone()))
+        };
+        std::fs::create_dir_all(&former).expect("the folder in Documents");
+        std::fs::create_dir_all(&fresh).expect("an empty folder");
+        let old = (former.clone(), Some(former.clone()));
+        assert_eq!(at(None), old);
+        assert_eq!(at(Some(&former)), old);
+        assert_eq!(at(Some(&vault)), (former.clone(), Some(vault.clone())));
+        std::fs::create_dir_all(fresh.join("Work")).expect("a space");
+        assert_eq!(at(None), (fresh.clone(), None));
+        assert_eq!(at(Some(&former)), old);
+        super::SPACES_TAKEN.keep(&fresh, &former.to_string_lossy()).expect("a whole copy");
+        assert_eq!(at(None), (fresh.clone(), Some(former.clone())));
+        assert_eq!(at(Some(&former)), (fresh.clone(), Some(former.clone())));
+        assert_eq!(at(Some(&vault)), (fresh.clone(), Some(vault.clone())));
+        assert_eq!(at(Some(&fresh)), (fresh.clone(), None));
+        std::fs::remove_file(super::SPACES_TAKEN.at(&fresh)).expect("the file");
+        std::fs::create_dir(super::SPACES_TAKEN.at(&fresh)).expect("one that cannot be read");
+        assert_eq!(at(Some(&former)), (fresh.clone(), None));
     }
     #[cfg(desktop)]
     #[test]
@@ -1658,7 +1688,6 @@ mod tests {
             super::outside_folder(Some(&said(&former)), &[Some(fresh.as_path()), None]),
             Some(former.clone())
         );
-        assert_eq!(super::spaces_folder(None, None, fresh.clone()), fresh);
     }
     #[test]
     fn a_variable_that_names_no_absolute_folder_is_ignored() {
