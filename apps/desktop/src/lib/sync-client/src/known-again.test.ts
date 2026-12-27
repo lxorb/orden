@@ -1,7 +1,7 @@
 import '../../sync-ports'
-import { describe, expect, test, vi } from 'vitest'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 import { Clock, ReferenceAccount } from '@orden/sync-core/sim'
-import { WELCOME } from '@orden/contracts'
+import { type Listed, type SpaceChange, type SpaceNews, WELCOME } from '@orden/contracts'
 import { leftRecord } from '../../sync-left/src/api'
 import { firstPass, freshDevice, type LeftKnown, restarted, rootKey, saidIn } from '../test/sim-device'
 
@@ -195,3 +195,451 @@ test('whatever became of the notes, taking the folder up deletes none on the acc
     }
   }
 }, 120_000)
+type Watched = Awaited<ReturnType<typeof watchFolders>>
+const wordsOf = (name: string) => `words of ${name}\n`
+const [A, B, C] = ['A.md', 'B.md', 'C.md']
+const THREE: Files = { [A]: wordsOf('A'), [B]: wordsOf('B'), [C]: wordsOf('C') }
+const stops: (() => void)[] = []
+afterEach(() => {
+  for (const stop of stops.splice(0)) stop()
+})
+async function outsideWorld(stood = THREE) {
+  const account = new ReferenceAccount(new Clock(), [])
+  const here = await freshDevice(account, 'here', stood)
+  const { disk } = here
+  const { root } = here.space().row
+  let { engine } = here
+  const space = () => engine.core.spaces.get('sim') ?? here.space()
+  const numbers = disk.ids
+  let made = 0
+  const under = (path: string, top: string) => path === top || path.startsWith(`${top}/`)
+  const full = (name: string) => `${root}/${name}`
+  const listed = (path: string): Listed => ({
+    path,
+    dir: false,
+    size: disk.files.get(path)?.length ?? 0,
+    mtime: disk.times.get(path) ?? 0,
+    id: String(numbers.get(path)),
+  })
+  const dirs = new Map<string, string>()
+  const folder = (path: string): Listed => {
+    if (!dirs.has(path)) dirs.set(path, `folder ${String((made += 1))}`)
+    return { path, dir: true, size: 0, mtime: 1, id: dirs.get(path) ?? null }
+  }
+  at.list = () => [
+    ...[...disk.folders].flatMap((path) => (path === root ? [] : [folder(path)])),
+    ...[...disk.files.keys()].map(listed),
+  ]
+  const tabs = new Map<string, string>()
+  const told: { from: string; held: boolean }[] = []
+  let held = false
+  let hear: (news: SpaceNews) => void = () => undefined
+  let watched: Watched | null = null
+  const settled = () => vi.waitFor(() => expect(over).toBe(true))
+  let over = true
+  const moved = (from: string, to: string) => {
+    for (const [tab, path] of tabs) if (under(path, from)) tabs.set(tab, to + path.slice(from.length))
+  }
+  const open = async () => {
+    over = false
+    watched = await watchFolders({
+      engine,
+      ready: () => true,
+      changed: () => undefined,
+      hear: (heard) => {
+        hear = heard
+        return Promise.resolve(() => undefined)
+      },
+      tell: (news) => {
+        for (const one of news.changes) if (one.kind === 'renamed') moved(one.from, one.path)
+        over ||= news.scan || news.changes.some((one) => one.path === full('.over'))
+      },
+      moved: (from, to) => {
+        told.push({ from, held })
+        moved(from, to)
+        return Promise.resolve()
+      },
+      gone: (path) => {
+        for (const [tab, at] of tabs) if (at === path) tabs.delete(tab)
+        return Promise.resolve()
+      },
+      holding: async (_path, run) => {
+        held = true
+        await run().finally(() => (held = false))
+      },
+    })
+    stops.push(() => watched?.stop())
+    await settled()
+  }
+  expect(await firstPass(engine.core, space(), null)).toBe(true)
+  for (let round = 0; round < 3; round += 1) await engine.pass('sim')
+  await open()
+  const ids = Object.fromEntries([...space().entries.values()].map((one) => [one.local_path, one.id]))
+  for (const name of Object.keys(ids)) tabs.set(name, full(name))
+  const move = disk.move.bind(disk)
+  const mv = async (from: string, to: string) => {
+    await move(full(from), full(to))
+    for (const [path, id] of [...dirs]) {
+      if (!under(path, full(from))) continue
+      dirs.delete(path)
+      dirs.set(full(to) + path.slice(full(from).length), id)
+    }
+  }
+  const outside = {
+    mv,
+    rm: (name: string) => disk.remove(full(name)),
+    type: (name: string, text: string) => disk.typed(full(name), text),
+    saved: async (name: string, text: string) => {
+      await disk.remove(full(name))
+      await disk.typed(full(name), text)
+    },
+    swap: async (one: string, other: string) => {
+      await mv(one, 'aside')
+      await mv(other, one)
+      await mv('aside', other)
+    },
+  }
+  type Outside = typeof outside
+  let news: SpaceChange[] = []
+  const says = (was: ReadonlyMap<string, Listed>, now: ReadonlyMap<string, Listed>): SpaceChange[] => {
+    const known = new Map(was)
+    const said: SpaceChange[] = []
+    const deep = ({ path }: Listed) => path.split('/').length
+    const there = [...now.values()].sort((a, b) => deep(a) - deep(b) || (a.path < b.path ? -1 : 1))
+    const arrives = (one: Listed) => {
+      const above = one.path.slice(0, one.path.lastIndexOf('/'))
+      if (known.has(one.path) || (above !== root && known.get(above)?.id !== now.get(above)?.id)) return false
+      const left = ([path, had]: [string, Listed]) =>
+        had.id === one.id && now.get(path)?.id !== one.id && !under(one.path, path)
+      const from = [...known].find(left)?.[0]
+      for (const [path, had] of from === undefined ? [] : [...known]) {
+        if (!under(path, from!)) continue
+        known.delete(path)
+        known.set(one.path + path.slice(from!.length), had)
+      }
+      if (from === undefined) known.set(one.path, one)
+      said.push(from === undefined ? { ...one, kind: 'created' } : { ...one, kind: 'renamed', from })
+      return true
+    }
+    const another = () => {
+      const [first, ...rest] = there.filter(
+        (one) => one.dir && known.has(one.path) && known.get(one.path)?.id !== one.id,
+      )
+      for (const one of first ? [first, ...rest.filter((two) => deep(two) === deep(first))] : [])
+        known.set(one.path, one)
+      return first !== undefined
+    }
+    const leaves = (path: string) => {
+      const had = known.get(path)
+      if (!had || now.has(path)) return false
+      for (const at of [...known.keys()]) if (under(at, path)) known.delete(at)
+      said.push({ kind: 'removed', path, dir: had.dir, id: had.id })
+      return true
+    }
+    while (there.filter(arrives).length || another() || [...known.keys()].sort().filter(leaves).length);
+    for (const one of there) {
+      const had = known.get(one.path)
+      if (!one.dir && had && (had.id !== one.id || had.mtime !== one.mtime)) said.push({ ...one, kind: 'modified' })
+    }
+    return said
+  }
+  const stands = () => new Map((at.list() as Listed[]).map((one) => [one.path, one]))
+  return {
+    ids,
+    space,
+    disk,
+    outside,
+    engine: () => engine,
+    run: async (how: 'open' | 'closed', act: (disk: Outside) => Promise<unknown>) => {
+      const was = stands()
+      if (how === 'closed') {
+        watched?.stop()
+        engine.stop()
+        await act(outside)
+        engine = await restarted(here, engine)
+        await open()
+      } else {
+        await act(outside)
+        over = false
+        news = says(was, stands())
+        const changes = [...news, { kind: 'removed' as const, path: full('.over'), dir: false, id: null }]
+        hear({ root, changes, scan: false, gone: false })
+        await settled()
+      }
+      for (let round = 0; round < 3; round += 1) await engine.pass('sim')
+    },
+    shows: async () => {
+      const { entries, texts } = await account.view()
+      const name = Object.fromEntries(Object.entries(ids).map(([path, id]) => [id, path]))
+      return Object.fromEntries(entries.map(({ id, name: is }) => [name[id] ?? 'new', [is, texts[id]]]))
+    },
+    account,
+    told,
+    news: () =>
+      news.map((one) => {
+        const [from, to] = [one.kind === 'renamed' ? one.from : one.path, one.path].map((path) =>
+          path.slice(root.length + 1),
+        )
+        return from === to ? `${one.kind} ${String(to)}` : `${one.kind} ${String(from)} ${String(to)}`
+      }),
+    tabs: () => Object.fromEntries([...tabs].map(([tab, path]) => [tab, path.slice(root.length + 1)])),
+    onDisk: () => Object.fromEntries([...disk.files].map(([path, text]) => [path.slice(root.length + 1), text])),
+  }
+}
+type OutsideWorld = Awaited<ReturnType<typeof outsideWorld>>
+type Case = [string, (disk: OutsideWorld['outside']) => Promise<unknown>, Record<string, [string, string]>]
+const is = (name: string): [string, string] => [`${name}.md`, wordsOf(name)]
+const RENAMES: Case[] = [
+  ['two swapped', (disk) => disk.swap(A, B), { [A]: [B, wordsOf('A')], [B]: [A, wordsOf('B')], [C]: is('C') }],
+  [
+    'three turned round',
+    async (disk) => {
+      await disk.swap(A, B)
+      await disk.swap(A, C)
+    },
+    { [A]: [B, wordsOf('A')], [B]: [C, wordsOf('B')], [C]: [A, wordsOf('C')] },
+  ],
+  [
+    'one renamed and another given its name',
+    async (disk) => {
+      await disk.mv(A, 'D.md')
+      await disk.mv(C, A)
+    },
+    { [A]: ['D.md', wordsOf('A')], [B]: is('B'), [C]: [A, wordsOf('C')] },
+  ],
+  [
+    'one renamed and its old name used again',
+    async (disk) => {
+      await disk.mv(A, 'D.md')
+      await disk.type(A, 'another note\n')
+    },
+    { [A]: ['D.md', wordsOf('A')], [B]: is('B'), [C]: is('C'), new: [A, 'another note\n'] },
+  ],
+  [
+    'one put over another',
+    async (disk) => {
+      await disk.rm(A)
+      await disk.mv(C, A)
+    },
+    { [B]: is('B'), [C]: [A, wordsOf('C')] },
+  ],
+  [
+    'one copied over another',
+    (disk) => disk.type(A, wordsOf('B')),
+    { [A]: [A, wordsOf('B')], [B]: is('B'), [C]: is('C') },
+  ],
+  [
+    'one saved as a new file',
+    (disk) => disk.saved(A, 'A edited\n'),
+    { [A]: [A, 'A edited\n'], [B]: is('B'), [C]: is('C') },
+  ],
+]
+describe.each(['open', 'closed'] as const)(
+  'files renamed outside Orden while it is %s (lxorb/orden-issues#3015)',
+  (how) => {
+    test.each(RENAMES)('%s: a public link stays with the note it was made for', async (_, act, after) => {
+      const { run, shows, onDisk, tabs } = await outsideWorld()
+      await run(how, act)
+      expect(await shows()).toEqual(after)
+      expect(onDisk()).toEqual(Object.fromEntries(Object.values(after)))
+      const named = Object.fromEntries(
+        Object.entries(after).flatMap(([was, [now]]) => (was === 'new' ? [] : [[was, now]])),
+      )
+      expect(tabs()).toMatchObject(named)
+    })
+  },
+)
+
+describe('words that show which note a file is (lxorb/orden-issues#3015)', () => {
+  const stay = { [A]: is('A'), [B]: is('B'), [C]: is('C') }
+  test.each(['open', 'closed'] as const)(
+    'notes of one name in two folders keep it, swapped while it is %s',
+    async (how) => {
+      const [t, r] = ['T/A.md', 'R/A.md']
+      const { run, onDisk, space, ids } = await outsideWorld({ [t]: wordsOf('T'), [r]: wordsOf('R') })
+      await run(how, (disk) => disk.swap(t, r))
+      expect(onDisk()).toEqual({ [t]: wordsOf('R'), [r]: wordsOf('T') })
+      expect([space().heldAt(r)?.id, space().heldAt(t)?.id]).toEqual([ids[t], ids[r]])
+      expect([...space().entries.values()].map((one) => one.name).sort()).toEqual(['A.md', 'A.md', 'R', 'T'])
+    },
+  )
+  test.each(['open', 'closed'] as const)(
+    'a folder is moved before the files in it change places, while it is %s',
+    async (how) => {
+      const { run, onDisk, space, ids } = await outsideWorld({
+        [A]: wordsOf('A'),
+        'T/A.md': wordsOf('T'),
+        'T/B.md': wordsOf('B'),
+      })
+      await run(how, async (disk) => {
+        await disk.mv('T', 'S')
+        await disk.swap(A, 'S/A.md')
+      })
+      expect(onDisk()).toEqual({ [A]: wordsOf('T'), 'S/A.md': wordsOf('A'), 'S/B.md': wordsOf('B') })
+      const now = ['S/A.md', A, 'S/B.md'].map((path) => space().heldAt(path)?.id)
+      expect(now).toEqual([A, 'T/A.md', 'T/B.md'].map((path) => ids[path]))
+    },
+  )
+  test.each(['open', 'closed'] as const)('the longest names there can be are swapped, while it is %s', async (how) => {
+    const [x, y] = ['x', 'y'].map((one) => `${one.repeat(252)}.md`) as [string, string]
+    const { run, shows } = await outsideWorld({ [x]: wordsOf('x'), [y]: wordsOf('y') })
+    await run(how, (disk) => disk.swap(x, y))
+    expect(await shows()).toEqual({ [x]: [y, wordsOf('x')], [y]: [x, wordsOf('y')] })
+  })
+  test('files of one time and size are read when they are told of', async () => {
+    const { run, shows, disk } = await outsideWorld()
+    for (const path of disk.files.keys()) disk.times.set(path, 500)
+    await run('closed', () => Promise.resolve())
+    await run('open', (outside) => outside.swap(A, B))
+    expect(await shows()).toEqual({ ...stay, [A]: [B, wordsOf('A')], [B]: [A, wordsOf('B')] })
+  })
+  test.each([
+    ['renamed and edited', 'D.md', 'C edited\n'],
+    ['given other capitals', 'c.md', wordsOf('C')],
+  ])('a note %s in the same news as a swap stays the same note', async (_, to, words) => {
+    const { run, shows } = await outsideWorld()
+    await run('open', async (disk) => {
+      await disk.swap(A, B)
+      await disk.mv(C, 'aside')
+      await disk.mv('aside', to)
+      await disk.type(to, words)
+    })
+    expect(await shows()).toEqual({ [A]: [B, wordsOf('A')], [B]: [A, wordsOf('B')], [C]: [to, words] })
+  })
+  test.each([
+    ['empty', '', ''],
+    ['edited too', wordsOf('C'), 'C edited\n'],
+  ])('notes renamed in a folder that is renamed too stay the same notes, one %s', async (_, was, is) => {
+    const { run, news, onDisk, space, ids } = await outsideWorld({ 'T/B.md': wordsOf('B'), 'T/C.md': was })
+    await run('open', async (disk) => {
+      await disk.mv('T', 'S')
+      await disk.mv('S/B.md', 'S/Z.md')
+      await disk.mv('S/C.md', 'S/Y.md')
+      if (is !== was) await disk.type('S/Y.md', is)
+    })
+    expect(news()).toEqual([
+      'renamed T S',
+      'renamed S/C.md S/Y.md',
+      'renamed S/B.md S/Z.md',
+      ...(is === was ? [] : ['modified S/Y.md']),
+    ])
+    expect(onDisk()).toEqual({ 'S/Z.md': wordsOf('B'), 'S/Y.md': is })
+    const now = ['S', 'S/Z.md', 'S/Y.md'].map((path) => space().heldAt(path)?.id)
+    expect(now).toEqual(['T', 'T/B.md', 'T/C.md'].map((path) => ids[path]))
+  })
+  test.each(['open', 'closed'] as const)('words in two places show nothing, while it is %s', async (how) => {
+    const { run, shows } = await outsideWorld()
+    await run(how, async (disk) => {
+      await disk.type('D.md', wordsOf('A'))
+      await disk.type('E.md', wordsOf('A'))
+      await disk.type(A, 'A edited\n')
+    })
+    expect(await shows()).toMatchObject({ ...stay, [A]: [A, 'A edited\n'] })
+  })
+  test.each(['open', 'closed'] as const)('an empty note leaves nothing to know it by, while it is %s', async (how) => {
+    const { run, shows } = await outsideWorld({ ...THREE, [A]: '\n' })
+    await run(how, (disk) => disk.swap(A, B))
+    expect(await shows()).toEqual({ [B]: [A, wordsOf('B')], [C]: is('C'), new: [B, '\n'] })
+  })
+  test('of two notes of the same words, one gone and one renamed while closed, neither is guessed', async () => {
+    const { run, shows } = await outsideWorld({ [A]: wordsOf('A'), [B]: wordsOf('A'), [C]: wordsOf('C') })
+    await run('closed', async (disk) => {
+      await disk.rm(B)
+      await disk.mv(A, 'D.md')
+    })
+    expect(await shows()).toEqual({ [C]: is('C'), new: ['D.md', wordsOf('A')] })
+  })
+  test.each(['open', 'closed'] as const)(
+    'a note written again with its own words stays, while it is %s',
+    async (how) => {
+      const { run, shows, told } = await outsideWorld()
+      await run(how, async (disk) => {
+        await disk.type(A, wordsOf('A'))
+        await disk.mv(C, 'D.md')
+      })
+      expect(await shows()).toEqual({ [A]: is('A'), [B]: is('B'), [C]: ['D.md', wordsOf('C')] })
+      expect(told.filter(({ from }) => from.endsWith(A))).toEqual([])
+    },
+  )
+  test.each(['open', 'closed'] as const)(
+    'nothing is saved while swapped notes change places, while it is %s',
+    async (how) => {
+      const { run, told, tabs } = await outsideWorld()
+      await run(how, (disk) => disk.swap(A, B))
+      expect(tabs()).toEqual({ [A]: B, [B]: A, [C]: C })
+      expect(told.length > 0 && told.every(({ held }) => held)).toBe(true)
+    },
+  )
+  test.each(['open', 'closed'] as const)(
+    'a note put over another closes the tab of that one only, while it is %s',
+    async (how) => {
+      const { run, tabs } = await outsideWorld()
+      await run(how, async (disk) => {
+        await disk.rm(A)
+        await disk.mv(C, A)
+      })
+      expect(tabs()).toEqual({ [B]: B, [C]: A })
+    },
+  )
+  test('a name the disk cannot hold stays with its note when files are swapped', async () => {
+    const { run, engine, account, disk, space } = await outsideWorld({ 'T/x.md': wordsOf('T'), 'R/x.md': wordsOf('R') })
+    Object.assign(engine().core.world, { platform: 'windows' })
+    const other = await freshDevice(account, 'other')
+    expect(await firstPass(other.engine.core, other.space(), null)).toBe(true)
+    const pass = async () => {
+      for (let round = 0; round < 3; round += 1) for (const one of [other.engine, engine()]) await one.pass('sim')
+    }
+    await pass()
+    for (const folder of ['T', 'R']) {
+      const at = `${other.space().row.root}/${folder}/a:b.md`
+      await other.disk.typed(at, `${folder} colon\n`)
+      await other.engine.foreign(at)
+    }
+    await pass()
+    const held = [...disk.files.keys()].map((path) => path.slice(space().row.root.length + 1))
+    const [t, r] = ['T/', 'R/'].map((folder) => held.find((path) => path.startsWith(folder) && !path.endsWith('x.md'))!)
+    expect([t, r]).toEqual(['T/a_b.md', 'R/a_b.md'])
+    const id = space().heldAt(t!)!.id
+    await run('open', (outside) => outside.swap(t!, r!))
+    expect(space().heldAt(r!)?.id).toBe(id)
+    const { entries } = await account.view()
+    expect(entries.filter(({ name }) => name.startsWith('a')).map(({ name }) => name)).toEqual(['a:b.md', 'a:b.md'])
+  })
+  test('news that cannot be judged is looked at again and folds nothing in', async () => {
+    const { run, shows, disk } = await outsideWorld()
+    vi.spyOn(disk, 'look').mockRejectedValueOnce(new Error('not now'))
+    await run('open', (outside) => outside.swap(A, B))
+    expect(await shows()).toEqual({ [A]: [B, wordsOf('A')], [B]: [A, wordsOf('B')], [C]: is('C') })
+  })
+  test('notes Orden is at work on are not moved, and moved at the next look', async () => {
+    const { run, shows, engine } = await outsideWorld()
+    const now = engine()
+    const follows = now.follows.bind(now)
+    const first = vi.fn()
+    vi.spyOn(now, 'follows').mockImplementationOnce((...asked) => {
+      const busy = vi.spyOn(now, 'ownWork').mockReturnValue(true)
+      return follows(...asked)
+        .catch((error: unknown) => {
+          first()
+          throw error
+        })
+        .finally(() => busy.mockRestore())
+    })
+    await run('open', (outside) => outside.swap(A, B))
+    expect(first).toHaveBeenCalledOnce()
+    expect(await shows()).toEqual({ [A]: is('A'), [B]: is('B'), [C]: is('C') })
+    await vi.waitFor(async () => {
+      await now.pass('sim')
+      expect(await shows()).toEqual({ [A]: [B, wordsOf('A')], [B]: [A, wordsOf('B')], [C]: is('C') })
+    })
+  })
+  test('words not saved yet go along with their note when it is swapped', async () => {
+    const { run, shows, engine, ids } = await outsideWorld()
+    const doc = await engine().hold(ids[A]!)
+    await run('open', async (disk) => {
+      await disk.swap(A, B)
+      doc!.becomes(wordsOf('A'), `${wordsOf('A')}not saved\n`)
+    })
+    expect(await shows()).toEqual({ ...stay, [A]: [B, `${wordsOf('A')}not saved\n`], [B]: [A, wordsOf('B')] })
+  })
+})

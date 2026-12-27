@@ -495,6 +495,18 @@ mod tests {
         assert_eq!(space.len(), 3);
     }
     #[test]
+    fn a_folder_renamed_is_told_first_and_what_was_renamed_in_it_from_its_new_place() {
+        let (dir, mut space) = space_with(&["T/B.md", "T/C.md"]);
+        let root = dir.path();
+        for (from, to) in [("T", "S"), ("S/B.md", "S/Z.md"), ("S/C.md", "S/Y.md")] {
+            orden_base::carry::replace(&root.join(from), &root.join(to)).expect("renamed");
+        }
+        assert_eq!(
+            said(&settle(&mut space, root, &["T", "S", "S/B.md", "S/Z.md", "S/C.md", "S/Y.md"])),
+            ["renamed T S", "renamed S/C.md S/Y.md", "renamed S/B.md S/Z.md"]
+        );
+    }
+    #[test]
     fn a_folder_that_takes_the_place_of_another_is_told_by_what_is_in_it() {
         let (dir, mut space) = space_with(&["Trip/Day.md", "New/Night.md", "New/In/Low.md"]);
         let root = dir.path();

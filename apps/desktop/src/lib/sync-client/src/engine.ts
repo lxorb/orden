@@ -9,6 +9,7 @@ import {
   described,
   intended,
   kindOfName,
+  keptName,
   makes,
   mergeableAfter,
   moved,
@@ -47,6 +48,7 @@ import {
   UNTOLD_ROOT,
 } from '../../platform/src/api'
 import type { EntryRow, SyncStore } from './store'
+import { type Goer, inOrder } from './went'
 import { ChangedSince, type World, wordsToKeep } from './world'
 
 type Listeners = { [T in keyof EngineEvents]: Set<(event: EngineEvents[T]) => void> }
@@ -507,6 +509,23 @@ export class Engine implements AskedEngine {
     if (here) moved(this.core, was.space, was.path, now.path)
     else intended(this.core, was.space, entry, now.path)
     await this.settle(was.space)
+  }
+  follows(space: SpaceState, goers: readonly Goer[]): Promise<{ over: string[]; steps: Goer[] }> {
+    return this.core.use(async () => {
+      const free = (at: string) => !space.unjudged(at) && !this.ownWork(space.full(at))
+      const still = goers.every(({ entry: { local_path, deleted }, from }) => local_path === from && !deleted)
+      if (!still || !goers.every(({ from, to }) => free(from) && free(to))) throw new ChangedSince(space.row.root)
+      const going = new Set(goers.map(({ entry }) => entry))
+      const over = goers.map(({ to }) => to).filter((at) => space.allHeldAt(at).some((one) => !going.has(one)))
+      for (const path of over) removed(this.core, space, path, 'person')
+      const names = new Map(goers.map(({ entry, from, to }) => [to, keptName(space, entry, from, to)]))
+      const steps = inOrder(space, goers)
+      for (const { entry, to } of goers) space.put(entry, { local_path: to })
+      for (const { entry, to } of steps) intended(this.core, space, entry, to, names.get(to) ?? nameOf(to))
+      await this.settle(space)
+      await this.held.refresh()
+      return { over, steps }
+    }, space)
   }
   renamed(from: string, to: string): Promise<boolean> {
     return this.at(from, async () => {

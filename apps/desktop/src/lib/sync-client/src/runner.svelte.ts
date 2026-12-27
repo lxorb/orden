@@ -443,6 +443,8 @@ class Runner {
       },
       changed: (tree) => (tree ? this.push() : this.nudge()),
       moved: (from, to, kind) => this.telling.moved(from, to, kind),
+      gone: (path) => this.telling.gone(path, 'file'),
+      holding: (path, run, stalled) => this.telling.holdingWrites(path, run, stalled),
       hear: (heard) => workspace().hearSpaces(heard),
       tell: (news) => workspace().heardOutside(news),
     })

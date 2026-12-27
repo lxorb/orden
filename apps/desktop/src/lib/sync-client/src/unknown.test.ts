@@ -121,10 +121,14 @@ test.each([
     const fails = (path: string) => path === `${ROOT}/${bad}`
     const no = () => Promise.reject(new Error('whether it is there is not known'))
     const foreign = engine.foreign.bind(engine)
-    const moved = engine.moved.bind(engine)
+    const follows = engine.follows.bind(engine)
     const spies = [
       vi.spyOn(engine, 'foreign').mockImplementation((...asked) => (fails(asked[0]) ? no() : foreign(...asked))),
-      vi.spyOn(engine, 'moved').mockImplementation((from, to) => (fails(to) ? no() : moved(from, to))),
+      vi
+        .spyOn(engine, 'follows')
+        .mockImplementation((space, goers) =>
+          goers.some(({ to }) => fails(space.full(to))) ? no() : follows(space, goers),
+        ),
     ]
     await look()
     await pass()

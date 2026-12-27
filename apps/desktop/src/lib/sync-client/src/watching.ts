@@ -3,9 +3,10 @@ import { landedElsewhere, scanSpace, type SpaceChange, type SpaceNews } from '..
 import { keptMounts } from '../../web-backend/src/api'
 import { isPictureCopy, keptShaped, log, ONE, retrying, samePath } from '../../platform/src/api'
 import { Alone, withAbove } from './alone'
+import type { Telling } from './app-world'
 import type { Engine as WholeEngine } from './engine'
 import { folderOf, hiddenPath, type SpaceState } from './places'
-import { type Went, wentAway } from './went'
+import { displaced, type Went, wentAway } from './went'
 import { holdsDocument } from './kinds'
 import { kindOfName } from './create'
 import { relative } from './engine'
@@ -44,6 +45,8 @@ export interface Watching {
   hear(heard: (news: SpaceNews) => void): Promise<() => void>
   tell(news: SpaceNews): void
   moved?(from: string, to: string, kind: 'file' | 'folder'): Promise<void>
+  gone?(path: string): Promise<void>
+  holding?: Telling['holdingWrites']
 }
 export interface Watched {
   follow(): void
@@ -127,11 +130,22 @@ export async function watchFolders(how: Watching): Promise<Watched> {
       })
     }
     const landed = landedElsewhere(news.changes)
+    let knot: SpaceState | null | undefined
+    const judge = async () => {
+      knot = await tangled(how, news)
+    }
+    if (news.changes.length) queue.push({ root: news.root, run: judge, tree: false })
     for (const change of news.changes) {
       const to = change.kind === 'removed' ? landed.get(change.path) : undefined
       queue.push({
         root: news.root,
-        run: () => {
+        run: async () => {
+          if (knot === undefined) return
+          if (knot && !(await plain(how.engine, change))) {
+            const held = how.engine.heldAt(change.path)
+            if (held) knot.put(held, { mtime: null })
+            return
+          }
           if (to !== undefined) lockedAlike(change.path, to)
           behind(how.engine.placed(change.path)?.space.id)
           return changed(how, change).finally(() => {
@@ -142,6 +156,12 @@ export async function watchFolders(how: Watching): Promise<Watched> {
         tree: change.kind !== 'modified' || !how.engine.heldAt(change.path),
       })
     }
+    const rest = async () => {
+      if (knot === null) return
+      for (const [from, to] of landed) lockedAlike(from, to)
+      await scan(anew(news.root)).finally(() => how.changed(true))
+    }
+    if (news.changes.length) queue.push({ root: news.root, run: rest, tree: false })
     void drain()
   }
   const inside = new Map<string, () => void>()
@@ -239,6 +259,26 @@ async function gone(engine: Engine, path: string): Promise<void> {
   const absent = await space.disk.absent(path, ONE)
   if (absent) await engine.missing(path, absent)
 }
+async function plain(engine: Engine, change: SpaceChange): Promise<boolean> {
+  if (change.kind !== 'renamed') return false
+  const [was, holder] = [engine.heldAt(change.from), engine.heldAt(change.path)]
+  const { disk } = engine.placed(change.from)?.space ?? {}
+  return was !== null && (holder ? holder === was : !(await disk?.lies(change.from)))
+}
+async function tangled(
+  { engine, ready }: Omit<Watching, 'hear' | 'tell'>,
+  { root, changes }: SpaceNews,
+): Promise<SpaceState | null> {
+  const space = spaceAt(engine, root)
+  if (!space || !ready(space.id) || !(await space.disk.here())) return null
+  const told = new Map<string, number>()
+  for (const one of changes) {
+    const inside = relative(root, one.path, engine.core.world.foldsCase)
+    if (one.kind === 'removed' || one.dir || inside === null || !carries(engine, one.path, false)) continue
+    if (!(await plain(engine, one))) told.set(inside, one.size)
+  }
+  return (await displaced(engine.core, space, told)) ? space : null
+}
 interface Found {
   one: Listed
   inside: string
@@ -281,21 +321,24 @@ export async function scanned(how: Omit<Watching, 'hear' | 'tell'>, root: string
     }
     if (one.dir && !(await engine.drive(space, inside, one.drive, seen))) unknown.add(space.key(inside))
   }
-  const strangers: Found[] = []
-  for (const one of ours) {
-    if (space.heldAt(one.inside)) await alone.judge([space.key(one.inside)], () => take(one))
-    else strangers.push(one)
+  const [found, altered] = [new Map<string, Listed>(), new Map<string, Listed>()]
+  for (const { one, inside } of ours) {
+    const entry = space.heldAt(inside)
+    const same = one.dir || !!one.unlisted || (entry?.mtime === one.mtime && entry.size === one.size)
+    if (!entry || !(same || !entry.written_hash || space.unjudged(inside) || engine.ownWork(one.path)))
+      (entry ? altered : found).set(inside, one)
+    else await alone.judge([space.key(inside)], () => take({ one, inside }))
   }
-  const found = new Map(strangers.map(({ one, inside }) => [inside, one]))
   const lost = await engine.lostOf(space, away)
-  const looked = await wentAway(engine.core, space, [...lost], found)
+  const looked = await wentAway(engine.core, space, [...lost], found, altered)
   for (const path of looked.unknown) unknown.add(space.key(path))
-  await followed(how, space, looked.went, found, alone)
-  const waiting = new Set(lost.size ? [...unknown].flatMap(withAbove) : [])
-  for (const stranger of strangers) {
-    const at = space.key(stranger.inside)
-    if (waiting.has(at) || !kept(engine, stranger.one.path, stranger.one.dir)) continue
-    await alone.judge([at], () => take(stranger))
+  const left = new Map([...altered, ...found])
+  await followed(how, space, looked.went, left, alone)
+  const waiting = new Set(lost.size || altered.size ? [...unknown].flatMap(withAbove) : [])
+  for (const [inside, one] of left) {
+    const at = space.key(inside)
+    if (waiting.has(at) || !(space.heldAt(inside) ? carries : kept)(engine, one.path, one.dir)) continue
+    await alone.judge([at], () => take({ one, inside }))
   }
   await alone.judge([], () => engine.missed(space, known, away, [...unknown]))
   const { disk } = space
@@ -313,17 +356,29 @@ async function followed(
   how: Omit<Watching, 'hear' | 'tell'>,
   space: SpaceState,
   went: readonly Went[],
-  strangers: ReadonlyMap<string, Listed>,
+  listed: ReadonlyMap<string, Listed>,
   alone: Alone,
 ): Promise<void> {
-  const moves = went.map((one) => ({ ...one, entry: space.heldAt(one.from) }))
+  const moves = went.map(({ from, to }) => ({ to, entry: space.heldAt(from) }))
   for (const { entry, to } of moves) {
-    const one = strangers.get(to)
-    if (!one || !entry?.local_path || entry.local_path === to) continue
+    const one = listed.get(to)
+    if (!one?.dir || !entry?.local_path || entry.local_path === to) continue
     const from = space.full(entry.local_path)
     await alone.judge([space.key(entry.local_path), space.key(to)], async () => {
       await changed(how, { ...one, kind: 'renamed', from })
-      if (entry.local_path === to) await how.moved?.(from, one.path, one.dir ? 'folder' : 'file')
+      if (entry.local_path === to) await how.moved?.(from, one.path, 'folder')
     })
   }
+  const goers = moves.flatMap(({ entry, to }) => {
+    const from = listed.get(to)?.dir ? '' : entry?.local_path
+    return entry && from && from !== to ? [{ entry, from, to }] : []
+  })
+  if (!goers.length) return
+  const follow = async () => {
+    const { over, steps } = await how.engine.follows(space, goers)
+    for (const path of over) await how.gone?.(space.full(path))
+    for (const { from, to } of steps) await how.moved?.(space.full(from), space.full(to), 'file')
+  }
+  const paths = goers.flatMap(({ from, to }) => [space.key(from), space.key(to)])
+  await alone.judge(paths, () => how.holding?.(space.row.root, follow, follow) ?? follow())
 }

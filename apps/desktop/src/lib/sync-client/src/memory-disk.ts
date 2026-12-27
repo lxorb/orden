@@ -29,9 +29,9 @@ export class MemoryDisk implements Disk {
   readBytes(path: string): Promise<Uint8Array | null> {
     return settled(() => this.bytes.get(this.found(path) ?? path) ?? null)
   }
-  private readonly ids = new Map<string, number>()
+  readonly ids = new Map<string, number>()
   private made = 0
-  private readonly times = new Map<string, number>()
+  readonly times = new Map<string, number>()
   clock = { at: 0 }
   private lookedAt(path: string, was: Read): Read {
     const now = this.lookNow(path)

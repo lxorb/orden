@@ -175,7 +175,7 @@ export function moved(core: Core, space: SpaceState, from: string, to: string): 
   carried(space, from, to)
   placing(core, space, entry, parent, keptName(space, entry, from, to))
 }
-function keptName(space: SpaceState, entry: EntryRow, from: string, to: string): string {
+export function keptName(space: SpaceState, entry: EntryRow, from: string, to: string): string {
   const had = space.shown().entries.get(entry.id)?.name
   const name = nameOf(to)
   const taken = (one: string) => {
