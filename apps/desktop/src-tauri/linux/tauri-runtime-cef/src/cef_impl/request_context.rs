@@ -5,11 +5,7 @@
 use std::{
   fs::create_dir_all,
   path::{Component, Path, PathBuf},
-  sync::{
-    Arc, Mutex,
-    atomic::{AtomicBool, Ordering},
-  },
-  time::Duration,
+  sync::{Arc, Mutex},
 };
 
 use base64::Engine;
@@ -59,7 +55,7 @@ pub(crate) fn apply_theme_scheme(request_context: Option<&RequestContext>, theme
 ///   the requested path, preserving isolation between webviews. Distinct
 ///   `data_directory` values produce distinct profiles, and the same value
 ///   maps to the same on-disk profile across runs.
-fn resolve_request_context_cache_path(global_cache_path: &Path, data_directory: &Path) -> PathBuf {
+pub(crate) fn resolve_request_context_cache_path(global_cache_path: &Path, data_directory: &Path) -> PathBuf {
   if data_directory.is_absolute() {
     if data_directory.starts_with(global_cache_path) {
       return data_directory.to_path_buf();
@@ -108,143 +104,54 @@ fn data_store_directory_name(identifier: &[u8; 16]) -> String {
   )
 }
 
-/// Continuation invoked on the CEF UI thread once the request context's
-/// underlying browser context has finished asynchronous initialization.
-///
-/// Receives a fresh handle to the same [`RequestContext`] that was created in
-/// [`request_context_from_webview_attributes`], so the continuation can pass
-/// it to `browser_view_create` / `browser_host_create_browser_sync` knowing
-/// that `VerifyBrowserContext()` will succeed.
-pub(crate) type RequestContextInitContinuation = Box<dyn FnOnce(Option<RequestContext>) + 'static>;
-
-/// Wraps a deferred-init continuation so that it always flips a shared
-/// completion flag when it exits, regardless of how it exits (normal return,
-/// early `return` on browser-create failure, or panic).
-///
-/// Returns the completion flag plus the wrapped continuation.
-pub(crate) fn deferred_init_continuation<F>(
-  work: F,
-) -> (Arc<AtomicBool>, RequestContextInitContinuation)
-where
-  F: FnOnce(Option<RequestContext>) + 'static,
-{
-  struct Guard(Arc<AtomicBool>);
-  impl Drop for Guard {
-    fn drop(&mut self) {
-      self.0.store(true, Ordering::SeqCst);
-    }
-  }
-
-  let flag = Arc::new(AtomicBool::new(false));
-  let guard = Guard(flag.clone());
-  let wrapped: RequestContextInitContinuation = Box::new(move |request_context| {
-    let _guard = guard;
-    work(request_context);
-  });
-  (flag, wrapped)
-}
-
-/// Block the calling thread until `flag` is `true`.
-///
-/// Browser creation goes through `RequestContextHandler::on_request_context_initialized`,
-/// which CEF always dispatches via `CEF_POST_TASK(CEF_UIT, ...)`. Tauri runs
-/// CEF with an external message pump (see `cef::do_message_loop_work` in the
-/// runtime's main loop), so the only way for that posted task to actually
-/// execute is for someone on the CEF UI thread to keep pumping the loop.
-///
-/// Two cases:
-///
-/// 1. We're on the CEF UI thread (typical: app setup, dispatched messages, or
-///    inside a CEF callback like `LifeSpanHandler::on_after_created` /
-///    `RequestHandler::on_open_url_from_tab`). Pump the message loop ourselves
-///    so the `OnRequestContextInitialized` task can run.
-///
-///    We must enable nestable tasks for the duration of the pump because we
-///    may already be running inside another CEF task; without
-///    `CefSetNestableTasksAllowed(true)` Chromium's `RunLoop::RunUntilIdle`
-///    refuses to dispatch any task to the UI thread, the deferred init never
-///    fires, and we'd spin here forever.
-///
-/// 2. We're on some other thread (e.g. a tokio IPC handler that called the
-///    Tauri API directly). The CEF UI thread is running its own pump and will
-///    pick up our queued init task on its own; we just block here on a sleep
-///    loop until the flag flips. We can't call `do_message_loop_work` from
-///    this thread - it asserts on the init thread.
-///
-/// Spinning here keeps `create_webview` synchronous from the caller's
-/// perspective: the function does not return until the browser exists in
-/// `state.windows`, so any subsequent dispatcher call (e.g.
-/// `webview.open_devtools()`, `webview.on_dev_tools_protocol(...)`) can find
-/// the webview.
-pub(crate) fn wait_for_deferred_init(flag: &Arc<AtomicBool>) {
-  let on_ui_thread = cef::currently_on(cef::sys::cef_thread_id_t::TID_UI.into()) != 0;
-
-  if on_ui_thread {
-    let _allow = AllowNestableTasks::enter();
-    while !flag.load(Ordering::SeqCst) {
-      cef::do_message_loop_work();
-    }
-  } else {
-    while !flag.load(Ordering::SeqCst) {
-      std::thread::sleep(Duration::from_millis(1));
-    }
-  }
-}
-
-/// RAII guard that scopes `CefSetNestableTasksAllowed(true)` for the current
-/// CEF UI-thread call.
-///
-/// CEF requires balanced enable/disable calls and explicitly forbids
-/// reentrancy at the C++ level (`CHECK(allowed != has_value())`). The guard
-/// uses a thread-local depth counter so only the outermost
-/// [`wait_for_deferred_init`] on this thread toggles the flag, which makes
-/// nesting (e.g. an `on_initialized` continuation that creates another
-/// webview) safe.
-struct AllowNestableTasks;
-
-impl AllowNestableTasks {
-  fn enter() -> Self {
-    NESTABLE_TASKS_DEPTH.with(|depth| {
-      let current = depth.get();
-      if current == 0 {
-        cef::set_nestable_tasks_allowed(1);
-      }
-      depth.set(current + 1);
-    });
-    Self
-  }
-}
-
-impl Drop for AllowNestableTasks {
-  fn drop(&mut self) {
-    NESTABLE_TASKS_DEPTH.with(|depth| {
-      let current = depth.get();
-      depth.set(current - 1);
-      if current == 1 {
-        cef::set_nestable_tasks_allowed(0);
-      }
-    });
-  }
-}
-
-thread_local! {
-  static NESTABLE_TASKS_DEPTH: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
-}
+type ProfileAnswered = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
 
 wrap_request_context_handler! {
-  struct WebviewRequestContextHandler {
-    on_initialized: Arc<Mutex<Option<RequestContextInitContinuation>>>,
+  struct ProfileHandler {
+    answered: ProfileAnswered,
   }
 
   impl RequestContextHandler {
     fn on_request_context_initialized(&self, request_context: Option<&mut RequestContext>) {
-      let Some(callback) = self.on_initialized.lock().unwrap().take() else {
-        return;
-      };
-      let request_context = request_context.map(|rc| rc.clone());
-      callback(request_context);
+      if let Some(request_context) = request_context {
+        keep_open(request_context);
+      }
+      answer(&self.answered);
     }
   }
+}
+
+fn answer(answered: &ProfileAnswered) {
+  let answered = answered.lock().unwrap().take();
+  if let Some(answered) = answered {
+    answered();
+  }
+}
+
+/// Opens the profile at `cache_path`, an absolute path under the root cache path, and
+/// returns at once. `answered` runs on the CEF UI thread when the engine has opened it or
+/// said that it cannot. A webview is only ever created in a profile that is open.
+pub fn open_profile(cache_path: &Path, answered: impl FnOnce() + Send + 'static) {
+  let settings = RequestContextSettings {
+    cache_path: own_cache_path(cache_path),
+    ..Default::default()
+  };
+  let answered: ProfileAnswered = Arc::new(Mutex::new(Some(Box::new(answered))));
+  let mut handler = ProfileHandler::new(answered.clone());
+  if request_context_create_context(Some(&settings), Some(&mut handler)).is_none() {
+    log::error!("the engine refused the profile {}", cache_path.display());
+    answer(&answered);
+  }
+}
+
+fn own_cache_path(cache_path: &Path) -> CefStringUtf16 {
+  if let Err(error) = create_dir_all(cache_path) {
+    log::error!(
+      "failed to create request context cache directory {}: {error}",
+      cache_path.display()
+    );
+  }
+  CefStringUtf16::from(cache_path.to_string_lossy().as_ref())
 }
 
 /// Applies a fixed-server proxy to a request context via the Chromium `proxy`
@@ -280,59 +187,32 @@ fn apply_proxy(request_context: &RequestContext, proxy_url: &url::Url) {
   }
 }
 
-/// Creates a per-webview [`RequestContext`], registers Tauri's custom URI
-/// scheme handler factories on it, and arranges for `on_initialized` to fire
-/// once the underlying Chromium `Profile` is fully created.
+/// Creates a per-webview [`RequestContext`] and registers Tauri's custom URI
+/// scheme handler factories on it.
 ///
 /// CEF only synchronously initializes the request context when its `cache_path`
 /// equals `Settings.root_cache_path` (it then reuses the global "Default"
-/// profile via `GetPrimaryUserProfile()`) or when the cache_path is empty
-/// (off-the-record profile). Any other path (notably the per-`data_directory`
-/// case used by Tauri) takes `ChromeBrowserContext::InitializeAsync`'s
-/// `CreateProfileAsync` branch which finishes asynchronously. Calling
-/// `browser_host_create_browser_sync` synchronously after
-/// `request_context_create_context` would then fail
-/// `CefRequestContextImpl::VerifyBrowserContext()` and return a null browser.
-///
-/// Routing browser creation through `on_initialized` keeps a single code path
-/// for every cache_path layout: CEF always dispatches the callback through
-/// `CEF_POST_TASK(CEF_UIT, ...)`, so even the synchronous-init cases are
-/// handled by the same continuation.
-///
-/// Scheme handler factories are registered here, synchronously after
-/// `request_context_create_context` returns, and *before* the
-/// `OnRequestContextInitialized` task that drives browser creation is
-/// dispatched. `RegisterSchemeHandlerFactory` internally queues its work
-/// behind the request context's initialization (`StoreOrTriggerInitCallback`
-/// when the browser context is not yet initialized, or an immediate UI -> IO
-/// hop otherwise), so by the time the browser finally issues its first
-/// navigation against any of these schemes the factories have been wired up
-/// on the IO thread.
+/// profile via `GetPrimaryUserProfile()`), when the cache_path is empty
+/// (off-the-record profile), or when the profile is open already. Any other
+/// path takes `ChromeBrowserContext::InitializeAsync`'s `CreateProfileAsync`
+/// branch, which finishes asynchronously, and
+/// `browser_host_create_browser_sync` would then fail
+/// `CefRequestContextImpl::VerifyBrowserContext()`. So a profile is opened with
+/// [`open_profile`] first, and a webview in one that is not open is refused here.
 pub(crate) fn request_context_from_webview_attributes<'a>(
   global_cache_path: &Path,
   webview_attributes: &WebviewAttributes,
-  profile_preferences: Arc<Vec<(String, serde_json::Value)>>,
-  content_settings: Arc<Vec<(ContentSettingTypes, ContentSettingValues)>>,
+  profile_preferences: &[(String, serde_json::Value)],
+  content_settings: &[(ContentSettingTypes, ContentSettingValues)],
   custom_schemes: impl IntoIterator<Item = &'a String>,
   custom_protocol_scheme: &str,
   scheme_registry: request_handler::SchemeRegistry,
   main_thread: request_handler::MainThreadDispatcher,
-  on_initialized: RequestContextInitContinuation,
 ) -> Option<RequestContext> {
-  let own_cache_path = |cache_path: PathBuf| {
-    if let Err(error) = create_dir_all(&cache_path) {
-      log::error!(
-        "failed to create request context cache directory {}: {error}",
-        cache_path.display()
-      );
-    }
-    CefStringUtf16::from(cache_path.to_string_lossy().as_ref())
-  };
-
   let cache_path = if webview_attributes.incognito {
     CefStringUtf16::from("")
   } else if let Some(data_directory) = &webview_attributes.data_directory {
-    own_cache_path(resolve_request_context_cache_path(
+    own_cache_path(&resolve_request_context_cache_path(
       global_cache_path,
       data_directory,
     ))
@@ -342,10 +222,11 @@ pub(crate) fn request_context_from_webview_attributes<'a>(
     // names a profile directory under the root the way a relative `data_directory` does.
     // `data_directory` wins when both are set: an application sets both to cover the
     // platforms each one is for, and either gives it the same isolation here.
-    own_cache_path(global_cache_path.join(data_store_directory_name(identifier)))
+    own_cache_path(&global_cache_path.join(data_store_directory_name(identifier)))
   } else {
     let global_context =
       request_context_get_global_context().expect("Failed to get global request context");
+    keep_open(&global_context);
     // global_cache_path does not work here - global_context.cache_path() returns the proper profile path.
     (&global_context.cache_path()).into()
   };
@@ -355,56 +236,40 @@ pub(crate) fn request_context_from_webview_attributes<'a>(
     ..Default::default()
   };
 
-  // Holds a strong reference to the `RequestContext` until the
-  // `on_request_context_initialized` callback fires. CEF keeps the underlying
-  // C++ `CefRequestContextImpl` alive during async profile creation through
-  // its own bound callbacks, but holding an explicit reference here guarantees
-  // we don't race with reference-count releases on shutdown paths.
-  let rc_holder: Arc<Mutex<Option<RequestContext>>> = Arc::new(Mutex::new(None));
-  let proxy_url = webview_attributes.proxy_url.clone();
-  let wrapped_callback: RequestContextInitContinuation = Box::new({
-    let rc_holder = rc_holder.clone();
-    move |rc| {
-      // Preferences and content settings can only be set once the request context's
-      // underlying profile has finished initializing, which is exactly what this
-      // continuation signals.
-      if let Some(rc) = rc.as_ref() {
-        keep_open(rc);
-        preferences::apply_app_webview_preferences(rc, &profile_preferences);
-        preferences::apply_default_content_settings(rc, &content_settings);
-        if let Some(proxy_url) = proxy_url.as_ref() {
-          apply_proxy(rc, proxy_url);
-        }
-      }
-      on_initialized(rc);
-      let _released = rc_holder.lock().unwrap().take();
-    }
-  });
-
-  let mut handler = WebviewRequestContextHandler::new(Arc::new(Mutex::new(Some(wrapped_callback))));
-  let request_context = request_context_create_context(Some(&settings), Some(&mut handler));
-  *rc_holder.lock().unwrap() = request_context.clone();
-
-  if let Some(request_context) = request_context.as_ref() {
-    for scheme in custom_schemes {
-      request_context.register_scheme_handler_factory(
-        Some(&custom_protocol_scheme.into()),
-        Some(&format!("{scheme}.localhost").as_str().into()),
-        Some(&mut request_handler::UriSchemeHandlerFactory::new(
-          scheme_registry.clone(),
-          scheme.clone(),
-          main_thread.clone(),
-        )),
-      );
-    }
+  let request_context = request_context_create_context(Some(&settings), None)?;
+  let opened = CefString::from(&request_context.cache_path()).to_string();
+  if !is_open(&KEPT_OPEN.lock().unwrap(), &opened) {
+    log::error!("a webview was asked for in the profile {opened}, which is not open");
+    return None;
+  }
+  preferences::apply_app_webview_preferences(&request_context, profile_preferences);
+  preferences::apply_default_content_settings(&request_context, content_settings);
+  if let Some(proxy_url) = &webview_attributes.proxy_url {
+    apply_proxy(&request_context, proxy_url);
   }
 
-  request_context
+  for scheme in custom_schemes {
+    request_context.register_scheme_handler_factory(
+      Some(&custom_protocol_scheme.into()),
+      Some(&format!("{scheme}.localhost").as_str().into()),
+      Some(&mut request_handler::UriSchemeHandlerFactory::new(
+        scheme_registry.clone(),
+        scheme.clone(),
+        main_thread.clone(),
+      )),
+    );
+  }
+
+  Some(request_context)
 }
 
 const CARRIED: bool = cfg!(target_os = "macos");
 
 static KEPT_OPEN: Mutex<Vec<String>> = Mutex::new(Vec::new());
+
+fn is_open(kept: &[String], cache_path: &str) -> bool {
+  cache_path.is_empty() || kept.iter().any(|one| one == cache_path)
+}
 
 fn first_open(kept: &mut Vec<String>, cache_path: String) -> bool {
   if cache_path.is_empty() || kept.contains(&cache_path) {
@@ -440,6 +305,35 @@ mod kept_open_tests {
     assert!(first_open(&mut kept, "C:/chromium/store-b".into()));
     assert!(!first_open(&mut kept, String::new()));
     assert_eq!(kept.len(), 2);
+    assert!(super::is_open(&kept, "C:/chromium/store-b") && super::is_open(&kept, ""));
+    assert!(!super::is_open(&kept, "C:/chromium/store-c"));
+  }
+
+  #[test]
+  fn the_engine_s_loop_is_turned_by_its_pump_alone_and_never_inside_a_message() {
+    fn sources(of: &std::path::Path, found: &mut Vec<(String, String)>) {
+      for entry in std::fs::read_dir(of).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+          sources(&path, found);
+        } else {
+          let text = std::fs::read_to_string(&path).unwrap();
+          let code = text.split("#[cfg(test)]").next().unwrap_or_default();
+          found.push((path.to_string_lossy().replace('\\', "/"), code.to_string()));
+        }
+      }
+    }
+    let mut all = Vec::new();
+    sources(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"), &mut all);
+    let turns = ["cef::do_message_loop_work();", "run_message_loop(", "set_nestable_tasks_allowed("];
+    let mut turning = all.iter().filter(|(_, code)| turns.iter().any(|one| code.contains(one)));
+    let pump = turning.next().expect("the pump");
+    assert!(pump.0.ends_with("/external_message_pump/mod.rs"), "{}", pump.0);
+    assert!(turning.next().is_none());
+    let runtime = all.iter().find(|(path, _)| path.ends_with("/src/runtime.rs")).unwrap();
+    let ready = runtime.1.find("self.run_callback(RunEvent::Ready);").expect("the start");
+    let answered = runtime.1.find("if !self.own_profile_answered.load(").expect("the profile");
+    assert!(answered < ready && runtime.1.matches("RunEvent::Ready").count() == 1);
   }
 
   #[test]

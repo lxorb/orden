@@ -39,6 +39,7 @@ pub struct Engine {
     pub chrome_page: fn(&PlatformWebview, &str, &str) -> Option<ChromePage>,
     pub pick_folder: fn(&str, Option<&std::path::Path>),
     pub history: fn(&PlatformWebview) -> Option<Entries>,
+    pub open_profile: fn(PathBuf, Box<dyn FnOnce() + Send>),
 }
 static ENGINE: std::sync::OnceLock<Engine> = std::sync::OnceLock::new();
 pub fn hand(engine: Engine) {
@@ -141,14 +142,32 @@ pub async fn web_store<R: Runtime>(
         );
         orden_base::logs::say(app, if let_go { "info" } else { "warn" }, &said);
     }
-    own_page_in(builder, app, data)
+    own_page_in(builder, app, data).await
 }
-pub fn own_page_in<R: Runtime>(
+pub fn own_page_within(
+    patience: std::time::Duration,
+    builder: Page,
+    app: &AppHandle,
+    data: &WebData,
+) -> Result<Page, String> {
+    orden_base::lane::waited(|| async {
+        tokio::time::timeout(patience, own_page_in(builder, app, data)).await
+    })
+    .map_err(|_| "the engine did not open that web data")?
+}
+async fn own_page_in<R: Runtime>(
     builder: WebviewBuilder<R>,
     app: &AppHandle,
     data: &WebData,
 ) -> Result<WebviewBuilder<R>, String> {
-    Ok(builder.data_directory(profile(app, data)?))
+    let profile = profile(app, data)?;
+    let (answered, answer) = tokio::sync::oneshot::channel();
+    let then = move || {
+        let _ = answered.send(());
+    };
+    (engine()?.open_profile)(profile.clone(), Box::new(then));
+    answer.await.map_err(|_| "the engine is closing")?;
+    Ok(builder.data_directory(profile))
 }
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct WebData(Option<StoreName>);

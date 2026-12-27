@@ -45,7 +45,7 @@ use crate::DebugEnvironment;
 use crate::external_message_pump::CefExternalPump;
 use crate::platform::EventLoopExt;
 use crate::{
-  cef_impl::{client as browser_client, ipc, request_handler},
+  cef_impl::{client as browser_client, ipc, request_context, request_handler},
   macros::wrap_with_args,
   webview::{
     self, AppWebview, CefWebviewAttributes, CefWebviewDispatcher, Webview, WebviewMessage,
@@ -1316,7 +1316,7 @@ struct MainThreadDispatch<T: UserEvent> {
 
 pub(crate) struct MainThreadDispatchSlot<T: UserEvent> {
   current: AtomicPtr<MainThreadDispatch<T>>,
-  pumping: AtomicBool,
+  queueing: AtomicBool,
   /// Whether winit's proxy still has to be signalled, see [`Self::deliver_wake`].
   #[cfg(target_os = "macos")]
   wake_pending: AtomicBool,
@@ -1353,15 +1353,16 @@ impl<T: UserEvent> MainThreadDispatchSlot<T> {
     debug_assert_eq!(installed, current);
   }
 
-  pub(crate) fn pumped(&self, pump: impl FnOnce()) {
-    let nested = self.pumping.swap(true, Ordering::AcqRel);
-    pump();
-    self.pumping.store(nested, Ordering::Release);
+  pub(crate) fn queueing<R>(&self, build: impl FnOnce() -> R) -> R {
+    let nested = self.queueing.swap(true, Ordering::AcqRel);
+    let built = build();
+    self.queueing.store(nested, Ordering::Release);
+    built
   }
 
   fn current(&self) -> Option<&MainThreadDispatch<T>> {
     let current = self.current.load(Ordering::Acquire);
-    if current.is_null() || self.pumping.load(Ordering::Acquire) {
+    if current.is_null() || self.queueing.load(Ordering::Acquire) {
       None
     } else {
       // SAFETY: the pointer targets the boxed dispatch state owned by
@@ -1378,7 +1379,7 @@ impl<T: UserEvent> Default for MainThreadDispatchSlot<T> {
   fn default() -> Self {
     Self {
       current: AtomicPtr::new(std::ptr::null_mut()),
-      pumping: AtomicBool::new(false),
+      queueing: AtomicBool::new(false),
       #[cfg(target_os = "macos")]
       wake_pending: AtomicBool::new(false),
     }
@@ -1827,6 +1828,8 @@ pub(crate) struct WinitCefApp<T: UserEvent> {
   receiver: Receiver<Message<T>>,
   pub(crate) state: AppState<T>,
   pub(crate) scheme_registry: request_handler::SchemeRegistry,
+  own_profile_answered: Arc<AtomicBool>,
+  started: bool,
 }
 
 impl<T: UserEvent> WinitCefApp<T> {
@@ -1851,7 +1854,22 @@ impl<T: UserEvent> WinitCefApp<T> {
         exiting: false,
       },
       scheme_registry,
+      own_profile_answered: Default::default(),
+      started: false,
     }
+  }
+
+  fn open_own_profile(&self) {
+    let context = self.context.clone();
+    let answered = self.own_profile_answered.clone();
+    let cache_path = request_context::resolve_request_context_cache_path(
+      &context.cache_path,
+      &context.own_profile,
+    );
+    request_context::open_profile(&cache_path, move || {
+      answered.store(true, Ordering::Release);
+      context.wake_event_loop();
+    });
   }
 
   fn run_callback(&mut self, event: RunEvent<T>) {
@@ -1876,7 +1894,16 @@ impl<T: UserEvent> WinitCefApp<T> {
     }
   }
 
+  /// The application starts, and its messages are read, once its own profile has answered:
+  /// its windows are built in that profile while it starts.
   fn drain_messages(&mut self, event_loop: &dyn ActiveEventLoop) {
+    if !self.started {
+      if !self.own_profile_answered.load(Ordering::Acquire) {
+        return;
+      }
+      self.started = true;
+      self.run_callback(RunEvent::Ready);
+    }
     while let Ok(message) = self.receiver.try_recv() {
       self.handle_message(event_loop, message);
     }
@@ -2406,11 +2433,11 @@ impl<T: UserEvent> ApplicationHandler for WinitCefApp<T> {
     let _guard = self.install_current_dispatch(event_loop);
     match cause {
       StartCause::Init => {
-        self.run_callback(RunEvent::Ready);
+        self.open_own_profile();
         self.context.cef_pump.do_work();
       }
       // Match wry/tao, which emit `Resumed` on each `Poll` start cause.
-      StartCause::Poll => self.run_callback(RunEvent::Resumed),
+      StartCause::Poll if self.started => self.run_callback(RunEvent::Resumed),
       _ => {}
     }
   }
@@ -2431,7 +2458,9 @@ impl<T: UserEvent> ApplicationHandler for WinitCefApp<T> {
       target_os = "openbsd"
     ))]
     self.apply_pending_host_layouts();
-    self.run_callback(RunEvent::MainEventsCleared);
+    if self.started {
+      self.run_callback(RunEvent::MainEventsCleared);
+    }
   }
 
   fn window_event(

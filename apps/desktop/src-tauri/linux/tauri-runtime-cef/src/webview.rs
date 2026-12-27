@@ -957,144 +957,122 @@ impl<T: UserEvent> WinitCefApp<T> {
       .map(|scheme| format!("{scheme}.localhost"))
       .collect();
     let real_initial_url = pending.url.as_str().to_string();
-    let (browser_tx, browser_rx) = mpsc::channel();
-    let (init_done, on_initialized) = request_context::deferred_init_continuation({
-      let scheme_registry = scheme_registry.clone();
-      let uri_scheme_protocols = uri_scheme_protocols.clone();
-      let initialization_scripts = initialization_scripts.clone();
-      let custom_protocol_scheme = custom_protocol_scheme.clone();
-      let custom_scheme_domain_names = custom_scheme_domain_names.clone();
-      let label = pending.label.clone();
-      move |mut request_context| {
-        // Create without the real URL so the BrowserHost exists before the real
-        // navigation; the real URL is loaded once the document-start script is set.
-        let initial_url = CefString::from(created_with(
-          &real_initial_url,
-          &custom_protocol_scheme,
-          &custom_scheme_domain_names,
-        ));
-        let mut create = || {
-          cef::browser_host_create_browser_sync(
-            Some(&window_info),
-            Some(&mut client),
-            Some(&initial_url),
-            Some(&settings),
-            None,
-            request_context.as_mut(),
-          )
-        };
-        #[cfg(windows)]
-        let made = match &born {
-          Some((parent, bounds)) => crate::platform::born_where_asked(*parent, bounds, create),
-          None => create(),
-        };
-        #[cfg(not(windows))]
-        let made = create();
-        let Some(browser) = made else {
-          log::error!("failed to create CEF browser for webview {label:?}");
-          return;
-        };
-        let Some(host) = browser.host() else {
-          log::error!("CEF browser for webview {label:?} has no host");
-          return;
-        };
-        let browser_id = browser.identifier();
-
-        {
-          let mut registry = scheme_registry.lock().unwrap();
-          for (scheme, handler) in uri_scheme_protocols.iter() {
-            registry.insert(
-              (browser_id, scheme.clone()),
-              (
-                label.clone(),
-                handler.clone(),
-                initialization_scripts.clone(),
-              ),
-            );
-          }
-        }
-
-        // The app observers registered through `on_dev_tools_protocol` live in
-        // this list, and it belongs to this one native browser. Every CEF-owned
-        // popup registers its own protocol observer against a list of its own,
-        // so nothing registered here ever observes a popup: a
-        // `DevToolsProtocol` notification carries the page's content, its
-        // network activity and its dialog messages with no browser identity to
-        // separate them, and a popup navigates wherever its own content goes —
-        // an SSO or OAuth window is the standing case.
-        let devtools_protocol_handlers = Listeners::default();
-        let pending_initial_loads: PendingInitialLoads = Arc::new(Mutex::new(HashMap::new()));
-        let devtools_observer_registration = Arc::new(Mutex::new(add_dev_tools_observer(
-          &browser,
-          devtools_protocol_handlers.clone(),
-          pending_initial_loads.clone(),
-          dialogs.clone(),
-          page_end,
-        )));
-        // Before the initial navigation below, so the first request already carries it.
-        if let Some(user_agent) = &user_agent {
-          apply_user_agent_override(&host, user_agent);
-        }
-        wear_theme(&browser, theme);
-        load_initial_url_after_registering_initialization_scripts(
-          &browser,
-          &initialization_scripts,
-          &custom_protocol_scheme,
-          &custom_scheme_domain_names,
-          &real_initial_url,
-          &pending_initial_loads,
-        );
-
-        browser_tx
-          .send(AppWebview {
-            webview_id,
-            label,
-            browser,
-            browser_id,
-            frame_navigation_state,
-            popup_family,
-            dialogs,
-            host,
-            uri_scheme_protocols,
-            devtools_protocol_handlers,
-            devtools_observer_registration,
-            devtools_enabled,
-            listeners: Default::default(),
-            bounds_rate,
-            offscreen,
-            shown,
-          })
-          .expect("failed to send initialized CEF browser");
-      }
-    });
     let main_thread: request_handler::MainThreadDispatcher = Arc::new({
       let context = context.clone();
       move |task| {
         let _ = context.send_message(Message::Task(task));
       }
     });
-    let request_context = request_context::request_context_from_webview_attributes(
+    let mut request_context = request_context::request_context_from_webview_attributes(
       &context.cache_path,
       &pending.webview_attributes,
-      context.profile_preferences.clone(),
-      context.content_settings.clone(),
+      &context.profile_preferences,
+      &context.content_settings,
       uri_scheme_protocols.keys(),
       &custom_protocol_scheme,
       scheme_registry.clone(),
       main_thread,
-      on_initialized,
-    );
-    if request_context.is_none() {
-      init_done.store(true, Ordering::SeqCst);
-    }
-    context
-      .current_dispatch
-      .pumped(|| request_context::wait_for_deferred_init(&init_done));
+    )?;
+    let label = pending.label;
+    context.current_dispatch.queueing(move || {
+      // Create without the real URL so the BrowserHost exists before the real
+      // navigation; the real URL is loaded once the document-start script is set.
+      let initial_url = CefString::from(created_with(
+        &real_initial_url,
+        &custom_protocol_scheme,
+        &custom_scheme_domain_names,
+      ));
+      let mut create = || {
+        cef::browser_host_create_browser_sync(
+          Some(&window_info),
+          Some(&mut client),
+          Some(&initial_url),
+          Some(&settings),
+          None,
+          Some(&mut request_context),
+        )
+      };
+      #[cfg(windows)]
+      let made = match &born {
+        Some((parent, bounds)) => crate::platform::born_where_asked(*parent, bounds, create),
+        None => create(),
+      };
+      #[cfg(not(windows))]
+      let made = create();
+      let Some(browser) = made else {
+        log::error!("failed to create CEF browser for webview {label:?}");
+        return None;
+      };
+      let Some(host) = browser.host() else {
+        log::error!("CEF browser for webview {label:?} has no host");
+        return None;
+      };
+      let browser_id = browser.identifier();
 
-    // `None` here means browser creation failed (or the request context never
-    // initialized); the continuation logs the reason. Soft-fail instead of
-    // taking down the whole process.
-    browser_rx.recv().ok()
+      {
+        let mut registry = scheme_registry.lock().unwrap();
+        for (scheme, handler) in uri_scheme_protocols.iter() {
+          registry.insert(
+            (browser_id, scheme.clone()),
+            (
+              label.clone(),
+              handler.clone(),
+              initialization_scripts.clone(),
+            ),
+          );
+        }
+      }
+
+      // The app observers registered through `on_dev_tools_protocol` live in
+      // this list, and it belongs to this one native browser. Every CEF-owned
+      // popup registers its own protocol observer against a list of its own,
+      // so nothing registered here ever observes a popup: a
+      // `DevToolsProtocol` notification carries the page's content, its
+      // network activity and its dialog messages with no browser identity to
+      // separate them, and a popup navigates wherever its own content goes —
+      // an SSO or OAuth window is the standing case.
+      let devtools_protocol_handlers = Listeners::default();
+      let pending_initial_loads: PendingInitialLoads = Arc::new(Mutex::new(HashMap::new()));
+      let devtools_observer_registration = Arc::new(Mutex::new(add_dev_tools_observer(
+        &browser,
+        devtools_protocol_handlers.clone(),
+        pending_initial_loads.clone(),
+        dialogs.clone(),
+        page_end,
+      )));
+      // Before the initial navigation below, so the first request already carries it.
+      if let Some(user_agent) = &user_agent {
+        apply_user_agent_override(&host, user_agent);
+      }
+      wear_theme(&browser, theme);
+      load_initial_url_after_registering_initialization_scripts(
+        &browser,
+        &initialization_scripts,
+        &custom_protocol_scheme,
+        &custom_scheme_domain_names,
+        &real_initial_url,
+        &pending_initial_loads,
+      );
+
+      Some(AppWebview {
+        webview_id,
+        label,
+        browser,
+        browser_id,
+        frame_navigation_state,
+        popup_family,
+        dialogs,
+        host,
+        uri_scheme_protocols,
+        devtools_protocol_handlers,
+        devtools_observer_registration,
+        devtools_enabled,
+        listeners: Default::default(),
+        bounds_rate,
+        offscreen,
+        shown,
+      })
+    })
   }
 
   pub(crate) fn handle_webview_message(

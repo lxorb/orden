@@ -680,6 +680,9 @@ fn first_of_all(handle: &tauri::AppHandle) {
         chrome_page: engine::chrome_page,
         pick_folder: tauri_runtime_cef::pick_folder_for,
         history: engine::history::history,
+        open_profile: |profile, answered| {
+            engine::windowless::on_ui(move || tauri_runtime_cef::open_profile(&profile, answered));
+        },
     });
     engine::hear_keys();
     orden_agent_web::engines::hand(orden_agent_web::engines::Pages {

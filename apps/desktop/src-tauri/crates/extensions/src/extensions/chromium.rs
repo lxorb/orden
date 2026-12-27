@@ -338,7 +338,7 @@ pub fn hidden(app: &AppHandle, label: &str, address: &str, data: &WebData) -> Op
         .focused(false)
         .on_navigation(move |to| *to == only)
         .disable_drag_drop_handler();
-    let builder = orden_web::engine::own_page_in(builder, app, data).ok()?;
+    let builder = orden_web::engine::own_page_within(PATIENCE, builder, app, data).ok()?;
     let (made, waiting) = std::sync::mpsc::sync_channel(1);
     app.run_on_main_thread(move || {
         let built = orden_web::engine::add_child(
@@ -688,7 +688,7 @@ mod tests {
             let body = body.split("\n}\n").next().unwrap_or_default();
             assert!(body.contains(asks), "{name}: {body}");
         }
-        assert!(code.contains("own_page_in(builder, app, data)"));
+        assert!(code.contains("own_page_within(PATIENCE, builder, app, data)"));
     }
     #[test]
     fn a_page_that_is_not_where_orden_opened_it_answers_nothing_and_blocks_nothing() {
