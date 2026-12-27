@@ -79,6 +79,7 @@ pub fn settle_outside(app: AppHandle) -> Result<(), String> {
 fn moved_home(app: &AppHandle, folder: &Path) -> Result<TakenIn, String> {
     let away = not_here(folder);
     if !away.is_empty() {
+        fits(&real_of(folder)?, folder, room_in)?;
         let said = format!("{} files of {} are only in the cloud", away.len(), folder.display());
         fetch(app, away);
         return Err(said);
@@ -106,6 +107,12 @@ fn whole(folder: &Path, own: &Path) -> TakenIn {
     let moved = Moved { from: from.clone(), to: own.to_string_lossy().to_string() };
     TakenIn { folder: from, moved: vec![moved], left: vec![] }
 }
+fn real_of(folder: &Path) -> Result<PathBuf, String> {
+    if fs::symlink_metadata(folder).is_ok_and(|kind| kind.is_symlink()) {
+        return fs::canonicalize(folder).map_err(|error| cannot("read", folder, &error));
+    }
+    Ok(folder.to_path_buf())
+}
 fn whole_into(folder: &Path, own: &Path, free_in: Room) -> Result<Option<PathBuf>, String> {
     let home = own.parent().ok_or("the spaces have no folder around them")?;
     made(home)?;
@@ -115,12 +122,7 @@ fn whole_into(folder: &Path, own: &Path, free_in: Room) -> Result<Option<PathBuf
         }
     }
     let coming = home.join(COMING);
-    let real = if fs::symlink_metadata(folder).is_ok_and(|kind| kind.is_symlink()) {
-        fs::canonicalize(folder).map_err(|error| cannot("read", folder, &error))?
-    } else {
-        folder.to_path_buf()
-    };
-    copied(&real, &coming, free_in)?;
+    copied(&real_of(folder)?, &coming, free_in)?;
     rebase_spaces_home(&coming.join(KEPT), &[(folder.to_path_buf(), own.to_path_buf())]);
     SPACES_TAKEN.keep(&coming, &folder.to_string_lossy())?;
     let in_the_way = fs::symlink_metadata(own).is_ok() && fs::remove_dir(own).is_err();
@@ -278,18 +280,26 @@ fn carried_into(from: &Path, into: &Path, kept: bool, free_in: Room) -> Result<P
     Ok(to)
 }
 fn copied(from: &Path, to: &Path, free_in: Room) -> Result<(), String> {
-    let files = files_in(from, to)?;
-    let needed = files.iter().fold(SPARE, |sum, (_, _, size)| sum.saturating_add(*size));
-    let disk = to.parent().unwrap_or(to);
-    let free = free_in(disk).map_err(|error| cannot("measure", disk, &error))?;
-    if needed > free {
-        return Err(format!("{} needs {needed} free bytes, not {free}", from.display()));
-    }
+    fits(from, to.parent().unwrap_or(to), free_in)?;
     copy_whole(from, to)?;
-    let unlike = files.iter().find(|(from, to, _)| !same_bytes(from, to).unwrap_or(false));
-    let Some((from, _, _)) = unlike else { return Ok(()) };
-    let _ = delete(to);
-    Err(format!("{} did not copy as it was", from.display()))
+    copied_alike(from, to).inspect_err(|_| drop(delete(to)))
+}
+fn fits(from: &Path, disk: &Path, free_in: Room) -> Result<(), String> {
+    let copied = files_in(from, from)?.into_iter().map(|(_, _, size)| size);
+    let fetched = not_here(from).into_iter().filter_map(|one| Some(fs::metadata(one).ok()?.len()));
+    let needed = copied.chain(fetched).fold(SPARE, u64::saturating_add);
+    let free = free_in(disk).map_err(|error| cannot("measure", disk, &error))?;
+    if needed <= free {
+        return Ok(());
+    }
+    Err(format!("{} needs {needed} free bytes, not {free}", from.display()))
+}
+fn copied_alike(from: &Path, to: &Path) -> Result<(), String> {
+    let now = files_in(from, to)?;
+    match now.iter().find(|(from, to, _)| !same_bytes(from, to).unwrap_or(false)) {
+        Some((from, _, _)) => Err(format!("{} did not copy as it was", from.display())),
+        None => Ok(()),
+    }
 }
 fn files_in(from: &Path, to: &Path) -> Result<Vec<(PathBuf, PathBuf, u64)>, String> {
     let said = |error: io::Error| cannot("read", from, &error);
@@ -317,6 +327,37 @@ mod tests {
     }
     fn take_in_from(folder: &Path, own: &Path, record: &Path) -> TakenIn {
         super::take_in_from(folder, own, record, |_| Ok(u64::MAX))
+    }
+    #[test]
+    fn a_folder_that_gets_new_files_while_it_is_copied_is_not_changed_for_its_copy() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let (outside, data) = (dir.path().join("Outside"), dir.path().join("data"));
+        let (own, work) = (data.join("Spaces"), outside.join("Work"));
+        for at in 0..30 {
+            put_text(&work.join(format!("{at}.md")), "12345");
+        }
+        let over = AtomicBool::new(false);
+        let came = std::thread::scope(|threads| {
+            threads.spawn(|| {
+                for at in 0..20_000 {
+                    if over.load(Ordering::Relaxed) {
+                        break;
+                    }
+                    let new = fs::File::create_new(work.join(format!("new {at}.md")));
+                    new.and_then(|new| new.sync_all()).expect("a new file");
+                }
+            });
+            let came = whole_into(&outside, &own);
+            over.store(true, Ordering::Relaxed);
+            came
+        });
+        assert!(came.is_err());
+        assert_eq!(fs::read_dir(&data).expect("the data").count(), 0);
+        assert_eq!(whole_into(&outside, &own), Ok(None));
+        let count = |spaces: &Path| fs::read_dir(spaces.join("Work")).expect("the space").count();
+        assert_eq!(count(&own), count(&outside));
     }
     #[test]
     fn a_folder_that_has_no_room_is_not_copied_and_one_that_just_has_it_is() {
