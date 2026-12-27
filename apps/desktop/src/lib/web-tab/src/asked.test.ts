@@ -140,7 +140,7 @@ describe('a page’s context menu', () => {
     pages.of('under').sent = { pane, visible: true, takes: true, away: false, frame: null, cut: null }
     const first = { ...said, tab: 'under' }
     await Promise.all([asked.showMenu(first), asked.showMenu({ ...first, id: 8 })])
-    expect(calls).toEqual([{ command: 'web_menu_pick', args: { id: 7, command: null } }])
+    await vi.waitFor(() => expect(calls).toEqual([{ command: 'web_menu_pick', args: { id: 7, command: null } }]))
   })
 })
 describe('a page’s alert, confirm and prompt', () => {

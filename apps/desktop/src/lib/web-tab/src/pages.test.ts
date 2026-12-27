@@ -1336,7 +1336,7 @@ describe('a page the overview opens over (lxorb/orden-issues#2899)', () => {
     calls.length = 0
     await pages.holdStill()
     expect(last('web_place')).toMatchObject(AWAY)
-    expect(last('web_shot')).toEqual({ tab: 'a', quick: true })
+    await vi.waitFor(() => expect(last('web_shot')).toEqual({ tab: 'a', quick: true }))
   })
   test('gives its place up as the overview starts to move, picture or none', async () => {
     void pages.holdStill()

@@ -45,6 +45,7 @@ test('the version put back is the one picked, never the one shown before its tex
   await vi.waitFor(() => expect(asked.has('new')).toBe(true))
   flushSync()
   expect([document.querySelector('.page')?.textContent, !!restore()]).toEqual([page, true])
+  asked.clear()
   document.querySelector<HTMLElement>('.updates li:last-child button')?.click()
   flushSync()
   expect(restore()).toBeUndefined()

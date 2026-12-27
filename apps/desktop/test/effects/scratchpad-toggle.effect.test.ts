@@ -7,7 +7,6 @@ vi.mock('../../src/lib/platform/src/tauri', () =>
     isDesktop: false,
     invoke: (command: string, args?: Record<string, unknown>) => {
       if (command === 'own_place' && args?.which === 'scratchpad') return Promise.resolve(PAD)
-      if (command === 'list_spaces') return Promise.resolve([])
       return disk.invoke(command, args)
     },
   }),
@@ -31,6 +30,7 @@ type MenuEntry = import('../../src/lib/ui-kit/src/menu-item').MenuEntry
 let target: HTMLElement
 let undo: (() => void)[] = []
 beforeEach(() => {
+  disk.spaces = ['/spaces/Work', '/spaces/Home']
   disk.files.set(PAD, 'First thought\n')
   workspace.changeSpaces(() => [{ id: 'work', name: 'Work', root: '/spaces/Work' }])
   workspace.activeSpaceId = 'work'

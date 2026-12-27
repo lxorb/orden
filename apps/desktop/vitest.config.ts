@@ -12,27 +12,22 @@ const clocks = { hookTimeout: 30000, testTimeout: 30000 }
 const APPS = ORDEN_APPS.filter((app) => app !== 'orden')
 const TURNS = Number(process.env.ORDEN_COMMAND_TURNS ?? 0)
 function commandTurns(turns: number): Plugin {
-  const writes = resolve(import.meta.dirname, 'src/lib/platform/src/writes.ts').replace(/\\/g, '/')
-  const real = `${writes}?unwrapped`
+  const platform = resolve(import.meta.dirname, 'src/lib/platform/src').replace(/\\/g, '/')
+  const real = JSON.stringify(`${platform}/tauri.ts`)
   const wrapped = '\0orden-command-turns'
   const code = [
-    `import { invoke as send, invokeArriving as arrive } from ${JSON.stringify(real)}`,
-    `export * from ${JSON.stringify(real)}`,
+    `import { invoke as send } from ${real}`,
+    `export * from ${real}`,
     'const late = () => new Promise((done) => {',
     '  const next = (left) => (left > 0 ? queueMicrotask(() => next(left - 1)) : done())',
     `  next(${turns})`,
     '})',
     'export function invoke(command, args) { return late().then(() => send(command, args)) }',
-    'export function invokeArriving(command, args) { return late().then(() => arrive(command, args)) }',
   ].join('\n')
   return {
     name: 'orden-command-turns',
     enforce: 'pre',
-    async resolveId(source, importer, options) {
-      if (!importer || !/writes(?:\.ts)?$/.test(source)) return null
-      const found = await this.resolve(source, importer, { ...options, skipSelf: true })
-      return found?.id === writes ? wrapped : null
-    },
+    resolveId: (source, importer) => (source === './tauri' && importer === `${platform}/writes.ts` ? wrapped : null),
     load: (id) => (id === wrapped ? code : null),
   }
 }

@@ -39,7 +39,9 @@ async function fresh(holds: Record<string, string>) {
 async function opened(words: string, path = N) {
   await fresh({ [path]: words })
   await workspace.open(path)
-  return workspace.active!
+  const tab = workspace.active!
+  await tab.note.lastSeenIn()
+  return tab
 }
 function typed(words: string) {
   const { live } = workspace.active!.note
