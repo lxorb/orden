@@ -16,7 +16,7 @@
   import { enterSends, imeTook, keepFocus, longPress, menu, viewport } from '../../../ui-kit/src/api'
   import { Avatar } from '../../../faces/src/api'
   import { Attachments } from './attachments.svelte'
-  import { draftKeyOf, editKeyOf, type Filed, without } from '../shapes'
+  import { draftKeyOf, editKeyOf, type Filed, joined, without } from '../shapes'
   import { host as chatsHost } from './host'
   import type { ChatPage } from './chat.svelte'
   import { asFile, enterDoes, mentionAt, mentionChoices, mentionText, ordenAsked, type Special } from './compose'
@@ -109,10 +109,9 @@
     const writeLink = chatsHost().writeLink()
     const keys = chatsHost().editorKeys()
     const held = !!first && document.activeElement === first
-    const doc = kept
     const made = createEditor({
       parent: into,
-      doc,
+      doc: kept,
       onChange: (doc) => written(doc.toString()),
       onSelection: (one) => {
         const caret = one.state.selection.main.head
@@ -134,7 +133,7 @@
     made.contentDOM.enterKeyHint = 'enter'
     editor = made
     if (focusing || held) {
-      made.dispatch({ selection: { anchor: doc.length } })
+      made.dispatch({ selection: { anchor: made.state.doc.length } })
       made.focus()
     }
     focusing = false
@@ -165,9 +164,10 @@
   }
   function setText(words: string) {
     if (editor) {
+      const insert = editor.state.toText(words)
       editor.dispatch({
-        changes: { from: 0, to: editor.state.doc.length, insert: words },
-        selection: { anchor: words.length },
+        changes: { from: 0, to: editor.state.doc.length, insert },
+        selection: { anchor: insert.length },
       })
       return
     }
@@ -205,18 +205,21 @@
     if (rewriting) return page.rewrite(rewriting.held, words)
     if (!attachments.ready) return
     if (!words.trim() && !attachments.list.length) return
+    const [chat, thread, draft, also] = [page, parent, draftKey, alsoToChat]
+    const was = chat.drafts.of(draft)
+    const added = () => without(was, chat.drafts.of(draft))
+    const taken = () => chat.drafts.keep(draft, added())
     const long = asFile(words, 'Text')
     if (long) {
       if (!(await attachments.add([long]))) return
-      setText(without(words, text()))
+      taken()
     }
     const question = __AI__ && !long ? ordenAsked(words) : null
     if (question !== null && !attachments.list.length) {
-      const taken = await chatsHost().askOrden?.(page.id, question, parent)
-      if (taken) page.drafts.keep(draftKey, without(words, page.drafts.of(draftKey)))
+      if (await chatsHost().askOrden?.(chat.id, question, thread)) taken()
       return
     }
-    if (!long && /(?:^|\s)@(?:here|everyone)\b/.test(words) && page.members.length > ASK_EVERYONE_PAST) {
+    if (!long && /(?:^|\s)@(?:here|everyone)\b/.test(words) && chat.members.length > ASK_EVERYONE_PAST) {
       const { prompt } = await import('../../../ui-kit/src/api')
       const said = await prompt.choose({
         title: 'Send',
@@ -228,17 +231,21 @@
       })
       if (said !== 'send') return
     }
-    const more = { ...(parent ? { parent, alsoToChat } : {}), files: attachments.files }
-    const also = alsoToChat
-    const asked = (long ? page.post('', more) : page.post(text(), { ...more, from: place })).catch((error: unknown) => {
+    const more = { ...(thread ? { parent: thread, alsoToChat: also } : {}), files: attachments.filesOf(draft) }
+    const later = long ? '' : added()
+    if (later) chat.drafts.keep(draft, words)
+    const asked = (long ? chat.post('', more) : chat.post(words, { ...more, from: draft })).catch((error: unknown) => {
       alsoToChat ||= also
       throw error
     })
+    if (later) chat.drafts.keep(draft, joined(chat.drafts.of(draft), later.trim()))
     offered = null
     dropped = null
     alsoToChat = false
     if (more.files.length) await asked
   }
+  const spoken = (chat: ChatPage, thread: string | undefined) => (files: readonly Filed[]) =>
+    void chat.post('', { ...(thread ? { parent: thread } : {}), files })
   function seat(into: HTMLElement) {
     const made = untrack(() => editor)
     if (made) into.append(made.dom)
@@ -336,11 +343,12 @@
   }
   const schedulable = () => fresh && attachments.ready && (!!text().trim() || attachments.list.length > 0)
   function attach(event: MouseEvent) {
+    const draft = draftKey
     menu.show(event, [
       {
         label: 'Upload a file',
         icon: Paperclip,
-        run: () => void chooseFiles({ multiple: true }).then((files) => attachments.add(files)),
+        run: () => void chooseFiles({ multiple: true }).then((files) => attachments.add(files, draft)),
       },
       ...(parent
         ? []
@@ -422,7 +430,7 @@
       <Recorder
         who={page.account}
         draft={draftKey}
-        onsend={(files: readonly Filed[]) => void page.post('', { ...(parent ? { parent } : {}), files })}
+        onsend={spoken(page, parent)}
         ondone={() => ((recording = false), focus())}
       />
     {:else}

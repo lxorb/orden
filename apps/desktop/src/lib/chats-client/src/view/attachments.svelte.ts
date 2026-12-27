@@ -67,8 +67,7 @@ export class Attachments {
   get ready(): boolean {
     return !this.reading.length
   }
-  async add(files: readonly File[]): Promise<boolean> {
-    const draft = this.draft()
+  async add(files: readonly File[], draft = this.draft()): Promise<boolean> {
     const coming = files
       .slice(0, MOST_FILES - this.list.length)
       .map((file) => ({ file, id: ulid(Date.now(), Math.random), name: file.name, type: file.type }))
@@ -90,6 +89,9 @@ export class Attachments {
     heldFiles.letGo((one) => one.id === id)
   }
   get files(): readonly Filed[] {
-    return heldFiles.ofDraft(this.who, this.draft())
+    return this.filesOf(this.draft())
+  }
+  filesOf(draft: string): readonly Filed[] {
+    return heldFiles.ofDraft(this.who, draft)
   }
 }

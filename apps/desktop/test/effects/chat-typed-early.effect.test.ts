@@ -1,4 +1,7 @@
+import 'fake-indexeddb/auto'
 import { fileNameOf } from '@orden/chats/file-name'
+import { ASK_EVERYONE_PAST } from '@orden/chats/limits'
+import { providePort } from '@orden/contracts'
 import { EditorView } from '@orden/editor'
 import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
@@ -12,6 +15,7 @@ vi.stubGlobal(
     disconnect = vi.fn()
   },
 )
+Element.prototype.scrollTo = () => undefined
 await import('../../src/lib/chats-client/src/view/host-here')
 const { MemoryServer } = await import('../../src/lib/chats-client/src/memory-server')
 const { useStore } = await import('../../src/lib/chats-client/src/view/source.svelte')
@@ -19,7 +23,7 @@ const { workspace } = await import('../../src/lib/workspace/src/api')
 const { chatHosting, loadChatTab } = await import('../../src/lib/chats-client/src/api')
 const ChatTab = (await loadChatTab()).default
 const Lightbox = (await import('../../src/lib/chats-client/src/view/Lightbox.svelte')).default
-const { menu } = await import('../../src/lib/ui-kit/src/api')
+const { menu, prompt } = await import('../../src/lib/ui-kit/src/api')
 let drawn: ReturnType<typeof mount> | undefined
 let target: HTMLElement
 let chats: Awaited<ReturnType<InstanceType<typeof MemoryServer>['store']>>
@@ -46,6 +50,7 @@ afterEach(() => {
   if (drawn) void unmount(drawn)
   drawn = undefined
   document.body.replaceChildren()
+  vi.restoreAllMocks()
 })
 function typed(words: string): HTMLElement {
   const early = target.querySelector<HTMLElement>('.composer .first')
@@ -278,3 +283,144 @@ test.each(['me', 'bo'] as const)(
     expect(older).toHaveBeenCalledTimes(asked)
   },
 )
+const enters = (within: HTMLElement) =>
+  editor(within)?.contentDOM.dispatchEvent(
+    new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }),
+  )
+const WAITS = {
+  'a long reply': {
+    body: '',
+    files: ['Text.md'],
+    sends: (within: HTMLElement, answered: Promise<void>) => {
+      const digest = crypto.subtle.digest.bind(crypto.subtle)
+      const asked = vi.spyOn(crypto.subtle, 'digest').mockImplementation(async (...all) => {
+        await answered
+        return digest(...all)
+      })
+      editor(within)?.dispatch({ changes: { from: 0, insert: 'word '.repeat(8000) } })
+      enters(within)
+      return asked
+    },
+  },
+  'a reply to everyone': {
+    body: '@everyone look',
+    files: [],
+    sends: (within: HTMLElement, answered: Promise<void>) => {
+      const asked = vi.spyOn(prompt, 'choose').mockImplementation(() => answered.then(() => 'send'))
+      editor(within)?.dispatch({ changes: { from: 0, insert: '@everyone look' } })
+      enters(within)
+      return asked
+    },
+  },
+  'a voice message': {
+    body: '',
+    files: ['voice.webm'],
+    sends: async (within: HTMLElement, answered: Promise<void>) => {
+      const stop = vi.fn(() => answered)
+      providePort('voice', {
+        record: (piece) => {
+          piece(new ArrayBuffer(8), 'webm')
+          return Promise.resolve({ stop })
+        },
+        wordsIn: () => Promise.resolve(''),
+      })
+      within.querySelector<HTMLElement>('[aria-label="Voice message"]')?.click()
+      await vi.waitFor(() => {
+        const send = within.querySelector<HTMLButtonElement>('.recorder .send')
+        if (!send || send.disabled) throw new Error('nothing is recorded yet')
+        send.click()
+      })
+      return stop
+    },
+  },
+}
+const thread = (at: number) =>
+  vi.waitFor(() => {
+    const counts = target.querySelectorAll<HTMLElement>('[data-room] button .count')
+    if (counts.length < 2) throw new Error('the replies are not counted yet')
+    counts[at]?.closest('button')?.click()
+    flushSync()
+  })
+async function replying(before = '') {
+  if (drawn) void unmount(drawn)
+  const server = new MemoryServer('user:me')
+  const crowd = Array.from({ length: ASK_EVERYONE_PAST }, (_, at) => String(at))
+  const full = server.add('/spaces/Team/Full.chat', [
+    { who: 'user:me', name: 'Me', role: 'owner' },
+    ...crowd.map((at) => ({ who: `user:${at}`, name: at, role: 'write' }) as const),
+  ])
+  const [first = ''] = ['First', 'Second'].map((words) => {
+    const message = server.speak(full, 'user:0', words)
+    server.speak(full, 'user:1', `about ${words}`, { parent: message })
+    return message
+  })
+  const store = await server.store()
+  useStore(store)
+  if (before) store.drafts.offer(full, before, { parent: first })
+  drawn = mount(ChatTab, { target, props: { chat: full, framed: true } })
+  await thread(0)
+  const within = await vi.waitFor(() => {
+    const found = target.querySelector('.replies .composer')?.closest<HTMLElement>('.replies')
+    if (!found || !editor(found)) throw new Error('the replies are not open yet')
+    return found
+  })
+  return { full, first, store, within }
+}
+const MOVES = ['stays', 'is closed', 'gives way to another'] as const
+test.each(Object.entries(WAITS).flatMap(([what, one]) => MOVES.map((move) => ({ what, one, move }))))(
+  '$what goes where it was written: its thread $move (lxorb/orden-issues#3185)',
+  async ({ one, move }) => {
+    const { full, first, store, within } = await replying()
+    const write = vi.spyOn(store, 'write').mockResolvedValue(true)
+    let answer = (): void => undefined
+    const asked = await one.sends(within, new Promise<void>((done) => (answer = done)))
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled())
+    if (move === 'is closed') within.querySelector<HTMLElement>('[aria-label="Close"]')?.click()
+    if (move === 'gives way to another') await thread(1)
+    await settle()
+    expect(within.isConnected).toBe(move === 'stays')
+    answer()
+    await vi.waitFor(() => expect(write).toHaveBeenCalled())
+    const [chat, act] = write.mock.lastCall ?? []
+    if (act?.kind !== 'post') throw new Error('nothing was posted')
+    const files = act.files?.map(({ ref }) => ref.name)
+    expect([chat, act.parent, act.body, files]).toEqual([full, first, one.body, one.files])
+  },
+)
+test.each([
+  ['', false, ''],
+  ['and this', false, 'and this'],
+  ['', true, '@everyone look'],
+  ['and this', true, '@everyone look\n\nand this'],
+])(
+  'the words asked about are sent and those that come meanwhile ("%s") stay, and all are kept when the outbox refuses (%s) (lxorb/orden-issues#3185)',
+  async (more, refused, left) => {
+    const { full, first, store, within } = await replying()
+    let answer = (): void => undefined
+    const asked = WAITS['a reply to everyone'].sends(within, new Promise<void>((done) => (answer = done)))
+    await vi.waitFor(() => expect(asked).toHaveBeenCalled())
+    if (more) store.drafts.offer(full, more, { parent: first })
+    const write = vi.spyOn(store, 'write')
+    if (refused) write.mockResolvedValue(false)
+    answer()
+    await vi.waitFor(() => expect(write).toHaveBeenCalled())
+    expect(write.mock.lastCall?.[1]).toMatchObject({ body: '@everyone look', parent: first })
+    await settle()
+    expect(editorText(within)).toBe(left)
+  },
+)
+test('a draft with the line ends of another system leaves the composer once it is sent (lxorb/orden-issues#3185)', async () => {
+  const { store, within } = await replying('Look\r\nhere')
+  const write = vi.spyOn(store, 'write')
+  enters(within)
+  await vi.waitFor(() => expect(write).toHaveBeenCalled())
+  expect(write.mock.lastCall?.[1]).toMatchObject({ body: 'Look\nhere' })
+  await settle()
+  expect(editorText(within)).toBe('')
+})
+test('a draft with the line ends of another system is shown in the open composer (lxorb/orden-issues#3185)', async () => {
+  const { full, first, store, within } = await replying()
+  store.drafts.offer(full, 'Look\r\nhere', { parent: first })
+  await settle()
+  expect(editorText(within)).toBe('Look\nhere')
+})

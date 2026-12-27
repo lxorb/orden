@@ -19,7 +19,7 @@
     onsend: (files: readonly Filed[]) => void
     ondone: () => void
   } = $props()
-  const at = untrack(() => ({ who, draft }))
+  const at = untrack(() => ({ who, draft, onsend }))
   let recording: Voice | null = null
   let started = $state(0)
   let now = $state(0)
@@ -68,7 +68,7 @@
     recording = null
     try {
       const files = await one.keep()
-      if (files.length) onsend(files)
+      if (files.length) at.onsend(files)
     } catch (error) {
       refused = errorWords(error, 'Record')
       return
