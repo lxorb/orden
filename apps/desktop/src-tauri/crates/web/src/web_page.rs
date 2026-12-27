@@ -7,6 +7,7 @@ const PAGE: Wire<Heard> = Wire::new("orden://web-page");
 #[serde(tag = "said", rename_all = "lowercase")]
 enum Said {
     Sound { playing: bool },
+    Fill { on: bool },
     Zoom { factor: f64 },
     Step { step: Step },
     Arrived { url: String, failure: Failure },
@@ -64,6 +65,9 @@ pub fn stepped(app: &AppHandle, page: &str, step: Step) {
 pub fn sounds(view: &tauri::Webview, playing: bool) {
     heard(view, Said::Sound { playing });
 }
+pub fn filled(app: &AppHandle, page: &str, on: bool) {
+    said_by(app, page, Said::Fill { on });
+}
 fn said_by(app: &AppHandle, page: &str, said: Said) {
     use tauri::Manager;
 
@@ -88,6 +92,10 @@ pub fn actual_size(app: &AppHandle, window: &str, tab: &str) {
 #[tauri::command]
 pub fn web_mute(app: AppHandle, tab: String, muted: bool) -> Result<(), String> {
     mute(&crate::web_tabs::found(&app, &tab)?, muted)
+}
+#[tauri::command]
+pub fn web_unfill(app: AppHandle, tab: String) -> Result<(), String> {
+    (crate::engine::engine()?.unfill)(&crate::web_tabs::found(&app, &tab)?)
 }
 pub fn mute(view: &tauri::Webview, muted: bool) -> Result<(), String> {
     (crate::engine::engine()?.mute)(view, muted)

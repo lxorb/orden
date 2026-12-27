@@ -275,7 +275,7 @@ export type WebMediaHeard = { tab: string }
 export type WebOpensKey = 'find' | 'next' | 'previous' | 'address' | 'shift-shift' | 'ctrl-ctrl' | 'alt-alt' | 'install' | 'escape'
 export type WebPageFailure = 'offline' | 'unknown' | 'unreachable' | 'slow' | 'certificate' | 'blocked' | 'other'
 export type WebPageHeard = { tab: string } & (WebPageSaid)
-export type WebPageSaid = { said: 'sound'; playing: boolean } | { said: 'zoom'; factor: number } | { said: 'step'; step: WebPageStep } | { said: 'arrived'; url: string; failure: WebPageFailure } | { said: 'crashed' }
+export type WebPageSaid = { said: 'sound'; playing: boolean } | { said: 'fill'; on: boolean } | { said: 'zoom'; factor: number } | { said: 'step'; step: WebPageStep } | { said: 'arrived'; url: string; failure: WebPageFailure } | { said: 'crashed' }
 export type WebPageStep = 'in' | 'out' | 'reset'
 export type WebPassMark = { form: string; field: string }
 export type WebPassPlaced<T> = { tab: string; frame: string; origin: string; url: string; secure: boolean; top: boolean } & (T)
@@ -633,6 +633,7 @@ export interface Commands {
   web_step: { args: { tab: string; step: WebTabsStepIn; by?: number | null | undefined }; gives: undefined }
   web_tint: { args: { tab: string }; gives: Tinted }
   web_trail: { args: { tab: string }; gives: [string[], number] }
+  web_unfill: { args: { tab: string }; gives: undefined }
   web_watch_drawing: { args: { tab: string; on: boolean; width?: number | null | undefined }; gives: undefined }
   web_zoom: { args: { tab: string; factor: number }; gives: undefined }
   window_frame: { args: {  }; gives: undefined }

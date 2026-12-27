@@ -36,11 +36,13 @@
   import { isOwnPage } from '@orden/scan/own-pages'
   import { searchEngine } from './search-engine.svelte'
   import { unopened, webAddress } from '@orden/scan/typed'
+  import { unfill } from './unfill'
   import { upgradeOf } from './upgrade'
   import { failedLook } from './failed'
   import { Mascot } from '../../mascot/src/api'
   import type { ZoomStep } from './bar-keys'
   import { droppedOnPage, leftPage, overPage } from './carry-in'
+  import { filling } from './filling.svelte'
   import {
     boxOf,
     cutOf,
@@ -59,7 +61,7 @@
   import { mute, muteSite } from './mute'
   import { zoomTo as zoomPageTo } from './zoom'
   import { shownAddress } from '@orden/scan/visits'
-  import { cardCorner, pages, siteMark, type Step } from './pages.svelte'
+  import { cardCorner, pages, siteMark, type Page, type Step } from './pages.svelte'
   import { type Frame, type Over, type Rect } from './placing'
   import { glance } from './still'
   import { seek, shut, sought } from './seek'
@@ -106,6 +108,7 @@
   const worn = $derived(agentMarks.on[tab.id] ?? null)
   const FRAME = 2
   function rect(): Rect | null {
+    if (page.filling) return { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }
     const box = hole?.getBoundingClientRect()
     if (!box || box.width < 1 || box.height < 1) return null
     const inset = worn ? FRAME : 0
@@ -117,10 +120,10 @@
     }
   }
   function coverOf(box: Rect): Omit<Over, 'frame'> & { held?: Element | null } {
-    if (!hole) return { cut: null, shaded: null, dimmed: false }
+    if (page.filling || !hole) return { cut: null, shaded: null, dimmed: false }
     const { layers, held } = coverOver(hole)
     watchLayers(layers)
-    const dimmed = (workspace.panes.dragging?.tabId ?? null) !== null || dims(hole)
+    const dimmed = filling.by !== null || (workspace.panes.dragging?.tabId ?? null) !== null || dims(hole)
     return { cut: cutOf(box, layers), shaded: cutOf(box, layers, true), dimmed, held }
   }
   let watched: Element[] = []
@@ -133,6 +136,10 @@
   }
   function frameOf(): Frame | null {
     const window = { width: innerWidth, height: innerHeight }
+    if (page.filling) {
+      const whole = { x: 0, y: 0, ...window }
+      return { window, area: whole, pane: whole }
+    }
     const area = hole?.closest('[data-panes]')
     const pane = hole?.closest('[data-pane]')
     return area && pane ? { window, area: boxOf(area), pane: boxOf(pane) } : null
@@ -162,7 +169,14 @@
     const held = pages.peek(tab.id)
     pages.typing(tab.id, false)
     closePopup()
+    if (held) leave(held)
     if (held?.wanted) pages.hide(tab.id)
+  }
+  function leave(one: Page) {
+    if (!one.filling) return
+    one.filling = false
+    unfill(tab.id)
+    void filling.give(tab.id)
   }
   function heldOrLet(..._now: unknown[]) {
     untrack(() => void now())
@@ -204,11 +218,11 @@
       return
     }
     const { cut, shaded, dimmed, held } = coverOf(box)
-    const corner = cardCorner(hole)
+    const corner = page.filling ? ([0, 0] as const) : cardCorner(hole)
     if ((shaded || dimmed) && hole && moving(hole)) follow()
     if (!page.live) page.own = apart
     const showing = pages.show(tab.id, address, box, { cut, shaded, dimmed, frame: frameOf(), corner })
-    const stranger = hole && !dimmed ? strangerOver(hole) : null
+    const stranger = hole && !dimmed && !page.filling ? strangerOver(hole) : null
     stands(stranger === null, 'everything over a web page that shows is a layer', stranger ?? '')
     stands(!held, 'a layer is hidden only by itself or by leaving')
     return showing
@@ -270,7 +284,10 @@
       hear(window, { resize: follow }),
       hear(window, { pointerdown: pressed, keydown: pressed, keyup: released }, true),
     )
-    const unwatch = overlays.watch(follow)
+    const unwatch = overlays.watch(() => {
+      if (overlays.layers > 0) leave(page)
+      follow()
+    })
     const unarrive = watchArrivals(now)
     return () => {
       gone = true
@@ -294,9 +311,22 @@
     }, 4000)
     return () => clearTimeout(gone)
   })
-  $effect(() => follow([worn !== null, page.live, workspace.panes.dragging, swiping.turn]))
+  $effect(() => follow([worn !== null, page.live, workspace.panes.dragging, swiping.turn, page.filling, filling.by]))
   $effect(() => {
     if (swiping.tab === tab.id && swiping.stage === 'tracking') untrack(() => pages.freshen(tab.id))
+  })
+  $effect(() => {
+    const on = page.filling
+    untrack(() => {
+      if (on && overlays.layers > 0) return leave(page)
+      void (on ? filling.take(tab.id) : filling.give(tab.id))
+    })
+  })
+  let whole = false
+  $effect(() => {
+    const on = fullscreen.on
+    if (whole && !on) untrack(() => leave(page))
+    whole = on
   })
   $effect(() => {
     const here = site

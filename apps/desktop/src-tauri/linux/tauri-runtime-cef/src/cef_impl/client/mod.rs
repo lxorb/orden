@@ -62,6 +62,7 @@ pub(crate) struct TauriCefBrowserClientHandlers<T: UserEvent> {
     Option<Arc<tauri_runtime::webview::NewWindowHandler<T, CefRuntime<T>>>>,
   pub(crate) download_handler: Option<Arc<tauri_runtime::webview::DownloadHandler>>,
   pub(crate) console_message_handler: Option<Arc<crate::ConsoleMessageHandler>>,
+  pub(crate) fullscreen_handler: Option<Arc<crate::FullscreenHandler>>,
   pub(crate) zoom_command_handler: Option<Arc<crate::ZoomCommandHandler>>,
   pub(crate) context_menu_handler: Option<Arc<crate::ContextMenuHandler>>,
   pub(crate) js_dialog_handler: Option<Arc<crate::JsDialogHandler>>,
@@ -91,6 +92,7 @@ impl<T: UserEvent> Clone for TauriCefBrowserClientHandlers<T> {
       new_window_handler: self.new_window_handler.clone(),
       download_handler: self.download_handler.clone(),
       console_message_handler: self.console_message_handler.clone(),
+      fullscreen_handler: self.fullscreen_handler.clone(),
       zoom_command_handler: self.zoom_command_handler.clone(),
       context_menu_handler: self.context_menu_handler.clone(),
       js_dialog_handler: self.js_dialog_handler.clone(),
@@ -231,6 +233,7 @@ wrap_with_args! {
             // SSO or OAuth window's URLs to an observer registered for the app's
             // own content.
             console_message_handler: None,
+            fullscreen_handler: None,
             zoom_command_handler: None,
             context_menu_handler: None,
             js_dialog_handler: None,
@@ -271,6 +274,7 @@ wrap_with_args! {
         document_title_changed_handler: self.handlers.document_title_changed_handler.clone(),
         frame_event_handler: self.handlers.frame_event_handler.clone(),
         console_message_handler: self.handlers.console_message_handler.clone(),
+        fullscreen_handler: self.handlers.fullscreen_handler.clone(),
         cursor_handler: self.cursor_handler.clone(),
         frame_navigation_state: self.frame_navigation_state.clone(),
       }))

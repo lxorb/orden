@@ -616,7 +616,7 @@ def to_screen(app: App) -> Callable[[float, float], Point]:
 def middle(box: dict[str, float]) -> Point:
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 WINDOWS_KEYS = {"Control_L": 0x11, "Shift_L": 0x10, "Tab": 0x09, "Alt_L": 0x12, "Escape": 0x1B, "Delete": 0x2E, "apostrophe": 0xDE, "Left": 0x25, "Right": 0x27, "F6": 0x75}
-MAC_KEYS = {"Tab": 48, "Alt_L": 58, "Left": 123, "Right": 124, "F6": 97}
+MAC_KEYS = {"Tab": 48, "Escape": 53, "Alt_L": 58, "Left": 123, "Right": 124, "F6": 97}
 class Hand:
     def __init__(self) -> None:
         if sys.platform == "win32":

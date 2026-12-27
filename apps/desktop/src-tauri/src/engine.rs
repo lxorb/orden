@@ -127,6 +127,23 @@ pub(crate) fn zooms(
         });
     })
 }
+pub(crate) fn fills(
+    page: orden_web::engine::Page,
+    fills: orden_web::engine::Fills,
+) -> orden_web::engine::Page {
+    use tauri_runtime_cef::WebviewBuilderCefExt as _;
+    page.on_fullscreen(fills)
+}
+pub(crate) fn unfill(view: &tauri::Webview) -> Result<(), String> {
+    use cef::{ImplBrowser as _, ImplBrowserHost as _};
+    use tauri_runtime_cef::WebviewCefExt as _;
+    view.with_cef_webview(move |page| {
+        if let Some(host) = page.browser().host().filter(|host| host.is_fullscreen() != 0) {
+            host.exit_fullscreen(1);
+        }
+    })
+    .map_err(|error| format!("that page could not be reached: {error}"))
+}
 pub(crate) fn hear_keys() {
     tauri_runtime_cef::hear_keys(pressed, orden_web::keyboard::left);
     tauri_runtime_cef::hear_focus_taken(orden_web::keyboard::took);

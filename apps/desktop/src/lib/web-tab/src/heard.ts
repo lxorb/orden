@@ -6,6 +6,7 @@ import type { Page } from './pages.svelte'
 import { siteOf } from './permissions.svelte'
 import { answer } from './passed.svelte'
 import { asideFor, isMuted, keepZoom } from './sites'
+import { unfill } from './unfill'
 import { settled } from './upgrade'
 
 const zooming = onceLoaded(() => import('./zoom'))
@@ -27,6 +28,10 @@ export function heard(
       if (said.playing) mute(said.tab, page, quiet)
       return
     }
+    case 'fill':
+      page.filling = said.on && page.onScreen
+      if (said.on && !page.onScreen) unfill(said.tab)
+      return
     case 'zoom':
       page.zoom = said.factor
       keepZoom(siteOf(page.url), said.factor, asideFor(said.tab, page))
