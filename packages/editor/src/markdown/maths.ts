@@ -16,6 +16,7 @@ export function mathsOf(read: (from: number, to: number) => string, node: Syntax
   const close = marks.length > 1 ? marks[marks.length - 1] : undefined
   const block = node.name === 'BlockMath'
   const written = read(open?.to ?? node.from, close?.from ?? node.to)
-  if (!block) return { tex: written, display: open !== undefined && open.to - open.from === 2 }
-  return { tex: written.replace(leadOf(depthIn('Blockquote', node)), '\n').trim(), display: true }
+  const tex = written.includes('\n') ? written.replace(leadOf(depthIn('Blockquote', node)), '\n') : written
+  if (!block) return { tex, display: open !== undefined && open.to - open.from === 2 }
+  return { tex: tex.trim(), display: true }
 }

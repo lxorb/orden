@@ -149,18 +149,11 @@ function closingDollar(cx: InlineContext, pos: number): number {
   if (known && pos >= known.from && pos < known.until) return known.at
   for (let i = pos + 1; i < cx.end; i++) {
     const code = cx.char(i)
-    if (code === NEWLINE) {
-      closings.set(cx, { from: pos, until: i, at: -1 })
-      return -1
-    }
-    if (code === BACKSLASH) {
-      i++
-      continue
-    }
-    if (code === DOLLAR && !isSpace(cx.char(i - 1))) {
-      closings.set(cx, { from: pos, until: i, at: i })
-      return i
-    }
+    const splits = code === BACKSLASH && cx.char(++i) === NEWLINE
+    if (code !== DOLLAR && !splits) continue
+    const at = splits || isSpace(cx.char(i - 1)) ? -1 : i
+    closings.set(cx, { from: pos, until: i, at })
+    return at
   }
   closings.set(cx, { from: pos, until: cx.end, at: -1 })
   return -1
@@ -233,7 +226,7 @@ const Footnote: MarkdownConfig = {
         if (next !== BRACKET_OPEN || cx.char(pos + 1) !== CARET) return -1
         for (let i = pos + 2; i < cx.end; i++) {
           const code = cx.char(i)
-          if (code === NEWLINE || code === BRACKET_OPEN) return -1
+          if (isSpace(code) || code === BRACKET_OPEN) return -1
           if (code === BRACKET_CLOSE) {
             if (i === pos + 2) return -1
             return cx.addElement(

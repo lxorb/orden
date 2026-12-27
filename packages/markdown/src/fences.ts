@@ -85,9 +85,11 @@ function expanded(raw: string): string {
   if (!line.includes('\t')) return line
   let out = ''
   let column = 0
+  let before = ''
   for (const one of line) {
     const wide = one === '\t' ? 4 - (column % 4) : one.length
-    out += one !== '\t' ? one : out.endsWith('>') ? ' ' : ' '.repeat(wide)
+    out += one !== '\t' ? one : before === '>' ? ' ' : ' '.repeat(wide)
+    before = one
     column += wide
   }
   return out

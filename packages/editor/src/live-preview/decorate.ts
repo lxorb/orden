@@ -21,7 +21,7 @@ import { mathsOf } from '../markdown/maths'
 import { emojiFor } from '../emoji'
 import { HEADING_LEVEL, headingNumbersOf, numberHeadings } from '../headings'
 import { fenceCaption, fenceCode, fenceLanguage } from '../fence'
-import { bareHref, bareTarget, hrefOf, linkDestination, linkTitle } from '../links'
+import { bareHref, hrefOf, linkDestination, linkTitle } from '../links'
 import { depthIn, enclosingNamed, linesIn, linkAddress, linkBrackets, type Span, keepingUnread } from '../nodes'
 import { tagTitle } from '../tag-press'
 import { calloutOf, writtenRightToLeft } from '@orden/markdown/callouts'
@@ -195,9 +195,7 @@ class Decorator {
         else if (!this.inLinkWords(node)) {
           const written = this.state.doc.sliceString(node.from, node.to)
           const bare = node.parent?.name !== 'Autolink'
-          const after = this.state.doc.sliceString(node.to, node.to + 1)
-          const target = bare ? bareTarget(written, after) : written
-          this.linkText(node.from, node.to, bareHref(target))
+          this.linkText(node.from, node.to, bareHref(bare ? linkDestination(written) : written))
         }
         return true
       case 'Highlight':

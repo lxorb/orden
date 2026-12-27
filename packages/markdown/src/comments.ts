@@ -16,14 +16,25 @@ export function keptWidths(text: string, columns: number): (number | null)[] | n
   }
   return null
 }
-function widthsNoteEnd(line: string, from: number): number {
-  const end = line.indexOf('-->', from)
+type Next = (said: string, from: number) => number
+function nextIn(text: string): Next {
+  const known: Record<string, { from: number; at: number }> = {}
+  return (said, from) => {
+    const had = known[said]
+    if (had && from >= had.from && (had.at === -1 || from <= had.at)) return had.at
+    const at = text.indexOf(said, from)
+    known[said] = { from, at }
+    return at
+  }
+}
+function widthsNoteEnd(line: string, from: number, next: Next): number {
+  const end = next('-->', from)
   return end !== -1 && /^[ \t]*orden:widths\b/.test(line.slice(from, end)) ? end + 3 : -1
 }
-function opening(line: string, at: number): { from: number; to: number; close: string } | null {
+function opening(next: Next, at: number): { from: number; to: number; close: string } | null {
   let found: { from: number; to: number; close: string } | null = null
   for (const comment of COMMENTS) {
-    const from = line.indexOf(comment.open, at)
+    const from = next(comment.open, at)
     if (from === -1 || (found && from >= found.from)) continue
     found = { from, to: from + comment.open.length, close: comment.close }
   }
@@ -40,9 +51,12 @@ export function stripLine(
   let at = 0
   let open = inside
   let opened = 0
+  const next = nextIn(line)
+  const holders = holdersEnd(line)
+  const row = keepsWidths && /^\s*\|/.test(line)
   while (at < line.length) {
     if (open) {
-      const end = line.indexOf(open, at)
+      const end = next(open, at)
       if (end === -1) break
       at = end + open.length
       open = null
@@ -62,24 +76,24 @@ export function stripLine(
       at += span
       continue
     }
-    const found = opening(line, at)
+    const found = opening(next, at)
     if (!found) {
       out += line.slice(at)
       break
     }
-    const next = line.slice(at, found.from).search(/[\\`]/)
-    if (next !== -1) {
-      out += line.slice(at, at + next)
-      at += next
+    const mark = line.slice(at, found.from).search(/[\\`]/)
+    if (mark !== -1) {
+      out += line.slice(at, at + mark)
+      at += mark
       continue
     }
-    const kept = keepsWidths && found.close === '-->' && /^\s*\|/.test(line) ? widthsNoteEnd(line, found.to) : -1
+    const kept = row && found.close === '-->' ? widthsNoteEnd(line, found.to, next) : -1
     if (kept !== -1) {
       out += line.slice(at, kept)
       at = kept
       continue
     }
-    if (found.from > holdersEnd(line) && !line.includes(found.close, found.to) && !closedBelow(found.close)) {
+    if (found.from > holders && next(found.close, found.to) === -1 && !closedBelow(found.close)) {
       out += line.slice(at, found.to)
       at = found.to
       continue

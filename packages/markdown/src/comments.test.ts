@@ -1,9 +1,15 @@
 import { describe, expect, test } from 'vitest'
+import { readsLongLines } from '../../../scripts/growth'
 import { noteWithoutComments, withoutComments } from './comments'
 import { htmlToMarkdown } from './from-html'
 import { renderMarkdown } from './index'
+import { withoutBlockIds } from './links'
 import { asWords } from './words'
 
+test('the cost of looking for comments and block names grows with the length of the note', () => {
+  readsLongLines((line) => withoutComments(line, true))
+  readsLongLines(withoutBlockIds)
+})
 describe('a comment in the source', () => {
   test('goes, and the words around it stay; goes when it spans several lines; leaves the line it had to itself behind, empty', () => {
     expect(withoutComments('before <!-- aside --> after')).toBe('before  after')

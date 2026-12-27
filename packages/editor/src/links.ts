@@ -28,11 +28,6 @@ export function linkDestination(written: string): string {
   const trimmed = written.trim()
   return trimmed.startsWith('<') && trimmed.endsWith('>') ? trimmed.slice(1, -1) : trimmed.replace(AN_ESCAPE, '$1')
 }
-const PUNCTUATION = /^[!-/:-@[-`{-~]$/
-export function bareTarget(written: string, after: string): string {
-  const ends = written.endsWith('\\') && PUNCTUATION.test(after) ? 1 : 0
-  return written.slice(0, written.length - ends).replace(AN_ESCAPE, '$1')
-}
 export const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.userAgent)
 export const linkTitle = (href: string): string =>
   `${href}\n${MAC ? '⌘-click to open the link' : 'Ctrl+Click to open the link'}`

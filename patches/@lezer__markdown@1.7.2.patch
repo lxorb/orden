@@ -33,7 +33,7 @@ index 24325c8bd1340397080d209d9c6b0ff9cc0f60fb..9150ab1302559b566e2ca05f4c2affc6
      parser with the given name. The default configuration defines
      inline parsers with names Escape, Entity, InlineCode, HTMLTag,
 diff --git a/dist/index.js b/dist/index.js
-index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730626cc814 100644
+index e5725e7b76c21832da1a3d2ed188ae042c06224c..b87364f5c01ea2092d98c4cd1c320c7b9f5d55c4 100644
 --- a/dist/index.js
 +++ b/dist/index.js
 @@ -257,7 +257,7 @@ const DefaultSkipMarkup = {
@@ -218,15 +218,43 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730
  function nonEmpty(a) {
      return a != null && a.length > 0;
  }
-@@ -1391,6 +1438,7 @@ try {
+@@ -1391,6 +1438,15 @@ try {
      Punctuation = new RegExp("[\\p{S}|\\p{P}]", "u");
  }
  catch (_) { }
 +const spaceRun = { cx: null, from: -1, to: -1 };
++// Patched (pnpm patch): where a text comes next, looked up once and
++// not read for again from each place before it.
++function nextOf(cx, said, pos) {
++    let memo = cx.nexts[said];
++    if (!memo || pos < memo.from || memo.at > -1 && memo.at < pos)
++        memo = cx.nexts[said] = { from: pos, at: cx.text.indexOf(said, pos) };
++    return memo.at;
++}
  const DefaultInline = {
      Escape(cx, next, start) {
          if (next != 92 /* '\\' */ || start == cx.end - 1)
-@@ -1473,8 +1521,16 @@ const DefaultInline = {
+@@ -1433,7 +1489,7 @@ const DefaultInline = {
+         if (next != 60 /* '<' */ || start == cx.end - 1)
+             return -1;
+         let after = cx.slice(start + 1, cx.end);
+-        let url = /^(?:[a-z][-\w+.]+:[^\s>]+|[a-z\d.!#$%&'*+/=?^_`{|}~-]+@[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?(?:\.[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?)*)>/i.exec(after);
++        let url = /^(?:[a-z][-\w+.]+:[^\s<>]+|[a-z\d.!#$%&'*+/=?^_`{|}~-]+@[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?(?:\.[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?)*)>/i.exec(after);
+         if (url) {
+             return cx.append(elt(Type.Autolink, start, start + 1 + url[0].length, [
+                 elt(Type.LinkMark, start, start + 1),
+@@ -1445,6 +1501,10 @@ const DefaultInline = {
+         let comment = /^!--[^>](?:-[^-]|[^-])*?-->/i.exec(after);
+         if (comment)
+             return cx.append(elt(Type.Comment, start, start + 1 + comment[0].length));
++        // Patched (pnpm patch): a tag that ends nowhere is not read to the end for.
++        let closer = /^\?/.test(after) ? "?>" : /^!\[CDATA\[/.test(after) ? "]]>" : ">";
++        if (nextOf(cx, closer, start + 2 - cx.offset) < 0)
++            return -1;
+         let procInst = /^\?[^]*?\?>/.exec(after);
+         if (procInst)
+             return cx.append(elt(Type.ProcessingInstruction, start, start + 1 + procInst[0].length));
+@@ -1473,8 +1533,16 @@ const DefaultInline = {
              return cx.append(elt(Type.HardBreak, start, start + 2));
          if (next == 32) {
              let pos = start + 1;
@@ -245,7 +273,7 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730
              if (cx.char(pos) == 10 && pos >= start + 2)
                  return cx.append(elt(Type.HardBreak, start, pos + 1));
          }
-@@ -1491,7 +1547,11 @@ const DefaultInline = {
+@@ -1491,7 +1559,11 @@ const DefaultInline = {
          if (next != 93 /* ']' */)
              return -1;
          // Scanning back to the next link/image start marker
@@ -258,11 +286,14 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730
              let part = cx.parts[i];
              if (part instanceof InlineDelimiter && (part.type == LinkStart || part.type == ImageStart)) {
                  // If this one has been set invalid (because it would produce
-@@ -1506,17 +1566,24 @@ const DefaultInline = {
+@@ -1505,18 +1577,26 @@ const DefaultInline = {
+                 let content = cx.takeContent(i);
                  let link = cx.parts[i] = finishLink(cx, content, part.type == LinkStart ? Type.Link : Type.Image, part.from, start + 1);
                  // Set any open-link markers before this link to invalid.
-                 if (part.type == LinkStart)
+-                if (part.type == LinkStart)
 -                    for (let j = 0; j < i; j++) {
++                // Patched (pnpm patch): and only a link that says its own address does, as `[a]` may be words.
++                if (part.type == LinkStart && cx.char(link.to - 1) == 41 /* ')' */)
 +                    for (let j = i - 1; j >= 0; j--) {
                          let p = cx.parts[j];
 +                        // A link further back already set every marker before it invalid.
@@ -284,7 +315,16 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730
  function finishLink(cx, content, type, start, startPos) {
      let { text } = cx, next = cx.char(startPos), endPos = startPos;
      content.unshift(elt(Type.LinkMark, start, start + (type == Type.Image ? 2 : 1)));
-@@ -1578,7 +1645,9 @@ function parseURL(text, start, offset) {
+@@ -1544,7 +1624,7 @@ function finishLink(cx, content, type, start, startPos) {
+         }
+     }
+     else if (next == 91 /* '[' */) {
+-        let label = parseLinkLabel(text, startPos - cx.offset, cx.offset, false);
++        let label = cx.char(startPos + 1) != 94 /* '^' */ && parseLinkLabel(text, startPos - cx.offset, cx.offset, false);
+         if (label) {
+             content.push(label);
+             endPos = label.to;
+@@ -1578,7 +1658,9 @@ function parseURL(text, start, offset) {
                  escaped = false;
              }
              else if (ch == 40 /* '(' */) {
@@ -295,7 +335,16 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730
              }
              else if (ch == 41 /* ')' */) {
                  if (!depth)
-@@ -1603,6 +1672,9 @@ function parseLinkTitle(text, start, offset) {
+@@ -1589,7 +1671,7 @@ function parseURL(text, start, offset) {
+                 escaped = true;
+             }
+         }
+-        return pos > start ? elt(Type.URL, start + offset, pos + offset) : pos == text.length ? null : false;
++        return depth ? false : pos > start ? elt(Type.URL, start + offset, pos + offset) : pos == text.length ? null : false;
+     }
+ }
+ function parseLinkTitle(text, start, offset) {
+@@ -1603,6 +1685,9 @@ function parseLinkTitle(text, start, offset) {
              escaped = false;
          else if (ch == end)
              return elt(Type.LinkTitle, start + offset, pos + 1 + offset);
@@ -305,16 +354,17 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730
          else if (ch == 92 /* '\\' */)
              escaped = true;
      }
-@@ -1654,6 +1726,8 @@ class InlineContext {
+@@ -1654,6 +1739,9 @@ class InlineContext {
          @internal
          */
          this.parts = [];
 +        this.linkBottom = 0;
-+        this.atSign = null;
++        this.nexts = {};
++        this.refused = 0;
      }
      /**
      Get the character code at the given (document-relative)
-@@ -1708,6 +1782,9 @@ class InlineContext {
+@@ -1708,6 +1796,9 @@ class InlineContext {
      appropriate node and updating the content of this.parts. @internal
      */
      resolveMarkers(from) {
@@ -324,7 +374,7 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730
          // Scan forward, looking for closing tokens
          for (let i = from; i < this.parts.length; i++) {
              let close = this.parts[i];
-@@ -1715,9 +1792,11 @@ class InlineContext {
+@@ -1715,9 +1806,11 @@ class InlineContext {
                  continue;
              let emp = close.type == EmphasisUnderscore || close.type == EmphasisAsterisk;
              let closeSize = close.to - close.from;
@@ -337,7 +387,7 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730
                  let part = this.parts[j];
                  if (part instanceof InlineDelimiter && (part.side & 1 /* Mark.Open */) && part.type == close.type &&
                      // Ignore emphasis delimiters where the character count doesn't match
-@@ -1727,8 +1806,10 @@ class InlineContext {
+@@ -1727,8 +1820,10 @@ class InlineContext {
                      break;
                  }
              }
@@ -349,7 +399,7 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730
              let type = close.type.resolve, content = [];
              let start = open.from, end = close.to;
              // Emphasis marker effect depends on the character count. Size consumed is minimum of the two
-@@ -1791,6 +1872,8 @@ class InlineContext {
+@@ -1791,6 +1886,8 @@ class InlineContext {
      takeContent(startIndex) {
          let content = this.resolveMarkers(startIndex);
          this.parts.length = startIndex;
@@ -358,7 +408,7 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730
          return content;
      }
      /**
-@@ -1869,7 +1952,7 @@ class FragmentCursor {
+@@ -1869,7 +1966,7 @@ class FragmentCursor {
      moveTo(pos, lineStart) {
          while (this.fragment && this.fragment.to <= pos)
              this.nextFragment();
@@ -367,7 +417,7 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730
              return false;
          if (this.fragmentEnd < 0) {
              let end = this.fragment.to;
-@@ -1883,7 +1966,9 @@ class FragmentCursor {
+@@ -1883,7 +1980,9 @@ class FragmentCursor {
              c.firstChild();
          }
          let rPos = pos + this.fragment.offset;
@@ -378,7 +428,7 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730
              if (!c.parent())
                  return false;
          for (;;) {
-@@ -2038,6 +2123,7 @@ const Strikethrough = {
+@@ -2038,6 +2137,7 @@ const Strikethrough = {
          }],
      parseInline: [{
              name: "Strikethrough",
@@ -386,7 +436,7 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730
              parse(cx, next, pos) {
                  if (next != 126 /* '~' */ || cx.char(pos + 1) != 126 || cx.char(pos + 2) == 126)
                      return -1;
-@@ -2093,7 +2179,7 @@ function hasPipe(str, start) {
+@@ -2093,7 +2193,7 @@ function hasPipe(str, start) {
      }
      return false;
  }
@@ -395,7 +445,7 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730
  class TableParser {
      constructor() {
          // Null means we haven't seen the second line yet, false means this
-@@ -2101,19 +2187,27 @@ class TableParser {
+@@ -2101,19 +2201,27 @@ class TableParser {
          // parsed the given rows so far.
          this.rows = null;
      }
@@ -432,7 +482,7 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730
              let content = [];
              parseRow(cx, line.text, line.pos, content, cx.lineStart);
              this.rows.push(cx.elt("TableRow", cx.lineStart + line.pos, cx.lineStart + line.text.length, content));
-@@ -2150,7 +2244,7 @@ const Table = {
+@@ -2150,7 +2258,7 @@ const Table = {
              name: "Table",
              leaf(_, leaf) { return hasPipe(leaf.content, 0) ? new TableParser : null; },
              endLeaf(cx, line, leaf) {
@@ -441,22 +491,43 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730
                      return false;
                  let next = cx.peekLine();
                  return delimiterLine.test(next) && parseRow(cx, line.text, line.basePos) == parseRow(cx, next, line.basePos);
-@@ -2199,17 +2293,27 @@ function count(str, from, to, ch) {
+@@ -2188,8 +2296,10 @@ const TaskList = {
+         }]
+ };
+ const autolinkRE = /(www\.)|(https?:\/\/)|([\w.+-]{1,100}@)|(mailto:|xmpp:)/gy;
+-const urlRE = /[\w-]+(\.[\w-]+)+(:\d+)?(\/[^\s<]*)?/gy;
+-const lastTwoDomainWords = /[\w-]+\.[\w-]+($|[/:])/;
++// Patched (pnpm patch): `http://localhost` is an address, `?` or `#` may follow its
++// name, and a bracket without its pair ends it.
++const domainRE = /[\w-]+(?:\.[\w-]+)*/gy;
++const pathRE = /(?::\d+)?(?:[/?#](?:[^\s<\[\]\\]+|\\[\[\]]?|\[[^\s<\[\]]*\])*)?/gy;
+ const emailRE = /[\w.+-]+@[\w-]+(\.[\w.-]+)+/gy;
+ const xmppResourceRE = /\/[a-zA-Z\d@.]+/gy;
+ function count(str, from, to, ch) {
+@@ -2199,19 +2309,34 @@ function count(str, from, to, ch) {
              result++;
      return result;
  }
-+function atSignAfter(cx, pos) {
-+    let memo = cx.atSign;
-+    if (!memo || pos < memo.from || memo.at > -1 && memo.at < pos)
-+        memo = cx.atSign = { from: pos, at: cx.text.indexOf("@", pos) };
-+    return memo.at;
-+}
- function autolinkURLEnd(text, from) {
-     urlRE.lastIndex = from;
-     let m = urlRE.exec(text);
-     if (!m || lastTwoDomainWords.exec(m[0])[0].indexOf("_") > -1)
+-function autolinkURLEnd(text, from) {
+-    urlRE.lastIndex = from;
+-    let m = urlRE.exec(text);
+-    if (!m || lastTwoDomainWords.exec(m[0])[0].indexOf("_") > -1)
++function autolinkURLEnd(cx, from, dotted) {
++    // An address that starts inside a name already refused ends in the same two words.
++    if (from < cx.refused)
++        return -1;
++    let text = cx.text;
++    domainRE.lastIndex = from;
++    let m = domainRE.exec(text);
++    let words = m ? m[0].split(".") : [];
++    if (words.length < (dotted ? 2 : 1) || words.slice(-2).join().includes("_")) {
++        cx.refused = m ? domainRE.lastIndex : 0;
          return -1;
-     let end = from + m[0].length;
+-    let end = from + m[0].length;
++    }
++    pathRE.lastIndex = domainRE.lastIndex;
++    pathRE.exec(text);
++    let end = pathRE.lastIndex;
 +    // The brackets are counted once, and each closing one taken off the end is taken off the count.
 +    let opens = count(text, from, end, "("), closes = count(text, from, end, ")");
      for (;;) {
@@ -466,12 +537,18 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730
 +        if (/[?!.,:*_~]/.test(last) || last == ")" && closes > opens) {
 +            if (last == ")")
 +                closes--;
-             end--;
++            end--;
 +        }
-         else if (last == ";" && (m = /&(?:#\d+|#x[a-f\d]+|\w+);$/.exec(text.slice(from, end))))
-             end = from + m.index;
++        else if (last == ";" && (m = /&(?:#\d+|#x[a-f\d]+|\w+);$/.exec(text.slice(Math.max(from, end - 32), end))))
++            end -= m[0].length;
++        else if (last == "\\" && end < text.length && Escapable.includes(text[end]))
+             end--;
+-        else if (last == ";" && (m = /&(?:#\d+|#x[a-f\d]+|\w+);$/.exec(text.slice(from, end))))
+-            end = from + m.index;
          else
-@@ -2237,15 +2341,27 @@ const Autolink = {
+             break;
+     }
+@@ -2237,16 +2362,22 @@ const Autolink = {
                  let pos = absPos - cx.offset;
                  if (pos && /\w/.test(cx.text[pos - 1]))
                      return -1;
@@ -481,7 +558,7 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730
 +                if (next != 119 && next != 104 && next != 109 && next != 120) {
 +                    if (!/[\w.+-]/.test(cx.text[pos]))
 +                        return -1;
-+                    let at = atSignAfter(cx, pos);
++                    let at = nextOf(cx, "@", pos);
 +                    if (at < 0 || at - pos > 100)
 +                        return -1;
 +                }
@@ -490,18 +567,16 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730
                  if (!m)
                      return -1;
                  if (m[1] || m[2]) { // www., http://
-                     end = autolinkURLEnd(cx.text, pos + m[0].length);
+-                    end = autolinkURLEnd(cx.text, pos + m[0].length);
 -                    if (end > -1 && cx.hasOpenLink) {
-+                    if (end > -1) {
-                         let noBracket = /([^\[\]]|\[[^\]]*\])*/.exec(cx.text.slice(pos, end));
+-                        let noBracket = /([^\[\]]|\[[^\]]*\])*/.exec(cx.text.slice(pos, end));
 -                        end = pos + noBracket[0].length;
-+                        // hasOpenLink scans every part back, so ask it only when a bracket would cut the URL.
-+                        if (pos + noBracket[0].length < end && cx.hasOpenLink)
-+                            end = pos + noBracket[0].length;
-                     }
+-                    }
++                    end = autolinkURLEnd(cx, pos + m[0].length, m[1]);
                  }
                  else if (m[3]) { // email address
-@@ -2274,7 +2390,7 @@ Extension bundle containing [`Table`](#Table),
+                     end = autolinkEmailEnd(cx.text, pos);
+@@ -2274,7 +2405,7 @@ Extension bundle containing [`Table`](#Table),
  */
  const GFM = [Table, TaskList, Strikethrough, Autolink];
  function parseSubSuper(ch, node, mark) {
@@ -510,7 +585,19 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730
          if (next != ch || cx.char(pos + 1) == ch)
              return -1;
          let elts = [cx.elt(mark, pos, pos + 1)];
-@@ -2288,7 +2404,7 @@ function parseSubSuper(ch, node, mark) {
+@@ -2282,13 +2413,17 @@ function parseSubSuper(ch, node, mark) {
+             let next = cx.char(i);
+             if (next == ch)
+                 return cx.addElement(cx.elt(node, pos, i + 1, elts.concat(cx.elt(mark, i, i + 1))));
+-            if (next == 92 /* '\\' */)
+-                elts.push(cx.elt("Escape", i, i++ + 2));
++            if (next == 92 /* '\\' */) {
++                let after = cx.char(i + 1);
++                if (space(after) || Escapable.includes(String.fromCharCode(after)))
++                    elts.push(cx.elt("Escape", i, i + 2));
++                i++;
++            }
+             if (space(next))
                  break;
          }
          return -1;
@@ -519,11 +606,15 @@ index e5725e7b76c21832da1a3d2ed188ae042c06224c..e1b2fe4c597f6a613f512dbc8cd8a730
  }
  /**
  Extension providing
-@@ -2328,6 +2444,7 @@ const Emoji = {
+@@ -2328,9 +2463,10 @@ const Emoji = {
      defineNodes: [{ name: "Emoji", style: tags.character }],
      parseInline: [{
              name: "Emoji",
 +            triggers: ":",
              parse(cx, next, pos) {
                  let match;
-                 if (next != 58 /* ':' */ || !(match = /^[a-zA-Z_0-9]+:/.exec(cx.slice(pos + 1, cx.end))))
+-                if (next != 58 /* ':' */ || !(match = /^[a-zA-Z_0-9]+:/.exec(cx.slice(pos + 1, cx.end))))
++                if (next != 58 /* ':' */ || !(match = /^[a-zA-Z0-9_+-]+:(?!\/\/)/.exec(cx.slice(pos + 1, cx.end))))
+                     return -1;
+                 return cx.addElement(cx.elt("Emoji", pos, pos + 1 + match[0].length));
+             }

@@ -65,12 +65,16 @@ describe('a link in Live Preview', () => {
     ['Claim[^1].\n\n[^1]: See [the docs](https://x.test).', 'the docs', 'https://x.test'],
     ['see https://a.test/?b=\\[1\\] now', 'https://a.test/?b=\\[1\\]', 'https://a.test/?b=[1]'],
     ['see https://a.test/a\\`b now', 'https://a.test/a\\`b', 'https://a.test/a`b'],
-    ['(see https://a.test/a_b\\_) now', 'https://a.test/a_b\\', 'https://a.test/a_b'],
+    ['(see https://a.test/a_b\\_) now', 'https://a.test/a_b', 'https://a.test/a_b'],
     ['see <https://a.test/\\[1\\]> now', 'https://a.test/\\[1\\]', 'https://a.test/\\[1\\]'],
     ['see www.w.dev now', 'www.w.dev', 'https://www.w.dev'],
     ['see [text][ref] here\n\n[ref]: https://x.com', 'text', 'https://x.com'],
     ['see [ref] here\n\n[ref]: https://x.com', 'ref', 'https://x.com'],
     ['see [below](#heading) now', 'below', '#heading'],
+    ['see [get(key[, options])](#get) now', 'get(key[, options])', '#get'],
+    ['open http://localhost:8080/x now', 'http://localhost:8080/x', 'http://localhost:8080/x'],
+    ['see www.w.dev?a=1#b now', 'www.w.dev?a=1#b', 'https://www.w.dev?a=1#b'],
+    ['see [the docs](https://x.dev)[^1] now', 'the docs', 'https://x.dev'],
   ])('%j', (note, words, target) => {
     expect(links(parked(note))).toContainEqual([words, target])
   })
@@ -108,6 +112,17 @@ test('heading numbers count from the highest heading the note has', () => {
   setModes(view, { numbers: true })
   const numbers = [...view.contentDOM.querySelectorAll<HTMLElement>('[data-heading-number]')]
   expect(numbers.map((one) => one.dataset.headingNumber)).toEqual(['1', '2', '2.1'])
+})
+test('a formula over two lines shows as written, in the colour of a formula', () => {
+  const view = parked('so $a +\nb$ holds, and $c$ too')
+  expect(lines(view)[0]).toBe('so $a +')
+  const shown = [...view.contentDOM.querySelectorAll('.cm-line')].slice(0, 2)
+  expect(shown.map((line) => line.querySelectorAll('.math-inline, .katex').length > 0)).toEqual([false, true])
+  const colour = (words: string) =>
+    [...view.contentDOM.querySelectorAll('span')].find((one) => one.textContent === words)?.className
+  expect(colour('a +')).toBeTruthy()
+  expect(colour('a +')).toBe(colour('b'))
+  expect(shown[1]?.textContent).toMatch(/^b\$ holds, and /)
 })
 test.each(['- ', '1. '])('%j typed in front of a maths block hides nothing below it', (marker) => {
   const view = noteView('‸$$\nx^2\n$$\n\n# Plans\n\nThe rest of the note.')

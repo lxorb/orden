@@ -95,3 +95,45 @@ export function linearly<T>(run: (size: number) => T, size: number): T {
   }
   return result as T
 }
+const MARKS = [
+  '*',
+  '**',
+  '_',
+  '~',
+  '~~',
+  '=',
+  '==',
+  '^',
+  '`',
+  '``',
+  '$',
+  '$$',
+  '%%',
+  '\\',
+  '|',
+  '!',
+  '#',
+  ':',
+  '&',
+].concat(
+  ['[', '[[', ']', '](', '[^', '![', '(', ')', '<', '</', '<?', '<!', '<!A', '<!--', '-->', '<![CDATA[', '>', '\n'],
+  [' ', '\t', '-', '.', '@', 'www.', 'www.a.b', 'https://a.b/', 'm@a.b', '<!-- orden:widths '],
+)
+const SLOW_MS = 12
+export function readsLongLines(read: (line: string) => unknown): void {
+  for (const mark of MARKS) {
+    for (const unit of [
+      mark,
+      `${mark}a`,
+      `${mark} `,
+      `a${mark}\n`,
+      `${mark}<`,
+      `${mark}\``,
+      `-${mark}a_`,
+      `[${mark}/`,
+    ]) {
+      const line = (length: number) => `x${unit.repeat(Math.ceil(length / unit.length))}y`
+      if (spent(() => read(line(20_000))) > SLOW_MS) linearly((length) => read(line(length)), 20_000)
+    }
+  }
+}
