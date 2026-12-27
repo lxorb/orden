@@ -50,6 +50,11 @@ const PICTURES = [
   /(Chart|Graph|Mascot|Picture|Illustration|Logo|Art)[A-Za-z]*\.svelte$/,
 ]
 
+const NOTE_TASK = {
+  path: 'packages/markdown/src/index.ts',
+  attrs: ` \${checked ? 'checked="" ' : ''}disabled="" type="checkbox"`,
+}
+
 const NAMED =
   'white|black|red|green|blue|yellow|orange|purple|pink|gray|grey|silver|gold|navy|teal|maroon|olive|lime|aqua|fuchsia|crimson|tomato|coral|salmon|khaki|beige|ivory|lavender|indigo|violet|cyan|magenta|brown|wheat|whitesmoke|gainsboro|lightgray|lightgrey|darkgray|darkgrey|dimgray|dimgrey|slategray|steelblue|royalblue|dodgerblue|skyblue|seagreen|forestgreen|limegreen|darkred|firebrick|orangered|hotpink|deeppink|plum|orchid|rebeccapurple'
 const NAMED_COLOUR = new RegExp(`(?<![\\w-])(?:${NAMED})(?![\\w-])`, 'i')
@@ -351,7 +356,9 @@ export function scanText(path: string, text: string): Hit[] {
       if (kind) {
         const wears = CONTROL_KIT[kind]
         const inside = /^(input|textarea)$/.test(kind) && !markup.slice(field.from, at).includes(field.shut)
-        if (!inside && !wears?.test(attrs)) add('hand-made', at, `<${name}${role ? ` role="${role}"` : ''}>`)
+        const written = name === 'input' && path === NOTE_TASK.path && attrs === NOTE_TASK.attrs
+        if (!inside && !written && !wears?.test(attrs))
+          add('hand-made', at, `<${name}${role ? ` role="${role}"` : ''}>`)
       }
     })
     for (const one of code.matchAll(/createElement\(\s*['"`](button|input|textarea|dialog)['"`]\s*\)/g)) {

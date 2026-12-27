@@ -77,6 +77,15 @@ describe('the ratchet', () => {
       expect(scanText(path, "export const ONE = '#4285f4'\n")).toEqual([])
     expect(PALETTES.filter((path) => !existsSync(join(ROOT, path)))).toEqual([])
   })
+  test('lets the page write the task box of a note, and nothing beside it', () => {
+    const page = 'packages/markdown/src/index.ts'
+    const box = 'const task = `<input ${checked ? \'checked="" \' : \'\'}disabled="" type="checkbox"> `\n'
+    const drawnIn = (path: string, text: string) => scanText(path, text).map((one) => one.rule)
+    expect(drawnIn(page, box)).toEqual([])
+    expect(drawnIn(page, `${box}const go = \`<button>Go</button>\``)).toEqual(['hand-made'])
+    expect(drawnIn(page, `${box}const name = \`<input type="text">\``)).toEqual(['hand-made'])
+    expect(drawnIn('packages/markdown/src/tasks.ts', box)).toEqual(['hand-made'])
+  })
   test('scans the files, and says where a counted one draws its own and what to take instead', () => {
     const counted = Object.entries(count())
     expect(counted.length).toBeGreaterThan(300)
