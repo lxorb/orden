@@ -58,13 +58,10 @@ pub enum Look {
         text: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         token: Option<String>,
-        modified: u64,
     },
     Unread {
         #[serde(skip_serializing_if = "Option::is_none")]
         token: Option<String>,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        modified: Option<u64>,
     },
     Gone,
 }
@@ -88,30 +85,25 @@ pub fn looked(target: &Path) -> Look {
     looked_as(target, held)
 }
 fn looked_as(target: &Path, identity: Identity) -> Look {
-    let Ok(((bytes, token), modified)) = read_at(target, identity) else {
+    let Ok((bytes, token)) = read_at(target, identity) else {
         return unopened(target);
     };
     let token = Some(token);
     match bytes.as_deref().and_then(words_in) {
-        Some(text) => Look::Text { text, token, modified },
-        None => Look::Unread { token, modified: Some(modified) },
+        Some(text) => Look::Text { text, token },
+        None => Look::Unread { token },
     }
 }
 fn unopened(target: &Path) -> Look {
     if there_or_unsure(target) {
-        Look::Unread { token: None, modified: None }
+        Look::Unread { token: None }
     } else {
         Look::Gone
     }
 }
 fn holding(target: &Path, bytes: &[u8], identity: Identity) -> Look {
-    let stands =
-        opened_file(target).and_then(|file| Ok((held_by(&file, identity), file.metadata()?)));
-    let Ok((id, meta)) = stands else { return unopened(target) };
-    Look::Unread {
-        token: Some(token_of(&id, &Sha256::digest(bytes))),
-        modified: Some(clock::of(meta.modified().ok())),
-    }
+    let Ok(file) = opened_file(target) else { return unopened(target) };
+    Look::Unread { token: Some(token_of(&held_by(&file, identity), &Sha256::digest(bytes))) }
 }
 fn token_of(Held(id): &Held, contents: &impl std::fmt::LowerHex) -> String {
     format!("{:x}.{contents:x}", Sha256::digest(id))
@@ -119,11 +111,10 @@ fn token_of(Held(id): &Held, contents: &impl std::fmt::LowerHex) -> String {
 fn held_by(file: &fs::File, identity: Identity) -> Held {
     identity(file).unwrap_or_default()
 }
-pub fn read_at(target: &Path, identity: Identity) -> std::io::Result<(Tokened, u64)> {
+pub fn read_at(target: &Path, identity: Identity) -> std::io::Result<Tokened> {
     let mut file = opened_file(target)?;
     let id = held_by(&file, identity);
-    let modified = clock::of(file.metadata()?.modified().ok());
-    tokened(&mut file, &id).map(|read| (read, modified))
+    tokened(&mut file, &id)
 }
 pub type Tokened = (Option<Vec<u8>>, String);
 fn tokened(file: &mut fs::File, id: &Held) -> std::io::Result<Tokened> {

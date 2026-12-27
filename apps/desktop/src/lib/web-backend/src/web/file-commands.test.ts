@@ -116,7 +116,6 @@ async function follow(invoke: Invoke, { given, steps }: Case, root: string) {
     if (command === 'list_snapshots') versions = said as typeof versions
     const look = (whole ? (said as Took).now : said) as Partial<Extract<Read, { kind: 'text' }>> | null
     if (look?.token) ({ token } = look)
-    if (look?.kind === 'text') expect(look.modified, step).toBeTypeOf('number')
     const entry = said as { id?: unknown; trashedAt?: number } | null
     if (entry?.trashedAt) ({ id } = entry)
   }

@@ -255,9 +255,6 @@ fn the_commands_on_files_answer_as_the_table_the_browser_is_held_to() {
             let whole = answer.get("took").is_some();
             let look = if whole { &said["now"] } else { &said };
             token = look.get("token").cloned().unwrap_or(token);
-            if look["kind"].is_string() {
-                assert_eq!(look["token"].is_string(), look["modified"].is_u64(), "{name}: {look}");
-            }
             let entry = said.get("made").unwrap_or(&said);
             if entry.get("trashedAt").is_some() {
                 binned = entry["id"].clone();

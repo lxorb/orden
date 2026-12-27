@@ -59,7 +59,7 @@ export class MemoryDisk implements Disk {
     const raw = this.files.get(at)
     const text = raw ?? (bytes ? wordsOf(bytes) : null)
     const token = tokenFor(String(this.ids.get(at)), this.hashed(bytes ?? new TextEncoder().encode(raw)))
-    if (text !== null) return { kind: 'text', text: text.replace(/^\uFEFF/, ''), token, modified: this.times.get(at) }
+    if (text !== null) return { kind: 'text', text: text.replace(/^\uFEFF/, ''), token }
     if (bytes) return { kind: 'unread', token }
     return this.folders.has(at) ? { kind: 'unread' } : { kind: 'gone' }
   }

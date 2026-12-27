@@ -140,16 +140,12 @@ fn a_look_answers_the_words_with_a_token_and_a_missing_file_as_gone() {
     let dir = tempfile::tempdir().expect("a folder");
     let note = dir.path().join("a.md");
     orden_base::paths::put(&note, "\u{feff}# A\n").expect("a note");
-    let notes::Look::Text { text, token, modified } = notes::looked(&note) else {
+    let notes::Look::Text { text, token } = notes::looked(&note) else {
         panic!("words");
     };
     assert_eq!(text, "# A\n");
     assert!(token.is_some());
-    assert_eq!(
-        Some(modified),
-        notes::stamp_of(&note).expect("a stamp").map(|stamp| stamp.modified)
-    );
-    assert_eq!(notes::looked(&note), notes::Look::Text { text, token, modified });
+    assert_eq!(notes::looked(&note), notes::Look::Text { text, token });
     assert_eq!(notes::looked(&dir.path().join("b.md")), notes::Look::Gone);
 }
 #[test]
@@ -229,11 +225,10 @@ fn read(note: &std::path::Path) -> notes::Was {
     notes::Was::Read { token: Some(token(note)) }
 }
 const NONE: notes::Was = notes::Was::Nothing(notes::Nothing::None);
-const UNOPENED: notes::Look = notes::Look::Unread { token: None, modified: None };
+const UNOPENED: notes::Look = notes::Look::Unread { token: None };
 fn landed(note: &std::path::Path, wrote: Result<notes::Wrote, String>) -> Result<bool, String> {
     let notes::Wrote::Landed(now) = wrote? else { return Ok(false) };
-    let modified = notes::stamp_of(note).expect("a stamp").map(|stamp| stamp.modified);
-    assert_eq!(now, notes::Look::Unread { token: Some(token(note)), modified });
+    assert_eq!(now, notes::Look::Unread { token: Some(token(note)) });
     Ok(true)
 }
 fn write(note: &std::path::Path, words: &str, was: &notes::Was) -> Result<bool, String> {

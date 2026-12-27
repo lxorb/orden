@@ -116,11 +116,7 @@ async function looked(path: string, raw?: unknown): Promise<Read> {
   if (!row) return (await held(path, raw)) ? { kind: 'unread' } : { kind: 'gone' }
   return isNote(row) ? { ...(await standing(row)), kind: 'text', text: unmarked(row.content) } : standing(row)
 }
-const standing = async (row: Row) => ({
-  kind: 'unread' as const,
-  token: await tokenOf(row),
-  modified: row.modified,
-})
+const standing = async (row: Row) => ({ kind: 'unread' as const, token: await tokenOf(row) })
 async function nowAt(path: string): Promise<Read> {
   const now = await looked(path, true)
   return now.kind === 'gone' && (await held(path)) ? { kind: 'unread' } : now

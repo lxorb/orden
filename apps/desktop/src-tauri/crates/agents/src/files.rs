@@ -408,7 +408,7 @@ fn done(
         }
         FilesOp::Append => {
             let (old, rev) = match read_at(path, held) {
-                Ok(((old, rev), _)) => (old.ok_or("it is too large to add to")?, Some(rev)),
+                Ok((old, rev)) => (old.ok_or("it is too large to add to")?, Some(rev)),
                 Err(why) if says_gone(path, &why) => (Vec::new(), None),
                 Err(why) => return Err(format!("{}: {why}", path.display())),
             };
@@ -456,7 +456,7 @@ fn read(path: &Path, base64: bool, out: &mut FilesDone) -> Result<Option<Vec<u8>
         return Err(format!("{} is a folder: list it", path.display()));
     }
     let failing = |why| format!("{}: {why}", path.display());
-    let ((whole, rev), _) = read_at(path, held).map_err(failing)?;
+    let (whole, rev) = read_at(path, held).map_err(failing)?;
     let cut = whole.is_none();
     let bytes = whole.map_or_else(|| start_of(path, MOST_READ + 1), Ok).map_err(failing)?;
     (out.truncated, out.rev) = (bytes.len() > MOST_READ, Some(rev));

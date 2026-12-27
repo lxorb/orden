@@ -184,7 +184,7 @@ describe('a note', () => {
     await put('/Notes/odd.md', '\u00ff\u00fe')
     await rename('/Notes/odd.md', '/Notes/N.md')
     await expect(read('/Notes/N.md')).rejects.toThrow()
-    const unread = { kind: 'unread', token: expect.any(String), modified: expect.any(Number) }
+    const unread = { kind: 'unread', token: expect.any(String) }
     expect(await webInvoke('look_note', { path: '/Notes/N.md' })).toEqual(unread)
     expect((await scan()).notes).toEqual([])
     await write('/Notes/N.md', 'words now')
