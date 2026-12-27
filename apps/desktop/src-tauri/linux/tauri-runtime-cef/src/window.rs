@@ -523,6 +523,8 @@ pub(crate) struct AppWindow {
   #[cfg(target_os = "macos")]
   pub(crate) fullscreen_transition:
     objc2::rc::Retained<crate::platform::macos::FullscreenTransition>,
+  #[cfg(target_os = "macos")]
+  _keyboard_holder: objc2::rc::Retained<crate::platform::macos::KeyboardHolder>,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -753,6 +755,8 @@ impl<T: UserEvent> WinitCefApp<T> {
         },
       )
     };
+    #[cfg(target_os = "macos")]
+    let keyboard_holder = crate::platform::macos::KeyboardHolder::observe(window.as_ref());
     let mut appwindow = AppWindow {
       lifetime: NativeWindowToken::new(),
       id: window_id,
@@ -775,6 +779,8 @@ impl<T: UserEvent> WinitCefApp<T> {
       pending_activation,
       #[cfg(target_os = "macos")]
       fullscreen_transition,
+      #[cfg(target_os = "macos")]
+      _keyboard_holder: keyboard_holder,
     };
 
     #[cfg(target_os = "macos")]

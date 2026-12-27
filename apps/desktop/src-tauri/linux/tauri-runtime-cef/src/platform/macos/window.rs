@@ -30,7 +30,7 @@ use crate::window::AppWindow;
 use super::{unhosted::replaced, utils};
 
 /// The content view winit created for `window`.
-fn nsview(window: &dyn winit::window::Window) -> Retained<NSView> {
+pub(super) fn nsview(window: &dyn winit::window::Window) -> Retained<NSView> {
   let handle = window.window_handle().expect("failed to get window handle");
   match handle.as_raw() {
     RawWindowHandle::AppKit(handle) => unsafe {

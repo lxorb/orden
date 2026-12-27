@@ -203,6 +203,8 @@ features = [
     "NSArray",
     "NSData",
     "NSDate",
+    "NSDictionary",
+    "NSKeyValueObserving",
     "NSLocale",
     "NSNotification",
     "NSObject",

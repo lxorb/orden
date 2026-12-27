@@ -6,6 +6,7 @@ mod application;
 mod dock;
 mod event_loop;
 mod fullscreen;
+mod keyboard;
 mod monitor;
 mod progress;
 mod unhosted;
@@ -20,6 +21,7 @@ pub(crate) use application::{
   set_application_theme,
 };
 pub(crate) use fullscreen::FullscreenTransition;
+pub(crate) use keyboard::KeyboardHolder;
 pub(crate) use unhosted::{keep_chrome_windows_away, put_out_of_sight};
 pub(crate) use wake::MainThreadWake;
 pub(crate) use window::nswindow;
