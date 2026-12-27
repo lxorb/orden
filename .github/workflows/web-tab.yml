@@ -149,6 +149,7 @@ jobs:
       - name: The probe
         run: |
           source scripts/edge-profile.sh
+          export CARGO_PROFILE_RELEASE_STRIP=none CARGO_PROFILE_RELEASE_DEBUG=line-tables-only
           config='{"identifier":"'"$IDENTIFIER"'","version":"99.0.0","bundle":{"createUpdaterArtifacts":false},"plugins":{"updater":{"endpoints":["https://127.0.0.1:9/latest.json"]}}}'
           case "$RUNNER_OS" in
             Linux)

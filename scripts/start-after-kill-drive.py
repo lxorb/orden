@@ -10,7 +10,7 @@ import sys
 import threading
 import time
 from fresh_app import places
-from native_app import App, Driven, _close_on_linux, _close_on_windows, endpoint, quit_as_a_person, run, waited
+from native_app import App, Driven, _close_on_linux, _close_on_windows, endpoint, quit_as_a_person, run, still, waited
 
 ROUNDS = 10
 SPACE = "Kept through ends"
@@ -21,7 +21,7 @@ STAYS = 20
 QUITS = ("just asked to quit", "ending") * 10
 class Drive:
     def __init__(self, app: Driven, identifier: str, out: pathlib.Path) -> None:
-        self.app, self.out, self.count, self.quits, self.ends = app, out, 0, [], {}
+        self.app, self.identifier, self.out, self.count, self.quits, self.ends = app, identifier, out, 0, [], {}
         self.data, self.logs, self.begun = places(identifier)["local data"], {}, []
     def started(self, *args: str, armed: bool = True) -> subprocess.Popen[bytes]:
         if armed:
@@ -36,7 +36,10 @@ class Drive:
     def cleared(self) -> None:
         for process in self.begun:
             if process.poll() is None:
-                end(process, "tree" if sys.platform == "win32" else "group")
+                try:
+                    still(f"Orden {process.pid} still ran", self.identifier, process.pid)
+                finally:
+                    end(process, "tree" if sys.platform == "win32" else "group")
     def found(self, pid: int, seconds: float = 120) -> App:
         assert self.app.config is not None
         return endpoint(self.app.config, pid, self.app.secret, 20, seconds, key=False)

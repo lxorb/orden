@@ -201,12 +201,14 @@ def unanswered(app: App) -> str:
     said = app.answer("return true", 40)
     if app.config is None:
         return f"asked with 40 s of patience it said {said}"
-    print("::group::the app never answered: what it left, and where its threads are", flush=True)
-    print(left(app.config.name), flush=True)
-    if sys.platform != "linux":
-        print(stacks(app.pid), flush=True)
-    print("::endgroup::", flush=True)
+    still("the app never answered", app.config.name, app.pid)
     return f"asked with 40 s of patience it said {said}; {state(app.config, app.pid)}"
+def still(why: str, identifier: str, pid: int) -> None:
+    print(f"::group::{why}: what it left, and where its threads are", flush=True)
+    print(left(identifier), flush=True)
+    if sys.platform != "linux":
+        print(stacks(pid), flush=True)
+    print("::endgroup::", flush=True)
 def children(pid: int) -> list[tuple[int, str]]:
     said = subprocess.run(
         ["powershell", "-NoProfile", "-Command",
