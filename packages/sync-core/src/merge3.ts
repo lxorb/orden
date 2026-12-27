@@ -17,9 +17,9 @@ export interface Meeting {
 export interface Analysis {
   local: readonly Edit[]
   remote: readonly Edit[]
-  identical: readonly Edit[]
+  own: Record<Whose, readonly Edit[]>
   meetings: readonly Meeting[]
-  alone: { local: readonly Edit[]; remote: readonly Edit[] }
+  alone: Record<Whose, readonly Edit[]>
 }
 function isInsertion(edit: Edit): boolean {
   return edit.from === edit.to
@@ -66,68 +66,13 @@ function wholeLines(base: string, edit: Edit): boolean {
 }
 function reach(base: string, edit: Edit): Span {
   if (wholeLines(base, edit)) return { from: edit.from, to: edit.to }
-  const keepsEnd = edit.to > edit.from && base.charAt(edit.to - 1) === '\n' && edit.insert.endsWith('\n')
-  return {
-    from: lineStart(base, edit.from),
-    to: lineEnd(base, keepsEnd ? edit.to - 1 : edit.to),
-  }
+  return { from: lineStart(base, edit.from), to: lineEnd(base, edit.to) }
 }
 function breaks(base: string, edit: Edit): boolean {
   return edit.insert.includes('\n') || base.slice(edit.from, edit.to).includes('\n')
 }
 const WORDY = /[\p{L}\p{N}]/u
-function rewrittenLines(base: string, side: readonly Edit[]): boolean[] {
-  const out = side.map(() => false)
-  let first = 0
-  while (first < side.length) {
-    const edit = side[first]
-    if (!edit) break
-    const lines = reach(base, edit)
-    let last = first
-    for (let next = side[last + 1]; next && next.from < lines.to; next = side[last + 1]) {
-      last += 1
-      lines.to = Math.max(lines.to, reach(base, next).to)
-    }
-    const mine = side.slice(first, last + 1)
-    let at = lines.from
-    let wordy = false
-    for (const one of mine) {
-      if (WORDY.test(base.slice(at, one.from))) wordy = true
-      at = Math.max(at, one.to)
-    }
-    if (WORDY.test(base.slice(at, lines.to))) wordy = true
-    for (const [offset, one] of mine.entries()) out[first + offset] = !wordy && !wholeLines(base, one)
-    first = last + 1
-  }
-  return out
-}
-function glued(base: string, one: Edit, other: Edit): boolean {
-  if (!isInsertion(one) && !isInsertion(other)) {
-    const [first, then] = one.to === other.from ? [one, other] : [other, one]
-    if (first.to !== then.from) return false
-    const left = first.insert ? first.insert.slice(-1) : base.charAt(first.from - 1)
-    const right = then.insert ? then.insert.charAt(0) : base.charAt(then.to)
-    return /\S/.test(left) && /\S/.test(right)
-  }
-  const [insertion, span] = isInsertion(one) ? [one, other] : [other, one]
-  if (!isInsertion(insertion) || isInsertion(span)) return false
-  const word = (char: string) => /^[\p{L}\p{N}]/u.test(char)
-  if (insertion.from === span.to) {
-    const left = span.insert ? span.insert.slice(-1) : base.charAt(span.from - 1)
-    return word(left) && word(insertion.insert.charAt(0))
-  }
-  if (insertion.from === span.from) {
-    const right = span.insert ? span.insert.charAt(0) : base.charAt(span.to)
-    return word(insertion.insert.slice(-1)) && word(right)
-  }
-  return false
-}
-function sameLine(
-  base: string,
-  one: Edit,
-  other: Edit,
-  lines: { rewritten: readonly [boolean, boolean]; bare: (span: Span) => boolean },
-): boolean {
+function sameLine(base: string, one: Edit, other: Edit, bare: (span: Span) => boolean): boolean {
   const oneWhole = wholeLines(base, one)
   const otherWhole = wholeLines(base, other)
   if (oneWhole && otherWhole) return false
@@ -139,9 +84,7 @@ function sameLine(
     return a.from < b.to && b.from < a.to
   }
   if (oneWhole || otherWhole) return reached()
-  if (glued(base, one, other)) return true
-  if (lines.rewritten[0] || lines.rewritten[1]) return reached()
-  if (reached() && lines.bare({ from: Math.min(a.from, b.from), to: Math.max(a.to, b.to) })) {
+  if (reached() && bare({ from: Math.min(a.from, b.from), to: Math.max(a.to, b.to) })) {
     return true
   }
   if (isInsertion(one) && isInsertion(other) && one.from === other.from) {
@@ -158,8 +101,7 @@ function sameLine(
   }
   return false
 }
-function paired(mine: readonly Edit[], theirs: readonly Edit[]) {
-  const identical: Edit[] = []
+function ownOf(mine: readonly Edit[], theirs: readonly Edit[]) {
   const local: Edit[] = []
   const remote: Edit[] = []
   let one = 0
@@ -168,7 +110,6 @@ function paired(mine: readonly Edit[], theirs: readonly Edit[]) {
     const left = mine[one]
     const right = theirs[other]
     if (left && right && sameEdit(left, right)) {
-      identical.push(left)
       one++
       other++
     } else if (left && (!right || left.from < right.from || (left.from === right.from && left.to <= right.to))) {
@@ -179,7 +120,7 @@ function paired(mine: readonly Edit[], theirs: readonly Edit[]) {
       other++
     }
   }
-  return { identical, local, remote }
+  return { local, remote }
 }
 function grouped(base: string, local: readonly Edit[], remote: readonly Edit[]): Meeting[] {
   const parent = new Map<number, number>()
@@ -196,8 +137,6 @@ function grouped(base: string, local: readonly Edit[], remote: readonly Edit[]):
     if (a !== b) parent.set(Math.max(a, b), Math.min(a, b))
   }
   const reaches = remote.map((edit) => reach(base, edit))
-  const mineRewritten = rewrittenLines(base, local)
-  const theirsRewritten = rewrittenLines(base, remote)
   const reachedBy: number[] = []
   for (const span of reaches) reachedBy.push(Math.max(reachedBy.at(-1) ?? 0, span.to))
   const taken: Span[] = []
@@ -234,8 +173,7 @@ function grouped(base: string, local: readonly Edit[], remote: readonly Edit[]):
       const other = remote[at]
       const theirs = reaches[at]
       if (!other || !theirs || theirs.from > mine.to) break
-      const rewritten = [!!mineRewritten[index], !!theirsRewritten[at]] as const
-      if (!meets(edit, other) && !sameLine(base, edit, other, { rewritten, bare })) continue
+      if (!meets(edit, other) && !sameLine(base, edit, other, bare)) continue
       touched.add(index)
       touched.add(local.length + at)
       join(index, local.length + at)
@@ -260,99 +198,16 @@ function grouped(base: string, local: readonly Edit[], remote: readonly Edit[]):
   }
   return meetings.sort((a, b) => a.base.from - b.base.from)
 }
-function apart(base: string, side: readonly Edit[], other: readonly Edit[]): Edit[] {
-  const points = new Set(other.filter((one) => one.from === one.to).map((one) => one.from))
-  return side.flatMap((edit) => {
-    if (edit.from === edit.to || (!points.has(edit.from) && !points.has(edit.to))) return [edit]
-    const finer = edits(base.slice(edit.from, edit.to), edit.insert).map((one) => ({
-      from: one.from + edit.from,
-      to: one.to + edit.from,
-      insert: one.insert,
-    }))
-    const whole = (one: Edit) =>
-      !(WORDY.test(one.insert.slice(-1)) && WORDY.test(base.charAt(one.to))) &&
-      !(WORDY.test(base.charAt(one.from - 1)) && WORDY.test(one.insert.charAt(0)))
-    return finer.length > 1 && finer.every((one) => one.from === one.to && whole(one)) ? finer : [edit]
-  })
-}
-function applied(base: string, side: readonly Edit[]): string {
-  let out = ''
-  let at = 0
-  for (const edit of side) {
-    out += base.slice(at, edit.from) + edit.insert
-    at = edit.to
-  }
-  return out + base.slice(at)
-}
-function cost(side: readonly Edit[]): number {
-  return side.reduce((sum, edit) => sum + (edit.to - edit.from) + edit.insert.length, 0)
-}
-function besideACopy(base: string, edit: Edit): boolean {
-  const copied = (piece: string, at: number, after: number) =>
-    piece !== '' && (base.slice(at - piece.length, at) === piece || base.slice(after, after + piece.length) === piece)
-  return copied(base.slice(edit.from, edit.to), edit.from, edit.to) || copied(edit.insert, edit.from, edit.from)
-}
-function counted(text: string): Map<string, number> {
-  const counts = new Map<string, number>()
-  for (const word of text.split(/\s+/)) if (word) counts.set(word, (counts.get(word) ?? 0) + 1)
-  return counts
-}
-function wordsHeld(base: string, once: string, other: string): boolean {
-  const before = counted(base)
-  const there = counted(other)
-  return [...counted(once)].every(
-    ([word, count]) => count <= (before.get(word) ?? 0) || count <= (there.get(word) ?? 0),
-  )
-}
-const NEARBY = 2_000
-const MOST_READ = 1_000 * (2 * NEARBY) ** 2
-function heldBy(base: string, side: readonly Edit[], others: readonly Edit[], other: string): Edit[] {
-  const changes = edits(base, other)
-  const named = (edit: Edit) => `${edit.from}:${edit.to}:${edit.insert}`
-  const said = new Set(others.map(named))
-  let left = MOST_READ
-  let first = 0
-  return side.filter((edit) => {
-    if (!besideACopy(base, edit) || said.has(named(edit))) return true
-    while ((changes[first]?.to ?? Infinity) < edit.from - NEARBY) first++
-    let last = first
-    while ((changes[last]?.from ?? Infinity) <= edit.to + NEARBY) last++
-    const near = changes.slice(first, last)
-    const whole = cost(near)
-    if (whole < cost([edit])) return true
-    const from = Math.max(0, Math.min(edit.from - NEARBY, near[0]?.from ?? 0))
-    const passage = base.slice(from, Math.max(edit.to + NEARBY, near.at(-1)?.to ?? 0))
-    if (passage.length ** 2 > left) return true
-    left -= passage.length ** 2
-    const passageWith = (list: readonly Edit[]) =>
-      applied(
-        passage,
-        list.map((one) => ({ ...one, from: one.from - from, to: one.to - from })),
-      )
-    const [once, there] = [passageWith([edit]), passageWith(near)]
-    return cost(edits(once, there)) + cost([edit]) !== whole || !wordsHeld(passage, once, there)
-  })
-}
-export function analyse(base: string, local: string, remote: string): Analysis {
-  return remembering(() => analysed(base, local, edits(base, local), edits(base, remote)))
-}
-function analysed(base: string, local: string, roughMine: readonly Edit[], roughTheirs: readonly Edit[]): Analysis {
-  const finerMine = apart(base, roughMine, roughTheirs)
-  const theirs = heldBy(base, apart(base, roughTheirs, roughMine), finerMine, local)
-  const mine = heldBy(base, finerMine, theirs, applied(base, theirs))
-  const { identical, local: onlyMine, remote: onlyTheirs } = paired(mine, theirs)
-  const meetings = grouped(base, onlyMine, onlyTheirs)
+export function analyse(base: string, one: string, other: string): Analysis {
+  const [local, remote] = remembering(() => [edits(base, one), edits(base, other)] as const)
+  const own = ownOf(local, remote)
+  const meetings = grouped(base, own.local, own.remote)
   const met = new Set<Edit>(meetings.flatMap((meeting) => [...meeting.local, ...meeting.remote]))
-  return {
-    local: mine,
-    remote: theirs,
-    identical,
-    meetings,
-    alone: {
-      local: onlyMine.filter((edit) => !met.has(edit)),
-      remote: onlyTheirs.filter((edit) => !met.has(edit)),
-    },
+  const alone = {
+    local: own.local.filter((edit) => !met.has(edit)),
+    remote: own.remote.filter((edit) => !met.has(edit)),
   }
+  return { local, remote, own, meetings, alone }
 }
 export function ancestorOf(root: string, account: string, ...sides: readonly string[]): string {
   const letters = root.split('')

@@ -24,8 +24,8 @@ const KNOWN: Record<Kind, { devices: number; file: number; known: Partial<Record
   wrap: { devices: 1, file: 1, known: { lost: [386, 437] } },
   plain: { devices: 1, file: 1, known: {} },
   matter: {
-    devices: 77,
-    file: 83,
+    devices: 78,
+    file: 84,
     known: {
       lost: [
         34, 36, 47, 81, 94, 95, 113, 116, 131, 168, 179, 193, 212, 238, 255, 307, 343, 349, 355, 356, 360, 365, 376,

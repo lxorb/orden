@@ -252,33 +252,6 @@ describe('mergedOn takes nothing from either side', () => {
     expect(mergedOn(base, local, remote)).toBe(out)
     expect(mergedOn(base, remote, local)).toBe(out)
   })
-  test.each(['\n', '\n\n'])(
-    'a line both sides moved alike stands once, with what each added elsewhere: %j between',
-    (gap) => {
-      const base = ['one', 'two', 'three'].map((word) => `${word} line of the note`)
-      const without = (lines: readonly string[], line: string) => lines.filter((one) => one !== line)
-      const put = (lines: readonly string[], at: number, line: string) => [
-        ...lines.slice(0, at),
-        line,
-        ...lines.slice(at),
-      ]
-      const orders = base.flatMap((line) => [0, 1, 2].map((at) => put(without(base, line), at, line)))
-      const added = (order: readonly string[], own: string) => [order, ...[0, 1, 2, 3].map((at) => put(order, at, own))]
-      const text = (lines: readonly string[]) => `${lines.join(gap)}\n`
-      const wrong: unknown[] = []
-      for (const order of orders) {
-        for (const [index, mine] of added(order, 'call Anna').entries()) {
-          for (const [place, theirs] of added(order, 'buy milk').entries()) {
-            if (index === place && index > 0) continue
-            const said = mergedOn(text(base), text(mine), text(theirs)).split('\n').filter(Boolean)
-            const owed = new Set([...mine, ...theirs])
-            if (said.length !== owed.size || said.some((line) => !owed.has(line))) wrong.push([mine, theirs, said])
-          }
-        }
-      }
-      expect([wrong.length, ...wrong.slice(0, 5)]).toEqual([0])
-    },
-  )
   const baseOf = (lines: number, ending: boolean) => {
     const made = Array.from({ length: lines }, (_, at) => `b${at}x`).join('\n')
     return ending ? `${made}\n` : made

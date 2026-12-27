@@ -3,9 +3,10 @@ import { metMatter } from '@orden/markdown/matter'
 import { fenceMark } from '@orden/markdown/fences'
 import { rowsOf } from '@orden/markdown/links'
 import { type Block, blocksOf, contentOf } from './blocks'
-import { edits, remembering, wordEdits } from '@orden/rooms/diff'
+import { edits, lettersIn, remembering, wordEdits } from '@orden/rooms/diff'
 import { tokens } from '@orden/rooms/words'
 import { analyse, type Analysis, type Edit, type Meeting, type Span } from './merge3'
+import { often, tally } from './both-stand'
 import { mergedOn } from './merged-on'
 
 export const CONTESTED = 80
@@ -72,14 +73,10 @@ function deletedBy(words: Block, sideEdits: readonly Edit[]): Edit | null {
 }
 function rewrittenBlocks(base: string, analysis: Analysis): Span[] {
   const out: Span[] = []
-  const shared = (edit: Edit) =>
-    analysis.identical.some((one) => one.from === edit.from && one.to === edit.to && one.insert === edit.insert)
-  const mine = analysis.local.filter((edit) => !shared(edit))
-  const theirs = analysis.remote.filter((edit) => !shared(edit))
   for (const block of blocksOf(base)) {
     for (const [gone, kept] of [
-      [analysis.local, theirs],
-      [analysis.remote, mine],
+      [analysis.local, analysis.own.remote],
+      [analysis.remote, analysis.own.local],
     ] as const) {
       const deletion = deletedBy(contentOf(base, block), gone)
       if (!deletion) continue
@@ -109,7 +106,7 @@ function brokenBy(local: string, remote: string, merge: string): Broken | null {
   return fenceOpen(merge) && !fenceOpen(local) && !fenceOpen(remote) ? 'fence' : null
 }
 export function diverge(base: string, local: string, remote: string, times: Times): Divergence {
-  const turned = times.local < times.remote
+  const turned = times.local === times.remote ? local < remote : times.local < times.remote
   const [newer, older] = turned ? [remote, local] : [local, remote]
   const matter = metMatter(base, older, newer)
   const { text, ends } = matter ?? { text: '', ends: { base: 0, older: 0, newer: 0 } }
@@ -165,16 +162,39 @@ function judged(base: string, newer: string, older: string): Divergence {
     else overlaps.push(overlapAt(span, sizeOver(span, all), 'block'))
   }
   overlaps.sort((a, b) => a.base.from - b.base.from)
-  const resolution = mergedOn(base, newer, older)
+  let doubts = 0
+  const resolution = mergedOn(base, newer, older, () => {
+    doubts++
+  })
   const broken = brokenBy(newer, older, resolution)
   if (broken !== null || overlaps.some((overlap) => overlap.asks !== null))
     return { verdict: 'diverged', overlaps, resolution: null, broken }
-  const whole = !overlaps.length && holdsAll(base, resolution, newer, older)
+  const whole = !doubts && !overlaps.length && allStands(base, resolution, newer, older)
   return { verdict: whole ? 'clean' : 'minor', overlaps, resolution, broken }
 }
-function holdsAll(base: string, merge: string, ...sides: readonly string[]): boolean {
-  const there = new Set([base, merge].flatMap(tokens))
-  return sides.every((side) => tokens(side).every((word) => !word.trim() || there.has(word)))
+const rowsIn = (text: string) => text.split('\n').flatMap((row) => row.trimEnd() || [])
+const wordsIn = (text: string) => tokens(text).filter((word) => word.trim())
+function counted(units: (text: string) => string[], ...texts: readonly string[]) {
+  const [was, now, one, other] = texts.map((text) => tally(units(text)))
+  const taken = (unit: string) => Math.max(0, often(was, unit) - Math.min(often(one, unit), often(other, unit)))
+  const written = [...(one?.keys() ?? []), ...(other?.keys() ?? [])]
+  const short = written.filter((unit) => {
+    const most = Math.max(often(one, unit), often(other, unit))
+    return most > often(was, unit) && often(now, unit) < most - taken(unit)
+  })
+  return { short, taken, made: [...(now?.keys() ?? [])].filter((unit) => !one?.has(unit) && !other?.has(unit)) }
+}
+function allStands(...texts: [base: string, merge: string, one: string, other: string]): boolean {
+  const [rows, words] = [counted(rowsIn, ...texts), counted(wordsIn, ...texts)]
+  const holding = new Map<string, Set<string>>()
+  for (const row of rows.made)
+    for (const word of wordsIn(row)) holding.set(word, (holding.get(word) ?? new Set()).add(row))
+  const stands = (row: string) => {
+    const left = wordsIn(row).filter((word) => lettersIn(word) && !words.taken(word))
+    const [first, ...rest] = left.map((word) => holding.get(word)).sort((a, b) => (a?.size ?? 0) - (b?.size ?? 0))
+    return [...(first ?? [])].some((made) => rest.every((all) => all?.has(made)))
+  }
+  return !words.short.length && rows.short.every(stands)
 }
 function oneHoldsTheOther(base: string, meeting: Meeting): boolean {
   const blank = (list: readonly Edit[]) =>

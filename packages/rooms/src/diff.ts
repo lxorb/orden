@@ -174,7 +174,7 @@ export function paired(
   return out
 }
 export const lettersIn = (text: string) => (/[\p{L}\p{N}]/u.test(text) ? text.length : 0)
-export const lettersOf = (texts: readonly string[]) => texts.reduce((sum, text) => sum + lettersIn(text), 0)
+const lettersOf = (texts: readonly string[]) => texts.reduce((sum, text) => sum + lettersIn(text), 0)
 export function akin(one: string, other: string): number {
   const [mine, theirs] = [one, other].map((text) => tokens(text).filter((token) => token.trim())) as [
     string[],

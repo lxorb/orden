@@ -1,4 +1,3 @@
-import { lineDiff } from '@orden/markdown/line-diff'
 import type { SharedDoc } from '@orden/editor'
 import { TEXT } from '@orden/rooms'
 import { fold } from '@orden/rooms/fold'
@@ -14,18 +13,6 @@ function wordsAt(doc: Y.Doc, clocks: Clocks): string {
   const at = Y.createSnapshot(Y.createDeleteSetFromStructStore(doc.store), new Map(clocks))
   const said = doc.getText(TEXT).toDelta(at) as { insert?: unknown }[]
   return said.map(({ insert }) => (typeof insert === 'string' ? insert : '')).join('')
-}
-function withShared(base: string, mine: string, theirs: string): string {
-  const fresh = new Set(lineDiff(base, theirs).map(({ change, after }) => (change === 'added' ? after : undefined)))
-  const shared = new Set(
-    lineDiff(mine, theirs).map(({ change, before, after }) =>
-      change === 'same' && after !== undefined && fresh.has(after) ? before : undefined,
-    ),
-  )
-  return lineDiff(base, mine)
-    .filter(({ change, after }) => change !== 'added' || (after !== undefined && shared.has(after)))
-    .map(({ text }) => text)
-    .join('\n')
 }
 export class LentWords extends LentDoc {
   private read: string | SharedDoc['roomWords'] = ''
@@ -60,7 +47,7 @@ export class LentWords extends LentDoc {
     const text = this.doc.getText(TEXT)
     const mine = this.note.roomWords.toString()
     const theirs = text.toJSON()
-    const both = mergedOn(withShared(base, mine, theirs), mine, theirs)
+    const both = mergedOn(base, mine, theirs)
     const here = fold(mine, both)
     if (here) this.note.arrived([here])
     textops(text, theirs, both, HERE)
