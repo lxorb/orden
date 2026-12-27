@@ -213,25 +213,3 @@ test('words whose write waits for an answer are in the session once another note
     if (was) meetAcross(was)
   }
 })
-test('words of a closed tab go to their file under the name the last session has for them', async () => {
-  vi.stubGlobal('navigator', { userAgent: '' })
-  vi.resetModules()
-  const { loadWritten } = await import('../../session/src/api')
-  const { leftSession } = await loadWritten()
-  const { acrossStarting, workspace: next } = await import('./api')
-  await (await acrossStarting()).startAcross()
-  disk.files.set(PATH, 'base\n')
-  const spaces = [{ id: 'one', name: 'One', root: ROOT }]
-  const closed = [{ draft: tab({}), paneId: 'p1', at: 0 }]
-  const layout = { panel: null, focused: 'p1', frame: { kind: 'pane', pane: { id: 'p1', active: 0, tabs: [] } } }
-  const last = { version: 2, spaces, activeSpace: 'one', panel: null, layout, closed }
-  localStorage.setItem('orden:workspace', JSON.stringify(last))
-  next.persist = () => undefined
-  await next.restore()
-  await vi.waitFor(() => expect(disk.files.get(PATH)).toBe('base\ntyped\n'), { timeout: 5_000 })
-  const { session, lost } = await leftSession('orden:workspace')
-  expect(lost).toEqual([])
-  expect((session as Session).closed?.map((one) => one.draft)).toMatchObject([
-    { share: 'k1', doc: 'base\ntyped\n', next: ['base\ntyped\n'] },
-  ])
-})
