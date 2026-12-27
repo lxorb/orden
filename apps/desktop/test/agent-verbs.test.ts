@@ -1,4 +1,4 @@
-import { tokenOf, withLook } from './look'
+import { freshOf, tokenOf, withLook } from './look'
 import {
   type AgentTool,
   providePort,
@@ -199,8 +199,7 @@ async function crate(command: string, args: Args = {}): Promise<unknown> {
     case 'path_exists':
       return there(real)
     case 'write_note':
-      if (typeof args.fresh === 'string' && realOf.has(path)) return null
-      if (overOther(files.get(real), args.was)) return 'changed'
+      if (freshOf(args) === undefined ? overOther(files.get(real), args.was) : realOf.has(path)) return 'changed'
       realOf.delete(path)
       files.set(path, String(args.content))
       return freshAnswer(args)

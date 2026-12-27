@@ -109,6 +109,47 @@
     "after": { "a.md": "wordz" }
   },
   {
+    "name": "every write and delete says whether it took and what is there now, and the next one may go by that",
+    "given": { "a.md": "\ufeffone\r\n", "odd.md": { "base64": "AIGd" } },
+    "steps": [
+      ["look_note", { "path": "a.md" }, { "kind": "text", "text": "one\r\n" }],
+      [
+        "write_note",
+        { "path": "a.md", "content": "1\n2\n", "was": "read" },
+        { "took": true, "now": { "kind": "unread" } }
+      ],
+      [
+        "write_bytes",
+        { "path": "a.md", "bytes": "bytes", "was": "read" },
+        { "took": true, "now": { "kind": "unread" } }
+      ],
+      [
+        "write_note",
+        { "path": "a.md", "content": "mine", "was": "none" },
+        { "took": false, "now": { "kind": "text", "text": "bytes" } }
+      ],
+      [
+        "trash_item",
+        { "path": "a.md", "kind": "note", "was": "read" },
+        { "took": true, "now": { "kind": "gone" }, "made": { "kind": "note", "name": "a.md" } }
+      ],
+      [
+        "write_note",
+        { "path": "a.md", "content": "mine", "was": "read" },
+        { "took": false, "now": { "kind": "gone" } }
+      ],
+      [
+        "write_note",
+        { "path": "a.md", "content": "again", "was": "none" },
+        { "took": true, "now": { "kind": "unread" } }
+      ],
+      ["delete_note", { "path": "odd.md", "was": "read" }, { "took": false, "now": { "kind": "unread" } }],
+      ["delete_note", { "path": "odd.md", "was": "read" }, { "took": true, "now": { "kind": "gone" } }]
+    ],
+    "after": { "a.md": "again" },
+    "trash": { "a.md": "bytes" }
+  },
+  {
     "name": "a change over a file gone since it was read answers changed and makes nothing",
     "given": { "a.md": "words" },
     "steps": [
@@ -167,16 +208,24 @@
     "name": "a file made new steps past one there, or is refused when it must have its own name",
     "given": { "Idea.md": "theirs", "a.png": "theirs", "Trip/a.md": "theirs" },
     "steps": [
-      ["write_note", { "path": "Idea.md", "content": "mine", "fresh": "Idea.md" }, "Idea 2.md"],
-      ["write_note", { "path": "Idea.md", "content": "mine", "fresh": "Idea.md", "taken": "refuse" }, null],
-      ["write_bytes", { "path": "a.png", "bytes": "mine", "fresh": "a.png" }, "a 2.png"],
-      ["write_note", { "path": "New.md", "content": "mine", "fresh": "New.md", "was": "none" }, { "refused": true }],
-      ["write_bytes", { "path": "New.md", "bytes": "mine", "fresh": "New.md", "was": "none" }, { "refused": true }],
+      [
+        "write_note",
+        { "path": "Idea.md", "content": "mine", "was": { "fresh": "Idea.md" } },
+        { "took": true, "now": { "kind": "unread" }, "made": "Idea 2.md" }
+      ],
+      [
+        "write_note",
+        { "path": "Idea.md", "content": "mine", "was": { "fresh": "Idea.md", "taken": "refuse" } },
+        { "took": false, "now": { "kind": "text", "text": "theirs" } }
+      ],
+      ["write_note", { "path": "changed", "content": "mine", "was": { "fresh": "changed" } }, "changed"],
+      ["write_bytes", { "path": "a.png", "bytes": "mine", "was": { "fresh": "a.png" } }, "a 2.png"],
       ["fresh_folder", { "path": "Trip" }, "Trip 2"]
     ],
     "after": {
       "Idea.md": "theirs",
       "Idea 2.md": "mine",
+      "changed": "mine",
       "a.png": "theirs",
       "a 2.png": "mine",
       "Trip/a.md": "theirs",
@@ -189,7 +238,7 @@
     "given": { "a.md": "one", "Trip/": null },
     "steps": [
       ["write_note", { "path": "nul.md", "content": "mine", "was": "none" }],
-      ["write_note", { "path": "lpt1.md", "content": "new", "fresh": "lpt1.md" }, "lpt1.md"],
+      ["write_note", { "path": "lpt1.md", "content": "new", "was": { "fresh": "lpt1.md" } }, "lpt1.md"],
       ["copy_path", { "from": "a.md", "to": "aux.md" }],
       ["rename_note", { "from": "a.md", "to": "con.md" }],
       ["create_folder", { "path": "prn/In" }],

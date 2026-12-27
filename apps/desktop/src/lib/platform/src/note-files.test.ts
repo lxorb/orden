@@ -1,6 +1,7 @@
 import { ChangedSince } from '@orden/contracts'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { elapse } from '../../../../test/effects/settle'
+import { tokenOf, withTook } from '../../../../test/look'
 
 const order = vi.hoisted(() => [] as string[])
 const sent = vi.hoisted((): { was: unknown[]; answer: unknown; look: unknown } => ({
@@ -9,11 +10,11 @@ const sent = vi.hoisted((): { was: unknown[]; answer: unknown; look: unknown } =
   look: { kind: 'unread' },
 }))
 vi.mock('./tauri', () => ({
-  invoke: (command: string, args: { path: string; arrived?: boolean; was?: unknown }) => {
+  invoke: withTook((command: string, args: { path: string; arrived?: boolean; was?: unknown }) => {
     order.push(`${command} ${args.path}${args.arrived ? ' arrived' : ''}`)
     if ('was' in args) sent.was.push(args.was)
     return Promise.resolve(command === 'look_note' ? sent.look : sent.answer)
-  },
+  }),
 }))
 const { keepVersion, writeArrivedOver, writeNoteOver } = await import('./note-files')
 afterEach(() => {
@@ -28,6 +29,10 @@ describe('a note written over what was read', () => {
     await writeNoteOver('/s/c.md', 'mine', { kind: 'text', text: 'theirs' })
     await writeNoteOver('/s/d.md', 'mine', 'none')
     expect(sent.was).toEqual([{ token: 't1' }, { token: 't2' }, { token: undefined }, 'none'])
+  })
+  test('gives back the words it sent with the token of the file they are in now', async () => {
+    const now = await writeNoteOver('/s/a.md', 'mine', { kind: 'text', text: 'theirs', token: 't1' })
+    expect(now).toEqual({ kind: 'text', text: 'mine', token: tokenOf('mine') })
   })
   test('throws ChangedSince when the command says the file changed', async () => {
     sent.answer = 'changed'

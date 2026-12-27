@@ -3,7 +3,7 @@ import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../../test/storage'
 import { brokeAsMeant } from '../../../../../test/invariants'
-import { overRead, saved } from '../../../../../test/look'
+import { inShort, overRead, saved } from '../../../../../test/look'
 
 vi.hoisted(() => vi.stubGlobal('window', Object.assign(new EventTarget(), { __TAURI_INTERNALS__: {} })))
 vi.mock('../../../crate/src/native', () => ({
@@ -27,7 +27,8 @@ const { convertAll, convertSpace } = await import('./convert')
 const { busy } = await import('../../../ui-kit/src/api')
 providePort('backend.internal', { invoke: internalInvoke })
 type Args = Record<string, unknown>
-const call = <T>(command: string, args: Args = {}) => internalInvoke<T>(command, args)
+const short = inShort(internalInvoke)
+const call = <T>(command: string, args: Args = {}) => short<T>(command, args)
 const read = (path: string) => call('read_note', { path })
 const put = (path: string, content: string, more = {}) => saved(internalInvoke, path, content, more)
 const made = async (name: string) => (await call<{ path: string }>('create_space', { name })).path
@@ -452,7 +453,7 @@ test('a file in a kept space that will not read for a moment is still there: not
 describe('a folder moved in as a kept space', () => {
   const NOTES = { 'Plan.md': 'ship it', 'Work/Old.md': 'old' }
   const HELD = { ...NOTES, Work: null }
-  const landing = (command: string, args: Args) => command === 'write_bytes' && String(args.path).includes('/.entries/')
+  const landing = (command: string, args: Args) => command === 'write_own' && String(args.path).includes('/.entries/')
   const backups = () => [...disk.dirs].filter((one) => /^\/spaces\/\.orden\/\.backups\/[^/]+$/.test(one))
   test('is copied whole, checked, with what changed meanwhile, and opened at its new root; the folder stays as it was', async () => {
     const same = {
@@ -539,7 +540,7 @@ describe('a folder moved in as a kept space', () => {
     ],
     ['its notes cannot be let go of', (ws) => (ws.during = full), 0],
     ['its backup is cut short', stopped('rename_note', '.part'), 2],
-    ['its marker will not go', stopped('delete_note', '.converting'), 0],
+    ['its marker will not go', stopped('delete_own', '.converting'), 0],
   ])(
     'stays the folder, whole and listed, where %s, and goes on from what had landed once it can',
     async (_, spoil, left) => {
@@ -670,7 +671,7 @@ describe('a folder moved in as a kept space', () => {
     expect([await starts(), await starts()]).toEqual([true, false])
     expect(await call('list_spaces')).toEqual([{ name: 'Notes', path: '/spaces/Notes' }])
     disk.shut.clear()
-    disk.before = failing((command, path) => command === 'write_bytes' && path.includes('/.entries/'))
+    disk.before = failing((command, path) => command === 'write_own' && path.includes('/.entries/'))
     expect([await starts(), await starts()]).toEqual([true, false])
     disk.before = null
     expect(await starts()).toBe(false)

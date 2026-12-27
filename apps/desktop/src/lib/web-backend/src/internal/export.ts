@@ -1,4 +1,4 @@
-import type { DialogAnswer } from '@orden/contracts'
+import { type DialogAnswer, mustTake } from '@orden/contracts'
 import { diskPath } from '@orden/markdown/disk-names'
 import type { ItemMeta } from '@orden/sync-core'
 import { invoke as crate } from '../../../crate/src/api'
@@ -48,7 +48,7 @@ export async function exportSpaceTo(
   for (const one of all.filter(({ path, dir }) => !leftOut(path, dir))) {
     const path = joinPath(into, diskPath(one.path))
     if (one.dir) await invoke('create_folder', { path })
-    else await invoke('write_bytes', { path, bytes: await bytesOut(one, metaOf), was: 'none' })
+    else mustTake(path, await invoke('write_bytes', { path, bytes: await bytesOut(one, metaOf), was: 'none' }))
   }
   if (unread.length) throw notRead(unread)
   return into

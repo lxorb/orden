@@ -152,7 +152,7 @@ export function shaped(over: Held | undefined, content: string): string {
 export const stillAs = (row: Row | undefined, seen: Held): boolean =>
   !!row &&
   ('content' in seen ? 'content' in row && row.content === seen.content : 'data' in row && row.data === seen.data)
-function asKept(path: string, held: Held): Held {
+export function asKept(path: string, held: Held): Held {
   const content = 'data' in held && readsAsText(path) ? wordsOf(held.data) : null
   return content === null ? held : { content }
 }
@@ -189,7 +189,7 @@ export const TAKEN = 'something already lives there'
 export const TRASH = '/.trash'
 const BIN = 'trash'
 const KINDS = ['files', 'assets'] as const
-const rowAs = (path: string, held: Held, created: number, modified: number): Row =>
+export const rowAs = (path: string, held: Held, created: number, modified: number): Row =>
   'content' in held
     ? { path, content: held.content, created, modified }
     : { path, type: assetType(path), data: held.data, modified }
@@ -282,10 +282,12 @@ class Change {
     this.stats.put({ ...stat, turn })
     this.told.set(row.path, true)
   }
-  *place(path: string, next: Held, was?: Held, made = this.at): Steps<void> {
+  *place(path: string, next: Held, was?: Held, made = this.at): Steps<Row> {
     const held = 'content' in next ? { content: shaped(was, next.content) } : asKept(path, next)
     yield* this.drop([path])
-    this.put(rowAs(path, held, made, this.at))
+    const row = rowAs(path, held, made, this.at)
+    this.put(row)
+    return row
   }
   keep(folder: string) {
     this.put({ path: `${folder}/${KEEP}`, content: '', created: this.at, modified: this.at })
@@ -354,7 +356,7 @@ export type Listing = Readonly<Record<string, number>>
 export interface Rows {
   at(path: string): Promise<Row | undefined>
   write(path: string, next: Held): Promise<void>
-  swap(path: string, seen: Held | null, next: Held, folders?: boolean): Promise<boolean>
+  swap(path: string, seen: Held | null, next: Held, folders?: boolean): Promise<Row | null>
   drop(path: string, beside: readonly string[], seen?: Held): Promise<boolean>
   mkdir(path: string): Promise<boolean>
   stamp(path: string, modified: number, created?: number): Promise<void>
@@ -389,14 +391,13 @@ const OWN: Rows = {
   swap: (path, seen, next, folders = false) =>
     Change.over(function* (change) {
       const was = seen ? yield* change.row(path) : undefined
-      if (seen ? !stillAs(was, seen) : yield* change.holds(path)) return false
+      if (seen ? !stillAs(was, seen) : yield* change.holds(path)) return null
       const folder = parent(path)
       if (!seen && folder !== '/' && !(yield* change.holds(folder))) {
-        if (!folders) return false
+        if (!folders) return null
         change.keep(folder)
       }
-      yield* change.place(path, next, was, seen ? (yield* change.stat(path))?.created : undefined)
-      return true
+      return yield* change.place(path, next, was, seen ? (yield* change.stat(path))?.created : undefined)
     }),
   drop: (path, beside, seen) =>
     Change.over(function* (change) {

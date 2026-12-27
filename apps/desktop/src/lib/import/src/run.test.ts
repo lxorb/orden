@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { freshAnswer } from '../../../../test/disk'
+import { withTook } from '../../../../test/look'
 import { sourceOf, type Source } from './sources'
 import { linkWriting, setLinkWriting } from '../../link-format/src/api'
 
@@ -116,7 +117,7 @@ const asked: string[] = []
 let garbled = ''
 vi.mock('../../platform/src/tauri', () => ({
   platform: () => 'linux',
-  invoke: (command: string, args: Record<string, unknown>) => {
+  invoke: withTook((command: string, args: Record<string, unknown>) => {
     const path = String(args.path)
     if (command === 'look_note') return Promise.resolve({ kind: wrote.has(path) ? 'unread' : 'gone' })
     if (command === 'write_note' || command === 'write_bytes') wrote.add(path)
@@ -145,9 +146,8 @@ vi.mock('../../platform/src/tauri', () => ({
     }
     if (command === 'set_file_times') times.set(path, Number(args.modified))
     if (command === 'file_stamp') return Promise.resolve(times.has(path) ? { modified: times.get(path) } : null)
-    if (typeof args.fresh === 'string') return Promise.resolve(freshAnswer(args))
-    return Promise.resolve()
-  },
+    return Promise.resolve(freshAnswer(args))
+  }),
   isDesktop: true,
 }))
 vi.mock('../../workspace/src/api', () => ({

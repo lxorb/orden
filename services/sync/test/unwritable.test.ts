@@ -26,7 +26,7 @@ function refusing(one: Device, refused: (path: string) => boolean) {
   const write = one.disk.write.bind(one.disk)
   one.disk.write = async (path: string, text: string, was: { kind: string }) => {
     if (refused(path)) throw new Error('the disk said no')
-    await write(path, text, was)
+    return write(path, text, was)
   }
 }
 async function newDevice(name: string, refused: (path: string) => boolean) {

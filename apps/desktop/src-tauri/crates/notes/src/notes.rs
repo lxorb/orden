@@ -63,6 +63,8 @@ pub enum Look {
     Unread {
         #[serde(skip_serializing_if = "Option::is_none")]
         token: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        modified: Option<u64>,
     },
     Gone,
 }
@@ -92,15 +94,27 @@ fn looked_as(target: &Path, identity: Identity) -> Look {
     let token = Some(token);
     match bytes.as_deref().and_then(words_in) {
         Some(text) => Look::Text { text, token, modified },
-        None => Look::Unread { token },
+        None => Look::Unread { token, modified: Some(modified) },
     }
 }
 fn unopened(target: &Path) -> Look {
     if there_or_unsure(target) {
-        Look::Unread { token: None }
+        Look::Unread { token: None, modified: None }
     } else {
         Look::Gone
     }
+}
+fn holding(target: &Path, bytes: &[u8], identity: Identity) -> Look {
+    let stands =
+        opened_file(target).and_then(|file| Ok((held_by(&file, identity), file.metadata()?)));
+    let Ok((id, meta)) = stands else { return unopened(target) };
+    Look::Unread {
+        token: Some(token_of(&id, &Sha256::digest(bytes))),
+        modified: Some(clock::of(meta.modified().ok())),
+    }
+}
+fn token_of(Held(id): &Held, contents: &impl std::fmt::LowerHex) -> String {
+    format!("{:x}.{contents:x}", Sha256::digest(id))
 }
 fn held_by(file: &fs::File, identity: Identity) -> Held {
     identity(file).unwrap_or_default()
@@ -112,14 +126,14 @@ pub fn read_at(target: &Path, identity: Identity) -> std::io::Result<(Tokened, u
     tokened(&mut file, &id).map(|read| (read, modified))
 }
 pub type Tokened = (Option<Vec<u8>>, String);
-fn tokened(file: &mut fs::File, Held(id): &Held) -> std::io::Result<Tokened> {
+fn tokened(file: &mut fs::File, id: &Held) -> std::io::Result<Tokened> {
     let size = file.metadata()?.len().min(MOST_NOTE_BYTES + 1);
     let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or_default());
     (&mut *file).take(MOST_NOTE_BYTES + 1).read_to_end(&mut bytes)?;
     let mut hash = Sha256::new_with_prefix(&bytes);
     let whole = std::io::copy(file, &mut hash)? == 0
         && u64::try_from(bytes.len()).is_ok_and(|len| len <= MOST_NOTE_BYTES);
-    Ok((whole.then_some(bytes), format!("{:x}.{:x}", Sha256::digest(id), hash.finalize())))
+    Ok((whole.then_some(bytes), token_of(id, &hash.finalize())))
 }
 struct Seen {
     file: fs::File,
@@ -186,18 +200,69 @@ pub enum Was {
 pub enum Nothing {
     None,
 }
+impl Was {
+    fn stands_in(&self, now: &Look) -> bool {
+        match (self, now) {
+            (Self::Nothing(Nothing::None), Look::Gone) => true,
+            (
+                Self::Read { token },
+                Look::Text { token: now, .. } | Look::Unread { token: now, .. },
+            ) => token.is_some() && token == now,
+            _ => false,
+        }
+    }
+}
 #[derive(Debug, PartialEq, Eq)]
-pub enum Wrote<T = Option<String>> {
+pub enum Wrote<T = Look> {
     Landed(T),
     Changed,
 }
-impl<T: serde::Serialize> serde::Serialize for Wrote<T> {
-    fn serialize<S: serde::Serializer>(&self, to: S) -> Result<S::Ok, S::Error> {
+impl<T> Wrote<T> {
+    pub fn map<U>(self, told: impl FnOnce(T) -> U) -> Wrote<U> {
         match self {
-            Self::Landed(made) => made.serialize(to),
-            Self::Changed => to.serialize_str("changed"),
+            Self::Landed(one) => Wrote::Landed(told(one)),
+            Self::Changed => Wrote::Changed,
         }
     }
+}
+fn landed_if(landed: bool, target: &Path, bytes: &[u8], identity: Identity) -> Wrote {
+    if landed {
+        Wrote::Landed(holding(target, bytes, identity))
+    } else {
+        Wrote::Changed
+    }
+}
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Took<T = String> {
+    pub took: Option<bool>,
+    pub now: Look,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub made: Option<T>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+}
+pub fn answered<T>(
+    target: &Path,
+    was: Option<&Was>,
+    said: Result<Wrote<(Look, Option<T>)>, String>,
+) -> Took<T> {
+    let why = match said {
+        Ok(Wrote::Landed((now, made))) => return Took { took: Some(true), now, made, why: None },
+        Ok(Wrote::Changed) => None,
+        Err(why) => Some(why),
+    };
+    let now = looked(target);
+    let left = why.is_none() || was.is_some_and(|was| was.stands_in(&now));
+    Took { took: left.then_some(false), now, made: None, why }
+}
+pub fn answered_over(target: &Path, was: &Was, said: Result<Wrote, String>) -> Took {
+    answered(target, Some(was), said.map(|wrote| wrote.map(|now| (now, None))))
+}
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+pub enum Over {
+    Fresh { fresh: String, taken: Option<Taken> },
+    Was(Was),
 }
 #[tauri::command]
 pub async fn write_note(
@@ -205,19 +270,19 @@ pub async fn write_note(
     path: String,
     content: String,
     arrived: Option<bool>,
-    fresh: Option<String>,
-    taken: Option<Taken>,
-    was: Option<Was>,
-) -> Result<Wrote, String> {
+    was: Over,
+) -> Result<Took, String> {
     trees_of(&app, &[&path])
-        .held_off(move || -> Result<Wrote, String> {
+        .held_off(move || -> Result<Took, String> {
             let target = chosen(&app, &path)?;
-            if let Some(top) = fresh {
-                let top = chosen(&app, &top)?;
-                let taken = taken.unwrap_or_default();
-                return fresh_unless_was(&target, &top, content.as_bytes(), taken, was.as_ref());
-            }
-            note_asked(&spaces_dir(&app)?, &target, &content, may_arrive(arrived), was.as_ref())
+            let was = match was {
+                Over::Was(was) => was,
+                Over::Fresh { fresh, taken } => {
+                    let top = chosen(&app, &fresh)?;
+                    return Ok(fresh_answered(&target, &top, content.as_bytes(), taken));
+                }
+            };
+            Ok(note_asked(&spaces_dir(&app)?, &target, &content, may_arrive(arrived), &was))
         })
         .await
 }
@@ -226,26 +291,20 @@ pub(crate) fn note_asked(
     target: &Path,
     content: &str,
     arrived: bool,
-    was: Option<&Was>,
-) -> Result<Wrote, String> {
-    let blind = || format!("{} came without the words it was written over", target.display());
-    let was = was.ok_or_else(blind)?;
-    if !arrived && below(spaces, target).is_some() {
-        new_names_judged(target)?;
-    }
-    written_if(spaces, target, content, was, held)
+    was: &Was,
+) -> Took {
+    let judged =
+        if arrived || below(spaces, target).is_none() { Ok(()) } else { new_names_judged(target) };
+    let said = judged.and_then(|()| written_if(spaces, target, content, was, held));
+    answered_over(target, was, said)
 }
-pub fn fresh_unless_was(
-    target: &Path,
-    top: &Path,
-    bytes: &[u8],
-    taken: Taken,
-    was: Option<&Was>,
-) -> Result<Wrote, String> {
-    if was.is_some() {
-        return Err(format!("{} is new, so nothing was there to be read", target.display()));
-    }
-    fresh_written(target, top, bytes, taken).map(Wrote::Landed)
+pub fn fresh_answered(target: &Path, top: &Path, bytes: &[u8], taken: Option<Taken>) -> Took {
+    let said = fresh_written(target, top, bytes, taken.unwrap_or_default()).map(|made| {
+        made.map_or(Wrote::Changed, |made| {
+            Wrote::Landed((holding(&top.with_file_name(&made), bytes, held), Some(made)))
+        })
+    });
+    answered(target, None, said)
 }
 pub fn written_if(
     spaces: &Path,
@@ -265,7 +324,7 @@ pub fn written_if(
             return Ok(Wrote::Changed);
         }
         aside_unless_gone(spaces, target)?;
-        Ok(if made_new(target, new)? { Wrote::Landed(None) } else { Wrote::Changed })
+        Ok(landed_if(made_new(target, new)?, target, new, identity))
     };
     written_over(target, was, identity, new, shape, unfit)
 }
@@ -280,7 +339,7 @@ fn written_over<'a>(
     let token = match was {
         Was::Nothing(Nothing::None) if kept_aside(target) => return Ok(Wrote::Changed),
         Was::Nothing(Nothing::None) => {
-            return Ok(if made_new(target, new)? { Wrote::Landed(None) } else { Wrote::Changed });
+            return Ok(landed_if(made_new(target, new)?, target, new, identity));
         }
         Was::Read { token: None } => return Ok(Wrote::Changed),
         Was::Read { token: Some(token) } => token,
@@ -304,7 +363,7 @@ fn written_over<'a>(
         replace_if(target, &body, as_read)?
     };
     let landed = put == Put::Replaced || (put == Put::InPlace && still());
-    Ok(if landed { Wrote::Landed(None) } else { Wrote::Changed })
+    Ok(landed_if(landed, target, &body, identity))
 }
 fn aside_unless_gone(spaces: &Path, target: &Path) -> Result<(), String> {
     crate::trash::set_aside(spaces, target).or_else(|refused| {
@@ -317,41 +376,56 @@ fn aside_unless_gone(spaces: &Path, target: &Path) -> Result<(), String> {
 #[derive(serde::Deserialize)]
 struct Written {
     path: String,
-    fresh: Option<String>,
-    taken: Option<Taken>,
-    was: Option<Was>,
+    was: Over,
 }
 #[tauri::command]
-pub async fn write_bytes(app: AppHandle, request: Request<'_>) -> Result<Wrote, String> {
-    let (Written { path, fresh, taken, was }, bytes) =
+pub async fn write_bytes(app: AppHandle, request: Request<'_>) -> Result<Took, String> {
+    let (Written { path, was }, bytes) =
         orden_base::sent::raw_sent::<Written>(request.headers(), request.body())?;
     let bytes = bytes.into_owned();
     trees_of(&app, &[&path])
-        .held_off(move || -> Result<Wrote, String> {
+        .held_off(move || -> Result<Took, String> {
             let target = chosen(&app, &path)?;
-            if let Some(top) = fresh {
-                let top = chosen(&app, &top)?;
-                let taken = taken.unwrap_or_default();
-                let wrote = fresh_unless_was(&target, &top, &bytes, taken, was.as_ref())?;
-                if let Some(folder) = folder_begun(&top, &wrote) {
-                    within_reach(&app, &folder);
+            let was = match was {
+                Over::Was(was) => was,
+                Over::Fresh { fresh, taken } => {
+                    let top = chosen(&app, &fresh)?;
+                    let answer = fresh_answered(&target, &top, &bytes, taken);
+                    if let Some(folder) = folder_begun(&top, &answer) {
+                        within_reach(&app, &folder);
+                    }
+                    return Ok(answer);
                 }
-                return Ok(wrote);
-            }
-            if let Some(was) = was {
-                return bytes_over(&target, &bytes, &was, held);
-            }
-            match own_path(&app, &path) {
-                Ok(own) => write_file(&own, &path, &bytes),
-                Err(_) => picked_write(&app, &target, &bytes),
-            }
-            .map(|()| Wrote::Landed(None))
+            };
+            Ok(answered_over(&target, &was, bytes_over(&target, &bytes, &was, held)))
         })
         .await
 }
-fn folder_begun(top: &Path, wrote: &Wrote) -> Option<PathBuf> {
-    let Wrote::Landed(Some(made)) = wrote else { return None };
-    made.split_once('/').map(|(name, _)| top.with_file_name(name))
+fn folder_begun(top: &Path, answer: &Took) -> Option<PathBuf> {
+    let (name, _) = answer.made.as_ref()?.split_once('/')?;
+    Some(top.with_file_name(name))
+}
+#[derive(serde::Deserialize)]
+struct Named {
+    path: String,
+}
+#[tauri::command]
+pub async fn write_own(app: AppHandle, request: Request<'_>) -> Result<(), String> {
+    let (Named { path }, bytes) =
+        orden_base::sent::raw_sent::<Named>(request.headers(), request.body())?;
+    let bytes = bytes.into_owned();
+    trees_of(&app, &[&path])
+        .held_off(move || write_file(&own_path(&app, &path)?, &path, &bytes))
+        .await
+}
+#[tauri::command]
+pub async fn write_picked(app: AppHandle, request: Request<'_>) -> Result<(), String> {
+    let (Named { path }, bytes) =
+        orden_base::sent::raw_sent::<Named>(request.headers(), request.body())?;
+    let bytes = bytes.into_owned();
+    trees_of(&app, &[&path])
+        .held_off(move || picked_write(&app, &chosen(&app, &path)?, &bytes))
+        .await
 }
 pub fn bytes_over(
     target: &Path,
@@ -398,22 +472,21 @@ fn write_file(target: &Path, shown: &str, bytes: &[u8]) -> Result<(), String> {
     write_in_place(target, bytes)
 }
 #[tauri::command]
-pub async fn delete_note(
-    app: AppHandle,
-    path: String,
-    was: Option<Was>,
-) -> Result<Wrote<()>, String> {
+pub async fn delete_note(app: AppHandle, path: String, was: Was) -> Result<Took, String> {
     trees_of(&app, &[&path])
-        .held_off(move || -> Result<Wrote<()>, String> {
-            if let Some(was) = was {
-                return deleted(&below_spaces(&app, &path)?, &was);
-            }
-            let own = own_path(&app, &path)?;
-            stays_gone(&own, fs::remove_file(&own))
-                .map(Wrote::Landed)
-                .map_err(|error| cannot("delete", &own, &error))
-        })
+        .held_off(move || below_spaces(&app, &path).map(|target| deleted(&target, &was)))
         .await
+}
+pub(crate) fn deleted(target: &Path, was: &Was) -> Took {
+    let said = match fs::symlink_metadata(target) {
+        Err(error) if *was == Was::Nothing(Nothing::None) && says_gone(target, &error) => {
+            stays_gone(target, Err(error))
+                .map(Wrote::Landed)
+                .map_err(|error| cannot("delete", target, &error))
+        }
+        _ => removed_if(target, was, held),
+    };
+    answered_over(target, was, said.map(|wrote| wrote.map(|()| Look::Gone)))
 }
 pub(crate) fn stays_gone(target: &Path, removed: std::io::Result<()>) -> std::io::Result<()> {
     match removed {
@@ -421,15 +494,14 @@ pub(crate) fn stays_gone(target: &Path, removed: std::io::Result<()>) -> std::io
         _ => settled(target),
     }
 }
-pub(crate) fn deleted(target: &Path, was: &Was) -> Result<Wrote<()>, String> {
-    match fs::symlink_metadata(target) {
-        Err(error) if *was == Was::Nothing(Nothing::None) && says_gone(target, &error) => {
-            stays_gone(target, Err(error))
-                .map(Wrote::Landed)
-                .map_err(|error| cannot("delete", target, &error))
-        }
-        _ => removed_if(target, was, held),
-    }
+#[tauri::command]
+pub async fn delete_own(app: AppHandle, path: String) -> Result<(), String> {
+    trees_of(&app, &[&path])
+        .held_off(move || -> Result<(), String> {
+            let own = own_path(&app, &path)?;
+            stays_gone(&own, fs::remove_file(&own)).map_err(|error| cannot("delete", &own, &error))
+        })
+        .await
 }
 pub fn removed_if(target: &Path, was: &Was, identity: Identity) -> Result<Wrote<()>, String> {
     let Some(aside) = taken_as_read(target, was, identity)? else {
@@ -698,11 +770,16 @@ mod tests {
     }
     fn read_as(path: &Path, identity: super::Identity) -> super::Was {
         match super::looked_as(path, identity) {
-            super::Look::Text { token, .. } | super::Look::Unread { token } => {
+            super::Look::Text { token, .. } | super::Look::Unread { token, .. } => {
                 super::Was::Read { token }
             }
             super::Look::Gone => super::Was::Read { token: None },
         }
+    }
+    fn landed(wrote: super::Wrote, at: &Path, identity: super::Identity) -> bool {
+        let super::Wrote::Landed(now) = wrote else { return false };
+        assert!(read_as(at, identity).stands_in(&now), "{now:?} is not what is there");
+        true
     }
     #[test]
     fn a_file_whose_identity_cannot_be_had_is_known_by_its_bytes_alone() {
@@ -718,14 +795,15 @@ mod tests {
         let odd = file("d.md", &[0x80]);
         assert!(matches!(read_as(&odd, none), super::Was::Read { token: Some(_) }));
         assert_eq!(read_as(&a, none), read_as(&b, none));
-        let write =
-            |at: &Path, was: &super::Was| super::written_if(dir.path(), at, "mine", was, none);
+        let write = |at: &Path, was: &super::Was| {
+            super::written_if(dir.path(), at, "mine", was, none).map(|now| landed(now, at, none))
+        };
         let was = read_as(&a, none);
         orden_base::paths::put(&a, "wordz").expect("one byte changed in place");
-        assert_eq!(write(&a, &was), Ok(Wrote::Changed));
+        assert_eq!(write(&a, &was), Ok(false));
         assert_eq!(super::removed_if(&a, &was, none), Ok(Wrote::Changed));
         assert_eq!(fs::read(&a).expect("left"), b"wordz");
-        assert_eq!(write(&b, &read_as(&c, none)), Ok(Wrote::Landed(None)));
+        assert_eq!(write(&b, &read_as(&c, none)), Ok(true));
         assert_eq!(fs::read(&b).expect("written"), b"mine");
         assert_eq!(super::removed_if(&c, &read_as(&c, none), none), Ok(Wrote::Landed(())));
         let was = read_as(&odd, none);
@@ -827,27 +905,27 @@ mod tests {
     }
     #[test]
     fn each_way_in_hands_its_was_on() {
-        use super::{Was, Wrote};
+        use super::{Over, Was};
         use orden_base::Held as _;
-        let nothing = Some(Was::Nothing(super::Nothing::None));
         let mut headers = tauri::http::HeaderMap::new();
         let args = r#"{"path":"/a.png","was":"none"}"#;
         headers.insert(orden_base::sent::ARGS_HEADER, args.parse().expect("a header"));
         let body = tauri::ipc::InvokeBody::Raw(PNG.to_vec());
         let (super::Written { was, .. }, _) =
             orden_base::sent::raw_sent::<super::Written>(&headers, &body).expect("understood");
-        assert_eq!(was, nothing);
+        assert!(matches!(was, Over::Was(Was::Nothing(super::Nothing::None))));
         let dir = tempfile::tempdir().expect("a temp folder");
         let note = dir.path().join("a.md");
         orden_base::paths::put(&note, "words").expect("a note");
         let nothing = Was::Nothing(super::Nothing::None);
-        assert_eq!(super::deleted(&note, &nothing), Ok(Wrote::Changed));
+        assert_eq!(super::deleted(&note, &nothing).took, Some(false));
         assert!(note.exists());
         fs::remove_file(&note).expect("another program");
-        assert_eq!(super::deleted(&note, &nothing), Ok(Wrote::Landed(())));
+        assert_eq!(super::deleted(&note, &nothing).took, Some(true));
         let broken = (dir.path().to_path_buf(), if cfg!(windows) { 1117 } else { 5 });
         orden_base::carry::UNFLUSHED.held().push(broken);
-        assert!(super::deleted(&note, &nothing).is_err());
+        let refused = super::deleted(&note, &nothing);
+        assert!(refused.took == Some(false) && refused.why.is_some(), "{refused:?}");
         assert!(super::emptied(&note).is_err());
         assert!(crate::trash::gone_from(dir.path(), &note).is_err());
     }
@@ -866,7 +944,7 @@ mod tests {
         };
         let spaces = target.parent().expect("a folder");
         let wrote = super::written_if(spaces, target, &content, &was, super::held)?;
-        (wrote == super::Wrote::Landed(None)).then_some(()).ok_or_else(|| "changed".to_string())
+        landed(wrote, target, super::held).then_some(()).ok_or_else(|| "changed".to_string())
     }
     fn set_aside(dir: &tempfile::TempDir) -> Vec<std::path::PathBuf> {
         let Ok(slots) = fs::read_dir(dir.path().join(orden_base::paths::TRASH)) else {
@@ -946,23 +1024,23 @@ mod tests {
     }
     #[test]
     fn a_note_keeps_its_encoding_until_it_says_what_that_cannot_and_then_is_set_aside_once() {
-        use super::Wrote;
         let dir = tempfile::tempdir().expect("a temp folder");
         let target = path(&dir, "old.md");
         orden_base::paths::put(&target, b"Caf\xe9\r\n").expect("a windows-1252 file");
         let at = Path::new(&target);
         let save = |words: &str| {
             let was = read_as(at, super::held);
-            super::written_if(dir.path(), at, words, &was, super::held)
+            let wrote = super::written_if(dir.path(), at, words, &was, super::held);
+            wrote.map(|wrote| landed(wrote, at, super::held))
         };
         assert_eq!(super::words_of(at).as_deref(), Ok("Caf\u{e9}\r\n"));
-        assert_eq!(save("Caf\u{e9} \u{20ac}2\n"), Ok(Wrote::Landed(None)));
+        assert_eq!(save("Caf\u{e9} \u{20ac}2\n"), Ok(true));
         assert_eq!(fs::read(&target).expect("the file back"), b"Caf\xe9 \x802\r\n");
-        assert_eq!(save("Caf\u{e9}s\n"), Ok(Wrote::Landed(None)));
+        assert_eq!(save("Caf\u{e9}s\n"), Ok(true));
         assert_eq!(fs::read(&target).expect("the file back"), b"Caf\xe9s\r\n");
         assert!(set_aside(&dir).is_empty());
         for words in ["Caf\u{e9} \u{2615}\n", "Caf\u{e9}\n"] {
-            assert_eq!(save(words), Ok(Wrote::Landed(None)));
+            assert_eq!(save(words), Ok(true));
             assert_eq!(fs::read(&target).expect("the file back"), words.as_bytes());
         }
         let kept = set_aside(&dir);
@@ -978,10 +1056,11 @@ mod tests {
         orden_base::paths::put(&entry, b"Caf\xe9").expect("a windows-1252 note");
         let write = |words: &str| {
             let was = read_as(&entry, super::held);
-            super::written_if(dir.path(), &entry, words, &was, super::held)
+            let wrote = super::written_if(dir.path(), &entry, words, &was, super::held);
+            wrote.map(|wrote| landed(wrote, &entry, super::held))
         };
-        assert_eq!(write("Caf\u{e9}s"), Ok(super::Wrote::Landed(None)));
-        assert_eq!(write("Caf\u{e9} \u{2615}"), Ok(super::Wrote::Changed));
+        assert_eq!(write("Caf\u{e9}s"), Ok(true));
+        assert_eq!(write("Caf\u{e9} \u{2615}"), Ok(false));
         assert_eq!(fs::read(&entry).expect("the note"), b"Caf\xe9s");
         assert!(set_aside(&dir).is_empty());
     }
@@ -1105,11 +1184,7 @@ mod tests {
         let top = dir.path().join("Trip");
         fs::create_dir(&top).expect("one of its name");
         let begun = |target: &Path, top: &Path| {
-            let taken = super::Taken::Next;
-            super::folder_begun(
-                top,
-                &super::fresh_unless_was(target, top, PNG, taken, None).expect("made"),
-            )
+            super::folder_begun(top, &super::fresh_answered(target, top, PNG, None))
         };
         assert_eq!(begun(&top.join("info.json"), &top), Some(dir.path().join("Trip 2")));
         assert_eq!(begun(&top, &top), None);

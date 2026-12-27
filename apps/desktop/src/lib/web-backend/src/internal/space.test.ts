@@ -2,14 +2,14 @@ import 'fake-indexeddb/auto'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { contentsOf, type Read, sentWas, type Token, wasOf } from '@orden/contracts'
 import { sha256 } from '../../../platform/src/api'
-import { webInvoke } from '../web/commands'
+import { webInvoke as webWholly } from '../web/commands'
 import { meta, mountRows } from '../web/store'
 import { InternalFolder } from './folder'
 import { insideOf, MemoryBytes, MemoryCrate } from './memory'
 import { mountRoot } from './roots'
 import { internalRows } from './rows'
-import { internalInvoke } from './route'
-import { overRead, saved } from '../../../../../test/look'
+import { internalInvoke as wholly } from './route'
+import { inShort, overRead, saved } from '../../../../../test/look'
 
 const hashing = vi.hoisted(() => ({ next: null as null | (() => Promise<unknown>) }))
 vi.mock('../../../platform/src/api', async (load) => {
@@ -32,6 +32,7 @@ vi.mock('../../../crate/src/native', () => ({
   invoke: (command: string, args?: Record<string, unknown>) => crate.invoke(command, args),
   asked: (command: string, args?: Record<string, unknown>) => crate.invoke(command, args),
 }))
+const [webInvoke, internalInvoke] = [inShort(webWholly), inShort(wholly)]
 const write = (path: string, content: string) => saved(webInvoke, path, content)
 const DISK = '/d/Desk'
 const crate = new MemoryCrate('/d')

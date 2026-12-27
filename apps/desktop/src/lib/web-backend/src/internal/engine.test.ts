@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { mustTake } from '@orden/contracts'
 import { hash32 } from '@orden/sync-core'
 import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
 import { Engine } from '../../../sync-client/src/engine'
@@ -52,9 +53,7 @@ function commandsDisk(): Disk {
         ? { kind: 'unread' }
         : { kind: 'gone' }
     },
-    async write(path, text) {
-      await write(path, text)
-    },
+    write: async (path, text) => mustTake(path, await write(path, text)).now,
     keep: () => Promise.resolve(true),
     evicted: () => Promise.resolve(false),
     move: (from, to) => webInvoke('rename_note', { from, to, alone: true }),

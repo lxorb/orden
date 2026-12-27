@@ -153,7 +153,7 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
     into = await InternalFolder.open(folder, bytes, world)
     if (into.now.kind === 'unreadable') {
       into.close()
-      for (const one of [0, 1]) await crate('delete_note', { path: joinPath(folder, `.index.${String(one)}.json`) })
+      for (const one of [0, 1]) await crate('delete_own', { path: joinPath(folder, `.index.${String(one)}.json`) })
       into = await InternalFolder.open(folder, bytes, world)
     }
     const named = new Set((await into.list()).map((one) => one.entry.key))

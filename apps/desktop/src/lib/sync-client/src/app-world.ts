@@ -75,12 +75,13 @@ function diskOf(telling: Telling): Disk {
     look,
     async write(path, text, was) {
       const turnFor = was.kind === 'gone' ? oneLandingAt : oneWriteAt
+      let now = was
       await acting(
         path,
         () =>
           bringing(telling, path, was, () =>
             turnFor(path, async (turn) => {
-              await turn.write(() => writeArrivedOver(path, text, wasOf(was), raw()))
+              now = await turn.write(() => writeArrivedOver(path, text, wasOf(was), raw()))
               telling.said?.(path, text)
             }),
           ),
@@ -89,6 +90,7 @@ function diskOf(telling: Telling): Disk {
           telling.written(path, was.kind === 'gone')
         },
       )
+      return now
     },
     keep: versionKept,
     async move(from, to, kind) {

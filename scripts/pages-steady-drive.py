@@ -10,7 +10,7 @@ import time
 from typing import Any
 from devtools import Session, targets
 from heavy_paper import BENCH_BODY, REFERENCE, heavy_paper
-from native_app import Driven, free_port, run, waited
+from native_app import Driven, free_port, run, taken, waited
 
 OPEN_LIMIT = 8000
 BLOCK_LIMIT = 500
@@ -88,7 +88,7 @@ for (let n = 0; n < 12; n++) {
   const points = []
   for (let at = 0; at < 16; at++) points.push(x + at * 8, y + (at % 5) * 4, 0.6, 0, 0, at * 8)
   doc.orden.ink.push({ id: 'steady-' + n, tool: 'pen', color: 'ink', size: 3, points })
-  await orden.invoke('write_note', { path, content: JSON.stringify(doc, null, '\\t'), was })
+  await """ + taken("write_note", "{ path, content: JSON.stringify(doc, null, '\\t'), was }") + """
   await new Promise((go) => setTimeout(go, 350))
 }
 return true
@@ -270,7 +270,8 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
             pen("mouseReleased", x0 + 120, y0 + 8, buttons=0, clickCount=1)
             rest(0.35)
     else:
-        app.eval(EDITS, 60)
+        if (wrote := app.eval(EDITS, 60)) is not True:
+            raise SystemExit(f"the twelve strokes were not written to the notebook: {wrote}")
     rest(1.2)
     after = app.eval(INKED)
     editing, dark = app.eval(SINCE % from_edit), app.eval(DARK)

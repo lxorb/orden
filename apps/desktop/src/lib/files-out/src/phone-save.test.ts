@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { freshOf, withTook } from '../../../../test/look'
 
 const calls: { command: string; args: Record<string, unknown> }[] = []
 const handed: { name: string; blob: Blob }[] = []
@@ -6,13 +7,13 @@ let answer: boolean | null = true
 vi.mock('../../platform/src/tauri', () => ({
   isNative: true,
   isMobile: true,
-  invoke: (command: string, args: Record<string, unknown> = {}) => {
+  invoke: withTook((command: string, args: Record<string, unknown> = {}) => {
     calls.push({ command, args })
     if (command === 'spaces_root') return Promise.resolve('/phone/spaces')
     if (command === 'look_note') return Promise.resolve({ kind: 'unread' })
-    if (typeof args.fresh === 'string') return Promise.resolve('Trip 2.md')
+    if (freshOf(args) !== undefined) return Promise.resolve('Trip 2.md')
     return Promise.resolve(undefined)
-  },
+  }),
 }))
 vi.mock('../../platform/src/hand-out', () => ({
   handOut: (name: string, blob: Blob) => {
@@ -76,7 +77,7 @@ describe('an export on a phone', () => {
     )
     const wanted = '/phone/spaces/Exports/Trip.md'
     expect(writes().map((one) => one.args)).toEqual([
-      { path: wanted, fresh: wanted, taken: 'next', bytes: new TextEncoder().encode('# Trip') },
+      { path: wanted, was: { fresh: wanted, taken: 'next' }, bytes: new TextEncoder().encode('# Trip') },
     ])
   })
   test('a bundle goes out as one pack whose only top entry is the bundle, and is kept as that pack where nothing takes it', async () => {

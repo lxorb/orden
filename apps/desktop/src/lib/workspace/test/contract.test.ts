@@ -255,7 +255,7 @@ describe('a chat deleted on any path', () => {
         if (command === 'trash_item') {
           return args?.path === STUCK
             ? Promise.reject(new Error('the disk said no'))
-            : Promise.resolve({ id: `t-${String(args?.path)}` } as T)
+            : Promise.resolve({ took: true, now: { kind: 'gone' }, made: { id: `t-${String(args?.path)}` } } as T)
         }
         if (command === 'read_tree') return Promise.resolve(tree() as T)
         if (command === 'root_there') return Promise.resolve((args?.path === ROOM) as T)
@@ -556,7 +556,7 @@ describe('the spaces every window shares', () => {
     return providePort('backend.web', {
       invoke: async <T>(command: string) => {
         if (command === 'list_spaces') return (await roots()).map((one) => ({ name: one.name, path: one.root })) as T
-        if (command === 'trash_item') return { id: 't-fresh' } as T
+        if (command === 'trash_item') return { took: true, now: { kind: 'gone' }, made: { id: 't-fresh' } } as T
         if (command === 'list_trash') return trash().map((id) => ({ id })) as T
         throw new Error(`${command} is not here`)
       },

@@ -24,6 +24,9 @@ libc.workspace = true
 objc2.workspace = true
 objc2-foundation.workspace = true
 
+[target.'cfg(all(target_vendor = "apple", target_arch = "aarch64"))'.dependencies]
+sha2 = { workspace = true, features = ["asm"] }
+
 [target.'cfg(target_os = "windows")'.dependencies]
 file-id.workspace = true
 winapi-util.workspace = true

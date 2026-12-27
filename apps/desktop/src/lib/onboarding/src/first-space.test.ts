@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer } from '../../../../test/disk'
 import { settle } from '../../../../test/effects/settle'
-import { withLook } from '../../../../test/look'
+import { mustBeOwn, withLook } from '../../../../test/look'
 
 const disk = vi.hoisted(() => ({
   notes: new Map<string, string>(),
@@ -46,7 +46,7 @@ vi.mock('../../platform/src/tauri', () => ({
       case 'read_note':
         return notes.get(path) ?? ''
       case 'write_note':
-        if (args?.taken === 'refuse' && notes.has(path)) return null
+        if (mustBeOwn(args) && notes.has(path)) return null
         notes.set(path, text(args?.content))
         if (last) throw off()
         return freshAnswer(args)

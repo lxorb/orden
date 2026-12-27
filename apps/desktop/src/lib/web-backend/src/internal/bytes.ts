@@ -1,4 +1,4 @@
-import { type Entry, sentWas, type Was, wasOf } from '@orden/contracts'
+import { type Entry, sentWas, tookOr, type Was, wasOf } from '@orden/contracts'
 import { HOUSEKEEPING_FOLDERS, isHousekeeping } from '@orden/markdown/housekeeping'
 import { invoke } from '../../../crate/src/api'
 import { asRead, joinPath, mustRead, utf8Of } from '../../../platform/src/api'
@@ -80,18 +80,18 @@ export function folderBytes(folder: string): InternalBytes {
     async rewrite(from, key, text) {
       await invoke('copy_path', { from: at(from), to: at(key) })
       const was = overOwn(wasOf(await look(at(key))))
-      if ((await invoke('write_note', { path: at(key), content: text, was })) === 'changed') return null
+      if (!tookOr(await invoke('write_note', { path: at(key), content: text, was }))) return null
       const made = await mustRead('file_stamp', { path: at(key) }, invoke)
       if (!made) throw new Error(`${at(key)} went as it was written`)
       return made.len
     },
     read: (key, piece) => bytesAt(at(key), piece),
-    write: (key, bytes) => invoke('write_bytes', { path: at(key), bytes }).then(() => undefined),
-    remove: (key) => invoke('delete_note', { path: at(key) }).then(() => undefined),
+    write: (key, bytes) => invoke('write_own', { path: at(key), bytes }),
+    remove: (key) => invoke('delete_own', { path: at(key) }),
     slot: (one) => look(slot(one)),
     async writeSlot(one, text, was) {
       const write = { path: slot(one), bytes: new TextEncoder().encode(text), was: overOwn(was) }
-      return (await invoke('write_bytes', write)) !== 'changed'
+      return tookOr(await invoke('write_bytes', write)) !== null
     },
     where: at,
   }

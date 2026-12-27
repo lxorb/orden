@@ -1,6 +1,7 @@
 import { BUSY, WriteRefused } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { elapse, settle } from '../../../../test/effects/settle'
+import { withTook } from '../../../../test/look'
 import { AT_REST, next, type Said, type Step } from './owed-words'
 
 const sent: { command: string; path: string; content: string }[] = []
@@ -10,7 +11,7 @@ const refusing = new Map<string, number>()
 let refusal = 'the disk is full'
 vi.mock('../../platform/src/tauri', () => ({
   platform: () => 'linux',
-  invoke: async (command: string, args?: Record<string, unknown>) => {
+  invoke: withTook(async (command: string, args?: Record<string, unknown>) => {
     sent.push({
       command,
       path: typeof args?.path === 'string' ? args.path : '',
@@ -26,7 +27,7 @@ vi.mock('../../platform/src/tauri', () => ({
     }
     if (command === 'read_note' || command === 'read_asset') throw new Error('nothing there')
     return ''
-  },
+  }),
 }))
 vi.mock('../../sync-store/src/api', () => ({ sync: { nudge: () => undefined, wrote: () => undefined } }))
 const { IN_THE_AIR_AT_MOST, Saving } = await import('./saving.svelte')

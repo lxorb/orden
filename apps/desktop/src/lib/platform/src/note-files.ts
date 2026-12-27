@@ -1,4 +1,14 @@
-import { ChangedSince, sentWas, SomeUnwritten, unawaited, wasOf, type Read, type Was } from '@orden/contracts'
+import {
+  mustTake,
+  sentWas,
+  SomeUnwritten,
+  tookOr,
+  unawaited,
+  wasOf,
+  type Read,
+  type Took,
+  type Was,
+} from '@orden/contracts'
 import type { Args, Gives, Invoke } from '../../crate/src/api'
 import { BASE, literal, PICTURE_HOST, pictureBytes } from './images'
 import { fileThere } from './root-there'
@@ -52,27 +62,25 @@ export async function keepVersion(path: string, content: string): Promise<true> 
 }
 type Over = 'write_note' | 'write_bytes' | 'delete_note' | 'trash_item'
 type How<K extends Over> = Omit<Args<K>, 'path' | 'was'> & { arrived?: boolean; raw?: boolean }
-type Took<K extends Over> = Exclude<Gives<K>, 'changed'>
-async function over<K extends Over>(send: Invoke, command: K, args: Args<K>, was?: Was): Promise<Took<K>> {
-  const sent = was === undefined ? args : { ...args, was: sentWas(was) }
+async function over<K extends Over>(send: Invoke, command: K, args: How<K> & { path: string }, was: Was | undefined) {
+  const sent = { ...args, ...(was !== undefined && { was: sentWas(was) }) } as unknown as Args<K>
   const answer = await (send as (command: K, args: Args<K>) => Promise<Gives<K>>)(command, sent)
-  if (answer === 'changed') throw new ChangedSince(args.path)
-  return answer as Took<K>
+  return mustTake<unknown>(args.path, answer) as Gives<K>
 }
 const seenOf = (read: Read): Was | undefined =>
   read.kind === 'unread' && read.token === undefined ? undefined : wasOf(read)
 type NoteHow = Omit<How<'write_note'>, 'content'>
-async function noteOver(send: Invoke, path: string, content: string, was: Was | undefined, how: NoteHow = {}) {
+async function noteOver(send: Invoke, path: string, content: string, was: Was, how: NoteHow = {}): Promise<Read> {
   const filed = asFiled(path, content)
-  const landed = await over(send, 'write_note', { path, content: filed, ...how }, was)
-  if (landed !== null || how.taken === undefined) unawaited(copiesBeside(path, filed, send))
-  return landed
+  const { now } = await over(send, 'write_note', { path, content: filed, ...how }, was)
+  unawaited(copiesBeside(path, filed, send))
+  return now.kind === 'unread' && now.token ? { ...now, kind: 'text', text: asRead(path, filed) } : now
 }
-export const writeNoteOver = (path: string, content: string, was: Was): Promise<unknown> =>
+export const writeNoteOver = (path: string, content: string, was: Was): Promise<Read> =>
   was === 'none' ? writeNoteMade(path, content) : noteOver(invoke, path, content, was)
 const folderFor = (send: Invoke, path: string, how: { arrived?: boolean } = {}): Promise<unknown> =>
   send('create_folder', { path: folderOf(path), ...how }).catch(() => undefined)
-async function writeNoteMade(path: string, content: string): Promise<unknown> {
+async function writeNoteMade(path: string, content: string): Promise<Read> {
   await folderFor(invoke, path)
   return noteOver(invoke, path, content, 'none')
 }
@@ -81,10 +89,10 @@ export async function writeBytesOver(send: Invoke, path: string, bytes: Uint8Arr
   if (was === 'none') await folderFor(send, path, how)
   return over(send, 'write_bytes', { path, bytes, ...how }, was)
 }
-export const keepOwn = (send: Invoke, path: string, words: string) =>
-  over(send, 'write_bytes', { path, bytes: new TextEncoder().encode(words) })
+export const keepOwn = (send: Invoke, path: string, words: string): Promise<unknown> =>
+  send('write_own', { path, bytes: new TextEncoder().encode(words) })
 export const deletedOver = (send: Invoke, path: string, was: Was) => over(send, 'delete_note', { path }, was)
-export async function writeArrivedOver(path: string, content: string, was: Was, how: NoteHow = {}): Promise<unknown> {
+export async function writeArrivedOver(path: string, content: string, was: Was, how: NoteHow = {}): Promise<Read> {
   if (was === 'none') await folderFor(invokeArriving, path, { arrived: true })
   return noteOver(invokeArriving, path, content, was, { ...how, arrived: true })
 }
@@ -111,10 +119,11 @@ export async function removedOver(
   was: Read,
   to: 'gone' | 'bin',
   how: Omit<How<'trash_item'>, 'kind'> = {},
-): Promise<{ id: string } | null> {
+): Promise<{ id: string } | undefined> {
   const kept = was.kind !== 'text' || (await versionKept(path, was.text))
-  if (to === 'gone' && kept && was.kind !== 'unread') return deletedOver(invokeArriving, path, wasOf(was))
-  return over(invokeArriving, 'trash_item', { path, kind: 'note', ...how }, seenOf(was))
+  if (to === 'bin' || !kept || was.kind === 'unread')
+    return (await over(invokeArriving, 'trash_item', { path, kind: 'note', ...how }, seenOf(was))).made
+  await deletedOver(invokeArriving, path, wasOf(was))
 }
 export function saidElsewhere(path: string, text: string, to = windows): void {
   to.say('words', to.alone ? { path } : { path, text })
@@ -130,17 +139,19 @@ export async function removeTaking(path: string, read?: Read): Promise<void> {
   await answered([path], async () => deletedOver(invoke, path, wasOf(read ?? (await look(path)))))
 }
 export const binTaking = (path: string, read: Read, how: How<'trash_item'>) =>
-  answered([path], () => over(invoke, 'trash_item', { path, ...how }, seenOf(read)))
+  answered([path], async () => (await over(invoke, 'trash_item', { path, ...how }, seenOf(read))).made)
 export type Taken = 'next' | 'refuse'
 export async function writeNoteNew(path: string, content: string, taken: Taken): Promise<string | null> {
-  const landed = await noteOver(invoke, path, content, undefined, { fresh: path, taken })
-  const made = landedAt(path, landed)
+  const filed = asFiled(path, content)
+  const made = landedAt(path, await invoke('write_note', { path, content: filed, was: { fresh: path, taken } }))
   if (made === null) return null
+  unawaited(copiesBeside(path, filed, invoke))
   saidElsewhere(made, content)
   return made
 }
-export function landedAt(fresh: string, landed: unknown): string | null {
-  if (typeof landed === 'string') return joinPath(folderOf(fresh), landed)
-  if (landed === null) return null
-  throw new Error(`${fresh} was not said to be made`)
+export function landedAt(fresh: string, answer: Took): string | null {
+  const took = tookOr(answer)
+  if (!took) return null
+  if (took.made === undefined) throw new Error(`${fresh} was not said to be made`)
+  return joinPath(folderOf(fresh), took.made)
 }

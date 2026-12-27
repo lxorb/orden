@@ -485,7 +485,7 @@ describe('a write into a space asks the one gate first', () => {
   })
   test('a write the gate refuses never reaches the disk, and says which path and why', async () => {
     const { sent, said } = await written(READ_ONLY, () =>
-      invoke('write_note', { path: '/Shared/Plan.md', content: 'x' }),
+      invoke('write_note', { path: '/Shared/Plan.md', content: 'x', was: 'none' }),
     )
     expect(sent).toEqual([])
     expect(said).toBeInstanceOf(WriteRefused)
@@ -493,11 +493,14 @@ describe('a write into a space asks the one gate first', () => {
   })
   test('a write the gate lets through, and a read anywhere, reach the disk as asked', async () => {
     const { sent, said } = await written(READ_ONLY, async () => {
-      await invoke('write_note', { path: '/Mine/Plan.md', content: 'x' })
+      await invoke('write_note', { path: '/Mine/Plan.md', content: 'x', was: 'none' })
       await invoke('read_note', { path: '/Shared/Plan.md' })
     })
     expect(said).toBeNull()
-    expect(sent).toEqual(['write_note {"path":"/Mine/Plan.md","content":"x"}', 'read_note {"path":"/Shared/Plan.md"}'])
+    expect(sent).toEqual([
+      'write_note {"path":"/Mine/Plan.md","content":"x","was":"none"}',
+      'read_note {"path":"/Shared/Plan.md"}',
+    ])
   })
   test('while no gate is set every write is refused, so nothing can write before the gate is there', async () => {
     const { sent, said } = await written(null, () => invoke('create_folder', { path: '/Mine/New' }))
@@ -575,11 +578,12 @@ describe('a write into a space asks the one gate first', () => {
     }
   })
   test('a write whose place is not plain, or not named at all, is refused', async () => {
+    const write = (path: string) => invoke('write_note', { path, content: 'x', was: 'none' })
     const unclear = [
-      () => invoke('write_note', { path: '/Mine/../Shared/a.md', content: 'x' }),
-      () => invoke('write_note', { path: '/Mine/./a.md', content: 'x' }),
-      () => invoke('write_note', { path: 'C:\\Mine\\..\\Shared\\a.md', content: 'x' }),
-      () => invoke('write_note', { path: '', content: 'x' }),
+      () => write('/Mine/../Shared/a.md'),
+      () => write('/Mine/./a.md'),
+      () => write('C:\\Mine\\..\\Shared\\a.md'),
+      () => write(''),
       () => invoke('rename_note', { from: 7 as unknown as string, to: '/Mine/a.md' }),
       () =>
         invoke('explorer_untrash', {
@@ -592,7 +596,7 @@ describe('a write into a space asks the one gate first', () => {
       expect(sent).toEqual([])
       expect((said as WriteRefused).why).toBe('unclear')
     }
-    const plain = await written(READ_ONLY, () => invoke('write_note', { path: '/Mine/.orden/a..b.md', content: 'x' }))
+    const plain = await written(READ_ONLY, () => write('/Mine/.orden/a..b.md'))
     expect(plain.said).toBeNull()
   })
   test('a gate that fails to answer refuses the write as a failed promise, never a throw', async () => {
@@ -606,7 +610,7 @@ describe('a write into a space asks the one gate first', () => {
     let asked: Promise<unknown> = Promise.resolve()
     const { sent } = await written(broken, () => {
       try {
-        asked = invoke('write_note', { path: '/Mine/a.md', content: 'x' })
+        asked = invoke('write_note', { path: '/Mine/a.md', content: 'x', was: 'none' })
       } catch (error: unknown) {
         thrown = error
       }
@@ -735,9 +739,9 @@ describe('a write into a space asks the one gate first', () => {
   })
   test('what sync brings in goes by the arriving lane, past the gate, so a space shared to read still receives', async () => {
     const { sent, said } = await written(READ_ONLY, () =>
-      invokeArriving('write_note', { path: '/Shared/Plan.md', content: 'theirs', arrived: true }),
+      invokeArriving('write_note', { path: '/Shared/Plan.md', content: 'theirs', arrived: true, was: 'none' }),
     )
     expect(said).toBeNull()
-    expect(sent).toEqual(['write_note {"path":"/Shared/Plan.md","content":"theirs","arrived":true}'])
+    expect(sent).toEqual(['write_note {"path":"/Shared/Plan.md","content":"theirs","arrived":true,"was":"none"}'])
   })
 })

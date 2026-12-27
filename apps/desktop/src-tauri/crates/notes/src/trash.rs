@@ -20,7 +20,9 @@ use orden_base::paths::{
 };
 use orden_base::trees::{trees_of, Trees};
 
-use crate::notes::{held, put_back, stays_gone, taken_as_read, Identity, Was, Wrote};
+use crate::notes::{
+    answered, held, put_back, stays_gone, taken_as_read, Identity, Look, Took, Was, Wrote,
+};
 
 const MANIFEST: &str = "manifest.json";
 const GOING: &str = "orden.gone";
@@ -49,20 +51,31 @@ pub async fn trash_item(
     arrived: Option<bool>,
     was: Option<Was>,
     held: Option<Listing>,
-) -> Result<Wrote<Option<TrashEntry>>, String> {
+) -> Result<Took<TrashEntry>, String> {
     if !KINDS.contains(&kind.as_str()) {
         return Err(format!("{kind} is not something Orden can delete"));
     }
     trees_of(&app, &[&path])
-        .held_off(move || -> Result<Wrote<Option<TrashEntry>>, String> {
+        .held_off(move || -> Result<Took<TrashEntry>, String> {
             let place = if kind == "space" { in_spaces } else { below_spaces };
             let (base, source) = (spaces_dir(&app)?, place(&app, &path)?);
             let (alone, arrived) = (alone == Some(true), arrived == Some(true));
-            let said =
-                binned(&base, &source, kind, alone, arrived, was.as_ref(), crate::notes::held)?;
-            unless_held(&base, said, held.as_ref())
+            Ok(trashed(&base, &source, kind, alone, arrived, was.as_ref(), held.as_ref()))
         })
         .await
+}
+pub(crate) fn trashed(
+    base: &Path,
+    source: &Path,
+    kind: String,
+    alone: bool,
+    arrived: bool,
+    was: Option<&Was>,
+    listing: Option<&Listing>,
+) -> Took<TrashEntry> {
+    let said = binned(base, source, kind, alone, arrived, was, held)
+        .and_then(|said| unless_held(base, said, listing));
+    answered(source, was, said.map(|wrote| wrote.map(|entry| (Look::Gone, entry))))
 }
 pub fn binned(
     base: &Path,

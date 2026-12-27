@@ -1,4 +1,4 @@
-import { withLook } from '../../../../test/look'
+import { freshOf, withLook } from '../../../../test/look'
 import '../../sync-ports'
 import type { HoldCheck } from '@orden/sync-core'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -35,7 +35,7 @@ vi.mock('../../platform/src/tauri', () => ({
     if (command === 'remove_empty_folder') return Promise.resolve(held ? 'filled' : null)
     if (command === 'delete_note') disk.delete(path)
     if (command === 'write_note') {
-      const name = typeof args?.fresh === 'string' && disk.has(path) ? path.replace(/\.md$/, ' 2.md') : path
+      const name = freshOf(args) !== undefined && disk.has(path) ? path.replace(/\.md$/, ' 2.md') : path
       disk.set(name, content)
       return Promise.resolve(name.slice(name.lastIndexOf('/') + 1))
     }

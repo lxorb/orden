@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { withTook } from '../../../../test/look'
 
 const disk = { refuse: false, written: [] as string[], slow: 0, between: null as string | null }
 const now = () => disk.written.at(-1) ?? ''
 vi.mock('../../platform/src/tauri', () => ({
-  invoke: async (command: string, args?: Record<string, unknown>) => {
+  invoke: withTook(async (command: string, args?: Record<string, unknown>) => {
     if (command === 'look_note') {
       if (disk.refuse) throw new Error('could not read the sidecar')
       return now() ? { kind: 'text', text: now(), token: `f.${disk.written.length}` } : { kind: 'gone' }
@@ -16,7 +17,7 @@ vi.mock('../../platform/src/tauri', () => ({
     if (was === 'none' ? now() : was.token !== `f.${disk.written.length}`) return 'changed'
     disk.written.push(command === 'write_note' ? String(args?.content) : '')
     return null
-  },
+  }),
 }))
 const { editHighlights, loadHighlights } = await import('./sidecar')
 const { readSheet, writeSheet } = await import('./highlights')

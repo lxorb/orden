@@ -20,7 +20,7 @@ export interface Kept {
 }
 export interface Disk {
   look(path: string): Promise<Read>
-  write(path: string, text: string, was: Read): Promise<void>
+  write(path: string, text: string, was: Read): Promise<Read>
   keep(path: string, text: string): Promise<boolean>
   move(from: string, to: string, kind: FileKind): Promise<void>
   remove(path: string, was: Read): Promise<void>

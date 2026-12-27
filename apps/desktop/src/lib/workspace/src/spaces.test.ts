@@ -1,5 +1,6 @@
 import { providePort } from '@orden/contracts'
 import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
+import { withTook } from '../../../../test/look'
 
 const sent: { command: string; args: Record<string, unknown> }[] = []
 let listed: { name: string; path: string }[] = []
@@ -10,7 +11,7 @@ let theirs = new Set<string>()
 const who = vi.hoisted(() => ({ user: null as { id: string } | null }))
 vi.mock('../../platform/src/tauri', () => ({
   isNative: false,
-  invoke: (command: string, args?: Record<string, unknown>) => {
+  invoke: withTook((command: string, args?: Record<string, unknown>) => {
     sent.push({ command, args: args ?? {} })
     if (command === 'list_spaces') {
       const shown = [...listed]
@@ -31,7 +32,7 @@ vi.mock('../../platform/src/tauri', () => ({
       return Promise.resolve({ name, path: `/spaces/${name}` })
     }
     return Promise.resolve('')
-  },
+  }),
 }))
 vi.mock('../../accounts/src/account.svelte', () => ({
   account: {

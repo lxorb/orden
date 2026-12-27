@@ -63,10 +63,11 @@ export class MemoryDisk implements Disk {
     if (bytes) return { kind: 'unread', token }
     return this.folders.has(at) ? { kind: 'unread' } : { kind: 'gone' }
   }
-  write(path: string, text: string, was: Read): Promise<void> {
+  write(path: string, text: string, was: Read): Promise<Read> {
     return settled(() => {
       if (this.lookedAt(path, was).kind === 'unread') this.bin(this.found(path) ?? path)
       this.typedNow(path, text)
+      return this.lookNow(path)
     })
   }
   typed(path: string, text: string, modified?: number): Promise<void> {

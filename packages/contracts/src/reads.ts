@@ -2,7 +2,7 @@ export type Token = string | (() => string)
 export type Read =
   | { kind: 'text'; text: string; token?: Token; modified?: number | undefined }
   | { kind: 'gone' }
-  | { kind: 'unread'; token?: Token }
+  | { kind: 'unread'; token?: Token; modified?: number | undefined }
 export type Found<T> = { kind: 'there'; value: T } | { kind: 'gone' } | { kind: 'unread'; why: string }
 export interface Findable {
   file_stamp: { modified: number; created?: number; len: number }
@@ -23,7 +23,12 @@ export interface Invoke<Args = Record<string, unknown>> {
   <T>(command: string, args?: Args): Promise<T>
 }
 export type Was = Exclude<Read, { kind: 'gone' }> | 'none'
-export type WroteOver = null | 'changed'
+export interface Took<T = string> {
+  took: boolean | null
+  now: Read
+  made?: T
+  why?: string
+}
 export function absurd(never: never): never {
   throw new Error(`no such case: ${JSON.stringify(never)}`)
 }
@@ -33,6 +38,23 @@ export class ChangedSince extends Error {
   constructor(path: string) {
     super(`${path} changed since it was read`)
   }
+}
+class NotTaken extends Error {
+  override name = 'NotTaken'
+  override toString() {
+    return this.message
+  }
+}
+export function tookOr<T>(answer: Took<T>): Took<T> | null {
+  if (answer.took) return answer
+  if (answer.why !== undefined) throw new NotTaken(answer.why)
+  if (answer.took === false) return null
+  throw new NotTaken('it is not known whether this was done')
+}
+export function mustTake<T>(path: string, answer: Took<T>): Took<T> {
+  const took = tookOr(answer)
+  if (took) return took
+  throw new ChangedSince(path)
 }
 export const wasOf = (read: Read): Was => (read.kind === 'gone' ? 'none' : read)
 export const sentWas = (was: Was): 'none' | { token: Token | undefined } =>

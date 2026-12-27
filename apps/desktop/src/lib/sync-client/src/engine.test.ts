@@ -957,7 +957,7 @@ describe('a held note', () => {
     const write = disk.write.bind(disk)
     disk.write = async (path, text, was) => {
       if (path === `${ROOT}/Plan (d0)`) await here.disk.typed(path, 'made meanwhile\n')
-      await write(path, text, was)
+      return write(path, text, was)
     }
     expect(await here.engine.held.answer(PLAN, 'both')).toBe(`${ROOT}/Plan (d0) 2`)
     expect(await here.disk.read(`${ROOT}/Plan (d0)`)).toBe('made meanwhile\n')
@@ -1003,7 +1003,7 @@ describe('a held note', () => {
       const hears = (path: string) => {
         if (path === copied) heard = engine.foreign(path)
       }
-      disk.write = (path, ...how) => write(path, ...how).then(() => hears(path))
+      disk.write = (path, ...how) => write(path, ...how).finally(() => hears(path))
       disk.move = (from, to) => move(from, to).then(() => hears(to))
       expect(await engine.held.answer(id, 'both')).toBe(copied)
       expect(heard).toBeDefined()

@@ -1,15 +1,16 @@
 import { providePort } from '@orden/contracts'
 import { beforeEach, expect, test, vi } from 'vitest'
+import { withTook } from '../../../../test/look'
 
 const disk = vi.hoisted(() => new Map<string, unknown>())
 vi.mock('./tauri', () => ({
   isNative: true,
-  invoke: (command: string, args: { path: string; bytes?: Uint8Array; content?: string }) => {
+  invoke: withTook((command: string, args: { path: string; bytes?: Uint8Array; content?: string }) => {
     if (command === 'file_there') return Promise.resolve(disk.has(args.path))
     if (command === 'look_note') return Promise.resolve({ kind: 'text', text: disk.get(args.path), token: 't' })
     if (command.startsWith('write_')) disk.set(args.path, args.bytes ?? args.content)
     return Promise.resolve(null)
-  },
+  }),
 }))
 const { look, picturesBeside, writeArrivedOver, writeNoteOver } = await import('./note-files')
 const { fetchPicturesWith } = await import('./images')

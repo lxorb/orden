@@ -1,13 +1,13 @@
 use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine as _;
-use orden_base::paths::{Taken, TRASH};
+use orden_base::paths::TRASH;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf, MAIN_SEPARATOR};
 
-use crate::notes::{self, held, Was};
+use crate::notes::{self, held, Over};
 use crate::space_watch::folder_there;
 use crate::tree::{tree_at, TreeOptions, MAX_ENTRIES};
 use crate::{history, spaces, themes, trash};
@@ -52,11 +52,9 @@ struct Args {
     id: String,
     name: String,
     css: String,
-    fresh: Option<String>,
-    taken: Taken,
     alone: bool,
     arrived: bool,
-    was: Option<Was>,
+    was: Option<Over>,
     held: Option<trash::Listing>,
 }
 fn under(root: &Path, rel: &str) -> PathBuf {
@@ -110,14 +108,22 @@ fn asked(
     }
     let args: Args = serde_json::from_value(args).map_err(|error| error.to_string())?;
     let [path, from, to] = [&args.path, &args.from, &args.to].map(|rel| under(root, rel));
-    let was = args.was.as_ref();
+    let was = match args.was {
+        Some(Over::Fresh { fresh, taken }) => {
+            let bytes = if command == "write_note" { &args.content } else { &args.bytes };
+            return told(notes::fresh_answered(
+                &path,
+                &under(root, &fresh),
+                bytes.as_bytes(),
+                taken,
+            ));
+        }
+        Some(Over::Was(was)) => Some(was),
+        None => None,
+    };
+    let was = was.as_ref();
     let [note, was_at, now_at] = [&path, &from, &to].map(|at| at.to_string_lossy());
     let (history, looks) = (own.join("history"), own.join("themes"));
-    if let (Some(top), "write_note" | "write_bytes") = (&args.fresh, command) {
-        let bytes = if command == "write_note" { &args.content } else { &args.bytes };
-        let top = under(root, top);
-        return told(notes::fresh_unless_was(&path, &top, bytes.as_bytes(), args.taken, was)?);
-    }
     match command {
         "read_note" => told(notes::words_of(&path)?),
         "look_note" => told(notes::looked(&path)),
@@ -130,19 +136,24 @@ fn asked(
         }
         "file_there" => told(notes::there_or_unsure(&path)),
         "root_there" => told(folder_there(&path)),
-        "write_note" => told(notes::note_asked(base, &path, &args.content, args.arrived, was)?),
-        "write_bytes" => {
-            told(notes::bytes_over(&path, args.bytes.as_bytes(), was.ok_or(BLIND)?, held)?)
+        "write_note" => {
+            let was = was.ok_or(BLIND)?;
+            told(notes::note_asked(base, &path, &args.content, args.arrived, was))
         }
-        "delete_note" => told(notes::deleted(&path, was.ok_or(BLIND)?)?),
+        "write_bytes" => {
+            let was = was.ok_or(BLIND)?;
+            let said = notes::bytes_over(&path, args.bytes.as_bytes(), was, held);
+            told(notes::answered_over(&path, was, said))
+        }
+        "delete_note" => told(notes::deleted(&path, was.ok_or(BLIND)?)),
         "rename_note" => told(notes::renamed_as(&from, &to, false, args.alone, args.arrived)?),
         "copy_path" => told(notes::copied(&from, &to)?),
         "create_folder" => told(notes::folder_made(&path)?),
         "fresh_folder" => told(notes::fresh_folder_at(&path)?),
         "remove_empty_folder" => told(notes::emptied(&path)?),
         "trash_item" => {
-            let said = trash::binned(base, &path, args.kind, args.alone, args.arrived, was, held)?;
-            told(trash::unless_held(base, said, args.held.as_ref())?)
+            let (kind, listing) = (args.kind, args.held.as_ref());
+            told(trash::trashed(base, &path, kind, args.alone, args.arrived, was, listing))
         }
         "trash_words" => told(trash::words_kept(base, &path, &args.content)?),
         "snapshot_note" => told(history::keep_in(&history, &note, &args.content)?),
@@ -168,9 +179,17 @@ fn bare(roots: [&Path; 2], said: Value) -> Value {
         Value::Array(all) => all.into_iter().map(|one| bare(roots, one)).collect(),
         Value::Object(mut fields) => {
             fields.retain(|name, _| !FIELDS.contains(&name.as_str()));
-            Value::Object(fields)
+            Value::Object(fields.into_iter().map(|(name, one)| (name, bare(roots, one))).collect())
         }
         said => roots.iter().find_map(|root| inside(root, &said)).map_or(said, Value::String),
+    }
+}
+fn shortly(said: Value) -> Value {
+    match (said.get("took"), said.get("why")) {
+        (None, _) => said,
+        (Some(Value::Bool(true)), _) => said["made"].clone(),
+        (Some(Value::Bool(false)), None) => "changed".into(),
+        _ => json!({ "refused": true }),
     }
 }
 #[test]
@@ -230,14 +249,21 @@ fn the_commands_on_files_answer_as_the_table_the_browser_is_held_to() {
             }
             let said = asked(own.path(), base, &root, command, args.clone())
                 .unwrap_or_else(|_| json!({ "refused": true }));
-            token = said.get("token").cloned().unwrap_or(token);
-            if said.get("trashedAt").is_some() {
-                binned = said["id"].clone();
+            let answer = step.get(2).cloned().unwrap_or_default();
+            let whole = answer.get("took").is_some();
+            let look = if whole { &said["now"] } else { &said };
+            token = look.get("token").cloned().unwrap_or(token);
+            if look["kind"].is_string() {
+                assert_eq!(look["token"].is_string(), look["modified"].is_u64(), "{name}: {look}");
+            }
+            let entry = said.get("made").unwrap_or(&said);
+            if entry.get("trashedAt").is_some() {
+                binned = entry["id"].clone();
             }
             if command == "list_snapshots" {
                 versions = said.clone();
             }
-            let answer = step.get(2).cloned().unwrap_or_default();
+            let said = if whole { said } else { shortly(said) };
             assert_eq!(bare([&root, own.path()], said), answer, "{name}: {command} {args}");
         }
         let mut left = Files::new();

@@ -23,6 +23,7 @@ await import('../../sync-ports')
 await startAcross()
 const ROOT = '/spaces/One'
 const PATH = `${ROOT}/a.md`
+const [TAKEN, REFUSED] = [{ took: true }, { took: false }]
 async function opened(words: string) {
   await workspace.writesSettled()
   outside.asked = null
@@ -192,8 +193,8 @@ test('a write held back until a later write landed is refused by what it read, a
   const read = (await disk.invoke('look_note', { path: PATH })) as { token: string }
   expect(
     await disk.invoke('write_note', { path: PATH, content: 'a\nb\nlater\n', was: { token: read.token } }),
-  ).toBeNull()
-  expect(await release()).toBe('changed')
+  ).toMatchObject(TAKEN)
+  expect(await release()).toMatchObject(REFUSED)
   expect(disk.files.get(PATH)).toBe('a\nb\nlater\n')
   await saving
   await workspace.writesSettled()
@@ -248,7 +249,7 @@ describe('a write that never answers', () => {
   }
   test('leaves the note unsaved, the words typed after it land, and the late write is refused', async () => {
     const land = await givenUp('a b c\n', 'late', 'a b c d\n')
-    expect(await land()).toBe('changed')
+    expect(await land()).toMatchObject(REFUSED)
     expect(disk.files.get(PATH)).toBe('a b c d\n')
   })
   test('but landed is known by the next read as the note’s own words, not as an edit to merge', async () => {
@@ -282,7 +283,7 @@ describe('a write that never answers', () => {
     const heard = await after(TURN_HUNG_AFTER, () => changeText(workspace, PATH, () => 'old\n'))
     expect(heard).toBeInstanceOf(Unanswered)
     await changeText(workspace, PATH, () => 'new\n')
-    expect(await land()).toBe('changed')
+    expect(await land()).toMatchObject(REFUSED)
     expect(disk.files.get(PATH)).toBe('new\n')
   })
   test('and lands after a canvas went back to what it read does not take the canvas along', async () => {
@@ -444,8 +445,8 @@ describe('a write of words sync brought, through the arrived lane (lxorb/orden-i
       await vi.waitFor(() => expect(outside.asked).toBeNull())
       expect(
         await disk.invoke('write_note', { path: PATH, content: 'a\nb\nlater\n', was: { token: read.token } }),
-      ).toBeNull()
-      expect(await release()).toBe('changed')
+      ).toMatchObject(TAKEN)
+      expect(await release()).toMatchObject(REFUSED)
       await expect(writing).rejects.toBeInstanceOf(ChangedSince)
       expect(disk.files.get(PATH)).toBe('a\nb\nlater\n')
     } finally {

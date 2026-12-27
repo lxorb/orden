@@ -6,11 +6,11 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { type Entry, type Read, sentWas, wasOf } from '@orden/contracts'
 import type { SpaceLinks } from '@orden/scan/note'
 import { indexed } from '@orden/scan/indexed'
-import { overRead, saved } from '../../../../../test/look'
+import { inShort, overRead, saved } from '../../../../../test/look'
 import { keptAway, NOT_HERE } from '../../../away/src/api'
 import { seedSpaceRoot } from '../../../seeded/src/api'
 import { openerFor } from '../../../workspace/src/openers'
-import { carryScratchpad, MOST_NOTE_BYTES, seed, TOO_LARGE, webInvoke } from './commands'
+import { carryScratchpad, MOST_NOTE_BYTES, seed, TOO_LARGE, webInvoke as wholly } from './commands'
 import { SCANNED_AT_ONCE } from './listing'
 import { rowsAt } from './store'
 
@@ -33,6 +33,7 @@ interface Listed {
   children: Listed[]
 }
 const { words } = rowsAt('/')
+const webInvoke = inShort(wholly)
 const write = (path: string, content = '', more = {}) =>
   'was' in more ? webInvoke('write_note', { path, content, ...more }) : saved(webInvoke, path, content, more)
 const read = (path: string) => webInvoke<string>('read_note', { path })
@@ -136,7 +137,7 @@ describe('every act on the files is one step', () => {
       })
       const landed = await acts[name]?.().then(
         () => true,
-        (error: unknown) => error !== FULL,
+        (error: unknown) => (error as Error).message !== FULL.message,
       )
       puts.mockRestore()
       if (landed) break
@@ -183,7 +184,8 @@ describe('a note', () => {
     await put('/Notes/odd.md', '\u00ff\u00fe')
     await rename('/Notes/odd.md', '/Notes/N.md')
     await expect(read('/Notes/N.md')).rejects.toThrow()
-    expect(await webInvoke('look_note', { path: '/Notes/N.md' })).toEqual({ kind: 'unread', token: expect.any(String) })
+    const unread = { kind: 'unread', token: expect.any(String), modified: expect.any(Number) }
+    expect(await webInvoke('look_note', { path: '/Notes/N.md' })).toEqual(unread)
     expect((await scan()).notes).toEqual([])
     await write('/Notes/N.md', 'words now')
     expect(await held()).toEqual({ '/Notes/N.md': 'words now', '/.trash/N.md': '\u00ff\u00fe' })

@@ -78,12 +78,12 @@ fn the_paper_of_a_notebook_lands_where_nothing_was_read_and_never_over_a_paper_t
     let dir = tempfile::tempdir().expect("a folder");
     let (note, paper) = (dir.path().join("Talk.pages"), dir.path().join("Talk.pages.pdf"));
     orden_base::paths::put(&note, "{}").expect("a notebook");
-    let new = |bytes: &[u8]| notes::bytes_over(&paper, bytes, &NONE, notes::held);
-    assert_eq!(new(b"paper"), Ok(notes::Wrote::Landed(None)));
-    assert_eq!(new(b"other"), Ok(notes::Wrote::Changed));
+    let new = |bytes: &[u8]| landed(&paper, notes::bytes_over(&paper, bytes, &NONE, notes::held));
+    assert_eq!(new(b"paper"), Ok(true));
+    assert_eq!(new(b"other"), Ok(false));
     assert_eq!(std::fs::read(&paper).expect("kept"), b"paper");
     std::fs::remove_file(&note).expect("only its paper left");
-    assert_eq!(write(&note, "{}", &NONE), Ok(notes::Wrote::Landed(None)));
+    assert_eq!(write(&note, "{}", &NONE), Ok(true));
     assert_eq!(std::fs::read_dir(dir.path()).expect("the folder").count(), 2);
 }
 #[test]
@@ -131,7 +131,7 @@ fn a_fresh_folder_never_takes_a_name_already_there() {
 fn token(note: &std::path::Path) -> String {
     match notes::looked(note) {
         notes::Look::Text { token: Some(token), .. }
-        | notes::Look::Unread { token: Some(token) } => token,
+        | notes::Look::Unread { token: Some(token), .. } => token,
         other => panic!("{} has no token: {other:?}", note.display()),
     }
 }
@@ -202,7 +202,7 @@ fn a_file_that_does_not_read_as_words_is_unread_with_a_token() {
     let most = usize::try_from(notes::MOST_NOTE_BYTES).expect("a size");
     orden_base::paths::put(&large, vec![b'a'; most + 2]).expect("too large");
     for note in [&bytes, &large] {
-        assert!(matches!(notes::looked(note), notes::Look::Unread { token: Some(_) }));
+        assert!(matches!(notes::looked(note), notes::Look::Unread { token: Some(_), .. }));
     }
     let first = token(&large);
     orden_base::paths::put(&large, [vec![b'a'; most + 1], vec![b'b']].concat())
@@ -223,25 +223,29 @@ fn what_cannot_be_opened_as_a_file_is_unread_with_no_token() {
     let dir = tempfile::tempdir().expect("a folder");
     let folder = dir.path().join("a.md");
     std::fs::create_dir(&folder).expect("a folder named like a note");
-    assert_eq!(notes::looked(&folder), notes::Look::Unread { token: None });
+    assert_eq!(notes::looked(&folder), UNOPENED);
 }
 fn read(note: &std::path::Path) -> notes::Was {
     notes::Was::Read { token: Some(token(note)) }
 }
 const NONE: notes::Was = notes::Was::Nothing(notes::Nothing::None);
-fn write(note: &std::path::Path, words: &str, was: &notes::Was) -> Result<notes::Wrote, String> {
+const UNOPENED: notes::Look = notes::Look::Unread { token: None, modified: None };
+fn landed(note: &std::path::Path, wrote: Result<notes::Wrote, String>) -> Result<bool, String> {
+    let notes::Wrote::Landed(now) = wrote? else { return Ok(false) };
+    let modified = notes::stamp_of(note).expect("a stamp").map(|stamp| stamp.modified);
+    assert_eq!(now, notes::Look::Unread { token: Some(token(note)), modified });
+    Ok(true)
+}
+fn write(note: &std::path::Path, words: &str, was: &notes::Was) -> Result<bool, String> {
     let spaces = note.parent().expect("a folder");
-    notes::written_if(spaces, note, words, was, notes::held)
+    landed(note, notes::written_if(spaces, note, words, was, notes::held))
 }
 type Act = fn(&std::path::Path, &notes::Was) -> Result<bool, String>;
 fn acts() -> [(&'static str, Act, Option<&'static [u8]>); 3] {
     [
         (
             "bytes",
-            |note, was| {
-                let wrote = notes::bytes_over(note, b"mine", was, notes::held)?;
-                Ok(wrote == notes::Wrote::Landed(None))
-            },
+            |note, was| landed(note, notes::bytes_over(note, b"mine", was, notes::held)),
             Some(b"mine".as_slice()),
         ),
         (
@@ -301,7 +305,7 @@ fn a_write_over_what_was_read_lands_in_that_file_with_its_line_endings_and_mark(
     orden_base::paths::put(&note, "\u{feff}one\r\ntwo\r\n").expect("a note");
     let was = read(&note);
     let mut reader = std::fs::File::open(&note).expect("a reader holding the note");
-    assert_eq!(write(&note, "three\nfour\n", &was), Ok(notes::Wrote::Landed(None)));
+    assert_eq!(write(&note, "three\nfour\n", &was), Ok(true));
     assert_eq!(std::fs::read(&note).expect("the note"), b"\xEF\xBB\xBFthree\r\nfour\r\n");
     let mut through = Vec::new();
     reader.rewind().expect("back to the start");
@@ -315,14 +319,14 @@ fn a_write_over_a_file_changed_or_replaced_since_the_read_writes_nothing() {
     orden_base::paths::put(&note, "words").expect("a note");
     let was = read(&note);
     orden_base::paths::put(&note, "wordz").expect("one byte changed in place");
-    assert_eq!(write(&note, "mine", &was), Ok(notes::Wrote::Changed));
+    assert_eq!(write(&note, "mine", &was), Ok(false));
     assert_eq!(std::fs::read(&note).expect("the note"), b"wordz");
     orden_base::paths::put(&note, "words").expect("changed back");
     let was = read(&note);
     let moved = dir.path().join("kept.md");
     orden_base::carry::replace(&note, &moved).expect("the read file moved away");
     orden_base::paths::put(&note, "words").expect("the same words in another file");
-    assert_eq!(write(&note, "mine", &was), Ok(notes::Wrote::Changed));
+    assert_eq!(write(&note, "mine", &was), Ok(false));
     assert_eq!(std::fs::read(&note).expect("the new file"), b"words");
     assert_eq!(std::fs::read(&moved).expect("the read file"), b"words");
 }
@@ -337,8 +341,8 @@ fn a_write_over_a_file_or_folder_gone_since_the_read_makes_neither_again() {
     let (was, was_deep) = (read(&note), read(&deep));
     std::fs::remove_file(&note).expect("the note deleted");
     orden_base::carry::delete(&folder).expect("the folder deleted");
-    assert_eq!(write(&note, "mine", &was), Ok(notes::Wrote::Changed));
-    assert_eq!(write(&deep, "mine", &was_deep), Ok(notes::Wrote::Changed));
+    assert_eq!(write(&note, "mine", &was), Ok(false));
+    assert_eq!(write(&deep, "mine", &was_deep), Ok(false));
     assert!(!note.exists());
     assert!(!folder.exists());
 }
@@ -369,7 +373,7 @@ fn a_write_over_a_link_that_was_read_lands_and_leaves_the_far_file_alone() {
     orden_base::paths::put(&far, "words").expect("a note");
     std::os::unix::fs::symlink(&far, &link).expect("a link");
     let was = read(&link);
-    assert_eq!(write(&link, "mine", &was), Ok(notes::Wrote::Landed(None)));
+    assert_eq!(write(&link, "mine", &was), Ok(true));
     assert_eq!(std::fs::read(&link).expect("the note"), b"mine");
     assert_eq!(std::fs::read(&far).expect("the far file"), b"words");
 }
@@ -456,10 +460,10 @@ fn a_note_that_cannot_be_put_back_is_there_unread_and_never_written_over_until_i
         may(0o555);
         assert!(asked().is_err(), "nothing moves in a folder that is read only");
         may(0o755);
-        assert_eq!(notes::looked(&note), notes::Look::Unread { token: None });
+        assert_eq!(notes::looked(&note), UNOPENED);
         assert_eq!(notes::looked(&dir.path().join("b.md")), notes::Look::Gone);
         let nothing = notes::Was::Nothing(notes::Nothing::None);
-        assert_eq!(write(&note, "mine", &nothing), Ok(notes::Wrote::Changed));
+        assert_eq!(write(&note, "mine", &nothing), Ok(false));
         orden_base::paths::put(&note, "new").expect("a new note at its name");
         let taken = notes::removed_if(&note, &read(&note), notes::held);
         assert_eq!(taken, Ok(notes::Wrote::Changed), "one file at a time lies aside for a name");

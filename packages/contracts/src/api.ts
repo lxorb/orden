@@ -198,8 +198,10 @@ export {
   BUSY,
   ChangedSince,
   contentsOf,
+  mustTake,
   sentWas,
   tokenFor,
+  tookOr,
   turned,
   unlike,
   wasOf,
@@ -208,8 +210,8 @@ export {
   type Invoke,
   type Read,
   type Token,
+  type Took,
   type Was,
-  type WroteOver,
 } from './reads'
 export { SomeUnwritten, type WriteGate, WriteRefused } from './writes'
 export { type AgentTool, missingArgument, refusedArguments, withoutNulls } from './arguments'

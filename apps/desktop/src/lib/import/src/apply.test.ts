@@ -2,6 +2,7 @@ import { SpaceRoles } from '../../../../test/roles'
 import { type NoteIndex, resolveFile, resolveNote, resolveRelative } from '@orden/editor'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer } from '../../../../test/disk'
+import { freshOf, withTook } from '../../../../test/look'
 import type { ImportPlan, Planned } from './plan'
 const readOnly = new SpaceRoles()
 
@@ -19,7 +20,7 @@ const asDisk = (path: string) =>
   disk.folds ? path.normalize('NFC').toLowerCase().replaceAll('\u03c2', '\u03c3') : path
 const held = (path: string) => [...said.keys(), ...onDisk].find((one) => asDisk(one) === asDisk(path)) ?? null
 vi.mock('../../platform/src/tauri', () => ({
-  invoke: (command: string, args: Record<string, unknown>) => {
+  invoke: withTook((command: string, args: Record<string, unknown>) => {
     if (command === 'file_stamp') {
       return Promise.resolve(onDisk.has(String(args.path)) ? { modified: 1, len: 1 } : null)
     }
@@ -42,7 +43,7 @@ vi.mock('../../platform/src/tauri', () => ({
       })
     }
     if (args.path === refusing) return Promise.reject(new Error('the disk is full'))
-    if (command === 'write_note' && args.fresh !== undefined) {
+    if (command === 'write_note' && freshOf(args) !== undefined) {
       const wanted = String(args.path)
       let name = wanted
       for (let number = 2; held(name) !== null; number += 1) name = wanted.replace(/(\.[^./]*)$/, ` ${number}$1`)
@@ -55,12 +56,12 @@ vi.mock('../../platform/src/tauri', () => ({
     if (command === 'set_file_times' && args.path === timeless) return Promise.reject(new Error('read-only'))
     if (command === 'set_file_times') timed.push(args)
     wrote.push({ command, path: String(args.path) })
-    if (command === 'write_bytes' && typeof args.fresh === 'string') {
+    if (command === 'write_bytes' && freshOf(args) !== undefined) {
       kept.set(String(args.path), args.bytes as Uint8Array)
       return Promise.resolve(freshAnswer(args))
     }
     return Promise.resolve()
-  },
+  }),
   joinPath: (dir: string, relative: string) => `${dir}/${relative}`,
   get isNative() {
     return disk.native

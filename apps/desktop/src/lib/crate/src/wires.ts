@@ -138,10 +138,11 @@ export type Menu = { id: number; x: number; y: number; zoom: number; link: strin
 export type MenuItem = { command: number; label: string; kind: string; enabled: boolean; checked: boolean; does: string | null; name: string | null; items: MenuItem[] }
 export type Minted = { grant: GrantsGrant; token: string }
 export type News = { root: string; changes: SpaceWatchChange[]; scan: boolean; gone: boolean; unwatched?: WatchingUnwatched }
-export type NotesLook = { kind: 'text'; text: string; token?: string; modified: number } | { kind: 'unread'; token?: string } | { kind: 'gone' }
+export type NotesLook = { kind: 'text'; text: string; token?: string; modified: number } | { kind: 'unread'; token?: string; modified?: number } | { kind: 'gone' }
+export type NotesNamedIn = { path: string }
 export type NotesNothingIn = 'none'
 export type NotesStamp = { modified: number; created: number; len: number }
-export type NotesWrittenIn = { path: string; fresh?: string | null | undefined; taken?: PathsTakenIn | null | undefined; was?: WasIn | null | undefined }
+export type NotesWrittenIn = { path: string; was: OverIn }
 export type NoticeIn = { id: string; tag: string; title: string; body: string; from: string; silent: boolean; reply?: ReplyIn | null | undefined }
 export type NoticesAct = 'open' | 'reply'
 export type NoticesAnswer = { id: string; act: NoticesAct; text?: string }
@@ -149,6 +150,7 @@ export type Now = { cpu: number | null; memory: number | null; boot: number | nu
 export type OldHomeHome = { from: string; to: string }
 export type One<T> = { id: number; what: T }
 export type OutsideMoved = { from: string; to: string }
+export type OverIn = { fresh: string; taken?: PathsTakenIn | null | undefined } | WasIn
 export type Overview = { agents: GrantsGrant[]; tabs: [string, AgentTab][]; approvals: Approval[]; stopped: boolean; halted: string[]; connected: string[] }
 export type Own = { id: string; name: string; hostname: string; user?: string; port?: number }
 export type OwnIn = { id: string; name: string; hostname: string; user?: string | null | undefined; port?: number | null | undefined }
@@ -229,6 +231,7 @@ export type Thread = { name: string; crashed?: boolean; main?: boolean; frames: 
 export type TimeSenseSlow = { lid: boolean | null; locked: boolean | null } & (DeviceState)
 export type Tinted = { theme: string; top: string[]; pictured: boolean }
 export type TmuxFound = { name: string; attached: boolean; last: number; program: string | null; folder: string | null }
+export type Took<T> = { took: boolean | null; now: NotesLook; made?: T; why?: string }
 export type ToolInfo = { name: string; title: string | null; description: string; inputSchema: unknown; readOnly: boolean; permission: TypesPermission }
 export type TraceSaidIn = { step: string; at: number }
 export type Transferred = { done: JobsMoved[]; replaced: BinTicket[]; skipped: string[]; failed: JobsFailed[]; cancelled: boolean }
@@ -287,7 +290,6 @@ export type WindowDragPressedIn = { x: number; y: number }
 export type WireQueryIn = { t: 'get'; table: string; key: string } | { t: 'scan'; table: string; space?: string | null | undefined }
 export type WordsIn = { done: string; snooze: string; minutes: string; hour: string; tomorrow: string }
 export type WritingIn = { output: string; page: PdfPageIn }
-export type Wrote<T> = T | 'changed'
 export interface Commands {
   agent_work_picture: { args: { target: string }; gives: ArrayBuffer }
   agents_adopt: { args: { agentTab: string; tab: string }; gives: undefined }
@@ -361,7 +363,8 @@ export interface Commands {
   create_space: { args: { name: string }; gives: SpacesSpace }
   default_browser: { args: {  }; gives: boolean }
   delete_folder: { args: { path: string }; gives: undefined }
-  delete_note: { args: { path: string; was?: WasIn | null | undefined }; gives: Wrote<null> }
+  delete_note: { args: { path: string; was: WasIn }; gives: Took<string> }
+  delete_own: { args: { path: string }; gives: undefined }
   device_name: { args: {  }; gives: string | null }
   dictation_local: { args: {  }; gives: Local }
   dictation_local_fetch: { args: { progress: Channel<DictationFetched> }; gives: undefined }
@@ -589,7 +592,7 @@ export interface Commands {
   time_sense: { args: {  }; gives: Sensed }
   touchpad_pan: { args: { on: boolean }; gives: undefined }
   trace_startup: { args: { origin: number; steps: readonly TraceSaidIn[]; facts?: string | null | undefined }; gives: undefined }
-  trash_item: { args: { path: string; kind: string; alone?: boolean | null | undefined; arrived?: boolean | null | undefined; was?: WasIn | null | undefined; held?: Record<string, number> | null | undefined }; gives: Wrote<TrashEntry | null> }
+  trash_item: { args: { path: string; kind: string; alone?: boolean | null | undefined; arrived?: boolean | null | undefined; was?: WasIn | null | undefined; held?: Record<string, number> | null | undefined }; gives: Took<TrashEntry> }
   trash_words: { args: { path: string; content: string }; gives: TrashEntry }
   tray_keep: { args: { on: boolean }; gives: undefined }
   update_install: { args: { channel: string; closing: boolean }; gives: boolean }
@@ -639,10 +642,12 @@ export interface Commands {
   working_scan: { args: { root: string; listing: Channel<SpaceWatchListing> }; gives: undefined }
   working_unwatch: { args: { root: string }; gives: undefined }
   working_watch: { args: { root: string; news: Channel<News> }; gives: undefined }
-  write_bytes: { args: NotesWrittenIn & { bytes: Uint8Array }; gives: Wrote<string | null> }
+  write_bytes: { args: NotesWrittenIn & { bytes: Uint8Array }; gives: Took<string> }
   write_log: { args: { level: string; message: string; at: string }; gives: undefined }
-  write_note: { args: { path: string; content: string; arrived?: boolean | null | undefined; fresh?: string | null | undefined; taken?: PathsTakenIn | null | undefined; was?: WasIn | null | undefined }; gives: Wrote<string | null> }
+  write_note: { args: { path: string; content: string; arrived?: boolean | null | undefined; was: OverIn }; gives: Took<string> }
+  write_own: { args: NotesNamedIn & { bytes: Uint8Array }; gives: undefined }
   write_paper_text: { args: { path: string; content: string }; gives: undefined }
+  write_picked: { args: NotesNamedIn & { bytes: Uint8Array }; gives: undefined }
   write_theme: { args: { id: string; css: string }; gives: string }
 }
 export interface Wires {

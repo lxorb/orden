@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { freshOf, withTook } from '../../../../test/look'
 
 const files = new Map<string, string>()
 vi.mock('../../platform/src/tauri', () => ({
   isNative: false,
   platform: () => 'linux',
   joinPath: (dir: string, rest: string) => `${dir}/${rest}`,
-  invoke: (command: string, args?: Record<string, unknown>) => {
+  invoke: withTook((command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
     if (command === 'file_stamp') return Promise.resolve(null)
     if (command === 'path_exists') return Promise.resolve(files.has(path))
@@ -15,14 +16,14 @@ vi.mock('../../platform/src/tauri', () => ({
     }
     if (command === 'read_asset') return Promise.reject(new Error('no such asset'))
     const content = typeof args?.content === 'string' ? args.content : ''
-    if (command === 'write_note' && typeof args?.fresh === 'string') {
+    if (command === 'write_note' && freshOf(args) !== undefined) {
       const at = files.has(path) ? path.replace(/\.md$/, ' 2.md') : path
       files.set(at, content)
       return Promise.resolve(at.slice(at.lastIndexOf('/') + 1))
     }
     if (command === 'write_note') files.set(path, content)
     return Promise.resolve(undefined)
-  },
+  }),
 }))
 const { putBack } = await import('./undoing')
 const ws = {

@@ -109,6 +109,9 @@ export async function insideOf(folder: InternalFolder): Promise<Record<string, s
   const told = all.map(async ({ path, entry }) => [path, entry.key ? await text(path) : null] as const)
   return Object.fromEntries(await Promise.all(told))
 }
+function named(path: string, was: unknown) {
+  if (!was) throw new Error(`${path} came without what was read there`)
+}
 export class MemoryCrate {
   readonly files = new Map<string, string | Uint8Array>()
   readonly dirs = new Set<string>()
@@ -154,9 +157,11 @@ export class MemoryCrate {
     const told = all.map((one) => [one.slice(folder.length + 1), this.dirs.has(one) ? null : this.words(one)] as const)
     return Object.fromEntries(told)
   }
-  private named(path: string, was: unknown) {
-    if (was || /\/\.orden\/|\.orden\.tmp$/.test(path)) return
-    throw new Error(`${path} came without what was read there`)
+  private now(path: string) {
+    const held = this.files.get(path)
+    if (held === undefined) return { kind: this.dirs.has(path) ? 'unread' : 'gone' }
+    const text = words(bytesOf(held))
+    return { ...(text === null ? { kind: 'unread' } : { kind: 'text', text }), token: this.words(path) }
   }
   private words(path: string) {
     return new TextDecoder().decode(bytesOf(this.files.get(path) ?? ''))
@@ -189,7 +194,8 @@ export class MemoryCrate {
     const [path, from, to] = [args.path, args.from, args.to] as [string, string, string]
     const held = this.files.get(path)
     const was = args.was as 'none' | { token?: string } | undefined
-    if (was && (held === undefined ? 'none' : this.words(path)) !== (was === 'none' ? was : was.token)) return 'changed'
+    if (was && (held === undefined ? 'none' : this.words(path)) !== (was === 'none' ? was : was.token))
+      return { took: false, now: this.now(path) }
     switch (command) {
       case 'spaces_root':
         return this.root
@@ -203,18 +209,15 @@ export class MemoryCrate {
         return this.tree(root, (args.options as { showHidden?: boolean }).showHidden === true)
       }
       case 'write_note':
-        this.named(path, was)
-        this.put(path, args.content as string)
-        break
       case 'write_bytes':
-        this.named(path, was)
+        named(path, was)
+        this.put(path, (args.content ?? args.bytes) as Held)
+        return { took: true, now: { kind: 'unread', token: this.words(path) } }
+      case 'write_own':
         this.put(path, args.bytes as Uint8Array)
         break
-      case 'look_note': {
-        if (held === undefined) return { kind: 'gone' }
-        const text = words(bytesOf(held))
-        return { ...(text === null ? { kind: 'unread' } : { kind: 'text', text }), token: this.words(path) }
-      }
+      case 'look_note':
+        return this.now(path)
       case 'read_file':
         if (held === undefined) throw new Error('no such file')
         return bytesOf(held).slice().buffer
@@ -238,9 +241,10 @@ export class MemoryCrate {
         this.drop(path)
         break
       case 'delete_note':
-        this.named(path, was)
+        named(path, was)
         this.drop(path)
-        break
+        return { took: true, now: this.now(path) }
+      case 'delete_own':
       case 'delete_folder':
         this.drop(path)
         break
@@ -260,7 +264,7 @@ export class MemoryCrate {
         }
         this.move(path, `${this.root}/.trash/${entry.id}`)
         this.trash.push(entry)
-        return entry
+        return { took: true, now: this.now(path), made: entry }
       }
       case 'list_trash':
         return [...this.trash]

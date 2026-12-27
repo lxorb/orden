@@ -1,4 +1,4 @@
-import { providePort, WriteRefused } from '@orden/contracts'
+import { mustTake, providePort, WriteRefused } from '@orden/contracts'
 import { beforeEach, expect, test } from 'vitest'
 import { brokeAsMeant } from '../../../../test/invariants'
 import { asked, quietly, recentLog, SHARED_TO_READ } from './api'
@@ -24,6 +24,16 @@ test('any other failure stays the caller’s, untold here', async () => {
   await expect(asked(() => Promise.reject(new WriteRefused('/a/../b.md', 'unclear')))).rejects.toThrow(WriteRefused)
   await expect(asked(() => Promise.reject(new Error('the disk is full')))).rejects.toThrow('the disk is full')
   expect(said).toEqual([])
+})
+test('a write the app did not take keeps the number of the system’s error in the log and shows only its reason', async () => {
+  const why = 'could not write /Mine/Diary.md: Access is denied. (os error 5)'
+  const error: unknown = await Promise.resolve()
+    .then(() => mustTake('/Mine/Diary.md', { took: null, now: { kind: 'unread' }, why }))
+    .catch((refused: unknown) => refused)
+  expect(String(error)).toBe(why)
+  quietly(error)
+  expect(recentLog().at(-1)).toContain('NotTaken, os error 5')
+  expect(recentLog().at(-1)).not.toMatch(/Mine|Diary|denied/)
 })
 test('a background write caught quietly is in the log without its path or words, and an unplain path still breaks the invariant', async () => {
   quietly(new WriteRefused('/Theirs/a.md', 'read'))

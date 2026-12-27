@@ -2,19 +2,25 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
+interface Sent {
+  path?: string
+  folder?: string
+  name?: string
+  fresh?: boolean
+  was?: { fresh: string }
+}
 const disk = vi.hoisted(() => new Map<string, string>())
 const told = vi.hoisted(() => [] as string[])
-const asked = vi.hoisted(() => [] as { command: string; args: Record<string, unknown> }[])
+const asked = vi.hoisted(() => [] as { command: string; args: Sent }[])
 const answers = vi.hoisted(() => new Map<string, string>())
 vi.mock('../../platform/src/api', async () => ({
   look: (path: string) => Promise.resolve({ kind: 'text', text: disk.get(path) }),
   writeNoteOver: (path: string, words: string) => Promise.resolve(void disk.set(path, words)),
   onDisk: (path: string) => Promise.resolve(disk.has(path)),
-  invoke: (command: string, args: Record<string, unknown>) => {
+  invoke: (command: string, args: Sent) => {
     asked.push({ command, args })
-    return Promise.resolve(
-      command === 'save_asset' ? `${String(args.folder)}/${String(args.name)}` : answers.get(String(args.fresh)),
-    )
+    if (command === 'save_asset') return Promise.resolve(`${args.folder}/${args.name}`)
+    return Promise.resolve({ took: true, now: { kind: 'unread' }, made: answers.get(args.was?.fresh ?? '') })
   },
   writeNoteNew: (path: string, _words: string, taken?: string) =>
     Promise.resolve(taken === 'refuse' && disk.has(path) ? null : (answers.get(path) ?? path)),
@@ -70,7 +76,7 @@ test('the module stands on its own reads the index, the documents and the platfo
     '@orden/contracts',
   ])
 })
-test('only this module writes a file by save_asset or write_bytes, so every such file reaches sync', () => {
+test('only this module writes a file by save_asset, write_bytes or write_picked, so every such file reaches sync', () => {
   const lib = join(import.meta.dirname, '../..')
   const writers = [
     'file-writes/src/',
@@ -83,7 +89,7 @@ test('only this module writes a file by save_asset or write_bytes, so every such
     .map((path) => path.split('\\').join('/'))
     .filter((path) => /\.(ts|svelte)$/.test(path) && !path.endsWith('.test.ts') && !path.includes('/test/'))
     .filter((path) => !writers.some((one) => path.startsWith(one)))
-    .filter((path) => /['"`](save_asset|write_bytes)['"`]/.test(readFileSync(join(lib, path), 'utf8')))
+    .filter((path) => /['"`](save_asset|write_bytes|write_picked)['"`]/.test(readFileSync(join(lib, path), 'utf8')))
   expect(found).toEqual([])
 })
 test('a free name is only a first try: no file both picks a name and writes plainly, but those named here, each for its reason (a ratchet: it only narrows)', () => {
@@ -92,7 +98,7 @@ test('a free name is only a first try: no file both picks a name and writes plai
     'workspace/src/saving.svelte.ts': 'the save of a draft writes only where nothing is, and steps on when refused',
   }
   const picks = /\bfreeNameOnDisk\(|\bfreePath\(|\bfreeBeside\(|\.freeName\(|\b(conflictPath|keptBeside)\(/
-  const writes = /\bwrite(Bytes|NoteOver|Down)\(|\bdownFor\(|invoke(<[^>]*>)?\(\s*['"`]write_(note|bytes)['"`]/
+  const writes = /\bwrite(Bytes|NoteOver|Down)\(|\bdownFor\(|invoke(<[^>]*>)?\(\s*['"`]write_(note|bytes|picked)['"`]/
   const found = readdirSync(lib, { recursive: true, encoding: 'utf8' })
     .map((path) => path.split('\\').join('/'))
     .filter((path) => /\.(ts|svelte)$/.test(path) && !path.endsWith('.test.ts') && !path.includes('/test/'))
@@ -158,7 +164,7 @@ describe('every write tells sync', () => {
     stop()
     expect(told.splice(0).filter((one) => !one.startsWith('back '))).toEqual(['made /s/p.png', 'changed /s/p.png'])
     expect(asked.splice(0)).toEqual([
-      { command: 'write_bytes', args: { path: '/s/p.png', bytes: new Uint8Array([2]) } },
+      { command: 'write_picked', args: { path: '/s/p.png', bytes: new Uint8Array([2]) } },
     ])
   })
   test('highlights written new are made and written again are written with their words', async () => {
@@ -179,7 +185,7 @@ describe('a new file', () => {
     expect(await writeFresh('/s/Trip/a.md', new Uint8Array([1]), '/s/Trip')).toBe('/s/Trip 2/a.md')
     expect(await writeNewNote('/s/plan.md', 'words')).toBe('/s/plan 2.md')
     stop()
-    expect(asked.splice(0).map((one) => [one.command, one.args.path, one.args.fresh])).toEqual([
+    expect(asked.splice(0).map((one) => [one.command, one.args.path, one.args.was?.fresh])).toEqual([
       ['write_bytes', '/s/Trip/a.md', '/s/Trip'],
     ])
     expect(told.splice(0)).toEqual([

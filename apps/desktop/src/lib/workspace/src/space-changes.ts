@@ -1,4 +1,4 @@
-import { needPort, sayNotice, type SpaceDropped, type SpaceLook } from '@orden/contracts'
+import { mustTake, needPort, sayNotice, type SpaceDropped, type SpaceLook } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { roleAsked } from '../../sharing/src/api'
 import { identifier, log, isRecord, samePath, invoke, windows } from '../../platform/src/api'
@@ -97,7 +97,7 @@ export async function deleteSpace(ws: HoldsSpaces, id: string, keep = false, end
   const held = account.signedIn ? await accountHoldsSpace(space.root, keep) : null
   const asked = { path: space.root, kind: 'space', ...(held ? { held } : {}) }
   const gone = await invoke('trash_item', asked)
-    .then((entry) => ({ back: entry === 'changed' ? undefined : entry?.id }))
+    .then((answer) => ({ back: mustTake(space.root, answer).made?.id }))
     .catch((error: unknown) => {
       if (!keep) return refused(error)
       log('warn', `space not deleted: ${space.root} - ${String(error)}`)

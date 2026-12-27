@@ -1,7 +1,7 @@
 import { HERE } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { freePath } from '@orden/markdown/paths'
-import { withLook } from '../../../../test/look'
+import { freshOf, mustBeOwn, withLook } from '../../../../test/look'
 
 const files = new Map<string, string>()
 const folders = new Set<string>()
@@ -77,8 +77,8 @@ vi.mock('./tauri', () => ({
         return held
       }
       case 'write_note': {
-        const fresh = text(args?.fresh)
-        if (fresh && args?.taken === 'refuse' && heldAs(fresh) !== null) return null
+        const fresh = freshOf(args)
+        if (fresh && mustBeOwn(args) && heldAs(fresh) !== null) return null
         const at = fresh ? claimed(fresh, true) : path
         files.set(at, text(args?.content))
         return fresh ? at.slice(fresh.lastIndexOf('/') + 1) : undefined
@@ -112,7 +112,7 @@ vi.mock('./tauri', () => ({
       }
       case 'write_bytes': {
         const bytes = args?.bytes instanceof Uint8Array ? String.fromCharCode(...args.bytes) : atob(text(args?.base64))
-        const fresh = text(args?.fresh)
+        const fresh = freshOf(args)
         if (!fresh) {
           files.set(heldAs(path) ?? path, bytes)
           return undefined

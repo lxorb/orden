@@ -1,5 +1,6 @@
 import { beforeEach, expect, test, vi } from 'vitest'
 import { Disk } from '../../../../test/disk'
+import { tookOf } from '../../../../test/look'
 
 const d = new Disk()
 let stuck = ''
@@ -15,7 +16,7 @@ async function invoke(command: string, args: Record<string, unknown> = {}) {
     const under = [...d.files.keys()].filter((one) => args.kind === 'folder' && one.startsWith(`${path}/`))
     if (!under.length) throw new Error('nothing is there')
     for (const one of under) d.files.delete(one)
-    return { id: path }
+    return tookOf(command, { id: path })
   }
   if (command === 'copy_path') {
     copied(String(args.from), String(args.to))

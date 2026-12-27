@@ -5,6 +5,7 @@ import sys
 import time
 from pathlib import Path
 import linux_app
+from native_app import taken
 
 OUT = Path(sys.argv[1])
 def run(code):
@@ -16,11 +17,11 @@ def until(code, seconds=20):
             return said
         time.sleep(0.25)
     return None
+SAID = ".then(() => 'done', (error) => 'refused: ' + error)"
 def command(name, args):
-    return run(
-        f"orden.invoke({json.dumps(name)}, {json.dumps(args)})"
-        ".then(() => 'done', (error) => 'refused: ' + error)"
-    )
+    return run(f"orden.invoke({json.dumps(name)}, {json.dumps(args)}){SAID}")
+def write(path, words, **more):
+    return run(taken("write_note", json.dumps({"path": str(path), "content": words, "was": "none", **more})) + SAID)
 def there(path):
     return run(f"orden.invoke('path_exists', {{ path: {json.dumps(str(path))} }})") is True
 def text_of(path):
@@ -32,7 +33,7 @@ folder = Path(root)
 plan = folder / "Plan.md"
 arrived = folder / "aux.md"
 for path, words in ((plan, "# Plan\n"), (arrived, "came from elsewhere\n")):
-    put = command("write_note", {"path": str(path), "content": words, "arrived": True, "was": "none"})
+    put = write(path, words, arrived=True)
     if put != "done":
         sys.exit(f"::error::the app put no {path.name} in the space: {put}")
 print(f"reserved: a note and one called aux.md put in {root}")
@@ -47,8 +48,8 @@ def device(name):
 def on_disk(name):
     return chr(ord(name[0]) + 0xFEE0) + name[1:] if device(name) else name
 failures = []
-def kept(what, name, args, made, words=None):
-    said = command(name, args) or ""
+def kept(what, said, made, words=None):
+    said = said or ""
     print(f"reserved: {what}: {said}")
     if said != "done":
         failures.append(f"{what} was refused, though a note's name may be a device's: {said!r}")
@@ -56,11 +57,11 @@ def kept(what, name, args, made, words=None):
         failures.append(f"{what} left no {made.name} in the space")
     if words is not None and text_of(made) != words:
         failures.append(f"{what} reads {text_of(made)!r}, not {words!r}")
-kept("renamed to nul.md", "rename_note", {"from": str(plan), "to": str(folder / "nul.md")}, folder / "nul.md", "# Plan\n")
-kept("renamed on to 'CON .md'", "rename_note", {"from": str(folder / "nul.md"), "to": str(folder / "CON .md")}, folder / "CON .md", "# Plan\n")
-kept("a folder made called COM¹", "create_folder", {"path": str(folder / "COM¹")}, folder / "COM¹")
-kept("a note first written as lpt1.md", "write_note", {"path": str(folder / "lpt1.md"), "content": "x", "was": "none"}, folder / "lpt1.md", "x")
-kept("copied to conin$.md", "copy_path", {"from": str(folder / "CON .md"), "to": str(folder / "conin$.md")}, folder / "conin$.md", "# Plan\n")
+kept("renamed to nul.md", command("rename_note", {"from": str(plan), "to": str(folder / "nul.md")}), folder / "nul.md", "# Plan\n")
+kept("renamed on to 'CON .md'", command("rename_note", {"from": str(folder / "nul.md"), "to": str(folder / "CON .md")}), folder / "CON .md", "# Plan\n")
+kept("a folder made called COM¹", command("create_folder", {"path": str(folder / "COM¹")}), folder / "COM¹")
+kept("a note first written as lpt1.md", write(folder / "lpt1.md", "x"), folder / "lpt1.md", "x")
+kept("copied to conin$.md", command("copy_path", {"from": str(folder / "CON .md"), "to": str(folder / "conin$.md")}), folder / "conin$.md", "# Plan\n")
 if there(folder / "nul.md") or there(plan):
     failures.append("a note renamed twice still holds a name it left")
 saved = run("orden.workspace.noteFrom('# NUL\\n\\nwords', orden.workspace.activeSpace.root).then((path) => path)")
@@ -82,11 +83,8 @@ for top in {disk, spaces}:
         if device(path.name):
             failures.append(f"the disk holds {path} under a device's name")
 at = f"path: {json.dumps(str(arrived))}"
-words = run(
-    f"orden.invoke('look_note', {{ {at} }})"
-    f".then((was) => orden.invoke('write_note', {{ {at}, content: 'still written\\n', was }}))"
-    ".then(() => 'done', (error) => 'refused: ' + error)"
-)
+again = taken("write_note", f"{{ {at}, content: 'still written\\n', was }}")
+words = run(f"orden.invoke('look_note', {{ {at} }}).then((was) => {again}){SAID}")
 command("create_folder", {"path": str(folder / "Kept")})
 moved = command("rename_note", {"from": str(arrived), "to": str(folder / "Kept" / "aux.md")})
 reads = text_of(folder / "Kept" / "aux.md")

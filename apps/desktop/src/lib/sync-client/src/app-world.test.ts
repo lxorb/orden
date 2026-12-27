@@ -581,7 +581,7 @@ const holdingOnly = {
   gone: () => Promise.resolve(),
   holdingWrites: (_from: string, run: () => Promise<void>) => run(),
 } as unknown as Parameters<typeof appWorld>[1]
-async function rewritingWhile(path: string, act: (disk: ReturnType<typeof appWorld>['disk']) => Promise<void>) {
+async function rewritingWhile(path: string, act: (disk: ReturnType<typeof appWorld>['disk']) => Promise<unknown>) {
   const { second, goOn } = fileTurns()
   try {
     const { disk } = appWorld(() => null, holdingOnly)
@@ -591,7 +591,8 @@ async function rewritingWhile(path: string, act: (disk: ReturnType<typeof appWor
       const words = await invoke('read_note', { path })
       reading()
       await second
-      await turn.write(() => invoke('write_note', { path, content: `${words}[[Trip]]\n` }))
+      const was = { token: tokenOf(words) }
+      await turn.write(() => invoke('write_note', { path, content: `${words}[[Trip]]\n`, was }))
     })
     await read
     const synced = act(disk)
@@ -604,7 +605,7 @@ async function rewritingWhile(path: string, act: (disk: ReturnType<typeof appWor
 }
 describe('a write or a removal by sync beside another write of the file in its turn', () => {
   const PLAN = '/s/Plan.md'
-  test.each<[string, (disk: ReturnType<typeof appWorld>['disk'], seen: Read) => Promise<void>]>([
+  test.each<[string, (disk: ReturnType<typeof appWorld>['disk'], seen: Read) => Promise<unknown>]>([
     ['a write', (disk, seen) => disk.write(PLAN, '# Plan\nfrom there\n', seen)],
     ['a removal', (disk, seen) => disk.remove(PLAN, seen)],
   ])('%s waits for that turn and leaves what it wrote', async (_, act) => {
@@ -701,9 +702,8 @@ describe('a space shared to read', () => {
         '/Shared/Trip/Later.md': '# Plan, changed\n',
         '/Shared/cat.png': 'bytes 3',
       })
-      await expect(invoke('write_note', { path: '/Shared/Mine.md', content: 'mine' })).rejects.toBeInstanceOf(
-        WriteRefused,
-      )
+      const mine = invoke('write_note', { path: '/Shared/Mine.md', content: 'mine', was: 'none' })
+      await expect(mine).rejects.toBeInstanceOf(WriteRefused)
       expect(notes.has('/Shared/Mine.md')).toBe(false)
     } finally {
       gate()

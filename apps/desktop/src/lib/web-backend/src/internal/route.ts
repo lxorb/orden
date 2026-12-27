@@ -1,4 +1,4 @@
-import type { Entry } from '@orden/contracts'
+import type { Entry, Took } from '@orden/contracts'
 import { joinPath, mustRead, nameOf, normalise } from '../../../platform/src/api'
 import type { Invoke } from '../../../crate/src/api'
 import type { Listing, Trashed } from '../web/store'
@@ -77,6 +77,8 @@ export async function internalInvoke<T>(command: string, args: Record<string, un
   }
   const [mount] = [...named]
   if (!mount) return crate<T>(command, args)
+  const { fresh } = (args.was ?? {}) as { fresh?: unknown }
+  if (typeof fresh === 'string') inWeb.was = { ...(args.was as object), fresh: mountOf(fresh)?.web ?? fresh }
   const pathArg = typeof args.path === 'string' ? args.path : args.root
   const at = (typeof pathArg === 'string' ? mountOf(pathArg)?.inside : undefined) ?? ''
   switch (command) {
@@ -100,10 +102,13 @@ export async function internalInvoke<T>(command: string, args: Record<string, un
       return treeOut(mount, await web<Entry>(command, inWeb)) as T
     case 'fresh_folder':
       return outOf(mount, await web<string>(command, inWeb)) as T
-    case 'trash_item':
+    case 'trash_item': {
+      const answer = await web<Took<Trashed>>(command, inWeb)
+      return (answer.made ? { ...answer, made: { ...answer.made, from: outOf(mount, answer.made.from) } } : answer) as T
+    }
     case 'trash_words': {
-      const entry = await web<Trashed | 'changed' | null>(command, inWeb)
-      return (entry === 'changed' || entry === null ? entry : { ...entry, from: outOf(mount, entry.from) }) as T
+      const entry = await web<Trashed>(command, inWeb)
+      return { ...entry, from: outOf(mount, entry.from) } as T
     }
     default:
       return web<T>(command, inWeb)

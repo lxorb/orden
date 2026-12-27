@@ -81,6 +81,11 @@ describe('a drive waits for the app through native_app.endpoint (lxorb/orden-iss
     const own = sources.filter((path) => path !== SHARED)
     expect(own.filter((path) => waitsByItself(readFileSync(join(ROOT, path), 'utf8')))).toEqual([])
   })
+  test('no drive asks for a write without looking whether the app took it (lxorb/orden-issues#3195)', () => {
+    const blind = /invoke\(\s*(['"`])(?:write_note|write_bytes|delete_note|trash_item)\1/
+    expect(blind.test("await orden.invoke('write_note', { path })")).toBe(true)
+    expect(sources.filter((path) => blind.test(readFileSync(join(ROOT, path), 'utf8')))).toEqual([])
+  })
   test('the shared wait stops when the app ends and says what it saw, and takes the secret the app wrote', () => {
     const said = JSON.parse(execFileSync('python3', ['-c', ENDED, join(ROOT, 'scripts')], { encoding: 'utf8' })) as {
       said: string

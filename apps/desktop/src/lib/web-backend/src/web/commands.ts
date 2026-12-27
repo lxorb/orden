@@ -23,11 +23,11 @@ import {
   type SpaceLook,
   type Token,
   tokenFor,
+  type Took,
   unawaited,
   WELCOME,
   WELCOME_PATH,
   WELCOME_SPACE,
-  type WroteOver,
 } from '@orden/contracts'
 import { keptAway, NOT_HERE } from '../../../away/src/api'
 import { keptForGood } from '../../../kept-for-good/src/api'
@@ -111,20 +111,60 @@ async function seenAt(path: string, asked: Asked): Promise<Held | 'changed'> {
   if (await held(path)) return 'changed'
   throw new Error(`nothing is at ${path}`)
 }
-async function writtenOver({ path, raw, arrived }: Args, asked: Asked, next: Held, aside: boolean): Promise<WroteOver> {
+async function looked(path: string, raw?: unknown): Promise<Read> {
+  const row = await rowAt(path, raw)
+  if (!row) return (await held(path, raw)) ? { kind: 'unread' } : { kind: 'gone' }
+  return isNote(row) ? { ...(await standing(row)), kind: 'text', text: unmarked(row.content) } : standing(row)
+}
+const standing = async (row: Row) => ({
+  kind: 'unread' as const,
+  token: await tokenOf(row),
+  modified: row.modified,
+})
+async function nowAt(path: string): Promise<Read> {
+  const now = await looked(path, true)
+  return now.kind === 'gone' && (await held(path)) ? { kind: 'unread' } : now
+}
+const saidBy = (token: Token | null | undefined) => (typeof token === 'function' ? token() : (token ?? null))
+const standsIn = (asked: Asked, now: Read) =>
+  asked === 'none'
+    ? now.kind === 'gone'
+    : now.kind !== 'gone' && saidBy(asked.token) !== null && saidBy(asked.token) === saidBy(now.token)
+async function answered<T>(
+  path: string,
+  asked: Asked | undefined,
+  act: () => Promise<{ made?: T; row?: Row } | 'changed'>,
+): Promise<Took<T>> {
+  try {
+    const landed = await act()
+    if (landed === 'changed') return { took: false, now: await nowAt(path) }
+    const { row, ...made } = landed
+    return { took: true, now: row ? await standing(row) : { kind: 'gone' }, ...made }
+  } catch (error) {
+    const now = await nowAt(path).catch((): Read => ({ kind: 'unread' }))
+    const why = error instanceof Error ? error.message : String(error)
+    return { took: asked && standsIn(asked, now) ? false : null, now, why }
+  }
+}
+async function writtenOver(
+  { path, raw, arrived }: Args,
+  asked: Asked,
+  next: Held,
+  aside: boolean,
+): Promise<Row | null> {
   const at = normalise(path)
   const rows = rowsAt(at)
   if (asked === 'none') {
-    if (keptAway.under(at).some((one) => raw !== true || normalise(one.path) !== at)) return 'changed'
-    if (await rows.swap(at, null, next)) return null
-    if (parent(at) !== '/' && !(await rows.holds(parent(at)))) throw new Error(`there is no folder for ${path}`)
-    return 'changed'
+    if (keptAway.under(at).some((one) => raw !== true || normalise(one.path) !== at)) return null
+    const row = await rows.swap(at, null, next)
+    if (!row && parent(at) !== '/' && !(await rows.holds(parent(at)))) throw new Error(`there is no folder for ${path}`)
+    return row
   }
   const seen = await readAs(at, asked.token, raw)
-  if (!seen) return 'changed'
-  if (!aside || isNote(seen)) return (await rows.swap(at, seen, next)) ? null : 'changed'
-  if ((await trashItem(at, 'note', true, arrived === true, seen)) === 'changed') return 'changed'
-  return (await rows.swap(at, null, next, true)) ? null : 'changed'
+  if (!seen) return null
+  if (!aside || isNote(seen)) return rows.swap(at, seen, next)
+  if ((await trashItem(at, 'note', true, arrived === true, seen)) === 'changed') return null
+  return rows.swap(at, null, next, true)
 }
 async function renameNote(from: string, to: string, hold: boolean, alone: boolean, raw: boolean) {
   const source = normalise(from)
@@ -335,12 +375,12 @@ const spaceTaken = async (path: string, but?: string): Promise<boolean> =>
 const there = ({ path, raw }: Args) => held(path, raw)
 const secretKey = (name: string) => `ai-key/${name}`
 const madeAt = (path: string, next: Held) => rowsAt(path).swap(path, null, next, true)
-async function madeFresh(
+async function madeFresh<T>(
   path: string,
   fresh: string,
   taken: unknown,
-  make: (at: string) => Promise<boolean>,
-): Promise<string | null> {
+  make: (at: string) => Promise<T | null>,
+): Promise<{ made: string; row: T } | null> {
   const asked = normalise(fresh)
   const folder = parent(asked)
   const rest = normalise(path).slice(asked.length)
@@ -348,21 +388,26 @@ async function madeFresh(
   let name = basename(asked)
   for (;;) {
     const top = normalise(`${folder}/${name}`)
-    if (!(await held(top)) && (await make(`${top}${rest}`))) return `${name}${rest}`
+    const row = (await held(top)) ? null : await make(`${top}${rest}`)
+    if (row !== null) return { made: `${name}${rest}`, row }
     if (taken === 'refuse') return null
     tried.add(name)
     name = freePath(basename(asked), (one) => tried.has(one))
   }
 }
-async function written(args: Args, next: Held, aside: boolean): Promise<string | null> {
-  const { path, fresh, arrived, raw } = args
-  const asked = askedOf(path, args.was)
-  if (typeof fresh === 'string') {
-    if (asked) throw new Error(`${path} is new, so nothing was there to be read`)
-    return madeFresh(path, fresh, args.taken, (at) => madeAt(at, next))
+async function written(args: Args, next: Held, aside: boolean): Promise<Took> {
+  const { path, was, arrived, raw } = args
+  if (isRecord(was) && isString(was.fresh)) {
+    const { fresh, taken } = was
+    const make = (at: string) => madeAt(at, next)
+    return answered(path, undefined, async () => (await madeFresh(path, fresh, taken, make)) ?? 'changed')
   }
-  if (aside && arrived !== true && raw !== true && keptAway.at(path)) await bringBack(path)
-  return writtenOver(args, read(path, asked), next, aside)
+  const asked = read(path, askedOf(path, was))
+  return answered(path, asked, async () => {
+    if (aside && arrived !== true && raw !== true && keptAway.at(path)) await bringBack(path)
+    const row = await writtenOver(args, asked, next, aside)
+    return row ? { row } : 'changed'
+  })
 }
 const COMMANDS: Record<string, (args: Args) => unknown> = {
   async read_note({ path, raw }) {
@@ -371,12 +416,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     if (!isNote(row)) throw new Error(TOO_LARGE)
     return unmarked(row.content)
   },
-  async look_note({ path, raw }): Promise<Read> {
-    const row = await rowAt(path, raw)
-    if (!row) return (await held(path, raw)) ? { kind: 'unread' } : { kind: 'gone' }
-    const token = await tokenOf(row)
-    return isNote(row) ? { kind: 'text', text: unmarked(row.content), token } : { kind: 'unread', token }
-  },
+  look_note: ({ path, raw }) => looked(path, raw),
   async read_file({ path, start = 0, most = Infinity, raw }) {
     const row = await rowAt(path, raw)
     if (!row) throw new Error(`no file at ${path}`)
@@ -397,9 +437,11 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     written(args, { data: args.bytes instanceof Uint8Array ? toBase64(args.bytes) : args.base64 }, false),
   async delete_note({ path, was }) {
     const asked = read(path, askedOf(path, was))
-    if (asked === 'none') return (await held(path, true)) ? 'changed' : null
-    const seen = await readAs(path, asked.token)
-    return seen && (await rowsAt(path).drop(normalise(path), besideOf(path), seen)) ? null : 'changed'
+    return answered(path, asked, async () => {
+      if (asked === 'none') return (await held(path, true)) ? 'changed' : {}
+      const seen = await readAs(path, asked.token)
+      return seen && (await rowsAt(path).drop(normalise(path), besideOf(path), seen)) ? {} : 'changed'
+    })
   },
   rename_note: async ({ from, to, hold, alone, raw }) =>
     renameNote(inASpace(from), inASpace(to), hold === true, alone === true, raw === true),
@@ -408,8 +450,8 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     await rowsAt(path).mkdir(normalise(path))
   },
   async fresh_folder({ path }) {
-    const name = await madeFresh(path, path, 'next', (at) => rowsAt(at).mkdir(at))
-    return normalise(`${parent(normalise(path))}/${name}`)
+    const fresh = await madeFresh(path, path, 'next', async (at) => (await rowsAt(at).mkdir(at)) || null)
+    return normalise(`${parent(normalise(path))}/${fresh?.made}`)
   },
   remove_empty_folder: async ({ path }) => ((await rowsAt(path).remove(inASpace(path), {})) ? null : 'filled'),
   read_tree: ({ root, options, raw }) => tree(root, options ?? {}, raw === true),
@@ -458,12 +500,14 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   look_space: ({ path }) => lookAt(aSpace(path)),
   drop_space: ({ path, look, of }) => dropSeen(aSpace(path), look, of),
   async trash_item({ path, kind, alone, arrived, was, held: listing }) {
-    if (isRecord(listing) && (await listedGone(kind === 'space' ? path : inASpace(path), listing as Listing)))
-      return null
     const asked = askedOf(path, was)
-    const seen = asked && (await seenAt(path, asked))
-    if (seen === 'changed') return seen
-    return trashItem(kind === 'space' ? path : inASpace(path), kind, alone === true, arrived === true, seen)
+    const source = kind === 'space' ? path : inASpace(path)
+    return answered<Trashed>(path, asked, async () => {
+      if (isRecord(listing) && (await listedGone(source, listing as Listing))) return {}
+      const seen = asked && (await seenAt(path, asked))
+      const made = seen === 'changed' ? seen : await trashItem(source, kind, alone === true, arrived === true, seen)
+      return made === 'changed' ? made : { made }
+    })
   },
   trash_words: ({ path, content }) => {
     const source = deletable(path)
@@ -494,7 +538,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     const target = await firstSpot(
       join(folder, name),
       true,
-      async (one) => (await same(one)) || (!(await taken(one)) && (await madeAt(one, { data }))),
+      async (one) => (await same(one)) || (!(await taken(one)) && !!(await madeAt(one, { data }))),
     )
     const file = basename(target)
     return relative ? `${relative}/${file}` : file

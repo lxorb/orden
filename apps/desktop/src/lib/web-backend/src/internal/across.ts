@@ -1,4 +1,4 @@
-import { wasOf } from '@orden/contracts'
+import { tookOr, wasOf } from '@orden/contracts'
 import { invoke as crate } from '../../../crate/src/api'
 import {
   folderOf,
@@ -62,7 +62,7 @@ function diskSide(path: string): Side {
     async take(rest) {
       const seen = await crate('look_note', { path: at(rest) })
       const was = { token: seen.kind === 'gone' ? undefined : seen.token }
-      const drop = async () => (await crate('delete_note', { path: at(rest), was })) !== 'changed'
+      const drop = async () => tookOr(await crate('delete_note', { path: at(rest), was })) !== null
       return { ...(await arrivingFrom(at(rest))), drop }
     },
     empty: (rest) => crate('remove_empty_folder', { path: at(rest) }),
@@ -71,7 +71,7 @@ function diskSide(path: string): Side {
       if (refused) throw refused
       const folder = !coming[0]?.take
       const top = folder ? joinPath(folderOf(path), `.${crypto.randomUUID()}.orden.tmp`) : path
-      const wrote: { path: string; was: ReturnType<typeof overOwn> }[] = []
+      const mine: { path: string; was: ReturnType<typeof overOwn> }[] = []
       try {
         for (const { rest, take } of folder ? coming : [...coming].reverse()) {
           const one = under(top, rest)
@@ -80,9 +80,9 @@ function diskSide(path: string): Side {
             continue
           }
           const { bytes, modified, made } = await take()
-          if ((await crate('write_bytes', { path: one, bytes, was: 'none' })) === 'changed') throw new Error(TAKEN)
-          const was = overOwn(wasOf(await crate('look_note', { path: one })))
-          wrote.push({ path: one, was })
+          const wrote = tookOr(await crate('write_bytes', { path: one, bytes, was: 'none' }))
+          if (!wrote) throw new Error(TAKEN)
+          mine.push({ path: one, was: overOwn(wasOf(wrote.now)) })
           if (modified)
             await crate('set_file_times', { path: one, modified, created: made }).catch((error: unknown) => {
               log('warn', `${one} is there, without the dates it had - ${String(error)}`)
@@ -91,7 +91,7 @@ function diskSide(path: string): Side {
         if (folder) await crate('rename_note', { from: top, to: path })
       } catch (error) {
         if (folder) await crate('delete_folder', { path: top }).catch(() => undefined)
-        else for (const one of wrote) await crate('delete_note', one).catch(() => undefined)
+        else for (const one of mine) await crate('delete_note', one).catch(() => undefined)
         throw error
       }
     },

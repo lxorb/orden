@@ -1,4 +1,4 @@
-import { webPages, untilLoaded } from '@orden/contracts'
+import { mustTake, webPages, untilLoaded } from '@orden/contracts'
 import { emptyCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { CanvasStore } from '../../canvas/src/api'
 import { rooms } from '../../collab/src/api'
@@ -16,7 +16,8 @@ async function shipped(from: string, path: string) {
   const file = await fetch(`${BASE}demo/${from}`)
   await writeBytesIfAbsent(at(path), new Uint8Array(await file.arrayBuffer()))
 }
-const noted = (path: string, content: string) => invoke('write_note', { path, content, was: 'none' })
+const noted = async (path: string, content: string) =>
+  mustTake(path, await invoke('write_note', { path, content, was: 'none' }))
 export async function seed(): Promise<void> {
   holdDatabases(window)
   for (const { name, notes } of NEIGHBOURS) {

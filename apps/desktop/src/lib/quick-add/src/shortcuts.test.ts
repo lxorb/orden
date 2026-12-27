@@ -35,7 +35,7 @@ vi.mock('../../crate/src/native', () => ({
       }
       case 'file_there':
         return Promise.resolve(disk.notes.has(args.path ?? ''))
-      case 'write_bytes':
+      case 'write_own':
         disk.notes.set(args.path ?? '', new TextDecoder().decode(args.bytes))
         return Promise.resolve()
       default:

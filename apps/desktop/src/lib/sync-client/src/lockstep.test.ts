@@ -55,7 +55,8 @@ const FAULTS: [string, Omit<Options, 'seed'>][] = [
     {
       device: broken(({ disk }) => {
         const write = disk.write.bind(disk)
-        disk.write = (path, text, was) => (hash32(text) % 5 ? write(path, text, was) : Promise.resolve())
+        disk.write = (path, text, was) =>
+          hash32(text) % 5 ? write(path, text, was) : Promise.resolve({ kind: 'text', text })
       }),
     },
   ],

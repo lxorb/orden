@@ -25,6 +25,9 @@ pub fn words_in(bytes: &[u8]) -> Option<String> {
 pub fn rewritten(read: &[u8], content: &str) -> Option<Vec<u8>> {
     let (words, encoding) = decoded(read)?;
     let next = shaped(crlf_in(words.as_bytes()), words.starts_with(MARK), content);
+    if encoding == Encoding::Utf8 {
+        return Some(next.into_bytes());
+    }
     let bytes = encoded(&next, encoding)?;
     decoded(&bytes).is_some_and(|(back, _)| back == next).then_some(bytes)
 }

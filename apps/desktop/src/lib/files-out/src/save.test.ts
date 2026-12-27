@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { freshOf, withTook } from '../../../../test/look'
 
 const calls: { command: string; args: Record<string, unknown> }[] = []
 const onDisk = new Set<string>()
@@ -6,9 +7,9 @@ let typed = ''
 vi.mock('../../platform/src/tauri', () => ({
   isNative: true,
   isDesktop: true,
-  invoke: (command: string, args: Record<string, unknown> = {}) => {
+  invoke: withTook((command: string, args: Record<string, unknown> = {}) => {
     if (command === 'look_note') return Promise.resolve({ kind: 'unread' })
-    const fresh = typeof args.fresh === 'string'
+    const fresh = freshOf(args) !== undefined
     const at = String(args.path)
     const dot = at.lastIndexOf('.')
     let path = at
@@ -17,7 +18,7 @@ vi.mock('../../platform/src/tauri', () => ({
     }
     calls.push({ command, args: { ...args, path } })
     return Promise.resolve(fresh ? path.slice(path.lastIndexOf('/') + 1) : undefined)
-  },
+  }),
 }))
 let shown = 0
 const offered: unknown[] = []
@@ -52,7 +53,7 @@ beforeEach(() => {
   revealed.length = 0
 })
 const written = (): Map<string, unknown> =>
-  new Map(calls.filter((one) => one.command === 'write_bytes').map((one) => [String(one.args.path), one.args.bytes]))
+  new Map(calls.filter((one) => one.command.startsWith('write_')).map((one) => [String(one.args.path), one.args.bytes]))
 const words = (path: string) => new TextDecoder().decode(written().get(path) as Uint8Array)
 describe('writing a file', () => {
   test.each([
@@ -62,7 +63,7 @@ describe('writing a file', () => {
   ])('%s land as exactly those bytes, and the link index is told', async (_, body, bytes) => {
     const payload = typeof body === 'string' ? { text: body, mime: '' } : { bytes: body, mime: '' }
     await deliver('Note', 'md', 'Markdown', payload, () => Promise.resolve('C:/notes/Note.md'))
-    expect(calls).toEqual([{ command: 'write_bytes', args: { path: 'C:/notes/Note.md', bytes } }])
+    expect(calls).toEqual([{ command: 'write_picked', args: { path: 'C:/notes/Note.md', bytes } }])
     expect(heard).toEqual(['came back C:/notes/Note.md'])
   })
 })

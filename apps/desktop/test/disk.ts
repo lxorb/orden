@@ -1,6 +1,6 @@
 import { freePath } from '@orden/markdown/paths'
 import { scanNote, scanShortcut } from '@orden/scan/note'
-import { tokenOf, withLook } from './look'
+import { freshOf, mustBeOwn, tokenOf, withLook } from './look'
 export interface Entry {
   name: string
   path: string
@@ -69,21 +69,17 @@ export class Disk {
     return held !== undefined && typeof token === 'string' && token === tokenOf(held) ? null : 'changed'
   }
   private written(path: string, args: Record<string, unknown>, words: string): string | null | undefined {
-    if (args.was !== undefined && args.was !== null) {
+    const fresh = freshOf(args)
+    if (!fresh) {
       if (this.overWas(path, args.was) === 'changed') return 'changed'
       this.files.set(this.spelled(path) ?? path, words)
       return null
-    }
-    const fresh = text(args.fresh)
-    if (!fresh) {
-      this.files.set(this.spelled(path) ?? path, words)
-      return undefined
     }
     const folder = fresh.slice(0, fresh.lastIndexOf('/'))
     const held = (name: string) =>
       [...this.files.keys(), ...this.folders].some((one) => this.under(one, `${folder}/${name}`))
     const asked = fresh.slice(folder.length + 1)
-    if (args.taken === 'refuse' && held(asked)) return null
+    if (mustBeOwn(args) && held(asked)) return null
     const name = freePath(asked, held)
     this.files.set(`${folder}/${name}${path.slice(fresh.length)}`, words)
     return `${name}${path.slice(fresh.length)}`
@@ -264,5 +260,7 @@ export class Disk {
     return order(tree)
   }
 }
-export const freshAnswer = (args?: Record<string, unknown>): string | undefined =>
-  typeof args?.fresh === 'string' ? String(args.path).slice(args.fresh.lastIndexOf('/') + 1) : undefined
+export function freshAnswer(args?: Record<string, unknown>): string | undefined {
+  const fresh = freshOf(args)
+  return fresh === undefined ? undefined : String(args?.path).slice(fresh.lastIndexOf('/') + 1)
+}

@@ -3,6 +3,7 @@ import { SpaceRoles } from './roles'
 import { providePort, runAgentVerb, settingsWindow, webPages } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer } from './disk'
+import { withTook } from './look'
 import { answeredWithin, callerOf, type Caller, stopHeard } from '../src/lib/automation/src/api'
 import { hearAgents, tellAgents } from '../src/lib/automation/test/fakes'
 const theirs = new SpaceRoles()
@@ -87,17 +88,17 @@ let answer: Args = OK
 const asked: { command: string; args: Args }[] = []
 const askedAs = () => asked.filter((one) => one.command === 'agents_ask').map((one) => one.args.category)
 vi.mock('../src/lib/platform/src/tauri', () => ({
-  invoke: (command: string, args: Args = {}) => {
+  invoke: withTook((command: string, args: Args = {}) => {
     asked.push({ command, args })
     const root = workspace.spaces.find((one) => String(args.path).startsWith(`${one.root}/`))?.root ?? null
     const answers: Record<string, unknown> = {
       path_exists: ['/s/Work/Report.pages.pdf', file.path].includes(String(args.path)),
       held_at: { root, written: root, path: args.path },
-      write_note: args.fresh === undefined ? null : freshAnswer(args),
+      write_note: freshAnswer(args),
       agents_ask: answer,
     }
     return Promise.resolve(answers[command] ?? null)
-  },
+  }),
 }))
 vi.mock('../src/lib/automation/src/agent-events', async () => ({
   hearAgents: (await import('../src/lib/automation/test/fakes')).hearAgents,

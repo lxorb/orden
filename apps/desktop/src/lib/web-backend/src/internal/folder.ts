@@ -338,8 +338,8 @@ export class InternalFolder {
       return this.paths.size > size
     })
   }
-  async write(path: string, what: string | Uint8Array, was?: number | null | Check): Promise<number | null> {
-    let written: number | null = null
+  async write(path: string, what: string | Uint8Array, was?: number | null | Check): Promise<InternalEntry | null> {
+    let written: InternalEntry | null = null
     await this.change(async (wrote) => {
       written = null
       const there = this.paths.get(this.keyOf(path))
@@ -351,9 +351,9 @@ export class InternalFolder {
       wrote.add(key)
       const rewrote = from && typeof what === 'string' ? await this.bytes.rewrite(from, key, what) : undefined
       const size = rewrote ?? (await this.keep(key, what))
-      written = at
+      written = { made: at, ...there?.entry, key, modified: at, size }
       this.folders(path, at)
-      this.place(there?.path ?? path, { made: at, ...there?.entry, key, modified: at, size })
+      this.place(there?.path ?? path, written)
       if (there && rewrote === null) this.trashed.push(this.setAside(there, at))
       return true
     })

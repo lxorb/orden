@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { freshAnswer } from '../../../../test/disk'
+import { mustBeOwn, withTook } from '../../../../test/look'
 
 const order: string[] = []
 const said: { kind: string; path: string; text?: string }[] = []
@@ -8,14 +9,14 @@ let there = false
 let appears = false
 vi.mock('../../platform/src/tauri', () => ({
   platform: () => 'linux',
-  invoke: (command: string, args?: { taken?: string; fresh?: string }) => {
+  invoke: withTook((command: string, args?: Record<string, unknown>) => {
     order.push(command)
     if (command === 'look_note') return Promise.resolve({ kind: 'unread' })
     if (command === 'write_note' && appears) there = true
-    if (command === 'write_note' && there && args?.taken === 'refuse') return Promise.resolve(null)
-    if (command === 'write_note' && args?.fresh !== undefined) return Promise.resolve(freshAnswer(args))
+    if (command === 'write_note' && there && mustBeOwn(args)) return Promise.resolve(null)
+    if (command === 'write_note') return Promise.resolve(freshAnswer(args))
     return Promise.resolve(command === 'path_exists' ? there : undefined)
-  },
+  }),
 }))
 vi.mock('../../platform/src/windows', () => ({
   windows: {

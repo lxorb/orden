@@ -51,11 +51,15 @@ test('a locked note deleted here and brought back by an edit elsewhere is locked
       })
       const write = device.disk.write.bind(device.disk)
       device.disk.write = async (path, text, was) => {
-        const bring = () => write(path, text, was)
-        if (device.disk.files.has(path)) return bring()
+        let now = was
+        const bring = async () => {
+          now = await write(path, text, was)
+        }
+        if (device.disk.files.has(path)) return write(path, text, was)
         const space = [...(started?.core.spaces.values() ?? [])].find((one) => one.row.root === root)
         const coming = [...(space?.doing ?? [])].find(([, one]) => one.t === 'write' && `${root}/${one.to}` === path)
-        return landing(path, coming?.[0], root, 's', bring)
+        await landing(path, coming?.[0], root, 's', bring)
+        return now
       }
       return device
     },

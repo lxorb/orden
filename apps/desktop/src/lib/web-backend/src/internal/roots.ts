@@ -66,7 +66,7 @@ export const FILE_COMMANDS = new Set([
 ])
 export const TRASH_COMMANDS = new Set(['list_trash', 'restore_trash', 'purge_trash', 'purge_trash_older_than'])
 const ON_DISK: Record<string, readonly string[]> = { pty_spawn: ['folder'], same_pdf: ['space'] }
-export const PATH_ARGS = ['path', 'root', 'from', 'to', 'notePath', 'fresh'] as const
+export const PATH_ARGS = ['path', 'root', 'from', 'to', 'notePath'] as const
 export function forInternal(command: string, args: Record<string, unknown> = {}): boolean {
   if (TRASH_COMMANDS.has(command)) return mounted.size > 0
   return (ON_DISK[command] ?? (FILE_COMMANDS.has(command) ? PATH_ARGS : [])).some((key) => {

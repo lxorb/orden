@@ -1,5 +1,18 @@
 import { assetType, fromBase64, nameOf, normalise, parent, toBase64 } from '../../../platform/src/api'
-import { type Held, KEEP, readsAsText, type Row, type Rows, stillAs, type Trashed } from '../web/store'
+import { MOST_NOTE_BYTES } from '../web/commands'
+import {
+  asKept,
+  type Held,
+  KEEP,
+  readsAsText,
+  type Row,
+  rowAs,
+  type Rows,
+  shaped,
+  stillAs,
+  type Trashed,
+  unmarked,
+} from '../web/store'
 import type { KeptScan } from '../web/scans'
 import type { InternalEntry } from './difference'
 import type { Check, InternalFolder, InternalTrashed } from './folder'
@@ -49,8 +62,16 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
     async write(path, next) {
       await folder.write(inSpace(path), bytesOf(next))
     },
-    swap: async (path, seen, next, folders = false) =>
-      (await folder.write(inSpace(path), bytesOf(next), seen ? holding(path, seen) : free(path, folders))) !== null,
+    async swap(path, seen, next, folders = false) {
+      const check = seen ? holding(path, seen) : free(path, folders)
+      const held = 'content' in next ? { content: shaped(seen ?? undefined, next.content) } : next
+      const entry = await folder.write(inSpace(path), bytesOf(held), check)
+      if (!entry) return null
+      const sure = 'content' in held ? entry.size <= MOST_NOTE_BYTES : !readsAsText(path)
+      const row = sure ? undefined : await rowOf(path, entry).catch(() => undefined)
+      const words = 'content' in held ? { content: unmarked(held.content) } : asKept(path, held)
+      return row ?? rowAs(path, words, entry.made, entry.modified)
+    },
     drop: (path, beside, seen) =>
       folder.remove(inSpace(path), seen ? holding(path, seen) : (there) => Promise.resolve(!!there?.key), beside),
     async mkdir(path) {

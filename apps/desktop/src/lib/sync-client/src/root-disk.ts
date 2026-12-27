@@ -57,14 +57,14 @@ export class RootDisk implements Required<Omit<Disk, 'keep' | 'exists'>> {
     const said = await ask()
     return (await this.here(path, id)) ? said : left
   }
-  private async does(paths: readonly string[], act: () => Promise<unknown>, below = true): Promise<void> {
+  private async does<T>(paths: readonly string[], act: () => Promise<T>, below = true): Promise<T> {
     const { id } = this
     const stands = async () => {
       for (const path of paths)
         if (!(await this.here(path, id, below))) throw new RootLeft(`${this.space.row.root} is not there`)
     }
     await stands()
-    await act().finally(stands)
+    return await act().finally(stands)
   }
   lookedAt<T>(
     look: (disk: Looks, now: RootId) => Promise<T | null>,
@@ -132,7 +132,7 @@ export class RootDisk implements Required<Omit<Disk, 'keep' | 'exists'>> {
   async keep(path: string, text: string): Promise<Kept | null> {
     return (await this.bare.disk.keep(path, text)) ? ({ text } as Kept) : null
   }
-  write(path: string, text: string, was: Read): Promise<void> {
+  write(path: string, text: string, was: Read): Promise<Read> {
     return this.does([path], () => this.bare.disk.write(path, text, was))
   }
   writeBytes(path: string, bytes: Uint8Array, was: Read): Promise<void> {

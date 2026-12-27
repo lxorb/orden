@@ -13,7 +13,7 @@ import urllib.request
 from typing import Any, Callable
 from devtools import WINDOW, Session, crash
 from fresh_app import ended, fresh
-from native_app import Driven, free_port, press, run, waited
+from native_app import Driven, free_port, press, run, taken, waited
 
 PAGE = b"<!doctype html><title>page</title><body>a page</body>"
 SETTLED = 3
@@ -160,10 +160,10 @@ def of_a_folder(app: Driven) -> None:
         if not isinstance(root, str):
             raise SystemExit(f"no space {name}: {said}, {root}, {app.eval('return orden.workspace.spaces')}, {[one.name for one in pathlib.Path(app.env['ORDEN_SPACES_DIR']).iterdir()]}")
     trip = pathlib.Path(root) if pathlib.Path(root).is_dir() else pathlib.Path(root).parent
+    write = taken("write_note", "{ path: `${root}/${name}.md`, content: `# ${name}\\n${name.toLowerCase()} words\\n`, was: 'none' }")
     said = app.eval(
         "const ws = orden.workspace; const root = ws.activeSpace.root;"
-        " for (const name of ['Plain', 'Kept'])"
-        " await orden.invoke('write_note', { path: `${root}/${name}.md`, content: `# ${name}\\n${name.toLowerCase()} words\\n`, was: 'none' });"
+        f" for (const name of ['Plain', 'Kept']) await {write};"
         " await ws.loadTree(); for (const tab of [...ws.tabs]) ws.close(tab.id); await ws.open(`${root}/Plain.md`);"
         " ws.showPanel('tree');"
         " ws.bookmarks.put(root, [{ kind: 'note', path: 'Kept.md', text: '' }]); return ws.active?.path ?? null",

@@ -1,5 +1,6 @@
 import { needPort, providePort, WriteRefused } from '@orden/contracts'
 import { expect, test, vi } from 'vitest'
+import { tookOf } from '../../../../test/look'
 
 const WITH_PAPER = JSON.stringify({
   nodes: [
@@ -26,7 +27,7 @@ test('a notebook’s paper in a space shared to read still comes down from the a
       if (command === 'look_note') return Promise.resolve({ kind: 'text', text: disk.get(path) } as T)
       if (command === 'read_asset')
         return disk.has(path) ? Promise.resolve(disk.get(path) as T) : Promise.reject(new Error(`nothing at ${path}`))
-      if (command === 'write_bytes') return Promise.resolve(void disk.set(path, args?.bytes) as T)
+      if (command === 'write_bytes') return Promise.resolve(tookOf(command, void disk.set(path, args?.bytes)) as T)
       return Promise.resolve(undefined as T)
     },
   })
@@ -38,7 +39,7 @@ test('a notebook’s paper in a space shared to read still comes down from the a
     await carryNow(() => [{ path: '/Shared/Lecture.pages', id: 'n1', writes: false, space: 'Shared' }])
     expect(disk.get('/Shared/Lecture.pages.pdf')).toEqual(new Uint8Array([1, 2, 3]))
     await expect(
-      invoke('write_bytes', { path: '/Shared/Other.pdf', bytes: new Uint8Array([1]) }),
+      invoke('write_bytes', { path: '/Shared/Other.pdf', bytes: new Uint8Array([1]), was: 'none' }),
     ).rejects.toBeInstanceOf(WriteRefused)
   } finally {
     gate()

@@ -703,13 +703,14 @@ test('the disk of a space says nothing of another root and changes nothing in it
   expect(await disk.lies(`${one.root}/Nothing.md`)).toBe(true)
   expect(await disk.absent(`${one.root}/Nothing.md`, ONE)).toBeNull()
   const was = { kind: 'text', text: 'older words\n' } as const
-  for (const change of [
-    (hands: RootDisk) => hands.write(note, 'words', was),
-    (hands: RootDisk) => hands.move(note, `${one.root}/Moved.md`, 'file'),
-    (hands: RootDisk) => hands.remove(note, was),
-    (hands: RootDisk) => hands.mkdir(`${one.root}/Folder`),
-    (hands: RootDisk) => hands.rmdir(`${one.root}/Folder`),
-  ])
+  const changes: ((hands: RootDisk) => Promise<unknown>)[] = [
+    (hands) => hands.write(note, 'words', was),
+    (hands) => hands.move(note, `${one.root}/Moved.md`, 'file'),
+    (hands) => hands.remove(note, was),
+    (hands) => hands.mkdir(`${one.root}/Folder`),
+    (hands) => hands.rmdir(`${one.root}/Folder`),
+  ]
+  for (const change of changes)
     await expect(one.space().changes('one', { t: 'make', to: 'Note 1.md' }, change)).rejects.toThrow('is not there')
   expect([...one.disk.files]).toEqual([[note, 'older words\n']])
   expect([...one.disk.folders]).toEqual([one.root])

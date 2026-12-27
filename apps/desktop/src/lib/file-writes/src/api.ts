@@ -57,13 +57,13 @@ export async function writeBytesIfAbsent(path: string, bytes: Uint8Array): Promi
 }
 export async function writeBytes(path: string, bytes: Uint8Array, was: Was | 'picked'): Promise<void> {
   await writeBy(path, null, async () => {
-    if (was === 'picked') await invoke('write_bytes', { path, bytes })
+    if (was === 'picked') await invoke('write_picked', { path, bytes })
     else await writeBytesOver(invoke, path, bytes, was)
     await links.cameBack(path, false)
   })
 }
 export async function writeFresh(path: string, bytes: Uint8Array, fresh = path): Promise<string> {
-  const made = landedAt(fresh, await invoke('write_bytes', { path, bytes, fresh, taken: 'next' }))
+  const made = landedAt(fresh, await invoke('write_bytes', { path, bytes, was: { fresh, taken: 'next' } }))
   if (made === null) throw new Error(`${path} was not made`)
   await links.cameBack(made, false)
   await heard()?.made(made)

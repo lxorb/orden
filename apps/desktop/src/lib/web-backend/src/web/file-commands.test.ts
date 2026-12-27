@@ -1,8 +1,8 @@
 import 'fake-indexeddb/auto'
 import { readFileSync } from 'node:fs'
-import type { Invoke } from '@orden/contracts'
+import type { Invoke, Read, Took } from '@orden/contracts'
 import { afterEach, describe, expect, test } from 'vitest'
-import { overRead } from '../../../../../test/look'
+import { inShort, overRead } from '../../../../../test/look'
 import { safeName } from '../../../platform/src/api'
 import { staleSnapshots } from '../../../snapshots/src/api'
 import { InternalFolder } from '../internal/folder'
@@ -38,7 +38,7 @@ interface Listed {
 const TABLE = new URL('../../test/file-commands.json', import.meta.url)
 const cases = (JSON.parse(readFileSync(TABLE, 'utf8')) as Case[]).filter((one) => one.only !== 'disk')
 const rules = JSON.parse(readFileSync(new URL('../../test/rules.json', import.meta.url), 'utf8')) as Rules
-const PATHS = new Set(['path', 'root', 'from', 'to', 'fresh'])
+const PATHS = new Set(['path', 'root', 'from', 'to'])
 const encoder = new TextEncoder()
 const bytesOf = (body: Body) =>
   typeof body === 'string'
@@ -75,7 +75,8 @@ function told(answer: unknown, root: string): unknown {
   if (typeof answer !== 'object' || answer === null) return answer ?? null
   if (Array.isArray(answer)) return answer.map((one) => told(one, root))
   if ('children' in answer) return lines(answer as Listed, root).join(', ')
-  return Object.fromEntries(Object.entries(answer).filter(([key]) => !FIELDS.has(key)))
+  const kept = Object.entries(answer).filter(([key]) => !FIELDS.has(key))
+  return Object.fromEntries(kept.map(([key, value]) => [key, told(value, root)]))
 }
 async function follow(invoke: Invoke, { given, steps }: Case, root: string) {
   for (const [rel, body] of Object.entries(given)) {
@@ -101,22 +102,72 @@ async function follow(invoke: Invoke, { given, steps }: Case, root: string) {
       if (PATHS.has(key) && command !== 'read_theme') return [key, `${root}/${String(value)}`]
       if (key === 'bytes') return [key, encoder.encode(String(value))]
       if (value === 'read') return [key, { token }]
+      const fresh = key === 'was' && (value as { fresh?: string } | null)?.fresh
+      if (fresh) return [key, { ...(value as object), fresh: `${root}/${fresh}` }]
       return [key, value === 'binned' ? id : value]
     })
-    const said = await invoke<unknown>(command, Object.fromEntries(sent) as Record<string, unknown>).catch(() => ({
+    const step = `${command} ${JSON.stringify(args)}`
+    const whole = typeof answer === 'object' && answer !== null && 'took' in answer
+    const ask = whole ? invoke : inShort(invoke)
+    const said = await ask<unknown>(command, Object.fromEntries(sent) as Record<string, unknown>).catch(() => ({
       refused: true,
     }))
-    expect(told(said, root), `${command} ${JSON.stringify(args)}`).toEqual(answer)
-    if (typeof said !== 'object' || said === null) continue
+    expect(told(said, root), step).toEqual(answer)
     if (command === 'list_snapshots') versions = said as typeof versions
-    if ('token' in said) ({ token } = said)
-    if ('trashedAt' in said && 'id' in said) ({ id } = said)
+    const look = (whole ? (said as Took).now : said) as Partial<Extract<Read, { kind: 'text' }>> | null
+    if (look?.token) ({ token } = look)
+    if (look?.kind === 'text') expect(look.modified, step).toBeTypeOf('number')
+    const entry = said as { id?: unknown; trashedAt?: number } | null
+    if (entry?.trashedAt) ({ id } = entry)
   }
 }
 const stops: (() => void)[] = []
 afterEach(async () => {
   for (const stop of stops.splice(0)) stop()
   await new Promise((done) => (indexedDB.deleteDatabase('orden').onsuccess = done))
+})
+async function kept() {
+  const bytes = new MemoryBytes()
+  let moment = 0
+  const world = { now: () => (moment += 1), key: () => crypto.randomUUID(), foldsCase: true }
+  const folder = await InternalFolder.open('kept', bytes, world)
+  stops.push(mountRows('/web', internalRows(folder, '/web')), mountRoot({ root: '/kept', web: '/web', folder }))
+  return { bytes, folder }
+}
+const tokenIn = ({ now }: Took) => {
+  const token = 'token' in now ? now.token : undefined
+  return typeof token === 'function' ? token() : token
+}
+test.each<[string, typeof webInvoke, string]>([
+  ['the browser store', webInvoke, '/Space'],
+  ['a space Orden keeps', internalInvoke, '/kept'],
+])('the answer to a write in %s speaks of its own words, not of a later write', async (_, ask, root) => {
+  if (root === '/kept') await kept()
+  else await webInvoke('create_folder', { path: root })
+  const path = `${root}/a.md`
+  const write = (content: string, was: unknown) => ask<Took>('write_note', { path, content, was, arrived: true })
+  const [mine, theirs] = await Promise.all([write('mine', 'none'), write('theirs', { token: () => 'mine' })])
+  expect([mine.took, theirs.took]).toEqual([true, true])
+  expect([tokenIn(mine), tokenIn(theirs)]).toEqual(['mine', 'theirs'])
+  const token = 'token' in mine.now ? mine.now.token : undefined
+  const thrown = await ask<Took>('trash_item', { path, kind: 'note', alone: true, arrived: true, was: { token } })
+  expect(thrown.took).toBe(false)
+  const long = `${'x'.repeat(9000)}\r\n`
+  const wide = new Uint8Array([0xff, 0xfe, ...new Uint8Array(new Uint16Array([0x68, 0x69]).buffer)])
+  for (const args of [
+    { content: '\ufeffone\r\ntwo\r\n' },
+    { content: 'one\ntwo\n' },
+    { bytes: wide },
+    { content: long },
+    { content: `${long}two\n` },
+  ]) {
+    const { token: now } = await ask<{ token: unknown }>('look_note', { path })
+    const over = { path, was: { token: now }, arrived: true, ...args }
+    const said = await ask<Took>('bytes' in args ? 'write_bytes' : 'write_note', over)
+    const there = await ask<Read>('look_note', { path })
+    expect(said.took).toBe(true)
+    expect(tokenIn(said)).toBe(tokenIn({ took: true, now: there }))
+  }
 })
 test('a space is called what the table the desktop is held to says', () => {
   for (const [asked, called] of Object.entries(rules.names)) expect(safeName(asked), asked).toBe(called)
@@ -138,11 +189,7 @@ describe('the commands on files answer as the table the desktop is held to', () 
     expect(trash).toEqual(one.trash ?? {})
   })
   test.each(cases.filter((one) => !one.spaces))('in a space Orden keeps: $name', async (one) => {
-    const bytes = new MemoryBytes()
-    let moment = 0
-    const world = { now: () => (moment += 1), key: () => crypto.randomUUID(), foldsCase: true }
-    const folder = await InternalFolder.open('kept', bytes, world)
-    stops.push(mountRows('/web', internalRows(folder, '/web')), mountRoot({ root: '/kept', web: '/web', folder }))
+    const { bytes, folder } = await kept()
     await follow(internalInvoke, one, '/kept')
     expect(await filesUnder(internalInvoke, '/kept')).toEqual(one.after)
     const trash: Files = {}

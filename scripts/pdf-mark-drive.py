@@ -7,6 +7,7 @@ import time
 from pathlib import Path
 from heavy_paper import typed
 from linux_app import run
+from native_app import taken
 
 OUT = Path(sys.argv[1])
 def until(code, seconds=20):
@@ -26,22 +27,15 @@ if not root:
     sys.exit("::error::no space is open")
 folder = Path(root)
 lecture, leaflet, sketch = folder / "Lecture.pdf", folder / "Leaflet.pdf", folder / "Sketch.pages"
-def put(path, bytes_):
-    said = run(
-        f"orden.invoke('write_bytes', {{ path: {json.dumps(str(path))}, bytes: Uint8Array.from(atob({json.dumps(base64.b64encode(bytes_).decode())}), (one) => one.charCodeAt(0)), was: 'none' }})"
-        ".then(() => 'done', (error) => 'refused: ' + error)"
-    )
+def put(path, verb, content):
+    write = taken(verb, f"{{ path: {json.dumps(str(path))}, {content}, was: 'none' }}")
+    said = run(f"{write}.then(() => 'done', (error) => 'refused: ' + error)")
     if said != "done":
         sys.exit(f"::error::the app put no {path.name} in the space: {said}")
-put(lecture, typed([["Lecture"]], 24, 72, 120))
-put(leaflet, typed([["Leaflet"]], 24, 72, 120))
-BLANK = json.dumps('{"nodes":[],"edges":[]}')
-made_sketch = run(
-    f"orden.invoke('write_note', {{ path: {json.dumps(str(sketch))}, content: {BLANK}, was: 'none' }})"
-    ".then(() => 'done', (error) => 'refused: ' + error)"
-)
-if made_sketch != "done":
-    sys.exit(f"::error::the app put no Sketch.pages in the space: {made_sketch}")
+for paper, title in ((lecture, "Lecture"), (leaflet, "Leaflet")):
+    data = json.dumps(base64.b64encode(typed([[title]], 24, 72, 120)).decode())
+    put(paper, "write_bytes", f"bytes: Uint8Array.from(atob({data}), (one) => one.charCodeAt(0))")
+put(sketch, "write_note", f"content: {json.dumps('{"nodes":[],"edges":[]}')}")
 print(f"pdf mark: two PDFs and a blank notebook put in {root}")
 LISTED = "void orden.workspace.loadTree(), "
 if not until(

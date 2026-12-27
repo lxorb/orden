@@ -9,8 +9,7 @@ vi.mock('../../platform/src/tauri', () => ({
   invoke: withLook((command: string, args?: Record<string, unknown>) => {
     const path = typeof args?.path === 'string' ? args.path : ''
     if (command === 'path_exists') return Promise.resolve(path in notes)
-    if (typeof args?.fresh === 'string') return Promise.resolve(freshAnswer(args))
-    if (command !== 'read_note') return Promise.resolve(undefined)
+    if (command !== 'read_note') return Promise.resolve(freshAnswer(args))
     const doc = notes[path]
     return doc === undefined ? Promise.reject(new Error(`no ${path}`)) : Promise.resolve(doc)
   }),

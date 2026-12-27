@@ -1,5 +1,6 @@
 import { providePort } from '@orden/contracts'
 import { expect, test, vi } from 'vitest'
+import { tookOf } from '../../../../test/look'
 import { stillWriting, written } from '../../parting/src/api'
 import { invoke, invokeArriving, WRITES } from '../../platform/src/api'
 import { changeText, type HoldsOpen, hearWrites, writeBytes, writeBytesIfAbsent } from './api'
@@ -9,6 +10,7 @@ providePort('backend.web', {
   invoke: async <T>(command: string) => {
     if (command === shell.slow) await new Promise<void>((done) => (shell.answer = done))
     shell.asked.push(command)
+    if (command === 'write_note' || command === 'write_bytes') return tookOf(command) as T
     return (command === 'look_note' ? { kind: 'text', text: 'old\n', token: '1' } : null) as T
   },
 })
@@ -36,7 +38,7 @@ test.each([
   [
     'a file, while it is still being asked whether it is there',
     'path_exists',
-    'write_bytes',
+    'write_picked',
     () => writeBytes('/s/b.png', bytes, 'picked'),
   ],
 ])('the quit waits for a change to %s', async (_which, slow, last, change) => {

@@ -433,9 +433,9 @@ export class Mirror {
   }
   private async toStore(rel: string, { bytes, hash }: Words, over: Hash, work: Stamp | undefined) {
     if (work && bytes) {
-      const modified = await this.folder.write(rel, bytes, this.over(over))
-      if (modified === null) throw new ChangedSince(rel)
-      this.record(rel, hash, { size: work.size, mtime: work.mtime, modified })
+      const wrote = await this.folder.write(rel, bytes, this.over(over))
+      if (!wrote) throw new ChangedSince(rel)
+      this.record(rel, hash, { size: work.size, mtime: work.mtime, modified: wrote.modified })
     } else if (!(await this.disk.look(rel))) {
       if (!(await this.folder.remove(rel, this.over(over)))) throw new ChangedSince(rel)
       this.record(rel, null)
