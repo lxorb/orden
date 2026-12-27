@@ -337,6 +337,7 @@
   })
   const isFocus = (column: string, lane: string | null, row: Row): boolean =>
     rover?.column === column && rover.lane === lane && rover.card === rowKey(row)
+  const groupNamed = (name: string) => called(shownGroups, name)
   async function focusIn(name: string, laneKey: Value | undefined, row: Row | undefined) {
     await tick()
     const lane = nameOf(laneKey)
@@ -345,7 +346,7 @@
       board?.querySelector<HTMLElement>(`${place} [data-new-page]`)?.focus()
       return
     }
-    const group = called(shownGroups, name)
+    const group = groupNamed(name)
     const card = rowKey(row)
     const index = group ? rowsOf(group, laneKey).findIndex((one) => rowKey(one) === card) : -1
     if (index === -1) return

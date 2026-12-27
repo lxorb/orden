@@ -29,22 +29,22 @@
     pointed = next
     if (next.open !== null && next.index !== null) void slots[next.open]?.[next.index]?.ready?.()
   }
-  function start(make: () => unknown) {
-    if (chosenOn !== undefined) workspace.chosenOn(chosenOn)
-    workspace.focusPane(paneId)
+  function start(make: () => unknown, into = paneId, on = chosenOn) {
+    if (on !== undefined) workspace.chosenOn(on)
+    workspace.focusPane(into)
     return make()
   }
   async function launch(one: NewKindRow, slot: number, index: number) {
     if (launched) return
     launched = { open: slot, index }
     void one.ready?.()
-    const here = element
+    const [here, into, on] = [element, paneId, chosenOn]
     const card = here?.closest('[data-pane]')?.querySelector<HTMLElement>(':scope > .card')
     const still = !card || stillness() || (isDesktop && one.paintedApart)
     const drawn = still ? null : await sun?.outlineOf(one, slot, index)
     let grow = here && card && drawn ? growth(card, here, drawn, quarterOf(slot, slots.length)) : null
     void gone.then(() => grow?.())
-    const making = start(() => one.make(paneId))
+    const making = start(() => one.make(into), into, on)
     if (await Promise.race([gone, new Promise<false>((done) => setTimeout(done, LEFT_BEHIND, false))])) return
     try {
       await making

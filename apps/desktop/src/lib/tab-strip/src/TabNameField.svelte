@@ -15,7 +15,8 @@
     if (commit && typed.trim() !== was.trim()) void rename(typed)
   }
   async function rename(name: string) {
-    await (await tabKindLoaded(tab.kind)).rename?.(tab.id, name)
+    const { id, kind } = tab
+    await (await tabKindLoaded(kind)).rename?.(id, name)
   }
 </script>
 

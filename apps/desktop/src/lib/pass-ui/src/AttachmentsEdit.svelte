@@ -25,6 +25,10 @@
   let over = $state(false)
   let wrong = $state<string | null>(null)
   const shown = $derived(kept.filter((one) => !removing.includes(one.id)))
+  function taken(one: Picked) {
+    adding = [...adding, one]
+    oninput()
+  }
   async function took(files: readonly File[]) {
     wrong = null
     const fitting = files.filter((one) => one.size <= MOST_FILE_BYTES)
@@ -32,8 +36,7 @@
     for (const one of fitting) {
       try {
         const bytes = new Uint8Array(await one.arrayBuffer())
-        adding = [...adding, { id: newId(), name: one.name, type: one.type, bytes }]
-        oninput()
+        taken({ id: newId(), name: one.name, type: one.type, bytes })
       } catch {
         wrong = `${one.name} could not be read.`
       }

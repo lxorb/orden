@@ -31,16 +31,16 @@
     event.preventDefault()
     const look = { ...form, name: form.name.trim() }
     if (!look.name) return
-    const sheet = asked
+    const [on, sheet] = [ui, asked]
     void doing.run(async () => {
       if (editing) {
         const merged = mergedFields(was, look, lookOf(editing))
         await pass.updateVault(editing.id, { ...merged, mark: merged.mark })
-        ui.shut(sheet)
+        on.shut(sheet)
       } else {
         const made = await pass.createVault(look)
-        ui.shut(sheet)
-        await ui.choose({ kind: 'vault', vault: made.id, folder: null })
+        on.shut(sheet)
+        await on.choose({ kind: 'vault', vault: made.id, folder: null })
       }
     }, 'The vault could not be kept.')
   }

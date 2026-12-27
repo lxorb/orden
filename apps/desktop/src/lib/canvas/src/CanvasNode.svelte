@@ -168,8 +168,9 @@
     const menu = (event: MouseEvent) => {
       event.preventDefault()
       event.stopPropagation()
+      const on = canvasPath
       void Promise.all([pressLoaded(editorMenu), commandRowsLoaded()]).then(([{ showEditorMenu }]) =>
-        showEditorMenu(event, view, canvasPath),
+        showEditorMenu(event, view, on),
       )
     }
     const focused = () => views.hold(view)

@@ -64,10 +64,11 @@
     else void remote.keep((kept) => withOwn(kept, host.id, { name: typed.trim() }))
   }
   async function remove() {
-    const sure = await prompt.confirm({ title: host.name, confirmLabel: 'Remove', danger: true })
+    const { id, name } = host
+    const sure = await prompt.confirm({ title: name, confirmLabel: 'Remove', danger: true })
     if (!sure) return
     onback()
-    await remote.keep((kept) => withoutOwn(kept, host.id))
+    await remote.keep((kept) => withoutOwn(kept, id))
   }
 </script>
 

@@ -19,19 +19,21 @@
   const span = $derived(new Intl.DateTimeFormat(region(), { dateStyle: 'medium', timeStyle: 'short' }))
   const spanOf = (session: Session) => span.formatRange(session.start, session.end)
   async function earlier() {
+    const [from, { id }] = [pane, grant]
     shown += FIRST
-    while (sessions.length < shown && pane.earlier) await pane.readEarlier()
+    while (sessionsOf(from.calls, id).length < shown && from.earlier) await from.readEarlier()
   }
   async function keep(session: Session) {
     await keepInNote(await sessionMarkdown(grant.name, [...session.calls].reverse()))
   }
   async function clear() {
+    const [from, { id }] = [pane, grant]
     const sure = await prompt.confirm({
       title: `Clear what ${grant.name} did?`,
       confirmLabel: 'Clear',
       danger: true,
     })
-    if (sure) await pane.clearLog(grant.id)
+    if (sure) await from.clearLog(id)
   }
 </script>
 

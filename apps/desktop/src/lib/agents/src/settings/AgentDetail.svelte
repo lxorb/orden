@@ -53,6 +53,7 @@
     change((one) => withListed(one, list, word, on))
   }
   async function remove() {
+    const [from, { id }] = [pane, grant]
     const sure = await prompt.confirm({
       title: `Remove ${grant.name}?`,
       detail: 'Its token stops working.',
@@ -61,7 +62,7 @@
     })
     if (!sure) return
     onback()
-    await pane.change(grant.id, () => null)
+    await from.change(id, () => null)
   }
   let moving = $state.raw<{ limit: Limit; value: number } | null>(null)
   const limitOf = (limit: Limit) => (moving?.limit === limit ? moving.value : grant.limits[limit])

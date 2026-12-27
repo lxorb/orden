@@ -15,9 +15,10 @@
   function adopted(event: SubmitEvent) {
     event.preventDefault()
     if (password === '') return
-    const { sheet } = ui
+    const on = ui
+    const { sheet } = on
     void doing.run(async () => {
-      if (await pass.adoptAccountPass(password)) ui.shut(sheet)
+      if (await pass.adoptAccountPass(password)) on.shut(sheet)
       else doing.wrong = 'That is not the password of this account’s Pass.'
     }, 'That Pass could not be opened.')
   }

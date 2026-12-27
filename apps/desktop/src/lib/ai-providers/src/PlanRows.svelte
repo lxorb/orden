@@ -35,30 +35,32 @@
   async function signInTo(kind: LocalKind) {
     const { program } = plan
     if (!program) return
+    const [account, tell] = [{ id: provider.id, kind }, trouble]
     const { signIn } = await pressLoaded(signingInCode)
-    const account = { id: provider.id, kind }
     try {
       await signIn(account, program)
       plans.watch(account)
     } catch (error) {
-      trouble(message(error, 'Could not sign in.'))
+      tell(message(error, 'Could not sign in.'))
     }
   }
   async function continueWithChatgpt() {
     const mine = ++signIns
+    const [account, again, tell] = [provider, refresh, trouble]
     signingIn = true
-    trouble('')
+    tell('')
     try {
-      await signInToPlan(provider.id)
-      await refresh(provider)
+      await signInToPlan(account.id)
+      await again(account)
     } catch (error) {
-      trouble(signInTrouble(error))
+      tell(signInTrouble(error))
     } finally {
       if (signIns === mine) signingIn = false
     }
   }
   function signOutOfChatgpt() {
-    void signOutOfPlan(provider.id).catch((error: unknown) => trouble(message(error, 'Could not sign out.')))
+    const tell = trouble
+    void signOutOfPlan(provider.id).catch((error: unknown) => tell(message(error, 'Could not sign out.')))
   }
 </script>
 

@@ -140,7 +140,10 @@
     })
     if (agreed) unpick(pass.remove(ids))
   }
-  const unpick = (done: Promise<unknown>) => orSaid(done.then(() => (ui.picked = null)))
+  function unpick(done: Promise<unknown>) {
+    const on = ui
+    orSaid(done.then(() => (on.picked = null)))
+  }
 </script>
 
 {#snippet act(label: string, run: () => void, danger = false)}

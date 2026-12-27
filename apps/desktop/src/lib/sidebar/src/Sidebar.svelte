@@ -258,9 +258,10 @@
   function showTabMenu(event: MouseEvent, id: Shown, label: string) {
     if (id === 'scratchpad') return
     event.preventDefault()
+    const on = side
     const making = async () => (id === 'tree' ? (await rowMenus()).newFileRows(HERE) : sidebarPart(id)?.menu?.())
     void Promise.all([pressLoaded(panelMenus), untilLoaded(making)]).then(([{ panelMenu }, rows = []]) =>
-      menu.show(event, panelMenu(id, side, [...rows]), { title: label }),
+      menu.show(event, panelMenu(id, on, [...rows]), { title: label }),
     )
   }
   function showSpaceMenu(event: MouseEvent) {

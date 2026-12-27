@@ -25,10 +25,11 @@
     return arrived(canMakeSshKey(), (can) => (canGenerate = can))
   })
   async function generated() {
-    if (content.kind !== 'ssh') return
-    const made = await newSshKey(content.title.trim().replace(/\s+/g, '-'))
-    content.privateKey = made.privateKey
-    content.publicKey = made.publicKey
+    const into = content
+    if (into.kind !== 'ssh') return
+    const made = await newSshKey(into.title.trim().replace(/\s+/g, '-'))
+    into.privateKey = made.privateKey
+    into.publicKey = made.publicKey
     oninput()
   }
   function filledPublic() {

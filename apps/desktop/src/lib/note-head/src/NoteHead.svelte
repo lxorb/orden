@@ -46,7 +46,8 @@
     open = null
   }
   async function unlock() {
-    if (await pageLock.unlock(path, { ask: true })) await caretBack(path, paneId)
+    const [note, pane] = [path, paneId]
+    if (await pageLock.unlock(note, { ask: true })) await caretBack(note, pane)
   }
   function outside(event: PointerEvent) {
     if (open !== null && box && !layerHolds(box, event.target as Node)) close()

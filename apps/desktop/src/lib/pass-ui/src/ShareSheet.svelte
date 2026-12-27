@@ -159,14 +159,14 @@
     }
   }
   async function handedOn() {
-    const here = now
+    const [here, able] = [now, heirs]
     const to = await prompt.choose({
       until: pass.opened,
       title: 'Transfer ownership to',
-      options: heirs.map((one) => ({ id: one.email, label: nameOf(one) })),
+      options: able.map((one) => ({ id: one.email, label: nameOf(one) })),
     })
     if (!to) return
-    const heir = heirs.find((one) => one.email === to)
+    const heir = able.find((one) => one.email === to)
     const agreed = await asks({
       title: `Make ${heir ? nameOf(heir) : to} the owner?`,
       detail: 'You stay a manager of the vault.',
@@ -178,17 +178,17 @@
   async function left() {
     if (!vault) return
     const { id } = vault
-    const sheet = asked
+    const [here, on, sheet] = [now, ui, asked]
     const agreed = await asks({
       title: `Leave ${vault.name}?`,
       detail: 'Its items leave this device. Somebody who manages it can invite you again.',
       confirmLabel: 'Leave',
     })
     if (!agreed) return
-    await doing.run(async () => {
+    await here.doing.run(async () => {
       await pass.leave(id)
-      ui.shut(sheet)
-      await ui.choose({ kind: 'all' })
+      on.shut(sheet)
+      await on.choose({ kind: 'all' })
     }, 'You could not leave the vault.')
   }
   function hidden(on: boolean) {

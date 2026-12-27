@@ -53,6 +53,8 @@
     const ctx = element.getContext('2d')
     if (!ctx) return
     const on = element
+    const colours = palette
+    const camera = { x: page.x + page.width / 2, y: page.y + page.height / 2, scale }
     const backed = !!page.file && !!page.page
     const paper =
       page.file && page.page
@@ -63,8 +65,7 @@
     const over = paper ? (inked ??= document.createElement('canvas')) : on
     sized(over, width, height)
     const into = over.getContext('2d')
-    const camera = { x: page.x + page.width / 2, y: page.y + page.height / 2, scale }
-    if (into) paintSketch(into, sheet.ink, { camera, width: WIDE, height: tall, ratio }, palette)
+    if (into) paintSketch(into, sheet.ink, { camera, width: WIDE, height: tall, ratio }, colours)
     if (!paper) return
     ctx.setTransform(1, 0, 0, 1, 0, 0)
     ctx.clearRect(0, 0, width, height)

@@ -95,8 +95,9 @@
   function showMenu(event: MouseEvent, tab: Tab) {
     event.preventDefault()
     event.stopPropagation()
+    const pane = paneId
     void here(tabMenus(tab.kind)).then(({ tabMenu, tabMenuTitle }) =>
-      menu.show(event, tabMenu(tab, paneId), { title: tabMenuTitle(tab, paneId) }),
+      menu.show(event, tabMenu(tab, pane), { title: tabMenuTitle(tab, pane) }),
     )
   }
   let onMark = false
@@ -105,7 +106,8 @@
   }
   function showStripMenu(event: MouseEvent) {
     if (document.elementFromPoint(event.clientX, event.clientY) !== strip) return
-    void here(pressLoaded(stripMenus)).then(({ stripMenu }) => menu.show(event, stripMenu(paneId)))
+    const pane = paneId
+    void here(pressLoaded(stripMenus)).then(({ stripMenu }) => menu.show(event, stripMenu(pane)))
   }
   const LEAD = 8
   const TOP = 5
@@ -313,11 +315,12 @@
     }
     void (by ? workspace.closeAsking(tab.id) : closeByKey(tab.id))
   }
+  const frontPick = () => strip?.querySelector<HTMLElement>(`.pick[data-tab="${activeId}"]`)
   async function closeByKey(id: string) {
     await workspace.closeAsking(id)
     await tick()
     if (workspace.tabs.some((one) => one.id === id)) return
-    const next = strip?.querySelector<HTMLElement>(`.pick[data-tab="${activeId}"]`)
+    const next = frontPick()
     next?.focus()
     if (next) staysOn(next)
   }
@@ -342,9 +345,10 @@
     }
     if (event.button !== 0) return
     if (!carry) {
+      const pane = paneId
       void here(untilLoaded(tabCarrying)).then((one) => {
         carry = one
-        if (drag.on) one.follow(drag, paneId)
+        if (drag.on) one.follow(drag, pane)
       })
     }
     if (!picks.loaded) void loadPicking()

@@ -7,6 +7,7 @@ import { dirname, resolve, sep } from 'node:path'
 import { check as checkModules, LATE, moduleOf, ROOT } from './scripts/modules.mjs'
 import { floatingCommand } from './scripts/floating-command.mjs'
 import { droppedLoads } from './scripts/dropped-loads.mjs'
+import { lateProps } from './scripts/late-props.mjs'
 import { handRetry } from './scripts/hand-retry.mjs'
 import { deepLists } from './scripts/deep-lists.mjs'
 import { eventClock } from './scripts/event-clock.mjs'
@@ -639,6 +640,7 @@ export default tseslint.config(
           'event-clock': eventClock,
           'stoppable-awaits': stoppableAwaits,
           'dropped-loads': droppedLoads,
+          'late-props': lateProps,
           ...syntaxRules,
         },
       },
@@ -658,6 +660,10 @@ export default tseslint.config(
       'orden/event-clock': 'error',
       'orden/dropped-loads': 'error',
     },
+  },
+  {
+    files: ['**/*.svelte'],
+    rules: { 'orden/late-props': 'error' },
   },
   {
     files: ENGINE_FILES,

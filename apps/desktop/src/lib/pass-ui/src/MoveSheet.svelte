@@ -9,9 +9,9 @@
   const asked = $derived(ui.asked('move'))
   function moved(vault: string, folder: string | null) {
     if (!asked) return
-    const { ids } = asked
-    ui.close()
-    orSaid(pass.move(ids, vault, folder).then(() => (ui.picked = null)))
+    const [on, { ids }] = [ui, asked]
+    on.close()
+    orSaid(pass.move(ids, vault, folder).then(() => (on.picked = null)))
   }
 </script>
 

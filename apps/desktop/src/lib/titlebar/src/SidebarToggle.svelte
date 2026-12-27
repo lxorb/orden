@@ -30,10 +30,11 @@
     if (byKey) void handOn(event.currentTarget)
   }
   async function handOn(from: HTMLElement, left = 8) {
+    const on = side
     await tick()
     const lost = !from.isConnected || from.closest('[inert]') !== null
     if (!lost || (document.activeElement !== document.body && document.activeElement !== from)) return
-    const other = [...document.querySelectorAll<HTMLElement>(`[data-side-toggle="${side}"]`)].find(
+    const other = [...document.querySelectorAll<HTMLElement>(`[data-side-toggle="${on}"]`)].find(
       (one) => one !== from && one.isConnected && one.closest('[inert]') === null,
     )
     if (other) other.focus()

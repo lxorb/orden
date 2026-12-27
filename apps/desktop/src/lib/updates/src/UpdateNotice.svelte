@@ -50,9 +50,10 @@
   })
   async function restart() {
     restarting = true
+    const [to, from] = [version, channel]
     try {
-      if (system) command = await (await import('./system-update')).updateBySystem(version, channel)
-      else await (moving ? (await import('./app-place')).moveToApplications() : restartToUpdate(channel))
+      if (system) command = await (await import('./system-update')).updateBySystem(to, from)
+      else await (moving ? (await import('./app-place')).moveToApplications() : restartToUpdate(from))
     } catch (error) {
       log('error', `update: ${String(error)}`)
     }

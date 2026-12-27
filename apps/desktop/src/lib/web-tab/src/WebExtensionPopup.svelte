@@ -26,12 +26,13 @@
     })
   }
   onMount(() => {
+    const own = popped
     let gone = false
     let unlisten: (() => void) | null = null
     void import('../../windows/src/api')
       .then(({ hearHere }) =>
         hearHere('orden://extension-popup', (said) => {
-          size = extensions.heardPopup(popped, said) ?? size
+          size = extensions.heardPopup(own, said) ?? size
         }),
       )
       .then((stop) => {
@@ -40,7 +41,7 @@
       })
       .catch(() => undefined)
     void extensions
-      .build(popped, () => {
+      .build(own, () => {
         const box = gone ? null : inside?.getBoundingClientRect()
         return box ? { x: box.x, y: box.y, width: box.width, height: box.height } : null
       })

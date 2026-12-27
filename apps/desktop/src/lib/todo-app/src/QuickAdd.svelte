@@ -21,12 +21,13 @@
   })
   async function add(event: Event) {
     event.preventDefault()
-    const start = nav.screen === 'list' && nav.view === 'today' ? shown.today : undefined
+    const on = nav
+    const start = on.screen === 'list' && on.view === 'today' ? shown.today : undefined
     const added = await field?.add((read) => {
       const dated = read.start !== undefined || read.deadline !== undefined
       return addTodo(shown, start === undefined || dated ? read : { ...read, start })
     })
-    if (added && field?.empty()) nav.adding = null
+    if (added && field?.empty()) on.adding = null
   }
 </script>
 

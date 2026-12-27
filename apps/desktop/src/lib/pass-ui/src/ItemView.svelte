@@ -92,8 +92,9 @@
     if (agreed) await pass.remove([id])
   }
   async function duplicated() {
+    const on = ui
     const made = await pass.duplicate(item.id)
-    await ui.openItem(made.id)
+    await on.openItem(made.id)
   }
   function shareEntries(): Promise<MenuEntry[]> {
     return Promise.resolve([

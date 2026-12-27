@@ -122,12 +122,13 @@
       return
     }
     const mine = { host }
+    const from = tab
     opening = mine
     void chat.openThread(want, false).finally(() => {
       if (opening !== mine) return
       opening = null
       const gone = !chat.threadOf(want)
-      if (gone) tab.address = undefined
+      if (gone) from.address = undefined
       if (chat.host !== host) return
       if (gone) chat.newThread()
       chat.listing = true

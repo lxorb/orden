@@ -136,8 +136,9 @@
     aim = Infinity
     unfolded = false
     const box = talk
+    const greeted = untrack(() => hello)
     void tick().then(() => {
-      if (box && box === talk && !hello) toEnd(box)
+      if (box && box === talk && !greeted) toEnd(box)
     })
   })
   $effect(() => {

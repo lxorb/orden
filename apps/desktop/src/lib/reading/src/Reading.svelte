@@ -36,14 +36,14 @@
   let latest = 0
   let redraw: ReturnType<typeof setTimeout> | undefined
   let undrawn: (() => void) | undefined
-  function basesIn(surface: HTMLElement, from: string | null): () => void {
+  function basesIn(surface: HTMLElement, { note, path }: Tab): () => void {
     if (!surface.querySelector('[data-base-code], .embed-file[data-kind="base"]')) return () => undefined
     let stop: (() => void) | null = null
     let stopped = false
     const mounting = () => import('../../views/src/api').then((one) => one.baseMounting())
     void untilLoaded(mounting).then(({ mountBases }) => {
       if (stopped) return
-      stop = mountBases(surface, from, tab.note.shared !== null)
+      stop = mountBases(surface, path, note.shared !== null)
       if (page) page = pageOf(surface, page.text)
       if (finding) reveal()
     })
@@ -66,13 +66,14 @@
   const reach = $derived(reachKey(tab.drawn, tab.path, links))
   async function draw() {
     const mine = ++latest
-    const source = untrack(() => ({ text: tab.doc, path: tab.path }))
-    const next = await readingHtml(source, theme.current, trustsHtmlIn(tab.note), tagAnchor).catch((error: unknown) => {
+    const own = tab
+    const source = untrack(() => ({ text: own.doc, path: own.path }))
+    const next = await readingHtml(source, theme.current, trustsHtmlIn(own.note), tagAnchor).catch((error: unknown) => {
       console.error('the note could not be rendered', error)
       return unreadableHtml(source.text)
     })
     if (mine !== latest) return
-    const kept = page && scroller ? (held ?? spotIn(scroller, page)) : tab.spot
+    const kept = page && scroller ? (held ?? spotIn(scroller, page)) : own.spot
     const sizes = surface ? sizesOf(surface) : []
     html = next
     await tick()
@@ -81,13 +82,13 @@
     placeHead(surface)
     const { element } = (page = pageOf(surface, source.text))
     if (kept) hold(kept)
-    else show(tab.anchor ?? 0)
+    else show(own.anchor ?? 0)
     requestAnimationFrame(() => {
       if (mine !== latest) return
       if (kept) keep()
-      else show(tab.anchor ?? 0)
+      else show(own.anchor ?? 0)
       undrawn?.()
-      const stops = [inlineFiles(element, workspace.rootAround(tab.path)), basesIn(element, tab.path)]
+      const stops = [inlineFiles(element, workspace.rootAround(own.path)), basesIn(element, own)]
       undrawn = () => {
         for (const stop of stops) stop()
       }

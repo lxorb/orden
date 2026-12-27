@@ -83,6 +83,7 @@
     return { ...content, title, websites }
   }
   async function saved() {
+    const on = ui
     const content = cleaned($state.snapshot(draft))
     const place = { vault, folder }
     if (isNew) placed = place
@@ -104,11 +105,12 @@
       item = await pass.attach(id, file)
       adding = adding.filter((one) => one !== file)
     }
-    ui.edited(item, source)
+    on.edited(item, source)
   }
   function cancel() {
-    void ui.leave().then((left) => {
-      if (left) ui.edited(null)
+    const on = ui
+    void on.leave().then((left) => {
+      if (left) on.edited(null)
     })
   }
   function onkeydown(event: KeyboardEvent) {

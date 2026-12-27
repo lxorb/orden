@@ -18,12 +18,11 @@
   const found = $derived(read.now?.value)
   const when = (stamp: number) => localDate(stamp, { dateStyle: 'medium', timeStyle: 'short' })
   async function restored(rev: number) {
-    const sheet = asked
-    const at = read.now
+    const [on, sheet, at] = [ui, asked, read.now]
     if (!sheet || !at) return
     try {
       await pass.restoreVersion(sheet.item, rev)
-      ui.shut(sheet)
+      on.shut(sheet)
     } catch (error) {
       at.value = { versions: [], wrong: message(error, 'The item could not be restored.') }
     }

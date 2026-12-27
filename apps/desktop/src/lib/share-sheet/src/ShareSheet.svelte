@@ -103,16 +103,16 @@
     event.preventDefault()
     const typed = (title ?? '').trim()
     if (busy || !place || (needsTitle && !typed)) return
-    const at = { place, kept }
+    const at = { place, kept, app, words: failed }
     busy = true
     trouble = ''
     try {
       const answer = await save(typed, place, space)
-      keepShared(app, at.kept, at.place.id)
+      keepShared(at.app, at.kept, at.place.id)
       answered(answer)
     } catch (error) {
       log('error', `shared: ${error instanceof Error ? error.message : String(error)}`)
-      trouble = failed(at.place)
+      trouble = at.words(at.place)
     } finally {
       busy = false
     }

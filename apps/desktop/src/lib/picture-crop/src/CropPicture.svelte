@@ -62,13 +62,14 @@
     if (!image || !ready || !less || busy) return
     busy = true
     wrong = null
+    const [note, putIn] = [notePath, place]
     try {
       const made = await cut(image, cutting, type)
       const bytes = await made.arrayBuffer()
       const extension = made.type === 'image/jpeg' ? 'jpg' : made.type.slice('image/'.length)
-      const stored = await storeBeside(bytes, notePath, `${(await sha256(bytes)).slice(0, 16)}.${extension}`)
+      const stored = await storeBeside(bytes, note, `${(await sha256(bytes)).slice(0, 16)}.${extension}`)
       if (gone) return
-      if (stored === null || !place(stored, cutting)) throw new Error('that did not work')
+      if (stored === null || !putIn(stored, cutting)) throw new Error('that did not work')
       onclose()
     } catch (error) {
       wrong = message(error, 'that did not work')
