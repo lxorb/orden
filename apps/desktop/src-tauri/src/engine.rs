@@ -257,23 +257,18 @@ mod tests {
         assert!(super::windowless_on(false, config.path()));
     }
     #[test]
-    fn every_profile_the_engine_opens_stays_open_for_the_app_s_life() {
+    fn a_profile_is_opened_by_the_runtime_alone() {
+        const OPENS: &str = "request_context_create_context(";
         let runtime =
             crate::app_dir().join("linux/tauri-runtime-cef/src/cef_impl/request_context.rs");
-        let mut open = Vec::new();
-        let mut checked = 0;
-        for path in crate::sources().into_iter().map(|(_, path)| path).chain([runtime]) {
-            let text = std::fs::read_to_string(&path).unwrap_or_default();
-            let text = text.split("#[cfg(test)]").next().unwrap_or_default();
-            let made = text.matches("= request_context_create_context(").count()
-                + text.matches("if request_context_create_context(").count();
-            checked += made;
-            if made > 0 && !text.contains("keep_open(") {
-                open.push(path.display().to_string());
-            }
-        }
-        assert!(checked >= 2, "no profile is opened where it was looked for");
-        assert!(open.is_empty(), "a profile that closes with its last page: {open:?}");
+        let opens = |path: &std::path::Path| {
+            let text = std::fs::read_to_string(path).unwrap_or_default();
+            text.split("#[cfg(test)]").next().unwrap_or_default().contains(OPENS)
+        };
+        assert!(opens(&runtime), "no profile is opened where it was looked for");
+        let own: Vec<_> =
+            crate::sources().into_iter().filter(|(_, path)| opens(path)).map(|one| one.0).collect();
+        assert!(own.is_empty(), "a profile that closes with its last page: {own:?}");
     }
     #[test]
     fn nothing_pumps_inside_with_webview() {

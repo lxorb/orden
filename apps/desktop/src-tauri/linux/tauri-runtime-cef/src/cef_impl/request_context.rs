@@ -104,7 +104,7 @@ fn data_store_directory_name(identifier: &[u8; 16]) -> String {
   )
 }
 
-type ProfileAnswered = Arc<Mutex<Option<Box<dyn FnOnce() + Send>>>>;
+type ProfileAnswered = Arc<Mutex<Option<Box<dyn FnOnce(Option<&mut RequestContext>) + Send>>>>;
 
 wrap_request_context_handler! {
   struct ProfileHandler {
@@ -113,25 +113,29 @@ wrap_request_context_handler! {
 
   impl RequestContextHandler {
     fn on_request_context_initialized(&self, request_context: Option<&mut RequestContext>) {
-      if let Some(request_context) = request_context {
+      if let Some(request_context) = request_context.as_deref() {
         keep_open(request_context);
       }
-      answer(&self.answered);
+      answer(&self.answered, request_context);
     }
   }
 }
 
-fn answer(answered: &ProfileAnswered) {
+fn answer(answered: &ProfileAnswered, request_context: Option<&mut RequestContext>) {
   let answered = answered.lock().unwrap().take();
   if let Some(answered) = answered {
-    answered();
+    answered(request_context);
   }
 }
 
 /// Opens the profile at `cache_path`, an absolute path under the root cache path, and
-/// returns at once. `answered` runs on the CEF UI thread when the engine has opened it or
-/// said that it cannot. A webview is only ever created in a profile that is open.
-pub fn open_profile(cache_path: &Path, answered: impl FnOnce() + Send + 'static) {
+/// returns at once. `answered` runs on the CEF UI thread with the open profile, or with
+/// [`None`] when the engine refused it. A webview is only ever created in a profile that is
+/// open.
+pub fn open_profile(
+  cache_path: &Path,
+  answered: impl FnOnce(Option<&mut RequestContext>) + Send + 'static,
+) {
   let settings = RequestContextSettings {
     cache_path: own_cache_path(cache_path),
     ..Default::default()
@@ -140,7 +144,7 @@ pub fn open_profile(cache_path: &Path, answered: impl FnOnce() + Send + 'static)
   let mut handler = ProfileHandler::new(answered.clone());
   if request_context_create_context(Some(&settings), Some(&mut handler)).is_none() {
     log::error!("the engine refused the profile {}", cache_path.display());
-    answer(&answered);
+    answer(&answered, None);
   }
 }
 
@@ -279,7 +283,7 @@ fn first_open(kept: &mut Vec<String>, cache_path: String) -> bool {
   true
 }
 
-pub fn keep_open(request_context: &RequestContext) {
+fn keep_open(request_context: &RequestContext) {
   let cache_path = CefString::from(&request_context.cache_path()).to_string();
   let first = KEPT_OPEN
     .lock()
@@ -341,7 +345,7 @@ mod kept_open_tests {
     assert_eq!(super::CARRIED, cfg!(target_os = "macos"));
     let source = include_str!("request_context.rs").replace('\r', "");
     let code = source.split("#[cfg(test)]").next().unwrap_or(&source);
-    let body = code.split("pub fn keep_open(").nth(1).unwrap_or_default();
+    let body = code.split("\nfn keep_open(").nth(1).unwrap_or_default();
     let body = body.split("\n}\n").next().unwrap_or_default();
     let first = body.find("if first {").expect("only a profile opened the first time");
     let carried = body.find("super::client::carry(request_context)").expect("its window");

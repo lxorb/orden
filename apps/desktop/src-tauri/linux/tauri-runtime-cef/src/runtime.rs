@@ -1866,7 +1866,7 @@ impl<T: UserEvent> WinitCefApp<T> {
       &context.cache_path,
       &context.own_profile,
     );
-    request_context::open_profile(&cache_path, move || {
+    request_context::open_profile(&cache_path, move |_| {
       answered.store(true, Ordering::Release);
       context.wake_event_loop();
     });

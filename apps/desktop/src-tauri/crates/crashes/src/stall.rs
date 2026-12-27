@@ -56,6 +56,7 @@ fn watch_once(app: &AppHandle, watched: &Watched) -> bool {
     let what = match how {
         Late::Stuck => doing,
         Late::Nested => format!("{doing}, in a nested loop"),
+        Late::Unknown => format!("{doing}, stuck or in a nested loop"),
         Late::Page => format!("{doing}, its page not answering"),
     };
     say(app, "warn", &format!("stall: the window has not answered for 1 s ({what})"));
@@ -104,8 +105,10 @@ enum Late {
     #[cfg_attr(not(windows), allow(dead_code))]
     Stuck,
     Nested,
+    Unknown,
     Page,
 }
+const NOT_LOOPED: Late = if cfg!(windows) { Late::Nested } else { Late::Unknown };
 struct Watched {
     app: AppHandle,
     #[cfg(windows)]
@@ -174,7 +177,7 @@ impl Watched {
         }
         match heard.recv_timeout(within) {
             Ok(()) => Answer::Answered,
-            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Answer::Late(Late::Nested),
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => Answer::Late(NOT_LOOPED),
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => Answer::Gone,
         }
     }

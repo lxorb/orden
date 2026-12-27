@@ -201,14 +201,7 @@ pub fn build(
         ..Page::new(app, owner.clone(), size, "about:blank".into())
     });
     let posted = on_ui(move || {
-        let settings = RequestContextSettings {
-            cache_path: profile.to_string_lossy().as_ref().into(),
-            ..Default::default()
-        };
-        let mut ready = Ready::new(Arc::new(Mutex::new(Some(Arc::clone(&making)))));
-        if request_context_create_context(Some(&settings), Some(&mut ready)).is_none() {
-            finished(&making, Err("the page's profile could not be opened".into()));
-        }
+        tauri_runtime_cef::open_profile(&profile, move |opened| made_in(opened, &making));
     });
     if !posted {
         return Err("the engine's thread could not be reached".into());
@@ -220,31 +213,22 @@ fn finished(page: &Page, outcome: Result<(), String>) {
         let _ = built.try_send(outcome);
     }
 }
-wrap_request_context_handler! {
-    struct Ready {
-        page: Arc<Mutex<Option<Arc<Page>>>>,
+fn made_in(profile: Option<&mut RequestContext>, page: &Arc<Page>) {
+    if profile.is_none() {
+        finished(page, Err("the page's profile could not be opened".into()));
+        return;
     }
-    impl RequestContextHandler {
-        fn on_request_context_initialized(&self, request_context: Option<&mut RequestContext>) {
-            let Some(page) = self.page.held().take() else {
-                return;
-            };
-            if let Some(context) = request_context.as_deref() {
-                tauri_runtime_cef::keep_open(context);
-            }
-            let mut client = Agent::new(Arc::clone(&page));
-            let made = browser_host_create_browser_sync(
-                Some(&windowless()),
-                Some(&mut client),
-                Some(&CefString::from("about:blank")),
-                Some(&browser_settings()),
-                None,
-                request_context,
-            );
-            if made.is_none() {
-                finished(&page, Err("the engine made no page".into()));
-            }
-        }
+    let mut client = Agent::new(Arc::clone(page));
+    let made = browser_host_create_browser_sync(
+        Some(&windowless()),
+        Some(&mut client),
+        Some(&CefString::from("about:blank")),
+        Some(&browser_settings()),
+        None,
+        profile,
+    );
+    if made.is_none() {
+        finished(page, Err("the engine made no page".into()));
     }
 }
 fn windowless() -> WindowInfo {

@@ -681,7 +681,9 @@ fn first_of_all(handle: &tauri::AppHandle) {
         pick_folder: tauri_runtime_cef::pick_folder_for,
         history: engine::history::history,
         open_profile: |profile, answered| {
-            engine::windowless::on_ui(move || tauri_runtime_cef::open_profile(&profile, answered));
+            engine::windowless::on_ui(move || {
+                tauri_runtime_cef::open_profile(&profile, |_| answered());
+            });
         },
     });
     engine::hear_keys();
