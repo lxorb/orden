@@ -111,11 +111,15 @@ pub fn terminal_history_forget(
     key: Option<String>,
 ) -> Result<(), String> {
     let root = root(&webview)?;
-    let gone = match key {
-        Some(key) => fs::remove_file(file(&root, space.as_deref(), &key)?),
-        None => orden_base::carry::delete(&root),
+    let (path, gone) = match key {
+        Some(key) => {
+            let path = file(&root, space.as_deref(), &key)?;
+            let gone = fs::remove_file(&path);
+            (path, gone)
+        }
+        None => (root.clone(), orden_base::carry::delete(&root)),
     };
-    unless_missing(gone).map_err(|error| error.to_string())
+    unless_missing(&path, gone).map_err(|error| error.to_string())
 }
 #[cfg(test)]
 mod tests {

@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::fs;
-use std::io::{ErrorKind, Read as _};
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Mutex;
@@ -20,6 +20,7 @@ use crate::verbs::{
 };
 use crate::Caller;
 use orden_base::clock;
+use orden_base::gone::{leads_nowhere, says_gone};
 use orden_base::paths::{
     at_most, below, made, opened_to_pour, own_folders, placed, real, real_entry, relative_to,
     unnamed, Place, Rooted, MOST_PICTURE,
@@ -408,7 +409,7 @@ fn done(
         FilesOp::Append => {
             let (old, rev) = match read_at(path, held) {
                 Ok(((old, rev), _)) => (old.ok_or("it is too large to add to")?, Some(rev)),
-                Err(why) if why.kind() == ErrorKind::NotFound => (Vec::new(), None),
+                Err(why) if says_gone(path, &why) => (Vec::new(), None),
                 Err(why) => return Err(format!("{}: {why}", path.display())),
             };
             written(path, &content(asked, &old)?, rev, "add to it again")?;
@@ -536,10 +537,14 @@ fn written(path: &Path, bytes: &[u8], rev: Option<String>, then: &str) -> Result
     landed(path, &bytes_over(path, bytes, &read_as(rev), held)?, then)
 }
 fn deleted(path: &Path, rev: Option<String>) -> Result<(), String> {
-    if path.is_file() {
-        return landed(path, &removed_if(path, &read_as(rev), held)?, READ_FIRST);
+    let refused = |why: std::io::Error| format!("{}: {why}", path.display());
+    match fs::metadata(path) {
+        Ok(there) if there.is_file() => {
+            landed(path, &removed_if(path, &read_as(rev), held)?, READ_FIRST)
+        }
+        Err(why) if !leads_nowhere(&why) => Err(refused(why)),
+        _ => orden_base::carry::delete(path).map_err(refused),
     }
-    orden_base::carry::delete(path).map_err(|why| format!("{}: {why}", path.display()))
 }
 fn walk(
     root: &Path,

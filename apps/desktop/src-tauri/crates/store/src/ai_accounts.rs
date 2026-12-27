@@ -2,8 +2,9 @@ use orden_base::wire::Wire;
 use std::fs;
 use std::path::{Path, PathBuf};
 
+use orden_base::gone::is_gone;
 use orden_base::kept;
-use orden_base::paths::{cannot, write_privately};
+use orden_base::paths::{cannot, if_there, write_privately};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use tauri::AppHandle;
@@ -16,11 +17,10 @@ static BRINGING: orden_base::Slow<()> = orden_base::Slow::new(());
 fn accounts(root: &Path) -> Result<&'static kept::Kept<Map<String, Value>>, String> {
     let (shelf, earlier) = (root.join(SHELF), root.join("accounts.json"));
     let _held = BRINGING.slowly();
-    if !shelf.try_exists().map_err(|error| cannot("read", &shelf, &error))? {
-        match fs::read(&earlier) {
-            Ok(text) => write_privately(&shelf, &text)?,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(cannot("read", &earlier, &error)),
+    if is_gone(&shelf) {
+        let read = if_there(&earlier, fs::read(&earlier));
+        if let Some(text) = read.map_err(|error| cannot("read", &earlier, &error))? {
+            write_privately(&shelf, &text)?;
         }
     }
     Ok(&ACCOUNTS)

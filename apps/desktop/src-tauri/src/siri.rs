@@ -111,7 +111,8 @@ fn gone(folder: &Path, id: &str) -> Result<(), String> {
     if !one_of_ours(id) {
         return Err(format!("{id} is not a task Shortcuts added"));
     }
-    unless_missing(fs::remove_file(folder.join(id)))
+    let path = folder.join(id);
+    unless_missing(&path, fs::remove_file(&path))
         .map_err(|error| format!("could not let go of {id}: {error}"))
 }
 pub fn left_inbox(app: &AppHandle) -> Option<PathBuf> {

@@ -10,6 +10,7 @@ use std::sync::Mutex;
 use std::sync::OnceLock;
 use tauri::{AppHandle, Manager};
 
+use crate::gone::{is_gone, says_gone};
 #[cfg(desktop)]
 use crate::kept::Word;
 use crate::Held as _;
@@ -181,7 +182,7 @@ pub fn copy_held(from: &Path, to: &Path) {
         if crate::pours::finish_in(&source).is_ok() {
             let _ = crate::carry::copy_over(&source, &highlights_of(to));
         }
-    } else {
+    } else if is_gone(&source) {
         let _ = fs::remove_file(highlights_of(to));
     }
 }
@@ -198,14 +199,14 @@ pub fn drop_held(file: &Path) {
 pub fn cannot(verb: &str, path: &Path, error: &impl Display) -> String {
     format!("could not {verb} {}: {error}", path.display())
 }
-pub fn if_there<T>(got: std::io::Result<T>) -> std::io::Result<Option<T>> {
+pub fn if_there<T>(path: &Path, got: std::io::Result<T>) -> std::io::Result<Option<T>> {
     match got {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(error) if says_gone(path, &error) => Ok(None),
         got => got.map(Some),
     }
 }
-pub fn unless_missing(gone: std::io::Result<()>) -> std::io::Result<()> {
-    if_there(gone).map(|_| ())
+pub fn unless_missing(path: &Path, removed: std::io::Result<()>) -> std::io::Result<()> {
+    if_there(path, removed).map(|_| ())
 }
 pub fn made(dir: &Path) -> Result<(), String> {
     let new: Vec<_> = dir.ancestors().take_while(|one| !one.exists()).collect();

@@ -281,14 +281,18 @@ impl<'a> Disk<'a> {
                 if self.state(&step).is_some() {
                     continue;
                 }
+                if !listed {
+                    self.at.insert(step.clone(), None);
+                    continue;
+                }
                 let was = space.paths.get(&step);
                 match found(self.root, &step) {
-                    Ok(Some(one)) if listed => {
+                    Ok(Some(one)) => {
                         let same = was.is_some_and(|was| was.dir && was.id == one.id);
                         let deep = one.dir && (!same || self.touched.get(&step) == Some(&true));
                         next.extend(self.take(space, one, deep));
                     }
-                    Ok(_) => {
+                    Ok(None) => {
                         self.at.insert(step.clone(), None);
                     }
                     Err(_) => self.unread = true,
@@ -320,7 +324,7 @@ impl<'a> Disk<'a> {
     fn of(&mut self, folder: &Path) -> Option<&HashSet<OsString>> {
         let at = self.root.join(folder);
         let names = self.names.entry(folder.to_path_buf()).or_insert_with(|| {
-            fs::read_dir(at).ok().map(|all| all.flatten().map(|one| one.file_name()).collect())
+            fs::read_dir(at).ok()?.map(|one| Some(one.ok()?.file_name())).collect()
         });
         names.as_ref()
     }

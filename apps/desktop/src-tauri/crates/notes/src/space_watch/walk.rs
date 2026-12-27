@@ -6,8 +6,9 @@ use super::identity::{drive_identity, identity};
 use crate::aside::taken_from;
 use crate::tree::MAX_ENTRIES;
 use orden_base::clock;
+use orden_base::gone::says_gone;
 use orden_base::mark::mark_of;
-use orden_base::paths::MAX_DEPTH;
+use orden_base::paths::{if_there, MAX_DEPTH};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
 pub struct Found {
@@ -64,11 +65,7 @@ fn measured(root: &Path, rel: &Path) -> std::io::Result<Option<Found>> {
         return Ok(None);
     }
     let path = root.join(rel);
-    let meta = match fs::symlink_metadata(&path) {
-        Ok(meta) => meta,
-        Err(error) if says_gone(&error) => return Ok(None),
-        Err(error) => return Err(error),
-    };
+    let Some(meta) = if_there(&path, fs::symlink_metadata(&path))? else { return Ok(None) };
     if meta.file_type().is_symlink() {
         return Ok(None);
     }
@@ -80,14 +77,6 @@ fn measured(root: &Path, rel: &Path) -> std::io::Result<Option<Found>> {
         mark: if meta.is_dir() { None } else { mark_of(&meta) },
         ..Found::default()
     }))
-}
-pub fn says_gone(error: &std::io::Error) -> bool {
-    matches!(
-        error.kind(),
-        std::io::ErrorKind::NotFound
-            | std::io::ErrorKind::NotADirectory
-            | std::io::ErrorKind::InvalidFilename
-    )
 }
 pub fn folder_there(path: &Path) -> bool {
     fs::metadata(path).is_ok_and(|meta| meta.is_dir())
@@ -187,9 +176,9 @@ fn walk_listing(
         let inside =
             (one.dir && child.components().count() < MAX_DEPTH).then(|| listed_in(root, &child));
         one.unlisted = one.dir
-            && inside
-                .as_ref()
-                .is_none_or(|read| read.as_ref().is_err_and(|error| !says_gone(error)));
+            && inside.as_ref().is_none_or(|read| {
+                read.as_ref().is_err_and(|error| !says_gone(&root.join(&child), error))
+            });
         visit(Walked::Entry(one));
         if let Some(Ok(listing)) = inside {
             walk_listing(root, listing, left, visit)?;
@@ -362,7 +351,7 @@ mod tests {
         assert!(!all.iter().any(|one| one.rel.ends_with("Inside.md")));
         let there = |rel: &str| found(root, Path::new(rel));
         assert!(there("Shut/Inside.md").is_err(), "nobody could look: that is not gone");
-        assert!(there("Open.md/Inside.md").expect("looked").is_none());
+        assert!(there("Open.md/Inside.md").is_err(), "a file where a folder was");
         assert!(there("Never.md").expect("looked").is_none());
     }
     #[cfg(unix)]

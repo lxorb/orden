@@ -1,11 +1,12 @@
 use std::collections::HashMap;
 use std::fmt::Display;
 use std::fs;
-use std::io::{self, BufRead, BufReader, ErrorKind, Seek as _};
+use std::io::{self, BufRead, BufReader, Seek as _};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
+use crate::gone::{leads_nowhere, says_gone};
 use crate::logs::note;
 use crate::paths::{
     cannot, folder_key, if_there, lies, lies_in, made, poured, whole_as_left, Place,
@@ -131,7 +132,7 @@ impl Pours {
     fn ended(&self, log: &Path) {
         self.left.held().remove(log);
         let Err(error) = fs::remove_file(log) else { return };
-        if error.kind() == ErrorKind::NotFound {
+        if says_gone(log, &error) {
             return;
         }
         note("warn", &cannot("remove", log, &error));
@@ -190,15 +191,18 @@ impl Pours {
         let there = fs::symlink_metadata(target);
         let no_file = match &there {
             Ok(there) => !there.is_file(),
-            Err(error) => error.kind() == ErrorKind::NotFound,
+            Err(error) => leads_nowhere(error),
         };
         let space = match (self.keep)(target, new) {
             Ok(space) => space,
             Err(unkept) if no_file => return Ok(Err(unkept)),
             Err(_) => return Err(error),
         };
-        let reached = there.is_ok()
-            || [target.parent(), space.as_deref()].into_iter().flatten().any(Path::is_dir);
+        let mut around = [target.parent(), space.as_deref()].into_iter().flatten();
+        let reached = match &there {
+            Ok(_) => true,
+            Err(error) => says_gone(target, error) && around.any(Path::is_dir),
+        };
         let away = cannot("finish", target, &"it is out of reach");
         if (no_file && reached) || (there.is_err() && waited_long(log)) {
             note("warn", &away);
@@ -212,7 +216,7 @@ impl Pours {
 }
 impl Pour {
     fn read(log: &Path) -> io::Result<Option<Self>> {
-        if_there(fs::read(log))
+        if_there(log, fs::read(log))
             .map(|log| log.and_then(|log| Self::said(&log)))
             .map_err(|error| io::Error::other(cannot("read", log, &error)))
     }

@@ -10,7 +10,8 @@ use std::time::Duration;
 use tauri::{AppHandle, Manager};
 
 use super::store::{files_of, migrated_with, set_aside, waits_for_disk, Refused};
-use orden_base::paths::{cannot, made};
+use orden_base::gone::is_gone;
+use orden_base::paths::{cannot, if_there, made, unless_missing};
 
 const MIGRATIONS: [&str; 1] = [include_str!("chats.sql")];
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -526,16 +527,13 @@ fn in_store<T>(
     }
 }
 fn accounts_in(dir: &Path) -> Result<BTreeSet<String>, String> {
-    let files = match fs::read_dir(dir).and_then(Iterator::collect::<std::io::Result<Vec<_>>>) {
-        Ok(files) => files,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(BTreeSet::new()),
-        Err(error) => return Err(cannot("read", dir, &error)),
-    };
+    let files = fs::read_dir(dir).and_then(Iterator::collect::<std::io::Result<Vec<_>>>);
+    let files = if_there(dir, files).map_err(|error| cannot("read", dir, &error))?;
     let account = |file: &fs::DirEntry| {
         let name = file.file_name().into_string().ok()?;
         Some(name.split_once(".chats.db")?.0.to_owned())
     };
-    Ok(files.iter().filter_map(account).collect())
+    Ok(files.iter().flatten().filter_map(account).collect())
 }
 #[tauri::command(async)]
 pub fn chat_store_accounts(app: AppHandle) -> Result<BTreeSet<String>, String> {
@@ -560,7 +558,7 @@ pub fn chat_store_forget(app: AppHandle, account: String, all: bool) -> Result<(
     let stores = app.state::<super::Stores>();
     let mut held = stores.1.lock();
     let waiting =
-        !all && path.exists() && in_store(&mut held, path, &account, ChatStore::forget_shown)?;
+        !all && !is_gone(&path) && in_store(&mut held, path, &account, ChatStore::forget_shown)?;
     if !waiting && held.as_ref().is_some_and(|(open, ..)| *open == account) {
         if let Some((_, _, open)) = held.take() {
             open.close()?;
@@ -568,11 +566,7 @@ pub fn chat_store_forget(app: AppHandle, account: String, all: bool) -> Result<(
     }
     let [.., aside] = &files;
     for one in if waiting { std::slice::from_ref(aside) } else { &files } {
-        match fs::remove_file(one) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-            Err(error) => return Err(cannot("delete", one, &error)),
-        }
+        unless_missing(one, fs::remove_file(one)).map_err(|error| cannot("delete", one, &error))?;
     }
     Ok(())
 }

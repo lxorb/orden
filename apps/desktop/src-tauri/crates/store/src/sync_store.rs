@@ -119,7 +119,8 @@ pub fn sync_store_forget(app: AppHandle, account: String) -> Result<(), String> 
         }
     }
     for one in files_of(&path) {
-        unless_missing(fs::remove_file(&one)).map_err(|error| cannot("delete", &one, &error))?;
+        unless_missing(&one, fs::remove_file(&one))
+            .map_err(|error| cannot("delete", &one, &error))?;
     }
     Ok(())
 }

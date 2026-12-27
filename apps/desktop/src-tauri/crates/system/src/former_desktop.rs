@@ -43,7 +43,9 @@ pub(crate) fn carried(list: &Path, now: &str) -> Result<bool, String> {
         return Ok(false);
     };
     let aside = aside_of(list);
-    if !aside.exists() {
+    let copy = orden_base::paths::if_there(&aside, std::fs::symlink_metadata(&aside))
+        .map_err(|error| orden_base::paths::cannot("look at", &aside, &error))?;
+    if copy.is_none() {
         orden_base::paths::write_atomically(&aside, before.as_bytes())
             .map_err(|error| orden_base::paths::cannot("keep a copy of", list, &error))?;
     }

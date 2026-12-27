@@ -12,6 +12,7 @@ use system::{
     unsupported, Beside,
 };
 
+use crate::gone::is_gone;
 use crate::kept::Kept;
 use crate::paths::{cannot, held_open, lies_in, temp_beside, unnamed};
 use crate::Held as _;
@@ -454,9 +455,6 @@ pub fn delete(path: impl AsRef<Path>) -> io::Result<()> {
 static DELETING: Mutex<Vec<OsString>> = Mutex::new(Vec::new());
 static GOING: Kept<Vec<PathBuf>> = Kept::new("going.json", |_, _| Vec::new());
 static DATA: OnceLock<PathBuf> = OnceLock::new();
-fn is_gone(aside: &Path) -> bool {
-    !aside.exists() && aside.parent().is_some_and(Path::is_dir)
-}
 fn noted(data: &Path, change: impl FnOnce(&mut Vec<PathBuf>)) {
     let done = GOING.update(data, |going| {
         change(going);
@@ -467,7 +465,7 @@ fn noted(data: &Path, change: impl FnOnce(&mut Vec<PathBuf>)) {
     }
 }
 fn ended(data: &Path, aside: &Path) {
-    if is_gone(aside) {
+    if is_gone(aside) && aside.parent().is_some_and(Path::is_dir) {
         noted(data, |going| going.retain(|one| one != aside));
     }
 }

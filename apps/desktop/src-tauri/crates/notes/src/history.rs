@@ -10,12 +10,11 @@ use orden_base::carry::{entries_of, rename_new};
 use orden_base::clock;
 use orden_base::one_app::DataFolder;
 use orden_base::paths::{
-    cannot, config_dir, data_dir, folded, folder_key, kept_folder, lies_in, made, made_private,
-    space_root, spaces_dir, write_atomically, HIGHLIGHTS, ORIGIN,
+    cannot, config_dir, data_dir, folded, folder_key, if_there, kept_folder, lies_in, made,
+    made_private, space_root, spaces_dir, write_atomically, HIGHLIGHTS, ORIGIN,
 };
 use orden_base::{logs, pours};
 
-use crate::space_watch::says_gone;
 use crate::tree::written_here;
 
 const KEEP: usize = 40;
@@ -192,10 +191,7 @@ fn readdressed(home: &Path, from: &str, to: &str) -> Result<Option<String>, Stri
 type Address = Result<Option<String>, String>;
 fn address(home: &Path) -> Address {
     let origin = home.join(ORIGIN);
-    match fs::read_to_string(&origin) {
-        Err(error) if says_gone(&error) => Ok(None),
-        said => said.map(Some).map_err(|error| cannot("read", &origin, &error)),
-    }
+    if_there(&origin, fs::read_to_string(&origin)).map_err(|error| cannot("read", &origin, &error))
 }
 fn known(seen: &mut Seen, home: &Path) -> Address {
     if let Some(said) = seen.get(home) {

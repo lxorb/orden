@@ -18,24 +18,36 @@ pub(super) fn disk_failed(error: &io::Error) -> bool {
     error.raw_os_error().is_some_and(|code| DISK_FAILED.contains(&code))
 }
 #[cfg(unix)]
-const DISK_FAILED: [i32; 7] =
-    [libc::EIO, libc::ENOSPC, libc::EDQUOT, libc::EROFS, libc::ENXIO, libc::ENODEV, libc::ESTALE];
+const DISK_FAILED: &[i32] = &[
+    libc::EIO,
+    libc::ENOSPC,
+    libc::EDQUOT,
+    libc::EROFS,
+    libc::ENXIO,
+    libc::ENODEV,
+    libc::ESTALE,
+    #[cfg(any(target_os = "linux", target_os = "android"))]
+    libc::EUCLEAN,
+];
 #[cfg(windows)]
-const DISK_FAILED: [i32; 16] = {
+const DISK_FAILED: &[i32] = {
     use windows::Win32::Foundation::{
-        ERROR_CRC, ERROR_DEVICE_NOT_CONNECTED, ERROR_DEV_NOT_EXIST, ERROR_DISK_CORRUPT,
-        ERROR_DISK_FULL, ERROR_DISK_OPERATION_FAILED, ERROR_DISK_QUOTA_EXCEEDED,
-        ERROR_FILE_CORRUPT, ERROR_FILE_INVALID, ERROR_HANDLE_DISK_FULL, ERROR_IO_DEVICE,
-        ERROR_NETNAME_DELETED, ERROR_NOT_READY, ERROR_NO_MEDIA_IN_DRIVE, ERROR_WRITE_FAULT,
-        ERROR_WRITE_PROTECT,
+        ERROR_CRC, ERROR_DEVICE_HARDWARE_ERROR, ERROR_DEVICE_NOT_CONNECTED, ERROR_DEV_NOT_EXIST,
+        ERROR_DISK_CORRUPT, ERROR_DISK_FULL, ERROR_DISK_OPERATION_FAILED,
+        ERROR_DISK_QUOTA_EXCEEDED, ERROR_FILE_CORRUPT, ERROR_FILE_INVALID, ERROR_HANDLE_DISK_FULL,
+        ERROR_IO_DEVICE, ERROR_NETNAME_DELETED, ERROR_NOT_READY, ERROR_NO_MEDIA_IN_DRIVE,
+        ERROR_NO_SUCH_DEVICE, ERROR_UNEXP_NET_ERR, ERROR_WRITE_FAULT, ERROR_WRITE_PROTECT,
     };
-    [
+    &[
         ERROR_WRITE_PROTECT.0.cast_signed(),
         ERROR_NOT_READY.0.cast_signed(),
         ERROR_CRC.0.cast_signed(),
         ERROR_WRITE_FAULT.0.cast_signed(),
         ERROR_HANDLE_DISK_FULL.0.cast_signed(),
         ERROR_DEV_NOT_EXIST.0.cast_signed(),
+        ERROR_UNEXP_NET_ERR.0.cast_signed(),
+        ERROR_NO_SUCH_DEVICE.0.cast_signed(),
+        ERROR_DEVICE_HARDWARE_ERROR.0.cast_signed(),
         ERROR_NETNAME_DELETED.0.cast_signed(),
         ERROR_DISK_FULL.0.cast_signed(),
         ERROR_FILE_INVALID.0.cast_signed(),

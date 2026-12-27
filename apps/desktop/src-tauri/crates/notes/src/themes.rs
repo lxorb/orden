@@ -101,7 +101,7 @@ pub fn remove_theme(app: AppHandle, id: String) -> Result<(), String> {
 }
 pub(crate) fn removed(dir: &Path, id: &str) -> Result<(), String> {
     let path = file_of(dir, id)?;
-    unless_missing(fs::remove_file(&path)).map_err(|error| cannot("remove", &path, &error))
+    unless_missing(&path, fs::remove_file(&path)).map_err(|error| cannot("remove", &path, &error))
 }
 fn started(app: &AppHandle, name: &str, content: &str) -> Result<PathBuf, String> {
     let path = settings_dir(app)?.join(name);

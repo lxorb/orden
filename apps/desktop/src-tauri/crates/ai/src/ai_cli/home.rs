@@ -77,7 +77,7 @@ pub fn named(app: &AppHandle, tool: Tool, name: Option<&str>) -> Result<Option<H
     name.map(|name| under(&orden_store::ai_accounts::root(app)?, tool, name)).transpose()
 }
 pub fn removed(home: &Home) -> Result<(), String> {
-    orden_base::paths::unless_missing(orden_base::carry::delete(&home.dir))
+    orden_base::paths::unless_missing(&home.dir, orden_base::carry::delete(&home.dir))
         .map_err(|error| format!("could not remove that sign-in: {error}"))
 }
 #[cfg(test)]

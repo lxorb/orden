@@ -11,10 +11,11 @@ use crate::fuzzy::{without_words, Fuzzy, FuzzyHit};
 use crate::matcher::{Ended, Hit, Matcher, Note};
 use crate::query::Query;
 use crate::turn::{Asked, Turn};
+use orden_base::gone::leads_nowhere;
 use orden_base::mark::mark_of;
 use orden_base::paths::{is_markdown, relative_to, walked_in_spaces};
 use orden_notes::notes::words_of;
-use orden_notes::space_watch::{says_gone, space_files};
+use orden_notes::space_watch::space_files;
 
 const CAP: usize = 24_000_000;
 struct Kept {
@@ -102,7 +103,7 @@ fn held() -> MutexGuard<'static, Warm> {
 fn body_of(path: &Path) -> Result<Option<Arc<str>>, String> {
     let meta = match std::fs::metadata(path) {
         Ok(meta) if meta.is_file() => meta,
-        Err(error) if !says_gone(&error) => return Err(error.to_string()),
+        Err(error) if !leads_nowhere(&error) => return Err(error.to_string()),
         _ => return Ok(None),
     };
     let mark = mark_of(&meta);

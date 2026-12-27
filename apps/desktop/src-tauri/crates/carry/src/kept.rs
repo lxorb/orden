@@ -33,10 +33,15 @@ fn kept_folder(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(orden_base::paths::config_dir(app)?.join(FOLDER))
 }
 pub(crate) fn keep_unless_said(folder: &Path, key: &str, value: String) -> Result<(), String> {
-    if key.is_empty() || kept_file(folder, key).exists() {
+    if key.is_empty() {
         return Ok(());
     }
-    write_down(folder, key, &Said::Value(value))
+    let file = kept_file(folder, key);
+    match orden_base::paths::if_there(&file, std::fs::symlink_metadata(&file)) {
+        Ok(Some(_)) => Ok(()),
+        Ok(None) => write_down(folder, key, &Said::Value(value)),
+        Err(error) => Err(orden_base::paths::cannot("read", &file, &error)),
+    }
 }
 #[cfg(test)]
 pub(crate) fn forget_now(folder: &Path, key: &str) -> Result<(), String> {
@@ -68,10 +73,7 @@ pub(crate) fn read_back(folder: &Path) -> std::io::Result<Kept> {
     Ok(kept)
 }
 fn left(folder: &Path) -> Result<Option<Kept>, String> {
-    match read_back(folder) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        kept => kept.map(Some).map_err(|error| error.to_string()),
-    }
+    orden_base::paths::if_there(folder, read_back(folder)).map_err(|error| error.to_string())
 }
 pub(crate) fn taken(config: &Path) -> Result<(), String> {
     crate::old_engine::carried(config)?;

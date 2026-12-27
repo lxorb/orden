@@ -10,6 +10,7 @@ use tauri::AppHandle;
 
 use orden_base::carry::{delete, left_over, move_whole, rename_new};
 use orden_base::clock;
+use orden_base::gone::{is_gone, says_gone};
 use orden_base::kept::Kept;
 use orden_base::lane::off_the_runtime;
 use orden_base::paths::{
@@ -20,7 +21,6 @@ use orden_base::paths::{
 use orden_base::trees::{trees_of, Trees};
 
 use crate::notes::{held, put_back, stays_gone, taken_as_read, Identity, Was, Wrote};
-use crate::space_watch::says_gone;
 
 const MANIFEST: &str = "manifest.json";
 const GOING: &str = "orden.gone";
@@ -152,7 +152,7 @@ fn listed(
     })?;
     let slot = dir.join(&entry.id);
     if let Err(error) = made(&slot).and_then(|()| put(&slot.join(&entry.name))) {
-        if unless_missing(fs::remove_dir(&slot)).is_ok() {
+        if unless_missing(&slot, fs::remove_dir(&slot)).is_ok() {
             let _ = forgotten(dir, &[entry.id]);
         }
         return Err(error);
@@ -234,8 +234,7 @@ fn shown(dir: &Path) -> Result<Vec<TrashEntry>, String> {
     Ok(entries)
 }
 fn in_slot(dir: &Path, entry: &TrashEntry) -> bool {
-    let held = dir.join(&entry.id).join(&entry.name);
-    !fs::symlink_metadata(held).is_err_and(|error| says_gone(&error))
+    !is_gone(&dir.join(&entry.id).join(&entry.name))
 }
 #[tauri::command]
 pub async fn restore_trash(app: AppHandle, id: String) -> Result<String, String> {
@@ -285,7 +284,7 @@ fn taken_back(base: &Path, dir: &Path, entry: &TrashEntry, target: &Path) -> Res
     let slot = dir.join(&entry.id);
     let held = slot.join(&entry.name);
     stays_in_space(base, target)?;
-    if !held.exists() {
+    if is_gone(&held) {
         forgotten(dir, std::slice::from_ref(&entry.id))?;
         return Err("it is already gone".into());
     }
@@ -414,7 +413,7 @@ pub(crate) async fn folder_deleted(
 }
 pub(crate) fn gone_from(base: &Path, folder: &Path) -> Result<Option<PathBuf>, String> {
     match fs::symlink_metadata(folder) {
-        Err(error) if says_gone(&error) => {
+        Err(error) if says_gone(folder, &error) => {
             return stays_gone(folder, Err(error))
                 .map(|()| None)
                 .map_err(|error| cannot("delete", folder, &error));

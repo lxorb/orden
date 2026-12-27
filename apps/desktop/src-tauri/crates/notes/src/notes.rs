@@ -11,6 +11,7 @@ pub mod icloud;
 
 use orden_base::carry::{copy_whole, into_itself, move_whole, rename_unsettled, respell, settled};
 use orden_base::clock;
+use orden_base::gone::{is_gone, says_gone};
 use orden_base::paths::{
     at_most, at_most_stamped, below, below_spaces, cannot, chosen, claimed_as, copy_held,
     drop_held, if_there, in_spaces, is_pdf, made, made_new, move_held, move_paper,
@@ -23,7 +24,7 @@ use sha2::{Digest as _, Sha256};
 
 use crate::aside::{aside_of, back_at, kept_aside};
 use crate::encoding::{rewritten, words_in};
-use crate::space_watch::{says_gone, KEPT};
+use crate::space_watch::KEPT;
 
 pub use crate::space_watch::identity::{held, Held};
 pub type Identity = fn(&fs::File) -> Option<Held>;
@@ -156,7 +157,7 @@ pub(crate) fn taken_as_read(
     }
     let aside = aside_of(target)?;
     match rename_unsettled(target, &aside) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) if says_gone(target, &error) => return Ok(None),
         Err(_) if kept_aside(target) => return Ok(None),
         moved => moved.map_err(|error| cannot("take", target, &error))?,
     }
@@ -307,10 +308,10 @@ fn written_over<'a>(
 }
 fn aside_unless_gone(spaces: &Path, target: &Path) -> Result<(), String> {
     crate::trash::set_aside(spaces, target).or_else(|refused| {
-        match if_there(fs::symlink_metadata(target)) {
-            Ok(None) => Ok(()),
-            _ => Err(refused),
+        if is_gone(target) {
+            return Ok(());
         }
+        Err(refused)
     })
 }
 #[derive(serde::Deserialize)]
@@ -416,13 +417,13 @@ pub async fn delete_note(
 }
 pub(crate) fn stays_gone(target: &Path, removed: std::io::Result<()>) -> std::io::Result<()> {
     match removed {
-        Err(error) if !says_gone(&error) => Err(error),
+        Err(error) if !says_gone(target, &error) => Err(error),
         _ => settled(target),
     }
 }
 pub(crate) fn deleted(target: &Path, was: &Was) -> Result<Wrote<()>, String> {
     match fs::symlink_metadata(target) {
-        Err(error) if *was == Was::Nothing(Nothing::None) && says_gone(&error) => {
+        Err(error) if *was == Was::Nothing(Nothing::None) && says_gone(target, &error) => {
             stays_gone(target, Err(error))
                 .map(Wrote::Landed)
                 .map_err(|error| cannot("delete", target, &error))
@@ -582,6 +583,7 @@ pub async fn remove_empty_folder(
 pub(crate) fn emptied(target: &Path) -> Result<Option<&'static str>, String> {
     match stays_gone(target, fs::remove_dir(target)) {
         Err(error) if error.kind() == std::io::ErrorKind::DirectoryNotEmpty => Ok(Some("filled")),
+        Err(_) if fs::symlink_metadata(target).is_ok_and(|there| !there.is_dir()) => Ok(None),
         done => done.map(|()| None).map_err(|error| cannot("delete", target, &error)),
     }
 }
@@ -638,17 +640,7 @@ pub fn file_there(app: AppHandle, path: String) -> Result<bool, String> {
     Ok(there_or_unsure(&openable(&app, &path)?))
 }
 pub(crate) fn there_or_unsure(target: &Path) -> bool {
-    match fs::symlink_metadata(target) {
-        Ok(_) => true,
-        Err(error) => !says_gone(&error) || under_a_dead_link(target) || kept_aside(target),
-    }
-}
-fn under_a_dead_link(target: &Path) -> bool {
-    target
-        .ancestors()
-        .skip(1)
-        .find_map(|one| fs::symlink_metadata(one).ok().map(|meta| (one, meta)))
-        .is_some_and(|(one, meta)| meta.is_symlink() && !one.exists())
+    !is_gone(target) || kept_aside(target)
 }
 #[tauri::command(async)]
 pub fn note_evicted(app: AppHandle, path: String) -> Result<bool, String> {
@@ -669,11 +661,9 @@ fn taken(target: &Path) -> bool {
     fs::symlink_metadata(target).is_ok()
 }
 pub fn stamp_of(target: &Path) -> Result<Option<Stamp>, String> {
-    let data = match fs::metadata(target) {
-        Ok(data) => data,
-        Err(error) if says_gone(&error) => return Ok(None),
-        Err(error) => return Err(cannot("read", target, &error)),
-    };
+    let data = if_there(target, fs::metadata(target));
+    let data = data.map_err(|error| cannot("read", target, &error))?;
+    let Some(data) = data else { return Ok(None) };
     Ok(data.is_file().then(|| Stamp {
         modified: clock::of(data.modified().ok()),
         created: clock::of(data.created().ok()),
@@ -1034,12 +1024,12 @@ mod tests {
         orden_base::paths::put(&file, b"words").expect("the file");
         assert!(super::there_or_unsure(&file));
         assert!(
-            !super::there_or_unsure(&file.join("under.md")),
-            "a file where a folder was is gone too"
+            super::there_or_unsure(&file.join("under.md")),
+            "a file where a folder was says nothing of what lay in it"
         );
         assert!(
-            !super::there_or_unsure(&dir.path().join("x".repeat(300))),
-            "a name no disk holds is nothing there"
+            super::there_or_unsure(&dir.path().join("x".repeat(300))),
+            "a name the disk refuses was not looked for"
         );
         #[cfg(unix)]
         {

@@ -5,7 +5,7 @@ use serde_json::{json, Map, Value};
 use tauri::AppHandle;
 
 use orden_base::mark::mark_of;
-use orden_base::paths::{cannot, made, unless_missing, write_privately};
+use orden_base::paths::{cannot, if_there, made, unless_missing, write_privately};
 use orden_base::words::is_id;
 
 const MOST_BYTES: usize = 64 * 1024 * 1024;
@@ -55,11 +55,9 @@ fn space_dir(root: &Path, space: &str) -> Result<PathBuf, String> {
 pub fn list(root: &Path, space: &str) -> Result<Vec<Value>, String> {
     let dir = space_dir(root, space)?;
     let _held = LISTS.slowly();
-    let files = match fs::read_dir(&dir).and_then(Iterator::collect::<std::io::Result<Vec<_>>>) {
-        Ok(files) => files,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(error) => return Err(cannot("read", &dir, &error)),
-    };
+    let files = fs::read_dir(&dir).and_then(Iterator::collect::<std::io::Result<Vec<_>>>);
+    let files = if_there(&dir, files).map_err(|error| cannot("read", &dir, &error))?;
+    let Some(files) = files else { return Ok(Vec::new()) };
     let index = dir.join("index.json");
     let read = fs::read(&index).ok().and_then(|text| fields_in(&text)).unwrap_or_default();
     let heads: Fields = files.iter().filter_map(|file| head_at(&file.path(), &read)).collect();
@@ -73,11 +71,8 @@ pub fn list(root: &Path, space: &str) -> Result<Vec<Value>, String> {
 }
 pub fn read(root: &Path, space: &str, id: &str) -> Result<Option<String>, String> {
     let path = space_dir(root, space)?.join(format!("{}.json", thread_named(id)?));
-    match fs::read_to_string(&path) {
-        Ok(text) => Ok(Some(text)),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(error) => Err(format!("could not read that thread: {error}")),
-    }
+    if_there(&path, fs::read_to_string(&path))
+        .map_err(|error| format!("could not read that thread: {error}"))
 }
 pub fn write(root: &Path, space: &str, id: &str, body: &str) -> Result<(), String> {
     if body.len() > MOST_BYTES {
@@ -92,7 +87,7 @@ pub fn write(root: &Path, space: &str, id: &str, body: &str) -> Result<(), Strin
 pub fn delete(root: &Path, space: &str, id: &str) -> Result<(), String> {
     let dir = space_dir(root, space)?;
     let path = dir.join(format!("{}.json", thread_named(id)?));
-    unless_missing(fs::remove_file(&path))
+    unless_missing(&path, fs::remove_file(&path))
         .map_err(|error| format!("could not delete that thread: {error}"))?;
     let _ = list(root, space);
     Ok(())

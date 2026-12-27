@@ -227,7 +227,8 @@ pub fn drop_in(dir: &Path, id: &str) -> Result<(), String> {
     if !is_id(id) {
         return Err("that is not a report".to_owned());
     }
-    orden_base::paths::unless_missing(fs::remove_file(path_of(dir, id, false)))
+    let path = path_of(dir, id, false);
+    orden_base::paths::unless_missing(&path, fs::remove_file(&path))
         .map_err(|error| error.to_string())
 }
 pub fn prune(dir: &Path, most: usize, days: u64) {

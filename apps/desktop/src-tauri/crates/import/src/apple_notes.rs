@@ -56,6 +56,7 @@ mod mac {
     use std::time::Duration;
 
     use orden_base::carry::copy_file;
+    use orden_base::gone::leads_nowhere;
     use rusqlite::types::FromSql;
     use rusqlite::{Connection, OpenFlags};
 
@@ -132,8 +133,9 @@ mod mac {
             tempfile::tempdir().map_err(|error| format!("no temporary folder: {error}"))?;
         let copy = |name: &str| copy_file(&base.join(name), &copied.path().join(name));
         copy(DATABASE).map_err(|error| match error.kind() {
-            ErrorKind::NotFound if base.is_dir() => NO_DATABASE.to_string(),
-            ErrorKind::NotFound | ErrorKind::PermissionDenied => NO_ACCESS.to_string(),
+            _ if leads_nowhere(&error) && base.is_dir() => NO_DATABASE.to_string(),
+            _ if leads_nowhere(&error) => NO_ACCESS.to_string(),
+            ErrorKind::PermissionDenied => NO_ACCESS.to_string(),
             _ => format!("that database would not be read: {error}"),
         })?;
         for name in ALONGSIDE {

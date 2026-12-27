@@ -56,6 +56,42 @@ test('no Mac build reaches the keychain, whose question would stop Orden at its 
     /#\[cfg\(target_os = "macos"\)\]\s*const CODEX_CONFIG: &str = "cli_auth_credentials_store = \\"file/,
   )
 })
+test('one function judges that a file is gone, for on Windows NotFound also means a share that is away', () => {
+  const judged = /(?<!Error::new\(\s*(?:std::)?(?:io::)?)ErrorKind::(?:NotFound|NotADirectory|InvalidFilename)\b/
+  const judging = rust.filter((one) => judged.test(one.text)).map((one) => one.name)
+  expect(judging).toEqual(['crates/base/src/gone.rs'])
+})
+const EXISTS = {
+  'crates/agents/src/files.rs': 1,
+  'crates/base/src/carry.rs': 1,
+  'crates/base/src/one_app.rs': 3,
+  'crates/base/src/paths.rs': 11,
+  'crates/carry/src/old_engine.rs': 2,
+  'crates/documents/src/pandoc.rs': 1,
+  'crates/extensions/src/extensions/library.rs': 1,
+  'crates/notes/src/history.rs': 1,
+  'crates/notes/src/notes.rs': 1,
+  'crates/notes/src/notes/icloud.rs': 2,
+  'crates/notes/src/spaces.rs': 1,
+  'crates/notes/src/trash.rs': 2,
+  'crates/notes/src/tree.rs': 1,
+  'crates/opencode/src/drive/mod.rs': 1,
+  'crates/opencode/src/shell.rs': 1,
+  'crates/pty/src/terminal/shells.rs': 8,
+  'crates/secrets/src/retired_chats.rs': 2,
+  'crates/system/src/app_place.rs': 1,
+  'crates/system/src/device.rs': 3,
+  'crates/system/src/package_manager.rs': 1,
+  'crates/system/src/system_update.rs': 1,
+}
+test('what deletes or writes over a file asks is_gone: the no of `.exists()` also means that nobody could look', () => {
+  const asked = rust.flatMap(({ name, text }) => {
+    const product = text.split(/^#\[cfg\((?:all\()?test\b[^\n]*\n(?:pub )?mod \w+ \{/m)[0] ?? ''
+    const asking = product.split('\n').filter((line) => /\.(?:try_)?exists\(/.test(line) && !line.includes('assert'))
+    return asking.length && !name.includes('/tests/') ? [[name, asking.length] as const] : []
+  })
+  expect(Object.fromEntries(asked), 'read what a new one does on a no, then count it here').toEqual(EXISTS)
+})
 test('the testing feature of a crate, which sets its clock ahead, is asked for by dev-dependencies alone', () => {
   const asking = tables.filter((one) => /["/]testing"/.test(one.table))
   expect(asking.length).toBeGreaterThan(0)

@@ -1,5 +1,6 @@
 use notify::event::{AccessKind, AccessMode, ModifyKind};
 use notify::{ErrorKind, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
+use orden_base::gone::leads_nowhere;
 use orden_base::paths::below;
 use orden_base::Held as _;
 use std::collections::{BTreeSet, HashMap};
@@ -10,7 +11,6 @@ use std::time::{Duration, Instant};
 
 use super::identity::folder_identity;
 use super::known::{Seen, Space, Touched};
-use super::walk::says_gone;
 
 const QUIET: Duration = Duration::from_millis(250);
 const LONGEST: Duration = Duration::from_secs(1);
@@ -71,13 +71,13 @@ enum Turn {
 fn look(root: &Root) -> Looked {
     let at = match fs::canonicalize(&root.given) {
         Ok(at) => at,
-        Err(error) if says_gone(&error) => return Looked::Gone,
+        Err(error) if leads_nowhere(&error) => return Looked::Gone,
         Err(_) => return Looked::Unknown,
     };
     match fs::metadata(&at) {
         Ok(meta) if !meta.is_dir() => Looked::Gone,
         Ok(_) => folder_identity(&at).map_or(Looked::Unknown, |id| Looked::Folder { id, at }),
-        Err(error) if says_gone(&error) => Looked::Gone,
+        Err(error) if leads_nowhere(&error) => Looked::Gone,
         Err(_) => Looked::Unknown,
     }
 }

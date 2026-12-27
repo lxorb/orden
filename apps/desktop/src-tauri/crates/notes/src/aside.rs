@@ -5,13 +5,14 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use orden_base::carry::{rename_unsettled, settled};
+use orden_base::gone::no_such_name;
 use orden_base::lane::off_the_runtime;
 use orden_base::letters::within;
 use orden_base::paths::{cannot, first_spot, MAX_DEPTH};
 use orden_base::trees::Trees;
 use sha2::{Digest as _, Sha256};
 
-use crate::space_watch::{ignored, says_gone};
+use crate::space_watch::ignored;
 use crate::tree::MAX_ENTRIES;
 
 const KIND: &str = ".orden-aside";
@@ -68,7 +69,7 @@ pub fn put_back(aside: &Path, target: &Path) -> Result<(), String> {
 pub fn kept_aside(target: &Path) -> bool {
     aside_of(target).is_ok_and(|aside| match fs::symlink_metadata(aside) {
         Ok(meta) => !meta.is_dir(),
-        Err(error) => !says_gone(&error),
+        Err(error) => !no_such_name(&error),
     })
 }
 pub fn back_at(target: &Path) -> Result<(), String> {

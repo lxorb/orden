@@ -5,6 +5,7 @@ pub mod der;
 #[cfg(desktop)]
 pub mod family;
 mod former_spaces;
+pub mod gone;
 pub mod handed;
 pub mod kept;
 pub mod labels;
