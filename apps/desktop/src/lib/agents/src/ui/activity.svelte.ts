@@ -1,4 +1,4 @@
-import { pressLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 import { accentFor, theme } from '../../../theme/src/api'
 import type { TabAct } from '../../../workspace/src/api'
 import { workspace } from '../../../workspace/src/api'
@@ -10,6 +10,7 @@ import { keepInNote } from './keep'
 import { type Call, callsOf, sessionMarkdown, today } from './session'
 import { heard, isStopped, nothing, overviewed, type Seen, wrote } from './seen'
 
+const undoing = onceLoaded(() => import('../../../agent-docs/src/late'))
 export const MOST_LOG_LINES = 5_000
 export class Activity {
   seen = $state<Seen>(nothing())
@@ -115,7 +116,7 @@ export class Activity {
   async undo(agent: string): Promise<void> {
     const path = this.undoable(agent)
     if (path === null) return
-    const { undoSomeIn } = await pressLoaded(() => import('../../../agent-docs/src/late'))
+    const { undoSomeIn } = await pressLoaded(undoing)
     await undoSomeIn({ id: agent, name: this.nameOf(agent) }, path, null)
   }
 }

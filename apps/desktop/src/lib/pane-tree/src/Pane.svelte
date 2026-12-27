@@ -1,3 +1,7 @@
+<script module lang="ts">
+  const editorMenu = onceLoaded(() => import('../../editor-menu/src/api'))
+</script>
+
 <script lang="ts">
   import {
     type EditorView,
@@ -55,7 +59,7 @@
   import { without } from '../../graph/src/api'
   import { links } from '../../link-index/src/api'
   import { rooms, working } from '../../collab/src/api'
-  import { commandRowsLoaded, type OpenHow, pressLoaded, webPages } from '@orden/contracts'
+  import { commandRowsLoaded, onceLoaded, type OpenHow, pressLoaded, webPages } from '@orden/contracts'
   import {
     drawnAs,
     emptySurface,
@@ -201,8 +205,9 @@
   function showMenu(event: MouseEvent, on: EditorView | undefined, path: string | null) {
     event.preventDefault()
     event.stopPropagation()
-    const parts = () => Promise.all([import('../../editor-menu/src/api'), commandRowsLoaded()])
-    void here(pressLoaded(parts)).then(([{ showEditorMenu }]) => showEditorMenu(event, on, path))
+    void here(Promise.all([pressLoaded(editorMenu), commandRowsLoaded()])).then(([{ showEditorMenu }]) =>
+      showEditorMenu(event, on, path),
+    )
   }
   function landingOf(event: DragEvent & { currentTarget: HTMLElement }) {
     if (!isTreeDrag(event.dataTransfer)) return null

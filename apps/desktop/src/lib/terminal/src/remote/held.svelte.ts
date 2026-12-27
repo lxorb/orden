@@ -1,4 +1,4 @@
-import { pressLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 import { identifier, invoke, isNumber, isRecord, isString, quietly } from '../../../platform/src/api'
 import { spaceMoving, spaceSets, workspace } from '../../../workspace/src/api'
 import type { Tab } from '../../../documents/src/api'
@@ -6,6 +6,7 @@ import type { Allowed } from '../running'
 import { endKept } from '../source'
 import { filled, hostIdOf, readSpec, writeSpec } from '../spec'
 
+const renaming = onceLoaded(() => import('../rename'))
 export interface HeldRow {
   key: string
   shell: string
@@ -104,7 +105,7 @@ class HeldSessions {
   async rename(row: HeldRow, typed: string): Promise<void> {
     const here = tabOf(row.key)
     if (here) {
-      const { renameTerminal } = await pressLoaded(() => import('../rename'))
+      const { renameTerminal } = await pressLoaded(renaming)
       await renameTerminal(here, typed)
     } else {
       await invoke('pty_name', { key: row.key, name: typed.trim() }).catch(quietly)

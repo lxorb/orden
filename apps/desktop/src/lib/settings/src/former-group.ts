@@ -1,6 +1,7 @@
-import { pressLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 import type { Field, Group } from './fields'
 
+const filesOut = onceLoaded(() => import('../../files-out/src/api'))
 const MOST = 44
 const TAIL = 26
 export function middleCut(path: string, most = MOST, tail = TAIL): string {
@@ -22,7 +23,7 @@ export function formerGroups(left: readonly string[], said: { title: string; cap
         words: ['old', 'folder', 'moved', 'left', 'former', 'data'],
         get: () => 'Show',
         does: `Show ${path}`,
-        press: () => void pressLoaded(() => import('../../files-out/src/api')).then(({ reveal }) => reveal(path)),
+        press: () => void pressLoaded(filesOut).then(({ reveal }) => reveal(path)),
       })),
     },
   ]

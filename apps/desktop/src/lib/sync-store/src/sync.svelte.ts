@@ -6,6 +6,7 @@ import { untrack } from 'svelte'
 import type { HoldCheck } from '@orden/sync-core'
 import {
   needPort,
+  onceLoaded,
   providePort,
   type SyncSignIn,
   unawaited,
@@ -22,8 +23,9 @@ const theRunner = async (): Promise<Runner> => {
   loaded = (await untilLoaded(() => import('../../sync-client/src/api'))).runner
   return loaded
 }
-async function owing(signIn: SignIn | null, loading = untilLoaded) {
-  const owed = await loading(() => import('../../space-owed/src/api'))
+const owedPart = onceLoaded(() => import('../../space-owed/src/api'))
+async function owing(signIn: SignIn | null, loading: typeof pressLoaded = untilLoaded) {
+  const owed = await loading(owedPart)
   const who = owed.holder()
   return signIn?.stands() && who ? { ...owed, signIn, who } : null
 }

@@ -1,4 +1,4 @@
-import { pressLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { account } from '../../accounts/src/api'
 import { show, unshow } from '../../notify/src/api'
@@ -11,7 +11,7 @@ import { ChatNotices, type NoticeWorld } from './notify'
 import { inFront } from './on-screen'
 import { chats } from './store.svelte'
 
-const opening = () => import('./view/host-here').then(() => import('./view/open'))
+const opening = onceLoaded(() => import('./view/host-here').then(() => import('./view/open')))
 const world: NoticeWorld = {
   me: () => chats.me,
   account: () => chats.accountId,

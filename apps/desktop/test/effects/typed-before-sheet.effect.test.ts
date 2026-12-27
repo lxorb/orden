@@ -1,3 +1,4 @@
+import { onceLoaded, pressLoaded, registerCommand, runCommand } from '@orden/contracts'
 import { type Component, flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
@@ -7,9 +8,9 @@ import {
   quickSheet,
   undoToastNotice,
 } from '../../src/lib/surfaces/src/api'
-import { keyboardDoors, latched, prompt, surfaceLoaded } from '../../src/lib/ui-kit/src/api'
+import { keyboardDoors, latched, prompt } from '../../src/lib/ui-kit/src/api'
 import Latch from './Latch.svelte'
-import { elapse, settle } from './settle'
+import { after, elapse } from './settle'
 
 const PromptSheet = await promptSheet.warm()
 Element.prototype.animate = () => {
@@ -17,10 +18,12 @@ Element.prototype.animate = () => {
   void Promise.resolve().then(() => one.onfinish())
   return one as unknown as Animation
 }
+const FETCH = 50
+const fetched = <T>(one: T) => new Promise<T>((come) => void after(FETCH, () => come(one)))
 let stop: () => unknown
-let arrive: () => void
 let note: HTMLTextAreaElement
-let answer: Promise<string | null>
+let list: HTMLElement
+let heard: string[]
 function press(key: string) {
   const at = document.activeElement ?? document.body
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true })
@@ -29,12 +32,26 @@ function press(key: string) {
   at.setRangeText(key, at.selectionStart ?? 0, at.selectionEnd ?? 0, 'end')
   at.dispatchEvent(new Event('input', { bubbles: true }))
 }
-const type = (text: string) => Array.from(text).forEach(press)
+function showList() {
+  document.body.append(list)
+  list.focus()
+}
 beforeEach(() => {
-  const loading = new Promise<{ default: Component }>((resolve) => {
-    arrive = () => resolve({ default: PromptSheet })
-  })
-  const sheet = latched(() => loading)
+  vi.useFakeTimers()
+  heard = []
+  list = document.createElement('div')
+  list.tabIndex = -1
+  list.addEventListener('keydown', ({ key }) => heard.push(key))
+})
+afterEach(async () => {
+  prompt.dismiss()
+  await elapse(FETCH)
+  list.remove()
+  await stop()
+  vi.useRealTimers()
+})
+function page(): { ask: () => Promise<string | null>; warm: () => Promise<Component> } {
+  const sheet = latched<Component>(() => fetched({ default: PromptSheet as Component }))
   const target = document.body.appendChild(document.createElement('div'))
   const app = mount(Latch, { target, props: { sheet } })
   stop = () => {
@@ -43,100 +60,78 @@ beforeEach(() => {
   }
   note = target.querySelector('textarea')!
   note.focus()
-  answer = prompt.ask({ title: 'Name', value: 'Untitled' })
-  void sheet.ask()
-  flushSync()
-})
-afterEach(() => {
-  prompt.dismiss()
-  return stop()
-})
+  return {
+    warm: sheet.warm,
+    ask: () => {
+      const answer = prompt.ask({ title: 'Name', value: 'Untitled' })
+      void sheet.ask()
+      flushSync()
+      return answer
+    },
+  }
+}
 test('a sheet that takes the keyboard is among those fetched ahead, and a notice is not', () => {
+  page()
   expect(keyboardDoors).toEqual(expect.arrayContaining([promptSheet, quickSheet, quickAddSheet, hostPickerDialog]))
   expect(keyboardDoors).not.toContain(undoToastNotice)
 })
-describe('what is pressed after a list is asked for whose state is still on its way', () => {
-  let here: () => void
-  let heard: string[]
-  let list: HTMLElement
-  const ask = () =>
-    void surfaceLoaded(() => new Promise<void>((resolve) => (here = resolve))).then(() => {
-      document.body.append(list)
-      list.focus()
-    })
-  beforeEach(async () => {
-    arrive()
-    prompt.dismiss()
-    await settle()
-    note.focus()
-    heard = []
-    list = document.createElement('div')
-    list.tabIndex = -1
-    list.addEventListener('keydown', ({ key }) => heard.push(key))
-  })
-  afterEach(() => list.remove())
-  test('reaches the list in order, and nothing of it the note', async () => {
-    ask()
-    ;['ArrowDown', 'r', 'Enter'].forEach(press)
-    here()
-    await settle()
-    expect(heard).toEqual(['ArrowDown', 'r', 'Enter'])
-    expect(note.value).toBe('Words')
-  })
-  test('is given up with Escape, and so is the list', async () => {
-    ask()
-    press('ArrowDown')
-    press('Escape')
-    expect(document.activeElement).toBe(note)
-    here()
-    await settle()
-    expect(list.isConnected).toBe(false)
-    expect(document.activeElement).toBe(note)
-  })
-  test('is forgotten when the list comes only at a second try', async () => {
-    vi.useFakeTimers()
-    let tries = 0
-    const missed = new TypeError('Failed to fetch dynamically imported module')
-    const asked = surfaceLoaded(() => (tries++ ? Promise.resolve() : Promise.reject(missed))).then(() => {
-      document.body.append(list)
-      list.focus()
-    })
-    press('Enter')
+describe('the key that follows a press whose code is here', () => {
+  test.each(['press', 'command'])('reaches the list the %s shows, not the note', async (by) => {
+    page()
+    const code = onceLoaded(() => fetched(showList))
+    const forget = registerCommand('list.show', code)
+    void code()
+    await elapse(FETCH)
+    after(0, () => press('r'))
+    void (by === 'press' ? pressLoaded(code).then((show) => show()) : runCommand('list.show'))
     await elapse(0)
-    expect(document.activeElement).toBe(note)
-    await elapse(800)
-    vi.useRealTimers()
-    await asked
-    await settle()
-    expect(document.activeElement).toBe(list)
-    expect(heard).toEqual([])
+    expect([heard, note.value]).toEqual([['r'], 'Words'])
+    forget()
   })
-  test('is the note’s again when the list does not arrive', async () => {
-    const asked = surfaceLoaded(() => Promise.reject(new Error('gone')))
-    expect(document.activeElement).not.toBe(note)
-    await expect(asked).rejects.toThrow('gone')
-    expect(document.activeElement).toBe(note)
+  test('reaches the sheet the press shows, not the note', async () => {
+    const { ask, warm } = page()
+    void warm()
+    await elapse(FETCH)
+    after(0, () => press('P'))
+    const answer = ask()
+    await elapse(0)
+    expect([prompt.value, note.value]).toEqual(['P', 'Words'])
+    prompt.submit()
+    await expect(answer).resolves.toBe('P')
   })
 })
-describe('what is typed after a sheet is asked for and before it is there', () => {
-  test('goes into the sheet, never into the note', async () => {
-    type('Pl')
-    arrive()
-    await settle()
-    type('an')
-    expect(prompt.value).toBe('Plan')
-    prompt.submit()
-    await expect(answer).resolves.toBe('Plan')
-    expect(note.value).toBe('Words')
-  })
-  test('is given up with Escape, and so is the sheet', async () => {
-    type('Pl')
+describe('Escape while the code of a press is still on its way', () => {
+  test('gives up the list', async () => {
+    page()
+    const asked = pressLoaded(onceLoaded(() => fetched(showList))).then((show) => show())
     press('Escape')
-    expect(document.activeElement).toBe(note)
-    arrive()
+    await expect(asked).rejects.toThrow('pressed')
+    await elapse(FETCH)
+    expect([list.isConnected, document.activeElement]).toEqual([false, note])
+  })
+  test('gives up the sheet', async () => {
+    const { ask } = page()
+    const answer = ask()
+    press('Escape')
+    await elapse(FETCH)
     await expect(answer).resolves.toBeNull()
-    await settle()
-    expect(note.value).toBe('Words')
-    expect(document.activeElement).toBe(note)
+    await elapse(FETCH)
+    expect([note.value, document.querySelector('[role="dialog"]')]).toEqual(['Words', null])
+  })
+  test('gives up the sheet, and the keyboard stays where the person went since', async () => {
+    void page().ask()
+    press('Escape')
+    showList()
+    await elapse(FETCH)
+    expect(document.activeElement).toBe(list)
+  })
+  test('is undone by a second press', async () => {
+    const { ask } = page()
+    void ask()
+    press('Escape')
+    void ask()
+    await elapse(FETCH)
+    press('P')
+    expect(prompt.value).toBe('P')
   })
 })

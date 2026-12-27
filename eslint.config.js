@@ -15,7 +15,7 @@ import { ENGINE_FILES, stoppableAwaits } from './scripts/stoppable-awaits.mjs'
 import { syntaxBlocks, syntaxRules } from './scripts/syntax-laws.mjs'
 
 const DIRECTIVE =
-  /^\s*(?:eslint(?:-disable|-enable)?(?:-next-line|-line)?\s|global\s|@ts-(?:expect-error|ignore|nocheck|check)\b|@vitest-environment\s|prettier-ignore\b|svelte-ignore\s|@vite-ignore\s*$|[@#]__PURE__\s*$|__[A-Z_]+__\s*$|kept\s*$|\*\s*@(?:public|internal)\s*$|\/\s*<reference\s)/
+  /^\s*(?:eslint(?:-disable|-enable)?(?:-next-line|-line)?\s|global\s|@ts-(?:expect-error|ignore|nocheck|check)\b|@vitest-environment\s|prettier-ignore\b|svelte-ignore\s|@vite-ignore\s*$|[@#]__(?:PURE|NO_SIDE_EFFECTS)__\s*$|__[A-Z_]+__\s*$|kept\s*$|\*\s*@(?:public|internal)\s*$|\/\s*<reference\s)/
 const rule = (type, messages, create) => ({ meta: { type, schema: [], messages }, create })
 const noComments = rule(
   'suggestion',

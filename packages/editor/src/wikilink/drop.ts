@@ -1,4 +1,4 @@
-import { pressLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 import type { Extension } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { given } from '../given'
@@ -6,7 +6,7 @@ import { aimAt, later, typedOver } from '../writing'
 import { linkWriter, noteIndex } from './notes'
 
 export const noteCarrier = given<(transfer: DataTransfer | null) => readonly string[]>(() => [])
-const noteLinksCode = () => import('./note-links')
+const noteLinksCode = onceLoaded(() => import('./note-links'))
 function over(event: DragEvent, view: EditorView): boolean {
   if (view.state.readOnly || !carried(event, view).length) return false
   event.preventDefault()

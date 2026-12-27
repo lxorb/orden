@@ -8,14 +8,15 @@ import Palette from 'lucide/dist/esm/icons/palette.mjs'
 import Scale from 'lucide/dist/esm/icons/scale.mjs'
 import Settings from 'lucide/dist/esm/icons/settings.mjs'
 import Shield from 'lucide/dist/esm/icons/shield.mjs'
-import { settingsWindow, pressLoaded } from '@orden/contracts'
+import { onceLoaded, settingsWindow, pressLoaded } from '@orden/contracts'
 import { account, AVAILABILITY_LOOKS, availabilityOf } from '../../accounts/src/api'
 import { availabilityParts } from '../../status-choice/src/api'
 import { openExternal } from '../../platform/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
-import { DIVIDER, menu, type MenuEntry, surfaceLoaded, viewport } from '../../ui-kit/src/api'
+import { DIVIDER, menu, type MenuEntry, viewport } from '../../ui-kit/src/api'
 import { SOURCE_URL } from '../../updates/src/api'
 
+const looks = onceLoaded(() => import('../../theme-looks/src/api'))
 const LICENCE_URL = `${SOURCE_URL}/blob/main/LICENSE`
 function learnMore(): MenuEntry[] {
   return [
@@ -62,7 +63,7 @@ export function accountRows(at: MouseEvent, more: MenuEntry[]): MenuEntry[] {
           {
             label: 'Themes',
             icon: Palette,
-            run: () => void surfaceLoaded(() => import('../../theme-looks/src/api')).then((one) => one.pickTheme(at)),
+            run: () => void pressLoaded(looks).then((one) => one.pickTheme(at)),
           },
         ]),
     ...more,

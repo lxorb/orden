@@ -1,3 +1,7 @@
+<script module lang="ts">
+  const panelMenus = onceLoaded(() => import('./panel-menu'))
+</script>
+
 <script lang="ts">
   import {
     ASK_MARK,
@@ -41,7 +45,7 @@
   import { on } from 'svelte/events'
   import { landsIn, dropTarget } from '../../tree/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
-  import { HERE, searching, sidebarPart, pressLoaded } from '@orden/contracts'
+  import { HERE, onceLoaded, searching, sidebarPart, pressLoaded, untilLoaded } from '@orden/contracts'
   import { chatsShownIn, chatsUnreadIn, loadSharedSection, newSpace } from '../../spaces/src/api'
   import { panels, type Panel, type PanelSide } from '../../session/src/api'
   import {
@@ -254,8 +258,8 @@
   function showTabMenu(event: MouseEvent, id: Shown, label: string) {
     if (id === 'scratchpad') return
     event.preventDefault()
-    const making = () => (id === 'tree' ? rowMenus().then((one) => one.newFileRows(HERE)) : sidebarPart(id)?.menu?.())
-    void pressLoaded(() => Promise.all([import('./panel-menu'), making()])).then(([{ panelMenu }, rows = []]) =>
+    const making = async () => (id === 'tree' ? (await rowMenus()).newFileRows(HERE) : sidebarPart(id)?.menu?.())
+    void Promise.all([pressLoaded(panelMenus), untilLoaded(making)]).then(([{ panelMenu }, rows = []]) =>
       menu.show(event, panelMenu(id, side, [...rows]), { title: label }),
     )
   }

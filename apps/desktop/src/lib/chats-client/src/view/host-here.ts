@@ -1,5 +1,5 @@
 import { chatText } from '@orden/chats'
-import { type OpenHow, webPages, pressLoaded } from '@orden/contracts'
+import { onceLoaded, type OpenHow, webPages, pressLoaded } from '@orden/contracts'
 import { showProfile } from '../../../accounts-ui/src/api'
 import { chatReplies } from '../../../ai-chat/src/api'
 import { isRetiredChat, type Tab } from '../../../documents/src/api'
@@ -21,6 +21,7 @@ import { hostChats } from './host'
 import NoteMark from './NoteMark.svelte'
 import { openChat } from './open'
 
+const keeping = onceLoaded(() => import('./keep'))
 const width = new SidebarWidth(() => 'right', 'orden:chat-members-width')
 const pointerTo = (chat: string) => chatText({ v: 1, chat })
 function show(is: (tab: Tab) => boolean, text: string, name: string, path: string | null, how: OpenHow): void {
@@ -83,7 +84,7 @@ hostChats({
   noteMark: NoteMark,
   showProfile: (id, from, space) => showProfile(id, from, space),
   keeps: (entry) => !entry?.path || canWriteAt(entry.path),
-  saveAsNote: async (page, message) => (await import('./keep')).saveAsNote(page, message),
-  addAsTask: (page, message) => void pressLoaded(() => import('./keep')).then((keep) => keep.addAsTask(page, message)),
+  saveAsNote: async (page, message) => (await keeping()).saveAsNote(page, message),
+  addAsTask: (page, message) => void pressLoaded(keeping).then((keep) => keep.addAsTask(page, message)),
   askOrden: async (chat, question, parent) => (await chatReplies()).askOrden(chat, question, parent),
 })

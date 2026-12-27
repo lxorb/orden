@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { pressLoaded } from '@orden/contracts'
   import AtSign from 'lucide/dist/esm/icons/at-sign.mjs'
   import Globe from 'lucide/dist/esm/icons/globe.mjs'
   import Mic from 'lucide/dist/esm/icons/mic.mjs'
@@ -519,7 +518,7 @@
                     type="button"
                     class="thumb"
                     aria-label={shownPath(chip.label)}
-                    onclick={() => void pressLoaded(() => enlarge(src, shownPath(chip.label)))}
+                    onclick={() => void enlarge(src, shownPath(chip.label))}
                   >
                     <img alt="" draggable="false" {src} />
                   </button>

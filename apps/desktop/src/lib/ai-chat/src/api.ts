@@ -1,7 +1,6 @@
-import { pressLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 import type { SidebarPart } from '@orden/contracts'
 import { setAiRunner } from '@orden/editor'
-import { surfaceLoaded } from '../../ui-kit/src/api'
 import { archiveTool, chatsUnread, lookAtLaunch } from './unread.svelte'
 export type { Listed } from './commands/todos'
 export type { Panel, PanelCommand } from './commands/types'
@@ -21,16 +20,17 @@ export function installAiRunner() {
     await answer(ask, signal)
   })
 }
+const quickly = onceLoaded(() => import('./quick.svelte'))
 export function askQuickly(): void {
-  void surfaceLoaded(() => import('./quick.svelte')).then(({ quick }) => quick.show())
+  void pressLoaded(quickly).then(({ quick }) => quick.show())
 }
-export const chatStore = () => import('./store/chat.svelte')
+export const chatStore = onceLoaded(() => import('./store/chat.svelte'))
 const chatReveal = () => import('./store/reveal')
 export const chatQuoting = () => import('./store/quote')
 export const chatReplies = () => import('./commands/chats')
 export const helperRun = () => import('./helpers/run')
 export const chatCommands = () => import('./commands/index')
-export const todoWithAi = () => import('./store/do-todo')
+export const todoWithAi = onceLoaded(() => import('./store/do-todo'))
 export const keptInstructions = () => import('./store/standing.svelte')
 export const rewritingStore = () => import('./rewriting.svelte')
 export const loadRewriteSheet = () => import('./RewriteSheet.svelte')

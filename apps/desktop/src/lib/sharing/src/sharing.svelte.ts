@@ -48,9 +48,11 @@ import {
   workspaceView,
   type WorkspaceSpace,
   unawaited,
+  onceLoaded,
   pressLoaded,
 } from '@orden/contracts'
 
+const sharedTree = onceLoaded(() => import('./shared-tree'))
 const remoteIdFor = (root: string) => syncStore()?.remoteIdFor(root) ?? null
 const idOf = (path: string) => syncStore()?.idOf(path) ?? null
 const spaceAt = (path: string) => spaceHolding(workspaceView().spaces, path)
@@ -508,7 +510,7 @@ class SharedWithYou {
     return item.role === 'write' && item.path.includes('/') && (item.folder ?? headsFolder(item.path) !== null)
   }
   makeNote(item: SharedItem): Promise<void> {
-    return pressLoaded(() => import('./shared-tree')).then((one) => one.makeNote(this, item))
+    return pressLoaded(sharedTree).then((one) => one.makeNote(this, item))
   }
   private pictures = new Map<string, string | null>()
   picture(fromId: string, src: string, plain = false): string | null {
@@ -577,7 +579,7 @@ class SharedWithYou {
     else if (keep && !this.opening) await this.handOut(item.id, note.path, keep)
   }
   follow(fromId: string, target: string, keep?: Keep): Promise<void> {
-    return pressLoaded(() => import('./shared-tree')).then((one) => one.follow(this, fromId, target, keep))
+    return pressLoaded(sharedTree).then((one) => one.follow(this, fromId, target, keep))
   }
   private asking: (() => void) | undefined
   private readonly listings = new InOrder()

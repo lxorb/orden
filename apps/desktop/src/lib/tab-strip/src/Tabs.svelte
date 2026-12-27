@@ -90,12 +90,12 @@
   function showTrail(event: MouseEvent, tab: Tab) {
     if (!tab.canGoBack) return
     event.preventDefault()
-    void here(pressLoaded(tabMenus)).then(({ trailMenu }) => menu.show(event, trailMenu(tab), { title: 'Back' }))
+    void here(tabMenus()).then(({ trailMenu }) => menu.show(event, trailMenu(tab), { title: 'Back' }))
   }
   function showMenu(event: MouseEvent, tab: Tab) {
     event.preventDefault()
     event.stopPropagation()
-    void here(pressLoaded(() => tabMenus(tab.kind))).then(({ tabMenu, tabMenuTitle }) =>
+    void here(tabMenus(tab.kind)).then(({ tabMenu, tabMenuTitle }) =>
       menu.show(event, tabMenu(tab, paneId), { title: tabMenuTitle(tab, paneId) }),
     )
   }

@@ -15,7 +15,10 @@ import {
   registerTabKind,
   runCommand,
   whenPortProvided,
+  fetchedAhead,
+  onceLoaded,
   OPENCODE_GROUPS,
+  pressLoaded,
 } from '@orden/contracts'
 import { agentVerbTables } from './agent-verb-table'
 import { loadFind, loadLineCommands, setBlocks, setListScrollbar } from '@orden/editor'
@@ -25,14 +28,13 @@ import { scratchpadPart } from './scratchpad/src/api'
 import { iconChoice } from './icon-picker/src/api'
 import { serveLinks } from './link-index/src/api'
 import { loadSearchPanel, search, searched, searchFrom, showSearch } from './search/src/api'
-import { loadSavePlace } from './save-place/src/api'
-import { keyboardDoors, notice, overlayScrollbar, partView, reloadWhen, surfaceLoaded } from './ui-kit/src/api'
+import { keyboardDoors, notice, overlayScrollbar, partView, reloadWhen } from './ui-kit/src/api'
 import { samePath, idle, isDesktop } from './platform/src/api'
 import { hiddenKinds } from './gates/src/api'
 import { loadSettingsPanel, settings } from './settings/src/api'
 import { loadPrivateMark, loadWebTab, siteDropping, webDataSheet } from './web-tab/src/api'
 import { warmCalls } from './accounts/src/api'
-import { focusEditor, focusShown, keyboard, noteCovers, paneMoves } from './workspace/src/api'
+import { focusEditor, focusShown, keyboard, paneMoves } from './workspace/src/api'
 import { previewCards, surfacesWarm } from './pane-tree/src/api'
 import { startup } from './launch/src/api'
 import { registerMarks } from './marks/src/api'
@@ -99,11 +101,13 @@ providePort('shell.focus', {
 })
 providePort('shell.notice', notice)
 providePort('icons.choice', iconChoice)
+const quickAdding = onceLoaded(() => import('./quick-add/src/api'))
+const timing = onceLoaded(() => import('./time/src/api'))
 if (__ORDEN_APP__ === 'orden')
   providePort('quick-add.show', {
     show: (prefill = {}) => {
       void quickAddSheet.warm()
-      void surfaceLoaded(() => import('./quick-add/src/api')).then(({ quickAdd }) => {
+      void pressLoaded(quickAdding).then(({ quickAdd }) => {
         quickAdd.show(prefill)
         void quickAddSheet.ask()
       })
@@ -238,8 +242,8 @@ registerSurfaces({
 if (__ORDEN_APP__ === 'orden')
   registerSidebarPart({
     id: 'time',
-    menu: async () => (await import('./time/src/api')).trackingMenu(),
-    toTab: async () => void (await import('./time/src/api')).openTime(),
+    menu: async () => (await timing()).trackingMenu(),
+    toTab: async () => void (await timing()).openTime(),
   })
 if (__AI__) {
   registerFeature(() => import('./agents/src/api'))
@@ -268,10 +272,14 @@ if (__ORDEN_APP__ === 'orden') {
   registerCommand('app.explorer', async () => (await import('./explorer/src/api')).openExplorer)
   registerCommand('explorer.turn', async () => (await import('./explorer/src/api')).turnExplorer)
 }
-registerCommand('app.handwriting', async () => {
-  const { handwrite } = await (await import('./canvas/src/api')).handwriting()
-  return () => void handwrite()
-})
+registerCommand(
+  'app.handwriting',
+  async () => {
+    const { handwrite } = await (await import('./canvas/src/api')).handwriting()
+    return () => void handwrite()
+  },
+  'pressed',
+)
 if (__ORDEN_APP__ === 'orden') {
   providePort('explorer.show', {
     offered: () => hiddenKinds.offers('explorer'),
@@ -298,7 +306,7 @@ providePort('web.siteIcons', {
   held: async () => (await (await import('./icons/src/api')).siteIconSet()).siteIcons,
 })
 if (__ORDEN_APP__ === 'orden') {
-  registerCommands('pass.', async () => (await import('./pass-sync/src/api')).passCommands)
+  registerCommands('pass.', async () => (await import('./pass-sync/src/api')).passCommands, 'pressed')
   registerCommands('terminal.', async () => (await import('./terminal/src/api')).terminalCommands)
 }
 if (__AI__) {
@@ -365,18 +373,11 @@ export async function warmDoors(): Promise<void> {
     () => loadLineCommands(),
     () => scratchpadCard(),
     __AI__ ? () => askPanel() : undefined,
-    () => loadSavePlace(),
     () => spacesMenu(),
     () => formatBar.warm(),
-    () => import('./context-menu/src/api').then((one) => one.loadFieldMenu()),
     __AI__ ? () => import('./ai-providers/src/api') : undefined,
-    () => import('./tab-strip/src/api').then((one) => one.tabMenus()),
-    () => import('./tab-strip/src/api').then((one) => one.stripMenus()),
-    () => import('./row-menu/src/api').then((one) => one.rowMenus()),
-    () => import('./editor-menu/src/api'),
     () => import('./tab-strip/src/api').then((one) => one.tabCarrying()),
     previewCards,
-    noteCovers,
     () => warmCalls(),
     () =>
       Promise.all([import('./first-screen/src/api'), import('./workspace/src/api')]).then(([one, { workspace }]) =>
@@ -384,10 +385,11 @@ export async function warmDoors(): Promise<void> {
       ),
     () => import('./icon-picker/src/api').then((one) => one.loadWebIcons()).then((one) => one.watchWebIcons()),
   ]
-  for (const open of ahead) {
-    await idle()
-    await knock(open)
-  }
+  for (const doors of [ahead, fetchedAhead])
+    for (const open of doors) {
+      await idle()
+      await knock(open)
+    }
 }
 const knock = (open?: () => unknown): Promise<unknown> =>
   Promise.resolve()

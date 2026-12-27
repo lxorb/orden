@@ -1,11 +1,8 @@
-import { tick, untrack } from 'svelte'
-import { pressLoaded, unawaited } from '@orden/contracts'
+import { tick } from 'svelte'
+import { unawaited } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
-import { imeTook, mayBeCommand } from './keys'
-import { type TextField, textFieldOf } from './menu.svelte'
 import { overlays } from './overlays'
 import { reloading } from './reloading.svelte'
-import { viewport } from './viewport.svelte'
 
 function watched<T>(load: () => Promise<T>, missed: () => void): { fetch: () => Promise<T>; key: object } {
   const key = {}
@@ -44,92 +41,30 @@ export interface Latched<T> {
   warm: () => Promise<T>
   readonly asked: Promise<T> | null
 }
-type Land = (show: () => void, withdrawn?: boolean) => unknown
-export const atOnce: Land = (show) => {
-  show()
-}
-let release = (): void => undefined
-export function holdKeyboard(): Land {
-  if (typeof document === 'undefined' || (viewport.touch && !viewport.typing)) return atOnce
-  release()
-  const from = document.activeElement
-  const selection = getSelection()
-  const picked = selection?.rangeCount && !textFieldOf(from) ? selection.getRangeAt(0) : null
-  const field = document.createElement('input')
-  field.className = 'orden-said'
-  document.body.prepend(field)
+function untilShown(withdraw: () => void): () => void {
   let escaped = false
-  const leave = () => {
-    const held = document.activeElement === field
-    field.remove()
-    if (!held) return
-    if (picked) {
-      selection?.removeAllRanges()
-      selection?.addRange(picked)
-    }
-    focus(from)
+  const close = () => {
+    escaped = true
+    withdraw()
   }
-  const uncover = overlays.show(
-    () => {
-      escaped = true
-      leave()
-    },
-    undefined,
-    null,
-  )
-  const keys: KeyboardEvent[] = []
-  field.addEventListener('keydown', (event) => {
-    if (!mayBeCommand(event) && !imeTook(event)) keys.push(event)
-  })
-  focus(field)
-  release = leave
-  return async (show, withdrawn) => {
-    release()
-    leave()
-    const said = field.value
-    const pressed = keys.splice(0)
-    field.value = ''
-    if (escaped && withdrawn) return
-    const before = document.activeElement
-    show()
-    await tick()
+  const uncover = overlays.show(close, undefined, null)
+  return () => {
     uncover()
+    if (!escaped) return
+    const { depth } = overlays
     const at = document.activeElement
-    if (at === before) return
-    if (!escaped) {
-      const to = textFieldOf(at)
-      if (to) typeInto(to, said)
-      else for (const key of pressed) document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', key))
-      return
-    }
-    at?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
-    focus(before)
+    void tick().then(() => {
+      if (overlays.depth <= depth) return
+      overlays.escape()
+      if (at instanceof HTMLElement) at.focus({ preventScroll: true })
+    })
   }
-}
-export function surfaceLoaded<T>(load: () => Promise<T>): Promise<T> {
-  const land = untrack(holdKeyboard)
-  const lost = (error: unknown) => {
-    land(() => undefined)
-    throw error
-  }
-  return new Promise((resolve, reject) => {
-    pressLoaded(() => load().catch(lost)).then((one) => land(() => resolve(one), true), reject)
-  })
-}
-function focus(at: Element | null): void {
-  if (at instanceof HTMLElement) at.focus({ preventScroll: true })
-}
-function typeInto(field: TextField | null, text: string): void {
-  if (!field || !text) return
-  if (field.selectionStart === null) field.value += text
-  else field.setRangeText(text, field.selectionStart, field.selectionEnd ?? field.selectionStart, 'end')
-  field.dispatchEvent(new Event('input', { bubbles: true }))
 }
 export const keyboardDoors: Latched<unknown>[] = []
 export function latched<T>(load: () => Promise<{ default: T }>, quiet = false, takesKeyboard = !quiet): Latched<T> {
   let wanted = false
   let here = false
-  let land = atOnce
+  let shown = (): void => undefined
   let asking: Promise<T> | null = null
   let answer: Promise<T> = never
   let asked = $state<Promise<T> | null>(null)
@@ -152,15 +87,16 @@ export function latched<T>(load: () => Promise<{ default: T }>, quiet = false, t
       fetching.then(
         (one) => {
           here = true
-          land(() => arrive(one))
+          arrive(one)
+          shown()
         },
-        () => land(() => undefined),
+        () => shown(),
       )
       asked = answer
     }
     if (!quietly && !wanted) {
       wanted = true
-      if (takesKeyboard && !here) land = untrack(holdKeyboard)
+      if (takesKeyboard && !here) shown = untilShown(() => (wanted = false))
     }
     return answer
   }

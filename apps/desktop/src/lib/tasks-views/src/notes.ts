@@ -1,6 +1,10 @@
-import { pressLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 import { openOwn } from '../../platform/src/api'
 
+const notes = onceLoaded(async () => {
+  if (__ORDEN_APP__ !== 'orden') throw new Error('Only Orden opens notes')
+  return Promise.all([import('../../workspace/src/api'), import('../../link-index/src/api')])
+})
 const targetOf = (name: string): string => name.split(/[#|]/)[0]?.trim() ?? name
 export const noteLink = (name: string): string => `orden://open?path=${encodeURIComponent(targetOf(name))}`
 export async function openNote(name: string): Promise<void> {
@@ -8,9 +12,7 @@ export async function openNote(name: string): Promise<void> {
     await openOwn(noteLink(name))
     return
   }
-  const [{ workspace }, { links }] = await pressLoaded(() =>
-    Promise.all([import('../../workspace/src/api'), import('../../link-index/src/api')]),
-  )
+  const [{ workspace }, { links }] = await pressLoaded(notes)
   const target = targetOf(name)
   const active = workspace.activeSpace
   const roots = [

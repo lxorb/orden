@@ -103,7 +103,7 @@ export {
   workspaceNotes,
   workspaceView,
 } from './ports'
-export { pressLoaded, untilLoaded, whenLoaded } from './loading'
+export { fetchedAhead, onceLoaded, pressLoaded, untilLoaded, whenLoaded } from './loading'
 export {
   type FindBarProps,
   OUTSIDE_FOLDER,

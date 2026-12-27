@@ -28,15 +28,38 @@ export function lateParts<Key, Part extends object>() {
     },
   }
 }
-export interface PartPorts {
-  'shell.part': <T>(load: () => Promise<T>, asked: boolean) => Promise<T>
+export type When = 'ahead' | 'pressed'
+export interface Once<T> {
+  (): Promise<T>
+  readonly here: boolean
 }
-function part<T>(load: () => Promise<T>, asked: boolean): Promise<T> {
+const ahead = new Set<Once<unknown>>()
+export const fetchedAhead: Iterable<Once<unknown>> = ahead
+/* @__NO_SIDE_EFFECTS__ */
+export function onceLoaded<T>(load: () => Promise<T>, when: When = 'ahead'): Once<T> {
+  let got: Promise<T> | null = null
+  const came = (one: T): T => {
+    once.here = true
+    return one
+  }
+  const lost = (error: unknown): never => {
+    got = null
+    throw error
+  }
+  const once = Object.assign((): Promise<T> => (got ??= load().then(came, lost)), { here: false })
+  if (when === 'ahead') ahead.add(once)
+  return once
+}
+type Load<T> = (() => Promise<T>) & Partial<Once<T>>
+export interface PartPorts {
+  'shell.part': <T>(load: Load<T>, asked: boolean) => Promise<T>
+}
+function part<T>(load: Load<T>, asked: boolean): Promise<T> {
   const fetching = portOf('shell.part')
   return fetching.ok ? fetching.value(load, asked) : load()
 }
 export const untilLoaded = <T>(load: () => Promise<T>): Promise<T> => part(load, false)
-export const pressLoaded = <T>(load: () => Promise<T>): Promise<T> => part(load, true)
+export const pressLoaded = <T>(load: Once<T>): Promise<T> => part(load, true)
 export function whenLoaded<T>(load: () => Promise<T>, use: (loaded: T) => void): () => void {
   let wanted = true
   void untilLoaded(load).then((loaded) => {

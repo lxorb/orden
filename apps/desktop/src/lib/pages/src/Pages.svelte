@@ -1,5 +1,9 @@
+<script module lang="ts">
+  const commands = onceLoaded(() => import('../../commands/src/api'))
+</script>
+
 <script lang="ts">
-  import { pressLoaded } from '@orden/contracts'
+  import { onceLoaded, pressLoaded } from '@orden/contracts'
   import Copy from 'lucide/dist/esm/icons/copy.mjs'
   import CopyPlus from 'lucide/dist/esm/icons/copy-plus.mjs'
   import Download from 'lucide/dist/esm/icons/download.mjs'
@@ -409,8 +413,7 @@
   function deletePicked() {
     if (writable) run.remove(store, pickedThings)
   }
-  const command = (id: string) => () =>
-    void pressLoaded(() => import('../../commands/src/api')).then(({ runRow }) => runRow(id))
+  const command = (id: string) => () => void pressLoaded(commands).then(({ runRow }) => runRow(id))
   function pagesMenu(point: Point): MenuEntry[] {
     const page = pageAt(pages, point)
     const chosen = chosenIn(host)

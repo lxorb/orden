@@ -297,7 +297,8 @@ describe('work behind a piece that did not arrive', () => {
   async function offline(answer = () => Promise.resolve(new Response(page(RUNNING)))) {
     serve.mockImplementation(answer)
     const { reloading } = await watching()
-    const { pressLoaded, untilLoaded } = await import('@orden/contracts')
+    const { onceLoaded, pressLoaded: pressed, untilLoaded } = await import('@orden/contracts')
+    const pressLoaded = (load: () => Promise<string>) => pressed(onceLoaded(load))
     const did: string[] = []
     const lost = () => {
       const load = vi.fn((): Promise<string> => {

@@ -1,9 +1,10 @@
-import { pressLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 import { alignedColumn, type Edit, type Focus, insertedColumn, insertedRow, removedColumn, removedRow } from './edits'
 import { type Align, duplicateColumn, duplicateRow, type Order, type TableModel } from './model'
 import type { CellAddress } from './navigation'
 import { type CellRange, columnRange, filled, rectOf, rowRange } from './range'
 
+const sorting = onceLoaded(() => import('./sort'))
 export type TableIcon =
   | 'row-above'
   | 'row-below'
@@ -68,7 +69,7 @@ function shaping({ act, at, model }: TableAsk): TableEntry[] {
     icon,
     disabled: model.rows.length < 2,
     run: () =>
-      void pressLoaded(() => import('./sort')).then(({ sortedColumn }) =>
+      void pressLoaded(sorting).then(({ sortedColumn }) =>
         act((base, { column }, on) => sortedColumn(base, column, order, on)),
       ),
   })

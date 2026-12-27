@@ -1,4 +1,4 @@
-import { askSheet, type PandocPicture, type PickedFile, unawaited, pressLoaded } from '@orden/contracts'
+import { askSheet, onceLoaded, type PandocPicture, type PickedFile, unawaited, pressLoaded } from '@orden/contracts'
 import { joinPath, quietly, relativeTo, rootedAt } from '../../platform/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { busy, message, prompt } from '../../ui-kit/src/api'
@@ -14,6 +14,7 @@ import { insideFolder, sourcesFrom, type Source } from './sources'
 import { safeName } from './names'
 import type { Rows } from './table'
 
+const running = onceLoaded(() => import('./run.svelte'))
 export type Stage = 'waiting' | 'reading' | 'ready'
 interface Read {
   plan: ImportPlan
@@ -174,7 +175,7 @@ class Importing {
     const label = plan.format === 'todoist' ? 'my Todoist account' : own ? `my ${app} export` : 'the files I picked'
     this.open = false
     this.forget()
-    const { startImport } = await pressLoaded(() => import('./run.svelte'))
+    const { startImport } = await pressLoaded(running)
     await startImport({
       name: app,
       label,

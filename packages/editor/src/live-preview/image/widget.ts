@@ -1,4 +1,4 @@
-import { pressLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 import { EditorSelection, type EditorState, type TransactionSpec } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { copyWords } from '../../clipboard'
@@ -11,6 +11,7 @@ import { imageAt, type ImageSpan, type ImageSpec, imageMarkup, retag, sourceCare
 import { resizeTo } from './size'
 import { selectedImage, selectionOver } from './selection'
 
+export const lightbox = onceLoaded(() => import('./lightbox'))
 const NATURAL = new Map<string, { width: number; height: number }>()
 const BROKEN = new Set<string>()
 const DRAG_START = 3
@@ -162,8 +163,7 @@ export class ImageWidget extends OrdenWidget {
       if (this.inToolbar(event) || frame.classList.contains('is-broken')) return
       event.preventDefault()
       const current = imageOfFrame(view, frame)
-      if (current)
-        void pressLoaded(() => import('./lightbox')).then((one) => one.openLightbox(image.src, current.alt, view))
+      if (current) void pressLoaded(lightbox).then((one) => one.openLightbox(image.src, current.alt, view))
     })
     this.sync(frame, this.spec)
     this.mark(box)
@@ -229,7 +229,7 @@ export class ImageWidget extends OrdenWidget {
     button('orden-image-open', 'Open image', glyph(ICONS.open), (image) => {
       const picture = partsOf(frame)?.image
       if (picture && !frame.classList.contains('is-broken'))
-        void pressLoaded(() => import('./lightbox')).then((one) => one.openLightbox(picture.src, image.alt, view))
+        void pressLoaded(lightbox).then((one) => one.openLightbox(picture.src, image.alt, view))
     })
     const copy = button('orden-image-copy', 'Copy link', glyph(ICONS.link), (image) => {
       void copyWords(image.src, (copied) => {

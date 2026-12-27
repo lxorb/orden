@@ -1,6 +1,5 @@
 <script lang="ts" generics="T">
-  import { type Snippet, untrack } from 'svelte'
-  import { atOnce, holdKeyboard } from './doors.svelte'
+  import type { Snippet } from 'svelte'
   import { reloading } from './reloading.svelte'
 
   const {
@@ -23,11 +22,7 @@
   $effect(() => {
     if (!open || asking) return
     asking = true
-    const land = loud ? untrack(holdKeyboard) : atOnce
-    void load().then(
-      (one) => land(() => (got = { one })),
-      () => land(lost),
-    )
+    void load().then((one) => (got = { one }), lost)
   })
 </script>
 

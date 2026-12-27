@@ -1,4 +1,4 @@
-import { pressLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 import Bell from 'lucide/dist/esm/icons/bell.mjs'
 import CircleDot from 'lucide/dist/esm/icons/circle-dot.mjs'
 import Download from 'lucide/dist/esm/icons/download.mjs'
@@ -13,8 +13,8 @@ export function showTimeMenu(event: MouseEvent, manage: () => void): void {
     title: 'Time tracker',
   })
 }
+const keeping = onceLoaded(() => import('./keeping'))
 export function trackingMenu(): MenuEntry[] {
-  const keeping = () => import('./keeping')
   return [
     {
       label: 'Record what happens',

@@ -1,4 +1,4 @@
-import { pressLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 import { handOutDownloads, handsOut, isDesktop, quietly } from '../../platform/src/api'
 
 export interface Press {
@@ -37,15 +37,15 @@ export function downloadStarted(name: string, from: Origin = {}): void {
   void import('./flight').then((one) => one.started(name, from, press), quietly)
 }
 export const savesHere = (): boolean => isDesktop && !handsOut()
+const giving = onceLoaded(() => import('./give-out'))
 export const giveOut = (
   name: string,
   handed: Blob | (() => Promise<Blob>),
   from: Origin = {},
   key: string = name,
-): Promise<string | null> => pressLoaded(() => import('./give-out')).then((one) => one.giveOut(name, handed, from, key))
+): Promise<string | null> => pressLoaded(giving).then((one) => one.giveOut(name, handed, from, key))
 export const chooseSaveTarget = (
   file: string,
   filters?: { name: string; extensions: string[] }[],
-): Promise<string | null> => pressLoaded(() => import('./give-out')).then((one) => one.chooseSaveTarget(file, filters))
-export const savedTo = (target: string): Promise<void> =>
-  pressLoaded(() => import('./give-out')).then((one) => one.savedTo(target))
+): Promise<string | null> => pressLoaded(giving).then((one) => one.chooseSaveTarget(file, filters))
+export const savedTo = (target: string): Promise<void> => pressLoaded(giving).then((one) => one.savedTo(target))

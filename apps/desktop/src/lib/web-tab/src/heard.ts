@@ -1,4 +1,4 @@
-import { pressLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 import type { WebPageHeard } from '../../crate/src/api'
 import type { Hear } from '../../windows/src/api'
 import { mute } from './mute'
@@ -8,6 +8,7 @@ import { answer } from './passed.svelte'
 import { asideFor, isMuted, keepZoom } from './sites'
 import { settled } from './upgrade'
 
+const zooming = onceLoaded(() => import('./zoom'))
 export type Said = WebPageHeard
 export type NotArrived = Pick<Extract<Said, { said: 'arrived' }>, 'url' | 'failure'>
 export type Go = (tab: string, url: string) => void
@@ -32,7 +33,7 @@ export function heard(
       return
     case 'step': {
       const { tab, step } = said
-      void pressLoaded(() => import('./zoom')).then(({ zoomStep }) => zoomStep(tab, page, step))
+      void pressLoaded(zooming).then(({ zoomStep }) => zoomStep(tab, page, step))
       return
     }
     case 'crashed':

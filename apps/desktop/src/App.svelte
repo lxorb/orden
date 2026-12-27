@@ -1,3 +1,7 @@
+<script module lang="ts">
+  const fieldMenu = onceLoaded(() => import('./lib/context-menu/src/api').then((one) => one.loadFieldMenu()))
+</script>
+
 <script lang="ts">
   import { webDownloads } from './lib/web-tab/src/api'
   import { type Component, onDestroy, tick, untrack } from 'svelte'
@@ -36,7 +40,7 @@
     quietly,
   } from './lib/ui-kit/src/api'
   import { caretInSight, type EditorView, landOnLine, setVimCommands, showLine, topLine } from '@orden/editor'
-  import { OUTSIDE_FOLDER, whenLoaded, untilLoaded, pressLoaded } from '@orden/contracts'
+  import { OUTSIDE_FOLDER, onceLoaded, whenLoaded, untilLoaded, pressLoaded } from '@orden/contracts'
   import { iconChoice } from './lib/icon-picker/src/api'
   import { PaneTree } from './lib/pane-tree/src/api'
   import {
@@ -468,9 +472,7 @@
     if (!field) return
     event.preventDefault()
     event.stopPropagation()
-    void pressLoaded(() => import('./lib/context-menu/src/api').then((one) => one.loadFieldMenu())).then((one) =>
-      one.showFieldMenu(event, field),
-    )
+    void pressLoaded(fieldMenu).then((one) => one.showFieldMenu(event, field))
   }
   function onMouse(event: MouseEvent) {
     if (event.button !== 3 && event.button !== 4) return

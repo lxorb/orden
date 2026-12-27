@@ -28,15 +28,16 @@ import { theme } from './theme/src/api'
 import { fetchAcross } from './documents/src/api'
 import { settled, updates } from './updates/src/api'
 import { acrossStarting, closing, workspace } from './workspace/src/api'
-import { providePort, unawaited, untilLoaded, pressLoaded } from '@orden/contracts'
+import { onceLoaded, providePort, unawaited, untilLoaded, pressLoaded } from '@orden/contracts'
 
 providePort('keys', {
   pressed: (id, event) => shortcuts.pressed(id, event),
   hint: (id) => shortcuts.hint(id),
 })
 const DAY = 24 * 60 * 60 * 1000
+const pdfs = onceLoaded(() => import('./pdf/src/api').then((one) => one.handed()), 'pressed')
 async function openPdfs(paths: readonly string[]) {
-  const { showPdfs } = await pressLoaded(() => import('./pdf/src/api').then((one) => one.handed()))
+  const { showPdfs } = await pressLoaded(pdfs)
   await showPdfs(paths)
 }
 async function listenForAgents(): Promise<() => void> {

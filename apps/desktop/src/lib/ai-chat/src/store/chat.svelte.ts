@@ -1,7 +1,7 @@
 import { untrack } from 'svelte'
 import { answerThreadSpaces } from '../../../automation/src/api'
 import { afterQuiet, whenQuiet, invoke, locksHere, onceAFrame, retrying, log, stands } from '../../../platform/src/api'
-import { unawaited, untilLoaded, pressLoaded } from '@orden/contracts'
+import { onceLoaded, unawaited, untilLoaded, pressLoaded } from '@orden/contracts'
 import { prompt } from '../../../ui-kit/src/api'
 import { owes, writing } from '../../../parting/src/api'
 import { workspace, agentMarks } from '../../../workspace/src/api'
@@ -87,6 +87,7 @@ import { maySwitch, switchCost } from '../switch-cost'
 import { checkpoints } from '../review/changes'
 import { editMessage, openRewind, switchBranch } from '../review/index'
 
+const dictating = onceLoaded(() => import('./dictate.svelte'))
 const NO_PROVIDER = 'Add an AI provider in Settings first.'
 export type ChatHost = string
 class Chat implements Panel {
@@ -1102,7 +1103,7 @@ class Chat implements Panel {
     this.focus()
   }
   voice(on?: boolean): void {
-    void pressLoaded(() => import('./dictate.svelte')).then(({ dictation }) => dictation.toggle(on))
+    void pressLoaded(dictating).then(({ dictation }) => dictation.toggle(on))
   }
   private async held(id = ''): Promise<Thread | null> {
     if (id && !this.live.has(id)) {

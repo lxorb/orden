@@ -1,3 +1,4 @@
+import { onceLoaded } from '@orden/contracts'
 import { nameOf, shownName } from '../../platform/src/api'
 export {
   type Entry,
@@ -31,7 +32,7 @@ export {
 export const fileAsking = () => import('./asking')
 export const spaceMoving = () => import('./moving-space')
 export const spaceSets = () => import('./sets.svelte')
-export const essentials = () => import('./essentials.svelte')
+export const essentials = onceLoaded(() => import('./essentials.svelte'))
 export const spaceChanges = () => import('./space-changes')
 export const fileUndoing = () => import('./undoing')
 export { failed, unread } from './notices.svelte'
@@ -77,8 +78,8 @@ export {
 export type { FoundPicture } from './pictures-found'
 export const picturesFound = () => import('./pictures-found')
 export { pull, pullable, REACH } from './pull.svelte'
-export const paneMoves = () => import('./pane-moves')
-export const noteCovers = () => import('./note-cover')
+export const paneMoves = onceLoaded(() => import('./pane-moves'))
+export const noteCovers = onceLoaded(() => import('./note-cover'))
 export const featureGates = () => import('./feature-gate.svelte')
 export const refreshing = () => import('./refresh')
 export const closing = () => import('./closing')

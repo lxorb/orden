@@ -1,4 +1,4 @@
-import { providePort, type TimeSpaceSeen, whenPortProvided, pressLoaded } from '@orden/contracts'
+import { onceLoaded, providePort, type TimeSpaceSeen, whenPortProvided, pressLoaded } from '@orden/contracts'
 import { writeBytes } from './file-writes/src/api'
 import { gate } from './onboarding/src/api'
 import { pdfTabs } from './pages/src/api'
@@ -21,6 +21,7 @@ import { sync } from './sync-store/src/api'
 import { workspace } from './workspace/src/api'
 import { serveWorkspace } from './workspace/src/services'
 
+const archiving = onceLoaded(() => import('./archive/src/api'))
 providePort('files.bytes', { write: (path, bytes) => writeBytes(path, bytes, 'picked') })
 serveWorkspace({
   scratchpad: {
@@ -35,8 +36,8 @@ serveWorkspace({
   askPlace,
   beginSetup: () => gate.awaitAccount(),
   warmSearch: async (root) => (await searchWarmth()).forSpace(root),
-  showArchive: (path) => void pressLoaded(() => import('./archive/src/api')).then((one) => one.showArchive(path)),
-  archiveAgain: async (action) => (await import('./archive/src/api')).archiveAgain(action),
+  showArchive: (path) => void pressLoaded(archiving).then((one) => one.showArchive(path)),
+  archiveAgain: async (action) => (await archiving()).archiveAgain(action),
   rowsCopied: async () => (await import('./views/src/api')).rowsCopied(),
   mayCarryBetween,
   papers: async () => (await import('./pdf/src/api')).papers(),

@@ -1,4 +1,4 @@
-import { pressLoaded, untilLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded, untilLoaded } from '@orden/contracts'
 import { hostsTrackedBy, onHostsRead } from '@orden/scan/web-address'
 import { createSubscriber } from 'svelte/reactivity'
 export { carryKeys } from './former-keys'
@@ -97,10 +97,11 @@ export * from './tab-room'
 export * from './mobile-bridge'
 export * from './handed'
 export * from './reload'
+const handingOut = onceLoaded(() => import('./hand-out'))
 export const handOut = (name: string, blob: Blob): Promise<boolean | null> =>
-  pressLoaded(() => import('./hand-out')).then((one) => one.handOut(name, blob))
+  pressLoaded(handingOut).then((one) => one.handOut(name, blob))
 export const printOut = (page: string | Blob, paper?: { width: number; height: number; landscape: boolean }) =>
-  import('./hand-out').then((one) => one.printOut(page, paper))
+  handingOut().then((one) => one.printOut(page, paper))
 export { startInsets, tintSystemBars } from './insets'
 export * from './trace'
 export const iCloud = () => import('./icloud-placeholder')

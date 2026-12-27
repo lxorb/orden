@@ -3,7 +3,7 @@ import { copyNoteLink, hasLink } from './link'
 import { type EditorView, insertAiBlock, keylessCommands, type SlashBlock } from '@orden/editor'
 import { reformatDocument } from '@orden/editor/reformat'
 import { account } from '../../accounts/src/api'
-import { busy, prompt, surfaceLoaded, viewport, type MenuAction, fullscreen } from '../../ui-kit/src/api'
+import { busy, prompt, viewport, type MenuAction, fullscreen } from '../../ui-kit/src/api'
 import { turnedOff, basesOn, hiddenKinds, type KindName, passOn, timeOn, todosOn } from '../../gates/src/api'
 import { composerCommands } from './composer-commands'
 import { links } from '../../link-index/src/api'
@@ -28,10 +28,21 @@ import { askPlace } from '../../save-place/src/api'
 import { tabOps, tabToSpace } from '../../tab-strip/src/api'
 import { randomChoices } from './random-note'
 import { showFeedback } from '../../surfaces/src/api'
-import { HERE, commandRows, commandRowsLoaded, runCommand, settingsWindow, pressLoaded } from '@orden/contracts'
+import {
+  HERE,
+  commandRows,
+  commandRowsLoaded,
+  onceLoaded,
+  runCommand,
+  settingsWindow,
+  pressLoaded,
+} from '@orden/contracts'
 import { formerNames } from '../../new-here/src/api'
 import type { AgentsMay, DialogAnswer, Reach, Reaches, Touches } from '@orden/contracts'
 
+const filesOut = onceLoaded(() => import('../../files-out/src/api'))
+const settingsPart = onceLoaded(() => import('../../settings/src/api'))
+const looks = onceLoaded(() => import('../../theme-looks/src/api'))
 export interface Command extends MenuAction, Reaches {
   id: string
   run: (answer?: DialogAnswer, reach?: Reach) => unknown
@@ -119,7 +130,7 @@ export function accountCommands(): Command[] {
 const opened = async (which: 'customCss' | 'snippets') => workspace.open(await invoke('own_place', { which }))
 async function revealed(which: 'log' | 'themes') {
   const path = await invoke('own_place', { which })
-  const { reveal } = await pressLoaded(() => import('../../files-out/src/api'))
+  const { reveal } = await pressLoaded(filesOut)
   await reveal(path)
 }
 function importCommands(): Command[] {
@@ -343,7 +354,7 @@ function lookCommands(view?: EditorView): Command[] {
     act(SETTINGS, id, label, () => modes.step(key, by, view))
   const turnFrame = async () => {
     const restart = await modes.setFrame(modes.frame === 'system' ? 'orden' : 'system')
-    if (restart) (await pressLoaded(() => import('../../settings/src/api'))).settings.show('appearance')
+    if (restart) (await pressLoaded(settingsPart)).settings.show('appearance')
   }
   return [
     toggled(VIEW, 'reading', 'app.reading', 'Leave reading'),
@@ -362,12 +373,7 @@ function lookCommands(view?: EditorView): Command[] {
     step('tighter', 'Tighter line spacing', 'lineHeight', -1),
     ...apps(SETTINGS, 'zoom-in', 'zoom-out', 'zoom-reset'),
     ...(choosesFrame() ? [act(SETTINGS, 'window-frame', 'Window frame', () => void turnFrame())] : []),
-    act(
-      VIEW,
-      'themes',
-      'Switch theme',
-      () => void surfaceLoaded(() => import('../../theme-looks/src/api')).then((one) => one.pickTheme()),
-    ),
+    act(VIEW, 'themes', 'Switch theme', () => void pressLoaded(looks).then((one) => one.pickTheme())),
     ...theme.all.map(({ id, name }) =>
       act(SETTINGS, `theme:${id}`, `Theme: ${name}`, () => theme.select(id), { checked: id === theme.id }),
     ),

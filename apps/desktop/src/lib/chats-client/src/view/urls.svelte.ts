@@ -1,4 +1,3 @@
-import { pressLoaded } from '@orden/contracts'
 import { createSubscriber } from 'svelte/reactivity'
 import { giveOut } from '../../../downloads/src/api'
 import { retrying } from '../../../platform/src/api'
@@ -59,5 +58,5 @@ export function saveFile(event: MouseEvent, chat: string, file: { name: string; 
     if (!one) throw new Error(`${file.name} did not come`)
     return one
   }
-  void pressLoaded(() => giveOut(file.name, blob, { element }, `${chat}/${file.hash}`))
+  void giveOut(file.name, blob, { element }, `${chat}/${file.hash}`)
 }

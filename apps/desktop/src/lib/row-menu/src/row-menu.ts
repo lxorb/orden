@@ -8,7 +8,7 @@ import GitCompare from 'lucide/dist/esm/icons/git-compare.mjs'
 import Pencil from 'lucide/dist/esm/icons/pencil.mjs'
 import Trash from 'lucide/dist/esm/icons/trash-2.mjs'
 import Wallpaper from 'lucide/dist/esm/icons/wallpaper.mjs'
-import { type Entry, HERE, type Into, portOf, pressLoaded } from '@orden/contracts'
+import { type Entry, HERE, type Into, onceLoaded, portOf, pressLoaded } from '@orden/contracts'
 import { foreignCopy } from '@orden/sync-core'
 import { isChatTarget } from '@orden/markdown/links'
 import { moveTargets, type MoveTarget, movesInto, folderNote, nestedIn, entryAt } from '../../tree/src/api'
@@ -22,6 +22,7 @@ import { canWriteAt } from '../../sharing/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
 import { workspace, howFor } from '../../workspace/src/api'
 
+const looks = onceLoaded(() => import('../../theme-looks/src/api'))
 export function rowMenu(entry: Entry): MenuEntry[] {
   const several = selectionMenu(entry)
   if (several) return several
@@ -79,10 +80,7 @@ function wallpaperEntry(entry: Entry): MenuEntry[] {
     {
       label: 'Use as wallpaper',
       icon: Wallpaper,
-      run: () =>
-        void pressLoaded(() => import('../../theme-looks/src/api')).then(({ wallpaper }) =>
-          wallpaper.takeFrom(entry.path),
-        ),
+      run: () => void pressLoaded(looks).then(({ wallpaper }) => wallpaper.takeFrom(entry.path)),
     },
   ]
 }

@@ -1,5 +1,13 @@
+<script module lang="ts">
+  const phoneDoor = () => import('../../phone/src/api')
+  const tabSwipe = onceLoaded(() => phoneDoor().then((one) => one.tabSwipe()))
+  const renaming = onceLoaded(() => phoneDoor().then((one) => one.renaming()))
+  const noteMore = onceLoaded(() => phoneDoor().then((one) => one.noteMore()))
+  const sharing = onceLoaded(() => import('../../sharing/src/api'))
+</script>
+
 <script lang="ts">
-  import { pressLoaded } from '@orden/contracts'
+  import { onceLoaded, pressLoaded } from '@orden/contracts'
   import { chrome } from '../../theme/src/api'
   import {
     BackButton,
@@ -37,7 +45,6 @@
   const MORE_MARK = 'M3 6.5h.1M6.5 6.5h.1M10 6.5h.1'
   const SHARE_MARK = 'M6.5 1.8v6.4M4 4.3l2.5-2.5L9 4.3M3.6 6.8v3.4a1 1 0 0 0 1 1h3.8a1 1 0 0 0 1-1V6.8'
   const phone = $derived(viewport.device === 'phone')
-  const phoneDoor = () => import('../../phone/src/api')
   const tabGrid = held(() => phoneDoor().then((one) => one.loadTabGrid()))
   const touchTabs = $derived(viewport.touch)
   const tabCount = $derived(workspace.tabsIn(workspace.panes.focusedId).length)
@@ -51,17 +58,17 @@
     const dx = event.clientX - from.x
     const dy = event.clientY - from.y
     const on = event.target
-    void pressLoaded(() => phoneDoor().then((one) => one.tabSwipe())).then((one) => {
+    void pressLoaded(tabSwipe).then((one) => {
       if (one.turnTab(dx, dy) || Math.hypot(dx, dy) > TAP) return
       if (on instanceof Element && on.closest('[data-renames]')) rename(from.tab)
     })
   }
   function rename(tab: typeof showing) {
-    if (tab) void pressLoaded(() => phoneDoor().then((one) => one.renaming())).then((one) => one.renameShown(tab))
+    if (tab) void pressLoaded(renaming).then((one) => one.renameShown(tab))
   }
   function showMore(event: MouseEvent) {
     const from = event.currentTarget as HTMLElement
-    void pressLoaded(() => phoneDoor().then((one) => one.noteMore())).then((one) =>
+    void pressLoaded(noteMore).then((one) =>
       one.showNoteMore(from, phone ? { count: tabCount, show: () => (grid = true) } : null),
     )
   }
@@ -90,7 +97,7 @@
   const sharable = $derived(!!showing?.path && HEADED_KINDS.has(showing.kind))
   function share() {
     const path = showing?.path
-    if (path) void pressLoaded(() => import('../../sharing/src/api')).then((one) => one.shareThisFile(path))
+    if (path) void pressLoaded(sharing).then((one) => one.shareThisFile(path))
   }
   const minimize = async () => (await currentWindow()).minimize()
   const toggleMaximize = async () => shape.toggle(await currentWindow())

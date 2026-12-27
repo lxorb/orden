@@ -1,4 +1,4 @@
-import { pressLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 import type { CommandExtension } from '@orden/contracts'
 import type { EditorView } from '@orden/editor'
 import { embedKind, parseWikilink } from '@orden/markdown/links'
@@ -10,6 +10,8 @@ import { canDictateInNote, dictatingInNote, toggleInNote } from '../in-note'
 import { canRecordHere } from './container'
 import { notePathOpen } from './note'
 
+const recording = onceLoaded(() => import('./recording.svelte'))
+const transcribing = onceLoaded(() => import('./transcribing'))
 let woken: (typeof import('./recording.svelte'))['recorder'] | null = null
 export function canRecord(view?: EditorView): boolean {
   const space = workspace.activeSpace
@@ -35,8 +37,7 @@ export function recordRows(view?: object): CommandExtension[] {
       label: woken?.on ? 'Stop recording' : 'Record',
       byHand: true,
       disabled: !canRecord(editor),
-      run: () =>
-        void pressLoaded(() => import('./recording.svelte')).then(({ recorder }) => (woken = recorder).toggle()),
+      run: () => void pressLoaded(recording).then(({ recorder }) => (woken = recorder).toggle()),
     },
   ]
 }
@@ -55,7 +56,7 @@ async function transcribeEmbed(view: EditorView, at: number) {
   const target = recordingAt(view, at)
   const note = workspace.active?.note
   if (!target || !note) return
-  const { transcribeInto } = await pressLoaded(() => import('./transcribing'))
+  const { transcribeInto } = await pressLoaded(transcribing)
   await workspace.whileHeld(note, () => transcribeInto(view, at, target))
 }
 export function transcribeRows(spot?: object): CommandExtension[] {

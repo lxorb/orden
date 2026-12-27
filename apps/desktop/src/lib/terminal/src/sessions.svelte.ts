@@ -1,4 +1,4 @@
-import { unawaited, pressLoaded } from '@orden/contracts'
+import { onceLoaded, unawaited, pressLoaded } from '@orden/contracts'
 import type { Usage } from '@orden/online/load'
 import { FitAddon } from '@xterm/addon-fit'
 import { Unicode11Addon } from '@xterm/addon-unicode11'
@@ -56,6 +56,7 @@ import { folderAsked, hostIdOf, readSpec, reportedFolder, type Spec, writeSpec }
 import { type Takes, Typing } from './typing'
 import { Whereabouts } from './whereabouts'
 
+const onlineOpening = onceLoaded(() => import('./online/open'))
 const SCROLLBACK = 5000
 const RESTING = 300
 const KERNEL_SAYS = ['linux', 'macos']
@@ -432,7 +433,7 @@ class Session implements Fronted, Taker {
       return
     }
     workspace.activeTabId = this.tab.id
-    void pressLoaded(() => import('./online/open')).then(async ({ openOnline }) => {
+    void pressLoaded(onlineOpening).then(async ({ openOnline }) => {
       if (await openOnline(true)) workspace.close(this.tab.id, false)
     })
   }

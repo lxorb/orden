@@ -7,7 +7,7 @@ import Share from 'lucide/dist/esm/icons/share.mjs'
 import Sticker from 'lucide/dist/esm/icons/sticker.mjs'
 import Star from 'lucide/dist/esm/icons/star.mjs'
 import StarOff from 'lucide/dist/esm/icons/star-off.mjs'
-import { type Bookmark, portOf } from '@orden/contracts'
+import { type Bookmark, onceLoaded, portOf } from '@orden/contracts'
 import { isPlaneTarget, isTermTarget, isWebTarget } from '@orden/markdown/links'
 import { DIVIDER, type MenuEntry } from '../../ui-kit/src/api'
 import { iconChoice } from '../../icon-picker/src/api'
@@ -84,4 +84,4 @@ export function bookmarkAll(paths: readonly string[]): MenuEntry[] {
     () => workspace.bookmarks.toggleAll(marks),
   )
 }
-export const rowMenus = () => import('./row-menu')
+export const rowMenus = onceLoaded(() => import('./row-menu'))

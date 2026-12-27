@@ -8,11 +8,19 @@ import { isScratchpad, scratchpadHits } from '../../scratchpad/src/api'
 import type { Hit } from '@orden/scan/search/match'
 import type { Found } from '@orden/scan/search/walk'
 import { type Ended, endedAs, isEmpty, parseQuery, phrased } from '@orden/scan/search/query'
-import { type SearchOrdering, type SearchSort, type SyncFileOp, whenPortProvided, pressLoaded } from '@orden/contracts'
+import {
+  onceLoaded,
+  type SearchOrdering,
+  type SearchSort,
+  type SyncFileOp,
+  whenPortProvided,
+  pressLoaded,
+} from '@orden/contracts'
 import { asWritten, selectedWords } from './seed'
 import { searchSpace } from './space'
 import { isMarkdownPath, isRecord, Kept, movedTo, whenQuiet, within, quietly } from '../../platform/src/api'
 
+const applying = onceLoaded(() => import('./apply'))
 const WAIT = 140
 const MOST = 200
 const SHORTEST = 2
@@ -171,7 +179,7 @@ class Search {
     const leftOut = this.found.filter((hit) => !chosen.includes(hit))
     this.found = leftOut
     try {
-      const { changesFor } = await pressLoaded(() => import('./apply'))
+      const { changesFor } = await pressLoaded(applying)
       const changes = await changesFor(query, chosen, leftOut, replacement, root, (path) => workspace.noteText(path))
       await workspace.replaceInNotes(changes)
     } finally {

@@ -76,7 +76,8 @@ const DEEP = 2
 function loads(checker, one, deep = DEEP) {
   if (!one || deep < 0) return false
   if (ts.isIdentifier(one)) return loads(checker, madeBy(checker, one), deep)
-  if (ts.isCallExpression(one)) return one.expression.getText() === 'door' && loads(checker, one.arguments[0], deep)
+  if (ts.isCallExpression(one))
+    return ['door', 'onceLoaded'].includes(one.expression.getText()) && loads(checker, one.arguments[0], deep)
   if (!ts.isFunctionLike(one) || !one.body) return false
   return ts.isBlock(one.body) ? waits(checker, one.body, deep) : fetches(checker, one.body, deep)
 }

@@ -1,7 +1,8 @@
-import { pressLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 import { longPress } from '../../ui-kit/src/api'
 import { choicesOf, type Field, put, type Value, wordOf } from './fields'
 
+const resetMenu = onceLoaded(() => import('./reset-menu'))
 export interface Default {
   said: string
   held: boolean
@@ -40,7 +41,7 @@ export function resettable(one: () => Default | null) {
       if (!found) return
       event.preventDefault()
       event.stopPropagation()
-      void pressLoaded(() => import('./reset-menu')).then((menu) => menu.showReset(event, found))
+      void pressLoaded(resetMenu).then((menu) => menu.showReset(event, found))
     }
     node.addEventListener('contextmenu', show)
     const held = longPress(node, show)

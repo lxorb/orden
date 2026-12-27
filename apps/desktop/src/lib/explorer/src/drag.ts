@@ -1,4 +1,5 @@
-import { type PickedFile, webPages, pressLoaded } from '@orden/contracts'
+import { type PickedFile, webPages } from '@orden/contracts'
+import { filesUnder } from '../../ui-controls/src/api'
 import {
   caughtFiles,
   carriedNothing,
@@ -50,9 +51,7 @@ export function dropInto(view: ExplorerView, event: DragEvent, folder: string) {
   const how = dropHow(event)
   if (isFileDrop(transfer)) {
     const caught = caughtFiles(transfer)
-    void pressLoaded(() => import('../../ui-controls/src/api'))
-      .then(({ filesUnder }) => filesUnder(caught))
-      .then((files) => writeInto(view, files, folder))
+    void filesUnder(caught).then((files) => writeInto(view, files, folder))
     return
   }
   const paths = isExplorerDrag(transfer) ? explorerDragged(transfer) : dragged(transfer)

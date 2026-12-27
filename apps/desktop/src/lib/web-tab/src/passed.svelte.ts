@@ -1,10 +1,11 @@
-import { pressLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 import type { Passed } from '../../crate/src/api'
 import { fullscreen } from '../../ui-kit/src/api'
 import { heard } from '../../shortcuts/src/api'
 import type { Page } from './pages.svelte'
 import { sought } from './seek'
 
+const extending = onceLoaded(() => import('./extensions.svelte'))
 export const addressing = $state<{ asked: { page: Page } | null }>({ asked: null })
 export function answer({ tab, key }: Passed, page: Page): void {
   switch (key) {
@@ -30,7 +31,7 @@ export function answer({ tab, key }: Passed, page: Page): void {
       return
     case 'install': {
       const { url } = page
-      if (url) void pressLoaded(() => import('./extensions.svelte')).then((one) => one.extensions.installFrom(tab, url))
+      if (url) void pressLoaded(extending).then((one) => one.extensions.installFrom(tab, url))
     }
   }
 }

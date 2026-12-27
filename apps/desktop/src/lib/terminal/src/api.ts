@@ -1,9 +1,8 @@
-import { pressLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 import './leaving.svelte'
 import './shell-parts'
 import { notify } from '../../notify/src/api'
-import { surfaceLoaded } from '../../ui-kit/src/api'
-import { openTerminal } from './open'
+import { openTerminal, remoteOpening } from './open'
 import { refusalWords } from './online/words'
 import type * as Closing from './closing'
 import type * as OnlineOpen from './online/open'
@@ -25,13 +24,13 @@ export { type Destination, destinationOf, type Host, hostFor, said } from './rem
 export const programJudge = () => import('./agent/free')
 export const terminalKeys = () => import('./both-rows')
 export const sessions = () => import('./sessions.svelte')
-const onlineMachine = () => import('./online/machine.svelte')
-export const hostPicking = () => import('./remote/picker.svelte')
+const onlineMachine = onceLoaded(() => import('./online/machine.svelte'))
+export const hostPicking = onceLoaded(() => import('./remote/picker.svelte'))
 const closing = () => import('./closing')
 const renaming = () => import('./rename')
 const previews = () => import('./previews')
-const onlineOpening = () => import('./online/open')
-const remoteOpening = () => import('./remote/open')
+const onlineOpening = onceLoaded(() => import('./online/open'))
+const turning = onceLoaded(() => import('./turn'))
 export const usageOfTab = async (...args: Parameters<typeof Sessions.usageOfTab>) =>
   (await sessions()).usageOfTab(...args)
 export const mayEnd = async (...args: Parameters<typeof Closing.mayEnd>) => (await closing()).mayEnd(...args)
@@ -58,7 +57,7 @@ export const loadTerminalTab = () => import('./TerminalTab.svelte')
 export const loadTerminalMark = () => import('./TerminalMark.svelte')
 export const loadHostPicker = () => import('./remote/HostPicker.svelte')
 async function pickHost() {
-  const { hostPicker } = await surfaceLoaded(hostPicking)
+  const { hostPicker } = await pressLoaded(hostPicking)
   hostPicker.toggle()
 }
 async function machineTo(on: boolean) {
@@ -69,7 +68,7 @@ async function machineTo(on: boolean) {
 }
 export const terminalCommands = {
   'terminal.new': () => void openTerminal(),
-  'terminal.turn': () => void pressLoaded(() => import('./turn')).then((one) => one.turnActive()),
+  'terminal.turn': () => void pressLoaded(turning).then((one) => one.turnActive()),
   'terminal.remote': () => void pickHost(),
   'terminal.online': () => void openOnline(),
   'terminal.machine-start': () => void machineTo(true),

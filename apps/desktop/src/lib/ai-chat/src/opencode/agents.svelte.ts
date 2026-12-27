@@ -1,6 +1,7 @@
-import { pressLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 import { isString, Kept, recordOf } from '../../../platform/src/api'
 
+const client = onceLoaded(() => import('../../../opencode-client/src/api'))
 export const FIRST_AGENT = 'build'
 interface AgentRow {
   name: string
@@ -18,7 +19,7 @@ class OpenCodeAgents {
     this.chosen.change((chosen) => ({ ...chosen, [thread]: name }))
   }
   async load(): Promise<void> {
-    const { opencode } = await pressLoaded(() => import('../../../opencode-client/src/api'))
+    const { opencode } = await pressLoaded(client)
     const listed = await opencode.agents().catch(() => null)
     if (!listed) return
     const shown = listed.filter((one) => one.mode !== 'subagent' && !one.hidden)

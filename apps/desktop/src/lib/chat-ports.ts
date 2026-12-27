@@ -1,4 +1,4 @@
-import { providePort, untilLoaded, pressLoaded } from '@orden/contracts'
+import { onceLoaded, providePort, untilLoaded, pressLoaded } from '@orden/contracts'
 import { registerSetupParts } from './onboarding/src/api'
 import { isDesktop } from './platform/src/api'
 
@@ -36,7 +36,7 @@ if (__ORDEN_APP__ === 'orden') {
       import('./chats-client/src/api').then((one) => one.chatsDemo()).then(({ demoChats }) => demoChats(me)),
   })
 }
-const agentsApi = () => import('./agents/src/api')
+const agentsApi = onceLoaded(() => import('./agents/src/api'))
 if (__AI__)
   providePort('agents.writes', {
     wrote: (agent, tabs) => {

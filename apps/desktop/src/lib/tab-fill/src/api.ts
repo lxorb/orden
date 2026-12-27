@@ -1,3 +1,4 @@
-import { pressLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 export { default as FillBar } from './FillBar.svelte'
-export const toggleFill = (tabId?: string) => pressLoaded(() => import('./fill')).then((one) => one.toggleFill(tabId))
+const fill = onceLoaded(() => import('./fill'))
+export const toggleFill = (tabId?: string) => pressLoaded(fill).then((one) => one.toggleFill(tabId))

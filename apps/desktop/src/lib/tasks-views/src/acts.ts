@@ -1,5 +1,5 @@
 import type { TypedTodo } from '@orden/bases/language'
-import { type Result, sayNotice, pressLoaded } from '@orden/contracts'
+import { onceLoaded, type Result, sayNotice, pressLoaded } from '@orden/contracts'
 import {
   fittedDescription,
   occurrenceOf,
@@ -14,6 +14,10 @@ import { prompt } from '../../ui-kit/src/api'
 import { undoToast } from '../../undo-toast/src/api'
 import type { Shown } from './shown.svelte'
 
+const withAi = onceLoaded(async () => {
+  if (!__AI__ || __ORDEN_APP__ !== 'orden') throw new Error('Only Orden has AI')
+  return (await import('../../ai-chat/src/api')).todoWithAi()
+})
 export type Adds = (read: TypedTodo) => Promise<Result<Todo>>
 export interface Typing {
   add(adds: Adds): Promise<boolean>
@@ -97,8 +101,5 @@ export async function linkNotes(shown: Shown, todo: Todo, names: readonly string
 export const distinct = (listed: readonly Todo[]): Todo[] => [...new Map(listed.map((one) => [one.id, one])).values()]
 export async function doWithAi(todo: Todo, space: string | null): Promise<boolean> {
   if (!__AI__ || __ORDEN_APP__ !== 'orden') return false
-  return (await pressLoaded(() => import('../../ai-chat/src/api').then((one) => one.todoWithAi()))).doWithAi(
-    todo,
-    space ?? '',
-  )
+  return (await pressLoaded(withAi)).doWithAi(todo, space ?? '')
 }

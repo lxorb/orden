@@ -1,17 +1,19 @@
-import { lateParts } from './loading'
+import { lateParts, onceLoaded, type When } from './loading'
 import type { CommandExtension } from './shell'
 
 type Runs = Readonly<Record<string, () => void>>
 const loads = new Map<string, () => Promise<Runs>>()
-function held(key: string, load: () => Promise<Runs>): () => void {
-  loads.set(key, load)
+function held(key: string, load: () => Promise<Runs>, when?: When): () => void {
+  const once = onceLoaded(load, when)
+  loads.set(key, once)
   return () => {
-    if (loads.get(key) === load) loads.delete(key)
+    if (loads.get(key) === once) loads.delete(key)
   }
 }
-export const registerCommands = (space: `${string}.`, load: () => Promise<Runs>): (() => void) => held(space, load)
-export const registerCommand = (id: string, load: () => Promise<() => void>): (() => void) =>
-  held(id, async () => ({ [id]: await load() }))
+export const registerCommands = (space: `${string}.`, load: () => Promise<Runs>, when?: When): (() => void) =>
+  held(space, load, when)
+export const registerCommand = (id: string, load: () => Promise<() => void>, when?: When): (() => void) =>
+  held(id, async () => ({ [id]: await load() }), when)
 export async function runCommand(id: string): Promise<boolean> {
   const load = loads.get(id) ?? loads.get(id.slice(0, id.indexOf('.') + 1))
   const run = load ? (await load().catch(() => null))?.[id] : undefined

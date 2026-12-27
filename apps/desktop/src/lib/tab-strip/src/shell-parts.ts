@@ -1,4 +1,4 @@
-import { registerCommand, type TabKind, tabKindLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded, registerCommand, type TabKind, tabKindLoaded } from '@orden/contracts'
 import { held } from '../../ui-kit/src/api'
 import { closeWindow, isDesktop, platform } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -29,20 +29,21 @@ registerCommand('pane.move-tab', async () => {
     else moveToOtherPane(active())
   }
 })
+const tabMenu = onceLoaded(() => import('./menu'))
 export const tabMenus = async (kind?: TabKind) => {
-  const [menus] = await Promise.all([import('./menu'), kind && tabKindLoaded(kind)])
+  const [menus] = await Promise.all([pressLoaded(tabMenu), kind && tabKindLoaded(kind)])
   return menus
 }
-export const stripMenus = () => import('./strip-menu')
+export const stripMenus = onceLoaded(() => import('./strip-menu'))
 export const tabClosing = () => import('./closing.svelte')
 export const tabNameField = held(() => import('./TabNameField.svelte'))
 export const tabCarrying = () => import('./carrying')
-export const essentialDropping = () => import('./essential-drop')
-export const tabOps = () => import('./ops')
+export const essentialDropping = onceLoaded(() => import('./essential-drop'))
+export const tabOps = onceLoaded(() => import('./ops'))
 export const tabPicking = () => import('./picking.svelte')
 export const hoverCards = () => import('./hover-card.svelte')
 export const tabLetters = () => import('./letters.svelte')
 export const tabNumbers = () => import('./numbers.svelte')
-export const tabUnloading = () => import('./unloading.svelte')
-export const tabToSpace = () => import('./to-space')
+export const tabUnloading = onceLoaded(() => import('./unloading.svelte'))
+export const tabToSpace = onceLoaded(() => import('./to-space'))
 export const spaceDropping = () => import('./space-drop')

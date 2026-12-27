@@ -3,6 +3,7 @@ import { door } from '@orden/markdown/door'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
 import { found, isNative, log, reload } from '../../platform/src/api'
 import { each, hear, together } from './hear'
+import { overlays } from './overlays'
 
 const PRESSES = ['pointerdown', 'pointerup', 'pointercancel'] as const
 const UNLOADED = ['dynamically imported module', 'Importing a module script failed', 'Unable to preload CSS']
@@ -171,6 +172,13 @@ class Reloading {
   }
 }
 export const reloading = new Reloading()
+function withdrawable<T>(coming: Promise<T>): Promise<T> {
+  let uncover = (): void => undefined
+  const withdrawn = new Promise<never>((_, stop) => {
+    uncover = overlays.show(() => stop(DROPPED), undefined, null)
+  })
+  return Promise.race([coming, withdrawn]).finally(uncover)
+}
 let press: object = {}
 providePort('shell.part', async (load, asked) => {
   const key = {}
@@ -181,7 +189,7 @@ providePort('shell.part', async (load, asked) => {
   const fetch = door(load, (error) => reloading.knows(error))
   for (let missed = false; ; missed = true)
     try {
-      const loaded = await fetch()
+      const loaded = await (asked && !load.here ? withdrawable(fetch()) : fetch())
       if (missed) reloading.arrived(key)
       return loaded
     } catch (error) {

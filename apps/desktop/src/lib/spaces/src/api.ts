@@ -6,20 +6,11 @@ import Settings from 'lucide/dist/esm/icons/settings.mjs'
 import ShieldCheck from 'lucide/dist/esm/icons/shield-check.mjs'
 import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
 import UserPen from 'lucide/dist/esm/icons/user-pen.mjs'
-import {
-  DIVIDER,
-  held,
-  latched,
-  type MenuEntry,
-  partView,
-  trim,
-  prompt,
-  retried,
-  surfaceLoaded,
-} from '../../ui-kit/src/api'
+import { DIVIDER, held, latched, type MenuEntry, partView, trim, prompt, retried } from '../../ui-kit/src/api'
 import { canTrustAgain, isShared, roleAsked, roleOf, trustAgain } from '../../sharing/src/api'
 import {
   hearSidebarParts,
+  onceLoaded,
   registerSettingsPart,
   settingsWindow,
   unawaited,
@@ -31,7 +22,9 @@ import { createSubscriber } from 'svelte/reactivity'
 import { type Space, spaceChanges, workspace } from '../../workspace/src/api'
 import { samePath } from '../../platform/src/api'
 
-export const spaceArchiving = () => import('./space-archive')
+const picking = onceLoaded(() => import('./space-picker.svelte'))
+const nicknames = onceLoaded(() => import('../../accounts-ui/src/api'))
+export const spaceArchiving = onceLoaded(() => import('./space-archive'))
 export const spaceKept = () => import('./kept')
 export function settingsSpace(): Space | null {
   const root = settingsRoot()
@@ -110,9 +103,7 @@ export function spaceMenu(space: Space, leave: () => void): MenuEntry[] {
     offered ? [{ label, icon, run }] : []
   const away = workspace.shownSpaces.length > 1 && !workspace.archivedSpaces.has(space.root)
   const archive = after(() => pressLoaded(spaceArchiving).then((one) => one.archiveSpace(space)))
-  const nickname = after(() =>
-    pressLoaded(() => import('../../accounts-ui/src/api')).then((one) => one.nameHere(space)),
-  )
+  const nickname = after(() => pressLoaded(nicknames).then((one) => one.nameHere(space)))
   const settings = after(() => settingsWindow().show('space', space.root))
   const trust = after(() => trustAgain(space))
   return trim([
@@ -163,7 +154,7 @@ export const loadSharedSection = /* @__PURE__ */ retried(() => import('./SharedS
 export { treeView } from './tree-view.svelte'
 export const loadSpacePicker = () => import('./SpacePicker.svelte')
 export function toggleSpacePicker(): void {
-  void surfaceLoaded(() => import('./space-picker.svelte')).then(({ spacePicker }) => spacePicker.toggle())
+  void pressLoaded(picking).then(({ spacePicker }) => spacePicker.toggle())
 }
 const heard = createSubscriber((update) => hearSidebarParts(update))
 let chats: typeof import('./space-chats.svelte') | undefined

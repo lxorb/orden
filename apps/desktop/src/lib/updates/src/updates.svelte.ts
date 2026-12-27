@@ -1,8 +1,9 @@
-import { unawaited, pressLoaded } from '@orden/contracts'
+import { onceLoaded, unawaited, pressLoaded } from '@orden/contracts'
 import { every, KeptText, openExternal, isDesktop, quietly } from '../../platform/src/api'
 import { asChannel, type Channel, look, managedBy, RELEASES_URL, updatedBySystem } from './updater'
 import type { News } from './news'
 
+const newsPart = onceLoaded(() => import('./news'))
 const EVERY = 6 * 60 * 60 * 1000
 const TICK = 10 * 60 * 1000
 const QUIET = 5000
@@ -82,7 +83,7 @@ class Updates {
     if (this.managed && !this.system) this.told.change(() => version)
   }
   async showNews() {
-    const found = (await pressLoaded(() => import('./news'))).newsByHand()
+    const found = (await pressLoaded(newsPart)).newsByHand()
     if (found) this.news = found
     else unawaited(openExternal(RELEASES_URL))
   }

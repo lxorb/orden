@@ -1,4 +1,4 @@
-import { pressLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 import { identifier } from '../../platform/src/api'
 import type { MenuEntry } from '../../ui-kit/src/api'
 import type { Tab } from '../../documents/src/api'
@@ -8,6 +8,7 @@ import { shellMark } from './naming'
 import { type Shell, shellName, shells } from './shells.svelte'
 import { hostIdOf, startingFolder, writeSpec } from './spec'
 
+export const remoteOpening = onceLoaded(() => import('./remote/open'))
 interface Where {
   folder?: string | null
   beside?: string
@@ -16,7 +17,7 @@ interface Where {
 export async function openTerminal(shellId?: string, where: Where = {}): Promise<Tab | null> {
   const host = shellId === undefined ? null : hostIdOf(shellId)
   if (host !== null) {
-    const { openRemote } = await pressLoaded(() => import('./remote/open'))
+    const { openRemote } = await pressLoaded(remoteOpening)
     const id = await openRemote(host, {
       ...(where.beside === undefined ? {} : { beside: where.beside }),
       behind: where.activate === false,

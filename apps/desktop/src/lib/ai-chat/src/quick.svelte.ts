@@ -1,5 +1,4 @@
-import { door } from '@orden/markdown/door'
-import { askSheet, unawaited, pressLoaded } from '@orden/contracts'
+import { askSheet, onceLoaded, unawaited, pressLoaded } from '@orden/contracts'
 import { documentOf, type EditorView, type SharedDoc, type Text } from '@orden/editor'
 import { Draft } from '../../drafts/src/api'
 import { views } from '../../panes/src/api'
@@ -28,7 +27,7 @@ function saidOf(turn: Turn): Said {
   return { role: 'model', text: textOf(turn.parts, '\n\n') }
 }
 const nothing = (): Around => ({ front: null, selection: '', picked: null })
-const chatStore = door<Chat>(() => import('./store/chat.svelte').then((one) => one.chat))
+const chatStore = onceLoaded<Chat>(() => import('./store/chat.svelte').then((one) => one.chat))
 class Talk {
   private readonly words: Draft
   context = $state.raw<Context | null>(null)

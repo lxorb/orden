@@ -1,4 +1,4 @@
-import { HERE, pressLoaded } from '@orden/contracts'
+import { HERE, onceLoaded, pressLoaded } from '@orden/contracts'
 import type { TabKindParts } from '@orden/contracts'
 
 export const loadViewTab = () => import('./ViewTab.svelte')
@@ -6,11 +6,13 @@ export const startRunner = (): Promise<void> => import('./runner.svelte').then((
 export const baseOpening = () => import('./open')
 export const baseMounting = () => import('./mount')
 export const rowsCopied = () => import('./running')
-const todosEntry = () => import('./todos-entry')
+const todosEntry = onceLoaded(() => import('./todos-entry'))
+const newDatabase = onceLoaded(() => import('./new-database'))
+const templates = onceLoaded(() => import('./templates'))
 export const createDatabase: typeof import('./new-database').createDatabase = (...args) =>
-  pressLoaded(() => import('./new-database')).then((one) => one.createDatabase(...args))
+  pressLoaded(newDatabase).then((one) => one.createDatabase(...args))
 export const pickTemplate: typeof import('./templates').pickTemplate = () =>
-  pressLoaded(() => import('./templates')).then((one) => one.pickTemplate())
+  pressLoaded(templates).then((one) => one.pickTemplate())
 export const viewCommands = {
   'views.new-database': () => void createDatabase(HERE),
   'views.pick-template': () => void pickTemplate(),

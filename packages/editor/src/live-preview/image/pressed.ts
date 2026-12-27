@@ -5,7 +5,7 @@ import { imageResolver } from '../../images'
 import type { DocView } from '../../shared'
 import { later } from '../../writing'
 import { imageAt } from './markup'
-import { repointed } from './widget'
+import { lightbox, repointed } from './widget'
 
 export interface Picture {
   from: number
@@ -28,9 +28,7 @@ export function pressedPicture(view: EditorView, target: EventTarget | null): Pi
 export const pictureUrl = (state: EditorState, picture: Picture): string =>
   state.facet(imageResolver)(picture.src, picture.wikilink)
 export function showPicture(view: EditorView, picture: Picture) {
-  void pressLoaded(() => import('./lightbox')).then((one) =>
-    one.openLightbox(pictureUrl(view.state, picture), picture.alt, view),
-  )
+  void pressLoaded(lightbox).then((one) => one.openLightbox(pictureUrl(view.state, picture), picture.alt, view))
 }
 export const drawnPicture = (target: EventTarget | null): HTMLImageElement | null =>
   target instanceof Element

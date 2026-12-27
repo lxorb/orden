@@ -1,5 +1,5 @@
-import { pressLoaded } from '@orden/contracts'
 import { oneEdit } from '@orden/markdown/edits'
+import { prompt } from '../../ui-kit/src/api'
 import { converted } from './convert'
 import { protection } from '../../protect/src/api'
 import { type Change, changeOf } from '@orden/scan/search/replace'
@@ -24,7 +24,6 @@ export function syntaxChanges(
   return { changes, rewrites }
 }
 export async function convertSyntax() {
-  const { prompt } = await pressLoaded(() => import('../../ui-kit/src/api'))
   const open = workspace.active
   const names = workspace.notes.map((one) => one.name)
   const where =

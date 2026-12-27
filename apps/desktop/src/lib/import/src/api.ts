@@ -1,5 +1,4 @@
-import { pressLoaded } from '@orden/contracts'
-import { surfaceLoaded } from '../../ui-kit/src/api'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 export { converted } from './convert'
 export { folderNameFor, onMac } from './folder-name'
 export { dayOf, noteText } from './meta'
@@ -8,21 +7,22 @@ export type { ImportPlan, Planned } from './plan'
 export { detect, readAs } from './read'
 export { insideFolder, pickedFolder, type Source, sourcesFrom } from './sources'
 export { vaults } from './vaults'
-export const macNotes = () => import('./apple')
+export const macNotes = onceLoaded(() => import('./apple'))
 export const bringing = () => import('./bring')
 export const todoistAccount = () => import('./todoist')
-export const importingStore = () => import('./importing.svelte')
-const migratingStore = () => import('./migrating.svelte')
+export const importingStore = onceLoaded(() => import('./importing.svelte'))
+const migratingStore = onceLoaded(() => import('./migrating.svelte'))
+const syntax = onceLoaded(() => import('./convert-syntax'))
 export const loadMigrateRows = () => import('./MigrateRows.svelte')
 export const loadImportSheet = () => import('./ImportSheet.svelte')
 export const loadImportTab = () => import('./ImportTab.svelte')
 export const loadImportMark = () => import('./ImportMark.svelte')
 async function showImport() {
-  const { importing } = await surfaceLoaded(importingStore)
+  const { importing } = await pressLoaded(importingStore)
   importing.show()
 }
 async function convertSyntax() {
-  await (await pressLoaded(() => import('./convert-syntax'))).convertSyntax()
+  await (await pressLoaded(syntax)).convertSyntax()
 }
 async function migrate(from: 'obsidian' | 'files' | 'zen') {
   const { migrating } = await pressLoaded(migratingStore)

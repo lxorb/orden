@@ -1,8 +1,10 @@
-import { pressLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 import type { DownloadsDownload } from '../../crate/src/api'
 import { downloadStarted } from '../../downloads/src/api'
 import { invoke, opensFromOutside } from '../../platform/src/api'
 
+const pdfs = onceLoaded(() => import('../../pdf/src/api').then((one) => one.handed()), 'pressed')
+const filesOut = onceLoaded(() => import('../../files-out/src/api'))
 export type Download = DownloadsDownload
 export function merged(list: readonly Download[], one: Download): Download[] {
   if (one.state === 'cancelled') return list.filter((each) => each.id !== one.id)
@@ -49,11 +51,11 @@ class Downloads {
       return
     }
     if (!inOrden) return
-    const { showPdfs } = await pressLoaded(() => import('../../pdf/src/api').then((one) => one.handed()))
+    const { showPdfs } = await pressLoaded(pdfs)
     await showPdfs([one.path])
   }
   async show(one: Download): Promise<void> {
-    const { reveal } = await pressLoaded(() => import('../../files-out/src/api'))
+    const { reveal } = await pressLoaded(filesOut)
     await reveal(one.path)
   }
   async cancel(id: number): Promise<void> {

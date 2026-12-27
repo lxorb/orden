@@ -1,7 +1,9 @@
 import type { Component } from 'svelte'
 import {
   type FindBarProps,
+  onceLoaded,
   type OpenHow,
+  pressLoaded,
   type SheetId,
   type SheetsPort,
   surfaceRegistry,
@@ -12,7 +14,7 @@ import type { NoteGraph } from '../../graph/src/api'
 import { explorerOn } from '../../gates/src/api'
 import { loadIconPicker } from '../../icon-picker/src/api'
 import { storedText } from '../../platform/src/api'
-import { held, type Latched, latched, type MenuItem, surfaceLoaded } from '../../ui-kit/src/api'
+import { held, type Latched, latched, type MenuItem } from '../../ui-kit/src/api'
 import { loadSpaceMenu, loadSpacePicker, spaceSound } from '../../spaces/src/api'
 
 export interface SurfaceProps {
@@ -161,8 +163,9 @@ export const formatBar = latched(() => import('./FormatBar.svelte'), true)
 export const signInSheet = latched(() => import('../../accounts-ui/src/api').then((one) => ({ default: one.SignIn })))
 export const joinSheet = latched(() => import('../../sharing/src/api').then((one) => one.loadJoinSheet()))
 export const feedbackSheet = latched(() => import('./FeedbackSheet.svelte'))
+const feedingBack = onceLoaded(() => import('../../feedback/src/api'))
 export function showFeedback(): void {
-  void surfaceLoaded(() => import('../../feedback/src/api')).then(({ feedback }) => {
+  void pressLoaded(feedingBack).then(({ feedback }) => {
     feedback.show()
     void feedbackSheet.ask()
   })

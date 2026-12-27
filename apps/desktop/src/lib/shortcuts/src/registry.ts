@@ -16,6 +16,7 @@ import {
   runCommand,
   settingsWindow,
   showQuickAdd,
+  onceLoaded,
   untilLoaded,
   pressLoaded,
 } from '@orden/contracts'
@@ -27,6 +28,8 @@ import { asks, fullscreen, type Platform, viewport } from '../../ui-kit/src/api'
 import type { Toward } from '../../panes/src/api'
 import type { UsageVia } from '@orden/sync-core'
 
+const tabFill = onceLoaded(() => import('../../tab-fill/src/api'))
+const tabCycle = onceLoaded(() => import('../../tab-cycle/src/api'))
 const askedAgain = new Set<() => boolean>()
 export function hearAgain(answer: () => boolean): () => void {
   askedAgain.add(answer)
@@ -343,7 +346,7 @@ const APP_ENTRIES: Shortcut[] = [
     'app.fill-tab',
     'Full window',
     'Shift-F11',
-    () => void pressLoaded(() => import('../../tab-fill/src/api')).then((one) => one.toggleFill()),
+    () => void pressLoaded(tabFill).then((one) => one.toggleFill()),
     {
       mac: 'Mod-Ctrl-Shift-f',
       off: () => workspace.panes.fills === null && !workspace.activeTabId,
@@ -509,7 +512,7 @@ function cycleTab(direction: number, mayUseOrder = false, held = false) {
     cycling.cycleTab(direction, mayUseOrder, held)
     return
   }
-  void pressLoaded(() => import('../../tab-cycle/src/api')).then((one) => {
+  void pressLoaded(tabCycle).then((one) => {
     cycling = one
     one.cycleTab(direction, mayUseOrder, held)
   })

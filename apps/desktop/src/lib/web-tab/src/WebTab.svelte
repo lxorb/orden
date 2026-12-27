@@ -1,8 +1,14 @@
+<script module lang="ts">
+  const privatePart = onceLoaded(() => import('./private'))
+  const historyPart = onceLoaded(() => import('./history-open'))
+  const notesPart = onceLoaded(() => import('./web-notes'))
+</script>
+
 <script lang="ts">
   import { inkOf } from '../../glyphs/src/api'
   import ArrowLeft from 'lucide/dist/esm/icons/arrow-left.mjs'
   import ArrowRight from 'lucide/dist/esm/icons/arrow-right.mjs'
-  import { whenLoaded, settingsWindow, pressLoaded, untilLoaded } from '@orden/contracts'
+  import { onceLoaded, whenLoaded, settingsWindow, pressLoaded, untilLoaded } from '@orden/contracts'
   import {
     dropOver,
     Cross,
@@ -434,10 +440,10 @@
     newTab: () => workspace.newTab(tab.paneId),
     get newPrivate() {
       return hiddenKinds.offers('private')
-        ? () => void pressLoaded(() => import('./private')).then(({ openPrivate }) => openPrivate())
+        ? () => void pressLoaded(privatePart).then(({ openPrivate }) => openPrivate())
         : undefined
     },
-    history: () => void pressLoaded(() => import('./history-open')).then(({ openHistory }) => openHistory(tab)),
+    history: () => void pressLoaded(historyPart).then(({ openHistory }) => openHistory(tab)),
     clearData: () => (clearingAsked.tab = tab.id),
     bookmarks: () => workspace.showPanel('tree'),
     zoom: (factor: number) => {
@@ -514,8 +520,7 @@
       }}
       {locked}
       onunlock={() => tab.path && void pageLock.unlock(tab.path, { ask: true })}
-      onnote={(path: string) =>
-        void pressLoaded(() => import('./web-notes')).then((one) => one.openWebNote(workspace, tab, path))}
+      onnote={(path: string) => void pressLoaded(notesPart).then((one) => one.openWebNote(workspace, tab, path))}
       onmenu={(event: MouseEvent) => menu.show(event, webRows(page, page.zoom, actions), { title: 'Website' })}
       onsite={() => turn('site')}
       ondownloads={() => turn('downloads')}

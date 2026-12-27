@@ -1,5 +1,9 @@
+<script module lang="ts">
+  const noteLinking = onceLoaded(() => import('@orden/editor/note-links'))
+</script>
+
 <script lang="ts">
-  import { untilLoaded, pressLoaded } from '@orden/contracts'
+  import { onceLoaded, untilLoaded, pressLoaded } from '@orden/contracts'
   import type { Member } from '@orden/chats'
   import { ASK_EVERYONE_PAST } from '@orden/chats/limits'
   import type * as Kit from '@orden/editor'
@@ -182,9 +186,7 @@
     const index = chatsHost().noteIndex(path)
     const write = chatsHost().writeLink()
     if (!index || !write) return
-    void pressLoaded(() => import('@orden/editor/note-links')).then(({ noteLinks }) =>
-      insert(`${noteLinks(index, paths, write)} `),
-    )
+    void pressLoaded(noteLinking).then(({ noteLinks }) => insert(`${noteLinks(index, paths, write)} `))
   }
   export function insert(words: string) {
     if (!editor) return

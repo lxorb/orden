@@ -1,6 +1,6 @@
-import { pressLoaded } from '@orden/contracts'
 import type { OpenHow } from '@orden/contracts'
 import { account } from '../../../accounts/src/api'
+import { prompt } from '../../../ui-kit/src/api'
 import { termText } from '@orden/online/term'
 import { nameOf, samePath } from '../../../platform/src/api'
 import type { Tab } from '../../../documents/src/api'
@@ -52,6 +52,5 @@ async function refused(why: Refused): Promise<void> {
   }
   const title = refusalWords(why)
   if (title === null) return
-  const { prompt } = await pressLoaded(() => import('../../../ui-kit/src/api'))
   await prompt.choose({ title, options: [{ id: 'ok', label: 'OK', primary: true }] })
 }

@@ -1,11 +1,13 @@
-import { registerSettingFields, type SettingField, pressLoaded } from '@orden/contracts'
+import { onceLoaded, registerSettingFields, type SettingField, pressLoaded } from '@orden/contracts'
 import { isDesktop } from '../../platform/src/api'
 
 const NAME = 'Open source licences'
+const licences = onceLoaded(
+  () => Promise.all([import('./licences.txt?raw'), import('../../workspace/src/api')]),
+  'pressed',
+)
 async function openLicences(): Promise<void> {
-  const [{ default: text }, { workspace }] = await pressLoaded(() =>
-    Promise.all([import('./licences.txt?raw'), import('../../workspace/src/api')]),
-  )
+  const [{ default: text }, { workspace }] = await pressLoaded(licences)
   workspace.openReadOnly(NAME, text)
 }
 const fields: SettingField[] = [

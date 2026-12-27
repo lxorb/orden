@@ -1,4 +1,4 @@
-import { portOf, pressLoaded } from '@orden/contracts'
+import { onceLoaded, portOf, pressLoaded } from '@orden/contracts'
 import {
   bookmarkDrag,
   caughtFiles,
@@ -15,6 +15,8 @@ import { keeping } from '../../file-ops/src/api'
 import { movedTo, spaceHolding } from '../../platform/src/api'
 import { workspace } from './workspace.svelte'
 
+const controls = onceLoaded(() => import('../../ui-controls/src/api'))
+const essentials = onceLoaded(() => import('./essentials.svelte'))
 class FileClipboard {
   paths = $state<string[]>([])
   cut = $state(false)
@@ -74,7 +76,7 @@ export function dropOnList(event: DragEvent, folder: string) {
   }
   if (transfer && isFileDrop(transfer)) {
     const caught = caughtFiles(transfer)
-    void pressLoaded(() => import('../../ui-controls/src/api'))
+    void pressLoaded(controls)
       .then(({ filesUnder }) => filesUnder(caught))
       .then((files) => workspace.bringIn(files, folder))
     return
@@ -87,7 +89,7 @@ export function dropOnList(event: DragEvent, folder: string) {
   const tile = landing(event, currentPlatform()) && bookmarkDrag.is(transfer)
   const at = tile ? workspace.bookmarks.indexOf(bookmarkDrag.of(transfer)?.mark ?? null) : null
   if (at !== null) {
-    void pressLoaded(() => import('./essentials.svelte')).then((one) => one.unkeepInto(at, folder))
+    void pressLoaded(essentials).then((one) => one.unkeepInto(at, folder))
     return
   }
   const paths = dragged(transfer)
