@@ -206,8 +206,7 @@ def unanswered(app: App) -> str:
 def still(why: str, identifier: str, pid: int) -> None:
     print(f"::group::{why}: what it left, and where its threads are", flush=True)
     print(left(identifier), flush=True)
-    if sys.platform != "linux":
-        print(stacks(pid), flush=True)
+    print(stacks(pid), flush=True)
     print("::endgroup::", flush=True)
 def children(pid: int) -> list[tuple[int, str]]:
     said = subprocess.run(
@@ -228,6 +227,17 @@ def stacks(pid: int, symbols: str = "", seconds: float = 60) -> str:
             return subprocess.run(["/usr/bin/sample", str(pid), "2", "-mayDie"], capture_output=True, text=True, errors="replace", check=False, timeout=seconds).stdout[:200_000]
         except subprocess.TimeoutExpired:
             return "sample took too long"
+    if sys.platform == "linux":
+        group = subprocess.run(["pgrep", "-g", str(pid)], capture_output=True, text=True, check=False).stdout.split()
+        told = []
+        for one in group:
+            try:
+                ran = subprocess.run(["sudo", "-n", "gdb", "-p", one, "-batch", "-ex", "info inferiors", "-ex", "thread apply all bt 48"], capture_output=True, text=True, errors="replace", check=False, timeout=seconds)
+                said = ran.stdout[-200_000:] or ran.stderr[-2_000:]
+            except (FileNotFoundError, subprocess.TimeoutExpired) as why:
+                said = f"no stacks: {why}"
+            told.append(f"==== {one}\n{said}")
+        return "\n".join(told)
     kits = [pathlib.Path(root) / "Windows Kits" / "10" / "Debuggers" for root in (r"C:\Program Files (x86)", r"C:\Program Files")]
     arch = "arm64" if os.environ.get("PROCESSOR_ARCHITECTURE", "").upper() == "ARM64" else "x64"
     debugger = next((one for one in (kit / arch / "cdb.exe" for kit in kits) if one.is_file()), None)
