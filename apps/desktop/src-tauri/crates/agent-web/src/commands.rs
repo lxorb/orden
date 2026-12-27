@@ -3,8 +3,8 @@ use tauri::AppHandle;
 
 use orden_agents::grants::Grant;
 use orden_agents::running::By;
-use orden_agents::verbs::{self, Answer, Approval};
-use orden_agents::{approvals, shell, state, stop};
+use orden_agents::verbs::{self, Answer, Approval, Question};
+use orden_agents::{approvals, questions, shell, state, stop};
 
 use crate::{browser, capture, tabs};
 
@@ -24,6 +24,7 @@ pub fn agents_state(app: AppHandle) -> Result<Overview, String> {
         agents,
         tabs,
         approvals: approvals::pending(None),
+        questions: questions::open(),
         stopped: stop::stopped(),
         halted: stop::halted(),
         connected: shell::connected(),
@@ -34,6 +35,7 @@ pub struct Overview {
     pub agents: Vec<Grant>,
     pub tabs: Vec<(String, verbs::AgentTab)>,
     pub approvals: Vec<Approval>,
+    pub questions: Vec<Question>,
     pub stopped: bool,
     pub halted: Vec<String>,
     pub connected: Vec<String>,

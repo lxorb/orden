@@ -1,4 +1,4 @@
-import { onceLoaded, providePort, untilLoaded, pressLoaded } from '@orden/contracts'
+import { onceLoaded, providePort, untilLoaded } from '@orden/contracts'
 import { registerSetupParts } from './onboarding/src/api'
 import { isDesktop } from './platform/src/api'
 
@@ -42,17 +42,6 @@ if (__AI__)
     wrote: (agent, tabs) => {
       void untilLoaded(() => agentsApi().then((one) => one.agentsUi())).then((ui) => ui.wrote(agent, tabs))
     },
-  })
-if (__AI__)
-  providePort('agents.reader', {
-    knows: (agent, id, thread) => agentsApi().then(({ asking }) => asking.knows(agent, id, thread)),
-    waiting: (agent, thread) =>
-      agentsApi().then(({ asking }) => asking.of(agent).filter((one) => one.thread === thread).length),
-    ask: (question) => agentsApi().then(({ asking }) => asking.ask({ ...question, choices: [...question.choices] }).id),
-    answer: (id, answer) => void pressLoaded(agentsApi).then(({ asking }) => asking.answer(id, answer)),
-    heard: (id, patience, signal) => agentsApi().then(({ asking }) => asking.heard(id, patience, signal)),
-    asked: (on) => agentsApi().then(({ asking }) => asking.onAsked(on)),
-    gone: (id, signal) => agentsApi().then(({ asking }) => asking.gone(id, signal)),
   })
 if (__AI__)
   providePort('agents.marks', {

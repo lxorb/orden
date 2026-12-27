@@ -19,6 +19,7 @@ export type ApprovalAnswer = 'pending' | 'allowed' | 'denied' | 'expired' | 'don
 export type ApprovalsCall = { run: number; of: string }
 export type ApprovalsCallIn = { run: number; of: string }
 export type ArgsToolIn = 'claude-code' | 'codex' | 'gemini-cli'
+export type AskKind = 'notice' | 'choice' | 'text'
 export type AssetsKeptIn = { notePath: string; folder: string; name: string; fresh?: boolean | undefined }
 export type BinTicket = { path: string; back: string; at: number }
 export type BinTicketIn = { path: string; back: string; at: number }
@@ -150,7 +151,7 @@ export type OldHomeHome = { from: string; to: string }
 export type One<T> = { id: number; what: T }
 export type OutsideMoved = { from: string; to: string }
 export type OverIn = { fresh: string; taken?: PathsTakenIn | null | undefined } | WasIn
-export type Overview = { agents: GrantsGrant[]; tabs: [string, AgentTab][]; approvals: Approval[]; stopped: boolean; halted: string[]; connected: string[] }
+export type Overview = { agents: GrantsGrant[]; tabs: [string, AgentTab][]; approvals: Approval[]; questions: VerbsQuestion[]; stopped: boolean; halted: string[]; connected: string[] }
 export type Own = { id: string; name: string; hostname: string; user?: string; port?: number }
 export type OwnIn = { id: string; name: string; hostname: string; user?: string | null | undefined; port?: number | null | undefined }
 export type OwnPlaceIn = 'themes' | 'customCss' | 'snippets' | 'scratchpad' | 'log'
@@ -252,8 +253,9 @@ export type Vault = { name: string; path: string }
 export type VaultFile = { path: string; modified: number; created: number }
 export type VerbsAnswer = { status: 'ok'; result: unknown; untrusted?: string; dialog?: VerbsDialog } | { status: 'needs_approval'; approval: string; summary: string } | { status: 'error'; code: Code; message: string; dialog?: VerbsDialog }
 export type VerbsDialog = { kind: DialogKind; message: string; default_text?: string; url: string; open_ms: number }
-export type VerbsEvent = { kind: 'acting'; agent: string; tab: string; verb: string } | { kind: 'paused'; agent: string } | { kind: 'resumed'; agent: string } | { kind: 'asked'; approval: Approval } | { kind: 'answered'; approval: Approval } | { kind: 'show'; window: string; tab: string; front: boolean } | { kind: 'tab'; agent: string; id: string; url: string; title: string } | { kind: 'closed'; agent: string; id: string } | { kind: 'stopped'; closed: boolean } | { kind: 'connected'; agents: string[] } | { kind: 'ended'; thread: string }
+export type VerbsEvent = { kind: 'acting'; agent: string; tab: string; verb: string } | { kind: 'paused'; agent: string } | { kind: 'resumed'; agent: string } | { kind: 'asked'; approval: Approval } | { kind: 'answered'; approval: Approval } | { kind: 'questioned'; question: VerbsQuestion } | { kind: 'settled'; id: string } | { kind: 'show'; window: string; tab: string; front: boolean } | { kind: 'tab'; agent: string; id: string; url: string; title: string } | { kind: 'closed'; agent: string; id: string } | { kind: 'stopped'; closed: boolean } | { kind: 'connected'; agents: string[] } | { kind: 'ended'; thread: string }
 export type VerbsPicture = { png: string; width: number; height: number }
+export type VerbsQuestion = { id: string; agent: string; thread?: string; kind: AskKind; message: string; choices: string[]; placeholder?: string }
 export type VerbsStore = 'reader' | 'agent' | 'space'
 export type WalkFound = { dir: boolean; size: number; mtime: number; mark?: string; id: string | null; unlisted?: boolean; drive?: string }
 export type Warmth = { notes: number; of: number; characters: number; cap: number; dropped: number; read: number; warm: boolean }
@@ -308,6 +310,7 @@ export interface Commands {
   agents_peek: { args: { tab: string }; gives: VerbsPicture }
   agents_picture: { args: { by: ByIn; from: PictureFromIn }; gives: VerbsAnswer }
   agents_read: { args: {  }; gives: GrantsGrant[] }
+  agents_reply: { args: { id: string; answer?: string | null | undefined }; gives: boolean }
   agents_resume: { args: { agent?: string | null | undefined }; gives: undefined }
   agents_shell: { args: { key?: string | null | undefined }; gives: undefined }
   agents_state: { args: {  }; gives: Overview }

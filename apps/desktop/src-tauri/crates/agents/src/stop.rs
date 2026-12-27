@@ -61,6 +61,7 @@ pub fn end_thread(app: &AppHandle, thread: &str) {
     for approval in crate::approvals::ended_in(thread) {
         tell(app, Event::Answered { approval });
     }
+    crate::questions::end_thread(app, thread);
     tell(app, Event::Ended { thread: thread.to_owned() });
 }
 fn turn(change: impl FnOnce(&mut Turns)) {
@@ -85,6 +86,7 @@ pub fn halted() -> Vec<String> {
 pub fn halt(app: &AppHandle, agent: &str) {
     let fresh = HALTED.held().insert(agent.to_string());
     crate::process::end_all(Some(agent));
+    crate::questions::end_all(app, Some(agent));
     if fresh {
         tell(app, Event::Paused { agent: agent.to_string() });
     }
@@ -96,6 +98,7 @@ pub fn stop(app: &AppHandle) -> bool {
     turn(|turns| turns.all += 1);
     let again = STOPPED.swap(true, Ordering::SeqCst);
     crate::process::end_all(None);
+    crate::questions::end_all(app, None);
     if again {
         if let Some(host) = crate::host() {
             (host.close_tabs)(app);

@@ -40,6 +40,8 @@ pub fn start(app: &AppHandle) {
         orden_base::lane::aside(move || loop {
             std::thread::sleep(LOOK_EVERY);
             changed(&looking);
+            crate::approvals::expire(&looking);
+            crate::questions::expire(&looking);
         });
     });
 }
@@ -107,6 +109,7 @@ fn changed(app: &AppHandle) {
         return;
     };
     crate::process::keep_only(&agents);
+    crate::questions::keep_only(app, &agents);
     tell(app, Event::Connected { agents });
     settle(app);
 }

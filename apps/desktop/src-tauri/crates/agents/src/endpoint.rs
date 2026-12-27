@@ -3,9 +3,9 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::io::{Read, Write as _};
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
-use std::sync::OnceLock;
+use std::net::{Ipv4Addr, Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Manager};
 
@@ -146,9 +146,9 @@ pub fn start(app: &AppHandle) {
         let Ok(kept) = remember(&app, port) else {
             return;
         };
-        for mut stream in listener.incoming().flatten() {
+        for stream in listener.incoming().flatten() {
             let Some(admitted) = Admitted::into(&OPEN) else {
-                turn_away(&mut stream);
+                turn_away(&stream);
                 continue;
             };
             let (app, kept) = (app.clone(), kept.clone());
@@ -171,7 +171,41 @@ impl Drop for Admitted {
         self.0.fetch_sub(1, Ordering::SeqCst);
     }
 }
-fn turn_away(stream: &mut TcpStream) {
+#[derive(Debug)]
+pub struct Connection {
+    stream: TcpStream,
+    gone: AtomicBool,
+}
+impl Connection {
+    pub fn over(stream: TcpStream) -> Arc<Self> {
+        Arc::new(Self { stream, gone: AtomicBool::new(false) })
+    }
+    pub fn line(self: &Arc<Self>) -> Line {
+        Line(Arc::downgrade(self))
+    }
+}
+#[derive(Clone, Debug)]
+pub struct Line(Weak<Connection>);
+impl Line {
+    pub fn gone(&self) -> bool {
+        self.0.upgrade().is_none_or(|one| one.gone.load(Ordering::SeqCst))
+    }
+    pub fn watch(&self, tell: impl FnOnce() + Send + 'static) {
+        let Some(one) = self.0.upgrade() else { return };
+        orden_base::lane::aside(move || {
+            let _ = one.stream.set_read_timeout(None);
+            let _ = std::io::copy(&mut &one.stream, &mut std::io::sink());
+            one.gone.store(true, Ordering::SeqCst);
+            tell();
+        });
+    }
+}
+impl PartialEq for Line {
+    fn eq(&self, other: &Self) -> bool {
+        self.0.ptr_eq(&other.0)
+    }
+}
+fn turn_away(stream: &TcpStream) {
     if stream.set_nonblocking(true).is_ok() {
         let _ = say(stream, 503, &refused("too many callers at once; ask again in a moment"));
     }
@@ -212,14 +246,17 @@ fn remember(app: &AppHandle, port: u16) -> Result<Kept, String> {
     write_privately(&path, written.as_bytes())?;
     Ok(kept)
 }
-fn answer(app: &AppHandle, mut stream: TcpStream, kept: &Kept) -> std::io::Result<()> {
+fn answer(app: &AppHandle, stream: TcpStream, kept: &Kept) -> std::io::Result<()> {
     stream.set_read_timeout(Some(SLOWEST))?;
     stream.set_write_timeout(Some(SLOWEST))?;
+    let connection = Connection::over(stream);
+    let mut stream = &connection.stream;
     let (status, body) = match read_request(&mut stream, SLOWEST)? {
-        Some(request) => said(admitted(app, &request, kept)),
+        Some(request) => said(admitted(app, &request, kept, connection.line())),
         None => (400, refused("that is not a request this endpoint reads")),
     };
-    say(&mut stream, status, &body)
+    let told = say(stream, status, &body);
+    stream.shutdown(Shutdown::Both).and(told)
 }
 type Refusal = (u16, String);
 fn no<T>(status: u16, why: impl Into<String>) -> Result<T, Refusal> {
@@ -231,7 +268,12 @@ fn said(outcome: Result<String, Refusal>) -> (u16, String) {
         Err((status, why)) => (status, refused(&why)),
     }
 }
-fn admitted(app: &AppHandle, request: &Request, kept: &Kept) -> Result<String, Refusal> {
+fn admitted(
+    app: &AppHandle,
+    request: &Request,
+    kept: &Kept,
+    line: Line,
+) -> Result<String, Refusal> {
     if request.method != "POST" {
         return no(405, "this endpoint reads a POST");
     }
@@ -247,11 +289,14 @@ fn admitted(app: &AppHandle, request: &Request, kept: &Kept) -> Result<String, R
     let asked = serde_json::from_str::<Value>(&request.body);
     let thread = asked.as_ref().ok().and_then(|one| one.get("thread")?.as_str());
     let token = bearer(request.header("authorization"));
-    let caller = if same_secret(token, &kept.secret) {
+    let mut caller = if same_secret(token, &kept.secret) {
         Some(Caller::Reader)
     } else {
         token.and_then(|token| crate::caller_for(app, token, thread))
     };
+    if let Some(Caller::Agent(grant)) = &mut caller {
+        grant.line = Some(line);
+    }
     match (caller, asked) {
         (None, _) => no(401, "that is not this installation's secret or an agent's token"),
         (_, Err(_)) => no(400, "that body is not JSON"),
@@ -422,7 +467,7 @@ fn asked_of_one(
             .ok_or_else(|| "the window did not answer".to_owned())?;
     }
 }
-fn say(stream: &mut TcpStream, status: u16, body: &str) -> std::io::Result<()> {
+fn say(mut stream: &TcpStream, status: u16, body: &str) -> std::io::Result<()> {
     let head = format!(
         "HTTP/1.1 {status} {}\r\ncontent-type: application/json\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
         reason(status),
@@ -815,8 +860,6 @@ mod tests {
     }
     #[test]
     fn the_waits_are_the_ones_the_window_verbs_take() {
-        let ask = include_str!("../../../../src/lib/agent-host/src/ask.ts");
-        assert!(ask.contains("const WAIT = 60_000\nconst MOST_WAIT = 120_000\n"));
         let run = include_str!("../../../../src/lib/terminal/src/agent/run.ts");
         assert!(run.contains("const WAIT = 60_000\nconst MOST_WAIT = 600_000\n"));
         let tab = include_str!("../../../../src/lib/terminal/src/agent/tab.ts");

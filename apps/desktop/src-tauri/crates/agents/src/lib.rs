@@ -11,6 +11,7 @@ pub mod limits;
 pub mod log;
 pub mod policy;
 pub mod process;
+pub mod questions;
 pub mod running;
 pub mod shell;
 pub mod stop;

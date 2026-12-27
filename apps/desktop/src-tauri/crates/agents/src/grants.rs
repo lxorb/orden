@@ -136,10 +136,14 @@ pub struct Grant {
     pub built_in: bool,
     #[serde(skip)]
     pub thread: Option<String>,
+    #[serde(skip)]
+    pub page: Option<String>,
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
     pub chat: Option<Chat>,
     #[serde(skip)]
     pub lease: Option<Lease>,
+    #[serde(skip)]
+    pub line: Option<crate::endpoint::Line>,
     #[serde(skip)]
     pub call: Option<crate::approvals::Call>,
 }
@@ -190,8 +194,10 @@ impl Grant {
             created: orden_base::clock::now(),
             built_in: false,
             thread: None,
+            page: None,
             chat: None,
             lease: None,
+            line: None,
             call: None,
         }
     }

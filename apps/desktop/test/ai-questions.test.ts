@@ -1,33 +1,42 @@
-import { NEVER_OVER, providePort } from '@orden/contracts'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import type { Provider, Thread, ToolOutput } from '../src/lib/ai-providers/src/api'
-import { callerOf } from '../src/lib/automation/src/api'
+import type { AgentQuestion } from '../src/lib/agent-protocol/src/api'
 
-const unshown: string[] = []
-vi.mock('../src/lib/notify/src/api', () => ({
-  unshow: (tag: string) => unshown.push(tag),
+vi.mock('../src/lib/platform/src/tauri', () => ({
+  isNative: false,
+  isDesktop: true,
+  invoke: (command: string, args: { id: string; answer: string | null }) =>
+    command === 'agents_reply' ? crate.reply(args.id, args.answer) : Promise.resolve(null),
 }))
-const { asking } = await import('../src/lib/agents/src/ui/asking.svelte')
-const { askReader } = await import('../src/lib/agent-host/src/ask')
+vi.mock('../src/lib/ai-providers/src/fetching', () => ({
+  providerFetch: (url: string, init: RequestInit) => fetch(url, init),
+}))
+vi.mock('@tauri-apps/api/window', () => ({
+  getCurrentWindow: () => ({
+    label: 'main',
+    listen: (_event: string, then: (event: { payload: unknown }) => void) => crate.hear((payload) => then({ payload })),
+  }),
+}))
+const { FakeCrate } = await import('../src/lib/agents/src/fake')
+const crate = new FakeCrate()
 const { createApiEngine } = await import('../src/lib/ai-chat/src/chat/engine')
 const { crateAnswers, replyTo } = await import('../src/lib/ai-chat/src/chat/approvals')
 const { newThread } = await import('../src/lib/ai-chat/src/chat/threads')
 const { outputIn } = await import('../src/lib/ai-chat/src/chat/tools')
-providePort('agents.reader', {
-  knows: (agent, id, thread) => Promise.resolve(asking.knows(agent, id, thread)),
-  waiting: (agent, thread) => Promise.resolve(asking.of(agent).filter((one) => one.thread === thread).length),
-  ask: (question) => Promise.resolve(asking.ask({ ...question, choices: [...question.choices] }).id),
-  answer: (id, answer) => asking.answer(id, answer),
-  heard: (id, patience, signal) => asking.heard(id, patience, signal),
-  asked: (on) => Promise.resolve(asking.onAsked(on)),
-  gone: (id, signal) => asking.gone(id, signal),
-})
-type Args = Record<string, unknown>
+interface Args {
+  id?: string
+  kind?: AgentQuestion['kind']
+  message?: string
+  choices?: string[]
+  placeholder?: string
+  wait_ms?: number
+}
 const PROVIDER: Provider = { id: 'p1', kind: 'compatible', name: 'Fake', model: '', baseUrl: 'http://fake' }
-const COLOUR = { kind: 'choice', message: 'Which colour?', choices: ['Blue', 'Red'] }
+const COLOUR: Args = { kind: 'choice', message: 'Which colour?', choices: ['Blue', 'Red'] }
 let asks: Args[] = []
 let sent: unknown[] = []
 const called: Args[] = []
+let earlier: (thread: string) => void = () => undefined
 const stream = (choice: unknown) => new Response(`data: ${JSON.stringify({ choices: [choice] })}\n\ndata: [DONE]\n\n`)
 vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
   if (url.includes('/models')) return Promise.resolve(Response.json({ data: [{ id: 'm', context_length: 90_000 }] }))
@@ -40,24 +49,29 @@ vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
   }))
   return Promise.resolve(stream({ delta: { tool_calls }, finish_reason: 'tool_calls' }))
 })
-const callOf = (args: Args, thread: string, agent = 'orden-p1', builtIn = true) => ({
-  verb: 'ask_reader',
-  args,
-  caller: callerOf({ id: agent, name: 'Fake', scopes: ['ask'], mode: 'unsupervised', built_in: builtIn }, thread),
-  over: NEVER_OVER,
-})
+const put = ({ kind = 'text', message = '', choices = [], placeholder }: Args, thread?: string, agent = 'orden-p1') =>
+  crate.question({
+    agent,
+    kind,
+    message,
+    choices,
+    ...(thread ? { thread } : {}),
+    ...(placeholder ? { placeholder } : {}),
+  })
+const given = (id: string) => crate.asked.find((one) => one.command === 'reply' && one.args[0] === id)?.args[1]
+const waiting = () => crate.overview.questions
 async function tool(args: Args, thread: string): Promise<ToolOutput> {
   called.push(args)
-  try {
-    const said = await askReader(callOf(args, thread))
-    const result = 'result' in said ? said.result : null
-    return outputIn({
-      content: [{ type: 'text', text: JSON.stringify(result) }],
-      _meta: { 'so.orden.Orden/answer': { status: 'ok', result } },
-    })
-  } catch (error) {
-    return { text: String(error), images: [], error: true }
-  }
+  earlier(thread)
+  const id = args.id ?? put(args, thread).id
+  if (args.wait_ms !== 1) await vi.waitFor(() => expect(given(id)).not.toBeUndefined(), { timeout: 60_000 })
+  const answer = given(id)
+  const said = answer === null ? { dismissed: true } : { answer }
+  const result = { id, ...(answer === undefined ? { waiting: true } : said) }
+  return outputIn({
+    content: [{ type: 'text', text: JSON.stringify(result) }],
+    _meta: { 'so.orden.Orden/answer': { status: 'ok', result } },
+  })
 }
 function start(...questions: Args[]) {
   asks = questions
@@ -83,12 +97,11 @@ function start(...questions: Args[]) {
   return { thread, stopper, ended, parts, card, text }
 }
 beforeEach(() => {
+  crate.overview.questions = []
+  crate.asked.length = 0
   sent = []
   called.length = 0
-  unshown.length = 0
-})
-afterEach(() => {
-  for (const one of asking.waiting) asking.answer(one.id, null)
+  earlier = () => undefined
 })
 test('questions stand in their own calls of the chat, which goes on once each is answered or put away', async () => {
   const { ended, card, parts, text } = start(COLOUR, { kind: 'text', message: 'Which name?', placeholder: 'Ada' })
@@ -101,24 +114,20 @@ test('questions stand in their own calls of the chat, which goes on once each is
   expect(parts().map((one) => one.state)).toEqual(['ok', 'ok'])
   expect([text(0), text(1)]).toEqual([expect.stringContaining('dismissed'), expect.stringContaining('Grace')])
   expect(JSON.stringify(sent[1])).toContain('Grace')
-  expect(asking.waiting).toEqual([])
-  expect(unshown.sort()).toEqual([`ask-${first.id}`, `ask-${second.id}`].sort())
+  expect(waiting()).toEqual([])
 })
-test('the first answer counts, from the panel or the card, and a yes as to an approval is no answer', async () => {
+test('an answer from the panel or another window ends the card, and a yes as to an approval is no answer', async () => {
   const { ended, card, parts, text } = start(COLOUR)
   const { id } = await card()
   await crateAnswers.answer(id, true, true)
   expect(parts()[0]).toMatchObject({ state: 'asking' })
-  asking.answer(id, 'Red')
-  await replyTo(id, [['Blue']])
+  await crate.reply(id, 'Red')
   await ended
   expect(text()).toContain('"answer":"Red"')
 })
 test('a question nobody answered in its wait stays one card, without asking again, until it is answered', async () => {
   const { ended, card, parts, text } = start({ ...COLOUR, wait_ms: 1 })
   const { id } = await card()
-  await new Promise((done) => setTimeout(done, 60))
-  asking.keepOnly(new Set())
   expect([called.length, parts().map((one) => one.state)]).toEqual([1, ['asking']])
   await replyTo(id, [['Blue']])
   await ended
@@ -128,40 +137,21 @@ test('a question nobody answered in its wait stays one card, without asking agai
 test.each([1, 60_000])('Stop ends the question everywhere (asked with a wait of %i ms)', async (wait_ms) => {
   const { ended, card, stopper, parts, thread } = start({ ...COLOUR, wait_ms })
   await card()
-  if (wait_ms === 1) await new Promise((done) => setTimeout(done, 30))
   stopper.abort()
   await ended
-  expect([asking.waiting, parts().filter((one) => one.state === 'asking')]).toEqual([[], []])
+  await vi.waitFor(() => expect(waiting()).toEqual([]))
+  expect(parts().filter((one) => one.state === 'asking')).toEqual([])
   expect(thread.turns.at(-1)?.parts.at(-1)).toMatchObject({ kind: 'notice', code: 'stopped' })
 })
 test('a question of another agent, another chat or an agent outside Orden is never a card here', async () => {
-  const { ended, card, parts, thread } = start({ ...COLOUR, message: 'Mine?' })
+  earlier = (thread) => {
+    put(COLOUR, thread, 'orden-p2')
+    put(COLOUR, 'other')
+    put(COLOUR)
+  }
+  const { ended, card, thread } = start(COLOUR)
   const { id } = await card()
-  const theirs = { ...COLOUR, wait_ms: 1 }
-  await askReader(callOf(theirs, thread.id, 'orden-p2'))
-  await askReader(callOf(theirs, 'other'))
-  await askReader(callOf(theirs, thread.id, 'orden-p1', false))
-  expect(parts().map((one) => one.result?.approval)).toEqual([id])
-  expect(asking.waiting.map((one) => one.thread)).toEqual([thread.id, thread.id, 'other', undefined])
+  expect(waiting().find((one) => one.id === id)).toMatchObject({ agent: 'orden-p1', thread: thread.id })
   await replyTo(id, null)
   await ended
-})
-const open = (store: typeof asking) =>
-  store.ask({ agent: 'a', thread: 't', kind: 'text', message: 'Where?', choices: [], placeholder: null })
-test('a question is open in every window, answered once from any of them, and goes with its own window', async () => {
-  vi.resetModules()
-  const { asking: there } = await import('../src/lib/agents/src/ui/asking.svelte')
-  const { windows } = await import('../src/lib/platform/src/api')
-  const one = open(asking)
-  await vi.waitFor(() => expect(there.waiting).toMatchObject([{ id: one.id, thread: 't' }]))
-  const heard = asking.heard(one.id, 60_000)
-  there.answer(one.id, 'Here')
-  expect(await heard).toEqual({ answer: 'Here' })
-  await vi.waitFor(() => expect([asking.waiting, there.waiting]).toEqual([[], []]))
-  asking.answer(open(asking).id, 'Mine')
-  await vi.waitFor(() => expect(there.waiting).toEqual([]))
-  open(there)
-  await vi.waitFor(() => expect(asking.waiting).toHaveLength(1))
-  windows.say('bye')
-  await vi.waitFor(() => expect(asking.waiting).toEqual([]))
 })

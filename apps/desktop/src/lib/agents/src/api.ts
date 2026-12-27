@@ -1,5 +1,4 @@
 import './shell-parts'
-export { asking } from './ui/asking.svelte'
 export const agentsUi = () => import('./ui/live.svelte')
 export const agentStandIn = () => (__DRIVEABLE__ ? import('./fake') : null)
 export const loadAgentRows = () => import('./ui/AgentRows.svelte')

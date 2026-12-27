@@ -70,6 +70,9 @@ fn probing() -> bool {
 }
 #[tauri::command(async)]
 pub fn notice_show(webview: tauri::Webview, app: AppHandle, notice: Notice) -> Result<(), String> {
+    show(&app, webview.window().label(), notice)
+}
+pub fn show(app: &AppHandle, window: &str, notice: Notice) -> Result<(), String> {
     if !is_id(&notice.tag, LONGEST_TAG) {
         return Err("a notice is named by plain characters".into());
     }
@@ -77,8 +80,8 @@ pub fn notice_show(webview: tauri::Webview, app: AppHandle, notice: Notice) -> R
         return Ok(());
     }
     let id = crate::reminders::fresh_nonce();
-    in_up(&app, |up| {
-        shown(&app, webview.window().label(), &notice, &id, up)?;
+    in_up(app, |up| {
+        shown(app, window, &notice, &id, up)?;
         up.retain(|one| one.tag != notice.tag);
         up.push(Up { id, tag: notice.tag, lead: notice.lead });
         Ok(())
@@ -90,10 +93,13 @@ pub fn notices_up(app: AppHandle) -> Vec<Up> {
 }
 #[tauri::command(async)]
 pub fn notice_clear(app: AppHandle, name: String) {
-    in_up(&app, |up| {
-        let gone = named(up, &name);
+    clear(&app, &name);
+}
+pub fn clear(app: &AppHandle, name: &str) {
+    in_up(app, |up| {
+        let gone = named(up, name);
         #[cfg(windows)]
-        windows::take_back(&app, &gone);
+        windows::take_back(app, &gone);
         #[cfg(target_os = "macos")]
         macos::take_back(&gone);
         #[cfg(not(any(windows, target_os = "macos")))]

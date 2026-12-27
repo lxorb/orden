@@ -68,10 +68,20 @@ export interface Approval {
   asked: number
   answer: 'pending' | 'allowed' | 'denied' | 'expired' | 'done'
 }
+export interface AgentQuestion {
+  id: string
+  agent: string
+  thread?: string
+  kind: 'notice' | 'choice' | 'text'
+  message: string
+  choices: string[]
+  placeholder?: string
+}
 export interface Overview {
   agents: Grant[]
   tabs: [string, AgentTab][]
   approvals: Approval[]
+  questions: AgentQuestion[]
   stopped: boolean
   halted: string[]
   connected: string[]
@@ -96,6 +106,8 @@ export type AgentEvent =
   | { kind: 'resumed'; agent: string }
   | { kind: 'asked'; approval: Approval }
   | { kind: 'answered'; approval: Approval }
+  | { kind: 'questioned'; question: AgentQuestion }
+  | { kind: 'settled'; id: string }
   | { kind: 'show'; window: string; tab: string; front: boolean }
   | { kind: 'tab'; agent: string; id: string; url: string; title: string }
   | { kind: 'closed'; agent: string; id: string }

@@ -1,6 +1,5 @@
 import { basesOn } from '../../gates/src/api'
 import { workspace } from '../../workspace/src/api'
-import { askReader } from './ask'
 import { bookmarks } from './bookmarks'
 import { type Call, done, gatedBy, type Verb, verbsOf } from '../../agent-verbs/src/api'
 import { reachable } from '../../reader-verbs/src/api'
@@ -73,7 +72,6 @@ export const hostVerbs = verbsOf({
   read_setting: readSetting,
   write_setting: writeSetting,
   system_clipboard: clipboard,
-  ask_reader: askReader,
   note_editor: noteEditor,
   recently_deleted: recentlyDeleted,
   run_agent: runAgent,

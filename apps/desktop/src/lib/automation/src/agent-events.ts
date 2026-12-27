@@ -25,6 +25,7 @@ const listening = door(async () => {
       const { id, answer } = said.approval
       verdictOf(id).say(answer === 'allowed' || answer === 'done')
     }
+    if (said.kind === 'settled') verdictOf(said.id).say(true)
     heard.dispatchEvent(new CustomEvent('agent', { detail: said satisfies AgentEvent }))
   })
 })

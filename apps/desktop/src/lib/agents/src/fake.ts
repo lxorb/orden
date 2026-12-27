@@ -1,6 +1,7 @@
 import { isRecord } from '../../platform/src/api'
 import type {
   AgentEvent,
+  AgentQuestion,
   AgentTab,
   Approval,
   Category,
@@ -62,7 +63,15 @@ const idOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
 const dayOf = (at: number) => new Date(at).toISOString().slice(0, 10)
 const copy = <T>(value: T): T => structuredClone(value)
 export class FakeCrate implements Crate {
-  readonly overview: Overview = { agents: [], tabs: [], approvals: [], stopped: false, halted: [], connected: [] }
+  readonly overview: Overview = {
+    agents: [],
+    tabs: [],
+    approvals: [],
+    questions: [],
+    stopped: false,
+    halted: [],
+    connected: [],
+  }
   readonly grants = new Grants({ read: () => this.read(), write: (was, now) => this.write(was, now) })
   readonly asked: { command: string; args: unknown[] }[] = []
   readonly logs = new Map<string, unknown[]>()
@@ -171,6 +180,20 @@ export class FakeCrate implements Crate {
     this.overview.approvals = this.overview.approvals.filter((one) => one !== asked)
     this.answered(approval, 'main', true)
     return Promise.resolve(approval)
+  }
+  question(asked: Omit<AgentQuestion, 'id'>): AgentQuestion {
+    const question = { ...asked, id: `ask_${String(this.next++)}` }
+    this.overview.questions.push(question)
+    this.emit({ kind: 'questioned', question })
+    return question
+  }
+  reply(id: string, answer: string | null): Promise<boolean> {
+    this.note('reply', id, answer)
+    const open = this.overview.questions.filter((one) => one.id !== id)
+    if (open.length === this.overview.questions.length) return Promise.resolve(false)
+    this.overview.questions = open
+    this.emit({ kind: 'settled', id })
+    return Promise.resolve(true)
   }
   log(day: string, from: number) {
     this.note('log', day, from)

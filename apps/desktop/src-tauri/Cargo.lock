@@ -3159,6 +3159,7 @@ dependencies = [
  "orden-base",
  "orden-notes",
  "orden-placement",
+ "orden-reminders",
  "orden-web-engine",
  "png 0.18.1",
  "reqwest",

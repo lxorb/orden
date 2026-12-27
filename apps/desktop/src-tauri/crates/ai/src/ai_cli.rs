@@ -485,13 +485,14 @@ pub(crate) fn kept_out_of(chat: &Chat) -> std::collections::BTreeSet<String> {
     args::kept_out(&chat.without, chat.only.as_deref()).into_iter().collect()
 }
 impl Opening {
-    fn chat(&self) -> Option<Chat> {
+    fn chat(&self, page: &str) -> Option<Chat> {
         self.mode.map(|mode| Chat {
             mode,
             without: self.without.clone(),
             only: self.only.clone(),
             space: self.space.clone(),
             thread: self.thread.clone(),
+            page: Some(page.to_owned()),
         })
     }
     fn narrowed(mut self) -> Self {
@@ -507,7 +508,7 @@ pub async fn ai_cli_open(
     output: Channel<Value>,
 ) -> Result<(), String> {
     orden_base::lane::off_the_runtime(move || -> Result<(), String> {
-        let chat = opening.chat();
+        let chat = opening.chat(webview.label());
         let opening = opening.narrowed();
         let tool = opening.tool;
         usable(&id)?;

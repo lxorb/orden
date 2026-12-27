@@ -86,6 +86,26 @@ test('the view closes when the agent closes the tab', async () => {
   expect(sheet()).toBeNull()
   close()
 })
+test("an agent's question is still there in a page loaded again, and goes for every page once answered (lxorb/orden-issues#3214)", async () => {
+  const { fake, close } = await drawn()
+  const asked = { agent: 'claude-code', kind: 'choice', message: 'Deploy?', choices: ['Yes', 'No'] } as const
+  const question = fake.question({ ...asked, choices: [...asked.choices] })
+  const { id } = question
+  close()
+  ended()
+  void fake.hear(start(fake))
+  const again = mount(AgentSession, { target: document.body, props: { agent: 'claude-code' } })
+  await settle()
+  fake.emit({ kind: 'questioned', question })
+  expect(started(fake).seen.asked).toEqual([question])
+  await settle()
+  const yes = [...document.querySelectorAll('button')].find((one) => one.textContent.trim() === 'Yes')
+  yes?.click()
+  await settle()
+  expect(fake.asked.find((one) => one.command === 'reply')?.args).toEqual([id, 'Yes'])
+  expect(started(fake).seen.asked).toEqual([])
+  void unmount(again)
+})
 test("the day's log is read on from where the last read stopped, not whole each time", async () => {
   const { fake, tab, close } = await drawn()
   const activity = started(fake)

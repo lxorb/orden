@@ -6,7 +6,6 @@ import { portOf } from '@orden/contracts'
 import { shortcuts } from '../../../shortcuts/src/api'
 import { accelerator } from '../../../ui-controls/src/api'
 import { Activity } from './activity.svelte'
-import { asking } from './asking.svelte'
 import { nextLapse, wornAt } from './marks'
 import PairingBubble from './PairingBubble.svelte'
 import type { AgentEvent } from '../../../agent-protocol/src/api'
@@ -68,15 +67,8 @@ export function started(source: Crate = crate): Activity {
       // eslint-disable-next-line svelte/prefer-svelte-reactivity -- handed on at once, never drawn
       const here = new Set(activity.seen.connected.filter((one) => !activity.stopped(one)))
       untrack(() => {
-        asking.keepOnly(here)
         const marks = portOf('agents.marks')
         if (marks.ok) marks.value.keepMarksOf(here)
-      })
-    })
-    $effect(() => {
-      const halted = asking.waiting.filter((one) => activity.stopped(one.agent))
-      untrack(() => {
-        for (const one of halted) asking.answer(one.id, null)
       })
     })
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never drawn

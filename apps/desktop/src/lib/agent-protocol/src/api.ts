@@ -3,6 +3,7 @@ export {
   ACTIVE_FOR,
   actOf,
   type AgentEvent,
+  type AgentQuestion,
   type AgentTab,
   type Approval,
   CAPTURE_AS,

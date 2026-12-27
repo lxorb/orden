@@ -19,6 +19,7 @@ pub fn reaches(grant: &Grant, name: &str) -> bool {
         "files" => grant.holds(Scope::Files),
         "process" | "system" => grant.holds(Scope::Processes),
         "http" => grant.holds(Scope::Network),
+        "ask_reader" => grant.holds(Scope::Ask),
         name => match find(name).map(|tool| tool.by) {
             Some(AnsweredBy::Window(needs)) => needs.is_none_or(|scope| grant.holds(scope)),
             Some(AnsweredBy::Crate) | None => false,

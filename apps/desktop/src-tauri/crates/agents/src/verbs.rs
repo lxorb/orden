@@ -107,6 +107,11 @@ words! {
         TimedOut,
         Killed,
     }
+    enum AskKind {
+        Notice,
+        Choice,
+        Text,
+    }
     enum SystemOp {
         Open,
         Reveal,
@@ -421,6 +426,14 @@ asked! {
         client: String,
         wait_ms: Option<u64>,
     }
+    struct AskReader {
+        id: Option<String>,
+        kind: Option<AskKind>,
+        message: Option<String>,
+        choices: Option<Vec<String>>,
+        placeholder: Option<String>,
+        wait_ms: Option<u64>,
+    }
 }
 macro_rules! verbs {
     ($( $(#[$doc:meta])* $name:literal => $variant:ident($args:ty) -> $answer:ty, )*) => {
@@ -482,6 +495,7 @@ verbs! {
     "system" => System(System) -> SystemDone,
     "agent_status" => Status(Nothing) -> Status,
     "approval_status" => ApprovalStatus(ApprovalAsk) -> ApprovalState,
+    "ask_reader" => AskReader(AskReader) -> Value,
     "agent_pair" => Pair(Pair) -> Paired,
     "agent_bye" => Bye(Nothing) -> Nothing,
 }
@@ -711,6 +725,15 @@ told! {
     struct ApprovalState {
         approval: Approval,
     }
+    struct Question {
+        id: String,
+        agent: String,
+        thread: Option<String>,
+        kind: AskKind,
+        message: String,
+        choices: Vec<String>,
+        placeholder: Option<String>,
+    }
     struct Status {
         grant: crate::grants::Grant,
         #[serde(skip_serializing_if = "std::ops::Not::not")]
@@ -808,6 +831,8 @@ pub enum Event {
     Resumed { agent: String },
     Asked { approval: Approval },
     Answered { approval: Approval },
+    Questioned { question: Question },
+    Settled { id: String },
     Show { window: String, tab: TabId, front: bool },
     Tab { agent: String, id: TabId, url: String, title: String },
     Closed { agent: String, id: TabId },

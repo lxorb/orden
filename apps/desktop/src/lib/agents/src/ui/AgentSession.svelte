@@ -5,7 +5,6 @@
   import { Facts } from '../../../ui-controls/src/api'
   import { workspace } from '../../../workspace/src/api'
   import { ACTIVE_FOR } from '../../../agent-protocol/src/api'
-  import { asking } from './asking.svelte'
   import Question from './Question.svelte'
   import ReaderAsk from './ReaderAsk.svelte'
   import { shownHost } from '@orden/scan/web-address'
@@ -23,7 +22,7 @@
   const colour = $derived(activity.colourOf(agent))
   const stopped = $derived(activity.stopped(agent))
   const questions = $derived(activity.questions.filter((one) => one.agent === agent))
-  const asked = $derived(asking.of(agent))
+  const asked = $derived(activity.seen.asked.filter((one) => one.agent === agent))
   const tabs = $derived(Object.values(activity.seen.tabs).filter((one) => one.agent === agent))
   const calls = $derived(activity.callsOf(agent))
   const undoable = $derived(activity.undoable(agent) !== null)
@@ -84,7 +83,7 @@
   {/each}
 
   {#each asked as question (question.id)}
-    <ReaderAsk {question} />
+    <ReaderAsk {activity} {question} />
   {/each}
 
   {#if tabs.length}

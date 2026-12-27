@@ -13,6 +13,7 @@ const asked = {
   resume: (agent?: string): Promise<void> => invoke('agents_resume', only(agent)),
   answer: (id: string, allow: boolean, always: boolean): Promise<Approval> =>
     invoke('agents_answer', { id, allow, always: always ? 'site' : null }),
+  reply: (id: string, answer: string | null) => invoke('agents_reply', { id, answer }),
   days: () => invoke('agents_log_days'),
   day: (day: string) => invoke('agents_log', { day }),
   log: (day: string, from: number) => invoke('agents_log_after', { day, from }),

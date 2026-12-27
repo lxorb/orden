@@ -69,6 +69,7 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
             );
             orden_explorer::explorer::watch::window_gone(app, &label);
             orden_ai::ai_cli::page_gone(app, &label);
+            orden_agents::questions::page_gone(app, &label);
             let now = state(app).seen().stage;
             let documents = document_windows(app).len();
             if matches!(now, Stage::Asking(_)) && documents == 0 {

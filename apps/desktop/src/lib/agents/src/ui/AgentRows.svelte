@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { asking } from './asking.svelte'
   import { started } from './live.svelte'
   import { ACTIVE_FOR } from '../../../agent-protocol/src/api'
   import Spark from './Spark.svelte'
@@ -11,7 +10,7 @@
       const last = activity.seen.doing[agent]
       const asks = [
         ...activity.questions.filter((one) => one.agent === agent).map((one) => one.summary),
-        ...asking.of(agent).map((one) => one.message),
+        ...activity.seen.asked.filter((one) => one.agent === agent).map((one) => one.message),
       ]
       return {
         agent,

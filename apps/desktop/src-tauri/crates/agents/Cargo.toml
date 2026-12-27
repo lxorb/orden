@@ -13,6 +13,7 @@ workspace = true
 orden-base = { path = "../base" }
 orden-notes = { path = "../notes" }
 orden-placement = { path = "../placement" }
+orden-reminders = { path = "../reminders" }
 orden-web-engine = { path = "../web-engine" }
 tauri.workspace = true
 tauri-plugin-opener.workspace = true

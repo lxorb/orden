@@ -58,10 +58,11 @@ pub struct Chat {
     pub only: Option<Vec<String>>,
     pub space: Option<String>,
     pub thread: Option<String>,
+    pub page: Option<String>,
 }
 impl Chat {
     pub fn of(mode: Mode) -> Self {
-        Chat { mode, without: Vec::new(), only: None, space: None, thread: None }
+        Chat { mode, without: Vec::new(), only: None, space: None, thread: None, page: None }
     }
     fn allows(&self, tool: &str) -> bool {
         !self.without.iter().any(|one| one == tool)
@@ -85,6 +86,7 @@ fn supervised(mut grant: Grant, chat: &Chat) -> Grant {
         kept_out: crate::ai_cli::kept_out_of(chat),
     });
     grant.set_thread(chat.thread.clone());
+    grant.page.clone_from(&chat.page);
     grant
 }
 pub fn grant_for(app: &AppHandle, builtin: &Builtin) -> Result<Grant, String> {
@@ -398,6 +400,7 @@ fn ran(app: &AppHandle, grant: Grant, tool: &str, args: &Value) -> Value {
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn ai_agent_call(
+    webview: tauri::Webview,
     app: AppHandle,
     agent: Builtin,
     mode: Mode,
@@ -410,7 +413,8 @@ pub async fn ai_agent_call(
 ) -> Result<Value, String> {
     orden_base::lane::off_the_runtime(move || -> Result<Value, String> {
         let grant = grant_for(&app, &agent)?;
-        let chat = Chat { mode, without: without.unwrap_or_default(), only, space, thread };
+        let (without, page) = (without.unwrap_or_default(), Some(webview.label().to_owned()));
+        let chat = Chat { mode, without, only, space, thread, page };
         if !chat.allows(&tool) {
             return Err(format!("{tool} is not a tool in this chat"));
         }
@@ -671,6 +675,7 @@ mod tests {
                 only: Some(vec!["read_note".into(), "edit_note".into()]),
                 space: Some("Work".into()),
                 thread: None,
+                page: None,
             };
             let told = Caller::Agent(Box::new(supervised(grant(), &chat))).told().expect("told");
             assert_eq!(

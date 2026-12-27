@@ -27,32 +27,11 @@ export type AgentScope =
 interface AgentWritesPort {
   wrote(agent: string, tabs: readonly string[]): void
 }
-interface AgentQuestion {
-  readonly agent: string
-  readonly thread?: string
-  readonly kind: 'choice' | 'text'
-  readonly message: string
-  readonly choices: readonly string[]
-  readonly placeholder: string | null
-}
-export interface AgentAsked extends AgentQuestion {
-  readonly id: string
-}
-export interface AgentReaderPort {
-  knows(agent: string, id: string, thread?: string): Promise<boolean>
-  waiting(agent: string, thread?: string): Promise<number>
-  ask(question: AgentQuestion): Promise<string>
-  answer(id: string, answer: string | null): void
-  heard(id: string, patience: number, signal: AbortSignal): Promise<{ answer: string | null } | null>
-  asked(on: (question: AgentAsked) => void): Promise<() => void>
-  gone(id: string, signal: AbortSignal): Promise<void>
-}
 interface AgentMarksPort {
   keepMarksOf(agents: ReadonlySet<string>): void
 }
 export interface AgentPorts {
   readonly 'agents.writes': AgentWritesPort
-  readonly 'agents.reader': AgentReaderPort
   readonly 'agents.marks': AgentMarksPort
   readonly 'agents.crate': AgentCrateAnswers
 }

@@ -1054,7 +1054,6 @@
     }
   },
   "ask_reader": {
-    "scope": "ask",
     "description": "Ask the reader: a notice, a choice among choices, or a line of text. Waits up to wait_ms for the answer; without one, ask again with the id.",
     "inputSchema": {
       "type": "object",

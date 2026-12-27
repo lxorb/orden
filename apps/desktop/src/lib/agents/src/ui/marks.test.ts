@@ -97,6 +97,7 @@ describe('the overview', () => {
       agents: [],
       tabs: [],
       approvals: [],
+      questions: [],
       stopped: false,
       halted: ['claude'],
       connected: ['claude'],

@@ -1,10 +1,12 @@
 <script lang="ts">
   import { cubicOut } from 'svelte/easing'
-  import { dur, fly } from '../../../platform/src/api'
-  import { asking, type ReaderAsk } from './asking.svelte'
+  import { dur, fly, quietly } from '../../../platform/src/api'
+  import type { AgentQuestion } from '../../../agent-protocol/src/api'
+  import type { Activity } from './activity.svelte'
 
-  const { question }: { question: ReaderAsk } = $props()
+  const { activity, question }: { activity: Activity; question: AgentQuestion } = $props()
   let typed = $state('')
+  const reply = (answer: string | null) => void activity.crate.reply(question.id, answer).catch(quietly)
 </script>
 
 <div class="question" transition:fly={{ y: -6, duration: dur(120), easing: cubicOut }}>
@@ -15,7 +17,7 @@
       class="line"
       onsubmit={(event) => {
         event.preventDefault()
-        asking.answer(question.id, typed)
+        reply(typed)
       }}
     >
       <input bind:value={typed} placeholder={question.placeholder ?? ''} aria-label={question.message} />
@@ -23,12 +25,12 @@
   {/if}
 
   <div class="rows orden-acts">
-    <button class="orden-button is-quiet" onclick={() => asking.answer(question.id, null)}> Dismiss </button>
+    <button class="orden-button is-quiet" onclick={() => reply(null)}> Dismiss </button>
     {#if question.kind === 'text'}
-      <button class="orden-button" onclick={() => asking.answer(question.id, typed)}> Send </button>
+      <button class="orden-button" onclick={() => reply(typed)}> Send </button>
     {:else}
       {#each question.choices as choice (choice)}
-        <button class="orden-button" onclick={() => asking.answer(question.id, choice)}>
+        <button class="orden-button" onclick={() => reply(choice)}>
           {choice}
         </button>
       {/each}

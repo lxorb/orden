@@ -2,7 +2,7 @@ import { chatLink } from '@orden/chats/links'
 import { needPort, type NoticeLead, providePort, runCommand } from '@orden/contracts'
 import { account } from './accounts/src/api'
 import { notify, takeBack } from './notify/src/api'
-import { log } from './platform/src/api'
+import { invoke, log } from './platform/src/api'
 import { openAgentSession, workspace } from './workspace/src/api'
 export { hearPresses } from './notify/src/api'
 
@@ -38,13 +38,8 @@ providePort('notices', {
       const { notices } = await (await import('./chats-client/src/api')).chatNotices()
       return notices.answered(lead, lead.replied, words, id)
     }
-    if (__AI__ && lead.to === 'agent' && lead.question !== undefined) {
-      const { asking } = await import('./agents/src/api')
-      if (asking.waits(lead.question)) {
-        asking.answer(lead.question, words)
-        return true
-      }
-    }
+    const question = lead.to === 'agent' ? lead.question : undefined
+    if (question !== undefined && (await invoke('agents_reply', { id: question, answer: words }))) return true
     notify('Not sent', words, `unsent-${id}`, lead)
     return true
   },

@@ -104,15 +104,6 @@ vi.mock('../src/lib/automation/src/agent-events', async () => ({
   hearAgents: (await import('../src/lib/automation/test/fakes')).hearAgents,
 }))
 void hearAgents(stopHeard)
-providePort('agents.reader', {
-  knows: () => Promise.resolve(false),
-  waiting: () => Promise.resolve(0),
-  ask: () => Promise.resolve(''),
-  answer: () => undefined,
-  heard: () => Promise.resolve(null),
-  asked: () => Promise.resolve(() => undefined),
-  gone: () => Promise.resolve(),
-})
 const docs = {
   readNote: vi.fn((at: { path: string }) => Promise.resolve({ path: at.path, rev: 'r1', text: 'words' })),
   writeNote: vi.fn((_agent: unknown, at: { path: string }) => Promise.resolve({ path: at.path })),

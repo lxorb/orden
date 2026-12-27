@@ -20,8 +20,8 @@ use tauri::AppHandle;
 
 use orden_agents::verbs::{self, Answer, ApprovalState, Code, Verb};
 use orden_agents::{
-    approvals, files, http, limits, logged, pair_client, process, said_waiting, shell, stop,
-    system, Caller,
+    approvals, files, http, limits, logged, pair_client, process, questions, said_waiting, shell,
+    stop, system, Caller,
 };
 
 pub fn answer(app: &AppHandle, caller: &Caller, session: &str, verb: Verb, args: Value) -> Answer {
@@ -77,6 +77,7 @@ fn run(app: &AppHandle, caller: &Caller, session: &str, verb: Verb, tab: Option<
                 Verb::Process(asked) => process::answer(app, caller, session, &asked, since),
                 Verb::Http(asked) => http::answer(app, caller, &asked, since),
                 Verb::System(asked) => system::answer(app, caller, &asked),
+                Verb::AskReader(asked) => questions::answer(app, caller, session, asked, since),
                 browsing => browser::answer(app, caller, browsing, tab, since),
             }
         }

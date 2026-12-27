@@ -335,15 +335,6 @@ vi.mock('../src/lib/automation/src/agent-events', async () => ({
   hearAgents: (await import('../src/lib/automation/test/fakes')).hearAgents,
 }))
 void hearAgents(stopHeard)
-providePort('agents.reader', {
-  knows: () => Promise.resolve(false),
-  waiting: () => Promise.resolve(0),
-  ask: () => Promise.resolve(''),
-  answer: () => undefined,
-  heard: () => Promise.resolve(null),
-  asked: () => Promise.resolve(() => undefined),
-  gone: () => Promise.resolve(),
-})
 const shownDialogs = vi.hoisted(() => [] as string[])
 vi.mock('@tauri-apps/plugin-dialog', () => ({
   save: () => Promise.resolve(shownDialogs.push('save') ? '/reader/Plan.md' : null),

@@ -340,7 +340,6 @@ fn tick(app: &AppHandle) {
         close_all(app, Some(&agent));
     }
     crate::cdp::sleep_idle(app);
-    orden_agents::approvals::expire(app);
 }
 #[cfg(test)]
 mod tests {

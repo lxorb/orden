@@ -121,8 +121,6 @@ export {
   type AgentAnswer,
   type AgentCall,
   type AgentCaller,
-  type AgentAsked,
-  type AgentReaderPort,
   type AgentSaid,
   type AgentScope,
   type AgentTabKind,

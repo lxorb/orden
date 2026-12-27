@@ -100,6 +100,7 @@ export const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
     'agents_peek',
     'agents_picture',
     'agents_read',
+    'agents_reply',
     'agents_resume',
     'agents_shell',
     'agents_state',

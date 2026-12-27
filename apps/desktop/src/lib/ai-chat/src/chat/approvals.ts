@@ -1,5 +1,4 @@
-import { type AgentAsked, portOf } from '@orden/contracts'
-import { actOf } from '../../../agent-protocol/src/api'
+import { actOf, type AgentQuestion } from '../../../agent-protocol/src/api'
 import { hearAgents, verdictOn } from '../../../automation/src/api'
 import { invoke } from '../../../platform/src/api'
 import { type Part, present, type Question, record, type ToolOutput } from '../../../ai-providers/src/api'
@@ -50,11 +49,7 @@ export function askedResult(asked: Asked): ToolOutput {
     ...present({ site: asked.site, asks: asked.summary }),
   }
 }
-const reader = () => {
-  const port = portOf('agents.reader')
-  return port.ok ? port.value : null
-}
-function readerAsked({ id, kind, message, choices, placeholder }: AgentAsked): Asked {
+function readerAsked({ id, kind, message, choices, placeholder }: AgentQuestion): Asked {
   const question: Question = {
     question: message,
     header: '',
@@ -65,7 +60,7 @@ function readerAsked({ id, kind, message, choices, placeholder }: AgentAsked): A
 }
 export async function replyTo(id: string, given: string[][] | null): Promise<void> {
   if (id.startsWith(READER)) {
-    reader()?.answer(id, given?.flat().join(', ') ?? null)
+    await invoke('agents_reply', { id, answer: given?.flat().join(', ') ?? null })
     return
   }
   const { opencode } = await import('../../../opencode-client/src/api')
@@ -90,31 +85,18 @@ export const crateAnswers: Answers = {
     )
   },
   async answered(id, signal) {
-    if (id.startsWith(READER)) {
-      await reader()?.gone(id, signal)
-      return !signal.aborted
-    }
     return until(signal, verdictOn(id)).catch((error: unknown) => {
       if (signal.aborted) return false
       throw error
     })
   },
-  async asked(of, on) {
+  asked(of, on) {
     const theirs = (one: { agent: string; thread?: string }) => one.agent === of.agent && one.thread === of.thread
-    const unasked = await reader()?.asked((one) => {
-      if (theirs(one)) on(readerAsked(one))
-    })
-    const unhear = await hearAgents((event) => {
+    return hearAgents((event) => {
+      if (event.kind === 'questioned' && theirs(event.question)) on(readerAsked(event.question))
       if (event.kind !== 'asked' || !theirs(event.approval)) return
       const { id, verb = '', category, site, summary } = event.approval
       on({ id, verb, category, ...present({ site, summary }) })
-    }).catch((error: unknown) => {
-      unasked?.()
-      throw error
     })
-    return () => {
-      unasked?.()
-      unhear()
-    }
   },
 }

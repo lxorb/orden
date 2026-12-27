@@ -138,7 +138,7 @@ fn merge(
         })
         .collect()
 }
-pub(crate) fn fresh_nonce() -> String {
+pub fn fresh_nonce() -> String {
     let mut bytes = [0u8; 8];
     if getrandom::fill(&mut bytes).is_err() {
         bytes = now_ms().to_le_bytes();

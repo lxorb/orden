@@ -6,7 +6,6 @@
   "apps/desktop/src/lib/agent-docs/src/turns.ts": 1,
   "apps/desktop/src/lib/agent-host/src/tabs.ts": 1,
   "apps/desktop/src/lib/agents/src/access/Access.svelte": 1,
-  "apps/desktop/src/lib/agents/src/ui/asking.svelte.ts": 2,
   "apps/desktop/src/lib/agents/src/ui/live.svelte.ts": 1,
   "apps/desktop/src/lib/ai-chat/src/chat/request.ts": 1,
   "apps/desktop/src/lib/ai-chat/src/chat/stopping.ts": 2,
