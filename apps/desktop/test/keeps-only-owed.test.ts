@@ -4,7 +4,7 @@ import { expect, test, vi } from 'vitest'
 await import('../src/lib/backend-ports')
 const { invoke, mustRead } = await import('../src/lib/platform/src/api')
 const { account } = await import('../src/lib/accounts/src/api')
-const { keepOnlyOwed } = await import('../src/lib/held-database/src/api')
+const { keepOnlyOwed, owed: owedIn } = await import('../src/lib/held-database/src/api')
 const { openTodoDisk } = await import('../src/lib/tasks-model/src/disk')
 const { openTimeDisk } = await import('../src/lib/time/src/disk')
 const { openSyncStore, put, scan } = await import('../src/lib/sync-client/src/api')
@@ -175,6 +175,7 @@ test('the sync store of a sign-out that was cut short goes, unless it holds what
     typed: put('docs', { ...doc, id: 'd', pending: bytes, pending_at: 1 }),
     moved: put('outbox', { op_id: 'o', space_id: 's', op: bytes, seen: 0, made_at: 1 }),
     apart: put('held', { id: 'd', remote: bytes, remote_sv: bytes, device: null, at: 1 }),
+    removing: told,
     'guest:g': told,
     'guest:h': told,
   }
@@ -184,6 +185,7 @@ test('the sync store of a sign-out that was cut short goes, unless it holds what
     await store.write([space, row])
     await store.close()
   }
+  await owedIn('sync-act').owe('removing', 'k', {})
   const stay = async () => {
     const stays: string[] = []
     for (const who of Object.keys(left)) {
@@ -193,7 +195,7 @@ test('the sync store of a sign-out that was cut short goes, unless it holds what
     }
     return stays
   }
-  const owes = ['typed', 'moved', 'apart']
+  const owes = ['typed', 'moved', 'apart', 'removing']
   await account.arrive(account.question(), 'guest', { guest: { id: 'g', name: 'Gus' } })
   localStorage.setItem('orden:guest-was', 'h')
   await account.restore()

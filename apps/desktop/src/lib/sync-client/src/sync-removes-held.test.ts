@@ -49,6 +49,7 @@ const telling: Parameters<typeof appWorld>[1] = {
     synced.heardGone(path)
   },
   written: (path) => synced.fileWritten(path),
+  left: () => Promise.resolve(false),
 }
 async function savedWhileSync(act: (disk: ReturnType<typeof appWorld>['disk']) => Promise<unknown>) {
   await synced.fileGone(PATH, 'file')

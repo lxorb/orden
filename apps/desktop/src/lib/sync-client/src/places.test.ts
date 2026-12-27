@@ -367,6 +367,23 @@ test.each([
     expect([folder.local_path, [...disk.folders], [...space.emptied]]).toEqual(['A', ['/r', '/r/A'], []])
   },
 )
+test.each([true, false])(
+  'the notes of a folder that went are let go only when no other window is still to tell of it: %s',
+  async (untold) => {
+    const disk = new MemoryDisk()
+    disk.folders.add('/r')
+    const note = row('N', 'note', 'X', 'in.md', 'A/in.md')
+    const space = new SpaceState(spaceRow('s', '/r', 9), [row('X', 'folder', null, 'A', ''), note], [], 'd', {
+      platform: 'linux',
+      foldsCase: true,
+      disk,
+      left: (path: string) => Promise.resolve(untold && path === '/r/A'),
+      join: (a: string, b: string) => `${a}/${b}`,
+    } as never)
+    await settle(space, { keeps: () => false, judged: looks(disk), forget: () => undefined })
+    expect(note.local_path).toBe(untold ? 'A/in.md' : '')
+  },
+)
 test('a folder that cannot be read now is not taken for gone, nor are the notes in it', async () => {
   const disk = new MemoryDisk()
   for (const one of ['/r', '/r/Old']) disk.folders.add(one)

@@ -30,6 +30,7 @@ import { owes, writing } from '../../parting/src/api'
 import { keptAway } from '../../away/src/api'
 import { aloneHere, holdThisWindow, keptBudget, TRIM_AFTER } from './budget'
 import { links } from '../../link-index/src/api'
+import { type OwedRow, oweTogether } from '../../held-database/src/api'
 import { Indexing } from './indexing'
 import type { Leaving } from './keeping'
 import { type IndexStore, openIndex } from './index-store'
@@ -65,7 +66,7 @@ import { type Leadership, leadSync } from './lead'
 import { forgetMadeDeviceId, hubDeviceOf, madeDeviceId } from './made-device'
 import { changesDone, changing } from './changing'
 import { actOf, doing, earlyOf, earlyOver } from './early'
-import { owedSync, type Owing, takeOwed } from './owed'
+import { acting, leaves, leftBy, owedBy, owedSync, type Owing, takeOwed } from './owed'
 import { DeviceNames } from './device-names'
 import { placesOf } from './placing'
 import { manages } from './manages'
@@ -742,6 +743,7 @@ class Runner {
   private async run(): Promise<void> {
     const engine = this.current
     if (!engine) return
+    unawaited(this.settleOwed(engine))
     if (this.status !== 'error') this.status = 'syncing'
     let offline = false as boolean
     let moved = false as boolean
@@ -998,6 +1000,7 @@ class Runner {
       }
     },
     said: saidElsewhere,
+    left: async (path) => this.accountId !== null && leftBy(this.accountId, path),
     landing: (path, run) => {
       const spaces = [...(this.current?.core.spaces.values() ?? [])]
       const space = spaces.find((one) => within(one.row.root, path) !== null)
@@ -1045,15 +1048,13 @@ class Runner {
     }
     if (!engine) {
       const entry = this.entryOf(op)
-      await changing(this.accountId, async () => {
-        if (op.op === 'removed') {
-          const back = await removes(op.path, op.back)
-          await this.oweOp(back ? { ...op, back } : op, entry)
-          return
-        }
-        await run()
-        if (op.op === 'moved') await this.oweOp(op, entry)
-      })
+      const key = crypto.randomUUID()
+      await changing(this.accountId, key, async () => {
+        if (op.op !== 'created') await this.oweOp(op, entry, key, true)
+        const back = op.op === 'removed' && (await removes(op.path, op.back))
+        if (op.op !== 'removed') await run()
+        if (op.op !== 'created') await this.oweOp(op.op === 'removed' && back ? { ...op, back } : op, entry, key)
+      }).finally(() => this.tellOwed())
       return
     }
     try {
@@ -1159,8 +1160,8 @@ class Runner {
   private entryOf(op: SyncFileOp): string | undefined {
     return op.op === 'created' ? undefined : this.seenAt.get(pathKey(op.op === 'moved' ? op.from : op.path))?.id
   }
-  private oweOp(op: SyncFileOp, entry: string | undefined): Promise<void> {
-    return this.owe(crypto.randomUUID(), { kind: 'op', op: withoutKey(op), ...(entry ? { entry } : {}) })
+  private oweOp(op: SyncFileOp, entry?: string, key: string = crypto.randomUUID(), begins = false): Promise<void> {
+    return this.owe(key, { kind: 'op', op: withoutKey(op), ...(entry ? { entry } : {}) }, begins)
   }
   follow(op: SyncFileOp): Promise<void> | undefined {
     const engine = this.mine
@@ -1521,15 +1522,18 @@ class Runner {
     })
   }
   private owing: Promise<unknown> = Promise.resolve()
-  private owe(key: string, what: Owing): Promise<void> {
+  private tellOwed() {
+    if (this.current) void this.settleOwed(this.current)
+    else this.say('sync-owed')
+  }
+  private owe(key: string, what: Owing, begins = false): Promise<void> {
     const who = this.holderNow() ?? this.accountId
     if (who === null) return Promise.resolve()
-    const told = owedSync
-      .owe(who, key, what)
-      .then(() => {
-        if (this.current) void this.settleOwed(this.current)
-        else this.say('sync-owed')
-      })
+    const told = oweTogether([
+      acting.owing(who, key, () => (begins ? what : undefined)),
+      owedSync.owing(who, key, () => (begins ? undefined : what)),
+    ])
+      .then(() => this.tellOwed())
       .catch((error: unknown) => log('error', `sync: not kept for the window that syncs - ${String(error)}`))
     this.owing = Promise.all([this.owing, told])
     writing(told)
@@ -1539,19 +1543,21 @@ class Runner {
     const who = this.accountId
     this.inTurn(async () => {
       if (who === null) return
-      for (const one of await owedSync.of(who)) {
+      for (const one of await owedBy(who)) {
         if (this.current !== engine) return
-        await this.took(engine, one.value).then(
-          () => owedSync.paid([one]),
-          (error: unknown) => log('error', `sync: another window's - ${String(error)}`),
+        await this.took(engine, one).catch((error: unknown) =>
+          log('error', `sync: another window's - ${String(error)}`),
         )
       }
     })
     return this.taking
   }
-  private async took(engine: Engine, what: Owing): Promise<void> {
-    await takeOwed(engine, what, (op) => this.heardOf(engine, op))
-    if (what.kind === 'wrote') this.nudge()
+  private async took(engine: Engine, one: OwedRow<Owing>): Promise<void> {
+    const [path] = one.by[0] === 'sync-act' ? leaves(one.value) : []
+    const stayed = path !== undefined && (await engine.placed(path)?.space.disk.there(path, true))
+    if (!stayed) await takeOwed(engine, one.value, (op) => this.heardOf(engine, op))
+    await owedSync.paid([one])
+    if (one.value.kind === 'wrote') this.nudge()
     else this.push()
   }
   private async answering(said: Said): Promise<unknown> {

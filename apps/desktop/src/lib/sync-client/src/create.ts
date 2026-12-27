@@ -355,7 +355,7 @@ export async function restored(core: Core, space: SpaceState, key: string, path:
       queueBack(entry)
       return 'done'
     }
-    if (heldByAnother(space, at, entry) || !(await space.disk.exists(full(at)))) return 'nowhere'
+    if (heldByAnother(space, at, entry) || !(await space.disk.lies(full(at)))) return 'nowhere'
     const kept = entry.seq === null && holdsDocument(entry.kind) ? await wordsToKeep(space.disk, full(at)) : {}
     const found = unixLines(kept?.text ?? '')
     const digest = await core.world.digest(found)

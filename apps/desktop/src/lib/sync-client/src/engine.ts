@@ -438,7 +438,7 @@ export class Engine implements AskedEngine {
       for (const one of places) {
         for (let ends = changing(one); ends; ends = changing(one)) await ends
         if (one !== path && this.heldAt(one)) continue
-        if (!(await this.placed(one)?.space.disk.exists(one))) continue
+        if (!(await this.placed(one)?.space.disk.lies(one))) continue
         found = one
         break
       }
@@ -499,7 +499,7 @@ export class Engine implements AskedEngine {
       return
     }
     const entry = was.space.knownAt(was.path)
-    if (entry && !entry.local_path && (await now.space.disk.exists(to))) {
+    if (entry && !entry.local_path && (await now.space.disk.lies(to))) {
       this.unheard.set(to, false)
       return
     }
@@ -596,7 +596,7 @@ export class Engine implements AskedEngine {
       if (placed) {
         const { space, path } = placed
         await Promise.all(entries.flatMap((entry) => space.settling.get(entry.id) ?? []))
-        const lies = await space.disk.exists(space.full(path))
+        const lies = await space.disk.lies(space.full(path))
         const known = space.knownAt(path)
         if (known?.id !== id || (known && !known.local_path && lies)) throw new ChangedSince(path)
       }
@@ -691,7 +691,7 @@ export class Engine implements AskedEngine {
         one.deleted ||
         space.unjudged(one.local_path) ||
         this.ownWork(path) ||
-        (await space.disk.exists(path))
+        !(await space.disk.gone(path))
       )
         continue
       if (!(await space.disk.evicted(path))) lost.add(one)
@@ -742,7 +742,7 @@ export class Engine implements AskedEngine {
       const missing = new Set<EntryRow>()
       if (!isRoot(mark) || mark.absent) return { mark, missing, standing: [] }
       for (const entry of known) {
-        if (found.has(entry) || this.ownWork(full(entry)) || (await disk.exists(full(entry)))) continue
+        if (found.has(entry) || this.ownWork(full(entry)) || !(await disk.gone(full(entry)))) continue
         missing.add(entry)
       }
       const paths = listed ?? [...found].map((entry) => entry.local_path)
@@ -892,7 +892,7 @@ export class Engine implements AskedEngine {
     }
     const document = !folder && holdsDocument(kindOfName(path))
     if (!folder && (isPictureCopy(path) || (!document && !this.core.world.blobs))) return true
-    const words = document ? await wordsToKeep(space.disk, full) : (await space.disk.exists(full)) && {}
+    const words = document ? await wordsToKeep(space.disk, full) : (await space.disk.lies(full)) && {}
     if (!words || (words.text !== undefined && (await stillGoing(this.core, space, path, words.text)))) return true
     const free = () => !this.core.hands.size && !space.changing(path) && !space.heldAt(path) && !space.unjudged(path)
     const held = { same: true }

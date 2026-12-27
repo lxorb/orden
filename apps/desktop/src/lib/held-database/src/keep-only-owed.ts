@@ -161,7 +161,8 @@ class Walk {
       if (!free) return
       try {
         const [, owner = ''] = name.split(/:(.*)/s)
-        if (!(await owed('sync').of(owner)).length) await drop()
+        const owes = [...(await owed('sync').of(owner)), ...(await owed('sync-act').of(owner))]
+        if (!owes.length) await drop()
       } finally {
         free()
       }

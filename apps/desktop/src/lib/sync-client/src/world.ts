@@ -52,6 +52,7 @@ export interface World {
   lazy?: boolean
   drives?: boolean
   rootIdentity?(root: string): Promise<RootId | null>
+  left?(path: string): Promise<boolean>
 }
 export async function wordsToKeep(disk: Pick<Disk, 'look'>, path: string): Promise<{ text?: string } | null> {
   const seen = await disk.look(path)

@@ -43,7 +43,7 @@ async function readBytes(
   const full = space.full(path)
   if (((await space.disk.sizeOf(full)) ?? 0) > LARGEST) return 'large'
   const bytes = await space.disk.readBytes(full)
-  if (!bytes) return (await space.disk.exists(full)) ? 'unread' : null
+  if (!bytes) return (await space.disk.gone(full)) ? null : 'unread'
   if (bytes.byteLength > LARGEST) return 'large'
   return { bytes, hash: await blobs.hash(bytes) }
 }
@@ -234,7 +234,7 @@ export async function lostBytes(turn: Turn, ops: readonly Op[]): Promise<Map<str
   for (const op of ops) {
     const path = space.entries.get(op.id)?.local_path
     if (op.t !== 'create' || op.kind !== 'file' || !op.hash || !path) continue
-    if (await space.disk.exists(space.full(path))) lost.set(op.id, op.hash)
+    if (await space.disk.lies(space.full(path))) lost.set(op.id, op.hash)
   }
   const kept = await keptOf(turn, lost.values())
   for (const [id, hash] of lost) if (kept?.has(hash)) lost.delete(id)
@@ -316,7 +316,7 @@ export async function settleFiles(turn: Turn, room: Room): Promise<void> {
       const full = space.full(path)
       if (!entry.local_path) {
         if (space.heldAt(path)) continue
-        if (await space.disk.exists(full)) {
+        if (await space.disk.lies(full)) {
           await claimed(core, space, entry, path)
           continue
         }

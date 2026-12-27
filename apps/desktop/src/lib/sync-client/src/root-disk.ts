@@ -16,7 +16,7 @@ import type { EntryRow } from './store'
 import { ChangedSince, type Disk, type FileKind, type InList, type Kept, type World } from './world'
 
 export const LEFT: Read = { kind: 'unread' }
-export type Bare = Pick<World, 'disk' | 'blobs' | 'list' | 'drives' | 'rootIdentity'>
+export type Bare = Pick<World, 'disk' | 'blobs' | 'list' | 'drives' | 'rootIdentity' | 'left'>
 export type Diskless = Omit<World, keyof Bare | 'account'> & { blobs?: Pick<Blobs, 'hash'> }
 interface Rooted {
   readonly row: { readonly root: string }
@@ -28,7 +28,7 @@ interface Place {
   now: RootId | null
 }
 export type Looks = Omit<RootDisk, 'write' | 'writeBytes' | 'move' | 'remove' | 'removeCopy' | 'mkdir'>
-export class RootDisk implements Required<Omit<Disk, 'keep'>> {
+export class RootDisk implements Required<Omit<Disk, 'keep' | 'exists'>> {
   constructor(
     private readonly bare: Bare,
     private readonly space: Rooted,
@@ -84,19 +84,26 @@ export class RootDisk implements Required<Omit<Disk, 'keep'>> {
   }
   async absent(path: string, missed: Missed): Promise<Absent | null> {
     const before = await this.placesOf(path)
-    if (await this.bare.disk.exists(path)) return null
+    if ((await this.bare.disk.exists(path)) || (await this.bare.left?.(path))) return null
     const all = [...before, ...(await this.placesOf(path))].map(({ known, now }) => absentFrom(known, now, missed))
     return all.includes(null) ? null : (all[0] ?? null)
   }
-  look(path: string): Promise<Read> {
+  private looked(path: string): Promise<Read> {
     return this.told(path, () => this.bare.disk.look(path), LEFT)
   }
-  exists(path: string): Promise<boolean> {
+  async look(path: string): Promise<Read> {
+    const seen = await this.looked(path)
+    return seen.kind === 'gone' && (await this.bare.left?.(path)) ? LEFT : seen
+  }
+  lies(path: string): Promise<boolean> {
     return this.told(path, () => this.bare.disk.exists(path), true)
   }
-  async there(path: string): Promise<Read | null> {
+  async gone(path: string): Promise<boolean> {
+    return !(await this.lies(path)) && !(await this.bare.left?.(path))
+  }
+  async there(path: string, untold = false): Promise<Read | null> {
     const sure = (one: Read) => one.kind === 'text' || (one.kind === 'unread' && !!one.token)
-    const seen = await this.look(path)
+    const seen = await (untold ? this.looked(path) : this.look(path))
     if (sure(seen) || (await this.folder(path))) return seen
     const { placeholderOf } = await iCloud()
     const away = await this.look(placeholderOf(path))

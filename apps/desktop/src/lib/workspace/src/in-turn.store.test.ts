@@ -407,6 +407,7 @@ describe('a disk that answers after 40 seconds', () => {
       moved: () => say('moved'),
       gone: () => say('gone'),
       written: () => undefined,
+      left: () => Promise.resolve(false),
     })
     const was = await synced.look(`${ROOT}/Old/c.md`)
     slow('rename_note', 'delete_note', 'remove_empty_folder')

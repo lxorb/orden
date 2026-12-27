@@ -1,8 +1,24 @@
 import type { SyncFileOp } from '@orden/contracts'
-import { owed } from '../../held-database/src/api'
+import { owed, type OwedRow } from '../../held-database/src/api'
+import { pathKey, within } from '../../platform/src/api'
+import { changesNow } from './changing'
 
 export type Owing = { kind: 'wrote' | 'changed'; path: string } | { kind: 'op'; op: SyncFileOp; entry?: string }
 export const owedSync = owed<Owing>('sync')
+export const acting = owed<Owing>('sync-act')
+export const leaves = (what: Owing): string[] =>
+  what.kind !== 'op' || what.op.op === 'created' ? [] : [what.op.op === 'moved' ? what.op.from : what.op.path]
+export async function leftBy(who: string, path: string): Promise<boolean> {
+  const told = [...(await acting.of(who)), ...(await owedSync.of(who))].flatMap(({ value }) => leaves(value))
+  return told.some((left) => within(pathKey(left), pathKey(path)) !== null)
+}
+export async function owedBy(who: string): Promise<OwedRow<Owing>[]> {
+  const acts = await acting.of(who)
+  const now = await changesNow(who)
+  const said = await owedSync.of(who)
+  const known = new Set([...now, ...said.map(({ by }) => by[2])])
+  return [...said, ...acts.filter(({ by }) => !known.has(by[2]))].sort((a, b) => a.at - b.at)
+}
 export async function takeOwed(
   engine: {
     foreign(path: string): Promise<void>

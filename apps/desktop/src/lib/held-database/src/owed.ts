@@ -4,6 +4,7 @@ const STORE = 'owed'
 const BY = 'by'
 export interface OwedRow<T> {
   at: number
+  by: Owing['by']
   value: T
 }
 const database = heldDatabase('orden-owed', 1, (request) => {

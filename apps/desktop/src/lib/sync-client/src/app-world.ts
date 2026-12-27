@@ -44,6 +44,7 @@ export interface Telling {
   written(path: string, fresh: boolean): void
   landing?(path: string, run: () => Promise<void>): Promise<void>
   said?(path: string, text: string): void
+  left: (path: string) => Promise<boolean>
 }
 function parentOf(path: string): string {
   const at = Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
@@ -242,6 +243,7 @@ export function appWorld(
     classify: classifier(),
     lazy: !isNative(),
     rootIdentity,
+    left: telling.left,
     drives: isDesktop(),
     blobs: {
       async read(path, most) {

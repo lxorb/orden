@@ -700,7 +700,7 @@ test('the disk of a space says nothing of another root and changes nothing in it
   const note = `${one.root}/Note 1.md`
   one.mount({ id: 'copy', files: new Map([[note, 'older words\n']]), folders: new Set() })
   expect(await disk.look(note)).toEqual({ kind: 'unread' })
-  expect(await disk.exists(`${one.root}/Nothing.md`)).toBe(true)
+  expect(await disk.lies(`${one.root}/Nothing.md`)).toBe(true)
   expect(await disk.absent(`${one.root}/Nothing.md`, ONE)).toBeNull()
   const was = { kind: 'text', text: 'older words\n' } as const
   for (const change of [

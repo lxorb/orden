@@ -193,12 +193,12 @@ export async function copyPath(core: Core, space: SpaceState, name: string, fold
   const stem = dot > 0 ? name.slice(0, dot) : name
   const extension = dot > 0 ? name.slice(dot) : ''
   const device = core.world.name.replace(/[\\/:*?"<>|]/g, '')
-  for (let counter = 1; ; counter += 1) {
+  for (let counter = 1; counter <= 1000; counter += 1) {
     const suffix = counter === 1 ? '' : ` ${String(counter)}`
     const path = joined(folder, `${stem} (${device})${suffix}${extension}`)
-    if (space.knownAt(path)) continue
-    if ((await space.disk.look(core.world.join(space.row.root, path))).kind === 'gone') return path
+    if (!space.knownAt(path) && !(await space.disk.lies(space.full(path)))) return path
   }
+  throw new Error(`no free name was found for a copy of ${name}`)
 }
 async function writeCopy(core: Core, space: SpaceState, of: EntryRow, text: string): Promise<string> {
   for (let tries = 1; ; tries += 1) {

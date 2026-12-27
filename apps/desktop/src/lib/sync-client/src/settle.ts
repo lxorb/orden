@@ -84,7 +84,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       if (there === undefined) continue
       const path = pathOf(there)
       const stands = await disk.folder(space.full(path))
-      const isGone = !stands && !(await disk.exists(space.full(path)))
+      const isGone = !stands && (await disk.gone(space.full(path)))
       if (!asLooked() || busy(id)) {
         moves = -1
         return false
@@ -194,7 +194,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
     const entry = entries.get(step.id)
     const from = entry?.local_path ?? pathOf(step.id)
     const to = step.do === 'bin' ? '' : joined(pathOf(step.in), step.name)
-    if (step.do !== 'bin' && key(to) !== key(from) && (await disk.exists(space.full(to)))) {
+    if (step.do !== 'bin' && key(to) !== key(from) && (await disk.lies(space.full(to)))) {
       const folder = await disk.folder(space.full(to))
       if (!asLooked()) return
       if (folder && entry?.kind === 'folder') {
@@ -212,7 +212,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
       refused.set(step.id, why)
       layout.wants(step.id)
     }
-    if (!from || (await disk.exists(space.full(from))) || !asLooked() || busy(step.id)) return
+    if (!from || !(await disk.gone(space.full(from))) || !asLooked() || busy(step.id)) return
     refused.delete(step.id)
     if (entry) gone(entry)
     goneWithAll(from)

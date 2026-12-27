@@ -178,6 +178,7 @@ describe('a note another device wrote', () => {
   test('is told to the app as heard, so no device but the one that wrote it dates its todos', async () => {
     const telling = {
       written: () => undefined,
+      left: () => Promise.resolve(false),
       holdingWrites: (_from: string, run: () => Promise<void>) => run(),
     } as unknown as Parameters<typeof appWorld>[1]
     await appWorld(() => null, telling).disk.write('/s/Errands.md', '- [x] Post the letter\n', GONE)
@@ -432,6 +433,7 @@ describe('a space whose folder is not there', () => {
   const into = (rootId: string | null) => {
     const world = appWorld(() => null, {
       written: () => undefined,
+      left: () => Promise.resolve(false),
       holdingWrites: (_from: string, run: () => Promise<void>) => run(),
       moved: () => Promise.resolve(),
       gone: () => Promise.resolve(),
@@ -538,6 +540,7 @@ test('a rename by sync is shown before the disk is asked, told after it, and tak
 describe('a removal by sync', () => {
   const { disk } = appWorld(() => null, {
     written: () => undefined,
+    left: () => Promise.resolve(false),
     gone: () => Promise.resolve(),
     holdingWrites: (_from: string, run: () => Promise<void>) => run(),
   } as unknown as Parameters<typeof appWorld>[1])
@@ -573,6 +576,7 @@ function fileTurns() {
 }
 const holdingOnly = {
   written: () => undefined,
+  left: () => Promise.resolve(false),
   moved: () => Promise.resolve(),
   gone: () => Promise.resolve(),
   holdingWrites: (_from: string, run: () => Promise<void>) => run(),
@@ -669,6 +673,7 @@ describe('a space shared to read', () => {
   const world = () =>
     appWorld(() => null, {
       written: () => undefined,
+      left: () => Promise.resolve(false),
       holdingWrites: (_from: string, run: () => Promise<void>) => run(),
       moved: () => Promise.resolve(),
       gone: () => Promise.resolve(),
@@ -705,4 +710,14 @@ describe('a space shared to read', () => {
       providePort('writes.gate', { refuses: () => null, holdsSpaceAt: () => false })
     }
   })
+})
+test('the world says which paths another window is still to tell of', async () => {
+  const world = appWorld(() => null, {
+    written: () => undefined,
+    left: (path) => Promise.resolve(path === '/s/Plan.md'),
+    holdingWrites: (_from: string, run: () => Promise<void>) => run(),
+    moved: () => Promise.resolve(),
+    gone: () => Promise.resolve(),
+  })
+  expect([await world.left?.('/s/Plan.md'), await world.left?.('/s/Log.md')]).toEqual([true, false])
 })

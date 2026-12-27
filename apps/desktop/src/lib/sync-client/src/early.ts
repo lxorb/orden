@@ -193,7 +193,7 @@ export async function doneEarly(
   const asked = account.flatMap(({ path, folder }) => (folder && at(path) !== undefined ? [path, at(path)] : []))
   const standing = new Map<string, string>()
   for (const path of [...Object.entries(early).flatMap(([from, one]) => [from, one.at]), ...asked]) {
-    if (!path || standing.has(key(path)) || !(await space.disk.exists(full(path)))) continue
+    if (!path || standing.has(key(path)) || !(await space.disk.lies(full(path)))) continue
     standing.set(key(path), await hashAt(core.world, space.disk, full(path)))
   }
   const words = new Map<string, string>()

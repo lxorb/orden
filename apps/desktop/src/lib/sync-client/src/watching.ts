@@ -205,8 +205,8 @@ async function changed(how: Omit<Watching, 'hear' | 'tell'>, change: SpaceChange
     }
     const entry = engine.heldAt(change.from)
     const respelled = entry !== null && entry === engine.heldAt(change.path)
-    const left = respelled || !(await disk.exists(change.from))
-    const there = await disk.exists(change.path)
+    const left = respelled || !(await disk.lies(change.from))
+    const there = await disk.lies(change.path)
     if (!left && there) lockedAlike(change.from, change.path)
     if (left && there && !engine.ownWork(change.from) && !engine.ownWork(change.path)) {
       if (entry) {
@@ -303,7 +303,7 @@ export async function scanned(how: Omit<Watching, 'hear' | 'tell'>, root: string
     const from = engine.core.world.join(root, twin.from)
     const to = engine.core.world.join(root, twin.to)
     await alone.judge([], async () => {
-      if (engine.ownWork(from) || (await disk.exists(to)) || !(await disk.exists(from))) return
+      if (engine.ownWork(from) || (await disk.lies(to)) || !(await disk.lies(from))) return
       if (await engine.renamed(from, to)) await how.moved?.(from, to, 'file')
     })
   }

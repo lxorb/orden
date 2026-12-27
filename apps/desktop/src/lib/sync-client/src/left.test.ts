@@ -261,3 +261,17 @@ test('words nobody told of at the place of a file still to be let go are not dro
   expect(drop).not.toHaveBeenCalled()
   expect(disk.files.get(PLAN)).toBe('new words')
 })
+test('a file another window took away and has not told of is not let go, so its deletion reaches the account (lxorb/orden-issues#3179)', async () => {
+  const { account, there, here, disk } = await listedOnly()
+  const { engine } = here
+  expect(await engine.fetch(PLAN)).toBe(true)
+  await engine.pass('sim')
+  Object.assign(here.world, { left: (path: string) => Promise.resolve(path === PLAN) })
+  await disk.remove(PLAN)
+  expect(await engine.trim(0, { drop: (path) => disk.remove(path) })).toBe(0)
+  expect(engine.heldAt(PLAN)).not.toBeNull()
+  await engine.removed(PLAN)
+  for (const one of [engine, there.engine, engine]) await one.pass('sim')
+  expect(Object.values((await account.view()).texts)).toEqual([])
+  expect([...there.disk.files.keys()]).toEqual([])
+})
