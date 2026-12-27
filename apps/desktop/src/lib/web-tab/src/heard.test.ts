@@ -64,11 +64,11 @@ test('a site nobody muted is heard, whatever the tab was told before', async () 
   heard(page, { tab: 'a', said: 'sound', playing: true })
   await vi.waitFor(() => expect(muted).toEqual([{ tab: 'a', muted: false }]))
 })
-test('a page holding the screen says so on its tab, and one that asks out of sight is sent back', () => {
+test('a page holding the screen says so on its tab, and one that asks out of sight is sent back', async () => {
   const page = on('https://example.com/')
   heard(page, { tab: 'a', said: 'fill', on: true })
   expect(page.filling).toBe(false)
-  expect(unfilled).toEqual(['a'])
+  await vi.waitFor(() => expect(unfilled).toEqual(['a']))
   page.stand = 'in'
   heard(page, { tab: 'a', said: 'fill', on: true })
   expect(page.filling).toBe(true)
