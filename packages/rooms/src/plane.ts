@@ -25,6 +25,7 @@ import {
   type Said,
   saidIn,
 } from './on-page'
+import { fold } from './fold'
 import { textops } from './textops'
 
 const PLANE = 'canvas'
@@ -80,6 +81,15 @@ const moves = (held: Said, place: ReturnType<typeof placeWritten>): boolean =>
     const current = held.get(key)
     return (key !== ON || current !== undefined) && !same(current, value)
   })
+function typed(text: Y.Text, words: string) {
+  const held = text.toJSON()
+  const change = fold(held, words)
+  if (!change) return
+  const { from, to, insert } = change
+  if (from === to) text.insert(from, insert)
+  else if (insert) textops(text, held, words)
+  else text.delete(from, to - from)
+}
 function put(
   plane: Plane,
   thing: Thing,
@@ -103,7 +113,7 @@ function put(
   for (const [key, value] of Object.entries(fields)) {
     const current = held.get(key)
     if (key === WORDS && typeof value === 'string' && current instanceof Y.Text) {
-      textops(current, current.toJSON(), value)
+      typed(current, value)
       continue
     }
     if (!same(current, value)) held.set(key, shared(key, value))

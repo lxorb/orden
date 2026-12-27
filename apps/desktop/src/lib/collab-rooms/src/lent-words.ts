@@ -63,7 +63,7 @@ export class LentWords extends LentDoc {
     const both = mergedOn(withShared(base, mine, theirs), mine, theirs)
     const here = fold(mine, both)
     if (here) this.note.arrived([here])
-    textops(text, theirs, both, HERE, 'semantic')
+    textops(text, theirs, both, HERE)
     this.unbind = bind(this.note, text)
   }
 }

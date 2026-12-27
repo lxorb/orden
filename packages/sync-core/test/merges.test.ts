@@ -241,7 +241,8 @@ test('marks two sides put around words beside each other, or around one word, st
       const beside = mergedOn('see one two there\n', `see ${one} two there\n`, `see one ${other} there\n`)
       const [first, second] = [around('one', mine), around('one', theirs)]
       const same = mergedOn('see one there\n', `see ${first} there\n`, `see ${second} there\n`)
-      const within = `see ${mine === theirs ? first : around(second, mine)} there\n`
+      const nested = mine[0] === '[[' ? around(first, theirs) : around(second, mine)
+      const within = `see ${mine === theirs ? first : nested} there\n`
       return beside === `see ${one} ${other} there\n` && same === within ? [] : [[beside, same]]
     }),
   )

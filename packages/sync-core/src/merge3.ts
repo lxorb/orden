@@ -264,7 +264,7 @@ function apart(base: string, side: readonly Edit[], other: readonly Edit[]): Edi
   const points = new Set(other.filter((one) => one.from === one.to).map((one) => one.from))
   return side.flatMap((edit) => {
     if (edit.from === edit.to || (!points.has(edit.from) && !points.has(edit.to))) return [edit]
-    const finer = edits(base.slice(edit.from, edit.to), edit.insert, 'operations').map((one) => ({
+    const finer = edits(base.slice(edit.from, edit.to), edit.insert).map((one) => ({
       from: one.from + edit.from,
       to: one.to + edit.from,
       insert: one.insert,
@@ -307,7 +307,7 @@ function wordsHeld(base: string, once: string, other: string): boolean {
 const NEARBY = 2_000
 const MOST_READ = 1_000 * (2 * NEARBY) ** 2
 function heldBy(base: string, side: readonly Edit[], others: readonly Edit[], other: string): Edit[] {
-  const changes = edits(base, other, 'semantic')
+  const changes = edits(base, other)
   const named = (edit: Edit) => `${edit.from}:${edit.to}:${edit.insert}`
   const said = new Set(others.map(named))
   let left = MOST_READ
@@ -330,11 +330,11 @@ function heldBy(base: string, side: readonly Edit[], others: readonly Edit[], ot
         list.map((one) => ({ ...one, from: one.from - from, to: one.to - from })),
       )
     const [once, there] = [passageWith([edit]), passageWith(near)]
-    return cost(edits(once, there, 'semantic')) + cost([edit]) !== whole || !wordsHeld(passage, once, there)
+    return cost(edits(once, there)) + cost([edit]) !== whole || !wordsHeld(passage, once, there)
   })
 }
 export function analyse(base: string, local: string, remote: string): Analysis {
-  return remembering(() => analysed(base, local, edits(base, local, 'semantic'), edits(base, remote, 'semantic')))
+  return remembering(() => analysed(base, local, edits(base, local), edits(base, remote)))
 }
 function analysed(base: string, local: string, roughMine: readonly Edit[], roughTheirs: readonly Edit[]): Analysis {
   const finerMine = apart(base, roughMine, roughTheirs)

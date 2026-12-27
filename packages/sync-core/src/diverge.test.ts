@@ -573,6 +573,59 @@ describe('the same rewrite made on two devices at once', () => {
     expect(judged.resolution).toBe(both)
   })
 })
+describe('one word that two sides changed (lxorb/orden-issues#3197)', () => {
+  const places: [string, (word: string) => string][] = [
+    ['a line', (word) => `Meet Anna ${word} in town\n`],
+    ['a list item', (word) => `- [ ] milk\n- [ ] pay ${word} now\n- plum\n`],
+    ['a cell', (word) => `| k | v |\n| --- | --- |\n| a | pay ${word} now |\n`],
+  ]
+  const met = (shown: (word: string) => string, words: readonly string[], times = LOCAL_NEWER) => {
+    const [base = '', local = '', remote = ''] = words.map(shown)
+    const { verdict, resolution } = diverge(base, local, remote, times)
+    return [verdict, resolution]
+  }
+  test.each(places)('stands in both ways, each as somebody wrote it: %s', (_, shown) => {
+    for (const [was, one, other] of [
+      ['10:00', '11:00', '10:30'],
+      ['24.12', '31.12', '24.11'],
+      ['3.50', '4.50', '3.90'],
+      ['3,50', '4,50', '3,90'],
+      ['2026-12-24', '2027-12-24', '2026-12-31'],
+      ['a@b.ch', 'c@b.ch', 'a@d.ch'],
+      ["don't", "won't", "don'ts"],
+      ['https://a.b/c', 'https://a.b/d', 'https://e.f/c'],
+    ] as const) {
+      expect(met(shown, [was, one, other])).toEqual(['minor', shown(`${one} ${other}`)])
+      expect(met(shown, [was, one, other], REMOTE_NEWER)).toEqual(['minor', shown(`${other} ${one}`)])
+      expect(met(shown, [was, one, one])).toEqual(['clean', shown(one)])
+    }
+  })
+  test.each(places)('a link leads to one place, the newer: %s', (_, shown) => {
+    for (const words of [
+      ['[a](n/b.md)', '[a](n/c.md)', '[a](m/b.md)'],
+      ['[a](https://a.b/c)', '[a](https://a.b/d)', '[a](https://e.f/c)'],
+      ['![[a.png]]', '![[b.png]]', '![[c.png]]'],
+      ['[[My Plan|it]]', '[[Your Plan|it]]', '[[My Idea|it]]'],
+      ['<https://a.b>', '<https://a.c>', '<https://a.d>'],
+      ['[a](u)', '[a](v)', 'a'],
+    ]) {
+      expect(met(shown, words)).toEqual(['minor', shown(words[1] ?? '')])
+      expect(met(shown, words, REMOTE_NEWER)).toEqual(['minor', shown(words[2] ?? '')])
+    }
+  })
+  test('a word written beside another that changed stays apart from it', () => {
+    for (const [base, local, remote, merge] of [
+      ['- Anna, tea\n', '- 24.12. Anna, tea\n', '- Bob, tea\n', '- 24.12. Bob, tea\n'],
+      ['Anna: tea\n', '10.5. Anna: tea\n', 'Bob: tea\n', '10.5. Bob: tea\n'],
+      ['call Dr. **Lee** now\n', 'call Dr. now\n', 'call Dr. **Kim** now\n', 'call Dr. Kim now\n'],
+    ] as const)
+      expect(diverge(base, local, remote, LOCAL_NEWER).resolution).toBe(merge)
+  })
+  test('a property holds the newer', () => {
+    const shown = (word: string) => `---\ndue: ${word}\n---\nwords\n`
+    expect(met(shown, ['2026-12-24', '2027-12-24', '2026-12-31'])).toEqual(['minor', shown('2027-12-24')])
+  })
+})
 test('two copies that changed the properties apart meet property by property (lxorb/orden-issues#2825)', () => {
   const [base, times] = ['---\nstatus: Todo\ntags: [a]\n---\nThe plan is good.\n', { local: 2, remote: 1 }]
   const met = (local: string, remote: string, from = base) => {

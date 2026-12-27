@@ -1,12 +1,12 @@
 import { wholeUnits } from '@orden/markdown/matter'
 import type * as Y from 'yjs'
-import { edits, type Tidy } from './diff'
+import { edits } from './diff'
 
-export function textops(text: Y.Text, from: string, to: string, origin?: unknown, tidy: Tidy = 'operations'): number {
+export function textops(text: Y.Text, from: string, to: string, origin?: unknown): number {
   if (text.length !== from.length) {
     throw new Error(`textops: the shared text is ${text.length} long, not ${from.length}`)
   }
-  const changes = wholeUnits(from, edits(from, to, tidy))
+  const changes = wholeUnits(from, edits(from, to))
   if (!changes.length) return 0
   let count = 0
   const apply = () => {

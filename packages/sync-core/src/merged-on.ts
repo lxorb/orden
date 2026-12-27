@@ -1,8 +1,8 @@
 import { metMatter } from '@orden/markdown/matter'
-import { coder, inCommon, linesOf, type Pair } from '@orden/rooms/diff'
+import { akin, alike, lettersIn, lettersOf, linesOf, type Pair, paired } from '@orden/rooms/diff'
 import { HELD_WHOLE } from './merge3'
 import { withTables } from './tables'
-import { charAt, charBefore, isWordChar, tokens } from '@orden/rooms/words'
+import { tokens } from '@orden/rooms/words'
 
 interface Piece {
   gap: string | null
@@ -47,51 +47,6 @@ function read(list: readonly string[]): Read {
     } else gap += piece
   }
   return { lead, pieces, tail: gap }
-}
-function alike(one: Pieces, other: Pieces, sticks = false): readonly Pair[] {
-  const coded = coder()
-  const codes = (pieces: Pieces) => Int32Array.from(pieces, ({ text }) => coded(text))
-  const pairs = inCommon(codes(one), codes(other))
-  const stuck = (at: number, there: number) => sticks && one[at]?.gap === '' && other[there]?.gap === ''
-  let [to, until] = [one.length, other.length]
-  for (let index = pairs.length - 1; index >= 0; index--) {
-    const [at, there] = pairs[index] ?? [0, 0]
-    const further = to - at - (until - there)
-    const [last, end] = [at + Math.max(further, 0), there - Math.min(further, 0)]
-    const [before, above] = pairs[index - 1] ?? []
-    const stays = before === at - 1 && above === there - 1 && stuck(at, there) && !stuck(to, until)
-    const slides = !stays && one[last]?.text === one[at]?.text && other[end]?.text === one[at]?.text
-    ;[to, until] = slides ? [last, end] : [at, there]
-    pairs[index] = [to, until]
-  }
-  return pairs
-}
-const LOOKED = 8
-function paired(one: Pieces, other: Pieces, fits: (one: string, other: string) => number): Pair[] {
-  const out: Pair[] = []
-  let [at, there] = [0, 0]
-  const pairs = alike(one, other)
-  const [gone, come] = [new Set(pairs.map(([place]) => place)), new Set(pairs.map(([, place]) => place))]
-  const mine = new Set(one.flatMap(({ text }, place) => (gone.has(place) ? [] : [text])))
-  const theirs = new Set(other.flatMap(({ text }, place) => (come.has(place) ? [] : [text])))
-  for (const [to, until] of [...pairs, [one.length, other.length] as const]) {
-    for (; there < until && at < to; there++) {
-      const right = other[there]?.text ?? ''
-      let [best, most] = [-1, 0]
-      for (let place = at; place < Math.min(to, at + LOOKED); place++) {
-        const left = one[place]?.text ?? ''
-        const fit = theirs.has(left) || mine.has(right) ? 0 : fits(left, right)
-        if (fit > most) [best, most] = [place, fit]
-      }
-      if (best < 0) continue
-      out.push([best, there])
-      at = best + 1
-    }
-    if (to < one.length && until < other.length) out.push([to, until])
-    at = to + 1
-    there = until + 1
-  }
-  return out
 }
 const inLine = (gap: string | null) => gap !== null && !gap.includes('\n')
 const openingOf = (text: string) =>
@@ -261,14 +216,17 @@ function merged(level: Level, base: string, local: string, remote: string): stri
   const [was, mineRead, theirsRead] = level.rows ? evened(texts) : texts
   const [one, other] = [sideOf(was.pieces, level, mineRead), sideOf(was.pieces, level, theirsRead)]
   if (level.rows) movedOnce(was.pieces, one, other)
-  let [first, said, last, blank] = ['', '', '', '']
+  let [first, said, last, tail, blank] = ['', '', '', '', '']
   let from: (Piece | undefined)[] = []
   const more = (old: string | null, now?: string | null) =>
     level.rows && now ? now.slice(old?.length ?? Infinity) : ''
   const say = (piece: Piece, hard: string | null = null, beside = piece) => {
     const gap = inLine(piece.gap) && !from.includes(piece.line) ? hard : piece.gap
     const text = inLine(gap) ? without(piece.open ?? '', piece.text) : piece.text
-    said += (said && level.between(last, { gap, text })) + text
+    if (!level.rows && leadsOff(text) && leadsOff(last)) return
+    const between = said && level.between(tail, { gap, text })
+    said += between + text
+    tail = (between ? '' : last) + text
     ;[last, from] = [text, [piece.line, beside.line]]
   }
   let [mine, theirs]: [Added[], Added[]] = [[], []]
@@ -305,23 +263,13 @@ function merged(level: Level, base: string, local: string, remote: string): stri
     ) ?? ''
   return said || !was.pieces.length ? around('lead') + first + said + around('tail') : ''
 }
-const lettersIn = (text: string) => (/^[\p{L}\p{N}]/u.test(text) ? text.length : 0)
-const lettersOf = (texts: readonly string[]) => texts.reduce((sum, text) => sum + lettersIn(text), 0)
-function akin(one: string, other: string): number {
-  const [mine, theirs] = [one, other].map((text) => tokens(text).filter((token) => token.trim())) as [
-    string[],
-    string[],
-  ]
-  const left = new Map<string, number>()
-  for (const text of mine) left.set(text, (left.get(text) ?? 0) + 1)
-  const shared = theirs.filter((text) => {
-    const many = left.get(text) ?? 0
-    left.set(text, many - 1)
-    return many > 0
-  })
-  const [common, least] = [lettersOf(shared), Math.min(lettersOf(mine), lettersOf(theirs))]
-  if (!least) return Number(shared.length === Math.min(mine.length, theirs.length))
-  return common < least / 2 ? 0 : common
+const leadsOff = (text: string) => /^(?:\]\(|\[\[|<.)/.test(text)
+const LINK =
+  /\[[^[\]\n]*\]\((?:[^\s()]|\([^\s()]*\))*(?:\s+(?:"[^"\n]*"|'[^'\n]*'))?\s*\)|\[\[[^[\]\n]*\]\]|<[a-zA-Z][^\s<>]*:[^\s<>]*>/g
+const brokenLinks = (text: string) => text.replace(LINK, '').match(/\]\(|\[\[|\]\]|<[a-zA-Z]+:/g)?.length ?? 0
+function inWords(base: string, one: string, other: string): string {
+  const text = merged(words, base, one, other)
+  return brokenLinks(text) > Math.max(brokenLinks(one), brokenLinks(other)) ? one : text
 }
 const words: Level = {
   split: tokens,
@@ -343,17 +291,18 @@ const words: Level = {
   both: (_, one) => one,
   between(left, { gap, text }) {
     if (gap) return gap
-    const [before, after] = [charBefore(left, left.length), charAt(text, 0)]
-    return gap === null || (isWordChar(before) && isWordChar(after)) ? ' ' : ''
+    const joins = (tokens(left + text).at(-1) ?? '').length > text.length
+    return gap === null || joins ? ' ' : ''
   },
 }
-const inWord = (text: string, at: number) => isWordChar(charBefore(text, at)) && isWordChar(charAt(text, at))
 function heldIn(some: string, other: string): boolean {
   const these = some.trim()
   const from = other.length - other.trimStart().length
   const to = other.trimEnd().length
+  let end = 0
+  const cuts = new Set([0, ...tokens(other).map((token) => (end += token.length))])
   for (let at = other.indexOf(these); at !== -1; at = other.indexOf(these, at + 1)) {
-    if (inWord(other, at) || inWord(other, at + these.length)) continue
+    if (!cuts.has(at) || !cuts.has(at + these.length)) continue
     if (at === from || at + these.length === to || these.length >= HELD_WHOLE) return true
   }
   return false
@@ -382,10 +331,7 @@ const lines: Level = {
     }
     const apart = wrote(one) && wrote(other) && !heldIn(one, other) && !heldIn(other, one)
     if (apart) return `${one}\n${other}`
-    const text = merged(
-      words,
-      ...([base, one, other].map((side) => side.slice(marksIn(side))) as [string, string, string]),
-    )
+    const text = inWords(...([base, one, other].map((side) => side.slice(marksIn(side))) as [string, string, string]))
     const [old = [], mine = [], theirs = []] = [base, one, other || one].map(openingOf)
     const opening = old.map((mark, at) => chosen(mark, mine[at] ?? '', theirs[at] ?? ''))
     if (text || other) return opening.join('') + text
@@ -396,8 +342,7 @@ const lines: Level = {
 export function mergedOn(base: string, local: string, remote: string): string {
   if (local === base || local === remote) return remote
   if (remote === base) return local
-  const both = (...cells: [string, string, string]) => merged(words, ...cells)
   const { text, ends } = metMatter(base, remote, local) ?? { text: '', ends: { base: 0, older: 0, newer: 0 } }
   const body = [base.slice(ends.base), local.slice(ends.newer), remote.slice(ends.older)] as const
-  return text + merged(lines, ...withTables(...body, both))
+  return text + merged(lines, ...withTables(...body, inWords))
 }

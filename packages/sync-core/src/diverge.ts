@@ -4,6 +4,7 @@ import { fenceMark } from '@orden/markdown/fences'
 import { rowsOf } from '@orden/markdown/links'
 import { type Block, blocksOf, contentOf } from './blocks'
 import { edits, remembering, wordEdits } from '@orden/rooms/diff'
+import { tokens } from '@orden/rooms/words'
 import { analyse, type Analysis, type Edit, type Meeting, type Span } from './merge3'
 import { mergedOn } from './merged-on'
 
@@ -108,7 +109,7 @@ function brokenBy(local: string, remote: string, merge: string): Broken | null {
   return fenceOpen(merge) && !fenceOpen(local) && !fenceOpen(remote) ? 'fence' : null
 }
 export function distance(one: string, other: string): number {
-  return edits(one, other, 'operations').reduce((sum, edit) => sum + (edit.to - edit.from) + edit.insert.length, 0)
+  return edits(one, other).reduce((sum, edit) => sum + (edit.to - edit.from) + edit.insert.length, 0)
 }
 export function diverge(base: string, local: string, remote: string, times: Times): Divergence {
   const turned = times.local < times.remote
@@ -171,7 +172,12 @@ function judged(base: string, newer: string, older: string): Divergence {
   const broken = brokenBy(newer, older, resolution)
   if (broken !== null || overlaps.some((overlap) => overlap.asks !== null))
     return { verdict: 'diverged', overlaps, resolution: null, broken }
-  return { verdict: overlaps.length ? 'minor' : 'clean', overlaps, resolution, broken }
+  const whole = !overlaps.length && holdsAll(base, resolution, newer, older)
+  return { verdict: whole ? 'clean' : 'minor', overlaps, resolution, broken }
+}
+function holdsAll(base: string, merge: string, ...sides: readonly string[]): boolean {
+  const there = new Set([base, merge].flatMap(tokens))
+  return sides.every((side) => tokens(side).every((word) => !word.trim() || there.has(word)))
 }
 function oneHoldsTheOther(base: string, meeting: Meeting): boolean {
   const blank = (list: readonly Edit[]) =>
@@ -190,7 +196,7 @@ const MOST_EXCERPT = 480
 const CONTEXT = 80
 function passage(text: string, span: Span): Span {
   const lineFrom = span.from === 0 ? 0 : text.lastIndexOf('\n', span.from - 1) + 1
-  const newline = text.indexOf('\n', span.to)
+  const newline = text.indexOf('\n', Math.max(span.from, span.to - 1))
   const lineTo = newline === -1 ? text.length : newline
   if (lineTo - lineFrom <= MOST_EXCERPT) return { from: lineFrom, to: lineTo }
   let from = Math.max(lineFrom, span.from - CONTEXT)
@@ -212,8 +218,8 @@ export function excerpt(
 ): { local: Excerpt; remote: Excerpt } {
   let first: Overlap | undefined = overlaps.find((one) => one.asks !== null) ?? overlaps[0]
   if (!first) {
-    const mine = edits(base, local, 'semantic')
-    const theirs = edits(base, remote, 'semantic')
+    const mine = edits(base, local)
+    const theirs = edits(base, remote)
     const edit = [...mine, ...theirs].sort((a, b) => a.from - b.from)[0]
     if (!edit) return { local: { text: '', marks: [] }, remote: { text: '', marks: [] } }
     first = {

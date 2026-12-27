@@ -30,7 +30,7 @@ export interface Edits {
 }
 export const NONE: Edits = { steps: [], taken: [] }
 export const ropeOf = (words: string): Text => Text.of(words.split('\n'))
-export const rewritten = (was: string, now: string): Replacement[] => [...edits(was, now, 'semantic')]
+export const rewritten = (was: string, now: string): Replacement[] => [...edits(was, now)]
 export function difference(was: string, now: string): ChangeSet {
   return ChangeSet.of(rewritten(was, now), was.length)
 }

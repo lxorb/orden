@@ -61,7 +61,7 @@ function insertedByBoth(classifications: readonly Classification[]): Map<string,
   for (const one of classifications) {
     if (one.held) continue
     const { alone } = analyse(one.base, one.local, one.remote)
-    const sides = [edits(one.base, one.local, 'semantic'), edits(one.base, one.remote, 'semantic')]
+    const sides = [edits(one.base, one.local), edits(one.base, one.remote)]
     for (const mine of alone.local) {
       if (mine.from !== mine.to) continue
       for (const theirs of alone.remote) {

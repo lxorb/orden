@@ -55,6 +55,22 @@ describe('textops', () => {
     expect(count).toBeLessThanOrEqual(2)
     expect(update.length).toBeLessThan(100)
   })
+  test('a word written over another stands whole when the other is deleted elsewhere', () => {
+    const words = ['wallet', 'letter', 'silver', 'river', 'Dienstag', 'Donnerstag', '10:00', '10:30', '24.12', '24.11']
+    const torn = words.flatMap((old) =>
+      words.flatMap((fresh) => {
+        const here = docReading(`- one\n- ${old}\n`)
+        const there = new Y.Doc()
+        Y.applyUpdateV2(there, Y.encodeStateAsUpdateV2(here))
+        if (old !== fresh) textops(here.getText(TEXT), `- one\n- ${old}\n`, `- one\n- ${fresh}\n`)
+        there.getText(TEXT).delete('- one\n- '.length, old.length)
+        Y.applyUpdateV2(here, Y.encodeStateAsUpdateV2(there))
+        const read = here.getText(TEXT).toJSON()
+        return read === `- one\n- ${old === fresh ? '' : fresh}\n` ? [] : [read]
+      }),
+    )
+    expect(torn).toEqual([])
+  })
   test('property: textops(A, B) on a document reading A reads B, whole characters only', () => {
     fc.assert(
       fc.property(note, changes, (before, edits) => {
@@ -74,8 +90,8 @@ describe('textops', () => {
       fc.property(note, changes, (before, edits) => {
         const after = edited(before, edits)
         const alone = textops(docReading(before).getText(TEXT), before, after)
-        const padded = `${around}\u0000${before}\u0000${around}`
-        const paddedAfter = `${around}\u0000${after}\u0000${around}`
+        const padded = `${around}\u0000\n${before}\n\u0000${around}`
+        const paddedAfter = `${around}\u0000\n${after}\n\u0000${around}`
         const doc = docReading(padded)
         const vector = Y.encodeStateVector(doc)
         const inside = textops(doc.getText(TEXT), padded, paddedAfter)

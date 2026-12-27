@@ -527,9 +527,6 @@ importers:
       '@orden/markdown':
         specifier: workspace:*
         version: link:../markdown
-      diff-match-patch-es:
-        specifier: ^2.0.1
-        version: 2.0.1
       lib0:
         specifier: ^0.2.117
         version: 0.2.117
@@ -2597,9 +2594,6 @@ packages:
 
   dfa@1.2.0:
     resolution: {integrity: sha512-ED3jP8saaweFTjeGX8HQPjeC1YYyZs98jGNZx6IiBvxW7JG5v492kamAQB3m2wop07CvU/RQmzcKr6bgcC5D/Q==}
-
-  diff-match-patch-es@2.0.1:
-    resolution: {integrity: sha512-+Sl+/H47ArQiKPp8fA307M1RwyCwFqNhggw0mAEFherLNL/J2ZUFZsnELj65Cir91VfVPx3jlNzeKBdr+QAFTw==}
 
   docx@9.7.1:
     resolution: {integrity: sha512-ilXFf9Moz47ABjFpDiA5s1w9lpb4EFSp7+5iiJSbfyYDM+bpZdAgLlSr7fW4aXhVe/E+F6QCv0EvRVFEd5CsWg==}
@@ -5552,8 +5546,6 @@ snapshots:
   devalue@5.9.2: {}
 
   dfa@1.2.0: {}
-
-  diff-match-patch-es@2.0.1: {}
 
   docx@9.7.1:
     dependencies:

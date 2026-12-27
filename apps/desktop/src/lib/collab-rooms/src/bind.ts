@@ -33,7 +33,7 @@ function replace(text: Y.Text, change: Replacement) {
     return
   }
   const held = text.toJSON()
-  textops(text, held, held.slice(0, from) + insert + held.slice(to), HERE, 'semantic')
+  textops(text, held, held.slice(0, from) + insert + held.slice(to), HERE)
 }
 function unit(words: Text, at: number): number {
   return at < 0 || at >= words.length ? 0 : words.sliceString(at, at + 1).charCodeAt(0)

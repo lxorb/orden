@@ -6,8 +6,8 @@ import { type Fault, faultsOf, KINDS, type Kind, threeOf } from './merge-walks'
 const SEEDS = 1_000
 const HARM: readonly Fault[] = ['lost', 'matter', 'fence', 'glued']
 const KNOWN: Record<Kind, { devices: number; file: number; known: Partial<Record<Fault, readonly number[]>> }> = {
-  daily: { devices: 26, file: 37, known: { lost: [191, 220, 510, 816] } },
-  enter: { devices: 24, file: 27, known: { lost: [313, 510, 871], matter: [247] } },
+  daily: { devices: 32, file: 37, known: { lost: [191, 220, 510, 816] } },
+  enter: { devices: 26, file: 27, known: { lost: [313, 510, 871], matter: [247] } },
   near: {
     devices: 224,
     file: 224,
@@ -18,13 +18,13 @@ const KNOWN: Record<Kind, { devices: number; file: number; known: Partial<Record
       ],
     },
   },
-  edit: { devices: 22, file: 27, known: { lost: [220, 510] } },
+  edit: { devices: 27, file: 27, known: { lost: [220, 510] } },
   join: { devices: 11, file: 11, known: { lost: [505] } },
   both: { devices: 10, file: 10, known: { lost: [437, 963] } },
-  wrap: { devices: 1, file: 2, known: { lost: [386, 437] } },
+  wrap: { devices: 2, file: 2, known: { lost: [386, 437] } },
   plain: { devices: 1, file: 1, known: {} },
   matter: {
-    devices: 161,
+    devices: 162,
     file: 169,
     known: {
       lost: [
