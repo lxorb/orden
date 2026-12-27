@@ -1,6 +1,7 @@
 import { pressLoaded } from '@orden/contracts'
 import type { SidebarPart } from '@orden/contracts'
 import { setAiRunner } from '@orden/editor'
+import { surfaceLoaded } from '../../ui-kit/src/api'
 import { archiveTool, chatsUnread, lookAtLaunch } from './unread.svelte'
 export type { Listed } from './commands/todos'
 export type { Panel, PanelCommand } from './commands/types'
@@ -21,7 +22,7 @@ export function installAiRunner() {
   })
 }
 export function askQuickly(): void {
-  void pressLoaded(() => import('./quick.svelte')).then(({ quick }) => quick.show())
+  void surfaceLoaded(() => import('./quick.svelte')).then(({ quick }) => quick.show())
 }
 export const chatStore = () => import('./store/chat.svelte')
 const chatReveal = () => import('./store/reveal')

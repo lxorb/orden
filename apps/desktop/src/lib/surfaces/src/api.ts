@@ -6,14 +6,13 @@ import {
   type SheetsPort,
   surfaceRegistry,
   type TabSurfaceId,
-  pressLoaded,
 } from '@orden/contracts'
 import type { Tab } from '../../documents/src/api'
 import type { NoteGraph } from '../../graph/src/api'
 import { explorerOn } from '../../gates/src/api'
 import { loadIconPicker } from '../../icon-picker/src/api'
 import { storedText } from '../../platform/src/api'
-import { held, type Latched, latched, type MenuItem } from '../../ui-kit/src/api'
+import { held, type Latched, latched, type MenuItem, surfaceLoaded } from '../../ui-kit/src/api'
 import { loadSpaceMenu, loadSpacePicker, spaceSound } from '../../spaces/src/api'
 
 export interface SurfaceProps {
@@ -163,7 +162,7 @@ export const signInSheet = latched(() => import('../../accounts-ui/src/api').the
 export const joinSheet = latched(() => import('../../sharing/src/api').then((one) => one.loadJoinSheet()))
 export const feedbackSheet = latched(() => import('./FeedbackSheet.svelte'))
 export function showFeedback(): void {
-  void pressLoaded(() => import('../../feedback/src/api')).then(({ feedback }) => {
+  void surfaceLoaded(() => import('../../feedback/src/api')).then(({ feedback }) => {
     feedback.show()
     void feedbackSheet.ask()
   })

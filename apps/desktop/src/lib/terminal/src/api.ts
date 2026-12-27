@@ -2,6 +2,7 @@ import { pressLoaded } from '@orden/contracts'
 import './leaving.svelte'
 import './shell-parts'
 import { notify } from '../../notify/src/api'
+import { surfaceLoaded } from '../../ui-kit/src/api'
 import { openTerminal } from './open'
 import { refusalWords } from './online/words'
 import type * as Closing from './closing'
@@ -57,7 +58,7 @@ export const loadTerminalTab = () => import('./TerminalTab.svelte')
 export const loadTerminalMark = () => import('./TerminalMark.svelte')
 export const loadHostPicker = () => import('./remote/HostPicker.svelte')
 async function pickHost() {
-  const { hostPicker } = await pressLoaded(hostPicking)
+  const { hostPicker } = await surfaceLoaded(hostPicking)
   hostPicker.toggle()
 }
 async function machineTo(on: boolean) {

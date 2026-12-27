@@ -1,4 +1,5 @@
 import { pressLoaded } from '@orden/contracts'
+import { surfaceLoaded } from '../../ui-kit/src/api'
 export { converted } from './convert'
 export { folderNameFor, onMac } from './folder-name'
 export { dayOf, noteText } from './meta'
@@ -17,7 +18,7 @@ export const loadImportSheet = () => import('./ImportSheet.svelte')
 export const loadImportTab = () => import('./ImportTab.svelte')
 export const loadImportMark = () => import('./ImportMark.svelte')
 async function showImport() {
-  const { importing } = await pressLoaded(importingStore)
+  const { importing } = await surfaceLoaded(importingStore)
   importing.show()
 }
 async function convertSyntax() {

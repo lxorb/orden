@@ -13,7 +13,7 @@ import { account, AVAILABILITY_LOOKS, availabilityOf } from '../../accounts/src/
 import { availabilityParts } from '../../status-choice/src/api'
 import { openExternal } from '../../platform/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
-import { DIVIDER, menu, type MenuEntry, viewport } from '../../ui-kit/src/api'
+import { DIVIDER, menu, type MenuEntry, surfaceLoaded, viewport } from '../../ui-kit/src/api'
 import { SOURCE_URL } from '../../updates/src/api'
 
 const LICENCE_URL = `${SOURCE_URL}/blob/main/LICENSE`
@@ -62,7 +62,7 @@ export function accountRows(at: MouseEvent, more: MenuEntry[]): MenuEntry[] {
           {
             label: 'Themes',
             icon: Palette,
-            run: () => void pressLoaded(() => import('../../theme-looks/src/api')).then((one) => one.pickTheme(at)),
+            run: () => void surfaceLoaded(() => import('../../theme-looks/src/api')).then((one) => one.pickTheme(at)),
           },
         ]),
     ...more,

@@ -3,7 +3,7 @@ import { copyNoteLink, hasLink } from './link'
 import { type EditorView, insertAiBlock, keylessCommands, type SlashBlock } from '@orden/editor'
 import { reformatDocument } from '@orden/editor/reformat'
 import { account } from '../../accounts/src/api'
-import { busy, prompt, viewport, type MenuAction, fullscreen } from '../../ui-kit/src/api'
+import { busy, prompt, surfaceLoaded, viewport, type MenuAction, fullscreen } from '../../ui-kit/src/api'
 import { turnedOff, basesOn, hiddenKinds, type KindName, passOn, timeOn, todosOn } from '../../gates/src/api'
 import { composerCommands } from './composer-commands'
 import { links } from '../../link-index/src/api'
@@ -366,7 +366,7 @@ function lookCommands(view?: EditorView): Command[] {
       VIEW,
       'themes',
       'Switch theme',
-      () => void pressLoaded(() => import('../../theme-looks/src/api')).then((one) => one.pickTheme()),
+      () => void surfaceLoaded(() => import('../../theme-looks/src/api')).then((one) => one.pickTheme()),
     ),
     ...theme.all.map(({ id, name }) =>
       act(SETTINGS, `theme:${id}`, `Theme: ${name}`, () => theme.select(id), { checked: id === theme.id }),

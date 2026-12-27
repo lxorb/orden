@@ -1,6 +1,7 @@
 import { tick, untrack } from 'svelte'
-import { unawaited } from '@orden/contracts'
+import { pressLoaded, unawaited } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
+import { imeTook, mayBeCommand } from './keys'
 import { type TextField, textFieldOf } from './menu.svelte'
 import { overlays } from './overlays'
 import { reloading } from './reloading.svelte'
@@ -43,12 +44,14 @@ export interface Latched<T> {
   warm: () => Promise<T>
   readonly asked: Promise<T> | null
 }
-type Land = (show: () => void) => unknown
+type Land = (show: () => void, withdrawn?: boolean) => unknown
 export const atOnce: Land = (show) => {
   show()
 }
+let release = (): void => undefined
 export function holdKeyboard(): Land {
   if (typeof document === 'undefined' || (viewport.touch && !viewport.typing)) return atOnce
+  release()
   const from = document.activeElement
   const selection = getSelection()
   const picked = selection?.rangeCount && !textFieldOf(from) ? selection.getRangeAt(0) : null
@@ -74,9 +77,19 @@ export function holdKeyboard(): Land {
     undefined,
     null,
   )
+  const keys: KeyboardEvent[] = []
+  field.addEventListener('keydown', (event) => {
+    if (!mayBeCommand(event) && !imeTook(event)) keys.push(event)
+  })
   focus(field)
-  return async (show) => {
+  release = leave
+  return async (show, withdrawn) => {
+    release()
     leave()
+    const said = field.value
+    const pressed = keys.splice(0)
+    field.value = ''
+    if (escaped && withdrawn) return
     const before = document.activeElement
     show()
     await tick()
@@ -84,12 +97,24 @@ export function holdKeyboard(): Land {
     const at = document.activeElement
     if (at === before) return
     if (!escaped) {
-      typeInto(textFieldOf(at), field.value)
+      const to = textFieldOf(at)
+      if (to) typeInto(to, said)
+      else for (const key of pressed) document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', key))
       return
     }
     at?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))
     focus(before)
   }
+}
+export function surfaceLoaded<T>(load: () => Promise<T>): Promise<T> {
+  const land = untrack(holdKeyboard)
+  const lost = (error: unknown) => {
+    land(() => undefined)
+    throw error
+  }
+  return new Promise((resolve, reject) => {
+    pressLoaded(() => load().catch(lost)).then((one) => land(() => resolve(one), true), reject)
+  })
 }
 function focus(at: Element | null): void {
   if (at instanceof HTMLElement) at.focus({ preventScroll: true })

@@ -1,5 +1,5 @@
 import { type Component, flushSync, mount, unmount } from 'svelte'
-import { afterEach, beforeEach, describe, expect, test } from 'vitest'
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import {
   hostPickerDialog,
   promptSheet,
@@ -7,9 +7,9 @@ import {
   quickSheet,
   undoToastNotice,
 } from '../../src/lib/surfaces/src/api'
-import { keyboardDoors, latched, prompt } from '../../src/lib/ui-kit/src/api'
+import { keyboardDoors, latched, prompt, surfaceLoaded } from '../../src/lib/ui-kit/src/api'
 import Latch from './Latch.svelte'
-import { settle } from './settle'
+import { elapse, settle } from './settle'
 
 const PromptSheet = await promptSheet.warm()
 Element.prototype.animate = () => {
@@ -54,6 +54,69 @@ afterEach(() => {
 test('a sheet that takes the keyboard is among those fetched ahead, and a notice is not', () => {
   expect(keyboardDoors).toEqual(expect.arrayContaining([promptSheet, quickSheet, quickAddSheet, hostPickerDialog]))
   expect(keyboardDoors).not.toContain(undoToastNotice)
+})
+describe('what is pressed after a list is asked for whose state is still on its way', () => {
+  let here: () => void
+  let heard: string[]
+  let list: HTMLElement
+  const ask = () =>
+    void surfaceLoaded(() => new Promise<void>((resolve) => (here = resolve))).then(() => {
+      document.body.append(list)
+      list.focus()
+    })
+  beforeEach(async () => {
+    arrive()
+    prompt.dismiss()
+    await settle()
+    note.focus()
+    heard = []
+    list = document.createElement('div')
+    list.tabIndex = -1
+    list.addEventListener('keydown', ({ key }) => heard.push(key))
+  })
+  afterEach(() => list.remove())
+  test('reaches the list in order, and nothing of it the note', async () => {
+    ask()
+    ;['ArrowDown', 'r', 'Enter'].forEach(press)
+    here()
+    await settle()
+    expect(heard).toEqual(['ArrowDown', 'r', 'Enter'])
+    expect(note.value).toBe('Words')
+  })
+  test('is given up with Escape, and so is the list', async () => {
+    ask()
+    press('ArrowDown')
+    press('Escape')
+    expect(document.activeElement).toBe(note)
+    here()
+    await settle()
+    expect(list.isConnected).toBe(false)
+    expect(document.activeElement).toBe(note)
+  })
+  test('is forgotten when the list comes only at a second try', async () => {
+    vi.useFakeTimers()
+    let tries = 0
+    const missed = new TypeError('Failed to fetch dynamically imported module')
+    const asked = surfaceLoaded(() => (tries++ ? Promise.resolve() : Promise.reject(missed))).then(() => {
+      document.body.append(list)
+      list.focus()
+    })
+    press('Enter')
+    await elapse(0)
+    expect(document.activeElement).toBe(note)
+    await elapse(800)
+    vi.useRealTimers()
+    await asked
+    await settle()
+    expect(document.activeElement).toBe(list)
+    expect(heard).toEqual([])
+  })
+  test('is the note’s again when the list does not arrive', async () => {
+    const asked = surfaceLoaded(() => Promise.reject(new Error('gone')))
+    expect(document.activeElement).not.toBe(note)
+    await expect(asked).rejects.toThrow('gone')
+    expect(document.activeElement).toBe(note)
+  })
 })
 describe('what is typed after a sheet is asked for and before it is there', () => {
   test('goes into the sheet, never into the note', async () => {

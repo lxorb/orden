@@ -6,7 +6,17 @@ import Settings from 'lucide/dist/esm/icons/settings.mjs'
 import ShieldCheck from 'lucide/dist/esm/icons/shield-check.mjs'
 import Trash2 from 'lucide/dist/esm/icons/trash-2.mjs'
 import UserPen from 'lucide/dist/esm/icons/user-pen.mjs'
-import { DIVIDER, held, latched, type MenuEntry, partView, trim, prompt, retried } from '../../ui-kit/src/api'
+import {
+  DIVIDER,
+  held,
+  latched,
+  type MenuEntry,
+  partView,
+  trim,
+  prompt,
+  retried,
+  surfaceLoaded,
+} from '../../ui-kit/src/api'
 import { canTrustAgain, isShared, roleAsked, roleOf, trustAgain } from '../../sharing/src/api'
 import {
   hearSidebarParts,
@@ -153,7 +163,7 @@ export const loadSharedSection = /* @__PURE__ */ retried(() => import('./SharedS
 export { treeView } from './tree-view.svelte'
 export const loadSpacePicker = () => import('./SpacePicker.svelte')
 export function toggleSpacePicker(): void {
-  void pressLoaded(() => import('./space-picker.svelte')).then(({ spacePicker }) => spacePicker.toggle())
+  void surfaceLoaded(() => import('./space-picker.svelte')).then(({ spacePicker }) => spacePicker.toggle())
 }
 const heard = createSubscriber((update) => hearSidebarParts(update))
 let chats: typeof import('./space-chats.svelte') | undefined

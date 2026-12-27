@@ -16,7 +16,6 @@ import {
   runCommand,
   whenPortProvided,
   OPENCODE_GROUPS,
-  pressLoaded,
 } from '@orden/contracts'
 import { agentVerbTables } from './agent-verb-table'
 import { loadFind, loadLineCommands, setBlocks, setListScrollbar } from '@orden/editor'
@@ -27,7 +26,7 @@ import { iconChoice } from './icon-picker/src/api'
 import { serveLinks } from './link-index/src/api'
 import { loadSearchPanel, search, searched, searchFrom, showSearch } from './search/src/api'
 import { loadSavePlace } from './save-place/src/api'
-import { keyboardDoors, notice, overlayScrollbar, partView, reloadWhen } from './ui-kit/src/api'
+import { keyboardDoors, notice, overlayScrollbar, partView, reloadWhen, surfaceLoaded } from './ui-kit/src/api'
 import { samePath, idle, isDesktop } from './platform/src/api'
 import { hiddenKinds } from './gates/src/api'
 import { loadSettingsPanel, settings } from './settings/src/api'
@@ -99,8 +98,11 @@ providePort('icons.choice', iconChoice)
 if (__ORDEN_APP__ === 'orden')
   providePort('quick-add.show', {
     show: (prefill = {}) => {
-      void quickAddSheet.ask()
-      void pressLoaded(() => import('./quick-add/src/api')).then(({ quickAdd }) => quickAdd.show(prefill))
+      void quickAddSheet.warm()
+      void surfaceLoaded(() => import('./quick-add/src/api')).then(({ quickAdd }) => {
+        quickAdd.show(prefill)
+        void quickAddSheet.ask()
+      })
     },
   })
 registerSurfaces({
