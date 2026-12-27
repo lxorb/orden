@@ -1,27 +1,11 @@
-import { closesFence, fenceMark } from '@orden/markdown/fences'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
+import { type Row, rowsOf } from '@orden/markdown/links'
 
 type BlockKind = 'front-matter' | 'heading' | 'paragraph' | 'item' | 'fence' | 'row' | 'quote'
 export interface Block {
   from: number
   to: number
   kind: BlockKind
-}
-interface Line {
-  from: number
-  to: number
-  text: string
-}
-function linesOf(text: string, from: number): Line[] {
-  const out: Line[] = []
-  let at = from
-  while (at < text.length) {
-    const end = text.indexOf('\n', at)
-    const stop = end === -1 ? text.length : end
-    out.push({ from: at, to: stop, text: text.slice(at, stop).replace(/\r$/, '') })
-    at = stop + 1
-  }
-  return out
 }
 const HEADING = /^ {0,3}#{1,6}(?:\s|$)/
 const ROW = /^\s*\|/
@@ -44,60 +28,59 @@ export function contentOf(text: string, block: Block): Block {
 export function blocksOf(text: string): Block[] {
   const out: Block[] = []
   const front = frontMatterBlock(text)
-  const start = front ? front.to : 0
   if (front)
     out.push({
       from: 0,
       to: text[front.to - 1] === '\n' ? front.to - 1 : front.to,
       kind: 'front-matter',
     })
-  const lines = linesOf(text, start)
   let open: Block | null = null
+  let fence: Row['code'] = null
   const close = () => {
     if (open) out.push(open)
     open = null
   }
-  for (let at = 0; at < lines.length; at++) {
-    const line = lines[at]
-    if (!line) continue
-    if (!line.text.trim()) {
+  for (const { text: line, from, matter, code } of rowsOf(text)) {
+    if (matter) continue
+    const to = from + line.length
+    if (open && fence && code === fence) {
+      open.to = to
+      continue
+    }
+    if (fence || code?.fenced) close()
+    fence = code?.fenced ? code : null
+    if (fence) {
+      open = { from, to, kind: 'fence' }
+      continue
+    }
+    if (!line.trim()) {
       close()
       continue
     }
-    const mark = fenceMark(line.text)
-    if (mark) {
-      close()
-      let end = at + 1
-      while (end < lines.length && !closesFence(lines[end]?.text ?? '', mark)) end++
-      const last = lines[Math.min(end, lines.length - 1)] ?? line
-      out.push({ from: line.from, to: last.to, kind: 'fence' })
-      at = end
-      continue
-    }
-    const own: BlockKind | null = HEADING.test(line.text)
+    const own: BlockKind | null = HEADING.test(line)
       ? 'heading'
-      : ROW.test(line.text)
+      : ROW.test(line)
         ? 'row'
-        : ITEM.test(line.text)
+        : ITEM.test(line)
           ? 'item'
           : null
     if (own === 'heading' || own === 'row') {
       close()
-      out.push({ from: line.from, to: line.to, kind: own })
+      out.push({ from, to, kind: own })
       continue
     }
     if (own === 'item') {
       close()
-      open = { from: line.from, to: line.to, kind: 'item' }
+      open = { from, to, kind: 'item' }
       continue
     }
-    const kind: BlockKind = QUOTE.test(line.text) ? 'quote' : 'paragraph'
+    const kind: BlockKind = QUOTE.test(line) ? 'quote' : 'paragraph'
     if (open && (open.kind === kind || open.kind === 'item' || kind === 'paragraph')) {
-      open.to = line.to
+      open.to = to
       continue
     }
     close()
-    open = { from: line.from, to: line.to, kind }
+    open = { from, to, kind }
   }
   close()
   return out

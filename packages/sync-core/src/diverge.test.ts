@@ -113,6 +113,19 @@ describe('diverge', () => {
     expect(large.overlaps[0]?.size).toBeGreaterThan(CONTESTED)
     expect(large.verdict).toBe('diverged')
   })
+  test.each([
+    ['is one block of code', '```\n', false],
+    ['is paragraphs when the fence never closes', '', true],
+  ])('a note under a fence %s', (_, end, asks) => {
+    const note = (middle: string) => `\`\`\`\nKeep this.\n\n${middle}Keep that.\n${end}`
+    const result = diverge(
+      note('Buy milk\n\n'),
+      note(''),
+      note('Buy milk and eggs and bread and cheese\n\n'),
+      LOCAL_NEWER,
+    )
+    expect(result.overlaps.some((overlap) => overlap.asks === 'block')).toBe(asks)
+  })
   test('a paragraph deleted on one side and rewritten on the other asks', () => {
     const base = 'Keep this.\n\nBuy milk\n\nKeep that.\n'
     const local = 'Keep this.\n\nKeep that.\n'

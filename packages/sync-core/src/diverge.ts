@@ -1,6 +1,7 @@
 import { readProperties } from '@orden/markdown/properties'
 import { metMatter } from '@orden/markdown/matter'
-import { closesFence, fenceMark } from '@orden/markdown/fences'
+import { fenceMark } from '@orden/markdown/fences'
+import { rowsOf } from '@orden/markdown/links'
 import { type Block, blocksOf, contentOf } from './blocks'
 import { edits, remembering, wordEdits } from '@orden/rooms/diff'
 import { analyse, type Analysis, type Edit, type Meeting, type Span } from './merge3'
@@ -100,18 +101,8 @@ function sizeOver(span: Span, sideEdits: readonly Edit[]): number {
 function frontMatterParses(text: string): boolean {
   return readProperties(text) !== null
 }
-function fenceOpen(text: string): boolean {
-  let open: string | null = null
-  for (const line of text.split('\n')) {
-    const clean = line.replace(/\r$/, '')
-    if (open) {
-      if (closesFence(clean, open)) open = null
-    } else {
-      open = fenceMark(clean)
-    }
-  }
-  return open !== null
-}
+const fenceOpen = (text: string): boolean =>
+  rowsOf(text).some((row) => row.code === null && fenceMark(row.text) !== null)
 function brokenBy(local: string, remote: string, merge: string): Broken | null {
   if (frontMatterParses(local) && frontMatterParses(remote) && !frontMatterParses(merge)) return 'front-matter'
   return fenceOpen(merge) && !fenceOpen(local) && !fenceOpen(remote) ? 'fence' : null
