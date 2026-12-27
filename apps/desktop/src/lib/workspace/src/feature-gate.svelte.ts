@@ -1,11 +1,11 @@
 import { untrack } from 'svelte'
-import { chatsOn, explorerOn, passOn, timeOn } from '../../gates/src/api'
+import { chatsSaid, explorerOn, passOn, timeOn } from '../../gates/src/api'
 import { notice } from '../../ui-kit/src/api'
 import type { TabKind } from '../../tab-kinds/src/api'
 import { workspace } from './workspace.svelte'
 
 interface Gate {
-  on: () => boolean
+  on: () => boolean | undefined
   kind: TabKind
   name: () => string
 }
@@ -20,6 +20,7 @@ export function whenOn(gate: Gate, run: () => void = () => undefined, off: () =>
     })
     $effect(() => {
       const now = gate.on()
+      if (now === undefined) return
       const left = was && !now
       was = now
       if (now) return
@@ -45,7 +46,7 @@ export function whenPassOn(run: () => void, off: () => void): void {
   whenOn({ on: passOn, kind: 'pass', name: () => 'Password manager' }, run, off)
 }
 export function whenChatsOn(run: () => void): void {
-  whenOn({ on: chatsOn, kind: 'channel', name: () => 'Chats' }, run)
+  whenOn({ on: chatsSaid, kind: 'channel', name: () => 'Chats' }, run)
 }
 export function whenExplorerOn(): void {
   whenOn({ on: explorerOn, kind: 'explorer', name: () => 'File explorer' })

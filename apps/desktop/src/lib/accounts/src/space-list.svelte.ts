@@ -6,7 +6,7 @@ import type { RemoteSpace } from './routes'
 export abstract class SpaceList {
   abstract readonly signIn: SignIn | null
   abstract readonly me: SignIn | null
-  protected abstract chatsKept: readonly string[]
+  protected abstract chatsKept: readonly string[] | undefined
   spaces = $state.raw<RemoteSpace[]>([])
   listed = $state(false)
   deletedSpaces = $state.raw<string[]>([])
@@ -22,7 +22,7 @@ export abstract class SpaceList {
   get statusShown(): boolean {
     return this.withChats.some((one) => (one.people?.length ?? 0) > 0)
   }
-  get chatSpaces(): readonly string[] {
+  get chatSpaces(): readonly string[] | undefined {
     return this.listed ? this.withChats.map((one) => one.id) : this.chatsKept
   }
   async turnChats(space: string, chats: boolean): Promise<void> {

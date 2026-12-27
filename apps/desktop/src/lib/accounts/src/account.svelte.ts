@@ -39,7 +39,7 @@ const OLD_KEYS = [CHAT_SPACES, ...BEFORE_KNOWN]
 export const GUEST_WAS = 'orden:guest-was'
 const BECAME = 'orden:guests-became'
 const NOBODY = ''
-const idsIn = (saved: unknown): readonly string[] => (Array.isArray(saved) ? saved.filter(isString) : [])
+const idsIn = (saved: unknown): Held['chats'] => (Array.isArray(saved) ? saved.filter(isString) : undefined)
 interface Known {
   id: string
   name: string | null
@@ -54,7 +54,7 @@ interface Held {
   token: string
   who: string
   known: Known | null
-  chats: readonly string[]
+  chats: readonly string[] | undefined
 }
 interface SignedIn {
   user?: Account | null | undefined
@@ -67,10 +67,9 @@ function knownIn(saved: unknown): Known | null {
   return { id: saved.id, email: saved.email, name: isString(saved.name) ? saved.name : null }
 }
 function heldIn(saved: unknown, token: string): Held | null {
-  const before = saved === null ? BEFORE_KNOWN.map(storedText).find(isString) : null
-  if (before) return { token, who: before, known: null, chats: [] }
-  if (!isRecord(saved) || saved.token !== token || !isString(saved.who)) return null
-  return { token, who: saved.who, known: knownIn(saved.known), chats: idsIn(saved.chats ?? stored(CHAT_SPACES)) }
+  const last = saved ?? { token, who: BEFORE_KNOWN.map(storedText).find(isString) }
+  if (!isRecord(last) || last.token !== token || !isString(last.who)) return null
+  return { token, who: last.who, known: knownIn(last.known), chats: idsIn(last.chats ?? stored(CHAT_SPACES)) }
 }
 export type End = 'told' | 'deleted' | 'expired'
 export type Ended = (how: End, user: string | null, here: boolean) => unknown
@@ -137,7 +136,7 @@ class Holder extends SpaceList {
     const { token, holder: user } = this
     const who = user?.id ?? (this.guest && guestId(this.guest))
     const known = user && { id: user.id, email: user.email, name: user.name }
-    this.keepHeld(token && who ? { token, who, known, chats: this.held?.chats ?? [] } : null)
+    this.keepHeld(token && who ? { token, who, known, chats: this.held?.chats } : null)
   }
   private keepHeld(held: Held | null) {
     this.held = held
@@ -151,8 +150,8 @@ class Holder extends SpaceList {
     this.visitor = guest
     this.hold()
   }
-  protected get chatsKept(): readonly string[] {
-    return this.held?.chats ?? []
+  protected get chatsKept(): Held['chats'] {
+    return this.sessionLookedFor && !this.token ? [] : this.held?.chats
   }
   protected set chatsKept(chats) {
     if (this.held) this.keepHeld({ ...this.held, chats })

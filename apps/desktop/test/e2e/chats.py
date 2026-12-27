@@ -2,7 +2,7 @@ from __future__ import annotations
 from typing import Any
 import kit
 from chat_kit import Team
-from harness import Drive
+from harness import Drive, lose
 
 DRIVE = Drive(__file__, served=False, warm=False)
 TEAM = Team(DRIVE)
@@ -235,4 +235,33 @@ def linked(browser: Any) -> None:
         opened(lucile, "Links")
     for name in ("Before", "Sketch"):
         said.locator(".body a", has_text=name).wait_for()
+AS_IT_WAS_KEPT_BEFORE = """
+window.__ordenChatsEverywhere = false
+if (window === top) {
+  const { who, chats } = JSON.parse(localStorage.getItem('orden:account-known'))
+  localStorage.setItem('orden:todos-owner', who)
+  localStorage.setItem('orden:chat-spaces', JSON.stringify(chats))
+  localStorage.removeItem('orden:account-known')
+  for (const key of Object.keys(localStorage)) if (key.startsWith('orden-')) localStorage.removeItem(key)
+  indexedDB.deleteDatabase('orden-kept')
+}"""
+@DRIVE.part(bare=True)
+def updated(browser: Any) -> None:
+    TEAM.says("Lucile", TEAM.chat("Standing"), "Still here after the update")
+    emil = desk(browser, "Emil", "Standing", errors=False)
+    row(emil, "Still here").wait_for()
+    emil.add_init_script(AS_IT_WAS_KEPT_BEFORE)
+    for away in (True, False):
+        gone = lose(emil, "**/v1/**", "**/v2/**") if away else None
+        ended = "requestfailed" if away else "requestfinished"
+        with emil.expect_event(ended, lambda one: one.url.endswith("/v2/chats"), timeout=90_000):
+            emil.reload()
+            DRIVE.ready(emil)
+        emil.locator(".chat-tab .main .composer").wait_for(timeout=60_000)
+        if gone:
+            DRIVE.check(emil.evaluate("() => window.ordenApp.account.unreached"), "the account was reached")
+            gone.found()
+            emil.evaluate("() => window.dispatchEvent(new Event('online'))")
+        row(emil, "Still here").wait_for(timeout=90_000)
+        DRIVE.wait_for(emil, "!!JSON.parse(localStorage.getItem('orden:account-known'))?.chats", "the account to be known again")
 raise SystemExit(DRIVE.play("chats between three browsers: live, offline, found again, filed and deleted", TEAM.start, args=AWAKE))

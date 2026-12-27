@@ -9,6 +9,7 @@ import {
   PASS_WORD,
   TIME_WORD,
 } from '../../gates/src/api'
+import { account } from '../../accounts/src/api'
 import { whenChatsOn, whenExplorerOn, whenPassOn, whenTimeOn } from './feature-gate.svelte'
 import { openPass } from '../../pass-sync/src/open'
 import { workspace } from './api'
@@ -56,8 +57,9 @@ describe('a feature turned on and off while the app runs', () => {
     flushSync()
     expect(ran).toBe(1)
   })
-  test('Chats closes its tabs, a restored one too, when turned off', () => {
+  test('Chats closes its tabs, a restored one too, when turned off', async () => {
     const said: string[] = []
+    await account.restore()
     workspace.openView('', 'Team', '/space/Team.chat', {}, 'channel')
     whenChatsOn(() => void said.push('run'))
     flushSync()

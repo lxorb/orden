@@ -79,14 +79,17 @@ export function chatsIn(path: string | null | undefined): boolean {
   if (chatSpaces.everywhere) return true
   const holder = path ? spaceHolding(workspaceView().spaces, path) : null
   const id = holder && syncStore()?.spaceIdKept(holder.root)
-  return !!id && account.chatSpaces.includes(id)
+  return !!id && !!account.chatSpaces?.includes(id)
 }
 export function chatsMadeHere(app: OrdenApp = __ORDEN_APP__): boolean {
   return app === 'orden' && !!account.me && chatsIn(workspaceView().activeRoot)
 }
+export function chatsSaid(app: OrdenApp = __ORDEN_APP__): boolean | undefined {
+  if (app !== 'orden') return app === 'chat'
+  return chatSpaces.everywhere || (account.chatSpaces && account.chatSpaces.length > 0)
+}
 export function chatsOn(app: OrdenApp = __ORDEN_APP__): boolean {
-  if (app === 'chat') return true
-  return app === 'orden' && (chatSpaces.everywhere || account.chatSpaces.length > 0)
+  return chatsSaid(app) === true
 }
 export function explorerOn(): boolean {
   return tried(EXPLORER_WORD)
