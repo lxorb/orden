@@ -1,4 +1,5 @@
 import { focusEditorRegion } from '@orden/contracts'
+import { staysOn } from './caret'
 import { hear } from './hear'
 import { chorded } from './keys'
 import { spelled, type Spelling, stepped } from './list-keys'
@@ -61,6 +62,7 @@ export function roving(node: HTMLElement, options: RovingOptions = {}) {
       if (other !== row) tabbed(other, -1)
     }
     row.focus()
+    staysOn(node)
     row.scrollIntoView({ block: 'nearest' })
     settings.follow?.(row)
   }
@@ -89,6 +91,7 @@ export function roving(node: HTMLElement, options: RovingOptions = {}) {
       return
     }
     if (row && key !== null && settings.sideways?.(key, row)) {
+      staysOn(node)
       event.preventDefault()
       return
     }

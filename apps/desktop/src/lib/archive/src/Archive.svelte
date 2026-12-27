@@ -139,10 +139,6 @@
       use:roving={{
         rows: '.row',
         open: (element) => element.click(),
-        peek: (element) => {
-          element.click()
-          element.focus()
-        },
         menu: (element, at) => element.dispatchEvent(at),
       }}
     >

@@ -1,7 +1,7 @@
 import { boxOfPane, paneAround } from '../../panes/src/api'
 import { IN_A_PAGE } from '../../platform/src/api'
 import type { Panel } from '../../session/src/api'
-import { frontTakes } from '../../ui-kit/src/api'
+import { frontTakes, staysOn } from '../../ui-kit/src/api'
 import { agentMarks } from './agent-marks.svelte'
 import { pageInFront } from './keyboard.svelte'
 import { isRegion, type Region, REGIONS, stepRegion } from './regions'
@@ -80,6 +80,7 @@ function focusRegion(name: Region, panel?: Panel, still = false): boolean {
     return true
   }
   entry.focus({ preventScroll: still })
+  if (name !== 'editor') staysOn(within(name, panel) ?? entry)
   return document.activeElement === entry
 }
 export function focusEditor(still = false): boolean {

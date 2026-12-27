@@ -42,7 +42,7 @@ import {
 } from '@orden/markdown/links'
 import { freePath } from '@orden/markdown/paths'
 import { bodyFor } from '@orden/markdown/note-name'
-import { fileAddress, openerFor, opensAsWords, sharedKind } from './openers'
+import { fileAddress, kindOpened, openerFor, opensAsWords, sharedKind } from './openers'
 import { links, type Retargeting } from '../../link-index/src/api'
 import {
   GONE_KEY,
@@ -111,7 +111,7 @@ import {
 } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import { besideAt, howFor, type LinkAsk, type TabAsk } from './new-tab'
-import { carried, carriedRows, busy, message, notice, readTint, viewport } from '../../ui-kit/src/api'
+import { carried, carriedRows, busy, frontAwaited, message, notice, readTint, viewport } from '../../ui-kit/src/api'
 import type { TreeRow } from '../../ui-kit/src/api'
 import { scanFootnotes } from './footnotes'
 import { eachAlone, GIVE_UP, keepsWords, surfacesToWords, wordsKept } from '../../parting/src/api'
@@ -177,6 +177,7 @@ import {
   type Along,
   type Desk,
   settledAll,
+  boxOfPane,
   successor,
   type Landing,
   Panes,
@@ -737,12 +738,8 @@ class Workspace {
       void untilLoaded(sets).then((one) => one.reveal(tab.id))
       return
     }
-    this.showNote()
-    this.bringForward(tab)
-  }
-  private bringForward(tab: Tab) {
     this.panes.focus(tab.paneId)
-    this.panes.activate(tab.paneId, tab.id)
+    this.inFront(tab)
   }
   tabsIn(paneId: string): Tab[] {
     return this.tabs.filter((tab) => tab.paneId === paneId && !tab.essential)
@@ -1700,6 +1697,7 @@ class Workspace {
   private inFront(tab: Tab) {
     this.showNote()
     this.panes.activate(tab.paneId, tab.id)
+    if (tab.paneId === this.panes.focusedId) this.keysAwait(tab.kind)
   }
   newTab(paneId: string = this.panes.focusedId) {
     this.focusPane(paneId)
@@ -1785,7 +1783,13 @@ class Workspace {
     }
     return tab.id
   }
+  private keysAwait(kind: TabKind, how: OpenHow = {}) {
+    if (how.activate === false || typeof document === 'undefined') return
+    if (!TAB_KINDS[kind].takesKeys || (kind === 'web' && !isDesktop)) return
+    frontAwaited(boxOfPane(this.panes.focusedId))
+  }
   async openPdf(asked: string, page: number | null = null, how: OpenHow = {}) {
+    this.keysAwait('pages', how)
     unawaited(surfaceLoad('pages').catch(() => undefined))
     const path = this.spelled(asked)
     const held = isPagesTarget(path) ? path : await this.heldBy(path)
@@ -2143,6 +2147,7 @@ class Workspace {
     const guest = this.documents.some((one) => one.shared !== null && one.path === null)
     if (guest && (await (await import('./shared-twins')).boundAgain(this, path, options))) return
     const opener = openerFor(path, isUrlNote)
+    if (opener !== null) this.keysAwait(kindOpened(opener), options)
     switch (opener) {
       case null:
         return
@@ -2426,6 +2431,7 @@ class Workspace {
   async open(asked: string, options: OpenHow & { blank?: boolean; asNote?: boolean } = {}) {
     const path = this.spelled(asked)
     if (!opensAsWords(path)) return this.openEntry(path, options)
+    this.keysAwait('note', options)
     const inTab = this.tabs.some((one) => samePath(one.path, path))
     if (services().scratchpad.holds(path) && !options.asNote && options.activate !== false && !inTab) {
       await services().scratchpad.open()

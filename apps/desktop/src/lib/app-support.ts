@@ -4,7 +4,7 @@ import { recovery } from './history/src/api'
 import { modes } from './modes/src/api'
 import { shortcuts } from './shortcuts/src/api'
 import { spaceArchiving } from './spaces/src/api'
-import { frontTakes, keyboardStays, overlays, takesCaret, viewport } from './ui-kit/src/api'
+import { frontTakes, overlays, takesCaret, viewport } from './ui-kit/src/api'
 import { editorTakes, pageInFront, workspace } from './workspace/src/api'
 import type { EditorView } from '@orden/editor'
 
@@ -110,7 +110,7 @@ interface Shown {
   reading: boolean
 }
 export function caretInto(current: EditorView | null | undefined, tab: Shown | null | undefined): () => void {
-  const free = () => overlays.depth === 0 && workspace.naming === null && !viewport.touch && !keyboardStays()
+  const free = () => overlays.depth === 0 && workspace.naming === null && !viewport.touch
   const note = () =>
     !!current &&
     takesCaret(tab ? { kind: tab.kind, reading: tab.reading } : null, {
@@ -119,8 +119,7 @@ export function caretInto(current: EditorView | null | undefined, tab: Shown | n
       touch: viewport.touch,
     })
   const intoNote = () => {
-    if (current && note() && !keyboardStays() && !current.contentDOM.contains(document.activeElement))
-      frontTakes(current)
+    if (current && note() && !current.contentDOM.contains(document.activeElement)) frontTakes(current)
   }
   return caretAfterPaint(intoNote, () => {
     if (note()) intoNote()

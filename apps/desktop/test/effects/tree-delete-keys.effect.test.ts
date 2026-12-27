@@ -1,12 +1,12 @@
 import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { disk, machine } from '../machine'
 
 vi.mock('../../src/lib/platform/src/tauri', () => machine({ isDesktop: false }))
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { pane } = await import('../../src/lib/panes/src/api')
 const Tree = (await import('../../src/lib/sidebar/src/Tree.svelte')).default
-const { keyboardStays } = await import('../../src/lib/ui-kit/src/caret')
+const { asks, frontTakes } = await import('../../src/lib/ui-kit/src/api')
 const ALPHA = '/space/Alpha.md'
 const BETA = '/space/Beta.md'
 const GAMMA = '/space/Gamma.md'
@@ -73,7 +73,45 @@ test('and the note that comes to the front does not take the keyboard from the r
   caret.focus()
   await deleteRow(BETA)
   await vi.waitFor(() => expect(focused()).toBe(GAMMA))
-  expect(keyboardStays()).toBe(true)
+  frontTakes(caret)
+  expect(focused()).toBe(GAMMA)
+  caret.remove()
+})
+const keyed = (key: string) =>
+  document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }))
+test.each<[string, () => unknown]>([
+  ['pressed', () => rowOf(BETA)!.click()],
+  ['opened with Enter', () => keyed('Enter')],
+  ['opened with Space', () => keyed(' ')],
+])('a row walked to keeps the keyboard, one %s hands it to the pane before its note is read', async (_, opens) => {
+  const box = document.body.appendChild(document.createElement('div'))
+  onTestFinished(() => box.remove())
+  box.dataset.pane = workspace.panes.focusedId
+  const caret = box.appendChild(document.createElement('div'))
+  caret.tabIndex = 0
+  rowOf(ALPHA)!.focus()
+  asks()
+  keyed('ArrowDown')
+  await vi.waitFor(() => expect(focused()).toBe(BETA))
+  frontTakes(caret)
+  expect(focused()).toBe(BETA)
+  const { invoke } = disk
+  let read: () => void = () => undefined
+  const slow = new Promise<void>((done) => (read = done))
+  disk.invoke = (command, args) => slow.then(() => invoke(command, args))
+  onTestFinished(() => {
+    disk.invoke = invoke
+  })
+  asks()
+  opens()
+  expect(document.activeElement).toBe(box)
+  keyed('Delete')
+  disk.invoke = invoke
+  read()
+  await vi.waitFor(() => expect(workspace.active?.path).toBe(BETA))
+  expect(rowOf(BETA)).not.toBeNull()
+  frontTakes(caret)
+  expect(document.activeElement).toBe(caret)
 })
 test('a menu long closed, and something done since, leaves the keyboard where it went', async () => {
   rowOf(BETA)!.focus()

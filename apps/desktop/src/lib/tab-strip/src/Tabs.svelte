@@ -322,7 +322,7 @@
     if (workspace.tabs.some((one) => one.id === id)) return
     const next = frontPick()
     next?.focus()
-    if (next) staysOn(next)
+    if (next && strip) staysOn(strip)
   }
   function pointerOf(event: MouseEvent): 'mouse' | 'touch' | null {
     if (event.detail === 0) return null

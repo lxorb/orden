@@ -1532,7 +1532,7 @@
   "apps/desktop/test/effects/terminals.effect.test.ts": 9,
   "apps/desktop/test/effects/themes-tried.effect.test.ts": 5,
   "apps/desktop/test/effects/touch-tabs.effect.test.ts": 2,
-  "apps/desktop/test/effects/tree-delete-keys.effect.test.ts": 3,
+  "apps/desktop/test/effects/tree-delete-keys.effect.test.ts": 2,
   "apps/desktop/test/effects/tree-focus-leaves.effect.test.ts": 2,
   "apps/desktop/test/effects/tree-heard.effect.test.ts": 2,
   "apps/desktop/test/effects/tree-roles.effect.test.ts": 2,

@@ -9,6 +9,7 @@ import {
   isWebTarget,
 } from '@orden/markdown/links'
 import { isMarkdownPath } from '../../platform/src/api'
+import type { TabKind } from '../../tab-kinds/src/api'
 
 export type Opener = 'pdf' | 'web' | 'html' | 'pages' | 'canvas' | 'view' | 'chat' | 'term' | 'note'
 export function openerFor(path: string, isUrlNote: (path: string) => boolean): Opener | null {
@@ -22,6 +23,10 @@ export function openerFor(path: string, isUrlNote: (path: string) => boolean): O
   if (isChatTarget(path)) return 'chat'
   if (isTermTarget(path)) return 'term'
   return 'note'
+}
+export function kindOpened(opener: Opener): TabKind {
+  if (opener === 'html') return 'web'
+  return opener === 'term' ? 'terminal' : opener
 }
 export function opensAsWords(path: string): boolean {
   const opener = openerFor(path, () => false)

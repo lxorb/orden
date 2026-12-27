@@ -297,10 +297,6 @@
         if (row) workspace.bookmarks.remove(row.mark)
       },
       open: (element) => element.click(),
-      peek: (element) => {
-        element.click()
-        element.focus()
-      },
       menu: (element, at) => element.dispatchEvent(at),
     }}
   >

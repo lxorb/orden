@@ -2,6 +2,7 @@
   import { protection } from '../../protect/src/api'
   import { pressLoaded, unawaited, untilLoaded, webPages, type Entry, type OpenHow } from '@orden/contracts'
   import {
+    asks,
     bookmarkDrag,
     carried,
     carriedNothing,
@@ -191,20 +192,19 @@
     return line?.querySelector<HTMLElement>('.row[data-path]') ?? null
   }
   function standOnList() {
-    if (!focusList() && list) {
-      list.tabIndex = -1
-      list.focus()
-    }
-    if (document.activeElement) staysOn(document.activeElement)
+    if (focusList() || !list) return
+    list.tabIndex = -1
+    hold(list)
   }
-  function stand(path: string, stays = false) {
-    if (!stays || !host.selection.some((one) => at.has(one))) host.select(path)
+  function hold(at: HTMLElement | null | undefined) {
+    if (!at || !list) return
+    at.focus()
+    staysOn(list)
+  }
+  function stand(path: string, keepPicked = false) {
+    if (!keepPicked || !host.selection.some((one) => at.has(one))) host.select(path)
     const index = at.get(path)
-    if (index === undefined) return
-    void reach(index).then((row) => {
-      row?.focus()
-      if (row && stays) staysOn(row)
-    })
+    if (index !== undefined) void reach(index).then(hold)
   }
   const walkKey = (event: KeyboardEvent) => TREE_MOVES.find(([id]) => shortcuts.pressed(id, event))?.[1] ?? null
   interface Keyed {
@@ -224,7 +224,10 @@
     {
       on: ['app.new'],
       needs: 'writing',
-      run: ({ into }) => (hiddenKinds.offers('note') ? workspace.createNote(into) : null),
+      run: ({ into }) => {
+        asks()
+        return hiddenKinds.offers('note') ? workspace.createNote(into) : null
+      },
     },
     { on: ['tree.extend-down'], needs: 'row', run: ({ here }) => stretch(here, 1) },
     { on: ['tree.extend-up'], needs: 'row', run: ({ here }) => stretch(here, -1) },
@@ -244,6 +247,7 @@
     event.preventDefault()
     if (key.needs === 'both' ? !canWriteAt(here ?? '') : key.needs === 'writing' && !canWriteAt(into)) return
     const rows = workspace.selection.length ? workspace.selection : here === null ? [] : [here]
+    staysOn(event.currentTarget)
     void key.run({ here: here ?? '', rows, into })
   }
   async function removePicked(going: string[]) {
@@ -259,7 +263,7 @@
     const next = flat[index]
     if (!next) return
     host.extendSelection(here, next.entry.path)
-    void reach(index).then((row) => row?.focus())
+    void reach(index).then(hold)
   }
   function sideways(key: string, { dataset: { path } }: HTMLElement): boolean {
     if (path === undefined || (key !== 'ArrowRight' && key !== 'ArrowLeft')) return false
@@ -548,10 +552,7 @@
     keyOf: walkKey,
     sideways,
     open: (row) => openByKey(row),
-    peek: (row) => {
-      openByKey(row, { preview: true })
-      row.focus()
-    },
+    peek: (row) => openByKey(row, { preview: true }),
     menu: (row, to) => {
       keyedOn = true
       row.dispatchEvent(to)

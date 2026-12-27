@@ -19,10 +19,6 @@
   const WALK = {
     rows: '.hit',
     open: (row: HTMLElement) => row.click(),
-    peek: (row: HTMLElement) => {
-      row.click()
-      row.focus()
-    },
   }
   const root = $derived(workspace.activeSpace?.root ?? null)
   const noteOf = (row: Row): string | null => ('to' in row ? row.to : row.path)

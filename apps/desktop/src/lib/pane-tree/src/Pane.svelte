@@ -499,6 +499,9 @@
       var(--card-shadow),
       0 0 0 1px var(--card-edge);
   }
+  .pane:focus {
+    outline: none;
+  }
   .pane.at-left {
     border-top-left-radius: var(--left-edge, var(--card-radius));
     border-bottom-left-radius: var(--left-edge, var(--card-radius));

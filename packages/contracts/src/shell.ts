@@ -32,6 +32,7 @@ export interface TabKindTraits {
   readonly liveMark: boolean
   readonly editor: boolean
   readonly takesDrops: boolean
+  readonly takesKeys: boolean
   readonly ownBar: boolean
   readonly fileDocument: boolean
   readonly plane: boolean

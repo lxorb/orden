@@ -10,7 +10,7 @@ const { workspace } = await import('./workspace.svelte')
 await import('../../workspace-ports')
 const { serveWorkspace } = await import('./services')
 const { Panes } = await import('../../panes/src/api')
-const { outsideHearing, spaceSets } = await import('./api')
+const { essentials, outsideHearing, spaceSets } = await import('./api')
 const { caretInto } = await import('../../app-support')
 const { asks } = await import('../../ui-kit/src/api')
 const ROOT = '/spaces/Work'
@@ -115,6 +115,31 @@ test.each<[string, string, 'input' | 'button', Ends]>([
   editor.destroy()
   pane.remove()
   field.remove()
+})
+const { openEssential } = await essentials()
+test.each<[string, string, (tab: string) => unknown]>([
+  ['its tab', 'Away.md', (tab) => workspace.activate(tab)],
+  ['the tab of a canvas', 'Board.canvas', (tab) => workspace.activate(tab)],
+  ['a bookmark of it', 'Away.md', () => openEssential(at('Away.md'))],
+])('what is open already takes the keyboard off the button at once: pressed was %s', async (_, name, presses) => {
+  await workspace.openEntry(at(name), { beside: true })
+  const { id } = workspace.active!
+  const pane = document.body.appendChild(document.createElement('div'))
+  pane.dataset.pane = workspace.panes.focusedId
+  const button = document.createElement('button')
+  for (const place of [document.body, pane]) {
+    workspace.activate(workspace.tabs.find((tab) => tab.path === at('Here.md'))!.id)
+    place.append(button)
+    button.focus()
+    asks()
+    const done = presses(id)
+    expect(document.activeElement).toBe(pane)
+    expect(pane.hasAttribute('tabindex')).toBe(true)
+    await done
+    expect(workspace.active?.path).toBe(at(name))
+  }
+  pane.remove()
+  button.remove()
 })
 test.each([
   ['stays in the field a person has written in since', true],

@@ -267,10 +267,6 @@
     use:roving={{
       rows: '.hit',
       open: (row) => row.click(),
-      peek: (row) => {
-        row.click()
-        row.focus()
-      },
     }}
   >
     {#each groups as group, index (`${group.first.path}:${index}`)}

@@ -11,18 +11,6 @@ interface Claims {
   renaming: boolean
   touch: boolean
 }
-let stayingOn: Element | null = null
-export function staysOn(at: Element): void {
-  stayingOn = at
-  const gone = () => {
-    if (stayingOn === at) stayingOn = null
-    unheard()
-  }
-  const unheard = hear(at, each(['focusout', 'keydown', 'pointerdown'], gone), { capture: true })
-}
-export function keyboardStays(): boolean {
-  return stayingOn !== null && document.activeElement === stayingOn
-}
 const WORDLESS = /^(button|checkbox|color|file|hidden|image|radio|range|reset|submit)$/
 export function takesWords(target: EventTarget | null): boolean {
   if (target instanceof Element && target.closest('[inert]')) return false
@@ -33,13 +21,29 @@ export function takesWords(target: EventTarget | null): boolean {
 }
 let asked = false
 let pressed: EventTarget | null = null
+let walked: Element | null = null
 export function asks(): void {
   asked = true
+  walked = null
 }
+export function staysOn(list: Element): void {
+  if (overlays.keyed > 0) return
+  asked = false
+  walked = list
+}
+const inList = (at: EventTarget | null): boolean => at instanceof Node && walked?.contains(at) === true
+const keeps = (at: Element | null): boolean => takesWords(at) || inList(at)
 export const front = { chosen: (): unknown => null }
 export function frontTakes(at: { focus: (how?: FocusOptions) => unknown } | null | undefined): void {
   front.chosen()
-  if (asked || ![pressed, document.activeElement].some(takesWords)) at?.focus({ preventScroll: true })
+  if (asked || !(takesWords(pressed) || keeps(document.activeElement))) at?.focus({ preventScroll: true })
+}
+export function frontAwaited(pane: HTMLElement | null): void {
+  const from = document.activeElement
+  if (!pane || !from || from === pane || from === document.body || overlays.keyed > 0 || keeps(from)) return
+  pane.tabIndex = -1
+  pane.focus({ preventScroll: true })
+  pane.addEventListener('focusout', () => pane.removeAttribute('tabindex'), { once: true })
 }
 let handing = false
 export const handingBack = (): boolean => handing
@@ -57,8 +61,9 @@ function heard(event: Event): void {
   if (act) acts += 1
   if (event.type === 'wheel') return
   pressed = event.type === 'pointerdown' ? event.target : null
-  if (takesWords(event.target) || (event as KeyboardEvent).key === 'Escape') asked = false
-  else if (act) asked = true
+  const { key } = event as KeyboardEvent
+  if (takesWords(event.target) || key === 'Escape') asked = false
+  else if (act && !(inList(event.target) && key && key !== 'Enter' && key !== ' ')) asks()
 }
 if (typeof document !== 'undefined' && 'addEventListener' in document) {
   const kinds = ['keydown', 'beforeinput', 'pointerdown', 'focusin', 'wheel'] as const

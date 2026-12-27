@@ -26,6 +26,11 @@ vi.mock('../../surfaces/src/api', () => {
   }
 })
 Element.prototype.scrollIntoView = () => undefined
+Object.defineProperty(HTMLElement.prototype, 'isContentEditable', {
+  get(this: HTMLElement) {
+    return this.getAttribute('contenteditable') === 'true'
+  },
+})
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList
 Range.prototype.getBoundingClientRect = () => new DOMRect()
 const { createEditor } = await import('@orden/editor')
@@ -291,7 +296,7 @@ test('a field in a note, as its title is, hears that it is left when another not
   flushSync()
   expect(left.mock.results).toEqual([{ type: 'return', value: true }])
 })
-test('a note shown when the hidden one did not have the keyboard does not take it', async () => {
+test('a note shown when the hidden one did not have the keyboard leaves it waiting in the pane', async () => {
   const { two, paneId } = opened()
   await drawn(paneId)
   const outside = document.createElement('button')
@@ -299,7 +304,7 @@ test('a note shown when the hidden one did not have the keyboard does not take i
   outside.focus()
   workspace.activate(two)
   flushSync()
-  expect(document.activeElement).toBe(outside)
+  expect(document.activeElement).toBe(target.querySelector('[data-pane]'))
   outside.remove()
 })
 test('a surface that fails as it is put behind still leaves the pane showing the tab in front', async () => {

@@ -57,10 +57,10 @@ export { escapeLeaves, fullscreen, holdsKeys, type KeyHolder } from './fullscree
 export {
   asks,
   front,
+  frontAwaited,
   frontTakes,
   handedBack,
   handingBack,
-  keyboardStays,
   letFieldGo,
   readerActs,
   staysOn,
