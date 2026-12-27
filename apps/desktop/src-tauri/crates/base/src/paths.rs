@@ -292,7 +292,7 @@ fn chosen_spaces(app: &AppHandle) -> Result<PathBuf, String> {
                 format!("the spaces folder: {said:?} names no folder, so it is chosen anew");
             crate::logs::say(app, "warn", &named);
         }
-        if outside.is_none() {
+        if outside.is_none() && SPACES_TAKEN.read(&chosen).is_ok() {
             let _ = SPACES_KEPT.keep(&settings, &chosen.to_string_lossy());
         }
     }

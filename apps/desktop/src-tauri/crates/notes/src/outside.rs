@@ -44,7 +44,7 @@ pub fn take_in_outside(app: AppHandle) -> Result<Option<TakenIn>, String> {
         return Ok(None);
     };
     let own = paths::spaces_dir(&app)?;
-    if came_from(&own, &folder) {
+    if came_from(&own, &folder)? {
         return Ok(Some(whole(&folder, &own)));
     }
     if !folder.is_dir() {
@@ -82,24 +82,29 @@ fn moved_home(app: &AppHandle, folder: &Path) -> Result<TakenIn, String> {
         return Err(said);
     }
     let own = paths::own_spaces(app)?;
-    let copied = whole_into(folder, &own);
-    if !came_from(&own, folder) {
-        return copied.and(Err(format!("{} is not the copy", own.display())));
+    match whole_into(folder, &own) {
+        Ok(None) => {}
+        Ok(Some(aside)) => {
+            let said = format!("the spaces folder in the way is now {}", aside.display());
+            orden_base::logs::say(app, "warn", &said);
+        }
+        Err(_) if came_from(&own, folder) == Ok(true) => {}
+        Err(error) => return Err(error),
     }
     let taken = whole(folder, &own);
     paths::spaces_moved(app, own);
     Ok(taken)
 }
-fn came_from(own: &Path, folder: &Path) -> bool {
-    let taken = SPACES_TAKEN.read(own).ok().flatten();
-    taken.is_some_and(|from| same_path(Path::new(&from), folder))
+fn came_from(own: &Path, folder: &Path) -> Result<bool, String> {
+    let taken = SPACES_TAKEN.read(own)?;
+    Ok(taken.is_some_and(|from| same_path(Path::new(&from), folder)))
 }
 fn whole(folder: &Path, own: &Path) -> TakenIn {
     let from = folder.to_string_lossy().to_string();
     let moved = Moved { from: from.clone(), to: own.to_string_lossy().to_string() };
     TakenIn { folder: from, moved: vec![moved], left: vec![] }
 }
-fn whole_into(folder: &Path, own: &Path) -> Result<(), String> {
+fn whole_into(folder: &Path, own: &Path) -> Result<Option<PathBuf>, String> {
     let home = own.parent().ok_or("the spaces have no folder around them")?;
     made(home)?;
     for left in entries_of(home).map_err(|error| cannot("read", home, &error))? {
@@ -117,10 +122,13 @@ fn whole_into(folder: &Path, own: &Path) -> Result<(), String> {
     copied_alike(&real, &coming)?;
     rebase_spaces_home(&coming.join(KEPT), &[(folder.to_path_buf(), own.to_path_buf())]);
     SPACES_TAKEN.keep(&coming, &folder.to_string_lossy())?;
-    if fs::symlink_metadata(own).is_ok() && fs::remove_dir(own).is_err() {
-        rename_new(own, &free_spot(own, false)).map_err(|error| cannot("move", own, &error))?;
+    let in_the_way = fs::symlink_metadata(own).is_ok() && fs::remove_dir(own).is_err();
+    let aside = in_the_way.then(|| free_spot(own, false));
+    if let Some(aside) = &aside {
+        rename_new(own, aside).map_err(|error| cannot("move", own, &error))?;
     }
-    rename_new(&coming, own).map_err(|error| cannot("move", &coming, &error))
+    rename_new(&coming, own).map_err(|error| cannot("move", &coming, &error))?;
+    Ok(aside)
 }
 fn not_here(folder: &Path) -> Vec<PathBuf> {
     let mut away = Vec::new();
@@ -359,9 +367,9 @@ mod tests {
         put_text(&own.join("Else").join("Kept.md"), "of another time");
         put_text(&data.join(COMING).join("Work").join("Plans.md"), "cut short");
         put_text(&data.join(format!(".{COMING}.7-1.orden.tmp")).join("Half.md"), "cut short");
-        assert!(!came_from(&own, &former));
-        whole_into(&former, &own).expect("all of it");
-        assert!(came_from(&own, &former));
+        assert_eq!(came_from(&own, &former), Ok(false));
+        assert_eq!(whole_into(&former, &own), Ok(Some(data.join("Spaces 2"))));
+        assert_eq!(came_from(&own, &former), Ok(true));
         assert_eq!(said_in(&own.join("Work").join("Plans.md")), "# Plans");
         assert_eq!(said_in(&own.join(".trash").join("1-2").join("Gone.md")), "gone");
         assert_eq!(
@@ -383,7 +391,7 @@ mod tests {
         let taken = SPACES_TAKEN.at(&former);
         fs::create_dir_all(&taken).expect("a folder where the copy says where it came from");
         assert!(whole_into(&former, &own).is_err());
-        assert!(!came_from(&own, &former));
+        assert_eq!(came_from(&own, &former), Ok(false));
         assert_eq!(said_in(&own.join("Else").join("Kept.md")), "of another time");
         assert!(!own.join("Work").exists());
         fs::remove_dir(&taken).expect("the folder");
