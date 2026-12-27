@@ -20,6 +20,7 @@ export interface Ledger {
   joined: Map<string, string>
   named: Map<string, string>
   renamed: Map<string, Set<string>>
+  unrenamed: Set<string>
 }
 export function ledger(initial: Iterable<string>): Ledger {
   return {
@@ -34,6 +35,7 @@ export function ledger(initial: Iterable<string>): Ledger {
     joined: new Map(),
     named: new Map(),
     renamed: new Map(),
+    unrenamed: new Set(),
   }
 }
 function rewrote(base: string, sides: readonly (readonly Edit[])[], at: number): boolean {
@@ -145,7 +147,7 @@ export function judge(
   }
   const given = new Map<string, Set<string>>()
   for (const [id, names] of book.renamed) {
-    const first = real(id) === id ? undefined : book.named.get(real(id))
+    const first = real(id) === id && !book.unrenamed.has(id) ? undefined : book.named.get(real(id))
     const all = first === undefined ? [...names] : [...names, first]
     given.set(real(id), new Set([...(given.get(real(id)) ?? []), ...all.map(stem)]))
   }

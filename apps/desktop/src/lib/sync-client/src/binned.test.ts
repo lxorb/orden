@@ -293,6 +293,60 @@ describe('a folder the account kept because another device wrote in it (lxorb/or
     }
   })
 })
+describe('a folder deleted here while another device renames and writes in it (lxorb/orden-issues#3016)', () => {
+  const NOTES = ['Work/Named.md', 'Work/Kept.md', 'Work/Same.md', 'Work/In/Deep.md', 'Work/In/Other.md']
+  async function filled() {
+    const devices = await two()
+    for (const name of NOTES) await write(devices.here, name, `the words of ${name}`)
+    await passes(devices.here, devices.there)
+    return devices
+  }
+  const shown = (device: FreshDevice) =>
+    [...device.disk.files.keys()]
+      .map((path) => path.slice(device.space().row.root.length + 1))
+      .filter((path) => path.includes('/'))
+      .sort()
+  const names = async (there: FreshDevice) => {
+    await move(there, 'Work/Named.md', 'Work/Renamed.md')
+    await move(there, 'Work/In', 'Work/Inner')
+    await move(there, 'Work', 'Job')
+  }
+  test.each(['delete', 'names'])(
+    'goes whole when nothing in it was given more than a name, the %s first',
+    async (first) => {
+      const { account, here, there } = await filled()
+      if (first === 'names') {
+        await names(there)
+        await passes(there)
+      }
+      await bin(here, 'Work')
+      await passes(here)
+      if (first === 'delete') await names(there)
+      await passes(there, here)
+      expect((await account.view()).entries.map((one) => one.name).sort()).toEqual(['Ideas.md', 'Plan.md'])
+      for (const one of [here, there]) expect(shown(one)).toEqual([])
+    },
+  )
+  test('brings back only what is written or put there after the delete', async () => {
+    const { here, there } = await filled()
+    await bin(here, 'Work')
+    await passes(here)
+    await names(there)
+    await write(there, 'Job/Kept.md', 'mk71z from there')
+    await write(there, 'Job/New.md', 'mk72z from there')
+    await passes(there, here)
+    for (const one of [here, there]) expect(shown(one)).toEqual(['Work/Kept.md', 'Work/New.md'])
+  })
+  test('a note renamed and written in elsewhere stays under its new name', async () => {
+    const { here, there } = await filled()
+    await bin(here, 'Work')
+    await passes(here)
+    await move(there, 'Work/Named.md', 'Work/Renamed.md')
+    await write(there, 'Work/Renamed.md', 'mk71z from there')
+    await passes(there, here)
+    for (const one of [here, there]) expect(shown(one)).toEqual(['Work/Renamed.md'])
+  })
+})
 describe('a folder deleted twice because the account kept it the first time (lxorb/orden-issues#2040)', () => {
   test('both deletes restored, the older one too, bring back every note as itself', async () => {
     const { account, here, there } = await two()

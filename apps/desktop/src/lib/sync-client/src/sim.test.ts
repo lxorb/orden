@@ -266,6 +266,7 @@ describe('the tree walked at random, the engine as every device', () => {
   test.each([
     ...[
       2412, 9654, 8388, 15786, 19363, 21591, 25006, 23076, 1039019400, 1039014819, 1039030794, 1039020613, 415938554,
+      832000746,
     ].map((seed) => [seed, 'tree'] as const),
     [49850, 'order'] as const,
     [1039006626, 'web'] as const,

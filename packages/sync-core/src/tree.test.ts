@@ -194,6 +194,36 @@ describe('tree', () => {
     expect(applyOp(state, { op: opId(), t: 'delete', id: 'n', seen: 5 }, OWNER)).toMatchObject({ refused: 'edited' })
     expect(applyOp(state, { op: opId(), t: 'delete', id: 'n', seen: 9 }, OWNER)).toMatchObject({ ok: true })
   })
+  test('a new name is nobody’s word against a delete, and a new place is (lxorb/orden-issues#3016)', () => {
+    const state = treeState()
+    applyOp(state, { op: opId(), t: 'mkdir', id: 'f', parent: null, name: 'Work', seen: 0 }, OWNER)
+    create(state, 'n', 'Plan.md')
+    create(state, 'm', 'Moved.md')
+    const seen = state.cursor
+    applyOp(state, { op: opId(), t: 'rename', id: 'n', name: 'Later.md', seen }, PHONE)
+    applyOp(state, { op: opId(), t: 'move', id: 'm', parent: 'f', seen }, PHONE)
+    expect(state.entries.get('n')).toMatchObject({ name: 'Later.md', by: 'phone' })
+    expect(applyOp(state, { op: opId(), t: 'delete', id: 'n', seen }, OWNER)).toMatchObject({ ok: true })
+    expect(applyOp(state, { op: opId(), t: 'delete', id: 'm', seen }, OWNER)).toMatchObject({ refused: 'edited' })
+  })
+  test.each([
+    ['a new name', { t: 'rename', name: 'Later.md' }],
+    ['a new name and position', { t: 'move', parent: 'f', name: 'Later.md', pos: 'V' }],
+  ] as const)(
+    '%s given to something deleted is refused and leaves the account as it was (lxorb/orden-issues#3016)',
+    (_, asked) => {
+      const state = treeState()
+      applyOp(state, { op: opId(), t: 'mkdir', id: 'f', parent: null, name: 'Work', seen: 0 }, OWNER)
+      applyOp(state, { op: opId(), t: 'create', id: 'n', kind: 'note', parent: 'f', name: 'Plan.md', seen: 1 }, OWNER)
+      const seen = state.cursor
+      applyOp(state, { op: opId(), t: 'delete', id: 'f', seen }, OWNER)
+      const held = () => JSON.stringify([state.cursor, ...state.entries.values()])
+      const before = held()
+      expect(applyOp(state, { op: opId(), id: 'n', seen, ...asked }, PHONE)).toMatchObject({ refused: 'gone' })
+      expect(held()).toBe(before)
+      expect(applyOp(state, { op: opId(), t: 'restore', id: 'n', seen }, OWNER)).toMatchObject({ name: 'Plan.md' })
+    },
+  )
   test('a new position in the list is nobody’s word against a delete, and everybody hears of it (lxorb/orden-issues#3033)', () => {
     const state = treeState()
     create(state, 'n', 'Plan.md')

@@ -181,13 +181,14 @@ function set(
 ) {
   const name = freeName(state, to.parent, to.name, entry.kind, entry.id)
   if (!entry.deleted && name === entry.name && to.parent === entry.parent && to.pos === entry.pos) return
+  const mark = entry.deleted || to.parent !== entry.parent ? changed : stamp
   entry.name = name
   entry.parent = to.parent
   if (to.pos === undefined) delete entry.pos
   else entry.pos = to.pos
   entry.deleted = false
   named(state, entry)
-  changed(state, entry, device)
+  mark(state, entry, device)
 }
 function openUp(state: TreeState, parent: string | null, device: string | undefined) {
   for (const folder of foldersAbove(state, parent).reverse()) if (folder.deleted) set(state, folder, folder, device)
@@ -291,20 +292,17 @@ class Rules {
     const folder = folderBeside(this.state, op)
     return folder ? { op: op.op, merged: folder.id } : null
   }
-  there(op: Op): TreeEntry | null {
-    const entry = this.state.entries.get(op.id)
-    return entry && (!entry.deleted || entry.seq > op.seen) ? entry : null
-  }
   renamed(op: Op & { t: 'rename' }): OpResult {
-    const entry = this.there(op)
-    if (!entry) return { op: op.op, refused: 'gone' }
+    const entry = this.state.entries.get(op.id)
+    if (!entry || entry.deleted) return { op: op.op, refused: 'gone' }
     put(this.state, entry, { ...entry, name: op.name }, this.device)
     return placement(op, entry)
   }
   moved(op: Op & { t: 'move' }): OpResult {
     const { state, device } = this
-    const entry = this.there(op)
+    const entry = state.entries.get(op.id)
     if (!entry || !isPlace(state, op.parent)) return { op: op.op, refused: 'gone' }
+    if (entry.deleted && (op.parent === entry.parent || entry.seq <= op.seen)) return { op: op.op, refused: 'gone' }
     if (op.parent === entry.id || foldersAbove(state, op.parent).includes(entry)) {
       return { op: op.op, refused: 'cycle' }
     }

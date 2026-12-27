@@ -160,11 +160,23 @@ export class Run {
             const id = joining?.get(result.op)
             if ('merged' in result && id !== undefined) this.book.joined.set(id, result.merged)
           }
+          this.unrenamed(route, body, reply)
           return reply
         },
         lose,
         random,
       )
+    }
+  }
+  private unrenamed(route: Route, body: Uint8Array, reply: Uint8Array) {
+    const asked = route === 'ops' ? (opsRequestOf(unframe(body))?.ops ?? []) : []
+    const gone = new Set(
+      (asked.length ? (opsResponseOf(unframe(reply))?.results ?? []) : []).flatMap((one) =>
+        'refused' in one && one.refused === 'gone' ? [one.op] : [],
+      ),
+    )
+    for (const { op, t, id } of asked) {
+      if (gone.has(op) && (t === 'rename' || t === 'move') && this.book.deleted.has(id)) this.book.unrenamed.add(id)
     }
   }
   private words(): string {

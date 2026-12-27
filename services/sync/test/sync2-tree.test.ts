@@ -42,6 +42,12 @@ interface FolderRow {
 function row(id: string): Row {
   return env.db.prepare('select * from notes where id = ?').get(id) as Row
 }
+function tables(): Record<string, string> {
+  const names = env.db.prepare("select name from sqlite_master where type = 'table'").all() as { name: string }[]
+  return Object.fromEntries(
+    names.map(({ name }) => [name, JSON.stringify(env.db.prepare(`select * from "${name}"`).all())]),
+  )
+}
 function folders(): FolderRow[] {
   return env.db.prepare('select * from folders where space_id = ? order by name').all(space) as unknown as FolderRow[]
 }
@@ -340,14 +346,20 @@ describe('tree operations', () => {
     expect(folders().every((one) => one.deleted === 0)).toBe(true)
     expect(row('n').path).toBe('Outer/Inner/n.md')
   })
-  test('bring back something deleted after its device last looked, for a rename of it', async () => {
-    const { cursor } = await ops([op('create', { id: 'n', kind: 'note', parent: null, name: 'n.md' })])
+  test('keep something deleted for a rename of it, and bring it back for a move into another folder (lxorb/orden-issues#3016)', async () => {
+    const { cursor } = await ops([
+      op('mkdir', { id: 'f', parent: null, name: 'Work' }),
+      op('create', { id: 'n', kind: 'note', parent: null, name: 'n.md' }),
+    ])
     await one(op('delete', { id: 'n' }, cursor))
-    expect(await one(op('rename', { id: 'n', name: 'm.md' }, cursor), other)).toMatchObject({
-      ok: true,
-      name: 'm.md',
-    })
-    expect(row('n')).toMatchObject({ deleted: 0, path: 'm.md' })
+    await ops([op('rename', { id: 'nobody', name: 'x.md' })], other)
+    const before = tables()
+    expect(await one(op('rename', { id: 'n', name: 'm.md' }, cursor), other)).toMatchObject({ refused: 'gone' })
+    const after = tables()
+    expect(Object.keys(after).filter((name) => after[name] !== before[name])).toEqual(['limits', 'tree_ops'])
+    expect(row('n')).toMatchObject({ deleted: 1, path: 'n.md' })
+    expect(await one(op('move', { id: 'n', parent: 'f', name: 'm.md' }, cursor), other)).toMatchObject({ ok: true })
+    expect(row('n')).toMatchObject({ deleted: 0, path: 'Work/m.md' })
   })
   test('refuse the delete of a note another device wrote in since the deleting one looked', async () => {
     const id = await made('Plan.md', 'first\n')

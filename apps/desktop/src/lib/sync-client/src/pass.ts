@@ -200,6 +200,11 @@ async function sendOps(turn: Turn, room: Room): Promise<void> {
         unread.push({ one, op })
         continue
       }
+      if ('refused' in result && result.refused === 'gone' && carried(op) && core.hasPending(op.id)) {
+        again({ t: 'op', op: { ...op, op: core.nextId('o'), seen: space.row.cursor } })
+        making.held.add(op.id)
+        continue
+      }
       if (unread.length && op.t === 'restore' && 'ok' in result) {
         space.answered(op, result)
         restored.add(one)
