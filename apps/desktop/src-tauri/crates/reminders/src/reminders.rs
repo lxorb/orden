@@ -14,7 +14,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::{Deserialize, Serialize};
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager as _};
 
 use link::Act;
 use orden_base::paths::config_dir;
@@ -244,8 +244,7 @@ fn answered(kept: &HashMap<String, Kept>, press: &Arrived) -> Option<Pressed> {
     })
 }
 pub struct Host {
-    #[cfg(target_os = "macos")]
-    pub reopen: fn(&AppHandle),
+    pub shown: fn(&AppHandle),
     pub quit: fn(&AppHandle),
     pub in_tray: fn() -> bool,
     pub notify: fn(&AppHandle, String, String),
@@ -263,23 +262,18 @@ pub fn start(app: &AppHandle, host: Host) {
     #[cfg(not(target_os = "macos"))]
     let _ = app;
 }
-pub fn pressed(app: &AppHandle, act: Act, id: &str, nonce: &str) {
-    press(app, act, id, Some(nonce));
-}
-#[cfg(target_os = "macos")]
-pub fn pressed_by_id(app: &AppHandle, act: Act, id: &str) {
-    press(app, act, id, None);
-    if let (None, Some(host)) = (orden_base::labels::host(app), host()) {
-        (host.reopen)(app);
-    }
-}
-fn press(app: &AppHandle, act: Act, id: &str, nonce: Option<&str>) {
-    if act == Act::Open {
-        if let Some(window) = orden_base::labels::host(app) {
-            let _ = window.show();
-            orden_placement::placement::raised(&window);
+pub(crate) fn window_for(app: &AppHandle, in_front: bool) {
+    let on_main = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        if let Some(host) = host() {
+            if in_front || orden_base::labels::host(&on_main).is_none() {
+                (host.shown)(&on_main);
+            }
         }
-    }
+    });
+}
+fn pressed(app: &AppHandle, act: Act, id: &str, nonce: Option<&str>) {
+    window_for(app, act == Act::Open);
     let press = Arrived { act, id: id.to_string(), nonce: nonce.map(str::to_string) };
     let app = app.clone();
     orden_base::lane::aside(move || {
@@ -295,7 +289,7 @@ pub fn answer_link(app: &AppHandle, url: &str) -> bool {
         return false;
     }
     if let Some((act, id, nonce)) = link::parsed(url) {
-        pressed(app, act, &id, &nonce);
+        pressed(app, act, &id, Some(&nonce));
     }
     true
 }

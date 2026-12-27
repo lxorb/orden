@@ -6,10 +6,11 @@ import pathlib
 import subprocess
 import threading
 import time
+import winreg
 from ctypes import wintypes
 from typing import Any, NamedTuple
 from fresh_app import emptied, ended, fresh, reports_of
-from native_app import Driven, run, waited
+from native_app import Driven, Hand, run, waited
 ASKED = ["nl-NL"]
 WITHIN = 5
 OWED = "Typed just before the session ended"
@@ -139,11 +140,64 @@ def cut_short(app: Driven, folder: pathlib.Path) -> list[str]:
     if (cut := leaving(folder)) is not True:
         wrong.append(f"the marker of the quit Windows cut short says leaving {cut}, not true")
     return wrong
+def named_to_the_system(app: Driven, identifier: str) -> None:
+    place = rf"Software\Classes\AppUserModelId\{identifier}"
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, place) as key:
+        winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, "Orden")
+    app.ends.append(lambda: winreg.DeleteKey(winreg.HKEY_CURRENT_USER, place))
+def card_pressed(hand: Hand) -> None:
+    def over() -> str:
+        return hand.under().split(", in front")[0]
+    def pressed_away() -> bool:
+        if over() != centre:
+            return True
+        hand.press(True)
+        hand.press(False)
+        return False
+    hand.move(user32.GetSystemMetrics(0) - 180, 265)
+    before = over()
+    hand.tap("Super_L", "n")
+    if not waited(lambda: over() != before, 15):
+        raise SystemExit(f"the notification centre did not open: {before}")
+    centre = over()
+    if not waited(pressed_away, 15, 1):
+        raise SystemExit(f"no card of the notification centre took the press {centre}")
+def pressed(app: Driven, folder: pathlib.Path) -> list[str]:
+    started(app, folder)
+    pid, hand, wrong = app.process.pid, Hand(), list[str]()
+    notes = app.eval("const ws = orden.workspace, root = ws.activeSpace.root; return [await ws.noteFrom('Pressed', root), await ws.noteFrom('Beside', root)]", 30)
+    if not isinstance(notes, list) or not all(notes):
+        raise SystemExit(f"the notes to lead to were not made: {notes}")
+    app.spawn("--quick-add")
+    if not waited(lambda: len(documents_of(pid)) > 1, 60):
+        raise SystemExit("the quick add, which keeps the app up without a window, did not open")
+    notice = {"tag": "drive", "title": "Pressed by the drive", "body": "", "from": "", "silent": True, "lead": json.dumps({"to": "note", "path": notes[0]}), "reply": None}
+    link = "orden://reminder?act=open&id=00ff&n=00ff"
+    for name, press, leads in [("a notification", lambda: card_pressed(hand), notes[0]), ("a reminder", lambda: app.spawn(link), notes[1])]:
+        shown = app.eval(f"await orden.workspace.open({json.dumps(notes[1])}); await orden.invoke('notice_show', {{ notice: {json.dumps(notice)} }}); return true", 30)
+        if shown is not True:
+            raise SystemExit(f"the notification was not shown: {shown}")
+        app.eval("await orden.invoke('tray_keep', { on: true }); await orden.invoke('quick_add_hide', { raise: false }); requestAnimationFrame(() => orden.invoke('plugin:window|destroy', { label: 'main' })); return true", 30)
+        if waited(lambda: not documents_of(pid), 20) is not True or app.process.poll() is not None:
+            raise SystemExit(f"the app is not in the tray without a window: windows {documents_of(pid)}, ended {app.process.poll()}")
+        press()
+        if not waited(lambda: bool(documents_of(pid)), 30):
+            raise SystemExit(f"a press on {name} opened no window; the pointer {hand.under()}")
+        if not waited(lambda: user32.GetForegroundWindow() in documents_of(pid), 10):
+            wrong.append(f"the window a press on {name} opened is not in front: {hand.under()}")
+        app.launched()
+        if app.until(f"return orden.workspace.active?.path === {json.dumps(leads)} || null", 30) is not True:
+            wrong.append(f"the window a press on {name} opened shows {app.eval('return orden.workspace.active?.path')}, not {leads}")
+        if app.until("return (await orden.invoke('notices_pressed')).length === 0 || null", 10) is not True:
+            wrong.append(f"a press on {name} was still held after its window had it")
+        print(f"a press on {name} without a window brought one up", flush=True)
+    return wrong
 def walk(app: Driven, args: argparse.Namespace) -> None:
     folder = reports_of(args.identifier)
     app.ends.append(lambda: emptied(folder))
+    named_to_the_system(app, args.identifier)
     ways = [(way.name, lambda way=way: ending(app, folder, way)) for way in WAYS]
-    for name, told in [*ways, ("with a page that hangs", lambda: cut_short(app, folder))]:
+    for name, told in [("pressed from the tray", lambda: pressed(app, folder)), *ways, ("with a page that hangs", lambda: cut_short(app, folder))]:
         try:
             wrong = told()
         except (SystemExit, OSError) as error:

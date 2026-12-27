@@ -181,11 +181,7 @@ pub fn answered(app: &AppHandle, window: &str, lead: &str, text: Option<String>)
     let id = crate::reminders::fresh_nonce();
     PRESSES.held().push(Pressed { id, lead: lead.into(), text, window: window.into() });
     let Some(window) = answering(app, window) else {
-        #[cfg(target_os = "macos")]
-        if let Some(host) = crate::reminders::host() {
-            (host.reopen)(app);
-        }
-        return;
+        return crate::reminders::window_for(app, opens);
     };
     if opens {
         let _ = window.show();

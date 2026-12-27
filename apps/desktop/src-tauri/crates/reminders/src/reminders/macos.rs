@@ -122,8 +122,8 @@ fn answered(response: &UNNotificationResponse) {
             UNUserNotificationCenter::currentNotificationCenter()
                 .addNotificationRequest_withCompletionHandler(&again, None);
         }
-        DONE => super::pressed_by_id(app, Act::Done, &id),
-        _ => super::pressed_by_id(app, Act::Open, &id),
+        DONE => super::pressed(app, Act::Done, &id, None),
+        _ => super::pressed(app, Act::Open, &id, None),
     }
 }
 pub fn reply_words(placeholder: &str, send: &str) {

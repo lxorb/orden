@@ -35,7 +35,7 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
             asked_to_end(app);
         }
         #[cfg(target_os = "macos")]
-        RunEvent::Reopen { has_visible_windows: false, .. } => launch::reopen(app),
+        RunEvent::Reopen { has_visible_windows: false, .. } => launch::shown(app),
         RunEvent::ExitRequested { code, api, .. } => exit_requested(app, code, &api),
         RunEvent::Exit => {
             orden_crashes::crashes::ended_well();

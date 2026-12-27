@@ -514,9 +514,9 @@ jobs:
           if-no-files-found: ignore
           retention-days: 5
 
-      - name: A Windows session that ends runs the app's quit whatever window hears it first, and the app keeps what it and its engine were just given
+      - name: A press on a notification opens a window where the tray has none, and a Windows session that ends runs the app's quit whatever window hears it first and keeps what the app and its engine were just given
         if: ${{ !cancelled() && env.EXE != '' && runner.os == 'Windows' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' session-end ')) }}
-        timeout-minutes: 10
+        timeout-minutes: 12
         run: python scripts/session-end-drive.py --exe "$EXE" --identifier "$IDENTIFIER"
 
       - name: The app quits as a person quits it, and leaves nothing behind

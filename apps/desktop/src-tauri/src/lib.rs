@@ -641,8 +641,7 @@ fn reminders_started(handle: &tauri::AppHandle) {
     orden_reminders::reminders::start(
         handle,
         orden_reminders::reminders::Host {
-            #[cfg(target_os = "macos")]
-            reopen: launch::reopen,
+            shown: launch::shown,
             quit: lifecycle::quit,
             in_tray: orden_agents::shell::in_tray,
             notify: orden_agents::shell::notify,

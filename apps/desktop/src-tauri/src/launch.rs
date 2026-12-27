@@ -284,27 +284,15 @@ pub fn brought_up(window: &tauri::Window) {
     bring_forward(window);
 }
 pub fn shown(app: &AppHandle) {
-    match host(app) {
-        Some(window) => brought_up(&window),
-        None => open_for_what_waits(app),
+    open_for_what_waits(app);
+    if let Some(window) = host(app) {
+        brought_up(&window);
     }
 }
 pub fn open_for_what_waits(app: &AppHandle) {
     let launched = app.try_state::<Pending>().is_some_and(|pending| pending.0.held().launched);
     if launched && document_windows(app).is_empty() {
         let _ = open_again(app);
-    }
-}
-#[cfg(target_os = "macos")]
-pub fn reopen(app: &AppHandle) {
-    match host(app) {
-        Some(window) => {
-            let _ = window.show();
-            bring_forward(&window);
-        }
-        None => {
-            let _ = open_again(app);
-        }
     }
 }
 #[tauri::command]
