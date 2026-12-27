@@ -405,6 +405,26 @@ describe('marks', () => {
             expect(saying(renderMarkdown(htmlToMarkdown(html))), html).toBe(saying(html))
           }
   })
+  test('and the words beside them are read back as the page showed them', () => {
+    const saying = (html: string) =>
+      html
+        .replace(/<[^>]*>|\s/g, '')
+        .replace(/&quot;/g, '"')
+        .replace(/&lt;/g, '<')
+        .replace(/&gt;/g, '>')
+        .replace(/&amp;/g, '&')
+    const said = ['a', '!', '&lt;', '[', ']', ':', '/em&gt;', '(b)', '\\', '`', 'https://a.b/']
+    const wraps = ['<u>', '<mark>', '<sup>', '<code>', '<a href="https://u.co/">', '<a href="https://u.co/"><br><br>']
+    const pieces = said.flatMap((words) => [
+      words,
+      ...wraps.map((open) => `${open}${words}</${/\w+/.exec(open)?.[0] ?? ''}>`),
+    ])
+    for (const one of pieces)
+      for (const next of pieces) {
+        const html = `<p>x${one}${next}</p>`
+        expect(saying(renderMarkdown(htmlToMarkdown(html))), html).toBe(saying(html))
+      }
+  })
 })
 
 describe('a form', () => {

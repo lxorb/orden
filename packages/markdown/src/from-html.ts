@@ -1,9 +1,10 @@
 import TurndownService from 'turndown'
 import { gfm } from 'turndown-plugin-gfm'
 import { escapeText } from './escapes'
+import { blockParser } from './grammar'
 import { HIGHLIGHT_COLOURS } from './highlights'
 import { appHref, safeHref, safeSrc } from './html'
-import { marked } from './marks'
+import { codeTagged, marked, SEAM } from './marks'
 import { tagNameAt } from './tags'
 import { taskWords } from './task-line'
 
@@ -310,6 +311,11 @@ function tagsOf(node: Element): string[] {
   if (own && own !== 'strong' && own !== 'em') tags.add(own)
   return [...tags]
 }
+const around = (content: string, opening: string, closing: string): string =>
+  content
+    .split(/(\n\s*\n)/u)
+    .map((words) => words.replace(/\S(?:[^]*\S)?/u, (said) => opening + said + closing))
+    .join('')
 function linkedBlocks(content: string, target: string): string {
   let fenced = false
   const blocks = content
@@ -412,8 +418,7 @@ function converter(options: FromHtmlOptions, sheet: boolean): TurndownService {
     },
   })
   service.use(gfm)
-  let insideLinks = 0
-  service.escape = (text) => escapeText(text, { addresses: insideLinks === 0 })
+  service.escape = (text) => escapeText(text, { addresses: true }).replace(/\S(?=\s*$)/u, `$&${SEAM}`)
   service.remove((node) => {
     const name = node.nodeName.toLowerCase()
     return NEVER.includes(name) || (name === 'form' && !formSays(node))
@@ -425,6 +430,10 @@ function converter(options: FromHtmlOptions, sheet: boolean): TurndownService {
     })
   service.remove((node) => drawnBeside(node))
   const indexIn = indexer()
+  service.addRule('code', {
+    filter: 'code',
+    replacement: (content) => content && codeTagged(content.replace(/\r?\n|\r/g, ' ')),
+  })
   service.addRule('marks', {
     filter: (node) =>
       node.nodeName in TAGS ||
@@ -437,10 +446,7 @@ function converter(options: FromHtmlOptions, sheet: boolean): TurndownService {
         .map((tag) => (tag === 'mark' && toned ? `<mark class="${node.className}">` : `<${tag}>`))
         .join('')
       const closing = tags.map((tag) => `</${tag}>`).reverse()
-      return content
-        .split(/(\n\s*\n)/u)
-        .map((words) => words.replace(/\S(?:[^]*\S)?/u, (said) => opening + said + closing.join('')))
-        .join('')
+      return around(content, opening, closing.join(''))
     },
   })
   service.addRule('heading', {
@@ -490,11 +496,7 @@ function converter(options: FromHtmlOptions, sheet: boolean): TurndownService {
         .replace(/\n+$/, '\n')
         .replace(/\n/g, `\n${indent}`)
         .replace(/^(\[[ x]\])\s*/, '$1 ')
-        .replace(
-          /^(\[[ x]\] )([^\n]*)/,
-          (_, box: string, words: string) =>
-            box + (options.plainTasks === true ? taskWords(marked(words)) : withFields(words)),
-        )
+        .replace(/^(\[[ x]\] )([^\n]*)/, (line) => (options.plainTasks === true ? line : withFields(line)))
       const ended = body.replace(/\n[ \t]*$/, '\n')
       const ends = node.nextSibling && !ended.endsWith('\n') ? '\n' : ''
       return `${marker} ${ended}${ends}`
@@ -583,21 +585,12 @@ function converter(options: FromHtmlOptions, sheet: boolean): TurndownService {
     },
   })
   service.addRule('link', {
-    filter: (node) => {
-      const href = node.nodeName === 'A' ? node.getAttribute('href') : null
-      if (!href) return false
-      if (mayPointAt(href, options)) insideLinks += 1
-      return true
-    },
+    filter: (node) => node.nodeName === 'A' && !!node.getAttribute('href'),
     replacement: (content, node) => {
       const href = node.getAttribute('href') ?? ''
-      if (mayPointAt(href, options)) insideLinks -= 1
       if (inCode(node) || !mayPointAt(href, options)) return content
       const target = `${destination(href)}${titleOf(node)}`
-      if (content.includes('\n\n') || node.querySelector(BLOCKS)) {
-        return linkedBlocks(content, target)
-      }
-      return `[${content}](${target})`
+      return holdsBlock(node) ? linkedBlocks(content, target) : around(content, '[', `](${target})`)
     },
   })
   service.addRule('tag', {
@@ -707,7 +700,22 @@ function tidy(markdown: string): string {
   }
   return kept.join('\n').trim()
 }
+function plainTasked(written: string): string {
+  let out = ''
+  let at = 0
+  blockParser.parse(written).iterate({
+    enter({ name, from }) {
+      if (name !== 'Task') return
+      out += written.slice(at, from)
+      const end = written.indexOf('\n', from)
+      at = end < 0 ? written.length : end
+      out += taskWords(written.slice(from, at))
+    },
+  })
+  return out + written.slice(at)
+}
 export function htmlToMarkdown(html: string, options: FromHtmlOptions = {}): string {
   if (!html.trim()) return ''
-  return marked(tidy(converter(options, fromASheet(html)).turndown(html)))
+  const written = marked(tidy(converter(options, fromASheet(html)).turndown(html)))
+  return options.plainTasks === true ? plainTasked(written) : written
 }
