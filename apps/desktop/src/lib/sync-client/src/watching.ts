@@ -130,34 +130,41 @@ export async function watchFolders(how: Watching): Promise<Watched> {
       })
     }
     const landed = landedElsewhere(news.changes)
-    let knot: SpaceState | null | undefined
-    const judge = async () => {
-      knot = await tangled(how, news)
-    }
-    if (news.changes.length) queue.push({ root: news.root, run: judge, tree: false })
-    for (const change of news.changes) {
+    let astray = false
+    let clear: boolean | undefined
+    for (const [at, change] of news.changes.entries()) {
       const to = change.kind === 'removed' ? landed.get(change.path) : undefined
       queue.push({
         root: news.root,
         run: async () => {
-          if (knot === undefined) return
-          if (knot && !(await plain(how.engine, change))) {
+          const unread = () => {
             const held = how.engine.heldAt(change.path)
-            if (held) knot.put(held, { mtime: null })
+            if (held) how.engine.placed(change.path)?.space.put(held, { mtime: null })
+          }
+          if (astray) {
+            unread()
             return
           }
-          if (to !== undefined) lockedAlike(change.path, to)
-          behind(how.engine.placed(change.path)?.space.id)
-          return changed(how, change).finally(() => {
-            const stands = change.kind === 'removed' && how.engine.heldAt(change.path)
-            if (!stands) how.tell({ ...news, changes: [change], scan: false })
-          })
+          astray = true
+          const sure = await plain(how.engine, change)
+          if (!sure && change.kind === 'renamed' && change.dir) return
+          if (!sure) clear ??= !(await tangled(how, news.root, news.changes.slice(at)))
+          if (sure || clear) {
+            if (to !== undefined) lockedAlike(change.path, to)
+            behind(how.engine.placed(change.path)?.space.id)
+            const stands = () => change.kind === 'removed' && how.engine.heldAt(change.path)
+            await changed(how, change).finally(() => {
+              if (!stands()) how.tell({ ...news, changes: [change], scan: false })
+            })
+            if (stands()) return
+          } else unread()
+          astray = false
         },
         tree: change.kind !== 'modified' || !how.engine.heldAt(change.path),
       })
     }
     const rest = async () => {
-      if (knot === null) return
+      if (!astray && clear !== false) return
       for (const [from, to] of landed) lockedAlike(from, to)
       await scan(anew(news.root)).finally(() => how.changed(true))
     }
@@ -223,18 +230,11 @@ async function changed(how: Omit<Watching, 'hear' | 'tell'>, change: SpaceChange
       await gone(engine, change.from)
       return engine.foreign(change.path, change.dir)
     }
-    const entry = engine.heldAt(change.from)
-    const respelled = entry !== null && entry === engine.heldAt(change.path)
-    const left = respelled || !(await disk.lies(change.from))
     const there = await disk.lies(change.path)
-    if (!left && there) lockedAlike(change.from, change.path)
-    if (left && there && !engine.ownWork(change.from) && !engine.ownWork(change.path)) {
-      if (entry) {
-        await engine.moved(change.from, change.path)
-        return
-      }
-    }
-    if (left) await gone(engine, change.from)
+    const own = engine.ownWork(change.from) || engine.ownWork(change.path)
+    if (there && !own && (await plain(engine, change))) return engine.moved(change.from, change.path)
+    if (there && (await disk.lies(change.from))) lockedAlike(change.from, change.path)
+    await gone(engine, change.from)
     if (there) await engine.foreign(change.path, change.dir)
     return
   }
@@ -263,21 +263,21 @@ async function plain(engine: Engine, change: SpaceChange): Promise<boolean> {
   if (change.kind !== 'renamed') return false
   const [was, holder] = [engine.heldAt(change.from), engine.heldAt(change.path)]
   const { disk } = engine.placed(change.from)?.space ?? {}
-  return was !== null && (holder ? holder === was : !(await disk?.lies(change.from)))
+  return was !== null && (holder ? holder === was : change.dir || !(await disk?.lies(change.from)))
 }
 async function tangled(
   { engine, ready }: Omit<Watching, 'hear' | 'tell'>,
-  { root, changes }: SpaceNews,
-): Promise<SpaceState | null> {
+  root: string,
+  changes: readonly SpaceChange[],
+): Promise<boolean> {
   const space = spaceAt(engine, root)
-  if (!space || !ready(space.id) || !(await space.disk.here())) return null
+  if (!space || !ready(space.id) || !(await space.disk.here())) return false
   const told = new Map<string, number>()
   for (const one of changes) {
     const inside = relative(root, one.path, engine.core.world.foldsCase)
-    if (one.kind === 'removed' || one.dir || inside === null || !carries(engine, one.path, false)) continue
-    if (!(await plain(engine, one))) told.set(inside, one.size)
+    if (one.kind !== 'removed' && inside !== null && carries(engine, one.path, one.dir)) told.set(inside, one.size)
   }
-  return (await displaced(engine.core, space, told)) ? space : null
+  return displaced(engine.core, space, told)
 }
 interface Found {
   one: Listed

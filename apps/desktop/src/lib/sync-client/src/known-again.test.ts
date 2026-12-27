@@ -288,6 +288,7 @@ async function outsideWorld(stood = THREE) {
   const outside = {
     mv,
     rm: (name: string) => disk.remove(full(name)),
+    rmdir: (name: string) => disk.rmdir(full(name)),
     type: (name: string, text: string) => disk.typed(full(name), text),
     saved: async (name: string, text: string) => {
       await disk.remove(full(name))
@@ -336,6 +337,9 @@ async function outsideWorld(stood = THREE) {
       said.push({ kind: 'removed', path, dir: had.dir, id: had.id })
       return true
     }
+    const spelled = new Map(there.map((one) => [one.path.toLowerCase(), one.id]))
+    const respelled = (path: string) => (spelled.get(path.toLowerCase()) ?? known.get(path)?.id) !== known.get(path)?.id
+    for (const path of [...known.keys()].sort()) if (respelled(path)) leaves(path)
     while (there.filter(arrives).length || another() || [...known.keys()].sort().filter(leaves).length);
     for (const one of there) {
       const had = known.get(one.path)
@@ -526,6 +530,132 @@ describe('words that show which note a file is (lxorb/orden-issues#3015)', () =>
     expect(onDisk()).toEqual({ 'S/Z.md': wordsOf('B'), 'S/Y.md': is })
     const now = ['S', 'S/Z.md', 'S/Y.md'].map((path) => space().heldAt(path)?.id)
     expect(now).toEqual(['T', 'T/B.md', 'T/C.md'].map((path) => ids[path]))
+  })
+  const FOLDERS: Record<string, [Case[1], string[], Record<string, string>]> = {
+    'two folders renamed in a row': [
+      async (disk) => {
+        await disk.mv('R', 'S')
+        await disk.mv('T', 'R')
+      },
+      ['renamed R S', 'renamed T R'],
+      { R: 'S', 'R/A.md': 'S/A.md', 'R/E.md': 'S/E.md', T: 'R', 'T/A.md': 'R/A.md', 'A.md': 'A.md' },
+    ],
+    'a folder in the place of the one it was in': [
+      async (disk) => {
+        await disk.mv('T', 'R/T')
+        await disk.mv('R', 'S')
+        await disk.mv('S/T', 'R')
+      },
+      ['renamed R S', 'renamed T R'],
+      { R: 'S', 'R/A.md': 'S/A.md', 'R/E.md': 'S/E.md', T: 'R', 'T/A.md': 'R/A.md', 'A.md': 'A.md' },
+    ],
+    'a folder copied, and the first removed': [
+      async (disk) => {
+        await disk.type('S/A.md', 'in T\n')
+        await disk.rm('T/A.md')
+        await disk.rmdir('T')
+      },
+      ['created S', 'created S/A.md', 'removed T'],
+      { R: 'R', 'R/A.md': 'R/A.md', 'R/E.md': 'R/E.md', T: 'S', 'T/A.md': 'S/A.md', 'A.md': 'A.md' },
+    ],
+    'a folder renamed and its name used again': [
+      async (disk) => {
+        await disk.mv('R', 'S')
+        await disk.mv('A.md', 'R/A.md')
+      },
+      ['renamed R S', 'created R', 'renamed A.md R/A.md'],
+      { R: 'S', 'R/A.md': 'S/A.md', 'R/E.md': 'S/E.md', T: 'T', 'T/A.md': 'T/A.md', 'A.md': 'R/A.md' },
+    ],
+    'notes that go on in a row after their folder was renamed': [
+      async (disk) => {
+        await disk.mv('R', 'S')
+        await disk.mv('S/A.md', 'R/A.md')
+        await disk.mv('A.md', 'S/A.md')
+      },
+      ['renamed R S', 'created R', 'renamed S/A.md R/A.md', 'renamed A.md S/A.md'],
+      { R: 'S', 'R/A.md': 'R/A.md', 'R/E.md': 'S/E.md', T: 'T', 'T/A.md': 'T/A.md', 'A.md': 'S/A.md' },
+    ],
+  }
+  test.each(Object.entries(FOLDERS))('%s: each note stays with its file', async (_, [act, said, goes]) => {
+    const stood = { 'A.md': 'top\n', 'R/A.md': 'in R\n', 'R/E.md': '', 'T/A.md': 'in T\n' }
+    const { run, news, onDisk, space, ids, tabs } = await outsideWorld(stood)
+    await run('open', act)
+    expect(news()).toEqual(said)
+    const now = Object.entries(ids).map(([was, id]) => [was, space().entries.get(id)?.local_path])
+    expect(Object.fromEntries(now)).toEqual(goes)
+    expect(onDisk()).toEqual(Object.fromEntries(Object.entries(stood).map(([was, words]) => [goes[was], words])))
+    for (const was of Object.keys(stood)) expect(tabs()[was]).toBe(goes[was])
+  })
+  test('a folder given the name of a removed one in other capitals keeps its notes, and what follows goes by the disk', async () => {
+    const stood = {
+      'P/x.md': 'in P\n',
+      'P/z.md': 'more in P\n',
+      'Q/x.md': 'in Q\n',
+      'Q/y.md': 'more in Q\n',
+      'R/A.md': 'in R\n',
+    }
+    const { run, news, onDisk, space, ids, shows } = await outsideWorld(stood)
+    await run('open', async (disk) => {
+      await disk.rm('Q/x.md')
+      await disk.rm('Q/y.md')
+      await disk.rmdir('Q')
+      await disk.mv('P', 'q')
+      await disk.mv('q/x.md', 'R/n.md')
+    })
+    expect(news()).toEqual(['removed Q', 'renamed P q', 'renamed q/x.md R/n.md'])
+    const at = (was: string) => space().entries.get(ids[was]!)?.local_path.toLowerCase()
+    expect([at('P/x.md'), at('P/z.md'), at('Q/x.md'), at('Q/y.md')]).toEqual(['r/n.md', 'q/z.md', '', ''])
+    await run('closed', () => Promise.resolve())
+    expect(onDisk()).toEqual({ 'q/z.md': 'more in P\n', 'R/n.md': 'in P\n', 'R/A.md': 'in R\n' })
+    expect(await shows()).toMatchObject({ 'P/x.md': ['n.md', 'in P\n'], 'P/z.md': ['z.md', 'more in P\n'] })
+  })
+  const OTHER_CAPITALS = { 'A.md': 'one\n', 'P/x.md': 'p x\n', 'Q/x.md': 'q x\n', 'R/x.md': 'two\n' }
+  const otherCapitals = async (disk: OutsideWorld['outside']) => {
+    await disk.rm('Q/x.md')
+    await disk.rmdir('Q')
+    await disk.mv('P', 'q')
+  }
+  test('files of one time and size are read when what is told before them cannot be followed', async () => {
+    const { run, shows, disk } = await outsideWorld(OTHER_CAPITALS)
+    for (const path of disk.files.keys()) disk.times.set(path, 500)
+    await run('closed', () => Promise.resolve())
+    await run('open', async (outside) => {
+      await otherCapitals(outside)
+      await outside.swap('A.md', 'R/x.md')
+    })
+    expect(await shows()).toMatchObject({ 'A.md': ['x.md', 'one\n'], 'R/x.md': ['A.md', 'two\n'] })
+  })
+  test('a removed note is not taken for one renamed out of the folder that has its name now', async () => {
+    const { run, space, ids } = await outsideWorld(OTHER_CAPITALS)
+    await run('open', async (disk) => {
+      await otherCapitals(disk)
+      await disk.mv('q/x.md', 'R/n.md')
+      await disk.type('R/n.md', 'later\n')
+      await disk.swap('A.md', 'R/x.md')
+    })
+    const now = space().heldAt('R/n.md')
+    expect(now).toBeTruthy()
+    expect(Object.values(ids)).not.toContain(now?.id)
+  })
+  test('a removal the disk does not show leaves no note without its file', async () => {
+    const { run, news, onDisk, space } = await outsideWorld({ 'C.md': '', 'T/A.md': '', 'T/B.md': 'in T\n' })
+    await run('open', async (disk) => {
+      await disk.mv('T', 's')
+      await disk.rm('s/A.md')
+      await disk.mv('C.md', 'T/a.md')
+    })
+    expect(news()).toEqual(['removed T/A.md', 'renamed T s', 'created T', 'renamed C.md T/a.md'])
+    const held = [...space().entries.values()].filter((one) => one.kind === 'note' && one.local_path && !one.deleted)
+    const lower = (paths: string[]) => paths.map((path) => path.toLowerCase()).sort()
+    expect(lower(held.map((one) => one.local_path))).toEqual(lower(Object.keys(onDisk())))
+  })
+  test('two empty notes renamed in a row leave every file at the name it was given', async () => {
+    const { run, onDisk } = await outsideWorld({ 'A.md': '', 'B.md': '' })
+    await run('open', async (disk) => {
+      await disk.mv('A.md', 'C.md')
+      await disk.mv('B.md', 'A.md')
+    })
+    expect(onDisk()).toEqual({ 'A.md': '', 'C.md': '' })
   })
   test.each(['open', 'closed'] as const)('words in two places show nothing, while it is %s', async (how) => {
     const { run, shows } = await outsideWorld()

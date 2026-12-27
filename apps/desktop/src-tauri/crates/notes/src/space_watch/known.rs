@@ -526,6 +526,18 @@ mod tests {
         );
     }
     #[test]
+    fn a_folder_renamed_to_the_name_another_just_left_is_told_after_it() {
+        let (dir, mut space) = space_with(&["R/A.md", "T/A.md"]);
+        let root = dir.path();
+        for (from, to) in [("R", "S"), ("T", "R")] {
+            orden_base::carry::replace(&root.join(from), &root.join(to)).expect("renamed");
+        }
+        assert_eq!(
+            said(&settle(&mut space, root, &["R", "S", "T"])),
+            ["renamed R S", "renamed T R"]
+        );
+    }
+    #[test]
     fn a_folder_that_takes_the_place_of_another_is_told_by_what_is_in_it() {
         let (dir, mut space) = space_with(&["Trip/Day.md", "New/Night.md", "New/In/Low.md"]);
         let root = dir.path();
