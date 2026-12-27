@@ -1,4 +1,4 @@
-import { whenQuiet, quietly } from '../../platform/src/api'
+import { tried, whenQuiet, quietly } from '../../platform/src/api'
 import type { DatabaseName } from './databases'
 
 export type Steps<Result> = Generator<IDBRequest, Result>
@@ -112,14 +112,17 @@ export function heldDatabase(
   const held: HeldDatabase = {
     within(stores, mode, work) {
       const names = [stores].flat()
+      let tx: IDBTransaction | undefined
       const beginning = begun(names, mode)
-      const change = beginning.then((tx) => whole(tx, () => work(...names.map((name) => tx.objectStore(name)))))
+      const change = beginning.then((on) => whole((tx = on), () => work(...names.map((name) => on.objectStore(name)))))
       if (answersWithin === undefined) return change
       return new Promise((resolve, reject) => {
         const patience = whenQuiet(() => {
+          const back = tried(() => (tx?.abort(), true))
           held.close()
-          beginning.then((tx) => tx.abort()).catch(quietly)
-          reject(new Error(`${names.join(' and ')} did not answer`))
+          beginning.then((on) => on.abort()).catch(quietly)
+          const said = back ? 'did not answer and took it back' : 'has not said yet whether it kept it'
+          reject(new Error(`${names.join(' and ')} ${said}`))
         }, answersWithin)
         patience()
         change.then(resolve, reject).finally(() => patience.cancel())

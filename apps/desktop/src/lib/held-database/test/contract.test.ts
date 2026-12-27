@@ -37,3 +37,23 @@ test('a database that cannot be opened is never taken for one that is not there'
   await expect(existingDatabase('held-nowhere')).rejects.toThrow('the browser would not')
   opening.mockRestore()
 })
+test('at its limit a change is told as taken back only when nothing of it stays, and one being kept is told as not known', async () => {
+  const upgrade = (request: IDBOpenDBRequest) => request.result.createObjectStore('s')
+  const [held, patient] = [heldDatabase('orden-scans', 1, upgrade, 250), heldDatabase('orden-scans', 1, upgrade)]
+  const kept = () => patient.within('s', 'readonly', (store) => store.getAllKeys())
+  expect(await kept()).toEqual([])
+  const neverSaid = held.within('s', 'readwrite', function* (store) {
+    yield store.put(1, 'kept')
+    store.transaction.oncomplete = null
+    store.transaction.commit()
+  })
+  await expect(neverSaid).rejects.toThrow('has not said yet whether it kept it')
+  expect(await kept()).toEqual(['kept'])
+  const silent = held.within('s', 'readwrite', function* (store) {
+    yield store.put(1, 'silent')
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 300)
+    yield store.count()
+  })
+  await expect(silent).rejects.toThrow('did not answer and took it back')
+  expect(await kept()).toEqual(['kept'])
+})
