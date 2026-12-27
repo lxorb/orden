@@ -92,6 +92,11 @@ vi.mock('../../platform/src/tauri', () => ({
       if (host.unsure) return Promise.reject(new Error('the disk would not say'))
       return Promise.resolve(notes.has(path) || unreadable.has(path))
     }
+    if (command === 'gone_from') {
+      asked.push({ command: `gone_from ${path}`, raw: args?.raw })
+      if (host.unsure) return Promise.reject(new Error('the disk would not say'))
+      return Promise.resolve((args as { names: string[] }).names.filter((name) => !notes.has(`${path}/${name}`)))
+    }
     if (command === 'delete_note') {
       deleted.push(path)
       notes.delete(path)
@@ -430,7 +435,8 @@ describe('a note removed for good', () => {
   })
 })
 describe('a space whose folder is not there', () => {
-  const into = (rootId: string | null) => {
+  type Rooted = ConstructorParameters<typeof RootDisk>[1]
+  const into = (rootId: string | null, drives: Rooted['drives'] = () => []) => {
     const world = appWorld(() => null, {
       written: () => undefined,
       left: () => Promise.resolve(false),
@@ -438,7 +444,7 @@ describe('a space whose folder is not there', () => {
       moved: () => Promise.resolve(),
       gone: () => Promise.resolve(),
     })
-    return new RootDisk({ ...world, drives: true }, { row: { root: '/s' }, rootId, drives: () => [] })
+    return new RootDisk({ ...world, drives: true }, { row: { root: '/s' }, rootId, drives })
   }
   test('has nothing written, made, moved or removed in it, until it is there', async () => {
     rootIs.id = null
@@ -469,6 +475,20 @@ describe('a space whose folder is not there', () => {
     rootIs.id = 'drive'
     await disk.write('/s/New.md', 'words', GONE)
     expect(notes.get('/s/New.md')).toBe('words')
+  })
+  test('says none of its files is gone, and says it of many files with one question for each folder', async () => {
+    notes.set('/s/Trip/Here.md', 'here')
+    notes.set('/s/a\\b.md', 'a name with a backslash')
+    const files = ['Plan.md', 'Lost.md', 'a\\b.md', 'Trip/Here.md', 'Trip/A.md', 'Trip/B.md']
+    asked.length = 0
+    const drive = { local_path: 'Trip', written_hash: 'stick' }
+    const drives = (path: string, below: boolean) => (below || path.startsWith('Trip') ? [drive] : [])
+    expect([...(await into('disk', drives).goneOf(files))]).toEqual(['Lost.md'])
+    expect(asked.map((one) => one.command)).toEqual(['gone_from /s', 'gone_from /s/Trip'])
+    expect([...(await into('disk').goneOf(files))]).toEqual(['Lost.md', 'Trip/A.md', 'Trip/B.md'])
+    expect([...(await into('drive').goneOf(files))]).toEqual([])
+    host.unsure = true
+    expect([...(await into('disk').goneOf(files))]).toEqual([])
   })
 })
 describe('a write by sync', () => {

@@ -173,6 +173,9 @@ export class MemoryDisk implements Disk {
   exists(path: string): Promise<boolean> {
     return Promise.resolve(this.found(path) !== undefined)
   }
+  goneFrom(folder: string, names: readonly string[]): Promise<readonly string[]> {
+    return Promise.resolve(names.filter((name) => this.found(`${folder}/${name}`) === undefined))
+  }
   folderAt(path: string): boolean {
     const at = this.found(path)
     return at !== undefined && this.folders.has(at)

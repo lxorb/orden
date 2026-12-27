@@ -411,6 +411,7 @@ export interface Commands {
   fresh_folder: { args: { path: string }; gives: string }
   global_keys: { args: {  }; gives: Keys }
   global_keys_change: { args: {  }; gives: undefined }
+  gone_from: { args: { path: string; names: readonly string[] }; gives: string[] }
   gpu_choose: { args: { on: boolean }; gives: undefined }
   gpu_drawing: { args: {  }; gives: Drawing }
   gpu_seen: { args: { renderer?: string | null | undefined }; gives: undefined }

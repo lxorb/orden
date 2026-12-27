@@ -19,16 +19,18 @@
   },
   {
     "name": "a file and a folder are there, and only the folder is one a space can be",
-    "given": { "a.md": "one", "Trip/": null },
+    "given": { "a.md": "one", "Trip/in.md": "two" },
     "steps": [
       ["file_there", { "path": "a.md" }, true],
       ["file_there", { "path": "Trip" }, true],
       ["file_there", { "path": "gone.md" }, false],
+      ["gone_from", { "path": "Trip", "names": ["a.md", "in.md", "b.md"] }, ["a.md", "b.md"]],
+      ["gone_from", { "path": "Gone", "names": ["a.md"] }, ["a.md"]],
       ["root_there", { "path": "a.md" }, false],
       ["root_there", { "path": "Trip" }, true],
       ["root_there", { "path": "Gone" }, false]
     ],
-    "after": { "a.md": "one", "Trip/": null }
+    "after": { "a.md": "one", "Trip/in.md": "two" }
   },
   {
     "name": "words written over a note keep its line endings and its byte order mark",

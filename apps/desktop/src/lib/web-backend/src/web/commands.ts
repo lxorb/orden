@@ -457,6 +457,10 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
   read_tree: ({ root, options, raw }) => tree(root, options ?? {}, raw === true),
   path_exists: there,
   file_there: there,
+  gone_from: async ({ path, names, raw }) => {
+    const stand = await Promise.all((names as string[]).map((name) => held(`${path}/${name}`, raw)))
+    return (names as string[]).filter((_, at) => !stand[at])
+  },
   held_at: async ({ path }) => {
     const root = spaceOf(normalise(path))
     return (await held(path, true)) ? { root, written: root, path } : null

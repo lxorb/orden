@@ -58,6 +58,7 @@ macro_rules! commands {
             orden_notes::notes::file_stamp,
             orden_notes::notes::set_file_times,
             orden_notes::notes::file_there,
+            orden_notes::notes::gone_from,
             orden_documents::assets::held_at,
             orden_notes::notes::note_evicted,
             orden_notes::notes::path_taken,
@@ -941,7 +942,7 @@ mod space_locks {
         "space_scan",
         "working_scan",
     ];
-    const READ_A_SPACE: [&str; 26] = [
+    const READ_A_SPACE: [&str; 27] = [
         "held_at",
         "read_asset",
         "same_pdf",
@@ -950,6 +951,7 @@ mod space_locks {
         "explorer_places",
         "file_stamp",
         "file_there",
+        "gone_from",
         "note_evicted",
         "path_taken",
         "settle_outside",

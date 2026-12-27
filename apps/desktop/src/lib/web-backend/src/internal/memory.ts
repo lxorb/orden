@@ -233,6 +233,8 @@ export class MemoryCrate {
       case 'path_taken':
       case 'file_there':
         return this.has(path)
+      case 'gone_from':
+        return (args.names as string[]).filter((name) => !this.has(`${path}/${name}`))
       case 'create_folder':
         this.put(path, null)
         break

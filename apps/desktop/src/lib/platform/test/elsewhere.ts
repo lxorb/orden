@@ -168,6 +168,7 @@ export const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
     'former_homes',
     'global_keys',
     'global_keys_change',
+    'gone_from',
     'gpu_choose',
     'gpu_drawing',
     'gpu_seen',

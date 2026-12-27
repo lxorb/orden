@@ -28,7 +28,7 @@ interface Place {
   now: RootId | null
 }
 export type Looks = Omit<RootDisk, 'write' | 'writeBytes' | 'move' | 'remove' | 'removeCopy' | 'mkdir'>
-export class RootDisk implements Required<Omit<Disk, 'keep' | 'exists'>> {
+export class RootDisk implements Required<Omit<Disk, 'keep' | 'exists' | 'goneFrom'>> {
   constructor(
     private readonly bare: Bare,
     private readonly space: Rooted,
@@ -100,6 +100,25 @@ export class RootDisk implements Required<Omit<Disk, 'keep' | 'exists'>> {
   }
   async gone(path: string): Promise<boolean> {
     return !(await this.lies(path)) && !(await this.bare.left?.(path))
+  }
+  async goneOf(files: readonly string[]): Promise<ReadonlySet<string>> {
+    const { root } = this.space.row
+    const [gone, folders] = [new Set<string>(), new Map<string, string[]>()]
+    for (const path of files) {
+      const at = path.lastIndexOf('/') + 1
+      const [above, name] = [path.slice(0, at), path.slice(at)]
+      const beside = folders.get(above)
+      if (beside) beside.push(name)
+      else folders.set(above, [name])
+    }
+    for (const [above, names] of folders) {
+      const { id } = this
+      const folder = above ? joinPath(root, above.slice(0, -1)) : root
+      const away = await this.bare.disk.goneFrom(folder, names)
+      if (!(await this.here(folder, id, false))) continue
+      for (const name of away) if (!(await this.bare.left?.(joinPath(root, above + name)))) gone.add(above + name)
+    }
+    return gone
   }
   async there(path: string, untold = false): Promise<Read | null> {
     const sure = (one: Read) => one.kind === 'text' || (one.kind === 'unread' && !!one.token)

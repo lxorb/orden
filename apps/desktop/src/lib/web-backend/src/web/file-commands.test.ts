@@ -97,7 +97,7 @@ async function follow(invoke: Invoke, { given, steps }: Case, root: string) {
     const held = Object.fromEntries(await Promise.all(names.map(stamped)))
     const sent = Object.entries(args).map(([key, value]) => {
       if (key === 'held') return [key, held]
-      if (Array.isArray(value)) return [key, String(value[0]).repeat(Number(value[1]))]
+      if (Array.isArray(value) && typeof value[1] === 'number') return [key, String(value[0]).repeat(value[1])]
       if (key === 'path' && typeof value === 'number') return [key, versions[value]?.path]
       if (PATHS.has(key) && command !== 'read_theme') return [key, `${root}/${String(value)}`]
       if (key === 'bytes') return [key, encoder.encode(String(value))]

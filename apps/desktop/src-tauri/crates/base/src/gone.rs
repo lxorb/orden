@@ -1,3 +1,5 @@
+use std::collections::HashSet;
+use std::ffi::OsStr;
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::Path;
@@ -14,6 +16,23 @@ pub fn says_gone(path: &Path, error: &io::Error) -> bool {
 }
 pub fn is_gone(path: &Path) -> bool {
     fs::symlink_metadata(path).is_err_and(|error| says_gone(path, &error))
+}
+pub fn gone_from<'a>(folder: &Path, names: &'a [String]) -> Vec<&'a String> {
+    let unfound = |name: &&String| {
+        Path::new(name).file_name() == Some(OsStr::new(name))
+            && fs::symlink_metadata(folder.join(name)).is_err_and(|error| no_such_name(&error))
+    };
+    let mut gone: Vec<_> = names.iter().filter(unfound).collect();
+    let lowered = |one: io::Result<fs::DirEntry>| Ok(one?.file_name().to_ascii_lowercase());
+    match fs::read_dir(folder).and_then(|all| all.map(lowered).collect::<io::Result<HashSet<_>>>())
+    {
+        Ok(listed) => gone.retain(|name| {
+            !listed.contains(OsStr::new(&name.to_ascii_lowercase())) || unlisted(&folder.join(name))
+        }),
+        Err(error) if says_gone(folder, &error) => {}
+        Err(_) => gone.clear(),
+    }
+    gone
 }
 pub fn no_such_name(error: &io::Error) -> bool {
     error.raw_os_error().is_some_and(|code| NO_SUCH_NAME.contains(&code))
@@ -38,7 +57,7 @@ fn unlisted(path: &Path) -> bool {
 }
 #[cfg(test)]
 mod tests {
-    use super::{is_gone, says_gone};
+    use super::{gone_from, is_gone, says_gone};
     use crate::paths::{if_there, link_to, put};
     use std::fs;
     use std::io;
@@ -57,6 +76,11 @@ mod tests {
         for name in ["a.md/b.md", "a.md/folder/b.md", &"x".repeat(300)] {
             assert!(!is_gone(&at(name)), "{name}");
         }
+        let names = ["a.md", "b.md", "folder/b.md", "..", "c.md"].map(str::to_owned);
+        for (folder, gone) in [("", vec!["b.md", "c.md"]), ("a.md", vec![])] {
+            assert_eq!(gone_from(&at(folder), &names), gone, "{folder}");
+        }
+        assert_eq!(gone_from(&at("folder/below"), &names), ["a.md", "b.md", "c.md"]);
         assert!(if_there(&at("a.md"), fs::read_dir(at("a.md"))).is_err(), "a file for a folder");
         let failed = io::Error::from_raw_os_error(if cfg!(windows) { 1117 } else { 5 });
         assert!(!says_gone(&at("b.md"), &failed));

@@ -51,6 +51,7 @@ struct Args {
     kind: String,
     id: String,
     name: String,
+    names: Vec<String>,
     css: String,
     alone: bool,
     arrived: bool,
@@ -135,6 +136,7 @@ fn asked(
             told(lines.join(", "))
         }
         "file_there" => told(notes::there_or_unsure(&path)),
+        "gone_from" => told(notes::gone_in(&path, &args.names)),
         "root_there" => told(folder_there(&path)),
         "write_note" => {
             let was = was.ok_or(BLIND)?;

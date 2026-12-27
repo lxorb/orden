@@ -27,6 +27,7 @@ export interface Disk {
   mkdir(path: string): Promise<void>
   rmdir(path: string): Promise<void>
   exists(path: string): Promise<boolean>
+  goneFrom(folder: string, names: readonly string[]): Promise<readonly string[]>
   evicted(path: string): Promise<boolean>
   holds?(folder: string): Promise<readonly string[] | null>
   folder?(path: string): Promise<boolean>

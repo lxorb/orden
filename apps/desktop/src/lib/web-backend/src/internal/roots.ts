@@ -60,6 +60,7 @@ export const FILE_COMMANDS = new Set([
   'file_stamp',
   'set_file_times',
   'file_there',
+  'gone_from',
   'root_there',
   'root_identity',
   'held_at',

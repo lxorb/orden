@@ -711,6 +711,14 @@ fn may_arrive(arrived: Option<bool>) -> bool {
 pub fn file_there(app: AppHandle, path: String) -> Result<bool, String> {
     Ok(there_or_unsure(&openable(&app, &path)?))
 }
+#[tauri::command(async)]
+pub fn gone_from(app: AppHandle, path: String, names: Vec<String>) -> Result<Vec<String>, String> {
+    Ok(gone_in(&openable(&app, &path)?, &names))
+}
+pub(crate) fn gone_in(folder: &Path, names: &[String]) -> Vec<String> {
+    let gone = orden_base::gone::gone_from(folder, names);
+    gone.into_iter().filter(|name| !kept_aside(&folder.join(name))).cloned().collect()
+}
 pub(crate) fn there_or_unsure(target: &Path) -> bool {
     !is_gone(target) || kept_aside(target)
 }

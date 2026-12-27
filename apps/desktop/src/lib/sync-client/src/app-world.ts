@@ -136,6 +136,7 @@ function diskOf(telling: Telling): Disk {
     holds,
     folder,
     exists: thereOrUnsure,
+    goneFrom: (path, names) => invoke('gone_from', { path, names: [...names], ...raw() }).catch(() => []),
     evicted: async (path) => (await iCloud()).evictedHere(path),
   }
 }

@@ -703,16 +703,14 @@ export class Engine implements AskedEngine {
   }
   async lostOf(space: SpaceState, unseen: readonly EntryRow[]): Promise<ReadonlySet<EntryRow>> {
     const lost = new Set<EntryRow>()
+    const judged = ({ local_path: at, deleted }: EntryRow) =>
+      !!at && !deleted && !space.unjudged(at) && !this.ownWork(space.full(at))
+    const files = unseen.filter((one) => one.kind !== 'folder' && judged(one))
+    const gone = await space.disk.goneOf(files.map((one) => one.local_path))
     for (const one of unseen) {
+      if (!judged(one)) continue
       const path = space.full(one.local_path)
-      if (
-        !one.local_path ||
-        one.deleted ||
-        space.unjudged(one.local_path) ||
-        this.ownWork(path) ||
-        !(await space.disk.gone(path))
-      )
-        continue
+      if (!(one.kind === 'folder' ? await space.disk.gone(path) : gone.has(one.local_path))) continue
       if (!(await space.disk.evicted(path))) lost.add(one)
     }
     return lost

@@ -63,6 +63,7 @@ function commandsDisk(): Disk {
     },
     mkdir: (path) => webInvoke('create_folder', { path }),
     exists: (path) => webInvoke<boolean>('path_exists', { path }),
+    goneFrom: (path, names) => webInvoke<string[]>('gone_from', { path, names }),
   }
 }
 async function device(account: ReferenceAccount, id: string, root: string, disk: Disk) {
