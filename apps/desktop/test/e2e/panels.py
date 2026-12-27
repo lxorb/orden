@@ -110,7 +110,10 @@ def switcher(page: Page) -> None:
     press(*at)
     shown.wait_for()
     before = page.evaluate(f"() => {WS}.active?.path ?? null")
-    press(*middle(page, "aside .row[data-path] >> nth=10"))
+    beside = middle(page, "aside .row[data-path] >> nth=5")
+    over = page.evaluate("([x, y]) => document.elementFromPoint(x, y).className", list(beside))
+    DRIVE.check(over.startswith("catch "), f"the press beside the spaces is on {over!r}")
+    press(*beside)
     shown.wait_for(state="detached")
     DRIVE.settled(page)
     DRIVE.check(
