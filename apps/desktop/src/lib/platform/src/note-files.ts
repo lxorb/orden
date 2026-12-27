@@ -60,7 +60,9 @@ export async function keepVersion(path: string, content: string): Promise<true> 
   if (await versionKept(path, content)) return true
   throw new SomeUnwritten(`${shownName(nameOf(path))} could not be written.`)
 }
-type Over = 'write_note' | 'write_bytes' | 'delete_note' | 'trash_item'
+const OVER = ['write_note', 'write_bytes', 'delete_note', 'trash_item'] as const
+type Over = (typeof OVER)[number]
+export const saysTook = (command: string): boolean => OVER.some((one) => one === command)
 type How<K extends Over> = Omit<Args<K>, 'path' | 'was'> & { arrived?: boolean; raw?: boolean }
 async function over<K extends Over>(send: Invoke, command: K, args: How<K> & { path: string }, was: Was | undefined) {
   const sent = { ...args, ...(was !== undefined && { was: sentWas(was) }) } as unknown as Args<K>

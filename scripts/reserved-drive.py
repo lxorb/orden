@@ -5,7 +5,6 @@ import sys
 import time
 from pathlib import Path
 import linux_app
-from native_app import taken
 
 OUT = Path(sys.argv[1])
 def run(code):
@@ -21,7 +20,7 @@ SAID = ".then(() => 'done', (error) => 'refused: ' + error)"
 def command(name, args):
     return run(f"orden.invoke({json.dumps(name)}, {json.dumps(args)}){SAID}")
 def write(path, words, **more):
-    return run(taken("write_note", json.dumps({"path": str(path), "content": words, "was": "none", **more})) + SAID)
+    return command("write_note", {"path": str(path), "content": words, "was": "none", **more})
 def there(path):
     return run(f"orden.invoke('path_exists', {{ path: {json.dumps(str(path))} }})") is True
 def text_of(path):
@@ -83,7 +82,7 @@ for top in {disk, spaces}:
         if device(path.name):
             failures.append(f"the disk holds {path} under a device's name")
 at = f"path: {json.dumps(str(arrived))}"
-again = taken("write_note", f"{{ {at}, content: 'still written\\n', was }}")
+again = f"orden.invoke('write_note', {{ {at}, content: 'still written\\n', was }})"
 words = run(f"orden.invoke('look_note', {{ {at} }}).then((was) => {again}){SAID}")
 command("create_folder", {"path": str(folder / "Kept")})
 moved = command("rename_note", {"from": str(arrived), "to": str(folder / "Kept" / "aux.md")})

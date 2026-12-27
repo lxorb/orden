@@ -1,7 +1,7 @@
 import { links } from '../../link-index/src/api'
-import { invoke, tried } from '../../platform/src/api'
+import { invoke, saysTook, tried } from '../../platform/src/api'
 import { workspace } from '../../workspace/src/api'
-import { portOf, searching, settingsWindow } from '@orden/contracts'
+import { type Invoke, mustTake, portOf, searching, settingsWindow, type Took } from '@orden/contracts'
 
 async function working(path: string): Promise<string | null> {
   const { workingFolder } = await import('../../web-backend/src/api')
@@ -11,7 +11,13 @@ export async function evaluate(code: string): Promise<unknown> {
   const web = portOf('web.scripts')
   const pages = web.ok ? web.value.pages : undefined
   const search = searching()?.panel
-  return plain(await compiled(code)({ workspace, links, search, settings: settingsWindow(), pages, invoke, working }))
+  return plain(
+    await compiled(code)({ workspace, links, search, settings: settingsWindow(), pages, invoke: asked, working }),
+  )
+}
+async function asked(command: string, args: Record<string, unknown> = {}): Promise<unknown> {
+  const answer = await (invoke as unknown as Invoke)<Took>(command, args)
+  return saysTook(command) ? mustTake(String(args.path), answer) : answer
 }
 type Script = (orden: Record<string, unknown>) => Promise<unknown>
 function compiled(code: string): Script {

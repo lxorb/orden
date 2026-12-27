@@ -27,9 +27,6 @@ import crash_told
 
 def config_of(identifier: str) -> pathlib.Path:
     return places(identifier)["config"]
-def taken(verb: str, args: str) -> str:
-    refuse = "throw new Error(`the app did not take it: ${answer?.why ?? `took is ${answer?.took}`}`)"
-    return f"orden.invoke({json.dumps(verb)}, {args}).then((answer) => {{ if (answer?.took !== true) {refuse} }})"
 def failed(said: Any) -> bool:
     return said in (None, False) or (isinstance(said, dict) and "error" in said)
 def waited(look: Callable[[], Any], seconds: float = 30, every: float = 0.25) -> Any:
@@ -560,7 +557,7 @@ class Driven(App):
         else:
             verb, content = "write_bytes", f"bytes: Uint8Array.from(atob({json.dumps(base64.b64encode(words).decode())}), (one) => one.charCodeAt(0))"
         folder = f"await orden.invoke('create_folder', {{ path: {json.dumps(str(path.parent))} }})"
-        write = taken(verb, f"{{ path: {json.dumps(str(path))}, {content}, was: 'none' }}")
+        write = f"orden.invoke('{verb}', {{ path: {json.dumps(str(path))}, {content}, was: 'none' }})"
         said = self.eval(f"{folder}; await {write}; return true", 30)
         if said is not True:
             raise SystemExit(f"the app wrote no {path} into the space: {said}")

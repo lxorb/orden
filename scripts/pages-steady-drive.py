@@ -10,7 +10,7 @@ import time
 from typing import Any
 from devtools import Session, targets
 from heavy_paper import BENCH_BODY, REFERENCE, heavy_paper
-from native_app import Driven, free_port, run, taken, waited
+from native_app import Driven, free_port, run, waited
 
 OPEN_LIMIT = 8000
 BLOCK_LIMIT = 500
@@ -88,7 +88,7 @@ for (let n = 0; n < 12; n++) {
   const points = []
   for (let at = 0; at < 16; at++) points.push(x + at * 8, y + (at % 5) * 4, 0.6, 0, 0, at * 8)
   doc.orden.ink.push({ id: 'steady-' + n, tool: 'pen', color: 'ink', size: 3, points })
-  await """ + taken("write_note", "{ path, content: JSON.stringify(doc, null, '\\t'), was }") + """
+  await orden.invoke('write_note', { path, content: JSON.stringify(doc, null, '\\t'), was })
   await new Promise((go) => setTimeout(go, 350))
 }
 return true

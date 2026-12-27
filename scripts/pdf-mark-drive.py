@@ -7,7 +7,6 @@ import time
 from pathlib import Path
 from heavy_paper import typed
 from linux_app import run
-from native_app import taken
 
 OUT = Path(sys.argv[1])
 def until(code, seconds=20):
@@ -28,7 +27,7 @@ if not root:
 folder = Path(root)
 lecture, leaflet, sketch = folder / "Lecture.pdf", folder / "Leaflet.pdf", folder / "Sketch.pages"
 def put(path, verb, content):
-    write = taken(verb, f"{{ path: {json.dumps(str(path))}, {content}, was: 'none' }}")
+    write = f"orden.invoke('{verb}', {{ path: {json.dumps(str(path))}, {content}, was: 'none' }})"
     said = run(f"{write}.then(() => 'done', (error) => 'refused: ' + error)")
     if said != "done":
         sys.exit(f"::error::the app put no {path.name} in the space: {said}")
