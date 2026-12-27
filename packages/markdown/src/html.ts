@@ -20,6 +20,7 @@ export function attributeText(written: string): string {
     },
   )
 }
+export const literalEntities = (text: string): string => text.replace(/&(?=#?\w+;)/g, '&amp;')
 const SAFE_SCHEMES = new Set(['http', 'https', 'mailto', 'tel'])
 const SAFE_DATA_IMAGE = /^data:image\/(?:png|jpe?g|gif|webp|avif|bmp|x-icon);/i
 const withoutBlanks = (target: string): string => target.replace(/[\s\p{Cc}\p{Cf}]/gu, '')

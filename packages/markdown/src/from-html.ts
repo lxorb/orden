@@ -1,8 +1,9 @@
 import TurndownService from 'turndown'
 import { gfm } from 'turndown-plugin-gfm'
 import { escapeText } from './escapes'
-import { HIGHLIGHT_COLOURS, writeHighlight } from './highlights'
+import { HIGHLIGHT_COLOURS } from './highlights'
 import { appHref, safeHref, safeSrc } from './html'
+import { marked } from './marks'
 import { tagNameAt } from './tags'
 import { taskWords } from './task-line'
 
@@ -264,25 +265,6 @@ const SLANTED = /(?:^|;)\s*font-style\s*:\s*(?:italic|oblique)\b/iu
 const UPRIGHT = /(?:^|;)\s*font-style\s*:\s*normal\b/iu
 const STRUCK = /(?:^|;)\s*text-decoration(?:-line)?\s*:[^;]*\bline-through\b/iu
 const RAISED = /(?:^|;)\s*vertical-align\s*:\s*(super|sub)\b/iu
-function styledAs(node: Element): 'del' | 'sup' | 'sub' | null {
-  const style = node.getAttribute('style') ?? ''
-  const raised = RAISED.exec(style)?.[1]?.toLowerCase()
-  if (raised === 'super') return 'sup'
-  if (raised === 'sub') return 'sub'
-  return STRUCK.test(style) ? 'del' : null
-}
-const MARKED_BY: Readonly<Record<'del' | 'sup' | 'sub', readonly string[]>> = {
-  del: ['DEL', 'S'],
-  sup: ['SUP'],
-  sub: ['SUB'],
-}
-function markedAbove(node: Element, kind: 'del' | 'sup' | 'sub'): boolean {
-  for (let up = node.parentElement; up; up = up.parentElement) {
-    if (MARKED_BY[kind].includes(up.nodeName)) return true
-    if (up.nodeName === 'SPAN' && styledAs(up) === kind && marksFor(up) === null) return true
-  }
-  return false
-}
 function joined(node: Element, side: -1 | 1): boolean {
   for (let next = side < 0 ? node.previousSibling : node.nextSibling; next;) {
     if (next.nodeType === 1) return true
@@ -291,38 +273,42 @@ function joined(node: Element, side: -1 | 1): boolean {
   }
   return false
 }
-function marksFor(node: Element): string | null {
+const TAGS: Readonly<Record<string, string>> = {
+  B: 'strong',
+  STRONG: 'strong',
+  I: 'em',
+  EM: 'em',
+  DEL: 'del',
+  S: 'del',
+  STRIKE: 'del',
+  SUP: 'sup',
+  SUB: 'sub',
+  MARK: 'mark',
+  U: 'u',
+}
+const holding = new WeakMap<Element, boolean>()
+function holdsBlock(node: Element): boolean {
+  const known = holding.get(node) ?? Array.from(node.children).some((one) => one.matches(BLOCKS) || holdsBlock(one))
+  holding.set(node, known)
+  return known
+}
+const inCode = (node: (ParentNode & { isCode?: boolean }) | null): boolean => node?.isCode === true
+function tagsOf(node: Element): string[] {
+  if (inCode(node) || holdsBlock(node)) return []
   const style = node.getAttribute('style') ?? ''
-  const name = node.nodeName
-  if (name === 'SPAN') {
-    if (!HEAVY.test(style) && !SLANTED.test(style)) return null
-  } else if (!['B', 'STRONG', 'I', 'EM'].includes(name)) return null
-  const heavy = name === 'B' || name === 'STRONG' ? !LIGHT.test(style) : HEAVY.test(style)
-  const slanted = name === 'I' || name === 'EM' ? !UPRIGHT.test(style) : SLANTED.test(style)
-  return `${heavy ? '**' : ''}${slanted ? '*' : ''}`
-}
-function sameRun(node: Element, next: Node | null): Element | null {
-  if (next?.nodeType !== 1) return null
-  const other = next as Element
-  const touching = !/\s$/u.test(node.textContent) && !/^\s/u.test(other.textContent)
-  return touching && other.textContent !== '' && marksFor(other) === marksFor(node) ? other : null
-}
-function marksHold(node: Element): boolean {
-  let first = node
-  let last = node
-  for (let one = sameRun(first, first.previousSibling); one; one = sameRun(first, one.previousSibling)) {
-    first = one
+  const own = TAGS[node.nodeName]
+  const bold = own === 'strong' ? !LIGHT.test(style) : HEAVY.test(style)
+  const slanted = own === 'em' ? !UPRIGHT.test(style) : SLANTED.test(style)
+  const tags = new Set<string>()
+  if ((bold || slanted) && (own || !node.closest('h1,h2,h3,h4,h5,h6'))) {
+    if (bold) tags.add('strong')
+    if (slanted) tags.add('em')
   }
-  for (let one = sameRun(last, last.nextSibling); one; one = sameRun(last, one.nextSibling)) {
-    last = one
-  }
-  const opening = first.textContent
-  const closing = last.textContent
-  const after = /\s$/u.test(closing) ? '' : (last.nextSibling?.textContent ?? '')
-  const before = /^\s/u.test(opening) ? '' : (first.previousSibling?.textContent ?? '')
-  const closes = /[\p{P}\p{S}]$/u.test(closing.trimEnd()) && /^[\p{L}\p{N}]/u.test(after)
-  const opens = /^[\p{P}\p{S}]/u.test(opening.trimStart()) && /[\p{L}\p{N}]$/u.test(before)
-  return !closes && !opens
+  if (STRUCK.test(style)) tags.add('del')
+  const raised = RAISED.exec(style)?.[1]?.toLowerCase()
+  if (raised) tags.add(raised.slice(0, 3))
+  if (own && own !== 'strong' && own !== 'em') tags.add(own)
+  return [...tags]
 }
 function linkedBlocks(content: string, target: string): string {
   let fenced = false
@@ -439,40 +425,22 @@ function converter(options: FromHtmlOptions, sheet: boolean): TurndownService {
     })
   service.remove((node) => drawnBeside(node))
   const indexIn = indexer()
-  service.addRule('emphasis', {
-    filter: (node) => marksFor(node) !== null,
-    replacement: (content, node) => {
-      const element: Element = node
-      const marks = marksFor(element) ?? ''
-      if (
-        !content.trim() ||
-        !marks ||
-        element.id.startsWith('docs-internal-guid') ||
-        element.querySelector(BLOCKS) ||
-        (element.nodeName === 'SPAN' && element.closest('code,pre,h1,h2,h3,h4,h5,h6')) ||
-        !marksHold(element)
-      ) {
-        return content
-      }
-      const words = /^(\s*)([\s\S]*?)(\s*)$/u.exec(content)
-      const opening = sameRun(element, element.previousSibling) ? '' : marks
-      const closing = sameRun(element, element.nextSibling) ? '' : marks
-      return `${words?.[1] ?? ''}${opening}${words?.[2] ?? ''}${closing}${words?.[3] ?? ''}`
-    },
-  })
-  service.addRule('styled', {
+  service.addRule('marks', {
     filter: (node) =>
-      node.nodeName === 'SPAN' && marksFor(node) === null && styledAs(node) !== null && !node.closest('code,pre'),
+      node.nodeName in TAGS ||
+      (node.nodeName === 'SPAN' && tagsOf(node).length > 0) ||
+      (node.nodeName === 'CODE' && inCode(node.parentNode)),
     replacement: (content, node) => {
-      const words = /^(\s*)([\s\S]*?)(\s*)$/u.exec(content)
-      const core = words?.[2] ?? ''
-      if (!core) return content
-      const styled = styledAs(node)
-      if (styled && markedAbove(node, styled)) return content
-      const marker = styled === 'sup' ? '^' : styled === 'sub' ? '~' : '~~'
-      const marked = styled === 'del' || (!core.includes(marker) && !/\s/u.test(core))
-      const written = marked ? `${marker}${core}${marker}` : `<${styled ?? ''}>${core}</${styled ?? ''}>`
-      return `${words?.[1] ?? ''}${written}${words?.[3] ?? ''}`
+      const tags = tagsOf(node)
+      const toned = HIGHLIGHT_COLOURS.some((one) => one.tone !== null && one.className === node.className)
+      const opening = tags
+        .map((tag) => (tag === 'mark' && toned ? `<mark class="${node.className}">` : `<${tag}>`))
+        .join('')
+      const closing = tags.map((tag) => `</${tag}>`).reverse()
+      return content
+        .split(/(\n\s*\n)/u)
+        .map((words) => words.replace(/\S(?:[^]*\S)?/u, (said) => opening + said + closing.join('')))
+        .join('')
     },
   })
   service.addRule('heading', {
@@ -524,7 +492,8 @@ function converter(options: FromHtmlOptions, sheet: boolean): TurndownService {
         .replace(/^(\[[ x]\])\s*/, '$1 ')
         .replace(
           /^(\[[ x]\] )([^\n]*)/,
-          (_, box: string, words: string) => box + (options.plainTasks === true ? taskWords(words) : withFields(words)),
+          (_, box: string, words: string) =>
+            box + (options.plainTasks === true ? taskWords(marked(words)) : withFields(words)),
         )
       const ended = body.replace(/\n[ \t]*$/, '\n')
       const ends = node.nextSibling && !ended.endsWith('\n') ? '\n' : ''
@@ -543,37 +512,6 @@ function converter(options: FromHtmlOptions, sheet: boolean): TurndownService {
       const indent = ' '.repeat(marker.length + 1)
       const lines = content.replace(/^\n+|\n+$/g, '').replace(/\n/g, `\n${indent}`)
       return `${indent}${lines}\n`
-    },
-  })
-  service.addRule('struck', {
-    filter: ['del', 's'],
-    replacement: (content, node) => {
-      if (!content) return ''
-      return markedAbove(node, 'del') ? content : `~~${content}~~`
-    },
-  })
-  service.addRule('highlight', {
-    filter: ['mark'],
-    replacement: (content, node) => {
-      if (!content) return ''
-      const named = (node as Element).className
-      const found = HIGHLIGHT_COLOURS.find((one) => one.className && one.className === named)
-      return `==${found ? writeHighlight(content, found) : content}==`
-    },
-  })
-  service.addRule('underline', {
-    filter: ['u'],
-    replacement: (content) => (content ? `<u>${content}</u>` : ''),
-  })
-  service.addRule('scripts', {
-    filter: ['sup', 'sub'],
-    replacement: (content, node) => {
-      if (!content) return ''
-      const tag = node.nodeName === 'SUP' ? 'sup' : 'sub'
-      if (markedAbove(node, tag)) return content
-      const marker = tag === 'sup' ? '^' : '~'
-      const holds = !content.includes(marker) && !/\s/.test(content)
-      return holds ? `${marker}${content}${marker}` : `<${tag}>${content}</${tag}>`
     },
   })
   service.addRule('cell', {
@@ -654,13 +592,12 @@ function converter(options: FromHtmlOptions, sheet: boolean): TurndownService {
     replacement: (content, node) => {
       const href = node.getAttribute('href') ?? ''
       if (mayPointAt(href, options)) insideLinks -= 1
-      if (!mayPointAt(href, options)) return content
+      if (inCode(node) || !mayPointAt(href, options)) return content
       const target = `${destination(href)}${titleOf(node)}`
       if (content.includes('\n\n') || node.querySelector(BLOCKS)) {
         return linkedBlocks(content, target)
       }
-      const label = content.replace(/^\^((?:[^^\s\\]|\\[\s\S])+)\^/u, '<sup>$1</sup>')
-      return `[${label}](${target})`
+      return `[${content}](${target})`
     },
   })
   service.addRule('tag', {
@@ -772,5 +709,5 @@ function tidy(markdown: string): string {
 }
 export function htmlToMarkdown(html: string, options: FromHtmlOptions = {}): string {
   if (!html.trim()) return ''
-  return tidy(converter(options, fromASheet(html)).turndown(html))
+  return marked(tidy(converter(options, fromASheet(html)).turndown(html)))
 }

@@ -462,6 +462,8 @@ describe('a note somebody else can reach', () => {
         ['a<sub>left open', [], ['<sub>']],
         ['a<sub>b</sup>', [], ['<sub>']],
         ['[a](https://x.dev/?a=1&b=2)', ['href="https://x.dev/?a=1&amp;b=2"']],
+        ['https://x.dev/?a&amp;b', ['href="https://x.dev/?a&amp;b">https://x.dev/?a&amp;b<']],
+        ['<https://x.dev/&copy;>', ['href="https://x.dev/&amp;copy;">https://x.dev/&amp;copy;<']],
         ['[a](http://x.dev) [b](mailto:me@x.dev)', ['href="http://x.dev"', 'href="mailto:me@x.dev"']],
         ['[a](#heading) [b](notes/other.md)', ['href="#heading"', 'href="notes/other.md"']],
         ['![a](pictures/cat.png)', ['src="pictures/cat.png"']],

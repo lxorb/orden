@@ -1,5 +1,6 @@
 import { Autolink, type Element, Emoji, parser } from '@lezer/markdown'
 import { blockParser } from './grammar'
+import { literalEntities } from './html'
 import { columnOf } from './lead'
 import { codeAndWords } from './tags'
 import { Hashtag, wordParser } from './word-grammar'
@@ -99,7 +100,7 @@ export function escapeText(text: string, { addresses = false }: { addresses?: bo
     const address = found.get(at)
     if (address) addressEnd = at + address.length
     if (addresses && address) {
-      out += heldAddress(address)
+      out += heldAddress(literalEntities(address))
       at = addressEnd
       continue
     }

@@ -23,7 +23,7 @@ describe('a page as markdown', () => {
     ['<blockquote><p>said</p></blockquote>', '> said'],
     ['<del>gone</del> <u>under</u>', '~~gone~~ <u>under</u>'],
     ['<p>x<sup>2</sup> and H<sub>2</sub>O</p>', 'x^2^ and H~2~O'],
-    ['<p>a<sup>b^c</sup><sub>b~c</sub></p>', 'a<sup>b\\^c</sup><sub>b\\~c</sub>'],
+    ['<p>a<sup>b^c</sup><sub>b~c</sub></p>', 'a^b\\^c^~b\\~c~'],
     ['<mark>kept</mark> <mark class="hljs-thing">kept</mark>', '==kept== ==kept=='],
     ['<mark class="tone-1">kept</mark>', '==\u{1F534} kept=='],
     ['<p><span aria-hidden="true">Kapitel</span> eins</p>', 'Kapitel eins'],
@@ -57,7 +57,7 @@ describe('a link', () => {
     ['<a href="file:///a/Other.html">other</a>', '[other](file:///a/Other.html)', file],
     ['<p><a href="#idea" class="tag" target="_blank">#idea</a></p>', '#idea'],
     ['<a class="tag" href="https://x.dev/v1">v1.2 notes</a>', '[v1.2 notes](https://x.dev/v1)'],
-    ['<p>said<sup><a href="https://x.dev#n1">[1]</a></sup></p>', 'said^[\\[1\\]](https://x.dev#n1)^'],
+    ['<p>said<sup><a href="https://x.dev#n1">[1]</a></sup></p>', 'said<sup>[\\[1\\]](https://x.dev#n1)</sup>'],
     ['<a href="https://u.co"><h2>t</h2></a>', '## [t](https://u.co)'],
     ['<a href="https://u.co"><div>x</div><div>y</div></a>', '[x](https://u.co)\n\n[y](https://u.co)'],
     ['<a href="https://u.co"><pre>code</pre><p>y</p></a>', `${fenced('code')}\n\n[y](https://u.co)`],
@@ -368,15 +368,42 @@ describe('marks', () => {
     ['<strong><p>a</p><p>b</p></strong>', 'a\n\nb'],
     ['<em><div>a</div></em>', 'a'],
     ['<p><b>"x"</b> y</p>', '**"x"** y'],
-    ['<p><b>"x"</b>y</p>', '"x"y'],
-    ['<p>y<i>"x"</i></p>', 'y"x"'],
+    ['<p><b>"x"</b>y</p>', '"**x**"y'],
+    ['<p>y<i>"x"</i></p>', 'y"*x*"'],
     ['<p><b>x</b>y</p>', '**x**y'],
     ['<p><b>foo</b><b>bar</b></p>', '**foobar**'],
     [`<p>${bold('foo')}${bold('bar')} x</p>`, '**foobar** x'],
     ['<p><b>foo</b> <b>bar</b></p>', '**foo** **bar**'],
     ['<p><b>a<br></b>b</p>', '**a**  \nb'],
+    ['<p><b>a<br><br>b</b></p>', '**a**  \n\n**b**'],
+    ['<p>a <strike>b</strike> <code>c <b>d</b></code></p>', 'a ~~b~~ `c d`'],
+    ['<p>a<b><u>!</u>b</b></p>', 'a<u>!</u>b'],
+    ['<p><code>a <u>b</u> <mark>c</mark> <a href="https://x.dev">d</a><code>e</code></code></p>', '`a b c de`'],
   ])('%j reads %j', (html, markdown) => {
     expect(htmlToMarkdown(html)).toBe(markdown)
+  })
+  test('are never shown as words, whatever they touch', () => {
+    const edges = ['', 'a', '😀', '"', ' ']
+    const saying = (html: string) =>
+      html
+        .replace(/<[^>]*>/g, '')
+        .replace(/&quot;/g, '"')
+        .replace(/\s/g, '')
+    for (const [open, close] of [
+      ['<i>', '</i>'],
+      ['<b>', '</b>'],
+      ['<s>', '</s>'],
+      ['<sup>', '</sup>'],
+      ['<mark>', '</mark>'],
+      ['<mark class="tone-1">', '</mark>'],
+      ['<b><i>', '</i></b>'],
+    ])
+      for (const before of edges)
+        for (const after of edges)
+          for (const words of ['-', 'a<br>', '"a', 'a"', '"a"', 'a b', `a${close}${open}b`, 'a<s>"b"</s>']) {
+            const html = `<p>x${before}${open}${words}${close}${after}<b>y</b></p>`
+            expect(saying(renderMarkdown(htmlToMarkdown(html))), html).toBe(saying(html))
+          }
   })
 })
 
@@ -420,7 +447,7 @@ describe('what was markdown before it was drawn', () => {
 <section data-footnotes="" class="footnotes"><h2 id="footnote-label" class="sr-only" dir="auto">Footnotes</h2>
 <ol dir="auto"><li id="user-content-fn-note-1"><p dir="auto">The words. <a href="#user-content-fnref-note-1" data-footnote-backref="" aria-label="Back to reference 1" class="data-footnote-backref">↩</a></p></li></ol></section>`
     expect(htmlToMarkdown(footnotes)).toBe('Text[^note-1].\n\n[^note-1]: The words.')
-    expect(htmlToMarkdown('<p>x<sup><a href="#top">up</a></sup></p>')).toBe('x^[up](#top)^')
+    expect(htmlToMarkdown('<p>x<sup><a href="#top">up</a></sup></p>')).toBe('x<sup>[up](#top)</sup>')
   })
 })
 

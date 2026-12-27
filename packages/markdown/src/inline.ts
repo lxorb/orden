@@ -1,5 +1,6 @@
 import { emojiTable, loadEmoji } from './engines'
 import { readHighlight } from './highlights'
+import { attributeText, literalEntities } from './html'
 import { parseWikilink, shownText } from './links'
 import { type Links, said as wordsOf, type Word } from './tokens'
 import { wordParser } from './word-grammar'
@@ -14,6 +15,7 @@ const nameOf = (piece: Piece): string => wordParser.nodeSet.types[piece.type]?.n
 const AN_ESCAPE = /\\([!-/:-@[-`{-~])/g
 const DEEPEST = 32
 const EMAIL = /^[^\s@<>()[\]:/]+@/
+const held = (_: string, sign: string): string => (sign === '&' ? '&amp;' : sign)
 const unescaped = (text: string): string => text.replace(AN_ESCAPE, '$1')
 export const labelOf = (label: string): string => label.toLowerCase().replace(/\s+/g, ' ')
 export const linkTarget = (url?: string | null, title?: string | null) => ({
@@ -117,25 +119,13 @@ export function wordTokens(src: string, links: Links | undefined, breaks = false
         if (/^<a\s/i.test(raw)) inLink = true
         else if (/^<\/a>/i.test(raw)) inLink = false
         return [{ type: 'html', raw, text: raw }]
-      case 'Autolink': {
-        const url = raw.slice(1, -1)
-        if (inLink) return [text(raw, url)]
-        return [
-          {
-            type: 'link',
-            raw,
-            text: url,
-            href: EMAIL.test(url) ? `mailto:${url}` : url,
-            title: null,
-            tokens: [text(url)],
-          },
-        ]
-      }
+      case 'Autolink':
       case 'URL': {
-        const url = unescaped(raw)
-        if (inLink) return [text(raw, url)]
+        const url = attributeText(name === 'URL' ? raw.replace(AN_ESCAPE, held) : raw.slice(1, -1))
+        const shown = text(raw, literalEntities(url))
+        if (inLink) return [shown]
         const href = EMAIL.test(url) ? `mailto:${url}` : /^www\./i.test(url) ? `http://${url}` : url
-        return [{ type: 'link', raw, text: url, href, title: null, tokens: [text(raw, url)] }]
+        return [{ type: 'link', raw, text: url, href, title: null, tokens: [shown] }]
       }
       case 'InlineMath': {
         const [open, close] = piece.children ?? []
