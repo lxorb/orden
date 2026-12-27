@@ -1,4 +1,3 @@
-import type { Read } from '@orden/contracts'
 import { shownPath } from '@orden/markdown/shown'
 import { RootLeft, rowName, shownName } from '../../platform/src/api'
 import type { Core } from './core'
@@ -105,13 +104,12 @@ async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: D
       return
     }
   }
-  let now: Read
   try {
     if (was?.trim() && !(await space.disk.keep(full, was))) {
       readRefused(core, entry)
       return
     }
-    now = await act(entry.id, { t: 'write', to: path, hash: digest }, (disk) => disk.write(full, text, seen))
+    await act(entry.id, { t: 'write', to: path, hash: digest }, (disk) => disk.write(full, text, seen))
   } catch (error) {
     if (error instanceof ChangedSince) core.readsAgain(entry.id)
     else if (!(error instanceof RootLeft)) notWritten(core, entry, error)
@@ -119,7 +117,6 @@ async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: D
   }
   if (core.unwrittenFor.delete(entry.id)) readFine(core, entry.id)
   wroteNow(core, space, entry, words, digest, path)
-  if (now.kind === 'text') core.timeHinted(entry.id, now.modified)
 }
 export async function setAside(
   core: Core,

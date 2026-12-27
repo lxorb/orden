@@ -67,7 +67,6 @@ export function numbersOf(row: MetaRow, prefix = DOC): { id: string; numbers: Do
 export function numbersRow(id: string, numbers: DocNumbers): MetaRow {
   return { key: numbersKey(id), value: JSON.stringify({ ...numbers, unsent: undefined }) }
 }
-export const timeHintKey = (id: string) => `time:${id}`
 const SENT = 'sent:'
 export const sentKey = (id: string) => `${SENT}${id}`
 export const sentRow = (id: string, sent: readonly string[]): MetaRow => ({

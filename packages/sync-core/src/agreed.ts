@@ -1,8 +1,6 @@
-import { alike, wordEdits } from '@orden/rooms/diff'
+import { alike } from '@orden/rooms/diff'
 import { tokens } from '@orden/rooms/words'
 
-export const shared = (text: string, other: string): string =>
-  wordEdits(text, other).reduceRight((left, { from, to }) => left.slice(0, from) + left.slice(to), text)
 interface Word {
   readonly text: string
   readonly first: string

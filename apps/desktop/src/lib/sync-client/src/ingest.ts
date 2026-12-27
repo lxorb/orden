@@ -1,9 +1,9 @@
-import { agreed, shared } from '@orden/sync-core'
+import { agreed } from '@orden/sync-core'
 import { log } from '../../platform/src/api'
 import { judgedAnew, UNPROVEN } from './arrived'
 import type { Core, Stamp } from './core'
 import { used } from './keeping'
-import { holdsDocument, judge, readable, unixLines } from './kinds'
+import { holdsDocument, readable, unixLines } from './kinds'
 import { project, readFine, readRefused, saidUnsynced, wroteNow } from './project'
 import { merges, typedSince } from './rejoin'
 import type { SpaceState } from './places'
@@ -104,7 +104,6 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   const file = unixLines(read)
   const doc = await core.doc(entry.id)
   if (!doc) return false
-  const older = seen.modified !== undefined && seen.modified < (await core.timeHint(entry.id))
   const answer = core.answers.get(entry.id)
   const asked = answer && !answer.landed ? answer.asked : null
   const known = [asked ?? written, ...core.sentTo(entry.id)] as const
@@ -127,32 +126,25 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   const landed = (): true => {
     wroteNow(core, space, entry, file, digest)
     stampTaken(core, space, entry, stamp)
-    core.timeHinted(entry.id, seen.modified)
     return true
   }
   const ours = doc.text()
   readFine(core, entry.id)
   if (file === written) {
-    core.timeHinted(entry.id, seen.modified)
     if (digest !== before) space.put(entry, { written_hash: digest })
     stampTaken(core, space, entry, stamp)
     return file !== ours
   }
   if (!foreign || file === ours) return landed()
-  const last = older ? file : (asked ?? written)
-  const base = doc.shape === 'words' ? agreed(file, ...known) : last
-  const ancestor = older ? shared(file, base) : base
-  if (ancestor === ours) {
-    doc.becomes(ancestor, file)
+  const base = doc.shape === 'words' ? agreed(file, ...known) : (asked ?? written)
+  if (base === ours) {
+    doc.becomes(base, file)
     return landed()
   }
   if (answer && asked !== null) {
-    typedSince(core, space, doc, answer, ancestor, file)
+    typedSince(core, space, doc, answer, base, file)
     return landed()
   }
-  const times = older ? { local: 0, remote: 1 } : { local: core.world.now(), remote: doc.pendingAt }
-  const judged = judge(doc.shape, ancestor, file, ours, times)
-  const answered = older ? { ...judged, resolution: judged.resolution ?? ours } : judged
-  const sides = { base: ancestor, local: file, remote: ours, times }
-  return merges(core, space, doc, sides, { t: 'file', base: ancestor, local: file }, null, answered) && landed()
+  const sides = { base, local: file, remote: ours, times: { local: core.world.now(), remote: doc.pendingAt } }
+  return merges(core, space, doc, sides, { t: 'file', base, local: file }, null) && landed()
 }

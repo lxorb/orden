@@ -7,15 +7,10 @@ import { turn } from './kinds'
 
 const at = (one: FreshDevice) => `${one.space().row.root}/Plan.md`
 const files = (one: FreshDevice) => one.disk.files.get(at(one)) ?? ''
-async function timed(one: FreshDevice) {
-  const read = await one.disk.look(at(one))
-  return read.kind === 'text' ? { text: read.text, modified: read.modified ?? 0 } : { text: '', modified: 0 }
-}
 async function two() {
   const account = new ReferenceAccount(new Clock(), SEEDED)
   const here = await freshDevice(account, 'here')
   const there = await freshDevice(account, 'there')
-  there.disk.clock = here.disk.clock
   for (const one of [here, there]) {
     expect(await firstPass(one.engine.core, one.space(), null)).toBe(true)
     await one.engine.pass('sim')
@@ -46,10 +41,9 @@ const LONGER: Step[][] = [
 
 async function ran(run: readonly Step[]) {
   const { here, there } = await two()
-  const made = [await timed(there)]
+  const made = [files(there)]
   const own = [files(here)]
   const typed: string[] = []
-  let older = true
   for (const [nth, step] of run.entries()) {
     if (step.endsWith('types') || step === 'here saves') {
       typed.push(`word${nth}`)
@@ -57,32 +51,39 @@ async function ran(run: readonly Step[]) {
       await writes(step === 'there types' ? there : here, (words) => `${words}word${nth}\n`, saves)
       if (saves) await here.engine.foreign(at(here))
     } else {
-      const theirs = step === 'late' ? made.at(-2) : made.at(-1)
-      const { text, modified } =
-        step === 'undo' || !theirs ? { text: own.at(-2) ?? '', modified: ++here.disk.clock.at } : theirs
-      older &&= text === files(here) || modified < (await timed(here)).modified
-      await here.disk.typed(at(here), text, modified)
+      const theirs = { late: made.at(-2), 'on time': made.at(-1), undo: own.at(-2) }[step as 'late']
+      await here.disk.typed(at(here), theirs ?? own.at(-2) ?? '')
       await here.engine.foreign(at(here))
     }
     if (files(here) !== own.at(-1)) own.push(files(here))
-    if (files(there) !== made.at(-1)?.text) made.push(await timed(there))
+    if (files(there) !== made.at(-1)) made.push(files(there))
   }
   for (let round = 0; round < 3; round++) for (const one of [here, there]) await one.engine.pass('sim')
   const kept = [...here.disk.kept, ...there.disk.kept].map(({ text }) => text).join('')
-  return { here, there, typed, older, kept }
+  return { here, there, typed, kept }
 }
-test('a file another program brought late takes no word, and one that is newer none that no version holds (lxorb/orden-issues#3028)', async () => {
+test('a file another program brought late or on time takes no word that no version holds (lxorb/orden-issues#3028)', async () => {
   for (const run of [...runs(Number(process.env.LATE_STEPS ?? 3)), ...LONGER]) {
-    const { here, there, typed, older, kept } = await ran(run)
+    const { here, there, typed, kept } = await ran(run)
     const said = run.join(', ')
     expect(files(here), said).toBe(files(there))
     for (const word of typed) {
       expect(files(here).split(word).length - 1, `${word}: ${said}`).toBeLessThanOrEqual(1)
-      if (older) expect(files(here), said).toContain(word)
-      else expect(files(here) + kept, said).toContain(word)
+      expect(files(here) + kept, said).toContain(word)
     }
   }
 }, 600_000)
+test('an older version laid back is what the note says, and the version before it is kept (lxorb/orden-issues#3205)', async () => {
+  const { here, there } = await two()
+  const old = files(here)
+  await writes(here, (words) => `${words}typed since\n`, false)
+  const since = files(here)
+  await here.disk.typed(at(here), old)
+  await here.engine.foreign(at(here))
+  for (const one of [here, there]) await one.engine.pass('sim')
+  expect([files(here), files(there)]).toEqual([old, old])
+  expect(here.disk.kept.map(({ text }) => text)).toContain(since)
+})
 test('a word taken out again does not come back with a file written on top of an earlier save', async () => {
   const { here } = await two()
   const start = files(here)

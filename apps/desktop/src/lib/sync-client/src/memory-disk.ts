@@ -32,7 +32,7 @@ export class MemoryDisk implements Disk {
   readonly ids = new Map<string, number>()
   private made = 0
   readonly times = new Map<string, number>()
-  clock = { at: 0 }
+  private clock = 0
   private lookedAt(path: string, was: Read): Read {
     const now = this.lookNow(path)
     const read = was.kind === 'gone' ? now.kind === 'gone' : now.kind !== 'gone' && now.token === was.token
@@ -70,14 +70,14 @@ export class MemoryDisk implements Disk {
       return this.lookNow(path)
     })
   }
-  typed(path: string, text: string, modified?: number): Promise<void> {
-    return settled(() => this.typedNow(path, text, modified))
+  typed(path: string, text: string): Promise<void> {
+    return settled(() => this.typedNow(path, text))
   }
-  private typedNow(path: string, text: string, modified = ++this.clock.at) {
+  private typedNow(path: string, text: string) {
     const at = this.placed(path)
     this.bytes.delete(at)
     this.files.set(at, text)
-    this.times.set(at, modified)
+    this.times.set(at, ++this.clock)
   }
   private placed(path: string): string {
     const at = this.filePlace(path)
