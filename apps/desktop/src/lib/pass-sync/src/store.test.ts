@@ -5,6 +5,7 @@ import { parseOrden } from '@orden/pass/import/orden'
 import type { Login, Website } from '@orden/pass/types'
 import { ITEM_TOO_LONG, MOST_ITEM_BYTES, MOST_VAULTS, TOO_MANY_VAULTS } from '@orden/pass/wire'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { elapse } from '../../../../test/effects/settle'
 import { fake } from '../test/fake-device'
 import { deviceRows } from './device-rows'
 import { forgetLocal, inPassTurn, passVersion } from './local'
@@ -100,6 +101,38 @@ describe('setting up and unlocking', () => {
     expect(store.state).toBe('locked')
     expect(store.items).toEqual([])
     expect((await reopened()).items.map((item) => item.content.title)).toEqual(['Mail'])
+  })
+  test('locking keeps every write begun before it, shows none of them, and begins none after it', async () => {
+    const { store } = await fresh()
+    const vault = personal(store)
+    const begun = Promise.all([store.create(vault, login('Mail')), store.create(vault, login('Bank'))])
+    store.lock()
+    const late = store.create(vault, login('Late'))
+    expect(store.state).toBe('locked')
+    await expect(late).rejects.toThrow(/locked/)
+    await begun
+    expect(store.items).toEqual([])
+    expect((await reopened()).items.map((item) => item.content.title).sort()).toEqual(['Bank', 'Mail'])
+  })
+  test('a new recovery code nobody can be shown any more is not made, and the old one still opens Pass', async () => {
+    const { store, recovery } = await fresh()
+    const refused = expect(store.newRecovery(PASSWORD)).rejects.toThrow(/locked/)
+    store.lock()
+    await refused
+    expect(await store.unlock({ recovery })).toBe(true)
+  })
+  test('a write that is still held up long after the lock has no keys left, and says so', async () => {
+    const { store } = await fresh()
+    let free: () => void = () => undefined
+    const busy = navigator.locks.request('orden:pass', () => new Promise<void>((done) => (free = done)))
+    const refused = expect(store.create(personal(store), login('Mail'))).rejects.toThrow(/locked/)
+    vi.useFakeTimers()
+    store.lock()
+    await elapse(10_000)
+    vi.useRealTimers()
+    free()
+    await Promise.all([refused, busy])
+    expect((await reopened()).items).toEqual([])
   })
   test('locking while the password is checked keeps it locked', async () => {
     const { store } = await fresh()
@@ -323,7 +356,8 @@ describe('items', () => {
     const made = await store.create(personal(store), login('Mail'))
     await store.pin(made.id, true)
     await store.monitor(made.id, false)
-    await store.used(made.id)
+    store.used(made.id)
+    await store.catchUp()
     const item = store.items[0]
     expect(item).toMatchObject({ pinned: true, monitored: false })
     expect(item?.used).toBeTypeOf('number')
@@ -384,9 +418,10 @@ describe('matching a page', () => {
     const trashed = await store.create(vault, login('Trashed', { websites: [site('example.com')] }))
     await store.create(vault, { ...blank('note'), title: 'example.com' })
     await store.trash([trashed.id])
-    await store.used(domain.id)
+    store.used(domain.id)
     await new Promise((resolve) => setTimeout(resolve, 5))
-    await store.used(recent.id)
+    store.used(recent.id)
+    await store.catchUp()
     const found = store.matching('https://login.example.com/signin')
     expect(found.map((item) => item.id)).toEqual([exact.id, host.id, recent.id, domain.id])
     expect(store.matching('https://nothing.org')).toEqual([])
@@ -512,7 +547,8 @@ describe('two windows over one device', () => {
     const made = await first.create(personal(first), login('Mail', { password: 'old' }))
     const second = await reopened()
     await first.update(made.id, (now) => ({ ...now, password: 'new' }))
-    await second.used(made.id)
+    second.used(made.id)
+    await second.catchUp()
     const [kept] = (await reopened()).items
     expect(kept?.content).toMatchObject({ password: 'new' })
     expect(kept?.used).not.toBeNull()

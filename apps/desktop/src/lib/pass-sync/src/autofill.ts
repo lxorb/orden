@@ -1,4 +1,3 @@
-import { unawaited } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { blank } from '@orden/pass/envelope'
 import { DEFAULT_RANDOM, randomPassword } from '@orden/pass/generate'
@@ -113,7 +112,7 @@ export class Autofill {
       const now = await this.totpOf(item.content)
       if (now !== null) await this.store.copy(now)
     }
-    await this.store.used(id)
+    this.store.used(id)
   }
   async generate(tab: string): Promise<void> {
     const offer = this.offerTaken(tab)
@@ -373,7 +372,7 @@ export class Autofill {
       this.ended(tab, flow)
       return
     }
-    unawaited(this.store.used(item.id))
+    this.store.used(item.id)
     this.schedule(tab, SIGNING_SHOWN, () => passBubbles.clear(tab, 'signing'))
   }
 }

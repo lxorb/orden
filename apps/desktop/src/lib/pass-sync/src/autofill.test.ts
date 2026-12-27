@@ -216,6 +216,7 @@ describe('the mark', () => {
     const target: FillTarget = { tab: TAB, frame: 'main', origin: BANK, form: '1' }
     expect(heard.filled).toEqual([{ target, values: { e10: 'alice', e11: 'pw' }, submit: false }])
     expect(shown()).toBeNull()
+    await store.catchUp()
     expect(store.items.find((one) => one.id === item.id)?.used).not.toBeNull()
   })
   test('a 2FA field gets the code, and the code is copied when asked', async () => {

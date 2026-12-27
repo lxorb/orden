@@ -139,6 +139,21 @@ const LAWS = {
         'void together(hear(window, { blur: left }))',
     },
   },
+  'pass-heard': {
+    files: [`${LIB}/pass-{sync,ui}/src/**/*.{ts,svelte}`],
+    ignores: TESTS,
+    message: 'Await what Pass is asked to write, or hand it to orSaid(): one that fails is said, never dropped.',
+    broken: {
+      "UnaryExpression[operator='void'] > CallExpression[callee.object.name='pass'][callee.property.name!='start']":
+        'void pass.trash(ids)',
+      "UnaryExpression[operator='void'] > CallExpression[callee.object.property.name='store']":
+        'void this.store.trash(ids)',
+      "CallExpression[callee.name='unawaited'] > CallExpression[callee.object.name='pass']":
+        'unawaited(pass.trash(ids))',
+      "CallExpression[callee.name='unawaited'] > CallExpression[callee.object.property.name='store']":
+        'unawaited(this.store.trash(ids))',
+    },
+  },
   'stored-fetch': {
     files: ['services/sync/src/**/*.ts'],
     ignores: TESTS,

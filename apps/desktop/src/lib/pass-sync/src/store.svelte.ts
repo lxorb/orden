@@ -20,13 +20,14 @@ import { activeLogins } from '@orden/pass/monitor'
 import type { Content, Envelope, Folder, Item, Role, Vault, VaultMeta } from '@orden/pass/types'
 import type { Invite, Member, MemberState } from '@orden/pass/wire'
 import { rank } from '@orden/pass/urls'
+import { unawaited } from '@orden/contracts'
 import { untrack } from 'svelte'
 import { account } from '../../accounts/src/api'
 import { message } from '../../ui-kit/src/api'
 import { deviceSays } from '../../owner-check/src/api'
 import { Relock } from '../../protect/src/api'
 import { passOn } from '../../gates/src/api'
-import { followed, forget, Kept, storedText, whenQuiet, windows } from '../../platform/src/api'
+import { followed, forget, Kept, quietly, storedText, whenQuiet, windows } from '../../platform/src/api'
 import { adoptedChange } from './adopt'
 import type { AliasAccount } from './alias-account'
 import type { Picked } from './attachments'
@@ -45,6 +46,7 @@ import type { Held, HeldVaults } from './rows'
 import { editableItems, envelopeOf, heldItem, heldVault, heldWith, metaOf, newId } from './rows'
 import { nothingHeld, openedAll, replacedKept, rowsOn, unlockedAll } from './rows'
 import { movedHere, openedHere, sealedHere } from './sealed-here'
+import { Session } from './session'
 import { SETTINGS_KEY, settingsIn, type LockWay, type PassSettings } from './settings'
 import { codeOf, confirmedPerson, type Person } from './people'
 import {
@@ -91,7 +93,7 @@ export function configurePass(given: { kdf?: KdfParams; pinKdf?: KdfParams }): v
 }
 interface OpenDoor {
   at: 'open'
-  held: Held
+  overLimit: string | null
   vaults: Vault[]
   items: Item[]
   mustChangePassword: boolean
@@ -123,7 +125,7 @@ export class PassStore {
   readonly state = $derived(this.#door.at)
   readonly vaults = $derived(this.#open?.vaults ?? NO_VAULTS)
   readonly items = $derived(this.#open?.items ?? NO_ITEMS)
-  readonly overLimit = $derived(this.#open && overLimit(this.#open.held))
+  readonly overLimit = $derived(this.#open?.overLimit ?? null)
   readonly mustChangePassword = $derived(this.#open?.mustChangePassword ?? false)
   private readonly kept = new Kept(SETTINGS_KEY, settingsIn)
   private readonly device = new DeviceLock((way) => {
@@ -145,7 +147,7 @@ export class PassStore {
   private queue: Promise<void> = Promise.resolve()
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- who is listening; nothing renders from it
   private readonly listeners = new Set<() => void>()
-  private session = new AbortController()
+  private session = new Session()
   private readonly relock = new Relock(
     'orden:pass-lock',
     () => this.settings.relockAfter,
@@ -251,8 +253,8 @@ export class PassStore {
     return openBytes(this.held().opened.root, sealed, 'local', 'draft')
   }
   private shut(): void {
-    this.session.abort()
-    this.session = new AbortController()
+    unawaited(this.session.end(this.queue))
+    this.session = new Session()
     if (this.#open) this.#door = { at: 'locked' }
   }
   async useLock(way: LockWay, pin?: string): Promise<boolean> {
@@ -274,8 +276,9 @@ export class PassStore {
   }
   async changePassword(old: string, password: string): Promise<boolean> {
     if (password === '') return false
+    const { mustChangePassword } = this
     const done = await this.serial(async ({ opened }) => {
-      if (!this.mustChangePassword && !(await this.confirmPassword(old))) return { answer: false }
+      if (!mustChangePassword && !(await this.confirmPassword(old))) return { answer: false }
       const now = await keyringNow()
       return { change: changedKeyring(now, await changePassword(now.keyring, opened, password, kdf)), answer: true }
     })
@@ -283,10 +286,12 @@ export class PassStore {
     return done
   }
   async newRecovery(password: string): Promise<string | null> {
+    const shown = this.opened
     return await this.serial(async ({ opened }) => {
       if (!(await this.confirmPassword(password))) return { answer: null }
       const now = await keyringNow()
       const made = await newRecovery(now.keyring, opened)
+      if (shown.aborted) throw new Error('pass: Pass is locked')
       return { change: changedKeyring(now, made.keyring), answer: made.recovery }
     })
   }
@@ -407,9 +412,9 @@ export class PassStore {
   async monitor(id: string, on: boolean): Promise<void> {
     await this.changeAll([id], (now) => (now.monitored === on ? null : { monitored: on }))
   }
-  async used(id: string): Promise<void> {
+  used(id: string): void {
     const at = Date.now()
-    await this.changeAll([id], () => ({ used: at }))
+    void this.changeAll([id], () => ({ used: at })).catch(quietly)
   }
   async history(id: string): Promise<Item[]> {
     return await changes.historyOf(this.held(), id)
@@ -584,7 +589,6 @@ export class PassStore {
         if (!held) throw new Error('pass: Pass is locked')
         const done = await run(held)
         if (done.change) keptWithin(held, done.change)
-        if (!this.stillHolds(held)) throw new Error('pass: Pass was locked')
         return done
       }),
     )
@@ -603,17 +607,18 @@ export class PassStore {
     run: (held: Held | null) => Promise<Done<T> & { opens?: Held; byRecovery?: boolean }>,
     whole = true,
   ): Promise<T> {
+    if (this.session.keys && !this.relock.stands()) this.shut()
+    const { session } = this
     const next = this.queue.then(async () => {
-      const session = this.opened
-      const { held, opens, byRecovery, change, answer } = await inPassTurn(async (keep) => {
-        const now = await this.caughtUp(whole)
+      const { opens, byRecovery, change, answer } = await inPassTurn(async (keep) => {
+        const now = await this.caughtUp(session, whole)
         if (now) await keep(await replacedKept(deviceRows, now))
-        return { held: now, ...(await run(now)) }
+        return await run(now)
       })
-      const from = opens ?? held
+      const from = opens ?? session.keys
       const now = from && change ? await heldWith(from, change) : from
-      if (now && !session.aborted) {
-        this.show(now, opens ? byRecovery === true : this.mustChangePassword)
+      if (now && !session.signal.aborted) {
+        this.show(session, now, opens ? byRecovery === true : this.mustChangePassword)
         if (opens) this.nowOpen()
       }
       if (change?.keyring) this.tookKeyring()
@@ -622,19 +627,20 @@ export class PassStore {
     this.queue = settled(next)
     return next
   }
-  private async caughtUp(whole: boolean): Promise<Held | null> {
+  private async caughtUp(session: Session, whole: boolean): Promise<Held | null> {
     const keyring = (await readKeyring())?.keyring
     if (keyring) this.tookKeyring()
     this.superseded = await supersededOf(deviceRows)
-    const held = this.opens()
+    const held = session.keys
     if (!held) return null
     if (keyring?.pub !== held.opened.pair.pub) {
-      this.shut()
+      if (session === this.session) this.shut()
+      session.keys = null
       return null
     }
-    const now = await heldWith(held, whole ? await rowsOn(deviceRows) : { vaults: await deviceRows.vaults() })
-    if (!this.stillHolds(held)) return null
-    this.show(now, this.mustChangePassword)
+    const rows = whole ? await rowsOn(deviceRows) : { vaults: await deviceRows.vaults() }
+    const now = session.renewed(await heldWith(held, rows))
+    if (now && !session.signal.aborted) this.show(session, now, this.mustChangePassword)
     return now
   }
   private tookKeyring(): void {
@@ -643,23 +649,18 @@ export class PassStore {
   private changed(): void {
     for (const run of this.listeners) run()
   }
-  private opens(): Held | null {
-    return this.#open && this.relock.stands() ? this.#open.held : null
-  }
   private held(): Held {
-    const held = this.opens()
+    const held = this.#open && this.relock.stands() ? this.session.keys : null
     if (!held) throw new Error('pass: Pass is locked')
     return held
   }
-  private stillHolds(held: Held): boolean {
-    return this.opens() === held
-  }
-  private show(held: Held, mustChangePassword: boolean): void {
+  private show(session: Session, held: Held, mustChangePassword: boolean): void {
     const vaults = [...held.vaults.values()].map((one) => one.vault)
     const items = [...held.items.values()].map((one) => one.item)
+    session.keys = held
     this.#door = {
       at: 'open',
-      held,
+      overLimit: overLimit(held),
       vaults: inPlace(this.vaults, vaults),
       items: inPlace(this.items, items),
       mustChangePassword,
