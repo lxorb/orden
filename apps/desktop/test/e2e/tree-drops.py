@@ -18,8 +18,8 @@ def onto_work(page: Any, source: Any) -> None:
     lift(page, source)
     over(page, page.locator(SWITCHER))
     page.locator(SPACES).wait_for()
-    over(page, page.locator(f"{SPACES} .line").filter(has_text="Work"))
-    page.locator(f"{SPACES} .line .is-drop").filter(has_text="Work").wait_for()
+    over(page, page.locator(f"{SPACES} .orden-row-line").filter(has_text="Work"))
+    page.locator(f"{SPACES} .orden-row-line .is-drop").filter(has_text="Work").wait_for()
 def in_work(page: Any, want: list[str], left: list[str], what: str) -> None:
     page.locator(SPACES).wait_for(state="detached")
     holds(DRIVE, page, left, f"{what}, Notes")
@@ -131,7 +131,7 @@ def phone(page) -> None:
     page.locator(".row.carried").wait_for()
     top = page.locator(SWITCHER).bounding_box()
     slide(x, y, top["y"] + top["height"] / 2)
-    work = page.locator(f"{SPACES} .line").filter(has_text="Work")
+    work = page.locator(f"{SPACES} .orden-row-line").filter(has_text="Work")
     down = spot(work)[1]
     slide(x, top["y"] + top["height"] / 2, down)
     work.locator(".is-drop").wait_for()

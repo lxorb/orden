@@ -72,12 +72,12 @@
   {#if phone}<span class="grip" aria-hidden="true"></span>{/if}
   <SpaceList {typing} {choose} {about} />
 
-  <hr class="orden-rule" />
+  <hr class="orden-menu-line" />
 
   {@render adds('New space', newSpace, false)}
 
   {#if sharedWithYou.items.length}
-    <hr class="orden-rule" />
+    <hr class="orden-menu-line" />
 
     {#each sharedWithYou.byOwner as group (group.owner)}
       <div class="held" role="group" aria-label={group.owner}>

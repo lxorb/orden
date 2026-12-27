@@ -2,7 +2,7 @@ import json
 from typing import Any
 import kit
 from harness import Drive
-from tree_kit import SPACES, choose, go, spaces, write
+from tree_kit import SPACES, about, choose, go, write
 
 DRIVE = Drive(__file__)
 HERE = "window.ordenApp.workspace.activeSpace?.name"
@@ -10,6 +10,17 @@ TABS = "[...document.querySelectorAll('[data-strip]')].map((one) => [...one.quer
 SEEN = """[['chat', '.ask.wide'], ['canvas', '.canvas.orden-host'], ['note', '.editor[data-region="editor"]']]
   .filter(([, one]) => [...document.querySelectorAll(`[data-pane] .card ${one}`)].some((found) => found.checkVisibility()))
   .map(([kind]) => kind).join()"""
+SIDEWAYS = """() => [...document.querySelectorAll('.orden-layer, .orden-layer *')]
+  .filter((one) => /auto|scroll/.test(getComputedStyle(one).overflowX) && one.scrollWidth > one.clientWidth)
+  .map((one) => `${one.className} ${one.scrollWidth} > ${one.clientWidth}`)"""
+SHORT = f"""() => {{
+  const box = document.querySelector('{SPACES}').getBoundingClientRect()
+  return [...document.querySelectorAll('{SPACES} :is(.orden-row, hr)')]
+    .filter((one) => !one.matches('.orden-row-line:hover > *'))
+    .map((one) => [one.textContent.trim() || 'line', one.getBoundingClientRect()])
+    .filter(([, one]) => Math.abs(one.left - box.left - (box.right - one.right)) > 1)
+    .map(([name, one]) => `${{name}} ${{one.left - box.left}} ${{box.right - one.right}}`)
+}}"""
 def add(page: Any, *names: str) -> None:
     page.evaluate("async (names) => { for (const name of names) await window.ordenApp.workspace.addSpace(name) }", list(names))
 def tabs(page: Any, want: list[str], what: str) -> None:
@@ -53,8 +64,18 @@ def apart(page) -> None:
     tabs(page, ["Food"], "Home after a restart")
     go(DRIVE, page, "Notes")
     tabs(page, here, "Notes after a restart")
-    spaces(page)
-    page.locator(f"{SPACES} .line").filter(has_text="Home").locator(".more").click()
+    about(page, "Home")
+    page.locator(".menu [role=menuitem]").first.wait_for()
+    DRIVE.check(page.evaluate(SIDEWAYS) == [], f"a menu scrolls sideways: {page.evaluate(SIDEWAYS)}")
+    DRIVE.check(page.evaluate(SHORT) == [], f"rows end before the menu does: {page.evaluate(SHORT)}")
+    page.mouse.move(900, 500)
+    page.keyboard.press("Escape")
+    page.locator(".menu").wait_for(state="detached")
+    DRIVE.wait_for(page, "document.activeElement?.matches('.orden-row-line > .more')", "the focus back on the button the menu came from")
+    page.keyboard.press("ArrowDown")
+    DRIVE.wait_for(page, "document.activeElement?.matches('.orden-row-line > .orden-row:focus-visible')", "the keyboard on a space")
+    DRIVE.check(page.evaluate(SHORT) == [], f"the row the keyboard stands on ends early: {page.evaluate(SHORT)}")
+    about(page, "Home")
     choose(page, "Delete space")
     page.get_by_role("dialog").get_by_role("button", name="Delete", exact=True).click()
     DRIVE.wait_for(page, "window.ordenApp.workspace.spaces.length === 1", "Home deleted")

@@ -129,6 +129,17 @@ test.each(FORBIDDEN)('$law', ({ example, wrong }) => {
   expect(breaking(wrong)).toEqual([])
 })
 
+test('a part is drawn in one sheet of the app, so two parts never take the same name and draw over each other', () => {
+  const sheet = readFileSync(join(ROOT, 'packages/themes/src/index.css'), 'utf8')
+  const drawn = new Map<string, Set<string>>()
+  for (const [, file = ''] of sheet.matchAll(/@import '\.\/([\w-]+\.css)'/g))
+    for (const rule of rules.filter((one) => one.sheet.name.endsWith(`/src/${file}`)))
+      for (const one of rule.selector.split(',').map((said) => said.trim()))
+        if (/^\.orden-[\w-]+$/.test(one)) drawn.set(one, (drawn.get(one) ?? new Set()).add(file))
+  expect(drawn.size).toBeGreaterThan(100)
+  expect([...drawn].filter(([, files]) => files.size > 1).map(([one]) => one)).toEqual([])
+})
+
 type Part = Selector[number]
 const alternatives = (part: Part): Selector[] =>
   part.type === 'pseudo-class' && part.kind !== 'host' && 'selectors' in part ? part.selectors : []

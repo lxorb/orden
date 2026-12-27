@@ -334,7 +334,7 @@
   {@const marked = items.some((item) => item?.icon)}
   {#each items as item, index (index)}
     {#if item === null}
-      <hr class="orden-rule" />
+      <hr class="orden-menu-line" />
     {:else}
       {@const opened = !!item.more && sides[level]?.from === index}
       <button

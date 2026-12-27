@@ -30,7 +30,7 @@
 {#each shown as { space, at }, index (space.id)}
   {@const before = shown[index - 1]}
   {#if before && workspace.sharedRoot(before.space.root) !== workspace.sharedRoot(space.root)}
-    <hr class="orden-rule" data-shared-line />
+    <hr class="orden-menu-line" data-shared-line />
   {/if}
   {@const on = space.id === workspace.activeSpaceId}
   <RowMore

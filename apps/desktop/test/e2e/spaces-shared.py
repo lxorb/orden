@@ -3,7 +3,7 @@ from typing import Any
 import harness
 import kit
 from harness import Drive
-from tree_kit import SPACES, spaces
+from tree_kit import SPACES, about, spaces
 
 DRIVE = Drive(__file__, served=False)
 WORKER = harness.Worker(DRIVE)
@@ -57,8 +57,7 @@ def member(who: str) -> list[dict[str, Any]]:
 @DRIVE.part(bare=True)
 def owner(browser) -> None:
     page = opened(browser, "owner")
-    spaces(page)
-    page.locator(f"{SPACES} .line").filter(has_text="Plans").locator(".more").click()
+    about(page, "Plans")
     page.get_by_role("menuitem", name="Settings", exact=True).click()
     page.locator(PANE).wait_for()
     page.locator(SPACES).wait_for(state="detached")
@@ -80,7 +79,7 @@ def members(browser) -> None:
     for who, name, icon, roles in (("admin", True, True, True), ("writer", False, True, False), ("reader", False, False, False)):
         page = opened(browser, who)
         spaces(page)
-        page.locator(f"{SPACES} .line").filter(has_text="Plans").locator(".shared").wait_for()
+        page.locator(f"{SPACES} .orden-row-line").filter(has_text="Plans").locator(".shared").wait_for()
         page.keyboard.press("Escape")
         general = section(page, "space")
         choose = general.get_by_role("button", name="Choose an icon")

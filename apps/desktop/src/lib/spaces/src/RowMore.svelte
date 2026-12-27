@@ -21,7 +21,7 @@
   } = $props()
 </script>
 
-<div class="line" role="none">
+<div class="orden-row-line" role="none">
   <button
     class="orden-row goes"
     class:is-on={on}
@@ -38,7 +38,7 @@
   </button>
   {#if about}
     <button
-      class="orden-glyph more"
+      class="orden-glyph orden-row-act more"
       role="menuitem"
       aria-haspopup="menu"
       title="More"
@@ -53,35 +53,9 @@
 </div>
 
 <style>
-  .line {
-    display: flex;
-    align-items: center;
-  }
-  .goes {
-    flex: 1;
-    min-width: 0;
-  }
   .goes:global(.is-drop) {
     box-shadow: inset 0 0 0 1px var(--accent);
     background: var(--accent-soft);
-  }
-  .more {
-    opacity: 0;
-    transition:
-      opacity var(--dur-fast) var(--ease-out),
-      background var(--dur-fast) var(--ease-out),
-      color var(--dur-fast) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .line:hover > .more,
-    .more:focus-visible {
-      opacity: 1;
-    }
-  }
-  @media (hover: none) {
-    .more {
-      opacity: 1;
-    }
   }
   .more svg {
     fill: currentColor;

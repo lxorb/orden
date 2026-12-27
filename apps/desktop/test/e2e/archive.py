@@ -1,7 +1,7 @@
 from typing import Any
 import kit
 from harness import Drive
-from tree_kit import SHEET, SPACES, choose, files, go, menu, row, spaces, unfold, write
+from tree_kit import SHEET, SPACES, about, choose, files, go, menu, row, spaces, unfold, write
 
 DRIVE = Drive(__file__)
 NOTES = {
@@ -57,8 +57,7 @@ def notes(page) -> None:
     page.get_by_role("button", name="Archived", exact=True).click()
     hits(page, "lighthouse", True, "an archived note in the search once asked for")
 def put_away(page: Any) -> None:
-    spaces(page)
-    page.locator(f"{SPACES} .line").filter(has_text="Old").locator(".more").click()
+    about(page, "Old")
     choose(page, "Archive")
     DRIVE.wait_for(page, "window.ordenApp.workspace.activeSpace?.name !== 'Old'", "the window to leave Old")
     shut(page)

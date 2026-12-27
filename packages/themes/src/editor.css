@@ -1181,9 +1181,6 @@
 .orden-sup {
   vertical-align: 0.42em;
 }
-.orden-math-inline {
-  padding: 0 0.12em;
-}
 .orden-math-block {
   position: relative;
   display: flow-root;

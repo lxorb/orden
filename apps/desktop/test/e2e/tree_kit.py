@@ -61,10 +61,15 @@ def spaces(page: Any) -> list[str]:
     if not page.locator(SPACES).count():
         unfold(page)
         page.locator("aside button.name").first.click()
-    page.locator(f"{SPACES} .line").first.wait_for()
-    return list(page.locator(f"{SPACES} .line .orden-row-label").all_inner_texts())
+    page.locator(f"{SPACES} .orden-row-line").first.wait_for()
+    return list(page.locator(f"{SPACES} .orden-row-line .orden-row-label").all_inner_texts())
+def about(page: Any, name: str) -> None:
+    spaces(page)
+    line = page.locator(f"{SPACES} .orden-row-line").filter(has_text=name)
+    line.hover()
+    line.get_by_role("menuitem", name="More", exact=True).click()
 def go(drive: Drive, page: Any, name: str) -> None:
     spaces(page)
-    page.locator(f"{SPACES} .line .orden-row").filter(has_text=name).click()
+    page.locator(f"{SPACES} .orden-row-line .orden-row").filter(has_text=name).click()
     drive.wait_for(page, f"window.ordenApp.workspace.activeSpace?.name === {json.dumps(name)}", f"the space {name}")
     page.locator(SPACES).wait_for(state="detached")

@@ -80,7 +80,7 @@ body {
 .orden-nothing > p {
   margin: 0;
 }
-.orden-rule {
+.orden-menu-line {
   margin: var(--space-1);
   border: none;
   border-top: 1px solid var(--line);
@@ -1139,8 +1139,13 @@ select option {
 .orden-row-act {
   flex: none;
 }
-:root:not([data-touch]) .orden-row-line:not(:hover, :has(:focus-visible)) > .orden-row-act {
+:root:not([data-touch]) .orden-row-line:not(:hover, :has(:focus-visible)) > .orden-row-act:not([aria-haspopup]) {
   display: none;
+}
+:root:not([data-touch]) .orden-row-line:not(:hover, :has(:focus-visible)) > .orden-row-act[aria-haspopup],
+:root:not([data-touch]) .orden-row-line:not(:hover) > .orden-row-act[tabindex='-1']:not(:focus-visible) {
+  width: 0;
+  overflow: hidden;
 }
 :root:not([data-touch]) .orden-row-line:is(:hover, :has(:focus-visible)) > .orden-row > .orden-row-meta {
   display: none;
@@ -2546,6 +2551,9 @@ select:focus-visible,
 .math-inline,
 .orden-math-inline {
   --math-room: calc((1lh - 1em) / 2);
+}
+.orden-math-inline {
+  padding: 0 0.12em;
 }
 .katex-strut.math-high {
   margin-top: var(--math-room);
