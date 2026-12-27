@@ -84,6 +84,7 @@ test('what another window does to a note keeps its id, however early the disk is
   await vi.waitFor(() => expect(engine.entryAt('/s/Goals.md')).toBeNull())
   await files.typed('/s/Goals.md', 'another note')
   await hears(told('created', '/s/Goals.md'))
+  await vi.waitFor(() => expect(engine.entryAt('/s/Goals.md')?.id).toBeDefined())
   await second.doer({ op: 'created', path: '/s/Goals.md', ...note }, async () => {
     await files.typed('/s/Goals 2.md', 'words')
     await hears(told('created', '/s/Goals 2.md'))
@@ -95,8 +96,11 @@ test('a note to be one with other devices’ is that still when another window m
   const day = '/s/2026-12-23.md'
   await files.typed(day, 'words')
   await hears(told('created', day))
-  const id = runner.engine?.entryAt(day)?.id
-  expect(id).toBeDefined()
+  const id = await vi.waitFor(() => {
+    const made = runner.engine?.entryAt(day)?.id
+    expect(made).toBeDefined()
+    return made
+  })
   runner.mergeable(day)
   await second.follow({ op: 'created', path: day, ...note })
   await hears(told('created', day))
@@ -124,9 +128,10 @@ test('a folder another window renames while the space is looked at does not come
     await files.move('/s/Old', '/s/New')
     looked()
   })
-  await hears()
   await vi.waitFor(() => expect(runner.engine?.entryAt('/s/New')?.id).toBe(id))
-  await hears()
+  await files.typed('/s/After.md', 'heard after the look')
+  await hears(told('created', '/s/After.md'))
+  await vi.waitFor(() => expect(runner.engine?.entryAt('/s/After.md')?.id).toBeDefined())
   expect(runner.engine?.entryAt('/s/Old')).toBeNull()
 })
 describe('what another window does at any moment', () => {
