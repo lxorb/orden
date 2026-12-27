@@ -81,6 +81,9 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
                 crate::uris::deliver(app);
             } else {
                 let_helpers_go(app);
+                if app.windows().is_empty() {
+                    leave(app);
+                }
             }
         }
         _ => {}
