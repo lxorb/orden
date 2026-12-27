@@ -113,7 +113,7 @@ impl AppWebview {
   /// Destroys CEF's own window for this browser, completing a close that
   /// `do_close` took over. CEF's browser window procedure reports
   /// `WindowDestroyed` back to CEF on `WM_NCDESTROY`.
-  pub(crate) fn destroy_host_window(&self) {
+  pub(crate) fn destroy_host_window(self) {
     let _ = unsafe { DestroyWindow(self.hwnd()) };
   }
 

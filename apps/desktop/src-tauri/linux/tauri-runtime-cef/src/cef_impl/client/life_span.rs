@@ -8,7 +8,6 @@ use cef::*;
 use tauri_runtime::{
   UserEvent,
   dpi::{LogicalPosition, LogicalSize},
-  window::WindowId,
 };
 
 use crate::{
@@ -50,7 +49,6 @@ wrap_with_args! {
 
   pub struct TauriCefChildLifeSpanHandler<T: UserEvent> {
     sender: Sender<Message<T>>,
-    window_id: WindowId,
     webview_id: u32,
     context: RuntimeContext<T>,
     new_window_handler: Option<Arc<tauri_runtime::webview::NewWindowHandler<T, CefRuntime<T>>>>,
@@ -204,7 +202,7 @@ wrap_with_args! {
       }
       let _ = self
         .sender
-        .send(Message::BrowserClosed(self.window_id, self.webview_id));
+        .send(Message::BrowserClosed(self.webview_id));
       self.context.wake_event_loop();
     }
   }

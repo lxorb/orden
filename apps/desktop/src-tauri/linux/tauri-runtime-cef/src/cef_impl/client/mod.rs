@@ -251,7 +251,6 @@ wrap_with_args! {
       });
       Some(TauriCefChildLifeSpanHandler::build(TauriCefChildLifeSpanHandlerArgs {
         sender: self.sender.clone(),
-        window_id: self.window_id,
         webview_id: self.webview_id,
         context: self.context.clone(),
         new_window_handler: self.handlers.new_window_handler.clone(),

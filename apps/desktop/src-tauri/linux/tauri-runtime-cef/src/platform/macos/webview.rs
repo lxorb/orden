@@ -16,8 +16,8 @@ use super::utils;
 impl AppWebview {
   fn try_nsview(&self) -> Option<Retained<NSView>> {
     let view = self.host.window_handle().cast::<NSView>();
-    // CEF owns this NSView for the browser lifetime; retaining it protects the
-    // synchronous UI-thread observation. A destroyed native view is unavailable.
+    // CEF does not clear this address when the view goes, so it may be read only
+    // while the page is in its window's list, see [`Self::destroy_host_window`].
     unsafe { Retained::<NSView>::retain(view) }
   }
 
@@ -99,7 +99,7 @@ impl AppWebview {
   /// The superview holds the only strong reference to that view, so dropping it
   /// deallocates the view — and its `dealloc` is what reports `WindowDestroyed`
   /// back to CEF.
-  pub(crate) fn destroy_host_window(&self) {
+  pub(crate) fn destroy_host_window(self) {
     self.nsview().removeFromSuperview();
   }
 

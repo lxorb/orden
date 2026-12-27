@@ -502,6 +502,8 @@ pub(crate) struct AppWindow {
   pub(crate) window: Arc<dyn WinitWindow>,
   pub(crate) attrs: AppWindowAttrs,
   pub(crate) children: Vec<AppWebview>,
+  /// The pages that left `children` and whose browsers CEF has not yet let go of.
+  leaving: Vec<u32>,
   pub(crate) listeners: Listeners<WindowEvent>,
   pub(crate) native_drag_drop: Option<WinitDragDropState>,
   #[cfg(any(
@@ -565,6 +567,26 @@ pub(crate) struct AppWindowAttrs {
 }
 
 impl AppWindow {
+  pub(crate) fn take_page(&mut self, webview_id: u32) -> Option<AppWebview> {
+    let index = self
+      .children
+      .iter()
+      .position(|child| child.webview_id == webview_id)?;
+    self.leaving.push(webview_id);
+    Some(self.children.remove(index))
+  }
+
+  /// Whether the browser CEF has let go of was one this window waited for.
+  pub(crate) fn let_go(&mut self, webview_id: u32) -> bool {
+    let waited = self.leaving.len();
+    self.leaving.retain(|one| *one != webview_id);
+    self.leaving.len() < waited
+  }
+
+  pub(crate) fn is_empty(&self) -> bool {
+    self.children.is_empty() && self.leaving.is_empty()
+  }
+
   pub(crate) fn center(&self) {
     let monitor = self.window.current_monitor();
     let monitor = monitor.or_else(|| self.window.primary_monitor());
@@ -766,6 +788,7 @@ impl<T: UserEvent> WinitCefApp<T> {
       window: Arc::from(window),
       attrs,
       children: Vec::new(),
+      leaving: Vec::new(),
       listeners: Default::default(),
       native_drag_drop: None,
       #[cfg(any(

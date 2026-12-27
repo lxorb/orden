@@ -1598,7 +1598,7 @@ pub(crate) type AfterWindowCreationCallback = Box<dyn for<'a> Fn(RawWindow<'a>) 
 
 pub(crate) enum Message<T: UserEvent> {
   EventLoop(EventLoopMessage),
-  BrowserClosed(WindowId, u32),
+  BrowserClosed(u32),
   AllLetGo,
   Unhosted(browser_client::Unhosted),
   /// CEF handed us the teardown of a webview's browser, keyed by the webview's
@@ -1916,53 +1916,22 @@ impl<T: UserEvent> WinitCefApp<T> {
         self.state.unhosted.remove(&id);
         self.exit_if_done(event_loop);
       }
-      Message::BrowserClosed(_window_id, webview_id) => {
-        // Standalone webview.close() and app shutdown keep the child in state
-        // until this callback, so cleanup happens here. Individual window
-        // teardown removes child bookkeeping first; then this message is only
-        // the acknowledgement that lets the closing window go.
-        //
-        // The window_id baked into the browser's handlers can be stale after a
-        // reparent, so locate the webview by its process-unique id across every
-        // window rather than trusting the message's window_id — otherwise a
-        // reparented webview's scheme-handler entries would leak and its
-        // AppWebview would linger in the target window forever.
-        let closed = self.state.windows.iter_mut().find_map(|(id, appwindow)| {
-          appwindow
-            .children
-            .iter()
-            .position(|child| child.webview_id == webview_id)
-            .map(|index| {
-              let child = appwindow.children.remove(index);
-              if let Some(view) = &child.offscreen {
-                view.visible.store(false, Ordering::Relaxed);
-                view.request_redraw();
-              }
-              (*id, child, appwindow.children.is_empty())
-            })
-        });
-
+      Message::BrowserClosed(webview_id) => {
+        // An offscreen page, and every page on Linux, is still in its window here:
+        // CEF took its view down itself.
+        drop(self.take_page(webview_id));
         let mut emptied_window = None;
-        if let Some((window_id, child, was_last)) = closed {
-          self.remove_scheme_handler_entries(&child);
-          if was_last {
-            emptied_window = Some(window_id);
+        for (window_id, appwindow) in &mut self.state.windows {
+          if appwindow.let_go(webview_id) && appwindow.is_empty() {
+            emptied_window = Some(*window_id);
           }
-        } else {
-          // The webview belonged to a window that is already closing: its
-          // registry entries went with `close_window`, and the native window is
-          // only being held open for CEF. This acknowledgement is what releases
-          // it, once it is the last browser the window was hosting.
-          for appwindow in &mut self.state.closing_windows {
-            appwindow
-              .children
-              .retain(|child| child.webview_id != webview_id);
-          }
-          self
-            .state
-            .closing_windows
-            .retain(|appwindow| !appwindow.children.is_empty());
         }
+        // A closing window is only being held open for CEF. This acknowledgement is
+        // what releases it, once it is the last browser the window was hosting.
+        self.state.closing_windows.retain_mut(|appwindow| {
+          appwindow.let_go(webview_id);
+          !appwindow.is_empty()
+        });
 
         // A window that just lost its last webview has nothing left to show, so
         // it follows the webview out through the regular close path — listeners
@@ -1978,20 +1947,10 @@ impl<T: UserEvent> WinitCefApp<T> {
       Message::DestroyWebviewHostWindow(webview_id) => {
         // Destroying the browser's own child view/window is what completes the
         // close CEF handed over in `do_close`; CEF acknowledges it with
-        // `BrowserClosed`, which is where the bookkeeping is dropped. Same
-        // reasoning as there for searching every window by webview id.
-        //
-        // Closing windows are searched too: they hold their children until CEF
-        // acknowledges them, and this destruction is what makes CEF do that.
-        if let Some(child) = self
-          .state
-          .windows
-          .values()
-          .chain(self.state.closing_windows.iter())
-          .flat_map(|appwindow| appwindow.children.iter())
-          .find(|child| child.webview_id == webview_id)
-        {
-          child.destroy_host_window();
+        // `BrowserClosed`. The page leaves its window first, so an order that
+        // comes in between finds nobody.
+        if let Some(page) = self.take_page(webview_id) {
+          page.destroy_host_window();
         }
       }
       Message::CreateWindow {
@@ -2138,6 +2097,25 @@ impl<T: UserEvent> WinitCefApp<T> {
     }
   }
 
+  /// The only way a page leaves the runtime. A reparented page is not where its
+  /// handlers were told, so every window is searched by the page's own id, the
+  /// closing ones too. The window keeps the id until CEF says the browser is gone.
+  fn take_page(&mut self, webview_id: u32) -> Option<AppWebview> {
+    let state = &mut self.state;
+    let page = state
+      .windows
+      .values_mut()
+      .chain(&mut state.closing_windows)
+      .find_map(|appwindow| appwindow.take_page(webview_id))?;
+    if let Some(view) = &page.offscreen {
+      view.visible.store(false, Ordering::Relaxed);
+      view.request_redraw();
+    }
+    self.remove_scheme_handler_entries(&page);
+    page.popup_family.close_all();
+    Some(page)
+  }
+
   /// Removes the webview's `(browser_id, scheme)` entries from the scheme registry.
   fn remove_scheme_handler_entries(&self, child: &AppWebview) {
     let mut registry = self.scheme_registry.lock().unwrap();
@@ -2250,9 +2228,9 @@ impl<T: UserEvent> WinitCefApp<T> {
       .state
       .winid_id_to_window_id_map
       .remove(&appwindow.window.id());
-    // The window is gone from state, so BrowserClosed will not find these
-    // children later. Clean registry entries while we still hold them; the CEF
-    // shutdown drain is still enforced by `lent`.
+    // The window is closed for the application from here on, so its pages answer no
+    // more requests, although `take_page` lets go of each only once its view goes.
+    // The CEF shutdown drain is still enforced by `lent`.
     for child in &appwindow.children {
       self.remove_scheme_handler_entries(child);
       child.popup_family.close_all();
@@ -2264,7 +2242,7 @@ impl<T: UserEvent> WinitCefApp<T> {
       child.host.close_browser(1);
     }
 
-    if appwindow.children.is_empty() {
+    if appwindow.is_empty() {
       // Nothing is left to close, so the native window goes now.
       drop(appwindow);
     } else {
