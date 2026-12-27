@@ -1,6 +1,7 @@
 import type { SyntaxNode } from '@lezer/common'
 import { Lexer, type Token, type Tokens, type TokensList } from 'marked'
 import { blockParser } from './grammar'
+import { labelOf, linkTarget, wordTokens } from './inline'
 import { columnOf, holdersEnd, isHeading, quoteEnd } from './lead'
 import { blockMark } from './links'
 import { rowCells } from './table-row'
@@ -21,6 +22,7 @@ const alignOf = (rule: string): Tokens.Table['align'][number] =>
 
 export class BlockLexer<P = string, R = string> extends Lexer<P, R> {
   private src = ''
+  private readonly links = new Map<string, ReturnType<typeof linkTarget>>()
   private readonly marks = new Map<number, string>()
   private readonly alone: { at: number; mark: string }[] = []
   override lex(src: string): TokensList {
@@ -29,6 +31,10 @@ export class BlockLexer<P = string, R = string> extends Lexer<P, R> {
     const top = blockParser.parse(this.src).topNode
     for (const token of this.read(top, { quotes: 0, column: 0 })) this.tokens.push(token)
     return super.lex('')
+  }
+  override inlineTokens(src: string, tokens: Token[] = []): Token[] {
+    for (const token of wordTokens(src, this.links, this.options.breaks === true)) tokens.push(token)
+    return tokens
   }
   private mark(names?: ReadonlyMap<number, string>) {
     if (!names?.size) return
@@ -100,10 +106,14 @@ export class BlockLexer<P = string, R = string> extends Lexer<P, R> {
       case 'AbbrevDef':
         return [{ type: 'abbrDef', raw }]
       case 'LinkReference': {
-        const def = this.options.tokenizer?.def(this.words(node.from, node.to, holder))
-        if (!def) return this.prose(raw, node.from, prose)
-        this.tokens.links[def.tag] ??= def
-        return [{ ...def, raw }]
+        const part = (name: string) => {
+          const found = node.getChild(name)
+          return found && this.words(found.from, found.to, holder)
+        }
+        const tag = labelOf(part('LinkLabel')?.slice(1, -1) ?? '')
+        const def = { ...linkTarget(part('URL'), part('LinkTitle')), type: 'def' as const, tag, raw }
+        if (!this.links.has(tag)) this.links.set(tag, def)
+        return [def]
       }
       case 'HTMLBlock':
       case 'CommentBlock':

@@ -117,7 +117,20 @@ const MARKS = [
   '&',
 ].concat(
   ['[', '[[', ']', '](', '[^', '![', '(', ')', '<', '</', '<?', '<!', '<!A', '<!--', '-->', '<![CDATA[', '>', '\n'],
-  [' ', '\t', '-', '.', '@', 'www.', 'www.a.b', 'https://a.b/', 'm@a.b', '<!-- orden:widths '],
+  [
+    ' ',
+    '\t',
+    '-',
+    '.',
+    '@',
+    '<b></b>',
+    '<sup></sup>',
+    'www.',
+    'www.a.b',
+    'https://a.b/',
+    'm@a.b',
+    '<!-- orden:widths ',
+  ],
 )
 const SLOW_MS = 12
 export function readsLongLines(read: (line: string) => unknown): void {

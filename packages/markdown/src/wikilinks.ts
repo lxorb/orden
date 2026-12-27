@@ -13,7 +13,6 @@ import {
   type Wikilink,
   WIKILINK_INNER as INNER,
 } from './links'
-import { remembering } from './tags'
 
 export type LinkResolver = (link: Wikilink, from?: EmbeddedNote) => { href: string | null; text?: string } | null
 export type EmbedResolver = (link: Wikilink) => string | EmbeddedNote | null
@@ -32,14 +31,13 @@ export function embedSink(): Embeds {
   return { sections: [], marker: (at) => `<!--orden:embed:${stamp}:${at}-->` }
 }
 const EMBED_LINE = new RegExp(`^ {0,3}!\\[\\[(${INNER})\\]\\][ \\t]*(?:\\r?\\n+|$)`)
-const WIKILINK_AT_START = new RegExp(`^(!?)\\[\\[(${INNER})\\]\\]`)
 export function wikilinks(options: {
   resolveLink?: LinkResolver
   resolveEmbed?: EmbedResolver
   resolvePicture?: PictureResolver
   embeds: Embeds
 }): MarkedExtension {
-  return remembering({
+  return {
     extensions: [
       {
         name: 'embed',
@@ -59,15 +57,6 @@ export function wikilinks(options: {
       },
       {
         name: 'wikilink',
-        level: 'inline',
-        start: (src: string) => /(?<!\\)!?\[\[/.exec(src)?.index,
-        tokenizer(src: string) {
-          const match = WIKILINK_AT_START.exec(src)
-          if (!match) return undefined
-          const link = parseWikilink(match[2] ?? '', match[1] === '!')
-          if (!link) return undefined
-          return { type: 'wikilink', raw: match[0], text: shownText(link), link }
-        },
         renderer(token: Tokens.Generic) {
           const link = token.link as Wikilink
           const shown = link.embed ? media(link, options.resolvePicture) : null
@@ -75,7 +64,7 @@ export function wikilinks(options: {
         },
       },
     ],
-  })
+  }
 }
 function anchor(link: Wikilink, resolve: LinkResolver | undefined, text: string): string {
   const resolved = resolve?.(link) ?? null

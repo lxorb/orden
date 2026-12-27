@@ -1,13 +1,10 @@
-import type { MarkedExtension, Token, Tokens } from 'marked'
+import type { MarkedExtension, Parser, Token, Tokens } from 'marked'
 import { calloutChevron, calloutIcon, calloutOf, opensCallout, writtenRightToLeft } from './callouts'
-import { emojiTable, loadEmoji, loadMaths, MOST_EMS, mathsEngine } from './engines'
-import { highlightTone, readHighlight } from './highlights'
+import { loadMaths, MOST_EMS, mathsEngine } from './engines'
+import { highlightTone } from './highlights'
 import { escape, fragment } from './html'
 import { rowsOf } from './links'
-import { remembering, WORTH_REMEMBERING } from './tags'
 
-const DISPLAY_IN_LINE = /^\$\$(?![\s$])((?:\\[^\n]|[^\\\n$]|\$(?!\$))+?)(?<!\s)\$\$/
-const IN_LINE = /^\$(?!\s)((?:\\.|[^$\\])+?)(?<!\s)\$(?!\d)/
 const ESCAPED_IN_ERROR: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;' }
 const TEX_LABEL = /\\label\s*\{[^}]*\}/g
 const MATHS_KEPT = 4000
@@ -41,104 +38,26 @@ function math(written: string, display: boolean, own = display): string {
     return own ? `<pre class="math-error">${escaped()}</pre>` : `<code>${escaped()}</code>`
   }
 }
-const CLOSERS = new WeakMap<Token[], number>()
-function highlightEnd(src: string, tokens: Token[] | undefined): number {
-  const left = tokens ? CLOSERS.get(tokens) : undefined
-  if (left === -1) return -1
-  if (left !== undefined && src.length - left >= 3) return src.length - left
-  let at = src.indexOf('==', 3)
-  while (at !== -1 && !/\S/.test(src.charAt(at - 1))) at = src.indexOf('==', at + 1)
-  if (tokens && src.length >= WORTH_REMEMBERING) {
-    CLOSERS.set(tokens, at === -1 ? -1 : src.length - at)
-  }
-  return at
-}
-export const highlight: MarkedExtension = remembering({
+const wrapped = (type: string, tag: string) => ({
+  name: type,
+  renderer(this: { parser: Parser }, token: Tokens.Generic) {
+    return `<${tag}>${this.parser.parseInline(token.tokens ?? [])}</${tag}>`
+  },
+})
+export const highlight: MarkedExtension = {
   extensions: [
     {
       name: 'highlight',
-      level: 'inline',
-      start: (src: string) => src.indexOf('=='),
-      tokenizer(src: string, tokens: Token[]) {
-        if (!src.startsWith('==') || !/\S/.test(src.charAt(2))) return undefined
-        const end = highlightEnd(src, tokens)
-        if (end === -1) return undefined
-        const { colour, from } = readHighlight(src.slice(2, end))
-        const words = src.slice(2 + from, end)
-        return {
-          type: 'highlight',
-          raw: src.slice(0, end + 2),
-          text: words,
-          tone: colour.tone,
-          tokens: this.lexer.inlineTokens(words),
-        }
-      },
       renderer(token: Tokens.Generic) {
         const drawn = highlightTone(typeof token.tone === 'number' ? token.tone : null).className
         const tone = drawn ? ` class="${drawn}"` : ''
         return `<mark${tone}>${this.parser.parseInline(token.tokens ?? [])}</mark>`
       },
     },
+    wrapped('subscript', 'sub'),
+    wrapped('superscript', 'sup'),
   ],
-})
-export const scripts: MarkedExtension = remembering({
-  tokenizer: {
-    del: (src: string) => (src.startsWith('~~') ? false : undefined),
-  },
-  extensions: [
-    {
-      name: 'subscript',
-      level: 'inline',
-      start: (src: string) => src.indexOf('~'),
-      tokenizer(src: string) {
-        const inner = /^~(?!~)((?:\\[\s\S]|[^~\s\\])+)~/.exec(src)
-        if (!inner?.[1]) return undefined
-        return {
-          type: 'subscript',
-          raw: inner[0],
-          text: inner[1],
-          tokens: this.lexer.inlineTokens(inner[1].replace(/\\ /g, ' ')),
-        }
-      },
-      renderer(token: Tokens.Generic) {
-        return `<sub>${this.parser.parseInline(token.tokens ?? [])}</sub>`
-      },
-    },
-    {
-      name: 'superscript',
-      level: 'inline',
-      start: (src: string) => src.indexOf('^'),
-      tokenizer(src: string) {
-        const inner = /^\^(?!\^)((?:\\[\s\S]|[^^\s\\])+)\^/.exec(src)
-        if (!inner?.[1]) return undefined
-        return {
-          type: 'superscript',
-          raw: inner[0],
-          text: inner[1],
-          tokens: this.lexer.inlineTokens(inner[1].replace(/\\ /g, ' ')),
-        }
-      },
-      renderer(token: Tokens.Generic) {
-        return `<sup>${this.parser.parseInline(token.tokens ?? [])}</sup>`
-      },
-    },
-    {
-      name: 'taggedScript',
-      level: 'inline',
-      start: (src: string) => src.search(/<su[bp]>/i),
-      tokenizer(src: string) {
-        const inner = /^<(su[bp])>([^<>\n]+)<\/\1>/i.exec(src)
-        if (!inner?.[1] || !inner[2]) return undefined
-        return {
-          type: inner[1].toLowerCase() === 'sup' ? 'superscript' : 'subscript',
-          raw: inner[0],
-          text: inner[2],
-          tokens: this.lexer.inlineTokens(inner[2]),
-        }
-      },
-    },
-  ],
-})
+}
 function drawing(token: Tokens.Generic, own: boolean): string {
   const tex = String(token.text ?? '')
   const display = own || token.display === true
@@ -146,27 +65,12 @@ function drawing(token: Tokens.Generic, own: boolean): string {
   const named = display ? 'math-block' : 'math-inline'
   return `<${tag} class="${named}" data-tex="${escape(tex)}">${math(tex, display, own)}</${tag}>`
 }
-export const maths: MarkedExtension = remembering({
+export const maths: MarkedExtension = {
   extensions: [
-    {
-      name: 'blockMath',
-      renderer: (token: Tokens.Generic) => drawing(token, true),
-    },
-    {
-      name: 'inlineMath',
-      level: 'inline',
-      start: (src: string) => src.indexOf('$'),
-      tokenizer(src: string) {
-        const pair = DISPLAY_IN_LINE.exec(src)
-        if (pair) return { type: 'inlineMath', raw: pair[0], text: pair[1], display: true }
-        const match = IN_LINE.exec(src)
-        if (!match) return undefined
-        return { type: 'inlineMath', raw: match[0], text: match[1] }
-      },
-      renderer: (token: Tokens.Generic) => drawing(token, false),
-    },
+    { name: 'blockMath', renderer: (token: Tokens.Generic) => drawing(token, true) },
+    { name: 'inlineMath', renderer: (token: Tokens.Generic) => drawing(token, false) },
   ],
-})
+}
 function afterMarker(tokens: Token[], cut: number): Token[] {
   const out: Token[] = []
   let left = cut
@@ -216,28 +120,9 @@ export const callouts: MarkedExtension = {
     },
   },
 }
-export const emoji: MarkedExtension = remembering({
-  extensions: [
-    {
-      name: 'emoji',
-      level: 'inline',
-      start: (src: string) => src.indexOf(':'),
-      tokenizer(src: string) {
-        const match = /^:([a-z0-9_+-]+):/i.exec(src)
-        if (!match?.[1]) return undefined
-        const table = emojiTable()
-        if (!table) {
-          void loadEmoji()
-          return undefined
-        }
-        const character = table.get(match[1])
-        if (!character) return undefined
-        return { type: 'emoji', raw: match[0], text: character }
-      },
-      renderer: (token: Tokens.Generic) => String(token.text),
-    },
-  ],
-})
+export const emoji: MarkedExtension = {
+  extensions: [{ name: 'emoji', renderer: (token: Tokens.Generic) => String(token.text) }],
+}
 export const definitionLists: MarkedExtension = {
   extensions: [
     {
@@ -276,17 +161,7 @@ export function collectAbbreviations(source: string): Map<string, string> {
   }
   return found
 }
-const REF_STOPS = new WeakMap<Token[], number>()
-const A_REF_STOP = /[\]\s]/g
-function footnoteRefEnd(src: string, tokens: Token[]): number {
-  const left = REF_STOPS.get(tokens)
-  if (left !== undefined && src.length - left >= 2) return src.length - left
-  A_REF_STOP.lastIndex = 2
-  const at = A_REF_STOP.exec(src)?.index ?? src.length
-  if (src.length >= WORTH_REMEMBERING) REF_STOPS.set(tokens, src.length - at)
-  return at
-}
-export const footnotes: MarkedExtension = remembering({
+export const footnotes: MarkedExtension = {
   extensions: [
     {
       name: 'footnoteDef',
@@ -299,14 +174,6 @@ export const footnotes: MarkedExtension = remembering({
     },
     {
       name: 'footnoteRef',
-      level: 'inline',
-      start: (src: string) => src.indexOf('[^'),
-      tokenizer(src: string, tokens: Token[]) {
-        if (!src.startsWith('[^')) return undefined
-        const end = footnoteRefEnd(src, tokens)
-        if (end <= 2 || src.charAt(end) !== ']') return undefined
-        return { type: 'footnoteRef', raw: src.slice(0, end + 1), id: src.slice(2, end) }
-      },
       renderer: (token: Tokens.Generic) => {
         const id = String(token.id)
         const key = fragment(id)
@@ -314,4 +181,4 @@ export const footnotes: MarkedExtension = remembering({
       },
     },
   ],
-})
+}

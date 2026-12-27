@@ -1,16 +1,13 @@
 import { GFM, parser } from '@lezer/markdown'
 import { blockConstructs } from '@orden/markdown/grammar'
 import { ReadAgain } from '@orden/markdown/reuse'
-import { Footnote, FrontMatter, Hashtag, Highlight, InlineMath, PercentComment, Wikilink } from './constructs'
+import { wordConstructs } from '@orden/markdown/word-grammar'
+import { FrontMatter, PercentCommentBlock } from './constructs'
 
 export const ordenMarkdownExtensions = [
   ReadAgain,
-  Wikilink,
-  PercentComment,
-  Highlight,
-  InlineMath,
-  Footnote,
-  Hashtag,
+  ...wordConstructs,
+  PercentCommentBlock,
   FrontMatter,
   ...blockConstructs,
 ]

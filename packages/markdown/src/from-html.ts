@@ -158,7 +158,11 @@ function gapsOf(table: HTMLTableElement): Gaps {
   gapsOfTable.set(table, gaps)
   return gaps
 }
-const ALIGNED: Readonly<Record<string, string>> = { left: ':--', right: '--:', center: ':-:' }
+const ALIGNED: ReadonlyMap<string, string> = new Map([
+  ['left', ':--'],
+  ['right', '--:'],
+  ['center', ':-:'],
+])
 function emptyHeading(table: HTMLTableElement): string {
   const across = [...(table.rows[0]?.cells ?? [])].reduce((sum, one) => sum + spanOf(one), 0)
   return `|${'  |'.repeat(across)}\n|${' --- |'.repeat(across)}`
@@ -596,7 +600,7 @@ function converter(options: FromHtmlOptions, sheet: boolean): TurndownService {
       if (!heading || alone(table)) return `\n${content}${'  |'.repeat(after)}`
       const borders = [...row.cells].flatMap((one) => {
         const align = (one.getAttribute('align') ?? '').toLowerCase()
-        const border = ALIGNED[align] ?? '---'
+        const border = ALIGNED.get(align) ?? '---'
         return Array.from({ length: spanOf(one) }, () => border)
       })
       return `\n${content}\n| ${borders.join(' | ')} |`

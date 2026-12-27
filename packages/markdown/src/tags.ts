@@ -1,4 +1,4 @@
-import type { MarkedExtension, Token, TokenizerAndRendererExtension, TokenizerExtension, Tokens } from 'marked'
+import type { MarkedExtension, Tokens } from 'marked'
 import { closingTicks } from './fences'
 import { attributeUrl, escapeAll } from './html'
 
@@ -102,10 +102,6 @@ export function tagAt(text: string, at: number): string | null {
   if (!opensTagAt(text, at)) return null
   return closedBy(tagNameAt(text, at), underscoresBefore(text, at))
 }
-function tagAfter(before: string, src: string): string | null {
-  if (!opensTag(before)) return null
-  return closedBy(tagNameAt(src, 0), underscoresBefore(before, before.length))
-}
 function underscoresBefore(text: string, at: number): number {
   let count = 0
   while (text.charAt(at - count - 1) === '_') count++
@@ -118,85 +114,20 @@ function closedBy(name: string | null, underscores: number): string | null {
   const cut = name.slice(0, -underscores)
   return NAME.test(cut) ? cut : null
 }
-function nextTag(src: string): number | undefined {
-  for (let at = src.indexOf(HASH); at !== -1; at = src.indexOf(HASH, at + 1)) {
-    if (tagAt(src, at) !== null) return at
-  }
-  return undefined
-}
 export type TagHref = (tag: string) => string | null
-const HELD = Symbol('held')
-interface Holding {
-  [HELD]?: Record<symbol, unknown>
-}
-const heldOn = (list: object, slot: symbol): unknown => (list as Holding)[HELD]?.[slot]
-function holdOn(list: object, slot: symbol, value: unknown): void {
-  const holder = list as Holding
-  const held = holder[HELD]
-  if (held) held[slot] = value
-  else Object.defineProperty(holder, HELD, { value: { [slot]: value } })
-}
-export function hashtags(href?: TagHref): MarkedExtension {
-  const seen = Symbol('seen')
-  return remembering({
-    extensions: [
-      {
-        name: 'hashtag',
-        level: 'inline',
-        start: nextTag,
-        tokenizer(src: string, tokens: Token[]) {
-          const before = heldOn(tokens, seen) as string | undefined
-          holdOn(tokens, seen, src)
-          if (this.lexer.state.inLink || !src.startsWith(HASH)) return undefined
-          const name =
-            before !== undefined && before.length > src.length
-              ? tagAt(before, before.length - src.length)
-              : tagAfter(tokens.at(-1)?.raw ?? '', src)
-          if (name === null) return undefined
-          const raw = `${HASH}${name}`
-          return { type: 'hashtag', raw, text: raw, name }
-        },
-        renderer(token: Tokens.Generic) {
-          const name = String(token.name)
-          const said = `data-tag="${escapeAll(name)}"`
-          const shown = escapeAll(`${HASH}${name}`)
-          const target = href?.(name) ?? null
-          return target === null
-            ? `<span class="tag" ${said}>${shown}</span>`
-            : `<a class="tag" href="${attributeUrl(target)}" ${said}>${shown}</a>`
-        },
+export const hashtags = (href?: TagHref): MarkedExtension => ({
+  extensions: [
+    {
+      name: 'hashtag',
+      renderer(token: Tokens.Generic) {
+        const name = String(token.name)
+        const said = `data-tag="${escapeAll(name)}"`
+        const shown = escapeAll(`${HASH}${name}`)
+        const target = href?.(name) ?? null
+        return target === null
+          ? `<span class="tag" ${said}>${shown}</span>`
+          : `<a class="tag" href="${attributeUrl(target)}" ${said}>${shown}</a>`
       },
-    ],
-  })
-}
-export const WORTH_REMEMBERING = 256
-export const remembering = (extension: MarkedExtension): MarkedExtension => ({
-  ...extension,
-  extensions: extension.extensions?.map(remembered) ?? null,
+    },
+  ],
 })
-function remembered(extension: TokenizerAndRendererExtension): TokenizerAndRendererExtension {
-  if (!('tokenizer' in extension) || extension.level !== 'inline') return extension
-  const { start, tokenizer } = extension
-  if (!start) return extension
-  const answer = Symbol('start')
-  let tokens: object | null = null
-  let length = -1
-  const remembering: Pick<TokenizerExtension, 'start' | 'tokenizer'> = {
-    tokenizer(src, list) {
-      tokens = list
-      length = src.length
-      return tokenizer.call(this, src, list)
-    },
-    start(src) {
-      if (tokens === null || src.length !== length - 1) return start.call(this, src)
-      const known = heldOn(tokens, answer) as number | undefined
-      if (known === -1) return undefined
-      if (known !== undefined && src.length >= known) return src.length - known
-      const at = start.call(this, src)
-      const found = typeof at === 'number' && at >= 0
-      holdOn(tokens, answer, found ? src.length - at : -1)
-      return found ? at : undefined
-    },
-  }
-  return { ...extension, ...remembering }
-}

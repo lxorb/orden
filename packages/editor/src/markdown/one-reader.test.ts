@@ -1,7 +1,11 @@
+import { markdownLanguage } from '@codemirror/lang-markdown'
+import type { MarkdownParser } from '@lezer/markdown'
 import { lexMarkdown } from '@orden/markdown'
+import { loadEmoji } from '@orden/markdown/engines'
 import { rowsOf } from '@orden/markdown/links'
 import { expect, test } from 'vitest'
-import { ordenMarkdownParser } from './extensions'
+import { linkAddress } from '../nodes'
+import { ordenMarkdownExtensions, ordenMarkdownParser } from './extensions'
 
 const linesIn = (text: string, to: number) => text.slice(0, to).split('\n').length - 1
 function block(kind: string, text: string, from: number, raw: string): string {
@@ -67,15 +71,15 @@ function pageBlocks(doc: string): string[] {
   read(lexMarkdown(doc), 0)
   return out
 }
-function* notes(lines: readonly string[], many: number): Generator<string> {
-  for (const one of lines) for (const two of lines) yield `${one}\n${two}`
+function* notes(lines: readonly string[], many: number, between = '\n'): Generator<string> {
+  for (const one of lines) for (const two of lines) yield `${one}${between}${two}`
   let seed = 7
   const below = (most: number) => {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
     return Math.floor((seed / 2 ** 32) * most)
   }
   for (let one = 0; one < many; one++) {
-    yield Array.from({ length: 3 + below(4) }, () => lines[below(lines.length)] ?? '').join('\n')
+    yield Array.from({ length: 3 + below(4) }, () => lines[below(lines.length)] ?? '').join(between)
   }
 }
 const FENCES = [
@@ -117,6 +121,67 @@ const BLOCKS = [
 test('the page holds the blocks the editor shows, but for block names and definitions, pictures and contents drawn on their own', () => {
   for (const note of notes([...FENCES, ...BLOCKS], 6000)) {
     expect(pageBlocks(note), JSON.stringify(note)).toEqual(editorBlocks(note))
+  }
+})
+const wordsParser = (markdownLanguage.parser as MarkdownParser).configure(ordenMarkdownExtensions)
+const DRAWN: Record<string, string> = {
+  Emphasis: 'em',
+  StrongEmphasis: 'strong',
+  Strikethrough: 'del',
+  Highlight: 'highlight',
+  Subscript: 'subscript',
+  Superscript: 'superscript',
+  InlineCode: 'codespan',
+  InlineMath: 'inlineMath',
+  FootnoteRef: 'footnoteRef',
+  Hashtag: 'hashtag',
+  Wikilink: 'wikilink',
+  Emoji: 'emoji',
+  HTMLTag: 'html',
+  Comment: 'html',
+  Link: 'link',
+  Image: 'image',
+  Autolink: 'link',
+  URL: 'link',
+}
+const IN_A_LINK = new Set(['link', 'hashtag'])
+function editorWords(doc: string): string[] {
+  const out: string[] = []
+  const inside: string[] = []
+  wordsParser.parse(doc).iterate({
+    enter: ({ name, from, to, node }) => {
+      const kind = DRAWN[name]
+      const held = inside.includes('image') || (inside.includes('link') && IN_A_LINK.has(kind ?? ''))
+      const refers = (name === 'Link' || name === 'Image') && !linkAddress(node)
+      const address = name === 'URL' && node.parent !== null && linkAddress(node.parent)?.from === from
+      const shown = kind !== undefined && !held && !refers && !address
+      if (shown) out.push(`${kind} ${doc.slice(from, to).replace(/\n> /g, '\n')}`)
+      inside.push(shown ? kind : '')
+    },
+    leave: () => void inside.pop(),
+  })
+  return out
+}
+function pageWords(doc: string): string[] {
+  const kinds = new Set(Object.values(DRAWN))
+  const read = (tokens: PageToken[]): string[] =>
+    tokens.flatMap(({ type, raw, tokens: held = [], items = [] }) => [
+      ...(kinds.has(type) ? [`${type} ${raw}`] : []),
+      ...(type === 'image' ? [] : read(held)),
+      ...read(items),
+    ])
+  return read(lexMarkdown(doc))
+}
+const WORDS = ['a', ' ', 'b ', '\n', '\\', '*', '**', '_', '~', '~~', '==', '^', '`', '``', '$', '$ ', '5'].concat(
+  ['[', ']', '](u.md)', '](h "t")', '![', '[^1]', '[^', '[[n|b]]', '#tag', ':+1:', '<b>', '<', '>', '<!-- c -->'],
+  ['<https://q.r>', 'https://a.b/c', 'www.a.co', 'm@x.org', '&amp;', '(', ')', '.', '!'],
+)
+test.each(['', '> ', '- '])('the page holds the words the editor shows, after %j', async (lead) => {
+  await loadEmoji()
+  for (const words of notes(WORDS, 6000, '')) {
+    const said = `x${words}y`.split('\n').map((line) => `x${line.trim()}`)
+    const note = lead + said.join(lead === '- ' ? '\n  ' : `\n${lead}`)
+    expect(pageWords(note), JSON.stringify(note)).toEqual(editorWords(note).map((one) => one.replace(/\n {2}/g, '\n')))
   }
 })
 test('the index finds the fences the editor shows', () => {

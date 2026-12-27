@@ -1,7 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { growth, GROWS_AT_MOST } from '../../../scripts/growth'
+import { linearly } from '../../../scripts/growth'
 import { HIGHLIGHT_COLOURS, highlightTone, readHighlight, writeHighlight } from './highlights'
-import { highlight } from './extensions'
 import { renderMarkdown } from './index'
 
 describe('the colour a highlight names', () => {
@@ -41,23 +40,12 @@ describe('a coloured highlight rendered', () => {
   })
 })
 describe('a paragraph of highlights that never close', () => {
-  const tokenizer = (highlight.extensions?.[0] as { tokenizer: (src: string, tokens: []) => unknown }).tokenizer
   test('is read in linear time', () => {
-    const tokens: [] = []
-    const lexer = { lexer: { inlineTokens: () => [] } }
-    let found = 0
-    const read = (size: number) => {
-      const source = '==a '.repeat(size)
-      for (let at = 0; at < source.length; at += 4) {
-        if (tokenizer.call(lexer, source.slice(at), tokens)) found++
-      }
-    }
-    expect(growth(read, 12_500)).toBeLessThan(GROWS_AT_MOST)
-    expect(found).toBe(0)
+    linearly((size) => expect(renderMarkdown('==a '.repeat(size))).not.toContain('<mark'), 12_500)
   }, 60_000)
-  test('closes where the pattern closed, on the first `==` after something', () => {
+  test('closes on the first `==` that follows a word and is not part of a longer run', () => {
     expect(renderMarkdown('==a == b== and ==c==')).toBe('<p><mark>a == b</mark> and <mark>c</mark></p>\n')
     expect(renderMarkdown('== a== ==b ==')).toBe('<p>== a== ==b ==</p>\n')
-    expect(renderMarkdown('==a ===')).toBe('<p><mark>a =</mark></p>\n')
+    expect(renderMarkdown('==a ===')).toBe('<p>==a ===</p>\n')
   })
 })

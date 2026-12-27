@@ -69,6 +69,7 @@
     "./task-line": "./src/task-line.ts",
     "./tasks": "./src/tasks.ts",
     "./web-embed": "./src/web-embed.ts",
+    "./word-grammar": "./src/word-grammar.ts",
     "./words": "./src/words.ts",
     "./yaml": "./src/yaml.ts"
   },

@@ -1,5 +1,4 @@
-import { Marked, type MarkedOptions, Renderer, type Tokenizer } from 'marked'
-import { backpedal } from './backpedal'
+import { Marked, type MarkedOptions, Renderer } from 'marked'
 import type { Token, Tokens } from 'marked'
 import { BlockLexer } from './block-lexer'
 import { chartFigure } from './chart'
@@ -19,7 +18,8 @@ import {
   slugify,
   withoutBlockIds,
 } from './links'
-import { hashtags, type TagHref, WORTH_REMEMBERING } from './tags'
+import { type Links, wordTokens } from './inline'
+import { hashtags, type TagHref } from './tags'
 import { ownPicture } from './picture-tag'
 import { iframeCard, iframesAhead, webCard } from './web-embed'
 import {
@@ -40,7 +40,6 @@ import {
   footnotes,
   highlight,
   maths,
-  scripts,
 } from './extensions'
 import { cellWords, place, placed } from './cell'
 
@@ -108,62 +107,12 @@ function localLink(href: string): { target: string; fragment: string } | null {
 }
 const NOTE_LINK = /\.(md|markdown|mdown|mkd|canvas|pages|pdf)$/i
 const AN_ESCAPE = /\\([!-/:-@[-`{-~])/g
-const PUNCTUATION = /^[!-/:-@[-`{-~]$/
-const SCHEME = /^(?:(?:[hH][tT][tT][pP][sS]?|[fF][tT][pP]):\/\/|www\.)/
-const MAIL_RUNS = new WeakMap<Token[], { from: number; to: number }>()
-const inMail = (code: number): boolean =>
-  (code >= 48 && code <= 57) ||
-  (code >= 65 && code <= 90) ||
-  (code >= 97 && code <= 122) ||
-  code === 46 ||
-  code === 95 ||
-  code === 43 ||
-  code === 45
-function mailAhead(src: string, tokens: Token[] | undefined): boolean {
-  if (!inMail(src.charCodeAt(0))) return false
-  const known = tokens ? MAIL_RUNS.get(tokens) : undefined
-  let end = 1
-  if (known && src.length <= known.from && src.length > known.to) end = src.length - known.to
-  else {
-    while (end < src.length && inMail(src.charCodeAt(end))) end++
-    if (tokens && src.length >= WORTH_REMEMBERING) {
-      MAIL_RUNS.set(tokens, { from: src.length, to: src.length - end })
-    }
-  }
-  return src.charCodeAt(end) === 64
-}
-function addressToken(this: Tokenizer, src: string, tokens: Token[] | undefined): Tokens.Link | undefined {
-  if (!SCHEME.test(src) && !mailAhead(src, tokens)) return undefined
-  const found = this.rules.inline.url.exec(src)
-  if (!found) return undefined
-  const mail = found[2] === '@'
-  const raw = mail ? found[0] : backpedal(found[0])
-  const href = mail ? `mailto:${raw}` : found[1] === 'www.' ? `http://${raw}` : raw
-  return { type: 'link', raw, text: raw, href, tokens: [{ type: 'text', raw, text: raw }] }
-}
-function doubledTilde(src: string): false | undefined {
-  return src.startsWith('~~') ? false : undefined
-}
-function bareAddress(this: Tokenizer, src: string, tokens?: Token[]): Tokens.Link | undefined {
-  const token = addressToken.call(this, src, tokens)
-  if (!token) return undefined
-  const ends = token.raw.endsWith('\\') && PUNCTUATION.test(src[token.raw.length] ?? '') ? 1 : 0
-  const raw = token.raw.slice(0, token.raw.length - ends)
-  const text = token.text.slice(0, token.text.length - ends).replace(AN_ESCAPE, '$1')
-  return {
-    ...token,
-    raw,
-    text,
-    href: token.href.slice(0, token.href.length - ends).replace(AN_ESCAPE, '$1'),
-    tokens: [{ type: 'text', raw: text, text }],
-  }
-}
 const LINE_BREAK = /^<br\s*\/?>$/i
 const linksFrom = (resolve: LinkResolver, from: EmbeddedNote | undefined): LinkResolver =>
   from ? (link) => resolve(link, from) : resolve
 function renderer(options: RenderOptions, headings: Heading[], embeds: Embeds) {
   const marked = new Marked({ gfm: true, breaks: false })
-  marked.use(maths, highlight, scripts, emoji, footnotes, callouts, definitionLists, abbreviations)
+  marked.use(maths, highlight, emoji, footnotes, callouts, definitionLists, abbreviations)
   marked.use(
     wikilinks({
       embeds,
@@ -174,7 +123,6 @@ function renderer(options: RenderOptions, headings: Heading[], embeds: Embeds) {
   )
   marked.use({ hooks: { provideLexer: () => (src, read) => new BlockLexer(read).lex(src) } })
   marked.use(hashtags(options.tagHref))
-  marked.use({ tokenizer: { url: bareAddress, del: doubledTilde } })
   const taken = new Map<string, number>()
   marked.use({
     renderer: {
@@ -358,7 +306,7 @@ export function renderMarkdown(source: string, options: RenderOptions = {}): str
   return coverFigure(options.cover === true ? coverFound(source, options) : options.cover) + html
 }
 export interface Defined {
-  links: Record<string, { href: string }>
+  links: Links
   abbreviations: Map<string, string>
 }
 export type CellOptions = Pick<RenderOptions, 'escapeHtml' | 'resolveLink' | 'resolvePicture' | 'tagHref'>
@@ -367,10 +315,8 @@ export function cellRenderer(options: CellOptions): (source: string, defined?: D
   marked.use(place)
   return (source, defined) => {
     const words = cellWords(source)
-    const lexer = new marked.Lexer(marked.defaults)
-    if (defined) lexer.tokens.links = defined.links
     try {
-      const tokens = placed(lexer.inlineTokens(words.text), words)
+      const tokens = placed(wordTokens(words.text, defined?.links), words)
       const html = marked.Parser.parseInline(tokens, marked.defaults)
       return defined ? markAbbreviations(html, defined.abbreviations) : html
     } catch (error) {

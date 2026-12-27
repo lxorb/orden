@@ -55,13 +55,13 @@ function definedIn(state: EditorState): Defined | null {
   const found = definitions(state)
   const known = handed.get(found)
   if (known !== undefined) return known
-  const links = Object.fromEntries([...found.links].map(([name, href]) => [name.toLowerCase(), { href }]))
+  const links = new Map([...found.links].map(([name, href]) => [name.toLowerCase(), { href }]))
   const made = found.links.size || found.abbreviations.size ? { links, abbreviations: found.abbreviations } : null
   handed.set(found, made)
   return made
 }
 const saidBy = (defined: Defined | null): string =>
-  defined ? JSON.stringify([defined.links, ...defined.abbreviations]) : ''
+  defined ? JSON.stringify([...defined.links, ...defined.abbreviations]) : ''
 export class CellDrawing {
   private readonly links = new WeakMap<Element, LinkSpan>()
   private readonly media = new WeakMap<Element, { src: string; wikilink: boolean }>()
