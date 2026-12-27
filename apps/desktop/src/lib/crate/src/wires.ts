@@ -246,6 +246,7 @@ export type TypesPermissionIn = 'allow' | 'ask' | 'off'
 export type TypesSecretsIn = { env?: Record<string, string> | undefined; headers?: Record<string, string> | undefined }
 export type TypesState = 'off' | 'starting' | 'ready' | 'failed'
 export type UnitIn = 'line' | 'block' | 'section' | 'task' | 'task-todo' | 'task-done'
+export type Up = { id: string; lead: string }
 export type Usage = { cpu: number; memory: number; gpu?: number }
 export type Vault = { name: string; path: string }
 export type VaultFile = { path: string; modified: number; created: number }
@@ -449,10 +450,11 @@ export interface Commands {
   move_to_applications: { args: {  }; gives: undefined }
   new_window: { args: {  }; gives: undefined }
   note_evicted: { args: { path: string }; gives: boolean }
-  notice_clear: { args: { tag: string }; gives: undefined }
+  notice_clear: { args: { name: string }; gives: undefined }
   notice_press_taken: { args: { id: string }; gives: undefined }
   notice_show: { args: { notice: NoticeIn }; gives: undefined }
   notices_pressed: { args: {  }; gives: NoticesPressed[] }
+  notices_up: { args: {  }; gives: Up[] }
   obsidian_vault_files: { args: { vault: string }; gives: VaultFile[] }
   obsidian_vaults: { args: {  }; gives: Vault[] }
   old_engine_databases: { args: {  }; gives: string | null }

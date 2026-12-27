@@ -1,6 +1,7 @@
 import { chatLink } from '@orden/chats/links'
 import { needPort, type NoticeLead, providePort, runCommand } from '@orden/contracts'
-import { notify } from './notify/src/api'
+import { account } from './accounts/src/api'
+import { notify, takeBack } from './notify/src/api'
 import { log } from './platform/src/api'
 import { openAgentSession, workspace } from './workspace/src/api'
 export { hearPresses } from './notify/src/api'
@@ -26,12 +27,16 @@ function open(lead: NoticeLead): void {
       log('warn', `notices: a press leads where this version does not go: ${Object.keys(lead satisfies never).join()}`)
   }
 }
+const signedOut = (user: string | null) =>
+  void takeBack((lead) => lead.to === 'chat' && (user === null || lead.as === user))
+account.forgetWithSession((_how, user) => signedOut(user))
+account.holdsNoAccount(() => signedOut(null))
 providePort('notices', {
   open,
   async reply(lead, words, id) {
     if (__ORDEN_APP__ === 'orden' && lead.to === 'chat' && lead.replied) {
       const { notices } = await (await import('./chats-client/src/api')).chatNotices()
-      return notices.answered(lead.chat, lead.replied, words, id)
+      return notices.answered(lead, lead.replied, words, id)
     }
     if (__AI__ && lead.to === 'agent' && lead.question !== undefined) {
       const { asking } = await import('./agents/src/api')

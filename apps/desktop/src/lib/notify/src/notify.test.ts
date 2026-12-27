@@ -27,7 +27,7 @@ const CHAT: Notice = {
   tag: 'c_1',
   from: '#thesis',
   silent: true,
-  lead: { to: 'chat', chat: 'c_1', message: 'm1', replied: { as: 'ada', seq: 4 } },
+  lead: { to: 'chat', chat: 'c_1', message: 'm1', as: 'ada', replied: { seq: 4 } },
   reply: { placeholder: 'Reply', send: 'Send' },
 }
 async function page(reply: (words: string) => Promise<boolean> = () => Promise.resolve(true)) {
@@ -60,8 +60,8 @@ describe('notices on a desktop', () => {
       notify('Goal reached', 'Uni', tag)
       notify('Goal reached', 'Uni', tag)
       unshow(tag)
-      const tags = world.asked.map((one) => (one.args?.notice as { tag?: string } | undefined)?.tag ?? one.args?.tag)
-      expect(tags).toHaveLength(3)
+      await vi.waitFor(() => expect(world.asked).toHaveLength(3))
+      const tags = world.asked.map((one) => (one.args?.notice as { tag?: string } | undefined)?.tag ?? one.args?.name)
       expect(new Set(tags).size).toBe(1)
       expect(tags[0]).toMatch(/^[A-Za-z0-9_-]{1,64}$/)
     }

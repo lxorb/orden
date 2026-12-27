@@ -1,6 +1,6 @@
 import { quietly } from '../../../platform/src/api'
 import { mount, unmount, untrack } from 'svelte'
-import { notify, unshow } from '../../../notify/src/api'
+import { notify, takeBack } from '../../../notify/src/api'
 import { agentMarks } from '../../../workspace/src/api'
 import { portOf } from '@orden/contracts'
 import { shortcuts } from '../../../shortcuts/src/api'
@@ -81,19 +81,17 @@ export function started(source: Crate = crate): Activity {
     })
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- bookkeeping, never drawn
     const told = new Set<string>()
+    const waits = (id: string) => activity.questions.some((one) => one.id === id)
     $effect(() => {
-      const now = activity.questions
+      const [now, known] = [activity.questions, activity.known]
       untrack(() => {
         for (const one of now) {
           if (told.has(one.id)) continue
           told.add(one.id)
-          notify(activity.nameOf(one.agent), one.summary, questionTag(one.id), { to: 'agent', agent: one.agent })
+          const lead = { to: 'agent', agent: one.agent, approval: one.id } as const
+          notify(activity.nameOf(one.agent), one.summary, `agent-question-${one.id}`, lead)
         }
-        for (const id of told) {
-          if (now.some((one) => one.id === id)) continue
-          told.delete(id)
-          unshow(questionTag(id))
-        }
+        if (known) void takeBack((lead) => lead.to === 'agent' && !!lead.approval && !waits(lead.approval))
       })
     })
     const pairing = $derived(activity.seen.approvals.some((one) => one.category === 'pairing'))
@@ -106,7 +104,6 @@ export function started(source: Crate = crate): Activity {
   void activity.load().catch(quietly)
   return activity
 }
-const questionTag = (id: string) => `agent-question-${id}`
 export function ended(): void {
   unfollow?.()
   unfollow = null

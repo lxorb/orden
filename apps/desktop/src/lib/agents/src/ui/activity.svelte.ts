@@ -17,6 +17,7 @@ export class Activity {
   now = $state(Date.now())
   lines = $state.raw<readonly unknown[]>([])
   holds = $state(false)
+  known = $state(false)
   constructor(readonly crate: Crate) {}
   private meanwhile: AgentEvent[] | null = null
   async load(): Promise<void> {
@@ -26,6 +27,7 @@ export class Activity {
       overviewed(this.seen, overview, Date.now())
       for (const event of this.meanwhile) heard(this.seen, event, Date.now())
       this.holds = holds
+      this.known = true
       this.now = Date.now()
     } finally {
       this.meanwhile = null

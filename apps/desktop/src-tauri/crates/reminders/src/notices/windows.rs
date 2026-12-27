@@ -7,7 +7,7 @@ use windows::UI::Notifications::{
 };
 
 use super::toast::{self, REPLY_ARGUMENT, REPLY_INPUT};
-use super::Notice;
+use super::{Notice, Up};
 
 const GROUP: &str = "orden.notices";
 pub fn show(
@@ -50,14 +50,16 @@ fn typed(args: Option<&windows::core::IInspectable>) -> Option<String> {
         .map(|text| text.to_string());
     Some(text.unwrap_or_default())
 }
-pub fn clear(app: &AppHandle, tag: &str) {
-    let _ = ToastNotificationManager::History().and_then(|history| {
-        history.RemoveGroupedTagWithId(
-            &HSTRING::from(tag),
-            &HSTRING::from(GROUP),
-            &HSTRING::from(app.config().identifier.as_str()),
-        )
-    });
+pub fn take_back(app: &AppHandle, gone: &[Up]) {
+    for one in gone {
+        let _ = ToastNotificationManager::History().and_then(|history| {
+            history.RemoveGroupedTagWithId(
+                &HSTRING::from(one.tag.as_str()),
+                &HSTRING::from(GROUP),
+                &HSTRING::from(app.config().identifier.as_str()),
+            )
+        });
+    }
 }
 pub fn clear_all(app: &AppHandle) {
     let _ = ToastNotificationManager::History().and_then(|history| {

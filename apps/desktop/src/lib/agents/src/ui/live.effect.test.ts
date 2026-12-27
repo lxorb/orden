@@ -1,20 +1,23 @@
+import type { NoticeLead } from '@orden/contracts'
 import { flushSync } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 const shown = vi.hoisted(() => ({
-  notices: [] as { title: string; body: string; tag: string; lead: unknown }[],
-  taken: [] as string[],
+  notices: [] as { title: string; body: string; tag: string; lead: NoticeLead }[],
 }))
 vi.mock('../../../notify/src/api', () => ({
-  notify: (title: string, body: string, tag: string, lead: unknown) => shown.notices.push({ title, body, tag, lead }),
-  unshow: (tag: string) => shown.taken.push(tag),
+  notify: (title: string, body: string, tag: string, lead: NoticeLead) =>
+    shown.notices.push({ title, body, tag, lead }),
+  takeBack: (over: (lead: NoticeLead) => boolean) => {
+    shown.notices = shown.notices.filter(({ lead }) => !over(lead))
+    return Promise.resolve()
+  },
 }))
 const { FakeCrate } = await import('../fake')
 const { ended, start } = await import('./live.svelte')
 afterEach(() => {
   ended()
   shown.notices = []
-  shown.taken = []
 })
 describe("an agent's question", () => {
   test('is a notification, once, with the agent and what it asks', async () => {
@@ -37,19 +40,25 @@ describe("an agent's question", () => {
     const fake = new FakeCrate()
     void fake.hear(start(fake))
     fake.connect('Claude Code')
-    fake.ask('claude-code', 'paying', 'Place order')
+    const { id } = fake.ask('claude-code', 'paying', 'Place order')
     flushSync()
-    expect(shown.notices[0]?.lead).toEqual({ to: 'agent', agent: 'claude-code' })
+    expect(shown.notices[0]?.lead).toEqual({ to: 'agent', agent: 'claude-code', approval: id })
   })
-  test('is taken back once it has been answered', async () => {
+  test('is taken back once it has been answered, also when a page before this one showed it (lxorb/orden-issues#3212)', async () => {
     const fake = new FakeCrate()
-    void fake.hear(start(fake))
     fake.connect('Claude Code')
-    const asked = fake.ask('claude-code', 'paying', 'Place order')
-    flushSync()
-    await fake.answer(asked.id, true, false)
-    flushSync()
-    expect(shown.taken).toEqual([`agent-question-${asked.id}`])
+    const waiting = fake.ask('claude-code', 'paying', 'Place order')
+    const bodies = () => (flushSync(), shown.notices.map((one) => one.body))
+    const lead = { to: 'agent', agent: 'claude-code' } as const
+    const [title, tag] = ['Claude Code', 'q']
+    shown.notices = [
+      { title, tag, body: 'Answered since', lead: { ...lead, approval: 'gone' } },
+      { title, tag, body: 'Built', lead },
+    ]
+    void fake.hear(start(fake))
+    await vi.waitFor(() => expect(bodies()).toEqual(['Built', 'Place order']))
+    await fake.answer(waiting.id, true, false)
+    expect(bodies()).toEqual(['Built'])
   })
   test('is no notification when it is a client asking to pair, which has a bubble', () => {
     const fake = new FakeCrate()

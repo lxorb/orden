@@ -45,6 +45,26 @@ pub struct Pressed {
     window: String,
 }
 static PRESSES: Mutex<Vec<Pressed>> = Mutex::new(Vec::new());
+#[derive(Clone, Debug, Serialize)]
+pub struct Up {
+    id: String,
+    #[serde(skip)]
+    tag: String,
+    lead: String,
+}
+static UP: Mutex<Option<Vec<Up>>> = Mutex::new(None);
+fn in_up<T>(app: &AppHandle, alter: impl FnOnce(&mut Vec<Up>) -> T) -> T {
+    let mut held = UP.held();
+    alter(held.get_or_insert_with(|| {
+        if !probing() {
+            forget_left(app);
+        }
+        Vec::new()
+    }))
+}
+fn named(up: &mut Vec<Up>, name: &str) -> Vec<Up> {
+    up.extract_if(.., |one| one.id == name || one.tag == name).collect()
+}
 fn probing() -> bool {
     orden_placement::placement::away().is_some()
 }
@@ -56,19 +76,29 @@ pub fn notice_show(webview: tauri::Webview, app: AppHandle, notice: Notice) -> R
     if probing() && !(cfg!(windows) && std::env::var_os("ORDEN_PROBE_NOTICES").is_some()) {
         return Ok(());
     }
-    shown(&app, webview.window().label(), &notice)
+    let id = crate::reminders::fresh_nonce();
+    in_up(&app, |up| {
+        shown(&app, webview.window().label(), &notice, &id, up)?;
+        up.retain(|one| one.tag != notice.tag);
+        up.push(Up { id, tag: notice.tag, lead: notice.lead });
+        Ok(())
+    })
 }
 #[tauri::command(async)]
-pub fn notice_clear(app: AppHandle, tag: String) {
-    #[cfg(windows)]
-    windows::clear(&app, &tag);
-    #[cfg(target_os = "macos")]
-    {
-        let _ = app;
-        macos::clear(&tag);
-    }
-    #[cfg(not(any(windows, target_os = "macos")))]
-    let _ = (app, tag);
+pub fn notices_up(app: AppHandle) -> Vec<Up> {
+    in_up(&app, |up| up.clone())
+}
+#[tauri::command(async)]
+pub fn notice_clear(app: AppHandle, name: String) {
+    in_up(&app, |up| {
+        let gone = named(up, &name);
+        #[cfg(windows)]
+        windows::take_back(&app, &gone);
+        #[cfg(target_os = "macos")]
+        macos::take_back(&gone);
+        #[cfg(not(any(windows, target_os = "macos")))]
+        drop(gone);
+    });
 }
 pub fn clear_all(app: &AppHandle) {
     #[cfg(windows)]
@@ -76,24 +106,39 @@ pub fn clear_all(app: &AppHandle) {
     #[cfg(target_os = "macos")]
     {
         let _ = app;
-        macos::clear_all();
+        macos::take_back(&UP.held().take().unwrap_or_default());
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     let _ = app;
 }
+fn forget_left(app: &AppHandle) {
+    #[cfg(windows)]
+    windows::clear_all(app);
+    #[cfg(target_os = "macos")]
+    macos::forget_left();
+    #[cfg(not(windows))]
+    let _ = app;
+}
 #[cfg_attr(not(any(windows, target_os = "macos")), allow(clippy::unnecessary_wraps))]
-fn shown(app: &AppHandle, window: &str, notice: &Notice) -> Result<(), String> {
+fn shown(
+    app: &AppHandle,
+    window: &str,
+    notice: &Notice,
+    id: &str,
+    up: &[Up],
+) -> Result<(), String> {
     #[cfg(windows)]
     {
+        let _ = (id, up);
         windows::show(app, window, notice, probing()).map_err(|error| error.message())
     }
     #[cfg(target_os = "macos")]
     {
-        macos::show(app, window, notice)
+        macos::show(app, window, notice, id, up)
     }
     #[cfg(not(any(windows, target_os = "macos")))]
     {
-        let _ = (window, &notice.lead);
+        let _ = (window, id, up);
         let (app, title, body) = (app.clone(), notice.title.clone(), notice.body.clone());
         let on_the_window = app.clone();
         let _ = on_the_window.run_on_main_thread(move || {
@@ -167,6 +212,15 @@ mod tests {
             said(press(Some("ok"))),
             serde_json::json!({ "id": "00ff", "lead": lead, "text": "ok" })
         );
+    }
+    #[test]
+    fn one_shown_again_is_not_taken_back_by_the_name_of_the_one_before() {
+        let one = |id: &str, tag: &str| Up { id: id.into(), tag: tag.into(), lead: String::new() };
+        let mut up = vec![one("n2", "c_1"), one("n3", "c_2")];
+        assert!(named(&mut up, "n1").is_empty());
+        assert_eq!(named(&mut up, "n2").len(), 1);
+        assert_eq!(named(&mut up, "c_2").len(), 1);
+        assert!(up.is_empty());
     }
     #[test]
     fn a_press_is_held_until_it_is_named_as_taken() {

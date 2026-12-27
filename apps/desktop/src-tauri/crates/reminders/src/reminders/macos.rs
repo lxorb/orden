@@ -6,7 +6,7 @@ use std::time::Duration;
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{Bool, NSObject, ProtocolObject};
-use objc2::{define_class, msg_send, AllocAnyThread as _};
+use objc2::{define_class, msg_send, AllocAnyThread as _, Message};
 use objc2_foundation::{
     NSArray, NSBundle, NSCalendar, NSCalendarUnit, NSDate, NSError, NSObjectProtocol, NSSet,
     NSString,
@@ -200,7 +200,7 @@ impl System for Requests {
         let (said, heard) = mpsc::channel();
         let answer =
             RcBlock::new(move |requests: std::ptr::NonNull<NSArray<UNNotificationRequest>>| {
-                let ids = ids_of(requests);
+                let ids = ids_of(requests, UNNotificationRequest::identifier);
                 let _ = said.send(ids);
             });
         self.centre.getPendingNotificationRequestsWithCompletionHandler(&answer);
@@ -247,7 +247,9 @@ fn status_of(settings: std::ptr::NonNull<UNNotificationSettings>) -> UNAuthoriza
     unsafe { settings.as_ref() }.authorizationStatus()
 }
 #[allow(unsafe_code)]
-fn ids_of(requests: std::ptr::NonNull<NSArray<UNNotificationRequest>>) -> Vec<String> {
-    let requests = unsafe { requests.as_ref() };
-    requests.iter().map(|request| request.identifier().to_string()).collect()
+pub fn ids_of<T: Message>(
+    all: std::ptr::NonNull<NSArray<T>>,
+    id: impl Fn(&T) -> Retained<NSString>,
+) -> Vec<String> {
+    unsafe { all.as_ref() }.iter().map(|one| id(&one).to_string()).collect()
 }

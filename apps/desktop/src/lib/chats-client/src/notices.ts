@@ -1,6 +1,6 @@
 import { door } from '@orden/markdown/door'
 import { account } from '../../accounts/src/api'
-import { show, unshow } from '../../notify/src/api'
+import { show, takeBack } from '../../notify/src/api'
 import { oneAtATime, retrying } from '../../platform/src/api'
 import { people } from '../../profiles/src/api'
 import { residency } from '../../quitting/src/api'
@@ -37,7 +37,6 @@ const world: NoticeWorld = {
   seen: inFront,
   now: () => Date.now(),
   show,
-  unshow,
   answer: (chat, draft) => chats.answer(chat, draft),
   read: (chat, seq) => void chats.markRead(chat, seq),
 }
@@ -53,13 +52,11 @@ const ringing = door(async () => {
   const { reminders } = await import('./view/reminders.svelte')
   reminders.ringWith({
     leads: () => hub.leads,
-    ring: (one) =>
-      notices.ring({
-        title: 'Reminder',
-        body: one.line,
-        tag: `reminder:${one.id}`,
-        lead: { to: 'chat', chat: one.chat, message: one.message },
-      }),
+    ring: ({ id, line, chat, message }) => {
+      const as = chats.accountId
+      if (!as) return
+      show({ title: 'Reminder', body: line, tag: `reminder:${id}`, lead: { to: 'chat', as, chat, message } })
+    },
   })
   return reminders
 })
@@ -79,11 +76,17 @@ let ready = false
 account.forgetWithSession(() => {
   ready = false
   reminding.rest()
-  notices.forget()
 })
+const readPast = oneAtATime(() =>
+  takeBack((lead) => {
+    if (lead.to !== 'chat' || !lead.replied || lead.as !== chats.accountId) return false
+    return lead.replied.seq <= (chats.entry(lead.chat)?.readSeq ?? 0)
+  }),
+)
 chats.watch(() => {
   residency.chats = chats.list.length > 0
   if (chats.ready && !ready) void remind()
   ready = chats.ready
   for (const entry of chats.list) notices.read(entry.id, entry.readSeq)
+  void readPast()
 })

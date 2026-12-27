@@ -1,24 +1,68 @@
-import { afterEach, expect, test, vi } from 'vitest'
+import type { Message } from '@orden/chats'
+import { afterEach, describe, expect, test, vi } from 'vitest'
 
+interface Up {
+  id: string
+  tag: string
+  lead: string
+}
+const CHAT = `c_${'b'.repeat(32)}`
 const world = vi.hoisted(() => {
   const heard = new Map<string, () => void>()
-  const chats = { ready: false, list: [], heard: vi.fn(), watch: (run: () => void) => heard.set('drawn', run) }
+  const entry = { id: '', readSeq: 0, members: 3, space: '', name: 'thesis', notify: null, mutedUntil: null }
+  const chats = {
+    ready: false,
+    me: 'user:ada',
+    accountId: 'ada',
+    list: [] as (typeof entry)[],
+    entry: () => entry,
+    members: () => Promise.resolve([{ who: 'user:lu', name: 'Lucile', role: 'write' }]),
+    heard: vi.fn<(run: (chat: string, messages: object[]) => void) => void>(),
+    watch: (run: () => void) => heard.set('drawn', run),
+  }
   const hub = {
     leads: true,
     on: (type: string, run: () => void) => heard.set(type, run),
     opened: (run: () => void) => heard.set('opened', run),
   }
-  return { heard, chats, hub, answer: {} }
+  const ends: ((how: string, user: string) => void)[] = []
+  const nobody: (() => void)[] = []
+  return { heard, chats, entry, hub, ends, nobody, answer: {}, up: [] as Up[], made: 0 }
 })
 vi.mock('./store.svelte', () => ({ chats: world.chats }))
 vi.mock('../../sync-client/src/api', () => ({ deviceActivity: () => ({ active: true }), hub: world.hub }))
 vi.mock('./http', () => ({
   listReminders: () => Promise.resolve(world.answer),
 }))
+vi.mock('../../accounts/src/api', () => ({
+  account: {
+    space: () => null,
+    forgetWithSession: (run: (typeof world.ends)[number]) => world.ends.push(run),
+    holdsNoAccount: (run: () => void) => world.nobody.push(run),
+  },
+}))
+vi.mock('../../platform/src/api', () => ({
+  isDesktop: true,
+  invoke: (command: string, args: { notice: Up; name: string }) => {
+    if (command === 'notice_show') {
+      const { tag, lead } = args.notice
+      world.up = [...world.up.filter((one) => one.tag !== tag), { id: `n${world.made++}`, tag, lead }]
+    }
+    if (command === 'notice_clear') world.up = world.up.filter(({ id, tag }) => ![id, tag].includes(args.name))
+    return Promise.resolve(command === 'notices_up' ? [...world.up] : null)
+  },
+}))
+async function page() {
+  vi.resetModules()
+  for (const held of [world.ends, world.nobody]) held.length = 0
+  await import('./notices')
+  await import('../../notice-ports')
+  return import('../../notify/src/api')
+}
 afterEach(() => vi.useRealTimers())
 test('the reminders are read again after a notice and a reconnect, and until that worked (lxorb/orden-issues#2867)', async () => {
   vi.useFakeTimers()
-  await import('./notices')
+  await page()
   const { reminders } = await import('./view/reminders.svelte')
   const waits = (...ids: string[]) =>
     vi.waitFor(() => expect(reminders.waiting.map((one) => one.id)).toEqual(ids), { timeout: 30_000 })
@@ -38,4 +82,43 @@ test('the reminders are read again after a notice and a reconnect, and until tha
   world.heard.get('opened')?.()
   await waits()
   reminders.forget()
+})
+describe('a notification shown by a page that was loaded again since (lxorb/orden-issues#3212)', () => {
+  const tags = () => world.up.map((one) => one.tag).sort()
+  const shows = async (...expected: string[]) => vi.waitFor(() => expect(tags()).toEqual(expected))
+  const wrote = (seq: number) => {
+    const words = { body: 'The figures are in', files: [], mentions: [] }
+    const message: Partial<Message> = { id: `m${seq}`, seq, at: 1, author: 'user:lu', ...words }
+    world.chats.heard.mock.lastCall?.[0](CHAT, [message])
+  }
+  const readTo = (seq: number) => {
+    world.entry.readSeq = seq
+    world.heard.get('drawn')?.()
+  }
+  test('is taken back once its chat is read past it, and only then', async () => {
+    await page()
+    wrote(5)
+    await shows(CHAT)
+    const { takeBack } = await page()
+    readTo(4)
+    await takeBack(() => false)
+    expect(tags()).toEqual([CHAT])
+    readTo(5)
+    await shows()
+  })
+  test('is taken back when its account signs out, with every other of that account and none besides', async () => {
+    const { show } = await page()
+    const chat = { to: 'chat', chat: CHAT, message: 'm1' } as const
+    wrote(6)
+    show({ title: 'Reminder', body: 'call', tag: 'r1', lead: { ...chat, as: 'ada' } })
+    show({ title: 'Reminder', body: 'write', tag: 'r2', lead: { ...chat, as: 'bo' } })
+    show({ title: 'Claude', body: 'Built', tag: 'a1', lead: { to: 'agent', agent: 'claude' } })
+    await shows('a1', CHAT, 'r1', 'r2')
+    await page()
+    for (const run of world.ends) run('signed-out', 'ada')
+    await shows('a1', 'r2')
+    await page()
+    for (const run of world.nobody) run()
+    await shows('a1')
+  })
 })

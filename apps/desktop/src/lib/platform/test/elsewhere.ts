@@ -204,6 +204,7 @@ export const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
     'notice_clear',
     'notice_show',
     'notices_pressed',
+    'notices_up',
     'obsidian_vault_files',
     'obsidian_vaults',
     'old_engine_databases',

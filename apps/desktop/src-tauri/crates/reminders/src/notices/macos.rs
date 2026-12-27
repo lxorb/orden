@@ -1,27 +1,23 @@
 use orden_base::Held as _;
-use std::collections::HashMap;
-use std::sync::Mutex;
+use std::ptr::NonNull;
 
+use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2_foundation::{NSArray, NSString};
 use objc2_user_notifications::{
-    UNMutableNotificationContent, UNNotificationAction, UNNotificationActionOptions,
-    UNNotificationRequest, UNNotificationResponse, UNNotificationSound,
-    UNTextInputNotificationAction, UNTextInputNotificationResponse, UNUserNotificationCenter,
+    UNMutableNotificationContent, UNNotification, UNNotificationAction,
+    UNNotificationActionOptions, UNNotificationRequest, UNNotificationResponse,
+    UNNotificationSound, UNTextInputNotificationAction, UNTextInputNotificationResponse,
+    UNUserNotificationCenter,
 };
 use tauri::AppHandle;
 
-use super::Notice;
-use crate::reminders::macos::{asked_centre, bundled, reply_words};
+use super::{Notice, Up, UP};
+use crate::reminders::macos::{asked_centre, bundled, ids_of, reply_words};
 
 pub const CATEGORY: &str = "orden.notice.reply";
 const SEND: &str = "send";
 const PREFIX: &str = "notice.";
-static SHOWING: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
-fn in_showing<T>(alter: impl FnOnce(&mut HashMap<String, String>) -> T) -> T {
-    let mut held = SHOWING.held();
-    alter(held.get_or_insert_with(HashMap::new))
-}
 pub fn reply_action(placeholder: &str, send: &str) -> Retained<UNNotificationAction> {
     let action =
         UNTextInputNotificationAction::actionWithIdentifier_title_options_textInputButtonTitle_textInputPlaceholder(
@@ -33,7 +29,13 @@ pub fn reply_action(placeholder: &str, send: &str) -> Retained<UNNotificationAct
         );
     Retained::into_super(action)
 }
-pub fn show(app: &AppHandle, window: &str, notice: &Notice) -> Result<(), String> {
+pub fn show(
+    app: &AppHandle,
+    window: &str,
+    notice: &Notice,
+    id: &str,
+    up: &[Up],
+) -> Result<(), String> {
     let centre = asked_centre(app)?;
     let content = UNMutableNotificationContent::new();
     content.setTitle(&NSString::from_str(&notice.title));
@@ -49,12 +51,9 @@ pub fn show(app: &AppHandle, window: &str, notice: &Notice) -> Result<(), String
     }
     let carried = NSString::from_str(&format!("{window} {}", notice.lead));
     content.setTargetContentIdentifier(Some(&carried));
-    let name = format!("{PREFIX}{}", crate::reminders::fresh_nonce());
-    if let Some(before) = in_showing(|showing| showing.insert(notice.tag.clone(), name.clone())) {
-        taken_back(&centre, &[before]);
-    }
+    removed(up.iter().filter(|one| one.tag == notice.tag).map(name_of));
     let request = UNNotificationRequest::requestWithIdentifier_content_trigger(
-        &NSString::from_str(&name),
+        &NSString::from_str(&format!("{PREFIX}{id}")),
         &content,
         None,
     );
@@ -72,18 +71,28 @@ pub fn answer(app: &AppHandle, response: &UNNotificationResponse, name: &str) ->
     super::answered(app, window, lead, typed.map(|typed| typed.userText().to_string()));
     true
 }
-fn taken_back(centre: &UNUserNotificationCenter, names: &[String]) {
-    let names: Vec<_> = names.iter().map(|name| NSString::from_str(name)).collect();
-    centre.removeDeliveredNotificationsWithIdentifiers(&NSArray::from_retained_slice(&names));
+fn name_of(one: &Up) -> String {
+    format!("{PREFIX}{}", one.id)
 }
-pub fn clear(tag: &str) {
-    cleared(in_showing(|showing| showing.remove(tag)).into_iter().collect());
-}
-pub fn clear_all() {
-    cleared(in_showing(|showing| showing.drain().map(|(_, name)| name).collect()));
-}
-fn cleared(names: Vec<String>) {
+fn removed(names: impl Iterator<Item = String>) {
+    let names: Vec<_> = names.map(|name| NSString::from_str(&name)).collect();
     if bundled() && !names.is_empty() {
-        taken_back(&UNUserNotificationCenter::currentNotificationCenter(), &names);
+        UNUserNotificationCenter::currentNotificationCenter()
+            .removeDeliveredNotificationsWithIdentifiers(&NSArray::from_retained_slice(&names));
     }
+}
+pub fn take_back(gone: &[Up]) {
+    removed(gone.iter().map(name_of));
+}
+pub fn forget_left() {
+    if !bundled() {
+        return;
+    }
+    let found = RcBlock::new(|all: NonNull<NSArray<UNNotification>>| {
+        let names = ids_of(all, |one| one.request().identifier());
+        let up: Vec<_> = UP.held().iter().flatten().map(name_of).collect();
+        removed(names.into_iter().filter(|it| it.starts_with(PREFIX) && !up.contains(it)));
+    });
+    UNUserNotificationCenter::currentNotificationCenter()
+        .getDeliveredNotificationsWithCompletionHandler(&found);
 }

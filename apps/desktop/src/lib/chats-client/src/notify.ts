@@ -1,6 +1,6 @@
 import type { Message, Notify, Who } from '@orden/chats'
 import { decide, type Hush, type Ping } from '@orden/chats/notify'
-import type { ChatReplied } from '@orden/contracts'
+import type { ChatLead, ChatReplied } from '@orden/contracts'
 import type { Notice } from '../../notify/src/api'
 import { onePerKey } from '../../platform/src/api'
 import type { Draft } from './shapes'
@@ -32,7 +32,6 @@ export interface NoticeWorld {
   seen(chat: string): boolean
   now(): number
   show(notice: Notice): void
-  unshow(tag: string): void
   answer(chat: string, draft: Draft & { message: string }): Promise<boolean>
   read(chat: string, seq: number): void
 }
@@ -53,9 +52,7 @@ export function lineOf(message: Message): string {
 }
 export class ChatNotices {
   private readonly told = new Map<string, number>()
-  private readonly showing = new Map<string, number>()
   private readonly oneAt = onePerKey()
-  private readonly rung = new Set<string>()
   constructor(
     private readonly world: NoticeWorld,
     private readonly words: () => Words,
@@ -65,23 +62,6 @@ export class ChatNotices {
     this.turn(chat, () => this.tell(chat, as, messages))
   }
   read(chat: string, seq: number): void {
-    this.keep(chat, seq)
-    const shown = this.showing.get(chat)
-    if (shown !== undefined && shown <= seq) {
-      this.showing.delete(chat)
-      this.world.unshow(chat)
-    }
-  }
-  ring(notice: Notice & { tag: string }): void {
-    this.rung.add(notice.tag)
-    this.world.show(notice)
-  }
-  forget(): void {
-    for (const tag of [...this.showing.keys(), ...this.rung]) this.world.unshow(tag)
-    this.showing.clear()
-    this.rung.clear()
-  }
-  private keep(chat: string, seq: number): void {
     this.told.set(chat, Math.max(this.told.get(chat) ?? 0, seq))
   }
   private turn(chat: string, work: () => Promise<void>): void {
@@ -95,7 +75,7 @@ export class ChatNotices {
     const fresh = messages.filter((one) => one.seq > decided && !one.deleted).sort((a, b) => b.seq - a.seq)
     const newest = fresh[0]
     if (!newest) return
-    this.keep(id, newest.seq)
+    this.read(id, newest.seq)
     for (const message of fresh) {
       const repliesTo = message.parent ? await this.world.authorOf(id, message.parent) : null
       const name = await this.world.nameOf(id, message.author)
@@ -123,7 +103,6 @@ export class ChatNotices {
   }
   private show(id: string, as: string, chat: Told, message: Message, chosen: Chosen, name: string): void {
     const words = this.words()
-    this.showing.set(id, message.seq)
     this.world.show({
       title: chosen.previews ? name : words.hidden,
       body: chosen.previews ? lineOf(message) : '',
@@ -132,20 +111,18 @@ export class ChatNotices {
       silent: !chosen.sound,
       lead: {
         to: 'chat',
+        as,
         chat: id,
         message: message.id,
-        replied: { as, seq: message.seq, ...(message.parent ? { parent: message.parent } : {}) },
+        replied: { seq: message.seq, ...(message.parent ? { parent: message.parent } : {}) },
       },
       reply: { placeholder: words.reply, send: words.send },
     })
   }
-  async answered(chat: string, { as, seq, parent }: ChatReplied, body: string, message: string): Promise<boolean> {
-    const draft = { body, account: as, message, ...(parent ? { parent } : {}) }
-    if (!(await this.world.answer(chat, draft))) return false
-    if (this.world.account() === as) {
-      this.world.read(chat, seq)
-      this.read(chat, seq)
-    }
+  async answered(to: ChatLead, { seq, parent }: ChatReplied, body: string, message: string): Promise<boolean> {
+    const draft = { body, account: to.as, message, ...(parent ? { parent } : {}) }
+    if (!(await this.world.answer(to.chat, draft))) return false
+    if (this.world.account() === to.as) this.world.read(to.chat, seq)
     return true
   }
 }

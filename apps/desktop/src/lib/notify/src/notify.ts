@@ -11,7 +11,7 @@ export interface Notice {
   lead?: NoticeLead
   reply?: { placeholder: string; send: string }
 }
-const up = new Map<string, Notification>()
+const up = new Map<string, { shown: Notification; lead: NoticeLead | undefined }>()
 export function notify(title: string, body: string, tag?: string, lead?: NoticeLead): void {
   show({ title, body, ...(tag ? { tag } : {}), ...(lead ? { lead } : {}) })
 }
@@ -39,16 +39,25 @@ export function show(one: Notice): void {
     if (one.lead && notices.ok) notices.value.open(one.lead)
     shown.close()
   }
-  if (one.tag) up.set(one.tag, shown)
+  if (one.tag) up.set(one.tag, { shown, lead: one.lead })
 }
 export function askToShow(): void {
   if (isDesktop || typeof Notification === 'undefined') return
   if (Notification.permission === 'default') void Notification.requestPermission()
 }
+let shows: Promise<unknown> = Promise.resolve()
 export function unshow(tag: string): void {
-  up.get(tag)?.close()
+  up.get(tag)?.shown.close()
   up.delete(tag)
-  if (isDesktop) void invoke('notice_clear', { tag: plainTag(tag) }).catch(quietly)
+  if (isDesktop) void shows.then(() => invoke('notice_clear', { name: plainTag(tag) })).catch(quietly)
+}
+async function allUp(): Promise<[string, NoticeLead | null | undefined][]> {
+  await shows
+  if (!isDesktop) return [...up].map(([tag, { lead }]) => [tag, lead])
+  return (await invoke('notices_up')).map(({ id, lead }) => [id, parsed(lead) as NoticeLead | null])
+}
+export async function takeBack(over: (lead: NoticeLead) => boolean): Promise<void> {
+  for (const [name, lead] of (await allUp().catch(quietly)) ?? []) if (lead && over(lead)) unshow(name)
 }
 const LONGEST_TAG = 64
 function plainTag(tag: string): string {
@@ -63,7 +72,7 @@ function plainTag(tag: string): string {
 function shownByTheCrate({ title, body, tag, from = '', silent = false, lead, reply }: Notice): void {
   const named = plainTag(tag ?? crypto.randomUUID())
   const notice = { title, body, tag: named, from, silent, lead: JSON.stringify(lead ?? null), reply: reply ?? null }
-  void invoke('notice_show', { notice }).catch(quietly)
+  shows = Promise.all([shows, invoke('notice_show', { notice }).catch(quietly)])
 }
 async function carriedOut(lead: NoticeLead | null, words: string | undefined, id: string): Promise<boolean> {
   if (!lead || words?.trim() === '') return true
