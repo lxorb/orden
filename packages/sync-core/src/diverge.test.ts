@@ -645,3 +645,36 @@ test('two copies that changed the properties apart meet property by property (lx
   ] as const
   expect(met(...far)).toBe('---\nstatus: Doing\ntags: [c, b]\n---\nThe big plan is very good.\n')
 })
+test('a note has its properties once, beside a line of them that is not finished (lxorb/orden-issues#3198)', () => {
+  const rows = ['title: Plan', 'tags: [one, two]', 'due: 1']
+  const note = (list: readonly string[], above = '') => `${above}---\n${list.join('\n')}\n---\nFirst line\n`
+  const merges = (base: string, one: string, other: string) =>
+    [LOCAL_NEWER, REMOTE_NEWER].flatMap((times) => [
+      diverge(base, one, other, times).resolution,
+      diverge(base, other, one, times).resolution,
+    ])
+  const titled = (list: readonly string[]) => list.map((row) => row.replace('Plan', 'Big Plan'))
+  for (const half of ['sta', 'two words', '# aside', 'http://a.b/c', 'sta:']) {
+    for (const at of [0, 1, 2, 3]) {
+      const typed = [...rows.slice(0, at), half, ...rows.slice(at)]
+      const spaced = note(typed).replace('due', '\ndue')
+      expect(
+        merges(note(rows), spaced, note(titled(rows)))
+          .join('')
+          .match(/^---$|^title/gm),
+      ).toHaveLength(12)
+      const done = typed.map((row) => (row === half ? 'status: x' : row))
+      for (const now of merges(note(rows), note(typed), note(titled(rows)))) expect(now).toBe(note(titled(typed)))
+      for (const now of merges(note(typed), note(done), note(titled(typed)))) expect(now).toBe(note(titled(done)))
+    }
+  }
+  const above = note(rows, '- a line above\n')
+  for (const now of merges(note(rows), above, note([...rows, 'status: x'])))
+    expect(now).toBe(note([...rows, 'status: x'], '- a line above\n'))
+  const joined = [
+    ['', '- milk\n- eggs\n- bread\n', '- milk - eggs\n- bread\n', '- milk - eggs\n- bread\n'],
+    ['', 'bitter\nalpha beta gamma\n', 'alpha\nbready\nbeta gamma\n', 'bitter\nalpha beta gamma\nbready\n'],
+    ['top\n', 'top\none\ntwo three\n', 'top\none two three\n', 'top\none two three\n'],
+  ] as const
+  for (const [base, one, other, now] of joined) for (const met of merges(base, one, other)) expect(met).toBe(now)
+})

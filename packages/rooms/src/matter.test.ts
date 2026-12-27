@@ -122,6 +122,20 @@ test('whatever two or three people do, the properties can be read, each stands o
     }
   }
 })
+test('a property two people set at once stands once, below a line that is not finished (lxorb/orden-issues#3198)', () => {
+  const to =
+    (was: string, now: string): Act =>
+    (note) =>
+      note.replace(was, now)
+  const half = ONE.replace('tags', 'sta\ntitle: Plan\ntags')
+  for (const now of both(half, to('Plan', 'Oak'), to('Plan', 'Elm')))
+    expect([half.replace('Plan', 'Oak'), half.replace('Plan', 'Elm')]).toContain(now)
+  for (const now of both(half, to('tags', 'due: 1\ntags'), to('tags', 'due: 2\ntags')))
+    expect(now.match(/^due: [12]$/gm)).toHaveLength(1)
+  const open = '---\ntitle: Plan\nfirst words of a line\nnext one\n'
+  for (const now of both(open, to('first words of a line\n', ''), to('words', 'new words')))
+    expect(now).toContain('new')
+})
 test('what one person writes alone is never ruled on', () => {
   for (let game = 0; game < 300; game++) {
     const some = chance(game)

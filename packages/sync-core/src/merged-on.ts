@@ -148,6 +148,7 @@ function earlier(one: Added, other: Added): boolean {
   const first = other.after - one.after || other.before - one.before || opens(other) - opens(one)
   return (first || other.sticks - one.sticks || one.sticks) >= 0
 }
+const past = (text: string, held: string) => text.slice(text.indexOf(held.trim()) + held.trim().length)
 function together(one: readonly Added[], other: readonly Added[], same: Pairs<Added>): Pieces {
   if (!one.length || !other.length) return [...one, ...other]
   const out: Piece[] = []
@@ -156,7 +157,7 @@ function together(one: readonly Added[], other: readonly Added[], same: Pairs<Ad
     out.push(opened ? { ...piece, gap: '' } : piece)
     opened = sticks > 0
   }
-  let [at, there] = [0, 0]
+  let [at, there, rest, short] = [0, 0, '', one]
   const pairs = same(one, other).filter(([to, until]) => !one[to]?.met && !other[until]?.met)
   for (const [to, until] of [...pairs, [one.length, other.length] as const]) {
     while (at < to || there < until) {
@@ -164,12 +165,16 @@ function together(one: readonly Added[], other: readonly Added[], same: Pairs<Ad
       const next = mine && theirs ? (earlier(mine, theirs) ? mine : theirs) : (mine ?? theirs)
       if (next === mine) at++
       else there++
-      if (next) put(next, next.sticks)
+      if (next && !next.met && short === (next === mine ? one : other) && heldIn(next.text, rest))
+        rest = past(rest, next.text)
+      else if (next) put(next, next.sticks)
     }
     const [mine, theirs] = [one[to], other[until]]
     if (mine && theirs) {
       const fuller = theirs.text.trim().length - mine.text.trim().length || theirs.text.length - mine.text.length
       put({ ...(fuller < 0 ? mine : theirs), gap: chosen('', mine.gap, theirs.gap) }, mine.sticks)
+      short = fuller < 0 ? other : one
+      rest = fuller < 0 ? past(mine.text, theirs.text) : past(theirs.text, mine.text)
     }
     at = to + 1
     there = until + 1

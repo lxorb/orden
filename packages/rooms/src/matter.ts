@@ -67,10 +67,17 @@ class Front {
       if (from) this.blocks.push({ open: from, close })
       return from ? null : close
     }
+    let [gap, loose] = [false, Infinity]
     const ends = (line: Part) => {
       if (!isFence(line.text)) {
-        return open || dead ? !isRow(line.text) : !!line.text.trim() && !this.dead(line)
+        const after = gap
+        gap = !line.text.trim()
+        if (!open && !dead) return !gap && !this.dead(line)
+        if (isRow(line.text)) return false
+        loose = Math.min(loose, line.from)
+        return after
       }
+      loose = Infinity
       if (this.dead(line)) {
         if (!replaced.has(named(this.idAt(line.from)))) dead = pair(dead, line)
       } else if (open && !this.came(open) && this.came(line)) inner = pair(inner, line)
@@ -96,7 +103,7 @@ class Front {
       ends(last)
       at = last.to
     }
-    this.units = unitsIn(words, 0, at)
+    this.units = unitsIn(words, 0, Math.min(loose, at))
   }
   within({ open, close }: Block): Unit[] {
     return this.units.filter((unit) => unit.from >= open.to && unit.to <= close.from)

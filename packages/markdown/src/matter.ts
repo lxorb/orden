@@ -35,6 +35,11 @@ export function unitsIn(text: string, from: number, to: number, indent = ''): Un
   }
   return out
 }
+interface Lines {
+  body: number
+  close: number
+  indent: string
+}
 interface Matter {
   open: string
   close: string
@@ -42,8 +47,22 @@ interface Matter {
   to: number
   units: Unit[]
 }
-function matterOf(text: string): Matter | null {
-  const lines = frontMatterLines(text)
+const opens = (text: string): boolean => /^\ufeff?---[ \t]*\r?\n/.test(text)
+function unfinished(text: string, sure: boolean): Lines | null {
+  if (!opens(text)) return null
+  const body = text.indexOf('\n') + 1
+  let [found, gap] = [sure, false]
+  for (let at = body; ; at = LINES.lastIndex) {
+    LINES.lastIndex = at
+    const line = LINES.exec(text)?.[0]
+    if (!line || (gap && !isFence(line) && !isRow(line))) return null
+    if (isFence(line)) return found ? { body, close: at, indent: '' } : null
+    found ||= KEY.test(line)
+    gap = !line.trim()
+  }
+}
+function matterOf(text: string, sure = false): Matter | null {
+  const lines = frontMatterLines(text) ?? unfinished(text, sure)
   if (!lines) return null
   const end = text.indexOf('\n', lines.close)
   const to = end === -1 ? text.length : end + 1
@@ -81,9 +100,18 @@ export function metUnit(base: string | undefined, older: string, newer: string):
 }
 function keyed(matter: Matter | null): Map<string, string> | null {
   const units = matter?.units.filter((unit) => unit.text.trim()) ?? []
-  if (units.some(({ key, text }) => key === null && /^\s/.test(text))) return null
   const held = new Map(units.map(({ key, text }) => [key ?? text, text]))
   return held.size === units.length ? held : null
+}
+function inOrder(first: Iterable<string>, other: Iterable<string>): string[] {
+  const out = [...first]
+  let next = out.length
+  for (const key of [...other].reverse()) {
+    const at = out.indexOf(key)
+    if (at < 0) out.splice(next, 0, key)
+    else next = at
+  }
+  return out
 }
 export interface Met {
   text: string
@@ -91,15 +119,18 @@ export interface Met {
   taken: boolean
 }
 export function metMatter(base: string, older: string, newer: string): Met | null {
-  const [was, one, other] = [matterOf(base), matterOf(older), matterOf(newer)]
+  const was = matterOf(base)
+  const [one, other] = [matterOf(older, !!was), matterOf(newer, !!was)]
   const said = (matter: Matter | null) => matter?.units.map((unit) => unit.text).join('')
   if (said(one) === said(was) || said(other) === said(was) || said(one) === said(other)) return null
+  const unread = (text: string) => opens(text) || was?.units.some((unit) => unit.key && text.includes(unit.text))
+  if ((!one && unread(older)) || (!other && unread(newer))) return null
   const [before, left, right] = [keyed(was), keyed(one), keyed(other)]
   const indents = new Set([one, other].flatMap((matter) => (matter ? [matter.indent] : [])))
   if (!before || !left || !right || indents.size > 1) return null
   const out: string[] = []
   let taken = false
-  for (const key of new Set([...(other ? right : left).keys(), ...left.keys()])) {
+  for (const key of inOrder(right.keys(), left.keys())) {
     const [held, mine, theirs] = [before.get(key), left.get(key), right.get(key)]
     if (mine !== undefined && theirs !== undefined) {
       const met = metUnit(held, mine, theirs)

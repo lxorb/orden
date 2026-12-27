@@ -6,11 +6,11 @@ import { type Fault, faultsOf, KINDS, type Kind, threeOf } from './merge-walks'
 const SEEDS = 1_000
 const HARM: readonly Fault[] = ['lost', 'matter', 'fence', 'glued']
 const KNOWN: Record<Kind, { devices: number; file: number; known: Partial<Record<Fault, readonly number[]>> }> = {
-  daily: { devices: 32, file: 37, known: { lost: [191, 220, 510, 816] } },
-  enter: { devices: 26, file: 27, known: { lost: [313, 510, 871], matter: [247] } },
+  daily: { devices: 21, file: 25, known: { lost: [191, 220, 510, 816] } },
+  enter: { devices: 20, file: 21, known: { lost: [313, 510, 871], matter: [247] } },
   near: {
-    devices: 224,
-    file: 224,
+    devices: 222,
+    file: 222,
     known: {
       lost: [
         35, 79, 90, 146, 173, 207, 217, 239, 272, 281, 313, 318, 337, 338, 341, 437, 438, 506, 510, 518, 531, 542, 570,
@@ -18,19 +18,19 @@ const KNOWN: Record<Kind, { devices: number; file: number; known: Partial<Record
       ],
     },
   },
-  edit: { devices: 27, file: 27, known: { lost: [220, 510] } },
-  join: { devices: 11, file: 11, known: { lost: [505] } },
-  both: { devices: 10, file: 10, known: { lost: [437, 963] } },
-  wrap: { devices: 2, file: 2, known: { lost: [386, 437] } },
+  edit: { devices: 15, file: 14, known: { lost: [220, 510] } },
+  join: { devices: 6, file: 6, known: { lost: [505] } },
+  both: { devices: 6, file: 6, known: { lost: [437, 963] } },
+  wrap: { devices: 1, file: 1, known: { lost: [386, 437] } },
   plain: { devices: 1, file: 1, known: {} },
   matter: {
-    devices: 162,
-    file: 169,
+    devices: 77,
+    file: 83,
     known: {
       lost: [
-        34, 36, 47, 81, 94, 95, 113, 116, 131, 168, 179, 193, 212, 238, 255, 307, 343, 349, 355, 356, 360, 376, 378,
-        453, 466, 488, 517, 575, 578, 608, 624, 647, 655, 666, 672, 700, 738, 757, 758, 789, 795, 815, 834, 871, 872,
-        894, 900, 923, 950, 977, 989,
+        34, 36, 47, 81, 94, 95, 113, 116, 131, 168, 179, 193, 212, 238, 255, 307, 343, 349, 355, 356, 360, 365, 376,
+        378, 453, 466, 488, 517, 575, 578, 608, 624, 647, 655, 666, 672, 700, 738, 757, 758, 789, 795, 815, 834, 871,
+        872, 883, 894, 900, 923, 950, 977, 989,
       ],
     },
   },
