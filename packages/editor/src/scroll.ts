@@ -1,5 +1,5 @@
 import { syntaxTree } from '@codemirror/language'
-import type { StateEffect } from '@codemirror/state'
+import { Prec, type StateEffect } from '@codemirror/state'
 import { type BlockInfo, BlockType, EditorView } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
@@ -36,6 +36,8 @@ function blockStart(view: EditorView, pos: number): number {
   return node.parent ? Math.min(node.from, line.from) : line.from
 }
 export function spotOf(view: EditorView): Spot {
+  const kept = held.get(view)
+  if (kept) return kept.spot
   const scroller = view.scrollDOM
   if (scroller.scrollTop <= 0) return TOP
   const edge = scroller.getBoundingClientRect().top
@@ -61,17 +63,33 @@ function spotTop(view: EditorView, spot: Spot): number {
   const pos = doc.line(Math.min(spot.line + 1, doc.lines)).from
   return scroller.scrollTop + textBlockAt(view, pos).top + view.documentTop - edge + spot.lift
 }
+const held = new WeakMap<EditorView, { readonly spot: Spot; readonly at: number }>()
 export function toSpot(view: EditorView, spot: Spot): void {
-  placeSpot(view, spot, 4)
+  held.set(view, { spot, at: view.scrollDOM.scrollTop })
+  view.requestMeasure({ read: () => null, write: () => keep(view) })
   if (view.dom.isConnected) view.coordsAtPos(view.viewport.from)
 }
-function placeSpot(view: EditorView, spot: Spot, tries: number): void {
-  view.requestMeasure({
-    read: () => Math.max(0, spotTop(view, spot)),
-    write: (top) => {
-      if (Math.abs(view.scrollDOM.scrollTop - top) <= 0.5) return
-      view.scrollDOM.scrollTop = top
-      if (tries > 1) placeSpot(view, spot, tries - 1)
-    },
-  })
+function keep(view: EditorView): void {
+  const spot = held.get(view)?.spot
+  if (!spot) return
+  const top = Math.max(0, spotTop(view, spot))
+  if (Math.abs(view.scrollDOM.scrollTop - top) > 0.5) view.scrollDOM.scrollTop = top
+  held.set(view, { spot, at: view.scrollDOM.scrollTop })
 }
+export const heldSpot = [
+  EditorView.updateListener.of(({ view, docChanged, geometryChanged }) => {
+    if (docChanged) held.delete(view)
+    else if (geometryChanged) keep(view)
+  }),
+  EditorView.domEventObservers({
+    scroll: (_, view) => {
+      if (Math.abs(view.scrollDOM.scrollTop - (held.get(view)?.at ?? 0)) > 1) held.delete(view)
+    },
+  }),
+  Prec.highest(
+    EditorView.scrollHandler.of((view) => {
+      held.delete(view)
+      return false
+    }),
+  ),
+]

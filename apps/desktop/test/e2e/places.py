@@ -49,12 +49,25 @@ STEADY = f"""
   look()
 }})
 """
+AT_REST = f"""
+(word) => new Promise((done) => {{
+  let same = 0, frames = 0, was = null
+  const look = () => {{
+    const at = ({AT})(word)
+    same = at && was && Math.abs(at.top - was.top) <= 0.5 ? same + 1 : 0
+    was = at
+    if (same > 12 || ++frames > 300) done(at)
+    else requestAnimationFrame(look)
+  }}
+  look()
+}})
+"""
 def turned(page: Page, word: str, was: float, read: bool, what: str) -> None:
     page.evaluate(f"() => {WS}.toggleReading()")
     page.locator("article.orden-write").first.wait_for(state="visible" if read else "detached")
-    near = f"(() => {{ const at = ({AT})('{word}'); return at?.seen && Math.abs(at.top - {was}) <= {CLOSE} }})()"
-    if not DRIVE.waited(page, near, f"{word} where it was, {what}", 5):
-        DRIVE.say(f"{word} stood {was} px from the top, then {page.evaluate(AT, word)}")
+    at = page.evaluate(AT_REST, word)
+    kept = at and at["seen"] and abs(at["top"] - was) <= CLOSE
+    DRIVE.check(kept, f"{word} was to stand {was} px from the top, {what} {at}")
 @DRIVE.part(**DESK)
 def reading_and_editing(page: Page) -> None:
     asset(page, "wide.png", png(800, 300), "image/png")
@@ -66,22 +79,24 @@ def reading_and_editing(page: Page) -> None:
         "# Formula\n\n$$\n\\text{sum} = \\frac{i^2}{2}\n$$\n\n",
     )
     DRIVE.seed(page, "# Inner\n\nInner words.\n", *(top + parts for top in tops))
-    for name, word, lift in (
-        ("Matter", "Matter words", 10),
-        ("Picture", "Picture words", -12),
-        ("Formula", "sum", 10),
-        ("Switching", "Switching", 10),
-        ("Switching", "kw1b", -25),
-        ("Switching", "kw1f", 0),
-        ("Switching", "kw3d", 0),
-        ("Switching", "kw6b", -12),
+    for name, word, lift, higher_in_reading in (
+        ("Matter", "Matter words", 10, 0),
+        ("Picture", "Picture words", -12, 0),
+        ("Formula", "sum", 10, 0),
+        ("Switching", "Switching", 10, 0),
+        ("Switching", "kw1b", -25, 0),
+        ("Switching", "kw1f", 0, 0),
+        ("Switching", "Inner words", 10, 10),
+        ("Switching", "kw3d", 0, 0),
+        ("Switching", "kw6b", -12, 0),
     ):
         DRIVE.open_note(page, name)
         DRIVE.settled(page)
         at = page.evaluate(STEADY, [word, lift])
         if DRIVE.check(at and at["seen"], f"{word} of {name} is not in sight to begin with"):
-            turned(page, word, at["top"], True, "turned to reading")
-            turned(page, word, at["top"], False, "turned back to editing")
+            for time in ("once", "twice"):
+                turned(page, word, at["top"] - higher_in_reading, True, f"turned to reading {time}")
+                turned(page, word, at["top"], False, f"turned back to editing {time}")
 def long_notes(page: Page, *names: str) -> None:
     DRIVE.seed(
         page, *(f"# {name}\n\n" + "\n\n".join(f"{name} line {at} runs on." for at in range(1, 200)) for name in names)

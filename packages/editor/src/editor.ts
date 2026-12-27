@@ -56,6 +56,7 @@ import { refuseControlCharacters } from './control'
 import { ordenBindings, standardBindings, unclaimedKeymap } from './keymap'
 import { richCopy } from './copy'
 import { richPaste } from './paste'
+import { heldSpot } from './scroll'
 import { ordenSelection } from './selection/layer'
 import { steppingKeymap } from './live-preview/stepping'
 import { openTail, openTailDown } from './tail'
@@ -161,6 +162,7 @@ export function editorState(options: StateOptions): EditorState {
       modeExtensions(text.length, options.readOnly === true),
       mathsPreview,
       measuring,
+      heldSpot,
       parseAhead,
       completionExtensions(),
       popupRoom,
