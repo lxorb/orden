@@ -93,6 +93,24 @@ describe('a tab with unwritten words', () => {
       onDisk: newer,
     })
   })
+  test('where a save on its way was refused and another program wrote the file: both stay', async () => {
+    const mine = `${BASE}buy bread and butter\n`
+    const theirs = `${BASE}buy bread and cheese\n`
+    for (const base of [BASE, undefined]) {
+      const came = await back(theirs, { doc: mine, base, next: [mine] })
+      expect(came).toMatchObject({ path: '/s/Both.md', dirty: true, onDisk: theirs })
+      expect(came.text).toContain('butter')
+      expect(came.text).toContain('cheese')
+    }
+    const plane = (...ids: string[]) =>
+      JSON.stringify({ nodes: ids.map((id) => ({ id, type: 'text', text: id, x: 0, y: 0, width: 200, height: 80 })) })
+    for (const base of [plane('a'), undefined]) {
+      const drawn = { kind: 'canvas' as const, doc: plane('a', 'mine'), base, next: [plane('a', 'mine')] }
+      const came = await back(plane('a', 'theirs'), drawn)
+      expect(came.text).toContain('mine')
+      expect(came.text).toContain('theirs')
+    }
+  })
   test('where the words were taken out of the file later: not put back', async () => {
     const newer = `# Both\n\nsomething else\n`
     const came = await back(newer, { doc: BASE, base: BASE })

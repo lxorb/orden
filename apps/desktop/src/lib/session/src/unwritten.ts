@@ -1,4 +1,4 @@
-import { bothRewrote, distance, mergedOn } from '@orden/sync-core'
+import { agreed, bothRewrote, mergedOn } from '@orden/sync-core'
 import { unixLines } from '../../documents/src/api'
 import type { Absent } from '../../platform/src/api'
 import type { Draft } from './session'
@@ -46,7 +46,7 @@ export async function cameBack(draft: Draft & { path: string }, asks: Asks): Pro
     await asks.versionKept(draft.path, read)
     return onFile(true, disk)
   }
-  const base = wentOnFrom(own, disk)
+  const base = startOf(draft, own, disk)
   const merged = base === null ? null : await bothIn(draft.kind, base, words, disk)
   if (merged !== null) return onFile(merged !== disk, disk, merged)
   if (!asks.shown) return (await asks.versionKept(draft.path, words)) ? onFile(false, disk, disk) : asDraft()
@@ -60,8 +60,11 @@ async function bothIn(kind: Draft['kind'], base: string, words: string, disk: st
   return (await import('@orden/markdown/canvas-merge')).mergeCanvasFiles(base, words, disk, mergedOn)
 }
 const ownTexts = ({ base, next }: Draft): string[] => [...(next ?? []), base ?? []].flat().map(unixLines)
-const wentOnFrom = (own: readonly string[], text: string): string | null =>
-  [...own].sort((one, other) => distance(one, text) - distance(other, text))[0] ?? null
+function startOf(draft: Draft, own: readonly string[], disk: string): string | null {
+  const first = unixLines(draft.base ?? '')
+  if (!own.length) return null
+  return draft.kind === 'note' ? agreed(disk, first, ...(draft.next ?? []).map(unixLines)) : first
+}
 export function mergedOver(base: string, words: string, holds: string): string | null {
   const emptied = holds.trim() === '' && base.trim() !== '' && base !== words
   return emptied || bothRewrote(base, words, holds) ? null : mergedOn(base, words, holds)
@@ -71,6 +74,6 @@ export function wordsOnto(draft: Draft, kind: Draft['kind'], holds: string): str
   const words = unixLines(draft.doc)
   const own = ownTexts(draft)
   if (own.includes(holds)) return words
-  const from = kind === 'note' ? wentOnFrom(own, holds) : null
+  const from = kind === 'note' ? startOf(draft, own, holds) : null
   return from === null ? null : mergedOver(from, words, holds)
 }

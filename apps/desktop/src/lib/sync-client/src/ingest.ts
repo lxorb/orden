@@ -1,5 +1,4 @@
-import { appliedEdits } from '@orden/markdown/edits'
-import { wordEdits } from '@orden/rooms/diff'
+import { agreed, shared } from '@orden/sync-core'
 import { log } from '../../platform/src/api'
 import { judgedAnew, UNPROVEN } from './arrived'
 import type { Core, Stamp } from './core'
@@ -48,17 +47,6 @@ export async function foldedOut(core: Core, space: SpaceState, entry: EntryRow):
   const doc = owed && !core.isHeld(entry.id) ? await core.doc(entry.id) : null
   if (doc) await project(core, space, entry, doc)
   return owed
-}
-const shared = (text: string, other: string): string =>
-  wordEdits(text, other).reduceRight((left, { from, to }) => left.slice(0, from) + left.slice(to), text)
-export function agreed(one: string, other: string, file: string): string {
-  const edits = wordEdits(file, one).flatMap((mine) =>
-    wordEdits(file, other).flatMap((theirs) => {
-      const [from, to] = [Math.max(mine.from, theirs.from), Math.min(mine.to, theirs.to)]
-      return from > to ? [] : [{ from, to, insert: shared(mine.insert, theirs.insert) }]
-    }),
-  )
-  return appliedEdits(file, edits)
 }
 export type Landing = 'go' | 'again' | 'asked' | 'unread'
 export function landing(
@@ -119,7 +107,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   const older = seen.modified !== undefined && seen.modified < (await core.timeHint(entry.id))
   const answer = core.answers.get(entry.id)
   const asked = answer && !answer.landed ? answer.asked : null
-  const known = [asked ?? written, ...core.sentTo(entry.id)]
+  const known = [asked ?? written, ...core.sentTo(entry.id)] as const
   const foreign = ![written, ...known].includes(file)
   if (foreign && file !== doc.text()) {
     if (!readable(doc.shape, file)) {
@@ -152,7 +140,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   }
   if (!foreign || file === ours) return landed()
   const last = older ? file : (asked ?? written)
-  const base = doc.shape === 'words' ? known.reduce((one, other) => agreed(one, other, file)) : last
+  const base = doc.shape === 'words' ? agreed(file, ...known) : last
   const ancestor = older ? shared(file, base) : base
   if (ancestor === ours) {
     doc.becomes(ancestor, file)

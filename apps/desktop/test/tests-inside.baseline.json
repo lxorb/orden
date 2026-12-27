@@ -967,7 +967,6 @@
   "apps/desktop/src/lib/sync-client/src/keeping.test.ts": 10,
   "apps/desktop/src/lib/sync-client/src/kept-elsewhere.test.ts": 1,
   "apps/desktop/src/lib/sync-client/src/kinds.test.ts": 2,
-  "apps/desktop/src/lib/sync-client/src/known-before.test.ts": 1,
   "apps/desktop/src/lib/sync-client/src/late-file.test.ts": 3,
   "apps/desktop/src/lib/sync-client/src/left-pairs.test.ts": 1,
   "apps/desktop/src/lib/sync-client/src/left.test.ts": 3,

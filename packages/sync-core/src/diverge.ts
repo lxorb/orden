@@ -108,9 +108,6 @@ function brokenBy(local: string, remote: string, merge: string): Broken | null {
   if (frontMatterParses(local) && frontMatterParses(remote) && !frontMatterParses(merge)) return 'front-matter'
   return fenceOpen(merge) && !fenceOpen(local) && !fenceOpen(remote) ? 'fence' : null
 }
-export function distance(one: string, other: string): number {
-  return edits(one, other).reduce((sum, edit) => sum + (edit.to - edit.from) + edit.insert.length, 0)
-}
 export function diverge(base: string, local: string, remote: string, times: Times): Divergence {
   const turned = times.local < times.remote
   const [newer, older] = turned ? [remote, local] : [local, remote]
