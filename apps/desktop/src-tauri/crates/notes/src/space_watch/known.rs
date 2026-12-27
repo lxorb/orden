@@ -21,6 +21,7 @@ pub struct Settled {
     pub waiting: Vec<PathBuf>,
     pub unsure: bool,
 }
+pub type Touched = BTreeMap<PathBuf, bool>;
 #[derive(Default, Debug)]
 pub struct Space {
     paths: BTreeMap<PathBuf, Found>,
@@ -42,7 +43,7 @@ fn same_words(was: &Found, now: &Found) -> bool {
 impl Space {
     pub fn read(root: &Path) -> Self {
         let mut space = Self::default();
-        space.read_again(root, &BTreeSet::new());
+        space.read_again(root, &Touched::new());
         space
     }
     #[cfg(test)]
@@ -79,7 +80,7 @@ impl Space {
         let known = self.ids.get(now.id.as_ref()?)?;
         (*known != now.rel && self.paths[known].dir == now.dir).then_some(known)
     }
-    pub fn read_again(&mut self, root: &Path, touched: &BTreeSet<PathBuf>) -> Vec<Seen> {
+    pub fn read_again(&mut self, root: &Path, touched: &Touched) -> Vec<Seen> {
         let mut disk = Disk::new(root, touched);
         disk.take(self, Found { dir: true, ..Found::default() }, true);
         self.becomes(&disk, None).seen
@@ -87,12 +88,12 @@ impl Space {
     pub fn settle(
         &mut self,
         root: &Path,
-        touched: &BTreeSet<PathBuf>,
+        touched: &Touched,
         hold: bool,
         released: &BTreeSet<PathBuf>,
     ) -> Settled {
-        let mut disk = Disk::new(root, touched);
-        for rel in touched.iter().filter(|rel| !ignored_path(rel)) {
+        let (mut disk, mut passed) = (Disk::new(root, touched), Vec::new());
+        for (rel, left) in touched.iter().filter(|(rel, _)| !ignored_path(rel)) {
             let own = disk.spelled(rel);
             disk.look(self, own.clone());
             disk.look(self, rel.clone());
@@ -100,8 +101,17 @@ impl Space {
                 disk.look(self, own.join(name));
             }
             disk.told.insert(own);
+            if *left && !self.paths.contains_key(rel) && matches!(disk.state(rel), Some(None)) {
+                passed.push(rel.clone());
+            }
         }
-        self.becomes(&disk, hold.then_some(released))
+        let (wait, gone): (Vec<_>, Vec<_>) =
+            passed.into_iter().partition(|rel| hold && !released.contains(rel));
+        let mut done = self.becomes(&disk, hold.then_some(released));
+        let gone = gone.into_iter().map(|rel| Seen::Removed { rel, dir: false, id: None });
+        done.seen.extend(gone);
+        done.waiting.extend(wait);
+        done
     }
     fn becomes(&mut self, disk: &Disk, released: Option<&BTreeSet<PathBuf>>) -> Settled {
         let mut done = Settled::default();
@@ -122,12 +132,18 @@ impl Space {
             let Some(was) = self.paths.get(&now.rel).filter(|was| was.dir == now.dir) else {
                 continue;
             };
+            let above = || now.rel.ancestors();
+            let back = above().any(|one| disk.touched.get(one) == Some(&true))
+                && !above().any(|one| came.contains(one));
             let came = came.contains(&now.rel);
             let told = !came && disk.told.contains(&now.rel);
-            let same = was.id == now.id
+            let same = !back
+                && was.id == now.id
                 && same_words(was, now)
                 && (!told || (was.mark.is_some() && was.mark == now.mark));
-            if !now.dir && !same {
+            if now.dir && back {
+                done.seen.push(Seen::Created(now.clone()));
+            } else if !now.dir && !same {
                 done.seen.push(Seen::Modified(now.clone()));
             }
             if was != now && (now.dir || !same || came) {
@@ -198,7 +214,7 @@ impl Space {
         };
         let inside = disk.whole.iter().flat_map(|folder| self.under(folder));
         let all: BTreeSet<_> = inside.chain(disk.at.keys()).filter(gone).cloned().collect();
-        let hidden = disk.touched.iter().filter(|rel| !all.is_empty() && ignored_path(rel));
+        let hidden = disk.touched.keys().filter(|rel| !all.is_empty() && ignored_path(rel));
         let hidden = hidden.filter_map(|rel| found_hidden(disk.root, rel));
         let mut hidden: HashMap<_, _> = hidden.map(|to| (to.id.clone(), to)).collect();
         done.waiting.clear();
@@ -223,7 +239,7 @@ impl Space {
 }
 struct Disk<'a> {
     root: &'a Path,
-    touched: &'a BTreeSet<PathBuf>,
+    touched: &'a Touched,
     names: HashMap<PathBuf, Option<HashSet<OsString>>>,
     at: HashMap<PathBuf, Option<Found>>,
     whole: HashSet<PathBuf>,
@@ -231,7 +247,7 @@ struct Disk<'a> {
     unread: bool,
 }
 impl<'a> Disk<'a> {
-    fn new(root: &'a Path, touched: &'a BTreeSet<PathBuf>) -> Self {
+    fn new(root: &'a Path, touched: &'a Touched) -> Self {
         let (names, at, whole, told) = Default::default();
         Self { root, touched, names, at, whole, told, unread: false }
     }
@@ -268,7 +284,8 @@ impl<'a> Disk<'a> {
                 let was = space.paths.get(&step);
                 match found(self.root, &step) {
                     Ok(Some(one)) if listed => {
-                        let deep = one.dir && was.is_none_or(|was| !was.dir || was.id != one.id);
+                        let same = was.is_some_and(|was| was.dir && was.id == one.id);
+                        let deep = one.dir && (!same || self.touched.get(&step) == Some(&true));
                         next.extend(self.take(space, one, deep));
                     }
                     Ok(_) => {
@@ -323,14 +340,16 @@ impl<'a> Disk<'a> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{Seen, Space};
+    use super::{Seen, Space, Touched};
     use std::collections::BTreeSet;
     use std::fs;
     use std::path::{Path, PathBuf};
 
     fn settle(space: &mut Space, root: &Path, touched: &[&str]) -> Vec<Seen> {
-        let touched: BTreeSet<PathBuf> = touched.iter().map(PathBuf::from).collect();
-        space.settle(root, &touched, false, &BTreeSet::new()).seen
+        space.settle(root, &told(touched, false), false, &BTreeSet::new()).seen
+    }
+    fn told(touched: &[&str], moved: bool) -> Touched {
+        touched.iter().map(|rel| (PathBuf::from(rel), moved)).collect()
     }
     fn said(seen: &[Seen]) -> Vec<String> {
         seen.iter()
@@ -400,8 +419,8 @@ mod tests {
         fs::create_dir_all(&trip).expect("a folder");
         orden_base::carry::replace(&root.join("Plan.md"), &trip.join("Plan.md")).expect("moved");
         fs::set_permissions(&trip, fs::Permissions::from_mode(0o644)).expect("chmod 644");
-        let touched: BTreeSet<PathBuf> = ["Plan.md", "Trip"].iter().map(PathBuf::from).collect();
-        let settled = space.settle(root, &touched, false, &BTreeSet::new());
+        let settled =
+            space.settle(root, &told(&["Plan.md", "Trip"], true), false, &BTreeSet::new());
         fs::set_permissions(&trip, fs::Permissions::from_mode(0o755)).expect("opened");
         assert_eq!(said(&settled.seen), ["created Trip"]);
         assert!(settled.unsure, "the whole space has to be looked at");
@@ -561,6 +580,33 @@ mod tests {
         );
     }
     #[test]
+    fn what_was_moved_away_and_back_is_told_whole() {
+        let (dir, mut space) = space_with(&["Plan.md", "Trip/Days/One.md"]);
+        let root = dir.path();
+        let moved = |from: &str, to: &str| {
+            orden_base::carry::replace(&root.join(from), &root.join(to)).expect("renamed");
+        };
+        moved("Plan.md", "Goals.md");
+        moved("Goals.md", "Plan.md");
+        moved("Trip", "Tmp");
+        orden_base::paths::put(root.join("Tmp/Days/One.md"), "longer words").expect("edited");
+        moved("Tmp", "Trip");
+        let touched = told(&["Plan.md", "Goals.md", "Trip", "Tmp"], true);
+        let settled = space.settle(root, &touched, true, &[PathBuf::from("Goals.md")].into());
+        assert_eq!(
+            said(&settled.seen),
+            [
+                "modified Plan.md",
+                "created Trip",
+                "created Trip/Days",
+                "modified Trip/Days/One.md",
+                "removed Goals.md"
+            ]
+        );
+        assert_eq!(settled.waiting, [PathBuf::from("Tmp")], "it may stand again in a moment");
+        assert_eq!(space.len(), 4);
+    }
+    #[test]
     fn a_name_that_changes_its_case_and_back_is_renamed_each_time() {
         let (dir, mut space) = space_with(&["Plan.md", "Trip/Day.md"]);
         let root = dir.path();
@@ -677,7 +723,7 @@ mod tests {
             .expect("renamed");
         fs::remove_file(root.join("Old.md")).expect("removed");
         assert_eq!(
-            said(&space.read_again(root, &BTreeSet::new())),
+            said(&space.read_again(root, &Touched::new())),
             [
                 "renamed Private Archive",
                 "renamed Plan.md Roadmap.md",
@@ -731,14 +777,12 @@ mod tests {
         fs::create_dir_all(root.join("Later")).expect("a folder");
         orden_base::carry::replace(&root.join("Plan.md"), &root.join("Later").join("Plan.md"))
             .expect("moved");
-        let first: BTreeSet<PathBuf> = [PathBuf::from("Plan.md")].into();
-        let settled = space.settle(root, &first, true, &BTreeSet::new());
+        let settled = space.settle(root, &told(&["Plan.md"], true), true, &BTreeSet::new());
         assert!(settled.seen.is_empty());
         assert_eq!(settled.waiting, [PathBuf::from("Plan.md")]);
-        let second: BTreeSet<PathBuf> =
-            [PathBuf::from("Plan.md"), Path::new("Later").join("Plan.md")].into();
         let released: BTreeSet<PathBuf> = settled.waiting.into_iter().collect();
-        let settled = space.settle(root, &second, true, &released);
+        let settled =
+            space.settle(root, &told(&["Plan.md", "Later/Plan.md"], true), true, &released);
         assert!(settled.waiting.is_empty());
         assert_eq!(said(&settled.seen), ["created Later", "renamed Plan.md Later/Plan.md"]);
     }
@@ -748,8 +792,7 @@ mod tests {
         let root = dir.path();
         orden_base::paths::put(root.join(".Plan.md.1-0.orden.tmp"), "half").expect("a temp file");
         fs::create_dir_all(root.join(".git")).expect("a repository");
-        assert!(
-            settle(&mut space, root, &[".Plan.md.1-0.orden.tmp", ".git", ".git/HEAD"]).is_empty()
-        );
+        let touched = told(&[".Plan.md.1-0.orden.tmp", ".git", ".git/HEAD", ".git/gone"], true);
+        assert!(space.settle(root, &touched, false, &BTreeSet::new()).seen.is_empty());
     }
 }

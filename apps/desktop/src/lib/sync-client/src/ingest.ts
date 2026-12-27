@@ -110,7 +110,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   const seen = await space.disk.look(full)
   if (seen === LEFT) core.readsAgain(entry.id)
   else if (seen.kind === 'unread') readRefused(core, entry)
-  else if (seen.kind === 'gone') core.unread.delete(entry.id)
+  else if (seen.kind === 'gone') core.unread.set(entry.id, 0)
   if (seen.kind !== 'text') return false
   const read = seen.text
   const file = unixLines(read)

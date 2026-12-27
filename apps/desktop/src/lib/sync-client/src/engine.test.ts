@@ -2206,6 +2206,54 @@ describe('the folder watcher', () => {
       expect(here.engine.entryAt(path)?.id).toBe(PLAN)
     },
   )
+  test.each([true, false])(
+    'keeps the note whose name sync changed and another program changed back, removal last: %s (lxorb/orden-issues#2771)',
+    async (last) => {
+      const account = new ReferenceAccount(new Clock(), SEEDED)
+      const [here, there] = [await device(account, 'd0'), await device(account, 'd1')]
+      const [from, to] = [`${ROOT}/Plan.md`, `${ROOT}/Goals.md`]
+      const { say, stop } = await listening(here.engine)
+      await there.engine.moving(from, to, () => there.disk.move(from, to))
+      await there.engine.pass(SPACE)
+      await here.engine.pass(SPACE)
+      const words = (await here.disk.read(to)) ?? ''
+      const row = here.engine.entryAt(to)
+      expect(row?.id).toBe(PLAN)
+      const { core } = here.engine
+      const space = core.spaces.get(SPACE)
+      if (row) space?.put(row, { written_hash: await core.world.digest(words) })
+      await here.disk.move(to, from)
+      onDisk.mockResolvedValueOnce(
+        [...here.disk.files].map(([path, text]) => ({
+          path,
+          dir: false,
+          size: new TextEncoder().encode(text).length,
+          mtime: 1,
+          id: null,
+        })),
+      )
+      const back = { ...created(from), kind: 'modified' as const, size: new TextEncoder().encode(words).length }
+      await say(...(last ? [back, removed(to)] : [removed(to), back]))
+      for (const one of [here, there, here, there]) await one.engine.pass(SPACE)
+      stop()
+      expect([here.engine.entryAt(from)?.id, there.engine.entryAt(from)?.id]).toEqual([PLAN, PLAN])
+      expect((await account.view()).entries.find((one) => one.id === PLAN)?.name).toBe('Plan.md')
+    },
+  )
+  test('takes in the words of a note that has another name by the time they are read (lxorb/orden-issues#2771)', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const here = await device(account)
+    const [from, to] = [`${ROOT}/Plan.md`, `${ROOT}/Goals.md`]
+    const { say, stop } = await listening(here.engine)
+    await here.disk.typed(from, 'mk5z')
+    await here.disk.move(from, to)
+    await say({ ...created(from), kind: 'modified' })
+    await say({ ...created(to), kind: 'renamed', from })
+    await here.engine.pass(SPACE)
+    stop()
+    expect(here.engine.entryAt(to)?.id).toBe(PLAN)
+    expect(await textOn(account, PLAN)).toBe('mk5z')
+  })
   test('keeps a file it heard of until the words of the account for that name are here (lxorb/orden-issues#2771)', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const [here, there] = [await device(account, 'd0'), await device(account, 'd1')]

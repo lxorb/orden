@@ -1,4 +1,4 @@
-use notify::event::{AccessKind, AccessMode};
+use notify::event::{AccessKind, AccessMode, ModifyKind};
 use notify::{ErrorKind, EventKind, RecommendedWatcher, RecursiveMode, Watcher};
 use orden_base::paths::below;
 use orden_base::Held as _;
@@ -9,7 +9,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use super::identity::folder_identity;
-use super::known::{Seen, Space};
+use super::known::{Seen, Space, Touched};
 use super::walk::says_gone;
 
 const QUIET: Duration = Duration::from_millis(250);
@@ -342,7 +342,7 @@ struct Place {
 }
 #[derive(Default)]
 struct Told {
-    touched: BTreeSet<PathBuf>,
+    touched: Touched,
     raw: usize,
     rescan: bool,
     failed: bool,
@@ -397,13 +397,17 @@ impl Shared {
                 if event.need_rescan() {
                     self.named(&mut queue, &event.paths, |told| told.rescan = true);
                 }
+                let left = matches!(
+                    event.kind,
+                    EventKind::Modify(ModifyKind::Name(_)) | EventKind::Remove(_)
+                );
                 for path in &event.paths {
                     let mut places = self.roots.iter().zip(&mut queue.places);
                     let found = places.find_map(|(root, place)| {
                         root.inside(&place.watched, path).map(|rel| (&mut place.told, rel))
                     });
                     if let Some((told, rel)) = found {
-                        told.touched.insert(rel);
+                        *told.touched.entry(rel).or_default() |= left;
                         told.raw += 1;
                     }
                 }
@@ -429,7 +433,7 @@ impl Shared {
             return;
         }
         let mut queue = self.lock();
-        queue.places[root].told.touched.extend(paths.iter().cloned());
+        queue.places[root].told.touched.extend(paths.iter().map(|path| (path.clone(), true)));
         let now = Instant::now();
         queue.since.get_or_insert((now, now));
     }
@@ -590,6 +594,11 @@ mod tests {
         assert_eq!(said(&settled(&heard, &[root])), ["renamed Thought.md Box/Thought.md"]);
         fs::remove_file(root.join("Box").join("Thought.md")).expect("deleted");
         assert_eq!(said(&settled(&heard, &[root])), ["removed Box/Thought.md"]);
+        replace(&root.join("Box"), &root.join("Tmp")).expect("renamed");
+        fs::create_dir(root.join("Tmp").join("Night")).expect("made");
+        replace(&root.join("Tmp"), &root.join("Box")).expect("renamed back");
+        let back = said(&settled(&heard, &[root]));
+        assert!(back.iter().any(|one| one.ends_with("/Night")), "{back:?}");
     }
     #[test]
     fn a_note_moved_to_another_space_is_renamed_into_it_and_not_removed() {
