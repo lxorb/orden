@@ -146,10 +146,10 @@ test('a window that is left and comes back writes nothing down about who has the
   expect(document.activeElement).toBe(field)
   expect(crate.said).toEqual([])
 })
-test('letting the button go says again who is to have the keyboard, which nothing takes while it is down', () => {
+test('letting the button go says again who is to have the keyboard, which nothing takes while it is down', async () => {
   crate.told.length = 0
   document.body.dispatchEvent(new Event('pointerup', { bubbles: true }))
-  expect(crate.told).toEqual([0])
+  await vi.waitFor(() => expect(crate.told).toEqual([0]))
 })
 test('a press on a field says so before the pane under it hears of the press', () => {
   const pane = control('<div><input aria-label="Address"></div>')
@@ -317,11 +317,11 @@ describe('a layer that opens and closes', () => {
     for (const one of shut) one()
     await vi.waitFor(() => expect(crate.told.at(-1)).toBe(0))
   })
-  test('is told at once each time, and numbered so that no older word undoes a newer one', () => {
+  test('is told at once each time, and numbered so that no older word undoes a newer one', async () => {
     crate.told.length = 0
     crate.turns.length = 0
     layer(true, () => undefined)()
-    expect(crate.told).toEqual([1, 0])
+    await vi.waitFor(() => expect(crate.told).toEqual([1, 0]))
     const [first = 0, second = 0] = crate.turns
     expect(second).toBeGreaterThan(first)
   })

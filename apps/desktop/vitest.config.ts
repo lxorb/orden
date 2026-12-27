@@ -27,7 +27,8 @@ function commandTurns(turns: number): Plugin {
   return {
     name: 'orden-command-turns',
     enforce: 'pre',
-    resolveId: (source, importer) => (source === './tauri' && importer === `${platform}/writes.ts` ? wrapped : null),
+    resolveId: (source, importer) =>
+      source === './tauri' && importer?.startsWith(`${platform}/`) && !importer.includes('.test.') ? wrapped : null,
     load: (id) => (id === wrapped ? code : null),
   }
 }
