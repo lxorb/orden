@@ -272,7 +272,7 @@ pub fn deliver(app: &AppHandle) {
             }
             Handover::Hold => {}
             Handover::Open => {
-                let _ = open_again(app);
+                let _ = open_again(app, true);
             }
         }
     }
@@ -284,15 +284,15 @@ pub fn brought_up(window: &tauri::Window) {
     bring_forward(window);
 }
 pub fn shown(app: &AppHandle) {
-    open_for_what_waits(app);
+    open_for_what_waits(app, true);
     if let Some(window) = host(app) {
         brought_up(&window);
     }
 }
-pub fn open_for_what_waits(app: &AppHandle) {
+pub fn open_for_what_waits(app: &AppHandle, seen: bool) {
     let launched = app.try_state::<Pending>().is_some_and(|pending| pending.0.held().launched);
     if launched && document_windows(app).is_empty() {
-        let _ = open_again(app);
+        let _ = open_again(app, seen);
     }
 }
 #[tauri::command]
@@ -300,20 +300,17 @@ pub async fn new_window(app: AppHandle) -> Result<(), String> {
     let (sending, mut waiting) = tauri::async_runtime::channel(1);
     let building = app.clone();
     app.run_on_main_thread(move || {
-        let _ = sending.try_send(open_again(&building));
+        let _ = sending.try_send(open_again(&building, true));
     })
     .map_err(|error| format!("could not open another window: {error}"))?;
     waiting.recv().await.unwrap_or_else(|| Err("could not open another window".to_string()))
 }
-fn open_window(app: &AppHandle, label: &str) -> Result<(), String> {
-    opened(window_builder(app, label))
-}
-fn open_again(app: &AppHandle) -> Result<(), String> {
+fn open_again(app: &AppHandle, seen: bool) -> Result<(), String> {
     let label = reopened_label(app);
     if label != MAIN {
-        return open_window(app, &label);
+        return opened(window_builder(app, &label), seen);
     }
-    opened(orden_placement::placement::reopened(app, window_builder(app, MAIN)))
+    opened(orden_placement::placement::reopened(app, window_builder(app, MAIN)), seen)
 }
 fn window_builder<'a>(
     app: &'a AppHandle,
@@ -330,12 +327,14 @@ fn window_builder<'a>(
         Some(colour) => builder.background_color(colour),
         None => builder,
     };
-    #[cfg(target_os = "macos")]
-    let builder = builder.visible(false);
     let builder = crate::engine::own_window(app, builder);
     builder
 }
-fn opened(builder: WebviewWindowBuilder<'_, orden_base::Engine, AppHandle>) -> Result<(), String> {
+fn opened(
+    builder: WebviewWindowBuilder<'_, orden_base::Engine, AppHandle>,
+    seen: bool,
+) -> Result<(), String> {
+    let builder = builder.visible(seen && !cfg!(target_os = "macos"));
     let building = orden_system::appearance::own_frame(builder);
     let window = orden_placement::placement::built(building)
         .map_err(|error| format!("could not open another window: {error}"))?;
@@ -345,7 +344,7 @@ fn opened(builder: WebviewWindowBuilder<'_, orden_base::Engine, AppHandle>) -> R
     #[cfg(target_os = "macos")]
     {
         orden_system::lights::hold(&window);
-        if orden_placement::placement::away().is_none() {
+        if seen && orden_placement::placement::away().is_none() {
             window.show().map_err(|error| format!("could not show the window: {error}"))?;
         }
     }

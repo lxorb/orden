@@ -172,8 +172,8 @@ def pressed(app: Driven, folder: pathlib.Path) -> list[str]:
     if not waited(lambda: len(documents_of(pid)) > 1, 60):
         raise SystemExit("the quick add, which keeps the app up without a window, did not open")
     notice = {"tag": "drive", "title": "Pressed by the drive", "body": "", "from": "", "silent": True, "lead": json.dumps({"to": "note", "path": notes[0]}), "reply": None}
-    link = "orden://reminder?act=open&id=00ff&n=00ff"
-    for name, press, leads in [("a notification", lambda: card_pressed(hand), notes[0]), ("a reminder", lambda: app.spawn(link), notes[1])]:
+    link = "orden://reminder?act=%s&id=00ff&n=00ff"
+    for name, press, leads in [("a notification", lambda: card_pressed(hand), notes[0]), ("a reminder", lambda: app.spawn(link % "open"), notes[1]), ("Done", lambda: app.spawn(link % "done"), None)]:
         shown = app.eval(f"await orden.workspace.open({json.dumps(notes[1])}); await orden.invoke('notice_show', {{ notice: {json.dumps(notice)} }}); return true", 30)
         if shown is not True:
             raise SystemExit(f"the notification was not shown: {shown}")
@@ -181,16 +181,21 @@ def pressed(app: Driven, folder: pathlib.Path) -> list[str]:
         if waited(lambda: not documents_of(pid), 20) is not True or app.process.poll() is not None:
             raise SystemExit(f"the app is not in the tray without a window: windows {documents_of(pid)}, ended {app.process.poll()}")
         press()
+        if leads is None:
+            app.launched()
+            if documents_of(pid):
+                wrong.append(f"a press on {name} brought a window up: {hand.under()}")
+            app.spawn()
         if not waited(lambda: bool(documents_of(pid)), 30):
             raise SystemExit(f"a press on {name} opened no window; the pointer {hand.under()}")
         if not waited(lambda: user32.GetForegroundWindow() in documents_of(pid), 10):
             wrong.append(f"the window a press on {name} opened is not in front: {hand.under()}")
         app.launched()
-        if app.until(f"return orden.workspace.active?.path === {json.dumps(leads)} || null", 30) is not True:
+        if leads and app.until(f"return orden.workspace.active?.path === {json.dumps(leads)} || null", 30) is not True:
             wrong.append(f"the window a press on {name} opened shows {app.eval('return orden.workspace.active?.path')}, not {leads}")
         if app.until("return (await orden.invoke('notices_pressed')).length === 0 || null", 10) is not True:
             wrong.append(f"a press on {name} was still held after its window had it")
-        print(f"a press on {name} without a window brought one up", flush=True)
+        print(f"a press on {name} without a window {'brought one up' if leads else 'loaded one that stayed hidden until Orden was opened'}", flush=True)
     return wrong
 def walk(app: Driven, args: argparse.Namespace) -> None:
     folder = reports_of(args.identifier)

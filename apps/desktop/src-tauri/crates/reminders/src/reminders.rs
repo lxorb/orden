@@ -245,6 +245,7 @@ fn answered(kept: &HashMap<String, Kept>, press: &Arrived) -> Option<Pressed> {
 }
 pub struct Host {
     pub shown: fn(&AppHandle),
+    pub unseen: fn(&AppHandle),
     pub quit: fn(&AppHandle),
     pub in_tray: fn() -> bool,
     pub notify: fn(&AppHandle, String, String),
@@ -262,13 +263,11 @@ pub fn start(app: &AppHandle, host: Host) {
     #[cfg(not(target_os = "macos"))]
     let _ = app;
 }
-pub(crate) fn window_for(app: &AppHandle, in_front: bool) {
+pub(crate) fn window_for(app: &AppHandle, seen: bool) {
     let on_main = app.clone();
     let _ = app.run_on_main_thread(move || {
         if let Some(host) = host() {
-            if in_front || orden_base::labels::host(&on_main).is_none() {
-                (host.shown)(&on_main);
-            }
+            (if seen { host.shown } else { host.unseen })(&on_main);
         }
     });
 }

@@ -642,6 +642,7 @@ fn reminders_started(handle: &tauri::AppHandle) {
         handle,
         orden_reminders::reminders::Host {
             shown: launch::shown,
+            unseen: |app| launch::open_for_what_waits(app, false),
             quit: lifecycle::quit,
             in_tray: orden_agents::shell::in_tray,
             notify: orden_agents::shell::notify,

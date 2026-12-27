@@ -77,7 +77,7 @@ pub fn deliver(app: &AppHandle) {
                 crate::launch::brought_up(&window);
             }
         }
-        None => crate::launch::open_for_what_waits(app),
+        None => crate::launch::open_for_what_waits(app, true),
     }
 }
 #[cfg(desktop)]
