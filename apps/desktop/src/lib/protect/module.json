@@ -10,6 +10,7 @@
     "file-ops",
     "held-database",
     "markdown",
-    "pass"
+    "pass",
+    "windows"
   ]
 }

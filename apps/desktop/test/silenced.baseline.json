@@ -73,7 +73,7 @@
   "apps/desktop/src-tauri/crates/system/src/kinds.rs": 2,
   "apps/desktop/src-tauri/crates/system/src/lights.rs": 5,
   "apps/desktop/src-tauri/crates/system/src/menu_bar.rs": 2,
-  "apps/desktop/src-tauri/crates/system/src/presence.rs": 4,
+  "apps/desktop/src-tauri/crates/system/src/presence.rs": 3,
   "apps/desktop/src-tauri/crates/system/src/region.rs": 2,
   "apps/desktop/src-tauri/crates/system/src/shell_menu.rs": 1,
   "apps/desktop/src-tauri/crates/system/src/time_sense.rs": 2,

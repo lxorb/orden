@@ -408,6 +408,7 @@ macro_rules! desktop_commands {
             orden_system::presence::window_in_front,
             orden_system::presence::device_name,
             orden_system::app_icon::app_icon,
+            orden_system::leaving::left_heard,
             orden_system::time_sense::time_sense,
             orden_system::touchpad::touchpad_pan,
         ]
@@ -626,6 +627,8 @@ fn hearing(handle: &tauri::AppHandle) {
     #[cfg(target_os = "linux")]
     appearance::follow();
     orden_web::page_carry::forget_carried(handle);
+    #[cfg(not(windows))]
+    orden_system::leaving::start(handle);
     #[cfg(windows)]
     orden_system::touchpad::start(handle);
     #[cfg(windows)]

@@ -428,6 +428,7 @@ export interface Commands {
   keyboard_into: { args: { tab: string; last: boolean }; gives: boolean }
   keyboard_wants: { args: { tab?: string | null | undefined; layers: number; said: number }; gives: undefined }
   launch_ahead: { args: {  }; gives: AheadAnswer | null }
+  left_heard: { args: { lock: string }; gives: undefined }
   list_paper_texts: { args: {  }; gives: PaperFile[] }
   list_snapshots: { args: { path: string }; gives: HistorySnapshot[] }
   list_spaces: { args: {  }; gives: SpacesSpace[] }
@@ -670,6 +671,7 @@ export interface Wires {
   'orden://icloud': Fetching
   'orden://keyboard-left-page': KeyboardLeft
   'orden://keyboard-lent': null
+  'orden://left': null
   'orden://mcp': null
   'orden://notice': null
   'orden://open-pages': null

@@ -65,6 +65,8 @@ pub(crate) fn stem(path: &str) -> &str {
     [".exe", ".EXE", ".app"].iter().find_map(|one| file.strip_suffix(one)).unwrap_or(file)
 }
 #[cfg(target_os = "linux")]
+pub(crate) use platform::sessions;
+#[cfg(target_os = "linux")]
 mod platform {
     use std::time::Duration;
 
@@ -114,11 +116,12 @@ mod platform {
     fn locked_hint(bus: &Connection, path: &str) -> Option<bool> {
         bool::try_from(property(bus, path, "org.freedesktop.login1.Session", "LockedHint")?).ok()
     }
+    pub fn sessions(bus: &Connection) -> impl Iterator<Item = String> {
+        [own_session(bus), display_session(bus)].into_iter().flatten()
+    }
     fn logind_locked() -> Option<bool> {
         let bus = Builder::system().ok()?.method_timeout(ANSWERS_WITHIN).build().ok()?;
-        [own_session(&bus), display_session(&bus)]
-            .into_iter()
-            .flatten()
+        sessions(&bus)
             .chain(std::iter::once("/org/freedesktop/login1/session/auto".to_owned()))
             .find_map(|path| locked_hint(&bus, &path))
     }

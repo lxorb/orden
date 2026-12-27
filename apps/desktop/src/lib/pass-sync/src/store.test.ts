@@ -134,6 +134,29 @@ describe('setting up and unlocking', () => {
     await Promise.all([refused, busy])
     expect((await reopened()).items).toEqual([])
   })
+  test.each([false, true])(
+    'a machine left takes the keys at once, from a write already locked out too (%s), unless Pass never locks',
+    async (byHand) => {
+      const page = new EventTarget()
+      vi.stubGlobal('window', page)
+      vi.stubGlobal('document', new EventTarget())
+      const { store } = await fresh()
+      vi.unstubAllGlobals()
+      store.setSetting('relockAfter', 0)
+      page.dispatchEvent(new Event('orden-left'))
+      expect(store.state).toBe('open')
+      store.setSetting('relockAfter', 60)
+      let free: () => void = () => undefined
+      const busy = navigator.locks.request('orden:pass', () => new Promise<void>((done) => (free = done)))
+      const refused = expect(store.create(personal(store), login('Mail'))).rejects.toThrow(/locked/)
+      if (byHand) store.lock()
+      page.dispatchEvent(new Event('orden-left'))
+      expect(store.state).toBe('locked')
+      free()
+      await Promise.all([refused, busy])
+      expect((await reopened()).items).toEqual([])
+    },
+  )
   test('locking while the password is checked keeps it locked', async () => {
     const { store } = await fresh()
     await store.create(personal(store), login('Mail'))

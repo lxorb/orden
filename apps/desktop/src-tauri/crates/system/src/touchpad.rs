@@ -113,6 +113,10 @@ mod raw {
     };
     use windows::Win32::Foundation::{HANDLE, HWND, LPARAM, LRESULT, WPARAM};
     use windows::Win32::System::LibraryLoader::GetModuleHandleW;
+    use windows::Win32::System::Power::RegisterSuspendResumeNotification;
+    use windows::Win32::System::RemoteDesktop::{
+        WTSRegisterSessionNotification, NOTIFY_FOR_THIS_SESSION,
+    };
     use windows::Win32::UI::Input::{
         GetRawInputData, GetRawInputDeviceInfoW, RegisterRawInputDevices, HRAWINPUT, RAWINPUT,
         RAWINPUTDEVICE, RAWINPUTHEADER, RIDEV_INPUTSINK, RIDI_PREPARSEDDATA, RID_INPUT,
@@ -120,7 +124,9 @@ mod raw {
     };
     use windows::Win32::UI::WindowsAndMessaging::{
         CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, RegisterClassW,
-        HWND_MESSAGE, MSG, WINDOW_EX_STYLE, WINDOW_STYLE, WM_INPUT, WNDCLASSW,
+        DEVICE_NOTIFY_WINDOW_HANDLE, HWND_MESSAGE, MSG, PBT_APMSUSPEND, WINDOW_EX_STYLE,
+        WINDOW_STYLE, WM_INPUT, WM_POWERBROADCAST, WM_WTSSESSION_CHANGE, WNDCLASSW,
+        WTS_SESSION_LOCK,
     };
 
     use super::{
@@ -188,9 +194,10 @@ mod raw {
                 hwndTarget: window,
             };
             let size = u32::try_from(size_of::<RAWINPUTDEVICE>()).unwrap_or(0);
-            if RegisterRawInputDevices(&[pad], size).is_err() {
-                return;
-            }
+            let _ = RegisterRawInputDevices(&[pad], size);
+            let _ = WTSRegisterSessionNotification(window, NOTIFY_FOR_THIS_SESSION);
+            let itself = HANDLE(window.0);
+            let _ = RegisterSuspendResumeNotification(itself, DEVICE_NOTIFY_WINDOW_HANDLE);
             let mut message = MSG::default();
             while GetMessageW(&raw mut message, HWND::default(), 0, 0).as_bool() {
                 DispatchMessageW(&raw const message);
@@ -203,8 +210,11 @@ mod raw {
         wparam: WPARAM,
         lparam: LPARAM,
     ) -> LRESULT {
-        if message == WM_INPUT {
-            read(HRAWINPUT(lparam.0 as _));
+        match (message, u32::try_from(wparam.0), APP.get()) {
+            (WM_INPUT, ..) => read(HRAWINPUT(lparam.0 as _)),
+            (WM_POWERBROADCAST, Ok(PBT_APMSUSPEND), Some(app)) => crate::leaving::sleeps(app),
+            (WM_WTSSESSION_CHANGE, Ok(WTS_SESSION_LOCK), Some(app)) => crate::leaving::left(app),
+            _ => {}
         }
         unsafe { DefWindowProcW(window, message, wparam, lparam) }
     }

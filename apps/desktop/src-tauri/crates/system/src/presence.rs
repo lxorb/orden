@@ -63,20 +63,49 @@ mod platform {
     }
 }
 #[cfg(target_os = "macos")]
+pub(crate) use platform::{turn_until, when_left};
+#[cfg(target_os = "macos")]
+#[allow(unsafe_code)]
 mod platform {
-    use objc2_app_kit::NSRunningApplication;
+    use std::ptr::NonNull;
+    use std::time::Duration;
+
+    use block2::RcBlock;
+    use objc2_app_kit::{NSRunningApplication, NSWorkspace, NSWorkspaceWillSleepNotification};
+    use objc2_foundation::{
+        NSDate, NSDefaultRunLoopMode, NSDistributedNotificationCenter, NSNotification,
+        NSNotificationCenter, NSNotificationName, NSRunLoop, NSString,
+    };
 
     use super::Input;
 
+    pub fn when_left(sleeps: impl Fn() + 'static, locks: impl Fn() + 'static) {
+        let locked = NSString::from_str("com.apple.screenIsLocked");
+        let workspace = NSWorkspace::sharedWorkspace().notificationCenter();
+        hear(&workspace, unsafe { NSWorkspaceWillSleepNotification }, sleeps);
+        hear(&NSDistributedNotificationCenter::defaultCenter(), &locked, locks);
+    }
+    fn hear(centre: &NSNotificationCenter, name: &NSNotificationName, run: impl Fn() + 'static) {
+        let run = RcBlock::new(move |_: NonNull<NSNotification>| run());
+        let _ = unsafe {
+            centre.addObserverForName_object_queue_usingBlock(Some(name), None, None, &run)
+        };
+    }
+    pub fn turn_until(patience: Duration, ready: impl Fn() -> bool) {
+        let end = NSDate::dateWithTimeIntervalSinceNow(patience.as_secs_f64());
+        let mode = unsafe { NSDefaultRunLoopMode };
+        while !ready()
+            && end.timeIntervalSinceNow() > 0.0
+            && NSRunLoop::currentRunLoop().runMode_beforeDate(mode, &end)
+        {}
+    }
     const COMBINED: i32 = 0;
     const ANY_INPUT: u32 = !0;
-    #[allow(unsafe_code)]
     #[link(name = "CoreGraphics", kind = "framework")]
     unsafe extern "C" {
         fn CGEventSourceSecondsSinceLastEventType(state: i32, event: u32) -> f64;
     }
     pub fn system_input() -> Option<Input> {
-        #[allow(unsafe_code)]
         let seconds = unsafe { CGEventSourceSecondsSinceLastEventType(COMBINED, ANY_INPUT) };
         if !seconds.is_finite() || seconds < 0.0 {
             return None;

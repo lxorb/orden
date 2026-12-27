@@ -39,6 +39,14 @@ class RemindersPlugin: Plugin, UNUserNotificationCenterDelegate {
     categories(words())
   }
 
+  override func load(webview: WKWebView) {
+    NotificationCenter.default.addObserver(
+      forName: UIApplication.protectedDataWillBecomeUnavailableNotification, object: nil, queue: .main
+    ) { [weak webview] _ in
+      webview?.evaluateJavaScript("dispatchEvent(new Event('orden-left'))")
+    }
+  }
+
   private func words() -> Words {
     guard let data = kept.data(forKey: wordsKey), let read = try? JSONDecoder().decode(Words.self, from: data)
     else { return Words() }

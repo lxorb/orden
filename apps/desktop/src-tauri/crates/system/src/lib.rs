@@ -22,6 +22,7 @@ pub mod ground;
 mod icon_theme;
 mod icons;
 pub mod kinds;
+pub mod leaving;
 #[cfg(target_os = "macos")]
 pub mod lights;
 pub mod menu_bar;

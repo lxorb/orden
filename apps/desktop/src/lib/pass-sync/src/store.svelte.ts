@@ -152,7 +152,7 @@ export class PassStore {
   private readonly relock = new Relock(
     'orden:pass-lock',
     () => this.settings.relockAfter,
-    () => this.shut(),
+    (_, machineLeft) => this.shut(machineLeft),
   )
   get settings(): PassSettings {
     return this.kept.value
@@ -253,8 +253,8 @@ export class PassStore {
   unsealed(sealed: Uint8Array<ArrayBuffer>): Promise<Uint8Array<ArrayBuffer>> {
     return openBytes(this.held().opened.root, sealed, 'local', 'draft')
   }
-  private shut(): void {
-    unawaited(this.session.end(this.queue))
+  private shut(machineLeft = false): void {
+    unawaited(this.session.end(this.queue, machineLeft))
     this.session = new Session()
     if (this.#open) this.#door = { at: 'locked' }
   }

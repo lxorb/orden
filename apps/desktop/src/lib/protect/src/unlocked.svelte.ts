@@ -1,7 +1,8 @@
-import { untilLoaded } from '@orden/contracts'
+import { unawaited, untilLoaded } from '@orden/contracts'
 import {
   forget,
   heardElsewhere,
+  invoke,
   isDesktop,
   keep,
   type KeyFor,
@@ -33,7 +34,7 @@ export class Relock {
   constructor(
     private readonly name: Name,
     private readonly minutes: () => number,
-    private readonly shut: (locks: readonly string[]) => void,
+    private readonly shut: (locks: readonly string[], machineLeft: boolean) => void,
     private readonly line: Pick<typeof windows, 'ring' | 'reads'> = windows,
   ) {}
   private at(lock: string): KeyFor<Name> {
@@ -57,7 +58,7 @@ export class Relock {
     this.marks = marks
     this.seen()
   }
-  lock(locks?: readonly string[]): void {
+  lock(locks?: readonly string[], machineLeft = false): void {
     const marks = locks?.flatMap((lock) => [this.marks[lock], storedText(this.at(lock))])
     for (const key of storedKeys()) {
       if (key.startsWith(this.at('')) && (!marks || marks.includes(storedText(key)))) forget(key)
@@ -65,7 +66,7 @@ export class Relock {
     forget(this.seenKey)
     this.seen()
     this.line.ring('locks')
-    this.close(locks ?? Object.keys(this.marks))
+    this.close(locks ?? Object.keys(this.marks), machineLeft)
   }
   renamed(to: (lock: string) => string): void {
     const all = Object.entries(this.marks)
@@ -86,11 +87,14 @@ export class Relock {
   private get any(): boolean {
     return Object.keys(this.marks).length > 0
   }
-  private close(locks: readonly string[]): void {
+  private close(locks: readonly string[], machineLeft = false): void {
     const held = locks.filter((lock) => lock in this.marks)
     this.marks = Object.fromEntries(Object.entries(this.marks).filter(([lock]) => !held.includes(lock)))
     if (!this.any) this.soon.cancel()
-    this.shut(held)
+    this.shut(held, machineLeft)
+  }
+  private leave(): void {
+    if (this.minutes() > 0) this.lock(undefined, true)
   }
   private look(here: boolean): void {
     if (!this.any) return
@@ -129,10 +133,21 @@ export class Relock {
       document.addEventListener('visibilitychange', () => seen(document.visibilityState !== 'hidden'))
       window.addEventListener('blur', () => seen(false))
       window.addEventListener('focus', () => seen(true))
+      window.addEventListener('orden-left', () => this.leave())
       return
     }
     void import('@tauri-apps/api/window')
       .then(({ getCurrentWindow }) => getCurrentWindow().onFocusChanged(({ payload }) => seen(payload)))
+      .catch(() => undefined)
+    const heard = () => invoke('left_heard', { lock: this.name })
+    void import('../../windows/src/api')
+      .then(({ hearHere }) =>
+        hearHere('orden://left', () => {
+          this.leave()
+          unawaited(heard())
+        }),
+      )
+      .then(heard)
       .catch(() => undefined)
   }
 }

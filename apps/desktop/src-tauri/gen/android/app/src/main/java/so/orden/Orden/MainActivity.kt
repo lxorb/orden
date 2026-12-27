@@ -3,8 +3,10 @@ package so.orden.Orden
 import android.Manifest
 import android.content.ActivityNotFoundException
 import android.app.KeyguardManager
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.content.res.Configuration
@@ -136,7 +138,13 @@ class MainActivity : TauriActivity() {
     if (fresh) read(intent)
     PushSource.start(this)
     Reminders.turn(this)
+    registerReceiver(screenOff, IntentFilter(Intent.ACTION_SCREEN_OFF))
   }
+
+  private val screenOff =
+    object : BroadcastReceiver() {
+      override fun onReceive(context: Context, intent: Intent) = tell("dispatchEvent(new Event('orden-left'))")
+    }
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
@@ -176,6 +184,7 @@ class MainActivity : TauriActivity() {
 
   override fun onDestroy() {
     if (live?.get() === this) live = null
+    unregisterReceiver(screenOff)
     super.onDestroy()
     page?.let {
       (it.parent as? ViewGroup)?.removeView(it)
