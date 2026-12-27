@@ -178,7 +178,10 @@ pub(crate) fn rehome_in(root: &Path, from: &str, to: &str) -> Result<usize, Stri
 }
 fn readdressed(home: &Path, from: &str, to: &str) -> Result<Option<String>, String> {
     let below = |rest: &&str| rest.is_empty() || rest.starts_with(['/', '\\']);
-    let was = address(home)?;
+    let was = address(home).unwrap_or_else(|error| {
+        logs::note("warn", &error);
+        None
+    });
     let rest = was.as_deref().and_then(|was| was.strip_prefix(from)).filter(below);
     let Some(now) = rest.map(|rest| format!("{to}{rest}")) else {
         return Ok(None);
@@ -310,6 +313,8 @@ mod tests {
         put(place.join("7.md"), "of another note").expect("a version");
         keep_in(root, A, "mine").expect("kept");
         assert_eq!(words(root, A), ["mine"]);
+        assert_eq!(rehome_in(root, A, B), Ok(1));
+        assert_eq!((words(root, A).len(), words(root, B)), (0, vec!["mine".to_owned()]));
         assert!(place.join("7.md").exists());
     }
     #[test]

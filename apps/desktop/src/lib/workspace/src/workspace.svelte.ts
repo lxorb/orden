@@ -3509,7 +3509,7 @@ class Workspace {
     await finishMoves(async ({ from, to, kind, words = [] }) => {
       await this.relinked(from, to)
       if (words.length) await (await import('./leaving-space')).turnWords(this, words)
-      await this.fileMoved(from, to, kind)
+      await this.fileOps.tell(this.moveOf(from, to, kind))
       await this.loadTree()
     })
     await (await composing()).finishHalves(this)

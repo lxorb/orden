@@ -13,6 +13,7 @@ vi.mock('../../platform/src/tauri', () =>
         if (String(args?.from) === power.fails) return Promise.reject(new Error('no space left on device'))
       }
       if (String(args?.path).startsWith('/former')) return Promise.reject(new Error('is outside the notes folder'))
+      if (command === 'rehome_snapshots' && args?.from === power.fails) return Promise.reject(new Error('denied'))
       if (command === power.cut) return new Promise(() => undefined)
       if (command === power.fails) return Promise.reject(new Error('no space left on device'))
       if (command === 'rehome_snapshots') return Promise.resolve(power.rehomed.push(args))
@@ -104,9 +105,12 @@ test('versions refused over two moves in a row go to where the note is in the en
   await workspace.finishHalves()
   power.fails = null
   await workspace.finishHalves()
-  expect(power.rehomed).toContainEqual({ from: A, to: C })
+  expect(power.rehomed).toEqual([
+    { from: A, to: B },
+    { from: B, to: C },
+  ])
 })
-test('a move that was taken back is owed no more', async () => {
+test('versions refused before a move was taken back are moved there and back', async () => {
   disk.folders.add('/s')
   disk.files.set(A, 'words')
   const workspace = await start()
@@ -115,7 +119,10 @@ test('a move that was taken back is owed no more', async () => {
   power.fails = null
   await workspace.fileMoved(B, A, 'file')
   await workspace.finishHalves()
-  expect(power.rehomed).toEqual([{ from: B, to: A }])
+  expect(power.rehomed).toEqual([
+    { from: A, to: B },
+    { from: B, to: A },
+  ])
 })
 test('a window that opens while another renames waits before it judges that move', async () => {
   disk.folders.add('/s')
@@ -160,5 +167,48 @@ test('the move of a spaces folder is finished by the next start, though the form
   localStorage.setItem('orden:moving', JSON.stringify([{ from: '/former', to: '/s', kind: 'space' }]))
   await (await start()).finishHalves()
   expect(power.rehomed).toEqual([{ from: '/former', to: '/s' }])
+  expect(localStorage.getItem('orden:moving')).toBeNull()
+})
+test('a move cut short is finished to where a later move has taken the note since', async () => {
+  disk.folders.add('/s')
+  disk.files.set(C, 'words').delete(A)
+  disk.files.delete(B)
+  const [owed, later] = [
+    { from: A, to: B, kind: 'file' },
+    { from: B, to: C, kind: 'file', ended: true },
+  ]
+  localStorage.setItem('orden:moving', JSON.stringify([owed, later]))
+  const workspace = await start()
+  const told = vi.spyOn(workspace.fileOps, 'tell')
+  await workspace.finishHalves()
+  expect(told.mock.calls.map(([op]) => op)).toMatchObject([{ op: 'moved', from: A, to: C }])
+  expect(power.rehomed).toEqual([
+    { from: A, to: B },
+    { from: B, to: C },
+  ])
+})
+test('versions follow the moves one by one, and none passes one that was refused', async () => {
+  disk.folders.add('/new').add('/s')
+  disk.files.set('/new/y.md', 'words')
+  localStorage.setItem('orden:moving', JSON.stringify([{ from: '/former', to: '/new', kind: 'space' }]))
+  const workspace = await start()
+  await workspace.fileMoved('/new/x.md', '/new/y.md', 'file')
+  await workspace.finishHalves()
+  const inside = { from: '/new/x.md', to: '/new/y.md' }
+  expect(power.rehomed).toEqual([{ from: '/former', to: '/new' }, inside])
+  power.fails = '/old'
+  const all = [
+    ['/old', '/new'],
+    ['/new/x.md', '/new/y.md'],
+    ['/new', '/old'],
+    ['/old', '/new'],
+    ['/new', '/last'],
+  ] as const
+  for (const [from, to] of all) await workspace.fileMoved(from, to, from.endsWith('.md') ? 'file' : 'folder')
+  expect(power.rehomed).toHaveLength(2)
+  power.fails = null
+  power.rehomed = []
+  await (await start()).finishHalves()
+  expect(power.rehomed).toEqual(all.map(([from, to]) => ({ from, to })))
   expect(localStorage.getItem('orden:moving')).toBeNull()
 })

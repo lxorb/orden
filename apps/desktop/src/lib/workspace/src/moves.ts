@@ -22,6 +22,7 @@ export interface Move {
   to: string
   kind: Kind
   words?: readonly Rewrote[]
+  ended?: boolean
 }
 const MOST_WORDS = 500_000
 const isKind = (one: unknown): one is Kind => one === 'file' || one === 'folder' || one === 'space'
@@ -33,15 +34,19 @@ function movesIn(saved: unknown): readonly Move[] {
     const words = (Array.isArray(one.words) ? one.words : [])
       .filter(isRewrote)
       .map(({ path, before, after }) => ({ path, before, after }))
-    return [{ from: one.from, to: one.to, kind: one.kind, words }]
+    return [{ from: one.from, to: one.to, kind: one.kind, words, ...(one.ended === true && { ended: true }) }]
   }
   return Array.isArray(saved) ? saved.flatMap(read) : []
 }
 export const MOVING = 'orden:moving'
-export const movingToo = (text: string, move: Move): string => JSON.stringify([...movesIn(parsed(text)), move])
+export const movingToo = (text: string, move: Move): string => JSON.stringify([move, ...movesIn(parsed(text))])
 const under = new Kept(MOVING, movesIn, { form: UNLESS_EMPTY })
-const but = (all: readonly Move[], { from, to }: Move) =>
-  all.filter((one) => !samePath(one.from, from) || !samePath(one.to, to))
+const same = (one: Move, { from, to, ended }: Move) =>
+  samePath(one.from, from) && samePath(one.to, to) && one.ended === ended
+const but = (all: readonly Move[], move: Move) => {
+  const first = all.findIndex((one) => same(one, move))
+  return all.filter((_, at) => at !== first)
+}
 const alone = <T>({ from }: Move, run: () => Promise<T>) => inTurn(() => `orden:moving ${from}`, run)
 function begins(move: Move): void {
   const { words = [], ...bare } = move
@@ -62,27 +67,47 @@ export const moveBegins = (
       throw error
     }
   })
-const after = (one: Move, { from, to }: Move): Move => ({ ...one, to: movedTo(one.to, from, to) ?? one.to })
 export async function moveEnds(move: Move): Promise<void> {
   const { from, to, kind } = move
-  under.change((all) => all.map((one) => after(one, move)).filter((one) => one.from !== one.to))
-  begins({ from, to, kind })
-  try {
-    await invoke('rehome_snapshots', { from, to })
-    drops(move)
-  } catch (error) {
-    log('error', `the versions of ${from} are not at ${to} yet - ${String(error)}`)
+  const ended = { from, to, kind, ended: true }
+  under.change((all) => {
+    const at = all.findIndex((one) => same(one, move))
+    return at < 0 ? [...all, ended].slice(-MOST_GONE) : all.map((one, i) => (i === at ? ended : one))
+  })
+  await versionsFollow()
+}
+const versionsFollow = (): Promise<void> =>
+  inTurn(
+    () => MOVING,
+    (turn) => turn.write(rehomes),
+  )
+async function rehomes(): Promise<void> {
+  for (const move of under.now) {
+    const { from, to, kind, ended } = move
+    try {
+      if (!ended && kind !== 'space' && [await onDisk(from), await onDisk(to)].includes('unread')) continue
+      if (!ended) return
+      await invoke('rehome_snapshots', { from, to })
+      drops(move)
+    } catch (error) {
+      log('error', `the versions of ${from} are not at ${to} yet - ${String(error)}`)
+      return
+    }
   }
 }
 export async function finishMoves(finish: (move: Move) => Promise<void>): Promise<void> {
   for (let at = under.now.length - 1; at >= 0; at--) {
     const move = under.now[at]
-    if (!move) continue
+    if (!move || move.ended) continue
+    const later = under.now.slice(at + 1).filter((one) => one.ended)
+    const to = later.reduce((place, one) => movedTo(place, one.from, one.to) ?? place, move.to)
     await alone(move, async () => {
-      if (move.kind === 'space') return finish(move)
-      const [there, left] = [await onDisk(move.to), await onDisk(move.from)]
-      if (there === 'there' && (left === 'gone' || samePath(move.from, move.to))) await finish(move)
-      else if (there !== 'unread' && left !== 'unread') drops(move)
+      const [there, left] = move.kind === 'space' ? ['there', 'gone'] : [await onDisk(to), await onDisk(move.from)]
+      if (there === 'there' && (left === 'gone' || samePath(move.from, to))) {
+        if (move.from !== to) await finish({ ...move, to })
+        await moveEnds(move)
+      } else if (there !== 'unread' && left !== 'unread') drops(move)
     }).catch((error: unknown) => log('error', `${move.from} is not all at ${move.to} yet - ${String(error)}`))
   }
+  await versionsFollow()
 }
