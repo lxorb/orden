@@ -91,19 +91,23 @@ describe('SimpleLogin', () => {
     expect(asked[0]?.body).toEqual({ note: 'for shop' })
     expect(made.address).toBe('shop.cat@slmail.me')
   })
-  test('toggles to the state asked for, twice when it was already there', async () => {
+  test('toggles to the state asked for, and not at all when it was already there', async () => {
     let enabled = true
     const { fetcher, asked } = fake({
+      'GET /api/aliases/3': () => [200, { ...SL_ALIAS, enabled }],
       'POST /api/aliases/3/toggle': () => {
         enabled = !enabled
         return [200, { enabled }]
       },
     })
     const client = aliasClient('simplelogin', 'k', fetcher)
+    const toggles = () => asked.filter((one) => one.method === 'POST')
     expect(await client.setEnabled('3', false)).toBe(false)
-    expect(asked).toHaveLength(1)
+    expect(toggles()).toHaveLength(1)
     expect(await client.setEnabled('3', false)).toBe(false)
-    expect(asked).toHaveLength(3)
+    expect(toggles()).toHaveLength(1)
+    expect(await client.enabled('3')).toBe(false)
+    expect(await client.setEnabled('3', true)).toBe(true)
   })
   test('counts the last 14 days of activity across pages and stops at older ones', async () => {
     const now = 100 * 86_400_000
@@ -264,6 +268,7 @@ describe('addy.io', () => {
   })
   test('gives its counts for all time', async () => {
     const { fetcher } = fake({ 'GET /api/v1/aliases/50c9e585': [200, ADDY_ALIAS] })
+    expect(await aliasClient('addy', 'k', fetcher).enabled('50c9e585')).toBe(true)
     expect(await aliasClient('addy', 'k', fetcher).stats('50c9e585')).toEqual({
       forwarded: 5,
       replied: 2,

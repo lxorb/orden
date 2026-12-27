@@ -2,8 +2,9 @@ import { blank } from '@orden/pass/envelope'
 import type { Alias, Item } from '@orden/pass/types'
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import { button, closed, showing, target, typed } from '../test/drawn'
-import { opened, pass } from '../test/opened'
+import { opened, pass, PASSWORD } from '../test/opened'
 
+const { startPassSync } = await import('../../pass-sync/src/api')
 const { PassUi } = await import('../../pass-sync/src/ui.svelte')
 const SettingsAliases = (await import('./SettingsAliases.svelte')).default
 const ItemEdit = (await import('./ItemEdit.svelte')).default
@@ -47,6 +48,8 @@ beforeEach(async () => {
     const [status, body] = answers[`${method} ${url.pathname}`] ?? [404, { error: 'not here' }]
     return Promise.resolve(new Response(JSON.stringify(body), { status }))
   })
+  await pass.catchUp()
+  if (pass.state === 'locked') await pass.unlock({ password: PASSWORD })
   await pass.setAliasProvider(null)
 })
 afterEach(() => {
@@ -143,18 +146,18 @@ describe('a new alias', () => {
   })
 })
 describe('an alias from a service', () => {
-  async function made(): Promise<Item> {
+  async function made(remoteId = '9', into = vault): Promise<Item> {
     await pass.setAliasProvider({ provider: 'simplelogin', key: 'k', mailbox: null, suffix: null })
     const content: Alias = {
       ...blank('alias'),
       title: 'News',
       address: 'news.cat@slmail.me',
       provider: 'simplelogin',
-      remoteId: '9',
+      remoteId,
       enabled: true,
       mailboxes: ['me@example.com'],
     }
-    return await pass.create(vault, content)
+    return await pass.create(into, content)
   }
   test('shows where it forwards and its last 14 days, and is turned off at the service', async () => {
     const now = Date.now() / 1000
@@ -168,6 +171,7 @@ describe('an alias from a service', () => {
         ],
       },
     ]
+    answers['GET /api/aliases/9'] = [200, { id: 9, email: 'news.cat@slmail.me', enabled: true }]
     answers['POST /api/aliases/9/toggle'] = [200, { enabled: false }]
     const item = await made()
     showing(ItemView, { ui: new PassUi(null), item })
@@ -185,6 +189,101 @@ describe('an alias from a service', () => {
       expect(after?.kind === 'alias' && after.enabled).toBe(false)
     })
     expect(asked.filter((one) => one.url.endsWith('/toggle'))).toHaveLength(1)
+  })
+  interface Service {
+    on: boolean
+    answered: Promise<unknown>
+    toggled: number
+    failing: Record<string, number>
+  }
+  function service(failing: Record<string, number> = {}): Service {
+    const kept: Service = { on: true, answered: Promise.resolve(), toggled: 0, failing }
+    vi.stubGlobal('fetch', async (input: string) => {
+      const { pathname } = new URL(input)
+      const status = kept.failing[pathname.split('/')[3] ?? '']
+      if (status === 0) throw new TypeError('Failed to fetch')
+      if (status) return new Response('{}', { status })
+      if (!pathname.startsWith('/api/aliases/9')) throw new Error(`asked for ${pathname}`)
+      if (pathname.endsWith('/toggle')) {
+        kept.on = !kept.on
+        kept.toggled++
+        await kept.answered
+      }
+      const alias = { id: 9, email: 'news.cat@slmail.me', enabled: kept.on, activities: [] }
+      return new Response(JSON.stringify(alias), { status: 200 })
+    })
+    return kept
+  }
+  function saysOn(id: string): boolean | undefined {
+    const content = pass.items.find((one) => one.id === id)?.content
+    return content?.kind === 'alias' ? content.enabled : undefined
+  }
+  test('is turned off after the next unlock when Pass is locked right after its item went to the trash', async () => {
+    startPassSync()
+    const { id } = await made()
+    const own = await pass.create(vault, { ...blank('alias'), title: 'Mine', enabled: true })
+    const kept = service()
+    const trashing = pass.trash([own.id, id])
+    pass.lock()
+    await trashing
+    expect(await pass.unlock({ password: PASSWORD })).toBe(true)
+    await vi.waitFor(() => expect(saysOn(id)).toBe(false), 5000)
+    expect(kept).toMatchObject({ on: false, toggled: 1 })
+    expect(saysOn(own.id)).toBe(true)
+  })
+  test('is said to be off, and asked for once, when the answer comes after the lock', async () => {
+    startPassSync()
+    const { id } = await made()
+    const kept = service()
+    let answer: (value: unknown) => void = () => undefined
+    kept.answered = new Promise((done) => (answer = done))
+    await pass.trash([id])
+    await vi.waitFor(() => expect(kept.toggled).toBe(1), 5000)
+    pass.lock()
+    answer(null)
+    expect(await pass.unlock({ password: PASSWORD })).toBe(true)
+    await vi.waitFor(() => expect(saysOn(id)).toBe(false), 5000)
+    expect(kept).toMatchObject({ on: false, toggled: 1 })
+  })
+  test('is shown as the service has it when its item comes back from the trash before Pass heard the answer', async () => {
+    const item = await made()
+    const kept = service()
+    await pass.trash([item.id])
+    kept.on = false
+    await pass.restore([item.id])
+    showing(ItemView, { ui: new PassUi(null), item })
+    await vi.waitFor(() => expect(saysOn(item.id)).toBe(false), 5000)
+    expect(kept.toggled).toBe(0)
+  })
+  const UNREACHED = 'The alias service could not be reached.'
+  const left = (ids: string[]) => ids.map((id) => pass.items.some((one) => one.id === id))
+  test('is the only item the emptied trash keeps while its service does not answer, until that is disconnected', async () => {
+    const down = await made('7')
+    const refused = await made('8')
+    const fine = await made()
+    const login = await pass.create(vault, { ...blank('login'), title: 'Plain' })
+    const ids = [down.id, refused.id, fine.id, login.id]
+    const kept = service({ 7: 503, 8: 403 })
+    await pass.trash(ids)
+    await expect(pass.emptyTrash()).rejects.toThrow(UNREACHED)
+    expect(left(ids)).toEqual([true, false, false, false])
+    expect(kept.on).toBe(false)
+    kept.failing = { 7: 0 }
+    await expect(pass.remove(ids)).rejects.toThrow(UNREACHED)
+    await pass.setAliasProvider(null)
+    await pass.emptyTrash()
+    expect(left(ids)).toEqual([false, false, false, false])
+  })
+  test('is turned off when the vault it is used in is deleted, and one of another account does not stand in the way', async () => {
+    const other = await pass.createVault({ name: 'Other' })
+    const ids = [(await made('9', other.id)).id, (await made('8', other.id)).id]
+    const kept = service({ 8: 0 })
+    await expect(pass.deleteVault(other.id)).rejects.toThrow(UNREACHED)
+    expect(left(ids)).toEqual([true, true])
+    kept.failing = { 8: 403 }
+    await pass.deleteVault(other.id)
+    expect(left(ids)).toEqual([false, false])
+    expect(kept.on).toBe(false)
   })
   test('copies its address', async () => {
     const item = await made()

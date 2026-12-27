@@ -1,8 +1,7 @@
 import 'fake-indexeddb/auto'
 import { blank } from '@orden/pass/envelope'
 import { FILE_PART } from '@orden/pass/file-sizes'
-import type { Alias } from '@orden/pass/types'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test } from 'vitest'
 import '../test/no-device'
 import { NotHere, openedAttachment, sealedAttachment } from './attachments'
 import { deviceRows } from './device-rows'
@@ -16,9 +15,6 @@ configurePass({ kdf: FAST, pinKdf: FAST })
 beforeEach(async () => {
   await forgetLocal()
   localStorage.clear()
-})
-afterEach(() => {
-  vi.unstubAllGlobals()
 })
 async function opened(): Promise<{ store: PassStore; vault: string }> {
   const store = new PassStore()
@@ -153,38 +149,5 @@ describe('the alias service', () => {
     expect(JSON.stringify(await readMeta('alias'))).not.toContain('secret-alias-key')
     await store.setAliasProvider(null)
     expect(await store.aliasProvider()).toBeNull()
-  })
-  test('turns off an alias moved to the trash', async () => {
-    const { store, vault } = await opened()
-    await store.setAliasProvider({ provider: 'addy', key: 'k', mailbox: null, suffix: null })
-    const calls: string[] = []
-    vi.stubGlobal('fetch', (input: string, init: RequestInit) => {
-      calls.push(`${init.method ?? 'GET'} ${input}`)
-      return Promise.resolve(new Response(null, { status: 204 }))
-    })
-    const alias: Alias = {
-      ...blank('alias'),
-      title: 'Shop',
-      address: 'shop@anonaddy.me',
-      provider: 'addy',
-      remoteId: 'abc',
-      enabled: true,
-    }
-    const made = await store.create(vault, alias)
-    await store.trash([made.id])
-    await store.aliasesStopped
-    expect(calls).toEqual(['DELETE https://app.addy.io/api/v1/active-aliases/abc'])
-    const after = store.items.find((one) => one.id === made.id)
-    expect(after?.trashed).not.toBeNull()
-    expect(after?.content.kind === 'alias' && after.content.enabled).toBe(false)
-  })
-  test('leaves an alias of its own alone in the trash', async () => {
-    const { store, vault } = await opened()
-    const fetching = vi.fn()
-    vi.stubGlobal('fetch', fetching)
-    const made = await store.create(vault, { ...blank('alias'), title: 'Mine', enabled: true })
-    await store.trash([made.id])
-    await store.aliasesStopped
-    expect(fetching).not.toHaveBeenCalled()
   })
 })

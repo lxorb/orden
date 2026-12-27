@@ -20,7 +20,7 @@ import { activeLogins } from '@orden/pass/monitor'
 import type { Content, Envelope, Folder, Item, Role, Vault, VaultMeta } from '@orden/pass/types'
 import type { Invite, Member, MemberState } from '@orden/pass/wire'
 import { rank } from '@orden/pass/urls'
-import { unawaited } from '@orden/contracts'
+import { onceLoaded, pressLoaded, unawaited } from '@orden/contracts'
 import { untrack } from 'svelte'
 import { account } from '../../accounts/src/api'
 import { message } from '../../ui-kit/src/api'
@@ -67,7 +67,7 @@ import {
   trustBackfilled,
 } from './share'
 import type { Signed } from './share-call'
-import { mayManage, vaultForNew } from './share-rules'
+import { mayHandOn, mayManage, vaultForNew } from './share-rules'
 import { accountKeyringOf, changedKeyring, supersededMeta, supersededOf } from './synced'
 import { trustWords, type TrustProblem } from './trust-problem'
 import { changedVaultRow, newVaultRow } from './vault-made'
@@ -83,6 +83,8 @@ export interface Unlock {
   recovery?: string
 }
 const LEFT_BEHIND = 'orden:pass-left-behind'
+const aliasLive = onceLoaded(() => import('./alias-live'), 'pressed')
+const ALIAS_ON = 'The alias service could not be reached.'
 const CATCH_UP = 300
 const CATCH_UP_BY = 2_000
 let kdf: KdfParams = PASSWORD_KDF
@@ -141,7 +143,6 @@ export class PassStore {
   trustProblem = $state<string | null>(null)
   fileSource: () => Promise<FileApi | null> = async () => (await files()).accountFiles()
   synced: () => Promise<void> = () => Promise.resolve()
-  aliasesStopped: Promise<void> = Promise.resolve()
   private heardFor = $state<string | null>(null)
   private watchingAccount = false
   private queue: Promise<void> = Promise.resolve()
@@ -352,7 +353,13 @@ export class PassStore {
     })
   }
   async deleteVault(id: string): Promise<void> {
-    await this.changing((held) => removedVault(deviceRows, held, id))
+    const owned = this.vaults.some((vault) => vault.id === id && mayHandOn(vault))
+    const inside = (item: Item) => owned && item.vault === id
+    const mayGo = await this.aliasesStopped(inside)
+    await this.changing((held) => {
+      if ([...held.items.values()].some(({ item }) => inside(item) && !mayGo(item))) throw new Error(ALIAS_ON)
+      return removedVault(deviceRows, held, id)
+    })
     if (this.settings.defaultVault === id) this.setSetting('defaultVault', null)
   }
   moveAll(from: string, to: string): Promise<void> {
@@ -380,10 +387,7 @@ export class PassStore {
   }
   async trash(ids: string[]): Promise<void> {
     const at = Date.now()
-    const trashed = await this.changeAll(ids, (now) => (now.trashed === null ? { trashed: at } : null))
-    this.aliasesStopped = import('./alias-make')
-      .then(({ stoppedAliases }) => stoppedAliases(this, trashed))
-      .catch(() => undefined)
+    await this.changeAll(ids, (now) => (now.trashed === null ? { trashed: at } : null))
   }
   async restore(ids: string[]): Promise<void> {
     await this.changeAll(ids, (now) => (now.trashed === null ? null : { trashed: null }))
@@ -394,14 +398,17 @@ export class PassStore {
   emptyTrash(): Promise<void> {
     return this.removeThose((item) => item.trashed !== null)
   }
-  private removeThose(which: (item: Item) => boolean): Promise<void> {
-    return this.changing((held) =>
-      removedItems(
-        deviceRows,
-        held,
-        editableItems(held).flatMap((one) => (which(one.item) ? [one.row] : [])),
-      ),
-    )
+  private async aliasesStopped(which: (item: Item) => boolean): Promise<(item: Item) => boolean> {
+    return await (await pressLoaded(aliasLive)).stoppedBeforeGone(this.items.filter(which))
+  }
+  private async removeThose(which: (item: Item) => boolean): Promise<void> {
+    const mayGo = await this.aliasesStopped(which)
+    const stayed = await this.serial(async (held) => {
+      const those = editableItems(held).filter((one) => which(one.item))
+      const going = those.filter((one) => mayGo(one.item)).map((one) => one.row)
+      return { change: await removedItems(deviceRows, held, going), answer: those.length - going.length }
+    })
+    if (stayed) throw new Error(ALIAS_ON)
   }
   move(ids: string[], vault: string, folder: string | null = null): Promise<void> {
     return this.changing((held) => changes.movedItems(held, (item) => ids.includes(item.id), vault, folder))

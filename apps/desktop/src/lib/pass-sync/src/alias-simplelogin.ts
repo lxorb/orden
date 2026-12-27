@@ -32,6 +32,8 @@ export function simpleLogin(key: string, fetcher: AliasFetcher): AliasClient {
   const asked = askedAt(BASE, { Authentication: key }, fetcher)
   const mailboxes = async (): Promise<AliasMailbox[]> =>
     listOf(fieldsOf(await asked('/api/v2/mailboxes')).mailboxes).map(mailboxOf)
+  const enabled = async (remoteId: string): Promise<boolean> =>
+    madeOf(await asked(`/api/aliases/${encodeURIComponent(remoteId)}`)).enabled
   const toggled = async (remoteId: string): Promise<boolean> => {
     const answer = fieldsOf(await asked(`/api/aliases/${encodeURIComponent(remoteId)}/toggle`, 'POST'))
     if (typeof answer.enabled !== 'boolean') throw unreadable()
@@ -62,7 +64,9 @@ export function simpleLogin(key: string, fetcher: AliasFetcher): AliasClient {
     async random(note, hostname) {
       return madeOf(await asked(withQuery('/api/alias/random/new', { hostname }), 'POST', { note }))
     },
+    enabled,
     async setEnabled(remoteId, on) {
+      if ((await enabled(remoteId)) === on) return on
       const first = await toggled(remoteId)
       return first === on ? first : await toggled(remoteId)
     },

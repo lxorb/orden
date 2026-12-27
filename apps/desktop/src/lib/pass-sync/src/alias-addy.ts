@@ -76,6 +76,9 @@ export function addy(key: string, fetcher: AliasFetcher): AliasClient {
       if (fallback === '') throw unreadable()
       return await made({ domain: fallback, description: note })
     },
+    async enabled(remoteId) {
+      return madeOf(await asked(`/aliases/${encodeURIComponent(remoteId)}`)).enabled
+    },
     async setEnabled(remoteId, on) {
       if (on) return madeOf(await asked('/active-aliases', 'POST', { id: remoteId })).enabled
       await asked(`/active-aliases/${encodeURIComponent(remoteId)}`, 'DELETE')

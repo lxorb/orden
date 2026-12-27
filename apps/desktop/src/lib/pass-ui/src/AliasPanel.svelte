@@ -1,6 +1,8 @@
 <script lang="ts">
   import type { Alias, Item } from '@orden/pass/types'
-  import { aliasStats, type AliasStats, mayEditItem, pass, switchedAlias } from '../../pass-sync/src/api'
+  import { untrack } from 'svelte'
+  import { quietly } from '../../platform/src/api'
+  import { aliasStats, type AliasStats, mayEditItem, pass, seenAlias, switchedAlias } from '../../pass-sync/src/api'
   import { arrived } from './arrived'
   import { Doing } from './doing.svelte'
   import SwitchRow from './SwitchRow.svelte'
@@ -18,6 +20,11 @@
       (found) => (stats = found),
       () => undefined,
     )
+  })
+  const followed = $derived(editable && content.provider !== 'manual' ? item.id : null)
+  $effect(() => {
+    const id = followed
+    if (id !== null) untrack(() => void seenAlias(id).catch(quietly))
   })
   function switched(on: boolean) {
     void doing.run(() => switchedAlias(item.id, content, on), 'The alias service could not be reached.')

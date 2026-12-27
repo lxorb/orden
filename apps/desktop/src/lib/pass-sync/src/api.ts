@@ -1,7 +1,7 @@
 import { lockPass, openPass } from './open'
 export { type AliasAccount } from './alias-account'
 export { type AliasAsk, type AliasOptions, type AliasService, type AliasStats } from './alias-http'
-export { aliasStats, switchedAlias } from './alias-live'
+export { aliasStats, seenAlias, switchedAlias } from './alias-live'
 export { defaultAsk } from './alias-make'
 export { aliasClient } from './aliases'
 export { asked } from './asked.svelte'

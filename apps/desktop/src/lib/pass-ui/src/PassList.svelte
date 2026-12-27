@@ -61,7 +61,7 @@
   const rows = $derived(shown.rows)
   const pinned = $derived(ui.query.trim() === '' && heading === null ? shown.pinned : [])
   const title = $derived(heading?.title ?? scopeName(view.scope, pass.vaults))
-  const picked = $derived(ui.picked)
+  const picked = $derived(ui.picked?.filter((id) => pass.items.some((one) => one.id === id)) ?? null)
   const pickedSet = $derived(new Set(picked ?? []))
   let list = $state<HTMLElement>()
   const SORT_ICONS: Record<(typeof SORTS)[number], IconNode> = {

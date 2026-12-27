@@ -7,6 +7,7 @@ const fake = vi.hoisted(() => ({
   account: { user: { id: 'u1', email: 'ada@example.com' }, me: { stands: () => true }, forgetWithSession: vi.fn() },
   pass: {
     state: 'open',
+    items: [],
     conflict: false,
     start: vi.fn(),
     accountHeard: vi.fn(),

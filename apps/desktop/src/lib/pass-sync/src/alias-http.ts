@@ -44,12 +44,13 @@ export interface AliasClient {
   options(hostname?: string): Promise<AliasOptions>
   create(ask: AliasAsk, hostname?: string): Promise<AliasMade>
   random(note: string, hostname?: string): Promise<AliasMade>
+  enabled(remoteId: string): Promise<boolean>
   setEnabled(remoteId: string, on: boolean): Promise<boolean>
   remove(remoteId: string): Promise<void>
   stats(remoteId: string, now?: number, days?: number): Promise<AliasStats | null>
 }
 export type AliasFetcher = (input: string, init: RequestInit) => Promise<Response>
-class AliasRefused extends Error {
+export class AliasRefused extends Error {
   constructor(
     readonly status: number,
     message: string,
