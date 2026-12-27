@@ -191,7 +191,7 @@ impl Drop for GoingOn {
             let Some(url) = next else {
                 return;
             };
-            let _ = self.view.navigate(url);
+            crate::engine::go(&self.view, &url);
         }
     }
 }
@@ -432,7 +432,7 @@ fn page_built(
     window: &tauri::Window,
     builder: WebviewBuilder<orden_base::Engine>,
     pane: &Pane,
-) -> Result<(), String> {
+) -> Result<Webview, String> {
     let _doing = orden_crashes::stall::doing("web_open: building the page");
     let bounds = crate::web_follow::Bounds::from(pane);
     let scale = crate::page_scale::of(window);
@@ -451,7 +451,7 @@ fn page_built(
     }
     crate::web_follow::put(&view, bounds, scale)
         .map_err(|error| format!("that page could not be placed: {error}"))?;
-    Ok(())
+    Ok(view)
 }
 #[derive(Debug, Default, Deserialize)]
 pub struct Profile {
@@ -496,7 +496,7 @@ pub async fn web_open(
         }
         return Err("that tab already has a page".into());
     }
-    let Some(claim) = tabs.claimed(&tab) else {
+    let Some(_claim) = tabs.claimed(&tab) else {
         return Err("that tab is already opening a page".into());
     };
     let entering = match data.store() {
@@ -510,7 +510,6 @@ pub async fn web_open(
         Url::parse(BLANK).map_err(|error| format!("that page could not be opened: {error}"))?;
     let starting = (app.clone(), label.clone());
     let builder = WebviewBuilder::new(label.clone(), WebviewUrl::External(built_on))
-        .focused(orden_placement::placement::away().is_none())
         .on_navigation(move |to| {
             let going = tab_may_open(to) || orden_web_engine::local_page(to);
             if going {
@@ -535,7 +534,7 @@ pub async fn web_open(
         Box::new(move |step| crate::web_page::stepped(&stepping.0, &stepping.1, step)),
     );
     let window = webview.window();
-    let (sending, mut waiting) = tauri::async_runtime::channel::<Result<(), String>>(1);
+    let (sending, mut waiting) = tauri::async_runtime::channel::<Result<Webview, String>>(1);
     let posted = app.run_on_main_thread(move || {
         let _ = sending.try_send(page_built(&window, builder, &pane));
     });
@@ -545,9 +544,13 @@ pub async fn web_open(
             waiting.recv().await.unwrap_or_else(|| Err("that page was never built".to_string()))
         }
     };
-    drop((claim, entering));
-    made?;
-    listening(&app, &label, address, scripts);
+    drop(entering);
+    let view = made?;
+    let showing = view.clone();
+    orden_base::lane::off_the_runtime(move || crate::web_worlds::shown(&showing)).await;
+    if app.get_webview(&label).is_some() {
+        listening(&app, view, address, scripts);
+    }
     Ok(crate::web_cut::LAYERING)
 }
 fn windows_asked(
@@ -624,11 +627,9 @@ fn reporting(
         say(&naming, &view, &url, Some(title), false);
     })
 }
-fn listening(app: &AppHandle, label: &str, address: Url, scripts: String) {
-    let Some(view) = app.get_webview(label) else {
-        return;
-    };
-    ONWARD.held().waits(label, address);
+fn listening(app: &AppHandle, view: Webview, address: Url, scripts: String) {
+    let label = view.label().to_string();
+    ONWARD.held().waits(&label, address);
     let window = view.window().label().to_string();
     let (hearing, holder) = (app.clone(), window.clone());
     orden_base::lane::aside(move || {
@@ -639,9 +640,8 @@ fn listening(app: &AppHandle, label: &str, address: Url, scripts: String) {
         let sent = crate::web_worlds::sent(&view, &scripts, move || drop(going));
         orden_base::trace::mark(&format!("web tab: {}", sent.said()));
     });
-    let named = label.to_string();
-    let asking = app.clone();
-    let _ = on_the_page(app, label, move |view| {
+    let (named, asking) = (label.clone(), app.clone());
+    let _ = on_the_page(app, &label, move |view| {
         let _ = crate::engine::with_platform!(view, move |platform| {
             crate::web_keys::listen(&platform, asking.clone(), window.clone());
             crate::keyboard::page(&asking, &platform, &named, &window);
@@ -740,7 +740,8 @@ pub fn web_navigate(app: AppHandle, tab: String, url: String) -> Result<(), Stri
     let Some(at) = ONWARD.held().asked(view.label(), at) else {
         return Ok(());
     };
-    view.navigate(at).map_err(|error| format!("that address could not be opened: {error}"))
+    crate::engine::go(&view, &at);
+    Ok(())
 }
 #[tauri::command]
 pub async fn web_step(
@@ -927,7 +928,6 @@ pub fn close_page(app: &AppHandle, label: &str) {
     crate::web_follow::unfollow(label);
     crate::web_cut::uncut(label);
     crate::web_drawing::forget(label);
-    crate::engine::devtools::let_go_of(label);
     crate::web_sound::forget(label);
     if crate::downloads::linger(app, label) {
         let _ = view.hide();
@@ -935,6 +935,7 @@ pub fn close_page(app: &AppHandle, label: &str) {
         crate::web_typed::forget(label);
         let _ = view.close();
     }
+    crate::engine::devtools::let_go_of(label);
 }
 pub fn found(app: &AppHandle, tab: &str) -> Result<Webview, String> {
     label_of(tab)

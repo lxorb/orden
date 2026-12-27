@@ -246,7 +246,10 @@ pub fn add_child<R: Runtime>(
     position: impl Into<tauri::Position>,
     size: impl Into<tauri::Size>,
 ) -> tauri::Result<tauri::Webview<R>> {
-    window.add_child(builder.position(position).size(size))
+    window.add_child(builder.focused(false).position(position).size(size))
+}
+pub fn go(view: &tauri::Webview, to: &tauri::Url) {
+    devtools::tell(view, None, vec![("Page.navigate", serde_json::json!({ "url": to.as_str() }))]);
 }
 pub use orden_web_engine::handed_out;
 

@@ -292,28 +292,18 @@ mod tests {
         assert!(inside.is_empty(), "a pump inside with_webview: {inside:?}");
     }
     #[test]
-    fn every_page_made_for_the_app_s_own_use_is_hidden_as_it_is_made() {
-        let shown = ["web_tabs.rs", "popup.rs"];
-        let mut seen = Vec::new();
-        let mut checked = 0;
-        for (_, path) in crate::sources() {
-            let named = path.file_name().and_then(|name| name.to_str());
-            if named.is_some_and(|name| shown.contains(&name)) {
-                continue;
-            }
+    fn no_page_asks_for_the_keyboard_as_it_is_made_or_sent_on() {
+        let mut asked = Vec::new();
+        for (name, path) in crate::sources() {
             let text = std::fs::read_to_string(&path).unwrap_or_default();
             let text = text.split("#[cfg(test)]").next().unwrap_or_default();
-            for (at, _) in text.match_indices("engine::add_child(") {
-                checked += 1;
-                let (before, from) = text.split_at_checked(at).expect("a call");
-                let hidden = from.find(".hide()").is_some_and(|by| by < 400);
-                if !hidden || !before.contains(".focused(false)") {
-                    seen.push(path.display().to_string());
-                }
+            if [".focused(", ".add_child(", ".navigate("].iter().any(|one| text.contains(one)) {
+                asked.push(name);
             }
         }
-        assert!(checked >= 2, "the scan found the pages it is about ({checked})");
-        assert!(seen.is_empty(), "a page of the app's own left in sight: {seen:?}");
+        asked.sort();
+        let known = ["agent-web/src/browser.rs", "placement/src/placement.rs", "web/src/engine.rs"];
+        assert_eq!(asked, known.map(|one| format!("crates/{one}")));
     }
     #[test]
     fn every_window_of_an_app_page_is_in_the_interface_s_profile() {

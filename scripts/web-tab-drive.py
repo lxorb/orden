@@ -118,6 +118,21 @@ def steps(app: Driven, url: str, said: list[Any], asked: list[str]) -> None:
                 break
             print(f"{way}: {'back' if back else 'forward'} went to {want}", flush=True)
             ready(want, since)
+def reopened(app: Driven, url: str) -> None:
+    for number, wait in enumerate((0, 5, 15, 30, 45, 60, 90, 120) * 2):
+        said = app.eval(
+            f"const tab = 'again{number}'; const invoke = window.__TAURI_INTERNALS__.invoke; const since = performance.now();"
+            " const open = (url) => invoke('web_open', { tab, url, pane: { x: -5000, y: 0, width: 600, height: 400 }, revived: { place: null, trail: [], at: 0 }, profile: {}, ground: null }).then(() => true, () => false);"
+            f" const first = open({json.dumps(url + 'first')});"
+            f" while (performance.now() - since < {wait}) await new Promise(requestAnimationFrame);"
+            f" do await invoke('web_close', {{ tab, keep: false }}); while (!await open({json.dumps(url + 'second')}) && performance.now() - since < 20000);"
+            " await first; const took = Math.round(performance.now() - since); let at = ''; while (performance.now() - since < took + 1500) at = await invoke('web_look', { tab }).then((one) => one.url, String);"
+            " await invoke('web_close', { tab, keep: false }); return [took, at]",
+            40,
+        )
+        print(f"closed {wait} ms after it was asked for and opened again: {said}", flush=True)
+        if not isinstance(said, list) or said[0] > 5000 or not str(said[1]).endswith("/second"):
+            app.wrong.append(f"a tab closed {wait} ms after its page was asked for and opened again at another address: {said}")
 def walk(app: Driven, args: Any) -> None:
     asked: list[str] = []
     def page(handler: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str], bytes]:
@@ -144,6 +159,7 @@ def walk(app: Driven, args: Any) -> None:
             if why := watched(app, count):
                 raise SystemExit(why)
         steps(app, site.url, site.said, asked)
+        reopened(app, site.url)
         before = app.eval("return orden.workspace.tabs.length", 20)
         tab = app.opened(f"{site.url}storm")
         if app.until(f"return orden.pages.of({json.dumps(tab)}).title === 'over' || null", 30) is not True:

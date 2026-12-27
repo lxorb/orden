@@ -1,7 +1,7 @@
 use std::time::Duration;
 
 use serde_json::{json, Value};
-use tauri::Webview;
+use tauri::{Manager as _, Webview};
 
 use crate::engine::devtools;
 
@@ -93,6 +93,12 @@ pub fn asking(view: &Webview, app: &tauri::AppHandle, window: &str) {
 }
 fn called(view: &Webview, (method, params): Ask) -> bool {
     devtools::call(view, None, method, &params, PATIENCE).is_ok()
+}
+pub fn shown(view: &Webview) {
+    let _ = called(view, ("Page.enable", json!({})));
+    let _ = crate::web_tabs::on_the_page(view.app_handle(), view.label(), |view| {
+        let _ = view.show();
+    });
 }
 pub fn sent(view: &Webview, scripts: &str, go_on: impl FnOnce()) -> Sent {
     let enabled = called(view, ("Page.enable", json!({})));

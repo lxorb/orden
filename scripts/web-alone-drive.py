@@ -199,8 +199,8 @@ class Drive:
     def middle(self, pane: dict[str, Any], low: bool = False) -> tuple[int, int]:
         box = pane["box"]
         return self.screen(box["x"] + box["width"] * 0.5, box["y"] + box["height"] * (0.7 if low else 0.5))
-    def heard(self, since: float, wait: float, kind: str = "press") -> list[str]:
-        return waited(lambda: [name for at, name, said in HEARD if at >= since and said.get("kind") == kind] or None, wait, 0.02) or []
+    def heard(self, since: float, wait: float, kind: str = "press", key: str | None = None) -> list[str]:
+        return waited(lambda: [name for at, name, said in HEARD if at >= since and said.get("kind") == kind and said.get("key") == key] or None, wait, 0.02) or []
     def press(self, at: tuple[int, int]) -> tuple[str, str, list[str]]:
         self.pointer.move(*at)
         time.sleep(0.01)
@@ -328,8 +328,8 @@ class Drive:
         got: list[str] = []
         while not got and time.monotonic() < until:
             since = time.monotonic()
-            self.pointer.tap("k")
-            got = self.heard(since, 0.3, "key")
+            self.pointer.tap("j")
+            got = self.heard(since, 0.3, "key", "j")
         return got
     def at_once(self, how: str, number: int) -> None:
         time.sleep(self.luck.choice([0.0, 0.02, 0.06, 0.12, 0.25]))
@@ -419,7 +419,7 @@ class Drive:
             for _ in range(3):
                 self.pointer.tap("k")
             words = waited(lambda: self.app.eval(WRITTEN % json.dumps(pane["id"])) or None, 1.0, 0.05)
-            if (got := self.heard(since, 0.3, "key")) or words != "kkk":
+            if (got := self.heard(since, 0.3, "key", "k")) or words != "kkk":
                 self.wrong.append(f"{what}: 3 keys typed reached {got or 'no page'}, and the field has {words}")
             self.pointer.escape()
             self.pointer.escape()

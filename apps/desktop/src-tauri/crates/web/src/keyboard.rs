@@ -1,7 +1,8 @@
 use orden_base::wire::Wire;
 use orden_base::Held as _;
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Mutex;
+use std::sync::mpsc::Sender;
+use std::sync::{Mutex, OnceLock};
 
 use tauri::{AppHandle, Manager as _, Webview};
 
@@ -9,11 +10,11 @@ use crate::web_tabs::{is_page, opened_for};
 
 #[derive(Debug, Default)]
 struct Keyboard {
-    holds: Option<String>,
     wants: Option<String>,
     shown: BTreeSet<String>,
     layers: usize,
     lent: bool,
+    over: Option<String>,
     said: u64,
 }
 impl Keyboard {
@@ -23,46 +24,71 @@ impl Keyboard {
         }
     }
     fn home<'a>(&'a self, window: &'a str) -> &'a str {
+        if let Some(over) = &self.over {
+            return over;
+        }
         let wants = self.wants.as_deref().filter(|_| self.layers == 0 && !self.lent);
         self.shown
             .iter()
             .find(|page| wants.is_some() && opened_for(page) == wants)
             .map_or(window, String::as_str)
     }
-    fn due(&self, window: &str, holding: Option<&str>) -> Option<String> {
-        Some(self.home(window)).filter(|home| holding != Some(home)).map(str::to_string)
-    }
 }
 static KEYBOARDS: Mutex<BTreeMap<String, Keyboard>> = Mutex::new(BTreeMap::new());
 fn keyboard<T>(window: &str, look: impl FnOnce(&mut Keyboard) -> T) -> T {
     look(KEYBOARDS.held().entry(window.to_string()).or_default())
 }
-fn settle(app: &AppHandle, window: &str) {
-    let (telling, window) = (app.clone(), window.to_string());
-    let _ = app.run_on_main_thread(move || {
-        native::meet(&telling, &window);
-        settle_from(&telling, &window, native::holding(&window).as_deref());
-    });
-}
-fn settle_from(app: &AppHandle, window: &str, holding: Option<&str>) {
-    let Some(home) = keyboard(window, |one| one.due(window, holding)) else {
-        return;
+static UNSETTLED: OnceLock<Sender<(AppHandle, String)>> = OnceLock::new();
+pub fn settle(app: &AppHandle, window: &str) {
+    let queue = |(app, window): (AppHandle, String)| {
+        let telling = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            native::meet(&telling, &window, &window);
+            settle_now(&telling, &window);
+        });
     };
-    if native::in_front(window)
-        && (home == window || !native::pressing() || native::under_pointer(&home))
+    let unsettled = UNSETTLED.get_or_init(|| orden_base::lane::lane(queue));
+    let _ = unsettled.send((app.clone(), window.to_string()));
+}
+fn pressed_view(window: &str) -> Option<String> {
+    let mut views =
+        keyboard(window, |one| one.over.iter().chain(&one.shown).cloned().collect::<Vec<_>>());
+    views.push(window.to_string());
+    let pressing = native::pressing() && native::in_front(window);
+    views.into_iter().find(|view| pressing && native::under_pointer(view))
+}
+fn settle_now(app: &AppHandle, window: &str) {
+    let holding = native::holding(window);
+    let pressed = holding.is_none().then(|| pressed_view(window)).flatten();
+    let home = keyboard(window, |one| {
+        one.lent |= pressed.as_deref() == Some(window);
+        one.home(window).to_string()
+    });
+    let due = pressed.unwrap_or(home);
+    if holding.as_ref() != Some(&due)
+        && native::in_front(window)
+        && (due == window || !native::pressing() || native::under_pointer(&due))
     {
-        native::take(app, &home);
+        native::take(app, &due);
     }
 }
 fn told_of(app: &AppHandle, window: &str, label: &str) {
     if label != window && native::pressing() && native::under_pointer(label) {
-        crate::web_tabs::page_chosen(app, window, label);
-    } else {
-        settle_from(app, window, Some(label));
+        page_pressed(app, window, label);
+        return;
     }
+    if label == window && pressed_view(window).as_deref() == Some(window) {
+        keyboard(window, |one| one.lent = true);
+    }
+    settle(app, window);
 }
 pub fn page_pressed(app: &AppHandle, window: &str, page: &str) {
-    if keyboard(window, |one| one.home(window) == page) {
+    let home = keyboard(window, |one| {
+        one.over.take_if(|over| over != page);
+        one.lent = false;
+        one.home(window) == page
+    });
+    if home {
         settle(app, window);
     }
     crate::web_tabs::page_chosen(app, window, page);
@@ -83,27 +109,32 @@ pub fn placed(app: &AppHandle, view: &Webview, visible: bool) {
 pub fn closed(page: &str) {
     for keyboard in KEYBOARDS.held().values_mut() {
         keyboard.shown.remove(page);
-        keyboard.holds.take_if(|one| one == page);
+        keyboard.over.take_if(|one| one == page);
     }
     native::let_go_of(page);
+}
+pub fn over(app: &AppHandle, window: &str, popup: &str) {
+    keyboard(window, |one| one.over = Some(popup.to_string()));
+    native::meet(app, popup, window);
+    settle(app, window);
+}
+pub fn window_came_back(app: &AppHandle, window: &str) {
+    keyboard(window, |one| one.lent &= native::pressing());
+    settle(app, window);
 }
 pub fn window_gone(window: &str) {
     KEYBOARDS.held().remove(window);
     native::let_go_of(window);
 }
-pub fn window_came_back(app: &AppHandle, window: &str) {
-    keyboard(window, |one| one.holds = None);
-    settle(app, window);
-}
 const LENT: Wire<()> = Wire::new("orden://keyboard-lent");
 pub fn lend(app: &AppHandle, window: &str) {
-    keyboard(window, |one| one.lent = true);
+    keyboard(window, |one| (one.lent, one.over) = (true, None));
     settle(app, window);
     let _ = LENT.tell(app, window, &());
 }
 const INTO_SCRIPT: &str = include_str!("keyboard_into.js");
 const LEFT: Wire<Left> = Wire::new("orden://keyboard-left-page");
-static APP: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+static APP: OnceLock<AppHandle> = OnceLock::new();
 #[derive(Clone, Debug, serde::Serialize)]
 struct Left {
     tab: String,
@@ -124,10 +155,8 @@ pub fn took(label: &str) {
     let Some(window) = app.get_webview(label).map(|view| view.window().label().to_string()) else {
         return;
     };
-    keyboard(&window, |one| one.holds = Some(label.to_string()));
     if label == window || is_page(label) {
-        let label = label.to_string();
-        let _ = app.run_on_main_thread(move || told_of(app, &window, &label));
+        told_of(app, &window, label);
     }
 }
 pub fn pressed(label: &str, press: crate::web_keys::Press, unused: bool) -> bool {
@@ -181,8 +210,6 @@ pub fn keyboard_wants(webview: Webview, tab: Option<String>, layers: usize, said
 }
 mod native {
     use orden_base::Held as _;
-    #[cfg(target_os = "linux")]
-    use std::collections::HashMap;
     use std::sync::Mutex;
 
     use tauri::webview::PlatformWebview;
@@ -198,17 +225,17 @@ mod native {
         pages.retain(|(one, _, _)| one != label);
         pages.push((label.to_string(), window.to_string(), native.0));
     }
-    pub fn meet(app: &AppHandle, window: &str) {
-        if PAGES.held().iter().any(|(one, _, _)| one == window) {
+    pub fn meet(app: &AppHandle, label: &str, window: &str) {
+        if PAGES.held().iter().any(|(one, _, _)| one == label) {
             return;
         }
-        let Some(own) = app.get_webview(window) else {
+        let Some(own) = app.get_webview(label) else {
             return;
         };
-        let (app, window) = (app.clone(), window.to_string());
+        let (app, label, window) = (app.clone(), label.to_string(), window.to_string());
         let _ = own.with_webview(move |platform| {
             crate::web_keys::follow(&platform, &app);
-            page(&app, &platform, &window, &window);
+            page(&app, &platform, &label, &window);
         });
     }
     fn seen(label: &str, look: impl FnOnce(u64) -> bool) -> bool {
@@ -224,6 +251,10 @@ mod native {
     #[cfg(target_os = "linux")]
     mod system {
         pub use crate::web_keys::button_down as pressing;
+        pub fn holder(pages: &[u64]) -> Option<u64> {
+            let pages: Vec<u32> = pages.iter().filter_map(|one| u32::try_from(*one).ok()).collect();
+            crate::web_keys::focus_in(&pages).map(u64::from)
+        }
         pub fn in_front(own: u64) -> bool {
             u32::try_from(own).is_ok_and(crate::web_keys::in_front)
         }
@@ -251,6 +282,13 @@ mod native {
         pub fn pressing() -> bool {
             NSEvent::pressedMouseButtons() != 0
         }
+        pub fn holder(pages: &[u64]) -> Option<u64> {
+            let key = NSApplication::sharedApplication(MainThreadMarker::new()?).keyWindow()?;
+            let typed_in = key.firstResponder()?.downcast::<NSView>().ok()?;
+            pages.iter().copied().find(|page| {
+                in_the_key_window(*page).is_some_and(|page| typed_in.isDescendantOf(&page))
+            })
+        }
         pub fn in_front(own: u64) -> bool {
             in_the_key_window(own).is_some()
         }
@@ -267,13 +305,10 @@ mod native {
     pub fn let_go_of(label: &str) {
         PAGES.held().retain(|(one, _, _)| one != label);
     }
-    #[cfg(windows)]
-    pub use system::holding;
     pub use system::pressing;
     #[cfg(windows)]
     #[allow(unsafe_code, reason = "the pointer and the keyboard's window are read through Win32")]
     mod system {
-        use orden_base::Held as _;
         use windows::Win32::Foundation::{HWND, POINT, RECT};
         use windows::Win32::UI::Input::KeyboardAndMouse::{
             GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
@@ -303,20 +338,16 @@ mod native {
             let down = |button: i32| unsafe { GetAsyncKeyState(button) } < 0;
             [VK_LBUTTON, VK_MBUTTON, VK_RBUTTON].iter().any(|one| down(i32::from(one.0)))
         }
-        pub fn holding(window: &str) -> Option<String> {
+        pub fn holder(pages: &[u64]) -> Option<u64> {
             let mut said = GUITHREADINFO {
                 cbSize: u32::try_from(size_of::<GUITHREADINFO>()).ok()?,
                 ..Default::default()
             };
             unsafe { GetGUIThreadInfo(0, &raw mut said) }.ok()?;
-            let has = |page: u64| {
-                view(page).is_some_and(|page| {
-                    page == said.hwndFocus || unsafe { IsChild(page, said.hwndFocus) }.as_bool()
-                })
+            let has = |page: HWND| {
+                page == said.hwndFocus || unsafe { IsChild(page, said.hwndFocus) }.as_bool()
             };
-            let pages = super::PAGES.held();
-            let found = pages.iter().find(|(_, holder, page)| holder == window && has(*page));
-            found.map(|(label, _, _)| label.clone())
+            pages.iter().copied().find(|page| view(*page).is_some_and(has))
         }
     }
     #[cfg(target_os = "linux")]
@@ -331,35 +362,17 @@ mod native {
         };
         if !here {
             if holding(&window).is_none() {
-                super::settle_from(app, &window, None);
+                super::settle_now(app, &window);
             }
             return;
         }
-        let telling = app.clone();
-        let _ = app.run_on_main_thread(move || super::told_of(&telling, &window, &label));
+        super::told_of(app, &window, &label);
     }
-    #[cfg(not(any(windows, target_os = "linux")))]
     pub fn holding(window: &str) -> Option<String> {
-        let page = super::keyboard(window, |one| one.holds.clone())?;
-        if page == window {
-            return Some(page);
-        }
-        let mine = super::APP
-            .get()
-            .and_then(|app| app.get_webview(&page))
-            .is_some_and(|view| view.window().label() == window);
-        mine.then_some(page)
-    }
-    #[cfg(target_os = "linux")]
-    pub fn holding(window: &str) -> Option<String> {
-        let pages: HashMap<u32, String> = PAGES
-            .held()
-            .iter()
-            .filter(|(_, holder, _)| holder == window)
-            .filter_map(|(label, _, x11)| Some((u32::try_from(*x11).ok()?, label.clone())))
-            .collect();
-        let found = crate::web_keys::focus_in(&pages.keys().copied().collect::<Vec<_>>())?;
-        pages.get(&found).cloned()
+        let pages = PAGES.held();
+        let ours = || pages.iter().filter(|(_, holder, _)| holder == window);
+        let found = system::holder(&ours().map(|(_, _, page)| *page).collect::<Vec<_>>())?;
+        ours().find(|(_, _, page)| *page == found).map(|(label, _, _)| label.clone())
     }
     pub fn hand_over(label: &str) -> bool {
         seen(label, |one| u32::try_from(one).map(crate::web_keys::focus_to).is_ok())
@@ -385,27 +398,25 @@ mod tests {
     const B: &str = "web-b/global";
 
     #[test]
-    fn whoever_has_the_keyboard_it_goes_to_the_page_wanted_and_to_the_app_where_none_is_or_can_be()
-    {
+    fn the_keyboard_goes_to_the_page_wanted_and_to_the_app_where_none_is_or_can_be() {
         let mut one = Keyboard::default();
-        let everyone = [None, Some("main"), Some(A), Some(B)];
-        let goes = |one: &Keyboard| everyone.map(|holding| one.due("main", holding));
-        let to = |home: &str| everyone.map(|now| (now != Some(home)).then(|| home.to_string()));
-        assert_eq!(goes(&one), to("main"));
+        assert_eq!(one.home("main"), "main");
         one.shown.insert(B.into());
-        assert_eq!(goes(&one), to("main"));
+        assert_eq!(one.home("main"), "main");
         one.hear(Some("a".into()), 0, 2);
         one.hear(None, 0, 1);
-        assert_eq!(goes(&one), to("main"));
+        assert_eq!(one.home("main"), "main");
         one.shown.insert(A.into());
-        assert_eq!(goes(&one), to(A));
+        assert_eq!(one.home("main"), A);
         one.layers = 1;
-        assert_eq!(goes(&one), to("main"));
+        assert_eq!(one.home("main"), "main");
         (one.layers, one.lent) = (0, true);
-        assert_eq!(goes(&one), to("main"));
+        assert_eq!(one.home("main"), "main");
         (one.lent, one.wants) = (false, Some("b".into()));
-        assert_eq!(goes(&one), to(B));
-        one.wants = None;
-        assert_eq!(goes(&one), to("main"));
+        assert_eq!(one.home("main"), B);
+        one.over = Some(A.into());
+        assert_eq!(one.home("main"), A);
+        (one.over, one.wants) = (None, None);
+        assert_eq!(one.home("main"), "main");
     }
 }

@@ -3320,7 +3320,6 @@ dependencies = [
  "base64 0.22.1",
  "orden-base",
  "orden-crashes",
- "orden-placement",
  "orden-web",
  "reqwest",
  "rustls",

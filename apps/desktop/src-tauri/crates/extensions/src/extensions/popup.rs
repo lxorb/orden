@@ -97,7 +97,6 @@ async fn opened(
             .map_err(|_| "that extension's popup has no address")?;
     let blank = "about:blank".parse().map_err(|_| "no blank page to start from")?;
     let builder = WebviewBuilder::new(label.clone(), WebviewUrl::External(blank))
-        .focused(orden_placement::placement::away().is_none())
         .disable_drag_drop_handler()
         .on_navigation(web_tabs::tab_may_open);
     let builder = engine::web_store(builder, &app, &data).await?;
@@ -198,11 +197,13 @@ fn closed(app: &AppHandle) {
     let Some((label, _)) = SHOWN.held().take() else {
         return;
     };
-    devtools::let_go_of(&label);
     if let Some(view) = app.get_webview(&label) {
         let _doing = orden_crashes::stall::doing("extension popup: closing");
+        orden_web::keyboard::closed(&label);
+        orden_web::keyboard::settle(app, view.window().label());
         let _ = view.close();
     }
+    devtools::let_go_of(&label);
 }
 fn went(app: &AppHandle, label: &str, said: Said) {
     if is_shown(label) {
@@ -250,10 +251,11 @@ fn sent(app: &AppHandle, view: &Webview, address: &Url, over: Option<(Webview, S
         let origin = origin_of(address.as_str());
         let source = targeting(&origin, window, over.as_ref().map(|(_, url)| url.as_str()));
         let label = view.label().to_owned();
+        let hearing = app.clone();
         let _ = devtools::hear(&view, move |method, _, params| {
             if method == "Runtime.bindingCalled" && params["name"] == CLOSES {
-                let (closing, label) = (app.clone(), label.clone());
-                let _ = app.run_on_main_thread(move || went(&closing, &label, Said::Closed));
+                let (closing, label) = (hearing.clone(), label.clone());
+                let _ = hearing.run_on_main_thread(move || went(&closing, &label, Said::Closed));
             }
         });
         if is_shown(view.label()) {
@@ -265,11 +267,15 @@ fn sent(app: &AppHandle, view: &Webview, address: &Url, over: Option<(Webview, S
             ] {
                 call(&view, method, params);
             }
-            let _ = view.navigate(address);
         }
-        if !is_shown(view.label()) {
-            devtools::let_go_of(view.label());
-        }
+        let going = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            if is_shown(view.label()) {
+                let _ = view.show();
+                orden_web::keyboard::over(&going, view.window().label(), view.label());
+                engine::go(&view, &address);
+            }
+        });
     });
 }
 fn measure(app: &AppHandle, view: &Webview) {

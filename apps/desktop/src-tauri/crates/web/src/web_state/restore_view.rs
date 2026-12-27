@@ -22,7 +22,6 @@ impl Hidden {
         let blank: Url =
             "about:blank".parse().map_err(|_| "no blank page to start from".to_owned())?;
         let builder = WebviewBuilder::new(label, WebviewUrl::External(blank))
-            .focused(false)
             .disable_drag_drop_handler()
             .on_page_load(move |_view, payload| {
                 if matches!(payload.event(), PageLoadEvent::Finished) {
@@ -41,9 +40,6 @@ impl Hidden {
                 LogicalSize::new(1.0, 1.0),
             )
             .map_err(|error| format!("no hidden page could be made: {error}"));
-            if let Ok(view) = &built {
-                let _ = view.hide();
-            }
             let _ = made.try_send(built);
         })
         .map_err(|error| error.to_string())?;
@@ -117,6 +113,7 @@ mod engine {
     }
     pub(super) fn show(view: &Webview, address: &str) -> Result<(), String> {
         let url: Url = address.parse().map_err(|_| format!("{address} is not an address"))?;
-        view.navigate(url).map_err(|error| error.to_string())
+        crate::engine::go(view, &url);
+        Ok(())
     }
 }

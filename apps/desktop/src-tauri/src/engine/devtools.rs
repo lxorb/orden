@@ -1,6 +1,6 @@
 use orden_base::Held as _;
 use std::collections::HashMap;
-use std::sync::mpsc::{sync_channel, SyncSender};
+use std::sync::mpsc::{sync_channel, Receiver, SyncSender};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
@@ -15,10 +15,18 @@ struct Page {
     hearing: Mutex<Vec<Hearing>>,
     observed: Mutex<bool>,
 }
+type Waits = Receiver<Result<Value, String>>;
+const CLOSED: &str = "the page has closed";
 type Pages = Mutex<HashMap<String, Arc<Page>>>;
 static PAGES: LazyLock<Pages> = LazyLock::new(Mutex::default);
+fn standing(view: &Webview) -> Result<(), String> {
+    let own = |one: &Webview| std::ptr::from_ref(&*one.resources_table()).addr();
+    let now = view.app_handle().get_webview(view.label());
+    now.filter(|now| own(now) == own(view)).map(|_| ()).ok_or_else(|| CLOSED.to_string())
+}
 fn page(view: &Webview) -> Result<Arc<Page>, String> {
-    page_in(&PAGES, view.label(), |made| {
+    let found = page_in(&PAGES, view.label(), |made| {
+        standing(view)?;
         let heard = Arc::clone(made);
         view.on_dev_tools_protocol(move |said| {
             if let DevToolsProtocol::Message(raw) = said {
@@ -28,7 +36,8 @@ fn page(view: &Webview) -> Result<Arc<Page>, String> {
             }
         })
         .map_err(|error| format!("the page's agent could not be reached: {error}"))
-    })
+    })?;
+    standing(view).map(|()| found)
 }
 fn page_in(
     pages: &Pages,
@@ -62,6 +71,15 @@ fn read(page: &Page, message: &Value) {
         one(method, session, &params);
     }
 }
+fn waits(pages: &Pages, label: &str, page: &Arc<Page>, id: i64) -> Result<Waits, String> {
+    let pages = pages.held();
+    if !pages.get(label).is_some_and(|now| Arc::ptr_eq(now, page)) {
+        return Err(CLOSED.to_string());
+    }
+    let (answered, waiting) = sync_channel(1);
+    page.waiting.held().insert(id, answered);
+    Ok(waiting)
+}
 pub(super) fn answer(message: &Value) -> Result<Value, String> {
     if let Some(error) = message.get("error") {
         return Err(error
@@ -91,8 +109,7 @@ pub fn call(
         allocate_devtools_message_id()
             .map_err(|_| "the page's agent has answered all it will".to_string())?,
     );
-    let (answered, waiting) = sync_channel(1);
-    page.waiting.held().insert(id, answered);
+    let waiting = waits(&PAGES, view.label(), &page, id)?;
     let sent = view
         .send_dev_tools_message(asking(id, method, params, session).to_string().as_bytes())
         .map_err(|error| format!("the page's agent could not be reached: {error}"));
@@ -134,7 +151,9 @@ pub fn let_go_of(label: &str) {
     forget(&PAGES, label);
 }
 fn forget(pages: &Pages, label: &str) {
-    pages.held().remove(label);
+    if let Some(page) = pages.held().remove(label) {
+        page.waiting.held().clear();
+    }
 }
 #[cfg(test)]
 mod tests {
@@ -145,7 +164,7 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
-    use super::{answer, asking, forget, page_in, read, Page, Pages};
+    use super::{answer, asking, forget, page_in, read, waits, Page, Pages};
 
     #[test]
     fn a_page_closing_never_waits_for_another_being_registered() {
@@ -196,6 +215,15 @@ mod tests {
         forget(&pages, "web-a");
         let fresh = page_in(&pages, "web-a", |_| Ok(())).unwrap();
         assert!(!Arc::ptr_eq(&first, &fresh));
+    }
+    #[test]
+    fn a_page_that_closes_ends_every_wait_for_its_answer() {
+        let pages = Pages::default();
+        let page = page_in(&pages, "web-a", |_| Ok(())).unwrap();
+        let waiting = waits(&pages, "web-a", &page, 1).unwrap();
+        forget(&pages, "web-a");
+        assert_eq!(waiting.try_recv(), Err(std::sync::mpsc::TryRecvError::Disconnected));
+        assert!(waits(&pages, "web-a", &page, 2).is_err());
     }
     #[test]
     fn an_answer_is_its_result_or_the_agent_s_words() {

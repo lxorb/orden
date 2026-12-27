@@ -522,13 +522,15 @@ mod grabbed {
         fn focus(&self) -> Option<u32> {
             Some(self.x.get_input_focus().ok()?.reply().ok()?.focus)
         }
-        fn focused(&self, pages: &[u32]) -> Option<u32> {
+        fn holder(&self, pages: &[u32]) -> Option<u32> {
             self.around(self.focus()?).into_iter().find(|at| pages.contains(at))
         }
         fn in_front(&self, page: u32) -> bool {
             let on_nothing = u32::from(InputFocus::POINTER_ROOT);
             self.focus().is_some_and(|focus| {
-                focus <= on_nothing || self.around(focus).last() == self.around(page).last()
+                focus <= on_nothing
+                    || focus == self.root
+                    || self.around(focus).last() == self.around(page).last()
             })
         }
         fn heard(
@@ -562,7 +564,7 @@ mod grabbed {
                 grabbing.is_some(),
                 || {
                     let page = self
-                        .focused(&self.pages())
+                        .holder(&self.pages())
                         .and_then(|page| self.pages.held().get(&page).cloned());
                     let found = page.is_some();
                     holder = holder.take().or(page);
@@ -695,7 +697,7 @@ mod grabbed {
         grabs.raw
     }
     pub fn focus_in(pages: &[u32]) -> Option<u32> {
-        GRABS.get()?.as_ref()?.focused(pages)
+        GRABS.get()?.as_ref()?.holder(pages)
     }
     pub fn in_front(page: u32) -> bool {
         GRABS.get().and_then(Option::as_ref).is_some_and(|grabs| grabs.in_front(page))

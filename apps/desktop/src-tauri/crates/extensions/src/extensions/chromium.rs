@@ -37,8 +37,8 @@ impl Drop for Page {
     }
 }
 pub fn closed(view: &Webview) {
-    devtools::let_go_of(view.label());
     let _ = view.close();
+    devtools::let_go_of(view.label());
 }
 fn borrowed(app: &AppHandle, name: &str, address: &str, data: &WebData) -> Option<Page> {
     let label = orden_web::web_tabs::own_page(name);
@@ -335,7 +335,6 @@ pub fn hidden(app: &AppHandle, label: &str, address: &str, data: &WebData) -> Op
     let address: tauri::Url = address.parse().ok()?;
     let only = address.clone();
     let builder = WebviewBuilder::new(label, WebviewUrl::External(address))
-        .focused(false)
         .on_navigation(move |to| *to == only)
         .disable_drag_drop_handler();
     let builder = orden_web::engine::own_page_within(PATIENCE, builder, app, data).ok()?;
@@ -347,9 +346,6 @@ pub fn hidden(app: &AppHandle, label: &str, address: &str, data: &WebData) -> Op
             LogicalPosition::new(-10_000.0, -10_000.0),
             LogicalSize::new(400.0, 300.0),
         );
-        if let Ok(view) = &built {
-            let _ = view.hide();
-        }
         let _ = made.try_send(built.ok());
     })
     .ok()?;

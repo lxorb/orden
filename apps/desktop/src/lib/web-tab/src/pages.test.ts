@@ -1034,12 +1034,9 @@ describe('a page a person presses in or types into', () => {
 describe('a tab that closes itself when its download starts', () => {
   const FILE = 'https://example.com/slides.pdf'
   let did: string[] = []
-  let inFront = 'b'
   beforeEach(async () => {
     did = []
-    inFront = 'b'
     const { workspace } = await import('../../workspace/src/api')
-    vi.spyOn(workspace, 'activeTabId', 'get').mockImplementation(() => inFront)
     vi.spyOn(workspace, 'tabs', 'get').mockReturnValue([{ id: 'a' }, { id: 'b' }] as Tab[])
     vi.spyOn(workspace, 'openPage').mockImplementation((_url, _ask, opener) => {
       did.push(`open from ${opener ?? ''}`)
@@ -1061,15 +1058,9 @@ describe('a tab that closes itself when its download starts', () => {
     const download = await hearing('orden://web-download')
     download({ id, tab: 'b', url: FILE, name: 'slides.pdf', path: '/d/slides.pdf', state: 'going' })
   }
-  test('hands the keyboard to the app when the tab in front closes itself', async () => {
+  test('picks the page that asked and leaves the keyboard to follow it', async () => {
     await downloadFromB(1)
     await vi.waitFor(() => expect(did).toEqual(['open from a', 'activate a', 'close b']))
-    expect(commands()).toContain('take_keyboard')
-  })
-  test('leaves the keyboard where it was when the tab behind closes itself', async () => {
-    inFront = 'a'
-    await downloadFromB(2)
-    await vi.waitFor(() => expect(did).toContain('close b'))
     expect(commands()).not.toContain('take_keyboard')
   })
 })
