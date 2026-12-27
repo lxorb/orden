@@ -114,6 +114,7 @@
         <button
           class="orden-glyph orden-row-act more"
           type="button"
+          aria-haspopup="menu"
           aria-label="Vault options"
           title="Vault options"
           onclick={(event) => menu.show(event, vaultEntries(ui, vault), { until: pass.opened })}
