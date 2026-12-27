@@ -50,6 +50,21 @@ test('a file written by another program takes no word from a note before a versi
   expect(await there.disk.read(full(there, 'Plan.md'))).toBe('Only this.\n')
   expect(versions()).toContain(words)
 })
+test('a change from the account takes no word from a file before a version holds it (lxorb/orden-issues#3195)', async () => {
+  const { here, there } = await two()
+  const at = full(here, 'Plan.md')
+  const words = (await here.disk.read(at)) ?? ''
+  const keep = here.disk.keep.bind(here.disk)
+  here.disk.keep = () => Promise.resolve(false)
+  await there.disk.typed(full(there, 'Plan.md'), 'Only this.\n')
+  await there.engine.foreign(full(there, 'Plan.md'))
+  await passes(there, here)
+  expect(await here.disk.read(at)).toBe(words)
+  here.disk.keep = keep
+  await passes(here, there)
+  expect(await here.disk.read(at)).toBe('Only this.\n')
+  expect(here.disk.kept.map(({ text }) => text)).toContain(words)
+})
 describe('the files on a device are what the app shows (lxorb/orden-issues#2043)', () => {
   test('a note deleted while sync moves it away takes no other note that lands at its path', async () => {
     const { here, there } = await two()

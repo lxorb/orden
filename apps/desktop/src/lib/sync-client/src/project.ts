@@ -105,7 +105,10 @@ async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: D
     }
   }
   try {
-    if (was?.trim()) await space.disk.keep(full, was)
+    if (was?.trim() && !(await space.disk.keep(full, was))) {
+      readRefused(core, entry)
+      return
+    }
     await act(entry.id, { t: 'write', to: path, hash: digest }, (disk) => disk.write(full, text, seen))
   } catch (error) {
     if (error instanceof ChangedSince) core.readsAgain(entry.id)
