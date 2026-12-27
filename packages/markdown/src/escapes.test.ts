@@ -1,4 +1,6 @@
+// @vitest-environment jsdom
 import { describe, expect, test } from 'vitest'
+import { readsLongLines } from '../../../scripts/growth'
 import { escapeText, headingWords, heldEscapes, plainWords, released, shownWords } from './escapes'
 import { renderMarkdown } from './index'
 
@@ -144,6 +146,47 @@ describe('a page’s text, as a note may hold it', () => {
     )
     expect(escapeText('https:// and mailto:a_b [x]', PROSE)).toBe('https:// and mailto:a_b \\[x\\]')
     expect(escapeText('https://ex.com/a%%b', PROSE)).toBe('https://ex.com/a%\\%b')
+  })
+  test('an address among any marks links to the words it shows, and the page shows the text it was given', () => {
+    const pieces = [
+      'a',
+      'b1',
+      '/',
+      '(',
+      ')',
+      '&',
+      ';',
+      '.',
+      ',',
+      '?',
+      '!',
+      ':',
+      '*',
+      '_',
+      "'",
+      '"',
+      '~',
+      '-',
+      '#',
+    ].concat(['[', ']', '`', '\\', '$', '=', '%', '^', '<', ' ', 'é', 'www.a.b', 'https://a.b/', 'http://a_b.c'])
+    const page = document.createElement('div')
+    let seed = 11
+    for (let round = 0; round < 20_000; round++) {
+      let text = 'x '
+      for (let count = 0; count < 9; count++) {
+        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+        text += pieces[Math.floor((seed / 2 ** 32) * pieces.length)] ?? ''
+      }
+      page.innerHTML = renderMarkdown(escapeText(text, PROSE))
+      if (!page.querySelector('code, strong')) expect(page.textContent.trim(), text).toBe(text.trim())
+      for (const link of page.querySelectorAll('a.url')) {
+        const address = encodeURI(link.textContent).replaceAll('%25', '%')
+        expect(link.getAttribute('href')?.replace(/^http:\/\/www/, 'www'), text).toBe(address)
+      }
+    }
+  })
+  test('is written in time that grows with its length', () => {
+    readsLongLines((line) => escapeText(line, PROSE))
   })
   test('a dollar that would open or close maths is escaped; a doubled marker around a dollar is escaped rather than kept', () => {
     expect(escapeText('Tickets cost $5-$10 each', PROSE)).toBe('Tickets cost \\$5-\\$10 each')

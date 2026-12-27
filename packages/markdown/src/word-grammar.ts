@@ -101,7 +101,7 @@ const Wikilink: MarkdownConfig = {
     },
   ],
 }
-const Hashtag: MarkdownConfig = {
+export const Hashtag: MarkdownConfig = {
   defineNodes: [{ name: 'Hashtag', style: markTags.hashtag }],
   parseInline: [
     {

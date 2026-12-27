@@ -1,6 +1,7 @@
-import { backpedal } from './backpedal'
+import { Autolink, parser } from '@lezer/markdown'
 import { columnOf } from './lead'
 import { codeAndWords, PUNCTUATION } from './tags'
+import { Hashtag } from './word-grammar'
 import { OPENS_MARKUP } from './words'
 
 const bracketsOf = (text: string): string => text.replace(OPENS_MARKUP, '\\<')
@@ -10,15 +11,30 @@ const A_BLOCK = /^(?:-(?=[\s-]|$)|\+ |>|~~~|=+|#{1,6} )/
 const A_NUMBER = /^(\d+)([.)]) /
 const A_CODE_SPAN = /(`{1,3})([^`]+)\1(?!`)/y
 const A_STRONG = /(\*\*|__)([^`*_[\]\\<%$=]+)\1/y
-const A_URL = /(?:(?:[hH][tT][tT][pP][sS]?|[fF][tT][pP]):\/\/|www\.)(?:[a-zA-Z0-9-]+\.?)+[^\s<]*/y
-const AN_ADDRESS = /[hHfFw]/
-function addressAt(text: string, at: number): string | null {
-  if (!AN_ADDRESS.test(text[at] ?? '')) return null
-  A_URL.lastIndex = at
-  const found = A_URL.exec(text)?.[0]
-  if (!found) return null
-  const address = backpedal(found)
-  return address && !address.includes('%%') ? address : null
+const ADDRESS = /https?:\/\/|www\./
+const HELD_IN_ADDRESS = /[[\]`\\]/g
+const heldAddress = (address: string): string => address.replace(HELD_IN_ADDRESS, '\\$&')
+const addressParser = parser.configure([
+  Autolink,
+  Hashtag,
+  { remove: ['Entity', 'InlineCode', 'HTMLTag', 'Emphasis', 'HardBreak', 'Link', 'Image', 'LinkEnd'] },
+])
+function addressesIn(text: string): Map<number, string> {
+  const found = new Map<number, string>()
+  if (!ADDRESS.test(text)) return found
+  const written = heldAddress(text)
+  let read = 0
+  let at = 0
+  for (const { from, to } of addressParser.parseInline(written, 0)) {
+    const address = written.slice(from, to)
+    if (address.search(ADDRESS) !== 0) continue
+    at += written.slice(read, from).replace(/\\([[\]`\\])/g, '$1').length
+    const shown = address.replace(/\\([[\]`\\])/g, '$1')
+    if (!shown.includes('%%')) found.set(at, shown)
+    at += shown.length
+    read = to
+  }
+  return found
 }
 function unmistakable(text: string, at: number, found: RegExpExecArray): boolean {
   const run = found[0]
@@ -69,13 +85,14 @@ function escapeAt(text: string, at: number, midLine: boolean): string {
 }
 export function escapeText(text: string, { addresses = false }: { addresses?: boolean } = {}): string {
   const out: string[] = []
+  const found = addressesIn(text)
   const numbered = A_NUMBER.exec(text)
   const block = numbered ? null : A_BLOCK.exec(text)
   let escaped = numbered ? `${numbered[1]}\\${numbered[2]} ` : block ? `\\${block[0]}` : ''
   let at = (numbered?.[0] ?? block?.[0] ?? '').length
   let midLine = at > 0
   while (at < text.length) {
-    const address = addressAt(text, at)
+    const address = found.get(at)
     if (address && !addresses) {
       for (const end = at + address.length; at < end; at++) {
         escaped += escapeAt(text, at, midLine)
@@ -85,7 +102,7 @@ export function escapeText(text: string, { addresses = false }: { addresses?: bo
     }
     if (address) {
       out.push(bracketsOf(escaped + address).slice(0, -address.length))
-      out.push(address.replace(/[[\]`]/g, '\\$&'))
+      out.push(heldAddress(address))
       escaped = ''
       at += address.length
       midLine = true
