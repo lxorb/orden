@@ -1,7 +1,7 @@
 import type { Source } from '@orden/contracts'
 import { DIVIDER, type MenuEntry, walkableRows } from './menu-item'
 import type { Box } from './popup-room'
-import { readable } from './veil.svelte'
+import { readable } from './backstack.svelte'
 
 export const POINTING = 'data-pointing'
 interface MenuOptions {

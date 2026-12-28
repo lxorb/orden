@@ -1,7 +1,6 @@
 import { overlays as stack } from './overlays'
 import { held, readied } from './doors.svelte'
-export { cover, layer } from './backstack.svelte'
-export { closeHeld, readable } from './veil.svelte'
+export { closeHeld, cover, layer, readable } from './backstack.svelte'
 export { type Screen, Screens } from './back-screens.svelte'
 export { follows } from './follows'
 export { each, hear, together, whileHere } from './hear'
