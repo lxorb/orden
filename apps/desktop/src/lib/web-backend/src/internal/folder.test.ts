@@ -195,7 +195,7 @@ describe('a folder Orden keeps', () => {
   test('the two files an earlier build kept its index in become one at the first change, and the older one goes', async () => {
     const entry = (key: string) => ({ key, made: 1, modified: 1, size: 1 })
     const written = (gen: number, name: string) =>
-      JSON.stringify({ index: 1, gen, paths: { [name]: entry(`${name}.k`) }, trash: [], end: gen })
+      JSON.stringify({ index: 1, gen, paths: { [name]: entry(`${name}.k`) }, trash: [], end: gen }).padEnd(200_000)
     for (const slots of [
       [written(3, 'Old.md'), written(4, 'New.md')],
       [written(4, 'New.md'), written(3, 'Old.md')],
@@ -203,9 +203,11 @@ describe('a folder Orden keeps', () => {
     ]) {
       const bytes = new MemoryBytes()
       bytes.slots.splice(0, 2, ...slots)
+      const looked = await opened(bytes)
+      expect((await looked.list()).map((one) => one.path)).toEqual(['New.md'])
+      await looked.retire()
+      expect(bytes.slots.map((one) => one?.trimEnd())).toEqual(slots.map((one) => one?.trimEnd()))
       const folder = await opened(bytes)
-      expect((await folder.list()).map((one) => one.path)).toEqual(['New.md'])
-      expect(bytes.slots).toEqual(slots)
       const drop = bytes.dropFormer.bind(bytes)
       bytes.dropFormer = () => Promise.reject(new Error('the power went'))
       await expect(folder.write('A.md', 'a')).rejects.toThrow('the power went')

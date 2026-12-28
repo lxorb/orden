@@ -245,7 +245,7 @@ export class InternalFolder {
     return true
   }
   private grown(): boolean {
-    return (this.log.was?.length ?? 0) > 2 * this.log.first + MOST_ADDED
+    return !this.log.whole && (this.log.was?.length ?? 0) > 2 * this.log.first + MOST_ADDED
   }
   private fold(): void {
     if (!this.grown()) return
