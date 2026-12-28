@@ -98,7 +98,6 @@ describe('what to draw for a written icon', () => {
       iconLibrary.load()
       await settled()
       expect(iconLibrary.drawing({ kind: 'set', set: name, name: 'x' })).toBeNull()
-      expect(iconLibrary.spaceShape(name)).toBeNull()
     },
   )
 })

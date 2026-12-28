@@ -1044,9 +1044,6 @@ class Links {
       return null
     }
   }
-  async embedSource(target: string, from: Into): Promise<string | null> {
-    return (await this.embedded(target, from, false))?.text ?? null
-  }
   async embedNote(target: string, from: Into, fromTop = false): Promise<EmbeddedNote | null> {
     const [found, { trustsHtmlAt }] = await Promise.all([
       this.embedded(target, from, fromTop),

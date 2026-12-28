@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
-import { carving, formatLink, isLinkFormat, LINK_FORMATS, linkWriting, setLinkWriting } from '../src/api'
+import { carving, formatLink, LINK_FORMATS, linkWriting, setLinkWriting } from '../src/api'
 
 const SRC = join(import.meta.dirname, '../src')
 test('the module stands on its own reaches no app module but the platform', () => {
@@ -19,8 +19,6 @@ describe('the way a link is written', () => {
     setLinkWriting('relative')
     expect(linkWriting()).toBe('relative')
     setLinkWriting('wikilink')
-    expect(LINK_FORMATS.every(isLinkFormat)).toBe(true)
-    expect(isLinkFormat('other')).toBe(false)
   })
   test('writes one target in each format', () => {
     const target = { name: 'Plan', path: 'Work/Plan.md', from: 'Home/Today.md' }

@@ -4,7 +4,6 @@ import {
   iconValue,
   type IconNode,
   initial,
-  isIconTint,
   keyNamed,
   LUCIDE,
   readIcon,
@@ -144,8 +143,6 @@ describe('the colour an icon is drawn in', () => {
   test('is one of the accents, however it was capitalised, and nothing else is one', () => {
     expect(readTint('violet')).toBe('violet')
     expect(readTint(' Teal ')).toBe('teal')
-    expect(isIconTint('red')).toBe(true)
     for (const one of ['chartreuse', '#ff0000', '', null]) expect(readTint(one)).toBeNull()
-    expect(isIconTint('chartreuse')).toBe(false)
   })
 })

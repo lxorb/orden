@@ -1,5 +1,5 @@
 import { type InkTool } from '@orden/markdown/canvas'
-import { drawnWidth, nibFor, pens } from './pens.svelte'
+import { drawnWidth, pens } from './pens.svelte'
 import { DEFAULT_INK, puts, type Tool } from '../../plane/src/api'
 
 export const HOLD = 250
@@ -42,10 +42,6 @@ class Tools {
     this.spring = null
     if (this.which !== 'lasso') return
     if (spring.used || key.timeStamp - spring.at >= HOLD) this.which = spring.was
-  }
-  choosePen(tool: InkTool) {
-    pens.set(nibFor(tool, pens.current.colour))
-    this.drawing()
   }
   pickPen(index: number) {
     pens.keep({ at: index })

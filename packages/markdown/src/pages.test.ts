@@ -25,7 +25,6 @@ import {
   moved,
   newPage,
   pageAt,
-  pageCount,
   pagesFromPdf,
   pageShowing,
   pagesOf,
@@ -80,7 +79,6 @@ describe('a notebook as a file', () => {
     expect(pagesOf(canvas)[2]).toMatchObject({ width: 400, height: 1200, page: 3 })
     const ruled = reshaped(added(canvas).canvas, pageNames(canvas)[0] ?? '', { pattern: 'grid', spacing: 'large' })
     expect(readCanvas(writeCanvas(ruled))).toEqual(ruled)
-    expect([pageCount(ruled), pageCount(pagesFromPdf('Paper.pdf', [])), pageCount(emptyCanvas())]).toEqual([4, 1, 0])
   })
   test('a page is one only where the file says so of a thing that can be one', () => {
     const pages = [

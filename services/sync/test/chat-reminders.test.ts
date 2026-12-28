@@ -1,4 +1,3 @@
-import { chatPushOf } from '@orden/chats/push'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { KEPT_AFTER, MOST_REMINDERS, sendChatReminders } from '../src/sync-server-chats/src/chats/reminders'
 import { chatLogs } from './chat-fakes'
@@ -114,7 +113,7 @@ describe('a chat reminder', () => {
     expect(pushed).toEqual([])
     expect(await sendChatReminders(env, T0 + 30 * MINUTE)).toBe(1)
     expect(pushed.map((one) => one.token)).toEqual(['writer-chat'])
-    expect(chatPushOf(pushed[0]?.data)).toMatchObject({
+    expect(pushed[0]?.data).toMatchObject({
       chat,
       space,
       message: 'msg00000001',

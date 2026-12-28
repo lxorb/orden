@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { code, walk } from '../../../../test/files'
-import { buildGraph, neighbourhood, neighbours, type NoteGraph, signature, without, worthAGraph } from '../src/api'
+import { buildGraph, neighbourhood, neighbours, type NoteGraph, signature, without } from '../src/api'
 
 const HERE = join(import.meta.dirname, '..')
 const SRC = join(HERE, 'src')
@@ -59,10 +59,6 @@ describe('a note graph', () => {
     expect(left.nodes.map((one) => one.id)).toEqual(['a.md', 'c.md'])
     expect(left.edges).toEqual([{ a: 1, b: 0, both: false }])
     expect(without(graph, [])).toBe(graph)
-  })
-  test('is worth drawing once enough notes are joined', () => {
-    expect(worthAGraph(chain(4))).toBe(false)
-    expect(worthAGraph(chain(5))).toBe(true)
   })
   test('is walked to its neighbours and to a neighbourhood of a given depth', () => {
     const graph = chain(6)

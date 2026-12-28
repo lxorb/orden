@@ -22,8 +22,6 @@ export const GUTTER = 40
 export const GROWTH = 600
 const HEADROOM = 240
 export const pagesOf = (canvas: Canvas): PageNode[] => canvas.nodes.filter(isPage)
-export const pageCount = (canvas: Canvas): number =>
-  canvas.nodes.reduce((count, node) => (isPage(node) ? count + 1 : count), 0)
 export function laidOut(pages: readonly PageNode[]): PageNode[] {
   let y = 0
   const out: PageNode[] = []

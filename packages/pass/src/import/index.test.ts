@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { csvText } from './csv'
-import { SOURCES, SOURCE_IDS, guessSource, importFile, needsZip } from './index'
+import { SOURCES, guessSource, importFile, needsZip } from './index'
 
 const utf8 = (text: string): Uint8Array => new TextEncoder().encode(text)
 describe('SOURCES', () => {
   it('lists every source once with what it takes', () => {
-    expect(SOURCES.map((one) => one.id)).toEqual([...SOURCE_IDS])
+    expect(new Set(SOURCES.map((one) => one.id)).size).toBe(SOURCES.length)
     for (const one of SOURCES) expect(one.accept.length).toBeGreaterThan(0)
   })
   it('knows which files are archives', () => {

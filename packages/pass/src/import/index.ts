@@ -19,7 +19,7 @@ import { extensionOf, needsZip, type SourceId } from './sources'
 import type { Imported } from './types'
 
 export type { Imported } from './types'
-export { SOURCES, SOURCE_IDS, needsZip, sourceOf } from './sources'
+export { SOURCES, needsZip } from './sources'
 export type { Source, SourceId } from './sources'
 type Parser = (data: string | Files) => Imported
 function textOnly(parse: (text: string) => Imported): Parser {

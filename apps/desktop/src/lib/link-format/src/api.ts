@@ -1,6 +1,5 @@
 export {
   formatLink,
-  isLinkFormat,
   LINK_FORMATS,
   type LinkFormat,
   linkTo,

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { buildGraph, neighbourhood, neighbours, type NoteGraph, signature, without, worthAGraph } from './graph'
+import { buildGraph, neighbourhood, neighbours, type NoteGraph, signature, without } from './graph'
 import { scanNote, type ScannedNote } from '@orden/scan/note'
 
 const scan = (notes: Record<string, string>) => Object.entries(notes).map(([path, content]) => scanNote(path, content))
@@ -328,27 +328,6 @@ describe('the neighbours of a node', () => {
     const other = space({ 'A.md': 'see [[B]]', 'B.md': '# B' })
     expect(neighbours(one, 0)).not.toBe(neighbours(other, 0))
     expect(neighbours(other, 0)).toHaveLength(1)
-  })
-})
-describe('a space worth a graph (#677)', () => {
-  test('five notes that link nowhere are not', () => {
-    const graph = space({ 'A.md': 'a', 'B.md': 'b', 'C.md': 'c', 'D.md': 'd', 'E.md': 'e' })
-    expect(worthAGraph(graph)).toBe(false)
-  })
-  test('four joined notes are not, five are', () => {
-    const four = { 'A.md': '[[B]] [[C]]', 'B.md': 'b', 'C.md': '[[D]]', 'D.md': 'd', 'E.md': 'e' }
-    expect(worthAGraph(space(four))).toBe(false)
-    expect(worthAGraph(space({ ...four, 'E.md': '[[A]]' }))).toBe(true)
-  })
-  test('links to notes that are not there and links to itself join nothing', () => {
-    const graph = space({
-      'A.md': '[[Gone]] [[Lost]] [[A]]',
-      'B.md': '[[Gone]]',
-      'C.md': '[[Lost]]',
-      'D.md': '[[Gone]]',
-      'E.md': '[[Lost]]',
-    })
-    expect(worthAGraph(graph)).toBe(false)
   })
 })
 test('a note under a hidden name is no node of the graph, as the space read from disk holds none, and a link to it draws nothing', () => {

@@ -35,9 +35,6 @@ class IconLibrary {
   loading(id: string): boolean {
     return !Object.hasOwn(this.loaded, id) && !Object.hasOwn(this.absent, id)
   }
-  spaceShape(chosen: string | null): IconNode | null {
-    return shapeFor(this.set, chosen)
-  }
   shape(written: string): IconNode | null {
     return shapeFor(this.set, keyNamed(this.set, written))
   }

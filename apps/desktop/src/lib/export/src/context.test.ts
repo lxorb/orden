@@ -32,7 +32,6 @@ vi.mock('../../modes/src/api', () => ({
 }))
 vi.mock('../../link-index/src/api', () => ({
   links: {
-    embedSource: () => null,
     embedNote: (name: string) => Promise.resolve({ path: `/s/Work/${name}.md`, content: name }),
     relativeTarget: () => '../Q1: costs/Why?.md',
     spaceRead: () => Promise.resolve(),

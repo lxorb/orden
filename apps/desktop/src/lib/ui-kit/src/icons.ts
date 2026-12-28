@@ -152,7 +152,6 @@ export function readTint(value: string | null | undefined): string | null {
   const said = (value ?? '').trim().toLowerCase()
   return ACCENTS.some((accent) => accent.id === said) ? said : null
 }
-export const isIconTint = (value: string | null | undefined): boolean => readTint(value) !== null
 export function initial(name: string): string {
   const first = name.trim().codePointAt(0)
   return first === undefined ? '·' : String.fromCodePoint(first).toUpperCase()

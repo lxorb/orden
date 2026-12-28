@@ -1,4 +1,3 @@
-import { chatPushOf } from '@orden/chats/push'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { reachAs } from '../src/sync-server-chats/src/chats/reach'
 import { chatLogs, hangUp, open } from './chat-fakes'
@@ -88,10 +87,14 @@ describe('a chat push', () => {
       const event = post('Lunch, Wren?', { mentions: [`user:${ids.writer}`] })
       const got = await says(owner, event)
       expect(got.map((one) => one.token)).toEqual(['writer-chat'])
-      const read = chatPushOf(got[0]?.data)
+      const read = got[0]?.data
       expect(read).toMatchObject({
+        kind: 'chat',
+        v: '1',
         chat,
         space,
+        seq: expect.stringMatching(/^\d+$/),
+        at: expect.stringMatching(/^\d+$/),
         message: event.message,
         id: event.message,
         from: `user:${ids.owner}`,
@@ -141,9 +144,9 @@ describe('a chat push', () => {
     })
     test('names the thread it was written in, and a message of the chat names none (lxorb/orden-issues#2198)', async () => {
       const first = post('Draft is up', { mentions: [`user:${ids.writer}`] })
-      expect(chatPushOf((await says(owner, first))[0]?.data)?.parent).toBeUndefined()
+      expect((await says(owner, first))[0]?.data.parent).toBeUndefined()
       const got = await says(owner, post('Reading it now', { parent: first.message, mentions: [`user:${ids.writer}`] }))
-      expect(chatPushOf(got[0]?.data)?.parent).toBe(first.message)
+      expect(got[0]?.data.parent).toBe(first.message)
     })
   })
   describe('for a message that names nobody', () => {

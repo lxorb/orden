@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { marked, plain, tally, wordParts } from './marked'
+import { marked, plain, wordParts } from './marked'
 
 test('a changed sentence marks only the words that changed', () => {
   expect(wordParts('Check-in after three.', 'Check-in after three, not before.')).toEqual([
@@ -18,10 +18,13 @@ test('the picked version reads as a page, with its changes marked in place', () 
     { change: 'added', text: ' to Lisbon' },
   ])
   expect(blocks[5]?.parts).toEqual([{ change: 'added', text: 'Friday: Belém' }])
-  expect(tally(blocks)).toBe(2)
 })
 test('a version with nothing before it shows without marks', () => {
-  expect(tally(marked(null, 'one\ntwo'))).toBe(0)
+  expect(
+    marked(null, 'one\ntwo')
+      .flatMap((one) => one.parts)
+      .every((part) => part.change === 'same'),
+  ).toBe(true)
 })
 test('markup reads as its words', () => {
   expect(plain('**Bold** and [[Note|alias]], [[Other]] and [a link](https://x.y) `code`')).toBe(

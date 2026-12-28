@@ -18,12 +18,6 @@ export function settleShortcuts(path: string, ours: string, theirs: string, thei
   })
   return sameShortcut(readWebFile(path, settled), fresh) ? newer : settled
 }
-export function sameWebNote(path: string, one: string, other: string): boolean {
-  const a = readWebFile(path, one)
-  const b = readWebFile(path, other)
-  if (!a || !b) return one === other
-  return (a.home ?? a.url) === (b.home ?? b.url)
-}
 function firstAdded(one: Shortcut, other: Shortcut): Date {
   const times = [one.added, other.added]
     .map((said) => (said ? new Date(said).getTime() : Number.NaN))

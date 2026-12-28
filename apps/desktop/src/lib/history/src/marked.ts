@@ -104,8 +104,3 @@ function lineAt(lines: readonly Line[], row: Row): Line {
   const at = (row.change === 'removed' ? row.before : row.after) ?? 0
   return lines[at - 1] ?? { shape: 'text', level: 0, text: row.text }
 }
-export function tally(blocks: readonly Block[]): number {
-  let changed = 0
-  for (const one of blocks) if (one.parts.some((part) => part.change !== 'same')) changed++
-  return changed
-}

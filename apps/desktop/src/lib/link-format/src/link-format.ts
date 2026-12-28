@@ -4,8 +4,6 @@ import { folderOf, nameOf, relativePath } from '../../platform/src/api'
 
 export type LinkFormat = 'wikilink' | 'shortest' | 'relative' | 'absolute'
 export const LINK_FORMATS: readonly LinkFormat[] = ['wikilink', 'shortest', 'relative', 'absolute']
-export const isLinkFormat = (value: unknown): value is LinkFormat =>
-  typeof value === 'string' && (LINK_FORMATS as readonly string[]).includes(value)
 let writing: LinkFormat = 'wikilink'
 export function setLinkWriting(format: LinkFormat) {
   writing = format

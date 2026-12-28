@@ -158,9 +158,6 @@ export class CodeBlocks {
   get raw(): boolean {
     return this.leaf === 'raw'
   }
-  get inFormula(): boolean {
-    return this.maths.length > 0
-  }
   get closedName(): string | null {
     return this.named
   }

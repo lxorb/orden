@@ -1,4 +1,4 @@
-import { SOURCES, sourceOf } from '@orden/pass/import/index'
+import { SOURCES } from '@orden/pass/import/index'
 import { expect, test } from 'vitest'
 import { kindsOf, markOf, stepsOf } from './import-sources'
 
@@ -14,5 +14,5 @@ test('every password manager Pass reads has its mark, its file kinds and how to 
     expect(steps, one.id).not.toMatch(/\{\w+\}/)
     if (one.id !== 'csv') expect(steps, one.id).toContain(one.name)
   }
-  expect(kindsOf(sourceOf('onepassword'))).toBe('1pux, 1pif, csv')
+  expect(SOURCES.filter((one) => one.id === 'onepassword').map(kindsOf)).toEqual(['1pux, 1pif, csv'])
 })

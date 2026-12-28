@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { sameSite, sameWebNote, settleShortcuts } from './settle'
+import { sameSite, settleShortcuts } from './settle'
 import { readShortcut } from './shortcut'
 
 const PATH = '/Notes/Docs.url'
@@ -42,10 +42,6 @@ describe('two copies of a web page', () => {
   test('let the newer stand whole where the other is not a shortcut', () => {
     expect(settleShortcuts(PATH, 'broken by hand', NEWER, true)).toBe(NEWER)
     expect(settleShortcuts(PATH, 'broken by hand', NEWER, false)).toBe('broken by hand')
-  })
-  test('are one note when they point at the same place, wherever the reading is', () => {
-    expect(sameWebNote(PATH, OLDER, NEWER)).toBe(true)
-    expect(sameWebNote(PATH, OLDER, file(['URL=https://other.dev/']))).toBe(false)
   })
 })
 describe('one site', () => {
