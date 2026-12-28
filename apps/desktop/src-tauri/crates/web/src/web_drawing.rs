@@ -1,9 +1,7 @@
 use orden_base::wire::Wire;
-use std::collections::{HashMap, HashSet, VecDeque};
-use std::sync::{LazyLock, Mutex};
+use std::collections::VecDeque;
 use std::time::{Duration, Instant};
 
-use orden_base::Held as _;
 use serde::Serialize;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Webview};
@@ -11,6 +9,11 @@ use tauri::{AppHandle, Webview};
 const DREW: Wire<Drew> = Wire::new("orden://web-drew");
 const EVERY: Duration = Duration::from_millis(200);
 const QUALITY: u8 = 60;
+#[derive(Default)]
+pub struct Watching {
+    heard: bool,
+    watched: Option<Watched>,
+}
 struct Watched {
     window: String,
     session: Option<String>,
@@ -63,8 +66,9 @@ fn tick(one: &mut Watched, now: Instant) -> Turn {
     one.flushing = !one.unacked.is_empty() || one.waiting.is_some();
     Turn { say, acks, after: one.flushing.then_some(EVERY) }
 }
-static WATCHED: LazyLock<Mutex<HashMap<String, Watched>>> = LazyLock::new(Mutex::default);
-static HEARD: LazyLock<Mutex<HashSet<String>>> = LazyLock::new(Mutex::default);
+fn watched<T>(label: &str, look: impl FnOnce(&mut Watched) -> T) -> Option<T> {
+    crate::open_page::of(label, |page| page.shown.drawing.watched.as_mut().map(look)).flatten()
+}
 #[derive(Clone, Debug, Serialize, PartialEq)]
 pub struct Drew {
     pub tab: String,
@@ -87,7 +91,7 @@ fn told(tab: &str, data: &str) -> Drew {
 fn turned(app: &AppHandle, view: &Webview, label: &str, tab: &str, mut turn: Turn) {
     loop {
         let Some((window, session)) =
-            WATCHED.held().get(label).map(|one| (one.window.clone(), one.session.clone()))
+            watched(label, |one| (one.window.clone(), one.session.clone()))
         else {
             return;
         };
@@ -105,7 +109,7 @@ fn turned(app: &AppHandle, view: &Webview, label: &str, tab: &str, mut turn: Tur
             return;
         };
         std::thread::sleep(wait);
-        let Some(next) = WATCHED.held().get_mut(label).map(|one| tick(one, Instant::now())) else {
+        let Some(next) = watched(label, |one| tick(one, Instant::now())) else {
             return;
         };
         turn = next;
@@ -116,17 +120,13 @@ fn heard(app: &AppHandle, view: &Webview, tab: &str, session: Option<&str>, para
         return;
     };
     let label = view.label().to_owned();
-    let turn = {
-        let mut all = WATCHED.held();
-        let Some(one) = all.get_mut(&label) else {
-            return;
-        };
+    let turn = watched(&label, |one| {
         one.session = session.map(str::to_owned);
         take(one, Instant::now(), data.to_owned(), params.get("sessionId").cloned())
-    };
-    if turn == Turn::default() {
+    });
+    let Some(turn) = turn.filter(|turn| *turn != Turn::default()) else {
         return;
-    }
+    };
     let (app, view, tab) = (app.clone(), view.clone(), tab.to_owned());
     orden_base::lane::aside(move || turned(&app, &view, &label, &tab, turn));
 }
@@ -140,11 +140,16 @@ pub fn web_watch_drawing(
     let view = crate::web_tabs::found(&app, &tab)?;
     let label = view.label().to_owned();
     if !on {
-        WATCHED.held().remove(&label);
+        crate::open_page::of(&label, |page| page.shown.drawing.watched = None);
         crate::engine::devtools::tell(&view, None, vec![("Page.stopScreencast", json!({}))]);
         return Ok(());
     }
-    if HEARD.held().insert(label.clone()) {
+    let window = view.window().label().to_owned();
+    let heard_before = crate::open_page::of(&label, |page| {
+        page.shown.drawing.watched = Some(Watched::new(window));
+        std::mem::replace(&mut page.shown.drawing.heard, true)
+    });
+    if heard_before == Some(false) {
         let (hearing, page, named) = (app.clone(), view.clone(), tab.clone());
         crate::engine::devtools::hear(&view, move |method, session, params| {
             if method == "Page.screencastFrame" {
@@ -152,14 +157,8 @@ pub fn web_watch_drawing(
             }
         })?;
     }
-    let window = view.window().label().to_owned();
-    WATCHED.held().insert(label, Watched::new(window));
     crate::engine::devtools::tell(&view, None, vec![("Page.startScreencast", asked(width))]);
     Ok(())
-}
-pub fn forget(label: &str) {
-    WATCHED.held().remove(label);
-    HEARD.held().remove(label);
 }
 #[cfg(test)]
 mod tests {

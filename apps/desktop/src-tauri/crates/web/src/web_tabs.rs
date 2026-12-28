@@ -144,44 +144,43 @@ pub fn managed(builder: tauri::Builder<orden_base::Engine>) -> tauri::Builder<or
     let builder = builder.on_window_event(crate::web_cookies::leaving);
     builder.on_window_event(crate::web_follow::heard).manage(WebTabs::default())
 }
-struct Onward<T> {
-    tabs: HashMap<String, Option<T>>,
-}
-impl<T> Default for Onward<T> {
-    fn default() -> Self {
-        Self { tabs: HashMap::new() }
-    }
+#[derive(Default)]
+pub enum Onward<T> {
+    #[default]
+    There,
+    Waits(Option<T>),
 }
 impl<T> Onward<T> {
-    fn waits(&mut self, tab: &str, first: T) {
-        self.tabs.insert(tab.to_string(), Some(first));
+    fn waits(&mut self, first: T) {
+        *self = Self::Waits(Some(first));
     }
-    fn asked(&mut self, tab: &str, url: T) -> Option<T> {
-        match self.tabs.get_mut(tab) {
-            Some(next) => {
+    fn asked(&mut self, url: T) -> Option<T> {
+        match self {
+            Self::Waits(next) => {
                 *next = Some(url);
                 None
             }
-            None => Some(url),
+            Self::There => Some(url),
         }
     }
-    fn next(&mut self, tab: &str) -> Option<T> {
-        let next = self.tabs.get_mut(tab)?.take();
-        if next.is_none() {
-            self.tabs.remove(tab);
+    fn next(&mut self) -> Option<T> {
+        let Self::Waits(next) = std::mem::take(self) else {
+            return None;
+        };
+        if next.is_some() {
+            *self = Self::Waits(None);
         }
         next
     }
 }
-static ONWARD: std::sync::LazyLock<Mutex<Onward<Url>>> = std::sync::LazyLock::new(Mutex::default);
 struct GoingOn {
     view: Webview,
 }
 impl Drop for GoingOn {
     fn drop(&mut self) {
         loop {
-            let next = ONWARD.held().next(self.view.label());
-            let Some(url) = next else {
+            let next = crate::open_page::of(self.view.label(), |page| page.onward.next());
+            let Some(url) = next.flatten() else {
                 return;
             };
             crate::engine::go(&self.view, &url);
@@ -437,7 +436,7 @@ fn page_built(
         PhysicalSize::new(width, height),
     )
     .map_err(|error| format!("that page could not be opened: {error}"))?;
-    BROWSERS.held().entry(view.label().to_string()).or_default();
+    crate::open_page::built(view.label());
     crate::page_style::worn(&view);
     let zoom = crate::page_scale::web(1.0);
     if (zoom - 1.0).abs() > 0.01 {
@@ -629,7 +628,7 @@ fn reporting(
 }
 fn listening(app: &AppHandle, view: Webview, address: Url, scripts: String) {
     let label = view.label().to_string();
-    ONWARD.held().waits(&label, address);
+    crate::open_page::of(&label, |page| page.onward.waits(address));
     let window = view.window().label().to_string();
     let (hearing, holder) = (app.clone(), window.clone());
     orden_base::lane::aside(move || {
@@ -737,7 +736,8 @@ impl From<&Pane> for crate::web_follow::Bounds {
 pub fn web_navigate(app: AppHandle, tab: String, url: String) -> Result<(), String> {
     let at = address(&url)?;
     let view = found(&app, &tab)?;
-    let Some(at) = ONWARD.held().asked(view.label(), at) else {
+    let now = crate::open_page::of(view.label(), |page| page.onward.asked(at)).flatten();
+    let Some(at) = now else {
         return Ok(());
     };
     crate::engine::go(&view, &at);
@@ -916,19 +916,13 @@ async fn photographed(view: Webview, quick: bool) -> Result<Option<String>, Stri
         }
     })
 }
-type Waiting = Vec<tauri::async_runtime::Sender<()>>;
-static BROWSERS: Mutex<BTreeMap<String, Waiting>> = Mutex::new(BTreeMap::new());
 async fn ended(app: &AppHandle, label: &str) {
-    let mut waiting = {
-        let mut browsers = BROWSERS.held();
-        let ending = browsers.get_mut(label).filter(|_| app.get_webview(label).is_none());
-        let Some(waits) = ending else {
-            return;
-        };
-        let (sending, waiting) = tauri::async_runtime::channel(1);
-        waits.push(sending);
-        waiting
-    };
+    let (sending, mut waiting) = tauri::async_runtime::channel::<()>(1);
+    crate::open_page::of(label, |page| {
+        if app.get_webview(label).is_none() {
+            page.waiting.push(sending);
+        }
+    });
     let _ = waiting.recv().await;
 }
 pub fn close_page(app: &AppHandle, label: &str) {
@@ -948,10 +942,7 @@ fn left(app: &AppHandle, label: &str) {
         crate::web_pass::forget(&tab);
     }
     crate::keyboard::closed(app, label);
-    crate::web_follow::unfollow(label);
-    crate::web_cut::uncut(label);
-    crate::web_drawing::forget(label);
-    crate::web_sound::forget(label);
+    crate::open_page::of(label, |page| page.shown = crate::open_page::Shown::default());
     crate::engine::devtools::let_go_of(label);
 }
 pub fn gone(app: &AppHandle, label: &str) {
@@ -963,9 +954,7 @@ pub fn gone(app: &AppHandle, label: &str) {
         let _ = view.close();
     }
     left(app, label);
-    crate::web_typed::forget(label);
-    crate::web_orphans::claim(label);
-    BROWSERS.held().remove(label);
+    crate::open_page::gone(label);
 }
 pub fn found(app: &AppHandle, tab: &str) -> Result<Webview, String> {
     label_of(tab)
@@ -997,22 +986,21 @@ mod tests {
     #[test]
     fn an_address_asked_before_a_new_page_goes_to_its_first_is_where_it_ends() {
         let mut onward = Onward::default();
-        onward.waits("t", "first");
-        assert_eq!(onward.asked("t", "walked"), None);
-        assert_eq!(onward.next("t"), Some("walked"));
-        assert_eq!(onward.next("t"), None);
-        assert_eq!(onward.asked("t", "later"), Some("later"));
+        onward.waits("first");
+        assert_eq!(onward.asked("walked"), None);
+        assert_eq!(onward.next(), Some("walked"));
+        assert_eq!(onward.next(), None);
+        assert_eq!(onward.asked("later"), Some("later"));
     }
     #[test]
     fn an_address_asked_while_the_first_is_sent_goes_after_it() {
         let mut onward = Onward::default();
-        onward.waits("t", "first");
-        assert_eq!(onward.next("t"), Some("first"));
-        assert_eq!(onward.asked("t", "walked"), None);
-        assert_eq!(onward.asked("u", "elsewhere"), Some("elsewhere"));
-        assert_eq!(onward.next("t"), Some("walked"));
-        assert_eq!(onward.next("t"), None);
-        assert_eq!(onward.asked("t", "later"), Some("later"));
+        onward.waits("first");
+        assert_eq!(onward.next(), Some("first"));
+        assert_eq!(onward.asked("walked"), None);
+        assert_eq!(onward.next(), Some("walked"));
+        assert_eq!(onward.next(), None);
+        assert_eq!(onward.asked("later"), Some("later"));
     }
     #[test]
     fn a_window_of_the_page_s_own_content_opens_where_its_address_lives() {

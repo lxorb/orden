@@ -1,28 +1,11 @@
-use orden_base::Held as _;
-use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager as _};
 
 pub const UNCLAIMED_FOR: Duration = Duration::from_secs(10);
-#[derive(Default)]
-struct Kept {
-    pages: HashMap<String, Instant>,
+fn waited(since: Instant, now: Instant) -> bool {
+    now.duration_since(since) >= UNCLAIMED_FOR
 }
-impl Kept {
-    fn keep(&mut self, page: &str, now: Instant) {
-        self.pages.insert(page.to_string(), now);
-    }
-    fn claim(&mut self, page: &str) -> bool {
-        self.pages.remove(page).is_some()
-    }
-    fn unclaimed(&mut self, now: Instant) -> Vec<String> {
-        let waited = |_: &String, since: &mut Instant| now.duration_since(*since) >= UNCLAIMED_FOR;
-        self.pages.extract_if(waited).map(|(page, _)| page).collect()
-    }
-}
-static KEPT: LazyLock<Mutex<Kept>> = LazyLock::new(Mutex::default);
 #[derive(Debug, PartialEq, Eq)]
 enum Left {
     Page,
@@ -40,19 +23,22 @@ fn left(label: &str, lingering: bool) -> Left {
 }
 pub fn app_reloaded(app: &AppHandle, window: &str) {
     let now = Instant::now();
+    let mut kept = false;
     for (label, view) in app.webviews() {
         if label == window || view.window().label() != window {
             continue;
         }
         match left(&label, crate::downloads::lingers(app, &label)) {
             Left::Lingering => continue,
-            Left::Page => KEPT.held().keep(&label, now),
+            Left::Page => {
+                kept |= crate::open_page::of(&label, |page| page.unclaimed = Some(now)).is_some();
+            }
             Left::Other => {}
         }
         crate::page_hide::out_of_sight(&view);
         let _ = view.hide();
     }
-    if KEPT.held().pages.is_empty() {
+    if !kept {
         return;
     }
     let app = app.clone();
@@ -60,31 +46,30 @@ pub fn app_reloaded(app: &AppHandle, window: &str) {
         std::thread::sleep(UNCLAIMED_FOR);
         let closing = app.clone();
         let _ = app.run_on_main_thread(move || {
-            let gone = KEPT.held().unclaimed(Instant::now());
-            for page in gone {
+            let now = Instant::now();
+            let overdue = |since: &mut Instant| waited(*since, now);
+            for (page, _) in crate::open_page::each(|page| page.unclaimed.take_if(overdue)) {
                 crate::web_tabs::close_page(&closing, &page);
             }
         });
     });
 }
 pub fn claim(page: &str) -> bool {
-    KEPT.held().claim(page)
+    crate::open_page::of(page, |page| page.unclaimed.take()).flatten().is_some()
 }
 #[cfg(test)]
 mod tests {
-    use super::{left, Duration, Instant, Kept, Left, UNCLAIMED_FOR};
+    use super::{claim, left, waited, Duration, Instant, Left, UNCLAIMED_FOR};
 
     #[test]
     fn a_page_the_reloaded_app_does_not_claim_in_time_is_closed_and_a_claimed_one_is_kept() {
         let start = Instant::now();
-        let mut kept = Kept::default();
-        kept.keep("web-a", start);
-        kept.keep("web-b", start);
-        assert!(kept.claim("web-a"));
-        assert!(!kept.claim("web-a"));
-        assert_eq!(kept.unclaimed(start + Duration::from_secs(1)), Vec::<String>::new());
-        assert_eq!(kept.unclaimed(start + UNCLAIMED_FOR), vec!["web-b".to_string()]);
-        assert!(!kept.claim("web-b"));
+        crate::open_page::built("web-claimed/global");
+        crate::open_page::of("web-claimed/global", |page| page.unclaimed = Some(start));
+        assert!(claim("web-claimed/global"));
+        assert!(!claim("web-claimed/global"));
+        assert!(!waited(start, start + Duration::from_secs(1)));
+        assert!(waited(start, start + UNCLAIMED_FOR));
     }
     #[test]
     fn a_reload_hides_every_view_the_app_does_not_own_keeps_tab_pages_and_leaves_downloads_alone() {

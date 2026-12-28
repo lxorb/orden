@@ -1,7 +1,3 @@
-use orden_base::Held as _;
-use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
-
 use serde::Deserialize;
 use tauri::{Manager as _, PhysicalPosition, PhysicalSize, Rect, Window, WindowEvent};
 
@@ -62,15 +58,11 @@ pub fn fitted(hole: Bounds, frame: &Frame, now: Extent) -> Bounds {
     );
     Bounds { x: left, y: top, width: (right - left).max(1.0), height: (bottom - top).max(1.0) }
 }
-#[derive(Clone, Copy)]
-struct Followed {
+#[derive(Clone)]
+pub struct Followed {
+    window: String,
     hole: Bounds,
     frame: Frame,
-}
-static FOLLOWING: LazyLock<Mutex<HashMap<String, (String, Followed)>>> =
-    LazyLock::new(Mutex::default);
-fn following<T>(look: impl FnOnce(&mut HashMap<String, (String, Followed)>) -> T) -> T {
-    look(&mut FOLLOWING.held())
 }
 #[must_use]
 fn extent(width: u32, height: u32, scale: f64) -> Option<Extent> {
@@ -90,17 +82,10 @@ pub fn placed(
     frame: Option<Frame>,
     shown: bool,
 ) -> Bounds {
-    let Some(frame) = frame.filter(|_| shown && FOLLOWS_THE_WINDOW) else {
-        unfollow(label);
-        return hole;
-    };
-    following(|all| {
-        all.insert(label.to_string(), (window.label().to_string(), Followed { hole, frame }))
-    });
-    extent_of(window).map_or(hole, |now| fitted(hole, &frame, now))
-}
-pub fn unfollow(label: &str) {
-    following(|all| all.remove(label));
+    let frame = frame.filter(|_| shown && FOLLOWS_THE_WINDOW);
+    let followed = frame.map(|frame| Followed { window: window.label().to_string(), hole, frame });
+    crate::open_page::of(label, |page| page.shown.followed = followed);
+    frame.zip(extent_of(window)).map_or(hole, |(frame, now)| fitted(hole, &frame, now))
 }
 #[must_use]
 #[allow(clippy::cast_possible_truncation)]
@@ -140,13 +125,8 @@ pub fn heard(window: &Window, event: &WindowEvent) {
     let Some(now) = now else {
         return;
     };
-    let mine: Vec<(String, Followed)> = following(|all| {
-        all.iter()
-            .filter(|(_, (held, _))| held == window.label())
-            .map(|(label, (_, one))| (label.clone(), *one))
-            .collect()
-    });
-    for (label, one) in mine {
+    let mine = |one: &Followed| one.window == window.label();
+    for (label, one) in crate::open_page::each(|page| page.shown.followed.clone().filter(mine)) {
         if let Some(view) = window.app_handle().get_webview(&label) {
             let bounds = fitted(one.hole, &one.frame, now);
             let (_, _, width, height) = edges(bounds, scale);

@@ -1,7 +1,5 @@
 use std::collections::{HashMap, HashSet};
-use std::sync::{LazyLock, Mutex};
 
-use orden_base::Held as _;
 use serde_json::Value;
 use tauri::Webview;
 
@@ -10,26 +8,24 @@ pub const SCRIPT: &str =
     "addEventListener('orden-sound', (event) => globalThis.ordenSounds?.(String(event.detail)))";
 pub const BINDING: &str = "ordenSounds";
 #[derive(Default)]
-struct Page {
+pub struct Sounds {
     sounding: HashSet<(Option<String>, i64)>,
     tops: HashMap<String, String>,
 }
-impl Page {
+impl Sounds {
     fn hushed(&mut self, session: &str) {
         self.sounding.retain(|(one, _)| one.as_deref() != Some(session));
     }
 }
-static PAGES: LazyLock<Mutex<HashMap<String, Page>>> = LazyLock::new(Mutex::default);
-fn changed(view: &Webview, change: impl FnOnce(&mut Page)) {
-    let playing = {
-        let mut pages = PAGES.held();
-        let page = pages.entry(view.label().to_owned()).or_default();
-        let before = !page.sounding.is_empty();
-        change(page);
-        let now = !page.sounding.is_empty();
+fn changed(view: &Webview, change: impl FnOnce(&mut Sounds)) {
+    let playing = crate::open_page::of(view.label(), |page| {
+        let sounds = &mut page.shown.sounds;
+        let before = !sounds.sounding.is_empty();
+        change(sounds);
+        let now = !sounds.sounding.is_empty();
         (now != before).then_some(now)
-    };
-    if let Some(playing) = playing {
+    });
+    if let Some(playing) = playing.flatten() {
         crate::web_page::sounds(view, playing);
     }
 }
@@ -68,7 +64,4 @@ pub fn left(view: &Webview, session: &str) {
         page.tops.remove(session);
         page.hushed(session);
     });
-}
-pub fn forget(label: &str) {
-    PAGES.held().remove(label);
 }

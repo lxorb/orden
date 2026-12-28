@@ -1,7 +1,3 @@
-use orden_base::Held as _;
-use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
-
 use serde::Deserialize;
 use tauri::Webview;
 
@@ -158,26 +154,19 @@ pub(crate) fn at_once<T>(change: impl FnOnce() -> T) -> T {
     }
     done
 }
-static GIVEN: LazyLock<Mutex<Given>> = LazyLock::new(Mutex::default);
-type Given = HashMap<String, (Option<Cut>, Foot, Shape)>;
-fn given<T>(look: impl FnOnce(&mut Given) -> T) -> T {
-    look(&mut GIVEN.held())
-}
+pub type Given = Option<(Option<Cut>, Foot, Shape)>;
 pub fn apply(view: &Webview, cut: Option<Cut>, wide: u32, tall: u32, scale: f64, corner: Foot) {
     let shape = shape_of(cut.as_ref(), wide, tall, scale, corner);
-    let label = view.label().to_string();
-    let changed = given(|all| {
-        let before = all.get(&label).and_then(|(_, _, one)| one.clone());
-        all.insert(label, (cut, corner, shape.clone()));
-        before != shape
+    let before = crate::open_page::of(view.label(), |page| {
+        page.shown.cut.replace((cut, corner, shape.clone())).and_then(|(_, _, one)| one)
     });
-    if changed {
+    if before.is_some_and(|before| before != shape) {
         engine::shape(view, shape);
     }
 }
 pub fn refit(view: &Webview, wide: u32, tall: u32, scale: f64) {
-    let kept = given(|all| all.get(view.label()).map(|(cut, corner, _)| (cut.clone(), *corner)));
-    if let Some((cut, corner)) = kept.filter(|(cut, corner)| {
+    let kept = crate::open_page::of(view.label(), |page| page.shown.cut.clone()).flatten();
+    if let Some((cut, corner, _)) = kept.filter(|(cut, corner, _)| {
         let (left, right) = corner.sides();
         cut.is_some() || left > 0.0 || right > 0.0
     }) {
@@ -186,9 +175,6 @@ pub fn refit(view: &Webview, wide: u32, tall: u32, scale: f64) {
 }
 pub fn takes(view: &Webview, on: bool) {
     engine::takes(view, on);
-}
-pub fn uncut(label: &str) {
-    given(|all| all.remove(label));
 }
 #[cfg(target_os = "linux")]
 mod engine {

@@ -1,51 +1,48 @@
-use orden_base::Held as _;
-use std::collections::HashMap;
-use std::sync::{LazyLock, Mutex};
-
 use serde_json::Value;
 
 pub const SCRIPT: &str = include_str!("web_typed.js");
 pub const BINDING: &str = "ordenTyped";
-#[derive(Default)]
-struct Typed {
-    pages: HashMap<String, Option<bool>>,
+#[derive(Clone, Copy, Default, PartialEq)]
+pub enum Typed {
+    #[default]
+    Unheard,
+    Unsure,
+    No,
+    Yes,
 }
 impl Typed {
-    fn followed(&mut self, label: &str) {
-        self.pages.entry(label.to_owned()).or_insert(Some(false));
-    }
-    fn heard(&mut self, label: &str) {
-        self.pages.insert(label.to_owned(), Some(true));
-    }
-    fn arrived(&mut self, label: &str, session: Option<&str>, navigated: &Value) {
-        if session.is_some() || navigated.pointer("/frame/parentId").is_some() {
-            return;
-        }
-        if let Some(typed) = self.pages.get_mut(label) {
-            let anew = navigated["type"] != "BackForwardCacheRestore";
-            *typed = anew.then_some(false);
+    fn followed(&mut self) {
+        if *self == Self::Unheard {
+            *self = Self::No;
         }
     }
-    fn said(&self, label: &str) -> Option<bool> {
-        self.pages.get(label).copied().flatten()
+    fn arrived(&mut self, session: Option<&str>, navigated: &Value) {
+        let within = session.is_some() || navigated.pointer("/frame/parentId").is_some();
+        if !within && *self != Self::Unheard {
+            let back = navigated["type"] == "BackForwardCacheRestore";
+            *self = if back { Self::Unsure } else { Self::No };
+        }
+    }
+    fn said(self) -> Option<bool> {
+        match self {
+            Self::Unheard | Self::Unsure => None,
+            Self::No => Some(false),
+            Self::Yes => Some(true),
+        }
     }
 }
-static TYPED: LazyLock<Mutex<Typed>> = LazyLock::new(Mutex::default);
 pub fn followed(label: &str) {
-    TYPED.held().followed(label);
+    crate::open_page::of(label, |page| page.typed.followed());
 }
 pub fn heard(label: &str) {
-    TYPED.held().heard(label);
+    crate::open_page::of(label, |page| page.typed = Typed::Yes);
 }
 pub fn arrived(label: &str, session: Option<&str>, navigated: &Value) {
-    TYPED.held().arrived(label, session, navigated);
-}
-pub fn forget(label: &str) {
-    TYPED.held().pages.remove(label);
+    crate::open_page::of(label, |page| page.typed.arrived(session, navigated));
 }
 #[must_use]
 pub fn said(label: &str) -> Option<bool> {
-    TYPED.held().said(label)
+    crate::open_page::of(label, |page| page.typed.said()).flatten()
 }
 #[cfg(test)]
 mod tests {
@@ -55,20 +52,20 @@ mod tests {
     #[test]
     fn a_page_is_untyped_only_while_every_frame_of_this_document_was_listened_to() {
         let mut typed = Typed::default();
-        assert_eq!(typed.said("p"), None);
-        typed.arrived("p", None, &json!({ "frame": { "id": "1" }, "type": "Navigation" }));
-        assert_eq!(typed.said("p"), None);
-        typed.followed("p");
-        assert_eq!(typed.said("p"), Some(false));
-        typed.heard("p");
-        typed.arrived("p", None, &json!({ "frame": { "id": "2", "parentId": "1" } }));
-        typed.arrived("p", Some("another site"), &json!({ "frame": { "id": "3" } }));
-        assert_eq!(typed.said("p"), Some(true));
-        typed.arrived("p", None, &json!({ "frame": { "id": "1" }, "type": "Navigation" }));
-        assert_eq!(typed.said("p"), Some(false));
+        assert_eq!(typed.said(), None);
+        typed.arrived(None, &json!({ "frame": { "id": "1" }, "type": "Navigation" }));
+        assert_eq!(typed.said(), None);
+        typed.followed();
+        assert_eq!(typed.said(), Some(false));
+        typed = Typed::Yes;
+        typed.arrived(None, &json!({ "frame": { "id": "2", "parentId": "1" } }));
+        typed.arrived(Some("another site"), &json!({ "frame": { "id": "3" } }));
+        assert_eq!(typed.said(), Some(true));
+        typed.arrived(None, &json!({ "frame": { "id": "1" }, "type": "Navigation" }));
+        assert_eq!(typed.said(), Some(false));
         let back = json!({ "frame": { "id": "1" }, "type": "BackForwardCacheRestore" });
-        typed.arrived("p", None, &back);
-        assert_eq!(typed.said("p"), None);
+        typed.arrived(None, &back);
+        assert_eq!(typed.said(), None);
     }
     #[test]
     fn the_script_hears_typing_in_every_frame_and_says_through_the_binding() {
