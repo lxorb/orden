@@ -73,9 +73,9 @@ describe('a space written with underlined headings', () => {
       [`${SPACE}/c.md`]: 'Third\n=====\n',
       [`${SPACE}/d.md`]: 'Fourth\n=====\n',
     })
-    const typed = { path: `${SPACE}/a.md`, dirty: false, revision: 2, shared: null }
-    const unsaved = { path: `${SPACE}/c.md`, dirty: true, revision: 0, shared: null }
-    const live = { path: `${SPACE}/d.md`, dirty: false, revision: 0, shared: 'room' }
+    const typed = { path: `${SPACE}/a.md`, dirty: false, revision: 2, shared: null, text: 'Title\n=====\n' }
+    const unsaved = { path: `${SPACE}/c.md`, dirty: true, revision: 0, shared: null, text: 'Third\n=====\n' }
+    const live = { path: `${SPACE}/d.md`, dirty: false, revision: 0, shared: 'room', text: 'Fourth\n=====\n' }
     const open = [typed, unsaved, live]
     const writing = {
       ...ws,
@@ -86,6 +86,9 @@ describe('a space written with underlined headings', () => {
     expect(disk.get(`${SPACE}/b.md`)).toBe('# Other\n')
     expect(disk.get(`${SPACE}/c.md`)).toBe('Third\n=====\n')
     expect(disk.get(`${SPACE}/d.md`)).toBe('Fourth\n=====\n')
+    expect(kept.get('orden:rewrites-owed')).toEqual({
+      [SETEXT_KEY]: ['a', 'c', 'd'].map((one) => `${SPACE}/${one}.md`),
+    })
   })
   test('is not walked again once it has been', async () => {
     const ws = space({ [`${SPACE}/a.md`]: 'Title\n=====\n' })
