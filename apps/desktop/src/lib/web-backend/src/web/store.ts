@@ -19,7 +19,15 @@ import {
   windows,
 } from '../../../platform/src/api'
 import { type SpaceLook, unawaited } from '@orden/contracts'
-import { asked, askedAll, heldDatabase, newVersion, type Steps, versionOf } from '../../../held-database/src/api'
+import {
+  asked,
+  askedAll,
+  heldDatabase,
+  keysFrom,
+  newVersion,
+  type Steps,
+  versionOf,
+} from '../../../held-database/src/api'
 import { PDF_SIDECAR } from '@orden/markdown/links'
 import { assetWritten, showAssets } from './asset-blobs'
 import { carriedName } from './carry-database'
@@ -455,7 +463,7 @@ const OWN: Rows = {
     paths: (root = '/') =>
       database.within('files', 'readonly', (s) => s.getAllKeys(below(root)) as IDBRequest<string[]>),
     async at(paths) {
-      const range = IDBKeyRange.bound(paths[0], paths.at(-1))
+      const range = keysFrom(paths[0] ?? '', `${paths.at(-1) ?? ''}\0`)
       const rows = await database.within<FileRow[]>('files', 'readonly', (s) => s.getAll(range))
       return rows.map((row) => ({ ...row, content: unmarked(row.content) }))
     },

@@ -1,3 +1,4 @@
+import 'fake-indexeddb/auto'
 import { NEVER_OVER } from '@orden/contracts'
 import type { AgentAnswer, AgentCaller } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
@@ -67,7 +68,7 @@ beforeEach(() => {
   answer = agreed
 })
 describe('every user action in the time tracker has an agent verb', () => {
-  type NotTheReaders = 'ready' | 'opened' | 'keeps' | 'isLast' | 'keepMinutes' | 'minutesRead' | 'exchange'
+  type NotTheReaders = 'ready' | 'opened' | 'settled' | 'keeps' | 'isLast' | 'keepMinutes' | 'minutesRead' | 'exchange'
   const BY_VERB: Record<Exclude<keyof TimeStore, NotTheReaders>, string> = {
     activity: 'time_activities list',
     addActivity: 'time_activities create',
@@ -143,6 +144,8 @@ describe('an agent at the time tracker', () => {
     vi.resetModules()
     ;({ OPS, timeVerbs } = await import('./agent'))
     ;({ time } = await import('./time.svelte'))
+    vi.stubGlobal('indexedDB', new IDBFactory())
+    await time.opened({ owner: null, server: null, device: 'here' })
   })
   const made = (...names: string[]) =>
     Promise.all(names.map((name) => result('time_activities', { op: 'create', name })))
@@ -379,7 +382,8 @@ describe('an agent at the time tracker', () => {
     expect(time.span(block.id)).toMatchObject({ start: DAY + 10 * H, end: DAY + 14 * H })
   })
   test('a change the disk refuses fails for the agent too, and is not in what it reads next', async () => {
-    await time.opened({ owner: null, server: null, device: 'here' })
+    vi.stubGlobal('indexedDB', undefined)
+    await time.opened({ owner: 'someone', server: null, device: 'here' })
     expect(await run('time_activities', { op: 'create', name: 'Reading' })).toMatchObject({
       ok: false,
       code: 'failed',

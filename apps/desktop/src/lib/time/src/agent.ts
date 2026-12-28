@@ -138,7 +138,7 @@ function blockNamed(call: Call, name = 'id'): Span {
 }
 async function awake(): Promise<void> {
   await import('./start.svelte')
-  await time.minutes(0, 0)
+  await time.settled()
 }
 
 type Plan = (spans: readonly Span[], now: number) => readonly Write[]

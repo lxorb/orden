@@ -294,6 +294,7 @@ describe('the time a person records', () => {
     store.keepMinutes([minute(0), minute(60_000)], 10 * day)
     await new Promise((go) => setTimeout(go, 20))
     expect((await store.minutes(0, day)).map((one) => one.at)).toEqual([0, 60_000])
+    expect([await store.minutes(0, 0), await store.minutes(day, 0)]).toEqual([[], []])
     store.keepMinutes([minute(100 * day)], 100 * day)
     await new Promise((go) => setTimeout(go, 20))
     expect((await store.minutes(0, 101 * day)).map((one) => one.at)).toEqual([100 * day])

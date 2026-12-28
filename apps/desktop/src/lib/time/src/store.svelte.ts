@@ -97,7 +97,7 @@ export class TimeStore {
     this.owner = how.owner
     return this.settled(how.owner)
   }
-  private settled(owner = this.owner): Promise<void> {
+  settled(owner = this.owner): Promise<void> {
     this.opening = this.opening
       .then(() => (owner === undefined || owner === this.records.owner ? undefined : this.switchTo(owner)))
       .catch((error: unknown) => {

@@ -16,7 +16,7 @@ type Law = { law: string; pattern: RegExp } & ({ only: AtLeastOne } | { wrong: A
 const ONLY_IN: Law[] = [
   {
     law: 'a database of the browser is reached through held-database, which lists its name and lands a change whole',
-    pattern: /\bindexedDB\s*\??\.\w/,
+    pattern: /\bindexedDB\s*\??\.(?!cmp\b)\w/,
     only: [
       'lib/held-database/src/held-database.ts',
       'lib/storage/src/storage.ts',

@@ -1,4 +1,12 @@
-import { asked, askedAll, type DatabaseName, heldDatabase, newVersion, versionOf } from '../../held-database/src/api'
+import {
+  asked,
+  askedAll,
+  type DatabaseName,
+  heldDatabase,
+  keysFrom,
+  newVersion,
+  versionOf,
+} from '../../held-database/src/api'
 import { type Following, isRecord, windows } from '../../platform/src/api'
 import { alike, keyOf, type Next, type Reached, type Row, type Value } from './ledger'
 import { type Minute, minuteValue } from './minutes'
@@ -79,8 +87,7 @@ export async function openTimeDisk(owner: string | null, line = windows): Promis
         minutes.delete(IDBKeyRange.upperBound(minutesTo))
       }),
     minutes: async (from, to) => {
-      const range = IDBKeyRange.bound(from, to, false, true)
-      const all = await held.within<unknown[]>(MINUTES, 'readonly', (minutes) => minutes.getAll(range))
+      const all = await held.within<unknown[]>(MINUTES, 'readonly', (minutes) => minutes.getAll(keysFrom(from, to)))
       return all.map(minuteValue).filter((one): one is Minute => one !== null)
     },
     keepMinutes: (minutes, before) =>
