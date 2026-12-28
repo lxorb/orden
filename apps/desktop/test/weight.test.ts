@@ -112,7 +112,7 @@ const graph = eagerGraph(ENTRY)
 const reached = (entry: string) =>
   eagerGraph(join(import.meta.dirname, '../src', entry)).files.map((one) => one.replace(/\\/g, '/'))
 const BUDGET = 2_380_000
-const MOST_FILES = 561
+const MOST_FILES = 560
 const MOST_TEXT = 6_500
 const LAZY_PACKAGES =
   /^(lucide$|lucide-static|katex|node-emoji|@replit\/codemirror-vim|mermaid|flowchart\.js|pdfjs-dist|docx|jszip|pdf-lib|emojilib|unicode-emoji-json|@tauri-apps\/|yjs|y-protocols|turndown|@codemirror\/(language-data|lang-(html|css|javascript)|autocomplete|search)$|@lezer\/(html|css|javascript|lr)$)/
