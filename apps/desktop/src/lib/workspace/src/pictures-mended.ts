@@ -1,6 +1,7 @@
 import { embedKind, type LinkKind } from '@orden/markdown/links'
 import { pictureEdits, pictureLinks, pictureName, pictureSource } from '@orden/markdown/pictures-written'
 import { type Change, changeOf } from '@orden/scan/search/replace'
+import { keptAway } from '../../away/src/api'
 import { links } from '../../link-index/src/api'
 import { afterQuiet, isPictureCopy, joinPath, log, samePath, withinSpace } from '../../platform/src/api'
 import { storeImage, uploadsPictures } from './assets'
@@ -42,7 +43,9 @@ export async function mendPictures(ws: HoldsNotes, root: string, only?: readonly
   await links.scanned()
   if (!samePath(links.rootOf(), root)) return 0
   const changes: Change[] = []
-  for (const path of only ?? brokenIn(root)) {
+  const broken = only ?? brokenIn(root)
+  await keptAway.bringAhead(broken)
+  for (const path of broken) {
     if (!samePath(ws.activeSpace?.root, root)) return 0
     if (beingWritten(ws, path)) continue
     const before = await noteText(ws, path)

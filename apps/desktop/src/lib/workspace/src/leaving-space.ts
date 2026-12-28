@@ -1,3 +1,4 @@
+import { keptAway } from '../../away/src/api'
 import { links } from '../../link-index/src/api'
 import { entryOnDisk, isMarkdownPath, log, onDisk, removeTaking } from '../../platform/src/api'
 import { changeText, copyPath, type HoldsOpen, turned, unwritten } from '../../file-writes/src/api'
@@ -40,7 +41,9 @@ export async function leavingSpace(ws: Leaves, from: string, folder: string, to:
     await chatsBack()
   }
   try {
-    for (const { path: note } of filesOf(entry).filter((one) => isMarkdownPath(one.path))) {
+    const notes = filesOf(entry).flatMap(({ path }) => (isMarkdownPath(path) ? [path] : []))
+    await keptAway.bringAhead(notes)
+    for (const note of notes) {
       const before = await ws.noteText(note)
       const path = to + note.slice(entry.path.length)
       const left = before === null ? null : await links.leaving(before, note, path, along)

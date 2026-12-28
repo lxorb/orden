@@ -1,6 +1,7 @@
 import type { Query } from '@orden/scan/search/query'
 import type { ItemMeta, MetaPatch } from '@orden/sync-core'
 import { type Change, changeOf, type Edit } from '@orden/scan/search/replace'
+import { keptAway } from '../../away/src/api'
 import { amend, isString, relativeTo, samePath, stored, type StoredKey } from '../../platform/src/api'
 import { type HoldsNotes, noteText } from './note-text'
 import { beingWritten, carriedOut, owedIn } from './unasked'
@@ -41,7 +42,6 @@ function markDone(how: Rewrite, root: string) {
   amend(how.done, (was) => [...rootsIn(was()), root])
 }
 async function readable(root: string, how: Rewrite): Promise<((path: string) => boolean) | null> {
-  const { keptAway } = await import('../../away/src/api')
   if (!keptAway.under(root).length) return () => true
   const underlined = new Set<string>()
   const ended = await keptAway.search(root, how.query, [], MOST_UNDERLINED, (found) => {
@@ -90,9 +90,11 @@ export async function rewriteOnce(
   if (!reads) return 0
   const changes: Change[] = []
   const unread: string[] = []
-  for (const path of done ? owed : ws.notes.map((note) => note.path)) {
+  const read = (done ? owed : ws.notes.map((note) => note.path)).filter(reads)
+  await keptAway.bringAhead(read)
+  for (const path of read) {
     if (!samePath(ws.activeSpace?.root, root)) return 0
-    if (!reads(path) || (!done && beingWritten(ws, path))) continue
+    if (!done && beingWritten(ws, path)) continue
     const before = await noteText(ws, path)
     if (before === null) {
       if (done && ws.notes.some((note) => samePath(note.path, path))) unread.push(path)

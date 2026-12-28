@@ -162,6 +162,39 @@ describe('a browser moving a folder of notes it keeps no words of', () => {
     expect(asked).toEqual([['fetch-away', { path: `${ROOT}/F/a.md` }]])
     expect(keptAway.under(`${ROOT}/F`).map((one) => one.path)).toEqual([`${ROOT}/F/b.md`])
   })
+  test('are brought back many at a time through the window syncing, which hands an opened one over meanwhile', async () => {
+    const paths = [`${ROOT}/F/a.md`, `${ROOT}/F/b.md`]
+    const engine = await leading('a')
+    const held: Record<string, () => void> = {}
+    vi.spyOn(engine, 'fetch').mockImplementation(
+      (...some) => new Promise((done) => (held[some.join()] = () => done(true))),
+    )
+    const said = heard('sync-said')
+    other.say('sync-ask', { account: 'a', id: 'f1', what: 'fetch-many', args: { paths } })
+    other.say('sync-ask', { account: 'a', id: 'f2', what: 'fetch-away', args: { path: paths[1] } })
+    await vi.waitFor(() => expect(Object.keys(held)).toEqual([paths.join(), paths[1]]))
+    held[paths[1] ?? '']?.()
+    await vi.waitFor(() => expect(said.map((one) => [one.id, one.value])).toEqual([['f2', true]]))
+    held[paths.join()]?.()
+    await vi.waitFor(() => expect(said.map((one) => [one.id, one.value])).toContainEqual(['f1', true]))
+  })
+  test('are asked for together in another window, and one by one of an older window that knows no such question', async () => {
+    const asked: unknown[] = []
+    let older = false
+    following('b', (one) => {
+      asked.push([one.what, one.args])
+      answer(one, 'sync-said', older ? null : true)
+    })
+    const paths = [`${ROOT}/a.md`, `${ROOT}/b.md`]
+    other.say('sync-away', { account: 'b', files: [away('a.md'), away('b.md')] })
+    await keptAway.bringAhead(paths)
+    expect(asked).toEqual([['fetch-many', { paths }]])
+    expect(keptAway.all()).toEqual([])
+    older = true
+    other.say('sync-away', { account: 'b', files: [away('a.md'), away('b.md')] })
+    await keptAway.bringAhead(paths)
+    expect(keptAway.all().map((one) => one.path)).toEqual(paths)
+  })
   test('a search in another window hears each page as it is found, even from an older window', async () => {
     let streams = true
     const finals: (() => void)[] = []

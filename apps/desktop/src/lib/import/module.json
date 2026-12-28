@@ -3,6 +3,7 @@
   "layer": "features",
   "dependsOn": [
     "contracts",
+    "away",
     "bases",
     "markdown",
     "pdf",

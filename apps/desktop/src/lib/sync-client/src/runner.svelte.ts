@@ -335,7 +335,7 @@ class Runner {
     if (isNative()) return
     keptAway.reach(
       (path) => engine.awayAt(path),
-      (path) => this.fetchAway(engine, path),
+      (...paths) => this.fetchAway(engine, ...paths),
     )
   }
   private async running(user: { id: string }, live: () => boolean): Promise<Engine | null> {
@@ -1118,7 +1118,7 @@ class Runner {
         else if (is === undefined && !engine.isLive(id)) await this.telling.gone(path, 'file')
       }
     }
-    const back = keptAway.keep(files, (path) => this.fetchAway(engine, path))
+    const back = keptAway.keep(files, (...paths) => this.fetchAway(engine, ...paths))
     const said = files.map((one) => `${one.id}\0${one.path}\0${String(one.size)}\0${String(one.modified)}`).join('\n')
     if (said !== this.awaySaid) {
       this.awaySaid = said
@@ -1128,11 +1128,11 @@ class Runner {
     if (back.length || files.length !== was.size) this.treeStale()
     for (const path of back) unawaited(workspace().arrived(path))
   }
-  private async fetchAway(engine: Engine, path: string): Promise<boolean> {
+  private async fetchAway(engine: Engine, ...paths: string[]): Promise<boolean> {
     if (this.current !== engine) return false
-    const here = await engine.fetch(path)
+    const here = await engine.fetch(...paths)
     if (here === 'gone') {
-      keptAway.letGoUnder(path)
+      for (const path of paths) keptAway.letGoUnder(path)
       return true
     }
     await this.awayHeard(engine, false)
@@ -1531,7 +1531,7 @@ class Runner {
         clearInterval(beat)
       }
     }
-    if (['search-away', 'live-file', 'live-hand'].includes(String(said.what))) void answer()
+    if (['search-away', 'fetch-many', 'live-file', 'live-hand'].includes(String(said.what))) void answer()
     else this.inTurn(answer)
   }
   private inTurn(run: () => Promise<void>) {
@@ -1575,7 +1575,7 @@ class Runner {
     else this.push(one.value.kind === 'op' ? whereOf(one.value.op) : { paths: [one.value.path] })
   }
   private async answering(said: Said): Promise<unknown> {
-    const args = (said.args ?? {}) as { path?: string; root?: string }
+    const args = (said.args ?? {}) as { path?: string; paths?: string[]; root?: string }
     if (said.what === 'pass') {
       const moved = await this.passNow()
       this.sayRows()
@@ -1598,6 +1598,10 @@ class Runner {
     if (said.what === 'fetch-away') {
       const engine = this.current
       return engine ? await this.fetchAway(engine, args.path ?? '') : false
+    }
+    if (said.what === 'fetch-many') {
+      const engine = this.current
+      return engine ? await this.fetchAway(engine, ...(args.paths ?? [])) : false
     }
     if (said.what === 'search-away') {
       return await searchedAway(said.args, (found) => {
@@ -1642,7 +1646,10 @@ class Runner {
     if (!Array.isArray(said)) return
     const files = (said as unknown[]).filter(isAway)
     const had = keptAway.all().length
-    const back = keptAway.keep(files, async (path) => (await this.ask('fetch-away', { path })) === true)
+    const back = keptAway.keep(files, async (path = '', ...more) => {
+      const said = more.length ? this.ask('fetch-many', { paths: [path, ...more] }) : this.ask('fetch-away', { path })
+      return (await said) === true
+    })
     keptAway.answeredBy(new Map(), async (root, query, terms, limit, onFound, excluded) => {
       let told = 0
       const found = await this.ask('search-away', { root, query, terms, limit, excluded }, (one) => {

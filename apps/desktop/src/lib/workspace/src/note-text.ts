@@ -1,3 +1,4 @@
+import { keptAway } from '../../away/src/api'
 import { canWriteAt, canWriteWordsAt } from '../../sharing/src/api'
 import { type Cause, type Entry, SomeUnwritten } from '@orden/contracts'
 import { todayOf } from '@orden/markdown/days'
@@ -29,6 +30,7 @@ export async function retagNotes(ws: HoldsNotes, from: string, to: string | null
   const { tagChanges } = await import('./tag-edits')
   const wears = await links.wearing(from)
   const paths = ws.notes.map((one) => one.path).filter((path) => wears(path) || ws.documentAt(path))
+  await keptAway.bringAhead(paths)
   const words = async (path: string) => (await noteText(ws, path)) ?? ((await look(path)).kind === 'gone' ? '' : null)
   const changes = await tagChanges(paths, from, to, words)
   return replaceInNotes(ws, changes)

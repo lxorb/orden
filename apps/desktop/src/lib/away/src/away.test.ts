@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest'
-import { keptAway } from './away.svelte'
+import { AHEAD_AT_ONCE, keptAway } from './away.svelte'
 
 test('a note just let go of is away at once, so a write brings it back first', async () => {
   const fetched: string[] = []
@@ -33,4 +33,19 @@ test('a note the syncing engine already keeps away is away before its list is re
   expect(fetched).toEqual(['/space/Board.canvas'])
   keptAway.clear()
   expect(keptAway.at('/space/Board.canvas')).toBeNull()
+})
+test('notes that are read one after the other are asked for together, and a batch that does not come stops no other', async () => {
+  const asked: string[][] = []
+  const paths = Array.from({ length: AHEAD_AT_ONCE + 2 }, (_, at) => `/space/${String(at)}.md`)
+  keptAway.keep(
+    paths.map((path) => ({ id: path, path, size: 1, modified: 1 })),
+    (...some) => {
+      asked.push(some)
+      return Promise.resolve(asked.length > 1)
+    },
+  )
+  await keptAway.bringAhead(['/space/Here.md', ...paths])
+  expect(asked).toEqual([paths.slice(0, AHEAD_AT_ONCE), paths.slice(AHEAD_AT_ONCE)])
+  expect(keptAway.all().map((one) => one.path)).toEqual(paths.slice(0, AHEAD_AT_ONCE))
+  keptAway.clear()
 })

@@ -4,6 +4,7 @@ import type { IndexedNote } from '@orden/scan/wire'
 import { SvelteSet } from 'svelte/reactivity'
 import { normalise, under, quietly } from '../../platform/src/api'
 
+type Fetch = (...paths: string[]) => Promise<boolean>
 interface Away {
   id: string
   path: string
@@ -19,22 +20,23 @@ type SearchAway = (
   excluded: readonly string[],
 ) => Promise<Ended>
 export const NOT_HERE = 'that note is not on this device, and the account could not be reached'
+export const AHEAD_AT_ONCE = 10
 class KeptAway {
   private files = $state.raw(new Map<string, Away>())
-  private fetch: ((path: string) => Promise<boolean>) | null = null
+  private fetch: Fetch | null = null
   private live: ((path: string) => Away | null) | null = null
   private scans: ReadonlyMap<string, IndexedNote> = new Map()
   private searching: SearchAway | null = null
   readonly fetching = new SvelteSet<string>()
   offline = $state(false)
-  keep(files: readonly Away[], fetch: (path: string) => Promise<boolean>): string[] {
+  keep(files: readonly Away[], fetch: Fetch): string[] {
     const next = new Map(files.map((one) => [normalise(one.path), one]))
     const back = [...this.files.keys()].filter((path) => !next.has(path))
     this.files = next
     this.fetch = fetch
     return back
   }
-  reach(live: (path: string) => Away | null, fetch: (path: string) => Promise<boolean>) {
+  reach(live: (path: string) => Away | null, fetch: Fetch) {
     this.live = live
     this.fetch = fetch
   }
@@ -95,17 +97,28 @@ class KeptAway {
     if (!this.at(path) || this.fetching.has(normalise(path))) return
     void this.bringBack(path)
   }
+  async bringAhead(paths: readonly string[]): Promise<void> {
+    const away = paths.map(normalise).filter((path) => this.at(path))
+    for (let at = 0; at < away.length; at += AHEAD_AT_ONCE) {
+      const some = away.slice(at, at + AHEAD_AT_ONCE)
+      await this.brought(some, some).catch(quietly)
+    }
+  }
   async bringBackUnder(path: string): Promise<boolean> {
     const base = normalise(path)
     const paths = this.under(base).map((one) => normalise(one.path))
-    if (!paths.length) return true
+    return !paths.length || this.waitedFor([base], paths)
+  }
+  async bringBack(path: string): Promise<boolean> {
+    const at = normalise(path)
+    return !!this.at(path) && this.waitedFor([at], [at])
+  }
+  private async waitedFor(asked: readonly string[], paths: readonly string[]): Promise<boolean> {
     if (!this.fetch) return false
     for (const one of paths) this.fetching.add(one)
     try {
-      const here = await this.fetch(base)
+      const here = await this.brought(asked, paths)
       this.offline = !here
-      const brought = new Set(paths)
-      if (here) this.files = new Map([...this.files].filter(([one]) => !brought.has(one)))
       return here
     } catch (error: unknown) {
       quietly(error)
@@ -115,22 +128,11 @@ class KeptAway {
       for (const one of paths) this.fetching.delete(one)
     }
   }
-  async bringBack(path: string): Promise<boolean> {
-    const at = normalise(path)
-    if (!this.at(path) || !this.fetch) return false
-    this.fetching.add(at)
-    try {
-      const here = await this.fetch(at)
-      this.offline = !here
-      if (here) this.files = new Map([...this.files].filter(([one]) => one !== at))
-      return here
-    } catch (error: unknown) {
-      quietly(error)
-      this.offline = true
-      return false
-    } finally {
-      this.fetching.delete(at)
-    }
+  private async brought(asked: readonly string[], paths: readonly string[]): Promise<boolean> {
+    const here = (await this.fetch?.(...asked)) ?? false
+    const back = new Set(paths)
+    if (here) this.files = new Map([...this.files].filter(([one]) => !back.has(one)))
+    return here
   }
 }
 export const keptAway = new KeptAway()

@@ -96,4 +96,19 @@ describe('old notes that carry their name as their first heading', () => {
     expect(disk.get(`${SPACE}/Plan.md`)).toBe('# Plan\n')
     expect(kept.get(TITLES_MOVED)).toEqual([SPACE])
   })
+  test('are asked for together where the browser keeps them away', async () => {
+    const notes = Object.fromEntries(['Plan', 'Trip', 'Road'].map((name) => [`${SPACE}/${name}.md`, `# ${name}\n`]))
+    const ws = space(notes)
+    const asked: string[][] = []
+    keptAway.keep(
+      Object.keys(notes).map((path) => ({ id: path, path, size: 1, modified: 1 })),
+      (...paths) => Promise.resolve(asked.push(paths) > 0),
+    )
+    keptAway.answeredBy(new Map(), (_root, _query, _terms, _limit, onFound) => {
+      onFound({ hits: Object.keys(notes).map((path) => ({ path })), loose: [] } as never)
+      return Promise.resolve('whole')
+    })
+    expect(await moveTitles(ws, SPACE, signedOut, 0)).toBe(3)
+    expect(asked).toEqual([Object.keys(notes)])
+  })
 })

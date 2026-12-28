@@ -304,19 +304,19 @@ export class Engine implements AskedEngine {
     if (!placed || !entry || !away(placed.space, entry)) return null
     return { id: entry.id, path, size: entry.size ?? 0, modified: entry.mtime ?? 0 }
   }
-  fetch(path: string): Promise<boolean | 'gone'> {
-    return this.at(path, async () => {
-      const placed = this.placed(path)
-      if (!placed) return 'gone'
-      const entry = placed.space.knownAt(placed.path)
-      if (entry && entry.kind !== 'folder') {
-        if (entry.local_path) return true
-        if (!away(placed.space, entry)) return 'gone'
-        return this.bring(placed.space, [entry])
+  fetch(...paths: string[]): Promise<boolean | 'gone'> {
+    return this.core.use(async () => {
+      const left = new Map<SpaceState, EntryRow[]>()
+      for (const path of paths) {
+        await this.core.ended(this.placed(path)?.space)
+        const placed = this.placed(path)
+        const found = placed && awayFrom(placed)
+        if (found) left.set(placed.space, [...(left.get(placed.space) ?? []), ...found])
       }
-      const left = awayUnder(placed.space, placed.path)
-      if (!entry && !left.length) return 'gone'
-      return this.bring(placed.space, left)
+      if (!left.size) return 'gone'
+      let here = true
+      for (const [space, entries] of left) here = (await this.bring(space, entries)) && here
+      return here
     })
   }
   private async bring(space: SpaceState, entries: readonly EntryRow[]): Promise<boolean> {
@@ -330,14 +330,14 @@ export class Engine implements AskedEngine {
       if (doc) await project(this.core, space, one, doc)
     }
     await this.core.commit()
-    if (entries.some((one) => !one.local_path)) return false
     for (const one of entries) {
+      if (!one.local_path) continue
       this.core.asked.delete(one.id)
       const doc = await this.core.doc(one.id)
       used(this.core, space, one.id, doc?.text().length)
     }
     await this.core.commit()
-    return true
+    return entries.every((one) => one.local_path)
   }
   private async carryAway(was: Placed, now: Placed): Promise<boolean> {
     const left = awayUnder(was.space, was.path)
@@ -994,6 +994,15 @@ export class Engine implements AskedEngine {
     this.core.life += 1
     for (const doc of this.core.docs.values()) doc.close()
   }
+}
+function awayFrom({ space, path }: Placed): EntryRow[] | null {
+  const entry = space.knownAt(path)
+  if (entry && entry.kind !== 'folder') {
+    if (entry.local_path) return []
+    return away(space, entry) ? [entry] : null
+  }
+  const left = awayUnder(space, path)
+  return entry || left.length ? left : null
 }
 function within(root: string, path: string, foldsCase: boolean): string | null {
   const [base, full] = [norm(root, root), norm(root, path)]

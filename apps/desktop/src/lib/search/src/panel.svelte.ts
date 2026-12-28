@@ -1,3 +1,4 @@
+import { keptAway } from '../../away/src/api'
 import { protection } from '../../protect/src/api'
 import { canWriteAt } from '../../sharing/src/api'
 import { SvelteMap } from 'svelte/reactivity'
@@ -180,6 +181,7 @@ class Search {
     this.found = leftOut
     try {
       const { changesFor } = await pressLoaded(applying)
+      await keptAway.bringAhead([...new Set(chosen.map((hit) => hit.path))])
       const changes = await changesFor(query, chosen, leftOut, replacement, root, (path) => workspace.noteText(path))
       await workspace.replaceInNotes(changes)
     } finally {

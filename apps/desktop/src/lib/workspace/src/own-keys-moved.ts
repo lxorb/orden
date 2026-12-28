@@ -1,5 +1,6 @@
 import { oneEdit } from '@orden/markdown/edits'
 import type { MetaPatch } from '@orden/sync-core'
+import { keptAway } from '../../away/src/api'
 import type { Gives } from '../../crate/src/api'
 import { links } from '../../link-index/src/api'
 import { invoke, log, isMarkdownPath, quietly, readDisk, samePath, joinPath } from '../../platform/src/api'
@@ -39,17 +40,20 @@ async function moveOwnKeys(root: string, workspace: Notes, signedIn: boolean): P
   const patches: Record<string, MetaPatch> = {}
   const changes: Change[] = []
   const { ownKeysTaken } = await import('@orden/scan/own-keys')
-  for (const note of held) {
-    if (!isMarkdownPath(note.path) || !(note.icon || note.iconColor || note.cover)) continue
+  const wearing = held.flatMap((note): [string, string][] => {
+    if (!isMarkdownPath(note.path) || !(note.icon || note.iconColor || note.cover)) return []
     const path = joinPath(root, note.path)
-    if (done && !owed.has(path)) continue
+    return done && !owed.has(path) ? [] : [[note.path, path]]
+  })
+  await keptAway.bringAhead(wearing.map(([, path]) => path))
+  for (const [relative, path] of wearing) {
     const before = await noteText(workspace, path)
     const taken = before === null ? null : ownKeysTaken(before)
     if (before === null && done) unread.push(path)
     if (before === null || !taken) continue
     const had = workspace.itemMeta.of(path, root) ?? {}
     const fresh = Object.fromEntries(Object.entries(taken.meta).filter(([key]) => !(key in had)))
-    if (Object.keys(fresh).length) patches[note.path] = fresh
+    if (Object.keys(fresh).length) patches[relative] = fresh
     const edit = oneEdit(before, taken.text)
     if (edit) changes.push(changeOf(path, before, [edit]))
   }

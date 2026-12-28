@@ -1,4 +1,5 @@
 import { oneEdit } from '@orden/markdown/edits'
+import { keptAway } from '../../away/src/api'
 import { prompt } from '../../ui-kit/src/api'
 import { converted } from './convert'
 import { protection } from '../../protect/src/api'
@@ -55,10 +56,11 @@ export async function convertSyntax() {
 }
 async function everyNote(): Promise<{ path: string; text: string }[]> {
   const found: { path: string; text: string }[] = []
-  for (const entry of workspace.notes) {
-    if (protection.locked(entry.path)) continue
-    const text = await workspace.noteText(entry.path)
-    if (text !== null) found.push({ path: entry.path, text })
+  const paths = workspace.notes.map(({ path }) => path).filter((path) => !protection.locked(path))
+  await keptAway.bringAhead(paths)
+  for (const path of paths) {
+    const text = await workspace.noteText(path)
+    if (text !== null) found.push({ path, text })
   }
   return found
 }
