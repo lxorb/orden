@@ -1,6 +1,6 @@
 import { unawaited } from '@orden/contracts'
 import { account, api, ApiError, type SignIn, usage, whenSignedIn } from '../../accounts/src/api'
-import { heldDatabase } from '../../held-database/src/api'
+import { ANSWERS_WITHIN, heldDatabase } from '../../held-database/src/api'
 import { holdPicture, markPicture, picturesMoved, retrying } from '../../platform/src/api'
 
 export interface Owed {
@@ -11,9 +11,15 @@ export interface Owed {
   space?: string
 }
 const STORE = 'owed'
-const database = heldDatabase('orden-pictures-owed', 1, (request) => {
-  request.result.createObjectStore(STORE, { keyPath: 'hash' })
-})
+const opened = (answersWithin?: number) =>
+  heldDatabase(
+    'orden-pictures-owed',
+    1,
+    (request) => request.result.createObjectStore(STORE, { keyPath: 'hash' }),
+    answersWithin,
+  )
+const database = opened()
+const hurried = opened(ANSWERS_WITHIN)
 const MOST_WAIT = 600_000
 const WAITS = { first: 2_000, most: MOST_WAIT }
 const FULL_WAITS = { first: MOST_WAIT, most: MOST_WAIT }
@@ -36,7 +42,7 @@ async function everyOwed(): Promise<Owed[]> {
 }
 async function write(change: (store: IDBObjectStore) => IDBRequest): Promise<boolean> {
   try {
-    await database.within(STORE, 'readwrite', change)
+    await hurried.within(STORE, 'readwrite', change)
     return true
   } catch {
     return false
@@ -87,12 +93,8 @@ function kept(one: Owed): Promise<boolean> {
   unawaited(carryOwed())
   return write((store) => store.put(one))
 }
-export async function owe(one: Owed): Promise<boolean> {
-  const written = await kept(one)
-  unawaited(carry(one))
-  return written
-}
-export async function oweLanded(one: Owed): Promise<boolean> {
-  await kept(one)
-  return carry(one)
+export async function owe(one: Owed): Promise<{ landed: Promise<boolean> } | null> {
+  const written = kept(one)
+  const landed = carry(one)
+  return (await written) || (await landed) ? { landed } : null
 }

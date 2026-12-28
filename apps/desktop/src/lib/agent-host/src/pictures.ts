@@ -46,9 +46,6 @@ export async function kept(file: File, note: string | null, carried: Carried): P
   const stored = await keepPicture(file, note).catch((error: unknown) => {
     throw new Refused('failed', error instanceof Error ? error.message : String(error))
   })
-  if (!stored?.address.startsWith(`${BASE}/i/`)) {
-    throw new Refused('failed', `${file.name} could not be kept: ${SIGN_IN}`)
-  }
   if (!stored.uploaded) carried.waiting.push(stored.address)
   return stored.address
 }

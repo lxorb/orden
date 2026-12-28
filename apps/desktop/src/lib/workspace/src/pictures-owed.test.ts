@@ -88,7 +88,9 @@ describe('a picture inserted while signed in', () => {
     const { owing, platform } = await started()
     const hash = '18'.repeat(32)
     state.put = () => Promise.reject(new Error('Failed to fetch'))
-    await owing.oweLanded(owed(hash))
+    await (
+      await owing.owe(owed(hash))
+    )?.landed
     state.account.me = null
     await vi.advanceTimersByTimeAsync(600_000)
     const puts = putsOf(hash)
@@ -121,6 +123,57 @@ describe('a picture inserted while signed in', () => {
     expect(moved).toBeGreaterThan(0)
     expect(putsOf(hash)).toBeGreaterThan(puts)
   })
+  test('is still drawn after a start on which reading it took longer than a new one may wait for the disk', async () => {
+    const hash = '3a'.repeat(32)
+    await (await fresh()).owing.owe(owed(hash))
+    const { owing, platform } = await fresh()
+    state.put = () => Promise.reject(new Error('Failed to fetch'))
+    let slow = true
+    const reading = vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(function* (this: IDBObjectStore) {
+      while (slow) yield this.count()
+      const row: IDBRequest<unknown> = this.get(hash)
+      yield row
+      return [row.result]
+    } as never)
+    try {
+      const read = owing.carryOwed()
+      const answers: unknown[] = []
+      void owing.owe(owed('4b'.repeat(32))).then((held) => answers.push(held))
+      await vi.waitFor(() => expect(answers).toEqual([null]))
+      slow = false
+      await read
+      expect(platform.heldPicture(`https://orden.so/i/${hash}.png`)).toMatch(/^blob:/)
+    } finally {
+      slow = false
+      reading.mockRestore()
+    }
+  })
+  test.each([
+    ['never answers', () => ({}) as IDBOpenDBRequest],
+    [
+      'refuses it',
+      () => {
+        throw new Error('no room')
+      },
+    ],
+  ])('is held once the account has it, and not before, where the disk %s', async (_, open) => {
+    const { owing } = await fresh()
+    const hash = '29'.repeat(32)
+    const opening = vi.spyOn(indexedDB, 'open').mockImplementation(open)
+    const lands: ((value: unknown) => void)[] = []
+    state.put = () => new Promise((resolve) => lands.push(resolve))
+    const answers: unknown[] = []
+    try {
+      void owing.owe(owed(hash)).then((held) => answers.push(held))
+      await vi.waitFor(() => expect(putsOf(hash)).toBe(1))
+      await settled()
+      expect(answers).toEqual([])
+      for (const land of lands) land({ hash, stored: true })
+      await vi.waitFor(() => expect(answers).toEqual([{ landed: expect.any(Promise) }]))
+    } finally {
+      opening.mockRestore()
+    }
+  })
   test('waits for its own account, not whoever signs in next', async () => {
     const { owing } = await fresh()
     state.account.user = { id: 'someone else' }
@@ -137,7 +190,10 @@ describe('a picture an agent adds', () => {
     let open = false
     state.put = () => (open ? Promise.resolve({ hash, stored: true }) : new Promise((resolve) => lands.push(resolve)))
     let answered: boolean | null = null
-    const going = owing.oweLanded(owed(hash)).then((landed) => (answered = landed))
+    const going = owing
+      .owe(owed(hash))
+      .then((held) => held?.landed)
+      .then((landed) => (answered = landed ?? null))
     await vi.waitFor(() => expect(putsOf(hash)).toBe(1))
     expect(platform.imageUrl(`https://orden.so/i/${hash}.png`)).toMatch(/^blob:/)
     expect(answered).toBeNull()
@@ -152,7 +208,7 @@ describe('a picture an agent adds', () => {
     const { owing } = await started()
     const hash = '07'.repeat(32)
     state.put = () => Promise.reject(new Error('Failed to fetch'))
-    expect(await owing.oweLanded(owed(hash))).toBe(false)
+    expect(await (await owing.owe(owed(hash)))?.landed).toBe(false)
     state.put = () => Promise.resolve({ hash, stored: true })
     await vi.advanceTimersByTimeAsync(3_000)
     expect(putsOf(hash)).toBe(2)

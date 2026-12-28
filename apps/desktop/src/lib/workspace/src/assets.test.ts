@@ -23,7 +23,7 @@ vi.mock('../../platform/src/tauri', () => ({
   },
 }))
 vi.stubGlobal('location', { href: 'https://orden.so/s/notes' })
-const { accountAddress, assetFolder, storeAttachment, storeBeside, storeImage } = await import('./assets')
+const { accountAddress, assetFolder, keepPicture, storeAttachment, storeBeside, storeImage } = await import('./assets')
 const { account, usage } = await import('../../accounts/src/api')
 const { imageUrl } = await import('../../platform/src/api')
 const { hearWrites } = await import('../../file-writes/src/api')
@@ -110,11 +110,53 @@ describe('a file stored beside a note', () => {
     expect(made[1]).toBe('/s/assets/b.pdf')
   })
 })
+const nothingHolds = () => {
+  const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value) {
+    const request = this.add(value)
+    request.addEventListener('success', () => this.transaction.abort())
+    return request
+  })
+  const fetched = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Failed to fetch'))
+  return () => {
+    put.mockRestore()
+    fetched.mockRestore()
+  }
+}
 describe('a picture inserted while signed in', () => {
   const signed = () => {
     account.token = 't'
     account.user = { id: 'u', email: 'u@example.com' } as typeof account.user
   }
+  test('has its account address only once this device or the account holds it, and is beside the note otherwise', async () => {
+    api.BASE = 'https://orden.so'
+    workspace.changeSpaces(() => [{ id: 's', name: 'Notes', root: '/s' }])
+    signed()
+    const again = nothingHolds()
+    try {
+      const src = await storeImage(new File([new Uint8Array([4, 5, 7])], 'shot.png', { type: 'image/png' }), '/s/a.md')
+      expect(src).toMatch(/^assets\/[0-9a-f]{16}\.png$/)
+    } finally {
+      again()
+      account.user = null
+      account.token = null
+    }
+  })
+  test('is refused to an agent where nothing holds it, and else said not to be uploaded until the account has it', async () => {
+    api.BASE = 'https://orden.so'
+    signed()
+    const keep = () => keepPicture(new File([new Uint8Array([4, 5, 8])], 'a.png', { type: 'image/png' }), '/s/a.md')
+    const again = nothingHolds()
+    await expect(keep()).rejects.toThrow('could not be kept')
+    again()
+    const offline = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('Failed to fetch'))
+    try {
+      expect(await keep()).toEqual({ address: expect.stringMatching(/^https:\/\/orden\.so\/i\//), uploaded: false })
+    } finally {
+      offline.mockRestore()
+      account.user = null
+      account.token = null
+    }
+  })
   test('has its account address at once, drawn from this device, while the upload has not answered', async () => {
     api.BASE = 'https://orden.so'
     signed()
@@ -158,13 +200,9 @@ describe('a file stored beside a note by an import, a chat or a capture', () => 
       expect(asset.asked).toEqual([])
       expect(await store('photo.png', new Uint8Array([1, 2]))).toBe('assets/photo.png')
       expect(await store('paper.pdf')).toBe('assets/paper.pdf')
-      const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (this: IDBObjectStore, value) {
-        const request = this.add(value)
-        request.addEventListener('success', () => this.transaction.abort())
-        return request
-      })
-      expect(await store('unheld.png', new Uint8Array([...PNG, 3]))).toBe('assets/unheld.png')
-      put.mockRestore()
+      const again = nothingHolds()
+      expect(await store('unheld.png', new Uint8Array([...PNG, 3]))).toMatch(/^assets\/[0-9a-f]{16}\.png$/)
+      again()
       usage.used = usage.limit = 10
       expect(await store('full.png')).toBe('assets/full.png')
     } finally {

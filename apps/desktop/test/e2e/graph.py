@@ -85,7 +85,7 @@ def escaped(page) -> None:
     graph(page)
     page.evaluate("() => window.ordenApp.workspace.split('row')")
     page.locator(GRAPHS).nth(1).wait_for()
-    page.evaluate("() => window.ordenApp.workspace.openRelative('Hub.md')")
+    page.evaluate("() => window.ordenApp.workspace.openRelative('Hub.md', {}, '/Notes/Hub.md')")
     DRIVE.wait_for(page, f"{OPEN} === '/Notes/Hub.md'", "a note beside the graph")
     page.locator(GRAPHS).nth(1).wait_for(state="detached")
     page.evaluate("() => document.activeElement?.blur()")
