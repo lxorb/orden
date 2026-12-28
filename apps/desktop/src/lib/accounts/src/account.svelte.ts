@@ -5,7 +5,7 @@ import { api, BASE, fromServer, SignIn } from './client'
 import type { Face, Presence } from './face'
 import type { Account, Guest } from './routes'
 import { arriving, Settling } from './arriving.svelte'
-import { guestLeft, ownsLeft } from './left-owner'
+import { type Claimed, claims, guestLeft } from './left-owner'
 import {
   fetchPicturesWith,
   found,
@@ -112,7 +112,9 @@ class Holder extends SpaceList {
     return this.visitor
   }
   heardGuest(guest: Guest) {
-    if (this.token && (this.who ?? guestId(guest)) === guestId(guest)) this.visitor = guest
+    if (!this.token || (this.who ?? guestId(guest)) !== guestId(guest)) return
+    this.visitor = guest
+    this.hold()
   }
   get guestLeft(): string | null {
     return guestLeft()
@@ -140,10 +142,14 @@ class Holder extends SpaceList {
     const who = user?.id ?? (this.guest && guestId(this.guest))
     const known = user && { id: user.id, email: user.email, name: user.name }
     this.keepHeld(token && who ? { token, who, known, chats: this.held?.chats } : null)
-    this.ownsLeft()
+    this.claim()
   }
-  private ownsLeft() {
-    if (this.who !== null && this.holdsSession) ownsLeft(this.who, (owner) => this.ownerNow(owner))
+  claim(): Claimed | null {
+    const saved = storedText(STORAGE_KEY)
+    return this.who === null || (saved !== null && saved !== this.token) ? null : this.claims(this.who)
+  }
+  private claims(who: string): Claimed | null {
+    return claims(who, (owner) => this.ownerNow(owner))
   }
   private keepHeld(held: Held | null) {
     this.held = held
@@ -260,7 +266,7 @@ class Holder extends SpaceList {
     }
     this.held = heldIn(stored(LAST_KNOWN), saved)
     this.token = saved
-    this.ownsLeft()
+    this.claim()
     this.lookedFor()
     if (!(await found(async () => (await this.asked(saved)) || null, FIRST_ASKS))) this.askLater()
   }
@@ -335,12 +341,13 @@ class Holder extends SpaceList {
       const { id } = user
       this.became.change((names) => ({ ...without(names, id), ...(was ? { [was]: id } : {}) }))
     }
-    this.leaveFor(token, user?.id ?? (guest ? guestId(guest) : null))
+    const who = user?.id ?? (guest ? guestId(guest) : null)
+    this.leaveFor(token, who)
+    if (who !== null) this.claims(who)
     if (user) this.settling.begin(user.id)
     this.signedInAs(token, { user, guest })
     amend(LAST_KNOWN, () => this.held ?? undefined)
     this.store(token)
-    this.ownsLeft()
     this.entered()
     this.askLater()
     await this.loadSpaces().catch(quietly)

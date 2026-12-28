@@ -83,7 +83,7 @@ import { deviceOfSyncStore, forgetSyncStore, openSyncStore } from './store'
 import { eachDue } from './rounds'
 import { Cadence, type Moment, nextPassIn, NUDGE, RETRY_MOST, roundIn } from './cadence'
 import { pairsLeft } from './left-pairs'
-import { account, api, ApiError, usage } from '../../accounts/src/api'
+import { account, api, ApiError, type Claimed, storeRenewed, usage } from '../../accounts/src/api'
 import { holder, sendName, spacesOwe } from '../../space-owed/src/api'
 import {
   accountHolds,
@@ -199,7 +199,8 @@ class Runner {
       const engine = await this.inLane(async () => {
         if (!live()) return null
         if (account.user) await this.carryLocal()
-        return this.running(user, live)
+        const claimed = account.claim()
+        return claimed?.who === user.id ? this.running(claimed, live) : null
       })
       if (engine) await this.tookOver(engine)
       else if (this.lead === lead) this.letGoLead()
@@ -336,21 +337,27 @@ class Runner {
       (...paths) => this.fetchAway(engine, ...paths),
     )
   }
-  private async running(user: { id: string }, live: () => boolean): Promise<Engine | null> {
-    const store = await openSyncStore(user.id, true, madeDeviceId(user.id))
-    const deviceId = () => hubDeviceOf(store.opened.device, user.id)
-    const engine = await Engine.start(appWorld(signInOf(user.id), this.telling, deviceId), store, {
+  private async running(claimed: Claimed, live: () => boolean): Promise<Engine | null> {
+    const { who, isStoreStale } = claimed
+    const store = await openSyncStore(who, true, madeDeviceId(who))
+    const deviceId = () => hubDeviceOf(store.opened.device, who)
+    const engine = await Engine.start(appWorld(signInOf(who), this.telling, deviceId), store, {
       names: (device) => this.nameOf(device),
     })
-    if (!live() || this.accountId !== user.id) {
+    if (!live() || this.accountId !== who) {
       await store.close()
       return null
+    }
+    if (isStoreStale) {
+      if (isNative()) for (const space of engine.core.spaces.values()) engine.core.rootCopied(space, space.row.root)
+      await engine.core.commit()
+      storeRenewed(claimed)
     }
     this.runs(engine)
     await followRoots(engine.core)
     if (!isNative()) {
-      const store = await openIndex(user.id).catch(() => null)
-      if (store) this.indexing = new Indexing(engine, readingFor(signInOf(user.id), deviceId), store)
+      const store = await openIndex(who).catch(() => null)
+      if (store) this.indexing = new Indexing(engine, readingFor(signInOf(who), deviceId), store)
       this.indexStore = store
     }
     await this.carriedIn(engine)

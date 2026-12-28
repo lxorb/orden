@@ -41,12 +41,12 @@ export function spacesLeft(accountId: string, saved = stored(KEY)): LeftSpaces {
   return Object.fromEntries(all.filter((one): one is [string, LeftSpace] => one[1] !== null))
 }
 export function leaveRecord(accountId: string, made: (held: LeftSpaces) => LeftSpaces, guest?: string): void {
-  const { account, from } = asRecord(stored(KEY))
-  const isOwn = account === accountId
+  const { from, ...saved } = asRecord(stored(KEY))
+  const isOwn = saved.account === accountId
   if (guest !== undefined && !(isOwn && guest === from)) return
-  amend(KEY, (was) => ({
-    account,
-    mirrors: isOwn ? made(spacesLeft(accountId, was())) : {},
+  amend(KEY, () => ({
+    ...saved,
+    mirrors: isOwn ? made(spacesLeft(accountId, saved)) : {},
     ...(isOwn && guest === undefined ? { from } : {}),
   }))
 }

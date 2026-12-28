@@ -273,3 +273,78 @@ describe('a folder nothing shows to be the one its space was in', () => {
     expect(placedApart).toHaveBeenCalledTimes(1)
   })
 })
+describe('an account back on a device where another one was since (lxorb/orden-issues#3275)', () => {
+  const AT = '/Spaces/Notes'
+  const notes = ['Plan', 'Two', 'Three'].map((name) => ({ id: name, name: `${name}.md`, text: name }))
+  const newcomer = (disk: MemoryDisk, server: ReferenceAccount, drives: boolean) => async (who: string) => {
+    at.world = () =>
+      testWorld(disk, {
+        account: {
+          ask: async (route, ...asked) => (route === 'prepare' ? {} : through(server, 'here').ask(route, ...asked)),
+        },
+        list: listing(disk),
+        rootIdentity: () => Promise.resolve('1:1'),
+        drives,
+      })
+    const user = { id: who, email: `${who}@example.com`, name: null, nicks: {} }
+    await account.arrive(account.question(), `session-${who}`, { user } as never)
+    await runner.start()
+  }
+  const passed = () =>
+    vi.waitFor(async () => {
+      await runner.passNow()
+      expect([runner.status, runner.lastError]).toEqual(['idle', null])
+    }, 4000)
+  const cutOff = async () => {
+    await runner.stop()
+    await account.signOut()
+  }
+  afterEach(async () => {
+    vi.restoreAllMocks()
+    await cutOff()
+    crate.reset()
+    localStorage.clear()
+  })
+  test.each([
+    ['a computer', true],
+    ['a phone', false],
+  ])('on %s keeps the notes the other one deleted, though its own sign-out was cut off', async (_, drives) => {
+    const disk = new MemoryDisk()
+    const [mine, others] = [new ReferenceAccount(new Clock(), notes), new ReferenceAccount(new Clock(), notes)]
+    vi.stubGlobal('fetch', () => Promise.resolve(new Response(JSON.stringify({ spaces: [], deleted: [] }))))
+    disk.folders.add(AT)
+    const come = { a: newcomer(disk, mine, drives), b: newcomer(disk, others, drives) }
+    for (const who of ['a', 'b'] as const) {
+      await come[who](who)
+      runner.engine!.core.addSpace(`of ${who}`, AT, 'owner')
+      await passed()
+      if (who === 'b') await disk.remove(`${AT}/Two.md`)
+      await cutOff()
+    }
+    await come.a('a')
+    const { core } = runner.engine!
+    const space = core.spaces.get('of a')!
+    const known = [...space.entries.values()]
+    expect(known).toHaveLength(3)
+    await runner.engine!.rooted(space)
+    expect(space.rootId).toBe('1:1')
+    const away = known.filter((one) => one.local_path === 'Two.md')
+    await runner.engine!.missed(space, known, away, [])
+    await passed()
+    expect((await mine.view()).entries.map((one) => one.name).sort()).toEqual(['Plan.md', 'Three.md', 'Two.md'])
+    await vi.waitFor(() => expect(disk.files.has(`${AT}/Two.md`)).toBe(true))
+  })
+  test('does not sync while this device cannot keep who is in', async () => {
+    const kept = localStorage
+    const setItem = (key: string, value: string) => {
+      if (key === 'orden:left-record') throw new DOMException('full', 'QuotaExceededError')
+      kept.setItem(key, value)
+    }
+    vi.stubGlobal('localStorage', Object.create(kept, { setItem: { value: setItem } }))
+    await newcomer(new MemoryDisk(), new ReferenceAccount(new Clock(), []), true)('a')
+    expect(runner.engine).toBeNull()
+    vi.stubGlobal('localStorage', kept)
+    await runner.start()
+    expect(runner.engine).not.toBeNull()
+  })
+})

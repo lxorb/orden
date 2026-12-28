@@ -19,8 +19,12 @@ const { sync } = await import('../../src/lib/sync-store/src/api')
 const { leadSync, openSyncStore, put, runner } = await import('../../src/lib/sync-client/src/api')
 const handing = vi.spyOn(runner, 'handOver')
 const left = (): unknown => JSON.parse(localStorage.getItem('orden:left-record') ?? 'null')
-const HANDED = { account: 'u1', mirrors: { '/Here': expect.objectContaining({ spaceId: 's' }) as unknown } }
-const owed = { account: 'u1', mirrors: {}, from: 'guest:g' }
+const HANDED = {
+  account: 'u1',
+  isStoreStale: true,
+  mirrors: { '/Here': expect.objectContaining({ spaceId: 's' }) as unknown },
+}
+const owed = { account: 'u1', isStoreStale: true, mirrors: {}, from: 'guest:g' }
 async function guestIn(id = 'g') {
   await account.arrive(account.question(), `session-${id}`, { guest: { id, name: 'Guest' } })
 }
@@ -91,7 +95,7 @@ test('it is never handed over once another account or guest was here', async () 
     await signOut()
     await signIn('u1')
     await settle()
-    expect(left()).toEqual({ account: 'u1', mirrors: {} })
+    expect(left()).toEqual({ account: 'u1', isStoreStale: true, mirrors: {} })
     await signOut()
   }
 })
@@ -105,7 +109,7 @@ test('a handover that ends once another account is here leaves nothing', async (
   await signIn('u2')
   lead?.release()
   await tried(1)
-  expect(left()).toEqual({ account: 'u2', mirrors: {} })
+  expect(left()).toEqual({ account: 'u2', isStoreStale: true, mirrors: {} })
 })
 test('it is still owed when another window holds for too long what the guest had', async () => {
   const lead = await leadSync(undefined, 'guest:g')

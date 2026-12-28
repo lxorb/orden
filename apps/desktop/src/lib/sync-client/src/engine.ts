@@ -725,7 +725,8 @@ export class Engine implements AskedEngine {
   }
   private async takenUp(space: SpaceState, scanning = false): Promise<First> {
     const again = scanning && space.rootId === UNTOLD_ROOT
-    if (!again && (await space.disk.here())) return true
+    const isNew = space.rootId === null && !this.core.world.lazy
+    if (!again && !isNew && (await space.disk.here())) return true
     if (!this.core.firsts.has(space.id)) return false
     const { root } = space.row
     const full = (entry: EntryRow) => this.core.world.join(root, entry.local_path)
