@@ -891,7 +891,7 @@ export class Engine implements AskedEngine {
       return this.core.oneAt(path, () => this.met(placed, path, folder, settled))
     }
     if (folder) return true
-    if (stamp) this.core.stampWaiting.set(entry.id, { mtime: stamp.mtime, size: stamp.size })
+    if (stamp) this.core.stampWaiting.set(entry.id, { mtime: stamp.mtime, size: stamp.size, mark: stamp.mark ?? null })
     if (entry.kind === 'file') this.core.touched.add(entry.id)
     else await foldedOut(this.core, space, entry)
     await this.core.commit()

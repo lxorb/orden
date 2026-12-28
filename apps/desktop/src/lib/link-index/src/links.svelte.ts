@@ -1211,11 +1211,7 @@ async function caughtUp(
     const owned = await Promise.all(kept.map(({ path }) => isOwnFile(insideSpace(root, path))))
     const led = kept.flatMap(({ path }, at) => (owned[at] === false ? [path] : []))
     const notes = [...(all?.notes ?? []), ...got].map(back.note)
-    const news = notes.flatMap((one) => {
-      const was = told.notes.get(one.path)
-      if (sameNote(was, one)) return []
-      return [was ? { ...one, path: was.path, name: was.name } : one]
-    })
+    const news = notes.filter((one) => !sameNote(told.notes.get(one.path), one))
     const away = how.only ? undefined : [...(all?.away?.map(back.path) ?? told.awayBut(every ?? [])), ...led]
     return { notes: news, files: beside ?? [], gone, ...(away && { away }) }
   })

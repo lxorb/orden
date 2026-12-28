@@ -15,6 +15,7 @@ use orden_base::paths::{cannot, made};
 use orden_base::words::{is_id, uuid};
 
 const MIGRATIONS: [&str; 1] = [include_str!("1.sql")];
+const LATER: &str = include_str!("later.sql");
 const PATIENCE: Duration = Duration::from_secs(5);
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -102,7 +103,7 @@ impl Store {
             )));
         }
         waits_for_disk(&conn, true)?;
-        let schema = migrated_with(&conn, &MIGRATIONS)?;
+        let schema = migrated(&conn)?;
         let device = device(&conn, preferred)?;
         let was_clean = mark_clean(&conn, false)?;
         Ok(Self { conn, opened: Opened { device, was_clean, schema, recovered } })
@@ -290,9 +291,12 @@ pub fn migrated_with(conn: &Connection, migrations: &[&str]) -> Result<usize, Re
     }
     Ok(migrations.len())
 }
-#[cfg(test)]
 pub fn migrated(conn: &Connection) -> Result<usize, Refused> {
-    migrated_with(conn, &MIGRATIONS)
+    let schema = migrated_with(conn, &MIGRATIONS)?;
+    if conn.prepare("select mark from entries").is_err() {
+        conn.execute_batch(LATER)?;
+    }
+    Ok(schema)
 }
 pub fn device_of(path: &Path) -> Option<String> {
     if !path.is_file() {
@@ -479,6 +483,28 @@ mod tests {
             .query_row("select count(*) from pragma_table_info('files')", [], |row| row.get(0))
             .expect("its shape");
         assert_eq!(columns, 3, "left as the newer Orden made it");
+    }
+    #[test]
+    fn a_column_added_later_joins_a_store_that_lacks_it_and_an_older_orden_still_opens_it() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let path = dir.path().join("a.db");
+        let conn = Connection::open(&path).expect("a file");
+        conn.execute_batch(MIGRATIONS[0]).expect("the shape of an older Orden");
+        conn.execute_batch(
+            "insert into meta (key, value) values ('schema', 1);
+             insert into entries (id, space_id, kind, name, local_path, deleted)
+             values ('a', 's', 'note', 'A.md', 'A.md', 0);",
+        )
+        .expect("a row it wrote");
+        drop(conn);
+        for _ in 0..2 {
+            assert_eq!(opened(&path).opened.schema, 1, "the number an older Orden asks for");
+        }
+        let conn = Connection::open(&path).expect("the file");
+        let kept = conn.query_row("select name, mark from entries", [], |row| {
+            Ok((row.get::<_, String>(0)?, row.get::<_, Option<String>>(1)?))
+        });
+        assert_eq!(kept.expect("the row"), ("A.md".to_owned(), None));
     }
     #[test]
     fn a_file_that_is_not_a_store_is_set_aside_and_a_new_one_made() {

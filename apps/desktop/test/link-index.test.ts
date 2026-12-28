@@ -111,7 +111,7 @@ vi.mock('../src/lib/platform/src/tauri', async () => ({
     }
   }),
 }))
-const { invoke } = await import('../src/lib/platform/src/api')
+const { answeredCase, invoke } = await import('../src/lib/platform/src/api')
 providePort('backend.web', { invoke: invoke as never })
 vi.mock('../src/lib/sharing/src/api', () => ({
   canWriteAt: (path: string) => !odd.readOnly.has(path),
@@ -849,6 +849,17 @@ describe('the index says what a fresh read of the space says', () => {
     odd.unopened.clear()
     await links.catchUp(ROOT)
     expect([count.tries, from('X.md')]).toEqual([1, ['Late.md']])
+  })
+  test('a name changed only in its case while nothing told of it is the name the folder lists (lxorb/orden-issues#3192)', async () => {
+    answeredCase(ROOT, true)
+    onTestFinished(() => answeredCase(ROOT, null))
+    await space({ 'One.md': 'words', 'Shot.png': '' })
+    rename('One.md', 'one.md')
+    rename('Shot.png', 'shot.png')
+    stamped.set('one.md', { size: 5, mtime: 1, ctime: 1, mark: 'moved' })
+    await links.catchUp(ROOT)
+    const { notes, files } = links.index(HERE)
+    expect([notes.map((one) => one.path), files]).toEqual([['one.md'], ['shot.png']])
   })
   test('any number of catch-ups asked while one runs are one more', async () => {
     await space({ 'X.md': '', 'A.md': '' })

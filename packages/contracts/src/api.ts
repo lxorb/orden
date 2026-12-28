@@ -187,7 +187,7 @@ export type {
   SyncWorkspacePort,
 } from './sync-client'
 export type { SpaceMade } from './sharing'
-export type { Listed, SpaceChange, SpaceNews } from './space-news'
+export { type Listed, sameFile, type SpaceChange, type SpaceNews } from './space-news'
 export { BOOKMARK_KINDS, type Bookmark, type BookmarkKind } from './bookmark'
 export { HERE, type Into, type OpenNote, type Saved, type SharedNote, type WorkspaceSpace } from './workspace'
 export { NO_TIME_PLACES, type TimeRange, type TimeSpecSeen, type TimeSpaceSeen, type TimeTabHeld } from './time'

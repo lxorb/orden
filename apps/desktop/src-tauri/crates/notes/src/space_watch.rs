@@ -228,6 +228,7 @@ pub fn file_identity(app: AppHandle, path: String) -> Result<Option<String>, Str
 #[cfg(test)]
 mod tests {
     use super::*;
+    use orden_base::mark::FileMark;
     use serde_json::json;
 
     #[test]
@@ -269,7 +270,7 @@ mod tests {
             rel: PathBuf::from(rel),
             size: 5,
             mtime: 1_700_000_000_000,
-            mark: Some("5:1".into()),
+            mark: Some(FileMark::default()),
             id: Some("2a:1f".into()),
             ..Found::default()
         };
@@ -279,7 +280,7 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&renamed).expect("json"),
             json!({ "kind": "renamed", "from": spelled("Old.md"), "path": spelled("New.md"),
-                    "dir": false, "size": 5, "mtime": 1_700_000_000_000_u64, "mark": "5:1",
+                    "dir": false, "size": 5, "mtime": 1_700_000_000_000_u64, "mark": "",
                     "id": "2a:1f" })
         );
         let removed =

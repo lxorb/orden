@@ -1,4 +1,4 @@
-import { askSheet, type Listed, untilLoaded } from '@orden/contracts'
+import { askSheet, type Listed, sameFile, untilLoaded } from '@orden/contracts'
 import { landedElsewhere, scanSpace, type SpaceChange, type SpaceNews } from '../../crate/src/api'
 import { keptMounts } from '../../web-backend/src/api'
 import { isPictureCopy, keptShaped, log, ONE, retrying, samePath } from '../../platform/src/api'
@@ -10,6 +10,7 @@ import { displaced, type Went, wentAway } from './went'
 import { holdsDocument } from './kinds'
 import { kindOfName } from './create'
 import { relative } from './engine'
+import type { EntryRow } from './store'
 import { madeTwice } from './twins'
 import { workspace } from './ports'
 
@@ -311,20 +312,28 @@ export async function scanned(how: Omit<Watching, 'hear' | 'tell'>, root: string
     (entry) => entry.local_path && !entry.deleted && !hiddenPath(entry.local_path),
   )
   const away = known.filter(({ local_path }) => !seen.has(space.key(local_path)))
+  const names = new Set(ours.map(({ inside }) => inside.normalize('NFC')))
+  const respelled = async ({ local_path, kind }: EntryRow, to: string) => {
+    if (names.has(local_path.normalize('NFC')) || engine.ownWork(to)) return
+    const from = space.full(local_path)
+    await engine.moved(from, to)
+    await how.moved?.(from, to, kind === 'folder' ? 'folder' : 'file')
+  }
   const take = async ({ one, inside }: Found) => {
     if (withAbove(folderOf(space.key(inside))).some((folder) => unknown.has(folder))) return
     const entry = space.heldAt(inside)
+    if (entry) await respelled(entry, one.path)
     if (one.unlisted && !one.dir) {
       if (entry) await engine.foreign(one.path)
-    } else if (!entry || (!one.dir && (entry.mtime !== one.mtime || entry.size !== one.size))) {
+    } else if (!entry || (!one.dir && !sameFile(entry, one))) {
       await engine.foreign(one.path, one.dir, one)
-    }
+    } else if (!one.dir && one.mark !== undefined && entry.mark !== one.mark) space.put(entry, { mark: one.mark })
     if (one.dir && !(await engine.drive(space, inside, one.drive, seen))) unknown.add(space.key(inside))
   }
   const [found, altered] = [new Map<string, Listed>(), new Map<string, Listed>()]
   for (const { one, inside } of ours) {
     const entry = space.heldAt(inside)
-    const same = one.dir || !!one.unlisted || (entry?.mtime === one.mtime && entry.size === one.size)
+    const same = one.dir || !!one.unlisted || (!!entry && sameFile(entry, one))
     if (!entry || !(same || !entry.written_hash || space.unjudged(inside) || engine.ownWork(one.path)))
       (entry ? altered : found).set(inside, one)
     else await alone.judge([space.key(inside)], () => take({ one, inside }))

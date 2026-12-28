@@ -94,7 +94,7 @@ async function inStep(
   const stamp = core.touched.has(entry.id) ? undefined : core.stampWaiting.get(entry.id)
   if (stamp) core.stampWaiting.delete(entry.id)
   if (entry.written_hash === hash && !stamp) return
-  space.put(entry, { written_hash: hash, size: size ?? entry.size, mtime: stamp?.mtime ?? entry.mtime })
+  space.put(entry, { ...stamp, written_hash: hash, size: size ?? entry.size })
   await core.commit()
 }
 function cannotJudge(core: Core, entry: EntryRow, how: 'large' | 'unread'): void {

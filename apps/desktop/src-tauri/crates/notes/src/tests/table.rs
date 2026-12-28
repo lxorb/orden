@@ -13,8 +13,8 @@ use crate::tree::{tree_at, TreeOptions, MAX_ENTRIES};
 use crate::{history, spaces, themes, trash};
 
 const TABLE: &str = include_str!("../../../../../src/lib/web-backend/test/file-commands.json");
-const FIELDS: [&str; 8] =
-    ["token", "id", "from", "path", "trashedAt", "taken_at", "modified", "created"];
+const FIELDS: [&str; 9] =
+    ["token", "id", "from", "path", "trashedAt", "taken_at", "modified", "created", "mark"];
 type Files = BTreeMap<String, Value>;
 
 #[derive(Default, Deserialize, PartialEq)]

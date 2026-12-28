@@ -11,6 +11,7 @@ use tauri::{AppHandle, Manager};
 use crate::gone::{is_gone, says_gone};
 #[cfg(desktop)]
 use crate::kept::Word;
+use crate::mark::{look_at, FileMark, Looked};
 use crate::Held as _;
 
 pub const MARKDOWN: [&str; 4] = ["md", "markdown", "mdown", "mkd"];
@@ -779,11 +780,10 @@ pub struct Picked(Mutex<PickedPlaces>);
 #[derive(Default)]
 struct PickedPlaces {
     reach: HashSet<PathBuf>,
-    seen: HashMap<PathBuf, (u64, u64)>,
+    seen: HashMap<PathBuf, FileMark>,
 }
-fn standing(target: &Path) -> Option<(u64, u64)> {
-    let meta = fs::symlink_metadata(target).ok()?;
-    Some((meta.len(), crate::clock::of(meta.modified().ok())))
+fn standing(target: &Path) -> Option<FileMark> {
+    look_at(target).ok().map(|there| there.mark)
 }
 impl Picked {
     fn add(&self, path: &Path) {
@@ -813,9 +813,10 @@ impl Picked {
             made(parent)?;
         }
         let picked = seen.filter(|_| standing(target).is_some());
-        let landed = match picked {
+        let landed = match &picked {
             Some(seen) => {
-                replace_if(target, bytes, || standing(target) == Some(seen))? == Put::Replaced
+                replace_if(target, bytes, || standing(target).as_ref() == Some(seen))?
+                    == Put::Replaced
             }
             None => made_new(target, bytes)?,
         };
@@ -946,13 +947,10 @@ pub fn same_bytes(one: &Path, other: &Path) -> std::io::Result<bool> {
         }
     }
 }
-pub fn at_most_stamped(
-    target: &Path,
-    limit: u64,
-) -> Result<Option<(Vec<u8>, fs::Metadata)>, String> {
+pub fn at_most_stamped(target: &Path, limit: u64) -> Result<Option<(Vec<u8>, Looked)>, String> {
     let file = opened_file(target).map_err(|error| cannot("read", target, &error))?;
-    let meta = file.metadata().map_err(|error| cannot("read", target, &error))?;
-    let size = meta.len();
+    let looked = crate::mark::opened(&file).map_err(|error| cannot("read", target, &error))?;
+    let size = looked.meta.len();
     if size > limit {
         return Ok(None);
     }
@@ -961,7 +959,7 @@ pub fn at_most_stamped(
         .read_to_end(&mut bytes)
         .map_err(|error| cannot("read", target, &error))?;
     let within = u64::try_from(bytes.len()).is_ok_and(|read| read <= limit);
-    Ok(within.then_some((bytes, meta)))
+    Ok(within.then_some((bytes, looked)))
 }
 pub fn piece_of(target: &Path, start: u64, most: u64) -> Result<Vec<u8>, String> {
     let read = || {
@@ -1386,7 +1384,7 @@ fn same_real_name(one: &Path, other: &Path) -> bool {
     real(one).is_some_and(|one| real(other) == Some(one))
 }
 #[cfg(windows)]
-fn looked_at(path: &Path, more: u32) -> std::io::Result<fs::File> {
+pub(crate) fn looked_at(path: &Path, more: u32) -> std::io::Result<fs::File> {
     use std::os::windows::fs::OpenOptionsExt as _;
     use windows::Win32::Storage::FileSystem::{FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES};
 
@@ -1397,7 +1395,7 @@ fn looked_at(path: &Path, more: u32) -> std::io::Result<fs::File> {
 }
 #[cfg(windows)]
 #[allow(unsafe_code)]
-fn told<T: Default>(
+pub(crate) fn told<T: Default>(
     open: &fs::File,
     what: windows::Win32::Storage::FileSystem::FILE_INFO_BY_HANDLE_CLASS,
 ) -> Option<T> {

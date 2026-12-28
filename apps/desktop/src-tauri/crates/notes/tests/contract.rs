@@ -109,9 +109,9 @@ fn a_note_reads_back_its_words_without_the_byte_order_mark() {
     let note = dir.path().join("a.md");
     orden_base::paths::put(&note, "\u{feff}# A\n").expect("a note");
     assert_eq!(notes::words_of(&note).expect("read"), "# A\n");
-    let (words, meta) = notes::words_stamped(&note).expect("read");
+    let (words, looked) = notes::words_stamped(&note).expect("read");
     assert_eq!(words, "# A\n");
-    assert_eq!(meta.len(), 7);
+    assert_eq!(looked.meta.len(), 7);
 }
 #[test]
 fn a_fresh_folder_never_takes_a_name_already_there() {

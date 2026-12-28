@@ -5,6 +5,7 @@ export interface Entry {
   readonly path: string
   readonly is_dir: boolean
   readonly modified: number
+  readonly mark?: string
   readonly created: number
   readonly children: readonly Entry[]
   readonly evicted?: boolean

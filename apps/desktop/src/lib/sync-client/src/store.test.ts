@@ -21,7 +21,10 @@ import {
   type TableName,
 } from './store'
 
-const SCHEMA = readFileSync(new URL('../../../../src-tauri/crates/store/src/sync_store/1.sql', import.meta.url), 'utf8')
+const SCHEMA = ['1.sql', 'later.sql']
+  .map((one) => new URL(`../../../../src-tauri/crates/store/src/sync_store/${one}`, import.meta.url))
+  .map((one) => readFileSync(one, 'utf8'))
+  .join('\n')
 interface Made {
   name: string
   type: string

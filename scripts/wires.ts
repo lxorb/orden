@@ -283,6 +283,9 @@ function written(shape: Shape, way: Way): string {
   const own = new RegExp(`impl[^{\n]*Serialize for ${shape.name}\\b`).exec(shape.text)
   if (way === 'out' && own) {
     const said = shape.text.slice(own.index, closing(shape.text, shape.text.indexOf('{', own.index)))
+    const asked = /self\.(\w+)\(\)\.serialize\(to\)/.exec(said)?.[1]
+    const gives = asked && new RegExp(`fn ${asked}\\(&self\\) -> ([^{]+) \\{`).exec(shape.text)?.[1]
+    if (gives) return typed(gives, shape.file, shape.text, way, shape.params)
     return parts(shape.body)
       .map((one) => {
         const [, name = '', body = ''] = /^(\w+)(?:\((.*)\))?$/.exec(one) ?? []

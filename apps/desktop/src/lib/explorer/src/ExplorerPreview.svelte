@@ -13,7 +13,9 @@
     view.picked.cursor === null ? null : (view.rows.find((one) => one.name === view.picked.cursor) ?? null),
   )
   const path = $derived(entry ? view.pathOf(entry.name) : (view.listing?.path ?? null))
-  const same = $derived(entry ? [entry.name, entry.folder, entry.size, entry.modified].join('\u0000') : null)
+  const same = $derived(
+    entry ? [entry.name, entry.folder, entry.size, entry.modified, entry.mark].join('\u0000') : null,
+  )
   let facts = $state.raw<Facts | null>(null)
   const SETTLED_MS = 150
   let media = $state.raw<{ as: Media; url: string } | null>(null)

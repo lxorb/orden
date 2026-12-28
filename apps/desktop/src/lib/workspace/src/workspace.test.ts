@@ -2627,7 +2627,7 @@ describe('the words of the paper a notebook holds', () => {
   beforeEach(async () => {
     const { papersListed, papersUnread, paperRead } = await papers()
     const path = '/space/Lecture.pages.pdf'
-    await papersListed('/space', new Map([[path, 1]]))
+    await papersListed('/space', new Map([[path, { modified: 1 }]]))
     const words = { path, hash: 'h', modified: 1, pages: [[1, 'entropy of a system']] as [number, string][] }
     for (const paper of papersUnread('/space')) await paperRead(paper, { ...words, characters: 19 })
   })

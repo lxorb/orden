@@ -12,14 +12,14 @@ use crate::matcher::{Ended, Hit, Matcher, Note};
 use crate::query::Query;
 use crate::turn::{Asked, Turn};
 use orden_base::gone::leads_nowhere;
-use orden_base::mark::mark_of;
+use orden_base::mark::{look, FileMark};
 use orden_base::paths::{is_markdown, relative_to, walked_in_spaces};
 use orden_notes::notes::words_of;
 use orden_notes::space_watch::space_files;
 
 const CAP: usize = 24_000_000;
 struct Kept {
-    mark: Option<String>,
+    mark: FileMark,
     body: Arc<str>,
 }
 struct Warm {
@@ -59,7 +59,7 @@ pub struct Warmth {
     warm: bool,
 }
 impl Warm {
-    fn keep(&mut self, path: &Path, mark: Option<String>, body: &Arc<str>) {
+    fn keep(&mut self, path: &Path, mark: FileMark, body: &Arc<str>) {
         if let Some(was) =
             self.notes.insert(path.to_path_buf(), Kept { mark, body: Arc::clone(body) })
         {
@@ -101,17 +101,13 @@ fn held() -> MutexGuard<'static, Warm> {
     cache().held()
 }
 fn body_of(path: &Path) -> Result<Option<Arc<str>>, String> {
-    let meta = match std::fs::metadata(path) {
-        Ok(meta) if meta.is_file() => meta,
+    let mark = match look(path) {
+        Ok(there) if there.meta.is_file() => there.mark,
         Err(error) if !leads_nowhere(&error) => return Err(error.to_string()),
         _ => return Ok(None),
     };
-    let mark = mark_of(&meta);
-    if mark.is_some() {
-        let warm = held();
-        if let Some(kept) = warm.notes.get(path).filter(|kept| kept.mark == mark) {
-            return Ok(Some(Arc::clone(&kept.body)));
-        }
+    if let Some(kept) = held().notes.get(path).filter(|kept| mark.settled() && kept.mark == mark) {
+        return Ok(Some(Arc::clone(&kept.body)));
     }
     let body: Arc<str> = Arc::from(words_of(path)?);
     let mut warm = held();
@@ -247,7 +243,7 @@ fn notes_in(dir: &Path) -> Result<(Vec<PathBuf>, Ended), String> {
 }
 #[cfg(test)]
 mod tests {
-    use super::{body_of, left_out, notes_in, Ended, Warm};
+    use super::{body_of, left_out, notes_in, Ended, FileMark, Warm};
     use orden_notes::notes::MOST_NOTE_BYTES;
     use std::collections::HashSet;
     use std::fs;
@@ -272,21 +268,21 @@ mod tests {
     fn what_is_held_is_counted_once_per_note() {
         let mut warm = Warm::default();
         let plan = Path::new("Plan.md");
-        warm.keep(plan, None, &words(2));
+        warm.keep(plan, FileMark::default(), &words(2));
         assert_eq!(warm.notes.len(), 1);
         assert_eq!(warm.characters, 8);
-        warm.keep(plan, None, &words(4));
+        warm.keep(plan, FileMark::default(), &words(4));
         assert_eq!(warm.notes.len(), 1);
         assert_eq!(warm.characters, 16);
     }
     #[test]
     fn the_cap_lets_the_largest_notes_go_first() {
         let mut warm = Warm { cap: 100, ..Warm::default() };
-        warm.keep(Path::new("Plan.md"), None, &words(5));
-        warm.keep(Path::new("Ink.md"), None, &words(5));
+        warm.keep(Path::new("Plan.md"), FileMark::default(), &words(5));
+        warm.keep(Path::new("Ink.md"), FileMark::default(), &words(5));
         assert_eq!(warm.notes.len(), 2);
         assert_eq!(warm.dropped, 0);
-        warm.keep(Path::new("Novel.md"), None, &words(100));
+        warm.keep(Path::new("Novel.md"), FileMark::default(), &words(100));
         assert_eq!(warm.dropped, 1);
         assert!(warm.characters <= warm.cap);
         assert!(!warm.notes.contains_key(Path::new("Novel.md")));
@@ -295,12 +291,12 @@ mod tests {
     #[test]
     fn a_note_rewritten_is_held_at_its_new_size() {
         let mut warm = Warm { cap: 100, ..Warm::default() };
-        warm.keep(Path::new("Draft.md"), None, &words(20));
-        warm.keep(Path::new("Draft.md"), None, &words(2));
-        warm.keep(Path::new("Plan.md"), None, &words(15));
+        warm.keep(Path::new("Draft.md"), FileMark::default(), &words(20));
+        warm.keep(Path::new("Draft.md"), FileMark::default(), &words(2));
+        warm.keep(Path::new("Plan.md"), FileMark::default(), &words(15));
         assert_eq!(warm.characters, 68);
         assert_eq!(warm.dropped, 0);
-        warm.keep(Path::new("Ink.md"), None, &words(10));
+        warm.keep(Path::new("Ink.md"), FileMark::default(), &words(10));
         assert_eq!(warm.dropped, 1);
         assert!(!warm.notes.contains_key(Path::new("Plan.md")));
         assert!(warm.notes.contains_key(Path::new("Draft.md")));

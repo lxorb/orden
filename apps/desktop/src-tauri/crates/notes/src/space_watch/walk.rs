@@ -7,7 +7,7 @@ use crate::aside::taken_from;
 use crate::tree::MAX_ENTRIES;
 use orden_base::clock;
 use orden_base::gone::says_gone;
-use orden_base::mark::mark_of;
+use orden_base::mark::{look_at, FileMark, Looked};
 use orden_base::paths::{if_there, MAX_DEPTH};
 
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize)]
@@ -18,7 +18,7 @@ pub struct Found {
     pub size: u64,
     pub mtime: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub mark: Option<String>,
+    pub mark: Option<FileMark>,
     pub id: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub unlisted: bool,
@@ -65,7 +65,7 @@ fn measured(root: &Path, rel: &Path) -> std::io::Result<Option<Found>> {
         return Ok(None);
     }
     let path = root.join(rel);
-    let Some(meta) = if_there(&path, fs::symlink_metadata(&path))? else { return Ok(None) };
+    let Some(Looked { meta, mark }) = if_there(&path, look_at(&path))? else { return Ok(None) };
     if meta.file_type().is_symlink() {
         return Ok(None);
     }
@@ -74,7 +74,7 @@ fn measured(root: &Path, rel: &Path) -> std::io::Result<Option<Found>> {
         dir: meta.is_dir(),
         size: if meta.is_dir() { 0 } else { meta.len() },
         mtime: clock::of(meta.modified().ok()),
-        mark: if meta.is_dir() { None } else { mark_of(&meta) },
+        mark: (!meta.is_dir()).then_some(mark),
         ..Found::default()
     }))
 }

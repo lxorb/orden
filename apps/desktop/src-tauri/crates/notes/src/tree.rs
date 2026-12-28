@@ -5,6 +5,7 @@ use tauri::AppHandle;
 
 use crate::space_watch::identity::drive_identity;
 use orden_base::clock;
+use orden_base::mark::{look, FileMark};
 use orden_base::paths::{
     cannot, held_paper, is_base, is_canvas, is_chat, is_html, is_markdown, is_pages, is_pdf,
     is_shortcut, is_term, lies_in, paper_of, space_root, spaces_dir, walked_in_spaces, Seen,
@@ -29,6 +30,8 @@ pub struct Entry {
     paper: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     drive: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    mark: Option<FileMark>,
 }
 #[derive(Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
@@ -123,6 +126,8 @@ fn walk(
                     let dataless = false;
                     let mut one = listed(&child, name, false, meta);
                     one.evicted = evicted || dataless;
+                    one.mark =
+                        is_pdf(&child).then(|| look(&child).ok()).flatten().map(|pdf| pdf.mark);
                     one.paper = is_pages(&child) && paper_of(&child).is_file();
                     children.push(one);
                 }
@@ -166,6 +171,7 @@ fn listed(path: &Path, name: String, is_dir: bool, meta: Option<fs::Metadata>) -
         unlisted: false,
         paper: false,
         drive: None,
+        mark: None,
     }
 }
 fn room(left: &mut usize) -> Result<(), String> {

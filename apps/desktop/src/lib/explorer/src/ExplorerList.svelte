@@ -47,7 +47,7 @@
     const wanted = drawn.flatMap((index) => {
       const entry = rows[index]
       if (!entry || entry.folder || entry.size > THUMB_MOST || !isPicturePath(entry.name)) return []
-      const stamp = `${entry.size}:${entry.modified}`
+      const stamp = `${entry.size}:${entry.modified}:${entry.mark ?? ''}`
       return [{ path: view.pathOf(entry.name), name: entry.name, stamp }]
     })
     const folder = view.listing?.path ?? null

@@ -5,7 +5,7 @@ import type { Entry } from '@orden/contracts'
 
 const disk = vi.hoisted(() => ({
   records: new Map<string, string>(),
-  files: new Map<string, { modified: number; pages: string[][] | null }>(),
+  files: new Map<string, { modified: number; mark?: string; pages: string[][] | null }>(),
   opened: [] as string[],
   walks: 0,
   away: '',
@@ -18,7 +18,8 @@ const entry = (path: string, modified: number, children?: Entry[]): Entry => ({
   created: 0,
   children: children ?? [],
 })
-const files = () => [...disk.files].map(([path, { modified }]) => entry(path, modified))
+const files = () =>
+  [...disk.files].map(([path, { modified, mark }]) => ({ ...entry(path, modified), ...(mark ? { mark } : {}) }))
 vi.mock('../../platform/src/tauri', () => ({
   invoke: (command: string, args: Record<string, unknown> = {}) => {
     const path = args.path as string
@@ -44,7 +45,7 @@ vi.mock('./document', () => ({
     if (path === disk.away) return Promise.reject(new Error('the drive did not answer'))
     if (!pages) return Promise.reject(Object.assign(new Error('locked'), { name: 'PasswordException' }))
     return Promise.resolve({
-      hash: 'h',
+      hash: JSON.stringify(pages),
       close: () => Promise.resolve(),
       doc: {
         numPages: pages.length,
@@ -106,3 +107,15 @@ test('a PDF that could not be reached is read when the space is listed again', a
   await extract.readPapers('/space', files())
   expect(hits('ink')).toEqual([INK])
 }, 10_000)
+test('a paper that took the place of another of its time is read, and what was kept without a mark is not read for that alone (lxorb/orden-issues#3192)', async () => {
+  disk.files.set(INK, { modified: 1, pages: [['ink']] })
+  await extract.readPapers('/space', files())
+  await restarted()
+  disk.files.set(INK, { modified: 1, mark: 'a', pages: [['ink']] })
+  await extract.readPapers('/space', files())
+  expect(disk.opened).toEqual([])
+  await restarted()
+  disk.files.set(INK, { modified: 1, mark: 'b', pages: [['water']] })
+  await extract.readPapers('/space', files())
+  expect([hits('ink'), hits('water')]).toEqual([[], [INK]])
+})

@@ -1,6 +1,6 @@
 import { diskPath, endedWith, ordenPath } from '@orden/markdown/disk-names'
 import { numbered } from '@orden/markdown/paths'
-import { ChangedSince, contentsOf, type Read, wasOf } from '@orden/contracts'
+import { ChangedSince, contentsOf, type Read, sameFile, wasOf } from '@orden/contracts'
 import {
   absentFrom,
   deletedOver,
@@ -46,6 +46,7 @@ type Hash = string | null
 export interface Was {
   size: number
   mtime: number
+  mark?: string | undefined
   modified: number
   hash?: string
   dir?: true
@@ -53,7 +54,9 @@ export interface Was {
 export interface Stamp {
   size: number
   mtime: number
+  mark?: string | undefined
 }
+const stampOf = ({ size, mtime, mark }: Stamp): Stamp => ({ size, mtime, mark })
 export type There = Stamp | 'dir' | 'unread' | null
 export interface WorkDisk {
   readonly root: string
@@ -247,7 +250,14 @@ export class Mirror {
       Reflect.deleteProperty(this.laying, key)
       this.told.delete(key)
     } else this.laying[key] = laying
-    if (laid === laying && had?.path === was?.path && had?.hash === was?.hash && had?.dir === was?.dir) return
+    if (
+      laid === laying &&
+      had?.path === was?.path &&
+      had?.hash === was?.hash &&
+      had?.dir === was?.dir &&
+      had?.mark === was?.mark
+    )
+      return
     this.since.add(key)
     this.unsaved = true
   }
@@ -382,8 +392,11 @@ export class Mirror {
     const was = this.seen[rel]
     const path = work?.path ?? this.named(rel)
     const storeKept = store?.modified === was?.modified
-    const workKept = work?.size === was?.size && work?.mtime === was?.mtime
-    if (was && storeKept && workKept && !Object.hasOwn(this.laying, rel)) return
+    const workKept = was && work ? sameFile(was, work) : was === work
+    if (was && storeKept && workKept && !Object.hasOwn(this.laying, rel)) {
+      if (was.mark === undefined && work?.mark !== undefined) this.put(rel, { ...was, mark: work.mark })
+      return
+    }
     const ours = await wordsIn('the store', store, () => this.folder.read(rel))
     const theirs = await wordsIn('the working folder', work, () => this.disk.read(path))
     const unhashed = storeKept ? ours.hash : workKept ? theirs.hash : ''
@@ -391,7 +404,7 @@ export class Mirror {
     if (step === 'to store') return this.toStore(path, theirs, ours.hash, work)
     if (step === 'both' && (was || !moved.has(theirs.hash))) await this.keepBeside(path, theirs)
     if (step !== 'none') this.record(path, theirs.hash, undefined, ours.hash)
-    else this.record(path, ours.hash, store && work && { size: work.size, mtime: work.mtime, modified: store.modified })
+    else this.record(path, ours.hash, store && work && { ...stampOf(work), modified: store.modified })
   }
   private async lay() {
     const laying = Object.entries(this.laying)
@@ -435,7 +448,7 @@ export class Mirror {
     if (work && bytes) {
       const wrote = await this.folder.write(rel, bytes, this.over(over))
       if (!wrote) throw new ChangedSince(rel)
-      this.record(rel, hash, { size: work.size, mtime: work.mtime, modified: wrote.modified })
+      this.record(rel, hash, { ...stampOf(work), modified: wrote.modified })
     } else if (!(await this.disk.look(rel))) {
       if (!(await this.folder.remove(rel, this.over(over)))) throw new ChangedSince(rel)
       this.record(rel, null)
@@ -477,8 +490,8 @@ export class Mirror {
   }
   private readonly renamedInStore = (from: string, to: string, dir: boolean) =>
     this.renamed(from, to, async (was) => {
-      const there = dir ? null : await this.disk.look(was.path)
-      const same = typeof there === 'object' && there?.size === was.size && there.mtime === was.mtime
+      const there = dir ? null : await this.disk.read(was.path)
+      const same = there !== null && (await sha256(there)) === was.hash
       const all = this.under(from)
       const pending = all.some((key) => Object.hasOwn(this.laying, key))
       if (dir ? pending : !same) throw new ChangedSince(from)
@@ -528,7 +541,7 @@ function crateDisk(folder: string): WorkDisk {
     async look(rel) {
       const path = at(rel)
       const read = await readDisk('file_stamp', { path }, crate)
-      if (read.kind === 'there') return { size: read.value.len, mtime: read.value.modified }
+      if (read.kind === 'there') return { size: read.value.len, mtime: read.value.modified, mark: read.value.mark }
       if (read.kind === 'gone' && (await taken(path))) return 'dir'
       return (await crate('file_there', { path }).catch(() => true)) ? 'unread' : null
     },

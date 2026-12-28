@@ -5,7 +5,7 @@ import type { Entry } from '@orden/contracts'
 import { openDocument, unreadable } from './document'
 import { textOnPaper } from './find'
 import { type Paper, paperFromStore, paperRead, papersFor, papersListed, papersUnread } from './papers'
-import type { PaperText } from './text-cache'
+import { type AsSeen, paperText, type PaperText } from './text-cache'
 
 const PAGES = 400
 const A_PAPER = 2_000_000
@@ -13,7 +13,7 @@ const SETTLE = 1500
 let asked: { root: string; seen: string } | null = null
 export async function readPapers(root: string, files: readonly Entry[]): Promise<void> {
   const seen = files
-    .flatMap((one) => (isPdfTarget(one.name) || one.paper ? `${one.path} ${one.modified}` : []))
+    .flatMap((one) => (isPdfTarget(one.name) || one.paper ? `${one.path} ${one.modified} ${one.mark ?? ''}` : []))
     .join('\n')
   if (asked?.root === root && asked.seen === seen) return
   asked = { root, seen }
@@ -60,18 +60,18 @@ const pass = oneAtATime(async () => {
   await waited(SETTLE)
 })
 const NOTHING: Pick<Entry, 'children'> = { children: [] }
-const pdfsIn = ({ children }: Pick<Entry, 'children'>): [string, number][] =>
-  children.flatMap((one) =>
-    one.is_dir ? pdfsIn(one) : isPdfTarget(one.name) ? [[one.path, one.modified] as const] : [],
-  )
-async function wordsOf({ path, modified }: Paper): Promise<PaperText | null> {
+const pdfsIn = ({ children }: Pick<Entry, 'children'>): [string, AsSeen][] =>
+  children.flatMap((one) => (one.is_dir ? pdfsIn(one) : isPdfTarget(one.name) ? [[one.path, one] as const] : []))
+async function wordsOf({ path, modified, mark }: Paper): Promise<PaperText | null> {
   const held = await openDocument(forReader(path)).catch((error: unknown) => {
     if (!unreadable(error)) throw error
     quietly(error)
   })
   if (!held) return null
-  const words: PaperText = { path, hash: held.hash, modified, pages: [], characters: 0 }
+  const words: PaperText = { path, hash: held.hash, modified, mark, pages: [], characters: 0 }
   try {
+    const kept = await paperText(forReader(path), held.hash)
+    if (kept) return { ...kept, modified, mark }
     for (let number = 1; number <= Math.min(held.doc.numPages, PAGES); number++) {
       const page = await held.doc.getPage(number)
       const { items } = await page.getTextContent()

@@ -10,6 +10,7 @@ export interface Entry {
   folder: boolean
   size: number
   modified: number
+  mark?: string
   created: number
   hidden: boolean
 }

@@ -2,7 +2,7 @@ use orden_base::Held as _;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 
@@ -10,6 +10,7 @@ use super::app::{self, Endpoint};
 use super::pairing::{self, Client, Kept};
 use super::results::{self, Outcome};
 use orden_agents::grants::Grant;
+use orden_base::mark::{look, FileMark};
 
 const PAIRING_WAIT: Duration = Duration::from_secs(20);
 const LOOK_EVERY: Duration = Duration::from_secs(2);
@@ -188,16 +189,16 @@ impl Link {
     fn watch(&self, dir: &Path) {
         let automation = dir.join("automation.json");
         let grants = dir.join("agents.json");
-        let mut launched = modified(&automation);
-        let mut granted = modified(&grants);
+        let mut launched = mark(&automation);
+        let mut granted = mark(&grants);
         loop {
             std::thread::sleep(LOOK_EVERY);
-            let now = modified(&automation);
+            let now = mark(&automation);
             if now != launched {
                 launched = now;
                 self.relaunched(dir);
             }
-            let now = modified(&grants);
+            let now = mark(&grants);
             if now != granted {
                 granted = now;
                 self.regrant();
@@ -376,8 +377,8 @@ fn grant_of(endpoint: &Endpoint, token: &str, session: &str) -> Result<Arc<Grant
 fn unreachable(error: &std::io::Error) -> String {
     format!("Orden is not running or did not answer ({error}); ask the reader to open Orden, then call again")
 }
-fn modified(path: &Path) -> Option<SystemTime> {
-    std::fs::metadata(path).and_then(|one| one.modified()).ok()
+fn mark(path: &Path) -> Option<FileMark> {
+    look(path).ok().map(|there| there.mark)
 }
 #[cfg(test)]
 mod tests {

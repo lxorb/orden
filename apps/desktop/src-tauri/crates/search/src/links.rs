@@ -1,7 +1,6 @@
 use percent_encoding::percent_decode_str;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::fs::Metadata;
 use std::ops::Range;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::AppHandle;
@@ -9,7 +8,7 @@ use tauri::AppHandle;
 use crate::code_blocks::{code_spans, heading, rows, without_comments, Kind};
 use crate::tags::tags_in;
 use crate::{blank, front_matter, lines, pieces, Written};
-use orden_base::mark::mark_of;
+use orden_base::mark::{FileMark, Looked};
 use orden_base::paths::{
     is_canvas, is_markdown, is_pages, is_shortcut, relative_to, walked_in_spaces, HIGHLIGHTS,
 };
@@ -25,8 +24,7 @@ pub struct Stamp {
     size: u64,
     mtime: u64,
     ctime: u64,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    mark: Option<String>,
+    mark: FileMark,
 }
 #[derive(Clone, Copy, Default, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -100,16 +98,16 @@ fn links_in_folder(dir: &Path) -> Result<SpaceLinks, String> {
         } else if is_canvas(&path) || is_pages(&path) {
             canvas_note
         } else if is_shortcut(&path) {
-            let (words, meta) = words_stamped(&path).ok().unzip();
-            let stamp = meta.as_ref().map(stamp_of);
+            let (words, looked) = words_stamped(&path).ok().unzip();
+            let stamp = looked.map(stamp_of);
             webs.push(Web { path: relative, words: words.unwrap_or_default(), stamp });
             continue;
         } else {
             continue;
         };
-        if let Ok((body, meta)) = words_stamped(&path) {
+        if let Ok((body, looked)) = words_stamped(&path) {
             let mut note = made(relative, &body);
-            note.stamp = Some(stamp_of(&meta));
+            note.stamp = Some(stamp_of(looked));
             notes.push(note);
         }
     }
@@ -260,17 +258,12 @@ fn context_of(line: &str) -> String {
 fn clipped(text: &str, most: usize) -> &str {
     text.char_indices().nth(most).and_then(|(at, _)| text.get(..at)).unwrap_or(text)
 }
-fn stamp_of(meta: &Metadata) -> Stamp {
+fn stamp_of(Looked { meta, mark }: Looked) -> Stamp {
     let millis = |time: std::io::Result<SystemTime>| {
         time.ok().and_then(|one| one.duration_since(UNIX_EPOCH).ok()).map(orden_base::clock::millis)
     };
     let mtime = millis(meta.modified()).unwrap_or_default();
-    Stamp {
-        size: meta.len(),
-        mtime,
-        ctime: millis(meta.created()).unwrap_or(mtime),
-        mark: mark_of(meta),
-    }
+    Stamp { size: meta.len(), mtime, ctime: millis(meta.created()).unwrap_or(mtime), mark }
 }
 fn loose(words: &str) -> String {
     let spaced: String = words
@@ -657,7 +650,7 @@ fn decode(target: &str) -> String {
 }
 #[cfg(test)]
 mod tests {
-    use super::{canvas_note, is_canvas, note_at, prose, stamp_of, words_stamped, Link};
+    use super::{canvas_note, is_canvas, note_at, prose, stamp_of, words_stamped, FileMark, Link};
     use crate::front_matter::{self, Block};
     use crate::fuzzy::Fuzzy;
     use crate::matcher::{self, Matcher};
@@ -787,8 +780,8 @@ mod tests {
     fn a_stamp_says_the_size_and_the_times() {
         let path = std::env::temp_dir().join(format!("orden-stamp-{}.md", std::process::id()));
         orden_base::paths::put(&path, "- [ ] a").expect("written");
-        let (words, meta) = words_stamped(&path).expect("read");
-        let stamp = stamp_of(&meta);
+        let (words, looked) = words_stamped(&path).expect("read");
+        let stamp = stamp_of(looked);
         std::fs::remove_file(&path).expect("removed");
         assert_eq!(words, "- [ ] a");
         assert_eq!(stamp.size, 7);
@@ -821,7 +814,7 @@ mod tests {
         link_to(&root.join("Work"), &root.join("Again"));
         let indexed = super::links_in_folder(&root).expect("the index");
         let listed = orden_notes::space_watch::space_files(&root).expect("the listing");
-        let in_listing: std::collections::BTreeMap<String, Option<String>> = listed
+        let in_listing: std::collections::BTreeMap<String, Option<FileMark>> = listed
             .files
             .iter()
             .map(|one| (one.rel.to_string_lossy().replace('\\', "/"), one.mark.clone()))
@@ -834,8 +827,8 @@ mod tests {
         assert_eq!(in_index, in_listing.keys().map(String::as_str).collect::<Vec<_>>());
         assert_eq!(in_index, ["Board.canvas", "Plan.md", "Site.url", "Work/Deep.MD", "shot.png"]);
         for note in &indexed.notes {
-            let mark = note.stamp.as_ref().and_then(|stamp| stamp.mark.clone());
-            assert!(mark.is_some(), "{}", note.path);
+            let mark = note.stamp.as_ref().map(|stamp| stamp.mark.clone());
+            assert!(mark.as_ref().is_some_and(FileMark::settled), "{}", note.path);
             assert_eq!(mark, in_listing[&note.path], "{}", note.path);
         }
         assert_eq!(indexed.away, ["Again", "Out"]);

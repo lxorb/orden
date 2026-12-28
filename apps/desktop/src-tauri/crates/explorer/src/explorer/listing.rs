@@ -7,6 +7,7 @@ use tauri::{AppHandle, Manager as _};
 
 use super::reach::{self, judged, refusals, Explored, Fences, Refusal, Use};
 use orden_base::clock;
+use orden_base::mark::FileMark;
 
 const MOST_LISTED: usize = 100_000;
 const MOST_PEEKED: u64 = 48 * 1024 * 1024;
@@ -24,6 +25,7 @@ pub struct Entry {
     pub folder: bool,
     pub size: u64,
     pub modified: u64,
+    pub mark: FileMark,
     pub created: u64,
     pub hidden: bool,
 }
@@ -83,6 +85,7 @@ fn described(path: &Path, meta: &fs::Metadata) -> Option<Entry> {
         folder,
         size: if kind == Kind::File { meta.len() } else { 0 },
         modified,
+        mark: FileMark::unopened(meta),
         created: meta.created().map_or(modified, clock::at),
     })
 }

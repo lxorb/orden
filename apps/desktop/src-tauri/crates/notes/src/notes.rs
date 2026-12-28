@@ -12,6 +12,7 @@ pub mod icloud;
 use orden_base::carry::{copy_whole, into_itself, move_whole, rename_unsettled, respell, settled};
 use orden_base::clock;
 use orden_base::gone::{is_gone, says_gone};
+use orden_base::mark::{look, FileMark, Looked};
 use orden_base::paths::{
     at_most, at_most_stamped, below, below_spaces, cannot, chosen, claimed_as, copy_held,
     drop_held, if_there, in_spaces, is_pdf, made, made_new, move_held, move_paper,
@@ -46,10 +47,10 @@ pub fn words_of(target: &Path) -> Result<String, String> {
     words_in(&bytes).ok_or_else(|| cannot("read", target, &NOT_TEXT))
 }
 const NOT_TEXT: &str = "it is not text";
-pub fn words_stamped(target: &Path) -> Result<(String, fs::Metadata), String> {
-    let (bytes, meta) = at_most_stamped(target, MOST_NOTE_BYTES)?.ok_or(TOO_LARGE)?;
+pub fn words_stamped(target: &Path) -> Result<(String, Looked), String> {
+    let (bytes, looked) = at_most_stamped(target, MOST_NOTE_BYTES)?.ok_or(TOO_LARGE)?;
     let words = words_in(&bytes).ok_or_else(|| cannot("read", target, &NOT_TEXT))?;
-    Ok((words, meta))
+    Ok((words, looked))
 }
 #[derive(Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -650,11 +651,12 @@ pub(crate) fn emptied(target: &Path) -> Result<Option<&'static str>, String> {
         done => done.map(|()| None).map_err(|error| cannot("delete", target, &error)),
     }
 }
-#[derive(Clone, Copy, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, PartialEq, Eq, serde::Serialize)]
 pub struct Stamp {
     pub modified: u64,
     pub created: u64,
     pub len: u64,
+    pub mark: FileMark,
 }
 #[tauri::command]
 pub async fn set_file_times(
@@ -732,13 +734,14 @@ fn taken(target: &Path) -> bool {
     fs::symlink_metadata(target).is_ok()
 }
 pub fn stamp_of(target: &Path) -> Result<Option<Stamp>, String> {
-    let data = if_there(target, fs::metadata(target));
-    let data = data.map_err(|error| cannot("read", target, &error))?;
-    let Some(data) = data else { return Ok(None) };
+    let looked = if_there(target, look(target));
+    let looked = looked.map_err(|error| cannot("read", target, &error))?;
+    let Some(Looked { meta: data, mark }) = looked else { return Ok(None) };
     Ok(data.is_file().then(|| Stamp {
         modified: clock::of(data.modified().ok()),
         created: clock::of(data.created().ok()),
         len: data.len(),
+        mark,
     }))
 }
 #[cfg(test)]

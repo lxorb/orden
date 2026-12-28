@@ -58,7 +58,7 @@ const NOTES: Kind<ScannedNote> = {
 const FILES: Kind<string> = {
   pathOf: (path) => path,
   at: (_, path) => path,
-  same: () => true,
+  same: (one, other) => one === other,
   onto: (there) => there,
   list: (files) => files.sort(),
 }

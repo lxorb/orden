@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Map, Value};
 use tauri::AppHandle;
 
-use orden_base::mark::mark_of;
+use orden_base::mark::{look, FileMark};
 use orden_base::paths::{cannot, if_there, made, unless_missing, write_privately};
 use orden_base::words::is_id;
 
@@ -15,7 +15,7 @@ type Fields = Map<String, Value>;
 fn fields_in(text: &[u8]) -> Option<Fields> {
     serde_json::from_slice(text).ok()
 }
-fn head_of(body: &[u8], mark: Option<String>) -> Option<Value> {
+fn head_of(body: &[u8], mark: &FileMark) -> Option<Value> {
     let mut head = fields_in(body)?;
     head.remove("compaction");
     let turns = head.remove("turns").unwrap_or_default();
@@ -28,15 +28,14 @@ fn head_of(body: &[u8], mark: Option<String>) -> Option<Value> {
         said.filter_map(Value::as_str).flat_map(str::split_whitespace).take(MOST_WORDS).collect();
     let words: String = words.join(" ").chars().take(MOST_WORDS).collect();
     head.insert("words".into(), words.into());
-    head.insert("mark".into(), mark.into());
+    head.insert("mark".into(), mark.said().into());
     Some(head.into())
 }
 fn head_at(path: &Path, read: &Fields) -> Option<(String, Value)> {
     let id = thread_named(path.file_name()?.to_str()?.strip_suffix(".json")?).ok()?;
-    let mark = mark_of(&fs::metadata(path).ok()?);
-    let known =
-        read.get(id).filter(|head| mark.is_some() && head["mark"].as_str() == mark.as_deref());
-    let head = known.cloned().or_else(|| head_of(&fs::read(path).ok()?, mark))?;
+    let mark = look(path).ok()?.mark;
+    let known = read.get(id).filter(|head| mark.settled() && head["mark"] == mark.said());
+    let head = known.cloned().or_else(|| head_of(&fs::read(path).ok()?, &mark))?;
     Some((id.to_owned(), head))
 }
 fn named(id: &str) -> Result<&str, String> {

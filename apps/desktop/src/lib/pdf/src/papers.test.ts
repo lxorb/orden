@@ -41,7 +41,8 @@ async function restarted() {
 const found = (source: string, excluded: readonly string[] = [], root = ROOT, limit = 20) =>
   index.searchPapers(root, new Matcher(parseQuery(source)), limit, excluded)
 const paths = (source: string, root = ROOT) => found(source, [], root).map((hit) => hit.path)
-const list = (files: Record<string, number>, root = ROOT) => index.papersListed(root, new Map(Object.entries(files)))
+const list = (files: Record<string, number>, root = ROOT) =>
+  index.papersListed(root, new Map(Object.entries(files).map(([path, modified]) => [path, { modified }])))
 const wordsOf = (path: string, modified: number, pages: [number, string][]): PaperText => ({
   path,
   hash: 'h',

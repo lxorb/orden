@@ -4,11 +4,18 @@ import type { Hit, Matcher } from '@orden/scan/search/match'
 import type { PapersHeld } from '@orden/scan/search/warmth'
 import { unawaited } from '@orden/contracts'
 import { forReader, movedTo, nameOf, within } from '../../platform/src/api'
-import { forgetPaperText, keepPaperText, paperFiles, paperText, type PaperText } from './text-cache'
+import {
+  type AsSeen,
+  forgetPaperText,
+  keepPaperText,
+  paperFiles,
+  paperText,
+  type PaperText,
+  sameAsSeen,
+} from './text-cache'
 
-export interface Paper {
+export interface Paper extends Readonly<AsSeen> {
   path: string
-  readonly modified: number
   read: boolean
   words: PaperText | null
 }
@@ -44,10 +51,11 @@ export function paperFromStore(path: string): Promise<void> {
   return inTurn(async () => {
     const words = papers.get(path)?.words ? null : await paperText(forReader(path))
     const known = papers.get(path)
-    if (!words || (known ? known.modified !== words.modified : before !== followed)) return
-    const paper = known ?? { path, modified: words.modified, read: true, words }
+    if (!words || (known ? !sameAsSeen(words, known) : before !== followed)) return
+    const paper = known ?? { path, modified: words.modified, mark: words.mark, read: true, words }
     papers.set(path, paper)
     hold(paper, words)
+    if (words.mark === undefined && paper.mark !== undefined) await keepPaperText({ ...words, mark: paper.mark })
   })
 }
 export function papersFor(root: string): Promise<void> {
@@ -62,10 +70,13 @@ async function fromStore(root: string): Promise<void> {
   }
   told()
 }
-export function papersListed(root: string, listed: ReadonlyMap<string, number>): Promise<void> {
-  for (const { path, modified } of under(root)) if (listed.get(path) !== modified) papers.delete(path)
-  for (const [path, modified] of listed) {
-    if (!papers.has(path)) papers.set(path, { path, modified, read: false, words: null })
+export function papersListed(root: string, listed: ReadonlyMap<string, AsSeen>): Promise<void> {
+  for (const paper of under(root)) {
+    const now = listed.get(paper.path)
+    if (!now || !sameAsSeen(paper, now)) papers.delete(paper.path)
+  }
+  for (const [path, { modified, mark }] of listed) {
+    if (!papers.has(path)) papers.set(path, { path, modified, mark, read: false, words: null })
   }
   told()
   return inTurn(async () => {

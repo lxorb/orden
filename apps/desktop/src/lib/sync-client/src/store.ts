@@ -26,6 +26,7 @@ export interface EntryRow {
   readonly size: number | null
   readonly seq: number | null
   readonly deleted: boolean
+  readonly mark?: string | null
 }
 export interface WrittenRow {
   id: string
@@ -130,6 +131,7 @@ export const TABLES: Readonly<Record<TableName, TableSpec>> = {
       maybe('size', 'integer'),
       maybe('seq', 'integer'),
       always('deleted', 'bool'),
+      maybe('mark', 'text'),
     ],
   },
   written: { key: 'id', space: null, columns: [always('id', 'text'), always('text', 'packed')] },

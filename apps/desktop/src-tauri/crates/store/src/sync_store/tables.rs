@@ -63,6 +63,7 @@ pub const TABLES: [Table; 9] = [
             maybe("size", Kind::Integer),
             maybe("seq", Kind::Integer),
             always("deleted", Kind::Bool),
+            maybe("mark", Kind::Text),
         ],
         ..BY_ID
     },

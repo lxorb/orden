@@ -81,6 +81,7 @@ export interface Classification {
 export interface Stamp {
   readonly mtime: number
   readonly size: number
+  readonly mark?: string | null
 }
 export interface Refusal {
   why: 'full' | 'refused' | 'unanswered'

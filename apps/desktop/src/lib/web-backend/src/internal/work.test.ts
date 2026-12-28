@@ -28,7 +28,7 @@ class Disk implements WorkDisk {
   before: ((op: Op, rel: string) => unknown) | null = null
   private clock = 5000
   private heard: ((news: SpaceNews) => void) | null = null
-  readonly files = new Map<string, { bytes: Uint8Array; mtime: number }>()
+  readonly files = new Map<string, { bytes: Uint8Array; mtime: number; mark?: string }>()
   constructor(private readonly folds = false) {}
   private at(rel: string) {
     if (!this.folds) return rel
@@ -49,7 +49,7 @@ class Disk implements WorkDisk {
   private listed(rel: string) {
     const file = this.files.get(rel)
     const [size, mtime] = [file?.bytes.byteLength ?? 0, file?.mtime ?? 0]
-    return { path: `${ROOT}/${rel}`, dir: !file, size, mtime, id: null }
+    return { path: `${ROOT}/${rel}`, dir: !file, size, mtime, ...(file?.mark ? { mark: file.mark } : {}), id: null }
   }
   inside(): Record<string, string | null> {
     const dirs = [...this.dirs].map((rel) => [rel, null] as const)
@@ -82,7 +82,7 @@ class Disk implements WorkDisk {
   hold(): () => void {
     let release: () => void = () => undefined
     const held = new Promise<void>((done) => (release = done))
-    this.before = (op) => (op === 'look' ? held : undefined)
+    this.before = (op) => (op === 'look' || op === 'read' ? held : undefined)
     return () => {
       this.before = null
       release()
@@ -119,7 +119,7 @@ class Disk implements WorkDisk {
     const rel = this.at(path)
     const file = this.files.get(rel)
     if (this.hidden(rel)) return 'unread'
-    if (file) return { size: file.bytes.byteLength, mtime: file.mtime }
+    if (file) return { size: file.bytes.byteLength, mtime: file.mtime, mark: file.mark }
     return this.dirs.has(rel) ? 'dir' : null
   }
   async identity() {
@@ -427,6 +427,14 @@ describe("a kept space's working folder", () => {
     await folder.list()
     await idle(mirror)
     await alike({ folder, disk }, { 'Plan.md': 'ship it' })
+  })
+  test('a file that took the place of another of its size and time is brought over, with a mark or without one before (lxorb/orden-issues#3192)', async () => {
+    const over = (disk: Disk, words: string, mark: string) =>
+      disk.files.set('Plan.md', { mtime: 1, ...disk.files.get('Plan.md'), bytes: encode(words), mark })
+    const world = await whileClosed({ 'Plan.md': 'one' }, ({ disk }) => over(disk, 'one', 'a'))
+    over(world.disk, 'two', 'b')
+    await (await started(world.folder, world.disk)).mirror.stop()
+    await alike(world, { 'Plan.md': 'two' })
   })
   test('a file renamed on either side keeps what it was, so a touch after it is no change', async () => {
     const { folder, mirror, disk } = await seeded({ 'Plan.md': 'first', 'Idea.md': 'idea' })

@@ -1,3 +1,4 @@
+import { sameFile } from '@orden/contracts'
 import { isNumber, isRecord, isString, invoke, type Reached, quietly, parsed } from '../../platform/src/api'
 
 const ALL_PAPERS = 16_000_000
@@ -5,9 +6,13 @@ export interface PaperText {
   path: string
   hash: string
   modified: number
+  mark?: string | undefined
   pages: [number, string][]
   characters: number
 }
+export type AsSeen = Pick<PaperText, 'modified' | 'mark'>
+const seen = ({ modified, mark }: AsSeen) => ({ mtime: modified, mark })
+export const sameAsSeen = (was: AsSeen, now: AsSeen): boolean => sameFile(seen(was), seen(now))
 export interface PaperFile {
   path: string
   size: number
@@ -20,6 +25,7 @@ const isPaperText = (value: unknown): value is PaperText =>
   isString(value.path) &&
   isString(value.hash) &&
   isNumber(value.modified) &&
+  (value.mark === undefined || isString(value.mark)) &&
   isNumber(value.characters) &&
   isPages(value.pages)
 const isPaperFile = (value: unknown): value is PaperFile =>

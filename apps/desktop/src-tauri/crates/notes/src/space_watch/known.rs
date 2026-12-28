@@ -34,12 +34,6 @@ fn after<'a>(above: &Path, path: &'a Path) -> Option<&'a Path> {
     }
     Some(rest.as_path())
 }
-fn same_words(was: &Found, now: &Found) -> bool {
-    match (&was.mark, &now.mark) {
-        (Some(was), Some(now)) => was.split(':').take(2).eq(now.split(':').take(2)),
-        _ => (was.size, was.mtime) == (now.size, now.mtime),
-    }
-}
 impl Space {
     pub fn read(root: &Path) -> Self {
         let mut space = Self::default();
@@ -83,6 +77,7 @@ impl Space {
     pub fn read_again(&mut self, root: &Path, touched: &Touched) -> Vec<Seen> {
         let mut disk = Disk::new(root, touched);
         disk.take(self, Found { dir: true, ..Found::default() }, true);
+        disk.told.extend(disk.at.keys().cloned());
         self.becomes(&disk, None).seen
     }
     pub fn settle(
@@ -139,14 +134,19 @@ impl Space {
             let told = !came && disk.told.contains(&now.rel);
             let same = !back
                 && was.id == now.id
-                && same_words(was, now)
-                && (!told || (was.mark.is_some() && was.mark == now.mark));
+                && was.mark.as_ref().zip(now.mark.as_ref()).is_some_and(|(was, now)| {
+                    if told {
+                        was.settled() && was == now
+                    } else {
+                        was.written_as(now)
+                    }
+                });
             if now.dir && back {
                 done.seen.push(Seen::Created(now.clone()));
             } else if !now.dir && !same {
                 done.seen.push(Seen::Modified(now.clone()));
             }
-            if was != now && (now.dir || !same || came) {
+            if !same || came || (now.dir && was != now) {
                 self.insert(now.clone());
             }
         }
@@ -394,6 +394,20 @@ mod tests {
             said(&settle(&mut space, root, &["Idea.md", "Trip"])),
             ["created Idea.md", "created Trip", "created Trip/Days", "created Trip/Days/One.md"]
         );
+    }
+    #[test]
+    fn a_look_at_everything_tells_a_file_copied_over_with_its_size_and_time_kept() {
+        let (dir, _) = space_with(&["Plan.md"]);
+        let plan = dir.path().join("Plan.md");
+        let then = fs::metadata(&plan).and_then(|meta| meta.modified()).expect("its time");
+        let mut space = Space::read(dir.path());
+        orden_base::mark::a_tick_in(&std::env::temp_dir());
+        orden_base::paths::put(&plan, "other").expect("copied over");
+        let file = fs::File::options().write(true).open(&plan).expect("opened");
+        file.set_modified(then).expect("its time kept");
+        drop(file);
+        assert_eq!(said(&space.read_again(dir.path(), &Touched::new())), ["modified Plan.md"]);
+        assert_eq!(said(&space.read_again(dir.path(), &Touched::new())), [""; 0]);
     }
     #[cfg(unix)]
     #[test]
