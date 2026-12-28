@@ -9,12 +9,12 @@
   import { downloadStarted, savesHere } from '../../../downloads/src/api'
   import { dur, fade, fly, localNumber, scale, slide } from '../../../platform/src/api'
   import { longPress } from '../../../ui-kit/src/api'
+  import { EditWords } from '../../../ui-controls/src/api'
   import { host } from './host'
   import { Avatar } from '../../../faces/src/api'
   import { bodyHtml, firstLine, onlyEmoji } from './body'
   import { drawing, Glyph } from '../../../chat-kit/src/api'
   import type { ChatPage } from './chat.svelte'
-  import EditInPlace from './EditInPlace.svelte'
   import Gallery from './Gallery.svelte'
   import { markMentions } from './marks'
   import NoteCard from './NoteCard.svelte'
@@ -196,9 +196,9 @@
       <p class="deleted" in:fade={{ duration: dur(200) }}>Deleted</p>
     {:else}
       {#if editing}
-        <EditInPlace
+        <EditWords
           text={page.editedWords(message)}
-          onkeep={(words: string) => page.keepEdited(message, words)}
+          ontype={(words: string) => page.keepEdited(message, words)}
           onsend={(words: string) => page.edit(message, words)}
           oncancel={() => page.stopEditing(message)}
         />

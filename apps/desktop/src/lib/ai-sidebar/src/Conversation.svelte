@@ -4,7 +4,7 @@
   import Thinking from './Thinking.svelte'
   import { Attached } from '../../chat-kit/src/api'
   import { Mascot } from '../../mascot/src/api'
-  import { CopyButton } from '../../ui-controls/src/api'
+  import { CopyButton, EditWords } from '../../ui-controls/src/api'
   import { dur, fade, fly } from '../../platform/src/api'
   import type { Place } from '../../windows/src/api'
   import { hear, scrollbar } from '../../ui-kit/src/api'
@@ -20,7 +20,6 @@
   import Branches from './review/Branches.svelte'
   import ChangesCard from './review/ChangesCard.svelte'
   import Reply from './Reply.svelte'
-  import EditMessage from './EditMessage.svelte'
   import Held from './Held.svelte'
   import HelperAsks from './HelperAsks.svelte'
   import Mark from './Mark.svelte'
@@ -265,7 +264,9 @@
               </Held>
             {/if}
             {#if editing}
-              <EditMessage
+              <EditWords
+                roomy
+                label="Send"
                 text={editing.text}
                 ontype={(text: string) => chat.saidEdit.type(id, text)}
                 onsend={(text: string) => chat.resend(text)}

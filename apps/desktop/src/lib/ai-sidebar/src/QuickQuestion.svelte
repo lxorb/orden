@@ -12,11 +12,10 @@
   import Waiting from './review/Waiting.svelte'
   import Thinking from './Thinking.svelte'
   import { Cross, enterSends, hear, layer, scrollbar, together } from '../../ui-kit/src/api'
-  import { CopyButton, longPaste, trap, writeField } from '../../ui-controls/src/api'
+  import { CopyButton, grow, longPaste, trap, writeField } from '../../ui-controls/src/api'
   import { dur, fade, fly, LAYER, scale } from '../../platform/src/api'
   import { workspace } from '../../workspace/src/api'
   import { settingsWindow } from '@orden/contracts'
-  import { grow } from './grow'
   import { DictateButton, dictating, showsDictateButton } from '../../dictation/src/api'
   import type { Dictates } from '../../dictation/src/api'
 

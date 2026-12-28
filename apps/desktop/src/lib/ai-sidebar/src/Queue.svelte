@@ -2,12 +2,12 @@
   import { enlarge } from './enlarge'
   import { dropOver, Cross } from '../../ui-kit/src/api'
   import { Attached } from '../../chat-kit/src/api'
+  import { EditWords } from '../../ui-controls/src/api'
   import { flip } from 'svelte/animate'
   import { dur, fly } from '../../platform/src/api'
   import { shownPath } from '@orden/markdown/shown'
   import { chat, type Mention } from './chat-parts'
   import { pictureSrc } from './enlarge'
-  import EditMessage from './EditMessage.svelte'
   import Held from './Held.svelte'
   import Mark from './Mark.svelte'
   import { rise } from './motion'
@@ -84,9 +84,9 @@
             </Held>
           {/if}
           {#if editing}
-            <EditMessage
+            <EditWords
+              roomy
               text={editing.text}
-              label="Save"
               ontype={(text: string) => chat.holdQueued(one.id, text)}
               onsend={(text: string) => chat.changeQueued(one.id, text)}
               oncancel={() => chat.letQueuedGo()}

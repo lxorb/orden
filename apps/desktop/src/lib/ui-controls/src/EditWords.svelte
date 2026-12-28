@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { untrack } from 'svelte'
   import { enterSends } from '../../ui-kit/src/api'
   import { grow } from './grow'
 
@@ -9,14 +8,15 @@
     onsend: (text: string) => void
     oncancel: () => void
     label?: string
+    roomy?: boolean
   }
-  const { text, ontype, onsend, oncancel, label = 'Send' }: Props = $props()
-  let words = $state(untrack(() => text))
+  const { text, ontype, onsend, oncancel, label = 'Save', roomy = false }: Props = $props()
+  let words = $derived(text)
   const empty = $derived(!words.trim())
   function focused(field: HTMLTextAreaElement) {
     field.focus()
     field.setSelectionRange(field.value.length, field.value.length)
-    field.scrollIntoView({ block: 'nearest' })
+    if (roomy) field.scrollIntoView({ block: 'nearest' })
   }
   function send() {
     if (!empty) onsend(words)
@@ -33,7 +33,7 @@
   }
 </script>
 
-<div class="edit orden-field">
+<div class="edit orden-field" class:roomy>
   <textarea
     bind:value={() => words, (next: string) => ontype((words = next))}
     use:grow={words}
@@ -44,8 +44,8 @@
     aria-label="Edit message"
     onkeydown={onKey}></textarea>
   <div class="orden-acts">
-    <button class="orden-button is-quiet is-soft" onclick={oncancel}>Cancel</button>
-    <button class="orden-button" disabled={empty} onclick={send}>{label}</button>
+    <button type="button" class="orden-button is-quiet is-soft" onclick={oncancel}>Cancel</button>
+    <button type="button" class="orden-button" disabled={empty} onclick={send}>{label}</button>
   </div>
 </div>
 
@@ -54,20 +54,29 @@
     flex-direction: column;
     align-items: stretch;
     gap: var(--space-2);
+    margin: 2px 0;
     padding: var(--space-2) var(--space-3);
+    border-radius: var(--radius-md);
+    cursor: text;
+  }
+  .roomy {
+    margin: 0;
     border-radius: var(--radius-lg);
     background: var(--ink-wash);
-    cursor: text;
   }
   textarea {
     width: 100%;
-    max-height: 50vh;
+    max-height: 40vh;
     min-height: 0;
     resize: none;
-    line-height: 1.5;
+    line-height: 1.45;
     field-sizing: content;
   }
-  :global([data-touch]) textarea {
+  .roomy textarea {
+    max-height: 50vh;
+    line-height: 1.5;
+  }
+  :global([data-touch]) .roomy textarea {
     font-size: var(--text-base);
   }
 </style>

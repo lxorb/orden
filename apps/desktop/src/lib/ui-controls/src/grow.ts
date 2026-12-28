@@ -1,8 +1,7 @@
 import type { Action } from 'svelte/action'
 
-const SIZES_ITSELF = typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'content')
 export const grow: Action<HTMLTextAreaElement, unknown> = (field) => {
-  if (SIZES_ITSELF) return {}
+  if (typeof CSS !== 'undefined' && CSS.supports('field-sizing', 'content')) return {}
   const fit = () => {
     const style = getComputedStyle(field)
     const borders = parseFloat(style.borderTopWidth) + parseFloat(style.borderBottomWidth)
