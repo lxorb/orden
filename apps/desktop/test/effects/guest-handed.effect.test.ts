@@ -26,7 +26,7 @@ const { sync } = await import('../../src/lib/sync-store/src/api')
 const { leadSync, openSyncStore, put, runner } = await import('../../src/lib/sync-client/src/api')
 const handing = vi.spyOn(runner, 'handOver')
 const owed = () => localStorage.getItem('orden:guest-was')
-const handed = () => localStorage.getItem('orden:mirrors')
+const handed = () => localStorage.getItem('orden:left-record')
 async function signIn(id: string, was?: string) {
   site.me = id
   const user = { id, email: 'a@example.com', name: null, nicks: {} }
