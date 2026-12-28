@@ -95,7 +95,6 @@ import { DIVIDER, type MenuEntry, type MenuItem, menu, prompt, viewport } from '
 import { modes } from '../../modes/src/api'
 import { openOutside, webHref, workspace } from '../../workspace/src/api'
 import { isMarkdownPath, noteName, relativeTo, quietly } from '../../platform/src/api'
-import { unlocks } from '../../protect/src/api'
 import { croppable, cropPicture } from '../../picture-crop/src/api'
 
 const TABLE_ICONS: Record<TableIcon, IconNode> = {
@@ -369,7 +368,7 @@ export function showEditorMenu(event: MouseEvent, view: EditorView | undefined, 
   if (table) {
     const clipboard = table.cell ? [DIVIDER, ...editorMenu(view, [], table.cell, table.picked)] : []
     const entries = table.entries.map((one) => one && { ...one, icon: TABLE_ICONS[one.icon] })
-    menu.show(event, [...linkEntries(view, event, from), ...entries, ...clipboard], { near: true, until: unlocks.held })
+    menu.show(event, [...linkEntries(view, event, from), ...entries, ...clipboard], { near: true })
     return
   }
   menu.show(
@@ -380,6 +379,6 @@ export function showEditorMenu(event: MouseEvent, view: EditorView | undefined, 
       ...editorMenu(view, blockEntries(view, at, path), view ? editableCellAt(view, event.target) : null),
       ...recordingEntries(view, at),
     ],
-    { near: true, until: unlocks.held },
+    { near: true },
   )
 }

@@ -7,6 +7,7 @@ import {
   type Tooltip,
   type TooltipView,
 } from '@codemirror/view'
+import { showCard } from '@orden/contracts'
 import { isTabFile, linkTarget, sectionLine, sectionOf } from '@orden/markdown/links'
 import { element } from '../element'
 import { isExternal } from '../external'
@@ -111,6 +112,7 @@ const cardFor =
       body.textContent = 'Protected'
       return { dom }
     }
+    const uncover = showCard(close)
     const showing = () => body.isConnected
     void view.state
       .facet(noteIndex)
@@ -143,6 +145,7 @@ const cardFor =
     return {
       dom,
       destroy: () => {
+        uncover()
         release?.()
         release = null
         locked = false

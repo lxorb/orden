@@ -85,7 +85,6 @@
         checked: view.filter === filter,
         run: () => ui.show({ filter }),
       })),
-      { until: pass.opened },
     )
   }
   function showSorts(event: MouseEvent) {
@@ -97,7 +96,6 @@
         checked: view.sort === sort,
         run: () => ui.show({ sort }),
       })),
-      { until: pass.opened },
     )
   }
   function pressed(item: Item) {

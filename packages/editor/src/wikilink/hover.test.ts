@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { EditorState } from '@codemirror/state'
 import { activateHover, type EditorView } from '@codemirror/view'
+import { providePort } from '@orden/contracts'
 import '@orden/markdown/eager'
 import { sectionOf } from '@orden/markdown/links'
 import { afterEach, describe, expect, test, vi } from 'vitest'
@@ -66,6 +67,21 @@ describe('the card over a link', () => {
     view.dispatch({ changes: { from: 0, insert: 'x' } })
     expect(card.dom.isConnected).toBe(false)
     view.destroy()
+  })
+  test('is told to the window, which closes it with the note it shows', async () => {
+    let close: () => void = () => undefined
+    const gone = vi.fn()
+    const unprovided = providePort('shell.card', (shut) => {
+      close = shut
+      return gone
+    })
+    const view = noteView(NOTE, { notes })
+    hover(view)
+    await vi.waitFor(() => expect(document.querySelector('.orden-note-preview')?.textContent).toContain('docs'))
+    close()
+    expect(document.querySelector('.orden-note-preview')).toBeNull()
+    expect(gone).toHaveBeenCalledOnce()
+    unprovided()
   })
   test('lets a note go that was still being read when it went', async () => {
     let read: (release: () => void) => void = () => undefined

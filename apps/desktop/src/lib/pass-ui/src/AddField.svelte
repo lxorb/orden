@@ -2,7 +2,7 @@
   import { FIELD_KINDS, type FieldKind } from '@orden/pass/types'
   import Plus from 'lucide/dist/esm/icons/plus.mjs'
   import { menu } from '../../ui-kit/src/api'
-  import { fieldKindIcon, fieldKindLabel, pass } from '../../pass-sync/src/api'
+  import { fieldKindIcon, fieldKindLabel } from '../../pass-sync/src/api'
   import Glyph from './Glyph.svelte'
 
   const { onadd }: { onadd: (kind: FieldKind) => void } = $props()
@@ -10,7 +10,6 @@
     menu.show(
       event,
       FIELD_KINDS.map((kind) => ({ label: fieldKindLabel(kind), icon: fieldKindIcon(kind), run: () => onadd(kind) })),
-      { until: pass.opened },
     )
   }
 </script>

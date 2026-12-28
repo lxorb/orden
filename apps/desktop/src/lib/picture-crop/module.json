@@ -1,5 +1,5 @@
 {
   "name": "picture-crop",
   "layer": "shell",
-  "dependsOn": ["contracts", "platform", "protect", "ui-controls", "ui-kit", "workspace"]
+  "dependsOn": ["contracts", "platform", "ui-controls", "ui-kit", "workspace"]
 }

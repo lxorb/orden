@@ -43,26 +43,6 @@ describe('which menu is showing (#2481)', () => {
     expect([menu.keys, menu.lit]).toEqual([false, -1])
   })
 })
-describe('a menu held by a signal', () => {
-  test('closes when the signal goes, but a later menu stays', () => {
-    const lock = new AbortController()
-    menu.show(press(), [{ label: 'Delete', icon: [], run: () => undefined }], { until: lock.signal })
-    expect(menu.open).toBe(true)
-    lock.abort()
-    expect(menu.open).toBe(false)
-    const again = new AbortController()
-    menu.show(press(), [{ label: 'Copy', icon: [], run: () => undefined }], { until: again.signal })
-    menu.show(press(), [{ label: 'Paste', icon: [], run: () => undefined }])
-    again.abort()
-    expect(menu.open).toBe(true)
-  })
-  test('never opens once its signal has gone', () => {
-    const lock = new AbortController()
-    lock.abort()
-    menu.show(press(), [{ label: 'Delete', icon: [], run: () => undefined }], { until: lock.signal })
-    expect(menu.open).toBe(false)
-  })
-})
 describe('the lines between the rows of a menu (#2374)', () => {
   const row = (label: string) => ({ label, icon: [], run: () => undefined })
   const [a, b, c, d] = ['A', 'B', 'C', 'D'].map(row)

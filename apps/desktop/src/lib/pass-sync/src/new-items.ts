@@ -3,7 +3,6 @@ import type { ItemKind } from '@orden/pass/types'
 import WandSparkles from 'lucide/dist/esm/icons/wand-sparkles.mjs'
 import { type MenuEntry, DIVIDER, menu } from '../../ui-kit/src/api'
 import { KIND_ICONS } from './icons'
-import { pass } from './store.svelte'
 import { TEMPLATES } from './templates'
 import type { PassUi } from './ui.svelte'
 
@@ -17,7 +16,7 @@ function templateEntries(ui: PassUi): MenuEntry[] {
 export function newItemEntries(ui: PassUi, at: { x: number; y: number }): MenuEntry[] {
   const others = () => {
     const event = new MouseEvent('contextmenu', { clientX: at.x, clientY: at.y })
-    setTimeout(() => menu.show(event, templateEntries(ui), { until: pass.opened, title: 'Other' }), 0)
+    setTimeout(() => menu.show(event, templateEntries(ui), { title: 'Other' }), 0)
   }
   const own = (kind: ItemKind, label: string) => ({
     label,

@@ -450,6 +450,13 @@ test('a layer a script hangs on the window marks itself as covering a native web
     .filter((one) => !/dataset\.covers\s*=|setAttribute\(\s*'data-covers'/.test(one.text))
   expect(bare.map((one) => one.name).sort()).toEqual(UNSEEN)
 })
+test('a card over a word is told to the window, which closes it when Orden locks, unless it shows the note it stands in', () => {
+  const cards = files.filter((one) => /\bhoverTooltip\(/.test(one.text) && !/\bshowCard\(/.test(one.text))
+  expect(cards.map((one) => one.name).sort()).toEqual([
+    'packages/editor/src/live-preview/footnotes.ts',
+    'packages/editor/src/review/marks.ts',
+  ])
+})
 test('a file in a space is read and written through the call that knows where Orden keeps it', () => {
   const roots = files.find((one) => one.name === 'lib/web-backend/src/internal/roots.ts')?.text ?? ''
   const commands = [...(/FILE_COMMANDS = new Set\(\[([^\]]*)\]/.exec(roots)?.[1] ?? '').matchAll(/'(\w+)'/g)]

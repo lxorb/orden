@@ -9,7 +9,6 @@ interface MenuOptions {
   up?: boolean
   keys?: boolean
   sub?: boolean
-  until?: AbortSignal
   opener?: Element | null
 }
 class ContextMenu {
@@ -26,7 +25,6 @@ class ContextMenu {
   heldAt: { x: number; y: number } | null = null
   from: Element | null = null
   opener: Element | null = null
-  private shown = 0
   private root = $state(0)
   get which(): number {
     return this.open ? this.root : 0
@@ -35,10 +33,9 @@ class ContextMenu {
     event.preventDefault()
     event.stopPropagation()
     const usable = trim(items)
-    if (!usable.length || options.until?.aborted) return 0
+    if (!usable.length) return 0
     this.items = usable
-    const shown = ++this.shown
-    if (!options.sub || !this.open) this.root = shown
+    if (!options.sub || !this.open) this.root++
     this.title = options.title ?? null
     this.near = !!options.near
     this.keepFocus = !!options.keepFocus
@@ -52,7 +49,6 @@ class ContextMenu {
     this.y = under ? (this.up ? under.top : under.bottom) : event.clientY
     this.heldAt = event.buttons ? { x: event.clientX, y: event.clientY } : null
     this.open = true
-    options.until?.addEventListener('abort', () => this.shown === shown && this.hide(), { once: true })
     return this.root
   }
   replace(items: MenuEntry[]) {

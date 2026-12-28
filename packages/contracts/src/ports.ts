@@ -95,6 +95,7 @@ export function settingsRoot(): string | null {
 }
 export const askSheet = async (id: SheetId): Promise<void> => provided['shell.sheets']?.ask(id)
 export const showQuickAdd = (prefill?: QuickAddPrefill): void => provided['quick-add.show']?.show(prefill)
+export const showCard = (close: () => void): (() => void) => provided['shell.card']?.(close) ?? (() => undefined)
 export const showPictures = (pictures: readonly LargePicture[], start = 0) =>
   provided['pictures.large']?.show(pictures, start)
 export const showLarge = (url: string, name = '') => showPictures([{ url, name }])

@@ -23,7 +23,7 @@ import { rank } from '@orden/pass/urls'
 import { onceLoaded, pressLoaded, unawaited } from '@orden/contracts'
 import { untrack } from 'svelte'
 import { account } from '../../accounts/src/api'
-import { message } from '../../ui-kit/src/api'
+import { message, overlays } from '../../ui-kit/src/api'
 import { deviceSays } from '../../owner-check/src/api'
 import { Relock } from '../../protect/src/api'
 import { passOn } from '../../gates/src/api'
@@ -256,7 +256,9 @@ export class PassStore {
   private shut(machineLeft = false): void {
     unawaited(this.session.end(this.queue, machineLeft))
     this.session = new Session()
-    if (this.#open) this.#door = { at: 'locked' }
+    if (!this.#open) return
+    this.#door = { at: 'locked' }
+    overlays.clear()
   }
   async useLock(way: LockWay, pin?: string): Promise<boolean> {
     const { opened } = this.held()

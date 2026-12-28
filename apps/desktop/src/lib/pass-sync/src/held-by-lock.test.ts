@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 
 const LIB = fileURLToPath(new URL('../..', import.meta.url))
 const PASS = ['pass-sync', 'pass-ui', 'pass-links'].map((one) => join(LIB, one, 'src'))
-const ASKS = /\b(?:prompt\.(?:ask|confirm|confirmTicking|choose|chooseTicking|find)|menu\.show)\(/g
+const ASKS = /\bprompt\.(?:ask|confirm|confirmTicking|choose|chooseTicking|find)\(/g
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name)
@@ -21,7 +21,7 @@ function call(text: string, from: number): string {
   }
   return text.slice(from)
 }
-describe('a question or menu Pass opens', () => {
+describe('a question Pass asks', () => {
   test('is held by the lock, so locking takes it away', () => {
     const loose: string[] = []
     for (const path of PASS.flatMap(sources)) {

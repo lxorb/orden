@@ -93,6 +93,7 @@ interface AppCommandsPort {
 export interface SurfacePorts {
   readonly 'commands.app': AppCommandsPort
   readonly search: SearchPort
+  readonly 'shell.card': (close: () => void) => () => void
   readonly 'shell.focus': ShellFocusPort
   readonly 'shell.notice': NoticePort
   readonly 'shell.sheets': SheetsPort

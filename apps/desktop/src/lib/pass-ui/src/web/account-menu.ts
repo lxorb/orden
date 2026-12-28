@@ -15,7 +15,7 @@ export function showPassAccount(event: MouseEvent, ui: PassUi): void {
       DIVIDER,
       { label: 'Sign out', icon: LogOut, run: () => void signOut() },
     ],
-    { until: pass.opened, title: account.user?.email ?? 'Account', up: true, opener },
+    { title: account.user?.email ?? 'Account', up: true, opener },
   )
 }
 async function signOut(): Promise<void> {

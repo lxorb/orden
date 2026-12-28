@@ -200,6 +200,18 @@ describe('a press past a popup', () => {
     off()
   })
 })
+test('a lock closes whatever is open, layers and cards, also past one that fails to close', () => {
+  const closed: string[] = []
+  overlays.card(() => closed.push('card'))
+  overlays.show(() => closed.push('sheet'))
+  overlays.show(() => {
+    throw new Error('stuck')
+  })
+  overlays.show(() => closed.push('menu'))
+  expect(() => overlays.clear()).toThrow('stuck')
+  expect(closed).toEqual(['menu', 'sheet', 'card'])
+  expect(overlays.depth).toBe(0)
+})
 test('what comes out under a resting pointer is on the stack, and is no layer that hides a web page', () => {
   const off = overlays.peek(() => undefined)
   expect([overlays.depth, overlays.layers]).toEqual([1, 0])

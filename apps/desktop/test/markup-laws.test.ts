@@ -36,6 +36,7 @@ const classes = (element: Element) => [
 ]
 const component = (name: string, text: string) => ({
   name,
+  text,
   style: text.slice(Math.max(0, text.lastIndexOf('<style'))),
   elements: [...placed(parse(text, { modern: true }).fragment)],
 })
@@ -160,6 +161,38 @@ test('every layer of the window is in the registry of what covers a native web p
       .map(({ element }) => `${name} .${classes(element).join('.')}`)
   })
   expect(uncovered).toEqual([])
+})
+const HELD_BY_ANOTHER = [
+  ...['ai-sidebar/src/Conversation', 'ai-sidebar/src/ModelPicker', 'ai-sidebar/src/Ring', 'ai-sidebar/src/Suggest'],
+  ...['chats-client/src/view/HoverBar', 'chats-client/src/view/MentionMenu', 'matching/src/Suggest'],
+  ...['note-head/src/Activity', 'note-head/src/NoteHead', 'note-head/src/NoteMenu', 'note-head/src/SharePopover'],
+  ...['spaces/src/SpaceMenu', 'tab-strip/src/TabCard', 'ui-controls/src/DateField'],
+  ...['surfaces/src/FormatBar', 'ui-controls/src/ChipInput', 'sidebar/src/NameField', 'ui-controls/src/Refusal'],
+].map((name) => `lib/${name}.svelte`)
+const NOTHING_TO_HIDE = [
+  ...['back-swipe/src/SwipeArrow', 'chats-client/src/view/Told', 'frame/src/FirstSync', 'frame/src/PullMark'],
+  ...['frame/src/SizeBadge', 'keytip/src/Tip', 'onboarding/src/Setup', 'onboarding/src/SetupShell'],
+  ...['pane-tree/src/Pane', 'phone/src/TabGrid', 'quitting/src/HoldToQuit'],
+  ...['scratchpad/src/ScratchpadCard', 'share-sheet/src/SharedToast', 'sharing/src/JoinShell'],
+  ...[
+    'sign-in/src/SignInScreen',
+    'spaces/src/SharedSidebar',
+    'surfaces/src/FullscreenLeave',
+    'terminal/src/online/OnlineStatus',
+  ],
+  ...['tab-fill/src/FillBar', 'ui-controls/src/Hint', 'ui-kit/src/Progress', 'views/src/DragGhost'],
+].map((name) => `lib/${name}.svelte`)
+test('every layer is in the register a lock closes, or named as held by one that is or as showing nothing a lock hides', () => {
+  const layers = files.filter(({ elements }) =>
+    elements.some(
+      ({ element }) =>
+        has(element, 'data-covers', 'aria-modal') ||
+        said(element, 'role') === 'dialog' ||
+        classes(element).some((name) => COVERS.includes(name)),
+    ),
+  )
+  const loose = layers.filter(({ text }) => !/\b(?:layer|overlays\.(?:show|peek))\(/.test(text))
+  expect(loose.map((one) => one.name).sort()).toEqual([...HELD_BY_ANOTHER, ...NOTHING_TO_HIDE].sort())
 })
 test('a bubble takes the pointer when there is something in it to press, and only then', () => {
   const bubbles = files.flatMap(({ name, elements }) =>

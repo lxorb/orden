@@ -14,6 +14,7 @@ import {
   whenQuiet,
   windows,
 } from '../../platform/src/api'
+import { overlays } from '../../ui-kit/src/api'
 import type { Lock } from './protection.svelte'
 
 const MINUTE = 60_000
@@ -155,7 +156,6 @@ const PROOF = WHOLE
 class Unlocks {
   revision = $state(0)
   private agents = $state<ReadonlySet<string>>(new Set())
-  private session = new AbortController()
   private readonly relock = new Relock(
     'orden:protect-lock',
     () => RELOCK_MINUTES,
@@ -163,9 +163,6 @@ class Unlocks {
   )
   private provenUntil = 0
   private watching = false
-  get held(): AbortSignal {
-    return this.session.signal
-  }
   get any(): boolean {
     return this.relock.open.some((one) => one !== PROOF)
   }
@@ -208,8 +205,7 @@ class Unlocks {
     if (!locks.some((one) => one !== PROOF)) return
     this.agents = new Set([...this.agents].filter((one) => !locks.includes(one)))
     this.revision++
-    this.session.abort()
-    this.session = new AbortController()
+    overlays.clear()
   }
   private remapped(to: (root: string, key: string) => Pick<Lock, 'root' | 'key'> | null): void {
     const named = (one: string) => {

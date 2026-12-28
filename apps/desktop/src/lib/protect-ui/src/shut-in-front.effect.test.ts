@@ -1,6 +1,6 @@
-import { mount, unmount } from 'svelte'
+import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { registerCommandRows } from '@orden/contracts'
+import { registerCommandRows, showLarge } from '@orden/contracts'
 import { idle } from '../../../../test/effects/settle'
 
 vi.mock('../../history/src/versions', () => ({
@@ -16,6 +16,8 @@ const appMenu = await (await import('../../native-menu/src/api')).appMenuRows()
 const { openTarget } = await import('../../export/src/context')
 const { choices } = await import('../../modes/src/api')
 const { menu } = await import('../../ui-kit/src/api')
+const ContextMenu = (await (await import('../../context-menu/src/api')).loadContextMenu()).default
+await import('../../ui-controls/src/api')
 const { DIVIDER } = await import('../../ui-kit/src/menu-item')
 const History = (await (await import('../../history/src/api')).loadHistory()).default
 type MenuItem = import('../../ui-kit/src/menu-item').MenuItem
@@ -66,13 +68,17 @@ describe('a shut note in front', () => {
     unlocks.unlock([LOCK])
     expect(openTarget().source).toContain('what nobody may read')
   })
-  test('takes away the editor menu that was open when it locked', async () => {
+  test('takes away the large picture and the menu over it that were open when it locked', async () => {
     unlocks.unlock([LOCK])
-    const { showEditorMenu } = await import('../../editor-menu/src/api')
-    showEditorMenu(new MouseEvent('contextmenu'), undefined, NOTE)
-    expect(menu.open).toBe(true)
+    const menus = mount(ContextMenu, { target: document.body })
+    showLarge('data:image/gif;base64,R0lGODlhAQABAAAAACw=', 'Lake')
+    await vi.waitFor(() => expect(document.querySelector('.lightbox')).not.toBeNull())
+    menu.show(new MouseEvent('contextmenu'), [{ label: 'Copy', icon: [], run: () => undefined }])
+    flushSync()
     unlocks.close([LOCK])
     expect(menu.open).toBe(false)
+    await vi.waitFor(() => expect(document.querySelector('.lightbox')).toBeNull())
+    void unmount(menus)
   })
   test('closes its version history, and reads no version', async () => {
     const target = document.createElement('div')

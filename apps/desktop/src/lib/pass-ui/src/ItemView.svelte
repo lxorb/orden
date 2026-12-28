@@ -108,7 +108,7 @@
   function shareShown(from: Element) {
     const box = from.getBoundingClientRect()
     const at = new MouseEvent('contextmenu', { clientX: box.right, clientY: box.bottom })
-    void shareEntries().then((rows) => menu.show(at, rows, { until: pass.opened, title: 'Share', opener: from }))
+    void shareEntries().then((rows) => menu.show(at, rows, { title: 'Share', opener: from }))
   }
   function chooseIcon() {
     const now = item.content
@@ -188,8 +188,7 @@
         <Act
           icon={Ellipsis}
           label="More"
-          onclick={(event: MouseEvent & { currentTarget: Element }) =>
-            menu.show(event, entries(event.currentTarget), { until: pass.opened })}
+          onclick={(event: MouseEvent & { currentTarget: Element }) => menu.show(event, entries(event.currentTarget))}
         />
       {/if}
     </div>

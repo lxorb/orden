@@ -92,6 +92,7 @@ export {
   settingsRoot,
   settingsWindow,
   showLarge,
+  showCard,
   showPictures,
   showQuickAdd,
   showTime,
