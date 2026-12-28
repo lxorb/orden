@@ -73,7 +73,7 @@ const remote = (id: string, shared: boolean) =>
   ({ id, shared, role: 'owner', blog: { enabled: false } }) as (typeof account.spaces)[number]
 function listing(...spaces: typeof account.spaces) {
   account.spaces = spaces
-  account.listed = true
+  Object.assign(account, { listed: true })
 }
 const store = { ids: {} as Record<string, string> }
 serveSyncStore({ remoteIdFor: (root) => store.ids[root] ?? null })
@@ -206,7 +206,7 @@ test('a recording left behind goes into a shared space only if it was made there
   store.ids = { '/space': 'r2' }
   listing(remote('r2', true))
   await finishLeft()
-  account.listed = false
+  Object.assign(account, { listed: false })
   store.ids = {}
   await finishLeft()
   expect(sounds()).toEqual(['1'])

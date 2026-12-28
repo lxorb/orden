@@ -278,7 +278,7 @@ test('the chats of a space stay as they were turned until the account has answer
 test('of two choices for the chats of a space the later one shows, whichever is answered first', async () => {
   await account.form.verify('123456')
   account.spaces = [{ id: 's', name: 'S', chats: true } as RemoteSpace]
-  account.listed = true
+  Object.assign(account, { listed: true })
   const answers: ((said: Said) => void)[] = []
   Object.assign(server, { chats: () => new Promise<Said>((done) => answers.push(done)), spaces: () => OFFLINE })
   const turned = [account.turnChats('s', true), account.turnChats('s', false)]

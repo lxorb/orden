@@ -38,7 +38,7 @@ function rows(id: string) {
 const labels = (id: string): string[] => rows(id).map((one) => one.label)
 beforeEach(() => {
   world.mirrors = { '/spaces/Theirs': 'remote-theirs', '/spaces/Mine': 'remote-mine' }
-  account.listed = true
+  Object.assign(account, { listed: true })
 })
 test.each(['write', 'read'])(
   'the menu of a space leaves its name, icon, chats and sharing to Settings, and one held as %s is left, not deleted',

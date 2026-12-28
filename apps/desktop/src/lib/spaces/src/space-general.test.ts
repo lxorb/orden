@@ -23,7 +23,7 @@ const { workspace } = await import('../../workspace/src/api')
 providePort('workspace.view', { ...workspaceView(), spaces: workspace.spaces })
 const SpaceGeneral = (await import('./SpaceGeneral.svelte')).default
 function drawn(role: string, admin: boolean, chats = false) {
-  account.listed = true
+  Object.assign(account, { listed: true })
   account.spaces = [
     { id: 'remote-team', name: 'Team', role, admin, shared: true, sharedItems: [], chats },
   ] as unknown as typeof account.spaces

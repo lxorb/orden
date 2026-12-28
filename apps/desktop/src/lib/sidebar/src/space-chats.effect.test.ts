@@ -54,7 +54,7 @@ chatSpaces.everywhere = false
 account.token = 'session'
 account.user = { id: 'u1', email: 'one@example.com', name: 'One' }
 account.spaces = [remote('s_new', false), remote('s_held', true)]
-account.listed = true
+Object.assign(account, { listed: true })
 workspace.tabs = []
 workspace.changeSpaces(() => [
   { id: 'new', name: 'New', root: '/new' },

@@ -9,7 +9,7 @@ export abstract class SpaceList {
   protected abstract chatsKept: readonly string[] | undefined
   spaces = $state.raw<RemoteSpace[]>([])
   private listedFor = $state.raw<SignIn | null>(null)
-  listed = $derived(this.listedFor?.stands() ?? false)
+  readonly listed = $derived(this.listedFor?.stands() ?? false)
   deletedSpaces = $state.raw<string[]>([])
   lockedSpaces = $state.raw<string[]>([])
   private readonly listings = new InOrder()

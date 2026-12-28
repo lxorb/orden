@@ -307,7 +307,7 @@ beforeEach(() => {
   account.token = 'session'
   account.user = { id: 'u1', email: 'owner@example.com', name: 'Emil' }
   account.spaces = []
-  account.listed = false
+  Object.assign(account, { listed: false })
   storage.clear()
   rolesOnDevice({})
   share.forget()
@@ -370,7 +370,7 @@ describe('what may be done in a space', () => {
       'owner',
     ],
   ])('is %s', (_what, { listed, kept, paired = true, gone = false }, role) => {
-    account.listed = gone
+    Object.assign(account, { listed: gone })
     if (paired) world.mirrors = { Notes: 'space-1' }
     if (kept) world.kept = { Notes: kept }
     if (listed) account.spaces = [remote('space-1', listed, true)]
@@ -438,7 +438,7 @@ describe('what may be done before the account has listed its spaces', () => {
     account.spaces = [remote('space-1', 'read', true), remote('space-2', 'owner')]
     await account.loadSpaces()
     account.spaces = []
-    account.listed = false
+    Object.assign(account, { listed: false })
     world.mirrors = {}
     world.locals = ['Theirs', 'Mine']
     expect(roleOf('Theirs')).toBe('read')
@@ -457,7 +457,7 @@ describe('what may be done before the account has listed its spaces', () => {
     await account.loadSpaces()
     expect(whole()).toEqual([true, true, false])
     account.spaces = []
-    account.listed = false
+    Object.assign(account, { listed: false })
     account.user = null
     world.mirrors = {}
     world.locals = ['Team', 'Solo', 'Items']
@@ -477,7 +477,7 @@ describe('what may be done before the account has listed its spaces', () => {
     world.mirrors = {}
     world.locals = ['Team', 'Local']
     account.spaces = [remote('space-1', 'owner', true)]
-    account.listed = true
+    Object.assign(account, { listed: true })
     expect(reachedByOthers('Team/weekly.md')).toBe(true)
     expect(reachedByOthers('Local/plan.md')).toBe(false)
   })
@@ -498,7 +498,7 @@ describe('what may be done before the account has listed its spaces', () => {
     await pairSpaces('session', pairing)
     expect(world.mirrors).toEqual({ Local: 'space-0', Team: 'space-1' })
     account.spaces = []
-    account.listed = false
+    Object.assign(account, { listed: false })
     account.user = null
     world.mirrors = {}
     world.locals = ['Team', 'Local']
@@ -514,7 +514,7 @@ describe('what may be done before the account has listed its spaces', () => {
     world.mirrors = { Crew: 'space-1' }
     await workspace.fileOps.tell({ op: 'moved', kind: 'space', from: 'Team', to: 'Crew', root: null })
     account.spaces = []
-    account.listed = false
+    Object.assign(account, { listed: false })
     account.user = null
     world.mirrors = {}
     world.locals = ['Crew']
@@ -528,7 +528,7 @@ describe('what may be done before the account has listed its spaces', () => {
     world.mirrors = {}
     await workspace.fileOps.tell({ op: 'removed', kind: 'space', path: 'Theirs', root: null })
     account.spaces = []
-    account.listed = false
+    Object.assign(account, { listed: false })
     account.user = null
     world.locals = ['Theirs']
     expect(roleOf('Theirs')).toBe('owner')
@@ -631,7 +631,7 @@ describe('where a document’s words came from', () => {
     world.mirrors = { Notes: 'space-1' }
     world.notes = { 'Notes/plan.md': 'n1' }
     account.spaces = [remote('space-1', 'owner', false, ['n1'])]
-    account.listed = true
+    Object.assign(account, { listed: true })
     expect(trustsHtmlIn(document('Notes/plan.md'))).toBe(false)
     expect(trustsHtmlAt('Notes/plan.md')).toBe(false)
     expect(reachedByOthers('Notes/plan.md')).toBe(true)
@@ -645,7 +645,7 @@ describe('where a document’s words came from', () => {
     expect(trustsHtmlAt('Notes/plan.md')).toBe(false)
     expect(reachedByOthers('Notes/plan.md')).toBe(true)
     account.spaces = [remote('space-1', 'owner')]
-    account.listed = true
+    Object.assign(account, { listed: true })
     expect(reachedByOthers('Notes/plan.md')).toBe(false)
   })
 })
@@ -653,7 +653,7 @@ describe('a space somebody has left', () => {
   test('stays reached by others, as the account says it once was', () => {
     world.mirrors = { Home: 'space-1' }
     account.spaces = [{ ...remote('space-1', 'owner'), onceShared: true }]
-    account.listed = true
+    Object.assign(account, { listed: true })
     expect(isShared('Home')).toBe(false)
     expect(reachedByOthers('Home/evil.md')).toBe(true)
     expect(reachedAs('Home/evil.md')).toBe('space')
@@ -664,7 +664,7 @@ describe('a space somebody has left', () => {
     world.mirrors = { Home: 'space-1' }
     world.notes = { 'Home/shared.md': 'n1', 'Home/other.md': 'n2' }
     account.spaces = [{ ...remote('space-1', 'owner'), onceSharedItems: ['n1'] }]
-    account.listed = true
+    Object.assign(account, { listed: true })
     expect(isSharedItem('Home/shared.md')).toBe(false)
     expect(reachedByOthers('Home/shared.md')).toBe(true)
     expect(reachedAs('Home/shared.md')).toBe('note')
@@ -678,7 +678,7 @@ describe('a space somebody has left', () => {
     account.spaces = [{ ...remote('space-1', 'owner'), onceShared: true }]
     await account.loadSpaces()
     account.spaces = []
-    account.listed = false
+    Object.assign(account, { listed: false })
     expect(reachedByOthers('Home/evil.md')).toBe(true)
     account.spaces = [remote('space-1', 'owner')]
     await account.loadSpaces()
@@ -701,7 +701,7 @@ describe('a space somebody has left', () => {
     await account.loadSpaces()
     expect(reachedByOthers('Home/evil.md')).toBe(false)
     account.spaces = []
-    account.listed = false
+    Object.assign(account, { listed: false })
     world.mirrors = {}
     world.locals = ['Home']
     expect(reachedByOthers('Home/evil.md')).toBe(false)
@@ -713,7 +713,7 @@ describe('a space somebody has left', () => {
       remote('space-2', 'write', true),
       remote('space-3', 'owner'),
     ]
-    account.listed = true
+    Object.assign(account, { listed: true })
     expect(canTrustAgain(local('Home'))).toBe(false)
     expect(canTrustAgain(local('Theirs'))).toBe(false)
     expect(canTrustAgain(local('Solo'))).toBe(false)
