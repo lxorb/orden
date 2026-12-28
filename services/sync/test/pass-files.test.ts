@@ -90,6 +90,50 @@ describe('a file in an item', () => {
     expect((await put(ada, `${vault}/${anId()}/${anId()}`, 'x')).status).toBe(404)
     expect((await put(ada, at, new Uint8Array(MOST_SEALED_PART))).status).toBe(201)
   })
+  test('is complete once its bytes are there, and stays when the same part fails to arrive beside it', async () => {
+    const at = `${vault}/${item}/${anId()}`
+    const complete = async () =>
+      (await passCall<Listed>(env, ada, 'GET', `/files/${vault}/${item}`)).json.files.map((one) => one.complete)
+    const store = env.NOTES.put.bind(env.NOTES)
+    const seen: unknown[] = []
+    env.NOTES.put = async () => {
+      env.NOTES.put = store
+      seen.push(await complete(), (await put(ada, at, 'heron')).status)
+      throw new Error('the store is away')
+    }
+    expect((await put(ada, at, 'heron')).status).toBe(500)
+    expect((await get(ada, at)).text).toBe('heron')
+    expect(await complete()).toEqual([true])
+    expect(seen).toEqual([[false], 201])
+  })
+  test('goes along when its item moves, and leaves nothing when it is deleted, while its bytes are on their way', async () => {
+    const to = anId()
+    await api.vault(ada, to)
+    const store = env.NOTES.put.bind(env.NOTES)
+    const meanwhile = (work: () => Promise<unknown>) => {
+      env.NOTES.put = async (...sent: Parameters<typeof store>) => {
+        env.NOTES.put = store
+        await work()
+        return await store(...sent)
+      }
+    }
+    const gone = `${vault}/${item}/${anId()}`
+    meanwhile(async () => {
+      await passCall(env, ada, 'DELETE', `/files/${gone}`)
+      await sweepLeftovers(env)
+    })
+    expect((await put(ada, gone, 'words')).status).toBe(201)
+    expect((await get(ada, gone)).status).toBe(404)
+    await sweepLeftovers(env)
+    expect(objects()).toEqual([])
+    const file = anId()
+    const moved = { to, rev: 1, key: 'a2V5a2V5a2V5a2V5', body: 'Ym9keWJvZHlib2R5', keyVersion: 1 }
+    meanwhile(() => passCall(env, ada, 'POST', `/items/${vault}/${item}/move`, moved))
+    expect((await put(ada, `${vault}/${item}/${file}`, 'words')).status).toBe(201)
+    const listed = await passCall<Listed>(env, ada, 'GET', `/files/${to}/${item}`)
+    expect(listed.json.files).toEqual([{ id: file, parts: 1, size: 5, complete: true }])
+    expect((await get(ada, `${to}/${item}/${file}`)).text).toBe('words')
+  })
   test('keeps its count of parts', async () => {
     const at = `${vault}/${item}/${anId()}`
     await put(ada, at, 'a', '?part=0&parts=2')

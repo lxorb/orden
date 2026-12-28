@@ -10,6 +10,7 @@ import { FILE_OBJECT } from './rows'
 export const files = new Hono<App>()
 const TOO_BIG = 'that part of the file is too big'
 const SAY_THE_LENGTH = 'say how long the part is'
+const NOT_YET = '0'
 function fileObject(item: string, file: string, part: number): string {
   return `pass/files/${item}/${file}/${String(part)}`
 }
@@ -95,31 +96,29 @@ files.put('/files/:vault/:item/:file', async (context) => {
   }
   const claimed = await context.env.DB.prepare(
     `insert into pass_file_parts (item_id, file_id, part, parts, vault_id, user_id, size, at)
-     select ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
+     select ?1, ?2, ?3, ?4, ?5, ?6, ?7, ${NOT_YET}
       where not exists (select 1 from pass_file_parts
                          where item_id = ?1 and file_id = ?2 and (vault_id <> ?5 or parts <> ?4))
         and exists (select 1 from pass_items where vault_id = ?5 and id = ?1 and deleted_at is null)
-        and ${holdsSql('?5', '?9', 'editor')}
-     on conflict(item_id, file_id, part) do update set
-       user_id = excluded.user_id, size = excluded.size, at = excluded.at`,
+        and ${holdsSql('?5', '?8', 'editor')}
+     on conflict(item_id, file_id, part) do update set user_id = excluded.user_id, size = excluded.size`,
   )
-    .bind(item, file, part, parts, vault, user.id, body.byteLength, now(), user.email)
+    .bind(item, file, part, parts, vault, user.id, body.byteLength, user.email)
     .run()
   if (!claimed.meta.changes) {
     const after = await writable(context, ids, parts)
     return after instanceof Response ? after : context.json({ error: NOT_A_FILE }, 409)
   }
-  try {
-    await context.env.NOTES.put(fileObject(item, file, part), body, {
-      httpMetadata: { contentType: 'application/octet-stream' },
-    })
-  } catch (error) {
-    if (!before) {
-      const where = 'vault_id = ?1 and item_id = ?2 and file_id = ?3 and part = ?4'
-      await context.env.DB.batch(filesGone(context.env.DB, where, [vault, item, file, part]))
-    }
-    throw error
-  }
+  const object = fileObject(item, file, part)
+  await context.env.NOTES.put(object, body, { httpMetadata: { contentType: 'application/octet-stream' } })
+  const own = 'item_id = ?2 and file_id = ?3 and part = ?4'
+  await context.env.DB.batch([
+    context.env.DB.prepare(`update pass_file_parts set at = ?1 where ${own}`).bind(now(), item, file, part),
+    context.env.DB.prepare(
+      `insert or ignore into leftovers (what, since)
+       select ?5, ?1 where not exists (select 1 from pass_file_parts where ${own})`,
+    ).bind(now(), item, file, part, object),
+  ])
   return context.json({ stored: true, size: body.byteLength }, 201)
 })
 files.get('/files/:vault/:item/:file', async (context) => {
@@ -146,7 +145,7 @@ files.get('/files/:vault/:item', async (context) => {
   const held = await vaultFor(context, vault, 'viewer')
   if (held instanceof Response) return held
   const { results } = await context.env.DB.prepare(
-    `select file_id as id, max(parts) as parts, sum(size) as size, count(*) as held
+    `select file_id as id, max(parts) as parts, sum(size) as size, sum(at <> ${NOT_YET}) as held
        from pass_file_parts where vault_id = ? and item_id = ? group by file_id order by file_id`,
   )
     .bind(vault, item)
