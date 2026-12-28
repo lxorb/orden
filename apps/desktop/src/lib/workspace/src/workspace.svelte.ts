@@ -1697,6 +1697,7 @@ class Workspace {
   }
   private inFront(tab: Tab) {
     this.showNote()
+    if (tab.paneId === this.panes.focusedId) this.panes.focus(tab.paneId)
     this.panes.activate(tab.paneId, tab.id)
     if (tab.paneId === this.panes.focusedId && !this.isPage(tab)) this.keysAwait(tab.kind)
   }

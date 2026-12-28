@@ -159,3 +159,18 @@ test('a keyboard that lost its place goes back to the note it was in, not to the
   expect(document.activeElement).toBe(target.querySelector(`[data-pane="${written}"] .cm-content`))
   expect(workspace.panes.focusedId).toBe(pointed)
 })
+test('a note opened in the pane under the pointer takes the keyboard there, and a lost keyboard goes back to it', async () => {
+  const { page } = onAPage()
+  workspace.split('row', page)
+  const pointed = workspace.panes.focusedId
+  workspace.activate(page)
+  expect(await wants()).toBe(page)
+  workspace.panes.pointAt(pointed)
+  flushSync()
+  workspace.openBlank('New', '')
+  expect(await wants()).toBe('the app')
+  expect(workspace.panes.keyed.id).toBe(pointed)
+  asked.mockClear()
+  focusShown()
+  expect(await wants()).toBe('nothing new')
+})
