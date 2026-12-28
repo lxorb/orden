@@ -58,6 +58,8 @@ export const isLive = ({ at }: Turn): boolean =>
 export const isAway = ({ at }: Turn): boolean => at === 'elsewhere' || at === 'lost'
 export const isHeld = ({ at }: Turn): boolean =>
   at === 'answering' || at === 'asking' || at === 'stopping' || at === 'ending'
+const isUp = (turn: Turn): turn is Turn & { at: 'answering' | 'asking' } =>
+  turn.at === 'answering' || turn.at === 'asking'
 const isFree = ({ at }: Turn): boolean => at === 'rest' || at === 'limited' || at === 'waiting'
 const isProgram = (one: Word): boolean => !!one.settle || !!one.work
 const isUnasked = ({ at }: Word): boolean => at === 'going' || at === 'steering'
@@ -95,7 +97,7 @@ const handBack = (chat: Chat, at: 'next' | 'back'): Chat =>
   )
 const hold = (chat: Chat): Chat =>
   mark(
-    without(chat, (one) => isQueued(one) && !!one.work),
+    without(chat, (one) => isQueued(one) && isProgram(one)),
     isQueued,
     'back',
   )
@@ -107,14 +109,15 @@ const edited = (chat: Chat, change: (one: Word) => Word): Chat => ({
 function ofRun(chat: Chat, run: number, event: RunEvent): Chat {
   const { turn } = chat
   if (!('run' in turn) || turn.run !== run) return chat
-  const up = turn.at === 'answering' || turn.at === 'asking'
+  const up = isUp(turn)
   switch (event.type) {
     case 'refused': {
       if (turn.at !== 'claiming') return chat
       return { ...mark(workless(chat), isUnasked, 'next'), turn: { at: 'elsewhere' } }
     }
     case 'claimed':
-      return turn.at === 'claiming' ? { ...chat, turn: { at: 'answering', run } } : chat
+      if (turn.at !== 'claiming' || !chat.words.some((one) => one.at === 'going')) return chat
+      return { ...chat, turn: { at: 'answering', run } }
     case 'asked':
       return mark(
         without(chat, (one) => one.at === 'going' && isProgram(one)),
@@ -154,7 +157,7 @@ function stopped(chat: Chat): Chat {
   const { turn } = chat
   const held = hold(chat)
   if (turn.at === 'claiming') return { ...handBack(held, 'back'), turn: { at: 'withdrawn', run: turn.run } }
-  return turn.at === 'answering' || turn.at === 'asking' ? { ...held, turn: { at: 'stopping', run: turn.run } } : held
+  return isUp(turn) ? { ...held, turn: { at: 'stopping', run: turn.run } } : held
 }
 function ofChat(chat: Chat, event: ChatEvent): Chat {
   const { turn, words } = chat
@@ -169,7 +172,7 @@ function ofChat(chat: Chat, event: ChatEvent): Chat {
     case 'put':
       return ahead(chat, { ...event.word, at: 'back' })
     case 'steer':
-      return turn.at === 'answering' || turn.at === 'asking'
+      return isUp(turn)
         ? ahead(chat, { ...event.word, at: 'steering' })
         : onward(ahead(chat, { ...event.word, at: 'next' }))
     case 'go': {

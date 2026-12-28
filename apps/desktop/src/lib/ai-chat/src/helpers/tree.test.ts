@@ -1,7 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import type { ModelInfo, Thread } from '../../../ai-providers/src/chat/types'
+import type { ModelInfo, Provider, Thread } from '../../../ai-providers/src/api'
 import type { Ended, Panel } from '../commands/types'
-import type { Provider } from '../../../ai-providers/src/providers'
 
 const written = vi.hoisted(() => [] as string[])
 const lists = vi.hoisted(() => new Map<string, string[]>())
@@ -23,6 +22,8 @@ vi.mock('../../../search/src/api', () => ({
 const { helpers } = await import('./helpers.svelte')
 const { batch, fork, subtask } = await import('../commands/helpers')
 const { branchThread, newThread } = await import('../chat/threads')
+const step = vi.spyOn((await import('../chat/turns.svelte')).turns, 'step')
+const isStopped = (id = '') => step.mock.calls.some(([one, { type }]) => one === id && type === 'stop')
 const { changesOf } = await import('../review/changes')
 type Roads = Parameters<typeof helpers.start>[1]
 type Tree = Thread & { helpers?: string[] }
@@ -36,18 +37,8 @@ const model = (id: string): ModelInfo => ({
 })
 const CLAUDE: Provider = { id: 'claude-code', kind: 'claude-code', name: '', model: '' }
 const CODEX: Provider = { id: 'codex', kind: 'codex', name: '', model: '' }
-const stopped: Ended = { stop: 'stopped', turn: null }
-const turns: {
-  thread: Thread
-  signal: AbortSignal | undefined
-  end: (ended: Ended) => void
-}[] = []
-function held(thread: Thread, signal?: AbortSignal): Promise<Ended> {
-  return new Promise((resolve) => {
-    turns.push({ thread, signal, end: resolve })
-    signal?.addEventListener('abort', () => resolve(stopped), { once: true })
-  })
-}
+const turns: { thread: Thread; end: (ended: Ended) => void }[] = []
+const held = (thread: Thread): Promise<Ended> => new Promise((end) => turns.push({ thread, end }))
 const finished: Ended = { stop: 'end', turn: null }
 const roads: Roads = {
   offered: () =>
@@ -55,11 +46,11 @@ const roads: Roads = {
       { provider: CLAUDE, models: [model('opus')] },
       { provider: CODEX, models: [model('gpt-6-astra')] },
     ]),
-  run: (thread, _text, signal) => held(thread, signal),
+  run: held,
 }
 const adopted = vi.fn((_thread: Thread) => undefined)
 const host = {
-  turn: (thread: Thread, _text: string, once?: { signal?: AbortSignal }) => held(thread, once?.signal),
+  turn: held,
   adopt: adopted,
   touched: vi.fn(),
   line: vi.fn(),
@@ -131,7 +122,7 @@ describe('stopping the top thread', () => {
     if ('refused' in helper) throw new Error(helper.refused)
     await started(2)
     helpers.stopUnder(thread.id)
-    expect(turns.map((one) => one.signal?.aborted)).toEqual([true, true])
+    expect(turns.map((one) => isStopped(one.thread.id))).toEqual([true, true])
     expect(thread.helpers).toEqual([note.id, helper.id])
   })
 })
@@ -146,7 +137,7 @@ describe('work the reader starts later', () => {
     if ('refused' in helper) throw new Error(helper.refused)
     await started(1)
     helpers.stopUnder(thread.id)
-    expect(turns[0]?.signal?.aborted).toBe(false)
+    expect(isStopped(turns[0]?.thread.id)).toBe(false)
     expect(thread.helpers ?? []).toEqual([])
     helpers.stopUnder(copy.id)
   })
@@ -160,7 +151,7 @@ describe('work the reader starts later', () => {
     if ('refused' in helper) throw new Error(helper.refused)
     await started(2)
     helpers.stopUnder(thread.id)
-    expect(turns[1]?.signal?.aborted).toBe(false)
+    expect(isStopped(turns[1]?.thread.id)).toBe(false)
     expect(thread.helpers).toEqual([sub.id])
     helpers.stopUnder(sub.id)
   })

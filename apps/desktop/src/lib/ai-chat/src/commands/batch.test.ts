@@ -65,7 +65,12 @@ test('/batch over a short folder still finds it behind many paths that only cont
 })
 test('/batch over a search that did not finish says so under its count', async () => {
   const line = vi.fn()
-  const host = { turn: () => Promise.resolve(null), adopt: vi.fn(), touched: vi.fn(), line } as unknown as Panel
+  const host = {
+    turn: () => Promise.resolve({ stop: 'error', turn: null }),
+    adopt: vi.fn(),
+    touched: vi.fn(),
+    line,
+  } as unknown as Panel
   ended = 'unread'
   await batch(host, newThread('space', 'p', 'm'), 'fix Data/').finally(() => (ended = 'whole'))
   expect(line.mock.calls[0]?.[1]).toBe('↳ fix Data/\n\n✓ 0/1\n\nThat file could not be read')

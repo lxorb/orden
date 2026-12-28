@@ -102,7 +102,7 @@
   "apps/desktop/src/lib/ai-chat/src/helpers/helpers.test.ts": 7,
   "apps/desktop/src/lib/ai-chat/src/helpers/route.test.ts": 3,
   "apps/desktop/src/lib/ai-chat/src/helpers/run.test.ts": 4,
-  "apps/desktop/src/lib/ai-chat/src/helpers/tree.test.ts": 8,
+  "apps/desktop/src/lib/ai-chat/src/helpers/tree.test.ts": 7,
   "apps/desktop/src/lib/ai-chat/src/local/engine.test.ts": 11,
   "apps/desktop/src/lib/ai-chat/src/opencode/agents.test.ts": 1,
   "apps/desktop/src/lib/ai-chat/src/opencode/engine.test.ts": 3,

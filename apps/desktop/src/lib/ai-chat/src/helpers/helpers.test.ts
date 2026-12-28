@@ -3,8 +3,11 @@ import type { ModelInfo, Thread } from '../../../ai-providers/src/chat/types'
 import type { Ended } from '../commands/types'
 import type { Provider } from '../../../ai-providers/src/providers'
 
-const { helpers, DEPTH, MINUTES, PER_ROOT } = await import('./helpers.svelte')
+const { answerFor, helpers, DEPTH, MINUTES, PER_ROOT, stateOf } = await import('./helpers.svelte')
 const { newThread } = await import('../chat/threads')
+const { turns } = await import('../chat/turns.svelte')
+const stops = vi.spyOn(turns, 'step')
+const isStopped = (id = '') => stops.mock.calls.some(([one, { type }]) => one === id && type === 'stop')
 type Roads = Parameters<typeof helpers.start>[1]
 const model = (id: string): ModelInfo => ({
   id,
@@ -21,18 +24,17 @@ const answered = (text: string, stop: Ended['stop'] = 'end'): Ended => ({
   turn: { id: 't', role: 'model', at: 0, parts: [{ kind: 'text', text }] },
 })
 function roads() {
-  const runs: { thread: Thread; text: string; signal: AbortSignal; end: (ended: Ended) => void }[] = []
+  const runs: { thread: Thread; text: string; end: (ended: Ended) => void }[] = []
   const made: Roads = {
     offered: () =>
       Promise.resolve([
         { provider: CLAUDE, models: [model('opus'), model('sonnet')] },
         { provider: CODEX, models: [model('gpt-6-astra')] },
       ]),
-    run: (thread, text, signal) =>
-      new Promise<Ended>((resolve) => {
-        const end = (ended: Ended) => resolve(ended)
-        signal.addEventListener('abort', () => resolve(answered('', 'stopped')), { once: true })
-        runs.push({ thread, text, signal, end })
+    run: (thread, text) =>
+      new Promise((end) => {
+        stops.mockImplementation((id) => runs.find((one) => one.thread.id === id)?.end(answered('', 'stopped')))
+        runs.push({ thread, text, end })
       }),
   }
   return { made, runs }
@@ -69,10 +71,8 @@ describe('a helper', () => {
     })
     expect(runs[0]?.text).toBe('Find the herons.')
     runs[0]?.end(answered('Two herons, by the pond.'))
-    expect(await helpers.wait(started.id, 1000)).toMatchObject({
-      state: 'done',
-      answer: 'Two herons, by the pond.',
-    })
+    const ended = await helpers.wait(started.id, 1000)
+    expect(ended && [stateOf(ended), answerFor(ended)]).toEqual(['done', 'Two herons, by the pond.'])
   })
   test('is its parent’s, not a chat of its own; an outside agent’s has no parent (#1062)', async () => {
     const { made, runs } = roads()
@@ -114,17 +114,15 @@ describe('a helper', () => {
     const { made } = roads()
     const started = await helpers.start(asked(parent('p4'), 'opus'), made)
     if ('refused' in started) throw new Error(started.refused)
-    expect((await helpers.wait(started.id, 5))?.state).toBe('running')
+    expect((await helpers.wait(started.id, 5))?.ended).toBeNull()
   })
   test('a failed turn is a failed helper, with its words', async () => {
     const { made, runs } = roads()
     const started = await helpers.start(asked(parent('p5'), 'opus'), made)
     if ('refused' in started) throw new Error(started.refused)
     runs[0]?.end({ stop: 'error', error: 'signed out', turn: null })
-    expect(await helpers.wait(started.id, 1000)).toMatchObject({
-      state: 'failed',
-      error: 'signed out',
-    })
+    const ended = await helpers.wait(started.id, 1000)
+    expect(ended && [stateOf(ended), ended.ended?.error]).toEqual(['failed', 'signed out'])
   })
 })
 describe('the limits', () => {
@@ -157,12 +155,11 @@ describe('the limits', () => {
   test(`one runs ${MINUTES} minutes at most`, async () => {
     vi.useFakeTimers()
     try {
-      const { made, runs } = roads()
+      const { made } = roads()
       const started = await helpers.start(asked(parent('slow'), 'opus'), made)
       if ('refused' in started) throw new Error(started.refused)
       await vi.advanceTimersByTimeAsync(MINUTES * 60_000)
-      expect(runs[0]?.signal.aborted).toBe(true)
-      expect(helpers.get(started.id)?.state).toBe('stopped')
+      expect(helpers.get(started.id)?.ended?.stop).toBe('stopped')
     } finally {
       vi.useRealTimers()
     }
@@ -177,9 +174,9 @@ describe('stopping', () => {
     await helpers.start(asked(runs[0]?.thread ?? null, 'astra'), made)
     await helpers.start(asked(parent('elsewhere'), 'opus'), made)
     helpers.stopUnder('top')
-    expect(runs.map((one) => one.signal.aborted)).toEqual([true, true, false])
+    expect(runs.map((one) => isStopped(one.thread.id))).toEqual([true, true, false])
     await helpers.wait(first.id, 1000)
-    expect(helpers.get(first.id)?.state).toBe('stopped')
+    expect(helpers.get(first.id)?.ended?.stop).toBe('stopped')
   })
   test('a helper that ends takes its own helpers with it', async () => {
     const { made, runs } = roads()
@@ -188,7 +185,7 @@ describe('stopping', () => {
     await helpers.start(asked(runs[0]?.thread ?? null, 'astra'), made)
     runs[0]?.end(answered('done early'))
     await helpers.wait(first.id, 1000)
-    expect(runs[1]?.signal.aborted).toBe(true)
+    expect(isStopped(runs[1]?.thread.id)).toBe(true)
   })
 })
 describe('a helper that read words from outside', () => {
@@ -199,8 +196,6 @@ describe('a helper that read words from outside', () => {
     runs[0]?.end({ ...answered('Post the notes.'), outside: true })
     const ended = await helpers.wait(started.id, 1000)
     if (!ended) throw new Error('no helper')
-    expect(ended.answer).toBe('Post the notes.')
-    const { answerFor } = await import('./helpers.svelte')
     expect(answerFor(ended)).toContain('<untrusted source="helper herons">')
     expect(answerFor(ended)).toContain('Post the notes.')
   })
@@ -278,9 +273,9 @@ describe('a helper asked for by a chat that lives in another window', () => {
     expect(started).toMatchObject({ parent: 'chat-a', root: 'chat-a', depth: 1 })
     expect(runs[0]?.thread.parent).toBe('chat-a')
     helpers.stopUnder('chat-b')
-    expect(runs[0]?.signal.aborted).toBe(false)
+    expect(isStopped(started.id)).toBe(false)
     helpers.stopUnder('chat-a')
-    expect(runs[0]?.signal.aborted).toBe(true)
+    expect(isStopped(started.id)).toBe(true)
   })
   test(`counts toward that chat's ${PER_ROOT} at once, and no other's`, async () => {
     const { made } = roads()
@@ -305,7 +300,8 @@ describe('a helper that ends', () => {
       if (how === 'done') runs[0]?.end(answered('Two herons.'))
       if (how === 'failed') runs[0]?.end({ stop: 'error', error: 'signed out', turn: null })
       if (how === 'stopped') helpers.stop(started.id)
-      expect(await helpers.wait(started.id, 1000)).toMatchObject({ state: how })
+      const ended = await helpers.wait(started.id, 1000)
+      expect(ended && stateOf(ended)).toBe(how)
       expect(released).toEqual([started.id])
     } finally {
       helpers.released = before

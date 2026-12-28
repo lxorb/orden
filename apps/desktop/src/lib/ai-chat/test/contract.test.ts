@@ -303,6 +303,8 @@ function stepsOf(world: World): Step[] {
       const going = now.chat.words.find((one) => one.at === 'going')
       law(!began || !!going, 'a turn always has something to ask')
       law(!began || now.chat.runs > before.runs, 'every turn has a number of its own')
+      const isHeard = !now.chat.words.some((word) => isQueued(word) && word.settle)
+      law(event.type !== 'stop' || isHeard, 'a program hears of Stop at once')
       const isOver = 'run' in before.turn && !('run' in now.chat.turn)
       law(!isOver || ENDS.includes(event.type), 'a turn is over only once its run says so')
       law(
@@ -663,13 +665,12 @@ describe('a helper that ends', () => {
   test('lets its program session go, whether it is done, failed or stopped', async () => {
     await vi.importActual<typeof import('../src/store/chat.svelte')>('../src/store/chat.svelte')
     const { helpers } = await import('../src/helpers/helpers.svelte')
-    const ends: ((stop: 'end' | 'error') => void)[] = []
+    const ends: ((stop: 'end' | 'error' | 'stopped') => void)[] = []
     const roads = {
       offered: () => Promise.resolve([{ provider: LOCAL, models: [] }]),
-      run: (_thread: unknown, _text: string, signal: AbortSignal) =>
+      run: () =>
         new Promise<{ stop: 'end' | 'error' | 'stopped'; turn: null }>((done) => {
           ends.push((stop) => done({ stop, turn: null }))
-          signal.addEventListener('abort', () => done({ stop: 'stopped', turn: null }))
         }),
     }
     const ask = {
@@ -684,7 +685,7 @@ describe('a helper that ends', () => {
     const ids = started.map((one) => ('id' in one ? one.id : ''))
     ends[0]?.('end')
     ends[1]?.('error')
-    helpers.stop(ids[2] ?? '')
+    ends[2]?.('stopped')
     await vi.waitFor(() => expect(programs.released).toEqual(expect.arrayContaining(ids)))
   })
 })

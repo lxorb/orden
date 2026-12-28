@@ -1081,9 +1081,9 @@ describe('a chat while it answers', () => {
     const provider = { id: 'p', kind: 'compatible', model: 'm', name: 'Fake' } as const
     const roads = {
       offered: () => Promise.resolve([{ provider, models: [] }]),
-      run: (thread: Thread, text: string, signal: AbortSignal) => {
+      run: (thread: Thread, text: string) => {
         chat.adopt(thread)
-        return chat.turn(thread, text, { signal })
+        return chat.turn(thread, text)
       },
     }
     const ask = {
@@ -1199,9 +1199,9 @@ describe('a chat while it answers', () => {
     const { ai } = await import('../../../ai-providers/src/api')
     const gone = vi.spyOn(ai, 'provider').mockReturnValue(null)
     chat.retry()
+    await waitFor(() => expect(chat.trouble).toBeTruthy())
     gone.mockRestore()
     expect(chat.thread?.turns.map((one) => one.id)).toEqual(['u1', 'm1'])
-    expect(chat.trouble).toBeTruthy()
     expect(engine.send).not.toHaveBeenCalled()
   })
   test('a branch the disk will not keep still opens, and its refusal is handled', async () => {
@@ -2801,25 +2801,23 @@ describe('a running chat', () => {
     await waitFor(() => expect(signals).toHaveLength(1))
     const stopped = await work(id)
     const { helpers } = await import('../helpers/helpers.svelte')
-    const helped: AbortSignal[] = []
+    const helped = running()
     const provider = { id: 'p', kind: 'compatible', model: 'm', name: 'Fake' } as const
     const started = await helpers.start(
       { parent: null, asking: id, space: 'work', prompt: 'Look', description: 'look', model: '', mode: 'approve' },
       {
         offered: () => Promise.resolve([{ provider, models: [] }]),
-        run: (_thread, _text, signal) => {
-          helped.push(signal)
-          return new Promise(() => undefined)
-        },
+        run: (thread, text) => chat.turn(thread, text),
       },
     )
     if ('refused' in started) throw new Error(started.refused)
     expect(started.parent).toBe(id)
+    await waitFor(() => expect(helped.signals).toHaveLength(1))
     const told = toldOthers('thread-stopped').length
     stoppedCalls.length = 0
     fromWindowB('thread-stopped', { id })
     await waitFor(() => expect(stopped.sort()).toEqual(['fork', 'goal', 'loop']))
-    await waitFor(() => expect(helped[0]?.aborted).toBe(true))
+    await waitFor(() => expect(helped.signals[0]?.aborted).toBe(true))
     expect(signals[0]?.aborted).toBe(true)
     expect(toldOthers('thread-stopped')).toHaveLength(told)
     expect(stoppedCalls).not.toContain(id)

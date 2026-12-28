@@ -3,7 +3,7 @@ import { covers, fullPermissions, siteNamed, siteRule, strictnessOf } from '../.
 import { workspace } from '../../../workspace/src/api'
 import { invoke, isDesktop } from '../../../platform/src/api'
 import { isEffort, type Mode, present, text as textIn, type Thread, usable, ai } from '../../../ai-providers/src/api'
-import { answerFor, type Helper, helpers } from './helpers.svelte'
+import { answerFor, type Helper, helpers, stateOf } from './helpers.svelte'
 import { atMost } from '../chat/stopping'
 import type { Offered } from './route'
 import { agentOf } from '../review/changes'
@@ -87,7 +87,7 @@ export function offeredWithin(
 export type Answered =
   | {
       agent: string
-      state: Helper['state']
+      state: ReturnType<typeof stateOf>
       provider: string
       model: string
       answer?: string
@@ -95,13 +95,14 @@ export type Answered =
     }
   | { refused: string; code?: OverWhy['code'] }
 function said(helper: Helper): Answered {
+  const { ended } = helper
   return {
     agent: helper.id,
-    state: helper.state,
+    state: stateOf(helper),
     provider: helper.provider,
     model: helper.model,
-    ...(helper.state === 'running' ? {} : { answer: answerFor(helper) }),
-    ...(helper.error ? { error: helper.error } : {}),
+    ...(ended ? { answer: answerFor(helper) } : {}),
+    ...(ended?.error ? { error: ended.error } : {}),
   }
 }
 const first = (...words: (string | undefined)[]): string => words.find(Boolean) ?? ''
@@ -168,9 +169,9 @@ export async function runAgent(args: Record<string, unknown>, asker: Asker, over
       },
       {
         offered: async () => offeredWithin(await offered(over), reach, parent?.provider ?? null, all),
-        run: (thread: Thread, text: string, signal: AbortSignal) => {
+        run: (thread: Thread, text: string) => {
           chat.adopt(thread)
-          return chat.turn(thread, text, { signal })
+          return chat.turn(thread, text)
         },
       },
     )

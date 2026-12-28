@@ -1,17 +1,18 @@
 import { invoke } from '../../../platform/src/api'
 import { keepThread, newThread } from '../chat/threads'
 import { atMost } from '../chat/stopping'
-import { errorText, textOf, untrusted } from '../chat/transcript'
-import { type Effort, type Mode, present, type Thread } from '../../../ai-providers/src/api'
+import { textOf, untrusted } from '../chat/transcript'
+import { turns } from '../chat/turns.svelte'
+import type { Effort, Mode, Thread } from '../../../ai-providers/src/api'
 import { keptUnder } from '../chat/reach'
 import { tasks } from '../commands/tasks.svelte'
 import type { Ended } from '../commands/types'
+import { refused } from '../store/ended'
 import { type Offered, routed } from './route'
 
 export const DEPTH = 2
 export const PER_ROOT = 4
 export const MINUTES = 15
-type HelperState = 'running' | 'done' | 'failed' | 'stopped'
 export interface Helper {
   id: string
   parent: string | null
@@ -20,11 +21,7 @@ export interface Helper {
   provider: string
   model: string
   description: string
-  state: HelperState
-  answer: string
-  outside?: boolean
-  error?: string
-  started: number
+  ended: Ended | null
 }
 interface Asked {
   parent: Thread | null
@@ -41,17 +38,20 @@ interface Asked {
 }
 interface Roads {
   offered(): Promise<Offered[]>
-  run(thread: Thread, text: string, signal: AbortSignal): Promise<Ended>
+  run(thread: Thread, text: string): Promise<Ended>
 }
-export function answerFor(helper: Pick<Helper, 'answer' | 'description' | 'outside'>): string {
-  if (!helper.outside || !helper.answer) return helper.answer
-  return untrusted(`helper ${helper.description}`, helper.answer)
+export function stateOf({ ended }: Pick<Helper, 'ended'>): 'running' | 'done' | 'failed' | 'stopped' {
+  if (!ended) return 'running'
+  return ended.stop === 'stopped' ? 'stopped' : ended.stop === 'error' ? 'failed' : 'done'
+}
+export function answerFor({ ended, description }: Pick<Helper, 'ended' | 'description'>): string {
+  const answer = textOf(ended?.turn?.parts).trim()
+  return ended?.outside && answer ? untrusted(`helper ${description}`, answer) : answer
 }
 type Helped = Thread & { helpers?: string[] }
 class Helpers {
   all = $state.raw<Helper[]>([])
-  private stops = new Map<string, AbortController>()
-  private under = new Map<string, { parent: string; above: Helped | null; child: Thread }>()
+  private under = new Map<string, { parent: string; above: Helped | null }>()
   private ends = new Map<string, Promise<void>>()
   released: (thread: Thread) => void = () => undefined
   get(id: string): Helper | null {
@@ -63,9 +63,6 @@ class Helpers {
   rootOf(thread: string): string {
     return this.get(thread)?.root ?? thread
   }
-  private set(id: string, change: Partial<Helper>) {
-    this.all = this.all.map((one) => (one.id === id ? { ...one, ...change } : one))
-  }
   async start(asked: Asked, roads: Roads): Promise<Helper | { refused: string }> {
     const parent = asked.parent
     const from = parent?.id ?? asked.asking ?? null
@@ -75,9 +72,7 @@ class Helpers {
     }
     const offered = await roads.offered()
     const root = from ? this.rootOf(from) : null
-    const running = this.all.filter(
-      (one) => one.state === 'running' && (root === null ? one.parent === null : one.root === root),
-    )
+    const running = this.all.filter((one) => !one.ended && (root === null ? one.parent === null : one.root === root))
     if (running.length >= PER_ROOT) {
       return {
         refused: `${PER_ROOT} helpers are already running; wait for one with agent_result`,
@@ -101,37 +96,21 @@ class Helpers {
       provider: route.provider.id,
       model: route.model,
       description: asked.description,
-      state: 'running',
-      answer: '',
-      started: Date.now(),
+      ended: null,
     }
     this.all = [...this.all, helper]
     if (parent) this.startedUnder(parent, thread)
-    else if (from) this.under.set(thread.id, { parent: from, above: null, child: thread })
-    const stopper = new AbortController()
-    this.stops.set(helper.id, stopper)
-    const late = setTimeout(() => stopper.abort(), MINUTES * 60_000)
+    else if (from) this.under.set(thread.id, { parent: from, above: null })
+    const late = setTimeout(() => this.stop(helper.id), MINUTES * 60_000)
     const text = asked.instructions ? `${asked.instructions}\n\n${asked.prompt}` : asked.prompt
-    this.ends.set(
-      helper.id,
-      roads
-        .run(thread, text, stopper.signal)
-        .then(
-          (ended) => {
-            const { outside, error } = ended
-            const stopped = stopper.signal.aborted || ended.stop === 'stopped'
-            const state = stopped ? 'stopped' : ended.stop === 'error' ? 'failed' : 'done'
-            this.set(helper.id, { state, answer: textOf(ended.turn?.parts).trim(), ...present({ outside, error }) })
-          },
-          (error: unknown) => this.set(helper.id, { state: 'failed', error: errorText(error) }),
-        )
-        .finally(() => {
-          clearTimeout(late)
-          this.stops.delete(helper.id)
-          this.stopUnder(helper.id)
-          this.endedUnder(thread)
-        }),
-    )
+    const end = async () => {
+      const ended = await roads.run(thread, text).catch(refused)
+      clearTimeout(late)
+      this.all = this.all.map((one) => (one.id === helper.id ? { ...one, ended } : one))
+      this.stopUnder(helper.id)
+      this.endedUnder(thread)
+    }
+    this.ends.set(helper.id, end())
     return helper
   }
   async wait(id: string, ms: number, until?: AbortSignal): Promise<Helper | null> {
@@ -141,7 +120,7 @@ class Helpers {
   }
   startedUnder(parent: Thread, child: Thread): void {
     keptUnder(parent, child)
-    this.under.set(child.id, { parent: parent.id, above: parent, child })
+    this.under.set(child.id, { parent: parent.id, above: parent })
     for (let above: Helped | null | undefined = parent; above; above = this.under.get(above.id)?.above) {
       if (above.helpers?.includes(child.id)) continue
       above.helpers = [...(above.helpers ?? []), child.id]
@@ -157,7 +136,7 @@ class Helpers {
     for (const [child, one] of [...this.under]) if (one.parent === id) this.forget(child)
   }
   stop(id: string): void {
-    this.stops.get(id)?.abort()
+    turns.step(id, { type: 'stop' })
     void invoke('agents_stop', { thread: id }).catch(() => undefined)
     this.stopUnder(id)
   }

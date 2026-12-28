@@ -6,6 +6,7 @@ import { branchThread, newThread } from '../chat/threads'
 import { helpers } from '../helpers/helpers.svelte'
 import type { Thread } from '../../../ai-providers/src/api'
 import { textOf } from '../chat/transcript'
+import { refused } from '../store/ended'
 import { rootOfSpace } from './found'
 import { tasks, type TaskKind } from './tasks.svelte'
 import type { Ended, Panel } from './types'
@@ -19,22 +20,12 @@ function copyOf(parent: Thread, title: string): Thread {
   const last = parent.turns.at(-1)
   return last ? branchThread(parent, last.id, title) : freshOf(parent, title)
 }
-async function helped(
-  panel: Panel,
-  parent: Thread,
-  helper: Thread,
-  text: string,
-  signal: AbortSignal,
-): Promise<Ended | null> {
+async function helped(panel: Panel, parent: Thread, helper: Thread, text: string, signal: AbortSignal): Promise<Ended> {
   helpers.startedUnder(parent, helper)
   panel.adopt(helper)
-  try {
-    return await panel.turn(helper, text, { signal })
-  } catch {
-    return null
-  } finally {
-    helpers.endedUnder(helper)
-  }
+  const ended = await panel.turn(helper, text, { signal }).catch(refused)
+  helpers.endedUnder(helper)
+  return ended
 }
 const run = (panel: Panel, parent: Thread, helper: Thread, kind: TaskKind, text: string, label = text) =>
   tasks.during({ thread: parent.id, kind, label, helper: helper.id }, (signal) =>
@@ -44,10 +35,9 @@ async function told(panel: Panel, parent: Thread, made: Thread, kind: TaskKind, 
   const helper = { ...made, parent: parent.id }
   panel.touched(parent)
   const ended = await run(panel, parent, helper, kind, text, label)
-  const failed = !ended || ended.stop === 'error'
-  const words = failed ? (ended?.error ?? 'The model did not answer.') : textOf(ended.turn?.parts).trim()
-  if (ended?.stop === 'stopped') panel.line(parent, '', 'stopped', [helper.id])
-  else panel.line(parent, `↳ ${label}\n\n${words}`, undefined, [helper.id])
+  const words = ended.stop === 'error' ? ended.error : textOf(ended.turn?.parts).trim()
+  if (ended.stop === 'stopped') panel.line(parent, '', 'stopped', [helper.id])
+  else panel.line(parent, `↳ ${label}\n\n${words ?? ''}`, undefined, [helper.id])
 }
 export function fork(panel: Panel, parent: Thread, prompt: string): void {
   const copy = copyOf(parent, parent.title)
@@ -119,7 +109,7 @@ export async function batch(panel: Panel, parent: Thread, instruction: string): 
         `${instruction}\n\nWork on this one note only: [[${link}]]`,
         signal,
       )
-      if (ended && ended.stop !== 'error' && ended.stop !== 'stopped') done++
+      if (ended.stop !== 'error' && ended.stop !== 'stopped') done++
     }
   }
   panel.touched(parent)
