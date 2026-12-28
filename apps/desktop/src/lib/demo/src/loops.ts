@@ -1,4 +1,4 @@
-import { CanvasStore } from '../../canvas/src/api'
+import { CanvasStore, pens, tools } from '../../canvas/src/api'
 import { type Tab, workspace } from '../../workspace/src/api'
 import { type LoopScene, front, pause, phone, rest, scheme, until } from './kit'
 import { todosScene } from './todos'
@@ -43,18 +43,21 @@ function pagesScene(pen: Pointer): LoopScene {
     ready: async () => {
       await workspace.openPdf(`${ROOT}/${SPEC}`)
       const tab = await until(() => workspace.tabs.find((one) => one.path?.endsWith('.pages')))
-      await until(() => CanvasStore.drawing(tab.note, workspace.tabs))
+      const held = await until(() => CanvasStore.drawing(tab.note, workspace.tabs))
       spec = tab
       front(tab)
       await until(() => document.querySelector('.pages canvas.there'))
+      if (phone()) held.camera = { x: held.camera.x - 116, y: held.camera.y - 180, scale: 0.8 }
+      tools.pickPen(0)
     },
     tick: (ms) => {
       front(spec)
       const held = spec && CanvasStore.drawing(spec.note, workspace.tabs)
       const page = held?.canvas.nodes.find((one) => one.type === 'page')
       if (!held || !page) return
-      const { strokes, tip } = inkAt(ms / PAGES, page, TEAM[2][scheme()])
-      const key = JSON.stringify(strokes.map(({ id, points }) => [id, points.length, points.at(-1)]))
+      pens.set({ tool: 'fountain', size: 1.9, colour: TEAM[2][scheme()] })
+      const { strokes, tip } = inkAt(ms, page, tools.inkAt(1))
+      const key = JSON.stringify(strokes.map(({ id, color, opacity, points }) => [id, color, opacity, points.at(-1)]))
       if (key !== inked) {
         inked = key
         const ink = held.canvas.ink.filter((one) => !one.id.startsWith('demo-'))
@@ -67,7 +70,7 @@ function pagesScene(pen: Pointer): LoopScene {
 export function sceneOf(name: string | null, stage: Stage): LoopScene {
   const you = () => new Pointer(phone() ? 'touch' : 'mouse')
   if (__AI__ && name === 'ai') return aiScene(stage, you())
-  if (name === 'pages') return pagesScene(new Pointer(phone() ? 'touch' : 'pen'))
+  if (name === 'pages') return pagesScene(new Pointer('pen'))
   if (name === 'chat') return talkScene(you())
   if (name === 'bubbles') return bubblesScene(stage, you())
   if (name === 'markdown') return docScene(you())

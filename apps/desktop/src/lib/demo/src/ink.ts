@@ -1,132 +1,179 @@
 import type { InkPoint, InkStroke } from '@orden/markdown/canvas'
-import { clamp, travel } from './motion'
+import { clamp, jerk, travel } from './motion'
 import type { Point } from './pointer'
 
 interface Box extends Point {
   width: number
   height: number
 }
-interface Mark {
-  id: string
-  from: number
-  to: number
-  path: (k: number) => readonly [u: number, v: number]
-}
-export const PAGES = 22000
-const STEPS = 160
-const ease = (value: number) => value * value * (3 - 2 * value)
-const RING: Mark = {
-  id: 'ring',
-  from: 0.1,
-  to: 0.2,
-  path: (k) => {
-    const turn = Math.PI * 2 * (k * 1.08) - 2.6
-    const wobble = 1 + 0.04 * Math.sin(k * 7)
-    return [0.31 + 0.078 * wobble * Math.cos(turn), 0.212 + 0.016 * wobble * Math.sin(turn)]
+type Spot = readonly [x: number, y: number]
+const SHEET = { width: 595, height: 842 }
+const NOWHERE = { x: 0, y: 0 }
+const HOME = { x: 330, y: 300 }
+const ringed = (x: number, y: number, wide: number, high: number) =>
+  Array.from({ length: 32 }, (_, step): Spot => {
+    const turn = -0.7 - (step / 27) * Math.PI * 2
+    const out = 0.94 + 0.003 * step + 0.028 * Math.max(0, step - 25)
+    return [x + wide * out * Math.cos(turn), y + high * out * Math.sin(turn)]
+  })
+const word = (...spots: readonly Spot[]) =>
+  spots.map(([right, up]): Spot => [294 + 1.45 * (right + 0.2 * up), 187 - 1.45 * up])
+const LIGHT = word(
+  ...([
+    [0, 1.5],
+    [3, 5.5],
+    [5.4, 12.5],
+    [4.6, 16.6],
+    [2.9, 13],
+    [2.5, 5],
+    [3.4, 0.8],
+    [5.4, 0.6],
+    [7.6, 3.6],
+    [8.9, 7.4],
+    [8.8, 3],
+    [9.8, 0.6],
+    [11.6, 1.2],
+    [14, 4.4],
+    [17, 7.2],
+    [14.6, 7.5],
+    [12.8, 4.6],
+    [13.6, 1.2],
+    [16, 1.8],
+    [17.8, 7.2],
+    [17.6, 1],
+    [16.9, -5.2],
+    [14.6, -7.8],
+    [12.9, -5.8],
+    [15, -2.2],
+    [19, 1.4],
+    [22, 7.4],
+    [23.8, 13.8],
+    [22.8, 16.8],
+    [21.4, 13.4],
+    [21, 6],
+    [20.8, 0.2],
+    [21.4, 4],
+    [23.6, 7.2],
+    [25.4, 6.2],
+    [25.4, 2.6],
+    [26.2, 0.6],
+    [28, 1.6],
+    [30, 5.6],
+    [31.6, 12.6],
+    [30.8, 6.6],
+    [30.8, 1.8],
+    [32.2, 0.2],
+    [34.4, 1.8],
+  ] as const),
+)
+const MARKS: readonly { wait: number; spots: readonly Spot[] }[] = [
+  { wait: 1500, spots: ringed(171.2, 179.4, 25.8, 11.5) },
+  { wait: 950, spots: LIGHT },
+  { wait: 340, spots: word([28.4, 8.2], [31.5, 8.7], [35, 8.9]) },
+  { wait: 420, spots: word([9.6, 11.4], [10, 11]) },
+  { wait: 460, spots: word([38.6, 16], [38.4, 10], [38.2, 4.8]) },
+  { wait: 280, spots: word([38.2, 0.7], [38.4, 0.4]) },
+  {
+    wait: 950,
+    spots: [
+      [152, 224.2],
+      [180, 223.2],
+      [212, 223.3],
+      [243, 223.6],
+      [270, 222],
+    ],
   },
-}
-const ARROW: Mark = {
-  id: 'arrow',
-  from: 0.65,
-  to: 0.72,
-  path: (k) => {
-    if (k < 0.7) {
-      const t = ease(k / 0.7)
-      return [0.66 - 0.18 * t, 0.31 - 0.05 * t - 0.02 * Math.sin(t * Math.PI)]
+  {
+    wait: 950,
+    spots: [
+      [253, 279.5],
+      [255.4, 281.4],
+      [257.6, 284.4],
+      [262, 277.4],
+      [269, 270.4],
+    ],
+  },
+]
+const PACE = 7
+const BENT = 3
+const RAMP = 24
+const mixed = (from: number, to: number, by: number) => from + (to - from) * by
+function through(spots: readonly Spot[]): Point[] {
+  const at = (index: number) => spots[Math.min(spots.length - 1, Math.max(0, index))] ?? [0, 0]
+  const way = spots.slice(1).flatMap((_, leg) => {
+    const [one, two, three, four] = [at(leg - 1), at(leg), at(leg + 1), at(leg + 2)] as const
+    const steps = Math.ceil(Math.hypot(three[0] - two[0], three[1] - two[1]) * 2)
+    const along = (by: number, axis: 0 | 1) => {
+      const [a, b, c, d] = [one[axis], two[axis], three[axis], four[axis]]
+      return b + (by * (c - a + by * (2 * a - 5 * b + 4 * c - d + by * (3 * (b - c) + d - a)))) / 2
     }
-    const t = ease((k - 0.7) / 0.3)
-    return [0.48 + 0.025 * t, 0.26 + 0.012 * t]
-  },
+    return Array.from({ length: steps }, (_, step) => ({ x: along(step / steps, 0), y: along(step / steps, 1) }))
+  })
+  const [x, y] = at(spots.length - 1)
+  return [...way, { x, y }]
 }
-const MARKS: readonly Mark[] = [
-  RING,
-  {
-    id: 'line',
-    from: 0.27,
-    to: 0.33,
-    path: (k) => [0.245 + 0.21 * k, 0.347 + 0.004 * Math.sin(k * Math.PI * 2) - 0.002 * k],
-  },
-  {
-    id: 'tick',
-    from: 0.4,
-    to: 0.445,
-    path: (k) => {
-      if (k < 0.3) {
-        const t = ease(k / 0.3)
-        return [0.52 + 0.022 * t, 0.37 + 0.02 * t]
-      }
-      const t = ease((k - 0.3) / 0.7)
-      return [0.542 + 0.07 * t, 0.39 - 0.055 * t - 0.01 * Math.sin(t * Math.PI)]
-    },
-  },
-  {
-    id: 'range',
-    from: 0.52,
-    to: 0.58,
-    path: (k) => [0.245 + 0.2 * k, 0.266 + 0.005 * Math.sin(k * Math.PI * 5)],
-  },
-  ARROW,
-]
-const ERASED = 0.86
-const EACH = 0.1 / MARKS.length
-const SETTLE = 0.012
-const LIFT = 0.008
-interface Way {
-  at: number
-  mark: Mark
-  k: number
+function penned(spots: readonly Spot[]): InkPoint[] {
+  const way = through(spots)
+  const near = (index: number) => way[Math.min(way.length - 1, Math.max(0, index))] ?? NOWHERE
+  const heading = (from: Point, to: Point) => Math.atan2(to.y - from.y, to.x - from.x)
+  const inside = (index: number) => jerk(clamp((Math.min(index, way.length - 1 - index) + 1) / RAMP))
+  const paces = way.map((here, index) => {
+    const turn = heading(here, near(index + BENT)) - heading(near(index - BENT), here)
+    const bend = Math.abs(Math.atan2(Math.sin(turn), Math.cos(turn)))
+    return Math.min(1, 0.42 / Math.cbrt(bend + 0.02)) * mixed(0.4, 1, inside(index))
+  })
+  let t = 0
+  return way.map((here, index) => {
+    const close = paces.slice(Math.max(0, index - BENT), index + BENT + 1)
+    const pace = close.reduce((sum, one) => sum + one, 0) / close.length
+    const before = near(index - 1)
+    if (index) t += (Math.hypot(here.x - before.x, here.y - before.y) * PACE) / pace
+    return { ...here, pressure: mixed(0.72, 0.4, pace) * mixed(0.45, 1, inside(index)), tiltX: 0, tiltY: 0, t }
+  })
 }
-const HOME: Way = { at: 1 + RING.from - SETTLE, mark: RING, k: 0 }
-const WAYS: readonly Way[] = [
-  ...MARKS.flatMap((mark) => [
-    { at: mark.from - SETTLE, mark, k: 0 },
-    { at: mark.from, mark, k: 0 },
-    { at: mark.to, mark, k: 1 },
-    { at: mark.to + LIFT, mark, k: 1 },
-  ]),
-  { at: ERASED - 0.04, mark: ARROW, k: 1 },
-  ...[...MARKS].reverse().flatMap((mark, index) => {
-    const gone = ERASED + EACH * (index + 1)
-    return [
-      { at: gone - EACH * 0.1, mark, k: 0.5 },
-      { at: gone, mark, k: 0.5 },
-    ]
-  }),
-  HOME,
-]
-const spot = (mark: Mark, k: number, box: Box): Point => {
-  const [u, v] = mark.path(k)
-  return { x: box.x + box.width * u, y: box.y + box.height * v }
+const FADED = 500
+let clock = 0
+const LINES = MARKS.map(({ wait, spots }, index) => {
+  const points = penned(spots)
+  const from = clock + wait
+  clock = from + (points.at(-1)?.t ?? 0)
+  return { id: `demo-${index}`, points, from, to: clock, starts: points[0] ?? NOWHERE, ends: points.at(-1) ?? NOWHERE }
+})
+const GONE = clock + 2800
+export const PAGES = GONE + 1000
+function drawn(points: readonly InkPoint[], ms: number): InkPoint[] {
+  const past = points.filter((one) => one.t <= ms)
+  const [last, next] = [past.at(-1), points[past.length]]
+  if (!last || !next) return past
+  const by = (ms - last.t) / (next.t - last.t)
+  return [...past, { ...next, x: mixed(last.x, next.x, by), y: mixed(last.y, next.y, by), t: ms }]
 }
-function pointsOf(mark: Mark, box: Box, until: number): InkPoint[] {
-  const reach = until * (STEPS - 1)
-  const along = Array.from({ length: Math.floor(reach) + 1 }, (_, step) => step / (STEPS - 1))
-  if (reach % 1 || along.length < 2) along.push(until)
-  return along.map((k) => ({
-    ...spot(mark, k, box),
-    pressure: 0.5 + 0.15 * Math.sin(k * Math.PI),
-    tiltX: 0,
-    tiltY: 0,
-    t: Math.round(k * (STEPS - 1) * 6),
-  }))
+function hovering(ms: number): Point {
+  const before = LINES.filter((one) => one.to <= ms).at(-1) ?? { ends: HOME, to: 0 }
+  const after = LINES.find((one) => one.from > ms) ?? { starts: HOME, from: PAGES }
+  const gap = after.from - before.to
+  const [rest, lift] = [Math.min(90, gap * 0.1), Math.min(140, gap * 0.3)]
+  const left = after.from - rest - ms
+  const at = travel(before.ends, after.starts, left - lift / 2, gap - 2 * rest - lift)
+  const up = 6 * jerk(clamp((ms - before.to - rest) / lift)) * jerk(clamp(left / lift))
+  return { x: at.x + up, y: at.y - up }
 }
-function hovering(phase: number, box: Box): Point {
-  const at = phase < RING.from - SETTLE ? phase + 1 : phase
-  const from = WAYS.filter((one) => one.at < at).at(-1) ?? HOME
-  const to = WAYS.find((one) => one.at >= at) ?? HOME
-  const room = (to.at - from.at) * PAGES
-  return travel(spot(from.mark, from.k, box), spot(to.mark, to.k, box), (to.at - at) * PAGES, room)
-}
-export function inkAt(phase: number, box: Box, color: string): { strokes: InkStroke[]; drawing: boolean; tip: Point } {
-  const gone = Math.max(0, Math.floor((phase - ERASED) / EACH))
-  let tip: Point | undefined
-  const strokes = MARKS.slice(0, Math.max(0, MARKS.length - gone))
-    .filter((mark) => phase >= mark.from)
-    .map((mark): InkStroke => {
-      const by = clamp((phase - mark.from) / (mark.to - mark.from))
-      const points = pointsOf(mark, box, ease(by))
-      if (by < 1) tip = points.at(-1)
-      return { id: `demo-${mark.id}`, tool: 'pen', color, size: 2.6, points }
-    })
-  return { strokes, drawing: !!tip, tip: tip ?? hovering(phase, box) }
+export function inkAt(
+  ms: number,
+  box: Box,
+  nib: Pick<InkStroke, 'tool' | 'color' | 'size'>,
+): { strokes: InkStroke[]; drawing: boolean; tip: Point } {
+  const laid = <T extends Point>(one: T): T => ({
+    ...one,
+    x: box.x + (one.x * box.width) / SHEET.width,
+    y: box.y + (one.y * box.height) / SHEET.height,
+  })
+  const shown = ms < GONE + FADED ? LINES.filter((one) => one.from <= ms) : []
+  const opacity = 1 - clamp((ms - GONE) / FADED)
+  const strokes = shown.map(({ id, points, from }): InkStroke => {
+    return { ...nib, id, opacity, points: drawn(points, ms - from).map(laid) }
+  })
+  const drawing = shown.some((one) => ms < one.to)
+  const { x, y } = (drawing ? strokes.at(-1)?.points.at(-1) : null) ?? laid(hovering(ms))
+  return { strokes, drawing, tip: { x, y } }
 }
