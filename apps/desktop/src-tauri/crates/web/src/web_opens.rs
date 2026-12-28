@@ -270,13 +270,12 @@ pub const SCRIPT: &str = r"(function () {
 
   // A press anywhere in the page chooses its tab and its pane, said through Orden's own
   // binding where there is one (#1080): the window system says nothing of a press into a
-  // page that has the keyboard already. On Linux and Windows the crate hears every press
-  // but a touch by itself, so only a touch is heard from here. Never as a window: that
-  // would spend the press's activation, which the page's own `window.open` in the same
-  // press needs.
+  // page that has the keyboard already. The crate hears every press but a touch by
+  // itself, so only a touch is said from here. Never as a window: that would spend the
+  // press's activation, which the page's own `window.open` in the same press needs.
   addEventListener('pointerdown', function (event) {
     var asking = globalThis.ordenAsked
-    if (event.isTrusted && typeof asking === 'function') asking(JSON.stringify([event.pointerType, 'orden-pressed']))
+    if (event.isTrusted && event.pointerType === 'touch' && typeof asking === 'function') asking(JSON.stringify(['', 'orden-touched']))
   }, true)
 
   var pressed = -1
@@ -408,7 +407,7 @@ pub fn heard_on_chromium(app: &tauri::AppHandle, window: &str, tab: &str, payloa
         crate::web_media::UNPLAYABLE => crate::web_media::heard(app, window, tab),
         "orden-actual-size" => crate::web_page::actual_size(app, window, tab),
         "orden-popup-blocked" => crate::web_tabs::popup_blocked(app, window, tab, &url),
-        "orden-pressed" => crate::keyboard::page_said_pressed(app, window, tab, &url),
+        "orden-touched" => crate::keyboard::page_touched(app, window, tab),
         "orden-behind" => crate::web_tabs::opened_beside(app, window, tab, &url, true),
         "orden-front" => crate::web_tabs::opened_beside(app, window, tab, &url, false),
         "orden-escape" if !orden_system::full_screen::is_on(window) => {}
@@ -430,7 +429,7 @@ mod tests {
             "orden-behind",
             "orden-front",
             "orden-popup-blocked",
-            "orden-pressed",
+            "orden-touched",
         ]) {
             assert!(SCRIPT.contains(&format!("'{name}'")), "{name}");
         }

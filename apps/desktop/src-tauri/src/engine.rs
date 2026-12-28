@@ -147,6 +147,8 @@ pub(crate) fn unfill(view: &tauri::Webview) -> Result<(), String> {
 pub(crate) fn hear_keys() {
     tauri_runtime_cef::hear_keys(pressed, orden_web::keyboard::left);
     tauri_runtime_cef::hear_focus_taken(orden_web::keyboard::took);
+    #[cfg(target_os = "macos")]
+    tauri_runtime_cef::hear_presses(orden_web::keyboard::pressed_in);
 }
 fn pressed(label: &str, event: &cef::KeyEvent, unused: bool) -> bool {
     use cef::sys::{cef_event_flags_t as Flag, cef_key_event_type_t as Kind};

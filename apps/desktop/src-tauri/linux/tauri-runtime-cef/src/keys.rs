@@ -27,6 +27,27 @@ pub(crate) fn took(label: &str) {
   }
 }
 
+#[cfg(target_os = "macos")]
+mod presses {
+  pub type PressHook = fn(&[u64]);
+
+  static PRESSED: std::sync::OnceLock<PressHook> = std::sync::OnceLock::new();
+
+  pub fn hear_presses(pressed: PressHook) {
+    let _ = PRESSED.set(pressed);
+  }
+
+  pub(crate) fn pressed_in(under: &[u64]) {
+    if let Some(pressed) = PRESSED.get() {
+      pressed(under);
+    }
+  }
+}
+#[cfg(target_os = "macos")]
+pub use presses::{PressHook, hear_presses};
+#[cfg(target_os = "macos")]
+pub(crate) use presses::pressed_in;
+
 pub(crate) fn left(label: &str, next: bool) {
   if let Some((_, focus)) = HOOKS.get() {
     focus(label, next);

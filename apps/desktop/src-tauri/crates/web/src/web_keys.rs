@@ -324,9 +324,7 @@ fn page_took_focus(mode: u8, detail: u8) -> bool {
     !matches!(mode, 1 | 2) && !matches!(detail, 5..=7)
 }
 #[cfg(target_os = "linux")]
-pub use grabbed::{
-    button_down, focus_in, focus_to, follow, hears_raw, in_front, listen, under_pointer,
-};
+pub use grabbed::{button_down, focus_in, focus_to, follow, in_front, listen};
 
 #[cfg(not(target_os = "linux"))]
 pub fn listen(_webview: &tauri::webview::PlatformWebview, _app: tauri::AppHandle, _window: String) {
@@ -714,24 +712,11 @@ mod grabbed {
         }
         grabs.raw
     }
-    pub fn hears_raw() -> bool {
-        GRABS.get().and_then(Option::as_ref).is_some_and(|grabs| grabs.raw)
-    }
     pub fn focus_in(pages: &[u32]) -> Option<u32> {
         GRABS.get()?.as_ref()?.holder(pages)
     }
     pub fn in_front(page: u32) -> bool {
         GRABS.get().and_then(Option::as_ref).is_some_and(|grabs| grabs.in_front(page))
-    }
-    pub fn under_pointer(page: u32) -> bool {
-        let within = || {
-            let grabs = GRABS.get()?.as_ref()?;
-            let at = grabs.x.query_pointer(page).ok()?.reply().ok()?;
-            let size = grabs.x.get_geometry(page).ok()?.reply().ok()?;
-            let inside = |at: i16, size: u16| u16::try_from(at).is_ok_and(|at| at < size);
-            Some(at.same_screen && inside(at.win_x, size.width) && inside(at.win_y, size.height))
-        };
-        within().unwrap_or(false)
     }
     pub fn button_down() -> bool {
         let buttons = KeyButMask::BUTTON1 | KeyButMask::BUTTON2 | KeyButMask::BUTTON3;

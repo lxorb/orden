@@ -54,6 +54,10 @@ pub fn on_event(app: &AppHandle, event: RunEvent) {
         RunEvent::WindowEvent { label, event: WindowEvent::Focused(true), .. } => {
             orden_web::keyboard::window_came_back(app, &label);
         }
+        #[cfg(target_os = "macos")]
+        RunEvent::WindowEvent { label, event: WindowEvent::Focused(false), .. } => {
+            orden_web::keyboard::window_left(&label);
+        }
         RunEvent::WindowEvent { label, event: WindowEvent::Destroyed, .. } => {
             launch::page_gone(app, &label);
             orden_reminders::notices::window_gone(app);
