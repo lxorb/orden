@@ -2,7 +2,7 @@ import type { Role } from '@orden/pass/types'
 import type { Context } from 'hono'
 import { type App, type Basis, whileStands } from '../../sync-server/src/api'
 import { holdsSql, rotated, vaultFor } from './access'
-import { STALE } from './refusals'
+import { CHANGING, STALE } from './refusals'
 import { type VaultDb, vaultRowOf } from './rows'
 import { bump } from './seq'
 
@@ -18,6 +18,7 @@ export const refusing =
   (context: Context<App>, error: string, status: 404 | 409 = 409): Must['otherwise'] =>
   () =>
     context.json({ error }, status)
+export const changing = (context: Context<App>): Response => context.json({ error: CHANGING }, 503)
 const inVault =
   (context: Context<App>, id: string, wanted: Role, say: (held: VaultDb) => Response): Must['otherwise'] =>
   async () => {
@@ -36,11 +37,11 @@ export async function written(
     .bind(...musts.flatMap(({ values }) => values))
     .first<Record<string, number | null>>()
   const broken = musts.find((_, at) => !stands?.[`m${String(at)}`])
-  return await (broken?.otherwise ?? refusing(context, STALE))()
+  return broken ? await broken.otherwise() : changing(context)
 }
 export const holds = (context: Context<App>, id: string, wanted: Role): Must =>
   must(
-    inVault(context, id, wanted, () => context.json({ error: STALE }, 409)),
+    inVault(context, id, wanted, () => changing(context)),
     holdsSql('?', '?', wanted),
     id,
     context.get('user').email,

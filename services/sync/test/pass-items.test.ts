@@ -340,6 +340,17 @@ describe('an item', () => {
       expect((await writes[write]()).status).toBe(status)
       expect(rows()).toEqual(before)
     })
+    test('nor called stale when that place is back before the answer', async () => {
+      env.justBefore(/update pass_items set rev = rev \+ 1/, () => {
+        leaves('viewer')()
+        env.justBefore(/ as m0/, () =>
+          env.db.prepare("update pass_members set role = 'editor' where role = 'viewer'").run(),
+        )
+      })
+      const before = rows()
+      expect((await writes.deleted()).status).toBe(503)
+      expect(rows()).toEqual(before)
+    })
     test.each([
       ['removed', 404],
       ['viewer', 403],

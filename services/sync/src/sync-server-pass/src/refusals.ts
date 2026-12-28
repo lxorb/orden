@@ -1,5 +1,6 @@
 export { TOO_MANY_ITEMS, TOO_MANY_VAULTS } from '@orden/pass/wire'
 export const STALE = 'stale'
+export const CHANGING = 'this changed at that very moment - try again'
 export const ROTATED = 'the vault has a newer key'
 export const NO_SUCH_VAULT = 'no such vault'
 export const NO_SUCH_ITEM = 'no such item'

@@ -26,7 +26,7 @@ import {
   type App,
 } from '../../sync-server/src/api'
 import { holdsSql, vaultFor } from './access'
-import { atKey, holds, memberIs, type Must, must, refusing, WAITING, written } from './must'
+import { atKey, changing, holds, memberIs, type Must, must, refusing, WAITING, written } from './must'
 import {
   ALREADY_MEMBER,
   NO_SUCH_MEMBER,
@@ -34,7 +34,6 @@ import {
   NOT_A_PROOF,
   NOT_A_ROLE,
   OWNER_STAYS,
-  STALE,
   TOO_MANY_MEMBERS,
   TOO_MANY_VAULTS,
 } from './refusals'
@@ -275,7 +274,7 @@ members.put('/vaults/:id/owner', async (context) => {
         MOST_VAULTS,
       ),
       must(
-        refusing(context, STALE),
+        () => changing(context),
         `(select handovers from pass_vaults where id = ?) = ?
           and (select sign_pub from pass_keyrings where user_id = ?) is ?`,
         id,
