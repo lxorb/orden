@@ -56,6 +56,7 @@ function engineWithOneSpace() {
 }
 describe('signing out', () => {
   test('writes the mirrors before the store is closed, though syncing stops at once', async () => {
+    localStorage.setItem('orden:left-record', JSON.stringify({ account: 'u1', mirrors: {} }))
     runner.runs(engineWithOneSpace() as never)
     const leaving = runner.signedOut('u1')
     const stopping = runner.stop()

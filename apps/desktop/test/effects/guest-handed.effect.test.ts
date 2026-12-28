@@ -18,8 +18,12 @@ const { account } = await import('../../src/lib/accounts/src/api')
 const { sync } = await import('../../src/lib/sync-store/src/api')
 const { leadSync, openSyncStore, put, runner } = await import('../../src/lib/sync-client/src/api')
 const handing = vi.spyOn(runner, 'handOver')
-const owed = () => localStorage.getItem('orden:guest-was')
-const handed = () => localStorage.getItem('orden:left-record')
+const left = (): unknown => JSON.parse(localStorage.getItem('orden:left-record') ?? 'null')
+const HANDED = { account: 'u1', mirrors: { '/Here': expect.objectContaining({ spaceId: 's' }) as unknown } }
+const owed = { account: 'u1', mirrors: {}, from: 'guest:g' }
+async function guestIn(id = 'g') {
+  await account.arrive(account.question(), `session-${id}`, { guest: { id, name: 'Guest' } })
+}
 async function signIn(id: string, was?: string) {
   site.me = id
   const user = { id, email: 'a@example.com', name: null, nicks: {} }
@@ -52,69 +56,68 @@ afterEach(async () => {
 })
 test('what a guest left unsent is owed until the network has brought all that handing it over takes', async () => {
   site.spaces = []
-  await account.arrive(account.question(), 'session-g', { guest: { id: 'g', name: 'Guest' } })
+  await guestIn()
   site.up = false
   await signIn('u1', 'guest:g')
   await tried(1)
-  expect([owed(), handed()]).toEqual(['g', null])
+  expect(left()).toEqual(owed)
   Object.assign(site, { up: true, spaces: ['s'] })
   sync.start()
   await tried(2)
-  expect(owed()).toBeNull()
-  expect(JSON.parse(handed() ?? '')).toMatchObject({ account: 'u1', mirrors: { '/Here': { spaceId: 's' } } })
+  expect(left()).toEqual(HANDED)
+  sync.start()
+  await settle()
+  expect(handing).toHaveBeenCalledTimes(2)
 })
-test('it is owed to the account the guest became, whoever signs in after it', async () => {
+test('it is still owed to the account the guest became when that one signs out and in again', async () => {
+  await guestIn()
+  site.up = false
+  await signIn('u1', 'guest:g')
+  await tried(1)
+  await signOut()
+  site.up = true
+  await signIn('u1')
+  await tried(2)
+  expect(left()).toEqual(HANDED)
+})
+test('it is never handed over once another account or guest was here', async () => {
+  for (const other of [() => signIn('u2'), () => guestIn('h')]) {
+    await guestIn()
+    site.up = false
+    await signIn('u1', 'guest:g')
+    await signOut()
+    site.up = true
+    await other()
+    await signOut()
+    await signIn('u1')
+    await settle()
+    expect(left()).toEqual({ account: 'u1', mirrors: {} })
+    await signOut()
+  }
+})
+test('a handover that ends once another account is here leaves nothing', async () => {
   const lead = await leadSync(undefined, 'guest:g')
+  await guestIn()
   await signIn('u1', 'guest:g')
   await vi.waitFor(() => expect(handing).toHaveBeenCalled())
   await settle()
   await signOut()
   await signIn('u2')
   lead?.release()
-  await tried(2)
-  expect([owed(), handed()]).toEqual(['g', null])
-  await signOut()
-  await signIn('u1')
-  await tried(3)
-  expect(owed()).toBeNull()
-  expect(JSON.parse(handed() ?? '')).toMatchObject({ account: 'u1', mirrors: { '/Here': { spaceId: 's' } } })
-})
-test('each of two guests is owed to its own account until it is handed over', async () => {
-  site.up = false
-  await signIn('u1', 'guest:g')
   await tried(1)
-  await signOut()
-  await signIn('u2', 'guest:h')
-  await tried(3)
-  expect(owed()).toBe('g h')
-  await signOut()
-  site.up = true
-  await signIn('u1')
-  await tried(5)
-  expect(owed()).toBe('h')
-  expect(JSON.parse(handed() ?? '')).toMatchObject({ account: 'u1', mirrors: { '/Here': { spaceId: 's' } } })
-})
-test('it is owed no longer once that account is deleted', async () => {
-  site.up = false
-  await signIn('u1', 'guest:g')
-  await tried(1)
-  sync.stop()
-  await account.signOut('deleted')
-  site.up = true
-  await signIn('u2')
-  await tried(2)
-  expect([owed(), handed()]).toEqual([null, null])
+  expect(left()).toEqual({ account: 'u2', mirrors: {} })
 })
 test('it is still owed when another window holds for too long what the guest had', async () => {
   const lead = await leadSync(undefined, 'guest:g')
+  await guestIn()
   vi.useFakeTimers()
   await signIn('u1', 'guest:g')
   await elapse(11_000)
   vi.useRealTimers()
   await tried(1)
-  expect(owed()).toBe('g')
+  expect(left()).toEqual(owed)
   lead?.release()
   sync.start()
   await tried(2)
-  expect(owed()).toBeNull()
+  expect(left()).toEqual(HANDED)
 })

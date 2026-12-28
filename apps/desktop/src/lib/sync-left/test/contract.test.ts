@@ -26,18 +26,21 @@ describe('what a sign-out leaves', () => {
   const note = { id: 'n1', version: 4, hash: 'h' }
   const space = { spaceId: 's1', cursor: 4, shared: true, notes: { 'plan.md': note } }
   const leave = (value: unknown) => localStorage.setItem('orden:left-record', JSON.stringify(value))
-  test('is read for its own account alone, in either shape a version wrote', () => {
+  test('is read for its own account alone, and for none where no version said whose it is', () => {
     const read = { '/Notes': { ...space, root: '/Notes' } }
     leave({ account: 'u1', seen: true, mirrors: { '/Notes': space, '/Odd': { cursor: 2 } } })
     expect(spacesLeft('u1')).toEqual(read)
     expect(spacesLeft('u2')).toEqual({})
     leave({ '/Notes': space })
-    expect(spacesLeft('u1')).toEqual(read)
+    expect(spacesLeft('u1')).toEqual({})
     leave('nonsense')
     expect(spacesLeft('u1')).toEqual({})
   })
-  test('is left under the account, and never takes up what another one left', () => {
-    leave({ account: 'u2', mirrors: { '/Theirs': space } })
+  test('is left by the account whose session it is, and what one leaves that it is not of is nothing', () => {
+    leave({ account: 'u2', mirrors: { '/Theirs': space }, from: 'guest:g' })
+    leaveRecord('u1', () => ({ '/Notes': { ...space, root: '/Notes' } }))
+    expect(JSON.parse(localStorage.getItem('orden:left-record') ?? '')).toEqual({ account: 'u2', mirrors: {} })
+    leave({ account: 'u1', mirrors: {} })
     leaveRecord('u1', (was) => ({ ...was, '/Notes': { ...space, root: '/Notes' } }))
     expect(Object.keys(spacesLeft('u1'))).toEqual(['/Notes'])
     leaveRecord('u1', (was) => ({ ...was, '/More': { ...space, root: '/More' } }))

@@ -166,7 +166,7 @@ test('one account straight after another finds no name and no version of the one
   await account.signOut()
   await vi.waitFor(() => expect(now()).toEqual([...lists, null]))
 })
-test('the sync store of a sign-out that was cut short goes, unless it holds what was never sent or belongs to the guest here or those who became an account', async () => {
+test('the sync store of a sign-out that was cut short goes, unless it holds what was never sent or belongs to the guest here or the one who became this account', async () => {
   const [none, bytes] = [new Uint8Array(), new Uint8Array([1])]
   const doc = { epoch: 0, client_id: 1, confirmed: none, confirmed_sv: none }
   const told = put('docs', { ...doc, id: 'd', pending: null, pending_at: null })
@@ -198,10 +198,10 @@ test('the sync store of a sign-out that was cut short goes, unless it holds what
   }
   const owes = ['typed', 'moved', 'apart', 'removing']
   await account.arrive(account.question(), 'guest', { guest: { id: 'g', name: 'Gus' } })
-  localStorage.setItem('orden:guest-was', 'h i')
+  localStorage.setItem('orden:left-record', JSON.stringify({ account: 'guest:g', mirrors: {}, from: 'guest:h' }))
   await account.restore()
-  await vi.waitFor(async () => expect(await stay()).toEqual([...owes, 'guest:g', 'guest:h', 'guest:i']))
-  localStorage.removeItem('orden:guest-was')
+  await vi.waitFor(async () => expect(await stay()).toEqual([...owes, 'guest:g', 'guest:h']))
+  localStorage.removeItem('orden:left-record')
   await account.signOut()
   await vi.waitFor(async () => expect(await stay()).toEqual(owes))
 })

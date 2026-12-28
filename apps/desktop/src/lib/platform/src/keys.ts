@@ -77,7 +77,6 @@ export const KEYS = {
   'orden:graph': 'stays',
   'orden:graph-buried': 'stays',
   'orden:ground': 'stays',
-  'orden:guest-was': 'stays',
   'orden:guests-became': 'stays',
   'orden:hidden-kinds': 'stays',
   'orden:hidden-tabs': 'stays',

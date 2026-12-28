@@ -11,7 +11,7 @@ vi.mock('../../crate/src/api', () => ({
   landedElsewhere: () => new Map(),
   scanSpace: () => Promise.resolve(at.list()),
 }))
-const { recordLeft } = await leftRecord()
+const { spacesLeft } = await leftRecord()
 const [PLAN, TRIP] = ['Plan.md', 'Trip.md']
 const words = (name: string) => `words of ${name}\n`
 type Files = Record<string, string>
@@ -48,7 +48,7 @@ async function world(stood = STOOD) {
     )
     const mirror = { spaceId: 'sim', root, cursor: 0, notes, offered: {}, files: {}, dropped: false, shared: false }
     const saved: unknown = JSON.parse(JSON.stringify({ account: 'u1', seen: true, mirrors: { [root]: mirror } }))
-    return recordLeft(saved)?.spaces[root] ?? null
+    return spacesLeft('u1', saved)[root] ?? null
   }
   const scan = async () => {
     const listed = (paths: Iterable<string>, dir: boolean) =>

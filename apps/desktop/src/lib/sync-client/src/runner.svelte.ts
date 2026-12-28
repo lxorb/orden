@@ -295,19 +295,18 @@ class Runner {
     carriedKept(engine.core, carried)
     await engine.core.commit()
   }
-  handOver(guestId: string): Promise<boolean> {
-    return this.inLane(() => this.handOverNow(`guest:${guestId}`))
+  handOver(guest: string): Promise<void> {
+    return this.inLane(() => this.handOverNow(guest))
   }
-  private async handOverNow(guest: string): Promise<boolean> {
-    if (account.isGone(guest)) return true
+  private async handOverNow(guest: string): Promise<void> {
     const { signIn, who } = account
-    if (!signIn || who === null || account.ownerNow(guest) !== who) return false
+    if (!signIn || who === null) return
     const { spaces } = await api.listSpaces(signIn)
     const giving = new AbortController()
     const late = setTimeout(() => giving.abort(), SIGN_OUT_WAITS)
     const lead = await leadSync(giving.signal, guest)
     clearTimeout(late)
-    if (!lead) return false
+    if (!lead) return
     try {
       const store = await openSyncStore(guest)
       const engine = await Engine.start(
@@ -319,9 +318,7 @@ class Runner {
         const reached = new Set(spaces.map((one) => one.id))
         const found = await leftAsSent(engine.core, (id) => engine.core.firsts.has(id) && reached.has(id))
         const { leaveRecord } = await leftRecord()
-        if (!signIn.stands()) return false
-        if (Object.keys(found).length) leaveRecord(who, (held) => ({ ...found, ...held }))
-        return true
+        leaveRecord(who, (held) => ({ ...found, ...held }), guest)
       } finally {
         await engine.quit().catch(() => undefined)
         engine.stop()

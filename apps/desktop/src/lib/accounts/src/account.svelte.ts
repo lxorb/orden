@@ -5,6 +5,7 @@ import { api, BASE, fromServer, SignIn } from './client'
 import type { Face, Presence } from './face'
 import type { Account, Guest } from './routes'
 import { arriving, Settling } from './arriving.svelte'
+import { guestLeft, ownsLeft } from './left-owner'
 import {
   fetchPicturesWith,
   found,
@@ -14,7 +15,6 @@ import {
   isRecord,
   isString,
   Kept,
-  KeptText,
   recordOf,
   BYTES_WITHIN,
   fetchInTime,
@@ -37,7 +37,6 @@ const LAST_KNOWN = 'orden:account-known'
 const BEFORE_KNOWN = ['orden:todos-owner', 'orden:session-owner']
 const CHAT_SPACES = 'orden:chat-spaces'
 const OLD_KEYS = [CHAT_SPACES, ...BEFORE_KNOWN]
-const GUESTS_OWED = 'orden:guest-was'
 const BECAME = 'orden:guests-became'
 const NOBODY = ''
 const idsIn = (saved: unknown): Held['chats'] => (Array.isArray(saved) ? saved.filter(isString) : undefined)
@@ -115,16 +114,8 @@ class Holder extends SpaceList {
   heardGuest(guest: Guest) {
     if (this.token && (this.who ?? guestId(guest)) === guestId(guest)) this.visitor = guest
   }
-  private readonly owing = new KeptText<readonly string[]>(
-    GUESTS_OWED,
-    (text) => text?.split(' ') ?? [],
-    (ids) => ids.join(' ') || null,
-  )
-  get guestsOwed(): readonly string[] {
-    return this.owing.now
-  }
-  handedOver(guest: string): void {
-    this.owing.change((ids) => ids.filter((one) => one !== guest))
+  get guestLeft(): string | null {
+    return guestLeft()
   }
   private readonly became = new Kept(BECAME, (saved) => recordOf(saved, isString))
   readonly who = $derived.by((): string | null => {
@@ -149,6 +140,10 @@ class Holder extends SpaceList {
     const who = user?.id ?? (this.guest && guestId(this.guest))
     const known = user && { id: user.id, email: user.email, name: user.name }
     this.keepHeld(token && who ? { token, who, known, chats: this.held?.chats } : null)
+    this.ownsLeft()
+  }
+  private ownsLeft() {
+    if (this.who !== null && this.holdsSession) ownsLeft(this.who, (owner) => this.ownerNow(owner))
   }
   private keepHeld(held: Held | null) {
     this.held = held
@@ -265,6 +260,7 @@ class Holder extends SpaceList {
     }
     this.held = heldIn(stored(LAST_KNOWN), saved)
     this.token = saved
+    this.ownsLeft()
     this.lookedFor()
     if (!(await found(async () => (await this.asked(saved)) || null, FIRST_ASKS))) this.askLater()
   }
@@ -338,14 +334,13 @@ class Holder extends SpaceList {
     if (user) {
       const { id } = user
       this.became.change((names) => ({ ...without(names, id), ...(was ? { [was]: id } : {}) }))
-      const guest = was?.slice(GUEST.length)
-      if (guest) this.owing.change((ids) => [...ids.filter((one) => one !== guest), guest])
     }
     this.leaveFor(token, user?.id ?? (guest ? guestId(guest) : null))
     if (user) this.settling.begin(user.id)
     this.signedInAs(token, { user, guest })
     amend(LAST_KNOWN, () => this.held ?? undefined)
     this.store(token)
+    this.ownsLeft()
     this.entered()
     this.askLater()
     await this.loadSpaces().catch(quietly)
@@ -427,8 +422,7 @@ class Holder extends SpaceList {
   }
   private whoseStays(): Here | undefined {
     const account = this.whoIsIn()
-    const owners = [this.who, ...this.guestsOwed.map((one) => GUEST + one)]
-    return account === undefined ? undefined : { account, owners }
+    return account === undefined ? undefined : { account, owners: [this.who, this.guestLeft] }
   }
   private nobody() {
     this.settling.stop()

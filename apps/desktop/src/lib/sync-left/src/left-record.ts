@@ -1,5 +1,6 @@
 import {
   amend,
+  asRecord,
   isNumber,
   isRecord,
   isString,
@@ -33,24 +34,21 @@ export interface LeftSpace extends SeenRoot {
   untold?: Record<string, Untold>
   drives?: Record<string, RootId>
 }
-export interface LeftRecord {
-  whose: string | null
-  spaces: Record<string, LeftSpace>
+type LeftSpaces = Record<string, LeftSpace>
+export function spacesLeft(accountId: string, saved = stored(KEY)): LeftSpaces {
+  if (!isRecord(saved) || saved.account !== accountId) return {}
+  const all = Object.entries(asRecord(saved.mirrors)).map(([root, one]) => [root, spaceIn(root, one)] as const)
+  return Object.fromEntries(all.filter((one): one is [string, LeftSpace] => one[1] !== null))
 }
-export function recordLeft(saved = stored(KEY)): LeftRecord | null {
-  if (!isRecord(saved)) return null
-  const spaces: LeftRecord['spaces'] = {}
-  for (const [root, one] of Object.entries(isRecord(saved.mirrors) ? saved.mirrors : saved)) {
-    const space = spaceIn(root, one)
-    if (space) spaces[root] = space
-  }
-  return { whose: isString(saved.account) ? saved.account : null, spaces }
-}
-export function spacesLeft(accountId: string, record = recordLeft()): LeftRecord['spaces'] {
-  return record && (record.whose ?? accountId) === accountId ? record.spaces : {}
-}
-export function leaveRecord(accountId: string, made: (held: LeftRecord['spaces']) => LeftRecord['spaces']): void {
-  amend(KEY, (was) => ({ account: accountId, mirrors: made(spacesLeft(accountId, recordLeft(was()))) }))
+export function leaveRecord(accountId: string, made: (held: LeftSpaces) => LeftSpaces, guest?: string): void {
+  const { account, from } = asRecord(stored(KEY))
+  const isOwn = account === accountId
+  if (guest !== undefined && !(isOwn && guest === from)) return
+  amend(KEY, (was) => ({
+    account,
+    mirrors: isOwn ? made(spacesLeft(accountId, was())) : {},
+    ...(isOwn && guest === undefined ? { from } : {}),
+  }))
 }
 function spaceIn(root: string, value: unknown): LeftSpace | null {
   if (!isRecord(value) || !isString(value.spaceId)) return null
