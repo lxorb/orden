@@ -100,12 +100,16 @@ pub fn placed(app: &AppHandle, view: &Webview, visible: bool) {
         settle(app, &window);
     }
 }
-pub fn closed(page: &str) {
-    for keyboard in KEYBOARDS.held().values_mut() {
-        keyboard.shown.remove(page);
-        keyboard.over.take_if(|one| one == page);
-    }
+pub fn closed(app: &AppHandle, page: &str) {
     native::let_go_of(page);
+    let had = |(window, one): (&String, &mut Keyboard)| {
+        let had = one.shown.remove(page) | one.over.take_if(|over| over == page).is_some();
+        had.then(|| window.clone())
+    };
+    let windows: Vec<String> = KEYBOARDS.held().iter_mut().filter_map(had).collect();
+    for window in windows {
+        settle(app, &window);
+    }
 }
 pub fn over(app: &AppHandle, window: &str, popup: &str) {
     keyboard(window, |one| one.over = Some(popup.to_string()));

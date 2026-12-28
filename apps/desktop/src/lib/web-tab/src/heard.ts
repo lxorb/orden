@@ -19,6 +19,7 @@ export function heard(
   go?: Go,
   crashed?: (tab: string) => void,
   failed?: (tab: string, not: NotArrived) => void,
+  closed?: (tab: string) => void,
 ): void {
   switch (said.said) {
     case 'sound': {
@@ -44,6 +45,9 @@ export function heard(
     case 'crashed':
       crashed?.(said.tab)
       return
+    case 'closed':
+      closed?.(said.tab)
+      return
     case 'arrived': {
       const upgrade = page.upgrade
       const now = upgrade ? settled(upgrade, said.url, said.failure) : 'unrelated'
@@ -65,10 +69,11 @@ export async function listening(
   go: Go,
   crashed: (tab: string) => void,
   failed?: (tab: string, not: NotArrived) => void,
+  closed?: (tab: string) => void,
 ): Promise<void> {
   await hear('orden://web-page', (said) => {
     const one = page(said.tab)
-    if (one) heard(one, said, go, crashed, failed)
+    if (one) heard(one, said, go, crashed, failed, closed)
   })
   await hear('orden://web-found', ({ tab, count, at }) => {
     const one = page(tab)

@@ -144,11 +144,24 @@ pub(crate) fn unfill(view: &tauri::Webview) -> Result<(), String> {
     })
     .map_err(|error| format!("that page could not be reached: {error}"))
 }
-pub(crate) fn hear_keys() {
+static APP: std::sync::OnceLock<tauri::AppHandle<orden_base::Engine>> = std::sync::OnceLock::new();
+pub(crate) fn hear_pages(app: &tauri::AppHandle<orden_base::Engine>) {
+    let _ = APP.set(app.clone());
     tauri_runtime_cef::hear_keys(pressed, orden_web::keyboard::left);
     tauri_runtime_cef::hear_focus_taken(orden_web::keyboard::took);
+    tauri_runtime_cef::hear_gone(gone);
     #[cfg(target_os = "macos")]
     tauri_runtime_cef::hear_presses(orden_web::keyboard::pressed_in);
+}
+fn gone(label: &str) {
+    let Some(app) = APP.get() else {
+        return;
+    };
+    if orden_web::web_tabs::is_page(label) {
+        orden_web::web_tabs::gone(app, label);
+    } else {
+        orden_extensions::extensions::popup::gone(app, label);
+    }
 }
 fn pressed(label: &str, event: &cef::KeyEvent, unused: bool) -> bool {
     use cef::sys::{cef_event_flags_t as Flag, cef_key_event_type_t as Kind};

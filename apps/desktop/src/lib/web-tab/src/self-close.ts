@@ -1,5 +1,6 @@
-export async function closeItself(tab: string, opener: string): Promise<void> {
+export async function closeItself(tab: string, opener?: string): Promise<void> {
   const { workspace } = await import('../../workspace/src/api')
-  if (workspace.tabs.some((one) => one.id === opener)) workspace.activate(opener)
+  const back = workspace.activeTabId === tab && workspace.tabs.find((one) => one.id === opener)
+  if (back) workspace.activate(back.id)
   workspace.close(tab)
 }

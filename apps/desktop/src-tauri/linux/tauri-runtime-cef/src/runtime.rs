@@ -1920,10 +1920,13 @@ impl<T: UserEvent> WinitCefApp<T> {
         // An offscreen page, and every page on Linux, is still in its window here:
         // CEF took its view down itself.
         drop(self.take_page(webview_id));
-        let mut emptied_window = None;
+        let (mut emptied_window, mut gone) = (None, None);
         for (window_id, appwindow) in &mut self.state.windows {
-          if appwindow.let_go(webview_id) && appwindow.is_empty() {
-            emptied_window = Some(*window_id);
+          if let Some(label) = appwindow.let_go(webview_id) {
+            gone = Some(label);
+            if appwindow.is_empty() {
+              emptied_window = Some(*window_id);
+            }
           }
         }
         // A closing window is only being held open for CEF. This acknowledgement is
@@ -1932,6 +1935,11 @@ impl<T: UserEvent> WinitCefApp<T> {
           appwindow.let_go(webview_id);
           !appwindow.is_empty()
         });
+        // Of a page that goes with its window or with the application, the window's own
+        // end is what is told.
+        if let Some(label) = gone.filter(|_| !self.state.exiting) {
+          crate::keys::gone(&label);
+        }
 
         // A window that just lost its last webview has nothing left to show, so
         // it follows the webview out through the regular close path — listeners

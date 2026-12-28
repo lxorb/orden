@@ -702,7 +702,7 @@ fn first_of_all(handle: &tauri::AppHandle) {
             });
         },
     });
-    engine::hear_keys();
+    engine::hear_pages(handle);
     orden_agent_web::engines::hand(orden_agent_web::engines::Pages {
         page: engine::windowless::shared,
         build: engine::windowless::build,

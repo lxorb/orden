@@ -43,6 +43,8 @@ pub struct Download {
     #[serde(skip)]
     page: String,
     #[serde(skip)]
+    window: String,
+    #[serde(skip)]
     ended: bool,
 }
 static ENDED: orden_base::kept::Kept<Vec<Download>> =
@@ -70,7 +72,13 @@ impl Downloads {
     fn busy(&self, page: &str) -> bool {
         self.held.held().iter().any(|one| one.page == page && one.state == State::Going)
     }
-    fn start(&self, page: &str, url: &str, suggested: &Path, folder: &Path) -> Download {
+    fn start(
+        &self,
+        (page, window): (&str, &str),
+        url: &str,
+        suggested: &Path,
+        folder: &Path,
+    ) -> Download {
         let name = clean_name(suggested.file_name().unwrap_or_default());
         let written = |held: &[Download], path: &Path| {
             held.iter().any(|one| one.writing() && same_path(&one.path, path))
@@ -95,6 +103,7 @@ impl Downloads {
             total: None,
             path,
             page: page.to_string(),
+            window: window.to_string(),
             ended: false,
         };
         held.push(made.clone());
@@ -138,6 +147,18 @@ impl Downloads {
     }
     fn stopped(&self, id: u64, state: State) -> Option<Download> {
         self.going(id, |one| one.state = state)
+    }
+    fn cut(&self, page: &str) -> Vec<Download> {
+        let mut held = self.held.held();
+        let left = held.iter_mut().filter(|one| one.page == page && one.writing());
+        left.filter_map(|one| {
+            one.ended = true;
+            (one.state == State::Going).then(|| {
+                one.state = State::Failed;
+                one.clone()
+            })
+        })
+        .collect()
     }
     fn going_from(&self, page: &str, url: &str, taken: &[u64]) -> Option<u64> {
         self.held
@@ -289,23 +310,26 @@ fn heard(app: &AppHandle, page: &str, window: &str, event: DownloadEvent<'_>) ->
                 return true;
             };
             let _ = std::fs::create_dir_all(&folder);
-            let made = held(app).start(page, url.as_str(), destination, &folder);
+            let made = held(app).start((page, window), url.as_str(), destination, &folder);
             destination.clone_from(&made.path);
-            let _ = MOVED.tell(app, window, &made);
+            say(app, &made);
         }
         DownloadEvent::Finished { url, path, success } => {
-            ended(app, window, held(app).finish(url.as_str(), path.as_deref(), success));
+            ended(app, held(app).finish(url.as_str(), path.as_deref(), success));
         }
         _ => {}
     }
     true
 }
-fn ended(app: &AppHandle, window: &str, one: Option<Download>) {
+fn say(app: &AppHandle, one: &Download) {
+    let _ = MOVED.tell(app, &one.window, one);
+}
+fn ended(app: &AppHandle, one: Option<Download>) {
     if let Some(one) = one {
         handed(app, std::slice::from_ref(&one));
         settle(app, &one.page);
         keep(app);
-        let _ = MOVED.tell(app, window, &one);
+        say(app, &one);
     }
 }
 pub fn linger(app: &AppHandle, page: &str) -> bool {
@@ -321,6 +345,14 @@ pub fn lingers(app: &AppHandle, page: &str) -> bool {
 }
 pub fn revive(app: &AppHandle, page: &str) -> bool {
     held(app).lingering.held().remove(page)
+}
+pub fn gone(app: &AppHandle, page: &str) -> bool {
+    let lingered = revive(app, page);
+    progress::forget(page);
+    for one in held(app).cut(page) {
+        ended(app, Some(one));
+    }
+    lingered
 }
 fn settle(app: &AppHandle, page: &str) {
     let closing = app.clone();
@@ -357,7 +389,7 @@ pub fn web_download_cancel(webview: tauri::Webview, id: u64) {
     };
     let _ = app.run_on_main_thread(move || progress::cancel(id));
     settle(app, &stopped.page);
-    let _ = MOVED.tell(app, webview.window().label(), &stopped);
+    say(app, &stopped);
 }
 mod progress {
     use orden_base::Held as _;
@@ -366,7 +398,7 @@ mod progress {
     use serde_json::{json, Value};
     use tauri::{AppHandle, Manager as _, Webview};
 
-    use super::{held, State, MOVED};
+    use super::{held, State};
 
     struct Begun {
         guid: String,
@@ -386,9 +418,12 @@ mod progress {
         begun[at].id = Some(id);
         Some(id)
     }
-    pub fn follow(view: &Webview, app: &AppHandle, window: &str) {
+    pub fn forget(page: &str) {
+        BEGUN.held().retain(|one| one.view != page);
+    }
+    pub fn follow(view: &Webview, app: &AppHandle) {
         let _ = APP.set(app.clone());
-        let (app, window, label) = (app.clone(), window.to_string(), view.label().to_string());
+        let (app, label) = (app.clone(), view.label().to_string());
         let _ = crate::engine::devtools::hear(view, move |method, session, params| {
             if session.is_some() {
                 return;
@@ -401,7 +436,7 @@ mod progress {
                     };
                     BEGUN.held().push(Begun { guid, url, view: label.clone(), id: None });
                 }
-                "Page.downloadProgress" => moved(&app, &window, params),
+                "Page.downloadProgress" => moved(&app, params),
                 _ => {}
             }
         });
@@ -413,7 +448,7 @@ mod progress {
     fn bytes(params: &Value, name: &str) -> Option<u64> {
         params.get(name)?.as_f64().filter(|one| *one >= 0.0).map(|one| one as u64)
     }
-    fn moved(app: &AppHandle, window: &str, params: &Value) {
+    fn moved(app: &AppHandle, params: &Value) {
         let Some(guid) = text(params, "guid") else {
             return;
         };
@@ -435,11 +470,11 @@ mod progress {
                 let total = bytes(params, "totalBytes").filter(|one| *one > 0);
                 let received = bytes(params, "receivedBytes").unwrap_or(0);
                 if let Some(one) = held(app).moved(id, received, total) {
-                    let _ = MOVED.tell(app, window, &one);
+                    super::say(app, &one);
                 }
             }
             Some("completed") => {}
-            _ => super::ended(app, window, held(app).stopped(id, State::Failed)),
+            _ => super::ended(app, held(app).stopped(id, State::Failed)),
         }
     }
     pub fn cancel(id: u64) {
@@ -470,8 +505,8 @@ mod progress {
         }
     }
 }
-pub fn follow(view: &tauri::Webview, app: &AppHandle, window: &str) {
-    progress::follow(view, app, window);
+pub fn follow(view: &tauri::Webview, app: &AppHandle) {
+    progress::follow(view, app);
 }
 #[cfg(test)]
 mod tests {
@@ -497,6 +532,7 @@ mod tests {
             total: Some(10),
             path: PathBuf::from(path),
             page: String::new(),
+            window: String::new(),
             ended: true,
         }
     }
@@ -647,7 +683,7 @@ mod tests {
     }
     const PAGE: &str = "web-t1/global";
     fn begun(downloads: &Downloads, url: &str, file: &str) -> super::Download {
-        downloads.start(PAGE, url, Path::new(file), &tmp())
+        downloads.start((PAGE, "main"), url, Path::new(file), &tmp())
     }
     #[test]
     fn two_downloads_of_one_name_at_once_get_two_files() {
@@ -706,10 +742,23 @@ mod tests {
         assert_eq!((one.tab.as_str(), one.page.as_str()), ("t1", PAGE));
         assert!(downloads.busy(PAGE) && !downloads.busy(OTHER));
         assert_eq!(downloads.going_from(OTHER, "https://x.example/f", &[]), None);
-        let two = downloads.start(OTHER, "https://x.example/f", Path::new("f.pdf"), &tmp());
+        let two =
+            downloads.start((OTHER, "main"), "https://x.example/f", Path::new("f.pdf"), &tmp());
         assert_eq!(two.tab, "t1");
         downloads.stopped(one.id, State::Cancelled).expect("stopped");
         assert!(!downloads.busy(PAGE) && downloads.busy(OTHER));
+    }
+    #[test]
+    fn a_page_that_is_gone_leaves_no_download_going_and_no_name_taken() {
+        let downloads = Downloads::default();
+        let cut = begun(&downloads, "https://x.example/cut", "cut.pdf");
+        let stopped = begun(&downloads, "https://x.example/stopped", "stopped.pdf");
+        downloads.stopped(stopped.id, State::Cancelled).expect("stopped");
+        let ended: Vec<_> = downloads.cut(PAGE).iter().map(|one| (one.id, one.state)).collect();
+        assert_eq!(ended, [(cut.id, State::Failed)]);
+        assert!(!downloads.busy(PAGE) && downloads.cut(PAGE).is_empty());
+        assert_eq!(begun(&downloads, "https://x.example/cut", "cut.pdf").name, "cut.pdf");
+        assert_eq!(begun(&downloads, "https://x.example/s", "stopped.pdf").name, "stopped.pdf");
     }
     #[test]
     fn a_stopped_download_keeps_its_name_until_the_engine_lets_go() {

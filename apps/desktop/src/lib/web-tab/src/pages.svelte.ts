@@ -725,6 +725,13 @@ class Pages {
     const opened = workspace.openPage(said.url, said.behind ? 'behind' : 'front', said.tab)
     if (opened !== null) this.asked.set(opened, said.tab)
   }
+  private async closedItself(tabId: string): Promise<void> {
+    const page = this.held.get(tabId)
+    await page?.opening
+    if (!page?.live || this.held.get(tabId) !== page) return
+    const { closeItself } = await untilLoaded(() => import('./self-close'))
+    await closeItself(tabId, this.asked.get(tabId))
+  }
   private async downloaded(tabId: string): Promise<void> {
     const page = this.held.get(tabId)
     const opener = this.asked.get(tabId)
@@ -797,6 +804,7 @@ class Pages {
         (tab, url) => void this.go(tab, url),
         (tab) => void this.ended(tab),
         (tab, not) => void this.failed(tab, not),
+        (tab) => void this.closedItself(tab),
       )
       await hear('orden://web-tab', (page, { tab, url, title, back, forward, loading: on }) => {
         page.stirred = true

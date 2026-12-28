@@ -479,6 +479,7 @@ pub async fn web_open(
         let closing = app.clone();
         let _ = app.run_on_main_thread(move || close_page(&closing, &other));
     }
+    ended(&label).await;
     if app.get_webview(&label).is_some() {
         if crate::downloads::revive(&app, &label) || crate::web_orphans::claim(&label) {
             stand(&tab, &label);
@@ -630,7 +631,7 @@ fn listening(app: &AppHandle, view: Webview, address: Url, scripts: String) {
     orden_base::lane::aside(move || {
         let going = GoingOn { view: view.clone() };
         crate::web_worlds::asking(&view, &hearing, &holder);
-        crate::downloads::follow(&view, &hearing, &holder);
+        crate::downloads::follow(&view, &hearing);
         crate::web_asks::signing_in(&view, &hearing, &holder);
         let sent = crate::web_worlds::sent(&view, &scripts, move || drop(going));
         orden_base::trace::mark(&format!("web tab: {}", sent.said()));
@@ -911,26 +912,72 @@ async fn photographed(view: Webview, quick: bool) -> Result<Option<String>, Stri
         }
     })
 }
+struct Ending {
+    window: String,
+    waiting: Vec<tauri::async_runtime::Sender<()>>,
+}
+static ENDING: Mutex<BTreeMap<String, Ending>> = Mutex::new(BTreeMap::new());
+pub fn is_ending(label: &str) -> bool {
+    ENDING.held().contains_key(label)
+}
+async fn ended(label: &str) {
+    let mut waiting = {
+        let mut ending = ENDING.held();
+        let Some(one) = ending.get_mut(label) else {
+            return;
+        };
+        let (sending, waiting) = tauri::async_runtime::channel(1);
+        one.waiting.push(sending);
+        waiting
+    };
+    let _ = waiting.recv().await;
+}
 pub fn close_page(app: &AppHandle, label: &str) {
     let Some(view) = app.get_webview(label) else {
         return;
     };
+    if crate::downloads::linger(app, label) {
+        let _ = view.hide();
+        left(app, label);
+        return;
+    }
+    let window = view.window().label().to_string();
+    ENDING.held().entry(label.to_string()).or_insert(Ending { window, waiting: Vec::new() });
+    if view.close().is_err() {
+        ENDING.held().remove(label);
+    }
+}
+fn left(app: &AppHandle, label: &str) {
     if let Some(tab) = tab_of(label) {
         crate::web_steady::forget(&tab);
         crate::web_pass::forget(&tab);
     }
-    crate::keyboard::closed(label);
+    crate::keyboard::closed(app, label);
     crate::web_follow::unfollow(label);
     crate::web_cut::uncut(label);
     crate::web_drawing::forget(label);
     crate::web_sound::forget(label);
-    if crate::downloads::linger(app, label) {
-        let _ = view.hide();
-    } else {
-        crate::web_typed::forget(label);
+    crate::engine::devtools::let_go_of(label);
+}
+pub fn gone(app: &AppHandle, label: &str) {
+    let lingered = crate::downloads::gone(app, label);
+    if let Some(view) = app.get_webview(label).filter(|_| !is_ending(label)) {
+        if !lingered {
+            crate::web_page::closed(&view);
+        }
         let _ = view.close();
     }
-    crate::engine::devtools::let_go_of(label);
+    left(app, label);
+    crate::web_typed::forget(label);
+    crate::web_orphans::claim(label);
+    ENDING.held().remove(label);
+}
+pub fn window_gone(app: &AppHandle, window: &str) {
+    let of_it = |(label, one): (&String, &Ending)| (one.window == window).then(|| label.clone());
+    let asked: Vec<String> = ENDING.held().iter().filter_map(of_it).collect();
+    for label in asked {
+        gone(app, &label);
+    }
 }
 pub fn found(app: &AppHandle, tab: &str) -> Result<Webview, String> {
     label_of(tab)

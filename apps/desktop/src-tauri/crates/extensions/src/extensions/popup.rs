@@ -199,11 +199,13 @@ fn closed(app: &AppHandle) {
     };
     if let Some(view) = app.get_webview(&label) {
         let _doing = orden_crashes::stall::doing("extension popup: closing");
-        orden_web::keyboard::closed(&label);
-        orden_web::keyboard::settle(app, view.window().label());
+        orden_web::keyboard::closed(app, &label);
         let _ = view.close();
     }
-    devtools::let_go_of(&label);
+}
+pub fn gone(app: &AppHandle, label: &str) {
+    went(app, label, Said::Closed);
+    devtools::let_go_of(label);
 }
 fn went(app: &AppHandle, label: &str, said: Said) {
     if is_shown(label) {

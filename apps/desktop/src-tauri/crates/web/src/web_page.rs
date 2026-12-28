@@ -12,6 +12,7 @@ enum Said {
     Step { step: Step },
     Arrived { url: String, failure: Failure },
     Crashed,
+    Closed,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -53,6 +54,9 @@ struct Heard {
 }
 pub fn ended(view: &tauri::Webview) {
     heard(view, Said::Crashed);
+}
+pub fn closed(view: &tauri::Webview) {
+    heard(view, Said::Closed);
 }
 pub fn failed(app: &AppHandle, page: &str, url: &str, code: i32) {
     if let Some(failure) = Failure::of(code) {

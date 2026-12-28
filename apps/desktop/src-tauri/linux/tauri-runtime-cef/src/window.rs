@@ -503,7 +503,7 @@ pub(crate) struct AppWindow {
   pub(crate) attrs: AppWindowAttrs,
   pub(crate) children: Vec<AppWebview>,
   /// The pages that left `children` and whose browsers CEF has not yet let go of.
-  leaving: Vec<u32>,
+  leaving: Vec<(u32, String)>,
   pub(crate) listeners: Listeners<WindowEvent>,
   pub(crate) native_drag_drop: Option<WinitDragDropState>,
   #[cfg(any(
@@ -572,15 +572,15 @@ impl AppWindow {
       .children
       .iter()
       .position(|child| child.webview_id == webview_id)?;
-    self.leaving.push(webview_id);
-    Some(self.children.remove(index))
+    let child = self.children.remove(index);
+    self.leaving.push((webview_id, child.label.clone()));
+    Some(child)
   }
 
-  /// Whether the browser CEF has let go of was one this window waited for.
-  pub(crate) fn let_go(&mut self, webview_id: u32) -> bool {
-    let waited = self.leaving.len();
-    self.leaving.retain(|one| *one != webview_id);
-    self.leaving.len() < waited
+  /// The page whose browser CEF has let go of, if this window waited for it.
+  pub(crate) fn let_go(&mut self, webview_id: u32) -> Option<String> {
+    let at = self.leaving.iter().position(|(one, _)| *one == webview_id)?;
+    Some(self.leaving.remove(at).1)
   }
 
   pub(crate) fn is_empty(&self) -> bool {

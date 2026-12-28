@@ -1031,12 +1031,15 @@ describe('a page a person presses in or types into', () => {
     expect(did).toEqual([])
   })
 })
-describe('a tab that closes itself when its download starts', () => {
+describe('a tab that closes itself', () => {
   const FILE = 'https://example.com/slides.pdf'
   let did: string[] = []
+  let front = 'b'
   beforeEach(async () => {
     did = []
     const { workspace } = await import('../../workspace/src/api')
+    front = 'b'
+    vi.spyOn(workspace, 'activeTabId', 'get').mockImplementation(() => front)
     vi.spyOn(workspace, 'tabs', 'get').mockReturnValue([{ id: 'a' }, { id: 'b' }] as Tab[])
     vi.spyOn(workspace, 'openPage').mockImplementation((_url, _ask, opener) => {
       did.push(`open from ${opener ?? ''}`)
@@ -1048,17 +1051,42 @@ describe('a tab that closes itself when its download starts', () => {
   afterEach(() => {
     vi.restoreAllMocks()
   })
-  async function downloadFromB(id: number): Promise<void> {
+  async function openedFromA(): Promise<void> {
     await built()
     const opening = await hearing('orden://web-open')
     opening({ tab: 'a', url: FILE })
     await settle()
     await built('b', FILE)
     await settle()
+  }
+  async function downloadFromB(id: number): Promise<void> {
+    await openedFromA()
     const download = await hearing('orden://web-download')
     download({ id, tab: 'b', url: FILE, name: 'slides.pdf', path: '/d/slides.pdf', state: 'going' })
   }
-  test('picks the page that asked and leaves the keyboard to follow it', async () => {
+  test('goes when its page is gone, back to the page that opened it only from the front', async () => {
+    await openedFromA()
+    const said = await hearing('orden://web-page')
+    said({ tab: 'b', said: 'closed' })
+    await vi.waitFor(() => expect(did).toEqual(['open from a', 'activate a', 'close b']))
+    did.length = 0
+    front = 'c'
+    said({ tab: 'b', said: 'closed' })
+    await vi.waitFor(() => expect(did).toEqual(['close b']))
+  })
+  test('goes when its page is gone before the app heard that it is open', async () => {
+    building = null
+    const shown = pages.show('b', FILE, PANE, NOTHING)
+    const arrive = await asked()
+    const said = await hearing('orden://web-page')
+    said({ tab: 'b', said: 'closed' })
+    await settle()
+    expect(did).toEqual([])
+    arrive()
+    await shown
+    await vi.waitFor(() => expect(did).toEqual(['close b']))
+  })
+  test('at the start of its download picks the page that asked and leaves the keyboard to follow it', async () => {
     await downloadFromB(1)
     await vi.waitFor(() => expect(did).toEqual(['open from a', 'activate a', 'close b']))
     expect(commands()).not.toContain('take_keyboard')

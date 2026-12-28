@@ -27,6 +27,20 @@ pub(crate) fn took(label: &str) {
   }
 }
 
+pub type GoneHook = fn(&str);
+
+static GONE: OnceLock<GoneHook> = OnceLock::new();
+
+pub fn hear_gone(gone: GoneHook) {
+  let _ = GONE.set(gone);
+}
+
+pub(crate) fn gone(label: &str) {
+  if let Some(gone) = GONE.get() {
+    gone(label);
+  }
+}
+
 #[cfg(target_os = "macos")]
 mod presses {
   pub type PressHook = fn(&[u64]);
