@@ -34,6 +34,7 @@ beforeEach(() => {
   closed = []
   viewport.device = 'phone'
   vi.useFakeTimers()
+  vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(200)
   const styles = window.getComputedStyle.bind(window)
   vi.spyOn(window, 'getComputedStyle').mockImplementation(
     (one) =>
@@ -98,6 +99,24 @@ describe('a page pushed over a pushed page', () => {
     swiped(below)
     await elapse(600)
     expect(closed).toEqual(['inner', 'outer', 'below', 'below'])
+  })
+  test('is taken by a second swipe from where it settles, which can bring it back', async () => {
+    const second = at('[data-second]')
+    const over = second?.closest<HTMLElement>('[data-push-over]')
+    if (!second || !over) throw new Error('the inner page is not drawn')
+    swiped(second)
+    over.getBoundingClientRect = () => new DOMRect(150)
+    touched('touchstart', second, 300)
+    touched('touchmove', second, 280)
+    flushSync()
+    expect(over.style.transform).toBe('translateX(130px)')
+    await elapse(600)
+    expect(closed).toEqual([])
+    touched('touchmove', second, 100)
+    touched('touchend', second, 100)
+    await elapse(600)
+    expect(closed).toEqual([])
+    expect(over.style.transform).toBe('')
   })
   test('stays when the phone takes the finger away, and settles when the row under the finger is gone', async () => {
     const [second, own] = [at('[data-second]'), at('[data-own]')]

@@ -18,7 +18,7 @@
   let pager = $state<HTMLElement>()
   const side = $derived(pager && getComputedStyle(pager).direction === 'rtl' ? -1 : 1)
   const swipe = new SideSwipe<string>(
-    () => ({ wide, side }),
+    () => ({ wide, side, across: 0 }),
     (across) => {
       const next = addDays(held, across < 0 ? 1 : -1)
       return next <= today ? { across, beside: next } : { across: across * STRETCH, beside: null }

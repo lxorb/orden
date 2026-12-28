@@ -19,11 +19,13 @@
   } = $props()
   let held = $state<T | null>(null)
   let host = $state<HTMLElement | null>(null)
+  let page = $state<HTMLElement | null>(null)
   let wide = $state(0)
   let swiped = $state(false)
   const side = $derived(host && getComputedStyle(host).direction === 'rtl' ? -1 : 1)
+  const left = (one: HTMLElement) => one.getBoundingClientRect().left
   const swipe = new SideSwipe<true>(
-    () => ({ wide, side }),
+    () => ({ wide, side, across: page && host ? (left(page) - left(host)) * side : 0 }),
     (across, begun) => (begun || across > 0 ? { across: Math.max(0, Math.min(wide, across)), beside: true } : null),
     () => {
       swiped = true
@@ -41,7 +43,7 @@
   const settle = $derived(drag?.settles?.ms ?? 0)
   const covered = $derived(drag ? 1 - drag.across / Math.max(1, wide) : shown === null ? 0 : 1)
   function takes(node: HTMLElement, from: Element, { clientX, clientY }: Touch): boolean {
-    if (drag?.settles || from.closest('[data-push-over]') !== node) return false
+    if (from.closest('[data-push-over]') !== node) return false
     if (node.contains(from.closest('[data-covers]'))) return false
     return !keepsTouch(document.elementFromPoint(clientX, clientY), node, atBackEdge(clientX, side))
   }
@@ -63,6 +65,7 @@
   <BackLayer open={shown !== null} {onback}>
     {#if shown !== null && held !== null}
       <div
+        bind:this={page}
         class="over"
         class:moving={drag !== null && settle === 0}
         class:rtl={side === -1}

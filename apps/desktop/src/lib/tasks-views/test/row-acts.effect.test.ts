@@ -162,6 +162,46 @@ describe.each(VIEWS)('a todo row in the %s', (_, View) => {
     expect(todos.todo(one.id)).not.toBeNull()
     expect(todos.todo(one.id)?.done).toBe(false)
   })
+  test('is taken by a second swipe from where the first left it settling, and stays with that finger', async () => {
+    const one = await made('Water the plants')
+    const { row } = shown(View)
+    const [line, swipe] = [row(one.id), row(one.id)?.closest<HTMLElement>('.swipe')]
+    if (!line || !swipe) throw new Error('no row')
+    const finger = fingerOn(line)
+    for (const [type, x, time] of [
+      ['pointerdown', 100, 0],
+      ['pointermove', 150, 400],
+      ['pointerup', 150, 800],
+    ] as const)
+      finger(type, x, 10, time)
+    line.getBoundingClientRect = () => new DOMRect(40, 0, 300, 40)
+    finger('pointerdown', 200, 10, 900)
+    finger('pointermove', 230, 10, 1200)
+    expect(swipe.style.getPropertyValue('--swipe-x')).toBe('70px')
+    await idle(500)
+    expect(swipe.hasAttribute('data-dragging')).toBe(true)
+    expect(swipe.style.getPropertyValue('--swipe-x')).toBe('70px')
+    finger('pointermove', 290, 10, 1700)
+    finger('pointerup', 290, 10, 2100)
+    await vi.waitFor(() => expect(todos.todo(one.id)?.done).toBe(true))
+  })
+  test('is done once let go far enough, also when a short second swipe takes it before it settled', async () => {
+    const one = await made('Post the letter')
+    const finger = fingerOn(shown(View).row(one.id))
+    for (const [type, x] of [
+      ['pointerdown', 40],
+      ['pointermove', 170],
+      ['pointerup', 180],
+    ] as const)
+      finger(type, x)
+    for (const [type, x] of [
+      ['pointerdown', 40],
+      ['pointermove', 60],
+      ['pointerup', 60],
+    ] as const)
+      finger(type, x, 10, x * 100)
+    await vi.waitFor(() => expect(todos.todo(one.id)?.done).toBe(true))
+  })
   test('never takes a scroll up or down for a swipe', async () => {
     const one = await made('Pay the rent')
     const { row } = shown(View)

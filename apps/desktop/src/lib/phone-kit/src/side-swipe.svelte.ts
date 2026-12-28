@@ -14,7 +14,7 @@ export class SideSwipe<To> {
   at = $state.raw<Moved<To> | null>(null)
   private finger: ReturnType<typeof follows> | null = null
   constructor(
-    private readonly page: () => { wide: number; side: Way },
+    private readonly page: () => { wide: number; side: Way; across: number },
     private readonly pull: (across: number, begun: boolean) => Pulled<To> | null,
     private readonly landed: (to: To) => void,
   ) {
@@ -31,7 +31,7 @@ export class SideSwipe<To> {
   }
   land() {
     const to = this.at?.settles?.to ?? null
-    this.stop()
+    this.at = null
     if (to !== null) this.landed(to)
   }
   slide(beside: To, way: Way) {
@@ -46,14 +46,13 @@ export class SideSwipe<To> {
     this.finger = follows(node, {
       takes: ({ target }, touch) => {
         if (!(target instanceof Element) || !takes(node, target, touch)) return null
-        this.stop()
-        const { side } = this.page()
         return (dx, dy) => {
           const said = claims(Math.abs(dx), dy)
           if (said === 'scroll') return 'leaves'
-          if (said === null || !this.pull(dx * side, false)) return 'waits'
+          const { side, across } = this.page()
+          if (said === null || !this.pull(across + dx * side, false)) return 'waits'
           return {
-            move: (by) => (this.at = this.pull(by * side, true)),
+            move: (by) => (this.at = this.pull(across + by * side, true)),
             drop: ({ x }) => this.end(x * side),
             undone: () => this.end(null),
           }
