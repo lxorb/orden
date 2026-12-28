@@ -72,7 +72,7 @@ def moving(said: list[Any], kind: str) -> bool:
     since = len(said)
     def went() -> bool:
         at = [one["at"] for one in said[since:] if one["kind"] == kind]
-        return len(at) > BEATS and at[-1] > at[0]
+        return len(at) > BEATS and at[-1] != at[-2]
     return waited(went, 5) is True
 def walk(app: Driven, _: argparse.Namespace) -> None:
     stops = {kind: threading.Event() for kind in (*WAYS, *FRAMES, "fill", "hung", "never")}
