@@ -319,7 +319,7 @@ jobs:
           exit $failed
 
       - name: After a switch each pane shows its front page alone, and a press reaches the page shown
-        if: ${{ !cancelled() && env.EXE != '' && runner.os != 'macOS' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' web-alone ')) }}
+        if: ${{ !cancelled() && env.EXE != '' && (!steps.only.outputs.words || contains(format(' {0} ', steps.only.outputs.words), ' web-alone ')) }}
         timeout-minutes: 15
         run: |
           drive=(scripts/web-alone-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
@@ -329,7 +329,8 @@ jobs:
               python3 -m pip install --quiet --break-system-packages python-xlib
               xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- bash -c 'openbox & exec "$0" "$@"' python3 "${drive[@]}"
               ;;
-            *) python "${drive[@]}" ;;
+            Windows) python "${drive[@]}" ;;
+            *) python3 "${drive[@]}" ;;
           esac
 
       - name: Orden's own scripts are not the reader's press

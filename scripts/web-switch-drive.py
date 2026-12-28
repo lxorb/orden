@@ -33,6 +33,12 @@ def reader() -> Callable[[int, int], tuple[int, int, int]]:
             said = gdi32.GetPixel(screen_dc, x, y)
             return said & 0xFF, (said >> 8) & 0xFF, (said >> 16) & 0xFF
         return windows
+    if sys.platform == "darwin":
+        import mss
+        screen = mss.mss()
+        def mac(x: int, y: int) -> tuple[int, int, int]:
+            return screen.grab({"left": x, "top": y, "width": 1, "height": 1}).pixel(0, 0)
+        return mac
     from Xlib import X, display
     root = display.Display().screen().root
     def x11(x: int, y: int) -> tuple[int, int, int]:

@@ -629,7 +629,7 @@ def to_screen(app: App) -> Callable[[float, float], Point]:
 def middle(box: dict[str, float]) -> Point:
     return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
 WINDOWS_KEYS = {"Control_L": 0x11, "Shift_L": 0x10, "Tab": 0x09, "Alt_L": 0x12, "Escape": 0x1B, "Delete": 0x2E, "apostrophe": 0xDE, "Left": 0x25, "Right": 0x27, "F6": 0x75, "Super_L": 0x5B}
-MAC_KEYS = {"Tab": 48, "Escape": 53, "Alt_L": 58, "Left": 123, "Right": 124, "F6": 97}
+MAC_KEYS = {"Tab": 48, "Control_L": 59, "Escape": 53, "Alt_L": 58, "Left": 123, "Right": 124, "F6": 97}
 class Hand:
     def __init__(self) -> None:
         if sys.platform == "win32":
@@ -648,7 +648,7 @@ class Hand:
         elif sys.platform == "darwin":
             import Quartz
             self.Q = Quartz
-            self.at, self.held = (0.0, 0.0), False
+            self.at, self.held, self.flags = (0.0, 0.0), False, 0
         else:
             self.x = ctypes.CDLL("libX11.so.6")
             self.t = ctypes.CDLL("libXtst.so.6")
@@ -704,10 +704,11 @@ class Hand:
         elif sys.platform == "darwin":
             code = MAC_KEYS[letter] if letter in MAC_KEYS else "asdfhgzxcv bqweryt123465=97-80]ou[ip lj'k;\\,/nm.".index(letter)
             one = self.Q.CGEventCreateKeyboardEvent(None, code, down)
-            if letter == "Alt_L":
+            mask = {"Alt_L": self.Q.kCGEventFlagMaskAlternate, "Control_L": self.Q.kCGEventFlagMaskControl}.get(letter)
+            if mask:
                 self.Q.CGEventSetType(one, self.Q.kCGEventFlagsChanged)
-                held = self.Q.kCGEventFlagMaskAlternate if down else 0
-            self.Q.CGEventSetFlags(one, held)
+                self.flags = mask if down else 0
+            self.Q.CGEventSetFlags(one, held | self.flags)
             self.Q.CGEventPost(self.Q.kCGHIDEventTap, one)
         else:
             code = self.x.XKeysymToKeycode(self.d, self.x.XStringToKeysym(letter.encode()))

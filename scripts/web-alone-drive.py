@@ -210,13 +210,14 @@ class Drive:
     def press(self, at: tuple[int, int]) -> tuple[str, str, list[str]]:
         self.pointer.move(*at)
         time.sleep(0.01)
-        before = named(self.read(*at))
+        beside = (at[0] - 8, at[1] - 8)
+        before = named(self.read(*beside))
         since = self.pressed_at = time.perf_counter()
         self.native = native_said(self.pid, at)
         self.pointer.press(True)
         time.sleep(0.02)
         self.pointer.press(False)
-        after = named(self.read(*at))
+        after = named(self.read(*beside))
         return before, after, self.heard(since, 1.5 if before in COLOURS else 0.6)
     def why(self, since: float, at: tuple[int, int] | None, kind: str) -> str:
         late = self.heard(since, 5.0, kind)
