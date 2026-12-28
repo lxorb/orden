@@ -3,8 +3,10 @@
 // SPDX-License-Identifier: MIT
 
 use std::collections::BTreeMap;
+use std::net::Shutdown;
+use std::os::{fd::AsFd as _, unix::net::UnixStream};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use crossbeam_channel::{unbounded, Receiver, Sender};
 use keyboard_types::{Code, Modifiers};
 use x11rb::connection::Connection;
 use x11rb::errors::ReplyError;
@@ -15,86 +17,52 @@ use xkeysym::RawKeysym;
 
 use crate::{hotkey::HotKey, Error, GlobalHotKeyEvent};
 
-enum ThreadMessage {
-    RegisterHotKey(HotKey, Sender<crate::Result<()>>),
-    RegisterHotKeys(Vec<HotKey>, Sender<crate::Result<()>>),
-    UnRegisterHotKey(HotKey, Sender<crate::Result<()>>),
-    UnRegisterHotKeys(Vec<HotKey>, Sender<crate::Result<()>>),
-    DropThread,
+struct Held {
+    conn: RustConnection,
+    root: Window,
+    hotkeys: Mutex<BTreeMap<Keycode, Vec<HotKeyState>>>,
 }
 
 pub struct GlobalHotKeyManager {
-    thread_tx: Sender<ThreadMessage>,
+    held: Arc<Held>,
 }
 
 impl GlobalHotKeyManager {
     pub fn new() -> crate::Result<Self> {
-        let (thread_tx, thread_rx) = unbounded();
-        std::thread::spawn(|| {
-            if let Err(_err) = events_processor(thread_rx) {
-                #[cfg(feature = "tracing")]
-                tracing::error!("{}", _err);
+        let held = Arc::new(connected().map_err(Error::FailedToRegister)?);
+        let heard = Arc::clone(&held);
+        std::thread::spawn(move || {
+            while let Ok(event) = heard.conn.wait_for_event() {
+                heard.tell(&event);
             }
         });
-        Ok(Self { thread_tx })
+        Ok(Self { held })
     }
 
     pub fn register(&self, hotkey: HotKey) -> crate::Result<()> {
-        let (tx, rx) = crossbeam_channel::bounded(1);
-        let _ = self
-            .thread_tx
-            .send(ThreadMessage::RegisterHotKey(hotkey, tx));
-
-        if let Ok(result) = rx.recv() {
-            result?;
-        }
-
-        Ok(())
+        let Held { conn, root, .. } = &*self.held;
+        register_hotkey(conn, *root, &mut self.held.hotkeys(), hotkey)
     }
 
     pub fn unregister(&self, hotkey: HotKey) -> crate::Result<()> {
-        let (tx, rx) = crossbeam_channel::bounded(1);
-        let _ = self
-            .thread_tx
-            .send(ThreadMessage::UnRegisterHotKey(hotkey, tx));
-
-        if let Ok(result) = rx.recv() {
-            result?;
-        }
-
-        Ok(())
+        let Held { conn, root, .. } = &*self.held;
+        unregister_hotkey(conn, *root, &mut self.held.hotkeys(), hotkey)
     }
 
     pub fn register_all(&self, hotkeys: &[HotKey]) -> crate::Result<()> {
-        let (tx, rx) = crossbeam_channel::bounded(1);
-        let _ = self
-            .thread_tx
-            .send(ThreadMessage::RegisterHotKeys(hotkeys.to_vec(), tx));
-
-        if let Ok(result) = rx.recv() {
-            result?;
-        }
-
-        Ok(())
+        hotkeys.iter().map(|one| self.register(*one)).fold(Ok(()), Result::and)
     }
 
     pub fn unregister_all(&self, hotkeys: &[HotKey]) -> crate::Result<()> {
-        let (tx, rx) = crossbeam_channel::bounded(1);
-        let _ = self
-            .thread_tx
-            .send(ThreadMessage::UnRegisterHotKeys(hotkeys.to_vec(), tx));
-
-        if let Ok(result) = rx.recv() {
-            result?;
-        }
-
-        Ok(())
+        hotkeys.iter().map(|one| self.unregister(*one)).fold(Ok(()), Result::and)
     }
 }
 
 impl Drop for GlobalHotKeyManager {
     fn drop(&mut self) {
-        let _ = self.thread_tx.send(ThreadMessage::DropThread);
+        if let Ok(stream) = self.held.conn.stream().as_fd().try_clone_to_owned() {
+            let _ = UnixStream::from(stream).shutdown(Shutdown::Both);
+        }
     }
 }
 
@@ -212,6 +180,7 @@ fn unregister_hotkey(
             result.ignore_error();
         }
     }
+    let _ = conn.flush();
 
     let entry = hotkeys.entry(keycode).or_default();
     entry.retain(|k| k.mods != modifiers);
@@ -224,9 +193,35 @@ struct HotKeyState {
     mods: ModMask,
 }
 
-fn events_processor(thread_rx: Receiver<ThreadMessage>) -> Result<(), String> {
-    let mut hotkeys = BTreeMap::<Keycode, Vec<HotKeyState>>::new();
+impl Held {
+    fn hotkeys(&self) -> MutexGuard<'_, BTreeMap<Keycode, Vec<HotKeyState>>> {
+        self.hotkeys.lock().unwrap_or_else(PoisonError::into_inner)
+    }
 
+    fn tell(&self, event: &Event) {
+        // X11 sends masks for Lock keys as well, and we only care about the 4 below
+        let full_mask = KeyButMask::CONTROL | KeyButMask::SHIFT | KeyButMask::MOD4 | KeyButMask::MOD1;
+        let (key, state) = match event {
+            Event::KeyPress(key) => (key, crate::HotKeyState::Pressed),
+            Event::KeyRelease(key) => (key, crate::HotKeyState::Released),
+            _ => return,
+        };
+        let mods = ModMask::from((key.state & full_mask).bits());
+        let pressed = state == crate::HotKeyState::Pressed;
+        let mut told = Vec::new();
+        for one in self.hotkeys().get_mut(&key.detail).into_iter().flatten() {
+            if one.pressed != pressed && (!pressed || one.mods == mods) {
+                one.pressed = pressed;
+                told.push(one.id);
+            }
+        }
+        for id in told {
+            GlobalHotKeyEvent::send(GlobalHotKeyEvent { id, state });
+        }
+    }
+}
+
+fn connected() -> Result<Held, String> {
     let (conn, screen) = RustConnection::connect(None)
         .map_err(|err| format!("Unable to open x11 connection, maybe you are not running under X11? Other window systems on Linux are not supported by `global-hotkey` crate: {err}"))?;
 
@@ -249,82 +244,7 @@ fn events_processor(thread_rx: Receiver<ThreadMessage>) -> Result<(), String> {
     .map_err(|err| format!("xkb_per_client_flags request to x11 server has failed: {err}"))?;
 
     let root = conn.setup().roots[screen].root;
-
-    // X11 sends masks for Lock keys as well, and we only care about the 4 below
-    let full_mask = KeyButMask::CONTROL | KeyButMask::SHIFT | KeyButMask::MOD4 | KeyButMask::MOD1;
-
-    loop {
-        while let Ok(Some(event)) = conn.poll_for_event() {
-            match event {
-                Event::KeyPress(event) => {
-                    let keycode = event.detail;
-
-                    let event_mods = event.state & full_mask;
-                    let event_mods = ModMask::from(event_mods.bits());
-
-                    if let Some(entry) = hotkeys.get_mut(&keycode) {
-                        for state in entry {
-                            if event_mods == state.mods && !state.pressed {
-                                GlobalHotKeyEvent::send(GlobalHotKeyEvent {
-                                    id: state.id,
-                                    state: crate::HotKeyState::Pressed,
-                                });
-                                state.pressed = true;
-                            }
-                        }
-                    }
-                }
-                Event::KeyRelease(event) => {
-                    let keycode = event.detail;
-
-                    if let Some(entry) = hotkeys.get_mut(&keycode) {
-                        for state in entry {
-                            if state.pressed {
-                                GlobalHotKeyEvent::send(GlobalHotKeyEvent {
-                                    id: state.id,
-                                    state: crate::HotKeyState::Released,
-                                });
-                                state.pressed = false;
-                            }
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-
-        if let Ok(msg) = thread_rx.try_recv() {
-            match msg {
-                ThreadMessage::RegisterHotKey(hotkey, tx) => {
-                    let _ = tx.send(register_hotkey(&conn, root, &mut hotkeys, hotkey));
-                }
-                ThreadMessage::RegisterHotKeys(keys, tx) => {
-                    for hotkey in keys {
-                        if let Err(e) = register_hotkey(&conn, root, &mut hotkeys, hotkey) {
-                            let _ = tx.send(Err(e));
-                        }
-                    }
-                    let _ = tx.send(Ok(()));
-                }
-                ThreadMessage::UnRegisterHotKey(hotkey, tx) => {
-                    let _ = tx.send(unregister_hotkey(&conn, root, &mut hotkeys, hotkey));
-                }
-                ThreadMessage::UnRegisterHotKeys(keys, tx) => {
-                    for hotkey in keys {
-                        if let Err(e) = unregister_hotkey(&conn, root, &mut hotkeys, hotkey) {
-                            let _ = tx.send(Err(e));
-                        }
-                    }
-                    let _ = tx.send(Ok(()));
-                }
-                ThreadMessage::DropThread => {
-                    return Ok(());
-                }
-            }
-        }
-
-        std::thread::sleep(std::time::Duration::from_millis(50));
-    }
+    Ok(Held { conn, root, hotkeys: Mutex::default() })
 }
 
 fn keycode_to_x11_keysym(key: Code) -> Option<RawKeysym> {
