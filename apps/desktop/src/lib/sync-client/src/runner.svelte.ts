@@ -1,7 +1,6 @@
 import { untrack } from 'svelte'
 import {
   passing,
-  RECONCILE_INTERVAL,
   log,
   onDisk,
   nameOf,
@@ -24,6 +23,7 @@ import {
   type SyncFileOp,
   type SyncPairing,
   type SyncSignIn,
+  type SyncWhere,
   unawaited,
 } from '@orden/contracts'
 import { owes, writing } from '../../parting/src/api'
@@ -80,7 +80,7 @@ import { firstPass, leftAsSent, leftFrom, type LeftKnown } from './migrate'
 import { carriedFor, carriedIds, carriedKept, isLocal, LOCAL_STORE, localFirst, localSpaceId } from './local'
 import { deviceOfSyncStore, forgetSyncStore, openSyncStore } from './store'
 import { eachDue } from './rounds'
-import { Cadence, FALLBACK, nextPassIn } from './cadence'
+import { Cadence, FALLBACK, type Moment, nextPassIn, roundIn } from './cadence'
 import { pairsLeft } from './left-pairs'
 import { account, api, ApiError, usage } from '../../accounts/src/api'
 import { holder, sendName, spacesOwe } from '../../space-owed/src/api'
@@ -139,13 +139,14 @@ class Runner {
   private readonly cadence = new Cadence({
     run: () => this.run(),
     owed: () => this.current !== null && (this.listOwed || this.due.size > 0),
-    fire: () => this.kick(),
+    fire: () => this.again(),
     next: () => this.nextPassIn(),
     unsent: () => spacesOwe() || (this.current !== null && unsentSomewhere(this.current)),
   })
   private quiet = 0
   private failed = 0
   private vain = 0
+  private roundAt = -Infinity
   private reconciledAt = 0
   private readonly own = new Set<string>()
   private readonly bound = new Map<
@@ -371,14 +372,14 @@ class Runner {
         on: (type, listener) => engine.on(type, listener),
       }),
     )
-    this.stops.push(hub.on('poke', ({ space, seq }) => this.kick(seq ? space : undefined)))
-    this.stops.push(hub.opened(() => this.kick()))
+    this.stops.push(hub.on('poke', ({ space, seq }) => this.kick(seq ? { space } : 'everywhere')))
+    this.stops.push(hub.opened(() => this.kick('everywhere')))
     const back = () => {
-      if (document.visibilityState !== 'hidden') this.kick()
+      if (document.visibilityState !== 'hidden') this.kick('everywhere')
     }
     const online = () => {
       engine.retryFiles()
-      this.push()
+      this.push('everywhere')
     }
     window.addEventListener('focus', back)
     window.addEventListener('online', online)
@@ -388,7 +389,7 @@ class Runner {
       window.removeEventListener('online', online)
       document.removeEventListener('visibilitychange', back)
     })
-    this.stops.push(this.followOpen())
+    this.stops.push(this.followOpen(), this.followSpaces())
     this.stops.push(
       workspace().placeBy(
         placesOf(
@@ -398,7 +399,7 @@ class Runner {
             if (!tree || !samePath(tree.path, root)) return null
             return folder ? (workspace().entryAt(joinPath(root, folder))?.children ?? null) : tree.children
           },
-          () => this.push(),
+          (path) => this.push({ paths: [path] }),
         ),
       ),
     )
@@ -411,12 +412,12 @@ class Runner {
     rooms.drawn = () => this.rebind()
     this.stops.push(() => (rooms.drawn = null))
     this.stops.push(engine.on('placed', () => this.rebind()))
-    this.stops.push(engine.on('due', ({ space }) => this.kick(space)))
+    this.stops.push(engine.on('due', ({ space }) => this.kick({ space })))
     await this.settleOwed(engine)
     if (isDesktop()) await this.watch(engine)
     else unawaited(this.unheardHeard(engine))
     this.status = 'idle'
-    this.kick()
+    this.kick('everywhere')
     return engine
   }
   private unheardHeard(engine: Engine): Promise<void> {
@@ -447,7 +448,7 @@ class Runner {
         await changesDone(this.accountId)
         await this.settleOwed(engine)
       },
-      changed: (tree) => (tree ? this.push() : this.nudge()),
+      changed: (root, tree) => (tree ? this.push({ paths: [root] }) : this.nudge({ paths: [root] })),
       moved: (from, to, kind) => this.telling.moved(from, to, kind),
       gone: (path) => this.telling.gone(path, 'file'),
       holding: (path, run, stalled) => this.telling.holdingWrites(path, run, stalled),
@@ -487,7 +488,8 @@ class Runner {
     await engine.core.commit()
     if (!isDesktop()) this.stops.push(this.hearsWrites())
     if (isDesktop()) await this.watch(engine)
-    this.kick()
+    this.stops.push(this.followSpaces())
+    this.kick('everywhere')
   }
   async dropLocal(): Promise<void> {
     await this.usingStore(() => this.inLane(() => (account.user ? this.carryLocal() : Promise.resolve())))
@@ -500,8 +502,9 @@ class Runner {
   async answer(id: string, answer: HeldAnswer): Promise<string | undefined> {
     const engine = this.current
     if (!engine) return undefined
+    const space = engine.core.spaceOf(id)
     const copy = await engine.held.answer(id, answer)
-    this.nudge()
+    if (space) this.nudge({ space: space.id })
     this.rebind()
     if (copy) this.treeStale()
     return copy
@@ -692,39 +695,48 @@ class Runner {
       return this.leaderId ? (await this.ask('pass', {})) === true : false
     }
     const before = this.lastSyncedAt
-    this.kick()
+    this.kick('everywhere')
     while (this.cadence.running) await this.cadence.running
     return this.lastSyncedAt !== before
   }
-  kick(space?: string) {
-    const engine = this.current
-    if (!engine) {
-      if (this.accountId) this.say('sync-kick', { space })
-      return
-    }
-    if (space && engine.core.spaces.has(space)) {
-      this.due.add(space)
-    } else {
-      for (const id of engine.core.spaces.keys()) this.due.add(id)
-      this.listOwed = true
-    }
+  kick(where: SyncWhere) {
+    if (this.dueNow(where)) this.cadence.go()
+  }
+  push(where: SyncWhere) {
+    if (!this.dueNow(where)) return
+    this.startAnew()
     this.cadence.go()
   }
-  push() {
-    if (!this.current) {
-      if (this.accountId) this.say('sync-kick', {})
-      return
-    }
-    this.startAnew()
-    this.kick()
-  }
-  nudge() {
-    if (!this.current) {
-      if (this.accountId) this.say('sync-kick', {})
-      return
-    }
+  nudge(where: SyncWhere) {
+    if (!this.dueNow(where)) return
     this.startAnew()
     this.cadence.nudge()
+  }
+  private dueNow(where: SyncWhere): boolean {
+    const engine = this.current
+    if (!engine) {
+      if (this.accountId) this.say('sync-kick', where === 'everywhere' ? {} : where)
+      return false
+    }
+    if (where === 'everywhere') {
+      this.listOwed = true
+      return true
+    }
+    if ('space' in where) {
+      if (engine.core.spaces.has(where.space)) this.due.add(where.space)
+      else this.listOwed = true
+      return true
+    }
+    const spaces = where.paths.flatMap((path) => engine.spaceHolding(path)?.id ?? [])
+    for (const id of spaces) this.due.add(id)
+    return spaces.length > 0
+  }
+  private again() {
+    const engine = this.current
+    if (!engine) return
+    for (const id of engine.core.spaces.keys()) if (engine.waiting(id)) this.due.add(id)
+    if (spacesOwe()) this.listOwed = true
+    this.cadence.go()
   }
   private startAnew() {
     this.quiet = 0
@@ -736,8 +748,10 @@ class Runner {
   }
   private nextPassIn(): number | null {
     const engine = this.current
-    if (!engine) return null
-    return nextPassIn({
+    return engine && nextPassIn(this.moment(engine))
+  }
+  private moment(engine: Engine): Moment {
+    return {
       waiting: this.leftWaiting(engine),
       local: this.local,
       hubOpen: hub.state === 'open',
@@ -746,7 +760,8 @@ class Runner {
       quiet: this.quiet,
       failed: this.failed,
       vain: this.vain,
-    })
+      sinceRound: performance.now() - this.roundAt,
+    }
   }
   private async run(): Promise<void> {
     const engine = this.current
@@ -755,8 +770,8 @@ class Runner {
     if (this.status !== 'error') this.status = 'syncing'
     let offline = false as boolean
     let moved = false as boolean
+    const listing = this.listOwed || roundIn(this.moment(engine)) === 0
     try {
-      const listing = this.listOwed || Date.now() - this.reconciledAt >= RECONCILE_INTERVAL
       if (listing) {
         this.listOwed = false
         const reconciling = this.local ? this.pairLocal(engine) : this.reconcile(engine)
@@ -765,6 +780,7 @@ class Runner {
           if (!unreachable(error)) throw error
           offline = true
         })
+        for (const id of engine.core.spaces.keys()) this.due.add(id)
       }
       const gone: string[] = []
       await eachDue(
@@ -772,12 +788,12 @@ class Runner {
         () => this.current === engine,
         async (id) => {
           const space = engine.core.spaces.get(id)
-          if (!space || account.lockedSpaces.includes(id)) return
+          if (!space || account.lockedSpaces.includes(id)) return true
           if (!(await this.firstDone(engine, id)) && isLocal(id)) {
             const carried = await carriedFor(engine.core.store, space.row.root, (path) => space.key(path))
             if (!(await engine.core.use(() => localFirst(engine.core, space, carried), space))) {
               offline = true
-              return
+              return false
             }
             engine.core.firstDone(id)
             await engine.core.commit()
@@ -794,7 +810,7 @@ class Runner {
               engine.core.startOver(id)
               await engine.core.commit()
               if (first === 'stranger') await this.placedApart(engine, id)
-              return
+              return false
             }
             await earlyOver([await listed()])
             this.sayRows()
@@ -823,6 +839,7 @@ class Runner {
           if (!passed?.finished) offline = true
           if (passed && (passed.pulled || passed.pushed)) moved = true
           if (passed?.pulled && id === this.spaceOnScreen(engine)) await workspace().loadTree()
+          return passed?.finished === true
         },
         (id) => gone.push(id),
       )
@@ -857,6 +874,7 @@ class Runner {
       this.status = 'error'
       this.lastError = error instanceof Error ? error.message : String(error)
     } finally {
+      if (listing) this.roundAt = performance.now()
       this.rebind()
     }
   }
@@ -872,7 +890,7 @@ class Runner {
     log('warn', `sync: ${from} could not be known as the folder of its space, which goes on in ${root}`)
     engine.core.rootMoved(id, root)
     await engine.core.commit()
-    this.push()
+    this.push({ space: id })
   }
   private async describedHeard(root: string) {
     await workspace().metaFromEngine(root)
@@ -903,7 +921,6 @@ class Runner {
     }
     await core.commit()
     this.watched?.follow()
-    for (const id of core.spaces.keys()) this.due.add(id)
   }
   private async reconcile(engine: Engine) {
     const { signIn } = account
@@ -957,7 +974,6 @@ class Runner {
     await core.commit()
     if (!signIn.stands()) return
     this.watched?.follow()
-    for (const id of core.spaces.keys()) this.due.add(id)
     unawaited(
       this.unpairedHeard(core).catch((error: unknown) =>
         log('warn', `sync: spaces kept on this device not heard: ${String(error)}`),
@@ -1078,7 +1094,7 @@ class Runner {
     } finally {
       await this.awayHeard(engine, false)
     }
-    this.push()
+    this.push(whereOf(op))
   }
   private awayPaths = new Map<string, string>()
   private awayOwed = false
@@ -1207,7 +1223,7 @@ class Runner {
       } else if (op.kind !== 'space') {
         await engine.removed(op.path, op.back)
       }
-      this.push()
+      this.push(whereOf(op))
     })()
     return done.catch((error: unknown) => failed(op.op, error))
   }
@@ -1220,7 +1236,7 @@ class Runner {
     const engine = this.mine
     if (!engine) return this.owe(`wrote:${path}`, { kind: 'wrote', path })
     await engine.foreign(path).catch((error: unknown) => failed(`saved ${path}`, error))
-    this.nudge()
+    this.nudge({ paths: [path] })
   }
   private async named(spaceId: string, root: string) {
     const { signIn } = account
@@ -1379,7 +1395,7 @@ class Runner {
     if (!engine) return this.owe(`changed:${path}`, { kind: 'changed', path })
     if (!engine.placed(path)) return
     await engine.foreign(path).catch((error: unknown) => failed(`changed ${path}`, error))
-    this.push()
+    this.push({ paths: [path] })
   }
   private hearLeader() {
     if (!isNative()) holdThisWindow()
@@ -1479,7 +1495,7 @@ class Runner {
       }),
       this.hear('sync-owed', () => void this.settleOwed(engine)),
       this.hear('sync-kick', (said) => {
-        this.kick(typeof said.space === 'string' ? said.space : undefined)
+        this.kick(whereSaid(said))
       }),
       this.hear('sync-mergeable', (said) => {
         if (typeof said.path === 'string') this.mergeables.add(said.path)
@@ -1487,7 +1503,7 @@ class Runner {
       this.hear('sync-ask', (said) => this.heardAsk(said)),
       this.hear('sync-hello', () => {
         this.sayAll()
-        if (!isNative() && engine.core.world.lazy) this.kick()
+        if (!isNative() && engine.core.world.lazy) this.kick('everywhere')
       }),
       $effect.root(() => {
         $effect(() => {
@@ -1555,8 +1571,8 @@ class Runner {
     const stayed = path !== undefined && (await engine.placed(path)?.space.disk.there(path, true))
     if (!stayed) await takeOwed(engine, one.value, (op) => this.heardOf(engine, op))
     await owedSync.paid([one])
-    if (one.value.kind === 'wrote') this.nudge()
-    else this.push()
+    if (one.value.kind === 'wrote') this.nudge({ paths: [one.value.path] })
+    else this.push(one.value.kind === 'op' ? whereOf(one.value.op) : { paths: [one.value.path] })
   }
   private async answering(said: Said): Promise<unknown> {
     const args = (said.args ?? {}) as { path?: string; root?: string }
@@ -1685,6 +1701,17 @@ class Runner {
       $effect(() => {
         const open = workspace().openNotes
         untrack(() => this.rebind(open))
+      })
+    })
+  }
+  private followSpaces(): () => void {
+    const roots = () => workspace().spaces.map((space) => space.root)
+    let known = roots()
+    return $effect.root(() => {
+      $effect(() => {
+        const now = roots()
+        if (now.some((root) => !known.includes(root))) untrack(() => this.nudge('everywhere'))
+        known = now
       })
     })
   }
@@ -1862,7 +1889,7 @@ class Runner {
       noteId: id,
       on,
       holds: () => this.bound.get(key)?.bound() ?? true,
-      gone: () => this.kick(space.id),
+      gone: () => this.kick({ space: space.id }),
       carrying: {
         doc: doc.live,
         device: core.device,
@@ -1904,6 +1931,14 @@ function spaceRooted<T extends { row: { root: string } }>(
 ): T | undefined {
   for (const space of spaces) if (samePath(space.row.root, root)) return space
   return undefined
+}
+function whereOf(op: SyncFileOp): SyncWhere {
+  if (op.kind === 'space') return 'everywhere'
+  return { paths: op.op === 'moved' ? [op.from, op.to] : [op.path] }
+}
+function whereSaid({ space, paths }: Said): SyncWhere {
+  if (typeof space === 'string') return { space }
+  return Array.isArray(paths) ? { paths: paths.filter((one) => typeof one === 'string') } : 'everywhere'
 }
 const textOr = (value: unknown): string | null => (typeof value === 'string' ? value : null)
 function idsIn(value: unknown): string[] {

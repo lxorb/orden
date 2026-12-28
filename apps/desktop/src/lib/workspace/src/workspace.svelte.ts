@@ -2966,7 +2966,7 @@ class Workspace {
     await this.loadTree()
     this.picked.all(landed)
     const { sync } = await import('../../sync-store/src/api')
-    sync.nudge()
+    sync.nudge({ paths: landed })
   }
   async removeMany(paths: string[], asked = false): Promise<string[]> {
     const ids = paths.map((path) => rowIds.idOf(path))

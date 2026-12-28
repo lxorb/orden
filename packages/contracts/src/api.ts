@@ -188,6 +188,7 @@ export type {
   SyncPairing,
   SyncPositioned,
   SyncSignIn,
+  SyncWhere,
   SyncWorkspacePort,
 } from './sync-client'
 export type { SpaceMade } from './sharing'

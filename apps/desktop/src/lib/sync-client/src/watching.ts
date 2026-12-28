@@ -42,7 +42,7 @@ export interface Watching {
   engine: Engine
   ready(spaceId: string): boolean
   told?(): Promise<unknown>
-  changed(tree: boolean): void
+  changed(root: string, tree: boolean): void
   hear(heard: (news: SpaceNews) => void): Promise<() => void>
   tell(news: SpaceNews): void
   moved?(from: string, to: string, kind: 'file' | 'folder'): Promise<void>
@@ -84,7 +84,9 @@ export async function watchFolders(how: Watching): Promise<Watched> {
         await how.told?.()
         const batch = queue.splice(0, heard)
         for (const { root, run } of batch) await run().catch((error: unknown) => owes(root, error))
-        how.changed(batch.some((one) => one.tree))
+        const changed = new Map<string, boolean>()
+        for (const { root, tree } of batch) changed.set(root, tree || changed.get(root) === true)
+        for (const [root, tree] of changed) how.changed(root, tree)
         await new Promise((resolve) => setTimeout(resolve, 0))
       }
     } catch (error) {
@@ -168,7 +170,7 @@ export async function watchFolders(how: Watching): Promise<Watched> {
     const rest = async () => {
       if (!astray && clear !== false) return
       for (const [from, to] of landed) lockedAlike(from, to)
-      await scan(anew(news.root)).finally(() => how.changed(true))
+      await scan(anew(news.root)).finally(() => how.changed(news.root, true))
     }
     if (news.changes.length) queue.push({ root: news.root, run: rest, tree: false })
     void drain()

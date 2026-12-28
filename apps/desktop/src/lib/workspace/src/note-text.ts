@@ -119,6 +119,6 @@ async function writeAll(ws: HoldsNotes, changes: Changes, keeping: Keeping, pers
   if (cause) ws.undone.recordFor(cause.act, { kind: 'replace', notes: done })
   await ws.loadTree()
   const { sync } = await import('../../sync-store/src/api')
-  sync.nudge()
+  sync.nudge({ paths: done.map((one) => one.path) })
   return { several, written: done.length, left, owed }
 }

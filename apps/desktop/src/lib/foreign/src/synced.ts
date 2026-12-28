@@ -11,8 +11,9 @@ export function syncedCopies(engine: Engine | null): Synced {
     count: copies?.foreignCopies().length ?? 0,
     remove: async () => {
       if (!copies) return
+      const spaces = new Set(copies.foreignCopies().map((one) => one.space.id))
       await copies.unsync()
-      syncStore()?.nudge()
+      for (const space of spaces) syncStore()?.nudge({ space })
     },
   }
 }

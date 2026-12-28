@@ -67,7 +67,7 @@ async function laid(path: string, relative: string, content: string): Promise<vo
   if (!made) throw new Error(`${relative} is already there`)
   await workspace.loadTree()
   const { sync } = await import('../../sync-store/src/api')
-  sync.nudge()
+  sync.nudge({ paths: [path] })
 }
 export function appendNote(args: Said): Promise<unknown> {
   return newNote({ ...args, append: true, prepend: false })

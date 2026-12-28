@@ -335,7 +335,7 @@ describe('what another window does at any moment', () => {
     await files.rmdir('/s/Box')
     expect(await engine.held.answer(id, 'both')).toBe('/s/Box/In (here).md')
     expect(await acting.of('a')).toHaveLength(1)
-    runner.kick()
+    runner.kick('everywhere')
     await vi.waitFor(async () => expect(await acting.of('a')).toEqual([]))
   })
 })

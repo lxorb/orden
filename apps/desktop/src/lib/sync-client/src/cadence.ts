@@ -21,13 +21,17 @@ export interface Moment {
   quiet: number
   failed: number
   vain: number
+  sinceRound: number
 }
 export function nextPassIn(at: Moment, spread = Math.random()): number {
-  const usual = usualIn(at, spread)
-  return at.waiting && at.online ? Math.min(NUDGE * 2 ** Math.max(0, at.vain - 1), usual) : usual
-}
-function usualIn(at: Moment, spread: number): number {
   if (!at.online || at.failed) return retryIn(at, spread)
+  const round = roundIn(at)
+  return at.waiting ? Math.min(NUDGE * 2 ** Math.max(0, at.vain - 1), round) : round
+}
+export function roundIn(at: Moment): number {
+  return Math.max(0, roundsApart(at) - at.sinceRound)
+}
+function roundsApart(at: Moment): number {
   if (at.local) return HIDDEN_FALLBACK
   if (at.hubOpen) return at.hidden ? HIDDEN_FALLBACK : FALLBACK
   return at.hidden ? pollDelay(at.quiet, true) : ONLINE_POLL
@@ -55,10 +59,13 @@ export class Cadence {
       this.running = null
       const again = this.again && this.how.owed()
       this.again = false
-      const next = again ? null : this.how.next()
       if (again) this.go()
-      else if (next !== null) this.in(next, () => this.how.unsent())
+      else this.wait()
     })
+  }
+  private wait(): void {
+    const next = this.nudged ? null : this.how.next()
+    if (next !== null) this.in(next, () => this.how.unsent())
   }
   nudge(): void {
     if (this.nudged) return

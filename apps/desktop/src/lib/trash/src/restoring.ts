@@ -47,7 +47,8 @@ export async function restored(item: TrashItem, me: SignIn | null): Promise<void
   }
   if (!me) return
   const { note, kind, ref } = item
-  const rootNow = () => workspace.spaces.find((one) => sync.remoteIdFor(one.root) === (note?.spaceId ?? ref))?.root
+  const space = note?.spaceId ?? ref
+  const rootNow = () => workspace.spaces.find((one) => sync.remoteIdFor(one.root) === space)?.root
   const was = note?.path ?? ''
   let landed = was
   if (kind === 'space') {
@@ -63,5 +64,5 @@ export async function restored(item: TrashItem, me: SignIn | null): Promise<void
   }
   const root = rootNow()
   if (root) await protection.unbury(ref, root, landed, was)
-  sync.nudge()
+  sync.nudge({ space })
 }

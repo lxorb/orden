@@ -6,7 +6,7 @@ import type { Engine } from './engine'
 export function placesOf(
   engine: Engine,
   childrenIn: (root: string, folder: string) => readonly Entry[] | null,
-  placed: () => void = () => undefined,
+  placed: (path: string) => void = () => undefined,
 ): SyncPositioned {
   const full = (root: string, folder: string) => (folder ? joinPath(root, folder) : root)
   return {
@@ -19,7 +19,7 @@ export function placesOf(
       const drawn = children ? shownNames(children, names) : [...names]
       const count = drawn.filter((name) => names.includes(name)).length
       const done = engine.arrange(path, drawn, count).then((made) => {
-        if (made) placed()
+        if (made) placed(path)
         return made
       })
       return { drawn, done }

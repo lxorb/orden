@@ -316,7 +316,8 @@ class Store {
       this.views.get(one.id)?.view.relist()
     }
     for (const listener of this.listeners) listener()
-    pointed?.drawn(entries.some(({ id, path }) => !path && engine.lists(id) && !pointed.left(id)))
+    const missing = entries.filter(({ id, path }) => !path && engine.lists(id) && !pointed?.left(id))
+    pointed?.drawn(new Set(missing.map((one) => one.space)))
   }
   private async changeRow(chat: string, change: RowChange['change']): Promise<void> {
     await this.here?.engine.changeRow(chat, () => change)

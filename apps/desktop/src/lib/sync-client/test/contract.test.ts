@@ -387,6 +387,7 @@ describe('how soon what changed here goes up (#2280)', () => {
         quiet,
         failed: 0,
         vain: 0,
+        sinceRound: 0,
       })
       expect(at).toBeLessThanOrEqual(5_000)
     }

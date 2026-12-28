@@ -133,6 +133,6 @@ export async function editBase(call: Call) {
   })
   if (wrote.before === wrote.after) return done({ path: relative, changed: false })
   const { sync } = await import('../../sync-store/src/api')
-  sync.nudge()
+  sync.nudge({ paths: [onDisk(place, relative)] })
   return done({ path: relative, changed: true, views }, sharedSource(place, relative))
 }

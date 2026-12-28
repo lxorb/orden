@@ -32,7 +32,7 @@ function statusGroup(): Group {
         get: lastSynced,
         does: 'Sync now',
         button: true,
-        press: () => sync.nudge(),
+        press: () => sync.nudge('everywhere'),
       },
     ],
   }

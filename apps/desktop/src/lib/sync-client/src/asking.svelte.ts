@@ -48,7 +48,7 @@ export interface EngineEvents {
   due: { space: string }
 }
 export interface ForeignCopies {
-  foreignCopies(): readonly unknown[]
+  foreignCopies(): readonly { space: { id: string } }[]
   unsync(): Promise<number>
 }
 export interface Engine {

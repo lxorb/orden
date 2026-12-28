@@ -130,11 +130,12 @@ export interface SyncWorkspacePort<Note extends SyncNote = SyncNote> {
   hearSpaces(heard: (news: SpaceNews) => void): Promise<() => void>
   heardOutside(news: SpaceNews): void
 }
+export type SyncWhere = 'everywhere' | { readonly space: string } | { readonly paths: readonly string[] }
 export interface SyncStorePort {
   readonly engineReady: boolean
   readonly passing: boolean
   pass(): Promise<unknown>
-  nudge(): void
+  nudge(where: SyncWhere): void
   remoteIdFor(root: string): string | null
   spaceIdKept(root: string): string | null
   roleKept(root: string): string | null

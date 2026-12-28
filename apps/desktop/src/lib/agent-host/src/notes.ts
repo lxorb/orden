@@ -288,6 +288,6 @@ export async function made(call: Call, place: Place, relative: string, sent: str
     links.noteSaved(path, words)
   }
   const { sync } = await import('../../sync-store/src/api')
-  sync.nudge()
+  sync.nudge({ paths: [path] })
   return { path: relative, created: true }
 }

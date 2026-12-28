@@ -118,7 +118,7 @@ async function told(paths: string[], mine: Imported) {
   for (const path of paths) await workspace.fileCame(path, 'file', null)
   await workspace.loadTree()
   const { sync } = await import('../../sync-store/src/api')
-  sync.nudge()
+  sync.nudge({ paths })
 }
 function judged(files: readonly Planned[], root: string): Planned[] {
   return files.map((file) => {

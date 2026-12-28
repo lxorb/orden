@@ -5,6 +5,7 @@ import { Clock, ReferenceAccount, sha256 } from '@orden/sync-core/sim'
 import { flushSync } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { root, watch } from '../../../../test/effects/runes.svelte'
+import { elapse } from '../../../../test/effects/settle'
 import { keep } from '../../platform/src/api'
 import { listing, testWorld, through } from '../test/test-world'
 import { MemoryDisk } from './memory-disk'
@@ -24,6 +25,7 @@ vi.mock('./app-world', () => ({ appWorld: () => at.world() }))
 at.world = () => testWorld(new MemoryDisk())
 providePort('sync.pairing', { pairSpaces: () => Promise.resolve(), placedApart: () => Promise.resolve(null) })
 const { runner } = await import('./runner.svelte')
+const { hub } = await import('../../hub/src/api')
 const { account } = await import('../../accounts/src/account.svelte')
 test('a space paired, renamed or forgotten after the sidebar asked which it is reaches the sidebar (#2071)', async () => {
   const ids: (Record<string, string> | undefined)[] = []
@@ -67,13 +69,105 @@ test('a space heard to be gone just after the list was read has the list read ag
     await engine.core.commit()
     vi.spyOn(engine, 'pass').mockRejectedValue(new Refused(404, 'no such space'))
     listing.mockClear()
-    runner.kick('s-gone')
+    runner.kick({ space: 's-gone' })
     await vi.waitFor(() => expect(listing).toHaveBeenCalledTimes(2), 4000)
   } finally {
     await runner.stop()
     Object.assign(account, { user: null, token: null })
     vi.restoreAllMocks()
   }
+})
+describe('a save in one of three spaces (lxorb/orden-issues#3257)', () => {
+  const asked: string[] = []
+  const away = new Set<string>()
+  const PLAN = '/Spaces/a/Plan.md'
+  const disk = new MemoryDisk()
+  const forNow = async () => {
+    const server = new Map(
+      ['a', 'b', 'c'].map((id) => [
+        id,
+        new ReferenceAccount(new Clock(), [{ id: `n-${id}`, name: 'Plan.md', text: 'plan\n' }]),
+      ]),
+    )
+    at.world = () =>
+      testWorld(disk, {
+        now: () => Date.now(),
+        list: listing(disk),
+        account: {
+          ask: async (route, body, space) => {
+            asked.push(`${route} ${space}`)
+            if (away.has(space)) throw new TypeError('Failed to fetch')
+            return route === 'prepare' ? {} : through(server.get(space)!, 'here').ask(route, body, space)
+          },
+        },
+      })
+    vi.spyOn(account, 'loadSpaces').mockImplementation(() => Promise.resolve(void asked.push('list')))
+    Object.assign(account, { user: { id: 'u9' }, token: 'session' })
+    hub.state = 'open'
+    await runner.start()
+    for (const id of server.keys()) {
+      disk.folders.add(`/Spaces/${id}`)
+      runner.engine?.core.addSpace(id, `/Spaces/${id}`, 'owner')
+    }
+    await vi.waitFor(async () => {
+      await runner.passNow()
+      expect([runner.status, runner.lastError, disk.files.get(PLAN)]).toEqual(['idle', null, 'plan\n'])
+    }, 4000)
+    return async (words: string) => {
+      asked.length = 0
+      await disk.typed(PLAN, words)
+      await runner.wrote(PLAN)
+    }
+  }
+  afterEach(async () => {
+    away.clear()
+    hub.state = 'off'
+    await runner.stop()
+    crate.reset()
+    Object.assign(account, { user: null, token: null })
+    vi.restoreAllMocks()
+  })
+  test('asks for that space only, again too when the account did not answer', async () => {
+    const saves = await forNow()
+    await saves('plan, once\n')
+    await vi.waitFor(() => expect(asked).toContain('push a'), 4000)
+    await vi.waitFor(() => expect(runner.passing).toBe(false))
+    expect(asked).toEqual(['feed a', 'push a'])
+    away.add('a')
+    await saves('plan, twice\n')
+    await vi.waitFor(() => expect(asked.length).toBeGreaterThan(0), 4000)
+    away.clear()
+    await vi.waitFor(() => expect(runner.status).toBe('idle'), 8000)
+    expect(new Set(asked.map((one) => one.split(' ').at(-1)))).toEqual(new Set(['a']))
+  })
+  test('is not needed for the rounds to go on after the clock was set back an hour', async () => {
+    await forNow()
+    vi.useFakeTimers()
+    try {
+      runner.kick('everywhere')
+      await elapse(1_000)
+      hub.state = 'off'
+      vi.setSystemTime(Date.now() - 3_600_000)
+      runner.kick({ space: 'a' })
+      await elapse(1_000)
+      asked.length = 0
+      await elapse(10_000)
+      expect(asked).toContain('list')
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+  test('is not needed for a new space to be known, whoever made it: the list is asked for by itself', async () => {
+    const { workspace } = await import('../../workspace/src/api')
+    await forNow()
+    asked.length = 0
+    try {
+      workspace.changeSpaces((all) => [...all, { id: 'w-new', name: 'New', root: '/Spaces/New' }])
+      await vi.waitFor(() => expect(asked).toContain('list'), 4000)
+    } finally {
+      workspace.changeSpaces((all) => all.filter((one) => one.id !== 'w-new'))
+    }
+  })
 })
 describe('a folder nothing shows to be the one its space was in', () => {
   const [AT, APART] = ['/Spaces/Notes', '/Spaces/Notes 2']

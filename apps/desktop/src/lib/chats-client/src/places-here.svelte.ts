@@ -127,7 +127,7 @@ export const placesHere: ChatPlaces = {
   rootOf: (space) => workspace.spaces.find((one) => sync.remoteIdFor(one.root) === space)?.root ?? null,
   remoteOf: (root) => sync.remoteIdFor(root),
   noteId: (path) => sync.tracked(path)?.id ?? null,
-  nudge: () => sync.nudge(),
+  nudge: (space) => sync.nudge({ space }),
   retired: (chat) => isRetiredChat(chat),
   find,
   read,

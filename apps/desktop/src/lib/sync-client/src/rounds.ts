@@ -12,20 +12,23 @@ function outOfReach(error: unknown): boolean {
 export async function eachDue(
   due: Set<string>,
   alive: () => boolean,
-  one: (id: string) => Promise<void>,
+  one: (id: string) => Promise<boolean>,
   gone: (id: string) => void = () => undefined,
 ): Promise<void> {
   let failed: { error: unknown } | null = null
-  while (due.size && alive()) {
-    const [id] = due
-    if (id === undefined) break
+  for (const id of [...due]) {
+    if (!alive()) break
     due.delete(id)
+    let done = false
     try {
-      await one(id)
+      done = await one(id)
     } catch (error) {
       if (statusOf(error) === 401) throw error
-      if (outOfReach(error)) gone(id)
+      done = outOfReach(error)
+      if (done) gone(id)
       else failed ??= { error }
+    } finally {
+      if (!done) due.add(id)
     }
   }
   if (failed) throw failed.error

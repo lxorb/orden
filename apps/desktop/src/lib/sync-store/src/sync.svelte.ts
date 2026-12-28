@@ -9,6 +9,7 @@ import {
   onceLoaded,
   providePort,
   type SyncSignIn,
+  type SyncWhere,
   unawaited,
   whenPortProvided,
   untilLoaded,
@@ -200,8 +201,8 @@ class Sync {
         runner.mergeable(path)
       })
   }
-  nudge() {
-    this.engine?.nudge()
+  nudge(where: SyncWhere) {
+    this.engine?.nudge(where)
   }
   async pass(): Promise<boolean> {
     return (await this.engine?.passNow()) ?? false
@@ -255,7 +256,7 @@ providePort('sync.store', {
     return sync.passing
   },
   pass: () => sync.pass(),
-  nudge: () => sync.nudge(),
+  nudge: (where) => sync.nudge(where),
   remoteIdFor: (root) => sync.remoteIdFor(root),
   spaceIdKept: (root) => sync.spaceIdKept(root),
   roleKept: (root) => sync.roleKept(root),

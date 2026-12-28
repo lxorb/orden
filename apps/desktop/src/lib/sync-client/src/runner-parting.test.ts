@@ -62,53 +62,55 @@ describe('sync on a phone with the app in the background', () => {
   afterEach(() => {
     comesBack()
     vi.useRealTimers()
+    vi.restoreAllMocks()
   })
   function failing(...owed: string[]) {
     vi.useFakeTimers()
     engineOwing(...owed)
-    return vi.spyOn(runner, 'kick').mockClear()
+    const status = vi.spyOn(runner, 'status', 'set').mockClear()
+    return () => status.mock.calls.filter(([said]) => said === 'syncing').length
   }
   test('sends what was written as the app left, after the nudge', async () => {
     const passes = failing()
-    runner.nudge()
+    runner.nudge({ space: 's1' })
     goesAway()
     await elapse(2_000)
-    expect(passes).toHaveBeenCalledOnce()
+    expect(passes()).toBe(1)
   })
   test('tries again to send what the account did not take, less and less often, and rests once it is sent', async () => {
     const passes = failing('s1')
-    runner.kick()
+    runner.kick('everywhere')
     goesAway()
     await elapse(60_000)
-    const tried = passes.mock.calls.length
+    const tried = passes()
     expect(tried).toBeGreaterThan(4)
     expect(tried).toBeLessThan(10)
     unsent.clear()
     await elapse(60 * 60_000)
-    expect(passes).toHaveBeenCalledTimes(tried)
+    expect(passes()).toBe(tried)
   })
   test('passes for a space name the account has not heard, and rests once it has', async () => {
     const passes = failing()
     account.user = { id: 'u1' } as never
     localStorage.setItem('orden:space-names-owed', JSON.stringify({ u1: { s1: 'Plans' } }))
-    runner.kick()
+    runner.kick('everywhere')
     goesAway()
     await elapse(60 * 60_000)
-    const tried = passes.mock.calls.length
+    const tried = passes()
     expect(tried).toBeGreaterThan(1)
     localStorage.clear()
     await elapse(60 * 60_000)
-    expect(passes).toHaveBeenCalledTimes(tried)
+    expect(passes()).toBe(tried)
     account.user = null
   })
   test('with nothing written makes no pass until the app is back', async () => {
     const passes = failing()
-    runner.kick()
+    runner.kick('everywhere')
     goesAway()
     await elapse(60 * 60_000)
-    expect(passes).toHaveBeenCalledOnce()
+    expect(passes()).toBe(1)
     comesBack()
     await elapse(0)
-    expect(passes).toHaveBeenCalledTimes(2)
+    expect(passes()).toBe(2)
   })
 })

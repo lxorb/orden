@@ -16,7 +16,7 @@ export class Pointed {
   private readonly gone = new Set<string>()
   private looking: (() => void) | null = null
   private lookWait = LOOK_FIRST
-  private missing = false
+  private missing: ReadonlySet<string> = new Set()
   private stopped = false
   private changes = 0
   constructor(
@@ -34,21 +34,21 @@ export class Pointed {
     this.stopped = true
     this.looking?.()
   }
-  drawn(missing: boolean): void {
+  drawn(missing: ReadonlySet<string>): void {
     this.missing = missing
-    if (missing) this.lookSoon()
+    if (missing.size) this.lookSoon()
     else this.lookWait = LOOK_FIRST
   }
   private lookSoon(): void {
     if (this.looking) return
-    this.where.nudge()
+    for (const space of this.missing) this.where.nudge(space)
     this.looking = inFront(() => {
       this.looking = null
       this.lookWait = Math.min(this.lookWait * 2, LOOK_AGAIN)
       void this.look()
         .catch(() => undefined)
         .finally(() => {
-          if (!this.stopped && this.missing) this.lookSoon()
+          if (!this.stopped && this.missing.size) this.lookSoon()
         })
     }, this.lookWait)
   }

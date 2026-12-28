@@ -62,8 +62,6 @@ export async function madeSpace(name: string, made?: (space: Space) => void): Pr
   if (!space) return
   made?.(space)
   await workspace.loadTree()
-  const { sync } = await import('../../sync-store/src/api')
-  sync.nudge()
   return space
 }
 export function goTo(space: Space) {

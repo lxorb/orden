@@ -1,6 +1,7 @@
 import '../../sync-ports'
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { elapse } from '../../../../test/effects/settle'
 import { crate, crateStore } from './memory-crate'
 const folder = vi.hoisted(
   (): {
@@ -116,7 +117,7 @@ describe('the engine kept signed out', () => {
       expect(Math.max(...waits)).toBeLessThanOrEqual(30_000)
       folder.listed = []
       await runner.passNow()
-      expect(waits.at(-1)).toBe(5 * 60_000)
+      expect(waits.at(-1)).toBeGreaterThan(4 * 60_000)
     } finally {
       folder.listed = []
       await runner.stop()
@@ -173,12 +174,33 @@ describe('the engine kept signed out', () => {
       expect(waits.length).toBeGreaterThan(5)
       expect(waits.length).toBeLessThan(20)
       waits.length = 0
-      runner.nudge()
+      runner.nudge({ paths: ['/Spaces/Notes/Plan.md'] })
       await vi.advanceTimersByTimeAsync(2_000)
       expect(waits).toEqual([2_000])
     } finally {
       vi.useRealTimers()
       stuck.mockRestore()
+      await runner.stop()
+      workspace.changeSpaces(() => [])
+    }
+  })
+  test('out of sight with nothing to send, a pass that keeps failing comes less and less often (lxorb/orden-issues#3257)', async () => {
+    const { workspace } = await import('../../workspace/src/api')
+    workspace.changeSpaces(() => [{ id: 'w1', name: 'Notes', root: '/Spaces/Notes' }])
+    folder.listed = null
+    vi.stubGlobal('document', { hidden: true, visibilityState: 'hidden' })
+    vi.useFakeTimers()
+    try {
+      void runner.startLocal()
+      await elapse(1_000)
+      waits.length = 0
+      await elapse(3_600_000)
+      expect(waits.length).toBeGreaterThan(3)
+      expect(waits.length).toBeLessThan(20)
+    } finally {
+      vi.useRealTimers()
+      vi.unstubAllGlobals()
+      folder.listed = []
       await runner.stop()
       workspace.changeSpaces(() => [])
     }
@@ -347,6 +369,8 @@ describe('the engine kept signed out', () => {
     await runner.stop()
   })
   test('passes at once after a change to the tree, and only after the nudge after words (#2280)', async () => {
+    const { workspace } = await import('../../workspace/src/api')
+    workspace.changeSpaces(() => [{ id: 'w1', name: 'Notes', root: '/Notes' }])
     await runner.startLocal()
     await vi.waitFor(() => expect(runner.passing).toBe(false))
     await runner.wrote('/Notes/Plan.md')
@@ -354,5 +378,6 @@ describe('the engine kept signed out', () => {
     await runner.follow({ op: 'removed', kind: 'file', path: '/Notes/Gone.md', root: '/Notes' })
     expect(runner.passing).toBe(true)
     await runner.stop()
+    workspace.changeSpaces(() => [])
   })
 })

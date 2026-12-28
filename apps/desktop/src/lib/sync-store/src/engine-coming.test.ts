@@ -45,7 +45,7 @@ test('a pass asked for before the account has said who is signed in moves nothin
   account.user = null
   sync.start()
   expect(await sync.pass()).toBe(false)
-  sync.nudge()
+  sync.nudge('everywhere')
   await elapse(10_000)
   expect([sync.engineReady, sync.status, paired, asked]).toEqual([false, 'off', [], []])
 })

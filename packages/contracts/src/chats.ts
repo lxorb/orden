@@ -50,7 +50,7 @@ export interface ChatPlaces {
   rootOf(space: string): string | null
   remoteOf(root: string): string | null
   noteId(path: string): string | null
-  nudge(): void
+  nudge(space: string): void
   retired(chat: string): boolean
   find(
     rank: (chat: string, place: ChatPlace) => number,

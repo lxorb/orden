@@ -215,6 +215,9 @@ export class Engine implements AskedEngine {
   private folderPlaced(folder: string): Placed | null {
     return this.find(folder, (inside) => inside === '') ?? this.placed(folder)
   }
+  spaceHolding(path: string): SpaceState | null {
+    return this.folderPlaced(path)?.space ?? null
+  }
   placedIn(folder: string): string[] | null {
     const placed = this.folderPlaced(folder)
     if (!placed?.space.ordering.on) return null
