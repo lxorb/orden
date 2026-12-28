@@ -130,7 +130,7 @@ class Chat implements Panel {
     return this.open
   }
   get root(): string | null {
-    return this.open ? (spaceOfThread(this.open)?.root ?? null) : (workspace.activeSpace?.root ?? null)
+    return (this.head ? spaceOfThread(this.head)?.root : workspace.activeSpace?.root) ?? null
   }
   threadOf(id: string): Thread | null {
     return this.live.get(id) ?? null
@@ -161,7 +161,9 @@ class Chat implements Panel {
   }
   here(space: string): void {
     this.space = space
-    if (this.open && space && this.isBlank(this.open)) this.open.space = space
+    if (!this.open || !space || !this.isBlank(this.open)) return
+    this.open.space = space
+    this.head = headOf(this.open)
   }
   private isBlank(thread: Thread): boolean {
     return isNew(thread) && !this.running.includes(thread.id)
@@ -1122,7 +1124,7 @@ $effect.root(() => {
   })
 })
 answerThreadSpaces((id) => chat.spaceOf(id))
-function spaceOfThread(thread: Thread): { id: string; root: string } | null {
+function spaceOfThread(thread: Pick<Thread, 'space'>): { id: string; root: string } | null {
   const { spaces, activeSpace } = workspace
   return (thread.space ? spaces.find((one) => one.id === thread.space) : activeSpace) ?? null
 }

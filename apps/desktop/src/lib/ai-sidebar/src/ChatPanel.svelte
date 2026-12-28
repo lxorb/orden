@@ -179,7 +179,7 @@
   onfocusin={claim}
   onpointerdown={claim}
   onkeydowncapture={answerKeys}
-  data-chat-drop={chat.thread?.id ?? ''}
+  data-chat-drop={chat.head?.id ?? ''}
   use:dropOver={(event) => {
     if (isTreeDrag(event.dataTransfer) || (composer && carriesFiles(event.dataTransfer))) event.preventDefault()
   }}

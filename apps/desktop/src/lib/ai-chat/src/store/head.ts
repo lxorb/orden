@@ -5,6 +5,7 @@ import { isNew } from '../chat/threads'
 export interface Head {
   id: string
   title: string
+  space: string
   parent: string | null
   provider: string
   model: string
@@ -21,6 +22,7 @@ export function headOf(thread: Thread): Head {
   return {
     id: thread.id,
     title: thread.title,
+    space: thread.space,
     parent: thread.parent ?? null,
     provider,
     model,

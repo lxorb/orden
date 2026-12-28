@@ -356,6 +356,17 @@ describe('the panel’s chats', () => {
     chat.here('home')
     expect(chat.thread?.space).toBe('home')
   })
+  test('tell whoever draws them the folder of the space the chat asks about', async () => {
+    const plan = await had('work', 'Quarterly plan', 5_000)
+    const chat = await opened(['work', 'home'])
+    const { computed } = await import('../../../../../test/effects/runes.svelte')
+    const root = computed(() => chat.root)
+    expect(root()).toBe('/notes/Work')
+    chat.here('home')
+    expect(root()).toBe('/notes/Home')
+    await chat.openThread(plan.id, false)
+    expect(root()).toBe('/notes/Work')
+  })
   test('start a new one on the model last picked, the next time too', async () => {
     const chat = await opened(['work', 'home'])
     await chat.chooseModel('p', 'picked')
