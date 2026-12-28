@@ -87,8 +87,7 @@ impl FrameNavigationState {
     if browser.is_valid() == 0 || browser.frame_count() > MAX_NATIVE_FRAMES {
       return None;
     }
-    let mut identifiers = cef::CefStringList::new();
-    browser.frame_identifiers(Some(&mut identifiers));
+    let identifiers = crate::cef_impl::given::list(|list| browser.frame_identifiers(Some(list)));
     // CEF keeps listing a frame parked in the back/forward cache, detached from
     // any renderer - Chrome style parks the internal initial document there on
     // the first navigation. Tracking drops a frame on detach, so only attached

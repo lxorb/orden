@@ -28,9 +28,12 @@ use tauri_utils::{
 use url::Url;
 
 use crate::{
-  cef_impl::client::{
-    DragDropEventTarget, DragDropState, WebDragDropResourceRequestHandler,
-    WebDragDropResourceRequestHandlerArgs,
+  cef_impl::{
+    client::{
+      DragDropEventTarget, DragDropState, WebDragDropResourceRequestHandler,
+      WebDragDropResourceRequestHandlerArgs,
+    },
+    given,
   },
   macros::wrap_with_args,
   runtime::RuntimeContext,
@@ -682,26 +685,16 @@ fn read_request_body(request: &mut Request) -> Vec<u8> {
 }
 
 fn get_request_headers(request: &mut Request) -> HeaderMap {
-  let mut map = CefStringMultimap::new();
-  request.header_map(Some(&mut map));
-  headers_of(map)
+  headers_of(given::pairs(|map| request.header_map(Some(map))))
 }
 
-fn headers_of<N, V, I>(pairs: impl IntoIterator<Item = (N, I)>) -> HeaderMap
-where
-  N: AsRef<str>,
-  V: AsRef<str>,
-  I: IntoIterator<Item = V>,
-{
+fn headers_of<T: AsRef<str>>(pairs: impl IntoIterator<Item = (T, T)>) -> HeaderMap {
   let mut headers = HeaderMap::new();
-  for (name, values) in pairs {
-    let Ok(name) = HeaderName::from_bytes(name.as_ref().as_bytes()) else {
-      continue;
-    };
-    for value in values {
-      if let Ok(value) = HeaderValue::from_bytes(value.as_ref().as_bytes()) {
-        headers.append(name.clone(), value);
-      }
+  for (name, value) in pairs {
+    if let Ok(name) = HeaderName::from_bytes(name.as_ref().as_bytes())
+      && let Ok(value) = HeaderValue::from_bytes(value.as_ref().as_bytes())
+    {
+      headers.append(name, value);
     }
   }
   headers
@@ -729,11 +722,13 @@ mod header_tests {
   #[test]
   fn a_header_the_http_crate_refuses_is_left_out_instead_of_panicking() {
     let headers = headers_of([
-      ("x-kept", vec!["1"]),
-      ("bad name", vec!["2"]),
-      ("", vec!["3"]),
-      ("x-bad(", vec!["4"]),
-      ("x-values", vec!["caf\u{e9}", "line\nbreak", "ok"]),
+      ("x-kept", "1"),
+      ("bad name", "2"),
+      ("", "3"),
+      ("x-bad(", "4"),
+      ("x-values", "caf\u{e9}"),
+      ("x-values", "line\nbreak"),
+      ("x-values", "ok"),
     ]);
     assert_eq!(headers.len(), 3);
     assert_eq!(headers["x-kept"], "1");

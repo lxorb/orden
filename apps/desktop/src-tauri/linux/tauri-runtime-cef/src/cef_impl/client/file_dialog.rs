@@ -23,9 +23,7 @@ wrap_dialog_handler! {
       match crate::folder_pick::picked(&self.label) {
         None => return 0,
         Some(Some(folder)) => {
-          let mut paths = CefStringList::new();
-          paths.append(&folder.to_string_lossy());
-          callback.cont(Some(&mut paths));
+          crate::cef_impl::given::one(&folder.to_string_lossy(), |paths| callback.cont(Some(paths)));
         }
         Some(None) => callback.cancel(),
       }

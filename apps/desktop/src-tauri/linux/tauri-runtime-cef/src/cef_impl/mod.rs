@@ -4,6 +4,7 @@
 
 pub(crate) mod client;
 pub(crate) mod cookie;
+pub(crate) mod given;
 pub(crate) mod ipc;
 pub(crate) mod lent;
 pub(crate) mod preferences;

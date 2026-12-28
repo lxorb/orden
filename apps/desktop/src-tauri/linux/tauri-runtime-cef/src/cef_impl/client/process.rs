@@ -75,9 +75,7 @@ wrap_browser_process_handler! {
       let Some(command_line) = command_line else {
         return 0;
       };
-      let mut list = CefStringList::new();
-      command_line.arguments(Some(&mut list));
-      let args: Vec<String> = list.into_iter().collect();
+      let args = crate::cef_impl::given::list(|list| command_line.arguments(Some(list)));
       if let Some(first_arg) = args.first()
         && let Ok(url) = url::Url::parse(first_arg)
       {

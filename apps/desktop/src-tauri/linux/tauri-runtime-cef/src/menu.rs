@@ -415,11 +415,7 @@ pub(crate) fn zoom_factor(level: f64) -> f64 {
 }
 
 fn suggestions(params: &ContextMenuParams) -> Vec<String> {
-  let mut list = CefStringList::new();
-  if params.dictionary_suggestions(Some(&mut list)) == 0 {
-    return Vec::new();
-  }
-  list.into_iter().collect()
+  crate::cef_impl::given::list(|list| params.dictionary_suggestions(Some(list)))
 }
 
 fn media(kind: ContextMenuMediaType) -> &'static str {

@@ -852,6 +852,12 @@ pub(crate) fn sources() -> Vec<(String, std::path::PathBuf)> {
         let name = one.file_name().to_string_lossy().into_owned();
         roots.push((format!("crates/{name}/src/"), one.path().join("src")));
     }
+    sources_in(roots)
+}
+#[cfg(test)]
+pub(crate) fn sources_in(
+    roots: Vec<(String, std::path::PathBuf)>,
+) -> Vec<(String, std::path::PathBuf)> {
     let mut found = Vec::new();
     for (prefix, root) in roots {
         let mut pending = vec![root.clone()];

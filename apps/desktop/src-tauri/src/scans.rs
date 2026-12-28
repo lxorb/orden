@@ -304,3 +304,31 @@ fn every_program_orden_starts_leaves_what_orden_set_for_itself() {
     }
     assert!(found.is_empty(), "started past `orden_base::outside`: {found:?}");
 }
+#[test]
+fn what_the_engine_hands_over_is_read_in_one_place_that_gives_it_back() {
+    let reads = ["CefStringList", "CefStringMap", "CefStringMultimap"];
+    let raw = ["string_list_", "string_map_", "string_multimap_", "string_userfree_"];
+    let runtime = crate::app_dir().join("linux/tauri-runtime-cef/src");
+    let (mut found, mut lent) = (Vec::new(), 0);
+    for (name, path) in crate::sources()
+        .into_iter()
+        .chain(crate::sources_in(vec![("runtime/".to_owned(), runtime)]))
+    {
+        if name == "runtime/cef_impl/given.rs" || path.extension().is_none_or(|ext| ext != "rs") {
+            continue;
+        }
+        let text = std::fs::read_to_string(&path).unwrap_or_default();
+        for (at, line) in text.lines().enumerate() {
+            let code = line.replace("Option<&mut CefStringList>", "");
+            lent += usize::from(code != line);
+            if reads.iter().chain(&raw).any(|one| code.contains(one)) {
+                found.push(format!("{name}:{}", at + 1));
+            }
+        }
+    }
+    assert!(lent > 3, "the scan found the engine's calls ({lent})");
+    assert!(
+        found.is_empty(),
+        "read it through cef_impl/given.rs: `into_iter` and `Debug` of these types in the cef crate 156.7.0 keep every string they read, and its `CefStringMultimap` keeps the map; once the crate frees both, given.rs can go: {found:?}"
+    );
+}

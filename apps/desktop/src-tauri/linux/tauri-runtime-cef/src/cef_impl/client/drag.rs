@@ -17,6 +17,7 @@ use tauri_runtime::{
 use url::Url;
 
 use crate::{
+  cef_impl::given,
   macros::wrap_with_args,
   runtime::{Message, RuntimeContext},
 };
@@ -154,17 +155,9 @@ pub(crate) struct DragDropScriptEvent {
 }
 
 fn collect_drag_data_paths(drag_data: &mut DragData) -> Vec<PathBuf> {
-  let mut paths = CefStringList::new();
-  if drag_data.file_paths(Some(&mut paths)) != 0 {
-    let paths = paths
-      .into_iter()
-      .filter(|path| !path.is_empty())
-      .map(PathBuf::from)
-      .collect::<Vec<_>>();
-
-    if !paths.is_empty() {
-      return paths;
-    }
+  let paths = said(given::list(|list| drag_data.file_paths(Some(list))));
+  if !paths.is_empty() {
+    return paths;
   }
 
   // macOS hands a dragged file over as a `file:` link rather than as a path, so the link
@@ -174,24 +167,16 @@ fn collect_drag_data_paths(drag_data: &mut DragData) -> Vec<PathBuf> {
     return vec![path];
   }
 
-  let mut names = CefStringList::new();
-  if drag_data.file_names(Some(&mut names)) != 0 {
-    let names = names
-      .into_iter()
-      .filter(|name| !name.is_empty())
-      .map(PathBuf::from)
-      .collect::<Vec<_>>();
-    if !names.is_empty() {
-      return names;
-    }
+  let names = said(given::list(|list| drag_data.file_names(Some(list))));
+  if !names.is_empty() {
+    return names;
   }
 
-  let file_name = CefStringUtf16::from(&drag_data.file_name()).to_string();
-  if file_name.is_empty() {
-    Vec::new()
-  } else {
-    vec![PathBuf::from(file_name)]
-  }
+  said(vec![CefStringUtf16::from(&drag_data.file_name()).to_string()])
+}
+
+fn said(paths: Vec<String>) -> Vec<PathBuf> {
+  paths.into_iter().filter(|path| !path.is_empty()).map(PathBuf::from).collect()
 }
 
 fn file_url_path(link: &str) -> Option<PathBuf> {
