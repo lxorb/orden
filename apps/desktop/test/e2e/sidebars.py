@@ -32,6 +32,19 @@ FRAMES = """(side) => {
   window.frames20 = null
   next()
 }"""
+HOLD = """() => document.querySelector('[data-sidebar]:not(.right)').addEventListener('transitionrun', ({ target, currentTarget }) => {
+  if (target !== currentTarget || window.slide !== null) return
+  window.slide = target.getAnimations()
+  for (const one of window.slide) {
+    one.pause()
+    one.currentTime = 10
+  }
+})"""
+PEEKING = """() => {
+  const aside = document.querySelector('[data-sidebar]:not(.right)')
+  const { x, width } = document.querySelector('[data-pane]').getBoundingClientRect()
+  return { x: aside.getBoundingClientRect().x, seen: aside.checkVisibility({ visibilityProperty: true }), covers: aside.matches('[data-covers]'), notes: [x, width] }
+}"""
 MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
 IPAD = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15"
 SPLIT = {"viewport": {"width": 636, "height": 800}}
@@ -117,15 +130,9 @@ def buttons(page) -> None:
     DRIVE.open_note(page, "Plan")
     pressed(page, "left", page.mouse.click)
     pressed(page, "right", page.mouse.click)
-    page.evaluate("() => window.ordenApp.workspace.closePanel()")
-    DRIVE.wait_for(page, STILL, "the sidebar to go")
-    page.mouse.move(400, 400)
-    page.mouse.move(0, 400, steps=4)
-    page.locator(".column.peek .row[data-path$='/Plan.md']").wait_for()
-    page.mouse.move(640, 400, steps=4)
-    page.locator(".column.peek").wait_for(state="detached")
-def at_once(page: Any, over: str) -> None:
-    for side, key in (("left", "Control+Shift+L"), ("right", "Control+.")):
+def at_once(page: Any, over: str, sides: tuple[str, ...] = ("left", "right")) -> None:
+    for side in sides:
+        key = "Control+Shift+L" if side == "left" else "Control+."
         for way in (lambda: page.keyboard.press(key), lambda: page.mouse.click(*page.evaluate(PRESSED, side)[0])):
             for _ in range(2):
                 page.evaluate(FRAMES, side)
@@ -134,6 +141,37 @@ def at_once(page: Any, over: str) -> None:
                 first, *_, last = page.evaluate("() => window.frames20")
                 late = {part: [first[part], last[part]] for part in first if first[part] != last[part]}
                 DRIVE.check(not late, f"the {side} sidebar beside {over} was not there or gone in one frame: {late}")
+def halfway(page: Any, x: int) -> Any:
+    page.evaluate("() => { window.slide = null }")
+    page.mouse.move(x, 400, steps=4)
+    DRIVE.wait_for(page, "window.slide", f"the sidebar at the edge to slide with the mouse at {x}")
+    return page.evaluate(PEEKING)
+def ended(page: Any) -> Any:
+    page.evaluate("() => { for (const one of window.slide) one.finish() }")
+    return page.evaluate(PEEKING)
+@DRIVE.part(**kit.DESK)
+def edge(page) -> None:
+    write(page, {"Plan.md": "plan " * 400})
+    DRIVE.open_note(page, "Plan")
+    page.evaluate("() => window.ordenApp.workspace.closePanel()")
+    DRIVE.wait_for(page, STILL, "the sidebar to go")
+    page.evaluate(HOLD)
+    page.mouse.move(400, 400)
+    away = page.evaluate(PEEKING)
+    came = halfway(page, 0)
+    DRIVE.shot(page, "edge-halfway")
+    out = ended(page)
+    page.locator(".column.peek .row[data-path$='/Plan.md']").wait_for()
+    went = halfway(page, 640)
+    gone = ended(page)
+    DRIVE.check(out["seen"] and out["x"] >= 0 and not gone["seen"], f"the sidebar at the edge ends at {out} and {gone}")
+    for way, half in (("in", came), ("out", went)):
+        DRIVE.check(half["seen"] and half["covers"] and gone["x"] < half["x"] < 0, f"the sidebar at the edge does not slide {way}: {half}")
+    DRIVE.check(away["notes"] == came["notes"] == out["notes"] == went["notes"], "the notes moved with the sidebar at the edge")
+    for spots in ((0,), (0, 640)):
+        for x in spots:
+            halfway(page, x)
+        at_once(page, f"a page it slides over to {spots[-1]}", ("left",))
 @DRIVE.part(**kit.DESK)
 def instant(page) -> None:
     write(page, {"Plan.md": "plan " * 400, "Long.md": "\n\n".join(f"P{at} " + "words that wrap when it gets narrow " * (4 + at % 5) for at in range(160))})
