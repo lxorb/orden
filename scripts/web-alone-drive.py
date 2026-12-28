@@ -44,11 +44,16 @@ BUSY = (
     "const draw = () => { t++; for (let i = 0; i < 3000; i++) { c.fillStyle = `hsl(${(i + t) % 360} 70% 50%)`; c.fillRect(i % 40, (i * 7) % 40, 2, 2) } requestAnimationFrame(draw) };"
     "requestAnimationFrame(draw); setInterval(() => { const end = performance.now() + 25; while (performance.now() < end); }, 150)</script>"
 )
+STUCK = 1.5
+STICKS = (
+    "<script>addEventListener('keydown', (event) => { if (event.key === 'b') setTimeout(() => {"
+    f" const end = performance.now() + {STUCK * 1000}; while (performance.now() < end); }}, 60) }}, {{ capture: true }})</script>"
+)
 def page(handler: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str], bytes]:
     name = handler.path.strip("/").split("?")[0]
     r, g, b = COLOURS.get(name, (255, 255, 255))
     start = f"<!doctype html><title>{name}</title><body style='margin:0;height:100vh;background:rgb({r},{g},{b})'>"
-    return 200, {"cache-control": "no-store"}, (start + TELL.replace("NAME", json.dumps(name)) + (BUSY if name in HEAVY else "")).encode()
+    return 200, {"cache-control": "no-store"}, (start + TELL.replace("NAME", json.dumps(name)) + STICKS + (BUSY if name in HEAVY else "")).encode()
 def named(pixel: tuple[int, int, int]) -> str:
     for name, colour in COLOURS.items():
         if all(abs(one - other) <= 40 for one, other in zip(pixel, colour)):
@@ -77,6 +82,7 @@ WRITTEN = """
 const at = document.activeElement
 return at?.closest('[data-pane]')?.dataset.pane === %s && at.getAttribute('aria-label') === 'Address' && at.value === 'kkk' ? 'kkk' : null
 """
+FIELD = "const at = document.activeElement; return at?.getAttribute('aria-label') === 'Address' ? at.value : null"
 HELD = "return { overview: !!document.documentElement.dataset.overview || !!document.querySelector('.canvas .window'), still: orden.pages.still }"
 STATE = """
 const ws = orden.workspace
@@ -451,6 +457,42 @@ class Drive:
                 if got != to:
                     lost.append(f"{what}: a key typed {round(wait * 1000)} ms later reached {got or 'nobody'}")
         print(f"{len(lost)} of {rounds * 4} keys typed right after a press were lost", flush=True)
+        self.lose(lost)
+    def late(self, rounds: int) -> None:
+        lost: list[str] = []
+        side = RIGHT[0]
+        for number in range(1, rounds + 1):
+            pane = next(one for one in self.panes() if one["front"] == self.tabs[side])
+            field = self.screen(*self.app.eval(ADDRESS % json.dumps(pane["id"])))
+            self.told(side)
+            waited(lambda: self.typed()[:1] == [side], ARRIVES, 0.05)
+            since = time.monotonic()
+            self.pointer.tap("b")
+            if not self.heard(since, ARRIVES, "key", "b"):
+                self.wrong.append(f"busy page {number}: no key typed reached {side}" + self.why(since, None, "focus"))
+                return
+            time.sleep(self.luck.uniform(0.1, 0.2))
+            since = time.monotonic()
+            self.click(self.middle(pane, True), 0.02)
+            time.sleep(self.luck.uniform(0.1, 0.2))
+            self.click(field, 0.02)
+            typed = after = 0
+            while after < 8 and time.monotonic() - since < STUCK + ARRIVES:
+                time.sleep(self.luck.uniform(0.04, 0.08))
+                self.pointer.tap("k")
+                typed += 1
+                after += any(at >= since and name == side and said["kind"] == "press" for at, name, said in list(HEARD))
+            words = waited(lambda typed=typed: self.app.eval(FIELD) == "k" * typed or None, 1.0, 0.05)
+            astray = [name for at, name, said in list(HEARD) if at >= since and said["kind"] == "key" and said.get("key") == "k"]
+            if after < 8:
+                self.wrong.append(f"busy page {number}: {side} never told of the press on it")
+            elif astray or not words:
+                lost.append(f"busy page {number}: {typed} keys typed into the address over {side}, {len(astray)} reached a page, and the field has {self.app.eval(FIELD)}")
+            self.pointer.escape()
+            self.pointer.escape()
+        print(f"in {len(lost)} of {rounds} rounds a busy page took the keys typed after another press", flush=True)
+        self.lose(lost)
+    def lose(self, lost: list[str]) -> None:
         if sys.platform == "win32":
             for one in lost:
                 known(3223, one)
@@ -491,6 +533,7 @@ def asked(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--seed", type=int, default=2124)
     parser.add_argument("--wrongs", type=int, default=3)
     parser.add_argument("--presses", type=int, default=30)
+    parser.add_argument("--late", type=int, default=5)
 def walk(app: Driven, args: argparse.Namespace) -> None:
     url = app.site(page, HEARD).url
     app.start()
@@ -521,6 +564,8 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
         drive.bars()
     if not drive.wrong:
         drive.soon(args.presses)
+    if not drive.wrong:
+        drive.late(args.late)
     app.wrong.extend(drive.wrong)
     failed = {name: said.get("failed") for _, name, said in HEARD if said.get("failed")}
     gaps = {}
