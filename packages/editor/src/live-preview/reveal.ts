@@ -1,4 +1,4 @@
-import { type EditorState, Facet, StateField } from '@codemirror/state'
+import { Annotation, type EditorState, Facet, StateField, type Transaction } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 import { RUN_MARKS } from '../nodes'
 
@@ -34,11 +34,19 @@ export const foundMatch = StateField.define<{ from: number; to: number } | null>
     return from < to ? { from, to } : null
   },
 })
+export const whileInCell = Annotation.define<boolean>()
+export const caretWaits = StateField.define<boolean>({
+  create: () => false,
+  update: (_value, transaction) => transaction.annotation(whileInCell) === true,
+})
+export const caretTaken = ({ startState, state }: Pick<Transaction, 'startState' | 'state'>): boolean =>
+  startState.field(caretWaits, false) !== state.field(caretWaits, false)
 export function overlaps(state: EditorState, from: number, to: number): boolean {
   if (state.facet(noReveal)) {
     const found = state.field(foundMatch, false)
     return !!found && found.from <= to && found.to >= from
   }
+  if (state.field(caretWaits, false)) return false
   return state.selection.ranges.some((range) => range.from <= to && range.to >= from)
 }
 export function lineRevealed(state: EditorState, pos: number): boolean {

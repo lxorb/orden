@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import { forceParsing } from '@codemirror/language'
-import type { EditorView } from '@codemirror/view'
-import { afterEach, beforeAll, describe, expect, test } from 'vitest'
+import { StateEffect } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { createEditor } from '../editor'
-import { SharedDoc } from '../shared'
+import { SharedDoc, undoEdit } from '../shared'
 import { selectIn, selectionIn } from './caret'
 import { flushTableEdits, tableMenuAt } from './widget'
 
@@ -195,6 +196,68 @@ describe('a cell being typed in, while the note is edited elsewhere', () => {
     flushTableEdits()
     expect(shared.text.toString()).toBe(TYPED.replace('words', 'w').replace('end', 'end!'))
     expect(document.activeElement).toBe(firstCell(view))
+  })
+  test.each([
+    ['written in', 'a row', '| 3 | 4 |'],
+    ['written in', 'words', 'more'],
+    ['entered from that line', 'a row', '| 3 | 4 |'],
+    ['entered from that line', 'words', 'more'],
+  ])('%s, stays a cell when another pane writes %s on the blank line under the table', async (how, _what, said) => {
+    const shared = new SharedDoc(TABLE)
+    const view = note(shared)
+    const under = () => shared.text.toString().indexOf('\n\nend') + 1
+    view.dispatch({ selection: { anchor: under() } })
+    if (how === 'written in') typeInCell(view)
+    else cellHolding(view, '1').focus()
+    shared.edit([{ from: under(), to: under(), insert: said }])
+    await settled()
+    const cell = firstCell(view)
+    expect(document.activeElement).toBe(cell)
+    if (cell?.textContent === '1') typeInCell(view)
+    expect(document.activeElement).toBe(firstCell(view))
+    flushTableEdits()
+    expect(shared.text.toString()).toContain('| 1x ')
+    view.dispatch({ selection: { anchor: shared.text.toString().indexOf('1x') } })
+    expect(firstCell(view)).toBeNull()
+  })
+  test('stays drawn when a cell was left for another field and another pane writes under the table', async () => {
+    const shared = new SharedDoc(TABLE)
+    const view = note(shared)
+    typeInCell(view)
+    firstCell(view)?.blur()
+    await settled()
+    const under = shared.text.toString().indexOf('\n\nend') + 1
+    shared.edit([{ from: under, to: under, insert: 'more' }])
+    expect(firstCell(view)?.textContent).toBe('1x')
+  })
+  describe.each([
+    ['a line', '**bold**', 2, 'bolder', '**bold'],
+    ['a block', '$$\nbold\n$$', 3, 'end', 'bold'],
+  ])('the caret of the note in %s', (_where, words, back, drawn, shown) => {
+    test.each([
+      ['the note is focused again', (view: EditorView) => view.focus()],
+      ['its own last word there is undone from elsewhere', (view: EditorView) => undoEdit(view)],
+    ])('is given back to its words when %s', async (_when, taken) => {
+      const doc = `${TABLE}\n\n${words}`
+      const shared = new SharedDoc(doc)
+      const view = createEditor({ parent: document.body, shared, selection: { anchor: doc.length - back } })
+      open.push(view)
+      forceParsing(view, doc.length, 10_000)
+      const last = () => [...view.dom.querySelectorAll('.cm-line')].map((one) => one.textContent).join('\n')
+      let told: () => void = () => undefined
+      view.dispatch({ effects: StateEffect.appendConfig.of(EditorView.updateListener.of(() => told())) })
+      view.dispatch({ changes: { from: doc.length - back, insert: 'er' }, userEvent: 'input.type' })
+      const cell = cellHolding(view, '1')
+      await vi.dynamicImportSettled()
+      cell.focus()
+      shared.edit([{ from: 0, to: 0, insert: 'more ' }])
+      expect(last()).toContain(drawn)
+      expect(last()).not.toContain(shown)
+      cell.blur()
+      const next = new Promise<string>((done) => (told = () => done(last())))
+      taken(view)
+      expect(await next).toContain(shown)
+    })
   })
   test('follows its words when the rows are put in another order', async () => {
     const two = 'words\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n| 0 | 0 |\n\nend'

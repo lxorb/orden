@@ -1,15 +1,16 @@
 import { untilLoaded } from '@orden/contracts'
 import { syntaxTree } from '@codemirror/language'
-import type { Extension, SelectionRange } from '@codemirror/state'
+import { EditorState, type Extension, type SelectionRange, StateEffect } from '@codemirror/state'
 import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
 import { door } from '@orden/markdown/door'
+import { caretWaits, whileInCell } from '../live-preview/reveal'
 import { OrdenWidget } from '../live-preview/widget'
 import { trustChanged } from '../markup'
 import { noteIndex } from '../wikilink/notes'
 import { element } from '../element'
 import { drawStill, PASTE_TEXT } from './cells'
 import { parseLedTable } from './model'
-import { noteChanges, tablesKeptApart, tableWrite } from './navigation'
+import { noteChanges, tablesKeptApart, taken } from './navigation'
 import type { TableLink, TableMenu, TableView } from './view'
 
 export const edited: { table: { flush(): void } | null } = { table: null }
@@ -61,7 +62,7 @@ const leaving = ViewPlugin.define(
   () => ({
     place: null as CellPlace | null,
     update({ changes, transactions }: ViewUpdate) {
-      if (transactions.some((made) => made.selection && !made.annotation(tableWrite))) this.place = null
+      if (transactions.some(taken)) this.place = null
       else if (this.place?.range) this.place = { ...this.place, range: this.place.range.map(changes) }
     },
   }),
@@ -92,9 +93,27 @@ export function caretInCell(editor: EditorView, range: SelectionRange, focuses: 
   editor.dispatch({ selection: range, scrollIntoView: true })
   editor.focus()
 }
+const editors = new Set<EditorView>()
+function writesInCell(state: EditorState): boolean {
+  for (const editor of editors) {
+    if (editor.state !== state) continue
+    if (editor.plugin(leaving)?.place) return true
+    for (const table of live) if (table.editor === editor && table.focusState()) return true
+  }
+  return false
+}
+const waiting = EditorState.transactionExtender.of((made) =>
+  !taken(made) && writesInCell(made.startState) ? { annotations: whileInCell.of(true) } : null,
+)
+const noteFocused = StateEffect.define()
+const heard = EditorView.focusChangeEffect.of((state, focused) =>
+  focused && state.field(caretWaits, false) ? noteFocused.of(null) : null,
+)
 const tracking = ViewPlugin.define((view) => {
   showing.set(view, {})
+  editors.add(view)
   return {
+    destroy: () => void editors.delete(view),
     update(update) {
       for (const table of live) {
         if (table.editor === update.view) table.writes = table.writing()?.range?.map(update.changes)
@@ -127,7 +146,7 @@ const tracking = ViewPlugin.define((view) => {
     },
   }
 })
-export const tableTracking: Extension = [leaving, tracking, tablesKeptApart]
+export const tableTracking: Extension = [leaving, tracking, waiting, heard, tablesKeptApart]
 export function tableMenuAt(target: EventTarget | null): TableMenu | null {
   const wrap = target instanceof Element ? target.closest<HTMLElement>('.orden-table-wrap') : null
   return (wrap && views.get(wrap)?.menuAt(target)) ?? null

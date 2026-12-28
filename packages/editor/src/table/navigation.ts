@@ -126,6 +126,7 @@ export function writingTable<T>(run: () => T): T {
 export const tableWrites = EditorState.transactionExtender.of(() =>
   writing ? { annotations: tableWrite.of(true) } : null,
 )
+export const taken = (made: Transaction): boolean => !!made.selection && !writing && !made.annotation(tableWrite)
 const OWN_EDITS = ['input', 'delete', 'move']
 const pipeless = (text: string): boolean => {
   const words = unled(text)

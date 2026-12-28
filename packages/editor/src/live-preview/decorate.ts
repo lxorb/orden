@@ -15,7 +15,7 @@ import { askingAt, asksMoved } from '../ai/run'
 import { concealable, hide, meta } from './conceal'
 import { blockDecorations, equationsOf, settingsChanged } from './blocks'
 import { dragging } from './dragging'
-import { blockMarkRevealed, lineRevealed, overlaps, quietMarks, revealed } from './reveal'
+import { blockMarkRevealed, caretTaken, lineRevealed, overlaps, quietMarks, revealed } from './reveal'
 import { MathWidget, RENDERED_LANGUAGES } from './render'
 import { mathsOf } from '../markdown/maths'
 import { emojiFor } from '../emoji'
@@ -651,7 +651,7 @@ export const livePreviewDecorations = ViewPlugin.fromClass(
       if (update.startState.facet(imageNotes) !== update.state.facet(imageNotes)) this.hearNotes()
       const held = update.state.field(dragging, false)
       const released = update.startState.field(dragging, false) && !held
-      const settled = update.selectionSet && !held
+      const settled = (update.selectionSet || caretTaken(update)) && !held
       const reparsed = syntaxTree(update.state) !== syntaxTree(update.startState)
       const asked = asksMoved(update.startState, update.state)
       const sealed =

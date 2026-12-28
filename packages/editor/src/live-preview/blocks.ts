@@ -34,7 +34,7 @@ import { type Place, placeOf, selectedOver, standsAlone, tableWrite } from '../t
 import { parseLedTable } from '../table/model'
 import { TableWidget } from '../table/widget'
 import { dragging } from './dragging'
-import { noReveal, overlaps } from './reveal'
+import { caretTaken, noReveal, overlaps } from './reveal'
 import {
   BaseWidget,
   ChartWidget,
@@ -478,7 +478,7 @@ export const blockDecorations = StateField.define<Blocks>({
     const reparsed = syntaxTree(transaction.state) !== syntaxTree(transaction.startState)
     const held = transaction.state.field(dragging, false) === true
     if (transaction.startState.field(dragging, false) === true && !held) return drawn(chosen)
-    if (!transaction.docChanged && !transaction.selection && !reparsed) return value
+    if (!transaction.docChanged && !transaction.selection && !reparsed && !caretTaken(transaction)) return value
     if (!transaction.docChanged && !reparsed) {
       if (held) return chosen === value.chosen ? value : { ...value, chosen }
       const ranges = [...transaction.startState.selection.ranges, ...transaction.state.selection.ranges]
