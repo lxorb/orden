@@ -1,4 +1,3 @@
-import { untilLoaded } from '@orden/contracts'
 import {
   isBoolean,
   isNumber,
@@ -67,7 +66,7 @@ export class DeviceView {
     this.kept.recent.change((recent) =>
       [path, ...recent.filter((entry) => !samePath(entry, path))].slice(0, RECENT_LIMIT),
     )
-    void untilLoaded(() => import('../../matching/src/api')).then((one) => one.frecency.use(`note:${path}`))
+    void import('../../matching/src/api').then((one) => one.frecency.use(`note:${path}`))
   }
   unremember(path: string) {
     this.kept.recent.change((recent) => recent.filter((entry) => !samePath(entry, path)))
@@ -107,7 +106,7 @@ export class DeviceView {
     if (outlives(op, op.path)) return
     const stays = (path: string) => outlives(op, path)
     this.kept.recent.change((recent) => recent.filter(stays))
-    void untilLoaded(() => import('../../matching/src/api')).then((one) => one.frecency.keepNotes(stays))
+    void import('../../matching/src/api').then((one) => one.frecency.keepNotes(stays))
   }
   keepOpen(root: string, spelled: (path: string) => string | null) {
     this.reopen((path) => (withinSpace(root, path) === null ? path : spelled(path)))

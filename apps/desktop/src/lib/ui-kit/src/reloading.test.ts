@@ -1,6 +1,6 @@
 import { memoryStorage } from '../../../../test/storage'
 import { afterEach, beforeEach, describe, expect, type Mock, test, vi } from 'vitest'
-import { entryOf, verdict } from './reload-when'
+import { entryOf, verdict } from './reloading.svelte'
 
 function page(entry: string): string {
   return [
@@ -235,31 +235,6 @@ describe('a piece that did not arrive', () => {
     expect(serve).toHaveBeenCalledTimes(2)
     expect(reload).toHaveBeenCalledOnce()
   })
-  test.each([true, false])(
-    'with the site out of reach, says so at once only where nobody caught it: %s',
-    async (uncaught) => {
-      serve.mockImplementationOnce(() => Promise.reject(new TypeError('Failed to fetch')))
-      const { reloading } = await watching()
-      const reason = new TypeError('Failed to fetch dynamically imported module: /assets/ops-9f.js')
-      preloadError(reason)
-      if (uncaught) events.dispatchEvent(Object.assign(new Event('unhandledrejection'), { reason }))
-      await after(0)
-      expect(reloading.shown).toBe(uncaught)
-      reloading.again()
-      expect(reloading.shown).toBe(false)
-    },
-  )
-  test('offers Reload when what answers did not arrive either', async () => {
-    vi.doMock('./reload-when', () => {
-      throw new TypeError('Failed to fetch dynamically imported module')
-    })
-    const { reloading } = await watching()
-    failedImport()
-    await after(HANDS_OFF)
-    expect(reloading.offered).toBe(true)
-    expect(serve).not.toHaveBeenCalled()
-    vi.doUnmock('./reload-when')
-  })
   test('the network coming back asks nothing when nothing went missing', async () => {
     await watching()
     events.dispatchEvent(new Event('online'))
@@ -275,7 +250,6 @@ describe('an error thrown inside the first step after a piece arrived', () => {
     ['a slip in the code', new TypeError("Cannot read properties of undefined (reading 'id')")],
     ['nothing at all', undefined],
   ])('is %s, not a missing piece: nothing is asked, offered or reloaded', async (_, error) => {
-    await import('./reload-when')
     const { reloading } = await watching()
     const event = preloadError(error)
     await after(HANDS_OFF * 5)
@@ -285,7 +259,6 @@ describe('an error thrown inside the first step after a piece arrived', () => {
     expect(reload).not.toHaveBeenCalled()
   })
   test('does not stand in for a missing piece when the network comes back', async () => {
-    await import('./reload-when')
     await watching()
     preloadError(new Error('no such note'))
     events.dispatchEvent(new Event('online'))
@@ -297,7 +270,7 @@ describe('work behind a piece that did not arrive', () => {
   async function offline(answer = () => Promise.resolve(new Response(page(RUNNING)))) {
     serve.mockImplementation(answer)
     const { reloading } = await watching()
-    const { onceLoaded, pressLoaded: pressed, untilLoaded } = await import('@orden/contracts')
+    const { onceLoaded, pressLoaded: pressed, arrived } = await import('@orden/contracts')
     const pressLoaded = (load: () => Promise<string>) => pressed(onceLoaded(load))
     const did: string[] = []
     const lost = () => {
@@ -309,12 +282,12 @@ describe('work behind a piece that did not arrive', () => {
       return { load, arrives: () => load.mockResolvedValue('in') }
     }
     const works = (name: string) => () => void did.push(name)
-    return { reloading, pressLoaded, untilLoaded, did, lost, works }
+    return { reloading, pressLoaded, arrived, did, lost, works }
   }
   test('is done once when the network is back', async () => {
-    const { untilLoaded, did, lost, works } = await offline()
+    const { arrived, did, lost, works } = await offline()
     const { load, arrives } = lost()
-    void untilLoaded(load).then(works('swept'))
+    void arrived(load).then(works('swept'))
     await after(HANDS_OFF)
     expect([load.mock.calls.length, did]).toEqual([2, []])
     arrives()
@@ -327,9 +300,9 @@ describe('work behind a piece that did not arrive', () => {
     ['the site answers with the same build', undefined],
     ['the site is out of reach', () => Promise.reject(new TypeError('Failed to fetch'))],
   ])('is done by itself when no event says the network is back and %s', async (_, answer) => {
-    const { reloading, untilLoaded, did, lost, works } = await offline(answer)
+    const { reloading, arrived, did, lost, works } = await offline(answer)
     const { load, arrives } = lost()
-    void untilLoaded(load).then(works('swept'))
+    void arrived(load).then(works('swept'))
     await after(HANDS_OFF)
     arrives()
     await after(HANDS_OFF * 30)
@@ -381,22 +354,67 @@ describe('work behind a piece that did not arrive', () => {
     await after(HANDS_OFF)
     expect([did, reloading.shown]).toEqual([['older', 'newer'], false])
   })
+  test('is offered again also when the piece it asked for waits for another one', async () => {
+    const { reloading, pressLoaded, arrived, did, lost, works } = await offline(() =>
+      Promise.reject(new TypeError('Failed to fetch')),
+    )
+    const { load, arrives } = lost()
+    void pressLoaded(() => arrived(load)).then(works('shown'))
+    await after(HANDS_OFF)
+    expect([did, reloading.shown]).toEqual([[], true])
+    arrives()
+    reloading.again()
+    await after(HANDS_OFF)
+    expect([did, reloading.shown]).toEqual([['shown'], false])
+  })
+  test('goes on by itself when its own piece was only slow and another one is missing', async () => {
+    const { reloading, pressLoaded, arrived, did, lost, works } = await offline(() =>
+      Promise.reject(new TypeError('Failed to fetch')),
+    )
+    void arrived(lost().load).then(works('swept'))
+    let come: (part: string) => void = () => undefined
+    void pressLoaded(() => arrived(() => new Promise((resolve) => (come = resolve)))).then(works('shown'))
+    await after(HANDS_OFF)
+    expect(reloading.shown).toBe(true)
+    come('in')
+    await after(HANDS_OFF)
+    expect([did, reloading.shown]).toEqual([['shown'], false])
+  })
+  test.each([
+    ['a click', true],
+    ['keydown', false],
+  ])('a piece asked for right after %s is offered again: %s', async (last, offered) => {
+    const { reloading, arrived, did, lost, works } = await offline(() =>
+      Promise.reject(new TypeError('Failed to fetch')),
+    )
+    vi.stubGlobal('navigator', { userActivation: { isActive: true } })
+    events.dispatchEvent(new Event('click'))
+    if (!offered) events.dispatchEvent(new Event(last))
+    const { load, arrives } = lost()
+    void arrived(load).then(works('sent'))
+    await after(HANDS_OFF)
+    expect([did, reloading.shown]).toEqual([[], offered])
+    arrives()
+    reloading.again()
+    await after(HANDS_OFF)
+    expect([did, reloading.shown]).toEqual([['sent'], false])
+  })
   test('lets go of what it holds when the piece went with a newer build, so the page can load again', async () => {
-    const { reloading, pressLoaded, untilLoaded, did, lost, works } = await offline(() =>
+    const { reloading, pressLoaded, arrived, did, lost, works } = await offline(() =>
       Promise.resolve(new Response(page('/assets/index-new.js'))),
     )
     const { busy } = await import('./busy.svelte')
     reloading.watch(() => Promise.resolve(!busy.active))
     busy.start('Exporting', () => pressLoaded(lost().load).then(works('exported')))
-    busy.start('Closing', () => untilLoaded(lost().load).then(works('closed')))
+    busy.start('Closing', () => arrived(lost().load).then(works('closed')))
     await after(HANDS_OFF * 2)
     expect([did, busy.active]).toEqual([[], false])
     expect(reload).toHaveBeenCalled()
   })
   test('fails at once and once when the piece is there and the work itself fails', async () => {
-    const { untilLoaded } = await offline()
+    const { arrived } = await offline()
     const load = vi.fn(() => Promise.reject(new Error('no such note')))
-    await expect(untilLoaded(load)).rejects.toThrow('no such note')
+    await expect(arrived(load)).rejects.toThrow('no such note')
     expect(load).toHaveBeenCalledTimes(1)
   })
 })

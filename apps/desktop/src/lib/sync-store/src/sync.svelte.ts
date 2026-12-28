@@ -12,7 +12,6 @@ import {
   type SyncWhere,
   unawaited,
   whenPortProvided,
-  untilLoaded,
   pressLoaded,
 } from '@orden/contracts'
 import type { FileOp } from '../../file-ops/src/api'
@@ -21,11 +20,11 @@ type Runner = (typeof import('../../sync-client/src/api'))['runner']
 let loaded: Runner | null = null
 const theRunner = async (): Promise<Runner> => {
   await startup.turn('rooms')
-  loaded = (await untilLoaded(() => import('../../sync-client/src/api'))).runner
+  loaded = (await import('../../sync-client/src/api')).runner
   return loaded
 }
 const owedPart = onceLoaded(() => import('../../space-owed/src/api'))
-async function owing(signIn: SignIn | null, loading: typeof pressLoaded = untilLoaded) {
+async function owing(signIn: SignIn | null, loading: typeof pressLoaded = (load) => load()) {
   const owed = await loading(owedPart)
   const who = owed.holder()
   return signIn?.stands() && who ? { ...owed, signIn, who } : null
@@ -91,7 +90,7 @@ class Sync {
   }
   private async handedOver(guestId: string): Promise<void> {
     try {
-      const { runner } = await untilLoaded(() => import('../../sync-client/src/api'))
+      const { runner } = await import('../../sync-client/src/api')
       if (await runner.handOver(guestId)) account.handedOver(guestId)
     } catch (error) {
       log('warn', `sync: what the guest here left unsent was not handed over - ${String(error)}`)

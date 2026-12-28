@@ -1,5 +1,4 @@
 import { untrack } from 'svelte'
-import { untilLoaded } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { amend, heardElsewhere, isNative, isRecord, stored, storedText } from '../../platform/src/api'
 import { joining } from '../../sharing/src/api'
@@ -65,6 +64,6 @@ export function firstStart(): void {
   if (account.restoring && (!length || owed)) return
   const invited = joining.invitation !== null || joining.step !== null
   if (isNative && !invited && (length ? owed : makes())) {
-    void untilLoaded(() => import('./first-space.svelte')).then(({ firstSpace }) => firstSpace.start())
+    void import('./first-space.svelte').then(({ firstSpace }) => firstSpace.start())
   } else if (!gate.showing) gate.letGo()
 }

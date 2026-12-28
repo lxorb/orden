@@ -1,6 +1,7 @@
 import { newKey, WrongSecret } from '@orden/pass/crypto'
 import { openFile, partsOf, sealFile, sealFileKey } from '@orden/pass/files'
 import type { Attachment } from '@orden/pass/types'
+import { account, BASE } from '../../accounts/src/api'
 import { fileApi, FileRefused, type FileApi } from './file-api'
 import { readFileParts, writeFileParts, type FilePartRow } from './local'
 import { newId } from './rows'
@@ -17,10 +18,7 @@ export class NotHere extends Error {
     this.name = 'NotHere'
   }
 }
-export async function accountFiles(): Promise<FileApi | null> {
-  const { account, BASE } = await import('../../accounts/src/api')
-  return account.me && fileApi(BASE, account.me)
-}
+export const accountFiles = (): Promise<FileApi | null> => Promise.resolve(account.me && fileApi(BASE, account.me))
 interface Owner {
   id: string
   itemKey: Uint8Array<ArrayBuffer>

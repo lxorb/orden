@@ -122,6 +122,22 @@ const IMPORTERS: Readonly<Record<FormatId, Importer>> = {
   markdown: plain('markdown'),
   pandoc: { read: () => Promise.resolve({ format: 'pandoc', files: [], lost: [] }) },
 }
+export const readers = () =>
+  Promise.all([
+    import('./bear'),
+    import('./evernote'),
+    import('./journal'),
+    import('./keep'),
+    import('./logseq'),
+    import('./notion'),
+    import('./pdf-pages'),
+    import('./plain'),
+    import('./roam'),
+    import('./table'),
+    import('./todoist'),
+    import('./tomboy'),
+    import('jszip'),
+  ])
 export async function readAs(
   format: FormatId,
   given: readonly Source[],

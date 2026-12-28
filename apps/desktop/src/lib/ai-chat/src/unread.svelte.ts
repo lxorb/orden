@@ -1,4 +1,4 @@
-import { type SidebarTool, untilLoaded } from '@orden/contracts'
+import { type SidebarTool } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 
 export const chatsUnread = $state({ any: false })
@@ -11,7 +11,7 @@ export function panelKeepsUnread(): void {
 }
 export async function lookAtLaunch(spaces: readonly string[]): Promise<void> {
   if (kept || !spaces.length) return
-  const { listEveryThread, unreadOf } = await untilLoaded(() => import('./chat/threads'))
+  const { listEveryThread, unreadOf } = await import('./chat/threads')
   const heads = await listEveryThread(spaces).catch(() => [])
   if (!keeps()) chatsUnread.any = unreadOf(heads).size > 0
 }

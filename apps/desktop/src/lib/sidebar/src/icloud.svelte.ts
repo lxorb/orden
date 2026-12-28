@@ -1,4 +1,3 @@
-import { untilLoaded } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
 import { SvelteSet } from 'svelte/reactivity'
 import type { Fetching } from '../../crate/src/api'
@@ -18,7 +17,7 @@ class ICloud {
       return
     }
     this.coming.delete(one.path)
-    void untilLoaded(() => import('../../workspace/src/api')).then(({ workspace }) => workspace.loadTree())
+    void import('../../workspace/src/api').then(({ workspace }) => workspace.loadTree())
   }
 }
 export const icloud = new ICloud()

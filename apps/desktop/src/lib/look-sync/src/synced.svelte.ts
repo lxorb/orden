@@ -1,4 +1,4 @@
-import { untilLoaded, whenLoaded } from '@orden/contracts'
+import { whenLoaded } from '@orden/contracts'
 import { lookIn, type Look } from '@orden/sync-core'
 import { untrack } from 'svelte'
 import { theme } from '../../theme/src/api'
@@ -17,9 +17,11 @@ let started = false
 export async function syncLook(following: Following = {}): Promise<void> {
   if (started) return
   started = true
-  const [{ account, AccountOwed, api, heardSettings }, { hub }, { every, keep, storedText }] = await untilLoaded(() =>
-    Promise.all([import('../../accounts/src/api'), import('../../hub/src/api'), import('../../platform/src/api')]),
-  )
+  const [{ account, AccountOwed, api, heardSettings }, { hub }, { every, keep, storedText }] = await Promise.all([
+    import('../../accounts/src/api'),
+    import('../../hub/src/api'),
+    import('../../platform/src/api'),
+  ])
   const wearable = following.wearable ?? ((look: Look) => look)
   const looks = new LookSync({
     owed: (taken) => new AccountOwed('orden:look-owed', ['look'], taken),

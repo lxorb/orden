@@ -1,5 +1,5 @@
 import { protection } from './protect/src/api'
-import { needPort, providePort, type SpaceLook, unawaited, untilLoaded } from '@orden/contracts'
+import { needPort, providePort, type SpaceLook, unawaited } from '@orden/contracts'
 import { folderOf, listedSpaceAt, within } from './platform/src/api'
 import { outsideHearing, workspace, howFor } from './workspace/src/api'
 import { forgetRootsMoved, rootsMoved } from './workspace/src/roots-moved'
@@ -57,7 +57,7 @@ providePort('sync.workspace', {
   fileCame: (path, kind, back) => workspace.fileCame(path, kind, back),
   revived: (path, back) => workspace.revived(path, back),
   fileWritten: (path) => {
-    void untilLoaded(() => import('./pdf/src/api')).then((pdf) => {
+    void import('./pdf/src/api').then((pdf) => {
       pdf.sheetArrived(path)
       pdf.paperRewritten(path)
     })
@@ -93,5 +93,5 @@ providePort('sync.workspace', {
   rootMoves: () => rootsMoved(),
   forgetRootMoves: () => forgetRootsMoved(),
   hearSpaces: async (heard) => (await outsideHearing()).theWatch.heardBy(heard),
-  heardOutside: (news) => unawaited(untilLoaded(outsideHearing).then(({ heardNews }) => heardNews(news))),
+  heardOutside: (news) => unawaited(outsideHearing().then(({ heardNews }) => heardNews(news))),
 })

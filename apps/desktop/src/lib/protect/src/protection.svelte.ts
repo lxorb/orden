@@ -1,5 +1,5 @@
 import { fitted } from '@orden/markdown/paths'
-import { providePort, untilLoaded } from '@orden/contracts'
+import { providePort } from '@orden/contracts'
 import { foreignCopy } from '@orden/sync-core'
 import {
   foldsIn,
@@ -416,7 +416,7 @@ export class Protection {
       const kept = spaces[from]
       return kept ? { ...without(spaces, from), [to]: kept } : spaces
     })
-    if (moved) void untilLoaded(buried).then((one) => one.moveSpace(from, to))
+    if (moved) void buried().then((one) => one.moveSpace(from, to))
   }
   async forget(root: string, back?: string): Promise<void> {
     const burying = await buried()

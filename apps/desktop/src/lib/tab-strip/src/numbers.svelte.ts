@@ -1,5 +1,5 @@
 import { mount } from 'svelte'
-import { untilLoaded, pressLoaded } from '@orden/contracts'
+import { pressLoaded } from '@orden/contracts'
 import { shortcuts } from '../../shortcuts/src/api'
 import { essentials, tabOverview, workspace } from '../../workspace/src/api'
 import { invoke, isDesktop, quietly } from '../../platform/src/api'
@@ -56,7 +56,7 @@ class Numbers {
     })
     document.addEventListener('visibilitychange', () => this.released())
     if (isDesktop) {
-      void untilLoaded(() => import('@tauri-apps/api/window')).then(({ getCurrentWindow }) =>
+      void import('@tauri-apps/api/window').then(({ getCurrentWindow }) =>
         getCurrentWindow().onFocusChanged(({ payload }) => {
           if (!payload) this.released()
         }),

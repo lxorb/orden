@@ -1,4 +1,5 @@
 import { parts as documents } from './documents/src/api'
+import { parts as fileUndo } from './file-undo/src/api'
 import { parts as linkFormat } from './link-format/src/api'
 import { parts as linkIndex } from './link-index/src/api'
 import { parts as platform } from './platform/src/api'
@@ -15,6 +16,7 @@ import { parts as workspace } from './workspace/src/api'
 export const noteParts = () =>
   Promise.all([
     documents(),
+    fileUndo(),
     linkFormat(),
     linkIndex(),
     platform(),

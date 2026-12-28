@@ -1,8 +1,8 @@
-import { lateParts, onceLoaded, type When } from './loading'
+import { lateParts, type Once, onceLoaded, pressLoaded, type When } from './loading'
 import type { CommandExtension } from './shell'
 
 type Runs = Readonly<Record<string, () => void>>
-const loads = new Map<string, () => Promise<Runs>>()
+const loads = new Map<string, Once<Runs>>()
 function held(key: string, load: () => Promise<Runs>, when?: When): () => void {
   const once = onceLoaded(load, when)
   loads.set(key, once)
@@ -16,7 +16,7 @@ export const registerCommand = (id: string, load: () => Promise<() => void>, whe
   held(id, async () => ({ [id]: await load() }), when)
 export async function runCommand(id: string): Promise<boolean> {
   const load = loads.get(id) ?? loads.get(id.slice(0, id.indexOf('.') + 1))
-  const run = load ? (await load().catch(() => null))?.[id] : undefined
+  const run = load ? (await pressLoaded(load).catch(() => null))?.[id] : undefined
   if (!run) return false
   run()
   return true

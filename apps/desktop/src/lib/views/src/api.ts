@@ -2,7 +2,9 @@ import { HERE, onceLoaded, pressLoaded } from '@orden/contracts'
 import type { TabKindParts } from '@orden/contracts'
 
 export const loadViewTab = () => import('./ViewTab.svelte')
-export const startRunner = (): Promise<void> => import('./runner.svelte').then(() => undefined)
+export const startRunner = () => Promise.all([import('./runner.svelte'), import('./order-paths')])
+export const orderMoved: typeof import('./order-paths').orderMoved = (...args) =>
+  import('./order-paths').then((one) => one.orderMoved(...args))
 export const baseOpening = () => import('./open')
 export const baseMounting = () => import('./mount')
 export const rowsCopied = () => import('./running')
@@ -18,8 +20,6 @@ export const viewCommands = {
   'views.pick-template': () => void pickTemplate(),
   'views.todos': () => void pressLoaded(todosEntry).then(({ showTodos }) => showTodos()),
 }
-export const orderMoved: typeof import('./order-paths').orderMoved = (...args) =>
-  import('./order-paths').then((one) => one.orderMoved(...args))
 export const viewTabKind: TabKindParts = {
   open: async (path, how) => {
     ;(await baseOpening()).openBaseFile(path, how)

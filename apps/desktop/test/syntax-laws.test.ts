@@ -55,6 +55,7 @@ test('every law is on for the files it names, whatever other laws the same files
       'front-fallback',
       'top-await',
       'sought-words',
+      'lost-in-then',
     ],
     [
       'one-note-reader',
@@ -72,6 +73,7 @@ test('every law is on for the files it names, whatever other laws the same files
       'front-fallback',
       'top-await',
       'sought-words',
+      'lost-in-then',
     ],
     ['one-note-reader', 'one-copy', 'line-lead', 'one-storage', 'stored-fetch', 'sought-words'],
     ['stand-ins', 'own-storage', 'read-by-path', 'empty-passes'],

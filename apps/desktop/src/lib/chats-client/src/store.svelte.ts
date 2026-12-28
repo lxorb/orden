@@ -4,7 +4,7 @@ import { type Seen, seenBy } from '@orden/chats/hidden'
 import { ulid } from '@orden/chats/ids'
 import { MOST_BODY, MOST_FILES, UNSEND_WITHIN } from '@orden/chats/limits'
 import { categoryNameOf, type ChatCategory, chatPokeOf, isWho } from '@orden/chats/wire'
-import { unawaited, untilLoaded } from '@orden/contracts'
+import { unawaited } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import type { Departures } from '../../departures/src/api'
 import { isNative, amend, found, log, stored } from '../../platform/src/api'
@@ -127,7 +127,7 @@ class Store {
       remoteFor(this.on, id, (listed) => {
         if (this.account !== id) return
         if (listed.categories) this.toldCategories = listed.categories
-        void untilLoaded(() => import('./deleting')).then(({ endOwed }) => endOwed(listed.chats))
+        void import('./deleting').then(({ endOwed }) => endOwed(listed.chats))
       }),
       () => this.me,
     )
@@ -185,7 +185,7 @@ class Store {
       if (!files) await later(readFiles, () => engine.flushAll())
     }
     unawaited(resume())
-    unawaited(untilLoaded(() => import('./voice')).then((voice) => voice.finishLeft(id)))
+    unawaited(import('./voice').then((voice) => voice.finishLeft(id)))
     await refresh()
     if (this.here !== here) return
     this.ready = true
@@ -346,7 +346,7 @@ class Store {
       scheduled: (chat) => this.scheduled(chat),
       profile: (chat, who) => {
         if (!who.startsWith('user:')) return
-        void untilLoaded(() => import('../../profiles/src/api')).then(({ people }) =>
+        void import('../../profiles/src/api').then(({ people }) =>
           people.refresh({ ids: [who.slice(5)], space: this.entry(chat)?.space }),
         )
         this.people.forget()

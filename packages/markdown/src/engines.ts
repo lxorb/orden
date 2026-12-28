@@ -1,4 +1,3 @@
-import { untilLoaded } from '@orden/contracts'
 import { door } from './door'
 
 type Maths = (typeof import('./maths'))['default']
@@ -11,8 +10,6 @@ const fetchMaths = door(async () => {
 const fetchEmoji = door(async () => {
   useEmoji(await import('node-emoji'))
 })
-const mathsThere = door(() => untilLoaded(fetchMaths))
-const emojiThere = door(() => untilLoaded(fetchEmoji))
 export const MOST_EMS = 100
 const listeners = new Set<() => void>()
 function landed() {
@@ -28,8 +25,8 @@ export function useEmoji(table: Emoji) {
   emoji = table
   landed()
 }
-export const loadMaths = (): Promise<void> => (maths ? Promise.resolve() : mathsThere())
-export const loadEmoji = (): Promise<void> => (emoji ? Promise.resolve() : emojiThere())
+export const loadMaths = (): Promise<void> => (maths ? Promise.resolve() : fetchMaths())
+export const loadEmoji = (): Promise<void> => (emoji ? Promise.resolve() : fetchEmoji())
 const hasMaths = (source: string): boolean => source.includes('$')
 const SHORTCODE = /:[a-z0-9_+-]+:/i
 const hasEmoji = (source: string): boolean => source.includes(':') && SHORTCODE.test(source)

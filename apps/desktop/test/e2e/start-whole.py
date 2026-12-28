@@ -61,6 +61,34 @@ def one_file_lost(browser) -> None:
             DRIVE.check(left == [0] and len(seen) in AGAIN[name], f"{path} without {name} started {len(seen)} times")
             page.context.close()
 @DRIVE.part(bare=True)
+def parts_lost_after_the_start_come_back(browser) -> None:
+    page = DRIVE.page(browser, errors=False)
+    away = [False]
+    lost_parts: set[str] = set()
+    came: set[str] = set()
+    def answer(route) -> None:
+        name = route.request.url.rsplit("/", 1)[-1]
+        if away[0] and name.endswith(".js") and "-worker-" not in name:
+            lost_parts.add(name)
+            route.abort("connectionaborted")
+        else:
+            came.add(name)
+            route.fallback()
+    page.context.route("**/assets/*", answer)
+    go(page, "/")
+    page.locator(PAGES["/"]).first.wait_for(state="attached")
+    away[0] = True
+    page.wait_for_function("performance.now() > 8000")
+    away[0] = False
+    page.evaluate("dispatchEvent(new Event('online'))")
+    for _ in range(600):
+        if lost_parts <= came:
+            break
+        DRIVE.settled(page)
+    print(f"{len(lost_parts)} parts were lost")
+    DRIVE.check(lost_parts and lost_parts <= came, f"of {len(lost_parts)} lost parts these never came: {sorted(lost_parts - came)}")
+    page.context.close()
+@DRIVE.part(bare=True)
 def part_asked_late_lost(browser) -> None:
     page = DRIVE.page(browser, errors=False)
     held = set(re.findall(r"/assets/[^\"]+", (DRIVE.folder / "pass.html").read_text(encoding="utf-8")))

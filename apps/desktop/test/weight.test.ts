@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { dirname, isAbsolute, join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, test } from 'vitest'
 
@@ -144,7 +144,7 @@ describe('what the app evaluates before it draws anything', () => {
 })
 describe('what notes are kept with', () => {
   const FETCH = /(?<!typeof |Loaded\(\(\) => )import\(\s*'([^']+)'\s*\)/g
-  const BEGUN = /untilLoaded\(\(\) =>\s*(?:Promise\.all\(\[)?import\('([^']+)'\)/g
+  const BEGUN = /(?:void|=) (?:Promise\.all\(\[)?import\('([^']+)'\)/g
   const LIB = join(import.meta.dirname, '../src/lib')
   const targets = (file: string, pattern = FETCH, from = 0) =>
     [...readFileSync(file, 'utf8').slice(from).matchAll(pattern)].flatMap(([, one = '']) =>
@@ -152,7 +152,7 @@ describe('what notes are kept with', () => {
         ? []
         : [(one.startsWith('.') ? relativeFile(file, one) : workspaceFile(one)) ?? one],
     )
-  test('is all there once the app has started, or is asked for until it is', () => {
+  test('is all there once the app has started', () => {
     const list = readFileSync(join(LIB, 'note-parts.ts'), 'utf8')
     const modules = [...list.matchAll(/'\.\/([\w-]+)\/src\/api'/g)].map(([, one = '']) => join(LIB, one, 'src'))
     const parts = modules.flatMap((folder) => {
@@ -162,7 +162,7 @@ describe('what notes are kept with', () => {
     })
     const begun = ['start.ts', 'later.ts'].flatMap((one) => targets(join(LIB, one), BEGUN))
     const fetched = [...parts, ...begun]
-    const there = new Set([...graph.files, ...fetched, ...eagerGraph(...fetched.filter(isAbsolute)).files])
+    const there = new Set(fetched)
     const read = modules.flatMap((folder) =>
       readdirSync(folder, { recursive: true, encoding: 'utf8' })
         .filter((one) => /\.(ts|svelte)$/.test(one) && !one.includes('.test.'))

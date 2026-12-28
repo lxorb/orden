@@ -1,4 +1,3 @@
-import { untilLoaded } from '@orden/contracts'
 import type { Listed, SpaceChange } from '../../../crate/src/api'
 import { joinPath, keptShaped, log } from '../../../platform/src/api'
 import { idOf } from './difference'
@@ -8,7 +7,7 @@ import { mountOf, rootAt } from './roots'
 export async function mountedFor(root: string): Promise<boolean> {
   if (mountOf(root)) return true
   if (!keptShaped(root)) return false
-  const { keptSpaces } = await untilLoaded(() => import('./spaces'))
+  const { keptSpaces } = await import('./spaces')
   await keptSpaces().catch((error: unknown) => {
     log('warn', `spaces: the kept ones cannot be listed: ${String(error)}`)
   })

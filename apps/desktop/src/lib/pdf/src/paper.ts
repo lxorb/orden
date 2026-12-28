@@ -1,4 +1,4 @@
-import { type Into, pathOf, type Reach, reachOf, unawaited, untilLoaded } from '@orden/contracts'
+import { type Into, pathOf, type Reach, reachOf, unawaited } from '@orden/contracts'
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import { lentRewritten, type OpenPdf, openBytes, openDocument, unreadable } from './document'
 import { matrixOf, type Transform } from './highlights'
@@ -487,7 +487,7 @@ function readAnew(path: string): void {
     if (one.key.split('\n').some((place) => pathKey(place) === wanted)) forget(one)
   }
   editions.set(wanted, (editions.get(wanted) ?? 0) + 1)
-  void untilLoaded(() => import('./extract')).then((index) => index.papersChanged())
+  void import('./extract').then((index) => index.papersChanged())
 }
 const rewritten = inEveryWindow('paper-written', readAnew)
 export const papersCaughtUp = inEveryWindow('papers-caught-up', (root) => {
@@ -503,7 +503,7 @@ function forget(one: Held | undefined) {
   one.unheld.cancel()
   for (const drawing of [...one.drawn.values()]) drop(drawing)
   void one.away?.then(async (doc) => {
-    if (doc !== null) (await untilLoaded(async () => paperAway()))?.closeAway(doc)
+    if (doc !== null) (await paperAway())?.closeAway(doc)
   })
   void one.open.then(({ pdf }) => pdf.close()).catch(quietly)
 }

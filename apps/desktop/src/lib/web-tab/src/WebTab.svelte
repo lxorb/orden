@@ -8,7 +8,7 @@
   import { inkOf } from '../../glyphs/src/api'
   import ArrowLeft from 'lucide/dist/esm/icons/arrow-left.mjs'
   import ArrowRight from 'lucide/dist/esm/icons/arrow-right.mjs'
-  import { onceLoaded, whenLoaded, settingsWindow, pressLoaded, untilLoaded } from '@orden/contracts'
+  import { onceLoaded, whenLoaded, settingsWindow, pressLoaded } from '@orden/contracts'
   import {
     dropOver,
     Cross,
@@ -254,7 +254,7 @@
     let gone = false
     if (isDesktop) {
       void extensions.start()
-      void untilLoaded(() => import('../../windows/src/api'))
+      void import('../../windows/src/api')
         .then(({ hearHere }) =>
           hearHere('orden://keyboard-left-page', (said) => {
             if (said.tab !== tab.id) return

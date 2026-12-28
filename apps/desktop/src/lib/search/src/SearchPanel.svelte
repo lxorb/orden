@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-  import { onceLoaded, untilLoaded, pressLoaded } from '@orden/contracts'
+  import { onceLoaded, pressLoaded } from '@orden/contracts'
   import type { Entry } from '@orden/contracts'
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
@@ -28,7 +28,7 @@
   const SWAP = 'M1.8 4h7.4M7.4 2.2 9.2 4 7.4 5.8M11.2 9H3.8M5.6 7.2 3.8 9l1.8 1.8'
   const TICK = 'M2.6 6.6 5 9l5.4-5.4'
   let warm = $state<Warming>()
-  void untilLoaded(searchWarmth).then((one) => (warm = one))
+  void searchWarmth().then((one) => (warm = one))
   let field = $state<HTMLInputElement>()
   let replacing = $state<HTMLInputElement>()
   $effect(() => {

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
+  arrived,
   agentRefusal,
   agentTabKindLoaded,
   agentTabKindParts,
@@ -49,7 +50,6 @@ import {
   tabKindParts,
   turned,
   unlike,
-  untilLoaded,
   whenLoaded,
   whenPortProvided,
   WriteRefused,
@@ -384,13 +384,16 @@ describe('loads', () => {
     })
     const loads = [vi.fn(() => Promise.resolve(2)), vi.fn(() => Promise.resolve(3))] as const
     const [early, late] = [onceLoaded(loads[0]), onceLoaded(loads[1], 'pressed')]
-    expect([await untilLoaded(() => Promise.resolve(1)), await pressLoaded(early), await pressLoaded(late)]).toEqual([
+    expect([await arrived(() => Promise.resolve(1)), await pressLoaded(early), await pressLoaded(late)]).toEqual([
       1, 2, 3,
     ])
     await Promise.all([early(), late()])
     expect(loads.map((load) => load.mock.calls.length)).toEqual([1, 1])
     expect([...fetchedAhead].filter((one) => one === early || one === late)).toEqual([early])
-    expect(asked).toEqual([false, true, true])
+    const unregister = registerCommand('time.start', () => Promise.resolve(() => undefined))
+    await runCommand('time.start')
+    expect(asked).toEqual([false, true, true, true])
+    unregister()
     stop()
   })
   it('runs a registered command once it loads, and answers false for one nobody registered or whose load fails', async () => {

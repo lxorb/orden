@@ -1,4 +1,4 @@
-import { HERE, portOf, untilLoaded } from '@orden/contracts'
+import { HERE, portOf } from '@orden/contracts'
 import type { FileDrawing } from '@orden/editor'
 import { door } from '@orden/markdown/door'
 import { decodeTarget } from '@orden/markdown/links'
@@ -14,7 +14,7 @@ const FALLBACK_WIDTH = 640
 const MOST_PIXELS = 4 * 1024 * 1024
 const DRAWN = 'embed-drawn'
 const SHEET = 'embed-sheet'
-const pdfPart = door(() => untilLoaded(() => import('../../pdf/src/api')))
+const pdfPart = door(() => import('../../pdf/src/api'))
 const current = new WeakMap<HTMLElement, symbol>()
 export function drawFile(card: HTMLElement, file: Drawn): () => void {
   let near = false

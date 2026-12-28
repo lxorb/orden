@@ -1,4 +1,4 @@
-import { unawaited, untilLoaded } from '@orden/contracts'
+import { unawaited } from '@orden/contracts'
 import {
   forget,
   heardElsewhere,
@@ -231,9 +231,7 @@ class Unlocks {
   private watch(): void {
     if (this.watching) return
     this.watching = true
-    void untilLoaded(() => import('../../accounts/src/api')).then(({ account }) =>
-      account.forgetWithSession(() => this.lockAll()),
-    )
+    void import('../../accounts/src/api').then(({ account }) => account.forgetWithSession(() => this.lockAll()))
   }
 }
 export const unlocks = new Unlocks()

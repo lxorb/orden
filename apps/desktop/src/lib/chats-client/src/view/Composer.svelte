@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-  import { onceLoaded, untilLoaded, pressLoaded } from '@orden/contracts'
+  import { onceLoaded, pressLoaded } from '@orden/contracts'
   import type { Member } from '@orden/chats'
   import { ASK_EVERYONE_PAST } from '@orden/chats/limits'
   import type * as Kit from '@orden/editor'
@@ -91,7 +91,7 @@
   onMount(() => {
     let gone = false
     let stop: (() => void) | undefined
-    void untilLoaded(() => import('@orden/editor')).then((loaded) => {
+    void import('@orden/editor').then((loaded) => {
       if (gone || !host) return
       kit = loaded
       stop = start(loaded, host)

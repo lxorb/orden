@@ -1,4 +1,5 @@
 import type { SignIn } from '../../accounts/src/api'
+import { copiedAttachment } from './attachments'
 import { fileApi, FileRefused, type FileApi } from './file-api'
 import { refusedWaiting, renamedWaiting, settledWaiting, waitingFiles, type FileWaiting } from './file-queue'
 import { readFileParts, type FilePartRow } from './local'
@@ -44,7 +45,6 @@ async function madeAnew(world: SyncWorld, files: WorldFiles, one: FileWaiting): 
     if (!place || !listed) return { change: { meta: [await settledWaiting(world.rows, one)] }, answer: 'sent' }
     const { item, key: itemKey } = place
     if (!mayEdit(held.vaults.get(item.vault)?.vault)) return { answer: 'stuck' }
-    const { copiedAttachment } = await import('./attachments')
     const own = { id: one.item, itemKey }
     const copy = await copiedAttachment(listed, await files.parts(one.item, one.file), own, own)
     if (!copy.files.length) return { answer: 'stuck' }

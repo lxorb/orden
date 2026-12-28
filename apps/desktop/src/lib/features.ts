@@ -14,7 +14,6 @@ import {
   registerSidebarPart,
   registerTabKind,
   runCommand,
-  whenPortProvided,
   fetchedAhead,
   onceLoaded,
   OPENCODE_GROUPS,
@@ -29,8 +28,8 @@ import { scratchpadPart } from './scratchpad/src/api'
 import { iconChoice } from './icon-picker/src/api'
 import { serveLinks } from './link-index/src/api'
 import { loadSearchPanel, search, searched, searchFrom, showSearch } from './search/src/api'
-import { keyboardDoors, notice, overlayScrollbar, partView, reloadWhen } from './ui-kit/src/api'
-import { samePath, idle, isDesktop } from './platform/src/api'
+import { keyboardDoors, notice, overlayScrollbar, partView } from './ui-kit/src/api'
+import { idle, isDesktop } from './platform/src/api'
 import { hiddenKinds } from './gates/src/api'
 import { loadSettingsPanel, settings } from './settings/src/api'
 import { loadPrivateMark, loadWebTab, siteDropping, webDataSheet } from './web-tab/src/api'
@@ -132,18 +131,6 @@ if (__ORDEN_APP__ === 'orden')
   registerSidebarPart({ id: 'tasks', toTab: () => runCommand('views.todos').then(() => undefined) })
 if (__ORDEN_APP__ === 'orden') registerFeature(() => import('./quick-add/src/api'))
 registerTabKind('view', async () => (await import('./views/src/api')).viewTabKind)
-whenPortProvided('workspace.view', (view) =>
-  view.follow((op) => {
-    const tree = view.tree
-    if (op.op !== 'moved' || op.kind === 'space' || !op.root || !tree || op.heard) return
-    const root = op.root
-    if (!samePath(root, view.activeRoot ?? '')) return
-    return (async () => {
-      const { orderMoved } = await import('./views/src/api')
-      await orderMoved(tree, root, op.from, op.to)
-    })().catch(() => undefined)
-  }),
-)
 if (__AI__) registerCommand('app.quick-question', async () => (await import('./ai-chat/src/api')).askQuickly)
 registerCommand('app.scratchpad', async () => (await import('./scratchpad/src/api')).toggleScratchpad)
 registerCommand('app.random-note', async () => {
@@ -358,7 +345,6 @@ export async function warmDoors(): Promise<void> {
       () => import('./back-swipe/src/api').then((one) => one.listenSwipes()),
       () => import('./tab-strip/src/api').then((one) => one.tabNumbers()),
       () => import('./tab-cycle/src/api'),
-      () => reloadWhen(),
       () => undoToastNotice.warm(),
       () => findBar(),
       () => loadFind(),

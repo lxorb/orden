@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { sayNotice, untilLoaded } from '@orden/contracts'
+  import { sayNotice } from '@orden/contracts'
   import { parseTodo, type TypedTodo } from '@orden/bases/language'
   import { todayOf } from '@orden/bases'
   import { enterSends, type IconNode, type MenuEntry, message } from '../../ui-kit/src/api'
@@ -81,7 +81,7 @@
   dictated(() => words)
   onMount(() => {
     input?.focus()
-    if (dictates) void untilLoaded(() => import('../../dictation/src/api')).then((one) => (speech = one))
+    if (dictates) void import('../../dictation/src/api').then((one) => (speech = one))
   })
   $effect(() => onpicking?.(over !== null))
   const offers = (token: Token) =>

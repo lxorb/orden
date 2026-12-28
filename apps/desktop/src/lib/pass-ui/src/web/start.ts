@@ -1,4 +1,3 @@
-import { untilLoaded } from '@orden/contracts'
 import { account } from '../../../accounts/src/api'
 import { collectErrors } from '../../../platform/src/api'
 import { choices } from '../../../modes/src/api'
@@ -12,7 +11,7 @@ export function startPassWeb(): () => void {
   collectErrors()
   viewport.start()
   theme.init()
-  void untilLoaded(() => import('../../../theme-looks/src/api')).then((one) => one.syncLook())
+  void import('../../../theme-looks/src/api').then((one) => one.syncLook())
   shortcuts.restore()
   choices.restore()
   void account.restore()

@@ -1,4 +1,3 @@
-import { untilLoaded } from '@orden/contracts'
 import { syntaxTree } from '@codemirror/language'
 import { EditorState, type Extension, type SelectionRange, StateEffect } from '@codemirror/state'
 import { EditorView, ViewPlugin, type ViewUpdate } from '@codemirror/view'
@@ -30,7 +29,7 @@ export const loadTableView = door(() =>
 )
 export function withTableView(run: () => void) {
   if (Made) run()
-  else void untilLoaded(loadTableView).then(run)
+  else void loadTableView().then(run)
 }
 function raise(dom: HTMLElement, editor: EditorView, { source }: TableWidget, from: number | null) {
   const model = parseLedTable(source)
@@ -184,7 +183,7 @@ export class TableWidget extends OrdenWidget {
     else {
       drawStill(wrap, model)
       still.set(wrap, { editor: view, text: this })
-      void untilLoaded(loadTableView)
+      void loadTableView()
     }
     return wrap
   }

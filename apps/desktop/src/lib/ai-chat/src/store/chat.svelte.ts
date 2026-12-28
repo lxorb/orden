@@ -1,7 +1,7 @@
 import { untrack } from 'svelte'
 import { answerThreadSpaces } from '../../../automation/src/api'
 import { afterQuiet, atMoment, found, whenQuiet, invoke, onceAFrame, log } from '../../../platform/src/api'
-import { onceLoaded, unawaited, untilLoaded, pressLoaded } from '@orden/contracts'
+import { onceLoaded, unawaited, pressLoaded } from '@orden/contracts'
 import { prompt } from '../../../ui-kit/src/api'
 import { owes, writing } from '../../../parting/src/api'
 import { workspace, agentMarks } from '../../../workspace/src/api'
@@ -1091,7 +1091,7 @@ class Chat implements Panel {
     this.list.again()
   }
 }
-const helpersLoaded = () => untilLoaded(() => import('../helpers/helpers.svelte'))
+const helpersLoaded = () => import('../helpers/helpers.svelte')
 export const chat = new Chat()
 void helpersLoaded().then(({ helpers }) => {
   helpers.released = (thread) => chat.closeSession(thread)

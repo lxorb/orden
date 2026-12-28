@@ -29,8 +29,8 @@ import { Relock } from '../../protect/src/api'
 import { passOn } from '../../gates/src/api'
 import { followed, forget, Kept, quietly, storedText, whenQuiet, windows } from '../../platform/src/api'
 import { adoptedChange } from './adopt'
-import type { AliasAccount } from './alias-account'
-import type { Picked } from './attachments'
+import { type AliasAccount, aliasAccountIn } from './alias-account'
+import { accountFiles, openedAttachment, type Picked } from './attachments'
 import { copySecret } from './clipboard'
 import { DeviceLock } from './device-lock.svelte'
 import { deviceRows } from './device-rows'
@@ -66,7 +66,7 @@ import {
   type Sharing,
   trustBackfilled,
 } from './share'
-import type { Signed } from './share-call'
+import { type Signed, signedSharing } from './share-call'
 import { mayHandOn, mayManage, vaultForNew } from './share-rules'
 import { accountKeyringOf, changedKeyring, supersededMeta, supersededOf } from './synced'
 import { trustWords, type TrustProblem } from './trust-problem'
@@ -103,12 +103,7 @@ interface OpenDoor {
 type Door = OpenDoor | { at: Exclude<PassState, 'open'> }
 const NO_VAULTS: Vault[] = []
 const NO_ITEMS: Item[] = []
-function files(): Promise<typeof import('./attachments')> {
-  return import('./attachments')
-}
-async function signed(): Promise<Signed> {
-  return (await import('./share-call')).signedSharing()
-}
+const signed = (): Promise<Signed> => Promise.resolve().then(signedSharing)
 async function keyringNow(): Promise<KeyringRow> {
   const row = await readKeyring()
   if (!row) throw new Error('pass: Pass is not set up on this device')
@@ -141,7 +136,7 @@ export class PassStore {
   error = $state<string | null>(null)
   conflict = $state(false)
   trustProblem = $state<string | null>(null)
-  fileSource: () => Promise<FileApi | null> = async () => (await files()).accountFiles()
+  fileSource: () => Promise<FileApi | null> = accountFiles
   synced: () => Promise<void> = () => Promise.resolve()
   private heardFor = $state<string | null>(null)
   private watchingAccount = false
@@ -309,7 +304,7 @@ export class PassStore {
   }
   async aliasProvider(): Promise<AliasAccount | null> {
     const text = await openedHere(this.held().opened, 'alias')
-    return text === null ? null : (await import('./alias-account')).aliasAccountIn(text)
+    return text === null ? null : aliasAccountIn(text)
   }
   async setAliasProvider(account: AliasAccount | null): Promise<void> {
     const key = account?.key.trim() ?? ''
@@ -329,7 +324,7 @@ export class PassStore {
     if (!attachment) throw new Error('pass: no such file')
     const others = [...held.places.values()].filter(({ row }) => row.id === id && row.vault !== item.vault)
     const vaults = [item.vault, ...others.map(({ row }) => row.vault)]
-    return await (await files()).openedAttachment({ id, itemKey }, vaults, attachment, this.fileSource)
+    return await openedAttachment({ id, itemKey }, vaults, attachment, this.fileSource)
   }
   refusedFiles(id: string): Promise<ReadonlyMap<string, string>> {
     return refusedUploads(deviceRows, id)

@@ -2,7 +2,7 @@
   import Copy from 'lucide/dist/esm/icons/copy.mjs'
   import LogOut from 'lucide/dist/esm/icons/log-out.mjs'
   import { tick, untrack } from 'svelte'
-  import { searching, untilLoaded } from '@orden/contracts'
+  import { searching } from '@orden/contracts'
   import FindBar from './FindBar.svelte'
   import { frontTakes, keyElsewhere, menu, scrollbar } from '../../ui-kit/src/api'
   import { copyText } from '../../ui-controls/src/api'
@@ -42,7 +42,7 @@
     let stop: (() => void) | null = null
     let stopped = false
     const mounting = () => import('../../views/src/api').then((one) => one.baseMounting())
-    void untilLoaded(mounting).then(({ mountBases }) => {
+    void mounting().then(({ mountBases }) => {
       if (stopped) return
       stop = mountBases(surface, placeOf(note))
       if (page) page = pageOf(surface, page.text)

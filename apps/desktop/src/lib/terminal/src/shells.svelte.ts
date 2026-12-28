@@ -1,4 +1,3 @@
-import { untilLoaded } from '@orden/contracts'
 import {
   invoke,
   isDesktop,
@@ -99,8 +98,7 @@ class Shells {
   }
   setRestoring(on: boolean) {
     this.restores.set(on)
-    if (!on)
-      void untilLoaded(() => import('./history')).then((one) => (this.restores.on ? undefined : one.forgetHistories()))
+    if (!on) void import('./history').then((one) => (this.restores.on ? undefined : one.forgetHistories()))
   }
 }
 export const shells = new Shells()

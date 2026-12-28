@@ -1,5 +1,4 @@
 import 'fake-indexeddb/auto'
-import { providePort } from '@orden/contracts'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { fakeLocks } from '../fake-locks'
 import { elapse, settle } from './settle'
@@ -14,12 +13,6 @@ vi.stubGlobal('fetch', (url: string) => {
     '/v1/spaces': { spaces: site.spaces.map((id) => ({ id, name: id, role: 'owner' })), deleted: [] },
   }[pathname]
   return Promise.resolve(new Response(JSON.stringify(said ?? {})))
-})
-let arrives = (): void => undefined
-let part: Promise<void>
-providePort('shell.part', async (load) => {
-  await part
-  return load()
 })
 const { account } = await import('../../src/lib/accounts/src/api')
 const { sync } = await import('../../src/lib/sync-store/src/api')
@@ -45,7 +38,6 @@ async function tried(times: number) {
 beforeEach(async () => {
   localStorage.clear()
   handing.mockClear()
-  part = new Promise((go) => (arrives = go))
   const store = await openSyncStore('guest:g')
   await store.write([
     put('spaces', { space_id: 's', root: '/Here', cursor: 1, role: 'owner', store: null }),
@@ -63,7 +55,6 @@ test('what a guest left unsent is owed until the network has brought all that ha
   await account.arrive(account.question(), 'session-g', { guest: { id: 'g', name: 'Guest' } })
   site.up = false
   await signIn('u1', 'guest:g')
-  arrives()
   await tried(1)
   expect([owed(), handed()]).toEqual(['g', null])
   Object.assign(site, { up: true, spaces: ['s'] })
@@ -73,7 +64,6 @@ test('what a guest left unsent is owed until the network has brought all that ha
   expect(JSON.parse(handed() ?? '')).toMatchObject({ account: 'u1', mirrors: { '/Here': { spaceId: 's' } } })
 })
 test('it is owed to the account the guest became, whoever signs in after it', async () => {
-  arrives()
   const lead = await leadSync(undefined, 'guest:g')
   await signIn('u1', 'guest:g')
   await vi.waitFor(() => expect(handing).toHaveBeenCalled())
@@ -91,7 +81,6 @@ test('it is owed to the account the guest became, whoever signs in after it', as
 })
 test('each of two guests is owed to its own account until it is handed over', async () => {
   site.up = false
-  arrives()
   await signIn('u1', 'guest:g')
   await tried(1)
   await signOut()
@@ -107,7 +96,6 @@ test('each of two guests is owed to its own account until it is handed over', as
 })
 test('it is owed no longer once that account is deleted', async () => {
   site.up = false
-  arrives()
   await signIn('u1', 'guest:g')
   await tried(1)
   sync.stop()
@@ -120,7 +108,6 @@ test('it is owed no longer once that account is deleted', async () => {
 test('it is still owed when another window holds for too long what the guest had', async () => {
   const lead = await leadSync(undefined, 'guest:g')
   vi.useFakeTimers()
-  arrives()
   await signIn('u1', 'guest:g')
   await elapse(11_000)
   vi.useRealTimers()

@@ -17,7 +17,6 @@ import {
   settingsWindow,
   showQuickAdd,
   onceLoaded,
-  untilLoaded,
   pressLoaded,
 } from '@orden/contracts'
 import { chatsOn, explorerOn, hiddenKinds, passOn, timeOn, todosOn } from '../../gates/src/api'
@@ -567,7 +566,7 @@ export const runnable = (id: string): boolean => SHORTCUTS.some((one) => one.id 
 export function runEntry(id: string, context: AppContext, via?: UsageVia): boolean {
   const entry = BY_ID.get(id)
   if (!entry?.run || !offeredHere(entry) || (entry.scope === 'editor' && !context.view)) return false
-  if (via) void untilLoaded(() => import('../../usage/src/api')).then((one) => one.ran(id, via))
+  if (via) void import('../../usage/src/api').then((one) => one.ran(id, via))
   asks()
   entry.run(context)
   return true

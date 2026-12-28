@@ -53,7 +53,6 @@ export * from './select-all'
 export { said, told } from './said.svelte'
 export * from './drag-paths'
 export const outsideDrops = () => import('./outside-drops')
-export const reloadWhen = () => import('./reload-when')
 export { escapeLeaves, fullscreen, holdsKeys, type KeyHolder } from './fullscreen.svelte'
 export {
   asks,

@@ -20,6 +20,14 @@ export const parts = () =>
     import('./query-block'),
     import('./rebased'),
     import('./retarget'),
+    scanning(),
     import('@orden/chats/pointer'),
     import('@orden/markdown/block-names'),
+    import('@orden/online/term'),
+    import('@orden/scan/canvas'),
+    import('@orden/scan/search/match'),
   ])
+async function scanning() {
+  const { scanSpace } = await import('../../crate/src/api')
+  return scanSpace
+}

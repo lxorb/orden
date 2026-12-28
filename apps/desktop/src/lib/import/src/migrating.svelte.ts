@@ -12,6 +12,7 @@ import {
   ZEN_LOGO,
 } from './browsers'
 import { folderNameFor } from './folder-name'
+import { readers } from './read'
 import { type Brought, startImport } from './run.svelte'
 import { insideFolder, pickedFolder, sourcesFrom } from './sources'
 import { type Vault, vaults, vaultSources } from './vaults'
@@ -132,6 +133,7 @@ class Migrating {
     this.asked++
     this.vaults = null
     try {
+      if ('read' in bring) await readers()
       return { picked: true, trouble: await startImport(bring) }
     } finally {
       this.asked--

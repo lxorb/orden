@@ -45,7 +45,7 @@
   import { on } from 'svelte/events'
   import { landsIn, dropTarget } from '../../tree/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
-  import { HERE, onceLoaded, searching, sidebarPart, pressLoaded, untilLoaded } from '@orden/contracts'
+  import { HERE, onceLoaded, searching, sidebarPart, pressLoaded } from '@orden/contracts'
   import { chatsShownIn, chatsUnreadIn, loadSharedSection, newSpace } from '../../spaces/src/api'
   import { panels, type Panel, type PanelSide } from '../../session/src/api'
   import {
@@ -64,7 +64,7 @@
   import { rowMenus } from '../../row-menu/src/api'
   import { DIALS } from '../../space-kept/src/api'
   import { SidebarWidth } from './sidebar-width.svelte'
-  import { dur, fly, KeptSwitch, untilDragOver, quietly as inTheLog } from '../../platform/src/api'
+  import { dur, fly, KeptSwitch, untilDragOver } from '../../platform/src/api'
   import { chatsOn, hiddenKinds, timeOn } from '../../gates/src/api'
   import { canWriteAt } from '../../sharing/src/api'
   import Bookmarks from './Bookmarks.svelte'
@@ -264,7 +264,7 @@
     event.preventDefault()
     const on = side
     const making = async () => (id === 'tree' ? (await rowMenus()).newFileRows(HERE) : sidebarPart(id)?.menu?.())
-    void Promise.all([pressLoaded(panelMenus), untilLoaded(making)]).then(([{ panelMenu }, rows = []]) =>
+    void Promise.all([pressLoaded(panelMenus), making()]).then(([{ panelMenu }, rows = []]) =>
       menu.show('names', event, panelMenu(id, on, [...rows]), { title: label }),
     )
   }
@@ -328,7 +328,7 @@
   const picking = $derived(!phoneTabs && mine.length > 1)
   let headingName = $state.raw((text: string) => text)
   onMount(() => {
-    import('@orden/markdown/escapes').then((one) => (headingName = one.headingWords), inTheLog)
+    void import('@orden/markdown/escapes').then((one) => (headingName = one.headingWords))
   })
   const place = $derived(workspace.shownSpaces.findIndex((one) => one.id === workspace.activeSpaceId))
   let stack = $state<HTMLElement>()

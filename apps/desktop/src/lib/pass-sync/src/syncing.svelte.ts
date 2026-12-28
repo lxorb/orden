@@ -9,6 +9,7 @@ import { stoppedAliases } from './alias-live'
 import { startClearing } from './clipboard'
 import { deviceRows } from './device-rows'
 import { type Outcome, syncOnce } from './exchange'
+import { worldFiles } from './file-sync'
 import { pass } from './store.svelte'
 import { PassApi, type PassCall } from './sync'
 import type { SyncWorld } from './sync-world'
@@ -65,7 +66,7 @@ class PassSync {
       distrusted: (problem) => {
         pass.distrusted(problem)
       },
-      files: async () => (await import('./file-sync')).worldFiles(BASE, me),
+      files: () => Promise.resolve(worldFiles(BASE, me)),
       defaultVault: () => pass.settings.defaultVault,
     }
   }

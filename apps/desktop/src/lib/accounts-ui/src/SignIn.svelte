@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { untilLoaded } from '@orden/contracts'
   import { layer, toastDoor } from '../../ui-kit/src/api'
   import { cubicOut } from 'svelte/easing'
   import { account } from '../../accounts/src/api'
@@ -17,7 +16,7 @@
     if (form.open) (form.step === 'email' ? emailField : codeEntry)?.focus()
   })
   const accepted = () =>
-    void untilLoaded(settling)
+    void settling()
       .then((one) => one.settleLocalNotes())
       .then(() => joining.walkThrough())
   const heading = $derived(joining.invitation?.signIn ? `Sign in to join ${joining.invitation.space}` : 'Sign in')

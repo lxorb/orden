@@ -1,7 +1,7 @@
 import type { Imported, Skipped } from '@orden/pass/import/types'
 import type { Envelope, Folder, Item } from '@orden/pass/types'
 import { ITEM_TOO_LONG } from '@orden/pass/wire'
-import type { Picked } from './attachments'
+import { type Picked, sealedAttachment } from './attachments'
 import { deviceRows } from './device-rows'
 import { forgottenAttachment, forgottenUploads, queuedUpload, unsentFiles } from './file-queue'
 import { isTooLong } from './limits'
@@ -67,7 +67,6 @@ export async function movedItems(held: Held, which: Which, vault: string, folder
 export async function attached(held: Held, id: string, picked: Picked): Promise<Done<Item>> {
   const { key: itemKey, item } = heldItem(held, id)
   if (item.attachments.some((one) => one.id === picked.id)) return { change: {}, answer: item }
-  const { sealedAttachment } = await import('./attachments')
   const { attachment, files } = await sealedAttachment({ id, itemKey }, picked)
   const { change, answer } = await changedItem(held, id, (now) => ({ attachments: [...now.attachments, attachment] }))
   const meta = [await queuedUpload(deviceRows, id, attachment.id, files.length)]

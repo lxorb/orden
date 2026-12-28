@@ -18,3 +18,4 @@ export {
   stepsOf,
   used,
 } from './undo.svelte'
+export const parts = () => import('./undo-moved')

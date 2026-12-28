@@ -40,7 +40,7 @@
     quietly,
   } from './lib/ui-kit/src/api'
   import { caretInSight, type EditorView, landOnLine, setVimCommands, showLine, topLine } from '@orden/editor'
-  import { OUTSIDE_FOLDER, onceLoaded, whenLoaded, untilLoaded, pressLoaded } from '@orden/contracts'
+  import { OUTSIDE_FOLDER, onceLoaded, whenLoaded, pressLoaded } from '@orden/contracts'
   import { iconChoice } from './lib/icon-picker/src/api'
   import { PaneTree } from './lib/pane-tree/src/api'
   import {
@@ -135,9 +135,9 @@
   if (renamed.showing) void renameNotice.ask()
   if (__AI__ && isDesktop) {
     setTimeout(() => {
-      void untilLoaded(() => import('./lib/ai-providers/src/api').then((one) => one.checkKeysMoved())).then((say) =>
-        say ? keysMovedNotice.ask() : undefined,
-      )
+      void import('./lib/ai-providers/src/api')
+        .then((one) => one.checkKeysMoved())
+        .then((say) => (say ? keysMovedNotice.ask() : undefined))
     }, 3000)
   }
   if (isDesktop && storedText(OUTSIDE_FOLDER) !== null) void outsideNotice.ask()
@@ -156,7 +156,7 @@
   let keepsSystemMenu: SystemMenu['keepsSystemMenu'] = () => false
   let macMenuKey: SystemMenu['macMenuKey'] = () => false
   if (currentPlatform() === 'mac') {
-    void untilLoaded(systemMenu).then((one) => {
+    void systemMenu().then((one) => {
       keepsSystemMenu = one.keepsSystemMenu
       macMenuKey = one.macMenuKey
     })
@@ -389,26 +389,24 @@
           : {}),
       },
     })
-    void untilLoaded(() =>
-      Promise.all([
-        import('./lib/import/src/api').then((one) => one.importingStore()),
-        import('./lib/sync-client/test/fake-engine.svelte'),
-        import('./lib/theme-looks/src/api'),
-        __AI__
-          ? Promise.all([
-              import('./lib/ai-providers/src/api'),
-              rewritingStore(),
-              import('./lib/agents/src/api').then((one) => one.agentStandIn()),
-            ]).then(([{ ai, vault, writeKey, readSecret }, { rewriting }, fake]) => ({
-              agents: { standIn: fake?.standIn },
-              ai,
-              aiChats: () => chatStore().then(({ chat }) => chat),
-              aiVault: () => Promise.resolve({ vault, writeKey, readSecret }),
-              rewriting,
-            }))
-          : {},
-      ]),
-    ).then(([{ importing }, sync2, { wallpaper, store }, withAi]) => {
+    void Promise.all([
+      import('./lib/import/src/api').then((one) => one.importingStore()),
+      import('./lib/sync-client/test/fake-engine.svelte'),
+      import('./lib/theme-looks/src/api'),
+      __AI__
+        ? Promise.all([
+            import('./lib/ai-providers/src/api'),
+            rewritingStore(),
+            import('./lib/agents/src/api').then((one) => one.agentStandIn()),
+          ]).then(([{ ai, vault, writeKey, readSecret }, { rewriting }, fake]) => ({
+            agents: { standIn: fake?.standIn },
+            ai,
+            aiChats: () => chatStore().then(({ chat }) => chat),
+            aiVault: () => Promise.resolve({ vault, writeKey, readSecret }),
+            rewriting,
+          }))
+        : {},
+    ]).then(([{ importing }, sync2, { wallpaper, store }, withAi]) => {
       Object.assign((window as unknown as { ordenApp: object }).ordenApp, {
         ...(__ORDEN_APP__ === 'orden'
           ? {
@@ -592,7 +590,7 @@
   if (isDesktop && platform() === 'macos') {
     void startup
       .turn('doors')
-      .then(() => untilLoaded(() => import('./lib/native-menu/src/api').then((one) => one.loadMenuBar())))
+      .then(() => import('./lib/native-menu/src/api').then((one) => one.loadMenuBar()))
       .then(({ followMenuBar }) => followMenuBar(() => ({ ...appContext(), view })))
   }
   $effect(() => said.say(workspace.saveTrouble ?? ''))

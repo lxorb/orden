@@ -263,7 +263,7 @@ const ONLY_IN: Law[] = [
     law: 'the page is left only by what waits until the words typed are kept',
     pattern:
       /(?<!(?<!\b(?:window|globalThis|document))\.)\blocation(?:\.(?:reload\(|assign\(|replace\(|href\s*=(?!=))|\s*=(?!=))/,
-    only: ['lib/platform/src/reload.ts', 'lib/ui-kit/src/reload-when.ts', 'lib/updates/src/updater.ts', 'main.ts'],
+    only: ['lib/platform/src/reload.ts', 'lib/ui-kit/src/reloading.svelte.ts', 'lib/updates/src/updater.ts', 'main.ts'],
   },
   {
     law: 'bytes cross to the crate raw, never as base64 or an array of numbers',
@@ -323,7 +323,6 @@ const ONLY_IN: Law[] = [
       'lib/ui-kit/src/follows.ts',
       'lib/ui-kit/src/longpress.ts',
       'lib/ui-kit/src/palm.ts',
-      'lib/ui-kit/src/reload-when.ts',
       'lib/ui-kit/src/reloading.svelte.ts',
       'lib/web-tab/src/AddressField.svelte',
       'lib/web-tab/src/press.ts',
@@ -485,4 +484,25 @@ test('a file in a space is read and written through the call that knows where Or
   )
   expect(direct.length).toBeGreaterThan(0)
   expect(direct.filter((one) => called.test(one.text)).map((one) => one.name)).toEqual([])
+})
+const fetchedIn = (text = '') => [...text.matchAll(/\bimport\('([^']+)'\)/g)].map(([, part]) => part)
+test('Pass fetches nothing inside a turn, where all that follows would wait for it too', () => {
+  const fetched = files
+    .filter(({ name }) => name.startsWith('lib/pass-sync/src/') && !name.includes('.test.'))
+    .flatMap(({ name, text }) => fetchedIn(text).map((part) => `${name} ${part}`))
+  expect(fetched.sort()).toEqual([
+    'lib/pass-sync/src/channel.ts ../../windows/src/api',
+    'lib/pass-sync/src/import-file.ts jszip',
+    'lib/pass-sync/src/open.ts ./autofill',
+    'lib/pass-sync/src/open.ts ./store.svelte',
+    'lib/pass-sync/src/store.svelte.ts ./alias-live',
+  ])
+})
+test('an import has every reader before its turn', () => {
+  const [read = '', sources] = ['read', 'sources'].map(
+    (one) => files.find(({ name }) => name === `lib/import/src/${one}.ts`)?.text,
+  )
+  const [before, ahead = ''] = read.split('export const readers = ')
+  const [first = '', after] = ahead.split('\nexport ')
+  expect(new Set([before, after, sources].flatMap(fetchedIn))).toEqual(new Set(fetchedIn(first)))
 })

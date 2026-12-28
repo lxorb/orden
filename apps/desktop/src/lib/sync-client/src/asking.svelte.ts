@@ -1,4 +1,4 @@
-import { askSheet, untilLoaded } from '@orden/contracts'
+import { askSheet } from '@orden/contracts'
 import { mount, untrack } from 'svelte'
 import { door } from '@orden/markdown/door'
 import type { Excerpt } from '@orden/sync-core'
@@ -166,6 +166,6 @@ const mounted = door(() =>
   }),
 )
 function sheet(): Promise<void> {
-  return untilLoaded(mounted)
+  return mounted()
 }
 export const asking = new Asking()

@@ -1225,7 +1225,7 @@
   "apps/desktop/src/lib/ui-kit/src/popup-room.test.ts": 2,
   "apps/desktop/src/lib/ui-kit/src/portal.test.ts": 1,
   "apps/desktop/src/lib/ui-kit/src/prompt.test.ts": 1,
-  "apps/desktop/src/lib/ui-kit/src/reloading.test.ts": 11,
+  "apps/desktop/src/lib/ui-kit/src/reloading.test.ts": 8,
   "apps/desktop/src/lib/ui-kit/src/replay.effect.test.ts": 1,
   "apps/desktop/src/lib/ui-kit/src/roving-held.effect.test.ts": 1,
   "apps/desktop/src/lib/ui-kit/src/roving-writes.effect.test.ts": 2,

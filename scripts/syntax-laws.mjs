@@ -289,6 +289,16 @@ const LAWS = {
       [`${FROM_API}[importKind='value'][specifiers.length=0]`]: "import '../src/api'",
     },
   },
+  'lost-in-then': {
+    files: [DESKTOP, 'packages/*/src/**/*.ts'],
+    ignores: TESTS,
+    message:
+      'Give import().then() one function: the build puts it inside the door that fetches a lost part again, and a second function there takes the loss before the door hears of it.',
+    broken: {
+      "CallExpression[callee.object.type='ImportExpression'][callee.property.name='then'][arguments.length=2]":
+        "void import('./part').then((one) => one.start(), quietly)",
+    },
+  },
   'empty-passes': {
     files: ['**/*.{test,long,drive}.ts'],
     message:

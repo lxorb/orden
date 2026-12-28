@@ -1,4 +1,3 @@
-import { untilLoaded } from '@orden/contracts'
 import { bracketMatching, indentOnInput, syntaxHighlighting } from '@codemirror/language'
 import { EditorState, type Extension, Prec, type Text, Transaction } from '@codemirror/state'
 import type { Cover } from '@orden/markdown/cover'
@@ -258,7 +257,7 @@ const mathsPreview = ViewPlugin.fromClass(
     private open(view: EditorView) {
       if (this.asked) return
       this.asked = true
-      void untilLoaded(() => import('./maths-preview')).then(({ openPreview }) => {
+      void import('./maths-preview').then(({ openPreview }) => {
         if (!this.gone) this.inner = openPreview(view)
       })
     }

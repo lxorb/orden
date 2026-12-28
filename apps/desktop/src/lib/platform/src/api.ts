@@ -1,4 +1,4 @@
-import { onceLoaded, pressLoaded, untilLoaded } from '@orden/contracts'
+import { onceLoaded, pressLoaded } from '@orden/contracts'
 import { hostsTrackedBy, onHostsRead } from '@orden/scan/web-address'
 import { createSubscriber } from 'svelte/reactivity'
 export { carryKeys, formerKeysGone } from './former-keys'
@@ -50,7 +50,7 @@ export * from './on-disk'
 export * from './records'
 export * from './kept.svelte'
 export type { KeyFor, KeyWith, StoredKey } from './keys'
-export const storedKinds = () => untilLoaded(() => import('./keys'))
+export const storedKinds = () => import('./keys')
 export * from './share'
 export * from './space-paths'
 export * from './stored'
@@ -113,15 +113,17 @@ export const secrets = () => import('./secrets')
 export * from './reached'
 export * from './root-there'
 export * from './writes'
-const vault = () => untilLoaded(() => import('./vault'))
+const vault = () => import('./vault')
 export const isVault = async (root: string) => (await vault()).isVault(root)
 export const vaultTemplates = async (root: string) => (await vault()).vaultTemplates(root)
 export const parts = () =>
   Promise.all([
     import('./hand-out'),
     import('./icloud-placeholder'),
+    import('./keys'),
     import('./secrets'),
     import('./stalls'),
     import('./vault'),
+    import('../../windows/src/api'),
     import('@noble/hashes/sha2.js'),
   ])

@@ -2,6 +2,7 @@ import { onceLoaded, providePort, type TimeSpaceSeen, whenPortProvided, pressLoa
 import { writeBytes } from './file-writes/src/api'
 import { gate } from './onboarding/src/api'
 import { pdfTabs } from './pages/src/api'
+import { samePath } from './platform/src/api'
 import { askPlace } from './save-place/src/api'
 import { mayCarryBetween } from './sharing/src/api'
 import { isScratchpad, pad, shown } from './scratchpad/src/api'
@@ -45,6 +46,18 @@ serveWorkspace({
   sheets: () => import('./pdf/src/api'),
   pdfPages: pdfTabs,
 })
+whenPortProvided('workspace.view', (view) =>
+  view.follow((op) => {
+    const tree = view.tree
+    if (op.op !== 'moved' || op.kind === 'space' || !op.root || !tree || op.heard) return
+    const root = op.root
+    if (!samePath(root, view.activeRoot ?? '')) return
+    return (async () => {
+      const { orderMoved } = await import('./views/src/api')
+      await orderMoved(tree, root, op.from, op.to)
+    })().catch(() => undefined)
+  }),
+)
 if (__ORDEN_APP__ === 'orden') {
   serveWorkspace({
     sites: {
@@ -78,10 +91,7 @@ if (__ORDEN_APP__ === 'orden') {
     view.follow((op) => {
       if (op.op === 'created' || (op.op === 'removed' && (op.heard || op.kind === 'space'))) return
       const change = op.op === 'moved' ? { from: op.from, to: op.to } : { from: op.path, to: null }
-      return import('./explorer/src/api').then(
-        ({ went }) => went([change]),
-        () => undefined,
-      )
+      return import('./explorer/src/api').then(({ went }) => went([change]))
     }),
   )
 }

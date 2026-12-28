@@ -20,7 +20,6 @@ import {
   type SpaceDropped,
   type SpaceLook,
   unawaited,
-  untilLoaded,
   HERE,
   type Into,
   pathOf,
@@ -622,7 +621,7 @@ class Workspace {
   readonly bookmarks = new Bookmarks(
     () => this.activeSpace?.root ?? null,
     () => {
-      if (this.tabs.some((one) => one.essential !== null)) void untilLoaded(essentials).then((one) => one.kept())
+      if (this.tabs.some((one) => one.essential !== null)) void essentials().then((one) => one.kept())
     },
   )
   readonly folderIcons = new FolderIcons(() => this.activeSpace?.root ?? null)
@@ -750,7 +749,7 @@ class Workspace {
     const tab = this.tabById(id)
     if (!tab) return
     if (!this.panes.at(tab.paneId)) {
-      void untilLoaded(sets).then((one) => one.reveal(tab.id))
+      void sets().then((one) => one.reveal(tab.id))
       return
     }
     this.panes.focus(tab.paneId)
@@ -2802,9 +2801,7 @@ class Workspace {
     if (!space) return
     const colour = name === null ? null : readTint(tint)
     this.device.setIcon(space.root, name, colour)
-    void untilLoaded(() => import('../../sync-store/src/api')).then(({ sync }) =>
-      sync.pushIcon(space.root, name, colour),
-    )
+    void import('../../sync-store/src/api').then(({ sync }) => sync.pushIcon(space.root, name, colour))
   }
   get selection(): string[] {
     return this.picked.paths

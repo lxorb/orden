@@ -1,4 +1,4 @@
-import { mustTake, webPages, untilLoaded } from '@orden/contracts'
+import { mustTake, webPages } from '@orden/contracts'
 import { emptyCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { CanvasStore } from '../../canvas/src/api'
 import { rooms } from '../../collab/src/api'
@@ -79,5 +79,5 @@ async function staged(): Promise<Stage> {
 }
 export async function play(): Promise<void> {
   const stage = await staged()
-  await (await untilLoaded(() => import('./loop'))).loop(stage, originsAt(location).site)
+  await (await import('./loop')).loop(stage, originsAt(location).site)
 }

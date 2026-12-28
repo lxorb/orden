@@ -2,6 +2,7 @@ import { newKey } from '@orden/pass/crypto'
 import { blank, newEnvelope } from '@orden/pass/envelope'
 import type { OpenedItem } from '@orden/pass/keys'
 import type { Attachment, Envelope } from '@orden/pass/types'
+import { copiedAttachment } from './attachments'
 import { forgottenItemFiles, unsentFiles, waitingFiles, type FileWaiting } from './file-queue'
 import type { Change, ItemRow, VaultRow } from './local'
 import { endedIds, heldVault, heldWith, historyUnder, holdsAll, newId, openedRow, openedVersions } from './rows'
@@ -68,7 +69,6 @@ async function copyOf(
   const copy: Copy = { put: { ...to, envelope, fresh: true }, files: [], waiting: [] }
   const attachments: Attachment[] = []
   for (const one of files) {
-    const { copiedAttachment } = await import('./attachments')
     const parts = (await (await world.files?.())?.parts(item, one.id)) ?? []
     const made = await copiedAttachment(one, parts, { id: item, itemKey }, to)
     attachments.push(made.attachment)

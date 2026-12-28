@@ -1,4 +1,3 @@
-import { untilLoaded } from '@orden/contracts'
 import { untrack } from 'svelte'
 import { account } from '../../accounts/src/api'
 import { RECONCILE_INTERVAL, whileSeen } from '../../platform/src/api'
@@ -21,8 +20,8 @@ $effect.root(() => {
   })
 })
 if (typeof window !== 'undefined') {
-  if (__ORDEN_APP__ === 'orden') void untilLoaded(() => import('./sense.svelte'))
-  void untilLoaded(() => import('./reminding'))
+  if (__ORDEN_APP__ === 'orden') void import('./sense.svelte')
+  void import('./reminding')
   whileSeen(() => {
     if (timeOn()) void time.exchange()
   }, RECONCILE_INTERVAL)

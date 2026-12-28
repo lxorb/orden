@@ -58,11 +58,11 @@ function part<T>(load: Load<T>, asked: boolean): Promise<T> {
   const fetching = portOf('shell.part')
   return fetching.ok ? fetching.value(load, asked) : load()
 }
-export const untilLoaded = <T>(load: () => Promise<T>): Promise<T> => part(load, false)
+export const arrived = <T>(load: () => Promise<T>): Promise<T> => part(load, false)
 export const pressLoaded = <T>(load: Once<T>): Promise<T> => part(load, true)
 export function whenLoaded<T>(load: () => Promise<T>, use: (loaded: T) => void): () => void {
   let wanted = true
-  void untilLoaded(load).then((loaded) => {
+  void load().then((loaded) => {
     if (wanted) use(loaded)
   })
   return () => {

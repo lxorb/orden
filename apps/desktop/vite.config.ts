@@ -64,7 +64,12 @@ function asIndex(entry: string): Plugin {
     },
   }
 }
+const LOADING = JSON.stringify(slashed(resolve(import.meta.dirname, '../../packages/contracts/src/loading.ts')))
 const DOORS = [
+  [
+    'export const __vitePreload = ',
+    `import { arrived } from ${LOADING}; export const __vitePreload = (...asked) => arrived(() => fetched(...asked)); const fetched = `,
+  ],
   [
     'const seen = {};',
     'const asked = new Set(); const seen = {}; for (const link of document.querySelectorAll("link[rel=modulepreload], link[rel=stylesheet]")) seen[link.href] = true;',
@@ -77,18 +82,34 @@ const DOORS = [
     'link.addEventListener("error", () => { link.remove(); delete seen[dep]; asked.delete(door); }); link.addEventListener("error"',
   ],
 ] as const
+let doors = 0
 const doorsAskedOnce: Plugin = {
   name: 'orden-doors-asked-once',
   apply: 'build',
+  buildStart: () => void (doors = 0),
   transform: {
     filter: { id: /vite\/preload-helper/ },
     handler(code) {
+      doors++
       return {
         code: DOORS.reduce((held, [was, now]) => {
           if (held.split(was).length !== 2) this.error(`the preload helper changed: ${was}`)
           return held.replace(was, () => now)
         }, code),
         map: null,
+      }
+    },
+  },
+  generateBundle: {
+    order: 'pre',
+    handler(_options, bundle) {
+      if (doors !== 1) this.error(`the preload helper was changed ${doors} times`)
+      for (const [file, chunk] of Object.entries(bundle)) {
+        if (chunk.type !== 'chunk') continue
+        const [fetches = 0, wrapped = 0] = [/\bimport\((?:["'`]\.\/|[\w$.]+\))/g, /__VITE_PRELOAD__/g].map(
+          (one) => chunk.code.match(one)?.length,
+        )
+        if (fetches !== wrapped) this.error(`${file} fetches ${fetches} parts, ${wrapped} of them by the door`)
       }
     },
   },

@@ -160,6 +160,27 @@ def goes_away(page, asking: str) -> None:
 
 
 @DRIVE.part(bare=True)
+def a_file_attached_without_the_network(browser) -> None:
+    page = opened(browser)
+    sets_up(page)
+    makes_login(page, "Mail")
+    page.locator(".pass main").get_by_role("button", name="Edit", exact=True).click()
+    attach = page.get_by_role("button", name="Attach file")
+    attach.wait_for()
+    page.wait_for_load_state("networkidle")
+    page.context.route("**/assets/*", lambda route: route.abort("internetdisconnected"))
+    with page.expect_file_chooser() as chooser:
+        attach.click()
+    chooser.value.set_files({"name": "words.txt", "mimeType": "text/plain", "buffer": b"words"})
+    page.get_by_role("button", name="Save", exact=True).click()
+    page.locator(f"{SIDE} .foot button", has_text="Lock").click()
+    locked(page)
+    unlocks(page)
+    item(page, "Mail").click(timeout=SLOW)
+    page.locator(".pass main", has_text="words.txt").wait_for()
+
+
+@DRIVE.part(bare=True)
 def locked_while_away(browser) -> None:
     page = opened(browser, relocks=True)
     sets_up(page)

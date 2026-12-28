@@ -83,7 +83,6 @@
     "@lezer/highlight": "^1.2.3",
     "@lezer/markdown": "^1.7.2",
     "@mozilla/readability": "^0.6.0",
-    "@orden/contracts": "workspace:*",
     "katex": "^0.18.5",
     "lucide": "^1.40.0",
     "node-emoji": "^2.2.0",

@@ -1,5 +1,5 @@
 import { type EditorView, later, typedOver } from '@orden/editor'
-import { sayNotice, unawaited, untilLoaded } from '@orden/contracts'
+import { sayNotice, unawaited } from '@orden/contracts'
 import { account } from '../../accounts/src/api'
 import { busy, message, reloading } from '../../ui-kit/src/api'
 import { views } from '../../panes/src/api'
@@ -69,5 +69,5 @@ reloading.holds(dictatingInNote)
 account.forgetWithSession((how, user) => {
   stop?.()
   if (how !== 'deleted' || !user) return
-  unawaited(Promise.all([untilLoaded(() => import('./recorder/finish')), ended]).then(([{ dropOf }]) => dropOf(user)))
+  unawaited(Promise.all([import('./recorder/finish'), ended]).then(([{ dropOf }]) => dropOf(user)))
 })

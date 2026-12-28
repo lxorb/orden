@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { webPages, pressLoaded, untilLoaded } from '@orden/contracts'
+  import { webPages, pressLoaded } from '@orden/contracts'
   import { droppedAddress } from '@orden/scan/web-address'
   import {
     bookmarkDrag,
@@ -142,7 +142,7 @@
   const drag: TabDrag = new TabDrag(() => ({ order: sized, widths, room: room ?? endOf(base) }))
   let closing = $state<ClosingWidths | null>(null)
   onMount(() => {
-    void here(untilLoaded(tabClosing)).then((one) => (closing = new one.ClosingWidths()))
+    void here(tabClosing()).then((one) => (closing = new one.ClosingWidths()))
   })
   let hovered = $state<string | null>(null)
   let settling = $state<string | null>(null)
@@ -363,7 +363,7 @@
     if (event.button !== 0) return
     if (!carry) {
       const pane = paneId
-      void here(untilLoaded(tabCarrying)).then((one) => {
+      void here(tabCarrying()).then((one) => {
         carry = one
         if (drag.on) one.follow(drag, pane)
       })

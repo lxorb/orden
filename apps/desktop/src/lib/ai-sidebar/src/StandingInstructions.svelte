@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { untilLoaded } from '@orden/contracts'
   import { onMount } from 'svelte'
   import { keptInstructions } from '../../ai-chat/src/api'
   import { TextSetting } from '../../ui-controls/src/api'
@@ -15,7 +14,7 @@
   const text = $derived(draft ?? kept?.text ?? '')
   const keepDraft = afterQuiet(() => kept?.set(draft ?? kept.text), SETTLE)
   onMount(() => {
-    void untilLoaded(keptInstructions).then((door) => (kept = door.instructionsKept))
+    void keptInstructions().then((door) => (kept = door.instructionsKept))
     return () => keepDraft.flush()
   })
   function typed(words: string) {

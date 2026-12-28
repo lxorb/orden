@@ -1,4 +1,4 @@
-import { unawaited, untilLoaded } from '@orden/contracts'
+import { unawaited } from '@orden/contracts'
 import { amend, every, forget, isRecord, localDate, locksHere, stored } from '../../platform/src/api'
 import { busy } from '../../ui-kit/src/api'
 import { api, ApiError } from './client'
@@ -134,7 +134,7 @@ export class SignInForm {
       forget(LEAVING)
       this.stayingAs = token
     }
-    unawaited(untilLoaded(() => import('../../kept-for-good/src/api')).then((one) => one.keptForGood.ask()))
+    unawaited(import('../../kept-for-good/src/api').then((one) => one.keptForGood.ask()))
     return await this.account.arrive(asked, token, { user }, { was })
   }
 }

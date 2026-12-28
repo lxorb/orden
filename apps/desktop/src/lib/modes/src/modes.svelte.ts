@@ -11,7 +11,7 @@ import {
   type VimMode,
   type EditorView,
 } from '@orden/editor'
-import { unawaited, untilLoaded } from '@orden/contracts'
+import { unawaited } from '@orden/contracts'
 import { highlightTone, type HighlightColour } from '@orden/markdown/highlights'
 import { SvelteMap } from 'svelte/reactivity'
 import { AccountOwed, api, type AccountSettings, type SignIn } from '../../accounts/src/api'
@@ -130,8 +130,7 @@ const SETTINGS = {
     start: [],
     read: (value) => stringList(value) ?? undefined,
     root: (chosen) => {
-      if (isDesktop)
-        void untilLoaded(() => import('../../spelling/src/api')).then((one) => one.tellEngine(one.inForceNow(chosen)))
+      if (isDesktop) void import('../../spelling/src/api').then((one) => one.tellEngine(one.inForceNow(chosen)))
     },
     editor: spelling,
   }),

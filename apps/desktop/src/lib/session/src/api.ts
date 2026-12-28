@@ -24,4 +24,10 @@ export const loadSessionsLeft = () => import('./sessions-left')
 export const loadUnwritten = () => import('./unwritten')
 export const loadWritten = () => import('./written')
 export const parts = () =>
-  Promise.all([import('./sessions-left'), import('./slot'), import('./unwritten'), import('./written')])
+  Promise.all([
+    import('./sessions-left'),
+    import('./slot'),
+    import('./unwritten'),
+    import('./written'),
+    import('@orden/markdown/canvas-merge'),
+  ])

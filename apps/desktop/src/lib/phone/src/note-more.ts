@@ -1,4 +1,3 @@
-import { untilLoaded } from '@orden/contracts'
 import type { IconNode } from 'lucide'
 import Layers from 'lucide/dist/esm/icons/layers.mjs'
 import { noteHeadRows } from '../../surfaces/src/api'
@@ -31,8 +30,8 @@ export async function showNoteMore(from: HTMLElement, tabs: { count: number; sho
   const tab = workspace.active
   const [{ tabMenu }, { noteMenu }, head] = await Promise.all([
     tabMenus(tab?.kind),
-    untilLoaded(noteMenus),
-    tab ? untilLoaded(() => headRows(tab)) : [],
+    noteMenus(),
+    tab ? headRows(tab) : [],
   ])
   const writes = tab && TAB_KINDS[tab.kind].editor ? await noteMenu(workspace.panes.focusedId) : []
   const title = tab?.shown

@@ -5,6 +5,7 @@ import type { ItemRow as WireItem, KeyringRow as AccountKeyring } from '@orden/p
 import { itemRowIn, keyringRowIn, vaultRowIn } from '@orden/pass/wire'
 import { refOf, type Done, type ItemRef, type ItemRow, type KeyringRow, type Meta, type VaultRow } from './local'
 import { forgottenItemFiles, queuedUploads, unsentFiles } from './file-queue'
+import { pushedFiles } from './file-sync'
 import { mergedEnvelope, type Merged } from './merge'
 import { accountHolds, mergedRow } from './one-place'
 import { keptAnew, keptUnsent } from './own-vault'
@@ -433,6 +434,6 @@ export async function pushed(world: Exchange): Promise<Pushed> {
   for (const row of closing) {
     if (row.pending) all = both(all, (await isLeftFrom(world, row.id)) ? 'stuck' : await pushedVaultGone(world, row))
   }
-  if (world.files) all = both(all, await (await import('./file-sync')).pushedFiles(world))
+  if (world.files) all = both(all, await pushedFiles(world))
   return all
 }

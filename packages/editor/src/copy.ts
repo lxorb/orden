@@ -1,4 +1,3 @@
-import { untilLoaded } from '@orden/contracts'
 import type { EditorState, Extension } from '@codemirror/state'
 import { type Command, EditorView } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
@@ -12,7 +11,7 @@ const OURS = 'data-orden="markdown"'
 export const MOST_DRAWN = 256 * 1024
 let render: ((source: string) => string) | null = null
 const fetchRenderer = door(async () => {
-  render = (await untilLoaded(() => import('@orden/markdown'))).renderMarkdown
+  render = (await import('@orden/markdown')).renderMarkdown
 })
 function selected(state: EditorState): string {
   const { from, to } = state.selection.main

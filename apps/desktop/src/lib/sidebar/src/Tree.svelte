@@ -4,16 +4,7 @@
 
 <script lang="ts">
   import { protection } from '../../protect/src/api'
-  import {
-    onceLoaded,
-    pressLoaded,
-    unawaited,
-    untilLoaded,
-    webPages,
-    whenLoaded,
-    type Entry,
-    type OpenHow,
-  } from '@orden/contracts'
+  import { onceLoaded, pressLoaded, unawaited, webPages, whenLoaded, type Entry, type OpenHow } from '@orden/contracts'
   import {
     asks,
     bookmarkDrag,
@@ -318,7 +309,7 @@
     const paths = workspace.rowsMeant(path)
     carry(event.dataTransfer, paths)
     const mine = (load = { path, paths })
-    void untilLoaded(lifting).then((one) => {
+    void lifting().then((one) => {
       if (load !== mine) return
       one.followTreeDrag(paths, (point) => land(point, { how: 'move', paths, rows: paths }, () => undefined))
     })

@@ -2,7 +2,7 @@ import type { Swiped } from '../../crate/src/api'
 import { mount, unmount } from 'svelte'
 import { overlays, penDown, viewport } from '../../ui-kit/src/api'
 import { dur, isDesktop, isMobile, log } from '../../platform/src/api'
-import { webPages, untilLoaded } from '@orden/contracts'
+import { webPages } from '@orden/contracts'
 import type { Tab } from '../../documents/src/api'
 import { boxOfPane, paneAround } from '../../panes/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -342,7 +342,7 @@ export function listen(): () => void {
   }
   if (isDesktop) {
     const hear = async () => {
-      const { hearHere } = await untilLoaded(() => import('../../windows/src/api'))
+      const { hearHere } = await import('../../windows/src/api')
       const off = await hearHere('orden://web-swipe', pageSaid)
       const offPad = await hearHere('orden://touchpad', ({ fingers }) => touchpad(fingers))
       const both = () => {

@@ -1,4 +1,4 @@
-import { onceLoaded, providePort, untilLoaded } from '@orden/contracts'
+import { onceLoaded, providePort } from '@orden/contracts'
 import { registerSetupParts } from './onboarding/src/api'
 import { isDesktop } from './platform/src/api'
 
@@ -40,13 +40,15 @@ const agentsApi = onceLoaded(() => import('./agents/src/api'))
 if (__AI__)
   providePort('agents.writes', {
     wrote: (agent, tabs) => {
-      void untilLoaded(() => agentsApi().then((one) => one.agentsUi())).then((ui) => ui.wrote(agent, tabs))
+      void agentsApi()
+        .then((one) => one.agentsUi())
+        .then((ui) => ui.wrote(agent, tabs))
     },
   })
 if (__AI__)
   providePort('agents.marks', {
     keepMarksOf: (agents) => {
-      void untilLoaded(() => import('./agent-host/src/api')).then(({ keepMarksOf }) => keepMarksOf(agents))
+      void import('./agent-host/src/api').then(({ keepMarksOf }) => keepMarksOf(agents))
     },
   })
 if (__AI__)
@@ -66,7 +68,7 @@ providePort('voice', {
 })
 if (__ORDEN_APP__ === 'orden') {
   async function unlending(tab: string) {
-    ;(await untilLoaded(() => import('./web-tab/src/api').then((one) => one.webLending()))).unlend(tab)
+    ;(await import('./web-tab/src/api').then((one) => one.webLending())).unlend(tab)
   }
   providePort('web.lending', {
     lend: async (tab, as) => {

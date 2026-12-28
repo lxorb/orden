@@ -1,7 +1,8 @@
 import { providePort } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
+import { untrack } from 'svelte'
 import { SvelteMap, SvelteSet } from 'svelte/reactivity'
-import { found, isNative, log, reload } from '../../platform/src/api'
+import { found, isNative, keep, log, reload, storedText, whenQuiet } from '../../platform/src/api'
 import { each, hear, together } from './hear'
 import { overlays } from './overlays'
 
@@ -17,12 +18,94 @@ async function missedAlive(error: unknown): Promise<void> {
   )
   if (answers) log('warn', `a part of the app did not load: ${String(error)}`)
 }
+const HANDS_OFF = 3000
+const RELOADED_FOR = 'orden:reloaded-for'
+const RELOADED = 'reloaded'
+const HANDS = ['keydown', 'pointerdown', 'pointerup', 'pointercancel', 'pointermove', 'wheel'] as const
+interface Missing {
+  held: () => boolean
+  settled: () => Promise<boolean>
+  due: () => void
+  offer: () => void
+}
+export function entryOf(markup: string): string | null {
+  for (const [tag] of markup.matchAll(/<script\b[^>]*>/gi)) {
+    if (!/\btype\s*=\s*["']?module\b/i.test(tag)) continue
+    const source = /\bsrc\s*=\s*["']?([^"'\s>]+)/i.exec(tag)?.[1]
+    if (source) return source
+  }
+  return null
+}
+export function verdict(running: string | null, served: string, reloadedFor: string | null): 'reload' | 'offer' {
+  return served !== running && served !== reloadedFor ? 'reload' : 'offer'
+}
+async function answer(page: Missing): Promise<boolean> {
+  const served = isNative ? entryRunning() : await entryServed()
+  if (served === null) return false
+  const demo = Boolean(document.documentElement.dataset.demo)
+  const went = demo ? new URLSearchParams(location.search).get(RELOADED) : storedText(RELOADED_FOR)
+  if (verdict(entryRunning(), served, went) === 'offer') page.offer()
+  else if (demo) {
+    const again = new URL(location.href)
+    again.searchParams.set(RELOADED, served)
+    location.replace(again.href)
+  } else {
+    page.due()
+    do {
+      await handsOff(page)
+    } while (!(await page.settled()))
+    keep(RELOADED_FOR, served)
+    await reload()
+  }
+  return true
+}
+function inField(): boolean {
+  const field = document.activeElement
+  if (!field || field.closest('.cm-editor')) return false
+  return field.matches('input, textarea, select, [contenteditable]:not([contenteditable="false"])')
+}
+function handsOff(page: Missing): Promise<void> {
+  return new Promise((done) => {
+    const look = whenQuiet(() => {
+      if (page.held() || overlays.depth > 0 || inField()) look()
+      else {
+        unheard()
+        done()
+      }
+    }, HANDS_OFF)
+    const hidden = () => {
+      if (document.hidden) look.flush()
+    }
+    const unheard = together(
+      hear(
+        window,
+        each(HANDS, () => look()),
+        { capture: true, passive: true },
+      ),
+      hear(document, { visibilitychange: hidden }),
+    )
+    look()
+    hidden()
+  })
+}
+function entryRunning(): string | null {
+  return document.querySelector('script[type="module"][src]')?.getAttribute('src') ?? null
+}
+async function entryServed(): Promise<string | null> {
+  try {
+    const page = await fetch('/', { cache: 'no-store', headers: { accept: 'text/html' } })
+    return page.ok ? entryOf(await page.text()) : null
+  } catch {
+    return null
+  }
+}
 const SETTLING = { first: 250, most: 500 }
 const AGAIN_BY_ITSELF = 60_000
 const pause = (time: number) => new Promise<void>((go) => setTimeout(go, time))
 interface Waiting {
   again: () => void
   asked: boolean
+  told: boolean
   drop: (() => void) | undefined
 }
 export const DROPPED = new DOMException('Something else was pressed, or the app starts again.', 'AbortError')
@@ -37,40 +120,68 @@ class Reloading {
   private settled: (() => Promise<boolean>) | null = null
   private readonly waiting = new SvelteMap<object, Waiting>()
   private site = $state<'unasked' | 'asking' | 'answered' | 'silent'>('unasked')
-  private wanted = $state(false)
   private pressed = false
+  private clicked = false
   private readonly holders = new Set<() => boolean>()
+  private readonly blocked = new Set<(error: unknown) => void>()
   holds(busy: () => boolean): () => void {
     this.holders.add(busy)
     return () => this.holders.delete(busy)
+  }
+  get byHand(): boolean {
+    return this.clicked && navigator.userActivation.isActive
   }
   get stuck(): boolean {
     return this.due || (this.offered && (this.tried || this.strays.size > 0))
   }
   get shown(): boolean {
-    return this.loose || ((this.offered || (this.wanted && this.site === 'silent')) && this.strays.size > 0)
+    return this.loose || (this.offered && this.strays.size > 0)
   }
   knows(error: unknown): boolean {
     this.strays.delete(error)
     return unloaded(error)
   }
-  missing(key: object, again: () => void, asked = false, drop?: () => void): void {
-    if (asked) this.loose = true
+  missing(key: object, again: () => void, asked = false, drop?: () => void, told = asked): void {
+    if (told) this.loose = true
     if (drop && (this.due || this.leaving)) {
       drop()
       return
     }
-    this.waiting.set(key, { again, asked, drop })
+    this.waiting.set(key, { again, asked, told, drop })
     if (!this.pressedFor.has(key)) return
     this.tried = true
     if (this.settled) void this.missed(this.settled)
+  }
+  blocks(error: unknown): void {
+    for (const stop of this.blocked) stop(error)
+  }
+  heard<T>(load: () => Promise<T>, key: object = {}): Promise<T> {
+    return new Promise<T>((go, stop) => {
+      this.blocked.add(stop)
+      void load()
+        .finally(() => this.blocked.delete(stop))
+        .then((one) => {
+          go(one)
+          const late = this.waiting.get(key)
+          this.waiting.delete(key)
+          late?.again()
+        }, stop)
+    })
+  }
+  wanted<T>(load: () => Promise<T>, key: object): Promise<T> {
+    const loading = this.heard(load, key)
+    untrack(() => this.retry((one) => !one.asked && !!one.drop))
+    return loading
   }
   dropped(key: object): void {
     const one = this.waiting.get(key)
     if (!one) return
     this.waiting.delete(key)
     one.drop?.()
-    this.loose = [...this.waiting.values()].some((left) => left.asked)
+    this.look()
+  }
+  private look(): void {
+    this.loose = [...this.waiting.values()].some((left) => left.told)
   }
   private giveUp(): void {
     for (const [key, one] of [...this.waiting]) {
@@ -83,7 +194,8 @@ class Reloading {
   arrived(key: object): void {
     this.waiting.delete(key)
     this.pressedFor.delete(key)
-    if (!this.waiting.size) this.forget()
+    if (this.waiting.size) this.look()
+    else this.forget()
   }
   again(): void {
     if (this.stuck) void this.leave()
@@ -99,7 +211,6 @@ class Reloading {
     this.strays.clear()
     this.offered = false
     if (this.site !== 'asking') this.site = 'unasked'
-    this.wanted = false
   }
   private retry(which: (one: Waiting) => boolean): boolean {
     const going = [...this.waiting].filter(([, one]) => which(one))
@@ -130,7 +241,6 @@ class Reloading {
         },
         unhandledrejection: (event) => {
           if (event.reason === DROPPED) event.preventDefault()
-          else if (unloaded(event.reason)) this.wanted = true
         },
         online: () => {
           if (!this.retry((one) => !one.asked) && this.site === 'silent') ask()
@@ -142,7 +252,10 @@ class Reloading {
       }),
       hear(
         window,
-        each(PRESSES, ({ type }) => (this.pressed = type === 'pointerdown')),
+        {
+          ...each(PRESSES, ({ type }) => (this.pressed = type === 'pointerdown')),
+          ...each(['click', 'keydown'], ({ type }) => (this.clicked = type === 'click')),
+        },
         {
           capture: true,
           passive: true,
@@ -153,22 +266,16 @@ class Reloading {
   private async missed(settled: () => Promise<boolean>): Promise<void> {
     if (this.site === 'asking' || this.site === 'answered') return
     this.site = 'asking'
-    try {
-      const { answer } = await import('./reload-when')
-      const heard = await answer({
-        held: () => this.pressed || this.holding(),
-        settled,
-        due: () => {
-          this.due = true
-          this.giveUp()
-        },
-        offer: () => (this.offered = true),
-      })
-      this.site = heard ? 'answered' : 'silent'
-    } catch {
-      this.site = 'answered'
-      this.offered = true
-    }
+    const heard = await answer({
+      held: () => this.pressed || this.holding(),
+      settled,
+      due: () => {
+        this.due = true
+        this.giveUp()
+      },
+      offer: () => (this.offered = true),
+    })
+    this.site = heard ? 'answered' : 'silent'
   }
 }
 export const reloading = new Reloading()
@@ -186,7 +293,11 @@ providePort('shell.part', async (load, asked) => {
     reloading.dropped(press)
     press = key
   }
-  const fetch = door(load, (error) => reloading.knows(error))
+  const told = asked || reloading.byHand
+  const fetch = door(
+    () => (asked ? reloading.wanted(load, key) : load()),
+    (error) => reloading.knows(error),
+  )
   for (let missed = false; ; missed = true)
     try {
       const loaded = await (asked && !load.here ? withdrawable(fetch()) : fetch())
@@ -198,8 +309,9 @@ providePort('shell.part', async (load, asked) => {
       const again = new Promise<void>((go, stop) => {
         const drop = () => stop(DROPPED)
         if (asked && key !== press) drop()
-        else reloading.missing(key, go, asked, drop)
+        else reloading.missing(key, go, asked, drop, told)
       })
+      if (!asked) reloading.blocks(error)
       await (asked ? again : Promise.race([again, pause(AGAIN_BY_ITSELF)]))
       reloading.knows(error)
     }

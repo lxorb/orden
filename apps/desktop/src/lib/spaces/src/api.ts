@@ -14,7 +14,6 @@ import {
   registerSettingsPart,
   settingsWindow,
   unawaited,
-  untilLoaded,
   pressLoaded,
   settingsRoot,
 } from '@orden/contracts'
@@ -157,7 +156,7 @@ export function toggleSpacePicker(): void {
 const heard = createSubscriber((update) => hearSidebarParts(update))
 let chats: typeof import('./space-chats.svelte') | undefined
 const kept = createSubscriber((update) => {
-  void untilLoaded(() => import('./space-chats.svelte')).then((one) => {
+  void import('./space-chats.svelte').then((one) => {
     chats = one
     update()
   })
@@ -175,4 +174,10 @@ export function chatsUnreadIn(root: string | undefined): number {
 export function chatsUnreadBesides(spaces: readonly { root: string }[], here: string): number {
   return spaces.reduce((sum, one) => (one.root === here ? sum : sum + chatsUnreadIn(one.root)), 0)
 }
-export const parts = () => Promise.all([import('./kept'), import('./space-archive')])
+export const parts = () =>
+  Promise.all([
+    import('./kept'),
+    import('./space-archive'),
+    import('./space-chats.svelte'),
+    import('../../sync-store/src/api'),
+  ])
