@@ -173,7 +173,7 @@ describe('a new space', () => {
       await made('Plans')
       const was = await working('Plans')
       disk.put(`${was}/Old.md`, 'one')
-      const refused = failing((command, path) => command === 'delete_folder' && path === was)
+      const refused = failing((command, path) => command === 'trash_item' && path === was)
       const binned = await disk.during(refused, () =>
         call<{ id: string }>('trash_item', { path: kept('Plans'), kind: 'space' }),
       )
@@ -186,6 +186,13 @@ describe('a new space', () => {
       expect([await keeps('Plans'), disk.inside(now), disk.has(was)]).toEqual([{}, {}, true])
       await clearOwed()
       expect([disk.has(was), disk.has(now), disk.inside('/spaces/.orden/.work.gone')]).toEqual([false, true, {}])
+      expect(disk.trash.map(({ name }) => name)).toEqual(['Plans'])
+    })
+    test('goes to Recently deleted with what was written into it since', async () => {
+      const { was } = await binnedInUse()
+      disk.put(`${was}/New.md`, 'two')
+      await clearOwed()
+      expect([disk.has(was), disk.trash.map(({ name }) => name)]).toEqual([false, ['Plans', was.split('/').pop()]])
     })
     test('takes the folder up again when it is restored', async () => {
       const { was, binned } = await binnedInUse()
@@ -200,6 +207,8 @@ describe('a new space', () => {
     const [now, former] = [await working('Plans'), '/spaces/.orden/.work/Plans']
     await letGoWorking('/spaces/.orden/Plans')
     await disk.invoke('rename_note', { from: now, to: former })
+    const unread = failing((command, path) => command === 'look_note' && path.endsWith('/.work.json'))
+    await disk.during(unread, () => expect(working('Plans')).rejects.toThrow('could not be read'))
     expect(await working('Plans')).toBe(former)
     await letGoWorking('/spaces/.orden/Plans')
     await disk.invoke('delete_folder', { path: former })

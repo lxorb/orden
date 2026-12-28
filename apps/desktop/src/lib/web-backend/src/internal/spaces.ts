@@ -3,12 +3,14 @@ import { freeName as freeWhole } from '@orden/markdown/paths'
 import { invoke as crate } from '../../../crate/src/api'
 import {
   folderOf,
+  isRecord,
   joinPath,
   keepOwn,
   KEPT_HOME,
   log,
   lookThrough,
   nameOf,
+  parsed,
   platform,
   readDisk,
   safeName,
@@ -184,25 +186,28 @@ export async function removeKept(root: string, listing?: Listing): Promise<Took<
   const path = mount.folder.name
   const was = fromOf.get(root)
   if (was) await addLine(RETIRED, was)
-  const [gone, working] = await handedOver(mount, async (working): Promise<[Took<unknown>, string | null]> => {
+  const { carriedFrom } = await work()
+  const { gone, working, held } = await handedOver(mount, async (working) => {
+    const held = working ? await carriedFrom(mount.folder, working) : {}
     if (!listing || !(await mount.folder.holdsOnly(listing)))
-      return [mustTake(path, await crate('trash_item', { path, kind: 'space' })), working]
+      return { gone: mustTake<unknown>(path, await crate('trash_item', { path, kind: 'space' })), working, held }
     await crate('delete_folder', { path })
-    return [{ took: true, now: { kind: 'gone' } }, working]
+    return { gone: { took: true, now: { kind: 'gone' } } as const, working, held }
   })
   fromOf.delete(root)
-  if (working) await clearWorking(working)
+  if (working) await clearWorking(working, held)
   return gone
 }
 const owedHome = async () => joinPath(await home(), '.work.gone')
-async function clearWorking(path: string): Promise<void> {
+async function clearWorking(path: string, held: Listing): Promise<void> {
   const owing = joinPath(await owedHome(), nameOf(path))
+  const said = (error: unknown) => log('warn', `the working folder ${path} was not deleted: ${String(error)}`)
+  await keepOwn(crate, owing, JSON.stringify(held)).catch(said)
   try {
-    await keepOwn(crate, owing, '')
-    await crate('delete_folder', { path })
+    if (await crate('path_taken', { path })) await crate('trash_item', { path, kind: 'space', held })
     await crate('delete_own', { path: owing })
   } catch (error) {
-    log('warn', `the working folder ${path} is deleted at the next start: ${String(error)}`)
+    said(error)
   }
 }
 export async function clearOwed(): Promise<void> {
@@ -213,7 +218,9 @@ export async function clearOwed(): Promise<void> {
   const kept = await Promise.all(mounts().map((one) => workThere(one.folder)))
   for (const one of owed) {
     const path = joinPath(joinPath(await home(), WORK), one.name)
+    const read = await lookThrough(crate, one.path)
+    const held = read.kind === 'text' ? parsed(read.text) : null
     if (kept.includes(path)) await crate('delete_own', { path: one.path })
-    else await clearWorking(path)
+    else await clearWorking(path, isRecord(held) ? (held as Listing) : {})
   }
 }

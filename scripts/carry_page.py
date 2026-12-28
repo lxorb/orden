@@ -77,9 +77,7 @@ def put_note(ask: Callable[[str], Any], root: str) -> Any:
 def where(note: str, root: str) -> str:
     return (
         "const crate = window.__TAURI_INTERNALS__.invoke; const note = %s, root = %s;"
-        " const cut = root.replace(/[\\\\/]+$/, ''); const at = Math.max(cut.lastIndexOf('/'), cut.lastIndexOf('\\\\'));"
-        " const sep = cut.includes('\\\\') ? '\\\\' : '/';"
-        " const work = cut.slice(0, at) + sep + '.work' + sep + cut.slice(at + 1) + note.slice(cut.length);"
+        " const work = await orden.working(note);"
         " const asked = async (path) => crate('path_taken', { path }).then((one) => String(one), (e) => 'error ' + e);"
         " const carried = await crate('page_carry', { files: orden.workspace.rowsMeant(note), addresses: [] }).then((one) => 'carried ' + one, (e) => 'refused ' + e);"
         " await crate('page_carry_end').catch(() => undefined);"

@@ -26,6 +26,7 @@ use crate::notes::{
 
 const MANIFEST: &str = "manifest.json";
 const GOING: &str = "orden.gone";
+const WORKING: &str = ".orden/.work/";
 const KINDS: [&str; 3] = ["note", "folder", "space"];
 static COUNTER: AtomicU64 = AtomicU64::new(0);
 static ENTRIES: Kept<Vec<TrashEntry>> = Kept::new(MANIFEST, |_, _| Vec::new());
@@ -98,6 +99,10 @@ pub fn binned(
     if !out.exists() {
         return Err("nothing is there".into());
     }
+    let from = match from.strip_prefix(WORKING) {
+        Some(space) if kind == "space" => space.to_owned(),
+        _ => from,
+    };
     let entry = entry_for(from, name, kind, alone, arrived);
     let done = trash_in(base).and_then(|dir| {
         listed(&dir, entry, |held| {
@@ -775,6 +780,20 @@ pub(crate) mod tests {
             );
             assert!(!source.exists());
         }
+    }
+    #[test]
+    fn a_working_folder_comes_back_as_a_space() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let (base, working) = (dir.path(), dir.path().join(".orden/.work/Plans-1a2b3c4d"));
+        std::fs::create_dir_all(&working).expect("a folder");
+        orden_base::paths::put(working.join("New.md"), "new").expect("a note");
+        let kind = "space".to_owned();
+        let said = super::binned(base, &working, kind, false, false, None, crate::notes::held);
+        let Ok(crate::notes::Wrote::Landed(entry)) = said else { panic!("not deleted") };
+        let target = super::restore_target(base, &entry).expect("a place");
+        super::taken_back(base, &base.join(".trash"), &entry, &target).expect("restored");
+        let words = std::fs::read_to_string(base.join("Plans-1a2b3c4d/New.md"));
+        assert_eq!((words.ok().as_deref(), working.exists()), (Some("new"), false));
     }
     #[test]
     fn a_manifest_survives_the_round_trip() {

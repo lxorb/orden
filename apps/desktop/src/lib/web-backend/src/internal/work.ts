@@ -37,6 +37,7 @@ import {
   unwatchWorking,
   watchWorking,
 } from '../../../crate/src/api'
+import type { Listing } from '../web/store'
 import { parentsOf } from './difference'
 import { type Check, type InternalFolder, movedChange } from './folder'
 import { type Mounted, mountOf, mounts } from './roots'
@@ -202,9 +203,9 @@ export class Mirror {
   }
   async stop(): Promise<void> {
     for (const stop of this.stops.splice(0)) stop()
-    await this.queue(async () => {
-      if (this.root) await this.saveAll()
-    }).catch(() => undefined)
+    if (!this.root) return
+    await this.queue(() => this.settle(null)).catch(() => undefined)
+    await this.queue(() => this.saveAll()).catch(() => undefined)
   }
   settled(): Promise<void> {
     return this.turn.then(() => undefined)
@@ -550,6 +551,18 @@ const recordOf = (folder: string) => ({
   loadSeen: () => lookThrough(crate, joinPath(folder, WORK_KEPT)),
   loadSince: () => lookThrough(crate, joinPath(folder, SINCE_KEPT)),
 })
+async function lastSeen(folder: InternalFolder): Promise<Base | null> {
+  const kept = recordOf(folder.name)
+  const [seen, since] = [await kept.loadSeen(), await kept.loadSince()]
+  if ([seen, since].some((one) => one.kind === 'unread')) return null
+  return baseOf(seen, since, (path) => folder.keyOf(path))
+}
+export async function carriedFrom(folder: InternalFolder, working: string): Promise<Listing> {
+  const last = await lastSeen(folder)
+  if (!last?.root || last.root !== (await rootIdentity(working))) return {}
+  const sure = Object.values(last.seen).filter((one) => one.dir ?? one.mark !== '')
+  return Object.fromEntries(sure.map(({ path, dir, mtime }) => [diskPath(path) + (dir ? '/' : ''), mtime]))
+}
 export async function ownWork(folder: InternalFolder, at = folder.name): Promise<string> {
   const id = await folder.identity()
   if (!id) throw new Error(`${folder.name} has no identity to name its working folder by`)
@@ -560,10 +573,12 @@ async function workOf(folder: InternalFolder): Promise<string> {
   const former = joinPath(folderOf(own), nameOf(folder.name))
   const there = await rootIdentity(former)
   if (there === null || there === UNTOLD_ROOT) return own
-  const kept = recordOf(folder.name)
-  const [seen, since] = [await kept.loadSeen(), await kept.loadSince()]
-  if ([seen, since].some((one) => one.kind === 'unread')) throw new Error(`whose ${former} is could not be read`)
-  return baseOf(seen, since, (path) => folder.keyOf(path)).root === there ? former : own
+  const last = await lastSeen(folder)
+  if (!last) throw new Error(`whose ${former} is could not be read`)
+  if (last.root === there) return former
+  if (last.root !== null && !(await taken(own)))
+    log('warn', `${former} is not the folder last seen there, so it is left`)
+  return own
 }
 export async function workThere(folder: InternalFolder): Promise<string | null> {
   if (!(await taken(joinPath(folder.name, WORK_KEPT)))) return null
@@ -644,7 +659,11 @@ function keep({ folder }: Mounted): Held {
     await stopped
     await mirror.stop()
   }
-  const run = () => (life = live())
+  const failed = (error: unknown) => {
+    log('warn', `working folder ${key}: ${String(error)}`)
+    begun()
+  }
+  const run = () => (life = live().catch(failed))
   const one = {
     at,
     ready,
@@ -656,18 +675,12 @@ function keep({ folder }: Mounted): Held {
   }
   held.set(key, one)
   at.catch(() => held.get(key) === one && held.delete(key))
-  void holdIfFree(lockOf(key)).then(
-    (free) => {
-      if (free) return run().finally(free)
-      begun()
-      heldForLife(lockOf(key), run, stop.signal)
-      return undefined
-    },
-    (error: unknown) => {
-      log('warn', `working folder ${key}: ${String(error)}`)
-      begun()
-    },
-  )
+  void holdIfFree(lockOf(key)).then((free) => {
+    if (free) return run().finally(free)
+    begun()
+    heldForLife(lockOf(key), run, stop.signal)
+    return undefined
+  }, failed)
   return one
 }
 export async function workingPath(path: string): Promise<string | null> {

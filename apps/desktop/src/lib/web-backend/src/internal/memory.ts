@@ -189,6 +189,9 @@ export class MemoryCrate {
     const text = words(bytesOf(held))
     return { ...(text === null ? { kind: 'unread' } : { kind: 'text', text }), token: this.words(path) }
   }
+  private changed(path: string) {
+    return this.times.get(path)?.modified ?? 1
+  }
   private words(path: string) {
     return new TextDecoder().decode(bytesOf(this.files.get(path) ?? ''))
   }
@@ -287,7 +290,13 @@ export class MemoryCrate {
         const root = `${String(args.root)}/`
         const listed = [...this.dirs, ...this.files.keys()]
           .filter((one) => one.startsWith(root))
-          .map((one) => ({ path: one, dir: this.dirs.has(one), size: this.words(one).length, mtime: 1, id: one }))
+          .map((one) => ({
+            path: one,
+            dir: this.dirs.has(one),
+            size: this.words(one).length,
+            mtime: this.changed(one),
+            id: one,
+          }))
         ;(args.listing as { onmessage: (said: unknown) => void }).onmessage({ listed, done: true })
         break
       }
@@ -324,6 +333,15 @@ export class MemoryCrate {
           name: nameOf(path),
           from: path,
           trashedAt: 1,
+        }
+        const listing = args.held as Record<string, number> | undefined
+        const known = (one: string) =>
+          this.dirs.has(`${path}/${one}`)
+            ? listing?.[`${one}/`] !== undefined
+            : listing?.[one] === this.changed(`${path}/${one}`)
+        if (listing && Object.keys(this.inside(path)).every(known)) {
+          this.drop(path)
+          return { took: true, now: this.now(path), made: null }
         }
         this.move(path, `${this.root}/.trash/${entry.id}`)
         this.trash.push(entry)

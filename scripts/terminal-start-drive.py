@@ -155,6 +155,27 @@ def kept(app: Driven, shell: str, folder: pathlib.Path, how: str, setup: pathlib
     check(before == after, f"4. {how}: it is the same shell ({before}, then {after})")
     closed(app)
     ended(app.process, gentle=True)
+def made_space(app: App) -> tuple[str, pathlib.Path]:
+    said = app.eval("const made = await orden.workspace.addSpace('Held'); return [made.id, await orden.working(made.root)]", 60)
+    if not isinstance(said, list) or not isinstance(said[1], str):
+        raise SystemExit(f"6. no space with a working folder was made: {said}")
+    return said[0], pathlib.Path(said[1])
+def held_space(app: Driven, shell: str) -> None:
+    app.start()
+    space, was = made_space(app)
+    (was / "Old.md").write_text("old", encoding="utf-8")
+    tab = opened(app, shell, was, "start-held")
+    check(prompted(app, tab) is not None, f"6. {shell}: a terminal sits in the space's folder ({rows(app)})")
+    gone = app.eval(f"return await orden.workspace.deleteSpace({json.dumps(space)})", 60)
+    check(gone is True, f"6. the space is deleted with the terminal in its folder ({gone})")
+    now = made_space(app)[1]
+    there = sorted(one.name for one in now.iterdir())
+    check(not there, f"6. a new space of its name starts with an empty folder ({now}: {there})")
+    closed(app)
+    ended(app.process, gentle=True)
+    app.start()
+    check(bool(waited(lambda: not was.exists(), 90)), f"6. started again, the deleted space's folder is gone ({was})")
+    ended(app.process, gentle=True)
 def program(shell: str) -> str:
     name = pathlib.PureWindowsPath(shell).name if WINDOWS else pathlib.PurePosixPath(shell).name
     return name.lower().removesuffix(".exe")
@@ -197,7 +218,9 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
     ended(app.process, gentle=True)
     for how in ("quit", "forced") if args.setup is None else ("update",):
         kept(app, shells[0], folder, how, args.setup)
-    if args.setup is not None:
+    if args.setup is None:
+        held_space(app, shells[0])
+    else:
         app.start()
         uninstalled(app, places(args.identifier)["local data"] / "holder", counting(app, shells[0], folder, "uninstall"))
     app.wrong += failures
