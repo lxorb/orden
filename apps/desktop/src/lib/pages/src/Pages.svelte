@@ -61,6 +61,7 @@
     tapped,
     type Tool,
     type Box,
+    bounds,
     DEFAULT_INK,
     grown,
     movedBy,
@@ -70,6 +71,7 @@
     isPaper,
     loneText,
     onPaper,
+    strokeBox,
     within,
   } from '../../plane/src/api'
   import type { Canvas, PageNode, Pattern, Spacing } from '@orden/markdown/canvas'
@@ -317,10 +319,7 @@
   })
   const pickedInk = $derived.by(() => {
     if (pointing.machine.caught) return pickedBox(canvas, store.picked)
-    return pickedBox(
-      canvas,
-      canvas.ink.filter((one) => store.isPicked(one.id)).map((one) => one.id),
-    )
+    return bounds(store.pickedInk.map(strokeBox))
   })
   const caught = $derived(pickedInk && grown(pickedInk, 12 * unit))
   function printed(point: Point, over: EventTarget | null): 'words' | 'link' | 'slot' | null {
@@ -395,7 +394,7 @@
   const pickedColour = $derived.by(() => {
     const card = cards.find((one) => store.isPicked(one.id))
     if (card) return card.color ?? null
-    const first = canvas.ink.find((one) => store.isPicked(one.id))
+    const [first] = store.pickedInk
     return !first || first.color === DEFAULT_INK ? null : first.color
   })
   function colourPicked(colour: string | null) {

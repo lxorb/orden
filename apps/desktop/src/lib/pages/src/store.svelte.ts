@@ -2,7 +2,7 @@ import { added, columnHeight, GUTTER, grown, lowestOf, pagesOf, pageShowing, set
 import { untrack } from 'svelte'
 import { type Camera, clampScale, PAPER_CLOSEST } from '../../camera/src/api'
 import type { PageNode } from '@orden/markdown/canvas'
-import { type Box, strokeBox } from '../../plane/src/api'
+import { type Box, steady, strokeBox } from '../../plane/src/api'
 import { type BarRoom, CANVAS, type KeptView, CanvasStore, type PlaneKind } from '../../canvas/src/api'
 import type { Highlight, PaperAt, PdfHeading } from '../../pdf/src/api'
 import { placeOf } from '../../sharing/src/api'
@@ -89,9 +89,7 @@ export class PagesStore extends CanvasStore {
     const view = { ...super.camera, height: this.tab.cameraHeight }
     return this.tab.zoomChosen ? { ...view, chose: true } : view
   }
-  get pages() {
-    return pagesOf(this.canvas)
-  }
+  readonly pages = $derived.by(steady(() => pagesOf(this.canvas)))
   get tall(): number {
     return columnHeight(this.pages)
   }

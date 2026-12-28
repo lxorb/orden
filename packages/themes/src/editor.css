@@ -1205,7 +1205,7 @@
   content: '';
   flex: 1 1000 0.9em;
 }
-.orden-math-block:has(> .orden-math-number) > :first-child {
+.orden-math-block > :first-child {
   min-width: 0;
 }
 .orden-math-number {

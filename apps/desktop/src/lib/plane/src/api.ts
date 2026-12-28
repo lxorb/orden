@@ -139,5 +139,6 @@ export {
   styles,
 } from './picture'
 export { cardHtml, fileShown, fileSource, fileUrl, isPicture, keptByAccount, pageOfFile } from './render'
+export { steady } from './steady'
 export { inkSvg } from './svg'
 export { tickPath } from './tick'

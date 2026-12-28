@@ -19,8 +19,13 @@ export class CanvasStore {
   get canvas(): Canvas {
     return this.plane.canvas
   }
+  readonly ink = $derived(this.canvas.ink)
   picked = $state.raw<string[]>([])
   readonly pickedSet = $derived(idSet(this.picked))
+  readonly pickedInk = $derived.by(() => {
+    const picked = this.pickedSet
+    return this.ink.filter(({ id }) => picked.has(id))
+  })
   #editing = $state<string | null>(null)
   get editing(): string | null {
     return this.#editing
@@ -140,10 +145,14 @@ export class CanvasStore {
   }
   keepPicked() {
     if (!this.picked.length && this.editing === null) return
-    const { nodes, edges, ink } = this.canvas
+    const { nodes, edges } = this.canvas
     const wanted = idSet([...this.picked, this.editing ?? ''])
     const idsHeld = (things: readonly { id: string }[]) => things.flatMap(({ id }) => (wanted.has(id) ? [id] : []))
-    const held = idSet([...idsHeld(nodes.filter((node) => !node.locked)), ...idsHeld(edges), ...idsHeld(ink)])
+    const held = idSet([
+      ...idsHeld(nodes.filter((node) => !node.locked)),
+      ...idsHeld(edges),
+      ...idsHeld(this.pickedInk),
+    ])
     const kept = this.picked.filter((id) => held.has(id))
     if (kept.length !== this.picked.length) this.picked = kept
     if (this.editing !== null && !held.has(this.editing)) this.editing = null

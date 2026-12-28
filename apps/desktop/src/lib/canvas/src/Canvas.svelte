@@ -50,9 +50,10 @@
     resizedPick,
     subset,
     inkColour,
-    isPicture,
     isPaper,
+    isPicture,
     onPaper,
+    steady,
     facingSide,
     SIDES,
     sidePoint,
@@ -318,11 +319,10 @@
   })
   const box = $derived(pickedBox(shown, store.picked))
   const lone = $derived(loneText(shown, store.picked))
-  const inked = $derived(store.picked.length ? new Set(store.canvas.ink.map((stroke) => stroke.id)) : null)
   const describes = $derived(
     `Canvas: ${store.canvas.nodes.length} cards, ${store.canvas.edges.length} links, ${store.canvas.ink.length} drawings`,
   )
-  const lassoed = $derived(!!inked && store.picked.every((id) => inked.has(id)))
+  const lassoed = $derived(picked.size > 0 && store.pickedInk.length === picked.size)
   const porting = $derived(!gesture && store.editing === null && tools.which === 'select')
   const ported = $derived.by(() => {
     if (!porting) return null
@@ -653,7 +653,7 @@
   const onFrame = $derived(store.canvas.nodes.some((node) => node.type === 'group' && picked.has(node.id)))
   const empty = $derived(!store.canvas.nodes.length && !store.canvas.edges.length && !store.canvas.ink.length)
   const invites = $derived(empty && tools.which === 'select' && !store.readOnly)
-  const papers = $derived(store.canvas.nodes.filter(isPaper))
+  const papers = $derived.by(steady(() => store.canvas.nodes.filter(isPaper)))
 </script>
 
 <svelte:window onblur={letGoOfSpace} />

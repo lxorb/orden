@@ -19,6 +19,7 @@ BUDGETS = {
     "pinch": {"script": 10, "cleared": 1_000_000, "pasted": 50_000},
 }
 SAVE = 300
+TYPED = "kestrels"
 COUNTING = """() => {
   const drawn = (window.__drawn = { curves: 0, cleared: 0, pasted: 0, longest: 0 })
   const wrap = (proto, name, note) => {
@@ -186,4 +187,55 @@ def words(page) -> None:
     for what in ("scroll", "zoom"):
         few, many = seen[10, what]["sheets"], seen[200, what]["sheets"]
         DRIVE.check(many <= max(4, few * 1.5), f"with 200 pages {many} are drawn at once to {what}, with 10 only {few}")
+def filled(kind: str, sheets: int, strokes: int) -> dict[str, Any]:
+    nodes, own, bare, ink = [], [], [], []
+    for sheet in range(sheets):
+        top, under = sheet * 1163, {"x": -397, "y": sheet * 1163, "width": 794, "height": 1123}
+        if kind != "canvas":
+            shown = {"type": "file", "file": "Thick.pdf", "subpath": f"#page={sheet + 1}"} if kind == "pdf" else {"type": "group", "label": f"Page {sheet + 1}"}
+            nodes.append({"id": f"p{sheet}", **shown, **under})
+            own.append({"id": f"p{sheet}", "paper": "a4", "pattern": "blank"})
+        nodes.append(ck.card(f"b{sheet}", f"A box with **words** {sheet}", -350, top + 1000, 200, 50))
+        bare.append(f"b{sheet}")
+        for at in range(strokes):
+            x, y = -340 + at % 40 * 16, top + 700 + at // 40 * 30
+            ink.append({"id": f"s{sheet}-{at}", "tool": "pen", "color": "ink", "size": 2, "points": [x, y, 0.5, 0, 0, 0, x + 9, y + 9, 0.5, 0, 0, 9]})
+    return {"nodes": nodes, "edges": [], "orden": {"version": 1, "words": bare, "ink": ink, **({} if kind == "canvas" else {"pages": own})}}
+def letter(page, kind: str) -> dict[str, float]:
+    painted = "() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(performance.mark('rolled')))))"
+    wire, tracer = ck.wire(page), page.context.browser
+    DRIVE.wait_for(page, "!window.ordenApp.workspace.active.dirty", f"[{kind}] the words saved", 30)
+    wire.send("Profiler.enable")
+    wire.send("Profiler.startPreciseCoverage", {"callCount": True, "detailed": False})
+    page.keyboard.type(TYPED)
+    page.evaluate(painted)
+    called = wire.send("Profiler.takePreciseCoverage")["result"]
+    wire.send("Profiler.disable")
+    tracer.start_tracing(page=page, categories=["devtools.timeline", "blink.user_timing"])
+    page.keyboard.type(TYPED)
+    page.evaluate(painted)
+    return {
+        "styled": restyled(tracer.stop_tracing()) / len(TYPED),
+        "called": sum(each["ranges"][0]["count"] for one in called for each in one["functions"]) / len(TYPED),
+    }
+@DRIVE.part(**kit.DESK)
+def typed(page) -> None:
+    kit.put(page, page.evaluate("() => window.ordenApp.workspace.activeSpace.root.replace(/\\/+$/, '') + '/Thick.pdf'"), kit.pdf([["the wind"]] * 24), "application/pdf")
+    for kind in ("pdf", "pages", "canvas"):
+        seen: dict[int, dict[str, float]] = {}
+        for sheets, strokes in ((4, 1), (24, 200)):
+            tab = "canvas" if kind == "canvas" else "pages"
+            page.evaluate(ck.WRITE, [f"Typed {kind} {sheets}.{tab}", json.dumps(filled(kind, sheets, strokes))])
+            ck.ready(DRIVE, page, tab)
+            ck.still(DRIVE, page)
+            page.keyboard.press("w")
+            page.mouse.click(*ck.middle(page, -120, -60))
+            page.locator(".node.editing .cm-content:visible").wait_for()
+            page.keyboard.type("wind ")
+            tries = [letter(page, kind) for _ in range(TRIES)]
+            seen[sheets] = {what: min(one[what] for one in tries) for what in tries[0]}
+        few, many = seen[4], seen[24]
+        print(f"  [{kind}] a letter in a box: {few} with little around it, {many} with much")
+        DRIVE.check(many["styled"] < 300, f"[{kind}] a letter in a box styled {many['styled']:.0f} elements")
+        DRIVE.check(many["called"] - few["called"] < 24 * 200, f"[{kind}] a letter in a box called {many['called'] - few['called']:.0f} more functions beside 4800 strokes")
 raise SystemExit(DRIVE.play("the pen, the eraser, the scroll and the zoom keep to their budgets however much is on the page"))

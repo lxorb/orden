@@ -138,7 +138,7 @@ describe('the default ink of a pen, written in the dark', () => {
   })
   const papers = [pdfPage, blankPage, pdfCard, picture].filter(isPaper)
   test('is the paper’s ink on a PDF, dark on white, whatever the window’s theme', () => {
-    const ink = paperInk(papers)
+    const ink = paperInk()
     expect(ink).toBe(paletteOf('light').ink)
     expect(contrast(ink ?? '', '#ffffff')).toBeGreaterThan(4.5)
     expect(contrast(paletteOf('dark').ink ?? '', '#ffffff')).toBeLessThan(1.5)
@@ -147,7 +147,7 @@ describe('the default ink of a pen, written in the dark', () => {
   })
   test('follows the theme off the paper, on a blank page and over a picture', () => {
     const strokes = [stroke('plane', 3000, 100), stroke('blank', 100, 1000), stroke('picture', 1600, 100)]
-    expect(inkOnPaper(strokes, papers, paperInk(papers))).toBe(strokes)
+    expect(inkOnPaper(strokes, papers, paperInk())).toBe(strokes)
   })
   test('goes by where the middle of the stroke is', () => {
     expect(strokeOnPaper(stroke('edge', 570, 100), papers)).toBe(true)
@@ -155,11 +155,11 @@ describe('the default ink of a pen, written in the dark', () => {
   })
   test('leaves a colour the writer chose as it is', () => {
     const chosen = [stroke('red', 100, 100, '#ff0000'), stroke('preset', 100, 200, '1')]
-    expect(inkOnPaper(chosen, papers, paperInk(papers))).toBe(chosen)
+    expect(inkOnPaper(chosen, papers, paperInk())).toBe(chosen)
   })
   test('changes only what is shown, never the stroke that is kept, and shows the same stroke each time', () => {
     const kept = [stroke('on', 100, 100)]
-    const ink = paperInk(papers)
+    const ink = paperInk()
     const first = inkOnPaper(kept, papers, ink)
     expect(kept[0]?.color).toBe('ink')
     expect(inkOnPaper(kept, papers, ink)[0]).toBe(first[0])

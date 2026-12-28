@@ -34,14 +34,14 @@
     return () => drawing.abort()
   })
   $effect(() => {
-    follows(store.canvas, palette, repaints.now)
+    follows(store.ink, page, palette, repaints.now)
     const timer = window.setTimeout(() => void draw(), SETTLE)
     return () => window.clearTimeout(timer)
   })
   async function draw() {
     if (!near || !element) return
-    const { ink } = store.canvas
-    const own = isPaper(page) ? inkOnPaper(ink, [page], paperInk([page])) : ink
+    const { ink } = store
+    const own = isPaper(page) ? inkOnPaper(ink, [page], paperInk()) : ink
     const sheet = sheetDrawn(page, own, palette, repaints.now)
     drawing.abort()
     if (shown && sameSheet(shown, sheet)) return

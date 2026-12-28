@@ -89,10 +89,9 @@ export function idSet(ids: readonly string[]): ReadonlySet<string> {
 export function pickedBox(canvas: Canvas, picked: readonly string[]): Box | null {
   if (!picked.length) return null
   const wanted = new Set(picked)
-  return bounds([
-    ...canvas.nodes.filter((node) => wanted.has(node.id)),
-    ...canvas.ink.filter((stroke) => wanted.has(stroke.id)).map(strokeBox),
-  ])
+  const cards = canvas.nodes.filter((node) => wanted.has(node.id))
+  const ink = cards.length < wanted.size ? canvas.ink.filter((stroke) => wanted.has(stroke.id)) : []
+  return bounds([...cards, ...ink.map(strokeBox)])
 }
 export function planeBox(canvas: Canvas): Box | null {
   const edges = linesOf(canvas.nodes, canvas.edges).map(({ ends }) => edgeBox(ends))

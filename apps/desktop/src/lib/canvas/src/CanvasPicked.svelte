@@ -37,7 +37,7 @@
     onmore: (event: MouseEvent) => void
   } = $props()
   const words = $derived(wordsLook(store.canvas, store.picked))
-  const line = $derived(store.canvas.ink.find((stroke) => store.isPicked(stroke.id)))
+  const line = $derived(store.pickedInk[0])
   const onwords = (change: WordsChange) => store.edit((canvas) => wordsChanged(canvas, store.picked, change))
   let colouring = $state(false)
   const SIZES = [

@@ -41,5 +41,4 @@ export function liveOnPaper(stroke: InkStroke, papers: readonly CanvasNode[], in
   const box = around(stroke.points)
   return box && over(papers, box) ? { ...stroke, color: ink } : stroke
 }
-export const paperInk = (papers: readonly CanvasNode[]): string | undefined =>
-  papers.length ? paperPalette()[DEFAULT_INK] : undefined
+export const paperInk = (): string | undefined => paperPalette()[DEFAULT_INK]

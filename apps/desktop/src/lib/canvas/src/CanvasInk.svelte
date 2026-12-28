@@ -31,7 +31,11 @@
     picked: ReadonlySet<string>
     palette: Palette
   } = $props()
-  const inkOfPaper = $derived(paperInk(papers))
+  const follows = (_value: unknown) => undefined
+  const inkOfPaper = $derived.by(() => {
+    follows(palette)
+    return paperInk()
+  })
   const ink = $derived(inkOnPaper(strokes, papers, inkOfPaper))
   const live = $derived(line && liveOnPaper(line, papers, inkOfPaper))
   const MARGIN = 240
@@ -113,7 +117,6 @@
       rasterise(exact())
     })
   }
-  const follows = (_value: unknown) => undefined
   let everDrawn = false
   const edited = eachFrame(() => rasterise(levelNow()))
   $effect(() => {
