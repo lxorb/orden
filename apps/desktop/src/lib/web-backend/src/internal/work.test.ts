@@ -18,6 +18,7 @@ class Disk implements WorkDisk {
   readonly root = ROOT
   readonly dirs = new Set<string>()
   readonly unread = new Set<string>()
+  readonly inUse = new Set<string>()
   seen: string | null = null
   since: string | null = null
   seenUnread = false
@@ -148,11 +149,15 @@ class Disk implements WorkDisk {
   }
   async remove(rel: string, over: string | null) {
     await this.before?.('remove', rel)
+    if (this.inUse.has(nameKey(rel))) throw new Error('in use')
     await this.holding(rel, over)
     this.drop(rel)
   }
-  rmdir(rel: string) {
-    this.dirs.delete(this.at(rel))
+  rmdir(path: string) {
+    const rel = this.at(path)
+    const filled = [...this.dirs, ...this.files.keys()].some((one) => one.startsWith(`${rel}/`))
+    if (filled || this.inUse.has(nameKey(rel))) return Promise.reject(new ChangedSince(rel))
+    this.dirs.delete(rel)
     return Promise.resolve()
   }
   async rename(from: string, to: string) {
@@ -337,6 +342,76 @@ describe("a kept space's working folder", () => {
     expect(await folder.removeFolder('Last', held)).toBe(true)
     await idle(mirror)
     expect([...disk.files.keys()].sort()).toEqual(['Copy/Deep/Idea.md', 'Copy/Plan.md', 'Z.md'])
+  })
+  test('a folder deleted in the app goes there with all its folders, and one that cannot go yet comes back only with a new file (lxorb/orden-issues#3249)', async () => {
+    const beside = { Trips: null, 'Trips/Idea.md': 'idea' }
+    const kept = { 'Trip/Days/One/Plan.md': 'plan', 'Trips/Idea.md': 'idea' }
+    const blocks: Record<string, (disk: Disk) => unknown> = {
+      'a hidden file': (disk) => disk.put('Trip/.venv/python', ''),
+      'a file in use': (disk) => disk.inUse.add('trip/days/one/plan.md'),
+      'a folder in use': (disk) => disk.inUse.add('trip/days'),
+    }
+    const acts: Record<string, [(world: World) => unknown, Record<string, string | null>]> = {
+      'only a restart': [() => undefined, {}],
+      'an empty folder made in it': [({ disk }) => disk.mkdir('Trip/New'), {}],
+      'its case changed': [({ disk }) => disk.move('Trip', 'trip'), {}],
+      'a new file in it': [({ disk }) => disk.put('Trip/New.md', 'new'), { Trip: null, 'Trip/New.md': 'new' }],
+      'made again in the app': [({ folder }) => folder.mkdir('Trip'), { Trip: null }],
+    }
+    for (const [block, hold] of Object.entries(blocks)) {
+      for (const [act, [change, want]] of Object.entries(acts)) {
+        const said = `${block}, then ${act}`
+        const world = await seeded(kept, new Disk(true), await store(new MemoryBytes(), true))
+        const { folder, disk } = world
+        hold(disk)
+        await folder.remove('Trip')
+        await idle(world.mirror)
+        await world.mirror.stop()
+        const again = await started(folder, disk)
+        expect(await insideOf(folder), said).toEqual(beside)
+        expect([...disk.dirs], said).toContain('Trip')
+        await change(world)
+        await idle(again.mirror)
+        await again.mirror.stop()
+        await (await started(folder, disk)).mirror.stop()
+        expect(await insideOf(folder), said).toEqual({ ...beside, ...want })
+      }
+    }
+    const { folder, mirror, disk } = await seeded(kept)
+    await folder.remove('Trip')
+    await idle(mirror)
+    await alike({ folder, disk }, beside)
+  })
+  test('empty folders a program removes and makes again at once stay (lxorb/orden-issues#3249)', async () => {
+    const folder = await store()
+    await folder.mkdir('A/B/C')
+    const { mirror, disk } = await started(folder)
+    const remove = folder.remove.bind(folder)
+    folder.remove = async (...args) => {
+      folder.remove = remove
+      for (const one of ['A', 'A/B', 'A/B/C']) await disk.mkdir(one)
+      return remove(...args)
+    }
+    for (const one of ['A/B/C', 'A/B', 'A']) await disk.rmdir(one)
+    disk.rescan()
+    await idle(mirror)
+    disk.rescan()
+    await idle(mirror)
+    await alike({ folder, disk }, { A: null, 'A/B': null, 'A/B/C': null })
+  })
+  test('a folder made again in the app goes when a program removes it after a crash (lxorb/orden-issues#3249)', async () => {
+    const folder = await store()
+    await folder.mkdir('Trip')
+    const { mirror, disk } = await started(folder)
+    await folder.remove('Trip')
+    await folder.mkdir('Trip')
+    await idle(mirror)
+    const { seen, since } = disk
+    await mirror.stop()
+    Object.assign(disk, { seen, since })
+    await disk.rmdir('Trip')
+    await started(folder, disk)
+    await alike({ folder, disk }, {})
   })
   test('nothing is written or removed there while the record of it cannot be kept', async () => {
     const { folder, mirror, disk } = await seeded({ 'Plan.md': 'one', 'Old.md': 'old' })

@@ -65,14 +65,14 @@ export interface WorkDisk {
   readonly root: string
   list(): Promise<Listed[]>
   read(rel: string): Promise<Uint8Array | null>
-  write(rel: string, bytes: Uint8Array, over: Hash): Promise<unknown>
+  write(rel: string, bytes: Uint8Array, over: Hash): Promise<void>
   look(rel: string): Promise<There>
   unshownIn(folder: string): Promise<readonly InFolder[] | null>
   identity(): Promise<RootId | null>
-  mkdir(rel: string): Promise<unknown>
-  remove(rel: string, over: Hash): Promise<unknown>
-  rmdir(rel: string): Promise<unknown>
-  rename(from: string, to: string): Promise<unknown>
+  mkdir(rel: string): Promise<void>
+  remove(rel: string, over: Hash): Promise<void>
+  rmdir(rel: string): Promise<void>
+  rename(from: string, to: string): Promise<void>
   watch(heard: (news: SpaceNews) => void): Promise<() => void>
   loadSeen(): Promise<Read>
   saveSeen(text: string): Promise<unknown>
@@ -259,7 +259,8 @@ export class Mirror {
       had?.path === was?.path &&
       had?.hash === was?.hash &&
       had?.dir === was?.dir &&
-      had?.mark === was?.mark
+      had?.mark === was?.mark &&
+      (!was?.dir || had?.modified === was.modified)
     )
       return
     this.since.add(key)
@@ -275,10 +276,6 @@ export class Mirror {
     const was = this.seen[rel]
     const base = was ? (was.hash ?? unhashed) : null
     return Object.hasOwn(this.laying, rel) ? [base, this.laying[rel]] : [base]
-  }
-  private recordDir(path: string) {
-    const entry = this.folder.atNow(path)
-    this.put(this.key(path), entry && { size: 0, mtime: 0, modified: entry.modified, dir: true, path })
   }
   private async settle(only: ReadonlyMap<string, string> | null): Promise<void> {
     const store = new Map<string, { dir: boolean; modified: number }>()
@@ -337,15 +334,20 @@ export class Mirror {
       await this.file(rel, store.get(rel), work.get(rel), moved).catch(this.failed(rel))
     }
     await this.lay()
-    const left = new Set<string>()
-    for (const { path, entry } of await this.folder.list()) if (entry.key) left.add(this.key(path))
-    for (const rel of Object.keys(this.seen)) if (!this.seen[rel]?.dir) left.add(rel)
-    const holding = new Set([...left].flatMap(parentsOf))
+    const stored = await this.folder.list()
+    const holding = new Set(stored.flatMap(({ path, entry }) => (entry.key ? parentsOf(this.key(path)) : [])))
     const filed = new Set(files)
-    const dirs = [...paths].filter((rel) => !filed.has(rel))
-    for (const rel of dirs.sort()) {
-      await this.dir(rel, store.get(rel), work.get(rel), holding.has(rel)).catch(this.failed(rel))
+    const dirs = [...paths].filter((rel) => !filed.has(rel)).sort()
+    const going = dirs.filter((rel) => this.deletedInStore(rel))
+    for (const rel of dirs) {
+      if (!work.has(rel) && !this.folder.atNow(rel)) {
+        this.put(rel, null)
+        continue
+      }
+      if ([rel, ...parentsOf(rel)].some((one) => this.deletedInStore(one))) continue
+      await this.dir(rel, work.get(rel), holding.has(rel)).catch(this.failed(rel))
     }
+    for (const rel of going.reverse()) await this.dirGoes(rel, work.get(rel)).catch(this.failed(rel))
   }
   private async left(unlisted: readonly string[]): Promise<string[]> {
     const out: string[] = []
@@ -441,23 +443,24 @@ export class Mirror {
     await (ours.bytes ? this.disk.write(path, ours.bytes, over) : this.disk.remove(path, over))
     this.record(path, hash)
   }
-  private async dir(
-    rel: string,
-    store: { modified: number } | undefined,
-    work: Listed | undefined,
-    holding: boolean,
-  ): Promise<void> {
-    const was = this.seen[rel]
+  private deletedInStore(rel: string): boolean {
+    return !!this.seen[rel]?.dir && !this.folder.atNow(rel)
+  }
+  private async dirGoes(rel: string, work: Listed | undefined): Promise<void> {
+    if (work) await this.disk.rmdir(work.path)
+    this.put(rel, null)
+  }
+  private async dir(rel: string, work: Listed | undefined, holding: boolean): Promise<void> {
+    const stored = this.folder.atNow(rel)
     const path = work?.path ?? this.named(rel)
-    if (store && !work) {
-      if (was && !holding) await this.folder.remove(path, store.modified)
-      else await this.disk.mkdir(path)
-    } else if (work && !store) {
-      if (was && !holding) await this.disk.rmdir(path)
-      else await this.folder.mkdir(path)
+    if (stored && !work && !holding && this.seen[rel]?.modified === stored.modified) {
+      if (await this.folder.remove(path, stored.modified)) this.put(rel, null)
+      return
     }
-    if (store || work) this.recordDir(path)
-    else this.put(rel, null)
+    if (!work) await this.disk.mkdir(path)
+    else if (!stored) await this.folder.mkdir(path)
+    const { modified } = this.folder.atNow(path) ?? { modified: 0 }
+    this.put(rel, { size: 0, mtime: 0, modified, dir: true, path })
   }
   private async keepBeside(rel: string, { bytes, hash }: Words) {
     for (let counter = 1; bytes; counter += 1) {
@@ -563,7 +566,9 @@ function crateDisk(folder: string): WorkDisk {
         (bytes) => new Uint8Array(bytes),
         () => null,
       ),
-    write: async (rel, bytes, over) => writeBytesOver(crate, at(rel), bytes, await holding(rel, over)),
+    async write(rel, bytes, over) {
+      await writeBytesOver(crate, at(rel), bytes, await holding(rel, over))
+    },
     async look(rel) {
       const path = at(rel)
       const read = await readDisk('file_stamp', { path }, crate)
@@ -574,8 +579,12 @@ function crateDisk(folder: string): WorkDisk {
     unshownIn: (folder) => crate('unshown_in', { path: at(folder) }).catch(() => null),
     identity: () => rootIdentity(root),
     mkdir: (rel) => crate('create_folder', { path: at(rel) }),
-    remove: async (rel, over) => deletedOver(crate, at(rel), await holding(rel, over)),
-    rmdir: (rel) => crate('remove_empty_folder', { path: at(rel) }).catch(() => undefined),
+    async remove(rel, over) {
+      await deletedOver(crate, at(rel), await holding(rel, over))
+    },
+    async rmdir(rel) {
+      if ((await crate('remove_empty_folder', { path: at(rel) })) === 'filled') throw new ChangedSince(rel)
+    },
     rename: (from, to) => crate('rename_note', { from: at(from), to: at(to) }),
     async watch(heard) {
       await watchWorking(root, (news) => heard({ ...news, changes: news.changes.map((one) => movedChange(one, back)) }))
