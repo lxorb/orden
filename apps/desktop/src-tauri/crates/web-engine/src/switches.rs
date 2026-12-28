@@ -1,6 +1,10 @@
 pub type Switch = (String, Option<String>);
-pub const DISABLED_FEATURES: [&str; 2] =
-    ["TouchpadOverscrollHistoryNavigation", "HideCursorWhileTyping"];
+pub const DISABLED_FEATURES: [&str; 4] = [
+    "TouchpadOverscrollHistoryNavigation",
+    "HideCursorWhileTyping",
+    "OmniboxOnDeviceHeadProviderIncognito",
+    "OmniboxOnDeviceHeadProviderNonIncognito",
+];
 pub const ENABLED_FEATURES: &[&str] =
     if cfg!(any(target_os = "linux", windows)) { &["OverlayScrollbar:mode/overlay"] } else { &[] };
 pub const OWN: &str = if cfg!(target_os = "linux") {
