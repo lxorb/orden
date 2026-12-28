@@ -1135,6 +1135,17 @@ describe('a chat while it answers', () => {
     expect(kept.get('work')?.has(id)).toBe(false)
     expect(chat.heads.map((one) => one.id)).not.toContain(id)
   })
+  test('stays deleted once deleted in another window that was not heard, and goes here when it is changed', async () => {
+    const chat = await asked()
+    const { id } = chat.thread!
+    await settled()
+    kept.get('work')?.delete(id)
+    await chat.saw(id)
+    await waitFor(() => expect(chat.thread?.id).not.toBe(id))
+    await settled()
+    expect(kept.get('work')?.has(id)).toBe(false)
+    expect(chat.heads.map((one) => one.id)).not.toContain(id)
+  })
   test('stays deleted once deleted in another window while it answers here', async () => {
     const { chat, id } = await answeringOn()
     kept.get('work')?.delete(id)

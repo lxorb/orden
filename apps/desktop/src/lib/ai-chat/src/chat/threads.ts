@@ -49,7 +49,7 @@ interface Base {
   fields: Fields
 }
 const bases = new WeakMap<Thread, Base>()
-export const renewals = { heard: (_thread: Thread): void => undefined }
+export const renewals = { heard: (_thread: Thread): void => undefined, gone: (_id: string): void => undefined }
 const turnsIn = (value: unknown): Map<string, string> =>
   new Map(threadIn(value, true)?.turns.map((turn) => [turn.id, JSON.stringify(turn)]))
 function bothTurns(one: Thread, { thread: read, value }: File, base: string | null): Turn[] {
@@ -72,7 +72,8 @@ function renew(one: Thread, file: File): void {
   const goal = read.goal?.state
   if (base?.text === text && base.elsewhere === elsewhere && base.goal === goal) return
   const isOwed = owed.has(one.id)
-  const both = isOwed && base?.text !== null ? bothTurns(one, file, base?.text ?? null) : read.turns
+  const isVoid = !!base && !base.text
+  const both = isOwed && !isVoid ? bothTurns(one, file, base?.text ?? null) : read.turns
   const fields = isOwed ? changedHere(one) : {}
   const isWritten = JSON.stringify(both) === JSON.stringify(read.turns)
   if (one !== read) {
@@ -179,20 +180,26 @@ export function sayStopped(id: string): void {
   windows.say('thread-stopped', { id })
 }
 export const otherWindowStopped = heardOf('thread-stopped')
-export function otherWindowDeleted(listener: (id: string) => void): () => void {
+function goneElsewhere(id: string): void {
+  if (removed.get(id) === null) return
+  removed.set(id, null)
+  paid(id, false)
+  renewals.gone(id)
+}
+export function hearDeleted(): () => void {
   return windows.hear('thread-deleted', (said) => {
     const { id, space } = said
     if (!isString(id) || !isString(space)) return
-    removed.set(id, null)
-    paid(id, false)
+    goneElsewhere(id)
     if (writing.has(id)) void deleted(space, id).catch(() => undefined)
-    listener(id)
   })
 }
 const HERE_ONLY = { own: undefined, answering: undefined }
 const ownFields = (thread: Thread): Fields => copied({ ...thread, ...thread.own, ...HERE_ONLY, turns: undefined })
+const wasFiled = (thread: Thread): boolean => isString(bases.get(thread)?.text)
 export function leaveTo(thread: Thread): void {
-  bases.set(thread, { text: null, elsewhere: false, goal: undefined, fields: ownFields(thread) })
+  const text = wasFiled(thread) ? '' : null
+  bases.set(thread, { text, elsewhere: false, goal: undefined, fields: ownFields(thread) })
   paid(thread.id, false)
 }
 function changedHere(thread: Thread): Fields {
@@ -254,9 +261,11 @@ async function handOn(thread: Thread, lost: () => void): Promise<Hand | null> {
   try {
     const base = bases.get(thread)
     const isKnown = !hand?.text || (hand.text === base?.text && !base.elsewhere)
+    const isGone = hand?.text === null && wasFiled(thread)
     const file = isKnown ? null : await fileOf(space, id)
     if (file) renew(thread, file)
-    if (!file?.elsewhere) return hand
+    if (isGone) goneElsewhere(id)
+    else if (!file?.elsewhere) return hand
   } catch (error) {
     hand?.release()
     throw error
@@ -310,7 +319,7 @@ async function landLeft(space: string, store: Shelf): Promise<void> {
         removed.set(id, null)
         windows.say('thread-deleted', { id, space })
       } else if (!file && !value.space) continue
-      else {
+      else if (hand.text !== null || value.filed !== true) {
         const thread = threadIn(withLeft(file, left))
         if (thread) await hand.put(thread)
       }
@@ -492,7 +501,7 @@ function paid(id: string, written: boolean): void {
 }
 owes('end', () => {
   eachAlone(owed.values(), ({ thread }) => {
-    if (!removed.has(thread.id) && !turns.isAway(thread.id)) leaveThread(thread)
+    if (!removed.has(thread.id) && !turns.isAway(thread.id)) leaveThread(thread, wasFiled(thread))
   })
   eachAlone(removed, ([id, going]) => {
     if (going) leaveDeleted(id, going.space)
@@ -554,6 +563,7 @@ async function writeOwed(thread: Thread): Promise<void> {
   try {
     taken = await (turns.isAway(id) ? null : take(thread))
     if (!taken) {
+      if (removed.has(id)) return
       const look = () => readThread(space, id).catch(() => null)
       await look()
       const fields = changedHere(thread)

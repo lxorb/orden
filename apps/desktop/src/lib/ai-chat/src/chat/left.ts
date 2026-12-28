@@ -27,12 +27,12 @@ function leave(id: string, value: object): void {
   if (!amend(keyOf(id), () => value, { quiet: true })) log('warn', 'ai: storage took no copy of a chat the page left')
 }
 export const leaveDeleted = (id: string, space: string): void => leave(id, { space, deleted: true })
-export function leaveThread(given: Thread): void {
+export function leaveThread(given: Thread, filed: boolean): void {
   const thread = asWritten(given)
   const { id, turns } = thread
   const short = JSON.stringify(thread).length < MOST
   const asked = short ? 0 : Math.max(0, turns.map((one) => one.role === 'you' && !one.steered).lastIndexOf(true))
-  leave(id, { ...thread, after: turns.slice(0, asked).map((one) => one.id), turns: turns.slice(asked) })
+  leave(id, { ...thread, filed, after: turns.slice(0, asked).map((one) => one.id), turns: turns.slice(asked) })
 }
 export function forgetLeft(id: string): void {
   if (mine.delete(id)) forget(keyOf(id))
@@ -60,5 +60,7 @@ export function withLeft(file: unknown, { value: left }: Left): unknown {
   if (Number(was?.updated) > Number(left.updated ?? left.at)) return null
   const after = new Set(list(left.after))
   const turns = [...list(was?.turns).filter((one) => isRecord(one) && after.has(one.id)), ...list(left.turns)]
-  return left.space ? { ...left, after: undefined, turns } : was && { ...was, answering: left.answering, turns }
+  return left.space
+    ? { ...left, filed: undefined, after: undefined, turns }
+    : was && { ...was, answering: left.answering, turns }
 }

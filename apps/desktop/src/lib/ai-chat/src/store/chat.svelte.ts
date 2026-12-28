@@ -24,7 +24,7 @@ import {
   lend,
   newThread,
   onceKept,
-  otherWindowDeleted,
+  hearDeleted,
   otherWindowStopped,
   otherWindowWrote,
   oneHere,
@@ -124,6 +124,7 @@ class Chat implements Panel {
   constructor() {
     turns.drive = (id, was, now) => this.drive(id, was, now)
     renewals.heard = (thread) => this.renewed(thread)
+    renewals.gone = (id) => this.end(id, 'delete', false)
   }
   get thread(): Thread | null {
     return this.open
@@ -150,7 +151,7 @@ class Chat implements Panel {
     }
     this.started = true
     otherWindowWrote((id) => this.heardWritten(id))
-    otherWindowDeleted((id) => this.end(id, 'delete', false))
+    hearDeleted()
     otherWindowStopped((id) => this.end(id, 'stop', false))
     onMoves((moves) => this.moved(moves))
     this.listing = false

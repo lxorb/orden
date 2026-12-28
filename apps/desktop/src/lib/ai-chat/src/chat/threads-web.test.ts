@@ -58,20 +58,27 @@ test('threads two windows write at once in one space are all in its list', async
 })
 test('what a chat was changed to as the page went is there at the next start, and goes over nothing newer (lxorb/orden-issues#3160)', async () => {
   type One = ReturnType<typeof newThread>
-  const [changed, gone, fresh, newer] = ['Herons', 'Egrets', 'Terns', 'Storks'].map((title) => ({
+  const [changed, gone, fresh, newer, since] = ['Herons', 'Egrets', 'Terns', 'Storks', 'Rails'].map((title) => ({
     ...newThread('space-4', 'anthropic', 'claude-opus-5-5'),
     title,
-  })) as [One, One, One, One]
-  for (const one of [changed, gone, newer]) await keepThread(one)
+  })) as [One, One, One, One, One]
+  for (const one of [changed, gone, newer, since]) await keepThread(one)
   const refused = vi.spyOn(await webMeta(), 'change').mockRejectedValue(new Error('the page is gone'))
   Object.assign(changed, { archived: true, title: 'Snowy', pinned: 5 })
   fresh.turns.push({ id: 'y', role: 'you', at: 1, draft: { text: 'Quite new', attachments: [] }, parts: [] })
-  const going = [keepThread(changed), deleteThread('space-4', gone.id), keepThread(fresh), keepThread(newer)]
+  const going = [
+    keepThread(changed),
+    deleteThread('space-4', gone.id),
+    keepThread(fresh),
+    keepThread(newer),
+    keepThread(since),
+  ]
   settleUp()
   const left = storedKeys().map((key) => [key, storedText(key) ?? ''] as const)
   await Promise.allSettled(going)
   refused.mockRestore()
   await keepThread(Object.assign(newer, { title: 'Newer', updated: newer.updated + 1 }))
+  await deleteThread('space-4', since.id)
   for (const [key, text] of left) keep(key as Parameters<typeof keep>[0], text)
   const next = await another()
   const heads = await next.listThreads('space-4')
@@ -93,7 +100,7 @@ test('a record of an earlier version goes over an older file only (lxorb/orden-i
   expect(await said(9)).toEqual(['one', 'two'])
   expect(await said(11)).toEqual(['one', 'three'])
 })
-test('what two windows write at once is all in the file, though neither hears the other (lxorb/orden-issues#3263)', async () => {
+test('what two windows write at once is all in the file, and nothing once one of them deletes the chat, though neither hears the other (lxorb/orden-issues#3263)', async () => {
   vi.stubGlobal('BroadcastChannel', undefined)
   Object.defineProperty(navigator, 'locks', { configurable: true, value: fakeLocks() })
   onTestFinished(() => {
@@ -110,6 +117,7 @@ test('what two windows write at once is all in the file, though neither hears th
     const { id } = one.newThread('space-6', 'anthropic', 'claude-opus-5-5')
     await one.keepThread({ ...newThread('space-6', 'anthropic', 'claude-opus-5-5'), id })
     const [asked, lines]: string[][] = [[], []]
+    const isDeleted = seed % 5 === 0
     const said = [one, two].map(async (window, name) => {
       const pause = async () => {
         for (let left = random(4); left > 0; left--) await window.readThread('space-6', id)
@@ -118,6 +126,10 @@ test('what two windows write at once is all in the file, though neither hears th
       if (!thread) throw new Error('no chat')
       for (let turn = 0; turn < 6; turn++) {
         await pause()
+        if (isDeleted && name && turn === 3) {
+          await navigator.locks.request(`orden-ai-answer:${id}`, () => window.deleteThread('space-6', id))
+          break
+        }
         const word = `${String(name)} ${String(turn)}`
         const how = random(4)
         if (how < 2) {
@@ -130,10 +142,11 @@ test('what two windows write at once is all in the file, though neither hears th
           continue
         }
         let taken = await window.take(thread)
-        while (!taken) {
+        while (!taken && !window.isDeleted(id)) {
           await navigator.locks.request(`orden-ai-answer:${id}`, () => undefined)
           taken = await window.take(thread)
         }
+        if (!taken) break
         asked?.push(`${word}: whole answer`)
         const part = { kind: 'text' as const, text: 'whole' }
         thread.turns.push({ id: word, role: 'model', at: turn, parts: [part] })
@@ -148,10 +161,15 @@ test('what two windows write at once is all in the file, though neither hears th
     const [{ pinned } = {}, { title } = {}] = await Promise.all(said)
     await vi.waitFor(async () => {
       const file = await threadCopy('space-6', id)
+      if (isDeleted && ![one, two].some((window) => window.keepOwed().length)) return
       const isKept = lines?.every((line) => says(file)?.includes(line))
       if (!isKept || file?.pinned !== pinned || (title && file?.title !== title)) throw new Error('not all kept yet')
     })
     const all = says(await threadCopy('space-6', id))
+    if (isDeleted) {
+      if (all) lost.push(`${String(seed)}: written again with ${all.join()}`)
+      continue
+    }
     const answers = all?.filter((turn) => !lines?.includes(turn))
     if (answers?.join() !== asked?.join() || all?.length !== new Set(all).size)
       lost.push(`${String(seed)}: ${String(asked?.join())} but ${String(all?.join())}`)

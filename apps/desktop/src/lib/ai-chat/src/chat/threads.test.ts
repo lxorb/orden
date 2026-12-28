@@ -70,7 +70,8 @@ const {
   keepThread,
   listThreads,
   newThread,
-  otherWindowDeleted,
+  hearDeleted,
+  renewals,
   readThread,
   storedThread,
   take,
@@ -745,7 +746,12 @@ describe('a thread two windows hold', () => {
     thread.turns = [{ id: 'y1', role: 'you', at: 1, parts: [] }]
     await keepThread(thread)
     const gone: string[] = []
-    const stop = otherWindowDeleted((id) => gone.push(id))
+    const stop = hearDeleted()
+    const { gone: was } = renewals
+    renewals.gone = (id) => gone.push(id)
+    onTestFinished(() => {
+      renewals.gone = was
+    })
     let go: () => void = () => undefined
     slowly = new Promise<void>((resolve) => (go = resolve))
     const writingHere = keepThread(Object.assign(thread, { title: 'Herons' }))
