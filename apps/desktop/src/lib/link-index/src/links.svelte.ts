@@ -250,6 +250,7 @@ export const refOf = (note: ScannedNote): NoteRef => ({
 const alike = (one: readonly unknown[], other: readonly unknown[]): boolean =>
   one === other || (!one.length && !other.length)
 const noAnswersYet = (_names: unknown, _files: unknown) => new Map<string, string | null>()
+const follows = (_value: unknown) => undefined
 class Links {
   private notes = $state.raw<readonly ScannedNote[]>([])
   private files = $state.raw<readonly string[]>([])
@@ -376,7 +377,9 @@ class Links {
     if (this.top || path === HERE) return this
     const root = typeof path === 'string' ? this.spaceOf(path) : null
     if (root === null) return this.nowhere
-    return this.root !== null && samePath(root, this.root) ? this : this.in(root)
+    if (this.root !== null && samePath(root, this.root)) return this
+    follows(this.version)
+    return this.in(root)
   }
   async readOf(root: string): Promise<Links> {
     const index = this.in(root)
