@@ -525,7 +525,7 @@ class Drive:
             BRIEF.clear()
             self.pointer.tap("a")
             self.click(at, STAYS)
-            if not waited(lambda: BRIEF, ARRIVES, 0.05):
+            if not waited(lambda: BRIEF or None, ARRIVES, 0.05):
                 self.wrong.append(f"page closing itself {number}: a page that closes at once was never asked for")
             elif not waited(lambda: self.count() == tabs, ARRIVES, 0.05):
                 self.wrong.append(f"page closing itself {number}: the tab of a page that closes at once stayed")

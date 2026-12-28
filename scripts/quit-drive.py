@@ -37,7 +37,7 @@ def busy_terminal(app: Driven) -> list[int]:
         raise SystemExit(f"no {shell} terminal came to its prompt")
     typed = f"new InputEvent('input', {{ data: {json.dumps(line)}, inputType: 'insertText', bubbles: true }})"
     app.eval(f"document.querySelector('.xterm-helper-textarea').dispatchEvent({typed}); return true")
-    command = waited(lambda: (app.cwd / "pid").is_file() and (app.cwd / "pid").read_text())
+    command = waited(lambda: ((app.cwd / "pid").is_file() and (app.cwd / "pid").read_text()) or None)
     held = app.eval(SHELL)
     if not command or not isinstance(held, int):
         raise SystemExit(f"the terminal runs no command: shell {held}, command {command!r}")
