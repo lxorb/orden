@@ -324,7 +324,9 @@ fn page_took_focus(mode: u8, detail: u8) -> bool {
     !matches!(mode, 1 | 2) && !matches!(detail, 5..=7)
 }
 #[cfg(target_os = "linux")]
-pub use grabbed::{button_down, focus_in, focus_to, follow, in_front, listen, under_pointer};
+pub use grabbed::{
+    button_down, focus_in, focus_to, follow, hears_raw, in_front, listen, under_pointer,
+};
 
 #[cfg(not(target_os = "linux"))]
 pub fn listen(_webview: &tauri::webview::PlatformWebview, _app: tauri::AppHandle, _window: String) {
@@ -594,7 +596,7 @@ mod grabbed {
                         continue;
                     }
                     Event::XinputRawButtonPress(press) => {
-                        if matches!(press.detail, 1..=3) {
+                        if !matches!(press.detail, 4..=7) {
                             crate::keyboard::x11_pressed(app, &self.under_pointer());
                         }
                         continue;
@@ -711,6 +713,9 @@ mod grabbed {
             grabs.grab(page);
         }
         grabs.raw
+    }
+    pub fn hears_raw() -> bool {
+        GRABS.get().and_then(Option::as_ref).is_some_and(|grabs| grabs.raw)
     }
     pub fn focus_in(pages: &[u32]) -> Option<u32> {
         GRABS.get()?.as_ref()?.holder(pages)

@@ -63,17 +63,6 @@ pub fn own_page(kind: &str) -> String {
     static MADE: AtomicU64 = AtomicU64::new(0);
     format!("{OWN}{kind}-{}", MADE.fetch_add(1, Ordering::Relaxed))
 }
-const CHOSEN: Wire<Chosen> = Wire::new("orden://web-chosen");
-#[derive(Serialize)]
-struct Chosen {
-    tab: String,
-    press: u64,
-}
-pub fn page_chosen(app: &AppHandle, window: &str, page: &str, press: u64) {
-    if let Some(tab) = tab_of(page) {
-        let _ = CHOSEN.tell(app, window, &Chosen { tab, press });
-    }
-}
 const OPENED: Wire<Opening> = Wire::new("orden://web-open");
 const BLOCKED: Wire<Blocked> = Wire::new("orden://web-blocked");
 const LONGEST_PAGE: usize = 4_000_000;

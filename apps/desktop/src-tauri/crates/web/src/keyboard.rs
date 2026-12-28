@@ -6,8 +6,14 @@ use std::sync::{Mutex, OnceLock};
 
 use tauri::{AppHandle, Manager as _, Webview};
 
-use crate::web_tabs::{is_page, opened_for};
+use crate::web_tabs::{is_page, label_of, opened_for, tab_of};
 
+const CHOSEN: Wire<Chosen> = Wire::new("orden://web-chosen");
+#[derive(Debug, serde::Serialize)]
+struct Chosen {
+    tab: String,
+    press: u64,
+}
 #[derive(Debug, Default)]
 struct Keyboard {
     wants: Option<String>,
@@ -24,13 +30,12 @@ impl Keyboard {
             (self.wants, self.layers, self.lent, self.said) = (wants, layers, false, said);
         }
     }
-    fn pressed(&mut self, page: &str) -> u64 {
+    fn pressed(&mut self, page: &str, tab: Option<String>) -> Option<Chosen> {
         self.over.take_if(|over| over != page);
-        if let Some(tab) = opened_for(page) {
-            (self.wants, self.layers) = (Some(tab.to_string()), 0);
-        }
-        (self.lent, self.press) = (false, self.press + 1);
-        self.press
+        self.lent = false;
+        let tab = tab?;
+        (self.wants, self.layers, self.press) = (Some(tab.clone()), 0, self.press + 1);
+        Some(Chosen { tab, press: self.press })
     }
     fn home<'a>(&'a self, window: &'a str) -> &'a str {
         if let Some(over) = &self.over {
@@ -95,9 +100,19 @@ fn told_of(app: &AppHandle, window: &str, label: &str) {
     settle(app, window);
 }
 pub fn page_pressed(app: &AppHandle, window: &str, page: &str) {
-    let press = keyboard(window, |one| one.pressed(page));
+    let chosen = keyboard(window, |one| one.pressed(page, tab_of(page)));
     settle(app, window);
-    crate::web_tabs::page_chosen(app, window, page, press);
+    if let Some(chosen) = chosen {
+        let _ = CHOSEN.tell(app, window, &chosen);
+    }
+}
+pub fn page_said_pressed(app: &AppHandle, window: &str, tab: &str, pointer: &str) {
+    if pointer != "touch" && native::hears_presses() {
+        return;
+    }
+    if let Some(page) = label_of(tab) {
+        page_pressed(app, window, &page);
+    }
 }
 pub fn placed(app: &AppHandle, view: &Webview, visible: bool) {
     let (window, page) = (view.window().label().to_string(), view.label());
@@ -187,7 +202,7 @@ pub fn left(label: &str, next: bool) {
     let Some((app, window)) = page_of(label) else {
         return;
     };
-    let (telling, tab) = (app.clone(), crate::web_tabs::tab_of(label));
+    let (telling, tab) = (app.clone(), tab_of(label));
     let _ = app.run_on_main_thread(move || {
         lend(&telling, &window);
         if let Some(tab) = tab {
@@ -320,6 +335,12 @@ mod native {
         PAGES.held().retain(|(one, _, _)| one != label);
     }
     pub use system::pressing;
+    pub fn hears_presses() -> bool {
+        #[cfg(target_os = "linux")]
+        return crate::web_keys::hears_raw();
+        #[cfg(not(target_os = "linux"))]
+        false
+    }
     #[cfg(windows)]
     #[allow(unsafe_code, reason = "the pointer and the keyboard's window are read through Win32")]
     mod system {
@@ -459,12 +480,24 @@ mod tests {
         for (wants, layers) in [(None, 0), (Some("a"), 0), (Some("a"), 1)] {
             one.hear(wants.map(Into::into), layers, one.said + 1, Some(one.press));
             let heard = one.press;
-            let press = one.pressed(B);
+            let press = one.pressed(B, Some("b".into())).map(|chosen| chosen.press);
             assert_eq!(one.home("main"), B);
             one.hear(wants.map(Into::into), 1, one.said + 1, Some(heard));
             assert_eq!(one.home("main"), B);
-            one.hear(Some("a".into()), 0, one.said + 1, Some(press));
+            one.hear(Some("a".into()), 0, one.said + 1, press);
             assert_eq!(one.home("main"), A);
         }
+    }
+    #[test]
+    fn a_press_the_app_is_not_told_of_leaves_its_word_heard() {
+        let mut one = Keyboard::default();
+        one.shown.extend([A.into(), B.into()]);
+        one.over = Some("own-popup-0".into());
+        let heard = one.press;
+        assert!(one.pressed("own-popup-0", None).is_none());
+        assert_eq!(one.home("main"), "own-popup-0");
+        one.over = None;
+        one.hear(Some("b".into()), 0, 1, Some(heard));
+        assert_eq!(one.home("main"), B);
     }
 }
