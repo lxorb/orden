@@ -32,12 +32,16 @@ class Loaded<K, V> {
   value = $state.raw<V>()
   constructor(readonly of: K) {}
 }
-export function loadedFor<K, V>(pick: () => K | null, load: (picked: K) => Promise<V>) {
+export function loadedFor<K, V>(
+  pick: () => K | null,
+  load: (picked: K) => Promise<V>,
+  seen: () => boolean = () => true,
+) {
   const picked = $derived(pick())
   const now = $derived(picked === null ? null : new Loaded<K, V>(picked))
   $effect(() => {
     const into = now
-    if (!into) return
+    if (!into || !seen()) return
     let last = true
     void load(into.of)
       .then((value) => {

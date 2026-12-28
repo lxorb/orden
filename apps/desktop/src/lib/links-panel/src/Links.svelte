@@ -12,11 +12,13 @@
   import HitList from './HitList.svelte'
 
   const {
+    shown,
     ongoto,
     graph = false,
     depth = 1,
     onlist,
   }: {
+    shown: boolean
     ongoto?: ((line: number) => void) | undefined
     graph?: boolean
     depth?: number
@@ -41,6 +43,7 @@
       follows(links.version)
       return links.unlinked(path ?? '', root ?? '')
     },
+    () => shown && !graph,
   )
   const mentions = $derived(read.now?.value ?? [])
   async function openAt(reference: Reference, press: MouseEvent) {

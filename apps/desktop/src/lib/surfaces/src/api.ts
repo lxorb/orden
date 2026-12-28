@@ -46,7 +46,7 @@ interface Drawn extends Record<TabSurfaceId, Component<SurfaceProps>> {
   'host-picker': Component
   import: Component
   'keys-moved': Component
-  links: Component<Goes & { graph?: boolean; depth?: number; onlist?: (() => void) | undefined }>
+  links: Component<Goes & { shown: boolean; graph?: boolean; depth?: number; onlist?: (() => void) | undefined }>
   'note-head': Component<{ paneId: string; path: string; kind: string }>
   'note-head-rows': (path: string, kind: string, typed: boolean, done: (run: () => void) => () => void) => MenuItem[]
   overview: Component

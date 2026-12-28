@@ -630,7 +630,13 @@
               {/await}
             {/if}
           {:else if id === 'links'}
-            {@render part(linksPanel, { ongoto, graph: graphing.on, depth, onlist: () => graphing.set(false) })}
+            {@render part(linksPanel, {
+              shown: showing === 'links' && (!shut || peek),
+              ongoto,
+              graph: graphing.on,
+              depth,
+              onlist: () => graphing.set(false),
+            })}
           {:else if id === 'scratchpad'}
             {@render part(scratchpadCard, { docked: true })}
           {:else if id === 'search'}
