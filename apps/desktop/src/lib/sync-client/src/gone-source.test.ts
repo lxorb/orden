@@ -29,6 +29,7 @@ function setUp(rows: EntryRow[], files: Record<string, string>) {
     hasPending: () => false,
     isHeld: () => false,
     pinned: new Set<string>(),
+    asked: new Set<string>(),
     unwrittenFor: new Map(),
     touched: new Set<string>(),
     inHand: new Map<string, number>(),

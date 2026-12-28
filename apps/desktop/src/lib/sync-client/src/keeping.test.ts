@@ -309,7 +309,7 @@ describe('a browser that keeps only the words it uses', () => {
     browser.online = false
     expect(await browser.engine.fetch(`${ROOT}/Ideas.md`)).toBe(false)
   })
-  test('offline, a note kept away stays asked for, and the next pass brings it', async () => {
+  test('offline, a note kept away stays asked for, the next pass brings it, and it is let go of in its turn', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const browser = await fresh(account, 'b')
     await browser.engine.pass(SPACE)
@@ -320,6 +320,12 @@ describe('a browser that keeps only the words it uses', () => {
     await browser.engine.pass(SPACE)
     expect(browser.disk.files.get(`${ROOT}/Plan.md`)).toBe(SEEDED[0]?.text)
     expect(browser.disk.files.has(`${ROOT}/Ideas.md`)).toBe(false)
+    await browser.engine.fetch(`${ROOT}/Ideas.md`)
+    const { told, how } = letting(browser.disk)
+    expect(await browser.engine.trim(SEEDED[1]?.text.length ?? 0, how)).toBe(1)
+    expect(told.map((one) => one.path)).toEqual(['Plan.md'])
+    await browser.engine.pass(SPACE)
+    expect([...browser.disk.files.keys()]).toEqual([`${ROOT}/Ideas.md`])
   })
   test('a note whose words came and whose file would not be written stays listed', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)

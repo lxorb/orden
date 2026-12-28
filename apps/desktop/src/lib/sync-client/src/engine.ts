@@ -330,13 +330,6 @@ export class Engine implements AskedEngine {
       if (doc) await project(this.core, space, one, doc)
     }
     await this.core.commit()
-    for (const one of entries) {
-      if (!one.local_path) continue
-      this.core.asked.delete(one.id)
-      const doc = await this.core.doc(one.id)
-      used(this.core, space, one.id, doc?.text().length)
-    }
-    await this.core.commit()
     return entries.every((one) => one.local_path)
   }
   private async carryAway(was: Placed, now: Placed): Promise<boolean> {

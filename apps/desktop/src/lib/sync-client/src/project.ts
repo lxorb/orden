@@ -1,6 +1,7 @@
 import { shownPath } from '@orden/markdown/shown'
 import { RootLeft, rowName, shownName } from '../../platform/src/api'
 import type { Core } from './core'
+import { used } from './keeping'
 import { ChangedSince, type Kept } from './world'
 import type { Doc } from './docs'
 import { unixLines } from './kinds'
@@ -21,6 +22,7 @@ export function wroteNow(
   local_path = entry.local_path,
 ): void {
   space.put(entry, { local_path, written_hash: digest })
+  if (core.asked.delete(entry.id)) used(core, space, entry.id, words.length)
   core.events.file?.({ id: entry.id, text: words })
   core.landed(entry.id, words)
 }
