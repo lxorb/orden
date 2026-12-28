@@ -1,4 +1,4 @@
-import { holdsCanvas, readCanvas, writeCanvas } from '@orden/markdown/canvas'
+import { type Canvas, canvasHeld, readCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { TEXT } from '@orden/rooms'
 import { pushPlane, readPlane } from '@orden/rooms/plane'
 import {
@@ -55,15 +55,34 @@ export function fileOfUpdates(shape: Shape, ...updates: readonly Uint8Array[]): 
 export function seedOf(shape: Shape, id: string, epoch: number, text: string): Uint8Array {
   return shape === 'plane' ? seedPlane(id, epoch, readCanvas(text)) : seedUpdate(id, epoch, text)
 }
-export function readable(shape: Shape, text: string): boolean {
-  return shape !== 'plane' || holdsCanvas(text)
+export class Said {
+  private drawn: Canvas | null = null
+  digest: string | null = null
+  constructor(readonly text: string) {}
+  get canvas(): Canvas {
+    return (this.drawn ??= readCanvas(this.text))
+  }
+  readable(shape: Shape): boolean {
+    return shape !== 'plane' || !!(this.drawn ??= canvasHeld(this.text))
+  }
 }
-export function turn(shape: Shape, doc: Y.Doc, from: string, to: string, origin: unknown): void {
+export function turn(
+  shape: Shape,
+  doc: Y.Doc,
+  from: string,
+  into: string | Said,
+  origin: unknown,
+  says = () => new Said(fileOf(shape, doc)),
+): void {
+  const goal = typeof into === 'string' ? new Said(into) : into
+  const to = goal.text
   if (from === to) return
-  const now = fileOf(shape, doc)
+  const said = says()
+  const now = said.text
   if (shape === 'plane') {
-    const [was, next, live] = [readCanvas(from), readCanvas(to), readCanvas(now)]
-    const meant = writeCanvas(was) === writeCanvas(live) ? next : mergedPlane(was, next, live)
+    const [next, live] = [goal.canvas, said.canvas]
+    const was = from === now ? live : readCanvas(from)
+    const meant = was === live || writeCanvas(was) === writeCanvas(live) ? next : mergedPlane(was, next, live)
     doc.transact(() => {
       pushPlane(doc, live, meant)
     }, origin)

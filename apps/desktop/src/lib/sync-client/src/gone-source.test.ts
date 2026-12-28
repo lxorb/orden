@@ -35,7 +35,8 @@ function setUp(rows: EntryRow[], files: Record<string, string>) {
     handOn: () => false,
     forget: () => undefined,
     landed: () => undefined,
-    doc: (id: string) => Promise.resolve(texts.has(id) ? { text: () => texts.get(id) } : null),
+    doc: (id: string) =>
+      Promise.resolve(texts.has(id) ? { says: () => ({ text: texts.get(id), digest: null }) } : null),
     commit: () => Promise.resolve(),
     events: {},
     world: {

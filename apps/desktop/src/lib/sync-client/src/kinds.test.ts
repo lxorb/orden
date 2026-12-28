@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'vitest'
 import { writeShortcut } from '@orden/scan/shortcut'
 import { TEXT } from '@orden/rooms'
+import { seedUpdate } from '@orden/sync-core'
 import * as Y from 'yjs'
 import { Doc, HERE, MINE } from './docs'
-import { fileOf, joinsAs, judge, readable, turn } from './kinds'
+import { fileOf, joinsAs, judge, Said, turn } from './kinds'
 
 describe('a web page changed on two devices', () => {
   const when = new Date('2026-10-01T10:00:00Z')
@@ -128,12 +129,41 @@ describe('an open tab joining its document', () => {
 })
 describe('what a plane reads', () => {
   test('is a canvas, and not any JSON object', () => {
-    expect(readable('plane', '{"nodes":[],"edges":[]}')).toBe(true)
-    expect(readable('plane', '{"nodes":[]}')).toBe(true)
-    expect(readable('plane', '{"title":"x"}')).toBe(false)
-    expect(readable('plane', '{"nodes":{}}')).toBe(false)
-    expect(readable('plane', 'prose')).toBe(false)
-    expect(readable('plane', '')).toBe(false)
-    expect(readable('words', '{"title":"x"}')).toBe(true)
+    expect(new Said('{"nodes":[],"edges":[]}').readable('plane')).toBe(true)
+    expect(new Said('{"nodes":[]}').readable('plane')).toBe(true)
+    expect(new Said('{"title":"x"}').readable('plane')).toBe(false)
+    expect(new Said('{"nodes":{}}').readable('plane')).toBe(false)
+    expect(new Said('prose').readable('plane')).toBe(false)
+    expect(new Said('').readable('plane')).toBe(false)
+    expect(new Said('{"title":"x"}').readable('words')).toBe(true)
   })
+})
+test('what an open document says is as new as the document, also for whoever hears of a change', () => {
+  const doc = Doc.fresh(
+    'n',
+    'words',
+    1,
+    7,
+    () => 1,
+    () => undefined,
+    seedUpdate('n', 1, 'one'),
+    1,
+  )
+  const heard: string[] = []
+  const words = doc.open().getText(TEXT)
+  words.observe(() => heard.push(doc.text()))
+  const there = new Y.Doc()
+  Y.applyUpdateV2(there, doc.whole())
+  there.getText(TEXT).insert(0, 'theirs ')
+  const said = [doc.text()]
+  doc.write((live) => live.transact(() => words.insert(3, ' two'), HERE))
+  said.push(doc.text())
+  doc.took(Y.encodeStateAsUpdateV2(there), 2)
+  said.push(doc.text())
+  doc.restart(seedUpdate('n', 2, 'anew'), 3, 2, 8)
+  said.push(doc.text())
+  doc.close()
+  said.push(doc.text())
+  expect(said).toEqual(['one', 'one two', 'theirs one two', 'anew', 'anew'])
+  expect(heard).toEqual(['one two', 'theirs one two'])
 })

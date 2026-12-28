@@ -406,10 +406,14 @@ function recordIn(text: string): Record<string, unknown> | null {
     return null
   }
 }
-export function holdsCanvas(text: string): boolean {
-  const { nodes, edges } = recordIn(text) ?? {}
+function holds({ nodes, edges }: Record<string, unknown>): boolean {
   if (nodes === undefined && edges === undefined) return false
   return (nodes === undefined || Array.isArray(nodes)) && (edges === undefined || Array.isArray(edges))
+}
+export const holdsCanvas = (text: string): boolean => holds(recordIn(text) ?? {})
+export function canvasHeld(text: string): Canvas | null {
+  const file = recordIn(text)
+  return file && holds(file) ? canvasOf(file) : null
 }
 function apart(file: Record<string, unknown>): Record<string, unknown> {
   const taken = new Set<string>()
@@ -468,7 +472,9 @@ const namedIn = (list: unknown): Set<unknown> => new Set(Array.isArray(list) ? l
 export function canvasIn(text: string): Canvas | null {
   if (!text.trim()) return emptyCanvas()
   const parsed = recordIn(text)
-  if (!parsed) return null
+  return parsed && canvasOf(parsed)
+}
+function canvasOf(parsed: Record<string, unknown>): Canvas {
   const file = apart(parsed)
   const own = ownOf(file) ?? {}
   const [words, fit, locked] = [namedIn(own.words), namedIn(own.fit), namedIn(own.locked)]
@@ -585,8 +591,11 @@ function listed(texts: readonly string[], depth: number): string[] {
   return out
 }
 const isIndex = (key: string): boolean => /^(?:0|[1-9]\d{0,9})$/.test(key) && Number(key) < 2 ** 32 - 1
-function timeLines(times: Record<string, number>): string[] {
-  const keys = Object.keys(times).sort()
+function timeLines(times: Record<string, number> = {}): string[] | null {
+  const keys = Object.keys(times)
+    .filter((id) => times[id])
+    .sort()
+  if (!keys.length) return null
   const first = keys.filter(isIndex)
   const ordered = first.length
     ? [...first.sort((one, other) => Number(one) - Number(other)), ...keys.filter((key) => !isIndex(key))]
@@ -644,9 +653,7 @@ function ownRuns(canvas: Canvas): string[][] {
       'locked',
       canvas.nodes.filter((node) => node.locked),
     )
-  const at = Object.keys(canvas.at).length ? timeLines(canvas.at) : null
-  const gone = Object.keys(canvas.gone).length ? timeLines(canvas.gone) : null
-  const moved = canvas.moved && Object.keys(canvas.moved).length ? timeLines(canvas.moved) : null
+  const [at, gone, moved] = [canvas.at, canvas.gone, canvas.moved].map(timeLines)
   const icon = canvas.icon ? field('icon', canvas.icon) : ''
   const tint = canvas.icon && canvas.iconColor ? field('iconColor', canvas.iconColor) : ''
   const owned = [icon, about, pages.length, canvas.ink.length, at, gone, moved].some(Boolean)

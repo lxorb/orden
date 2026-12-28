@@ -1,7 +1,7 @@
 import { MINE } from '@orden/rooms'
 import { ancestorOf } from '@orden/sync-core'
 import * as Y from 'yjs'
-import { fileOf, fileOfUpdates, type Shape, turn, unixLines } from './kinds'
+import { fileOf, fileOfUpdates, Said, type Shape, turn, unixLines } from './kinds'
 import { type Asked, type Conflict, type DocNumbers, type Flight, pendingBytes, pendingOf } from './records'
 import type { DocRow } from './store'
 import type { Kept } from './world'
@@ -22,6 +22,7 @@ export class Doc {
   private inRoom = false
   private roomed: Uint8Array[] = []
   live: Y.Doc | null = null
+  private liveSays: Said | null = null
   replaced: ((doc: Y.Doc) => void) | null = null
   touched: (() => void) | null = null
   private constructor(
@@ -105,6 +106,7 @@ export class Doc {
     for (const update of this.pending) Y.applyUpdateV2(doc, update, LOADED)
     for (const update of this.unsaved) Y.applyUpdateV2(doc, update, LOADED)
     doc.clientID = this.client
+    for (const at of ['beforeTransaction', 'beforeObserverCalls'] as const) doc.on(at, () => (this.liveSays = null))
     doc.on('updateV2', (update: Uint8Array, origin: unknown) => this.heard(update, origin))
     this.live = doc
     return doc
@@ -123,10 +125,14 @@ export class Doc {
   close() {
     this.live?.destroy()
     this.live = null
+    this.liveSays = null
+  }
+  says(): Said {
+    if (this.live) return (this.liveSays ??= new Said(fileOf(this.shape, this.live)))
+    return new Said(fileOfUpdates(this.shape, this.confirmedNow(), ...this.pending, ...this.unsaved))
   }
   text(): string {
-    if (this.live) return fileOf(this.shape, this.live)
-    return fileOfUpdates(this.shape, this.confirmedNow(), ...this.pending, ...this.unsaved)
+    return this.says().text
   }
   confirmedText(): string {
     return fileOfUpdates(this.shape, this.confirmedNow())
@@ -249,8 +255,8 @@ export class Doc {
     const doc = this.open()
     change(doc)
   }
-  becomes(from: string, to: string) {
-    this.write((live) => turn(this.shape, live, from, to, MINE))
+  becomes(from: string, to: string | Said) {
+    this.write((live) => turn(this.shape, live, from, to, MINE, () => this.says()))
     this.flush()
   }
   restart(confirmed: Uint8Array, seq: number, epoch: number, client: number) {
@@ -266,8 +272,7 @@ export class Doc {
     this.behind = true
     this.changed(this)
     if (!this.live) return
-    this.live.destroy()
-    this.live = null
+    this.close()
     const fresh = this.open()
     this.replaced?.(fresh)
   }

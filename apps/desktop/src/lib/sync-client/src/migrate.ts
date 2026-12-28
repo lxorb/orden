@@ -7,7 +7,7 @@ import { deleted, kindOfName, made, moved } from './create'
 import { doneEarly, type Early, type EarlyOf, placesAfter, pullWhole, told } from './early'
 import { copyPath } from './held'
 import { readFeed } from './pass'
-import { fileOfUpdates, holdsDocument, readable, seedOf, shapeOf, unixLines } from './kinds'
+import { fileOfUpdates, holdsDocument, Said, seedOf, shapeOf, unixLines } from './kinds'
 import { folderOf, type SpaceState } from './places'
 import { merges } from './rejoin'
 import { absentFrom, isRoot, judgeRoot, missedBy, rootBy, sayRoot } from '../../platform/src/api'
@@ -378,7 +378,7 @@ async function reconcile(core: Core, space: SpaceState, one: Matched, update: Ui
   const remoteDigest = await core.world.digest(remote)
   if (local === remote) {
     // Nothing to do: the two agree.
-  } else if (!readable(shape, local)) {
+  } else if (!new Said(local).readable(shape)) {
     // A plane another program cut short or left with conflict markers is no edit of it:
     // the account's stands, and the file is kept as a version
     // before it is written (`project`).

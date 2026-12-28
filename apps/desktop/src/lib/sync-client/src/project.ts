@@ -76,9 +76,9 @@ async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: D
   if (!path) return
   const holder = space.heldAt(path)
   if (holder && holder !== entry) return
-  const text = doc.text()
+  const { text, digest: known } = doc.says()
   const words = unixLines(text)
-  const digest = await core.world.digest(words)
+  const digest = known ?? (await core.world.digest(words))
   const { local_path: local, written_hash: written } = entry
   const seen = await space.disk.look(full)
   if (seen === LEFT || space.belongsAt(entry) !== path) return

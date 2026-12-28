@@ -1,8 +1,10 @@
 import { agreed } from '@orden/sync-core'
+import { breathe } from '../../platform/src/api'
 import { judgedAnew, UNPROVEN } from './arrived'
 import { failed, type Core, type Stamp } from './core'
+import type { Doc } from './docs'
 import { used } from './keeping'
-import { holdsDocument, readable, unixLines } from './kinds'
+import { holdsDocument, Said, unixLines } from './kinds'
 import { project, readFine, readRefused, saidUnsynced, wroteNow } from './project'
 import { merges, typedSince } from './rejoin'
 import type { SpaceState } from './places'
@@ -78,6 +80,13 @@ function stampTaken(core: Core, space: SpaceState, entry: EntryRow, stamp: Stamp
   if (stamp) space.put(entry, stamp)
   if (core.stampWaiting.get(entry.id) === stamp) core.stampWaiting.delete(entry.id)
 }
+async function readAhead(doc: Doc, said: Said | null): Promise<void> {
+  const parsing = said ? [() => said.readable(doc.shape), () => doc.says().canvas] : []
+  for (const part of [() => doc.open(), () => doc.says(), ...parsing]) {
+    part()
+    await breathe()
+  }
+}
 async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<boolean> {
   if (!core.firsts.has(space.id)) {
     core.readsAgain(entry.id)
@@ -105,8 +114,11 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   const asked = answer && !answer.landed ? answer.asked : null
   const known = [asked ?? written, ...core.sentTo(entry.id)] as const
   const foreign = ![written, ...known].includes(file)
+  const said = new Said(file)
+  if (doc.shape === 'plane') await readAhead(doc, foreign ? said : null)
+  if (file !== written) doc.open()
   if (foreign && file !== doc.text()) {
-    if (!readable(doc.shape, file)) {
+    if (!said.readable(doc.shape)) {
       await unsynced(core, space, entry, full, read)
       return false
     }
@@ -122,6 +134,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   }
   const landed = (): true => {
     wroteNow(core, space, entry, file, digest)
+    if (doc.text() === file) doc.says().digest = digest
     stampTaken(core, space, entry, stamp)
     return true
   }
@@ -135,7 +148,7 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   if (!foreign || file === ours) return landed()
   const base = doc.shape === 'words' ? agreed(file, ...known) : (asked ?? written)
   if (base === ours) {
-    doc.becomes(base, file)
+    doc.becomes(base, said)
     return landed()
   }
   if (answer && asked !== null) {

@@ -1,5 +1,5 @@
 import { ChangedSince } from '@orden/contracts'
-import { byPosition, hash32, nameKey, seedUpdate, textops, frame, unframe } from '@orden/sync-core'
+import { byPosition, hash32, nameKey, seedPlane, seedUpdate, textops, frame, unframe } from '@orden/sync-core'
 import {
   type Action,
   type Answer,
@@ -18,6 +18,7 @@ import {
   sha256,
   type View,
 } from '@orden/sync-core/sim'
+import { readCanvas } from '@orden/markdown/canvas'
 import { freePath } from '@orden/markdown/paths'
 import { TEXT } from '@orden/rooms'
 import * as Y from 'yjs'
@@ -671,6 +672,20 @@ export async function restarted(device: FreshDevice, engine: Engine): Promise<En
 }
 export function feedThrough(account: Answers, device: string, body: unknown): Promise<unknown> {
   return askedThrough(account, device, 'feed', body)
+}
+export async function drawnDevice(path: string, written: string, hashes: (text: string) => void = () => undefined) {
+  const name = nameOf(path)
+  const entry = entryRow({ id: 'c1', space_id: 'space', kind: 'canvas', name })
+  const seed = seedPlane('c1', 1, readCanvas(written))
+  const rows = [...spaceRows('space', folderOf(path), 1), ...documentRows(entry, seed, written)]
+  const [store, disk] = [await seededStore('d0', rows), new MemoryDisk()]
+  await disk.typed(path, written)
+  const world = testWorld(disk)
+  const digest = (text: string) => {
+    hashes(text)
+    return world.digest(text)
+  }
+  return { engine: await Engine.start({ ...world, digest }, store.open()), disk }
 }
 export async function freshDevice(
   account: Answers,
