@@ -156,7 +156,13 @@ test('what an open document says is as new as the document, also for whoever hea
   Y.applyUpdateV2(there, doc.whole())
   there.getText(TEXT).insert(0, 'theirs ')
   const said = [doc.text()]
-  doc.write((live) => live.transact(() => words.insert(3, ' two'), HERE))
+  doc.write((live) =>
+    live.transact(() => {
+      words.insert(3, ' t')
+      said.push(doc.text())
+      words.insert(5, 'wo')
+    }, HERE),
+  )
   said.push(doc.text())
   doc.took(Y.encodeStateAsUpdateV2(there), 2)
   said.push(doc.text())
@@ -164,6 +170,6 @@ test('what an open document says is as new as the document, also for whoever hea
   said.push(doc.text())
   doc.close()
   said.push(doc.text())
-  expect(said).toEqual(['one', 'one two', 'theirs one two', 'anew', 'anew'])
+  expect(said).toEqual(['one', 'one t', 'one two', 'theirs one two', 'anew', 'anew'])
   expect(heard).toEqual(['one two', 'theirs one two'])
 })

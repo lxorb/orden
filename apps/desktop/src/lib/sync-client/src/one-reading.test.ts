@@ -13,8 +13,9 @@ vi.mock('@orden/markdown/canvas', async (real) => {
   return { ...was, writeCanvas }
 })
 const BOARD = '/device/space/Board.canvas'
-const drawn = (text: string): string => {
-  const nodes = [{ id: 'a', type: 'text', text, x: 0, y: 0, width: 200, height: 80 }]
+const drawn = (...texts: string[]): string => {
+  const at = { type: 'text', y: 0, width: 200, height: 80 }
+  const nodes = texts.map((text, index) => ({ ...at, id: `n${String(index)}`, text, x: index * 300 }))
   return writeCanvas(readCanvas(JSON.stringify({ nodes, edges: [] })))
 }
 test('one save of a canvas prints, parses and hashes each of its texts once, and is not written again (lxorb/orden-issues#3261)', async () => {
@@ -34,4 +35,19 @@ test('one save of a canvas prints, parses and hashes each of its texts once, and
   expect(wrote).not.toHaveBeenCalled()
   expect(await engine.core.use(async () => (await engine.core.doc('c1'))?.text())).toBe(is)
   expect(engine.core.numbers.get('c1')?.behind).toBeUndefined()
+})
+test('a canvas the document already holds is not parsed, and one that was merged is filed under its own hash', async () => {
+  const [was, is] = [drawn('One'), drawn('One', 'Two')]
+  const held = await drawnDevice(BOARD, was, undefined, is)
+  await held.disk.typed(BOARD, is)
+  const readable = vi.spyOn(JSON, 'parse')
+  onTestFinished(() => readable.mockRestore())
+  await held.engine.foreign(BOARD)
+  expect(readable.mock.calls.filter(([text]) => text.includes('"nodes"'))).toEqual([])
+  const { engine, disk, world } = await drawnDevice(BOARD, was, undefined, is)
+  await disk.typed(BOARD, drawn('Three'))
+  await engine.foreign(BOARD)
+  const file = disk.files.get(BOARD) ?? ''
+  expect(readCanvas(file).nodes).toMatchObject([{ text: 'Three' }, { text: 'Two' }])
+  expect(engine.core.entry('c1')?.written_hash).toBe(await world.digest(file))
 })

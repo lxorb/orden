@@ -81,9 +81,13 @@ function stampTaken(core: Core, space: SpaceState, entry: EntryRow, stamp: Stamp
   if (core.stampWaiting.get(entry.id) === stamp) core.stampWaiting.delete(entry.id)
 }
 async function readAhead(doc: Doc, said: Said | null): Promise<void> {
-  const parsing = said ? [() => said.readable(doc.shape), () => doc.says().canvas] : []
-  for (const part of [() => doc.open(), () => doc.says(), ...parsing]) {
-    part()
+  doc.open()
+  await breathe()
+  const same = doc.text() === said?.text
+  await breathe()
+  if (!said || same) return
+  for (const read of [() => said.readable(doc.shape), () => doc.says().canvas]) {
+    read()
     await breathe()
   }
 }

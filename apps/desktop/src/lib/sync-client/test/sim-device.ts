@@ -690,7 +690,7 @@ export async function drawnDevice(
     hashes(text)
     return world.digest(text)
   }
-  return { engine: await Engine.start({ ...world, digest }, store.open()), disk }
+  return { engine: await Engine.start({ ...world, digest }, store.open()), disk, world }
 }
 export async function freshDevice(
   account: Answers,
