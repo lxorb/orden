@@ -1,10 +1,10 @@
 import { type Shape, SHAPES, shapeOf } from './bibata'
+import { BASE } from './space'
 
 export interface Point {
   x: number
   y: number
 }
-const PEN = 'M4 28 L7 19 L22 4 L28 10 L13 25 Z M7 19 L13 25'
 export function boxOf(selector: string): Point | null {
   const boxes = [...document.querySelectorAll(selector)].map((one) => one.getBoundingClientRect())
   const box = boxes.find(({ width, height }) => width || height)
@@ -30,34 +30,26 @@ function round(size: number, look: string): HTMLElement {
   div.style.cssText = placed(-size / 2, -size / 2, `width:${size}px;height:${size}px;border-radius:50%;${look}`)
   return div
 }
-function drawing(size: number, view: number, look: string, paths: readonly { d: string; look: string }[]) {
-  const svg = document.createElementNS(SVG, 'svg')
-  svg.setAttribute('viewBox', `0 0 ${view} ${view}`)
-  svg.style.cssText = `${look};width:${size}px;height:${size}px;overflow:visible`
-  for (const one of paths) {
-    const path = document.createElementNS(SVG, 'path')
-    path.setAttribute('d', one.d)
-    path.style.cssText = one.look
-    svg.append(path)
-  }
-  return svg
+const SHADED = 'filter:drop-shadow(0 2px 3px rgb(0 0 0 / 0.25))'
+function penDrawn(): HTMLElement {
+  const pen = new Image()
+  pen.src = `${BASE}demo/pen.svg`
+  pen.style.cssText = placed(0, 0, `max-width:none;transform:translate(-50%, -50%);${SHADED}`)
+  return pen
 }
-const penDrawn = () =>
-  drawing(44, 32, placed(-5.5, -38.5, 'filter:drop-shadow(0 2px 3px rgb(0 0 0 / 0.35))'), [
-    { d: PEN, look: `fill:${LIGHT};stroke:${INK};stroke-width:2;stroke-linejoin:round` },
-  ])
 function shapeDrawn(name: Shape) {
   const { hot, parts } = SHAPES[name]
   const [left, top] = hot.map((one) => (-one * SIZE) / 256)
-  return drawing(
-    SIZE,
-    256,
-    placed(left ?? 0, top ?? 0, 'filter:drop-shadow(0 2px 3px rgb(0 0 0 / 0.3))'),
-    parts.map(({ d, fill, outlined }) => ({
-      d,
-      look: `fill:var(--${fill});${outlined ? 'stroke:var(--edge);stroke-width:17' : ''}`,
-    })),
-  )
+  const svg = document.createElementNS(SVG, 'svg')
+  svg.setAttribute('viewBox', '0 0 256 256')
+  svg.style.cssText = placed(left ?? 0, top ?? 0, `width:${SIZE}px;height:${SIZE}px;overflow:visible;${SHADED}`)
+  for (const { d, fill, outlined } of parts) {
+    const path = document.createElementNS(SVG, 'path')
+    path.setAttribute('d', d)
+    path.style.cssText = `fill:var(--${fill});${outlined ? 'stroke:var(--edge);stroke-width:17' : ''}`
+    svg.append(path)
+  }
+  return svg
 }
 export class Pointer {
   private readonly root = document.createElement('div')

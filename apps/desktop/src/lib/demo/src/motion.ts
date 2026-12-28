@@ -86,7 +86,7 @@ export interface Move {
 }
 export const PAUSE = 160
 const PRESSED = 240
-const jerk = (value: number) => value * value * value * (10 + value * (6 * value - 15))
+export const jerk = (value: number) => value * value * value * (10 + value * (6 * value - 15))
 export const clamp = (value: number) => Math.min(1, Math.max(0, value))
 export function travel(from: Point, to: Point, left: number, room: number): Point {
   const dx = to.x - from.x
