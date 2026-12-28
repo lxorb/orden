@@ -36,6 +36,8 @@ pub fn own(command: &mut Command) -> &mut Command {
 pub fn command(program: impl AsRef<OsStr>) -> Command {
     let mut command = Command::new(program);
     own(&mut command);
+    #[cfg(all(desktop, unix))]
+    handed(&mut command, only_the_streams);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt as _;
@@ -44,15 +46,47 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
     }
     command
 }
+#[cfg(all(desktop, unix))]
+#[allow(unsafe_code)]
+fn handed(command: &mut Command, only: fn()) {
+    use std::os::unix::process::CommandExt as _;
+    unsafe {
+        command.pre_exec(move || {
+            only();
+            Ok(())
+        });
+    }
+}
+#[cfg(all(desktop, unix))]
+#[allow(unsafe_code)]
+fn only_the_streams() {
+    #[cfg(target_os = "linux")]
+    if unsafe { libc::syscall(libc::SYS_close_range, 3, u32::MAX, libc::CLOSE_RANGE_CLOEXEC) } == 0
+    {
+        return;
+    }
+    each_but_the_streams();
+}
+#[cfg(all(desktop, unix))]
+#[allow(unsafe_code)]
+fn each_but_the_streams() {
+    for one in 3..unsafe { libc::getdtablesize() } {
+        unsafe { libc::fcntl(one, libc::F_SETFD, libc::FD_CLOEXEC) };
+    }
+}
 #[cfg(desktop)]
 pub fn open(target: impl AsRef<OsStr>) -> std::io::Result<()> {
     use std::io;
-    #[cfg(target_os = "linux")]
+    #[cfg(unix)]
     {
         use std::process::Stdio;
+        #[cfg(target_os = "linux")]
+        const OPENERS: &[(&str, Option<&str>)] = &[("xdg-open", None), ("gio", Some("open"))];
+        #[cfg(not(target_os = "linux"))]
+        const OPENERS: &[(&str, Option<&str>)] = &[("/usr/bin/open", None)];
         let target = target.as_ref();
         let mut last = io::Error::new(io::ErrorKind::NotFound, "no program opens it");
-        for (program, first) in [("xdg-open", None), ("gio", Some("open"))] {
+        for (program, first) in OPENERS {
             let mut opening = command(program);
             opening.args(first).arg(target);
             match opening.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn() {
@@ -65,7 +99,7 @@ pub fn open(target: impl AsRef<OsStr>) -> std::io::Result<()> {
         }
         Err(last)
     }
-    #[cfg(not(target_os = "linux"))]
+    #[cfg(windows)]
     {
         tauri_plugin_opener::open_url(target.as_ref().to_string_lossy(), None::<&str>)
             .map_err(|why| io::Error::other(why.to_string()))
@@ -92,6 +126,23 @@ mod tests {
                 told.iter().any(|(one, given)| one == name && given.map(OsStr::to_owned) == value),
                 "{name} is not put back"
             );
+        }
+    }
+    #[cfg(all(desktop, unix))]
+    #[test]
+    #[allow(unsafe_code)]
+    fn a_program_orden_starts_is_handed_its_streams_and_nothing_else_orden_has_open() {
+        use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd};
+        let port = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let inherited = unsafe { libc::fcntl(port.as_raw_fd(), libc::F_DUPFD, 100) };
+        assert!(inherited >= 100, "one that a program would inherit");
+        let _open = unsafe { OwnedFd::from_raw_fd(inherited) };
+        let mut one_by_one = std::process::Command::new("sh");
+        super::handed(&mut one_by_one, super::each_but_the_streams);
+        for mut started in [command("sh"), one_by_one] {
+            let said = started.args(["-c", "cd /dev/fd && echo *"]).output().expect("its files");
+            let seen = String::from_utf8_lossy(&said.stdout).into_owned();
+            assert_eq!(seen.trim(), "0 1 2 3", "3 is the folder that the shell itself reads");
         }
     }
 }
