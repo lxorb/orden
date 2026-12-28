@@ -1,6 +1,6 @@
 import type { FileMark, Source } from '@orden/contracts'
 import { untrack } from 'svelte'
-import { opened, readable, stands } from './backstack.svelte'
+import { asking, opened, readable, stands } from './backstack.svelte'
 
 interface Held {
   title: string
@@ -105,6 +105,7 @@ class Prompt implements Shown {
     this.waiting = this.waiting.filter((one) => one !== up)
     Object.assign(this, PLAIN, up.shown)
     this.pending = up
+    asking(up.source)
   }
   private drop(gone: Asked) {
     this.waiting = this.waiting.filter((one) => one !== gone)

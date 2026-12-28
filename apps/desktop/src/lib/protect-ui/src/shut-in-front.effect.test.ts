@@ -19,7 +19,8 @@ const { openTarget } = await import('../../export/src/context')
 const { choices } = await import('../../modes/src/api')
 const { closeHeld, menu, overlays, prompt } = await import('../../ui-kit/src/api')
 const ContextMenu = (await (await import('../../context-menu/src/api')).loadContextMenu()).default
-const { Sheet } = await import('../../ui-controls/src/api')
+const { Sheet, SheetPrompt } = await import('../../ui-controls/src/api')
+const PromptSheet = await (await import('../../surfaces/src/api')).promptSheet.ask()
 const { DIVIDER } = await import('../../ui-kit/src/menu-item')
 const History = (await (await import('../../history/src/api')).loadHistory()).default
 type MenuItem = import('../../ui-kit/src/menu-item').MenuItem
@@ -169,6 +170,22 @@ describe('a shut note in front', () => {
       prompt.submit()
       expect(await agreed).toBe(answer)
     })
+    test('a question over a question goes with it when the one between had closed before the lock', async () => {
+      const asked = sheet({ path: NOTE })
+      unlocks.unlock([LOCK])
+      flushSync()
+      const between = prompt.ask({ path: NOTE }, { title: 'Which?' })
+      const agreed = prompt.ask({ path: NOTE }, { title: 'Sure?', value: 'Yes' })
+      flushSync()
+      prompt.dismiss()
+      await between
+      await idle(0)
+      expect(prompt.title).toBe('Sure?')
+      unlocks.close([LOCK])
+      flushSync()
+      asked.open = false
+      expect(await agreed).toBeNull()
+    })
     test('is closed by signing out, whatever another one does', async () => {
       const stuck = vi.fn().mockImplementationOnce(() => {
         throw new Error('stuck')
@@ -197,6 +214,27 @@ describe('a shut note in front', () => {
     expect([prompt.title, prompt.value]).toEqual(['Name this', 'Plan of mine'])
     prompt.submit()
     expect(await own).toBe('Plan of mine')
+  })
+  test.each([
+    ['on a phone', SheetPrompt],
+    ['on a desk', PromptSheet],
+  ])('a question about it %s is hidden at once, not faded out, and another shows in its place', async (_, Asks) => {
+    unlocks.unlock([LOCK])
+    const shown = mount(Asks, { target: document.body })
+    const words = () => document.querySelector<HTMLElement>('[role=dialog]')
+    const own = prompt.ask({ path: NOTE }, { title: 'Name this' })
+    flushSync()
+    expect(words()?.style.display).toBe('')
+    const sheet = words()
+    unlocks.close([LOCK])
+    flushSync()
+    expect(sheet?.style.display).toBe('none')
+    const other = prompt.confirm('app', { title: 'Restart?' })
+    flushSync()
+    expect([words()?.style.display, words()?.textContent.includes('Restart?')]).toEqual(['', true])
+    prompt.dismissAll()
+    expect([await own, await other]).toEqual([null, false])
+    void unmount(shown)
   })
   test('a question about it is not asked again once the note has moved or is gone', async () => {
     for (const path of [`${ROOT}/Elsewhere.md`, null]) {

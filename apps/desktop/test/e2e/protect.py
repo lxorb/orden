@@ -7,7 +7,7 @@ PASSWORD = "tulip ladder"
 
 
 def chooses(page, name: str) -> None:
-    page.locator('[data-note-head] button[aria-label="More"]').click()
+    page.locator('[data-phone-more], [data-note-head] button[aria-label="More"]').first.click()
     page.get_by_role("menuitem", name=name, exact=True).click()
 
 
@@ -16,15 +16,30 @@ def unlocks(page, password: str) -> None:
     page.locator(".locked button[type=submit]").click()
 
 
+FRAMES = """() => new Promise((done) => {
+  const shown = [], began = performance.now()
+  const look = () => {
+    const words = /secret words|Beta|Gamma|Copy picture|1:1/.exec(document.body.innerText)?.[0]
+    const picture = [...document.images].find((one) => one.checkVisibility() && one.naturalWidth === 300)
+    if (words || picture) shown.push(`${words ?? 'the picture'} at ${Math.round(performance.now() - began)} ms`)
+    if (performance.now() - began < 600) requestAnimationFrame(look)
+    else done(shown)
+  }
+  window.dispatchEvent(new Event('orden-left'))
+  requestAnimationFrame(look)
+})"""
+
+
 def leaves(page) -> None:
-    page.evaluate("() => window.dispatchEvent(new Event('orden-left'))")
+    shown = page.evaluate(FRAMES)
+    DRIVE.check(not shown, f"frames after the lock still show {shown[:1]} to {shown[-1:]}")
 
 
-@DRIVE.part(**kit.DESK)
-def with_a_password(page) -> None:
+def protected(page) -> None:
     root = page.evaluate("() => window.ordenApp.workspace.activeSpace.root")
     kit.put(page, f"{root}/lake.png", kit.png(300, 200), "image/png")
-    DRIVE.seed(page, "# Diary\n\nThe secret words.\n\n![Lake](lake.png)\n", "# Plain\n\nSee [[Diary]] here.\n")
+    words = "# Diary\n\nThe secret words.\n\n![Lake](lake.png)\n\n## Beta\n\nb\n\n## Gamma\n\nc\n"
+    DRIVE.seed(page, words, "# Plain\n\nSee [[Diary]] here.\n")
     DRIVE.open_note(page, "Diary")
     chooses(page, "Protect")
     fields = page.locator("input[type=password]")
@@ -32,6 +47,25 @@ def with_a_password(page) -> None:
     fields.nth(1).fill(PASSWORD)
     page.get_by_role("button", name="Protect", exact=True).click()
     fields.first.wait_for(state="detached")
+
+
+@DRIVE.part(**kit.TABLET)
+def asked_over_it(page) -> None:
+    protected(page)
+    page.locator(".cm-content", has_text="The secret words.").click()
+    page.keyboard.press("Control+Shift+O")
+    page.locator("[role=treeitem]", has_text="Beta").first.click(button="right")
+    page.get_by_role("menuitem", name="Move").first.click()
+    question = page.locator("[role=dialog]", has_text="Move after")
+    question.wait_for()
+    leaves(page)
+    unlocks(page, PASSWORD)
+    question.wait_for()
+
+
+@DRIVE.part(**kit.DESK)
+def with_a_password(page) -> None:
+    protected(page)
     chooses(page, "Lock with password")
     page.locator(".locked input[type=password]").wait_for()
     DRIVE.check("secret words" not in page.locator("body").inner_text(), "the locked note shows its words")
