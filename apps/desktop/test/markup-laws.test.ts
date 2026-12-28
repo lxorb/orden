@@ -202,6 +202,7 @@ const UNREGISTERED: Record<string, string> = {
   'ui-controls/src/Hint': 'words of the app',
   'ui-controls/src/Refusal': 'why something is refused',
   'ui-kit/src/Progress': 'a bar',
+  'ui-kit/src/ProgressScreen': 'words of the app and sizes',
   'views/src/DragGhost': 'the name of what is dragged',
 }
 test('every layer says what it shows, or is named here with who says it for it, or why nothing in it is locked', () => {
