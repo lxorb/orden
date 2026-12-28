@@ -176,9 +176,8 @@ def locked_while_away(browser) -> None:
     goes_away(page, "dialog")
     page.evaluate("() => window.dispatchEvent(new Event('focus'))")
     unlocks(page)
-    question = page.locator("[role=dialog]", has_text="Clear the history?").first
-    question.wait_for(timeout=SLOW)
-    question.get_by_role("button", name="Cancel", exact=True).click()
+    item(page, "Quiet bank").wait_for(timeout=SLOW)
+    DRIVE.check(not page.locator("[role=dialog]").count(), "a question came back without the sheet it was asked in")
     page.get_by_role("button", name="New vault", exact=True).click()
     name = page.get_by_role("textbox", name="Name", exact=True)
     name.fill("Harbour")

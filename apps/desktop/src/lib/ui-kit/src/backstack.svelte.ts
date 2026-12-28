@@ -149,7 +149,7 @@ export function readable(source: Source): boolean {
   const path = pathOf(source)
   return path === null || note(path) !== 'shut'
 }
-function opened(source: Source): boolean {
+export function opened(source: Source): boolean {
   if (typeof source === 'string') return readable(source)
   const path = pathOf(source)
   return path !== null && note(path) === 'open'
@@ -187,7 +187,11 @@ function veiled(of: Drawn, open: boolean, close: () => void): void {
   if (!open) return
   $effect(() => {
     held = [...held, close]
-    return () => (held = held.filter((one) => one !== close))
+    const left = stands(of.source, close)
+    return () => {
+      held = held.filter((one) => one !== close)
+      left()
+    }
   })
 }
 export function closeHeld(): void {
@@ -197,6 +201,26 @@ export function closeHeld(): void {
     } catch (error) {
       log('error', `a layer did not close at sign-out: ${String(error)}`)
     }
+}
+interface Standing {
+  readonly source: Source
+  over: Standing | undefined
+  readonly close: () => void
+}
+let standing: readonly Standing[] = []
+export function stands(source: Source, close: () => void): () => void {
+  if (source === 'asks') return () => undefined
+  const one: Standing = { source, over: standing.at(-1), close }
+  standing = [...standing, one]
+  return () => {
+    standing = standing.filter((other) => other !== one)
+    const left = standing.filter((other) => other.over === one)
+    for (const other of left) other.over = one.over
+    if (left.length)
+      queueMicrotask(() => {
+        for (const other of left) if (standing.includes(other) && !readable(other.source)) other.close()
+      })
+  }
 }
 providePort('shell.card', (source, close) =>
   $effect.root(() => {
@@ -225,7 +249,13 @@ export function layer(
         stay?.()
       }
     })
-  if (typeof of === 'string') return held()
+  if (typeof of === 'string') {
+    const [uncover, left] = [held(), stands(of, close)]
+    return () => {
+      uncover()
+      left()
+    }
+  }
   const { source } = of
   const may = $derived(readable(source))
   $effect(() => (may ? held() : undefined))

@@ -8,6 +8,7 @@ vi.mock('../../history/src/versions', () => ({
   versionsOf: () => Promise.resolve([{ at: 1, size: 20, path: null, by: '' }]),
   versionText: () => Promise.resolve('what nobody may read'),
 }))
+const { account } = await import('../../accounts/src/api')
 const { workspace } = await import('../../workspace/src/api')
 const { unlocks } = await import('../../protect/src/unlocked.svelte')
 const { appCommands } = await import('../../commands/src/api')
@@ -146,15 +147,38 @@ describe('a shut note in front', () => {
       expect(asked.open).toBe(false)
       workspace.protection.set(ROOT, `${ROOT}/Elsewhere.md`, null)
     })
-    test('is closed by the end of the session, whatever another one does', () => {
-      const stuck = sheet({ path: NOTE }, () => {
+    test.each([
+      ['goes with it when it closes behind the lock', 'locked', null],
+      ['comes back when it is still there', 'open', 'Yes'],
+      ['comes back when it had closed before the lock', 'before', 'Yes'],
+    ])('a question over it %s', async (_, closes, answer) => {
+      const asked = sheet({ path: NOTE })
+      unlocks.unlock([LOCK])
+      flushSync()
+      const agreed = prompt.ask({ path: NOTE }, { title: 'Sure?', value: 'Yes' })
+      flushSync()
+      if (closes === 'before') asked.open = false
+      await idle(0)
+      unlocks.close([LOCK])
+      flushSync()
+      if (closes === 'locked') asked.open = false
+      await idle(0)
+      unlocks.unlock([LOCK])
+      flushSync()
+      expect(prompt.open).toBe(answer !== null)
+      prompt.submit()
+      expect(await agreed).toBe(answer)
+    })
+    test('is closed by signing out, whatever another one does', async () => {
+      const stuck = vi.fn().mockImplementationOnce(() => {
         throw new Error('stuck')
       })
+      sheet({ path: NOTE }, stuck)
       unlocks.unlock([LOCK])
       flushSync()
       const asked = sheet({ path: NOTE })
-      closeHeld()
-      expect([stuck.open, asked.open]).toEqual([true, false])
+      await account.signOut()
+      expect([stuck.mock.calls.length > 0, asked.open]).toEqual([true, false])
     })
   })
   test('a question about it waits with what was typed, and others are asked meanwhile', async () => {
@@ -173,6 +197,19 @@ describe('a shut note in front', () => {
     expect([prompt.title, prompt.value]).toEqual(['Name this', 'Plan of mine'])
     prompt.submit()
     expect(await own).toBe('Plan of mine')
+  })
+  test('a question about it is not asked again once the note has moved or is gone', async () => {
+    for (const path of [`${ROOT}/Elsewhere.md`, null]) {
+      unlocks.unlock([LOCK])
+      const note = reactive<{ path: string | null }>({ path: NOTE })
+      const asked = prompt.ask({ note }, { title: 'Name this' })
+      unlocks.close([LOCK])
+      flushSync()
+      note.path = path
+      flushSync()
+      expect(prompt.open).toBe(false)
+      expect(await asked).toBeNull()
+    }
   })
   test('closes its version history, and reads no version', async () => {
     const target = document.createElement('div')

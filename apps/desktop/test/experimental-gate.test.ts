@@ -6,7 +6,9 @@ vi.stubGlobal('localStorage', memoryStorage(store))
 vi.mock('../src/lib/platform/src/tauri', () => ({
   isDesktop: true,
 }))
-const confirm = vi.hoisted(() => vi.fn((_options: { title: string; detail?: string }) => Promise.resolve(true)))
+const confirm = vi.hoisted(() =>
+  vi.fn((_source: unknown, _options: { title: string; detail?: string }) => Promise.resolve(true)),
+)
 vi.mock('../src/lib/ui-kit/src/prompt.svelte', () => ({ prompt: { confirm } }))
 const gates = await import('../src/lib/gates/src/api')
 const { EXPERIMENTAL_WORD, EXPLORER_WORD, PASS_WORD, TIME_WORD, experimentalOn, hiddenKinds, kindsHere, receive } =
@@ -54,7 +56,7 @@ describe('an experimental feature', () => {
     confirm.mockResolvedValueOnce(false)
     feature('databases').set(true)
     await vi.waitFor(() => expect(confirm).toHaveBeenCalledTimes(1))
-    expect(confirm.mock.lastCall?.[0]).toMatchObject({ title: 'Turn on experimental features?' })
+    expect(confirm.mock.lastCall?.[1]).toMatchObject({ title: 'Turn on experimental features?' })
     expect([experimentalOn(), hiddenKinds.hidden]).toEqual([false, []])
     await accept('databases')
     for (const name of EVERY) feature(name).set(true)

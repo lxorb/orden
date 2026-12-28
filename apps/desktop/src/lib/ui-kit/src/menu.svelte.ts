@@ -36,7 +36,7 @@ class ContextMenu {
     event.preventDefault()
     event.stopPropagation()
     const usable = trim(items)
-    if (!usable.length) return 0
+    if (!usable.length || !readable(source)) return 0
     this.source = source
     this.items = usable
     if (!options.sub || !this.open) this.root++

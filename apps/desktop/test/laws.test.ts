@@ -463,6 +463,8 @@ test('a layer that leaves the lock to its parts has a part that asks it', () => 
     'lib/explorer/src/ExplorerLook.svelte': 'lib/explorer/src/ExplorerPreview.svelte',
     'lib/overview/src/Overview.svelte': 'lib/overview/src/warm.ts',
     'lib/palette/src/Palette.svelte': 'lib/palette/src/Palette.svelte',
+    'lib/surfaces/src/PromptSheet.svelte': 'lib/ui-kit/src/prompt.svelte.ts',
+    'lib/ui-controls/src/SheetPrompt.svelte': 'lib/ui-kit/src/prompt.svelte.ts',
   }
   const leaves = files.filter((one) => /\(\s*'asks',|source="asks"/.test(one.text)).map((one) => one.name)
   expect(leaves.sort()).toEqual(Object.keys(ASKED_IN))

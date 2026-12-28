@@ -1,6 +1,6 @@
 import type { FileMark, Source } from '@orden/contracts'
 import { untrack } from 'svelte'
-import { readable } from './backstack.svelte'
+import { opened, readable, stands } from './backstack.svelte'
 
 interface Held {
   title: string
@@ -40,6 +40,7 @@ interface Answer {
 interface Asked {
   source: Source
   shown: Partial<Shown>
+  back?: true
   resolve: (answer: Answer | null) => void
 }
 class Prompt implements Shown {
@@ -56,7 +57,6 @@ class Prompt implements Shown {
   ticked = $state(false)
   private pending = $state.raw<Asked | null>(null)
   private waiting = $state.raw<readonly Asked[]>([])
-  source = $state.raw<Source>('app')
   get open() {
     return this.pending !== null
   }
@@ -85,7 +85,16 @@ class Prompt implements Shown {
   }
   private show(source: Source, shown: Partial<Shown>): Promise<Answer | null> {
     return new Promise((resolve) => {
-      this.waiting = [...this.waiting, { source, shown, resolve }]
+      const left = stands(source, () => this.drop(one))
+      const one: Asked = {
+        source,
+        shown,
+        resolve: (answer) => {
+          left()
+          resolve(answer)
+        },
+      }
+      this.waiting = [...this.waiting, one]
       this.next()
     })
   }
@@ -94,8 +103,13 @@ class Prompt implements Shown {
     const up = this.waiting.find((one) => readable(one.source))
     if (!up) return
     this.waiting = this.waiting.filter((one) => one !== up)
-    Object.assign(this, PLAIN, up.shown, { source: up.source })
+    Object.assign(this, PLAIN, up.shown)
     this.pending = up
+  }
+  private drop(gone: Asked) {
+    this.waiting = this.waiting.filter((one) => one !== gone)
+    if (this.pending === gone) this.pending = null
+    gone.resolve(null)
   }
   settle() {
     const was = this.pending
@@ -104,8 +118,10 @@ class Prompt implements Shown {
       if (was && !may[0]) {
         const { value, ticked } = this
         this.pending = null
-        this.waiting = [{ ...was, shown: { ...was.shown, value, ticked } }, ...this.waiting]
+        Object.assign(was, { shown: { ...was.shown, value, ticked }, back: true })
+        this.waiting = [was, ...this.waiting]
       }
+      for (const one of this.waiting) if (one.back && readable(one.source) && !opened(one.source)) this.drop(one)
       this.next()
     })
   }
