@@ -125,7 +125,7 @@ pub(crate) mod streams {
             };
         }
     }
-    #[cfg(unix)]
+    #[cfg(any(target_os = "linux", all(test, unix)))]
     pub fn alone(command: &mut std::process::Command, mark: fn()) {
         use std::os::unix::process::CommandExt as _;
         unsafe {
@@ -135,9 +135,8 @@ pub(crate) mod streams {
             });
         }
     }
-    #[cfg(unix)]
+    #[cfg(target_os = "linux")]
     pub fn all_at_once() {
-        #[cfg(target_os = "linux")]
         if unsafe { libc::syscall(libc::SYS_close_range, 3, u32::MAX, libc::CLOSE_RANGE_CLOEXEC) }
             == 0
         {
@@ -150,6 +149,19 @@ pub(crate) mod streams {
         for one in 3..unsafe { libc::getdtablesize() } {
             unsafe { libc::fcntl(one, libc::F_SETFD, libc::FD_CLOEXEC) };
         }
+    }
+    #[cfg(all(test, target_os = "macos"))]
+    pub fn copies() -> usize {
+        use std::cell::Cell;
+        thread_local!(static COPIES: Cell<usize> = const { Cell::new(0) });
+        static COUNTED: std::sync::Once = std::sync::Once::new();
+        unsafe extern "C" fn copied() {
+            COPIES.with(|copies| copies.set(copies.get() + 1));
+        }
+        COUNTED.call_once(|| {
+            assert_eq!(unsafe { libc::pthread_atfork(Some(copied), None, None) }, 0);
+        });
+        COPIES.with(Cell::get)
     }
     #[cfg(all(test, unix))]
     pub fn inherited(of: &impl std::os::fd::AsRawFd) -> std::os::fd::OwnedFd {

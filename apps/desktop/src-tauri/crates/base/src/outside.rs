@@ -36,8 +36,10 @@ pub fn own(command: &mut Command) -> &mut Command {
 pub fn command(program: impl AsRef<OsStr>) -> Command {
     let mut command = Command::new(program);
     own(&mut command);
-    #[cfg(all(desktop, unix))]
+    #[cfg(target_os = "linux")]
     crate::family::streams::alone(&mut command, crate::family::streams::all_at_once);
+    #[cfg(target_os = "macos")]
+    crate::family::streams::one_by_one();
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt as _;
@@ -113,5 +115,19 @@ mod tests {
             let seen = String::from_utf8_lossy(&said.stdout).into_owned();
             assert_eq!(seen.trim(), "0 1 2 3", "3 is the folder that the shell itself reads");
         }
+    }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn no_copy_of_orden_is_made_to_start_a_program() {
+        use crate::family::streams;
+        let before = streams::copies();
+        assert!(command("true").current_dir("/").status().expect("it ran").success());
+        let mut found = command("/usr/bin/true");
+        assert!(found.env("PATH", "/bin").status().expect("it ran").success());
+        assert_eq!(streams::copies(), before);
+        let mut copied = std::process::Command::new("true");
+        streams::alone(&mut copied, streams::one_by_one);
+        assert!(copied.status().expect("it ran").success());
+        assert_eq!(streams::copies(), before + 1, "a copy would be seen");
     }
 }

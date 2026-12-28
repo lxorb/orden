@@ -10,7 +10,7 @@ import sys
 import threading
 import time
 from fresh_app import emptied, ended, fresh, reports_of
-from native_app import Driven, quit_as_a_person, run, waited
+from native_app import Driven, quit_as_a_person, run, stacks, waited
 ASKED = ["nl-NL"]
 WITHIN = 10
 SAID = "lifecycle: asked to end by the system, quitting"
@@ -39,7 +39,12 @@ def group(pgid: int) -> list[str]:
     listed = subprocess.run(["ps", "-eo", "pid=,pgid=,stat=,args="], capture_output=True, text=True, check=False).stdout
     return [line.strip()[:200] for line in listed.splitlines() if len(line.split()) > 1 and line.split()[1] == str(pgid) and "Z" not in line.split()[2]]
 def left(pgid: int, seconds: float) -> list[str]:
-    return [] if waited(lambda: True if not group(pgid) else None, seconds) else group(pgid)
+    if waited(lambda: True if not group(pgid) else None, seconds):
+        return []
+    stayed = group(pgid)
+    for one in stayed:
+        print(f"::group::{one}\n{stacks(int(one.split()[0]))}\n::endgroup::", flush=True)
+    return stayed
 def names() -> list[str]:
     if not sys.platform.startswith("linux"):
         return []

@@ -305,6 +305,15 @@ fn every_program_orden_starts_leaves_what_orden_set_for_itself() {
     assert!(found.is_empty(), "started past `orden_base::outside`: {found:?}");
 }
 #[test]
+fn a_program_is_started_through_a_copy_of_orden_in_one_place_only() {
+    let mut found = crate::sources();
+    found.retain(|(_, path)| {
+        std::fs::read_to_string(path).is_ok_and(|text| text.contains(concat!(".pre_", "exec(")))
+    });
+    let found: Vec<_> = found.into_iter().map(|(name, _)| name).collect();
+    assert_eq!(found, ["crates/base/src/family.rs"], "a copy that hangs keeps every file of Orden");
+}
+#[test]
 fn what_the_engine_hands_over_is_read_in_one_place_that_gives_it_back() {
     let reads = ["CefStringList", "CefStringMap", "CefStringMultimap"];
     let raw = ["string_list_", "string_map_", "string_multimap_", "string_userfree_"];
