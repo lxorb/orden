@@ -3,6 +3,8 @@ import { fullscreen, viewport } from '../../ui-kit/src/api'
 import { chromeGoes, chromeStays } from './chrome'
 import { mayFill } from './rules'
 
+export { default as FillBar } from './FillBar.svelte'
+
 let going = false
 export async function toggleFill(tabId?: string): Promise<void> {
   if (fullscreen.hides) await fullscreen.leave()

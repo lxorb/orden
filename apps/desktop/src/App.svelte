@@ -82,7 +82,7 @@
   import { settings } from './lib/settings/src/api'
   import { paletteDoor } from './lib/palette/src/api'
   import { hiddenKinds } from './lib/gates/src/api'
-  import { FillBar } from './lib/tab-fill/src/api'
+  import { fillBar } from './lib/tab-fill/src/api'
   import {
     contextMenu,
     formatBar as formatBarDoor,
@@ -702,7 +702,9 @@
 
         {#if !bare}
           {#if filled}
-            <FillBar>{@render bar()}</FillBar>
+            {#await quietly(fillBar()) then FillBar}
+              <FillBar>{@render bar()}</FillBar>
+            {/await}
           {:else}
             {@render bar()}
           {/if}
