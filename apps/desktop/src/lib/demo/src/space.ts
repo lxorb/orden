@@ -20,7 +20,6 @@ const PLAN_TEXT = `# Launch plan
 export const SPEC = 'Spec sheet.pdf'
 export const RIDE_DATA = 'Ride data.md'
 export const REPORT = 'Ride report.md'
-export const INTERVIEWS = 'Research/Interviews.md'
 export const CHECKLIST = 'Launch/Checklist.md'
 const RIDE_TEXT = `# Ride data
 
@@ -43,10 +42,6 @@ export const NOTES: Readonly<Record<string, string>> = {
 - One photo per colour
 - The ride test, in numbers
 - Quotes from Mara and Jonas
-`,
-  [INTERVIEWS]: `# Interviews
-
-Twelve riders, four weeks. Most ride under 8 km and carry the bike up stairs.
 `,
   'Research/Routes.md': `# Routes
 

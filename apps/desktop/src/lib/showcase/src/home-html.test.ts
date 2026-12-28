@@ -91,7 +91,7 @@ describe('the home page file', () => {
     }
   })
   test('shows each scene once, and leaves the canvas section out', () => {
-    expect(SHOWN).toEqual(['flow', 'markdown', 'pages', 'bubbles', 'ai', 'todos', 'chat', 'search'])
+    expect(SHOWN).toEqual(['flow', 'markdown', 'pages', 'bubbles', 'ai', 'todos', 'chat'])
     expect(PAGE).not.toMatch(/Lay it out together|posters\/canvas-/)
     expect(existsSync(new URL('../posters/canvas-desktop-dark.webp', import.meta.url))).toBe(false)
   })
