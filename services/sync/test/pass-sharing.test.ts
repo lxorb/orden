@@ -238,6 +238,66 @@ describe('a manager whose place changes while acting', () => {
     expect((await membersOf(ada)).map((one) => one.email)).toEqual([ada.email, cy.email])
   })
 })
+describe('another request between what a request read and what it writes', () => {
+  const at = (path: string) => `/vaults/${vault}${path}`
+  const rekeyed = (who: Person, ...people: Person[]) =>
+    passCall(env, who, 'POST', at('/rotate'), {
+      rev: 1,
+      keyVersion: 2,
+      meta: sealed(),
+      members: Object.fromEntries(people.map((one) => [one.email, sealed()])),
+      items: {},
+    })
+  const handed = () => passCall(env, ada, 'PUT', at('/owner'), { email: cy.email })
+  const left = () => passCall(env, cy, 'DELETE', at(`/members/${cy.email}`))
+  beforeEach(async () => {
+    vault = await sharedVault(env, ada, bob, 'manager')
+    await api.invite(ada, vault, cy.email, 'viewer')
+    await api.accept(cy, vault)
+  })
+  test('has an invitation wait for the key of somebody who sets Pass up meanwhile', async () => {
+    const dee = await person(env, 'dee@example.com')
+    env.beforeBatch(/insert into pass_members/, async () => {
+      await api.keyring(dee)
+    })
+    expect((await api.invite(ada, vault, dee.email, 'viewer', null)).json).toEqual({ state: 'confirm' })
+    expect((await membersOf(ada)).find((one) => one.email === dee.email)?.state).toBe('confirm')
+  })
+  test.each([
+    [
+      'a new key that leaves out who owns the vault by then',
+      /set rev = rev \+ 1, meta/,
+      handed,
+      () => rekeyed(bob, ada, bob),
+      'a new key is wrapped to the owner and to whoever renews it',
+    ],
+    [
+      'an invitation with the key before',
+      /insert into pass_members/,
+      () => rekeyed(ada, ada, bob, cy),
+      () => api.invite(bob, vault, 'dee@example.com'),
+      'the vault has a newer key',
+    ],
+    [
+      'a role for who has left',
+      /set role = /,
+      left,
+      () => passCall(env, ada, 'PUT', at(`/members/${cy.email}`), { role: 'editor' }),
+      'no such member',
+    ],
+    ['the vault for who has left', /set owner_id = /, left, handed, 'no such member'],
+  ] as const)('refuses %s, and writes nothing', async (_, sql, meanwhile, act, error) => {
+    const rows = () =>
+      ['pass_vaults', 'pass_members', 'pass_seq'].map((table) => env.db.prepare(`select * from ${table}`).all())
+    let between: unknown
+    env.beforeBatch(sql, async () => {
+      expect((await meanwhile()).status).toBe(200)
+      between = rows()
+    })
+    expect((await act()).json.error).toBe(error)
+    expect(rows()).toEqual(between)
+  })
+})
 describe('handing a vault on', () => {
   test('makes an active member the owner and the old owner a manager', async () => {
     vault = await sharedVault(env, ada, bob)
