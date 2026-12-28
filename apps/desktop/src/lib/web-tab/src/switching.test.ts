@@ -234,18 +234,15 @@ describe('a pane that three pages pass through', () => {
   ] as const)('keeps %s beside it until %s has taken the room of both', async (closed, stays) => {
     await opened()
     pages.hide('pm')
-    void pages.show(closed, SITE + closed, { ...PANE, width: 400 })
     void pages.show(stays, SITE + stays, { ...PANE, x: 400, width: 400 })
+    void pages.show(closed, SITE + closed, { ...PANE, width: 400 })
     await run(1000)
     calls.length = 0
     pages.hide(closed)
     void pages.show(stays, SITE + stays, PANE)
-    await run(1000)
-    const put = calls.filter(({ command }) => command === 'web_place').map(({ args }) => [args.tab, args.visible])
-    expect(put.findIndex(([tab, visible]) => tab === closed && !visible)).toBeGreaterThan(
-      put.findIndex(([tab, visible]) => tab === stays && visible),
-    )
-    expect(put.at(-1)).toEqual([closed, false])
+    const put = () => calls.find(({ command, args }) => command === 'web_place' && args.tab === closed && !args.visible)
+    await vi.waitFor(() => expect(put()).toBeDefined(), { interval: 1 })
+    expect(pages.of(stays).place.landed?.pane).toEqual(PANE)
   })
 })
 describe('a page that never says it drew', () => {

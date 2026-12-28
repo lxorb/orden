@@ -32,6 +32,7 @@ let paints = true
 const lateBy = new Map<string, number>()
 const onSent = new Map<string, () => void>()
 let opensAtOnce = false
+let unplaced: string | null = null
 let passes = false
 vi.mock('../../gates/src/api', () => ({
   passOn: () => passes,
@@ -59,6 +60,7 @@ vi.mock('../../platform/src/tauri', () => ({
     }
     if (command === 'look_note') return { kind: 'gone' }
     if (command === 'web_downloads') return []
+    if (command === 'web_place' && args?.tab === unplaced) throw new Error('that page is not here')
     if (command === 'web_place') return cuts
     if (command !== 'web_open') return undefined
     if (!opensAtOnce) await new Promise<void>((go) => (building = go))
@@ -1540,6 +1542,18 @@ describe('two web tabs switched in one pane', () => {
     expect(places().filter(([tab]) => tab === 'u0')).toEqual([['u0', 'hidden']])
     expect(places().filter(([tab]) => tab === 'u1')).toEqual([['u1', 'away']])
   })
+})
+test('a page out of sight that the engine will not place is put away, and built again when it is picked', async () => {
+  await built('lost')
+  await built('next')
+  unplaced = 'lost'
+  pages.hide('lost')
+  await vi.waitFor(() => expect(last('web_close')).toMatchObject({ tab: 'lost', keep: true }))
+  unplaced = null
+  expect(pages.of('lost').life.at).toBe('none')
+  pages.hide('next')
+  await built('lost')
+  expect(pages.of('lost').live).toBe(true)
 })
 test.each(['arrived', 'crashed'] as const)(
   'a page that drew and then ended while it was built (%s) keeps no other page in its pane when it is picked again',
