@@ -1,7 +1,7 @@
 import re
 from typing import Any
 import kit
-from harness import Drive
+from harness import Drive, say
 from tree_kit import SHEET, SPACES, STILL, SWITCHER, choose, drag, files, go, holds, lift, menu, over, row, write
 from tabs_kit import WS, carry, middle, tab
 
@@ -95,7 +95,8 @@ def before_the_code(browser) -> None:
     page.evaluate(f"() => {{ {WS}.openUnsaved('note', '# Draft\\n\\nwords') }}")
     page.locator(tab("Draft")).wait_for()
     carry(page, middle(page, tab("Draft")), middle(page, "aside .row[data-path$='/Docs']"))
-    carry(page, middle(page, tab("Plan")), side(page))
+    lifted, let_go = middle(page, tab("Plan")), side(page)
+    carry(page, lifted, let_go)
     drag(page, row(page, "Alpha.md"), kept)
     drag(page, row(page, "Lark.md"), row(page, "Docs"))
     x, y = middle(page, "aside .row[data-path$='/Wren.md']")
@@ -115,7 +116,9 @@ def before_the_code(browser) -> None:
     want = [one for one in start if one not in ("Lark.md", "Wren.md")]
     holds(DRIVE, page, [*want, "Docs/Draft.md", "Docs/Lark.md", "Docs/Wren.md"], "a tab, a row by mouse and one by finger, in the folder they were let go of on")
     DRIVE.waited(page, f"{WS}.bookmarks.list.map((one) => one.path).join() === 'Alpha.md,Docs'", "a row kept beside the essential it was let go of on")
-    DRIVE.waited(page, f"{WS}.panes.count === 2 && {WS}.active?.shown === 'Plan'", "a tab let go of at the side, there")
+    if not DRIVE.waited(page, f"{WS}.panes.count === 2 && {WS}.active?.shown === 'Plan'", "a tab let go of at the side, there"):
+        stood = page.evaluate(f"() => ({{ panes: {WS}.panes.count, active: {WS}.active?.shown, tabs: {WS}.tabs.map((one) => one.shown) }})")
+        say(f"lifted at {lifted}, let go of at {let_go}: {stood}")
     page.close()
 @DRIVE.part(**kit.DESK)
 def spaces(page) -> None:
