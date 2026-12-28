@@ -91,6 +91,33 @@ pub fn waited<T: Send, F: Future<Output = T>>(work: impl FnOnce() -> F + Send) -
     std::thread::scope(|on| on.spawn(|| tauri::async_runtime::block_on(work())).join())
         .unwrap_or_else(|why| resume_unwind(why))
 }
+pub fn each_at_once<'a, T: Sync, R: Send, E: Send>(
+    all: &'a [T],
+    work: impl Fn(&'a T) -> Result<R, E> + Sync,
+) -> Result<Vec<R>, E> {
+    const HANDS: usize = 8;
+    let (next, done) = (Mutex::new(all.iter()), Mutex::new(Ok(Vec::new())));
+    let hand = || {
+        while done.held().is_ok() {
+            let one = next.held().next();
+            let Some(one) = one else { return };
+            let made = work(one);
+            let mut done = done.held();
+            match (&mut *done, made) {
+                (Ok(all), Ok(made)) => all.push(made),
+                (Ok(_), Err(error)) => *done = Err(error),
+                (Err(_), _) => {}
+            }
+        }
+    };
+    std::thread::scope(|on| {
+        for _ in 1..HANDS.min(all.len()) {
+            on.spawn(hand);
+        }
+        hand();
+    });
+    done.into_inner().unwrap_or_else(PoisonError::into_inner)
+}
 #[track_caller]
 fn begun<T: Send + 'static>(work: Box<dyn FnOnce() -> T + Send>) -> JoinHandle<T> {
     let at = Location::caller();
@@ -114,7 +141,7 @@ async fn blocking(work: Box<dyn FnOnce() -> Made + Send>) -> Made {
 }
 #[cfg(test)]
 mod tests {
-    use super::{beside, lane, mark_window_thread, off_the_runtime, Slow};
+    use super::{beside, each_at_once, lane, mark_window_thread, off_the_runtime, Slow};
     use crate::Held as _;
     use std::any::Any;
     use std::sync::mpsc::channel;
@@ -149,6 +176,20 @@ mod tests {
         });
         assert_eq!(window.join(), None);
         assert_eq!(taken(), Some(7));
+    }
+    #[test]
+    fn work_on_each_at_once_is_done_once_each_and_ends_at_the_first_that_fails() {
+        let all: Vec<u32> = (0..500).collect();
+        let mut done = each_at_once(&all, |one| Ok::<_, ()>(*one)).expect("all of it");
+        done.sort_unstable();
+        assert_eq!(done, all);
+        let asked = std::sync::Mutex::new(0);
+        let refused = each_at_once(&all, |_| {
+            *asked.held() += 1;
+            Err::<(), _>("refused")
+        });
+        assert_eq!(refused, Err("refused"));
+        assert!(*asked.held() <= 8);
     }
     #[test]
     fn work_is_done_in_the_order_it_was_sent() {

@@ -265,6 +265,7 @@ macro_rules! desktop_commands {
             orden_notes::ahead::launch_ahead,
             orden_notes::ahead::remember_launch,
             orden_notes::outside::outside_spaces,
+            orden_notes::outside::copied_so_far,
             orden_notes::outside::take_in_outside,
             orden_notes::outside::settle_outside,
             orden_carry::old_engine::old_engine_databases,

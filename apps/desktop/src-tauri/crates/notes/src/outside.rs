@@ -2,13 +2,15 @@ use orden_base::Held as _;
 use serde::Serialize;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 use std::{fs, io};
 use tauri::AppHandle;
 
 use crate::notes::icloud;
 use orden_base::carry::{
-    copy_whole, delete, entries_of, remove_empty, rename_new, room_in, things_in,
+    copy_whole_by, delete, entries_of, remove_empty, rename_new, room_in, things_in,
 };
+use orden_base::lane::each_at_once;
 use orden_base::paths::{
     self, cannot, config_dir, free_spot, lies_in, made, same_bytes, same_path, write_atomically,
     SPACES_KEPT, SPACES_OUTSIDE, SPACES_TAKEN,
@@ -35,6 +37,17 @@ pub struct TakenIn {
     folder: String,
     moved: Vec<Moved>,
     left: Vec<String>,
+}
+#[derive(Serialize, Clone, Copy)]
+pub struct Copied {
+    checking: bool,
+    done: u64,
+    all: u64,
+}
+static COPIED: Mutex<Copied> = Mutex::new(Copied { checking: false, done: 0, all: 0 });
+#[tauri::command]
+pub fn copied_so_far() -> Copied {
+    *COPIED.held()
 }
 #[tauri::command]
 pub fn outside_spaces() -> Option<String> {
@@ -282,26 +295,38 @@ fn carried_into(from: &Path, into: &Path, kept: bool, free_in: Room) -> Result<P
     Ok(to)
 }
 fn copied(from: &Path, to: &Path, free_in: Room) -> Result<(), String> {
-    fits(from, to.parent().unwrap_or(to), free_in)?;
-    copy_whole(from, to)?;
+    let all = fits(from, to.parent().unwrap_or(to), free_in)?;
+    *COPIED.held() = Copied { checking: false, done: 0, all };
+    copy_whole_by(from, to, &mut |_, more| {
+        COPIED.held().done += more;
+        true
+    })?;
     copied_alike(from, to).inspect_err(|_| drop(delete(to)))
 }
-fn fits(from: &Path, disk: &Path, free_in: Room) -> Result<(), String> {
-    let copied = files_in(from, from)?.into_iter().map(|(_, _, size)| size);
+fn fits(from: &Path, disk: &Path, free_in: Room) -> Result<u64, String> {
+    let copied = weight(&files_in(from, from)?);
     let fetched = not_here(from).into_iter().filter_map(|one| Some(fs::metadata(one).ok()?.len()));
-    let needed = copied.chain(fetched).fold(SPARE, u64::saturating_add);
+    let needed = fetched.fold(copied.saturating_add(SPARE), u64::saturating_add);
     let free = free_in(disk).map_err(|error| cannot("measure", disk, &error))?;
     if needed <= free {
-        return Ok(());
+        return Ok(copied);
     }
     Err(format!("{} needs {needed} free bytes, not {free}", from.display()))
 }
 fn copied_alike(from: &Path, to: &Path) -> Result<(), String> {
     let now = files_in(from, to)?;
-    match now.iter().find(|(from, to, _)| !same_bytes(from, to).unwrap_or(false)) {
-        Some((from, _, _)) => Err(format!("{} did not copy as it was", from.display())),
-        None => Ok(()),
-    }
+    *COPIED.held() = Copied { checking: true, done: 0, all: weight(&now) };
+    each_at_once(&now, |(from, to, size)| {
+        if !same_bytes(from, to).unwrap_or(false) {
+            return Err(format!("{} did not copy as it was", from.display()));
+        }
+        COPIED.held().done += size;
+        Ok(())
+    })
+    .map(drop)
+}
+fn weight(files: &[(PathBuf, PathBuf, u64)]) -> u64 {
+    files.iter().fold(0, |sum, (_, _, size)| sum.saturating_add(*size))
 }
 fn files_in(from: &Path, to: &Path) -> Result<Vec<(PathBuf, PathBuf, u64)>, String> {
     let said = |error: io::Error| cannot("read", from, &error);

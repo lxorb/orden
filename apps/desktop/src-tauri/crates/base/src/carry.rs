@@ -14,6 +14,7 @@ use system::{
 
 use crate::gone::is_gone;
 use crate::kept::Kept;
+use crate::lane::each_at_once;
 use crate::paths::{cannot, held_open, lies_in, temp_beside, unnamed, Draft};
 use crate::Held as _;
 
@@ -47,12 +48,15 @@ pub(crate) mod raw {
         fs::OpenOptions::new()
     }
 }
-pub type Watch<'a> = &'a mut dyn FnMut(&Path, u64) -> bool;
+pub type Watch<'a> = &'a mut (dyn FnMut(&Path, u64) -> bool + Send);
 fn unwatched(_: &Path, _: u64) -> bool {
     true
 }
 pub fn copy_whole(source: &Path, target: &Path) -> Result<(), String> {
-    copy_or_nothing(source, target, Links::Followed, &mut unwatched)
+    copy_whole_by(source, target, &mut unwatched)
+}
+pub fn copy_whole_by(source: &Path, target: &Path, watch: Watch) -> Result<(), String> {
+    copy_or_nothing(source, target, Links::Followed, watch)
 }
 pub fn copy_kept(source: &Path, target: &Path) -> Result<(), String> {
     copy_kept_by(source, target, &mut unwatched)
@@ -64,9 +68,10 @@ pub fn copy_over(source: &Path, target: &Path) -> Result<(), String> {
         .map_err(|error| cannot("copy", source, &error))
 }
 pub fn copy_file(source: &Path, target: &Path) -> io::Result<()> {
-    copied(source, target, &mut unwatched)
+    let kind = copied(source, target, &mut unwatched)?;
+    finished(target, &kind)
 }
-fn copied(source: &Path, target: &Path, watch: Watch) -> io::Result<()> {
+fn copied(source: &Path, target: &Path, watch: Watch) -> io::Result<fs::Metadata> {
     let kind = fs::metadata(source)?;
     if !kind.is_file() {
         return Err(io::Error::other("not a file that can be read"));
@@ -82,7 +87,7 @@ fn copied(source: &Path, target: &Path, watch: Watch) -> io::Result<()> {
     }
     carried(source, target, &mut so_far)?;
     so_far(kind.len());
-    finished(target, &kind)
+    Ok(kind)
 }
 pub fn copy_kept_by(source: &Path, target: &Path, watch: Watch) -> Result<(), String> {
     copy_or_nothing(source, target, Links::Kept, watch)
@@ -368,7 +373,38 @@ fn named(
     let _ = taken_away(temp);
     Ok(())
 }
+#[derive(Default)]
+struct Laid {
+    files: Vec<(PathBuf, PathBuf)>,
+    folders: Vec<(PathBuf, PathBuf, fs::Metadata)>,
+}
 fn copy_all(source: &Path, target: &Path, links: Links, watch: Watch) -> Result<(), String> {
+    const ROUND: usize = 1000;
+    let mut laid = Laid::default();
+    lay_out(source, target, links, &mut laid)?;
+    let watch = Mutex::new(watch);
+    for round in laid.files.chunks(ROUND) {
+        let unflushed = each_at_once(round, |(source, target)| {
+            copied(source, target, &mut |file, more| (watch.held())(file, more))
+                .map(|kind| (source, target, kind))
+                .map_err(|error| cannot("copy", source, &error))
+        })?;
+        each_at_once(&unflushed, |(source, target, kind)| {
+            finished(target, kind).map_err(|error| cannot("copy", source, &error))
+        })?;
+    }
+    for (source, target, kind) in laid.folders.iter().rev() {
+        #[cfg(unix)]
+        beside_copied(source, target);
+        match links {
+            Links::Followed => settled_in(target),
+            Links::Kept => finished(target, kind),
+        }
+        .map_err(|error| cannot("copy", source, &error))?;
+    }
+    Ok(())
+}
+fn lay_out(source: &Path, target: &Path, links: Links, laid: &mut Laid) -> Result<(), String> {
     let kind = fs::symlink_metadata(source).map_err(|error| cannot("read", source, &error))?;
     if kind.is_symlink() {
         let points = match links {
@@ -383,21 +419,16 @@ fn copy_all(source: &Path, target: &Path, links: Links, watch: Watch) -> Result<
             return relinked(source, target, points);
         }
     }
-    let said = |error: io::Error| cannot("copy", source, &error);
     if !kind.is_dir() {
-        return copied(source, target, watch).map_err(said);
+        laid.files.push((source.to_owned(), target.to_owned()));
+        return Ok(());
     }
-    folder_like(source, target).map_err(said)?;
+    folder_like(source, target).map_err(|error| cannot("copy", source, &error))?;
+    laid.folders.push((source.to_owned(), target.to_owned(), kind));
     for entry in things_in(source).map_err(|error| cannot("read", source, &error))? {
-        copy_all(&entry.path(), &target.join(entry.file_name()), links, watch)?;
+        lay_out(&entry.path(), &target.join(entry.file_name()), links, laid)?;
     }
-    #[cfg(unix)]
-    beside_copied(source, target);
-    match links {
-        Links::Followed => settled_in(target),
-        Links::Kept => finished(target, &kind),
-    }
-    .map_err(said)
+    Ok(())
 }
 fn finished(file: &Path, kind: &fs::Metadata) -> io::Result<()> {
     if kind.is_dir() {
@@ -566,9 +597,9 @@ impl Drop for Unreadable {
 #[cfg(test)]
 mod tests {
     use super::{
-        beside, copy_kept, copy_kept_by, copy_whole, every, finished_delete, into_itself,
-        move_whole, named, opened_folder, rename_new, renamed_into_claim, renamed_unless_taken,
-        settled, unreadable, UNFLUSHED,
+        beside, copy_kept, copy_kept_by, copy_whole, copy_whole_by, every, finished_delete,
+        into_itself, move_whole, named, opened_folder, rename_new, renamed_into_claim,
+        renamed_unless_taken, settled, unreadable, UNFLUSHED,
     };
     use crate::paths::link_to;
     use crate::Held as _;
@@ -663,6 +694,28 @@ mod tests {
             assert_eq!(comes, fs::read_to_string(&target).is_ok_and(|kept| kept == "theirs"));
             let beside = fs::read_dir(into.path()).expect("the folder").count();
             assert_eq!(beside, 1, "a piece was left");
+        }
+    }
+    #[test]
+    fn a_copy_of_many_files_is_whole_and_tells_each_byte_once() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let (source, target) = (dir.path().join("Many"), dir.path().join("Copy"));
+        let name = |at: usize| Path::new(&format!("{}", at % 7)).join(format!("{at}.md"));
+        for at in 0..60 {
+            let file = source.join(name(at));
+            fs::create_dir_all(file.parent().expect("a folder")).expect("its folder");
+            crate::paths::put(file, "a".repeat(at)).expect("a note");
+        }
+        let mut told = 0;
+        copy_whole_by(&source, &target, &mut |_, more| {
+            told += more;
+            true
+        })
+        .expect("copied");
+        assert_eq!(told, (0..60).sum::<u64>());
+        for at in 0..60 {
+            let kept = fs::read_to_string(target.join(name(at))).expect("the note");
+            assert_eq!(kept, "a".repeat(at));
         }
     }
     #[test]

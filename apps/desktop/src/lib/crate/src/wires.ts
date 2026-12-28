@@ -45,6 +45,7 @@ export type Code = 'unsupported_on_this_engine' | 'bad_arguments' | 'not_granted
 export type CommandsEngine = { version: string; installed: boolean; usable: boolean; bytes: number | null; source: string; background: boolean; downloading: boolean }
 export type CompareIn = 'has' | 'is' | 'null' | 'lt' | 'lte' | 'gt' | 'gte' | 'range'
 export type ConfigHost = { id: string; also: string[]; hostname?: string; user?: string; port?: number; group?: string }
+export type Copied = { checking: boolean; done: number; all: number }
 export type Count = { files: number; folders: number; bytes: number; cancelled: boolean }
 export type Crumb = { at: number; what: string }
 export type CutIn = { all?: boolean | undefined; hollows?: readonly HollowIn[] | undefined }
@@ -357,6 +358,7 @@ export interface Commands {
   chatgpt_sign_in: { args: { name: string }; gives: Account }
   chatgpt_sign_out: { args: { name: string }; gives: undefined }
   chatgpt_token: { args: { name: string }; gives: string }
+  copied_so_far: { args: {  }; gives: Copied }
   copy_path: { args: { from: string; to: string }; gives: undefined }
   crash_alive: { args: { visible: boolean }; gives: undefined }
   crash_context: { args: { kinds: Record<string, number> }; gives: undefined }

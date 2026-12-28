@@ -130,6 +130,7 @@ export const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
     'chatgpt_account',
     'chatgpt_sign_in',
     'chatgpt_token',
+    'copied_so_far',
     'crash_alive',
     'crash_context',
     'crash_hang_ended',

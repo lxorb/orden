@@ -1,2 +1,2 @@
 export { default as SidebarToggle } from './SidebarToggle.svelte'
-export { default as Titlebar } from './Titlebar.svelte'
+export { default as Titlebar, windowButtons } from './Titlebar.svelte'

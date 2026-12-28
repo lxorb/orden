@@ -1,4 +1,12 @@
 <script module lang="ts">
+  import { modes } from '../../modes/src/api'
+  import { closeWindow, currentWindow, isDesktop, platform } from '../../platform/src/api'
+  import { shortcuts } from '../../shortcuts/src/api'
+  import { WindowState } from '../../windows/src/api'
+
+  export { windowButtons }
+  const bare = () => !(isDesktop && platform() !== 'macos' && modes.worn === 'orden')
+  const minimize = async () => (await currentWindow()).minimize()
   const phoneDoor = () => import('../../phone/src/api')
   const tabSwipe = onceLoaded(() => phoneDoor().then((one) => one.tabSwipe()))
   const renaming = onceLoaded(() => phoneDoor().then((one) => one.renaming()))
@@ -19,17 +27,13 @@
     Door,
     held,
   } from '../../ui-kit/src/api'
-  import { modes } from '../../modes/src/api'
   import SidebarToggle from './SidebarToggle.svelte'
   import { FileMark, TabMark } from '../../marks/src/api'
   import { askPlace } from '../../save-place/src/api'
   import { isDraft } from '../../documents/src/api'
   import { TopStrips } from '../../pane-tree/src/api'
   import { HEADED_KINDS, TAB_KINDS } from '../../tab-kinds/src/api'
-  import { closeWindow, currentWindow, isDesktop, platform } from '../../platform/src/api'
   import { scratchpadOn, tabOverview, toggleTabOverview, workspace } from '../../workspace/src/api'
-  import { shortcuts } from '../../shortcuts/src/api'
-  import { WindowState } from '../../windows/src/api'
   import { topRow } from '../../panes/src/api'
 
   const {
@@ -81,7 +85,6 @@
   })
   const sideHolds = $derived(!!workspace.openOn('left') && !viewport.drawer && workspace.panes.fills === null)
   const cornered = $derived(lights && !(workspace.panel && !viewport.drawer))
-  const bare = $derived(!(isDesktop && !mac && modes.worn === 'orden'))
   $effect(() => (isDesktop ? shape.follow(currentWindow) : undefined))
   $effect(() => fullscreen.windowIs(shape.fullscreen))
   const only = $derived(workspace.panes.count === 1 || workspace.panes.fills ? workspace.panes.focused : null)
@@ -99,8 +102,6 @@
     const path = showing?.path
     if (path) void pressLoaded(sharing).then((one) => one.shareThisFile(path))
   }
-  const minimize = async () => (await currentWindow()).minimize()
-  const toggleMaximize = async () => shape.toggle(await currentWindow())
 </script>
 
 {#snippet searchGlyph()}
@@ -137,13 +138,16 @@
   {/if}
 {/snippet}
 
-{#snippet windowButtons()}
-  {#if !bare}
+{#snippet windowButtons(shape: WindowState)}
+  {#if !bare()}
     <div class="controls" data-overview-keeps>
       <button onclick={minimize} aria-label="Minimize">
         <svg viewBox="0 0 10 10"><path d="M0 5h10" /></svg>
       </button>
-      <button onclick={toggleMaximize} aria-label={shape.maximized ? 'Restore' : 'Maximize'}>
+      <button
+        onclick={async () => shape.toggle(await currentWindow())}
+        aria-label={shape.maximized ? 'Restore' : 'Maximize'}
+      >
         {#if shape.maximized}
           <svg viewBox="0 0 10 10"><path d="M2.5 0.5h7v7M0.5 2.5h7v7h-7z" /></svg>
         {:else}
@@ -253,7 +257,7 @@
     {#if !phone}
       {@render rightToggle()}
     {/if}
-    {@render windowButtons()}
+    {@render windowButtons(shape)}
   {:else}
     <div class="lead" bind:clientWidth={leadWide}>
       {#if !sideHolds}
@@ -268,9 +272,9 @@
       <TopStrips frame={strips} />
     </div>
 
-    <div class="end" class:bare bind:clientWidth={endWide}>
+    <div class="end" class:bare={bare()} bind:clientWidth={endWide}>
       {@render rightToggle()}
-      {@render windowButtons()}
+      {@render windowButtons(shape)}
     </div>
   {/if}
 </header>
@@ -331,7 +335,7 @@
     opacity: 0.45;
     transition: opacity var(--dur-base) var(--ease-out);
   }
-  header:hover .controls {
+  :global(header:hover) .controls {
     opacity: 1;
   }
   .controls button {

@@ -17,8 +17,10 @@
     "shortcuts",
     "surfaces",
     "theme",
+    "titlebar",
     "ui-controls",
     "ui-kit",
+    "windows",
     "workspace"
   ]
 }

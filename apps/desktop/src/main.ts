@@ -22,7 +22,7 @@ import './lib/features'
 import '@orden/themes'
 import { mount, unmount } from 'svelte'
 import App from './App.svelte'
-import { Sweep } from './lib/ui-kit/src/api'
+import { loadCopyingIn } from './lib/frame/src/api'
 import { watchPresses } from './lib/downloads/src/api'
 
 mark('modules evaluated')
@@ -44,7 +44,8 @@ if ((window as { ordenOldDatabases?: boolean }).ordenOldDatabases) {
 }
 async function takenIn(into: HTMLElement): Promise<boolean> {
   const shown: Record<string, unknown>[] = []
-  const inTime = after(() => shown.push(mount(Sweep, { target: into })), 1000)
+  const { default: CopyingIn } = await loadCopyingIn()
+  const inTime = after(() => shown.push(mount(CopyingIn, { target: into })), 1000)
   const taken = await (await import('./lib/workspace/src/outside')).takeIn()
   inTime()
   await Promise.all(shown.map((one) => unmount(one)))
