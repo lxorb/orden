@@ -8,7 +8,8 @@ export abstract class SpaceList {
   abstract readonly me: SignIn | null
   protected abstract chatsKept: readonly string[] | undefined
   spaces = $state.raw<RemoteSpace[]>([])
-  listed = $state(false)
+  private listedFor = $state.raw<SignIn | null>(null)
+  listed = $derived(this.listedFor?.stands() ?? false)
   deletedSpaces = $state.raw<string[]>([])
   lockedSpaces = $state.raw<string[]>([])
   private readonly listings = new InOrder()
@@ -56,7 +57,7 @@ export abstract class SpaceList {
     this.spaces = spaces
     this.deletedSpaces = deleted
     this.lockedSpaces = locked
-    this.listed = true
+    this.listedFor = signIn
     this.chatsKept = spaces.filter((one) => one.chats === true).map((one) => one.id)
     const sharing = portOf('sharing.spaces')
     if (sharing.ok) await sharing.value.listed(() => signIn.stands())
@@ -66,7 +67,7 @@ export abstract class SpaceList {
   }
   protected forgetSpaces() {
     this.spaces = []
-    this.listed = false
+    this.listedFor = null
     this.deletedSpaces = []
     this.lockedSpaces = []
     this.wished = []
