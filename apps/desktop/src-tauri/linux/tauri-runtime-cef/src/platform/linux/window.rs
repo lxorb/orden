@@ -76,6 +76,7 @@ impl CefX11Host {
     // it does not have yet is never made. GTK, this host and Chromium each have their
     // own, so each window is with the server before the next one is made under it.
     gtk::prelude::WidgetExt::display(&gtk_window).sync();
+    keep_keyboard_out_of_gtk(parent_xid);
     let initial_size = window.surface_size();
     let (xid, unseen, colormap) = create_cef_container(parent_xid, initial_size)?;
 
@@ -292,6 +293,25 @@ fn window_xid(window: &dyn winit::window::Window) -> Option<c_ulong> {
     _ => return None,
   };
   super::webview::known(xid)
+}
+
+/// A window manager that gives a window the keyboard also asks one that takes part in
+/// `WM_TAKE_FOCUS` to put it where it belongs, and GTK's answer is a hidden window of its own,
+/// where no page hears a key. A window that does not take part keeps the keyboard itself, and
+/// the server hands its keys to the page under the pointer until the page has it. GTK writes
+/// the list once, as it makes the window.
+fn keep_keyboard_out_of_gtk(window: c_ulong) {
+  super::utils::with_x11((), |xlib, display| unsafe {
+    let take_focus = super::utils::atom(xlib, display, "WM_TAKE_FOCUS");
+    let (mut asked, mut count) = (std::ptr::null_mut(), 0);
+    if (xlib.XGetWMProtocols)(display, window, &mut asked, &mut count) == 0 {
+      return;
+    }
+    let mut kept: Vec<_> = std::slice::from_raw_parts(asked, count as usize).to_vec();
+    (xlib.XFree)(asked.cast());
+    kept.retain(|one| *one != take_focus);
+    (xlib.XSetWMProtocols)(display, window, kept.as_mut_ptr(), kept.len() as i32);
+  });
 }
 
 fn create_cef_container(
