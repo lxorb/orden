@@ -33,7 +33,7 @@ async function pointedAgainOrEnded(env: Env, at: number): Promise<void> {
     const settled = results.flatMap((one) => {
       if (one.space !== space) return []
       const to = pointers.get(one.chat)
-      if (to !== undefined) return [linking(env, one, to)]
+      if (to !== undefined) return [linking(env, one.chat, space, to)]
       const ending = `update chats set ended_at = ?
         where id = ? and space_id = ? and file_id is ? and ended_at is null and ${next} is ?`
       const as = [at, one.chat, space, one.file, space, read?.next ?? null]

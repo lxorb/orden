@@ -20,6 +20,7 @@ import {
 import {
   chunks,
   type Env,
+  hooks,
   makerOf,
   newId,
   now,
@@ -381,6 +382,7 @@ export class Tree {
       for (const { table, old, made } of written) {
         out.push(...inPieces(old, 500, updating(table), space, at), ...inPieces(made, 500, inserting(table), space, at))
       }
+      if (changed.some((entry) => entry.kind === 'chat')) out.push(hooks().chats.pointedAgain(env, space))
       out.push(
         db
           .prepare(

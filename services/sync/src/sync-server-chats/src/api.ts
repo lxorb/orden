@@ -1,7 +1,7 @@
 export { askChat, asking, chatsRevoked, closeChats, eraseChats } from './chats/ask'
 export { chatDoor } from './chats/door'
 export { ChatLog } from './chats/log'
-export { linkPointer } from './chats/pointer'
+export { linkPointer, pointedAgain } from './chats/pointer'
 export { reachChat, type Reached } from './chats/reach'
 export { chats, listed, membersOf, searchable, searched } from './chats/routes'
 export { mailReports, sweepReports } from './chats/safety'

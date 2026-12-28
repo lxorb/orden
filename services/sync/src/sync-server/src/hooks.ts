@@ -39,6 +39,7 @@ interface ChatHooks {
   closeChats(env: Env, open: readonly { chat_id: string; who: string }[]): Promise<void>
   eraseChats(env: Env, chats: readonly string[]): Promise<string[]>
   linkPointer(env: Env, note: Note, content: string): Promise<void>
+  pointedAgain(env: Env, space: string): D1PreparedStatement
 }
 interface MachineHooks {
   eraseMachines(env: Env, ids: readonly string[]): Promise<string[]>

@@ -6,18 +6,21 @@ export async function linkPointer(env: Env, note: Note, content: string): Promis
   if (!note.path.toLowerCase().endsWith(CHAT_EXTENSION)) return
   const pointer = chatOf(content)
   if (!pointer) return
-  await linking(env, { chat: pointer.chat, space: note.space_id, file: null }, note.id).run()
+  await linking(env, pointer.chat, note.space_id, note.id).run()
 }
-export const linking = (
-  env: Env,
-  { chat, space, file }: { chat: string; space: string; file: string | null },
-  to: string,
-): D1PreparedStatement =>
+export const linking = (env: Env, chat: string, space: string, to: string): D1PreparedStatement =>
   env.DB.prepare(
-    `update chats set file_id = ?1
-      where id = ?2 and space_id = ?3 and file_id is ?4
-        and not exists (select 1 from chats where file_id = ?1)`,
-  ).bind(to, chat, space, file)
+    `update or ignore chats set file_id = ?1
+      where id = ?2 and space_id = ?3 and (file_id is null or (ended_at is null
+        and not exists (select 1 from notes where id = chats.file_id and space_id = ?3 and deleted = 0)))`,
+  ).bind(to, chat, space)
+export const pointedAgain = (env: Env, space: string): D1PreparedStatement =>
+  env.DB.prepare(
+    `update or ignore chats set file_id = n.id, ended_at = null
+       from notes was cross join notes n
+      where chats.space_id = ?1 and was.id = chats.file_id and was.deleted = 1 and was.size > 0
+        and n.space_id = ?1 and n.hash = was.hash and n.deleted = 0 and n.path like '%${CHAT_EXTENSION}'`,
+  ).bind(space)
 export async function pointersIn(env: Env, space: string): Promise<Map<string, string>> {
   const { results } = await env.DB.prepare(
     `select id, hash, size from notes where space_id = ? and deleted = 0 and path like '%${CHAT_EXTENSION}'`,

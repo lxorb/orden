@@ -36,6 +36,7 @@ describe('hooks', () => {
         closeChats: () => Promise.resolve(),
         eraseChats: (_env: unknown, chats: readonly string[]) => Promise.resolve([...chats]),
         linkPointer: () => Promise.resolve(),
+        pointedAgain: () => env.DB.prepare('select 1'),
       },
       feedback: {
         withdrawIssues: (_env: unknown, numbers: readonly number[]) => Promise.resolve([...numbers]),
