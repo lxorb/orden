@@ -1,55 +1,19 @@
+import type { ItemMeta, MetaPatch } from '@orden/sync-core'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { disk as drive, machine } from '../../../../test/machine'
+import type { HoldsNotes } from '../../../../test/marked-space'
+import { keptIn } from '../../../../test/storage'
 
 const disk = drive.files
 const kept = new Map<string, unknown>()
 vi.mock('../../platform/src/tauri', () => machine({ platform: () => 'linux' }))
-vi.mock('../../platform/src/stored', () => ({
-  stored: (key: string) => kept.get(key) ?? null,
-  amend: (key: string, make: (was: () => unknown) => unknown) => {
-    kept.set(
-      key,
-      make(() => kept.get(key) ?? null),
-    )
-    return true
-  },
-}))
+vi.mock('../../platform/src/stored', () => keptIn(kept))
 const { dropSetext, keepSetextMarked, SETEXT_GONE, SETEXT_KEY } = await import('./setext')
-const { FileActions } = await import('../../file-undo/src/api')
 const { keptAway } = await import('../../away/src/api')
-type HoldsNotes = import('./note-text').HoldsNotes & import('./setext').MarksNotes
-type ItemMeta = import('@orden/sync-core').ItemMeta
-type MetaPatch = import('@orden/sync-core').MetaPatch
-const SPACE = '/space'
-const signedOut = () => false
-const signedIn = () => true
-let marked: Record<string, MetaPatch>[] = []
-function space(notes: Record<string, string>, items: Record<string, ItemMeta> = {}, describes = true): HoldsNotes {
-  for (const [path, text] of Object.entries(notes)) disk.set(path, text)
-  return {
-    itemMeta: {
-      describes: () => describes,
-      fromEngine: () => Promise.resolve(),
-      itemsOf: () => items,
-      setMany: (_: string, patches: Record<string, MetaPatch>) => {
-        marked.push(patches)
-      },
-    },
-    activeSpace: { id: 's', name: 'Space', root: SPACE },
-    notes: Object.keys(notes).map((path) => ({ path })),
-    documents: [],
-    documentAt: () => null,
-    undone: new FileActions(),
-    tags: [],
-    loadTree: () => Promise.resolve(),
-    persist: () => undefined,
-  } as unknown as HoldsNotes
-}
+const { marked, nothingMarked, signedIn, signedOut, space, SPACE } = await import('../../../../test/marked-space')
 beforeEach(() => {
-  keptAway.clear()
-  drive.reset()
+  nothingMarked()
   kept.clear()
-  marked = []
 })
 describe('a space written with underlined headings', () => {
   test('has them written with hashes once, and nothing else touched', async () => {

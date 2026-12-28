@@ -2,7 +2,7 @@ import type { Group, Row } from '@orden/bases'
 import { describe, expect, it } from 'vitest'
 import { indexWithout, nextCard, orderAfter, type Pending, withPending } from './board'
 import { mergedOrder } from './edit'
-import { noteRow } from './fixture'
+import { noteRow } from '@orden/bases/fixtures/rows'
 
 const row = (name: string): Row => noteRow(`${name}.md`)
 const names = (rows: readonly Row[]) => rows.map((one) => one.file.basename)

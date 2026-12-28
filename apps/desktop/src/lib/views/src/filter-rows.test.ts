@@ -1,7 +1,7 @@
 import { cellValue, readBase } from '@orden/bases'
 import { expect, test } from 'vitest'
 import { filterOf, type HoldsOf, rowFor, rowsOf } from './filter-rows'
-import { noteRow } from './fixture'
+import { noteRow } from '@orden/bases/fixtures/rows'
 
 const text: HoldsOf = (property) => (property === 'note.count' ? 'number' : 'other')
 test('a quoted value that reads like a number stays quoted when another row changes', () => {

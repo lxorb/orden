@@ -1,55 +1,104 @@
 import { flushSync } from 'svelte'
-import { expect, test, vi } from 'vitest'
+import { beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../machine'
-import { endLife, firstStart } from '../window-lives'
+import { endLife, firstStart, nothingKept } from '../window-lives'
 
 vi.stubGlobal('requestAnimationFrame', (run: () => void) => setTimeout(run, 0))
 vi.stubGlobal('requestIdleCallback', (run: () => void) => setTimeout(run, 0))
 vi.mock('../../src/lib/platform/src/tauri', () => machine({ isDesktop: false }))
 const PLAN = '/spaces/Work/Plan.md'
+const IDEAS = '/spaces/Work/Ideas.md'
+const NOTES = '/spaces/Work/Notes.md'
 const FOOD = '/spaces/Home/Food.md'
+const SPACES = [
+  { id: 'work', name: 'Work', root: '/spaces/Work' },
+  { id: 'home', name: 'Home', root: '/spaces/Home' },
+]
+interface Kept {
+  sets: { on: string; aside: Record<string, unknown> }
+}
 async function run() {
+  await vi.dynamicImportSettled()
+  vi.resetModules()
   const { workspace } = await import('../../src/lib/workspace/src/api')
   const onScreen = () => workspace.panes.all.flatMap((one) => workspace.tabsIn(one.id).map((tab) => tab.name))
   return { workspace, onScreen }
 }
-test('each space comes back with its own tabs', async () => {
-  disk.files.set(PLAN, '# Plan\n')
-  disk.files.set(FOOD, '# Food\n')
-  localStorage.clear()
-  let first: unknown
-  {
-    const { workspace } = await run()
-    await firstStart(workspace)
-    first = workspace
-    workspace.changeSpaces(() => [
-      { id: 'work', name: 'Work', root: '/spaces/Work' },
-      { id: 'home', name: 'Home', root: '/spaces/Home' },
-    ])
-    workspace.activeSpaceId = 'home'
-    await workspace.loadTree()
-    await workspace.openEntry(FOOD)
-    await workspace.showSpace('work')
-    await workspace.openEntry(PLAN)
-    workspace.persist()
-    await endLife(workspace)
+async function firstLife(first: string, ...opened: [space: string, paths: string[]][]) {
+  for (const [, paths] of opened) for (const path of paths) disk.files.set(path, '# Words\n')
+  const { workspace } = await run()
+  await firstStart(workspace)
+  workspace.changeSpaces(() => SPACES)
+  workspace.activeSpaceId = first
+  await workspace.loadTree()
+  for (const [space, paths] of opened) {
+    if (workspace.activeSpaceId !== space) await workspace.showSpace(space)
+    for (const path of paths) await workspace.openEntry(path)
   }
-  await vi.dynamicImportSettled()
-  vi.resetModules()
+  workspace.persist()
+  await endLife(workspace)
+  return workspace
+}
+async function nextLife() {
   const { workspace, onScreen } = await run()
-  expect(workspace).not.toBe(first)
   await workspace.restore()
   flushSync()
+  const fetched = async (name: string) => {
+    const { tabSets } = await import('../../src/lib/workspace/src/spaces')
+    await vi.waitFor(() => expect(tabSets.fetched).toBe(true), { timeout: 15_000 })
+    await vi.waitFor(() => expect(workspace.tabs.map((tab) => tab.name)).toContain(name), { timeout: 15_000 })
+  }
+  const shownIn = async (space: string) => {
+    await workspace.showSpace(space)
+    return onScreen()
+  }
+  return { workspace, onScreen, fetched, shownIn }
+}
+function sharedBefore(change: (session: Kept) => void) {
+  const session = JSON.parse(localStorage.getItem('orden:workspace') ?? '{}') as Kept
+  change(session)
+  localStorage.setItem('orden:workspace', JSON.stringify(session))
+  localStorage.setItem('orden:space-tabs', JSON.stringify({ work: 'space' }))
+}
+beforeEach(() => {
+  disk.reset()
+  nothingKept()
+})
+test('each space comes back with its own tabs', async () => {
+  const first = await firstLife('home', ['home', [FOOD]], ['work', [PLAN]])
+  const { workspace, onScreen, fetched, shownIn } = await nextLife()
+  expect(workspace).not.toBe(first)
   expect(workspace.activeSpaceId).toBe('work')
   expect(onScreen()).toEqual(['Plan.md'])
-  const { tabSets } = await import('../../src/lib/workspace/src/spaces')
-  await vi.waitFor(() => expect(tabSets.fetched).toBe(true), { timeout: 15_000 })
-  await vi.waitFor(() => expect(workspace.tabs.map((tab) => tab.name)).toContain('Food.md'), {
-    timeout: 15_000,
-  })
+  await fetched('Food.md')
   expect(onScreen()).toEqual(['Plan.md'])
-  await workspace.showSpace('home')
+  expect(await shownIn('home')).toEqual(['Food.md'])
+  expect(await shownIn('work')).toEqual(['Plan.md'])
+})
+test('a set comes back on the tab it was left on when one before it has gone', async () => {
+  await firstLife('work', ['work', [PLAN, IDEAS, NOTES]], ['home', [FOOD]])
+  disk.files.delete(IDEAS)
+  const { workspace, fetched, shownIn } = await nextLife()
+  await fetched('Notes.md')
+  expect(await shownIn('work')).toEqual(['Plan.md', 'Notes.md'])
+  expect(workspace.active?.path).toBe(NOTES)
+})
+test('the shared set on screen becomes the space on screen’s own', async () => {
+  await firstLife('work', ['work', [PLAN]], ['home', [FOOD]])
+  sharedBefore((session) => (session.sets.on = 'global'))
+  const { workspace, onScreen, fetched, shownIn } = await nextLife()
+  expect(workspace.activeSpaceId).toBe('home')
   expect(onScreen()).toEqual(['Food.md'])
-  await workspace.showSpace('work')
+  await fetched('Plan.md')
+  expect(await shownIn('work')).toEqual(['Plan.md'])
+  expect(await shownIn('home')).toEqual(['Food.md'])
+})
+test('the set every Global space shared becomes the first such space’s own', async () => {
+  await firstLife('home', ['home', [FOOD]], ['work', [PLAN]])
+  sharedBefore((session) => (session.sets.aside = { global: session.sets.aside.home }))
+  const { onScreen, fetched, shownIn } = await nextLife()
   expect(onScreen()).toEqual(['Plan.md'])
+  await fetched('Food.md')
+  expect(await shownIn('home')).toEqual(['Food.md'])
+  expect(localStorage.getItem('orden:space-tabs')).toBeNull()
 })

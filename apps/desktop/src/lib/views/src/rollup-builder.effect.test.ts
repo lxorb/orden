@@ -2,7 +2,7 @@ import { type Base, readBase, readRollup } from '@orden/bases'
 import { HERE } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { expect, test, vi } from 'vitest'
-import { noteRow } from './fixture'
+import { noteRow } from '@orden/bases/fixtures/rows'
 import { type BaseEdit, LiveView } from './live.svelte'
 import RollupBuilder from './RollupBuilder.svelte'
 

@@ -2,7 +2,7 @@ import { answer, readBase } from '@orden/bases'
 import { describe, expect, test } from 'vitest'
 import { optionsAt } from './columns'
 import { forgottenGroup, renamedGroup, setManualOrder, setOptions } from './edit'
-import { noteRow } from './fixture'
+import { noteRow } from '@orden/bases/fixtures/rows'
 import { propertyName } from './words'
 
 const base = readBase(`views:

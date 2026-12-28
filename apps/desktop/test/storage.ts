@@ -21,3 +21,13 @@ export function memoryStorage(store = new Map<string, string>(), room = Infinity
     },
   })
 }
+export const keptIn = (kept: Map<string, unknown>) => ({
+  stored: (key: string) => kept.get(key) ?? null,
+  amend: (key: string, make: (was: () => unknown) => unknown) => {
+    kept.set(
+      key,
+      make(() => kept.get(key) ?? null),
+    )
+    return true
+  },
+})

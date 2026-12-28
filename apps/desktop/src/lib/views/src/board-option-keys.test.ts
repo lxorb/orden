@@ -1,6 +1,6 @@
 import { readBase, type Row } from '@orden/bases'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
-import { noteRow } from './fixture'
+import { noteRow } from '@orden/bases/fixtures/rows'
 
 const added: unknown[] = []
 const dropped: unknown[] = []

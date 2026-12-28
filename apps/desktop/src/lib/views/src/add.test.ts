@@ -1,7 +1,7 @@
 import { HERE, providePort, WriteRefused } from '@orden/contracts'
 import { readBase, type Value } from '@orden/bases'
 import { expect, test, vi } from 'vitest'
-import { noteRow } from './fixture'
+import { noteRow } from '@orden/bases/fixtures/rows'
 
 const theirs = { id: 'theirs', name: 'Theirs', root: '/theirs' }
 vi.mock('../../workspace/src/api', () => ({

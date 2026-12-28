@@ -1,6 +1,6 @@
 import { answer, groupName, readBase } from '@orden/bases'
 import { describe, expect, test } from 'vitest'
-import { noteRow } from './fixture'
+import { noteRow } from '@orden/bases/fixtures/rows'
 import { DATABASE_NOTE, databaseName } from './new-database'
 
 describe('a new database', () => {

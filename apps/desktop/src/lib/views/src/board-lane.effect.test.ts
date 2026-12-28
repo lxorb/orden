@@ -3,7 +3,7 @@ import { flushSync, mount, unmount } from 'svelte'
 import { expect, onTestFinished, test, vi } from 'vitest'
 import { columnsOf } from './columns'
 import { contextFor } from './context'
-import { noteRow } from './fixture'
+import { noteRow } from '@orden/bases/fixtures/rows'
 import { kitFor } from './kit'
 
 const seen = vi.hoisted(() => ({ takes: new Map<unknown, (...args: unknown[]) => void>(), wrote: [] as unknown[] }))

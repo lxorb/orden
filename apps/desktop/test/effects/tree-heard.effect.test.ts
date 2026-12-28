@@ -1,17 +1,11 @@
-import { flushSync, mount, tick, unmount } from 'svelte'
-import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { flushSync, tick } from 'svelte'
+import { beforeEach, expect, test, vi } from 'vitest'
 import { disk, machine } from '../machine'
 
 vi.mock('../../src/lib/platform/src/tauri', () => machine({ isDesktop: false }))
 const { workspace } = await import('../../src/lib/workspace/src/api')
-const { pane } = await import('../../src/lib/panes/src/api')
-const Tree = (await import('../../src/lib/sidebar/src/Tree.svelte')).default
-const ALPHA = '/space/Alpha.md'
-const BETA = '/space/Beta.md'
-const GAMMA = '/space/Gamma.md'
+const { ALPHA, BETA, GAMMA, listed, rowOf } = await import('../tree-list')
 const ZETA = '/space/Zeta.md'
-let list: ReturnType<typeof mount> | null = null
-const rowOf = (path: string) => document.querySelector<HTMLElement>(`[data-path="${path}"]`)
 const picked = () => [...document.querySelectorAll<HTMLElement>('.row.is-picked')].map((row) => row.dataset.path)
 const order = () => [...document.querySelectorAll<HTMLElement>('.row[data-path]')].map((row) => row.dataset.path)
 async function heardMove(from: string, to: string, read = false) {
@@ -21,31 +15,7 @@ async function heardMove(from: string, to: string, read = false) {
   flushSync()
   await tick()
 }
-beforeEach(async () => {
-  HTMLElement.prototype.scrollIntoView = () => undefined
-  disk.reset()
-  for (const path of [ALPHA, BETA, GAMMA]) disk.files.set(path, '# Note\n')
-  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
-  for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)
-  const first = pane('first')
-  workspace.panes.restore(first, first.id)
-  workspace.activeSpaceId = 's'
-  workspace.clearSelection()
-  await workspace.loadTree()
-  list = mount(Tree, {
-    target: document.body,
-    props: {
-      get tree() {
-        return workspace.tree!
-      },
-    },
-  })
-  flushSync()
-})
-afterEach(() => {
-  if (list) void unmount(list)
-  list = null
-})
+beforeEach(() => listed(ALPHA, BETA, GAMMA))
 test('a row renamed on another device is the same row, with the keyboard and the pick on it', async () => {
   const row = rowOf(BETA)!
   workspace.select(BETA)

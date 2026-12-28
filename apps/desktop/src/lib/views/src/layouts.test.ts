@@ -4,7 +4,7 @@ import { describe, expect, test } from 'vitest'
 
 const { contextFor } = await import('./context')
 const { columnsOf, editorOf } = await import('./columns')
-const { noteRow, taskRow } = await import('./fixture')
+const { noteRow, taskRow } = await import('@orden/bases/fixtures/rows')
 const { kitFor } = await import('./kit')
 const TableLayout = (await import('./TableLayout.svelte')).default
 const CardsLayout = (await import('./CardsLayout.svelte')).default

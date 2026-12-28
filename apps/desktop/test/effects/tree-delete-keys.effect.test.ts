@@ -1,44 +1,13 @@
-import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, beforeEach, expect, onTestFinished, test, vi } from 'vitest'
+import { flushSync } from 'svelte'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { disk, machine } from '../machine'
 
 vi.mock('../../src/lib/platform/src/tauri', () => machine({ isDesktop: false }))
 const { workspace } = await import('../../src/lib/workspace/src/api')
-const { pane } = await import('../../src/lib/panes/src/api')
+const { ALPHA, BETA, focused, GAMMA, listed, rowOf } = await import('../tree-list')
 const { modes } = await import('../../src/lib/modes/src/api')
-const Tree = (await import('../../src/lib/sidebar/src/Tree.svelte')).default
 const { asks, frontTakes } = await import('../../src/lib/ui-kit/src/api')
-const ALPHA = '/space/Alpha.md'
-const BETA = '/space/Beta.md'
-const GAMMA = '/space/Gamma.md'
-let list: ReturnType<typeof mount> | null = null
-const rowOf = (path: string) => document.querySelector<HTMLElement>(`[data-path="${path}"]`)
-const focused = () => (document.activeElement as HTMLElement | null)?.dataset.path ?? null
-beforeEach(async () => {
-  HTMLElement.prototype.scrollIntoView = () => undefined
-  disk.reset()
-  for (const path of [ALPHA, BETA, GAMMA]) disk.files.set(path, '# Note\n')
-  workspace.changeSpaces(() => [{ id: 's', name: 'Space', root: '/space' }])
-  for (const tab of [...workspace.tabs]) workspace.close(tab.id, false)
-  const first = pane('first')
-  workspace.panes.restore(first, first.id)
-  workspace.activeSpaceId = 's'
-  workspace.clearSelection()
-  await workspace.loadTree()
-  list = mount(Tree, {
-    target: document.body,
-    props: {
-      get tree() {
-        return workspace.tree!
-      },
-    },
-  })
-  flushSync()
-})
-afterEach(() => {
-  if (list) void unmount(list)
-  list = null
-})
+beforeEach(() => listed(ALPHA, BETA, GAMMA))
 async function deleteRow(path: string) {
   await workspace.remove(path, false)
   flushSync()
