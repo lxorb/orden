@@ -168,6 +168,26 @@ describe('a save in one of three spaces (lxorb/orden-issues#3257)', () => {
       workspace.changeSpaces((all) => all.filter((one) => one.id !== 'w-new'))
     }
   })
+  test('left alone, asks nothing for four minutes while the live connection is open, and for everything once after that', async () => {
+    await forNow()
+    vi.useFakeTimers()
+    try {
+      runner.kick('everywhere')
+      await elapse(1_000)
+      expect(runner.passing).toBe(false)
+      asked.length = 0
+      await elapse(4 * 60_000)
+      expect(asked).toEqual([])
+      await elapse(2 * 60_000)
+      expect(asked).toEqual(['list', 'feed a', 'feed b', 'feed c'])
+      asked.length = 0
+      hub.state = 'off'
+      await elapse(5_000)
+      expect(asked.slice(0, 4)).toEqual(['list', 'feed a', 'feed b', 'feed c'])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
 })
 describe('a folder nothing shows to be the one its space was in', () => {
   const [AT, APART] = ['/Spaces/Notes', '/Spaces/Notes 2']

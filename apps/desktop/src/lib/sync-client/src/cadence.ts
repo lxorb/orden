@@ -1,11 +1,10 @@
 import { inFront, pollDelay } from '../../platform/src/api'
 
 export const NUDGE = 2_000
-export const FALLBACK = 30_000
-const HIDDEN_FALLBACK = 5 * 60_000
+export const ROUNDS_APART = 5 * 60_000
 export const ONLINE_POLL = 5_000
 const RETRY_FIRST = 2_000
-const RETRY_MOST = 30_000
+export const RETRY_MOST = 30_000
 const RETRY_SPREAD = 0.3
 function retryIn(at: Moment, spread: number): number {
   const again = Math.max(0, at.failed - 1)
@@ -26,14 +25,15 @@ export interface Moment {
 export function nextPassIn(at: Moment, spread = Math.random()): number {
   if (!at.online || at.failed) return retryIn(at, spread)
   const round = roundIn(at)
-  return at.waiting ? Math.min(NUDGE * 2 ** Math.max(0, at.vain - 1), round) : round
+  if (!at.waiting) return round
+  const most = at.local || at.hidden ? ROUNDS_APART : RETRY_MOST
+  return Math.min(NUDGE * 2 ** Math.max(0, at.vain - 1), most, round)
 }
 export function roundIn(at: Moment): number {
   return Math.max(0, roundsApart(at) - at.sinceRound)
 }
 function roundsApart(at: Moment): number {
-  if (at.local) return HIDDEN_FALLBACK
-  if (at.hubOpen) return at.hidden ? HIDDEN_FALLBACK : FALLBACK
+  if (at.local || at.hubOpen) return ROUNDS_APART
   return at.hidden ? pollDelay(at.quiet, true) : ONLINE_POLL
 }
 export interface Passing {
@@ -63,9 +63,9 @@ export class Cadence {
       else this.wait()
     })
   }
-  private wait(): void {
-    const next = this.nudged ? null : this.how.next()
-    if (next !== null) this.in(next, () => this.how.unsent())
+  wait(least = 0): void {
+    const next = this.running || this.nudged ? null : this.how.next()
+    if (next !== null) this.in(Math.max(least, next), () => this.how.unsent())
   }
   nudge(): void {
     if (this.nudged) return

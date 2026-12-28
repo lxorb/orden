@@ -80,7 +80,7 @@ import { firstPass, leftAsSent, leftFrom, type LeftKnown } from './migrate'
 import { carriedFor, carriedIds, carriedKept, isLocal, LOCAL_STORE, localFirst, localSpaceId } from './local'
 import { deviceOfSyncStore, forgetSyncStore, openSyncStore } from './store'
 import { eachDue } from './rounds'
-import { Cadence, FALLBACK, type Moment, nextPassIn, roundIn } from './cadence'
+import { Cadence, type Moment, nextPassIn, NUDGE, RETRY_MOST, roundIn } from './cadence'
 import { pairsLeft } from './left-pairs'
 import { account, api, ApiError, usage } from '../../accounts/src/api'
 import { holder, sendName, spacesOwe } from '../../space-owed/src/api'
@@ -389,7 +389,7 @@ class Runner {
       window.removeEventListener('online', online)
       document.removeEventListener('visibilitychange', back)
     })
-    this.stops.push(this.followOpen(), this.followSpaces())
+    this.stops.push(this.followOpen(), this.followSpaces(), this.followHub())
     this.stops.push(
       workspace().placeBy(
         placesOf(
@@ -1328,7 +1328,7 @@ class Runner {
   private leaderIs(id: unknown) {
     if (typeof id !== 'string' || this.engine) return
     this.leaderId = id
-    this.beat ??= setInterval(() => this.lookedAt(), FALLBACK)
+    this.beat ??= setInterval(() => this.lookedAt(true), RETRY_MOST)
   }
   private noLeader() {
     this.leaderId = null
@@ -1340,10 +1340,10 @@ class Runner {
   private unanswered() {
     for (const answer of [...this.asked.values()]) answer(null)
   }
-  private lookedAt() {
+  private lookedAt(beat: boolean) {
     if (!this.engine && this.leaderId && document.visibilityState !== 'hidden') {
       this.mirrors.unjoined()
-      this.say('sync-kick')
+      this.say('sync-kick', { beat })
     }
   }
   private readonly hearings: (() => void)[] = []
@@ -1402,7 +1402,7 @@ class Runner {
     if (this.hearings.length) return
     if (!isDesktop()) this.hearings.push(this.hearsWrites())
     if (typeof window !== 'undefined') {
-      const back = () => this.lookedAt()
+      const back = () => this.lookedAt(false)
       window.addEventListener('focus', back)
       window.addEventListener('online', back)
       document.addEventListener('visibilitychange', back)
@@ -1495,7 +1495,7 @@ class Runner {
       }),
       this.hear('sync-owed', () => void this.settleOwed(engine)),
       this.hear('sync-kick', (said) => {
-        this.kick(whereSaid(said))
+        if (said.beat !== true || hub.state !== 'open') this.kick(whereSaid(said))
       }),
       this.hear('sync-mergeable', (said) => {
         if (typeof said.path === 'string') this.mergeables.add(said.path)
@@ -1712,6 +1712,14 @@ class Runner {
         const now = roots()
         if (now.some((root) => !known.includes(root))) untrack(() => this.nudge('everywhere'))
         known = now
+      })
+    })
+  }
+  private followHub(): () => void {
+    return $effect.root(() => {
+      const open = $derived(hub.state === 'open')
+      $effect(() => {
+        if (!open) untrack(() => this.cadence.wait(NUDGE))
       })
     })
   }

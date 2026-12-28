@@ -263,6 +263,20 @@ describe('the engine’s window', () => {
     await vi.waitFor(() => expect(said).toHaveLength(1))
     expect(said[0]).toMatchObject({ id: 'q1', to: other.me, value: { id, own: true } })
   })
+  test('a beat of another window asks for a round only while the live connection is not open (lxorb/orden-issues#3257)', async () => {
+    await leading('a')
+    const { hub } = await import('../../hub/src/api')
+    const kicks = vi.spyOn(runner, 'kick').mockImplementation(() => undefined)
+    stops.push(() => kicks.mockRestore())
+    stops.push(() => (hub.state = 'off'))
+    const asked = (state: typeof hub.state, beat: boolean) => {
+      kicks.mockClear()
+      hub.state = state
+      other.say('sync-kick', { account: 'a', beat })
+      return kicks.mock.calls.length
+    }
+    expect([asked('open', true), asked('off', true), asked('open', false)]).toEqual([0, 1, 1])
+  })
   test('on a follower, focus, coming back online and a visible window’s beat reach it (#2321)', async () => {
     const listeners = new Map<string, () => void>()
     vi.stubGlobal('window', {

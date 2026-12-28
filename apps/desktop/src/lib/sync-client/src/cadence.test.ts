@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { comesBack, goesAway } from '../../../../test/away'
 import { elapse } from '../../../../test/effects/settle'
-import { Cadence, FALLBACK, type Moment, NUDGE, nextPassIn, ONLINE_POLL } from './cadence'
+import { Cadence, type Moment, NUDGE, nextPassIn, ONLINE_POLL, RETRY_MOST, ROUNDS_APART } from './cadence'
 
 vi.mock('../../platform/src/api', async (original) =>
   (await import('../../../../test/away')).awayFrom(await original<typeof import('../../platform/src/api')>()),
@@ -22,7 +22,7 @@ function passes(owed = () => true, unsent = () => false) {
       fired.push(Date.now())
       cadence?.go()
     },
-    next: () => FALLBACK,
+    next: () => ROUNDS_APART,
     unsent,
   })
   cadence = made
@@ -80,8 +80,8 @@ describe('a change to the tree (#2280)', () => {
     cadence.go()
     await end()
     expect(started).toEqual([0])
-    await vi.advanceTimersByTimeAsync(FALLBACK)
-    expect(fired).toEqual([FALLBACK])
+    await vi.advanceTimersByTimeAsync(ROUNDS_APART)
+    expect(fired).toEqual([ROUNDS_APART])
   })
   test('on a phone in the background, the next pass waits for the app to be back, and comes at once then', async () => {
     const { cadence, started, end } = passes(() => false)
@@ -105,8 +105,8 @@ describe('a change to the tree (#2280)', () => {
     await elapse(NUDGE)
     expect(started).toEqual([NUDGE])
     await end()
-    await elapse(FALLBACK)
-    expect(started).toEqual([NUDGE, NUDGE + FALLBACK])
+    await elapse(ROUNDS_APART)
+    expect(started).toEqual([NUDGE, NUDGE + ROUNDS_APART])
     unsent = false
     await end()
     await elapse(60 * 60_000)
@@ -130,7 +130,7 @@ describe('the next pass, with the hub not open (#2280)', () => {
     nextPassIn({ ...still, hidden, online, quiet, failed: online ? 0 : quiet + 1 })
   test('saves that keep coming do not put off the round, which counts from the one before (lxorb/orden-issues#3257)', () => {
     const next = (sinceRound: number) => nextPassIn({ ...still, hubOpen: true, waiting: true, vain: 50, sinceRound })
-    expect([0, FALLBACK - 1_000, FALLBACK, 9 * FALLBACK].map(next)).toEqual([FALLBACK, 1_000, 0, 0])
+    expect([0, ROUNDS_APART - 1_000, ROUNDS_APART, 9 * ROUNDS_APART].map(next)).toEqual([RETRY_MOST, 1_000, 0, 0])
   })
   test('comes within a few seconds while the account answers, however quiet it has been', () => {
     for (let quiet = 0; quiet <= 8; quiet += 1) expect(at(true, false, quiet)).toBe(ONLINE_POLL)
@@ -150,18 +150,18 @@ describe('the next pass, with the hub not open (#2280)', () => {
     }
   })
   test.each([
-    ['with the hub open', { hubOpen: true }, FALLBACK],
-    ['with the hub closed', { hubOpen: false }, ONLINE_POLL],
-    ['out of sight', { hubOpen: true, hidden: true }, 5 * 60_000],
-    ['signed out', { local: true }, 5 * 60_000],
-  ])('%s, what a pass could not send brings the next one forward, less each time', (_name, on, usual) => {
+    ['with the hub open', { hubOpen: true }, ROUNDS_APART, RETRY_MOST],
+    ['with the hub closed', { hubOpen: false }, ONLINE_POLL, ONLINE_POLL],
+    ['out of sight', { hubOpen: true, hidden: true }, ROUNDS_APART, ROUNDS_APART],
+    ['signed out', { local: true }, ROUNDS_APART, ROUNDS_APART],
+  ])('%s, what a pass could not send brings the next one forward, less each time', (_name, on, usual, most) => {
     const next = (vain: number) => nextPassIn({ ...still, ...on, waiting: vain > 0, vain })
     expect(next(0)).toBe(usual)
-    expect([1, 2, 3, 5000].map(next)).toEqual([NUDGE, 2 * NUDGE, Math.min(4 * NUDGE, usual), usual])
+    expect([1, 2, 3, 5000].map(next)).toEqual([NUDGE, 2 * NUDGE, Math.min(4 * NUDGE, most), most])
   })
   test('signed out, waits long after a pass that went through, and tries a failed one again as it does signed in', () => {
     const signedOut = { ...still, local: true }
-    expect(nextPassIn(signedOut)).toBeGreaterThan(FALLBACK)
+    expect(nextPassIn(signedOut)).toBe(ROUNDS_APART)
     expect([1, 2, 9].map((failed) => nextPassIn({ ...signedOut, failed }, 0))).toEqual([2_000, 4_000, 30_000])
   })
   test('with something unsent, a failing account is asked less and less often, hidden or not', () => {
