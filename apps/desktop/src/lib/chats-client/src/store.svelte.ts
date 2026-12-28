@@ -281,8 +281,8 @@ class Store {
   report(chat: string, about: { message?: string; who?: Who }, reason: string): Promise<boolean> {
     return this.on.server.sendReport(chat, { ...about, reason }).catch(() => false)
   }
-  async markRead(chat: string, seq: number): Promise<void> {
-    await this.here?.engine.readTo(chat, seq).catch(() => undefined)
+  async markRead(chat: string, seq: number): Promise<boolean> {
+    return (await this.here?.engine.readTo(chat, seq).catch(() => false)) ?? false
   }
   private drawList(): void {
     if (!this.here) return

@@ -39,4 +39,12 @@ class PressesTest {
     assertEquals("stop", JSONArray(left).getJSONObject(0).getString("do"))
     assertEquals("[]", timer.without(left, """{"do":"stop","at":1700000060000}"""))
   }
+
+  @Test
+  fun aChatReadFurtherWhileThePageKeptTheFirstReadStays() {
+    val reads = Presses("chat", "seq")
+    val further = ChatPushes.taken(ChatPushes.taken("[]", "c_1", "m1", 3), "c_1", "m2", 4)
+    assertEquals(further, reads.without(further, """{"chat":"c_1","seq":3}"""))
+    assertEquals("[]", reads.without(further, """{"chat":"c_1","seq":4}"""))
+  }
 }

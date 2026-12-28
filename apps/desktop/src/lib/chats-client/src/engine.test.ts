@@ -235,8 +235,8 @@ describe('three devices in one chat', () => {
     const first = await device(account, 'user:ana', cache)
     await settle([first])
     first.online = false
-    await first.engine.readTo(CHAT, 3)
-    await first.engine.readTo(CHAT, 2)
+    const kept = [await first.engine.readTo(CHAT, 3), await first.engine.readTo(CHAT, 2)]
+    expect([...kept, await first.engine.readTo('not listed yet', 3)]).toEqual([true, true, false])
     first.engine.stop()
     account.refusesRow = null
     const again = await device(account, 'user:ana', cache)

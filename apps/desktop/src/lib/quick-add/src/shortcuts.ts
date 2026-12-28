@@ -10,23 +10,25 @@ import {
   nameOf,
   within,
   quietly,
+  sha256,
 } from '../../platform/src/api'
 import { keptCameFrom, keptFolder } from '../../web-backend/src/api'
 import { invoke as crate } from '../../crate/src/api'
-import { addTask } from '../../tasks-model/src/api'
+import { madeDeviceId } from '../../hub/src/api'
+import { addOnce } from '../../tasks-model/src/api'
 import { hearThenTake } from '../../windows/src/api'
 
 export const TAKEN = '.shortcuts'
 const OPEN_TASK = /^[-*+]\s+\[ \]\s+(.+)$/
-type Add = (text: string) => Promise<boolean>
-const addedHere: Add = async (text) => (await addTask(text, { typed: false })) !== null
+type Add = (text: string, id: string) => Promise<boolean>
+const idOf = async (...of: string[]) => `shortcut-${(await sha256(of.join('\n'))).slice(0, 32)}`
 const unread = (path: string) => new Error(`${path} will not read, so nothing is written over it`)
 async function waiting(add: Add): Promise<number> {
   const all = await crate('shortcuts_added').catch(quietly)
   let count = 0
   for (const one of all ?? []) {
     if (!isRecord(one) || !isString(one.id) || !isString(one.text)) continue
-    if (!(await add(one.text))) break
+    if (!(await add(one.text, await idOf(one.id)))) break
     await crate('shortcuts_added_taken', { id: one.id }).catch(quietly)
     count += 1
   }
@@ -78,7 +80,7 @@ async function leftBehind(add: Add): Promise<number> {
     for (const line of linesSince(had, now)) {
       const task = OPEN_TASK.exec(line)?.[1]
       if (!task) continue
-      if (!(await add(task))) return count
+      if (!(await add(task, await idOf(madeDeviceId(null), left, had, line)))) return count
       count += 1
       had += `\n${line}`
       await keepOwn(crate, marker, had)
@@ -98,7 +100,7 @@ function tell(words: string): void {
   if (words && words !== said) log('warn', words)
   said = words
 }
-export const takeAdded = (add: Add = addedHere): Promise<number> =>
+export const takeAdded = (add: Add = addOnce): Promise<number> =>
   exclusive(async () => {
     let behind = 0
     try {

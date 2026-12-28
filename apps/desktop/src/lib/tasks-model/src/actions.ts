@@ -1,3 +1,4 @@
+import type { Result } from '@orden/contracts'
 import { momentOf, shownTodos, sortedTodos } from './query'
 import { todos } from './start.svelte'
 import { NO_LIST } from './store.svelte'
@@ -34,11 +35,19 @@ export async function addTask(text: string, options: { typed?: boolean } = {}): 
   const read = parseTodo(said, [region()], new Date())
   return addEntry({ ...read, title: read.title.trim() || said })
 }
-export async function addEntry(entry: TodoPatch & { title: string }, id?: string): Promise<Todo | null> {
+type Entry = TodoPatch & { title: string }
+function entered(entry: Entry, id?: string): Promise<Result<Todo>> {
   const { title, description: whole } = titledOf(entry.title)
   const description = fittedDescription([whole, entry.description].filter(Boolean).join('\n\n'))
-  const made = await todos.add(NO_LIST, { ...entry, title, description }, id)
+  return todos.add(NO_LIST, { ...entry, title, description }, id)
+}
+export async function addEntry(entry: Entry, id?: string): Promise<Todo | null> {
+  const made = await entered(entry, id)
   return made.ok ? made.value : null
+}
+export async function addOnce(title: string, id: string): Promise<boolean> {
+  const made = await entered({ title }, id)
+  return made.ok || made.error.kind === 'missing'
 }
 export async function listed(): Promise<{ total: number; tasks: TaskOut[] }> {
   await todos.ready()

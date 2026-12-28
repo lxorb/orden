@@ -470,8 +470,13 @@ class MainActivity : TauriActivity() {
     }
 
     @JavascriptInterface
-    fun pushTaken(said: String): String =
-      if (said == frame) ChatNotes.taken(this@MainActivity) else "[]"
+    fun pushReads(said: String): String =
+      if (said == frame) ChatNotes.reads(this@MainActivity) else "[]"
+
+    @JavascriptInterface
+    fun pushReadTaken(said: String, read: String) {
+      if (said == frame) ChatNotes.readTaken(this@MainActivity, read)
+    }
 
     @JavascriptInterface
     fun replies(said: String): String =

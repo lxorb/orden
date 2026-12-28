@@ -29,24 +29,22 @@ test('a phone the server could not register is registered once the server is rea
   await settle()
   expect(world.asked).toBe(2)
 })
-test('what was marked read on a notification stays on the phone until the chats are there to be told', async () => {
-  let held = JSON.stringify([{ chat: CHAT, seq: 7 }])
-  const pushTaken = vi.fn(() => {
-    const said = held
-    held = '[]'
-    return said
-  })
-  vi.stubGlobal('__ORDEN_SYSTEM__', { pushTaken })
+test('what was marked read on a notification stays on the phone until the chats have kept it', async () => {
+  const pushReads = vi.fn(() => JSON.stringify([{ chat: CHAT, message: 'm7', seq: 7 }]))
+  const pushReadTaken = vi.fn()
+  vi.stubGlobal('__ORDEN_SYSTEM__', { pushReads, pushReadTaken })
   onTestFinished(() => void vi.unstubAllGlobals())
   const chats = reactive({ ready: false })
-  const marked: [string, number][] = []
-  watchTaken(
-    () => chats.ready,
-    (chat, seq) => marked.push([chat, seq]),
-  )
+  const mark = vi.fn(() => Promise.resolve(false))
+  watchTaken(() => chats.ready, mark)
   document.dispatchEvent(new Event('visibilitychange'))
   await settle()
-  expect(pushTaken).not.toHaveBeenCalled()
+  expect(pushReads).not.toHaveBeenCalled()
   chats.ready = true
-  await vi.waitFor(() => expect(marked).toEqual([[CHAT, 7]]))
+  await vi.waitFor(() => expect(mark).toHaveBeenCalledWith(CHAT, 7))
+  await settle()
+  expect(pushReadTaken).not.toHaveBeenCalled()
+  mark.mockResolvedValue(true)
+  document.dispatchEvent(new Event('visibilitychange'))
+  await vi.waitFor(() => expect(pushReadTaken).toHaveBeenCalledWith('word', JSON.stringify({ chat: CHAT, seq: 7 })))
 })

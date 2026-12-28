@@ -45,7 +45,7 @@ async function load() {
   clearWhenLeaving()
   watchTaken(
     () => chats.ready,
-    (chat, seq) => void chats.markRead(chat, seq),
+    (chat, seq) => chats.markRead(chat, seq),
   )
   watchPhone(nav, {
     quiet: () => ({ hours: hush.hours, dndUntil: dndUntil(), previews: hush.previews, sound: hush.sound }),

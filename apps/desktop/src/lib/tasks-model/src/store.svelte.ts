@@ -2,7 +2,7 @@ import { otherOccurrence, timesWith, timeWithoutDay } from '@orden/bases'
 import { err, failure, ok, type Result, turned, unlike, unawaited } from '@orden/contracts'
 import type { InboxFields } from '@orden/sync-core'
 import { dayOf, log, oneAtATime, sentQuiet } from '../../platform/src/api'
-import { type Judge, TodoRecords, type TodoDisk, type TodoServer, type Turns } from './records'
+import { type Judge, NO_TURNS, TodoRecords, type TodoDisk, type TodoServer, type Turns } from './records'
 import { nextOrder } from './query'
 import { type Board, type BoardChange, BOARD_ID, boardFields, boardOf } from './board'
 import {
@@ -38,6 +38,10 @@ export interface StoreWorld {
   now(): number
 }
 class Unread extends Error {}
+class There extends Error {}
+const onlyNew: Judge = (was) => {
+  if (was) throw new There()
+}
 const NOT_KEPT = err(failure('tasks-model', 'failed', 'the todo was not kept'))
 const missing = (what: string) => err(failure('tasks-model', 'missing', what))
 const refused = (what: string) => err(failure('tasks-model', 'invalid', what))
@@ -150,6 +154,7 @@ export class TodoStore {
     try {
       turns = await records.change(...change)
     } catch (error) {
+      if (error instanceof There) return ok(NO_TURNS)
       if (error instanceof Unread) return err(failure('tasks-model', 'refused', error.message))
       log('warn', `the todos were not kept: ${String(error)}`)
       return NOT_KEPT
@@ -191,8 +196,6 @@ export class TodoStore {
     if (!records) return NOT_KEPT
     const read = checked(patch, await tools())
     if (!read.ok) return read
-    const there = this.todo(id)
-    if (there) return ok(there)
     const now = this.world.now()
     const fields = fieldsOf({
       description: '',
@@ -208,7 +211,7 @@ export class TodoStore {
     })
     const whole = { ...fields, kind: KIND, created: now, doneAt: null }
     const fits = fitsOneChange(id, whole)
-    return fits.ok ? this.wrote(records, id, whole, null) : fits
+    return fits.ok ? this.wrote(records, id, whole, onlyNew) : fits
   }
   async change(
     from: TodoList | typeof BY_HAND | ByAgent,

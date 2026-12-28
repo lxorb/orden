@@ -1,3 +1,4 @@
+import { unawaited } from '@orden/contracts'
 import { account, request, type SignIn } from '../../accounts/src/api'
 import {
   answer,
@@ -6,6 +7,7 @@ import {
   isString,
   amend,
   method,
+  oneAtATime,
   retrying,
   stored,
   whenBack,
@@ -49,13 +51,15 @@ export function watchPush(app: string): void {
     })
   })
 }
-export function watchTaken(ready: () => boolean, mark: (chat: string, seq: number) => void): void {
-  const read = method('pushTaken')
-  if (!read) return
-  const take = () =>
-    void wordSaid().then((word) => {
-      if (ready()) for (const one of takenOf(read(word))) mark(one.chat, one.seq)
-    })
+export function watchTaken(ready: () => boolean, mark: (chat: string, seq: number) => Promise<boolean>): void {
+  const [read, taken] = [method('pushReads'), method('pushReadTaken')]
+  if (!read || !taken) return
+  const marks = oneAtATime(async () => {
+    const word = await wordSaid()
+    if (!ready()) return
+    for (const one of takenOf(read(word))) if (await mark(one.chat, one.seq)) taken(word, JSON.stringify(one))
+  })
+  const take = () => unawaited(marks())
   whenBack(take)
   $effect.root(() => {
     $effect(() => {

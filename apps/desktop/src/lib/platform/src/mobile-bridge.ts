@@ -30,7 +30,8 @@ export interface OrdenSystem {
   pushClear(said: string, chat: string): void
   pushClearAll(said: string): void
   pushQuiet(said: string, json: string): void
-  pushTaken(said: string): string
+  pushReads(said: string): string
+  pushReadTaken(said: string, read: string): void
   replies(said: string): string
   replyTaken(said: string, id: string): void
   trackState(said: string, json: string): void

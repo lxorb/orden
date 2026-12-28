@@ -53,25 +53,25 @@ object ChatNotes {
   private fun quiet(context: Context): PushQuiet =
     ChatPushes.quietOf(prefs(context).getString(QUIET, "") ?: "") ?: ChatPushes.LOUD
 
+  private val named = Presses("chat", "seq")
+
+  fun reads(context: Context): String = prefs(context).getString(TAKEN, "[]") ?: "[]"
+
   @Synchronized
-  fun taken(context: Context): String {
-    val prefs = prefs(context)
-    val held = prefs.getString(TAKEN, "[]") ?: "[]"
-    prefs.edit().remove(TAKEN).apply()
-    return held
+  fun readTaken(context: Context, read: String) {
+    prefs(context).edit().putString(TAKEN, named.without(reads(context), read)).apply()
   }
 
   @Synchronized
   fun read(context: Context, chat: String, message: String, seq: Long) {
-    val prefs = prefs(context)
-    val held = prefs.getString(TAKEN, "[]") ?: "[]"
-    prefs.edit().putString(TAKEN, ChatPushes.taken(held, chat, message, seq)).apply()
+    prefs(context).edit().putString(TAKEN, ChatPushes.taken(reads(context), chat, message, seq)).apply()
     clear(context, chat)
   }
 
+  @Synchronized
   fun clearAll(context: Context) {
     val prefs = prefs(context)
-    val edit = prefs.edit()
+    val edit = prefs.edit().remove(TAKEN)
     for (key in prefs.all.keys) if (key.startsWith(LINES)) edit.remove(key)
     edit.apply()
     val manager = context.getSystemService(NotificationManager::class.java) ?: return

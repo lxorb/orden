@@ -90,3 +90,17 @@ test('two windows of one account exchange one after the other', async () => {
   expect(seen).toEqual(['0 in', '0 out', '1 in', '1 out'])
   vi.unstubAllGlobals()
 })
+test('a todo asked for again under its id stays as the disk has it, changed or deleted by a window this one has not heard', async () => {
+  const { store: late } = await windowOf(() => ({
+    follow: (read) => ({ look: () => read().then(() => undefined), stop: () => undefined }),
+  }))
+  const { store: person } = await windowOf()
+  const asks = (store: typeof late, id: string) => store.add(null, { title: 'Buy milk' }, id)
+  for (const id of ['asked-1', 'asked-2']) expect((await asks(person, id)).ok).toBe(true)
+  await person.change('by hand', 'asked-1', { title: 'Buy oat milk', done: true })
+  await person.remove('asked-2')
+  expect(await asks(late, 'asked-1')).toMatchObject({ ok: true, value: { title: 'Buy oat milk', done: true } })
+  expect(await asks(late, 'asked-2')).toMatchObject({ ok: false, error: { kind: 'missing' } })
+  const { store: later } = await windowOf()
+  expect([later.todo('asked-1')?.title, later.todo('asked-2')]).toEqual(['Buy oat milk', null])
+})

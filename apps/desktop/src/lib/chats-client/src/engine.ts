@@ -364,12 +364,15 @@ export class ChatEngine {
     })
     if (owes) unawaited(this.flush(chat))
   }
-  readTo(chat: string, seq: number, back = false): Promise<void> {
-    return this.changeRow(chat, () => {
-      const shown = this.rowOf(chat)?.readSeq ?? seq
-      if (back ? seq >= shown : seq <= shown) return null
+  async readTo(chat: string, seq: number, back = false): Promise<boolean> {
+    let listed = false
+    await this.changeRow(chat, () => {
+      const shown = this.rowOf(chat)?.readSeq
+      listed = shown !== undefined
+      if (shown === undefined || (back ? seq >= shown : seq <= shown)) return null
       return { readSeq: seq, back: seq < (this.chats.get(chat)?.row?.readSeq ?? 0) }
     })
+    return listed
   }
   private async toldRow(chat: string): Promise<boolean> {
     for (let row = this.changes(chat)[0]; row; row = this.changes(chat)[0]) {

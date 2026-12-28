@@ -34,6 +34,7 @@ interface Turn {
   readonly after: InboxFields
 }
 export type Turns = ReadonlyMap<string, Turn>
+export const NO_TURNS: Turns = new Map()
 export interface TodoDisk {
   items(): Promise<Kept[]>
   put(changes: readonly InboxChange[], step: Step, cursor?: number): Promise<Kept[]>

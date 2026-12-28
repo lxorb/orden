@@ -87,6 +87,22 @@ describe('a task from Shortcuts', () => {
     expect(await takeAdded(() => Promise.resolve(false))).toBe(0)
     expect(disk.waiting).toHaveLength(1)
   })
+  test('is asked for under the id it had, wherever it waited, when the app ended before it was let go', async () => {
+    disk.waiting = [{ id: '1-0.txt', text: 'buy milk' }]
+    disk.left = '/Orden/Notes/.Inbox.md'
+    disk.notes.set(disk.left, '- [ ] call mum\n- [ ] call mum\n')
+    const asked: string[] = []
+    const says = (then: () => Promise<boolean>) => (text: string, id: string) => {
+      asked.push(`${text} ${id}`)
+      return then()
+    }
+    await expect(takeAdded(says(() => Promise.reject(new Error('the app ends'))))).rejects.toThrow('the app ends')
+    const before = asked.splice(0)
+    expect(await takeAdded(says(() => Promise.resolve(true)))).toBe(3)
+    expect(before).toEqual([asked[0], asked[2]])
+    expect(new Set(asked).size).toBe(3)
+    for (const one of asked) expect(one).toMatch(/ [A-Za-z0-9_-]{1,64}$/)
+  })
 })
 describe('a task an older build wrote into the folder a space was moved out of', () => {
   const OLD = '/Orden/Notes/.Inbox.md'
