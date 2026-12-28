@@ -294,7 +294,7 @@ export const routes = {
   listSpaces: (token: By) =>
     get<{ spaces: RemoteSpace[]; deleted: string[]; locked?: string[] }>('/v1/spaces?setup=apart', token),
   spaceSetup: (token: By, id: string) => get<SpaceSetup>(`/v1/spaces/${id}/setup`, token),
-  createSpace: (token: By, name: string) => post<{ space: RemoteSpace }>('/v1/spaces', token, { name }),
+  createSpace: (token: By, name: string, id: string) => post<{ space: RemoteSpace }>('/v1/spaces', token, { name, id }),
   usage: (token: By) => get<{ used: number; limit: number }>('/v1/usage', token),
   settings: readSettings,
   saveSettings,

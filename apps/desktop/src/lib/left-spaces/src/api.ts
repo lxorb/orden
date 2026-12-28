@@ -4,9 +4,11 @@ const MOST = 500
 const APART = ''
 interface Home {
   by: string
-  space: string
+  space?: string
+  asked?: string | undefined
 }
-const isHome = (value: unknown): value is Home => isRecord(value) && isString(value.by) && isString(value.space)
+const isHome = (value: unknown): value is Home =>
+  isRecord(value) && isString(value.by) && [value.space, value.asked].every((one) => one === undefined || isString(one))
 const homes = new Kept('orden:space-homes', (saved) => recordOf(saved, isHome))
 const left = new Kept('orden:left-spaces', (saved) => recordOf(saved, isString))
 const newest = <T>(all: Record<string, T>) => Object.fromEntries(Object.entries(all).slice(-MOST))
@@ -54,12 +56,18 @@ export function keepApart(accountId: string, roots: readonly string[]) {
     ),
   )
 }
-const spaceIn = (all: Record<string, Home>, root: string, accountId: string | null): string | undefined =>
-  Object.entries(all).find(([one, { by }]) => by === accountId && samePath(one, root))?.[1].space
+const entryIn = (all: Record<string, Home>, root: string, accountId: string | null): Home | undefined =>
+  Object.entries(all).find(([one, { by }]) => by === accountId && samePath(one, root))?.[1]
+export function keepAsked(accountId: string, root: string, asked: string | undefined) {
+  homes.change((held) =>
+    newest({ ...others(held, root), [root]: { ...entryIn(held, root, accountId), by: accountId, asked } }),
+  )
+}
+export const askedOf = (root: string, accountId: string | null) => entryIn(homes.now, root, accountId)?.asked
 export const meetsByName = (root: string, accountId: string | null) =>
-  !leftByAnother(root, accountId) && spaceIn(homes.now, root, accountId) !== APART
+  !leftByAnother(root, accountId) && entryIn(homes.now, root, accountId)?.space !== APART
 const homeIn = (all: Record<string, Home>, root: string, accountId: string | null): string | null => {
-  const space = spaceIn(all, root, accountId)
+  const space = entryIn(all, root, accountId)?.space
   return space === undefined || space === APART ? null : space
 }
 export const homeOf = (root: string, accountId: string | null) => homeIn(homes.now, root, accountId)

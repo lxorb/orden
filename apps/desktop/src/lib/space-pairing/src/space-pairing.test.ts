@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 const world = vi.hoisted(() => ({
   spaces: [] as { id: string; name: string; root: string }[],
   made: [] as string[],
+  asked: [] as string[],
+  takesIds: false,
   icons: [] as string[],
   removed: [] as string[],
   ended: [] as string[],
@@ -26,10 +28,11 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
   return {
     api: {
       signOut: () => Promise.resolve({ ok: true as const }),
-      createSpace: async (_token: string, name: string) => {
+      createSpace: async (_token: string, name: string, id: string) => {
         world.made.push(name)
+        world.asked.push(id)
         await world.onMade?.()
-        return { space: { id: `made-${name}`, name } }
+        return { space: { id: world.takesIds ? id : `made-${name}`, name } }
       },
       setSpaceIcon: (_token: string, id: string, icon: string | null) => {
         if (!world.online) return Promise.reject(new TypeError('Failed to fetch'))
@@ -158,6 +161,8 @@ beforeEach(async () => {
     { id: '2', name: 'Fresh', root: '/Fresh' },
   ]
   world.made = []
+  world.asked = []
+  world.takesIds = false
   world.adopted = []
   world.icons = []
   world.removed = []
@@ -246,6 +251,53 @@ test('a space kept separate goes up as its own under a name nobody has, and neve
   expect(pairs).toContainEqual({ root: '/Ideas', spaceId: 'made-Ideas', shared: false })
   expect(pairs).toContainEqual({ root: '/Plans 3', spaceId: 'made-Plans 3', shared: false })
   expect([world.made, meetsByName('/Plans 3', 'a')]).toEqual([['Plans 3', 'Ideas'], true])
+})
+describe('a space whose making was not answered', () => {
+  beforeEach(() => {
+    world.takesIds = true
+    world.spaces = [{ id: '1', name: 'Plans', root: '/Plans' }]
+    world.onMade = () => Promise.reject(new TypeError('Failed to fetch'))
+  })
+  const listed = (id: string, name: string) =>
+    (account.spaces = [...account.spaces, { id, name, role: 'owner' }] as typeof account.spaces)
+  test('is asked for again by its id and is the space of its folder, kept separate or not (lxorb/orden-issues#3224)', async () => {
+    for (const [taken, name] of [
+      [['Plans'], 'Plans 2'],
+      [[], 'Plans'],
+    ] as const) {
+      world.spaces = [{ id: '1', name: 'Plans', root: '/Plans' }]
+      world.made = []
+      world.asked = []
+      world.adopted = []
+      localStorage.clear()
+      signedIn('a', [...taken])
+      if (taken.length) keepApart('a', ['/Plans'])
+      const { pairs, pairing: held } = pairing()
+      const answer = world.onMade
+      await expect(pairSpaces('token-a', held)).rejects.toThrow('Failed to fetch')
+      listed(world.asked[0] ?? '', name)
+      world.onMade = null
+      await pairSpaces('token-a', held)
+      world.onMade = answer
+      expect(world.made).toEqual([name, name])
+      expect(new Set(world.asked).size).toBe(1)
+      expect(pairs).toContainEqual({ root: `/${name}`, spaceId: world.asked[0], shared: false })
+      expect(world.adopted.map((one) => one.name)).toEqual(taken)
+    }
+  })
+  test('is asked for by another id once the account refuses the first (lxorb/orden-issues#3224)', async () => {
+    const { ApiError } = await import('../../accounts/src/api')
+    signedIn('a', [])
+    keepApart('a', ['/Plans'])
+    const { pairs, pairing: held } = pairing()
+    world.onMade = () => Promise.reject(new ApiError(400, 'no space can be made with that id'))
+    await expect(pairSpaces('token-a', held)).rejects.toThrow('no space')
+    expect(meetsByName('/Plans', 'a')).toBe(false)
+    world.onMade = null
+    await pairSpaces('token-a', held)
+    expect(new Set(world.asked).size).toBe(2)
+    expect(pairs).toEqual([{ root: '/Plans', spaceId: world.asked[1], shared: false }])
+  })
 })
 test('the default space of a new device takes the name and the notes of the account’s own, and is never deleted', async () => {
   world.spaces = [{ id: '1', name: 'Notes', root: '/Notes' }]

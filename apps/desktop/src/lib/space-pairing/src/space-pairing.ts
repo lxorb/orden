@@ -1,6 +1,15 @@
 import { portOf, sayNotice, type SyncPairing } from '@orden/contracts'
-import { account, api, type By } from '../../accounts/src/api'
-import { forgetHome, homeOf, keepHomes, leaveSpaces, leftByAnother, meetsByName } from '../../left-spaces/src/api'
+import { account, api, ApiError, type By } from '../../accounts/src/api'
+import {
+  askedOf,
+  forgetHome,
+  homeOf,
+  keepAsked,
+  keepHomes,
+  leaveSpaces,
+  leftByAnother,
+  meetsByName,
+} from '../../left-spaces/src/api'
 import { forgetSeedSpace, seedSpaceRoot } from '../../seeded/src/api'
 import { seedsGone, untouchedSeedSpace } from './seed-space'
 import { planSpaces } from './space-plan'
@@ -89,7 +98,9 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
   const kept = new Set(mirrors.map((one) => one.spaceId))
   for (const space of workspace.spaces) {
     if (theirs(space.root) || meetsByName(space.root, who)) continue
-    if (account.spaces.some((one) => one.name === space.name)) await renamedApart(space).catch(quietly)
+    const asked = askedOf(space.root, who)
+    const named = account.spaces.some((one) => one.name === space.name && one.id !== asked)
+    if (named) await renamedApart(space).catch(quietly)
   }
   const local = workspace.spaces
     .filter((space) => !theirs(space.root))
@@ -108,6 +119,10 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
     homes: local.flatMap(({ root }) => {
       const spaceId = homeOf(root, who)
       return spaceId === null ? [] : [{ root, spaceId }]
+    }),
+    asked: local.flatMap(({ root }) => {
+      const spaceId = askedOf(root, who)
+      return spaceId === undefined ? [] : [{ root, spaceId }]
     }),
     apart: local.flatMap(({ root }) => (meetsByName(root, who) ? [] : [root])),
     deleted: account.deletedSpaces,
@@ -134,7 +149,12 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
   if (who && account.user) {
     const archived = portOf('spaces.archived')
     for (const { name, root } of plan.upload) {
-      const { space: remote } = await api.createSpace(token, name)
+      const asked = askedOf(root, who) ?? crypto.randomUUID()
+      keepAsked(who, root, asked)
+      const { space: remote } = await api.createSpace(token, name, asked).catch((error: unknown) => {
+        if (error instanceof ApiError && error.status === 400) keepAsked(who, root, undefined)
+        throw error
+      })
       pairing.pair(root, remote.id, false)
       made.push(remote.id)
       if (archived.ok) await archived.value.made({ id: remote.id, root })

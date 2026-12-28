@@ -1,10 +1,12 @@
 import { describe, expect, test } from 'vitest'
 
 const {
+  askedOf,
   forgetAccount,
   forgetHome,
   homeOf,
   keepApart,
+  keepAsked,
   keepHomes,
   leaveSpaces,
   leftBy,
@@ -56,6 +58,26 @@ describe('the space each folder here was paired with', () => {
     expect(meetsByName('/h/Plans', 'b')).toBe(true)
     keepHomes('a', [{ root: '/h/Plans', spaceId: 's2' }])
     expect([homeOf('/h/Plans', 'a'), ...open()]).toEqual(['s2', true, false])
+  })
+  test('is asked for by an id that goes with the folder, leaves it as separate as it was, and ends with the answer (lxorb/orden-issues#3224)', () => {
+    localStorage.clear()
+    keepApart('a', ['/h/Plans'])
+    keepAsked('a', '/h/Plans', 'x1')
+    keepAsked('a', '/h/Ideas', 'x2')
+    leftMoved('/h/Plans', '/h/Plans 2')
+    const roots = ['/h/Plans 2', '/h/Ideas']
+    const held = () => roots.map((root) => [askedOf(root, 'a'), homeOf(root, 'a'), meetsByName(root, 'a')])
+    expect(held()).toEqual([
+      ['x1', null, false],
+      ['x2', null, true],
+    ])
+    expect(askedOf('/h/Ideas', 'b')).toBeUndefined()
+    keepHomes('a', [{ root: '/h/Plans 2', spaceId: 'x1' }])
+    keepAsked('a', '/h/Ideas', undefined)
+    expect(held()).toEqual([
+      [undefined, 'x1', true],
+      [undefined, null, true],
+    ])
   })
   test('is never kept for a folder another account left here', () => {
     localStorage.clear()

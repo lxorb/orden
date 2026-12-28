@@ -41,6 +41,8 @@ vi.mock('../../accounts/src/api', () => ({
   },
 }))
 vi.mock('../../left-spaces/src/api', () => ({
+  askedOf: () => undefined,
+  keepAsked: () => undefined,
   forgetHome: (root: string) => void world.homes.delete(root),
   homeOf: (root: string) => world.homes.get(root) ?? null,
   meetsByName: () => true,
