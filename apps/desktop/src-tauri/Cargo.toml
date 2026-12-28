@@ -110,7 +110,6 @@ tauri-plugin-os = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-deep-link = "2"
 tauri-plugin-updater = "2"
-tauri-plugin-notification = "~2.4"
 raw-window-handle = "0.6"
 
 notify = "9.0.1"
@@ -163,7 +162,6 @@ tauri-plugin-deep-link = "3.0.0-alpha.3"
 tauri-plugin-dialog = "3.0.0-alpha.4"
 tauri-plugin-updater = "3.0.0-alpha.3"
 tauri-plugin-global-shortcut = "3.0.0-alpha.3"
-tauri-plugin-notification = "3.0.0-alpha.3"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

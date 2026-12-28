@@ -645,7 +645,6 @@ fn reminders_started(handle: &tauri::AppHandle) {
             unseen: |app| launch::open_for_what_waits(app, false),
             quit: lifecycle::quit,
             in_tray: orden_agents::shell::in_tray,
-            notify: orden_agents::shell::notify,
         },
     );
 }
@@ -714,7 +713,6 @@ fn first_of_all(handle: &tauri::AppHandle) {
         close_tabs: |app| orden_agent_web::tabs::close_all(app, None),
         left: orden_agent_web::tabs::bye,
         turned: orden_agent_web::cdp::wake_all,
-        page_up: launch::page_up,
         hold_stop: |app, key| hotkeys::hold(app, hotkeys::Which::StopAgents, key),
         quit: lifecycle::quit,
         shown: launch::shown,

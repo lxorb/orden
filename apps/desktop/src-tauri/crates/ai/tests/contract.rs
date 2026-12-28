@@ -24,7 +24,6 @@ fn an_agent_leaves_with_its_last_loan_though_no_call_of_it_was_heard() {
         close_tabs: |_| (),
         left: |agent| LEFT.held().push(agent.to_owned()),
         turned: || (),
-        page_up: |_, _| false,
         hold_stop: |_, _| None,
         quit: |_| (),
         shown: |_| (),

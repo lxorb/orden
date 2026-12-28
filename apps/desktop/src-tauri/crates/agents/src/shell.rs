@@ -1,18 +1,24 @@
 use orden_base::wire::Wire;
 use orden_base::Held as _;
+use orden_reminders::notices::{self, Notice};
 use std::collections::HashMap;
+use std::sync::mpsc::Sender;
 use std::sync::{Mutex, Once, OnceLock};
 use std::time::{Duration, Instant};
 
+use serde_json::json;
 use tauri::{AppHandle, Manager as _};
 
 use crate::grants::Lease;
-use crate::verbs::{Category, Event};
+use crate::verbs::{Approval, Category, Event};
 
 const AGENT: Wire<Event> = Wire::new("orden://agent");
 const CONNECTED_FOR: Duration = Duration::from_secs(10 * 60);
 const LOOK_EVERY: Duration = Duration::from_secs(30);
 const LET_GO_AFTER: Duration = Duration::from_secs(2);
+const NOWHERE: &str = "null";
+const HIDDEN: &str = "agents-hidden";
+const STOPPED: &str = "agents-stopped";
 #[derive(Default)]
 struct Shell {
     last: HashMap<(String, String), Instant>,
@@ -32,10 +38,6 @@ pub fn hosts(app: &AppHandle, window: &tauri::Window) -> bool {
 }
 pub fn start(app: &AppHandle) {
     STARTED.call_once(|| {
-        let notifying = app.clone();
-        let _ = app.run_on_main_thread(move || {
-            notifications(&notifying);
-        });
         let looking = app.clone();
         orden_base::lane::aside(move || loop {
             std::thread::sleep(LOOK_EVERY);
@@ -155,7 +157,11 @@ pub fn agents_hold(webview: tauri::Webview, app: AppHandle, hide: bool) -> bool 
         say
     });
     if say {
-        notify(&app, "Orden is still running for your agents".to_owned(), String::new());
+        in_turn(move || {
+            if !connected().is_empty() {
+                show(&app, notice(HIDDEN, "Orden is still running for your agents"));
+            }
+        });
     }
     true
 }
@@ -178,43 +184,63 @@ fn let_go(app: &AppHandle) {
 }
 pub fn tell(app: &AppHandle, event: Event) {
     let _ = AGENT.tell_all(app, &event);
-    let question = matches!(event, Event::Asked { .. });
-    let (title, body) = match event {
-        Event::Asked { approval } if approval.category == Category::Pairing => {
-            (format!("{} wants to connect", approval.summary), String::new())
-        }
-        Event::Asked { approval } => (approval.name, approval.summary),
-        Event::Stopped { closed: true } => ("Agent tabs closed".to_owned(), String::new()),
-        Event::Stopped { closed: false } => ("Agents stopped".to_owned(), String::new()),
-        _ => return,
-    };
     let app = app.clone();
-    orden_base::lane::aside(move || {
-        let windows = orden_base::labels::document_windows(&app);
-        let in_front = windows.iter().any(orden_base::labels::in_front);
-        let answerable = windows
-            .iter()
-            .any(|window| crate::host().is_some_and(|host| (host.page_up)(&app, window.label())));
-        if !in_front && (answerable || !question) {
-            notify(&app, title, body);
-        }
+    in_turn(move || match about(event) {
+        Some((tag, None)) => notices::clear(&app, &tag),
+        Some((_, Some(notice))) if notice.lead != NOWHERE || !in_front(&app) => show(&app, notice),
+        _ => {}
     });
 }
-pub fn notifications(app: &AppHandle) -> bool {
-    static ADDED: OnceLock<bool> = OnceLock::new();
-    *ADDED.get_or_init(|| app.plugin(tauri_plugin_notification::init()).is_ok())
+fn in_turn(work: impl FnOnce() + Send + 'static) {
+    type Work = Box<dyn FnOnce() + Send>;
+    static LANE: OnceLock<Sender<Work>> = OnceLock::new();
+    let lane = LANE.get_or_init(|| orden_base::lane::lane(|work: Work| work()));
+    let _ = lane.send(Box::new(work));
 }
-pub fn notify(app: &AppHandle, title: String, body: String) {
-    use tauri_plugin_notification::NotificationExt as _;
-
-    if orden_placement::placement::away().is_some() || !notifications(app) {
-        return;
+fn in_front(app: &AppHandle) -> bool {
+    orden_base::labels::document_windows(app).iter().any(orden_base::labels::in_front)
+}
+fn about(event: Event) -> Option<(String, Option<Notice>)> {
+    match event {
+        Event::Asked { approval } => {
+            let waits = crate::approvals::waits(&approval.id);
+            Some((approval.id.clone(), waits.then(|| asking(approval))))
+        }
+        Event::Answered { approval } => Some((approval.id, None)),
+        Event::Stopped { closed } => {
+            let title = if closed { "Agent tabs closed" } else { "Agents stopped" };
+            let stopped = crate::stop::stopped().then(|| notice(STOPPED, title));
+            Some((STOPPED.to_owned(), stopped))
+        }
+        Event::Resumed { .. } if !crate::stop::stopped() => Some((STOPPED.to_owned(), None)),
+        Event::Connected { agents } if agents.is_empty() => Some((HIDDEN.to_owned(), None)),
+        _ => None,
     }
-    let mut built = app.notification().builder().title(title);
-    if !body.is_empty() {
-        built = built.body(body);
+}
+fn asking(approval: Approval) -> Notice {
+    if approval.category == Category::Pairing {
+        return notice(&approval.id, &format!("{} wants to connect", approval.summary));
     }
-    let _ = built.show();
+    Notice {
+        body: approval.summary,
+        lead: json!({ "to": "agent", "agent": approval.agent }).to_string(),
+        ..notice(&approval.id, &approval.name)
+    }
+}
+pub(crate) fn notice(tag: &str, title: &str) -> Notice {
+    Notice {
+        tag: tag.to_owned(),
+        title: title.to_owned(),
+        body: String::new(),
+        from: String::new(),
+        silent: false,
+        lead: NOWHERE.to_owned(),
+        reply: None,
+    }
+}
+pub(crate) fn show(app: &AppHandle, notice: Notice) {
+    let window = orden_base::labels::host(app).map(|one| one.label().to_owned());
+    let _ = notices::show(app, &window.unwrap_or_default(), notice);
 }
 fn key(app: &AppHandle, on: bool) {
     let wanted = with(|shell| if on { shell.key.clone() } else { None });
@@ -343,6 +369,34 @@ mod tests {
         let kept = in_tray();
         with(|shell| shell.kept = false);
         assert_eq!(kept, cfg!(any(windows, target_os = "macos")));
+    }
+    #[test]
+    fn a_question_stands_as_a_notice_that_leads_to_its_agent_only_while_it_waits() {
+        use crate::approvals::{answer_telling, key, unless_allowed_telling, Asking};
+        use std::cell::RefCell;
+
+        let told = RefCell::new(Vec::new());
+        let ask = |category, summary: &str| {
+            let key = key("noted", &[summary]);
+            let asking = Asking::by("noted", "Codex", category, summary.to_owned(), key);
+            assert!(unless_allowed_telling(asking, &[], |one| told.borrow_mut().push(one)).is_err());
+            told.borrow().last().cloned().expect("told")
+        };
+        let paying = ask(Category::Paying, "Pay 5 EUR");
+        let stands = |event| about(event).expect("about a notice").1;
+        let pays = stands(paying.clone()).expect("a notice");
+        let lead = json!({ "to": "agent", "agent": "noted" }).to_string();
+        assert_eq!((pays.title, pays.body, pays.lead), ("Codex".into(), "Pay 5 EUR".into(), lead));
+        let pairs = stands(ask(Category::Pairing, "Cursor")).expect("a notice");
+        assert_eq!(
+            (pairs.title.as_str(), pairs.lead.as_str()),
+            ("Cursor wants to connect", NOWHERE)
+        );
+        answer_telling(&pays.tag, true, |_| {}, |one| told.borrow_mut().push(one)).expect("known");
+        let answered = told.borrow().last().cloned().expect("told");
+        let (tag, gone) = about(answered).expect("about a notice");
+        assert!(tag == pays.tag && gone.is_none());
+        assert!(stands(paying).is_none());
     }
     #[test]
     fn an_agent_is_connected_for_ten_minutes_after_its_last_call() {

@@ -248,7 +248,6 @@ pub struct Host {
     pub unseen: fn(&AppHandle),
     pub quit: fn(&AppHandle),
     pub in_tray: fn() -> bool,
-    pub notify: fn(&AppHandle, String, String),
 }
 static HOST: std::sync::OnceLock<Host> = std::sync::OnceLock::new();
 pub(crate) fn host() -> Option<&'static Host> {

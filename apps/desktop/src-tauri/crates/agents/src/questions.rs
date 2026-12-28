@@ -193,25 +193,18 @@ fn settled(app: &AppHandle, which: impl Fn(&Held) -> bool, said: &Said) -> bool 
     !ids.is_empty()
 }
 fn show(app: &AppHandle, name: &str, asked: &Question) {
-    let window = orden_base::labels::host(app).map(|one| one.label().to_owned());
     let question = (asked.kind != AskKind::Notice).then_some(&asked.id);
     let reply = (asked.kind == AskKind::Text).then(|| notices::Reply {
         placeholder: asked.placeholder.clone().unwrap_or_default(),
         send: "Send".to_owned(),
     });
-    let _ = notices::show(
-        app,
-        &window.unwrap_or_default(),
-        notices::Notice {
-            tag: asked.id.clone(),
-            title: name.to_owned(),
-            body: asked.message.clone(),
-            from: String::new(),
-            silent: false,
-            lead: json!({ "to": "agent", "agent": asked.agent, "question": question }).to_string(),
-            reply,
-        },
-    );
+    let notice = notices::Notice {
+        body: asked.message.clone(),
+        lead: json!({ "to": "agent", "agent": asked.agent, "question": question }).to_string(),
+        reply,
+        ..shell::notice(&asked.id, name)
+    };
+    shell::show(app, notice);
 }
 #[tauri::command(async)]
 pub fn agents_reply(app: AppHandle, id: String, answer: Option<String>) -> bool {

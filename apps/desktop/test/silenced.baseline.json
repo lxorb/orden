@@ -120,7 +120,7 @@
   "apps/desktop/src/lib/agents/src/access/AccountSteps.svelte": 1,
   "apps/desktop/src/lib/agents/src/page-facts.test.ts": 3,
   "apps/desktop/src/lib/agents/src/ui/activity.svelte.ts": 1,
-  "apps/desktop/src/lib/agents/src/ui/live.svelte.ts": 2,
+  "apps/desktop/src/lib/agents/src/ui/live.svelte.ts": 1,
   "apps/desktop/src/lib/ai-providers/src/AddAccount.svelte": 2,
   "apps/desktop/src/lib/ai-sidebar/src/Answer.svelte": 1,
   "apps/desktop/src/lib/ai-sidebar/src/ChatPanel.svelte": 1,

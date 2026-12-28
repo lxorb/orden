@@ -63,7 +63,6 @@
   "apps/desktop/src/lib/agents/src/settings/sessions.test.ts": 2,
   "apps/desktop/src/lib/agents/src/settings/sites.test.ts": 1,
   "apps/desktop/src/lib/agents/src/ui/AgentSession.effect.test.ts": 4,
-  "apps/desktop/src/lib/agents/src/ui/live.effect.test.ts": 2,
   "apps/desktop/src/lib/agents/src/ui/marks.test.ts": 2,
   "apps/desktop/src/lib/agents/src/ui/session.test.ts": 2,
   "apps/desktop/src/lib/agents/src/ui/watching.test.ts": 1,

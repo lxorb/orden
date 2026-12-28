@@ -36,7 +36,6 @@ pub struct Host {
     pub close_tabs: fn(&AppHandle),
     pub left: fn(&str),
     pub turned: fn(),
-    pub page_up: fn(&AppHandle, &str) -> bool,
     pub hold_stop: fn(&AppHandle, Option<String>) -> Option<String>,
     pub quit: fn(&AppHandle),
     pub shown: fn(&AppHandle),

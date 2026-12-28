@@ -11,7 +11,7 @@ export interface ChatReplied {
 }
 export type NoticeLead =
   | ChatLead
-  | { readonly to: 'agent'; readonly agent: string; readonly question?: string; readonly approval?: string }
+  | { readonly to: 'agent'; readonly agent: string; readonly question?: string }
   | { readonly to: 'note'; readonly path: string }
   | { readonly to: 'tab'; readonly tab: string }
   | { readonly to: 'todos' }

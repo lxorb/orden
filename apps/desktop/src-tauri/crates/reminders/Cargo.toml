@@ -45,6 +45,9 @@ windows = { workspace = true, features = [
   "UI_Notifications",
 ] }
 
+[target.'cfg(target_os = "linux")'.dependencies]
+zbus.workspace = true
+
 [dev-dependencies]
 orden-base = { path = "../base", features = ["testing"] }
 tempfile.workspace = true

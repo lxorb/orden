@@ -298,6 +298,9 @@ pub fn status(agent: &str, id: &str) -> Option<Approval> {
 pub fn any(id: &str) -> Option<Approval> {
     latest(|one| one.id == id)
 }
+pub fn waits(id: &str) -> bool {
+    any(id).is_some_and(|one| one.answer == ApprovalAnswer::Pending)
+}
 pub fn waiting_on(agent: &str, tab: &str, category: Category) -> Option<Approval> {
     latest(|one| one.agent == agent && one.tab.as_deref() == Some(tab) && one.category == category)
 }

@@ -1,3 +1,5 @@
+#[cfg(target_os = "linux")]
+mod linux;
 #[cfg(target_os = "macos")]
 pub(crate) mod macos;
 #[cfg(any(windows, test))]
@@ -142,16 +144,11 @@ fn shown(
     {
         macos::show(app, window, notice, id, up)
     }
-    #[cfg(not(any(windows, target_os = "macos")))]
+    #[cfg(target_os = "linux")]
     {
-        let _ = (window, id, up);
-        let (app, title, body) = (app.clone(), notice.title.clone(), notice.body.clone());
-        let on_the_window = app.clone();
-        let _ = on_the_window.run_on_main_thread(move || {
-            if let Some(host) = crate::reminders::host() {
-                (host.notify)(&app, title, body);
-            }
-        });
+        let _ = (app, window, id, up);
+        let (title, body) = (notice.title.clone(), notice.body.clone());
+        orden_base::lane::aside(move || linux::show(&title, &body));
         Ok(())
     }
 }

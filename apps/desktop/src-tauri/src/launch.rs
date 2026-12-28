@@ -221,9 +221,6 @@ fn second_launch(app: &AppHandle, one: &Heard, argv: &[String], pdfs: Vec<std::p
     }
     deliver(app);
 }
-pub fn page_up(app: &AppHandle, label: &str) -> bool {
-    app.try_state::<Pending>().is_some_and(|pending| pending.is_listening(label))
-}
 fn without_ours(argv: &[String]) -> Vec<String> {
     argv.iter()
         .filter(|one| one.as_str() != BACKGROUND_FLAG && !crate::hotkeys::Which::is_flag(one))

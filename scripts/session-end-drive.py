@@ -11,6 +11,7 @@ from ctypes import wintypes
 from typing import Any, NamedTuple
 from fresh_app import emptied, ended, fresh, reports_of
 from native_app import Driven, Hand, run, waited
+from native_app import press as press_on
 ASKED = ["nl-NL"]
 WITHIN = 5
 OWED = "Typed just before the session ended"
@@ -173,10 +174,16 @@ def pressed(app: Driven, folder: pathlib.Path) -> list[str]:
         raise SystemExit("the quick add, which keeps the app up without a window, did not open")
     notice = {"tag": "drive", "title": "Pressed by the drive", "body": "", "from": "", "silent": True, "lead": json.dumps({"to": "note", "path": notes[0]}), "reply": None}
     link = "orden://reminder?act=%s&id=00ff&n=00ff"
-    for name, press, leads in [("a notification", lambda: card_pressed(hand), notes[0]), ("a reminder", lambda: app.spawn(link % "open"), notes[1]), ("Done", lambda: app.spawn(link % "done"), None)]:
-        shown = app.eval(f"await orden.workspace.open({json.dumps(notes[1])}); await orden.invoke('notice_show', {{ notice: {json.dumps(notice)} }}); return true", 30)
-        if shown is not True:
-            raise SystemExit(f"the notification was not shown: {shown}")
+    shown = app.eval(f"await orden.invoke('notice_show', {{ notice: {json.dumps(notice)} }}); return true", 30)
+    if shown is not True:
+        raise SystemExit(f"the notification was not shown: {shown}")
+    def paired() -> None:
+        said = app.answer("", 30, "agent_pair", {"client": "Driver"})
+        if said.get("status") != "needs_approval":
+            raise SystemExit(f"a client that asks to connect was told {said}")
+        card_pressed(hand)
+    for name, press, leads in [("a notification", lambda: card_pressed(hand), notes[0]), ("a reminder", lambda: app.spawn(link % "open"), notes[1]), ("Done", lambda: app.spawn(link % "done"), None), ("a notice about an agent", paired, notes[1])]:
+        app.eval(f"await orden.workspace.open({json.dumps(notes[1])}); return true", 30)
         app.eval("await orden.invoke('tray_keep', { on: true }); await orden.invoke('quick_add_hide', { raise: false }); requestAnimationFrame(() => orden.invoke('plugin:window|destroy', { label: 'main' })); return true", 30)
         if waited(lambda: not documents_of(pid), 20) is not True or app.process.poll() is not None:
             raise SystemExit(f"the app is not in the tray without a window: windows {documents_of(pid)}, ended {app.process.poll()}")
@@ -196,6 +203,10 @@ def pressed(app: Driven, folder: pathlib.Path) -> list[str]:
         if app.until("return (await orden.invoke('notices_pressed')).length === 0 || null", 10) is not True:
             wrong.append(f"a press on {name} was still held after its window had it")
         print(f"a press on {name} without a window {'brought one up' if leads else 'loaded one that stayed hidden until Orden was opened'}", flush=True)
+    stands = "(await orden.invoke('notices_up')).some((one) => one.lead === 'null')"
+    if app.until(f"return {stands} || null", 10) is not True:
+        wrong.append("the notice of a client that waits for its answer does not stand")
+    press_on(app, ".pairing button", f"return !{stands}", words="Don’t allow")
     return wrong
 def walk(app: Driven, args: argparse.Namespace) -> None:
     folder = reports_of(args.identifier)
