@@ -397,6 +397,9 @@ mod tests {
         let (tag, gone) = about(answered).expect("about a notice");
         assert!(tag == pays.tag && gone.is_none());
         assert!(stands(paying).is_none());
+        let goes = |event| about(event).filter(|(_, notice)| notice.is_none()).map(|(tag, _)| tag);
+        assert_eq!(goes(Event::Resumed { agent: String::new() }).as_deref(), Some(STOPPED));
+        assert_eq!(goes(Event::Connected { agents: Vec::new() }).as_deref(), Some(HIDDEN));
     }
     #[test]
     fn an_agent_is_connected_for_ten_minutes_after_its_last_call() {
