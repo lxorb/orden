@@ -64,7 +64,7 @@ function startRight(stops: Stops): void {
     void import('./terminal/src/api')
   }
   void import('./scratchpad/src/api').then((one) => one.wakeScratchpad())
-  void noteParts()
+  if (!isNative) void noteParts()
   void import('./pdf/src/api')
   void blankTabs()
   void import('./overview/src/api').then((one) => one.wakeFaces())
