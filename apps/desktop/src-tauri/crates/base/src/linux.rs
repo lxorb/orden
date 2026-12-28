@@ -2,6 +2,13 @@ use std::sync::OnceLock;
 
 const TOKEN: &str = "XDG_ACTIVATION_TOKEN";
 const STARTUP_ID: &str = "DESKTOP_STARTUP_ID";
+#[cfg(target_env = "gnu")]
+const ARENAS: i32 = 2;
+#[cfg(target_env = "gnu")]
+#[allow(unsafe_code, reason = "glibc takes the number of its arenas by a call of C")]
+pub fn few_arenas() {
+    unsafe { libc::mallopt(libc::M_ARENA_MAX, ARENAS) };
+}
 pub fn prepare() {
     if let Some(token) = std::env::var(TOKEN).ok().filter(|token| !token.is_empty()) {
         if std::env::var_os(STARTUP_ID).is_none() {

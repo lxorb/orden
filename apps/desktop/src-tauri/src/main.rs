@@ -2,6 +2,8 @@
 use orden_lib as orden;
 
 fn main() {
+    #[cfg(all(target_os = "linux", target_env = "gnu"))]
+    orden_base::linux::few_arenas();
     #[cfg(desktop)]
     if let Some(code) = orden::terminal_hold() {
         std::process::exit(code);
