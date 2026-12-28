@@ -1,5 +1,5 @@
-import { account, arriving, GUEST_WAS, type SignIn, type SpaceRole } from '../../accounts/src/api'
-import { forget, isDesktop, joinPath, log, storedText, within } from '../../platform/src/api'
+import { account, arriving, type SignIn, type SpaceRole } from '../../accounts/src/api'
+import { isDesktop, joinPath, log, within } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
 import { homeFollowed } from '../../left-spaces/src/api'
 import { untrack } from 'svelte'
@@ -75,25 +75,24 @@ class Sync {
     })
   }
   private begin() {
-    const { user, guest } = account
+    const { user, guest, guestsOwed } = account
     if (!user) {
       if (guest) this.startEngine()
       return
     }
-    const was = storedText(GUEST_WAS)
-    if (was === null) {
+    if (!guestsOwed.length) {
       this.startEngine()
       return
     }
     const mine = this.generation
-    void this.handedOver(was).then(() => {
+    void Promise.all(guestsOwed.map((one) => this.handedOver(one))).then(() => {
       if (mine === this.generation) this.startEngine()
     })
   }
   private async handedOver(guestId: string): Promise<void> {
     try {
       const { runner } = await untilLoaded(() => import('../../sync-client/src/api'))
-      if (await runner.handOver(guestId)) forget(GUEST_WAS)
+      if (await runner.handOver(guestId)) account.handedOver(guestId)
     } catch (error) {
       log('warn', `sync: what the guest here left unsent was not handed over - ${String(error)}`)
     }

@@ -89,6 +89,22 @@ test('it is owed to the account the guest became, whoever signs in after it', as
   expect(owed()).toBeNull()
   expect(JSON.parse(handed() ?? '')).toMatchObject({ account: 'u1', mirrors: { '/Here': { spaceId: 's' } } })
 })
+test('each of two guests is owed to its own account until it is handed over', async () => {
+  site.up = false
+  arrives()
+  await signIn('u1', 'guest:g')
+  await tried(1)
+  await signOut()
+  await signIn('u2', 'guest:h')
+  await tried(3)
+  expect(owed()).toBe('g h')
+  await signOut()
+  site.up = true
+  await signIn('u1')
+  await tried(5)
+  expect(owed()).toBe('h')
+  expect(JSON.parse(handed() ?? '')).toMatchObject({ account: 'u1', mirrors: { '/Here': { spaceId: 's' } } })
+})
 test('it is owed no longer once that account is deleted', async () => {
   site.up = false
   arrives()

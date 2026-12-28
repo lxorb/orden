@@ -14,6 +14,7 @@ import {
   isRecord,
   isString,
   Kept,
+  KeptText,
   recordOf,
   BYTES_WITHIN,
   fetchInTime,
@@ -36,7 +37,7 @@ const LAST_KNOWN = 'orden:account-known'
 const BEFORE_KNOWN = ['orden:todos-owner', 'orden:session-owner']
 const CHAT_SPACES = 'orden:chat-spaces'
 const OLD_KEYS = [CHAT_SPACES, ...BEFORE_KNOWN]
-export const GUEST_WAS = 'orden:guest-was'
+const GUESTS_OWED = 'orden:guest-was'
 const BECAME = 'orden:guests-became'
 const NOBODY = ''
 const idsIn = (saved: unknown): Held['chats'] => (Array.isArray(saved) ? saved.filter(isString) : undefined)
@@ -113,6 +114,17 @@ class Holder extends SpaceList {
   }
   heardGuest(guest: Guest) {
     if (this.token && (this.who ?? guestId(guest)) === guestId(guest)) this.visitor = guest
+  }
+  private readonly owing = new KeptText<readonly string[]>(
+    GUESTS_OWED,
+    (text) => text?.split(' ') ?? [],
+    (ids) => ids.join(' ') || null,
+  )
+  get guestsOwed(): readonly string[] {
+    return this.owing.now
+  }
+  handedOver(guest: string): void {
+    this.owing.change((ids) => ids.filter((one) => one !== guest))
   }
   private readonly became = new Kept(BECAME, (saved) => recordOf(saved, isString))
   readonly who = $derived.by((): string | null => {
@@ -326,7 +338,8 @@ class Holder extends SpaceList {
     if (user) {
       const { id } = user
       this.became.change((names) => ({ ...without(names, id), ...(was ? { [was]: id } : {}) }))
-      if (was) keep(GUEST_WAS, was.slice(GUEST.length))
+      const guest = was?.slice(GUEST.length)
+      if (guest) this.owing.change((ids) => [...ids.filter((one) => one !== guest), guest])
     }
     this.leaveFor(token, user?.id ?? (guest ? guestId(guest) : null))
     if (user) this.settling.begin(user.id)
@@ -413,8 +426,8 @@ class Holder extends SpaceList {
   }
   private whoseStays(): Here | undefined {
     const account = this.whoIsIn()
-    const was = storedText(GUEST_WAS)
-    return account === undefined ? undefined : { account, owners: [this.who, was && GUEST + was] }
+    const owners = [this.who, ...this.guestsOwed.map((one) => GUEST + one)]
+    return account === undefined ? undefined : { account, owners }
   }
   private nobody() {
     this.settling.stop()

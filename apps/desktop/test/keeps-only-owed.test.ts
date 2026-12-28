@@ -204,3 +204,22 @@ test('the sync store of a sign-out that was cut short goes, unless it holds what
   await account.signOut()
   await vi.waitFor(async () => expect(await stay()).toEqual(owes))
 })
+test('what two guests are still owed stays with a version that takes the two for one guest', async () => {
+  const rows = [
+    put('spaces', { space_id: 's', root: '/Here', cursor: 1, role: 'owner', store: null }),
+    put('outbox', { op_id: 'o', space_id: 's', op: new Uint8Array([1]), seen: 0, made_at: 1 }),
+  ]
+  const left = async () => {
+    const now = await held()
+    return ['guest:a', 'guest:b'].map((who) => [now[`orden-sync:${who}/spaces`], now[`orden-sync:${who}/outbox`]])
+  }
+  for (const who of ['guest:a', 'guest:b']) {
+    const store = await openSyncStore(who)
+    await store.write(rows)
+    await store.close()
+  }
+  const before = await left()
+  expect(before.flat()).not.toContain(undefined)
+  await keepOnlyOwed(() => ({ account: 'u', owners: ['u', 'guest:a b'] }))
+  expect(await left()).toEqual(before)
+})
