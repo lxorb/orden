@@ -562,7 +562,6 @@
           {/if}
           <Go
             label="Send"
-            square={8}
             stops={chat.stoppable && !chat.text.trim()}
             disabled={!chat.text.trim() && !chat.chips.length}
             onstop={() => chat.stop()}
@@ -753,8 +752,6 @@
     field-sizing: content;
   }
   .controls {
-    --go: 26px;
-    --go-gap: 2px;
     container-type: inline-size;
     display: flex;
     align-items: center;

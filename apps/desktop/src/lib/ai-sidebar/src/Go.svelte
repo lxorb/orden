@@ -6,19 +6,16 @@
   interface Props {
     label: string
     stops: boolean
-    square: number
     disabled: boolean
     onstop: () => void
     onsend: () => void
   }
-  const { label, stops, square, disabled, onstop, onsend }: Props = $props()
+  const { label, stops, disabled, onstop, onsend }: Props = $props()
 </script>
 
 {#if stops}
   <button class="go" title="Stop" aria-label="Stop" onclick={onstop}>
-    <svg viewBox="0 0 13 13" aria-hidden="true"
-      ><rect x={6.5 - square / 2} y={6.5 - square / 2} width={square} height={square} rx={square * 0.17} /></svg
-    >
+    <svg viewBox="0 0 13 13" aria-hidden="true"><rect x="2.5" y="2.5" width="8" height="8" rx="1.4" /></svg>
   </button>
 {:else}
   <button
@@ -36,14 +33,15 @@
 
 <style>
   .go {
+    --size: 26px;
+    --inset: calc((var(--go-line, var(--size)) - var(--size)) / 2);
     flex: none;
     display: grid;
     place-items: center;
-    width: var(--go);
-    height: var(--go);
-    margin: 0;
-    margin-block-end: var(--go-inset, 0);
-    margin-inline-start: var(--go-gap, 0);
+    width: var(--size);
+    height: var(--size);
+    margin-block: 0 var(--inset);
+    margin-inline: calc(var(--space-1) / 2) var(--inset);
     padding: 0;
     border: 0;
     border-radius: 50%;

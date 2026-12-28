@@ -134,7 +134,6 @@
       {/if}
       <Go
         label="Ask"
-        square={5}
         stops={quick.running}
         disabled={!now.question.trim() && !now.texts.length}
         onstop={() => quick.stop()}
@@ -249,20 +248,19 @@
   .quick {
     --screen-width: var(--screen-list);
     --quick-inset: var(--space-3);
-    --go: 28px;
-    --go-inset: calc((var(--text-base) * 1.4 + 2 * var(--space-3) - 28px) / 2);
     z-index: var(--z-screen);
     display: flex;
     flex-direction: column;
     overflow: hidden;
   }
   .field {
+    --go-line: calc(var(--text-base) * 1.4 + 2 * var(--space-3));
     flex: none;
     align-items: flex-end;
     min-height: 0;
     width: calc(100% - 2 * var(--quick-inset));
     margin: var(--quick-inset) var(--quick-inset) 0;
-    padding: 0 var(--go-inset) 0 0;
+    padding: 0;
     border: 1px solid var(--line);
     border-radius: var(--radius-lg);
     background: var(--surface);
@@ -283,7 +281,8 @@
   .voice {
     flex: none;
     display: grid;
-    margin: 0 2px calc(var(--go-inset) + 2px) 0;
+    align-items: center;
+    height: var(--go-line);
   }
   .chips {
     flex: none;
@@ -376,8 +375,6 @@
   }
   .side {
     --quick-inset: var(--space-2);
-    --go: 28px;
-    --go-inset: calc((var(--text-base) * 1.4 + 2 * var(--space-3) - 28px) / 2);
     flex: none;
     display: flex;
     flex-direction: column;
