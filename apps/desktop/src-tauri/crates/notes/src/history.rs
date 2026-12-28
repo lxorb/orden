@@ -8,6 +8,7 @@ use tauri::{AppHandle, Manager as _};
 
 use orden_base::carry::{entries_of, rename_new};
 use orden_base::clock;
+use orden_base::kept::delete_own_file;
 use orden_base::one_app::DataFolder;
 use orden_base::paths::{
     cannot, config_dir, data_dir, folded, folder_key, if_there, kept_folder, lies_in, made,
@@ -82,8 +83,8 @@ pub(crate) fn keep_in(root: &Path, path: &str, content: &str) -> Result<(), Stri
     Ok(())
 }
 fn drop_version(snapshot: &Path) -> bool {
-    let _ = fs::remove_file(snapshot.with_extension(OLD_SOURCE));
-    fs::remove_file(snapshot).is_ok()
+    let _ = delete_own_file(snapshot.with_extension(OLD_SOURCE));
+    delete_own_file(snapshot).is_ok()
 }
 #[tauri::command(async)]
 pub fn list_snapshots(app: AppHandle, path: String) -> Result<Vec<Snapshot>, String> {
@@ -148,8 +149,8 @@ pub fn purge_snapshots(app: AppHandle, days: u64) -> Result<usize, String> {
             dropped += usize::from(drop_version(&note.join(format!("{at}.md"))));
         }
         if snapshot_files(note).is_ok_and(|left| left.is_empty()) {
-            let _ = fs::remove_file(note.join(ORIGIN));
-            let _ = fs::remove_dir(note);
+            let _ = delete_own_file(note.join(ORIGIN));
+            let _ = orden_base::carry::remove_empty(note);
         }
     }
     Ok(dropped)

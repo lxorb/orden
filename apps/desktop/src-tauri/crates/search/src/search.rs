@@ -313,7 +313,7 @@ mod tests {
         assert!(Arc::ptr_eq(&first, &read().expect("the words")), "read twice");
         orden_base::paths::put(&note, "the quarter plan, rewritten").expect("the rewrite");
         assert_eq!(read().as_deref(), Some("the quarter plan, rewritten"));
-        fs::remove_file(&note).expect("the note removed");
+        orden_base::kept::delete_own_file(&note).expect("the note removed");
         assert_eq!(read(), None);
         let huge = dir.path().join("Dump.md");
         orden_base::paths::draft_file(&huge)
@@ -328,10 +328,7 @@ mod tests {
         let note = dir.path().join("Plan.md");
         let written = |words: &str, at: SystemTime| {
             orden_base::paths::put(&note, words).expect("written");
-            fs::File::options()
-                .write(true)
-                .open(&note)
-                .and_then(|file| file.set_modified(at))
+            orden_base::paths::stamped(&note, fs::FileTimes::new().set_modified(at))
                 .expect("its time");
         };
         let at = UNIX_EPOCH + Duration::new(1_700_000_000, 500_000_100);

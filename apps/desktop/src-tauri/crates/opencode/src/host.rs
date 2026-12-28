@@ -421,7 +421,7 @@ http.server.ThreadingHTTPServer(("127.0.0.1", int(sys.argv[-1])), Server).serve_
         assert_eq!(restart(named("updated")).state, State::Restarting);
         assert_eq!(prompt(), "key");
         long_unused();
-        std::fs::remove_file(&busy).expect("idle");
+        orden_base::kept::delete_own_file(&busy).expect("idle");
         assert_eq!(start(named("updated")).expect("updated").state, State::Ready);
         assert_eq!(prompt(), "updated");
 

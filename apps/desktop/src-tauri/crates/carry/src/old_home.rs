@@ -135,7 +135,7 @@ pub fn keep_after_move(text: String) -> Result<(), String> {
 pub fn drop_after_move() {
     forget_given_after();
     if let Some(file) = after_move() {
-        let _ = fs::remove_file(file);
+        let _ = orden_base::kept::delete_own_file(file);
     }
 }
 fn homes_of(pairs: Vec<(PathBuf, PathBuf)>) -> Vec<Home> {
@@ -192,7 +192,7 @@ fn merged(old: &Path, new: &Path) -> bool {
     for child in children.flatten() {
         any |= merged(&child.path(), &new.join(child.file_name()));
     }
-    let _ = fs::remove_dir(old);
+    let _ = orden_base::carry::remove_empty(old);
     any
 }
 fn named(path: Option<&Path>, name: &str) -> bool {
@@ -320,8 +320,8 @@ mod tests {
         assert!(new.join("settings.json").is_file());
         let pairs = vec![(old.clone(), new.clone())];
         assert_eq!(left_behind(&pairs), vec![old.to_string_lossy().into_owned()]);
-        fs::remove_file(old.join("Spaces/a.md")).unwrap();
-        fs::remove_dir(old.join("Spaces")).unwrap();
+        orden_base::kept::delete_own_file(old.join("Spaces/a.md")).unwrap();
+        orden_base::carry::remove_empty(old.join("Spaces")).unwrap();
         fs::create_dir_all(old.join("EBWebView")).unwrap();
         assert!(left_behind(&pairs).is_empty());
         orden_base::carry::delete(&old).unwrap();

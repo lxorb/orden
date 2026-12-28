@@ -12,7 +12,7 @@ use crate::gone::{is_gone, says_gone};
 #[cfg(desktop)]
 use crate::kept::Word;
 use crate::mark::{look_at, FileMark, Looked};
-use crate::Held as _;
+use crate::{carry::raw, Held as _};
 
 pub const MARKDOWN: [&str; 4] = ["md", "markdown", "mdown", "mkd"];
 pub const TRASH: &str = ".trash";
@@ -143,7 +143,7 @@ fn held_moved(from: &Path, to: &Path, clear: bool) {
     }
     let source = highlights_of(from);
     if clear {
-        let _ = fs::remove_file(highlights_of(to));
+        let _ = raw::remove_file(&highlights_of(to));
     }
     if source.exists() {
         let _ = crate::carry::move_whole(&source, &highlights_of(to), "move");
@@ -182,17 +182,17 @@ pub fn copy_held(from: &Path, to: &Path) {
             let _ = crate::carry::copy_over(&source, &highlights_of(to));
         }
     } else if is_gone(&source) {
-        let _ = fs::remove_file(highlights_of(to));
+        let _ = raw::remove_file(&highlights_of(to));
     }
 }
 pub fn drop_held(file: &Path) {
     if is_pages(file) {
         let paper = paper_of(file);
-        if fs::remove_file(&paper).is_ok() {
+        if raw::remove_file(&paper).is_ok() {
             drop_held(&paper);
         }
     } else if is_pdf(file) {
-        let _ = fs::remove_file(highlights_of(file));
+        let _ = raw::remove_file(&highlights_of(file));
     }
 }
 pub fn cannot(verb: &str, path: &Path, error: &impl Display) -> String {
@@ -212,7 +212,7 @@ pub fn made(dir: &Path) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|error| cannot("create", dir, &error))?;
     new.iter().rev().try_for_each(|one| crate::carry::settled(one)).map_err(|error| {
         for one in &new {
-            let _ = fs::remove_dir(one);
+            let _ = raw::remove_dir(one);
         }
         cannot("create", dir, &error)
     })
@@ -912,7 +912,7 @@ pub(crate) fn whole_as_left(
     Ok((file, bytes))
 }
 fn opened(path: &Path, pour: bool) -> std::io::Result<fs::File> {
-    let mut options = fs::OpenOptions::new();
+    let mut options = raw::opening();
     options.read(true).write(pour);
     #[cfg(any(target_os = "linux", target_os = "macos"))]
     {
@@ -984,7 +984,33 @@ pub fn write_into_draft(target: &Path, bytes: &[u8]) -> Result<(), String> {
         .map_err(|error| cannot("write", target, &error))
 }
 pub fn draft_file(target: impl AsRef<Path>) -> std::io::Result<fs::File> {
-    fs::OpenOptions::new().write(true).create(true).truncate(true).open(target)
+    raw::opening().write(true).create(true).truncate(true).open(target)
+}
+pub fn added_to(own: impl AsRef<Path>) -> std::io::Result<fs::File> {
+    raw::opening().create(true).append(true).open(own)
+}
+pub fn open_again(own: impl AsRef<Path>) -> std::io::Result<fs::File> {
+    raw::opening().read(true).append(true).open(own)
+}
+pub fn lock_file(own: impl AsRef<Path>) -> std::io::Result<fs::File> {
+    raw::opening().read(true).write(true).create(true).truncate(false).open(own)
+}
+#[cfg(target_os = "linux")]
+pub fn itself(path: &Path) -> std::io::Result<fs::File> {
+    use std::os::unix::fs::OpenOptionsExt as _;
+    raw::opening().read(true).custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW).open(path)
+}
+pub fn stamped(path: impl AsRef<Path>, times: fs::FileTimes) -> std::io::Result<()> {
+    #[cfg(windows)]
+    let mut options = raw::opening();
+    #[cfg(windows)]
+    let file = {
+        use std::os::windows::fs::OpenOptionsExt as _;
+        options.access_mode(windows::Win32::Storage::FileSystem::FILE_WRITE_ATTRIBUTES.0).open(path)
+    };
+    #[cfg(not(windows))]
+    let file = fs::File::open(path);
+    file?.set_times(times)
 }
 pub fn write_in_place(target: &Path, bytes: &[u8]) -> Result<(), String> {
     into_place(target, bytes, |file| poured(file, bytes, cfg!(windows)))
@@ -1104,23 +1130,17 @@ pub fn replace_if(
 ) -> Result<Put, String> {
     let temp = staged(target, bytes, false)?;
     if !still() {
-        let _ = fs::remove_file(&temp);
         return Ok(Put::Changed);
     }
-    let done = swapped(&temp, target).map_err(|error| cannot("save", target, &error));
-    done.map(|()| Put::Replaced)
+    let done = crate::carry::replace(&temp, target);
+    done.map(|()| Put::Replaced).map_err(|error| cannot("save", target, &error))
 }
 pub(crate) fn replaced(
     target: &Path,
     bytes: &[u8],
     private: bool,
 ) -> Result<std::io::Result<()>, String> {
-    Ok(swapped(&staged(target, bytes, private)?, target))
-}
-fn swapped(temp: &Path, target: &Path) -> std::io::Result<()> {
-    crate::carry::replace(temp, target).inspect_err(|_| {
-        let _ = fs::remove_file(temp);
-    })
+    Ok(crate::carry::replace(&staged(target, bytes, private)?, target))
 }
 pub(crate) fn held_open(error: &std::io::Error) -> bool {
     cfg!(windows) && matches!(error.raw_os_error(), Some(5 | 32 | 33))
@@ -1136,30 +1156,52 @@ pub(crate) fn temp_beside(target: &Path) -> Result<PathBuf, String> {
         WRITES.fetch_add(1, Ordering::Relaxed)
     )))
 }
-fn staged(target: &Path, bytes: &[u8], private: bool) -> Result<PathBuf, String> {
-    let temp = temp_beside(target)?;
-    match spill(&temp, bytes, private) {
-        Ok(()) => Ok(temp),
-        Err(error) => {
-            let _ = fs::remove_file(&temp);
-            Err(error)
-        }
+pub struct Draft(PathBuf);
+impl Draft {
+    pub fn beside(target: &Path) -> Result<Self, String> {
+        temp_beside(target).map(Self)
     }
+    pub fn alone(name: &str, bytes: &[u8]) -> std::io::Result<Self> {
+        let path = std::env::temp_dir().join(name);
+        let mut file = made_for(true).create_new(true).open(&path)?;
+        let draft = Self(path);
+        file.write_all(bytes)?;
+        Ok(draft)
+    }
+}
+impl std::ops::Deref for Draft {
+    type Target = Path;
+    fn deref(&self) -> &Path {
+        &self.0
+    }
+}
+impl Drop for Draft {
+    fn drop(&mut self) {
+        let _ = raw::remove_file(&self.0);
+    }
+}
+fn staged(target: &Path, bytes: &[u8], private: bool) -> Result<Draft, String> {
+    let temp = Draft::beside(target)?;
+    spill(&temp, bytes, private).map(|()| temp)
 }
 const TEMP_STEM: usize = 64;
 fn temp_stem(target: &Path) -> &str {
     crate::letters::within(target.file_name().and_then(OsStr::to_str).unwrap_or("file"), TEMP_STEM)
 }
-fn spill(temp: &Path, bytes: &[u8], private: bool) -> Result<(), String> {
-    let mut options = fs::OpenOptions::new();
-    options.write(true).create(true).truncate(true);
+fn made_for(private: bool) -> fs::OpenOptions {
+    let mut options = raw::opening();
+    options.write(true);
     #[cfg(unix)]
     if private {
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
     }
     #[cfg(not(unix))]
     let _ = private;
-    let mut file = options.open(temp).map_err(|error| cannot("write", temp, &error))?;
+    options
+}
+fn spill(temp: &Path, bytes: &[u8], private: bool) -> Result<(), String> {
+    let opened = made_for(private).create(true).truncate(true).open(temp);
+    let mut file = opened.map_err(|error| cannot("write", temp, &error))?;
     file.write_all(bytes).map_err(|error| cannot("write", temp, &error))?;
     file.sync_all().map_err(|error| cannot("finish writing", temp, &error))
 }
@@ -1205,9 +1247,7 @@ fn landed(target: &Path, made: std::io::Result<()>) -> Result<bool, String> {
 }
 pub fn made_new(target: &Path, bytes: &[u8]) -> Result<bool, String> {
     let temp = staged(target, bytes, false)?;
-    let made = landed(target, crate::carry::rename_new(&temp, target));
-    let _ = fs::remove_file(temp);
-    made
+    landed(target, crate::carry::rename_new(&temp, target))
 }
 pub fn claimed(
     path: &Path,
@@ -1243,7 +1283,7 @@ pub fn claimed_as(
         let made = match &temp {
             Some(temp) => crate::carry::rename_new(temp, one),
             None => fs::create_dir(one).and_then(|()| {
-                crate::carry::settled(one).inspect_err(|_| drop(fs::remove_dir(one)))
+                crate::carry::settled(one).inspect_err(|_| drop(raw::remove_dir(one)))
             }),
         };
         match landed(one, made) {
@@ -1255,9 +1295,6 @@ pub fn claimed_as(
             }
         }
     });
-    if let Some(temp) = temp {
-        let _ = fs::remove_file(temp);
-    }
     match failed.into_inner() {
         Some(error) => Err(error),
         None => Ok((!refused.get()).then_some(spot)),
@@ -1388,7 +1425,7 @@ pub(crate) fn looked_at(path: &Path, more: u32) -> std::io::Result<fs::File> {
     use std::os::windows::fs::OpenOptionsExt as _;
     use windows::Win32::Storage::FileSystem::{FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES};
 
-    fs::OpenOptions::new()
+    raw::opening()
         .access_mode(FILE_READ_ATTRIBUTES.0)
         .custom_flags(FILE_FLAG_BACKUP_SEMANTICS.0 | more)
         .open(path)
@@ -1658,7 +1695,7 @@ mod tests {
         assert_eq!(at(Some(&former)), (fresh.clone(), Some(former.clone())));
         assert_eq!(at(Some(&vault)), (fresh.clone(), Some(vault.clone())));
         assert_eq!(at(Some(&fresh)), (fresh.clone(), None));
-        std::fs::remove_file(super::SPACES_TAKEN.at(&fresh)).expect("the file");
+        crate::kept::delete_own_file(super::SPACES_TAKEN.at(&fresh)).expect("the file");
         std::fs::create_dir(super::SPACES_TAKEN.at(&fresh)).expect("one that cannot be read");
         assert_eq!(at(Some(&former)), (fresh.clone(), None));
     }
@@ -2072,12 +2109,29 @@ mod tests {
         assert_eq!(file.0, b"secondt, longer version");
     }
     #[test]
+    fn a_draft_in_the_temp_folder_is_the_run_s_own_and_goes_with_it() {
+        let name = format!("orden-draft-{}.html", std::process::id());
+        let draft = super::Draft::alone(&name, b"words").expect("a new file");
+        assert!(super::Draft::alone(&name, b"again").is_err(), "never written over");
+        assert_eq!(std::fs::read_to_string(&*draft).expect("the file"), "words");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = std::fs::metadata(&*draft).expect("its mode").permissions().mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        let path = draft.to_path_buf();
+        drop(draft);
+        assert!(!path.exists());
+    }
+    #[test]
     fn either_order_leaves_exactly_the_new_text() {
         let dir = tempfile::tempdir().expect("a temp folder");
         let target = dir.path().join("Note.md");
         for shrink_first in [true, false] {
             crate::paths::put(&target, "a first, longer version").expect("the old text");
-            let mut file = std::fs::OpenOptions::new().write(true).open(&target).expect("the note");
+            let mut file =
+                crate::carry::raw::opening().write(true).open(&target).expect("the note");
             super::poured(&mut file, b"second", shrink_first).expect("the write");
             drop(file);
             assert_eq!(std::fs::read_to_string(&target).expect("the note"), "second");
@@ -2279,12 +2333,12 @@ mod tests {
                     .expect("the mode");
             };
             let left = || crate::pours::left_in(dir.path());
-            let mut options = std::fs::OpenOptions::new();
+            let mut options = crate::carry::raw::opening();
             let file = options.read(true).write(writable).open(&target).expect("the note");
             let pour = |_: &mut std::fs::File| {
                 assert!(crate::pours::log_at(&target).exists(), "poured without a log");
                 may(0o555);
-                std::fs::OpenOptions::new().write(true).open(&target)?.write_all(b"se")?;
+                crate::carry::raw::opening().write(true).open(&target)?.write_all(b"se")?;
                 Err(std::io::Error::other("the file is mapped"))
             };
             let saved = super::into_file(&target, file, b"old", b"second", pour, || true);
@@ -2353,7 +2407,7 @@ mod tests {
         let target = dir.path().join("automation.json");
         crate::paths::put(&target, b"{\"port\":0,\"secret\":\"long enough\"}")
             .expect("the harness's file");
-        let held = std::fs::OpenOptions::new()
+        let held = crate::carry::raw::opening()
             .read(true)
             .share_mode(0x1 | 0x2)
             .open(&target)
@@ -2604,7 +2658,7 @@ mod tests {
         assert!(!held_paper(&here.join("Lecture.pdf")));
         assert!(!held_paper(&here.join("Lecture.pages")));
         let capital = here.join("Lecture.pages.PDF");
-        std::fs::remove_file(&paper).expect("the paper, gone");
+        crate::kept::delete_own_file(&paper).expect("the paper, gone");
         crate::paths::put(&capital, "%PDF").expect("a capital PDF");
         let lecture = here.join("Lecture.pages");
         assert_eq!(held_paper(&capital), paper_of(&lecture).exists());

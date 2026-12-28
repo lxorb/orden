@@ -6,7 +6,9 @@ use std::{fs, io};
 use tauri::AppHandle;
 
 use crate::notes::icloud;
-use orden_base::carry::{copy_whole, delete, entries_of, rename_new, room_in, things_in};
+use orden_base::carry::{
+    copy_whole, delete, entries_of, remove_empty, rename_new, room_in, things_in,
+};
 use orden_base::paths::{
     self, cannot, config_dir, free_spot, lies_in, made, same_bytes, same_path, write_atomically,
     SPACES_KEPT, SPACES_OUTSIDE, SPACES_TAKEN,
@@ -72,7 +74,7 @@ pub fn settle_outside(app: AppHandle) -> Result<(), String> {
     let own = paths::spaces_dir(&app)?;
     let settings = config_dir(&app)?;
     SPACES_KEPT.keep(&settings, &own.to_string_lossy())?;
-    let _ = fs::remove_file(settings.join(TAKEN));
+    let _ = orden_base::kept::delete_own_file(settings.join(TAKEN));
     *SPACES_OUTSIDE.held() = None;
     Ok(())
 }
@@ -125,7 +127,7 @@ fn whole_into(folder: &Path, own: &Path, free_in: Room) -> Result<Option<PathBuf
     copied(&real_of(folder)?, &coming, free_in)?;
     rebase_spaces_home(&coming.join(KEPT), &[(folder.to_path_buf(), own.to_path_buf())]);
     SPACES_TAKEN.keep(&coming, &folder.to_string_lossy())?;
-    let in_the_way = fs::symlink_metadata(own).is_ok() && fs::remove_dir(own).is_err();
+    let in_the_way = fs::symlink_metadata(own).is_ok() && remove_empty(own).is_err();
     let aside = in_the_way.then(|| free_spot(own, false));
     if let Some(aside) = &aside {
         rename_new(own, aside).map_err(|error| cannot("move", own, &error))?;
@@ -347,7 +349,7 @@ mod tests {
                     if over.load(Ordering::Relaxed) {
                         break;
                     }
-                    let new = fs::File::create_new(work.join(format!("new {at}.md")));
+                    let new = orden_base::paths::draft_file(work.join(format!("new {at}.md")));
                     new.and_then(|new| new.sync_all()).expect("a new file");
                     let _ = first.send(());
                 }
@@ -476,7 +478,7 @@ mod tests {
         assert_eq!(came_from(&own, &former), Ok(false));
         assert_eq!(said_in(&own.join("Else").join("Kept.md")), "of another time");
         assert!(!own.join("Work").exists());
-        fs::remove_dir(&taken).expect("the folder");
+        orden_base::carry::remove_empty(&taken).expect("the folder");
         put_text(&former.join("Work").join("Plans.md"), "# Newer plans");
         whole_into(&former, &own).expect("all of it");
         assert_eq!(said_in(&own.join("Work").join("Plans.md")), "# Newer plans");
@@ -489,7 +491,7 @@ mod tests {
         let own = data.join("Spaces");
         put_text(&former.join("Work").join("Plans.md"), "# Plans");
         whole_into(&former, &own).expect("all of it");
-        fs::remove_file(own.join("Work").join("Plans.md")).expect("the note");
+        orden_base::kept::delete_own_file(own.join("Work").join("Plans.md")).expect("the note");
         put_text(&own.join("Work").join("Plans.md"), "# Written since");
         whole_into(&former, &own).expect("all of it");
         let aside = data.join("Spaces 2").join("Work").join("Plans.md");

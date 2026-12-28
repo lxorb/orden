@@ -592,7 +592,7 @@ mod tests {
         assert_eq!(said(&settled(&heard, &[root])), ["created Box"]);
         replace(&root.join("Thought.md"), &root.join("Box").join("Thought.md")).expect("moved");
         assert_eq!(said(&settled(&heard, &[root])), ["renamed Thought.md Box/Thought.md"]);
-        fs::remove_file(root.join("Box").join("Thought.md")).expect("deleted");
+        orden_base::kept::delete_own_file(root.join("Box").join("Thought.md")).expect("deleted");
         assert_eq!(said(&settled(&heard, &[root])), ["removed Box/Thought.md"]);
         replace(&root.join("Box"), &root.join("Tmp")).expect("renamed");
         fs::create_dir(root.join("Tmp").join("Night")).expect("made");
@@ -690,7 +690,7 @@ mod tests {
         replace(&pulled, &stick).expect("the stick put back");
         heard_back_then_new(&heard, &stick);
         fs::create_dir(&other).expect("another folder");
-        fs::remove_file(&root).expect("the link let go");
+        orden_base::kept::delete_own_file(&root).expect("the link let go");
         std::os::unix::fs::symlink(&other, &root).expect("the link turned");
         heard_back_then_new(&heard, &other);
     }

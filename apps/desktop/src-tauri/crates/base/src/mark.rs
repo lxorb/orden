@@ -140,8 +140,8 @@ mod tests {
     use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
     fn set(path: &Path, at: SystemTime) {
-        let file = File::options().write(true).open(path).expect("opened");
-        file.set_modified(at).expect("a time put on it");
+        let at = fs::FileTimes::new().set_modified(at);
+        crate::paths::stamped(path, at).expect("a time put on it");
     }
     #[test]
     fn a_mark_is_said_only_once_the_file_was_left_alone_and_a_later_write_moves_it() {

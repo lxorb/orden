@@ -10,7 +10,7 @@ use tauri::{AppHandle, WebviewUrl, WebviewWindowBuilder};
 
 use orden_base::clock;
 use orden_base::labels::PRINT;
-use orden_base::paths::{cannot, chosen, picked_write};
+use orden_base::paths::{chosen, picked_write, Draft};
 use orden_base::Held as _;
 
 const SETTLE: Duration = Duration::from_millis(300);
@@ -88,12 +88,10 @@ where
         clock::now(),
         PRINTS.fetch_add(1, Ordering::Relaxed)
     );
-    let path = std::env::temp_dir().join(format!("orden-print-{job}.html"));
-    written_alone(&path, &fenced(&html)).map_err(|error| cannot("write", &path, &error))?;
-    let Ok(url) = tauri::Url::from_file_path(&path) else {
-        let _ = std::fs::remove_file(&path);
-        return Err(format!("could not address {}", path.display()));
-    };
+    let page = Draft::alone(&format!("orden-print-{job}.html"), fenced(&html).as_bytes())
+        .map_err(|error| format!("could not write the page to print: {error}"))?;
+    let url = tauri::Url::from_file_path(&*page)
+        .map_err(|()| format!("could not address {}", page.display()))?;
     let (done, waited) = mpsc::channel::<Result<Vec<u8>, String>>();
     let print = Arc::new(Mutex::new(Some(print)));
     let building =
@@ -123,14 +121,11 @@ where
         .build();
     let window = match window {
         Ok(window) => window,
-        Err(error) => {
-            let _ = std::fs::remove_file(&path);
-            return Err(format!("could not open a window to print in: {error}"));
-        }
+        Err(error) => return Err(format!("could not open a window to print in: {error}")),
     };
     let waiting = orden_base::lane::off_the_runtime(move || waited.recv_timeout(patience)).await;
     let _ = window.destroy();
-    let _ = std::fs::remove_file(&path);
+    drop(page);
     waiting.unwrap_or_else(|_| Err("the PDF took too long to write".into()))
 }
 const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; \
@@ -199,14 +194,6 @@ fn comment_end(text: &str) -> Option<usize> {
     let bang = body.find("--!>").map(|end| end + 4);
     Some(4 + plain.into_iter().chain(bang).min()?)
 }
-fn written_alone(path: &std::path::Path, html: &str) -> std::io::Result<()> {
-    use std::io::Write as _;
-    let mut opening = std::fs::OpenOptions::new();
-    opening.write(true).create_new(true);
-    #[cfg(unix)]
-    std::os::unix::fs::OpenOptionsExt::mode(&mut opening, 0o600);
-    opening.open(path)?.write_all(html.as_bytes())
-}
 fn printed(window: &Printable, page: &PdfPage) -> Result<Vec<u8>, String> {
     let call = ENGINE.get().ok_or("the engine that prints was never handed over")?.call;
     let printed = call(window.as_ref(), None, "Page.printToPDF", &printing(page), PATIENCE)?;
@@ -249,20 +236,5 @@ mod tests {
         assert!(super::fenced("<p>x").starts_with(meta));
         assert!(super::PAGE_POLICY.starts_with("default-src 'none'"));
         assert!(!super::PAGE_POLICY.contains("file:"));
-    }
-    #[test]
-    fn the_page_in_the_temp_folder_is_the_run_s_own() {
-        let dir = tempfile::tempdir().expect("a folder");
-        let path = dir.path().join("page.html");
-        super::written_alone(&path, "words").expect("a new file");
-        assert_eq!(std::fs::read_to_string(&path).expect("the file"), "words");
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt as _;
-            let mode = std::fs::metadata(&path).expect("its mode").permissions().mode();
-            assert_eq!(mode & 0o777, 0o600);
-        }
-        assert!(super::written_alone(&path, "again").is_err());
-        assert_eq!(std::fs::read_to_string(&path).expect("the file"), "words");
     }
 }

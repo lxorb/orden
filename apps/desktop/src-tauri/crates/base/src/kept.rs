@@ -3,9 +3,14 @@ use std::path::{Path, PathBuf};
 
 use serde::{de::DeserializeOwned, Serialize};
 
-use crate::paths::{cannot, first_spot, if_there, made, write_atomically, write_privately};
+use crate::paths::{
+    cannot, first_spot, if_there, made, unless_missing, write_atomically, write_privately,
+};
 use crate::Slow;
 
+pub fn delete_own_file(own: impl AsRef<Path>) -> std::io::Result<()> {
+    unless_missing(own.as_ref(), crate::carry::raw::remove_file(own.as_ref()))
+}
 pub struct Word(&'static str);
 impl Word {
     pub const fn new(file: &'static str) -> Self {
@@ -65,7 +70,7 @@ impl<T: Serialize + DeserializeOwned> Kept<T> {
             if_there(dir, fs::read_dir(dir)).map_err(|error| cannot("read", dir, &error))?;
         let copies = found.into_iter().flatten().flatten().filter(ours).map(|one| one.path());
         copies.into_iter().try_for_each(|one| {
-            fs::remove_file(&one).map_err(|error| cannot("delete", &one, &error))
+            delete_own_file(&one).map_err(|error| cannot("delete", &one, &error))
         })
     }
     fn load(&self, dir: &Path) -> Result<T, String> {
@@ -90,7 +95,7 @@ impl<T: Serialize + DeserializeOwned> Kept<T> {
         write_privately(&aside, broken)?;
         if let Err(error) = self.save(dir, &kept) {
             if fs::read(path).is_ok_and(|now| now == broken) {
-                let _ = fs::remove_file(&aside);
+                let _ = delete_own_file(&aside);
             }
             return Err(error);
         }

@@ -73,7 +73,7 @@ pub fn start(app: &AppHandle) {
     let _ = APP.set(app.clone());
     let dir = logs.join(FOLDER);
     let _ = orden_base::paths::made(&dir);
-    let _ = std::fs::remove_file(logs.join("not-responding.json"));
+    let _ = orden_base::kept::delete_own_file(logs.join("not-responding.json"));
     let version = app.package_info().version.to_string();
     report::settle(Facts {
         dir: dir.clone(),

@@ -144,13 +144,8 @@ fn identified(path: &Path) -> Option<(String, bool)> {
 #[allow(unsafe_code)]
 fn generation(path: &Path) -> Result<Option<libc::c_int>, ()> {
     use std::os::fd::AsRawFd;
-    use std::os::unix::fs::OpenOptionsExt;
 
-    let file = std::fs::OpenOptions::new()
-        .read(true)
-        .custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW)
-        .open(path)
-        .map_err(|_| ())?;
+    let file = orden_base::paths::itself(path).map_err(|_| ())?;
     let mut generation: libc::c_int = 0;
     let asked = unsafe { libc::ioctl(file.as_raw_fd(), libc::FS_IOC_GETVERSION, &mut generation) };
     if asked == 0 {
@@ -179,7 +174,7 @@ mod tests {
         let known = root_identity(&root).expect("an identity");
         assert_ne!(known, "", "this disk can be told from another");
         orden_base::paths::put(root.join("Plan.md"), "one").expect("a note");
-        fs::remove_file(root.join("Plan.md")).expect("deleted");
+        orden_base::kept::delete_own_file(root.join("Plan.md")).expect("deleted");
         assert_eq!(root_identity(&root).as_ref(), Some(&known));
         let renamed = dir.path().join("Renamed");
         orden_base::carry::replace(&root, &renamed).expect("renamed");
@@ -274,10 +269,10 @@ mod tests {
         for _ in 0..200 {
             orden_base::paths::put(&path, "one").expect("a note");
             let first = identity(&path).expect("an identity");
-            fs::remove_file(&path).expect("deleted");
+            orden_base::kept::delete_own_file(&path).expect("deleted");
             orden_base::paths::put(&path, "one").expect("made again");
             assert_ne!(identity(&path).expect("an identity"), first);
-            fs::remove_file(&path).expect("deleted again");
+            orden_base::kept::delete_own_file(&path).expect("deleted again");
         }
     }
 }

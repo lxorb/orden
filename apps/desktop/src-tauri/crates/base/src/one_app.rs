@@ -1,8 +1,9 @@
-use std::fs::{self, File, OpenOptions, TryLockError};
+use std::fs::{self, File, TryLockError};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
+use crate::kept::delete_own_file;
 pub const FILE: &str = "app.lock";
 const STARTS: &str = "starts";
 const HOLDER: &str = "holder";
@@ -62,7 +63,7 @@ impl Ticket {
     }
     pub fn done(&self) {
         for given in 0..GIVEN.len() {
-            let _ = fs::remove_file(self.at(given));
+            let _ = delete_own_file(self.at(given));
         }
     }
 }
@@ -201,7 +202,7 @@ impl DataFolder {
     pub fn says(&self, stage: &str) {
         if let Some(starts) = &self.starts {
             let holder = starts.join(HOLDER);
-            let _ = fs::remove_file(&holder);
+            let _ = delete_own_file(&holder);
             let said = format!("{} {} {stage}", std::process::id(), pids_seen_from());
             let _ = crate::paths::write_privately(&holder, said.as_bytes());
         }
@@ -211,7 +212,7 @@ impl DataFolder {
             let half = one.file_name().to_string_lossy().ends_with(HALF_WRITTEN);
             let at = one.metadata().and_then(|meta| meta.modified()).ok();
             if half && at.and_then(|at| at.elapsed().ok()).is_some_and(|age| age > WRITTEN_WITHIN) {
-                let _ = fs::remove_file(one.path());
+                let _ = delete_own_file(one.path());
             }
         }
         self.given(&GIVEN)
@@ -248,7 +249,7 @@ fn locked(path: &Path) -> io::Result<Option<File>> {
     if let Some(data) = path.parent() {
         fs::create_dir_all(data)?;
     }
-    let file = OpenOptions::new().read(true).write(true).create(true).truncate(false).open(path)?;
+    let file = crate::paths::lock_file(path)?;
     match file.try_lock() {
         Ok(()) => Ok(Some(file)),
         Err(TryLockError::WouldBlock) => Ok(None),

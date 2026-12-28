@@ -842,7 +842,7 @@ mod tests {
             let entry = enroll::Entry { program, tool, folder, orden, home: Some(home.clone()) };
             let (on, off) = (|| entry.enroll(), || entry.unenroll());
             let holds = |want: Value| assert_eq!(servers(), want, "{tool:?}");
-            std::fs::remove_file(&kept).ok();
+            orden_base::kept::delete_own_file(&kept).ok();
             on();
             on();
             holds(json!({ "orden": ours() }));
@@ -861,7 +861,7 @@ mod tests {
             holds(json!({ "other": ours(), "orden": ours() }));
             off();
             holds(json!({ "other": ours() }));
-            std::fs::remove_file(&kept).ok();
+            orden_base::kept::delete_own_file(&kept).ok();
         }
     }
     fn full_caps() -> args::Caps {

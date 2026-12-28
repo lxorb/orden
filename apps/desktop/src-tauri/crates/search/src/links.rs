@@ -782,7 +782,7 @@ mod tests {
         orden_base::paths::put(&path, "- [ ] a").expect("written");
         let (words, looked) = words_stamped(&path).expect("read");
         let stamp = stamp_of(looked);
-        std::fs::remove_file(&path).expect("removed");
+        orden_base::kept::delete_own_file(&path).expect("removed");
         assert_eq!(words, "- [ ] a");
         assert_eq!(stamp.size, 7);
         assert!(stamp.mtime > 0 && stamp.ctime > 0);

@@ -62,7 +62,7 @@ fn prune(folder: &Path) {
                 kept.push((when, path));
             }
             Some("part" | "tmp") if is_stale(&entry) => {
-                let _ = fs::remove_file(&path);
+                let _ = orden_base::kept::delete_own_file(&path);
             }
             _ => {}
         }
@@ -72,7 +72,7 @@ fn prune(folder: &Path) {
     }
     kept.sort_by_key(|one| std::cmp::Reverse(one.0));
     for (_, path) in kept.into_iter().skip(MOST_PER_SPACE) {
-        let _ = fs::remove_file(path);
+        let _ = orden_base::kept::delete_own_file(path);
     }
 }
 fn is_stale(entry: &fs::DirEntry) -> bool {
@@ -114,7 +114,7 @@ pub fn terminal_history_forget(
     let (path, gone) = match key {
         Some(key) => {
             let path = file(&root, space.as_deref(), &key)?;
-            let gone = fs::remove_file(&path);
+            let gone = orden_base::kept::delete_own_file(&path);
             (path, gone)
         }
         None => (root.clone(), orden_base::carry::delete(&root)),
@@ -182,16 +182,17 @@ mod tests {
         let space = dir.path().join("space");
         fs::create_dir_all(&space).unwrap();
         let old = std::time::SystemTime::now() - std::time::Duration::from_secs(3600);
+        let old = fs::FileTimes::new().set_modified(old);
         for turn in 0..MOST_PER_SPACE + 3 {
             let path = space.join(format!("t{turn}.json"));
             write(&path, &history("screen", 0)).unwrap();
             if turn < 3 {
-                fs::File::options().write(true).open(&path).unwrap().set_modified(old).unwrap();
+                orden_base::paths::stamped(&path, old).unwrap();
             }
         }
         let part = space.join("t0.7.part");
         orden_base::paths::put(&part, b"half").unwrap();
-        fs::File::options().write(true).open(&part).unwrap().set_modified(old).unwrap();
+        orden_base::paths::stamped(&part, old).unwrap();
         prune(&space);
         let left = fs::read_dir(&space).unwrap().count();
         assert_eq!(left, MOST_PER_SPACE);

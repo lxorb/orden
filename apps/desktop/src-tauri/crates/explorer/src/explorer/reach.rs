@@ -560,12 +560,10 @@ mod shares {
     }
     #[test]
     fn what_is_in_use_stays_and_is_not_called_binless() {
-        use std::os::windows::fs::OpenOptionsExt as _;
-
         let dir = tempfile::tempdir().expect("a folder");
         let used = dir.path().join("used.txt");
         orden_base::paths::put(&used, "used").expect("a file");
-        let held = std::fs::OpenOptions::new().read(true).share_mode(1).open(&used);
+        let held = orden_base::carry::unreadable(&used);
         let stays = crate::explorer::bin::trash(&used).expect_err("in use");
         assert!(!stays.binless, "{}", stays.why);
         drop(held);

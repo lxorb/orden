@@ -8,7 +8,8 @@ use std::time::{Duration, Instant};
 
 use base64::Engine as _;
 use flate2::read::GzDecoder;
-use orden_base::paths::{below, write_atomically};
+use orden_base::kept::delete_own_file;
+use orden_base::paths::{below, draft_file, open_again, write_atomically};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha512};
 
@@ -203,17 +204,12 @@ async fn fetched(
         }
         416 if asked.bytes.is_some_and(|bytes| bytes == have) => return Ok(()),
         _ => {
-            let _ = fs::remove_file(&part);
+            let _ = delete_own_file(&part);
             return Err(Failure::new(Kind::Http, format!("{SOURCE} answered {status}")));
         }
     }
     .unwrap_or(0);
-    let mut file = fs::OpenOptions::new()
-        .create(true)
-        .write(true)
-        .append(have > 0)
-        .truncate(have == 0)
-        .open(&part)?;
+    let mut file = if have > 0 { open_again(&part) } else { draft_file(&part) }?;
     let mut told = Instant::now();
     tell(Heard::Progress { received: have, total });
     loop {
@@ -224,7 +220,7 @@ async fn fetched(
         have += chunk.len() as u64;
         if asked.bytes.is_some_and(|bytes| have > bytes) {
             drop(file);
-            let _ = fs::remove_file(&part);
+            let _ = delete_own_file(&part);
             return Err(Failure::new(Kind::Checksum, "the package is larger than the one pinned"));
         }
         file.write_all(&chunk)?;
@@ -253,7 +249,7 @@ pub async fn download(
     let part = engines.part(version);
     let held = sha512_of(&part)?;
     if held != asked.sha512 {
-        let _ = fs::remove_file(&part);
+        let _ = delete_own_file(&part);
         return Err(Failure::new(
             Kind::Checksum,
             format!("sha512 {held}, pinned {}", asked.sha512),
@@ -267,7 +263,7 @@ pub async fn download(
     let home = engines.folder.join(version);
     let _ = orden_base::carry::delete(&home);
     orden_base::carry::rename_new(&fresh, &home)?;
-    let _ = fs::remove_file(&part);
+    let _ = delete_own_file(&part);
     tell(Heard::Done { version: version.to_owned() });
     Ok(engines.binary_of(version))
 }

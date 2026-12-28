@@ -9,9 +9,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use security_framework::os::macos::code_signing::{Flags, SecCode, SecRequirement};
 use tauri::AppHandle;
 
-use orden_base::paths::{
-    config_dir, made, not_thrown_away, spaces_dir, unless_missing, write_atomically,
-};
+use orden_base::paths::{config_dir, made, not_thrown_away, spaces_dir, write_atomically};
 
 const INBOX: &str = ".Inbox.md";
 const FRONT: &str = "inbox.txt";
@@ -112,7 +110,7 @@ fn gone(folder: &Path, id: &str) -> Result<(), String> {
         return Err(format!("{id} is not a task Shortcuts added"));
     }
     let path = folder.join(id);
-    unless_missing(&path, fs::remove_file(&path))
+    orden_base::kept::delete_own_file(&path)
         .map_err(|error| format!("could not let go of {id}: {error}"))
 }
 pub fn left_inbox(app: &AppHandle) -> Option<PathBuf> {

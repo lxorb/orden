@@ -9,7 +9,9 @@ use tauri::AppHandle;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod icloud;
 
-use orden_base::carry::{copy_whole, into_itself, move_whole, rename_unsettled, respell, settled};
+use orden_base::carry::{
+    copy_whole, into_itself, move_whole, remove_empty, rename_unsettled, respell, settled,
+};
 use orden_base::clock;
 use orden_base::gone::{is_gone, says_gone};
 use orden_base::mark::{look, FileMark, Looked};
@@ -452,7 +454,7 @@ pub fn fresh_written(
         let inside = made(into.parent().unwrap_or(top.as_path()))
             .and_then(|()| claimed_as(&into, Some(bytes), taken, |_| false));
         if !matches!(inside, Ok(Some(_))) {
-            let _ = fs::remove_dir(&top);
+            let _ = remove_empty(&top);
         }
         inside?
     };
@@ -491,7 +493,8 @@ pub async fn delete_own(app: AppHandle, path: String) -> Result<(), String> {
     trees_of(&app, &[&path])
         .held_off(move || -> Result<(), String> {
             let own = own_path(&app, &path)?;
-            stays_gone(&own, fs::remove_file(&own)).map_err(|error| cannot("delete", &own, &error))
+            stays_gone(&own, orden_base::kept::delete_own_file(&own))
+                .map_err(|error| cannot("delete", &own, &error))
         })
         .await
 }
@@ -499,7 +502,7 @@ pub fn removed_if(target: &Path, was: &Was, identity: Identity) -> Result<Wrote<
     let Some(aside) = taken_as_read(target, was, identity)? else {
         return Ok(Wrote::Changed);
     };
-    fs::remove_file(&aside)
+    orden_base::kept::delete_own_file(&aside)
         .map_err(|error| put_back(&aside, target, &cannot("delete", target, &error)))?;
     drop_held(target);
     settled(target).map(Wrote::Landed).map_err(|error| cannot("delete", target, &error))
@@ -645,7 +648,7 @@ pub async fn remove_empty_folder(
     trees_of(&app, &[&path]).held_off(move || emptied(&below_spaces(&app, &path)?)).await
 }
 pub(crate) fn emptied(target: &Path) -> Result<Option<&'static str>, String> {
-    match stays_gone(target, fs::remove_dir(target)) {
+    match stays_gone(target, remove_empty(target)) {
         Err(error) if error.kind() == std::io::ErrorKind::DirectoryNotEmpty => Ok(Some("filled")),
         Err(_) if fs::symlink_metadata(target).is_ok_and(|there| !there.is_dir()) => Ok(None),
         done => done.map(|()| None).map_err(|error| cannot("delete", target, &error)),
@@ -687,11 +690,7 @@ fn times_set(target: &Path, modified: u64, created: Option<u64>) -> Result<(), S
     };
     #[cfg(not(any(target_os = "macos", windows)))]
     let _ = created;
-    fs::File::options()
-        .write(true)
-        .open(target)
-        .and_then(|file| file.set_times(times))
-        .map_err(|error| cannot("stamp", target, &error))
+    orden_base::paths::stamped(target, times).map_err(|error| cannot("stamp", target, &error))
 }
 #[tauri::command(async)]
 pub fn file_stamp(app: AppHandle, path: String) -> Result<Option<Stamp>, String> {
@@ -922,7 +921,7 @@ mod tests {
         let nothing = Was::Nothing(super::Nothing::None);
         assert_eq!(super::deleted(&note, &nothing).took, Some(false));
         assert!(note.exists());
-        fs::remove_file(&note).expect("another program");
+        orden_base::kept::delete_own_file(&note).expect("another program");
         assert_eq!(super::deleted(&note, &nothing).took, Some(true));
         let broken = (dir.path().to_path_buf(), if cfg!(windows) { 1117 } else { 5 });
         orden_base::carry::UNFLUSHED.held().push(broken);

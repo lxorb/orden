@@ -563,7 +563,7 @@ mod tests {
             if damaged {
                 orden_base::paths::put(&library, "[{").expect("cut short");
             } else {
-                std::fs::remove_file(&library).expect("gone");
+                orden_base::kept::delete_own_file(&library).expect("gone");
             }
             let wanted = wanted().expect("made again");
             assert!(super::super::library::made_again());

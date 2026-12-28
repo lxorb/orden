@@ -2,6 +2,7 @@ pub mod catalog;
 mod device;
 mod sherpa;
 
+use orden_base::kept::delete_own_file;
 use orden_base::words::hex;
 use orden_base::Held as _;
 use std::fs;
@@ -132,7 +133,7 @@ async fn fetch_all(root: &Path, progress: &mut impl FnMut(Fetched)) -> Result<()
     }
     if !runtime_here {
         let done = unpack(&zip, runtime, &libraries);
-        let _ = fs::remove_file(&zip);
+        let _ = delete_own_file(&zip);
         done?;
     }
     Ok(())
@@ -194,7 +195,7 @@ async fn fetch_one(
     match checked {
         Ok(()) => orden_base::carry::replace(&part, path).map_err(|error| error.to_string()),
         Err(error) => {
-            let _ = fs::remove_file(&part);
+            let _ = delete_own_file(&part);
             Err(error)
         }
     }
@@ -214,7 +215,7 @@ fn unpack(zip: &Path, runtime: &Runtime, into: &Path) -> Result<(), String> {
             .map_err(|error| error.to_string())?;
         drop(out);
         if sha256_of(&part)? != pin.sha256 {
-            let _ = fs::remove_file(&part);
+            let _ = delete_own_file(&part);
             return Err(format!("{} is not the file it should be", pin.name));
         }
         orden_base::carry::replace(&part, &path).map_err(|error| error.to_string())?;

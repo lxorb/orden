@@ -82,7 +82,7 @@ fn the_paper_of_a_notebook_lands_where_nothing_was_read_and_never_over_a_paper_t
     assert_eq!(new(b"paper"), Ok(true));
     assert_eq!(new(b"other"), Ok(false));
     assert_eq!(std::fs::read(&paper).expect("kept"), b"paper");
-    std::fs::remove_file(&note).expect("only its paper left");
+    orden_base::kept::delete_own_file(&note).expect("only its paper left");
     assert_eq!(write(&note, "{}", &NONE), Ok(true));
     assert_eq!(std::fs::read_dir(dir.path()).expect("the folder").count(), 2);
 }
@@ -334,7 +334,7 @@ fn a_write_over_a_file_or_folder_gone_since_the_read_makes_neither_again() {
     orden_base::paths::put(&note, "words").expect("a note");
     orden_base::paths::put(&deep, "words").expect("a note in the folder");
     let (was, was_deep) = (read(&note), read(&deep));
-    std::fs::remove_file(&note).expect("the note deleted");
+    orden_base::kept::delete_own_file(&note).expect("the note deleted");
     orden_base::carry::delete(&folder).expect("the folder deleted");
     assert_eq!(write(&note, "mine", &was), Ok(false));
     assert_eq!(write(&deep, "mine", &was_deep), Ok(false));
@@ -463,7 +463,7 @@ fn a_note_that_cannot_be_put_back_is_there_unread_and_never_written_over_until_i
         let taken = notes::removed_if(&note, &read(&note), notes::held);
         assert_eq!(taken, Ok(notes::Wrote::Changed), "one file at a time lies aside for a name");
         assert_eq!((words(&note), words(&aside)), ("new".into(), "words".into()));
-        std::fs::remove_file(&note).expect("the new note is gone again");
+        orden_base::kept::delete_own_file(&note).expect("the new note is gone again");
         assert_eq!(asked(), Ok(()));
         assert!(!aside.exists());
         assert_eq!(words(&note), "words");
@@ -556,7 +556,7 @@ fn a_take_in_flight_in_this_process_is_waited_for_and_never_put_back() {
             orden_base::carry::replace(&note, &aside).expect("taken");
             said.send(()).expect("said");
             waiting.recv().expect("looked");
-            std::fs::remove_file(&aside).expect("removed");
+            orden_base::kept::delete_own_file(&aside).expect("removed");
             Ok(())
         }))
     };

@@ -550,7 +550,7 @@ mod tests {
             assert!(said["name"].is_string(), "{start}");
             assert!(said["permissions"].is_array(), "{start}");
         }
-        fs::remove_file(folder.path().join("manifest.json")).expect("gone");
+        orden_base::kept::delete_own_file(folder.path().join("manifest.json")).expect("gone");
         let said = serde_json::to_value(shown(kept(), folder.path())).expect("a row");
         assert_eq!(said["version"], "1.0");
         assert_eq!(said["picture"], Value::Null);

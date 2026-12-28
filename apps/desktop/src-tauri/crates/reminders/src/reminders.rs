@@ -348,7 +348,7 @@ mod tests {
         let (again, saved) = set(dir.path(), &mut last, &plan, 1000);
         assert!(saved.is_err());
         assert_eq!(again, (first.clone(), Vec::new()));
-        std::fs::remove_dir(&path).expect("out of the way");
+        orden_base::carry::remove_empty(&path).expect("out of the way");
         let (again, saved) = set(dir.path(), &mut last, &plan, 1000);
         saved.expect("kept");
         assert_eq!(again, (first.clone(), Vec::new()));
@@ -427,7 +427,7 @@ mod tests {
         let path = dir.path().join("reminder-presses.json");
         std::fs::create_dir(&path).expect("a folder in its place");
         settle(dir.path(), &mut waiting);
-        std::fs::remove_dir(&path).expect("out of the way");
+        orden_base::carry::remove_empty(&path).expect("out of the way");
         settle(dir.path(), &mut waiting);
         assert!(waiting.is_empty());
         let held = || PRESSES.read(dir.path()).expect("read");

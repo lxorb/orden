@@ -14,7 +14,7 @@ use system::{
 
 use crate::gone::is_gone;
 use crate::kept::Kept;
-use crate::paths::{cannot, held_open, lies_in, temp_beside, unnamed};
+use crate::paths::{cannot, held_open, lies_in, temp_beside, unnamed, Draft};
 use crate::Held as _;
 
 #[allow(unsafe_code)]
@@ -27,15 +27,24 @@ enum Links {
     Followed,
     Kept,
 }
-#[expect(clippy::disallowed_methods, reason = "what this file makes safe against a power cut")]
-mod raw {
+#[expect(clippy::disallowed_methods, reason = "each door of this crate goes through here")]
+pub(crate) mod raw {
     use std::{fs, io, path::Path};
 
-    pub(super) fn rename(from: &Path, to: &Path) -> io::Result<()> {
+    pub fn rename(from: &Path, to: &Path) -> io::Result<()> {
         fs::rename(from, to)
     }
-    pub(super) fn remove_dir_all(folder: &Path) -> io::Result<()> {
+    pub fn remove_dir_all(folder: &Path) -> io::Result<()> {
         fs::remove_dir_all(folder)
+    }
+    pub fn remove_file(path: &Path) -> io::Result<()> {
+        fs::remove_file(path)
+    }
+    pub fn remove_dir(folder: &Path) -> io::Result<()> {
+        fs::remove_dir(folder)
+    }
+    pub fn opening() -> fs::OpenOptions {
+        fs::OpenOptions::new()
     }
 }
 pub type Watch<'a> = &'a mut dyn FnMut(&Path, u64) -> bool;
@@ -49,11 +58,10 @@ pub fn copy_kept(source: &Path, target: &Path) -> Result<(), String> {
     copy_kept_by(source, target, &mut unwatched)
 }
 pub fn copy_over(source: &Path, target: &Path) -> Result<(), String> {
-    let temp = temp_beside(target)?;
-    copy_file(source, &temp).and_then(|()| replace(&temp, target)).map_err(|error| {
-        let _ = fs::remove_file(&temp);
-        cannot("copy", source, &error)
-    })
+    let temp = Draft::beside(target)?;
+    copy_file(source, &temp)
+        .and_then(|()| replace(&temp, target))
+        .map_err(|error| cannot("copy", source, &error))
 }
 pub fn copy_file(source: &Path, target: &Path) -> io::Result<()> {
     copied(source, target, &mut unwatched)
@@ -136,7 +144,7 @@ fn unflushed(folder: &Path) -> io::Result<()> {
     error.map_or(Ok(()), |(_, code)| Err(io::Error::from_raw_os_error(*code)))
 }
 fn opened_folder(folder: &Path) -> io::Result<fs::File> {
-    let mut options = fs::OpenOptions::new();
+    let mut options = raw::opening();
     #[cfg(not(windows))]
     options.read(true);
     #[cfg(windows)]
@@ -158,10 +166,10 @@ fn renamed_into_claim(from: &Path, to: &Path) -> io::Result<()> {
     if from.parent().map(crate::paths::disk_of) != to.parent().map(crate::paths::disk_of) {
         return Err(io::ErrorKind::CrossesDevices.into());
     }
-    drop(fs::File::create_new(to)?);
+    drop(raw::opening().write(true).create_new(true).open(to)?);
     raw::rename(from, to).inspect_err(|_| {
         if fs::symlink_metadata(to).is_ok_and(|left| left.len() == 0) {
-            let _ = fs::remove_file(to);
+            let _ = raw::remove_file(to);
         }
     })
 }
@@ -354,7 +362,7 @@ fn named(
         for one in &landed {
             let _ = taken_away(one);
         }
-        let _ = fs::remove_dir(target);
+        let _ = raw::remove_dir(target);
         return all;
     }
     let _ = taken_away(temp);
@@ -402,7 +410,7 @@ fn finished(file: &Path, kind: &fs::Metadata) -> io::Result<()> {
     }
     #[cfg(windows)]
     writable(file, &fs::symlink_metadata(file)?)?;
-    let file = fs::OpenOptions::new().read(true).write(cfg!(windows)).open(file)?;
+    let file = raw::opening().read(true).write(cfg!(windows)).open(file)?;
     if let Ok(modified) = kind.modified() {
         let _ = file.set_modified(modified);
     }
@@ -428,6 +436,9 @@ fn relinked(source: &Path, target: &Path, points: io::Result<PathBuf>) -> Result
     #[cfg(unix)]
     beside_copied(source, target);
     linked.map_err(|error| cannot("copy", source, &error))
+}
+pub fn remove_empty(folder: impl AsRef<Path>) -> io::Result<()> {
+    raw::remove_dir(folder.as_ref())
 }
 pub fn delete(path: impl AsRef<Path>) -> io::Result<()> {
     let path = path.as_ref();
@@ -489,8 +500,8 @@ fn taken_away(path: &Path) -> io::Result<()> {
     if kind.is_dir() {
         return raw::remove_dir_all(path);
     }
-    match fs::remove_file(path) {
-        Err(error) if kind.is_symlink() => fs::remove_dir(path).map_err(|_| error),
+    match raw::remove_file(path) {
+        Err(error) if kind.is_symlink() => raw::remove_dir(path).map_err(|_| error),
         done => done,
     }
 }
@@ -527,7 +538,7 @@ fn writable(path: &Path, kind: &fs::Metadata) -> io::Result<()> {
 pub fn unreadable(path: &Path) -> Unreadable {
     use std::os::windows::fs::OpenOptionsExt as _;
 
-    let opened = fs::OpenOptions::new().read(true).share_mode(0).open(path);
+    let opened = raw::opening().read(true).share_mode(0).open(path);
     Unreadable { _handle: opened.expect("held alone") }
 }
 #[cfg(all(any(test, feature = "testing"), unix))]
@@ -793,7 +804,7 @@ mod tests {
         assert!(refused.is_err_and(|said| said.contains("tag")));
         whole_trip(&source);
         assert!(!target.exists(), "the copy stayed");
-        fs::remove_file(&page).expect("the tagged one");
+        crate::kept::delete_own_file(&page).expect("the tagged one");
         crate::paths::put(&page, "# Trip").expect("one without a tag");
         store(&page, DOWNLOADED, "https://orden.so");
         super::moved_by(&page, &target, "move", across(), bare).expect("only its origin is lost");

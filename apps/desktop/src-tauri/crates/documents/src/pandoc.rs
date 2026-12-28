@@ -555,7 +555,7 @@ mod tests {
             })
             .expect("pandoc writes a docx");
         assert!(made.success());
-        fs::remove_file(beside.join("dot.png")).expect("removed");
+        orden_base::kept::delete_own_file(beside.join("dot.png")).expect("removed");
     }
     #[test]
     fn a_picture_inside_a_document_comes_in_with_the_words() {
@@ -589,7 +589,7 @@ mod tests {
         fs::create_dir(&inner).expect("a folder");
         docx_with_picture(&inner, "plain.docx");
         climb_out(&inner.join("plain.docx"), &inner.join("paper.docx"));
-        fs::remove_file(inner.join("plain.docx")).expect("removed");
+        orden_base::kept::delete_own_file(inner.join("plain.docx")).expect("removed");
         let read = imported(&inner, "paper.docx");
         assert!(read.markdown.contains("Text"), "{read:?}");
         assert!(!wrote_outside(documents.path(), &inner), "{read:?}");

@@ -56,7 +56,7 @@ pub fn keep(dir: &Path, client: &Client, kept: &Kept) -> Result<(), String> {
     write_privately(&path, text.as_bytes())
 }
 pub fn forget(dir: &Path, client: &Client) {
-    let _ = std::fs::remove_file(file(dir, client));
+    let _ = orden_base::kept::delete_own_file(file(dir, client));
 }
 #[cfg(test)]
 mod tests {

@@ -424,7 +424,7 @@ mod tests {
         orden_base::paths::put(dir.path().join("Plan.md"), "words").expect("a note");
         std::os::unix::fs::symlink(&stick, &linked).expect("a linked space");
         assert!(super::folder_there(&linked));
-        fs::remove_dir(&stick).expect("the stick pulled out");
+        orden_base::carry::remove_empty(&stick).expect("the stick pulled out");
         assert!(fs::symlink_metadata(&linked).is_ok(), "the link itself stays");
         assert!(!super::folder_there(&linked));
         assert!(!super::folder_there(&dir.path().join("Plan.md")));

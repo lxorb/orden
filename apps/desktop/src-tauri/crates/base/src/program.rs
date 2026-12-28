@@ -95,10 +95,8 @@ pub fn script(path: &Path, text: &str) {
     written(path, &mut text.as_bytes()).expect("the script");
 }
 pub fn written(path: &Path, from: &mut impl io::Read) -> io::Result<()> {
-    let temp = crate::paths::temp_beside(path).map_err(io::Error::other)?;
-    drafted(&temp, from).and_then(|()| crate::carry::replace(&temp, path)).inspect_err(|_| {
-        let _ = std::fs::remove_file(&temp);
-    })
+    let temp = crate::paths::Draft::beside(path).map_err(io::Error::other)?;
+    drafted(&temp, from).and_then(|()| crate::carry::replace(&temp, path))
 }
 #[cfg(not(unix))]
 fn drafted(path: &Path, from: &mut impl io::Read) -> io::Result<()> {

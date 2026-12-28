@@ -218,15 +218,12 @@ async fn saved(
     since: stop::Since,
 ) -> Result<u64, Answer> {
     let failing = |why: std::io::Error| failed(why.to_string());
-    let part = path.with_file_name(format!(
-        ".{}.orden-part",
-        path.file_name().map_or_else(String::new, |name| name.to_string_lossy().into_owned())
-    ));
+    let part = orden_base::paths::Draft::beside(path).map_err(failed)?;
     let held = trees.taken().await.map_err(failed)?;
     let mut file = path
         .parent()
         .map_or(Ok(()), std::fs::create_dir_all)
-        .and_then(|()| orden_base::paths::draft_file(&part))
+        .and_then(|()| orden_base::paths::draft_file(&*part))
         .map_err(failing)?;
     drop(held);
     let written = async {
@@ -249,7 +246,7 @@ async fn saved(
     .await;
     if written.is_err() {
         let _held = trees.taken().await;
-        let _ = std::fs::remove_file(&part);
+        drop(part);
     }
     written
 }
@@ -485,6 +482,29 @@ mod tests {
         let port = there.local_addr().expect("its address").port();
         (there, port)
     }
+    fn asked_at(there: &std::net::TcpListener) -> std::net::TcpStream {
+        let (stream, _) = there.accept().expect("the request");
+        let mut lines = std::io::BufReader::new(stream.try_clone().expect("its words")).lines();
+        while lines.next().is_some_and(|line| !line.expect("the request").is_empty()) {}
+        stream
+    }
+    fn asking(most: usize, save: Option<(Trees, PathBuf)>) -> Request {
+        Request {
+            method: Method::GET,
+            headers: HeaderMap::new(),
+            body: None,
+            save,
+            until: Instant::now() + Duration::from_secs(20),
+            since: stop::generation(),
+            most,
+        }
+    }
+    fn saved_from(port: u16, path: &Path) -> Result<Answer, Answer> {
+        let trees = orden_base::trees::trees_in(None, &[path]);
+        let request = asking(MOST_BODY, Some((trees, path.to_path_buf())));
+        let start = url(&format!("http://127.0.0.1:{port}/"));
+        tauri::async_runtime::block_on(sent(start, request, &|_| Ok(())))
+    }
     fn fetched_from(
         said: String,
         most: usize,
@@ -492,20 +512,9 @@ mod tests {
     ) -> (u16, Result<Answer, Answer>) {
         let (there, port) = listening();
         let answering = orden_base::lane::beside(move || {
-            let (mut stream, _) = there.accept().expect("the request");
-            let mut lines = std::io::BufReader::new(stream.try_clone().expect("its words")).lines();
-            while lines.next().is_some_and(|line| !line.expect("the request").is_empty()) {}
-            stream.write_all(said.as_bytes()).expect("the answer");
+            asked_at(&there).write_all(said.as_bytes()).expect("the answer");
         });
-        let request = Request {
-            method: Method::GET,
-            headers: HeaderMap::new(),
-            body: None,
-            save: None,
-            until: Instant::now() + Duration::from_secs(20),
-            since: stop::generation(),
-            most,
-        };
+        let request = asking(most, None);
         let start = url(&format!("http://127.0.0.1:{port}/"));
         let answer = tauri::async_runtime::block_on(sent(start, request, check));
         answering.join();
@@ -545,5 +554,37 @@ mod tests {
             assert_eq!(result["body"], if cut { "1234" } else { "123456" });
             assert_eq!(result["truncated"].as_bool().unwrap_or(false), cut);
         }
+    }
+    #[test]
+    fn two_downloads_to_one_place_leave_the_whole_of_the_first_that_came() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let path = dir.path().join("Report.pdf");
+        let begun = dir.path().to_path_buf();
+        let (whole, rest) = std::sync::mpsc::channel();
+        let head = "HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\n";
+        let (slow, slow_port) = listening();
+        let (quick, quick_port) = listening();
+        let slowly = orden_base::lane::beside(move || {
+            let mut stream = asked_at(&slow);
+            write!(stream, "{head}aa").expect("a beginning");
+            rest.recv().expect("the other is whole");
+            stream.write_all(b"aaaa").expect("the rest");
+        });
+        let quickly = orden_base::lane::beside(move || {
+            let mut stream = asked_at(&quick);
+            while std::fs::read_dir(&begun).expect("the folder").count() == 0 {
+                std::thread::yield_now();
+            }
+            write!(stream, "{head}bbbbbb").expect("all of it");
+        });
+        let to = path.clone();
+        let late = orden_base::lane::beside(move || saved_from(slow_port, &to).is_err());
+        assert!(saved_from(quick_port, &path).is_ok());
+        whole.send(()).expect("the slow one waits");
+        assert!(late.join(), "the place is taken");
+        slowly.join();
+        quickly.join();
+        assert_eq!(std::fs::read_to_string(&path).expect("the download"), "bbbbbb");
+        assert_eq!(std::fs::read_dir(dir.path()).expect("the folder").count(), 1);
     }
 }

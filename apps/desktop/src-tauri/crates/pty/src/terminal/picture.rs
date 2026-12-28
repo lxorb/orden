@@ -1,4 +1,4 @@
-use std::io::Write;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::{Duration, SystemTime};
@@ -123,7 +123,7 @@ fn is_ours(name: &str) -> bool {
 fn forget_old(folder: &Path, now: SystemTime) {
     for entry in orden_base::cache::outdated(folder, now) {
         if entry.file_name().to_str().is_some_and(is_ours) {
-            let _ = std::fs::remove_file(entry.path());
+            let _ = orden_base::kept::delete_own_file(entry.path());
         }
     }
 }
@@ -132,13 +132,8 @@ fn kept(folder: &Path, name: &str, bytes: &[u8]) -> Result<PathBuf, String> {
         .map_err(|error| format!("there is no folder for the picture: {error}"))?;
     forget_old(folder, SystemTime::now());
     let path = folder.join(name);
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&path)
-        .map_err(|error| format!("the picture could not be kept: {error}"))?;
-    file.write_all(bytes).map_err(|error| format!("the picture could not be kept: {error}"))?;
-    Ok(path)
+    let made = orden_base::paths::made_new(&path, bytes)?;
+    made.then_some(path).ok_or_else(|| "the picture could not be kept".to_owned())
 }
 #[tauri::command(async)]
 pub fn local_image(webview: Webview, request: tauri::ipc::Request<'_>) -> Result<String, String> {

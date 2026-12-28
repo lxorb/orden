@@ -4,13 +4,12 @@ mod tables;
 mod wire;
 
 use orden_base::Slow;
-use std::fs;
 use std::path::PathBuf;
 use std::sync::MutexGuard;
 use tauri::ipc::{InvokeBody, Request, Response};
 use tauri::{AppHandle, Manager};
 
-use orden_base::paths::{cannot, data_dir, unless_missing};
+use orden_base::paths::{cannot, data_dir};
 use orden_base::words::is_id;
 use store::{device_of, files_of, set_aside, Failed, Opened, Store};
 use wire::{frame, unframe, Batch, Query};
@@ -119,8 +118,7 @@ pub fn sync_store_forget(app: AppHandle, account: String) -> Result<(), String> 
         }
     }
     for one in files_of(&path) {
-        unless_missing(&one, fs::remove_file(&one))
-            .map_err(|error| cannot("delete", &one, &error))?;
+        orden_base::kept::delete_own_file(&one).map_err(|error| cannot("delete", &one, &error))?;
     }
     Ok(())
 }

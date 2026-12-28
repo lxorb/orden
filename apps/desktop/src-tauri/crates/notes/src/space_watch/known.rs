@@ -403,9 +403,8 @@ mod tests {
         let mut space = Space::read(dir.path());
         orden_base::mark::a_tick_in(&std::env::temp_dir());
         orden_base::paths::put(&plan, "other").expect("copied over");
-        let file = fs::File::options().write(true).open(&plan).expect("opened");
-        file.set_modified(then).expect("its time kept");
-        drop(file);
+        orden_base::paths::stamped(&plan, fs::FileTimes::new().set_modified(then))
+            .expect("its time kept");
         assert_eq!(said(&space.read_again(dir.path(), &Touched::new())), ["modified Plan.md"]);
         assert_eq!(said(&space.read_again(dir.path(), &Touched::new())), [""; 0]);
     }
@@ -508,7 +507,7 @@ mod tests {
             orden_base::carry::replace(&root.join(from), &root.join(to)).expect("renamed");
         };
         moved("Trip/Day.md", "Trip/Plan.md");
-        fs::remove_file(root.join("Trip/Old.md")).expect("removed");
+        orden_base::kept::delete_own_file(root.join("Trip/Old.md")).expect("removed");
         moved("Trip", "Box");
         orden_base::paths::put(root.join("Box/Idea.md"), "longer words").expect("edited");
         moved("Box", "Cabin");
@@ -585,7 +584,7 @@ mod tests {
     fn a_file_that_becomes_a_folder_and_a_file_again_is_told_as_removed_and_made() {
         let (dir, mut space) = space_with(&["Plan"]);
         let root = dir.path();
-        fs::remove_file(root.join("Plan")).expect("removed");
+        orden_base::kept::delete_own_file(root.join("Plan")).expect("removed");
         fs::create_dir(root.join("Plan")).expect("a folder");
         orden_base::paths::put(root.join("Plan/Day.md"), "new").expect("made");
         assert_eq!(
@@ -672,7 +671,7 @@ mod tests {
         let (dir, mut space) = space_with(&["Plan.md", "Day.md", "Idea.md"]);
         let root = dir.path();
         let folds = root.join("plan.MD").exists();
-        fs::remove_file(root.join("Plan.md")).expect("removed");
+        orden_base::kept::delete_own_file(root.join("Plan.md")).expect("removed");
         orden_base::paths::put(root.join("plan.md"), "new words").expect("made again");
         let mut seen = said(&settle(&mut space, root, &["Plan.md", "plan.md"]));
         if !folds {
@@ -681,9 +680,9 @@ mod tests {
         assert_eq!(seen, ["removed Plan.md", "created plan.md"]);
         assert_eq!(space.len(), 3, "one entry has one name");
         for name in ["Day.md", "Idea.md"] {
-            let file = fs::File::options().write(true).open(root.join(name)).expect("opened");
             let soon = std::time::SystemTime::now() + std::time::Duration::from_secs(60);
-            file.set_modified(soon).expect("written a moment ago");
+            orden_base::paths::stamped(root.join(name), fs::FileTimes::new().set_modified(soon))
+                .expect("written a moment ago");
         }
         let touched = if folds { ["day.md", "idea.md"] } else { ["Day.md", "Idea.md"] };
         let mut seen = said(&settle(&mut space, root, &touched));
@@ -727,7 +726,7 @@ mod tests {
             ["renamed Diary.md .trash/Diary.md", "renamed Private .trash/Private"]
         );
         assert_eq!(space.len(), 1, "nothing hidden is known");
-        fs::remove_file(root.join("Keep.md")).expect("removed");
+        orden_base::kept::delete_own_file(root.join("Keep.md")).expect("removed");
         assert_eq!(
             said(&settle(&mut space, root, &["Keep.md", ".trash/Diary.md"])),
             ["removed Keep.md"]
@@ -751,7 +750,7 @@ mod tests {
         .expect("renamed inside");
         orden_base::carry::replace(&root.join("Plan.md"), &root.join("Roadmap.md"))
             .expect("renamed");
-        fs::remove_file(root.join("Old.md")).expect("removed");
+        orden_base::kept::delete_own_file(root.join("Old.md")).expect("removed");
         assert_eq!(
             said(&space.read_again(root, &Touched::new())),
             [

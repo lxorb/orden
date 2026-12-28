@@ -270,7 +270,8 @@ pub(super) fn carried(
 
     const PIECE: u64 = 1024 * 1024;
     let mut from = crate::paths::opened_file(source)?;
-    let mut to = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(target)?;
+    let mut to =
+        crate::carry::raw::opening().write(true).create_new(true).mode(0o600).open(target)?;
     let mut done = 0;
     loop {
         let more = io::copy(&mut (&mut from).take(PIECE), &mut to)?;

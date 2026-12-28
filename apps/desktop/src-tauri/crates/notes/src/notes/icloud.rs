@@ -147,7 +147,7 @@ mod tests {
         orden_base::paths::put(&file, "# Here").unwrap();
         let meta = std::fs::symlink_metadata(&file).unwrap();
         assert!(!is_dataless(&meta));
-        std::fs::remove_file(&file).unwrap();
+        orden_base::kept::delete_own_file(&file).unwrap();
     }
     fn tempfile_path() -> PathBuf {
         std::env::temp_dir().join(format!("orden-dataless-{}.md", std::process::id()))

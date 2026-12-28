@@ -4,7 +4,6 @@ use rusqlite::{
 };
 use serde::Serialize;
 use serde_json::{Map, Value as Json};
-use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -348,10 +347,10 @@ fn mark_clean(conn: &Connection, clean: bool) -> Result<bool, rusqlite::Error> {
 }
 pub fn set_aside(path: &Path) -> Result<(), Refused> {
     let aside = with_suffix(path, ".damaged");
-    let _ = fs::remove_file(&aside);
+    let _ = orden_base::kept::delete_own_file(&aside);
     replace(path, &aside).map_err(|error| Refused::Other(cannot("set aside", path, &error)))?;
     for suffix in ["-wal", "-shm"] {
-        let _ = fs::remove_file(with_suffix(path, suffix));
+        let _ = orden_base::kept::delete_own_file(with_suffix(path, suffix));
     }
     Ok(())
 }

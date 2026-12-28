@@ -1,6 +1,6 @@
 use orden_base::{letters, Held as _};
 use std::cell::Cell;
-use std::fs::{self, OpenOptions};
+use std::fs;
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -48,7 +48,7 @@ pub fn write(app: &AppHandle, mut line: Line<'_>) {
         return;
     };
     let path = file_of(&folder, &day);
-    if let Ok(mut file) = OpenOptions::new().create(true).append(true).open(path) {
+    if let Ok(mut file) = orden_base::paths::added_to(path) {
         let _ = writeln!(file, "{text}");
     }
 }
@@ -144,7 +144,7 @@ fn clear_in(folder: &Path, agent: Option<&str>) -> Result<(), String> {
             None => Vec::new(),
         };
         if kept.is_empty() {
-            fs::remove_file(&path).map_err(failed)?;
+            orden_base::kept::delete_own_file(&path).map_err(failed)?;
         } else {
             orden_base::paths::write_atomically(&path, &kept)?;
         }
@@ -182,7 +182,7 @@ fn redacted(mut args: Value) -> Value {
 fn sweep(folder: &Path, now: u64) {
     let oldest = date(now.saturating_sub(KEPT_DAYS * 24 * 60 * 60 * 1000));
     for day in days_in(folder).iter().filter(|day| **day < oldest) {
-        let _ = fs::remove_file(file_of(folder, day));
+        let _ = orden_base::kept::delete_own_file(file_of(folder, day));
     }
 }
 fn file_of(folder: &Path, day: &str) -> PathBuf {
@@ -225,7 +225,7 @@ mod tests {
         let none = after_in(&path, first.to);
         assert!(none.lines.is_empty() && !none.fresh);
         assert_eq!(none.to, first.to);
-        let mut file = OpenOptions::new().append(true).open(&path).expect("open");
+        let mut file = orden_base::paths::open_again(&path).expect("open");
         writeln!(file, "}}").expect("appended");
         writeln!(file, "{{\"n\":4}}").expect("appended");
         let more = after_in(&path, first.to);

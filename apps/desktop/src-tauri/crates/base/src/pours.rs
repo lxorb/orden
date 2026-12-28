@@ -95,7 +95,7 @@ impl Pours {
             let whole = file.extension().is_some_and(|kind| kind == KIND)
                 && !fs::metadata(&file).is_ok_and(|log| log.len() == 0);
             if !whole {
-                let _ = fs::remove_file(file);
+                let _ = crate::kept::delete_own_file(file);
             } else if let Ok(log) = fs::File::open(&file) {
                 if let Some((target, _)) = head(&mut BufReader::new(log)) {
                     self.waits(file, target);
@@ -131,12 +131,9 @@ impl Pours {
     }
     fn ended(&self, log: &Path) {
         self.left.held().remove(log);
-        let Err(error) = fs::remove_file(log) else { return };
-        if says_gone(log, &error) {
-            return;
-        }
+        let Err(error) = crate::kept::delete_own_file(log) else { return };
         note("warn", &cannot("remove", log, &error));
-        let emptied = fs::OpenOptions::new().write(true).truncate(true).open(log);
+        let emptied = crate::paths::draft_file(log);
         if let Err(error) = emptied.and_then(|file| file.sync_all()) {
             note("error", &cannot("empty", log, &error));
         }
@@ -412,9 +409,9 @@ mod tests {
             let pours = Pours::new(dir.path().join("pours"), keeping(&kept, Some(&space)));
             pours.begin().expect("begun");
             let log = pours.begun(&space.join("Gone/Note.md"), b"the old", b"a new text");
-            let log = std::fs::OpenOptions::new().write(true).open(log.expect("a log"));
             let written = SystemTime::now() - Duration::from_secs(days * 24 * 60 * 60);
-            log.and_then(|log| log.set_modified(written)).expect("its age");
+            let written = std::fs::FileTimes::new().set_modified(written);
+            crate::paths::stamped(log.expect("a log"), written).expect("its age");
             if space_there {
                 std::fs::create_dir(&space).expect("the space");
             }

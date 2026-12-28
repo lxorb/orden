@@ -123,11 +123,9 @@ mod tests {
         assert_eq!(kept.values.get("orden:font").map(String::as_str), Some("Lato"));
         assert_eq!(kept.values.get("orden:draft").map(String::as_str), Some("words"));
         assert_eq!(kept.gone, vec!["orden:old".to_string()]);
-        let file = std::fs::File::options()
-            .write(true)
-            .open(kept_file(folder, "orden:old"))
-            .expect("opened");
-        file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1)).expect("set");
+        let long_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1);
+        let long_ago = std::fs::FileTimes::new().set_modified(long_ago);
+        orden_base::paths::stamped(kept_file(folder, "orden:old"), long_ago).expect("set");
         let again = read_back(folder).expect("read").written;
         assert_eq!(again.get("orden:old"), Some(&1000));
         assert_eq!(again.get("orden:font"), kept.written.get("orden:font"));

@@ -178,7 +178,7 @@ pub fn keep_in(dir: &Path, report: &Report, ongoing: bool) -> Result<(), String>
     let text = serde_json::to_vec(report).map_err(|error| error.to_string())?;
     orden_base::paths::write_atomically(&path_of(dir, &report.id, ongoing), &text)?;
     if !ongoing {
-        let _ = fs::remove_file(path_of(dir, &report.id, true));
+        let _ = orden_base::kept::delete_own_file(path_of(dir, &report.id, true));
         prune(dir, MOST_KEPT, KEPT_DAYS);
     }
     Ok(())
@@ -228,8 +228,7 @@ pub fn drop_in(dir: &Path, id: &str) -> Result<(), String> {
         return Err("that is not a report".to_owned());
     }
     let path = path_of(dir, id, false);
-    orden_base::paths::unless_missing(&path, fs::remove_file(&path))
-        .map_err(|error| error.to_string())
+    orden_base::kept::delete_own_file(&path).map_err(|error| error.to_string())
 }
 pub fn prune(dir: &Path, most: usize, days: u64) {
     let oldest = std::time::SystemTime::now()
@@ -245,7 +244,7 @@ pub fn prune(dir: &Path, most: usize, days: u64) {
     let over = kept.len().saturating_sub(most);
     for (at, (made, path)) in kept.iter().enumerate() {
         if at < over || *made < oldest {
-            let _ = fs::remove_file(path);
+            let _ = orden_base::kept::delete_own_file(path);
         }
     }
 }

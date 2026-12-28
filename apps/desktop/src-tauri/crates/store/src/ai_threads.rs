@@ -5,7 +5,7 @@ use serde_json::{json, Map, Value};
 use tauri::AppHandle;
 
 use orden_base::mark::{look, FileMark};
-use orden_base::paths::{cannot, if_there, made, unless_missing, write_privately};
+use orden_base::paths::{cannot, if_there, made, write_privately};
 use orden_base::words::is_id;
 
 const MOST_BYTES: usize = 64 * 1024 * 1024;
@@ -63,7 +63,7 @@ pub fn list(root: &Path, space: &str) -> Result<Vec<Value>, String> {
     if heads != read {
         if let Err(error) = write_privately(&index, json!(heads).to_string().as_bytes()) {
             orden_base::logs::note("warn", &error);
-            let _ = fs::remove_file(&index);
+            let _ = orden_base::kept::delete_own_file(&index);
         }
     }
     Ok(heads.into_values().collect())
@@ -86,7 +86,7 @@ pub fn write(root: &Path, space: &str, id: &str, body: &str) -> Result<(), Strin
 pub fn delete(root: &Path, space: &str, id: &str) -> Result<(), String> {
     let dir = space_dir(root, space)?;
     let path = dir.join(format!("{}.json", thread_named(id)?));
-    unless_missing(&path, fs::remove_file(&path))
+    orden_base::kept::delete_own_file(&path)
         .map_err(|error| format!("could not delete that thread: {error}"))?;
     let _ = list(root, space);
     Ok(())
@@ -173,7 +173,7 @@ mod tests {
             orden_base::paths::put(&path, damaged).expect("damaged");
             assert_eq!(list(&root, "s").expect("listed"), heads, "{damaged}");
         }
-        fs::remove_file(&path).expect("no list");
+        orden_base::kept::delete_own_file(&path).expect("no list");
         assert_eq!(list(&root, "s").expect("listed"), heads);
         let _ = orden_base::carry::delete(&root);
     }

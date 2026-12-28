@@ -8,7 +8,7 @@ use std::sync::Arc;
 use tauri::async_runtime::spawn;
 use tauri::AppHandle;
 
-use orden_base::carry::{delete, left_over, move_whole, rename_new};
+use orden_base::carry::{delete, left_over, move_whole, remove_empty, rename_new};
 use orden_base::clock;
 use orden_base::gone::{is_gone, says_gone};
 use orden_base::kept::Kept;
@@ -165,7 +165,7 @@ fn listed(
     })?;
     let slot = dir.join(&entry.id);
     if let Err(error) = made(&slot).and_then(|()| put(&slot.join(&entry.name))) {
-        if unless_missing(&slot, fs::remove_dir(&slot)).is_ok() {
+        if unless_missing(&slot, remove_empty(&slot)).is_ok() {
             let _ = forgotten(dir, &[entry.id]);
         }
         return Err(error);
@@ -307,7 +307,7 @@ fn taken_back(base: &Path, dir: &Path, entry: &TrashEntry, target: &Path) -> Res
     move_whole(&held, target, "restore")?;
     restore_held(&held, target);
     let Some(left) = left_in(&slot) else {
-        let _ = fs::remove_dir(&slot);
+        let _ = remove_empty(&slot);
         return forgotten(dir, std::slice::from_ref(&entry.id));
     };
     ENTRIES.update(dir, |entries| {
@@ -843,7 +843,7 @@ pub(crate) mod tests {
         std::fs::create_dir_all(&elsewhere).expect("a folder outside");
         orden_base::paths::put(base.join("Work/Drop/x.md"), "planted").expect("a note");
         let id = thrown(&base, "Work/Drop/x.md", true, false);
-        std::fs::remove_dir(base.join("Work/Drop")).expect("its folder gone");
+        orden_base::carry::remove_empty(base.join("Work/Drop")).expect("its folder gone");
         std::os::unix::fs::symlink(&elsewhere, base.join("Work/Drop")).expect("a link out");
         assert!(restored_now(&base, &id).is_err());
         assert!(!elsewhere.join("x.md").exists());
@@ -889,7 +889,7 @@ pub(crate) mod tests {
         orden_base::paths::put(&trash, "").expect("a trash that cannot hold");
         assert!(super::gone_from(base, &folder).is_err());
         assert!(folder.join("a.md").exists());
-        std::fs::remove_file(&trash).expect("the trash back");
+        orden_base::kept::delete_own_file(&trash).expect("the trash back");
         let going = super::gone_from(base, &folder).expect("deleted").expect("in the trash");
         assert!(!folder.exists() && going.join("a.md").exists());
         std::fs::create_dir(trash.join("1-0")).expect("a slot a stop left unlisted");

@@ -27,7 +27,7 @@ fn moved_to_the_bin(path: &Path) -> windows::core::Result<PathBuf> {
 pub fn forget(spot: &Path) {
     let name = spot.file_name().unwrap_or_default().to_string_lossy();
     if let Some(rest) = name.strip_prefix("$R") {
-        let _ = std::fs::remove_file(spot.with_file_name(format!("$I{rest}")));
+        let _ = orden_base::kept::delete_own_file(spot.with_file_name(format!("$I{rest}")));
     }
 }
 pub fn binned(path: &Path) -> Result<PathBuf, Stays> {

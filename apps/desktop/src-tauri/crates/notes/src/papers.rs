@@ -37,9 +37,9 @@ fn read_pages(dir: &Path) -> String {
 }
 fn write_pages(dir: &Path, content: &str) -> Result<(), String> {
     if content.is_empty() {
-        let _ = fs::remove_file(pages_file(dir));
-        let _ = fs::remove_file(origin_file(dir));
-        let _ = fs::remove_dir(dir);
+        let _ = orden_base::kept::delete_own_file(pages_file(dir));
+        let _ = orden_base::kept::delete_own_file(origin_file(dir));
+        let _ = orden_base::carry::remove_empty(dir);
         return Ok(());
     }
     if content.len() > usize::try_from(LIMIT).unwrap_or(usize::MAX) {

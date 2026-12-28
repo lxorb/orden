@@ -73,7 +73,7 @@ fn on_disk(events: Receiver<Event>) {
                 let _ = orden_base::paths::write_atomically(&now.path, &text);
             }
             (Some(was), None) => {
-                let _ = std::fs::remove_file(&was.path);
+                let _ = orden_base::kept::delete_own_file(&was.path);
             }
             _ => {}
         }
@@ -105,7 +105,7 @@ pub fn after_last_run(dir: &Path, before: &Before) -> Vec<Report> {
     let mut found = Vec::new();
     let stub = dir.join(native::STUB);
     let crashed = std::fs::read_to_string(&stub).ok().and_then(|text| native::read_stub(&text));
-    let _ = std::fs::remove_file(&stub);
+    let _ = orden_base::kept::delete_own_file(&stub);
     if let Some(mut report) = crashed {
         if let Some(facts) = report::facts() {
             let crashed = std::mem::replace(&mut report.app, facts.app.clone()).version;

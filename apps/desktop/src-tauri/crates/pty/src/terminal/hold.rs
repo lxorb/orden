@@ -726,14 +726,14 @@ fn lock_of(file: &Path, holder: u32) -> PathBuf {
     file.with_extension(format!("{holder}.lock"))
 }
 fn holding(file: &Path, holder: u32) -> Holding {
-    match File::options().write(true).open(lock_of(file, holder)) {
+    match orden_base::paths::open_again(lock_of(file, holder)) {
         Ok(lock) if lock.try_lock().is_ok() => Holding::Gone,
         Ok(_) => Holding::Lives,
         Err(_) => Holding::Untold,
     }
 }
 fn lock_at(path: &Path) -> Option<File> {
-    File::options().write(true).create(true).truncate(false).open(path).ok()
+    orden_base::paths::lock_file(path).ok()
 }
 fn alone(file: &Path) -> Option<File> {
     let lock = lock_at(&file.with_file_name("records.lock"))?;
@@ -754,7 +754,7 @@ fn claimed(file: &Path, record: &Record) -> Result<Option<File>, String> {
     let path = lock_of(file, record.holder);
     let lock = lock_at(&path).filter(|lock| lock.try_lock().is_ok());
     if lock.is_none() {
-        let _ = std::fs::remove_file(path);
+        let _ = orden_base::kept::delete_own_file(path);
     }
     write_record(file, record).inspect_err(|_| forget(file, record.holder))?;
     Ok(lock)
@@ -769,9 +769,9 @@ fn read_record(file: &Path) -> Option<Record> {
 }
 fn forget(file: &Path, holder: u32) {
     if read_record(file).is_some_and(|record| record.holder == holder) {
-        let _ = std::fs::remove_file(file);
+        let _ = orden_base::kept::delete_own_file(file);
     }
-    let _ = std::fs::remove_file(lock_of(file, holder));
+    let _ = orden_base::kept::delete_own_file(lock_of(file, holder));
 }
 fn kept(file: &Path) -> Option<Record> {
     let record = read_record(file)?;
@@ -846,7 +846,7 @@ impl Apart {
         let all = std::fs::read_dir(&self.folder).into_iter().flatten().flatten();
         for old in all.filter(|one| is_copy(&one.file_name())).map(|one| one.path()) {
             if old != program {
-                let _ = std::fs::remove_file(old);
+                let _ = orden_base::kept::delete_own_file(old);
             }
         }
         Ok(program)

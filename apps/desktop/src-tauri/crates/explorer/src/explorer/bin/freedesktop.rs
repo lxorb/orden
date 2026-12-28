@@ -35,7 +35,7 @@ fn really(path: &Path) -> io::Result<PathBuf> {
     Ok(folder.join(path.file_name().unwrap_or_default()))
 }
 pub fn forget(spot: &Path) {
-    let _ = fs::remove_file(note_of(spot));
+    let _ = orden_base::kept::delete_own_file(note_of(spot));
 }
 fn note_of(spot: &Path) -> PathBuf {
     let mut name = spot.file_name().unwrap_or_default().to_owned();
@@ -70,21 +70,18 @@ fn room_in(bin: &Path, path: &Path) -> io::Result<PathBuf> {
     let spot = orden_base::paths::first_spot(&bin.join("files").join(name), false, |spot| {
         let noted = fs::symlink_metadata(spot).is_err().then(|| noted(&note_of(spot), path));
         match noted {
-            Some(Err(error)) if error.kind() != io::ErrorKind::AlreadyExists => {
-                failed.set(Some(error));
+            Some(Err(error)) => {
+                failed.set(Some(io::Error::other(error)));
                 true
             }
-            noted => noted.is_some_and(|noted| noted.is_ok()),
+            noted => noted.is_some_and(|noted| noted == Ok(true)),
         }
     });
     failed.into_inner().map_or(Ok(spot), Err)
 }
-fn noted(note: &Path, path: &Path) -> io::Result<()> {
+fn noted(note: &Path, path: &Path) -> Result<bool, String> {
     let from = percent_encode(path.as_os_str().as_bytes(), IN_A_PATH);
     let when = chrono::Local::now().format("%Y-%m-%dT%H:%M:%S");
     let words = format!("[Trash Info]\nPath={from}\nDeletionDate={when}\n");
-    let mut file = fs::File::create_new(note)?;
-    io::Write::write_all(&mut file, words.as_bytes())
-        .and_then(|()| file.sync_all())
-        .inspect_err(|_| drop(fs::remove_file(note)))
+    orden_base::paths::made_new(note, words.as_bytes())
 }

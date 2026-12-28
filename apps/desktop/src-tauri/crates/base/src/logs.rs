@@ -78,11 +78,7 @@ fn append(path: &Path, line: &str) -> Result<(), String> {
     if fs::metadata(path).map_or(0, |one| one.len()) > MAX_BYTES {
         let _ = crate::carry::replace(path, &path.with_extension("log.1"));
     }
-    let mut file = fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)
-        .map_err(|error| cannot("write", path, &error))?;
+    let mut file = paths::added_to(path).map_err(|error| cannot("write", path, &error))?;
     file.write_all(line.as_bytes()).map_err(|error| cannot("write", path, &error))
 }
 #[tauri::command(async)]

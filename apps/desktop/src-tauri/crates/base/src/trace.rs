@@ -60,9 +60,9 @@ pub fn follow(identifier: &str) {
     if fs::create_dir_all(&dir).is_err() {
         return;
     }
-    let _ = fs::remove_file(&path);
+    let _ = crate::kept::delete_own_file(&path);
     let steps = crate::lane::lane(move |steps: String| {
-        if let Ok(mut out) = fs::OpenOptions::new().create(true).append(true).open(&path) {
+        if let Ok(mut out) = crate::paths::added_to(&path) {
             let _ = out.write_all(steps.as_bytes());
         }
     });
@@ -86,14 +86,14 @@ pub fn write(app: &AppHandle) {
     }
     let Ok(path) = file(app) else { return };
     if fs::metadata(&path).map_or(0, |one| one.len()) > MAX_BYTES {
-        let _ = fs::remove_file(&path);
+        let _ = crate::kept::delete_own_file(&path);
     }
     let written = {
         let marks = MARKS.held();
         let version = app.package_info().version.to_string();
         format!("{}{}", page(&marks, &version), line(&marks, &version))
     };
-    let Ok(mut out) = fs::OpenOptions::new().create(true).append(true).open(&path) else {
+    let Ok(mut out) = crate::paths::added_to(&path) else {
         return;
     };
     let _ = out.write_all(written.as_bytes());

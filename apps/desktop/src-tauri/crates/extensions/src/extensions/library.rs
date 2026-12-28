@@ -178,7 +178,7 @@ fn cleared(home: &Path, current: Option<&str>, held: &[String]) {
         }
     }
     if current.is_none() {
-        let _ = fs::remove_dir(home);
+        let _ = orden_base::carry::remove_empty(home);
     }
 }
 pub fn forget(root: &Path, id: &str) {
@@ -432,7 +432,7 @@ mod amo_tests {
         for _ in 0..2 {
             let checked = crx::signed(&bytes, &id).expect("checked").0;
             assert_eq!(unpack_checked(root, &checked), Ok("1.0".to_owned()));
-            std::fs::remove_file(&picture).expect("a picture to lose");
+            orden_base::kept::delete_own_file(&picture).expect("a picture to lose");
         }
     }
     #[test]

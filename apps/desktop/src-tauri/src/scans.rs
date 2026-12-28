@@ -36,10 +36,19 @@ fn a_command_on_the_window_s_thread_waits_for_nothing_itself() {
     assert!(late.is_empty(), "waits on the window's thread, say async: {late:#?}");
 }
 fn holds_over_something_slow(lines: &[&str], at: usize) -> bool {
-    const SLOW: [&str; 16] = [
+    const SLOW: [&str; 25] = [
         "fs::",
         "File::",
-        "OpenOptions",
+        "delete_own_file(",
+        "added_to(",
+        "draft_file(",
+        "lock_file(",
+        "open_again(",
+        "remove_empty(",
+        "stamped(",
+        "itself(",
+        "Draft::",
+        "made_new(",
         "write_atomically(",
         "write_privately(",
         ".write_all(",

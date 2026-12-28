@@ -1,6 +1,8 @@
 use std::fs;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use orden_base::paths::{cannot, made_new, open_again};
 use tauri::AppHandle;
 
 use super::bin::{self, Stays, Ticket};
@@ -73,18 +75,19 @@ fn wrote(
 ) -> Result<PathBuf, String> {
     let path = placed(folder, &said.under)?;
     may(&path)?;
+    if !said.under.split('/').next().is_some_and(|top| top.ends_with(".orden.tmp")) {
+        return Err(format!("{} is not the name of something still arriving", said.under));
+    }
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent).map_err(|why| format!("{}: {why}", parent.display()))?;
     }
-    let opened = if said.more {
-        fs::OpenOptions::new().append(true).open(&path)
-    } else {
-        fs::File::create_new(&path)
-    };
-    let mut file = opened.map_err(|why| format!("{}: {why}", path.display()))?;
-    std::io::Write::write_all(&mut file, bytes)
-        .and_then(|()| file.sync_all())
-        .map_err(|why| format!("{}: {why}", path.display()))?;
+    if said.more {
+        open_again(&path)
+            .and_then(|mut file| file.write_all(bytes).and_then(|()| file.sync_all()))
+            .map_err(|why| cannot("write", &path, &why))?;
+    } else if !made_new(&path, bytes)? {
+        return Err(format!("{} is already there", path.display()));
+    }
     Ok(path)
 }
 pub(super) fn placed(folder: &Path, under: &str) -> Result<PathBuf, String> {
@@ -265,7 +268,24 @@ mod tests {
         assert_eq!(fs::read_to_string(space.join("Work").join("plan.md")).expect("kept"), "plan");
         let own = wrote(&root, &said(".config/orden/grants.json", false), b"in", &may);
         assert!(own.expect_err("orden's own").contains("Orden's own folder"));
-        wrote(&documents, &said("Letters/a.txt", false), b"in", &may).expect("beside the spaces");
+    }
+    #[test]
+    fn a_drop_is_written_only_under_the_name_it_has_until_it_is_whole() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let write = |under: &str, more| wrote(dir.path(), &said(under, more), b"in", &|_| Ok(()));
+        orden_base::paths::put(dir.path().join("Mine.txt"), "mine").expect("a person's file");
+        for more in [false, true] {
+            write("Mine.txt", more).expect_err("a file of its own name");
+        }
+        assert_eq!(fs::read_to_string(dir.path().join("Mine.txt")).expect("kept"), "mine");
+        let half = write(".7.orden.tmp/a.txt", false).expect("the first piece");
+        write(".7.orden.tmp/a.txt", false).expect_err("written over");
+        write(".7.orden.tmp/a.txt", true).expect("the next piece");
+        assert_eq!(fs::read_to_string(&half).expect("both"), "inin");
+        orden_base::carry::delete(dir.path().join(".7.orden.tmp"))
+            .expect("taken by another program");
+        write(".7.orden.tmp/a.txt", true).expect_err("its beginning is gone");
+        assert!(!half.exists());
     }
     fn said(under: &str, more: bool) -> Written {
         Written { folder: String::new(), under: under.to_owned(), more }

@@ -114,7 +114,7 @@ impl Downloads {
             let path = one.path.clone();
             drop(held);
             if success {
-                let _ = std::fs::remove_file(path);
+                let _ = orden_base::kept::delete_own_file(path);
             }
             return None;
         }

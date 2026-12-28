@@ -308,10 +308,7 @@ mod tests {
         let note = here.path().join("Old.md");
         orden_base::paths::put(&note, "# Old").expect("a note");
         let then = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
-        fs::File::options()
-            .write(true)
-            .open(&note)
-            .and_then(|file| file.set_modified(then))
+        orden_base::paths::stamped(&note, fs::FileTimes::new().set_modified(then))
             .expect("an old time");
         let listed = files_of(here.path());
         assert_eq!(listed[0].modified, 1_600_000_000_000);

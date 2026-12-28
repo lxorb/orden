@@ -1,13 +1,13 @@
 use serde::{Deserialize, Serialize};
 use std::ffi::OsStr;
 use std::fs;
-use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use tauri::AppHandle;
 
+use orden_base::gone::is_gone;
 use orden_base::logs::log_file;
 use orden_base::paths::{
-    cannot, config_dir, folded, made, same_path, unless_missing, write_atomically, CUSTOM_CSS_FILE,
+    cannot, config_dir, folded, made, made_new, same_path, write_atomically, CUSTOM_CSS_FILE,
     SCRATCHPAD_FILE, SNIPPETS_FILE,
 };
 
@@ -101,11 +101,13 @@ pub fn remove_theme(app: AppHandle, id: String) -> Result<(), String> {
 }
 pub(crate) fn removed(dir: &Path, id: &str) -> Result<(), String> {
     let path = file_of(dir, id)?;
-    unless_missing(&path, fs::remove_file(&path)).map_err(|error| cannot("remove", &path, &error))
+    orden_base::kept::delete_own_file(&path).map_err(|error| cannot("remove", &path, &error))
 }
 fn started(app: &AppHandle, name: &str, content: &str) -> Result<PathBuf, String> {
     let path = settings_dir(app)?.join(name);
-    seed(&path, content)?;
+    if is_gone(&path) {
+        made_new(&path, content.as_bytes())?;
+    }
     Ok(path)
 }
 #[tauri::command(async)]
@@ -118,28 +120,6 @@ pub fn read_snippets(app: AppHandle) -> String {
 }
 fn kept(app: &AppHandle, name: &str) -> Option<String> {
     fs::read_to_string(settings_dir(app).ok()?.join(name)).ok()
-}
-fn seed(path: &Path, content: &str) -> Result<(), String> {
-    seeded(path, content, |file, bytes| {
-        file.write_all(bytes)?;
-        file.sync_all()
-    })
-}
-fn seeded(
-    path: &Path,
-    content: &str,
-    write: impl FnOnce(&mut fs::File, &[u8]) -> io::Result<()>,
-) -> Result<(), String> {
-    let mut file = match fs::File::create_new(path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == ErrorKind::AlreadyExists => return Ok(()),
-        Err(error) => return Err(cannot("create", path, &error)),
-    };
-    write(&mut file, content.as_bytes()).map_err(|error| {
-        drop(file);
-        let _ = fs::remove_file(path);
-        cannot("write", path, &error)
-    })
 }
 fn settings_dir(app: &AppHandle) -> Result<PathBuf, String> {
     let dir = config_dir(app)?;
@@ -166,31 +146,9 @@ fn humanise(stem: &str) -> String {
 }
 #[cfg(test)]
 mod tests {
-    use super::{humanise, is_a_theme, is_css, seed, seeded, SNIPPETS};
-    use std::io::{self, Write as _};
+    use super::{humanise, is_a_theme, is_css};
     use std::path::{Path, PathBuf};
 
-    #[test]
-    fn a_starter_that_could_not_be_written_is_written_the_next_time() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let path = dir.path().join("snippets.json");
-        let failed = seeded(&path, SNIPPETS, |file, bytes| {
-            file.write_all(&bytes[..3])?;
-            Err(io::Error::other("the disk is full"))
-        });
-        assert!(failed.is_err());
-        assert!(!path.exists(), "half a starter was left behind");
-        seed(&path, SNIPPETS).expect("the starter");
-        assert_eq!(std::fs::read_to_string(&path).expect("the file"), SNIPPETS);
-    }
-    #[test]
-    fn a_starter_is_never_written_over_anything() {
-        let dir = tempfile::tempdir().expect("a temp folder");
-        let path = dir.path().join("custom.css");
-        orden_base::paths::put(&path, "").expect("a file somebody emptied");
-        seed(&path, "/* a starter */").expect("nothing to do");
-        assert_eq!(std::fs::read_to_string(&path).expect("the file"), "");
-    }
     fn path(parts: &[&str]) -> PathBuf {
         parts.iter().collect()
     }

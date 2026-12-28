@@ -159,7 +159,7 @@ fn a_kept_file_of_an_unknown_form_or_out_of_reach_is_refused_and_left_as_it_is()
     assert!(!why.contains("s3cret"), "{why}");
     assert_eq!(counted(dir, "a"), Err(why));
     assert_eq!(std::fs::read_to_string(&path).expect("there"), later);
-    std::fs::remove_file(&path).expect("gone");
+    orden_base::kept::delete_own_file(&path).expect("gone");
     std::fs::create_dir(&path).expect("a folder in its place");
     assert!(COUNTS.read(dir).is_err() && counted(dir, "a").is_err());
     assert_eq!(names(dir), ["counts.json"]);

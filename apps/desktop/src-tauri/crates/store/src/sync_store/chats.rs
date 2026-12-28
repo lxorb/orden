@@ -11,7 +11,7 @@ use tauri::{AppHandle, Manager};
 
 use super::store::{files_of, migrated_with, set_aside, waits_for_disk, Refused};
 use orden_base::gone::is_gone;
-use orden_base::paths::{cannot, if_there, made, unless_missing};
+use orden_base::paths::{cannot, if_there, made};
 
 const MIGRATIONS: [&str; 1] = [include_str!("chats.sql")];
 const PATIENCE: Duration = Duration::from_secs(5);
@@ -566,7 +566,7 @@ pub fn chat_store_forget(app: AppHandle, account: String, all: bool) -> Result<(
     }
     let [.., aside] = &files;
     for one in if waiting { std::slice::from_ref(aside) } else { &files } {
-        unless_missing(one, fs::remove_file(one)).map_err(|error| cannot("delete", one, &error))?;
+        orden_base::kept::delete_own_file(one).map_err(|error| cannot("delete", one, &error))?;
     }
     Ok(())
 }
