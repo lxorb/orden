@@ -178,7 +178,9 @@
   function remove(ids: readonly string[]) {
     if (!ids.length) return
     const at = ids.reduce((most, id) => Math.max(most, order.indexOf(id)), -1)
-    const next = order.slice(at + 1).find((id) => !ids.includes(id)) ?? null
+    const stays = (id: string) => !ids.includes(id)
+    const next = order.slice(at + 1).find(stays) ?? order.filter(stays).at(-1) ?? null
+    if (list?.contains(document.activeElement)) focusOn(next)
     edited(
       ids.flatMap((id) => removeBlock(time.spans, id)),
       'deleted',
@@ -210,8 +212,10 @@
     ]
     menu.show(event, items, { title: 'Block' })
   }
-  function focusOn(id: string) {
-    list?.querySelector<HTMLElement>(`[data-time-block="${CSS.escape(id)}"] .body`)?.focus()
+  function focusOn(id: string | null) {
+    if (id === null) list?.setAttribute('tabindex', '-1')
+    const at = id === null ? list : list?.querySelector<HTMLElement>(`[data-time-block="${CSS.escape(id)}"] .body`)
+    at?.focus()
   }
   function keyed(event: KeyboardEvent) {
     const from = event.target instanceof Element ? event.target : null
@@ -228,9 +232,6 @@
       if (event.shiftKey && current !== null) picking.extend(current, next, order)
       else choose(next, open)
       focusOn(next)
-    } else if (event.key === 'Enter' && only !== null && current === only) {
-      event.preventDefault()
-      open = !open
     } else if (event.key === 'Escape' && picking.paths.length) {
       event.preventDefault()
       if (open) open = false
@@ -259,7 +260,7 @@
         </h3>
       {/if}
       <div class="rows">
-        {#each one.rows as row (`${row.kind}-${row.from}-${row.kind === 'block' ? row.span.id : ''}`)}
+        {#each one.rows as row (row.kind === 'block' ? row.span.id : `${row.kind}-${row.from}`)}
           {#if row.kind === 'block'}
             {@const id = row.span.id}
             {@const running = row.span.end === null}

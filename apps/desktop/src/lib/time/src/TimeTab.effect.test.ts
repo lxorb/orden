@@ -233,11 +233,13 @@ test('blocks pick like todos: Ctrl adds one, Shift takes a run, and Delete takes
   click('c', { ctrlKey: true })
   expect(on()).toEqual(['a', 'c'])
   await vi.waitFor(() => expect(target.querySelector('[data-time-editor]')).toBeNull())
-  const deletedOn = (id: string, left: number) => {
-    body(id)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }))
+  const deletedOn = (id: string, left: number, then: string | null) => {
+    target.querySelector<HTMLElement>(`[data-time-block="${id}"] .body`)?.focus()
+    document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }))
     flushSync()
     expect(own()).toHaveLength(left)
     expect(body(id)).toBeNull()
+    expect(document.activeElement).toBe(then === null ? target.querySelector('[data-time-blocks]') : body(then))
     target
       .querySelector('[data-time-tab]')
       ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true, bubbles: true }))
@@ -245,11 +247,28 @@ test('blocks pick like todos: Ctrl adds one, Shift takes a run, and Delete takes
     expect(own()).toHaveLength(3)
   }
   click('a')
-  deletedOn('b', 2)
+  const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })
+  expect(target.querySelector('[data-time-add]')?.dispatchEvent(enter)).toBe(true)
+  deletedOn('b', 2, 'c')
+  click('a')
+  deletedOn('c', 2, 'b')
   click('a')
   click('c', { shiftKey: true })
   expect(on()).toEqual(['a', 'b', 'c'])
-  deletedOn('c', 0)
+  deletedOn('c', 0, null)
+})
+test('a block that is split keeps the keyboard where it was in its editor', () => {
+  const work = time.addActivity('Work')
+  time.schedule([{ kind: 'add', span: block('a', at(8), at(9), work.id) }])
+  shown(TimeTab, { tab: tab() })
+  pressed(target.querySelector('[data-time-block="a"] .body'))
+  const split = [...target.querySelectorAll<HTMLElement>('[data-time-editor] button')].find((one) =>
+    one.textContent.includes('Split'),
+  )
+  split?.focus()
+  pressed(split)
+  expect(own()).toHaveLength(2)
+  expect(document.activeElement).toBe(split)
 })
 test('the picker’s button closes the picker when pressed again', async () => {
   time.addActivity('Work')
