@@ -829,7 +829,7 @@
   let layers = 0
   $effect(() => {
     if (!shown || !out) return
-    const shut = layer(true, close)
+    const shut = layer('asks', true, close)
     layers = overlays.depth
     return shut
   })

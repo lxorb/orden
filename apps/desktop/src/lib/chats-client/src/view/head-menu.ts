@@ -20,7 +20,7 @@ async function pinnedRows(page: ChatPage): Promise<MenuEntry[]> {
   }))
 }
 async function askTopic(page: ChatPage): Promise<void> {
-  const next = await prompt.ask({ title: 'Topic', value: page.view.meta.topic, confirmLabel: 'Save' })
+  const next = await prompt.ask('chat', { title: 'Topic', value: page.view.meta.topic, confirmLabel: 'Save' })
   if (next !== null) page.topic(next)
 }
 export function headMenu(page: ChatPage): MenuEntry[] {

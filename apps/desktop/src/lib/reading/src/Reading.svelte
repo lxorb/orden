@@ -239,6 +239,7 @@
   function showMenu(event: MouseEvent) {
     const chosen = getSelection()?.toString() ?? ''
     menu.show(
+      { note: tab.note },
       event,
       [
         {

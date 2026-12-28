@@ -116,7 +116,7 @@ export function unsentIn(core: Core, space: SpaceState): boolean {
   return false
 }
 export async function leaveUnsent(): Promise<boolean> {
-  const answer = await prompt.choose({
+  const answer = await prompt.choose('names', {
     title: 'Some changes have not reached your account yet',
     detail:
       'They stay in this browser, out of sight of anyone else who signs in here, and go up when you sign in again.',

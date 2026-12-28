@@ -29,6 +29,7 @@
   })
   $effect(() =>
     layer(
+      'app',
       colouring !== null,
       () => (colouring = null),
       () => [swatchLayer, colouring?.from ?? null],
@@ -40,7 +41,7 @@
   }
   async function askGoal(activity: Activity, per: Per, title: string) {
     const was = time.goalFor(activity.id, per)
-    const said = await prompt.ask({
+    const said = await prompt.ask('app', {
       title,
       value: was ? lasting(was.ms) : '',
       placeholder: '1:30',
@@ -52,6 +53,7 @@
   function more(event: MouseEvent, activity: Activity) {
     event.preventDefault()
     menu.show(
+      'app',
       event,
       [
         ...(activity.archived
@@ -147,7 +149,7 @@
   </li>
 {/snippet}
 
-<Sheet {open} title="Activities" width="34rem" {onclose}>
+<Sheet source="app" {open} title="Activities" width="34rem" {onclose}>
   <form
     onsubmit={(event) => {
       event.preventDefault()

@@ -199,11 +199,11 @@ function paneCommands(): Command[] {
   ]
 }
 async function askForLayoutName() {
-  const name = await prompt.ask({ title: 'Name this layout', placeholder: 'Reading', confirmLabel: 'Save' })
+  const name = await prompt.ask('names', { title: 'Name this layout', placeholder: 'Reading', confirmLabel: 'Save' })
   if (name) workspace.saveLayout(name)
 }
 async function askWhichLayoutToDelete() {
-  const chosen = await prompt.find({
+  const chosen = await prompt.find('names', {
     title: 'Delete a layout',
     options: workspace.layouts.all.map((one) => ({ id: one.name, label: one.name })),
   })
@@ -262,7 +262,7 @@ function moveCommand(): Command[] {
   }).filter((target) => canWriteAt(target.id))
   if (!targets.length) return []
   const moved = async () => {
-    const into = await prompt.find({ title: 'Move to', options: targets })
+    const into = await prompt.find('names', { title: 'Move to', options: targets })
     if (!into) return
     const space = workspace.spaces.find((one) => samePath(one.root, into))
     if (space && space.id !== workspace.activeSpaceId)

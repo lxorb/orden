@@ -24,7 +24,7 @@ export async function sendToChat(note: string, quote?: { text: string; heading?:
   const open = chats.list
     .filter((one) => one.path && one.name && may(one.role, 'post', one.meta.posting))
     .sort((a, b) => ours(a.root) - ours(b.root))
-  const chosen = await prompt.find({
+  const chosen = await prompt.find('chat', {
     title: 'Send to chat',
     placeholder: 'Chat',
     options: [

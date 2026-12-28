@@ -7,7 +7,7 @@
 
   const { asking, focused, onanswer }: { asking: Asking; focused: boolean; onanswer: (way: Way | null) => void } =
     $props()
-  $effect(() => layer(focused, () => onanswer(null), undefined, null))
+  $effect(() => layer('outside', focused, () => onanswer(null), undefined, null))
   const choices = $derived.by(() => {
     const terminal = ['shell', 'Terminal', asking.says] as const
     const orden = ['app', 'Orden', asking.label] as const

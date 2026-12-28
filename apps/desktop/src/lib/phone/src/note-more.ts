@@ -37,6 +37,7 @@ export async function showNoteMore(from: HTMLElement, tabs: { count: number; sho
   const writes = tab && TAB_KINDS[tab.kind].editor ? await noteMenu(workspace.panes.focusedId) : []
   const title = tab?.shown
   menu.show(
+    'names',
     at,
     noteMore(tabMenu, [...head, DIVIDER, ...writes], first),
     title ? { title, opener: from } : { opener: from },

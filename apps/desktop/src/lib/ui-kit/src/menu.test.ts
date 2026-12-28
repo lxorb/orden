@@ -17,29 +17,29 @@ beforeEach(() => {
 })
 describe('what opens a menu', () => {
   test('an empty list is no menu at all', () => {
-    menu.show(press(), [])
+    menu.show('app', press(), [])
     expect(menu.open).toBe(false)
   })
 })
 describe('which menu is showing (#2481)', () => {
   const row = (label: string) => ({ label, icon: [], run: () => undefined })
   test('a submenu is still the menu it came from, a new menu is another, and a closed one is none', () => {
-    const first = menu.show(press(), [row('Copy')])
+    const first = menu.show('app', press(), [row('Copy')])
     expect(first).toBeGreaterThan(0)
-    expect(menu.show(press(), [row('Left to right')], { sub: true })).toBe(first)
+    expect(menu.show('app', press(), [row('Left to right')], { sub: true })).toBe(first)
     expect(menu.which).toBe(first)
-    const second = menu.show(press(), [row('Paste')])
+    const second = menu.show('app', press(), [row('Paste')])
     expect(second).not.toBe(first)
     menu.hide()
     expect(menu.which).toBe(0)
-    expect(menu.show(press(), [row('One')], { sub: true })).not.toBe(second)
-    expect(menu.show(press(), [])).toBe(0)
+    expect(menu.show('app', press(), [row('One')], { sub: true })).not.toBe(second)
+    expect(menu.show('app', press(), [])).toBe(0)
   })
   test('opened by keys it lights its first row that can be chosen, opened by a pointer none', () => {
     const rows = [{ ...row('Cut'), disabled: true }, row('Copy'), row('Paste')]
-    menu.show(press(), rows, { keepFocus: true, keys: true })
+    menu.show('app', press(), rows, { keepFocus: true, keys: true })
     expect([menu.keys, menu.lit]).toEqual([true, 1])
-    menu.show(press(), rows, { keepFocus: true, keys: false })
+    menu.show('app', press(), rows, { keepFocus: true, keys: false })
     expect([menu.keys, menu.lit]).toEqual([false, -1])
   })
 })

@@ -96,7 +96,7 @@ class Asked {
       preventDefault: () => undefined,
       stopPropagation: () => undefined,
     } as unknown as MouseEvent
-    done.which = menu.show(shown, rows, { keys: asked.keys })
+    done.which = menu.show('outside', shown, rows, { keys: asked.keys })
     if (!done.which) await pick(null)
   }
   private closeMenu() {

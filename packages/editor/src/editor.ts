@@ -42,7 +42,7 @@ import {
   blockNamer,
   type LinkWrite,
   linkWriter,
-  type NoteIndex,
+  type PlacedIndex,
   noteIndexExtension,
   noteOpener,
   type NoteOpener,
@@ -83,7 +83,7 @@ export interface StateOptions {
   onSelection?: (view: EditorView) => void
   openLink?: (href: string, press: LinkPress) => void
   shortcuts?: KeyOverrides
-  notes?: NoteIndex
+  notes?: PlacedIndex
   openNote?: NoteOpener
   onCard?: boolean
   openTag?: TagOpener

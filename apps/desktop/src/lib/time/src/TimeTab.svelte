@@ -100,6 +100,7 @@
   }
   $effect(() =>
     layer(
+      'app',
       customOpen,
       () => (customOpen = false),
       () => [customLayer, customChip],

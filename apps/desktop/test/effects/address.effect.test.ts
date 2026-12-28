@@ -82,7 +82,7 @@ test('a new tab takes the keyboard to its address, but never from a menu', async
     menu.focus()
     window.dispatchEvent(new PointerEvent('pointerdown'))
     ;(app as unknown as { take(): void }).take()
-    const shut = opens ? layer(true, () => undefined) : () => undefined
+    const shut = opens ? layer('app', true, () => undefined) : () => undefined
     if (opens) menu.focus()
     window.dispatchEvent(new PointerEvent('pointerup'))
     await idle(0)

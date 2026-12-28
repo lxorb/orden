@@ -13,7 +13,12 @@
   const counted = $derived(diffCount(difference))
 </script>
 
-<Sheet open={rewriting.chosen !== null} title="Rewrite" onclose={() => rewriting.close()}>
+<Sheet
+  source={rewriting.chosen?.source ?? 'names'}
+  open={rewriting.chosen !== null}
+  title="Rewrite"
+  onclose={() => rewriting.close()}
+>
   <div class="card">
     <div class="verbs">
       {#each VERBS as verb (verb.id)}

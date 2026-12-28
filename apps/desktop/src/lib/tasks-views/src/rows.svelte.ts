@@ -163,7 +163,7 @@ export class TodoRows {
         run: () => void this.remove(going),
       },
     ]
-    menu.show(event, items, { title: many ? `${String(going.length)} todos` : todo.title })
+    menu.show('app', event, items, { title: many ? `${String(going.length)} todos` : todo.title })
   }
   private step(list: HTMLElement, from: HTMLElement | null, by: number): string | null {
     const rows = [...list.querySelectorAll<HTMLElement>('[data-todo]')]

@@ -93,7 +93,7 @@
   function more(event: MouseEvent, item: TrashItem) {
     event.preventDefault()
     const on = chosen.includes(item.id)
-    menu.show(event, [
+    menu.show('app', event, [
       {
         label: 'Restore',
         icon: Undo,

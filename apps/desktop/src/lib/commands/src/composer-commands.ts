@@ -11,7 +11,7 @@ import { carvable, mergeable, workspace } from '../../workspace/src/api'
 const mergeTargets = (from: string) => workspace.notes.filter((note) => note.path !== from && isMarkdownPath(note.path))
 async function merge(from: string) {
   const options = mergeTargets(from).map((note) => ({ id: note.path, label: shownName(note.name) }))
-  const into = await prompt.find({ title: 'Merge into', options, placeholder: 'Note' })
+  const into = await prompt.find('names', { title: 'Merge into', options, placeholder: 'Note' })
   if (into) await workspace.mergeInto(from, into)
 }
 export function composerCommands(view?: EditorView): (Command & MenuItem)[] {

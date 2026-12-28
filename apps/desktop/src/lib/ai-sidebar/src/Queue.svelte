@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { showLarge } from '@orden/contracts'
+  import { enlarge } from './enlarge'
   import { dropOver, Cross } from '../../ui-kit/src/api'
   import { Attached } from '../../chat-kit/src/api'
   import { flip } from 'svelte/animate'
@@ -79,7 +79,7 @@
         >
           {#if one.chips.length}
             <Held bare>
-              <Attached mine items={one.chips.map(attachedChip)} onopen={showLarge} />
+              <Attached mine items={one.chips.map(attachedChip)} onopen={enlarge} />
               {#if !one.text && !editing}{@render tools(one)}{/if}
             </Held>
           {/if}

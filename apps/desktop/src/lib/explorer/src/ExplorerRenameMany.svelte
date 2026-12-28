@@ -13,7 +13,7 @@
     focused,
     onclose,
   }: { view: ExplorerView; paths: readonly string[]; focused: boolean; onclose: () => void } = $props()
-  $effect(() => layer(focused, onclose, undefined, null))
+  $effect(() => layer('outside', focused, onclose, undefined, null))
   let find = $state('')
   let replace = $state('')
   let numbered = $state(false)

@@ -38,7 +38,7 @@ async function mayLose(tabs: readonly Tab[]): Promise<boolean> {
   const losing = await Promise.all(webs.map((one) => webPages().losing(one.id)))
   if (!losing.some(Boolean)) return true
   const [only] = tabs
-  return prompt.confirm({
+  return prompt.confirm('names', {
     title: tabs.length === 1 && only ? `Unload ${only.shown}?` : 'Unload these tabs?',
     detail: 'Anything typed into a page and not sent, or still being sent, is lost.',
     confirmLabel: 'Unload',

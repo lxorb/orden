@@ -77,6 +77,7 @@
   }
   function showFilters(event: MouseEvent) {
     menu.show(
+      'pass',
       event,
       TYPE_FILTERS.map((filter) => ({
         label: filterName(filter),
@@ -89,6 +90,7 @@
   }
   function showSorts(event: MouseEvent) {
     menu.show(
+      'pass',
       event,
       SORTS.map((sort) => ({
         label: sortName(sort),

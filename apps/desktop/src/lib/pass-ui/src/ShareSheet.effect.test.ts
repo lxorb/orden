@@ -199,7 +199,7 @@ describe('sharing a vault', () => {
     await vi.waitFor(() => expect(button('Transfer ownership').disabled).toBe(false))
     button('Transfer ownership').click()
     await vi.waitFor(() => expect(fake.pass.transfer).toHaveBeenCalledWith('v1', 'bob@example.com'))
-    const offered = fake.prompt.choose.mock.calls[0]?.[0] as { options: { id: string }[] }
+    const offered = fake.prompt.choose.mock.calls[0]?.[1] as { options: { id: string }[] }
     expect(offered.options.map((one) => one.id)).toEqual(['bob@example.com'])
   })
   test('to a viewer, shows the members only, and lets them leave', async () => {

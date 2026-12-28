@@ -20,7 +20,7 @@ async function launch() {
   const { moveToSpace } = await import('./moving-space')
   const asked: string[] = []
   const answer = { now: 'tab' as string | null }
-  vi.spyOn(prompt, 'choose').mockImplementation((asking) => {
+  vi.spyOn(prompt, 'choose').mockImplementation((_, asking) => {
     asked.push(asking.title)
     return Promise.resolve(answer.now)
   })

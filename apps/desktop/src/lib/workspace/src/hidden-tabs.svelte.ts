@@ -38,7 +38,7 @@ class Hidden {
   private ask(): Promise<string | null> {
     this.asking ??= uiKit()
       .then(({ prompt }) =>
-        prompt.choose({
+        prompt.choose('names', {
           title: 'Hidden tabs',
           options: [
             { id: 'run', label: 'Keep running', primary: true },

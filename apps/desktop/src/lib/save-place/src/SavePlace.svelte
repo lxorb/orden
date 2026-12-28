@@ -42,7 +42,7 @@
     }
   })
   let bubble = $state<HTMLElement>()
-  $effect(() => layer(true, onclose, () => [bubble]))
+  $effect(() => layer('names', true, onclose, () => [bubble]))
   function pick(index = cursor) {
     const chosen = matches[index]
     if (!chosen) return

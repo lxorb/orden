@@ -14,7 +14,6 @@ import {
   whenQuiet,
   windows,
 } from '../../platform/src/api'
-import { overlays } from '../../ui-kit/src/api'
 import type { Lock } from './protection.svelte'
 
 const MINUTE = 60_000
@@ -205,7 +204,6 @@ class Unlocks {
     if (!locks.some((one) => one !== PROOF)) return
     this.agents = new Set([...this.agents].filter((one) => !locks.includes(one)))
     this.revision++
-    overlays.clear()
   }
   private remapped(to: (root: string, key: string) => Pick<Lock, 'root' | 'key'> | null): void {
     const named = (one: string) => {

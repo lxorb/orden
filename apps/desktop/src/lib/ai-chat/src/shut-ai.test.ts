@@ -41,6 +41,7 @@ test('an AI block or a rewrite in a note shut to agents sends nothing to the mod
   rewriting.show({
     state: {
       field: () => null,
+      facet: () => ({ path: null, source: () => 'names' }),
       readOnly: false,
       selection: { main: { empty: false, from: 0, to: 6 } },
       doc: { sliceString: () => 'secret' },

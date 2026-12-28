@@ -14,7 +14,7 @@ function sheet(): { closed: () => number; node: HTMLElement } {
   let closed = 0
   shown = mount(BottomSheet, {
     target: document.body,
-    props: { open: true, label: 'Block', onclose: () => (closed += 1), children: words },
+    props: { source: 'app', open: true, label: 'Block', onclose: () => (closed += 1), children: words },
   })
   flushSync()
   const node = document.querySelector<HTMLElement>('[role=dialog]')
@@ -41,7 +41,7 @@ test('a bottom sheet is a named dialog that a web tab is cut for, with a shade u
 test('Escape closes what is open over it first, then the sheet', () => {
   const { closed, node } = sheet()
   let list = true
-  const uncover = layer(true, () => (list = false))
+  const uncover = layer('app', true, () => (list = false))
   const escape = () => node.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   escape()
   uncover()
@@ -61,7 +61,7 @@ test('dragging it down from its grip closes it', async () => {
 test('shut, it draws nothing', () => {
   shown = mount(BottomSheet, {
     target: document.body,
-    props: { open: false, label: 'Block', onclose: () => undefined, children: words },
+    props: { source: 'app', open: false, label: 'Block', onclose: () => undefined, children: words },
   })
   flushSync()
   expect(document.querySelector('[role=dialog], .shade')).toBeNull()

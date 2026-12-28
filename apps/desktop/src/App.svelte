@@ -290,8 +290,8 @@
   })
   const covered = $derived(!!workspace.panel)
   const coveredRight = $derived(rightOpen)
-  $effect(() => cover(viewport.drawer && covered, () => workspace.closePanel()))
-  $effect(() => cover(viewport.drawer && coveredRight, () => workspace.closeRight()))
+  $effect(() => cover('app', viewport.drawer && covered, () => workspace.closePanel()))
+  $effect(() => cover('app', viewport.drawer && coveredRight, () => workspace.closeRight()))
   $effect(() => {
     if (paletteWords.words !== null) palette = true
   })
@@ -802,7 +802,7 @@
 {#snippet corners()}
   {#if hasStatusBar(workspace.active?.kind) && !bare && !filled}
     <Region name="status bar">
-      <StatusBar doc={workspace.active?.drawn ?? ''} reading={!canWriteHere} vimMode={modes.vimModeOf(view)} />
+      <StatusBar doc={workspace.wordsShown(workspace.active)} reading={!canWriteHere} vimMode={modes.vimModeOf(view)} />
     </Region>
   {/if}
 

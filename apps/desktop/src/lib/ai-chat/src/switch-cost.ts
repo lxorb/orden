@@ -28,7 +28,7 @@ export async function maySwitch(cost: SwitchCost, name: string): Promise<boolean
     `The next message sends the whole conversation again: about ${tokens(cost.tokens, region())} more tokens.`,
     ...(cost.compacts ? ['It is too long for this model, so it is compacted first.'] : []),
   ].join(' ')
-  const answer = await prompt.chooseTicking({
+  const answer = await prompt.chooseTicking('chat', {
     title: `Switch to ${name}?`,
     detail,
     options: [

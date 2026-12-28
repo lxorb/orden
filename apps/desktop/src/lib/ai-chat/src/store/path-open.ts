@@ -59,6 +59,6 @@ export function pathMenu(event: MouseEvent, root: string | null): boolean {
   const rows: MenuEntry[] = []
   if (opensHere(path)) rows.push({ label: 'Open in a new tab', icon: AppWindow, run: () => void open(path, 'front') })
   if (!rows.length) return false
-  menu.show(event, rows)
+  menu.show('chat', event, rows)
   return true
 }

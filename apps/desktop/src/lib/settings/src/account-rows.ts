@@ -41,7 +41,7 @@ function availabilityRow(at: MouseEvent): MenuEntry[] {
       more: () => availabilityParts().then((parts) => parts.availabilityRows()),
       run: () =>
         void pressLoaded(availabilityParts).then((parts) =>
-          menu.show(at, parts.availabilityRows(), { title: 'Status' }),
+          menu.show('app', at, parts.availabilityRows(), { title: 'Status' }),
         ),
     },
     DIVIDER,
@@ -71,7 +71,7 @@ export function accountRows(at: MouseEvent, more: MenuEntry[]): MenuEntry[] {
       label: 'Learn more',
       icon: Info,
       more: () => Promise.resolve(learnMore()),
-      run: () => menu.show(at, learnMore(), { title: 'Learn more' }),
+      run: () => menu.show('app', at, learnMore(), { title: 'Learn more' }),
     },
     ...(account.unreached
       ? []

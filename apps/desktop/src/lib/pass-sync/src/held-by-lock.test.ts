@@ -5,7 +5,8 @@ import { describe, expect, test } from 'vitest'
 
 const LIB = fileURLToPath(new URL('../..', import.meta.url))
 const PASS = ['pass-sync', 'pass-ui', 'pass-links'].map((one) => join(LIB, one, 'src'))
-const ASKS = /\bprompt\.(?:ask|confirm|confirmTicking|choose|chooseTicking|find)\(/g
+const SHOWS =
+  /\b(?:prompt\.(?:ask|confirm|confirmTicking|choose|chooseTicking|find)|menu\.show|layer)\(|<\w*Sheet source=/g
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name)
@@ -13,21 +14,13 @@ function sources(dir: string): string[] {
     return /\.(?:svelte|ts)$/.test(name) && !name.endsWith('.test.ts') ? [path] : []
   })
 }
-function call(text: string, from: number): string {
-  let depth = 1
-  for (let at = from; at < text.length; at++) {
-    if (text[at] === '(') depth++
-    else if (text[at] === ')' && --depth === 0) return text.slice(from, at)
-  }
-  return text.slice(from)
-}
-describe('a question Pass asks', () => {
-  test('is held by the lock, so locking takes it away', () => {
+describe('what Pass shows over the window', () => {
+  test('says that it is of Pass, so a lock hides it', () => {
     const loose: string[] = []
     for (const path of PASS.flatMap(sources)) {
       const text = readFileSync(path, 'utf8')
-      for (const found of text.matchAll(ASKS)) {
-        if (/\buntil: pass\.opened\b/.test(call(text, found.index + found[0].length))) continue
+      for (const found of text.matchAll(SHOWS)) {
+        if (/^\s*(?:'pass'|"pass"|\{ source: [^}]*'pass')/.test(text.slice(found.index + found[0].length))) continue
         const line = text.slice(0, found.index).split('\n').length
         loose.push(`${relative(LIB, path).replace(/\\/g, '/')}:${line}`)
       }

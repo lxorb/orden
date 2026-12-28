@@ -14,6 +14,7 @@
   import { workspace } from '../../workspace/src/api'
   import { headingAt, headingNames, lineOf, movesSection } from '../../documents/src/api'
   import { bookmarkEntry } from '../../row-menu/src/api'
+  import type { Source } from '@orden/contracts'
   import { FOOTNOTES_KEY, type OutlineKit, outlineNote } from './outline-note'
 
   const {
@@ -35,6 +36,7 @@
     ongoto?.(line)
   }
   const note = $derived(outlineNote())
+  const source = $derived<Source>(workspace.panelTab ? { note: workspace.panelTab.note } : 'names')
   const folded = $derived(kit.outlineFolds().of(note))
   const notesShut = $derived(folded.has(FOOTNOTES_KEY))
   let byTop = $state(false)
@@ -83,7 +85,7 @@
     )
     if (!options.length) return []
     const move = async () => {
-      const to = await prompt.find({ title: 'Move after', options, placeholder: 'Heading' })
+      const to = await prompt.find(source, { title: 'Move after', options, placeholder: 'Heading' })
       if (to !== null) onmovesection?.(followed(was, at), followed(was, Number(to)))
     }
     return [{ label: 'Move', icon: MoveVertical, run: () => void move() }]
@@ -107,7 +109,7 @@
   }
   function about(index: number, event: MouseEvent) {
     const heading = workspace.headings[index]
-    if (heading) menu.show(event, headingMenu(index, heading.text), { title: name(heading.text) })
+    if (heading) menu.show(source, event, headingMenu(index, heading.text), { title: name(heading.text) })
   }
 </script>
 

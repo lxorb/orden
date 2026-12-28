@@ -61,7 +61,7 @@
 </script>
 
 {#snippet layer()}
-  <Popover open={builder !== null} label={builder ? BUILDERS[builder.kind] : ''} onclose={shut}>
+  <Popover source="names" open={builder !== null} label={builder ? BUILDERS[builder.kind] : ''} onclose={shut}>
     {#each builder ? [builder] : [] as one (one)}
       {#if one.kind === 'colour'}
         <ColourBuilder {kit} />
@@ -161,7 +161,7 @@
     >
       {@render mark()}
     </button>
-    <Popover open={live.panel === which} {label} onclose={shut}>
+    <Popover source="names" open={live.panel === which} {label} onclose={shut}>
       {@render inside()}
     </Popover>
   </div>
@@ -210,7 +210,7 @@
       aria-expanded={live.panel === which}
       onclick={() => toggle(which)}>{label}</button
     >
-    <Popover start open={live.panel === which} {label} onclose={shut}>
+    <Popover source="names" start open={live.panel === which} {label} onclose={shut}>
       {@render arranger(tool)}
     </Popover>
   </div>

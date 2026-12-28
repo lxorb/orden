@@ -44,7 +44,7 @@ function moderates(page: ChatPage, message: Message): boolean {
   )
 }
 export async function reportMessage(page: ChatPage, message: Message): Promise<void> {
-  const reason = await prompt.choose({
+  const reason = await prompt.choose('chat', {
     title: 'Report this message',
     detail: 'Orden gets the message and your reason. The person who wrote it is not told.',
     options: [...REASONS],
@@ -55,7 +55,7 @@ export async function reportMessage(page: ChatPage, message: Message): Promise<v
   else told.say(page.id, 'The report could not be sent. Try again.', true)
 }
 export async function blockPerson(chat: string, who: Who, name: string): Promise<void> {
-  const sure = await prompt.confirm({
+  const sure = await prompt.confirm('chat', {
     title: `Block ${name}?`,
     detail:
       'You will not see their messages or get notifications from them. They are not told, and others still see them.',

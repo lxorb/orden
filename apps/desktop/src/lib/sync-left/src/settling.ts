@@ -18,7 +18,7 @@ export async function settleLocalNotes(): Promise<void> {
     const open = workspaceView().spaces.filter((one) => meetsByName(one.root, user.id))
     const met = await meeting(me, open, account.listed ? account.spaces : null)
     if (!me.stands() || !asksOnReturn(base, met.length > 0)) return
-    const answer = await prompt.choose({
+    const answer = await prompt.choose('names', {
       title: 'This device already has notes.',
       options: [
         { id: 'merge', label: 'Merge', primary: true },

@@ -29,7 +29,7 @@ test('asks for the name the note has and gives it the one typed', async () => {
   const asked = answers('Heron')
   const retitled = vi.spyOn(workspace, 'retitle').mockResolvedValue(null)
   await renameShown(tab)
-  expect(asked.mock.calls[0]?.[0]).toMatchObject({ value: 'Wren', confirmLabel: 'Rename' })
+  expect(asked.mock.calls[0]?.[1]).toMatchObject({ value: 'Wren', confirmLabel: 'Rename' })
   expect(retitled).toHaveBeenCalledWith('/space/Wren.md', 'Heron')
 })
 test('asks again with what is wrong and the words typed, until the name is taken or left', async () => {
@@ -38,7 +38,7 @@ test('asks again with what is wrong and the words typed, until the name is taken
   const asked = answers('a/b', null)
   vi.spyOn(workspace, 'retitle').mockResolvedValue('A name cannot hold a slash')
   await renameShown(tab)
-  expect(asked.mock.calls[1]?.[0]).toMatchObject({ title: 'A name cannot hold a slash', value: 'a/b' })
+  expect(asked.mock.calls[1]?.[1]).toMatchObject({ title: 'A name cannot hold a slash', value: 'a/b' })
   expect(asked).toHaveBeenCalledTimes(2)
 })
 test('names a draft without a file, and asks nothing where the note may not be written', async () => {

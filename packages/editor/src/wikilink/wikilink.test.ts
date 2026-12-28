@@ -8,7 +8,7 @@ import { buildDecorations } from '../live-preview/decorate'
 import { linkAt } from './at'
 import { EmbedFileWidget, embedOfBlock, embedWidget } from './embed'
 import { jumpAt } from './follow'
-import type { NoteIndex, NoteRef } from './notes'
+import type { PlacedIndex, NoteRef } from './notes'
 
 const note = (path: string, more: Partial<NoteRef> = {}): NoteRef => ({
   path,
@@ -18,7 +18,7 @@ const note = (path: string, more: Partial<NoteRef> = {}): NoteRef => ({
   aliases: [],
   ...more,
 })
-const SPACE: NoteIndex = {
+const SPACE: PlacedIndex = {
   notes: [
     note('Plan.md', { headings: ['Today'], aliases: ['Roadmap'] }),
     note('ideas/Plan.md'),
@@ -30,6 +30,7 @@ const SPACE: NoteIndex = {
   ],
   files: ['paper.pdf', 'reading/Deep Learning.pdf', 'Recipe.url', 'Soup.webloc', 'Sketch.pages', 'Board.canvas'],
   path: 'Plan.md',
+  source: () => 'names',
   read: () => Promise.resolve(null),
   drawFile: () => () => undefined,
 }

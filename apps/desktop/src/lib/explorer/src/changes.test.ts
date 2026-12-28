@@ -74,11 +74,11 @@ const asked: string[] = []
 let answer: string | null = 'keep'
 vi.mock('../../ui-kit/src/prompt.svelte', () => ({
   prompt: {
-    choose: (question: { title: string }) => {
+    choose: (_: unknown, question: { title: string }) => {
       asked.push(question.title)
       return Promise.resolve(answer)
     },
-    confirm: (question: { title: string }) => {
+    confirm: (_: unknown, question: { title: string }) => {
       asked.push(question.title)
       return Promise.resolve(forGood)
     },

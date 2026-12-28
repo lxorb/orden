@@ -45,7 +45,13 @@ describe('typing in a note full of links, in a space of a few thousand notes', (
         editorState({
           doc,
           selection: { anchor: doc.length },
-          notes: { notes, files: [], path: 'Projects/Plan.md', read: () => Promise.resolve(null) },
+          notes: {
+            notes,
+            files: [],
+            path: 'Projects/Plan.md',
+            source: () => 'names',
+            read: () => Promise.resolve(null),
+          },
         }),
       ),
       parent: document.body,

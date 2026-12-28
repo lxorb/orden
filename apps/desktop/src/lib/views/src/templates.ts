@@ -90,6 +90,7 @@ export async function pickTemplate(): Promise<void> {
     clientY: window.innerHeight / 3,
   })
   menu.show(
+    'names',
     at,
     found.map((one) => ({ label: shownName(one.name), icon: FileText, run: () => void make(one.path) })),
     { title: 'New note from template' },

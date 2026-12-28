@@ -112,7 +112,7 @@
     if (showing !== 'chats' || (event.target as Element | null)?.closest('button, input, a, .head, label')) return
     if (!writes) return
     event.preventDefault()
-    menu.show(event, listMenu(spaceHere))
+    menu.show('chat', event, listMenu(spaceHere))
   }
   const renames = (what: 'chat' | 'category', id: string) => naming?.what === what && 'id' in naming && naming.id === id
   function taken(field: HTMLInputElement) {
@@ -121,7 +121,7 @@
   }
   function rowMenu(event: MouseEvent, chat: ChatEntry) {
     event.preventDefault()
-    menu.show(event, rowRows(chat))
+    menu.show('chat', event, rowRows(chat))
   }
   function dragStart(event: DragEvent, kind: 'chat' | 'category', id: string) {
     if (!writes || !event.dataTransfer) return
@@ -186,7 +186,7 @@
       onclick={() => open(chat)}
       ondragstart={(event) => dragStart(event, 'chat', chat.id)}
       oncontextmenu={(event) => rowMenu(event, chat)}
-      use:longPress={(event) => menu.show(event, rowRows(chat), { title: chat.name ?? 'Chat' })}
+      use:longPress={(event) => menu.show('chat', event, rowRows(chat), { title: chat.name ?? 'Chat' })}
     >
       <span class="orden-row-mark"><ChatMark path={chat.path} /></span>
       <span class="orden-row-label">{chat.name ?? 'Chat'}</span>
@@ -250,7 +250,7 @@
           class="orden-row entry"
           onclick={() => open(one.entry)}
           oncontextmenu={(event) => rowMenu(event, one.entry)}
-          use:longPress={(event) => menu.show(event, rowRows(one.entry), { title: one.entry.name ?? 'Chat' })}
+          use:longPress={(event) => menu.show('chat', event, rowRows(one.entry), { title: one.entry.name ?? 'Chat' })}
         >
           <span class="orden-row-mark"><ChatMark path={one.entry.path} /></span>
           <span class="orden-row-label">{one.entry.name ?? 'Chat'}</span>
@@ -330,9 +330,9 @@
                 oncontextmenu={(event) => {
                   if (!writes) return
                   event.preventDefault()
-                  menu.show(event, categoryMenu(category, categories))
+                  menu.show('chat', event, categoryMenu(category, categories))
                 }}
-                use:longPress={(event) => writes && menu.show(event, categoryMenu(category, categories))}
+                use:longPress={(event) => writes && menu.show('chat', event, categoryMenu(category, categories))}
               >
                 <span class="chevron" class:folded><Glyph name="chevron" /></span>
                 <span class="name">{category.name}</span>

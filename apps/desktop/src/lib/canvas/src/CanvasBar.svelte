@@ -47,7 +47,7 @@
   function shut() {
     open = null
   }
-  $effect(() => layer(open !== null, shut, () => [cluster]))
+  $effect(() => layer('app', open !== null, shut, () => [cluster]))
   let was = tools.which
   $effect(() => {
     if (tools.which === was) return

@@ -22,13 +22,15 @@
     when(row.last),
   ]
   async function rename(row: HeldRow) {
-    const typed = await prompt.ask({ title: 'Rename', value: named(row), confirmLabel: 'Rename' })
+    const typed = await prompt.ask('outside', { title: 'Rename', value: named(row), confirmLabel: 'Rename' })
     if (typed !== null) await held.rename(row, typed)
   }
   const idle = $derived(held.idle().length)
   async function sure(title: string, them: string): Promise<Allowed | null> {
     const detail = `What runs in ${them} stops.`
-    return (await prompt.confirm({ title, detail, confirmLabel: 'End', danger: true })) ? { by: 'person' } : null
+    return (await prompt.confirm('outside', { title, detail, confirmLabel: 'End', danger: true }))
+      ? { by: 'person' }
+      : null
   }
   async function endIdle() {
     const may = await sure(idle === 1 ? 'End the idle session?' : `End ${idle} idle sessions?`, 'them')

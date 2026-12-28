@@ -46,7 +46,7 @@
   }
 </script>
 
-<Sheet open={asked !== null} title={editing ? 'Edit vault' : 'New vault'} onclose={ui.close}>
+<Sheet source="pass" open={asked !== null} title={editing ? 'Edit vault' : 'New vault'} onclose={ui.close}>
   {#snippet mark()}<VaultMark color={form.color} icon={form.icon} mark={form.mark} />{/snippet}
   <form class="pass-form is-sheet" onsubmit={kept}>
     <input class="orden-field is-value" placeholder="Name" aria-label="Name" bind:value={form.name} data-lands />

@@ -168,7 +168,7 @@ vi.mock('../../../ui-kit/src/prompt.svelte', () => ({
   prompt: {
     ask: asksName,
     confirm: () => Promise.resolve(true),
-    chooseTicking: (options: { title: string }) => {
+    chooseTicking: (_: unknown, options: { title: string }) => {
       ticking.asked.push(options.title)
       return Promise.resolve(ticking.answer)
     },

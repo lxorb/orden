@@ -51,7 +51,7 @@ vi.mock('@xterm/addon-fit', () => ({
 }))
 vi.mock('../../ui-kit/src/api', () => ({
   prompt: {
-    confirm: ({ title }: { title: string }) => {
+    confirm: (_: unknown, { title }: { title: string }) => {
       asked.titles.push(title)
       return Promise.resolve(asked.stop)
     },

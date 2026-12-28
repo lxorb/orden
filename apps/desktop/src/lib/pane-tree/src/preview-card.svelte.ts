@@ -1,5 +1,13 @@
 import type { Into } from '@orden/contracts'
-import { createEditor, EditorView, flushTableEdits, letGo, modeEffects, type PreviewNote } from '@orden/editor'
+import {
+  createEditor,
+  EditorView,
+  flushTableEdits,
+  letGo,
+  modeEffects,
+  noteIndexEffect,
+  type PreviewNote,
+} from '@orden/editor'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { pickedLink } from '../../link-format/src/api'
 import { links, notePicture } from '../../link-index/src/api'
@@ -34,7 +42,11 @@ export async function mountPreview(host: HTMLElement, note: PreviewNote, from: I
     effects: modeEffects(locked ? { ...settings, readOnly: true, source: false } : settings),
   })
   scrollTo(view, note.at)
+  const unfollow = $effect.root(() => {
+    $effect(() => view.dispatch({ effects: noteIndexEffect(links.index(path)) }))
+  })
   return () => {
+    unfollow()
     flushTableEdits()
     letGo(view)
     view.destroy()

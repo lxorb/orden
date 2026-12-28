@@ -22,7 +22,9 @@
     onclose: () => void
   } = $props()
   let bubble = $state<HTMLElement>()
-  $effect(() => layer(true, onclose, () => [bubble, ...document.querySelectorAll('[data-opens="extensions"]')]))
+  $effect(() =>
+    layer('outside', true, onclose, () => [bubble, ...document.querySelectorAll('[data-opens="extensions"]')]),
+  )
 </script>
 
 <div

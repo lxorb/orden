@@ -68,7 +68,7 @@
   }
   function rowMenu(event: MouseEvent, visit: Visit) {
     event.preventDefault()
-    menu.show(event, [
+    menu.show('outside', event, [
       { label: 'Open in new tab', icon: AppWindow, run: () => onopen(visit.url, 'behind') },
       { label: 'More from this site', icon: ListFilter, run: () => (typed = shownHost(visit.url)) },
       { label: 'Remove from history', icon: Trash2, run: () => remove(visit) },

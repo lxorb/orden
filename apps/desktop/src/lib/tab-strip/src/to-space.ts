@@ -15,7 +15,7 @@ export const spacesOfPaths = (paths: readonly string[]) =>
   spacesOfMoving(paths.map((path) => ({ path, home: null, shared: null })))
 export const toSpace = moveToSpace
 export async function whichSpace(spaces: readonly Space[]): Promise<string | null> {
-  return prompt.find({
+  return prompt.find('names', {
     title: 'Move to space',
     options: spaces.map((one) => ({
       id: one.id,

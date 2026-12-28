@@ -81,7 +81,7 @@
   }
 </script>
 
-<Asking open={prompt.open} label={prompt.title} onclose={() => prompt.dismiss()}>
+<Asking source={prompt.source} open={prompt.open} label={prompt.title} onclose={() => prompt.dismiss()}>
   <p class="title">{prompt.title}</p>
   <form class:orden-ask={prompt.mode === 'text'} onsubmit={submit}>
     {#if prompt.mode === 'text'}

@@ -65,7 +65,7 @@
   }
 </script>
 
-<Sheet open={pdfAsk.open} title="Export as PDF" width="50rem" onclose={() => close(false)}>
+<Sheet source={pdfAsk.source} open={pdfAsk.open} title="Export as PDF" width="50rem" onclose={() => close(false)}>
   <div class="split">
     <div class="paper" bind:clientWidth={boxWidth} bind:clientHeight={boxHeight}>
       {#if preview && scale > 0}

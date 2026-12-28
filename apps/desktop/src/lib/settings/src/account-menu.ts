@@ -11,6 +11,6 @@ export function showAccount(event: MouseEvent, more: MenuEntry[] = [], up = true
     clientY: up ? box.top : box.bottom,
   })
   void pressLoaded(rows).then(({ accountRows }) =>
-    menu.show(at, accountRows(at, more), { title: account.known?.email ?? 'Account', up, opener }),
+    menu.show('app', at, accountRows(at, more), { title: account.known?.email ?? 'Account', up, opener }),
   )
 }

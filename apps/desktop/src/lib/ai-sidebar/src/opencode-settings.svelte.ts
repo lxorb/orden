@@ -319,11 +319,15 @@ class Settings {
       ...(this.keys === null ? [] : [{ id: 'key', label: keyed ? 'Change the API key' : 'Use an API key' }]),
       ...(keyed ? [{ id: 'remove', label: 'Remove the API key', danger: true }] : []),
     ]
-    const chosen = options.length === 1 ? options[0]?.id : await prompt.choose({ title: label, options })
+    const chosen = options.length === 1 ? options[0]?.id : await prompt.choose('chat', { title: label, options })
     if (chosen === 'oauth' && oauth) await this.signIn(provider, oauth.at)
     else if (chosen === 'remove') await this.keyed(provider, null)
     else if (chosen === 'key') {
-      const said = await prompt.ask({ title: `${label} API key`, placeholder: 'Paste the key', confirmLabel: 'Save' })
+      const said = await prompt.ask('chat', {
+        title: `${label} API key`,
+        placeholder: 'Paste the key',
+        confirmLabel: 'Save',
+      })
       const key = said?.trim()
       if (key) await this.keyed(provider, key)
     }
@@ -343,7 +347,10 @@ class Settings {
       const asked = await opencode.authorize(provider, method)
       unawaited(openExternal(asked.url))
       if (asked.method === 'code') {
-        const code = await prompt.ask({ title: asked.instructions || 'Paste the code', confirmLabel: 'Sign in' })
+        const code = await prompt.ask('chat', {
+          title: asked.instructions || 'Paste the code',
+          confirmLabel: 'Sign in',
+        })
         if (code) await opencode.authorized(provider, method, code.trim())
       } else {
         await opencode.authorized(provider, method)

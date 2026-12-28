@@ -9,7 +9,7 @@ import { completing } from './completing'
 import { loadCompletion } from './modes'
 import { setBlocks } from './slash'
 import { setSnippets } from './snippets'
-import type { NoteIndex } from './wikilink/notes'
+import type { PlacedIndex } from './wikilink/notes'
 
 test('the popup leaves Ctrl+Space to the app and keeps its own keys', () => {
   for (const pairs of [false, true]) {
@@ -42,7 +42,7 @@ test('a slash typed before the lists have loaded opens its menu, unless the care
 })
 describe('a list that is open while more is typed', () => {
   const upTo = Array.from({ length: 80 }, (_, at) => at)
-  const notes: NoteIndex = {
+  const notes: PlacedIndex = {
     notes: ['Plan', 'Up to date', ...upTo.map((at) => `Note ${at}`)].map((name) => ({
       path: `${name}.md`,
       name,
@@ -52,6 +52,7 @@ describe('a list that is open while more is typed', () => {
     })),
     files: [],
     path: null,
+    source: () => 'names',
     tags: ['work/date', ...upTo.map((at) => `tag${at}`)].map((tag) => ({ tag, notes: 1 })),
     read: () => Promise.resolve(null),
     searchBlocks: () => Promise.resolve([{ path: 'Plan.md', line: 0, text: 'the second half', id: 'half' }]),

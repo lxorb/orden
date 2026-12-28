@@ -242,7 +242,7 @@ export const run = {
         busy.failed('That file could not be read')
         return []
       }
-      const mode = await prompt.choose({
+      const mode = await prompt.choose('app', {
         title: 'Import PDF',
         detail: 'Choose how to add the pages to the canvas.',
         options: [
@@ -254,7 +254,7 @@ export const run = {
       let pages = Array.from({ length: doc.numPages }, (_, index) => index + 1)
       if (mode === 'single' && pages.length > 1) {
         const options = pages.map((number) => ({ id: String(number), label: `Page ${number}` }))
-        const selected = await prompt.find({ title: 'Choose a page', placeholder: 'Search', options })
+        const selected = await prompt.find('app', { title: 'Choose a page', placeholder: 'Search', options })
         if (!selected) return []
         pages = [Number(selected)]
       }
@@ -507,7 +507,7 @@ async function askLabel(store: CanvasStore, id: string) {
   const was =
     node?.type === 'group' ? (node.label ?? '') : (store.canvas.edges.find((one) => one.id === id)?.label ?? '')
   await later(store, async () => {
-    const answer = await prompt.ask({ title: 'Name this', value: was, confirmLabel: 'Save' })
+    const answer = await prompt.ask({ note: store.note }, { title: 'Name this', value: was, confirmLabel: 'Save' })
     return answer === null ? null : (canvas) => withLabel(canvas, id, answer)
   })
 }
@@ -592,7 +592,7 @@ export async function put(store: CanvasStore, tool: PutTool, from: Point, to?: P
     }
     case 'link':
       await putLater(store, async () => {
-        const url = await prompt.ask({
+        const url = await prompt.ask('app', {
           title: 'Which address',
           placeholder: 'Address',
           confirmLabel: 'Add',
@@ -604,7 +604,7 @@ export async function put(store: CanvasStore, tool: PutTool, from: Point, to?: P
       const root = canvasRoot(store)
       if (!root) return
       await putLater(store, async () => {
-        const chosen = await prompt.find({
+        const chosen = await prompt.find('app', {
           title: 'Which note',
           placeholder: 'Search',
           options: workspace.shownFiles.flatMap((one) => {

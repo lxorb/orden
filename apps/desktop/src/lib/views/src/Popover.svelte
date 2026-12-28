@@ -1,16 +1,19 @@
 <script lang="ts">
+  import type { Source } from '@orden/contracts'
   import type { Snippet } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { hang, layer } from '../../ui-kit/src/api'
   import { fly, LAYER } from '../../platform/src/api'
 
   const {
+    source,
     open,
     onclose,
     label,
     children,
     start = false,
   }: {
+    source: Source
     open: boolean
     onclose: () => void
     label: string
@@ -19,7 +22,7 @@
   } = $props()
   let box = $state<HTMLElement>()
   $effect(() =>
-    layer(open, onclose, () => [
+    layer({ source, drawn: () => [box] }, open, onclose, () => [
       box,
       ...document.querySelectorAll('[data-opens-popover], .orden-layer, [role=listbox], [role=menu]'),
     ]),

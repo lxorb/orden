@@ -993,7 +993,7 @@ class Chat implements Panel {
   async rename(name?: string, id = this.open?.id): Promise<void> {
     const thread = await this.held(id)
     if (!thread) return
-    const named = name ?? (await prompt.ask({ title: 'Rename', value: thread.title }))
+    const named = name ?? (await prompt.ask('chat', { title: 'Rename', value: thread.title }))
     if (!named?.trim()) return
     thread.title = named.trim()
     unawaited(this.changedHead(thread))
@@ -1050,7 +1050,7 @@ class Chat implements Panel {
   }
   async remove(id = this.open?.id): Promise<void> {
     if (!id) return
-    const sure = await prompt.confirm({
+    const sure = await prompt.confirm('chat', {
       title: 'Delete this chat?',
       confirmLabel: 'Delete',
       danger: true,

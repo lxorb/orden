@@ -4,5 +4,5 @@
 
   const { name }: { name: string } = $props()
   const open = $derived(tabLayers.open.includes(name))
-  $effect(() => layer(open, () => tabLayers.shut(name)))
+  $effect(() => layer('app', open, () => tabLayers.shut(name)))
 </script>

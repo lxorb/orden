@@ -8,6 +8,7 @@
   const { onadd }: { onadd: (kind: FieldKind) => void } = $props()
   function show(event: MouseEvent) {
     menu.show(
+      'pass',
       event,
       FIELD_KINDS.map((kind) => ({ label: fieldKindLabel(kind), icon: fieldKindIcon(kind), run: () => onadd(kind) })),
     )

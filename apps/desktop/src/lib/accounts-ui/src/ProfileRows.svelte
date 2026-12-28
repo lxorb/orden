@@ -41,6 +41,7 @@
   }
   function change(event: MouseEvent) {
     menu.show(
+      'app',
       event,
       [
         { label: 'Upload picture', icon: ImagePlus, asks: true, run: () => void choose() },

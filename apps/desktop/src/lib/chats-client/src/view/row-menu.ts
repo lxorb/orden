@@ -53,7 +53,7 @@ async function deleted(entry: ChatEntry, path: string): Promise<void> {
   )
 }
 async function renamedThere(entry: ChatEntry): Promise<void> {
-  const name = (await prompt.ask({ title: 'Rename', value: entry.name ?? '', confirmLabel: 'Rename' }))?.trim()
+  const name = (await prompt.ask('chat', { title: 'Rename', value: entry.name ?? '', confirmLabel: 'Rename' }))?.trim()
   if (!name || name === entry.name) return
   await busy.tried(async () => host().remote?.rename(entry, name), `${entry.name ?? 'The chat'} could not be renamed.`)
 }

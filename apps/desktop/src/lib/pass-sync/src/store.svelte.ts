@@ -20,10 +20,10 @@ import { activeLogins } from '@orden/pass/monitor'
 import type { Content, Envelope, Folder, Item, Role, Vault, VaultMeta } from '@orden/pass/types'
 import type { Invite, Member, MemberState } from '@orden/pass/wire'
 import { rank } from '@orden/pass/urls'
-import { onceLoaded, pressLoaded, unawaited } from '@orden/contracts'
+import { onceLoaded, pressLoaded, providePort, unawaited } from '@orden/contracts'
 import { untrack } from 'svelte'
 import { account } from '../../accounts/src/api'
-import { message, overlays } from '../../ui-kit/src/api'
+import { message } from '../../ui-kit/src/api'
 import { deviceSays } from '../../owner-check/src/api'
 import { Relock } from '../../protect/src/api'
 import { passOn } from '../../gates/src/api'
@@ -258,7 +258,6 @@ export class PassStore {
     this.session = new Session()
     if (!this.#open) return
     this.#door = { at: 'locked' }
-    overlays.clear()
   }
   async useLock(way: LockWay, pin?: string): Promise<boolean> {
     const { opened } = this.held()
@@ -696,6 +695,7 @@ export class PassStore {
 }
 export const pass = new PassStore()
 useNativeStretcher()
+providePort('lock.pass', () => pass.state === 'open')
 const caughtUp = followed(passVersion, () => pass.catchUp())
 windows.reads(
   'pass',

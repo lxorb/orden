@@ -9,6 +9,7 @@
   const colour = $derived(toneColour(tone))
   $effect(() =>
     layer(
+      'app',
       open,
       () => (open = false),
       () => [host],

@@ -6,12 +6,13 @@ import { afterEach, describe, expect, test } from 'vitest'
 import { WebEmbedWidget } from '../src/live-preview/web'
 import type { LinkSpan } from '../src/wikilink/at'
 import { embedWidget } from '../src/wikilink/embed'
-import { type NoteIndex, noteIndex } from '../src/wikilink/notes'
+import { type PlacedIndex, noteIndex } from '../src/wikilink/notes'
 
-const SPACE: NoteIndex = {
+const SPACE: PlacedIndex = {
   notes: [{ path: 'Other.md', name: 'Other', headings: [], blocks: [], aliases: [] }],
   files: [],
   path: 'Here.md',
+  source: () => 'names',
   read: () => Promise.resolve('Other words.'),
   render: (source) => Promise.resolve(source),
 }

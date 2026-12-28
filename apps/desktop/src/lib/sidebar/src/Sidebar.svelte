@@ -179,6 +179,7 @@
   $effect(() =>
     peek
       ? overlays.peek(
+          'names',
           () => edgePeek.hide(),
           () => [aside],
         )
@@ -242,6 +243,7 @@
   })
   function showBehind(event: MouseEvent) {
     menu.show(
+      'names',
       event,
       strip.behind.map((item) => ({
         label: item.label,
@@ -263,7 +265,7 @@
     const on = side
     const making = async () => (id === 'tree' ? (await rowMenus()).newFileRows(HERE) : sidebarPart(id)?.menu?.())
     void Promise.all([pressLoaded(panelMenus), untilLoaded(making)]).then(([{ panelMenu }, rows = []]) =>
-      menu.show(event, panelMenu(id, on, [...rows]), { title: label }),
+      menu.show('names', event, panelMenu(id, on, [...rows]), { title: label }),
     )
   }
   function showSpaceMenu(event: MouseEvent) {
@@ -271,7 +273,7 @@
     event.stopPropagation()
     const name = workspace.activeSpace?.name
     void pressLoaded(rowMenus).then(({ newFileRows }) =>
-      menu.show(event, newFileRows(HERE), name ? { title: name } : {}),
+      menu.show('names', event, newFileRows(HERE), name ? { title: name } : {}),
     )
   }
   const folds = $derived(

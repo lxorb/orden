@@ -74,7 +74,7 @@
     const half = held.halfTyped
     return half?.over === address ? half.value : resting
   }
-  $effect(() => layer(listing, () => (shut = true)))
+  $effect(() => layer('outside', listing, () => (shut = true)))
   export function take() {
     afterPress(() => {
       if (!here() || overlays.layers > 0) return

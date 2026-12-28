@@ -11,7 +11,7 @@ export async function renameShown(tab: Tab): Promise<void> {
   let value = path === null ? draft : titleOf(path)
   let title = 'Rename'
   for (;;) {
-    const typed = await prompt.ask({ title, value, placeholder: UNTITLED, confirmLabel: 'Rename' })
+    const typed = await prompt.ask('names', { title, value, placeholder: UNTITLED, confirmLabel: 'Rename' })
     if (typed === null) return
     if (path === null) {
       tab.note.name = typed.trim() || UNTITLED

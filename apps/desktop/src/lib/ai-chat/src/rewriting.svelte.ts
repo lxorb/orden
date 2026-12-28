@@ -1,5 +1,5 @@
-import { askSheet, type CommandExtension } from '@orden/contracts'
-import { documentOf, type EditorView, type SharedDoc, typedOver } from '@orden/editor'
+import { askSheet, type CommandExtension, type Source } from '@orden/contracts'
+import { documentOf, type EditorView, type Landing, later, type SharedDoc, sourceHere, typedOver } from '@orden/editor'
 import { systemLocale } from '../../platform/src/api'
 import { message } from '../../ui-kit/src/api'
 import { complete, wasStopped, ai, type Provider } from '../../ai-providers/src/api'
@@ -7,11 +7,10 @@ import { agentsMayRead, SHUT_TO_AGENTS } from './store/around'
 import { defaultLanguage, nameOfLanguage, rewriteMessages, stillThere, type Verb } from './rewrite'
 
 interface Chosen {
-  view: EditorView
+  source: Source
   shows: SharedDoc | null
-  from: number
-  to: number
   text: string
+  land: Landing
 }
 class Attempt {
   after = $state('')
@@ -33,7 +32,12 @@ class Rewriting {
     if (empty || view.state.readOnly) return
     void askSheet('rewrite')
     this.close()
-    this.chosen = { view, shows: documentOf(view), from, to, text: view.state.doc.sliceString(from, to) }
+    this.chosen = {
+      source: sourceHere(view.state),
+      shows: documentOf(view),
+      text: view.state.doc.sliceString(from, to),
+      land: later(view, undefined, true),
+    }
     this.language = defaultLanguage(systemLocale())
   }
   run(verb: Verb) {
@@ -66,19 +70,19 @@ class Rewriting {
     const { chosen, now } = this
     const insert = now?.after.trim()
     if (!chosen || !insert || now?.is !== 'whole') return
-    const { view } = chosen
-    const there =
-      view.dom.isConnected && !view.state.readOnly && documentOf(view) === chosen.shows
-        ? stillThere(view.state.doc.toString(), chosen, chosen.text)
-        : null
-    if (!there) {
-      now.trouble = 'The words chosen are no longer in the note, so nothing was replaced.'
-      return
-    }
-    const { changes, selection } = typedOver(there, insert)
-    view.dispatch({ changes, selection: { anchor: there.from, head: selection.head } })
-    view.focus()
-    this.close()
+    if (this.replaced(chosen, insert)) this.close()
+    else now.trouble = 'The words chosen are no longer in the note, so nothing was replaced.'
+  }
+  private replaced(chosen: Chosen, insert: string): boolean {
+    let replaced = false
+    chosen.land((state) => {
+      const there = state.readOnly ? null : stillThere(state.doc.toString(), state.selection.main, chosen.text)
+      if (!there) return null
+      replaced = true
+      const { changes, selection } = typedOver(there, insert)
+      return { changes, selection: { anchor: there.from, head: selection.head } }
+    })
+    return replaced
   }
   close() {
     this.now?.stopper.abort()

@@ -171,7 +171,7 @@ import {
   ArchivedSpaces,
   SpaceGraphSettings,
 } from '../../space-kept/src/api'
-import { notesOnly, protection, unlocks } from '../../protect/src/api'
+import { noteBehind, notesOnly, protection, unlocks } from '../../protect/src/api'
 import { DeviceView } from './device.svelte'
 import { changeText, writeIfAbsent, writeNewNote } from '../../file-writes/src/api'
 import {
@@ -856,7 +856,10 @@ class Workspace {
   }
   private get markdownOfPanel(): string {
     const tab = this.panelTab
-    return tab?.kind === 'note' && !this.protection.locked(tab.path) ? tab.drawn : ''
+    return tab?.kind === 'note' ? this.wordsShown(tab) : ''
+  }
+  wordsShown(tab: Tab | null): string {
+    return tab && !this.protection.locked(noteBehind(tab)) ? tab.drawn : ''
   }
   readonly files = $derived.by((): Entry[] => filesUnder(this.tree))
   readonly notes = $derived(this.files.filter((one) => !isTabFile(one.name)))
@@ -2931,7 +2934,7 @@ class Workspace {
     const [only] = names
     if (only === undefined) return false
     const { prompt } = await import('../../ui-kit/src/api')
-    return prompt.confirm({
+    return prompt.confirm('names', {
       title:
         names.length === 1
           ? `Make your own copy of ${shownName(only)}?`

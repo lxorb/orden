@@ -130,6 +130,7 @@
   {#if wrong === 'passed'}<p class="passed orden-wrong" role="alert">Choose today or later</p>{/if}
 
   <Popup
+    source="app"
     {open}
     title={label}
     from={host}

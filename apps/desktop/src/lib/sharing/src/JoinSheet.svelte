@@ -12,7 +12,7 @@
     if (joining.step === 'waiting' || joining.step === 'asking') joining.close()
     else joining.dismiss()
   }
-  $effect(() => layer(joining.shown, close))
+  $effect(() => layer('names', joining.shown, close))
 </script>
 
 {#if joining.shown}

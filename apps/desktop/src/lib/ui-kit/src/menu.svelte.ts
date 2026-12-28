@@ -1,5 +1,7 @@
+import type { Source } from '@orden/contracts'
 import { DIVIDER, type MenuEntry, walkableRows } from './menu-item'
 import type { Box } from './popup-room'
+import { readable } from './veil.svelte'
 
 export const POINTING = 'data-pointing'
 interface MenuOptions {
@@ -13,6 +15,7 @@ interface MenuOptions {
 }
 class ContextMenu {
   open = $state(false)
+  source = $state.raw<Source>('app')
   x = $state(0)
   y = $state(0)
   items = $state.raw<MenuEntry[]>([])
@@ -29,11 +32,12 @@ class ContextMenu {
   get which(): number {
     return this.open ? this.root : 0
   }
-  show(event: MouseEvent, items: MenuEntry[], options: MenuOptions = {}): number {
+  show(source: Source, event: MouseEvent, items: MenuEntry[], options: MenuOptions = {}): number {
     event.preventDefault()
     event.stopPropagation()
     const usable = trim(items)
     if (!usable.length) return 0
+    this.source = source
     this.items = usable
     if (!options.sub || !this.open) this.root++
     this.title = options.title ?? null
@@ -96,6 +100,11 @@ export function trim<T>(items: readonly (T | typeof DIVIDER)[]): (T | typeof DIV
   })
 }
 export const menu = new ContextMenu()
+$effect.root(() => {
+  $effect(() => {
+    if (!readable(menu.source)) menu.hide()
+  })
+})
 export type TextField = HTMLInputElement | HTMLTextAreaElement
 const TEXT_TYPES = new Set(['text', 'search', 'url', 'tel', 'email', 'password', 'number'])
 export function textFieldOf(target: EventTarget | null): TextField | null {

@@ -34,7 +34,7 @@
   let hovered = $state<string | null>(null)
   let previewing = $state<Scheme | null>(null)
   let miniature = $state('')
-  $effect.pre(() => layer(store.open, () => store.close()))
+  $effect.pre(() => layer('app', store.open, () => store.close()))
   $effect(() => {
     if (store.open && !miniature) void miniatureCss().then((css) => (miniature = css))
   })
@@ -60,7 +60,7 @@
   }
 </script>
 
-<BackLayer open={store.open && store.chosen !== null} onback={leavePreview} escape>
+<BackLayer open={store.open && store.chosen !== null} onback={leavePreview} escape="app">
   {#if store.open}
     <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
     <div class="orden-scrim scrim" transition:fade={{ duration: LAYER.fade }} onclick={() => store.close()}></div>

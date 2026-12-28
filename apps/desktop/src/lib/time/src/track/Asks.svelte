@@ -31,7 +31,7 @@
   }
 </script>
 
-<BottomSheet open={colouring !== null} label="Colour" onclose={() => (asks.colour = null)} lands>
+<BottomSheet source="app" open={colouring !== null} label="Colour" onclose={() => (asks.colour = null)} lands>
   {#if colouring}
     <div class="ask" data-track-colour>
       <h2 class="title">Colour</h2>
@@ -49,7 +49,7 @@
     </div>
   {/if}
 </BottomSheet>
-<BottomSheet open={aiming !== null} label="Goal" onclose={() => (asks.goal = null)} lands>
+<BottomSheet source="app" open={aiming !== null} label="Goal" onclose={() => (asks.goal = null)} lands>
   {#if aiming && asks.goal}
     {@const had = time.goalFor(aiming.id, asks.goal.per) !== null}
     <div class="ask" data-track-goal={asks.goal.per}>

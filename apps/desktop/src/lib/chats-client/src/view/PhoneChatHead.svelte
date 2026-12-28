@@ -11,7 +11,7 @@
   function more(from: HTMLElement) {
     const box = from.getBoundingClientRect()
     const at = new MouseEvent('contextmenu', { clientX: box.left, clientY: box.bottom })
-    menu.show(at, headMenu(page), { title: name, opener: from })
+    menu.show('chat', at, headMenu(page), { title: name, opener: from })
   }
 </script>
 

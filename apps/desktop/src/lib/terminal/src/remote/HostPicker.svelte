@@ -25,7 +25,7 @@
   import { remote } from './hosts.svelte'
   import { hostPicker } from './picker.svelte'
 
-  $effect(() => layer(hostPicker.open, () => hostPicker.dismiss()))
+  $effect(() => layer('outside', hostPicker.open, () => hostPicker.dismiss()))
   const placed = $derived(pickerOrder(remote.hosts, remote.kept))
   const typing = $derived(
     hostPicker.open
@@ -78,7 +78,7 @@
   }
   function about(event: MouseEvent, host: Host) {
     event.preventDefault()
-    menu.show(event, [
+    menu.show('outside', event, [
       {
         label: host.pinned ? 'Unpin' : 'Pin',
         icon: host.pinned ? PinOff : Pin,
@@ -89,7 +89,9 @@
   }
   function aboutGroup(event: MouseEvent, group: string) {
     event.preventDefault()
-    menu.show(event, [{ label: 'Open all', icon: SquareArrowOutUpRight, run: () => hostPicker.chooseGroup(group) }])
+    menu.show('outside', event, [
+      { label: 'Open all', icon: SquareArrowOutUpRight, run: () => hostPicker.chooseGroup(group) },
+    ])
   }
 </script>
 

@@ -256,7 +256,7 @@
     const preset = presets.find((one) => one.id === id)
     if (!preset) return
     if (shortcuts.preset === 'custom') {
-      const sure = await prompt.confirm({
+      const sure = await prompt.confirm('app', {
         title: 'Replace your own keys?',
         detail: 'The keys you changed go back to what this keyboard says.',
         confirmLabel: 'Replace',

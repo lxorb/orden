@@ -45,6 +45,7 @@
   }
   $effect(() =>
     layer(
+      'app',
       pinned,
       () => pin(null),
       () => [card],

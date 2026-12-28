@@ -16,7 +16,7 @@
   let problem = $state('')
   async function add() {
     problem = ''
-    const typed = await prompt.ask({
+    const typed = await prompt.ask('outside', {
       title: 'Add host',
       placeholder: 'user@host:22',
       confirmLabel: 'Add',

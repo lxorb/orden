@@ -98,6 +98,22 @@ describe('the Pass tab', () => {
     }
     expect(pass.items.map((one) => one.content.title)).toEqual([SECRET])
   })
+  test('a vault being named is hidden by a lock, and is there with its name after it', async () => {
+    await setUp()
+    const name = () => document.querySelector<HTMLInputElement>('[role=dialog] input[aria-label=Name]')
+    const seen = () => name()?.closest<HTMLElement>('[role=dialog]')?.style.display
+    button('Back').click()
+    flushSync()
+    button('New vault').click()
+    await until(() => name() !== null, 'the vault to name')
+    typed(name(), 'Work')
+    pass.lock()
+    await until(() => target.textContent.includes('Pass is locked'), 'the lock')
+    expect(seen()).toBe('none')
+    await pass.unlock({ password: PASSWORD })
+    await until(() => seen() === '', 'the vault again')
+    expect(name()?.value).toBe('Work')
+  })
   test('an item put away by a lock holds a reload, and is asked about before another takes its place', async () => {
     closed()
     const holds = vi.spyOn(reloading, 'holds')

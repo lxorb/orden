@@ -53,7 +53,7 @@ export async function mayChange(verb: Verb, rows: readonly Row[], places: Places
   const { prompt } = await import('../../ui-kit/src/api')
   const from = places.from ? ` from ${placeOf(places.from)}` : ''
   const to = places.to === undefined ? '' : ` to ${placeOf(places.to)}`
-  const answer = await prompt.confirmTicking({
+  const answer = await prompt.confirmTicking('names', {
     title: `${verb} ${said(rows)}${from}${to}?`,
     confirmLabel: verb,
     danger: verb === 'Delete',

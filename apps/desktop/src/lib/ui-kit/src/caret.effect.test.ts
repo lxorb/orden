@@ -33,7 +33,7 @@ test('a list in a layer is walked to choose from it, and what is chosen takes th
   const [field, front, list] = [...document.body.children] as HTMLElement[]
   if (!field || !front || !list) throw new Error('nothing to stand on')
   const walk = roving(list)
-  const shut = layer(true, () => undefined)
+  const shut = layer('app', true, () => undefined)
   asks()
   key(list, 'ArrowDown')
   expect(list.contains(document.activeElement)).toBe(true)

@@ -14,7 +14,7 @@
   const plural = (count: number, one: string, many: string) => (count === 1 ? one : many)
 </script>
 
-<Sheet open title="What's new in Orden {version}" width="42rem" {onclose}>
+<Sheet source="app" open title="What's new in Orden {version}" width="42rem" {onclose}>
   <div class="hero">
     <div class="face"><Mascot {mood} size={36} endless /></div>
     <p class="lead">

@@ -167,7 +167,7 @@
     title="Sort"
     aria-label="Sort"
     aria-haspopup="menu"
-    onclick={(event) => menu.show(event, sortMenu(view))}>{@render glyph(ArrowUpDown)}</button
+    onclick={(event) => menu.show('outside', event, sortMenu(view))}>{@render glyph(ArrowUpDown)}</button
   >
   {#each VIEWS as [kind, label, mark] (kind)}
     {@render act(label, `explorer.${kind}`, mark, () => explorerPrefs.show(kind), explorerPrefs.view === kind)}

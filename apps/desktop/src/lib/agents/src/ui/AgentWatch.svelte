@@ -28,7 +28,7 @@
   }
 </script>
 
-<Sheet open={!!held} {title} width="min(1120px, 94vw)" {onclose}>
+<Sheet source="outside" open={!!held} {title} width="min(1120px, 94vw)" {onclose}>
   <div class="watch">
     <span class="address orden-one-line" dir="ltr">{held?.url ?? ''}</span>
     {#if held?.parked}

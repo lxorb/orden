@@ -25,7 +25,7 @@
   const MOST = 200
   const shown = $derived(offered(families, typed ?? '', mono).slice(0, MOST))
   const missing = $derived(value !== '' && !isInstalled(value))
-  $effect(() => layer(open, leave, () => [host, list]))
+  $effect(() => layer('app', open, leave, () => [host, list]))
   function show() {
     open = true
     active = -1

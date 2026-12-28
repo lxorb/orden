@@ -54,7 +54,7 @@
   }
   async function remove() {
     const [from, { id }] = [pane, grant]
-    const sure = await prompt.confirm({
+    const sure = await prompt.confirm('app', {
       title: `Remove ${grant.name}?`,
       detail: 'Its token stops working.',
       confirmLabel: 'Remove',

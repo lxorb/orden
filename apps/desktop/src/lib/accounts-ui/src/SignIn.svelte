@@ -21,7 +21,7 @@
       .then((one) => one.settleLocalNotes())
       .then(() => joining.walkThrough())
   const heading = $derived(joining.invitation?.signIn ? `Sign in to join ${joining.invitation.space}` : 'Sign in')
-  $effect(() => layer(form.open, () => form.close()))
+  $effect(() => layer('app', form.open, () => form.close()))
   const Toast = $derived(toastDoor.one)
   $effect(() => {
     if (form.staying) void toastDoor.ask()

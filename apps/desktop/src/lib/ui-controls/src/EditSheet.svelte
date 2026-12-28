@@ -45,7 +45,7 @@
   }
 </script>
 
-<Sheet {open} {title} {onclose} width="420px">
+<Sheet source="app" {open} {title} {onclose} width="420px">
   <form
     class="fields"
     bind:this={form}

@@ -30,7 +30,7 @@ export async function convertSyntax() {
   const where =
     !open?.path || !isMarkdownPath(open.path)
       ? 'space'
-      : await prompt.choose({
+      : await prompt.choose('outside', {
           title: 'Convert syntax',
           options: [
             { id: 'note', label: 'In this note', primary: true },
@@ -41,13 +41,13 @@ export async function convertSyntax() {
   const notes = where === 'note' && open?.path ? [{ path: open.path, text: open.doc }] : await everyNote()
   const { changes, rewrites } = syntaxChanges(notes, names)
   if (!rewrites) {
-    await prompt.confirm({
+    await prompt.confirm('outside', {
       title: 'Nothing here needs converting.',
       confirmLabel: 'Close',
     })
     return
   }
-  const sure = await prompt.confirm({
+  const sure = await prompt.confirm('outside', {
     title: rewrites === 1 ? 'Rewrite 1 thing?' : `Rewrite ${rewrites} things?`,
     detail: changes.length === 1 ? 'In 1 note.' : `In ${changes.length} notes.`,
     confirmLabel: 'Rewrite',

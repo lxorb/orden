@@ -12,7 +12,7 @@
   aria-haspopup="menu"
   title="Notifications"
   aria-label="Notifications"
-  onclick={(event) => menu.show(event, bellRows(chat))}
+  onclick={(event) => menu.show('chat', event, bellRows(chat))}
 >
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <path d="M10.268 21a2 2 0 0 0 3.464 0" />

@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 const asked = vi.hoisted(() => ({ answer: true, titles: [] as string[] }))
 vi.mock('../../ui-kit/src/prompt.svelte', () => ({
   prompt: {
-    confirm: (options: { title: string }) => {
+    confirm: (_: unknown, options: { title: string }) => {
       asked.titles.push(options.title)
       return Promise.resolve(asked.answer)
     },

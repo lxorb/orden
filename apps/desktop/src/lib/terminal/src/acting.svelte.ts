@@ -93,7 +93,7 @@ export class Acting {
   show(event: MouseEvent, more: MenuEntry[]) {
     const { platform } = shortcuts
     const hint = (elsewhere: string, mac: string) => showCombination(platform === 'mac' ? mac : elsewhere, platform)
-    menu.show(event, [
+    menu.show('outside', event, [
       {
         label: 'Copy',
         icon: Copy,

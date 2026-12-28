@@ -34,7 +34,7 @@ const menus: string[][] = []
 beforeEach(() => {
   menus.length = 0
   panel.head = { id: 'c1', mode: 'approve', model: 'anthropic/claude', effort: 'auto', kept: true, usage: {} }
-  vi.spyOn(menu, 'show').mockImplementation((_event, items) => {
+  vi.spyOn(menu, 'show').mockImplementation((_source, _event, items) => {
     menus.push(items.flatMap((one) => (one ? [one.label] : [])))
     items.find((one) => one?.label === 'Notes')?.run()
     return 0

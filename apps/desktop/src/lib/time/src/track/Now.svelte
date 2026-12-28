@@ -136,7 +136,13 @@
   </ul>
 {/if}
 
-<BottomSheet open={adding} label="Another activity" onclose={() => (adding = false)} lands={tiles.length > 0}>
+<BottomSheet
+  source="app"
+  open={adding}
+  label="Another activity"
+  onclose={() => (adding = false)}
+  lands={tiles.length > 0}
+>
   <h2 class="title">{tiles.length ? 'Another activity' : 'Your first activity'}</h2>
   {#if !time.activities.length}
     <p class="hint">Type what you are doing, like Reading or Work, then press Enter to start its timer.</p>

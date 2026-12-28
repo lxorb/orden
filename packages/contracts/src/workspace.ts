@@ -1,5 +1,6 @@
 import type { Entry } from './item'
 import { EVERYWHERE, NOWHERE, type Reach } from './shell'
+import type { Source } from './surfaces'
 import type { SyncFileOp } from './sync-client'
 
 export const HERE = Symbol('the space in front')
@@ -10,6 +11,10 @@ interface Theirs {
 export type Into = string | typeof HERE | Theirs
 export const pathOf = (from: Into): string | null => (typeof from === 'string' ? from : null)
 export const reachOf = (from: Into, reach: Reach = EVERYWHERE): Reach => (typeof from === 'object' ? NOWHERE : reach)
+export function sourceOf(from: Into): Source {
+  if (typeof from === 'string') return { path: from }
+  return from === HERE ? { note: { path: null } } : 'outside'
+}
 export const placeKey = (from: Into): string =>
   typeof from === 'object' ? `\0${from.shared}\n${String(from.vault)}` : (pathOf(from) ?? '')
 interface TextChange {

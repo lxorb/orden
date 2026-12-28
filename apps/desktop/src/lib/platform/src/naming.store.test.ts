@@ -193,11 +193,11 @@ vi.mock('../../pdf/src/api', () => ({
 const sheet = vi.hoisted(() => ({ asked: [] as string[], answer: null as string | null }))
 vi.mock('../../ui-kit/src/prompt.svelte', () => ({
   prompt: {
-    choose: (options: { title: string }) => {
+    choose: (_: unknown, options: { title: string }) => {
       sheet.asked.push(options.title)
       return Promise.resolve(sheet.answer)
     },
-    confirmTicking: (options: { title: string }) => {
+    confirmTicking: (_: unknown, options: { title: string }) => {
       sheet.asked.push(options.title)
       return Promise.resolve(null)
     },

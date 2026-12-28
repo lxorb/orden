@@ -228,13 +228,13 @@
       ...bookmarkEntry(mark),
     ]
     if (!tab) {
-      menu.show(event, entries([]), title)
+      menu.show('names', event, entries([]), title)
       return
     }
     event.preventDefault()
     event.stopPropagation()
     const { unloadEntries } = await pressLoaded(tabUnloading)
-    menu.show(event, entries(unloadEntries(tab)), title)
+    menu.show('names', event, entries(unloadEntries(tab)), title)
   }
   const acts = (row: Row) => ({
     draggable: true,

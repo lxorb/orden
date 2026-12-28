@@ -12,7 +12,7 @@
   const today = $derived(dayOf(now))
 </script>
 
-<BottomSheet {open} label="Go to a day" {onclose} lands>
+<BottomSheet source="app" {open} label="Go to a day" {onclose} lands>
   <div class="pick" data-track-day-pick>
     <h2 class="title">Go to a day</h2>
     <Calendar value={day} label="Day" onpick={(picked: string) => onpick(picked < today ? picked : today)} />

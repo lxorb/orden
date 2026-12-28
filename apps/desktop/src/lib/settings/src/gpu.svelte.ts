@@ -23,7 +23,7 @@ class Gpu {
       sayNotice(String(error))
       return
     }
-    const now = await prompt.confirm({
+    const now = await prompt.confirm('app', {
       title: `Restart Orden?`,
       confirmLabel: 'Restart now',
     })

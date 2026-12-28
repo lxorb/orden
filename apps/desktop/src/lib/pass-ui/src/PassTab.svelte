@@ -196,13 +196,13 @@
   </div>
 </BackLayer>
 
+<VaultSheet {ui} />
+<ShareSheet {ui} />
+<LinkSheet {ui} />
 {#if pass.state === 'open'}
   <Generator {ui} />
-  <VaultSheet {ui} />
   <MoveSheet {ui} />
   <HistorySheet {ui} />
-  <ShareSheet {ui} />
-  <LinkSheet {ui} />
   <AdoptSheet {ui} />
 {/if}
 

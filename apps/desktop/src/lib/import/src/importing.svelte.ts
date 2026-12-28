@@ -155,7 +155,7 @@ class Importing {
       spaces: workspace.spaces,
       here: workspace.activeSpace?.root ?? null,
     }).filter((target) => canWriteAt(target.id))
-    const into = await prompt.find({ title: 'Import into', options: [...targets] })
+    const into = await prompt.find('outside', { title: 'Import into', options: [...targets] })
     if (!into) return
     const space = workspace.spaces.find((one) => into === one.root || into.startsWith(`${one.root}/`))
     this.root = space?.root ?? this.root

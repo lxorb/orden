@@ -17,7 +17,9 @@
     return one.total === null ? null : Math.min(1, one.received / one.total)
   }
   let bubble = $state<HTMLElement>()
-  $effect(() => layer(true, onclose, () => [bubble, ...document.querySelectorAll('[data-opens="downloads"]')]))
+  $effect(() =>
+    layer('outside', true, onclose, () => [bubble, ...document.querySelectorAll('[data-opens="downloads"]')]),
+  )
 </script>
 
 <div

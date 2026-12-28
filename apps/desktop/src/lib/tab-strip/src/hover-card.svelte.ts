@@ -110,7 +110,7 @@ class Hovering {
     }
     if (sliding && this.uncover) {
       this.uncover()
-      this.uncover = overlays.peek(() => this.hush())
+      this.uncover = overlays.peek('names', () => this.hush())
     }
   }
   private async stillFor(tab: Tab): Promise<string | null> {
@@ -131,7 +131,7 @@ class Hovering {
       const { live, shown } = webPages().of(tab.id)
       return live && shown && overlaps(pane.id, box)
     })
-    if (over) this.uncover ??= overlays.peek(() => this.hush())
+    if (over) this.uncover ??= overlays.peek('names', () => this.hush())
   }
 }
 const WALKING = new Set(['ArrowLeft', 'ArrowRight', 'Home', 'End'])

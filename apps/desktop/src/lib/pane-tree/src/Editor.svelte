@@ -86,7 +86,7 @@
   async function previewCard(into: HTMLElement, note: PreviewNote): Promise<(() => void) | null> {
     if (workspace.activeSpace?.root === undefined) return null
     const from = noteAt
-    const { mountPreview } = await import('./preview-card')
+    const { mountPreview } = await import('./preview-card.svelte')
     return mountPreview(into, note, from)
   }
   function resolveImage(src: string, wikilink = false): string {

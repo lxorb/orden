@@ -195,6 +195,7 @@
     if (many) {
       const run = adjacent(many)
       menu.show(
+        'app',
         event,
         [
           ...(run ? [{ label: `Merge ${String(run.length)} blocks`, icon: Merge, run: () => mergeAll(run) }] : []),
@@ -210,7 +211,7 @@
       { label: 'Change activity', icon: Replace, run: () => changeOf(id, anchor) },
       ...actsOf(id).flatMap((act) => (act.danger ? [DIVIDER, act] : [act])),
     ]
-    menu.show(event, items, { title: 'Block' })
+    menu.show('app', event, items, { title: 'Block' })
   }
   function focusOn(id: string) {
     list?.querySelector<HTMLElement>(`[data-time-block="${CSS.escape(id)}"] .body`)?.focus()
@@ -347,7 +348,7 @@
 </div>
 {#if phone}
   {@const chosen = only !== null && open ? (blocks.find((one) => one.id === only) ?? null) : null}
-  <BottomSheet open={chosen !== null} label="Block" onclose={() => (open = false)} lands>
+  <BottomSheet source="app" open={chosen !== null} label="Block" onclose={() => (open = false)} lands>
     {#each chosen ? [chosen] : [] as one (one.id)}
       <BlockEditor
         span={one.row.span}
@@ -361,7 +362,7 @@
       >
     {/each}
   </BottomSheet>
-  <BottomSheet open={asking !== null} label="Activity" onclose={() => (asking = null)} lands>
+  <BottomSheet source="app" open={asking !== null} label="Activity" onclose={() => (asking = null)} lands>
     {#if asking}
       <h2 class="sheet-title">Activity</h2>
       <ActivityFind focus={false} chosen={asking.chosen} onpick={picked} onescape={() => (asking = null)} />

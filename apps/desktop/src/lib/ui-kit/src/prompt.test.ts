@@ -4,9 +4,9 @@ import { prompt } from './prompt.svelte'
 
 describe('asks that come while another is open', () => {
   test('wait their turn and are answered one by one, none dropped', async () => {
-    const first = prompt.choose({ title: 'First.pdf', options: [{ id: 'all', label: 'All' }] })
-    const second = prompt.choose({ title: 'Second.pdf', options: [{ id: 'one', label: 'One' }] })
-    const third = prompt.confirm({ title: 'Third' })
+    const first = prompt.choose('app', { title: 'First.pdf', options: [{ id: 'all', label: 'All' }] })
+    const second = prompt.choose('app', { title: 'Second.pdf', options: [{ id: 'one', label: 'One' }] })
+    const third = prompt.confirm('app', { title: 'Third' })
     expect(prompt.title).toBe('First.pdf')
     prompt.pick('all')
     expect(await first).toBe('all')
@@ -23,8 +23,8 @@ describe('asks that come while another is open', () => {
     expect(prompt.open).toBe(false)
   })
   test('a ticking choice shows its own tick, not the one of the ask before it', async () => {
-    const plain = prompt.choose({ title: 'Plain', options: [{ id: 'a', label: 'A' }] })
-    const ticking = prompt.chooseTicking({
+    const plain = prompt.choose('app', { title: 'Plain', options: [{ id: 'a', label: 'A' }] })
+    const ticking = prompt.chooseTicking('app', {
       title: 'Ticking',
       options: [{ id: 'b', label: 'B' }],
       tick: 'Remember',
@@ -41,7 +41,7 @@ describe('asks that come while another is open', () => {
     expect(await ticking).toEqual({ id: 'b', ticked: true })
   })
   test('a ticking confirm says whether it was ticked, and nothing when it is dismissed', async () => {
-    const asked = () => prompt.confirmTicking({ title: 'Delete 2 files?', tick: "Don't ask again" })
+    const asked = () => prompt.confirmTicking('app', { title: 'Delete 2 files?', tick: "Don't ask again" })
     const first = asked()
     expect(prompt.mode).toBe('confirm')
     expect(prompt.tick).toBe("Don't ask again")
@@ -56,27 +56,5 @@ describe('asks that come while another is open', () => {
     prompt.ticked = true
     prompt.dismiss()
     expect(await third).toBeNull()
-  })
-})
-describe('an ask held by a signal', () => {
-  test('is taken away when the signal goes, open or still waiting, and the next one comes up', async () => {
-    const lock = new AbortController()
-    const held = prompt.confirm({ title: 'Delete Bank for good?', until: lock.signal })
-    const waiting = prompt.choose({ title: 'Move to', options: [], until: lock.signal })
-    const other = prompt.confirm({ title: 'Elsewhere' })
-    expect(prompt.title).toBe('Delete Bank for good?')
-    lock.abort()
-    expect(await held).toBe(false)
-    expect(await waiting).toBeNull()
-    await settle()
-    expect(prompt.title).toBe('Elsewhere')
-    prompt.dismiss()
-    expect(await other).toBe(false)
-  })
-  test('is never shown once its signal has gone', async () => {
-    const lock = new AbortController()
-    lock.abort()
-    expect(await prompt.ask({ title: 'New folder', until: lock.signal })).toBeNull()
-    expect(prompt.open).toBe(false)
   })
 })

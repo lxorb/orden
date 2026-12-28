@@ -6,15 +6,16 @@ import '@orden/markdown/eager'
 import { tableCell } from '../../test/cells'
 import { editLink, removeLink } from '../link-edit'
 import { trustedMarkupEffect } from '../markup'
-import { type NoteIndex, type NoteJump, setNoteIndex } from '../wikilink/notes'
+import { type PlacedIndex, type NoteJump, setNoteIndex } from '../wikilink/notes'
 import { shownInSource } from './draw'
 import { tableLinkAt } from './widget'
 
 const note = (path: string) => ({ path, name: path.slice(0, -3), headings: [], blocks: [], aliases: [] })
-const SPACE: NoteIndex = {
+const SPACE: PlacedIndex = {
   notes: [note('Plan.md'), note('Today.md')],
   files: ['paper.pdf'],
   path: 'Today.md',
+  source: () => 'names',
   read: () => Promise.resolve('# Plan\n\nPlan words.\n'),
 }
 function editorOf(cell: HTMLElement): EditorView {

@@ -55,7 +55,7 @@
   {/if}
 {/snippet}
 
-<Sheet {open} title="Generate password" onclose={ui.close} {foot}>
+<Sheet source="pass" {open} title="Generate password" onclose={ui.close} {foot}>
   <div class="pass-form generator">
     <Segmented
       label="Generate password"

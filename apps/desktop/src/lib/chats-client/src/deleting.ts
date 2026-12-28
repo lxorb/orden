@@ -19,7 +19,7 @@ export async function mayDelete(paths: readonly string[]): Promise<boolean | nul
   const [one] = full
   if (!one) return null
   const many = full.length > 1
-  return prompt.confirm({
+  return prompt.confirm('chat', {
     title: many ? `Delete ${String(full.length)} chats with messages?` : `Delete ${one.name ?? 'this chat'}?`,
     detail: `${many ? 'They hold' : 'It holds'} messages. Deleting takes ${many ? 'them' : 'it'} out of the space into Recently deleted, and the messages are kept with the chat.`,
     confirmLabel: 'Delete',
@@ -28,7 +28,7 @@ export async function mayDelete(paths: readonly string[]): Promise<boolean | nul
 }
 export function mayDeleteChat(entry: ChatEntry): Promise<boolean> {
   if (entry.lastSeq === 0) return Promise.resolve(true)
-  return prompt.confirm({
+  return prompt.confirm('chat', {
     title: `Delete ${entry.name ?? 'this chat'}?`,
     detail:
       'It holds messages. Deleting takes it out of the space into Recently deleted, and the messages are kept with the chat.',

@@ -167,7 +167,7 @@ export const grouped = (
     icon,
     more,
     run: () => {
-      if (event) void more().then((rows) => menu.show(event, rows, { title: label }))
+      if (event) void more().then((rows) => menu.show('names', event, rows, { title: label }))
     },
   }
 }

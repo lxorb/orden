@@ -150,7 +150,7 @@ function moveAllTo(paths: readonly string[]) {
   return moveInto([...paths], targets)
 }
 async function moveInto(paths: string[], targets: MoveTarget[]) {
-  const into = await prompt.find({ title: 'Move to', options: targets })
+  const into = await prompt.find('names', { title: 'Move to', options: targets })
   if (into) await workspace.moveMany(paths, into)
 }
 async function removeRow(entry: Entry, inside: boolean) {
@@ -177,7 +177,7 @@ export async function refuseDeleting(paths: readonly string[]) {
       return one === at || one.startsWith(`${at}/`)
     }),
   ).length
-  const show = await prompt.confirm({
+  const show = await prompt.confirm('names', {
     title: 'Nothing archived is deleted',
     detail: held === 1 ? '1 archived item inside' : `${held} archived items inside`,
     confirmLabel: 'Show them',

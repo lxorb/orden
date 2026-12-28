@@ -13,7 +13,7 @@
   }
 </script>
 
-<BottomSheet open={menu.open} label={menu.title ?? 'Menu'} onclose={() => menu.hide()}>
+<BottomSheet source={menu.source} open={menu.open} label={menu.title ?? 'Menu'} onclose={() => menu.hide()}>
   {#if menu.title}<h2 class="title">{menu.title}</h2>{/if}
   <SheetRows items={menu.items} onpick={chosen} />
 </BottomSheet>

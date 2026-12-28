@@ -1,8 +1,9 @@
-import type { FileMark } from '@orden/contracts'
+import type { FileMark, Source } from '@orden/contracts'
+import { untrack } from 'svelte'
+import { readable } from './veil.svelte'
 
 interface Held {
   title: string
-  until?: AbortSignal
 }
 interface Choice {
   id: string
@@ -37,6 +38,7 @@ interface Answer {
   ticked: boolean
 }
 interface Asked {
+  source: Source
   shown: Partial<Shown>
   resolve: (answer: Answer | null) => void
 }
@@ -53,58 +55,59 @@ class Prompt implements Shown {
   tick = $state('')
   ticked = $state(false)
   private pending = $state.raw<Asked | null>(null)
-  private waiting: Asked[] = []
+  private waiting = $state.raw<readonly Asked[]>([])
+  source = $state.raw<Source>('app')
   get open() {
     return this.pending !== null
   }
-  ask({ until, ...asked }: Ask): Promise<string | null> {
-    return this.show({ mode: 'text', confirmLabel: 'Create', ...asked }, until).then((answer) => answer?.id ?? null)
+  ask(source: Source, asked: Ask): Promise<string | null> {
+    return this.show(source, { mode: 'text', confirmLabel: 'Create', ...asked }).then((answer) => answer?.id ?? null)
   }
-  confirm(options: Confirm): Promise<boolean> {
-    return this.confirmTicking({ ...options, tick: '' }).then((answer) => answer !== null)
+  confirm(source: Source, options: Confirm): Promise<boolean> {
+    return this.confirmTicking(source, { ...options, tick: '' }).then((answer) => answer !== null)
   }
-  confirmTicking({ until, ...asked }: Confirm & { tick: string }): Promise<{ ticked: boolean } | null> {
-    return this.show({ mode: 'confirm', confirmLabel: 'Confirm', ...asked }, until).then(
+  confirmTicking(source: Source, asked: Confirm & { tick: string }): Promise<{ ticked: boolean } | null> {
+    return this.show(source, { mode: 'confirm', confirmLabel: 'Confirm', ...asked }).then(
       (answer) => answer && { ticked: answer.ticked },
     )
   }
-  choose(options: Choose): Promise<string | null> {
-    return this.chooseTicking({ ...options, tick: '' }).then((answer) => answer?.id ?? null)
+  choose(source: Source, options: Choose): Promise<string | null> {
+    return this.chooseTicking(source, { ...options, tick: '' }).then((answer) => answer?.id ?? null)
   }
-  chooseTicking({ until, ...asked }: Choose & { tick: string }): Promise<Answer | null> {
-    return this.show({ mode: 'choose', ...asked }, until)
+  chooseTicking(source: Source, asked: Choose & { tick: string }): Promise<Answer | null> {
+    return this.show(source, { mode: 'choose', ...asked })
   }
-  find({ until, ...asked }: Find): Promise<string | null> {
-    return this.show({ mode: 'find', ...asked }, until).then((answer) => answer?.id ?? null)
+  find(source: Source, asked: Find): Promise<string | null> {
+    return this.show(source, { mode: 'find', ...asked }).then((answer) => answer?.id ?? null)
   }
   pick(id: string) {
     this.answer({ id, ticked: this.ticked })
   }
-  private show(shown: Partial<Shown>, until?: AbortSignal): Promise<Answer | null> {
-    if (until?.aborted) return Promise.resolve(null)
+  private show(source: Source, shown: Partial<Shown>): Promise<Answer | null> {
     return new Promise((resolve) => {
-      const asked: Asked = { shown, resolve }
-      this.waiting.push(asked)
-      until?.addEventListener('abort', () => this.withdraw(asked), { once: true })
-      if (!this.pending) this.next()
+      this.waiting = [...this.waiting, { source, shown, resolve }]
+      this.next()
     })
-  }
-  private withdraw(asked: Asked) {
-    if (this.pending === asked) {
-      this.answer(null)
-      return
-    }
-    const at = this.waiting.indexOf(asked)
-    if (at < 0) return
-    this.waiting.splice(at, 1)
-    asked.resolve(null)
   }
   private next() {
     if (this.pending) return
-    const up = this.waiting.shift()
+    const up = this.waiting.find((one) => readable(one.source))
     if (!up) return
-    Object.assign(this, PLAIN, up.shown)
+    this.waiting = this.waiting.filter((one) => one !== up)
+    Object.assign(this, PLAIN, up.shown, { source: up.source })
     this.pending = up
+  }
+  settle() {
+    const was = this.pending
+    const may = [was, ...this.waiting].map((one) => !one || readable(one.source))
+    untrack(() => {
+      if (was && !may[0]) {
+        const { value, ticked } = this
+        this.pending = null
+        this.waiting = [{ ...was, shown: { ...was.shown, value, ticked } }, ...this.waiting]
+      }
+      this.next()
+    })
   }
   private answer(answer: Answer | null) {
     const was = this.pending
@@ -120,8 +123,13 @@ class Prompt implements Shown {
     this.answer(null)
   }
   dismissAll() {
-    for (const one of this.waiting.splice(0)) one.resolve(null)
+    const { waiting } = this
+    this.waiting = []
+    for (const one of waiting) one.resolve(null)
     this.dismiss()
   }
 }
 export const prompt = new Prompt()
+$effect.root(() => {
+  $effect(() => prompt.settle())
+})

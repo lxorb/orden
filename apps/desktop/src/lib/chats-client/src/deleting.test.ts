@@ -15,7 +15,7 @@ const world = vi.hoisted(() => ({
 vi.mock('../../ui-kit/src/api', () => ({
   said: { say: (words: string) => world.told.push(words) },
   prompt: {
-    confirm: (options: { title: string; detail?: string }) => {
+    confirm: (_: unknown, options: { title: string; detail?: string }) => {
       world.asked.push({ title: options.title, detail: options.detail })
       return Promise.resolve(world.answer)
     },

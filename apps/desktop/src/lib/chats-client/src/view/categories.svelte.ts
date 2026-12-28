@@ -78,7 +78,7 @@ async function makeChatThere(category: string | null): Promise<void> {
   const remote = host().remote
   const space = host().makesIn()
   if (!remote || !space) return
-  const name = (await prompt.ask({ title: 'New chat', placeholder: 'Name' }))?.trim()
+  const name = (await prompt.ask('chat', { title: 'New chat', placeholder: 'Name' }))?.trim()
   if (!name) return
   await busy.run('Saving', async () => {
     const chat = await busy.tried(() => remote.makeIn(space, name, category), `${name} could not be made.`)
@@ -92,13 +92,15 @@ async function makeChatThere(category: string | null): Promise<void> {
 function startCategory(space: string | null): void {
   if (!host().remote) chatsView.naming = { what: 'new category', space }
   else
-    void prompt.ask({ title: 'New category', placeholder: 'Name' }).then((typed) => makeCategory(space, typed?.trim()))
+    void prompt
+      .ask('chat', { title: 'New category', placeholder: 'Name' })
+      .then((typed) => makeCategory(space, typed?.trim()))
 }
 function startRename({ id, name }: ChatCategory): void {
   if (!host().remote) chatsView.naming = { what: 'category', id, was: name }
   else
     void prompt
-      .ask({ title: 'Rename', value: name, confirmLabel: 'Rename' })
+      .ask('chat', { title: 'Rename', value: name, confirmLabel: 'Rename' })
       .then((typed) => renameCategory(id, name, typed?.trim()))
 }
 export function makeChatIn(category: string | null): void {

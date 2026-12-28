@@ -17,7 +17,7 @@
   const think = $derived(
     provider && ((said: string) => import('./ai-entry').then((one) => one.askedEntry(provider, said, tags))),
   )
-  $effect(() => layer(quickAdd.open, () => quickAdd.hide()))
+  $effect(() => layer('app', quickAdd.open, () => quickAdd.hide()))
   const added = async (entry: Entry, open: boolean) => (await addTask(entry, { open })) !== null
 </script>
 

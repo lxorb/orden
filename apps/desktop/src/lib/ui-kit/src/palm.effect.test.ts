@@ -208,6 +208,7 @@ test('a finger on the bars is no palm, whatever the pen does', () => {
 test('a palm closes no layer, and a finger beside it does', () => {
   let open = true
   const gone = layer(
+    'app',
     true,
     () => (open = false),
     () => [bar],

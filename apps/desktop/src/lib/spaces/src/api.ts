@@ -50,7 +50,7 @@ registerSettingsPart({
   load: async () => partView((await import('./ArchivedSpaces.svelte')).default, () => ({})),
 })
 export async function newSpace(): Promise<Space | undefined> {
-  const name = await prompt.ask({
+  const name = await prompt.ask('names', {
     title: 'Name the space',
     placeholder: 'Journal',
     confirmLabel: 'Create',
@@ -126,7 +126,7 @@ export function shareSpace(space: Space) {
 }
 export async function deleteSpace(space: Space) {
   const theirs = (await roleAsked(space.root)) !== 'owner'
-  const sure = await prompt.confirm({
+  const sure = await prompt.confirm('names', {
     title: theirs ? `Leave ${space.name}?` : `Delete ${space.name}?`,
     detail: theirs
       ? 'It stays with everybody else. Its notes go from your computer.'

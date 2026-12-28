@@ -74,6 +74,6 @@ export async function chatsCarried(path: string, folder: string): Promise<() => 
 }
 async function carryAsked(names: readonly string[], from: string, to: string): Promise<'chat' | 'file' | null> {
   const { prompt } = await import('../../ui-kit/src/api')
-  const answer = await prompt.choose(carryQuestion(names, from, to))
+  const answer = await prompt.choose('chat', carryQuestion(names, from, to))
   return answer === 'chat' || answer === 'file' ? answer : null
 }

@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { createEditor, type StateOptions } from './editor'
 import { type ImageSink, receiveImages, wordsBesidePicture } from './images'
 import { SharedDoc } from './shared'
-import type { NoteIndex } from './wikilink/notes'
+import type { PlacedIndex } from './wikilink/notes'
 import { keptViews } from '../test/views'
 
 const PICTURE = [new File([new Uint8Array([1])], 'a.png', { type: 'image/png' })]
@@ -90,8 +90,8 @@ describe('a dropped file that is not a picture', () => {
 })
 describe('a dropped file named like another file in the space', () => {
   const file = (name: string) => new File([new Uint8Array([1])], name, { type: 'application/pdf' })
-  const space = (files: string[]): { notes: NoteIndex } => ({
-    notes: { notes: [], files, path: 'Notes/Today.md', read: () => Promise.resolve(null) },
+  const space = (files: string[]): { notes: PlacedIndex } => ({
+    notes: { notes: [], files, path: 'Notes/Today.md', source: () => 'names', read: () => Promise.resolve(null) },
   })
   test('is embedded by its path in the space, so the link opens this one', async () => {
     const editor = surface('', 0, space(['report.pdf']))

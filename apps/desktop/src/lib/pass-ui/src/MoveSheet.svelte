@@ -15,7 +15,7 @@
   }
 </script>
 
-<Sheet open={asked !== null} title="Move {counted(asked?.ids.length ?? 0, 'item')}" onclose={ui.close}>
+<Sheet source="pass" open={asked !== null} title="Move {counted(asked?.ids.length ?? 0, 'item')}" onclose={ui.close}>
   <div class="targets">
     {#each pass.vaults.filter(mayEdit) as vault (vault.id)}
       <button class="orden-row vault" type="button" onclick={() => moved(vault.id, null)}>

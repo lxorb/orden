@@ -41,7 +41,7 @@ async function choose(path: string, where: Where): Promise<void> {
   if ((was !== null) === (where === 'separate')) return
   const shared = was !== null && where === 'global' && (await named(was, path, true)) !== false
   if (where === 'global' && !shared) {
-    const sure = await prompt.confirm({
+    const sure = await prompt.confirm('outside', {
       title: 'Share this note’s web data again?',
       detail: 'What its pages are signed in to on this computer is deleted.',
       confirmLabel: 'Share again',

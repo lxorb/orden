@@ -25,7 +25,7 @@
     node.style.left = `${x}px`
     node.style.top = `${y}px`
   }
-  $effect(() => layer(true, () => onpick(null)))
+  $effect(() => layer('app', true, () => onpick(null)))
   function onkeydown(event: KeyboardEvent) {
     if (event.key !== 'Tab' || kind !== 'date') return
     event.preventDefault()

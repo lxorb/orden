@@ -1,4 +1,4 @@
-import { askSheet, onceLoaded, unawaited, pressLoaded } from '@orden/contracts'
+import { askSheet, onceLoaded, type Source, unawaited, pressLoaded } from '@orden/contracts'
 import { documentOf, type EditorView, type SharedDoc, type Text, typedOver } from '@orden/editor'
 import { Draft } from '../../drafts/src/api'
 import { views } from '../../panes/src/api'
@@ -35,6 +35,7 @@ class Talk {
   thread = $state.raw<Thread | null>(null)
   failed = $state<string | null>(null)
   loading = false
+  source = $state.raw<Source>('chat')
   target: { view: EditorView; at: number; doc: Text; shows: SharedDoc | null } | null = null
   constructor(about: string | null) {
     this.words = new Draft(about === null ? 'ai-quick' : `ai-side:${about}`)
@@ -136,6 +137,7 @@ class Quick {
     const front = noteInFront(workspace.activeSpace?.root ?? null)
     const picked = selectionHere()
     const around: Around = { front, selection: picked.text, picked: picked.picked }
+    talk.source = { note: picked.picked ?? tab.note }
     if (picked.text) {
       const name = picked.text.slice(0, 120)
       talk.context = { kind: 'selection', name, around, chips: [SELECTION_CHIP] }

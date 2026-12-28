@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Source } from '@orden/contracts'
   import type { Snippet } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import type { HTMLAttributes } from 'svelte/elements'
@@ -6,6 +7,7 @@
   import { hang, layer, viewport } from '../../ui-kit/src/api'
 
   interface Props extends HTMLAttributes<HTMLDivElement> {
+    source: Source
     open: boolean
     title: string | undefined
     from: HTMLElement | undefined
@@ -15,13 +17,20 @@
     onclose: () => void
     children: Snippet
   }
-  const { open, title, from, opener, above = false, rows = false, onclose, children, ...rest }: Props = $props()
+  const { source, open, title, from, opener, above = false, rows = false, onclose, children, ...rest }: Props = $props()
   let node = $state<HTMLElement>()
-  $effect(() => layer(open, onclose, () => [from, node], opener))
+  let scrim = $state<HTMLElement>()
+  $effect(() => layer({ source, drawn: () => [scrim, node] }, open, onclose, () => [from, node], opener))
 </script>
 
 {#if open && viewport.touch}
-  <div class="orden-scrim scrim" aria-hidden="true" transition:fade={{ duration: dur(130) }} onclick={onclose}></div>
+  <div
+    bind:this={scrim}
+    class="orden-scrim scrim"
+    aria-hidden="true"
+    transition:fade={{ duration: dur(130) }}
+    onclick={onclose}
+  ></div>
   <div
     {...rest}
     class="sheet"

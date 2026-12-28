@@ -44,7 +44,7 @@
       checked: space.id === nav.space,
       run: () => nav.show(space.id),
     })
-    menu.show(at, [...own.map(row), ...(own.length && shared.length ? [DIVIDER] : []), ...shared.map(row)], {
+    menu.show('chat', at, [...own.map(row), ...(own.length && shared.length ? [DIVIDER] : []), ...shared.map(row)], {
       title: 'Spaces',
       opener: from,
     })

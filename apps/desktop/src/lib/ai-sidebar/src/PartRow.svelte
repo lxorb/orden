@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { showLarge } from '@orden/contracts'
+  import { enlarge } from './enlarge'
   import { region, slide, insideSpace } from '../../platform/src/api'
   import { workspace } from '../../workspace/src/api'
   import type { Part } from '../../ai-providers/src/api'
@@ -63,7 +63,7 @@
   {/if}
   {#if open && shots.length}
     <div class="shots" transition:slide={eased()}>
-      <Attached items={shots} onopen={showLarge} />
+      <Attached items={shots} onopen={enlarge} />
     </div>
   {/if}
   {#if open && detail}

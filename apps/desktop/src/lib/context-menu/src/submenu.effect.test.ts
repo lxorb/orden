@@ -17,7 +17,7 @@ function open() {
   const target = document.createElement('div')
   document.body.append(target)
   shown = mount(ContextMenu, { target })
-  menu.show(new MouseEvent('contextmenu', { clientX: 20, clientY: 20 }), items, { keys: true })
+  menu.show('app', new MouseEvent('contextmenu', { clientX: 20, clientY: 20 }), items, { keys: true })
   flushSync()
 }
 const row = (label: string) =>

@@ -14,6 +14,7 @@
   function more(from: HTMLElement) {
     const box = from.getBoundingClientRect()
     menu.show(
+      'app',
       new MouseEvent('contextmenu', { clientX: box.right, clientY: box.bottom }),
       [{ label: 'Delete', icon: Trash2, danger: true, run: remove }],
       { title: todo.title, opener: from },

@@ -74,6 +74,7 @@
   }
   $effect(() =>
     layer(
+      'app',
       open,
       () => (open = false),
       () => [root, list],

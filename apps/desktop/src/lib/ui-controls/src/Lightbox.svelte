@@ -3,7 +3,7 @@
   import ChevronRight from 'lucide/dist/esm/icons/chevron-right.mjs'
   import Download from 'lucide/dist/esm/icons/download.mjs'
   import X from 'lucide/dist/esm/icons/x.mjs'
-  import type { LargePicture } from '@orden/contracts'
+  import type { LargePicture, Source } from '@orden/contracts'
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { fade, LAYER, scale } from '../../platform/src/api'
@@ -12,8 +12,12 @@
   import Glyph from './Glyph.svelte'
   import { trap } from './trap'
 
-  const { pictures, start, onclose }: { pictures: readonly LargePicture[]; start: number; onclose: () => void } =
-    $props()
+  const {
+    source,
+    pictures,
+    start,
+    onclose,
+  }: { source: Source; pictures: readonly LargePicture[]; start: number; onclose: () => void } = $props()
   let index = $state(untrack(() => start))
   let root = $state<HTMLElement>()
   let image = $state<HTMLImageElement>()
@@ -22,7 +26,7 @@
   const picture = $derived(pictures[index])
   const copies = $derived(picture?.film ? null : picture?.url)
   const barred = $derived(pictures.length > 1 || !!picture?.save)
-  $effect(() => layer(true, onclose))
+  $effect(() => layer({ source, drawn: () => [root] }, true, onclose))
   const fits = () =>
     !image || (image.naturalWidth <= image.clientWidth + 1 && image.naturalHeight <= image.clientHeight + 1)
   function go(by: number) {
@@ -42,7 +46,7 @@
       ...(copies ? [copyPictureRow(copies)] : []),
       ...(save ? [{ label: 'Save', icon: Download, run: () => save() }] : []),
     ]
-    menu.show(event, rows, { opener: root ?? null })
+    menu.show(source, event, rows, { opener: root ?? null })
   }
   function copy(event: ClipboardEvent) {
     if (!copies || !root?.contains(document.activeElement)) return

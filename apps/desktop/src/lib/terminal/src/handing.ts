@@ -60,7 +60,7 @@ export class Handing {
     if (asksFirst(text, term.modes.bracketedPasteMode)) {
       const lines = linesIn(text)
       const title = lines === 1 ? 'Paste 1 line?' : `Paste ${lines} lines?`
-      const sure = await prompt.confirm({ title, confirmLabel: 'Paste' })
+      const sure = await prompt.confirm('outside', { title, confirmLabel: 'Paste' })
       this.to.focus()
       if (!sure) return
     }

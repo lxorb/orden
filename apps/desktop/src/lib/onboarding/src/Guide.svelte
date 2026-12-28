@@ -127,7 +127,7 @@
     })
     return () => cancelAnimationFrame(frame)
   })
-  $effect(() => layer(true, end, undefined, null))
+  $effect(() => layer('app', true, end, undefined, null))
 </script>
 
 <svelte:window onkeydowncapture={pressed} />

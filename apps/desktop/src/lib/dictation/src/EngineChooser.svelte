@@ -23,6 +23,7 @@
   })
   $effect(() =>
     layer(
+      'app',
       true,
       () => {
         if (voice.asking === owner) voice.asking = null

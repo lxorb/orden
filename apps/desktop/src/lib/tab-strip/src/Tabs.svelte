@@ -107,14 +107,14 @@
   function showTrail(event: MouseEvent, tab: Tab) {
     if (!tab.canGoBack) return
     event.preventDefault()
-    void here(tabMenus()).then(({ trailMenu }) => menu.show(event, trailMenu(tab), { title: 'Back' }))
+    void here(tabMenus()).then(({ trailMenu }) => menu.show('names', event, trailMenu(tab), { title: 'Back' }))
   }
   function showMenu(event: MouseEvent, tab: Tab) {
     event.preventDefault()
     event.stopPropagation()
     const pane = paneId
     void here(tabMenus(tab.kind)).then(({ tabMenu, tabMenuTitle }) =>
-      menu.show(event, tabMenu(tab, pane), { title: tabMenuTitle(tab, pane) }),
+      menu.show('names', event, tabMenu(tab, pane), { title: tabMenuTitle(tab, pane) }),
     )
   }
   let onMark = false
@@ -124,7 +124,7 @@
   function showStripMenu(event: MouseEvent) {
     if (document.elementFromPoint(event.clientX, event.clientY) !== strip) return
     const pane = paneId
-    void here(pressLoaded(stripMenus)).then(({ stripMenu }) => menu.show(event, stripMenu(pane)))
+    void here(pressLoaded(stripMenus)).then(({ stripMenu }) => menu.show('names', event, stripMenu(pane)))
   }
   const LEAD = 8
   const TOP = 5

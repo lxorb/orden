@@ -9,6 +9,7 @@
   const chosen = $derived(WEEK_CHOICES.find((one) => one.start === weekChosen())?.label ?? '')
   function choose() {
     menu.show(
+      'app',
       new MouseEvent('contextmenu'),
       WEEK_CHOICES.map((one) => ({
         label: one.label,

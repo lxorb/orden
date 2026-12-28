@@ -14,7 +14,7 @@ test('archiving and taking back more than one file is asked about, one file is n
   await workspace.loadTree()
   const asked: string[] = []
   let answer: { ticked: boolean } | null = null
-  vi.spyOn(prompt, 'confirmTicking').mockImplementation((question) => {
+  vi.spyOn(prompt, 'confirmTicking').mockImplementation((_, question) => {
     asked.push(question.title)
     return Promise.resolve(answer)
   })

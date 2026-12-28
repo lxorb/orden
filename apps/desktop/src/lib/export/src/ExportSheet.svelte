@@ -24,7 +24,7 @@
   }
 </script>
 
-<Sheet open={picker.open} title="Export" onclose={() => picker.close()}>
+<Sheet source="names" open={picker.open} title="Export" onclose={() => picker.close()}>
   {#each shelves as shelf (shelf.id)}
     <section class="shelf" aria-label={shelf.label}>
       <h3>{shelf.label}</h3>

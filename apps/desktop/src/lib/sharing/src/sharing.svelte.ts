@@ -445,7 +445,7 @@ export async function mayLeaveShared(paths: readonly string[], intoFolder: strin
       : undefined
     const name = shownName(nameOf(lost.root))
     const lose = `${people ?? 'Some'} ${people === 1 ? 'person loses' : 'people lose'} access.`
-    return prompt.confirm({
+    return prompt.confirm('names', {
       title: `Move out of the shared ${name}?`,
       ...(people === 0 ? {} : { detail: lose }),
       confirmLabel: 'Move out',

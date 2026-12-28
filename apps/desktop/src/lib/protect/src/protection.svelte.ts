@@ -1,5 +1,5 @@
 import { fitted } from '@orden/markdown/paths'
-import { untilLoaded } from '@orden/contracts'
+import { providePort, untilLoaded } from '@orden/contracts'
 import { foreignCopy } from '@orden/sync-core'
 import {
   foldsIn,
@@ -448,3 +448,7 @@ export function noteBehind(tab: { kind: string; path: string | null; behind?: st
   return tab.kind === 'view' ? null : (tab.path ?? tab.behind ?? null)
 }
 export const protection = new Protection()
+providePort('lock.note', (path) => {
+  if (protection.locked(path)) return 'shut'
+  return protection.covering(path).length ? 'open' : 'none'
+})

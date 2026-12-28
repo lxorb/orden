@@ -160,8 +160,7 @@
   }
   async function handedOn() {
     const [here, able] = [now, heirs]
-    const to = await prompt.choose({
-      until: pass.opened,
+    const to = await prompt.choose('pass', {
       title: 'Transfer ownership to',
       options: able.map((one) => ({ id: one.email, label: nameOf(one) })),
     })
@@ -219,7 +218,7 @@
   {/if}
 {/snippet}
 
-<Sheet open={asked !== null} title={vault ? `Share ${vault.name}` : 'Share'} onclose={ui.close}>
+<Sheet source="pass" open={asked !== null} title={vault ? `Share ${vault.name}` : 'Share'} onclose={ui.close}>
   {#snippet mark()}
     {#if vault}<VaultMark color={vault.color} icon={vault.icon} mark={vault.mark} />{/if}
   {/snippet}

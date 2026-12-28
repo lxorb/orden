@@ -11,9 +11,9 @@ afterEach(() => {
   document.body.replaceChildren()
 })
 const rows = () => [...document.querySelectorAll<HTMLButtonElement>('[data-sheet-menu] button')]
-function opened(items: Parameters<typeof menu.show>[1], title = 'Reading') {
+function opened(items: Parameters<typeof menu.show>[2], title = 'Reading') {
   shown = mount(SheetMenu, { target: document.body })
-  menu.show(new MouseEvent('contextmenu', { clientX: 10, clientY: 10 }), items, { title })
+  menu.show('app', new MouseEvent('contextmenu', { clientX: 10, clientY: 10 }), items, { title })
   flushSync()
 }
 test('a menu asked for by a part of the app opens as a sheet under its title, one button a row', () => {

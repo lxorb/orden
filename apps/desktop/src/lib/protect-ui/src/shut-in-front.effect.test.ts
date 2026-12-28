@@ -1,6 +1,7 @@
-import { flushSync, mount, unmount } from 'svelte'
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { registerCommandRows, showLarge } from '@orden/contracts'
+import { createRawSnippet, flushSync, mount, unmount } from 'svelte'
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
+import { registerCommandRows, showLarge, type Source } from '@orden/contracts'
+import { reactive } from '../../../../test/effects/runes.svelte'
 import { idle } from '../../../../test/effects/settle'
 
 vi.mock('../../history/src/versions', () => ({
@@ -15,9 +16,9 @@ registerCommandRows('export', () => Promise.resolve(exportCommands))
 const appMenu = await (await import('../../native-menu/src/api')).appMenuRows()
 const { openTarget } = await import('../../export/src/context')
 const { choices } = await import('../../modes/src/api')
-const { menu } = await import('../../ui-kit/src/api')
+const { closeHeld, menu, overlays, prompt } = await import('../../ui-kit/src/api')
 const ContextMenu = (await (await import('../../context-menu/src/api')).loadContextMenu()).default
-await import('../../ui-controls/src/api')
+const { Sheet } = await import('../../ui-controls/src/api')
 const { DIVIDER } = await import('../../ui-kit/src/menu-item')
 const History = (await (await import('../../history/src/api')).loadHistory()).default
 type MenuItem = import('../../ui-kit/src/menu-item').MenuItem
@@ -68,17 +69,110 @@ describe('a shut note in front', () => {
     unlocks.unlock([LOCK])
     expect(openTarget().source).toContain('what nobody may read')
   })
-  test('takes away the large picture and the menu over it that were open when it locked', async () => {
+  test('hides the large picture that was open when it locked, closes the menu over it, and shows the picture again', async () => {
     unlocks.unlock([LOCK])
     const menus = mount(ContextMenu, { target: document.body })
-    showLarge('data:image/gif;base64,R0lGODlhAQABAAAAACw=', 'Lake')
-    await vi.waitFor(() => expect(document.querySelector('.lightbox')).not.toBeNull())
-    menu.show(new MouseEvent('contextmenu'), [{ label: 'Copy', icon: [], run: () => undefined }])
+    showLarge({ path: NOTE }, 'data:image/gif;base64,R0lGODlhAQABAAAAACw=', 'Lake')
+    const large = () => document.querySelector<HTMLElement>('.lightbox')?.style.display
+    await vi.waitFor(() => expect(large()).toBe(''))
+    menu.show({ path: NOTE }, new MouseEvent('contextmenu'), [{ label: 'Copy', icon: [], run: () => undefined }])
     flushSync()
+    expect(overlays.depth).toBe(2)
     unlocks.close([LOCK])
-    expect(menu.open).toBe(false)
-    await vi.waitFor(() => expect(document.querySelector('.lightbox')).toBeNull())
+    flushSync()
+    expect([menu.open, large(), overlays.depth]).toEqual([false, 'none', 0])
+    unlocks.unlock([LOCK])
+    flushSync()
+    expect([large(), overlays.depth]).toEqual(['', 1])
+    closeHeld()
+    await vi.waitFor(() => expect(large()).toBeUndefined())
     void unmount(menus)
+  })
+  describe('a sheet with words typed in it', () => {
+    const field = () => document.querySelector<HTMLInputElement>('.typed')
+    const seen = () => field()?.closest<HTMLElement>('[role=dialog]')?.style.display
+    function sheet(source: Source, shut = () => undefined) {
+      const asked = reactive({ open: true })
+      const words = createRawSnippet(() => ({ render: () => '<input class="typed" />' }))
+      const onclose = () => {
+        shut()
+        asked.open = false
+      }
+      const props = {
+        source,
+        title: 'Rewrite',
+        onclose,
+        children: words,
+        get open() {
+          return asked.open
+        },
+      }
+      const shown = mount(Sheet, { target: document.body, props })
+      onTestFinished(() => void unmount(shown))
+      flushSync()
+      const typed = field()
+      if (typed) typed.value = 'typed and not sent'
+      typed?.focus()
+      unlocks.close([LOCK])
+      flushSync()
+      expect([seen(), overlays.depth, field()?.value]).toEqual(['none', 0, 'typed and not sent'])
+      expect(document.activeElement).toBe(document.body)
+      return asked
+    }
+    beforeEach(() => unlocks.unlock([LOCK]))
+    test('is shown again with them, and with the caret in them, once the note is unlocked', () => {
+      sheet({ path: NOTE })
+      unlocks.unlock([LOCK])
+      flushSync()
+      expect([seen(), overlays.depth, field()?.value]).toEqual(['', 1, 'typed and not sent'])
+      expect(document.activeElement).toBe(field())
+    })
+    test('closes when the note moved from its place or lost its lock meanwhile', () => {
+      const asked = sheet({ path: NOTE })
+      workspace.protection.moved(NOTE, `${ROOT}/Elsewhere.md`, ROOT)
+      flushSync()
+      expect(asked.open).toBe(false)
+      workspace.protection.set(ROOT, `${ROOT}/Elsewhere.md`, null)
+    })
+    test('follows the note itself to its new place, and closes when the note is gone', () => {
+      const note = reactive<{ path: string | null }>({ path: NOTE })
+      const asked = sheet({ note })
+      note.path = `${ROOT}/Elsewhere.md`
+      workspace.protection.moved(NOTE, note.path, ROOT)
+      flushSync()
+      expect([asked.open, seen()]).toEqual([true, 'none'])
+      note.path = null
+      flushSync()
+      expect(asked.open).toBe(false)
+      workspace.protection.set(ROOT, `${ROOT}/Elsewhere.md`, null)
+    })
+    test('is closed by the end of the session, whatever another one does', () => {
+      const stuck = sheet({ path: NOTE }, () => {
+        throw new Error('stuck')
+      })
+      unlocks.unlock([LOCK])
+      flushSync()
+      const asked = sheet({ path: NOTE })
+      closeHeld()
+      expect([stuck.open, asked.open]).toEqual([true, false])
+    })
+  })
+  test('a question about it waits with what was typed, and others are asked meanwhile', async () => {
+    unlocks.unlock([LOCK])
+    const own = prompt.ask({ path: NOTE }, { title: 'Name this', value: 'Plan' })
+    prompt.value = 'Plan of mine'
+    unlocks.close([LOCK])
+    flushSync()
+    expect(prompt.open).toBe(false)
+    const other = prompt.confirm('app', { title: 'Restart?' })
+    expect(prompt.title).toBe('Restart?')
+    unlocks.unlock([LOCK])
+    prompt.submit()
+    expect(await other).toBe(true)
+    flushSync()
+    expect([prompt.title, prompt.value]).toEqual(['Name this', 'Plan of mine'])
+    prompt.submit()
+    expect(await own).toBe('Plan of mine')
   })
   test('closes its version history, and reads no version', async () => {
     const target = document.createElement('div')

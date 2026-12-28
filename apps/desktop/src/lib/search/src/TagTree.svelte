@@ -19,7 +19,7 @@
       { label: 'Delete tag', icon: Trash2, danger: true, run: () => void removeTag(node) },
     ]
     const undo = label ? [DIVIDER, { label, icon: Undo2, run: () => void workspace.undoFileAction() }] : []
-    menu.show(event, [...(search.writable ? edits : []), ...undo], { title: node.name })
+    menu.show('names', event, [...(search.writable ? edits : []), ...undo], { title: node.name })
   }
 </script>
 

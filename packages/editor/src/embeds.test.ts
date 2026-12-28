@@ -5,7 +5,7 @@ import '@orden/markdown/eager'
 import { describe, expect, test, vi } from 'vitest'
 import { noteView, typed } from '../test/notes'
 import { parsed } from '../test/parsed'
-import { type NoteIndex, setNoteIndex } from './wikilink/notes'
+import { type PlacedIndex, setNoteIndex } from './wikilink/notes'
 
 const TABLE = '| Task |\n| --- |\n| Draft |'
 const drawn = (view: EditorView, what = 'embed') => view.contentDOM.querySelectorAll(`.orden-${what}`).length
@@ -45,10 +45,11 @@ describe('a note embed on a line of its own is drawn in the editor as in the rea
 })
 describe('the words of an embedded note', () => {
   const PLAN = { path: 'Plan.md', name: 'Plan', headings: [], blocks: [], aliases: [] }
-  const space = (words: string, locked = false): NoteIndex => ({
+  const space = (words: string, locked = false): PlacedIndex => ({
     notes: [PLAN],
     files: [],
     path: 'Today.md',
+    source: () => 'names',
     read: () => Promise.resolve(words),
     locked: () => locked,
     render: (source) => Promise.resolve(`<p>${source}</p>`),

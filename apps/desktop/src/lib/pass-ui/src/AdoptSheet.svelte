@@ -24,7 +24,7 @@
   }
 </script>
 
-<Sheet {open} title="This account already has a Pass" onclose={ui.close}>
+<Sheet source="pass" {open} title="This account already has a Pass" onclose={ui.close}>
   <form class="pass-form is-sheet" onsubmit={adopted}>
     <p class="orden-quiet">
       Another device made a Pass for this account first. Enter that Pass’s password to use it here; what is on this

@@ -45,7 +45,7 @@ const { acrossStarting, workspace } = await import('../../workspace/src/api')
 const across = await (await acrossStarting()).startAcross()
 await firstStart(workspace)
 const { loadWritten, readSession } = await import('../../session/src/api')
-const { mountPreview } = await import('./preview-card')
+const { mountPreview } = await import('./preview-card.svelte')
 const ROOT = '/spaces/One'
 const OTHER = '/spaces/Two'
 const LINKED = `${ROOT}/b.md`

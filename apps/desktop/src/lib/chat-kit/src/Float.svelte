@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Source } from '@orden/contracts'
   import type { Snippet } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { fly, LAYER } from '../../platform/src/api'
@@ -7,6 +8,7 @@
   import { placeNear } from './place'
 
   const {
+    source,
     at,
     end = false,
     label,
@@ -14,6 +16,7 @@
     onclose,
     children,
   }: {
+    source: Source
     at: Box | null
     end?: boolean
     label: string
@@ -28,11 +31,11 @@
   const place = $derived(
     at ? placeNear(at, { width: measuredWidth, height: measuredHeight }, popupRoom(), end) : { left: 0, top: 0 },
   )
-  $effect(() => layer(!!at && !sheet, onclose, () => [box]))
+  $effect(() => layer({ source, drawn: () => [box] }, !!at && !sheet, onclose, () => [box]))
 </script>
 
 {#if sheet}
-  <BottomSheet open={at !== null} {label} {onclose} lands>
+  <BottomSheet {source} open={at !== null} {label} {onclose} lands>
     <div class="sheeted">{@render children()}</div>
   </BottomSheet>
 {:else if at}

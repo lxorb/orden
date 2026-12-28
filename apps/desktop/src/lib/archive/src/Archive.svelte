@@ -153,11 +153,11 @@
               ondblclick={(event) => tabAsk(event) === 'plain' && open(row, {})}
               use:middleOpens={(event) => open(row, howFor(tabAsk(event)))}
               oncontextmenu={(event) =>
-                menu.show(event, rowMenu(row), {
+                menu.show('names', event, rowMenu(row), {
                   title: rowName(row.entry.name, row.entry.is_dir),
                 })}
               use:longPress={(event) =>
-                menu.show(event, rowMenu(row), {
+                menu.show('names', event, rowMenu(row), {
                   title: rowName(row.entry.name, row.entry.is_dir),
                 })}
             >

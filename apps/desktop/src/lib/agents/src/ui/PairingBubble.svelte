@@ -13,7 +13,7 @@
   function answer(allow: boolean) {
     if (asking) void activity.answer(asking, allow).catch(quietly)
   }
-  $effect(() => layer(true, () => answer(false)))
+  $effect(() => layer('app', true, () => answer(false)))
   onMount(() => {
     card?.focus({ preventScroll: true })
   })

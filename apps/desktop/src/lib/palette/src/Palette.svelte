@@ -241,7 +241,7 @@
     open = false
     query = ''
   }
-  $effect(() => layer(open, dismiss))
+  $effect(() => layer('asks', open, dismiss))
   function act(event: KeyboardEvent): (() => unknown) | undefined {
     const { key, ctrlKey, metaKey, shiftKey, altKey } = event
     const { row } = lit

@@ -68,7 +68,7 @@
     if (!rail && !untrack(() => quiet)) requestAnimationFrame(() => field?.focus())
   })
   function rowMenu(event: MouseEvent, one: ThreadHead) {
-    menu.show(event, [
+    menu.show('chat', event, [
       { label: 'Rename', icon: Pencil, asks: true, run: () => void chat.rename(undefined, one.id) },
       {
         label: one.pinned ? 'Unpin' : 'Pin',

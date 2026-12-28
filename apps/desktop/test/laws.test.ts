@@ -94,7 +94,7 @@ const ONLY_IN: Law[] = [
   {
     law: 'a tab over a protected note is locked by the note behind it, not by its own path alone',
     pattern: /protection\.locked\(tab\??\.path\)/,
-    only: ['lib/workspace/src/workspace.svelte.ts'],
+    wrong: ['protection.locked(tab.path)'],
   },
   {
     law: 'the words of a note are written by anything but its editor only through the edit that passes a shut note by',
@@ -450,12 +450,26 @@ test('a layer a script hangs on the window marks itself as covering a native web
     .filter((one) => !/dataset\.covers\s*=|setAttribute\(\s*'data-covers'/.test(one.text))
   expect(bare.map((one) => one.name).sort()).toEqual(UNSEEN)
 })
-test('a card over a word is told to the window, which closes it when Orden locks, unless it shows the note it stands in', () => {
+test('a card over a word says what it shows, so a lock closes it, unless it shows the note it stands in', () => {
   const cards = files.filter((one) => /\bhoverTooltip\(/.test(one.text) && !/\bshowCard\(/.test(one.text))
   expect(cards.map((one) => one.name).sort()).toEqual([
     'packages/editor/src/live-preview/footnotes.ts',
     'packages/editor/src/review/marks.ts',
   ])
+})
+test('a layer that leaves the lock to its parts has a part that asks it', () => {
+  const ASKED_IN: Record<string, string> = {
+    'lib/ai-sidebar/src/review/Rewind.svelte': 'lib/ai-sidebar/src/review/Changes.svelte',
+    'lib/explorer/src/ExplorerLook.svelte': 'lib/explorer/src/ExplorerPreview.svelte',
+    'lib/overview/src/Overview.svelte': 'lib/overview/src/warm.ts',
+    'lib/palette/src/Palette.svelte': 'lib/palette/src/Palette.svelte',
+  }
+  const leaves = files.filter((one) => /\(\s*'asks',|source="asks"/.test(one.text)).map((one) => one.name)
+  expect(leaves.sort()).toEqual(Object.keys(ASKED_IN))
+  const silent = Object.values(ASKED_IN).filter(
+    (name) => !/\bprotection\.locked\(|\breadable\(/.test(files.find((one) => one.name === name)?.text ?? ''),
+  )
+  expect(silent).toEqual([])
 })
 test('a file in a space is read and written through the call that knows where Orden keeps it', () => {
   const roots = files.find((one) => one.name === 'lib/web-backend/src/internal/roots.ts')?.text ?? ''

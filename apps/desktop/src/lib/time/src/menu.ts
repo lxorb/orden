@@ -9,7 +9,7 @@ import { DIVIDER, menu, type MenuEntry } from '../../ui-kit/src/api'
 import { time } from './time.svelte'
 
 export function showTimeMenu(event: MouseEvent, manage: () => void): void {
-  menu.show(event, [{ label: 'Activities', icon: Shapes, run: manage }, DIVIDER, ...trackingMenu()], {
+  menu.show('app', event, [{ label: 'Activities', icon: Shapes, run: manage }, DIVIDER, ...trackingMenu()], {
     title: 'Time tracker',
   })
 }

@@ -78,6 +78,7 @@
   let panel = $state<HTMLElement>()
   $effect(() =>
     layer(
+      'app',
       picking.open,
       () => picking.close(),
       () => [panel],

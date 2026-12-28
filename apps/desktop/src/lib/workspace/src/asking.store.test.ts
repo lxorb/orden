@@ -26,7 +26,7 @@ let asked: string[] = []
 const spied = vi.spyOn(prompt, 'confirmTicking')
 type Answer = { ticked: boolean } | null
 function answers(answer: Answer) {
-  spied.mockImplementation((question) => {
+  spied.mockImplementation((_, question) => {
     asked.push(question.title)
     return Promise.resolve(answer)
   })
@@ -122,6 +122,7 @@ describe('changing several files at once', () => {
   test('deletes with a red button the keyboard starts on', async () => {
     await workspace.removeMany([A, B])
     expect(spied).toHaveBeenLastCalledWith(
+      'names',
       expect.objectContaining({ confirmLabel: 'Delete', danger: true, lands: true }),
     )
     expect(held()).not.toContain(A)

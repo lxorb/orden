@@ -9,6 +9,7 @@ export function showPassAccount(event: MouseEvent, ui: PassUi): void {
   const box = opener.getBoundingClientRect()
   const at = new MouseEvent('contextmenu', { clientX: box.left, clientY: box.top })
   menu.show(
+    'pass',
     at,
     [
       { label: 'Settings', icon: Settings, run: () => void ui.goTo('settings') },

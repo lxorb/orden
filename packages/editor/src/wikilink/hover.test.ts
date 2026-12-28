@@ -9,7 +9,7 @@ import { noteView } from '../../test/notes'
 import { createEditor } from '../editor'
 import { SharedDoc } from '../shared'
 import { type PreviewMount, previewNoteOf } from './hover'
-import type { NoteIndex } from './notes'
+import type { PlacedIndex } from './notes'
 
 const WEEK = `# Week\r\n\r\n${'- day\r\n'.repeat(30)}\r\n## Plans\r\n\r\nCall the bank. ^id\r\n`
 const block = { heading: null, block: 'id' }
@@ -45,7 +45,13 @@ describe('the card over a link', () => {
     held('keydown', true)
     activateHover(view, NOTE.indexOf('Part'), 1)
   }
-  const notes: NoteIndex = { notes: [], files: [], path: 'Today.md', read: () => Promise.resolve(NOTE) }
+  const notes: PlacedIndex = {
+    notes: [],
+    files: [],
+    path: 'Today.md',
+    source: () => 'names',
+    read: () => Promise.resolve(NOTE),
+  }
   test('stays while it is typed in, and goes once the note under it is', async () => {
     const shared = new SharedDoc(NOTE)
     let inner: EditorView | null = null
@@ -71,7 +77,7 @@ describe('the card over a link', () => {
   test('is told to the window, which closes it with the note it shows', async () => {
     let close: () => void = () => undefined
     const gone = vi.fn()
-    const unprovided = providePort('shell.card', (shut) => {
+    const unprovided = providePort('shell.card', (_, shut) => {
       close = shut
       return gone
     })

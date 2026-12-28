@@ -169,7 +169,7 @@ test('a drag over an enlarged picture moves it, and only one over a whole pictur
   if (drawn) void unmount(drawn)
   const pictures = ['a.png', 'b.png'].map((name) => ({ name, url: null }))
   vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(4000)
-  drawn = mount(Lightbox, { target, props: { pictures, start: 0, onclose: () => undefined } })
+  drawn = mount(Lightbox, { target, props: { source: 'app', pictures, start: 0, onclose: () => undefined } })
   flushSync()
   const shown = () => target.querySelector('.lightbox')?.getAttribute('aria-label')
   const enlarge = () => {

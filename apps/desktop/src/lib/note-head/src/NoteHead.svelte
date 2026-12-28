@@ -127,7 +127,7 @@
   {/if}
   {#if viewport.device === 'phone'}
     <Portal>
-      <BottomSheet open={tab !== null} label="Share" onclose={close}>
+      <BottomSheet source="names" open={tab !== null} label="Share" onclose={close}>
         {@render popover(tab ?? 'share', true)}
       </BottomSheet>
     </Portal>

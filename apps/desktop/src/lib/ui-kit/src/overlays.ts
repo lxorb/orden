@@ -1,4 +1,4 @@
-import { providePort } from '@orden/contracts'
+import type { Unlocked } from '@orden/contracts'
 import { imeTook } from './keys'
 import { judgeTouches } from './palm'
 import { layerHolds } from './portal'
@@ -33,7 +33,6 @@ interface Press {
 }
 class Overlays {
   private readonly stack: Open[] = []
-  private readonly cards = new Set<() => void>()
   private shutBy: { holds: Holds; from: Opener | null }[] = []
   private clicking: Opener | null = null
   private forgetting: ReturnType<typeof setTimeout> | undefined
@@ -50,12 +49,8 @@ class Overlays {
   ): () => void {
     return this.push({ close, holds, from, kind: keepsFocus ? 'beside' : 'layer', place })
   }
-  peek(close: () => void, holds?: Holds): () => void {
+  peek(_source: Unlocked, close: () => void, holds?: Holds): () => void {
     return this.push({ close, holds, from: null, kind: 'peek', place: nextPlace() })
-  }
-  card(close: () => void): () => void {
-    this.cards.add(close)
-    return () => this.cards.delete(close)
   }
   private push(given: Omit<Open, 'said'>): () => void {
     const { from } = given
@@ -155,17 +150,6 @@ class Overlays {
   away() {
     for (let top = this.stack.at(-1); top?.holds && top.kind !== 'beside'; top = this.stack.at(-1)) this.shut(top)
   }
-  clear(): void {
-    const top = this.stack.at(-1)
-    const [card] = this.cards
-    if (!top && !card) return
-    try {
-      if (top) this.shut(top)
-      else if (card && this.cards.delete(card)) card()
-    } finally {
-      this.clear()
-    }
-  }
   private shut(one: Open) {
     this.stack.splice(this.stack.indexOf(one), 1)
     this.release(one)
@@ -213,7 +197,7 @@ function controlOf(target: Node): Opener | null {
   const element = typeof Element !== 'undefined' && target instanceof Element ? target : null
   return element?.closest(CONTROL) ?? null
 }
-function nowhere(): boolean {
+export function nowhere(): boolean {
   if (typeof document === 'undefined') return false
   const on = document.activeElement
   return !on || on === document.body || !on.isConnected
@@ -222,7 +206,6 @@ function nodeOf(press: Pointed): Node | null {
   return typeof Node !== 'undefined' && press.target instanceof Node ? press.target : null
 }
 export const overlays = new Overlays()
-providePort('shell.card', (close) => overlays.card(close))
 if (typeof window !== 'undefined' && 'addEventListener' in window) {
   judgeTouches(window)
   overlays.hear(window)

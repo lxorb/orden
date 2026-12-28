@@ -23,7 +23,7 @@ async function onlineEnding(closing: readonly Tab[], every: readonly Tab[]): Pro
   const [one] = loose
   if (!one) return []
   const { prompt } = await import('../../ui-kit/src/api')
-  const answer = await prompt.choose({
+  const answer = await prompt.choose('names', {
     title: loose.length === 1 ? `End ${one.shown}?` : 'End these online terminals?',
     detail: `Saved nowhere, a session kept running is found again in Settings, Terminal.`,
     options: [
@@ -73,7 +73,7 @@ async function mayStop(closing: readonly Tab[]): Promise<boolean> {
   const [only] = asking
   if (!only) return true
   const { prompt } = await import('../../ui-kit/src/api')
-  return prompt.confirm({
+  return prompt.confirm('names', {
     title: asking.length === 1 ? `Stop what is running in ${only.shown}?` : 'Stop what is running in these terminals?',
     confirmLabel: 'Stop',
     danger: true,

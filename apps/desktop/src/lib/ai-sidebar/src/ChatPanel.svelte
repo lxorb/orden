@@ -91,7 +91,7 @@
   }
   function titleMenu(event: MouseEvent) {
     const thread = chat.thread
-    menu.show(event, [
+    menu.show('chat', event, [
       { label: 'Rename', icon: Pencil, asks: true, run: () => void chat.rename() },
       ...(thread ? [{ label: 'Follow', icon: Bell, checked: following(thread), run: () => toggleFollow(thread) }] : []),
       { label: 'Branch', icon: GitBranch, run: () => chat.branch() },

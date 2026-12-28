@@ -16,7 +16,7 @@ function forwarded(message: Message, author: string, from: string): string {
 export async function forward(page: ChatPage, message: Message): Promise<void> {
   const account = store().accountId
   const targets = forwardTargets(store().list.filter((one) => !host().retired(one.id)))
-  const chosen = await prompt.find({
+  const chosen = await prompt.find('chat', {
     title: 'Forward to',
     placeholder: 'Search chats',
     options: targets.map((one) => ({ id: one.id, label: `#${one.name ?? 'Chat'}` })),

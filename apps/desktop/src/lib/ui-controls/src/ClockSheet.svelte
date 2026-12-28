@@ -28,7 +28,7 @@
   })
 </script>
 
-<BottomSheet {open} {label} {onclose} lands>
+<BottomSheet source="app" {open} {label} {onclose} lands>
   <div class="clock" data-clock-sheet>
     <h2 class="orden-title">{label}</h2>
     <div class="wheels">

@@ -43,6 +43,7 @@ async function openedDraft(draft: Draft): Promise<Editing> {
 }
 let leftBehind = $state.raw<readonly Draft[]>([])
 reloading.holds(() => leftBehind.length > 0)
+const TYPED_IN: readonly (NonNullable<PassSheet>['kind'] | undefined)[] = ['vault', 'share', 'link']
 export class PassUi {
   view = $state.raw<PassView>(viewIn(''))
   query = $state('')
@@ -164,7 +165,7 @@ export class PassUi {
     this.asTyped = () => this.editing
     this.editing = null
     this.dirty = false
-    this.sheet = null
+    if (!TYPED_IN.includes(this.sheet?.kind)) this.sheet = null
     this.picked = null
   }
   unlocked(waiting: boolean): void {

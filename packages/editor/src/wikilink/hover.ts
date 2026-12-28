@@ -112,7 +112,7 @@ const cardFor =
       body.textContent = 'Protected'
       return { dom }
     }
-    const uncover = showCard(close)
+    const uncover = showCard(view.state.facet(noteIndex).source(path), close)
     const showing = () => body.isConnected
     void view.state
       .facet(noteIndex)

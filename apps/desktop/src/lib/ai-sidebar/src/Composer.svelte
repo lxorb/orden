@@ -164,6 +164,7 @@
   let foot = $state<HTMLElement>()
   $effect(() =>
     layer(
+      'chat',
       chat.popover !== null,
       () => (chat.popover = null),
       () => [...(foot?.querySelectorAll('.pop, .tray, .picker .chip, .knob') ?? [])],
@@ -344,7 +345,7 @@
       checked: mode === one,
       run: () => chat.setMode(one),
     })
-    menu.show(event, MODES.map(row), { title: 'Permissions' })
+    menu.show('chat', event, MODES.map(row), { title: 'Permissions' })
   }
   const listedHead = $derived(head ? chat.heads.find((one) => one.id === head.id) : undefined)
   const earlier = $derived(openCode && !!listedHead && openCodeSessions.earlier(listedHead))
@@ -364,7 +365,7 @@
     const isBuiltIn = (one: { name: string }) => one.name === FIRST_AGENT
     const builtIn = openCodeAgents.rows.filter(isBuiltIn).map(row)
     const own = openCodeAgents.rows.filter((one) => !isBuiltIn(one)).map(row)
-    menu.show(event, own.length ? [...builtIn, DIVIDER, ...own] : builtIn, { title: 'Agent' })
+    menu.show('chat', event, own.length ? [...builtIn, DIVIDER, ...own] : builtIn, { title: 'Agent' })
   }
   const searching = $derived(chat.chips.some((one) => one.kind === 'web'))
   function toggleWeb() {
@@ -372,7 +373,7 @@
     else addChip({ kind: 'web', id: 'web', label: 'Web search', word: 'web' })
   }
   function plusMenu(event: MouseEvent) {
-    menu.show(event, [
+    menu.show('chat', event, [
       { label: 'Add photos and files', icon: Paperclip, asks: true, run: chooseAndTake },
       DIVIDER,
       { label: 'Web search', icon: Globe, checked: searching, run: toggleWeb },
@@ -518,7 +519,7 @@
                     type="button"
                     class="thumb"
                     aria-label={shownPath(chip.label)}
-                    onclick={() => void showLarge(src, shownPath(chip.label))}
+                    onclick={() => void showLarge('chat', src, shownPath(chip.label))}
                   >
                     <img alt="" draggable="false" {src} />
                   </button>

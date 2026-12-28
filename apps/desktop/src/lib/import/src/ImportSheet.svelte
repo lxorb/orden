@@ -39,7 +39,7 @@
   }
 </script>
 
-<Sheet open={importing.open} title="Import files" onclose={() => importing.close()}>
+<Sheet source="outside" open={importing.open} title="Import files" onclose={() => importing.close()}>
   {#if importing.error}
     <p class="wrong">{importing.error}</p>
   {/if}

@@ -16,7 +16,7 @@
   const rows = $derived(message ? messageMenu(page, message, { answer, touch: true }) : [])
   export function show(event: MouseEvent, message: Message): void {
     if (!viewport.touch) {
-      menu.show(event, messageMenu(page, message, { answer }))
+      menu.show('chat', event, messageMenu(page, message, { answer }))
       return
     }
     event.preventDefault()
@@ -31,7 +31,8 @@
   const shown = $derived(trim(rows.filter((row) => row === DIVIDER || !TILED.includes(row.label))))
   function picked(row: MenuItem) {
     close()
-    if (row.more) void row.more().then((next) => menu.show(new MouseEvent('contextmenu'), next, { title: row.label }))
+    if (row.more)
+      void row.more().then((next) => menu.show('chat', new MouseEvent('contextmenu'), next, { title: row.label }))
     else row.run()
   }
   const reacted = (emoji: string) => !!message && !!page.me && (message.reactions[emoji] ?? []).includes(page.me)
@@ -47,7 +48,7 @@
   }
 </script>
 
-<BottomSheet open={message !== null} label="Message" onclose={close}>
+<BottomSheet source="chat" open={message !== null} label="Message" onclose={close}>
   {#if message}
     <p class="said">
       <strong>{page.nameOf(message.author)}</strong>

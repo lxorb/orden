@@ -1,6 +1,8 @@
+import type { Unlocked } from '@orden/contracts'
 import { flushSync, untrack } from 'svelte'
 import { heldWhileShown } from '../../platform/src/api'
 import { type Holds, nextPlace, type Opener, overlays, placed } from './overlays'
+import { type Drawn, readable, veiled } from './veil.svelte'
 import { viewport } from './viewport.svelte'
 
 interface Layer {
@@ -133,24 +135,31 @@ function heldWhileOpen(close: () => unknown, put: (shut: () => void) => () => vo
   })
 }
 type Rest = [holds?: Holds | undefined, from?: Opener | null | undefined, keepsFocus?: boolean]
-export function layer(open: true, close: () => void, ...rest: Rest): () => void
-export function layer(open: boolean, close: () => void, ...rest: Rest): (() => void) | undefined
+export function layer(of: Unlocked, open: true, close: () => void, ...rest: Rest): () => void
+export function layer(of: Unlocked | Drawn, open: boolean, close: () => void, ...rest: Rest): (() => void) | undefined
 export function layer(
+  of: Unlocked | Drawn,
   open: boolean,
   close: () => void,
   ...[holds, from = untrack(() => overlays.opener()), keepsFocus]: Rest
 ): (() => void) | undefined {
+  if (typeof of === 'object') veiled(of, open, close)
   if (!open) return
   const place = nextPlace()
-  return heldWhileOpen(close, (shut) => {
-    const uncover = overlays.show(shut, holds, from, keepsFocus, place)
-    const stay = viewport.touch ? backstack.open(shut, place) : undefined
-    return () => {
-      uncover()
-      stay?.()
-    }
-  })
+  const held = () =>
+    heldWhileOpen(close, (shut) => {
+      const uncover = overlays.show(shut, holds, from, keepsFocus, place)
+      const stay = viewport.touch ? backstack.open(shut, place) : undefined
+      return () => {
+        uncover()
+        stay?.()
+      }
+    })
+  if (typeof of === 'string') return held()
+  const { source } = of
+  const may = $derived(readable(source))
+  $effect(() => (may ? held() : undefined))
 }
-export function cover(open: boolean, close: () => void): (() => void) | undefined {
+export function cover(_source: Unlocked, open: boolean, close: () => void): (() => void) | undefined {
   return open ? overlays.show(close, undefined, null) : undefined
 }

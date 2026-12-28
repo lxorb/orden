@@ -176,7 +176,7 @@
   $effect(() => {
     if (!wanted && held && height && top + height * 2 >= rows.length * cell) wanted = true
   })
-  $effect(() => layer(target !== null, () => iconChoice.close()))
+  $effect(() => layer('app', target !== null, () => iconChoice.close()))
   function chose(said: string | null) {
     const asked = target
     if (!asked) return

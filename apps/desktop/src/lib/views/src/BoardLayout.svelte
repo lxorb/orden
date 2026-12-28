@@ -142,7 +142,7 @@
           move: (step) => moveColumn(name, step),
         })
       : [{ label: 'Hide', icon: EyeOff, run: () => kit.change(setHidden, name, true) }]
-    menu.show(event, entries, { title: columnName(group) })
+    menu.show('names', event, entries, { title: columnName(group) })
   }
   function countMenu(event: MouseEvent) {
     if (!base) return
@@ -158,6 +158,7 @@
       }))
     })
     menu.show(
+      'names',
       event,
       [
         {
@@ -278,6 +279,7 @@
     }
     const where = at ?? { x: 0, y: 0 }
     menu.show(
+      'names',
       new MouseEvent('contextmenu', { clientX: where.x, clientY: where.y }),
       [
         {
@@ -293,6 +295,7 @@
   let said = $state('')
   function cardMenu(event: MouseEvent, row: Row, from: Cell) {
     menu.show(
+      'names',
       event,
       cardEntries({
         kit,

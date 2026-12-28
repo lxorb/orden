@@ -3,6 +3,7 @@
   import { identifier, quietly } from '../../platform/src/api'
   import { readableSize } from '../../accounts/src/api'
   import { when } from '../../ui-controls/src/api'
+  import { readable } from '../../ui-kit/src/api'
   import { cancelJob, type Count, countIn, type Entry, type Facts, factsOf, peekAt } from './commands'
   import EntryMark from './EntryMark.svelte'
   import { type Media, mediaBlob, MOST_MEDIA, MOST_TEXT, shownAs, textOf } from './preview'
@@ -26,7 +27,7 @@
     const at = path
     const shown = same === null ? null : untrack(() => entry)
     facts = media = words = count = null
-    if (!at) return
+    if (!at || !readable({ path: at })) return
     let gone = false
     const read = <T,>(asked: Promise<T>, land: (found: T) => void) =>
       void asked.then((found) => !gone && land(found)).catch(quietly)

@@ -87,7 +87,7 @@ class McpServers {
     return this.call(invoke('mcp_server_sign_out', { id }))
   }
   async remove(view: ServerView): Promise<boolean> {
-    const sure = await prompt.confirm({
+    const sure = await prompt.confirm('app', {
       title: `Remove ${view.name}?`,
       detail: 'Orden stops it and forgets its saved values.',
       confirmLabel: 'Remove',

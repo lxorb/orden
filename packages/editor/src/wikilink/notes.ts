@@ -1,5 +1,6 @@
 import { type EditorState, type Extension, StateEffect, StateField } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
+import type { Source } from '@orden/contracts'
 import {
   decodeFragment,
   decodeTarget,
@@ -54,11 +55,21 @@ export interface NoteIndex {
   drawFile?: ((card: HTMLElement, file: FileDrawing) => () => void) | undefined
   mountBase?: ((host: HTMLElement, ask: BaseAsk) => () => void) | undefined
 }
+export interface PlacedIndex extends NoteIndex {
+  source: (path: string | null) => Source
+}
 export type BaseAsk = { code: string } | { target: string; view: string | null }
-const EMPTY: NoteIndex = { notes: [], files: [], path: null, read: () => Promise.resolve(null) }
+const EMPTY: PlacedIndex = {
+  notes: [],
+  files: [],
+  path: null,
+  source: () => 'names',
+  read: () => Promise.resolve(null),
+}
 export const noteIndex = given(EMPTY)
-const setIndex = StateEffect.define<NoteIndex>()
-const indexField = StateField.define<NoteIndex>({
+export const sourceHere = (state: EditorState): Source => state.facet(noteIndex).source(null)
+const setIndex = StateEffect.define<PlacedIndex>()
+const indexField = StateField.define<PlacedIndex>({
   create: () => EMPTY,
   update(value, transaction) {
     for (const effect of transaction.effects) if (effect.is(setIndex)) return effect.value
@@ -66,9 +77,9 @@ const indexField = StateField.define<NoteIndex>({
   },
   provide: (field) => noteIndex.from(field),
 })
-export const noteIndexExtension = (index: NoteIndex | undefined): Extension => indexField.init(() => index ?? EMPTY)
-export const noteIndexEffect = (index: NoteIndex): StateEffect<unknown> => setIndex.of(index)
-export function setNoteIndex(view: EditorView, index: NoteIndex) {
+export const noteIndexExtension = (index: PlacedIndex | undefined): Extension => indexField.init(() => index ?? EMPTY)
+export const noteIndexEffect = (index: PlacedIndex): StateEffect<unknown> => setIndex.of(index)
+export function setNoteIndex(view: EditorView, index: PlacedIndex) {
   view.dispatch({ effects: setIndex.of(index) })
 }
 export interface NoteJump {

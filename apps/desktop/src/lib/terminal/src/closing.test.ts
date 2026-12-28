@@ -10,7 +10,7 @@ vi.mock('../../platform/src/tauri', () => ({
 }))
 vi.mock('../../ui-kit/src/prompt.svelte', () => ({
   prompt: {
-    choose: (options: { title: string; options: { id: string }[] }) => {
+    choose: (_: unknown, options: { title: string; options: { id: string }[] }) => {
       world.asked.push({ title: options.title, options: options.options.map((one) => one.id) })
       return Promise.resolve(world.answer)
     },

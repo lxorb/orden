@@ -209,11 +209,11 @@ test('F6 steps through the bar of a tab whose page is not there', async () => {
 test("a page's F6 goes to the address under a tab's card, and stays with a menu that is open", async () => {
   const { field } = await opened()
   const f6 = { key: 'F6', code: 'F6', ctrl: false, shift: false, alt: false, repeat: false, down: true }
-  const shut = open(true, () => undefined)
+  const shut = open('app', true, () => undefined)
   replay(f6)
   expect(document.activeElement).not.toBe(field)
   shut()
-  onTestFinished(overlays.peek(() => undefined))
+  onTestFinished(overlays.peek('app', () => undefined))
   replay(f6)
   expect(document.activeElement).toBe(field)
 })

@@ -9,7 +9,7 @@
   const { tab, focused }: { tab: string; focused: boolean } = $props()
   const dialog = $derived(asked.dialogOf(tab))
   const permission = $derived(dialog ? null : asked.permissionOf(tab))
-  $effect(() => layer(focused && (dialog ?? permission) !== null, refuse, undefined, null))
+  $effect(() => layer('outside', focused && (dialog ?? permission) !== null, refuse, undefined, null))
   function refuse() {
     if (dialog) asked.answerDialog(dialog, false)
     else if (permission) asked.answerPermission(permission, false, false)

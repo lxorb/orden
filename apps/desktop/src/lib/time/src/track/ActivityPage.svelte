@@ -20,6 +20,7 @@
     if (!one) return
     const box = from.getBoundingClientRect()
     menu.show(
+      'app',
       new MouseEvent('contextmenu', { clientX: box.right, clientY: box.bottom }),
       [
         ...moves(one),

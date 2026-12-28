@@ -58,6 +58,16 @@ test('a rewrite taken after the note changed above its words replaces those word
   expect(view.state.doc.toString()).toBe('Synced from the phone. Notes. A heron waits. The end.')
   view.destroy()
 })
+test('a rewrite taken after its note was locked and opened again replaces its words', async () => {
+  const live = new SharedDoc('Notes. A heron stands still. The end.')
+  const view = viewOf(live.text.toString(), 7, 28)
+  live.join(view)
+  await rewritten(view, 'A heron waits.')
+  live.leave(view)
+  view.destroy()
+  rewriting.accept()
+  expect([live.text.toString(), rewriting.chosen]).toEqual(['Notes. A heron waits. The end.', null])
+})
 test('a rewrite whose words are gone from the note replaces nothing, and says so', async () => {
   const view = viewOf('Notes. A heron stands still. The end.', 7, 28)
   await rewritten(view, 'A heron waits.')

@@ -22,7 +22,7 @@
     }
   })
   $effect(() =>
-    layer(focused, () => {
+    layer({ source: bubble?.kind === 'unlock' ? 'app' : 'pass', drawn: () => [card] }, focused, () => {
       if (bubble) autofill.dismiss(bubble.tab)
     }),
   )

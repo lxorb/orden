@@ -42,7 +42,7 @@
   }
 </script>
 
-<Sheet {open} {title} onclose={() => close(null)}>
+<Sheet source="app" {open} {title} onclose={() => close(null)}>
   <form class="stack" onsubmit={submit}>
     <div class="card stack">
       <!-- svelte-ignore a11y_autofocus -->

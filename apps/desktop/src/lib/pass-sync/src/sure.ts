@@ -1,7 +1,6 @@
 import { prompt } from '../../ui-kit/src/api'
-import { pass } from './store.svelte'
 
-type Asked = Omit<Parameters<typeof prompt.confirm>[0], 'until'>
+type Asked = Parameters<typeof prompt.confirm>[1]
 export function sure(asked: Asked): Promise<boolean> {
-  return prompt.confirm({ until: pass.opened, danger: true, ...asked })
+  return prompt.confirm('pass', { danger: true, ...asked })
 }

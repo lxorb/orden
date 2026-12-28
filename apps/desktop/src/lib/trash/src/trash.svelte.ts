@@ -206,7 +206,7 @@ class Trash {
     items: () => readonly TrashItem[],
     fromAccount: (me: SignIn) => Promise<void>,
   ) {
-    if (!(await prompt.confirm({ ...asks, danger: true }))) return
+    if (!(await prompt.confirm('names', { ...asks, danger: true }))) return
     const { me } = account
     await this.act(async () => {
       await Promise.all([goneHere(items()), me && fromAccount(me)])

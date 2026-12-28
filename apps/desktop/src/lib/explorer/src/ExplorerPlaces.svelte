@@ -36,7 +36,7 @@
     }
   }
   function rowMenu(event: MouseEvent, path: string, pinned: boolean) {
-    if (pinned) menu.show(event, [{ label: 'Unpin', icon: PinOff, run: () => pins.unpin(path) }])
+    if (pinned) menu.show('outside', event, [{ label: 'Unpin', icon: PinOff, run: () => pins.unpin(path) }])
   }
 </script>
 

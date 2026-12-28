@@ -118,9 +118,11 @@ export {
   type SearchSort,
   type SheetId,
   type SheetsPort,
+  type Source,
   surfaceLoad,
   surfaceRegistry,
   type TabSurfaceId,
+  type Unlocked,
 } from './surfaces'
 export {
   type AgentAnswer,
@@ -201,6 +203,7 @@ export {
   type OpenNote,
   pathOf,
   placeKey,
+  sourceOf,
   reachOf,
   type Saved,
   type SharedNote,

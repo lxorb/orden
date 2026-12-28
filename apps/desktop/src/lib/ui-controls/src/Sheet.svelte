@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Source } from '@orden/contracts'
   import type { Snippet } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { Cross, layer, scrollbar } from '../../ui-kit/src/api'
@@ -6,6 +7,7 @@
   import { trap } from './trap'
 
   const {
+    source,
     open,
     title,
     mark,
@@ -14,6 +16,7 @@
     onclose,
     children,
   }: {
+    source: Source
     open: boolean
     title: string
     mark?: Snippet
@@ -22,13 +25,22 @@
     onclose: () => void
     children: Snippet
   } = $props()
-  $effect(() => layer(open, onclose))
+  let scrim = $state<HTMLElement>()
+  let sheet = $state<HTMLElement>()
+  $effect(() => layer({ source, drawn: () => [scrim, sheet] }, open, onclose))
 </script>
 
 {#if open}
-  <div class="orden-scrim scrim" aria-hidden="true" transition:fade={{ duration: LAYER.fade }} onclick={onclose}></div>
+  <div
+    bind:this={scrim}
+    class="orden-scrim scrim"
+    aria-hidden="true"
+    transition:fade={{ duration: LAYER.fade }}
+    onclick={onclose}
+  ></div>
 
   <div
+    bind:this={sheet}
     class="orden-screen sheet"
     use:trap
     role="dialog"

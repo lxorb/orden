@@ -174,14 +174,18 @@
     band = null
   }
   function roomMenuAt(event: MouseEvent) {
-    if (onEmpty(event)) menu.show(event, roomMenu(view))
+    if (onEmpty(event)) menu.show('outside', event, roomMenu(view))
   }
   export function menuHere() {
     const entry = rows[cursorAt]
     const row = scroller?.querySelector<HTMLElement>(`[data-index="${cursorAt}"]`)
     if (!entry || !row) return
     const box = row.getBoundingClientRect()
-    menu.show(new MouseEvent('contextmenu', { clientX: box.left + 24, clientY: box.bottom }), rowMenu(view, entry))
+    menu.show(
+      'outside',
+      new MouseEvent('contextmenu', { clientX: box.left + 24, clientY: box.bottom }),
+      rowMenu(view, entry),
+    )
   }
   let taking = $state<string | null>(null)
   let opening: ReturnType<typeof setTimeout> | undefined
@@ -312,7 +316,7 @@
             use:measure
             onclick={(event) => press(event, entry)}
             ondblclick={() => open(entry)}
-            oncontextmenu={(event) => menu.show(event, rowMenu(view, entry))}
+            oncontextmenu={(event) => menu.show('outside', event, rowMenu(view, entry))}
             draggable={view.renaming !== entry.name}
             ondragstart={(event) => dragFrom(event, entry)}
             ondragend={endDrag}

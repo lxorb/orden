@@ -124,7 +124,7 @@
       aria-label="More"
       aria-haspopup="menu"
       data-chat-head-more
-      onclick={(event) => menu.show(event, headMenu(page))}><Glyph name="more" /></button
+      onclick={(event) => menu.show('chat', event, headMenu(page))}><Glyph name="more" /></button
     >
   {:else}
     <button
@@ -146,7 +146,7 @@
   {/if}
 </header>
 
-<Float at={showing?.at ?? null} end width="280px" label="Pinned" onclose={() => (showing = null)}>
+<Float source="chat" at={showing?.at ?? null} end width="280px" label="Pinned" onclose={() => (showing = null)}>
   <div class="list orden-scrolls">
     {#if showing}
       {#each pinned ?? [] as one (one.id)}

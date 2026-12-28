@@ -27,7 +27,7 @@ import {
   without,
   quietly,
 } from '../../platform/src/api'
-import { Left, prompt } from '../../ui-kit/src/api'
+import { closeHeld, Left, prompt } from '../../ui-kit/src/api'
 import { type Asked, joinInTurn, SignInForm } from './sign-in-form.svelte'
 import { oweSignOut, saySignOuts } from './sign-outs-owed'
 import { SpaceList } from './space-list.svelte'
@@ -410,6 +410,7 @@ class Holder extends SpaceList {
     this.nobody()
     this.forgetSpaces()
     prompt.dismissAll()
+    closeHeld()
     try {
       const cleared = [...this.alsoForget].map((clear) => clear(how, user, here))
       void Promise.allSettled(cleared).then(() => this.keepOnlyOwed())

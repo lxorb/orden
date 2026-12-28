@@ -41,7 +41,7 @@
   }
 </script>
 
-<Sheet open title="Create poll" onclose={() => (page.polling = false)}>
+<Sheet source="chat" open title="Create poll" onclose={() => (page.polling = false)}>
   <div class="poll">
     <!-- svelte-ignore a11y_autofocus -->
     <input

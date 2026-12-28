@@ -58,7 +58,7 @@
     const box = card.getBoundingClientRect()
     const at = new MouseEvent('contextmenu', { clientX: box.left, clientY: box.bottom })
     const rows = await one.others?.((make) => void start(make))
-    menu.show(at, rows ?? [], { title: one.label, opener: card })
+    menu.show('names', at, rows ?? [], { title: one.label, opener: card })
   }
   function pick(slot: number, index: number, others: boolean) {
     const one = slots[slot]?.[index]

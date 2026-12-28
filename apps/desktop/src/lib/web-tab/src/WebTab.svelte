@@ -472,7 +472,7 @@
       icon: forward ? ArrowRight : ArrowLeft,
       run: () => void walkTo(url, forward ? at + by : at - by),
     }))
-    menu.show(event, rows, { title: forward ? 'Forward' : 'Back' })
+    menu.show('outside', event, rows, { title: forward ? 'Forward' : 'Back' })
   }
   async function walkTo(url: string, place: number) {
     const { urls, at } = await pages.trail(tab.id)
@@ -567,7 +567,8 @@
       {locked}
       onunlock={() => tab.path && void pageLock.unlock(tab.path, { ask: true })}
       onnote={(path: string) => void pressLoaded(notesPart).then((one) => one.openWebNote(workspace, tab, path))}
-      onmenu={(event: MouseEvent) => menu.show(event, webRows(page, page.zoom, actions), { title: 'Website' })}
+      onmenu={(event: MouseEvent) =>
+        menu.show('outside', event, webRows(page, page.zoom, actions), { title: 'Website' })}
       onsite={() => turn('site')}
       ondownloads={() => turn('downloads')}
       ontyping={(on: boolean) => pages.typing(tab.id, on)}

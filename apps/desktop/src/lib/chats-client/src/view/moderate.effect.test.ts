@@ -25,7 +25,7 @@ describe('report and block, from a message (#2286)', () => {
     const sent = vi.spyOn(store, 'report').mockResolvedValue(true)
     const asked = vi.spyOn(prompt, 'choose').mockResolvedValueOnce('harassment').mockResolvedValueOnce(null)
     await reportMessage(page, theirs)
-    expect(asked.mock.calls[0]?.[0].options.map((one) => one.label)).toEqual([
+    expect(asked.mock.calls[0]?.[1].options.map((one) => one.label)).toEqual([
       'Spam',
       'Harassment or bullying',
       'Hate',
@@ -60,7 +60,7 @@ describe('report and block, from a message (#2286)', () => {
     await blockPerson(page.id, LUCILE, 'Lucile')
     expect(blocked).not.toHaveBeenCalled()
     await blockPerson(page.id, LUCILE, 'Lucile')
-    expect(sure.mock.calls[1]?.[0]).toMatchObject({ title: 'Block Lucile?', confirmLabel: 'Block', danger: true })
+    expect(sure.mock.calls[1]?.[1]).toMatchObject({ title: 'Block Lucile?', confirmLabel: 'Block', danger: true })
     expect(blocked).toHaveBeenCalledWith(LUCILE)
     expect(told.words).toBe('Lucile is blocked.')
     page.close()

@@ -4,7 +4,7 @@ import { EditorSelection, EditorState } from '@codemirror/state'
 import { describe, expect, test } from 'vitest'
 import { ordenMarkdownExtensions } from './markdown/extensions'
 import { tagCompletions } from './tags'
-import { type NoteIndex, noteIndex, type SpaceTag } from './wikilink/notes'
+import { type PlacedIndex, noteIndex, type SpaceTag } from './wikilink/notes'
 
 const TAGS: SpaceTag[] = [
   { tag: 'work', notes: 12 },
@@ -12,10 +12,11 @@ const TAGS: SpaceTag[] = [
   { tag: 'work/ink/canvas', notes: 2 },
   { tag: 'reading', notes: 4 },
 ]
-const index = (tags: readonly SpaceTag[] = TAGS): NoteIndex => ({
+const index = (tags: readonly SpaceTag[] = TAGS): PlacedIndex => ({
   notes: [],
   files: [],
   path: null,
+  source: () => 'names',
   tags,
   read: () => Promise.resolve(null),
 })

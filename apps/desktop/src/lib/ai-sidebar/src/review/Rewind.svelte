@@ -63,8 +63,8 @@
     picked = null
   }
   const close = () => (review.sheet = null)
-  $effect(() => layer(focused, close, undefined, null))
-  $effect(() => layer(focused && picked !== null && sheet.turn === null, toList, undefined, null))
+  $effect(() => layer('asks', focused, close, undefined, null))
+  $effect(() => layer('asks', focused && picked !== null && sheet.turn === null, toList, undefined, null))
   function keys(event: KeyboardEvent) {
     const digit = Number(event.key)
     if (event.key === 'ArrowDown') lit = Math.min(rows - 1, lit + 1)

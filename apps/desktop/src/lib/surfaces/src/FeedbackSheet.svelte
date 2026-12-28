@@ -77,6 +77,7 @@
 </script>
 
 <Asking
+  source="app"
   open={feedback.open}
   label="Send feedback"
   onclose={() => feedback.close()}

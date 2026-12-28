@@ -125,7 +125,7 @@
     {/snippet}
   </PushStack>
   {#snippet sheets()}
-    <BottomSheet open={nav.adding !== null} label="Add a todo" onclose={() => (nav.adding = null)}>
+    <BottomSheet source="app" open={nav.adding !== null} label="Add a todo" onclose={() => (nav.adding = null)}>
       <QuickAdd {nav} {shown} />
     </BottomSheet>
   {/snippet}

@@ -128,7 +128,7 @@
   }
   function showMenu(event: MouseEvent, page: PageNode, at: number) {
     if (!store || store.readOnly) return
-    menu.show(event, pageMenu(page), { title: `Page ${at + 1}` })
+    menu.show('app', event, pageMenu(page), { title: `Page ${at + 1}` })
   }
   function pageMenu(page: PageNode): MenuEntry[] {
     return [

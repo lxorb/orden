@@ -56,7 +56,7 @@
   const heights = $derived(new Heights(lines.map((line) => HEIGHTS[line.kind])))
   const drawn = $derived(heights.span(top, height, HEIGHTS.member * SPARE))
   const RANK_WORDS: Record<Rank, string> = { owner: 'Owners', member: 'Members', bot: 'Bots' }
-  $effect(() => layer(sheet, onclose, () => [panel]))
+  $effect(() => layer('chat', sheet, onclose, () => [panel]))
   function press(event: MouseEvent, member: Listed) {
     const id = accountOf(member.who)
     const profile = host().showProfile
@@ -76,7 +76,7 @@
       if (profile) entries.push({ label: 'Profile', icon: CircleUser, run: () => profile(id, from, page.space) })
     }
     entries.push({ label: 'Copy name', icon: Copy, run: () => void copyText(member.name) })
-    menu.show(event, entries, { title: member.name })
+    menu.show('chat', event, entries, { title: member.name })
   }
   function onEdgeKey(event: KeyboardEvent) {
     if (viewport.touch) return

@@ -19,7 +19,7 @@
   let list = $state<HTMLElement | null>(null)
   $effect(() => {
     const anchor = from
-    return layer(true, onclose, () => [list, anchor])
+    return layer('app', true, onclose, () => [list, anchor])
   })
 </script>
 

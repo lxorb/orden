@@ -112,7 +112,7 @@
     <svg class="chevron orden-stroked" viewBox="0 0 10 10"><path d="M2 4l3 3 3-3" /></svg>
   </button>
 
-  <Popup {open} title={label} from={host} {above} rows onclose={close}>
+  <Popup source="names" {open} title={label} from={host} {above} rows onclose={close}>
     <ul
       {id}
       class="list"

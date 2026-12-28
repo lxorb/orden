@@ -36,7 +36,7 @@ const offered: string[] = []
 vi.mock('../../ui-kit/src/api', () => ({
   busy: { failed: (said: string) => failed.push(said) },
   prompt: {
-    find: (asked: { options: { id: string }[] }) => {
+    find: (_: unknown, asked: { options: { id: string }[] }) => {
       offered.push(...asked.options.map((one) => one.id))
       return Promise.resolve(null)
     },

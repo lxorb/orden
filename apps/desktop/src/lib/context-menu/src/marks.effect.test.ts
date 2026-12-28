@@ -10,6 +10,7 @@ function open(items: { label: string; icon?: typeof ICON }[]) {
   document.body.append(target)
   shown = mount(ContextMenu, { target })
   menu.show(
+    'app',
     new MouseEvent('contextmenu', { clientX: 20, clientY: 20 }),
     items.map((one) => ({ ...one, run: () => undefined }) as MenuItem),
   )

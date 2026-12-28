@@ -136,6 +136,7 @@
     const row = from === undefined ? null : rowAt(level - 1, from)
     $effect(() =>
       layer(
+        { source: menu.source, drawn: () => [node] },
         true,
         () => back(level - 1),
         () => [node, row],
@@ -145,6 +146,7 @@
   }
   $effect(() =>
     layer(
+      { source: menu.source, drawn: () => [element] },
       menu.open,
       () => menu.hide(),
       () => [element],
@@ -186,7 +188,7 @@
     const box = row.getBoundingClientRect()
     void more().then((rows) => {
       const at = new MouseEvent('contextmenu', { clientX: box.right, clientY: box.top })
-      menu.show(at, rows, { title: item.label, sub: true })
+      menu.show(menu.source, at, rows, { title: item.label, sub: true })
     })
   }
   function choose(level: number, index: number, item: MenuItem, event: MouseEvent) {

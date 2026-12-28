@@ -11,5 +11,5 @@ function resetRow(one: Default): MenuItem {
   }
 }
 export function showReset(event: MouseEvent, one: Default): void {
-  menu.show(event, [resetRow(one)])
+  menu.show('app', event, [resetRow(one)])
 }

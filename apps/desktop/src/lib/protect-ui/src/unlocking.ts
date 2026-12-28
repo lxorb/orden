@@ -62,7 +62,7 @@ async function wayFor(root: string): Promise<Way | null> {
   const mayPassword = protection.passwordMayLock(root)
   if (await deviceCan()) {
     const picked = mayPassword
-      ? await prompt.choose({
+      ? await prompt.choose('names', {
           title: 'Protect with',
           detail: 'Protected, not encrypted: this only keeps it from being opened by accident.',
           options: [
@@ -102,7 +102,7 @@ export async function protect(root: string, path: string): Promise<void> {
 function wholeAsked(keys: readonly string[]): Promise<boolean> {
   const space = keys.includes('')
   const folder = nameOf(keys.find((one) => one !== '') ?? '')
-  return prompt.confirm({
+  return prompt.confirm('names', {
     title: space ? 'Remove protection from the whole space?' : `Remove protection from “${folder}”?`,
     detail: space
       ? 'This note is protected because its whole space was. Removing it unprotects every note in the space.'

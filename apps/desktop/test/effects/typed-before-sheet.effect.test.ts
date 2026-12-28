@@ -63,7 +63,7 @@ function page(): { ask: () => Promise<string | null>; warm: () => Promise<Compon
   return {
     warm: sheet.warm,
     ask: () => {
-      const answer = prompt.ask({ title: 'Name', value: 'Untitled' })
+      const answer = prompt.ask('app', { title: 'Name', value: 'Untitled' })
       void sheet.ask()
       flushSync()
       return answer

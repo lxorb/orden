@@ -11,7 +11,7 @@
   const { onopen }: { onopen: (activity: string) => void } = $props()
   const reorder = new Reorder((id, to) => time.moveActivity(id, to))
   async function add() {
-    const said = await prompt.ask({ title: 'New activity', placeholder: 'Name', confirmLabel: 'Add' })
+    const said = await prompt.ask('app', { title: 'New activity', placeholder: 'Name', confirmLabel: 'Add' })
     if (said?.trim()) time.addActivity(said)
   }
   const more = (event: MouseEvent, one: Activity) => activityMenu(event, one, () => onopen(one.id))

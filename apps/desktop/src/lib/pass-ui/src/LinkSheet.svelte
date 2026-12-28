@@ -43,7 +43,7 @@
   }
 </script>
 
-<Sheet open={asked !== null} title="Create secure link" onclose={ui.close}>
+<Sheet source="pass" open={asked !== null} title="Create secure link" onclose={ui.close}>
   <div class="pass-form is-sheet">
     {#if !signedIn}
       <p class="orden-quiet" data-signed-out>{account.unreached ? 'Offline' : 'Sign in to share'}</p>

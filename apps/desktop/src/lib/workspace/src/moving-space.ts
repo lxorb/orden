@@ -65,7 +65,7 @@ async function tabsOnly(tabs: readonly Tab[], to: string): Promise<boolean | nul
   const [first] = tabs
   const one = tabs.length === 1 && first?.path ? nameOf(first.path) : null
   const { prompt } = await import('../../ui-kit/src/api')
-  const answer = await prompt.choose({
+  const answer = await prompt.choose('names', {
     title: `Move ${one === null ? `${String(tabs.length)} tabs` : `"${one}"`}${from === null ? '' : ` from ${from}`} to ${to}?`,
     detail:
       one === null

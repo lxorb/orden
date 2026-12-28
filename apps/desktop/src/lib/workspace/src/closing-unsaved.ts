@@ -32,7 +32,7 @@ async function askUnsaved(unsaved: readonly Tab[]): Promise<Unsaved> {
   const [only] = unsaved
   if (!only) return 'discard'
   const { prompt } = await import('../../ui-kit/src/api')
-  const answer = await prompt.choose({
+  const answer = await prompt.choose('names', {
     title: unsaved.length === 1 ? `Save changes to ${only.shown}?` : 'Save changes to these tabs?',
     options: [
       { id: 'keep', label: 'Cancel' },

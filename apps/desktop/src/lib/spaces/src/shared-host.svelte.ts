@@ -77,7 +77,7 @@ export class SharedHost implements TreeHost {
     if (item && entry.path === entries?.shared && sharedWithYou.mayMake(item)) {
       items.push({ label: 'New note', icon: FilePlus, run: () => void sharedWithYou.makeNote(item) })
     }
-    if (items.length) menu.show(event, items, { title })
+    if (items.length) menu.show('names', event, items, { title })
   }
   look(path: string): TreeLook | null {
     return this.entries?.looks.get(path) ?? null

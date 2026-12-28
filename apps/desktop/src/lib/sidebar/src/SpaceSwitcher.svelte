@@ -14,6 +14,7 @@
   let wrong = $state(false)
   $effect(() =>
     layer(
+      'names',
       open,
       () => (open = false),
       () => [...document.querySelectorAll('[data-spaces-open], [data-space-drop="switcher"]')],

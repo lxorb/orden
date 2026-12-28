@@ -24,6 +24,8 @@
   let talk = $state<HTMLElement>()
   let lines = $state<HTMLElement>()
   let field = $state<HTMLTextAreaElement>()
+  let scrim = $state<HTMLElement>()
+  let sheetOver = $state<HTMLElement>()
   const now = $derived(quick.now)
   const voiceField: Dictates = {
     field: () => field,
@@ -33,7 +35,9 @@
   const last = $derived(turns.at(-1))
   const done = $derived(last?.role === 'model' && !quick.running ? last : null)
   $effect.pre(() => writeField(field, now.question))
-  $effect(() => layer(quick.open && !docked, () => quick.close()))
+  $effect(() =>
+    layer({ source: now.source, drawn: () => [scrim, sheetOver] }, quick.open && !docked, () => quick.close()),
+  )
   $effect(() => {
     if (docked && quick.open) requestAnimationFrame(() => field?.focus())
   })
@@ -227,8 +231,14 @@
   </div>
 {:else if quick.open}
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="orden-scrim scrim" transition:fade={{ duration: LAYER.fade }} onclick={() => quick.close()}></div>
   <div
+    bind:this={scrim}
+    class="orden-scrim scrim"
+    transition:fade={{ duration: LAYER.fade }}
+    onclick={() => quick.close()}
+  ></div>
+  <div
+    bind:this={sheetOver}
     class="orden-screen quick"
     use:trap
     role="dialog"

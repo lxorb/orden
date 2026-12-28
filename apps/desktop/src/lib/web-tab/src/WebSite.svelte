@@ -42,7 +42,7 @@
   const said = $derived(grants.of(site, privately))
   const decided = $derived(ASKS.filter((ask) => said[ask] !== undefined))
   let bubble = $state<HTMLElement>()
-  $effect(() => layer(true, onclose, () => [bubble, ...document.querySelectorAll('[data-opens="site"]')]))
+  $effect(() => layer('outside', true, onclose, () => [bubble, ...document.querySelectorAll('[data-opens="site"]')]))
 </script>
 
 <div

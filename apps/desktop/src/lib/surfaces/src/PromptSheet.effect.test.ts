@@ -35,7 +35,7 @@ function press(key: string, times = 1) {
 }
 describe('a find with many answers', () => {
   test('reaches every one of them, with only a window of rows in the page', async () => {
-    const picked = prompt.find({ title: 'What does it run?', options: MANY })
+    const picked = prompt.find('app', { title: 'What does it run?', options: MANY })
     flushSync()
     const drawn = () => target.querySelectorAll('li[data-row]').length
     expect(drawn()).toBeGreaterThan(0)
@@ -49,7 +49,7 @@ describe('a find with many answers', () => {
     expect(await picked).toBe('app-298')
   })
   test('narrows as it is typed into, and the cursor starts at the top again', async () => {
-    const picked = prompt.find({ title: 'What does it run?', options: MANY })
+    const picked = prompt.find('app', { title: 'What does it run?', options: MANY })
     flushSync()
     press('ArrowDown', 5)
     field().value = '250'
@@ -63,7 +63,7 @@ describe('a find with many answers', () => {
 describe('a confirm that can be told not to ask again', () => {
   const buttons = () => [...target.querySelectorAll<HTMLButtonElement>('.row button')]
   test('has its tick, Cancel and a red confirm button the keyboard starts on', async () => {
-    const answer = prompt.confirmTicking({
+    const answer = prompt.confirmTicking('app', {
       title: 'Delete 5 files?',
       confirmLabel: 'Delete',
       danger: true,
@@ -79,7 +79,7 @@ describe('a confirm that can be told not to ask again', () => {
     expect(await answer).toEqual({ ticked: true })
   })
   test('a plain confirm has no tick', () => {
-    void prompt.confirm({ title: 'Sure?' })
+    void prompt.confirm('app', { title: 'Sure?' })
     flushSync()
     expect(target.querySelector('.row input')).toBeNull()
   })

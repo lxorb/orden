@@ -215,7 +215,7 @@
     }
     if (!long && /(?:^|\s)@(?:here|everyone)\b/.test(words) && chat.members.length > ASK_EVERYONE_PAST) {
       const { prompt } = await import('../../../ui-kit/src/api')
-      const said = await prompt.choose({
+      const said = await prompt.choose('chat', {
         title: 'Send',
         detail: words.slice(0, 200),
         options: [
@@ -334,7 +334,7 @@
   const schedulable = () => fresh && attachments.ready && (!!text().trim() || attachments.list.length > 0)
   function attach(event: MouseEvent) {
     const draft = draftKey
-    menu.show(event, [
+    menu.show('chat', event, [
       {
         label: 'Upload a file',
         icon: Paperclip,
@@ -360,7 +360,7 @@
     })
   }
   function later(event: MouseEvent) {
-    if (schedulable()) menu.show(event, whenRows(page, scheduleAt), { title: 'Schedule message' })
+    if (schedulable()) menu.show('chat', event, whenRows(page, scheduleAt), { title: 'Schedule message' })
   }
   const typing = $derived(page.view.presence.typing.filter((one) => one.who !== page.me && one.parent === parent))
   const waiting = $derived(parent ? [] : page.view.scheduled)
@@ -498,7 +498,7 @@
         type="button"
         class="waiting orden-text"
         aria-label="Scheduled"
-        onclick={(event) => menu.show(event, scheduledRows(page, focus), { title: 'Scheduled' })}
+        onclick={(event) => menu.show('chat', event, scheduledRows(page, focus), { title: 'Scheduled' })}
       >
         <Glyph name="clock" />
         {localNumber(waiting.length)}

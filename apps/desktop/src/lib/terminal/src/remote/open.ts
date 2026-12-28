@@ -31,7 +31,7 @@ export async function openRemote(id: string, where: Where = {}): Promise<string 
 const ASK_FROM = 10
 export async function openAll(ids: readonly string[]): Promise<void> {
   if (ids.length >= ASK_FROM) {
-    const sure = await prompt.confirm({
+    const sure = await prompt.confirm('outside', {
       title: 'Open all',
       detail: ids.length === 1 ? '1 tab' : `${ids.length} tabs`,
       confirmLabel: 'Open all',

@@ -31,7 +31,7 @@ async function unlock(path: string, how: { ask?: boolean } = {}): Promise<boolea
   if (now === null) return true
   if (how.ask) {
     const undo = now === 'archived' ? 'Unarchive' : 'Unlock'
-    const sure = await prompt.confirm({ title: `${undo} this ${kindOf(path) ?? 'note'}?`, confirmLabel: undo })
+    const sure = await prompt.confirm('names', { title: `${undo} this ${kindOf(path) ?? 'note'}?`, confirmLabel: undo })
     if (!sure) return false
   }
   if (now === 'archived') {

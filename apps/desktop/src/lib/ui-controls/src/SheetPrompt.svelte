@@ -22,7 +22,7 @@
   }
 </script>
 
-<BottomSheet open={prompt.open} label={prompt.title} onclose={() => prompt.dismiss()}>
+<BottomSheet source={prompt.source} open={prompt.open} label={prompt.title} onclose={() => prompt.dismiss()}>
   <div class="prompt" data-sheet-prompt={prompt.mode}>
     <h2 class="title">{prompt.title}</h2>
     {#if prompt.detail}<p class="detail">{prompt.detail}</p>{/if}

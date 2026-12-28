@@ -95,7 +95,7 @@
 {#if picking}
   {#await emojis() then [float, picker]}
     <Portal>
-      <float.Float at={picking} label="Emoji" onclose={() => (picking = null)}>
+      <float.Float source="app" at={picking} label="Emoji" onclose={() => (picking = null)}>
         <picker.EmojiPicker
           onpick={(picked: string) => {
             picking = null

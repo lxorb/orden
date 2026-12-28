@@ -8,7 +8,7 @@
   import { trap } from '../../ui-controls/src/api'
   import { type Space, workspace } from '../../workspace/src/api'
 
-  $effect(() => layer(spacePicker.open, () => spacePicker.dismiss()))
+  $effect(() => layer('names', spacePicker.open, () => spacePicker.dismiss()))
   const typing = $derived(spacePicker.open ? new SpaceTyping((space) => spacePicker.choose(space)) : null)
   const press = (event: KeyboardEvent) => typing?.press(event)
   $effect(() => {

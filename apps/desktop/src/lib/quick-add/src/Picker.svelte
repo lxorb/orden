@@ -14,7 +14,7 @@
   } = $props()
   const walkable = $derived(walkableRows(rows))
   let cursor = $state(0)
-  $effect(() => layer(true, onclose))
+  $effect(() => layer('app', true, onclose))
   $effect(() => {
     const checked = rows.findIndex((row) => row !== DIVIDER && row.checked === true)
     cursor = Math.max(walkable.indexOf(checked), 0)

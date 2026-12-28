@@ -71,6 +71,7 @@ const shown = () =>
       notes: [],
       files: FILES,
       path: RELATIVE,
+      source: () => 'names',
       read: () => Promise.resolve(null),
       render: (source: string, from: string | null) =>
         readingHtml({ text: source, path: `${ROOT}/${from ?? RELATIVE}` }, 'light', true),

@@ -154,7 +154,7 @@ test('letting the button go says again who is to have the keyboard, which nothin
 test('a press that opens a layer never says that the page may have the keyboard', async () => {
   const button = control('<button>Site</button>')
   let off: () => void = () => undefined
-  button.addEventListener('click', () => (off = layer(true, () => undefined)))
+  button.addEventListener('click', () => (off = layer('app', true, () => undefined)))
   crate.told.length = 0
   button.dispatchEvent(new Event('pointerup', { bubbles: true }))
   button.click()
@@ -322,7 +322,7 @@ test('a layer shut by a press past it leaves the keyboard s home where it was, f
 describe('a layer that opens and closes', () => {
   test('says so to the crate, which is the one that keeps the keyboard from the pages', async () => {
     crate.told.length = 0
-    const shut = [layer(true, () => undefined), layer(true, () => undefined)]
+    const shut = [layer('app', true, () => undefined), layer('app', true, () => undefined)]
     await vi.waitFor(() => expect(crate.told).toEqual([1, 2]))
     for (const one of shut) one()
     await vi.waitFor(() => expect(crate.told.at(-1)).toBe(0))
@@ -330,7 +330,7 @@ describe('a layer that opens and closes', () => {
   test('is told at once each time, and numbered so that no older word undoes a newer one', async () => {
     crate.told.length = 0
     crate.turns.length = 0
-    layer(true, () => undefined)()
+    layer('app', true, () => undefined)()
     await vi.waitFor(() => expect(crate.told).toEqual([1, 0]))
     const [first = 0, second = 0] = crate.turns
     expect(second).toBeGreaterThan(first)
@@ -338,7 +338,7 @@ describe('a layer that opens and closes', () => {
   test('is no layer when it is a peek, or a popup a page draws itself', async () => {
     crate.told.length = 0
     const off = [
-      overlays.peek(() => undefined),
+      overlays.peek('app', () => undefined),
       overlays.show(
         () => undefined,
         () => [],

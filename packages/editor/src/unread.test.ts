@@ -88,7 +88,14 @@ test('a letter typed at the end of a note not yet read does not wait for the not
   let clock = 0
   vi.spyOn(Date, 'now').mockImplementation(() => (clock += 1000))
   const doc = `${WORDS}# A\n\n${WORDS}\n\nend`
-  const notes = { notes: [], files: [], path: null, tags: [{ tag: 'a', notes: 1 }], read: () => Promise.resolve(null) }
+  const notes = {
+    notes: [],
+    files: [],
+    path: null,
+    source: () => 'names' as const,
+    tags: [{ tag: 'a', notes: 1 }],
+    read: () => Promise.resolve(null),
+  }
   const view = createEditor({ parent: document.body, doc, selection: { anchor: doc.length }, notes })
   const { length } = syntaxTree(view.state)
   view.dispatch({ changes: { from: doc.length, insert: 'x' }, userEvent: 'input.type' })

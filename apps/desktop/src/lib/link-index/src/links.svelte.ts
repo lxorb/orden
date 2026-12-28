@@ -1,6 +1,7 @@
 import {
   type FileDrawing,
   type NoteIndex,
+  type PlacedIndex,
   type NoteRef,
   resolveFile,
   resolveNote,
@@ -70,6 +71,7 @@ import {
   needPort,
   type OpenNote,
   placeKey,
+  sourceOf,
   type SyncFileOp,
   unawaited,
   workspaceNotes,
@@ -640,7 +642,7 @@ class Links {
     else return this.back(op.path, op.kind === 'folder', by, own)
     return undefined
   }
-  index(openPath: Into): NoteIndex {
+  index(openPath: Into): PlacedIndex {
     const at = this.of(openPath)
     if (at !== this) return at.index(openPath)
     const path = this.relative(openPath)
@@ -655,10 +657,12 @@ class Links {
     const key = placeKey(openPath)
     const known = this.handed.get(key)
     if (known) return known
-    const made: NoteIndex = {
+    const made: PlacedIndex = {
       notes: this.offered(this.refs, this.root, locks),
       files: this.files,
       path,
+      source: (wanted) =>
+        wanted === null || this.root === null ? sourceOf(openPath) : { path: insideSpace(this.root, wanted) },
       read: (wanted) => this.readNote(wanted),
       locked: (wanted) => !!this.root && this.lockedAt(insideSpace(this.root, wanted)),
       ...(typeof openPath === 'object' ? openPath.vault && { dueReads: 'deadline' } : this.dueReads(this.root)),
@@ -719,7 +723,7 @@ class Links {
       stop?.()
     }
   }
-  private readonly handed = new Map<string, NoteIndex>()
+  private readonly handed = new Map<string, PlacedIndex>()
   private handedAt = -1
   private handedArchived: ReadonlySet<string> = NOTHING
   private handedLocks = ''

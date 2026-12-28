@@ -95,7 +95,7 @@ export class Carrying {
     const shown = this.host.shown
     const sort = shown.sort
     if (sort === 'manual' || keepsSort(placed, sort)) return true
-    const sure = await prompt.confirm({
+    const sure = await prompt.confirm('app', {
       title: 'Switch to manual order?',
       confirmLabel: 'Switch',
     })

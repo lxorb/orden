@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { caretFor } from './preview-card'
+import { caretFor } from './preview-card.svelte'
 
 describe('where a glance opens', () => {
   const matter = '---\ntitle: Everything\ntags:\n  - one\n---\n\n# Everything\n\nWords.\n'

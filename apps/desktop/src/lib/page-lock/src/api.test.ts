@@ -38,7 +38,7 @@ vi.mock('../../accounts/src/api', () => ({
 vi.mock('../../sync-store/src/api', () => ({ sync: { tracked: (path: string) => ({ id: `id:${path}` }) } }))
 vi.mock('../../ui-kit/src/api', () => ({
   prompt: {
-    confirm: (options: { title: string }) => {
+    confirm: (_: unknown, options: { title: string }) => {
       asked.push(options.title)
       return Promise.resolve(answer)
     },

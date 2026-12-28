@@ -119,7 +119,7 @@
   }
 </script>
 
-<BottomSheet {open} lands label={heading} onclose={cancelled}>
+<BottomSheet source="outside" {open} lands label={heading} onclose={cancelled}>
   <form class="share" onsubmit={saved} data-share-sheet>
     <h2 class="heading">{heading}</h2>
     <div class="what">

@@ -2,7 +2,7 @@
   import { onMount, untrack } from 'svelte'
   import { pictureBytes, sha256, quietly } from '../../platform/src/api'
   import { type CropBox, Cropper, middleBox, type PictureSize, Segmented, Sheet } from '../../ui-controls/src/api'
-  import { message } from '../../ui-kit/src/api'
+  import { message, readable } from '../../ui-kit/src/api'
   import { picturesFound, storeBeside } from '../../workspace/src/api'
   import { cut, wholePixels } from './cut'
 
@@ -68,7 +68,7 @@
       const bytes = await made.arrayBuffer()
       const extension = made.type === 'image/jpeg' ? 'jpg' : made.type.slice('image/'.length)
       const stored = await storeBeside(bytes, note, `${(await sha256(bytes)).slice(0, 16)}.${extension}`)
-      if (gone) return
+      if (gone || !readable({ path: note })) return
       if (stored === null || !putIn(stored, cutting)) throw new Error('that did not work')
       onclose()
     } catch (error) {
@@ -87,7 +87,7 @@
   }}
 />
 
-<Sheet open title="Crop" {onclose}>
+<Sheet source={{ path: notePath }} open title="Crop" {onclose}>
   <div class="stage" bind:this={stage}>
     <Cropper label="Crop" {size} {box} onbox={(next: CropBox) => (box = next)} {ratio} {ready}>
       {#if url}

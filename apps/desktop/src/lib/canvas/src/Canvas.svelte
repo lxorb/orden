@@ -513,11 +513,13 @@
     const screen = { clientX, clientY }
     const near = viewport.touch
     menu.show(
+      { note: tab.note },
       new MouseEvent('contextmenu', { ...screen, buttons }),
       canvasMenu(store, point, {
         bare,
         locked: under?.locked ? under.id : null,
-        again: (rows, title) => menu.show(new MouseEvent('contextmenu', screen), rows, { title, near }),
+        again: (rows, title) =>
+          menu.show({ note: tab.note }, new MouseEvent('contextmenu', screen), rows, { title, near }),
         drawn: (id) => host?.querySelector<HTMLImageElement>(`[data-id="${CSS.escape(id)}"] > img.picture`) ?? null,
         path: tab.path,
         name: tab.name,

@@ -73,7 +73,7 @@
   function shut() {
     colouring = false
   }
-  $effect(() => layer(colouring, shut, () => [over]))
+  $effect(() => layer('app', colouring, shut, () => [over]))
 </script>
 
 <div class="lane" style:top="{at.y}px">

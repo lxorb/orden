@@ -104,7 +104,7 @@
   })
   $effect(() => {
     const large = page?.looking
-    return large ? untrack(() => showPictures(large.pictures, large.start)) : undefined
+    return large ? untrack(() => showPictures('chat', large.pictures, large.start)) : undefined
   })
   let wasEditing = false
   $effect(() => {
@@ -246,7 +246,7 @@
 </div>
 
 {#each page ? [page] : [] as open (open)}
-  <Float at={open.picking?.at ?? null} end label="Emoji" onclose={() => (open.picking = null)}>
+  <Float source="app" at={open.picking?.at ?? null} end label="Emoji" onclose={() => (open.picking = null)}>
     <EmojiPicker
       onpick={(emoji: string) => {
         open.picking?.pick(emoji)

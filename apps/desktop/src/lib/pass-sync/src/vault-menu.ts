@@ -17,15 +17,14 @@ import { sure } from './sure'
 import type { PassUi } from './ui.svelte'
 
 async function newFolder(vault: Vault, parent: string | null): Promise<void> {
-  const name = await prompt.ask({ until: pass.opened, title: 'New folder', confirmLabel: 'Create' })
+  const name = await prompt.ask('pass', { title: 'New folder', confirmLabel: 'Create' })
   if (!name) return
   const folder: Folder = { id: newId(), name, parent }
   await pass.changeFolders(vault.id, (folders) => [...folders, folder])
 }
 const othersThan = (vault: Vault) => pass.vaults.filter((one) => one.id !== vault.id && mayEdit(one))
 async function moveAll(ui: PassUi, vault: Vault): Promise<void> {
-  const to = await prompt.choose({
-    until: pass.opened,
+  const to = await prompt.choose('pass', {
     title: 'Move all items to',
     options: othersThan(vault).map((one) => ({ id: one.id, label: one.name })),
   })
@@ -77,8 +76,7 @@ function changeFolder(vault: Vault, folder: Folder, change: Partial<Folder>): Pr
   )
 }
 async function renameFolder(vault: Vault, folder: Folder): Promise<void> {
-  const name = await prompt.ask({
-    until: pass.opened,
+  const name = await prompt.ask('pass', {
     title: 'Rename folder',
     value: folder.name,
     confirmLabel: 'Rename',

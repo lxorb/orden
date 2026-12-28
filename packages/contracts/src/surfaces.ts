@@ -77,6 +77,8 @@ interface ShellFocusPort {
   shown(): boolean
   inApp(has: boolean): void
 }
+export type Unlocked = 'app' | 'names' | 'asks' | 'chat' | 'outside'
+export type Source = Unlocked | 'pass' | { readonly note: { readonly path: string | null } } | { readonly path: string }
 export interface LargePicture {
   readonly name: string
   readonly url: string | null
@@ -85,7 +87,7 @@ export interface LargePicture {
   readonly save?: (event?: { preventDefault(): void; readonly currentTarget: unknown }) => void
 }
 interface LargePicturePort {
-  show(pictures: readonly LargePicture[], start: number): () => void
+  show(source: Source, pictures: readonly LargePicture[], start: number): () => void
 }
 interface AppCommandsPort {
   rows(view: object | undefined): Promise<readonly CommandExtension[]>
@@ -93,7 +95,9 @@ interface AppCommandsPort {
 export interface SurfacePorts {
   readonly 'commands.app': AppCommandsPort
   readonly search: SearchPort
-  readonly 'shell.card': (close: () => void) => () => void
+  readonly 'lock.note': (path: string) => 'none' | 'open' | 'shut'
+  readonly 'lock.pass': () => boolean
+  readonly 'shell.card': (source: Source, close: () => void) => () => void
   readonly 'shell.focus': ShellFocusPort
   readonly 'shell.notice': NoticePort
   readonly 'shell.sheets': SheetsPort

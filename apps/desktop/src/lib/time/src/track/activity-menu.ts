@@ -14,11 +14,16 @@ export function goalWords(activity: string, per: Per): string {
   return goal ? length(goal.ms) : ''
 }
 async function rename(activity: Activity): Promise<void> {
-  const said = await prompt.ask({ title: 'Rename', value: activity.name, placeholder: 'Name', confirmLabel: 'Save' })
+  const said = await prompt.ask('app', {
+    title: 'Rename',
+    value: activity.name,
+    placeholder: 'Name',
+    confirmLabel: 'Save',
+  })
   if (said?.trim()) time.changeActivity(activity.id, { name: said })
 }
 export async function remove(activity: Activity): Promise<boolean> {
-  const sure = await prompt.confirm({
+  const sure = await prompt.confirm('app', {
     title: `Delete ${activity.name}?`,
     detail: 'The time tracked for it stays, without an activity.',
     confirmLabel: 'Delete',
@@ -29,6 +34,7 @@ export async function remove(activity: Activity): Promise<boolean> {
 }
 export function activityMenu(event: MouseEvent, activity: Activity, onedit: () => void): void {
   menu.show(
+    'app',
     event,
     [
       { label: 'Rename', icon: Pencil, run: () => void rename(activity) },

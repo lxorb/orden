@@ -138,7 +138,7 @@ export function viewMenus(kit: Kit, title: string, rename: (place: () => number)
       if (live.kinds !== 'notes' || !live.base) return
       event.preventDefault()
       void templateRows(kit, undefined, (link) => kit.add(undefined, link)).then((items) =>
-        menu.show(event, items, { title: 'New note' }),
+        menu.show('names', event, items, { title: 'New note' }),
       )
     },
     newView: (event: MouseEvent) => {
@@ -153,7 +153,7 @@ export function viewMenus(kit: Kit, title: string, rename: (place: () => number)
         icon: LAYOUT_ICONS[one],
         run: () => void kit.changed(add(one), { show: live.base?.views.length ?? 0 }),
       }))
-      if (live.base) menu.show(event, entries, { title: 'New view' })
+      if (live.base) menu.show('names', event, entries, { title: 'New view' })
     },
     tab: (event: MouseEvent, at: number) => {
       const { base } = live
@@ -164,6 +164,7 @@ export function viewMenus(kit: Kit, title: string, rename: (place: () => number)
       const acts = viewActs(live.followed(at))
       const root = homeOf(kit.home)?.root ?? ''
       menu.show(
+        'names',
         event,
         menuOf(
           ...(kit.writable ? [acts.rename, acts.copy] : csvRows()),

@@ -9,7 +9,7 @@ function button(): HTMLButtonElement {
   return made
 }
 function shownFrom(target: HTMLElement) {
-  target.addEventListener('click', (event) => menu.show(event, rows), { once: true })
+  target.addEventListener('click', (event) => menu.show('app', event, rows), { once: true })
   target.click()
 }
 const pressed = (one: Element) => [one.hasAttribute(OPENED), one.getAttribute('aria-expanded')]
@@ -40,18 +40,18 @@ describe('the button a menu or popover opens from (#2622)', () => {
   })
   test('is the opener a caller names when the menu opens from a made up event', () => {
     const one = button()
-    menu.show(new MouseEvent('contextmenu', { clientX: 4, clientY: 8 }), rows, { opener: one })
+    menu.show('app', new MouseEvent('contextmenu', { clientX: 4, clientY: 8 }), rows, { opener: one })
     expect(menu.opener).toBe(one)
     expect(menu.from).toBeNull()
   })
   test('stays the same while a submenu of its menu opens', () => {
     const one = button()
     shownFrom(one)
-    menu.show(new MouseEvent('contextmenu'), rows, { sub: true })
+    menu.show('app', new MouseEvent('contextmenu'), rows, { sub: true })
     expect(menu.opener).toBe(one)
   })
   test('is nothing for a menu at the pointer', () => {
-    menu.show(new MouseEvent('contextmenu', { clientX: 1, clientY: 1 }), rows)
+    menu.show('app', new MouseEvent('contextmenu', { clientX: 1, clientY: 1 }), rows)
     expect(menu.opener).toBeNull()
   })
 })

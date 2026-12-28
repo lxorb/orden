@@ -41,7 +41,7 @@
     return { left: x, top: y }
   })
   const close = () => card.close()
-  $effect(() => layer(!!shown, close, () => [box]))
+  $effect(() => layer('app', !!shown, close, () => [box]))
   $effect(() => {
     if (!shown) return
     return people.watch({ ids: [shown.id], space: shown.space })

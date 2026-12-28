@@ -45,7 +45,7 @@
   }
 </script>
 
-<Sheet open={asked !== null} title="History" onclose={ui.close}>
+<Sheet source="pass" open={asked !== null} title="History" onclose={ui.close}>
   {#if !found}
     <p class="quiet">Reading…</p>
   {:else if found.wrong}

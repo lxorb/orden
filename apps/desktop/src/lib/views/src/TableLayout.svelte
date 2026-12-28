@@ -120,7 +120,7 @@
   function headMenu(event: MouseEvent, column: string) {
     const base = live.base
     if (!base) return
-    menu.show(event, columnMenu(kit, column, columns, event), {
+    menu.show('names', event, columnMenu(kit, column, columns, event), {
       title: propertyName(column, base),
     })
   }

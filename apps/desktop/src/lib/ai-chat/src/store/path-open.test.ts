@@ -18,7 +18,9 @@ vi.mock('../../../link-index/src/api', () => ({
 }))
 vi.mock('../../../ui-kit/src/api', () => ({
   viewport: { drawer: false },
-  menu: { show: (_: unknown, rows: { label: string; run: () => void }[]) => void shown.push(rows) },
+  menu: {
+    show: (_source: unknown, _event: unknown, rows: { label: string; run: () => void }[]) => void shown.push(rows),
+  },
 }))
 vi.mock('../../../workspace/src/api', () => ({
   opensLink: (press: MouseEvent) => press.button === 0 || press.button === 1,

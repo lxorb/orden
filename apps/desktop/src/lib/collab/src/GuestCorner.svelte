@@ -13,7 +13,7 @@
   let field = $state<HTMLInputElement>()
   const name = $derived(account.guest?.name ?? '')
   const fill = $derived(accentColour(deviceAccent(), theme.current))
-  $effect(() => layer(open, shut, () => [corner]))
+  $effect(() => layer('app', open, shut, () => [corner]))
   $effect(() => {
     if (open && !viewport.touch) field?.select()
   })

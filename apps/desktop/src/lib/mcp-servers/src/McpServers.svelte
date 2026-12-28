@@ -78,7 +78,7 @@
   {/key}
 </div>
 
-<Sheet open={importing} title="Import from other apps" onclose={() => (importing = false)}>
+<Sheet source="app" open={importing} title="Import from other apps" onclose={() => (importing = false)}>
   {#if found === null}
     <p class="hint">Looking at other apps</p>
   {:else if found.length}

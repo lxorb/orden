@@ -5,7 +5,7 @@
   import type { ExplorerView } from './view.svelte'
 
   const { view, focused, onclose }: { view: ExplorerView; focused: boolean; onclose: () => void } = $props()
-  $effect(() => layer(focused, onclose, undefined, null))
+  $effect(() => layer('asks', focused, onclose, undefined, null))
   let box = $state<HTMLElement>()
   onMount(() => {
     box?.focus()

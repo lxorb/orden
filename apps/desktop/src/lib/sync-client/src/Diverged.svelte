@@ -53,6 +53,7 @@
 </script>
 
 <Sheet
+  source={shown ? { path: shown.path } : 'names'}
   open={asking.asked !== null}
   title={shown?.name ?? ''}
   width="var(--screen-pair)"

@@ -12,7 +12,7 @@
   const ready = $derived(when > thisMinute())
 </script>
 
-<Sheet open title="Schedule message" {onclose}>
+<Sheet source="chat" open title="Schedule message" {onclose}>
   <div class="when">
     <div class="fields">
       <DateField value={day} label="Date" clearable={false} onchange={(iso: string) => (day = iso)} />

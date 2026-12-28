@@ -20,7 +20,7 @@ async function turnFeature(word: string, on: boolean): Promise<void> {
     setWord(word, on)
     return
   }
-  const sure = await prompt.confirm({
+  const sure = await prompt.confirm('app', {
     title: 'Turn on experimental features?',
     detail: 'You will 100% experience bugs. Only go on if you know what you are doing.',
     confirmLabel: 'Turn on',

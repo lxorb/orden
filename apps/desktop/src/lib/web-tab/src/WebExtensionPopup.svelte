@@ -11,6 +11,7 @@
   let label: string | null = null
   $effect(() =>
     layer(
+      'outside',
       true,
       () => extensions.close(popped),
       () => [bubble],

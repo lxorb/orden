@@ -41,7 +41,7 @@ export const reachOf = (on: readonly TaskTool[]): string[] => [
 ]
 export async function doWithAi(todo: Todo, space: string): Promise<boolean> {
   if (todo.done || space === '') return false
-  if (!(await prompt.confirm({ title: todo.title, confirmLabel: 'Do with AI' }))) return false
+  if (!(await prompt.confirm('chat', { title: todo.title, confirmLabel: 'Do with AI' }))) return false
   const { chat } = await pressLoaded(chatStore)
   const { mode, ask, off } = taskPrefs()
   const only = reachOf(TASK_TOOLS.filter((one) => !off.includes(one)))

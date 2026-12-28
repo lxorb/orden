@@ -3,6 +3,7 @@ import { EditorSelection, type EditorState, type StateCommand } from '@codemirro
 import type { EditorView } from '@codemirror/view'
 import { imageResolver } from '../../images'
 import type { DocView } from '../../shared'
+import { sourceHere } from '../../wikilink/notes'
 import { later } from '../../writing'
 import { imageAt } from './markup'
 import { repointed } from './widget'
@@ -28,7 +29,7 @@ export function pressedPicture(view: EditorView, target: EventTarget | null): Pi
 export const pictureUrl = (state: EditorState, picture: Picture): string =>
   state.facet(imageResolver)(picture.src, picture.wikilink)
 export function showPicture(view: EditorView, picture: Picture) {
-  void showLarge(pictureUrl(view.state, picture), picture.alt)
+  void showLarge(sourceHere(view.state), pictureUrl(view.state, picture), picture.alt)
 }
 export const drawnPicture = (target: EventTarget | null): HTMLImageElement | null =>
   target instanceof Element

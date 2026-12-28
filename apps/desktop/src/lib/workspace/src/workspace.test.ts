@@ -104,7 +104,7 @@ const BESIDE_PAPER = JSON.stringify({
 })
 vi.mock('../../ui-kit/src/prompt.svelte', () => ({
   prompt: {
-    choose: (options: { title: string }) => {
+    choose: (_: unknown, options: { title: string }) => {
       sheet.asked.push(options.title)
       return Promise.resolve(sheet.answer)
     },

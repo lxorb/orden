@@ -54,7 +54,7 @@
 
 <Portal>
   <div class="holder">
-    <Sheet open title="Delete browsing data" {onclose}>
+    <Sheet source="app" open title="Delete browsing data" {onclose}>
       {#if wrong}<p class="wrong">{wrong}</p>{/if}
 
       <div class="card">

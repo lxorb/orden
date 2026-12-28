@@ -36,7 +36,7 @@
     await workspace.openEntry(path, { activate: true })
   }
   async function end(row: SessionRow) {
-    const sure = await prompt.confirm({
+    const sure = await prompt.confirm('outside', {
       title: `End ${row.name ?? 'Terminal'}?`,
       confirmLabel: 'End',
       danger: true,

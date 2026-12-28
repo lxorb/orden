@@ -6,6 +6,7 @@ import { element } from '../../element'
 import { glyph } from '../../icon'
 import { pressedByPointer } from '../../press'
 import { imageNotes, imageResolver } from '../../images'
+import { sourceHere } from '../../wikilink/notes'
 import { OrdenWidget } from '../widget'
 import { imageAt, type ImageSpan, type ImageSpec, imageMarkup, retag, sourceCaret, withZoom } from './markup'
 import { resizeTo } from './size'
@@ -160,7 +161,7 @@ export class ImageWidget extends OrdenWidget {
       if (this.inToolbar(event) || frame.classList.contains('is-broken')) return
       event.preventDefault()
       const current = imageOfFrame(view, frame)
-      if (current) void showLarge(image.src, current.alt)
+      if (current) void showLarge(sourceHere(view.state), image.src, current.alt)
     })
     this.sync(frame, this.spec)
     this.mark(box)
@@ -224,7 +225,8 @@ export class ImageWidget extends OrdenWidget {
     })
     button('orden-image-open', 'Open image', glyph(ICONS.open), (image) => {
       const picture = partsOf(frame)?.image
-      if (picture && !frame.classList.contains('is-broken')) void showLarge(picture.src, image.alt)
+      if (picture && !frame.classList.contains('is-broken'))
+        void showLarge(sourceHere(view.state), picture.src, image.alt)
     })
     const link = button('orden-image-copy', 'Copy link', '', (image) => void copy(image.src))
     const copy = copies(link, link.title)

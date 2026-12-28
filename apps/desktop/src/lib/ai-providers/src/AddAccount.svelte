@@ -71,7 +71,7 @@
   {#if maker}<ProviderMark account={{ kind: MAKERS[maker].mark, name: '' }} />{/if}
 {/snippet}
 
-<Sheet {open} title="Add an AI account" width="30rem" {...maker ? { mark: badge } : {}} {onclose}>
+<Sheet source="app" {open} title="Add an AI account" width="30rem" {...maker ? { mark: badge } : {}} {onclose}>
   {#if !maker}
     <div class="tiles" data-step="maker">
       {#each makersOf(offered) as one (one)}

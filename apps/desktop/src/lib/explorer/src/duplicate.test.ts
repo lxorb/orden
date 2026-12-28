@@ -19,7 +19,7 @@ vi.mock('./open', () => ({ inASpace: () => false }))
 const asked: string[] = []
 vi.mock('../../ui-kit/src/prompt.svelte', () => ({
   prompt: {
-    confirmTicking: (question: { title: string }) => {
+    confirmTicking: (_: unknown, question: { title: string }) => {
       asked.push(question.title)
       return Promise.resolve({ ticked: false })
     },

@@ -31,7 +31,7 @@
       about({ group: value || undefined })
       return
     }
-    const named = await prompt.ask({ title: 'New group', confirmLabel: 'Add' })
+    const named = await prompt.ask('outside', { title: 'New group', confirmLabel: 'Add' })
     if (named?.trim()) about({ group: named.trim() })
   }
   const colours = $derived([
@@ -65,7 +65,7 @@
   }
   async function remove() {
     const { id, name } = host
-    const sure = await prompt.confirm({ title: name, confirmLabel: 'Remove', danger: true })
+    const sure = await prompt.confirm('outside', { title: name, confirmLabel: 'Remove', danger: true })
     if (!sure) return
     onback()
     await remote.keep((kept) => withoutOwn(kept, id))

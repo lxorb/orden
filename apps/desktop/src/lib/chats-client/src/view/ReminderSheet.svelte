@@ -13,7 +13,7 @@
   const ready = $derived(at > thisMinute())
 </script>
 
-<Sheet open title="Add a reminder" width="22rem" {onclose}>
+<Sheet source="chat" open title="Add a reminder" width="22rem" {onclose}>
   <div class="remind">
     <div class="soon">
       {#each remindTimes(now) as one (one.label)}

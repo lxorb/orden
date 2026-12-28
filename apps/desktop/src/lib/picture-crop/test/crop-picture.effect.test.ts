@@ -1,5 +1,7 @@
+import { providePort } from '@orden/contracts'
 import { flushSync } from 'svelte'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { reactive } from '../../../../test/effects/runes.svelte'
 import { settle } from '../../../../test/effects/settle'
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0])
@@ -8,7 +10,8 @@ vi.mock('../../workspace/src/api', () => ({
   storeBeside: (_bytes: ArrayBuffer, _note: string, name: string) => disk.store(name),
 }))
 const { cropPicture } = await import('../src/api')
-const { unlocks } = await import('../../protect/src/api')
+const lock = reactive<{ note: 'open' | 'shut' }>({ note: 'open' })
+providePort('lock.note', () => lock.note)
 const place = vi.fn((_stored: string, _size: { width: number; height: number }) => true)
 const drawImage = vi.fn((_image: unknown, ..._where: number[]) => undefined)
 const toBlob = vi.fn((done: BlobCallback, type = '') => {
@@ -121,18 +124,23 @@ test.each([
   expect(sheet()?.querySelector('.wrong')?.textContent).toMatch(/did not work|disk is full/)
   expect(button('Crop')?.disabled).toBe(false)
 })
-test('a sheet closed while it stores changes nothing, and a lock that falls closes it', async () => {
+test('a lock that falls while it stores hides the sheet and changes nothing, and unlocking brings it back', async () => {
   let done: (stored: string) => void = () => undefined
   disk.store = () => new Promise((resolve) => (done = resolve))
-  unlocks.unlock([{ root: '/space', key: 'Plan.md', way: 'password' }])
   await opened()
   button('1:1')?.click()
   flushSync()
   button('Crop')?.click()
   await settle()
-  unlocks.lockAll()
-  await vi.waitFor(() => expect(sheet()).toBeNull())
+  lock.note = 'shut'
+  await vi.waitFor(() => expect(sheet()?.closest('[inert]')).toBeTruthy())
   done('assets/late.jpg')
   await settle()
   expect(place).not.toHaveBeenCalled()
+  lock.note = 'open'
+  await vi.waitFor(() => expect(sheet()?.closest('[inert]')).toBeNull())
+  button('Crop')?.click()
+  await settle()
+  done('assets/late.jpg')
+  await vi.waitFor(() => expect(place).toHaveBeenCalledOnce())
 })

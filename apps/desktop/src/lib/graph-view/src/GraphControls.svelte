@@ -32,6 +32,7 @@
   let corner = $state<HTMLElement>()
   $effect(() =>
     layer(
+      'app',
       open,
       () => onopen(false),
       () => [corner],
@@ -44,7 +45,7 @@
     })
   }
   async function keepView() {
-    const name = await prompt.ask({ title: 'Add view to Essentials', confirmLabel: 'Keep' })
+    const name = await prompt.ask('app', { title: 'Add view to Essentials', confirmLabel: 'Keep' })
     if (name) workspace.bookmarks.toggle(workspace.bookmarks.forGraph(name, settings))
   }
 </script>

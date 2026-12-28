@@ -24,7 +24,7 @@ function typed(words: string) {
 }
 test('a question is asked in a sheet with a named field, and answered by its button or by Enter', async () => {
   host()
-  const said = prompt.ask({ title: 'Daily goal', value: '0:30', placeholder: '1:30', confirmLabel: 'Save' })
+  const said = prompt.ask('app', { title: 'Daily goal', value: '0:30', placeholder: '1:30', confirmLabel: 'Save' })
   flushSync()
   expect(document.querySelector('[role=dialog]')?.getAttribute('aria-label')).toBe('Daily goal')
   expect([field()?.getAttribute('aria-label'), field()?.value, field()?.placeholder]).toEqual([
@@ -42,26 +42,26 @@ test('a question is asked in a sheet with a named field, and answered by its but
 })
 test('a yes or no is confirmed by its button and refused by Cancel or Escape', async () => {
   host()
-  const sure = prompt.confirm({ title: 'Delete 2 todos?', confirmLabel: 'Delete', danger: true })
+  const sure = prompt.confirm('app', { title: 'Delete 2 todos?', confirmLabel: 'Delete', danger: true })
   flushSync()
   expect(field()).toBeNull()
   expect(confirm()?.classList.contains('is-danger')).toBe(true)
   confirm()?.click()
   expect(await sure).toBe(true)
-  const again = prompt.confirm({ title: 'Delete 2 todos?' })
+  const again = prompt.confirm('app', { title: 'Delete 2 todos?' })
   flushSync()
   ;[...document.querySelectorAll<HTMLButtonElement>('[data-sheet-prompt] button')]
     .find((one) => one.textContent.trim() === 'Cancel')
     ?.click()
   expect(await again).toBe(false)
-  const third = prompt.confirm({ title: 'Delete 2 todos?' })
+  const third = prompt.confirm('app', { title: 'Delete 2 todos?' })
   flushSync()
   document.querySelector('[role=dialog]')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
   expect(await third).toBe(false)
 })
 test('one of several is chosen by its row, and a long list is narrowed by typing', async () => {
   host()
-  const picked = prompt.choose({
+  const picked = prompt.choose('app', {
     title: 'Move to',
     options: [
       { id: 'a', label: 'Work' },
@@ -75,7 +75,7 @@ test('one of several is chosen by its row, and a long list is narrowed by typing
   ])
   document.querySelector<HTMLButtonElement>('[data-sheet-option="b"]')?.click()
   expect(await picked).toBe('b')
-  const found = prompt.find({
+  const found = prompt.find('app', {
     title: 'Label',
     options: [
       { id: 'a', label: 'Work' },

@@ -14,7 +14,7 @@ import { shortcuts } from '../../shortcuts/src/api'
 import { act } from '../../ui-controls/src/api'
 
 export function showFieldMenu(event: MouseEvent, field: TextField): void {
-  menu.show(event, fieldEntries(field), { keepFocus: true })
+  menu.show('app', event, fieldEntries(field), { keepFocus: true })
   window.removeEventListener('keydown', onKey, true)
   window.addEventListener('keydown', onKey, true)
 }

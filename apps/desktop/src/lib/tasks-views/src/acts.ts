@@ -61,7 +61,7 @@ export async function patchTodos(shown: Shown, ids: readonly string[], patch: To
 export async function removeTodos(ids: readonly string[]): Promise<boolean> {
   if (!ids.length) return false
   if (ids.length > 1) {
-    const sure = await prompt.confirm({
+    const sure = await prompt.confirm('app', {
       title: `Delete ${String(ids.length)} todos?`,
       confirmLabel: 'Delete',
       danger: true,

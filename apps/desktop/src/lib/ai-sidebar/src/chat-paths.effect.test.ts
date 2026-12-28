@@ -21,7 +21,7 @@ const opened: string[] = []
 const menus: string[][] = []
 vi.spyOn(links, 'holdsFile').mockImplementation((path) => path === `${ROOT}/Plans/Roadmap.md`)
 vi.spyOn(workspace, 'openEntry').mockImplementation((path) => Promise.resolve(void opened.push(path)))
-vi.spyOn(menu, 'show').mockImplementation((event, rows) => {
+vi.spyOn(menu, 'show').mockImplementation((_, event, rows) => {
   event.preventDefault()
   menus.push(rows.flatMap((row) => (row ? [row.label] : [])))
   return menus.length

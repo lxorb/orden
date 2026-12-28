@@ -17,7 +17,7 @@
     if (first && helping !== usageChoice.helping) usageChoice.setHelping(helping)
     crashReports.answer(sending)
   }
-  $effect(() => layer(crashReports.asking, go))
+  $effect(() => layer('app', crashReports.asking, go))
 </script>
 
 {#if crashReports.asking}

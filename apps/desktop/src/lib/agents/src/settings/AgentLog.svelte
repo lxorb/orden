@@ -28,7 +28,7 @@
   }
   async function clear() {
     const [from, { id }] = [pane, grant]
-    const sure = await prompt.confirm({
+    const sure = await prompt.confirm('app', {
       title: `Clear what ${grant.name} did?`,
       confirmLabel: 'Clear',
       danger: true,

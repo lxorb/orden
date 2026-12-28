@@ -82,12 +82,12 @@
       checked: one.id === chat.head?.model,
       run: () => chat.retry({ provider: provider.id, id: one.id }),
     }))
-    menu.show(event, [{ label: 'Ask again', icon: RotateCw, run: () => chat.retry() }, DIVIDER, ...rows], {
+    menu.show('chat', event, [{ label: 'Ask again', icon: RotateCw, run: () => chat.retry() }, DIVIDER, ...rows], {
       title: 'Ask again',
     })
   }
   function moreMenu(event: MouseEvent) {
-    menu.show(event, [
+    menu.show('chat', event, [
       ...(answered ? [{ label: 'Save as a note', icon: FileDown, run: () => void chat.noteFrom(asNote) }] : []),
       { label: 'Branch', icon: GitBranch, run: () => chat.branch(undefined, turn.id) },
     ])

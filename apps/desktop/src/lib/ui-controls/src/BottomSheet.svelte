@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Source } from '@orden/contracts'
   import { type Snippet, untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { dur, fade, fly } from '../../platform/src/api'
@@ -7,15 +8,25 @@
   import { trap } from './trap'
 
   const {
+    source,
     open,
     label,
     onclose,
     lands = false,
     children,
-  }: { open: boolean; label: string; onclose: () => void; lands?: boolean; children: Snippet } = $props()
+  }: {
+    source: Source
+    open: boolean
+    label: string
+    onclose: () => void
+    lands?: boolean
+    children: Snippet
+  } = $props()
+  let shade = $state<HTMLElement>()
   let sheet = $state<HTMLElement>()
   $effect(() =>
     layer(
+      { source, drawn: () => [shade, sheet] },
       open,
       onclose,
       undefined,
@@ -25,7 +36,13 @@
 </script>
 
 {#if open}
-  <div class="orden-scrim shade" aria-hidden="true" transition:fade={{ duration: dur(130) }} onclick={onclose}></div>
+  <div
+    bind:this={shade}
+    class="orden-scrim shade"
+    aria-hidden="true"
+    transition:fade={{ duration: dur(130) }}
+    onclick={onclose}
+  ></div>
   <div
     bind:this={sheet}
     class="sheet"

@@ -15,7 +15,7 @@ vi.mock('../../platform/src/tauri', () =>
 vi.mock('../../ui-kit/src/api', () => ({
   menu: { replace: (next: typeof rows) => (rows = next) },
   prompt: {
-    confirm: (said: { title: string }) => {
+    confirm: (_: unknown, said: { title: string }) => {
       asked.push(said.title)
       meanwhile()
       return Promise.resolve(true)

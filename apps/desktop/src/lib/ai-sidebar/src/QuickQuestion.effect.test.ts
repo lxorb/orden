@@ -11,7 +11,7 @@ vi.mock('../../ai-chat/src/quick.svelte', () => ({
   quick: {
     open: true,
     ready: true,
-    now: { question: '', thread: null, context: null, texts: [], failed: null },
+    now: { source: 'app', question: '', thread: null, context: null, texts: [], failed: null },
     turns: [
       { role: 'you', text: 'Where do herons nest?' },
       {

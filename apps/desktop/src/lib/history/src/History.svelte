@@ -15,6 +15,7 @@
   let { open = $bindable(false) }: { open?: boolean } = $props()
   let choice = $state<string | number | null>(null)
   let list = $state<HTMLElement>()
+  let view = $state<HTMLElement>()
   const shut = $derived(protection.locked(workspace.active?.path))
   const path = $derived(workspace.active?.path ?? null)
   const MARKS = new Set(['created', 'edited', 'restored'])
@@ -85,7 +86,7 @@
     choice = keyOf(next)
     queueMicrotask(() => list?.querySelector<HTMLElement>('button.active')?.focus())
   }
-  $effect(() => layer(open, () => (open = false)))
+  $effect(() => layer({ source: path === null ? 'names' : { path }, drawn: () => [view] }, open, () => (open = false)))
 </script>
 
 {#snippet person(update: Listed)}
@@ -99,7 +100,13 @@
 {/snippet}
 
 {#if open}
-  <section class="view" data-covers aria-label="Version history" transition:fade={{ duration: LAYER.fade }}>
+  <section
+    bind:this={view}
+    class="view"
+    data-covers
+    aria-label="Version history"
+    transition:fade={{ duration: LAYER.fade }}
+  >
     <header>
       <h2>Version history</h2>
       <span class="name orden-one-line">{workspace.active?.shown ?? ''}</span>

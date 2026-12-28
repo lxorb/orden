@@ -84,7 +84,7 @@ import {
   showPicture,
   turnBlocksInto,
 } from '@orden/editor/menu'
-import { type CommandPlace, commandRows, type Into, pathOf } from '@orden/contracts'
+import { type CommandPlace, commandRows, type Into, pathOf, sourceOf } from '@orden/contracts'
 import { bareOf } from '@orden/markdown/lead'
 import { copyPictureRow, copyText } from '../../ui-controls/src/api'
 import { countText } from '../../documents/src/api'
@@ -200,7 +200,7 @@ const SHAPES: readonly { id: BlockShape; label: string }[] = [
   { id: 'quote', label: 'Quote' },
 ]
 async function turnInto(view: EditorView, at: number) {
-  const chosen = await prompt.find({ title: 'Turn into', options: [...SHAPES] })
+  const chosen = await prompt.find('app', { title: 'Turn into', options: [...SHAPES] })
   const shape = SHAPES.find((one) => one.id === chosen)
   if (shape) turnBlocksInto(view, at, shape.id)
 }
@@ -368,10 +368,11 @@ export function showEditorMenu(event: MouseEvent, view: EditorView | undefined, 
   if (table) {
     const clipboard = table.cell ? [DIVIDER, ...editorMenu(view, [], table.cell, table.picked)] : []
     const entries = table.entries.map((one) => one && { ...one, icon: TABLE_ICONS[one.icon] })
-    menu.show(event, [...linkEntries(view, event, from), ...entries, ...clipboard], { near: true })
+    menu.show(sourceOf(from), event, [...linkEntries(view, event, from), ...entries, ...clipboard], { near: true })
     return
   }
   menu.show(
+    sourceOf(from),
     event,
     [
       ...pictureEntries(view, event, path),

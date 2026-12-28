@@ -98,7 +98,7 @@ test.each([
   Element.prototype.animate = () => ({ cancel: () => undefined }) as unknown as Animation
   const asked = reactive({ open: false })
   const shut: string[] = []
-  const under = shown(true, () => shut.push('under'))
+  const under = shown('app', true, () => shut.push('under'))
   const fading = mount(Fading, { target: document.body, props: { asked } })
   const ask = async (open: boolean) => {
     asked.open = open
@@ -161,7 +161,7 @@ test.each([
   await unmount(page)
 })
 test('Back asks, the next Back takes the question away, and the one after asks again', async () => {
-  const onback = () => prompt.confirm({ title: 'Discard your changes?' })
+  const onback = () => prompt.confirm('app', { title: 'Discard your changes?' })
   const page = mount(BackLayer, { target: document.body, props: { onback } })
   const sheet = mount(PromptSheet, { target: document.body })
   await settle()

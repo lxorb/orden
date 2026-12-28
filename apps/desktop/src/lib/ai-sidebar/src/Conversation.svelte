@@ -8,7 +8,8 @@
   import { dur, fade, fly } from '../../platform/src/api'
   import type { Place } from '../../windows/src/api'
   import { hear, scrollbar } from '../../ui-kit/src/api'
-  import { settingsWindow, showLarge } from '@orden/contracts'
+  import { settingsWindow } from '@orden/contracts'
+  import { enlarge } from './enlarge'
   import type { ThreadHead, Turn } from '../../ai-providers/src/api'
   import { askingUnder, beside, ordered } from '../../ai-providers/src/api'
   import { chat, sourcesFor } from './chat-parts'
@@ -259,7 +260,7 @@
           <div class="said" class:steered={turn.steered} class:editing in:fly={rise()} {@attach keepsSize}>
             {#if attached.length}
               <Held bare>
-                <Attached mine items={attached} onopen={showLarge} />
+                <Attached mine items={attached} onopen={enlarge} />
                 {#if !words && !editing}{@render tools(turn, words)}{/if}
               </Held>
             {/if}
@@ -296,7 +297,7 @@
         {@const sending = attachedOf(pending)}
         <div class="said is-pending">
           {#if sending.length}
-            <Held bare><Attached mine items={sending} onopen={showLarge} /></Held>
+            <Held bare><Attached mine items={sending} onopen={enlarge} /></Held>
           {/if}
           {#if pending.text}<p class="bubble" dir="auto">{pending.text}</p>{/if}
         </div>

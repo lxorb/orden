@@ -1,11 +1,17 @@
 import { EditorState } from '@codemirror/state'
 import { describe, expect, test } from 'vitest'
 import { imageResolver } from '../images'
-import { type NoteIndex, noteIndexExtension } from './notes'
+import { type PlacedIndex, noteIndexExtension } from './notes'
 import { renderNote } from './preview'
 
-const EMPTY: NoteIndex = { notes: [], files: [], path: null, read: () => Promise.resolve(null) }
-function state(index: Partial<NoteIndex> = {}): EditorState {
+const EMPTY: PlacedIndex = {
+  notes: [],
+  files: [],
+  path: null,
+  source: () => 'names',
+  read: () => Promise.resolve(null),
+}
+function state(index: Partial<PlacedIndex> = {}): EditorState {
   return EditorState.create({
     extensions: [noteIndexExtension({ ...EMPTY, ...index }), imageResolver.of((src) => `asset://${src}`)],
   })
@@ -34,6 +40,7 @@ describe('a note the editor shows rather than edits', () => {
       'ideas/Plan.md',
       state({
         path: 'Today.md',
+        source: () => 'names',
         render: (_source, path) => {
           asked.push(path)
           return Promise.resolve('')

@@ -162,27 +162,49 @@ test('every layer of the window is in the registry of what covers a native web p
   })
   expect(uncovered).toEqual([])
 })
-const HELD_BY_ANOTHER = [
-  ...['ai-sidebar/src/Conversation', 'ai-sidebar/src/ModelPicker', 'ai-sidebar/src/Ring', 'ai-sidebar/src/Suggest'],
-  ...['chats-client/src/view/HoverBar', 'chats-client/src/view/MentionMenu', 'matching/src/Suggest'],
-  ...['note-head/src/Activity', 'note-head/src/NoteHead', 'note-head/src/NoteMenu', 'note-head/src/SharePopover'],
-  ...['spaces/src/SpaceMenu', 'tab-strip/src/TabCard', 'ui-controls/src/DateField'],
-  ...['surfaces/src/FormatBar', 'ui-controls/src/ChipInput', 'sidebar/src/NameField', 'ui-controls/src/Refusal'],
-].map((name) => `lib/${name}.svelte`)
-const NOTHING_TO_HIDE = [
-  ...['back-swipe/src/SwipeArrow', 'chats-client/src/view/Told', 'frame/src/FirstSync', 'frame/src/PullMark'],
-  ...['frame/src/SizeBadge', 'keytip/src/Tip', 'onboarding/src/Setup', 'onboarding/src/SetupShell'],
-  ...['pane-tree/src/Pane', 'phone/src/TabGrid', 'quitting/src/HoldToQuit'],
-  ...['scratchpad/src/ScratchpadCard', 'share-sheet/src/SharedToast', 'sharing/src/JoinShell'],
-  ...[
-    'sign-in/src/SignInScreen',
-    'spaces/src/SharedSidebar',
-    'surfaces/src/FullscreenLeave',
-    'terminal/src/online/OnlineStatus',
-  ],
-  ...['tab-fill/src/FillBar', 'ui-controls/src/Hint', 'ui-kit/src/Progress', 'views/src/DragGhost'],
-].map((name) => `lib/${name}.svelte`)
-test('every layer is in the register a lock closes, or named as held by one that is or as showing nothing a lock hides', () => {
+const UNREGISTERED: Record<string, string> = {
+  'ai-sidebar/src/Conversation': 'the conversation itself, the words of a chat',
+  'ai-sidebar/src/ModelPicker': 'names of models, closed by the Composer',
+  'ai-sidebar/src/Ring': 'numbers of a chat, closed by the Composer',
+  'ai-sidebar/src/Suggest': 'names, closed by the Composer',
+  'back-swipe/src/SwipeArrow': 'an arrow',
+  'chats-client/src/view/HoverBar': 'acts on a chat message',
+  'chats-client/src/view/MentionMenu': 'names of people',
+  'chats-client/src/view/Told': 'words of the app',
+  'frame/src/FirstSync': 'progress of a sync',
+  'frame/src/PullMark': 'a mark',
+  'frame/src/SizeBadge': 'a size',
+  'keytip/src/Tip': 'a name and its keys',
+  'matching/src/Suggest': 'names, goes with its field',
+  'note-head/src/Activity': 'who was here, inside the sheet of NoteHead',
+  'note-head/src/NoteHead': 'acts on a note, names of people',
+  'note-head/src/NoteMenu': 'acts on a note',
+  'note-head/src/SharePopover': 'names of people, inside NoteHead',
+  'onboarding/src/Setup': 'words of the app',
+  'onboarding/src/SetupShell': 'words of the app',
+  'pane-tree/src/Pane': 'the tab itself, which draws its lock instead',
+  'phone/src/TabGrid': 'each card asks workspace.wordsShown',
+  'quitting/src/HoldToQuit': 'words of the app',
+  'scratchpad/src/ScratchpadCard': 'the scratchpad, outside every space, which no lock covers',
+  'share-sheet/src/SharedToast': 'words of the app',
+  'sharing/src/JoinShell': 'names of spaces',
+  'sidebar/src/NameField': 'why a name is refused',
+  'sign-in/src/SignInScreen': 'words of the app',
+  'spaces/src/SharedSidebar': 'names',
+  'spaces/src/SpaceMenu': 'names of spaces',
+  'surfaces/src/FormatBar': 'acts on a selection, goes with its editor',
+  'surfaces/src/FullscreenLeave': 'words of the app',
+  'tab-fill/src/FillBar': 'names of tabs',
+  'tab-strip/src/TabCard': 'names of tabs and the picture of a web page, told to the register by hover-card',
+  'terminal/src/online/OnlineStatus': 'the state of a terminal',
+  'ui-controls/src/ChipInput': 'names, goes with its field',
+  'ui-controls/src/DateField': 'a calendar, inside Popup',
+  'ui-controls/src/Hint': 'words of the app',
+  'ui-controls/src/Refusal': 'why something is refused',
+  'ui-kit/src/Progress': 'a bar',
+  'views/src/DragGhost': 'the name of what is dragged',
+}
+test('every layer says what it shows, or is named here with who says it for it, or why nothing in it is locked', () => {
   const layers = files.filter(({ elements }) =>
     elements.some(
       ({ element }) =>
@@ -192,7 +214,9 @@ test('every layer is in the register a lock closes, or named as held by one that
     ),
   )
   const loose = layers.filter(({ text }) => !/\b(?:layer|overlays\.(?:show|peek))\(/.test(text))
-  expect(loose.map((one) => one.name).sort()).toEqual([...HELD_BY_ANOTHER, ...NOTHING_TO_HIDE].sort())
+  expect(loose.map((one) => one.name.slice('lib/'.length, -'.svelte'.length)).sort()).toEqual(
+    Object.keys(UNREGISTERED).sort(),
+  )
 })
 test('a bubble takes the pointer when there is something in it to press, and only then', () => {
   const bubbles = files.flatMap(({ name, elements }) =>

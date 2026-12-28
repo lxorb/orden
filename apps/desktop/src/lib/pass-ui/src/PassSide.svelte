@@ -58,7 +58,7 @@
   }
   function newItem(event: MouseEvent) {
     const box = (event.currentTarget as Element).getBoundingClientRect()
-    menu.show(event, newItemEntries(ui, { x: box.left, y: box.bottom }))
+    menu.show('pass', event, newItemEntries(ui, { x: box.left, y: box.bottom }))
   }
 </script>
 
@@ -104,7 +104,7 @@
           type="button"
           data-vault={vault.id}
           onclick={() => chosen(scope)}
-          oncontextmenu={(event) => menu.show(event, vaultEntries(ui, vault))}
+          oncontextmenu={(event) => menu.show('pass', event, vaultEntries(ui, vault))}
         >
           <VaultMark color={vault.color} icon={vault.icon} mark={vault.mark} />
           <span class="orden-row-label" dir="auto">{vault.name}</span>
@@ -117,7 +117,7 @@
           aria-haspopup="menu"
           aria-label="Vault options"
           title="Vault options"
-          onclick={(event) => menu.show(event, vaultEntries(ui, vault))}
+          onclick={(event) => menu.show('pass', event, vaultEntries(ui, vault))}
         >
           <Glyph icon={Ellipsis} />
         </button>
@@ -130,7 +130,7 @@
           type="button"
           style:padding-inline-start="calc(var(--row-pad) + {folder.depth + 1} * var(--row-indent))"
           onclick={() => chosen(scope)}
-          oncontextmenu={(event) => menu.show(event, folderEntries(ui, vault, folder))}
+          oncontextmenu={(event) => menu.show('pass', event, folderEntries(ui, vault, folder))}
         >
           {#if folder.mark}
             <span class="orden-row-mark folder-mark"><Icon icon={readIcon(folder.mark)} fallback={FolderMark} /></span>

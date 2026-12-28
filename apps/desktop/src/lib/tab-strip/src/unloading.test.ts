@@ -185,7 +185,7 @@ describe('a page with something in it that would be lost', () => {
     const asked = vi.spyOn(prompt, 'confirm').mockResolvedValue(false)
     await unload(one, 'tab')
     expect(asked).toHaveBeenCalledOnce()
-    expect(asked.mock.calls[0]?.[0].title).toBe(`Unload ${one.shown}?`)
+    expect(asked.mock.calls[0]?.[1].title).toBe(`Unload ${one.shown}?`)
     expect(one.unloaded).toBe(false)
     expect(parked).toEqual([])
   })

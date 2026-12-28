@@ -441,7 +441,7 @@
     )
   }
   function showMenu(event: MouseEvent) {
-    menu.show(event, pagesMenu(pointing.planeAt(event)), { title: 'Pages', near: viewport.touch })
+    menu.show('app', event, pagesMenu(pointing.planeAt(event)), { title: 'Pages', near: viewport.touch })
   }
   function menuAt(point: Point | null, buttons = 0) {
     const chosen = point ? undefined : getSelection()?.getRangeAt(0).getBoundingClientRect()

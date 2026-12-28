@@ -126,7 +126,7 @@ async function toTrash(paths: readonly string[], tell: Tell, asks = true): Promi
   }
 }
 const sureForGood = (paths: readonly string[]): Promise<boolean> =>
-  prompt.confirm({
+  prompt.confirm('outside', {
     title: paths.length === 1 ? 'Delete 1 item for good?' : `Delete ${paths.length} items for good?`,
     detail: 'This cannot be undone.',
     confirmLabel: 'Delete for good',
@@ -258,7 +258,7 @@ async function across(
   }
 }
 async function clashFor(names: readonly string[]): Promise<Clash | null> {
-  const answer = await prompt.choose({
+  const answer = await prompt.choose('outside', {
     title: names.length === 1 ? `${names[0] ?? ''} is already here` : `${names.length} names are already here`,
     options: [
       { id: 'keep', label: 'Keep both', lands: true },

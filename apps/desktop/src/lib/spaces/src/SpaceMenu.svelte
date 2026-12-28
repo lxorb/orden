@@ -24,11 +24,13 @@
     goTo(space)
   }
   function about(event: MouseEvent, space: Space) {
-    menu.show(event, spaceMenu(space, close), { title: space.name })
+    menu.show('names', event, spaceMenu(space, close), { title: space.name })
   }
   function aboutShared(event: MouseEvent, item: SharedItem) {
     const run = closing(() => sharedWithYou.leave(item))
-    menu.show(event, [{ label: 'Remove from your list', icon: LogOut, danger: true, run }], { title: item.name })
+    menu.show('names', event, [{ label: 'Remove from your list', icon: LogOut, danger: true, run }], {
+      title: item.name,
+    })
   }
   const typing = new SpaceTyping(choose)
   $effect(() => () => typing.stop())

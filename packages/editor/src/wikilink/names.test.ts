@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { noteState } from '../../test/notes'
 import { jumpAt } from './follow'
 import { noteLinks } from './note-links'
-import type { LinkWrite, NoteIndex, NoteRef } from './notes'
+import type { LinkWrite, PlacedIndex, NoteRef } from './notes'
 
 const NOTE = /\.(?:md|url)$/
 const note = (path: string, aliases: string[] = []): NoteRef => ({
@@ -13,16 +13,17 @@ const note = (path: string, aliases: string[] = []): NoteRef => ({
   blocks: [],
   aliases,
 })
-const space = (from: string | null, held: (string | NoteRef)[]): NoteIndex => {
+const space = (from: string | null, held: (string | NoteRef)[]): PlacedIndex => {
   const paths = held.filter((one) => typeof one === 'string')
   return {
     notes: held.flatMap((one) => (typeof one !== 'string' ? [one] : NOTE.test(one) ? [note(one)] : [])),
     files: paths.filter((path) => !path.endsWith('.md')),
     path: from,
+    source: () => 'names',
     read: () => Promise.resolve(null),
   }
 }
-const reached = (index: NoteIndex, link: string) =>
+const reached = (index: PlacedIndex, link: string) =>
   jumpAt(noteState(`see ${link}`, { notes: index }), 'see '.length + 3)?.path
 
 const PLANS = ['Plan.md', 'ideas/Plan.md', 'ideas/Spark.md']

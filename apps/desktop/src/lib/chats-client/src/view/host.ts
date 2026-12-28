@@ -1,6 +1,6 @@
 import type { Message } from '@orden/chats'
 import type { Into, OpenHow } from '@orden/contracts'
-import type { KeyOverrides, LinkPress, LinkWrite, ModeSettings, NoteIndex, NoteOpener } from '@orden/editor'
+import type { KeyOverrides, LinkPress, LinkWrite, ModeSettings, NoteOpener, PlacedIndex } from '@orden/editor'
 import type { Component } from 'svelte'
 import type { Grip } from '../../../ui-kit/src/api'
 import type { ChatEntry } from '../shapes'
@@ -37,7 +37,7 @@ export interface ChatsView {
   linkTarget(from: Into, target: string): string | null
   linksVersion(): number
   locksSeen(): string
-  noteIndex(from: Into): NoteIndex | undefined
+  noteIndex(from: Into): PlacedIndex | undefined
   followNote(from: Into, ...asked: Parameters<NoteOpener>): void
   writeLink(): ((target: LinkWrite) => string) | undefined
   editorModes(): ModeSettings | null

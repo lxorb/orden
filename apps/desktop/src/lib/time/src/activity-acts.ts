@@ -35,6 +35,7 @@ export function countAs(event: MouseEvent, { lane, key, name }: Place): void {
     run: () => time.countAs(lane, key, activity),
   })
   menu.show(
+    'app',
     event,
     [
       ...time.activities

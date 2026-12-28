@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Unlocked } from '@orden/contracts'
   import type { Snippet } from 'svelte'
   import { closeOnBack, layer } from './backstack.svelte'
   import { giveWayBack } from './way-back'
@@ -7,12 +8,12 @@
     open = true,
     onback,
     under = false,
-    escape = false,
+    escape,
     children,
-  }: { open?: boolean; onback: () => unknown; under?: boolean; escape?: boolean; children?: Snippet } = $props()
+  }: { open?: boolean; onback: () => unknown; under?: boolean; escape?: Unlocked; children?: Snippet } = $props()
   const back = () => onback()
   giveWayBack(back)
-  $effect.pre(() => (escape ? layer(open, back) : closeOnBack(open, back, under)))
+  $effect.pre(() => (escape ? layer(escape, open, back) : closeOnBack(open, back, under)))
 </script>
 
 {@render children?.()}

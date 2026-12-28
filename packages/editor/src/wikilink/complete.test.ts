@@ -16,25 +16,26 @@ import { noteState, noteView, shown, typed } from '../../test/notes'
 import { loadCompletion } from '../modes'
 import { tagCompletions } from '../tags'
 import { offeredBlocks, wikilinkCompletions } from './complete'
-import { about, linkNameAt, type LinkWrite, type NoteIndex, type NoteRef } from './notes'
+import { about, linkNameAt, type LinkWrite, type PlacedIndex, type NoteRef } from './notes'
 
 const ENDING = /\.(?:md|canvas\.md)$/
 function note(path: string, headings: string[] = [], more: Partial<NoteRef> = {}): NoteRef {
   const file = path.split('/').pop() ?? path
   return { path, name: file.replace(ENDING, (end) => end.slice(0, -3)), headings, blocks: [], aliases: [], ...more }
 }
-const space = (notes: NoteRef[], more: Partial<NoteIndex> = {}): NoteIndex => ({
+const space = (notes: NoteRef[], more: Partial<PlacedIndex> = {}): PlacedIndex => ({
   notes,
   files: [],
   path: 'One.md',
+  source: () => 'names',
   read: () => Promise.resolve(null),
   ...more,
 })
-const reading = (words: string, path = 'Plan.md', more: Partial<NoteIndex> = {}) =>
+const reading = (words: string, path = 'Plan.md', more: Partial<PlacedIndex> = {}) =>
   space([note(path)], { read: () => Promise.resolve(words), ...more })
 const holding = (path: string, line: number, text: string, id: string | null = null) =>
   vi.fn(() => Promise.resolve([{ path, line, text, id }]))
-const offered = async (marked: string, notes: NoteIndex): Promise<CompletionResult | null> => {
+const offered = async (marked: string, notes: PlacedIndex): Promise<CompletionResult | null> => {
   const state = noteState(marked, { notes })
   return await wikilinkCompletions(new CompletionContext(state, state.selection.main.head, false))
 }
@@ -44,7 +45,7 @@ interface Picking {
   write?: (target: LinkWrite) => string
   name?: (view: EditorView, path: string, line: number) => string | null
 }
-async function picked(marked: string, notes: NoteIndex, label: string, picking: Picking = {}): Promise<string> {
+async function picked(marked: string, notes: PlacedIndex, label: string, picking: Picking = {}): Promise<string> {
   const { write, name = (_view, path, line) => `${path.replace(/\W/g, '')}-${line}` } = picking
   const view: EditorView = noteView(marked, {
     notes,
@@ -69,7 +70,7 @@ const OLD = space([
   note('New.md', ['Summary'], { blocks: ['abd'] }),
 ])
 describe('the rows offered', () => {
-  test.each<[string, NoteIndex, string[]]>([
+  test.each<[string, PlacedIndex, string[]]>([
     ['[[‸', SPACE, ['Plan', 'Spark in ideas', 'The spark in Spark']],
     ['[[Plan#‸', SPACE, ['Today', 'The plan for Monday']],
     ['[[##‸', SPACE, ['Today in Plan', 'The plan for Monday in Plan', 'Sparks in Spark']],
@@ -182,7 +183,7 @@ describe('the rows offered', () => {
 })
 describe('a row picked', () => {
   const FIRST = reading('first para\n\n## Tasks ##\n- Buy milk ^b2c3d4\n', 'Plan.md')
-  test.each<[string, NoteIndex, string, string]>([
+  test.each<[string, PlacedIndex, string, string]>([
     ['[[Spa‸', SPACE, 'Spark in ideas', '[[Spark]]‸'],
     ['[[Boa‸', FILES, 'Board.canvas', '[[Board.canvas]]‸'],
     ['[[Spark#Spa‸', SPACE, 'Sparks', '[[Spark#Sparks]]‸'],
@@ -219,7 +220,7 @@ describe('a row picked', () => {
   })
   const spelled = ({ name, path, from, fragment }: LinkWrite) => `[${name}](${path}|${from}|${fragment ?? ''})`
   const TWO = [note('Docs.md'), note('x/Docs.url')]
-  test.each<[string, NoteIndex, string, string]>([
+  test.each<[string, PlacedIndex, string, string]>([
     ['[[Spa‸', SPACE, 'Spark in ideas', '[Spark](ideas/Spark.md|One.md|)‸'],
     ['[[spa‸', SPACE, 'The spark in Spark', '[The spark](ideas/Spark.md|One.md|)‸'],
     ['[[##spk‸', SPACE, 'Sparks in Spark', '[Spark](ideas/Spark.md|One.md|Sparks)‸'],
