@@ -35,7 +35,7 @@ vi.mock('../../accounts/src/api', () => ({
   api: {
     createSpace: (_token: string, name: string) => {
       world.made.push(name)
-      return Promise.resolve({ space: { id: `r-${name}` } })
+      return Promise.resolve({ space: { id: `r-${name}`, name } })
     },
     setSpaceIcon: () => Promise.resolve(),
   },

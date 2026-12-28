@@ -32,7 +32,12 @@ vi.mock('../../accounts/src/client', async (importOriginal) => {
         world.made.push(name)
         world.asked.push(id)
         await world.onMade?.()
-        return { space: { id: world.takesIds ? id : `made-${name}`, name } }
+        if (!world.takesIds) return { space: { id: `made-${name}`, name } }
+        return { space: { id, name: world.made[world.asked.indexOf(id)] } }
+      },
+      renameSpace: (_token: string, id: string, name: string) => {
+        world.ended.push(`name ${id} ${name}`)
+        return Promise.resolve({ space: { id, name } })
       },
       setSpaceIcon: (_token: string, id: string, icon: string | null) => {
         if (!world.online) return Promise.reject(new TypeError('Failed to fetch'))
@@ -284,6 +289,21 @@ describe('a space whose making was not answered', () => {
       expect(pairs).toContainEqual({ root: `/${name}`, spaceId: world.asked[0], shared: false })
       expect(world.adopted.map((one) => one.name)).toEqual(taken)
     }
+  })
+  test('is one space also when its folder was renamed before the answer, and takes the new name (lxorb/orden-issues#3224)', async () => {
+    signedIn('a', ['Plans'])
+    keepApart('a', ['/Plans'])
+    const { pairs, pairing: held } = pairing()
+    await expect(pairSpaces('token-a', held)).rejects.toThrow('Failed to fetch')
+    const id = world.asked[0] ?? ''
+    listed(id, 'Plans 2')
+    listed('a-other', 'Plans 2')
+    world.onMade = null
+    await pairSpaces('token-a', held)
+    expect(world.asked).toEqual([id, id])
+    expect(world.made).toEqual(['Plans 2', 'Plans 2 2'])
+    expect(world.ended).toEqual([`name ${id} Plans 2 2`])
+    expect(pairs.filter((one) => one.spaceId === id)).toEqual([{ root: '/Plans 2 2', spaceId: id, shared: false }])
   })
   test('is asked for by another id once the account refuses the first (lxorb/orden-issues#3224)', async () => {
     const { ApiError } = await import('../../accounts/src/api')

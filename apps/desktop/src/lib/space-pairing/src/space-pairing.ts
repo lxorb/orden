@@ -17,7 +17,7 @@ import { mendSharedCopies } from './shared-copies'
 import { log, nameOf, samePath, invoke, readText, quietly } from '../../platform/src/api'
 import { returning } from '../../sync-left/src/api'
 import { workspace } from '../../workspace/src/api'
-import { endsOwed, holder, iconSent, orderSent, settleEnds, settleNames } from '../../space-owed/src/api'
+import { endsOwed, holder, iconSent, orderSent, sendName, settleEnds, settleNames } from '../../space-owed/src/api'
 
 const inTheAir = new WeakMap<SyncPairing, Promise<void>>()
 let last: Promise<unknown> = Promise.resolve()
@@ -160,6 +160,7 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
       if (archived.ok) await archived.value.made({ id: remote.id, root })
       leaveSpaces(who, [root])
       keepHomes(who, [{ root, spaceId: remote.id }])
+      if (remote.name !== name) await sendName(token, who, remote.id, name)
     }
   }
   if (seeded !== null && pairing.pairs().some((one) => samePath(one.root, seeded))) forgetSeedSpace()
