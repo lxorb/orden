@@ -37,7 +37,6 @@ function onScreen(args: Record<string, unknown>): boolean {
 async function crate(command: string, args: Record<string, unknown>): Promise<unknown> {
   if (command === 'web_pause') {
     await later(args.paused === true ? 20 : thawing)
-    if (args.paused === true) drawn(String(args.tab), false)
     return true
   }
   if (command === 'web_look') throw new Error('that page said nothing')
@@ -69,7 +68,6 @@ vi.mock('../../windows/src/api', () => ({
   },
 }))
 const { pages } = await import('./pages.svelte')
-const { awayFrom } = await import('./placing')
 await Promise.all([
   import('./web-data.svelte').then((one) => one.merged()),
   import('./permissions.svelte'),
@@ -123,11 +121,13 @@ async function burst(from: string, frozen: boolean): Promise<void> {
   const before = order.at(-2) ?? from
   await switched(from, order)
   const stopped = Date.now()
+  const stood = [last, before, ...shown]
   await run(3000)
   const after = frames.filter((frame) => frame.at >= stopped)
-  const strays = after.filter((frame) => frame.shown.some((tab) => tab !== last && tab !== before))
+  const strays = after.filter((frame) => !frame.shown.every((tab) => stood.includes(tab)))
   expect(strays, 'a page switched away from earlier was shown after the last switch').toEqual([])
-  expect(membership(after, before).slice(1), 'the page left last came back').not.toContain(true)
+  for (const tab of TABS.filter((one) => one !== last))
+    expect(membership(after, tab).slice(1), 'a page left came back').not.toContain(true)
   expect(membership(after, last).slice(1), 'the last page went away again').not.toContain(false)
   expect(frames.at(-1)?.shown).toEqual([last])
 }
@@ -196,9 +196,37 @@ describe('a switch that lands late', () => {
     await run(1000)
     const placed = calls
       .slice(left)
-      .filter((one) => one.command === 'web_place' && one.args.tab === 'pm' && one.args.visible === true)
+      .filter((one) => one.command === 'web_place' && one.args.tab === 'pm' && onScreen(one.args))
       .map((one) => one.args.pane)
-    expect(placed).toEqual([awayFrom(PANE).pane, PANE])
+    expect(placed).toEqual([PANE])
+  })
+})
+describe('a pane that three pages pass through', () => {
+  test('holds the page picked last but one alone, and not the one before it, while the third has not drawn', async () => {
+    await opened()
+    pages.hide('pm')
+    void pages.show('wa', SITE + 'wa', PANE)
+    const sent = () => calls.some(({ args }) => args.tab === 'wa' && onScreen(args))
+    calls.length = 0
+    await vi.waitFor(() => expect(sent()).toBe(true), { interval: 1 })
+    draws = false
+    pages.hide('wa')
+    void pages.show('dc', SITE + 'dc', PANE)
+    await run(500)
+    expect([...shown]).toEqual(['wa'])
+  })
+  test('is never empty when a page is left and picked again before it was put away', async () => {
+    await opened()
+    pages.hide('pm')
+    void pages.show('wa', SITE + 'wa', PANE)
+    const put = () => calls.some(({ command, args }) => command === 'web_place' && args.tab === 'pm' && !args.visible)
+    calls.length = 0
+    await vi.waitFor(() => expect(put()).toBe(true), { interval: 1 })
+    pages.hide('wa')
+    void pages.show('pm', SITE + 'pm', PANE)
+    await run(1000)
+    expect(frames.filter((frame) => frame.shown.length === 0)).toEqual([])
+    expect(frames.at(-1)?.shown).toEqual(['pm'])
   })
 })
 describe('a page that never says it drew', () => {

@@ -23,24 +23,22 @@ import { placeOf, placeKept } from './place'
 import {
   awayFrom,
   type Foot,
-  type Hold,
   type Life,
   type LifeEvent,
   next,
   NONE,
   type Layering,
-  type Light,
-  lightOf,
-  meets,
+  lateAfter,
+  holds,
   NOTHING,
   type Over,
+  NOWHERE,
+  type Place,
+  placed,
+  type PlaceEvent,
   type Placement,
   placementOf,
   type Rect,
-  type Room,
-  type Stand,
-  type Veil,
-  veilOver,
   type Watch,
   watchOf,
 } from './placing'
@@ -69,9 +67,7 @@ const listeners = door(() =>
 )
 const SHOT_KEEPS = 400
 const LOOK_WAITS = 500
-const BLANK_WAITS = 3000
 const ARRIVES = 3000
-const COVERED_RESTS = 30_000
 export function sceneOf(page: Page, pane: Rect | null = page.pane): string {
   return JSON.stringify([page.url, page.at, pane?.width, pane?.height, globalThis.devicePixelRatio])
 }
@@ -132,21 +128,38 @@ export class Page {
   get standing(): boolean {
     return 'going' in this.life && this.life.going === null
   }
-  get blank(): boolean {
-    return 'painted' in this.life && !this.life.painted
+  place = $state.raw<Place>(NOWHERE)
+  get sent(): Placement | null {
+    return this.place.sent
+  }
+  get lent(): boolean {
+    return this.place.lent
+  }
+  get onScreen(): boolean {
+    return this.place.stand === 'in'
+  }
+  get wanted(): boolean {
+    return this.place.stand !== 'out'
+  }
+  get shown(): boolean {
+    const { light, veil, landed } = this.place
+    return this.onScreen && light === 'lit' && landed?.visible === true && (!landed.away || veil !== 'no')
+  }
+  get coming(): boolean {
+    return this.live && this.place.light !== 'opening' && !this.shown
   }
   framing = $state<Framing>('card')
   opening: Promise<void> | null = null
-  room: Room | null = null
   placing: Latest | null = null
-  sent: Placement | null = null
   said = ''
+  waits: number | null = null
+  late: ReturnType<typeof setTimeout> | undefined
   upgrade: Upgrade | null = null
   typing: 'no' | 'yes' | 'moved' = 'no'
   shot = $state<string | null>(null)
   under = $state.raw<{ picture: string; scene: string } | null>(null)
   get grounded(): boolean {
-    const pane = this.room?.pane ?? null
+    const pane = this.place.room?.pane ?? null
     return !!this.under && this.under.picture === this.shot && this.under.scene === sceneOf(this, pane)
   }
   shotAt = 0
@@ -154,11 +167,6 @@ export class Page {
   watched: Watch = 'none'
   drawn = Promise.resolve()
   stirred = true
-  blanking: ReturnType<typeof setTimeout> | undefined
-  shown = $state(false)
-  get coming(): boolean {
-    return this.live && !this.blank && !this.shown
-  }
   path: string | null = null
   at = $state<string | null>(null)
   landed: string | null = null
@@ -185,19 +193,6 @@ export class Page {
   loaded(loading: boolean) {
     this.arriving = loading ? Infinity : Date.now() + ARRIVES
   }
-  stand: Stand = 'out'
-  light: Light = 'lit'
-  veil: Veil = 'no'
-  get onScreen(): boolean {
-    return this.stand === 'in'
-  }
-  get wanted(): boolean {
-    return this.stand === 'in' || this.stand === 'coming'
-  }
-  lent = false
-  mayGo = false
-  dozing = false
-  nodding: ReturnType<typeof setTimeout> | undefined
   playing = $state(false)
   muted = $state(false)
   filling = $state(false)
@@ -228,15 +223,6 @@ class Pages {
     this.held.set(tabId, made)
     return made
   }
-  iconOf(tabId: string): string | null {
-    return this.held.get(tabId)?.icon ?? null
-  }
-  loadingOf(tabId: string): boolean {
-    return this.held.get(tabId)?.loading ?? false
-  }
-  lentOf(tabId: string): boolean {
-    return this.held.get(tabId)?.lent ?? false
-  }
   async losing(tabId: string): Promise<boolean> {
     const page = this.held.get(tabId)
     if (!page?.live) return false
@@ -249,15 +235,42 @@ class Pages {
   typedInto(tabId: string): boolean {
     return (this.held.get(tabId)?.halfTyped ?? null) !== null
   }
+  act(tabId: string, page: Page, event: PlaceEvent): void {
+    page.place = placed(page.place, event)
+    const waits = page.live && this.held.get(tabId) === page ? lateAfter(page.place) : null
+    if (waits !== page.waits) {
+      clearTimeout(page.late)
+      page.waits = waits
+      if (waits !== null) page.late = setTimeout(() => this.act(tabId, page, { to: 'late' }), waits)
+    }
+    this.stage()
+  }
+  private staging = false
+  private stage(): void {
+    if (this.staging || !isDesktop) return
+    this.staging = true
+    void Promise.resolve().then(() => {
+      this.staging = false
+      for (const [tabId, page] of this.each()) {
+        if (page.place.forgotten && !holds(page.place, this.after(page))) this.drop(tabId)
+        else unawaited(this.settle(tabId, page))
+      }
+    })
+  }
+  private after(page: Page): Page[] {
+    const shown = [...this.held.values()]
+    return shown.slice(shown.indexOf(page) + 1)
+  }
   async show(tabId: string, url: string, pane: Rect, over: Over = NOTHING): Promise<void> {
     this.gone.delete(tabId)
     const page = this.of(tabId)
+    if (!page.onScreen) {
+      this.held.delete(tabId)
+      this.held.set(tabId, page)
+    }
     this.wake(page)
     page.url ??= url
-    page.stand = 'in'
-    page.mayGo = false
-    page.room = { ...over, pane }
-    this.cover(page)
+    this.act(tabId, page, { to: 'show', room: { ...over, pane }, still: this.still })
     if (!isDesktop) {
       page.become({ to: 'open', url })
       page.become({ to: 'opened', store: null })
@@ -268,25 +281,19 @@ class Pages {
     if (!page.live) return this.build(tabId, page)
     await this.thaw(tabId)
     await this.settle(tabId, page)
-    if (page.veil === 'asked') unawaited(this.veiled(tabId, page))
-  }
-  private cover(page: Page): void {
-    const covered = this.still || page.room?.dimmed === true
-    page.veil = veilOver(page.veil, covered, page.sent?.visible === true && !page.sent.away)
+    if (page.place.veil === 'asked') unawaited(this.veiled(tabId, page))
   }
   private async veiled(tabId: string, page: Page, held = false): Promise<void> {
     await (await still()).stoodIn(this, tabId, page, held)
   }
   private opens(page: Page, work: Promise<unknown>): Promise<void> {
-    const opened = () => {
-      page.opening = null
-    }
-    page.opening = work.then(opened, opened)
-    return page.opening
+    const opened = () => void (page.opening = null)
+    return (page.opening = work.then(opened, opened))
   }
   async build(tabId: string, page: Page): Promise<void> {
-    if (!page.room) return
-    await this.opens(page, this.open(tabId, page, page.room.pane))
+    const { room } = page.place
+    if (!room) return
+    await this.opens(page, this.open(tabId, page, room.pane))
     const { life } = page
     if (this.held.get(tabId) !== page) return page.live ? this.closed(tabId, page, { to: 'close' }, false) : undefined
     if (life.at === 'none') return this.build(tabId, page)
@@ -297,8 +304,8 @@ class Pages {
       return
     }
     if (life.going !== null) unawaited(this.go(tabId, life.going, page.upgrade))
-    if (page.onScreen || page.lent) await this.settle(tabId, page)
-    else this.hide(tabId)
+    await this.settle(tabId, page)
+    if (!page.wanted && !page.lent) unawaited(this.rest(tabId))
   }
   private async shut(tab: string, keep: boolean): Promise<void> {
     const closed = Promise.all([this.closing.get(tab), invoke('web_close', { tab, keep }).catch(() => undefined)])
@@ -323,10 +330,6 @@ class Pages {
       const kept = placeOf(page.path)
       const here = kept?.url === page.url ? kept : null
       const trail = here?.trail ?? []
-      clearTimeout(page.blanking)
-      page.shown = false
-      page.sent = null
-      page.light = 'lit'
       page.watched = 'none'
       const { home: store, url } = page
       if (url === null) return
@@ -345,91 +348,49 @@ class Pages {
         await this.shut(tabId, true)
         return
       }
-      page.blanking = setTimeout(() => this.painted(tabId, page), BLANK_WAITS)
+      this.act(tabId, page, { to: 'still', on: this.still })
       unawaited(this.bound())
     } catch {
       await this.shut(tabId, false)
       page.become({ to: 'failed' })
     }
   }
-  painted(tabId: string, page: Page): void {
-    clearTimeout(page.blanking)
-    if (page.light === 'waking') page.light = 'lit'
-    else if (page.blank) page.become({ to: 'painted' })
-    else return
-    void this.settle(tabId, page)
-  }
-  private placementOf(page: Page): Placement | null {
-    const { room, blank, stand, light, lent, veil, dozing, grounded } = page
-    const { hold } = this
-    return placementOf({ room, blank, stand, light, lent, hold, veil, dozing, grounded, layering }, page.sent)
-  }
-  private doze(tabId: string, page: Page, covered: boolean): void {
-    if (covered === (page.nodding !== undefined)) return
-    clearTimeout(page.nodding)
-    page.nodding = undefined
-    page.dozing = false
-    if (!covered) return
-    page.nodding = setTimeout(() => {
-      page.dozing = true
-      void this.settle(tabId, page)
-    }, COVERED_RESTS)
-  }
   settle(tabId: string, page: Page): Promise<void> {
     page.placing ??= new Latest(() => this.send(tabId, page))
     return page.placing.put()
   }
   private async send(tabId: string, page: Page): Promise<void> {
-    if (!page.live || this.held.get(tabId) !== page) return
-    const { room, onScreen, stand } = page
-    const one = this.placementOf(page)
-    if (!one || !room) return
+    if (!page.live || page.opening || this.held.get(tabId) !== page) return
+    const { room } = page.place
+    const { onScreen } = page
+    const one = placementOf(page, this.after(page), layering)
+    if (!one || !room || (!one.visible && page.sent?.visible === false)) return
     const { pane, visible, takes, frame, cut } = one
     const args = { tab: tabId, pane, visible, takes, frame, cut, corner: one.corner ?? cardCorner() }
     const said = JSON.stringify([args, globalThis.devicePixelRatio])
     if (!page.sent || page.said !== said) {
-      page.sent = one
       page.said = said
+      this.act(tabId, page, { to: 'send', as: one })
       try {
         layered(await invoke('web_place', args))
       } catch {
         if (page.sent !== one || this.held.get(tabId) !== page) return
-        page.sent = null
         if (visible && onScreen) await this.closed(tabId, page, { to: 'close' })
+        else this.act(tabId, page, { to: 'blank' })
         return
       }
+      if (page.sent !== one) return
+      this.act(tabId, page, { to: 'landed' })
     }
-    if (stand === 'leaving') return
-    const was = page.light
-    page.light = lightOf(was, one)
-    if (page.light === 'waking' && was !== 'waking') {
-      clearTimeout(page.blanking)
-      page.blanking = setTimeout(() => this.painted(tabId, page), BLANK_WAITS)
-    }
-    page.shown = onScreen && page.light === 'lit'
     if (page.shown) {
       if (page.pane?.width !== pane.width || page.pane.height !== pane.height) page.shot = null
       page.pane = room.pane
     }
-    this.doze(tabId, page, onScreen && cut?.all === true)
     this.watch(tabId, page)
-    this.makeWay()
-  }
-  private comesInto({ pane }: Room): boolean {
-    const over = (one?: Rect | null) => !!one && meets(one, pane)
-    return this.inPlace().some(([, one]) => !one.blank && over(one.room?.pane) && (one.coming || !over(one.pane)))
-  }
-  private makeWay(): void {
-    for (const [tabId, page] of this.held) {
-      if (page.stand !== 'leaving' || (page.room && this.comesInto(page.room))) continue
-      page.stand = 'out'
-      if (page.mayGo) this.drop(tabId)
-      else void this.settle(tabId, page)
-    }
   }
   private watch(tabId: string, page: Page): void {
-    const { room, stand, light, veil } = page
-    const watch = watchOf({ room, stand, light, hold: this.hold, veil })
+    const { room } = page.place
+    const watch = watchOf(page.place, this.still)
     const turned = watch !== page.watched
     page.watched = watch
     if (watch !== 'sharp') page.under = null
@@ -438,53 +399,43 @@ class Pages {
     if (watch === 'none' || watch === 'first' || (page.shot && !turned)) return
     unawaited(watch === 'sharp' ? this.retake(tabId, page) : this.shoot(tabId))
   }
-  private hold = $state<Hold>('none')
-  get still(): boolean {
-    return this.hold !== 'none'
-  }
+  still = $state(false)
   private inPlace(): [string, Page][] {
     return this.each().filter(([, page]) => isDesktop && page.live && page.onScreen)
   }
+  private hold(on: boolean): [string, Page][] {
+    this.still = on
+    for (const [tabId, page] of this.held) this.act(tabId, page, { to: 'still', on })
+    return this.inPlace()
+  }
   holdStill(): Promise<void> | null {
-    this.hold = 'waits'
-    const shown = this.inPlace()
+    const shown = this.hold(true)
     if (shown.length === 0) return null
     const held = shown.map(async ([tabId, page]) => {
-      this.cover(page)
       await this.veiled(tabId, page, true)
       unawaited(this.shoot(tabId, true))
     })
     return Promise.all(held).then(() => undefined)
   }
   clearWay(): void {
-    this.hold = 'moves'
-    for (const [tabId, page] of this.inPlace()) unawaited(this.settle(tabId, page))
+    for (const [tabId, page] of this.held) this.act(tabId, page, { to: 'pictured' })
   }
   async letGo(): Promise<void> {
-    this.hold = 'none'
-    const shown = this.inPlace()
-    for (const [, page] of shown) this.cover(page)
-    await Promise.all(shown.map(([tabId, page]) => this.settle(tabId, page)))
+    await Promise.all(this.hold(false).map(([tabId, page]) => this.settle(tabId, page)))
   }
   rouse(tabId: string): void {
     const page = this.held.get(tabId)
-    if (!isDesktop || !page?.live || page.stand !== 'out' || !page.room) return
+    if (!isDesktop || !page?.live || page.wanted || !page.place.room) return
     this.wake(page)
-    page.stand = 'coming'
-    void this.thaw(tabId).then(() => this.settle(tabId, page))
+    this.act(tabId, page, { to: 'rouse' })
+    unawaited(this.thaw(tabId))
   }
   hide(tabId: string) {
     const page = this.held.get(tabId)
     if (!page) return
-    if (page.onScreen) page.stand = 'leaving'
-    else if (page.stand === 'coming') page.stand = 'out'
+    this.act(tabId, page, { to: 'hide' })
     page.looked = Date.now()
-    if (!isDesktop) return
-    void Promise.resolve().then(() => {
-      this.makeWay()
-      return this.settle(tabId, page)
-    })
-    unawaited(this.rest(tabId))
+    if (isDesktop) unawaited(this.rest(tabId))
   }
   async rest(tabId: string): Promise<void> {
     await this.look(tabId)
@@ -492,7 +443,7 @@ class Pages {
   }
   freeze(tabId: string) {
     const page = this.held.get(tabId)
-    if (!isDesktop || !page?.live || page.frozen || page.onScreen || page.lent) return
+    if (!isDesktop || !page?.live || page.frozen || page.wanted || page.lent) return
     page.become({ to: 'frozen', on: true })
     void sleeping().then((one) => one.lull(this, tabId, page))
   }
@@ -519,10 +470,8 @@ class Pages {
   private closed(tabId: string, page: Page, event: LifeEvent, keep = true): Promise<void> {
     page.become(event)
     page.playing = false
-    page.sent = null
     clearTimeout(page.resting)
-    this.doze(tabId, page, false)
-    this.makeWay()
+    this.act(tabId, page, { to: 'blank' })
     return this.shut(tabId, keep)
   }
   async ended(tabId: string, failure: NotArrived | null = null): Promise<void> {
@@ -695,14 +644,13 @@ class Pages {
     if (!isDesktop || !page.live) this.drop(tabId)
     else {
       void this.look(tabId).then(() => {
-        page.mayGo = this.gone.has(tabId)
-        if (page.mayGo && page.stand !== 'leaving') this.drop(tabId)
+        if (this.gone.has(tabId)) this.act(tabId, page, { to: 'forget' })
       })
     }
   }
   private drop(tabId: string): void {
+    clearTimeout(this.held.get(tabId)?.late)
     this.held.delete(tabId)
-    this.makeWay()
     if (!this.each().some(([, page]) => page.inPrivate)) {
       void untilLoaded(() => import('./permissions.svelte')).then(({ grants }) => grants.leftPrivate())
     }
@@ -758,10 +706,10 @@ class Pages {
         if (opens(said)) page.blocked = said.url
       })
       await hear('orden://web-drew', (page, { tab, picture }) => {
-        if (page.light === 'waking') this.painted(tab, page)
+        if (page.place.light === 'waking') this.act(tab, page, { to: 'drew' })
         else void stills.drew(this, tab, picture)
       })
-      await hear('orden://web-painted', (page, { tab }) => this.painted(tab, page))
+      await hear('orden://web-painted', (page, { tab }) => this.act(tab, page, { to: 'drew' }))
       stills.watchGround()
       await asks.hearAsks(hearHere)
       pointed.watchOver()
@@ -833,7 +781,7 @@ class Pages {
         const ended = was && !on
         if (ended) {
           page.landed ??= page.url
-          if (page.blank) this.painted(tab, page)
+          if (page.place.light === 'opening') this.act(tab, page, { to: 'drew' })
           page.shot = null
         }
         const placed = this.settle(tab, page)
@@ -854,8 +802,8 @@ providePort('web.pages', {
   of: (tab) => pages.of(tab),
   tabs: () => pages.each().map(([tab]) => tab),
   addressOf: (tab) => pages.addressOf(tab),
-  loadingOf: (tab) => pages.loadingOf(tab),
-  lentOf: (tab) => pages.lentOf(tab),
+  loadingOf: (tab) => pages.peek(tab)?.loading ?? false,
+  lentOf: (tab) => pages.peek(tab)?.lent ?? false,
   losing: (tab) => pages.losing(tab),
   reload: (tab) => pages.step(tab, 'reload'),
   park: (tab, hidden) => pages.park(tab, (page) => !hidden || !page.onScreen),
@@ -877,7 +825,7 @@ providePort('web.pages', {
   shoot: (tab) => pages.shoot(tab),
   clip: (tab, selection) => pages.read(tab, selection),
   faviconOf: (url) => favicons.of(url),
-  iconOf: (tab) => pages.iconOf(tab),
+  iconOf: (tab) => pages.peek(tab)?.icon ?? null,
   holdStill: () => pages.holdStill(),
   clearWay: () => pages.clearWay(),
   letGo: () => pages.letGo(),

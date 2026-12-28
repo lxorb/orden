@@ -64,7 +64,7 @@ export async function stoodIn(pages: Held, tabId: string, page: Page, held: bool
     if (!held || !page.shot) await pages.shoot(tabId, held)
     await page.drawn
   } finally {
-    if (page.veil === 'asked') page.veil = 'stands'
+    pages.act(tabId, page, { to: 'pictured' })
     await pages.settle(tabId, page)
   }
 }

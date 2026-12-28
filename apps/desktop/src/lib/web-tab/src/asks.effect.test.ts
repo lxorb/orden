@@ -31,9 +31,9 @@ Object.assign(Element.prototype, {
   },
 })
 test('a row of the page’s menu, or of its submenu, answers the page with its command, and the menu lights its first row only when keys opened it (#2481)', async () => {
-  Object.assign(pages.of('t'), {
-    sent: { pane: { x: 0, y: 40, width: 800, height: 560 }, visible: true, frame: null, cut: null },
-  })
+  const pane = { x: 0, y: 40, width: 800, height: 560 }
+  const as = { pane, visible: true, takes: true, away: false, frame: null, cut: null }
+  pages.act('t', pages.of('t'), { to: 'send', as })
   const ContextMenu = (await import('../../context-menu/src/ContextMenu.svelte')).default
   const target = document.createElement('div')
   document.body.append(target)

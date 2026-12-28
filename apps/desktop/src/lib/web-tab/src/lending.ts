@@ -8,10 +8,9 @@ export async function lend(tabId: string, as: WebLent): Promise<void> {
   page.url ??= as.url
   page.path = as.path
   if (!page.live) page.own = as.own
-  page.lent = true
+  pages.act(tabId, page, { to: 'lend', room: UNSEEN })
   while (page.opening) await page.opening
   if (page.onScreen || page.url === null || page.life.at === 'over') return
-  page.room ??= UNSEEN
   if (!page.live) return pages.build(tabId, page)
   await pages.thaw(tabId)
   await pages.settle(tabId, page)
@@ -19,6 +18,6 @@ export async function lend(tabId: string, as: WebLent): Promise<void> {
 export function unlend(tabId: string): void {
   const page = pages.peek(tabId)
   if (!page?.lent) return
-  page.lent = false
+  pages.act(tabId, page, { to: 'unlend' })
   if (!page.onScreen) pages.hide(tabId)
 }

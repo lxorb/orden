@@ -36,7 +36,6 @@ const EVENTS: LifeEvent[] = [
   { to: 'failed' },
   { to: 'close' },
   { to: 'again' },
-  { to: 'painted' },
   { to: 'over', failure: null },
   { to: 'go', url: SITE },
   { to: 'go', url: 'https://b.example/' },

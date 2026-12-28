@@ -75,7 +75,8 @@ vi.mock('../../windows/src/api', () => ({
   },
 }))
 const { cardCorner, pages } = await import('./pages.svelte')
-const { ALL, awayFrom, lightOf, NOTHING, OUT_OF_THE_WAY, placementOf, watchOf } = await import('./placing')
+const { ALL, awayFrom, inPane, NOTHING, NOWHERE, OUT_OF_THE_WAY, placed, placementOf, watchOf } =
+  await import('./placing')
 const lending = await (await import('./api')).webLending()
 const { webPages } = await import('@orden/contracts')
 const { keyboardFor } = await import('../../platform/src/api')
@@ -728,18 +729,18 @@ describe('a page out of sight', () => {
     await settle()
     expect(lulls('t0')).toEqual([])
   })
-  test('comes back as it was: woken before it is placed, never built again', async () => {
+  test('comes back as it was: placed as it wakes, never built again', async () => {
     await built('t0')
     away('t0', 30)
     pages.retime()
     await vi.waitFor(() => expect(lulls('t0')).toEqual([true]))
     calls.length = 0
     await pages.show('t0', SITE, PANE)
-    expect(commands()).toEqual(['web_pause', 'web_place', 'web_watch_drawing'])
+    expect(commands()).toEqual(['web_place', 'web_watch_drawing', 'web_pause'])
     expect(last('web_pause')).toMatchObject({ tab: 't0', paused: false })
     expect(last('web_place')).toMatchObject({ tab: 't0', visible: true })
   })
-  test('a thaw waits for a freeze still on its way, so the page shown is never hidden', async () => {
+  test('a thaw waits for a freeze still on its way, so the page shown never stays frozen', async () => {
     await built('t0')
     let answer = (): void => undefined
     pausing = new Promise<void>((go) => (answer = go))
@@ -749,15 +750,11 @@ describe('a page out of sight', () => {
     const showing = pages.show('t0', SITE, PANE)
     await settle()
     expect(lulls('t0')).toEqual([true])
-    expect(last('web_place')?.visible).toBe(false)
     pausing = null
     answer()
     await showing
-    const order = calls
-      .filter((one) => one.command === 'web_pause' || one.command === 'web_place')
-      .slice(-3)
-      .map((one) => `${one.command} ${String(one.args.paused ?? one.args.visible)}`)
-    expect(order).toEqual(['web_pause true', 'web_pause false', 'web_place true'])
+    expect(lulls('t0')).toEqual([true, false])
+    expect(last('web_place')?.visible).toBe(true)
   })
   test('a swipe begun over a page puts an old picture aside and takes a fresh one', async () => {
     await built('t0')
@@ -1373,7 +1370,8 @@ describe('a page the overview opens over (lxorb/orden-issues#2899)', () => {
     await vi.waitFor(() => expect(last('web_place')).toMatchObject(AWAY))
   })
   test('is pictured too when it was not in its place yet', async () => {
-    Object.assign(pages.of('a'), { sent: null, said: null, shown: false })
+    pages.act('a', pages.of('a'), { to: 'blank' })
+    pages.act('a', pages.of('a'), { to: 'drew' })
     const holding = pages.holdStill()
     landed()
     await holding
@@ -1542,94 +1540,145 @@ describe('two web tabs switched in one pane', () => {
     expect(places().filter(([tab]) => tab === 'u1')).toEqual([['u1', 'away']])
   })
 })
-describe('where a page stands, in every state it can be in', () => {
+describe('where pages stand, in every state and every order', () => {
+  type Place = typeof NOWHERE
+  type PlaceEvent = Parameters<typeof placed>[1]
+  type Layering = Parameters<typeof placementOf>[2]
   const pane = { x: 40, y: 30, width: 800, height: 600 }
   const cut = { all: false, hollows: [{ x: 10, y: 10, width: 100, height: 100, radius: 8 }] }
-  const wider = { all: false, hollows: [{ x: 0, y: 0, width: 120, height: 120, radius: 18 }] }
-  const COVERS = {
-    nothing: NOTHING,
-    shadow: { ...NOTHING, shaded: wider },
-    layer: { ...NOTHING, cut, shaded: wider },
-  }
+  const shaded = { all: false, hollows: [{ x: 0, y: 0, width: 120, height: 120, radius: 18 }] }
   const both = [false, true]
-  const lit = Object.values(COVERS).flatMap((over) =>
-    both.flatMap((blank) =>
-      (['out', 'coming', 'leaving', 'in'] as const).flatMap((stand) =>
-        both.flatMap((lent) =>
-          (['none', 'waits', 'moves'] as const).flatMap((hold) =>
-            (['no', 'asked', 'stands'] as const).flatMap((veil) =>
-              both.flatMap((dozing) =>
-                both.flatMap((grounded) =>
-                  (['cut', 'hollows'] as const).map((layering) => ({
-                    room: { ...over, pane },
-                    blank,
-                    stand,
-                    lent,
-                    hold,
-                    veil,
-                    dozing,
-                    grounded,
-                    layering,
-                  })),
-                ),
-              ),
-            ),
+  const states = [NOTHING, { ...NOTHING, shaded }, { ...NOTHING, cut, shaded }].flatMap((over) =>
+    (['out', 'coming', 'in'] as const).flatMap((stand) =>
+      (['dark', 'waking', 'lit'] as const).flatMap((light) =>
+        (['no', 'asked', 'stands', 'dozes'] as const).flatMap((veil) =>
+          both.flatMap((lent) =>
+            both.map((grounded) => ({
+              place: { ...NOWHERE, room: { ...over, pane }, stand, light, veil, lent },
+              grounded,
+            })),
           ),
         ),
       ),
     ),
   )
-  const states: Parameters<typeof placementOf>[0][] = lit.flatMap((one) =>
-    (['lit', 'waking', 'dark'] as const).map((light) => ({ ...one, light })),
-  )
-  const waits = (one: (typeof states)[0]) => one.blank || one.stand === 'leaving'
-  test('a page that has painted nothing, has no pane, or leaves as another comes in, stays where it is', () => {
-    for (const one of states) expect(placementOf({ ...one, room: null }, null)).toBeNull()
-    for (const one of states.filter(waits)) expect(placementOf(one, null)).toBeNull()
+  test('one page alone is seen in its pane only when it is picked, has drawn and gives way to nothing', () => {
+    for (const layering of ['cut', 'hollows'] as const)
+      for (const one of states) {
+        const { place, grounded } = one
+        const { stand, light, veil, lent, room } = place
+        expect(placementOf({ ...one, place: { ...place, room: null } }, [], layering)).toBeNull()
+        expect(placementOf({ ...one, place: { ...place, light: 'opening' } }, [], layering)).toBeNull()
+        const said = placementOf(one, [], layering)
+        const covered = veil === 'stands' || veil === 'dozes'
+        if (!lent && (stand === 'out' || (stand === 'in' && veil === 'dozes'))) expect(said?.visible).toBe(false)
+        else if (stand !== 'in' || light !== 'lit' || (covered && layering === 'hollows'))
+          expect(said).toEqual(awayFrom(pane))
+        else {
+          expect(said).toMatchObject({ pane, visible: true, takes: true, away: false })
+          expect(said?.cut).toEqual(covered ? ALL : grounded ? room.shaded : room.cut)
+        }
+        const followed = veil !== 'no' ? 'half' : room.shaded ? 'sharp' : 'none'
+        expect(watchOf(place, false)).toBe(light === 'waking' ? 'first' : stand === 'in' ? followed : 'none')
+        expect(watchOf(place, true)).toBe(light === 'waking' ? 'first' : 'none')
+      }
   })
-  test('a page still seen as another comes in takes nothing any more, wherever it stood', () => {
-    const sent = { pane, visible: true, takes: true, away: false, frame: null, cut }
-    for (const one of states.filter((each) => each.stand === 'leaving' && !each.blank))
-      expect(placementOf(one, sent)).toEqual({ ...sent, takes: false })
-  })
-  const drawn = states.filter((one) => !waits(one))
-  test('a page that has left, or is only coming, is never seen in its pane, whoever else is using it', () => {
-    for (const one of drawn.filter((each) => each.stand === 'out' || each.stand === 'coming')) {
-      expect(placementOf(one, null)).toEqual(
-        one.lent || one.stand === 'coming'
-          ? awayFrom(pane)
-          : { pane, visible: false, takes: true, away: false, frame: null, cut: null },
-      )
+
+  interface World {
+    places: Place[]
+    order: number[]
+    flying: boolean[]
+    still: boolean
+    full: boolean
+  }
+  const at = <T>(all: readonly T[], i: number, one: T): T[] => all.map((was, j) => (j === i ? one : was))
+  const same = (one: Place['sent'], other: Place['sent']): boolean =>
+    one?.visible === other?.visible &&
+    one?.away === other?.away &&
+    one?.takes === other?.takes &&
+    one?.cut === other?.cut
+  function walk(count: number, all: boolean, layering: Layering): number {
+    const codes = new Map<string, number>()
+    const known = new WeakMap<Place, number>()
+    const code = (text: string) => codes.get(text) ?? (codes.set(text, codes.size), codes.size - 1)
+    const codeOf = (place: Place) => {
+      const found = known.get(place) ?? code(JSON.stringify(place))
+      known.set(place, found)
+      return found
     }
-  })
-  test('a page in its pane is never over a layer, and gives way whole once its picture stands in or the overview moves', () => {
-    for (const one of drawn.filter((each) => each.stand === 'in')) {
-      const said = placementOf(one, null)
-      const covered = { none: false, waits: one.veil !== 'asked', moves: true }[one.hold] || one.veil === 'stands'
-      if (covered && one.dozing && !one.lent) expect(said?.visible).toBe(false)
-      else if (one.light !== 'lit') expect(said).toEqual(awayFrom(pane))
-      else if (covered && one.layering === 'hollows') expect(said).toEqual(awayFrom(pane))
-      else {
-        expect(said).toMatchObject({ pane, visible: true, away: false })
-        expect(said?.cut).toEqual(covered ? ALL : one.grounded ? one.room?.shaded : one.room?.cut)
+    const seen = new Set<string>()
+    const left: World[] = []
+    const reach = (one: World) => {
+      const key = [...one.places.map(codeOf), one.order, one.flying, one.still, one.full].join()
+      if (seen.has(key)) return
+      seen.add(key)
+      left.push(one)
+    }
+    const no = Array.from({ length: count }, () => false)
+    reach({ places: no.map(() => NOWHERE), order: [], flying: no, still: false, full: false })
+    for (let world = left.pop(); world; world = left.pop()) {
+      const { places, order, flying, still, full } = world
+      const on = (i: number, event: PlaceEvent, from = places) =>
+        from.map((one, j) => (j === i ? placed(one, event) : one))
+      const front = places.findIndex(({ stand }) => stand === 'in')
+      const inside = places.flatMap(({ landed }, i) => (inPane(landed) ? [i] : []))
+      const wrong = (what: string) => expect.fail(`${what}: ${JSON.stringify(world)}`)
+      const next: World[] = []
+      let rests = true
+      places.forEach((place, i) => {
+        const { light, stand, veil, landed, sent, lent, room } = place
+        const later = order.slice(order.indexOf(i) + 1).map((j) => ({ place: places[j] ?? NOWHERE, grounded: false }))
+        const as = placementOf({ place, grounded: false }, later, layering)
+        if (flying[i]) next.push({ ...world, places: on(i, { to: 'landed' }), flying: at(flying, i, false) })
+        else if (as && !same(as, sent)) {
+          if (inPane(as) && as.takes && !(stand === 'in' && light === 'lit'))
+            wrong('a page not picked or not drawn comes')
+          if (inPane(as) && !as.takes && !inPane(landed)) wrong('a page that left comes back')
+          next.push({ ...world, places: on(i, { to: 'send', as }), flying: at(flying, i, true) })
+        }
+        if (flying[i] || next.length > 0) rests = false
+        if (room && (light === 'opening' || light === 'waking')) next.push({ ...world, places: on(i, { to: 'drew' }) })
+        if (i !== front) {
+          const from = front < 0 ? places : on(front, { to: 'hide' })
+          const shown = on(i, { to: 'show', room: { ...NOTHING, pane }, still }, from)
+          next.push({ ...world, places: shown, order: [...order.filter((j) => j !== i), i] })
+        }
+        if (!all) return
+        if (room && stand === 'out') next.push({ ...world, places: on(i, { to: 'rouse' }) })
+        if (veil === 'asked') next.push({ ...world, places: on(i, { to: 'pictured' }) })
+        if (veil === 'stands' && light === 'lit') next.push({ ...world, places: on(i, { to: 'late' }) })
+        if (layering === 'cut') return
+        const lend: PlaceEvent = lent ? { to: 'unlend' } : { to: 'lend', room: { ...NOTHING, pane } }
+        next.push({ ...world, places: on(i, lend) })
+      })
+      const picked = places[front]
+      if (rests && picked?.light !== 'opening') {
+        if (inside.some((i) => i !== front) && picked?.light !== 'waking') wrong('a page stays that nobody picked')
+        if (picked?.light === 'lit' && picked.veil === 'no' && !inside.includes(front))
+          wrong('the picked page is not there')
+      }
+      if (full && inside.length === 0) wrong('the pane is empty between two pages')
+      if (front >= 0) next.push({ ...world, places: on(front, { to: 'hide' }) })
+      if (all)
+        next.push({ ...world, still: !still, places: places.map((one) => placed(one, { to: 'still', on: !still })) })
+      for (const one of next) {
+        const there = one.places.some(({ stand, sent, landed }) => stand === 'in' && inPane(sent) && inPane(landed))
+        const plain = one.places.every(({ veil, light, room }) => veil === 'no' && !(room && light === 'opening'))
+        const goesOn = plain && !one.still && one.places.some(({ stand }) => stand === 'in')
+        reach({ ...one, full: goesOn && (full || there) })
       }
     }
+    return seen.size
+  }
+  test('three pages in one pane, in every order of picks, drawings and answers: it is never empty and never holds a stray', () => {
+    expect(walk(3, false, 'cut')).toBeGreaterThan(10_000)
   })
-  test('its drawing is followed only while something covers it and it is not held still', () => {
-    for (const one of drawn) {
-      const open = one.stand === 'in' && one.hold === 'none'
-      const covered = !open ? 'none' : one.veil !== 'no' ? 'half' : one.room?.shaded ? 'sharp' : 'none'
-      expect(watchOf(one)).toBe(one.light === 'waking' ? 'first' : covered)
-    }
-  })
-  test('a page its host shows again wakes, and only its own drawing lights it', () => {
-    const after = (placed: ReturnType<typeof awayFrom>) =>
-      (['dark', 'waking', 'lit'] as const).map((one) => lightOf(one, placed))
-    for (const away of both) {
-      expect(after({ ...awayFrom(pane), away })).toEqual(['waking', 'waking', 'lit'])
-      expect(after({ ...awayFrom(pane), away, visible: false })).toEqual(['dark', 'dark', 'dark'])
-    }
-  })
+  test.each(['cut', 'hollows'] as const)(
+    'two pages, also roused, covered, under the overview and, where the engine cuts hollows, lent: %s',
+    (layering) => {
+      expect(walk(2, true, layering)).toBeGreaterThan(10_000)
+    },
+  )
 })
 describe('a tab lent to an agent', () => {
   const UNSAID = { url: null, path: null, own: null }
