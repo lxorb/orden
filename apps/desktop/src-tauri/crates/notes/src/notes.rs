@@ -459,21 +459,29 @@ fn ends_so(file: &mut fs::File, was: &Stood) -> std::io::Result<bool> {
     file.read_to_end(&mut end)?;
     Ok(end == was.end)
 }
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Rewrote {
+    size: usize,
+    reads_as_sent: bool,
+}
 #[tauri::command]
 pub async fn rewrite_own(
     app: AppHandle,
     from: String,
     to: String,
     content: String,
-) -> Result<Option<usize>, String> {
+) -> Result<Option<Rewrote>, String> {
     trees_of(&app, &[&from, &to])
         .held_off(move || own_rewritten(&own_path(&app, &from)?, &own_path(&app, &to)?, &content))
         .await
 }
-fn own_rewritten(from: &Path, to: &Path, content: &str) -> Result<Option<usize>, String> {
+fn own_rewritten(from: &Path, to: &Path, content: &str) -> Result<Option<Rewrote>, String> {
     let read = at_most(from, MOST_NOTE_BYTES)?;
     let Some(bytes) = read.and_then(|read| rewritten(&read, content)) else { return Ok(None) };
-    write_atomically(to, &bytes).map(|()| Some(bytes.len()))
+    write_atomically(to, &bytes)?;
+    let readable = u64::try_from(bytes.len()).is_ok_and(|size| size <= MOST_NOTE_BYTES);
+    let reads_as_sent = readable && words_in(&bytes).is_some_and(|words| words == content);
+    Ok(Some(Rewrote { size: bytes.len(), reads_as_sent }))
 }
 #[tauri::command]
 pub async fn write_picked(app: AppHandle, request: Request<'_>) -> Result<(), String> {
@@ -1155,7 +1163,9 @@ mod tests {
         orden_base::paths::put(&old, b"Caf\xe9\r\n").expect("a windows-1252 note");
         assert_eq!(super::own_rewritten(&old, &new, "Caf\u{e9} \u{2615}\n"), Ok(None));
         assert!(!new.exists());
-        assert_eq!(super::own_rewritten(&old, &new, "Caf\u{e9}s\n"), Ok(Some(7)));
+        let wrote = |size, reads_as_sent| Ok(Some(super::Rewrote { size, reads_as_sent }));
+        assert_eq!(super::own_rewritten(&old, &new, "Caf\u{e9}s\n"), wrote(7, false));
+        assert_eq!(super::own_rewritten(&old, &new, "Caf\u{e9}s\r\n"), wrote(7, true));
         assert_eq!(fs::read(&new).expect("the new one"), b"Caf\xe9s\r\n");
         assert_eq!(fs::read(&old).expect("the old one"), b"Caf\xe9\r\n");
     }

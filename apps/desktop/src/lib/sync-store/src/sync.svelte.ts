@@ -189,9 +189,9 @@ class Sync {
     await owes.sendOrder(owes.signIn, owes.who, order)
     await account.loadSpaces().catch(() => undefined)
   }
-  wrote(path: string): void {
-    if (this.here) void this.here.wrote(path)
-    else this.untilEngine((runner) => runner.wrote(path))
+  wrote(path: string, saved?: Parameters<Runner['wrote']>[1]): void {
+    if (this.here) void this.here.wrote(path, saved)
+    else this.untilEngine((runner) => runner.wrote(path, saved))
   }
   mergeable(path: string): void {
     if (this.here) this.here.mergeable(path)

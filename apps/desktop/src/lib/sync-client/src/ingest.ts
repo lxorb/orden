@@ -105,6 +105,8 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
   }
   const full = space.full(path)
   const stamp = core.stampWaiting.get(entry.id)
+  const saved = space.saved.get(entry.id)
+  space.saved.delete(entry.id)
   const seen = await space.disk.look(full)
   if (seen === LEFT) core.readsAgain(entry.id)
   else if (seen.kind === 'unread') readRefused(core, entry)
@@ -126,7 +128,8 @@ async function folding(core: Core, space: SpaceState, entry: EntryRow): Promise<
       await unsynced(core, space, entry, full, read)
       return false
     }
-    if (!(await space.disk.keep(full, doc.text()))) {
+    const typedHere = saved?.words === file && saved.over === written && written === doc.text()
+    if (!typedHere && !(await space.disk.keep(full, doc.text()))) {
       readRefused(core, entry)
       return false
     }

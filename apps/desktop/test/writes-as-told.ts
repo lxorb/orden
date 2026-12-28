@@ -13,7 +13,7 @@ export const writesAsTold: Across = {
     const bytes = held !== undefined && unixLines(held) === known ? held : (known ?? '')
     return write(words, known === null ? 'none' : { kind: 'text', text: known, token: tokenOf(bytes) }).then(() => {
       note.onDisk = words
-      return { words, revision }
+      return { words, revision, over: known }
     })
   },
 }

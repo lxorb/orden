@@ -49,7 +49,7 @@ describe('an open document', () => {
     const found: Across = {
       wroteHere: () => Promise.resolve(),
       listed: () => undefined,
-      writing: (one: NoteDoc) => Promise.resolve({ words: one.text, revision: one.revision }),
+      writing: (one: NoteDoc) => Promise.resolve({ words: one.text, revision: one.revision, over: null }),
     }
     fresh.fetchAcross(() => {
       tries += 1

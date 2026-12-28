@@ -50,6 +50,22 @@ test('a file written by another program takes no word from a note before a versi
   expect(await there.disk.read(full(there, 'Plan.md'))).toBe('Only this.\n')
   expect(versions()).toContain(words)
 })
+test('a save of this app keeps no version of the words it was typed over, only of those it never saw (lxorb/orden-issues#3255)', async () => {
+  const { here } = await two()
+  const at = full(here, 'Plan.md')
+  const written = async (words: string) => {
+    const over = (await here.disk.read(at)) ?? ''
+    await here.disk.typed(at, words)
+    return { words, over }
+  }
+  await here.engine.saved(at, await written('One.\n'))
+  const quick = [await written('Two.\n'), await written('Three.\n'), await written('Four.\n')]
+  await Promise.all(quick.map((one) => here.engine.saved(at, one)))
+  expect(here.disk.kept).toEqual([])
+  await here.disk.typed(at, 'Of another program.\n')
+  await here.engine.saved(at, await written('Five.\n'))
+  expect(here.disk.kept.map(({ text }) => text)).toEqual(['Four.\n'])
+})
 test('a change from the account takes no word from a file before a version holds it (lxorb/orden-issues#3195)', async () => {
   const { here, there } = await two()
   const at = full(here, 'Plan.md')

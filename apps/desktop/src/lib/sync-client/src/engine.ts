@@ -30,7 +30,7 @@ import { claimed, restNoLonger, waitsForBytes, waitsForRight } from './files'
 import { foldedOut, foldIn, hashWritten, type Landing, landing } from './ingest'
 import { away, awayUnder, type LettingGo, stillGoing, trim, used } from './keeping'
 import { isLocal, localPass } from './local'
-import { hiddenPath, nameOf, norm, type SpaceState } from './places'
+import { hiddenPath, nameOf, norm, type Saved, type SpaceState } from './places'
 import { handing, pass, type Passed, pullNow, readOnly, resting, settleDisk } from './pass'
 import { project } from './project'
 import { keepLosers, rejoin, typedSince } from './rejoin'
@@ -865,6 +865,15 @@ export class Engine implements AskedEngine {
       }
       await this.core.commit()
     })
+  }
+  saved(path: string, now: Saved): Promise<void> {
+    const placed = this.placed(path)
+    const id = placed?.space.heldAt(placed.path)?.id
+    if (placed && id !== undefined) {
+      const was = placed.space.saved.get(id)
+      placed.space.saved.set(id, was?.words === now.over ? { ...now, over: was.over } : now)
+    }
+    return this.foreign(path)
   }
   foreign(path: string, folder = false, stamp?: Stamp): Promise<void> {
     return this.hears(path, folder, false, stamp)

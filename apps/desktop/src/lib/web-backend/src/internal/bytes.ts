@@ -69,14 +69,22 @@ export function folderBytes(folder: string): InternalBytes {
   const bytesAt = (path: string, piece?: Piece) =>
     invoke('read_file', { path, ...piece }).then((bytes) => new Uint8Array(bytes), gone(path))
   const land: InternalBytes['land'] = (bytes, was, whole) => invoke('land_own', { path: slot(0), bytes, was, whole })
+  let last: { key: string; text: string } | null = null
   return {
     readText: async (key) => {
+      if (last?.key === key) return last.text
       const read = await invoke('look_note', { path: at(key) })
       if (read.kind === 'unread' && !read.token) throw new Error(`${at(key)} cannot be opened`)
-      return read.kind === 'text' ? read.text : null
+      if (read.kind !== 'text') return null
+      last = { key, text: read.text }
+      return read.text
+    },
+    rewrite: async (from, key, content) => {
+      const wrote = await invoke('rewrite_own', { from: at(from), to: at(key), content })
+      if (wrote?.reads_as_sent) last = { key, text: content }
+      return wrote?.size ?? null
     },
     readTexts: (keys) => readWords(joinPath(folder, '.entries'), keys),
-    rewrite: (from, key, content) => invoke('rewrite_own', { from: at(from), to: at(key), content }),
     read: (key, piece) => bytesAt(at(key), piece),
     write: (key, bytes) => invoke('write_own', { path: at(key), bytes }),
     remove: (key) => invoke('delete_own', { path: at(key) }),

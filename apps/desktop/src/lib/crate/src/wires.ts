@@ -192,6 +192,7 @@ export type ReportOpen = { windows: number; kinds: Record<string, number> }
 export type ReportSystem = { os: string; osVersion: string; arch: string; engine: string }
 export type Resources = { memory?: number; cpu?: number; uptime?: number }
 export type RevivedIn = { place?: WebTabsPlaceIn | null | undefined; trail: readonly string[]; at: number }
+export type Rewrote = { size: number; reads_as_sent: boolean }
 export type Role = 'username' | 'email' | 'password' | 'new-password' | 'totp' | 'cc-name' | 'cc-number' | 'cc-exp' | 'cc-exp-month' | 'cc-exp-year' | 'cc-csc' | 'given-name' | 'additional-name' | 'family-name' | 'name' | 'tel' | 'street-address' | 'address-line2' | 'postal-code' | 'address-level2' | 'address-level1' | 'country' | 'organization' | 'bday' | 'unknown'
 export type RunEnded = { code: number | null; timedOut: boolean; stopped: boolean; err: string }
 export type RunSaid = { out: string } & (RunEnded)
@@ -547,7 +548,7 @@ export interface Commands {
   rename_space: { args: { from: string; name: string }; gives: SpacesSpace }
   restart: { args: {  }; gives: undefined }
   restore_trash: { args: { id: string }; gives: string }
-  rewrite_own: { args: { from: string; to: string; content: string }; gives: number | null }
+  rewrite_own: { args: { from: string; to: string; content: string }; gives: Rewrote | null }
   root_identity: { args: { path: string }; gives: string | null }
   root_there: { args: { path: string }; gives: boolean }
   run_pandoc: { args: { source: string; output: string; format: string; note?: string | null | undefined }; gives: string[] }

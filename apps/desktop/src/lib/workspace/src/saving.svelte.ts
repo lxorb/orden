@@ -30,6 +30,7 @@ type Told =
   | {
       readonly kind: 'written'
       readonly words: string
+      readonly over: string | null
       readonly at: string
       readonly fresh: boolean
       readonly cause: Cause | null | undefined
@@ -336,10 +337,10 @@ export class Saving {
     })
     if (landed === null) return note.path === null ? { kind: 'gone', why: 'its file went' } : DEFERRED
     const cause = note.written(path, nameOf(path), landed.revision)
-    return { kind: 'written', words: landed.words, at: path, fresh, cause }
+    return { kind: 'written', words: landed.words, over: landed.over, at: path, fresh, cause }
   }
   private async wrote(note: NoteDoc, said: Extract<Told, { kind: 'written' }>, made: boolean) {
-    const { at: path, words: content, fresh, cause } = said
+    const { at: path, words: content, over, fresh, cause } = said
     if (!note.dirty) this.ws.wroteAll(path, note.share, content)
     const before = note.live.withoutOwn()
     const by = fresh && !made ? 'here' : { before: made ? null : before, after: note.text }
@@ -356,6 +357,6 @@ export class Saving {
     }
     this.ws.scheduleSession()
     const { sync } = await import('../../sync-store/src/api')
-    sync.wrote(path)
+    sync.wrote(path, over === null ? undefined : { words: content, over })
   }
 }

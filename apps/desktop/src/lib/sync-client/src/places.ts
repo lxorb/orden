@@ -158,6 +158,10 @@ export interface Went {
   readonly from: string
   readonly to: string
 }
+export interface Saved {
+  words: string
+  over: string
+}
 export class SpaceState {
   readonly disk: Looks
   private readonly hands: RootDisk
@@ -173,6 +177,7 @@ export class SpaceState {
     ),
   }
   readonly refusals = new Map<string, Refusal>()
+  readonly saved = new Map<string, Saved>()
   readonly unstacked = new Set<string>()
   reorders = 0
   moves = 0

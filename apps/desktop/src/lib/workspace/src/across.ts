@@ -19,7 +19,7 @@ import {
   type Windows,
   windows as theWindows,
 } from '../../platform/src/api'
-import { meetAcross, type NoteDoc, unixLines } from '../../documents/src/api'
+import { meetAcross, type NoteDoc, unixLines, type Written } from '../../documents/src/api'
 import type { Saved } from '../../link-index/src/api'
 import type { FileOp } from '../../file-ops/src/api'
 import type { Ended } from '../../accounts/src/api'
@@ -46,10 +46,6 @@ export interface Desk {
   gone(note: NoteDoc, path: string): Promise<Absent | null>
   keepVersion(path: string, text: string): Promise<true>
   pause(): Promise<unknown>
-}
-export interface Written {
-  words: string
-  revision: number
 }
 type Seen =
   { disk: string; read: Extract<Read, { kind: 'text' }> } | { disk: null; read: Extract<Read, { kind: 'gone' }> }
@@ -143,7 +139,7 @@ export class Across {
         return null
       }
       const now = this.desk.joined(note)
-      if (handed === 'taken' && !(now && 'landing' in now)) return { words, revision }
+      if (handed === 'taken' && !(now && 'landing' in now)) return { words, revision, over: null }
       if (tries === TRIES) throw new Error(`${path} is on its way into sync`)
       alone = handed === 'none'
     }
@@ -219,7 +215,7 @@ export class Across {
     if (this.elsewhere(note, path)) return null
     note.wentDown(words)
     saidElsewhere(path, words, this.windows)
-    return { words, revision }
+    return { words, revision, over: seen.disk }
   }
   private async send(note: NoteDoc, words: string, write: () => Promise<unknown>) {
     note.goingDown = [...note.goingDown, words]

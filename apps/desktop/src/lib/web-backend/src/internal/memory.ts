@@ -244,7 +244,7 @@ export class MemoryCrate {
         const content = words(bytesOf(this.files.get(from) ?? ''))
         if (content === null) return null
         this.put(to, shaped({ content }, args.content as string))
-        return bytesOf(this.files.get(to) ?? '').length
+        return { size: bytesOf(this.files.get(to) ?? '').length, reads_as_sent: this.words(to) === args.content }
       }
       case 'look_note':
         return this.now(path)

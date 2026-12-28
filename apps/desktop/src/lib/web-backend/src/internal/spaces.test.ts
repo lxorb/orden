@@ -1,4 +1,4 @@
-import { providePort } from '@orden/contracts'
+import { providePort, wasOf } from '@orden/contracts'
 import 'fake-indexeddb/auto'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { memoryStorage } from '../../../../../test/storage'
@@ -511,6 +511,17 @@ describe('a folder moved in as a kept space', () => {
     expect(await readText('/spaces/Notes/Plan.md')).toBe(words)
     await convertAll(workspace('Notes').ws)
     expect(await readText(`${kept('Notes')}/Plan.md`)).toBe(words)
+  })
+  test('has the words of a save sent once, and none of them read back (lxorb/orden-issues#3255)', async () => {
+    const { look, readText, writeNoteOver } = await import('../../../platform/src/api')
+    disk.fill('/spaces/Notes', { 'Plan.md': 'Old.\n' })
+    await convertAll(workspace('Notes').ws)
+    const path = `${kept('Notes')}/Plan.md`
+    const was = wasOf(await look(path))
+    disk.calls.length = 0
+    await writeNoteOver(path, 'New.\n', was)
+    expect(await readText(path)).toBe('New.\n')
+    expect(disk.calls.map(({ command }) => command)).toEqual(['land_own', 'rewrite_own', 'land_own', 'delete_own'])
   })
   test('keeps names of every kind, under a free name where Orden already keeps a space of its own', async () => {
     const odd = ['Ünïcode café.md', '日本語/ノート.md', 'a #b%c&+.md', '😀 smile.md', 'Ω.pages']

@@ -2,8 +2,9 @@ import { portOf, type Was } from '@orden/contracts'
 import { writeNoteOver, quietly } from '../../platform/src/api'
 import type { NoteDoc } from './documents.svelte'
 
-interface Written {
+export interface Written {
   words: string
+  over: string | null
   revision: number
 }
 export interface Across {

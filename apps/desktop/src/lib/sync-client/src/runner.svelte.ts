@@ -61,6 +61,7 @@ import { LiveRelay } from './relay'
 import { failed } from './core'
 import { kindOfName } from './create'
 import { Engine, type AwayFile } from './engine'
+import type { Saved } from './places'
 import { type Ended, isEnded, type Query } from '@orden/scan/search/query'
 import type { Found } from '@orden/scan/search/walk'
 import { type Leadership, leadSync } from './lead'
@@ -1232,10 +1233,12 @@ class Runner {
     if (!this.engine && this.accountId) this.say('sync-mergeable', { path })
     this.mergeables.add(path)
   }
-  async wrote(path: string): Promise<void> {
+  async wrote(path: string, saved?: Saved): Promise<void> {
     const engine = this.mine
     if (!engine) return this.owe(`wrote:${path}`, { kind: 'wrote', path })
-    await engine.foreign(path).catch((error: unknown) => failed(`saved ${path}`, error))
+    await (saved ? engine.saved(path, saved) : engine.foreign(path)).catch((error: unknown) =>
+      failed(`saved ${path}`, error),
+    )
     this.nudge({ paths: [path] })
   }
   private async named(spaceId: string, root: string) {
