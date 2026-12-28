@@ -5,6 +5,7 @@ import { tabOverview, workspace } from '../../workspace/src/api'
 interface View {
   space: string | null
   focused: string
+  keyed: string
   shown: readonly (readonly [string, string | null])[]
   overview: boolean
   focus: Element | null
@@ -14,6 +15,7 @@ const viewNow = (): View | null =>
   tried(() => ({
     space: workspace.activeSpace?.id ?? null,
     focused: workspace.panes.focusedId,
+    keyed: workspace.panes.keyed.id,
     shown: workspace.panes.all.map((pane) => [pane.id, pane.activeTabId] as const),
     overview: tabOverview.open,
     focus: typeof document === 'undefined' ? null : document.activeElement,
@@ -26,6 +28,7 @@ function moved(before: View | null, after: View | null): before is View {
   return (
     before.space !== after.space ||
     before.focused !== after.focused ||
+    before.keyed !== after.keyed ||
     before.overview !== after.overview ||
     before.shown.some(([pane, tab]) => after.shown.some(([id, now]) => id === pane && now !== tab)) ||
     focusMoved(before)
@@ -34,7 +37,8 @@ function moved(before: View | null, after: View | null): before is View {
 async function putBack(view: View): Promise<void> {
   if (view.space !== null && workspace.activeSpace?.id !== view.space) await workspace.showSpace(view.space)
   for (const [pane, tab] of view.shown) workspace.panes.activate(pane, tab)
-  workspace.focusPane(view.focused)
+  workspace.focusPane(view.keyed)
+  if (view.focused !== view.keyed) workspace.panes.pointAt(view.focused)
   tabOverview.open = view.overview
   if (focusMoved(view) && view.focus instanceof HTMLElement) view.focus.focus({ preventScroll: true })
 }

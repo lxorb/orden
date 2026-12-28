@@ -34,3 +34,18 @@ test('a verb never moves what the reader sees: what it moved is put back and hea
   expect(slips).toEqual(['run_command', 'react'])
   unhear()
 })
+test('a view put back leaves the keyboard in its pane, though the pointer rests over another', async () => {
+  const keyed = workspace.panes.focusedId
+  const pointed = workspace.panes.split('row', keyed)?.id ?? ''
+  workspace.focusPane(keyed)
+  workspace.panes.pointAt(pointed)
+  const verbs = verbsOf({
+    run_command: () => {
+      workspace.focusPane(pointed)
+      tabOverview.open = true
+      return done(null)
+    },
+  })
+  await verbs.run_command('run_command', {}, READER, NEVER_OVER)
+  expect([workspace.panes.focusedId, workspace.panes.keyed.id]).toEqual([pointed, keyed])
+})
