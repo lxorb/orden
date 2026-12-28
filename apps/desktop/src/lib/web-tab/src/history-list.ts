@@ -35,14 +35,3 @@ export function dayName(day: number, now: number, locale: string): string {
     year: new Date(day).getFullYear() === new Date(now).getFullYear() ? undefined : 'numeric',
   }).format(day)
 }
-export function onScreen(
-  scrolled: number,
-  height: number,
-  rowHeight: number,
-  count: number,
-  spare = 8,
-): { from: number; to: number } {
-  const from = Math.max(0, Math.floor(scrolled / rowHeight) - spare)
-  const to = Math.min(count, Math.ceil((scrolled + height) / rowHeight) + spare)
-  return { from, to: Math.max(from, to) }
-}

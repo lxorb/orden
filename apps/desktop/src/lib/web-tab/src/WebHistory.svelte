@@ -11,7 +11,8 @@
   import { tabAsk, type TabAsk } from '../../workspace/src/api'
   import { frontTakes, menu } from '../../ui-kit/src/api'
   import { writeField } from '../../ui-controls/src/api'
-  import { dayName, historyRows, onScreen } from './history-list'
+  import { LongList } from '../../windows/src/api'
+  import { dayName, historyRows } from './history-list'
   import { shownHost } from '@orden/scan/web-address'
   import { siteMark } from './pages.svelte'
   import { visited } from './visited'
@@ -31,26 +32,18 @@
   const { kept } = visited
   const list = $derived({ all: kept.value, now: Date.now() })
   let typed = $state('')
-  let scrolled = $state(0)
-  let height = $state(0)
-  let rowHeight = $state(28)
   let box = $state<HTMLElement>()
   let field = $state<HTMLInputElement>()
   const rows = $derived(historyRows(list.all, typed))
-  const shown = $derived(onScreen(scrolled, height, rowHeight, rows.length))
+  const long = new LongList({ items: () => rows, key: (row) => row.key, height: (row) => row || 28 })
   $effect(() => atTop(typed))
   function atTop(_search: string) {
     untrack(() => {
       if (box) box.scrollTop = 0
-      scrolled = 0
     })
   }
   const CLOCK: Intl.DateTimeFormatOptions = { hour: 'numeric', minute: '2-digit' }
   onMount(() => {
-    if (box) {
-      const said = Number.parseFloat(getComputedStyle(box).getPropertyValue('--row-height'))
-      if (said > 0) rowHeight = said
-    }
     if (focused && inSight) frontTakes(field)
   })
   let wasShown = untrack(() => inSight)
@@ -92,15 +85,8 @@
   function focusRow(index: number) {
     let at = Math.min(index, rows.length - 1)
     while (at > 0 && rows[at]?.kind === 'day') at--
-    const room = box
-    if (at < 0 || !room) return
-    const top = at * rowHeight
-    if (top < room.scrollTop) room.scrollTop = top
-    else if (top + rowHeight > room.scrollTop + room.clientHeight) {
-      room.scrollTop = top + rowHeight - room.clientHeight
-    }
-    scrolled = room.scrollTop
-    requestAnimationFrame(() => room.querySelector<HTMLElement>(`[data-row="${String(at)}"]`)?.focus())
+    long.reach(at)
+    requestAnimationFrame(() => box?.querySelector<HTMLElement>(`[data-row="${String(at)}"] .page`)?.focus())
   }
 </script>
 
@@ -130,31 +116,20 @@
     <button class="orden-button is-quiet" onclick={onclear}>Delete browsing data</button>
   </div>
 
-  <div
-    class="list"
-    role="list"
-    data-rows=".page"
-    bind:this={box}
-    bind:clientHeight={height}
-    onscroll={() => {
-      if (box) scrolled = box.scrollTop
-    }}
-  >
+  <div class="list" role="list" data-rows=".page" bind:this={box}>
     {#if rows.length}
-      <div class="room" style:height={`${String(rows.length * rowHeight)}px`}>
-        {#each rows.slice(shown.from, shown.to) as row, offset (row.key)}
-          {@const index = shown.from + offset}
+      <div class="room" {@attach long.follow} style:height={`${String(long.heights.total)}px`}>
+        {#each long.drawn as { item: row, at: index, key, top } (key)}
           {#if row.kind === 'day'}
-            <p class="day" style:top={`${String(index * rowHeight)}px`}>
+            <p class="day" data-row={index} style:top={`${String(top)}px`}>
               {dayName(row.day, list.now, region())}
             </p>
           {:else if row.kind === 'visit'}
             {@const { visit } = row}
             {@const mark = siteMark(null, visit.url)}
-            <div class="line" role="listitem" style:top={`${String(index * rowHeight)}px`}>
+            <div class="line" role="listitem" data-row={index} style:top={`${String(top)}px`}>
               <button
                 class="orden-row page"
-                data-row={index}
                 title={visit.url}
                 onclick={(event) => onopen(visit.url, tabAsk(event))}
                 onauxclick={(event) => {

@@ -18,6 +18,7 @@ const MOCKING = ['apps/desktop/**/*.test.ts', 'apps/desktop/**/test/**/*.ts']
 const FRONT = 'MemberExpression[property.name=/^active(Space|SpaceId|Root)$/]'
 const IF_FOCUSED =
   "IfStatement:matches([test.name='focused'], :has(.test Identifier[name='focused'])) > .consequent CallExpression"
+const SCROLLED = "MemberExpression[property.name='scrollTop']"
 const LAWS = {
   'one-note-reader': {
     files: ['packages/*/src/**/*.ts', DESKTOP, 'services/*/src/**/*.ts'],
@@ -76,6 +77,25 @@ const LAWS = {
       [`${IF_FOCUSED}[callee.property.name='focus'][callee.object.name!='focused']`]:
         '$effect(() => { if (focused && on) host.focus() })',
       [`${IF_FOCUSED}[callee.name='focusEditor']`]: 'if (focused) focusEditor()',
+    },
+  },
+  'one-window': {
+    files: [DESKTOP],
+    ignores: [
+      ...TESTS,
+      `${LIB}/ai-sidebar/src/Conversation.svelte`,
+      `${LIB}/chats-client/src/view/Timeline.svelte`,
+      `${LIB}/reading/src/Reading.svelte`,
+      `${LIB}/sidebar/src/Sidebar.svelte`,
+      `${LIB}/time/src/landing.ts`,
+      `${LIB}/windows/src/*.ts`,
+    ],
+    message:
+      'Draw a long list through LongList of windows: it alone knows which rows are in view, and it keeps the one the keyboard is on.',
+    broken: {
+      [`AssignmentExpression[left.property.name!='scrollTop'] > ${SCROLLED}.right`]: 'top = box.scrollTop',
+      [`AssignmentExpression[left.property.name!='scrollTop'] > :matches(ChainExpression, LogicalExpression).right ${SCROLLED}`]:
+        'top = box?.scrollTop ?? 0',
     },
   },
   'note-writes': {

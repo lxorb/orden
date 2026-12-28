@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest'
 import { shownHost } from '@orden/scan/web-address'
 import { midnightOf } from '../../platform/src/api'
-import { dayName, historyRows, onScreen } from './history-list'
+import { dayName, historyRows } from './history-list'
 import type { Visit } from '@orden/scan/visits'
 
 const NOW = new Date(2026, 9, 3, 12, 0).getTime()
@@ -43,11 +43,5 @@ describe('the History page', () => {
   test('shows the host without www, as the list reads it', () => {
     expect(shownHost('https://www.bbc.co.uk/news')).toBe('bbc.co.uk')
     expect(shownHost('not an address')).toBe('not an address')
-  })
-  test('draws the rows on screen and a few either side', () => {
-    expect(onScreen(0, 280, 28, 2000)).toEqual({ from: 0, to: 18 })
-    expect(onScreen(28 * 100, 280, 28, 2000)).toEqual({ from: 92, to: 118 })
-    expect(onScreen(28 * 1995, 280, 28, 2000)).toEqual({ from: 1987, to: 2000 })
-    expect(onScreen(0, 0, 28, 0)).toEqual({ from: 0, to: 0 })
   })
 })
