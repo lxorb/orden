@@ -1,3 +1,38 @@
+diff --git a/src/internal/client/dom/blocks/await.js b/src/internal/client/dom/blocks/await.js
+index 194a7ccc0e8d7844ef477ba5f91466c52a6e7f1b..1931d019477725fd7d5900616f9365db4f8d618b 100644
+--- a/src/internal/client/dom/blocks/await.js
++++ b/src/internal/client/dom/blocks/await.js
+@@ -52,7 +52,9 @@ export function await_block(node, get_input, pending_fn, then_fn, catch_fn) {
+ 	var branches = new BranchManager(node);
+ 
+ 	block(() => {
+-		var batch = /** @type {Batch} */ (current_batch);
++		// The id and not the batch: this block outlives the batch, and a batch holds the old value
++		// of everything it changed.
++		var batch_id = /** @type {Batch} */ (current_batch).id;
+ 		var input = get_input();
+ 
+ 		var destroyed = false;
+@@ -68,7 +70,7 @@ export function await_block(node, get_input, pending_fn, then_fn, catch_fn) {
+ 		}
+ 
+ 		if (is_promise(input)) {
+-			var restore = capture();
++			var restore = capture(false);
+ 			var resolved = false;
+ 
+ 			/**
+@@ -86,8 +88,8 @@ export function await_block(node, get_input, pending_fn, then_fn, catch_fn) {
+ 				// in a separate batch. We're not using batch.deactivate()/activate() above because get_input()
+ 				// could write to sources, which would then incorrectly create a new batch or could mess with
+ 				// async_derived expecting a current_batch to exist.
+-				if (current_batch === batch) {
+-					batch.deactivate();
++				if (current_batch?.id === batch_id) {
++					current_batch.deactivate();
+ 				}
+ 				// Make sure we have a batch, since the branch manager expects one to exist
+ 				Batch.ensure();
 diff --git a/src/internal/client/dom/blocks/each.js b/src/internal/client/dom/blocks/each.js
 index 9a2504f8875ab2101e5c1cbd28d6565dc8dc9833..04379fb5d38dc9111d0bce109996ad6a62003078 100644
 --- a/src/internal/client/dom/blocks/each.js
@@ -45,6 +80,26 @@ index 21b5ee4ecb49b11fe0cffc4bdb5e5cf39c71a1e8..6c5411be1414f39cfbc63961617c7a5d
  /**
   * Returns `true` if we're updating the current block, for example `condition` in
   * an `{#if condition}` block just changed. In this case, the branch should be
+diff --git a/src/internal/client/reactivity/async.js b/src/internal/client/reactivity/async.js
+index a75f97a54ff4b680d916266dffcb5d992079f935..acfae0225afae720f3423edbc23c88fa74f0fb75 100644
+--- a/src/internal/client/reactivity/async.js
++++ b/src/internal/client/reactivity/async.js
+@@ -124,12 +124,13 @@ export function run_after_blockers(blockers, fn) {
+  * Captures the current effect context so that we can restore it after
+  * some asynchronous work has happened (so that e.g. `await a + b`
+  * causes `b` to be registered as a dependency).
++ * @param {boolean} [with_batch] `false` where the batch is never activated again, so that it is not kept
+  */
+-export function capture() {
++export function capture(with_batch = true) {
+ 	var previous_effect = /** @type {Effect} */ (active_effect);
+ 	var previous_reaction = active_reaction;
+ 	var previous_component_context = component_context;
+-	var previous_batch = /** @type {Batch} */ (current_batch);
++	var previous_batch = with_batch ? /** @type {Batch} */ (current_batch) : null;
+ 
+ 	if (DEV) {
+ 		var previous_dev_stack = dev_stack;
 diff --git a/src/internal/client/reactivity/batch.js b/src/internal/client/reactivity/batch.js
 index 8251f7929844cf66a09fae3db2140172274e2c31..b76b44c7879a83d8c7b7e4bd5e7c5b539b3f304f 100644
 --- a/src/internal/client/reactivity/batch.js
