@@ -1,63 +1,57 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { animate, IDLE, MOVES } from './animate'
-import { glyph, LOOKS, type Face } from './faces'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+import { animate, during, IDLE, MOVES, turns } from './animate'
+import { asleep, drawn, LOOKS, MOODS, type Drawn } from './faces'
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
-function watch(random: () => number, moves?: number) {
-  const seen: string[] = []
-  const stop = animate(LOOKS.happy, (face: Face) => seen.push(glyph(face)), random, moves)
-  return { seen, stop }
+const span = (path: string, nth: number) => {
+  const along = (odd: number) => (path.match(/-?[\d.]+/g) ?? []).map(Number).filter((_, at) => at % 2 === odd)
+  const [left, right, top, bottom] = [0, 1].flatMap((odd) => [Math.min(...along(odd)), Math.max(...along(odd))])
+  const unseen = nth === 2 && Math.abs(top! - bottom!) < 0.1
+  return unseen ? 'nothing' : [left, right, top, bottom].map((n) => Math.round(n!))
 }
+const spans = (face: Drawn) => face.map((part) => part.map(span))
 
-describe('the animation', () => {
-  test('rests first and waits at least the shortest idle before moving', () => {
-    const { seen } = watch(() => 0)
-    expect(seen).toEqual(['( ͡° ͜ʖ ͡°)'])
-    vi.advanceTimersByTime(IDLE.least - 1)
-    expect(seen).toHaveLength(1)
-    vi.advanceTimersByTime(1)
-    expect(seen.at(-1)).toBe('( ͡– ͜ʖ ͡–)')
-  })
-  test('goes back to rest once a move ends, and then idles again', () => {
-    const { seen } = watch(() => 0)
-    vi.advanceTimersByTime(IDLE.least + 140)
-    expect(seen.slice(-2)).toEqual(['( ͡– ͜ʖ ͡–)', '( ͡° ͜ʖ ͡°)'])
-    vi.advanceTimersByTime(IDLE.least - 1)
-    expect(seen).toHaveLength(3)
-  })
-  test('waits no longer than the longest idle', () => {
-    const { seen } = watch(() => 0.999)
-    vi.advanceTimersByTime(IDLE.most)
-    expect(seen.at(-1)).toBe('( ͡° ͜ʖ ͡–)')
-    vi.advanceTimersByTime(420)
-    expect(seen.at(-1)).toBe('( ͡° ͜ʖ ͡°)')
-  })
-  test('plays a double blink with the eyes open between', () => {
-    const { seen } = watch(() => 0.5)
-    vi.advanceTimersByTime(IDLE.least + 1600 + 140 + 120 + 140)
-    expect(seen.slice(1)).toEqual(['( ͡– ͜ʖ ͡–)', '( ͡° ͜ʖ ͡°)', '( ͡– ͜ʖ ͡–)', '( ͡° ͜ʖ ͡°)'])
-  })
-  test('stops for good when asked', () => {
-    const { seen, stop } = watch(() => 0)
-    stop()
-    vi.advanceTimersByTime(60_000)
-    expect(seen).toHaveLength(1)
-  })
-  test('rests for good after a few moves, so nothing keeps moving while nobody does anything', () => {
-    const { seen } = watch(() => 0)
-    vi.advanceTimersByTime(60_000)
-    const moved = seen.length
-    expect(moved).toBe(1 + MOVES * 2)
-    vi.advanceTimersByTime(600_000)
-    expect(seen).toHaveLength(moved)
-    expect(seen.at(-1)).toBe('( ͡° ͜ʖ ͡°)')
-  })
-  test('keeps moving when asked to, as while the AI thinks', () => {
-    const { seen, stop } = watch(() => 0, Infinity)
-    vi.advanceTimersByTime(600_000)
-    expect(seen.length).toBeGreaterThan(1 + MOVES * 2)
-    stop()
-  })
+test.each(MOODS)('%s starts every movement where the last one ended, and keeps its brackets in place', (mood) => {
+  const { rest, moves } = LOOKS[mood]
+  for (const frames of moves) {
+    let now = drawn(rest)
+    for (const face of [...frames.map((one) => ({ ...rest, ...one.change })), rest]) {
+      for (const turn of turns(now, drawn(face))) {
+        expect(spans(turn.from)).toEqual(spans(now))
+        expect(spans(during(turn, turn.ms - 0.001))).toEqual(spans(turn.to))
+        now = turn.to
+        if (face.arms === rest.arms) expect([now[0], now[4]]).toEqual([drawn(rest)[0], drawn(rest)[4]])
+      }
+      expect(spans(now)).toEqual(spans(drawn(face)))
+    }
+  }
+})
+test('opens its eyes, waits, moves a few times and then rests for good', () => {
+  const rest = drawn(LOOKS.happy.rest)
+  const seen: Drawn[] = []
+  const show = (now: Drawn) => String(now) === String(seen.at(-1)) || seen.push(now)
+  animate(LOOKS.happy, show, { random: () => 0 })
+  expect(seen[0]).toEqual(asleep(rest))
+  vi.advanceTimersByTime(IDLE.least - 1)
+  expect(seen.at(-1)).toEqual(rest)
+  vi.advanceTimersByTime(60_000)
+  const shown = seen.length
+  expect(seen.filter((face) => String(face) === String(asleep(rest)))).toHaveLength(1 + MOVES)
+  vi.advanceTimersByTime(600_000)
+  expect(seen).toHaveLength(shown)
+  expect(seen.at(-1)).toEqual(rest)
+})
+test('keeps moving when asked to, until it is stopped', () => {
+  const show = vi.fn()
+  const stop = animate(LOOKS.thinking, show, { moves: Infinity })
+  vi.advanceTimersByTime(60_000)
+  show.mockClear()
+  vi.advanceTimersByTime(10_000)
+  expect(show).toHaveBeenCalled()
+  stop()
+  show.mockClear()
+  vi.advanceTimersByTime(60_000)
+  expect(show).not.toHaveBeenCalled()
 })

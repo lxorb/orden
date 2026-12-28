@@ -1,7 +1,8 @@
 <script lang="ts">
-  import { stillness } from '../../platform/src/api'
+  import { untrack } from 'svelte'
+  import { dur, fade, stillness } from '../../platform/src/api'
   import { animate, MOVES } from './animate'
-  import { glyph, LOOKS, type Mood } from './faces'
+  import { drawn, isEye, LOOKS, type Drawn, type Mood } from './faces'
 
   const {
     mood,
@@ -9,48 +10,97 @@
     label,
     endless = false,
   }: { mood: Mood; size?: number; label?: string; endless?: boolean } = $props()
+  const PROPS = {
+    zzz: ['M140 -22L151 -22L140 -11L151 -11', 'M155 -43L169 -43L155 -29L169 -29', 'M174 -68L191 -68L174 -51L191 -51'],
+    question: ['M146 -40C146 -57 171 -57 171 -41C171 -29 158 -30 158 -17M158 -4L158 -3.9'],
+    note: ['M162 -14L162 -52C166 -42 179 -44 176 -29M162 -14C162 -6 149 -4 149 -12C149 -20 162 -22 162 -14'],
+    sparkle: [
+      'M152 -62C154 -48 158 -44 172 -42C158 -40 154 -36 152 -22C150 -36 146 -40 132 -42C146 -44 150 -48 152 -62Z',
+    ],
+    wave: ['M152 52C172 36 186 10 188 -22'],
+    sweat: ['M150 -44C152 -36 159 -32 159 -24C159 -12 141 -12 141 -24C141 -32 148 -36 150 -44Z'],
+  }
   const look = $derived(LOOKS[mood])
-  let face = $derived(LOOKS[mood].rest)
-  const PROPS = { zzz: 'zzz', question: '?', note: '♪', sparkle: '✧', wave: 'ﾉ', sweat: '' } as const
+  const half = $derived(look.rest.arms !== 'none' || look.rest.prop === 'wave' ? 230 : 150)
+  let moving = $state.raw<Drawn>()
+  let prop = $derived(look.rest.prop)
+  let place: SVGSVGElement
+  let visibility = $state<DocumentVisibilityState>('visible')
+  let within = $state(false)
+  const seen = $derived(within && visibility === 'visible')
 
   $effect(() => {
-    if (stillness()) return
-    return animate(look, (one) => (face = one), Math.random, endless ? Infinity : MOVES)
+    if (typeof IntersectionObserver === 'undefined') return
+    const watcher = new IntersectionObserver((entries) => (within = entries.at(-1)?.isIntersecting ?? false))
+    watcher.observe(place)
+    return () => watcher.disconnect()
+  })
+  $effect(() => {
+    if (!seen || stillness()) return
+    return animate(
+      look,
+      (now, held) => {
+        moving = now
+        prop = held
+      },
+      { from: untrack(() => moving), moves: endless ? Infinity : MOVES },
+    )
   })
 </script>
 
+<svelte:document bind:visibilityState={visibility} />
 <span
   class="mascot"
+  class:seen
   role={label ? 'img' : undefined}
   aria-label={label}
   aria-hidden={label ? undefined : 'true'}
   style:font-size="{size}px"
   style:--loops={endless ? 'infinite' : 1}
 >
-  <span class="glyph" data-motion={look.motion} aria-hidden="true">{glyph(face)}</span>
-  {#if face.prop}
-    <span class="prop {face.prop}" aria-hidden="true">
-      {#each PROPS[face.prop] as one, at (at)}<span style:--at={at}>{one}</span>{/each}
-    </span>
-  {/if}
+  <svg
+    bind:this={place}
+    viewBox="{-half} -50 {2 * half} 120"
+    style:width="{half / 50}em"
+    data-motion={look.motion}
+    aria-hidden="true"
+  >
+    {#each moving ?? drawn(look.rest) as part, at (at)}
+      <g style:--at={at} transform={isEye(at) ? `translate(${(at - 2) * 62})` : undefined}>
+        {#each part as d, i (i)}<path {d} class:ink={i === 2} />{/each}
+      </g>
+    {/each}
+    {#if prop}
+      <g class="prop {prop}" transition:fade={{ duration: dur(210) }}>
+        {#each PROPS[prop] as d, at (at)}<path {d} style:--at={at} />{/each}
+      </g>
+    {/if}
+  </svg>
 </span>
 
 <style>
   .mascot {
-    position: relative;
     display: inline-flex;
-    align-items: baseline;
     color: var(--text-strong);
-    font-family: var(--font-ui);
-    font-weight: 400;
-    line-height: 1.2;
-    white-space: pre;
-    -webkit-user-select: none;
-    user-select: none;
+    animation: appear var(--dur-base) var(--ease-out) backwards;
   }
-  .glyph {
-    display: inline-block;
+  svg {
+    height: 1.2em;
+    overflow: visible;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
     transform-origin: 50% 80%;
+  }
+  .mascot:not(.seen),
+  .mascot:not(.seen) * {
+    animation-play-state: paused;
+  }
+  .ink {
+    fill: currentColor;
+    stroke: none;
   }
   [data-motion='bob'] {
     animation: bob 3.2s var(--ease-in-out) var(--loops);
@@ -59,84 +109,63 @@
     animation: tilt 4.4s var(--ease-in-out) var(--loops);
   }
   [data-motion='wobble'] {
-    animation: wobble 1.8s var(--ease-in-out) var(--loops);
+    animation: tilt 1.8s var(--ease-in-out) var(--loops);
   }
   [data-motion='pulse'] {
     animation: pulse 1.6s var(--ease-in-out) var(--loops);
   }
-  [data-motion='shimmer'] {
-    background: linear-gradient(100deg, var(--muted) 38%, var(--text-strong) 50%, var(--muted) 62%) 0 0 / 250% 100%;
-    -webkit-background-clip: text;
-    background-clip: text;
-    color: transparent;
-    animation: shimmer 1.8s linear var(--loops);
+  [data-motion='shimmer'] > g {
+    animation: dim 1.8s var(--ease-in-out) calc(var(--at) * 0.15s) var(--loops);
   }
   .prop {
-    position: absolute;
-    top: -0.25em;
-    right: -0.35em;
-    font-size: 0.5em;
     color: var(--muted);
+    stroke-width: 5.5;
   }
-  .prop > span {
-    display: inline-block;
+  .prop > path {
+    transform-box: fill-box;
+    transform-origin: 50% 50%;
   }
-  .zzz > span {
-    font-size: calc(0.7em + var(--at) * 0.2em);
-    animation: rise 2.7s var(--ease-out) calc(var(--at) * 0.45s) var(--loops) both;
+  .zzz > path,
+  .note > path {
+    animation: rise 3.2s var(--ease-in-out) calc(var(--at) * 0.45s) var(--loops);
   }
-  .question > span {
+  .question > path {
     animation: bob 2.6s var(--ease-in-out) var(--loops);
   }
-  .note > span {
-    animation: rise 2.4s var(--ease-out) var(--loops) both;
-  }
-  .sparkle > span {
-    color: var(--text-strong);
-    animation: twinkle 1.1s var(--ease-out) both;
-  }
+  .sparkle,
   .wave {
-    position: static;
-    font-size: 1em;
     color: inherit;
+    stroke-width: inherit;
   }
-  .wave > span {
-    transform-origin: 20% 90%;
+  .sparkle > path {
+    fill: currentColor;
+    animation: twinkle 1.3s var(--ease-in-out);
+  }
+  .wave > path {
+    transform-origin: 0% 100%;
     animation: wave 2.4s var(--ease-in-out) var(--loops);
   }
-  .sweat {
-    top: 0.18em;
-    right: auto;
-    left: 0.2em;
-    width: 0.16em;
-    height: 0.16em;
-    font-size: 1em;
-    border-radius: 0 50% 50% 50%;
-    background: var(--accent);
-    opacity: 0.85;
-    transform: rotate(45deg);
-    animation: slide 2.8s var(--ease-in-out) var(--loops);
+  .sweat > path {
+    fill: var(--accent);
+    stroke: none;
+    animation: drip 2.8s var(--ease-in-out) var(--loops);
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
   }
   @keyframes bob {
     50% {
-      transform: translateY(-0.05em);
+      transform: translateY(-4%);
     }
   }
   @keyframes tilt {
-    0%,
-    100% {
-      transform: rotate(-4deg);
-    }
-    50% {
-      transform: rotate(4deg);
-    }
-  }
-  @keyframes wobble {
     25% {
-      transform: rotate(-3deg);
+      transform: rotate(-3.5deg);
     }
     75% {
-      transform: rotate(3deg);
+      transform: rotate(3.5deg);
     }
   }
   @keyframes pulse {
@@ -150,47 +179,27 @@
       transform: scale(1.03);
     }
   }
-  @keyframes rise {
-    0% {
-      opacity: 0;
-      transform: translate(0, 0.4em);
-    }
-    30% {
-      opacity: 1;
-    }
-    100% {
-      opacity: 0;
-      transform: translate(0.3em, -0.6em);
+  @keyframes dim {
+    50% {
+      opacity: 0.35;
     }
   }
-  @keyframes shimmer {
-    from {
-      background-position: 100% 0;
+  @keyframes rise {
+    45% {
+      opacity: 0;
+      transform: translate(6px, -14px);
     }
-    to {
-      background-position: 0 0;
+    46% {
+      opacity: 0;
+      transform: translate(-6px, 14px);
     }
   }
   @keyframes twinkle {
-    0% {
-      opacity: 0;
-      transform: scale(0.4) rotate(-30deg);
-    }
-    40% {
-      opacity: 1;
-      transform: scale(1.1) rotate(0deg);
-    }
-    100% {
-      opacity: 0;
-      transform: scale(0.9);
+    50% {
+      transform: scale(1.2) rotate(45deg);
     }
   }
   @keyframes wave {
-    0%,
-    40%,
-    100% {
-      transform: rotate(0deg);
-    }
     10%,
     30% {
       transform: rotate(-14deg);
@@ -198,27 +207,23 @@
     20% {
       transform: rotate(10deg);
     }
+    40% {
+      transform: rotate(0deg);
+    }
   }
-  @keyframes slide {
-    0%,
-    30% {
+  @keyframes drip {
+    55% {
       opacity: 0;
-      transform: translateY(-0.1em) rotate(45deg);
+      transform: translateY(26px);
     }
-    45% {
-      opacity: 0.85;
-    }
-    90% {
+    56% {
       opacity: 0;
-      transform: translateY(0.45em) rotate(45deg);
-    }
-    100% {
-      opacity: 0;
+      transform: translateY(-8px);
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .mascot *,
-    .mascot {
+    .mascot,
+    .mascot * {
       animation: none !important;
     }
   }
