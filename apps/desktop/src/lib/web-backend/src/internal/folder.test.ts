@@ -1,4 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
+import { brokeAsMeant } from '../../../../../test/invariants'
 import { type InternalBytes, InternalFolder, type InternalWorld } from './folder'
 import { MemoryBytes, sharedWindows } from './memory'
 
@@ -81,7 +82,7 @@ describe('a folder Orden keeps', () => {
     const folder = await opened(bytes, { key: () => 'new' })
     bytes.locked.clear()
     const read = bytes.slot.bind(bytes)
-    const land = bytes.writeSlot.bind(bytes)
+    const land = bytes.land.bind(bytes)
     let release = (): void => undefined
     const held = new Promise<void>((done) => (release = done))
     let reads = 0
@@ -91,7 +92,7 @@ describe('a folder Orden keeps', () => {
       return said
     }
     const looking = folder.list()
-    bytes.writeSlot = async (...args) => {
+    bytes.land = async (...args) => {
       release()
       await looking
       return land(...args)
@@ -100,18 +101,128 @@ describe('a folder Orden keeps', () => {
     expect(await folder.readText('Plan.md')).toBe('new')
     expect(await (await opened(bytes)).readText('Plan.md')).toBe('new')
   })
-  test('a slot read half new and half old is torn, so the other one counts', async () => {
+  test('a power cut between any two steps, or at any byte of a line, leaves the folder as it was before the change or after it', async () => {
+    const acts: ((folder: InternalFolder) => Promise<unknown>)[] = [
+      (folder) => folder.write('Work/Plan.md', 'new'),
+      (folder) => folder.move('Work', 'work'),
+      (folder) => folder.toTrash('Work', { id: 't', kind: 'folder', name: 'Work', trashedAt: 1 }),
+      (folder) => folder.fromTrash('old', 'Back.md'),
+    ]
+    const said = async (bytes: MemoryBytes) => {
+      const folder = await opened(bytes)
+      const paths = (await folder.list()).map((one) => one.path)
+      const words = await Promise.all(paths.map((path) => folder.readText(path)))
+      return JSON.stringify([paths, words, (await folder.trash()).map((one) => one.id)])
+    }
+    const start = async () => {
+      const bytes = new MemoryBytes()
+      let keys = 0
+      const folder = await opened(bytes, { key: () => `s${String((keys += 1))}` })
+      await folder.write('Gone.md', 'gone')
+      await folder.toTrash('Gone.md', { id: 'old', kind: 'note', name: 'Gone.md', trashedAt: 1 })
+      await folder.write('Work/Plan.md', 'old')
+      return bytes
+    }
+    for (const act of acts) {
+      const before = await said(await start())
+      const landed = await start()
+      const had = landed.slots[0]?.length ?? 0
+      await act(await opened(landed))
+      const after = await said(landed)
+      expect(after).not.toBe(before)
+      const line = landed.slots[0]?.slice(had) ?? ''
+      for (let cut = 0; cut <= line.length; cut += 1) {
+        const bytes = await start()
+        for (const [key, blob] of landed.blobs) bytes.blobs.set(key, blob)
+        bytes.slots[0] = `${bytes.slots[0] ?? ''}${line.slice(0, cut)}`
+        expect([cut, await said(bytes)]).toEqual([cut, cut === line.length ? after : before])
+        await (await opened(bytes)).write('Next.md', 'next')
+        expect(await (await opened(bytes)).readText('Next.md')).toBe('next')
+      }
+      let calls = Infinity
+      for (let step = 1; step <= calls; step += 1) {
+        const bytes = await start()
+        let done = 0
+        const dying = new Proxy(bytes, {
+          get:
+            (on, name) =>
+            (...args: unknown[]) =>
+              (done += 1) >= step
+                ? Promise.reject(new Error('the power went'))
+                : (Reflect.get(on, name) as (...args: unknown[]) => unknown).apply(on, args),
+        })
+        await act(await opened(dying)).catch(() => undefined)
+        if (done < step) calls = 0
+        expect([before, after]).toContain(await said(bytes))
+      }
+    }
+  })
+  test('a line that is damaged with later ones behind it is told of, and nothing is written over them', async () => {
     const bytes = new MemoryBytes()
     const folder = await opened(bytes)
     for (const name of ['A.md', 'B.md', 'C.md']) await folder.write(name, name)
-    bytes.slots.splice(0, 2, ...bytes.slots.map((slot) => slot?.replace('"end":3', '"end":1') ?? null))
-    expect((await (await opened(bytes)).list()).map((one) => one.path)).toEqual(['A.md', 'B.md'])
+    const held = (bytes.slots[0] = bytes.slots[0]?.replace('"B.md"', '"b.md"') ?? null)
+    const again = await opened(bytes)
+    expect(again.now.kind).toBe('unreadable')
+    await expect(again.write('D.md', 'd')).rejects.toThrow('an index this build can read')
+    brokeAsMeant('a kept space has an index this build can read')
+    expect(bytes.slots[0]).toBe(held)
+  })
+  test('a save writes what it changed, however many files the folder holds, and its index does not grow without end', async () => {
+    const saved = async (count: number) => {
+      const bytes = new MemoryBytes()
+      const folder = await opened(bytes)
+      const coming = Array.from({ length: count }, (_, at) => ({
+        rest: `Folder/Note ${String(at)}.md`,
+        take: () => Promise.resolve({ bytes: new Uint8Array(1) }),
+      }))
+      await folder.bring('', coming)
+      const land = bytes.land.bind(bytes)
+      const lines: number[] = []
+      bytes.land = (line, ...rest) => {
+        lines.push(line.length)
+        return land(line, ...rest)
+      }
+      for (let at = 0; at < 600; at += 1) await folder.write('Folder/Note 7.md', 'words')
+      await folder.list()
+      return { lines, held: bytes.slots[0]?.length ?? 0 }
+    }
+    const [few, many] = [await saved(50), await saved(10_000)]
+    expect(Math.max(...many.lines)).toBeLessThan(300)
+    expect(few.lines.filter((one) => one > 300).length).toBe(1)
+    expect(few.held).toBeLessThan(100_000)
+  })
+  test('the two files an earlier build kept its index in become one at the first change, and the older one goes', async () => {
+    const entry = (key: string) => ({ key, made: 1, modified: 1, size: 1 })
+    const written = (gen: number, name: string) =>
+      JSON.stringify({ index: 1, gen, paths: { [name]: entry(`${name}.k`) }, trash: [], end: gen })
+    for (const slots of [
+      [written(3, 'Old.md'), written(4, 'New.md')],
+      [written(4, 'New.md'), written(3, 'Old.md')],
+      [null, written(4, 'New.md')],
+    ]) {
+      const bytes = new MemoryBytes()
+      bytes.slots.splice(0, 2, ...slots)
+      const folder = await opened(bytes)
+      expect((await folder.list()).map((one) => one.path)).toEqual(['New.md'])
+      expect(bytes.slots).toEqual(slots)
+      const drop = bytes.dropFormer.bind(bytes)
+      bytes.dropFormer = () => Promise.reject(new Error('the power went'))
+      await expect(folder.write('A.md', 'a')).rejects.toThrow('the power went')
+      bytes.dropFormer = drop
+      expect(JSON.parse(bytes.slots[0] ?? '')).toMatchObject({ index: 2, gen: 5 })
+      const again = await opened(bytes)
+      await again.write('B.md', 'b')
+      expect(JSON.parse(bytes.slots[0] ?? '')).toMatchObject({ index: 2, gen: 6 })
+      expect(bytes.slots[1]).toBeNull()
+      expect((await (await opened(bytes)).list()).map((one) => one.path)).toEqual(['A.md', 'B.md', 'New.md'])
+    }
   })
   test('a slot that is never as it was read ends the write, and leaves no file of it', async () => {
     const bytes = new MemoryBytes()
     const folder = await opened(bytes)
     await folder.write('Plan.md', 'one')
-    bytes.writeSlot = () => Promise.resolve(false)
+    bytes.land = () => Promise.resolve(false)
     await expect(folder.write('Plan.md', 'two')).rejects.toThrow('changes each time it is written')
     expect(bytes.blobs.size).toBe(1)
   })
@@ -119,8 +230,8 @@ describe('a folder Orden keeps', () => {
     const bytes = new MemoryBytes()
     const folder = await opened(bytes)
     await folder.write('Plan.md', 'one')
-    const land = bytes.writeSlot.bind(bytes)
-    bytes.writeSlot = async (...args) => {
+    const land = bytes.land.bind(bytes)
+    bytes.land = async (...args) => {
       await land(...args)
       throw new Error('no answer')
     }
@@ -378,8 +489,8 @@ describe('a folder Orden keeps', () => {
     const heard: string[] = []
     two.heard((changes) => heard.push(...changes.map((change) => change.path)))
     await one.write('Plan.md', 'from one')
-    const land = bytes.writeSlot.bind(bytes)
-    bytes.writeSlot = async (...slot) => {
+    const land = bytes.land.bind(bytes)
+    bytes.land = async (...slot) => {
       await windows.settled()
       return land(...slot)
     }

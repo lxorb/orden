@@ -387,14 +387,14 @@ describe('a kept space whose index', () => {
       Both: { slots: whole, locked: '01' },
       Torn: { slots: ['{"index":1,"gen":3,"pa', '{"index":1,"gen":4,"pa'], why: 'invariant broken' },
       Alone: { slots: ['{"index":1,"gen":1,"pa', null], why: 'invariant broken' },
-      Later: { slots: [indexOf(1, 'A.md'), '{"index":2,"gen":2,"paths":{}}'], why: 'cannot be read' },
+      Later: { slots: [indexOf(1, 'A.md'), '{"index":3,"gen":2,"paths":{}}'], why: 'cannot be read' },
       Split: { slots: [indexOf(1, 'A.md'), newer.slice(0, newer.indexOf(0xc3) + 1)] },
     }
     for (const [name, { slots }] of Object.entries(all)) earlier(name, slots)
     const before = new Map(disk.files)
     const inUse = failing((command, path) => {
       const [, name = '', slot = 'none'] = /\/([^/]+)\/\.index\.(\d)\.json$/.exec(path) ?? []
-      return command === 'look_note' && all[name]?.locked?.includes(slot) === true
+      return command === 'read_file' && all[name]?.locked?.includes(slot) === true
     })
     const refused = async (name: string, why: string) => {
       await expect(put(`${kept(name)}/C.md`, 'c')).rejects.toThrow(why)
@@ -417,7 +417,7 @@ describe('a kept space whose index', () => {
     const { hearInternal } = await (await import('../api')).keptMounts()
     const root = kept('Plans')
     earlier('Plans', [indexOf(1, 'A.md')])
-    const inUse = failing((command, path) => command === 'look_note' && path.endsWith('.index.0.json'))
+    const inUse = failing((command, path) => command === 'read_file' && path.endsWith('.index.0.json'))
     const scans: boolean[] = []
     const stop = await disk.during(inUse, async () => {
       expect(await call('list_spaces')).toEqual([{ name: 'Plans', path: root }])
@@ -704,7 +704,7 @@ describe('a folder moved in as a kept space', () => {
     const told = { progress: (done: number, total: number) => seen.push([done, total]), failed: () => undefined }
     expect(await convertSpace(workspace('Big').ws, 's0', told)).toBe(true)
     const indexed = ({ command, args }: { command: string; args: Args }) =>
-      command === 'write_bytes' && /\/\.index\.[01]\.json$/.test(String(args.path))
+      command === 'land_own' && (args.bytes as Uint8Array).length > 0
     expect(disk.calls.filter(indexed)).toHaveLength(2)
     expect([seen.length, seen.at(-1)]).toEqual([510, [510, 510]])
     expect(await keeps('Big')).toEqual(all)
@@ -715,7 +715,7 @@ describe('a folder moved in as a kept space', () => {
     const shown: string[] = []
     const stuck = (command: string, args: Args) => {
       if (busy.told) shown.push(`${busy.label ?? ''} ${busy.told}`)
-      if (command === 'write_bytes' && String(args.path).startsWith('/spaces/.orden/Stuck/')) full()
+      if (command === 'land_own' && String(args.path).startsWith('/spaces/.orden/Stuck/')) full()
     }
     const { ws } = workspace('Notes', 'Stuck')
     await disk.during(stuck, () => convertAll(ws))

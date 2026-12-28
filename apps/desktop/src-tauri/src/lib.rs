@@ -46,6 +46,8 @@ macro_rules! commands {
             orden_notes::notes::write_note,
             orden_notes::notes::write_bytes,
             orden_notes::notes::write_own,
+            orden_notes::notes::land_own,
+            orden_notes::notes::rewrite_own,
             orden_notes::notes::write_picked,
             orden_notes::notes::delete_note,
             orden_notes::notes::delete_own,
@@ -934,10 +936,12 @@ mod tests {
 }
 #[cfg(test)]
 mod space_locks {
-    const WRITE_A_SPACE: [&str; 25] = [
+    const WRITE_A_SPACE: [&str; 27] = [
         "write_note",
         "write_bytes",
         "write_own",
+        "land_own",
+        "rewrite_own",
         "write_picked",
         "delete_note",
         "delete_own",

@@ -1,4 +1,4 @@
-import { type Entry, sentWas, tookOr, type Was, wasOf } from '@orden/contracts'
+import { type Entry, sentWas, type Was } from '@orden/contracts'
 import { HOUSEKEEPING_FOLDERS, isHousekeeping } from '@orden/markdown/housekeeping'
 import { invoke } from '../../../crate/src/api'
 import { asRead, joinPath, mustRead, utf8Of } from '../../../platform/src/api'
@@ -68,33 +68,22 @@ export function folderBytes(folder: string): InternalBytes {
   }
   const bytesAt = (path: string, piece?: Piece) =>
     invoke('read_file', { path, ...piece }).then((bytes) => new Uint8Array(bytes), gone(path))
-  const look = async (path: string) => {
-    const read = await invoke('look_note', { path })
-    if (read.kind === 'unread' && !read.token) throw new Error(`${path} cannot be opened`)
-    return read
-  }
+  const land: InternalBytes['land'] = (bytes, was, whole) => invoke('land_own', { path: slot(0), bytes, was, whole })
   return {
     readText: async (key) => {
-      const read = await look(at(key))
+      const read = await invoke('look_note', { path: at(key) })
+      if (read.kind === 'unread' && !read.token) throw new Error(`${at(key)} cannot be opened`)
       return read.kind === 'text' ? read.text : null
     },
     readTexts: (keys) => readWords(joinPath(folder, '.entries'), keys),
-    async rewrite(from, key, text) {
-      await invoke('copy_path', { from: at(from), to: at(key) })
-      const was = overOwn(wasOf(await look(at(key))))
-      if (!tookOr(await invoke('write_note', { path: at(key), content: text, was }))) return null
-      const made = await mustRead('file_stamp', { path: at(key) }, invoke)
-      if (!made) throw new Error(`${at(key)} went as it was written`)
-      return made.len
-    },
+    rewrite: (from, key, content) => invoke('rewrite_own', { from: at(from), to: at(key), content }),
     read: (key, piece) => bytesAt(at(key), piece),
     write: (key, bytes) => invoke('write_own', { path: at(key), bytes }),
     remove: (key) => invoke('delete_own', { path: at(key) }),
-    slot: (one) => look(slot(one)),
-    async writeSlot(one, text, was) {
-      const write = { path: slot(one), bytes: new TextEncoder().encode(text), was: overOwn(was) }
-      return tookOr(await invoke('write_bytes', write)) !== null
-    },
+    slot: (one) => bytesAt(slot(one)),
+    stands: (was) => land(new Uint8Array(), was, false),
+    land,
+    dropFormer: () => invoke('delete_own', { path: slot(1) }),
     where: at,
   }
 }

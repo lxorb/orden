@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 use std::fs;
-use std::io::Read as _;
+use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, UNIX_EPOCH};
 use tauri::ipc::Request;
@@ -19,14 +19,14 @@ use orden_base::paths::{
     at_most, below, below_spaces, cannot, chosen, claimed_as, copy_held, drop_held, if_there,
     in_spaces, is_pdf, made, made_new, move_held, move_paper, named_for_every_machine, openable,
     opened_file, opened_to_pour, own_path, paper_in_the_way, picked_write, pour_into, replace_if,
-    same_entry, slashed, spaces_dir, within_reach, write_in_place, Put,
+    same_entry, slashed, spaces_dir, within_reach, write_atomically, write_in_place, Put,
 };
 use orden_base::trees::trees_of;
 use sha2::{Digest as _, Sha256};
 
 use crate::aside::{aside_of, back_at, kept_aside};
 use crate::encoding::{rewritten, words_in};
-use crate::space_watch::{ignored, KEPT};
+use crate::space_watch::ignored;
 
 pub use crate::space_watch::identity::{held, Held};
 pub type Identity = fn(&fs::File) -> Option<Held>;
@@ -308,9 +308,6 @@ pub fn written_if(
         same_kind.or_else(|| link().then_some(Cow::Borrowed(new)))
     };
     let unfit = || {
-        if below(&spaces.join(KEPT), target).is_some() {
-            return Ok(Wrote::Changed);
-        }
         aside_unless_gone(spaces, target)?;
         Ok(landed_if(made_new(target, new)?, target, new, identity))
     };
@@ -405,6 +402,78 @@ pub async fn write_own(app: AppHandle, request: Request<'_>) -> Result<(), Strin
     trees_of(&app, &[&path])
         .held_off(move || write_file(&own_path(&app, &path)?, &path, &bytes))
         .await
+}
+#[derive(serde::Deserialize)]
+struct LandedOn {
+    path: String,
+    was: Option<Stood>,
+    whole: bool,
+}
+#[derive(serde::Deserialize)]
+pub struct Stood {
+    length: u64,
+    end: Vec<u8>,
+}
+#[tauri::command]
+pub async fn land_own(app: AppHandle, request: Request<'_>) -> Result<bool, String> {
+    let (LandedOn { path, was, whole }, bytes) =
+        orden_base::sent::raw_sent::<LandedOn>(request.headers(), request.body())?;
+    let bytes = bytes.into_owned();
+    trees_of(&app, &[&path])
+        .held_off(move || own_landed(&own_path(&app, &path)?, was.as_ref(), whole, &bytes))
+        .await
+}
+fn own_landed(
+    target: &Path,
+    was: Option<&Stood>,
+    whole: bool,
+    bytes: &[u8],
+) -> Result<bool, String> {
+    let failed = |error: std::io::Error| cannot("save", target, &error);
+    let in_use = || cannot("open", target, &"it is in use");
+    let mut file =
+        if is_gone(target) { None } else { Some(opened_to_pour(target).ok_or_else(in_use)?) };
+    let stands = match (was, file.as_mut()) {
+        (None, None) => true,
+        (Some(was), Some(file)) => ends_so(file, was).map_err(failed)?,
+        _ => false,
+    };
+    if !stands || bytes.is_empty() {
+        return Ok(stands);
+    }
+    let Some(mut file) = file.filter(|_| !whole) else {
+        return write_atomically(target, bytes).map(|()| true);
+    };
+    let added = file.write_all(bytes).and_then(|()| file.sync_all());
+    added.map(|()| true).map_err(|error| {
+        let _ = file.set_len(was.map_or(0, |was| was.length));
+        failed(error)
+    })
+}
+fn ends_so(file: &mut fs::File, was: &Stood) -> std::io::Result<bool> {
+    if file.metadata()?.len() != was.length {
+        return Ok(false);
+    }
+    let mut end = Vec::new();
+    file.seek(SeekFrom::Start(was.length.saturating_sub(was.end.len() as u64)))?;
+    file.read_to_end(&mut end)?;
+    Ok(end == was.end)
+}
+#[tauri::command]
+pub async fn rewrite_own(
+    app: AppHandle,
+    from: String,
+    to: String,
+    content: String,
+) -> Result<Option<usize>, String> {
+    trees_of(&app, &[&from, &to])
+        .held_off(move || own_rewritten(&own_path(&app, &from)?, &own_path(&app, &to)?, &content))
+        .await
+}
+fn own_rewritten(from: &Path, to: &Path, content: &str) -> Result<Option<usize>, String> {
+    let read = at_most(from, MOST_NOTE_BYTES)?;
+    let Some(bytes) = read.and_then(|read| rewritten(&read, content)) else { return Ok(None) };
+    write_atomically(to, &bytes).map(|()| Some(bytes.len()))
 }
 #[tauri::command]
 pub async fn write_picked(app: AppHandle, request: Request<'_>) -> Result<(), String> {
@@ -1080,21 +1149,37 @@ mod tests {
         assert_eq!(fs::read(&kept[0]).expect("the old bytes"), b"Caf\xe9s\r\n");
     }
     #[test]
-    fn a_file_a_kept_space_holds_is_never_set_aside_under_the_key_it_has_there() {
+    fn a_kept_file_is_written_anew_in_its_own_encoding_or_not_at_all() {
         let dir = tempfile::tempdir().expect("a temp folder");
-        let entries = dir.path().join(super::KEPT).join("Plans").join(".entries");
-        fs::create_dir_all(&entries).expect("a kept space");
-        let entry = entries.join("k1.md");
-        orden_base::paths::put(&entry, b"Caf\xe9").expect("a windows-1252 note");
-        let write = |words: &str| {
-            let was = read_as(&entry, super::held);
-            let wrote = super::written_if(dir.path(), &entry, words, &was, super::held);
-            wrote.map(|wrote| landed(wrote, &entry, super::held))
+        let (old, new) = (dir.path().join("k1.md"), dir.path().join("k1~2.md"));
+        orden_base::paths::put(&old, b"Caf\xe9\r\n").expect("a windows-1252 note");
+        assert_eq!(super::own_rewritten(&old, &new, "Caf\u{e9} \u{2615}\n"), Ok(None));
+        assert!(!new.exists());
+        assert_eq!(super::own_rewritten(&old, &new, "Caf\u{e9}s\n"), Ok(Some(7)));
+        assert_eq!(fs::read(&new).expect("the new one"), b"Caf\xe9s\r\n");
+        assert_eq!(fs::read(&old).expect("the old one"), b"Caf\xe9\r\n");
+    }
+    #[test]
+    fn an_own_file_is_added_to_only_as_it_was_read() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let at = dir.path().join(".index.0.json");
+        let stood = |length, end: &[u8]| Some(super::Stood { length, end: end.to_vec() });
+        let land = |was: Option<super::Stood>, whole, bytes: &[u8]| {
+            super::own_landed(&at, was.as_ref(), whole, bytes)
         };
-        assert_eq!(write("Caf\u{e9}s"), Ok(true));
-        assert_eq!(write("Caf\u{e9} \u{2615}"), Ok(false));
-        assert_eq!(fs::read(&entry).expect("the note"), b"Caf\xe9s");
-        assert!(set_aside(&dir).is_empty());
+        assert_eq!(land(stood(0, b""), false, b"lost"), Ok(false));
+        assert_eq!(land(None, false, b""), Ok(true));
+        assert!(!at.exists());
+        assert_eq!(land(None, true, b"one\n"), Ok(true));
+        assert_eq!(land(None, true, b"lost"), Ok(false));
+        assert_eq!(land(stood(4, b"ne\n"), false, b"two\n"), Ok(true));
+        for was in [stood(4, b"ne\n"), stood(8, b"no\n")] {
+            assert_eq!(land(was, false, b"lost"), Ok(false));
+        }
+        assert_eq!(fs::read(&at).expect("the file"), b"one\ntwo\n");
+        assert_eq!(land(stood(8, b"two\n"), false, b""), Ok(true));
+        assert_eq!(land(stood(8, b"two\n"), true, b"three\n"), Ok(true));
+        assert_eq!(fs::read(&at).expect("the file"), b"three\n");
     }
     #[cfg(unix)]
     #[test]

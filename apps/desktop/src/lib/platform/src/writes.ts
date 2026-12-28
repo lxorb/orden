@@ -23,6 +23,8 @@ export const WRITES: Readonly<Record<string, Named>> = {
   write_note: at('path'),
   write_bytes: at('path'),
   write_own: at('path'),
+  land_own: at('path'),
+  rewrite_own: at('to'),
   write_picked: at('path'),
   delete_note: at('path'),
   delete_own: at('path'),

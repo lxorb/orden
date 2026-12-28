@@ -114,6 +114,7 @@ export type KeptKept = { values: Record<string, string>; gone: string[]; written
 export type KeyboardLeft = { tab: string; next: boolean }
 export type Keys = { reach: HotkeysReach; change: boolean; held: Record<string, string>; refused: string[]; run: string }
 export type Label = { shell: string; name?: string; folder?: string }
+export type LandedOnIn = { path: string; was?: StoodIn | null | undefined; whole: boolean }
 export type LaunchArrived = string | { url: string; store: string | null; private: boolean }
 export type LaunchHandedIn = 'pages' | 'pdfs'
 export type Layering = boolean | string
@@ -214,6 +215,7 @@ export type SpacesSpace = { name: string; path: string }
 export type Spawned = { pid: number | null; fresh: boolean }
 export type StacksFrame = { module: string; offset: string; symbol?: string }
 export type StandInIn = 'undo' | 'redo' | 'selectAll'
+export type StoodIn = { length: number; end: readonly number[] }
 export type StoreOpened = { device: string; wasClean: boolean; schema: number; recovered: boolean }
 export type Submitted = { form: string; kind: FormKind; username: string | null; password: string | null; newPassword: string | null }
 export type Supply = { battery: number | null; charging: boolean | null; ac: boolean | null }
@@ -421,6 +423,7 @@ export interface Commands {
   kept_taken: { args: {  }; gives: undefined }
   keyboard_into: { args: { tab: string; last: boolean }; gives: boolean }
   keyboard_wants: { args: { tab?: string | null | undefined; layers: number; said: number; press?: number | null | undefined }; gives: undefined }
+  land_own: { args: LandedOnIn & { bytes: Uint8Array }; gives: boolean }
   launch_ahead: { args: {  }; gives: AheadAnswer | null }
   left_heard: { args: { lock: string }; gives: undefined }
   list_files: { args: { root: string; listing: Channel<FilesListing> }; gives: undefined }
@@ -544,6 +547,7 @@ export interface Commands {
   rename_space: { args: { from: string; name: string }; gives: SpacesSpace }
   restart: { args: {  }; gives: undefined }
   restore_trash: { args: { id: string }; gives: string }
+  rewrite_own: { args: { from: string; to: string; content: string }; gives: number | null }
   root_identity: { args: { path: string }; gives: string | null }
   root_there: { args: { path: string }; gives: boolean }
   run_pandoc: { args: { source: string; output: string; format: string; note?: string | null | undefined }; gives: string[] }

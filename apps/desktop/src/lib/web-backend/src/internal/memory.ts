@@ -1,10 +1,13 @@
-import type { Read, Was } from '@orden/contracts'
 import { unmarked } from '../web/reads'
 import { shaped } from '../web/store'
 import { nameOf, utf8Of as words } from '../../../platform/src/api'
 import { parentsOf } from './difference'
-import type { InternalBytes, InternalFolder, InternalWorld, Piece } from './folder'
+import type { InternalBytes, InternalFolder, InternalWorld, Piece, Stood } from './folder'
+import { stoodOf } from './log'
 
+const bytesOf = (held: string | Uint8Array) => (typeof held === 'string' ? new TextEncoder().encode(held) : held)
+const standsAt = (held: string | Uint8Array | null, was: Stood | null) =>
+  JSON.stringify(held === null ? null : stoodOf(bytesOf(held))) === JSON.stringify(was)
 export class MemoryBytes implements InternalBytes {
   readonly blobs = new Map<string, Uint8Array>()
   readonly slots: (string | null)[] = [null, null]
@@ -38,16 +41,24 @@ export class MemoryBytes implements InternalBytes {
     this.blobs.delete(key)
     return Promise.resolve()
   }
-  slot(at: 0 | 1): Promise<Read> {
+  slot(at: 0 | 1) {
     if (this.locked.has(at)) return Promise.reject(new Error('the file is in use'))
     const text = this.slots[at]
-    return Promise.resolve(text == null ? { kind: 'gone' } : { kind: 'text', text, token: text })
+    return Promise.resolve(text == null ? null : bytesOf(text))
   }
-  writeSlot(at: 0 | 1, text: string, was: Was) {
+  stands(was: Stood | null) {
+    return Promise.resolve(standsAt(this.slots[0] ?? null, was))
+  }
+  land(line: Uint8Array, was: Stood | null, whole: boolean) {
     if (this.failSlots) return Promise.reject(new Error('the disk is full'))
-    if ((this.slots[at] ?? 'none') !== (was === 'none' ? was : was.token)) return Promise.resolve(false)
-    this.slots[at] = text
+    const held = this.slots[0] ?? null
+    if (!standsAt(held, was)) return Promise.resolve(false)
+    this.slots[0] = `${whole ? '' : held}${new TextDecoder().decode(line)}`
     return Promise.resolve(true)
+  }
+  dropFormer() {
+    this.slots[1] = null
+    return Promise.resolve()
   }
   where(key: string) {
     return `/spaces/.orden/one/entries/${key}`
@@ -106,7 +117,6 @@ interface Node {
   children: Node[]
 }
 const under = (root: string, path: string) => path === root || path.startsWith(`${root}/`)
-const bytesOf = (held: string | Uint8Array) => (typeof held === 'string' ? new TextEncoder().encode(held) : held)
 export async function insideOf(folder: InternalFolder): Promise<Record<string, string | null>> {
   const all = await folder.list()
   const text = async (path: string) => new TextDecoder().decode((await folder.read(path)) ?? undefined)
@@ -198,7 +208,11 @@ export class MemoryCrate {
     const [path, from, to] = [args.path, args.from, args.to] as [string, string, string]
     const held = this.files.get(path)
     const was = args.was as 'none' | { token?: string } | undefined
-    if (was && (held === undefined ? 'none' : this.words(path)) !== (was === 'none' ? was : was.token))
+    if (
+      was &&
+      command !== 'land_own' &&
+      (held === undefined ? 'none' : this.words(path)) !== (was === 'none' ? was : was.token)
+    )
       return { took: false, now: this.now(path) }
     switch (command) {
       case 'spaces_root':
@@ -220,6 +234,18 @@ export class MemoryCrate {
       case 'write_own':
         this.put(path, args.bytes as Uint8Array)
         break
+      case 'land_own': {
+        if (!standsAt(held ?? null, args.was as Stood | null)) return false
+        if ((args.bytes as Uint8Array).length)
+          this.put(path, `${args.whole ? '' : this.words(path)}${words(args.bytes as Uint8Array) ?? ''}`)
+        return true
+      }
+      case 'rewrite_own': {
+        const content = words(bytesOf(this.files.get(from) ?? ''))
+        if (content === null) return null
+        this.put(to, shaped({ content }, args.content as string))
+        return bytesOf(this.files.get(to) ?? '').length
+      }
       case 'look_note':
         return this.now(path)
       case 'read_words':

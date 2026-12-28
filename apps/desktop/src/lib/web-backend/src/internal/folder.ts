@@ -1,9 +1,9 @@
-import { type Read, type Was, wasOf } from '@orden/contracts'
 import type { SpaceChange } from '../../../crate/src/api'
 import { stands, type Windows } from '../../../platform/src/api'
 import { nameKey } from '@orden/sync-core'
 import type { Listing, Trashed } from '../web/store'
 import { changesBetween, idOf, type InternalEntry, type Named, parentsOf } from './difference'
+import { type Kept, lineOf, NOTHING, readLog, stoodOf } from './log'
 
 interface Under extends Named {
   key: string
@@ -29,9 +29,15 @@ export interface InternalBytes {
   write(key: string, bytes: Uint8Array): Promise<void>
   rewrite(from: string, key: string, text: string): Promise<number | null>
   remove(key: string): Promise<void>
-  slot(at: 0 | 1): Promise<Read>
-  writeSlot(at: 0 | 1, text: string, was: Was): Promise<boolean>
+  slot(at: 0 | 1): Promise<Uint8Array | null>
+  stands(was: Stood | null): Promise<boolean>
+  land(line: Uint8Array, was: Stood | null, whole: boolean): Promise<boolean>
+  dropFormer(): Promise<void>
   where(key: string): string
+}
+export interface Stood {
+  length: number
+  end: readonly number[]
 }
 export interface Piece {
   start?: number | undefined
@@ -47,14 +53,6 @@ export interface InternalWorld {
   exclusive?<T>(name: string, then: () => Promise<T>): Promise<T>
   windows?: Pick<Windows, 'ring' | 'reads'>
 }
-interface Written {
-  index: 1
-  id?: string
-  gen: number
-  paths: Record<string, InternalEntry>
-  trash: InternalTrashed[]
-  end?: number
-}
 const endingOf = (path: string) => /[^/](\.[a-z0-9]{1,8})$/i.exec(path)?.[1]?.toLowerCase() ?? ''
 const rekeyed = (key: string, mark: string, path: string) => `${idOf(key) ?? key}~${mark}${endingOf(path)}`
 export const movedChange = (one: SpaceChange, at: (path: string) => string): SpaceChange =>
@@ -63,25 +61,15 @@ const inListing = (listing: Listing, rel: string, { key, modified }: InternalEnt
   key ? listing[rel] === modified : Object.hasOwn(listing, `${rel}/`)
 const encoder = new TextEncoder()
 const MOST_TRIES = 20
-function readIndex(slot: Read): Written | 'torn' | 'foreign' | null {
-  if (slot.kind === 'gone') return null
-  let said: Partial<Written> | null
-  try {
-    said = JSON.parse(slot.kind === 'text' ? slot.text : '') as Partial<Written> | null
-  } catch {
-    return 'torn'
-  }
-  if (said?.index !== 1 || typeof said.gen !== 'number') return 'foreign'
-  if (said.end !== undefined && said.end !== said.gen) return 'torn'
-  return { ...said, index: 1, gen: said.gen, paths: said.paths ?? {}, trash: said.trash ?? [] }
-}
+const MOST_ADDED = 64 * 1024
 export class InternalFolder {
   private paths = new Map<string, Named>()
   private told: typeof this.paths | null = null
   private trashed: InternalTrashed[] = []
   private id: string | undefined
   private gen = 0
-  private into: 0 | 1 = 0
+  private log = { was: null as Stood | null, sum: 0, first: 0, whole: true }
+  private former = false
   private last: Promise<unknown> = Promise.resolve()
   private changing = false
   private readonly loose = new Set<string>()
@@ -105,6 +93,7 @@ export class InternalFolder {
   static async open(name: string, bytes: InternalBytes, world: InternalWorld): Promise<InternalFolder> {
     const folder = new InternalFolder(name, bytes, world)
     await folder.fresh().catch(() => undefined)
+    folder.fold()
     return folder
   }
   keyOf(path: string): string {
@@ -124,29 +113,40 @@ export class InternalFolder {
   }
   private async load() {
     const { paths, news } = this
-    const read = await Promise.all([this.bytes.slot(0), this.bytes.slot(1)]).then(
-      (slots) => slots.map(readIndex),
-      (error: unknown) => {
-        if (this.paths !== paths) return null
-        this.become({ kind: 'unreadable', why: String(error) })
-        throw error
-      },
-    )
-    if (!read || this.paths !== paths) return
+    const slots = await Promise.all([this.bytes.slot(0), this.bytes.slot(1)]).catch((error: unknown) => {
+      if (this.paths !== paths) return null
+      this.become({ kind: 'unreadable', why: String(error) })
+      throw error
+    })
+    if (!slots || this.paths !== paths) return
+    const read = slots.map(readLog)
     const [a = null, b = null] = read.map((slot) => (slot === 'torn' || slot === 'foreign' ? null : slot))
     if (read.includes('foreign') || (!a && !b && read.includes('torn'))) {
       this.become({ kind: 'unreadable', why: 'its index is not one this build can read' })
       stands(read.includes('foreign'), 'a kept space has an index this build can read')
       throw new Error(`the index of ${this.name} cannot be read`)
     }
-    const first = a && (!b || a.gen >= b.gen)
-    const newest = first ? a : b
+    const newest = a && (!b || a.gen >= b.gen) ? a : b
+    this.former = slots[1] !== null
+    this.log = {
+      was: slots[0] ? stoodOf(slots[0]) : null,
+      sum: newest?.sum ?? 0,
+      first: newest?.first ?? 0,
+      whole: this.former || (newest?.whole ?? true),
+    }
     this.paths = new Map()
-    this.id = newest?.id
+    this.id = newest?.changes.at(-1)?.id
     this.gen = newest?.gen ?? 0
-    this.into = first ? 1 : 0
-    for (const [path, entry] of Object.entries(newest?.paths ?? {})) this.place(path, entry)
-    this.trashed = newest?.trash ?? []
+    const trashed = new Map<string, InternalTrashed>()
+    for (const { paths, trash } of newest?.changes ?? []) {
+      for (const [path, entry] of Object.entries(paths))
+        if (entry) this.place(path, entry)
+        else this.paths.delete(this.keyOf(path))
+      for (const [id, one] of Object.entries(trash))
+        if (one) trashed.set(id, one)
+        else trashed.delete(id)
+    }
+    this.trashed = [...trashed.values()]
     this.known = news
     this.become({ kind: 'readable' })
   }
@@ -174,13 +174,10 @@ export class InternalFolder {
     const entries = [...this.paths.values(), ...this.trashed.flatMap((one) => one.held.map(([, entry]) => ({ entry })))]
     return new Set(entries.flatMap(({ entry }) => entry.key ?? []))
   }
-  private async slotToWrite(): Promise<Was> {
+  private async current(): Promise<void> {
     for (;;) {
       await this.fresh()
-      const slot = await this.bytes.slot(this.into)
-      const index = readIndex(slot)
-      const gen = index === 'foreign' ? Infinity : index === 'torn' ? 0 : (index?.gen ?? 0)
-      if (gen <= this.gen) return wasOf(slot)
+      if (await this.bytes.stands(this.log.was)) return
       this.news += 1
     }
   }
@@ -190,7 +187,7 @@ export class InternalFolder {
     const wrote = new Set<string>()
     let spare: Iterable<string> = wrote
     const landed = async (): Promise<boolean> => {
-      const was = await this.slotToWrite()
+      await this.current()
       const had = this.named()
       const { id, paths, trashed } = this
       this.changing = true
@@ -201,7 +198,7 @@ export class InternalFolder {
         changed = await change(wrote)
         if (changed) spare = []
         for (const key of wrote) this.loose.add(key)
-        done = !changed || (await this.persist(was))
+        done = !changed || (await this.persist({ paths, trashed }))
         spare = wrote
       } finally {
         this.changing = false
@@ -230,23 +227,29 @@ export class InternalFolder {
     }
     const turn = this.last.then(() => this.world.exclusive?.(`orden:internal:${this.name}`, run) ?? run())
     this.last = turn.catch(() => undefined)
-    await turn
-    return changed
+    const did = await turn.then(() => changed)
+    if (did) this.fold()
+    return did
   }
-  private async persist(was: Was): Promise<boolean> {
+  private async persist(before: Kept): Promise<boolean> {
+    const { was, sum: last, first, whole } = this.log
     const gen = this.gen + 1
-    const written: Written = {
-      index: 1,
-      ...(this.id === undefined ? {} : { id: this.id }),
-      gen,
-      paths: Object.fromEntries([...this.paths.values()].map(({ path, entry }) => [path, entry])),
-      trash: this.trashed,
-      end: gen,
-    }
-    if (!(await this.bytes.writeSlot(this.into, JSON.stringify(written), was))) return false
+    const now = { paths: this.paths, trashed: this.trashed }
+    const { sum, bytes } = lineOf(whole ? NOTHING : before, now, { gen, id: this.id }, whole ? 0 : last)
+    if (!(await this.bytes.land(bytes, was, whole))) return false
+    const stood = stoodOf(bytes, whole ? 0 : was?.length)
+    this.log = { was: stood, sum, first: whole ? bytes.length : first, whole: false }
     this.gen = gen
-    this.into = this.into === 0 ? 1 : 0
+    if (this.former) await this.bytes.dropFormer()
+    this.former = false
     return true
+  }
+  private grown(): boolean {
+    return (this.log.was?.length ?? 0) > 2 * this.log.first + MOST_ADDED
+  }
+  private fold(): void {
+    if (!this.grown()) return
+    void this.change(() => (this.log.whole = this.grown())).catch(() => undefined)
   }
   async retire(): Promise<void> {
     this.retired = true
