@@ -15,7 +15,6 @@ export interface Head {
   archived: boolean
   goal: Goal | null
   kept: boolean
-  elsewhere: boolean
 }
 export function headOf(thread: Thread): Head {
   const { provider, model, effort, fast } = chosenIn(thread)
@@ -32,6 +31,5 @@ export function headOf(thread: Thread): Head {
     archived: !!thread.archived,
     goal: thread.goal ? { ...thread.goal, budget: { ...thread.goal.budget } } : null,
     kept: !isNew(thread),
-    elsewhere: !!thread.elsewhere,
   }
 }

@@ -1,15 +1,5 @@
 import type { Stop, ThreadHead } from './chat/types'
 
-export type SessionEvent =
-  | { type: 'start' }
-  | { type: 'ask' }
-  | { type: 'answered' }
-  | { type: 'end'; stop: Stop; busy: boolean }
-  | { type: 'wait' }
-  | { type: 'idle' }
-  | { type: 'relaunch' }
-  | { type: 'archive' }
-  | { type: 'unarchive' }
 const CIRCLE = 'M6.5 1.8a4.7 4.7 0 1 0 0 9.4 4.7 4.7 0 1 0 0-9.4z'
 export const STATES = {
   running: { word: 'Working', colour: 'slate', mark: 'M6.5 1.8a4.7 4.7 0 1 1-4.7 4.7' },
@@ -26,33 +16,12 @@ export const STATES = {
 }
 export type SessionState = keyof typeof STATES
 export const FIRST_STATE: SessionState = 'done'
-function ended(stop: Stop, busy: boolean): SessionState {
-  if (stop === 'end') return busy ? 'waiting' : 'done'
-  if (stop === 'error' || stop === 'refusal') return 'error'
-  return 'interrupted'
+export function stateAfter(stop: Stop): SessionState {
+  if (stop === 'end') return 'done'
+  return stop === 'error' || stop === 'refusal' ? 'error' : 'interrupted'
 }
-export function next(state: SessionState, event: SessionEvent): SessionState {
-  switch (event.type) {
-    case 'start':
-      return 'running'
-    case 'ask':
-      return state === 'running' || state === 'waiting' ? 'needs-input' : state
-    case 'answered':
-      return state === 'needs-input' ? 'running' : state
-    case 'end':
-      return state === 'archived' ? state : ended(event.stop, event.busy)
-    case 'wait':
-      return state === 'done' || state === 'error' || state === 'interrupted' ? 'waiting' : state
-    case 'idle':
-      return state === 'waiting' ? 'done' : state
-    case 'relaunch':
-      return state === 'running' || state === 'waiting' || state === 'needs-input' ? 'interrupted' : state
-    case 'archive':
-      return 'archived'
-    case 'unarchive':
-      return state === 'archived' ? 'done' : state
-  }
-}
+export const isAtWork = (state: SessionState): boolean =>
+  state === 'running' || state === 'waiting' || state === 'needs-input'
 export function isSessionState(value: unknown): value is SessionState {
   return typeof value === 'string' && Object.hasOwn(STATES, value)
 }

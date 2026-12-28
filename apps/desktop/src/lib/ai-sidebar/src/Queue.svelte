@@ -87,7 +87,7 @@
             <EditMessage
               text={editing.text}
               label="Save"
-              ontype={(text: string) => chat.queuedEdit.type(chat.head?.id ?? '', text)}
+              ontype={(text: string) => chat.holdQueued(one.id, text)}
               onsend={(text: string) => chat.changeQueued(one.id, text)}
               oncancel={() => chat.letQueuedGo()}
             />

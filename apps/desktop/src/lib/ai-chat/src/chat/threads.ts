@@ -22,10 +22,11 @@ import {
   type Thread,
   type ThreadHead,
 } from '../../../ai-providers/src/api'
-import { answerFreed, claimAnswer, isLost, isPursued, stillAnswering, unclaimAnswer, whoAnswers } from './claims'
+import { answerFreed, claimAnswer, isPursued, stillAnswering, whoAnswers } from './claims'
 import { forgetLeft, leaveDeleted, leaveThread, leftBefore, otherWindowLeft, withLeft } from './left'
 import { eachAlone, owes } from '../../../parting/src/api'
 import { aliveIn, answeredLately, asWritten, headIn, headOf, threadIn } from './thread-file'
+import { turns } from './turns.svelte'
 import { noUsage } from './usage'
 import { webMeta } from '../../../web-backend/src/api'
 
@@ -43,14 +44,11 @@ export function isHere(thread: Thread): Thread {
 }
 function renewed(read: Thread, keptSince: boolean): Thread {
   const one = theOne(read)
-  if (one === read || one.answering || one.own || keptSince) return one
-  if (owed.has(read.id) && read.turns.every((turn) => one.turns.some(({ id }) => id === turn.id))) {
-    if (read.elsewhere) one.elsewhere = true
-    else delete one.elsewhere
-    return one
-  }
+  if (one === read || turns.isHeld(read.id) || keptSince) return one
+  if (owed.has(read.id) && read.turns.every((turn) => one.turns.some(({ id }) => id === turn.id))) return one
   paid(read.id, false)
   for (const name of Object.keys(one)) if (!(name in read)) Reflect.deleteProperty(one, name)
+  turns.step(read.id, { type: 'file', ids: askedIn(read), whole: true })
   return Object.assign(one, read)
 }
 export function newThread(
@@ -97,20 +95,16 @@ export function branchThread(thread: Thread, upTo: string, title?: string): Thre
   }
 }
 const KEEP_WAITS = { first: 30_000, most: 300_000 }
-function answeringHere(id: string): Thread | null {
-  const thread = oneHere(id)
-  return thread?.answering && !thread.elsewhere ? thread : null
-}
 let answersOthers = false
 function answerOthers(): void {
   if (answersOthers) return
   answersOthers = true
   windows.answers('thread-fields', async ({ id, fields }: { id: string; fields: Fields }) => {
-    const thread = answeringHere(id)
+    const thread = turns.isHeld(id) ? oneHere(id) : null
     if (!thread) return null
     putFields(thread, fields)
     await keepThread(thread)
-    return !isLost(id)
+    return !turns.isAway(id)
   })
 }
 type Fields = Record<string, unknown>
@@ -172,7 +166,7 @@ async function untilKept(space: string, id: string, one: Asked): Promise<void> {
     try {
       const read = mine ? await readThread(space, id).catch(() => undefined) : undefined
       if (!waiting()) return true
-      if (!mine || read?.elsewhere) tellFields(id, one)
+      if (!mine || turns.isAway(id)) tellFields(id, one)
       else if (read !== undefined) {
         if (read) await keepThread(read).catch(() => undefined)
         fieldsKept(id)
@@ -180,7 +174,7 @@ async function untilKept(space: string, id: string, one: Asked): Promise<void> {
       }
       return null
     } finally {
-      if (mine) unclaimAnswer(id)
+      if (mine) mine()
     }
   }
   await found(kept, { waits: KEEP_WAITS })
@@ -211,10 +205,9 @@ export function otherWindowDeleted(listener: (id: string) => void): () => void {
     listener(id)
   })
 }
-const HERE_ONLY = { own: undefined, elsewhere: undefined, answering: undefined }
+const HERE_ONLY = { own: undefined, answering: undefined }
 const ownFields = (thread: Thread): Fields => copied({ ...thread, ...thread.own, ...HERE_ONLY, turns: undefined })
 export function leaveTo(thread: Thread): void {
-  thread.elsewhere = true
   readHere.set(thread.id, ownFields(thread))
 }
 const readHere = new Map<string, Fields>()
@@ -234,8 +227,13 @@ interface Shelf {
   read: (id: string) => Promise<string | null | undefined>
   put: (id: string, body: string | null, head: readonly unknown[]) => Promise<unknown>
 }
-const lay = ({ put }: Shelf, thread: Thread): Promise<unknown> =>
-  put(thread.id, jsonOf(thread), [{ ...headOf(thread), ...aliveIn(thread) }])
+export const askedIn = ({ turns, own }: Thread): string[] =>
+  (own?.turns ?? turns).flatMap(({ draft }) => draft?.id ?? [])
+async function lay({ put }: Shelf, thread: Thread): Promise<void> {
+  const ids = askedIn(thread)
+  await put(thread.id, jsonOf(thread), [{ ...headOf(thread), ...aliveIn(thread) }])
+  turns.step(thread.id, { type: 'file', ids, whole: false })
+}
 async function landLeft(space: string, store: Shelf): Promise<void> {
   const answering = await whoAnswers()
   for (const left of leftBefore()) {
@@ -342,7 +340,7 @@ export function unreadOf(heads: readonly ThreadHead[]): Set<string> {
 const OWN_PREFIX = /^(?:mcp__orden__|orden[.:_]{1,2})/
 function carryAlways(value: unknown, text: string, thread: Thread): void {
   const kept = isRecord(value) ? listIn(value.always).filter(isString) : []
-  if (!kept.length || !isNative || thread.elsewhere) return
+  if (!kept.length || !isNative || turns.isAway(thread.id)) return
   const kinds = kept.map((one) => one.replace(OWN_PREFIX, ''))
   void invoke('agents_keep_always', { thread: thread.id, kinds })
     .then(async () => {
@@ -354,7 +352,13 @@ function carryAlways(value: unknown, text: string, thread: Thread): void {
 }
 export const threadText = async (space: string, id: string): Promise<string | null> =>
   (await (await shelf(space)).read(id)) ?? null
-async function fileOf(space: string, id: string): Promise<{ thread: Thread; value: unknown; text: string } | null> {
+interface File {
+  thread: Thread
+  value: unknown
+  text: string
+  elsewhere: boolean
+}
+async function fileOf(space: string, id: string): Promise<File | null> {
   let over: string | null = null
   for (;;) {
     const text = await threadText(space, id)
@@ -365,7 +369,7 @@ async function fileOf(space: string, id: string): Promise<{ thread: Thread; valu
     const elsewhere = at === 'there' || (at === 'unknown' && answeredLately(value))
     if (!marked || elsewhere) {
       const thread = threadIn(value, elsewhere)
-      return thread && { thread, value, text }
+      return thread && { thread, value, text, elsewhere }
     }
     over = text
   }
@@ -380,14 +384,18 @@ export async function threadCopy(space: string, id: string): Promise<Thread | nu
 export async function readThread(space: string, id: string): Promise<Thread | null> {
   const kept = keeps.get(id) ?? 0
   const file = await fileOf(space, id)
-  if (!file) return null
-  const { thread, value, text } = file
+  if (!file) {
+    turns.step(id, { type: 'freed' })
+    return null
+  }
+  const { thread, value, text, elsewhere } = file
   if (thread.goal?.state === 'pursuing' && !(await isPursued(id))) thread.goal.state = 'paused'
   keeps.set(id, keeps.get(id) ?? 0)
-  if (thread.elsewhere) readHere.set(id, ownFields(thread))
-  else readHere.delete(id)
+  const fields = ownFields(thread)
   putFields(thread, asked.get(id)?.fields ?? {})
   const one = renewed(thread, kept !== keeps.get(id))
+  turns.step(id, { type: elsewhere ? 'taken' : 'freed' })
+  if (elsewhere) readHere.set(id, fields)
   carryAlways(value, text, one)
   return one
 }
@@ -501,7 +509,7 @@ export function keepThread(thread: Thread): Promise<void> {
   }
   isHere(thread)
   answerOthers()
-  if (thread.elsewhere) {
+  if (turns.isAway(thread.id)) {
     const fields = changedHere(thread)
     if (Object.keys(fields).length) askFields(thread, fields)
     return Promise.resolve()

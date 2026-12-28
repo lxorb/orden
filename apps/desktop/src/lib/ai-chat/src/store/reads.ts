@@ -8,8 +8,8 @@ export class Reads {
   of(id: string): Read | undefined {
     return this.underway.get(id)
   }
-  isStale(id: string): boolean {
-    return this.stale.has(id)
+  isFresh(id: string): boolean {
+    return !this.stale.has(id) && !this.underway.has(id)
   }
   wrote(id: string): void {
     this.stale.add(id)

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { askPart, chatReplies, chatsUnread, helperRun, lookAtLaunch, type Panel } from '../src/api'
-import { type Answer, type AnswerEvent, cutBy, isLive, nextAnswer } from '../src/store/answer'
+import { type Chat, dropped, isHeld, isLive, isQueued, next, START, type TurnEvent, type Word } from '../src/chat/turn'
 
 const LOCAL = {
   id: 'compatible-1',
@@ -218,63 +218,312 @@ describe('a chat that runs', () => {
     expect(rewinds).toHaveLength(1)
   })
 })
-test('every step from every state of an answer holds to its rules', () => {
-  const sent = { text: 'Why do herons stand?', attachments: [] }
-  const kept = Promise.resolve()
-  const events: AnswerEvent[] = [
-    { type: 'begin', stopper: new AbortController(), sent, follows: true },
-    { type: 'claimed' },
-    { type: 'asked' },
-    { type: 'lost' },
-    { type: 'stop' },
-    { type: 'end', until: null },
-    { type: 'end', until: 7 },
-    { type: 'keeping', kept },
-    { type: 'kept', kept },
-    { type: 'wait' },
-    { type: 'unwait' },
-    { type: 'forget' },
-  ]
-  const untilOf = (one: Answer | undefined) => (one && 'until' in one ? one.until : undefined)
-  const keyOf = (one: Answer | undefined) =>
-    JSON.stringify(one, (name, value: unknown) => (name === 'stopper' ? undefined : value))
-  const seen = new Map<string, Answer | undefined>([[keyOf(undefined), undefined]])
-  for (const [, was] of seen) {
-    for (const event of events) {
-      const now = nextAnswer(was, event)
-      const said = `${keyOf(was)} ${event.type}`
-      const cuts = event.type === 'stop' || event.type === 'lost'
-      if (isLive(was)) {
-        expect(isLive(now), said).toBe(event.type !== 'end')
-        if (isLive(now)) {
-          const { stopped, lost } = cutBy(was)
-          expect(now.stopper, said).toBe(was.stopper)
-          expect(cutBy(now), said).toMatchObject({
-            stopped: stopped || event.type === 'stop',
-            lost: lost || event.type === 'lost',
-          })
-          if (event.type === 'keeping' || event.type === 'kept')
-            expect(now.after, said).toBe(event.type === 'keeping' ? kept : null)
-          else expect(now.after, said).toBe(was.after)
-          expect(now.sent, said).toBe(event.type === 'asked' ? null : was.sent)
-          const claims = event.type === 'claimed' && was.at === 'sending'
-          expect(now.at, said).toBe(cuts ? 'stopping' : claims ? 'answering' : was.at)
-        } else expect(untilOf(now), said).toBe(event.type === 'end' && event.until !== null ? event.until : undefined)
-      } else {
-        expect(isLive(now), said).toBe(event.type === 'begin')
-        if (!isLive(now)) expect(untilOf(now), said).toBe(event.type === 'forget' ? undefined : untilOf(was))
-        if (event.type === 'keeping') expect(now, said).toMatchObject({ kept })
-        if (untilOf(was) !== undefined && event.type === 'wait') expect(now?.at, said).toBe('waiting')
-        if (event.type !== 'wait' && event.type !== 'begin' && event.type !== 'forget' && was?.at === 'limited')
-          expect(now?.at, said).toBe('limited')
-      }
-      seen.set(keyOf(now), now)
-    }
+type Kind = 'reader' | 'program' | 'again'
+interface Window {
+  chat: Chat
+  memory: string[]
+  old: string[] | null
+  owed: boolean
+  asleep: boolean
+  stopped: boolean
+  runs: string | null
+}
+interface World {
+  windows: Window[]
+  most: number
+  owner: number | null
+  file: string[]
+  said: Kind[]
+  told: string[]
+  faults: number
+  gone: boolean
+}
+type Step = [name: string, world: World]
+const ENDS = ['refused', 'settled', 'gone']
+class Broken extends Error {}
+const law = (holds: boolean, name: string): void => {
+  if (!holds) throw new Broken(name)
+}
+const settle = () => undefined
+const work = () => Promise.resolve({ stop: 'end' as const, turn: null })
+const KINDS: readonly Kind[] = ['reader', 'program', 'again']
+const NEW: Window = {
+  chat: START,
+  memory: [],
+  old: null,
+  owed: false,
+  asleep: false,
+  stopped: false,
+  runs: null,
+}
+function wordOf(id: string, kind: Kind): Word {
+  return {
+    id,
+    at: 'next',
+    text: id,
+    chips: [{ kind: 'words', id, label: id, text: id }],
+    around: { front: null, selection: '' },
+    ...(kind === 'program' ? { settle } : {}),
+    ...(kind === 'again' ? { settle, work } : {}),
   }
-  expect([...seen.values()].map((one) => one?.at)).toEqual(
-    expect.arrayContaining([undefined, 'sending', 'answering', 'stopping', 'ended', 'limited', 'waiting']),
+}
+const ids = (words: readonly Word[]) => words.map((one) => one.id)
+const union = (...lists: (readonly string[])[]) => [...new Set(lists.flat())].sort()
+const isReader = (world: World, id: string) => world.said[Number(id)] === 'reader'
+const runOf = ({ turn }: Chat) => ('run' in turn ? turn.run : 0)
+const isIn = ({ turn }: Chat) => turn.at === 'answering' || turn.at === 'asking' || turn.at === 'stopping'
+const keyIn = ({ chat, memory, old, owed, asleep, stopped, runs }: Window) =>
+  JSON.stringify([
+    chat.turn,
+    chat.words.map((word) => [word.id, word.at, word.edit === undefined ? 0 : 1, word.chips.length]),
+    memory.join(),
+    old,
+    [owed, asleep, stopped].map(Number).join(''),
+    runs,
+  ])
+function keyOf({ windows, owner, file, said, told, faults, gone }: World): string {
+  const keys = windows.map((one, at) => `${keyIn(one)}${owner === at ? ' holds the lock' : ''}`).sort()
+  return [...keys, file.join(), said.join(), told.join(), faults, gone].join('|')
+}
+function renumbered({ turn, words, runs }: Chat): Chat {
+  return 'run' in turn && turn.run === runs ? { turn: { ...turn, run: 1 }, words, runs: 1 } : { turn, words, runs: 1 }
+}
+function stepsOf(world: World): Step[] {
+  const out: Step[] = []
+  const change = (name: string, at: number, more: Partial<World>, mine: Partial<Window>, ...events: TurnEvent[]) => {
+    const was = world.windows[at]
+    if (!was) return
+    const now: Window = { ...was, ...mine }
+    const then: World = { ...world, windows: world.windows.map((one, i) => (i === at ? now : one)), ...more }
+    for (const event of events) {
+      const before = now.chat
+      now.chat = next(before, event)
+      then.told = union(then.told, ids(dropped(before, now.chat).filter((one) => one.settle)))
+      const began = now.chat.turn.at === 'claiming' && now.chat.turn !== before.turn
+      const going = now.chat.words.find((one) => one.at === 'going')
+      law(!began || !!going, 'a turn always has something to ask')
+      law(!began || now.chat.runs > before.runs, 'every turn has a number of its own')
+      const isOver = 'run' in before.turn && !('run' in now.chat.turn)
+      law(!isOver || ENDS.includes(event.type), 'a turn is over only once its run says so')
+      law(
+        !(began && now.stopped && !going?.settle),
+        'nothing of the reader is asked after Stop until the reader says so',
+      )
+    }
+    now.chat = renumbered(now.chat)
+    if (then.owner === at && !isHeld(now.chat.turn)) then.owner = null
+    out.push([`${String(at)} ${name}`, then])
+  }
+  for (const [at, one] of world.windows.entries()) {
+    const { chat, memory, old } = one
+    const ours = old ?? memory
+    const { turn, words } = chat
+    const run = runOf(chat)
+    const over = { runs: null, memory: ours, old: null }
+    const told = one.runs !== null && !isReader(world, one.runs) ? union(world.told, [one.runs]) : world.told
+    const go = (name: string, event: TurnEvent, mine: Partial<Window> = {}, more: Partial<World> = {}) =>
+      change(name, at, more, mine, event)
+    if (one.asleep) {
+      go('wakes without its lock', { type: 'lost', run }, { asleep: false })
+      continue
+    }
+    if (world.said.length < world.most && !world.gone)
+      for (const kind of KINDS) {
+        const word = wordOf(String(world.said.length), kind)
+        const isDropped = kind === 'again' && !['rest', 'limited', 'waiting', 'ending', 'withdrawn'].includes(turn.at)
+        const stopped = kind !== 'reader' && one.stopped
+        go(
+          `says ${kind}`,
+          { type: 'say', word },
+          { stopped },
+          {
+            said: [...world.said, kind],
+            ...(isDropped ? { told: union(world.told, [word.id]) } : {}),
+          },
+        )
+      }
+    go('stop', { type: 'stop' }, { stopped: true })
+    for (const word of words) {
+      if (!isQueued(word) || word.work) continue
+      go(`go ${word.id}`, { type: 'go', id: word.id }, { stopped: false })
+      if (word.edit === undefined) go(`edit ${word.id}`, { type: 'edit', id: word.id, text: word.text })
+      else {
+        go(`save ${word.id}`, { type: 'save' })
+        go(`leave ${word.id}`, { type: 'leave' })
+      }
+      if (!word.settle) go(`steer ${word.id}`, { type: 'steer', word }, { stopped: false })
+    }
+    if (turn.at === 'limited') go('wait', { type: 'wait' })
+    if (turn.at === 'waiting') go('unwait', { type: 'unwait' })
+    const isTaken = world.owner !== null && world.owner !== at
+    if (!isHeld(turn) && turn.at !== 'lost') {
+      const keeps = one.owed && world.file.every((id) => memory.includes(id))
+      const file: TurnEvent[] = keeps ? [] : [{ type: 'file', ids: world.file, whole: true }]
+      const mine = keeps ? {} : { memory: world.file, owed: false }
+      if (isTaken) change('reads, marked', at, {}, mine, ...file, { type: 'taken' })
+      change('reads, unmarked', at, {}, mine, ...file, { type: 'freed' })
+    }
+    if (turn.at === 'claiming' && world.faults)
+      go('loses what it claims', { type: 'lost', run }, {}, { faults: world.faults - 1 })
+    if (turn.at === 'claiming') {
+      const isFresh = world.file.every((id) => memory.includes(id))
+      if (isTaken || !isFresh) go('is refused', { type: 'refused', run })
+      else {
+        law(one.runs === null, 'what a turn borrowed is back before the next')
+        const runs = words.find((word) => word.at === 'going')?.id ?? null
+        const isAgain = world.said[Number(runs)] === 'again'
+        go('claims', { type: 'claimed', run }, { runs, old: isAgain ? memory : null }, { owner: at })
+      }
+    }
+    if (turn.at === 'withdrawn') go('lets the claim go', { type: 'settled', run })
+    const going = words.find((word) => word.at === 'going')
+    if (isIn(chat)) {
+      law(world.owner === at, 'only the window with the lock answers')
+      law(one.runs !== null, 'an answer runs with what it borrowed')
+      if (going) {
+        if (!going.settle) law(!world.file.includes(going.id), 'no word is asked twice')
+        if (!going.work) go('asked', { type: 'asked', run }, { memory: union(memory, [going.id]) })
+      }
+      for (const word of words)
+        if (word.at === 'steering') {
+          law(!world.file.includes(word.id), 'no word is steered in twice')
+          go(`took ${word.id}`, { type: 'took', run, id: word.id }, { memory: union(memory, [word.id]) })
+          go(`declined ${word.id}`, { type: 'declined', run, id: word.id })
+        }
+      if (old) change('says a first word', at, {}, { old: null })
+      if (turn.at === 'answering') go('asks the reader', { type: 'ask', run })
+      if (turn.at === 'asking') go('is answered', { type: 'answered', run })
+      go('ends', { type: 'end', run, until: null, ids: ours }, over, { told })
+      go('is at its limit', { type: 'end', run, until: 7, ids: ours }, over, { told })
+    }
+    if (turn.at === 'lost') go('settles without its lock', { type: 'settled', run }, over, { told })
+    if (isHeld(turn)) {
+      law(world.owner === at, 'only the window with the lock writes')
+      const file = union(world.file, ours)
+      go('writes', { type: 'file', ids: file, whole: false }, { owed: false }, { file })
+    }
+    if (turn.at === 'ending') {
+      go('settles', { type: 'settled', run }, { owed: !memory.every((id) => world.file.includes(id)) })
+      if (world.faults) {
+        const file = union(world.file, memory)
+        go('writes and never hears', { type: 'settled', run }, { owed: true }, { file, faults: world.faults - 1 })
+      }
+    }
+    if (one.owed && !isTaken && !isHeld(turn) && world.file.every((id) => memory.includes(id)))
+      go('writes what it owed', { type: 'file', ids: memory, whole: false }, { owed: false }, { file: memory })
+    if (!world.faults) continue
+    const faults = world.faults - 1
+    const owner = world.owner === at ? null : world.owner
+    const others = (mine: Window) => world.windows.map((other, i) => (i === at ? mine : other))
+    if (world.owner === at)
+      out.push([`${String(at)} sleeps`, { ...world, faults, owner, windows: others({ ...one, asleep: true }) }])
+    const left = words.filter((word) => !word.settle && !world.file.includes(word.id))
+    const back = left.reduceRight(
+      (into, word) => next(into, { type: 'put', word: { ...word, edit: undefined } }),
+      START,
+    )
+    const died = union(told, ids(words.filter((word) => word.settle)))
+    const again = { ...NEW, chat: renumbered(back), memory: world.file }
+    out.push([`${String(at)} is killed`, { ...world, faults, owner, told: died, windows: others(again) }])
+  }
+  if (world.faults && !world.gone) {
+    const then: World = { ...world, faults: world.faults - 1, gone: true, owner: null, file: [], windows: [] }
+    then.windows = world.windows.map((one) => {
+      const chat = next(one.chat, { type: 'gone' })
+      return { ...NEW, chat: renumbered(chat), runs: one.runs, old: one.old }
+    })
+    out.push(['the chat is deleted', then])
+  }
+  return out
+}
+const LATE: readonly TurnEvent[] = [
+  { type: 'claimed', run: 0 },
+  { type: 'refused', run: 0 },
+  { type: 'ask', run: 0 },
+  { type: 'lost', run: 0 },
+  { type: 'end', run: 0, until: null, ids: [] },
+  { type: 'settled', run: 0 },
+  { type: 'stop', run: 0 },
+]
+function laws(world: World): void {
+  const all = world.windows.flatMap((one) => ids(one.chat.words))
+  const isRun = (id: string) => world.windows.some((one) => one.runs === id)
+  law(new Set(all).size === all.length, 'a word is in one place')
+  const attached = world.windows.flatMap((one) =>
+    one.chat.words.flatMap(({ chips }) => chips.map((chip) => chip.label)),
   )
-})
+  law(attached.join() === all.join(), 'what is attached stays with its word')
+  for (const id of world.said.map((_, at) => String(at))) {
+    const isKept = all.includes(id) || world.file.includes(id)
+    if (isReader(world, id)) law(isKept || world.gone, 'no word of the reader is lost')
+    else law(isKept || world.gone || world.told.includes(id) || isRun(id), 'a program is told how its words ended')
+  }
+  if (world.gone) law(!all.length && !world.file.length, 'nothing is written into a chat that is gone')
+  for (const [at, { chat, asleep, memory }] of world.windows.entries()) {
+    const { turn, words } = chat
+    law(!isHeld(turn) || asleep || world.owner === at, 'no answer without the lock')
+    law(world.owner !== at || isHeld(turn), 'the lock is let go of at the end')
+    const first = words.find((one) => one.at === 'next')
+    const isFree = turn.at === 'rest' || turn.at === 'limited' || turn.at === 'waiting'
+    for (const event of LATE) law(next(chat, event) === chat, 'a run that is over changes nothing')
+    if (turn.at === 'withdrawn')
+      law(next(chat, { type: 'claimed', run: turn.run }) === chat, 'what was stopped before its claim is never asked')
+    const isBetween = turn.at === 'ending' || turn.at === 'withdrawn'
+    const isAgain = words.some((one) => isQueued(one) && one.work)
+    law(isBetween || !isAgain, 'Ask again waits for the end of a turn and for nothing else')
+    const isBack = words.some((one) => isQueued(one) && memory.includes(one.id))
+    law(turn.at !== 'ending' || !isBack, 'what was asked does not come back')
+    const isSaid = words.every((one) => one.at !== 'sent' || memory.includes(one.id))
+    law(!isFree || isSaid, 'a word counts as asked only while its chat holds it')
+    law(!isFree || !first || first.edit !== undefined, 'what may go is never left lying')
+    law(isLive(turn) || !words.some((one) => one.at === 'going' || one.at === 'steering'), 'only a turn carries words')
+  }
+}
+const isCalm = ({ windows }: World) =>
+  windows.every((one) => !one.asleep && ['rest', 'limited'].includes(one.chat.turn.at))
+
+test.each([
+  { windows: [NEW, NEW], most: 2, faults: 1 },
+  { windows: [NEW], most: 3, faults: 0 },
+])(
+  'every order of events keeps every law of a turn, with $most words and $faults faults',
+  { timeout: 120_000 },
+  (start) => {
+    const first: World = { ...start, owner: null, file: [], said: [], told: [], gone: false }
+    const from = new Map<string, [string, string] | null>([[keyOf(first), null]])
+    const into = new Map<string, string[]>()
+    const calm: string[] = []
+    const queue = [first]
+    const pathTo = (key: string): string => {
+      const names: string[] = []
+      for (let at = from.get(key); at; at = from.get(at[0])) names.unshift(at[1])
+      return names.join(', ')
+    }
+    for (const world of queue) {
+      const key = keyOf(world)
+      try {
+        laws(world)
+        for (const [name, then] of stepsOf(world)) {
+          const now = keyOf(then)
+          const before = into.get(now)
+          if (before) before.push(key)
+          else into.set(now, [key])
+          if (from.has(now)) continue
+          from.set(now, [key, name])
+          queue.push(then)
+        }
+      } catch (error) {
+        throw new Error(`${String(error)}\n after: ${pathTo(key)}\n in: ${key}`, { cause: error })
+      }
+      if (isCalm(world)) calm.push(key)
+    }
+    const reaches = new Set(calm)
+    for (const key of reaches) for (const before of into.get(key) ?? []) reaches.add(before)
+    const stuck = [...from.keys()].find((key) => !reaches.has(key))
+    expect(stuck === undefined ? '' : `${pathTo(stuck)}\n in: ${stuck}`).toBe('')
+    expect(from.size).toBeGreaterThan(10_000)
+  },
+)
 describe('a helper started for a chat in another window', () => {
   test('keeps out every tool its chat keeps out, uses only what its chat may, and works in its chat’s space', async () => {
     world.parent = null

@@ -129,7 +129,6 @@ export interface Thread {
   seen?: number
   answering?: string
   own?: Partial<Pick<Thread, 'provider' | 'mode' | 'model' | 'effort' | 'fast' | 'turns'>>
-  elsewhere?: boolean
   provider: string
   model: string
   effort: Effort
@@ -149,7 +148,7 @@ export interface Thread {
   spent?: { input: number; output: number; cost?: number }
 }
 type HeadKey = 'id' | 'title' | 'parent' | 'answered' | 'seen' | 'provider' | 'model' | 'updated'
-export interface ThreadHead extends Pick<Thread, HeadKey | 'archived' | 'state' | 'pinned' | 'elsewhere'> {
+export interface ThreadHead extends Pick<Thread, HeadKey | 'archived' | 'state' | 'pinned'> {
   words: string
 }
 export type EngineEvent =

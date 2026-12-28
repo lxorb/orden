@@ -1,16 +1,7 @@
-import {
-  FIRST_STATE,
-  type Move,
-  movedTo,
-  next as nextState,
-  statesOf,
-  type Thread,
-} from '../../../ai-providers/src/api'
+import { type Move, movedTo, statesOf, type Thread } from '../../../ai-providers/src/api'
 import { headOf, wordsOf } from '../chat/thread-file'
 import { chatsOf, isDeleted, isNew, type Listed, listEveryThread, unreadOf } from '../chat/threads'
-import { tasks } from '../commands/tasks.svelte'
-import type { Answers } from './answers.svelte'
-import type { Sends } from './sends.svelte'
+import { turns } from '../chat/turns.svelte'
 
 export class Listing {
   private known = $state.raw<readonly Listed[]>([])
@@ -21,11 +12,7 @@ export class Listing {
   spaces: readonly string[] = []
   private spared = 0
   private readonly words = new WeakMap<Thread, { at: string; words: string }>()
-  constructor(
-    private readonly live: Map<string, Thread>,
-    private readonly lives: Answers,
-    private readonly sends: Sends,
-  ) {}
+  constructor(private readonly live: Map<string, Thread>) {}
   spaceOf(id: string): string | null {
     return (this.live.get(id) ?? this.every.find((one) => one.id === id))?.space ?? null
   }
@@ -47,12 +34,6 @@ export class Listing {
     this.live.delete(id)
     this.spared++
   }
-  settled<T extends Pick<Listed, 'id' | 'state' | 'elsewhere'>>(head: T): T {
-    const { id, elsewhere, state = FIRST_STATE } = head
-    if (this.lives.busy(id) || elsewhere || tasks.of(id).length) return head
-    const now = nextState(state, { type: 'relaunch' })
-    return now === state ? head : { ...head, state: now }
-  }
   private async onDisk(spaces: readonly string[]): Promise<readonly Listed[]> {
     const { spared } = this
     const read = await listEveryThread(spaces).catch(() => this.every)
@@ -70,15 +51,14 @@ export class Listing {
     const isShown = (thread: Thread) =>
       !isDeleted(thread.id) &&
       this.spaces.includes(thread.space) &&
-      (!isNew(thread) || this.lives.running.includes(thread.id) || !!this.sends.queued[thread.id])
+      (!isNew(thread) || turns.running.includes(thread.id) || !!turns.queued[thread.id])
     const mine = [...this.live.values()].filter(isShown).map((thread) => ({
       ...headOf(thread, this.wordsIn(thread)),
       space: thread.space,
-      ...(thread.elsewhere ? { elsewhere: true } : {}),
     }))
     const theirs = read.filter(({ id }) => !isDeleted(id) && !this.live.has(id))
-    return Object.values(Object.fromEntries([...theirs, ...mine].map((one) => [one.id, one])))
-      .sort((a, b) => b.updated - a.updated)
-      .map((one) => this.settled(one))
+    return Object.values(Object.fromEntries([...theirs, ...mine].map((one) => [one.id, one]))).sort(
+      (a, b) => b.updated - a.updated,
+    )
   }
 }

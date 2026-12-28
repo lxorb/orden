@@ -1,6 +1,7 @@
 import { isNumber, isRecord, isString, without } from '../../../platform/src/api'
 import {
   FIRST_MODE,
+  isAtWork,
   isSessionState,
   list,
   modeIn,
@@ -11,6 +12,7 @@ import {
   type NoticeCode,
   type Part,
   type Question,
+  type SessionState,
   type Thread,
   type ThreadHead,
   type ToolOutput,
@@ -20,7 +22,10 @@ import {
 } from '../../../ai-providers/src/api'
 import type { Answering } from './claims'
 import { isEffort } from './effort'
+import { tasks } from '../commands/tasks.svelte'
 import { textOf } from './transcript'
+import { isLive } from './turn'
+import { turns } from './turns.svelte'
 import { noUsage } from './usage'
 
 type Value = Record<string, unknown>
@@ -52,13 +57,37 @@ const PLACE = {
   state: isSessionState,
   pinned: isNumber,
 }
-const placeIn = (value: object) => fitting<Place>(PLACE, value)
+const placeIn = (value: object, elsewhere: boolean): Partial<Place> => {
+  const place = fitting<Place>(PLACE, value)
+  return !elsewhere && place.state && isAtWork(place.state) ? { ...place, state: 'interrupted' } : place
+}
+function stateKept({ id, state }: Thread): SessionState | undefined {
+  const { at } = turns.of(id).turn
+  if (at === 'asking') return 'needs-input'
+  return at === 'answering' || at === 'stopping' ? 'running' : state
+}
+function stateNow(thread: Thread): SessionState | undefined {
+  const { turn } = turns.of(thread.id)
+  const kept = stateKept(thread)
+  if (kept && isAtWork(kept)) return kept
+  if (isLive(turn) || turn.at === 'elsewhere') return 'running'
+  return turn.at === 'waiting' || (kept !== 'error' && tasks.of(thread.id).length) ? 'waiting' : kept
+}
 export type Chosen = Pick<Thread, 'provider' | 'model' | 'effort' | 'fast'>
 export const chosenIn = (thread: Thread): Chosen => ({ ...thread, ...thread.own })
 export function headOf(thread: Thread, words = wordsOf(thread)): ThreadHead {
   const { id, title, updated, archived } = thread
   const { provider, model } = chosenIn(thread)
-  return { id, title, provider, model, updated, words, ...placeIn(thread), ...present({ archived }) }
+  return {
+    id,
+    title,
+    provider,
+    model,
+    updated,
+    words,
+    ...placeIn(thread, true),
+    ...present({ archived, state: stateNow(thread) }),
+  }
 }
 const usageIn = (value: unknown): Usage =>
   isRecord(value)
@@ -162,7 +191,7 @@ function cutOff(turns: Turn[], answering: string): void {
   if (!turn || turn.parts.some((one) => one.kind === 'notice' && ENDED.has(one.code))) return
   turn.parts.push({ kind: 'notice', code: 'stopped', text: '' })
 }
-const READ_HERE = ['always', 'without', 'only', 'answering', 'answeringAt', 'answeringIn', 'elsewhere', 'compaction']
+const READ_HERE = ['always', 'without', 'only', 'answering', 'answeringAt', 'answeringIn', 'compaction']
 function placeOld(turns: Turn[], compaction: Compaction): void {
   const from = turns.findIndex((one) => one.id === compaction.upTo)
   const parts = from < 0 ? [] : turns.slice(from).flatMap((one) => one.parts)
@@ -186,7 +215,7 @@ export function threadIn(value: unknown, elsewhere = false): Thread | null {
     id,
     space,
     title: text(value.title),
-    ...placeIn(value),
+    ...placeIn(value, elsewhere),
     provider: movedSince(provider, updated),
     model,
     effort: isEffort(effort) ? effort : 'auto',
@@ -197,29 +226,26 @@ export function threadIn(value: unknown, elsewhere = false): Thread | null {
     usage: usageIn(value.usage),
     created: number(value.created),
     updated,
-    ...present({ elsewhere }),
   }
 }
 export function headIn(value: unknown, answering: (id: string) => Answering): ThreadHead | null {
   if (!isRecord(value) || !isString(value.id)) return null
   const at = isNumber(value.answeringAt) ? answering(value.id) : 'nowhere'
+  const elsewhere = at === 'there' || (at === 'unknown' && answeredLately(value))
   const updated = number(value.updated)
   return {
     id: value.id,
     title: text(value.title),
-    ...placeIn(value),
+    ...placeIn(value, elsewhere),
     provider: movedSince(text(value.provider), updated),
     model: text(value.model),
     updated,
-    ...present({
-      archived: value.archived === true,
-      elsewhere: at === 'there' || (at === 'unknown' && answeredLately(value)),
-    }),
+    ...present({ archived: value.archived === true }),
     words: text(value.words),
   }
 }
 export const aliveIn = (thread: Thread): { answeringAt?: number } =>
   thread.answering ? { answeringAt: Date.now() } : {}
 export function asWritten({ own, ...thread }: Thread): Thread {
-  return { ...thread, ...own, ...aliveIn(thread) }
+  return { ...thread, ...own, ...aliveIn(thread), ...present({ state: stateKept(thread) }) }
 }

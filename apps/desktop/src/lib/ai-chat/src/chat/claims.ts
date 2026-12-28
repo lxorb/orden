@@ -1,59 +1,63 @@
 import { answerFor, freed, inTurn, locksHere, stillHeld } from '../../../platform/src/api'
+import { turns } from './turns.svelte'
 
+type Release = () => void
 interface Claim {
-  release: () => void
-  lost: boolean
+  release: Release
   heard: () => void
   still: () => Promise<boolean>
 }
 const claims = new Map<string, Claim>()
 const answerKey = (id: string) => `orden-ai-answer:${id}`
-export async function claimAnswer(id: string, lost: () => void = () => undefined): Promise<boolean> {
-  if (claims.has(id)) return false
+export async function claimAnswer(id: string, lost: () => void = () => undefined): Promise<Release | null> {
+  if (claims.has(id)) return null
   const locks = await locksHere()
-  if (!locks) return !claims.has(id)
+  if (!locks) return claims.has(id) ? null : () => undefined
   try {
-    return await new Promise<boolean>((resolve, reject) => {
+    return await new Promise<Release | null>((resolve, reject) => {
       let mine: Claim | null = null
       locks
         .request(answerKey(id), { ifAvailable: true }, (lock) => {
           if (!lock || claims.has(id)) {
-            resolve(false)
+            resolve(null)
             return undefined
           }
-          resolve(true)
           const alive = answerFor(answerKey(id))
           return new Promise<void>((release) => {
-            const done = () => {
-              alive()
-              release()
+            const claim: Claim = {
+              release: () => {
+                if (claims.get(id) === claim) claims.delete(id)
+                alive()
+                release()
+              },
+              heard: lost,
+              still: stillHeld(locks, answerKey(id)),
             }
-            mine = { release: done, lost: false, heard: lost, still: stillHeld(locks, answerKey(id)) }
-            claims.set(id, mine)
+            mine = claim
+            claims.set(id, claim)
+            resolve(claim.release)
           })
         })
         .catch((error: unknown) => {
           if (!mine) throw error
-          answerLost(mine)
+          answerLost(id, mine)
         })
         .catch(reject)
     })
   } catch {
-    return false
+    return null
   }
 }
-function answerLost(claim: Claim): void {
-  if (claim.lost) return
-  claim.lost = true
+function answerLost(id: string, claim: Claim): void {
+  if (claims.get(id) !== claim) return
   claim.release()
   claim.heard()
 }
-export const isLost = (id: string): boolean => claims.get(id)?.lost ?? false
 export async function stillAnswering(id: string): Promise<boolean> {
   const claim = claims.get(id)
-  if (!claim) return true
-  if (!claim.lost && (await claim.still())) return true
-  answerLost(claim)
+  if (!claim) return !turns.isAway(id)
+  if (await claim.still()) return true
+  answerLost(id, claim)
   return false
 }
 export type Answering = 'there' | 'nowhere' | 'unknown'
@@ -85,7 +89,3 @@ const letGo = (key: string): Promise<boolean> =>
   )
 export const goalFreed = (id: string): Promise<boolean> => letGo(goalKey(id))
 export const answerFreed = (id: string): Promise<boolean> => letGo(answerKey(id))
-export function unclaimAnswer(id: string): void {
-  claims.get(id)?.release()
-  claims.delete(id)
-}

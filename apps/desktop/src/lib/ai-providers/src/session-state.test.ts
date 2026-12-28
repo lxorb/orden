@@ -1,31 +1,10 @@
 import { expect, test } from 'vitest'
-import type { Stop, ThreadHead } from './chat/types'
-import { askingUnder, beside, next, ordered, type SessionEvent, type SessionState, statesOf } from './session-state'
+import type { ThreadHead } from './chat/types'
+import { askingUnder, beside, ordered, stateAfter, statesOf } from './session-state'
 
-const end = (stop: Stop, busy = false): SessionEvent => ({ type: 'end', stop, busy })
-test.each<[SessionState, SessionEvent, SessionState]>([
-  ['archived', { type: 'start' }, 'running'],
-  ['running', { type: 'ask' }, 'needs-input'],
-  ['done', { type: 'ask' }, 'done'],
-  ['needs-input', { type: 'answered' }, 'running'],
-  ['done', { type: 'answered' }, 'done'],
-  ['running', end('end'), 'done'],
-  ['running', end('end', true), 'waiting'],
-  ['running', end('stopped'), 'interrupted'],
-  ['running', end('max_tokens'), 'interrupted'],
-  ['running', end('error'), 'error'],
-  ['running', end('refusal'), 'error'],
-  ['archived', end('end'), 'archived'],
-  ['done', { type: 'wait' }, 'waiting'],
-  ['needs-input', { type: 'wait' }, 'needs-input'],
-  ['waiting', { type: 'idle' }, 'done'],
-  ['waiting', { type: 'relaunch' }, 'interrupted'],
-  ['needs-input', { type: 'relaunch' }, 'interrupted'],
-  ['error', { type: 'relaunch' }, 'error'],
-  ['error', { type: 'archive' }, 'archived'],
-  ['archived', { type: 'unarchive' }, 'done'],
-])('a chat that is %s and hears %j is %s', (state, event, then) => {
-  expect(next(state, event)).toBe(then)
+test('what an answer ended with is where its chat stands', () => {
+  const ended = (['end', 'stopped', 'max_tokens', 'error', 'refusal'] as const).map(stateAfter)
+  expect(ended).toEqual(['done', 'interrupted', 'interrupted', 'error', 'error'])
 })
 const head = (id: string, more: Partial<ThreadHead> = {}): ThreadHead => ({
   id,

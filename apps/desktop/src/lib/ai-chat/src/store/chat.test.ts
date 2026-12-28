@@ -185,6 +185,7 @@ function settled(): Promise<void> {
     expect(disk.busy.size).toBe(0)
   })
 }
+const tasksHere = async () => (await import('../commands/tasks.svelte')).tasks
 async function opened(spaces = ['work'], here = 'work') {
   const chat = await launched()
   chat.here(here)
@@ -230,8 +231,14 @@ async function heldBy(chat: Awaited<ReturnType<typeof launched>>, id: string): P
   await chat.openThread(id, false)
   return chat.thread!
 }
-function answerTurns(thread: Thread, draft: Draft) {
-  thread.turns.push({ id: crypto.randomUUID(), role: 'you', at: 1, parts: [], draft })
+async function takenElsewhere(id: string) {
+  const { turns } = await import('../chat/turns.svelte')
+  turns.step(id, { type: 'taken' })
+}
+function answerTurns(thread: Thread, draft: Draft, on: (event: EngineEvent) => void) {
+  const turn: Turn = { id: crypto.randomUUID(), role: 'you', at: 1, parts: [], draft }
+  thread.turns.push(turn)
+  on({ type: 'turn', turn })
   thread.turns.push({ id: crypto.randomUUID(), role: 'model', at: 1, parts: [] })
 }
 function onDisk(id: string): Thread | null {
@@ -540,7 +547,10 @@ describe('the field while a message is changed', () => {
   test('keeps a queued message that could not be sent, whatever the field holds by then', async () => {
     const chat = await asked()
     let answer: () => void = () => undefined
-    engine.send.mockImplementationOnce(() => new Promise<void>((resolve) => (answer = resolve)))
+    engine.send.mockImplementationOnce((thread: Thread, draft: Draft, on: (event: EngineEvent) => void) => {
+      answerTurns(thread, draft, on)
+      return new Promise<void>((resolve) => (answer = resolve))
+    })
     engine.send.mockImplementationOnce(() => Promise.reject(new Error('down')))
     const around = { front: null, selection: '' }
     chat.text = 'first'
@@ -578,12 +588,14 @@ describe('the field while a message is changed', () => {
   async function queuedBehind(chat: Awaited<ReturnType<typeof asked>>) {
     let answer: () => void = () => undefined
     engine.send.mockImplementationOnce(
-      (_thread: Thread, _draft: Draft, on: (event: EngineEvent) => void, signal?: AbortSignal) =>
-        new Promise<void>((resolve) => {
+      (thread: Thread, draft: Draft, on: (event: EngineEvent) => void, signal?: AbortSignal) => {
+        answerTurns(thread, draft, on)
+        return new Promise<void>((resolve) => {
           hearing = on
           answer = resolve
           signal?.addEventListener('abort', () => resolve())
-        }),
+        })
+      },
     )
     engine.send.mockClear()
     chat.text = 'first'
@@ -623,7 +635,7 @@ describe('the field while a message is changed', () => {
     const answer = await queuedBehind(chat)
     const second = chat.queue[0]!.id
     chat.holdQueued(second)
-    chat.queuedEdit.type(chat.head!.id, 'second, chan')
+    chat.holdQueued(second, 'second, chan')
     answer()
     await waitFor(() => expect(chat.busy).toBe(false))
     chat.startEdit('u1')
@@ -997,7 +1009,7 @@ describe('a chat while it answers', () => {
   test('a deleted chat stops all the work it started', async () => {
     const chat = await asked(['work', 'home'])
     const id = String(chat.thread?.id)
-    const { tasks } = await import('../commands/tasks.svelte')
+    const tasks = await tasksHere()
     const { helpers } = await import('../helpers/helpers.svelte')
     const { newThread } = await import('../chat/threads')
     const note = newThread('work', 'p', 'm')
@@ -1029,7 +1041,7 @@ describe('a chat while it answers', () => {
     engine.send.mockImplementation(
       (thread: Thread, draft: Draft, on: (event: EngineEvent) => void, signal?: AbortSignal) =>
         new Promise<void>((resolve) => {
-          answerTurns(thread, draft)
+          answerTurns(thread, draft, on)
           if (signal) signals.push(signal)
           signal?.addEventListener('abort', () => {
             on({ type: 'done', stop: 'stopped' })
@@ -1073,7 +1085,7 @@ describe('a chat while it answers', () => {
     const chat = await asked(['work', 'home'])
     const id = String(chat.thread?.id)
     await settled()
-    const { tasks } = await import('../commands/tasks.svelte')
+    const tasks = await tasksHere()
     const loop = vi.fn()
     tasks.add({ thread: id, kind: 'loop', label: 'keep on', stop: loop })
     refusing.delete = true
@@ -1086,9 +1098,9 @@ describe('a chat while it answers', () => {
   async function answeringOn() {
     const chat = await asked(['work', 'home'])
     engine.send.mockImplementationOnce(
-      (thread: Thread, draft: Draft, _on: unknown, signal?: AbortSignal) =>
+      (thread: Thread, draft: Draft, on: (event: EngineEvent) => void, signal?: AbortSignal) =>
         new Promise<void>((resolve) => {
-          answerTurns(thread, draft)
+          answerTurns(thread, draft, on)
           signal?.addEventListener('abort', () => resolve())
         }),
     )
@@ -1121,7 +1133,7 @@ describe('a chat while it answers', () => {
     const gate = new Promise<void>((resolve) => (go = resolve))
     engine.send.mockImplementationOnce(async (thread: Thread, draft: Draft, on: (event: EngineEvent) => void) => {
       await gate
-      answerTurns(thread, draft)
+      answerTurns(thread, draft, on)
       on({ type: 'done', stop: 'end' })
     })
     chat.text = 'what is in my work notes'
@@ -1249,7 +1261,7 @@ describe('a chat while it answers', () => {
     engine.send.mockImplementationOnce(
       (thread: Thread, draft: Draft, on: (event: EngineEvent) => void, signal?: AbortSignal) =>
         new Promise<void>((resolve) => {
-          answerTurns(thread, draft)
+          answerTurns(thread, draft, on)
           const end = () => {
             on(done)
             resolve()
@@ -1429,7 +1441,7 @@ describe('a chat while it answers', () => {
     engine.send.mockImplementationOnce(
       (thread: Thread, draft: Draft, on: (event: EngineEvent) => void) =>
         new Promise<void>((resolve) => {
-          answerTurns(thread, draft)
+          answerTurns(thread, draft, on)
           answer = () => {
             on({ type: 'done', stop: 'end' })
             resolve()
@@ -1483,7 +1495,7 @@ describe('a chat while it answers', () => {
     engine.send.mockImplementationOnce(
       (thread: Thread, draft: Draft, on: (event: EngineEvent) => void) =>
         new Promise<void>((resolve) => {
-          answerTurns(thread, draft)
+          answerTurns(thread, draft, on)
           ready = true
           hear = on
           answer = () => {
@@ -1646,7 +1658,7 @@ describe('the panel’s chats and their helpers (#1062)', () => {
 describe('a chat’s unread mark (#1064)', () => {
   test('comes with an answer, goes once seen, and both outlast a restart', async () => {
     engine.send.mockImplementationOnce((thread, draft, on) => {
-      answerTurns(thread, draft)
+      answerTurns(thread, draft, on)
       on({ type: 'turn', turn: thread.turns.at(-1)! })
       return Promise.resolve()
     })
@@ -1753,6 +1765,13 @@ describe('an answer on its way', () => {
       expect(thread?.answering).toBe('answer')
     })
   })
+  test('takes what another window changed about it, writes it down and says so', async () => {
+    const { one, written } = await answering()
+    await waitFor(() => expect(written()?.answering).toBe('answer'))
+    fromWindowB('thread-fields', { id: 'asked', what: { id: one.thread.id, fields: { title: 'Herons', pinned: 7 } } })
+    await waitFor(() => expect(toldOthers('answered')).toMatchObject([{ id: 'asked', done: true }]))
+    expect(written()).toMatchObject({ title: 'Herons', pinned: 7 })
+  })
   test('has its words written when the window goes, without waiting for the answer', async () => {
     const { written, word } = await answering()
     word('Herons stand')
@@ -1808,14 +1827,14 @@ describe('an answer on its way', () => {
     settleUp()
     await settled()
     expect(written()?.turns[1]?.parts).toEqual([])
-    const { unclaimAnswer } = await import('../chat/claims')
-    unclaimAnswer(one.thread.id)
     refusing.write = false
     const next = await restarted()
+    const query = vi.spyOn(navigator.locks, 'query').mockResolvedValue({ held: [] })
     expect((await next.readThread('work', one.thread.id))?.turns[1]?.parts).toEqual([
       { kind: 'text', text: 'Herons stand' },
       { kind: 'notice', code: 'stopped', text: '' },
     ])
+    query.mockRestore()
     word('Herons stand still')
     settleUp()
     await waitFor(() => expect(written()?.turns).toEqual(one.thread.turns))
@@ -1893,7 +1912,8 @@ describe('an answer on its way', () => {
       void navigator.locks.request(`orden-ai-answer:${thread.id}`, () => new Promise<void>((done) => held(done)))
     })
     onTestFinished(answered)
-    chat.adopt(Object.assign(thread, { elsewhere: true }), true)
+    await takenElsewhere(thread.id)
+    chat.adopt(thread, true)
     engine.send.mockClear()
     chat.send('Next')
     await settled()
@@ -2023,7 +2043,7 @@ describe('an answer on its way', () => {
       { id: 'y', role: 'you', at: 1, parts: [], draft: { text: 'Hi', attachments: [] } },
       { id: 'm', role: 'model', at: 2, parts: [] },
     ]
-    thread.elsewhere = true
+    await takenElsewhere(thread.id)
     engine.send.mockClear()
     chat.retry(undefined, thread)
     expect(engine.send).not.toHaveBeenCalled()
@@ -2075,7 +2095,7 @@ describe('a chat shows it is at work until its answer ends (lxorb/orden-issues#1
   test('while a helper works on what the chat will say, not for a loop between its turns', async () => {
     const chat = await asked()
     const id = String(chat.thread?.id)
-    const { tasks } = await import('../commands/tasks.svelte')
+    const tasks = await tasksHere()
     const add = (kind: 'research' | 'loop') => tasks.add({ thread: id, kind, label: '', stop: () => undefined })
     add('loop')
     expect(chat.working(id)).toBe(false)
@@ -2089,7 +2109,7 @@ describe('a chat shows it is at work until its answer ends (lxorb/orden-issues#1
   test('of a loop between its turns, is the one the loop goes on in once it is opened again', async () => {
     const chat = await asked()
     const worked = chat.thread
-    const { tasks } = await import('../commands/tasks.svelte')
+    const tasks = await tasksHere()
     const { onceKept } = await import('../chat/threads')
     tasks.add({ thread: String(worked?.id), kind: 'loop', label: '', stop: () => undefined })
     chat.newThread()
@@ -2104,7 +2124,8 @@ describe('a chat shows it is at work until its answer ends (lxorb/orden-issues#1
     thread.turns = [{ id: 'm', role: 'model', at: 2, parts: [{ kind: 'text', text: 'half' }] }]
     await keepThread(thread)
     vi.useFakeTimers()
-    chat.adopt(Object.assign(thread, { elsewhere: true }), true)
+    await takenElsewhere(thread.id)
+    chat.adopt(thread, true)
     expect(chat.working(thread.id)).toBe(true)
     await vi.advanceTimersByTimeAsync(31_000)
     expect(chat.working(thread.id)).toBe(false)
@@ -2154,7 +2175,8 @@ describe('a chat shows it is at work until its answer ends (lxorb/orden-issues#1
     const thread = await answeredByB()
     held.set(`orden-ai-answer:${thread.id}`, 'window-b')
     vi.useFakeTimers()
-    chat.adopt(Object.assign(thread, { elsewhere: true }), true)
+    await takenElsewhere(thread.id)
+    chat.adopt(thread, true)
     await vi.advanceTimersByTimeAsync(10_000)
     expect(chat.working(thread.id)).toBe(true)
     await vi.advanceTimersByTimeAsync(10_000)
@@ -2170,7 +2192,8 @@ describe('a chat shows it is at work until its answer ends (lxorb/orden-issues#1
     onTestFinished(() => {
       reads.limit = Infinity
     })
-    chat.adopt(Object.assign(thread, { elsewhere: true }), true)
+    await takenElsewhere(thread.id)
+    chat.adopt(thread, true)
     await vi.advanceTimersByTimeAsync(60_000)
     expect(chat.working(thread.id)).toBe(true)
     expect(reads.count).toBeLessThanOrEqual(4)
@@ -2202,7 +2225,7 @@ describe('where a chat stands', () => {
   test('an error where the answer failed, waiting while it waits on the plan', async () => {
     const chat = await opened()
     engine.send.mockImplementation((thread: Thread, draft: Draft, on: (event: EngineEvent) => void) => {
-      answerTurns(thread, draft)
+      answerTurns(thread, draft, on)
       on({ type: 'limit', limit: { state: 'reached', until, untilWords: null } })
       on({ type: 'done', stop: 'error', error: 'At its limit' })
       return Promise.resolve()
@@ -2215,6 +2238,32 @@ describe('where a chat stands', () => {
     expect(chat.states.get(id)).toBe('waiting')
     chat.waitForReset(false)
     expect(chat.states.get(id)).toBe('error')
+  })
+  test.each(['end', 'error'] as const)('as its last answer ended, whatever it waited for since: %s', async (stop) => {
+    const chat = await opened()
+    const tasks = await tasksHere()
+    engine.send.mockImplementation((thread: Thread, draft: Draft, on: (event: EngineEvent) => void) => {
+      answerTurns(thread, draft, on)
+      if (stop === 'error') on({ type: 'limit', limit: { state: 'reached', until, untilWords: null } })
+      on(stop === 'error' ? { type: 'done', stop, error: 'At its limit' } : { type: 'done', stop })
+      return Promise.resolve()
+    })
+    chat.text = 'go on'
+    chat.submit(around)
+    const id = String(chat.thread?.id)
+    const ended = stop === 'error' ? 'error' : 'done'
+    await waitFor(() => expect(chat.states.get(id)).toBe(ended))
+    if (stop === 'error') chat.waitForReset(true)
+    else tasks.add({ thread: id, kind: 'loop', label: 'keep on', stop: () => undefined })
+    await chat.pin(id)
+    expect(chat.states.get(id)).toBe('waiting')
+    fromWindowB('thread-written', { id })
+    await settled()
+    if (stop === 'error') chat.waitForReset(false)
+    else tasks.stop(id)
+    await settled()
+    expect(chat.states.get(id)).toBe(ended)
+    expect(onDisk(id)).toMatchObject({ state: ended })
   })
   test('interrupted where it was stopped short', async () => {
     answers('stopped')
@@ -2346,15 +2395,16 @@ describe('where a chat stands', () => {
   })
   test('a call finishing beside one awaiting approval leaves it waiting on the reader', async () => {
     const { chat, tell, end } = await answering()
+    const state = () => chat.states.get(String(chat.thread?.id))
     tell(call('one', 'running'), 0)
     tell(call('two', 'running'), 1)
-    expect(chat.thread?.state).toBe('running')
+    expect(state()).toBe('running')
     tell(call('one', 'asking'), 0)
-    expect(chat.thread?.state).toBe('needs-input')
+    expect(state()).toBe('needs-input')
     tell(call('two', 'ok'), 1)
-    expect(chat.thread?.state).toBe('needs-input')
+    expect(state()).toBe('needs-input')
     tell(call('one', 'ok'), 0)
-    expect(chat.thread?.state).toBe('running')
+    expect(state()).toBe('running')
     end()
   })
   async function working(more: Partial<Thread> = {}): Promise<Thread> {
@@ -2421,10 +2471,10 @@ describe('where a chat stands', () => {
     await waitFor(() => expect(chat.every.find((one) => one.id === thread.id)?.state).toBe('running'))
   })
   test('so is one of those in hand here, opened or asked after', async () => {
-    const { claimAnswer, unclaimAnswer } = await import('../chat/claims')
+    const { claimAnswer } = await import('../chat/claims')
     const thread = await working({ answering: 'a1' })
-    expect(await claimAnswer(thread.id)).toBe(true)
-    onTestFinished(() => unclaimAnswer(thread.id))
+    const release = await claimAnswer(thread.id)
+    onTestFinished(() => release?.())
     const chat = await opened()
     await waitFor(() => expect(chat.every.map((one) => one.id)).toEqual([thread.id]))
     await chat.openThread(thread.id, false)
@@ -2629,7 +2679,7 @@ describe('a running chat', () => {
     return { signals, release: () => release() }
   }
   async function work(id: string) {
-    const { tasks } = await import('../commands/tasks.svelte')
+    const tasks = await tasksHere()
     const stopped: string[] = []
     for (const kind of ['loop', 'goal', 'fork'] as const) {
       tasks.add({ thread: id, kind, label: kind, stop: () => void stopped.push(kind) })
@@ -2812,7 +2862,7 @@ describe('a chat not written yet', () => {
   const says = (thread: Thread | null | undefined) => JSON.stringify(thread?.turns ?? [])
   const answers = (text: string) =>
     engine.send.mockImplementation((thread: Thread, draft: Draft, on: (event: EngineEvent) => void) => {
-      answerTurns(thread, draft)
+      answerTurns(thread, draft, on)
       thread.turns.at(-1)?.parts.push({ kind: 'text', text })
       on({ type: 'done', stop: 'end' })
       return Promise.resolve()
@@ -3065,7 +3115,7 @@ describe('a chat not written yet', () => {
     let refuse: () => void = () => undefined
     let end: () => void = () => undefined
     engine.send.mockImplementationOnce((thread: Thread, draft: Draft, on: (event: EngineEvent) => void) => {
-      answerTurns(thread, draft)
+      answerTurns(thread, draft, on)
       return new Promise<void>((resolve) => {
         end = () => {
           thread.turns.at(-1)?.parts.push({ kind: 'text', text: 'Herons fish.' })

@@ -58,7 +58,7 @@ vi.mock('../../../platform/src/windows', async (original) => {
   beside.other = new Windows(() => theirs)
   return { windows: new Windows(() => mine) }
 })
-const { answerFreed, claimAnswer, unclaimAnswer } = await import('./claims')
+const { answerFreed, claimAnswer } = await import('./claims')
 const { other } = beside
 const { headOf, threadIn } = await import('./thread-file')
 const {
@@ -409,7 +409,7 @@ describe('whether anybody is answering is asked, not read off the clock', () => 
     const thread = answeringOne()
     inFile(thread)
     const read = await readThread('work', thread.id)
-    expect(read?.elsewhere).toBeUndefined()
+    expect(headOf(thread).state).not.toBe('running')
     expect(read?.turns[0]?.parts.at(-1)).toEqual({ kind: 'notice', code: 'stopped', text: '' })
     const before = writes.length
     if (read) await keepThread(read)
@@ -429,7 +429,7 @@ describe('whether anybody is answering is asked, not read off the clock', () => 
     })
     try {
       const read = await readThread('work', thread.id)
-      expect(read?.elsewhere).toBeUndefined()
+      expect(headOf(thread).state).not.toBe('running')
       expect(read?.turns[0]?.parts.at(-1)).toEqual({ kind: 'notice', code: 'stopped', text: '' })
     } finally {
       if (had) Object.defineProperty(navigator, 'locks', had)
@@ -451,7 +451,7 @@ describe('whether anybody is answering is asked, not read off the clock', () => 
       await elapse(2_000)
       const read = await reading
       if (!read) throw new Error('no thread')
-      expect(read.elsewhere).toBe(true)
+      expect(headOf(thread).state).toBe('running')
       const before = writes.length
       expect(read.pinned).toBe(7)
       delete read.pinned
@@ -474,20 +474,6 @@ describe('whether anybody is answering is asked, not read off the clock', () => 
       expect(keepOwed()).toEqual([])
     },
   )
-  test('a change another window asks for is written here and then answered', async () => {
-    const thread = { ...answeringOne(), pinned: 7 }
-    await keepThread(thread)
-    onTestFinished(() => unclaimAnswer(thread.id))
-    const kept: unknown[] = []
-    const told = other
-      .ask('thread-fields', { id: thread.id, fields: { title: 'Herons', pinned: null } })
-      .then((done) => kept.push([done, writes.at(-1)]))
-    await vi.advanceTimersByTimeAsync(100)
-    await told
-    expect(kept).toEqual([[true, writes.at(-1)]])
-    expect(JSON.parse(writes.at(-1) ?? '{}')).toMatchObject({ title: 'Herons' })
-    expect(JSON.parse(writes.at(-1) ?? '{}')).not.toHaveProperty('pinned')
-  })
 })
 describe('a file another window is still answering in', () => {
   const held = (id: string) =>
@@ -504,7 +490,7 @@ describe('a file another window is still answering in', () => {
     onTestFinished(await held(thread.id))
     const read = await readThread('work', thread.id)
     if (!read) throw new Error('no thread')
-    expect([read.elsewhere, read.turns[0]?.parts]).toEqual([true, [{ kind: 'text', text: 'Her' }]])
+    expect([headOf(thread).state, read.turns[0]?.parts]).toEqual(['running', [{ kind: 'text', text: 'Her' }]])
     const before = writes.length
     await keepThread(read)
     expect(writes).toHaveLength(before)
@@ -532,25 +518,29 @@ describe('a file another window is still answering in', () => {
       if (had) Object.defineProperty(navigator, 'locks', had)
       else Reflect.deleteProperty(navigator, 'locks')
     })
-    expect((await readThread('work', thread.id))?.elsewhere).toBe(true)
+    await readThread('work', thread.id)
+    expect(headOf(thread).state).toBe('running')
     put(thread, 'Her', { answering: 'm1', answeringAt: Date.now() - 4 * 60_000 })
-    expect((await readThread('work', thread.id))?.elsewhere).toBeUndefined()
+    await readThread('work', thread.id)
+    expect(headOf(thread).state).not.toBe('running')
   })
   test('is told by who holds the answer, so a tab made as a copy of that window does not cut it off', async () => {
     const thread = newThread('work', 'p', 'm')
     thread.turns = [{ id: 'm1', role: 'model', at: 2, parts: [] }]
     thread.answering = 'm1'
+    thread.state = 'running'
     await keepThread(thread)
     delete thread.answering
     const there = async () => {
       const [head] = (await listThreads('work')).filter((one) => one.id === thread.id)
-      return [head?.elsewhere, (await readThread('work', thread.id))?.elsewhere, thread.turns[0]?.parts.length]
+      await readThread('work', thread.id)
+      return [head?.state, headOf(thread).state, thread.turns[0]?.parts.length]
     }
     const over = await held(thread.id)
-    expect(await there()).toEqual([true, true, 0])
+    expect(await there()).toEqual(['running', 'running', 0])
     over()
     await navigator.locks.request(`orden-ai-answer:${thread.id}`, () => undefined)
-    expect(await there()).toEqual([undefined, undefined, 1])
+    expect(await there()).toEqual(['interrupted', 'interrupted', 1])
   })
   test('says when it was written, and only while it is answering', async () => {
     const thread = newThread('work', 'p', 'm')
@@ -791,9 +781,10 @@ describe('a window whose Web Locks refuse or throw', () => {
       const claimed = claimAnswer(`broken-${how}`)
       const freed = answerFreed(`broken-${how}`)
       await vi.advanceTimersByTimeAsync(10_000)
-      await expect(claimed).resolves.toBe(true)
+      const release = await claimed
+      expect(release).not.toBeNull()
       await expect(freed).resolves.toBe(true)
-      unclaimAnswer(`broken-${how}`)
+      release?.()
     })
   }
 })
@@ -821,13 +812,13 @@ describe('a window on a busy computer, whose Web Locks answer late', () => {
     using(late('orden-ai-answer:busy-1', (name) => name.startsWith('orden-ai-answer:')))
     const claimed = claimAnswer('busy-1')
     await vi.advanceTimersByTimeAsync(10_000)
-    expect(await claimed).toBe(false)
+    expect(await claimed).toBeNull()
   })
   test('never answers it either when even its first look at the locks is late', async () => {
     using(late('orden-ai-answer:busy-2', () => true))
     const claimed = claimAnswer('busy-2')
     await vi.advanceTimersByTimeAsync(20_000)
-    expect(await claimed).toBe(false)
+    expect(await claimed).toBeNull()
   })
 })
 describe('an answer whose window got stuck', () => {
@@ -855,8 +846,7 @@ describe('an answer whose window got stuck', () => {
     thread.turns = [{ id: 'y1', role: 'you', at: 1, parts: [] }]
     thread.answering = 'm1'
     const lost = vi.fn()
-    expect(await claimAnswer(thread.id, lost)).toBe(true)
-    onTestFinished(() => unclaimAnswer(thread.id))
+    expect(await claimAnswer(thread.id, lost)).not.toBeNull()
     const before = writes.length
     await keepThread(thread)
     expect(writes).toHaveLength(before + 1)
@@ -864,6 +854,7 @@ describe('an answer whose window got stuck', () => {
     thread.title = 'Stale'
     delete thread.answering
     await keepThread(thread)
+    await readThread('work', thread.id)
     await keepThread(thread)
     expect(writes).toHaveLength(before + 1)
     expect(lost).toHaveBeenCalledOnce()

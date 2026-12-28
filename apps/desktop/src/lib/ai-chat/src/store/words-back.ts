@@ -1,8 +1,8 @@
 import { workspace } from '../../../workspace/src/api'
 import { type Listed, threadCopy } from '../chat/threads'
+import type { Word } from '../chat/turn'
 import { aroundMay, chipsMay } from './gather'
 import type { Mention } from './mentions'
-import type { Queued } from './sends.svelte'
 import { takeWaiting, type Waiting } from './waiting'
 
 export const mayBeKept = (words: readonly Waiting[], spaceOf: (chat: string) => string | null): Waiting[] =>
@@ -12,7 +12,7 @@ export const mayBeKept = (words: readonly Waiting[], spaceOf: (chat: string) => 
   })
 
 interface Panel {
-  queue: (chat: string, send: Queued) => void
+  queue: (chat: string, word: Word) => void
   field: (words: { text: string; chips: readonly Mention[] }) => void
   composed: () => Promise<void>
 }

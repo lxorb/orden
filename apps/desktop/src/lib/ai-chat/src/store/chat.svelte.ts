@@ -1,14 +1,15 @@
 import { untrack } from 'svelte'
 import { answerThreadSpaces } from '../../../automation/src/api'
-import { afterQuiet, whenQuiet, invoke, locksHere, onceAFrame, retrying, log, stands } from '../../../platform/src/api'
+import { afterQuiet, atMoment, found, whenQuiet, invoke, onceAFrame, log } from '../../../platform/src/api'
 import { onceLoaded, unawaited, untilLoaded, pressLoaded } from '@orden/contracts'
 import { prompt } from '../../../ui-kit/src/api'
 import { owes, writing } from '../../../parting/src/api'
 import { workspace, agentMarks } from '../../../workspace/src/api'
-import { answerFreed, claimAnswer, goalFreed, unclaimAnswer } from '../chat/claims'
+import { answerFreed, claimAnswer, goalFreed } from '../chat/claims'
 import { until } from '../chat/stopping'
 import { chosenIn } from '../chat/thread-file'
 import {
+  askedIn,
   branchThread,
   deleteThread,
   isDeleted,
@@ -46,14 +47,11 @@ import {
   type Turn,
   nextMode,
   ai,
-  FIRST_STATE,
   type Move,
   movedTo,
-  next as nextState,
   onMoves,
   present,
-  type SessionEvent,
-  type SessionState,
+  stateAfter,
   steers,
   type Provider,
 } from '../../../ai-providers/src/api'
@@ -63,10 +61,10 @@ import { tasks } from '../commands/tasks.svelte'
 import { chatsUnread, panelKeepsUnread } from '../unread.svelte'
 import { threadMarkdown } from './export'
 import { compactThread, readOutside, toldTurn } from '../chat/transcript'
+import { type Chat as Register, dropped, isAway, type Running, saidNow, type Turn as At, type Word } from '../chat/turn'
+import { turns } from '../chat/turns.svelte'
 import { adoptOldAsk, findParentsOnce } from './adopted'
-import { cutBy, isLive } from './answer'
 import { ANSWER_BEAT, AnswerWrites, KEEP_AT_MOST, KEEP_QUIET } from './answer-writes'
-import { Answers } from './answers.svelte'
 import { type Around, draftOf } from './gather'
 import { Listing } from './listing.svelte'
 import type { Mention } from './mentions'
@@ -77,7 +75,6 @@ import { cutShort, endedAfter, endedBy, fell, hasAnswer, isSaid, refused, stillA
 import { type Head, headOf } from './head'
 import { Models, providerForNew, providerOf } from './models.svelte'
 import { Reads } from './reads'
-import { type Queued, queuedWords, Sends } from './sends.svelte'
 import { engineOf } from './setup'
 import { snapshot } from './snapshot'
 import { keepWaiting, leaveWaiting, type Waiting } from './waiting'
@@ -88,24 +85,23 @@ import { checkpoints } from '../review/changes'
 import { editMessage, openRewind, switchBranch } from '../review/index'
 
 const dictating = onceLoaded(() => import('./dictate.svelte'))
+const AFTER_RESET = 30_000
 const NO_PROVIDER = 'Add an AI provider in Settings first.'
 export type ChatHost = string
 class Chat implements Panel {
   head = $state.raw<Head | null>(null)
   turns = $state.raw<Turn[]>([])
   private readonly live = new Map<string, Thread>()
-  private readonly lives = new Answers((id) => void this.due(id))
-  private readonly sends = new Sends()
-  private readonly list = new Listing(this.live, this.lives, this.sends)
+  private readonly list = new Listing(this.live)
   every = $derived(this.list.every)
   heads = $derived(this.list.heads)
   unread = $derived(this.list.unread)
   states = $derived(this.list.states)
-  running = $derived(this.lives.running)
-  pending = $derived(this.lives.pending)
-  resets = $derived(this.lives.resets)
-  queued = $derived(this.sends.queued)
-  steering = $derived(this.sends.steering)
+  running = $derived(turns.running)
+  pending = $derived(turns.pending)
+  resets = $derived(turns.resets)
+  queued = $derived(turns.queued)
+  steering = $derived(turns.steering)
   trouble = $state<string | null>(null)
   text = $state('')
   chips = $state.raw<Mention[]>([])
@@ -123,6 +119,9 @@ class Chat implements Panel {
   private changed = new Set<string>()
   private everything = false
   private readonly draw = onceAFrame(() => this.redraw())
+  constructor() {
+    turns.drive = (id, was, now) => this.drive(id, was, now)
+  }
   get thread(): Thread | null {
     return this.open
   }
@@ -186,18 +185,6 @@ class Chat implements Panel {
     const open = this.open
     if (id && (!open || this.isBlank(open))) await this.openThread(id, false)
   }
-  move(thread: Thread, event: SessionEvent): void {
-    const was: SessionState = thread.archived ? 'archived' : (thread.state ?? FIRST_STATE)
-    const now = nextState(was, event)
-    if (now === was) return
-    if (now === 'archived') thread.archived = true
-    else {
-      delete thread.archived
-      thread.state = now
-    }
-    if (this.lives.of(thread.id)?.at === 'sending') this.listAgain(thread)
-    else void this.changedHead(thread)
-  }
   private listAgain(thread: Thread): void {
     if (!isDeleted(thread.id)) this.live.set(thread.id, isHere(thread))
     if (thread === this.open) this.head = headOf(thread)
@@ -212,8 +199,7 @@ class Chat implements Panel {
   }
   worked(id: string): void {
     const thread = this.threadOf(id)
-    if (!thread || this.running.includes(id)) return
-    this.move(thread, { type: tasks.of(id).length ? 'wait' : 'idle' })
+    if (thread && !this.running.includes(id)) void this.changedHead(thread)
   }
   private async change(id: string, by: (thread: Thread) => void): Promise<void> {
     const thread = await this.held(id)
@@ -258,7 +244,6 @@ class Chat implements Panel {
     this.everything = true
     this.redraw()
     if (thread.turns.length) rememberOpen(thread.id)
-    if (thread.elsewhere) this.askSoon(thread.id)
     const provider = ai.provider(thread.provider)
     if (provider) void this.loadModels(provider)
   }
@@ -309,7 +294,7 @@ class Chat implements Panel {
   }
   sendIn(thread: Thread, text: string, chips: Mention[], around: Around, once?: Once): Promise<Ended> {
     return new Promise((settle) => {
-      this.enqueue(thread, { ...queuedWords(text), chips, around, ...(once ? { once } : {}), settle })
+      this.enqueue(thread, { ...saidNow(text), chips, around, ...(once ? { once } : {}), settle })
     })
   }
   watched = $state.raw<Readonly<Record<string, readonly Turn[]>>>({})
@@ -401,27 +386,29 @@ class Chat implements Panel {
     this.changed.clear()
     this.everything = false
   }
-  private heard(thread: Thread, event: EngineEvent): void {
+  private heard(thread: Thread, event: EngineEvent, tell: Running['tell']): void {
     if (event.type === 'turn') {
       this.changed.add(event.turn.id)
       if (event.turn.role === 'you') {
         if (!hasAnswer(thread.own?.turns)) delete thread.own?.turns
-        if (event.turn.steered) this.sends.took(thread.id, event.turn)
+        if (event.turn.steered) this.took(thread, event.turn, tell)
         else {
-          this.lives.step(thread.id, { type: 'asked' })
+          tell({ type: 'asked' })
           if (thread === this.open) this.redraw()
         }
       } else {
         if (event.turn.parts.some(isSaid)) delete thread.own?.turns
-        this.answeringIn(thread, event.turn)
+        thread.answering = event.turn.id
+        this.writes.now(thread)
+        if (thread === this.open) rememberOpen(thread.id)
       }
     } else if (event.type === 'part') {
       if (isSaid(event.part)) delete thread.own?.turns
       this.changed.add(event.turn)
       if (event.part.kind === 'tool' && event.part.state === 'asking') {
+        tell({ type: 'ask' })
         this.answered(thread)
-        this.move(thread, { type: 'ask' })
-      } else if (!stillAsking(thread, event.turn)) this.move(thread, { type: 'answered' })
+      } else if (!stillAsking(thread, event.turn)) tell({ type: 'answered' })
       this.writes.grew(thread, event.part)
     } else if (event.type === 'done') {
       this.everything = true
@@ -429,40 +416,42 @@ class Chat implements Panel {
     if (thread === this.open) this.draw()
     if (this.watching.has(thread)) this.drawWatched()
   }
+  private took({ id }: Thread, { draft }: Turn, tell: Running['tell']): void {
+    const word = turns.of(id).words.find((one) => one.at === 'steering' && one.text === draft?.text)
+    if (!word || !draft) return
+    draft.id = word.id
+    tell({ type: 'took', id: word.id })
+  }
   get answeredElsewhere(): boolean {
-    return !!this.open?.elsewhere
+    return !!this.head && turns.isAway(this.head.id)
   }
   private readonly writes = new AnswerWrites(
     (thread) => this.kept(thread),
     () => this.running.flatMap((id) => this.live.get(id) ?? []).filter((one) => one.answering),
   )
-  private answeringIn(thread: Thread, turn: Turn): void {
-    thread.answering = turn.id
-    this.writes.now(thread)
-    const over = this.sends.leaving(thread)
-    onceKept(thread.id, (written) => written && over(true))
-    if (thread === this.open) rememberOpen(thread.id)
-  }
+  private readonly pursued = new Set<string>()
   private readonly reads = new Reads(({ id, goal }) => {
-    if (goal?.state === 'pursuing') this.awaitFreed(id, goalFreed)
+    if (goal?.state !== 'pursuing' || this.pursued.has(id)) return
+    this.pursued.add(id)
+    void goalFreed(id).then((over) => {
+      this.pursued.delete(id)
+      if (over) void this.readAgain(id)
+    })
   })
   private async readAgain(id: string): Promise<void> {
     const held = oneHere(id)
-    if (!held) this.reads.drop(id)
-    if (!held || this.running.includes(id)) return
-    const read = await this.reads.read(id, () => storedThread(held.space, id))
-    if (isDeleted(id)) return
-    if (this.running.includes(id)) {
-      if (read) this.reads.wrote(id)
-      return
+    if (!held) {
+      this.reads.drop(id)
+      turns.step(id, { type: 'freed' })
     }
-    if (read) {
+    if (!held || turns.isHeld(id)) return
+    const read = await this.reads.read(id, () => storedThread(held.space, id))
+    if (!read || isDeleted(id)) return
+    if (turns.isHeld(id)) this.reads.wrote(id)
+    else {
       if (this.open === held) this.showAgain(held)
       if (this.watching.has(held)) this.watch(held)
     }
-    if (read && held.elsewhere) this.askSoon(id)
-    else if (!read && this.queued[id]?.length) this.askSoon()
-    else if (read && this.queued[id]?.length) this.next(held)
   }
   heardWritten(id: string): void {
     this.reads.wrote(id)
@@ -470,22 +459,12 @@ class Chat implements Panel {
     this.headsSoon()
   }
   private readonly headsSoon = whenQuiet(() => void this.list.read(), KEEP_QUIET, KEEP_AT_MOST)
-  private readonly looking = retrying(() => this.askAgain(), { waits: { first: ANSWER_BEAT, most: 4 * ANSWER_BEAT } })
-  private askSoon(id?: string): void {
-    this.looking.again()
-    if (id)
-      void locksHere().then((locks) => {
-        if (locks) this.awaitFreed(id)
-      })
-  }
-  private askAgain(): void {
-    const near = new Set([...Object.keys(this.queued), ...(this.open ? [this.open.id] : [])])
-    const elsewhere = [...near].filter((id) => this.live.get(id)?.elsewhere)
-    if (!elsewhere.length) this.looking.rest()
-    for (const id of elsewhere) {
-      this.awaitFreed(id)
-      void this.readAgain(id)
+  private async awaitFreed(id: string, turn: At): Promise<void> {
+    const look = async () => {
+      if (await answerFreed(id)) await this.readAgain(id)
+      return turns.of(id).turn !== turn || null
     }
+    await found(look, { waits: { first: ANSWER_BEAT, most: 4 * ANSWER_BEAT } })
   }
   submit(around: Around): void {
     const text = this.text.trim()
@@ -509,15 +488,18 @@ class Chat implements Panel {
     const words = text.trim()
     if (!thread || !turn || !words || this.answers(thread)) return
     this.saidEdit.end(thread.id)
-    const { id, chips, around } = queuedWords(words)
+    const { id, chips, around } = saidNow(words)
     this.resent = { id, chat: thread.id, text: words, chips, around }
     void editMessage(thread, turn, words, this).finally(() => (this.resent = null))
   }
   private resent = $state.raw<Waiting | null>(null)
   fill(thread: Thread, text: string): void {
     this.saidEdit.end(thread.id)
-    this.queuedEdit.end(thread.id)
-    if (text.trim()) this.giveBack(thread, queuedWords(text))
+    turns.step(thread.id, { type: 'leave' })
+    const word = saidNow(text)
+    if (!text.trim()) return
+    if (thread === this.open) this.backInField(word)
+    else if (!isDeleted(thread.id)) turns.step(thread.id, { type: 'put', word })
   }
   unfill(thread: Thread, text: string): void {
     if (thread === this.open && `${this.text}\n\n`.startsWith(`${text}\n\n`))
@@ -526,17 +508,13 @@ class Chat implements Panel {
   taken(): void {
     this.text = ''
   }
-  private drain(thread: Thread): void {
-    if (this.running.includes(thread.id) || this.live.get(thread.id) !== thread || thread.archived) return
-    if (thread !== this.open && !ai.provider(thread.provider)) return
-    this.next(thread)
-  }
   working(id: string): boolean {
-    const answering = this.running.includes(id) || (this.head?.id === id && this.head.elsewhere)
-    return (answering || tasks.answering(id)) && this.states.get(id) !== 'needs-input'
+    return (
+      (this.running.includes(id) || turns.isAway(id) || tasks.answering(id)) && this.states.get(id) !== 'needs-input'
+    )
   }
   answers(thread: Thread): boolean {
-    return this.running.includes(thread.id) || !!thread.elsewhere
+    return this.running.includes(thread.id) || turns.isAway(thread.id)
   }
   rewind(turn?: string): void {
     const thread = this.open
@@ -550,89 +528,117 @@ class Chat implements Panel {
   around: (() => Around) | null = null
   private say(thread: Thread, text: string, chips: Mention[], around: Around, once?: Way): void {
     this.choices++
-    this.sends.hold(thread.id, false)
-    this.enqueue(thread, { ...queuedWords(text), chips, around, ...(once ? { once } : {}) })
+    this.enqueue(thread, { ...saidNow(text), chips, around, ...(once ? { once } : {}) })
     writing(this.keepWaiting())
   }
-  private enqueue(thread: Thread, send: Queued): void {
+  private enqueue(thread: Thread, word: Word): void {
     this.live.set(thread.id, isHere(thread))
-    if (this.running.includes(thread.id) || thread.elsewhere) {
-      this.sends.last(thread.id, send)
-      if (thread.elsewhere) void this.readAgain(thread.id)
-      return
-    }
-    void this.run(thread, send)
+    turns.step(thread.id, { type: 'say', word })
+    if (turns.isAway(thread.id)) void this.readAgain(thread.id)
   }
   turn(thread: Thread, text: string, once?: Once, attached: readonly Attached[] = []): Promise<Ended> {
     const chips = attached.map((one) => ({ ...one, kind: 'words' as const, id: one.label }))
     return this.sendIn(thread, text, chips, { front: null, selection: '' }, once)
   }
-  private async run(thread: Thread, send: Queued): Promise<void> {
-    const { text, chips, around, once } = send
-    if (!ai.provider(thread.provider)) {
+  private readonly stoppers = new Map<string, AbortController>()
+  private drive(id: string, was: Register, now: Register): void {
+    const { turn, words } = now
+    for (const one of dropped(was, now)) one.settle?.(endedBy('stopped'))
+    if (turn === was.turn) return
+    const thread = this.live.get(id)
+    if (thread && isAway(turn) && !isAway(was.turn)) leaveTo(thread)
+    if (thread && was.turn.at === 'asking') void this.changedHead(thread)
+    if (turn.at === 'stopping' || !('run' in turn) || turn.at === 'lost') this.stoppers.get(id)?.abort()
+    if (turn.at === 'elsewhere') void this.awaitFreed(id, turn)
+    if (turn.at === 'waiting') atMoment(turn.until + AFTER_RESET, () => void this.due(id, turn))
+    const word = turn.at === 'claiming' && words.find((one) => one.at === 'going')
+    if (thread && word) void this.run(thread, turn.run, word)
+  }
+  private async run(thread: Thread, run: number, word: Word): Promise<void> {
+    const { id } = thread
+    const tell: Running['tell'] = (event) => turns.step(id, { ...event, run })
+    const stop = () => turns.step(id, { type: 'stop', run })
+    const now = () => {
+      const { turn } = turns.of(id)
+      return 'run' in turn && turn.run === run ? turn.at : 'lost'
+    }
+    const follows = isNew(thread) && thread.provider === providerForNew()?.id
+    this.saidEdit.end(id)
+    delete thread.archived
+    if (thread === this.open && !word.work) this.trouble = null
+    if (!word.work && !ai.provider(thread.provider)) {
       const ended = refused(new Error(NO_PROVIDER))
-      this.unsent(thread, ended, send)
-      send.settle?.(ended)
+      word.settle?.(ended)
+      this.unsent(thread, ended)
+      stop()
+      tell({ type: 'settled' })
       return
     }
-    this.sends.ahead(thread.id, { ...send, at: 'gathering' })
-    if (thread === this.open) this.trouble = null
-    const sent = { text, attachments: chips.flatMap(({ label, image }) => (image ? [{ label, image }] : [])) }
-    const work = async (signal: AbortSignal): Promise<Ended> => {
-      lend(thread, present({ mode: once?.mode, model: once?.model, effort: once?.effort }))
-      const { front, selection, picked = null } = around
-      const gathered = draftOf(text, chips, thread.mode, front, selection, spaceOfThread(thread), picked)
-      const draft = await until(signal, gathered).catch(fell(signal))
-      if ('stop' in draft) return draft
-      this.sends.gathered(thread.id, send.id)
-      const ended = await this.sendDraft(thread, { id: send.id, ...draft }, signal).catch(fell(signal))
-      if (readOutside(thread.turns)) ended.outside = true
-      return ended
+    word.once?.signal?.addEventListener('abort', stop, { once: true })
+    if (word.once?.signal?.aborted) stop()
+    const release = await this.claimed(id, () => tell({ type: 'lost' }))
+    if (release) tell({ type: 'claimed' })
+    if (!release || now() !== 'answering') {
+      release?.()
+      tell({ type: 'refused' })
+      tell({ type: 'settled' })
+      return
     }
-    const ended = await this.answering(thread, sent, work, send)
-    if (ended) send.settle?.(ended)
+    hold(thread)
+    unawaited(this.changedHead(thread))
+    const stopper = new AbortController()
+    this.stoppers.set(id, stopper)
+    const { signal } = stopper
+    const work = word.work ?? ((on: Running) => this.ask(thread, word, on))
+    const ended = await work({ signal, tell }).catch(fell(signal))
+    this.stoppers.delete(id)
+    if (signal.aborted && ended.stop !== 'error') ended.stop = 'stopped'
+    if (readOutside(thread.turns)) ended.outside = true
+    this.handBack(thread)
+    delete thread.answering
+    this.writes.over(thread)
+    if (now() !== 'lost') await this.ended(thread, ended, tell, follows)
+    release()
+    tell({ type: 'settled' })
+    word.settle?.(ended)
+    this.everything = true
+    if (thread === this.open) this.redraw()
+    this.list.again()
+    this.spare(thread)
   }
-  private async answering(
-    thread: Thread,
-    sent: Draft | null,
-    work: (signal: AbortSignal) => Promise<Ended>,
-    send?: Queued,
-  ): Promise<Ended | null> {
-    const { signal } = this.begin(thread, sent)
-    const stop = () => this.abort(thread.id, 'stop')
-    const asker = send?.once?.signal
-    asker?.addEventListener('abort', stop)
-    if (asker?.aborted) stop()
-    if (!(await this.claimed(thread, signal))) {
-      asker?.removeEventListener('abort', stop)
-      const ended = signal.aborted ? endedBy('stopped') : null
-      if (ended) this.unsent(thread, ended, send)
-      this.yielded(thread)
-      return ended
+  private async ended(thread: Thread, ended: Ended, tell: Running['tell'], follows: boolean): Promise<void> {
+    const { stop, turn, limit } = ended
+    this.unsent(thread, ended)
+    if (turn && stop !== 'stopped') thread.answered = Date.now()
+    thread.state = stateAfter(stop)
+    const until = stop === 'error' && limit?.state === 'reached' ? limit.until : null
+    tell({ type: 'end', until, ids: askedIn(thread) })
+    this.everything = true
+    const kept = this.changedHead(thread)
+    if (thread === this.open) {
+      this.redraw()
+      if (!isNew(thread)) rememberOpen(thread.id)
+      else {
+        this.here(this.space)
+        if (follows) this.follow(providerForNew())
+      }
     }
-    let ended = endedBy('end')
-    try {
-      ended = await work(signal)
-    } finally {
-      asker?.removeEventListener('abort', stop)
-      this.unsent(thread, ended, send)
-      await this.ended(thread, signal.aborted && ended.stop !== 'error', ended, send)
-    }
-    return ended
+    if (this.watching.has(thread)) this.drawWatched()
+    await kept
   }
-  private unsent(thread: Thread, { stop, turn, error }: Ended, send?: Queued): void {
-    if (send?.settle) this.sends.drop(thread.id, send.id)
-    if (stop === 'stopped' || turn || !error) return
-    if (thread === this.open) this.trouble = error
-    if (send && !send.settle && this.giveBack(thread, send)) this.sends.hold(thread.id, true)
+  private async ask(thread: Thread, { id, text, chips, around, once }: Word, on: Running): Promise<Ended> {
+    lend(thread, present({ mode: once?.mode, model: once?.model, effort: once?.effort }))
+    const { front, selection, picked = null } = around
+    const gathered = draftOf(text, chips, thread.mode, front, selection, spaceOfThread(thread), picked)
+    return this.sendDraft(thread, { id, ...(await until(on.signal, gathered)) }, on)
   }
-  private giveBack(thread: Thread, send: Queued): boolean {
-    const { id } = thread
-    const away = thread !== this.open || !!send.once
-    if (away && !isDeleted(id)) this.sends.ahead(id, { ...send, at: 'back' })
-    else this.sends.drop(id, send.id)
-    if (!away) this.backInField(send)
-    return away
+  private unsent(thread: Thread, { stop, turn, error }: Ended): void {
+    if (stop === 'stopped' || turn || !error || thread !== this.open) return
+    this.trouble = error
+    const word = turns.of(thread.id).words.find((one) => one.at === 'going')
+    if (!word || word.settle || word.work || word.once) return
+    turns.step(thread.id, { type: 'drop', id: word.id })
+    this.backInField(word)
   }
   backInField({ text, chips }: { text: string; chips: readonly Mention[] }): void {
     const now = this.text.trim()
@@ -643,9 +649,9 @@ class Chat implements Panel {
   private readonly field = crypto.randomUUID()
   waiting(): Waiting[] {
     const { text, chips } = this
-    const sends = this.sends.every.flatMap(([chat, line]) =>
-      line
-        .filter((one) => !one.settle)
+    const sends = turns.every.flatMap(([chat, { words }]) =>
+      words
+        .filter((one) => !one.settle && !one.work)
         .map(({ id, text, chips, around, once }) => ({ id, chat, text, chips, around, ...(once ? { once } : {}) })),
     )
     const field = { id: this.field, chat: this.head?.id ?? '', text, chips }
@@ -678,7 +684,7 @@ class Chat implements Panel {
     this.wordsLeft = false
     try {
       const { from, wait } = await wordsBack(this.every, starting, {
-        queue: (chat, send) => this.sends.ahead(chat, send),
+        queue: (chat, word) => turns.step(chat, { type: 'put', word }),
         field: (words) => this.backInField(words),
         composed: () => this.composed,
       })
@@ -691,126 +697,25 @@ class Chat implements Panel {
       return 0
     }
   }
-  private async claimed(thread: Thread, signal: AbortSignal): Promise<boolean> {
-    const { id } = thread
-    const now = this.lives.of(id)
-    const claim = async () => {
-      if (isLive(now)) await now.after?.catch(() => undefined)
-      await this.reads.of(id)
-      return !signal.aborted && (await claimAnswer(id, () => this.answerLost(id)))
-    }
-    const claiming = claim()
-    const won = await until(signal, claiming).catch(() => false)
-    if (signal.aborted && !won) {
-      const letGo = claiming.then((late) => {
-        if (late) unclaimAnswer(id)
-      })
-      this.lives.keeping(id, letGo)
-      return false
-    }
-    this.lives.step(id, { type: 'claimed' })
-    if (won && !this.reads.isStale(id)) {
-      delete thread.elsewhere
-      this.move(thread, { type: 'start' })
-      unawaited(this.kept(thread))
-      return true
-    }
-    if (won) unclaimAnswer(id)
-    else {
-      leaveTo(thread)
-      this.awaitFreed(id)
-    }
-    return false
+  private async claimed(id: string, lost: () => void): Promise<(() => void) | null> {
+    await this.reads.of(id)
+    const release = turns.of(id).turn.at === 'claiming' ? await claimAnswer(id, lost) : null
+    if (!release || this.reads.isFresh(id)) return release
+    release()
+    return null
   }
-  private answerLost(id: string): void {
-    const thread = this.live.get(id)
-    if (thread) leaveTo(thread)
-    this.abort(id, 'lost')
-  }
-  private abort(id: string, type: 'stop' | 'lost'): void {
-    const life = this.lives.step(id, { type })
-    if (!isLive(life)) return
-    if (type === 'stop') this.sends.hold(id, true)
-    life.stopper.abort()
-  }
-  private async due(id: string): Promise<void> {
+  private async due(id: string, turn: At): Promise<void> {
     const thread = await this.held(id)
-    const waiting = () => this.lives.of(id)?.at === 'waiting'
-    if (thread && waiting()) this.retry(undefined, thread)
-    if (!waiting()) return
-    this.lives.step(id, { type: 'unwait' })
-    if (thread) this.move(thread, { type: 'end', stop: 'error', busy: false })
-  }
-  private readonly awaiting = new Map([answerFreed, goalFreed].map((freed) => [freed, new Set<string>()]))
-  private awaitFreed(id: string, freed = answerFreed): void {
-    const awaiting = this.awaiting.get(freed)
-    if (!awaiting || awaiting.has(id)) return
-    awaiting.add(id)
-    void freed(id).then((over) => {
-      awaiting.delete(id)
-      if (over) void this.readAgain(id)
-    })
-  }
-  private yielded(thread: Thread): void {
-    const { id } = thread
-    const was = this.lives.step(id, { type: 'end', until: null })
-    this.handBack(thread)
-    this.sends.unsaid(thread, undefined, cutBy(was).stopped)
-    if (thread === this.open) this.redraw()
-    if (!thread.elsewhere) void this.readAgain(id)
-  }
-  private begin(thread: Thread, sent: Draft | null): AbortController {
-    const stopper = new AbortController()
-    const follows = isNew(thread) && thread.provider === providerForNew()?.id
-    const was = this.lives.step(thread.id, { type: 'begin', stopper, sent, follows })
-    stands(!isLive(was), 'one answer at a time in a chat')
-    hold(thread)
-    this.saidEdit.end(thread.id)
-    this.live.set(thread.id, isHere(thread))
-    this.move(thread, { type: 'start' })
-    return isLive(was) ? was.stopper : stopper
+    if (turns.of(id).turn !== turn) return
+    if (thread) this.retry(undefined, thread)
+    if (turns.of(id).turn !== turn) return
+    turns.step(id, { type: 'unwait' })
+    if (thread) unawaited(this.changedHead(thread))
   }
   private handBack(thread: Thread): void {
     const { provider, model } = thread
     takeBack(thread)
     this.modelTaken(thread, { provider, model })
-  }
-  private ended(thread: Thread, stopped: boolean, given: Ended, send?: Queued): Promise<void> {
-    this.handBack(thread)
-    if (given.turn && !stopped) thread.answered = Date.now()
-    const ended: Ended = stopped ? { ...given, stop: 'stopped' } : given
-    const done = this.finished(thread, ended, send).finally(() => unclaimAnswer(thread.id))
-    this.lives.keeping(thread.id, done)
-    this.next(thread)
-    return done
-  }
-  private async finished(thread: Thread, { stop, limit }: Ended, send?: Queued): Promise<void> {
-    delete thread.answering
-    this.writes.over(thread)
-    const until = stop === 'error' && limit?.state === 'reached' ? limit.until : null
-    const was = this.lives.step(thread.id, { type: 'end', until })
-    this.move(thread, { type: 'end', stop, busy: tasks.of(thread.id).length > 0 })
-    const { stopped, lost } = cutBy(was)
-    this.sends.unsaid(thread, lost && !send?.settle ? send?.id : undefined, stopped)
-    const over = this.sends.leaving(thread)
-    const kept = this.kept(thread)
-    if (!onceKept(thread.id, over)) over(!thread.elsewhere)
-    this.everything = true
-    if (thread === this.open) this.redraw()
-    if (this.watching.has(thread)) this.drawWatched()
-    if (isNew(thread)) {
-      if (thread === this.open) {
-        this.here(this.space)
-        if (isLive(was) && was.follows) this.follow(providerForNew())
-      }
-      return
-    }
-    await kept
-    unclaimAnswer(thread.id)
-    if (lost) this.awaitFreed(thread.id)
-    if (thread === this.open) rememberOpen(thread.id)
-    this.list.again()
-    this.spare(thread)
   }
   private spare(thread: Thread): void {
     const { id } = thread
@@ -818,27 +723,21 @@ class Chat implements Panel {
       this.live.get(id) !== thread ||
       thread === this.open ||
       this.watching.has(thread) ||
-      this.running.includes(id) ||
+      'run' in turns.of(id).turn ||
       this.writes.has(thread) ||
-      this.queued[id]?.length ||
       tasks.of(id).length ||
-      onceKept(id, () => this.spare(thread))
+      onceKept(id, () => this.spare(thread)) ||
+      turns.of(id).words.length
     )
       return
     this.list.spare(id)
   }
-  private async sendDraft(
-    thread: Thread,
-    draft: Draft,
-    signal: AbortSignal,
-    firstAsked?: number,
-    cut = false,
-  ): Promise<Ended> {
+  private async sendDraft(thread: Thread, draft: Draft, { signal, tell }: Running, again?: number): Promise<Ended> {
     if (isDeleted(thread.id) && (await staysDeleted(thread.id))) return endedBy('stopped')
     const engine = await this.engineFor(thread, signal)
-    if (cut) engine.rewound?.(thread)
+    if (again !== undefined) engine.rewound?.(thread)
     let ended = endedBy('end')
-    let askedAt = firstAsked
+    let askedAt = again
     await engine.send(
       thread,
       draft,
@@ -848,7 +747,7 @@ class Chat implements Panel {
           askedAt = undefined
         }
         ended = endedAfter(ended, event)
-        this.heard(thread, event)
+        this.heard(thread, event, tell)
       },
       signal,
     )
@@ -864,27 +763,26 @@ class Chat implements Panel {
     }
     return ended
   }
-  private next(thread: Thread): void {
-    if (thread.elsewhere) return
-    const first = this.queued[thread.id]?.find((one) => one.at === 'next')
-    if (first && first.id !== this.queuedEdit.of(thread.id)?.id) void this.run(thread, first)
-  }
   steer(): void {
     const thread = this.open
     const text = this.text.trim()
     if (!text || !thread || !this.running.includes(thread.id)) return
     this.taken()
-    this.steerWith(thread, queuedWords(text))
+    this.steerWith(thread, saidNow(text))
   }
-  private steerWith(thread: Thread, { settle, ...send }: Queued): void {
-    this.sends.ahead(thread.id, { ...send, at: 'steering' })
+  private steerWith(thread: Thread, { settle, ...word }: Word): void {
+    const { id } = thread
     settle?.(endedBy('stopped'))
+    turns.step(id, { type: 'steer', word })
+    const { turn, words } = turns.of(id)
+    if (!('run' in turn) || !words.some((one) => one.id === word.id && one.at === 'steering')) return
+    const { run } = turn
     const provider = ai.provider(thread.provider)
     void Promise.resolve(provider && engineOf(provider.kind))
-      .then((engine) => engine?.steer(thread, send.text))
+      .then((engine) => engine?.steer(thread, word.text))
       .catch(() => false)
       .then((took) => {
-        if (!took) this.sends.refused(thread.id, send.id, cutBy(this.lives.of(thread.id)).stopped)
+        if (!took) turns.step(id, { type: 'declined', id: word.id, run })
       })
   }
   stop(): void {
@@ -910,23 +808,19 @@ class Chat implements Panel {
     const kind = this.busy && providerOf(this.open)?.kind
     return !!kind && steers(kind)
   }
-  get queue(): readonly Queued[] {
+  get queue(): readonly Word[] {
     return (this.head && this.queued[this.head.id]) ?? []
   }
   unqueue(id: string): void {
-    const held = this.holding?.id === id
-    this.queue.find((one) => one.id === id)?.settle?.(endedBy('stopped'))
-    if (this.open) this.sends.drop(this.open.id, id)
-    if (held) this.letQueuedGo()
+    if (this.open) turns.step(this.open.id, { type: 'drop', id })
   }
-  readonly queuedEdit = new Edits()
   holding = $derived.by(() => {
-    const edit = this.queuedEdit.of(this.head?.id)
-    return this.queue.some((one) => one.id === edit?.id) ? edit : null
+    const one = this.queue.find(({ edit }) => edit !== undefined)
+    return one ? { id: one.id, text: one.edit ?? one.text } : null
   })
-  holdQueued(id: string): void {
+  holdQueued(id: string, text?: string): void {
     const one = this.queue.find((each) => each.id === id)
-    if (one && this.open) this.queuedEdit.begin(this.open.id, id, one.text)
+    if (one && this.open) turns.step(this.open.id, { type: 'edit', id, text: text ?? one.edit ?? one.text })
   }
   changeQueued(id: string, text: string): void {
     const words = text.trim()
@@ -934,29 +828,23 @@ class Chat implements Panel {
       this.unqueue(id)
       return
     }
-    if (this.open) this.sends.reword(this.open.id, id, words)
-    this.letQueuedGo()
+    if (this.open) turns.step(this.open.id, { type: 'save', text: words })
   }
   letQueuedGo(): void {
-    const thread = this.open
-    if (!thread) return
-    this.queuedEdit.end(thread.id)
-    this.drain(thread)
+    if (this.open) turns.step(this.open.id, { type: 'save' })
   }
   steerQueued(id: string): void {
     const one = this.queue.find((each) => each.id === id)
     const thread = this.open
     if (!one || !thread) return
     if (!this.running.includes(thread.id)) {
-      void this.run(thread, one)
+      turns.step(thread.id, { type: 'go', id })
       return
     }
-    if (one.chips.length) return
-    this.queuedEdit.end(thread.id)
-    this.steerWith(thread, one)
+    if (!one.chips.length) this.steerWith(thread, one)
   }
   moveQueued(from: number, to: number): void {
-    if (this.open) this.sends.reorder(this.open.id, from, to)
+    if (this.open) turns.step(this.open.id, { type: 'move', from, to })
   }
   retry(model?: { provider: string; id: string }, thread = this.open): void {
     if (!thread || this.answers(thread)) return
@@ -973,11 +861,17 @@ class Chat implements Panel {
       if (thread === this.open) this.trouble = NO_PROVIDER
       return
     }
-    lend(thread, { turns: thread.turns.slice(0, thread.turns.indexOf(asked)) })
-    this.everything = true
-    this.redraw()
-    void this.answering(thread, draft, (signal) =>
-      this.sendDraft(thread, draft, signal, asked.at, true).catch(fell(signal)),
+    void this.does(
+      thread,
+      (on) => {
+        const asked = checkpoints(thread.turns).at(-1)
+        if (!asked?.draft) return Promise.resolve(endedBy('end'))
+        lend(thread, { turns: thread.turns.slice(0, thread.turns.indexOf(asked)) })
+        this.everything = true
+        this.redraw()
+        return this.sendDraft(thread, asked.draft, on, asked.at)
+      },
+      draft,
     )
   }
   retryWith(provider: string, thread = this.open): void {
@@ -993,8 +887,8 @@ class Chat implements Panel {
   waitForReset(on: boolean): void {
     const thread = this.open
     if (!thread || !this.resets[thread.id]) return
-    this.lives.step(thread.id, { type: on ? 'wait' : 'unwait' })
-    this.move(thread, on ? { type: 'wait' } : { type: 'end', stop: 'error', busy: false })
+    turns.step(thread.id, { type: on ? 'wait' : 'unwait' })
+    void this.changedHead(thread)
   }
   setMode(mode: Mode, thread = this.open): void {
     rememberMode(mode)
@@ -1049,20 +943,28 @@ class Chat implements Panel {
     else if (!thread.turns.length) this.trouble = NOTHING_TO_COMPACT
     else void this.compacted(thread, focus)
   }
-  async alone(thread: Thread, work: (signal: AbortSignal) => Promise<Stop>): Promise<Stop | undefined> {
-    if (this.answers(thread)) return
-    const ended = await this.answering(thread, null, async (signal) => {
-      const stop = await work(signal).catch((error: unknown) => {
-        if (!signal.aborted) throw error
-      })
-      return endedBy(signal.aborted || !stop ? 'stopped' : stop)
+  private does(thread: Thread, work: NonNullable<Word['work']>, shown?: Draft): Promise<Ended | undefined> {
+    if (this.answers(thread)) return Promise.resolve(undefined)
+    return new Promise((settle) => {
+      this.enqueue(thread, { ...saidNow(''), work, settle, ...present({ shown }) })
     })
+  }
+  async alone(thread: Thread, work: (signal: AbortSignal) => Promise<Stop>): Promise<Stop | undefined> {
+    const failed: unknown[] = []
+    const ended = await this.does(thread, async ({ signal }) => {
+      const stop = await work(signal).catch((error: unknown) => {
+        failed.push(error)
+        return 'end' as const
+      })
+      return endedBy(signal.aborted ? 'stopped' : stop)
+    })
+    if (failed.length && ended?.stop !== 'stopped') throw failed[0]
     return ended?.stop
   }
   private async compacted(thread: Thread, focus?: string): Promise<Stop | undefined> {
     const provider = providerOf(thread)
     if (!provider) return
-    return await this.alone(thread, async (signal) => {
+    const ended = await this.does(thread, async ({ signal }) => {
       if (thread === this.open) this.trouble = null
       const work = async () => {
         const engine = await until(signal, engineOf(provider.kind))
@@ -1071,9 +973,9 @@ class Chat implements Panel {
       }
       const ended = await work().catch(fell(signal))
       if (signal.aborted) thread.turns.push(toldTurn({ kind: 'notice', code: 'stopped', text: '' }))
-      else this.unsent(thread, ended)
-      return ended.stop
+      return ended
     })
+    return ended?.stop
   }
   openContext(): void {
     this.popover = 'context'
@@ -1112,7 +1014,7 @@ class Chat implements Panel {
         return space === null ? null : await latestThread(space, id)
       })
       if (!read || isDeleted(id)) return null
-      if (!this.live.has(id)) this.live.set(id, Object.assign(read, this.list.settled(read)))
+      if (!this.live.has(id)) this.live.set(id, read)
     }
     return this.live.get(id) ?? null
   }
@@ -1136,9 +1038,13 @@ class Chat implements Panel {
   async archive(id = this.open?.id, on = true): Promise<void> {
     const thread = await this.held(id)
     if (!thread) return
-    this.move(thread, { type: on ? 'archive' : 'unarchive' })
+    if (on) thread.archived = true
+    else {
+      delete thread.archived
+      delete thread.state
+    }
     if (on) this.end(thread.id, 'archive')
-    await this.kept(thread)
+    await this.changedHead(thread)
     if (on && thread === this.open) this.newThread()
   }
   async remove(id = this.open?.id): Promise<void> {
@@ -1156,7 +1062,7 @@ class Chat implements Panel {
       () => false,
     )
     this.list.again()
-    this.abort(id, 'stop')
+    turns.step(id, { type: 'stop' })
     if (!(await deleting)) {
       this.list.again()
       await this.list.read()
@@ -1165,20 +1071,17 @@ class Chat implements Panel {
     this.end(id, 'delete')
   }
   private end(id: string, how: 'stop' | 'archive' | 'delete', tell = true): void {
-    this.abort(id, 'stop')
+    turns.step(id, { type: how === 'delete' ? 'gone' : 'stop' })
     if (tell) void invoke('agents_stop', { thread: id, gone: how === 'delete' }).catch(() => undefined)
     void helpersLoaded().then(({ helpers }) => helpers.stopUnder(id))
     if (tell && how !== 'delete') sayStopped(id)
     if (how === 'stop') return
     const thread = this.threadOf(id)
     if (thread) this.closeSession(thread)
-    this.lives.step(id, { type: 'forget' })
+    turns.step(id, { type: 'unwait' })
     if (how === 'archive') return
-    for (const one of this.queued[id] ?? []) one.settle?.(endedBy('stopped'))
-    this.sends.clear(id)
     void helpersLoaded().then(({ helpers }) => helpers.forget(id))
     this.saidEdit.end(id)
-    this.queuedEdit.end(id)
     this.live.delete(id)
     if (this.open?.id === id) {
       this.open = null

@@ -8,7 +8,7 @@
   "apps/desktop/src/lib/agent-docs/src/edit.test.ts": 12,
   "apps/desktop/src/lib/agent-docs/src/turns.test.ts": 8,
   "apps/desktop/src/lib/ai-chat/src/chat/sends.test.ts": 2,
-  "apps/desktop/src/lib/ai-chat/src/chat/threads.test.ts": 5,
+  "apps/desktop/src/lib/ai-chat/src/chat/threads.test.ts": 4,
   "apps/desktop/src/lib/ai-chat/src/helpers/helpers.test.ts": 1,
   "apps/desktop/src/lib/ai-chat/src/helpers/run.test.ts": 4,
   "apps/desktop/src/lib/ai-chat/src/local/engine.test.ts": 6,
