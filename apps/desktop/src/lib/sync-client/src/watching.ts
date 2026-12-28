@@ -6,6 +6,7 @@ import { Alone, withAbove } from './alone'
 import type { Telling } from './app-world'
 import type { Engine as WholeEngine } from './engine'
 import { folderOf, hiddenPath, type SpaceState } from './places'
+import { ASIDE } from './root-disk'
 import { displaced, type Went, wentAway } from './went'
 import { holdsDocument } from './kinds'
 import { kindOfName } from './create'
@@ -139,8 +140,9 @@ export async function watchFolders(how: Watching): Promise<Watched> {
         root: news.root,
         run: async () => {
           const unread = () => {
+            stoodThere(how.engine, change)
             const held = how.engine.heldAt(change.path)
-            if (held) how.engine.placed(change.path)?.space.put(held, { mtime: null })
+            if (held && held.mark !== ASIDE) how.engine.placed(change.path)?.space.put(held, { mark: '' })
           }
           if (astray) {
             unread()
@@ -223,6 +225,7 @@ async function changed(how: Omit<Watching, 'hear' | 'tell'>, change: SpaceChange
   if (change.kind === 'renamed') {
     if (!(engine.heldAt(change.from) ? carries : kept)(engine, change.path, change.dir)) {
       if (!kept(engine, change.from, change.dir)) return
+      stoodThere(engine, change)
       lockedAlike(change.from, change.path)
       return gone(engine, change.from)
     }
@@ -249,6 +252,11 @@ async function changed(how: Omit<Watching, 'hear' | 'tell'>, change: SpaceChange
   if (known) return
   const inside = change.drive === undefined ? null : relative(space.row.root, change.path, engine.core.world.foldsCase)
   if (inside !== null) await engine.drive(space, inside, change.drive, new Set())
+}
+function stoodThere(engine: Engine, change: SpaceChange): void {
+  if (change.kind !== 'renamed' || change.dir) return
+  const held = engine.heldAt(change.from)
+  if (held) engine.placed(change.from)?.space.put(held, { mtime: change.mtime, size: change.size, mark: '' })
 }
 function lockedAlike(from: string, to: string): void {
   const desk = workspace()

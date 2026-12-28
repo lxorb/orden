@@ -3,7 +3,7 @@ import { Layout, nextStep, type Place, type Step, type Stuck } from '@orden/sync
 import { log } from '../../platform/src/api'
 import { folderOf, hiddenName, joined, nameOf, type SpaceState } from './places'
 import type { Doing } from './records'
-import type { RootDisk } from './root-disk'
+import { ASIDE, type RootDisk } from './root-disk'
 import type { EntryRow } from './store'
 import { UNREAD } from './world'
 
@@ -53,6 +53,7 @@ export async function settle(space: SpaceState, how: Settling): Promise<EntryRow
   const goesUntouched = (entry: EntryRow) => {
     const { id, kind, local_path } = entry
     if (!local_path || !isDeleted(entry) || busy(id) || (kind !== 'folder' && how.keeps(id))) return false
+    if (entry.mark === ASIDE) return true
     if (space.leavesOut(local_path) || ownHidden(local_path)) return true
     return space.allHeldAt(local_path).some((one) => one !== entry && !isDeleted(one))
   }

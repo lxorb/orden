@@ -13,7 +13,7 @@ use orden_base::carry::{
     copy_whole, into_itself, move_whole, remove_empty, rename_unsettled, respell, settled,
 };
 use orden_base::clock;
-use orden_base::gone::{is_gone, says_gone};
+use orden_base::gone::{is_gone, leads_nowhere, says_gone};
 use orden_base::mark::{look, FileMark, Looked};
 use orden_base::paths::{
     at_most, at_most_stamped, below, below_spaces, cannot, chosen, claimed_as, copy_held,
@@ -27,7 +27,7 @@ use sha2::{Digest as _, Sha256};
 
 use crate::aside::{aside_of, back_at, kept_aside};
 use crate::encoding::{rewritten, words_in};
-use crate::space_watch::KEPT;
+use crate::space_watch::{ignored, KEPT};
 
 pub use crate::space_watch::identity::{held, Held};
 pub type Identity = fn(&fs::File) -> Option<Held>;
@@ -707,6 +707,43 @@ pub fn file_there(app: AppHandle, path: String) -> Result<bool, String> {
 pub fn gone_from(app: AppHandle, path: String, names: Vec<String>) -> Result<Vec<String>, String> {
     Ok(gone_in(&openable(&app, &path)?, &names))
 }
+#[derive(serde::Serialize)]
+pub struct InFolder {
+    name: String,
+    size: u64,
+    mtime: u64,
+    hidden: bool,
+}
+#[tauri::command(async)]
+pub fn unshown_in(app: AppHandle, path: String) -> Result<Vec<InFolder>, String> {
+    let folder = openable(&app, &path)?;
+    unshown_of(&folder).map_err(|error| cannot("list", &folder, &error))
+}
+fn copied_picture(name: &str) -> bool {
+    let stem = name.split_once('.').map_or(name, |(stem, _)| stem);
+    stem.len() == 64 && stem.bytes().all(|one| one.is_ascii_hexdigit())
+}
+fn unshown_of(folder: &Path) -> std::io::Result<Vec<InFolder>> {
+    let mut files = Vec::new();
+    let listed = match fs::read_dir(folder) {
+        Err(error) if leads_nowhere(&error) => return Ok(files),
+        listed => listed?,
+    };
+    for entry in listed {
+        let entry = entry?;
+        let Ok(name) = entry.file_name().into_string() else { continue };
+        let hidden = ignored(&name);
+        if !hidden && !copied_picture(&name) {
+            continue;
+        }
+        let looked = if_there(&entry.path(), fs::symlink_metadata(entry.path()))?;
+        if let Some(meta) = looked.filter(fs::Metadata::is_file) {
+            let mtime = clock::of(meta.modified().ok());
+            files.push(InFolder { name, size: meta.len(), mtime, hidden });
+        }
+    }
+    Ok(files)
+}
 pub(crate) fn gone_in(folder: &Path, names: &[String]) -> Vec<String> {
     let gone = orden_base::gone::gone_from(folder, names);
     gone.into_iter().filter(|name| !kept_aside(&folder.join(name))).cloned().collect()
@@ -1130,6 +1167,32 @@ mod tests {
     }
     fn file_stamp(path: &str) -> Option<Stamp> {
         super::stamp_of(Path::new(path)).expect("a place that can be read")
+    }
+    #[test]
+    fn a_file_renamed_out_of_sight_keeps_the_size_and_time_the_space_listed() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let root = dir.path();
+        orden_base::paths::put(root.join("a.md"), "words").expect("the note");
+        fs::create_dir(root.join(".trash")).expect("a folder");
+        assert!(
+            super::unshown_of(root).expect("the folder").is_empty(),
+            "what is shown is left out"
+        );
+        let listed = crate::space_watch::space_files(root).expect("the space").files;
+        let was: Vec<_> = listed.iter().map(|one| (one.size, one.mtime)).collect();
+        orden_base::carry::replace(&root.join("a.md"), &root.join(".a.md")).expect("renamed");
+        let now = super::unshown_of(root).expect("the folder");
+        let now: Vec<_> = now.iter().map(|one| (one.size, one.mtime)).collect();
+        assert_eq!((was.len(), now), (1, was));
+        let copy = format!("{}.md", "ab".repeat(32));
+        orden_base::carry::replace(&root.join(".a.md"), &root.join(&copy)).expect("renamed");
+        let now = super::unshown_of(root).expect("the folder");
+        assert_eq!(
+            now.iter().map(|one| (&one.name, one.hidden)).collect::<Vec<_>>(),
+            [(&copy, false)]
+        );
+        assert!(super::unshown_of(&root.join(&copy)).is_ok_and(|all| all.is_empty()));
+        assert!(super::unshown_of(&root.join("assets")).is_ok_and(|all| all.is_empty()));
     }
     #[test]
     fn a_name_is_taken_by_a_file_or_a_folder_and_free_otherwise() {

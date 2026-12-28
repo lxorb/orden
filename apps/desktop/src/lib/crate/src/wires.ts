@@ -106,6 +106,7 @@ export type HotkeysReach = 'system' | 'portal' | 'none'
 export type HowIn = 'copy' | 'move'
 export type Iconed = { tab: string; icon: string }
 export type Imported = { markdown: string; leftOut: string | null; pictures: PandocPicture[] }
+export type InFolder = { name: string; size: number; mtime: number; hidden: boolean }
 export type Input = { idleMs: number; front: boolean }
 export type JobsFailed = { path: string; why: string }
 export type JobsFound = { within: string } & (ListingEntry)
@@ -605,6 +606,7 @@ export interface Commands {
   trash_item: { args: { path: string; kind: string; alone?: boolean | null | undefined; arrived?: boolean | null | undefined; was?: WasIn | null | undefined; held?: Record<string, number> | null | undefined }; gives: Took<TrashEntry> }
   trash_words: { args: { path: string; content: string }; gives: TrashEntry }
   tray_keep: { args: { on: boolean }; gives: undefined }
+  unshown_in: { args: { path: string }; gives: InFolder[] }
   update_install: { args: { channel: string; closing: boolean }; gives: boolean }
   update_look: { args: { channel: string }; gives: string | null }
   update_settled: { args: {  }; gives: undefined }

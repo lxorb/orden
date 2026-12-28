@@ -311,6 +311,7 @@ export const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
     'trace_startup',
     'trash_words',
     'tray_keep',
+    'unshown_in',
     'update_look',
     'update_settled',
     'warm_search',

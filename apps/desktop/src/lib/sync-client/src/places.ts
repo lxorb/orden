@@ -260,7 +260,7 @@ export class SpaceState {
   }
   put(entry: EntryRow, to: Partial<EntryRow>): void {
     const was = { ...entry }
-    Object.assign(entry, to)
+    Object.assign(entry, to, to.local_path === '' ? { mark: '' } : {})
     if (this.rows.get(entry.id) === entry) this.placed(entry.id, was, entry)
   }
   leftOver(): [string, Doing][] {
@@ -345,15 +345,15 @@ export class SpaceState {
   }
   leaves(entry: EntryRow, run: (disk: RootDisk) => Promise<void>): Promise<boolean> {
     const from = entry.local_path
-    const at = (local_path: string) => this.put(entry, { local_path })
     return this.placing([entry.id], async (act) => {
       if (entry.local_path !== from) return false
-      at('')
+      const { mark = null } = entry
+      this.put(entry, { local_path: '' })
       try {
         await act(entry.id, { t: 'remove', from }, run)
         return true
       } catch (error) {
-        at(from)
+        this.put(entry, { local_path: from, mark })
         throw error
       }
     })

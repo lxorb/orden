@@ -12,6 +12,12 @@ export interface InList {
   dir: boolean
   unlisted?: boolean | undefined
 }
+export interface InFolder {
+  readonly name: string
+  readonly size: number
+  readonly mtime: number
+  readonly hidden: boolean
+}
 export const UNREAD: Read = { kind: 'unread' }
 declare const kept: unique symbol
 export interface Kept {
@@ -54,6 +60,7 @@ export interface World {
   drives?: boolean
   rootIdentity?(root: string): Promise<RootId | null>
   left?(path: string): Promise<boolean>
+  unshownIn?(root: string, folder: string): Promise<readonly InFolder[] | null>
 }
 export async function wordsToKeep(disk: Pick<Disk, 'look'>, path: string): Promise<{ text?: string } | null> {
   const seen = await disk.look(path)

@@ -444,7 +444,16 @@ describe('a space whose folder is not there', () => {
       moved: () => Promise.resolve(),
       gone: () => Promise.resolve(),
     })
-    return new RootDisk({ ...world, drives: true }, { row: { root: '/s' }, rootId, drives })
+    return new RootDisk(
+      { ...world, drives: true },
+      {
+        row: { root: '/s' },
+        rootId,
+        drives,
+        heldAt: () => null,
+        put: () => undefined,
+      },
+    )
   }
   test('has nothing written, made, moved or removed in it, until it is there', async () => {
     rootIs.id = null

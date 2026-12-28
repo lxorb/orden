@@ -387,6 +387,7 @@ describe('a note another program moves', () => {
       entries: new Map(),
       key: (path: string) => path,
       heldAt: () => null,
+      put: () => undefined,
       paths: () => new Map(),
     })
     const spaces = new Map([ROOT, OTHER].map((root) => [root, spaceAt(root)]))

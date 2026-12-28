@@ -7,14 +7,14 @@ import { deleted, kindOfName, made, moved } from './create'
 import { doneEarly, type Early, type EarlyOf, placesAfter, pullWhole, told } from './early'
 import { copyPath } from './held'
 import { readFeed } from './pass'
-import { fileOfUpdates, readable, seedOf, shapeOf, unixLines } from './kinds'
+import { fileOfUpdates, holdsDocument, readable, seedOf, shapeOf, unixLines } from './kinds'
 import { folderOf, type SpaceState } from './places'
 import { merges } from './rejoin'
 import { absentFrom, isRoot, judgeRoot, missedBy, rootBy, sayRoot } from '../../platform/src/api'
 import { wrote } from './project'
 import type { EntryRow } from './store'
 import type { FeedItem } from '@orden/sync-core'
-import type { Looks } from './root-disk'
+import { ASIDE, type Looks } from './root-disk'
 import { Turn, unlessOver } from './turn'
 import { type InList, wordsToKeep } from './world'
 
@@ -223,6 +223,22 @@ async function attempt(
     unknown,
   )
   const absent = Object.keys(record?.drives ?? {}).length ? null : absentFrom(record?.rootId, mark.rootId, missed)
+  const unshown = new Map<string, Promise<ReadonlySet<string> | null>>()
+  const wordsUnshown = async (folder: string) => {
+    const files = await space.disk.unshown(folder)
+    const words = new Set<string>()
+    for (const { path, hidden } of files ?? []) {
+      const seen = hidden || holdsDocument(kindOfName(path)) ? await space.disk.look(full(path)) : null
+      if (seen?.kind === 'text') for (const hash of await hashesOf(core, seen.text)) words.add(hash)
+    }
+    return files && words
+  }
+  const setAside = async (path: string, hash = ''): Promise<boolean> => {
+    const folder = folderOf(path)
+    const words = unshown.get(folder) ?? wordsUnshown(folder)
+    unshown.set(folder, words)
+    return (await words)?.has(hash) ?? true
+  }
   const needs: Matched[] = []
   const copies: { id: string; hash: string }[] = []
   for (const one of matched) {
@@ -244,7 +260,7 @@ async function attempt(
   })
   for (const { path, entry } of missing) {
     const by = byPerson(path) ? 'person' : absent
-    if (!record || !by) continue
+    if (!record || !by || (by !== 'person' && (await setAside(path, record.notes[path]?.hash)))) continue
     if (entry.parent !== null) vacated.add(entry.parent)
     deleted(core, space, entry.id, record.cursor, by)
   }
@@ -430,6 +446,7 @@ async function confirmed(core: Core, space: SpaceState): Promise<Record<string, 
   const notes: Record<string, LeftNote> = {}
   for (const entry of space.entries.values()) {
     if (entry.deleted || !entry.local_path || entry.seq === null || !shapeOf(entry.kind)) continue
+    if (entry.mark === ASIDE) continue
     const doc = entry.written_hash === UNPROVEN ? null : await core.doc(entry.id)
     if (!doc) continue
     notes[entry.local_path] = {

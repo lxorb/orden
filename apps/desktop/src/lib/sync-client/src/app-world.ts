@@ -6,6 +6,7 @@ import {
   fileBytes,
   fileHash,
   fileThere,
+  filesOnDisk,
   look as lookOnDisk,
   sha256,
   deviceName,
@@ -247,6 +248,7 @@ export function appWorld(
     lazy: !isNative(),
     rootIdentity,
     left: telling.left,
+    unshownIn: async (root, path) => (filesOnDisk(root) ? await invoke('unshown_in', { path }).catch(() => null) : []),
     drives: isDesktop(),
     blobs: {
       async read(path, most) {

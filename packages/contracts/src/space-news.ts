@@ -7,7 +7,8 @@ const lacks = ({ mark }: Seen) => mark === null || mark === undefined
 export const sameFile = (was: Seen, now: Seen): boolean =>
   was.mtime === now.mtime &&
   was.size === now.size &&
-  (lacks(was) || lacks(now) || (was.mark !== '' && was.mark === now.mark))
+  was.mark !== '' &&
+  (lacks(was) || lacks(now) || was.mark === now.mark)
 export interface Listed {
   path: string
   dir: boolean

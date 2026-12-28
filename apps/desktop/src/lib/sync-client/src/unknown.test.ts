@@ -1,13 +1,14 @@
 import '../../sync-ports'
+import type { SpaceNews } from '@orden/contracts'
 import { hash32 } from '@orden/sync-core'
 import { Clock, ReferenceAccount } from '@orden/sync-core/sim'
-import { expect, test, vi } from 'vitest'
-import { freshDevice, type LeftKnown } from '../test/sim-device'
+import { describe, expect, test, vi } from 'vitest'
+import { freshDevice, leftFrom, type LeftKnown } from '../test/sim-device'
 import { firstPass } from './migrate'
 
 const at = vi.hoisted(() => ({ list: (): unknown[] => [] }))
 vi.mock('../../crate/src/api', () => ({ scanSpace: () => Promise.resolve(at.list()) }))
-const { scanned } = await import('./watching')
+const { scanned, watchFolders } = await import('./watching')
 const ROOT = '/fresh/here'
 type Way = 'will not stat' | 'will not list' | 'will not read'
 const under = (path: string, top: string) => path === top || path.startsWith(`${top}/`)
@@ -191,4 +192,258 @@ test('whatever does not read, whenever, while files and folders move, the accoun
     const lost = notes.filter(({ id, words }) => !left.has(id) && twins(words) < 2).map(({ name }) => name)
     expect({ seed, lost }).toEqual({ seed, lost: [] })
   }
+})
+describe('a note renamed to a name Orden does not show', () => {
+  const [HERE, THERE] = ['/fresh/here', '/fresh/there']
+  const COPY = `assets/${'ab'.repeat(32)}.md`
+  const NAMES = ['.a.md', COPY]
+
+  async function twoOf(files: Record<string, string>) {
+    const account = new ReferenceAccount(new Clock(), [])
+    const here = await freshDevice(account, 'here', files)
+    const { disk, engine, world } = here
+    const stamped = (path: string, text: string) => ({
+      path,
+      dir: false,
+      mtime: hash32(text),
+      size: text.length,
+      mark: String(hash32(text)),
+      id: null,
+    })
+    const all = () => [...disk.files].map(([path, text]) => stamped(path, text))
+    const shown = () => all().filter(({ path }) => !path.slice(HERE.length).includes('/.'))
+    at.list = shown
+    Object.assign(world, {
+      list: () => Promise.resolve(shown().map((one) => ({ ...one, path: one.path.slice(HERE.length + 1) }))),
+      unshownIn: (_root: string, folder: string) =>
+        Promise.resolve(
+          all().flatMap(({ path, mtime, size }) => {
+            const name = path.slice(folder.length + 1)
+            return path.startsWith(`${folder}/`) && !name.includes('/')
+              ? [{ name, mtime, size, hidden: name.startsWith('.') }]
+              : []
+          }),
+        ),
+    })
+    const how = { engine, ready: () => true, changed: () => undefined }
+    const look = () => scanned(how, HERE)
+    let heard: (news: SpaceNews) => void = () => undefined
+    const tell = vi.fn()
+    const heardBy = async (hears: () => unknown) => {
+      tell.mockClear()
+      const done = await hears()
+      await vi.waitFor(() => {
+        expect(tell).toHaveBeenCalled()
+      })
+      return done
+    }
+    const hear = (hears: typeof heard) => {
+      heard = hears
+      return Promise.resolve(() => undefined)
+    }
+    const open = () => heardBy(() => watchFolders({ ...how, hear, tell }))
+    const move = (from: string, to: string) => disk.move(`${HERE}/${from}`, `${HERE}/${to}`)
+    const batch = (changes: SpaceNews['changes']) =>
+      heardBy(() => {
+        heard({ root: HERE, changes, scan: false, gone: false })
+      })
+    const told = async (from: string, to: string, kind: 'renamed' | 'created') => {
+      const path = `${HERE}/${to}`
+      const one = stamped(path, disk.files.get(path) ?? '')
+      const change = kind === 'renamed' ? { ...one, kind, from: `${HERE}/${from}` } : { ...one, kind }
+      await batch([change])
+    }
+    expect(await firstPass(engine.core, here.space(), null)).toBe(true)
+    await engine.pass('sim')
+    await look()
+    const there = await freshDevice(account, 'there')
+    expect(await firstPass(there.engine.core, there.space(), null)).toBe(true)
+    const passes = async () => {
+      for (let n = 0; n < 2; n += 1) for (const one of [engine, there.engine]) await one.pass('sim')
+    }
+    await passes()
+    const live = async () => (await account.view()).entries.map((one) => one.id)
+    return { account, here, there, disk, engine, look, open, move, told, batch, stamped, passes, live }
+  }
+  type Two = Awaited<ReturnType<typeof twoOf>>
+  const WAYS: [string, (two: Two, from: string, to: string) => Promise<void>][] = [
+    [
+      'closed',
+      async ({ move, look }, from, to) => {
+        await move(from, to)
+        await look()
+      },
+    ],
+    [
+      'open',
+      async ({ open, move, told }, from, to) => {
+        await open()
+        await move(from, to)
+        await told(from, to, from === 'a.md' ? 'renamed' : 'created')
+      },
+    ],
+  ]
+  const CASES = WAYS.flatMap(([when, renames]) => NAMES.map((name) => [name, when, renames] as const))
+  test.each(CASES)(
+    'a note renamed to %s with Orden %s stays a note, and syncs again under its own name (lxorb/orden-issues#3032)',
+    async (name, _when, renames) => {
+      const two = await twoOf({ 'a.md': 'one\n\ntwo\n\nthree', 'b.md': 'other' })
+      const { account, there, disk, look, passes, live } = two
+      const notes = await live()
+      await renames(two, 'a.md', name)
+      await passes()
+      expect(await live()).toEqual(notes)
+      expect(there.disk.files.get(`${THERE}/a.md`)).toBe('one\n\ntwo\n\nthree')
+      await disk.typed(`${HERE}/${name}`, 'one here\n\ntwo\n\nthree')
+      await there.disk.typed(`${THERE}/a.md`, 'one\n\ntwo\n\nthree there')
+      await there.engine.foreign(`${THERE}/a.md`)
+      await passes()
+      await look()
+      await passes()
+      expect(await live()).toEqual(notes)
+      expect([...disk.files]).toEqual([
+        [`${HERE}/b.md`, 'other'],
+        [`${HERE}/${name}`, 'one here\n\ntwo\n\nthree'],
+      ])
+      await renames(two, name, 'a.md')
+      await passes()
+      expect(await live()).toEqual(notes)
+      const both = 'one here\n\ntwo\n\nthree there'
+      expect(Object.values((await account.view()).texts).sort()).toEqual([both, 'other'])
+      for (const [files, root] of [
+        [disk.files, HERE],
+        [there.disk.files, THERE],
+      ] as const)
+        expect(files.get(`${root}/a.md`)).toBe(both)
+      await disk.remove(`${HERE}/a.md`)
+      await look()
+      await passes()
+      expect(Object.values((await account.view()).texts)).toEqual(['other'])
+    },
+  )
+
+  test.each(WAYS)(
+    'a note moved into .trash with Orden %s is still deleted (lxorb/orden-issues#3032)',
+    async (_when, renames) => {
+      const two = await twoOf({ 'a.md': 'one', 'b.md': 'other' })
+      await renames(two, 'a.md', '.trash/a.md')
+      await two.passes()
+      expect(Object.values((await two.account.view()).texts)).toEqual(['other'])
+      expect([...two.there.disk.files.values()]).toEqual(['other'])
+    },
+  )
+  test('a note edited and renamed out of sight in one go is not deleted (lxorb/orden-issues#3032)', async () => {
+    const { account, disk, open, move, told, passes, look } = await twoOf({ 'a.md': 'one' })
+    await open()
+    await disk.typed(`${HERE}/a.md`, 'one and more')
+    await move('a.md', '.a.md')
+    await told('a.md', '.a.md', 'renamed')
+    await passes()
+    await look()
+    await passes()
+    expect(Object.values((await account.view()).texts)).toEqual(['one'])
+    await move('.a.md', 'a.md')
+    await look()
+    await passes()
+    expect(Object.values((await account.view()).texts)).toEqual(['one and more'])
+  })
+  test('a note out of sight here that is renamed on another device is so here once it is back (lxorb/orden-issues#3032)', async () => {
+    const { there, disk, move, look, passes, live } = await twoOf({ 'a.md': 'one' })
+    await move('a.md', '.a.md')
+    await look()
+    await there.disk.move(`${THERE}/a.md`, `${THERE}/c.md`)
+    await there.engine.moved(`${THERE}/a.md`, `${THERE}/c.md`)
+    await passes()
+    await look()
+    await passes()
+    expect([...disk.files]).toEqual([[`${HERE}/.a.md`, 'one']])
+    await move('.a.md', 'a.md')
+    await look()
+    await passes()
+    await look()
+    await passes()
+    expect([...disk.files.keys()]).toEqual([`${HERE}/c.md`])
+    expect([...there.disk.files.keys()]).toEqual([`${THERE}/c.md`])
+    expect(await live()).toHaveLength(1)
+  })
+  test.each(['before', 'after'])(
+    'a note renamed out of sight %s signing out is still there after signing in (lxorb/orden-issues#3032)',
+    async (when) => {
+      const { account, here, disk, engine, move, look, passes, live } = await twoOf({ 'a.md': 'one', 'b.md': 'other' })
+      const notes = await live()
+      if (when === 'before') {
+        await move('a.md', '.a.md')
+        await look()
+        await disk.typed(`${HERE}/.a.md`, 'one here')
+      }
+      const left = (await leftFrom(engine.core))[HERE] ?? null
+      if (when === 'after') await move('a.md', '.a.md')
+      engine.core.startOver(here.space().id)
+      expect(await firstPass(engine.core, here.space(), left)).toBe(true)
+      await passes()
+      expect(await live()).toEqual(notes)
+      expect(Object.values((await account.view()).texts).sort()).toEqual(['one', 'other'])
+      expect(disk.files.get(`${HERE}/.a.md`)).toBe(when === 'before' ? 'one here' : 'one')
+    },
+  )
+
+  test('a note is not deleted while its folder will not say what is in it (lxorb/orden-issues#3032)', async () => {
+    const { here, disk, look, passes, live } = await twoOf({ 'a.md': 'one', 'b.md': 'other' })
+    const notes = await live()
+    const asked = vi.spyOn(here.world, 'unshownIn').mockResolvedValue(null)
+    await disk.remove(`${HERE}/a.md`)
+    await look()
+    await passes()
+    expect(await live()).toEqual(notes)
+    asked.mockRestore()
+    await look()
+    await passes()
+    expect(await live()).toHaveLength(1)
+  })
+
+  test('a note out of sight whose file could not be taken away stays out of sight (lxorb/orden-issues#3032)', async () => {
+    const { here, disk, move, look, passes, live } = await twoOf({ 'a.md': 'one' })
+    const notes = await live()
+    await move('a.md', '.a.md')
+    await look()
+    await disk.typed(`${HERE}/.a.md`, 'one here')
+    const entry = here.space().heldAt('a.md')
+    const fails = () => Promise.reject(new Error('it is not there'))
+    await expect(entry && here.space().leaves(entry, fails)).rejects.toThrow('it is not there')
+    await look()
+    await passes()
+    expect(await live()).toEqual(notes)
+  })
+  test('a note deleted elsewhere while out of sight here makes room for a new one of its name (lxorb/orden-issues#3032)', async () => {
+    const { account, there, disk, move, look, passes } = await twoOf({ 'a.md': 'one' })
+    await move('a.md', '.a.md')
+    await look()
+    await there.disk.remove(`${THERE}/a.md`)
+    await there.engine.removed(`${THERE}/a.md`)
+    await passes()
+    await there.disk.typed(`${THERE}/a.md`, 'a new note')
+    await there.engine.foreign(`${THERE}/a.md`)
+    await passes()
+    expect(Object.fromEntries(disk.files)).toEqual({ [`${HERE}/.a.md`]: 'one', [`${HERE}/a.md`]: 'a new note' })
+    expect(Object.values((await account.view()).texts)).toEqual(['a new note'])
+  })
+  test.each(['removed', 'renamed'] as const)(
+    'a note told of as %s among changes that need a look at everything is not deleted (lxorb/orden-issues#3032)',
+    async (kind) => {
+      const two = await twoOf({ 'a.md': 'one', 'c.md': 'three' })
+      const { disk, open, move, batch, stamped, passes, live } = two
+      const notes = await live()
+      await open()
+      const now = kind === 'renamed' ? 'one and more' : 'one'
+      await disk.typed(`${HERE}/a.md`, now)
+      await move('a.md', '.a.md')
+      const gone = (name: string) => ({ kind: 'removed' as const, path: `${HERE}/${name}`, dir: false, id: null })
+      await batch([
+        gone('c.md'),
+        kind === 'renamed' ? { ...stamped(`${HERE}/.a.md`, now), kind, from: `${HERE}/a.md` } : gone('a.md'),
+      ])
+      await passes()
+      expect(await live()).toEqual(notes)
+    },
+  )
 })
