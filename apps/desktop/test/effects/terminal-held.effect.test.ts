@@ -133,7 +133,7 @@ test('a remote tab whose session still runs attaches at once, with no Reconnect 
   await sessionOf(tab).attach(place, false)
   await vi.waitFor(() => expect(spawns()).toHaveLength(1))
   expect(sessionOf(tab).offline).toBe(false)
-  expect(spawns()[0]?.args).toMatchObject({ shell: 'ssh:pi', key: 'r-held', plain: false })
+  expect(spawns()[0]?.args).toMatchObject({ shell: 'ssh:pi', key: 'r-held' })
 })
 test('a connection that drops after it was up comes back by itself, to the same session', async () => {
   const tab = await connected()
@@ -144,8 +144,63 @@ test('a connection that drops after it was up comes back by itself, to the same 
   expect(sessionOf(tab).offline).toBe(true)
   await vi.waitFor(() => expect(written.join('')).toContain('Disconnected from pi, reconnecting'))
   await vi.waitFor(() => expect(spawns()).toHaveLength(2), { timeout: 3000 })
-  expect(spawns()[1]?.args).toMatchObject({ shell: 'ssh:pi', key, plain: false })
+  expect(spawns()[1]?.args).toMatchObject({ shell: 'ssh:pi', key, far: 'attach' })
   expect(sessionOf(tab).offline).toBe(false)
+})
+test('a shell its host has lost has ended, and Restart alone makes another', async () => {
+  const tab = await connected()
+  await tmuxAnswers()
+  said({ exit: 255 })
+  await vi.waitFor(() => expect(spawns()).toHaveLength(2), { timeout: 3000 })
+  said({ exit: 1 })
+  await vi.waitFor(() => expect(sessionOf(tab).status).toEqual({ press: 'Restart' }))
+  expect(written.join('')).toContain('Exited with code 1')
+  await idle(1200)
+  sessionOf(tab).retry()
+  await vi.waitFor(() => expect(spawns()).toHaveLength(3))
+  expect(spawns().map((one) => one.args.far)).toEqual(['make', 'attach', 'make'])
+  expect(new Set(spawns().map((one) => one.args.key)).size).toBe(1)
+  await tmuxAnswers()
+  said({ exit: 255 })
+  await vi.waitFor(() => expect(spawns().at(3)?.args.far).toBe('attach'), { timeout: 3000 })
+})
+async function putBack(doc: string) {
+  workspace.tabs = []
+  flushSync()
+  asked.length = 0
+  workspace.openUnsaved('terminal', doc, 'pi')
+  const tab = workspace.tabs.at(-1)
+  if (!tab) throw new Error('no tab')
+  await sessionOf(tab).attach(place, false)
+  if (!stillHeld) {
+    await vi.waitFor(() => expect(sessionOf(tab).status).toEqual({ press: 'Reconnect' }))
+    sessionOf(tab).retry()
+  }
+  await vi.waitFor(() => expect(spawns()).toHaveLength(1))
+  return tab
+}
+test('a tab put back whose shell its host has lost ends with it, and closes unasked', async () => {
+  const before = await connected()
+  await tmuxAnswers()
+  const tab = await putBack(before.doc)
+  said({ exit: 1 })
+  await vi.waitFor(() => expect(sessionOf(tab).status).toEqual({ press: 'Restart' }))
+  expect(spawns().map((one) => one.args.far)).toEqual(['attach'])
+  const sure = vi.spyOn(prompt, 'confirm').mockResolvedValue(false)
+  await closed(tab)
+  expect(sure).not.toHaveBeenCalled()
+  expect(workspace.tabs).not.toContain(tab)
+  expect(calls('remote_end')).toHaveLength(0)
+})
+test('a host reached by a typed ssh never had a session, so the first press after a restart makes one', async () => {
+  const typed = writeSpec({ shell: 'ssh:pi', folder: null, key: 'k-typed', name: null, via: 'pwsh' })
+  stillHeld = true
+  const { doc } = await putBack(typed)
+  stillHeld = false
+  for (const words of [typed, doc]) {
+    await putBack(words)
+    expect(spawns()[0]?.args.far).toBe('make')
+  }
 })
 test('a connection that keeps failing, also right after it was up, goes on trying, slower each time', async () => {
   await connected()
@@ -196,17 +251,15 @@ test('a host without tmux is connected to plainly and said to be not persistent'
   const tab = await connected()
   said({ exit: 127 })
   await vi.waitFor(() => expect(spawns()).toHaveLength(2))
-  expect(spawns()[1]?.args).toMatchObject({ shell: 'ssh:pi', plain: true })
+  expect(spawns()[1]?.args).toMatchObject({ shell: 'ssh:pi', far: 'plain' })
   expect(written.join('')).toContain('pi has no tmux, so this session is not persistent')
   expect(sessionOf(tab).offline).toBe(false)
 })
 test.each([
-  ['whose session ended with an error', true, 1],
-  ['whose ssh was stopped before it was in', false, -1],
-  ['whose ssh was stopped by Ctrl+C on Windows', false, 0xc000013a],
-])('a host %s is not taken for one without tmux', async (_what, answered, exit) => {
+  ['before it was in', -1],
+  ['by Ctrl+C on Windows', 0xc000013a],
+])('a host whose ssh was stopped %s is not taken for one without tmux', async (_what, exit) => {
   const tab = await connected()
-  if (answered) await tmuxAnswers()
   said({ exit })
   await idle(50)
   expect(spawns()).toHaveLength(1)

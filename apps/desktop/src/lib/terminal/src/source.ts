@@ -1,6 +1,6 @@
 import { type Usage, usageOf } from '@orden/online/load'
 import type { DownReason, ImageKind } from '@orden/online/wire'
-import { Channel } from '../../crate/src/api'
+import { Channel, type FarIn } from '../../crate/src/api'
 import { invoke, isNumber, isRecord, oneAtATime, quietly } from '../../platform/src/api'
 import type { Destination } from './remote/hosts'
 import type { Allowed } from './running'
@@ -61,7 +61,7 @@ export class PtySource implements Source {
     readonly shell: string,
     private readonly folder: string | null,
     private readonly key: string,
-    private readonly plain: boolean,
+    private readonly far: FarIn,
     private readonly name: string | null,
     private readonly at: () => string | null,
   ) {}
@@ -85,7 +85,7 @@ export class PtySource implements Source {
       cols,
       rows,
       key: this.key,
-      plain: this.plain,
+      far: this.far,
       name: this.name,
       output,
     })

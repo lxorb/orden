@@ -253,7 +253,7 @@ test('one taken over and put back by a restart is a remote tab of its own', asyn
   expect(spawns()).toHaveLength(0)
   typing('\r')
   await vi.waitFor(() => expect(spawns()).toHaveLength(1))
-  expect(spawns()[0]?.args.shell).toBe('ssh:pi')
+  expect(spawns()[0]?.args).toMatchObject({ shell: 'ssh:pi', far: 'make' })
   expect(readSpec(tab.doc)?.via).toBeUndefined()
 })
 async function adopted() {

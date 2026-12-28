@@ -72,6 +72,7 @@ export type Every = 'all'
 export type EveryIn = 'all'
 export type ExtensionsShown = { picture: string | null; problem: string | null; gaps: Gaps | null; cannotRun: string | null } & (LibraryKept) & (ManifestAbout)
 export type ExtentIn = { width: number; height: number }
+export type FarIn = 'attach' | 'make' | 'plain'
 export type Fetching = { path: string; done: boolean }
 export type FileMark = string
 export type Finding = { job: string; found: JobsFound[] }
@@ -503,7 +504,7 @@ export interface Commands {
   pty_program: { args: { id: string }; gives: string | null }
   pty_resize: { args: { id: string; cols: number; rows: number }; gives: undefined }
   pty_seen: { args: { id: string; bytes: number }; gives: undefined }
-  pty_spawn: { args: { id: string; shell: string; folder?: string | null | undefined; cols: number; rows: number; key?: string | null | undefined; plain?: boolean | null | undefined; name?: string | null | undefined; kept?: boolean | null | undefined; output: Channel<unknown> }; gives: Spawned }
+  pty_spawn: { args: { id: string; shell: string; folder?: string | null | undefined; cols: number; rows: number; key?: string | null | undefined; far?: FarIn | null | undefined; name?: string | null | undefined; kept?: boolean | null | undefined; output: Channel<unknown> }; gives: Spawned }
   pty_ssh: { args: { id: string }; gives: Destination | null }
   pty_take: { args: { id: string }; gives: undefined }
   pty_usage: { args: { id: string }; gives: Usage | null }

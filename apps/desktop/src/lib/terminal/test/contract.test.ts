@@ -604,7 +604,7 @@ describe('a host with a command of its own runs that command as its session', ()
       expect(holder.started('command-1')).toBe(before)
       page.act(() => session(page, tab).retry())
       await vi.waitFor(() => expect(holder.runs('command-1')).toBe(true))
-      expect(holder.asked('pty_spawn').at(-1)).toMatchObject({ shell: 'ssh:pi', plain: true })
+      expect(holder.asked('pty_spawn').at(-1)).toMatchObject({ shell: 'ssh:pi', far: 'plain' })
       expect(session(page, tab).detachable).toBe(false)
       holder.exit('command-1', code)
     }

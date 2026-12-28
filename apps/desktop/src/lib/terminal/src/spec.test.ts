@@ -7,6 +7,11 @@ describe('a terminal written down', () => {
     expect(readSpec(writeSpec(spec))).toEqual(spec)
     expect(readSpec(writeSpec({ ...spec, name: 'server' }))).toEqual({ ...spec, name: 'server' })
   })
+  test('and answered for by its host under its own key alone', () => {
+    const spec = { shell: 'ssh:pi', folder: null, key: 'k1', name: null, answered: 'k1' }
+    expect(readSpec(writeSpec(spec))).toEqual(spec)
+    expect(readSpec(writeSpec({ ...spec, key: 'k2' }))?.answered).toBeUndefined()
+  })
   test('with the icon chosen for it', () => {
     const spec = { shell: 'pwsh', folder: null, key: 'k', name: null, icon: '🚀' }
     expect(readSpec(writeSpec(spec))).toEqual(spec)

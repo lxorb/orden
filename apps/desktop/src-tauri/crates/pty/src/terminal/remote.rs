@@ -57,6 +57,14 @@ pub struct Destination {
     pub hostname: String,
     pub port: Option<u16>,
 }
+#[derive(Clone, Copy, Debug, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Far {
+    Attach,
+    #[default]
+    Make,
+    Plain,
+}
 const SSH_VALUED: &[u8] = b"BbcDEeFIiJLlmOoPpQRSWw";
 const SSH_NO_SESSION: &[u8] = b"fFGNOPQSsVW";
 pub fn ssh_destination(program: &str, args: &[String]) -> Option<Destination> {
@@ -343,8 +351,14 @@ fn bounded(program: &Path, args: Vec<String>, alive: bool) -> Vec<String> {
     }
     options.into_iter().chain(args).collect()
 }
-pub fn held_command(key: &str) -> String {
+pub fn held_command(key: &str, far: Far) -> Option<String> {
     let name = format!("orden-{key}");
+    let exactly = format!("={name}");
+    let last = match far {
+        Far::Attach => vec!["attach-session", "-t", &exactly],
+        Far::Make => vec!["new-session", "-A", "-s", &name],
+        Far::Plain => return None,
+    };
     let steps: [&[&str]; 12] = [
         &["start-server"],
         &["set", "-gq", "status", "off"],
@@ -357,12 +371,12 @@ pub fn held_command(key: &str) -> String {
         &["set", "-sq", "user-keys[0]", FAREWELL],
         &["bind", "-n", "User0", "kill-session"],
         &["setw", "-gq", "allow-passthrough", "on"],
-        &["new-session", "-A", "-s", &name],
+        &last,
     ];
     let quoted =
         |words: &[&str]| words.iter().map(|word| format!("'{word}'")).collect::<Vec<_>>().join(" ");
     let steps = steps.map(quoted).join(" ';' ");
-    format!("{} {steps}", quoted(&["tmux", "-L", "orden", "-f", "/dev/null"]))
+    Some(format!("{} {steps}", quoted(&["tmux", "-L", "orden", "-f", "/dev/null"])))
 }
 fn ending_command(key: &str) -> String {
     ["tmux", "-L", "orden", "kill-session", "-t", &format!("=orden-{key}")]
@@ -379,13 +393,13 @@ pub fn connect(
     webview: &Webview,
     id: &str,
     key: &str,
-    plain: bool,
+    far: Far,
     label: super::hold::Label,
 ) -> Result<Fresh, String> {
     let Way { places, program, args, command } = way(webview, id)?;
-    let held = !plain && command.is_none();
-    let line = if held { Some(held_command(key)) } else { command };
-    let args = running(bounded(&program, args, held), line);
+    let line = if command.is_none() { held_command(key, far) } else { None };
+    let held = line.is_some();
+    let args = running(bounded(&program, args, held), line.or(command));
     let _ = HOSTS.update(&places.kept, |Checked(kept)| {
         kept.about.entry(id.to_owned()).or_default().last = Some(orden_base::clock::now());
         Ok(())
@@ -627,7 +641,7 @@ mod tests {
     }
     #[test]
     fn a_held_session_is_the_hosts_own_tmux_on_a_server_of_its_own() {
-        let line = held_command("0-abc123");
+        let line = held_command("0-abc123", Far::Make).unwrap();
         assert!(line.starts_with("'tmux' '-L' 'orden' '-f' '/dev/null' 'start-server' ';' "));
         assert!(line.ends_with(" ';' 'new-session' '-A' '-s' 'orden-0-abc123'"));
         assert!(line.contains("'set' '-gq' 'prefix' 'None'"));
@@ -643,7 +657,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_held_session_runs_in_any_posix_shell_as_its_words() {
-        let line = held_command("k1");
+        let line = held_command("k1", Far::Make).unwrap();
         for shell in ["sh", "bash", "zsh", "dash"] {
             let Ok(done) = std::process::Command::new(shell)
                 .args(["-c", &format!("printf '%s\\n' {line}")])
@@ -701,7 +715,7 @@ mod tests {
         let sockets = dir.path().join("tmux");
         fs::create_dir_all(&sockets).unwrap();
         let place = Place { folder: dir.path().join("held"), starter: hold::tests::starter() };
-        let launch = || {
+        let launch = |far| {
             Ok(Fresh {
                 launch: Launch {
                     program: fake.clone(),
@@ -709,7 +723,7 @@ mod tests {
                         "-t".to_owned(),
                         "--".to_owned(),
                         "pi".to_owned(),
-                        held_command("r1"),
+                        held_command("r1", far).unwrap(),
                     ],
                     folder: Some(dir.path().to_path_buf()),
                     env: vec![
@@ -723,9 +737,9 @@ mod tests {
                 label: hold::Label::default(),
             })
         };
-        let open = || {
+        let open = |far| {
             let (session, started) =
-                Session::open(&place, "r1", 80, 24, launch).expect("a session");
+                Session::open(&place, "r1", 80, 24, || launch(far)).expect("a session");
             let (tell, heard) = std::sync::mpsc::channel();
             let tell = std::sync::Mutex::new(tell);
             started.run(
@@ -743,7 +757,16 @@ mod tests {
                 .status()
                 .is_ok_and(|done| done.success())
         };
-        let (first, heard) = open();
+        let let_go = || {
+            let gone = || !super::super::session::held(&place, "r1");
+            assert!(super::super::session::tests::soon_in(10, gone), "still held here");
+        };
+        let (_none, heard) = open(Far::Attach);
+        let (said, code) = heard_until(&heard, "\u{0}never");
+        assert_eq!(code, Some(1), "a session that is not there is an end: {said:?}");
+        assert!(!listed(), "attaching made a session");
+        let_go();
+        let (first, heard) = open(Far::Make);
         first.write(b"echo orden-\"\"kept\n").expect("typed");
         let (said, _) = heard_until(&heard, "orden-kept");
         assert!(said.contains("orden-kept"), "tmux printed: {said:?}");
@@ -758,11 +781,8 @@ mod tests {
         let (_, code) = heard_until(&heard, "\u{0}never");
         assert_eq!(code, Some(-1), "a killed link has no exit code of its own");
         assert!(listed(), "the session went with its link");
-        let until = std::time::Instant::now() + std::time::Duration::from_secs(10);
-        while super::super::session::held(&place, "r1") && std::time::Instant::now() < until {
-            std::thread::sleep(std::time::Duration::from_millis(50));
-        }
-        let (again, heard) = open();
+        let_go();
+        let (again, heard) = open(Far::Attach);
         assert!(again.fresh());
         let (said, _) = heard_until(&heard, "orden-kept");
         assert!(said.contains("orden-kept"), "the same session was not shown again: {said:?}");

@@ -1,4 +1,5 @@
 use super::hold;
+use super::remote::{held_command, Far};
 use super::session::tests::soon_in as soon;
 use super::session::{end, held, listed, Fresh, Listed, Out, Place, Session};
 use super::shells::Launch;
@@ -106,7 +107,8 @@ impl World {
         let env = |name: &str, value: String| (name.to_owned(), value);
         let near = vec![text(logs.join("speaker.py")), text(logs.to_owned()), key(at)];
         let (program, args) = if self.far {
-            ("/bin/sh", vec!["-c".to_owned(), super::remote::held_command(&key(at))])
+            let far = if self.shells.contains_key(&at) { Far::Attach } else { Far::Make };
+            ("/bin/sh", vec!["-c".to_owned(), held_command(&key(at), far).expect("tmux")])
         } else {
             ("/usr/bin/python3", near)
         };

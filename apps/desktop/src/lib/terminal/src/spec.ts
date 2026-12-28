@@ -8,6 +8,7 @@ export interface Spec {
   icon?: string
   iconColor?: string
   via?: string
+  answered?: string | undefined
 }
 const SSH = 'ssh:'
 export function hostShell(id: string): string {
@@ -25,18 +26,20 @@ export function readSpec(text: string): Spec | null {
   const icon = filled(value.icon)
   const iconColor = icon && filled(value.iconColor)
   const via = hostIdOf(shell) === null ? null : filled(value.via)
+  const key = filled(value.key) ?? ''
   return {
     shell,
     folder: filled(value.folder),
-    key: filled(value.key) ?? '',
+    key,
     name: name?.trim() ? name : null,
     ...(icon ? { icon } : {}),
     ...(iconColor ? { iconColor } : {}),
     ...(via ? { via } : {}),
+    ...(key && value.answered === key ? { answered: key } : {}),
   }
 }
 export const folderAsked = (text: string): string | null => filled(asRecord(parsed(text)).folder)
-export function writeSpec({ shell, folder, key, name, icon, iconColor, via }: Spec): string {
+export function writeSpec({ shell, folder, key, name, icon, iconColor, via, answered }: Spec): string {
   return JSON.stringify({
     shell,
     folder,
@@ -45,6 +48,7 @@ export function writeSpec({ shell, folder, key, name, icon, iconColor, via }: Sp
     ...(icon ? { icon } : {}),
     ...(icon && iconColor ? { iconColor } : {}),
     ...(via && hostIdOf(shell) !== null ? { via } : {}),
+    ...(answered ? { answered } : {}),
   })
 }
 export function startingFolder(showing: string | null, space: string | null, roots: readonly string[]): string | null {

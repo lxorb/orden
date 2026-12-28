@@ -143,7 +143,7 @@ pub async fn pty_spawn(
     cols: u16,
     rows: u16,
     key: Option<String>,
-    plain: Option<bool>,
+    far: Option<remote::Far>,
     name: Option<String>,
     kept: Option<bool>,
     output: Channel<InvokeResponseBody>,
@@ -166,7 +166,7 @@ pub async fn pty_spawn(
             folder: folder.clone(),
         };
         let (session, started) = Session::open(&place, &key, cols, rows, || match host {
-            Some(host) => remote::connect(&webview, host, &key, plain.unwrap_or(false), label),
+            Some(host) => remote::connect(&webview, host, &key, far.unwrap_or_default(), label),
             None => Ok(Fresh {
                 launch: match tmux::name_of(&shell) {
                     Some(name) => tmux::launch(name, dirs::home_dir())?,

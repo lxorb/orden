@@ -157,7 +157,7 @@ class Session implements Fronted, Taker {
     return this.shell.is === 'exited'
   }
   get finished(): boolean {
-    return this.online && (this.ended || this.arrival.gone)
+    return this.ended || this.arrival.gone
   }
   get current(): boolean {
     return this.online ? this.live : this.shell.is === 'running'
@@ -229,7 +229,9 @@ class Session implements Fronted, Taker {
     term.parser.registerOscHandler(52, (data) => this.clipboard(data))
     term.parser.registerOscHandler(TMUX_HERE, () => {
       this.tmux = true
-      begun(this.spec().key)
+      const { key } = this.spec()
+      begun(key)
+      if (!this.online && this.fore.reachedHere) this.answered(key)
       this.steady()
       return true
     })
@@ -319,6 +321,10 @@ class Session implements Fronted, Taker {
   respec(spec: Spec) {
     this.tab.note.replace(writeSpec(spec), false)
     workspace.scheduleSession()
+  }
+  private answered(key?: string) {
+    const spec = this.spec()
+    if (spec.answered !== key) this.respec({ ...spec, answered: key })
   }
   private place(): Place {
     return this.online ? { space: null, key: this.onlineKey } : placeOf(this.tab)
@@ -637,12 +643,13 @@ class Session implements Fronted, Taker {
       },
     )
   }
-  private ptySource(id: string, { shell, folder, key, name }: Spec): Pick<Run, 'host'> & { source: Source } {
+  private ptySource(id: string, spec: Spec): Pick<Run, 'host'> & { source: Source } {
+    const { shell, folder, key, name, answered } = spec
     const at = hostIdOf(shell)
     const host = at !== null && holds(at) ? at : null
-    const plain = at !== null && host === null
+    const far = host === null ? 'plain' : answered ? 'attach' : 'make'
     const now = () => hostIdOf(this.spec().shell)
-    return { host, source: new PtySource(id, shell, folder, key || id, plain, name, now) }
+    return { host, source: new PtySource(id, shell, folder, key || id, far, name, now) }
   }
   private stirs() {
     const now = this.shell
@@ -796,6 +803,7 @@ class Session implements Fronted, Taker {
     if (!this.online) {
       this.writer = true
       if (code === 0 && workspace.tabs.some((one) => one.id === this.tab.id)) {
+        this.answered()
         workspace.close(this.tab.id)
         return
       }
@@ -811,7 +819,14 @@ class Session implements Fronted, Taker {
     this.steady.cancel()
     if (code === 255) {
       if (this.tmux || this.tries > 0) this.reconnectSoon()
-    } else if (code > 0 && code < ENDED_BY_WINDOWS && !this.tmux) {
+      return
+    }
+    if (code <= 0 || code >= ENDED_BY_WINDOWS) return
+    if (this.tmux || this.spec().answered) {
+      this.answered()
+      this.shell = { is: 'exited', run: null, code }
+      this.say(`Exited with code ${code}`)
+    } else {
       markPlain(host)
       this.say(`${this.tab.shown} has no tmux, so this session is not persistent`)
       void this.start()

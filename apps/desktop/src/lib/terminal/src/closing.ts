@@ -54,7 +54,8 @@ async function endSessions(tabs: readonly Tab[]): Promise<void> {
 async function runs(tab: Tab, closing: readonly Tab[]): Promise<boolean> {
   const spec = readSpec(tab.doc)
   const key = spec?.key
-  if (!key || shellTabs().some((one) => !closing.includes(one) && placeOf(one).key === key)) return false
+  if (!key || sessionEnded(tab.id) || shellTabs().some((one) => !closing.includes(one) && placeOf(one).key === key))
+    return false
   const id = ptyOf(tab.id)
   const idle = id !== undefined && (await invoke('pty_busy', { id }).catch(quietly)) === false
   if (idle) return false
