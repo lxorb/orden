@@ -37,7 +37,7 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
     let mut command = Command::new(program);
     own(&mut command);
     #[cfg(all(desktop, unix))]
-    handed(&mut command, only_the_streams);
+    crate::family::streams::alone(&mut command, crate::family::streams::all_at_once);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt as _;
@@ -45,34 +45,6 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
         command.creation_flags(NO_WINDOW);
     }
     command
-}
-#[cfg(all(desktop, unix))]
-#[allow(unsafe_code)]
-fn handed(command: &mut Command, only: fn()) {
-    use std::os::unix::process::CommandExt as _;
-    unsafe {
-        command.pre_exec(move || {
-            only();
-            Ok(())
-        });
-    }
-}
-#[cfg(all(desktop, unix))]
-#[allow(unsafe_code)]
-fn only_the_streams() {
-    #[cfg(target_os = "linux")]
-    if unsafe { libc::syscall(libc::SYS_close_range, 3, u32::MAX, libc::CLOSE_RANGE_CLOEXEC) } == 0
-    {
-        return;
-    }
-    each_but_the_streams();
-}
-#[cfg(all(desktop, unix))]
-#[allow(unsafe_code)]
-fn each_but_the_streams() {
-    for one in 3..unsafe { libc::getdtablesize() } {
-        unsafe { libc::fcntl(one, libc::F_SETFD, libc::FD_CLOEXEC) };
-    }
 }
 #[cfg(desktop)]
 pub fn open(target: impl AsRef<OsStr>) -> std::io::Result<()> {
@@ -130,15 +102,12 @@ mod tests {
     }
     #[cfg(all(desktop, unix))]
     #[test]
-    #[allow(unsafe_code)]
     fn a_program_orden_starts_is_handed_its_streams_and_nothing_else_orden_has_open() {
-        use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd};
+        use crate::family::streams;
         let port = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
-        let inherited = unsafe { libc::fcntl(port.as_raw_fd(), libc::F_DUPFD, 100) };
-        assert!(inherited >= 100, "one that a program would inherit");
-        let _open = unsafe { OwnedFd::from_raw_fd(inherited) };
+        let _open = streams::inherited(&port);
         let mut one_by_one = std::process::Command::new("sh");
-        super::handed(&mut one_by_one, super::each_but_the_streams);
+        streams::alone(&mut one_by_one, streams::one_by_one);
         for mut started in [command("sh"), one_by_one] {
             let said = started.args(["-c", "cd /dev/fd && echo *"]).output().expect("its files");
             let seen = String::from_utf8_lossy(&said.stdout).into_owned();

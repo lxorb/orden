@@ -103,20 +103,59 @@ fn job_for(child: &Child) -> Option<std::os::windows::io::OwnedHandle> {
     }
 }
 #[cfg(windows)]
+pub use streams::keep_the_pipes;
+#[cfg(desktop)]
 #[allow(unsafe_code)]
-pub fn keep_the_pipes() {
-    use std::os::windows::io::AsRawHandle as _;
-    use windows::Win32::Foundation::{
-        SetHandleInformation, HANDLE, HANDLE_FLAGS, HANDLE_FLAG_INHERIT,
-    };
+pub(crate) mod streams {
+    #[cfg(windows)]
+    pub fn keep_the_pipes() {
+        use std::os::windows::io::AsRawHandle as _;
+        use windows::Win32::Foundation::{
+            SetHandleInformation, HANDLE, HANDLE_FLAGS, HANDLE_FLAG_INHERIT,
+        };
 
-    let handles = [
-        std::io::stdin().as_raw_handle(),
-        std::io::stdout().as_raw_handle(),
-        std::io::stderr().as_raw_handle(),
-    ];
-    for raw in handles.into_iter().filter(|one| !one.is_null()) {
-        let _ =
-            unsafe { SetHandleInformation(HANDLE(raw), HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0)) };
+        let handles = [
+            std::io::stdin().as_raw_handle(),
+            std::io::stdout().as_raw_handle(),
+            std::io::stderr().as_raw_handle(),
+        ];
+        for raw in handles.into_iter().filter(|one| !one.is_null()) {
+            let _ = unsafe {
+                SetHandleInformation(HANDLE(raw), HANDLE_FLAG_INHERIT.0, HANDLE_FLAGS(0))
+            };
+        }
+    }
+    #[cfg(unix)]
+    pub fn alone(command: &mut std::process::Command, mark: fn()) {
+        use std::os::unix::process::CommandExt as _;
+        unsafe {
+            command.pre_exec(move || {
+                mark();
+                Ok(())
+            });
+        }
+    }
+    #[cfg(unix)]
+    pub fn all_at_once() {
+        #[cfg(target_os = "linux")]
+        if unsafe { libc::syscall(libc::SYS_close_range, 3, u32::MAX, libc::CLOSE_RANGE_CLOEXEC) }
+            == 0
+        {
+            return;
+        }
+        one_by_one();
+    }
+    #[cfg(unix)]
+    pub fn one_by_one() {
+        for one in 3..unsafe { libc::getdtablesize() } {
+            unsafe { libc::fcntl(one, libc::F_SETFD, libc::FD_CLOEXEC) };
+        }
+    }
+    #[cfg(all(test, unix))]
+    pub fn inherited(of: &impl std::os::fd::AsRawFd) -> std::os::fd::OwnedFd {
+        use std::os::fd::FromRawFd as _;
+        let made = unsafe { libc::fcntl(of.as_raw_fd(), libc::F_DUPFD, 100) };
+        assert!(made >= 100, "a file that a program would inherit");
+        unsafe { std::os::fd::OwnedFd::from_raw_fd(made) }
     }
 }
