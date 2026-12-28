@@ -382,13 +382,23 @@ describe('an agent at the time tracker', () => {
     expect(time.span(block.id)).toMatchObject({ start: DAY + 10 * H, end: DAY + 14 * H })
   })
   test('a change the disk refuses fails for the agent too, and is not in what it reads next', async () => {
-    vi.stubGlobal('indexedDB', undefined)
-    await time.opened({ owner: 'someone', server: null, device: 'here' })
+    const put = vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(() => {
+      throw new Error('disk full')
+    })
     expect(await run('time_activities', { op: 'create', name: 'Reading' })).toMatchObject({
       ok: false,
       code: 'failed',
       message: 'Time records were not kept.',
     })
+    put.mockRestore()
+    expect(await result('time_activities', { op: 'list' })).toEqual([])
+  })
+  test('records that do not open are an error to the agent, not an empty tracker', async () => {
+    vi.stubGlobal('indexedDB', undefined)
+    await time.opened({ owner: 'someone', server: null, device: 'here' })
+    const refused = { ok: false, code: 'failed', message: 'time records did not open' }
+    expect(await run('time_activities', { op: 'list' })).toMatchObject(refused)
+    vi.stubGlobal('indexedDB', new IDBFactory())
     expect(await result('time_activities', { op: 'list' })).toEqual([])
   })
   test('nothing an agent does here moves what the reader sees', () => {

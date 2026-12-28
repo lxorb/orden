@@ -39,7 +39,7 @@ import {
   type Write,
 } from './schedule'
 import { ACCENTS, ownColour } from '../../theme/src/api'
-import { NOT_KEPT } from './store.svelte'
+import { NOT_KEPT, NOT_OPEN } from './store.svelte'
 import { time } from './time.svelte'
 import { csvOf, jsonOf, recordsIn } from './written'
 
@@ -138,7 +138,7 @@ function blockNamed(call: Call, name = 'id'): Span {
 }
 async function awake(): Promise<void> {
   await import('./start.svelte')
-  await time.settled()
+  if (!(await time.settled())) throw new Refused('failed', NOT_OPEN)
 }
 
 type Plan = (spans: readonly Span[], now: number) => readonly Write[]

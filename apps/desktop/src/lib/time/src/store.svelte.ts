@@ -41,6 +41,7 @@ const SEND_AFTER = 1500
 const TRACKING = 'tracking'
 const REMINDERS = 'reminders'
 export const NOT_KEPT = 'Time records were not kept.'
+export const NOT_OPEN = 'time records did not open'
 const KINDS = ['activity', 'span', 'rule', 'goal', 'pref']
 export interface Opening {
   owner: string | null
@@ -88,23 +89,25 @@ export class TimeStore {
   private server: TimeServer | null = null
   private owner: string | null | undefined = undefined
   private device = ''
-  private opening: Promise<void> = Promise.resolve()
+  private opening = Promise.resolve(false)
   private readonly sendSoon = sentQuiet(() => void this.exchange(), SEND_AFTER)
   constructor(private readonly open: (owner: string | null) => Promise<TimeDisk> = openTimeDisk) {}
-  opened(how: Opening): Promise<void> {
+  opened(how: Opening): Promise<boolean> {
     this.server = how.server
     this.device = how.device
     this.owner = how.owner
     return this.settled(how.owner)
   }
-  settled(owner = this.owner): Promise<void> {
+  settled(owner = this.owner): Promise<boolean> {
     this.opening = this.opening
       .then(() => (owner === undefined || owner === this.records.owner ? undefined : this.switchTo(owner)))
+      .then(() => this.ready)
       .catch((error: unknown) => {
-        log('warn', `time records did not open: ${String(error)}`)
+        log('warn', `${NOT_OPEN}: ${String(error)}`)
         const early = this.ledger.unanswered()
         this.records = { ...this.records, disk: 'refused' }
         this.written(early)
+        return false
       })
     return this.opening
   }
