@@ -59,6 +59,8 @@ struct CodeBlocks {
     kept: usize,
     outside: bool,
     formula: usize,
+    joined: bool,
+    table: bool,
     named: Option<String>,
 }
 impl CodeBlocks {
@@ -68,7 +70,9 @@ impl CodeBlocks {
         let line = expanded(raw);
         let line = line.as_ref();
         self.formula = 0;
+        let above = std::mem::take(&mut self.rest);
         let kind = self.read(line, after);
+        self.table = self.joined && (self.table || opens_table(&above, &self.rest));
         let (kept, outside) = (self.kept, self.outside);
         self.maths.retain(|one| if one.outside { outside } else { one.depth <= kept });
         for index in 0..self.maths.len() {
@@ -161,6 +165,7 @@ impl CodeBlocks {
         self.named = None;
         let (at, matched) = self.entered(line, self.containers.len());
         self.kept = matched;
+        self.joined = false;
         self.outside = false;
         let rest = line.get(at..).unwrap_or_default();
         self.rest = rest.to_string();
@@ -173,6 +178,7 @@ impl CodeBlocks {
                 if !self.outside {
                     self.kept = self.containers.len();
                 }
+                self.joined = true;
                 return CodeLine::Words;
             }
             self.containers.truncate(matched);
@@ -229,8 +235,10 @@ impl CodeBlocks {
             self.leaf = Leaf::Nothing;
             return CodeLine::Words;
         }
+        let within = self.leaf == Leaf::Paragraph;
         if spaces_at(rest, 0) >= 4 {
-            if self.leaf == Leaf::Paragraph {
+            self.joined = within && !self.table;
+            if self.joined {
                 return CodeLine::Words;
             }
             self.leaf = Leaf::Indented;
@@ -246,6 +254,7 @@ impl CodeBlocks {
         }
         self.leaf =
             if heading(rest) || thematic_break(rest) { Leaf::Nothing } else { Leaf::Paragraph };
+        self.joined = within && self.leaf == Leaf::Paragraph && fence(rest).is_none();
         CodeLine::Words
     }
 }
@@ -398,6 +407,12 @@ pub(crate) enum Kind {
     Code,
     Words,
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Flow {
+    Starts,
+    GoesOn,
+    Cells,
+}
 pub(crate) struct Row<'a> {
     pub from: usize,
     pub text: &'a str,
@@ -406,6 +421,7 @@ pub(crate) struct Row<'a> {
     pub name: Option<String>,
     pub hidden: bool,
     pub held: bool,
+    flow: Flow,
 }
 impl Row<'_> {
     pub fn heading(&self) -> bool {
@@ -431,16 +447,34 @@ pub(crate) fn rows(body: &str) -> Vec<Row<'_>> {
         let text = text.strip_suffix('\r').unwrap_or(text);
         if from < words_at {
             let shown = Cow::Borrowed(text);
-            let kind = Kind::Matter;
-            rows.push(Row { from, text, shown, kind, name: None, hidden: false, held: false });
+            let (kind, flow) = (Kind::Matter, Flow::Starts);
+            rows.push(Row {
+                from,
+                text,
+                shown,
+                kind,
+                name: None,
+                hidden: false,
+                held: false,
+                flow,
+            });
             continue;
         }
         let within = reader.within.is_some();
+        let inside = reader.inside;
         let (kind, shown) = reader.line(text, body.get(next..).unwrap_or_default(), &|close| {
             let at = if close == "%%" { last[0] } else { last[1] };
             at.is_some_and(|at| at >= next)
         });
         let empty = |one: &str| one.trim_matches(blank).is_empty();
+        let flow = match reader.reader() {
+            CodeBlocks { table: true, .. } if inside.is_none() => Flow::Cells,
+            CodeBlocks { joined, .. } if *joined || inside == Some("-->") => Flow::GoesOn,
+            _ => Flow::Starts,
+        };
+        if let Some(head) = rows.last_mut().filter(|_| flow == Flow::Cells) {
+            head.flow = flow;
+        }
         rows.push(Row {
             from,
             text,
@@ -452,6 +486,7 @@ pub(crate) fn rows(body: &str) -> Vec<Row<'_>> {
             },
             hidden: within || (empty(&shown) && !empty(text)),
             held: false,
+            flow,
             shown,
         });
         if reader.code.formula > 0 {
@@ -472,6 +507,57 @@ pub(crate) fn rows(body: &str) -> Vec<Row<'_>> {
         }
     }
     rows
+}
+pub(crate) struct Piece<'a> {
+    pub from: usize,
+    pub text: &'a str,
+    pub first: usize,
+    pub held: bool,
+    pub table: bool,
+}
+pub(crate) fn pieces_of<'a>(body: &'a str, rows: &[Row<'a>]) -> Vec<Piece<'a>> {
+    let mut out: Vec<Piece> = Vec::new();
+    let mut above: Option<bool> = None;
+    for (first, row) in rows.iter().enumerate() {
+        let &Row { from, text, held, flow, .. } = row;
+        let filled = row.kind == Kind::Words && !text.trim_matches(blank).is_empty();
+        let goes_on = flow == Flow::GoesOn && above == Some(held);
+        above = filled.then_some(held);
+        if !filled {
+            continue;
+        }
+        let table = flow == Flow::Cells;
+        if let Some(last) = out.last_mut().filter(|_| goes_on) {
+            last.text = body.get(last.from..from + text.len()).unwrap_or_default();
+            continue;
+        }
+        let mut from = from;
+        for text in if table { cells_of(text) } else { vec![text] } {
+            out.push(Piece { from, text, first, held, table });
+            from += text.len() + 1;
+        }
+    }
+    out
+}
+fn cells_of(row: &str) -> Vec<&str> {
+    let mut escaped = false;
+    row.split(|one| {
+        let bar = one == '|' && !escaped;
+        escaped = one == '\\' && !escaped;
+        bar
+    })
+    .collect()
+}
+fn opens_table(head: &str, below: &str) -> bool {
+    static DIVIDER: Written = Written::new(&["|"], r"^\|?(?:\s*:?-+:?\s*\|)+(?:\s*:?-+:?)?$");
+    let count = |row: &str| {
+        let cells = cells_of(row);
+        let ends = [cells.first(), cells.last()].into_iter().flatten();
+        cells.len() - ends.filter(|one| one.trim_matches(blank).is_empty()).count()
+    };
+    DIVIDER.is_match(below.trim_matches(blank))
+        && cells_of(head).len() > 1
+        && count(head) == count(below)
 }
 fn opens_block(rest: &str, in_list: impl Fn(bool) -> bool) -> bool {
     let indent = spaces_at(rest, 0);

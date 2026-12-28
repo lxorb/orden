@@ -1,16 +1,19 @@
-use crate::code_blocks::{code_spans, heading, rows, Kind};
-use crate::{blank, front_matter, lines, Written};
+use crate::code_blocks::{code_spans, pieces_of, rows, Piece};
+use crate::{blank, front_matter, lines};
 use icu_properties::props::{ExtendedPictographic, GeneralCategory, GeneralCategoryGroup};
 use icu_properties::{CodePointMapData, CodePointSetData};
 
 #[must_use]
 pub fn tags_in(body: &str) -> Vec<String> {
+    tags_among(body, &pieces_of(body, &rows(body)))
+}
+pub(crate) fn tags_among(body: &str, pieces: &[Piece]) -> Vec<String> {
     let mut found = Vec::new();
     let block = front_matter::block(body);
     if let Some(block) = &block {
         read_front(body, block, &mut found);
     }
-    read_inline(body, &mut found);
+    read_inline(pieces, &mut found);
     found
 }
 fn read_front(body: &str, block: &front_matter::Block, found: &mut Vec<String>) {
@@ -70,8 +73,8 @@ fn name_start(one: char) -> bool {
 fn name_char(one: char) -> bool {
     name_start(one) || "-_/".contains(one)
 }
-fn read_inline(body: &str, found: &mut Vec<String>) {
-    for block in blocks(body) {
+fn read_inline(pieces: &[Piece], found: &mut Vec<String>) {
+    for block in pieces.iter().map(|one| one.text) {
         if !block.contains('#') {
             continue;
         }
@@ -124,38 +127,4 @@ fn closed_by(name: &str, underscores: usize) -> &str {
         }
         _ => name,
     }
-}
-fn blocks(words: &str) -> Vec<&str> {
-    let part = |from: usize, to: usize| {
-        words.get(from..to).unwrap_or_default().trim_end_matches(['\n', '\r'])
-    };
-    let mut out = Vec::new();
-    let mut start: Option<usize> = None;
-    for row in rows(words).iter().filter(|row| row.kind != Kind::Matter) {
-        let (at, line, words_line) = (row.from, row.text, row.kind == Kind::Words);
-        let blank = line.trim_start_matches(blank).is_empty();
-        if !words_line || blank || opens_block(line) {
-            if let Some(from) = start.take() {
-                out.push(part(from, at));
-            }
-        }
-        if words_line && !blank {
-            let from = *start.get_or_insert(at);
-            if heading(line) {
-                out.push(part(from, at + line.len()));
-                start = None;
-            }
-        }
-    }
-    if let Some(from) = start {
-        out.push(part(from, words.len()));
-    }
-    out
-}
-fn opens_block(line: &str) -> bool {
-    static OPENS: Written = Written::new(
-        &[">", "-", "*", "+", ".", ")"],
-        r"^ {0,3}(?:>|(?:[-*+]|[0-9]{1,9}[.)])(?:[ \t]|$))",
-    );
-    OPENS.is_match(line) || heading(line)
 }

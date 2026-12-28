@@ -622,6 +622,25 @@
       ]
     }
   ],
+  [
+    "Open marks.md",
+    "- a\n    - the ` #one [[One]]\n    - the ` #two [[Two]]\n\n| Mark | Use |\n|---|---|\n| ` | code #three [[Three]] |\n| ` #four | ` [[Four]] |\n| [y]: Y.md | `[[No]]` |\n\n> `a\n> #no [[No]]` #five [[Five]]\n# A ` #six\nb ` [[Seven]] <!-- c\n- [[No]]\n- d --> [[Eight]]\n\n<!-- e\n\n[[No]]\nf --> g\nh [[Nine]]\n\nWas: <!--\n| [[No]] | b |\n|---|---|\n-->\n",
+    {
+      "name": "Open marks",
+      "headings": ["A ` #six"],
+      "tags": ["one", "two", "three", "four", "five", "six"],
+      "links": [
+        { "kind": "wikilink", "target": "One", "line": 1, "text": "- the ` #one [[One]]" },
+        { "kind": "wikilink", "target": "Two", "line": 2, "text": "- the ` #two [[Two]]" },
+        { "kind": "wikilink", "target": "Three", "line": 6, "text": "| ` | code #three [[Three]] |" },
+        { "kind": "wikilink", "target": "Four", "line": 7, "text": "| ` #four | ` [[Four]] |" },
+        { "kind": "wikilink", "target": "Five", "line": 11, "text": "> #no [[No]]` #five [[Five]]" },
+        { "kind": "wikilink", "target": "Seven", "line": 13, "text": "b ` [[Seven]] <!-- c" },
+        { "kind": "wikilink", "target": "Eight", "line": 15, "text": "- d --> [[Eight]]" },
+        { "kind": "wikilink", "target": "Nine", "line": 21, "text": "h [[Nine]]" }
+      ]
+    }
+  ],
   ["Board.canvas", "{\"nodes\":[],\"orden\":{\"icon\":\"   \"}}", { "name": "Board.canvas" }],
   ["Board.canvas", "{\"orden\":{\"icon\":7}}", { "name": "Board.canvas" }],
   ["Board.canvas", "not json", { "name": "Board.canvas" }],

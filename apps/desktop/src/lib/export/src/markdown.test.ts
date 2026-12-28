@@ -182,7 +182,8 @@ describe('a picture’s source moved', () => {
     expect(toMarkdown('![ab](b)', moved)).toBe('![ab](assets/b)')
   })
   test('and not one in a code span over two lines, nor because of a backtick paragraphs away', () => {
-    expect(toMarkdown('a `code\n![a](c.png)` b', moved)).toBe('a `code\n![a](c.png)` b')
+    expect(toMarkdown('x\n\na `code\n![a](c.png)` b', moved)).toBe('x\n\na `code\n![a](c.png)` b')
+    expect(toMarkdown('- a ` b\n- ![a](c.png) ` d', moved)).toBe('- a ` b\n- ![a](assets/c.png) ` d')
     expect(toMarkdown('lone ` tick\n\n![a](c.png) and ` tick', moved)).toBe(
       'lone ` tick\n\n![a](assets/c.png) and ` tick',
     )

@@ -30,5 +30,6 @@ export function rowCells(row: string, count = 0): string[] {
   return cells.map((cell) => cell.trim().replace(/\\\|/g, '|'))
 }
 const DIVIDER = /^\|?(?:\s*:?-+:?\s*\|)+(?:\s*:?-+:?)?$/
+export const columnsOf = (row: string): number => (cellBars(row).length ? rowCells(row).length : 0)
 export const opensTable = (head: string, below: string): boolean =>
-  DIVIDER.test(below.trim()) && cellBars(head).length > 0 && rowCells(head).length === rowCells(below).length
+  DIVIDER.test(below.trim()) && columnsOf(head) === columnsOf(below)

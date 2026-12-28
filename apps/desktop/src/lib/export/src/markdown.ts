@@ -7,7 +7,7 @@ import {
   type FoundLink,
   isNoteTarget,
   type LinkKind,
-  type Row,
+  piecesOf,
   rowsOf,
   shownText,
 } from '@orden/markdown/links'
@@ -56,34 +56,14 @@ function sourceEdit(written: string, from: number, rename: Rename): TextEdit | n
   return { from, to: from + written.length, insert: asSource(wanted, written) }
 }
 const bodyStart = (source: string) => source.length - stripFrontMatter(source).length
-function spansByBlock(source: string, all: readonly Row[]): [number, number][] {
-  const spans: [number, number][] = []
-  let start = -1
-  let stop = -1
-  const end = () => {
-    if (start < 0) return
-    for (const [a, b] of codeSpans(source.slice(start, stop))) {
-      spans.push([start + a, start + b])
-    }
-    start = -1
-  }
-  for (const { text, from, code } of all) {
-    if (code || !text.trim()) {
-      end()
-    } else {
-      if (start < 0) start = from
-      stop = from + text.length
-    }
-  }
-  end()
-  return spans
-}
 function pictureEdits(source: string, rename: Rename, beside: Rename): TextEdit[] {
   const edits: TextEdit[] = []
   const body = bodyStart(source)
   let paragraph = false
   const all = rowsOf(source)
-  const spans = spansByBlock(source, all)
+  const spans = piecesOf(all).flatMap(({ from, text }) =>
+    codeSpans(text).map(([start, end]): [number, number] => [from + start, from + end]),
+  )
   for (const { text: line, from: at, code } of all) {
     if (code || at < body) {
       paragraph = false

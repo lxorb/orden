@@ -1,6 +1,5 @@
 import { type FrontMatterBlock, frontMatterBlock, keyLines } from '@orden/markdown/front-matter'
-import { isHeading } from '@orden/markdown/lead'
-import { type Row, rowsOf } from '@orden/markdown/links'
+import { piecesOf, type Row, rowsOf } from '@orden/markdown/links'
 import { codeSpans, inCode, TAG_NAME, tagAt } from '@orden/markdown/tags'
 
 export interface TagUse {
@@ -17,7 +16,7 @@ export function tagUses(body: string, rows = rowsOf(body)): TagUse[] {
   const out: TagUse[] = []
   const front = frontMatterBlock(body)
   if (front) readFront(body, front, out)
-  readInline(body, rows, out)
+  readInline(rows, out)
   return out
 }
 export const tagsIn = (body: string, rows = rowsOf(body)): string[] => tagUses(body, rows).map((use) => `#${use.tag}`)
@@ -139,42 +138,17 @@ function readValues(from: number, text: string, out: TagUse[]) {
     out.push({ tag: name, from: at, to: at + name.length })
   }
 }
-function readInline(body: string, rows: readonly Row[], out: TagUse[]) {
-  for (const [from, to] of blocksOf(rows, body.length)) {
-    const block = body.slice(from, to)
-    if (!block.includes('#')) continue
-    const code = codeSpans(block)
-    for (const found of block.matchAll(HASH)) {
+function readInline(rows: readonly Row[], out: TagUse[]) {
+  for (const { from, text, first } of piecesOf(rows)) {
+    if (first.matter || !text.includes('#')) continue
+    const code = codeSpans(text)
+    for (const found of text.matchAll(HASH)) {
       const at = found.index
       if (inCode(code, at)) continue
-      const name = tagAt(block, at)
+      const name = tagAt(text, at)
       if (name === null) continue
       const start = from + at + 1
       out.push({ tag: name, from: start, to: start + name.length })
     }
   }
-}
-const OPENS_BLOCK = /^ {0,3}(?:(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)|>|#{1,6}(?:[ \t]|$))/
-function blocksOf(rows: readonly Row[], end: number): [number, number][] {
-  const out: [number, number][] = []
-  let start = -1
-  for (const { text: line, from: at, matter, code } of rows) {
-    if (matter) continue
-    const stop = at + line.length
-    const words = !code
-    const blank = line.trim() === ''
-    if (start !== -1 && (!words || blank || OPENS_BLOCK.test(line))) {
-      out.push([start, at - 1])
-      start = -1
-    }
-    if (words && !blank) {
-      if (start === -1) start = at
-      if (isHeading(line)) {
-        out.push([start, stop])
-        start = -1
-      }
-    }
-  }
-  if (start !== -1) out.push([start, end])
-  return out
 }

@@ -83,6 +83,21 @@ describe('parsing again after an edit', () => {
     const outside = (doc: Text) => outsideComments(new DocInput(doc), first.length - 4)
     expect([outside(open), outside(cut), outside(open)]).toEqual([whole, !whole, whole])
   })
+  test.each([
+    ['first', 2],
+    ['second', 3],
+  ])('looks again at what is indented below a table once its %s line makes none', (_, row) => {
+    for (let at = 0; at < 74; at++) {
+      const lines = Array.from({ length: 80 }, () => 'word')
+      lines.splice(at, 6, '', '| a | b |', '|---|---|', '    x %% y', '    z %% y', '')
+      const outside = (doc: Text) => outsideComments(new DocInput(doc), doc.line(at + 5).from)
+      const table = Text.of(lines)
+      expect(outside(table)).toBe(true)
+      const { from, to } = table.line(at + row)
+      const words = table.replace(from, to, Text.of(['word']))
+      expect(outside(words), `at ${at}`).toBe(outside(Text.of(words.toString().split('\n'))))
+    }
+  })
   test('reads as a note opened anew does, whatever line is put in or taken out of whatever note', () => {
     const fresh = new Map<string, string>()
     const anew = (doc: string) => {

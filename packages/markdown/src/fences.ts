@@ -1,5 +1,5 @@
 import { isHeading } from './lead'
-import { opensTable } from './table-row'
+import { columnsOf, opensTable } from './table-row'
 
 const FENCE = /^ {0,3}(`{3,}(?![^\n]*`)|~{3,})[ \t]*(\S*)/
 function couldBeFence(line: string): boolean {
@@ -151,6 +151,7 @@ export class CodeBlocks {
     return JSON.stringify([
       this.containers,
       this.leaf,
+      this.leaf === 'paragraph' && (this.table || columnsOf(this.rest)),
       this.maths.map((one) => [one.depth, one.outside, one.lines > 0]),
     ])
   }
@@ -311,8 +312,8 @@ export class CodeBlocks {
     }
     const within = this.leaf === 'paragraph'
     if (spacesAt(rest, 0) >= 4) {
-      this.joined = within
-      if (within) return WORDS
+      this.joined = within && !this.table
+      if (this.joined) return WORDS
       this.leaf = 'indented'
       return CODE
     }

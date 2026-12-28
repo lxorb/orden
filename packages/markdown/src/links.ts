@@ -1,5 +1,6 @@
 import { NoteLines, stripLine } from './comments'
 import { languageIn } from './code'
+import { appliedEdits } from './edits'
 import { belowIn, CODE, HELD, OPENS, WORDS } from './fences'
 import { frontMatterBlock } from './front-matter'
 import { columnOf, indentOf, isHeading, offsetAt } from './lead'
@@ -265,31 +266,24 @@ export function withoutCode(line: string): string {
 const rowsIn = (note: string | readonly Row[]): readonly Row[] => (typeof note === 'string' ? rowsOf(note) : note)
 export function findLinks(note: string | readonly Row[], loose = false): FoundLink[] {
   const found: FoundLink[] = []
-  let group: Row[] = []
-  const flush = () => {
-    if (group.length) collectIn(group, found, loose)
-    group = []
-  }
-  for (const row of rowsIn(note)) {
+  for (const piece of piecesOf(rowsIn(note))) {
     if (found.length >= MOST_LINKS) break
-    if (row.matter) {
-      flush()
-      collectInMatter(row, found, loose)
-    } else if (row.code || row.held || row.text.trim() === '') {
-      flush()
-    } else {
-      group.push(row)
-    }
+    if (piece.first.matter) collectInMatter(piece.first, found, loose)
+    else if (!piece.first.held && piece.text.includes('[')) collectIn(piece, found, loose)
   }
-  flush()
   return found.length > MOST_LINKS ? found.slice(0, MOST_LINKS) : found
 }
-function collectIn(group: readonly Row[], found: FoundLink[], loose: boolean) {
-  const [first] = group
-  if (!first) return
-  const words = mathsBlanked(commentsBlanked(withoutCode(group.map((row) => row.text).join('\n'))))
-  if (!words.includes('[')) return
-  const starts = group.map((row) => row.from - first.from)
+function collectIn({ from, text, first }: Piece, found: FoundLink[], loose: boolean) {
+  const words = mathsBlanked(commentsBlanked(withoutCode(text)))
+  const mine: FoundLink[] = []
+  const starts: number[] = []
+  let start = 0
+  for (const { length } of text.split('\n')) {
+    const line = first.line + starts.length
+    if (!first.table) defined(words.slice(start, start + length), from + start, line, mine, loose)
+    starts.push(start)
+    start += length + 1
+  }
   const lineOf = (at: number) => {
     let low = 0
     let high = starts.length - 1
@@ -298,14 +292,9 @@ function collectIn(group: readonly Row[], found: FoundLink[], loose: boolean) {
       if ((starts[middle] ?? 0) <= at) low = middle
       else high = middle - 1
     }
-    return group[low]?.line ?? first.line
+    return first.line + low
   }
-  const mine: FoundLink[] = []
-  for (const [at, row] of group.entries()) {
-    const start = starts[at] ?? 0
-    defined(words.slice(start, start + row.text.length), first.from + start, row.line, mine, loose)
-  }
-  collect(words, first.from, lineOf, mine, loose)
+  collect(words, from, lineOf, mine, loose)
   found.push(...mine.sort((one, other) => one.from - other.from))
 }
 const DEFINITION =
@@ -444,10 +433,12 @@ export function rowsOf(text: string, arriving = false): Row[] {
     const matters = from < wordsAt
     const {
       raw,
+      inside,
       reader: { fence },
     } = reader
     const kind = matters ? WORDS : reader.line(words)
     const code = reader.reader
+    const table = code.table && inside === null
     if (kind !== HELD) held = null
     else if (!raw || held === null) {
       held = { first: line, last: line }
@@ -477,10 +468,10 @@ export function rowsOf(text: string, arriving = false): Row[] {
       hidden: reader.hidden,
       quoted: code.quoted,
       listWidth: code.listWidth,
-      joined: code.joined && !code.table,
-      table: code.table,
+      joined: !table && (code.joined || inside === '-->'),
+      table,
     })
-    if (code.table) Object.assign(rows[line - 1] ?? {}, { joined: false, table: true })
+    if (table) Object.assign(rows[line - 1] ?? {}, { joined: false, table: true })
     for (let up = line - 1; rows[line]?.goesOn && rows[up]?.code === run && !rows[up]?.goesOn; up--) {
       const above = rows[up]
       if (above) above.goesOn = true
@@ -502,17 +493,38 @@ export function rowsOf(text: string, arriving = false): Row[] {
   }
   return rows
 }
-export function outsideCode(text: string, change: (words: string) => string, arriving = false): string {
-  const blocks: Pick<Row, 'code' | 'table' | 'text'>[] = []
-  for (const { code, joined, table, text: line } of rowsOf(text, arriving)) {
-    const last = blocks.at(-1)
-    if (joined && last?.code === code) last.text += `\n${line}`
-    else blocks.push({ code, table, text: line })
+export interface Piece {
+  from: number
+  text: string
+  first: Row
+}
+export function piecesOf(rows: readonly Row[]): Piece[] {
+  const out: Piece[] = []
+  let above: Row | undefined
+  for (const row of rows) {
+    const filled = !row.code && row.text.trim() !== ''
+    const last = row.joined && above && !above.held === !row.held ? out.at(-1) : undefined
+    above = filled ? row : undefined
+    if (!filled) continue
+    if (last) {
+      last.text += `\n${row.text}`
+      continue
+    }
+    let { from } = row
+    for (const text of row.table ? cellsOf(row.text) : [row.text]) {
+      out.push({ from, text, first: row })
+      from += text.length + 1
+    }
   }
-  const changed = (words: string) => wordsOnly(words, change)
-  return blocks
-    .map((one) => (one.code ? one.text : one.table ? cellsOf(one.text).map(changed).join('|') : changed(one.text)))
-    .join('\n')
+  return out
+}
+export function outsideCode(text: string, change: (words: string) => string, arriving = false): string {
+  const edits = piecesOf(rowsOf(text, arriving)).map((one) => ({
+    from: one.from,
+    to: one.from + one.text.length,
+    insert: wordsOnly(one.text, change),
+  }))
+  return appliedEdits(text, edits)
 }
 const idOf = (row: Row): string | null => (row.matter ? null : row.code ? row.fenceName : blockIdOf(row.text))
 function collect(line: string, offset: number, lineOf: (at: number) => number, found: FoundLink[], loose = false) {

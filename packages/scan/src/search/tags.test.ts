@@ -19,6 +19,7 @@ test.each([
   ['    #include <stdio.h>\n', 'include', '    #include <stdio.h>\n'],
   [LIST, 'work', LIST.replace('work', 'NEW')],
   [LIST, 'none', LIST],
+  ['---\ntitle: #work\n---\n#work\n', 'work', '---\ntitle: #work\n---\n#NEW\n'],
   [LIST, 'd', LIST.replace('d,', 'NEW,')],
   [LIST, 'b', LIST.replace('"b"', '"NEW"')],
   [LIST.replaceAll('\n', '\r\n'), 'c', LIST.replace('c,', 'NEW,').replaceAll('\n', '\r\n')],

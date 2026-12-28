@@ -5,8 +5,10 @@ use std::ops::Range;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::AppHandle;
 
-use crate::code_blocks::{code_spans, heading, rows, without_comments, Kind};
-use crate::tags::tags_in;
+use crate::code_blocks::{
+    code_spans, heading, pieces_of, rows, without_comments, Kind, Piece, Row,
+};
+use crate::tags::tags_among;
 use crate::{blank, front_matter, lines, pieces, Written};
 use orden_base::mark::{FileMark, Looked};
 use orden_base::paths::{
@@ -125,7 +127,9 @@ fn note_at(relative: String, body: &str) -> Note {
     let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
     let name = stem.to_string();
     let block = front_matter::block(body);
-    let read = prose(body);
+    let rows = rows(body);
+    let pieces = pieces_of(body, &rows);
+    let read = prose(&rows, &pieces);
     let said = |key: &str| block.as_ref().and_then(|one| front_matter::value(body, one, key));
     let under = block.as_ref().map_or(body, |one| body.get(one.end..).unwrap_or(""));
     let bare = says_nothing(under, &name);
@@ -135,7 +139,7 @@ fn note_at(relative: String, body: &str) -> Note {
         headings: read.headings,
         blocks: read.blocks,
         links: read.links,
-        tags: note_tags(body),
+        tags: note_tags(body, &pieces),
         icon: said("icon"),
         icon_color: said("icon-color"),
         aliases: block
@@ -207,9 +211,9 @@ fn canvas_note(relative: String, body: &str) -> Note {
 fn file_name(relative: &str) -> &str {
     relative.rsplit('/').next().unwrap_or(relative)
 }
-fn note_tags(body: &str) -> Vec<String> {
+fn note_tags(body: &str, pieces: &[Piece]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
-    for tag in tags_in(body) {
+    for tag in tags_among(body, pieces) {
         let folded = tag.trim_start_matches('#').to_lowercase();
         if !folded.is_empty() && !out.contains(&folded) {
             out.push(folded);
@@ -222,18 +226,11 @@ struct Prose {
     blocks: Vec<String>,
     links: Vec<Link>,
 }
-fn prose(body: &str) -> Prose {
+fn prose(rows: &[Row], pieces: &[Piece]) -> Prose {
     let mut headings = Vec::new();
     let mut blocks = Vec::new();
     let mut links = Vec::new();
-    let mut group: Vec<(usize, &str)> = Vec::new();
-    for (index, row) in rows(body).iter().enumerate() {
-        if row.kind != Kind::Words || row.held || row.text.trim_matches(blank).is_empty() {
-            links_in(&group, &mut links);
-            group.clear();
-        } else {
-            group.push((index, row.text));
-        }
+    for (index, row) in rows.iter().enumerate() {
         match row.kind {
             Kind::Matter => {
                 let read = without_code(&front_matter::read_in_quotes(row.text));
@@ -249,7 +246,9 @@ fn prose(body: &str) -> Prose {
             }
         }
     }
-    links_in(&group, &mut links);
+    for piece in pieces.iter().filter(|one| !one.held && one.text.contains('[')) {
+        links_in(piece, rows, &mut links);
+    }
     Prose { headings, blocks, links }
 }
 fn context_of(line: &str) -> String {
@@ -356,26 +355,23 @@ fn text_of(letters: &[char], span: Range<usize>) -> String {
 fn is_image_open(letters: &[char], at: usize) -> bool {
     before(letters, at) == Some('!') && before(letters, at - 1) != Some('\\')
 }
-fn links_in(group: &[(usize, &str)], links: &mut Vec<Link>) {
-    let Some(&(first, _)) = group.first() else {
-        return;
-    };
-    if links.len() >= MOST_LINKS || !group.iter().any(|(_, line)| line.contains('[')) {
+fn links_in(piece: &Piece, rows: &[Row], links: &mut Vec<Link>) {
+    if links.len() >= MOST_LINKS {
         return;
     }
-    let joined = group.iter().map(|(_, line)| *line).collect::<Vec<_>>().join("\n");
     let letters: Vec<char> =
-        without_maths(&comments_blanked(&without_code(&joined))).chars().collect();
-    let mut starts = Vec::with_capacity(group.len());
+        without_maths(&comments_blanked(&without_code(piece.text))).chars().collect();
+    let mut starts = Vec::new();
     let mut at = 0;
-    for (_, line) in group {
+    for line in piece.text.split('\n') {
         starts.push(at);
         at += line.chars().count() + 1;
     }
     let mut found: Vec<(usize, usize, Link)> = Vec::new();
-    for (row, start) in starts.iter().enumerate() {
+    for (row, start) in starts.iter().enumerate().filter(|_| !piece.table) {
         let end = starts.get(row + 1).map_or(letters.len(), |next| next - 1);
-        if let Some((open, link)) = definition(&text_of(&letters, *start..end)) {
+        let line = text_of(&letters, *start..end);
+        if let Some((open, link)) = definition(line.trim_end_matches('\r')) {
             found.push((start + open, row, link));
         }
     }
@@ -385,8 +381,8 @@ fn links_in(group: &[(usize, &str)], links: &mut Vec<Link>) {
     }
     found.sort_by_key(|(start, _, _)| *start);
     for (_, row, mut link) in found.into_iter().take(MOST_LINKS - links.len()) {
-        link.line = first + row;
-        link.text = group.get(row).map(|(_, line)| context_of(line)).unwrap_or_default();
+        link.line = piece.first + row;
+        link.text = rows.get(link.line).map(|row| context_of(row.text)).unwrap_or_default();
         links.push(link);
     }
 }
@@ -650,7 +646,7 @@ fn decode(target: &str) -> String {
 }
 #[cfg(test)]
 mod tests {
-    use super::{canvas_note, is_canvas, note_at, prose, stamp_of, words_stamped, FileMark, Link};
+    use super::{canvas_note, is_canvas, note_at, stamp_of, words_stamped, FileMark, Link};
     use crate::front_matter::{self, Block};
     use crate::fuzzy::Fuzzy;
     use crate::matcher::{self, Matcher};
@@ -658,7 +654,7 @@ mod tests {
     use std::path::Path;
 
     fn links_in(body: &str) -> Vec<Link> {
-        prose(body).links
+        note_at("a.md".into(), body).links
     }
     fn bare(value: Value) -> Value {
         let says = |one: &Value| {
@@ -761,7 +757,7 @@ mod tests {
         assert_eq!(found.len(), super::MOST_LINKS);
         assert!(found[0].text.len() <= super::LINE);
         let body = format!("{}\n## Later\n", "[[A]] ".repeat(6000));
-        let read = prose(&body);
+        let read = note_at("a.md".into(), &body);
         assert_eq!(read.links.len(), super::MOST_LINKS);
         assert_eq!(read.headings, vec!["Later"]);
     }
