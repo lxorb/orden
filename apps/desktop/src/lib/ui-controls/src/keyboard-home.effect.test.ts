@@ -151,6 +151,16 @@ test('letting the button go says again who is to have the keyboard, which nothin
   document.body.dispatchEvent(new Event('pointerup', { bubbles: true }))
   await vi.waitFor(() => expect(crate.told).toEqual([0]))
 })
+test('a press that opens a layer never says that the page may have the keyboard', async () => {
+  const button = control('<button>Site</button>')
+  let off: () => void = () => undefined
+  button.addEventListener('click', () => (off = layer(true, () => undefined)))
+  crate.told.length = 0
+  button.dispatchEvent(new Event('pointerup', { bubbles: true }))
+  button.click()
+  await vi.waitFor(() => expect(crate.told).toEqual([1, 1]))
+  off()
+})
 test('a press on a field says so before the pane under it hears of the press', () => {
   const pane = control('<div><input aria-label="Address"></div>')
   const heard: string[][] = []

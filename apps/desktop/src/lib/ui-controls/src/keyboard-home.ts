@@ -30,6 +30,7 @@ function strayed(event: InputEvent): void {
   event.preventDefault()
   getSelection()?.removeAllRanges()
 }
+const afterEvent = (then: () => void) => void setTimeout(then)
 const inAPage = () => document.documentElement.hasAttribute(IN_A_PAGE)
 class KeyboardHome {
   private here: HTMLElement | null = null
@@ -50,8 +51,8 @@ class KeyboardHome {
     addEventListener('beforeinput', (event) => strayed(event), capture)
     addEventListener('focus', (event) => event.target instanceof Node || this.back(), capture)
     addEventListener('pointerdown', (event) => this.aimed(event.target), capture)
-    addEventListener('pointerup', keyboardAgain, capture)
-    addEventListener('pointercancel', keyboardAgain, capture)
+    addEventListener('pointerup', () => afterEvent(keyboardAgain), capture)
+    addEventListener('pointercancel', () => afterEvent(keyboardAgain), capture)
     overlays.beforePress = () => this.pressed()
     overlays.watch(() => {
       keyboardLayers(overlays.keyed)
@@ -73,7 +74,7 @@ class KeyboardHome {
     document.documentElement.setAttribute(POINTING, '')
     this.pressing = true
     this.letGo = true
-    setTimeout(() => {
+    afterEvent(() => {
       this.pressing = false
       this.letGo = adrift(document.activeElement)
     })
