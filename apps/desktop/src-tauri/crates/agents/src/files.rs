@@ -40,6 +40,7 @@ const MOST_LISTED: usize = 500;
 const MOST_WALKED: usize = 20_000;
 const MOST_SEARCHED: u64 = 2_000_000;
 const READ_FIRST: &str = "read it, then send the rev that gave as if_rev";
+const PART: &str = "part-";
 const SKIPPED: [&str; 2] = [".git", "node_modules"];
 pub fn answer(app: &AppHandle, caller: &Caller, asked: &Files) -> Answer {
     Answer::of(allowed(app, caller, asked).and_then(|(path, to)| {
@@ -95,6 +96,7 @@ fn seen(read: FilesDone, said: Result<Value, String>) -> Result<FilesDone, Strin
         Some(Shown::Words { text, truncated }) => (None, Some(text), truncated),
     };
     let FilesDone { path, rev, .. } = read;
+    let rev = rev.map(|rev| rev_of(&rev, truncated));
     Ok(FilesDone { path, content, picture, truncated, rev, ..FilesDone::default() })
 }
 pub fn writable(app: &AppHandle, caller: &Caller, asked: &str) -> Result<PathBuf, Answer> {
@@ -404,7 +406,10 @@ fn done(
                 Vec::new()
             };
             let bytes = content(asked, wide_mark(&before))?;
-            written(path, &bytes, asked.if_rev.clone(), READ_FIRST)?;
+            let part = asked.if_rev.as_ref().is_some_and(|rev| rev.starts_with(PART));
+            let then =
+                if part { "the rev of a truncated read only deletes it" } else { READ_FIRST };
+            written(path, &bytes, asked.if_rev.clone(), then)?;
         }
         FilesOp::Append => {
             let (old, rev) = match read_at(path, held) {
@@ -419,7 +424,7 @@ fn done(
         FilesOp::Mkdir => fs::create_dir_all(path).map_err(|why| why.to_string())?,
         FilesOp::Move => moved(path, outside_of(path, needed(to)?)?)?,
         FilesOp::Copy => copied(path, outside_of(path, needed(to)?)?)?,
-        FilesOp::Delete => deleted(path, asked.if_rev.clone())?,
+        FilesOp::Delete => deleted(path, asked.if_rev.as_ref().map(|rev| rev_of(rev, false)))?,
         FilesOp::Search => {
             if asked.glob.is_none() && asked.text.is_none() {
                 return Err("say what to look for: glob, text or both".to_owned());
@@ -459,7 +464,8 @@ fn read(path: &Path, base64: bool, out: &mut FilesDone) -> Result<Option<Vec<u8>
     let (whole, rev) = read_at(path, held).map_err(failing)?;
     let cut = whole.is_none();
     let bytes = whole.map_or_else(|| start_of(path, MOST_READ + 1), Ok).map_err(failing)?;
-    (out.truncated, out.rev) = (bytes.len() > MOST_READ, Some(rev));
+    out.truncated = bytes.len() > MOST_READ;
+    out.rev = Some(rev_of(&rev, out.truncated));
     let first = &bytes[..bytes.len().min(MOST_READ)];
     let raw = base64 || first.starts_with(PDF);
     let text = if raw { None } else { text_in(first, out.truncated) };
@@ -515,6 +521,10 @@ fn room_at(to: &Path) -> Result<(), String> {
         return Err(format!("{} is there already", to.display()));
     }
     to.parent().map_or(Ok(()), orden_base::paths::made)
+}
+fn rev_of(rev: &str, part: bool) -> String {
+    let whole = rev.strip_prefix(PART).unwrap_or(rev);
+    [if part { PART } else { "" }, whole].concat()
 }
 fn read_as(rev: Option<String>) -> Was {
     rev.map_or(Was::Nothing(Nothing::None), |rev| Was::Read { token: Some(rev) })
@@ -830,7 +840,7 @@ mod tests {
             content: Some("iVBOR".into()),
             base64: true,
             truncated: true,
-            rev: Some("r1".into()),
+            rev: Some("part-r1".into()),
             ..FilesDone::default()
         };
         assert_eq!(seen(read.clone(), Ok(Value::Null)), Ok(read.clone()));
@@ -842,7 +852,7 @@ mod tests {
         );
         assert_eq!(
             shown(serde_json::json!({ "text": "Page 1", "truncated": true })),
-            serde_json::json!({ "path": read.path, "rev": "r1", "content": "Page 1", "truncated": true })
+            serde_json::json!({ "path": read.path, "rev": "part-r1", "content": "Page 1", "truncated": true })
         );
         assert!(seen(read, Err("no window".into())).is_err_and(|why| why.contains("base64")));
     }
@@ -914,6 +924,11 @@ mod tests {
             (part.truncated, part.content.map(|words| words.len())),
             (true, Some(MOST_READ))
         );
+        let why = run(FilesOp::Write, "mine", part.rev.clone()).expect_err("read in part");
+        assert!(why.contains("only deletes it"), "{why}");
+        holds(&"a".repeat(MOST_READ + 1));
+        run(FilesOp::Delete, "", part.rev).expect("deleted");
+        assert!(!path.exists());
         for one in ["\u{e4}", "\u{4f60}", "\u{1f426}"] {
             orden_base::paths::put(&path, format!("a{}", one.repeat(MOST_READ / 2)))
                 .expect("large");
