@@ -17,7 +17,18 @@ import {
   VAULT_FILES,
 } from '../../../platform/src/api'
 import { invoke as crate } from '../../../crate/src/api'
-import { arrivingFrom, below, contents, folderBytes, freeIn, fromDisk, notRead, whole } from './bytes'
+import {
+  arrivingFrom,
+  below,
+  contents,
+  folderBytes,
+  formerGoes,
+  freeIn,
+  fromDisk,
+  indexIn,
+  notRead,
+  whole,
+} from './bytes'
 import { parentsOf } from './difference'
 import { InternalFolder } from './folder'
 import { mountOf } from './roots'
@@ -149,11 +160,11 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
     const { folder } = half
     const name = nameOf(folder)
     const bytes = folderBytes(folder)
-    const world = { now: () => Date.now(), key: () => crypto.randomUUID(), foldsCase: foldsCase() }
+    const world = { now: () => Date.now(), key: () => crypto.randomUUID(), foldsCase: foldsCase(), formerGoes }
     into = await InternalFolder.open(folder, bytes, world)
     if (into.now.kind === 'unreadable') {
       into.close()
-      for (const one of [0, 1]) await crate('delete_own', { path: joinPath(folder, `.index.${String(one)}.json`) })
+      for (const path of indexIn(folder)) await crate('delete_own', { path })
       into = await InternalFolder.open(folder, bytes, world)
     }
     const named = new Set((await into.list()).map((one) => one.entry.key))
@@ -192,6 +203,7 @@ async function converting(ws: HoldsSpaces, id: string, told: Told): Promise<bool
   }
 }
 export async function convertAll(ws: HoldsSpaces): Promise<void> {
+  if (!(await formerGoes())) return
   const done = new Set(await keptFrom())
   const failed: string[] = []
   for (const space of [...ws.spaces]) {

@@ -2,7 +2,7 @@ import { unmarked } from '../web/reads'
 import { shaped } from '../web/store'
 import { nameOf, utf8Of as words } from '../../../platform/src/api'
 import { parentsOf } from './difference'
-import type { InternalBytes, InternalFolder, InternalWorld, Piece, Stood } from './folder'
+import type { At, InternalBytes, InternalFolder, InternalWorld, Piece, Stood } from './folder'
 import { stoodOf } from './log'
 
 const bytesOf = (held: string | Uint8Array) => (typeof held === 'string' ? new TextEncoder().encode(held) : held)
@@ -10,6 +10,7 @@ const standsAt = (held: string | Uint8Array | null, was: Stood | null) =>
   JSON.stringify(held === null ? null : stoodOf(bytesOf(held))) === JSON.stringify(was)
 export class MemoryBytes implements InternalBytes {
   readonly blobs = new Map<string, Uint8Array>()
+  index: string | null = null
   readonly slots: (string | null)[] = [null, null]
   readonly locked = new Set<number>()
   writes = 0
@@ -41,23 +42,33 @@ export class MemoryBytes implements InternalBytes {
     this.blobs.delete(key)
     return Promise.resolve()
   }
+  log() {
+    return Promise.resolve(this.index === null ? null : bytesOf(this.index))
+  }
   slot(at: 0 | 1) {
     if (this.locked.has(at)) return Promise.reject(new Error('the file is in use'))
     const text = this.slots[at]
     return Promise.resolve(text == null ? null : bytesOf(text))
   }
-  stands(was: Stood | null) {
-    return Promise.resolve(standsAt(this.slots[0] ?? null, was))
+  private at(one: At) {
+    return one === 'log' ? this.index : (this.slots[one] ?? null)
   }
-  land(line: Uint8Array, was: Stood | null, whole: boolean) {
+  private put(one: At, text: string | null) {
+    if (one === 'log') this.index = text
+    else this.slots[one] = text
+  }
+  stands(was: Stood | null, one: At = 'log') {
+    return Promise.resolve(standsAt(this.at(one), was))
+  }
+  land(line: Uint8Array, was: Stood | null, whole: boolean, one: At = 'log') {
     if (this.failSlots) return Promise.reject(new Error('the disk is full'))
-    const held = this.slots[0] ?? null
+    const held = this.at(one)
     if (!standsAt(held, was)) return Promise.resolve(false)
-    this.slots[0] = `${whole ? '' : held}${new TextDecoder().decode(line)}`
+    this.put(one, `${whole ? '' : held}${new TextDecoder().decode(line)}`)
     return Promise.resolve(true)
   }
-  dropFormer() {
-    this.slots[1] = null
+  drop(one: At) {
+    this.put(one, null)
     return Promise.resolve()
   }
   where(key: string) {
@@ -215,6 +226,8 @@ export class MemoryCrate {
     )
       return { took: false, now: this.now(path) }
     switch (command) {
+      case 'start_without_former':
+        return 'this start'
       case 'spaces_root':
         return this.root
       case 'list_spaces': {

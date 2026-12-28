@@ -1,7 +1,7 @@
 import { busy } from '../../../ui-kit/src/api'
 import { basename, inTurn, windows } from '../../../platform/src/api'
 import { mountRows } from '../web/store'
-import { folderBytes } from './bytes'
+import { folderBytes, formerGoes } from './bytes'
 import { InternalFolder, type InternalWorld, type Reading } from './folder'
 import { mountRoot } from './roots'
 import { internalRows } from './rows'
@@ -14,6 +14,7 @@ const desktopWorld = (foldsCase: boolean): InternalWorld => ({
   foldsCase,
   exclusive: (name, then) => inTurn(() => name, then, INDEX_TURN_AT_MOST),
   windows,
+  formerGoes,
 })
 export async function mountInternal(
   root: string,

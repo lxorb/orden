@@ -7,11 +7,12 @@ mod wire;
 use orden_base::Slow;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::sync::MutexGuard;
+use std::sync::{LazyLock, MutexGuard};
 use tauri::ipc::{Request, Response};
 use tauri::{AppHandle, Manager};
 
 use chats::accounts_in;
+use orden_base::clock::{iso, now};
 use orden_base::paths::{cannot, data_dir};
 use orden_base::words::is_id;
 use passing::{Passing, Piece};
@@ -83,6 +84,20 @@ pub fn take_over_former(app: &AppHandle) {
             said(error);
         }
     }
+}
+#[tauri::command(async)]
+pub fn start_without_former(app: AppHandle) -> Result<Option<String>, String> {
+    static START: LazyLock<String> =
+        LazyLock::new(|| format!("{} {}", iso(now()), std::process::id()));
+    let dir = stores_dir(&app)?;
+    Ok((!former_stands(&dir)?).then(|| START.clone()))
+}
+fn former_stands(dir: &Path) -> Result<bool, String> {
+    let all = accounts_in(dir, ".")?;
+    Ok(all
+        .iter()
+        .filter_map(|one| stores_in(dir, one).ok())
+        .any(|[_, former @ ..]| former.iter().any(|one| fs::symlink_metadata(one).is_ok())))
 }
 #[tauri::command(async)]
 pub fn sync_store_open(
@@ -202,7 +217,7 @@ mod tests {
         let _ = held.opened_for(false).expect("a look");
         assert!(held.opened_for(true).expect("still").was_clean);
     }
-    use super::{store_in, Held, Piece, Store};
+    use super::{former_stands, store_in, Held, Piece, Store};
     use orden_base::carry::copy_file;
     use orden_base::paths::put;
     use std::fs;
@@ -229,7 +244,9 @@ mod tests {
                 .expect("as a power cut leaves it");
         }
         assert!(names().contains(&"a.db-wal".to_owned()), "its words are still in its log");
+        assert_eq!(former_stands(dir.path()), Ok(true));
         assert_eq!(store_in(dir.path(), "a"), Ok(now.clone()));
+        assert_eq!(former_stands(dir.path()), Ok(false));
         assert_eq!(names(), ["a.2.db"], "an older Orden finds none");
         assert_eq!(Store::open(&now).expect("the store").opened.device, device);
         let again = Store::open_as(&older, Some("made-by-the-older")).expect("one it made anew");

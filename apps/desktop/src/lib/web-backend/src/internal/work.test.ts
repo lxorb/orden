@@ -210,6 +210,7 @@ async function store(bytes = new MemoryBytes(), foldsCase = false) {
     now: () => (clock += 1),
     key: () => `k${String((keys += 1))}`,
     foldsCase,
+    formerGoes: () => Promise.resolve(true),
   })
   open.push(folder)
   return folder

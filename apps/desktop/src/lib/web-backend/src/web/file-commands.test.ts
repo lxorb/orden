@@ -128,7 +128,12 @@ afterEach(async () => {
 async function kept() {
   const bytes = new MemoryBytes()
   let moment = 0
-  const world = { now: () => (moment += 1), key: () => crypto.randomUUID(), foldsCase: true }
+  const world = {
+    now: () => (moment += 1),
+    key: () => crypto.randomUUID(),
+    foldsCase: true,
+    formerGoes: () => Promise.resolve(true),
+  }
   const folder = await InternalFolder.open('kept', bytes, world)
   stops.push(mountRows('/web', internalRows(folder, '/web')), mountRoot({ root: '/kept', web: '/web', folder }))
   return { bytes, folder }

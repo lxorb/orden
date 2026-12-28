@@ -350,6 +350,7 @@ describe('a start on a machine an older version kept', () => {
     await import('../src/api')
     expect(Object.fromEntries([...memory].filter(([key]) => !key.startsWith('orden-count:')))).toEqual({
       other: 'x',
+      'orden:former-keys-left': '',
       'orden:theme-scheme': 'dark',
       'orden:workspace': '{"tabs":[]}',
     })

@@ -102,6 +102,7 @@ macro_rules! commands {
             uris::take_startup_uris,
             trace::trace_startup,
             orden_store::sync_store::sync_store_open,
+            orden_store::sync_store::start_without_former,
             orden_store::sync_store::sync_store_close,
             orden_store::sync_store::sync_store_read,
             orden_store::sync_store::sync_store_read_on,

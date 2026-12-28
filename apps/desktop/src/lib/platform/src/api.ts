@@ -1,7 +1,7 @@
 import { onceLoaded, pressLoaded, untilLoaded } from '@orden/contracts'
 import { hostsTrackedBy, onHostsRead } from '@orden/scan/web-address'
 import { createSubscriber } from 'svelte/reactivity'
-export { carryKeys } from './former-keys'
+export { carryKeys, formerKeysGone } from './former-keys'
 import { invoke } from './tauri'
 
 hostsTrackedBy(createSubscriber((update) => onHostsRead(update)))

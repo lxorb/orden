@@ -295,6 +295,7 @@ export const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
     'space_watch',
     'spaces_root',
     'spell_languages',
+    'start_without_former',
     'sync_store_clean_exit',
     'sync_store_close',
     'sync_store_device',

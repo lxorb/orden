@@ -5,7 +5,11 @@ import { InternalFolder, type InternalWorld } from './folder'
 import { MemoryBytes, sharedWindows } from './memory'
 
 const opened = (bytes: MemoryBytes, windows: ReturnType<typeof sharedWindows>) =>
-  InternalFolder.open('one', bytes, { foldsCase: true, ...windows.world() } as InternalWorld)
+  InternalFolder.open('one', bytes, {
+    foldsCase: true,
+    formerGoes: () => Promise.resolve(true),
+    ...windows.world(),
+  } as InternalWorld)
 class Window {
   readonly shown = new Map<string, string>()
   readonly told: SpaceChange[] = []

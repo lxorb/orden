@@ -21,24 +21,30 @@ function renamedOf(key: string | null): string | null {
   const pair = key === null ? undefined : RENAMED.find(([old]) => key.startsWith(old))
   return key !== null && pair ? pair[1] + key.slice(pair[0].length) : null
 }
+const MOVED = 'orden:former-keys-left'
 function carried(storage: Keys, key: string, renamed: string): boolean {
   const value = storage.getItem(key)
-  if (value === null || storage.getItem(renamed) !== null) return true
+  if (value === null) return true
   try {
-    storage.setItem(renamed, value)
+    storage.setItem(MOVED, '')
+    if (storage.getItem(renamed) === null) storage.setItem(renamed, value)
   } catch {
     return false
   }
-  return storage.getItem(renamed) === value
+  return storage.getItem(renamed) !== null
+}
+const formerIn = (storage: Keys) =>
+  Array.from({ length: storage.length }, (_, at) => storage.key(at) ?? '').filter((key) => renamedOf(key) !== null)
+export async function formerKeysGone(start: () => Promise<string | null>, storage: Keys = kept): Promise<boolean> {
+  const now = await start()
+  const moved = storage.getItem(MOVED)
+  if (now === null || formerIn(storage).length) return false
+  if (moved === '') storage.setItem(MOVED, now)
+  return moved === null || (moved !== '' && moved !== now)
 }
 export function carryKeys(storage: Keys): void {
-  const old: string[] = []
-  for (let at = 0; at < storage.length; at++) {
-    const key = storage.key(at)
-    if (key !== null && renamedOf(key) !== null) old.push(key)
-  }
   const stayed: string[] = []
-  for (const key of old) {
+  for (const key of formerIn(storage)) {
     const renamed = renamedOf(key)
     if (renamed === null) continue
     if (carried(storage, key, renamed)) storage.removeItem(key)

@@ -600,6 +600,25 @@ describe('a folder moved in as a kept space', () => {
     expect(entries()).toHaveLength(1)
     expect(backups()).toEqual(['/spaces/.orden/.backups/Notes earlier'])
   })
+  test('waits, and a kept one is written as an older Orden reads it, while that one may still have a record', async () => {
+    disk.fill('/spaces/Notes', { 'Plan.md': 'ship it' })
+    earlier('Old', [indexOf(1, 'A.md')])
+    const { ws } = workspace('Notes')
+    const written = () => [...disk.files.keys()].filter((path) => path.includes('/.index.'))
+    await disk.during(
+      failing((command) => command === 'start_without_former'),
+      async () => {
+        await convertAll(ws)
+        await call('list_spaces')
+        await put(`${kept('Old')}/B.md`, 'b')
+      },
+    )
+    expect(disk.inside('/spaces/Notes')).toEqual({ 'Plan.md': 'ship it' })
+    expect(written()).toEqual(['/spaces/.orden/Old/.index.0.json'])
+    await convertAll(ws)
+    await put(`${kept('Old')}/C.md`, 'c')
+    expect(written().sort()).toEqual(['/spaces/.orden/Notes/.index.log', '/spaces/.orden/Old/.index.log'])
+  })
   test('stays a folder when it shows nothing any more at the second look, as a drive that went does, and none is made of one that shows no file', async () => {
     disk.fill('/spaces/Notes', { 'Plan.md': 'ship it' })
     const { ws, said } = workspace('Notes')
@@ -631,7 +650,12 @@ describe('a folder moved in as a kept space', () => {
     disk.put(backup, null)
     disk.put(`${half}/.entries/unnamed.md`, 'landed, but the crash came before the index')
     disk.put(`${half}/.converting`, `/spaces/Notes\n${backup}\n`)
-    const world = { now: () => 1, key: () => crypto.randomUUID(), foldsCase: false }
+    const world = {
+      now: () => 1,
+      key: () => crypto.randomUUID(),
+      foldsCase: false,
+      formerGoes: () => Promise.resolve(true),
+    }
     const before = await InternalFolder.open(half, folderBytes(half), world)
     const take = (rest: string) => ({ rest, take: () => arrivingFrom(`/spaces/Notes/${rest}`) })
     await before.bring('', ['Plan.md', 'Work/Old.md', 'Gone.md', 'Tram.md'].map(take))

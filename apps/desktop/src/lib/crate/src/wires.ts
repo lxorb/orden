@@ -574,6 +574,7 @@ export interface Commands {
   space_watch: { args: { roots: readonly string[]; news: Channel<News> }; gives: undefined }
   spaces_root: { args: {  }; gives: string }
   spell_languages: { args: { languages: readonly string[] }; gives: undefined }
+  start_without_former: { args: {  }; gives: string | null }
   sync_store_clean_exit: { args: { clean: boolean }; gives: undefined }
   sync_store_close: { args: {  }; gives: undefined }
   sync_store_device: { args: { account: string }; gives: string | null }

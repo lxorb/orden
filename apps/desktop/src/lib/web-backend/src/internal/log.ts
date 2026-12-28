@@ -9,9 +9,11 @@ export interface Kept {
 interface Change {
   gen: number
   id?: string | undefined
+  over?: number | undefined
   paths: Record<string, InternalEntry | null>
   trash: Record<string, InternalTrashed | null>
 }
+export type Told = Pick<Change, 'gen' | 'id' | 'over'>
 export interface Log {
   changes: Change[]
   gen: number
@@ -31,13 +33,14 @@ function apart<T>(before: ReadonlyMap<string, T>, after: ReadonlyMap<string, T>)
 const byId = ({ trashed }: Kept) => new Map(trashed.map((one) => [one.id, one]))
 const summed = (after: number, line: string) => hash32(after, line)
 const SUM = /,"sum":(\d+)\}$/
-export function lineOf(before: Kept, after: Kept, { gen, id }: Pick<Change, 'gen' | 'id'>, last: number) {
+export function lineOf(before: Kept, after: Kept, { gen, id, over }: Told, last: number) {
   const paths = apart(before.paths, after.paths)
   const trash = apart(byId(before), byId(after))
   const line = JSON.stringify({
     index: 2,
     gen,
     id,
+    over,
     paths: Object.fromEntries([
       ...paths.gone.map(({ path }) => [path, null] as const),
       ...paths.now.sort((a, b) => (a.path < b.path ? -1 : 1)).map(({ path, entry }) => [path, entry] as const),
@@ -50,15 +53,22 @@ export function lineOf(before: Kept, after: Kept, { gen, id }: Pick<Change, 'gen
   const sum = summed(last, line)
   return { sum, bytes: new TextEncoder().encode(`${line},"sum":${String(sum)}}\n`) }
 }
-function former(said: { gen: number; id?: string; paths?: Change['paths']; trash?: InternalTrashed[]; end?: number }) {
-  const { gen, id, paths = {}, trash = [], end = gen } = said
+type Former = Told & { paths?: Change['paths']; trash?: InternalTrashed[]; end?: number }
+export function slotOf({ paths, trashed }: Kept, { gen, id, over }: Told) {
+  const all = Object.fromEntries([...paths.values()].map(({ path, entry }) => [path, entry]))
+  const text = JSON.stringify({ index: 1, gen, id, over, paths: all, trash: trashed, end: gen })
+  return { sum: summed(0, text), bytes: new TextEncoder().encode(text) }
+}
+function former(said: Former, sum: number) {
+  const { gen, id, over, paths = {}, trash = [], end = gen } = said
   if (end !== gen) return 'torn'
-  const change = { gen, id, paths, trash: Object.fromEntries(trash.map((one) => [one.id, one])) }
-  return { changes: [change], gen, sum: 0, first: 0, whole: true }
+  const change = { gen, id, over, paths, trash: Object.fromEntries(trash.map((one) => [one.id, one])) }
+  return { changes: [change], gen, sum, first: 0, whole: true }
 }
 export function readLog(bytes: Uint8Array | null): Log | 'torn' | 'foreign' | null {
   if (!bytes) return null
-  const lines = new TextDecoder().decode(bytes).split('\n')
+  const text = new TextDecoder().decode(bytes)
+  const lines = text.split('\n')
   let said: { index?: unknown; gen?: unknown } | null
   try {
     said = JSON.parse(lines[0] ?? '') as typeof said
@@ -66,7 +76,7 @@ export function readLog(bytes: Uint8Array | null): Log | 'torn' | 'foreign' | nu
     return 'torn'
   }
   if (typeof said?.gen !== 'number' || (said.index !== 1 && said.index !== 2)) return 'foreign'
-  if (said.index === 1) return former(said as { gen: number })
+  if (said.index === 1) return former(said as Former, summed(0, text))
   const changes: Change[] = []
   const log = { changes, gen: 0, sum: 0, first: 0, whole: false }
   for (const line of lines.slice(0, -1)) {
