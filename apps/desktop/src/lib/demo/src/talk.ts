@@ -1,8 +1,8 @@
 import { type ChatsDemo, portOf } from '@orden/contracts'
 import { EditorView } from '@orden/editor'
 import { type Tab, workspace } from '../../workspace/src/api'
-import { box, front, phone, rest, shown, tabAt, tabButton, type LoopScene } from './kit'
-import { keysOf, type Move, PAUSE, typedAt } from './motion'
+import { box, front, phone, rest, tabAt, tabButton, walking, type LoopScene } from './kit'
+import { keysOf, PAUSE, typedAt } from './motion'
 import type { Pointer } from './pointer'
 import { BASE, LAUNCH, ROOT } from './space'
 
@@ -89,20 +89,16 @@ export function talkScene(you: Pointer): LoopScene {
       staging = false
     }
   }
-  const composer = box('.cm-editor .cm-content')
-  const moves: readonly Move[] = [
+  const walk = walking(you, [
     { at: 0, to: rest },
     ...(phone() ? [] : [{ at: T.open - PAUSE, to: tabButton(() => ride?.tab ?? null), press: true }]),
     { at: T.open + 1400, to: rest },
-    { at: T.composer - 1200, to: rest },
-    { at: T.composer - PAUSE, to: composer, press: true },
-    { at: sent - 1300, to: composer },
+    { at: T.composer - PAUSE, to: box('.cm-editor .cm-content'), press: true },
     { at: sent - PAUSE, to: box('button[aria-label="Send"]'), press: true },
     { at: sent + 1400, to: rest },
-    { at: T.back - 1500, to: rest },
     ...(phone() ? [] : [{ at: T.back - PAUSE, to: tabButton(() => crew?.tab ?? null), press: true }]),
     { at: T.back + 1300, to: rest },
-  ]
+  ])
   return {
     period: T.end,
     ready: async () => {
@@ -116,7 +112,7 @@ export function talkScene(you: Pointer): LoopScene {
       const inside = ms >= T.open && ms < T.back
       if (!staging) front((inside ? ride : crew)?.tab)
       if (ms >= T.back + 900 && told > 0 && !staging) void restage()
-      shown(you, ms, moves)
+      walk(ms)
       if (!inside || !ride || staging) return
       compose(ms < T.typing || ms >= sent ? '' : typedAt(reply, ms - T.typing))
       for (let next = events[told]; next && next.at <= ms; next = events[told]) {

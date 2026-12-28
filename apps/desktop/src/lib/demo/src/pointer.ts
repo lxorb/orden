@@ -6,8 +6,9 @@ export interface Point {
 }
 const PEN = 'M4 28 L7 19 L22 4 L28 10 L13 25 Z M7 19 L13 25'
 export function boxOf(selector: string): Point | null {
-  const box = document.querySelector(selector)?.getBoundingClientRect()
-  return box && (box.width || box.height) ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : null
+  const boxes = [...document.querySelectorAll(selector)].map((one) => one.getBoundingClientRect())
+  const box = boxes.find(({ width, height }) => width || height)
+  return box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : null
 }
 export function onPlane(host: string, camera: { x: number; y: number; scale: number }, point: Point): Point | null {
   const box = document.querySelector(host)?.getBoundingClientRect()

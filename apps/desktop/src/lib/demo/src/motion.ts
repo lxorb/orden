@@ -88,35 +88,35 @@ export const PAUSE = 160
 const PRESSED = 240
 const jerk = (value: number) => value * value * value * (10 + value * (6 * value - 15))
 export const clamp = (value: number) => Math.min(1, Math.max(0, value))
-const tookFor = (from: Point, to: Point) => 320 + 150 * Math.log2(1 + Math.hypot(to.x - from.x, to.y - from.y) / 40)
-function curveAt(from: Point, to: Point, by: number, bend: number): Point {
-  const ease = jerk(clamp(by))
+export function travel(from: Point, to: Point, left: number, room: number): Point {
   const dx = to.x - from.x
   const dy = to.y - from.y
-  const lift = bend * 0.16 * 4 * ease * (1 - ease)
-  return { x: from.x + dx * ease - dy * lift, y: from.y + dy * ease + dx * lift }
+  const far = Math.hypot(dx, dy)
+  const took = Math.min(320 + 150 * Math.log2(1 + far / 40), Math.max(1, room))
+  const by = jerk(1 - clamp(left / took) ** 1.4)
+  const bow = 0.03 * clamp((far - 160) / 480) * 4 * by * (1 - by)
+  return { x: from.x + dx * by, y: from.y + dy * by - Math.abs(dx) * bow }
 }
-export function moveAt(ms: number, moves: readonly Move[]): { at: Point | null; press: number } {
-  let from = -1
-  for (let index = 0; index < moves.length; index++) if ((moves[index]?.at ?? Infinity) <= ms) from = index
-  const before = moves[from]
-  const after = moves[from + 1]
-  const start = before?.to() ?? null
-  let at = start
-  let press = 0
-  if (before && after) {
-    const end = after.to()
-    const left = before.at + (before.press ? PAUSE + PRESSED * 0.5 : 0)
-    if (start && end) {
-      const took = Math.min(tookFor(start, end), Math.max(1, after.at - left))
-      const by = (ms - (after.at - took)) / took
-      at = by <= 0 ? start : curveAt(start, end, by, from % 2 === 0 ? 1 : -1)
-    } else at = end ?? start
-    if (after.drag && ms >= left) press = 0.55
+export function walker(moves: readonly Move[]): (ms: number) => { at: Point | null; press: number } {
+  let leg = -1
+  let left = 0
+  let pressed = Infinity
+  let from: Point | null = null
+  let at: Point | null = null
+  return (ms) => {
+    const now = moves.filter((one) => one.at <= ms).length
+    const after = moves[now]
+    if (now !== leg) {
+      leg = now
+      const before = moves[now - 1]
+      const goal = before?.to()
+      from = goal ?? at
+      pressed = goal && before?.press ? before.at + PAUSE : Infinity
+      left = before?.press ? before.at + PAUSE + PRESSED * 0.5 : ms
+    }
+    const end = after?.to()
+    if (!end) left = Math.max(left, ms)
+    at = from && after && end ? travel(from, end, after.at - ms, after.at - left) : from
+    return { at, press: ms < pressed ? 0 : Math.max(1 - (ms - pressed) / PRESSED, after?.drag ? 0.55 : 0) }
   }
-  if (before?.press) {
-    const since = ms - before.at - PAUSE
-    if (since >= 0 && since < PRESSED) press = Math.max(press, 1 - since / PRESSED)
-  }
-  return { at, press }
 }
