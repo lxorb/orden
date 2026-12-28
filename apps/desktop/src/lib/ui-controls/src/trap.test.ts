@@ -3,6 +3,8 @@ import { trap } from './trap'
 
 interface Fake {
   tagName: string
+  localName: string
+  classList: string[]
   isConnected: boolean
   inert?: boolean
   tabIndex: number
@@ -13,6 +15,7 @@ interface Fake {
   hasAttribute(name: string): boolean
   getAttribute(name: string): string | null
   matches(selector: string): boolean
+  closest(): Fake | null
   getClientRects(): { length: number }[]
   contains(other: unknown): boolean
   querySelector(): Fake | null
@@ -25,17 +28,21 @@ let changed: () => void = () => undefined
 function fake(tagName: string, children: Fake[] = []): Fake {
   const one: Fake = {
     tagName,
+    localName: tagName.toLowerCase(),
+    classList: [],
     isConnected: true,
     tabIndex: 0,
     focused: 0,
     children,
     focus() {
+      if (!one.isConnected) return
       one.focused += 1
       active = one
     },
     hasAttribute: () => false,
     getAttribute: () => null,
     matches: () => false,
+    closest: () => null,
     getClientRects: () => [{ length: 1 }],
     contains: (other) => other === one || children.some((child) => child.contains(other)),
     querySelector: () => null,

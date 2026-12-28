@@ -205,7 +205,7 @@
 
   {#each groups as group (group.name)}
     <h3>{group.name}</h3>
-    <div class="card">
+    <div class="card" data-rows="input">
       {#each group.items as item (item.id)}
         {@render row(item)}
       {/each}

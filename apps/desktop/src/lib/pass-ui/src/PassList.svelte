@@ -236,7 +236,7 @@
   {/if}
 
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-  <div class="rows" role="group" bind:this={list} onkeydown={stepTo} data-scrolls>
+  <div class="rows" role="group" bind:this={list} onkeydown={stepTo} data-scrolls data-rows=".item">
     {#each rows as item (item.id)}
       <button
         class="orden-row item"

@@ -43,6 +43,7 @@ export function roving(node: HTMLElement, options: RovingOptions = {}) {
   const labelOf = (row: HTMLElement) => (settings.label ? settings.label(row) : row.textContent)
   const naming = (row: HTMLElement) => row.querySelector('input, textarea') !== null
   function apply() {
+    if (!settings.across) node.dataset.rows = rowsSelector()
     const rows = rowsOf()
     if (!rows.length) return
     const standing = rows.filter((row) => !naming(row))

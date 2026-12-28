@@ -1,4 +1,5 @@
 import type { TabKind } from '@orden/contracts'
+import { holdsKeys } from './fullscreen.svelte'
 import { each, hear } from './hear'
 import { overlays } from './overlays'
 
@@ -33,6 +34,10 @@ export function staysOn(list: Element): void {
 }
 const inList = (at: EventTarget | null): boolean => at instanceof Node && walked?.contains(at) === true
 const keeps = (at: Element | null): boolean => takesWords(at) || inList(at)
+export const keysFrom = () =>
+  (document.activeElement === document.body && pressed instanceof Element
+    ? pressed
+    : document.activeElement) as HTMLElement | null
 export const front = { chosen: (): unknown => null }
 export function frontTakes(at: { focus: (how?: FocusOptions) => unknown } | null | undefined): void {
   front.chosen()
@@ -41,18 +46,41 @@ export function frontTakes(at: { focus: (how?: FocusOptions) => unknown } | null
 export function frontAwaited(pane: HTMLElement | null): void {
   const from = document.activeElement
   if (!pane || !from || from === pane || from === document.body || overlays.keyed > 0 || keeps(from)) return
-  pane.tabIndex = -1
-  pane.focus({ preventScroll: true })
-  pane.addEventListener('focusout', () => pane.removeAttribute('tabindex'), { once: true })
+  standOn(pane)
+}
+function standOn(box: HTMLElement): void {
+  box.tabIndex = -1
+  box.focus({ preventScroll: true })
+  box.addEventListener('focusout', () => box.removeAttribute('tabindex'), { once: true })
+}
+const LISTS = 'ul, ol, [role="list"], [role="listbox"], [role="tree"], [data-rows]'
+const listOf = (at: Element | null | undefined) =>
+  at?.closest<HTMLElement>('[data-rows]') ?? at?.closest<HTMLElement>(LISTS) ?? null
+export function placesOf(at: HTMLElement | null): HTMLElement[] {
+  const list = listOf(at)
+  if (!at || !list) return at ? [at] : []
+  const rows = list.dataset.rows ? [...list.querySelectorAll<HTMLElement>(list.dataset.rows)] : []
+  const after = rows.filter((row) => at.compareDocumentPosition(row) & Node.DOCUMENT_POSITION_FOLLOWING)
+  const before = rows.slice(0, rows.length - after.length).reverse()
+  return [at, ...before.slice(0, 1), ...after, ...before, list]
 }
 let handing = false
 export const handingBack = (): boolean => handing
-export function handedBack(focus: () => void): void {
+export function handedBack(places: readonly HTMLElement[]): boolean {
   const before = asked
+  const was = document.activeElement
   handing = true
-  focus()
+  const to = places.find((one, at) => {
+    if (!holdsKeys(one)) return false
+    if (one.matches(LISTS) && !one.hasAttribute('tabindex')) standOn(one)
+    else one.focus({ preventScroll: at > 0 })
+    return document.activeElement !== was
+  })
   handing = false
   asked = before
+  const list = to === places[0] ? null : listOf(to)
+  if (list) staysOn(list)
+  return to !== undefined
 }
 let acts = 0
 export const readerActs = (): number => acts

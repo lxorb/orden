@@ -1,5 +1,5 @@
 import { IN_A_PAGE } from '../../platform/src/api'
-import { handedBack, hear, POINTING } from '../../ui-kit/src/api'
+import { handedBack, hear, keysFrom, placesOf, POINTING } from '../../ui-kit/src/api'
 
 const STOPS = ['button', '[href]', 'input', 'select', 'textarea', 'summary', '[tabindex]', '[contenteditable="true"]']
 const FOCUSABLE = STOPS.map((one) => `${one}:not(:disabled):not([tabindex="-1"])`).join(', ')
@@ -15,16 +15,19 @@ function lands(node: HTMLElement): HTMLElement | null {
   }
   return node.querySelector<HTMLElement>(':is([data-lands], [autofocus]):not(:disabled)')
 }
-const standing = (one: HTMLElement): boolean => one.isConnected && one.getClientRects().length > 0
 export { POINTING }
+const opened = new WeakMap<Element, HTMLElement[]>()
+function wayBack(): HTMLElement[] {
+  const from = document.documentElement.hasAttribute(IN_A_PAGE) ? null : keysFrom()
+  const places = placesOf(from)
+  for (let over = from; over; over = over.parentElement)
+    places.push(...(opened.get(over) ?? (over.hasAttribute('tabindex') ? [over] : [])))
+  return places
+}
 export function trap(node: HTMLElement, holds = true) {
   if (!holds) return { destroy: () => undefined }
-  let from: Element | null = null
-  let around: HTMLElement[] = []
   function take() {
-    from = document.documentElement.hasAttribute(IN_A_PAGE) ? null : document.activeElement
-    around = []
-    for (let at = from?.parentElement; at; at = at.parentElement) around.push(at)
+    opened.set(node, wayBack())
     if (node.contains(document.activeElement)) return
     const first = lands(node) ?? within(node)[0]
     if (first) first.focus()
@@ -50,12 +53,7 @@ export function trap(node: HTMLElement, holds = true) {
     return node.contains(at)
   }
   function giveBack() {
-    if (!ours()) return
-    const to =
-      from instanceof HTMLElement && standing(from)
-        ? from
-        : around.find((one) => standing(one) && one.hasAttribute('tabindex'))
-    handedBack(() => to?.focus())
+    if (ours()) handedBack(opened.get(node) ?? [])
   }
   const leaving = new MutationObserver(() => {
     if (node.inert) giveBack()

@@ -51,6 +51,11 @@ def blocks_are_corrected_and_added_in_the_panel(browser: Any) -> None:
     page.locator(f"{PANEL} [data-time-add]").click()
     pick(page, "Work")
     blocks(page, 3, "a block added at the end of the day")
+    page.locator(f"{PANEL} [data-time-block]").first.hover()
+    page.locator(f"{PANEL} [data-time-block] .more").first.click()
+    page.locator("[role=menu] [role=menuitem]", has_text="Delete").click()
+    blocks(page, 2, "a block deleted from its menu")
+    wait_for(page, f"document.activeElement.closest('{PANEL} [data-time-block]')", "the keyboard on the next block")
 @DRIVE.part(bare=True)
 def undo_takes_a_stop_back(browser: Any) -> None:
     page, _ = opened(browser, 1)

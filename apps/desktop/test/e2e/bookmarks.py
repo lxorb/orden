@@ -47,6 +47,7 @@ def opens(page) -> None:
     tile(page, "Rocket").click(button="right")
     page.locator(".menu [role=menuitem]", has_text="Remove from Essentials").click()
     tiles(page, "Plan,Docs,Inbox", "one taken out")
+    DRIVE.wait_for(page, "document.activeElement.ariaLabel === 'Docs'", "the keyboard on the next tile")
     tile(page, "Plan").focus()
     page.keyboard.press("ArrowRight")
     DRIVE.check(page.evaluate("() => document.activeElement.ariaLabel") == "Docs", "the arrow did not walk to the next tile")

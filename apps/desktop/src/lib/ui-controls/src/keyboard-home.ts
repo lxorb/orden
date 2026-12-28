@@ -1,5 +1,15 @@
 import { focusShownPane, keyboardInApp } from '@orden/contracts'
-import { handingBack, holdsKeys, letFieldGo, mayBeCommand, overlays, takesWords, viewport } from '../../ui-kit/src/api'
+import {
+  handedBack,
+  handingBack,
+  holdsKeys,
+  letFieldGo,
+  mayBeCommand,
+  overlays,
+  placesOf,
+  takesWords,
+  viewport,
+} from '../../ui-kit/src/api'
 import { IN_A_PAGE, isDesktop, keyboardAgain, keyboardLayers, keyboardLent, lendKeyboard } from '../../platform/src/api'
 import { adrift, pressedThrough } from './adrift'
 import { POINTING } from './trap'
@@ -24,6 +34,7 @@ const inAPage = () => document.documentElement.hasAttribute(IN_A_PAGE)
 class KeyboardHome {
   private here: HTMLElement | null = null
   private last: HTMLElement | null = null
+  private places: HTMLElement[] = []
   private lastInLayer = false
   private pressing = false
   private letGo = false
@@ -73,6 +84,7 @@ class KeyboardHome {
   private focused(at: EventTarget | null) {
     if (!(at instanceof HTMLElement) || adrift(at)) return
     this.last = at
+    this.places = placesOf(at)
     this.held.disconnect()
     this.held.observe(at)
     this.letGo = false
@@ -138,6 +150,7 @@ class KeyboardHome {
     if (overlays.depth === 0 && this.lost()) this.home()
   }
   private home() {
+    if (this.taken() && !this.lastInLayer && handedBack(this.places)) this.here = this.last
     if (!inAPage() && this.here && standing(this.here)) this.here.focus({ preventScroll: true })
     else if (viewport.touch || !focusShownPane()) return
     document.activeElement?.dispatchEvent(new Event('orden-keyboard-home'))

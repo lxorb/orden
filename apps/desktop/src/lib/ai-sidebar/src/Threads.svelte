@@ -11,7 +11,7 @@
   import { SvelteSet } from 'svelte/reactivity'
   import { agentMarks } from '../../workspace/src/api'
   import { Lit } from '../../ui-controls/src/api'
-  import { menu, scrollbar, Unloaded } from '../../ui-kit/src/api'
+  import { menu, scrollbar, Unloaded, viewport } from '../../ui-kit/src/api'
   import { fly } from '../../platform/src/api'
   import type { Place } from '../../windows/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
@@ -116,7 +116,7 @@
   />
 {/snippet}
 
-<div class="threads" in:fly={rise(rail ? 0 : -6)}>
+<div class="threads" data-rows={viewport.touch ? undefined : 'input'} in:fly={rise(rail ? 0 : -6)}>
   <div class="top">
     {#if rail}
       <button

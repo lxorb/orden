@@ -239,7 +239,7 @@ test('blocks pick like todos: Ctrl adds one, Shift takes a run, and Delete takes
     flushSync()
     expect(own()).toHaveLength(left)
     expect(body(id)).toBeNull()
-    expect(document.activeElement).toBe(then === null ? target.querySelector('[data-time-blocks]') : body(then))
+    expect(document.activeElement).toBe(then === null ? document.body : body(then))
     target
       .querySelector('[data-time-tab]')
       ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true, bubbles: true }))

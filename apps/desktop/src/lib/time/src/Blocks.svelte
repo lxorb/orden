@@ -180,7 +180,7 @@
     const at = ids.reduce((most, id) => Math.max(most, order.indexOf(id)), -1)
     const stays = (id: string) => !ids.includes(id)
     const next = order.slice(at + 1).find(stays) ?? order.filter(stays).at(-1) ?? null
-    if (list?.contains(document.activeElement)) focusOn(next)
+    if (next && list?.contains(document.activeElement)) focusOn(next)
     edited(
       ids.flatMap((id) => removeBlock(time.spans, id)),
       'deleted',
@@ -212,10 +212,8 @@
     ]
     menu.show(event, items, { title: 'Block' })
   }
-  function focusOn(id: string | null) {
-    if (id === null) list?.setAttribute('tabindex', '-1')
-    const at = id === null ? list : list?.querySelector<HTMLElement>(`[data-time-block="${CSS.escape(id)}"] .body`)
-    at?.focus()
+  function focusOn(id: string) {
+    list?.querySelector<HTMLElement>(`[data-time-block="${CSS.escape(id)}"] .body`)?.focus()
   }
   function keyed(event: KeyboardEvent) {
     const from = event.target instanceof Element ? event.target : null
@@ -246,7 +244,7 @@
 
 <BackLayer open={phone && selecting} onback={() => choose(null)} />
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="blocks" class:phone bind:this={list} onkeydown={keyed} data-time-blocks>
+<div class="blocks" class:phone bind:this={list} onkeydown={keyed} data-time-blocks data-rows=".body">
   {#if !days.length}
     <p class="empty">Nothing tracked in this range</p>
   {/if}

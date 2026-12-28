@@ -133,6 +133,7 @@
   <div
     class="list"
     role="list"
+    data-rows=".page"
     bind:this={box}
     bind:clientHeight={height}
     onscroll={() => {

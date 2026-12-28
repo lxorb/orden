@@ -38,7 +38,7 @@ test('a list in a layer is walked to choose from it, and what is chosen takes th
   key(list, 'ArrowDown')
   expect(list.contains(document.activeElement)).toBe(true)
   shut()
-  handedBack(() => field.focus())
+  handedBack([field])
   frontTakes(front)
   expect(document.activeElement).toBe(front)
   walk.destroy?.()

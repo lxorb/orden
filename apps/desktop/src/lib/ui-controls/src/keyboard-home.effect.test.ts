@@ -26,7 +26,7 @@ await import('./keyboard-home')
 const { IN_A_PAGE } = await import('../../platform/src/api')
 const { layer } = await import('../../ui-kit/src/api')
 const { overlays } = await import('../../ui-kit/src/overlays')
-const { POINTING } = await import('./trap')
+const { POINTING, trap } = await import('./trap')
 const pageWanted = () => document.documentElement.setAttribute(IN_A_PAGE, '')
 async function told(name: string) {
   await vi.waitFor(() => expect(crate.heard.has(name)).toBe(true))
@@ -396,6 +396,69 @@ describe('what had the keyboard being taken away', () => {
     await windowBlurred()
     await windowFocused()
     await vi.waitFor(() => expect(document.activeElement).toBe(pane))
+  })
+  const opens = (words: string) => {
+    const layer = control(`<div><button>${words}</button></div>`)
+    const held = trap(layer)
+    return () => {
+      layer.remove()
+      held.destroy()
+    }
+  }
+  test.each<[string, (row: Element) => void]>([
+    ['under the keyboard', (row) => row.remove()],
+    [
+      'while the menu it was chosen in closes',
+      (row) => {
+        const shut = opens('Delete')
+        row.remove()
+        shut()
+      },
+    ],
+    [
+      'only once that menu has closed',
+      (row) => {
+        opens('Delete')()
+        row.remove()
+      },
+    ],
+    [
+      'by the answer to a question its menu asked',
+      (row) => {
+        const shut = opens('Delete')
+        const answered = opens('Delete it?')
+        shut()
+        row.remove()
+        answered()
+      },
+    ],
+  ])('a row gone %s leaves it in its list: the next row, the one before, then the list itself', (_, goes) => {
+    const row = '<li><button class="chip row">Name</button><button class="chip">Take back</button></li>'
+    const act = '<li><button class="chip">Send</button></li>'
+    const list = control(`<ul data-rows=".row">${row.repeat(3)}${act}</ul>`)
+    const names = [...list.querySelectorAll<HTMLElement>('.row')]
+    list.querySelectorAll<HTMLElement>('.chip')[3]?.focus()
+    for (const [gone, then] of [
+      [1, names[2]],
+      [2, names[0]],
+      [0, list],
+    ] as const) {
+      goes(names[gone]!.parentElement!)
+      key('a')
+      expect(document.activeElement).toBe(then)
+    }
+    list.remove()
+    key('a')
+    expect(document.activeElement).toBe(pane)
+  })
+  test('a row gone from a list that names no rows leaves it to the list, a press on no control as well', () => {
+    const list = control('<ul><li>One</li><li>Two</li></ul>')
+    const [row] = list.children
+    row?.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    const shut = opens('Delete')
+    row?.remove()
+    shut()
+    expect(document.activeElement).toBe(list)
   })
   test('leaves it nowhere when a press put it there', async () => {
     const field = control('<input aria-label="Find">')
