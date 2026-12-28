@@ -17,6 +17,9 @@ export function meets(one: Rect, other: Rect): boolean {
     other.y < one.y + one.height
   )
 }
+export function same(one: Rect, other: Rect): boolean {
+  return one.x === other.x && one.y === other.y && one.width === other.width && one.height === other.height
+}
 interface Hollow extends Rect {
   radius: number
 }
@@ -53,7 +56,7 @@ export interface Placement {
 }
 export interface Place {
   stand: 'out' | 'coming' | 'in'
-  light: 'opening' | 'dark' | 'waking' | 'lit'
+  light: 'none' | 'opening' | 'dark' | 'waking' | 'lit'
   veil: 'no' | 'asked' | 'stands' | 'dozes'
   lent: boolean
   forgotten: boolean
@@ -65,12 +68,12 @@ export type PlaceEvent =
   | { to: 'show'; room: Room; still: boolean }
   | { to: 'lend'; room: Room }
   | { to: 'still'; on: boolean }
-  | { to: 'unlend' | 'rouse' | 'hide' | 'forget' | 'blank' | 'drew' | 'pictured' | 'late' | 'landed' }
+  | { to: 'unlend' | 'rouse' | 'hide' | 'forget' | 'open' | 'over' | 'drew' | 'pictured' | 'late' | 'landed' }
   | { to: 'send'; as: Placement }
 export const NOTHING: Over = { cut: null, shaded: null, dimmed: false, frame: null }
 export const NOWHERE: Place = {
   stand: 'out',
-  light: 'opening',
+  light: 'none',
   veil: 'no',
   lent: false,
   forgotten: false,
@@ -83,7 +86,8 @@ const PLAIN = {
   unlend: { lent: false },
   hide: { stand: 'out', veil: 'no' },
   forget: { forgotten: true },
-  blank: { light: 'opening', sent: null, landed: null },
+  open: { light: 'opening' },
+  over: { light: 'none', sent: null, landed: null },
 } as const
 export function placed(place: Place, event: PlaceEvent): Place {
   const { light, veil, room, sent } = place
@@ -124,12 +128,14 @@ interface Staged {
   place: Place
   grounded: boolean
 }
-const stays = ({ sent, landed }: Place): boolean => inPane(sent) && inPane(landed)
-const comes = ({ stand, light, veil }: Place): boolean =>
-  stand === 'in' && light !== 'opening' && (veil === 'no' || veil === 'asked')
-export function holds({ stand, room, landed }: Place, later: readonly Staged[]): boolean {
-  if (stand === 'in' || !room || !inPane(landed)) return false
-  const over = later.map(({ place }) => place).filter((one) => one.room && meets(one.room.pane, room.pane))
+const hasDrawn = ({ light }: Place): boolean => light !== 'none' && light !== 'opening'
+const stays = ({ room, sent, landed }: Place): boolean =>
+  !!room && [sent, landed].every((one) => inPane(one) && same(one.pane, room.pane))
+const comes = (place: Place): boolean =>
+  place.stand === 'in' && hasDrawn(place) && (place.veil === 'no' || place.veil === 'asked')
+export function holds({ stand, sent }: Place, later: readonly Staged[]): boolean {
+  if (stand === 'in' || !inPane(sent)) return false
+  const over = later.map(({ place }) => place).filter(({ room }) => room && meets(room.pane, sent.pane))
   return over.some(comes) && !over.some(stays)
 }
 export function placementOf(
@@ -137,9 +143,9 @@ export function placementOf(
   later: readonly Staged[],
   layering: Layering,
 ): Placement | null {
-  const { room, stand, light, veil, landed } = place
-  if (!room || light === 'opening') return null
-  if (landed && holds(place, later)) return { ...landed, takes: false }
+  const { room, stand, light, veil, sent } = place
+  if (!room || !hasDrawn(place)) return null
+  if (sent && holds(place, later)) return { ...sent, takes: false }
   const { pane, frame, corner } = room
   const here = stand === 'in'
   const covered = veil === 'stands' || veil === 'dozes'

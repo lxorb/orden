@@ -1,4 +1,4 @@
-import { type Cut, meets, type Rect } from './placing'
+import { type Cut, meets, type Rect, same } from './placing'
 
 export interface Layer {
   box: Rect
@@ -116,9 +116,6 @@ export function onceDrawn(): Promise<void> {
 }
 const trails = new WeakMap<Element, Rect[]>()
 let trailing = 0
-export function same(one: Rect, other: Rect): boolean {
-  return one.x === other.x && one.y === other.y && one.width === other.width && one.height === other.height
-}
 function trailed(node: Element, box: Rect): Rect {
   const trail = trails.get(node)
   const last = trail?.at(-1)

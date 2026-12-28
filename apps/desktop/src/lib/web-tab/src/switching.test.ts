@@ -228,6 +228,25 @@ describe('a pane that three pages pass through', () => {
     expect(frames.filter((frame) => frame.shown.length === 0)).toEqual([])
     expect(frames.at(-1)?.shown).toEqual(['pm'])
   })
+  test.each([
+    ['wa', 'dc'],
+    ['dc', 'wa'],
+  ] as const)('keeps %s beside it until %s has taken the room of both', async (closed, stays) => {
+    await opened()
+    pages.hide('pm')
+    void pages.show(closed, SITE + closed, { ...PANE, width: 400 })
+    void pages.show(stays, SITE + stays, { ...PANE, x: 400, width: 400 })
+    await run(1000)
+    calls.length = 0
+    pages.hide(closed)
+    void pages.show(stays, SITE + stays, PANE)
+    await run(1000)
+    const put = calls.filter(({ command }) => command === 'web_place').map(({ args }) => [args.tab, args.visible])
+    expect(put.findIndex(([tab, visible]) => tab === closed && !visible)).toBeGreaterThan(
+      put.findIndex(([tab, visible]) => tab === stays && visible),
+    )
+    expect(put.at(-1)).toEqual([closed, false])
+  })
 })
 describe('a page that never says it drew', () => {
   test('comes into its pane after three seconds, and only then is the tab closed before it let go of', async () => {

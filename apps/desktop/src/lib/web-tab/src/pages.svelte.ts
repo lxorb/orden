@@ -245,6 +245,11 @@ class Pages {
     }
     this.stage()
   }
+  private turn(tabId: string, page: Page, event: LifeEvent): void {
+    page.become(event)
+    const up = 'loading' in page.life
+    if (up !== (page.place.light !== 'none')) this.act(tabId, page, { to: up ? 'open' : 'over' })
+  }
   private staging = false
   private stage(): void {
     if (this.staging || !isDesktop) return
@@ -264,16 +269,14 @@ class Pages {
   async show(tabId: string, url: string, pane: Rect, over: Over = NOTHING): Promise<void> {
     this.gone.delete(tabId)
     const page = this.of(tabId)
-    if (!page.onScreen) {
-      this.held.delete(tabId)
-      this.held.set(tabId, page)
-    }
+    this.held.delete(tabId)
+    this.held.set(tabId, page)
     this.wake(page)
     page.url ??= url
     this.act(tabId, page, { to: 'show', room: { ...over, pane }, still: this.still })
     if (!isDesktop) {
-      page.become({ to: 'open', url })
-      page.become({ to: 'opened', store: null })
+      this.turn(tabId, page, { to: 'open', url })
+      this.turn(tabId, page, { to: 'opened', store: null })
       return
     }
     await this.listen()
@@ -333,7 +336,7 @@ class Pages {
       page.watched = 'none'
       const { home: store, url } = page
       if (url === null) return
-      page.become({ to: 'open', url })
+      this.turn(tabId, page, { to: 'open', url })
       const said = await invoke('web_open', {
         tab: tabId,
         url,
@@ -343,7 +346,7 @@ class Pages {
         profile: { store: ownStore(store), private: page.inPrivate, pass },
       })
       layered(said)
-      page.become({ to: 'opened', store })
+      this.turn(tabId, page, { to: 'opened', store })
       if (!page.live) {
         await this.shut(tabId, true)
         return
@@ -352,7 +355,7 @@ class Pages {
       unawaited(this.bound())
     } catch {
       await this.shut(tabId, false)
-      page.become({ to: 'failed' })
+      this.turn(tabId, page, { to: 'failed' })
     }
   }
   settle(tabId: string, page: Page): Promise<void> {
@@ -362,7 +365,6 @@ class Pages {
   private async send(tabId: string, page: Page): Promise<void> {
     if (!page.live || page.opening || this.held.get(tabId) !== page) return
     const { room } = page.place
-    const { onScreen } = page
     const one = placementOf(page, this.after(page), layering)
     if (!one || !room || (!one.visible && page.sent?.visible === false)) return
     const { pane, visible, takes, frame, cut } = one
@@ -375,9 +377,7 @@ class Pages {
         layered(await invoke('web_place', args))
       } catch {
         if (page.sent !== one || this.held.get(tabId) !== page) return
-        if (visible && onScreen) await this.closed(tabId, page, { to: 'close' })
-        else this.act(tabId, page, { to: 'blank' })
-        return
+        return this.closed(tabId, page, { to: 'close' })
       }
       if (page.sent !== one) return
       this.act(tabId, page, { to: 'landed' })
@@ -468,10 +468,9 @@ class Pages {
     await this.closed(tabId, page, { to: 'close' })
   }
   private closed(tabId: string, page: Page, event: LifeEvent, keep = true): Promise<void> {
-    page.become(event)
+    this.turn(tabId, page, event)
     page.playing = false
     clearTimeout(page.resting)
-    this.act(tabId, page, { to: 'blank' })
     return this.shut(tabId, keep)
   }
   async ended(tabId: string, failure: NotArrived | null = null): Promise<void> {
@@ -481,7 +480,7 @@ class Pages {
     page.forward = false
     page.shot = null
     if (page.live) await this.closed(tabId, page, { to: 'over', failure })
-    else page.become({ to: 'over', failure })
+    else this.turn(tabId, page, { to: 'over', failure })
   }
   async failed(tabId: string, not: NotArrived): Promise<void> {
     const page = this.held.get(tabId)

@@ -1,5 +1,5 @@
-import { boxOf, same } from './covers'
-import type { Rect } from './placing'
+import { boxOf } from './covers'
+import { type Rect, same } from './placing'
 
 export function marginAround(box: Rect, width: number, height: number): string {
   const top = Math.floor(box.y)

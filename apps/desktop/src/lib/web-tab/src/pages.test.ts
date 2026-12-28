@@ -75,7 +75,7 @@ vi.mock('../../windows/src/api', () => ({
   },
 }))
 const { cardCorner, pages } = await import('./pages.svelte')
-const { ALL, awayFrom, inPane, NOTHING, NOWHERE, OUT_OF_THE_WAY, placed, placementOf, watchOf } =
+const { ALL, awayFrom, inPane, meets, NOTHING, NOWHERE, OUT_OF_THE_WAY, placed, placementOf, watchOf } =
   await import('./placing')
 const lending = await (await import('./api')).webLending()
 const { webPages } = await import('@orden/contracts')
@@ -1370,7 +1370,8 @@ describe('a page the overview opens over (lxorb/orden-issues#2899)', () => {
     await vi.waitFor(() => expect(last('web_place')).toMatchObject(AWAY))
   })
   test('is pictured too when it was not in its place yet', async () => {
-    pages.act('a', pages.of('a'), { to: 'blank' })
+    pages.act('a', pages.of('a'), { to: 'over' })
+    pages.act('a', pages.of('a'), { to: 'open' })
     pages.act('a', pages.of('a'), { to: 'drew' })
     const holding = pages.holdStill()
     landed()
@@ -1540,6 +1541,32 @@ describe('two web tabs switched in one pane', () => {
     expect(places().filter(([tab]) => tab === 'u1')).toEqual([['u1', 'away']])
   })
 })
+test.each(['arrived', 'crashed'] as const)(
+  'a page that drew and then ended while it was built (%s) keeps no other page in its pane when it is picked again',
+  async (said) => {
+    await built('old')
+    building = null
+    pages.hide('old')
+    const shown = pages.show('ends', SITE, PANE)
+    const arrive = await asked()
+    heard.get('orden://web-painted')?.({ tab: 'ends', url: SITE })
+    ;(await hearing('orden://web-page'))({ tab: 'ends', said, url: SITE, failure: 'refused' })
+    heard.get('orden://web-painted')?.({ tab: 'ends', url: SITE })
+    arrive()
+    await shown
+    pages.hide('ends')
+    void pages.show('old', SITE, PANE)
+    await settle()
+    heard.get('orden://web-drew')?.({ tab: 'old', picture: null })
+    await vi.waitFor(() =>
+      expect(last('web_place')).toMatchObject({ tab: 'old', visible: true, takes: true, pane: PANE }),
+    )
+    pages.hide('old')
+    void pages.show('ends', SITE, PANE)
+    await vi.waitFor(() => expect(last('web_place')).toMatchObject({ tab: 'old', visible: false }))
+    expect(pages.of('ends').place.light).toBe('none')
+  },
+)
 describe('where pages stand, in every state and every order', () => {
   type Place = typeof NOWHERE
   type PlaceEvent = Parameters<typeof placed>[1]
@@ -1568,7 +1595,8 @@ describe('where pages stand, in every state and every order', () => {
         const { place, grounded } = one
         const { stand, light, veil, lent, room } = place
         expect(placementOf({ ...one, place: { ...place, room: null } }, [], layering)).toBeNull()
-        expect(placementOf({ ...one, place: { ...place, light: 'opening' } }, [], layering)).toBeNull()
+        for (const bare of ['none', 'opening'] as const)
+          expect(placementOf({ ...one, place: { ...place, light: bare } }, [], layering)).toBeNull()
         const said = placementOf(one, [], layering)
         const covered = veil === 'stands' || veil === 'dozes'
         if (!lent && (stand === 'out' || (stand === 'in' && veil === 'dozes'))) expect(said?.visible).toBe(false)
@@ -1596,8 +1624,13 @@ describe('where pages stand, in every state and every order', () => {
     one?.visible === other?.visible &&
     one?.away === other?.away &&
     one?.takes === other?.takes &&
+    one?.pane.x === other?.pane.x &&
+    one?.pane.width === other?.pane.width &&
     one?.cut === other?.cut
-  function walk(count: number, all: boolean, layering: Layering): number {
+  const left = { ...pane, width: 400 }
+  const right = { ...left, x: 440 }
+  function walk(count: number, all: boolean, layering: Layering, split = false): number {
+    const parts = split ? [left, right] : [pane]
     const codes = new Map<string, number>()
     const known = new WeakMap<Place, number>()
     const code = (text: string) => codes.get(text) ?? (codes.set(text, codes.size), codes.size - 1)
@@ -1607,21 +1640,22 @@ describe('where pages stand, in every state and every order', () => {
       return found
     }
     const seen = new Set<string>()
-    const left: World[] = []
+    const todo: World[] = []
     const reach = (one: World) => {
       const key = [...one.places.map(codeOf), one.order, one.flying, one.still, one.full].join()
       if (seen.has(key)) return
       seen.add(key)
-      left.push(one)
+      todo.push(one)
     }
     const no = Array.from({ length: count }, () => false)
     reach({ places: no.map(() => NOWHERE), order: [], flying: no, still: false, full: false })
-    for (let world = left.pop(); world; world = left.pop()) {
+    for (let world = todo.pop(); world; world = todo.pop()) {
       const { places, order, flying, still, full } = world
       const on = (i: number, event: PlaceEvent, from = places) =>
         from.map((one, j) => (j === i ? placed(one, event) : one))
+      const picked = places.filter(({ stand }) => stand === 'in')
+      const inside = places.filter(({ landed }) => inPane(landed))
       const front = places.findIndex(({ stand }) => stand === 'in')
-      const inside = places.flatMap(({ landed }, i) => (inPane(landed) ? [i] : []))
       const wrong = (what: string) => expect.fail(`${what}: ${JSON.stringify(world)}`)
       const next: World[] = []
       let rests = true
@@ -1629,17 +1663,20 @@ describe('where pages stand, in every state and every order', () => {
         const { light, stand, veil, landed, sent, lent, room } = place
         const later = order.slice(order.indexOf(i) + 1).map((j) => ({ place: places[j] ?? NOWHERE, grounded: false }))
         const as = placementOf({ place, grounded: false }, later, layering)
+        const sends = as && !same(as, sent)
+        if (flying[i] || sends) rests = false
         if (flying[i]) next.push({ ...world, places: on(i, { to: 'landed' }), flying: at(flying, i, false) })
-        else if (as && !same(as, sent)) {
+        else if (sends) {
           if (inPane(as) && as.takes && !(stand === 'in' && light === 'lit'))
             wrong('a page not picked or not drawn comes')
-          if (inPane(as) && !as.takes && !inPane(landed)) wrong('a page that left comes back')
+          if (inPane(as) && !as.takes && !inPane(sent)) wrong('a page that left comes back')
           next.push({ ...world, places: on(i, { to: 'send', as }), flying: at(flying, i, true) })
         }
-        if (flying[i] || next.length > 0) rests = false
         if (room && (light === 'opening' || light === 'waking')) next.push({ ...world, places: on(i, { to: 'drew' }) })
-        if (i !== front) {
-          const from = front < 0 ? places : on(front, { to: 'hide' })
+        if (light === 'none') next.push({ ...world, places: on(i, { to: 'open' }) })
+        else next.push({ ...world, places: on(i, { to: 'over' }), flying: at(flying, i, false) })
+        if (picked.length !== 1 || i !== front) {
+          const from = places.map((one) => (one.stand === 'in' ? placed(one, { to: 'hide' }) : one))
           const shown = on(i, { to: 'show', room: { ...NOTHING, pane }, still }, from)
           next.push({ ...world, places: shown, order: [...order.filter((j) => j !== i), i] })
         }
@@ -1651,27 +1688,45 @@ describe('where pages stand, in every state and every order', () => {
         const lend: PlaceEvent = lent ? { to: 'unlend' } : { to: 'lend', room: { ...NOTHING, pane } }
         next.push({ ...world, places: on(i, lend) })
       })
-      const picked = places[front]
-      if (rests && picked?.light !== 'opening') {
-        if (inside.some((i) => i !== front) && picked?.light !== 'waking') wrong('a page stays that nobody picked')
-        if (picked?.light === 'lit' && picked.veil === 'no' && !inside.includes(front))
+      if (rests) {
+        if (inside.some(({ stand }) => stand !== 'in') && !picked.some(({ light }) => light === 'waking'))
+          wrong('a page stays that nobody picked')
+        if (picked.some((one) => one.light === 'lit' && one.veil === 'no' && !inside.includes(one)))
           wrong('the picked page is not there')
       }
-      if (full && inside.length === 0) wrong('the pane is empty between two pages')
+      if (full && !parts.every((part) => inside.some(({ landed }) => landed && meets(landed.pane, part))))
+        wrong('the pane is empty between two pages')
+      if (split && picked.length === 1) {
+        const halves = places.map((one, i) =>
+          placed(one, { to: 'show', room: { ...NOTHING, pane: i ? right : left }, still }),
+        )
+        next.push({ ...world, places: halves, order: [0, 1], full: false })
+      }
       if (front >= 0) next.push({ ...world, places: on(front, { to: 'hide' }) })
       if (all)
         next.push({ ...world, still: !still, places: places.map((one) => placed(one, { to: 'still', on: !still })) })
       for (const one of next) {
-        const there = one.places.some(({ stand, sent, landed }) => stand === 'in' && inPane(sent) && inPane(landed))
-        const plain = one.places.every(({ veil, light, room }) => veil === 'no' && !(room && light === 'opening'))
-        const goesOn = plain && !one.still && one.places.some(({ stand }) => stand === 'in')
-        reach({ ...one, full: goesOn && (full || there) })
+        const shown = one.places.filter(({ stand }) => stand === 'in')
+        const over = (part: typeof pane, put: { pane: typeof pane } | null) => !!put && meets(put.pane, part)
+        const asked = parts.every((part) => shown.some(({ room }) => over(part, room)))
+        const there = parts.every((part) =>
+          shown.some(
+            ({ room, sent, landed }) =>
+              [room, sent, landed].every((put) => over(part, put)) && inPane(sent) && inPane(landed),
+          ),
+        )
+        const drawn = one.places.every(({ light, room }) => !room || (light !== 'none' && light !== 'opening'))
+        const plain = drawn && one.places.every(({ veil }) => veil === 'no')
+        reach({ ...one, full: plain && !one.still && asked && (one.full || there) })
       }
     }
     return seen.size
   }
   test('three pages in one pane, in every order of picks, drawings and answers: it is never empty and never holds a stray', () => {
     expect(walk(3, false, 'cut')).toBeGreaterThan(10_000)
+  })
+  test('two pages side by side of which one takes the whole room, and back: no part of it is empty meanwhile', () => {
+    expect(walk(2, false, 'cut', true)).toBeGreaterThan(1_000)
   })
   test.each(['cut', 'hollows'] as const)(
     'two pages, also roused, covered, under the overview and, where the engine cuts hollows, lent: %s',
