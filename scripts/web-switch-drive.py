@@ -118,7 +118,7 @@ def went_back(shown: list[tuple[float, str]], picks: list[tuple[float, str]]) ->
         if name in ("other", picks[at][1]):
             continue
         now = max(one for one, (picked, _) in enumerate(picks) if one == 0 or picked <= when)
-        to = next((one for one in (now, now - 1) if one > at and picks[one][1] == name), None)
+        to = next((one for one in range(at + 1, now + 1) if picks[one][1] == name), None)
         if to is None:
             return f"{name} came into the pane after {picks[at][1]}, {round((when - picks[now][0]) * 1000)} ms after switch {now} had picked {picks[now][1]}"
         at = to
