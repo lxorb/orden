@@ -306,18 +306,25 @@ describe('an item', () => {
             : "update pass_members set role = 'viewer' where vault_id = ? and email = ?",
         )
         .run(shared, bob.email)
+    const rev = MOST_VERSIONS + 1
     const rows = () =>
-      env.db.prepare('select vault_id, id, rev, deleted_at from pass_items order by vault_id, id').all()
+      ['pass_items', 'pass_versions', 'pass_file_parts', 'pass_seq'].map((table) =>
+        env.db.prepare(`select * from ${table}`).all(),
+      )
     beforeEach(async () => {
       bob = await person(env, 'bob@example.com')
       shared = await sharedVault(env, ada, bob)
       item = anId()
       await api.item(ada, shared, item)
+      env.db.prepare('update pass_items set rev = ?').run(rev)
+      fill('pass_versions', MOST_VERSIONS, (at) => [shared, item, at + 1, sealed(), sealed(), 1, 1])
+      fill('pass_file_parts', 1, () => [item, 'heron-photo', 0, 1, shared, ada.id, 4, 1])
     })
     const writes = {
       new: () => api.item(bob, shared, anId()),
-      changed: () => api.item(bob, shared, item, 1),
-      deleted: () => passCall(env, bob, 'DELETE', `/items/${shared}/${item}?rev=1`),
+      changed: () => api.item(bob, shared, item, rev),
+      deleted: () => passCall(env, bob, 'DELETE', `/items/${shared}/${item}?rev=${String(rev)}`),
+      'without its file': () => passCall(env, bob, 'DELETE', `/files/${shared}/${item}/heron-photo`),
     }
     test.each([
       ['new', 'removed', 404],
@@ -326,9 +333,10 @@ describe('an item', () => {
       ['changed', 'viewer', 403],
       ['deleted', 'removed', 404],
       ['deleted', 'viewer', 403],
+      ['without its file', 'viewer', 403],
     ] as const)('%s once %s', async (write, state, status) => {
       const before = rows()
-      env.justBefore(/insert into pass_items|update pass_items set rev = rev \+ 1/, leaves(state))
+      env.justBefore(/insert into pass_items|update pass_items set rev = rev \+ 1|into leftovers/, leaves(state))
       expect((await writes[write]()).status).toBe(status)
       expect(rows()).toEqual(before)
     })
@@ -342,7 +350,7 @@ describe('an item', () => {
       env.justBefore(/insert into pass_items/, leaves(state))
       const moved = await passCall(env, bob, 'POST', `/items/${shared}/${item}/move`, {
         to: other,
-        rev: 1,
+        rev,
         key: sealed(),
         body: sealed(),
         keyVersion: 1,

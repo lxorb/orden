@@ -14,9 +14,10 @@ import {
   type App,
   type Env,
 } from '../../sync-server/src/api'
+import { must, written } from './must'
 import { AT_GOES_ON, KEEPS_ITS_PUB, KEEPS_ITS_SIGN, NOT_A_KEYRING, STALE } from './refusals'
 import { keyringRowOf } from './rows'
-import { bump, SEQ } from './seq'
+import { SEQ } from './seq'
 import { tell } from './tell'
 
 interface KeyringDb {
@@ -58,24 +59,30 @@ keyrings.put('/keyring', async (context) => {
     return context.json({ error: STALE, current: current ? keyringRowOf(current) : null }, 409)
   }
   if ((held?.rev ?? 0) !== rev) return await stale()
+  const asRead = must(stale, 'coalesce((select rev from pass_keyrings where user_id = ?), 0) = ?', user.id, rev)
   if (held === null) {
-    const results = await db.batch([
-      bump(db),
-      db
-        .prepare(
-          `insert into pass_keyrings (user_id, rev, keyring, pub, sign_pub, updated_at, seq)
-           values (?, 1, ?, ?, ?, ?, ${SEQ}) on conflict(user_id) do nothing`,
-        )
-        .bind(user.id, text, keyring.pub, keyring.sign?.pub ?? null, now()),
-      db.prepare('update pass_members set user_id = ?1 where email = ?2 and user_id is null').bind(user.id, user.email),
-      db
-        .prepare(
-          `update pass_members set state = 'confirm', seq = ${SEQ}
+    const made = await written(
+      context,
+      [asRead],
+      [
+        db
+          .prepare(
+            `insert into pass_keyrings (user_id, rev, keyring, pub, sign_pub, updated_at, seq)
+           values (?, 1, ?, ?, ?, ?, ${SEQ})`,
+          )
+          .bind(user.id, text, keyring.pub, keyring.sign?.pub ?? null, now()),
+        db
+          .prepare('update pass_members set user_id = ?1 where email = ?2 and user_id is null')
+          .bind(user.id, user.email),
+        db
+          .prepare(
+            `update pass_members set state = 'confirm', seq = ${SEQ}
             where email = ? and state = 'pending' and key is null`,
-        )
-        .bind(user.email),
-    ])
-    if (!results[1]?.meta.changes) return await stale()
+          )
+          .bind(user.email),
+      ],
+    )
+    if (made instanceof Response) return made
     await tell(context, await waitingOn(context.env, user.email))
     return context.json({ rev: 1 })
   }
@@ -85,17 +92,19 @@ keyrings.put('/keyring', async (context) => {
   if (before?.sign && keyring.sign?.pub !== before.sign.pub) {
     return context.json({ error: KEEPS_ITS_SIGN }, 400)
   }
-  const results = await db.batch([
-    bump(db),
-    db
-      .prepare(
-        `update pass_keyrings set rev = rev + 1, keyring = ?, sign_pub = ?, updated_at = ?,
-                seq = ${SEQ}
-          where user_id = ? and rev = ?`,
-      )
-      .bind(text, keyring.sign?.pub ?? null, now(), user.id, rev),
-  ])
-  if (!results[1]?.meta.changes) return await stale()
+  const done = await written(
+    context,
+    [asRead],
+    [
+      db
+        .prepare(
+          `update pass_keyrings set rev = rev + 1, keyring = ?, sign_pub = ?, updated_at = ?, seq = ${SEQ}
+          where user_id = ?`,
+        )
+        .bind(text, keyring.sign?.pub ?? null, now(), user.id),
+    ],
+  )
+  if (done instanceof Response) return done
   await tell(context)
   return context.json({ rev: rev + 1 })
 })

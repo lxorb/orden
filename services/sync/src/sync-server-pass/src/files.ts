@@ -3,6 +3,7 @@ import { isPassId } from '@orden/pass/wire'
 import { type Context, Hono } from 'hono'
 import { type App, bytesAtMost, type Env, fits, now, OUT_OF_SPACE } from '../../sync-server/src/api'
 import { holdsSql, vaultFor } from './access'
+import { holds, must, refusing, written } from './must'
 import { NO_SUCH_FILE, NO_SUCH_ITEM, NOT_A_FILE, TAKEN } from './refusals'
 import { FILE_OBJECT } from './rows'
 
@@ -162,11 +163,11 @@ files.get('/files/:vault/:item', async (context) => {
 files.delete('/files/:vault/:item/:file', async (context) => {
   const { vault, item, file, ok } = idsOf(context)
   if (!ok) return context.json({ error: NOT_A_FILE }, 400)
-  const held = await vaultFor(context, vault, 'editor')
-  if (held instanceof Response) return held
-  const db = context.env.DB
-  const where = `vault_id = ?1 and item_id = ?2 and file_id = ?3 and ${holdsSql('?1', '?4', 'editor')}`
-  const results = await db.batch(filesGone(db, where, [vault, item, file, context.get('user').email]))
-  if (!results[1]?.meta.changes) return context.json({ error: NO_SUCH_FILE }, 404)
-  return context.json({ ok: true })
+  const there = 'exists (select 1 from pass_file_parts where vault_id = ? and item_id = ? and file_id = ?)'
+  const done = await written(
+    context,
+    [holds(context, vault, 'editor'), must(refusing(context, NO_SUCH_FILE, 404), there, vault, item, file)],
+    filesGone(context.env.DB, 'vault_id = ?1 and item_id = ?2 and file_id = ?3', [vault, item, file]),
+  )
+  return done instanceof Response ? done : context.json({ ok: true })
 })
