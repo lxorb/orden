@@ -58,6 +58,7 @@ import {
 } from './binding'
 import { type Apart, type Joined, Mirrors } from './mirrors'
 import { LiveRelay } from './relay'
+import { failed } from './core'
 import { kindOfName } from './create'
 import { Engine, type AwayFile } from './engine'
 import { type Ended, isEnded, type Query } from '@orden/scan/search/query'
@@ -847,7 +848,7 @@ class Runner {
         this.status = 'offline'
         return
       }
-      log('error', `sync: ${error instanceof Error ? error.message : String(error)}`)
+      failed('a round', error)
       this.status = 'error'
       this.lastError = error instanceof Error ? error.message : String(error)
     } finally {
@@ -1203,9 +1204,7 @@ class Runner {
       }
       this.push()
     })()
-    return done.catch((error: unknown) => {
-      log('error', `sync: ${op.op} - ${String(error)}`)
-    })
+    return done.catch((error: unknown) => failed(op.op, error))
   }
   private readonly mergeables = new Set<string>()
   mergeable(path: string) {
@@ -1215,9 +1214,7 @@ class Runner {
   async wrote(path: string): Promise<void> {
     const engine = this.mine
     if (!engine) return this.owe(`wrote:${path}`, { kind: 'wrote', path })
-    await engine.foreign(path).catch((error: unknown) => {
-      log('error', `sync: saved ${path} - ${String(error)}`)
-    })
+    await engine.foreign(path).catch((error: unknown) => failed(`saved ${path}`, error))
     this.nudge()
   }
   private async named(spaceId: string, root: string) {
@@ -1376,9 +1373,7 @@ class Runner {
     const engine = this.mine
     if (!engine) return this.owe(`changed:${path}`, { kind: 'changed', path })
     if (!engine.placed(path)) return
-    await engine.foreign(path).catch((error: unknown) => {
-      log('error', `sync: changed ${path} - ${String(error)}`)
-    })
+    await engine.foreign(path).catch((error: unknown) => failed(`changed ${path}`, error))
     this.push()
   }
   private hearLeader() {
@@ -1519,9 +1514,7 @@ class Runner {
     else this.inTurn(answer)
   }
   private inTurn(run: () => Promise<void>) {
-    this.taking = this.taking.then(run).catch((error: unknown) => {
-      log('error', `sync: another window's - ${String(error)}`)
-    })
+    this.taking = this.taking.then(run).catch((error: unknown) => failed("another window's", error))
   }
   private owing: Promise<unknown> = Promise.resolve()
   private tellOwed() {
@@ -1547,9 +1540,7 @@ class Runner {
       if (who === null) return
       for (const one of await owedBy(who)) {
         if (this.current !== engine) return
-        await this.took(engine, one).catch((error: unknown) =>
-          log('error', `sync: another window's - ${String(error)}`),
-        )
+        await this.took(engine, one).catch((error: unknown) => failed("another window's", error))
       }
     })
     return this.taking

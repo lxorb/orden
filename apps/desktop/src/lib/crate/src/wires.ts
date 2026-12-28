@@ -167,6 +167,7 @@ export type PaneIn = { x: number; y: number; width: number; height: number }
 export type PaperFile = { path: string; size: number }
 export type Party = { name: string; organization: string[] }
 export type Passed = { tab: string; key: WebOpensKey }
+export type PassingPieceIn = { claim: string; write: number; from: number; size: number }
 export type PastedIn = { kind: string; host?: string | null | undefined }
 export type PathsTakenIn = 'next' | 'refuse'
 export type PdfPageIn = { width: number; height: number; margin: number; landscape: boolean }
@@ -586,8 +587,9 @@ export interface Commands {
   sync_store_device: { args: { account: string }; gives: string | null }
   sync_store_forget: { args: { account: string }; gives: undefined }
   sync_store_open: { args: { account: string; lead?: boolean | null | undefined; device?: string | null | undefined }; gives: StoreOpened }
-  sync_store_read: { args: { queries: readonly WireQueryIn[] }; gives: ArrayBuffer }
-  sync_store_write: { args: Uint8Array; gives: number[] }
+  sync_store_read: { args: { queries: readonly WireQueryIn[]; most: number }; gives: ArrayBuffer }
+  sync_store_read_on: { args: { more: number }; gives: ArrayBuffer }
+  sync_store_write: { args: PassingPieceIn & { bytes: Uint8Array }; gives: number[] | null }
   system_update: { args: { channel: string; version: string }; gives: undefined }
   take_in_outside: { args: {  }; gives: TakenIn | null }
   take_keyboard: { args: {  }; gives: undefined }

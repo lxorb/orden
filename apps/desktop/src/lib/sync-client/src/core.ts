@@ -110,6 +110,10 @@ export interface CoreEvents {
   placed: (event: { moved: number }) => void
   met: (event: Classification) => void
 }
+class Unkept extends Error {}
+export function failed(what: string, error: unknown): void {
+  if (!(error instanceof Unkept)) log('error', `sync: ${what} - ${String(error)}`)
+}
 export class Core {
   readonly spaces = new SvelteMap<string, SpaceState>()
   readonly numbers = new Map<string, DocNumbers>()
@@ -290,6 +294,7 @@ export class Core {
   }
   private queued: Promise<void> | null = null
   private lasts = false
+  private unkept: string | null = null
   commit(lasts = false): Promise<void> {
     this.lasts ||= lasts
     if (this.queued) return this.queued
@@ -305,7 +310,13 @@ export class Core {
       const due = [...this.due]
       if (!due.length) return
       const written = due.map(([, now]) => now())
-      await this.store.write(written, lasts)
+      await this.store.write(written, lasts).catch((error: unknown) => {
+        const why = String(error)
+        if (why !== this.unkept) log('error', `sync: what changed is not written down, and is tried again - ${why}`)
+        this.unkept = why
+        throw new Unkept(error instanceof Error ? error.message : why, { cause: error })
+      })
+      this.unkept = null
       for (const [at, now] of due) if (this.due.get(at) === now) this.due.delete(at)
       for (const one of written) {
         if (one.t === 'delete' && one.table === 'held' && !this.held.has(one.key)) this.events.free?.({ id: one.key })
@@ -588,7 +599,7 @@ export class Core {
       await this.commit()
       if (!ours || !space.leftOver().length) this.undone.delete(space)
     } catch (error) {
-      log('error', `sync: what was judged was not written down - ${String(error)}`)
+      failed('what was judged was not written down', error)
     } finally {
       this.judging.delete(space)
     }

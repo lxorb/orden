@@ -298,6 +298,7 @@ export const ELSEWHERE: Readonly<Record<string, readonly string[]>> = {
     'sync_store_device',
     'sync_store_open',
     'sync_store_read',
+    'sync_store_read_on',
     'take_keyboard',
     'take_startup',
     'take_startup_uris',

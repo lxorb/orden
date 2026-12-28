@@ -4,7 +4,6 @@ import type { RoomNews } from './wire'
 export type Framed = string | number | boolean | null | Uint8Array | readonly unknown[] | object
 const VERSION = 1
 const PART = '$part'
-const MOST_PARTS = 10_000
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
@@ -21,16 +20,16 @@ function lifted(value: unknown, parts: Uint8Array[]): unknown {
   }
   return out
 }
-function lowered(value: unknown, parts: readonly Uint8Array[]): unknown {
-  if (Array.isArray(value)) return value.map((one: unknown) => lowered(one, parts))
+function lowered(value: unknown, part: (at: number) => Uint8Array | undefined): unknown {
+  if (Array.isArray(value)) return value.map((one: unknown) => lowered(one, part))
   if (!isRecord(value)) return value
   const keys = Object.keys(value)
   if (keys.length === 1 && keys[0] === PART) {
     const at = value[PART]
-    return typeof at === 'number' ? parts[at] : undefined
+    return typeof at === 'number' ? part(at) : undefined
   }
   const out: Record<string, unknown> = {}
-  for (const [key, one] of Object.entries(value)) out[key] = lowered(one, parts)
+  for (const [key, one] of Object.entries(value)) out[key] = lowered(one, part)
   return out
 }
 export function frame(value: Framed): Uint8Array {
@@ -74,17 +73,20 @@ export function unframe(bytes: Uint8Array): unknown {
   at += headerLength
   const count = view.getUint32(at)
   at += 4
-  if (count > MOST_PARTS) return null
-  const parts: Uint8Array[] = []
+  const starts: number[] = []
   for (let part = 0; part < count; part++) {
     if (!fits(at, 4)) return null
     const length = view.getUint32(at)
     at += 4
     if (!fits(at, length)) return null
-    parts.push(bytes.subarray(at, at + length))
+    starts.push(at)
     at += length
   }
-  return at === bytes.length ? lowered(header, parts) : null
+  const part = (one: number) => {
+    const from = starts[one]
+    return from === undefined ? undefined : bytes.subarray(from, from + view.getUint32(from - 4))
+  }
+  return at === bytes.length ? lowered(header, part) : null
 }
 const ACK = 100
 const EPOCH = 101

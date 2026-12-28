@@ -3,6 +3,7 @@ import { Engine } from './engine'
 import { carriedIds, carriedKept, isLocal, localFirst, localSpaceId } from './local'
 import { MemoryDisk } from './memory-disk'
 import { MemoryStore } from './memory-store'
+import { recentLog } from '../../platform/src/api'
 import { noteOf } from '../test/note-of'
 import { listing, testWorld } from '../test/test-world'
 
@@ -190,6 +191,20 @@ describe('a space used signed out', () => {
     expect((await noteOf(here.engine, idea?.id ?? ''))?.text()).toBe('words')
     expect(here.disk.files.get(`${ROOT}/Work/Idea.md`)).toBe('words')
     expect(spaceOf(here).outbox).toEqual([])
+  })
+  test('says once why its store takes nothing, and writes it all down when it does again (lxorb/orden-issues#3256)', async () => {
+    const here = await signedOut({ 'Plan.md': 'plan' })
+    const said = () => recentLog().filter((line) => line.includes('the disk is full')).length
+    const refusing = vi.spyOn(here.engine.core.store, 'write').mockRejectedValue(new Error('the disk is full'))
+    for (const words of ['one', 'two', 'three']) {
+      await here.disk.typed(`${ROOT}/Plan.md`, words)
+      await expect(here.engine.foreign(`${ROOT}/Plan.md`)).rejects.toThrow('the disk is full')
+      expect(said()).toBe(1)
+    }
+    refusing.mockRestore()
+    await here.engine.pass(here.space)
+    const again = await here.launch()
+    expect((await noteOf(again, spaceOf(here).knownAt('Plan.md')?.id ?? ''))?.text()).toBe('three')
   })
   test('keeps the ids an account gave, signing out, and leaves them behind signing in to another', async () => {
     const plan = '5f0c1d7e-2b8a-4c1e-9d3f-0a1b2c3d4e5f'

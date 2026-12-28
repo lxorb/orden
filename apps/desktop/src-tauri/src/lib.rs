@@ -103,6 +103,7 @@ macro_rules! commands {
             orden_store::sync_store::sync_store_open,
             orden_store::sync_store::sync_store_close,
             orden_store::sync_store::sync_store_read,
+            orden_store::sync_store::sync_store_read_on,
             orden_store::sync_store::sync_store_write,
             orden_store::sync_store::sync_store_clean_exit,
             orden_store::sync_store::sync_store_forget,

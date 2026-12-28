@@ -1,4 +1,5 @@
 pub mod chats;
+mod passing;
 mod store;
 mod tables;
 mod wire;
@@ -6,13 +7,14 @@ mod wire;
 use orden_base::Slow;
 use std::path::PathBuf;
 use std::sync::MutexGuard;
-use tauri::ipc::{InvokeBody, Request, Response};
+use tauri::ipc::{Request, Response};
 use tauri::{AppHandle, Manager};
 
 use orden_base::paths::{cannot, data_dir};
 use orden_base::words::is_id;
+use passing::{Passing, Piece};
 use store::{device_of, files_of, set_aside, Failed, Opened, Store};
-use wire::{frame, unframe, Batch, Query};
+use wire::Query;
 
 #[derive(Default)]
 pub struct Stores(Slow<Option<Held>>, chats::ChatStores);
@@ -24,6 +26,7 @@ struct Held {
 }
 impl Held {
     fn opened_for(&mut self, lead: bool) -> Result<Opened, String> {
+        self.store.passing = Passing::default();
         if lead && self.led {
             let was_clean = self.store.mark_clean(false).map_err(|failed| failed.to_string())?;
             return Ok(Opened { was_clean, ..self.store.opened.clone() });
@@ -91,19 +94,24 @@ pub fn sync_store_clean_exit(app: AppHandle, clean: bool) -> Result<(), String> 
     })
 }
 #[tauri::command(async)]
-pub fn sync_store_read(app: AppHandle, queries: Vec<Query>) -> Result<Response, String> {
-    with_store(&app, |store| {
-        let (answers, parts) = store.read(&queries)?;
-        Ok(Response::new(frame(&answers, &parts)))
-    })
+pub fn sync_store_read(
+    app: AppHandle,
+    queries: Vec<Query>,
+    most: usize,
+) -> Result<Response, String> {
+    with_store(&app, |store| Ok(Response::new(store.answers(&queries, most)?)))
 }
 #[tauri::command(async)]
-pub fn sync_store_write(app: AppHandle, request: Request<'_>) -> Result<Vec<usize>, String> {
-    let bytes = sent_bytes(request.body())?;
-    let (value, parts) = unframe(&bytes)?;
-    let batch: Batch = serde_json::from_value(value)
-        .map_err(|error| format!("the sync store was sent an odd change: {error}"))?;
-    with_store(&app, |store| store.write(&batch.changes, &parts, batch.lasts))
+pub fn sync_store_read_on(app: AppHandle, more: u32) -> Result<Response, String> {
+    with_store(&app, |store| Ok(Response::new(store.passing.goes_on(more)?)))
+}
+#[tauri::command(async)]
+pub fn sync_store_write(
+    app: AppHandle,
+    request: Request<'_>,
+) -> Result<Option<Vec<usize>>, String> {
+    let (piece, bytes) = orden_base::sent::raw_sent::<Piece>(request.headers(), request.body())?;
+    with_store(&app, |store| store.takes(&piece, &bytes))
 }
 #[tauri::command(async)]
 pub fn sync_store_forget(app: AppHandle, account: String) -> Result<(), String> {
@@ -121,11 +129,6 @@ pub fn sync_store_forget(app: AppHandle, account: String) -> Result<(), String> 
         orden_base::kept::delete_own_file(&one).map_err(|error| cannot("delete", &one, &error))?;
     }
     Ok(())
-}
-fn sent_bytes(body: &InvokeBody) -> Result<Vec<u8>, String> {
-    orden_base::sent::bytes_sent(body)
-        .map(std::borrow::Cow::into_owned)
-        .ok_or_else(|| "the sync store was sent something that is not bytes".to_owned())
 }
 fn with_store<T>(
     app: &AppHandle,
@@ -165,8 +168,7 @@ mod tests {
         let _ = held.opened_for(false).expect("a look");
         assert!(held.opened_for(true).expect("still").was_clean);
     }
-    use super::{sent_bytes, store_file, Held, Store};
-    use tauri::ipc::InvokeBody;
+    use super::{store_file, Held, Piece, Store};
 
     #[test]
     fn only_an_account_id_names_a_store() {
@@ -174,13 +176,14 @@ mod tests {
         assert!(store_file("../escape").is_err());
     }
     #[test]
-    fn a_write_is_bytes_whichever_way_the_webview_sent_them() {
-        assert_eq!(sent_bytes(&InvokeBody::Raw(vec![1, 2])), Ok(vec![1, 2]));
-        assert_eq!(
-            sent_bytes(&InvokeBody::Json(serde_json::json!([1, 2, 255]))),
-            Ok(vec![1, 2, 255])
-        );
-        assert!(sent_bytes(&InvokeBody::Json(serde_json::json!([256]))).is_err());
-        assert!(sent_bytes(&InvokeBody::Json(serde_json::json!({ "0": 1 }))).is_err());
+    fn a_page_that_opens_the_store_ends_what_the_one_before_was_sending() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let path = dir.path().join("sync.db");
+        let store = Store::open(&path).expect("a store");
+        let mut held = Held { account: "a".to_string(), path, store, led: true };
+        let piece = |from| Piece { claim: "page".to_owned(), write: 1, from, size: 9 };
+        assert_eq!(held.store.takes(&piece(0), &[1, 2]), Ok(None));
+        held.opened_for(true).expect("the next page");
+        assert!(held.store.passing.came(&piece(2), &[0; 7]).is_err());
     }
 }

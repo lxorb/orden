@@ -31,7 +31,6 @@ pub enum Change {
 const MOST: u64 = (1 << 53) - 1;
 const VERSION: u8 = 1;
 const PART: &str = "$part";
-pub const MOST_PARTS: usize = 10_000;
 pub fn frame(value: &Json, parts: &[Vec<u8>]) -> Vec<u8> {
     let header = value.to_string().into_bytes();
     let size = 1 + 4 + header.len() + 4 + parts.iter().map(|part| 4 + part.len()).sum::<usize>();
@@ -61,7 +60,7 @@ fn envelope(bytes: &[u8]) -> Option<(Json, Vec<&[u8]>)> {
     let length = reading.length()?;
     let header = serde_json::from_slice(reading.take(length)?).ok()?;
     let count = reading.length()?;
-    if count > MOST_PARTS {
+    if count > (bytes.len() - reading.at) / 4 {
         return None;
     }
     let mut parts = Vec::with_capacity(count);
@@ -93,9 +92,6 @@ impl Parts {
     pub fn add(&mut self, bytes: &[u8]) -> Json {
         self.0.push(bytes.to_vec());
         serde_json::json!({ PART: self.0.len() - 1 })
-    }
-    pub fn len(&self) -> usize {
-        self.0.len()
     }
     pub fn into_parts(self) -> Vec<Vec<u8>> {
         self.0
@@ -227,7 +223,7 @@ mod tests {
         let mut counted = frame(&json!([]), &[]);
         let at = counted.len() - 4;
         counted[at..].copy_from_slice(&u32::MAX.to_be_bytes());
-        assert!(unframe(&counted).is_err(), "a count past the ceiling");
+        assert!(unframe(&counted).is_err(), "more parts than there are bytes");
     }
     #[test]
     fn a_value_is_held_to_its_column() {

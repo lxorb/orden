@@ -7,8 +7,9 @@ use serde_json::{Map, Value as Json};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use super::passing::{Passing, Piece};
 use super::tables::{table, Table};
-use super::wire::{from_sql, to_sql, Change, Parts, Query, MOST_PARTS};
+use super::wire::{frame, from_sql, to_sql, unframe, Batch, Change, Parts, Query};
 use orden_base::carry::replace;
 use orden_base::paths::{cannot, made};
 use orden_base::words::{is_id, uuid};
@@ -73,6 +74,7 @@ impl From<String> for Failed {
 pub struct Store {
     conn: Connection,
     pub opened: Opened,
+    pub passing: Passing,
 }
 impl Store {
     pub fn open_as(path: &Path, device: Option<&str>) -> Result<Self, Refused> {
@@ -105,7 +107,8 @@ impl Store {
         let schema = migrated(&conn)?;
         let device = device(&conn, preferred)?;
         let was_clean = mark_clean(&conn, false)?;
-        Ok(Self { conn, opened: Opened { device, was_clean, schema, recovered } })
+        let opened = Opened { device, was_clean, schema, recovered };
+        Ok(Self { conn, opened, passing: Passing::default() })
     }
     pub fn mark_clean(&self, clean: bool) -> Result<bool, rusqlite::Error> {
         mark_clean(&self.conn, clean)
@@ -149,14 +152,18 @@ impl Store {
                 }
             });
         }
-        if parts.len() > MOST_PARTS {
-            return Err(format!(
-                "a read of {} values of bytes is more than one answer carries ({MOST_PARTS}); ask in batches",
-                parts.len()
-            )
-            .into());
-        }
         Ok((Json::Array(answers), parts.into_parts()))
+    }
+    pub fn answers(&mut self, queries: &[Query], most: usize) -> Result<Vec<u8>, Failed> {
+        let (answers, parts) = self.read(queries)?;
+        Ok(self.passing.goes(frame(&answers, &parts), most))
+    }
+    pub fn takes(&mut self, piece: &Piece, bytes: &[u8]) -> Result<Option<Vec<usize>>, Failed> {
+        let Some(whole) = self.passing.came(piece, bytes)? else { return Ok(None) };
+        let (value, parts) = unframe(&whole)?;
+        let batch: Batch = serde_json::from_value(value)
+            .map_err(|error| format!("the sync store was sent an odd change: {error}"))?;
+        self.write(&batch.changes, &parts, batch.lasts).map(Some)
     }
     pub fn write(
         &mut self,
@@ -369,7 +376,8 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
 }
 #[cfg(test)]
 mod tests {
-    use super::{device_of, files_of, migrated_with, Refused, Store, MIGRATIONS, MOST_PARTS};
+    use super::{device_of, files_of, migrated_with, Refused, Store, MIGRATIONS};
+    use crate::sync_store::passing::Piece;
     use crate::sync_store::wire::{frame, unframe, Change, Parts, Query};
     use rusqlite::Connection;
     use serde_json::{json, Value as Json};
@@ -388,9 +396,6 @@ mod tests {
     }
     fn queries(value: Json) -> Vec<Query> {
         serde_json::from_value(value).expect("queries")
-    }
-    fn slices(parts: &[Vec<u8>]) -> Vec<&[u8]> {
-        parts.iter().map(Vec::as_slice).collect()
     }
     fn read(store: &mut Store, asked: Json) -> (Json, Vec<Vec<u8>>) {
         store.read(&queries(asked)).expect("a read")
@@ -654,28 +659,50 @@ mod tests {
         assert_eq!(row["client_id"], 4_294_967_295_u32);
     }
     #[test]
-    fn a_read_past_the_envelope_is_refused_in_words() {
+    fn a_space_of_any_size_is_written_at_once_and_read_back() {
+        const NOTES: usize = 10_000;
         let dir = tempfile::tempdir().expect("a folder");
-        let mut store = opened(&dir.path().join("a.db"));
+        let path = dir.path().join("a.db");
+        let mut store = opened(&path);
         let mut parts = Parts::default();
-        let rows: Vec<Json> = (0..=MOST_PARTS / 2)
-            .map(|at| {
-                json!({ "t": "put", "table": "docs", "row": {
-                    "id": format!("doc-{at:05}"), "epoch": 1, "client_id": at,
-                    "confirmed": parts.add(&[1]), "confirmed_sv": parts.add(&[2]),
-                } })
+        let rows: Vec<Json> = (0..NOTES)
+            .flat_map(|at| {
+                let id = format!("doc-{at:05}");
+                let doc = json!({ "t": "put", "table": "docs", "row": {
+                    "id": id, "epoch": 1, "client_id": at, "confirmed": parts.add(&[1]),
+                    "confirmed_sv": parts.add(&[2]), "pending": parts.add(&[3]),
+                } });
+                let op = json!({ "t": "put", "table": "outbox", "row": {
+                    "op_id": id, "space_id": "s", "op": parts.add(id.as_bytes()),
+                    "seen": 0, "made_at": at,
+                } });
+                [doc, op]
             })
             .collect();
-        store
-            .write(&changes(Json::Array(rows)), &slices(&parts.into_parts()), false)
-            .expect("written");
-        let refused = store
-            .read(&queries(json!([{ "t": "scan", "table": "docs" }])))
-            .expect_err("too many parts");
-        assert!(refused.said.contains("ask in batches"), "{}", refused.said);
-        let (half, _) =
-            read(&mut store, json!([{ "t": "get", "table": "docs", "key": "doc-00001" }]));
-        assert_eq!(half[0]["client_id"], 1);
+        let sent = frame(&json!({ "changes": rows, "lasts": true }), &parts.into_parts());
+        let asked = json!([{ "t": "scan", "table": "docs" }, { "t": "scan", "table": "outbox" }]);
+        let pieces = sent.chunks(1 << 16).collect::<Vec<_>>();
+        for (at, bytes) in pieces.iter().enumerate() {
+            let from = at << 16;
+            let piece = Piece { claim: "page".to_owned(), write: 1, from, size: sent.len() };
+            let counts = store.takes(&piece, bytes).expect("taken");
+            assert_eq!(counts.map(|all| all.len()), (at + 1 == pieces.len()).then_some(2 * NOTES));
+            if at + 2 == pieces.len() {
+                let mut cut = opened(&path);
+                assert_eq!(read(&mut cut, asked.clone()).0, json!([[], []]), "all or nothing");
+            }
+        }
+        let mut piece = store.answers(&queries(asked), 1 << 16).expect("an answer");
+        let mut whole = piece.split_off(4);
+        while piece != [0; 4] {
+            let more = u32::from_be_bytes(piece.try_into().expect("four"));
+            piece = store.passing.goes_on(more).expect("more");
+            whole.extend(piece.split_off(4));
+        }
+        let (rows, parts) = unframe(&whole).expect("an envelope");
+        assert_eq!(rows[0].as_array().map(Vec::len), Some(NOTES));
+        assert_eq!(parts.len(), 4 * NOTES);
+        assert_eq!(parts[4 * NOTES - 1], b"doc-09999");
     }
     #[test]
     fn what_orden_wrote_is_kept_small_and_read_back_whole() {

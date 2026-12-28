@@ -1,7 +1,6 @@
 import { agreed } from '@orden/sync-core'
-import { log } from '../../platform/src/api'
 import { judgedAnew, UNPROVEN } from './arrived'
-import type { Core, Stamp } from './core'
+import { failed, type Core, type Stamp } from './core'
 import { used } from './keeping'
 import { holdsDocument, readable, unixLines } from './kinds'
 import { project, readFine, readRefused, saidUnsynced, wroteNow } from './project'
@@ -73,9 +72,7 @@ async function sending(core: Core, space: SpaceState, id: string, words: string)
   core.docs.get(id)?.flush()
   core.sends(id, words)
   used(core, space, id, words.length)
-  await core.commit(true).catch((error: unknown) => {
-    log('error', `sync: ${id} is written before its record - ${String(error)}`)
-  })
+  await core.commit(true).catch((error: unknown) => failed(`${id} is written before its record`, error))
 }
 function stampTaken(core: Core, space: SpaceState, entry: EntryRow, stamp: Stamp | undefined): void {
   if (stamp) space.put(entry, stamp)
