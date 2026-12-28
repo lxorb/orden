@@ -1,11 +1,13 @@
 <script lang="ts">
   import type { Snippet } from 'svelte'
   import { readableSize } from '../../accounts/src/api'
+  import { modes } from '../../modes/src/api'
   import { currentWindow, every, invoke, quietly } from '../../platform/src/api'
   import { windowButtons } from '../../titlebar/src/api'
   import { ProgressScreen } from '../../ui-kit/src/late'
   import { WindowState } from '../../windows/src/api'
 
+  modes.restore()
   const buttons = windowButtons as Snippet<[WindowState]>
   const shape = new WindowState()
   $effect(() => shape.follow(currentWindow))

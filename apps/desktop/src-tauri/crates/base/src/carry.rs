@@ -375,22 +375,38 @@ fn named(
 }
 #[derive(Default)]
 struct Laid {
-    files: Vec<(PathBuf, PathBuf)>,
+    files: Vec<(PathBuf, PathBuf, u64)>,
     folders: Vec<(PathBuf, PathBuf, fs::Metadata)>,
 }
+fn round_of(files: &[(PathBuf, PathBuf, u64)]) -> usize {
+    const FILES: usize = 1000;
+    const BYTES: u64 = 256 << 20;
+    let mut before = 0_u64;
+    let fits = files.iter().take(FILES).take_while(|(_, _, size)| {
+        let goes = before < BYTES;
+        before = before.saturating_add(*size);
+        goes
+    });
+    fits.count()
+}
 fn copy_all(source: &Path, target: &Path, links: Links, watch: Watch) -> Result<(), String> {
-    const ROUND: usize = 1000;
     let mut laid = Laid::default();
     lay_out(source, target, links, &mut laid)?;
     let watch = Mutex::new(watch);
-    for round in laid.files.chunks(ROUND) {
-        let unflushed = each_at_once(round, |(source, target)| {
+    let mut left = laid.files.as_slice();
+    while !left.is_empty() {
+        let (round, later) = left.split_at(round_of(left));
+        left = later;
+        let unflushed = each_at_once(round, |(source, target, _)| {
             copied(source, target, &mut |file, more| (watch.held())(file, more))
                 .map(|kind| (source, target, kind))
                 .map_err(|error| cannot("copy", source, &error))
         })?;
         each_at_once(&unflushed, |(source, target, kind)| {
-            finished(target, kind).map_err(|error| cannot("copy", source, &error))
+            let goes = (watch.held())(source, 0);
+            let done =
+                if goes { finished(target, kind) } else { Err(io::ErrorKind::Interrupted.into()) };
+            done.map_err(|error| cannot("copy", source, &error))
         })?;
     }
     for (source, target, kind) in laid.folders.iter().rev() {
@@ -420,7 +436,7 @@ fn lay_out(source: &Path, target: &Path, links: Links, laid: &mut Laid) -> Resul
         }
     }
     if !kind.is_dir() {
-        laid.files.push((source.to_owned(), target.to_owned()));
+        laid.files.push((source.to_owned(), target.to_owned(), kind.len()));
         return Ok(());
     }
     folder_like(source, target).map_err(|error| cannot("copy", source, &error))?;
@@ -695,6 +711,23 @@ mod tests {
             let beside = fs::read_dir(into.path()).expect("the folder").count();
             assert_eq!(beside, 1, "a piece was left");
         }
+    }
+    #[test]
+    fn a_copy_stopped_while_it_is_flushed_leaves_nothing() {
+        let dir = tempfile::tempdir().expect("a temp folder");
+        let (source, target) = (dir.path().join("Many"), dir.path().join("Copy"));
+        fs::create_dir_all(&source).expect("its folder");
+        for at in 0..40 {
+            crate::paths::put(source.join(format!("{at}.md")), "words").expect("a note");
+        }
+        let (mut told, mut whole) = (0, 0);
+        let copied = copy_kept_by(&source, &target, &mut |_, more| {
+            told += more;
+            whole += u32::from(told == 200);
+            whole < 20
+        });
+        assert!(copied.is_err(), "asked {whole} times after all bytes");
+        assert_eq!(fs::read_dir(dir.path()).expect("the folder").count(), 1, "a piece was left");
     }
     #[test]
     fn a_copy_of_many_files_is_whole_and_tells_each_byte_once() {
