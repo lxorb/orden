@@ -12,7 +12,7 @@ function board(readable = true): Clipboard & { held: string; writes: string[]; b
       if (!text && one.behind) return Promise.reject(new Error('not in front'))
       one.held = text
       one.writes.push(text)
-      return Promise.resolve()
+      return Promise.resolve(true)
     },
   }
   return one

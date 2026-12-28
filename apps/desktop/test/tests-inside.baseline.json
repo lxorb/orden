@@ -878,7 +878,7 @@
   "apps/desktop/src/lib/settings/src/settings-search.test.ts": 2,
   "apps/desktop/src/lib/settings/src/spelling-pane.test.ts": 1,
   "apps/desktop/src/lib/settings/src/theme-group.test.ts": 3,
-  "apps/desktop/src/lib/settings/src/version.test.ts": 3,
+  "apps/desktop/src/lib/settings/src/version.test.ts": 2,
   "apps/desktop/src/lib/settings/src/window.test.ts": 1,
   "apps/desktop/src/lib/share-sheet/src/ShareSheet.effect.test.ts": 2,
   "apps/desktop/src/lib/share-sheet/src/arrived.test.ts": 1,

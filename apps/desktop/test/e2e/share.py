@@ -57,7 +57,7 @@ def picks(page, scope, label: str, option: str) -> None:
 def copied(page, scope) -> str:
     page.context.grant_permissions(["clipboard-read", "clipboard-write"], origin=WORKER.origin)
     scope.get_by_role("button", name="Copy link").click()
-    scope.get_by_role("button", name="Link copied").wait_for()
+    scope.get_by_role("button", name="Copied").wait_for()
     return page.evaluate("() => navigator.clipboard.readText()").split("/join/")[1]
 
 

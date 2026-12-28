@@ -23,7 +23,7 @@ afterEach(() => {
 const result = () => document.querySelector('.generated')?.textContent ?? ''
 function button(name: string): HTMLButtonElement {
   const found = [...document.querySelectorAll<HTMLButtonElement>('button')].find(
-    (one) => one.textContent.trim() === name || one.getAttribute('aria-label') === name,
+    (one) => one.textContent.trim() === name || one.getAttribute('aria-label') === name || one.title === name,
   )
   if (!found) throw new Error(`no ${name}`)
   return found
@@ -56,7 +56,7 @@ describe('the generator', () => {
     expect(ui.sheet).toBeNull()
   })
   test('copies through Pass', () => {
-    const copy = vi.spyOn(pass, 'copy').mockResolvedValue()
+    const copy = vi.spyOn(pass, 'copy').mockResolvedValue(true)
     const made = result()
     button('Copy').click()
     expect(copy).toHaveBeenCalledWith(made)

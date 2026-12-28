@@ -40,11 +40,7 @@
     </div>
     <div class="orden-setting access">
       <span class="name">General access</span>
-      <LinkAccess store={members}>
-        {#snippet button(copy, label)}
-          <button class="copy orden-chip" type="button" onclick={copy} disabled={members.busy}>{label}</button>
-        {/snippet}
-      </LinkAccess>
+      <LinkAccess store={members} />
     </div>
   {/if}
   <MemberRows store={members} {manages} titled={false} />
@@ -53,9 +49,6 @@
 <style>
   .access {
     gap: var(--space-2);
-  }
-  .copy {
-    height: 28px;
   }
   .seats {
     color: var(--muted);

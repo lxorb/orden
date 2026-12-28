@@ -1,22 +1,19 @@
 <script lang="ts">
-  import type { Snippet } from 'svelte'
   import type { share as shareStore } from '../../sharing/src/api'
   import type { GivenRole } from '../../accounts/src/api'
-  import { Copied, Select } from '../../ui-controls/src/api'
+  import { CopyButton, copyText, Select } from '../../ui-controls/src/api'
   import { ROLES } from './roles'
 
-  const { store, button }: { store: typeof shareStore; button: Snippet<[copy: () => void, label: string]> } = $props()
+  const { store }: { store: typeof shareStore } = $props()
   const link = $derived(store.who?.link ?? null)
   const anyone = $derived(link?.mode === 'open')
-  const said = new Copied()
-  $effect(() => () => said.stop())
   const ACCESS = [
     { value: 'approval', label: 'Only people invited' },
     { value: 'open', label: 'Anyone with the link' },
   ]
   async function copy() {
     const url = await store.linkUrl()
-    if (url) await said.copy(url, true)
+    return !!url && copyText(url)
   }
 </script>
 
@@ -40,11 +37,14 @@
     disabled={store.busy}
   />
 {/if}
-{@render button(() => void copy(), said.what ? 'Link copied' : 'Copy link')}
+<div class="link"><CopyButton look="chip" label="Copy link" {copy} disabled={store.busy} /></div>
 
 <style>
   .pick {
     display: flex;
     min-width: 0;
+  }
+  .link {
+    display: grid;
   }
 </style>

@@ -42,6 +42,7 @@ test('every law is on for the files it names, whatever other laws the same files
   expect(await Promise.all(AT.map(on))).toEqual([
     [
       'one-note-reader',
+      'one-copy',
       'front-takes',
       'note-writes',
       'swallowed',
@@ -56,6 +57,7 @@ test('every law is on for the files it names, whatever other laws the same files
     ],
     [
       'one-note-reader',
+      'one-copy',
       'front-takes',
       'note-writes',
       'swallowed',
@@ -69,7 +71,7 @@ test('every law is on for the files it names, whatever other laws the same files
       'top-await',
       'sought-words',
     ],
-    ['one-note-reader', 'one-storage', 'stored-fetch', 'sought-words'],
+    ['one-note-reader', 'one-copy', 'one-storage', 'stored-fetch', 'sought-words'],
     ['stand-ins', 'own-storage', 'read-by-path', 'empty-passes'],
     ['stand-ins', 'own-storage', 'read-by-path', 'fakes-api'],
   ])

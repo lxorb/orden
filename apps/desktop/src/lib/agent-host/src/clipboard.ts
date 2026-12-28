@@ -20,7 +20,7 @@ export async function clipboard(call: Call) {
     if (words === null) throw new Refused('bad_arguments', 'say text')
     if (words.length > MOST) throw new Refused('bad_arguments', `at most ${MOST} characters`)
     await permitted(call, null, `Copy ${words.length} characters to the clipboard`)
-    await copyText(words)
+    if (!(await copyText(words))) throw new Refused('failed', 'the clipboard could not be written')
     return done({ written: words.length })
   }
   throw new Refused('bad_arguments', 'op is read or write')

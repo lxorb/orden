@@ -191,7 +191,7 @@ describe('the Pass tab', () => {
   test('shows an item with its password hidden, and copies through Pass', async () => {
     const vault = await setUp()
     const made = await pass.create(vault, login('Shop', { username: 'grace', password: SECRET }))
-    const copied = vi.spyOn(pass, 'copy').mockResolvedValue()
+    const copied = vi.spyOn(pass, 'copy').mockResolvedValue(true)
     await until(() => target.querySelector(`[data-item="${made.id}"]`) !== null, 'the row')
     target.querySelector<HTMLButtonElement>(`[data-item="${made.id}"]`)?.click()
     await until(() => target.querySelector('[data-field="Password"]') !== null, 'the item')

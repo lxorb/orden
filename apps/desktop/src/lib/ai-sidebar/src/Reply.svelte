@@ -10,7 +10,7 @@
   import AnswerText from './AnswerText.svelte'
   import { chat, citedIn, lasted, linkedAnswer, noticeWords, type Source } from './chat-parts'
   import { ai, type Turn } from '../../ai-providers/src/api'
-  import { Copied, when } from '../../ui-controls/src/api'
+  import { CopyButton, when } from '../../ui-controls/src/api'
   import { region, fly, slide, insideSpace, withinSpace } from '../../platform/src/api'
   import { DIVIDER, menu, type MenuEntry, viewport } from '../../ui-kit/src/api'
   import { howFor, tabAsk, workspace } from '../../workspace/src/api'
@@ -19,7 +19,7 @@
   import Explored from './Explored.svelte'
   import PartRow from './PartRow.svelte'
   import { eased, rise } from './motion'
-  import { COPY, DONE, INSERT, MORE } from './paths'
+  import { INSERT, MORE } from './paths'
   import Spawned from './Spawned.svelte'
   import StepLine from './StepLine.svelte'
   import { type Block, blocksOf, foldOf } from './steps'
@@ -72,7 +72,6 @@
     if (!view || view.state.readOnly) return
     later(view, undefined, true)((state) => typedOver(state.selection.main, inserted(), 'input.paste'))
   }
-  const copied = new Copied()
   function againMenu(event: MouseEvent) {
     const provider = chat.provider
     if (!provider) return
@@ -184,7 +183,7 @@
   {#if !live && (answered || (last && !failed))}
     <div class="acts">
       {#if answered}
-        <Tool label="Copy" path={copied.what ? DONE : COPY} onpress={() => void copied.copy(asNote, true)} />
+        <CopyButton copy={asNote} short />
         <Tool label="Insert at the caret" path={INSERT} disabled={!view || view.state.readOnly} onpress={insert} />
       {/if}
       {#if last && ai.providers.length && !chat.answeredElsewhere}

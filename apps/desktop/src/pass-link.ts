@@ -1,4 +1,5 @@
 import '@orden/themes/tokens.css'
+import '@orden/themes/copy-button.css'
 import './pass-link.css'
 import { shownLink } from './lib/pass-links/src/api'
 

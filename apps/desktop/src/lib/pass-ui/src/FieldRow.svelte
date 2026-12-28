@@ -1,8 +1,8 @@
 <script lang="ts">
-  import Copy from 'lucide/dist/esm/icons/copy.mjs'
   import Eye from 'lucide/dist/esm/icons/eye.mjs'
   import EyeOff from 'lucide/dist/esm/icons/eye-off.mjs'
-  import { copyField } from '../../pass-sync/src/api'
+  import { pass } from '../../pass-sync/src/api'
+  import { CopyButton } from '../../ui-controls/src/api'
   import Act from './Act.svelte'
   import StrengthMeter from './StrengthMeter.svelte'
 
@@ -23,6 +23,7 @@
     strength?: boolean
     multiline?: boolean
   } = $props()
+  let copier = $state<{ press(): void }>()
   let shown = $state(false)
   const masked = $derived(sealed || (hidden && !shown))
   const dots = $derived('•'.repeat(Math.min(Math.max(value.length, 8), 16)))
@@ -35,7 +36,7 @@
       <span class="value is-mono orden-one-line">{dots}</span>
     </span>
   {:else}
-    <button class="pass-tap" type="button" title="Copy {label}" onclick={() => void copyField(label, value)}>
+    <button class="pass-tap" type="button" title="Copy {label}" onclick={() => copier?.press()}>
       <span class="pass-label">{label}</span>
       <span
         class="value orden-one-line"
@@ -56,7 +57,7 @@
     />
   {/if}
   {#if !sealed}
-    <Act icon={Copy} label="Copy {label}" onclick={() => void copyField(label, value)} />
+    <CopyButton bind:this={copier} label="Copy {label}" copy={() => pass.copy(value)} />
   {/if}
   {#if strength && !sealed && value !== ''}
     <div class="strength"><StrengthMeter password={value} /></div>

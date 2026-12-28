@@ -1,0 +1,120 @@
+.orden-copy {
+  --copy-mark: var(--icon-lg);
+  --copy-after: calc(var(--dur-instant) / 2);
+  --copy-leaves: opacity var(--dur-instant) var(--ease-in-out), visibility 0s var(--dur-instant);
+  --copy-comes: opacity var(--dur-fast) var(--ease-out) var(--copy-after), visibility 0s var(--copy-after);
+  --copy-done: var(--success);
+  -webkit-user-select: none;
+  user-select: none;
+}
+.orden-copy.is-worded {
+  --copy-mark: var(--icon-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.orden-button.orden-copy:not(.is-quiet) {
+  --copy-done: currentColor;
+}
+.orden-copy-faces {
+  display: grid;
+  place-items: center;
+}
+.orden-copy-face {
+  grid-area: 1 / 1;
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.orden-copy-face:last-child {
+  color: var(--copy-done);
+}
+.orden-copy-face > svg {
+  flex: none;
+  width: var(--copy-mark);
+  height: var(--copy-mark);
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.is-worded .orden-copy-face > svg {
+  margin-inline-start: -2px;
+}
+.orden-copy-face path {
+  stroke-width: var(--icon-stroke);
+  vector-effect: non-scaling-stroke;
+  transition:
+    var(--copy-comes),
+    transform var(--dur-base) var(--ease-out) var(--copy-after);
+}
+.orden-copy-face:last-child path {
+  stroke-dasharray: calc(0.85 * var(--copy-mark));
+  stroke-dashoffset: calc(0.85 * var(--copy-mark));
+  opacity: 0;
+  transition:
+    var(--copy-leaves),
+    stroke-dashoffset 0s var(--dur-instant);
+}
+.is-copied .orden-copy-face:last-child > svg {
+  animation: orden-copied 1.4s;
+}
+.is-copied .orden-copy-face path {
+  opacity: 0;
+  transform: translate(-1.2px, 1.2px);
+  transition:
+    opacity var(--dur-fast) var(--ease-in-out),
+    transform var(--dur-fast) var(--ease-in-out);
+}
+.is-copied .orden-copy-face path:last-child {
+  transform: translate(1.2px, -1.2px);
+}
+.is-copied .orden-copy-face:last-child path {
+  stroke-dashoffset: 0;
+  opacity: 1;
+  transform: none;
+  transition:
+    opacity 0s var(--dur-instant),
+    stroke-dashoffset var(--dur-slow) var(--ease-out) var(--dur-instant);
+}
+.orden-copy-face > span {
+  transition: var(--copy-comes);
+}
+.orden-copy:not(.is-worded) .orden-copy-face > span {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.orden-copy:not(.is-copied) .orden-copy-face:last-child > span,
+.is-copied .orden-copy-face:first-child > span {
+  visibility: hidden;
+  opacity: 0;
+  transition: var(--copy-leaves);
+}
+@keyframes orden-copied {
+  5% {
+    transform: none;
+    animation-timing-function: var(--ease-out);
+  }
+  14% {
+    transform: scale(1.07);
+    animation-timing-function: var(--ease-in-out);
+  }
+  26%,
+  100% {
+    transform: none;
+  }
+}
+@keyframes orden-copied-still {
+  to {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .is-copied .orden-copy-face:last-child > svg {
+    animation-name: orden-copied-still;
+  }
+}

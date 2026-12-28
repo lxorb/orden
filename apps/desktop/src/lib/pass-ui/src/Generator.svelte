@@ -1,16 +1,8 @@
 <script lang="ts">
   import { MEMORABLE_WORDS, RANDOM_LENGTH, SEPARATORS } from '@orden/pass/generate'
   import RefreshCw from 'lucide/dist/esm/icons/refresh-cw.mjs'
-  import { Segmented, Select, Sheet } from '../../ui-controls/src/api'
-  import {
-    copyField,
-    generated,
-    generatorPrefs,
-    MODES,
-    type PassUi,
-    separatorLabel,
-    setRule,
-  } from '../../pass-sync/src/api'
+  import { CopyButton, Segmented, Select, Sheet } from '../../ui-controls/src/api'
+  import { generated, generatorPrefs, MODES, pass, type PassUi, separatorLabel, setRule } from '../../pass-sync/src/api'
   import Act from './Act.svelte'
   import GeneratedText from './GeneratedText.svelte'
   import StrengthMeter from './StrengthMeter.svelte'
@@ -36,9 +28,6 @@
     chosen(result)
     ui.close()
   }
-  function copy() {
-    void copyField(prefs.mode === 'username' ? 'Username' : 'Password', result)
-  }
 </script>
 
 {#snippet slider(label: string, value: number, range: { min: number; max: number }, set: (next: number) => void)}
@@ -60,7 +49,7 @@
 {/snippet}
 
 {#snippet foot()}
-  <button type="button" class="orden-button is-quiet is-soft" onclick={copy}>Copy</button>
+  <CopyButton look="button" copy={() => pass.copy(result)} />
   {#if asked?.use}
     <button type="button" class="orden-button use" data-lands onclick={use}>Use</button>
   {/if}

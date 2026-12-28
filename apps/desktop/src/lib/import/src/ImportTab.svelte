@@ -175,7 +175,7 @@
         <div class="prompt">
           <div class="prompt-head">
             <span>Prompt</span>
-            <CopyButton value={run.prompt} />
+            <CopyButton copy={run.prompt} look="chip" />
           </div>
           <pre>{run.prompt}</pre>
         </div>

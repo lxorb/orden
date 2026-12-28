@@ -8,11 +8,11 @@
   import Mark from './Mark.svelte'
   import { rise } from './motion'
   import { unfolds } from './unfolds'
-  import { COPY, DONE, INSERT, NOTE } from './paths'
+  import { INSERT, NOTE } from './paths'
   import Waiting from './review/Waiting.svelte'
   import Thinking from './Thinking.svelte'
   import { Cross, enterSends, hear, layer, scrollbar, together } from '../../ui-kit/src/api'
-  import { Copied, longPaste, trap, writeField } from '../../ui-controls/src/api'
+  import { CopyButton, longPaste, trap, writeField } from '../../ui-controls/src/api'
   import { dur, fade, fly, LAYER, scale } from '../../platform/src/api'
   import { workspace } from '../../workspace/src/api'
   import { settingsWindow } from '@orden/contracts'
@@ -77,7 +77,6 @@
   }
   const root = $derived(workspace.activeSpace?.root ?? null)
   const pictures = new SvelteSet<string>()
-  const copied = new Copied()
   const MARKS: Record<ContextKind, string> = {
     note: NOTE,
     selection: 'M2.5 3.5h8M2.5 6.5h8M2.5 9.5h5',
@@ -202,7 +201,7 @@
             {#if !docked}
               {@render act('Add to note', INSERT, () => quick.addToNote(dollarMaths(done.text)))}
             {/if}
-            {@render act('Copy', copied.what ? DONE : COPY, () => copied.copy(dollarMaths(done.text), true))}
+            <CopyButton copy={dollarMaths(done.text)} />
             {#if workspace.offers('ask')}
               {@render onward()}
             {/if}

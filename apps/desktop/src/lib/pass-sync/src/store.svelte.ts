@@ -435,8 +435,8 @@ export class PassStore {
   setSetting<K extends keyof PassSettings>(key: K, value: PassSettings[K]): void {
     this.kept.change((now) => ({ ...now, [key]: value }))
   }
-  async copy(text: string): Promise<void> {
-    await copySecret(text, this.settings.clipboardClear)
+  copy(text: string): Promise<boolean> {
+    return copySecret(text, this.settings.clipboardClear)
   }
   importItems(imported: Imported, into: string): Promise<changes.Brought> {
     return this.serial((held) => changes.importedItems(held, imported, into))

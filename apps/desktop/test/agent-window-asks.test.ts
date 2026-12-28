@@ -14,7 +14,7 @@ vi.mock('../src/lib/platform/src/tauri', () => ({
 }))
 const copied: string[] = []
 vi.mock('../src/lib/ui-controls/src/clipboard', () => ({
-  copyText: (text: string) => Promise.resolve(void copied.push(text)),
+  copyText: (text: string) => Promise.resolve(text !== 'refused' && copied.push(text) > 0),
 }))
 const shown: Notice[] = []
 vi.mock('../src/lib/notify/src/api', () => ({
@@ -39,6 +39,7 @@ test('the clipboard is read as words not the reader’s, and written only once t
   expect(await use({ op: 'read' })).toMatchObject({ result: { text: 'what was copied' }, untrusted: 'clipboard' })
   expect(await use({ op: 'write', text: 'hi' })).toMatchObject({ result: { written: 2 } })
   expect([copied, asked]).toEqual([['hi'], []])
+  await expect(use({ op: 'write', text: 'refused' })).rejects.toMatchObject({ code: 'failed' })
   answer = { status: 'needs_approval', approval: 'a1', summary: 'Copy' }
   await expect(use({ op: 'write', text: 'no' }, 'confirm')).rejects.toMatchObject({ approval: 'a1' })
   expect(copied).toEqual(['hi'])

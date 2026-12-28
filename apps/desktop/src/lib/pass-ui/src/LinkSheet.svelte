@@ -1,9 +1,7 @@
 <script lang="ts">
   import { MOST_LINK_VIEWS } from '@orden/pass/wire'
-  import Copy from 'lucide/dist/esm/icons/copy.mjs'
   import { account } from '../../accounts/src/api'
-  import { said } from '../../ui-kit/src/api'
-  import { Select, Setting, Sheet } from '../../ui-controls/src/api'
+  import { CopyButton, Select, Setting, Sheet } from '../../ui-controls/src/api'
   import {
     createLink,
     lifeName,
@@ -14,7 +12,6 @@
     type PassUi,
   } from '../../pass-sync/src/api'
   import { Doing } from './doing.svelte'
-  import Glyph from './Glyph.svelte'
 
   const { ui }: { ui: PassUi } = $props()
   const A_WEEK: LinkLife = LINK_LIVES[2]
@@ -44,10 +41,6 @@
       here.url = (await createLink(shared, { expires: here.expires, views: limit })).url
     }, 'The link could not be made.')
   }
-  async function copied(url: string) {
-    await pass.copy(url)
-    said.say('Link copied')
-  }
 </script>
 
 <Sheet open={asked !== null} title="Create secure link" onclose={ui.close}>
@@ -70,10 +63,7 @@
           data-link-url
           onfocus={(event) => event.currentTarget.select()}
         />
-        <button class="orden-button" type="button" onclick={() => void copied(url)}>
-          <Glyph icon={Copy} />
-          Copy
-        </button>
+        <CopyButton look="primary" copy={() => pass.copy(url)} />
       </div>
       <div class="orden-acts">
         <button class="orden-button is-quiet" type="button" onclick={ui.close}>Done</button>

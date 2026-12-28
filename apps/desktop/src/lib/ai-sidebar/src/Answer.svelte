@@ -5,7 +5,7 @@
 </script>
 
 <script lang="ts">
-  import { copyText, SAID_FOR } from '../../ui-controls/src/api'
+  import { copyOn } from '../../ui-controls/src/api'
   import { drawInPieces } from './answer-pieces'
   import { dur } from '../../platform/src/api'
   import { FADE, patchHtml } from './patch-html'
@@ -23,12 +23,10 @@
   const under = (event: MouseEvent, what: string) =>
     (event.target as Element | null)?.closest<HTMLElement>(what) ?? null
   function copied(event: MouseEvent): boolean {
-    const button = under(event, '[data-copy]')
+    const button = under(event, '.code-copy')
     const code = button?.closest('.code')?.querySelector('pre')?.textContent
     if (!button || code === undefined) return false
-    void copyText(code)
-    button.dataset.copied = ''
-    setTimeout(() => delete button.dataset.copied, SAID_FOR)
+    void copyOn(button, code)
     return true
   }
   function picture(event: MouseEvent): boolean {
@@ -166,6 +164,7 @@
     font-size: var(--text-xs);
   }
   .words :global(:is(.code-copy, .picture-held)) {
+    --copy-mark: var(--icon-sm);
     display: grid;
     place-items: center;
     width: var(--row-height-sm);
@@ -180,7 +179,7 @@
       background var(--dur-fast) var(--ease-out),
       color var(--dur-fast) var(--ease-out);
   }
-  .words :global(:is(.code-copy, .picture-held) svg) {
+  .words :global(.picture-held svg) {
     width: 13px;
     height: 13px;
     flex: none;
@@ -189,9 +188,6 @@
     stroke-width: 1.3;
     stroke-linecap: round;
     stroke-linejoin: round;
-  }
-  .words :global(.code-copy[data-copied]) {
-    color: var(--success);
   }
   .words :global(.picture-held) {
     display: inline-flex;

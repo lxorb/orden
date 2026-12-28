@@ -1,12 +1,11 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 type Channel = 'stable' | 'unstable'
 const world = vi.hoisted(() => {
-  const state: { desktop: boolean; web: Channel | null; channel: Channel; copied: string[] } = {
+  const state: { desktop: boolean; web: Channel | null; channel: Channel } = {
     desktop: false,
     web: null,
     channel: 'stable',
-    copied: [],
   }
   return state
 })
@@ -25,55 +24,29 @@ vi.mock('../../updates/src/api', () => ({
     },
   },
 }))
-vi.mock('../../ui-controls/src/clipboard', () => ({
-  copyText: (text: string) => {
-    world.copied.push(text)
-    return Promise.resolve()
-  },
-}))
-const { version, versionField } = await import('./version.svelte')
+const { versionField, versionSaid } = await import('./version')
 beforeEach(() => {
   world.desktop = false
   world.web = null
   world.channel = 'stable'
-  world.copied = []
-})
-afterEach(() => {
-  vi.useRealTimers()
 })
 describe('the version', () => {
-  test('says the channel a desktop follows beside it', () => {
+  test('says the channel a desktop follows beside it, and copies the version alone', () => {
     world.desktop = true
     world.channel = 'unstable'
-    expect(version.said()).toBe('under test, Unstable')
+    expect(versionSaid()).toBe('under test, Unstable')
+    expect(versionField()).toMatchObject({ copies: 'under test' })
   })
   test('says the build the web app was served beside it, and the commit it was built from', () => {
     world.web = 'stable'
-    expect(version.said()).toBe('under test (c0ffee1), Stable')
+    expect(versionSaid()).toBe('under test (c0ffee1), Stable')
   })
-  test("says the edge's commit, which its number does not", () => {
+  test("says the edge's commit, which its number does not, and copies both", () => {
     world.web = 'unstable'
-    expect(version.said()).toBe('under test (c0ffee1), Unstable')
-  })
-  test('pressed on the web, puts the commit on the clipboard with the version', async () => {
-    world.web = 'unstable'
-    const field = versionField()
-    if (field.kind !== 'value') throw new Error('the version is a value')
-    field.press()
-    await vi.waitFor(() => expect(world.copied).toEqual(['under test (c0ffee1)']))
+    expect(versionSaid()).toBe('under test (c0ffee1), Unstable')
+    expect(versionField()).toMatchObject({ copies: 'under test (c0ffee1)' })
   })
   test('is alone on a phone, whose updates are the store’s', () => {
-    expect(version.said()).toBe('under test')
-  })
-  test('pressed, puts the version alone on the clipboard and says so for a moment', async () => {
-    vi.useFakeTimers()
-    world.desktop = true
-    const field = versionField()
-    if (field.kind !== 'value') throw new Error('the version is a value')
-    field.press()
-    await vi.waitFor(() => expect(world.copied).toEqual(['under test']))
-    expect(field.get()).toBe('Copied')
-    vi.advanceTimersByTime(1600)
-    expect(field.get()).toBe('under test, Stable')
+    expect(versionSaid()).toBe('under test')
   })
 })

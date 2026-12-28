@@ -24,6 +24,7 @@
   import { account, readableSize, usage } from '../../accounts/src/api'
   import {
     accelerator,
+    CopyButton,
     EditRow,
     Glyph,
     Hint,
@@ -177,6 +178,7 @@
   }
   const offered = () => offers(panes, places, titleOf)
   let asking = $state<{ ask(): Promise<void> }>()
+  const copiers: Record<string, { press(): void } | undefined> = {}
   function goTo(section: SettingsSectionId, label: string) {
     go(section)
     landing.label = label || null
@@ -491,7 +493,7 @@
       hint={field.hint}
       note={where}
       {mark}
-      onpress={pressOf(field)}
+      onpress={field.kind === 'value' && field.copies ? () => copiers[field.label]?.press() : pressOf(field)}
       {@attach offer(field)}
     >
       {@render control(field, where)}
@@ -576,6 +578,9 @@
         <button type="button" class="orden-chip" onclick={() => more.choose()}>{more.label}</button>
       {/if}
     </span>
+  {:else if field.kind === 'value' && field.copies !== undefined}
+    <span class="value said">{field.get()}</span>
+    <CopyButton bind:this={copiers[field.label]} copy={field.copies} short />
   {:else if field.kind === 'value'}
     <span
       class="value said"

@@ -4,7 +4,7 @@
   import Thinking from './Thinking.svelte'
   import { Attached } from '../../chat-kit/src/api'
   import { Mascot } from '../../mascot/src/api'
-  import { Copied } from '../../ui-controls/src/api'
+  import { CopyButton } from '../../ui-controls/src/api'
   import { dur, fade, fly } from '../../platform/src/api'
   import type { Place } from '../../windows/src/api'
   import { hear, scrollbar } from '../../ui-kit/src/api'
@@ -28,7 +28,7 @@
   import { keepsSize, measureAgain } from './kept-size'
   import { unfolds } from './unfolds'
   import { pictureSrc } from './enlarge'
-  import { COPY, DONE, EDIT } from './paths'
+  import { EDIT } from './paths'
   import Tool from './Tool.svelte'
 
   const { ready }: { ready: boolean } = $props()
@@ -73,7 +73,6 @@
       .filter((one) => !('cite' in one) && one.label !== 'selection')
       .map((one) => ({ label: shownPath(one.label), src: one.image ? pictureSrc(one.image) : null }))
   }
-  const copied = new Copied<string>()
   const REWIND = 'M2.4 6.5a4.1 4.1 0 1 0 1.2-2.9M2.4 2v2.6H5M6.5 4.4v2.3l1.6 1'
   const follows = (..._values: unknown[]) => undefined
   const FIRST_TURNS = 40
@@ -201,11 +200,7 @@
   {#if thread && !turn.steered}
     <span class="tools">
       {#if words}
-        <Tool
-          label="Copy"
-          path={copied.what === turn.id ? DONE : COPY}
-          onpress={() => void copied.copy(words, turn.id)}
-        />
+        <CopyButton copy={words} short />
       {/if}
       {#if !running}
         <Tool label="Edit" path={EDIT} onpress={() => chat.startEdit(turn.id)} />

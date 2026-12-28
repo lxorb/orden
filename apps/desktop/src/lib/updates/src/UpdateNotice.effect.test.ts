@@ -112,6 +112,6 @@ describe('where the system updates the install', () => {
     await elapse(0)
     expect(words()).toBe('To update, run this in a terminal:')
     expect(target.querySelector('code')?.textContent).toBe('sudo dnf upgrade --refresh orden')
-    expect(buttons().map((button) => button.textContent.trim())).toEqual(['Copy', 'Later'])
+    expect(buttons().map((button) => button.title || button.textContent.trim())).toEqual(['Copy', 'Later'])
   })
 })

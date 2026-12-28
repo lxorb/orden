@@ -3,7 +3,6 @@
   import type { IconNode } from 'lucide'
   import CloudOff from 'lucide/dist/esm/icons/cloud-off.mjs'
   import Globe from 'lucide/dist/esm/icons/globe.mjs'
-  import Link from 'lucide/dist/esm/icons/link.mjs'
   import Lock from 'lucide/dist/esm/icons/lock.mjs'
   import RefreshCw from 'lucide/dist/esm/icons/refresh-cw.mjs'
   import UserRound from 'lucide/dist/esm/icons/user-round.mjs'
@@ -101,13 +100,7 @@
   <p class="label">General access</p>
   <div class="access">
     <span class="orden-badge" class:is-on={anyone}><Icon icon={anyone ? Globe : Lock} size="md" /></span>
-    <LinkAccess store={share}>
-      {#snippet button(copy, label)}
-        <button class="share-link" type="button" onclick={copy} disabled={share.busy}>
-          <Icon icon={Link} />{label}
-        </button>
-      {/snippet}
-    </LinkAccess>
+    <LinkAccess store={share} />
   </div>
   {#if subnotes > 0}
     <p class="subnotes">Includes {subnotes} {subnotes === 1 ? 'subnote' : 'subnotes'}</p>
@@ -187,34 +180,10 @@
   .access :global(.pick) {
     flex: 1;
   }
-  .share-link {
-    flex: none;
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    height: 30px;
-    padding: 0 var(--space-3);
-    border: 1px solid var(--line-strong);
-    border-radius: var(--radius-md);
-    background: var(--surface);
-    color: var(--text-strong);
-    font-family: var(--font-ui);
-    font-size: var(--text-sm);
-    font-weight: var(--weight-strong);
-    cursor: default;
-  }
   :global([data-touch]) .access {
     flex-wrap: wrap;
   }
-  :global([data-touch]) .share-link {
+  :global([data-touch]) .access :global(.link) {
     flex: 1 0 100%;
-    justify-content: center;
-    height: var(--touch-target);
-  }
-  @media (hover: hover) {
-    .share-link:hover:not(:disabled) {
-      border-color: var(--accent);
-      color: var(--accent);
-    }
   }
 </style>

@@ -15,7 +15,7 @@
 <div class="copyable">
   {#if label}<span class="label">{label}</span>{/if}
   <code class="value orden-one-line" dir="ltr" class:plain>{value}</code>
-  {#if !plain}<CopyButton {value} />{/if}
+  {#if !plain}<CopyButton copy={value} look="chip" />{/if}
 </div>
 
 <style>

@@ -17,7 +17,7 @@ describe('an agent reading the clipboard', () => {
     expect(await clipboard(read)).toMatchObject({ ok: true, result: { text: 'a link' } })
   })
   test('is refused while the clipboard holds a secret Pass copied', async () => {
-    const board = { read: () => Promise.resolve(''), write: () => Promise.resolve() }
+    const board = { read: () => Promise.resolve(''), write: () => Promise.resolve(true) }
     await copySecret('hunter2', 0, board)
     holding('hunter2')
     await expect(clipboard(read)).rejects.toMatchObject({ code: 'protected' })

@@ -1,3 +1,4 @@
+import { dressCopy, showCopied } from '@orden/markdown/code'
 import { code, totpIn } from '@orden/pass/totp'
 import type { Content } from '@orden/pass/types'
 import { isPassId, linkOpenedIn, type LinkOpened } from '@orden/pass/wire'
@@ -39,7 +40,6 @@ const SAID: Record<Exclude<LinkShown, 'open'>, { head: string; body: string }> =
   },
 }
 const MASK = '••••••••••••'
-const COPIED_FOR = 1500
 function made<K extends keyof HTMLElementTagNameMap>(
   tag: K,
   className: string,
@@ -58,15 +58,14 @@ function said(root: HTMLElement, shown: Exclude<LinkShown, 'open'>): LinkShown {
   return shown
 }
 function copyButton(world: LinkWorld, value: () => string): HTMLButtonElement {
-  const button = made('button', 'link-button', 'Copy')
+  const button = made('button', 'link-button is-worded')
   button.type = 'button'
+  dressCopy(button, 'Copy')
   button.addEventListener('click', () => {
-    void world.clipboard?.writeText(value()).then(() => {
-      button.textContent = 'Copied'
-      setTimeout(() => {
-        button.textContent = 'Copy'
-      }, COPIED_FOR)
-    })
+    void world.clipboard?.writeText(value()).then(
+      () => showCopied(button),
+      () => undefined,
+    )
   })
   return button
 }

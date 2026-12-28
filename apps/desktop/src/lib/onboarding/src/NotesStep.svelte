@@ -56,7 +56,7 @@
       <div class="anyway">
         <div class="anyway-head">
           <span>Here’s how you can import it anyway</span>
-          <CopyButton value={prompt} />
+          <CopyButton copy={prompt} look="chip" />
         </div>
         <pre class="prompt">{prompt}</pre>
       </div>

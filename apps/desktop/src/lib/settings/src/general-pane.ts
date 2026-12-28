@@ -15,7 +15,7 @@ import { asChannel, switchWebChannel, updates, webChannel } from '../../updates/
 import type { Field, Group, Pane } from './fields'
 import { kept, labelled, mode } from './held'
 import { gpu } from './gpu.svelte'
-import { versionField } from './version.svelte'
+import { versionField } from './version'
 import { keptForGood } from '../../kept-for-good/src/api'
 import { formerGroups } from './former-group'
 import { leftBehind } from './former-left.svelte'

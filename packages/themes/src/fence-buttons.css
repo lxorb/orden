@@ -1,5 +1,6 @@
 .orden-fence-copy,
 .orden-fence-run {
+  --copy-mark: var(--icon-sm);
   display: grid;
   place-items: center;
   width: 22px;
@@ -18,7 +19,7 @@
 .orden-fence-header.orden-fence-hover .orden-fence-copy,
 .orden-fence-controls:hover .orden-fence-copy,
 .orden-fence-copy:focus-visible,
-.orden-fence-copy.orden-fence-copied,
+.orden-fence-copy.is-copied,
 .orden-fence-header.orden-fence-hover .orden-fence-run,
 .orden-fence-controls:hover .orden-fence-run,
 .orden-fence-run:focus-visible {
@@ -30,18 +31,6 @@
     opacity: 1;
   }
 }
-.orden-fence-copy svg {
-  width: 13px;
-  height: 13px;
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.4;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
 .orden-fence-copy:hover {
   color: var(--text-strong);
-}
-.orden-fence-copy.orden-fence-copied {
-  color: var(--success);
 }

@@ -5,13 +5,13 @@
     clearWord,
     CLIPBOARD_CLEAR,
     type ClipboardClear,
-    copyField,
     type LockWay,
     pass,
     RELOCK_AFTER,
     type RelockAfter,
     relockWord,
   } from '../../pass-sync/src/api'
+  import { CopyButton } from '../../ui-controls/src/api'
   import ChangePassword from './ChangePassword.svelte'
   import { Doing } from './doing.svelte'
   import { downloadRecovery } from './recovery'
@@ -116,9 +116,7 @@
   {#if recovery}
     <output class="code" dir="ltr">{recovery}</output>
     <div class="buttons orden-acts">
-      <button class="orden-chip" type="button" onclick={() => recovery && void copyField('Recovery key', recovery)}
-        >Copy</button
-      >
+      <CopyButton look="chip" copy={async () => recovery !== null && (await pass.copy(recovery))} />
       <button class="orden-chip" type="button" onclick={() => recovery && downloadRecovery(recovery)}>Download</button>
       <button class="orden-button" type="button" onclick={() => (recovery = null)}>I saved it</button>
     </div>

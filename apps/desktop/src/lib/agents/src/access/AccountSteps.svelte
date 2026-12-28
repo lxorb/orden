@@ -84,7 +84,7 @@
       <Fold label="Show config" {open} onpress={fold}>
         <p class="hint">For a client that takes a JSON block instead of a URL.</p>
         <pre>{config()}</pre>
-        <CopyButton value={config()} wide />
+        <CopyButton copy={config()} look="chip" alone />
 
         <p class="hint">A client that cannot sign in can be given a token instead. It is shown only once.</p>
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
@@ -100,7 +100,7 @@
         {#if connectors.freshToken}
           <div class="fresh" transition:slide={{ duration: dur(200), easing: cubicOut }}>
             <pre>{config(connectors.freshToken)}</pre>
-            <CopyButton value={config(connectors.freshToken)} wide />
+            <CopyButton copy={config(connectors.freshToken)} look="chip" alone />
           </div>
         {:else}
           <button class="orden-button" disabled={connectors.busy} onclick={() => connectors.createToken()}>

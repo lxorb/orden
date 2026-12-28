@@ -3,7 +3,7 @@ import { COPY_CODE } from '@orden/markdown/code'
 import { OrdenWidget } from './widget'
 import { EditorSelection } from '@codemirror/state'
 import { EditorView, runScopeHandlers } from '@codemirror/view'
-import { copyWords } from '../clipboard'
+import { copies } from '../clipboard'
 import { element } from '../element'
 import { glyph, iconElement } from '../icon'
 import { fenceCodeAt } from '../fence'
@@ -104,15 +104,10 @@ export class FenceHeaderWidget extends OrdenWidget {
     controls.append(label)
     if (isRunnableLanguage(this.language)) controls.append(this.runButton(view, opening))
     else if (isAiLanguage(this.language) && aiRuns()) controls.append(this.askButton(view, opening))
-    const copy = element('button', 'orden-fence-copy', { type: 'button', 'aria-label': COPY_CODE.label })
-    const draw = (copied: boolean) => {
-      copy.classList.toggle('orden-fence-copied', copied)
-      copy.title = copied ? COPY_CODE.copied : COPY_CODE.title
-      copy.replaceChildren(glyph(copied ? COPY_CODE.tick : COPY_CODE.sheets, COPY_CODE.box))
-    }
-    draw(false)
-    pressed(copy, () => void copyWords(fenceCodeAt(view.state, opening()), draw))
-    controls.append(copy)
+    const button = element('button', 'orden-fence-copy', { type: 'button' })
+    const copy = copies(button, COPY_CODE)
+    pressed(button, () => void copy(fenceCodeAt(view.state, opening())))
+    controls.append(button)
     const over = (event: Event) => {
       const target = event.target
       const line = target instanceof Element ? target.closest('.cm-line') : null

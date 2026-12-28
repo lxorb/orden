@@ -55,6 +55,7 @@ export type SettingControl =
       get(): string
       does: string
       button?: boolean
+      copies?: string
       press(): void
     }
 export type SettingField = SettingCommon & SettingControl

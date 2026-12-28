@@ -125,7 +125,7 @@
           <div class="code">
             <div class="head">
               <span class="label">{code.label}</span>
-              <CopyButton value={code.value} />
+              <CopyButton copy={code.value} short />
             </div>
             <code class="hex" dir="ltr">{breakable(code.value)}</code>
           </div>

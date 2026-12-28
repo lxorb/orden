@@ -40,6 +40,19 @@ const LAWS = {
         "const fenced = line.startsWith('```')",
     },
   },
+  'one-copy': {
+    files: ['packages/*/src/**/*.ts', DESKTOP, 'services/*/src/**/*.ts'],
+    ignores: [
+      ...TESTS,
+      'apps/desktop/src/lib/{pass-sync,ui-controls}/src/clipboard.ts',
+      'apps/desktop/src/lib/pass-links/src/link-page.ts',
+      'packages/editor/src/clipboard.ts',
+    ],
+    message: 'Copy through CopyButton or copyText() of ui-controls: they say whether the words were copied.',
+    broken: {
+      "MemberExpression[property.name='writeText']": 'void navigator.clipboard.writeText(words)',
+    },
+  },
   'front-takes': {
     files: [DESKTOP],
     ignores: TESTS,

@@ -5,6 +5,7 @@
   import { searching, untilLoaded } from '@orden/contracts'
   import FindBar from './FindBar.svelte'
   import { frontTakes, keyElsewhere, menu, scrollbar } from '../../ui-kit/src/api'
+  import { copyText } from '../../ui-controls/src/api'
   import { modes } from '../../modes/src/api'
   import { picturesDrawn } from '../../platform/src/api'
   import { placesIn } from '@orden/scan/search/find'
@@ -245,7 +246,7 @@
           icon: Copy,
           hint: shortcuts.hint('fixed.copy'),
           disabled: !chosen,
-          run: () => void navigator.clipboard.writeText(chosen),
+          run: () => void copyText(chosen),
         },
         {
           label: 'Leave reading',

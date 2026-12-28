@@ -39,6 +39,13 @@ const DRAWN: [Rule, string, string][] = [
   ['hand-made', '<div role="radio"></div>', '<div role="radiogroup"></div>'],
   ['kit-restyle', styled('.list :global(.orden-row) { height: 40px; }'), styled('.list { height: 40px; }')],
   ['kit-name', styled('.card { background: var(--surface); }'), styled('.card { flex: 1; }')],
+  ['copy', '<Tool label="Copy" path={COPY} onpress={go} />', '<CopyButton copy={words} />'],
+  [
+    'copy',
+    '<button class="orden-chip" onclick={go}><Icon icon={Two} />Copy</button>',
+    '<button class="orden-row" onclick={go}><Icon icon={Two} />Copy as text</button>',
+  ],
+  ['copy', "{@render act('Copy', COPY, go)}", "{@render act('Keep', KEEP, go)}"],
   ['icon', '<svg viewBox="0 0 16 16"><path d="M2 2l12 12" /></svg>', '<Glyph icon={Check} />'],
   ['icon', '<span class="tick">✓</span>', '<span class="tick">Done</span>'],
   ['new-style', styled('p { color: var(--text); }'), styled('p { flex: 1; }')],

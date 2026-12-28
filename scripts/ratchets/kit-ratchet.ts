@@ -15,6 +15,7 @@ export const RULES = {
   'hand-made': 'a control or widget drawn by hand: use the kit part or wear its kit class',
   'kit-restyle': 'a selector restyles a kit class outside the kit',
   'kit-name': 'a local class named after a kit part draws its own look',
+  copy: 'a copy button drawn by hand: use CopyButton, whose tick says that the words were copied',
   icon: 'an own icon: use Glyph or Icon from the kit',
   server: 'a raw value in a server page or email: use the tokens of the web kit',
   'new-style': 'a component outside the kit draws its own look',
@@ -81,6 +82,9 @@ const ICON_CHAR = new RegExp(
 )
 const SHAPE = /<(path|circle|ellipse|line|polyline|polygon|rect)\b/g
 const PATH_STRING = /(?<!d=)['"`]M\s?-?[\d.]+[\s,]*-?[\d.]+[\s,]*[-\d.\s,]*[lLhHvVcCaAzZqQsStTmM]/g
+const COPIES = /<(?!CopyButton\b)([A-Za-z][\w-]*)(?=\s)/g
+const COPY_NAME = /\s(?:title|aria-label|label)=["'{`]*Copy\b/
+const GIVES_THE_COPY = /\borden-row\b|\bcopier\?\.press\(\)/
 const ROLE = /\brole=["'{]?(dialog|alertdialog|menu|listbox|radio|tablist|switch)\b/
 const BUTTON =
   /orden-(button|glyph|row|action|setting|pill|tile|chip|task-chip|switch|checkbox|segmented|badge|keytip|edit-row|text|picture)\b/
@@ -366,6 +370,15 @@ export function scanText(path: string, text: string): Hit[] {
       const wears = CONTROL_KIT[one[1] ?? '']
       if (!wears?.test(after)) add('hand-made', one.index ?? 0, one[0])
     }
+    for (const one of markup.matchAll(COPIES)) {
+      const at = one.index ?? 0
+      const end = tagEnd(markup, at + one[0].length)
+      const attrs = markup.slice(at, end)
+      if (end === -1 || GIVES_THE_COPY.test(attrs)) continue
+      const words = one[1] === 'button' ? markup.slice(end + 1, markup.indexOf('</button', end)) : ''
+      if (COPY_NAME.test(attrs) || /^\s*(?:<[^>]*>\s*)*Copy\b/.test(words)) add('copy', at, attrs)
+    }
+    for (const one of markup.matchAll(/\{@render \w+\(\s*['"`]Copy\b/g)) add('copy', one.index ?? 0, one[0])
   }
   if (!ICON_KIT.test(path) && !picture) {
     for (const one of markup.matchAll(SHAPE)) add('icon', one.index ?? 0, `<${one[1] ?? ''}>`)

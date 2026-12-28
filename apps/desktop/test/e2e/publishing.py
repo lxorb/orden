@@ -64,6 +64,7 @@ def the_note_itself(browser) -> None:
     code = page.locator("#write pre > code").first
     code.hover()
     page.locator("#write pre").first.get_by_role("button", name="Copy code").click()
+    page.locator("#write pre").first.get_by_role("button", name="Copied").wait_for()
     DRIVE.wait_for(page, "navigator.clipboard.readText()", "the copied code")
     copied = page.evaluate("() => navigator.clipboard.readText()")
     DRIVE.check(f"{copied}\n" == code.text_content(), f"Copy code copied {copied[:80]!r}")
@@ -89,7 +90,8 @@ def the_note_itself(browser) -> None:
 @DRIVE.part(bare=True)
 def published_and_taken_back(browser) -> None:
     [token] = WORKER.people("Grace")
-    WORKER.space(token, "Letters", {"Letter.md": "# Letter\n\nfor everybody to read\n", "Diary.md": "# Diary\n\nmine\n"})
+    letter = "# Letter\n\nfor everybody to read\n\n```js\nlet a = 1\n```\n"
+    WORKER.space(token, "Letters", {"Letter.md": letter, "Diary.md": "# Diary\n\nmine\n"})
     page = WORKER.at(browser, token, "Letters", "Letter.md")
     page.locator("[data-note-head] button.act", has_text="Share").click()
     sheet = page.get_by_role("dialog", name="Share")
@@ -103,6 +105,9 @@ def published_and_taken_back(browser) -> None:
     stranger = DRIVE.page(browser, **kit.PHONE)
     stranger.goto(f"{WORKER.origin}/p/{slug.group(1)}")
     stranger.locator("#write", has_text="for everybody to read").wait_for()
+    stranger.locator(".orden-fence-copy").wait_for(state="attached")
+    wide, screen = stranger.evaluate("() => document.documentElement.scrollWidth"), kit.PHONE["viewport"]["width"]
+    DRIVE.check(wide <= screen, f"the published page is {wide} wide on a phone {screen} wide")
     name = sheet.get_by_role("switch", name="Show my name")
     shown = name.get_attribute("aria-checked") == "true"
     DRIVE.check(("Grace" in stranger.locator("body").inner_text()) == shown, "the page's name is not what the switch says")

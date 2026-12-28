@@ -1,8 +1,8 @@
 <script lang="ts">
-  import Copy from 'lucide/dist/esm/icons/copy.mjs'
   import Download from 'lucide/dist/esm/icons/download.mjs'
   import LifeBuoy from 'lucide/dist/esm/icons/life-buoy.mjs'
-  import { copyField } from '../../pass-sync/src/api'
+  import { pass } from '../../pass-sync/src/api'
+  import { CopyButton } from '../../ui-controls/src/api'
   import Gate from './Gate.svelte'
   import Glyph from './Glyph.svelte'
   import { downloadRecovery } from './recovery'
@@ -17,9 +17,7 @@
 >
   <output class="code" dir="ltr" aria-label="Recovery key">{code}</output>
   <div class="row">
-    <button class="orden-button is-quiet is-soft" type="button" onclick={() => void copyField('Recovery key', code)}>
-      <Glyph icon={Copy} />Copy
-    </button>
+    <CopyButton look="button" copy={() => pass.copy(code)} />
     <button class="orden-button is-quiet is-soft" type="button" onclick={() => downloadRecovery(code)}>
       <Glyph icon={Download} />Download
     </button>

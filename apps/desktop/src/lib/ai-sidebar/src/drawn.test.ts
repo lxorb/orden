@@ -8,7 +8,7 @@ describe('withCodeBars', () => {
   it('puts a bar with the language and a copy button over a fenced block', () => {
     const html = answerHtml('```ts\nlet a = 1\n```', { copy: 'Copy code' })
     expect(html).toContain('<div class="code" style="--lines: 1"><div class="code-bar"><span>ts</span>')
-    expect(html).toContain('aria-label="Copy code"')
+    expect(html).toContain('title="Copy code"')
     expect(html).toMatch(/<pre><code class="language-ts">[\s\S]*let[\s\S]*<\/code><\/pre><\/div>/)
   })
   it('escapes the label it is handed', () => {

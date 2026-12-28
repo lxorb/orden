@@ -33,7 +33,7 @@
       </p>
     {/if}
     <pre>{line}</pre>
-    <CopyButton value={line} wide />
+    <CopyButton copy={line} look="chip" alone />
   {/if}
 {/if}
 

@@ -28,7 +28,7 @@ export function typed(field: HTMLInputElement | null, text: string) {
 }
 export function button(name: string, within: ParentNode = target): HTMLButtonElement {
   const found = [...within.querySelectorAll('button')].find(
-    (one) => one.textContent.trim() === name || one.getAttribute('aria-label') === name,
+    (one) => one.textContent.trim() === name || one.getAttribute('aria-label') === name || one.title === name,
   )
   if (!found) throw new Error(`no ${name} button`)
   return found

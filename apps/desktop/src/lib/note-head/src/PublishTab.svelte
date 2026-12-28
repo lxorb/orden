@@ -1,12 +1,11 @@
 <script lang="ts">
   import { untrack } from 'svelte'
-  import Copy from 'lucide/dist/esm/icons/copy.mjs'
   import ExternalLink from 'lucide/dist/esm/icons/external-link.mjs'
   import Globe from 'lucide/dist/esm/icons/globe.mjs'
   import Scan from 'lucide/dist/esm/icons/scan.mjs'
   import { account, api, type PublishedView, type PublishOptions } from '../../accounts/src/api'
   import { workspace } from '../../workspace/src/api'
-  import { agoShort, copyText, Switch } from '../../ui-controls/src/api'
+  import { agoShort, CopyButton, Switch } from '../../ui-controls/src/api'
   import { canShareItem, syncedIds } from '../../sharing/src/api'
   import { protection } from '../../protect/src/api'
   import Icon from './Icon.svelte'
@@ -55,15 +54,7 @@
   <div class="live">Published<small>{agoShort(published.publishedAt, 'en')}</small></div>
   <div class="orden-field url">
     <span class="addr orden-one-line">{published.url.replace(/^https?:\/\//, '')}</span>
-    <button
-      class="orden-glyph icon"
-      type="button"
-      title="Copy link"
-      aria-label="Copy link"
-      onclick={() => void copyText(published.url)}
-    >
-      <Icon icon={Copy} />
-    </button>
+    <CopyButton label="Copy link" copy={published.url} short />
     <a class="orden-glyph icon" href={published.url} target="_blank" rel="noopener" title="Open" aria-label="Open">
       <Icon icon={ExternalLink} />
     </a>

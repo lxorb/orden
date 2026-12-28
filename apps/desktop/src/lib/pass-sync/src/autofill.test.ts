@@ -222,7 +222,7 @@ describe('the mark', () => {
   test('a 2FA field gets the code, and the code is copied when asked', async () => {
     const item = await kept(login({ username: 'alice', password: 'pw', totp: TOTP }))
     store.setSetting('copyTotpAfterFill', true)
-    const copied = vi.spyOn(store, 'copy').mockResolvedValue()
+    const copied = vi.spyOn(store, 'copy').mockResolvedValue(true)
     const autofill = made()
     await marked(frameAt('https://bank.com/2fa'), 'totp', ['totp'])
     await autofill.choose(TAB, item.id)

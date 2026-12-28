@@ -1,10 +1,10 @@
 import type { Into } from '@orden/contracts'
 import type { RenderOptions } from '@orden/markdown'
+import { copyFace } from '@orden/markdown/code'
 import { attributeText, escapeAll } from '@orden/markdown/html'
 import { viewHtml } from '../../chat-kit/src/api'
 import { notePicture } from '../../link-index/src/api'
 import { isKeptPicture } from '../../platform/src/api'
-import { COPY } from './paths'
 
 type LinkResolver = NonNullable<RenderOptions['resolveLink']>
 const MEDIA = /<(?:iframe|video|audio|source|picture|object|embed|image)\b[^>]*>/gi
@@ -33,14 +33,12 @@ function linesIn(code: string): number {
   return code.endsWith('\n') ? Math.max(lines, 1) : lines + 1
 }
 export function withCodeBars(html: string, copy: string, sized = false): string {
-  const label = escapeAll(copy)
   return html.replace(BLOCK, (_, language: string | undefined, code: string) => {
     const named = language ? ` class="language-${language}"` : ''
     const size = sized ? ` style="--lines: ${String(linesIn(code))}"` : ''
     return (
       `<div class="code"${size}><div class="code-bar"><span>${language ?? ''}</span>` +
-      `<button type="button" class="code-copy" data-copy title="${label}" aria-label="${label}">` +
-      `<svg viewBox="0 0 13 13"><path d="${COPY}"/></svg></button></div>` +
+      `<button type="button" class="orden-copy code-copy" title="${escapeAll(copy)}">${copyFace(copy)}</button></div>` +
       `<pre><code${named}>${code}</code></pre></div>`
     )
   })

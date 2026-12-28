@@ -15,11 +15,11 @@ import {
 
 export interface Clipboard {
   read(): Promise<string>
-  write(text: string): Promise<void>
+  write(text: string): Promise<boolean>
 }
 const system: Clipboard = {
   read: () => navigator.clipboard.readText(),
-  write: (text) => (text ? copyText(text) : navigator.clipboard.writeText('')),
+  write: (text) => (text ? copyText(text) : navigator.clipboard.writeText('').then(() => true)),
 }
 const DUE = 'orden:pass-copied'
 const COPIED = 'pass-copied'
@@ -65,12 +65,13 @@ export async function clearedWhenDue(clipboard: Clipboard = system, isOnTime = f
   forget(DUE)
   await noted(null)
 }
-export async function copySecret(text: string, seconds: number, clipboard: Clipboard = system): Promise<void> {
+export async function copySecret(text: string, seconds: number, clipboard: Clipboard = system): Promise<boolean> {
   copied = sha256Hex(text)
   if (seconds > 0) keep(DUE, String(Date.now() + seconds * 1000))
   else forget(DUE)
-  await Promise.all([clipboard.write(text), noted(seconds > 0 ? copied.slice(0, MARK) : null)])
+  const [written] = await Promise.all([clipboard.write(text), noted(seconds > 0 ? copied.slice(0, MARK) : null)])
   await clearedWhenDue(clipboard)
+  return written
 }
 export function startClearing(): void {
   const clear = () => unawaited(clearedWhenDue())

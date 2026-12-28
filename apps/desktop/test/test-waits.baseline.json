@@ -116,7 +116,6 @@
   "apps/desktop/src/lib/repaints/test/contract.test.ts": 2,
   "apps/desktop/src/lib/search/src/archived-rounds.test.ts": 1,
   "apps/desktop/src/lib/settings/src/defaults.effect.test.ts": 1,
-  "apps/desktop/src/lib/settings/src/version.test.ts": 1,
   "apps/desktop/src/lib/sharing/src/joining.test.ts": 9,
   "apps/desktop/src/lib/shortcuts/src/account-owed.test.ts": 1,
   "apps/desktop/src/lib/showcase/src/home-page.effect.test.ts": 7,

@@ -1,7 +1,7 @@
 import { showLarge } from '@orden/contracts'
 import { EditorSelection, type EditorState, type TransactionSpec } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
-import { copyWords } from '../../clipboard'
+import { copies } from '../../clipboard'
 import { element } from '../../element'
 import { glyph } from '../../icon'
 import { pressedByPointer } from '../../press'
@@ -26,8 +26,6 @@ function showSize(target: HTMLElement, zoom: number, natural: number | undefined
 }
 const ICONS = {
   open: ['M6 2.5H2.5V6', 'M8 2.5h3.5V6', 'M6 11.5H2.5V8', 'M8 11.5h3.5V8'],
-  link: ['M5.5 8.5l3-3', 'M6.5 4.5l1-1a2.1 2.1 0 013 3l-1 1', 'M7.5 9.5l-1 1a2.1 2.1 0 01-3-3l1-1'],
-  copied: ['M2.5 7.5l3 3 6-6'],
   source: ['M4.5 4L2 7l2.5 3', 'M9.5 4L12 7l-2.5 3'],
   trash: ['M2.5 4h9', 'M5.5 4V2.5h3V4', 'M4 4l.5 7.5h5L10 4'],
   missing: ['M2 3.5h10v7H2z', 'M4 9l2.5-3 2 2 1.5-1.5L11.5 9', 'M4.5 5.5h.01'],
@@ -206,8 +204,7 @@ export class ImageWidget extends OrdenWidget {
   private toolbar(view: EditorView, frame: HTMLElement): { tools: HTMLElement; size: HTMLButtonElement } {
     const tools = element('span', 'orden-image-tools')
     const button = (className: string, title: string, content: Node | string, action: (image: ImageSpan) => void) => {
-      const attributes = { type: 'button', title, 'aria-label': title }
-      const control = element('button', `orden-image-tool ${className}`, attributes, content)
+      const control = element('button', `orden-image-tool ${className}`, { type: 'button', title }, content)
       control.addEventListener('pointerdown', (event) => {
         event.preventDefault()
         event.stopPropagation()
@@ -229,13 +226,8 @@ export class ImageWidget extends OrdenWidget {
       const picture = partsOf(frame)?.image
       if (picture && !frame.classList.contains('is-broken')) void showLarge(picture.src, image.alt)
     })
-    const copy = button('orden-image-copy', 'Copy link', glyph(ICONS.link), (image) => {
-      void copyWords(image.src, (copied) => {
-        copy.classList.toggle('is-copied', copied)
-        copy.title = copied ? 'Copied' : 'Copy link'
-        copy.replaceChildren(glyph(copied ? ICONS.copied : ICONS.link))
-      })
-    })
+    const link = button('orden-image-copy', 'Copy link', '', (image) => void copy(image.src))
+    const copy = copies(link, link.title)
     button('orden-image-source', 'Edit markdown', glyph(ICONS.source), (image) => {
       view.focus()
       view.dispatch({

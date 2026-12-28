@@ -1887,11 +1887,15 @@
     color var(--dur-instant) var(--ease-out);
 }
 .orden-image-tool:hover:not(:disabled) {
+  --copy-done: var(--accent-ink);
   background: var(--accent);
   color: var(--accent-ink);
 }
 .orden-image-tool:disabled {
   color: var(--muted);
+}
+.orden-image-copy {
+  --copy-mark: 14px;
 }
 .orden-image-tool svg {
   width: 14px;
@@ -1901,9 +1905,6 @@
   stroke-width: 1.4;
   stroke-linecap: round;
   stroke-linejoin: round;
-}
-.orden-image-tool.is-copied {
-  color: var(--success);
 }
 .orden-image-delete:hover {
   background: var(--danger);

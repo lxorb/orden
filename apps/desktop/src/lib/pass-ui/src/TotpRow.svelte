@@ -1,11 +1,11 @@
 <script lang="ts">
-  import Copy from 'lucide/dist/esm/icons/copy.mjs'
   import { code, totpIn } from '@orden/pass/totp'
   import { loadedFor, whileShown } from '../../platform/src/api'
-  import { copyField } from '../../pass-sync/src/api'
-  import Act from './Act.svelte'
+  import { pass } from '../../pass-sync/src/api'
+  import { CopyButton } from '../../ui-controls/src/api'
 
   const { secret, label = '2FA code' }: { secret: string; label?: string } = $props()
+  let copier = $state<{ press(): void }>()
   const totp = $derived(totpIn(secret))
   let beat = $state(Date.now())
   const made = loadedFor(
@@ -25,7 +25,7 @@
 
 <div class="field totp" data-field={label}>
   {#if totp}
-    <button class="pass-tap" type="button" title="Copy {label}" onclick={() => now && void copyField(label, now.code)}>
+    <button class="pass-tap" type="button" title="Copy {label}" onclick={() => copier?.press()}>
       <span class="pass-label">{label}</span>
       <span class="value" dir="ltr">{shown || '••• •••'}</span>
     </button>
@@ -34,7 +34,11 @@
       <circle class="left" cx="12" cy="12" r="9" stroke-dasharray={RING} stroke-dashoffset={RING * (1 - left)} />
       <text x="12" y="12">{now?.remaining ?? ''}</text>
     </svg>
-    <Act icon={Copy} label="Copy {label}" onclick={() => now && void copyField(label, now.code)} />
+    <CopyButton
+      bind:this={copier}
+      label="Copy {label}"
+      copy={async () => now !== undefined && (await pass.copy(now.code))}
+    />
   {:else}
     <div class="pass-tap">
       <span class="pass-label">{label}</span>

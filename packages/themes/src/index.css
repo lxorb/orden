@@ -1,5 +1,6 @@
 @import './tokens.css';
 @import './base.css';
 @import './document.css';
+@import './copy-button.css';
 @import './fence-buttons.css';
 @import './editor.css';
