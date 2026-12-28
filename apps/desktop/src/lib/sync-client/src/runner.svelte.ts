@@ -82,7 +82,7 @@ import { deviceOfSyncStore, forgetSyncStore, openSyncStore } from './store'
 import { eachDue } from './rounds'
 import { Cadence, FALLBACK, nextPassIn } from './cadence'
 import { pairsLeft } from './left-pairs'
-import { account, ApiError, usage } from '../../accounts/src/api'
+import { account, api, ApiError, usage } from '../../accounts/src/api'
 import { holder, sendName, spacesOwe } from '../../space-owed/src/api'
 import {
   accountHolds,
@@ -293,15 +293,19 @@ class Runner {
     carriedKept(engine.core, carried)
     await engine.core.commit()
   }
-  handOver(guestId: string, userId: string): Promise<void> {
-    return this.inLane(() => this.handOverNow(`guest:${guestId}`, userId))
+  handOver(guestId: string): Promise<boolean> {
+    return this.inLane(() => this.handOverNow(`guest:${guestId}`))
   }
-  private async handOverNow(guest: string, userId: string): Promise<void> {
+  private async handOverNow(guest: string): Promise<boolean> {
+    if (account.isGone(guest)) return true
+    const { signIn, who } = account
+    if (!signIn || who === null || account.ownerNow(guest) !== who) return false
+    const { spaces } = await api.listSpaces(signIn)
     const giving = new AbortController()
     const late = setTimeout(() => giving.abort(), SIGN_OUT_WAITS)
     const lead = await leadSync(giving.signal, guest)
     clearTimeout(late)
-    if (!lead) return
+    if (!lead) return false
     try {
       const store = await openSyncStore(guest)
       const engine = await Engine.start(
@@ -310,11 +314,12 @@ class Runner {
       )
       try {
         await engine.flush()
-        const reached = new Set(account.spaces.map((one) => one.id))
+        const reached = new Set(spaces.map((one) => one.id))
         const found = await leftAsSent(engine.core, (id) => engine.core.firsts.has(id) && reached.has(id))
-        if (!Object.keys(found).length) return
         const { leaveRecord } = await leftRecord()
-        leaveRecord(userId, (held) => ({ ...found, ...held }))
+        if (!signIn.stands()) return false
+        if (Object.keys(found).length) leaveRecord(who, (held) => ({ ...found, ...held }))
+        return true
       } finally {
         await engine.quit().catch(() => undefined)
         engine.stop()

@@ -85,18 +85,16 @@ class Sync {
       return
     }
     const mine = this.generation
-    void this.handedOver(was, user.id).then(() => {
+    void this.handedOver(was).then(() => {
       if (mine === this.generation) this.startEngine()
     })
   }
-  private async handedOver(guestId: string, userId: string): Promise<void> {
+  private async handedOver(guestId: string): Promise<void> {
     try {
-      const { runner } = await import('../../sync-client/src/api')
-      await runner.handOver(guestId, userId)
+      const { runner } = await untilLoaded(() => import('../../sync-client/src/api'))
+      if (await runner.handOver(guestId)) forget(GUEST_WAS)
     } catch (error) {
       log('warn', `sync: what the guest here left unsent was not handed over - ${String(error)}`)
-    } finally {
-      forget(GUEST_WAS)
     }
   }
   private leaveEngine(): Promise<unknown> | null {
