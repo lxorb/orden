@@ -1,17 +1,19 @@
 import { mergedKeyring } from '@orden/pass/keyring'
+import { sealedRevOf } from '@orden/pass/keys'
 import { eachIn } from '@orden/pass/shape'
-import type { Attachment } from '@orden/pass/types'
+import type { Attachment, Envelope } from '@orden/pass/types'
 import type { ItemRow as WireItem, KeyringRow as AccountKeyring } from '@orden/pass/wire'
 import { itemRowIn, keyringRowIn, vaultRowIn } from '@orden/pass/wire'
 import { refOf, type Done, type ItemRef, type ItemRow, type KeyringRow, type Meta, type VaultRow } from './local'
 import { forgottenItemFiles, queuedUploads, unsentFiles } from './file-queue'
 import { pushedFiles } from './file-sync'
-import { mergedEnvelope, type Merged } from './merge'
+import { mergedEnvelope, same, type Merged } from './merge'
 import { accountHolds, mergedRow } from './one-place'
 import { keptAnew, keptUnsent } from './own-vault'
 import { mergedMeta } from './pull'
 import { itemsBack } from './removed'
 import { historyUnder, holdsAll, keptUnder, openedRow, openedVault, replacedIn, tombstoneOf, versionsOf } from './rows'
+import type { HeldVaults } from './rows'
 import type { Landed } from './sync'
 import { NO_SUCH_ITEM, NOT_YOUR_ROLE, OWNER_STAYS, ROTATED, saidOf, STALE, TAKEN } from './sync'
 import type { Exchange, SyncWorld } from './sync-world'
@@ -101,11 +103,27 @@ async function pastSeenHere(world: SyncWorld, row: WireItem): Promise<number> {
   if (past < 0) world.distrusted?.({ vault: row.vault, item: row.id, reason: 'replayed' })
   return past
 }
-async function seenMeta(world: SyncWorld, current: WireItem): Promise<Meta[] | null> {
-  const { vault, id, body, rev } = current
-  const isOwn = (await itemAskedOf(world.rows, current))?.body === body
+const told = (one: Envelope) => ({ ...one, attachments: one.attachments.map((it) => it.id) })
+async function isAsked({ rows }: SyncWorld, held: HeldVaults | null, current: WireItem): Promise<boolean | 'again'> {
+  const asked = await itemAskedOf(rows, current)
+  if (!asked || sealedRevOf(asked.body) !== sealedRevOf(current.body)) return false
+  if (asked.body === current.body) return true
+  const vault = (await rows.vaults()).find((one) => one.id === current.vault)
+  const box = held && vault && (await openedVault(held, vault))
+  if (!box || box.row.keyVersion < current.keyVersion) return 'again'
+  const mine = await openedRow(box.key, { ...current, ...asked })
+  const there = await openedRow(box.key, current)
+  return mine !== null && there !== null && same(told(mine.envelope), told(there.envelope))
+}
+async function seenMeta(
+  world: SyncWorld,
+  held: HeldVaults | null,
+  current: WireItem,
+): Promise<Meta[] | 'new' | 'again'> {
+  const { vault, id, rev } = current
   const past = await pastSeenHere(world, current)
-  if (!isOwn && past > 0) return null
+  const isOwn = past <= 0 || (await isAsked(world, held, current))
+  if (isOwn !== true) return isOwn ? 'again' : 'new'
   const base = past < 0 ? await itemBaseOf(world.rows, vault, id) : null
   return itemBaseMeta(vault, id, { ...baseOf(base ?? current), rev })
 }
@@ -175,7 +193,7 @@ async function seenInside({ rows }: SyncWorld, vault: string): Promise<Record<st
 }
 async function newerVault(world: SyncWorld, id: string, said: unknown): Promise<Sent> {
   const { rows } = world
-  return await world.exclusive(async () => {
+  return await world.exclusive(async (held) => {
     const now = (await rows.vaults()).find((one) => one.id === id)
     if (!now?.pending || !now.deleted) return { answer: 'again' }
     const meta: Meta[] = []
@@ -184,10 +202,11 @@ async function newerVault(world: SyncWorld, id: string, said: unknown): Promise<
     for (const one of eachIn(said, itemRowIn)) {
       const current = { ...one, vault: id }
       const row = await rows.item(id, one.id)
-      const seen = row?.deleted ? await seenMeta(world, current) : null
-      if (seen) meta.push(...seen)
+      const seen = row?.deleted ? await seenMeta(world, held, current) : 'new'
+      if (seen === 'again') return { answer: seen }
+      if (seen !== 'new') meta.push(...seen)
       else stays = true
-      if (!seen && row?.deleted !== false) items.push({ ...current, pending: false })
+      if (seen === 'new' && row?.deleted !== false) items.push({ ...current, pending: false })
     }
     return stays ? await vaultBack(world, now, items, meta) : { change: { meta }, answer: 'again' }
   })
@@ -264,7 +283,7 @@ async function answered(world: Exchange, at: ItemRow, asked: ItemBase): Promise<
   })
   const there = all.find((one) => one.id === at.id && !one.deleted)
   if (there?.rev === 1 && there.body !== asked.body && (await pastSeenHere(world, there)) > 0) {
-    await revived(world, at, there)
+    await world.exclusive(() => revived(world, at, there))
     return
   }
   const meta = itemBaseMeta(at.vault, at.id, there ? { ...asked, rev: 1 } : null)
@@ -338,12 +357,10 @@ async function metItem(
   world.gone.add(refOf(at))
   return 'again'
 }
-async function revived(world: SyncWorld, sent: ItemRow, current: WireItem): Promise<Sent> {
-  return await world.exclusive(async () => {
-    const now = await world.rows.item(sent.vault, sent.id)
-    if (!now?.pending || !now.deleted) return { answer: 'sent' }
-    return { change: { items: [{ ...current, pending: false }] }, answer: 'sent' }
-  })
+async function revived({ rows }: SyncWorld, sent: ItemRow, current: WireItem): Promise<Done<Sent>> {
+  const now = await rows.item(sent.vault, sent.id)
+  if (!now?.pending || !now.deleted) return { answer: 'sent' }
+  return { change: { items: [{ ...current, pending: false }] }, answer: 'sent' }
 }
 async function pushedTombstone(world: Exchange, row: ItemRow): Promise<Sent> {
   const base = await accountHolds(world, row)
@@ -355,9 +372,11 @@ async function pushedTombstone(world: Exchange, row: ItemRow): Promise<Sent> {
   if (answer.error !== STALE) return 'stuck'
   const current = itemRowIn(answer.current)
   if (!current || current.deleted) return await settledTombstone(world, row, current?.rev ?? null)
-  const meta = await seenMeta(world, current)
-  if (!meta) return await revived(world, row, current)
-  return await world.exclusive(() => Promise.resolve({ change: { meta }, answer: 'again' }))
+  return await world.exclusive<Sent>(async (held) => {
+    const seen = await seenMeta(world, held, current)
+    if (seen === 'new') return await revived(world, row, current)
+    return seen === 'again' ? { answer: seen } : { change: { meta: seen }, answer: 'again' }
+  })
 }
 interface Leaving {
   row: ItemRow

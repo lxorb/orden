@@ -35,6 +35,7 @@ export interface Put extends ItemRef {
   envelope: Envelope
   itemKey?: Uint8Array<ArrayBuffer>
   fresh?: true
+  history?: readonly Kept[] | undefined
 }
 export interface Sealed {
   change: Required<Pick<Change, 'items' | 'versions' | 'dropVersions'>>
@@ -106,7 +107,7 @@ export async function openedRow(vaultKey: Uint8Array<ArrayBuffer>, row: SealedRo
     return null
   }
 }
-interface Kept extends Omit<OpenedItem, 'rev'> {
+export interface Kept extends Omit<OpenedItem, 'rev'> {
   at: number
   refused?: true | undefined
 }
@@ -322,6 +323,7 @@ export async function sealPuts(rows: DeviceRows, held: Held, puts: readonly Put[
     const sealing = { keyVersion, rev: nextRevOf(Math.max(rev, past), prior?.body ?? '', was?.row.body ?? '') }
     const sealed = await sealItem(box.key, vault, id, envelope, sealing, put.itemKey ?? renewed ?? was?.key)
     const row = pendingRow(put, { rev, keyVersion, at }, sealed)
+    if (put.history) versions.push(...(await versionsOf(rows, box.key, put, put.history)))
     if (from) {
       items.push(tombstoneOf(from.row, at))
       dropVersions.push(from.row)

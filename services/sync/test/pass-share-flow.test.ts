@@ -32,6 +32,15 @@ const checked = (device: Device, who: Person, email: string) => flow.checked(dev
 const invited = (a: Device, vault: string, email: string, role: Role) => flow.invited(a, vault, email, role)
 const accepted = (device: Device, who: Person, vault: string) => flow.accepted(device, who, vault)
 const joined = (a: Device, vault: string, who: Person, role: Role) => flow.joined(a, vault, who, role)
+async function historyOf(device: Device, vault: string, id: string): Promise<string[]> {
+  const box = device.held!.vaults.get(vault)!
+  const passwords: string[] = []
+  for (const version of device.rows.versionRows.filter((one) => one.vault === vault && one.id === id)) {
+    const opened = await k.openVersion(box.key, vault, id, version.rev, version.key, version.body)
+    passwords.push((opened.envelope.content as Login).password)
+  }
+  return passwords.sort()
+}
 describe('sharing a vault', () => {
   test('with somebody who has Pass: invited, accepted, and the items open for them', async () => {
     const { a, vault, id } = await family()
@@ -156,6 +165,8 @@ describe('sharing a vault', () => {
       [false, 'unsent'],
       [true, 'one'],
     ])
+    const unsent = a.items.find((one) => one.vault !== vault)!
+    expect(await historyOf(a, unsent.vault, unsent.id)).toEqual(['one'])
   })
   test('an item moved back while a member learns that it was moved out is there for the member', async () => {
     const { a, vault, id } = await family()
@@ -288,6 +299,64 @@ describe('sharing a vault', () => {
     await a.remove(id)
     expect(await synced(a, ada)).toBe('synced')
     expect((await apiOf(ada).allVaultItems(vault)).some((one) => one.id === id && !one.deleted)).toBe(false)
+  })
+  test.each([
+    ['stays deleted', 'this device', false],
+    ['stays deleted', 'another device', false],
+    ['comes back with what somebody else wrote', 'another device', true],
+  ])(
+    'an item deleted after a change whose answer never came %s when %s renewed the key first (lxorb/orden-issues#3099)',
+    async (_, who, isBack) => {
+      const { a, vault, id } = await family()
+      await joined(a, vault, bob, 'editor')
+      const again = new k.TestDevice(FAST)
+      await synced(again, ada)
+      expect(await again.unlock(PASSWORD)).toBe(true)
+      await synced(again, ada)
+      const noted = (note: string) => (now: Item) => ({ ...now, content: { ...now.content, note } })
+      await a.change(id, noted('mine'))
+      flow.tamper = ({ method }, answer) => {
+        if (method === 'PUT') throw new TypeError('the answer was lost')
+        return answer
+      }
+      await expect(synced(a, ada)).rejects.toThrow('lost')
+      flow.tamper = null
+      await a.remove(id)
+      await synced(again, ada)
+      if (isBack) {
+        await again.change(id, noted('theirs'))
+        await synced(again, ada)
+      }
+      await k.removedMember(sharing(who === 'this device' ? a : again, ada), vault, bob.email)
+      a.lock()
+      await synced(a, ada)
+      expect((await apiOf(ada).allVaultItems(vault)).map((one) => one.id)).toContain(id)
+      expect(await a.unlock(PASSWORD)).toBe(true)
+      expect(await synced(a, ada)).toBe('synced')
+      expect(await synced(again, ada)).toBe('synced')
+      for (const one of [a, again]) expect(one.items.some((item) => item.id === id)).toBe(isBack)
+      expect((await apiOf(ada).allVaultItems(vault)).some((one) => one.id === id)).toBe(isBack)
+    },
+  )
+  test('an item pinned by another device stays when this one put it in the trash, heard no answer and deleted it', async () => {
+    const { a, vault, id } = await family()
+    const again = new k.TestDevice(FAST)
+    await synced(again, ada)
+    expect(await again.unlock(PASSWORD)).toBe(true)
+    await synced(again, ada)
+    await again.change(id, (now) => ({ ...now, pinned: true }))
+    expect(await synced(again, ada)).toBe('synced')
+    await a.change(id, (now) => ({ ...now, trashed: 5 }))
+    flow.tamper = ({ method }, answer) => {
+      if (method === 'PUT') throw new TypeError('the answer was lost')
+      return answer
+    }
+    await expect(synced(a, ada)).rejects.toThrow('lost')
+    flow.tamper = null
+    await a.remove(id)
+    for (const one of [a, again, a]) expect(await synced(one, ada)).toBe('synced')
+    for (const one of [a, again]) expect(one.items.find((item) => item.id === id)).toMatchObject({ pinned: true })
+    expect((await apiOf(ada).allVaultItems(vault)).map((one) => one.id)).toContain(id)
   })
   test('an item moved, changed and moved back while the account does not answer is the same on all devices', async () => {
     const { a, id, vault } = await family()
@@ -525,7 +594,7 @@ describe('removing a member', () => {
     expect(content(again, fresh).title).toBe('After')
     expect(content(again, id).note).toBe('unsent')
   })
-  test('leaves them what they had not sent yet, in a vault of their own, and nothing else', async () => {
+  test('leaves them what they had not sent yet, with its history, in a vault of their own, and nothing else', async () => {
     const { a, vault, id } = await family()
     const kept = await a.create(vault, login('Kept'))
     expect(await synced(a, ada)).toBe('synced')
@@ -543,7 +612,9 @@ describe('removing a member', () => {
     expect(names(b)).toEqual(['Personal'])
     expect(b.items.map((one) => one.content.title).sort()).toEqual(['Bank', 'Made'])
     expect(b.items.map((one) => one.id)).not.toContain(kept)
-    expect(b.items.find((one) => one.content.title === 'Bank')?.content).toMatchObject({ password: 'mine' })
+    const mine = b.items.find((one) => one.content.title === 'Bank')!
+    expect(mine.content).toMatchObject({ password: 'mine' })
+    expect(await historyOf(b, mine.vault, mine.id)).toEqual(['one'])
     expect((await apiOf(ada).allVaultItems(vault)).map((one) => one.id).sort()).toEqual([id, kept].sort())
   })
   test('gives back what they had moved in, whole, and what was refused, but not what others wrote since', async () => {
@@ -656,15 +727,6 @@ describe('a member’s history after the key is renewed', () => {
       modified: Date.now(),
     }))
     expect(await synced(a, ada)).toBe('synced')
-  }
-  async function historyOf(device: Device, vault: string, id: string): Promise<string[]> {
-    const box = device.held!.vaults.get(vault)!
-    const passwords: string[] = []
-    for (const version of device.rows.versionRows.filter((one) => one.vault === vault && one.id === id)) {
-      const opened = await k.openVersion(box.key, vault, id, version.rev, version.key, version.body)
-      passwords.push((opened.envelope.content as Login).password)
-    }
-    return passwords.sort()
   }
   async function renewed() {
     const { a, vault, id } = await family()

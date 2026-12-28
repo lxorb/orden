@@ -11,12 +11,14 @@ import type { Held, HeldVault, SealedRow } from './rows'
 import { heldWith, metaOf, openedVault, replacedVersion, tombstoneOf } from './rows'
 import { mayEdit } from './share-rules'
 import type { Exchange } from './sync-world'
-import type { VaultBase } from './synced'
+import type { ItemBase, VaultBase } from './synced'
 import {
   accountKeyringMeta,
   baseOf,
   cursorMeta,
   invitesMeta,
+  itemAskedMeta,
+  itemAskedOf,
   itemBaseMeta,
   itemBaseOf,
   pastSeen,
@@ -127,9 +129,14 @@ async function rekeyedInside(
       const key = await rekeyed(from, to, vault, one.id, version.key)
       if (key !== null) change.versions.push({ ...version, key })
     }
-    const base = one.pending ? await itemBaseOf(rows, vault, one.id) : null
-    const baseKey = base && (await rekeyed(from, to, vault, one.id, base.key))
-    if (base && baseKey) change.meta.push(...itemBaseMeta(vault, one.id, { ...base, key: baseKey }))
+    const under = async (was: ItemBase | null) => {
+      const key = was && (await rekeyed(from, to, vault, one.id, was.key))
+      return was && key !== null ? { ...was, key } : null
+    }
+    const base = one.pending ? await under(await itemBaseOf(rows, vault, one.id)) : null
+    const asked = one.pending ? await under(await itemAskedOf(rows, one)) : null
+    if (base) change.meta.push(...itemBaseMeta(vault, one.id, base))
+    if (asked) change.meta.push(itemAskedMeta(one, asked))
     const renewed = !one.deleted && one.keyVersion < keyVersion && (await renewedItem(from, to, keyVersion, one))
     if (!renewed) continue
     const now = { ...one, ...renewed, keyVersion }
