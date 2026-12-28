@@ -9,7 +9,7 @@ Element.prototype.scrollIntoView = () => undefined
 Range.prototype.getClientRects = () => [] as unknown as DOMRectList
 Range.prototype.getBoundingClientRect = () => new DOMRect()
 const { providePort } = await import('@orden/contracts')
-const { keyboard, workspace } = await import('../../workspace/src/api')
+const { focusShown, keyboard, workspace } = await import('../../workspace/src/api')
 const { cycleTab } = await import('../../tab-cycle/src/api')
 const { asks } = await import('../../ui-kit/src/api')
 const { viewport } = await import('../../ui-kit/src/viewport.svelte')
@@ -104,6 +104,10 @@ test('the keyboard is wanted for the page in front of the pane in use, however i
   flushSync()
   expect(workspace.panes.focusedId).toBe(other)
   expect(await wants()).toBe(beside)
+  asked.mockClear()
+  focusShown()
+  expect(await wants()).toBe(beside)
+  expect(workspace.panes.focusedId).toBe(other)
   workspace.activate(page)
   expect(await wants()).toBe(page)
   workspace.activate(beside ?? '')
@@ -140,4 +144,18 @@ test('a press on a field over the page of another pane never sends the keyboard 
   workspace.focusPane(workspace.tabs.find((tab) => tab.id === page)?.paneId ?? '')
   expect(await wants()).toBe('the app')
   expect(asked.mock.calls.filter(([command, args]) => command === 'keyboard_wants' && args?.tab === page)).toEqual([])
+})
+test('a keyboard that lost its place goes back to the note it was in, not to the pane under the pointer', () => {
+  workspace.openBlank('One', 'The first note.')
+  const written = workspace.panes.focusedId
+  workspace.split('row')
+  const pointed = workspace.panes.focusedId
+  target.innerHTML = [written, pointed]
+    .map((id) => `<div data-pane="${id}"><div class="cm-content" contenteditable="true" tabindex="0"></div></div>`)
+    .join('')
+  workspace.focusPane(written)
+  workspace.panes.pointAt(pointed)
+  expect(focusShown()).toBe(true)
+  expect(document.activeElement).toBe(target.querySelector(`[data-pane="${written}"] .cm-content`))
+  expect(workspace.panes.focusedId).toBe(pointed)
 })

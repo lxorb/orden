@@ -27,12 +27,12 @@ function standing(box: HTMLElement): boolean {
   if (box.childElementCount === 0) return false
   return getComputedStyle(box).visibility !== 'hidden'
 }
-function boxOf(name: Region): HTMLElement | null {
+function boxOf(name: Region, inPane = workspace.panes.focusedId): HTMLElement | null {
   for (const found of document.querySelectorAll<HTMLElement>(`[data-region="${name}"]`)) {
     if (!standing(found)) continue
     if (found.dataset.panel !== undefined && found.dataset.panel !== workspace.panel) continue
     const pane = found.dataset.strip ?? paneAround(found)?.id
-    if (pane !== undefined && pane !== workspace.panes.focusedId) continue
+    if (pane !== undefined && pane !== inPane) continue
     return found
   }
   return null
@@ -47,13 +47,13 @@ function regionHere(): Region | null {
   const name = box.getAttribute('data-region') ?? 'editor'
   return isRegion(name) ? name : null
 }
-function within(name: Region, panel?: Panel): HTMLElement | null {
-  const region = boxOf(name)
+function within(name: Region, panel?: Panel, pane?: string): HTMLElement | null {
+  const region = boxOf(name, pane)
   return (panel ? region?.querySelector<HTMLElement>(`[data-panel="${panel}"]`) : null) ?? region
 }
-function entryOf(name: Region, panel?: Panel): HTMLElement | null {
-  const own = within(name, panel)
-  const region = own ?? (name === 'editor' ? boxOfPane(workspace.panes.focusedId) : null)
+function entryOf(name: Region, panel?: Panel, pane = workspace.panes.focusedId): HTMLElement | null {
+  const own = within(name, panel, pane)
+  const region = own ?? (name === 'editor' ? boxOfPane(pane) : null)
   const box = shownIn(region, '.column.is-active') ?? region
   if (!box) return null
   const writing = shownIn(box, '.cm-content, .xterm textarea, [data-entry]')
@@ -70,9 +70,9 @@ function stopGoing(): void {
   if (going) cancelAnimationFrame(going.frame)
   going = null
 }
-function focusRegion(name: Region, panel?: Panel, still = false): boolean {
+function focusRegion(name: Region, panel?: Panel, still = false, pane?: string): boolean {
   stopGoing()
-  const entry = entryOf(name, panel)
+  const entry = entryOf(name, panel, pane)
   if (!entry) return false
   const page = entry.dataset.webTab
   if (page !== undefined) {
@@ -83,16 +83,20 @@ function focusRegion(name: Region, panel?: Panel, still = false): boolean {
   if (name !== 'editor') staysOn(within(name, panel) ?? entry)
   return document.activeElement === entry
 }
-export function focusEditor(still = false): boolean {
+export function focusEditor(): boolean {
   const page = pageInFront()
-  if (page === null) return focusRegion('editor', undefined, still)
+  if (page === null) return focusRegion('editor')
   stopGoing()
   workspace.activate(page)
   return true
 }
 export const editorTakes = (): void => frontTakes({ focus: () => focusEditor() })
 export function focusShown(): boolean {
-  return going !== null || focusEditor(true)
+  if (going !== null) return true
+  const { id, activeTabId } = workspace.panes.keyed
+  if (pageInFront(workspace.tabById(activeTabId)) === null) return focusRegion('editor', undefined, true, id)
+  workspace.panes.activate(id, activeTabId)
+  return true
 }
 export function focusList(): boolean {
   return focusRegion('list')
