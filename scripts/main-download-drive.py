@@ -271,6 +271,57 @@ def moved_while_saving(app: Driven, downloads: pathlib.Path) -> list[str]:
     if not there or look != there[1]:
         wrong.append(f"after held.bin was done the tab's page is at {look}, not {there}")
     return wrong
+def ended_with_its_window(app: Driven) -> list[str]:
+    over = threading.Event()
+    app.ends.append(over.set)
+    def file() -> Iterator[bytes]:
+        while not over.wait(0.2):
+            yield HELD
+    def endless(handler: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str], bytes | Iterator[bytes]]:
+        if handler.path.endswith(".bin"):
+            return 200, {"content-type": "application/octet-stream", "content-disposition": f'attachment; filename="{handler.path[1:]}"'}, file()
+        return 200, {}, b"<!doctype html><title>Endless</title><p>a page with a file without an end"
+    site = app.site(endless).url
+    here = "window.__TAURI_INTERNALS__.metadata.currentWindow.label"
+    def page() -> str:
+        tab = json.dumps(app.opened(site))
+        if not app.until(f"const page = orden.pages.of({tab}); return page.title === 'Endless' && page.live && page.sent?.visible ? true : null", 60):
+            raise SystemExit("the page with a file without an end never loaded")
+        return tab
+    def begun(name: str) -> None:
+        app.eval(f"await orden.invoke('web_navigate', {{ tab: {page()}, url: {json.dumps(site + name)} }}); return true", 30)
+        if not app.until(f"return (await orden.invoke('web_downloads')).some((one) => one.name === {json.dumps(name)} && one.state === 'going') ? true : null", 60):
+            raise SystemExit(f"{name} never started")
+    def another() -> None:
+        app.eval("await window.__TAURI_INTERNALS__.invoke('new_window'); return true", 30)
+    def closed(window: str) -> None:
+        app.eval(f"void window.__TAURI_INTERNALS__.invoke('plugin:window|close', {{ label: {json.dumps(window)} }}); return true", 10)
+    def listed(name: str, state: str) -> Any:
+        row = f".downloads .file[title={json.dumps(name)}]"
+        ready = f"const row = document.querySelector({json.dumps(row)}); return row ? row.querySelector('.said')?.textContent ?? 'going' : null"
+        if app.eval(ready) is None:
+            press(app, '[data-opens="downloads"]', ready)
+        return app.until(f"const said = (() => {{ {ready} }})(); return said === {json.dumps(state)} ? said : null", 20) or app.eval(ready)
+    begun("first.bin")
+    first = app.eval(f"return {here}")
+    another()
+    closed(first)
+    second = app.until(f"return orden.workspace && {here} !== {json.dumps(first)} ? {here} : null", 60)
+    if not isinstance(second, str):
+        return [f"the second window never answered: {second}"]
+    app.launched()
+    begun("second.bin")
+    after = listed("first.bin", "Failed")
+    another()
+    if app.until(f"return orden.workspace && {here} === {json.dumps(first)} ? true : null", 60) is not True:
+        return ["the first window did not come back"]
+    app.launched()
+    page()
+    before = listed("second.bin", "going")
+    closed(second)
+    told = listed("second.bin", "Failed")
+    print(f"first.bin is {after} in the window that stayed; second.bin was {before} in a window beside its own and is {told} there since its own closed", flush=True)
+    return [f"{name} is {said}, not {wanted}" for name, said, wanted in (("first.bin, after its window closed,", after, "Failed"), ("second.bin, beside its window,", before, "going"), ("second.bin, after its window closed,", told, "Failed")) if said != wanted]
 def walk(app: Driven, _: argparse.Namespace) -> None:
     portal = Portal() if sys.platform.startswith("linux") else None
     out, downloads = app.folder("main-download-out"), app.folder("web-download")
@@ -337,5 +388,6 @@ def walk(app: Driven, _: argparse.Namespace) -> None:
         app.wrong.append(f"{dropped}.md was cancelled, yet Orden said it downloads it")
     app.wrong += from_the_web(app, downloads)
     app.wrong += moved_while_saving(app, downloads)
+    app.wrong += ended_with_its_window(app)
 if __name__ == "__main__":
     run(walk)

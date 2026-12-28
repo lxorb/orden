@@ -27,11 +27,14 @@ vi.mock('../../files-out/src/api', () => ({
     return Promise.resolve()
   },
 }))
+const started: string[] = []
+vi.mock('../../downloads/src/api', () => ({ downloadStarted: (name: string) => started.push(name) }))
 const { downloads, merged, progressOf } = await import('./downloads.svelte')
 beforeEach(() => {
   asked.length = 0
   shown.length = 0
   revealed.length = 0
+  started.length = 0
   earlier = []
   downloads.list = []
 })
@@ -78,9 +81,16 @@ test('the ring says how far everything still going has got', () => {
   ).toBe(0.5)
 })
 test('the store says which report is a download starting', () => {
-  expect(downloads.heard(one(10))).toBe(true)
-  expect(downloads.heard(one(10, { received: 4, total: 8 }))).toBe(false)
+  expect(downloads.heard(one(10), true)).toBe(true)
+  expect(downloads.heard(one(10, { received: 4, total: 8 }), true)).toBe(false)
   expect(downloads.list.find((each) => each.id === 10)?.received).toBe(4)
+  expect(started).toEqual(['slides (10).pdf'])
+})
+test('a download of another window is listed and followed, and does not start here', () => {
+  expect(downloads.heard(one(30), false)).toBe(false)
+  downloads.heard(one(30, { state: 'failed' }), false)
+  expect(downloads.list.find((each) => each.id === 30)?.state).toBe('failed')
+  expect(started).toEqual([])
 })
 test('a row goes back to the crate by id, never by a path, and shows in its folder where the crate says it lies', async () => {
   await downloads.open(one(4, { path: '/home/me/Downloads/setup.exe' }))
@@ -102,9 +112,9 @@ test('a download of any kind whose file is gone is said to be unreadable, and no
   expect(shown).toEqual([])
 })
 test('a report on its way when the reader stopped a download does not bring it back', () => {
-  downloads.heard(one(20))
-  downloads.heard(one(20, { state: 'cancelled' }))
-  expect(downloads.heard(one(20, { received: 5 }))).toBe(false)
+  downloads.heard(one(20), true)
+  downloads.heard(one(20, { state: 'cancelled' }), true)
+  expect(downloads.heard(one(20, { received: 5 }), true)).toBe(false)
   expect(downloads.list.some((each) => each.id === 20)).toBe(false)
 })
 test('the downloads of earlier runs come back once, in order, without a notice each', async () => {

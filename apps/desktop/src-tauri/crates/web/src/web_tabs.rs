@@ -59,6 +59,9 @@ pub fn is_page(label: &str) -> bool {
 pub fn is_private(label: &str) -> bool {
     is_page(label) && label.rsplit_once('/').is_some_and(|(_, home)| home == PRIVATE)
 }
+pub fn is_own_page(label: &str) -> bool {
+    label.starts_with(OWN)
+}
 pub fn own_page(kind: &str) -> String {
     static MADE: AtomicU64 = AtomicU64::new(0);
     format!("{OWN}{kind}-{}", MADE.fetch_add(1, Ordering::Relaxed))
@@ -434,6 +437,7 @@ fn page_built(
         PhysicalSize::new(width, height),
     )
     .map_err(|error| format!("that page could not be opened: {error}"))?;
+    BROWSERS.held().entry(view.label().to_string()).or_default();
     crate::page_style::worn(&view);
     let zoom = crate::page_scale::web(1.0);
     if (zoom - 1.0).abs() > 0.01 {
@@ -479,7 +483,7 @@ pub async fn web_open(
         let closing = app.clone();
         let _ = app.run_on_main_thread(move || close_page(&closing, &other));
     }
-    ended(&label).await;
+    ended(&app, &label).await;
     if app.get_webview(&label).is_some() {
         if crate::downloads::revive(&app, &label) || crate::web_orphans::claim(&label) {
             stand(&tab, &label);
@@ -516,7 +520,7 @@ pub async fn web_open(
     let builder = crate::engine::web_store(builder, &app, &data).await?;
     let builder = builder.incognito(private);
     let builder = windows_asked(builder, &app, &label, webview.window().label());
-    let builder = crate::downloads::saving(builder, &app, &label, webview.window().label());
+    let builder = crate::downloads::saving(builder, &app, &label);
     let builder = reporting(builder, &app, &label, private);
     let builder = crate::web_asks::asking(builder, &app, &label, webview.window().label());
     let stepping = (app.clone(), label.clone());
@@ -912,22 +916,17 @@ async fn photographed(view: Webview, quick: bool) -> Result<Option<String>, Stri
         }
     })
 }
-struct Ending {
-    window: String,
-    waiting: Vec<tauri::async_runtime::Sender<()>>,
-}
-static ENDING: Mutex<BTreeMap<String, Ending>> = Mutex::new(BTreeMap::new());
-pub fn is_ending(label: &str) -> bool {
-    ENDING.held().contains_key(label)
-}
-async fn ended(label: &str) {
+type Waiting = Vec<tauri::async_runtime::Sender<()>>;
+static BROWSERS: Mutex<BTreeMap<String, Waiting>> = Mutex::new(BTreeMap::new());
+async fn ended(app: &AppHandle, label: &str) {
     let mut waiting = {
-        let mut ending = ENDING.held();
-        let Some(one) = ending.get_mut(label) else {
+        let mut browsers = BROWSERS.held();
+        let ending = browsers.get_mut(label).filter(|_| app.get_webview(label).is_none());
+        let Some(waits) = ending else {
             return;
         };
         let (sending, waiting) = tauri::async_runtime::channel(1);
-        one.waiting.push(sending);
+        waits.push(sending);
         waiting
     };
     let _ = waiting.recv().await;
@@ -941,11 +940,7 @@ pub fn close_page(app: &AppHandle, label: &str) {
         left(app, label);
         return;
     }
-    let window = view.window().label().to_string();
-    ENDING.held().entry(label.to_string()).or_insert(Ending { window, waiting: Vec::new() });
-    if view.close().is_err() {
-        ENDING.held().remove(label);
-    }
+    let _ = view.close();
 }
 fn left(app: &AppHandle, label: &str) {
     if let Some(tab) = tab_of(label) {
@@ -961,7 +956,7 @@ fn left(app: &AppHandle, label: &str) {
 }
 pub fn gone(app: &AppHandle, label: &str) {
     let lingered = crate::downloads::gone(app, label);
-    if let Some(view) = app.get_webview(label).filter(|_| !is_ending(label)) {
+    if let Some(view) = app.get_webview(label) {
         if !lingered {
             crate::web_page::closed(&view);
         }
@@ -970,14 +965,7 @@ pub fn gone(app: &AppHandle, label: &str) {
     left(app, label);
     crate::web_typed::forget(label);
     crate::web_orphans::claim(label);
-    ENDING.held().remove(label);
-}
-pub fn window_gone(app: &AppHandle, window: &str) {
-    let of_it = |(label, one): (&String, &Ending)| (one.window == window).then(|| label.clone());
-    let asked: Vec<String> = ENDING.held().iter().filter_map(of_it).collect();
-    for label in asked {
-        gone(app, &label);
-    }
+    BROWSERS.held().remove(label);
 }
 pub fn found(app: &AppHandle, tab: &str) -> Result<Webview, String> {
     label_of(tab)

@@ -1932,11 +1932,10 @@ impl<T: UserEvent> WinitCefApp<T> {
         // A closing window is only being held open for CEF. This acknowledgement is
         // what releases it, once it is the last browser the window was hosting.
         self.state.closing_windows.retain_mut(|appwindow| {
-          appwindow.let_go(webview_id);
+          gone = gone.take().or(appwindow.let_go(webview_id));
           !appwindow.is_empty()
         });
-        // Of a page that goes with its window or with the application, the window's own
-        // end is what is told.
+        // A page that goes with the application is not told: nothing is left to hear it.
         if let Some(label) = gone.filter(|_| !self.state.exiting) {
           crate::keys::gone(&label);
         }

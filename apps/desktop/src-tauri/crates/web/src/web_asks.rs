@@ -77,7 +77,7 @@ pub fn asking(page: Page, app: &AppHandle, label: &str, window: &str) -> Page {
         Arc::new(move |said| {
             let tab = crate::web_tabs::opened_for(&label).unwrap_or_default().to_owned();
             let is_tab =
-                crate::web_tabs::tab_of(&label).is_some() && !crate::web_tabs::is_ending(&label);
+                crate::web_tabs::tab_of(&label).is_some() && app.get_webview(&label).is_some();
             let takes = |kind| crate::web_page_ui::takes(&window, kind);
             match said {
                 Ask::Menu(asked) => {

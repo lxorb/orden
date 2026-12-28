@@ -43,8 +43,6 @@ pub struct Download {
     #[serde(skip)]
     page: String,
     #[serde(skip)]
-    window: String,
-    #[serde(skip)]
     ended: bool,
 }
 static ENDED: orden_base::kept::Kept<Vec<Download>> =
@@ -72,13 +70,7 @@ impl Downloads {
     fn busy(&self, page: &str) -> bool {
         self.held.held().iter().any(|one| one.page == page && one.state == State::Going)
     }
-    fn start(
-        &self,
-        (page, window): (&str, &str),
-        url: &str,
-        suggested: &Path,
-        folder: &Path,
-    ) -> Download {
+    fn start(&self, page: &str, url: &str, suggested: &Path, folder: &Path) -> Download {
         let name = clean_name(suggested.file_name().unwrap_or_default());
         let written = |held: &[Download], path: &Path| {
             held.iter().any(|one| one.writing() && same_path(&one.path, path))
@@ -103,7 +95,6 @@ impl Downloads {
             total: None,
             path,
             page: page.to_string(),
-            window: window.to_string(),
             ended: false,
         };
         held.push(made.clone());
@@ -296,21 +287,19 @@ pub fn saving<R: Runtime>(
     builder: WebviewBuilder<R>,
     app: &AppHandle,
     page: &str,
-    window: &str,
 ) -> WebviewBuilder<R> {
     let app = app.clone();
     let page = page.to_string();
-    let window = window.to_string();
-    builder.on_download(move |_view, event| heard(&app, &page, &window, event))
+    builder.on_download(move |_view, event| heard(&app, &page, event))
 }
-fn heard(app: &AppHandle, page: &str, window: &str, event: DownloadEvent<'_>) -> bool {
+fn heard(app: &AppHandle, page: &str, event: DownloadEvent<'_>) -> bool {
     match event {
         DownloadEvent::Requested { url, destination } => {
             let Ok(folder) = folder(app) else {
                 return true;
             };
             let _ = std::fs::create_dir_all(&folder);
-            let made = held(app).start((page, window), url.as_str(), destination, &folder);
+            let made = held(app).start(page, url.as_str(), destination, &folder);
             destination.clone_from(&made.path);
             say(app, &made);
         }
@@ -322,7 +311,7 @@ fn heard(app: &AppHandle, page: &str, window: &str, event: DownloadEvent<'_>) ->
     true
 }
 fn say(app: &AppHandle, one: &Download) {
-    let _ = MOVED.tell(app, &one.window, one);
+    let _ = MOVED.tell_all(app, one);
 }
 fn ended(app: &AppHandle, one: Option<Download>) {
     if let Some(one) = one {
@@ -532,7 +521,6 @@ mod tests {
             total: Some(10),
             path: PathBuf::from(path),
             page: String::new(),
-            window: String::new(),
             ended: true,
         }
     }
@@ -683,7 +671,7 @@ mod tests {
     }
     const PAGE: &str = "web-t1/global";
     fn begun(downloads: &Downloads, url: &str, file: &str) -> super::Download {
-        downloads.start((PAGE, "main"), url, Path::new(file), &tmp())
+        downloads.start(PAGE, url, Path::new(file), &tmp())
     }
     #[test]
     fn two_downloads_of_one_name_at_once_get_two_files() {
@@ -742,8 +730,7 @@ mod tests {
         assert_eq!((one.tab.as_str(), one.page.as_str()), ("t1", PAGE));
         assert!(downloads.busy(PAGE) && !downloads.busy(OTHER));
         assert_eq!(downloads.going_from(OTHER, "https://x.example/f", &[]), None);
-        let two =
-            downloads.start((OTHER, "main"), "https://x.example/f", Path::new("f.pdf"), &tmp());
+        let two = downloads.start(OTHER, "https://x.example/f", Path::new("f.pdf"), &tmp());
         assert_eq!(two.tab, "t1");
         downloads.stopped(one.id, State::Cancelled).expect("stopped");
         assert!(!downloads.busy(PAGE) && downloads.busy(OTHER));

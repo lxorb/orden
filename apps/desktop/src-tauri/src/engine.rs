@@ -159,7 +159,7 @@ fn gone(label: &str) {
     };
     if orden_web::web_tabs::is_page(label) {
         orden_web::web_tabs::gone(app, label);
-    } else {
+    } else if orden_web::web_tabs::is_own_page(label) {
         orden_extensions::extensions::popup::gone(app, label);
     }
 }

@@ -778,7 +778,7 @@ class Pages {
       })
       const { downloads } = loads
       await hearHere('orden://web-download', (said) => {
-        if (downloads.heard(said)) void this.downloaded(said.tab)
+        if (downloads.heard(said, this.held.has(said.tab))) void this.downloaded(said.tab)
       })
       unawaited(downloads.load())
       await hear('orden://web-icon', (page, { icon }) => {
