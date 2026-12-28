@@ -1,7 +1,7 @@
 import { Autolink, type Element, Emoji, parser } from '@lezer/markdown'
 import { blockParser } from './grammar'
 import { literalEntities } from './html'
-import { columnOf } from './lead'
+import { columnOf, leadOf, LIST_ITEM } from './lead'
 import { codeAndWords, wordsOnly } from './tags'
 import { Hashtag, wordParser } from './word-grammar'
 import { OPENS_MARKUP } from './words'
@@ -116,7 +116,6 @@ export function escapeText(text: string, { addresses = false }: { addresses?: bo
   const plain = [line, `${line} x`, `${line.replace(/[^|]/g, 'x')}\n${line}`].every(isWords)
   return plain ? out : out.replace(/^\s*\d*/, '$&\\')
 }
-const A_LIST_ITEM = /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+/
 export function plainWords(text: string): string {
   let listOpen = false
   let blankBefore = true
@@ -126,7 +125,7 @@ export function plainWords(text: string): string {
       const indent = /^[ \t]*/.exec(line)?.[0] ?? ''
       const deep = columnOf(indent) >= 4
       const blank = !line.trim()
-      const marker = A_LIST_ITEM.exec(line)?.[0]
+      const marker = LIST_ITEM.test(line) && line.slice(0, leadOf(line, 0).item)
       const wasBlank = blankBefore
       blankBefore = blank
       if (marker && (!deep || listOpen)) {

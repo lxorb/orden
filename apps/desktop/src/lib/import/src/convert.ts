@@ -1,3 +1,4 @@
+import { LIST_ITEM } from '@orden/markdown/lead'
 import { outsideCode, rowsOf } from '@orden/markdown/links'
 import { pageLink } from './names'
 import { roamText } from './roam'
@@ -53,7 +54,6 @@ export function convertIdLinks(text: string, ids: ReadonlyMap<string, string>): 
   return { text: said, changes }
 }
 const ROAM_MARKS = /\{\{\[\[(?:TODO|DONE)\]\]\}\}|\^\^[^^\n]+\^\^|\{\{\[\[[^\]\n]+\]\]\}\}/g
-const LIST_MARKER = /^\s*(?:[-*+]|\d{1,9}[.)])\s/
 const BARE_BOX = /^(\s*)(\[[ x]\]\s)/
 export function convertRoam(text: string): Converted {
   let changes = 0
@@ -62,7 +62,7 @@ export function convertRoam(text: string): Converted {
     if (!marks) return line
     changes += marks
     const said = roamText(line)
-    if (LIST_MARKER.test(line)) return said
+    if (LIST_ITEM.test(line)) return said
     const bare = BARE_BOX.exec(said)
     return bare ? `${bare[1]}- ${said.slice((bare[1] ?? '').length)}` : said
   })

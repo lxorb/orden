@@ -1,6 +1,7 @@
 import type { SyntaxNode, Tree } from '@lezer/common'
 import type { StateCommand } from '@codemirror/state'
 import { appliedEdits, oneEdit, type TextEdit } from '@orden/markdown/edits'
+import { headingMark } from '@orden/markdown/lead'
 import { rowsOf } from '@orden/markdown/links'
 import { NOT_PROSE } from './code'
 import { ordenMarkdownParser } from './markdown/extensions'
@@ -130,13 +131,15 @@ function tidyAround(line: string, kept: readonly [number, number][]): string {
   const tidied = tidy(line.replace(/\S/g, (char, at: number) => (isKept(at) ? 'x' : char)))
   return line.replace(/[^]/g, (char, at: number) => (isKept(at) ? char : tidied.charAt(at)))
 }
-const tidy = (line: string): string =>
-  line
+function tidy(line: string): string {
+  const mark = headingMark(line)
+  const words = line.slice(mark.length)
+  return (mark + (mark ? words.replace(/\s+#+\s*$/, '') : words))
     .replace(/^(\s*)\*(\s+)/, '$1-$2')
     .replace(/(^|[\s(])__(\S(?:[^_]*\S)?)__(?=[\s).,;:!?]|$)/g, '$1**$2**')
     .replace(/(^|[\s(])_(\S(?:[^_]*\S)?)_(?=[\s).,;:!?]|$)/g, '$1*$2*')
-    .replace(/^(#{1,6}\s+.*?)\s+#+\s*$/, '$1')
     .replace(/[ \t]+$/, '')
+}
 export const reformatDocument: StateCommand = ({ state, dispatch }) => {
   const changes = tidying(state.doc.toString())
   if (!changes.length) return false

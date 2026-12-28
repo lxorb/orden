@@ -1,5 +1,6 @@
 import { frontMatterBlock } from '@orden/markdown/front-matter'
-import { blockIdOf, blockSpan, headingRows, LIST_ITEM, rowsOf, slugify } from '@orden/markdown/links'
+import { LIST_ITEM } from '@orden/markdown/lead'
+import { blockIdOf, blockSpan, headingRows, rowsOf, slugify } from '@orden/markdown/links'
 import { taskAt } from '@orden/markdown/tasks'
 import { isRecord } from '../../platform/src/api'
 import { DocError } from './problem'

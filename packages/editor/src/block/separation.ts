@@ -1,7 +1,7 @@
 import type { EditorState, Line } from '@codemirror/state'
 import type { SyntaxNode } from '@lezer/common'
 import { sharedStart } from '@orden/markdown/edits'
-import { leadOf, quoteOf } from '@orden/markdown/lead'
+import { isNumbered, leadOf, quoteOf } from '@orden/markdown/lead'
 import { nodesAt } from '../nodes'
 import { isWritten } from './span'
 
@@ -47,8 +47,7 @@ export function below(state: EditorState, line: Line, indent = spaceBefore(line.
 function markerOf(state: EditorState, item: SyntaxNode): { number: number | null; tail: string } {
   const mark = item.getChild('ListMark')
   const text = mark ? state.doc.sliceString(mark.from, mark.to) : '-'
-  const ordered = /^(\d+)([.)])$/.exec(text)
-  return ordered ? { number: Number(ordered[1]), tail: ordered[2] ?? '.' } : { number: null, tail: text }
+  return { number: isNumbered(leadOf(text)) ? Number.parseInt(text, 10) : null, tail: text.slice(-1) }
 }
 function joins(state: EditorState, upper: Side, lower: Side): lower is Side & { item: SyntaxNode } {
   if (!lower.item || !upper.items.length) return false

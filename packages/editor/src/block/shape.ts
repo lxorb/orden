@@ -1,5 +1,4 @@
-import { leadOf } from '@orden/markdown/lead'
-import { headingMark } from '../headings'
+import { headingMark, leadOf } from '@orden/markdown/lead'
 
 export type BlockShape = 'heading1' | 'heading2' | 'heading3' | 'paragraph' | 'bullet' | 'numbered' | 'task' | 'quote'
 export const LISTED = new Set<BlockShape>(['bullet', 'numbered', 'task'])

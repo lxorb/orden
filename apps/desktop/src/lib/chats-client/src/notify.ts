@@ -1,6 +1,7 @@
 import type { Message, Notify, Who } from '@orden/chats'
 import { decide, type Hush, type Ping } from '@orden/chats/notify'
 import type { ChatLead, ChatReplied } from '@orden/contracts'
+import { bareOf, leadOf } from '@orden/markdown/lead'
 import type { Notice } from '../../notify/src/api'
 import { onePerKey } from '../../platform/src/api'
 import type { Draft } from './shapes'
@@ -40,14 +41,13 @@ export function lineOf(message: Message): string {
   const first = message.body
     .split('\n')
     .map((line) =>
-      line
+      bareOf(line.slice(leadOf(line).item))
         .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
-        .replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*+]\s+|\d+[.)]\s+)/, '')
         .replace(/(\*\*|__|~~|\|\||`)/g, '')
         .trim(),
     )
     .find(Boolean)
-  const line = first ?? message.poll?.question ?? message.files[0]?.name ?? ''
+  const line = first ?? message.poll?.question ?? message.files[0]?.name ?? message.body.trim()
   return line.length > LONGEST_LINE ? `${line.slice(0, LONGEST_LINE - 1)}…` : line
 }
 export class ChatNotices {

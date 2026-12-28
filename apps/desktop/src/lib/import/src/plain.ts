@@ -1,5 +1,7 @@
 import { plainWords } from '@orden/markdown/escapes'
+import { bareOf, headingMark } from '@orden/markdown/lead'
 import { rowsOf } from '@orden/markdown/links'
+import { taskAt } from '@orden/markdown/tasks'
 import { htmlLine } from './counted'
 import { folderPlan, isNoteFile } from './folder'
 import type { Meta } from './meta'
@@ -12,7 +14,6 @@ const HTML = /\.(html?|xhtml)$/i
 const TEXT = /\.txt$/i
 const PLAIN_TEXT: ReadonlySet<FormatId> = new Set(['apple-notes'])
 const MARKDOWN_SAYS = [
-  /^#{1,6}[ \t]+\S/m,
   /^>[ \t]/m,
   /\[[^\]\n]+\]\([^)\s]+\)/,
   /\[\[[^\]\n]+\]\]/,
@@ -20,10 +21,12 @@ const MARKDOWN_SAYS = [
   /(^|\s)\*\S(?:[^*\n]*\S)?\*(?=[\s.,;:!?)]|$)/m,
   /(^|[\s("'])_\S[^_\n]*\S_(?=[\s.,;:!?)"'\]-]|$)/m,
   /(^|[\s("'])~~\S(?:[^~\n]*\S)?~~(?=[\s.,;:!?)"'\]-]|$)/m,
-  /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\](?=[ \t]|$)/m,
 ]
+const opensMarkdown = (line: string): boolean =>
+  (headingMark(line) !== '' && bareOf(line).trim() !== '') || /[ x]/i.test(taskAt(line)?.mark ?? '')
 const saysMarkdown = (text: string): boolean =>
-  MARKDOWN_SAYS.some((pattern) => pattern.test(text)) || rowsOf(text).some(({ code }) => code?.fenced)
+  MARKDOWN_SAYS.some((pattern) => pattern.test(text)) ||
+  rowsOf(text).some(({ text: line, code }) => code?.fenced ?? opensMarkdown(line))
 function textWords(text: string, format: FormatId | undefined): string {
   const plain = format !== undefined && PLAIN_TEXT.has(format)
   return !plain && saysMarkdown(text) ? text : plainWords(text)

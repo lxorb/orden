@@ -7,12 +7,11 @@ import {
   type StateCommand,
 } from '@codemirror/state'
 import { type HighlightColour, readHighlight, writeHighlight } from '@orden/markdown/highlights'
-import { leadOf } from '@orden/markdown/lead'
+import { headingMark, leadOf } from '@orden/markdown/lead'
 import { blockIdOf, ownLine } from '@orden/markdown/links'
 import { verbatimLines } from './block/verbatim'
 import { inVerbatimBlock } from './code'
 import { inside, openingEnd } from './commands'
-import { headingMark } from './headings'
 import { linesIn, RUN_MARKS, RUNS, type Span, treeTo } from './nodes'
 
 function blocksApart(text: string): boolean {

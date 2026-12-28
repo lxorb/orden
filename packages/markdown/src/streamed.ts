@@ -5,7 +5,6 @@ import { rowsOf } from './links'
 
 type Maths = 'inline' | 'display' | null
 const BLANK = /[ \t]/
-const LINE_LEAD = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*/
 const MAY_BE_MORE = /^(?:\d{1,9}|`+|~+|[-*_ \t]+)?$|^(?:```|~~~)/
 const NOTHING_BELOW = belowIn('', true)
 export class TexDelimiters {
@@ -159,7 +158,7 @@ export function settled(text: string): string {
   const rows = rowsOf(text)
   for (const { text: line, from: start, code } of rows) {
     if (code) continue
-    const rest = line.slice(LINE_LEAD.exec(line)?.[0].length ?? 0)
+    const rest = line.slice(holdersEnd(line))
     if (display) {
       if (rest.trimEnd().endsWith('$$')) display = null
       continue

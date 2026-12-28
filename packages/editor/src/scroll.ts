@@ -2,7 +2,9 @@ import { syntaxTree } from '@codemirror/language'
 import { Prec, type StateEffect } from '@codemirror/state'
 import { type BlockInfo, BlockType, EditorView } from '@codemirror/view'
 import type { SyntaxNode } from '@lezer/common'
+import { BREAK } from '@orden/markdown/fences'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
+import { holdersEnd } from '@orden/markdown/lead'
 
 export function topLine(view: EditorView): number {
   const top = view.scrollDOM.getBoundingClientRect().top - view.documentTop
@@ -43,12 +45,12 @@ export function leadOf(block: Element, within: Node): number {
   }
   return 0
 }
-const NO_WORDS = /^[ \t>]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]*)?$/
+const noWords = (text: string): boolean => holdersEnd(text) === text.length && !BREAK.test(text)
 const HOLDERS = new Set(['Document', 'Blockquote', 'ListItem'])
 function blockStart(view: EditorView, pos: number): number {
   const doc = view.state.doc
   let line = doc.lineAt(pos)
-  while (NO_WORDS.test(line.text) && line.number < doc.lines) line = doc.line(line.number + 1)
+  while (noWords(line.text) && line.number < doc.lines) line = doc.line(line.number + 1)
   const end = line.from + line.text.trimEnd().length
   let node: SyntaxNode = syntaxTree(view.state).resolveInner(end, -1)
   while (node.parent && !HOLDERS.has(node.parent.name)) node = node.parent

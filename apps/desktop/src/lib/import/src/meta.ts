@@ -2,6 +2,7 @@ import { isoOf } from '@orden/markdown/days'
 import { endingOf } from '@orden/markdown/edits'
 import { plainWords } from '@orden/markdown/escapes'
 import { frontMatterBlock, frontMatterKeys, type FrontMatterRow, writeFrontMatter } from '@orden/markdown/front-matter'
+import { isHeading } from '@orden/markdown/lead'
 import { TAG_NAME } from '@orden/markdown/tags'
 import { tried } from '../../platform/src/api'
 
@@ -36,8 +37,7 @@ export function noteText(title: string | null, body: string, meta: Meta = {}, op
   const all = body.replace(/^(?:[ \t]*\r?\n)+/, '').replace(/\s+$/, '')
   const own = opens ? withMeta(all, meta) : null
   const words = own ? all.slice(own.to).replace(/^(?:[ \t]*\r?\n)+/, '') : all
-  const heads = /^#{1,6}\s/.test(words)
-  const head = title && !heads ? `${titleHeading(title)}\n\n` : ''
+  const head = title && !isHeading(/^.*/.exec(words)?.[0] ?? '') ? `${titleHeading(title)}\n\n` : ''
   const props = own ? `${own.props}\n\n` : frontMatterFor(meta)
   return `${props}${head}${words}${words ? '\n' : ''}`
 }

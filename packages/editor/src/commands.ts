@@ -19,9 +19,10 @@ import { blockIdOf } from '@orden/markdown/links'
 import {
   calloutEnd,
   columnOf,
+  headingMark,
   holdersEnd,
   isHeading,
-  type Lead,
+  isNumbered,
   leadOf,
   offsetAt,
   quoteEnd,
@@ -195,13 +196,13 @@ export function spansLines(state: EditorState, range: SelectionRange): boolean {
   const { from, to } = inside(state, range.from, range.to)
   return state.doc.lineAt(from).number !== state.doc.lineAt(to).number
 }
-const OPENS_WORDS = /^(?:#{1,6}[ \t]+|\[\^[^\]\s]+\]:[ \t]*)/u
+const FOOTNOTE = /^\[\^[^\]\s]+\]:[ \t]*/u
 export function openingEnd(text: string): number {
   const { quotes, marker, words } = leadOf(text)
   if (marker) return words
   const rest = text.slice(words)
   const callout = quotes > 0 ? calloutEnd(rest) : 0
-  return words + (callout || (OPENS_WORDS.exec(rest)?.[0].length ?? 0))
+  return words + (callout || (headingMark(rest) || (FOOTNOTE.exec(rest)?.[0] ?? '')).length)
 }
 function pastOpening(state: EditorState, start: number, end: number): number {
   const first = state.doc.lineAt(start)
@@ -235,13 +236,6 @@ export function selectedLines(state: Parameters<StateCommand>[0]['state']) {
   const { doc, selection } = state
   const taken = selection.ranges.map(({ from, to }) => ({ from, to: doc.line(linesOf(state, from, to).last).from }))
   return linesIn(state, taken)
-}
-const HEADING = /^(#{1,6})\s+/
-function headingOf(text: string): { level: number; length: number } {
-  const match = HEADING.exec(text)
-  const hashes = match?.[1]
-  if (!match || hashes === undefined) return { level: 0, length: 0 }
-  return { level: hashes.length, length: match[0].length }
 }
 interface Words {
   from: number
@@ -297,10 +291,10 @@ function inItsItem(writesAt: (range: SelectionRange) => number[], command: State
 }
 const headingsTo = (levelFor: (was: number, all: number[]) => number): StateCommand =>
   inItsItem(caretIn, ({ state, dispatch }) => {
-    const lines = headingLines(state).map((line) => ({ ...line, was: headingOf(line.text) }))
-    const all = lines.map(({ was }) => was.level)
+    const lines = headingLines(state).map((line) => ({ ...line, was: headingMark(line.text) }))
+    const all = lines.map(({ was }) => was.trim().length)
     const changes: ChangeSpec[] = lines.map(({ from, text, was }) => {
-      const level = levelFor(was.level, all)
+      const level = levelFor(was.trim().length, all)
       const { marker, words } = leadOf(text)
       return {
         from,
@@ -500,9 +494,8 @@ function toggleList(own: (text: string) => boolean, markerFor: (count: number) =
     return true
   })
 }
-const isNumbered = ({ marker }: Lead): boolean => /^\d/.test(marker)
 export const toggleBulletList = toggleList(
-  (text) => /^[-*+]/.test(leadOf(text).marker),
+  (text) => leadOf(text).marker.length === 1,
   () => '- ',
 )
 export const toggleOrderedList = toggleList(
@@ -524,9 +517,10 @@ interface Room {
   below?: boolean
   leavesQuote?: boolean
 }
-const APART = /^(?:#{1,6}\s|\|)/
-const structured = (state: EditorState, line: Line, place: Place): boolean =>
-  !!state.sliceDoc(line.from, place.words).trim() || APART.test(state.sliceDoc(place.words, line.to))
+function structured(state: EditorState, line: Line, place: Place): boolean {
+  const words = state.sliceDoc(place.words, line.to)
+  return !!state.sliceDoc(line.from, place.words).trim() || isHeading(words) || words.startsWith('|')
+}
 const endsIn =
   ({ wrap }: Room) =>
   ({ from, to }: SelectionRange) =>
@@ -892,22 +886,24 @@ export const continueLists: StateCommand = (target) => {
     state: target.state,
     dispatch: (made: Transaction) => target.dispatch(pastFold(made, fold)),
   }
-  const heading = FOLD_OPENER.exec(target.state.doc.lineAt(fold.from).text)?.[2] !== undefined
-  if (!heading && continueListsAt(past)) return true
+  if (!foldOpener(target.state, fold).heading && continueListsAt(past)) return true
   const below = belowFold(target.state, fold)
   if (!below) return false
   target.dispatch(target.state.update(below))
   return true
 }
-const FOLD_OPENER = /^([ \t>]*)(?:(#{1,6})(?:[ \t]|$)|`{3,}|~{3,})/
+function foldOpener(state: EditorState, fold: Span) {
+  const { text } = state.doc.lineAt(fold.from)
+  const lead = /^[ \t>]*/.exec(text)?.[0] ?? ''
+  const opens = text.slice(lead.length)
+  return { lead, heading: isHeading(opens), fence: /^(?:`{3,}|~{3,})/.test(opens) }
+}
 function belowFold(state: EditorState, fold: Span): TransactionSpec | null {
-  const opener = FOLD_OPENER.exec(state.doc.lineAt(fold.from).text)
-  if (!opener) return null
-  const lead = opener[1] ?? ''
+  const { lead, heading, fence } = foldOpener(state, fold)
+  if (!heading && !fence) return null
   const words = (line: Line | null) => !!line?.text.replace(/^[ \t>]*/, '').trim()
   const last = state.doc.lineAt(fold.to)
   const next = last.number < state.doc.lines ? state.doc.line(last.number + 1) : null
-  const heading = opener[2] !== undefined
   const blank = `\n${lead.trimEnd()}`
   const midLine = fold.to < last.to
   const above = heading && !midLine && words(last) ? blank : ''

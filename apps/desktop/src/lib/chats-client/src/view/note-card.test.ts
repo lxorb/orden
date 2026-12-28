@@ -19,6 +19,9 @@ describe('a note’s card in a chat', () => {
     expect(cardLines('# Plan\n```js\nlet a\n```\nGo', 'Notes')).toEqual(['Plan', 'Go'])
     expect(cardLines('', 'Empty')).toEqual([])
   })
+  test('reads a line without all that opens it, a task in a quoted list as well', () => {
+    expect(cardLines('> - [x] Ship it\n> 2. ## Then rest', 'Notes')).toEqual(['Ship it', 'Then rest'])
+  })
 })
 describe('which note a message is about', () => {
   test('the first link to one, outside code, embeds and quotes', () => {

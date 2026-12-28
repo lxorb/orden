@@ -3,7 +3,7 @@ import { languageIn } from './code'
 import { appliedEdits } from './edits'
 import { belowIn, CODE, HELD, OPENS, WORDS } from './fences'
 import { frontMatterBlock } from './front-matter'
-import { columnOf, indentOf, isHeading, offsetAt } from './lead'
+import { bareOf, columnOf, HEADING_LINE, headingMark, indentOf, isHeading, LIST_ITEM, offsetAt } from './lead'
 import { cellsOf } from './table-row'
 import { codeAndWords, wordsOnly } from './tags'
 import { readInQuotes } from './yaml'
@@ -607,8 +607,6 @@ export const slugify = (text: string): string =>
     .trim()
     .replace(/[^\p{L}\p{N}\s_-]/gu, '')
     .replace(/\s+/g, '-') || 'section'
-const HEADING = /^ {0,3}(#{1,6})[ \t]/
-const HEADING_LINE = /^ {0,3}#{1,6}((?:[ \t][^\n]*?)?)\r?$/
 const CLOSING_HASHES = /[ \t]+#+[ \t]*$/
 export function headingText(written: string): string {
   const line = written.includes('%%') || written.includes('<!--') ? stripLine(written, null).text : written
@@ -625,8 +623,8 @@ export interface HeadingRow {
 export function headingRows(note: string | readonly Row[]): HeadingRow[] {
   return rowsIn(note).flatMap((row) => {
     const skipped = !!row.code || row.matter || row.hidden || !!row.held
-    const mark = skipped ? undefined : HEADING.exec(row.text)?.[1]
-    return mark ? [{ level: mark.length, text: headingText(row.shown), line: row.line, from: row.from }] : []
+    const level = skipped ? 0 : headingMark(row.text).trim().length
+    return level ? [{ level, text: headingText(row.shown), line: row.line, from: row.from }] : []
   })
 }
 export const headingsOf = (note: string | readonly Row[]): string[] => headingRows(note).map((one) => one.text)
@@ -741,7 +739,6 @@ function looseListStart(rows: readonly Row[], first: number): number {
   }
   return start
 }
-export const LIST_ITEM = /^([ \t]*)(?:[-*+]|\d{1,9}[.)])[ \t]/
 export function quoteAround(rows: readonly Row[], at: number): Held | null {
   if (!rows[at]?.quoted) return null
   let first = at
@@ -922,9 +919,4 @@ export function withoutBlockIds(text: string, names?: Map<number, string>): stri
   }
   return at === 0 ? text : out + text.slice(at)
 }
-const firstWords = (line: string): string =>
-  line
-    .replace(BLOCK_ID, '')
-    .replace(/^\s*>?\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)?/, '')
-    .trim()
-    .slice(0, BLOCK_LABEL)
+const firstWords = (line: string): string => bareOf(line.replace(BLOCK_ID, '')).trim().slice(0, BLOCK_LABEL)

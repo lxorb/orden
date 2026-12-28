@@ -1,5 +1,6 @@
 import { civil } from '@orden/markdown/days'
 import { parseRule, ruleText } from '@orden/bases'
+import { leadOf } from '@orden/markdown/lead'
 import { taskLine } from '@orden/markdown/task-edits'
 import { NO_PRIORITY, type Priority, type Remind, type TaskFields } from '@orden/markdown/task-line'
 import { asWords } from '@orden/markdown/words'
@@ -118,7 +119,11 @@ function linesOf(task: Task, children: ReadonlyMap<string, Task[]>, depth: numbe
   for (const child of children.get(task.id) ?? []) lines.push(...linesOf(child, children, depth + 1, kept))
   return lines
 }
-const inert = (line: string) => wordsOf(line).replace(/^(\s*(?:[-*+]|\d+[.)])\s+)\[(.)\]/, '$1\\[$2]')
+function inert(line: string): string {
+  const words = wordsOf(line)
+  const { marker, item } = leadOf(words, 0)
+  return marker ? words.slice(0, item) + words.slice(item).replace(/^\[(?=.\])/, '\\[') : words
+}
 function wordsOf(line: string): string {
   let out = ''
   let at = 0

@@ -1,6 +1,7 @@
 import { type DialogAnswer, EVERYWHERE, type Into, type Reach } from '@orden/contracts'
 import { hostsReadFor, shownHost } from '@orden/scan/web-address'
 import { escapeAll } from '@orden/markdown/html'
+import { bareOf, isNumbered, leadOf } from '@orden/markdown/lead'
 import { decoded, quietly } from '../../platform/src/api'
 import {
   assetWithin,
@@ -70,12 +71,15 @@ function asXml(html: string): string {
   if (!root) return ''
   return new XMLSerializer().serializeToString(root).replace(/^<div[^>]*>|<\/div>$/g, '')
 }
+function drawnLead(line: string): string {
+  const lead = leadOf(line)
+  if (!lead.marker) return bareOf(line)
+  if (isNumbered(lead)) return line.slice(lead.quote)
+  return `${line.slice(lead.quote, lead.indent)}• ${line.slice(lead.item)}`
+}
 function plainLines(text: string): string[] {
   return text.split('\n').map((line) =>
-    line
-      .replace(/^\s{0,3}#{1,6}\s+/, '')
-      .replace(/^\s{0,3}[-*+]\s+/, '• ')
-      .replace(/^\s{0,3}>\s?/, '')
+    drawnLead(line)
       .replace(/\*\*(.+?)\*\*/g, '$1')
       .replace(/([*_~`])(.+?)\1/g, '$2')
       .replace(/!?\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_all, target: string, shown?: string) =>

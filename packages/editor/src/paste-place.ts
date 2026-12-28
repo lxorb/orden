@@ -1,33 +1,35 @@
 import { EditorSelection, type EditorState, type SelectionRange, type TransactionSpec } from '@codemirror/state'
 import { fenceMark } from '@orden/markdown/fences'
-import { calloutEnd, holdersEnd, isItem, leadOf, quoteEnd, underOf } from '@orden/markdown/lead'
+import { calloutEnd, headingMark, holdersEnd, isItem, leadOf, quoteEnd, underOf } from '@orden/markdown/lead'
 import { enclosingNamed, nodeAt } from './nodes'
 import { emptyItemAt, everywhere, keptBreak, type Landing, withLineFeeds } from './paste'
 import { putIn } from './shared'
 
-const INNERMOST = /(?:>[ \t]?|([-*+])[ \t]+(?:\[[ xX]\][ \t]+)?|\d+([.)])[ \t]+(?:\[[ xX]\][ \t]+)?)[ \t]*$/
-function sameKind(prefix: string): { outer: string; marks: RegExp } | null {
-  const found = INNERMOST.exec(prefix)
-  if (!found) return null
-  const [, bullet, delimiter] = found
-  const marks = bullet ? new RegExp(`^\\${bullet}[ \t]`) : delimiter ? new RegExp(`^\\d+\\${delimiter}[ \t]`) : /^>/
-  return { outer: prefix.slice(0, found.index), marks }
+type Marks = (line: string) => boolean
+function sameKind(prefix: string, start = 0): { outer: string; marks: Marks } | null {
+  const { quote, indent, marker, words } = leadOf(prefix.slice(start))
+  if (marker) {
+    const marks: Marks = (line) => leadOf(line, 0).marker.slice(-1) === marker.slice(-1)
+    return sameKind(prefix, start + words) ?? { outer: prefix.slice(0, start + indent), marks }
+  }
+  const mark = prefix.slice(0, start + quote).lastIndexOf('>')
+  return quote ? { outer: prefix.slice(0, mark), marks: (line) => line.startsWith('>') } : null
 }
-function siblingIndent(lines: readonly string[], marks: RegExp, most: number): string | null {
+function siblingIndent(lines: readonly string[], marks: Marks, most: number): string | null {
   let fenced = false
   let found: string | null = null
   for (const one of lines) {
     if (fenceMark(one.trimStart())) fenced = !fenced
-    if (fenced || !marks.test(one.trimStart())) continue
+    if (fenced || !marks(one.trimStart())) continue
     const indent = /^[ \t]*/.exec(one)?.[0] ?? ''
     if (indent.length <= most && (found === null || indent.length < found.length)) found = indent
   }
   return found
 }
-const CLOSES_BLOCK = /^(?:#{1,6}[ \t]|\||`{3,}|~{3,}|\$\$)/
+const closesBlock = (text: string): boolean => headingMark(text) !== '' || /^(?:\||`{3,}|~{3,}|\$\$)/.test(text)
 const takesLazy = (text: string): boolean => text.trimStart().startsWith('>') || isItem(text.trimStart())
 const opensBlock = (text: string): boolean =>
-  text.startsWith('>') || isItem(text) || CLOSES_BLOCK.test(text) || /^(?:-{3,}|\*{3,}|_{3,})$/.test(text)
+  text.startsWith('>') || isItem(text) || closesBlock(text) || /^(?:-{3,}|\*{3,}|_{3,})$/.test(text)
 function intoEmptyItem(state: EditorState, range: SelectionRange, text: string): Landing | null {
   const line = state.doc.lineAt(range.from)
   const lead = isItem(text) ? emptyItemAt(state, range) : null
@@ -100,7 +102,7 @@ function placedAt(state: EditorState, range: SelectionRange, written: string): L
   }
   const last = text.slice(text.lastIndexOf('\n') + 1)
   const opens = !inFront && opensBlock(first)
-  const closes = after.trim() !== '' && CLOSES_BLOCK.test(last)
+  const closes = after.trim() !== '' && closesBlock(last)
   const doc = state.doc
   const words = (number: number) => number >= 1 && number <= doc.lines && doc.line(number).text.trim() !== ''
   const inOwnTable = inTable(state, line.from)

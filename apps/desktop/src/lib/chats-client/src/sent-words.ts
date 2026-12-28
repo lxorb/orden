@@ -1,3 +1,5 @@
+import { headingMark } from '@orden/markdown/lead'
+
 export function quoteOf(words: string): string {
   return words
     .split('\n')
@@ -13,8 +15,10 @@ export function sentWords(name: string, quote?: { text: string; heading?: string
 export function headingAbove(text: string, at: number): string | null {
   const lines = text.slice(0, at).split('\n')
   for (let index = lines.length - 1; index >= 0; index--) {
-    const found = /^\s{0,3}#{1,6}\s+(.+?)\s*#*\s*$/.exec(lines[index] ?? '')
-    if (found?.[1]) return found[1]
+    const line = lines[index] ?? ''
+    const mark = headingMark(line).length
+    const words = mark && line.slice(mark).trimEnd().replace(/#+$/, '').trimEnd()
+    if (words) return words
   }
   return null
 }

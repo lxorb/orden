@@ -53,6 +53,20 @@ const LAWS = {
       "MemberExpression[property.name='writeText']": 'void navigator.clipboard.writeText(words)',
     },
   },
+  'line-lead': {
+    files: ['packages/*/src/**/*.ts', DESKTOP, 'services/*/src/**/*.ts'],
+    ignores: [
+      ...TESTS,
+      'packages/markdown/src/{fences,from-html,front-matter-lines,lead,tasks}.ts',
+      'packages/sync-core/src/{blocks,merged-on}.ts',
+    ],
+    message:
+      'Ask @orden/markdown/lead how a line opens: it alone knows what a quote, a list marker, a box and a heading are.',
+    broken: {
+      'Literal[regex.pattern=/\\[(?:-[*+]{2}|[*+]-[*+]|[*+]{2}\\\\?-)|\\\\d(?:[+]|[{]1,9[}])[)]?(?:\\[[.][)]|\\[[)][.])|#[{]1,/]':
+        'const ITEM = /^\\s*(?:[-*+]|\\d+[.)])\\s/',
+    },
+  },
   'front-takes': {
     files: [DESKTOP],
     ignores: TESTS,

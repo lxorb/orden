@@ -1,5 +1,6 @@
 import { noteWithoutComments, withoutComments } from '@orden/markdown'
 import { frontMatterValue, stripFrontMatter } from '@orden/markdown/front-matter'
+import { headingMark } from '@orden/markdown/lead'
 import { rowsOf } from '@orden/markdown/links'
 import { objectIn } from '../body'
 
@@ -14,7 +15,6 @@ const LONGEST: Record<keyof NoteFront, number> = {
   tint: 64,
   only: 400,
 }
-const ONE_HEADING = /^ {0,3}#{1,6}[ \t]/
 export interface NoteFront {
   title?: string
   description?: string
@@ -30,7 +30,7 @@ function firstWords(source: string): string {
   for (const { text, code } of rowsOf(stripFrontMatter(source))) {
     const said = text.trim()
     if (code?.fenced) continue
-    if (!said || /^(#{1,6}\s|>|\||-{3,}|\*{3,}|!\[)/.test(said)) {
+    if (!said || headingMark(said) || /^(>|\||-{3,}|\*{3,}|!\[)/.test(said)) {
       if (words) break
       continue
     }
@@ -47,7 +47,7 @@ function onlyLine(written: string): string | undefined {
     .split(/\r?\n/)
     .filter((line) => line.trim() !== '')
   if (first === undefined) return ''
-  return !more.length && ONE_HEADING.test(first) ? first.slice(0, LONGEST.only) : undefined
+  return !more.length && headingMark(first) ? first.slice(0, LONGEST.only) : undefined
 }
 function oneLine(value: string | null, longest: number): string | undefined {
   const said = value?.replace(/\s+/g, ' ').trim().slice(0, longest)

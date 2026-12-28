@@ -1,4 +1,5 @@
 import { type FrontMatterRow, oneLine, writeFrontMatter } from './front-matter'
+import { headingMark } from './lead'
 import { asWords } from './words'
 
 export interface ClipOrigin {
@@ -20,10 +21,10 @@ function clipFrontMatter(origin: ClipOrigin, clipped: Date, more: readonly Front
   ])
 }
 function withoutRepeatedTitle(markdown: string, title: string): string {
-  const heading = /^#{1,2}\s+(.+?)[ \t]*(?:\n|$)/.exec(markdown)
-  if (!heading?.[1]) return markdown
-  const said = heading[1].replace(/\\(.)/g, '$1')
-  return said === title ? markdown.slice(heading[0].length).trimStart() : markdown
+  const first = markdown.split('\n', 1)[0] ?? ''
+  const mark = headingMark(first)
+  const said = first.slice(mark.length).trim().replace(/\\(.)/g, '$1')
+  return mark && mark.trim().length <= 2 && said === title ? markdown.slice(first.length).trimStart() : markdown
 }
 export function clipNoteText(
   origin: ClipOrigin,

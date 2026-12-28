@@ -1,3 +1,4 @@
+import { headingMark } from '@orden/markdown/lead'
 import { encodeTarget, wikilinkCannotName } from '@orden/markdown/links'
 import { isHousekeeping } from '@orden/markdown/housekeeping'
 import { freePath, withoutForbidden } from '@orden/markdown/paths'
@@ -64,8 +65,7 @@ export function titleFrom(text: string): string | null {
   for (const line of text.split('\n')) {
     const said = line.trim()
     if (!said) continue
-    const heading = /^#{1,6}\s+(.*)$/.exec(said)
-    return safeName((heading?.[1] ?? said).slice(0, LONGEST))
+    return safeName(said.slice(headingMark(said).length).slice(0, LONGEST))
   }
   return null
 }

@@ -14,4 +14,11 @@ test('a paste of several lines is a task a line, each without the mark it was co
     'plain words',
   ])
   expect(pastedLines('one line')).toEqual(['one line'])
+  expect(pastedLines('•\u00A0Milk\n-\u00A0Bread\n\u00A0•\u2003Eggs\n1.\u00A0Butter 10\u00A0g\n•plain')).toEqual([
+    'Milk',
+    'Bread',
+    'Eggs',
+    'Butter 10\u00A0g',
+    '•plain',
+  ])
 })

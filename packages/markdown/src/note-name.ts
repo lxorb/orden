@@ -1,6 +1,7 @@
 import { endedWith } from './disk-names'
 import { BREAK } from './fences'
 import { frontMatterLines } from './front-matter-lines'
+import { bareOf, headingMark, isNumbered, leadOf } from './lead'
 import { rowsOf } from './links'
 
 const RESERVED = [
@@ -33,8 +34,6 @@ export function copyName(name: string, isFolder = false): string {
 const MOST = 60
 const LINES = 40
 export const TITLE_CHARS = 2_000
-const HEADING = /^ {0,3}(#{1,6})\s+(.*)$/
-const MARKUP = /^\s*(?:#{1,6}\s+|[-*+]\s+|>\s*)/
 export function titleFrom(lines: Iterable<string>): string | null {
   const taken: string[] = []
   for (const line of lines) {
@@ -45,15 +44,10 @@ export function titleFrom(lines: Iterable<string>): string | null {
   for (const row of rowsOf(taken.join('\n'))) {
     if (row.matter || row.code?.fenced) continue
     const line = row.text.replace(/\r$/, '')
-    const heading = HEADING.exec(line)
-    if (heading) {
-      const words = (heading[2] ?? '').trim()
-      if (words) return words
-    }
-    if (first === null && !BREAK.test(line)) {
-      const words = line.replace(MARKUP, '').trim()
-      if (words) first = words
-    }
+    const lead = leadOf(line)
+    const words = (isNumbered(lead) ? line.slice(lead.indent) : bareOf(line)).trim()
+    if (words && headingMark(line)) return words
+    if (words && !BREAK.test(line)) first ??= words
   }
   return first
 }

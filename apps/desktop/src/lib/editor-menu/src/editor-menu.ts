@@ -85,6 +85,7 @@ import {
   turnBlocksInto,
 } from '@orden/editor/menu'
 import { type CommandPlace, commandRows, type Into, pathOf } from '@orden/contracts'
+import { bareOf } from '@orden/markdown/lead'
 import { copyPictureRow, copyText } from '../../ui-controls/src/api'
 import { countText } from '../../documents/src/api'
 import { linkTo } from '../../link-format/src/api'
@@ -206,8 +207,8 @@ async function turnInto(view: EditorView, at: number) {
 }
 function firstWords(text: string): string {
   const line = text.split('\n')[0] ?? ''
-  return line
-    .replace(/^\s*(?:#{1,6}|[-*+]|\d+[.)]|>|`{3,}|~{3,})\s*/, '')
+  return bareOf(line)
+    .replace(/^(?:`{3,}|~{3,})/, '')
     .trim()
     .slice(0, 60)
 }

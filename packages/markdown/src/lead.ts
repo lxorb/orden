@@ -37,8 +37,16 @@ export function underOf(holders: string): string {
 const CALLOUT = /^\[![^[\]\s]+\][+-]?[ \t]*/
 export const calloutEnd = (words: string): number => CALLOUT.exec(words)?.[0].length ?? 0
 export const isItem = (text: string): boolean => /^(?:[-*+]|\d{1,9}[.)])(?:[ \t]|$)/.test(text)
+export const LIST_ITEM = /^([ \t]*)(?:[-*+]|\d{1,9}[.)])[ \t]/
+export const isNumbered = ({ marker }: Lead): boolean => /^\d/.test(marker)
 export const isHeading = (text: string): boolean => /^ {0,3}#{1,6}(?:[ \t]|\r?$)/.test(text)
+export const headingMark = (text: string): string => /^ {0,3}#{1,6}[ \t]+/.exec(text)?.[0] ?? ''
+export const HEADING_LINE = /^ {0,3}#{1,6}((?:[ \t][^\n]*?)?)\r?$/
 export const holdersEnd = (text: string): number => HOLDERS.exec(text)?.[0].length ?? 0
+export function bareOf(text: string): string {
+  const held = text.slice(holdersEnd(text))
+  return held.slice(headingMark(held).length)
+}
 export function columnOf(text: string): number {
   let column = 0
   for (const character of text) column += character === '\t' ? 4 - (column % 4) : 1

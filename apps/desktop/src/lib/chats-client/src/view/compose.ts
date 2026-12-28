@@ -2,6 +2,7 @@ import type { Member, Who } from '@orden/chats'
 import { MOST_BODY } from '@orden/chats/limits'
 import { folded } from '@orden/chats/search'
 import { closingFence } from '@orden/markdown/comments'
+import { LIST_ITEM } from '@orden/markdown/lead'
 
 export type EnterDoes = 'send' | 'line' | 'editor'
 export function enterDoes(before: string, held: { shift: boolean; mod: boolean; soft: boolean }): EnterDoes {
@@ -11,8 +12,7 @@ export function enterDoes(before: string, held: { shift: boolean; mod: boolean; 
   return 'send'
 }
 function inList(before: string): boolean {
-  const line = before.slice(before.lastIndexOf('\n') + 1)
-  return /^\s*(?:[-*+]|\d{1,9}[.)])\s(?:\[[ xX]\]\s)?/.test(line)
+  return LIST_ITEM.test(before.slice(before.lastIndexOf('\n') + 1))
 }
 export function mentionAt(text: string, caret: number): { from: number; query: string } | null {
   const line = text.slice(text.lastIndexOf('\n', caret - 1) + 1, caret)

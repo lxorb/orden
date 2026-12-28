@@ -1,4 +1,5 @@
 import { unixLines } from '@orden/contracts'
+import { headingMark, leadOf } from '@orden/markdown/lead'
 import { lineDiff, type Row } from '@orden/markdown/line-diff'
 import { rowsOf } from '@orden/markdown/links'
 
@@ -18,9 +19,6 @@ interface Line {
   level: number
   text: string
 }
-const HEADING = /^(#{1,6})\s+(.*)$/
-const ITEM = /^\s*(?:[-*+]|\d+[.)])\s+(?:\[[ xX]\]\s+)?(.*)$/
-const QUOTE = /^>\s?(.*)$/
 export function plain(text: string): string {
   return text
     .replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, '$2')
@@ -33,12 +31,11 @@ function shaped(note: string): Line[] {
   return rowsOf(note).map(({ text: line, code }): Line => {
     if (code) return { shape: 'code', level: 0, text: line }
     if (!line.trim()) return { shape: 'gap', level: 0, text: '' }
-    const heading = HEADING.exec(line)
-    if (heading) return { shape: 'heading', level: heading[1]?.length ?? 1, text: plain(heading[2] ?? '') }
-    const item = ITEM.exec(line)
-    if (item) return { shape: 'item', level: 0, text: plain(item[1] ?? '') }
-    const quote = QUOTE.exec(line)
-    if (quote) return { shape: 'quote', level: 0, text: plain(quote[1] ?? '') }
+    const mark = headingMark(line)
+    if (mark) return { shape: 'heading', level: mark.trim().length, text: plain(line.slice(mark.length)) }
+    const { quote, marker, words } = leadOf(line)
+    if (quote) return { shape: 'quote', level: 0, text: plain(line.slice(quote)) }
+    if (marker) return { shape: 'item', level: 0, text: plain(line.slice(words)) }
     return { shape: 'text', level: 0, text: plain(line) }
   })
 }

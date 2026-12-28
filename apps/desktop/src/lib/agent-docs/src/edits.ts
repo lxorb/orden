@@ -1,4 +1,4 @@
-import { LIST_ITEM } from '@orden/markdown/links'
+import { LIST_ITEM } from '@orden/markdown/lead'
 import { type Anchor, leadOf, oneEnding, type Place, readAnchor, resolve, type Selected } from './anchors'
 import { isRecord } from '../../platform/src/api'
 import { DocError } from './problem'

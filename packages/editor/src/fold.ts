@@ -16,7 +16,7 @@ import {
 import { type Command, Decoration, Direction, EditorView, keymap, type ViewUpdate } from '@codemirror/view'
 import { calloutHead } from '@orden/markdown/callouts'
 import { CHEVRON } from '@orden/markdown/icons'
-import { isHeading } from '@orden/markdown/lead'
+import { holdersEnd, isHeading } from '@orden/markdown/lead'
 import { foldAfterCaret } from './commands'
 import { element } from './element'
 import { isExternal } from './external'
@@ -28,9 +28,9 @@ import { drawnAsRead, foldAt, foldsIn, isRead, linesIn, readWithin, type Span } 
 import { topLine } from './scroll'
 
 export type FoldLines = readonly [head: number, last: number]
-const COULD_FOLD = /^(?:[ \t]*(?:#{1,6}[ \t]|>|[-*+][ \t]|\d+[.)][ \t])|(?: {2}|\t)[ \t]*\S)/
+const couldFold = (text: string): boolean => text.trim() !== '' && (holdersEnd(text) > 0 || isHeading(text))
 const foldOpenedBy = (state: EditorState, line: Line): Span | null =>
-  COULD_FOLD.test(line.text) || opensFence(line.text) ? foldAt(state, line) : null
+  couldFold(line.text) || opensFence(line.text) ? foldAt(state, line) : null
 const foldedAtLine = (state: EditorState, line: Line): Span | null =>
   foldsIn(state, line.from, line.to).find((fold) => fold.from >= line.from) ?? null
 function enclosingFold(state: EditorState, pos: number): Span | null {
@@ -288,7 +288,7 @@ const hinges = drawnAsRead(
     Decoration.set(
       linesIn(state, visible).flatMap((line) => {
         const folded = !!foldedAtLine(state, line) || shuttingAt(state, line.from, line.to)
-        if (!folded && !(COULD_FOLD.test(line.text) && opens(line))) return []
+        if (!folded && !(couldFold(line.text) && opens(line))) return []
         return [Decoration.widget({ widget: new FoldWidget(folded), side: -1 }).range(line.from)]
       }),
       true,

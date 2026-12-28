@@ -1,4 +1,5 @@
 import { frontOf } from '@orden/markdown/front-matter'
+import { isItem } from '@orden/markdown/lead'
 import { headingRows, rowsOf } from '@orden/markdown/links'
 import { taskAt } from '@orden/markdown/tasks'
 
@@ -24,7 +25,6 @@ export interface ScannedRows {
 const MOST_TASKS = 5000
 export const LONGEST_TASK = 2000
 export const LONGEST_DESCRIPTION = 300
-const LIST_ITEM = /^[ \t]*(?:[-*+]|\d{1,9}[.)])(?:[ \t]+|$)/
 interface Open {
   indent: number
   task: ScannedTask | null
@@ -67,7 +67,7 @@ function under(open: Open[], line: string, isTask: boolean, task: ScannedTask | 
   const indent = line.length - line.trimStart().length
   while ((open.at(-1)?.indent ?? -1) >= indent) open.pop()
   const owner = open.at(-1)
-  if (isTask || LIST_ITEM.test(line)) {
+  if (isTask || isItem(words)) {
     if (owner?.task) {
       owner.told = true
       if (!isTask) owner.task.comments = (owner.task.comments ?? 0) + 1

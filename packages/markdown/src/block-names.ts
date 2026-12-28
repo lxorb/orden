@@ -1,6 +1,6 @@
 import { endingOf } from './edits'
-import { isHeading, offsetAt } from './lead'
-import { blockIdOf, itemLines, LIST_ITEM, ownLine, quoteAround, type Row, rowsOf } from './links'
+import { isHeading, LIST_ITEM, offsetAt } from './lead'
+import { blockIdOf, itemLines, ownLine, quoteAround, type Row, rowsOf } from './links'
 
 const RULE = /^ {0,3}(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,}|=+[ \t]*)$/u
 const TABLE_RULE = /^[\s|:-]*-[\s|:-]*$/u

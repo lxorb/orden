@@ -1,10 +1,10 @@
+import { bareOf } from '@orden/markdown/lead'
 import { findLinks, rowsOf } from '@orden/markdown/links'
 
 const LINES = 2
 const LONGEST = 160
 function plain(line: string): string {
-  return line
-    .replace(/^\s{0,3}(?:#{1,6}\s+|>\s?|[-*+]\s+(?:\[[ xX]\]\s+)?|\d{1,9}[.)]\s+)/, '')
+  return bareOf(line)
     .replace(/!?\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (_, target: string, alias?: string) => (alias ?? target).trim())
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
     .replace(/(\*\*|__|~~|==|\*|_|`)(.+?)\1/g, '$2')

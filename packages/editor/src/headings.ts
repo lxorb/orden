@@ -11,7 +11,6 @@ export const HEADING_LEVEL: Readonly<Record<string, number>> = {
   ATXHeading5: 5,
   ATXHeading6: 6,
 }
-export const headingMark = (words: string): string => /^#{1,6}[ \t]+/.exec(words)?.[0] ?? ''
 export const headingLevel = (name: string): number | null => HEADING_LEVEL[name] ?? null
 export { headingText } from '@orden/markdown/links'
 export const numberHeadings = given(false)

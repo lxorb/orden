@@ -1,7 +1,7 @@
 import { GFM, parser } from '@lezer/markdown'
 import type { SyntaxNodeRef } from '@lezer/common'
 import { NoSetextHeadings } from '@orden/markdown/grammar'
-import { quoteEnd } from '@orden/markdown/lead'
+import { holdersEnd, quoteEnd } from '@orden/markdown/lead'
 import { ordenMarkdownExtensions } from './extensions'
 
 export interface SetextEdit {
@@ -9,7 +9,7 @@ export interface SetextEdit {
   to: number
   insert: string
 }
-const UNDERLINE = /^[ \t>]*(?:[-*+]|\d+[.)])?[ \t]*(?:=+|-+)[ \t]*$/m
+const underlines = (line: string): boolean => /^(?:=+|-+)\s*$/.test(line.slice(holdersEnd(line)))
 const withSetext = parser.configure([GFM, ...ordenMarkdownExtensions.filter((one) => one !== NoSetextHeadings)])
 const LEVEL: Readonly<Record<string, number>> = { SetextHeading1: 1, SetextHeading2: 2 }
 function words(text: string, node: SyntaxNodeRef): string {
@@ -22,7 +22,7 @@ function words(text: string, node: SyntaxNodeRef): string {
     .replace(/(^|[ \t])(#+)[ \t]*$/, (_, space: string, hashes: string) => `${space}\\${hashes}`)
 }
 export function setextEdits(text: string): SetextEdit[] {
-  if (!UNDERLINE.test(text)) return []
+  if (!text.split('\n').some(underlines)) return []
   const edits: SetextEdit[] = []
   withSetext.parse(text).iterate({
     enter: (node) => {

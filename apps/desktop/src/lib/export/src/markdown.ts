@@ -14,6 +14,7 @@ import {
 import { appliedEdits, type TextEdit } from '@orden/markdown/edits'
 import { withCover } from '@orden/markdown/cover'
 import { stripFrontMatter } from '@orden/markdown/front-matter'
+import { isHeading } from '@orden/markdown/lead'
 import { matterEdits } from '@orden/markdown/matter-edits'
 import { codeSpans, inCode } from '@orden/markdown/tags'
 
@@ -28,7 +29,7 @@ const TITLE = String.raw`(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?`
 const PICTURE = new RegExp(String.raw`!\[([^\]]*)\]\(\s*(<[^>]*>|${BARE})(${TITLE})\s*\)`, 'g')
 const DEFINITION = new RegExp(String.raw`^([ >]*\[(?!\^)[^\]]+\]:[ \t]*)(<[^>]*>|[^\s<]\S*)(${TITLE})[ \t]*$`)
 const IMG_SOURCE = /<img\b[^>]*?\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)')/gi
-const STANDS_ALONE = /^(?:#{1,6}(?:\s|$)|(?:-[ \t]*){3,}$|(?:\*[ \t]*){3,}$|(?:_[ \t]*){3,}$)/
+const RULE = /^(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/
 const NOWHERE = () => null
 const addressOf = (path: string): string => encodeTarget(path).replace(/'/g, '%27')
 function asLink(link: FoundLink, target: string): string {
@@ -94,7 +95,7 @@ function pictureEdits(source: string, rename: Rename, beside: Rename): TextEdit[
       if (edit) edits.push(edit)
     }
     const words = line.replace(/^[ >]*/, '')
-    paragraph = !definition && words !== '' && !STANDS_ALONE.test(words)
+    paragraph = !definition && words !== '' && !isHeading(words) && !RULE.test(words)
   }
   return edits
 }

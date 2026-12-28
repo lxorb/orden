@@ -1,6 +1,6 @@
+import { leadOf } from '@orden/markdown/lead'
 import * as Y from 'yjs'
 
-const BEFORE = /(^|\n)[\s>]*([-*+]|\d+[.)])[ \t]+\[$/
 const AFTER = /^\](\s|$)/
 const LEAD = 64
 type Way = 'left' | 'right'
@@ -29,7 +29,9 @@ function reach(mine: Y.Item, come: Come): Y.Item[] {
 function isBox(cell: readonly Y.Item[]): boolean {
   const [first, last] = [cell[0], cell.at(-1)]
   if (!first || !last || !cell.every((one) => /^[^[\]\n]$/.test(said(one)))) return false
-  return BEFORE.test(beside(first, 'left', LEAD)) && AFTER.test(beside(last, 'right', 2))
+  const before = beside(first, 'left', LEAD).split('\n').at(-1) ?? ''
+  const { marker, item } = leadOf(before)
+  return marker !== '' && before.slice(item) === '[' && AFTER.test(beside(last, 'right', 2))
 }
 export function oneMark(turn: Y.Transaction): boolean {
   const { store } = turn.doc

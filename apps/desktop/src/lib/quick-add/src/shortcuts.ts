@@ -1,3 +1,4 @@
+import { taskAt } from '@orden/markdown/tasks'
 import {
   isRecord,
   isString,
@@ -19,7 +20,6 @@ import { addOnce } from '../../tasks-model/src/api'
 import { hearThenTake } from '../../windows/src/api'
 
 export const TAKEN = '.shortcuts'
-const OPEN_TASK = /^[-*+]\s+\[ \]\s+(.+)$/
 type Add = (text: string, id: string) => Promise<boolean>
 const idOf = async (...of: string[]) => `shortcut-${(await sha256(of.join('\n'))).slice(0, 32)}`
 const unread = (path: string) => new Error(`${path} will not read, so nothing is written over it`)
@@ -78,7 +78,8 @@ async function leftBehind(add: Add): Promise<number> {
     if (had === now) return 0
     let count = 0
     for (const line of linesSince(had, now)) {
-      const task = OPEN_TASK.exec(line)?.[1]
+      const found = taskAt(line)
+      const task = found && !found.done && line.slice(found.marker)
       if (!task) continue
       if (!(await add(task, await idOf(madeDeviceId(null), left, had, line)))) return count
       count += 1

@@ -14,11 +14,10 @@ import { deleteCharBackward, deleteCharForward, deleteGroupBackward, deleteGroup
 import type { SyntaxNode } from '@lezer/common'
 import { Direction, EditorView } from '@codemirror/view'
 import { isExternal } from '../external'
-import { headingMark } from '../headings'
 import { deleteMarkup, loneCaret, nodeAt, nodesAt, RUN_MARKS, RUNS, type Span, treeTo } from '../nodes'
 import { besides, type BindingSpec, boundKeymap } from '../shortcuts'
 import { readHighlight } from '@orden/markdown/highlights'
-import { leadOf, quoteEnd, quoteOf } from '@orden/markdown/lead'
+import { headingMark, leadOf, quoteEnd, quoteOf } from '@orden/markdown/lead'
 import { quietMarks } from './reveal'
 
 export const landInWords = Annotation.define<boolean>()
