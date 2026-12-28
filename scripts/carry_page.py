@@ -81,9 +81,9 @@ def where(note: str, root: str) -> str:
         " const sep = cut.includes('\\\\') ? '\\\\' : '/';"
         " const work = cut.slice(0, at) + sep + '.work' + sep + cut.slice(at + 1) + note.slice(cut.length);"
         " const asked = async (path) => crate('path_taken', { path }).then((one) => String(one), (e) => 'error ' + e);"
-        " const carried = await crate('page_carry', { files: orden.workspace.dragPayload(note), addresses: [] }).then((one) => 'carried ' + one, (e) => 'refused ' + e);"
+        " const carried = await crate('page_carry', { files: orden.workspace.rowsMeant(note), addresses: [] }).then((one) => 'carried ' + one, (e) => 'refused ' + e);"
         " await crate('page_carry_end').catch(() => undefined);"
-        " return { note: await asked(note), work, worked: await asked(work), payload: orden.workspace.dragPayload(note), carried }"
+        " return { note: await asked(note), work, worked: await asked(work), payload: orden.workspace.rowsMeant(note), carried }"
         % (json.dumps(note), json.dumps(root))
     )
 def wrong_drop(said: dict[str, Any]) -> list[str]:

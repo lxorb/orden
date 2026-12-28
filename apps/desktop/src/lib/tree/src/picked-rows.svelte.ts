@@ -1,6 +1,6 @@
 import { withinSpace } from '../../platform/src/api'
 import { rowIds } from './row-ids'
-import { Selection } from './selection.svelte'
+import { meant, Selection } from './selection.svelte'
 
 const idsOf = (paths: readonly string[]) => paths.map((path) => rowIds.idOf(path))
 export class PickedRows {
@@ -34,8 +34,8 @@ export class PickedRows {
   clear() {
     this.picked.clear()
   }
-  dragging(path: string): string[] {
-    return this.has(path) && this.paths.length > 1 ? [...this.paths] : [path]
+  meant(here: string | null): string[] {
+    return meant(this, here)
   }
   keepIn(root: string) {
     this.picked.keepOnly((id) => {

@@ -50,16 +50,17 @@ describe('picking rows', () => {
     expect(picked.paths).toEqual(['/f/b.md', '/f/c.md'])
   })
 })
-describe('what a drag carries', () => {
-  test('the whole selection when the row is part of it', () => {
+describe('which rows a key, a menu and a drag mean', () => {
+  test('the whole selection when the row they are on is part of it, or when they are on none', () => {
     picked.select('/a.md')
     picked.toggle('/d.md')
-    expect(picked.dragging('/a.md')).toEqual(['/a.md', '/d.md'])
+    for (const here of ['/a.md', null]) expect(picked.meant(here)).toEqual(['/a.md', '/d.md'])
   })
   test('the row alone otherwise, selection or not', () => {
+    expect(picked.meant('/f')).toEqual(['/f'])
     picked.select('/a.md')
-    expect(picked.dragging('/f')).toEqual(['/f'])
-    expect(picked.dragging('/a.md')).toEqual(['/a.md'])
+    expect(picked.meant('/f')).toEqual(['/f'])
+    expect(picked.meant('/a.md')).toEqual(['/a.md'])
   })
 })
 test('rows that have gone away take themselves out', () => {

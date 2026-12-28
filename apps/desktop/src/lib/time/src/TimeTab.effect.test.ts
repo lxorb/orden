@@ -233,17 +233,23 @@ test('blocks pick like todos: Ctrl adds one, Shift takes a run, and Delete takes
   click('c', { ctrlKey: true })
   expect(on()).toEqual(['a', 'c'])
   await vi.waitFor(() => expect(target.querySelector('[data-time-editor]')).toBeNull())
+  const deletedOn = (id: string, left: number) => {
+    body(id)?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }))
+    flushSync()
+    expect(own()).toHaveLength(left)
+    expect(body(id)).toBeNull()
+    target
+      .querySelector('[data-time-tab]')
+      ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true, bubbles: true }))
+    flushSync()
+    expect(own()).toHaveLength(3)
+  }
+  click('a')
+  deletedOn('b', 2)
   click('a')
   click('c', { shiftKey: true })
   expect(on()).toEqual(['a', 'b', 'c'])
-  body('c')?.dispatchEvent(new KeyboardEvent('keydown', { key: 'Delete', bubbles: true }))
-  flushSync()
-  expect(own()).toEqual([])
-  target
-    .querySelector('[data-time-tab]')
-    ?.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', code: 'KeyZ', ctrlKey: true, bubbles: true }))
-  flushSync()
-  expect(own()).toHaveLength(3)
+  deletedOn('c', 0)
 })
 test('the picker’s button closes the picker when pressed again', async () => {
   time.addActivity('Work')

@@ -37,7 +37,7 @@ export class TodoRows {
   readonly picking = new Selection()
   readonly carrying: Carrying
   constructor(readonly host: RowsHost) {
-    this.carrying = new Carrying(host, (id) => this.drawn(this.picking.dragging(id)))
+    this.carrying = new Carrying(host, (id) => this.drawn(this.picking.meant(id)))
   }
   private all(): Todo[] {
     return distinct(this.host.lists().flatMap((list) => list.todos))
@@ -66,17 +66,13 @@ export class TodoRows {
   private drawn(ids: readonly string[]): Todo[] {
     return this.all().filter((one) => ids.includes(one.id))
   }
-  private targets(id: string | null): string[] {
-    if (id !== null && !this.picking.has(id)) return [id]
-    return [...this.picking.paths]
-  }
   letGo() {
     this.picking.clear()
     const at = document.activeElement
     if (at instanceof HTMLElement && at.closest('[data-todo]')) at.blur()
   }
   tick(id: string, done: boolean): Promise<void> {
-    return tickTodos(this.host.shown, this.drawn(this.targets(id)), done)
+    return tickTodos(this.host.shown, this.drawn(this.picking.meant(id)), done)
   }
   async remove(ids: readonly string[]): Promise<void> {
     if (!(await removeTodos(ids))) return
@@ -86,7 +82,7 @@ export class TodoRows {
   }
   menu(event: MouseEvent, todo: Todo) {
     if (!this.picking.has(todo.id)) this.picking.select(todo.id)
-    const going = this.targets(todo.id)
+    const going = this.picking.meant(todo.id)
     const many = going.length > 1
     const chosen = this.drawn(going)
     const done = !chosen.every((one) => one.done)
@@ -179,7 +175,7 @@ export class TodoRows {
       event.stopPropagation()
       this.letGo()
     } else if (keyPressed('tree.delete', event) || keyPressed('tree.delete.alt', event)) {
-      const going = this.targets(here)
+      const going = this.picking.meant(here)
       if (!going.length) return
       event.preventDefault()
       void this.remove(going)

@@ -1,3 +1,10 @@
+interface Picks {
+  readonly paths: readonly string[]
+  has(path: string): boolean
+}
+export function meant(picks: Picks, here: string | null): string[] {
+  return here === null || picks.has(here) ? [...picks.paths] : [here]
+}
 export class Selection {
   paths = $state<string[]>([])
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- see above
@@ -39,8 +46,8 @@ export class Selection {
     if (!this.paths.length) return
     this.paths = this.paths.filter(exists)
   }
-  dragging(path: string): string[] {
-    return this.has(path) && this.paths.length > 1 ? [...this.paths] : [path]
+  meant(here: string | null): string[] {
+    return meant(this, here)
   }
 }
 function couldHold(path: string): string[] {

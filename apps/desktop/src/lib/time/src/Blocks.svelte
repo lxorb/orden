@@ -214,9 +214,12 @@
     list?.querySelector<HTMLElement>(`[data-time-block="${CSS.escape(id)}"] .body`)?.focus()
   }
   function keyed(event: KeyboardEvent) {
-    if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return
+    const from = event.target instanceof Element ? event.target : null
+    if (from?.closest('input, textarea, select, [contenteditable]')) return
     if (event.ctrlKey || event.metaKey || event.altKey) return
-    const current = only ?? picking.paths.at(-1) ?? null
+    const here = from?.closest<HTMLElement>('[data-time-block]')?.dataset.timeBlock ?? null
+    const going = picking.meant(here)
+    const current = here ?? only ?? picking.paths.at(-1) ?? null
     const at = current === null ? -1 : order.indexOf(current)
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault()
@@ -225,16 +228,16 @@
       if (event.shiftKey && current !== null) picking.extend(current, next, order)
       else choose(next, open)
       focusOn(next)
-    } else if (event.key === 'Enter' && only !== null) {
+    } else if (event.key === 'Enter' && only !== null && current === only) {
       event.preventDefault()
       open = !open
     } else if (event.key === 'Escape' && picking.paths.length) {
       event.preventDefault()
       if (open) open = false
       else choose(null)
-    } else if ((event.key === 'Delete' || event.key === 'Backspace') && picking.paths.length) {
+    } else if ((event.key === 'Delete' || event.key === 'Backspace') && going.length) {
       event.preventDefault()
-      remove([...picking.paths])
+      remove(going)
     }
   }
   const dayName = (day: number) => localDate(day, { weekday: 'long', day: 'numeric', month: 'long' })

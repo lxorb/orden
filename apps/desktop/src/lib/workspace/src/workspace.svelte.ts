@@ -2821,8 +2821,8 @@ class Workspace {
   visibleRows(): string[] {
     return this.visibleTree().map((row) => row.path)
   }
-  dragPayload(path: string): string[] {
-    return this.picked.dragging(path)
+  rowsMeant(here: string | null): string[] {
+    return this.picked.meant(here)
   }
   carriedNotes(transfer: DataTransfer | null): readonly string[] {
     const root = this.activeSpace?.root

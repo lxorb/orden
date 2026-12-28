@@ -491,11 +491,11 @@ describe('selecting several rows', () => {
     workspace.clearSelection()
     expect(workspace.selection).toEqual([])
   })
-  test('a drag carries the selection only when it starts on a selected row', () => {
+  test('a key or a drag means the selection only when it is on a selected row', () => {
     workspace.select('/space/a.md')
     workspace.toggleSelect('/space/d.md')
-    expect(workspace.dragPayload('/space/a.md')).toEqual(['/space/a.md', '/space/d.md'])
-    expect(workspace.dragPayload('/space/f')).toEqual(['/space/f'])
+    expect(workspace.rowsMeant('/space/a.md')).toEqual(['/space/a.md', '/space/d.md'])
+    expect(workspace.rowsMeant('/space/f')).toEqual(['/space/f'])
   })
   test('moving several skips what a moving folder already takes along', async () => {
     const moved: string[] = []

@@ -85,8 +85,8 @@ function wallpaperEntry(entry: Entry): MenuEntry[] {
   ]
 }
 function selectionMenu(entry: Entry): MenuEntry[] | null {
-  if (!workspace.isSelected(entry.path) || workspace.selection.length < 2) return null
-  const paths = [...workspace.selection]
+  const paths = workspace.rowsMeant(entry.path)
+  if (paths.length < 2) return null
   const open = { label: 'Open all', icon: Files, run: () => void openAll(paths) }
   if (!paths.every((path) => canWriteAt(path))) return [open]
   const count = workspace.deletable(paths).length

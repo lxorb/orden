@@ -5,6 +5,7 @@ import { disk, machine } from '../machine'
 vi.mock('../../src/lib/platform/src/tauri', () => machine({ isDesktop: false }))
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { pane } = await import('../../src/lib/panes/src/api')
+const { modes } = await import('../../src/lib/modes/src/api')
 const Tree = (await import('../../src/lib/sidebar/src/Tree.svelte')).default
 const { asks, frontTakes } = await import('../../src/lib/ui-kit/src/api')
 const ALPHA = '/space/Alpha.md'
@@ -112,6 +113,20 @@ test.each<[string, () => unknown]>([
   expect(rowOf(BETA)).not.toBeNull()
   frontTakes(caret)
   expect(document.activeElement).toBe(caret)
+})
+test.each([
+  ['the row reached with the arrows, not the one picked before', [ALPHA], [ALPHA, GAMMA]],
+  ['all that is picked from a row that is part of it', [ALPHA, BETA], [GAMMA]],
+])('Delete takes %s', async (_, picks, left) => {
+  modes.set('confirmDelete', false)
+  onTestFinished(() => modes.set('confirmDelete', true))
+  for (const path of picks) workspace.toggleSelect(path)
+  rowOf(ALPHA)!.focus()
+  keyed('ArrowDown')
+  await vi.waitFor(() => expect(focused()).toBe(BETA))
+  keyed('Delete')
+  await vi.waitFor(() => expect(rowOf(BETA)).toBeNull())
+  expect([ALPHA, BETA, GAMMA].filter((path) => disk.files.has(path))).toEqual(left)
 })
 test('a menu long closed, and something done since, leaves the keyboard where it went', async () => {
   rowOf(BETA)!.focus()

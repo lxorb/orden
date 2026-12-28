@@ -214,7 +214,7 @@
   }
   const KEYS: Keyed[] = [
     { on: ['tree.select-all'], run: () => workspace.selectAll() },
-    { on: ['tree.delete', 'tree.delete.alt'], run: () => removePicked(workspace.selection) },
+    { on: ['tree.delete', 'tree.delete.alt'], run: ({ rows }) => removeRows(rows) },
     { on: ['fixed.copy'], run: ({ rows }) => fileClipboard.hold(rows, false) },
     { on: ['fixed.cut'], needs: 'writing', run: ({ rows }) => fileClipboard.hold(rows, true) },
     { on: ['fixed.paste'], needs: 'writing', run: ({ into }) => fileClipboard.paste(into) },
@@ -246,11 +246,10 @@
     if (!key || into === undefined || (onRow && here === null)) return
     event.preventDefault()
     if (key.needs === 'both' ? !canWriteAt(here ?? '') : key.needs === 'writing' && !canWriteAt(into)) return
-    const rows = workspace.selection.length ? workspace.selection : here === null ? [] : [here]
     staysOn(event.currentTarget)
-    void key.run({ here: here ?? '', rows, into })
+    void key.run({ here: here ?? '', rows: workspace.rowsMeant(here), into })
   }
-  async function removePicked(going: string[]) {
+  async function removeRows(going: string[]) {
     if (!going.length || !going.every((path) => canWriteAt(path))) return
     keyedOn = true
     const kept = going.filter((path) => workspace.keepsArchived(path))
@@ -303,7 +302,7 @@
   function startDrag(event: DragEvent, path: string) {
     if (!host.own) return
     workspace.panes.dragged({ tabId: null }, endDrag)
-    const paths = workspace.dragPayload(path)
+    const paths = workspace.rowsMeant(path)
     carry(event.dataTransfer, paths)
     load = { path, paths }
     void untilLoaded(spaceDropping).then((drop) => drop.followTreeDrag(paths))
@@ -331,7 +330,7 @@
   const lifting = ({ path }: Entry): Lifting => ({
     upright: true,
     start: () => {
-      if (host.own) load = { path, paths: workspace.dragPayload(path) }
+      if (host.own) load = { path, paths: workspace.rowsMeant(path) }
       return load !== null
     },
     over: (x, y, under) => lift.liftedOver(held, x, y, under),

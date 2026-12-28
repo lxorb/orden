@@ -63,7 +63,6 @@ def undo_keeps_last_words(page: Any) -> None:
     page.locator('.row[data-path$="/Other.md"]').first.focus()
     page.keyboard.press("ArrowDown")
     DRIVE.wait_for(page, "document.activeElement.matches('.row[data-path$=\"/Plan.md\"]')", "the arrow to reach the row")
-    page.keyboard.press("Control+Shift+Enter")
     page.keyboard.press("Delete")
     page.locator(UNDO).click()
     row.wait_for()
