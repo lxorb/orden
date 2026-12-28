@@ -4,6 +4,7 @@ import type { Chosen, Gives, Wires } from '../../crate/src/api'
 import { landed } from '../../theme/src/api'
 import { asks, replay } from '../../ui-kit/src/api'
 import {
+  after,
   isNumber,
   isRecord,
   isString,
@@ -153,7 +154,7 @@ export class Page {
   placing: Latest | null = null
   said = ''
   waits: number | null = null
-  late: ReturnType<typeof setTimeout> | undefined
+  late: (() => void) | undefined
   upgrade: Upgrade | null = null
   typing: 'no' | 'yes' | 'moved' = 'no'
   shot = $state<string | null>(null)
@@ -239,9 +240,9 @@ class Pages {
     page.place = placed(page.place, event)
     const waits = page.live && this.held.get(tabId) === page ? lateAfter(page.place) : null
     if (waits !== page.waits) {
-      clearTimeout(page.late)
+      page.late?.()
       page.waits = waits
-      if (waits !== null) page.late = setTimeout(() => this.act(tabId, page, { to: 'late' }), waits)
+      page.late = waits === null ? undefined : after(() => this.act(tabId, page, { to: 'late' }), waits)
     }
     this.stage()
   }
@@ -290,7 +291,9 @@ class Pages {
     await (await still()).stoodIn(this, tabId, page, held)
   }
   private opens(page: Page, work: Promise<unknown>): Promise<void> {
-    const opened = () => void (page.opening = null)
+    const opened = () => {
+      page.opening = null
+    }
     return (page.opening = work.then(opened, opened))
   }
   async build(tabId: string, page: Page): Promise<void> {
@@ -648,7 +651,7 @@ class Pages {
     }
   }
   private drop(tabId: string): void {
-    clearTimeout(this.held.get(tabId)?.late)
+    this.held.get(tabId)?.late?.()
     this.held.delete(tabId)
     if (!this.each().some(([, page]) => page.inPrivate)) {
       void untilLoaded(() => import('./permissions.svelte')).then(({ grants }) => grants.leftPrivate())

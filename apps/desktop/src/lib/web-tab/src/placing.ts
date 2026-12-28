@@ -112,7 +112,11 @@ export function placed(place: Place, event: PlaceEvent): Place {
       return { ...place, sent: event.as }
     case 'landed':
       return { ...place, landed: sent, light: !sent?.visible ? 'dark' : light === 'dark' ? 'waking' : light }
-    default:
+    case 'unlend':
+    case 'hide':
+    case 'forget':
+    case 'open':
+    case 'over':
       return { ...place, ...PLAIN[event.to] }
   }
 }

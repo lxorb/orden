@@ -1659,8 +1659,8 @@ describe('where pages stand, in every state and every order', () => {
       const wrong = (what: string) => expect.fail(`${what}: ${JSON.stringify(world)}`)
       const next: World[] = []
       let rests = true
-      places.forEach((place, i) => {
-        const { light, stand, veil, landed, sent, lent, room } = place
+      for (const [i, place] of places.entries()) {
+        const { light, stand, veil, sent, lent, room } = place
         const later = order.slice(order.indexOf(i) + 1).map((j) => ({ place: places[j] ?? NOWHERE, grounded: false }))
         const as = placementOf({ place, grounded: false }, later, layering)
         const sends = as && !same(as, sent)
@@ -1680,14 +1680,14 @@ describe('where pages stand, in every state and every order', () => {
           const shown = on(i, { to: 'show', room: { ...NOTHING, pane }, still }, from)
           next.push({ ...world, places: shown, order: [...order.filter((j) => j !== i), i] })
         }
-        if (!all) return
+        if (!all) continue
         if (room && stand === 'out') next.push({ ...world, places: on(i, { to: 'rouse' }) })
         if (veil === 'asked') next.push({ ...world, places: on(i, { to: 'pictured' }) })
         if (veil === 'stands' && light === 'lit') next.push({ ...world, places: on(i, { to: 'late' }) })
-        if (layering === 'cut') return
+        if (layering === 'cut') continue
         const lend: PlaceEvent = lent ? { to: 'unlend' } : { to: 'lend', room: { ...NOTHING, pane } }
         next.push({ ...world, places: on(i, lend) })
-      })
+      }
       if (rests) {
         if (inside.some(({ stand }) => stand !== 'in') && !picked.some(({ light }) => light === 'waking'))
           wrong('a page stays that nobody picked')
