@@ -49,6 +49,7 @@ test('a panel out of sight keeps its rows and looks for no mentions until it is 
   const asked = vi.spyOn(links, 'unlinked').mockResolvedValue([row('Diary.md')])
   links.locksSeen = () => ''
   shown.set('path', '/s/Plan.md')
+  void links.build('/s')
   const panel = new SvelteMap([['seen', true]])
   const app = mount(Links, {
     target: document.body,
@@ -64,7 +65,7 @@ test('a panel out of sight keeps its rows and looks for no mentions until it is 
   asked.mockResolvedValue([row('Diary.md'), row('Kit.md')])
   panel.set('seen', false)
   flushSync()
-  links.version++
+  links.noteSaved('/s/Kit.md', 'the Plan')
   flushSync()
   expect(names()).toEqual(['Diary'])
   expect(asked).not.toHaveBeenCalled()
@@ -79,6 +80,29 @@ test('a panel out of sight keeps its rows and looks for no mentions until it is 
   flushSync()
   expect(names()).toEqual([])
   expect(asked).toHaveBeenCalledOnce()
+  await unmount(app)
+  vi.restoreAllMocks()
+})
+test('a save of the note itself looks for nothing, unless it is called something else since', async () => {
+  const asked = vi.spyOn(links, 'unlinked').mockResolvedValue([])
+  shown.set('path', '/s/Plan.md')
+  links.clear()
+  const app = mount(Links, { target: document.body, props: { shown: true } })
+  const looked = () => {
+    flushSync()
+    return asked.mock.calls.length
+  }
+  looked()
+  void links.build('/s')
+  links.noteSaved('/s/Plan.md', 'one')
+  looked()
+  asked.mockClear()
+  links.noteSaved('/s/Plan.md', 'one two\n\n# Three\n\n[[Diary]]')
+  expect(looked()).toBe(0)
+  links.noteSaved('/s/Diary.md', 'the Plan')
+  expect(looked()).toBe(1)
+  links.noteSaved('/s/Plan.md', '---\naliases: [Roadmap]\n---\none')
+  expect(looked()).toBe(2)
   await unmount(app)
   vi.restoreAllMocks()
 })

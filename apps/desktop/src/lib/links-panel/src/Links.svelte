@@ -1,5 +1,6 @@
 <script lang="ts">
   import { HERE, type OpenHow } from '@orden/contracts'
+  import { untrack } from 'svelte'
   import { neighbourhood, type NoteGraph, without } from '../../graph/src/api'
   import { Mascot } from '../../mascot/src/api'
   import { account } from '../../accounts/src/api'
@@ -37,11 +38,20 @@
     return neighbourhood(without(links.pictureOf(attachments), left), centre, depth)
   })
   const follows = (_value: unknown) => undefined
+  let last: readonly unknown[] = []
+  const others = $derived.by(() => {
+    follows(links.version)
+    const now = path ? links.allBut(path) : []
+    return (last = now.length === last.length && now.every((one, at) => one === last[at]) ? last : now)
+  })
   const read = loadedFor(
-    () => (root && path ? `${links.locksSeen()}\n${path}` : null),
     () => {
       follows(links.version)
-      return links.unlinked(path ?? '', root ?? '')
+      return root && path ? [links.locksSeen(), path, ...links.saidAs(path)].join('\n') : null
+    },
+    () => {
+      follows(others)
+      return untrack(() => links.unlinked(path ?? '', root ?? ''))
     },
     () => shown && !graph,
   )

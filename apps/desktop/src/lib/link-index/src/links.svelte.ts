@@ -897,14 +897,21 @@ class Links {
         }
       })
   }
-  async unlinked(path: string, root: string): Promise<Reference[]> {
+  saidAs(path: string): string[] {
     const relative = this.relative(path)
     if (!relative) return []
-    const note = this.notesByPath.get(relative)
-    const written = [shownName(nameOf(relative)), ...(note?.aliases ?? [])]
+    return [shownName(nameOf(relative)), ...(this.notesByPath.get(relative)?.aliases ?? [])]
       .map((one) => one.trim())
       .filter((one) => one.length >= 2)
-    if (!written.length) return []
+  }
+  allBut(path: string): readonly unknown[] {
+    const relative = this.relative(path)
+    return [this.files, ...this.notes.filter((note) => note.path !== relative)]
+  }
+  async unlinked(path: string, root: string): Promise<Reference[]> {
+    const relative = this.relative(path)
+    const written = this.saidAs(path)
+    if (!relative || !written.length) return []
     const linked = new Set(this.backlinks(path).map((reference) => `${reference.path}\0${reference.line}`))
     const needles = written.map(sought)
     const { shownWhole } = await import('@orden/scan/search/match')
