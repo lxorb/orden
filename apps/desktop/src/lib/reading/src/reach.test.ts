@@ -12,7 +12,7 @@ test('what a note reads as changes once a note it links to is made, and not on e
   expect(reachKey(doc, 'Start.md', index(['Plan', 'Later'], 8))).not.toBe(before)
 })
 test('a note that embeds or asks follows every change of the index', () => {
-  for (const doc of ['![[Plan]]', '```query\ntag:x\n```']) {
+  for (const doc of ['![[Plan]]', '```query\ntag:x\n```', '~~~query\ntag:x\n~~~', '> ``` tasks\n> not done\n> ```']) {
     expect(reachKey(doc, 'Start.md', index([], 1))).not.toBe(reachKey(doc, 'Start.md', index([], 2)))
   }
 })

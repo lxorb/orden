@@ -1,9 +1,8 @@
 import type { Entry } from '@orden/contracts'
-import { type Base, readBase, writeBase } from '@orden/bases'
+import { type Base, drawnFences, readBase, writeBase } from '@orden/bases'
 import { links } from '../../link-index/src/api'
 import { movedTo, relativeTo, tried } from '../../platform/src/api'
 import { filesUnder, workspace, writeUnasked } from '../../workspace/src/api'
-import { drawnFences } from './drawn-fences'
 
 function movedId(id: string, from: string, to: string): string {
   if (id === from) return to

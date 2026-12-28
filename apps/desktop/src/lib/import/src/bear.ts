@@ -1,6 +1,6 @@
-import { wikilinkCannotName } from '@orden/markdown/links'
+import { outsideCode, wikilinkCannotName } from '@orden/markdown/links'
 import { asRecord, folderOf, isRecord, nameOf, parsed, relativePath } from '../../platform/src/api'
-import { convertTags, outsideCode } from './convert'
+import { convertTags } from './convert'
 import { archivedLine, binnedLine, lostLine } from './counted'
 import { dayOf, type Meta } from './meta'
 import { joined } from './names'

@@ -20,6 +20,7 @@ import { isHeading } from '@orden/markdown/lead'
 import { foldAfterCaret } from './commands'
 import { element } from './element'
 import { isExternal } from './external'
+import { opensFence } from './fence'
 import { foldMovement, openFolds, shutFolds, shuttingAt, shuttingChanged, stopShutting } from './fold-motion'
 import { iconElement } from './icon'
 import { OrdenWidget } from './live-preview/widget'
@@ -27,9 +28,9 @@ import { drawnAsRead, foldAt, foldsIn, isRead, linesIn, readWithin, type Span } 
 import { topLine } from './scroll'
 
 export type FoldLines = readonly [head: number, last: number]
-const COULD_FOLD = /^(?:[ \t]*(?:#{1,6}[ \t]|>|[-*+][ \t]|\d+[.)][ \t]|```|~~~)|(?: {2}|\t)[ \t]*\S)/
+const COULD_FOLD = /^(?:[ \t]*(?:#{1,6}[ \t]|>|[-*+][ \t]|\d+[.)][ \t])|(?: {2}|\t)[ \t]*\S)/
 const foldOpenedBy = (state: EditorState, line: Line): Span | null =>
-  COULD_FOLD.test(line.text) ? foldAt(state, line) : null
+  COULD_FOLD.test(line.text) || opensFence(line.text) ? foldAt(state, line) : null
 const foldedAtLine = (state: EditorState, line: Line): Span | null =>
   foldsIn(state, line.from, line.to).find((fold) => fold.from >= line.from) ?? null
 function enclosingFold(state: EditorState, pos: number): Span | null {

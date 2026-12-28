@@ -1,4 +1,5 @@
 import { plainWords } from '@orden/markdown/escapes'
+import { rowsOf } from '@orden/markdown/links'
 import { htmlLine } from './counted'
 import { folderPlan, isNoteFile } from './folder'
 import type { Meta } from './meta'
@@ -12,7 +13,6 @@ const TEXT = /\.txt$/i
 const PLAIN_TEXT: ReadonlySet<FormatId> = new Set(['apple-notes'])
 const MARKDOWN_SAYS = [
   /^#{1,6}[ \t]+\S/m,
-  /^(`{3,}|~{3,})/m,
   /^>[ \t]/m,
   /\[[^\]\n]+\]\([^)\s]+\)/,
   /\[\[[^\]\n]+\]\]/,
@@ -22,10 +22,11 @@ const MARKDOWN_SAYS = [
   /(^|[\s("'])~~\S(?:[^~\n]*\S)?~~(?=[\s.,;:!?)"'\]-]|$)/m,
   /^[ \t]*(?:[-*+]|\d{1,9}[.)])[ \t]+\[[ xX]\](?=[ \t]|$)/m,
 ]
+const saysMarkdown = (text: string): boolean =>
+  MARKDOWN_SAYS.some((pattern) => pattern.test(text)) || rowsOf(text).some(({ code }) => code?.fenced)
 function textWords(text: string, format: FormatId | undefined): string {
   const plain = format !== undefined && PLAIN_TEXT.has(format)
-  if (!plain && MARKDOWN_SAYS.some((pattern) => pattern.test(text))) return text
-  return plainWords(text)
+  return !plain && saysMarkdown(text) ? text : plainWords(text)
 }
 const BUNDLE_TEXT = /\.textbundle\/text\.(md|markdown|txt)$/i
 export interface PlainOptions {

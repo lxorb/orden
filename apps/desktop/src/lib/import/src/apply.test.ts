@@ -279,6 +279,13 @@ describe('a name that is already taken', () => {
     const stamped = restamped(planOf([note('Home.md', said('Projects'))]), new Set(), 'Vault')
     expect(textAt(stamped, 'Vault/Home.md')).toBe(said('Vault/Projects'))
   })
+  test.each([
+    ['shown as code', '````md\n```base\nfilters: file.inFolder("Projects")\n```\n````\n'],
+    ['in an item of a list', '- ```base\n  filters: file.inFolder("Projects")\n  ```\n'],
+  ])('a base %s in a note is left as it was written', (_, said) => {
+    const stamped = restamped(planOf([note('Home.md', said)]), new Set(), 'Vault')
+    expect(textAt(stamped, 'Vault/Home.md')).toBe(said)
+  })
   test('a base drawn in a note written with Windows line ends still filters the folders it filtered', async () => {
     const said = (folder: string) => `# Home\r\n\r\n\`\`\`base\r\nfilters: file.inFolder("${folder}")\r\n\`\`\`\r\n`
     const files = await vaultLanded([], ['Home.md', said('Projects')])

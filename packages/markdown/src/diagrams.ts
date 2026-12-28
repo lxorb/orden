@@ -1,11 +1,11 @@
 import { escape } from './html'
 
 export const DIAGRAM_LANGUAGES: ReadonlySet<string> = new Set(['mermaid', 'flow', 'sequence'])
+export const ANSWERED_LANGUAGES: ReadonlySet<string> = new Set(['query', 'tasks'])
 export const RENDERED_LANGUAGES: ReadonlySet<string> = new Set([
   ...DIAGRAM_LANGUAGES,
+  ...ANSWERED_LANGUAGES,
   'chart',
-  'query',
-  'tasks',
   'base',
 ])
 export const isDiagram = (language: string): boolean => DIAGRAM_LANGUAGES.has(language.toLowerCase())

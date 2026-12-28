@@ -144,6 +144,30 @@ describe('the citations in an answer', () => {
     const answer = 'Use `list[1]` and\n```\nx[2]\n```\nsee[^1] and [1](https://x)'
     expect(citationLinks(answer, 3)).toBe(answer)
   })
+  test.each([
+    '~~~\nx[1]\n~~~\nand',
+    '- a\n\n  ~~~ts\n  x[1]\n  ~~~\n\nand',
+    '````\n```\nx[1]\n```\ny[1]\n````\nand',
+    '~~~\nstill being written\nx[1]',
+    'so\n$$\nx[1]\n$$\nand',
+  ])('are no citations in the code of %j', (answer) => {
+    expect(citationLinks(answer, 1)).toBe(answer)
+    expect(citedIn(answer, 1)).toEqual([])
+    expect(linkedAnswer(answer, birds)).toBe(answer)
+  })
+  test.each([
+    '- the ` key [1]\n- the ` key [2]',
+    '> - the ` key [1]\n> - the ` key [2]',
+    '## the ` key [1]\nthe ` key [2]',
+    '| Mark | Use |\n|---|---|\n| ` | code [1] |\n| `x` | y [2] |',
+    '| a ` [1] | ` b [2] |\n|---|---|',
+  ])('are read in each block of %j, whatever mark the block before it left open', (answer) => {
+    expect(citedIn(answer, 2)).toEqual([1, 2])
+  })
+  test('are read over the lines of one paragraph, as its code is', () => {
+    expect(citedIn('the `a\nb[1]` c [2]', 2)).toEqual([2])
+    expect(linkedAnswer('About Herons\n[1] and so on.', birds, named)).toBe('About Herons and so on.')
+  })
   test('are read back in the order first cited, once each', () => {
     expect(citedIn('b [2] a [1] b again [2][3] `[1]`', 2)).toEqual([2, 1])
   })

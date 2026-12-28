@@ -1,9 +1,9 @@
 import { pad } from '@orden/markdown/days'
-import { foldName, encodeTarget } from '@orden/markdown/links'
+import { foldName, encodeTarget, rowsOf } from '@orden/markdown/links'
 import { stemOf } from '@orden/markdown/shown'
+import { wordsOnly } from '@orden/markdown/tags'
 import { folderOf, relativePath } from '../../platform/src/api'
 import { graphLinks } from './block-links'
-import { wordsOnly } from './convert'
 import { flattenedLine } from './counted'
 import { folderPlan } from './folder'
 import { dayOf, type Meta } from './meta'
@@ -18,7 +18,6 @@ const MARKER = /^(\s*)-\s+(TODO|DOING|NOW|LATER|DONE|WAIT|WAITING|IN-PROGRESS|ST
 const PICTURE_SIZE = /(!\[[^\]\n]*\]\([^)\n]*\))\{:[^}\n]*\}/g
 const BLOCK_ID = /^\s*(?:-\s+)?id:: *([0-9a-f-]{36})\s*$/i
 const COLLAPSED = /^\s*collapsed:: *(?:true|false)\s*$/i
-const FENCE = /^\s*(?:-\s+)?(`{3,}|~{3,})/
 const TITLE_FORMAT = 'MMM do, yyyy'
 const FILE_FORMAT = 'yyyy_MM_dd'
 interface Graph {
@@ -162,18 +161,8 @@ function placed(path: string, format: string): string {
   const parts = stem.split('/').flatMap((one) => (page ? decoded(one) : one).split(/___|\//))
   return `${safeNames(parts)}${extension}`
 }
-function fenced(lines: readonly string[]): boolean[] {
-  let open: string | null = null
-  return lines.map((line) => {
-    const fence = FENCE.exec(line)?.[1]
-    if (open === null) {
-      if (fence) open = fence
-      return open !== null
-    }
-    if (fence?.startsWith(open.slice(0, 1)) && fence.length >= open.length) open = null
-    return true
-  })
-}
+const fenced = (lines: readonly string[]): boolean[] =>
+  rowsOf(lines.join('\n')).map(({ code }) => code?.fenced === true)
 async function blocksById(sources: readonly Source[]): Promise<Map<string, string>> {
   const found = new Map<string, string>()
   for (const source of sources) {

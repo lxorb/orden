@@ -6,12 +6,11 @@ interface DrawnFence {
   to: number
   margin: boolean
 }
-const OPENS_BASE = /^(.*?)(?:`{3,}|~{3,})[ \t]*base(?:\s|$)/
 export function drawnFences(text: string): DrawnFence[] {
   const rows = rowsOf(text)
   return rows.flatMap(({ code, line, text: opener }) => {
-    const prefix = code?.fenced && code.first === line ? OPENS_BASE.exec(opener)?.[1]?.length : undefined
-    if (prefix === undefined) return []
+    if (code?.language !== 'base' || code.first !== line) return []
+    const prefix = opener.search(/[`~]/)
     const inside = rows.filter((row) => row.code === code && row.line > line).slice(0, -1)
     const from = rows[line + 1]?.from ?? text.length
     const lead = new RegExp(`^[ \\t>]{0,${prefix}}`)

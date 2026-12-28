@@ -1,5 +1,6 @@
 import { sought } from '@orden/markdown/words'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
+import { outsideCode } from '@orden/markdown/links'
 import type { Hit } from '@orden/scan/search/match'
 import type { Query } from '@orden/scan/search/query'
 import { searched } from '../../search/src/api'
@@ -195,32 +196,24 @@ export async function retrieve(
   return out
 }
 const CITATION = /\[(\d{1,2}(?:\s*,\s*\d{1,2})*)\](?!\()/g
-const CODE = /(```[\s\S]*?(?:```|$)|`[^`\n]*`)/
-export function citationLinks(answer: string, count: number): string {
-  return answer
-    .split(CODE)
-    .map((part, at) =>
-      at % 2
-        ? part
-        : part.replace(CITATION, (whole, numbers: string) => {
-            const cited = numbers.split(',').map((one) => Number(one.trim()))
-            if (cited.some((one) => one < 1 || one > count)) return whole
-            return cited.map((one) => `[${one}](#cite-${one})`).join('')
-          }),
-    )
-    .join('')
-}
+const cites = (answer: string, change: (words: string) => string): string => outsideCode(answer, change, true)
+export const citationLinks = (answer: string, count: number): string =>
+  cites(answer, (words) =>
+    words.replace(CITATION, (whole, numbers: string) => {
+      const cited = numbers.split(',').map((one) => Number(one.trim()))
+      if (cited.some((one) => one < 1 || one > count)) return whole
+      return cited.map((one) => `[${one}](#cite-${one})`).join('')
+    }),
+  )
 export function citedIn(answer: string, count: number): number[] {
-  const out: number[] = []
-  for (const part of answer.split(CODE).filter((_part, at) => at % 2 === 0)) {
-    for (const match of part.matchAll(CITATION)) {
-      for (const one of (match[1] ?? '').split(',')) {
-        const cited = Number(one.trim())
-        if (cited >= 1 && cited <= count && !out.includes(cited)) out.push(cited)
-      }
+  const out = new Set<number>()
+  cites(answer, (words) => {
+    for (const [, numbers = ''] of words.matchAll(CITATION)) {
+      for (const one of numbers.split(',')) out.add(Number(one.trim()))
     }
-  }
-  return out
+    return words
+  })
+  return [...out].filter((one) => one >= 1 && one <= count)
 }
 function linkTo(source: { path: string; name: string }): string {
   const stem = source.path.replace(/\.(?:md|markdown)$/i, '')
@@ -231,31 +224,27 @@ export function linkedAnswer(
   sources: readonly { path: string; name: string }[],
   cite: (source: { path: string; name: string }) => string = linkTo,
 ): string {
-  return answer
-    .split(CODE)
-    .map((part, at) => {
-      if (at % 2) return part
-      const said: string[] = []
-      const mark = (words: string) => {
-        if (!said.includes(words)) said.push(words)
-        return `\uE000${said.indexOf(words)}\uE001`
-      }
-      const marked = part.replace(CITATION, (whole, numbers: string) => {
-        const notes = numbers
-          .split(',')
-          .map((one) => sources[Number(one.trim()) - 1])
-          .filter((one) => one !== undefined)
-          .map(cite)
-        return notes.length ? [...new Set(notes)].map(mark).join(' ') : whole
-      })
-      const folded = marked.replace(/(\uE000(\d+)\uE001)(?:\s*\uE000\2\uE001)+/g, '$1')
-      return said
-        .reduce((out, words, at) => {
-          const name = words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-          return out.replace(new RegExp(`(?<![\\p{L}\\p{N}_])(${name})\\s*\uE000${at}\uE001`, 'gu'), '$1')
-        }, folded)
-        .replace(/\uE000(\d+)\uE001/g, (whole, at: string) => said[Number(at)] ?? whole)
-        .replace(/(\[\[[^\]]+\]\])(?:\s*\1)+/g, '$1')
+  return cites(answer, (part) => {
+    const said: string[] = []
+    const mark = (words: string) => {
+      if (!said.includes(words)) said.push(words)
+      return `\uE000${said.indexOf(words)}\uE001`
+    }
+    const marked = part.replace(CITATION, (whole, numbers: string) => {
+      const notes = numbers
+        .split(',')
+        .map((one) => sources[Number(one.trim()) - 1])
+        .filter((one) => one !== undefined)
+        .map(cite)
+      return notes.length ? [...new Set(notes)].map(mark).join(' ') : whole
     })
-    .join('')
+    const folded = marked.replace(/(\uE000(\d+)\uE001)(?:\s*\uE000\2\uE001)+/g, '$1')
+    return said
+      .reduce((out, words, at) => {
+        const name = words.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+        return out.replace(new RegExp(`(?<![\\p{L}\\p{N}_])(${name})\\s*\uE000${at}\uE001`, 'gu'), '$1')
+      }, folded)
+      .replace(/\uE000(\d+)\uE001/g, (whole, at: string) => said[Number(at)] ?? whole)
+      .replace(/(\[\[[^\]]+\]\])(?:\s*\1)+/g, '$1')
+  })
 }

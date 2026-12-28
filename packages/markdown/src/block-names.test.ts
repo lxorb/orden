@@ -46,6 +46,21 @@ describe('a block name', () => {
     expect(letters.join('')).toBe(shape)
     expect(blockIds(note).map((one) => one.id)).toEqual(ids)
   })
+  test.each([
+    ['a\nb\n    c\n\nd', 'njjnn'],
+    ['> a\nb\n- c\nd\n- e', 'njnjn'],
+    ['# a\nb\n***\nc', 'nnnn'],
+    ['a\n```\nb', 'nnj'],
+    ['a\n| b | c |\n|---|---|\n| d |\n\ne', 'ntttnn'],
+    ['- | b | c |\n  |---|---| %%x%%\n  | d %%y%% |\n- e', 'tttn'],
+    ['a | b\n|---|\na\n|---|', 'njjj'],
+  ])('%j is one paragraph where a line goes on, and a table row by row', (note, shape) => {
+    expect(
+      rowsOf(note)
+        .map(({ joined, table }) => (table ? 't' : joined ? 'j' : 'n'))
+        .join(''),
+    ).toBe(shape)
+  })
 })
 describe('the block a name stands for', () => {
   test.each([

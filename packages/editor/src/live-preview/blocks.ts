@@ -19,6 +19,7 @@ import { given } from '../given'
 import { mathsOf } from '../markdown/maths'
 import type { Span } from '../nodes'
 import { readChart } from '@orden/markdown/chart-read'
+import { ANSWERED_LANGUAGES } from '@orden/markdown/diagrams'
 import { htmlBlockCard } from '@orden/markdown/html-block'
 import { leadOf } from '@orden/markdown/lead'
 import { iframeCard } from '@orden/markdown/web-embed'
@@ -185,7 +186,7 @@ function scan(state: EditorState, reveals: boolean, region: Span, equations: Equ
           const code = fenceCode(state, node.node)
           if (language === 'chart' && readChart(code) === null) return false
           const index = state.facet(noteIndex)
-          if (ANSWERED.has(language) && !index.query) return false
+          if (ANSWERED_LANGUAGES.has(language) && !index.query) return false
           if (language === 'base' && !index.mountBase) return false
           ranges.push(drawnAt(place, widgetFor(language, code, index), node.from, span))
           return false
@@ -430,10 +431,9 @@ function withUnread(built: Blocks, kept: Range<Decoration>[]): Blocks {
   }
 }
 export const buildBlockDecorations = (state: EditorState): DecorationSet => buildBlocks(state).decorations
-const ANSWERED = new Set(['query', 'tasks'])
 function widgetFor(language: string, code: string, index: NoteIndex) {
   if (language === 'chart') return new ChartWidget(code)
-  if (ANSWERED.has(language)) return new QueryWidget(code, index, language)
+  if (ANSWERED_LANGUAGES.has(language)) return new QueryWidget(code, index, language)
   if (language === 'base') return new BaseWidget({ code }, index)
   return new DiagramWidget(code, language)
 }

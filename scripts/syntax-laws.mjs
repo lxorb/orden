@@ -23,22 +23,21 @@ const LAWS = {
     files: ['packages/*/src/**/*.ts', DESKTOP, 'services/*/src/**/*.ts'],
     ignores: [
       ...TESTS,
-      'apps/desktop/src/lib/ai-chat/src/retrieve.ts',
       'apps/desktop/src/lib/editor-menu/src/editor-menu.ts',
-      'apps/desktop/src/lib/import/src/{logseq,plain,rewrite,roam}.ts',
-      'apps/desktop/src/lib/reading/src/reach.ts',
-      'apps/desktop/src/lib/views/src/drawn-fences.ts',
-      'packages/editor/src/{commands,fence,fold,mermaid,paste-place,typography}.ts',
-      'packages/editor/src/markdown/*.ts',
-      'packages/markdown/src/*.ts',
+      'apps/desktop/src/lib/import/src/roam.ts',
+      'packages/editor/src/{commands,fence,mermaid,paste-place}.ts',
+      'packages/editor/src/markdown/comment-state.ts',
+      'packages/markdown/src/{comments,fences,from-html,index,links,streamed}.ts',
       'packages/scan/src/scan-note.ts',
-      'packages/sync-core/src/{blocks,diverge}.ts',
+      'packages/sync-core/src/diverge.ts',
     ],
     message: 'Ask rowsOf() of @orden/markdown/links: it alone knows where code, a comment and a formula begin and end.',
     broken: {
       'ImportSpecifier[imported.name=/^(?:CodeBlocks|NoteLines|closesFence|fenceMark)$/]':
         "import { fenceMark } from '@orden/markdown/fences'",
-      'Literal[regex.pattern=/`{3}|~{3}|[`~][{]3|%%/]': 'const FENCE = /^(`{3,}|~{3,})/',
+      'Literal[regex.pattern=/`{3}|~{3}|[`~]]?[{]3|%%/]': 'const FENCE = /^[`~]{3,}/',
+      'CallExpression[callee.property.name=/^(?:endsWith|includes|indexOf|lastIndexOf|split|startsWith)$/] > Literal[value=/^(?:`{3}|~{3})/]':
+        "const fenced = line.startsWith('```')",
     },
   },
   'front-takes': {

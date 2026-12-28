@@ -19,6 +19,10 @@ describe('the fence a base came from, found again', () => {
     const twice = `\`\`\`base\n${code}\`\`\`\n\n\`\`\`base\n${code}\`\`\`\n`
     expect(fenceAt(twice, code)).toBeNull()
     expect(fenceAt('no fence', code)).toBeNull()
+    expect(fenceAt(`\`\`\`baseball\n${code}\`\`\`\n`, code)).toBeNull()
+    const longer = `\`\`\`base\nother: 1\n${code}\`\`\`\n`
+    expect(fenceAt(longer, code)).toBeNull()
+    expect(fenceAt(`${longer}\`\`\`base\n${code}\`\`\`\n`, code)?.from).toBe(longer.length + '```base\n'.length)
   })
 })
 describe('which fence a view was drawn from', () => {

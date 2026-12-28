@@ -1,11 +1,10 @@
-import { readBase, type Row, writeBase } from '@orden/bases'
+import { drawnFences, readBase, type Row, writeBase } from '@orden/bases'
 import { type Into, pathOf } from '@orden/contracts'
 import { links } from '../../link-index/src/api'
 import { rows } from '../../rows/src/api'
 import { insideSpace, samePath, quietly } from '../../platform/src/api'
 import { noteText, replaceInNotes, workspace } from '../../workspace/src/api'
 import type { Shown, Source } from './live.svelte'
-import { drawnFences } from './drawn-fences'
 
 export function rowAt(path: Into): Row | undefined {
   return typeof path === 'string' ? rows.at(path).find((one) => one.kind === 'note') : undefined

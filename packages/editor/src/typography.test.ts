@@ -71,6 +71,7 @@ test.each([
   ['run `echo` ', false],
   ['    let x = "y"', true],
   ['```js', true],
+  ['~~~js', true],
 ])('%j ends in code: %s', (line, wanted) => {
   expect(inCodeSpan(line, line.length)).toBe(wanted)
 })

@@ -1,5 +1,4 @@
-import { rowsOf } from '@orden/markdown/links'
-import { codeAndWords } from '@orden/markdown/tags'
+import { outsideCode, rowsOf } from '@orden/markdown/links'
 import { pageLink } from './names'
 import { roamText } from './roam'
 
@@ -31,14 +30,6 @@ export function convertTags(text: string): Converted {
   )
   return { text: said, changes }
 }
-export const wordsOnly = (text: string, change: (words: string) => string): string =>
-  codeAndWords(text)
-    .map((one) => (one.code ? one.text : change(one.text)))
-    .join('')
-export const outsideCode = (text: string, change: (words: string) => string): string =>
-  rowsOf(text)
-    .map((row) => (row.code ? row.text : wordsOnly(row.text, change)))
-    .join('\n')
 function tagFrom(inside: string): string {
   return inside
     .trim()

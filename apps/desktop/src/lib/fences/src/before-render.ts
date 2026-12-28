@@ -1,5 +1,5 @@
 import { quietly } from '../../platform/src/api'
-import { DIAGRAM_LANGUAGES, RENDERED_LANGUAGES } from '@orden/markdown/diagrams'
+import { ANSWERED_LANGUAGES, DIAGRAM_LANGUAGES, RENDERED_LANGUAGES } from '@orden/markdown/diagrams'
 import { codeBlocks, type EmbeddedNote, findLinks, type Wikilink } from '@orden/markdown'
 import { loadFor } from '@orden/markdown/engines'
 import { highlightedFence } from '@orden/markdown/highlight'
@@ -51,7 +51,6 @@ export async function prepareNote(
   return embed ? { fence, embed } : { fence }
 }
 export type Drawer = (code: string, language: string, scheme: Scheme) => Promise<string>
-const ANSWERED = new Set(['query', 'tasks'])
 export async function prepareFences(
   source: string,
   scheme: Scheme,
@@ -71,7 +70,7 @@ export async function prepareFences(
   const asking = options.query
   const answering = asking
     ? blocks
-        .filter((block) => ANSWERED.has(block.language))
+        .filter((block) => ANSWERED_LANGUAGES.has(block.language))
         .map(async (block) => {
           const html = await asking(block.code, block.language).catch(quietly)
           if (html)
@@ -106,7 +105,7 @@ export function fenceFrom(found: FencesFound): Fence {
       const words = escapeAll(code)
       return `<figure class="base-fence" data-base-code="${words}"><pre><code>${words}</code></pre></figure>\n`
     }
-    if (ANSWERED.has(language)) {
+    if (ANSWERED_LANGUAGES.has(language)) {
       const rows = answers?.get(`${language}
 ${code}`)
       return rows === undefined ? null : `<figure class="query">${rows}</figure>\n`

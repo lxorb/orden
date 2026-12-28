@@ -102,6 +102,7 @@ describe('a folder of markdown', () => {
     ['numbered tasks', 'Todo\n1. [ ] milk\n2) [x] eggs\n'],
     ['a quoted task', '> - [ ] milk\n'],
     ['underscores in quotes', 'It was "_quiet_", (_calm_) and _well_-kept.\n'],
+    ['a block of code', '~~~\ncosts $5\n~~~\n'],
     ['a strike in brackets', 'Go (~~Monday~~) Tuesday.\n'],
   ])('and so does a text file with only %s for markdown', async (_, draft) => {
     const plan = await readPlain([file('Draft.txt', draft)], { format: 'markdown' })

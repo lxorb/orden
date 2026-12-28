@@ -38,6 +38,10 @@ export function codeAndWords(text: string): { code: boolean; text: string }[] {
   if (words) out.push({ code: false, text: words })
   return out
 }
+export const wordsOnly = (text: string, change: (words: string) => string): string =>
+  codeAndWords(text)
+    .map((one) => (one.code ? one.text : change(one.text)))
+    .join('')
 export function codeSpans(text: string): [number, number][] {
   const out: [number, number][] = []
   let at = 0

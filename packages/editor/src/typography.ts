@@ -1,6 +1,7 @@
 import { type EditorState, type Extension, Prec } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { NOT_PROSE } from './code'
+import { opensFence } from './fence'
 import { enclosingNamed, nodeAt } from './nodes'
 import { typedOver } from './shared'
 
@@ -57,7 +58,7 @@ export function smartReplacement(before: string): Replacement | null {
   return null
 }
 export function inCodeSpan(lineText: string, offset: number, inItem = false): boolean {
-  if (/^\s*(```|~~~)/.test(lineText)) return true
+  if (opensFence(lineText)) return true
   if (!inItem && /^\s{4,}/.test(lineText)) return true
   return (lineText.slice(0, offset).match(/`/g)?.length ?? 0) % 2 === 1
 }

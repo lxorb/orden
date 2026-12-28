@@ -1,4 +1,4 @@
-import { baseUnder } from '@orden/bases'
+import { baseUnder, drawnFences } from '@orden/bases'
 import { ordenPath } from '@orden/markdown/disk-names'
 import { appliedEdits, type TextEdit } from '@orden/markdown/edits'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
@@ -120,14 +120,15 @@ export function baseFollowed(bytes: Uint8Array, under: string, moved?: (path: st
   const followed = baseUnder(text, under, moved)
   return followed === text ? bytes : new TextEncoder().encode(followed)
 }
-const BASE_FENCE = /^(`{3,}|~{3,})[ \t]*base(?:[ \t][^\r\n]*)?\r?\n([\s\S]*?)^\1[`~]*[ \t]*\r?$/gm
 export function basesFollowed(text: string, under: string, moved?: (path: string) => string): string {
-  return text.replace(BASE_FENCE, (whole, _fence: string, yaml: string) => {
+  const edits = drawnFences(text).flatMap(({ from, to, margin }) => {
+    const yaml = text.slice(from, to)
     const lines = yaml.replace(/\r\n/g, '\n')
-    const followed = baseUnder(lines, under, moved)
-    if (followed === lines) return whole
-    return whole.replace(yaml, () => (lines === yaml ? followed : followed.replace(/\n/g, '\r\n')))
+    const followed = margin ? baseUnder(lines, under, moved) : lines
+    if (followed === lines) return []
+    return [{ from, to, insert: lines === yaml ? followed : followed.replace(/\n/g, '\r\n') }]
   })
+  return appliedEdits(text, edits)
 }
 export function isBase(path: string): boolean {
   return /\.base$/i.test(path)

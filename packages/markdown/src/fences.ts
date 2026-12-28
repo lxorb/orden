@@ -1,4 +1,5 @@
 import { isHeading } from './lead'
+import { opensTable } from './table-row'
 
 const FENCE = /^ {0,3}(`{3,}(?![^\n]*`)|~{3,})[ \t]*(\S*)/
 function couldBeFence(line: string): boolean {
@@ -134,11 +135,15 @@ export class CodeBlocks {
   private kept = 0
   private outside = false
   formula = 0
+  joined = false
+  table = false
   private named: string | null = null
   copy(): CodeBlocks {
     const copy = new CodeBlocks()
     copy.containers = [...this.containers]
     copy.leaf = this.leaf
+    copy.rest = this.rest
+    copy.table = this.table
     copy.maths = this.maths.map((one) => ({ ...one }))
     return copy
   }
@@ -179,7 +184,9 @@ export class CodeBlocks {
   line(raw: string, below: Below, at: number): CodeLine {
     const line = expanded(raw)
     this.formula = 0
+    const above = this.rest
     const kind = this.read(line, (mark) => this.closes(mark, below, at))
+    this.table = this.joined && (this.table || opensTable(above, this.rest))
     this.maths = this.maths.filter((one) => (one.outside ? this.outside : one.depth <= this.kept))
     for (const [at, one] of this.maths.entries()) {
       const rest = line.slice(this.entered(line, one.depth).at)
@@ -245,11 +252,13 @@ export class CodeBlocks {
     const rest = line.slice(at)
     this.rest = rest
     this.kept = matched
+    this.joined = false
     this.outside = false
     if (matched < this.containers.length) {
       if (this.leaf === 'paragraph' && rest.trim() !== '' && !opensBlock(rest, (ordered) => this.holds(ordered))) {
         this.outside = this.containers.slice(matched).some((one) => one.quote)
         if (!this.outside) this.kept = this.containers.length
+        this.joined = true
         return WORDS
       }
       this.containers.length = matched
@@ -300,8 +309,10 @@ export class CodeBlocks {
       this.leaf = null
       return WORDS
     }
+    const within = this.leaf === 'paragraph'
     if (spacesAt(rest, 0) >= 4) {
-      if (this.leaf === 'paragraph') return WORDS
+      this.joined = within
+      if (within) return WORDS
       this.leaf = 'indented'
       return CODE
     }
@@ -315,6 +326,7 @@ export class CodeBlocks {
       return OPENS
     }
     this.leaf = isHeading(rest) || BREAK.test(rest) ? null : 'paragraph'
+    this.joined = within && this.leaf !== null && mark === null
     return WORDS
   }
 }

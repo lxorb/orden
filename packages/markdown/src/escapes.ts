@@ -2,7 +2,7 @@ import { Autolink, type Element, Emoji, parser } from '@lezer/markdown'
 import { blockParser } from './grammar'
 import { literalEntities } from './html'
 import { columnOf } from './lead'
-import { codeAndWords } from './tags'
+import { codeAndWords, wordsOnly } from './tags'
 import { Hashtag, wordParser } from './word-grammar'
 import { OPENS_MARKUP } from './words'
 
@@ -141,19 +141,12 @@ export function plainWords(text: string): string {
 }
 const NO_BREAK = '\u00a0'
 const AN_ESCAPE = /\\([!-/:-@[-`{-~])/g
-export const shownWords = (text: string): string =>
-  codeAndWords(text)
-    .map((one) => (one.code ? one.text : one.text.replace(AN_ESCAPE, '$1')))
-    .join('')
+export const shownWords = (text: string): string => wordsOnly(text, (words) => words.replace(AN_ESCAPE, '$1'))
 const HELD = 0xe000
 export const heldEscapes = (text: string): string =>
-  codeAndWords(text)
-    .map((one) =>
-      one.code
-        ? one.text
-        : one.text.replace(AN_ESCAPE, (_, char: string) => String.fromCharCode(HELD + char.charCodeAt(0))),
-    )
-    .join('')
+  wordsOnly(text, (words) =>
+    words.replace(AN_ESCAPE, (_, char: string) => String.fromCharCode(HELD + char.charCodeAt(0))),
+  )
 export const released = (text: string, asWritten = false): string =>
   text.replace(/[-]/g, (one) => {
     const char = String.fromCharCode(one.charCodeAt(0) - HELD)

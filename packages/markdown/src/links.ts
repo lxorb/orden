@@ -1,8 +1,10 @@
 import { NoteLines, stripLine } from './comments'
+import { languageIn } from './code'
 import { belowIn, CODE, HELD, OPENS, WORDS } from './fences'
 import { frontMatterBlock } from './front-matter'
 import { columnOf, indentOf, isHeading, offsetAt } from './lead'
-import { codeAndWords } from './tags'
+import { cellsOf } from './table-row'
+import { codeAndWords, wordsOnly } from './tags'
 import { readInQuotes } from './yaml'
 
 export interface Wikilink {
@@ -406,6 +408,7 @@ export interface Held {
 interface CodeRun {
   first: number
   fenced: boolean
+  language: string
   ended: boolean
 }
 export interface Row {
@@ -421,11 +424,13 @@ export interface Row {
   hidden: boolean
   quoted: boolean
   listWidth: number
+  joined: boolean
+  table: boolean
 }
-export function rowsOf(text: string): Row[] {
+export function rowsOf(text: string, arriving = false): Row[] {
   const wordsAt = frontMatterBlock(text)?.to ?? 0
   const rows: Row[] = []
-  const reader = new NoteLines(belowIn(text), wordsAt)
+  const reader = new NoteLines(belowIn(text, arriving), wordsAt)
   let run: CodeRun | null = null
   let held: Held | null = null
   let comment = -1
@@ -446,11 +451,18 @@ export function rowsOf(text: string): Row[] {
     if (kind !== HELD) held = null
     else if (!raw || held === null) {
       held = { first: line, last: line }
-      run = { first: line, fenced: false, ended: true }
+      run = { first: line, fenced: false, language: '', ended: true }
     }
     if (held) held.last = line
     else if (kind === WORDS) run = null
-    else if (kind === OPENS || !run || run.ended || raw) run = { first: line, fenced: kind === OPENS, ended: false }
+    else if (kind === OPENS)
+      run = {
+        first: line,
+        fenced: true,
+        language: languageIn(reader.shown.split(code.fence ?? '')[1] ?? ''),
+        ended: false,
+      }
+    else if (!run || run.ended || raw) run = { first: line, fenced: false, language: '', ended: false }
     if (run && kind === CODE && fence !== null && code.fence === null) run.ended = true
     rows.push({
       text: words,
@@ -465,14 +477,17 @@ export function rowsOf(text: string): Row[] {
       hidden: reader.hidden,
       quoted: code.quoted,
       listWidth: code.listWidth,
+      joined: code.joined && !code.table,
+      table: code.table,
     })
+    if (code.table) Object.assign(rows[line - 1] ?? {}, { joined: false, table: true })
     for (let up = line - 1; rows[line]?.goesOn && rows[up]?.code === run && !rows[up]?.goesOn; up--) {
       const above = rows[up]
       if (above) above.goesOn = true
     }
     if (reader.formula > 0) {
       const first = line - reader.formula
-      const kept = { first, fenced: false, ended: true }
+      const kept = { first, fenced: false, language: '', ended: true }
       run = kept
       keep(first, line, { code: kept, goesOn: true, fenceName: null })
       for (const row of [rows[first], rows[line]]) if (row) row.fenceName = blockIdOf(row.text)
@@ -486,6 +501,18 @@ export function rowsOf(text: string): Row[] {
     from += words.length + 1
   }
   return rows
+}
+export function outsideCode(text: string, change: (words: string) => string, arriving = false): string {
+  const blocks: Pick<Row, 'code' | 'table' | 'text'>[] = []
+  for (const { code, joined, table, text: line } of rowsOf(text, arriving)) {
+    const last = blocks.at(-1)
+    if (joined && last?.code === code) last.text += `\n${line}`
+    else blocks.push({ code, table, text: line })
+  }
+  const changed = (words: string) => wordsOnly(words, change)
+  return blocks
+    .map((one) => (one.code ? one.text : one.table ? cellsOf(one.text).map(changed).join('|') : changed(one.text)))
+    .join('\n')
 }
 const idOf = (row: Row): string | null => (row.matter ? null : row.code ? row.fenceName : blockIdOf(row.text))
 function collect(line: string, offset: number, lineOf: (at: number) => number, found: FoundLink[], loose = false) {
