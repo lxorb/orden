@@ -7,6 +7,7 @@ vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await impor
 const Answer = (await import('./Answer.svelte')).default
 const PartRow = (await import('./PartRow.svelte')).default
 const Conversation = (await import('./Conversation.svelte')).default
+const copies = () => !document.body.dispatchEvent(new Event('copy', { bubbles: true, cancelable: true }))
 const DOT = { mime: 'image/png', data: 'iVBORw0KGgo=' }
 const DOT_SRC = `data:${DOT.mime};base64,${DOT.data}`
 const large = () => document.querySelector<HTMLImageElement>('.lightbox img')
@@ -17,6 +18,11 @@ async function opens(small: HTMLElement | null | undefined, alt?: string) {
   large()?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
   expect(menu.items.map((one) => one?.label)).toEqual(['Copy picture'])
   menu.hide()
+  expect(copies()).toBe(true)
+  const field = document.body.appendChild(document.createElement('input'))
+  field.focus()
+  expect(copies()).toBe(false)
+  field.remove()
   press(document.body, 'Escape')
   await vi.waitFor(() => expect(large()).toBeNull())
 }

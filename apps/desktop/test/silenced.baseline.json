@@ -141,7 +141,6 @@
   "apps/desktop/src/lib/chats-client/src/view/ChatHead.svelte": 1,
   "apps/desktop/src/lib/chats-client/src/view/ChatTab.svelte": 1,
   "apps/desktop/src/lib/chats-client/src/view/ChatsPanel.svelte": 1,
-  "apps/desktop/src/lib/chats-client/src/view/Lightbox.svelte": 3,
   "apps/desktop/src/lib/chats-client/src/view/MembersPanel.svelte": 3,
   "apps/desktop/src/lib/chats-client/src/view/MessageRow.svelte": 2,
   "apps/desktop/src/lib/chats-client/src/view/PollSheet.svelte": 1,

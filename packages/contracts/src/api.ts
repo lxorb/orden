@@ -92,6 +92,7 @@ export {
   settingsRoot,
   settingsWindow,
   showLarge,
+  showPictures,
   showQuickAdd,
   showTime,
   iconChoosing,
@@ -108,6 +109,7 @@ export {
 export { fetchedAhead, onceLoaded, pressLoaded, untilLoaded, whenLoaded } from './loading'
 export {
   type FindBarProps,
+  type LargePicture,
   OUTSIDE_FOLDER,
   type QuickAddPrefill,
   type SearchOrdering,

@@ -1,5 +1,6 @@
 <script lang="ts">
   import { chatOf } from '@orden/chats'
+  import { showPictures } from '@orden/contracts'
   import { onDestroy, untrack } from 'svelte'
   import { carriesFiles, dropOver, filesCarried, held, isTreeDrag, Unloaded, viewport } from '../../../ui-kit/src/api'
   import { EmojiPicker } from '../../../emoji/src/api'
@@ -11,7 +12,6 @@
   import ChatHead from './ChatHead.svelte'
   import Composer from './Composer.svelte'
   import { Float, Glyph } from '../../../chat-kit/src/api'
-  import { loadLightbox } from '../../../ui-controls/src/api'
   import MembersPanel from './MembersPanel.svelte'
   import PhoneChatHead from './PhoneChatHead.svelte'
   import { membersOpen } from './members-open.svelte'
@@ -101,6 +101,10 @@
     return open?.drafts.offers((offer) => {
       if (open.id === offer.chat && offer.parent) open.reply(offer.parent)
     })
+  })
+  $effect(() => {
+    const large = page?.looking
+    return large ? untrack(() => showPictures(large.pictures, large.start)) : undefined
   })
   let wasEditing = false
   $effect(() => {
@@ -251,13 +255,6 @@
     />
   </Float>
   <Told chat={open.id} />
-  {#if open.looking}
-    {#await loadLightbox() then { default: Lightbox }}
-      <Lightbox {...open.looking} onclose={() => (open.looking = null)} />
-    {:catch}
-      <Unloaded />
-    {/await}
-  {/if}
   {#if open.polling}
     <PollSheet page={open} />
   {/if}

@@ -77,8 +77,15 @@ interface ShellFocusPort {
   shown(): boolean
   inApp(has: boolean): void
 }
+export interface LargePicture {
+  readonly name: string
+  readonly url: string | null
+  readonly preview?: string | null
+  readonly film?: boolean
+  readonly save?: (event?: { preventDefault(): void; readonly currentTarget: unknown }) => void
+}
 interface LargePicturePort {
-  show(url: string, name: string): Promise<void>
+  show(pictures: readonly LargePicture[], start: number): () => void
 }
 interface AppCommandsPort {
   rows(view: object | undefined): Promise<readonly CommandExtension[]>

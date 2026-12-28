@@ -1,5 +1,4 @@
 import 'fake-indexeddb/auto'
-import { fileNameOf } from '@orden/chats/file-name'
 import { ASK_EVERYONE_PAST } from '@orden/chats/limits'
 import { providePort } from '@orden/contracts'
 import { EditorView } from '@orden/editor'
@@ -22,9 +21,7 @@ const { useStore } = await import('../../src/lib/chats-client/src/view/source.sv
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { chatHosting, loadChatTab } = await import('../../src/lib/chats-client/src/api')
 const ChatTab = (await loadChatTab()).default
-const { largeOf } = await import('../../src/lib/chats-client/src/view/urls.svelte')
-const { loadLightbox } = await import('../../src/lib/ui-controls/src/api')
-const Lightbox = (await loadLightbox()).default
+const Lightbox = (await import('../../src/lib/ui-controls/src/Lightbox.svelte')).default
 const { menu, prompt } = await import('../../src/lib/ui-kit/src/api')
 let drawn: ReturnType<typeof mount> | undefined
 let target: HTMLElement
@@ -169,16 +166,10 @@ test('a question for Orden stays in the composer until Orden has taken it', asyn
   undo()
 })
 test('a drag over an enlarged picture moves it, and only one over a whole picture shows the next', async () => {
-  const files = ['a', 'b'].map((one) => ({
-    hash: one.repeat(64),
-    name: fileNameOf(`${one}.png`),
-    size: 1,
-    type: 'image/png',
-  }))
   if (drawn) void unmount(drawn)
-  const pictures = files.map((file) => largeOf(chat, file))
+  const pictures = ['a.png', 'b.png'].map((name) => ({ name, url: null }))
   vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(4000)
-  drawn = mount(Lightbox, { target, props: { pictures, onclose: () => undefined } })
+  drawn = mount(Lightbox, { target, props: { pictures, start: 0, onclose: () => undefined } })
   flushSync()
   const shown = () => target.querySelector('.lightbox')?.getAttribute('aria-label')
   const enlarge = () => {
@@ -202,6 +193,9 @@ test('a drag over an enlarged picture moves it, and only one over a whole pictur
   enlarge()
   drag()
   expect(shown()).toBe('b.png')
+  document.activeElement?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true }))
+  flushSync()
+  expect(shown()).toBe('a.png')
 })
 test('a poll being written is there again after its sheet closed and the chat was opened anew, until it is sent (lxorb/orden-issues#2560)', async () => {
   const create = () => {

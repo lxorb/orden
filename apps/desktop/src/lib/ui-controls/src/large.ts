@@ -1,18 +1,27 @@
 import { onceLoaded, pressLoaded, providePort } from '@orden/contracts'
 import { mount, unmount } from 'svelte'
 
-export interface LargePicture {
-  readonly name: string
-  readonly url: string | null
-  readonly preview?: string | null | undefined
-  readonly film?: boolean
-  readonly save?: (event?: MouseEvent) => void
-}
-export const loadLightbox = onceLoaded(() => import('./Lightbox.svelte'))
+const loadLightbox = onceLoaded(() => import('./Lightbox.svelte'))
+let shut: () => void = () => undefined
 providePort('pictures.large', {
-  async show(url, name) {
-    const { default: Lightbox } = await pressLoaded(loadLightbox)
-    const onclose = () => void unmount(shown, { outro: true })
-    const shown = mount(Lightbox, { target: document.body, props: { pictures: [{ url, name }], onclose } })
+  show(pictures, start) {
+    shut()
+    const { style } = document.documentElement
+    let shown: object | null = null
+    let over = false
+    const onclose = () => {
+      if (over) return
+      over = true
+      if (!shown) return
+      style.removeProperty('--z-notice')
+      void unmount(shown, { outro: true })
+    }
+    shut = onclose
+    void pressLoaded(loadLightbox).then(({ default: Lightbox }) => {
+      if (over) return
+      style.setProperty('--z-notice', 'var(--z-menu)')
+      shown = mount(Lightbox, { target: document.body, props: { pictures, start, onclose } })
+    })
+    return onclose
   },
 })

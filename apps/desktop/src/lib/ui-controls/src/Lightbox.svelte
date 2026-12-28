@@ -3,20 +3,17 @@
   import ChevronRight from 'lucide/dist/esm/icons/chevron-right.mjs'
   import Download from 'lucide/dist/esm/icons/download.mjs'
   import X from 'lucide/dist/esm/icons/x.mjs'
+  import type { LargePicture } from '@orden/contracts'
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
   import { fade, LAYER, scale } from '../../platform/src/api'
   import { drags, type Grip, layer, longPress, menu } from '../../ui-kit/src/api'
   import { copyPicture, copyPictureRow } from './copy-picture'
   import Glyph from './Glyph.svelte'
-  import type { LargePicture } from './large'
   import { trap } from './trap'
 
-  const {
-    pictures,
-    start = 0,
-    onclose,
-  }: { pictures: readonly LargePicture[]; start?: number; onclose: () => void } = $props()
+  const { pictures, start, onclose }: { pictures: readonly LargePicture[]; start: number; onclose: () => void } =
+    $props()
   let index = $state(untrack(() => start))
   let root = $state<HTMLElement>()
   let image = $state<HTMLImageElement>()
@@ -26,17 +23,13 @@
   const copies = $derived(picture?.film ? null : picture?.url)
   const barred = $derived(pictures.length > 1 || !!picture?.save)
   $effect(() => layer(true, onclose))
-  $effect(() => {
-    const { style } = document.documentElement
-    style.setProperty('--z-notice', 'var(--z-menu)')
-    return () => style.removeProperty('--z-notice')
-  })
   const fits = () =>
     !image || (image.naturalWidth <= image.clientWidth + 1 && image.naturalHeight <= image.clientHeight + 1)
   function go(by: number) {
     if (!pictures[index + by]) return
     index += by
     actual = zooms = false
+    root?.focus()
   }
   function pressed() {
     if (actual) actual = false
@@ -52,7 +45,7 @@
     menu.show(event, rows, { opener: root ?? null })
   }
   function copy(event: ClipboardEvent) {
-    if (!copies) return
+    if (!copies || !root?.contains(document.activeElement)) return
     event.preventDefault()
     event.stopPropagation()
     void copyPicture(copies)
@@ -80,79 +73,78 @@
 
 <svelte:window oncopycapture={copy} />
 
-<div
-  class="lightbox"
-  class:actual
-  data-covers="all"
-  data-lands
-  role="dialog"
-  aria-modal="true"
-  aria-label={picture?.name || 'Picture'}
-  tabindex="-1"
-  bind:this={root}
-  use:trap
-  use:longPress={show}
-  oncontextmenu={show}
-  onkeydown={onKey}
-  onclick={(event) => {
-    if (!(event.target instanceof Element && event.target.closest('button, video'))) onclose()
-  }}
-  transition:fade|global={{ duration: LAYER.fade }}
->
-  {#if picture}
-    {#key index}
-      <figure use:drags={turns} in:scale|global={{ duration: LAYER.rise, start: LAYER.start, easing: cubicOut }}>
-        {#if picture.film}
-          <video src={picture.url} controls autoplay><track kind="captions" /></video>
-        {:else}
-          <button type="button" class="picture" class:zooms aria-label={picture.name || 'Picture'} onclick={pressed}>
-            <img
-              src={picture.url}
-              alt={picture.name}
-              draggable="false"
-              bind:this={image}
-              onload={() => (zooms = !fits())}
-              style:background-image={picture.preview ? `url("${picture.preview}")` : undefined}
-            />
-          </button>
-        {/if}
-        {#if picture.name}<figcaption>{picture.name}</figcaption>{/if}
-      </figure>
-    {/key}
-  {/if}
-  {#if barred}
-    <div class="bar">
-      {#if pictures.length > 1}
-        <span class="count">{index + 1} / {pictures.length}</span>
-      {/if}
-      {#if picture?.save}
-        <button type="button" class="orden-glyph" aria-label="Save" title="Save" onclick={picture.save}
-          ><Glyph node={Download} /></button
-        >
-      {/if}
-      <button type="button" class="orden-glyph" aria-label="Close" onclick={onclose}><Glyph node={X} /></button>
+{#if picture}
+  <div
+    class="lightbox"
+    class:actual
+    data-covers="all"
+    data-lands
+    role="dialog"
+    aria-modal="true"
+    aria-label={picture.name || 'Picture'}
+    tabindex="-1"
+    bind:this={root}
+    use:trap
+    use:longPress={show}
+    oncontextmenu={show}
+    onkeydown={onKey}
+    onclick={(event) => {
+      if (!(event.target instanceof Element && event.target.closest('button, video'))) onclose()
+    }}
+    transition:fade|global={{ duration: LAYER.fade }}
+  >
+    <div class="stage">
+      {#key index}
+        <figure use:drags={turns} in:scale|global={{ duration: LAYER.rise, start: LAYER.start, easing: cubicOut }}>
+          {#if picture.film}
+            <video src={picture.url} controls autoplay><track kind="captions" /></video>
+          {:else}
+            <button type="button" class="picture" class:zooms aria-label={picture.name || 'Picture'} onclick={pressed}>
+              <img
+                src={picture.url}
+                alt={picture.name}
+                draggable="false"
+                bind:this={image}
+                onload={() => (zooms = !fits())}
+                style:background-image={picture.preview ? `url("${picture.preview}")` : undefined}
+              />
+            </button>
+          {/if}
+          {#if picture.name}<figcaption>{picture.name}</figcaption>{/if}
+        </figure>
+      {/key}
     </div>
-  {/if}
-  {#if index > 0}
-    <button type="button" class="orden-glyph side left" aria-label="Previous" onclick={() => go(-1)}
-      ><Glyph node={ChevronLeft} /></button
-    >
-  {/if}
-  {#if index < pictures.length - 1}
-    <button type="button" class="orden-glyph side right" aria-label="Next" onclick={() => go(1)}
-      ><Glyph node={ChevronRight} /></button
-    >
-  {/if}
-</div>
+    {#if barred}
+      <div class="bar">
+        {#if pictures.length > 1}
+          <span class="count">{index + 1} / {pictures.length}</span>
+        {/if}
+        {#if picture.save}
+          <button type="button" class="orden-glyph" aria-label="Save" title="Save" onclick={picture.save}
+            ><Glyph node={Download} /></button
+          >
+        {/if}
+        <button type="button" class="orden-glyph" aria-label="Close" onclick={onclose}><Glyph node={X} /></button>
+      </div>
+    {/if}
+    {#if index > 0}
+      <button type="button" class="orden-glyph side left" aria-label="Previous" onclick={() => go(-1)}
+        ><Glyph node={ChevronLeft} /></button
+      >
+    {/if}
+    {#if index < pictures.length - 1}
+      <button type="button" class="orden-glyph side right" aria-label="Next" onclick={() => go(1)}
+        ><Glyph node={ChevronRight} /></button
+      >
+    {/if}
+  </div>
+{/if}
 
 <style>
   .lightbox {
     position: fixed;
     inset: 0;
     z-index: var(--z-lightbox);
-    display: grid;
-    place-items: center;
-    padding: var(--space-6);
     background: color-mix(in srgb, var(--bg) 88%, transparent);
     -webkit-backdrop-filter: blur(6px);
     backdrop-filter: blur(6px);
@@ -162,7 +154,14 @@
     -webkit-user-select: none;
     -webkit-touch-callout: none;
   }
-  .lightbox.actual {
+  .stage {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    padding: var(--space-6);
+  }
+  .actual .stage {
     place-items: start;
     overflow: auto;
   }
@@ -212,7 +211,7 @@
     text-align: center;
   }
   .bar {
-    position: fixed;
+    position: absolute;
     top: calc(var(--space-3) + var(--inset-top));
     right: var(--space-3);
     display: flex;
@@ -230,7 +229,7 @@
     font-variant-numeric: tabular-nums;
   }
   .side {
-    position: fixed;
+    position: absolute;
     top: 50%;
     translate: 0 -50%;
     width: 44px;

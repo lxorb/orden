@@ -211,7 +211,6 @@
   "packages/editor/src/frame-script.js": 3,
   "packages/editor/src/landing.ts": 1,
   "packages/editor/src/live-preview/decorate.ts": 1,
-  "packages/editor/src/live-preview/image/lightbox.ts": 1,
   "packages/editor/src/live-preview/widgets.ts": 1,
   "packages/editor/src/loop-guard.ts": 2,
   "packages/editor/src/maths-preview.ts": 3,

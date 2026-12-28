@@ -11,7 +11,7 @@ import type { PreviewPorts } from './previews'
 import type { ReaderPorts } from './reader'
 import type { SettingsPorts, SettingsWindowPort } from './settings'
 import type { SharingPorts } from './sharing'
-import type { KeySeen, QuickAddPrefill, SheetId, SurfacePorts } from './surfaces'
+import type { KeySeen, LargePicture, QuickAddPrefill, SheetId, SurfacePorts } from './surfaces'
 import type { SyncPorts } from './sync-client'
 import type { TerminalPorts } from './terminal'
 import type { ThemePorts } from './theme'
@@ -95,7 +95,9 @@ export function settingsRoot(): string | null {
 }
 export const askSheet = async (id: SheetId): Promise<void> => provided['shell.sheets']?.ask(id)
 export const showQuickAdd = (prefill?: QuickAddPrefill): void => provided['quick-add.show']?.show(prefill)
-export const showLarge = async (url: string, name = ''): Promise<void> => provided['pictures.large']?.show(url, name)
+export const showPictures = (pictures: readonly LargePicture[], start = 0) =>
+  provided['pictures.large']?.show(pictures, start)
+export const showLarge = (url: string, name = '') => showPictures([{ url, name }])
 export const iconChoosing = () => provided['icons.choice'] ?? null
 export const keyPressed = (id: string, event: KeySeen): boolean => provided.keys?.pressed(id, event) ?? false
 export const keyHint = (id: string): string | undefined => provided.keys?.hint(id)

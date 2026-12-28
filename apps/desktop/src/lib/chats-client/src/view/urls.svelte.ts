@@ -1,8 +1,8 @@
 import type { FileRef } from '@orden/chats'
+import type { LargePicture } from '@orden/contracts'
 import { createSubscriber } from 'svelte/reactivity'
 import { giveOut } from '../../../downloads/src/api'
 import { retrying } from '../../../platform/src/api'
-import type { LargePicture } from '../../../ui-controls/src/api'
 import type { ChatFiles } from '../files.svelte'
 import { isVideo } from './media'
 import { store } from './source.svelte'
@@ -64,7 +64,11 @@ export const largeOf = (chat: string, file: FileRef): LargePicture => ({
   },
   save: (event) => saveFile(event, chat, file),
 })
-export function saveFile(event: MouseEvent | undefined, chat: string, file: { name: string; hash: string }): void {
+export function saveFile(
+  event: Parameters<NonNullable<LargePicture['save']>>[0],
+  chat: string,
+  file: { name: string; hash: string },
+): void {
   event?.preventDefault()
   const element = event?.currentTarget instanceof Element ? event.currentTarget : null
   const blob = async (): Promise<Blob> => {
