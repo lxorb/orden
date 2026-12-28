@@ -253,7 +253,7 @@ const noAnswersYet = (_names: unknown, _files: unknown) => new Map<string, strin
 class Links {
   private notes = $state.raw<readonly ScannedNote[]>([])
   private files = $state.raw<readonly string[]>([])
-  private told = new Told(null)
+  private told = $state.raw(new Told(null))
   private landed = false
   private readonly kept = new Map<string, Links>()
   private readonly vaults: Map<string, { is: boolean }>

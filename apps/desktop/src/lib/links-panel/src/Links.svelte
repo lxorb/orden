@@ -40,15 +40,11 @@
   const follows = (_value: unknown) => undefined
   let last: readonly unknown[] = []
   const others = $derived.by(() => {
-    follows(links.version)
     const now = path ? links.allBut(path) : []
     return (last = now.length === last.length && now.every((one, at) => one === last[at]) ? last : now)
   })
   const read = loadedFor(
-    () => {
-      follows(links.version)
-      return root && path ? [links.locksSeen(), path, ...links.saidAs(path)].join('\n') : null
-    },
+    () => (root && path ? [links.locksSeen(), path, ...links.saidAs(path)].join('\n') : null),
     () => {
       follows(others)
       return untrack(() => links.unlinked(path ?? '', root ?? ''))
