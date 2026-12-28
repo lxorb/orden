@@ -7,7 +7,6 @@ let listed: { name: string; path: string }[] = []
 let refuses = false
 let reading: (() => void) | null = null
 let filtering: (() => void) | null = null
-let theirs = new Set<string>()
 const who = vi.hoisted(() => ({ user: null as { id: string } | null }))
 vi.mock('../../platform/src/tauri', () => ({
   isNative: false,
@@ -51,15 +50,15 @@ vi.mock('../../sync-store/src/api', () => ({
   sync: { ending: () => Promise.resolve({ owe: () => undefined, tell: () => Promise.resolve() }) },
 }))
 vi.mock('../../left-spaces/src/api', () => ({
-  leftByAnother: (root: string) => {
+  leftByAnother: () => {
     const now = filtering
     filtering = null
     now?.()
-    return theirs.has(root)
+    return false
   },
 }))
 const { applySpaceOrder, loadSpaces, moveSpace } = await import('./spaces')
-const { keepHomes } = await import('../../left-spaces/src/api')
+const { forgetAccount, keepApart, keepHomes, leaveSpaces } = await import('../../left-spaces/src/api')
 const { addSpace, adoptSpace, deleteSpace, renameSpace } = await import('./space-changes')
 const { ArchivedSpaces } = await import('../../space-kept/src/api')
 type HoldsSpaces = import('./spaces').HoldsSpaces
@@ -100,7 +99,6 @@ beforeEach(() => {
   refuses = false
   reading = null
   filtering = null
-  theirs = new Set()
   who.user = null
   localStorage.clear()
 })
@@ -298,8 +296,18 @@ describe('a space of the account taken in', () => {
   test('but not in one another account left on this device', async () => {
     const { ws } = store([])
     listed = [{ name: 'Notes', path: '/spaces/Notes' }]
-    theirs = new Set(['/spaces/Notes'])
+    leaveSpaces('other', ['/spaces/Notes'])
+    onTestFinished(() => forgetAccount('other'))
     expect(await adoptSpace(ws, 'Notes')).toBe('/spaces/Notes 2')
+  })
+  test('nor in one kept separate from the account, listed by the window or not (lxorb/orden-issues#3085)', async () => {
+    who.user = { id: 'a' }
+    keepApart('a', ['/spaces/Plans'])
+    listed = [{ name: 'Plans', path: '/spaces/Plans' }]
+    for (const shown of [[], [{ id: 'p', name: 'Plans', root: '/spaces/Plans' }]]) {
+      const { ws } = store(shown)
+      expect(await adoptSpace(ws, 'Plans', false, 's1')).toBe('/spaces/Plans 2')
+    }
   })
   test('and one asked for beside a space of the same name gets a folder of its own', async () => {
     const { ws } = store([])

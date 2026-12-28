@@ -1,5 +1,5 @@
 import type { SyncPairing } from '@orden/contracts'
-import { account, api, type By } from '../../accounts/src/api'
+import { account, type By } from '../../accounts/src/api'
 import {
   fileBytes,
   invoke,
@@ -13,6 +13,7 @@ import {
   quietly,
 } from '../../platform/src/api'
 import { endSpace } from '../../space-owed/src/api'
+import { wholeLists } from '../../sync-left/src/api'
 import { type Entry, workspace } from '../../workspace/src/api'
 
 const MENDED = 'orden:shared-copies-mended'
@@ -35,9 +36,6 @@ function copyName(name: string, of: string): boolean {
   const rest = name.slice(of.length)
   return name.startsWith(of) && /^ (?:[2-9]|[1-9]\d+)$/.test(rest)
 }
-function filesIn(entry: Entry): Entry[] {
-  return entry.is_dir ? entry.children.flatMap(filesIn) : [entry]
-}
 async function sameBytes(one: string, other: string): Promise<boolean> {
   const [a, b] = await Promise.all([fileBytes(one), fileBytes(other)])
   if (a.length !== b.length) return false
@@ -45,24 +43,11 @@ async function sameBytes(one: string, other: string): Promise<boolean> {
   return true
 }
 type Heard = (path: string) => Promise<string | null>
-async function listing(token: By, spaceId: string): Promise<Map<string, string>> {
-  const out = new Map<string, string>()
-  for (let since = 0, more = true; more;) {
-    const page = await api.changes(token, spaceId, since)
-    for (const note of page.notes) {
-      if (note.deleted) out.delete(note.path)
-      else out.set(note.path, note.hash)
-    }
-    more = page.more && page.cursor > since
-    since = page.cursor
-  }
-  return out
-}
 function heard(token: By, spaceId: string): Heard {
-  let held: Promise<Map<string, string>> | null = null
+  let held: Promise<ReadonlyMap<string, { readonly hash: string }>> | null = null
   return async (path) => {
-    held ??= listing(token, spaceId)
-    return (await held).get(path) ?? null
+    held ??= wholeLists().then(({ notesOf }) => notesOf(token, spaceId))
+    return (await held).get(path)?.hash ?? null
   }
 }
 async function twinned(
@@ -91,9 +76,10 @@ async function mendCopy(
 ): Promise<boolean> {
   const space = workspace.spaces.find((one) => samePath(one.root, copy.root))
   if (!space) return false
-  const files = filesIn(await invoke('read_tree', { root: copy.root }))
+  const { filesOf } = await wholeLists()
+  const files = filesOf(await invoke('read_tree', { root: copy.root }))
   if (notes > files.length) return false
-  const held = filesIn(await invoke('read_tree', { root: original.root }))
+  const held = filesOf(await invoke('read_tree', { root: original.root }))
   if (theirs > held.length) return false
   const mine = heard(token, copy.spaceId)
   const shared = heard(token, original.spaceId)
@@ -140,7 +126,7 @@ export async function mendSharedCopies(
       if (mine.createdAt <= theirs.createdAt) continue
       if (!copyName(mine.name, theirs.name) || !copyName(folder, theirs.name)) continue
       if (mendedBy(who).includes(copy.spaceId)) continue
-      if (await mendCopy(token, who, pairing, original, copy, mine.notes, theirs.notes)) {
+      if (await mendCopy(token, who, pairing, original, copy, mine.notes, theirs.notes).catch(quietly)) {
         mended(who, copy.spaceId)
       }
     }

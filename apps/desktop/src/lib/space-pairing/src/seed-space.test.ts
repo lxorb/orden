@@ -62,6 +62,8 @@ describe('the default space', () => {
     const unreadable = disk({ [ROOT]: space([file('Read me.md')]) }, {})
     expect(await untouchedSeedSpace(ROOT, [ROOT], unreadable)).toBeNull()
     expect(await untouchedSeedSpace(ROOT, [ROOT], disk({}, {}))).toBeNull()
+    const inPart = disk({ [ROOT]: { ...space([file('Read me.md')]), unlisted: true } }, SEEDS)
+    expect(await untouchedSeedSpace(ROOT, [ROOT], inPart)).toBeNull()
   })
 })
 test('only the seeds leave the default space, and one with words typed into it stays', async () => {

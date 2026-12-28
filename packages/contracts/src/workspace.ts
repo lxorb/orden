@@ -54,8 +54,8 @@ export interface WorkspaceViewPort {
   readonly tabs: readonly WorkspaceTab[]
   readonly tree: Entry | null
   readonly activeRoot: string | null
+  spacesKnown(): Promise<void>
   showSpace(id: string): Promise<void>
-  renameSpace(id: string, name: string): Promise<void>
   openEntry(path: string): Promise<void>
   openShared(item: SharedNote, text: string): void
   showingShared(id: string): boolean
@@ -80,8 +80,8 @@ export const NO_WORKSPACE_VIEW: WorkspaceViewPort = {
   tabs: [],
   tree: null,
   activeRoot: null,
+  spacesKnown: () => Promise.resolve(),
   showSpace: () => Promise.resolve(),
-  renameSpace: () => Promise.resolve(),
   openEntry: () => Promise.resolve(),
   openShared: () => undefined,
   showingShared: () => false,

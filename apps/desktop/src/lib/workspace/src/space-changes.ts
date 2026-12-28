@@ -3,7 +3,7 @@ import { account } from '../../accounts/src/api'
 import { roleAsked } from '../../sharing/src/api'
 import { identifier, log, isRecord, samePath, invoke, windows } from '../../platform/src/api'
 import { spaceDeleted } from './space-deleted'
-import { forgetHome, homeOf, leftBy, leftByAnother, leftGone, leftMoved } from '../../left-spaces/src/api'
+import { forgetHome, homeOf, leftBy, leftByAnother, leftGone, leftMoved, meetsByName } from '../../left-spaces/src/api'
 import type { Space } from './workspace.svelte'
 import type { Listing } from './undoing'
 import { firstShown, type HoldsSpaces, isAnothers, sameName, showSpace, tabSets } from './spaces'
@@ -15,11 +15,12 @@ function refused(error: unknown): null {
   return null
 }
 export async function adoptSpace(ws: HoldsSpaces, name: string, fresh = false, home?: string): Promise<string> {
-  const existing = fresh ? undefined : ws.spaces.find((space) => space.name === name)
+  const who = account.accountId
+  const isOwn = (root: string) => home !== undefined && !leftByAnother(root, who) && homeOf(root, who) === home
+  const fits = (root: string) => (fresh ? isOwn(root) : meetsByName(root, who))
+  const existing = fresh ? undefined : ws.spaces.find((space) => space.name === name && fits(space.root))
   if (existing) return existing.root
-  const created =
-    (fresh && home === undefined ? null : await keptFolder(name.trim(), fresh ? home : undefined)) ??
-    (await invoke('create_space', { name: name.trim() }))
+  const created = (await keptFolder(name.trim(), fits)) ?? (await invoke('create_space', { name: name.trim() }))
   if (!ws.spaces.some((space) => samePath(space.root, created.path))) {
     const asked = name.trim()
     const shown = !sameName(created.name, asked) && (await heldByAnother(asked)) ? asked : created.name
@@ -39,15 +40,12 @@ async function heldByAnother(name: string): Promise<boolean> {
   const listed = await invoke('list_spaces').catch(() => null)
   return listed?.some((one) => sameName(one.name, name) && isAnothers(one.path)) ?? false
 }
-async function keptFolder(name: string, home?: string): Promise<{ name: string; path: string } | null> {
+async function keptFolder(
+  name: string,
+  fits: (root: string) => boolean,
+): Promise<{ name: string; path: string } | null> {
   const listed = await invoke('list_spaces')
-  const who = account.accountId
-  return (
-    listed.find(
-      (one) =>
-        one.name === name && !leftByAnother(one.path, who) && (home === undefined || homeOf(one.path, who) === home),
-    ) ?? null
-  )
+  return listed.find((one) => one.name === name && fits(one.path)) ?? null
 }
 export async function addSpace(ws: HoldsSpaces, name: string) {
   if (!name.trim()) return

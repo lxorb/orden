@@ -17,6 +17,7 @@ const world = vi.hoisted(() => ({
   onDisk: [] as { id: string; name: string; root: string }[],
   reading: null as Promise<void> | null,
   seed: null as string | null,
+  shut: false,
   locks: () => Promise.resolve(),
 }))
 vi.mock('../../accounts/src/client', async (importOriginal) => {
@@ -92,9 +93,12 @@ vi.mock('../../workspace/src/api', () => ({
       world.removed.push(id)
       return Promise.resolve()
     },
-    renameSpace: (id: string, name: string) => {
+    renameSpace: async (id: string, name: string) => {
+      if (world.shut) throw new Error('in use')
+      const { leftMoved } = await import('../../left-spaces/src/api')
+      const from = world.spaces.find((one) => one.id === id)?.root ?? ''
       world.spaces = world.spaces.map((one) => (one.id === id ? { id, name, root: `/${name}` } : one))
-      return Promise.resolve()
+      leftMoved(from, `/${name}`)
     },
     adoptSpace: async (name: string, fresh: boolean, home?: string) => {
       world.adopted.push({ name, fresh })
@@ -125,7 +129,7 @@ vi.mock('../../workspace/src/api', () => ({
 }))
 const { account } = await import('../../accounts/src/account.svelte')
 const { pairSpaces } = await import('./space-pairing')
-const { forgetAccount, leaveSpaces, leftBy } = await import('../../left-spaces/src/api')
+const { forgetAccount, keepApart, leaveSpaces, leftBy, meetsByName } = await import('../../left-spaces/src/api')
 const { endSpace, endsOwed, holder, iconOwed, sendIcon, sendOrder } = await import('../../space-owed/src/api')
 function pairing() {
   const pairs: { root: string; spaceId: string; shared: boolean }[] = []
@@ -167,6 +171,7 @@ beforeEach(async () => {
   world.onDisk = []
   world.reading = null
   world.seed = null
+  world.shut = false
   world.locks = () => Promise.resolve()
 })
 test('the locks of the account are here before pairing is done, and pairing outlives their failure', async () => {
@@ -225,6 +230,24 @@ describe('signing in on a device another account signed out of', () => {
     expect(world.made).toEqual(['Fresh'])
     expect(leftBy('/Hunt out')).toBe('a')
   })
+})
+test('a space kept separate goes up as its own under a name nobody has, and never meets one by its name (lxorb/orden-issues#3085)', async () => {
+  world.spaces = [
+    { id: '1', name: 'Plans', root: '/Plans' },
+    { id: '2', name: 'Ideas', root: '/Ideas' },
+  ]
+  signedIn('a', ['Plans', 'Plans 2'])
+  keepApart('a', ['/Plans', '/Ideas'])
+  const { pairs, pairing: held } = pairing()
+  world.shut = true
+  await pairSpaces('token-a', held)
+  expect(pairs.filter((one) => one.root === '/Plans')).toEqual([])
+  expect([world.made, meetsByName('/Plans', 'a')]).toEqual([['Ideas'], false])
+  world.shut = false
+  await pairSpaces('token-a', held)
+  expect(pairs).toContainEqual({ root: '/Ideas', spaceId: 'made-Ideas', shared: false })
+  expect(pairs).toContainEqual({ root: '/Plans 3', spaceId: 'made-Plans 3', shared: false })
+  expect([world.made, meetsByName('/Plans 3', 'a')]).toEqual([['Ideas', 'Plans 3'], true])
 })
 test('the default space of a new device takes the name and the notes of the account’s own, and is never deleted', async () => {
   world.spaces = [{ id: '1', name: 'Notes', root: '/Notes' }]

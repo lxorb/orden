@@ -3867,8 +3867,8 @@ providePort('workspace.view', {
   get activeRoot() {
     return workspace.activeSpace?.root ?? null
   },
+  spacesKnown: () => workspace.spacesKnown(),
   showSpace: (id) => workspace.showSpace(id),
-  renameSpace: (id, name) => workspace.renameSpace(id, name),
   openEntry: (path) => workspace.openEntry(path),
   openShared: (item, text) => workspace.openShared(item, text),
   showingShared: (id) => workspace.showingShared(id),

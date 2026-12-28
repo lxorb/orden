@@ -27,10 +27,11 @@ export function planSpaces(input: {
   remote: RemoteSpace[]
   mirrors: Pairing[]
   homes?: Pairing[]
+  apart?: string[]
   deleted?: string[]
   untouched?: string | null
 }): Plan {
-  const { local, remote, deleted = [], homes = [] } = input
+  const { local, remote, deleted = [], homes = [], apart = [] } = input
   const spelled = (root: string) => local.find((one) => samePath(one.root, root))?.root ?? root
   const mirrors = input.mirrors.map((one) => ({ ...one, root: spelled(one.root) }))
   const untouched = input.untouched == null ? null : spelled(input.untouched)
@@ -75,6 +76,10 @@ export function planSpaces(input: {
   }
   for (const space of loose) {
     if (housed.has(space.root)) continue
+    if (apart.some((one) => samePath(one, space.root))) {
+      if (!remoteByName.has(space.name)) plan.upload.push(space)
+      continue
+    }
     const match =
       remoteByName.get(space.name) ??
       (space.root === untouched ? remote.find((one) => !one.shared && !spoken.has(one.id)) : undefined)

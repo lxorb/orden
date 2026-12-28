@@ -1,6 +1,6 @@
 import { portOf, sayNotice, type SyncPairing } from '@orden/contracts'
 import { account, api, type By } from '../../accounts/src/api'
-import { forgetHome, homeOf, keepHomes, leaveSpaces, leftByAnother } from '../../left-spaces/src/api'
+import { forgetHome, homeOf, keepHomes, leaveSpaces, leftByAnother, meetsByName } from '../../left-spaces/src/api'
 import { forgetSeedSpace, seedSpaceRoot } from '../../seeded/src/api'
 import { seedsGone, untouchedSeedSpace } from './seed-space'
 import { planSpaces } from './space-plan'
@@ -60,18 +60,19 @@ async function handedOver(root: string, spaceId: string): Promise<string> {
   await workspace.renameSpace(space.id, name)
   return workspace.spaces.find((one) => one.id === space.id)?.root ?? root
 }
+async function renamedApart(space: { readonly id: string; readonly name: string }): Promise<void> {
+  const { apartName } = await returning()
+  const taken = new Set([...workspace.spaces, ...account.spaces].map((one) => one.name))
+  await workspace.renameSpace(space.id, apartName(space.name, taken), (error) => {
+    throw error
+  })
+}
 export async function placedApart(root: string, spaceId: string): Promise<string | null> {
   const remote = account.space(spaceId)
   const stranger = workspace.spaces.find((one) => samePath(one.root, root))
   if (!remote || !stranger) return null
   forgetHome(root)
-  if (stranger.name === remote.name) {
-    const { apartName } = await returning()
-    const taken = new Set([...workspace.spaces, ...account.spaces].map((one) => one.name))
-    await workspace.renameSpace(stranger.id, apartName(remote.name, taken), (error) => {
-      throw error
-    })
-  }
+  if (stranger.name === remote.name) await renamedApart(stranger)
   const who = account.user?.id ?? null
   const housed = workspace.spaces.some((one) => one.name === remote.name && homeOf(one.root, who) !== null)
   return workspace.adoptSpace(remote.name, housed || remote.role !== 'owner', spaceId)
@@ -86,6 +87,10 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
   const owes = holder()
   const ending = owes === null ? new Set<string>() : await endsSettled(token, owes)
   const kept = new Set(mirrors.map((one) => one.spaceId))
+  for (const space of workspace.spaces) {
+    if (theirs(space.root) || meetsByName(space.root, who)) continue
+    if (account.spaces.some((one) => one.name === space.name)) await renamedApart(space).catch(quietly)
+  }
   const local = workspace.spaces
     .filter((space) => !theirs(space.root))
     .map((space) => ({ name: space.name, root: space.root }))
@@ -104,6 +109,7 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
       const spaceId = homeOf(root, who)
       return spaceId === null ? [] : [{ root, spaceId }]
     }),
+    apart: local.flatMap(({ root }) => (meetsByName(root, who) ? [] : [root])),
     deleted: account.deletedSpaces,
     untouched,
   })
@@ -146,7 +152,8 @@ async function pairOnce(token: By, pairing: SyncPairing, made: string[]): Promis
       shared(space.id) ||
       workspace.spaces.some(
         (one) =>
-          one.name === space.name && (theirs(one.root) || paired().some((pair) => samePath(pair.root, one.root))),
+          one.name === space.name &&
+          (!meetsByName(one.root, who) || paired().some((pair) => samePath(pair.root, one.root))),
       )
     const root = await workspace.adoptSpace(space.name, taken, space.id).catch((error: unknown) => {
       log('warn', `pairing: ${space.id} was not made here: ${String(error)}`)

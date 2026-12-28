@@ -1,7 +1,18 @@
 import { describe, expect, test } from 'vitest'
 
-const { forgetAccount, forgetHome, homeOf, keepHomes, leaveSpaces, leftBy, leftByAnother, leftGone, leftMoved } =
-  await import('../src/api')
+const {
+  forgetAccount,
+  forgetHome,
+  homeOf,
+  keepApart,
+  keepHomes,
+  leaveSpaces,
+  leftBy,
+  leftByAnother,
+  leftGone,
+  leftMoved,
+  meetsByName,
+} = await import('../src/api')
 describe('the spaces this device left', () => {
   test('are marked with the account that left them, and the first mark stays', () => {
     leaveSpaces('a', ['/s/one', '/s/two'])
@@ -36,11 +47,24 @@ describe('the space each folder here was paired with', () => {
     expect(homeOf('/h/Team', 'a')).toBe(null)
     expect(homeOf('/h/Team 2', 'a')).toBe('s1')
   })
+  test('is none while the account was told to keep the folder separate, until it has a space of its own', () => {
+    localStorage.clear()
+    keepHomes('a', [{ root: '/h/Plans', spaceId: 's1' }])
+    keepApart('a', ['/h/Plans', '/h/Ideas'])
+    const open = () => ['/h/Plans', '/h/Ideas'].map((root) => meetsByName(root, 'a'))
+    expect([homeOf('/h/Plans', 'a'), ...open()]).toEqual([null, false, false])
+    expect(meetsByName('/h/Plans', 'b')).toBe(true)
+    keepHomes('a', [{ root: '/h/Plans', spaceId: 's2' }])
+    expect([homeOf('/h/Plans', 'a'), ...open()]).toEqual(['s2', true, false])
+  })
   test('is never kept for a folder another account left here', () => {
     localStorage.clear()
+    keepHomes('a', [{ root: '/h/Work', spaceId: 's1' }])
     leaveSpaces('a', ['/h/Work'])
     keepHomes('b', [{ root: '/h/Work', spaceId: 's2' }])
-    expect(homeOf('/h/Work', 'b')).toBe(null)
+    keepApart('b', ['/h/Work'])
+    expect([homeOf('/h/Work', 'b'), homeOf('/h/Work', 'a')]).toEqual([null, 's1'])
+    expect([meetsByName('/h/Work', 'b'), meetsByName('/h/Work', 'a')]).toEqual([false, true])
   })
   test('follows a renamed folder, goes with a deleted one, and outlives signing out', () => {
     localStorage.clear()

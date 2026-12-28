@@ -1,6 +1,7 @@
 import { samePath, isRecord, isString, Kept, recordOf } from '../../platform/src/api'
 
 const MOST = 500
+const APART = ''
 interface Home {
   by: string
   space: string
@@ -43,8 +44,24 @@ export function keepHomes(accountId: string, pairs: readonly { readonly root: st
     return newest(next)
   })
 }
-const homeIn = (all: Record<string, Home>, root: string, accountId: string | null): string | null =>
-  Object.entries(all).find(([one, { by }]) => by === accountId && samePath(one, root))?.[1].space ?? null
+export function keepApart(accountId: string, roots: readonly string[]) {
+  const apart = { by: accountId, space: APART }
+  homes.change((held) =>
+    newest(
+      roots
+        .filter((root) => !leftByAnother(root, accountId))
+        .reduce((all, root) => ({ ...others(all, root), [root]: apart }), held),
+    ),
+  )
+}
+const spaceIn = (all: Record<string, Home>, root: string, accountId: string | null): string | undefined =>
+  Object.entries(all).find(([one, { by }]) => by === accountId && samePath(one, root))?.[1].space
+export const meetsByName = (root: string, accountId: string | null) =>
+  !leftByAnother(root, accountId) && spaceIn(homes.now, root, accountId) !== APART
+const homeIn = (all: Record<string, Home>, root: string, accountId: string | null): string | null => {
+  const space = spaceIn(all, root, accountId)
+  return space === undefined || space === APART ? null : space
+}
 export const homeOf = (root: string, accountId: string | null) => homeIn(homes.now, root, accountId)
 export const homeFollowed = (root: string, accountId: string | null) => homeIn(homes.value, root, accountId)
 export function forgetHome(root: string) {

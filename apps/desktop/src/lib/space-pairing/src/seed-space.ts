@@ -37,7 +37,7 @@ export async function untouchedSeedSpace(
 ): Promise<string | null> {
   if (seeded === null || !roots.includes(seeded)) return null
   const tree = await read.tree(seeded).catch(quietly)
-  if (!tree) return null
+  if (!tree || tree.unlisted) return null
   return (await holdsOnlySeeds(tree, (path) => read.note(path).catch(quietly))) ? seeded : null
 }
 export async function seedsGone(root: string, held: Holding): Promise<void> {

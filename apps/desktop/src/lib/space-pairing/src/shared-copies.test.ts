@@ -8,6 +8,7 @@ const world = vi.hoisted(() => ({
   reads: 0,
   away: new Map<string, string>(),
   stuck: false,
+  shut: [] as object[],
 }))
 vi.mock('../../accounts/src/api', () => ({
   account: {
@@ -41,7 +42,8 @@ vi.mock('../../platform/src/tauri', () => ({
           children: [],
           evicted: !world.disk.has(path),
         }))
-      return Promise.resolve({ name: root, path: root, is_dir: true, children })
+      const shut = root === '/Orden 2' ? world.shut : []
+      return Promise.resolve({ name: root, path: root, is_dir: true, children: [...children, ...shut] })
     }
     if (command === 'read_file') {
       world.reads += 1
@@ -117,6 +119,7 @@ beforeEach(() => {
   world.reads = 0
   world.away = new Map()
   world.stuck = false
+  world.shut = []
 })
 const PAIRS = [
   { root: '/Orden', spaceId: 'theirs' },
@@ -129,6 +132,17 @@ describe('a copy of a shared space this device made of its own', () => {
     const { pairing } = device(PAIRS)
     await mendSharedCopies('token', 'u1', pairing, PAIRS)
     expect(world.done).toEqual(['space c to recently deleted', 'unpair /Orden 2', 'delete mine for u1'])
+  })
+  test('stays while a folder of it does not list, and goes once it does (lxorb/orden-issues#3085)', async () => {
+    world.disk.set('/Orden 2/Plan.md', 'the plan')
+    world.disk.set('/Orden 2/Ideas.md', 'ideas')
+    world.shut = [{ name: 'Mine', path: '/Orden 2/Mine', is_dir: true, children: [], unlisted: true }]
+    const { pairing } = device(PAIRS)
+    await mendSharedCopies('token', 'u1', pairing, PAIRS)
+    expect(world.done).toEqual([])
+    world.shut = []
+    await mendSharedCopies('token', 'u1', pairing, PAIRS)
+    expect(world.done).toContain('delete mine for u1')
   })
   test('stays paired and on the account while it cannot be removed here, and goes on a later pass', async () => {
     world.disk.set('/Orden 2/Plan.md', 'the plan')
