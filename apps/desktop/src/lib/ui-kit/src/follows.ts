@@ -48,7 +48,11 @@ export function follows(node: HTMLElement, follow: Follow) {
     if (!claim) return
     const from = { x: touch.clientX, y: touch.clientY }
     const last = { ...from, at: event.timeStamp }
-    const unheard = hear(event.target ?? node, { touchend: ended, touchcancel: cancelled })
+    const on = event.target ?? node
+    const lost = (next: TouchEvent) => {
+      if (on !== node && !node.contains(on as Node)) moved(next)
+    }
+    const unheard = hear(on, { touchend: ended, touchcancel: cancelled, touchmove: lost })
     finger = { unheard, id: touch.identifier, from, last, speed: { x: 0, y: 0 }, claim, run: null }
   }
   const moved = (event: TouchEvent) => {

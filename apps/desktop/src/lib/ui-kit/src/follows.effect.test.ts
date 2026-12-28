@@ -50,6 +50,14 @@ test.each<[string, () => unknown, string]>([
   touch('touchend', 40)
   expect(told).toEqual(['to 20', 'to 30', 'over', last])
 })
+test('a finger goes on after what it was set down on is gone', () => {
+  touch('touchstart', 0, [1, 0])
+  touch('touchmove', 5, [1, 20])
+  row.remove()
+  touch('touchmove', 10, [1, 40])
+  touch('touchend', 15)
+  expect(told).toEqual(['to 20', 'to 40', 'over', 'dropped at 4'])
+})
 test('a finger that scrolls is left alone until it is set down again', () => {
   touch('touchstart', 0, [1, 0])
   touch('touchmove', 5, [1, 0, 20])

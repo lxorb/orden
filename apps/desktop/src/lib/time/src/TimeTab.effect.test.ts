@@ -717,8 +717,9 @@ test('a day of Track is turned by a finger let go of alone, and is always the da
   flushSync()
   wide.mockRestore()
   const days = () => [told.get('day'), target.querySelector<HTMLElement>('[data-track-day]')?.dataset.trackDay]
+  let on: Element | null = null
   const touch = (kind: string, x: number) => {
-    const on = target.querySelector('[data-track-day]')
+    if (kind === 'touchstart') on = target.querySelector('[data-track-day]')
     const event = new Event(kind, { bubbles: true, cancelable: true })
     on?.dispatchEvent(Object.assign(event, { touches: kind === 'touchend' ? [] : [{ clientX: x, clientY: 40 }] }))
     flushSync()
@@ -753,4 +754,42 @@ test('a day of Track is turned by a finger let go of alone, and is always the da
   flushSync()
   await rests()
   expect(days()).toEqual(['2026-05-13', '2026-05-13'])
+})
+test('a day that settles is taken from where it is drawn, and the days follow from there', async () => {
+  const onday = vi.fn()
+  const wide = vi.spyOn(Element.prototype, 'clientWidth', 'get').mockReturnValue(400)
+  const made = mount(Day, { target, props: { now: Date.now(), day: '2026-05-10', onday, onmanage: vi.fn() } })
+  close = () => void unmount(made)
+  flushSync()
+  wide.mockRestore()
+  const page = (day: string) => target.querySelector<HTMLElement>(`[data-track-day="${day}"]`)
+  const on = page('2026-05-10')
+  const track = on?.parentElement
+  if (!on || !track) throw new Error('no day is drawn')
+  const touch = (kind: string, ...xs: number[]) => {
+    const touches = xs.map((clientX) => ({ identifier: 1, clientX, clientY: 40 }))
+    on.dispatchEvent(Object.assign(new Event(kind, { bubbles: true, cancelable: true }), { touches }))
+    flushSync()
+  }
+  touch('touchstart', 300)
+  touch('touchmove', 260)
+  touch('touchmove', 60)
+  touch('touchend')
+  const next = target.querySelector<HTMLElement>('.beside')
+  expect([on.inert, next?.inert]).toEqual([true, false])
+  let left = -150
+  track.getBoundingClientRect = () => new DOMRect(left)
+  track.getAnimations = () => [{ finish: () => (left = -400) } as unknown as Animation]
+  touch('touchstart', 300)
+  expect(onday).not.toHaveBeenCalled()
+  touch('touchmove', 280)
+  expect(track.style.transform).toBe('translateX(230px)')
+  expect(onday).toHaveBeenLastCalledWith('2026-05-11')
+  expect(page('2026-05-11')).toBe(next)
+  touch('touchmove', 40)
+  expect(on.isConnected).toBe(false)
+  expect(track.style.transform).toBe('translateX(-10px)')
+  touch('touchmove', 20)
+  expect(track.style.transform).toBe('translateX(-30px)')
+  touch('touchend')
 })

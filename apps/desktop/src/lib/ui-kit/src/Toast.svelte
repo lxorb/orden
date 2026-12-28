@@ -4,6 +4,7 @@
   import { dur, fly, platform } from '../../platform/src/api'
   import { drags, type Grip } from './drags'
   import { told } from './said.svelte'
+  import { caught } from './settling'
   import { swipedAway, type ToastAction, toastForm } from './toast-form'
   import { viewport } from './viewport.svelte'
 
@@ -24,17 +25,23 @@
   const settle = () => (pulled = { x: 0, y: 0 })
   const sweeps: Grip = {
     takes: ({ target }) => form !== 'desktop' && !!ongone && !(target instanceof Element && target.closest('button')),
-    lift: (down) => ({
-      move(to) {
-        const [x, y] = [to.clientX - down.clientX, to.clientY - down.clientY]
-        pulled = form === 'ios' ? { x: 0, y: Math.min(0, y) } : { x, y: 0 }
-      },
-      drop(at) {
-        if (swipedAway(form, at.clientX - down.clientX, at.clientY - down.clientY)) ongone?.()
-        else settle()
-      },
-      undone: settle,
-    }),
+    lift(down, node) {
+      const from = caught(node)
+      const place = (to: PointerEvent) =>
+        [from.x + to.clientX - down.clientX, from.y + to.clientY - down.clientY] as const
+      pulled = from
+      return {
+        move(to) {
+          const [x, y] = place(to)
+          pulled = form === 'ios' ? { x: 0, y: Math.min(0, y) } : { x, y: from.y }
+        },
+        drop(at) {
+          if (swipedAway(form, ...place(at))) ongone?.()
+          else settle()
+        },
+        undone: settle,
+      }
+    },
   }
   function arriving(node: Element) {
     if (form === 'ios') return fly(node, { y: -64, duration: dur(420), easing: backOut, opacity: 0.2 })

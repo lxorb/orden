@@ -18,10 +18,3 @@ export function fromEdge(x: number, sign: number): number {
 export function opensDrawer(x: number, edge: number, anywhere: boolean): boolean {
   return anywhere || x <= edge
 }
-const FLICK = 0.5
-export const SETTLE_MIN = 200
-export const SETTLE_MAX = 380
-export function settleOpen(offset: number, width: number, velocity: number): boolean {
-  if (Math.abs(velocity) >= FLICK) return velocity > 0
-  return offset >= width / 2
-}

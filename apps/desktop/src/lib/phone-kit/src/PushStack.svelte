@@ -1,6 +1,6 @@
 <script lang="ts" generics="T extends string | number | boolean | object">
   import type { Snippet } from 'svelte'
-  import { atBackEdge, BackLayer } from '../../ui-kit/src/api'
+  import { atBackEdge, BackLayer, caught } from '../../ui-kit/src/api'
   import { keepsTouch, PUSH_MS, pushed, UNDER_SHIFT } from './push'
   import { SideSwipe } from './side-swipe.svelte'
 
@@ -23,9 +23,9 @@
   let wide = $state(0)
   let swiped = $state(false)
   const side = $derived(host && getComputedStyle(host).direction === 'rtl' ? -1 : 1)
-  const left = (one: HTMLElement) => one.getBoundingClientRect().left
   const swipe = new SideSwipe<true>(
-    () => ({ wide, side, across: page && host ? (left(page) - left(host)) * side : 0 }),
+    () => ({ wide, side }),
+    () => (page ? caught(page).x * side : 0) + (goes ? wide : 0),
     (across, begun) => (begun || across > 0 ? { across: Math.max(0, Math.min(wide, across)), beside: true } : null),
     () => {
       swiped = true
@@ -41,6 +41,7 @@
   })
   const drag = $derived(swipe.at)
   const settle = $derived(drag?.settles?.ms ?? 0)
+  const goes: boolean = $derived(!!drag?.settles?.to)
   const covered = $derived(drag ? 1 - drag.across / Math.max(1, wide) : shown === null ? 0 : 1)
   function takes(node: HTMLElement, from: Element, { clientX, clientY }: Touch): boolean {
     if (from.closest('[data-push-over]') !== node) return false
@@ -56,8 +57,8 @@
     style:transform={covered === 0 ? undefined : `translateX(${-UNDER_SHIFT * 100 * covered * side}%)`}
     style:transition-duration={settle ? `${settle}ms` : undefined}
     style:transition-timing-function={settle ? 'var(--ease-settle)' : undefined}
-    inert={shown !== null}
-    aria-hidden={shown !== null ? 'true' : undefined}
+    inert={shown !== null && !goes}
+    aria-hidden={shown !== null && !goes ? 'true' : undefined}
   >
     {@render under()}
     <div class="shade" style:opacity={covered} aria-hidden="true"></div>

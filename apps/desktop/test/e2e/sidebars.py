@@ -219,4 +219,32 @@ def split(page) -> None:
         page.wait_for_timeout(16)
     finger.send("Input.dispatchTouchEvent", {"type": "touchEnd", "touchPoints": []})
     DRIVE.wait_for(page, OPEN.format("'left'"), "the sidebar on a swipe from the edge")
+@DRIVE.part(**{**kit.TABLET, "viewport": {"width": 820, "height": 1180}})
+def caught(page) -> None:
+    write(page, {"Plan.md": "plan\n"})
+    DRIVE.open_note(page, "Plan")
+    finger = page.context.new_cdp_session(page)
+    finger.send("Animation.enable")
+    edge = "document.querySelector('.panels:not(.right)').getBoundingClientRect().right"
+    def touch(kind: str, *xs: float) -> None:
+        for x in xs or (None,):
+            points = [] if x is None else [{"x": x, "y": 600}]
+            finger.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": points})
+            page.evaluate(f"() => new Promise((done) => requestAnimationFrame(() => done({edge})))")
+    for opens, way in ((False, 1), (True, -1)):
+        page.evaluate("(opens) => window.ordenApp.workspace[opens ? 'showPanel' : 'closePanel']('tree')", not opens)
+        DRIVE.wait_for(page, STILL, "the sidebar to rest")
+        finger.send("Animation.setPlaybackRate", {"playbackRate": 0.02})
+        start = 10 if opens else 200
+        touch("touchStart", start)
+        touch("touchMove", *(start - way * far for far in (20, 60, 90)))
+        touch("touchEnd")
+        DRIVE.wait_for(page, f"{edge} > 60 && {edge} < 200", "the sidebar on its way")
+        was = page.evaluate(edge)
+        touch("touchStart", 50)
+        touch("touchMove", 50 + way * 20, 50 + way * 40)
+        moved = page.evaluate(edge) - was
+        DRIVE.check(abs(moved - way * 40) < 12, f"the sidebar {'opening' if opens else 'closing'} moved {moved:.0f} px with a finger that moved {way * 40}")
+        finger.send("Animation.setPlaybackRate", {"playbackRate": 1})
+        touch("touchEnd")
 raise SystemExit(DRIVE.play("the sidebars turn by key, button, edge and finger, and what has the keyboard keeps its own keys"))

@@ -1,5 +1,6 @@
 import { flushSync, tick } from 'svelte'
-import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
+import { elapse } from '../../../../test/effects/settle'
 import { draw, listed, model, panel, press, type, you } from '../test/stage.svelte'
 
 vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await import('../test/stage.svelte')).panel }))
@@ -283,5 +284,69 @@ describe('a sent message edited in place', () => {
     press(field, 'Escape')
     button('Cancel')?.click()
     expect(panel.saidEdit.end).toHaveBeenCalledTimes(2)
+  })
+})
+describe('a chat that slides to the one beside it', () => {
+  const WIDE = 300
+  const placed = (talk: HTMLElement) => parseFloat(talk.style.translate) || 0
+  function sliding() {
+    vi.useFakeTimers()
+    panel.heads = ['newest', 'newer', 'here', 'older', 'oldest'].map((title, at) => listed(title, 9 - at))
+    panel.head = { id: 'here', parent: null, kept: true }
+    const went = vi.spyOn(panel, 'openThread').mockImplementation((id: string) => {
+      panel.head = { id, parent: null, kept: true }
+      return Promise.resolve()
+    })
+    const { target } = conversation()
+    const talk = target.querySelector<HTMLElement>('.talk')
+    if (!talk) throw new Error('no talk')
+    let drawn = 0
+    Object.defineProperty(talk, 'clientWidth', { value: WIDE })
+    talk.getBoundingClientRect = () => new DOMRect(talk.style.transition === 'none' ? placed(talk) : drawn)
+    const finger = (kind: string, clientX: number) => {
+      const event = new MouseEvent(kind, { bubbles: true, cancelable: true, clientX, buttons: 1 })
+      talk.dispatchEvent(Object.assign(event, { pointerId: 1, pointerType: 'touch', isPrimary: true }))
+      flushSync()
+    }
+    const swipe = (from: number, to: number) => {
+      finger('pointerdown', from)
+      finger('pointermove', to)
+    }
+    swipe(200, 100)
+    finger('pointerup', 100)
+    onTestFinished(() => {
+      went.mockRestore()
+      vi.useRealTimers()
+    })
+    return { talk, finger, swipe, seen: (x: number) => (drawn = x) }
+  }
+  test('is taken on its way out from where it is drawn, and does not go while the finger has it', async () => {
+    const { talk, finger, swipe, seen } = sliding()
+    await elapse(90)
+    seen(-150)
+    swipe(100, 120)
+    expect(placed(talk)).toBe(-130)
+    await elapse(1000)
+    expect([panel.head?.id, placed(talk)]).toEqual(['here', -130])
+    finger('pointermove', 240)
+    finger('pointerup', 240)
+    await elapse(1000)
+    expect([panel.head?.id, placed(talk)]).toEqual(['here', 0])
+  })
+  test.each([
+    ['stays when it is let go', 185, 'older'],
+    ['makes room for the next one', 20, 'oldest'],
+    ['goes back again', 285, 'here'],
+  ])('is taken on its way in from where it is drawn and %s', async (_what, to, shown) => {
+    const { talk, finger, swipe, seen } = sliding()
+    await elapse(230)
+    expect(panel.head?.id).toBe('older')
+    seen(120)
+    swipe(200, 185)
+    expect(placed(talk)).toBe(105)
+    finger('pointermove', to)
+    finger('pointerup', to)
+    await elapse(1000)
+    expect([panel.head?.id, placed(talk)]).toEqual([shown, 0])
   })
 })

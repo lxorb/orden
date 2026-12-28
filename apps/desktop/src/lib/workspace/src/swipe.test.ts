@@ -1,8 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { claimsGesture, isFinger } from './drawer.svelte'
-import { fromEdge, opensDrawer, ownsEveryTouch, ownsGesture, settleOpen } from './swipe'
+import { fromEdge, opensDrawer, ownsEveryTouch, ownsGesture } from './swipe'
 
-const WIDTH = 300
 vi.stubGlobal('getComputedStyle', (node: { overflowX: string; touchAction: string }) => ({
   overflowX: node.overflowX,
   touchAction: node.touchAction,
@@ -126,17 +125,5 @@ describe('claiming a swipe', () => {
     ['a diagonal', 30, 40, false],
   ])('%s: %s', (_name, x, y, claims) => {
     expect(claimsGesture(x, y)).toBe(claims)
-  })
-})
-describe('where the drawer lands when the finger lifts', () => {
-  test.each([
-    ['dragged past halfway', WIDTH / 2 + 1, 0, true],
-    ['short of halfway', WIDTH / 2 - 1, 0, false],
-    ['a flick from barely anywhere', 30, 1.2, true],
-    ['a flick back from almost fully open', WIDTH - 20, -1.2, false],
-    ['a slow drag past halfway', WIDTH - 10, -0.05, true],
-    ['nothing dragged and nothing thrown', 0, 0, false],
-  ])('%s', (_name, at, speed, open) => {
-    expect(settleOpen(at, WIDTH, speed)).toBe(open)
   })
 })

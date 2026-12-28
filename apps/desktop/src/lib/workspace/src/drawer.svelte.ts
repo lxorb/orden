@@ -1,4 +1,5 @@
 import type { Panel, PanelSide } from '../../session/src/api'
+import { viewport } from '../../ui-kit/src/api'
 import { workspace } from './workspace.svelte'
 import { TAB_KINDS, type TabPanel } from '../../tab-kinds/src/api'
 
@@ -51,6 +52,12 @@ class Drawer {
       this.travelAt = window.innerWidth
     }
     return width
+  }
+  drawn(host: HTMLElement): number {
+    const page = this.side === 'left' && viewport.narrow
+    const box = host.querySelector(page ? '.document' : this.layer)?.getBoundingClientRect()
+    if (!box) return 0
+    return page ? box.left : this.side === 'left' ? box.right : window.innerWidth - box.left
   }
   remembered(): number {
     return this.travelAt === window.innerWidth ? this.travel : 0

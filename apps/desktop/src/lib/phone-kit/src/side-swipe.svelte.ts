@@ -1,6 +1,6 @@
 import { dur } from '../../platform/src/api'
-import { follows } from '../../ui-kit/src/api'
-import { claims, goesBack, PUSH_MS, settleMs } from './push'
+import { follows, goesOver, settleMs } from '../../ui-kit/src/api'
+import { claims, PUSH_MS } from './push'
 
 type Way = 1 | -1
 interface Pulled<To> {
@@ -14,7 +14,8 @@ export class SideSwipe<To> {
   at = $state.raw<Moved<To> | null>(null)
   private finger: ReturnType<typeof follows> | null = null
   constructor(
-    private readonly page: () => { wide: number; side: Way; across: number },
+    private readonly page: () => { wide: number; side: Way },
+    private readonly drawn: () => number,
     private readonly pull: (across: number, begun: boolean) => Pulled<To> | null,
     private readonly landed: (to: To) => void,
   ) {
@@ -49,26 +50,28 @@ export class SideSwipe<To> {
         return (dx, dy) => {
           const said = claims(Math.abs(dx), dy)
           if (said === 'scroll') return 'leaves'
-          const { side, across } = this.page()
-          if (said === null || !this.pull(across + dx * side, false)) return 'waits'
+          if (said === null) return 'waits'
+          const { side } = this.page()
+          const across = this.drawn()
+          if (!this.pull(across + dx * side, this.at !== null)) return 'waits'
           return {
             move: (by) => (this.at = this.pull(across + by * side, true)),
             drop: ({ x }) => this.end(x * side),
-            undone: () => this.end(null),
+            undone: () => this.end(0, false),
           }
         }
       },
     })
     return this.finger
   }
-  private end(speed: number | null) {
+  private end(speed: number, may = true) {
     const { at } = this
     if (!at) return
     const way = at.across < 0 ? -1 : 1
     const moved = Math.abs(at.across)
     const { wide } = this.page()
-    const goes = speed !== null && at.beside !== null && goesBack(moved, wide, way * speed)
-    this.settle(at, way, goes, settleMs(moved, wide, goes))
+    const goes = may && at.beside !== null && goesOver(moved, wide, way * speed)
+    this.settle(at, way, goes, settleMs(goes ? wide - moved : moved, wide, goes ? way * speed : -way * speed))
   }
   private settle({ beside }: Pulled<To>, way: Way, goes: boolean, ms: number) {
     this.at = {

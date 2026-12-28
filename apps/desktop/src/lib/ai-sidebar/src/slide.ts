@@ -1,5 +1,5 @@
 import { dur } from '../../platform/src/api'
-import { drags } from '../../ui-kit/src/api'
+import { caught, drags } from '../../ui-kit/src/api'
 
 const ENOUGH = 0.22
 const LET_GO = 140
@@ -22,6 +22,8 @@ export interface Slides {
 export function slides(node: HTMLElement, said: Slides) {
   let ways = said
   let offset = 0
+  let came = 0
+  let frame = 0
   let timer: ReturnType<typeof setTimeout> | undefined
   const place = (x: number, moving: boolean) => {
     node.style.transition = moving ? `translate ${dur(180)}ms var(--ease-out)` : 'none'
@@ -31,20 +33,30 @@ export function slides(node: HTMLElement, said: Slides) {
     const step = x < 0 ? 1 : -1
     return ways.can(step) ? x : x * STIFF
   }
+  const take = () => {
+    clearTimeout(timer)
+    cancelAnimationFrame(frame)
+    const { x } = caught(node, () => place(0, false))
+    offset = ways.can(x < 0 ? 1 : -1) ? x : x / STIFF
+    came = came && offset
+    place(x, false)
+  }
   const settle = () => {
     const width = node.clientWidth || 1
     const step: 1 | -1 = offset < 0 ? 1 : -1
-    const far = Math.abs(offset) > width * ENOUGH
+    const far = (came - offset) * step > width * ENOUGH
     offset = 0
     if (!far || !ways.can(step)) {
       place(0, true)
       return
     }
+    came = 0
     place(-step * width, true)
-    setTimeout(() => {
+    timer = setTimeout(() => {
       ways.go(step)
-      place(step * width, false)
-      requestAnimationFrame(() => requestAnimationFrame(() => place(0, true)))
+      came = step * width
+      place(came, false)
+      frame = requestAnimationFrame(() => (frame = requestAnimationFrame(() => place(0, true))))
     }, dur(180))
   }
   const onWheel = (event: WheelEvent) => {
@@ -52,6 +64,7 @@ export function slides(node: HTMLElement, said: Slides) {
     if (!dx || Math.abs(dx) <= Math.abs(event.deltaY) || event.ctrlKey) return
     if (!offset && scrollsSideways(event.target, node, dx)) return
     event.preventDefault()
+    if (!offset) take()
     offset -= dx
     place(drawn(offset), false)
     clearTimeout(timer)
@@ -61,20 +74,22 @@ export function slides(node: HTMLElement, said: Slides) {
     slop: SLOP,
     along: 'x',
     takes: ({ pointerType }) => pointerType === 'touch',
-    lift: (down, _node, at) =>
-      scrollsSideways(at.target, node, down.clientX - at.clientX)
-        ? null
-        : {
-            move({ clientX }) {
-              offset = clientX - down.clientX
-              place(drawn(offset), false)
-            },
-            drop: settle,
-            undone() {
-              offset = 0
-              place(0, true)
-            },
-          },
+    lift(down, _node, at) {
+      if (scrollsSideways(at.target, node, down.clientX - at.clientX)) return null
+      take()
+      const from = offset - down.clientX
+      return {
+        move({ clientX }) {
+          offset = from + clientX
+          place(drawn(offset), false)
+        },
+        drop: settle,
+        undone() {
+          offset = 0
+          place(0, true)
+        },
+      }
+    },
   })
   node.addEventListener('wheel', onWheel, { passive: false })
   return {
@@ -83,6 +98,7 @@ export function slides(node: HTMLElement, said: Slides) {
     },
     destroy() {
       clearTimeout(timer)
+      cancelAnimationFrame(frame)
       finger.destroy()
       node.removeEventListener('wheel', onWheel)
     },
