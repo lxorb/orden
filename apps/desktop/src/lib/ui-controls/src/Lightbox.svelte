@@ -173,26 +173,34 @@
     display: grid;
     justify-items: center;
     gap: var(--space-2);
-    max-width: 100%;
+    width: 100%;
     margin: 0;
     touch-action: pan-y;
   }
   .actual figure {
-    max-width: none;
+    width: auto;
     touch-action: pan-x pan-y;
   }
   .picture {
-    max-width: 100%;
+    width: 100%;
     padding: 0;
     border: none;
     background: none;
     cursor: default;
+    pointer-events: none;
+  }
+  .picture:focus-visible {
+    outline: none;
+  }
+  :global(:root:not([data-pointing])) .picture:focus-visible img {
+    outline: var(--focus-ring);
+    outline-offset: var(--focus-ring-offset);
   }
   .picture.zooms {
     cursor: zoom-in;
   }
   .actual .picture {
-    max-width: none;
+    width: auto;
     cursor: zoom-out;
   }
   img,
@@ -200,6 +208,8 @@
     display: block;
     max-width: 100%;
     max-height: 86vh;
+    margin-inline: auto;
+    pointer-events: auto;
     border-radius: var(--radius-md);
     background-size: cover;
     box-shadow: var(--shadow-lg);

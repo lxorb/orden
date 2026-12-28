@@ -12,17 +12,39 @@ import { imageAt, type ImageSpan, type ImageSpec, imageMarkup, retag, sourceCare
 import { resizeTo } from './size'
 import { selectedImage, selectionOver } from './selection'
 
-const NATURAL = new Map<string, { width: number; height: number }>()
+interface Size {
+  width: number
+  height: number
+  wide: boolean
+}
+const NATURAL = new Map<string, Size>()
 const BROKEN = new Set<string>()
 const DRAG_START = 3
+function sizeOf(image: HTMLImageElement): Size {
+  const { naturalWidth: width, naturalHeight: height } = image
+  const size = { width, height, wide: false }
+  if (width !== 300 && height !== 150) return size
+  const alone = element('img', '', { src: image.src })
+  const probe = element('span', '', { style: 'position: absolute; visibility: hidden; width: max-content' }, alone)
+  document.body.append(probe)
+  size.wide = alone.complete && alone.getBoundingClientRect().width === 0
+  probe.remove()
+  return size
+}
+function widen(picture: HTMLImageElement, wide: boolean, width: string): void {
+  const frame = picture.closest<HTMLElement>('.orden-image-frame')
+  picture.style.width = wide ? '' : width
+  frame?.classList.toggle('is-wide', wide)
+  frame?.style.setProperty('width', wide ? width : '')
+}
 function displayWidth(spec: ImageSpec, natural: number | undefined): string {
   if (spec.zoom !== 100) return natural ? `${Math.round((natural * spec.zoom) / 100)}px` : `${spec.zoom}%`
   return spec.width ? `${spec.width}px` : ''
 }
 const percentOf = (spec: ImageSpec, natural: number | undefined): number =>
   spec.width && natural ? Math.round((spec.width / natural) * 100) : spec.zoom
-function showSize(target: HTMLElement, zoom: number, natural: number | undefined): void {
-  const parts = natural ? [`${zoom}%`, `${Math.round((natural * zoom) / 100)}px`] : [`${zoom}%`]
+function showSize(target: HTMLElement, zoom: number, natural: number | undefined, width = 0): void {
+  const parts = natural ? [`${zoom}%`, `${Math.round((natural * zoom) / 100)}px`] : [width ? `${width}px` : `${zoom}%`]
   target.replaceChildren(...parts.map((text) => element('span', '', {}, text)))
 }
 const ICONS = {
@@ -108,7 +130,7 @@ export class ImageWidget extends OrdenWidget {
     }
     image.addEventListener('load', () => {
       BROKEN.delete(src)
-      NATURAL.set(src, { width: image.naturalWidth, height: image.naturalHeight })
+      NATURAL.set(src, sizeOf(image))
       if (!known) frame.classList.add('is-fresh')
       frame.classList.remove('is-loading', 'is-broken')
       landed(true)
@@ -181,10 +203,11 @@ export class ImageWidget extends OrdenWidget {
     if (note !== null) box.append(element('span', 'orden-image-owed', { title: note, 'aria-label': note }))
   }
   private dress(picture: HTMLImageElement, missing: HTMLElement, image: ImageSpec): number | undefined {
-    const natural = NATURAL.get(this.address)?.width
+    const size = NATURAL.get(this.address)
+    const natural = size?.wide ? undefined : size?.width
     picture.alt = image.alt
     picture.title = image.title
-    picture.style.width = displayWidth(image, natural)
+    widen(picture, !!size?.wide, displayWidth(image, natural))
     missing.textContent = image.src
     return natural
   }
@@ -192,7 +215,7 @@ export class ImageWidget extends OrdenWidget {
     const parts = partsOf(frame)
     if (!parts) return false
     const natural = this.dress(parts.image, parts.missing, image)
-    showSize(parts.size, percentOf(image, natural), natural)
+    showSize(parts.size, percentOf(image, natural), natural, image.width)
     const plain = image.zoom === 100 && !image.width
     parts.size.disabled = plain
     parts.size.title = plain ? '' : 'Reset size'
@@ -248,13 +271,17 @@ export class ImageWidget extends OrdenWidget {
     const image = imageOfFrame(view, frame)
     const parts = partsOf(frame)
     if (!image || !parts) return
-    const remembered = NATURAL.get(frame.dataset.src ?? '')?.width ?? 0
-    const natural = remembered > 0 ? remembered : parts.image.naturalWidth
+    const size = NATURAL.get(frame.dataset.src ?? '')
+    const wide = !!size?.wide
+    const startWidth = parts.image.getBoundingClientRect().width
+    const line = frame.closest('.cm-line')?.getBoundingClientRect().width
+    const whole = image.width && line ? line : (startWidth * 100) / image.zoom
+    const known = wide ? whole : (size?.width ?? 0)
+    const natural = known > 0 ? known : parts.image.naturalWidth
     if (!natural) return
     if (selectedImage(view.state)?.from !== image.from) select(view, image)
     const startX = event.clientX
-    const startWidth = parts.image.getBoundingClientRect().width
-    const lineWidth = frame.closest('.cm-line')?.getBoundingClientRect().width ?? natural
+    const lineWidth = line ?? natural
     const sign = handle.dataset.corner?.endsWith('e') ? 1 : -1
     let zoom = percentOf(image, natural)
     let dragged = false
@@ -266,7 +293,7 @@ export class ImageWidget extends OrdenWidget {
       if (!dragged && Math.abs(moved.clientX - startX) < DRAG_START) return
       dragged = true
       zoom = resizeTo(startWidth, sign * (moved.clientX - startX), natural, lineWidth, !moved.altKey)
-      parts.image.style.width = displayWidth(withZoom(image, zoom, natural), natural)
+      widen(parts.image, wide, displayWidth(withZoom(image, zoom, natural), natural))
       showSize(parts.badge, zoom, natural)
       showSize(parts.size, zoom, natural)
     }

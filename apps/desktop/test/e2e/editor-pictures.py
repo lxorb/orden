@@ -337,6 +337,46 @@ def crop_by_finger(page) -> None:
 
 
 @DRIVE.part(**kit.DESK)
+def drawings_without_a_size(page) -> None:
+    drawing = '<svg xmlns="http://www.w3.org/2000/svg" {} viewBox="0 0 400 250"><rect width="400" height="250" fill="teal"/></svg>'
+    for name, size in (("free", ""), ("small", 'width="120" height="75"')):
+        kit.put(page, f"{root(page)}/{name}.svg", drawing.format(size).encode(), "image/svg+xml")
+    page.evaluate(TOLD)
+    words = "# Drawings\n\n![free](free.svg)\n\n![small](small.svg)\n\n| a | b |\n| - | - |\n| ![cell](free.svg) | words |\n\n"
+    DRIVE.seed(page, words + '<img src="free.svg" alt="half" style="zoom:50%">\n\nend\n')
+    DRIVE.open_note(page, "Drawings")
+    size = """(name) => { const one = [...document.querySelectorAll(`img[alt="${name}"]`)].find((one) => one.checkVisibility())
+      const { width, height } = one?.getBoundingClientRect() ?? {}; return [width ?? 0, height ?? 0] }"""
+    wait_for(page, "document.querySelectorAll('.orden-image-frame:not(.is-loading) img.orden-image').length >= 4", "the drawings")
+    page.wait_for_timeout(600)
+    line = page.locator(".cm-line", has_text="end").last.bounding_box()["width"]
+    for name, least, most in (("free", line - 40, line), ("small", 119, 121), ("half", line / 2 - 20, line / 2), ("cell", 90, line)):
+        width, height = page.evaluate(size, name)
+        check(least <= width <= most, f"{name} is {width}px wide of {line}, not {least} to {most}")
+        check(abs(width / max(height, 1) - 1.6) < 0.05, f"{name} is drawn {width} by {height}")
+    DRIVE.shot(page, "drawings")
+    page.locator(".cm-content img[alt=free]").first.dblclick()
+    page.locator(".lightbox img").wait_for()
+    page.wait_for_timeout(500)
+    box = page.locator(".lightbox img").bounding_box()
+    check(box["width"] > 800 and abs(box["width"] / box["height"] - 1.6) < 0.05, f"the large view draws it {box}")
+    DRIVE.shot(page, "drawing-large")
+    page.mouse.click(box["x"] / 2, box["y"] + box["height"] / 2)
+    page.locator(".lightbox").wait_for(state="detached")
+    page.locator(".cm-content img[alt=free]").first.click()
+    corner = page.locator(".orden-image-frame.is-selected [data-corner=ne]").bounding_box()
+    x, y = corner["x"] + corner["width"] / 2, corner["y"] + corner["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    page.mouse.move(x - line / 2, y, steps=5)
+    dragged = page.evaluate(size, "free")[0]
+    page.mouse.up()
+    page.wait_for_timeout(600)
+    check('alt="free" style="zoom:50%;"' in page.evaluate("() => window.orden.state.doc.toString()"), "half a line was not written as 50%")
+    check(max(abs(one - line / 2) for one in (dragged, page.evaluate(size, "free")[0])) < 8, f"pulled to {dragged}px of {line}")
+
+
+@DRIVE.part(**kit.DESK)
 def face(page) -> None:
     DRIVE.sign_in(page)
     page.evaluate("() => window.ordenApp.settings.show('account')")
