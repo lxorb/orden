@@ -33,7 +33,8 @@ pub(crate) fn watch(app: &AppHandle, label: &str) {
         }
     });
     if heard.is_ok() {
-        let _ = call(&view, None, "Debugger.enable", &json!({}), ENABLED);
+        let (method, params) = enabled();
+        let _ = call(&view, None, method, &params, ENABLED);
     }
 }
 pub(crate) fn stack(app: &AppHandle, label: &str) -> Option<String> {
@@ -58,8 +59,11 @@ pub(crate) fn stack(app: &AppHandle, label: &str) -> Option<String> {
         (None, Ok(_)) => Some("the page did not pause".to_owned()),
     }
 }
+fn enabled() -> (&'static str, Value) {
+    ("Debugger.enable", json!({ "maxScriptsCacheSize": 0 }))
+}
 fn withdrawn() -> Vec<(&'static str, Value)> {
-    vec![("Debugger.disable", json!({})), ("Debugger.enable", json!({}))]
+    vec![("Debugger.disable", json!({})), enabled()]
 }
 fn frames(paused: &Value) -> String {
     paused
@@ -84,13 +88,18 @@ fn frame(one: &Value) -> String {
 }
 #[cfg(test)]
 mod tests {
-    use super::{frames, withdrawn};
+    use super::{enabled, frames, withdrawn};
     use serde_json::json;
 
     #[test]
     fn a_pause_that_did_not_come_is_withdrawn_and_the_debugger_kept_on() {
         let said: Vec<&str> = withdrawn().iter().map(|(method, _)| *method).collect();
         assert_eq!(said, ["Debugger.disable", "Debugger.enable"]);
+    }
+
+    #[test]
+    fn a_script_that_was_let_go_is_not_kept_for_the_debugger() {
+        assert_eq!(enabled(), ("Debugger.enable", json!({ "maxScriptsCacheSize": 0 })));
     }
 
     #[test]
