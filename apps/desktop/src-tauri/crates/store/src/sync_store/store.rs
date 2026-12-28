@@ -361,6 +361,26 @@ pub fn set_aside(path: &Path) -> Result<(), Refused> {
     }
     Ok(())
 }
+pub fn moved(from: &Path, to: &Path) -> Result<(), String> {
+    nobody_reads(from)?;
+    replace(from, to).map_err(|error| cannot("move", from, &error))
+}
+pub fn nobody_reads(path: &Path) -> Result<(), String> {
+    match log_gone(path, PATIENCE) {
+        Ok(()) | Err(Refused::Damaged(_)) => Ok(()),
+        Err(refused) => Err(refused.said()),
+    }
+}
+fn log_gone(path: &Path, patience: Duration) -> Result<(), Refused> {
+    let kept = OpenFlags::default() - OpenFlags::SQLITE_OPEN_CREATE;
+    let conn = Connection::open_with_flags(path, kept)?;
+    conn.busy_timeout(patience)?;
+    let mode: String = conn.query_row("pragma journal_mode=delete", [], |row| row.get(0))?;
+    if mode != "delete" {
+        return Err(Refused::Other(format!("{} is in use", path.display())));
+    }
+    Ok(conn.close().map_err(|(_, error)| error)?)
+}
 pub fn files_of(path: &Path) -> [PathBuf; 4] {
     [
         path.to_path_buf(),
@@ -376,7 +396,7 @@ fn with_suffix(path: &Path, suffix: &str) -> PathBuf {
 }
 #[cfg(test)]
 mod tests {
-    use super::{device_of, files_of, migrated_with, Refused, Store, MIGRATIONS};
+    use super::{device_of, files_of, log_gone, migrated_with, moved, Refused, Store, MIGRATIONS};
     use crate::sync_store::passing::Piece;
     use crate::sync_store::wire::{frame, unframe, Change, Parts, Query};
     use rusqlite::Connection;
@@ -521,6 +541,20 @@ mod tests {
         assert_eq!(store.opened.schema, MIGRATIONS.len());
         let aside = &files_of(&path)[3];
         assert!(aside.exists(), "the damaged copy is kept");
+    }
+    #[test]
+    fn a_store_another_orden_has_open_is_not_moved() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let path = dir.path().join("a.db");
+        let store = opened(&path);
+        let gone = || log_gone(&path, std::time::Duration::ZERO);
+        assert!(matches!(gone(), Err(Refused::Other(_))));
+        store.close().expect("closed");
+        assert!(gone().is_ok());
+        let missing = dir.path().join("b.db");
+        assert!(moved(&missing, &path).is_err());
+        assert!(!missing.exists());
+        assert!(device_of(&path).is_some(), "a store that is gone never takes the place of one");
     }
     #[test]
     fn a_batch_that_fails_leaves_nothing() {

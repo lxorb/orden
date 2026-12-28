@@ -25,7 +25,7 @@ describe('the module stands on its own', () => {
 describe('what a sign-out leaves', () => {
   const note = { id: 'n1', version: 4, hash: 'h' }
   const space = { spaceId: 's1', cursor: 4, shared: true, notes: { 'plan.md': note } }
-  const leave = (value: unknown) => localStorage.setItem('orden:mirrors', JSON.stringify(value))
+  const leave = (value: unknown) => localStorage.setItem('orden:left-record', JSON.stringify(value))
   test('is read for its own account alone, in either shape a version wrote', () => {
     const read = { '/Notes': { ...space, root: '/Notes' } }
     leave({ account: 'u1', seen: true, mirrors: { '/Notes': space, '/Odd': { cursor: 2 } } })

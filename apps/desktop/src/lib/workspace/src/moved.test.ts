@@ -68,13 +68,13 @@ describe('settling where the folder is', () => {
   test('a move rewrites what was stored, notes the new folder and says so', () => {
     const begun = { from: `${OLD}/Notes/a.md`, to: `${OLD}/Notes/b.md`, kind: 'file' }
     localStorage.setItem('orden:moving', JSON.stringify([begun]))
-    localStorage.setItem('orden:mirrors', JSON.stringify({ [`${OLD}/Notes`]: { spaceId: 's1' } }))
+    localStorage.setItem('orden:left-record', JSON.stringify({ [`${OLD}/Notes`]: { spaceId: 's1' } }))
     expect(settleRoot(NEW, [`${OLD}/Notes`], [`${NEW}/Notes`])).toBe(OLD)
     expect(JSON.parse(localStorage.getItem('orden:moving')!)).toEqual([
       { from: OLD, to: NEW, kind: 'space' },
       { from: `${NEW}/Notes/a.md`, to: `${NEW}/Notes/b.md`, kind: 'file', words: [] },
     ])
-    expect(JSON.parse(localStorage.getItem('orden:mirrors')!)).toEqual({
+    expect(JSON.parse(localStorage.getItem('orden:left-record')!)).toEqual({
       [`${NEW}/Notes`]: { spaceId: 's1' },
     })
     expect(localStorage.getItem(SPACES_ROOT)).toBe(NEW)

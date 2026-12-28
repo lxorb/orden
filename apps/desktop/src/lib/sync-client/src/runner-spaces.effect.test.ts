@@ -194,7 +194,7 @@ describe('a folder nothing shows to be the one its space was in', () => {
   const leftBy0234 = () => {
     const notes = { 'Plan.md': { id: 'n0', version: 0, hash: sha256('plan\n') } }
     const mirror = { spaceId: 'sim', root: AT, cursor: 0, notes, offered: {}, files: {}, dropped: false, shared: false }
-    keep('orden:mirrors', JSON.stringify({ account: 'u1', seen: true, mirrors: { [AT]: mirror } }))
+    keep('orden:left-record', JSON.stringify({ account: 'u1', seen: true, mirrors: { [AT]: mirror } }))
   }
   async function signedIn() {
     const server = new ReferenceAccount(new Clock(), [{ id: 'n0', name: 'Plan.md', text: 'plan\n' }])

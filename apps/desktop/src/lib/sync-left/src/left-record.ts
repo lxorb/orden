@@ -11,7 +11,7 @@ import {
   stored,
 } from '../../platform/src/api'
 
-const KEY = 'orden:mirrors'
+const KEY = 'orden:left-record'
 export interface LeftNote {
   id: string
   version: number

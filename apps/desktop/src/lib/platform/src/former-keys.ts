@@ -4,6 +4,7 @@ import { log } from './log'
 const RENAMED: readonly (readonly [string, string])[] = [
   ['nib:', 'orden:'],
   ['nib.', 'orden.'],
+  ['orden:mirrors', 'orden:left-record'],
 ]
 const GONE: readonly string[] = [
   'orden:device',

@@ -734,6 +734,7 @@ fn ready(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle();
     #[cfg(desktop)]
     first_of_all(handle);
+    orden_store::sync_store::take_over_former(handle);
     #[cfg(desktop)]
     orden_notes::ahead::start(handle);
     #[cfg(target_os = "macos")]

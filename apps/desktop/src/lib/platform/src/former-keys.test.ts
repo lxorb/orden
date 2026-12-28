@@ -44,6 +44,15 @@ test('a value already kept under the new name is never written over', () => {
   carryKeys(held)
   expect(Object.fromEntries(held.items)).toEqual({ 'orden:theme-scheme': 'light' })
 })
+test('what an older Orden held of a space at its last sign-out is taken from it, and what it says later is not', () => {
+  const held = new Held()
+  held.setItem('orden:mirrors', 'then')
+  carryKeys(held)
+  expect(Object.fromEntries(held.items)).toEqual({ 'orden:left-record': 'then' })
+  held.setItem('orden:mirrors', 'by the older one since')
+  carryKeys(held)
+  expect(Object.fromEntries(held.items)).toEqual({ 'orden:left-record': 'then' })
+})
 test('a value the storage has no room to copy stays where it was, to move on a later run', () => {
   const held = new Held()
   held.setItem('nib:workspace', 'big')

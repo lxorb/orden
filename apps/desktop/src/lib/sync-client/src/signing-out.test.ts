@@ -60,7 +60,7 @@ describe('signing out', () => {
     const leaving = runner.signedOut('u1')
     const stopping = runner.stop()
     await Promise.all([leaving, stopping])
-    const kept = JSON.parse(localStorage.getItem('orden:mirrors') ?? 'null') as {
+    const kept = JSON.parse(localStorage.getItem('orden:left-record') ?? 'null') as {
       account: string
       mirrors: Record<string, { spaceId: string }>
     } | null

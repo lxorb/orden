@@ -484,7 +484,7 @@ fn message(conn: &Connection, change: &Change) -> Result<(), Failed> {
     )
 }
 fn chats_path(app: &AppHandle, account: &str) -> Result<PathBuf, String> {
-    let store = super::store_path(app, account)?;
+    let [.., store] = super::stores_in(&super::stores_dir(app)?, account)?;
     Ok(store.with_extension("chats.db"))
 }
 fn with_chats<T>(
@@ -526,18 +526,18 @@ fn in_store<T>(
         Err(failed) => Err(failed.said),
     }
 }
-fn accounts_in(dir: &Path) -> Result<BTreeSet<String>, String> {
+pub fn accounts_in(dir: &Path, end: &str) -> Result<BTreeSet<String>, String> {
     let files = fs::read_dir(dir).and_then(Iterator::collect::<std::io::Result<Vec<_>>>);
     let files = if_there(dir, files).map_err(|error| cannot("read", dir, &error))?;
     let account = |file: &fs::DirEntry| {
         let name = file.file_name().into_string().ok()?;
-        Some(name.split_once(".chats.db")?.0.to_owned())
+        Some(name.split_once(end)?.0.to_owned())
     };
     Ok(files.iter().flatten().filter_map(account).collect())
 }
 #[tauri::command(async)]
 pub fn chat_store_accounts(app: AppHandle) -> Result<BTreeSet<String>, String> {
-    accounts_in(&super::data_dir(&app)?.join("sync"))
+    accounts_in(&super::stores_dir(&app)?, ".chats.db")
 }
 #[tauri::command(async)]
 pub fn chat_store_read(app: AppHandle, account: String, asks: Vec<Ask>) -> Result<Json, String> {
@@ -654,10 +654,12 @@ mod tests {
         for name in ["a.chats.db", "b.chats.db.damaged", "c.db"] {
             drop(opened(&dir.path().join(name)));
         }
-        let found = accounts_in(dir.path()).expect("the accounts");
+        let found = accounts_in(dir.path(), ".chats.db").expect("the accounts");
         assert_eq!(found.into_iter().collect::<Vec<_>>(), ["a", "b"]);
-        assert!(accounts_in(&dir.path().join("none")).is_ok_and(|none| none.is_empty()));
-        assert!(accounts_in(&store).is_err());
+        assert!(
+            accounts_in(&dir.path().join("none"), ".chats.db").is_ok_and(|none| none.is_empty())
+        );
+        assert!(accounts_in(&store, ".chats.db").is_err());
     }
     #[test]
     fn replies_are_a_window_of_their_own() {

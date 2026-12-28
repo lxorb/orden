@@ -5,15 +5,17 @@ mod tables;
 mod wire;
 
 use orden_base::Slow;
-use std::path::PathBuf;
+use std::fs;
+use std::path::{Path, PathBuf};
 use std::sync::MutexGuard;
 use tauri::ipc::{Request, Response};
 use tauri::{AppHandle, Manager};
 
+use chats::accounts_in;
 use orden_base::paths::{cannot, data_dir};
 use orden_base::words::is_id;
 use passing::{Passing, Piece};
-use store::{device_of, files_of, set_aside, Failed, Opened, Store};
+use store::{device_of, files_of, moved, nobody_reads, set_aside, Failed, Opened, Store};
 use wire::Query;
 
 #[derive(Default)]
@@ -40,14 +42,46 @@ impl Stores {
         self.0.slowly()
     }
 }
-fn store_path(app: &AppHandle, account: &str) -> Result<PathBuf, String> {
-    Ok(data_dir(app)?.join("sync").join(store_file(account)?))
+const FORMAT: usize = 2;
+fn stores_dir(app: &AppHandle) -> Result<PathBuf, String> {
+    Ok(data_dir(app)?.join("sync"))
 }
-fn store_file(account: &str) -> Result<String, String> {
-    if is_id(account, 64) {
-        Ok(format!("{account}.db"))
-    } else {
-        Err(format!("{account} is not an account id"))
+fn stores_in(dir: &Path, account: &str) -> Result<[PathBuf; FORMAT], String> {
+    if !is_id(account, 64) {
+        return Err(format!("{account} is not an account id"));
+    }
+    Ok(std::array::from_fn(|older| match FORMAT - older {
+        1 => dir.join(format!("{account}.db")),
+        format => dir.join(format!("{account}.{format}.db")),
+    }))
+}
+fn store_in(dir: &Path, account: &str) -> Result<PathBuf, String> {
+    let [path, former @ ..] = stores_in(dir, account)?;
+    let stands = |one: &Path| fs::symlink_metadata(one).is_ok();
+    for one in former.iter().filter(|one| stands(one)) {
+        if stands(&path) {
+            nobody_reads(one)?;
+            set_aside(one).map_err(|refused| refused.said())?;
+        } else {
+            moved(one, &path)?;
+        }
+    }
+    Ok(path)
+}
+fn store_path(app: &AppHandle, account: &str) -> Result<PathBuf, String> {
+    store_in(&stores_dir(app)?, account)
+}
+pub fn take_over_former(app: &AppHandle) {
+    let said = |error: String| orden_base::logs::say(app, "error", &error);
+    let found = stores_dir(app).and_then(|dir| Ok((accounts_in(&dir, ".")?, dir)));
+    let (accounts, dir) = found.unwrap_or_else(|error| {
+        said(error);
+        Default::default()
+    });
+    for one in accounts.iter().filter(|one| is_id(one, 64)) {
+        if let Err(error) = store_in(&dir, one) {
+            said(error);
+        }
     }
 }
 #[tauri::command(async)]
@@ -115,7 +149,6 @@ pub fn sync_store_write(
 }
 #[tauri::command(async)]
 pub fn sync_store_forget(app: AppHandle, account: String) -> Result<(), String> {
-    let path = store_path(&app, &account)?;
     {
         let stores = app.state::<Stores>();
         let mut held = stores.lock();
@@ -125,7 +158,8 @@ pub fn sync_store_forget(app: AppHandle, account: String) -> Result<(), String> 
             }
         }
     }
-    for one in files_of(&path) {
+    let all = stores_in(&stores_dir(&app)?, &account)?;
+    for one in all.iter().flat_map(|path| files_of(path)) {
         orden_base::kept::delete_own_file(&one).map_err(|error| cannot("delete", &one, &error))?;
     }
     Ok(())
@@ -168,12 +202,52 @@ mod tests {
         let _ = held.opened_for(false).expect("a look");
         assert!(held.opened_for(true).expect("still").was_clean);
     }
-    use super::{store_file, Held, Piece, Store};
+    use super::{store_in, Held, Piece, Store};
+    use orden_base::carry::copy_file;
+    use orden_base::paths::put;
+    use std::fs;
 
     #[test]
-    fn only_an_account_id_names_a_store() {
-        assert_eq!(store_file("5f0c1d7e-2b8a").as_deref(), Ok("5f0c1d7e-2b8a.db"));
-        assert!(store_file("../escape").is_err());
+    fn a_store_an_older_orden_wrote_is_taken_from_it_whole_and_once() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let (older, now) = (dir.path().join("a.db"), dir.path().join("a.2.db"));
+        let names = || {
+            let all = fs::read_dir(dir.path()).expect("the folder").flatten();
+            let mut names: Vec<_> =
+                all.filter_map(|one| one.file_name().into_string().ok()).collect();
+            names.sort();
+            names
+        };
+        assert!(store_in(dir.path(), "../escape").is_err());
+        assert_eq!(store_in(dir.path(), "a"), Ok(now.clone()));
+        assert!(names().is_empty(), "nothing is made by asking for the name");
+        let running = tempfile::tempdir().expect("a folder");
+        let theirs = Store::open_as(&running.path().join("a.db"), Some("device-of-theirs"));
+        let device = theirs.as_ref().expect("a store").opened.device.clone();
+        for one in fs::read_dir(running.path()).expect("the folder").flatten() {
+            copy_file(&one.path(), &dir.path().join(one.file_name()))
+                .expect("as a power cut leaves it");
+        }
+        assert!(names().contains(&"a.db-wal".to_owned()), "its words are still in its log");
+        assert_eq!(store_in(dir.path(), "a"), Ok(now.clone()));
+        assert_eq!(names(), ["a.2.db"], "an older Orden finds none");
+        assert_eq!(Store::open(&now).expect("the store").opened.device, device);
+        let again = Store::open_as(&older, Some("made-by-the-older")).expect("one it made anew");
+        assert!(store_in(dir.path(), "a").is_err(), "the older one is still open");
+        assert!(names().contains(&"a.db".to_owned()));
+        assert!(again.close().is_ok());
+        assert_eq!(store_in(dir.path(), "a"), Ok(now.clone()));
+        assert_eq!(Store::open(&now).expect("the store").opened.device, device);
+        assert_eq!(names(), ["a.2.db", "a.db.damaged"], "and finds none when it comes back again");
+    }
+    #[test]
+    fn a_former_store_that_is_damaged_is_never_passed_over() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let older = dir.path().join("a.db");
+        put(&older, "this was never a database, not even a little bit").expect("junk");
+        let now = store_in(dir.path(), "a").expect("moved");
+        assert!(!older.exists());
+        assert!(Store::open(&now).expect("a new one").opened.recovered);
     }
     #[test]
     fn a_page_that_opens_the_store_ends_what_the_one_before_was_sending() {

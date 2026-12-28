@@ -29,7 +29,7 @@ RELOADS_ONCE_OUT = f"""() => {{
 RELOADS_AT = f"""(step) => {{
   const {{ setItem }} = Storage.prototype
   const steps = {{
-    record: (key, value) => key === 'orden:mirrors' && localStorage.getItem(key)?.includes('"/Uni"') && !value.includes('"/Uni"'),
+    record: (key, value) => key === 'orden:left-record' && localStorage.getItem(key)?.includes('"/Uni"') && !value.includes('"/Uni"'),
     end: (key) => key === 'orden:sign-outs-owed',
   }}
   Storage.prototype.setItem = function (key, value) {{

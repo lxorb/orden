@@ -49,9 +49,9 @@ describe('a space signed out of (#2252)', () => {
     '%s: the record left for the next sign-in names only what is still here, at every step',
     async (_said, drops, left) => {
       const mirrors = Object.fromEntries(['/s/A', '/s/B'].map((root) => [root, { spaceId: root, notes: {} }]))
-      localStorage.setItem('orden:mirrors', JSON.stringify({ account: 'alice', mirrors }))
+      localStorage.setItem('orden:left-record', JSON.stringify({ account: 'alice', mirrors }))
       const named = () => {
-        const kept = JSON.parse(localStorage.getItem('orden:mirrors') ?? '{}') as { mirrors: object }
+        const kept = JSON.parse(localStorage.getItem('orden:left-record') ?? '{}') as { mirrors: object }
         return Object.keys(kept.mirrors).sort()
       }
       let during: string[] = []
