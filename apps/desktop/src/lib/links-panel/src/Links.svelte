@@ -102,7 +102,7 @@
 
   {#if account.me && chatsOn()}
     {#await chatLinks() then ChatLinks}
-      <ChatLinks {path} />
+      <ChatLinks {path} {shown} />
     {:catch}
       <Unloaded />
     {/await}

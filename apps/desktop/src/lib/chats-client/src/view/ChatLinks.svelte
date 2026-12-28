@@ -7,7 +7,7 @@
   import { openChat } from './open'
   import { store } from './source.svelte'
 
-  const { path }: { path: string } = $props()
+  const { path, shown }: { path: string; shown: boolean } = $props()
   let heard = $state(0)
   $effect(() => store().heard(() => heard++))
   const follows = (_value: unknown) => undefined
@@ -20,6 +20,7 @@
       follows(heard)
       return store().linking(names)
     },
+    () => shown,
   )
   const hits = $derived((read.now?.value ?? []).filter((one) => !one.message.deleted))
   function open(hit: Hit) {
