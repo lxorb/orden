@@ -127,6 +127,22 @@ describe('a new space', () => {
     expect((await listInternal(kept('Plans')))?.map((one) => one.path)).toEqual([`${kept('Plans')}/A.md`])
     expect(await listInternal('/spaces/Disk')).toBeNull()
   })
+  test('is asked for beside the others, so no space is waited for before the next, and none is opened twice', async () => {
+    for (const name of ['A', 'B', 'C']) earlier(name, [indexOf(1, 'A.md')])
+    const asked: string[] = []
+    let all = (): void => undefined
+    const every = new Promise<void>((done) => (all = done))
+    const together = (command: string, args: Args) => {
+      if (command !== 'file_stamp' || !String(args.path).endsWith('.converting')) return undefined
+      asked.push(String(args.path))
+      if (asked.length === 3) all()
+      return every
+    }
+    const list = () => call<{ name: string }[]>('list_spaces')
+    const [listed] = await disk.during(together, () => Promise.all([list(), list()]))
+    expect(asked).toHaveLength(3)
+    expect(listed.map((one) => one.name)).toEqual(['A', 'B', 'C'])
+  })
   test('takes a free name beside one that is still half moved in', async () => {
     disk.put('/spaces/.orden/Plans/.converting', '/elsewhere/Plans\n')
     expect(await made('Plans')).toBe(kept('Plans 2'))

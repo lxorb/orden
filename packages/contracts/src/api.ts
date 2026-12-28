@@ -107,7 +107,7 @@ export {
   workspaceNotes,
   workspaceView,
 } from './ports'
-export { arrived, fetchedAhead, onceLoaded, pressLoaded, whenLoaded } from './loading'
+export { arrived, fetchedAhead, loadsAfter, onceLoaded, pressLoaded, whenLoaded } from './loading'
 export {
   type FindBarProps,
   type LargePicture,

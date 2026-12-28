@@ -28,7 +28,7 @@ import { theme } from './theme/src/api'
 import { fetchAcross } from './documents/src/api'
 import { settled, updates } from './updates/src/api'
 import { acrossStarting, closing, workspace } from './workspace/src/api'
-import { onceLoaded, providePort, unawaited, pressLoaded } from '@orden/contracts'
+import { loadsAfter, onceLoaded, providePort, unawaited, pressLoaded, whenLoaded } from '@orden/contracts'
 
 providePort('keys', {
   pressed: (id, event) => shortcuts.pressed(id, event),
@@ -44,13 +44,14 @@ async function listenForAgents(): Promise<() => void> {
   if (!__AI__ || !isDesktop) return () => undefined
   const heard = door(() => import('./agents/src/api').then((one) => one.agentsUi()).then(({ start }) => start()))
   const { hearAgents } = await import('./automation/src/api')
-  const stop = await hearAgents((event) => void heard().then((hear) => hear(event)))
+  const stop = await hearAgents((event) => whenLoaded(heard, (hear) => hear(event)))
   const now = await invoke('agents_state').catch(() => null)
   if (now?.approvals.length || now?.connected.length) unawaited(heard())
   return stop
 }
 export function start(): () => void {
   mark('start')
+  loadsAfter(startup.turn('index'))
   collectErrors()
   void startup.turn('doors').then(async () => (await stallWatch()).watchStalls())
   void startup.turn('doors').then(async () => (await import('./repaints/src/api')).repaints.watch())
@@ -61,7 +62,10 @@ export function start(): () => void {
   factsOfLaunch(() => `${workspace.spaces.length} spaces, ${workspace.tabs.length} tabs`)
   viewport.start()
   theme.init()
-  void import('./theme-looks/src/api').then((one) => one.syncLook())
+  whenLoaded(
+    () => import('./theme-looks/src/api'),
+    (one) => void one.syncLook(),
+  )
   modes.restore()
   shortcuts.restore()
   hiddenKinds.restore()
@@ -73,7 +77,10 @@ export function start(): () => void {
   }, 20_000)
   if (__AI__) installAiRunner()
   account.forgetWithSession(() => {
-    void import('./sync-client/src/api').then(({ syncTrouble }) => syncTrouble.forget())
+    whenLoaded(
+      () => import('./sync-client/src/api'),
+      ({ syncTrouble }) => syncTrouble.forget(),
+    )
   })
   mark('stores restored')
   if (theme.offerContrast) settings.show('appearance')
@@ -105,13 +112,22 @@ export function start(): () => void {
     .catch((error: unknown) => {
       log('error', `restore: ${error instanceof Error ? error.message : String(error)}`)
     })
-  void import('./quitting/src/api').then(({ residency }) => residency.apply())
-  void import('./trash/src/api').then(({ trash }) => {
-    void trash.sweep()
-    stops.keep(every(() => void trash.sweep(), DAY))
-  })
+  whenLoaded(
+    () => import('./quitting/src/api'),
+    ({ residency }) => residency.apply(),
+  )
+  whenLoaded(
+    () => import('./trash/src/api'),
+    ({ trash }) => {
+      void trash.sweep()
+      stops.keep(every(() => void trash.sweep(), DAY))
+    },
+  )
   whileWaiting((until) => void busy.run('Waiting for another window', () => until))
-  void import('./history/src/api').then(({ recovery }) => stops.keep(recovery.start()))
+  whenLoaded(
+    () => import('./history/src/api'),
+    ({ recovery }) => stops.keep(recovery.start()),
+  )
   const stopStrayDrops = guardDrops((paths) => void openPdfs(paths))
   const stopReloading = reloading.watch(async () => {
     await settled()
@@ -126,16 +142,20 @@ export function start(): () => void {
   fetchAcross(() => acrossStarting().then(({ startAcross }) => startAcross()))
   if (!document.documentElement.dataset.demo) tellRefused()
   if (isDesktop) {
-    void outsideDrops()
-      .then(({ hearOutsideDrops }) => hearOutsideDrops())
-      .then(stops.keep)
-      .catch((error: unknown) => log('warn', `outside drops: ${String(error)}`))
+    whenLoaded(outsideDrops, ({ hearOutsideDrops }) => {
+      void hearOutsideDrops()
+        .then(stops.keep)
+        .catch((error: unknown) => log('warn', `outside drops: ${String(error)}`))
+    })
   }
   void startup
     .turn('rooms')
     .then(() => import('./later'))
     .then((one) => one.startLater(stops))
-  void import('./ui-controls/src/api').then((one) => stops.keep(one.hidePointerWhileTyping()))
+  whenLoaded(
+    () => import('./ui-controls/src/api'),
+    (one) => stops.keep(one.hidePointerWhileTyping()),
+  )
   return () => {
     stops.end()
     clearTimeout(settling)

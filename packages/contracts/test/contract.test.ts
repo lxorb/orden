@@ -30,6 +30,7 @@ import {
   settingsPartsIn,
   sidebarPart,
   needPort,
+  loadsAfter,
   onceLoaded,
   portOf,
   pressLoaded,
@@ -375,6 +376,25 @@ describe('loads', () => {
     whenLoaded(() => Promise.resolve('late'), use)()
     whenLoaded(() => Promise.resolve('in'), use)
     await vi.waitFor(() => expect(seen).toEqual(['in']))
+  })
+  it('wait for the first screen where nobody awaits them, and are not fetched at all once called off', async () => {
+    let show: () => void = () => undefined
+    loadsAfter(new Promise((go) => (show = go)))
+    const [later, off, now] = [
+      vi.fn(() => Promise.resolve(1)),
+      vi.fn(() => Promise.resolve(2)),
+      vi.fn(() => Promise.resolve(3)),
+    ]
+    const seen: number[] = []
+    whenLoaded(later, (one) => void seen.push(one))
+    whenLoaded(off, (one) => void seen.push(one))()
+    expect(await arrived(now)).toBe(3)
+    expect(later).not.toHaveBeenCalled()
+    show()
+    await vi.waitFor(() => expect(seen).toEqual([1]))
+    expect(off).not.toHaveBeenCalled()
+    whenLoaded(now, (one) => void seen.push(one))
+    await vi.waitFor(() => expect(seen).toEqual([1, 3]))
   })
   it('go through the door of the shell, which knows whether a person asked', async () => {
     const asked: boolean[] = []

@@ -60,11 +60,21 @@ function part<T>(load: Load<T>, asked: boolean): Promise<T> {
 }
 export const arrived = <T>(load: () => Promise<T>): Promise<T> => part(load, false)
 export const pressLoaded = <T>(load: Once<T>): Promise<T> => part(load, true)
-export function whenLoaded<T>(load: () => Promise<T>, use: (loaded: T) => void): () => void {
-  let wanted = true
-  void load().then((loaded) => {
-    if (wanted) use(loaded)
+let first: Promise<void> | null = null
+export function loadsAfter(shown: Promise<void>): void {
+  first = shown.then(() => {
+    first = null
   })
+}
+export function whenLoaded<T>(load: Load<T>, use: (loaded: T) => void): () => void {
+  let wanted = true
+  const fetch = () =>
+    wanted
+      ? load().then((loaded) => {
+          if (wanted) use(loaded)
+        })
+      : undefined
+  void (first && !load.here ? first.then(fetch) : fetch())
   return () => {
     wanted = false
   }

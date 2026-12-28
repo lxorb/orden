@@ -11,12 +11,14 @@ import {
   log,
   lookThrough,
   nameOf,
+  onePerKey,
   parsed,
   platform,
   readDisk,
   safeName,
 } from '../../../platform/src/api'
 import type { Listing } from '../web/store'
+import { mountInternal } from './mount'
 import { type Mounted, mounts, rootAt } from './roots'
 
 interface Space {
@@ -62,22 +64,22 @@ async function listed(path: string): Promise<Entry[]> {
 export const keptFolders = async (): Promise<Entry[]> => (await listed(await home())).filter((one) => one.is_dir)
 async function find(): Promise<Space[]> {
   const folders = await keptFolders()
-  const out: Space[] = []
   fromUnread.clear()
-  for (const one of folders) {
-    const converting = joinPath(one.path, CONVERTING)
-    if ((await readDisk('file_stamp', { path: converting }, crate)).kind !== 'gone') continue
-    const root = joinPath(one.path, one.name)
-    if (!one.children.some((child) => !child.is_dir && child.name === one.name)) {
-      await keepOwn(crate, root, '').catch(() => undefined)
-    }
-    await mounted(root, one.path)
-    const was = await lookThrough(crate, joinPath(one.path, FROM))
-    if (was.kind === 'text' && was.text.trim()) fromOf.set(root, was.text.trim())
-    if (was.kind === 'unread') fromUnread.add(root)
-    out.push({ name: one.name, path: root })
+  const found = await Promise.all(folders.map(foundIn))
+  return found.filter((one) => one !== null)
+}
+async function foundIn(one: Entry): Promise<Space | null> {
+  const converting = joinPath(one.path, CONVERTING)
+  if ((await readDisk('file_stamp', { path: converting }, crate)).kind !== 'gone') return null
+  const root = joinPath(one.path, one.name)
+  if (!one.children.some((child) => !child.is_dir && child.name === one.name)) {
+    await keepOwn(crate, root, '').catch(() => undefined)
   }
-  return out
+  await mounted(root, one.path)
+  const was = await lookThrough(crate, joinPath(one.path, FROM))
+  if (was.kind === 'text' && was.text.trim()) fromOf.set(root, was.text.trim())
+  if (was.kind === 'unread') fromUnread.add(root)
+  return { name: one.name, path: root }
 }
 const keptOnes = (retired: readonly string[]) => [...fromOf.values(), ...retired]
 export async function keptFrom(): Promise<string[]> {
@@ -124,11 +126,11 @@ async function handedOver<T>({ root, folder }: Mounted, act: (working: string | 
     throw error
   })
 }
-async function mounted(root: string, folder: string) {
-  if (rootAt(root)) return
-  const { mountInternal } = await import('./mount')
-  letGo.set(root, await mountInternal(root, folder, { foldsCase: foldsCase() }))
-}
+const mounting = onePerKey()
+const mounted = (root: string, folder: string) =>
+  mounting(root, async () => {
+    if (!rootAt(root)) letGo.set(root, await mountInternal(root, folder, { foldsCase: foldsCase() }))
+  })
 export function freeName(wanted: string, taken: readonly string[]): string {
   return freeWhole(wanted, (one) => taken.some((name) => same(name, one)))
 }

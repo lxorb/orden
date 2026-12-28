@@ -42,6 +42,7 @@ export async function internalInvoke<T>(command: string, args?: Record<string, u
 }
 export const keptMounts = (): Promise<typeof Watch> =>
   __WEB_BACKEND__ ? import('./internal/watch') : Promise.resolve(NOTHING_KEPT)
+export const openKept = async () => await (await spaces())?.keptSpaces()
 export const listedWith = async (folders: readonly Space[]) => (await spaces())?.listedWith(folders) ?? [...folders]
 export const keptCameFrom = async () => (await spaces())?.keptCameFrom() ?? []
 export const keptFolder = async (root: string) => (await spaces())?.keptFolder(root) ?? null

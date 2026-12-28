@@ -28,7 +28,7 @@ import {
 import { type FoldLines, type NoteJump, sameFolds, type SpaceTag } from '@orden/editor'
 import { account, arriving } from '../../accounts/src/api'
 import { forgetAccount, leaveSpaces, leftBy } from '../../left-spaces/src/api'
-import { diskPathOf, seed } from '../../web-backend/src/api'
+import { diskPathOf, openKept, seed } from '../../web-backend/src/api'
 import { basesOn, hiddenKinds, panelHere } from '../../gates/src/api'
 import { keptAway } from '../../away/src/api'
 import {
@@ -920,6 +920,7 @@ class Workspace {
     }
   }
   private async readSitting() {
+    if (isDesktop) unawaited(openKept().catch(unfetched))
     if (!isNative) {
       try {
         if (await seed(() => services().beginSetup())) (await import('./first-visit.svelte')).firstVisit.seeded()
