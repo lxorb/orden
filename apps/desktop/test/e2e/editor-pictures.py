@@ -7,6 +7,7 @@ import zipfile
 import kit
 from editor_kit import Note
 from harness import Drive, complete_import
+from look_kit import still
 
 DRIVE = Drive(__file__)
 check, wait_for = DRIVE.check, DRIVE.wait_for
@@ -348,7 +349,7 @@ def drawings_without_a_size(page) -> None:
     size = """(name) => { const one = [...document.querySelectorAll(`img[alt="${name}"]`)].find((one) => one.checkVisibility())
       const { width, height } = one?.getBoundingClientRect() ?? {}; return [width ?? 0, height ?? 0] }"""
     wait_for(page, "document.querySelectorAll('.orden-image-frame:not(.is-loading) img.orden-image').length >= 4", "the drawings")
-    page.wait_for_timeout(600)
+    still(page)
     line = page.locator(".cm-line", has_text="end").last.bounding_box()["width"]
     for name, least, most in (("free", line - 40, line), ("small", 119, 121), ("half", line / 2 - 20, line / 2), ("cell", 90, line)):
         width, height = page.evaluate(size, name)
@@ -357,7 +358,7 @@ def drawings_without_a_size(page) -> None:
     DRIVE.shot(page, "drawings")
     page.locator(".cm-content img[alt=free]").first.dblclick()
     page.locator(".lightbox img").wait_for()
-    page.wait_for_timeout(500)
+    still(page)
     box = page.locator(".lightbox img").bounding_box()
     check(box["width"] > 800 and abs(box["width"] / box["height"] - 1.6) < 0.05, f"the large view draws it {box}")
     DRIVE.shot(page, "drawing-large")
@@ -371,7 +372,7 @@ def drawings_without_a_size(page) -> None:
     page.mouse.move(x - line / 2, y, steps=5)
     dragged = page.evaluate(size, "free")[0]
     page.mouse.up()
-    page.wait_for_timeout(600)
+    still(page)
     check('alt="free" style="zoom:50%;"' in page.evaluate("() => window.orden.state.doc.toString()"), "half a line was not written as 50%")
     check(max(abs(one - line / 2) for one in (dragged, page.evaluate(size, "free")[0])) < 8, f"pulled to {dragged}px of {line}")
 
