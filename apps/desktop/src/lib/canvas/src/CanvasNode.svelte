@@ -34,7 +34,7 @@
   import { Mascot } from '../../mascot/src/api'
   import CanvasPdf from './CanvasPdf.svelte'
   import { pickedLink } from '../../link-format/src/api'
-  import { links } from '../../link-index/src/api'
+  import { links, orHere } from '../../link-index/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { hear, together } from '../../ui-kit/src/api'
   import { loadedFor } from '../../platform/src/api'
@@ -153,7 +153,7 @@
       parent: host,
       shared: live,
       onCard: true,
-      notes: links.index(canvasPath, canvasPath === null && !trusted && (vault ? 'vault' : true)),
+      notes: links.index(orHere(canvasPath), canvasPath === null && !trusted && (vault ? 'vault' : true)),
       writeLink: pickedLink,
       trustedMarkup: trusted,
       ...(canvasPath ? { place: canvasPath } : {}),

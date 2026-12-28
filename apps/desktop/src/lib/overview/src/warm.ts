@@ -1,5 +1,5 @@
 import { portOf } from '@orden/contracts'
-import { links } from '../../link-index/src/api'
+import { links, orHere } from '../../link-index/src/api'
 import { picturesDrawn, quietly } from '../../platform/src/api'
 import { readingHtml, unreadableHtml } from '../../reading/src/api'
 import { trustsHtmlIn } from '../../sharing/src/api'
@@ -40,7 +40,7 @@ function reading(tab: Tab, height: number): Asked {
   return {
     key: [links.locksSeen(), picturesDrawn(), scheme, trusted, text],
     make: () =>
-      readingHtml({ text, path: tab.path }, scheme, trusted).catch((error: unknown) => {
+      readingHtml({ text, path: orHere(tab.path) }, scheme, trusted).catch((error: unknown) => {
         quietly(error)
         return unreadableHtml(text)
       }),

@@ -5,7 +5,7 @@ import { BASE } from '../../accounts/src/api'
 import { signedBy } from '../../automation/src/api'
 import { decoded, fromBase64, invoke, isRecord, pictureBytes, reachedAt, withinSpace } from '../../platform/src/api'
 import { type FoundPicture, keepPicture, picturesFound, uploadsPictures } from '../../workspace/src/api'
-import { links } from '../../link-index/src/api'
+import { links, orHere } from '../../link-index/src/api'
 import { askCrate, type Call, flag, maybe, needScope, permitted } from '../../agent-verbs/src/api'
 import { type Place, Refused } from '../../reader-verbs/src/api'
 
@@ -17,7 +17,12 @@ export const nothingCarried = (): Carried => ({ moved: new Map(), waiting: [] })
 async function foundPicture(place: Place, note: string | null, target: string): Promise<FoundPicture | null> {
   const index = await links.readOf(place.space.root).catch(() => null)
   const { findPicture } = await picturesFound()
-  const found = await findPicture(place.space.root, note, target, (name, from) => index?.fileFor(name, from) ?? null)
+  const found = await findPicture(
+    place.space.root,
+    note,
+    target,
+    (name, from) => index?.fileFor(name, orHere(from)) ?? null,
+  )
   const inPlace = (path: string) => withinSpace(place.space.root, path) !== null
   return found?.inside && (await reachedAt(inPlace, found.inside)) === null ? null : found
 }

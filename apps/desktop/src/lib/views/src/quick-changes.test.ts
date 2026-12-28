@@ -1,4 +1,5 @@
 import { readBase } from '@orden/bases'
+import { HERE } from '@orden/contracts'
 import { beforeEach, expect, test, vi } from 'vitest'
 
 const disk = { text: '', refuses: false, turn: Promise.resolve() }
@@ -11,6 +12,10 @@ vi.mock('../../workspace/src/api', () => ({
     return next === null ? 0 : 1
   },
 }))
+vi.mock('../../rows/src/api', () => ({
+  rows: { at: () => [], settled: () => () => undefined, shown: (root?: string) => [root ?? 'every space'] },
+}))
+const { workspace } = await import('../../workspace/src/api')
 const { LiveView } = await import('./live.svelte')
 const { fenceSource, fileSource } = await import('./source')
 const { addView, removeView, renameView } = await import('./edit')
@@ -27,6 +32,18 @@ async function opened(...names: string[]) {
   await live.reload()
   return live
 }
+test('a database lists the notes of the space it is in, and none in a file outside every space', () => {
+  workspace.changeSpaces(() => ['/other', '/space'].map((root) => ({ id: root, name: root, root })))
+  workspace.activeSpaceId = '/other'
+  const listed = (source: ReturnType<typeof fileSource>) => {
+    const live = new LiveView(source)
+    live.start()()
+    return live.rows
+  }
+  const places = ['/space/Plan.md', '/home/me/Downloads/Letter.md', HERE] as const
+  expect(places.map((at) => listed(fenceSource(views('A'), at)))).toEqual([['/space'], [], ['/other']])
+  expect(['/space', '/home/me/Downloads'].map((at) => listed(fileSource(`${at}/All.base`)))).toEqual([['/space'], []])
+})
 test('a second change to a database in a note, made while the first is written, is kept too', async () => {
   disk.text = `# Plan\n\n\`\`\`base\n${views('First')}\`\`\`\n`
   const live = new LiveView(fenceSource(views('First'), '/space/Plan.md'))

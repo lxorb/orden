@@ -25,7 +25,7 @@
     trustedMarkupEffect,
   } from '@orden/editor'
   import { pickedLink } from '../../link-format/src/api'
-  import { links, notePicture } from '../../link-index/src/api'
+  import { links, notePicture, orHere } from '../../link-index/src/api'
   import { foldsKeyboard, type Handoff, type Parked } from './editor-states'
   import { headOf } from './head-mount'
   import { firstScreen } from '../../first-screen/src/api'
@@ -75,7 +75,7 @@
     onfindslow: (view: EditorView) => void
   } = $props()
   const rise = firstScreen.rise()
-  const index = $derived(links.index(tab.path, sharedFromVault(tab.note) ? 'vault' : tab.note.shared !== null))
+  const index = $derived(links.index(orHere(tab.path), sharedFromVault(tab.note) ? 'vault' : tab.note.shared !== null))
   const editable = $derived(pageLock.editable(tab.note))
   const trusted = $derived(trustsHtmlIn(tab.note))
   const cover = $derived(keptCoverOf(tab.path))
@@ -107,7 +107,7 @@
     notes: index,
     openNote: (jump, press) => followNote(jump, press, tab.path),
     openTag: (tag) => searching()?.show(`tag:${tag}`),
-    nameBlock: (path, line) => links.nameBlock(path, line, tab.path),
+    nameBlock: (path, line) => links.nameBlock(path, line, orHere(tab.path)),
     writeLink: pickedLink,
     carriedNotes: (transfer) => workspace.carriedNotes(transfer),
     carriedFiles: carriedIntoNotes,

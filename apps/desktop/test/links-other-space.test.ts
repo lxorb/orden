@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
+import { EVERYWHERE } from '@orden/contracts'
 import { disk, machine } from './machine'
 
 const assets: unknown[] = []
@@ -26,6 +27,8 @@ const { links, notePicture, serveLinks } = await import('../src/lib/link-index/s
 serveLinks({ search: (await import('../src/lib/search/src/api')).searched })
 const { assetUrl } = await import('../src/lib/platform/src/tauri')
 const { readingHtml } = await import('../src/lib/reading/src/render')
+serveLinks({ html: (text, path) => readingHtml({ text, path }, 'light', true) })
+const { renderOptions } = await import('../src/lib/export/src/api')
 const { fileSource } = await import('../src/lib/plane/src/render')
 const { bodyHtml } = await import('../src/lib/chats-client/src/view/body')
 void (await import('../src/lib/launch/src/api')).startup.shown()
@@ -114,6 +117,33 @@ test('a file outside every space is in none: its links and searches never reach 
   expect([...files.keys()]).toEqual(before)
   await readingHtml({ text: '```query\nplan\n```\n', path: LETTER }, 'light', true)
   expect(searched).toEqual([])
+})
+test('nothing of the space in front is shown, offered or written to by a file outside every space', async () => {
+  files.set(`${B}/photo.png`, 'png')
+  files.set(`${B}/Plan.md`, '# Plan of B\n\nwords\n')
+  await goTo('b', B)
+  const shown = (path: string) => readingHtml({ text: '[[Plan]]\n\n![[Plan]]\n', path }, 'light', true)
+  expect(await shown(`${B}/Letter.md`)).toMatch(/href="Plan\.md"[^]*Plan of B/)
+  expect(await shown(LETTER)).not.toMatch(/href="Plan\.md"|Plan of B/)
+  const plan = { kind: 'wikilink' as const, target: 'Plan' }
+  expect([links.targetOf(PAD, plan), links.targetOf(LETTER, plan)]).toEqual(['Plan.md', null])
+  expect([links.fileFor('photo.png', PAD), links.fileFor('photo.png', LETTER)]).toEqual([`${B}/photo.png`, null])
+  expect([links.topOf(LETTER), links.relativeTarget(plan, LETTER)]).toEqual([null, null])
+  expect(await fileSource('Plan.md', '/home/me/Downloads/Board.canvas')).toBeNull()
+  const index = links.index(LETTER)
+  expect([index.notes, index.files, await index.searchBlocks?.('Plan', 5)]).toEqual([[], [], []])
+  expect(await index.render?.('![[Plan]]\n', index.path)).not.toContain('Plan of B')
+  expect(await links.nameBlock('Plan.md', 2, LETTER)).toBeNull()
+  expect(files.get(`${B}/Plan.md`)).toBe('# Plan of B\n\nwords\n')
+  const carried = async (path: string) => {
+    const note = { source: '', name: 'Letter.md', path, trusted: true }
+    const { readNote, resolveImage } = await renderOptions(note, EVERYWHERE)
+    return [await readNote?.('Plan'), await resolveImage?.('photo.png')]
+  }
+  expect(await carried(`${B}/Letter.md`)).toMatchObject([{ path: `${B}/Plan.md` }, `${B}/photo.png`])
+  expect(await carried(LETTER)).toEqual([null, 'photo.png'])
+  holdSpaces({ id: 'a', name: 'A', root: A })
+  expect(links.index(`${B}/Plan.md`).notes).toEqual([])
 })
 test('a note a message of another space links opens in that space', async () => {
   workspace.openRelative('Plan.md', {}, `${A}/Team.chat`)

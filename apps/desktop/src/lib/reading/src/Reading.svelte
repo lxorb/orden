@@ -20,7 +20,7 @@
   import type { Tab } from '../../documents/src/api'
   import { loadEmbed, resolveFile, resolveNote, resolveRelative, type Spot } from '@orden/editor'
   import { blockIds, decodeFragment, decodeTarget, isTabFile, pageFragment } from '@orden/markdown/links'
-  import { links, pressQueryRow } from '../../link-index/src/api'
+  import { links, orHere, pressQueryRow } from '../../link-index/src/api'
 
   const {
     tab,
@@ -43,7 +43,7 @@
     const mounting = () => import('../../views/src/api').then((one) => one.baseMounting())
     void untilLoaded(mounting).then(({ mountBases }) => {
       if (stopped) return
-      stop = mountBases(surface, path, note.shared !== null)
+      stop = mountBases(surface, orHere(path), note.shared !== null)
       if (page) page = pageOf(surface, page.text)
       if (finding) reveal()
     })
@@ -63,12 +63,13 @@
     const after = cover ? cover.nextSibling : surface.firstChild
     if (head.parentNode !== surface || head.previousSibling !== cover) surface.insertBefore(head, after)
   }
-  const reach = $derived(reachKey(tab.drawn, tab.path, links))
+  const reach = $derived(reachKey(tab.drawn, orHere(tab.path), links))
   async function draw() {
     const mine = ++latest
     const own = tab
     const source = untrack(() => ({ text: own.doc, path: own.path }))
-    const next = await readingHtml(source, theme.current, trustsHtmlIn(own.note), tagAnchor).catch((error: unknown) => {
+    const note = { text: source.text, path: orHere(source.path) } as const
+    const next = await readingHtml(note, theme.current, trustsHtmlIn(own.note), tagAnchor).catch((error: unknown) => {
       console.error('the note could not be rendered', error)
       return unreadableHtml(source.text)
     })
@@ -186,7 +187,7 @@
       return
     }
     const ask = tabAsk(event)
-    const index = links.index(tab.path)
+    const index = links.index(orHere(tab.path))
     const wiki = anchor.classList.contains('wikilink')
     const file = isTabFile(target)
     const found = file || wiki ? null : (resolveRelative(index, target) ?? resolveNote(index, target))

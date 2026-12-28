@@ -1,14 +1,14 @@
 import { EditorSelection, type EditorView, later } from '@orden/editor'
 import { busy, message } from '../../../ui-kit/src/api'
 import { region, fileBytes, joinPath, quietly } from '../../../platform/src/api'
-import { links } from '../../../link-index/src/api'
+import { links, orHere } from '../../../link-index/src/api'
 import { sayNotice } from '@orden/contracts'
 import { workspace } from '../../../workspace/src/api'
 import { transcribedBy, wordsInFile } from './transcribe'
 import { languageName, transcriptCallout } from './transcript'
 
 async function bytesOf(target: string, notePath: string | null): Promise<ArrayBuffer | null> {
-  const found = !target.includes('/') ? links.fileFor(target, notePath) : null
+  const found = !target.includes('/') ? links.fileFor(target, orHere(notePath)) : null
   const path = found ?? (notePath ? joinPath(notePath.replace(/[\\/][^\\/]*$/, ''), target) : null)
   if (!path) return null
   const bytes = await fileBytes(path).catch(quietly)

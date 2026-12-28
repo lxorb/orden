@@ -1,5 +1,6 @@
 import { describe, expect, test, vi } from 'vitest'
 import type { Row } from '@orden/bases'
+import { HERE } from '@orden/contracts'
 import { frontOf } from '@orden/markdown/front-matter'
 import { scanNote, type ScannedNote } from '@orden/scan/note'
 import { type RowsChange, RowsStore } from './store'
@@ -134,7 +135,7 @@ const heldBy = (index: ReturnType<typeof spaceLinks>) => ({
     .held()
     .map((note) => `${note.path} ${note.icon ?? note.tags.join()}`)
     .sort(),
-  files: [...index.index(null).files].sort(),
+  files: [...index.index(HERE).files].sort(),
 })
 const WORK = '/spaces/Work'
 const HOME = '/spaces/Home'
@@ -172,9 +173,9 @@ describe('the rows of every space', () => {
     const { store, heard, shows } = rig({ [WORK]: [note('A.md', 'open')] }, [HOME])
     store.spacesAre([WORK, HOME].map((root) => ({ root, name: 'Same' })))
     shows(WORK, [note('A.md', 'done')])
-    expect([store.ready, store.of(), heard]).toEqual([false, [], []])
+    expect([store.ready, store.of(WORK), heard]).toEqual([false, [], []])
     await store.whenRead()
-    expect([store.ready, said(store.of())]).toEqual([true, ['Same:A.md:done']])
+    expect([store.ready, said(store.of(WORK))]).toEqual([true, ['Same:A.md:done']])
     expect(heard.map((one) => [one.path, one.added.length])).toEqual([
       [null, 1],
       [null, 0],
@@ -195,7 +196,7 @@ describe('the rows of every space', () => {
       breathe: () => Promise.resolve(),
     })
     store.spacesAre([{ root: WORK, name: 'Work' }])
-    await vi.waitFor(() => expect(store.of()).toHaveLength(9))
+    await vi.waitFor(() => expect(store.of(WORK)).toHaveLength(9))
   })
   test('are those of the notes their index shows, told note by note, and made again for none other', async () => {
     const [kept, was] = [note('Kept.md', 'open'), note('Plan.md', 'open')]
@@ -222,16 +223,16 @@ describe('the rows of every space', () => {
     shows('/spaces/Job', [...notes])
     expect(heard.map((one) => one.path)).toEqual([null, null])
     expect(said(store.at('/spaces/Job/Plan.md'))).toEqual(['Job:Plan.md:open'])
-    expect(store.of()[0]?.root).toBe('/spaces/Job')
+    expect([store.of(WORK), store.of('/spaces/Job')[0]?.root]).toEqual([[], '/spaces/Job'])
     store.spacesAre([])
-    expect([store.of(), heard.at(-1)?.path, heard.at(-1)?.removed.length]).toEqual([[], null, 1])
+    expect([store.of('/spaces/Job'), heard.at(-1)?.path, heard.at(-1)?.removed.length]).toEqual([[], null, 1])
   })
   test('carry what is kept beside a note, and leave out what is locked', async () => {
     const { store, meta } = await opened({ [WORK]: [note('A.md', 'open'), note('B.md', 'open')] })
     meta['A.md'] = { icon: 'rocket' }
     store.described(`${WORK}/A.md`)
     expect(store.at(`${WORK}/A.md`)[0]?.note).toEqual({ status: 'open', icon: 'rocket' })
-    expect(said(store.openOf(undefined, (path) => path.endsWith('/A.md')))).toEqual(['Work:B.md:open'])
+    expect(said(store.openOf(WORK, (path) => path.endsWith('/A.md')))).toEqual(['Work:B.md:open'])
   })
 })
 test('whatever is saved, moved, deleted or switched to while answers are on their way, the index and the rows of every space end as the disk', async () => {

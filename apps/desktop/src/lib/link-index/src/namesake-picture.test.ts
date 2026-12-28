@@ -24,6 +24,7 @@ vi.mock('../../platform/src/tauri', () => ({
 const { links, notePicture } = await import('./api')
 const { startup } = await import('../../launch/src/api')
 const { renderOptions } = await import('../../export/src/context')
+links.spaceOf = () => ROOT
 void startup.shown()
 await links.build(ROOT)
 describe('two folders that each keep a cover.jpg beside their note', () => {

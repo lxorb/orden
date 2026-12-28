@@ -29,7 +29,7 @@ async function mended(root: string, path: string, before: string): Promise<Chang
     const target = link.target.trim()
     const kind = link.written === 'wikilink' ? 'wikilink' : 'markdown'
     if (moved.has(link.target) || !toMend(path, { kind, target })) continue
-    const found = await findPicture(root, path, target, (name, from) => links.fileFor(name, from))
+    const found = await findPicture(root, path, target, (name) => links.fileFor(name, path))
     if (!found || (found.inside !== null && !uploadsPictures())) continue
     const file = pictureFile(found.bytes, pictureName(target))
     if (typeof file === 'string') continue

@@ -43,7 +43,7 @@ import {
 import { freePath } from '@orden/markdown/paths'
 import { bodyFor } from '@orden/markdown/note-name'
 import { fileAddress, kindOpened, openerFor, opensAsWords, sharedKind } from './openers'
-import { links, type Retargeting } from '../../link-index/src/api'
+import { links, orHere, type Retargeting } from '../../link-index/src/api'
 import {
   GONE_KEY,
   goneFrom,
@@ -3482,7 +3482,7 @@ class Workspace {
   goto = $state.raw<{ path: string | null; line: number } | null>(null)
   private async linkedOrMade(jump: NoteJump, root: string, source: string | null): Promise<string | null> {
     const kind = jump.kind ?? 'wikilink'
-    const known = await links.targetWhenRead(source, { kind, target: jump.target })
+    const known = await links.targetWhenRead(orHere(source), { kind, target: jump.target })
     if (known !== null) return insideSpace(root, known)
     return openerFor(jump.target, () => false) === 'note' ? this.makeLinked(jump.target, root, source, kind) : null
   }

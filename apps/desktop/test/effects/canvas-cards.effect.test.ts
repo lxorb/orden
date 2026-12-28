@@ -37,6 +37,7 @@ const { startup } = await import('../../src/lib/launch/src/api')
 const CanvasNode = (await import('../../src/lib/canvas/src/CanvasNode.svelte')).default
 const { readingHtml } = await import('../../src/lib/reading/src/render')
 const { toMarkdown } = await import('../../src/lib/export/src/markdown')
+links.spaceOf = () => ROOT
 const TRIP = `${ROOT}/Trip.md`
 const trip = NOTES['Trip.md']!
 const parent = document.createElement('div')

@@ -63,7 +63,16 @@ import { tagUnder } from '@orden/scan/search/tags'
 import { type ScannedNote, scanNote, scanShortcut, type SpaceLinks } from '@orden/scan/note'
 import { frontOf } from '@orden/markdown/front-matter'
 import { elsewhere } from './marks-elsewhere.svelte'
-import { type Cause, needPort, type OpenNote, type SyncFileOp, unawaited, workspaceNotes } from '@orden/contracts'
+import {
+  type Cause,
+  HERE,
+  type Into,
+  needPort,
+  type OpenNote,
+  type SyncFileOp,
+  unawaited,
+  workspaceNotes,
+} from '@orden/contracts'
 import { pressQueryRow, queryRowsHtml, services } from './services'
 import { carried, filesByName, type Found, grouped, Told } from './told'
 
@@ -261,11 +270,13 @@ class Links {
   version = $state(0)
   private words = new Map<string, string>()
   archivedIn: (root: string) => ReadonlySet<string> = () => NOTHING
-  spaceOf: (path: string) => string | null = () => null
+  spaceOf: (path: string) => string | null = (path) => (this.relative(path) === null ? null : this.root)
   lockedAt: (path: string) => boolean = () => false
   locksSeen: () => string = () => ''
+  private readonly nowhere: Links
   constructor(private readonly top: Links | null = null) {
     this.vaults = top?.vaults ?? new Map<string, { is: boolean }>()
+    this.nowhere = top ? this : new Links(this)
     if (!top) return
     this.archivedIn = (root) => top.archivedIn(root)
     this.spaceOf = (path) => top.spaceOf(path)
@@ -371,9 +382,11 @@ class Links {
     unawaited(made.readIn(root))
     return made
   }
-  private of(path: string | null): Links {
-    const other = path === null || this.top ? null : this.otherHolding(path)
-    return other === null ? this : this.in(other)
+  private of(path: Into): Links {
+    if (this.top || path === HERE) return this
+    const root = this.spaceOf(path)
+    if (root === null) return this.nowhere
+    return this.root !== null && samePath(root, this.root) ? this : this.in(root)
   }
   async readOf(root: string): Promise<Links> {
     const index = this.in(root)
@@ -593,9 +606,9 @@ class Links {
     const now = this.relative(to)
     return !!was && !!now && isHiddenPath(was) && !isHiddenPath(now)
   }
-  private relative(path: string): string | null {
+  private relative(path: Into): string | null {
     const root = this.root
-    return root ? within(root, path) : null
+    return root && path !== HERE ? within(root, path) : null
   }
   follow(op: SyncFileOp, cause?: Own['cause']): Promise<void> | undefined {
     elsewhere.forget(op.op === 'moved' ? op.from : op.path)
@@ -634,10 +647,10 @@ class Links {
     else return this.back(op.path, op.kind === 'folder', by, own)
     return undefined
   }
-  index(openPath: string | null, stranger: boolean | 'vault' = false): NoteIndex {
+  index(openPath: Into, stranger: boolean | 'vault' = false): NoteIndex {
     const at = this.of(openPath)
     if (at !== this) return at.index(openPath)
-    const path = openPath === null ? null : this.relative(openPath)
+    const path = this.relative(openPath)
     const locks = this.locksSeen()
     if (this.handedAt !== this.version || this.handedArchived !== this.archived || this.handedLocks !== locks) {
       if (this.handedLocks !== locks) this.words = new Map()
@@ -646,7 +659,7 @@ class Links {
       this.handedLocks = locks
       this.handed.clear()
     }
-    const key = stranger ? `stranger\n${stranger}` : (path ?? '')
+    const key = `${String(stranger)}\n${String(openPath)}`
     const known = this.handed.get(key)
     if (known) return known
     const made: NoteIndex = {
@@ -657,13 +670,14 @@ class Links {
       locked: (wanted) => !!this.root && this.lockedAt(insideSpace(this.root, wanted)),
       ...(stranger ? stranger === 'vault' && { dueReads: 'deadline' } : this.dueReads(this.root)),
       searchBlocks: (text, most) => this.searchBlocks(text, most),
-      render: (source, from) => this.shownHtml(source, from),
+      render: (source, from) =>
+        services().html(source, from === null || this.root === null ? openPath : insideSpace(this.root, from)),
       ...(!this.top && {
         tags: this.spaceTags,
         query: (code) => queryRowsHtml(code, 'Nothing found', this.root),
         pressRow: pressQueryRow,
         drawFile: (card, file) => this.drawnFile(card, file),
-        mountBase: (host, ask) => this.mountedBase(host, ask, path, !!stranger),
+        mountBase: (host, ask) => this.mountedBase(host, ask, openPath, !!stranger),
       }),
     }
     this.handed.set(key, made)
@@ -680,20 +694,12 @@ class Links {
     this.offeredHeld.set(refs, { locks, offered })
     return offered
   }
-  private otherHolding(path: string): string | null {
-    if (this.relative(path) !== null) return null
-    const root = this.spaceOf(path)
-    if (root === null || within(root, path) === null) return null
-    return this.root !== null && samePath(root, this.root) ? null : root
-  }
   private mountedBase(
     host: HTMLElement,
     ask: { code: string } | { target: string; view: string | null },
-    path: string | null,
+    from: Into,
     stranger: boolean,
   ): () => void {
-    const root = this.root
-    const from = path === null || root === null ? null : insideSpace(root, path)
     let stop: (() => void) | null = null
     let stopped = false
     void services()
@@ -721,10 +727,6 @@ class Links {
       stop?.()
     }
   }
-  private shownHtml(source: string, from: string | null): Promise<string> {
-    const { root } = this
-    return services().html(source, from === null || root === null ? null : insideSpace(root, from))
-  }
   private readonly handed = new Map<string, NoteIndex>()
   private handedAt = -1
   private handedArchived: ReadonlySet<string> = NOTHING
@@ -750,8 +752,8 @@ class Links {
   })
   private readonly resolved = $derived(noAnswersYet(this.byName, this.files))
   async rebased(text: string, from: string, to: string, along?: string): Promise<string | null> {
-    const was = this.otherHolding(from) === null ? this.relative(from) : null
-    const now = this.otherHolding(to) === null ? this.relative(to) : null
+    const was = this.relative(from)
+    const now = this.relative(to)
     if (!was || !now || folderOf(was) === folderOf(now)) return null
     const kept = along === undefined ? null : this.relative(along)
     const read = (source: string, link: { kind: LinkKind; target: string }) =>
@@ -761,24 +763,24 @@ class Links {
   async leaving(text: string, from: string, to: string, along?: string) {
     return (await import('./leaving')).leaving(this, text, from, to, along)
   }
-  reachedOf(from: string | null, link: { kind: LinkKind; target: string }): string | null {
+  reachedOf(from: Into, link: { kind: LinkKind; target: string }): string | null {
     const at = this.of(from)
-    return at.reachedFrom(from === null ? null : at.relative(from), link)
+    return at.reachedFrom(at.relative(from), link)
   }
   private reachedFrom(source: string | null, link: { kind: LinkKind; target: string }): string | null {
     return this.resolveFrom(source, link) ?? fileNamed(this.files, source ?? '', link)
   }
-  targetOf(from: string | null, link: { kind: LinkKind; target: string }): string | null {
+  targetOf(from: Into, link: { kind: LinkKind; target: string }): string | null {
     const at = this.of(from)
-    return at.resolveFrom(from === null ? null : at.relative(from), link)
+    return at.resolveFrom(at.relative(from), link)
   }
-  async targetWhenRead(from: string | null, link: { kind: LinkKind; target: string }): Promise<string | null> {
+  async targetWhenRead(from: Into, link: { kind: LinkKind; target: string }): Promise<string | null> {
     const at = this.of(from)
     if (at === this) return null
     await at.scanned()
     return at.targetOf(from, link)
   }
-  async spaceRead(path: string | null): Promise<void> {
+  async spaceRead(path: Into): Promise<void> {
     const at = this.of(path)
     if (at !== this) await at.scanned()
   }
@@ -1017,9 +1019,9 @@ class Links {
         id: blockIdOf(hit.text),
       }))
   }
-  async nameBlock(relative: string, line: number, from: string | null): Promise<string | null> {
+  async nameBlock(relative: string, line: number, from: Into): Promise<string | null> {
     if (!isMarkdownPath(relative)) return null
-    const root = (from === null ? null : this.spaceOf(from)) ?? this.root
+    const root = this.topOf(from)
     if (root === null) return null
     const absolute = insideSpace(root, relative)
     const { canWriteWordsAt } = await import('../../sharing/src/api')
@@ -1039,32 +1041,28 @@ class Links {
       return null
     }
   }
-  async embedSource(target: string, from: string | null, inSpaceOf: string | null = from): Promise<string | null> {
-    return (await this.embedded(target, from, inSpaceOf))?.text ?? null
+  async embedSource(target: string, from: Into): Promise<string | null> {
+    return (await this.embedded(target, from, false))?.text ?? null
   }
-  async embedNote(target: string, from: string | null, inSpaceOf: string | null = from): Promise<EmbeddedNote | null> {
+  async embedNote(target: string, from: Into, fromTop = false): Promise<EmbeddedNote | null> {
     const [found, { trustsHtmlAt }] = await Promise.all([
-      this.embedded(target, from, inSpaceOf),
+      this.embedded(target, from, fromTop),
       import('../../sharing/src/api'),
     ])
     return found && { text: found.text, escapeHtml: !trustsHtmlAt(found.path), path: found.path }
   }
-  private async embedded(
-    target: string,
-    from: string | null,
-    inSpaceOf: string | null,
-  ): Promise<{ path: string; text: string } | null> {
-    const at = this.of(inSpaceOf)
+  private async embedded(target: string, from: Into, fromTop: boolean): Promise<{ path: string; text: string } | null> {
+    const at = this.of(from)
     if (at !== this) await at.scanned()
     const { root } = at
-    const found = at.resolveFrom((from === null ? null : at.relative(from)) ?? '', { kind: 'wikilink', target })
+    const found = at.resolveFrom((fromTop ? null : at.relative(from)) ?? '', { kind: 'wikilink', target })
     if (found === null || root === null) return null
     const text = await at.readNote(found)
     return text === null ? null : { path: insideSpace(root, found), text }
   }
-  relativeTarget(link: { kind: LinkKind; target: string }, from: string | null): string | null {
+  relativeTarget(link: { kind: LinkKind; target: string }, from: Into): string | null {
     const at = this.of(from)
-    const source = from === null ? null : at.relative(from)
+    const source = at.relative(from)
     if (source === null) return null
     const found = at.reachedFrom(source, link)
     return found === null ? null : relativePath(folderOf(source), found)
@@ -1072,8 +1070,8 @@ class Links {
   fileNamed(name: string): string | null {
     return resolveFile(this.spaceFiles(null), name, 'wikilink')
   }
-  topOf(path: string | null): string | null {
-    return (path === null ? null : this.spaceOf(path)) ?? this.root
+  topOf(path: Into): string | null {
+    return this.of(path).root
   }
   holdsFile(path: string): boolean {
     const index = this.of(path)
@@ -1082,20 +1080,20 @@ class Links {
     return (filesByName(index.files).keyed.get(pathKeyAs(at, true)) ?? []).some((one) => samePath(one, at))
   }
   private filesFound = new Map<string, string | null>()
-  fileFor(name: string, notePath: string | null, kind: LinkKind = 'wikilink'): string | null {
+  fileFor(name: string, notePath: Into, kind: LinkKind = 'wikilink'): string | null {
     const at = this.of(notePath)
     if (at !== this) return at.fileFor(name, notePath, kind)
-    const key = `${String(this.version)}\n${notePath ?? ''}\n${kind}\n${name}`
+    const key = `${String(this.version)}\n${String(notePath)}\n${kind}\n${name}`
     if (this.filesFound.has(key)) return this.filesFound.get(key) ?? null
     const found = this.fileFound(name, notePath, kind)
     this.filesFound.set(key, found)
     return found
   }
-  private fileFound(name: string, notePath: string | null, kind: LinkKind): string | null {
+  private fileFound(name: string, notePath: Into, kind: LinkKind): string | null {
     const { root } = this
     if (root === null) return null
     const target = kind === 'markdown' ? decodeTarget(name) : name
-    const found = fileNamed(this.files, notePath === null ? null : this.relative(notePath), { kind, target })
+    const found = fileNamed(this.files, this.relative(notePath), { kind, target })
     return found === null ? null : insideSpace(root, found)
   }
   fileWritten(root: string, relative: string) {
@@ -1305,4 +1303,6 @@ function standsAlone(line: string, name: string): boolean {
   return false
 }
 export const links = new Links()
+export const orHere = (path: string | null): Into => (typeof path === 'string' ? path : HERE)
+export const pathOf = (from: Into): string | null => (from === HERE ? null : from)
 export const spaceLinks = (): Links => new Links()

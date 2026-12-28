@@ -2,7 +2,9 @@ export type { Paths, Written } from './brought'
 export { grouped } from './told'
 export {
   links,
+  orHere,
   type Outgoing,
+  pathOf,
   readsWords,
   type Reference,
   type Retargeting,

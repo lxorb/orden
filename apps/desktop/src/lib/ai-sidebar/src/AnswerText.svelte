@@ -5,7 +5,7 @@
   import LiveAnswer from './LiveAnswer.svelte'
   import { answerHtml } from './drawn'
   import { chatPaths, citationLinks, followPath, pathMenu } from './chat-parts'
-  import { links } from '../../link-index/src/api'
+  import { links, orHere } from '../../link-index/src/api'
   import { followHref, followNote, MIDDLE, opensLink, workspace } from '../../workspace/src/api'
 
   interface Props {
@@ -23,7 +23,7 @@
     const from = untrack(front)
     const html = answerHtml(citationLinks(words, citable), {
       resolveLink: (link) => {
-        const found = link.target ? links.targetOf(from, { kind: 'wikilink', target: link.target }) : null
+        const found = link.target ? links.targetOf(orHere(from), { kind: 'wikilink', target: link.target }) : null
         return found === null ? null : { href: found }
       },
       copy: 'Copy code',

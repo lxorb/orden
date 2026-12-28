@@ -2,7 +2,7 @@ import { diskName } from '@orden/markdown/disk-names'
 import { attributeText } from '@orden/markdown/html'
 import { protection } from '../../protect/src/api'
 import type { Reach } from '@orden/contracts'
-import { links, pictureBeside, picturePath, picturesOf, picturesWrittenOut } from '../../link-index/src/api'
+import { links, orHere, pictureBeside, picturePath, picturesOf, picturesWrittenOut } from '../../link-index/src/api'
 import { choices } from '../../modes/src/api'
 import { trustsHtmlIn } from '../../sharing/src/api'
 import { theme } from '../../theme/src/api'
@@ -49,7 +49,8 @@ export async function renderOptions(
   page = choices.page,
   appearance = choices.exportAppearance,
 ): Promise<RunOptions> {
-  await links.spaceRead(target.path)
+  const from = orHere(target.path)
+  await links.spaceRead(from)
   const within = assetWithin(reach)
   return {
     page,
@@ -61,11 +62,11 @@ export async function renderOptions(
     pictures: picturesOf(target.path, target.source, pictureBeside(target.path), true),
     picturesWritten: (source: string) => picturesWrittenOut(source, target.path),
     readNote: async (name: string) => {
-      const found = await links.embedNote(name, target.path)
+      const found = await links.embedNote(name, from)
       return found?.path !== undefined && (await reachedAt(reach, found.path)) !== null ? found : null
     },
     link: (link) => {
-      const found = links.relativeTarget(link, target.path)
+      const found = links.relativeTarget(link, from)
       const steps = found?.split('/').map((step) => (step === '..' ? step : diskName(step)))
       return steps?.join('/') ?? null
     },

@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-  import { unawaited } from '@orden/contracts'
+  import { HERE, unawaited } from '@orden/contracts'
   import { createEditor, EditorView, flushTableEdits, letGo, setNoteIndex } from '@orden/editor'
   import { onMount } from 'svelte'
   import { followHref, followNoteFrom, unread, workspace } from '../../workspace/src/api'
@@ -46,7 +46,7 @@
         parent: host,
         shared: live,
         selection: caret === null ? 'end' : { anchor: caret },
-        notes: links.index(path),
+        notes: links.index(HERE),
         openNote: followNoteFrom(path),
         openLink: followHref,
         writeLink: pickedLink,
@@ -71,7 +71,7 @@
     }
   })
   $effect(() => {
-    const index = links.index(path)
+    const index = links.index(HERE)
     if (view) setNoteIndex(view, index)
   })
   $effect(() => {

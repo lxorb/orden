@@ -42,12 +42,11 @@ export class RowsStore {
   private readonly queue: Held[] = []
   private draining: Promise<void> | null = null
   constructor(private readonly host: Host) {}
-  of(root?: string): readonly Row[] {
-    if (root === undefined) return [...this.spaces.values()].flatMap((held) => this.flat(held))
+  of(root: string): readonly Row[] {
     const held = this.spaces.get(pathKey(root))
     return held ? this.flat(held) : []
   }
-  openOf(root: string | undefined, locked: (path: string) => boolean): readonly Row[] {
+  openOf(root: string, locked: (path: string) => boolean): readonly Row[] {
     return this.of(root).filter((row) => !locked(insideSpace(row.root, row.path)))
   }
   at(path: string): readonly Row[] {

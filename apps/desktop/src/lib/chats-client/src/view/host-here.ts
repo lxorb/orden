@@ -4,7 +4,7 @@ import { showProfile } from '../../../accounts-ui/src/api'
 import { chatReplies } from '../../../ai-chat/src/api'
 import { isRetiredChat, type Tab } from '../../../documents/src/api'
 import { chatsMadeHere } from '../../../gates/src/api'
-import { links } from '../../../link-index/src/api'
+import { links, orHere } from '../../../link-index/src/api'
 import { pickedLink } from '../../../link-format/src/api'
 import { chosenIcon, chosenTint } from '../../../marks/src/api'
 import { modes } from '../../../modes/src/api'
@@ -64,10 +64,10 @@ hostChats({
   followHref: (href, press) => followHref(href, press),
   openRelative: (relative, from) => workspace.openRelative(relative, {}, from),
   rootHolding: (path) => workspace.rootAround(path),
-  linkTarget: (from, target) => links.targetOf(from, { kind: 'wikilink', target }),
+  linkTarget: (from, target) => links.targetOf(orHere(from), { kind: 'wikilink', target }),
   linksVersion: () => links.version,
   locksSeen: () => links.locksSeen(),
-  noteIndex: (path) => links.index(path),
+  noteIndex: (path) => links.index(orHere(path)),
   noteOpener: (from) => followNoteFrom(from),
   writeLink: () => pickedLink,
   editorModes: () => modes.settings,

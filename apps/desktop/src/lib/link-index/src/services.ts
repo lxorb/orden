@@ -1,17 +1,17 @@
-import type { OpenNote } from '@orden/contracts'
+import type { Into, OpenNote } from '@orden/contracts'
 import type { FileDrawing, NoteIndex } from '@orden/editor'
 import type { Canvas } from '@orden/markdown/canvas'
 import type { Answer, Query } from '@orden/scan/search/query'
 
 type BaseAsk = Parameters<NonNullable<NoteIndex['mountBase']>>[1]
 type FileDrawer = (card: HTMLElement, file: FileDrawing & { root: string }) => () => void
-type BaseMounter = (host: HTMLElement, ask: BaseAsk, from: string | null, stranger: boolean) => () => void
+type BaseMounter = (host: HTMLElement, ask: BaseAsk, from: Into, stranger: boolean) => () => void
 interface DrawnPlane {
   relinked(change: (canvas: Canvas) => Canvas): string | null
 }
 type SpaceSearch = (root: string, query: Query, most: number, excluded: readonly string[]) => Promise<Answer>
 interface LinkServices {
-  readonly html: (text: string, path: string | null) => Promise<string>
+  readonly html: (text: string, path: Into) => Promise<string>
   readonly files: () => Promise<FileDrawer>
   readonly bases: () => Promise<BaseMounter>
   readonly plane: (note: OpenNote) => Promise<DrawnPlane | null>

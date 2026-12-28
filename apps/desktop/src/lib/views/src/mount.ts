@@ -1,19 +1,18 @@
+import type { Into } from '@orden/contracts'
 import { mountInTab, nameOf, shownName } from '../../platform/src/api'
 import BaseBlock from './BaseBlock.svelte'
 import { embeddedPath } from './source'
 
 export type BaseAsk = { code: string } | { target: string; view: string | null }
-export function mountBase(host: HTMLElement, ask: BaseAsk, from: string | null, stranger = false): () => void {
+export function mountBase(host: HTMLElement, ask: BaseAsk, from: Into, stranger = false): () => void {
   const file = 'target' in ask ? embeddedPath(ask.target, from) : null
   if ('target' in ask && file === null) return () => undefined
   const title = file === null ? '' : shownName(nameOf(file))
-  const props =
-    'code' in ask
-      ? { code: ask.code, from, stranger, title }
-      : { file, from, title, ...(ask.view ? { view: ask.view } : {}) }
-  return mountInTab(BaseBlock, host, props)
+  return 'code' in ask
+    ? mountInTab(BaseBlock, host, { code: ask.code, from, stranger, title })
+    : mountInTab(BaseBlock, host, { file, from, title, ...(ask.view ? { view: ask.view } : {}) })
 }
-export function mountBases(surface: HTMLElement, from: string | null, stranger = false): () => void {
+export function mountBases(surface: HTMLElement, from: Into, stranger = false): () => void {
   const stops: (() => void)[] = []
   for (const host of surface.querySelectorAll<HTMLElement>('[data-base-code]')) {
     host.replaceChildren()

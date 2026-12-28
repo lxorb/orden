@@ -60,6 +60,7 @@ const { readingHtml } = await import('./render')
 await import('../../modes/src/api')
 const { EditorState, noteIndexExtension, renderNote } = await import('@orden/editor')
 await import('../../export/src/render')
+links.spaceOf = () => ROOT
 void startup.shown()
 await links.build(ROOT)
 const PATH = `${ROOT}/Notes/Today.md`
@@ -72,7 +73,7 @@ const shown = () =>
       path: RELATIVE,
       read: () => Promise.resolve(null),
       render: (source: string, from: string | null) =>
-        readingHtml({ text: source, path: from === null ? null : `${ROOT}/${from}` }, 'light', true),
+        readingHtml({ text: source, path: `${ROOT}/${from ?? RELATIVE}` }, 'light', true),
     }),
   })
 const reading = () => readingHtml({ text: FIXTURE, path: PATH }, 'light', true)

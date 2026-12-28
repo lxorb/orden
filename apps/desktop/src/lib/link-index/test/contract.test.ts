@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test, vi } from 'vitest'
 import { code, walk } from '../../../../test/files'
-import { portOf, providePort, type SyncFileOp, workspaceNotes } from '@orden/contracts'
+import { HERE as FRONT, portOf, providePort, type SyncFileOp, workspaceNotes } from '@orden/contracts'
 import { pressQueryRow, queryRowsHtml, readsWords, serveLinks, spaceLinks } from '../src/api'
 
 const HERE = join(import.meta.dirname, '..')
@@ -49,8 +49,8 @@ describe('the link index', () => {
       html: (text, path) => Promise.resolve(`<p>${text} ${String(path)}</p>`),
       bases: () => Promise.resolve(() => () => void asked.push('base stopped')),
     })
-    const index = spaceLinks().index(null)
-    await expect(index.render?.('words', null)).resolves.toBe('<p>words null</p>')
+    const index = spaceLinks().index(FRONT)
+    await expect(index.render?.('words', null)).resolves.toBe(`<p>words ${String(FRONT)}</p>`)
     const stop = index.mountBase?.({} as HTMLElement, { code: 'filter' })
     await new Promise((resolve) => setTimeout(resolve))
     stop?.()
@@ -83,7 +83,7 @@ describe('the link index', () => {
       },
     })
     await expect(spaceLinks().retarget('/s/A.md', '/s/A.md', '/s')).resolves.toBe(0)
-    await expect(spaceLinks().nameBlock('Plan.md', 1, null)).resolves.toBeNull()
+    await expect(spaceLinks().nameBlock('Plan.md', 1, FRONT)).resolves.toBeNull()
     unbind()
     expect(opened).toEqual([])
   })

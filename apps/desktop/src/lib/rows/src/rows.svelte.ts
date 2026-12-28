@@ -24,8 +24,8 @@ $effect.root(() => {
 })
 const READ_AT_MOST = 8000
 export const rows = {
-  of: (root?: string): readonly Row[] => store.of(root),
-  shown: (root?: string): readonly Row[] =>
+  of: (root: string): readonly Row[] => store.of(root),
+  shown: (root: string): readonly Row[] =>
     protection.any ? store.openOf(root, (path) => protection.locked(path)) : store.of(root),
   at: (path: string): readonly Row[] => store.at(path),
   watchOwn: (listener: (change: OwnChange) => void): void => store.watchOwn(listener),

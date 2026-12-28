@@ -1,14 +1,14 @@
 import { readBase, type Row, writeBase } from '@orden/bases'
-import { links } from '../../link-index/src/api'
+import { HERE, type Into } from '@orden/contracts'
+import { links, pathOf } from '../../link-index/src/api'
 import { rows } from '../../rows/src/api'
-import { insideSpace, samePath, spaceHolding, quietly } from '../../platform/src/api'
+import { insideSpace, samePath, quietly } from '../../platform/src/api'
 import { noteText, replaceInNotes, workspace } from '../../workspace/src/api'
 import type { Shown, Source } from './live.svelte'
 import { drawnFences } from './drawn-fences'
 
-const spaceOf = (path: string): { root: string } | null => spaceHolding(workspace.spaces, path)
-export function rowAt(path: string | null): Row | undefined {
-  if (path === null) return undefined
+export function rowAt(path: Into): Row | undefined {
+  if (path === HERE) return undefined
   return rows.at(path).find((one) => one.kind === 'note')
 }
 async function rewritten(path: string, after: (now: string) => string | null): Promise<boolean> {
@@ -26,7 +26,7 @@ const watchFile = (path: string) => (changed: () => void) =>
   })
 export function fileSource(path: string, view?: string, self?: () => Row | undefined): Source {
   return {
-    scope: spaceOf(path)?.root ?? null,
+    scope: workspace.rootAround(path),
     path,
     view,
     ...(self ? { self } : {}),
@@ -61,17 +61,17 @@ function remember(key: string, place: Shown) {
   }
 }
 const fenceKey = (path: string, words: string) => `${path}\n${words.replace(/\s+$/, '')}`
-export function fenceSource(code: string, path: string | null, stranger = false): Source {
+export function fenceSource(code: string, from: Into, stranger = false): Source {
+  const path = pathOf(from)
   let words = code
   let shown = path === null ? undefined : fenceViews.get(fenceKey(path, code))
-  const space = path === null ? workspace.activeSpace : spaceOf(path)
   let fixed = true
   return {
-    scope: space?.root ?? null,
+    scope: workspace.rootAround(path),
     path,
     stranger,
     fixed: () => fixed,
-    self: () => rowAt(path),
+    self: () => rowAt(from),
     shown: () => shown,
     keep(now) {
       shown = now
@@ -99,8 +99,8 @@ export function fenceSource(code: string, path: string | null, stranger = false)
     },
   }
 }
-export function embeddedPath(target: string, from: string | null): string | null {
-  const root = workspace.rootAround(from)
+export function embeddedPath(target: string, from: Into): string | null {
+  const root = links.topOf(from)
   if (root === null) return null
   const plain = target.split('#')[0] ?? target
   const found = links.targetOf(from, { kind: 'wikilink', target: plain })

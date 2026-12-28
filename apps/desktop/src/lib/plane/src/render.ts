@@ -5,7 +5,7 @@ import { BASE } from '../../accounts/src/api'
 import { accountAddress } from '../../workspace/src/api'
 import { isPicturePath, assetUrl, heldPicture, imageUrl, joinPath, picturesDrawn } from '../../platform/src/api'
 import { enginesArrived } from './engines.svelte'
-import { links } from '../../link-index/src/api'
+import { links, orHere } from '../../link-index/src/api'
 import { pointer, withPictures } from '../../reading/src/api'
 import { ticked } from './tick'
 
@@ -20,7 +20,7 @@ export function cardHtml(text: string, canvasPath: string | null, trusted: boole
   const key = `${trusted ? 'own' : 'theirs'}\n${enginesArrived()}\n${String(picturesDrawn())}\n${canvasPath ?? ''}\n${text}`
   const held = cache.get(key)
   if (held !== undefined) return held
-  const card = { text, path: canvasPath }
+  const card = { text, path: orHere(canvasPath) } as const
   const html = ticked(
     withPictures(
       renderMarkdown(text, {
@@ -66,7 +66,7 @@ export async function fileSource(
   subpath?: string,
 ): Promise<EmbeddedNote | null> {
   if (fileShown(file) !== 'words') return null
-  const note = await links.embedNote(file, null, canvasPath)
+  const note = await links.embedNote(file, orHere(canvasPath), true)
   const named = subpath ? parseWikilink(`x${subpath}`) : null
   if (!note || !named) return note
   const text = sectionOf(note.text, named)

@@ -4,7 +4,7 @@ import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { typedItem, writeList, writeProperty } from '@orden/markdown/property-edits'
 import { isQuoted, unquoted, writtenFlowItems } from '@orden/markdown/yaml'
 import { LONGEST_META_VALUE } from '@orden/sync-core'
-import { commandRowsLoaded, searching } from '@orden/contracts'
+import { commandRowsLoaded, HERE, searching } from '@orden/contracts'
 import { appCommands } from '../../commands/src/api'
 import { links } from '../../link-index/src/api'
 import { writeIfAbsent } from '../../file-writes/src/api'
@@ -38,7 +38,7 @@ export async function openNote(args: Said): Promise<unknown> {
 async function named(asked: string): Promise<string | null> {
   if (asked.includes('/') || asked.includes('\\')) return null
   await links.scanned()
-  return links.targetOf(null, { kind: 'wikilink', target: asked })
+  return links.targetOf(HERE, { kind: 'wikilink', target: asked })
 }
 export async function newNote(args: Said): Promise<unknown> {
   const space = await spaceToWrite(args)

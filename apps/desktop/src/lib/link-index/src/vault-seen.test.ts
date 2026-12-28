@@ -1,4 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
+import { HERE } from '@orden/contracts'
 
 const marks = new Set<string>()
 let answers: (() => void)[] | null = null
@@ -47,9 +48,9 @@ test('a note shared from another account reads its due dates as its own space do
   marks.add('/Brain')
   await links.build('/Brain')
   await links.seeVault('/Brain')
-  expect(links.index(null).dueReads).toBe('deadline')
-  expect(links.index(null, true).dueReads).toBeUndefined()
-  expect(links.index(null, 'vault').dueReads).toBe('deadline')
+  expect(links.index(HERE).dueReads).toBe('deadline')
+  expect(links.index(HERE, true).dueReads).toBeUndefined()
+  expect(links.index(HERE, 'vault').dueReads).toBe('deadline')
 })
 test('a note open from another space reads its due dates as that space does', async () => {
   marks.add('/Other')

@@ -121,9 +121,10 @@ export class LiveView {
       this.failed = true
     }
   }
-  readonly rows = $derived.by((): readonly Row[] =>
-    this.told === 0 ? [] : store.shown(this.source.scope ?? undefined),
-  )
+  readonly rows = $derived.by((): readonly Row[] => {
+    const { scope } = this.source
+    return this.told === 0 || scope === null ? [] : store.shown(scope)
+  })
   get today(): string {
     return day.today
   }

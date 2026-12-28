@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { scanCanvas } from '@orden/scan/canvas'
 import { scanNote, scanShortcut, type ScannedNote } from '@orden/scan/note'
 import type { Hit } from '@orden/scan/search/match'
-import { providePort, workspaceNotes } from '@orden/contracts'
+import { HERE, providePort, workspaceNotes } from '@orden/contracts'
 import { fakeLocks } from './fake-locks'
 import { withLook } from './look'
 
@@ -120,6 +120,8 @@ vi.mock('../src/lib/sharing/src/api', () => ({
 }))
 const { links, serveLinks } = await import('../src/lib/link-index/src/api')
 const { spaceLinks } = await import('../src/lib/link-index/src/links.svelte')
+await import('../src/lib/workspace/src/api')
+links.spaceOf = (path) => (path.startsWith(`${ROOT}/`) ? ROOT : null)
 const { Matcher } = await import('@orden/scan/search/match')
 const { answerOf } = await import('@orden/scan/search/query')
 serveLinks({
@@ -197,7 +199,7 @@ function told(index: typeof links) {
     favicon: index.faviconOf(note.path),
     out: index.outgoing(at(note.path)).map((one) => [one.target, one.line, one.to]),
   }))
-  return { notes: notes.sort(byPath), files: [...index.index(null).files].sort(), tags: index.spaceTags }
+  return { notes: notes.sort(byPath), files: [...index.index(HERE).files].sort(), tags: index.spaceTags }
 }
 async function asReadAnew() {
   const fresh = spaceLinks()
@@ -860,7 +862,7 @@ describe('the index says what a fresh read of the space says', () => {
     expect([count.listings, from('X.md')]).toEqual([2, ['A.md']])
   })
   test('of the space that is open: one left behind, read again or closed gives nothing', async () => {
-    const paths = () => links.index(null).notes.map((one) => one.path)
+    const paths = () => links.index(HERE).notes.map((one) => one.path)
     await space({ 'Old.md': '' })
     others = { '/one': { 'Theirs.md': '' }, '/two': { 'Mine.md': '' } }
     links.canvasRead(at('Board.canvas'), board())
@@ -919,7 +921,7 @@ describe('what the app reads off the index', () => {
     expect(await embed('Theirs')).toMatchObject({ text: '<form>x</form>', escapeHtml: true })
     expect([await embed('Missing'), await embed('notes.txt')]).toEqual([null, null])
     save('Plan.md', 'changed')
-    expect(await links.index(null).read('Plan.md')).toBe('changed')
+    expect(await links.index(HERE).read('Plan.md')).toBe('changed')
   })
   test('the blocks that hold some words, with the names they carry, in notes the space does not leave out', async () => {
     await space({

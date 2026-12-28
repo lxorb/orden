@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Into } from '@orden/contracts'
   import { untrack } from 'svelte'
   import { basesOn } from '../../gates/src/api'
   import { kitFor } from './kit'
@@ -17,7 +18,7 @@
     code?: string | null
     file?: string | null
     view?: string | undefined
-    from: string | null
+    from: Into
     stranger?: boolean
     title: string
   } = $props()
