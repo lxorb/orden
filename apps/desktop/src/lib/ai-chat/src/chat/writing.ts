@@ -50,9 +50,8 @@ function penFor({ answers = crateAnswers }: Setup, { thread, message }: Sent, on
   let before: Turn[] | null = null
   let unhear: (() => void) | null | undefined
   let model = ''
-  let closed = false
   const tell = (event: EngineEvent, change?: () => void) => {
-    if (closed) return
+    if (over.signal.aborted) return
     change?.()
     on(event)
   }
@@ -128,7 +127,7 @@ function penFor({ answers = crateAnswers }: Setup, { thread, message }: Sent, on
       unhear = null
       const hearing = answers.asked({ agent, thread: thread.id }, (asked) => which(asked) && void ask(asked))
       unhear = await hearing.catch(() => null)
-      if (closed) unhear?.()
+      if (over.signal.aborted) unhear?.()
     },
     named(name: string): void {
       if (model || !name) return
@@ -139,7 +138,6 @@ function penFor({ answers = crateAnswers }: Setup, { thread, message }: Sent, on
     used: (usage: Usage): void => tell({ type: 'usage', usage }, () => (thread.usage = usage)),
   }
   const close = ({ stop, text = '' }: End) => {
-    over.abort()
     unhear?.()
     if (!before && stop !== 'error') pen.open()
     if (before) {
@@ -152,7 +150,7 @@ function penFor({ answers = crateAnswers }: Setup, { thread, message }: Sent, on
       if (stop !== 'end') pen.say({ kind: 'notice', code: stop, text })
       thread.updated = Date.now()
     }
-    closed = true
+    over.abort()
     on(stop === 'error' ? { type: 'done', stop, error: text } : { type: 'done', stop })
   }
   return { pen, close }
