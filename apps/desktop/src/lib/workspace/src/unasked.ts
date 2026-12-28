@@ -18,7 +18,7 @@ function owe(job: string, root: string, paths: readonly string[]) {
   }
   amend(OWED, next, { quiet: true })
 }
-export function beingWritten(ws: HoldsNotes, path: string): boolean {
+function beingWritten(ws: HoldsNotes, path: string): boolean {
   const open = ws.documentAt(path)
   return open !== null && (open.dirty || open.revision > 0 || open.shared !== null)
 }

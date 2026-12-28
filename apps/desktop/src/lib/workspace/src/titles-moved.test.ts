@@ -111,4 +111,36 @@ describe('old notes that carry their name as their first heading', () => {
     expect(await moveTitles(ws, SPACE, signedOut, 0)).toBe(3)
     expect(asked).toEqual([Object.keys(notes)])
   })
+  test.each([
+    ['not saved', { dirty: true, shared: null }],
+    ['shared with others', { dirty: false, shared: 'room' }],
+  ])('is done in a later launch for a note that was open and %s in the first', async (_how, state) => {
+    const path = `${SPACE}/Plan.md`
+    const ws = space({ [path]: '# Plan\nwords' })
+    let open: object | null = { path, text: '# Plan\nwords', revision: 0, ...state }
+    Object.assign(ws, { documentAt: () => open })
+    expect(await moveTitles(ws, SPACE, signedOut, 0)).toBe(0)
+    expect(disk.get(path)).toBe('# Plan\nwords')
+    open = null
+    expect(await moveTitles(ws, SPACE, signedOut, 0)).toBe(1)
+    expect(disk.get(path)).toBe('words')
+    expect(await moveTitles(ws, SPACE, signedOut, 0)).toBe(0)
+  })
+  test('are owed to a later launch where the account could not hand them over in the first', async () => {
+    const path = `${SPACE}/Plan.md`
+    const ws = space({ [path]: '# Plan\n' })
+    disk.delete(path)
+    let online = false
+    keptAway.keep([{ id: 'x', path, size: 1, modified: 1 }], () => Promise.resolve(online))
+    keptAway.answeredBy(new Map(), (_root, _query, _terms, _limit, onFound) => {
+      onFound({ hits: [{ path }], loose: [] } as never)
+      return Promise.resolve('whole')
+    })
+    expect(await moveTitles(ws, SPACE, signedOut, 0)).toBe(0)
+    online = true
+    disk.set(path, '# Plan\n')
+    expect(await moveTitles(ws, SPACE, signedOut, 0)).toBe(1)
+    expect(disk.get(path)).toBe('')
+    expect(await moveTitles(ws, SPACE, signedOut, 0)).toBe(0)
+  })
 })

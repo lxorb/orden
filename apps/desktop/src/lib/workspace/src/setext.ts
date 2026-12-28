@@ -4,7 +4,7 @@ import { type Change, changeOf, type Edit } from '@orden/scan/search/replace'
 import { keptAway } from '../../away/src/api'
 import { amend, isString, relativeTo, samePath, stored, type StoredKey } from '../../platform/src/api'
 import { type HoldsNotes, noteText } from './note-text'
-import { beingWritten, carriedOut, owedIn } from './unasked'
+import { carriedOut, owedIn } from './unasked'
 
 export const SETEXT_GONE = 'orden:setext-gone'
 export const SETEXT_KEY = 'setext'
@@ -94,10 +94,9 @@ export async function rewriteOnce(
   await keptAway.bringAhead(read)
   for (const path of read) {
     if (!samePath(ws.activeSpace?.root, root)) return 0
-    if (!done && beingWritten(ws, path)) continue
     const before = await noteText(ws, path)
     if (before === null) {
-      if (done && ws.notes.some((note) => samePath(note.path, path))) unread.push(path)
+      if (ws.notes.some((note) => samePath(note.path, path))) unread.push(path)
       continue
     }
     const edits = await how.edits(path, before)
