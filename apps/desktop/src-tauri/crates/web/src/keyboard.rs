@@ -65,7 +65,7 @@ pub fn settle(app: &AppHandle, window: &str) {
     let _ = unsettled.send((app.clone(), window.to_string()));
 }
 fn pressed_view(window: &str) -> Option<String> {
-    if cfg!(target_os = "linux") {
+    if !cfg!(target_os = "macos") {
         return None;
     }
     let mut views =
@@ -90,7 +90,8 @@ fn settle_now(app: &AppHandle, window: &str) {
     }
 }
 fn told_of(app: &AppHandle, window: &str, label: &str) {
-    if label != window && native::pressing() && native::under_pointer(label) {
+    let pressing = cfg!(target_os = "macos") && native::pressing();
+    if label != window && pressing && native::under_pointer(label) {
         page_pressed(app, window, label);
         return;
     }
@@ -138,6 +139,15 @@ pub fn over(app: &AppHandle, window: &str, popup: &str) {
     keyboard(window, |one| one.over = Some(popup.to_string()));
     native::meet(app, popup, window);
     settle(app, window);
+}
+#[cfg(not(target_os = "macos"))]
+fn view_pressed(app: &AppHandle, window: &str, view: &str) {
+    if view == window {
+        keyboard(window, |one| one.lent = true);
+        settle(app, window);
+    } else {
+        page_pressed(app, window, view);
+    }
 }
 pub fn window_came_back(app: &AppHandle, window: &str) {
     if !cfg!(target_os = "linux") {
@@ -247,6 +257,8 @@ mod native {
     static PAGES: Mutex<Vec<(String, String, u64)>> = Mutex::new(Vec::new());
     pub fn page(app: &AppHandle, platform: &PlatformWebview, label: &str, window: &str) {
         let _ = super::APP.set(app.clone());
+        #[cfg(windows)]
+        system::hear();
         let Some(native) = crate::host::page_id(platform) else {
             return;
         };
@@ -279,7 +291,7 @@ mod native {
     }
     #[cfg(target_os = "linux")]
     mod system {
-        pub use crate::web_keys::button_down as pressing;
+        pub use crate::web_keys::{button_down as pressing, hears_raw as hears_presses};
         pub fn holder(pages: &[u64]) -> Option<u64> {
             let pages: Vec<u32> = pages.iter().filter_map(|one| u32::try_from(*one).ok()).collect();
             crate::web_keys::focus_in(&pages).map(u64::from)
@@ -308,6 +320,9 @@ mod native {
             }
             None
         }
+        pub fn hears_presses() -> bool {
+            false
+        }
         pub fn pressing() -> bool {
             NSEvent::pressedMouseButtons() != 0
         }
@@ -334,27 +349,76 @@ mod native {
     pub fn let_go_of(label: &str) {
         PAGES.held().retain(|(one, _, _)| one != label);
     }
-    pub use system::pressing;
-    pub fn hears_presses() -> bool {
-        #[cfg(target_os = "linux")]
-        return crate::web_keys::hears_raw();
-        #[cfg(not(target_os = "linux"))]
-        false
-    }
+    pub use system::{hears_presses, pressing};
     #[cfg(windows)]
-    #[allow(unsafe_code, reason = "the pointer and the keyboard's window are read through Win32")]
+    #[allow(
+        unsafe_code,
+        reason = "Win32 reads the pointer and the keyboard's window, and a hook hears each message as the window's thread takes it"
+    )]
     mod system {
-        use windows::Win32::Foundation::{HWND, POINT, RECT};
+        use orden_base::Held as _;
+        use std::sync::OnceLock;
+
+        use windows::Win32::Foundation::{HINSTANCE, HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
+        use windows::Win32::System::Threading::GetCurrentThreadId;
         use windows::Win32::UI::Input::KeyboardAndMouse::{
-            GetAsyncKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
+            GetKeyState, VK_LBUTTON, VK_MBUTTON, VK_RBUTTON,
         };
         use windows::Win32::UI::WindowsAndMessaging::{
-            GetAncestor, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo, GetWindowRect,
-            IsChild, GA_ROOT, GUITHREADINFO,
+            CallNextHookEx, GetAncestor, GetCursorPos, GetForegroundWindow, GetGUIThreadInfo,
+            GetWindowRect, IsChild, SetWindowsHookExW, GA_ROOT, GUITHREADINFO, HC_ACTION, HHOOK,
+            MSG, PM_REMOVE, WH_GETMESSAGE, WM_LBUTTONDBLCLK, WM_LBUTTONDOWN, WM_MBUTTONDBLCLK,
+            WM_MBUTTONDOWN, WM_POINTERDOWN, WM_RBUTTONDBLCLK, WM_RBUTTONDOWN, WM_XBUTTONDBLCLK,
+            WM_XBUTTONDOWN,
         };
 
+        const PRESSES: [u32; 9] = [
+            WM_LBUTTONDOWN,
+            WM_LBUTTONDBLCLK,
+            WM_RBUTTONDOWN,
+            WM_RBUTTONDBLCLK,
+            WM_MBUTTONDOWN,
+            WM_MBUTTONDBLCLK,
+            WM_XBUTTONDOWN,
+            WM_XBUTTONDBLCLK,
+            WM_POINTERDOWN,
+        ];
+        static HEARD: OnceLock<bool> = OnceLock::new();
+        pub fn hear() {
+            HEARD.get_or_init(|| {
+                let (none, thread) = (HINSTANCE::default(), unsafe { GetCurrentThreadId() });
+                unsafe { SetWindowsHookExW(WH_GETMESSAGE, Some(taken), none, thread) }.is_ok()
+            });
+        }
+        pub fn hears_presses() -> bool {
+            HEARD.get() == Some(&true)
+        }
+        unsafe extern "system" fn taken(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+            if u32::try_from(code) == Ok(HC_ACTION) && usize::try_from(PM_REMOVE.0) == Ok(wparam.0)
+            {
+                if let Some(message) = unsafe { (lparam.0 as *const MSG).as_ref() } {
+                    if PRESSES.contains(&message.message) {
+                        pressed(message.hwnd);
+                    }
+                }
+            }
+            unsafe { CallNextHookEx(HHOOK::default(), code, wparam, lparam) }
+        }
+        fn pressed(at: HWND) {
+            let found = super::PAGES
+                .held()
+                .iter()
+                .find(|(_, _, page)| holds(*page, at))
+                .map(|(label, window, _)| (label.clone(), window.clone()));
+            if let (Some(app), Some((view, window))) = (super::super::APP.get(), found) {
+                super::super::view_pressed(app, &window, &view);
+            }
+        }
         fn view(page: u64) -> Option<HWND> {
             usize::try_from(page).ok().map(|at| HWND(at as *mut _))
+        }
+        fn holds(page: u64, at: HWND) -> bool {
+            view(page).is_some_and(|page| page == at || unsafe { IsChild(page, at) }.as_bool())
         }
         pub fn in_front(own: u64) -> bool {
             view(own)
@@ -370,7 +434,7 @@ mod native {
             within().unwrap_or(false)
         }
         pub fn pressing() -> bool {
-            let down = |button: i32| unsafe { GetAsyncKeyState(button) } < 0;
+            let down = |button: i32| unsafe { GetKeyState(button) } < 0;
             [VK_LBUTTON, VK_MBUTTON, VK_RBUTTON].iter().any(|one| down(i32::from(one.0)))
         }
         pub fn holder(pages: &[u64]) -> Option<u64> {
@@ -379,10 +443,7 @@ mod native {
                 ..Default::default()
             };
             unsafe { GetGUIThreadInfo(0, &raw mut said) }.ok()?;
-            let has = |page: HWND| {
-                page == said.hwndFocus || unsafe { IsChild(page, said.hwndFocus) }.as_bool()
-            };
-            pages.iter().copied().find(|page| view(*page).is_some_and(has))
+            pages.iter().copied().find(|page| holds(*page, said.hwndFocus))
         }
     }
     #[cfg(target_os = "linux")]
@@ -414,11 +475,7 @@ mod native {
         let Some((_, label, window)) = found else {
             return;
         };
-        if label == window {
-            super::keyboard(&window, |one| one.lent = true);
-        } else {
-            super::page_pressed(app, &window, &label);
-        }
+        super::view_pressed(app, &window, &label);
         super::settle_now(app, &window);
     }
     pub fn holding(window: &str) -> Option<String> {

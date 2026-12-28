@@ -270,9 +270,10 @@ pub const SCRIPT: &str = r"(function () {
 
   // A press anywhere in the page chooses its tab and its pane, said through Orden's own
   // binding where there is one (#1080): the window system says nothing of a press into a
-  // page that has the keyboard already. On Linux the X server tells of every
-  // press but a touch, so only a touch is heard from here. Never as a window: that would spend the press's
-  // activation, which the page's own `window.open` in the same press needs.
+  // page that has the keyboard already. On Linux and Windows the crate hears every press
+  // but a touch by itself, so only a touch is heard from here. Never as a window: that
+  // would spend the press's activation, which the page's own `window.open` in the same
+  // press needs.
   addEventListener('pointerdown', function (event) {
     var asking = globalThis.ordenAsked
     if (event.isTrusted && typeof asking === 'function') asking(JSON.stringify([event.pointerType, 'orden-pressed']))
