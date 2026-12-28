@@ -11,7 +11,6 @@
     "./flow": "./src/live-preview/flow.ts",
     "./ime": "./src/ime.ts",
     "./languages": "./src/languages.ts",
-    "./lightbox": "./src/live-preview/image/lightbox.ts",
     "./menu": "./src/menu.ts",
     "./mermaid": "./src/live-preview/mermaid-turns.ts",
     "./note-links": "./src/wikilink/note-links.ts",

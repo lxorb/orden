@@ -11,7 +11,7 @@
   import ChatHead from './ChatHead.svelte'
   import Composer from './Composer.svelte'
   import { Float, Glyph } from '../../../chat-kit/src/api'
-  import Lightbox from './Lightbox.svelte'
+  import { loadLightbox } from '../../../ui-controls/src/api'
   import MembersPanel from './MembersPanel.svelte'
   import PhoneChatHead from './PhoneChatHead.svelte'
   import { membersOpen } from './members-open.svelte'
@@ -252,12 +252,11 @@
   </Float>
   <Told chat={open.id} />
   {#if open.looking}
-    <Lightbox
-      chat={open.id}
-      files={open.looking.files}
-      start={open.looking.start}
-      onclose={() => (open.looking = null)}
-    />
+    {#await loadLightbox() then { default: Lightbox }}
+      <Lightbox {...open.looking} onclose={() => (open.looking = null)} />
+    {:catch}
+      <Unloaded />
+    {/await}
   {/if}
   {#if open.polling}
     <PollSheet page={open} />

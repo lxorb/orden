@@ -22,7 +22,9 @@ const { useStore } = await import('../../src/lib/chats-client/src/view/source.sv
 const { workspace } = await import('../../src/lib/workspace/src/api')
 const { chatHosting, loadChatTab } = await import('../../src/lib/chats-client/src/api')
 const ChatTab = (await loadChatTab()).default
-const Lightbox = (await import('../../src/lib/chats-client/src/view/Lightbox.svelte')).default
+const { largeOf } = await import('../../src/lib/chats-client/src/view/urls.svelte')
+const { loadLightbox } = await import('../../src/lib/ui-controls/src/api')
+const Lightbox = (await loadLightbox()).default
 const { menu, prompt } = await import('../../src/lib/ui-kit/src/api')
 let drawn: ReturnType<typeof mount> | undefined
 let target: HTMLElement
@@ -174,7 +176,9 @@ test('a drag over an enlarged picture moves it, and only one over a whole pictur
     type: 'image/png',
   }))
   if (drawn) void unmount(drawn)
-  drawn = mount(Lightbox, { target, props: { chat, files, start: 0, onclose: () => undefined } })
+  const pictures = files.map((file) => largeOf(chat, file))
+  vi.spyOn(HTMLImageElement.prototype, 'naturalWidth', 'get').mockReturnValue(4000)
+  drawn = mount(Lightbox, { target, props: { pictures, onclose: () => undefined } })
   flushSync()
   const shown = () => target.querySelector('.lightbox')?.getAttribute('aria-label')
   const enlarge = () => {
@@ -182,7 +186,7 @@ test('a drag over an enlarged picture moves it, and only one over a whole pictur
     flushSync()
   }
   const drag = () => {
-    const stage = target.querySelector('.lightbox .stage')
+    const stage = target.querySelector('.lightbox figure')
     for (const [type, clientX] of [
       ['pointerdown', 300],
       ['pointermove', 100],

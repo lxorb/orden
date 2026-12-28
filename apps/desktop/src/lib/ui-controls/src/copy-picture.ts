@@ -1,8 +1,21 @@
-import { pictureBytes } from '../../platform/src/api'
+import { sayNotice } from '@orden/contracts'
+import Copy from 'lucide/dist/esm/icons/copy.mjs'
+import { pictureBytes, quietly } from '../../platform/src/api'
+import type { MenuItem } from '../../ui-kit/src/api'
 
 export async function copyPicture(url: string): Promise<void> {
-  await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngOf(url) })])
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngOf(url) })])
+  } catch (error) {
+    quietly(error)
+    sayNotice('That picture could not be read.')
+  }
 }
+export const copyPictureRow = (url: string): MenuItem => ({
+  label: 'Copy picture',
+  icon: Copy,
+  run: () => void copyPicture(url),
+})
 async function pngOf(url: string): Promise<Blob> {
   const blob = await pictureBytes(url)
   if (!blob) throw new Error(`${url} could not be read`)

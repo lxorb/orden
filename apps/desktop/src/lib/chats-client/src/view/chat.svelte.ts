@@ -1,8 +1,10 @@
 import { dayOf } from '../../../platform/src/api'
-import { type FileRef, may, type Member, type Message, type Post, type Who } from '@orden/chats'
+import { may, type Member, type Message, type Post, type Who } from '@orden/chats'
 import { type Into, unawaited } from '@orden/contracts'
 import type { Face } from '../../../accounts/src/api'
 import type { Box } from '../../../chat-kit/src/api'
+import type { LargePicture } from '../../../ui-controls/src/api'
+import { largeOf } from './urls.svelte'
 import { host } from './host'
 import { chatsView } from './chats-view.svelte'
 import { type Act, type ChatEntry, type Draft, editKeyOf, type Scheduled, type Shown } from '../shapes'
@@ -32,7 +34,7 @@ export class ChatPage {
   place = $state.raw<Place>('end')
   repliesAtEnd = $state(true)
   picking = $state.raw<{ at: Box; pick: (emoji: string) => void } | null>(null)
-  looking = $state.raw<{ files: FileRef[]; start: number } | null>(null)
+  looking = $state.raw<{ pictures: LargePicture[]; start: number } | null>(null)
   polling = $state(false)
   timing = $state.raw<{ at: number; pick: (at: number) => void } | null>(null)
   constructor(
@@ -118,7 +120,7 @@ export class ChatPage {
     this.picking = { at, pick: (emoji) => this.react(message, emoji) }
   }
   look(message: Message, start: number): void {
-    this.looking = { files: sortFiles(message.files).seen, start }
+    this.looking = { pictures: sortFiles(message.files).seen.map((file) => largeOf(this.id, file)), start }
   }
   private write(act: Act): Promise<boolean> {
     if (act.kind === 'post' && act.sendAt === undefined) {

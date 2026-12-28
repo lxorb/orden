@@ -95,6 +95,7 @@ export function settingsRoot(): string | null {
 }
 export const askSheet = async (id: SheetId): Promise<void> => provided['shell.sheets']?.ask(id)
 export const showQuickAdd = (prefill?: QuickAddPrefill): void => provided['quick-add.show']?.show(prefill)
+export const showLarge = async (url: string, name = ''): Promise<void> => provided['pictures.large']?.show(url, name)
 export const iconChoosing = () => provided['icons.choice'] ?? null
 export const keyPressed = (id: string, event: KeySeen): boolean => provided.keys?.pressed(id, event) ?? false
 export const keyHint = (id: string): string | undefined => provided.keys?.hint(id)

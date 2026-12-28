@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { showLarge } from '@orden/contracts'
   import { region, slide, insideSpace } from '../../platform/src/api'
   import { workspace } from '../../workspace/src/api'
   import type { Part } from '../../ai-providers/src/api'
@@ -10,7 +11,7 @@
   import StepLine from './StepLine.svelte'
   import { answerIn, helperOf, objectOf, verbOf } from './verbs'
   import { Attached } from '../../chat-kit/src/api'
-  import { enlarge, pictureSrc } from './enlarge'
+  import { pictureSrc } from './enlarge'
 
   type Row = Extract<Part, { kind: 'thinking' | 'tool' }>
   const { part, live = false }: { part: Row; live?: boolean } = $props()
@@ -62,7 +63,7 @@
   {/if}
   {#if open && shots.length}
     <div class="shots" transition:slide={eased()}>
-      <Attached items={shots} onopen={enlarge} />
+      <Attached items={shots} onopen={showLarge} />
     </div>
   {/if}
   {#if open && detail}

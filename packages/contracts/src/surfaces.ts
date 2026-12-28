@@ -77,6 +77,9 @@ interface ShellFocusPort {
   shown(): boolean
   inApp(has: boolean): void
 }
+interface LargePicturePort {
+  show(url: string, name: string): Promise<void>
+}
 interface AppCommandsPort {
   rows(view: object | undefined): Promise<readonly CommandExtension[]>
 }
@@ -88,6 +91,7 @@ export interface SurfacePorts {
   readonly 'shell.sheets': SheetsPort
   readonly 'quick-add.show': QuickAddPort
   readonly 'icons.choice': IconChoicePort
+  readonly 'pictures.large': LargePicturePort
   readonly keys: KeysPort
 }
 const loads = new Map<string, () => Promise<unknown>>()

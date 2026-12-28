@@ -91,6 +91,7 @@ export {
   searching,
   settingsRoot,
   settingsWindow,
+  showLarge,
   showQuickAdd,
   showTime,
   iconChoosing,

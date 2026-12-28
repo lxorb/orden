@@ -37,7 +37,7 @@
     position: fixed;
     inset-inline: 0;
     bottom: calc(max(var(--inset-bottom) + var(--touch-row), var(--tools-bottom, 0px)) + var(--space-3));
-    z-index: var(--z-sheet);
+    z-index: max(var(--z-sheet), var(--z-notice));
     display: grid;
     grid-template-columns: minmax(0, 28rem);
     justify-content: center;

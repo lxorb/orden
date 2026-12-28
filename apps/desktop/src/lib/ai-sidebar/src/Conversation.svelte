@@ -8,7 +8,7 @@
   import { dur, fade, fly } from '../../platform/src/api'
   import type { Place } from '../../windows/src/api'
   import { hear, scrollbar } from '../../ui-kit/src/api'
-  import { settingsWindow } from '@orden/contracts'
+  import { settingsWindow, showLarge } from '@orden/contracts'
   import type { ThreadHead, Turn } from '../../ai-providers/src/api'
   import { askingUnder, beside, ordered } from '../../ai-providers/src/api'
   import { chat, sourcesFor } from './chat-parts'
@@ -27,7 +27,7 @@
   import Queue from './Queue.svelte'
   import { keepsSize, measureAgain } from './kept-size'
   import { unfolds } from './unfolds'
-  import { enlarge, pictureSrc } from './enlarge'
+  import { pictureSrc } from './enlarge'
   import { COPY, DONE, EDIT } from './paths'
   import Tool from './Tool.svelte'
 
@@ -264,7 +264,7 @@
           <div class="said" class:steered={turn.steered} class:editing in:fly={rise()} {@attach keepsSize}>
             {#if attached.length}
               <Held bare>
-                <Attached mine items={attached} onopen={enlarge} />
+                <Attached mine items={attached} onopen={showLarge} />
                 {#if !words && !editing}{@render tools(turn, words)}{/if}
               </Held>
             {/if}
@@ -301,7 +301,7 @@
         {@const sending = attachedOf(pending)}
         <div class="said is-pending">
           {#if sending.length}
-            <Held bare><Attached mine items={sending} onopen={enlarge} /></Held>
+            <Held bare><Attached mine items={sending} onopen={showLarge} /></Held>
           {/if}
           {#if pending.text}<p class="bubble" dir="auto">{pending.text}</p>{/if}
         </div>

@@ -16,7 +16,6 @@ import ChevronsUpDown from 'lucide/dist/esm/icons/chevrons-up-down.mjs'
 import Code from 'lucide/dist/esm/icons/code.mjs'
 import Columns2 from 'lucide/dist/esm/icons/columns-2.mjs'
 import CopyPlus from 'lucide/dist/esm/icons/copy-plus.mjs'
-import Copy from 'lucide/dist/esm/icons/copy.mjs'
 import Crop from 'lucide/dist/esm/icons/crop.mjs'
 import Eraser from 'lucide/dist/esm/icons/eraser.mjs'
 import ExternalLink from 'lucide/dist/esm/icons/external-link.mjs'
@@ -85,8 +84,8 @@ import {
   showPicture,
   turnBlocksInto,
 } from '@orden/editor/menu'
-import { type CommandPlace, commandRows, type Into, pathOf, sayNotice } from '@orden/contracts'
-import { copyPicture, copyText } from '../../ui-controls/src/api'
+import { type CommandPlace, commandRows, type Into, pathOf } from '@orden/contracts'
+import { copyPictureRow, copyText } from '../../ui-controls/src/api'
 import { countText } from '../../documents/src/api'
 import { linkTo } from '../../link-format/src/api'
 import { composerCommands, highlightRows, inFront, rowOf, sourceRow } from '../../commands/src/api'
@@ -343,15 +342,7 @@ function pictureEntries(view: EditorView | undefined, event: MouseEvent, path: s
   if (!view || !picture) return []
   const drawn = drawnPicture(event.target)
   return [
-    {
-      label: 'Copy picture',
-      icon: Copy,
-      run: () =>
-        void copyPicture(pictureUrl(view.state, picture)).catch((error: unknown) => {
-          quietly(error)
-          sayNotice('That picture could not be read.')
-        }),
-    },
+    copyPictureRow(pictureUrl(view.state, picture)),
     { label: 'Open picture', icon: SquareArrowOutUpRight, run: () => showPicture(view, picture) },
     ...(view.state.readOnly
       ? []

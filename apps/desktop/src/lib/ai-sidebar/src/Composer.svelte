@@ -5,7 +5,7 @@
   import Paperclip from 'lucide/dist/esm/icons/paperclip.mjs'
   import Slash from 'lucide/dist/esm/icons/slash.mjs'
   import { untrack } from 'svelte'
-  import type { Entry } from '@orden/contracts'
+  import { type Entry, showLarge } from '@orden/contracts'
   import { shownPath } from '@orden/markdown/shown'
   import { Cross, DIVIDER, enterSends, type IconNode, menu, layer } from '../../ui-kit/src/api'
   import { region, fly, samePath, textIn, withinSpace } from '../../platform/src/api'
@@ -26,7 +26,7 @@
   import { opencodeOn } from '../../gates/src/api'
   import ModelPicker from './ModelPicker.svelte'
   import { chatPicture, MOST_CHAT_PICTURES, MOST_CHAT_TEXT, textHeld } from './picture'
-  import { enlarge, pictureSrc } from './enlarge'
+  import { pictureSrc } from './enlarge'
   import Ring from './Ring.svelte'
   import Rewinding from './review/Rewinding.svelte'
   import { commandIn, commandsFor, matching, rowNamed } from './seams'
@@ -518,7 +518,7 @@
                     type="button"
                     class="thumb"
                     aria-label={shownPath(chip.label)}
-                    onclick={() => void enlarge(src, shownPath(chip.label))}
+                    onclick={() => void showLarge(src, shownPath(chip.label))}
                   >
                     <img alt="" draggable="false" {src} />
                   </button>

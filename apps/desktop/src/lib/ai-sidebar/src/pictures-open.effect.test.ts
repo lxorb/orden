@@ -1,5 +1,6 @@
 import { flushSync } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { menu } from '../../ui-kit/src/api'
 import { draw, panel, press, you } from '../test/stage.svelte'
 
 vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await import('../test/stage.svelte')).panel }))
@@ -8,16 +9,19 @@ const PartRow = (await import('./PartRow.svelte')).default
 const Conversation = (await import('./Conversation.svelte')).default
 const DOT = { mime: 'image/png', data: 'iVBORw0KGgo=' }
 const DOT_SRC = `data:${DOT.mime};base64,${DOT.data}`
-const large = () => document.querySelector<HTMLImageElement>('.orden-lightbox img')
+const large = () => document.querySelector<HTMLImageElement>('.lightbox img')
 async function opens(small: HTMLElement | null | undefined, alt?: string) {
   small?.click()
   await vi.waitFor(() => expect(large()?.getAttribute('src')).toBe(DOT_SRC))
   if (alt) expect(large()?.alt).toBe(alt)
+  large()?.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+  expect(menu.items.map((one) => one?.label)).toEqual(['Copy picture'])
+  menu.hide()
   press(document.body, 'Escape')
   await vi.waitFor(() => expect(large()).toBeNull())
 }
 afterEach(() => {
-  for (const one of document.querySelectorAll('.orden-lightbox')) one.remove()
+  for (const one of document.querySelectorAll('.lightbox')) one.remove()
 })
 describe('a picture in an AI chat opens large in the lightbox pictures in notes use (lxorb/orden-issues#2010)', () => {
   test('one the model answered with, finished or still coming', async () => {

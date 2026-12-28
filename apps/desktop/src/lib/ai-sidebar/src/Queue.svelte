@@ -1,11 +1,12 @@
 <script lang="ts">
+  import { showLarge } from '@orden/contracts'
   import { dropOver, Cross } from '../../ui-kit/src/api'
   import { Attached } from '../../chat-kit/src/api'
   import { flip } from 'svelte/animate'
   import { dur, fly } from '../../platform/src/api'
   import { shownPath } from '@orden/markdown/shown'
   import { chat, type Mention } from './chat-parts'
-  import { enlarge, pictureSrc } from './enlarge'
+  import { pictureSrc } from './enlarge'
   import EditMessage from './EditMessage.svelte'
   import Held from './Held.svelte'
   import Mark from './Mark.svelte'
@@ -78,7 +79,7 @@
         >
           {#if one.chips.length}
             <Held bare>
-              <Attached mine items={one.chips.map(attachedChip)} onopen={enlarge} />
+              <Attached mine items={one.chips.map(attachedChip)} onopen={showLarge} />
               {#if !one.text && !editing}{@render tools(one)}{/if}
             </Held>
           {/if}

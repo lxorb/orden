@@ -1,11 +1,11 @@
-import { pressLoaded } from '@orden/contracts'
+import { showLarge } from '@orden/contracts'
 import { EditorSelection, type EditorState, type StateCommand } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
 import { imageResolver } from '../../images'
 import type { DocView } from '../../shared'
 import { later } from '../../writing'
 import { imageAt } from './markup'
-import { lightbox, repointed } from './widget'
+import { repointed } from './widget'
 
 export interface Picture {
   from: number
@@ -28,7 +28,7 @@ export function pressedPicture(view: EditorView, target: EventTarget | null): Pi
 export const pictureUrl = (state: EditorState, picture: Picture): string =>
   state.facet(imageResolver)(picture.src, picture.wikilink)
 export function showPicture(view: EditorView, picture: Picture) {
-  void pressLoaded(lightbox).then((one) => one.openLightbox(pictureUrl(view.state, picture), picture.alt, view))
+  void showLarge(pictureUrl(view.state, picture), picture.alt)
 }
 export const drawnPicture = (target: EventTarget | null): HTMLImageElement | null =>
   target instanceof Element

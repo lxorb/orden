@@ -150,9 +150,9 @@
   --z-store: 45;
   --z-stage: 49;
   --z-sheet: 51;
+  --z-lightbox: 60;
   --z-menu: 61;
   --z-bubble: 65;
-  --z-lightbox: 70;
   --z-carried: 1000;
 }
 [data-touch] {

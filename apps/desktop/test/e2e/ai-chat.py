@@ -4,11 +4,13 @@ import json
 from typing import Any
 import kit
 from ai_kit import FIELD, STOP, ask, idle, panel, says, send
+from editor_kit import CLIPBOARD
 from harness import Drive
 from tabs_kit import beside as another
 
 DRIVE = Drive(__file__)
 MODEL = kit.Model(DRIVE)
+COPIED = "async () => (await navigator.clipboard.read())[0].types.includes('image/png')"
 HERONS = "# Herons\n\nA heron stands still in the shallows.\n"
 HOVERING = "# Hovering\n\nA kestrel hovers facing the wind.\n"
 LISTED = ".ask:not(.wide) .threads"
@@ -173,13 +175,20 @@ def beside(page: Any) -> None:
     page.locator('.ask .side button[aria-label="Hide the side chat"]').click()
     page.locator(".ask .tucked .orden-chip").click()
     page.locator(".ask .side .talk", has_text="Egrets too.").wait_for()
-@DRIVE.part(**kit.DESK)
+@DRIVE.part(**kit.DESK, **CLIPBOARD)
 def drawn(page: Any) -> None:
     def opens(small: str) -> None:
         page.locator(small).first.click()
-        DRIVE.wait_for(page, "document.querySelector('.orden-lightbox img')?.naturalWidth > 0", f"{small} opened large")
+        DRIVE.wait_for(page, "document.querySelector('.lightbox img')?.naturalWidth > 0", f"{small} opened large")
+        page.evaluate("() => navigator.clipboard.writeText('')")
+        page.locator(".lightbox img").click(button="right")
+        page.locator("[role=menu] [role=menuitem]", has_text="Copy picture").wait_for()
         page.keyboard.press("Escape")
-        page.locator(".orden-lightbox").wait_for(state="detached")
+        page.locator("[role=menu]").wait_for(state="detached")
+        page.keyboard.press("Control+c")
+        DRIVE.wait_for(page, COPIED, f"{small} copied as a picture")
+        page.keyboard.press("Escape")
+        page.locator(".lightbox").wait_for(state="detached")
     rows = [{"id": "fake-small", "context_length": 32000, "architecture": {"input_modalities": ["text", "image"]}}]
     page.route("**/models", lambda route: route.fulfill(json={"data": rows}))
     ready(page)

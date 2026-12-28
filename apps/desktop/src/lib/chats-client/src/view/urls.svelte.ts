@@ -1,7 +1,10 @@
+import type { FileRef } from '@orden/chats'
 import { createSubscriber } from 'svelte/reactivity'
 import { giveOut } from '../../../downloads/src/api'
 import { retrying } from '../../../platform/src/api'
+import type { LargePicture } from '../../../ui-controls/src/api'
 import type { ChatFiles } from '../files.svelte'
+import { isVideo } from './media'
 import { store } from './source.svelte'
 
 const WAITS = { first: 2_000, most: 5 * 60_000 }
@@ -50,9 +53,20 @@ export function fileUrl(chat: string, hash: string): string | null {
   if (session?.from !== from || session.me !== me || session.epoch !== epoch) session = { from, me, epoch, drawn: {} }
   return (session.drawn[`${chat}/${hash}`] ??= new DrawnFile(() => from.url(chat, hash))).url
 }
-export function saveFile(event: MouseEvent, chat: string, file: { name: string; hash: string }): void {
-  event.preventDefault()
-  const element = event.currentTarget instanceof Element ? event.currentTarget : null
+export const largeOf = (chat: string, file: FileRef): LargePicture => ({
+  name: file.name,
+  film: isVideo(file),
+  get url() {
+    return fileUrl(chat, file.hash)
+  },
+  get preview() {
+    return file.preview ? fileUrl(chat, file.preview) : null
+  },
+  save: (event) => saveFile(event, chat, file),
+})
+export function saveFile(event: MouseEvent | undefined, chat: string, file: { name: string; hash: string }): void {
+  event?.preventDefault()
+  const element = event?.currentTarget instanceof Element ? event.currentTarget : null
   const blob = async (): Promise<Blob> => {
     const one = await store().files.blob(chat, file.hash)
     if (!one) throw new Error(`${file.name} did not come`)

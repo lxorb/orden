@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, test, vi } from 'vitest'
+import { providePort } from '@orden/contracts'
+import { afterEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { copyPicture } from './copy-picture'
 
 function clipboard() {
@@ -37,6 +38,9 @@ describe('a picture copied from its menu', () => {
   test('and says so when the picture could not be read', async () => {
     vi.stubGlobal('fetch', () => Promise.resolve(new Response(null, { status: 404 })))
     clipboard()
-    await expect(copyPicture('asset://space/gone.png')).rejects.toThrow('could not be read')
+    const say = vi.fn()
+    onTestFinished(providePort('shell.notice', { say }))
+    await copyPicture('asset://space/gone.png')
+    expect(say).toHaveBeenCalledWith('That picture could not be read.')
   })
 })
