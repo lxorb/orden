@@ -192,6 +192,7 @@ const MAKERS: Partial<Record<KindName, (into: Into) => unknown>> = {
   web: (into) => workspace.createWebsite(into),
 }
 export function newFileRows(into: Into): MenuEntry[] {
+  if (typeof into === 'object') return []
   const root = into === HERE ? workspace.activeSpace?.root : into
   if (root !== undefined && !canWriteAt(root)) return []
   const kinds = new Map(newKinds().map((one) => [one.kind, one]))

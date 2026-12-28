@@ -1,7 +1,7 @@
 import { SpaceRoles } from '../../../../test/roles'
 // @vitest-environment jsdom
 import '../../sync-ports'
-import { providePort } from '@orden/contracts'
+import { HERE, providePort } from '@orden/contracts'
 import { EditorView } from '@orden/editor'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { firstStart } from '../../../../test/window-lives'
@@ -258,7 +258,7 @@ describe('a card over a note', () => {
   })
   test('is none where the file will not read, so its words are drawn and not edited', async () => {
     d.unreadable.add(LINKED)
-    expect(await mountPreview(document.body, { path: 'b.md', text: '# b\n', at: 0, readOnly: false }, null)).toBeNull()
+    expect(await mountPreview(document.body, { path: 'b.md', text: '# b\n', at: 0, readOnly: false }, HERE)).toBeNull()
     expect(workspace.documentAt(LINKED)).toBeNull()
   })
   test.each(['tab', 'card'])('and a tab asked for at the same time hold the one note, the %s first', async (first) => {

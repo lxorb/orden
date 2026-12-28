@@ -1,22 +1,23 @@
+import { type Into, NOWHERE, placeKey } from '@orden/contracts'
 import { drawing, viewHtml } from '../../../chat-kit/src/api'
-import { imageUrl, picturesDrawn } from '../../../platform/src/api'
+import { imageUrl, picturesDrawn, shownIn } from '../../../platform/src/api'
 import { host } from './host'
 
 const MOST_KEPT = 2000
 const kept = new Map<string, string>()
 let keptAt = ''
-export function bodyHtml(body: string, from: string | null = null): string {
+export function bodyHtml(body: string, from: Into): string {
   const at = `${String(host().linksVersion())} ${drawing.version} ${String(picturesDrawn())}`
   if (keptAt !== at) {
     kept.clear()
     keptAt = at
   }
-  const key = `${from ?? ''}\0${body}`
+  const key = `${placeKey(from)}\0${body}`
   const known = kept.get(key)
   if (known !== undefined) return known
   const html = viewHtml(body, {
     escapeHtml: true,
-    resolvePicture: (src) => imageUrl(src),
+    resolvePicture: (src) => shownIn(NOWHERE, imageUrl(src)),
     resolveLink: (link) => {
       if (!link.target) return null
       const found = host().linkTarget(from, link.target)

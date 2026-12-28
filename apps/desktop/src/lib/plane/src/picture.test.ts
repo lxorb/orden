@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { EVERYWHERE } from '@orden/contracts'
+import { EVERYWHERE, HERE, type Into, pathOf } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 
 const world = vi.hoisted(() => ({
@@ -32,8 +32,8 @@ vi.mock('../../file-writes/src/api', () => ({
 vi.mock('../../link-index/src/api', async () => {
   const { imageUrl } = await import('../../platform/src/api')
   return {
-    notePicture: (src: string, notePath: string | null, source: string) =>
-      src.startsWith('/') ? `asset://localhost/${encodeURIComponent(src)}` : imageUrl(src, notePath, source),
+    notePicture: (src: string, from: Into, source: string) =>
+      src.startsWith('/') ? `asset://localhost/${encodeURIComponent(src)}` : imageUrl(src, pathOf(from), source),
   }
 })
 vi.mock('../../files-out/src/frame', () => ({
@@ -54,6 +54,7 @@ vi.mock('../../platform/src/api', () => ({
   get isNative() {
     return world.desktop
   },
+  shownIn: (_reach: unknown, url: string) => url,
   assetUrl: (path: string) => `asset://localhost/${encodeURIComponent(path)}`,
   assetPath: (url: string) =>
     url.startsWith('asset://localhost/') ? decodeURIComponent(url.slice('asset://localhost/'.length)) : null,
@@ -73,7 +74,7 @@ const { readCanvas } = await import('@orden/markdown/canvas')
 const { canvasSvg, exportCanvasPdf, exportCanvasPng, exportCanvasSvg, inlinedSvg, printCanvas } =
   await import('./picture')
 const { busy } = await import('../../ui-kit/src/api')
-const nowhere = { path: null, root: null }
+const nowhere = { path: HERE as Into, root: null }
 const HOSTILE = '<img src=x onerror="alert(1)">'
 const plane = () =>
   readCanvas(
@@ -112,7 +113,7 @@ describe('a picture of somebody else’s plane', () => {
       {
         canvas: plane(),
         palette: {},
-        path: null,
+        path: HERE,
         root: null,
         name: 'Board.canvas',
         trusted: false,
@@ -131,7 +132,15 @@ describe('a picture of somebody else’s plane', () => {
         edges: [],
       }),
     )
-    const drawing = { canvas, palette: {}, path: null, root: null, name: 'B.canvas', trusted: false, reach: EVERYWHERE }
+    const drawing = {
+      canvas,
+      palette: {},
+      path: HERE as Into,
+      root: null,
+      name: 'B.canvas',
+      trusted: false,
+      reach: EVERYWHERE,
+    }
     await exportCanvasSvg(drawing, undefined)
     expect(await world.saved[0]?.text()).toContain('<strong>münchen.de</strong>')
   })
@@ -164,7 +173,7 @@ describe('a picture of a plane taken out of the app on the desktop', () => {
       const drawing = {
         canvas: plane(),
         palette: {},
-        path: null,
+        path: HERE as Into,
         root: null,
         name: 'Board.canvas',
         trusted: true,
@@ -215,7 +224,7 @@ describe('a picture of a plane with pictures on it, saved', () => {
           }),
         ),
         palette: {},
-        path: null,
+        path: HERE,
         root: null,
         name: 'Board.canvas',
         trusted: true,
@@ -236,7 +245,7 @@ describe('the colours of a picture leaving the app', () => {
   const drawing = () => ({
     canvas: readCanvas(JSON.stringify({ nodes: [], edges: [] })),
     palette: dark,
-    path: null,
+    path: HERE as Into,
     root: null,
     name: 'Plane.canvas',
     trusted: false,
@@ -322,14 +331,15 @@ describe('words styled on the plane, in a picture', () => {
 })
 describe('a picture with its pictures inlined', () => {
   const inFoo = (body: string) => `<foreignObject><div>${body}</div></foreignObject>`
+  const mine = { path: '/s/Work/Board.canvas', reach: EVERYWHERE }
   test('leaves the words `src="q"` in a card’s code as they are', async () => {
     const words = '<code>src="q" and href="r"</code>'
-    expect(await inlinedSvg(`<svg>${inFoo(words)}</svg>`, EVERYWHERE)).toContain(words)
+    expect(await inlinedSvg(`<svg>${inFoo(words)}</svg>`, mine)).toContain(words)
   })
   test('both in one drawing, and a link in a card keeps its `href`', async () => {
     const svg = await inlinedSvg(
       `<svg><image href="a.png"/>${inFoo('<a href="b.md">b</a><img src="c.png"/>')}</svg>`,
-      EVERYWHERE,
+      mine,
     )
     expect(svg).toContain(`<image href="data:image/png;base64,${btoa('a.png')}"/>`)
     expect(svg).toContain('<a href="b.md">b</a>')
@@ -337,7 +347,7 @@ describe('a picture with its pictures inlined', () => {
   })
   test('leaves alone a picture that is already an address on the network', async () => {
     const svg = `<svg><image href="https://x.test/a.png"/></svg>`
-    expect(await inlinedSvg(svg, EVERYWHERE)).toBe(svg)
+    expect(await inlinedSvg(svg, mine)).toBe(svg)
   })
 })
 describe('the sheet a plane of one’s own is printed on', () => {
@@ -351,7 +361,7 @@ describe('the sheet a plane of one’s own is printed on', () => {
         }),
       ),
       palette: {},
-      path: null,
+      path: HERE,
       root: null,
       name: 'Board.canvas',
       trusted: true,
@@ -465,7 +475,7 @@ describe('a plane saved with the answer to its dialog', () => {
     const drawing = {
       canvas: readCanvas(JSON.stringify({ nodes: [], edges: [] })),
       palette: {},
-      path: null,
+      path: HERE as Into,
       root: null,
       name: 'Plane.canvas',
       trusted: false,
@@ -490,7 +500,7 @@ describe('a plane PDF that cannot be written where it was meant to go', () => {
     const drawing = {
       canvas: readCanvas(JSON.stringify({ nodes: [], edges: [] })),
       palette: {},
-      path: null,
+      path: HERE as Into,
       root: null,
       name: 'Plane.canvas',
       trusted: false,
@@ -589,6 +599,7 @@ describe('a plane drawn for a reach', () => {
   })
   test('leaves no address of a picture outside the reach in a page of pages, for the page to load itself', async () => {
     const svg = `<svg><image href="asset://localhost/${encodeURIComponent('/s/Work/../Home/x.png')}"/></svg>`
-    expect(await inlinedSvg(svg, (path) => path.startsWith('/s/Work/'))).toBe('<svg><image href=""/></svg>')
+    const read = { path: '/s/Work/Board.canvas', reach: (path: string) => path.startsWith('/s/Work/') }
+    expect(await inlinedSvg(svg, read)).toBe('<svg><image href=""/></svg>')
   })
 })

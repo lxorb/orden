@@ -562,8 +562,8 @@ test('where a page’s paper is read from names the note it is shared as, when i
   const store = new PagesStore(new Tab(note, 'pane'))
   expect(store.paperAt('Lecture.pdf', null)).toEqual({
     file: 'Lecture.pdf',
-    note: null,
+    note: { shared: 'note-1', vault: false },
     root: null,
-    shared: 'note-1',
+    card: false,
   })
 })

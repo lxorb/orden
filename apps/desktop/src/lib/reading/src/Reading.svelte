@@ -11,16 +11,16 @@
   import { inlineFiles } from './drawn.svelte'
   import { reachKey } from './reach'
   import { paint, rangeOf, wordsOf } from './find'
-  import { readingHtml, tagAnchor, unreadableHtml } from './render'
+  import { type Note, readingHtml, tagAnchor, unreadableHtml } from './render'
   import { carrySizes, offsetIn, type Page, pageOf, showOffset, showSpot, sizesOf, spotIn } from './spot'
-  import { trustsHtmlIn } from '../../sharing/src/api'
+  import { placeOf, trustsHtmlIn } from '../../sharing/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { followHref, MIDDLE, opensLink, workspace, tabAsk } from '../../workspace/src/api'
   import { theme } from '../../theme/src/api'
   import type { Tab } from '../../documents/src/api'
   import { loadEmbed, resolveFile, resolveNote, resolveRelative, type Spot } from '@orden/editor'
   import { blockIds, decodeFragment, decodeTarget, isTabFile, pageFragment } from '@orden/markdown/links'
-  import { links, orHere, pressQueryRow } from '../../link-index/src/api'
+  import { links, pressQueryRow } from '../../link-index/src/api'
 
   const {
     tab,
@@ -36,14 +36,14 @@
   let latest = 0
   let redraw: ReturnType<typeof setTimeout> | undefined
   let undrawn: (() => void) | undefined
-  function basesIn(surface: HTMLElement, { note, path }: Tab): () => void {
+  function basesIn(surface: HTMLElement, { note }: Tab): () => void {
     if (!surface.querySelector('[data-base-code], .embed-file[data-kind="base"]')) return () => undefined
     let stop: (() => void) | null = null
     let stopped = false
     const mounting = () => import('../../views/src/api').then((one) => one.baseMounting())
     void untilLoaded(mounting).then(({ mountBases }) => {
       if (stopped) return
-      stop = mountBases(surface, orHere(path), note.shared !== null)
+      stop = mountBases(surface, placeOf(note))
       if (page) page = pageOf(surface, page.text)
       if (finding) reveal()
     })
@@ -63,13 +63,12 @@
     const after = cover ? cover.nextSibling : surface.firstChild
     if (head.parentNode !== surface || head.previousSibling !== cover) surface.insertBefore(head, after)
   }
-  const reach = $derived(reachKey(tab.drawn, orHere(tab.path), links))
+  const reach = $derived(reachKey(tab.drawn, placeOf(tab.note), links))
   async function draw() {
     const mine = ++latest
     const own = tab
-    const source = untrack(() => ({ text: own.doc, path: own.path }))
-    const note = { text: source.text, path: orHere(source.path) } as const
-    const next = await readingHtml(note, theme.current, trustsHtmlIn(own.note), tagAnchor).catch((error: unknown) => {
+    const source = untrack((): Note => ({ text: own.doc, path: placeOf(own.note) }))
+    const next = await readingHtml(source, theme.current, trustsHtmlIn(own.note), tagAnchor).catch((error: unknown) => {
       console.error('the note could not be rendered', error)
       return unreadableHtml(source.text)
     })
@@ -89,7 +88,7 @@
       if (kept) keep()
       else show(own.anchor ?? 0)
       undrawn?.()
-      const stops = [inlineFiles(element, workspace.rootAround(own.path)), basesIn(element, own)]
+      const stops = [inlineFiles(element, workspace.rootAround(placeOf(own.note))), basesIn(element, own)]
       undrawn = () => {
         for (const stop of stops) stop()
       }
@@ -187,13 +186,14 @@
       return
     }
     const ask = tabAsk(event)
-    const index = links.index(orHere(tab.path))
+    const from = placeOf(tab.note)
+    const index = links.index(from)
     const wiki = anchor.classList.contains('wikilink')
     const file = isTabFile(target)
     const found = file || wiki ? null : (resolveRelative(index, target) ?? resolveNote(index, target))
     const note = wiki && !file ? target : (found?.path ?? null)
     const path = note ?? (wiki ? target : resolveFile(index, target, 'markdown'))
-    if (path === null) return
+    if (path === null && typeof from !== 'object') return
     const said = fragment ? decodeFragment(fragment) : null
     const block = note !== null && said?.startsWith('^') ? said.slice(1) : null
     void workspace.followLink(
@@ -205,7 +205,7 @@
         page: file ? pageFragment(said) : null,
       },
       ask,
-      tab.path,
+      from,
     )
   }
   $effect(() => {

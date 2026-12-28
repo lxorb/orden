@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { HERE } from '@orden/contracts'
 import { afterEach, expect, test, vi } from 'vitest'
 import type { ChatEntry } from '../shapes'
 
@@ -45,8 +46,8 @@ test('a chat with no file here but one on the account is renamed and deleted thr
   expect(chatRowMenu({ ...entry, role: 'write' })).toEqual([])
 })
 test('a note link in a message is drawn as words where no note can be found', () => {
-  expect(bodyHtml('See [[Plans]] today')).toContain('Plans')
-  expect(bodyHtml('See [[Plans]] today')).not.toContain('href="Plans')
+  expect(bodyHtml('See [[Plans]] today', HERE)).toContain('Plans')
+  expect(bodyHtml('See [[Plans]] today', HERE)).not.toContain('href="Plans')
 })
 test('a chat link opens the chat by what the host says, with no path to go by', async () => {
   const opened: [string, string | undefined][] = []

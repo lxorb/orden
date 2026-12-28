@@ -105,7 +105,7 @@ async function noteShot(call: Call) {
   const look = lookAsked(call)
   const named = await noteOf(call)
   const read = await notes.readNote(at(named), named.reached, ['text'])
-  const path = named.relative ? onDisk(named.place, named.relative) : null
+  const path = onDisk(named.place, named.relative || 'Untitled')
   const pictures = portOf('export.notePicture')
   const note = { source: read.text ?? '', name: named.relative || 'Untitled.md', path }
   const bytes = pictures.ok ? await pictures.value.png(note, NOTE_WIDTH, look, agentReach(call)) : null

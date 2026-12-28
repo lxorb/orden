@@ -162,7 +162,7 @@ export function viewMenus(kit: Kit, title: string, rename: (place: () => number)
       const { file } = kit
       const name = base.views[at]?.name
       const acts = viewActs(live.followed(at))
-      const root = homeOf(file)?.root ?? ''
+      const root = homeOf(kit.home)?.root ?? ''
       menu.show(
         event,
         menuOf(

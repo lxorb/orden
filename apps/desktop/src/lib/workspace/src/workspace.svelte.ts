@@ -1,4 +1,4 @@
-import { canWriteAt, canWriteWordsAt, mayLeaveShared, sharedWithYou } from '../../sharing/src/api'
+import { canWriteAt, canWriteWordsAt, mayLeaveShared, placeOf, sharedWithYou } from '../../sharing/src/api'
 import { untrack } from 'svelte'
 import { type Confirming, modes, noteId } from '../../modes/src/api'
 import {
@@ -23,6 +23,7 @@ import {
   untilLoaded,
   HERE,
   type Into,
+  pathOf,
   type Was,
 } from '@orden/contracts'
 import { type FoldLines, type NoteJump, sameFolds, type SpaceTag } from '@orden/editor'
@@ -43,7 +44,7 @@ import {
 import { freePath } from '@orden/markdown/paths'
 import { bodyFor } from '@orden/markdown/note-name'
 import { fileAddress, kindOpened, openerFor, opensAsWords, sharedKind } from './openers'
-import { links, orHere, type Retargeting } from '../../link-index/src/api'
+import { links, type Retargeting } from '../../link-index/src/api'
 import {
   GONE_KEY,
   goneFrom,
@@ -1467,7 +1468,7 @@ class Workspace {
     if (doc) void this.placeAtHome(note)
   }
   private rootAt(into: Into): string | null {
-    return into === HERE ? (this.activeSpace?.root ?? null) : into
+    return into === HERE ? (this.activeSpace?.root ?? null) : pathOf(into)
   }
   private takesBlanks(): boolean {
     const root = this.activeSpace?.root
@@ -2493,7 +2494,7 @@ class Workspace {
     tab.spot = undefined
     putAt(tab, this.positions.of(path))
   }
-  openRelative(relative: string, how: OpenHow, from: string | null = null) {
+  openRelative(relative: string, how: OpenHow, from: Into) {
     const root = this.rootAround(from)
     if (!root) return
     void this.openEntry(insideSpace(root, relative), how)
@@ -3334,9 +3335,10 @@ class Workspace {
   rootHolding(path: string): string | null {
     return spaceHolding(this.spaces, path)?.root ?? null
   }
-  rootAround(path: string | null): string | null {
-    const goesAlong = path === null || services().scratchpad.holds(path)
-    return goesAlong ? (this.activeSpace?.root ?? null) : this.rootHolding(path)
+  rootAround(from: Into): string | null {
+    if (typeof from === 'object') return null
+    const goesAlong = from === HERE || services().scratchpad.holds(from)
+    return goesAlong ? (this.activeSpace?.root ?? null) : this.rootHolding(from)
   }
   remove(asked: string, folder: boolean): Promise<void> {
     const id = rowIds.idOf(asked)
@@ -3449,16 +3451,17 @@ class Workspace {
       undefined,
     )
   }
-  async followLink(jump: NoteJump, ask: LinkAsk = 'plain', from?: string | null) {
-    const sharedFrom = from === undefined ? (this.active?.note.shared ?? null) : null
-    if (sharedFrom !== null) {
-      await sharedWithYou.follow(sharedFrom, jump.target, (name, bytes, mime) => this.keepFile(name, bytes, mime))
+  get placeInFront(): Into {
+    return this.active ? placeOf(this.active.note) : HERE
+  }
+  async followLink(jump: NoteJump, ask: LinkAsk = 'plain', from: Into = this.placeInFront) {
+    if (typeof from === 'object') {
+      await sharedWithYou.follow(from.shared, jump.target, (name, bytes, mime) => this.keepFile(name, bytes, mime))
       return
     }
-    const source = from === undefined ? (this.active?.path ?? null) : from
-    const root = this.rootAround(source)
+    const root = this.rootAround(from)
     if (!root) return
-    const path = jump.path ? insideSpace(root, jump.path) : await this.linkedOrMade(jump, root, source)
+    const path = jump.path ? insideSpace(root, jump.path) : await this.linkedOrMade(jump, root, from)
     if (!path) return
     const opener = openerFor(path, isUrlNote)
     if (opener === 'note' && !isMarkdownPath(path) && !PLAIN_TEXT.test(path)) {
@@ -3480,11 +3483,13 @@ class Workspace {
     if (line !== null) this.goto = { path, line }
   }
   goto = $state.raw<{ path: string | null; line: number } | null>(null)
-  private async linkedOrMade(jump: NoteJump, root: string, source: string | null): Promise<string | null> {
+  private async linkedOrMade(jump: NoteJump, root: string, from: Into): Promise<string | null> {
     const kind = jump.kind ?? 'wikilink'
-    const known = await links.targetWhenRead(orHere(source), { kind, target: jump.target })
+    const known = await links.targetWhenRead(from, { kind, target: jump.target })
     if (known !== null) return insideSpace(root, known)
-    return openerFor(jump.target, () => false) === 'note' ? this.makeLinked(jump.target, root, source, kind) : null
+    return openerFor(jump.target, () => false) === 'note'
+      ? this.makeLinked(jump.target, root, pathOf(from), kind)
+      : null
   }
   private async makeLinked(
     target: string,

@@ -5,7 +5,7 @@ import type { Answer, Query } from '@orden/scan/search/query'
 
 type BaseAsk = Parameters<NonNullable<NoteIndex['mountBase']>>[1]
 type FileDrawer = (card: HTMLElement, file: FileDrawing & { root: string }) => () => void
-type BaseMounter = (host: HTMLElement, ask: BaseAsk, from: Into, stranger: boolean) => () => void
+type BaseMounter = (host: HTMLElement, ask: BaseAsk, from: Into) => () => void
 interface DrawnPlane {
   relinked(change: (canvas: Canvas) => Canvas): string | null
 }

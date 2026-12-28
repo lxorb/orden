@@ -95,8 +95,9 @@ function nameOf(target: Target, call: Call): string {
 }
 const sourceOf = ({ draft, place, relative }: Target) => (draft ? docSource(draft) : sharedSource(place, relative))
 const FIELDS_AT_ONCE = 20
+const standsAt = ({ place, relative }: Target) => onDisk(place, relative || 'Untitled')
 function paperPlace(target: Target, call: Call) {
-  return { note: target.path, root: target.place.space.root, reach: agentReach(call) }
+  return { note: standsAt(target), root: target.place.space.root, reach: agentReach(call) }
 }
 async function pageReads(target: Target, canvas: Canvas, numbers: string | null, call: Call) {
   const pages = pagesOf(canvas)
@@ -116,7 +117,7 @@ export async function canvasShown(call: Call) {
   return {
     canvas: await canvasAt(target),
     pages: isPages(target),
-    path: target.path,
+    path: standsAt(target),
     root: target.place.space.root,
     name: nameOf(target, call),
     source: sourceOf(target),

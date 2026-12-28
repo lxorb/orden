@@ -1,4 +1,4 @@
-import { portOf, settingsWindow } from '@orden/contracts'
+import { type Into, portOf, settingsWindow } from '@orden/contracts'
 import type { LinkPress, NoteJump, NoteOpener } from '@orden/editor'
 import { howFor, linkAsk, type TabAsk, tabAsk } from './new-tab'
 import { asks, notice, viewport } from '../../ui-kit/src/api'
@@ -55,11 +55,11 @@ export function followHref(href: string, press: LinkPress): void {
   const page = webHref(href)
   if (page !== null) workspace.openPage(page, ask)
 }
-export function followNote(jump: NoteJump, press?: LinkPress, from?: string | null): void {
+export function followNote(jump: NoteJump, press: LinkPress | undefined, from: Into): void {
   asks()
   void workspace.followLink(jump, press ? linkAsk(press) : 'plain', from)
 }
-export function followNoteFrom(from: string | null): NoteOpener {
+export function followNoteFrom(from: Into): NoteOpener {
   return (jump, press) => followNote(jump, press, from)
 }
 const PLAIN: LinkPress = { button: MAIN, ctrlKey: false, metaKey: false, shiftKey: false }

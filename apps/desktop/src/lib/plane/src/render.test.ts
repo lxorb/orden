@@ -1,14 +1,14 @@
+import { HERE, type Into, pathOf } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 
 vi.mock('../../link-index/src/api', async () => {
   const { assetUrl, imageUrl } = await import('../../platform/src/api')
   return {
     links: {
-      reachedOf: (_from: string | null, link: { target: string }) =>
-        link.target.toLowerCase() === 'plan' ? 'Plan.md' : null,
+      reachedOf: (_from: Into, link: { target: string }) => (link.target.toLowerCase() === 'plan' ? 'Plan.md' : null),
     },
-    notePicture: (src: string, notePath: string | null, source: string) =>
-      src === 'kept.png' ? assetUrl('/space/pictures/kept.png') : imageUrl(src, notePath, source),
+    notePicture: (src: string, from: Into, source: string) =>
+      src === 'kept.png' ? assetUrl('/space/pictures/kept.png') : imageUrl(src, pathOf(from), source),
   }
 })
 const { cardHtml, fileShown, fileSource, fileUrl, keptByAccount, pageOfFile } = await import('./render')
@@ -32,18 +32,18 @@ describe('a card on the plane', () => {
     expect(html).toContain('href="Plan.md"')
   })
   test('draws the HTML in it, for a plane the reader drew', () => {
-    expect(cardHtml(HOSTILE, null, true)).toContain('<img src="x"> and <u>more</u>')
+    expect(cardHtml(HOSTILE, HERE, true)).toContain('<img src="x"> and <u>more</u>')
   })
   test('shows the HTML as characters, for a plane from anywhere else', () => {
-    const html = cardHtml(HOSTILE, null, false)
+    const html = cardHtml(HOSTILE, HERE, false)
     expect(html).not.toContain('<img src=')
     expect(html).not.toContain('<u>more</u>')
     expect(html).toContain('&lt;img src=x')
   })
   test('remembers the two answers apart', () => {
-    expect(cardHtml(HOSTILE, null, true)).toContain('<img src=')
-    expect(cardHtml(HOSTILE, null, false)).not.toContain('<img src=')
-    expect(cardHtml(HOSTILE, null, true)).toContain('<img src=')
+    expect(cardHtml(HOSTILE, HERE, true)).toContain('<img src=')
+    expect(cardHtml(HOSTILE, HERE, false)).not.toContain('<img src=')
+    expect(cardHtml(HOSTILE, HERE, true)).toContain('<img src=')
   })
 })
 describe('a picture in a card', () => {
@@ -65,13 +65,13 @@ describe('a picture in a card', () => {
 describe('a picture on the plane', () => {
   test('kept by the account is loaded from its address as it is', () => {
     const kept = 'https://sync.orden.so/i/ab12cd.png'
-    expect(fileUrl(kept, '/space')).toBe(kept)
-    expect(fileUrl('HTTP://example.com/a.png', '/space')).toBe('HTTP://example.com/a.png')
+    expect(fileUrl(kept, '/space/Board.canvas', '/space')).toBe(kept)
+    expect(fileUrl('HTTP://example.com/a.png', '/space/Board.canvas', '/space')).toBe('HTTP://example.com/a.png')
   })
   test('kept in the space is loaded from the space', () => {
-    expect(fileUrl('pictures/a.png', '/space')).toContain('pictures/a.png')
-    expect(fileUrl('pictures/a.png', '/space')).not.toBe('pictures/a.png')
-    expect(fileUrl('pictures/a.png', null)).toBe('pictures/a.png')
+    expect(fileUrl('pictures/a.png', '/space/Board.canvas', '/space')).toContain('pictures/a.png')
+    expect(fileUrl('pictures/a.png', '/space/Board.canvas', '/space')).not.toBe('pictures/a.png')
+    expect(fileUrl('pictures/a.png', HERE, null)).toBe('pictures/a.png')
   })
 })
 describe('a card the web app wrote before #364', () => {

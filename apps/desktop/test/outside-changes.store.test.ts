@@ -310,7 +310,7 @@ test("another program's change counts as made on this device, open or not, and o
 })
 test('a PDF another program changed is drawn again by its notebooks, and its highlights by its pages', async () => {
   const [paper, beside] = ['/s/Paper.pdf', '/s/Paper.pdf.highlights.json']
-  const drawnAs = (file: string) => paperEdition({ file, note: '/s/Paper.pages', root: '/s' })
+  const drawnAs = (file: string) => paperEdition({ file, note: '/s/Paper.pages', root: '/s', card: false })
   const [marks, edition] = [marksFromOutside(paper), drawnAs('Paper.pdf')]
   await modified(beside)
   await created(beside)

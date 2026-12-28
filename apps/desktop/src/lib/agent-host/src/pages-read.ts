@@ -5,7 +5,7 @@ import { fieldsOf, printedSize, type Read, scaled } from './page-fields'
 import { sheetOf, wordsOn } from './page-fields-pdf'
 
 export interface PaperPlace {
-  note: string | null
+  note: string
   root: string | null
   reach: Reach
 }
@@ -24,7 +24,7 @@ async function eachPage<T>(
     else byFile.set(page.file, [page])
   }
   for (const [file, sheets] of byFile) {
-    const at = { file, note: place.note, root: place.root }
+    const at = { file, note: place.note, root: place.root, card: false }
     const bytes = await paperBytesOf(at, place.reach).catch(() => null)
     const held = bytes ? await openBytes(bytes).catch(() => null) : null
     if (!held) continue

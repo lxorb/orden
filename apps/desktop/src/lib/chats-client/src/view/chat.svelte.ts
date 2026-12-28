@@ -1,6 +1,6 @@
 import { dayOf } from '../../../platform/src/api'
 import { type FileRef, may, type Member, type Message, type Post, type Who } from '@orden/chats'
-import { unawaited } from '@orden/contracts'
+import { type Into, unawaited } from '@orden/contracts'
 import type { Face } from '../../../accounts/src/api'
 import type { Box } from '../../../chat-kit/src/api'
 import { host } from './host'
@@ -53,6 +53,9 @@ export class ChatPage {
   }
   get entry(): ChatEntry | null {
     return this.view.entry
+  }
+  get home(): Into {
+    return this.entry?.path ?? { shared: this.entry?.file ?? this.id, vault: false }
   }
   get messages(): readonly Shown[] {
     return this.view.messages

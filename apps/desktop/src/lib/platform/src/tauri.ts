@@ -128,14 +128,18 @@ export function assetUrl(path: string): string {
   const file = internal.file?.(path) ?? path
   return host().__TAURI_INTERNALS__?.convertFileSrc?.(file) ?? file
 }
-const ASSET_PROTOCOL = /^(?:asset:\/\/localhost\/|https?:\/\/asset\.localhost\/)/i
+const INLINED = /^(?:data|blob):/i
+const WEB = 'https://orden.so'
 export function assetPath(url: string): string | null {
   if (!isNative) return placedAsset(url) ?? named(url)
-  if (!ASSET_PROTOCOL.test(url)) return null
+  if (INLINED.test(url) || !URL.canParse(url, WEB)) return null
+  const { protocol, hostname, href } = new URL(url, WEB)
+  if (protocol !== 'asset:' && hostname !== 'asset.localhost') return null
+  const path = href.replace(/^[^/]*\/\/[^/]*\//, '').split(/[?#]/)[0] ?? ''
   try {
-    return decodeURIComponent(url.replace(ASSET_PROTOCOL, '').split(/[?#]/)[0] ?? '') || null
+    return decodeURIComponent(path) || null
   } catch {
-    return null
+    return path
   }
 }
 export function joinPath(dir: string, relative: string): string {

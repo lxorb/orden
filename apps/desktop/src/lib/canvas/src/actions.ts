@@ -99,6 +99,7 @@ import { CanvasStore } from './store.svelte'
 import { tools } from './tools.svelte'
 import type { NoteDoc } from '../../documents/src/api'
 import { pageLock } from '../../page-lock/src/api'
+import { placeOf } from '../../sharing/src/api'
 import { NOTCH, turned, turnOf } from '../../camera/src/api'
 import { type Keystroke, DIVIDER, LOCK_MARK, type MenuEntry, type MenuItem, prompt, busy } from '../../ui-kit/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
@@ -557,7 +558,7 @@ function ownBox(tool: PutTool, at: Point): Box {
   const { width, height } = ownSize(tool)
   return placedAt(at, width, height)
 }
-const canvasRoot = (store: CanvasStore): string | null => workspace.rootAround(store.path)
+const canvasRoot = (store: CanvasStore): string | null => workspace.rootAround(placeOf(store.note))
 function storedFile(store: CanvasStore, notePath: string | null, stored: string): string | null {
   const root = canvasRoot(store)
   return accountAddress(stored) ?? (root && notePath ? spaceRelative(root, notePath, stored) : stored)
@@ -751,14 +752,7 @@ function cropRow(store: CanvasStore, card: CanvasNode | undefined, view: MenuVie
 }
 const EXPORTS = { png: exportCanvasPng, svg: exportCanvasSvg, pdf: exportCanvasPdf }
 function exportAs(store: CanvasStore, view: MenuView, how: keyof typeof EXPORTS) {
-  const drawing = () => ({
-    canvas: store.canvas,
-    palette: view.palette,
-    path: view.path,
-    root: canvasRoot(store),
-    name: view.name,
-    trusted: view.trusted,
-    reach: EVERYWHERE,
-  })
-  busy.start('Exporting', () => EXPORTS[how](drawing(), undefined), `export-${how}`)
+  const { palette, name, trusted } = view
+  const at = () => ({ canvas: store.canvas, root: canvasRoot(store), palette, name, trusted, reach: EVERYWHERE })
+  busy.start('Exporting', () => EXPORTS[how]({ ...at(), path: placeOf(store.note) }, undefined), `export-${how}`)
 }

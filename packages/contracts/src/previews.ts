@@ -1,4 +1,5 @@
 import type { Reach } from './shell'
+import type { Into } from './workspace'
 export interface PreviewedTab {
   readonly id: string
   readonly doc: string
@@ -22,9 +23,8 @@ export type PlaneLook =
 export interface PlaneShown {
   readonly text: string
   readonly name: string
-  readonly path: string | null
+  readonly path: Into
   readonly root: string | null
-  readonly note: string | null
   readonly look?: PlaneLook
 }
 interface PlanePicturePort {
@@ -34,7 +34,7 @@ interface PlanePicturePort {
 export interface NoteShown {
   readonly source: string
   readonly name: string
-  readonly path: string | null
+  readonly path: Into
 }
 interface NotePicturePort {
   readonly png: (

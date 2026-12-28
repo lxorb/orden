@@ -18,6 +18,7 @@ import {
   fetchedAhead,
   onceLoaded,
   OPENCODE_GROUPS,
+  pathOf,
   pressLoaded,
 } from '@orden/contracts'
 import { agentVerbTables } from './agent-verb-table'
@@ -26,7 +27,7 @@ import { askPart, loadRewriteSheet, rewritingStore } from './ai-chat/src/api'
 import { outlinePart } from './pages/src/api'
 import { scratchpadPart } from './scratchpad/src/api'
 import { iconChoice } from './icon-picker/src/api'
-import { pathOf, serveLinks } from './link-index/src/api'
+import { serveLinks } from './link-index/src/api'
 import { loadSearchPanel, search, searched, searchFrom, showSearch } from './search/src/api'
 import { keyboardDoors, notice, overlayScrollbar, partView, reloadWhen } from './ui-kit/src/api'
 import { samePath, idle, isDesktop } from './platform/src/api'

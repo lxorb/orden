@@ -38,9 +38,8 @@ test('a canvas set into a note is drawn by whoever draws planes, from the note i
     {
       text: '{"nodes":[],"edges":[]}',
       name: 'Board.canvas',
-      path: 'Board.canvas',
+      path: '/space/Board.canvas',
       root: '/space',
-      note: '/space/Board.canvas',
     },
   ])
 })
@@ -50,7 +49,7 @@ test('a canvas set into a note is drawn again when it changes, once, also after 
   const file = { kind: 'canvas', path: 'Plan.canvas', root: '/space', page: null } as const
   const drawn = async (times: number) => {
     await vi.waitFor(() => {
-      expect(asked.filter((one) => one.path === 'Plan.canvas')).toHaveLength(times)
+      expect(asked.filter((one) => one.path === '/space/Plan.canvas')).toHaveLength(times)
     })
     await vi.waitFor(() => {
       expect(card.querySelectorAll('svg')).toHaveLength(1)

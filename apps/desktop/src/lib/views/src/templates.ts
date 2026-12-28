@@ -1,6 +1,6 @@
 import FileText from 'lucide/dist/esm/icons/file-text.mjs'
 import { bodyFor } from '@orden/markdown/note-name'
-import { sayNotice } from '@orden/contracts'
+import { type Into, sayNotice } from '@orden/contracts'
 import { protection } from '../../protect/src/api'
 import { fillTemplate, withoutTemplateKeys } from '@orden/bases'
 import { NO_TEMPLATE } from '@orden/bases/agent'
@@ -25,7 +25,7 @@ import { clockHere } from './days'
 
 export const templatesFolder = async (root: string): Promise<string> => (await vaultTemplates(root)) || 'Templates'
 type Home = { root: string } | null
-export const homeOf = (file: string | null): Home => rootedAt(workspace.spaces, workspace.rootAround(file)) ?? null
+export const homeOf = (from: Into): Home => rootedAt(workspace.spaces, workspace.rootAround(from)) ?? null
 async function notesIn(root: string): Promise<{ path: string; relative: string; name: string }[]> {
   if (samePath(root, workspace.activeSpace?.root))
     return workspace.notes.map(({ path, name }) => ({ path, relative: relativeTo(root, path), name }))

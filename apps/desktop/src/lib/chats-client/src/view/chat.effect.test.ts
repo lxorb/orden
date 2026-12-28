@@ -27,6 +27,18 @@ test('sending puts the reader at the end, with the newest messages, wherever the
   expect(page.view.atEnd).toBe(true)
   page.close()
 })
+test('a chat stands at its file, and one with no file here at its own place on the account', async () => {
+  const { page } = await conversation()
+  const { entry } = page
+  if (!entry) throw new Error('no entry')
+  const asked = vi.spyOn(page.view, 'entry', 'get')
+  const homes = [entry, { ...entry, path: null, file: 'n1' }, null].map((one) => {
+    asked.mockReturnValue(one)
+    return page.home
+  })
+  expect(homes).toEqual([entry.path, { shared: 'n1', vault: false }, { shared: page.id, vault: false }])
+  page.close()
+})
 test('a jump to a message of the chat takes away replies that cover it, and leaves replies beside it (lxorb/orden-issues#2560)', async () => {
   const { page, mine, theirs } = await conversation()
   for (const narrow of [true, false]) {

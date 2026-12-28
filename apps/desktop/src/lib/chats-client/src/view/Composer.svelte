@@ -30,11 +30,10 @@
 
   const {
     page,
-    path,
     parent,
     onrows,
     onescape,
-  }: { page: ChatPage; path: string | null; parent?: string; onrows?: () => void; onescape?: () => void } = $props()
+  }: { page: ChatPage; parent?: string; onrows?: () => void; onescape?: () => void } = $props()
   const draftKey = $derived(draftKeyOf(page.id, parent))
   const doing = $derived(parent ? null : page.doing)
   const quoted = $derived(doing?.t === 'quote' ? doing.message : null)
@@ -59,8 +58,8 @@
   let dropped = $state<string | null>(null)
   function linkedNote(words: string): string | null {
     const target = /\[\[([^\]|#^]+)/.exec(words)?.[1]?.trim()
-    const root = chatsHost().rootHolding(path)
-    const found = target ? chatsHost().linkTarget(path, target) : null
+    const root = chatsHost().rootHolding(page.home)
+    const found = target ? chatsHost().linkTarget(page.home, target) : null
     return found && root ? insideSpace(root, found) : null
   }
   const lookForNote = afterQuiet(() => {
@@ -104,8 +103,7 @@
     }
   })
   function start({ createEditor, modeEffects }: typeof Kit, into: HTMLDivElement): () => void {
-    const notes = chatsHost().noteIndex(path)
-    const openNote = chatsHost().noteOpener(path)
+    const notes = chatsHost().noteIndex(page.home)
     const writeLink = chatsHost().writeLink()
     const keys = chatsHost().editorKeys()
     const held = !!first && document.activeElement === first
@@ -120,7 +118,7 @@
         lit.set(0)
       },
       ...(notes ? { notes } : {}),
-      ...(openNote ? { openNote } : {}),
+      openNote: (jump, press) => chatsHost().followNote(page.home, jump, press),
       ...(writeLink ? { writeLink } : {}),
       openLink: (href, press) => chatsHost().followHref(href, press),
       ...(keys ? { shortcuts: keys } : {}),
@@ -153,7 +151,7 @@
     }
   }
   $effect(() => {
-    const index = chatsHost().noteIndex(path)
+    const index = chatsHost().noteIndex(page.home)
     if (kit && editor && index) kit.setNoteIndex(editor, index)
   })
   $effect(() => {
@@ -179,7 +177,7 @@
     focus()
   }
   export function addNotes(paths: readonly string[]): void {
-    const index = chatsHost().noteIndex(path)
+    const index = chatsHost().noteIndex(page.home)
     const write = chatsHost().writeLink()
     if (!index || !write) return
     void pressLoaded(noteLinking).then(({ noteLinks }) => insert(`${noteLinks(index, paths, write)} `))

@@ -40,6 +40,8 @@ import { roleFor } from '@orden/sync-core'
 import type { NoteDoc } from '../../documents/src/api'
 import { keeping } from '../../file-ops/src/api'
 import {
+  HERE,
+  type Into,
   providePort,
   sayNotice,
   type SharedNote,
@@ -230,8 +232,10 @@ export async function trustAgain(space: WorkspaceSpace): Promise<void> {
   await api.trustSpace(me, id)
   await account.loadSpaces().catch(quietly)
 }
-export const sharedFromVault = ({ shared }: NoteDoc): boolean =>
-  shared !== null && !!sharedWithYou.rootOf(shared)?.space.vault
+export function placeOf({ path, shared }: { path: string | null; shared: string | null }): Into {
+  if (path !== null) return path
+  return shared === null ? HERE : { shared, vault: !!sharedWithYou.rootOf(shared)?.space.vault }
+}
 export const trustsHtmlAt = (path: string | null): boolean => account.guest === null && !reachedByOthers(path)
 export const trustsHtmlIn = ({ pasted, shared, path }: NoteDoc): boolean =>
   !pasted && shared === null && trustsHtmlAt(path)

@@ -1,4 +1,4 @@
-import { providePort, WriteRefused } from '@orden/contracts'
+import { HERE, providePort, WriteRefused } from '@orden/contracts'
 import { readBase, type Value } from '@orden/bases'
 import { expect, test, vi } from 'vitest'
 import { noteRow } from './fixture'
@@ -72,7 +72,7 @@ test('a note added to a base in a folder shared to be read is told so and nothin
   const said: string[] = []
   const told = providePort('shell.notice', { say: (words: string) => said.push(words) })
   try {
-    expect(await addNote(readBase('views:\n  - type: table\n    name: All\n'), 0, null, { title: 'Plan' })).toBeNull()
+    expect(await addNote(readBase('views:\n  - type: table\n    name: All\n'), 0, HERE, { title: 'Plan' })).toBeNull()
   } finally {
     told()
   }
@@ -82,7 +82,7 @@ test('a note whose template is gone is not made, and the reader is told', async 
   const { NO_TEMPLATE } = await import('@orden/bases/agent')
   const said: string[] = []
   const told = providePort('shell.notice', { say: (words: string) => said.push(words) })
-  expect(await addNote(readBase('orden: { template: "[[Gone]]" }'), 0, null, { title: 'Plan' })).toBeNull()
+  expect(await addNote(readBase('orden: { template: "[[Gone]]" }'), 0, HERE, { title: 'Plan' })).toBeNull()
   told()
   expect(said).toEqual([NO_TEMPLATE])
 })

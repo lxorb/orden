@@ -49,8 +49,8 @@ test('a note shared from another account reads its due dates as its own space do
   await links.build('/Brain')
   await links.seeVault('/Brain')
   expect(links.index(HERE).dueReads).toBe('deadline')
-  expect(links.index(HERE, true).dueReads).toBeUndefined()
-  expect(links.index(HERE, 'vault').dueReads).toBe('deadline')
+  expect(links.index({ shared: 'theirs', vault: false }).dueReads).toBeUndefined()
+  expect(links.index({ shared: 'theirs', vault: true }).dueReads).toBe('deadline')
 })
 test('a note open from another space reads its due dates as that space does', async () => {
   marks.add('/Other')

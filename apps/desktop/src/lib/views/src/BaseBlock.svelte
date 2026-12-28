@@ -12,18 +12,16 @@
     file = null,
     view,
     from,
-    stranger = false,
     title,
   }: {
     code?: string | null
     file?: string | null
     view?: string | undefined
     from: Into
-    stranger?: boolean
     title: string
   } = $props()
   const made = untrack(() => {
-    const source = file !== null ? fileSource(file, view, () => rowAt(from)) : fenceSource(code ?? '', from, stranger)
+    const source = file !== null ? fileSource(file, view, () => rowAt(from)) : fenceSource(code ?? '', from)
     const live = new LiveView(source)
     return { live, kit: kitFor(live, file, true) }
   })

@@ -1,4 +1,4 @@
-import { unawaited } from '@orden/contracts'
+import { type Into, unawaited } from '@orden/contracts'
 import {
   answer as answered,
   type Answer,
@@ -22,8 +22,7 @@ export interface Source {
   scope: string | null
   load(): Promise<Base>
   change(edit: (base: Base) => Base | null): Promise<boolean>
-  path?: string | null
-  stranger?: boolean
+  from: Into
   fixed?: () => boolean
   self?: () => Row | undefined
   view?: string | undefined
@@ -59,8 +58,8 @@ export class LiveView {
   private writing: Promise<unknown> = Promise.resolve()
   private readonly quiet = whenQuiet(() => (this.searched = this.typed.trim()), SEARCH_QUIET)
   fixed = $state(false)
-  get writtenAt(): string | null {
-    return this.source.path ?? null
+  get writtenAt(): Into {
+    return this.source.from
   }
   constructor(private readonly source: Source) {
     const shown = source.shown?.()
@@ -102,7 +101,7 @@ export class LiveView {
     try {
       const loaded = await this.source.load()
       if (asked !== this.loads || this.changing > 0) return
-      const base = guardedAt(loaded, this.source.path ?? null, this.source.stranger)
+      const base = guardedAt(loaded, this.writtenAt)
       if (!base) throw new Error('refused')
       this.fixed = this.source.fixed?.() ?? false
       const shown = this.view && this.followed(this.at)

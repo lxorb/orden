@@ -46,11 +46,11 @@ describe('the link index', () => {
   test('draws what a note shows through the services the app lends it', async () => {
     const asked: string[] = []
     serveLinks({
-      html: (text, path) => Promise.resolve(`<p>${text} ${String(path)}</p>`),
+      html: (text, path) => Promise.resolve(`<p>${text} ${JSON.stringify(path)}</p>`),
       bases: () => Promise.resolve(() => () => void asked.push('base stopped')),
     })
     const index = spaceLinks().index(FRONT)
-    await expect(index.render?.('words', null)).resolves.toBe(`<p>words ${String(FRONT)}</p>`)
+    await expect(index.render?.('words', null)).resolves.toBe(`<p>words ${JSON.stringify(FRONT)}</p>`)
     const stop = index.mountBase?.({} as HTMLElement, { code: 'filter' })
     await new Promise((resolve) => setTimeout(resolve))
     stop?.()

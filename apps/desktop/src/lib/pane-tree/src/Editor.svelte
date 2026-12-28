@@ -25,7 +25,7 @@
     trustedMarkupEffect,
   } from '@orden/editor'
   import { pickedLink } from '../../link-format/src/api'
-  import { links, notePicture, orHere } from '../../link-index/src/api'
+  import { links, notePicture } from '../../link-index/src/api'
   import { foldsKeyboard, type Handoff, type Parked } from './editor-states'
   import { headOf } from './head-mount'
   import { firstScreen } from '../../first-screen/src/api'
@@ -40,7 +40,7 @@
     viewport,
   } from '../../ui-kit/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
-  import { pastesMarkup, sharedFromVault, sharedWithYou, trustsHtmlIn } from '../../sharing/src/api'
+  import { pastesMarkup, placeOf, sharedWithYou, trustsHtmlIn } from '../../sharing/src/api'
   import { pageLock } from '../../page-lock/src/api'
   import type { Tab } from '../../documents/src/api'
   import {
@@ -75,7 +75,8 @@
     onfindslow: (view: EditorView) => void
   } = $props()
   const rise = firstScreen.rise()
-  const index = $derived(links.index(orHere(tab.path), sharedFromVault(tab.note) ? 'vault' : tab.note.shared !== null))
+  const noteAt = $derived(placeOf(tab.note))
+  const index = $derived(links.index(noteAt))
   const editable = $derived(pageLock.editable(tab.note))
   const trusted = $derived(trustsHtmlIn(tab.note))
   const cover = $derived(keptCoverOf(tab.path))
@@ -84,14 +85,14 @@
   let bar: OverlayScrollbar | undefined
   async function previewCard(into: HTMLElement, note: PreviewNote): Promise<(() => void) | null> {
     if (workspace.activeSpace?.root === undefined) return null
-    const from = tab.path
+    const from = noteAt
     const { mountPreview } = await import('./preview-card')
     return mountPreview(into, note, from)
   }
   function resolveImage(src: string, wikilink = false): string {
     const { shared } = tab.note
-    if (shared !== null && !isRemote(src)) return sharedWithYou.picture(shared, src, wikilink) ?? src
-    return notePicture(src, tab.path, tab.drawn, wikilink)
+    const theirs = shared !== null && !isRemote(src) ? sharedWithYou.picture(shared, src, wikilink) : null
+    return theirs ?? notePicture(src, noteAt, tab.drawn, wikilink)
   }
   const options = (): StateOptions => ({
     imageNotes: { note: pictureNote, heard: onPicturesMoved },
@@ -105,9 +106,9 @@
     openLink: followHref,
     onSelection: chose,
     notes: index,
-    openNote: (jump, press) => followNote(jump, press, tab.path),
+    openNote: (jump, press) => followNote(jump, press, noteAt),
     openTag: (tag) => searching()?.show(`tag:${tag}`),
-    nameBlock: (path, line) => links.nameBlock(path, line, orHere(tab.path)),
+    nameBlock: (path, line) => links.nameBlock(path, line, noteAt),
     writeLink: pickedLink,
     carriedNotes: (transfer) => workspace.carriedNotes(transfer),
     carriedFiles: carriedIntoNotes,

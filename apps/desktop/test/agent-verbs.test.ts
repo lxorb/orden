@@ -1169,7 +1169,8 @@ describe('what an agent draws or reads besides', () => {
       for (const reach of pictured) {
         if (!reach) throw new Error('drawn with no reach')
         expect(PATHS.filter((path) => reach(path))).toEqual(reached)
-        const drawn = await Promise.all([...PATHS, ...Object.keys(LINKS)].map((path) => assetWithin(reach)(path)))
+        const within = assetWithin({ path: '/s/Work/Plan.md', reach })
+        const drawn = await Promise.all([...PATHS, ...Object.keys(LINKS)].map((path) => within(path)))
         expect([...new Set(drawn)].filter((path) => path !== null)).toEqual(reached)
         expect(await reachedAt(reach, '/s/Work/away.png')).toBeNull()
       }

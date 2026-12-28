@@ -1,6 +1,7 @@
 <script lang="ts">
+  import type { Into } from '@orden/contracts'
   import type { Box } from '../../plane/src/api'
-  import { holdPaper } from '../../pdf/src/api'
+  import { holdPaper, type PaperAt } from '../../pdf/src/api'
   import { FileMark } from '../../marks/src/api'
   import { pixelRatio } from '../../ui-controls/src/api'
   import { ShownPaper } from './shown-paper.svelte'
@@ -16,7 +17,7 @@
   }: {
     file: string
     page?: number
-    note: string | null
+    note: Into
     root: string | null
     box?: Box | null
     scale?: number
@@ -24,7 +25,7 @@
   } = $props()
   let wide = $state(0)
   let tall = $state(0)
-  const at = $derived({ file, note, root })
+  const at: PaperAt = $derived({ file, note, root, card: true })
   const asked = $derived({ at, number: page })
   const shown: ShownPaper = new ShownPaper(
     () => asked,

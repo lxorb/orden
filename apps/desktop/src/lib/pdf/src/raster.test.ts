@@ -35,7 +35,7 @@ afterEach(() => {
   paper.asked = 0
   drawn.mockClear()
 })
-const AT = { file: 'Paper.pdf', note: '/n/P.pages', root: '/n' }
+const AT = { file: 'Paper.pdf', note: '/n/P.pages', root: '/n', card: false }
 test('a page let go of on the way is drawn again', async () => {
   paper.widths = [0, 100]
   expect(await paperPicture(AT, 1)).toBe('data:image/png;base64,AA==')

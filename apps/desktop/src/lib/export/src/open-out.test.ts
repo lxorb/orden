@@ -13,6 +13,7 @@ vi.mock('../../workspace/src/api', () => ({
         note: { path: '/space/Board.canvas', shared: null },
       }
     },
+    placeInFront: '/space/Board.canvas',
     rootAround: () => '/space',
   },
 }))
@@ -27,7 +28,6 @@ test.each([true, false])('the open document goes out saying whether it is truste
     name: 'Board.canvas',
     path: '/space/Board.canvas',
     root: '/space',
-    shared: null,
     trusted,
   })
 })

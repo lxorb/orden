@@ -1,4 +1,4 @@
-import { type DialogAnswer, EVERYWHERE, type Reach } from '@orden/contracts'
+import { type DialogAnswer, EVERYWHERE, type Into, type Reach, reachOf } from '@orden/contracts'
 import { busy } from '../../ui-kit/src/api'
 import {
   asked,
@@ -46,9 +46,9 @@ export const inlinedOnly = (html: string): string =>
 export const SHEET_POLICY = contentPolicy(' asset: http://asset.localhost')
 export type Resolve = (src: string) => Promise<string | null>
 export const assetWithin =
-  (reach: Reach): Resolve =>
+  ({ path, reach }: { path: Into; reach: Reach }): Resolve =>
   (src) =>
-    reachedAt(reach, foldedPath(assetPath(src) ?? src))
+    reachedAt(reachOf(path, reach), foldedPath(assetPath(src) ?? src))
 const PLACED = /(<(?:img|audio|video|source)\b[^>]*?\bsrc="|<image\b[^>]*?\bhref=")([^"]*)(")/g
 const AWAY = /^(?:data:|blob:|https?:|\/\/)/i
 const kept = (src: string): boolean => src.startsWith('blob:') || isKeptPicture(src.replace(/[?#].*$/, ''))

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import type { Into } from '@orden/contracts'
   import { type PageNode, rulingStep } from '@orden/markdown/canvas'
   import { arriving, boxStyle, partStyle, ShownPaper } from '../../canvas/src/api'
   import { type Box, boxOf, overlaps } from '../../plane/src/api'
@@ -8,6 +9,7 @@
     COLOURS,
     type Highlight,
     linksOf,
+    type PaperAt,
     paperEdition,
     type PaperLink,
     type PaperView,
@@ -25,9 +27,8 @@
     page,
     number,
     unit,
-    notePath,
+    note,
     root,
-    shared = null,
     seen = null,
     still = true,
     marks = [],
@@ -40,9 +41,8 @@
     page: PageNode
     number: number
     unit: number
-    notePath: string | null
+    note: Into
     root: string | null
-    shared?: string | null
     seen?: Box | null
     still?: boolean
     marks?: readonly Highlight[]
@@ -59,8 +59,8 @@
   const paperFile = $derived(page.file)
   const paperNumber = $derived(page.page)
   const sheetWide = $derived(page.width)
-  const backed = $derived(
-    paperFile && paperNumber ? { at: { file: paperFile, note: notePath, root, shared }, number: paperNumber } : null,
+  const backed: { at: PaperAt; number: number } | null = $derived(
+    paperFile && paperNumber ? { at: { file: paperFile, note, root, card: false }, number: paperNumber } : null,
   )
   const paper = new ShownPaper(
     () => backed,

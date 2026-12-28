@@ -1,3 +1,4 @@
+import type { Into } from '@orden/contracts'
 import type { RenderOptions } from '@orden/markdown'
 import { attributeText, escapeAll } from '@orden/markdown/html'
 import { viewHtml } from '../../chat-kit/src/api'
@@ -44,7 +45,7 @@ export function withCodeBars(html: string, copy: string, sized = false): string 
     )
   })
 }
-function pictures(html: string, from: string | null, shown: ReadonlySet<string>): string {
+function pictures(html: string, from: Into, shown: ReadonlySet<string>): string {
   return html.replace(PICTURE, (whole, attributes: string) => {
     const written = /\bsrc="([^"]*)"/.exec(attributes)?.[1] ?? ''
     const src = attributeText(written)
@@ -68,7 +69,7 @@ export interface AnswerOptions {
   resolveLink?: LinkResolver
   copy?: string
   live?: boolean
-  from?: string | null
+  from?: Into
   shown?: ReadonlySet<string>
 }
 export const LINES_A_GROUP = 50
@@ -104,7 +105,7 @@ export function answerHtml(markdown: string, options: AnswerOptions = {}): strin
   if (options.resolveLink) render.resolveLink = options.resolveLink
   const drawn = pictures(
     viewHtml(markdown, render, { live: options.live === true, draws: drawsHere }).replace(MEDIA, ''),
-    options.from ?? null,
+    options.from ?? '',
     options.shown ?? new Set(),
   )
   const html = options.live ? inLineGroups(drawn) : drawn

@@ -42,16 +42,10 @@
   function planeOf(node: HTMLElement, text: string) {
     void (async () => {
       const port = portOf('canvas.pictures')
-      if (!port.ok) return
-      const path = shown?.path ?? null
-      const space = path ? workspace().spaces.find((one) => withinSpace(one.root, path) !== null) : null
-      const svg = await port.value.svg({
-        text,
-        name: shown ? nameOf(shown.path) : '',
-        path: space && path ? withinSpace(space.root, path) : null,
-        root: space?.root ?? null,
-        note: path,
-      })
+      if (!port.ok || !shown) return
+      const { path } = shown
+      const space = workspace().spaces.find((one) => withinSpace(one.root, path) !== null)
+      const svg = await port.value.svg({ text, name: nameOf(path), path, root: space?.root ?? null })
       await tick()
       if (svg !== null && node.isConnected) node.innerHTML = svg
     })()

@@ -1,34 +1,42 @@
+import { type Into, placeKey, reachOf } from '@orden/contracts'
 import { type EmbeddedNote, renderMarkdown } from '@orden/markdown'
 import { pageOfSubpath } from '@orden/markdown/canvas'
 import { embedKind, isTabFile, parseWikilink, sectionOf } from '@orden/markdown/links'
 import { BASE } from '../../accounts/src/api'
 import { accountAddress } from '../../workspace/src/api'
-import { isPicturePath, assetUrl, heldPicture, imageUrl, joinPath, picturesDrawn } from '../../platform/src/api'
+import {
+  isPicturePath,
+  assetUrl,
+  heldPicture,
+  imageUrl,
+  joinPath,
+  picturesDrawn,
+  shownIn,
+} from '../../platform/src/api'
 import { enginesArrived } from './engines.svelte'
-import { links, orHere } from '../../link-index/src/api'
+import { links } from '../../link-index/src/api'
 import { pointer, withPictures } from '../../reading/src/api'
 import { ticked } from './tick'
 
 const MOST = 600
 const cache = new Map<string, string>()
 let at = -1
-export function cardHtml(text: string, canvasPath: string | null, trusted: boolean): string {
+export function cardHtml(text: string, path: Into, trusted: boolean): string {
   if (at !== links.version) {
     at = links.version
     cache.clear()
   }
-  const key = `${trusted ? 'own' : 'theirs'}\n${enginesArrived()}\n${String(picturesDrawn())}\n${canvasPath ?? ''}\n${text}`
+  const key = `${trusted ? 'own' : 'theirs'}\n${enginesArrived()}\n${String(picturesDrawn())}\n${placeKey(path)}\n${text}`
   const held = cache.get(key)
   if (held !== undefined) return held
-  const card = { text, path: orHere(canvasPath) } as const
   const html = ticked(
     withPictures(
       renderMarkdown(text, {
         footnotes: true,
         escapeHtml: !trusted,
-        resolveLink: pointer(card),
+        resolveLink: pointer({ text, path }),
       }),
-      card,
+      { text, path },
     ),
   )
   if (cache.size >= MOST) cache.clear()
@@ -39,11 +47,11 @@ export { isPicturePath as isPicture }
 export function pageOfFile(node: { subpath?: string }): number {
   return pageOfSubpath(node.subpath) ?? 1
 }
-export function fileUrl(file: string, root: string | null): string {
+export function fileUrl(file: string, from: Into, root: string | null): string {
   const held = heldPicture(file)
   if (held) return held
-  if (/^https?:\/\//i.test(file)) return imageUrl(file)
-  return root ? assetUrl(joinPath(root, file)) : file
+  const url = /^https?:\/\//i.test(file) ? imageUrl(file) : root ? assetUrl(joinPath(root, file)) : file
+  return shownIn(reachOf(from), url)
 }
 export function keptByAccount(file: string, signedIn: boolean): string | null {
   if (!signedIn || !/^i\/[0-9a-f]{64}\.[a-z0-9]+$/i.test(file)) return null
@@ -60,13 +68,9 @@ export function fileShown(file: string): FileShown {
   if (kind === 'pdf') return 'pdf'
   return isTabFile(bare) ? 'file' : 'words'
 }
-export async function fileSource(
-  file: string,
-  canvasPath: string | null = null,
-  subpath?: string,
-): Promise<EmbeddedNote | null> {
+export async function fileSource(file: string, from: Into, subpath?: string): Promise<EmbeddedNote | null> {
   if (fileShown(file) !== 'words') return null
-  const note = await links.embedNote(file, orHere(canvasPath), true)
+  const note = await links.embedNote(file, from, true)
   const named = subpath ? parseWikilink(`x${subpath}`) : null
   if (!note || !named) return note
   const text = sectionOf(note.text, named)

@@ -1,8 +1,17 @@
 import type { Entry } from './item'
+import { EVERYWHERE, NOWHERE, type Reach } from './shell'
 import type { SyncFileOp } from './sync-client'
 
 export const HERE = Symbol('the space in front')
-export type Into = string | typeof HERE
+interface Theirs {
+  readonly shared: string
+  readonly vault: boolean
+}
+export type Into = string | typeof HERE | Theirs
+export const pathOf = (from: Into): string | null => (typeof from === 'string' ? from : null)
+export const reachOf = (from: Into, reach: Reach = EVERYWHERE): Reach => (typeof from === 'object' ? NOWHERE : reach)
+export const placeKey = (from: Into): string =>
+  typeof from === 'object' ? `\0${from.shared}\n${String(from.vault)}` : (pathOf(from) ?? '')
 interface TextChange {
   readonly from: number
   readonly to: number

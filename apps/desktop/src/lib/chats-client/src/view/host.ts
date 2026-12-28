@@ -1,5 +1,5 @@
 import type { Message } from '@orden/chats'
-import type { OpenHow } from '@orden/contracts'
+import type { Into, OpenHow } from '@orden/contracts'
 import type { KeyOverrides, LinkPress, LinkWrite, ModeSettings, NoteIndex, NoteOpener } from '@orden/editor'
 import type { Component } from 'svelte'
 import type { Grip } from '../../../ui-kit/src/api'
@@ -32,13 +32,13 @@ export interface ChatsView {
   rename(path: string, name: string): Promise<void>
   carried(transfer: DataTransfer | null): { notes: readonly string[]; address: string | null }
   followHref(href: string, press: LinkPress): void
-  openRelative(relative: string, from: string | null): void
-  rootHolding(path: string | null): string | null
-  linkTarget(from: string | null, target: string): string | null
+  openRelative(relative: string, from: Into): void
+  rootHolding(from: Into): string | null
+  linkTarget(from: Into, target: string): string | null
   linksVersion(): number
   locksSeen(): string
-  noteIndex(path: string | null): NoteIndex | undefined
-  noteOpener(from: string | null): NoteOpener | undefined
+  noteIndex(from: Into): NoteIndex | undefined
+  followNote(from: Into, ...asked: Parameters<NoteOpener>): void
   writeLink(): ((target: LinkWrite) => string) | undefined
   editorModes(): ModeSettings | null
   noteLocked(path: string): boolean
@@ -96,7 +96,7 @@ const NOWHERE: ChatsView = {
   linksVersion: () => 0,
   locksSeen: () => '',
   noteIndex: () => undefined,
-  noteOpener: () => undefined,
+  followNote: () => undefined,
   writeLink: () => undefined,
   editorModes: () => null,
   noteLocked: () => false,

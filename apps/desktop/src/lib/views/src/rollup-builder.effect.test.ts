@@ -1,4 +1,5 @@
 import { type Base, readBase, readRollup } from '@orden/bases'
+import { HERE } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { expect, test, vi } from 'vitest'
 import { noteRow } from './fixture'
@@ -7,6 +8,7 @@ import RollupBuilder from './RollupBuilder.svelte'
 
 test('a new rollup keeps what was picked, and leaves a formula of its name that came meanwhile alone', async () => {
   const store = new LiveView({
+    from: HERE,
     scope: null,
     load: () => new Promise<Base>(() => undefined),
     change: () => Promise.resolve(true),

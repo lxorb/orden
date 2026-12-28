@@ -93,7 +93,7 @@
   import { tools } from './tools.svelte'
   import { followNote, workspace } from '../../workspace/src/api'
   import { dur, fade } from '../../platform/src/api'
-  import { trustsHtmlIn, sharedFromVault } from '../../sharing/src/api'
+  import { placeOf, trustsHtmlIn } from '../../sharing/src/api'
   import { pageLock } from '../../page-lock/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import type { Tab } from '../../documents/src/api'
@@ -737,10 +737,9 @@
       {#each drawnCards as node (node.id)}
         <CanvasNode
           {node}
-          canvasPath={tab.path}
+          canvasPath={placeOf(tab.note)}
           trusted={trustsHtmlIn(tab.note)}
-          vault={sharedFromVault(tab.note)}
-          root={workspace.rootAround(tab.path)}
+          root={workspace.rootAround(placeOf(tab.note))}
           picked={picked.has(node.id)}
           dimmed={narrowed && !picked.has(node.id)}
           paper={onPaper(node, papers)}

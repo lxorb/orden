@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { OpenHow } from '@orden/contracts'
+  import { HERE, type OpenHow } from '@orden/contracts'
   import { neighbourhood, type NoteGraph, without } from '../../graph/src/api'
   import { Mascot } from '../../mascot/src/api'
   import { account } from '../../accounts/src/api'
@@ -68,7 +68,7 @@
     <Graph
       graph={around}
       current={workspace.panelNote}
-      onopen={(target: string, how: OpenHow) => workspace.openRelative(target, how)}
+      onopen={(target: string, how: OpenHow) => workspace.openRelative(target, how, HERE)}
       onescape={() => onlist?.()}
     />
   {:catch}

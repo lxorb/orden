@@ -1,4 +1,4 @@
-import { portOf, untilLoaded } from '@orden/contracts'
+import { HERE, portOf, untilLoaded } from '@orden/contracts'
 import type { FileDrawing } from '@orden/editor'
 import { door } from '@orden/markdown/door'
 import { decodeTarget } from '@orden/markdown/links'
@@ -58,7 +58,7 @@ function following(file: Drawn, changed: () => void): () => void {
   let stopped = false
   void pdfPart().then(({ paperEdition }) => {
     if (stopped) return
-    const edition = () => paperEdition({ file: file.path, note: null, root: file.root })
+    const edition = () => paperEdition({ file: file.path, note: HERE, root: file.root, card: true })
     const first = edition()
     stop = $effect.root(() => {
       $effect(() => {
@@ -149,16 +149,10 @@ async function redraw(lost: HTMLCanvasElement, file: Drawn, width: number): Prom
 async function plane(file: Drawn): Promise<Element | null> {
   const port = portOf('canvas.pictures')
   if (!port.ok) return null
-  const note = joinPath(file.root, file.path)
-  const text = await readText(note)
+  const path = joinPath(file.root, file.path)
+  const text = await readText(path)
   if (text === null) return null
-  const svg = await port.value.svg({
-    text,
-    name: nameOf(file.path),
-    path: file.path,
-    root: file.root,
-    note,
-  })
+  const svg = await port.value.svg({ text, name: nameOf(path), path, root: file.root })
   if (svg === null) return null
   const holder = document.createElement('div')
   holder.innerHTML = svg

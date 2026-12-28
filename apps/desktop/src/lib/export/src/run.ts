@@ -18,7 +18,7 @@ import {
   sheetWith,
   wholeSheet,
 } from '../../files-out/src/api'
-import { DEFAULT_PAGE_SETUP, type DialogAnswer } from '@orden/contracts'
+import { DEFAULT_PAGE_SETUP, type DialogAnswer, type Into, pathOf } from '@orden/contracts'
 import { nameOf, isKeptPicture } from '../../platform/src/api'
 import { documentOf, picturesIn } from './document'
 import { type Exportable, EXPORT_FORMATS, EXPORT_VARIANTS, extensionFor, TEXTPACK } from '../../export-formats/src/api'
@@ -34,7 +34,7 @@ import type { PageLook } from '../../theme/src/api'
 export interface Note {
   source: string
   name: string
-  path: string | null
+  path: Into
 }
 export interface RunOptions extends HtmlOptions {
   resolveImage?: Resolve
@@ -50,7 +50,8 @@ const setupOf = (note: Note, options: RunOptions) => pageSetupFor(note.source, o
 const inchesOf = (note: Note, options: RunOptions) => paperInches(setupOf(note, options))
 async function readied(given: Note): Promise<Note> {
   const { withOwnKeys } = await import('@orden/scan/own-keys')
-  const source = given.path === null ? given.source : withOwnKeys(given.source, workspace.itemMeta.of(given.path))
+  const path = pathOf(given.path)
+  const source = path === null ? given.source : withOwnKeys(given.source, workspace.itemMeta.of(path))
   await loadFor(source)
   return { ...given, source }
 }
@@ -151,7 +152,7 @@ async function payloadFor(id: Exclude<Exportable, 'pdf'>, note: Note, options: R
         title: doc.title,
         author: doc.author,
         lang: doc.lang,
-        identifier: `urn:orden:${encodeURIComponent(note.path ?? doc.title)}`,
+        identifier: `urn:orden:${encodeURIComponent(pathOf(note.path) ?? doc.title)}`,
         modified: options.now ?? new Date().toISOString(),
         body,
         scheme,

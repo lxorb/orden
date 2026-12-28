@@ -2,7 +2,7 @@ import { untrack } from 'svelte'
 import { type Camera, intoSight, screenPoint } from '../../camera/src/api'
 import { rooms } from '../../collab/src/api'
 import { type Box, type Palette, readPalette } from '../../plane/src/api'
-import { trustsHtmlIn } from '../../sharing/src/api'
+import { placeOf, trustsHtmlIn } from '../../sharing/src/api'
 import { shortcuts } from '../../shortcuts/src/api'
 import { viewport } from '../../ui-kit/src/api'
 import { holdFreeScroll } from './free-scroll'
@@ -52,7 +52,8 @@ export class Stage {
       this.palette = readPalette(element)
       const themed = new MutationObserver(() => (this.palette = readPalette(element)))
       themed.observe(document.documentElement, { attributeFilter: ['class', 'style', 'data-theme'] })
-      store.heightOf = (node) => textHeight(element, node, { path: tab.path, trusted: trustsHtmlIn(tab.note) })
+      const { note } = tab
+      store.heightOf = (node) => textHeight(element, node, { path: placeOf(note), trusted: trustsHtmlIn(note) })
       return () => {
         sized.disconnect()
         themed.disconnect()

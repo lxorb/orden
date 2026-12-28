@@ -1,4 +1,5 @@
 import { type Base, held, nextId, noteValues, rowsInBase, todayOf, type Value } from '@orden/bases'
+import { type Into, pathOf } from '@orden/contracts'
 import { noteName, plainValue, rowPlace, withProperties } from '@orden/bases/agent'
 import { asked, joinPath, insideOnly, folderOf, insideSpace } from '../../platform/src/api'
 import { contextFor } from './context'
@@ -63,9 +64,10 @@ export function withTemplate(words: string, props: Record<string, unknown>): Rec
   )
   return joinedProperties(lists, props)
 }
-export async function addNote(base: Base, at: number, file: string | null, made: NewNote = {}): Promise<string | null> {
-  const space = homeOf(file)
+export async function addNote(base: Base, at: number, home: Into, made: NewNote = {}): Promise<string | null> {
+  const space = homeOf(home)
   if (!space) return null
+  const file = pathOf(home)
   const view = base.views[at]
   const place = rowPlace(base, view)
   const folder = place.folder !== undefined && place.folder !== '' ? insideOnly(place.folder, space.root) : undefined

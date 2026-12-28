@@ -1,3 +1,4 @@
+import type { Into } from '@orden/contracts'
 import type { CanvasNode } from '@orden/markdown/canvas'
 
 export interface Run {
@@ -25,7 +26,7 @@ export interface Laid {
 export type TextCard = CanvasNode & { type: 'text' }
 export async function laidOut(
   cards: readonly TextCard[],
-  context: { path: string | null; root: string | null; trusted: boolean },
+  context: { path: Into; root: string | null; trusted: boolean },
   schemeOf: (card: TextCard) => 'light' | 'dark' | 'app' = () => 'light',
 ): Promise<Map<string, Laid>> {
   const laid = new Map<string, Laid>()

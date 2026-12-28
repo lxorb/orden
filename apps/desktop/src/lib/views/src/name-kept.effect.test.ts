@@ -1,4 +1,5 @@
 import { type Base, readBase } from '@orden/bases'
+import { HERE } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { expect, test } from 'vitest'
 import { kitFor } from './kit'
@@ -8,6 +9,7 @@ import ViewHead from './ViewHead.svelte'
 test('a name typed into a panel is kept when a press elsewhere closes the panel', async () => {
   let file = readBase('views: [{ type: table, order: [note.status] }]')
   const live = new LiveView({
+    from: HERE,
     scope: null,
     load: () => Promise.resolve(file),
     change: (edit: (base: Base) => Base | null) => {

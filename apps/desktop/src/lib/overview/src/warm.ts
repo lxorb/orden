@@ -1,8 +1,8 @@
 import { portOf } from '@orden/contracts'
-import { links, orHere } from '../../link-index/src/api'
+import { links } from '../../link-index/src/api'
 import { picturesDrawn, quietly } from '../../platform/src/api'
 import { readingHtml, unreadableHtml } from '../../reading/src/api'
-import { trustsHtmlIn } from '../../sharing/src/api'
+import { placeOf, trustsHtmlIn } from '../../sharing/src/api'
 import { noteBehind, protection } from '../../protect/src/api'
 import { theme } from '../../theme/src/api'
 import { workspace } from '../../workspace/src/api'
@@ -40,7 +40,7 @@ function reading(tab: Tab, height: number): Asked {
   return {
     key: [links.locksSeen(), picturesDrawn(), scheme, trusted, text],
     make: () =>
-      readingHtml({ text, path: orHere(tab.path) }, scheme, trusted).catch((error: unknown) => {
+      readingHtml({ text, path: placeOf(tab.note) }, scheme, trusted).catch((error: unknown) => {
         quietly(error)
         return unreadableHtml(text)
       }),
@@ -54,14 +54,17 @@ function picture(tab: Tab, { w, h }: Size): Asked | null {
   return {
     key: [theme.current, width, height, camera?.x, camera?.y, camera?.scale, text],
     make: async () => {
-      const { path, shown: name } = tab
-      const root = workspace.spaces.find((one) => one.id === workspace.spaceOfTab(tab))?.root ?? null
+      const { shown: name } = tab
+      const path = placeOf(tab.note)
+      const space = typeof path === 'object' ? null : workspace.spaceOfTab(tab)
+      const root = workspace.spaces.find((one) => one.id === space)?.root ?? null
       const pages = tab.kind === 'pages'
-      const seen = camera ?? (pages || !path ? null : ((await port.value.view(path).catch(quietly)) ?? null))
+      const kept = () => (pages || typeof path !== 'string' ? null : port.value.view(path).catch(quietly))
+      const seen = camera ?? (await kept()) ?? null
       const look = pages
         ? ({ kind: 'top', width, height } as const)
         : ({ kind: 'camera', camera: seen, width, height } as const)
-      return port.value.svg({ text, name, path, root, note: path, look })
+      return port.value.svg({ text, name, path, root, look })
     },
   }
 }

@@ -1,9 +1,10 @@
 <script lang="ts">
+  import type { Into } from '@orden/contracts'
   import { folderOf, insideSpace, loadedFor, nameOf, shownName } from '../../../platform/src/api'
   import { host } from './host'
   import { cardLines } from './note-card'
 
-  const { target, from = null }: { target: string; from?: string | null } = $props()
+  const { target, from }: { target: string; from: Into } = $props()
   const relative = $derived(host().linkTarget(from, target))
   const root = $derived(host().rootHolding(from))
   const Mark = $derived(host().noteMark)

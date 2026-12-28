@@ -69,6 +69,7 @@ export const isTabKind = (value: unknown): value is TabKind =>
 export type DialogAnswer = (write: boolean) => Promise<string | null>
 export type Reach = (path: string) => boolean
 export const EVERYWHERE: Reach = () => true
+export const NOWHERE: Reach = () => false
 export type ExportRun = (answer: DialogAnswer | undefined, reach?: Reach) => Promise<Error | null>
 export type Touches = 'nothing' | 'note' | 'space' | 'note-and-space' | 'everywhere'
 export type AgentsMay =

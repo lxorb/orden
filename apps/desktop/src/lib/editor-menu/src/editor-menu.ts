@@ -85,7 +85,7 @@ import {
   showPicture,
   turnBlocksInto,
 } from '@orden/editor/menu'
-import { type CommandPlace, commandRows, sayNotice } from '@orden/contracts'
+import { type CommandPlace, commandRows, type Into, pathOf, sayNotice } from '@orden/contracts'
 import { copyPicture, copyText } from '../../ui-controls/src/api'
 import { countText } from '../../documents/src/api'
 import { linkTo } from '../../link-format/src/api'
@@ -296,7 +296,7 @@ function recordingEntries(view: EditorView | undefined, at: number | null): Menu
   const rows = view && at !== null ? rowsFor('transcribe', { view, at }, AudioLines) : []
   return rows.length ? [DIVIDER, ...rows] : []
 }
-function linkEntries(view: EditorView | undefined, event: MouseEvent, path: string | null | undefined): MenuEntry[] {
+function linkEntries(view: EditorView | undefined, event: MouseEvent, from: Into): MenuEntry[] {
   const target = event.target
   const link = target instanceof Element ? target.closest('.orden-link, .orden-table a') : null
   if (!link) return []
@@ -309,7 +309,7 @@ function linkEntries(view: EditorView | undefined, event: MouseEvent, path: stri
   const jump = cell?.jump ?? (view && at !== null && link.hasAttribute('data-note') ? jumpAt(view.state, at) : null)
   const run = (command: StateCommand) => (cell ? cell.run(command) : runCommand(view, command))
   return [
-    ...(jump && view ? noteEntries(jump, path ?? null, view.state) : []),
+    ...(jump && view ? noteEntries(jump, from, view.state) : []),
     ...(href && webHref(href) !== null
       ? [{ label: 'Open in the browser', icon: ExternalLink, run: () => void openOutside(href) }]
       : []),
@@ -325,7 +325,7 @@ function linkEntries(view: EditorView | undefined, event: MouseEvent, path: stri
     DIVIDER,
   ]
 }
-const noteEntries = (jump: NoteJump, from: string | null, state: EditorState): MenuEntry[] => [
+const noteEntries = (jump: NoteJump, from: Into, state: EditorState): MenuEntry[] => [
   { label: 'Open in new tab', icon: AppWindow, run: () => void workspace.followLink(jump, 'behind', from) },
   ...(viewport.touch
     ? []
@@ -369,21 +369,22 @@ function pictureEntries(view: EditorView | undefined, event: MouseEvent, path: s
     DIVIDER,
   ]
 }
-export function showEditorMenu(event: MouseEvent, view: EditorView | undefined, path?: string | null) {
+export function showEditorMenu(event: MouseEvent, view: EditorView | undefined, from: Into) {
   if (view && !view.dom.isConnected) return
+  const path = pathOf(from)
   const at = view ? view.posAtCoords({ x: event.clientX, y: event.clientY }, false) : null
   const table = view ? tableMenuAt(event.target) : null
   if (table) {
     const clipboard = table.cell ? [DIVIDER, ...editorMenu(view, [], table.cell, table.picked)] : []
     const entries = table.entries.map((one) => one && { ...one, icon: TABLE_ICONS[one.icon] })
-    menu.show(event, [...linkEntries(view, event, path), ...entries, ...clipboard], { near: true, until: unlocks.held })
+    menu.show(event, [...linkEntries(view, event, from), ...entries, ...clipboard], { near: true, until: unlocks.held })
     return
   }
   menu.show(
     event,
     [
       ...pictureEntries(view, event, path),
-      ...linkEntries(view, event, path),
+      ...linkEntries(view, event, from),
       ...editorMenu(view, blockEntries(view, at, path), view ? editableCellAt(view, event.target) : null),
       ...recordingEntries(view, at),
     ],

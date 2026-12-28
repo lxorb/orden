@@ -1,5 +1,6 @@
-import type { Reach } from '@orden/contracts'
+import type { Into, Reach } from '@orden/contracts'
 import type { CanvasNode } from '@orden/markdown/canvas'
+import type { PaperAt } from '../../pdf/src/api'
 import { fileShown, pageOfFile } from './render'
 
 export type Faces = ReadonlyMap<string, string>
@@ -10,27 +11,34 @@ function paperOf(node: CanvasNode): { file: string; page: number } | null {
 }
 export function faceOf(node: CanvasNode): string {
   const paper = paperOf(node)
-  return paper ? `${String(paper.page)}\n${paper.file}` : ''
+  return paper ? `${node.type}\n${String(paper.page)}\n${paper.file}` : ''
+}
+interface OnPlane {
+  path: Into
+  root: string | null
 }
 export async function pdfFaces(
   nodes: readonly CanvasNode[],
-  at: { note: string | null; root: string | null; shared?: string | null },
+  { path: note, root }: OnPlane,
   reach: Reach,
 ): Promise<Faces> {
   const wanted = new Map(
     nodes.flatMap((node) => {
       const paper = paperOf(node)
-      return paper && fileShown(paper.file) === 'pdf' ? [[faceOf(node), paper] as const] : []
+      return paper && fileShown(paper.file) === 'pdf'
+        ? [[faceOf(node), { ...paper, card: node.type === 'file' }] as const]
+        : []
     }),
   )
   if (!wanted.size) return new Map()
   const { paperPicture, paperInReach, holdPaper } = await import('../../pdf/src/api')
   const faces = new Map<string, string>()
-  for (const [key, { file, page }] of wanted) {
-    if (!(await paperInReach({ ...at, file }, reach))) continue
-    const release = holdPaper({ ...at, file })
+  for (const [key, { file, page, card }] of wanted) {
+    const at: PaperAt = { file, note, root, card }
+    if (!(await paperInReach(at, reach))) continue
+    const release = holdPaper(at)
     try {
-      const face = await paperPicture({ ...at, file }, page)
+      const face = await paperPicture(at, page)
       if (face) faces.set(key, face)
     } finally {
       release()

@@ -1,5 +1,5 @@
 import { beforeEach, expect, test, vi } from 'vitest'
-import { EVERYWHERE } from '@orden/contracts'
+import { EVERYWHERE, type Into } from '@orden/contracts'
 import { disk, machine } from './machine'
 
 const assets: unknown[] = []
@@ -118,32 +118,50 @@ test('a file outside every space is in none: its links and searches never reach 
   await readingHtml({ text: '```query\nplan\n```\n', path: LETTER }, 'light', true)
   expect(searched).toEqual([])
 })
-test('nothing of the space in front is shown, offered or written to by a file outside every space', async () => {
+test.each<[string, Into]>([
+  ['a file outside every space', LETTER],
+  ['a note shared with me', { shared: 'theirs', vault: false }],
+])('nothing of the space in front is shown, offered or written to by %s', async (_what, from) => {
   files.set(`${B}/photo.png`, 'png')
   files.set(`${B}/Plan.md`, '# Plan of B\n\nwords\n')
   await goTo('b', B)
-  const shown = (path: string) => readingHtml({ text: '[[Plan]]\n\n![[Plan]]\n', path }, 'light', true)
+  const shown = (path: Into) => readingHtml({ text: '[[Plan]]\n\n![[Plan]]\n', path }, 'light', true)
   expect(await shown(`${B}/Letter.md`)).toMatch(/href="Plan\.md"[^]*Plan of B/)
-  expect(await shown(LETTER)).not.toMatch(/href="Plan\.md"|Plan of B/)
+  expect(await shown(from)).not.toMatch(/href="Plan\.md"|Plan of B/)
+  expect(bodyHtml('[[Plan]]', from)).not.toContain('href="Plan.md"')
   const plan = { kind: 'wikilink' as const, target: 'Plan' }
-  expect([links.targetOf(PAD, plan), links.targetOf(LETTER, plan)]).toEqual(['Plan.md', null])
-  expect([links.fileFor('photo.png', PAD), links.fileFor('photo.png', LETTER)]).toEqual([`${B}/photo.png`, null])
-  expect([links.topOf(LETTER), links.relativeTarget(plan, LETTER)]).toEqual([null, null])
-  expect(await fileSource('Plan.md', '/home/me/Downloads/Board.canvas')).toBeNull()
-  const index = links.index(LETTER)
+  expect([links.targetOf(PAD, plan), links.targetOf(from, plan)]).toEqual(['Plan.md', null])
+  expect([links.fileFor('photo.png', PAD), links.fileFor('photo.png', from)]).toEqual([`${B}/photo.png`, null])
+  expect([links.topOf(from), workspace.rootAround(from), links.relativeTarget(plan, from)]).toEqual([null, null, null])
+  expect(await fileSource('Plan.md', from)).toBeNull()
+  const index = links.index(from)
   expect([index.notes, index.files, await index.searchBlocks?.('Plan', 5)]).toEqual([[], [], []])
   expect(await index.render?.('![[Plan]]\n', index.path)).not.toContain('Plan of B')
-  expect(await links.nameBlock('Plan.md', 2, LETTER)).toBeNull()
+  expect(await links.nameBlock('Plan.md', 2, from)).toBeNull()
   expect(files.get(`${B}/Plan.md`)).toBe('# Plan of B\n\nwords\n')
-  const carried = async (path: string) => {
-    const note = { source: '', name: 'Letter.md', path, trusted: true }
-    const { readNote, resolveImage } = await renderOptions(note, EVERYWHERE)
+  const carried = async (path: Into) => {
+    const { readNote, resolveImage } = await renderOptions(
+      { source: '', name: 'Letter.md', path, trusted: true },
+      EVERYWHERE,
+    )
     return [await readNote?.('Plan'), await resolveImage?.('photo.png')]
   }
   expect(await carried(`${B}/Letter.md`)).toMatchObject([{ path: `${B}/Plan.md` }, `${B}/photo.png`])
-  expect(await carried(LETTER)).toEqual([null, 'photo.png'])
+  expect(await carried(from)).toEqual([null, from === LETTER ? 'photo.png' : null])
   holdSpaces({ id: 'a', name: 'A', root: A })
   expect(links.index(`${B}/Plan.md`).notes).toEqual([])
+})
+test('each file outside every space draws the picture beside itself', async () => {
+  const drawn = (path: string) => links.index(path).render?.('![](pic.png)\n', null)
+  expect(await drawn(LETTER)).toContain(assetUrl('/home/me/Downloads/pic.png'))
+  expect(await drawn('/home/me/Desktop/Other.md')).toContain(assetUrl('/home/me/Desktop/pic.png'))
+})
+test('a base in a note is mounted from where that note is', async () => {
+  const mounted = vi.fn(() => () => undefined)
+  serveLinks({ bases: () => Promise.resolve(mounted) })
+  const [host, ask] = [{} as HTMLElement, { code: '' }]
+  links.index(`${B}/Sub/Thing.md`).mountBase?.(host, ask)
+  await vi.waitFor(() => expect(mounted).toHaveBeenCalledWith(host, ask, `${B}/Sub/Thing.md`))
 })
 test('a note a message of another space links opens in that space', async () => {
   workspace.openRelative('Plan.md', {}, `${A}/Team.chat`)

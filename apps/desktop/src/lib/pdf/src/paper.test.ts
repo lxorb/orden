@@ -1,4 +1,4 @@
-import { EVERYWHERE } from '@orden/contracts'
+import { EVERYWHERE, HERE } from '@orden/contracts'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { elapse, settle } from '../../../../test/effects/settle'
 
@@ -13,9 +13,9 @@ const held = vi.hoisted(() => ({
   bytes: null as Promise<Uint8Array> | null,
   opening: Promise.resolve(),
 }))
-vi.mock('./document', () => ({
-  openBytes: () => Promise.reject(new Error('no bytes here')),
-  openDocument: async () => {
+vi.mock('../../sync-client/src/api', () => ({ paperFromAccount: () => Promise.resolve(new Uint8Array([2])) }))
+vi.mock('./document', () => {
+  const openDocument = async () => {
     held.opened++
     await held.opening
     return {
@@ -71,8 +71,9 @@ vi.mock('./document', () => ({
           })),
       },
     }
-  },
-}))
+  }
+  return { openBytes: openDocument, openDocument }
+})
 vi.mock('../../platform/src/api', async (importOriginal) => {
   const platform = await importOriginal<typeof import('../../platform/src/api')>()
   return { ...platform, fileBytes: (path: string) => held.bytes ?? platform.fileBytes(path) }
@@ -99,11 +100,12 @@ const {
   paperBytesOf,
   paperEdition,
   paperOf,
+  paperPlaces,
   paperRewritten,
   papersCaughtUp,
   viewOf,
 } = await import('./paper')
-const AT = { file: 'Thick.pages.pdf', note: '/s/Thick.pages', root: '/s' }
+const AT = { file: 'Thick.pages.pdf', note: '/s/Thick.pages', root: '/s', card: false }
 async function drawNext() {
   await settle()
   held.release.shift()?.()
@@ -128,10 +130,16 @@ test('the bytes of a paper are given only where the reach holds it, and one that
     expect(await paperBytesOf(AT, () => false)).toBeNull()
     expect(await paperBytesOf(AT, EVERYWHERE)).toEqual(new Uint8Array([1]))
     held.bytes = Promise.reject(new Error('in use'))
-    await expect(paperBytesOf({ ...AT, note: null }, EVERYWHERE)).rejects.toThrow('nowhere this space can read')
+    await expect(paperBytesOf({ ...AT, note: HERE }, EVERYWHERE)).rejects.toThrow('nowhere this space can read')
   } finally {
     held.bytes = null
   }
+})
+test('the paper of a notebook stands behind its pages only, never in place of a file a card names', async () => {
+  const theirs = { file: 'Other.pdf', note: { shared: 'theirs', vault: false }, root: null }
+  expect(await paperBytesOf({ ...theirs, card: false }, EVERYWHERE)).toEqual(new Uint8Array([2]))
+  await expect(paperBytesOf({ ...theirs, card: true }, EVERYWHERE)).rejects.toThrow('nowhere this space can read')
+  expect(paperPlaces({ ...AT, file: 'Other.pdf', card: true })).toEqual(['/s/Other.pdf'])
 })
 describe('the pages of a paper', () => {
   test('are drawn again once the GPU was lost, as the pictures kept of them are blank', async () => {
@@ -233,7 +241,7 @@ describe('the pages of a paper', () => {
   test('of a paper still on its way hold up no page of another', async () => {
     let arrive: () => void = () => undefined
     held.opening = new Promise((done) => (arrive = done))
-    const slow = { file: 'Slow.pdf', note: '/s/Board.canvas', root: '/s' }
+    const slow = { file: 'Slow.pdf', note: '/s/Board.canvas', root: '/s', card: true }
     const late = paperOf(slow, 3, new AbortController().signal)
     held.opening = Promise.resolve()
     const drawn = paperOf(AT, 1, new AbortController().signal)
@@ -322,7 +330,7 @@ describe('a close-up of a page', () => {
   })
 })
 describe('a paper shown on cards', () => {
-  const CARD = { file: 'Scan.pdf', note: '/s/Board.canvas', root: '/s' }
+  const CARD = { file: 'Scan.pdf', note: '/s/Board.canvas', root: '/s', card: true }
   test('stays open while a card shows it, and is let go with the last of them', async () => {
     const one = holdPaper(CARD)
     const other = holdPaper(CARD)
@@ -351,7 +359,7 @@ describe('a paper shown on cards', () => {
 test('a paper nobody holds is closed ten seconds after it was last read, and not while it is', async () => {
   vi.useFakeTimers()
   try {
-    const loose = { file: 'Loose.pdf', note: '/s/Loose.canvas', root: '/s' }
+    const loose = { file: 'Loose.pdf', note: '/s/Loose.canvas', root: '/s', card: true }
     const { closed } = held
     await viewOf(loose, 1)
     const slow = paperOf(loose, 2)
@@ -368,7 +376,7 @@ test('a paper nobody holds is closed ten seconds after it was last read, and not
   }
 })
 describe('a paper a notebook shows', () => {
-  const NOTE = { file: 'Scan.pdf', note: '/s/Scan.pages', root: '/s' }
+  const NOTE = { file: 'Scan.pdf', note: '/s/Scan.pages', root: '/s', card: false }
   test('stays open while another pane shows it, and closes with the last of them', async () => {
     const one = new PapersHeld()
     const other = new PapersHeld()
@@ -387,7 +395,7 @@ describe('a paper a notebook shows', () => {
     expect(held.closed).toBe(closed + 1)
   })
   test('shared from the account is closed once its notebook lets go', async () => {
-    const shared = { ...NOTE, shared: 'from-account' }
+    const shared = { file: 'Scan.pdf', note: { shared: 'from-account', vault: false }, root: null, card: false }
     const papers = new PapersHeld()
     papers.keep([shared])
     const first = paperOf(shared, 1, new AbortController().signal)

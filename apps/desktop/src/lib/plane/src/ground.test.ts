@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { HERE, type Into } from '@orden/contracts'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import type { CanvasNode } from '@orden/markdown/canvas'
 
@@ -8,7 +9,7 @@ const { readCanvas } = await import('@orden/markdown/canvas')
 const { inkOnPaper, isPaper, onPaper, paperInk, paperPalette, strokeOnPaper } = await import('./ground')
 const { canvasSvg } = await import('./picture')
 const { paletteOf } = await import('./palette')
-const plainly = { path: null, root: null, plain: true }
+const plainly = { path: HERE as Into, root: null, plain: true }
 const TOKENS = readFileSync(join(import.meta.dirname, '../../../../../../packages/themes/src/tokens.css'), 'utf8')
 const sheet = document.createElement('style')
 beforeAll(() => {

@@ -1,3 +1,4 @@
+import { HERE } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 
 const found: Record<string, string> = {
@@ -87,8 +88,8 @@ describe('a picture a note names', () => {
     expect(notePicture('https://example.com/pic.png', '/Work/Q1.md', '')).toBe('https://example.com/pic.png')
   })
   test('a note with no home yet still finds a picture the space holds', () => {
-    expect(notePicture('assets/shot.png', null, '')).toBe(assetUrl('/Work/assets/shot.png'))
-    expect(notePicture('https://example.com/pic.png', null, '')).toBe('https://example.com/pic.png')
+    expect(notePicture('assets/shot.png', HERE, '')).toBe(assetUrl('/Work/assets/shot.png'))
+    expect(notePicture('https://example.com/pic.png', HERE, '')).toBe('https://example.com/pic.png')
   })
   test('a wikilink names the picture its link means, not the one beside the note', () => {
     expect(notePicture('image.png', '/Work/b/n.md', '', true)).toBe(assetUrl('/Work/a/image.png'))
@@ -111,13 +112,13 @@ describe('a picture a note names', () => {
     expect(pictures('image.png', true, null)).toBe(assetUrl('/Work/a/image.png'))
   })
   test('inside an embedded note is found even when the page has no home yet', () => {
-    const pictures = picturesOf(null, '', (path) => path)
+    const pictures = picturesOf(HERE, '', (path) => path)
     const plan = { text: '', escapeHtml: false, path: '/Work/notes/Plan.md' }
     expect(pictures('../assets/shot.png', false, plan)).toBe('/Work/assets/shot.png')
   })
   test('a path already found is found again as itself', () => {
     expect(picturePath('/Work/assets/shot.png', '/Work/b/n.md', '')).toBe('/Work/assets/shot.png')
-    expect(picturePath('/Work/notes/pictures/deep.png', null, '')).toBe('/Work/notes/pictures/deep.png')
+    expect(picturePath('/Work/notes/pictures/deep.png', HERE, '')).toBe('/Work/notes/pictures/deep.png')
   })
 })
 describe('a note sent to pandoc', () => {
@@ -143,7 +144,7 @@ describe('a picture an export writes into its page', () => {
   })
   test('is the file itself when nothing leads there from the note', () => {
     expect(pictureBeside('C:\\Notes\\n.md')('D:\\Pics\\x.png')).toBe('D:\\Pics\\x.png')
-    expect(pictureBeside(null)('/Work/att/x.png')).toBe('/Work/att/x.png')
+    expect(pictureBeside(HERE)('/Work/att/x.png')).toBe('/Work/att/x.png')
   })
   test('is every picture the page names, for an export with no second look', () => {
     const pictures = picturesOf('/Work/b/n.md', '', pictureBeside('/Work/b/n.md'), true)

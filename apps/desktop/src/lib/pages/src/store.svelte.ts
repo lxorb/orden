@@ -5,6 +5,7 @@ import type { PageNode } from '@orden/markdown/canvas'
 import { type Box, strokeBox } from '../../plane/src/api'
 import { type BarRoom, CANVAS, type KeptView, CanvasStore, type PlaneKind } from '../../canvas/src/api'
 import type { Highlight, PaperAt, PdfHeading } from '../../pdf/src/api'
+import { placeOf } from '../../sharing/src/api'
 import { viewport } from '../../ui-kit/src/api'
 import type { Tab } from '../../documents/src/api'
 
@@ -53,7 +54,7 @@ export class PagesStore extends CanvasStore {
   outlineOf = $state<string | null>(null)
   marks = $state.raw<readonly Highlight[]>([])
   paperAt(file: string, root: string | null): PaperAt {
-    return { file, note: this.path, root, shared: this.tab.note.shared }
+    return { file, note: placeOf(this.tab.note), root, card: false }
   }
   private stood = { width: 0, height: 0 }
   measured(width: number, height: number) {

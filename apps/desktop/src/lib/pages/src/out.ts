@@ -1,4 +1,4 @@
-import type { DialogAnswer, Reach } from '@orden/contracts'
+import type { DialogAnswer, Into, Reach } from '@orden/contracts'
 import { movedBy, pagesOf } from '@orden/markdown/pages'
 import { type Canvas, type CanvasNode, type PageNode, readCanvas, rulingStep } from '@orden/markdown/canvas'
 import {
@@ -27,6 +27,7 @@ import { busy } from '../../ui-kit/src/api'
 import {
   cssColour,
   loading,
+  type PaperAt,
   paperBytesOf,
   paperInReach,
   paperIsLocked,
@@ -50,9 +51,8 @@ function saidLocked(): void {
 export interface PagesOut {
   canvas: Canvas
   palette: Palette
-  path: string | null
+  path: Into
   root: string | null
-  shared?: string | null
   name: string
   trusted?: boolean
   laid?: ReadonlyMap<string, Laid>
@@ -60,14 +60,13 @@ export interface PagesOut {
   scheme?: 'light' | 'dark' | 'app'
   reach: Reach
 }
-const placeOf = ({ path, root, shared = null }: PagesOut) => ({ note: path, root, shared })
 const allCards = (canvas: Canvas): CanvasNode[] => [
   ...new Set(pagesOf(canvas).flatMap((page) => cardsOn(canvas, page))),
 ]
 async function facedOf(out: PagesOut): Promise<PagesOut> {
   if (out.faces) return out
   await linkHostsRead(allCards(out.canvas))
-  return { ...out, faces: await pdfFaces(allCards(out.canvas), placeOf(out), out.reach) }
+  return { ...out, faces: await pdfFaces(allCards(out.canvas), out, out.reach) }
 }
 export async function laidOf(given: PagesOut): Promise<PagesOut> {
   const out = await facedOf(given)
@@ -81,7 +80,7 @@ export async function laidOf(given: PagesOut): Promise<PagesOut> {
   return { ...out, laid }
 }
 export const pagesOutOf = (
-  { text, ...open }: Pick<PagesOut, 'name' | 'path' | 'root' | 'shared' | 'trusted'> & { text: string },
+  { text, ...open }: Pick<PagesOut, 'name' | 'path' | 'root' | 'trusted'> & { text: string },
   reach: Reach,
 ): PagesOut => ({ ...open, reach, canvas: readCanvas(text), palette: paletteOf('light') })
 const stem = (name: string): string => stemOf(name) || 'Pages'
@@ -181,7 +180,7 @@ export function pageSvg(
 }
 async function paperAt(out: PagesOut, page: PageNode) {
   if (!page.file || page.page === undefined) return null
-  const at = { file: page.file, ...placeOf(out) }
+  const at: PaperAt = { file: page.file, note: out.path, root: out.root, card: false }
   if (!(await paperInReach(at, out.reach))) return null
   if (await paperIsLocked(at)) {
     saidLocked()
@@ -211,12 +210,12 @@ export async function exportPagesSvg(given: PagesOut, answer: DialogAnswer | und
   return zipped(out, 'svg', answer, async (page, number) => {
     const paper = await paperAt(out, page)
     const under = paper && (await paperPicture(paper.at, paper.number))
-    return inlinedSvg(pageSvg(out, page, number, false, under), out.reach)
+    return inlinedSvg(pageSvg(out, page, number, false, under), out)
   })
 }
 async function sheetPng(out: PagesOut, page: PageNode, number: number): Promise<Uint8Array> {
   const paper = await paperAt(out, page)
-  const svg = await inlinedSvg(pageSvg(out, page, number, true, null, !paper), out.reach)
+  const svg = await inlinedSvg(pageSvg(out, page, number, true, null, !paper), out)
   const under = paper ? () => paperUnder(paper.at, paper.number) : null
   return svgToPng(svg, page.width, page.height, under)
 }
@@ -242,7 +241,9 @@ export async function pagesPdf(given: PagesOut): Promise<Uint8Array | null> {
   const { BlendMode, degrees, PDFDocument } = lib
   const papers = new Set(pages.map((page) => page.file).filter((one): one is string => !!one))
   const source = papers.size === 1 ? [...papers][0] : null
-  const bytes = source ? await paperBytesOf({ file: source, ...placeOf(out) }, out.reach) : null
+  const bytes = source
+    ? await paperBytesOf({ file: source, note: out.path, root: out.root, card: false }, out.reach)
+    : null
   const opened = bytes ? await PDFDocument.load(bytes, { ignoreEncryption: true }) : null
   if (opened?.isEncrypted) {
     saidLocked()
@@ -395,7 +396,7 @@ async function cardPdf(
     card.type === 'text' ? laidSvg(card, laid, palette) : drawnNode(card, palette, { ...out, plain: true }),
     '</svg>',
   ].join('')
-  const drawn = svgToPng(await inlinedSvg(svg, out.reach), box.width, box.height)
+  const drawn = svgToPng(await inlinedSvg(svg, out), box.width, box.height)
   const png = await (card.type === 'text' ? drawn.catch(quietly) : drawn)
   return png ? { image: await doc.embedPng(png), box } : null
 }

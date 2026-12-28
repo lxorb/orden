@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { EVERYWHERE } from '@orden/contracts'
+import { EVERYWHERE, HERE } from '@orden/contracts'
 import { describe, expect, test, vi } from 'vitest'
 import { decodePDFRawStream, PDFDict, PDFDocument, PDFName, type PDFRawStream, StandardFonts } from 'pdf-lib'
 import { added, emptyPages, pagesOf } from '@orden/markdown/pages'
@@ -260,7 +260,7 @@ test('ink in the pen with no colour of its own (B571) is the dark ink of white p
   const page = canvas.nodes[0] as PageNode
   const point = { x: page.x + 50, y: page.y + 50, pressure: 0.5, tiltX: 0, tiltY: 0, t: 0 }
   canvas.ink = [{ id: 'i', tool: 'pen', color: 'ink', size: 3, points: [point] }]
-  const open = pagesOutOf({ text: writeCanvas(canvas), name: 'P', path: null, root: null }, EVERYWHERE)
+  const open = pagesOutOf({ text: writeCanvas(canvas), name: 'P', path: HERE, root: null }, EVERYWHERE)
   const svg = pageSvg(open, page, 1)
   sheet.remove()
   delete document.documentElement.dataset.theme

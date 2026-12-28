@@ -1,4 +1,5 @@
 import { type Base, readBase } from '@orden/bases'
+import { HERE } from '@orden/contracts'
 import { flushSync, mount, unmount } from 'svelte'
 import { expect, test, vi } from 'vitest'
 import { kitFor } from './kit'
@@ -8,6 +9,7 @@ import ViewSettings from './ViewSettings.svelte'
 test('a switch of a view says the same to the file as it shows on the screen', async () => {
   let file = readBase('views: [{ type: kanban, groupBy: { property: note.status, direction: ASC } }]')
   const live = new LiveView({
+    from: HERE,
     scope: null,
     load: () => Promise.resolve(file),
     change: async (edit: (base: Base) => Base | null) => {

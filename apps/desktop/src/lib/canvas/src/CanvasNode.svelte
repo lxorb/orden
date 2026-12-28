@@ -3,7 +3,7 @@
 </script>
 
 <script lang="ts">
-  import { commandRowsLoaded, onceLoaded, pressLoaded } from '@orden/contracts'
+  import { commandRowsLoaded, type Into, onceLoaded, pressLoaded } from '@orden/contracts'
   import { onDestroy } from 'svelte'
   import {
     createEditor,
@@ -34,7 +34,7 @@
   import { Mascot } from '../../mascot/src/api'
   import CanvasPdf from './CanvasPdf.svelte'
   import { pickedLink } from '../../link-format/src/api'
-  import { links, orHere } from '../../link-index/src/api'
+  import { links } from '../../link-index/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { hear, together } from '../../ui-kit/src/api'
   import { loadedFor } from '../../platform/src/api'
@@ -45,7 +45,6 @@
     node,
     canvasPath,
     trusted,
-    vault = false,
     root,
     picked,
     dimmed = false,
@@ -62,9 +61,8 @@
     onplaying,
   }: {
     node: CanvasNode
-    canvasPath: string | null
+    canvasPath: Into
     trusted: boolean
-    vault?: boolean
     root: string | null
     picked: boolean
     dimmed?: boolean
@@ -77,7 +75,7 @@
     seen?: Box | null
     ontext?: (text: string) => void
     onleave?: () => void
-    onfollow?: (jump: NoteJump, press: LinkPress | undefined, from: string | null) => void
+    onfollow?: (jump: NoteJump, press: LinkPress | undefined, from: Into) => void
     onplaying?: (on: boolean) => void
   } = $props()
   const DASH = 6
@@ -153,10 +151,10 @@
       parent: host,
       shared: live,
       onCard: true,
-      notes: links.index(orHere(canvasPath), canvasPath === null && !trusted && (vault ? 'vault' : true)),
+      notes: links.index(canvasPath),
       writeLink: pickedLink,
       trustedMarkup: trusted,
-      ...(canvasPath ? { place: canvasPath } : {}),
+      ...(typeof canvasPath === 'string' ? { place: canvasPath } : {}),
       ...(onfollow ? { openNote: (jump: NoteJump, press?: LinkPress) => onfollow(jump, press, canvasPath) } : {}),
       openLink: followHref,
       shortcuts: shortcuts.forEditor,
@@ -319,7 +317,7 @@
       {:else}
         <img
           class="picture"
-          src={instead ?? fileUrl(node.file, root)}
+          src={instead ?? fileUrl(node.file, canvasPath, root)}
           alt={node.file}
           draggable="false"
           onerror={() => unloaded(node.file)}
@@ -327,11 +325,11 @@
       {/if}
     {:else if shown === 'film'}
       <!-- svelte-ignore a11y_media_has_caption -->
-      <video class="picture film" src={fileUrl(node.file, root)} controls preload="metadata"></video>
+      <video class="picture film" src={fileUrl(node.file, canvasPath, root)} controls preload="metadata"></video>
     {:else if shown === 'sound'}
       <div class="card sound">
         <span class="url">{node.file}</span>
-        <audio src={fileUrl(node.file, root)} controls preload="metadata"></audio>
+        <audio src={fileUrl(node.file, canvasPath, root)} controls preload="metadata"></audio>
       </div>
     {:else if shown === 'pdf'}
       <CanvasPdf file={node.file} page={pageOfFile(node)} note={canvasPath} {root} box={node} {scale} {seen} />

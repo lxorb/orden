@@ -21,6 +21,7 @@ export {
   type FileMark,
   type PanelSide,
   EVERYWHERE,
+  NOWHERE,
   type Reach,
   type SettingsSectionId,
   type SidebarPanelId,
@@ -189,7 +190,17 @@ export type {
 export type { SpaceMade } from './sharing'
 export { type Listed, sameFile, type SpaceChange, type SpaceNews } from './space-news'
 export { BOOKMARK_KINDS, type Bookmark, type BookmarkKind } from './bookmark'
-export { HERE, type Into, type OpenNote, type Saved, type SharedNote, type WorkspaceSpace } from './workspace'
+export {
+  HERE,
+  type Into,
+  type OpenNote,
+  pathOf,
+  placeKey,
+  reachOf,
+  type Saved,
+  type SharedNote,
+  type WorkspaceSpace,
+} from './workspace'
 export { NO_TIME_PLACES, type TimeRange, type TimeSpecSeen, type TimeSpaceSeen, type TimeTabHeld } from './time'
 export { isUntouchedWelcome, WELCOME, WELCOME_NAME, WELCOME_PATH, WELCOME_SPACE } from './welcome'
 export {

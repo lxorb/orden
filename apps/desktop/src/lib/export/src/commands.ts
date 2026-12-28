@@ -1,5 +1,6 @@
 import { choices } from '../../modes/src/api'
-import { type CommandExtension, type DialogAnswer, EVERYWHERE, type ExportRun, type Reach } from '@orden/contracts'
+import type { CommandExtension, DialogAnswer, ExportRun, Into, Reach } from '@orden/contracts'
+import { EVERYWHERE, pathOf } from '@orden/contracts'
 import {
   EXPORT_FORMATS,
   type Exportable,
@@ -23,8 +24,8 @@ import { picker } from './picker.svelte'
 
 type Row = CommandExtension
 type Way = (open: OpenTarget, answer: DialogAnswer | undefined, reach: Reach) => Promise<unknown>
-const kindOf = (open: { kind: TabKind; path: string | null } | null) =>
-  exportKindOf(open ? { exports: TAB_KINDS[open.kind].exports, path: open.path } : null)
+const kindOf = ({ kind, path }: { kind: TabKind; path: Into }) =>
+  exportKindOf({ exports: TAB_KINDS[kind].exports, path: pathOf(path) })
 const noteOut =
   (id: Exportable): Way =>
   async (open, answer, reach) => {
@@ -46,7 +47,7 @@ const pagesOut =
     await out[`exportPages${as}`](out.pagesOutOf(open, reach), answer)
   }
 const copyOut: Way = async ({ path, name }, answer) => {
-  if (path === null) return
+  if (typeof path !== 'string') return
   const m = await import('../../files-out/src/api')
   await m.saveCopy(path, name, answer)
 }
@@ -55,7 +56,7 @@ const pandocOut =
   async ({ source, name, path, root }, answer, reach) => {
     const m = await import('./exporters')
     const beside = reach === EVERYWHERE || protection.agentsMayAllOf(root)
-    await m.exportPandoc(picturesWrittenOut(source, path), name, format, beside ? path : null, answer)
+    await m.exportPandoc(picturesWrittenOut(source, path), name, format, beside ? pathOf(path) : null, answer)
   }
 function wayOut(id: ExportId, open: OpenTarget): Way | null {
   const kind = kindOf(open)
@@ -81,7 +82,8 @@ const exporting =
     )
   }
 export function exportCommands(): Row[] {
-  const kind = kindOf(workspace.active)
+  const { active, placeInFront: path } = workspace
+  const kind = active ? kindOf({ kind: active.kind, path }) : 'none'
   const offered = offeredBy(kind)
   const nothing = offered.length === 0
   const rows: Row[] = (nothing ? offeredBy('note') : offered).map((id) => ({

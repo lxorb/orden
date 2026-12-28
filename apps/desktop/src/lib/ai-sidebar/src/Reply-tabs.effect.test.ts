@@ -17,13 +17,14 @@ vi.mock('./drawn', async (importOriginal) => {
 const { workspace } = await import('../../workspace/src/api')
 const Reply = (await import('./Reply.svelte')).default
 test('an answer is not drawn again when another tab comes to the front', () => {
-  const front = new SvelteMap([['tab', { id: 'a', path: '/n/Work/Herons.md' }]])
+  const tab = (id: string, path: string) => ({ id, path, note: { path } })
+  const front = new SvelteMap([['tab', tab('a', '/n/Work/Herons.md')]])
   Object.defineProperty(workspace, 'panelTab', { configurable: true, get: () => front.get('tab') })
   const turn = model('t1', { kind: 'text', text: 'See [[Kestrels]] and **this**.' })
   const { texts } = draw(Reply, { turn, sources: [], last: true, live: false })
   expect(texts('.words strong')).toEqual(['this'])
   const drawn = drawing.count
-  front.set('tab', { id: 'b', path: '/n/Work/Hovering.md' })
+  front.set('tab', tab('b', '/n/Work/Hovering.md'))
   flushSync()
   expect(drawing.count).toBe(drawn)
 })

@@ -13,6 +13,7 @@
   import { pages as showing } from './showing.svelte'
   import { PATTERN_ICONS, PATTERN_WORDS } from './templates'
   import { ListView } from '../../windows/src/api'
+  import { placeOf } from '../../sharing/src/api'
   import { workspace } from '../../workspace/src/api'
 
   const FIRST = 24
@@ -80,7 +81,7 @@
       unfollow?.()
     }
   })
-  const spaceRoot = $derived(workspace.rootAround(store?.path ?? null))
+  const spaceRoot = $derived(store && workspace.rootAround(placeOf(store.note)))
   const on = $derived(store?.showing ?? 0)
   const backing = $derived(pages.find((one) => one.file)?.file ?? null)
   let kit = $state.raw<Awaited<ReturnType<typeof outlineKit>> | null>(null)

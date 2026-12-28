@@ -69,6 +69,7 @@ import {
   type Into,
   needPort,
   type OpenNote,
+  placeKey,
   type SyncFileOp,
   unawaited,
   workspaceNotes,
@@ -384,7 +385,7 @@ class Links {
   }
   private of(path: Into): Links {
     if (this.top || path === HERE) return this
-    const root = this.spaceOf(path)
+    const root = typeof path === 'string' ? this.spaceOf(path) : null
     if (root === null) return this.nowhere
     return this.root !== null && samePath(root, this.root) ? this : this.in(root)
   }
@@ -608,7 +609,7 @@ class Links {
   }
   private relative(path: Into): string | null {
     const root = this.root
-    return root && path !== HERE ? within(root, path) : null
+    return root && typeof path === 'string' ? within(root, path) : null
   }
   follow(op: SyncFileOp, cause?: Own['cause']): Promise<void> | undefined {
     elsewhere.forget(op.op === 'moved' ? op.from : op.path)
@@ -647,7 +648,7 @@ class Links {
     else return this.back(op.path, op.kind === 'folder', by, own)
     return undefined
   }
-  index(openPath: Into, stranger: boolean | 'vault' = false): NoteIndex {
+  index(openPath: Into): NoteIndex {
     const at = this.of(openPath)
     if (at !== this) return at.index(openPath)
     const path = this.relative(openPath)
@@ -659,7 +660,7 @@ class Links {
       this.handedLocks = locks
       this.handed.clear()
     }
-    const key = `${String(stranger)}\n${String(openPath)}`
+    const key = placeKey(openPath)
     const known = this.handed.get(key)
     if (known) return known
     const made: NoteIndex = {
@@ -668,7 +669,7 @@ class Links {
       path,
       read: (wanted) => this.readNote(wanted),
       locked: (wanted) => !!this.root && this.lockedAt(insideSpace(this.root, wanted)),
-      ...(stranger ? stranger === 'vault' && { dueReads: 'deadline' } : this.dueReads(this.root)),
+      ...(typeof openPath === 'object' ? openPath.vault && { dueReads: 'deadline' } : this.dueReads(this.root)),
       searchBlocks: (text, most) => this.searchBlocks(text, most),
       render: (source, from) =>
         services().html(source, from === null || this.root === null ? openPath : insideSpace(this.root, from)),
@@ -677,7 +678,7 @@ class Links {
         query: (code) => queryRowsHtml(code, 'Nothing found', this.root),
         pressRow: pressQueryRow,
         drawFile: (card, file) => this.drawnFile(card, file),
-        mountBase: (host, ask) => this.mountedBase(host, ask, openPath, !!stranger),
+        mountBase: (host, ask) => this.mountedBase(host, ask, openPath),
       }),
     }
     this.handed.set(key, made)
@@ -698,14 +699,13 @@ class Links {
     host: HTMLElement,
     ask: { code: string } | { target: string; view: string | null },
     from: Into,
-    stranger: boolean,
   ): () => void {
     let stop: (() => void) | null = null
     let stopped = false
     void services()
       .bases()
       .then((mountBase) => {
-        if (!stopped) stop = mountBase(host, ask, from, stranger)
+        if (!stopped) stop = mountBase(host, ask, from)
       })
     return () => {
       stopped = true
@@ -1083,7 +1083,7 @@ class Links {
   fileFor(name: string, notePath: Into, kind: LinkKind = 'wikilink'): string | null {
     const at = this.of(notePath)
     if (at !== this) return at.fileFor(name, notePath, kind)
-    const key = `${String(this.version)}\n${String(notePath)}\n${kind}\n${name}`
+    const key = `${String(this.version)}\n${placeKey(notePath)}\n${kind}\n${name}`
     if (this.filesFound.has(key)) return this.filesFound.get(key) ?? null
     const found = this.fileFound(name, notePath, kind)
     this.filesFound.set(key, found)
@@ -1299,6 +1299,4 @@ function standsAlone(line: string, name: string): boolean {
   return false
 }
 export const links = new Links()
-export const orHere = (path: string | null): Into => (typeof path === 'string' ? path : HERE)
-export const pathOf = (from: Into): string | null => (from === HERE ? null : from)
 export const spaceLinks = (): Links => new Links()

@@ -49,7 +49,7 @@
   } from '../../panes/src/api'
   import { HEADED_KINDS, TAB_KINDS } from '../../tab-kinds/src/api'
   import { isDesktop, log, tabRoom } from '../../platform/src/api'
-  import { sharedWithYou } from '../../sharing/src/api'
+  import { placeOf, sharedWithYou } from '../../sharing/src/api'
   import Editor from './Editor.svelte'
   import Shown from './Shown.svelte'
   import { Handoff, Parked } from './editor-states'
@@ -59,7 +59,7 @@
   import { without } from '../../graph/src/api'
   import { links } from '../../link-index/src/api'
   import { rooms, working } from '../../collab/src/api'
-  import { commandRowsLoaded, onceLoaded, type OpenHow, pressLoaded, webPages } from '@orden/contracts'
+  import { commandRowsLoaded, HERE, onceLoaded, type OpenHow, pressLoaded, webPages } from '@orden/contracts'
   import {
     drawnAs,
     emptySurface,
@@ -202,11 +202,11 @@
     views.put(pane.id, current)
     return () => views.forget(pane.id)
   })
-  function showMenu(event: MouseEvent, on: EditorView | undefined, path: string | null) {
+  function showMenu(event: MouseEvent, on: EditorView | undefined, { note }: Tab) {
     event.preventDefault()
     event.stopPropagation()
     void here(Promise.all([pressLoaded(editorMenu), commandRowsLoaded()])).then(([{ showEditorMenu }]) =>
-      showEditorMenu(event, on, path),
+      showEditorMenu(event, on, placeOf(note)),
     )
   }
   function landingOf(event: DragEvent & { currentTarget: HTMLElement }) {
@@ -334,10 +334,7 @@
                 >
                   <span class="orden-row-label" dir="auto">{one.shown}</span>
                 </button>
-                <div
-                  class="sheet"
-                  oncontextmenu={(event: MouseEvent) => showMenu(event, columnViews.get(one.id), one.path)}
-                >
+                <div class="sheet" oncontextmenu={(event: MouseEvent) => showMenu(event, columnViews.get(one.id), one)}>
                   {@render editor(one, columnViews, true, one.id === pane.activeTabId)}
                 </div>
               </section>
@@ -364,7 +361,7 @@
         inert={one.id === stays}
         data-kept={one.id}
         data-region={here ? 'editor' : undefined}
-        oncontextmenu={(event: MouseEvent) => showMenu(event, keptViews.get(one.id), one.path)}
+        oncontextmenu={(event: MouseEvent) => showMenu(event, keptViews.get(one.id), one)}
       >
         <svelte:boundary failed={unreachable}>
           {@render editor(one, keptViews, seen, here)}
@@ -425,7 +422,7 @@
         whole
         current={workspace.relativeNote}
         focused={here && inUse}
-        onopen={(path: string, how: OpenHow) => workspace.openRelative(path, how)}
+        onopen={(path: string, how: OpenHow) => workspace.openRelative(path, how, HERE)}
         onescape={() => void workspace.closeAsking(one.id)}
       />
     {:catch}

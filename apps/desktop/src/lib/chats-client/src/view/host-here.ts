@@ -4,7 +4,7 @@ import { showProfile } from '../../../accounts-ui/src/api'
 import { chatReplies } from '../../../ai-chat/src/api'
 import { isRetiredChat, type Tab } from '../../../documents/src/api'
 import { chatsMadeHere } from '../../../gates/src/api'
-import { links, orHere } from '../../../link-index/src/api'
+import { links } from '../../../link-index/src/api'
 import { pickedLink } from '../../../link-format/src/api'
 import { chosenIcon, chosenTint } from '../../../marks/src/api'
 import { modes } from '../../../modes/src/api'
@@ -14,7 +14,7 @@ import { canWriteAt } from '../../../sharing/src/api'
 import { shortcuts } from '../../../shortcuts/src/api'
 import { SidebarWidth } from '../../../sidebar/src/api'
 import { draggedTab } from '../../../ui-kit/src/api'
-import { followHref, followNoteFrom, workspace } from '../../../workspace/src/api'
+import { followHref, followNote, workspace } from '../../../workspace/src/api'
 import { sync } from '../../../sync-store/src/api'
 import { chatsHere } from './here'
 import { hostChats } from './host'
@@ -63,12 +63,12 @@ hostChats({
   },
   followHref: (href, press) => followHref(href, press),
   openRelative: (relative, from) => workspace.openRelative(relative, {}, from),
-  rootHolding: (path) => workspace.rootAround(path),
-  linkTarget: (from, target) => links.targetOf(orHere(from), { kind: 'wikilink', target }),
+  rootHolding: (from) => workspace.rootAround(from),
+  linkTarget: (from, target) => links.targetOf(from, { kind: 'wikilink', target }),
   linksVersion: () => links.version,
   locksSeen: () => links.locksSeen(),
-  noteIndex: (path) => links.index(orHere(path)),
-  noteOpener: (from) => followNoteFrom(from),
+  noteIndex: (from) => links.index(from),
+  followNote: (from, jump, press) => followNote(jump, press, from),
   writeLink: () => pickedLink,
   editorModes: () => modes.settings,
   noteLocked: (path) => protection.locked(path),

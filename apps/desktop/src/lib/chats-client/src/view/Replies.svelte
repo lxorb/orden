@@ -17,14 +17,12 @@
   const {
     page,
     parent,
-    path,
     width,
     pushed = false,
     onclose,
   }: {
     page: ChatPage
     parent: string
-    path: string | null
     width: number
     pushed?: boolean
     onclose: () => void
@@ -115,7 +113,7 @@
     {/each}
   </div>
   {#if page.canPost}
-    <Composer bind:this={composer} {page} {path} {parent} onescape={onclose} />
+    <Composer bind:this={composer} {page} {parent} onescape={onclose} />
   {/if}
 </aside>
 

@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Message } from '@orden/chats'
+  import type { Into } from '@orden/contracts'
   import { chatLinkOf } from '@orden/chats/links'
   import { decodeTarget } from '@orden/markdown/links'
   import type { Shown } from '../shapes'
@@ -68,13 +69,12 @@
   const big = $derived(!message.files.length && onlyEmoji(message.body))
   const linked = $derived(message.deleted ? null : cardTarget(message.body))
   const editing = $derived(page.editing?.id === message.id && page.editing.replies === inReplies)
-  const home = $derived(page.entry?.path ?? null)
   function words(
     node: HTMLElement,
-    said: { body: string; edited: boolean; from: string | null; version: number; drawn: number },
+    said: { body: string; edited: boolean; from: Into; version: number; drawn: number },
   ) {
     let untip: { destroy: () => void } | null = null
-    const draw = (next: { body: string; edited: boolean; from: string | null }) => {
+    const draw = (next: { body: string; edited: boolean; from: Into }) => {
       untip?.destroy()
       untip = null
       node.innerHTML = bodyHtml(next.body, next.from)
@@ -108,7 +108,7 @@
       return
     }
     if (/^[a-z][a-z\d+.-]*:/i.test(href) || href.startsWith('//')) host().followHref(href, event)
-    else host().openRelative(decodeTarget(href.split('#')[0] ?? href), home)
+    else host().openRelative(decodeTarget(href.split('#')[0] ?? href), page.home)
   }
   const profiled = $derived(host().showProfile !== null && accountOf(message.author) !== null)
   function profile(event: MouseEvent) {
@@ -211,7 +211,7 @@
           use:words={{
             body: message.body,
             edited: message.editedAt !== undefined,
-            from: home,
+            from: page.home,
             version: host().linksVersion(),
             drawn: drawing.version,
           }}
@@ -220,7 +220,7 @@
       {/if}
 
       {#if linked}
-        <NoteCard target={linked} from={home} />
+        <NoteCard target={linked} from={page.home} />
       {/if}
 
       {#if files.seen.length}

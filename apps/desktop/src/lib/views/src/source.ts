@@ -1,6 +1,6 @@
 import { readBase, type Row, writeBase } from '@orden/bases'
-import { HERE, type Into } from '@orden/contracts'
-import { links, pathOf } from '../../link-index/src/api'
+import { type Into, pathOf } from '@orden/contracts'
+import { links } from '../../link-index/src/api'
 import { rows } from '../../rows/src/api'
 import { insideSpace, samePath, quietly } from '../../platform/src/api'
 import { noteText, replaceInNotes, workspace } from '../../workspace/src/api'
@@ -8,8 +8,7 @@ import type { Shown, Source } from './live.svelte'
 import { drawnFences } from './drawn-fences'
 
 export function rowAt(path: Into): Row | undefined {
-  if (path === HERE) return undefined
-  return rows.at(path).find((one) => one.kind === 'note')
+  return typeof path === 'string' ? rows.at(path).find((one) => one.kind === 'note') : undefined
 }
 async function rewritten(path: string, after: (now: string) => string | null): Promise<boolean> {
   let same = false
@@ -27,7 +26,7 @@ const watchFile = (path: string) => (changed: () => void) =>
 export function fileSource(path: string, view?: string, self?: () => Row | undefined): Source {
   return {
     scope: workspace.rootAround(path),
-    path,
+    from: path,
     view,
     ...(self ? { self } : {}),
     async load() {
@@ -61,15 +60,14 @@ function remember(key: string, place: Shown) {
   }
 }
 const fenceKey = (path: string, words: string) => `${path}\n${words.replace(/\s+$/, '')}`
-export function fenceSource(code: string, from: Into, stranger = false): Source {
+export function fenceSource(code: string, from: Into): Source {
   const path = pathOf(from)
   let words = code
   let shown = path === null ? undefined : fenceViews.get(fenceKey(path, code))
   let fixed = true
   return {
-    scope: workspace.rootAround(path),
-    path,
-    stranger,
+    scope: workspace.rootAround(from),
+    from,
     fixed: () => fixed,
     self: () => rowAt(from),
     shown: () => shown,

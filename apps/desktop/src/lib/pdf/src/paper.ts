@@ -1,4 +1,4 @@
-import { type Reach, unawaited, untilLoaded } from '@orden/contracts'
+import { type Into, pathOf, type Reach, reachOf, unawaited, untilLoaded } from '@orden/contracts'
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist'
 import { lentRewritten, type OpenPdf, openBytes, openDocument, unreadable } from './document'
 import { matrixOf, type Transform } from './highlights'
@@ -41,9 +41,10 @@ const KEPT = 24
 const SIDE = 16384
 const KEPT_PIXELS = 64 * 1024 * 1024
 const UNHELD_FOR = 10_000
-export function paperPlaces(file: string, note: string | null, root: string | null): string[] {
-  const named = placesOf(file, note, root).map(foldedPath)
-  if (!named.length || !note || !isPagesTarget(note)) return named
+export function paperPlaces({ file, note: from, root, card }: PaperAt): string[] {
+  const note = pathOf(from)
+  const named = placesOf(file, note, root).map(foldedPath).filter(reachOf(from))
+  if (card || !named.length || !note || !isPagesTarget(note)) return named
   const own = ownPaper(note)
   return [own, ...named.filter((one) => !samePath(one, own))]
 }
@@ -85,22 +86,20 @@ const queue: Drawing[] = []
 let pumping = false
 export interface PaperAt {
   file: string
-  note: string | null
+  note: Into
   root: string | null
-  shared?: string | null
+  card: boolean
 }
 export const paperInReach = async (at: PaperAt, reach: Reach): Promise<boolean> =>
   (
     await Promise.all(
-      paperPlaces(at.file, at.note, at.root).map(
+      paperPlaces(at).map(
         async (one) => (await reachedAt(reach, one)) !== null || (reach(one) && !(await fileThere(one))),
       ),
     )
   ).every(Boolean)
-function keyOf(at: PaperAt): string {
-  const places = paperPlaces(at.file, at.note, at.root)
-  return at.shared ? [...places, `#${at.shared}`].join('\n') : places.join('\n')
-}
+const keyOf = (at: PaperAt): string =>
+  typeof at.note === 'object' && !at.card ? `#${at.note.shared}` : paperPlaces(at).join('\n')
 export function sharpness(width: number, height: number, wanted: number): number {
   return Math.min(wanted, SIDE / Math.max(width, height, 1))
 }
@@ -163,7 +162,7 @@ const readingPage = <T>(
 const nowhere = (at: PaperAt): Error => new Error(`${at.file} is nowhere this space can read`)
 async function opened(at: PaperAt): Promise<Opened> {
   let refused = nowhere(at)
-  for (const path of paperPlaces(at.file, at.note, at.root)) {
+  for (const path of paperPlaces(at)) {
     const pdf = await openDocument(forReader(path)).catch((error: unknown) => {
       if (unreadable(error)) refused = new DamagedFile(at.file)
       quietly(error)
@@ -178,7 +177,7 @@ async function opened(at: PaperAt): Promise<Opened> {
 }
 export async function paperBytesOf(at: PaperAt, reach: Reach): Promise<Uint8Array | null> {
   if (!(await paperInReach(at, reach))) return null
-  for (const path of paperPlaces(at.file, at.note, at.root)) {
+  for (const path of paperPlaces(at)) {
     const bytes = await fileBytes(path).catch(quietly)
     if (bytes) return bytes
   }
@@ -187,11 +186,13 @@ export async function paperBytesOf(at: PaperAt, reach: Reach): Promise<Uint8Arra
   return fetched
 }
 async function fromAccount(at: PaperAt): Promise<Uint8Array | null> {
+  if (at.card) return null
   const idOf = async (note: string) => (await import('../../sync-store/src/api')).sync.tracked(note)?.id
-  const id = at.shared ?? (at.note && isPagesTarget(at.note) ? await idOf(at.note) : null)
+  const note = pathOf(at.note)
+  const id = typeof at.note === 'object' ? at.note.shared : note && isPagesTarget(note) ? await idOf(note) : null
   if (!id) return null
   const { paperFromAccount } = await import('../../sync-client/src/api')
-  return await paperFromAccount(id, at.shared ? null : at.note)
+  return await paperFromAccount(id, note)
 }
 export function paperOf(
   at: PaperAt,
@@ -474,7 +475,7 @@ export class PapersHeld {
 const editions = new SvelteMap<string, number>()
 export function paperEdition(at: PaperAt): number {
   let edition = repaints.now
-  for (const place of paperPlaces(at.file, at.note, at.root)) {
+  for (const place of paperPlaces(at)) {
     edition += editions.get(pathKey(place)) ?? 0
   }
   return edition

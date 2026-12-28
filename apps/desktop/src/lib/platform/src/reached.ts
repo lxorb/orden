@@ -1,7 +1,7 @@
 import { EVERYWHERE, type Reach } from '@orden/contracts'
 import type { RealHeld } from '../../crate/src/api'
 import { samePath } from './space-paths'
-import { invoke, isNative } from './tauri'
+import { assetPath, invoke, isNative } from './tauri'
 
 const heldAt = (path: string) => invoke('held_at', { path }).catch(() => null)
 const inItsSpace = (held: RealHeld | null): held is RealHeld =>
@@ -14,6 +14,10 @@ export async function reachedAt(reach: Reach, path: string): Promise<Reached | n
   if (!reach(path)) return null
   const held = await heldAt(path)
   return inItsSpace(held) && reach(held.path) ? (held.path as Reached) : null
+}
+export function shownIn(reach: Reach, url: string): string {
+  const path = assetPath(url)
+  return path === null || reach(path) ? url : ''
 }
 export async function isOwnFile(path: string): Promise<boolean | null> {
   if (!isNative) return true

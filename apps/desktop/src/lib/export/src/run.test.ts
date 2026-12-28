@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { HERE, type Into } from '@orden/contracts'
 import { beforeEach, expect, test, vi } from 'vitest'
 import type { Payload } from '../../files-out/src/api'
 
@@ -124,20 +125,24 @@ test('a document export takes its pictures from the note as Orden finds them', a
 test('a PDF handed an answer is never printed in front of the reader: one that cannot be written to the path fails', async () => {
   printed.length = 0
   const answer = () => Promise.resolve('/agent/Trip.pdf')
-  await expect(runExport('pdf', { source: '# Trip\n', name: 'Trip.md', path: null }, {}, answer)).rejects.toThrow()
+  await expect(runExport('pdf', { source: '# Trip\n', name: 'Trip.md', path: HERE }, {}, answer)).rejects.toThrow()
   expect(printed).toEqual([])
 })
 test('a PDF wears the look it was asked for on paper too', async () => {
   for (const scheme of ['light', 'dark'] as const) {
     printed.length = 0
-    await runExport('pdf', { source: '# Trip\n', name: 'Trip.md', path: null }, { scheme }, undefined)
+    await runExport('pdf', { source: '# Trip\n', name: 'Trip.md', path: HERE }, { scheme }, undefined)
     expect(printed[0]).toContain(`data-theme="${scheme}"`)
     expect(printed[0]).not.toContain('media="print"')
   }
 })
 test('every format that carries pictures says how many it could not', async () => {
   const gone = 'https://far.test/gone.png'
-  const note = { source: `# Trip\n\n![](gone.png)\n\n![](${gone})\n\n![](here.png)\n`, name: 'Trip.md', path: null }
+  const note = {
+    source: `# Trip\n\n![](gone.png)\n\n![](${gone})\n\n![](here.png)\n`,
+    name: 'Trip.md',
+    path: HERE as Into,
+  }
   const said: Record<string, string | null> = {}
   for (const id of ['pdf', 'html', 'md-assets', 'textbundle', 'docx', 'rtf', 'epub', 'jpg', 'png'] as const) {
     busy.troubles.only()

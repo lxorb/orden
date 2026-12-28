@@ -1,4 +1,4 @@
-import { EVERYWHERE, type PlaneShown, type Reach } from '@orden/contracts'
+import { EVERYWHERE, type Into, type PlaneShown, type Reach } from '@orden/contracts'
 import { type InkStroke, readCanvas } from '@orden/markdown/canvas'
 import { settled } from '@orden/markdown/pages'
 import { lookedAt, seenIn } from './look'
@@ -13,7 +13,7 @@ export function drawingOf(
   open: {
     text: string
     name: string
-    path: string | null
+    path: Into
     root: string | null
     trusted?: boolean
   },
@@ -50,7 +50,7 @@ export async function planeSvg(plane: PlaneShown): Promise<string | null> {
   const canvas = view ? seenIn(whole, view) : whole
   await unhurried(canvas.ink, inkPathOf)
   await linkHostsRead(canvas.nodes)
-  const faces = await pdfFaces(canvas.nodes, { note: plane.note, root: drawing.root }, drawing.reach)
+  const faces = await pdfFaces(canvas.nodes, drawing, drawing.reach)
   const holder = document.createElement('div')
   const { palette, path, root } = drawing
   holder.innerHTML = canvasSvg(canvas, palette, { path, root, plain: true, faces }, view)

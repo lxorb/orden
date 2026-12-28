@@ -1,9 +1,10 @@
 import { mount, unmount } from 'svelte'
+import type { Into } from '@orden/contracts'
 import type { TextNode } from '../../plane/src/api'
 import CanvasNode from './CanvasNode.svelte'
 
 const EDGES = 2
-export function textHeight(host: HTMLElement, node: TextNode, from: { path: string | null; trusted: boolean }): number {
+export function textHeight(host: HTMLElement, node: TextNode, from: { path: Into; trusted: boolean }): number {
   const target = document.createElement('div')
   target.style.cssText = 'position: absolute; visibility: hidden'
   host.append(target)

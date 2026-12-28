@@ -1,4 +1,5 @@
 import { type Base, BUTTON, groupName, type Row, type Value } from '@orden/bases'
+import { type Into, pathOf } from '@orden/contracts'
 import type { RowChange } from '../../rows/src/api'
 import { canWriteAt, canWriteWordsAt } from '../../sharing/src/api'
 import { rootedAt } from '../../platform/src/api'
@@ -16,7 +17,7 @@ import { layoutOf } from './words'
 export interface Kit {
   live: LiveView
   file: string | null
-  readonly home: string | null
+  readonly home: Into
   compact: boolean
   open(row: Row, tab?: boolean): void
   writes(row: Row): boolean
@@ -48,7 +49,7 @@ function walkOf(live: LiveView): string[] {
 export function kitFor(live: LiveView, file: string | null, compact: boolean): Kit {
   const writes = (row: Row) => canWriteWordsAt(notePath(row))
   const reachable = () => {
-    const at = live.writtenAt
+    const at = pathOf(live.writtenAt)
     return at === null || canWriteWordsAt(at)
   }
   const kit: Kit = {
@@ -65,7 +66,7 @@ export function kitFor(live: LiveView, file: string | null, compact: boolean): K
     get adds() {
       if (!reachable() || live.kinds === 'tasks') return false
       const root = homeOf(kit.home)?.root
-      return root !== undefined && canWriteAt(kit.home ?? root)
+      return root !== undefined && canWriteAt(pathOf(kit.home) ?? root)
     },
     open(row, tab = false) {
       const path = notePath(row)

@@ -153,7 +153,6 @@
     <Replies
       page={open}
       {parent}
-      {path}
       width={narrow ? width : Math.min(420, Math.max(320, width * 0.36))}
       pushed={stacked}
       onclose={() => {
@@ -202,7 +201,6 @@
       <Composer
         bind:this={composer}
         page={open}
-        {path}
         onrows={() => timeline?.focusRows()}
         onescape={() => void timeline?.toBottom()}
       />

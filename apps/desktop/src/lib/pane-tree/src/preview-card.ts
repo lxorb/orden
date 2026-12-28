@@ -1,3 +1,4 @@
+import type { Into } from '@orden/contracts'
 import { createEditor, EditorView, flushTableEdits, letGo, modeEffects, type PreviewNote } from '@orden/editor'
 import { frontMatterBlock } from '@orden/markdown/front-matter'
 import { pickedLink } from '../../link-format/src/api'
@@ -8,11 +9,7 @@ import { shortcuts } from '../../shortcuts/src/api'
 import { insideSpace } from '../../platform/src/api'
 import { followHref, workspace } from '../../workspace/src/api'
 
-export async function mountPreview(
-  host: HTMLElement,
-  note: PreviewNote,
-  from: string | null = null,
-): Promise<(() => void) | null> {
+export async function mountPreview(host: HTMLElement, note: PreviewNote, from: Into): Promise<(() => void) | null> {
   const root = workspace.rootAround(from)
   if (root === null) return null
   const path = insideSpace(root, note.path)

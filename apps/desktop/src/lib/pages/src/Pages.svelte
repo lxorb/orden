@@ -91,7 +91,7 @@
   import { caretAt, type Chosen, chooseTo, chosenIn, letGo, wordAround } from './choose'
   import { inSight } from './sight'
   import { PagesStore } from './store.svelte'
-  import { sharedFromVault, trustsHtmlIn } from '../../sharing/src/api'
+  import { placeOf, trustsHtmlIn } from '../../sharing/src/api'
   import { pageLock } from '../../page-lock/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { pages as pagesState } from './showing.svelte'
@@ -102,8 +102,7 @@
   const store = untrack(() => new PagesStore(tab))
   untrack(() => {
     const file = store.pages.find((one) => one.file)?.file
-    const note = tab.note.path
-    if (file) paperAhead({ file, note, root: workspace.rootAround(note), shared: tab.note.shared })
+    if (file) paperAhead(store.paperAt(file, workspace.rootAround(placeOf(tab.note))))
   })
   const PAPER_TOOLS: ReadonlySet<Tool> = new Set<Tool>(['select', 'hand', 'draw', 'erase', 'lasso', 'words'])
   const follows = (_value: unknown) => undefined
@@ -198,7 +197,7 @@
   })
   const palette = $derived(stage.palette)
   const gesture = $derived(pointing.gesture)
-  const root = $derived(workspace.rootAround(tab.note.path))
+  const root = $derived(workspace.rootAround(placeOf(tab.note)))
   const backing = $derived(pages.find((one) => one.file)?.file ?? null)
   const backed = $derived(backing === null ? null : store.paperAt(backing, root))
   const paperOf = (page: PageNode) => (page.file === backing ? page.page : undefined)
@@ -649,9 +648,8 @@
         {page}
         number={sight.from + at + 1}
         {unit}
-        notePath={tab.note.path}
+        note={placeOf(tab.note)}
         {root}
-        shared={tab.note.shared}
         {seen}
         {still}
         selectable={tools.which === 'select'}
@@ -678,9 +676,8 @@
     {#each cards as node (node.id)}
       <CanvasNode
         {node}
-        canvasPath={tab.note.path}
+        canvasPath={placeOf(tab.note)}
         {trusted}
-        vault={sharedFromVault(tab.note)}
         {root}
         picked={store.isPicked(node.id)}
         paper={onPaper(node, sheetsOfPaper)}

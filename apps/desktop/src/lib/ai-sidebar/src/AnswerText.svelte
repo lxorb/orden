@@ -5,7 +5,9 @@
   import LiveAnswer from './LiveAnswer.svelte'
   import { answerHtml } from './drawn'
   import { chatPaths, citationLinks, followPath, pathMenu } from './chat-parts'
-  import { links, orHere } from '../../link-index/src/api'
+  import { HERE } from '@orden/contracts'
+  import { links } from '../../link-index/src/api'
+  import { placeOf } from '../../sharing/src/api'
   import { followHref, followNote, MIDDLE, opensLink, workspace } from '../../workspace/src/api'
 
   interface Props {
@@ -18,12 +20,12 @@
     onleave?: () => void
   }
   const { text, live, root, pictures, citable = 0, oncite, onleave }: Props = $props()
-  const front = () => workspace.panelTab?.path ?? null
+  const front = () => (workspace.panelTab ? placeOf(workspace.panelTab.note) : HERE)
   function drawn(words: string): string {
     const from = untrack(front)
     const html = answerHtml(citationLinks(words, citable), {
       resolveLink: (link) => {
-        const found = link.target ? links.targetOf(orHere(from), { kind: 'wikilink', target: link.target }) : null
+        const found = link.target ? links.targetOf(from, { kind: 'wikilink', target: link.target }) : null
         return found === null ? null : { href: found }
       },
       copy: 'Copy code',

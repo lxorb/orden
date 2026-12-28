@@ -4,19 +4,19 @@ import BaseBlock from './BaseBlock.svelte'
 import { embeddedPath } from './source'
 
 export type BaseAsk = { code: string } | { target: string; view: string | null }
-export function mountBase(host: HTMLElement, ask: BaseAsk, from: Into, stranger = false): () => void {
+export function mountBase(host: HTMLElement, ask: BaseAsk, from: Into): () => void {
   const file = 'target' in ask ? embeddedPath(ask.target, from) : null
   if ('target' in ask && file === null) return () => undefined
   const title = file === null ? '' : shownName(nameOf(file))
   return 'code' in ask
-    ? mountInTab(BaseBlock, host, { code: ask.code, from, stranger, title })
+    ? mountInTab(BaseBlock, host, { code: ask.code, from, title })
     : mountInTab(BaseBlock, host, { file, from, title, ...(ask.view ? { view: ask.view } : {}) })
 }
-export function mountBases(surface: HTMLElement, from: Into, stranger = false): () => void {
+export function mountBases(surface: HTMLElement, from: Into): () => void {
   const stops: (() => void)[] = []
   for (const host of surface.querySelectorAll<HTMLElement>('[data-base-code]')) {
     host.replaceChildren()
-    stops.push(mountBase(host, { code: host.dataset.baseCode ?? '' }, from, stranger))
+    stops.push(mountBase(host, { code: host.dataset.baseCode ?? '' }, from))
   }
   for (const card of surface.querySelectorAll<HTMLElement>('.embed-file[data-kind="base"][data-file]')) {
     const host = document.createElement('div')
