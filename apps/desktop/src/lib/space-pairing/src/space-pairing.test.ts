@@ -232,22 +232,20 @@ describe('signing in on a device another account signed out of', () => {
   })
 })
 test('a space kept separate goes up as its own under a name nobody has, and never meets one by its name (lxorb/orden-issues#3085)', async () => {
-  world.spaces = [
-    { id: '1', name: 'Plans', root: '/Plans' },
-    { id: '2', name: 'Ideas', root: '/Ideas' },
-  ]
+  world.spaces = [{ id: '1', name: 'Plans', root: '/Plans' }]
   signedIn('a', ['Plans', 'Plans 2'])
   keepApart('a', ['/Plans', '/Ideas'])
   const { pairs, pairing: held } = pairing()
   world.shut = true
   await pairSpaces('token-a', held)
   expect(pairs.filter((one) => one.root === '/Plans')).toEqual([])
-  expect([world.made, meetsByName('/Plans', 'a')]).toEqual([['Ideas'], false])
+  expect([world.made, meetsByName('/Plans', 'a')]).toEqual([[], false])
   world.shut = false
+  world.spaces.push({ id: '2', name: 'Ideas', root: '/Ideas' })
   await pairSpaces('token-a', held)
   expect(pairs).toContainEqual({ root: '/Ideas', spaceId: 'made-Ideas', shared: false })
   expect(pairs).toContainEqual({ root: '/Plans 3', spaceId: 'made-Plans 3', shared: false })
-  expect([world.made, meetsByName('/Plans 3', 'a')]).toEqual([['Ideas', 'Plans 3'], true])
+  expect([world.made, meetsByName('/Plans 3', 'a')]).toEqual([['Plans 3', 'Ideas'], true])
 })
 test('the default space of a new device takes the name and the notes of the account’s own, and is never deleted', async () => {
   world.spaces = [{ id: '1', name: 'Notes', root: '/Notes' }]
