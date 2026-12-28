@@ -46,8 +46,8 @@ BUSY = (
 )
 STUCK = 1.5
 STICKS = (
-    "<script>addEventListener('keydown', (event) => { if (event.key === 'b') setTimeout(() => {"
-    f" const end = performance.now() + {STUCK * 1000}; while (performance.now() < end); }}, 60) }}, {{ capture: true }})</script>"
+    "<script>addEventListener('keydown', (event) => { if (event.key !== 'b') return;"
+    f" const end = performance.now() + {STUCK * 1000}; while (performance.now() < end); }}, {{ capture: true }})</script>"
 )
 def page(handler: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str], bytes]:
     name = handler.path.strip("/").split("?")[0]
@@ -249,6 +249,10 @@ class Drive:
         self.pointer.press(True)
         time.sleep(held)
         self.pointer.press(False)
+    def type_after(self, wait: float, *keys: str) -> None:
+        time.sleep(wait)
+        for key in keys:
+            self.pointer.tap(key)
     def pressed(self, name: str) -> str:
         try:
             x, y = self.screen(*tab_press.tab_at(self.app.eval, tab_press.pick(self.tabs[name]), name, 2.0))
@@ -422,9 +426,7 @@ class Drive:
             pane = next(one for one in self.panes() if one["front"] == self.tabs[side])
             since = time.monotonic()
             self.click(self.screen(*self.app.eval(ADDRESS % json.dumps(pane["id"]))), self.luck.choice([0.02, 0.1, 0.4]))
-            time.sleep(self.luck.choice([0.1, 0.3]))
-            for _ in range(3):
-                self.pointer.tap("k")
+            self.type_after(self.luck.choice([0.1, 0.3]), "k", "k", "k")
             words = waited(lambda: self.app.eval(WRITTEN % json.dumps(pane["id"])) or None, 1.0, 0.05)
             if (got := self.heard(since, 0.3, "key", "k")) or words != "kkk":
                 self.wrong.append(f"{what}: 3 keys typed reached {got or 'no page'}, and the field has {words}")
@@ -450,8 +452,7 @@ class Drive:
                 since, wall = time.monotonic(), time.time() * 1000
                 self.click(at, self.luck.choice([0.004, 0.02]))
                 wait = self.luck.uniform(0.02, 0.06)
-                time.sleep(wait)
-                self.pointer.tap("Left")
+                self.type_after(wait, "Left")
                 own = f"return __driveHeard.some((one) => one[0] >= {wall} && one[1] === 'key' && one[2] === 'ArrowLeft') || null"
                 got = waited(lambda: (self.heard(since, 0.02, "key", "ArrowLeft") or [None])[0] or ("the app" if self.app.eval(own) is True else None), 1.0, 0.05)
                 if got != to:
@@ -471,15 +472,12 @@ class Drive:
             if not self.heard(since, ARRIVES, "key", "b"):
                 self.wrong.append(f"busy page {number}: no key typed reached {side}" + self.why(since, None, "focus"))
                 return
-            time.sleep(self.luck.uniform(0.1, 0.2))
             since = time.monotonic()
             self.click(self.middle(pane, True), 0.02)
-            time.sleep(self.luck.uniform(0.1, 0.2))
             self.click(field, 0.02)
             typed = after = 0
             while after < 8 and time.monotonic() - since < STUCK + ARRIVES:
-                time.sleep(self.luck.uniform(0.04, 0.08))
-                self.pointer.tap("k")
+                self.type_after(self.luck.uniform(0.04, 0.08), "k")
                 typed += 1
                 after += any(at >= since and name == side and said["kind"] == "press" for at, name, said in list(HEARD))
             words = waited(lambda typed=typed: self.app.eval(FIELD) == "k" * typed or None, 1.0, 0.05)
