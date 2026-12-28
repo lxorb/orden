@@ -5,7 +5,7 @@ import { sha256 } from '../../../platform/src/api'
 import { InternalFolder } from './folder'
 import { insideOf, MemoryBytes } from './memory'
 import { mountRoot } from './roots'
-import { carried, letGoWorking, Mirror, type There, type WorkDisk, workFolderOf, workingPath } from './work'
+import { carried, letGoWorking, Mirror, ownWork, type There, type WorkDisk, workingPath } from './work'
 import { nameKey } from '@orden/sync-core'
 
 const invoke = vi.hoisted(() => vi.fn((_command: string): Promise<unknown> => Promise.resolve(null)))
@@ -262,9 +262,11 @@ function nameless(disk: Disk) {
   disk.seen = JSON.stringify(old)
 }
 describe("a kept space's working folder", () => {
-  test('sits beside the kept folder, named as the space', () => {
-    expect(workFolderOf('/spaces/.orden/Notes')).toBe('/spaces/.orden/.work/Notes')
-    expect(workFolderOf('C:\\Orden\\.orden\\Notes')).toBe('C:\\Orden\\.orden\\.work\\Notes')
+  test('sits beside the kept folder, under the name of the space and an end only it has', async () => {
+    const folder = await store()
+    const end = String(await folder.identity()).slice(0, 8)
+    expect(await ownWork(folder, '/spaces/.orden/Notes')).toBe(`/spaces/.orden/.work/Notes-${end}`)
+    expect(await ownWork(folder, 'C:\\Orden\\.orden\\Notes')).toBe(`C:\\Orden\\.orden\\.work\\Notes-${end}`)
   })
   test('is let go of only once its last write has ended, though another window kept it first (lxorb/orden-issues#2176)', async () => {
     const folder = await store()

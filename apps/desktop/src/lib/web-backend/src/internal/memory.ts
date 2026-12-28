@@ -141,6 +141,7 @@ export class MemoryCrate {
   readonly files = new Map<string, string | Uint8Array>()
   readonly dirs = new Set<string>()
   readonly shut = new Set<string>()
+  private readonly ids = new Map<string, string>()
   readonly times = new Map<string, { modified: number; created: number }>()
   readonly calls: { command: string; args: Args }[] = []
   readonly trash: { id: string; kind: string; name: string; from: string; trashedAt: number }[] = []
@@ -159,7 +160,7 @@ export class MemoryCrate {
     }
   }
   clear() {
-    for (const held of [this.files, this.dirs, this.shut, this.times]) held.clear()
+    for (const held of [this.files, this.dirs, this.shut, this.times, this.ids]) held.clear()
     for (const held of [this.calls, this.trash]) held.length = 0
   }
   put(path: string, what: Held) {
@@ -201,7 +202,7 @@ export class MemoryCrate {
     return { name: nameOf(path), path, is_dir: this.dirs.has(path), unlisted, children }
   }
   private drop(path: string) {
-    for (const held of [this.files, this.dirs, this.times])
+    for (const held of [this.files, this.dirs, this.times, this.ids])
       for (const one of [...held.keys()]) if (under(path, one)) held.delete(one)
   }
   private copy(from: string, to: string) {
@@ -211,9 +212,11 @@ export class MemoryCrate {
   }
   private move(from: string, to: string) {
     const times = [...this.times].filter(([one]) => under(from, one))
+    const ids = [...this.ids].filter(([one]) => under(from, one))
     this.copy(from, to)
     this.drop(from)
     for (const [one, when] of times) this.times.set(`${to}${one.slice(from.length)}`, when)
+    for (const [one, id] of ids) this.ids.set(`${to}${one.slice(from.length)}`, id)
   }
   private answer(command: string, args: Args): unknown {
     const [path, from, to] = [args.path, args.from, args.to] as [string, string, string]
@@ -277,7 +280,17 @@ export class MemoryCrate {
         this.times.set(path, { modified: args.modified as number, created: args.created as number })
         break
       case 'root_identity':
-        return this.dirs.has(path) ? 'disk' : null
+        if (!this.dirs.has(path)) return null
+        this.ids.set(path, this.ids.get(path) ?? crypto.randomUUID())
+        return this.ids.get(path)
+      case 'working_scan': {
+        const root = `${String(args.root)}/`
+        const listed = [...this.dirs, ...this.files.keys()]
+          .filter((one) => one.startsWith(root))
+          .map((one) => ({ path: one, dir: this.dirs.has(one), size: this.words(one).length, mtime: 1, id: one }))
+        ;(args.listing as { onmessage: (said: unknown) => void }).onmessage({ listed, done: true })
+        break
+      }
       case 'path_taken':
       case 'file_there':
         return this.has(path)

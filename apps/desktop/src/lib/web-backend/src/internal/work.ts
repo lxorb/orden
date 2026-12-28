@@ -23,6 +23,7 @@ import {
   type RootId,
   rootIdentity,
   sha256,
+  UNTOLD_ROOT,
   unshownBeside,
   within,
   writeBytesOver,
@@ -544,10 +545,32 @@ export class Mirror {
     }
   }
 }
-export const workFolderOf = (folder: string): string => joinPath(joinPath(folderOf(folder), WORK), nameOf(folder))
 const taken = (path: string) => crate('path_taken', { path }).catch(() => false)
-function crateDisk(folder: string): WorkDisk {
-  const root = workFolderOf(folder)
+const recordOf = (folder: string) => ({
+  loadSeen: () => lookThrough(crate, joinPath(folder, WORK_KEPT)),
+  loadSince: () => lookThrough(crate, joinPath(folder, SINCE_KEPT)),
+})
+export async function ownWork(folder: InternalFolder, at = folder.name): Promise<string> {
+  const id = await folder.identity()
+  if (!id) throw new Error(`${folder.name} has no identity to name its working folder by`)
+  return joinPath(joinPath(folderOf(at), WORK), endedWith(nameOf(at), `-${id.slice(0, 8)}`))
+}
+async function workOf(folder: InternalFolder): Promise<string> {
+  const own = await ownWork(folder)
+  const former = joinPath(folderOf(own), nameOf(folder.name))
+  const there = await rootIdentity(former)
+  if (there === null || there === UNTOLD_ROOT) return own
+  const kept = recordOf(folder.name)
+  const [seen, since] = [await kept.loadSeen(), await kept.loadSince()]
+  if ([seen, since].some((one) => one.kind === 'unread')) throw new Error(`whose ${former} is could not be read`)
+  return baseOf(seen, since, (path) => folder.keyOf(path)).root === there ? former : own
+}
+export async function workThere(folder: InternalFolder): Promise<string | null> {
+  if (!(await taken(joinPath(folder.name, WORK_KEPT)))) return null
+  const at = await workOf(folder)
+  return (await taken(at)) ? at : null
+}
+function crateDisk(folder: string, root: string): WorkDisk {
   const at = (rel: string) => (rel ? joinPath(root, diskPath(rel)) : root)
   const back = (path: string) => {
     const rel = within(root, path)
@@ -590,13 +613,13 @@ function crateDisk(folder: string): WorkDisk {
       await watchWorking(root, (news) => heard({ ...news, changes: news.changes.map((one) => movedChange(one, back)) }))
       return () => void unwatchWorking(root).catch(() => undefined)
     },
-    loadSeen: () => lookThrough(crate, joinPath(folder, WORK_KEPT)),
+    ...recordOf(folder),
     saveSeen: (text) => keepOwn(crate, joinPath(folder, WORK_KEPT), text),
-    loadSince: () => lookThrough(crate, joinPath(folder, SINCE_KEPT)),
     saveSince: (text) => keepOwn(crate, joinPath(folder, SINCE_KEPT), text),
   }
 }
 interface Held {
+  at: Promise<string>
   ready: Promise<void>
   letGo(): Promise<void>
 }
@@ -606,6 +629,7 @@ function keep({ folder }: Mounted): Held {
   const key = folder.name
   const had = held.get(key)
   if (had) return had
+  const at = workOf(folder)
   const stop = new AbortController()
   const stopped = new Promise((done) => stop.signal.addEventListener('abort', done, { once: true }))
   let begun: () => void = () => undefined
@@ -613,7 +637,7 @@ function keep({ folder }: Mounted): Held {
   let life = Promise.resolve()
   const live = async () => {
     if (stop.signal.aborted) return
-    const working = crateDisk(key)
+    const working = crateDisk(key, await at)
     const mirror = new Mirror(folder, working)
     await mirror.start().catch((error: unknown) => log('warn', `working folder ${working.root}: ${String(error)}`))
     begun()
@@ -622,6 +646,7 @@ function keep({ folder }: Mounted): Held {
   }
   const run = () => (life = live())
   const one = {
+    at,
     ready,
     letGo() {
       stop.abort()
@@ -630,6 +655,7 @@ function keep({ folder }: Mounted): Held {
     },
   }
   held.set(key, one)
+  at.catch(() => held.get(key) === one && held.delete(key))
   void holdIfFree(lockOf(key)).then(
     (free) => {
       if (free) return run().finally(free)
@@ -647,8 +673,9 @@ function keep({ folder }: Mounted): Held {
 export async function workingPath(path: string): Promise<string | null> {
   const found = mountOf(path)
   if (!found) return null
-  await keep(found.mount).ready
-  const root = workFolderOf(found.mount.folder.name)
+  const { at, ready } = keep(found.mount)
+  await ready
+  const root = await at
   return found.inside ? joinPath(root, diskPath(found.inside)) : root
 }
 export async function diskPathOf(path: string): Promise<string> {
@@ -661,20 +688,11 @@ export async function workingFolder(path: string): Promise<string | null> {
 }
 export async function keepWorking(root?: string): Promise<void> {
   for (const mount of root === undefined ? mounts() : [mountOf(root)?.mount]) {
-    if (mount && (await taken(workFolderOf(mount.folder.name)))) keep(mount)
+    if (mount && (await workThere(mount.folder).catch(quietly))) keep(mount)
   }
 }
-export async function letGoWorking(folder: string, then?: 'gone') {
+export async function letGoWorking(folder: string) {
   const one = held.get(folder)
   held.delete(folder)
   await one?.letGo()
-  if (then === 'gone') {
-    await crate('delete_folder', { path: workFolderOf(folder) }).catch(() => undefined)
-  }
-}
-export async function movedWorking(from: string, to: string): Promise<boolean> {
-  const was = workFolderOf(from)
-  if (!(await taken(was))) return false
-  await crate('rename_note', { from: was, to: workFolderOf(to) })
-  return true
 }

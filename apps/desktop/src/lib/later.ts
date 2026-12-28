@@ -3,7 +3,7 @@ import { writer } from './documents/src/api'
 import { eachInTurn, type Step, startup, type Stops } from './launch/src/api'
 import { noteParts } from './note-parts'
 import { isDesktop, isNative, log, platform, quietly } from './platform/src/api'
-import { carryScratchpad, carrySyncStores, convertAll, keepWorking } from './web-backend/src/api'
+import { carryScratchpad, carrySyncStores, clearOwed, convertAll, keepWorking } from './web-backend/src/api'
 import { oneWindow } from './web-tab/src/api'
 import { blankTabs, featureGates, outsideHearing, workspace } from './workspace/src/api'
 
@@ -87,6 +87,7 @@ function startRight(stops: Stops): void {
       : []
   void eachInTurn([
     ['spaces moved in', () => convertAll(workspace)],
+    ['working folders of deleted spaces', () => clearOwed()],
     ['working folders', () => keepWorking()],
     ...heard,
   ]).catch((error: unknown) => log('warn', `after the spaces moved in: ${String(error)}`))

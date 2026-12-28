@@ -5,7 +5,9 @@ import { memoryStorage } from '../../../../../test/storage'
 import { brokeAsMeant } from '../../../../../test/invariants'
 import { inShort, overRead, saved } from '../../../../../test/look'
 
-vi.hoisted(() => vi.stubGlobal('window', Object.assign(new EventTarget(), { __TAURI_INTERNALS__: {} })))
+vi.hoisted(() =>
+  vi.stubGlobal('window', Object.assign(new EventTarget(), { __TAURI_INTERNALS__: { transformCallback: () => 0 } })),
+)
 vi.mock('../../../crate/src/native', () => ({
   invoke: (command: string, args?: Record<string, unknown>) => disk.invoke(command, args),
   asked: (command: string, args?: Record<string, unknown>) => disk.invoke(command, args),
@@ -23,6 +25,9 @@ const { MemoryCrate, insideOf } = await import('./memory')
 const disk = new MemoryCrate('/spaces')
 const { internalInvoke } = await import('./route')
 const { mountOf } = await import('./roots')
+const { letGoWorking } = await import('./work')
+const { exportSpace, exportSpaceTo } = await import('./export')
+const { clearOwed, workingPath } = await import('../api')
 const { convertAll, convertSpace } = await import('./convert')
 const { busy } = await import('../../../ui-kit/src/api')
 providePort('backend.internal', { invoke: internalInvoke })
@@ -33,6 +38,7 @@ const read = (path: string) => call('read_note', { path })
 const put = (path: string, content: string, more = {}) => saved(internalInvoke, path, content, more)
 const made = async (name: string) => (await call<{ path: string }>('create_space', { name })).path
 const kept = (name: string) => `/spaces/.orden/${name}/${name}`
+const working = async (name: string) => String(await workingPath(kept(name)))
 const keeps = async (name: string) => {
   const mount = mountOf(kept(name))?.mount
   if (!mount) throw new Error(`${name} is not kept`)
@@ -150,30 +156,56 @@ describe('a new space', () => {
   test('keeps its name while its working folder cannot be moved, and takes that folder along once it can', async () => {
     await made('Plans')
     await put(`${kept('Plans')}/Plan.md`, 'one')
-    disk.put('/spaces/.orden/.work/Plans/Plan.md', 'one')
+    const was = await working('Plans')
     const held = (command: string, args: Args) => {
-      if (command === 'rename_note' && String(args.from).includes('/.work/')) throw new Error('in use')
+      if (command === 'rename_note' && args.from === was) throw new Error('in use')
     }
     await disk.during(held, async () => {
       await expect(call('rename_space', { from: kept('Plans'), name: 'Goals' })).rejects.toThrow('in use')
     })
     expect(await call('list_spaces')).toEqual([{ name: 'Plans', path: kept('Plans') }])
     await call('rename_space', { from: kept('Plans'), name: 'Goals' })
-    expect(disk.has('/spaces/.orden/.work/Plans')).toBe(false)
-    expect(disk.has('/spaces/.orden/.work/Goals/Plan.md')).toBe(true)
+    expect(await working('Goals')).toBe(was.replace('Plans', 'Goals'))
+    expect([disk.has(was), disk.has(`${await working('Goals')}/Plan.md`)]).toEqual([false, true])
   })
-  test('takes no working folder a deleted space left behind under the wanted name', async () => {
-    await made('Plans')
-    await put(`${kept('Plans')}/Plan.md`, 'one')
-    disk.put('/spaces/.orden/.work/Goals/Old.md', 'of another space')
-    const held = (command: string, args: Args) => {
-      if (command === 'rename_note' && !String(args.from).includes('/.work/')) throw new Error('in use')
+  describe('with a working folder in use (lxorb/orden-issues#3254)', () => {
+    async function binnedInUse() {
+      await made('Plans')
+      const was = await working('Plans')
+      disk.put(`${was}/Old.md`, 'one')
+      const refused = failing((command, path) => command === 'delete_folder' && path === was)
+      const binned = await disk.during(refused, () =>
+        call<{ id: string }>('trash_item', { path: kept('Plans'), kind: 'space' }),
+      )
+      return { was, binned }
     }
-    await disk.during(held, async () => {
-      await expect(call('rename_space', { from: kept('Plans'), name: 'Goals' })).rejects.toThrow('in use')
+    test('makes way for one that starts with a folder of its own, and the folder goes at the next start', async () => {
+      const { was } = await binnedInUse()
+      await made('Plans')
+      const now = await working('Plans')
+      expect([await keeps('Plans'), disk.inside(now), disk.has(was)]).toEqual([{}, {}, true])
+      await clearOwed()
+      expect([disk.has(was), disk.has(now), disk.inside('/spaces/.orden/.work.gone')]).toEqual([false, true, {}])
     })
-    expect(disk.has('/spaces/.orden/.work/Goals/Old.md')).toBe(true)
-    expect(disk.has('/spaces/.orden/.work/Plans/Old.md')).toBe(false)
+    test('takes the folder up again when it is restored', async () => {
+      const { was, binned } = await binnedInUse()
+      await call('restore_trash', { id: binned.id })
+      await clearOwed()
+      expect([await working('Plans'), disk.has(was)]).toEqual([was, true])
+      expect(await keeps('Plans')).toEqual({ 'Old.md': 'one' })
+    })
+  })
+  test('goes on in the working folder an earlier version named after it, and in no other of its name', async () => {
+    await made('Plans')
+    const [now, former] = [await working('Plans'), '/spaces/.orden/.work/Plans']
+    await letGoWorking('/spaces/.orden/Plans')
+    await disk.invoke('rename_note', { from: now, to: former })
+    expect(await working('Plans')).toBe(former)
+    await letGoWorking('/spaces/.orden/Plans')
+    await disk.invoke('delete_folder', { path: former })
+    disk.put(`${former}/Old.md`, 'of another space')
+    expect(await working('Plans')).toBe(now)
+    expect(await keeps('Plans')).toEqual({})
   })
   test('goes to Recently deleted whole and comes back from it, but not by one who says what it read', async () => {
     await made('Plans')
@@ -307,7 +339,6 @@ describe('a list Orden keeps beside its spaces that will not read (lxorb/orden-i
 })
 describe('a space written out as Markdown and folders', () => {
   test('is every file of a kept one, its inbox too, in a folder of its own, under names a disk can hold', async () => {
-    const { exportSpaceTo } = await import('./export')
     const root = await made('Plans')
     await put(`${root}/Q1: costs/What? Now.md`, 'ship it')
     await put(`${root}/.Inbox.md`, '- [ ] eggs')
@@ -324,7 +355,6 @@ describe('a space written out as Markdown and folders', () => {
     })
   })
   test('is the same whichever way the space is held: what is hidden and what is empty goes too, what an app or a system keeps does not', async () => {
-    const { exportSpaceTo } = await import('./export')
     const mine = { '.dot.md': 'mine', '.pics/cat.png': 'cat', Empty: null, 'Work/Later': null, 'Plan.md': 'ship it' }
     const theirs = ['.git/HEAD', '.obsidian/app.json', '.orden/a.md', 'Work/.DS_Store', '.Plan.md.1-0.orden.tmp']
     const all = { ...mine, ...Object.fromEntries(theirs.map((path) => [path, 'theirs'])) }
@@ -337,7 +367,6 @@ describe('a space written out as Markdown and folders', () => {
       expect(disk.inside(await exportSpaceTo(from, name, '/picked'))).toEqual({ ...mine, '.pics': null, Work: null })
   })
   test('has the icon and cover of a note as front matter, bytes that are not words as they are, and nothing it is told to leave out (#1210, lxorb/orden-issues#1033)', async () => {
-    const { exportSpaceTo } = await import('./export')
     const latin = new Uint8Array([0x43, 0x61, 0x66, 0xe9])
     const plain = { 'Bare.md': 'words\n', '.Inbox.md': '- [ ] eggs' }
     disk.fill('/spaces/Disk', { ...plain, 'Work/Plan.md': '# Plan\n', 'Old.md': latin, 'Diary/Day.md': 'what I felt' })
@@ -356,7 +385,6 @@ describe('a space written out as Markdown and folders', () => {
     expect(disk.files.get('/picked/Disk/Old.md')).toEqual(latin)
   })
   test('says which folder it could not read, once all the rest is written', async () => {
-    const { exportSpaceTo } = await import('./export')
     disk.fill('/spaces/Disk', { 'Deep/Far.md': 'far down', 'Work/Plan.md': 'ship it' })
     disk.shut.add('/spaces/Disk/Deep')
     const going = exportSpaceTo('/spaces/Disk', 'Disk', '/picked')
@@ -368,7 +396,6 @@ describe('a space written out as Markdown and folders', () => {
     ['nowhere when the crate refused that path', () => Promise.resolve(null), null, 0],
     ['where the reader says in the dialog when no agent answered', undefined, '/shown/Disk', 1],
   ])('goes to %s (#1078)', async (_where, answer, into, shown) => {
-    const { exportSpace } = await import('./export')
     disk.fill('/spaces/Disk', { 'Plan.md': 'ship it' })
     const { opened } = dialogs
     const [metaOf, leftOut] = [() => null, () => false]

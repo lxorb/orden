@@ -48,6 +48,7 @@ export const keptFolder = async (root: string) => (await spaces())?.keptFolder(r
 export const convertAll = async (ws: HoldsSpaces): Promise<void> =>
   __WEB_BACKEND__ ? (await import('./internal/convert')).convertAll(ws) : absent()
 export const keepWorking = async (): Promise<void> => (await (work() ?? absent())).keepWorking()
+export const clearOwed = async (): Promise<void> => (await (spaces() ?? absent())).clearOwed()
 export const diskPathOf = async (path: string) => (await work())?.diskPathOf(path) ?? path
 export const workingPath = async (path: string) => (await work())?.workingPath(path) ?? null
 export const workingFolder = async (path: string) => (await work())?.workingFolder(path) ?? null
