@@ -1,23 +1,6 @@
 import { CanvasStore } from '../../canvas/src/api'
 import { type Tab, workspace } from '../../workspace/src/api'
-import {
-  type LoopScene,
-  front,
-  nudged,
-  opened,
-  palette,
-  pause,
-  phone,
-  picked,
-  rest,
-  scheme,
-  search,
-  shown,
-  stepOf,
-  stepper,
-  tabButton,
-  until,
-} from './kit'
+import { type LoopScene, front, pause, phone, rest, scheme, until } from './kit'
 import { todosScene } from './todos'
 import { docScene } from './doc'
 import { talkScene } from './talk'
@@ -26,10 +9,9 @@ import { bubblesScene } from './bubbles'
 import { DONE, talkOf } from './ai'
 import { inkAt } from './ink'
 import { onPlane, Pointer } from './pointer'
-import { keysOf, type Move, typedAt } from './motion'
 import type { Stage } from './run'
 import { TEAM } from './scenes'
-import { RIDE_DATA, ROOT, ROUTES, INTERVIEWS, SPEC } from './space'
+import { ROOT, ROUTES, SPEC } from './space'
 
 const PAGES = 22000
 function aiScene({ page }: Stage, you: Pointer): LoopScene {
@@ -83,46 +65,6 @@ function pagesScene(pen: Pointer): LoopScene {
     },
   }
 }
-function searchScene({ canvas }: Stage, you: Pointer): LoopScene {
-  const queries = [
-    { step: 1, from: 2500, keys: keysOf('ride', 61, 1.2, false) },
-    { step: 3, from: 10200, keys: keysOf('interviews', 62, 1.1) },
-  ]
-  const ask = palette()
-  let found: readonly Tab[] = []
-  const go = stepper(async (to) => {
-    if (to !== 1 && to !== 3) front(found[to / 2 - 1] ?? canvas)
-    await pause(0)
-  })
-  const moves: readonly Move[] = [
-    { at: 0, to: rest },
-    { at: 900, to: rest },
-    { at: 1800, to: search, press: true },
-    { at: 3400, to: nudged(search, 60, 50) },
-    { at: 5600, to: picked, press: true },
-    { at: 7600, to: rest },
-    { at: 9300, to: search, press: true },
-    { at: 11000, to: nudged(search, 50, 60) },
-    { at: 13800, to: picked, press: true },
-    { at: 15800, to: rest },
-    { at: 18300, to: tabButton(() => canvas), press: true },
-    { at: 20000, to: rest },
-  ]
-  return {
-    period: 23000,
-    ready: async () => {
-      found = [await opened(`${ROOT}/${RIDE_DATA}`), await opened(`${ROOT}/${INTERVIEWS}`)]
-      front(canvas)
-    },
-    tick: (ms) => {
-      const step = stepOf(ms, [2000, 6000, 9700, 14200, 18700])
-      const query = queries.find((one) => one.step === step)
-      ask(query ? typedAt(query.keys, ms - query.from) : null)
-      go(step)
-      shown(you, ms, moves)
-    },
-  }
-}
 export function sceneOf(name: string | null, stage: Stage): LoopScene {
   const you = () => new Pointer(phone() ? 'touch' : 'mouse')
   if (__AI__ && name === 'ai') return aiScene(stage, you())
@@ -130,7 +72,6 @@ export function sceneOf(name: string | null, stage: Stage): LoopScene {
   if (name === 'chat') return talkScene(you())
   if (name === 'bubbles') return bubblesScene(stage, you())
   if (name === 'markdown') return docScene(you())
-  if (name === 'search') return searchScene(stage, you())
   if (name === 'todos') return todosScene(you())
   return flowScene(stage, you())
 }

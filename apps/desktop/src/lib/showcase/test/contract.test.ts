@@ -80,10 +80,10 @@ describe('the word the demo sends the home page', () => {
 })
 describe('the loops the home page shows', () => {
   test('name the hero workflow first and then each feature, each at its own address', () => {
-    expect(DEMO_LOOP_SCENES).toEqual(['flow', 'markdown', 'pages', 'bubbles', 'ai', 'todos', 'chat', 'search'])
+    expect(DEMO_LOOP_SCENES).toEqual(['flow', 'markdown', 'pages', 'bubbles', 'ai', 'todos', 'chat'])
     expect(demoLoopSrc('flow', false)).toBe('/?demo=flow&loop')
     expect(demoLoopSrc('chat', true)).toBe('/?demo=chat&loop&phone')
-    expect(isDemoLoopScene('search')).toBe(true)
+    expect(isDemoLoopScene('chat')).toBe(true)
     expect(isDemoLoopScene('write')).toBe(false)
   })
   test('are told to play or to pause', () => {

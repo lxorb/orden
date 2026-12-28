@@ -7,7 +7,7 @@ const said = (data: unknown): data is Record<string, unknown> =>
 export function isDemoReady(data: unknown): data is DemoReady {
   return said(data) && data.ready === true
 }
-export const DEMO_LOOP_SCENES = ['flow', 'markdown', 'pages', 'bubbles', 'ai', 'todos', 'chat', 'search'] as const
+export const DEMO_LOOP_SCENES = ['flow', 'markdown', 'pages', 'bubbles', 'ai', 'todos', 'chat'] as const
 export type DemoLoopScene = (typeof DEMO_LOOP_SCENES)[number]
 export interface DemoPlay {
   orden: 'demo'
