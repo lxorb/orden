@@ -1,7 +1,7 @@
 import { addTask, BY_HAND, type TodoPatch, todos } from '../../tasks-model/src/api'
 import { baseOpening } from '../../views/src/api'
-import { box, Carried, fill, frame, nudged, phone, rest, shown, stepOf, stepper, until, type LoopScene } from './kit'
-import { keysOf, type Move, PAUSE, typedAt } from './motion'
+import { box, Carried, fill, frame, nudged, phone, rest, stepOf, stepper, until, walking, type LoopScene } from './kit'
+import { keysOf, PAUSE, typedAt } from './motion'
 import { boxOf, type Pointer } from './pointer'
 
 const KEPT = [
@@ -99,9 +99,8 @@ export function todosScene(you: Pointer): LoopScene {
     return found?.width ? { x: found.right - 30, y: found.top + found.height / 2 } : null
   }
   const card = (part: string) => () => boxOf(`[data-todo="${made}"] ${part}`)
-  const moves: readonly Move[] = [
+  const walk = walking(you, [
     { at: 0, to: rest },
-    { at: 1200, to: rest },
     { at: 2200, to: nudged(box(ADDER), -40, 0), press: true },
     { at: entered - 200, to: nudged(box(ADDER), 20, 22) },
     { at: opened - PAUSE, to: card('.title'), press: true },
@@ -112,7 +111,7 @@ export function todosScene(you: Pointer): LoopScene {
     { at: dropped, to: column, drag: true },
     { at: ticked - PAUSE, to: card('input.tick'), press: true },
     { at: ticked + 1500, to: rest },
-  ]
+  ])
   return {
     period: end,
     ready: async () => {
@@ -127,7 +126,7 @@ export function todosScene(you: Pointer): LoopScene {
       if (step === 0) fill(field(ADDER), typedAt(add, ms - 2500))
       if (step === 2) fill(field(NAME), TITLE + typedAt(more, ms - titling))
       if (step === 3) fill(field(LABELS), typedAt(label, ms - labelling))
-      shown(you, ms, moves)
+      walk(ms)
       const held = step === 6 && !phone()
       const source = row()
       if (held) {

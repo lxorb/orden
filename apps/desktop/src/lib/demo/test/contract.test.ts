@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest'
 import { builtAt, partsOf, planOf } from '../src/doc'
 import { SHAPES, shapeOf } from '../src/bibata'
 import { holdDatabases } from '../src/held'
-import { keysOf, moveAt, PAUSE, typedAt } from '../src/motion'
+import { keysOf, PAUSE, travel, typedAt, walker } from '../src/motion'
 
 const PREFIX = 'orden-demo:'
 const SCRIPT = readFileSync(join(import.meta.dirname, '../../../../public/demo.js'), 'utf8')
@@ -238,18 +238,53 @@ describe('the demo moves like a person', () => {
     expect(slipped).toBe(true)
     expect(keysOf(text, 3, 1, false).shown.every((shown) => text.startsWith(shown))).toBe(true)
   })
-  test('arrives where it aims, on a curve, and presses a moment after it lands', () => {
-    const from = { x: 0, y: 0 }
-    const to = { x: 400, y: 0 }
-    const moves = [
-      { at: 0, to: () => from },
-      { at: 2000, to: () => to, press: true },
-    ]
-    expect(moveAt(0, moves).at).toEqual(from)
-    expect(moveAt(2000, moves).at).toEqual(to)
-    expect(Math.abs(moveAt(1700, moves).at?.y ?? 0)).toBeGreaterThan(1)
-    expect(moveAt(2000, moves).press).toBe(0)
-    expect(moveAt(2000 + PAUSE + 10, moves).press).toBeGreaterThan(0.9)
+  test('goes almost straight, quick at first and slow at the end, and never past its goal', () => {
+    for (const [far, widest] of [
+      [60, 0],
+      [400, 0.02],
+      [1200, 0.03],
+    ] as const) {
+      const way = Array.from({ length: 121 }, (_, step) =>
+        travel({ x: 0, y: 0 }, { x: far, y: 0 }, 2000 - (step * 2000) / 120, 2000),
+      )
+      expect(way[0]).toMatchObject({ x: 0 })
+      expect(way.at(-1)).toMatchObject({ x: far })
+      expect(Math.max(...way.map(({ y }) => Math.abs(y))) / far).toBeLessThanOrEqual(widest + 1e-9)
+      const steps = way.slice(1).map(({ x }, at) => x - (way[at]?.x ?? 0))
+      expect(Math.min(...steps)).toBeGreaterThanOrEqual(0)
+      const moving = steps.filter((step) => step > far / 1e4)
+      expect(moving.indexOf(Math.max(...moving)) / moving.length).toBeLessThan(0.45)
+    }
+  })
+  test('stays where it pressed when that goes away, and presses a moment after it lands', () => {
+    let gone = false
+    const walk = walker([
+      { at: 0, to: () => ({ x: 0, y: 0 }) },
+      { at: 1000, to: () => (gone ? null : { x: 300, y: 0 }), press: true },
+      { at: 3000, to: () => (gone ? { x: 0, y: 300 } : null) },
+    ])
+    walk(0)
+    expect(walk(1000)).toEqual({ at: { x: 300, y: 0 }, press: 0 })
+    gone = true
+    expect(walk(1000 + PAUSE)).toEqual({ at: { x: 300, y: 0 }, press: 1 })
+    expect(walk(2000).at).toEqual({ x: 300, y: 0 })
+    expect(walk(3000).at).toEqual({ x: 0, y: 300 })
+  })
+  test('waits where it is for a goal that comes late, without a press or a jump', () => {
+    let seen = false
+    const walk = walker([
+      { at: 0, to: () => ({ x: 0, y: 0 }) },
+      { at: 1000, to: () => null, press: true },
+      { at: 3000, to: () => (seen ? { x: 300, y: 0 } : null) },
+    ])
+    walk(0)
+    expect(walk(1000 + PAUSE)).toEqual({ at: { x: 0, y: 0 }, press: 0 })
+    const way = Array.from({ length: 184 }, (_, step) => {
+      seen = step >= 143
+      return walk(1170 + step * 10).at?.x ?? NaN
+    })
+    expect(Math.max(...way.slice(1).map((x, at) => x - (way[at] ?? x)))).toBeLessThan(40)
+    expect(way.at(-1)).toBe(300)
   })
 })
 describe('the shared note', () => {

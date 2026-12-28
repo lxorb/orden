@@ -1,7 +1,7 @@
 import { overlays } from '../../ui-kit/src/api'
 import { samePath } from '../../platform/src/api'
 import { paletteWords, type Tab, workspace } from '../../workspace/src/api'
-import { moveAt, type Move } from './motion'
+import { type Move, walker } from './motion'
 import { boxOf, type Point, type Pointer } from './pointer'
 
 export interface LoopScene {
@@ -74,9 +74,12 @@ export function palette() {
     else paletteWords.words = words
   }
 }
-export const shown = (who: Pointer, ms: number, moves: readonly Move[]) => {
-  const { at, press } = moveAt(ms, moves)
-  who.show(at, press)
+export function walking(who: Pointer, moves: readonly Move[]) {
+  const walk = walker(moves)
+  return (ms: number) => {
+    const { at, press } = walk(ms)
+    who.show(at, press)
+  }
 }
 export class Carried {
   private ghost: HTMLElement | null = null

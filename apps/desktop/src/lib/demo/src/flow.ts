@@ -15,10 +15,10 @@ import {
   rest,
   scheme,
   search,
-  shown,
   stepOf,
   stepper,
   tabs,
+  walking,
 } from './kit'
 import { keysOf, type Move, PAUSE, typedAt } from './motion'
 import type { Pointer } from './pointer'
@@ -110,11 +110,9 @@ const left = box('[data-side-toggle="left"]')
 const right = box('[data-side-toggle="right"]')
 const MOVES: readonly Move[] = [
   { at: 0, to: rest },
-  { at: 900, to: rest },
   { at: T.tree - PAUSE, to: left, press: true },
   { at: T.note - PAUSE, to: box(`.row[data-path="${PATH}"]`), press: true },
   { at: T.note + 1500, to: rest },
-  { at: T.tick - 1200, to: rest },
   { at: T.tick, to: checkbox('Ride test'), press: true },
   { at: T.search - PAUSE, to: search, press: true },
   { at: T.query + 900, to: picked },
@@ -125,7 +123,6 @@ const MOVES: readonly Move[] = [
     ? [
         { at: T.ask - PAUSE, to: right, press: true },
         { at: T.asked + 900, to: rest },
-        { at: T.shut - 1400, to: rest },
         { at: T.shut - PAUSE, to: right, press: true },
       ]
     : []),
@@ -133,6 +130,7 @@ const MOVES: readonly Move[] = [
   { at: T.home + 1500, to: rest },
 ]
 export function flowScene(stage: Stage, you: Pointer): LoopScene {
+  const walk = walking(you, MOVES)
   const paint = board(stage)
   const query = palette()
   let checklist: Tab | null = null
@@ -174,7 +172,7 @@ export function flowScene(stage: Stage, you: Pointer): LoopScene {
       if ((step <= 1 || step >= 6) && !tabOverview.open) paint(now)
       write(step === 2 || step === 3 ? checklistAt(ms) : { text: BEFORE, carets: [] })
       talk?.tell(step === 7 ? turnsAt(ms) : [], step === 7 && ms >= T.asked && ms < T.answered)
-      shown(you, ms, MOVES)
+      walk(ms)
     },
   }
 }

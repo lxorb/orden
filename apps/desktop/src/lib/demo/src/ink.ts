@@ -1,5 +1,5 @@
 import type { InkPoint, InkStroke } from '@orden/markdown/canvas'
-import { clamp } from './motion'
+import { clamp, travel } from './motion'
 import type { Point } from './pointer'
 
 interface Box extends Point {
@@ -12,6 +12,7 @@ interface Mark {
   to: number
   path: (k: number) => readonly [u: number, v: number]
 }
+export const PAGES = 22000
 const STEPS = 160
 const ease = (value: number) => value * value * (3 - 2 * value)
 const RING: Mark = {
@@ -113,10 +114,8 @@ function hovering(phase: number, box: Box): Point {
   const at = phase < RING.from - SETTLE ? phase + 1 : phase
   const from = WAYS.filter((one) => one.at < at).at(-1) ?? HOME
   const to = WAYS.find((one) => one.at >= at) ?? HOME
-  const k = ease((at - from.at) / (to.at - from.at))
-  const one = spot(from.mark, from.k, box)
-  const other = spot(to.mark, to.k, box)
-  return { x: one.x + (other.x - one.x) * k, y: one.y + (other.y - one.y) * k }
+  const room = (to.at - from.at) * PAGES
+  return travel(spot(from.mark, from.k, box), spot(to.mark, to.k, box), (to.at - at) * PAGES, room)
 }
 export function inkAt(phase: number, box: Box, color: string): { strokes: InkStroke[]; drawing: boolean; tip: Point } {
   const gone = Math.max(0, Math.floor((phase - ERASED) / EACH))

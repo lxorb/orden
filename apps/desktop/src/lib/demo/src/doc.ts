@@ -1,5 +1,5 @@
 import type { Tab } from '../../workspace/src/api'
-import { checkbox, front, opened, phone, rest, shown, tabButton, type LoopScene } from './kit'
+import { checkbox, front, opened, phone, rest, tabButton, walking, type LoopScene } from './kit'
 import { keysOf, type Keys, type Move, PAUSE, typedAt } from './motion'
 import type { Pointer } from './pointer'
 import { REPORT, RIDE_DATA, ROOT, ROUTES } from './space'
@@ -75,16 +75,16 @@ export function docScene(you: Pointer): LoopScene {
   const write = writer(() => report)
   const tick: Move = { at: at.tick, to: checkbox('Book the café'), press: true }
   const moves: readonly Move[] = phone()
-    ? [{ at: 0, to: rest }, { at: at.tick - 1200, to: rest }, tick, { at: at.tick + 1600, to: rest }]
+    ? [{ at: 0, to: rest }, tick, { at: at.tick + 1600, to: rest }]
     : [
         { at: 0, to: rest },
         { at: at.tab, to: tabButton(() => report), press: true },
         { at: at.tab + 1700, to: rest },
-        { at: at.tick - 1300, to: rest },
         tick,
         { at: at.back, to: tabButton(() => ride), press: true },
         { at: at.back + 1300, to: rest },
       ]
+  const walk = walking(you, moves)
   return {
     period: plan.done + 5200,
     ready: async () => {
@@ -96,7 +96,7 @@ export function docScene(you: Pointer): LoopScene {
       front(writing ? report : ride)
       if (writing || ms < at.tab) write(builtAt(plan, ms, ms >= at.tick + PAUSE))
       if (writing) follow()
-      shown(you, ms, moves)
+      walk(ms)
     },
   }
 }

@@ -1,6 +1,6 @@
-import { samePath } from '../../platform/src/api'
+import { keep, samePath } from '../../platform/src/api'
 import { spaceMoving, tabOverview, toggleTabOverview, type Tab, workspace } from '../../workspace/src/api'
-import { box, Carried, frame, front, nudged, rest, shown, stepOf, stepper, tabs, type LoopScene } from './kit'
+import { box, Carried, frame, front, nudged, rest, stepOf, stepper, tabs, walking, type LoopScene } from './kit'
 import { type Move, PAUSE } from './motion'
 import type { Pointer } from './pointer'
 import type { Stage } from './run'
@@ -31,7 +31,6 @@ const LIFTED = 'opacity:0.92;box-shadow:0 14px 34px rgb(0 0 0 / 0.35)'
 const bubble = (name: string) => `button.window[aria-label="${name}"]`
 const MOVES: readonly Move[] = [
   { at: 0, to: rest },
-  { at: 1300, to: rest },
   { at: 2500, to: box(bubble('Birds')) },
   { at: 3500, to: box(bubble('Walks')) },
   { at: T.lift - PAUSE, to: box(bubble(PAGE_TITLE)), press: true },
@@ -50,6 +49,7 @@ const overview = (open: boolean) => {
   if (tabOverview.open !== open) toggleTabOverview()
 }
 export function bubblesScene({ canvas, page }: Stage, you: Pointer): LoopScene {
+  const walk = walking(you, MOVES)
   const carried = new Carried()
   let opening: Tab | null = null
   const show = async (tab: Tab) => {
@@ -76,6 +76,7 @@ export function bubblesScene({ canvas, page }: Stage, you: Pointer): LoopScene {
   return {
     period: T.end,
     ready: async () => {
+      keep('orden:overview-spaces', 'all')
       opening = workspace.tabs.find((one) => samePath(one.path, '/Harbor/Opening week.md')) ?? null
       await move('Harbor')
       await move('Kestrel')
@@ -84,7 +85,7 @@ export function bubblesScene({ canvas, page }: Stage, you: Pointer): LoopScene {
     },
     tick: (ms) => {
       go(stepOf(ms, EDGES))
-      shown(you, ms, MOVES)
+      walk(ms)
       if ((ms >= T.lift && ms < T.dropped) || (ms >= T.liftBack && ms < T.home)) {
         carried.lift(document.querySelector<HTMLElement>(bubble(PAGE_TITLE)), LIFTED)
         carried.hold(you.where(), 'scale(0.92) rotate(-2deg)')

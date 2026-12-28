@@ -1,11 +1,10 @@
 import { expect, test } from 'vitest'
-import { inkAt } from './ink'
+import { inkAt, PAGES } from './ink'
 
 const PAGE = { x: 0, y: 0, width: 612, height: 792 }
-const PERIOD = 22000
 const FRAME = 1000 / 60
-const shown = Array.from({ length: Math.ceil(PERIOD / FRAME) + 1 }, (_, one) =>
-  inkAt(((one * FRAME) / PERIOD) % 1, PAGE, '#000'),
+const shown = Array.from({ length: Math.ceil(PAGES / FRAME) + 1 }, (_, one) =>
+  inkAt(((one * FRAME) / PAGES) % 1, PAGE, '#000'),
 )
 const gap = (one: { x: number; y: number }, other: { x: number; y: number }) =>
   Math.hypot(other.x - one.x, other.y - one.y)

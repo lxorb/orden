@@ -7,13 +7,12 @@ import { talkScene } from './talk'
 import { flowScene } from './flow'
 import { bubblesScene } from './bubbles'
 import { DONE, talkOf } from './ai'
-import { inkAt } from './ink'
+import { inkAt, PAGES } from './ink'
 import { onPlane, Pointer } from './pointer'
 import type { Stage } from './run'
 import { TEAM } from './scenes'
 import { ROOT, ROUTES, SPEC } from './space'
 
-const PAGES = 22000
 function aiScene({ page }: Stage, you: Pointer): LoopScene {
   return {
     period: 1,
