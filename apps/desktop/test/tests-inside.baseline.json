@@ -562,7 +562,6 @@
   "apps/desktop/src/lib/marks/src/chosen-icon.test.ts": 2,
   "apps/desktop/src/lib/marks/src/file-mark.test.ts": 2,
   "apps/desktop/src/lib/mascot/src/animate.test.ts": 2,
-  "apps/desktop/src/lib/mascot/src/faces.test.ts": 1,
   "apps/desktop/src/lib/matching/src/frecency.test.ts": 4,
   "apps/desktop/src/lib/matching/src/match.test.ts": 1,
   "apps/desktop/src/lib/matching/src/pieces.test.ts": 1,

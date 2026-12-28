@@ -2,7 +2,7 @@
   import { untrack } from 'svelte'
   import { dur, fade, stillness } from '../../platform/src/api'
   import { animate, MOVES } from './animate'
-  import { drawn, isEye, LOOKS, type Drawn, type Mood } from './faces'
+  import { drawn, isEye, LOOKS, type Drawn, type Face, type Mood } from './faces'
 
   const {
     mood,
@@ -22,8 +22,8 @@
   }
   const look = $derived(LOOKS[mood])
   const half = $derived(look.rest.arms !== 'none' || look.rest.prop === 'wave' ? 230 : 150)
-  let moving = $state.raw<Drawn>()
-  let prop = $derived(look.rest.prop)
+  let moving = $state.raw<{ now: Drawn; prop: Face['prop'] }>()
+  const { now, prop } = $derived(moving ?? { now: drawn(look.rest), prop: look.rest.prop })
   let place: SVGSVGElement
   let visibility = $state<DocumentVisibilityState>('visible')
   let within = $state(false)
@@ -36,15 +36,13 @@
     return () => watcher.disconnect()
   })
   $effect(() => {
-    if (!seen || stillness()) return
-    return animate(
-      look,
-      (now, held) => {
-        moving = now
-        prop = held
-      },
-      { from: untrack(() => moving), moves: endless ? Infinity : MOVES },
-    )
+    if (stillness()) moving = undefined
+    else if (seen)
+      return animate(look, (now, prop) => (moving = { now, prop }), {
+        from: untrack(() => moving?.now),
+        moves: endless ? Infinity : MOVES,
+      })
+    return undefined
   })
 </script>
 
@@ -65,7 +63,7 @@
     data-motion={look.motion}
     aria-hidden="true"
   >
-    {#each moving ?? drawn(look.rest) as part, at (at)}
+    {#each now as part, at (at)}
       <g style:--at={at} transform={isEye(at) ? `translate(${(at - 2) * 62})` : undefined}>
         {#each part as d, i (i)}<path {d} class:ink={i === 2} />{/each}
       </g>

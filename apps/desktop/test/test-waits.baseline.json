@@ -70,7 +70,7 @@
   "apps/desktop/src/lib/link-index/test/contract.test.ts": 1,
   "apps/desktop/src/lib/look-sync/src/week-owed.test.ts": 1,
   "apps/desktop/src/lib/marks/src/chosen-icon.test.ts": 2,
-  "apps/desktop/src/lib/mascot/src/animate.test.ts": 11,
+  "apps/desktop/src/lib/mascot/src/animate.test.ts": 6,
   "apps/desktop/src/lib/modes/src/modes.test.ts": 2,
   "apps/desktop/src/lib/note-head/src/focus-back.test.ts": 1,
   "apps/desktop/src/lib/notify/test/contract.test.ts": 1,

@@ -18,13 +18,14 @@ import {
 export const IDLE = { least: 1800, most: 5000 } as const
 export const MOVES = 3
 const WAKES = 160
-const SHUTS = 70
-const OPENS = 170
-const LOOKS = 260
+const SHUTS = { ms: 70, ease: cubicInOut }
+const OPENS = { ms: 170, ease: cubicOut }
+const LOOKS = { ms: 260, ease: cubicInOut }
 interface Turn {
   from: Drawn
   to: Drawn
   ms: number
+  ease: (t: number) => number
 }
 const strokes = (part: Part) => part.join().replace(NUMBERS, '')
 const lids = (face: Drawn) => face.filter((part, at) => isEye(at) && String(part) === String(closed(part))).length
@@ -32,20 +33,21 @@ export function turns(from: Drawn, to: Drawn): Turn[] {
   const same = from.map((part, at) => strokes(part) === strokes(to[at] ?? []))
   const turn = (a: Drawn, b: Drawn): Turn => {
     const more = lids(b) - lids(a)
-    return { from: a, to: b, ms: more > 0 ? SHUTS : more < 0 ? OPENS : LOOKS }
+    return { from: a, to: b, ...(more > 0 ? SHUTS : more < 0 ? OPENS : LOOKS) }
   }
   const blinking = (face: Drawn) => asleep(face).map((part, at) => (same[at] ? (from[at] ?? part) : part))
   const all = same.every(Boolean) ? [turn(from, to)] : [turn(from, blinking(from)), turn(blinking(to), to)]
   return all.filter((one) => String(one.from) !== String(one.to))
 }
-export function during({ from, to, ms }: Turn, passed: number): Drawn {
+export function during({ from, to, ms, ease }: Turn, passed: number): Drawn {
   if (passed >= ms) return to
-  const ease = ms === OPENS ? cubicOut : cubicInOut
   const t = passed / ms
   const late = Math.max(0, t * 1.3 - 0.3)
   return from.map((part, at) =>
     part.map((path, i) => {
-      const goal = numbers(to[at]?.[i] ?? '')
+      const next = to[at]?.[i] ?? path
+      if (next === path) return path
+      const goal = numbers(next)
       const share = ease(isEye(at) && i === 0 ? late : t)
       return redrawn(path, (n, nth) => n + ((goal[nth] ?? n) - n) * share)
     }),

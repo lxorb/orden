@@ -69,7 +69,6 @@
   "apps/desktop/src/lib/keytip/src/tips.svelte.ts": 1,
   "apps/desktop/src/lib/launch/src/startup.svelte.ts": 5,
   "apps/desktop/src/lib/link-index/src/marks-elsewhere.svelte.ts": 1,
-  "apps/desktop/src/lib/mascot/src/animate.ts": 1,
   "apps/desktop/src/lib/native-menu/src/native-menu-bar.svelte.ts": 1,
   "apps/desktop/src/lib/new-here/src/NewHere.svelte": 1,
   "apps/desktop/src/lib/new-here/src/Sun.svelte": 2,
