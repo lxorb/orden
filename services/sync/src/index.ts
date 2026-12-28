@@ -68,6 +68,7 @@ import {
   inbox,
   pad,
   purgeExpired,
+  told,
   trash,
   wakeMissed,
 } from './sync-server-engine/src/api'
@@ -115,7 +116,7 @@ import {
   expireClients,
 } from './sync-server-chats/src/api'
 import { openLink, pass, sweepPassLinks, servePassLink } from './sync-server-pass/src/api'
-const app = new Hono<App>()
+export const app = new Hono<App>()
 app.onError(failed)
 const ACCOUNT_ONLY = /^\/(?:v1|v2|oauth|\.well-known|mcp|rooms)(?:\/|$)/
 app.use('*', async (context, next) => {
@@ -141,6 +142,8 @@ const appOrigins = cors({
 })
 app.use('/v1/*', appOrigins)
 app.use('/v2/*', appOrigins)
+app.use('/v1/*', told)
+app.use('/v2/*', told)
 app.route('/v1/auth', auth)
 app.use('/i/*', appOrigins, async (context, next) => {
   const header = context.req.header('authorization')

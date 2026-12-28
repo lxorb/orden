@@ -9,7 +9,9 @@ import { amend, type Attached, attach, attachedTo, everySocket } from './sockets
 const BEAT = 'beat'
 const BEAT_ANSWER = 'ok'
 const QUIET = 150_000
+const LISTS_APART = 5_000
 const WHO = 'who'
+const HELD = 'list-held'
 const ENDED = 'this device was signed out'
 export interface Joining {
   device: string
@@ -17,9 +19,14 @@ export interface Joining {
   session: string
   guest: boolean
 }
+interface ListChange {
+  space: string
+  from: string
+}
 export class AccountHub implements DurableObject {
   private readonly env: Env
   private readonly inTurn = turns()
+  private listTold = 0
   constructor(
     private readonly ctx: DurableObjectState,
     env: Env,
@@ -36,7 +43,8 @@ export class AccountHub implements DurableObject {
       case 'join':
         return await this.join(headers)
       case 'poke':
-        if (space && Number.isSafeInteger(seq)) this.tell({ t: 'poke', space, seq }, (one) => one.device !== from)
+        if (space && seq === 0) await this.listChanged({ space, from })
+        else if (space && Number.isSafeInteger(seq)) this.poke(space, seq, from)
         break
       case 'signedout':
         await this.askSignIns()
@@ -83,6 +91,28 @@ export class AccountHub implements DurableObject {
   private tell(frame: FromHub, hears: (one: Attached) => boolean = () => true): void {
     for (const { socket, attached } of everySocket(this.ctx)) if (hears(attached)) say(socket, frame)
   }
+  private poke(space: string, seq: number, from: string): void {
+    this.tell({ t: 'poke', space, seq }, (one) => one.device !== from)
+  }
+  private async listChanged(change: ListChange): Promise<void> {
+    const held = await this.ctx.storage.get<ListChange>(HELD)
+    if (!held && Date.now() - this.listTold >= LISTS_APART) {
+      this.tellList(change)
+      return
+    }
+    await this.ctx.storage.put(HELD, held && held.from !== change.from ? { ...held, from: '' } : change)
+    if (!held) await this.wake(this.listTold + LISTS_APART)
+  }
+  private async tellHeld(): Promise<void> {
+    const held = await this.ctx.storage.get<ListChange>(HELD)
+    if (!held) return
+    await this.ctx.storage.delete(HELD)
+    this.tellList(held)
+  }
+  private tellList({ space, from }: ListChange): void {
+    this.listTold = Date.now()
+    this.poke(space, 0, from)
+  }
   private async join(headers: Headers): Promise<Response> {
     const pair = new WebSocketPair()
     await this.enter(pair[1], {
@@ -99,7 +129,7 @@ export class AccountHub implements DurableObject {
     }
     this.ctx.acceptWebSocket(server, [joining.device])
     attach(server, { ...joining, active: true, closed: false, hello: false, at: Date.now() })
-    await this.watch()
+    await this.wake(Date.now() + QUIET + 1000)
   }
   async webSocketMessage(socket: WebSocket, message: ArrayBuffer | string): Promise<void> {
     if (typeof message !== 'string') return
@@ -117,7 +147,15 @@ export class AccountHub implements DurableObject {
     await this.gone(socket)
   }
   async alarm(): Promise<void> {
-    await onAlarm(this.ctx, 'hub alarm', () => this.look())
+    const work = async () => {
+      await this.tellHeld()
+      await this.look()
+    }
+    await onAlarm(this.ctx, 'hub alarm', work, (at) => this.wake(at))
+  }
+  private async wake(at: number): Promise<void> {
+    const set = await this.ctx.storage.getAlarm()
+    if (set === null || at < set) await this.ctx.storage.setAlarm(at)
   }
   private async look(): Promise<void> {
     const now = Date.now()
@@ -130,7 +168,7 @@ export class AccountHub implements DurableObject {
     const left = everySocket(this.ctx)
     if (left.length) {
       const oldest = left.reduce((least, one) => Math.min(least, this.heardFrom(one.socket, one.attached)), now)
-      await this.ctx.storage.setAlarm(oldest + QUIET + 1000)
+      await this.wake(oldest + QUIET + 1000)
       return
     }
     const who = await this.ctx.storage.get(WHO)
@@ -139,9 +177,6 @@ export class AccountHub implements DurableObject {
   private heardFrom(socket: WebSocket, attached: Attached): number {
     const beat = this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? 0
     return Math.max(attached.at, beat)
-  }
-  private async watch(): Promise<void> {
-    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(Date.now() + QUIET + 1000)
   }
   private async hello(socket: WebSocket, me: Attached, frame: Extract<FromDevice, { t: 'hello' }>): Promise<void> {
     if (frame.device !== me.device) return

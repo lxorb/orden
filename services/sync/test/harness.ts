@@ -234,7 +234,7 @@ export interface RpcView {
   }
   error: { code: number; message: string }
 }
-interface CallOptions {
+export interface CallOptions {
   method?: string
   body?: unknown
   raw?: BodyInit
@@ -242,6 +242,7 @@ interface CallOptions {
   token?: string
   host?: string
   cf?: Record<string, unknown>
+  later?: Promise<unknown>[]
 }
 export interface Answer<T> {
   status: number
@@ -263,7 +264,9 @@ export async function call<T = Reply>(env: Env, path: string, options: CallOptio
   const body = options.raw ?? (options.body === undefined ? null : JSON.stringify(options.body))
   const request = new Request(`https://${host}${path}`, { method, headers, body })
   if (options.cf) Object.defineProperty(request, 'cf', { value: options.cf })
-  const response = await app.fetch(request, env)
+  const { later } = options
+  const context = later && ({ waitUntil: (work: Promise<unknown>) => later.push(work) } as unknown as ExecutionContext)
+  const response = await app.fetch(request, env, context)
   const text = await response.text()
   let json: unknown = null
   try {

@@ -71,7 +71,8 @@ export class HubState {
       }
       return Promise.resolve(found)
     },
-    getAlarm: (): Promise<number | null> => Promise.resolve(this.alarm),
+    getAlarm: (): Promise<number | null> =>
+      Promise.resolve(this.alarm !== null && this.alarm > Date.now() ? this.alarm : null),
     setAlarm: (at: number): Promise<void> => {
       this.alarm = at
       return Promise.resolve()

@@ -138,6 +138,9 @@ sharedWithMe.delete('/:noteId', async (context) => {
     .bind(noteId)
     .first<{ space_id: string }>()
   const [seats, me] = seatsOf(context.get('who'))
-  if (note) await takeOut(context.env, seats, [note.space_id, noteId, me])
+  if (note) {
+    context.set('changed', note.space_id)
+    await takeOut(context.env, seats, [note.space_id, noteId, me])
+  }
   return context.json({ ok: true })
 })

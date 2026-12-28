@@ -156,6 +156,7 @@ export interface Variables {
   guest: Guest
   space: Reached
   scope: Scope
+  changed?: string
 }
 export interface App {
   Bindings: Env

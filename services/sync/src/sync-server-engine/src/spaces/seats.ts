@@ -9,7 +9,6 @@ import {
   seatFor,
   seatsGone,
   SPACE_IS_FULL,
-  tellHubs,
   type Whoever,
 } from '../../../sync-server/src/api'
 import { type Telling, telling, UNTOLD } from '../activity'
@@ -54,10 +53,9 @@ async function accountAt(env: Env, email: string): Promise<string | null> {
 async function tellSeated(env: Env, seats: Held, [space, item, person]: Place, role: Given | 'none'): Promise<void> {
   const who = seats === 'guest_members' ? person : await accountAt(env, person)
   if (!who) return
-  const owner = await env.DB.prepare('select user_id from spaces where id = ?').bind(space).first<{ user_id: string }>()
   await Promise.all([
     roomsRevoked(env, space, [who], role, item),
-    tellHubs(env, owner ? [who, owner.user_id] : [who], 'poke', { 'x-orden-space': space, 'x-orden-seq': '0' }),
+    role === 'none' && askHub(env, who, 'poke', { 'x-orden-space': space, 'x-orden-seq': '0' }),
     askHub(env, who, 'chats', { 'x-orden-space': space }),
   ])
 }

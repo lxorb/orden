@@ -4,10 +4,8 @@ import {
   type App,
   type Env,
   guestIsIn,
-  laterOf,
   newId,
   now,
-  pokeSpace,
   readBody,
   releaseDomain,
   type Role,
@@ -231,7 +229,6 @@ spaces.delete('/:id', atLeast('owner'), async (context) => {
     .run()
   if (space.blog_domain) await releaseDomain(context.env, space.blog_domain)
   await roomsRevoked(context.env, space.id, 'everyone', 'none')
-  await pokeSpace(context.env, laterOf(context), space.id, 0)
   return context.json({ ok: true })
 })
 spaces.route('/', published)

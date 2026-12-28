@@ -49,12 +49,17 @@ export function turns(): InTurn {
   }
 }
 const ALARM_AGAIN = 60_000
-export async function onAlarm(ctx: DurableObjectState, at: string, work: () => Promise<void>): Promise<void> {
+export async function onAlarm(
+  ctx: DurableObjectState,
+  at: string,
+  work: () => Promise<void>,
+  wake = (when: number) => ctx.storage.setAlarm(when),
+): Promise<void> {
   try {
     await work()
   } catch (error) {
     note(at, error, null)
-    await ctx.storage.setAlarm(Date.now() + ALARM_AGAIN)
+    await wake(Date.now() + ALARM_AGAIN)
   }
 }
 export function amended<Held extends object>(

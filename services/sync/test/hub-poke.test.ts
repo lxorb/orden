@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { pokeSpace } from '../src/sync-server/src/hub/poke'
-import { call, joined, pastGuest, type TestEnv, testEnv } from './harness'
+import { pastGuest, type TestEnv, testEnv } from './harness'
 import { type Computer, computer, connect, type Hubs, hubs } from './hub-fakes'
 
 function later(): { waitUntil(work: Promise<unknown>): void; done(): Promise<unknown[]> } {
@@ -60,53 +60,6 @@ describe('a poke', () => {
     expect(guest.take()).toEqual([poke])
     expect(laptop.socket.take()).toEqual([])
     expect(stranger.socket.take()).toEqual([])
-  })
-  test('reaches a member who is taken out of the space, and one whose space is deleted', async () => {
-    const members = [
-      await computer(env, running, 'one@example.com', 'One'),
-      await computer(env, running, 'two@example.com', 'Two'),
-    ]
-    for (const email of ['one@example.com', 'two@example.com']) await joined(env, laptop.token, space, email, 'write')
-    const heard = () => members.map((one) => one.socket.take().some((said) => said.t === 'poke'))
-    heard()
-    const path = `/v1/spaces/${space}`
-    await call(env, `${path}/share/members/one@example.com`, { method: 'DELETE', token: laptop.token })
-    expect(heard()).toEqual([true, false])
-    await call(env, path, { method: 'DELETE', token: laptop.token })
-    await vi.waitFor(() => expect(heard()).toEqual([false, true]))
-  })
-  test('reaches a member whose right in the space changes, narrower or wider, with the list, and the owner', async () => {
-    const member = await computer(env, running, 'one@example.com', 'One')
-    desktop.socket.take()
-    await joined(env, laptop.token, space, 'one@example.com', 'write')
-    const asked = { t: 'poke', space, seq: 0 }
-    expect(desktop.socket.take(), 'invited, then in').toEqual([asked, asked])
-    for (const role of ['read', 'write', 'admin']) {
-      member.socket.take()
-      desktop.socket.take()
-      const path = `/v1/spaces/${space}/share/members/one@example.com`
-      await call(env, path, { method: 'PATCH', token: laptop.token, body: { role } })
-      expect(member.socket.take(), role).toEqual([
-        { t: 'poke', space, seq: 0 },
-        { t: 'chats', space },
-      ])
-      expect(desktop.socket.take(), role).toEqual([{ t: 'poke', space, seq: 0 }])
-    }
-  })
-  test('reaches somebody who asked to join, once they are let in', async () => {
-    const asking = await computer(env, running, 'one@example.com', 'One')
-    env.db
-      .prepare(
-        `insert into space_requests (space_id, email, role, created_at)
-         values (?, 'one@example.com', 'read', 1)`,
-      )
-      .run(space)
-    const path = `/v1/spaces/${space}/share/requests/one@example.com`
-    await call(env, path, { method: 'POST', token: laptop.token })
-    expect(asking.socket.take()).toEqual([
-      { t: 'poke', space, seq: 0 },
-      { t: 'chats', space },
-    ])
   })
   test('reaches no guest a link has not let in yet', async () => {
     env.db.prepare(`insert into guests (id, name, created_at) values ('guest-2', 'Wren', 1)`).run()

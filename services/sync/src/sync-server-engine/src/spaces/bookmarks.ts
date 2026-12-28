@@ -12,6 +12,7 @@ import {
   personOf,
   type Whoever,
 } from '../../../sync-server/src/api'
+import { MINE } from '../hub/told'
 import { CHANGED_SINCE, isBasedOn, stamped } from './columns'
 import { atLeast, spaceOf } from './space'
 
@@ -68,6 +69,7 @@ export const bookmarks = new Hono<App>().put('/:id/bookmarks', atLeast('read'), 
   const problem = sent.map(wrong).find((one) => one !== null)
   if (problem) return context.json({ error: problem }, 400)
   const list = (sent as Bookmark[]).map(kept)
+  context.set('changed', MINE)
   const written = JSON.stringify(list)
   const space = spaceOf(context).id
   const holder = personOf(context.get('who'))

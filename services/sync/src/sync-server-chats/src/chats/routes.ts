@@ -354,6 +354,7 @@ const shareNote = inChat(async (context, reached) => {
   const dropped = await droppedNote(env, context.get('who'), sent?.space, sent?.note)
   if (!dropped) return context.json({ error: NO_SUCH_SPACE }, 404)
   if (!dropped.manages) return context.json({ error: ONLY_THOSE_WHO_MANAGE }, 403)
+  context.set('changed', dropped.space)
   if (!(await roomForAnItem(env, dropped.space, dropped.note))) {
     return context.json({ error: TOO_MANY_ITEMS }, 409)
   }

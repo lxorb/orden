@@ -216,6 +216,7 @@ join.post('/:token', async (context) => {
   const who = await hooks().accounts.whoever(context.env, context.req.header('authorization'))
   const found = await tokenLeadsTo(context.env, context.req.param('token'))
   if (!found) return context.json({ error: EXPIRED }, 404)
+  context.set('changed', found.space.id)
   if (who?.kind === 'user') return await asAnAccount(context, found, who.user)
   if (found.kind === 'invite') {
     if (who && who.guest.email !== found.email) return context.json({ error: FOR_ANOTHER }, 403)
@@ -230,6 +231,7 @@ join.delete('/:token', async (context) => {
   if (!who) return context.json({ error: 'sign in first' }, 401)
   const found = await tokenLeadsTo(context.env, context.req.param('token'))
   if (!found) return context.json({ error: EXPIRED }, 404)
+  context.set('changed', found.space.id)
   if (who.kind === 'user') {
     await dropRequest(context.env, placeOf(found, who.user.email))
   } else {
