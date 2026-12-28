@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 
-const { heightOf, indexAt, listHeight, windowDocuments, windowFor } = await import('../src/api')
+const { LongList, windowDocuments } = await import('../src/api')
 const SRC = join(import.meta.dirname, '../src')
 describe('the module stands on its own', () => {
   test('no file under src imports anything of the app but the crate', () => {
@@ -11,24 +11,18 @@ describe('the module stands on its own', () => {
       .flatMap((name) =>
         [...readFileSync(join(SRC, name), 'utf8').matchAll(/(?:from |import\()'([^']*)'/g)]
           .map((found) => found[1] ?? '')
-          .filter((specifier) => !specifier.startsWith('./') && !specifier.startsWith('@tauri-apps/'))
+          .filter((specifier) => !/^(\.|@tauri-apps|svelte)\//.test(specifier))
           .map((specifier) => `${name}: ${specifier}`),
       )
     expect(reaching).toEqual(['api.ts: ../../crate/src/api'])
   })
 })
-describe('a window of rows', () => {
-  const rows = { count: 100, height: 20, top: 400, room: 200, overscan: 2 }
-  test('measures the list and finds the row under a point', () => {
-    expect(listHeight(rows)).toBe(2000)
-    expect(heightOf(3, rows)).toBe(20)
-    expect(indexAt(45, rows)).toBe(2)
-  })
-  test('draws only the rows in view, with the overscan either side', () => {
-    const shown = windowFor(rows)
-    expect([shown.first, shown.last]).toEqual([18, 31])
-    expect(shown.above).toBe(360)
-    expect(shown.below).toBe(2000 - 32 * 20)
+describe('a long list', () => {
+  test('draws only the first of its rows until it is measured', () => {
+    const items = Array.from({ length: 1000 }, (_, at) => at)
+    const long = new LongList({ items: () => items, key: String, height: () => 20 })
+    expect(long.heights.total).toBe(20_000)
+    expect([long.drawn[0]?.item, long.drawn.length]).toEqual([0, 47])
   })
 })
 describe('the document a window shows', () => {

@@ -18,7 +18,7 @@
   import { membersOpen } from './members-open.svelte'
   import { accountOf } from './people'
   import { grouped, linesOf, type Listed, listedOf, type Rank } from './roster'
-  import { Heights } from './window'
+  import { LongList } from '../../../windows/src/api'
 
   const {
     page,
@@ -35,11 +35,8 @@
   } = $props()
   const HEIGHTS = $derived(viewport.touch ? { group: 48, member: 56 } : { group: 36, member: 44 })
   const FILTERED_FROM = 8
-  const SPARE = 8
   let panel = $state<HTMLElement>()
   let filter = $state('')
-  let top = $state(0)
-  let height = $state(0)
   const width = membersOpen.width
   const edge = width.edge(() => panel)
   function presenceOf(who: Who) {
@@ -53,8 +50,14 @@
   const listed = $derived(listedOf(page.view.members, (who) => page.nameOf(who), presenceOf))
   const groups = $derived(grouped(listed, filter))
   const lines = $derived(linesOf(groups))
-  const heights = $derived(new Heights(lines.map((line) => HEIGHTS[line.kind])))
-  const drawn = $derived(heights.span(top, height, HEIGHTS.member * SPARE))
+  const long = new LongList({
+    items: () => lines,
+    key: (line) => (line.kind === 'group' ? line.rank : line.member.who),
+    height: () => {
+      const tall = lines.map((line) => HEIGHTS[line.kind])
+      return (at) => tall[at] ?? 0
+    },
+  })
   const RANK_WORDS: Record<Rank, string> = { owner: 'Owners', member: 'Members', bot: 'Bots' }
   $effect(() => layer('chat', sheet, onclose, () => [panel]))
   function press(event: MouseEvent, member: Listed) {
@@ -146,15 +149,10 @@
       {/if}
     </header>
   {/if}
-  <div
-    class="list orden-scrolls"
-    bind:clientHeight={height}
-    onscroll={(event) => (top = event.currentTarget.scrollTop)}
-  >
+  <div class="list orden-scrolls">
     {#if lines.length}
-      <div class="room" style:height="{heights.total}px">
-        {#each lines.slice(drawn.from, drawn.to) as line, at (line.kind === 'group' ? line.rank : line.member.who)}
-          {@const top = heights.top(drawn.from + at)}
+      <div class="room" {@attach long.follow} style:height="{long.heights.total}px">
+        {#each long.drawn as { item: line, at, key, top } (key)}
           {#if line.kind === 'group'}
             <h3 class="group" style:top="{top}px" style:height="{HEIGHTS.group}px">
               <span class="group-name">{RANK_WORDS[line.rank]}</span>
@@ -164,6 +162,7 @@
             <button
               type="button"
               class="member"
+              data-row={at}
               data-who={line.member.who}
               style:top="{top}px"
               style:height="{HEIGHTS.member}px"

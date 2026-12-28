@@ -69,30 +69,23 @@
   import { canWriteAt, hasOwnLink } from '../../sharing/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { syncMark } from '../../surfaces/src/api'
-  import {
-    autoScrollBy,
-    heightOf,
-    offsetOf,
-    type Fold,
-    type Rows,
-    slotsFor,
-    windowFor,
-    ListView,
-    tokenFloor,
-    tokenRow,
-  } from '../../windows/src/api'
+  import { autoScrollBy, LongList, type Place, slotsFor, tokenFloor, tokenRow } from '../../windows/src/api'
   import { inside } from '../../panes/src/api'
   import { keptAway } from '../../away/src/api'
   import { rowMenus } from '../../row-menu/src/api'
   import { ownTree } from './own-tree'
-  import { indexed, inSight, settle } from './tree-settle'
+  import { indexed, settle } from './tree-settle'
 
   const { tree, host = ownTree }: { tree: Entry; host?: TreeHost } = $props()
-  const OVERSCAN = 6
   const FOLDING = 190
   interface Laid {
     rows: FlatRow[]
     ids: string[]
+  }
+  interface Fold {
+    at: number
+    rows: number
+    grown: number
   }
   let wrong = $state(false)
   const isOpen = (path: string) => host.isExpanded(path)
@@ -106,12 +99,22 @@
   let load = $state.raw<{ path: string; paths: readonly string[] } | null>(null)
   const carrying = $derived(load?.paths ?? [])
   let list = $state<HTMLUListElement>()
-  const where = new ListView()
-  const rowOf = () => tokenRow(viewport.touch)
-  const rowHeight = $derived(where.row || tokenFloor(viewport.touch))
-  $effect(() => {
-    where.refresh(tokenRow(viewport.touch))
+  const long = new LongList({
+    items: () => flat,
+    key: (row, index) => ids[index] ?? row.entry.path,
+    height: (row) => {
+      const tall = row || tokenFloor(viewport.touch)
+      if (!fold) return tall
+      const { at, rows, grown } = fold
+      return (index) => {
+        const band = index - at - 1
+        return band < 0 || band >= rows ? tall : Math.min(Math.max(grown - band, 0), 1) * tall
+      }
+    },
+    row: () => tokenRow(viewport.touch),
+    stays: () => pinned,
   })
+  const rowHeight = $derived(long.tall())
   let standing = $state<string | null>(null)
   let reaching = $state<string | null>(null)
   let keyedOn = false
@@ -133,44 +136,18 @@
     })
   })
   const naming = $derived(workspace.naming?.path)
-  const pinned = $derived(
-    [at.get(naming ?? ''), at.get(load?.path ?? ''), atId.get(standing ?? ''), atId.get(reaching ?? '')].filter(
-      (one) => one !== undefined,
-    ),
-  )
-  const rows = $derived<Rows>({
-    count: flat.length,
-    height: rowHeight,
-    top: where.top,
-    room: where.room,
-    overscan: OVERSCAN,
-    fold,
-    pinned,
-  })
-  const view = $derived(windowFor(rows))
-  interface Drawn {
-    row: FlatRow
-    index: number
-    away: boolean
-    id: string
-  }
-  const drawn = $derived.by(() => {
-    const { first, last, skip, pinned } = view
-    const near = Array.from({ length: last - first + 1 }, (_, i) => first + i)
-    const inView = skip ? near.filter((index) => index < skip.from || index > skip.to) : near
-    return [...inView, ...pinned]
-      .sort((one, other) => one - other)
-      .flatMap((index): Drawn[] => {
-        const row = flat[index]
-        return row ? [{ row, index, away: pinned.includes(index), id: ids[index] ?? row.entry.path }] : []
-      })
-  })
+  const pinned = $derived([
+    at.get(naming ?? ''),
+    at.get(load?.path ?? ''),
+    atId.get(standing ?? ''),
+    atId.get(reaching ?? ''),
+  ])
   const lastSlots = { held: new Map<string, number>() }
   const slots = $derived.by(
     () =>
       (lastSlots.held = slotsFor(
         lastSlots.held,
-        drawn.map((one) => one.id),
+        long.drawn.map((one) => one.key),
       )),
   )
   function pick(event: MouseEvent, { path }: Entry) {
@@ -192,7 +169,7 @@
     await tick()
     const line = list?.querySelector(`li[data-row="${index}"]`)
     line?.scrollIntoView({ block: 'nearest' })
-    where.refresh()
+    long.refresh()
     return line?.querySelector<HTMLElement>('.row[data-path]') ?? null
   }
   function standOnList() {
@@ -331,7 +308,7 @@
     rows: () => list?.querySelectorAll<HTMLElement>('.row[data-path]') ?? [],
     entryFor,
     edge: rollAt,
-    box: () => where.box,
+    box: () => long.box,
   }
   let lift = $state.raw<Awaited<ReturnType<typeof lifting>> | null>(null)
   $effect(() => (host.own ? whenLoaded(lifting, (one) => (lift = one)) : undefined))
@@ -403,17 +380,17 @@
     const ul = list
     if (!ul) return
     const root = host.root
-    const stop = where.follow(ul, rowOf, (box) => {
-      if (root !== undefined) host.setListAt(root, box.scrollTop)
-    })
-    const box = where.box
+    const stop = long.follow(ul)
+    const box = long.box
     if (!box) return stop
     const at = root === undefined ? null : untrack(() => host.listAt(root))
-    if (at !== null) {
-      box.scrollTop = at
-      where.refresh()
-    }
-    const heard = [listenOver(box, onDragOver), on(box, 'dragleave', offList), on(box, 'drop', () => rollAt(null))]
+    if (at !== null) box.scrollTop = at
+    const heard = [
+      on(box, 'scroll', () => root !== undefined && host.setListAt(root, box.scrollTop)),
+      listenOver(box, onDragOver),
+      on(box, 'dragleave', offList),
+      on(box, 'drop', () => rollAt(null)),
+    ]
     return () => {
       stop?.()
       for (const unheard of heard) unheard()
@@ -428,18 +405,18 @@
     if (at !== null) rolling = requestAnimationFrame(roll)
   }
   function roll() {
-    const box = where.box
+    const box = long.box
     if (!box || edgeAt === null) return
     const step = autoScrollBy(edgeAt, box.clientHeight, rowHeight, rowHeight / 2)
     if (step !== 0) box.scrollTop += step
     rolling = requestAnimationFrame(roll)
   }
   function onDragOver(event: DragEvent) {
-    const box = where.box
+    const box = long.box
     if (box && landing(event, shortcuts.platform)) rollAt(event.clientY - box.getBoundingClientRect().top)
   }
   function offList(event: DragEvent) {
-    const box = where.box
+    const box = long.box
     if (!box || !inside(box.getBoundingClientRect(), event.clientX, event.clientY)) rollAt(null)
   }
   let laid: Laid = { rows: [], ids: [] }
@@ -484,10 +461,10 @@
     })
   }
   function settleRows(was: string[], now: string[]) {
-    const box = where.box
+    const { box, top, refresh } = long
     if (!list || !box || folding !== null || !samePath(host.root, listed)) return
     const held = carrying.length || workspace.arranged.dragging ? carrying : null
-    settle(was, now, { list, box, held, row: rowHeight, top: where.top, refresh: () => where.refresh() })
+    settle(was, now, { list, box, held, row: rowHeight, top, refresh })
   }
   const rowOfNote = (note: string) => at.get(note) ?? at.get(folderOfNote([{ root: host.root ?? '' }], note) ?? '')
   const seenAs = (path: string | null) => ({ path, id: path === null ? undefined : rowIds.peek(path) })
@@ -511,7 +488,7 @@
     const index = note === null ? undefined : rowOfNote(note)
     const row = flat[index ?? -1]
     if (!row || !host.isSelected(row.entry.path)) host.clearSelection()
-    if (index === undefined || untrack(() => inSight(index, rows))) return
+    if (index === undefined || untrack(() => long.sees(index))) return
     requestAnimationFrame(() => void reach(index))
   })
   $effect(() => {
@@ -562,6 +539,7 @@
   onkeydown={onKey}
   onfocusin={onFocus}
   onfocusout={onBlur}
+  style:padding-block="{long.above}px {long.below}px"
   use:roving={{
     rows: '.row',
     keyOf: walkKey,
@@ -581,27 +559,21 @@
     },
   }}
 >
-  <li class="gap" style:height="{view.above}px" aria-hidden="true"></li>
-
-  {#each drawn as one (slots.get(one.id) ?? one.id)}
+  {#each long.drawn as one (slots.get(one.key) ?? one.key)}
     {@render line(one)}
   {/each}
-
-  <li class="gap" style:height="{view.below}px" aria-hidden="true"></li>
 </ul>
 
-{#snippet line(one: Drawn)}
-  {@const cut = fold === null || one.away ? rowHeight : heightOf(one.index, rows)}
+{#snippet line(one: Place<FlatRow>)}
+  {@const cut = one.away ? rowHeight : long.tall(one.at)}
   <li
-    data-row={one.index}
-    data-id={one.id}
-    class:away={one.away}
+    {...one.row}
+    data-id={one.key}
     class:cut={cut < rowHeight}
-    style:top={one.away ? `${offsetOf(one.index, rows)}px` : undefined}
     style:height={cut < rowHeight ? `${cut}px` : undefined}
     role="none"
   >
-    {@render inner(one.row)}
+    {@render inner(one.item)}
   </li>
 {/snippet}
 
@@ -697,16 +669,8 @@
     position: relative;
     overflow-anchor: none;
   }
-  .gap {
-    pointer-events: none;
-  }
   .cut {
     overflow: hidden;
-  }
-  .away {
-    position: absolute;
-    left: 0;
-    right: 0;
   }
   .row.is-lifted {
     opacity: 0.35;

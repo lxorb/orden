@@ -33,14 +33,7 @@
   const archived = $derived(state === 'archived')
 </script>
 
-<li
-  class="item"
-  class:has-menu={!!onmenu}
-  class:away={place.away !== undefined}
-  style:top={place.away === undefined ? undefined : `${place.away}px`}
-  data-at={place.at}
-  role="presentation"
->
+<li {...place.row} class="item" class:has-menu={!!onmenu} role="presentation">
   <button
     class="row"
     class:lit
@@ -97,11 +90,6 @@
     grid-template-columns: minmax(0, 1fr) auto;
     align-items: center;
     padding-block: 1px;
-  }
-  .item.away {
-    position: absolute;
-    left: 0;
-    right: 0;
   }
   .row {
     grid-column: 1 / -1;

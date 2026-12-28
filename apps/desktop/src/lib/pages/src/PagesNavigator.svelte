@@ -9,77 +9,24 @@
   import { type Palette, readPalette } from '../../plane/src/api'
   import { DIVIDER, dropOver, longPress, menu, type MenuEntry, outlineKit, pageDrag } from '../../ui-kit/src/api'
   import PagesThumb from './PagesThumb.svelte'
-  import { shelvesOf, shownOf } from './thumbs'
+  import { shelvesOf } from './thumbs'
   import { pages as showing } from './showing.svelte'
   import { PATTERN_ICONS, PATTERN_WORDS } from './templates'
-  import { ListView } from '../../windows/src/api'
+  import { LongList } from '../../windows/src/api'
   import { placeOf } from '../../sharing/src/api'
   import { workspace } from '../../workspace/src/api'
 
-  const FIRST = 24
   const LEAST = 88
+  const GAP = 8
   const store = $derived(showing.current?.store ?? null)
   const pages = $derived(store?.pages ?? [])
-  let list = $state<HTMLUListElement>()
-  let wide = $state(0)
-  let gap = $state(8)
-  const where = new ListView()
-  const shelves = $derived(shelvesOf(pages, wide, { least: LEAST, gap, edge: 1 }))
-  const view = $derived(
-    wide > 0
-      ? shownOf(shelves, pages.length, where.top, where.room || window.innerHeight)
-      : { from: 0, to: Math.min(FIRST, pages.length), above: 0, below: 0 },
-  )
-  let holding = $state<string | null>(null)
-  let letting = 0
-  const pinned = $derived.by(() => {
-    if (holding === null) return -1
-    const at = pages.findIndex((one) => one.id === holding)
-    return at < view.from || at >= view.to ? at : -1
-  })
-  const shown = $derived.by(() => {
-    const out = pages.slice(view.from, view.to).map((page, index) => ({
-      page,
-      at: view.from + index,
-      away: false,
-    }))
-    const away = pages[pinned]
-    if (away) out.splice(pinned < view.from ? 0 : out.length, 0, { page: away, at: pinned, away: true })
-    return out
-  })
-  function spotOf(at: number): string {
-    const { columns, cell, tops } = shelves
-    const start = (at % columns) * (cell + gap)
-    return `top: ${tops[Math.floor(at / columns)] ?? 0}px; inset-inline-start: ${start}px; width: ${cell}px`
-  }
-  function held(event: FocusEvent) {
-    window.clearTimeout(letting)
-    const row = (event.target as HTMLElement).closest<HTMLElement>('li[data-id]')
-    holding = row?.dataset.id ?? null
-  }
-  function letFocusGo() {
-    window.clearTimeout(letting)
-    letting = window.setTimeout(() => {
-      if (!list?.contains(document.activeElement)) holding = null
-    })
-  }
-  $effect(() => () => window.clearTimeout(letting))
-  $effect(() => {
-    const ul = list
-    if (!ul) return
-    const measure = () => {
-      wide = ul.clientWidth
-      const said = Number.parseFloat(getComputedStyle(ul).rowGap)
-      gap = Number.isFinite(said) ? said : 8
-    }
-    measure()
-    const watch = new ResizeObserver(measure)
-    watch.observe(ul)
-    const unfollow = where.follow(ul, () => 0)
-    return () => {
-      watch.disconnect()
-      unfollow?.()
-    }
+  let wide = $state(2 * LEAST + GAP)
+  const shelves = $derived(shelvesOf(pages, wide, { least: LEAST, gap: GAP, edge: 1 }))
+  const long = new LongList({
+    items: () => pages,
+    key: (page) => page.id,
+    height: () => shelves.heightOf,
+    across: () => shelves.columns,
   })
   const spaceRoot = $derived(store && workspace.rootAround(placeOf(store.note)))
   const on = $derived(store?.showing ?? 0)
@@ -202,13 +149,19 @@
     {/if}
     <ul
       class="sheets orden-plain-list"
-      bind:this={list}
-      style:padding-block="{view.above}px {view.below}px"
-      onfocusin={held}
-      onfocusout={letFocusGo}
+      bind:clientWidth={wide}
+      {@attach long.follow}
+      style:gap="0 {GAP}px"
+      style:margin-bottom="-{GAP}px"
+      style:padding-block="{long.above}px {long.below}px"
     >
-      {#each shown as { page, at, away } (page.id)}
-        <li data-id={page.id} class:away style={away ? spotOf(at) : undefined}>
+      {#each long.drawn as { item: page, at, key, away, row } (key)}
+        <li
+          {...row}
+          style:padding-bottom="{GAP}px"
+          style:inset-inline-start={away ? `${(at % shelves.columns) * (shelves.cell + GAP)}px` : undefined}
+          style:width={away ? `${shelves.cell}px` : undefined}
+        >
           <button
             class="page"
             class:is-on={at + 1 === on}
@@ -261,11 +214,7 @@
   .navigator ul.sheets {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
-    gap: var(--space-2);
     position: relative;
-  }
-  .navigator li.away {
-    position: absolute;
   }
   .page {
     --drop-edge: -3px;

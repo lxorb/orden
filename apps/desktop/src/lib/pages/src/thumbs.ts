@@ -9,40 +9,22 @@ interface Sheet {
 interface Shelves {
   columns: number
   cell: number
-  tops: number[]
-  heights: number[]
-  total: number
+  heightOf: (shelf: number) => number
 }
 interface Shelf {
   least: number
   gap: number
   edge: number
 }
-interface Shown {
-  from: number
-  to: number
-  above: number
-  below: number
-}
 export function shelvesOf(sheets: readonly Sheet[], wide: number, shelf: Shelf): Shelves {
   const { least, gap, edge } = shelf
   const columns = Math.max(1, Math.floor((wide + gap) / (least + gap)))
   const cell = Math.max(0, (wide - gap * (columns - 1)) / columns)
   const inner = Math.max(0, cell - 2 * edge)
-  const tops: number[] = []
-  const heights: number[] = []
-  let y = 0
-  for (let first = 0; first < sheets.length; first += columns) {
-    let tall = 0
-    for (const sheet of sheets.slice(first, first + columns)) {
-      const ratio = sheet.width > 0 ? sheet.height / sheet.width : 1
-      tall = Math.max(tall, inner * ratio + 2 * edge)
-    }
-    tops.push(y)
-    heights.push(tall)
-    y += tall + gap
-  }
-  return { columns, cell, tops, heights, total: Math.max(0, y - gap) }
+  const taller = (most: number, { width, height }: Sheet) => Math.max(most, width > 0 ? height / width : 1)
+  const heightOf = (at: number) =>
+    inner * sheets.slice(at * columns, (at + 1) * columns).reduce(taller, 0) + 2 * edge + gap
+  return { columns, cell, heightOf }
 }
 interface ThumbSize {
   scale: number
@@ -63,21 +45,6 @@ export function thumbSize(sheet: Sheet, wide: number, wanted: number): ThumbSize
     height: Math.max(1, Math.round(tall * ratio)),
   }
 }
-export function shownOf(shelves: Shelves, count: number, top: number, room: number): Shown {
-  const { columns, tops, heights, total } = shelves
-  if (!tops.length || count <= 0) return { from: 0, to: 0, above: 0, below: 0 }
-  const reach = Math.max(0, room) / 2
-  const first = rowAt(tops, top - reach)
-  const last = rowAt(tops, top + Math.max(0, room) + reach)
-  const end = (tops[last] ?? 0) + (heights[last] ?? 0)
-  return {
-    from: first * columns,
-    to: Math.min(count, (last + 1) * columns),
-    above: tops[first] ?? 0,
-    below: Math.max(0, total - end),
-  }
-}
-const rowAt = (tops: readonly number[], y: number): number => Math.max(0, tops.filter((top) => top <= y).length - 1)
 export interface SheetDrawn {
   ink: readonly InkStroke[]
   from: readonly unknown[]

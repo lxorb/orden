@@ -86,7 +86,6 @@
   "apps/desktop/src/lib/overview/src/faces.svelte.ts": 5,
   "apps/desktop/src/lib/overview/src/later.ts": 3,
   "apps/desktop/src/lib/overview/src/warm.ts": 1,
-  "apps/desktop/src/lib/pages/src/PagesNavigator.svelte": 1,
   "apps/desktop/src/lib/pages/src/PagesPage.svelte": 1,
   "apps/desktop/src/lib/pages/src/PagesThumb.svelte": 1,
   "apps/desktop/src/lib/pages/src/PagesZoom.svelte": 1,

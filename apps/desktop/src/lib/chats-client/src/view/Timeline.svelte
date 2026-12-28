@@ -14,7 +14,7 @@
   import { atBottom, bottomOf, glides } from './scroll'
   import { boxOf } from './tips.svelte'
   import { dayLine } from './when'
-  import { anchorAt, anchored, Heights } from './window'
+  import { anchorAt, anchored, Heights } from '../../../windows/src/api'
 
   const { page, oncompose }: { page: ChatPage; oncompose: () => void } = $props()
   const OVERSCAN = 700
@@ -41,19 +41,16 @@
     const across = width
     return untrack(() => {
       const keys = items.map((item) => item.key)
+      const tall = items.map((item) => measured.get(item.key) ?? estimate(item, across))
       return {
         items,
         keys,
-        heights: new Heights(items.map((item) => measured.get(item.key) ?? estimate(item, across))),
+        heights: new Heights(tall.length, (at) => tall[at] ?? 0),
         index: new Map(keys.map((key, at) => [key, at])),
       }
     })
   })
-  function windowAt(_measured: number, at: number, shown: number) {
-    const { heights } = layout
-    const { from, to } = heights.span(at, shown, OVERSCAN)
-    return { from, to, above: heights.top(from), below: heights.total - heights.top(to) }
-  }
+  const windowAt = (_measured: number, at: number, shown: number) => layout.heights.span(at, shown, OVERSCAN)
   const span = $derived(windowAt(version, top, room))
   const observer = new ResizeObserver((entries) => {
     let changed = false
@@ -160,12 +157,12 @@
     else page.place = anchorAt(layout.heights, layout.keys, top) ?? page.place
   }
   $effect(() => {
-    const { from, to } = span
+    const { first, last } = span
     const count = layout.items.length
     if (!page.ready) return
     untrack(() => {
-      if (from < NEAR && !page.view.atStart) void page.view.older()
-      if (to > count - NEAR && !page.view.atEnd) void page.view.newer()
+      if (first < NEAR && !page.view.atStart) void page.view.older()
+      if (last >= count - NEAR && !page.view.atEnd) void page.view.newer()
     })
   })
   function readOnScreen() {
@@ -339,7 +336,7 @@
         >
       {/if}
       <div style:height="{span.above}px"></div>
-      {#each layout.items.slice(span.from, span.to) as item (item.key)}
+      {#each layout.items.slice(span.first, span.last + 1) as item (item.key)}
         <div class="slot" use:measure={item.key}>
           {#if item.kind === 'day'}
             <div class="day" role="separator"><span>{dayLine(item.at)}</span></div>

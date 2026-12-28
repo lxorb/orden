@@ -1,8 +1,7 @@
 <script lang="ts">
   import { drags, type Grip, keyElsewhere, menu, viewport } from '../../ui-kit/src/api'
   import { type Group, groupName, type Row } from '@orden/bases'
-  import { untrack } from 'svelte'
-  import { windowFor, ListView, tokenRow } from '../../windows/src/api'
+  import { LongList, tokenRow } from '../../windows/src/api'
   import Cell from './Cell.svelte'
   import { valueText } from './chips'
   import { columnMenu } from './column-menu'
@@ -79,23 +78,13 @@
     return out
   })
   let body = $state<HTMLElement>()
-  const win = new ListView()
-  $effect(() => {
-    const box = body
-    if (!box) return
-    const touch = viewport.touch
-    return untrack(() => win.follow(box, () => tokenRow(touch)))
+  const long = new LongList({
+    items: () => lines,
+    key: (line) => line.id,
+    height: (row) => Math.round((row || 28) * (1 + (tall - 1) * 0.62)),
+    row: () => tokenRow(viewport.touch),
+    stays: () => (chosen && lines[chosen.line]?.kind === 'row' ? [chosen.line] : []),
   })
-  const rowHeight = $derived(Math.round((win.row || 28) * (1 + (tall - 1) * 0.62)))
-  const shown = $derived(
-    windowFor({
-      count: lines.length,
-      height: rowHeight,
-      top: win.top,
-      room: win.room || 600,
-      overscan: 10,
-    }),
-  )
   const chosen = $derived.by(() => {
     const line = at ? placeOf(at.line, at.among, lines) : -1
     const column = at ? columns.indexOf(at.column) : -1
@@ -192,7 +181,7 @@
   class="table"
   class:wraps={tall > 1}
   style:--columns={template}
-  style:--line-height="{rowHeight}px"
+  style:--line-height="{long.tall()}px"
   style:--lines={tall}
   role="grid"
   aria-label={view?.name ?? ''}
@@ -225,15 +214,14 @@
   <div
     class="body"
     bind:this={body}
+    {@attach long.follow}
     role="rowgroup"
     tabindex="-1"
     use:keepFocus={() => () => body?.querySelector<HTMLElement>('.cell.on') ?? null}
     onkeydown={keydown}
-    style:padding-top="{shown.above}px"
-    style:padding-bottom="{shown.below}px"
+    style:padding-block="{long.above}px {long.below}px"
   >
-    {#each lines.slice(shown.first, shown.last + 1) as line, offset (line.id)}
-      {@const index = shown.first + offset}
+    {#each long.drawn as { item: line, at: index, key, row } (key)}
       {#if line.kind === 'head'}
         <div class="orden-section group" role="row">
           <span>{line.label}</span><span>{line.count}</span>
@@ -243,6 +231,7 @@
       {:else if line.kind === 'row'}
         {@const tone = live.colourOf(line.row)}
         <div
+          {...row}
           class="line"
           class:toned={tone !== null}
           style:--row-tone={tone}
@@ -349,6 +338,9 @@
     width: 6px;
     cursor: col-resize;
     touch-action: none;
+  }
+  .body {
+    position: relative;
   }
   .line {
     height: var(--line-height, var(--row-height));

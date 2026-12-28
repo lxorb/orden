@@ -3,56 +3,28 @@
   import { FileMark, SpaceMark } from '../../marks/src/api'
   import { rank } from '../../matching/src/api'
   import { prompt, selectAll } from '../../ui-kit/src/api'
-  import { ListView, measuredRow, offsetOf, type Rows, windowFor } from '../../windows/src/api'
+  import { LongList } from '../../windows/src/api'
   import { TickBox } from '../../ui-controls/src/api'
   import { isDesktop, platform } from '../../platform/src/api'
   import Asking from './Asking.svelte'
 
   const MOST_SHOWN = 8
-  const OVERSCAN = 6
   const LEAST = 32
   let cursor = $state(0)
   const matches = $derived(
     prompt.mode === 'find' ? rank(prompt.value.trim(), prompt.options, (option) => option.label) : [],
   )
-  let list = $state<HTMLUListElement>()
-  const where = new ListView()
-  const height = $derived(where.row || LEAST)
-  const rows = $derived<Rows>({
-    count: matches.length,
-    height,
-    top: where.top,
-    room: where.room,
-    overscan: OVERSCAN,
-    pinned: [cursor],
+  const long = new LongList({
+    items: () => matches,
+    key: (option) => option.id,
+    height: (row) => row || LEAST,
+    stays: () => [cursor],
   })
-  const view = $derived(windowFor(rows))
-  const drawn = $derived.by(() => {
-    const { first, last, pinned } = view
-    const near = Array.from({ length: last - first + 1 }, (_, one) => first + one)
-    return [...pinned, ...near]
-      .sort((one, other) => one - other)
-      .flatMap((at) => {
-        const option = matches[at]
-        return option ? [{ at, option, away: at < first || at > last }] : []
-      })
-  })
-  $effect(() => list && where.follow(list, (one) => measuredRow(one, LEAST)))
-  function reach(index: number) {
-    const box = where.box
-    if (!box) return
-    const top = offsetOf(index, rows) + (box.scrollTop - where.top)
-    if (top < box.scrollTop) box.scrollTop = top
-    else if (top + height > box.scrollTop + box.clientHeight) box.scrollTop = top + height - box.clientHeight
-    where.refresh()
-  }
   const follows = (_value: unknown) => undefined
   $effect(() => {
     follows(matches)
     cursor = 0
-    untrack(() => {
-      if (where.box) where.box.scrollTop = 0
-    })
+    untrack(() => long.reach(0))
   })
   function onFindKey(event: KeyboardEvent) {
     const count = Math.max(matches.length, 1)
@@ -67,7 +39,7 @@
     if (to === undefined) return
     event.preventDefault()
     cursor = to
-    reach(to)
+    long.reach(to)
   }
   const mac = isDesktop && platform() === 'macos'
   const answers = $derived(
@@ -104,11 +76,10 @@
       />
 
       {#if matches.length}
-        <div class="found-box" style:max-height="{MOST_SHOWN * height}px">
-          <ul class="found orden-plain-list" bind:this={list}>
-            <li class="gap" style:height="{view.above}px" aria-hidden="true"></li>
-            {#each drawn as { at: index, option, away } (option.id)}
-              <li data-row={index} class:away style:top={away ? `${offsetOf(index, rows)}px` : undefined}>
+        <div class="found-box" style:max-height="{MOST_SHOWN * long.tall()}px">
+          <ul class="found orden-plain-list" {@attach long.follow} style:padding-block="{long.above}px {long.below}px">
+            {#each long.drawn as { at: index, item: option, key, row } (key)}
+              <li {...row}>
                 <button
                   type="button"
                   class="found-row"
@@ -127,7 +98,6 @@
                 </button>
               </li>
             {/each}
-            <li class="gap" style:height="{view.below}px" aria-hidden="true"></li>
           </ul>
         </div>
       {:else}
@@ -183,11 +153,6 @@
   }
   .found {
     position: relative;
-  }
-  .found .away {
-    position: absolute;
-    left: 0;
-    right: 0;
   }
   .found-row {
     width: 100%;

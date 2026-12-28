@@ -1,7 +1,7 @@
 <script lang="ts">
   import type { Row } from '@orden/bases'
-  import { untrack, type Snippet } from 'svelte'
-  import { windowFor, ListView } from '../../windows/src/api'
+  import type { Snippet } from 'svelte'
+  import { LongList } from '../../windows/src/api'
   import { dragging } from './drag.svelte'
   import { rowKey } from './list-items'
 
@@ -14,69 +14,31 @@
     height: number
     card: Snippet<[Row, number]>
   } = $props()
-  let list = $state<HTMLElement>()
-  const win = new ListView()
-  $effect(() => {
-    const box = list
-    if (!box) return
-    const tall = height
-    return untrack(() => win.follow(box, () => tall))
-  })
   const carried = $derived.by(() => {
     const row = dragging.row
     if (!row) return -1
     const key = rowKey(row)
     return rows.findIndex((one) => rowKey(one) === key)
   })
-  const shown = $derived(
-    windowFor({
-      count: rows.length,
-      height,
-      top: win.top,
-      room: win.room || 800,
-      overscan: 4,
-      pinned: carried === -1 ? [] : [carried],
-    }),
-  )
-  const drawn = $derived.by(() => {
-    const out: { row: Row; index: number; away: boolean }[] = []
-    for (let index = shown.first; index <= shown.last; index++) {
-      const row = rows[index]
-      if (row) out.push({ row, index, away: false })
-    }
-    for (const index of shown.pinned) {
-      const row = rows[index]
-      if (row) out.push({ row, index, away: true })
-    }
-    return out.sort((one, other) => one.index - other.index)
+  const long = new LongList({
+    items: () => rows,
+    key: rowKey,
+    height: () => height,
+    stays: () => [carried],
   })
-  export function reveal(index: number) {
-    const box = scroller
-    if (!box) return
-    const top = index * height
-    if (top < box.scrollTop) box.scrollTop = top
-    else if (top + height > box.scrollTop + box.clientHeight) box.scrollTop = top + height - box.clientHeight
-    win.refresh()
-  }
-  let scroller = $state<HTMLElement>()
+  export const reveal = (index: number): void => long.reach(index)
 </script>
 
-<div class="scroll" bind:this={scroller}>
+<div class="scroll">
   <div
     class="cards"
-    bind:this={list}
-    style:padding-top="{shown.above}px"
-    style:padding-bottom="{shown.below}px"
+    {@attach long.follow}
+    style:padding-block="{long.above}px {long.below}px"
     style:--card={`${height}px`}
   >
-    {#each drawn as one (rowKey(one.row))}
-      <div
-        class="slot"
-        class:away={one.away}
-        style:top={one.away ? `${one.index * height}px` : undefined}
-        data-index={one.away ? undefined : one.index}
-      >
-        {@render card(one.row, one.index)}
+    {#each long.drawn as one (one.key)}
+      <div {...one.row} class="slot" data-index={one.away ? undefined : one.at}>
+        {@render card(one.item, one.at)}
       </div>
     {/each}
   </div>
@@ -96,10 +58,5 @@
   }
   .slot {
     height: var(--card);
-  }
-  .away {
-    position: absolute;
-    left: 0;
-    right: 0;
   }
 </style>

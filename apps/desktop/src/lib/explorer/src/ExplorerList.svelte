@@ -1,6 +1,7 @@
 <script lang="ts">
   import { carried, dropOver, selectStem, spelled, type Spelling, menu } from '../../ui-kit/src/api'
   import { flushSync, untrack } from 'svelte'
+  import { LongList, measuredRow } from '../../windows/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
   import { readableSize } from '../../accounts/src/api'
   import { isPicturePath, nameOf, folderOf, samePath } from '../../platform/src/api'
@@ -9,7 +10,7 @@
   import { dropInto, endDrag, over, startDrag } from './drag'
   import EntryMark from './EntryMark.svelte'
   import type { Entry } from './commands'
-  import { between, linesDrawn, stepped } from './keys'
+  import { stepped } from './keys'
   import { roomMenu, rowMenu } from './menu'
   import { openFile } from './open'
   import { endingOf, type SortKey } from './order'
@@ -20,23 +21,20 @@
 
   const { view }: { view: ExplorerView } = $props()
   let scroller = $state<HTMLElement>()
-  let scrollTop = $state(0)
-  let height = $state(0)
   let width = $state(0)
-  let rowHeight = $state(28)
   let spelling: Spelling = { typed: '', typedAt: 0 }
   const TILE = 112
   const rows = $derived(view.rows)
   const grid = $derived(explorerPrefs.view === 'grid')
   const columns = $derived(grid ? Math.max(1, Math.floor(Math.max(0, width - 16) / TILE)) : 1)
-  const lineHeight = $derived(grid ? TILE : rowHeight)
-  const lines = $derived(Math.ceil(rows.length / columns))
   const cursorAt = $derived(view.picked.cursor === null ? -1 : view.names.indexOf(view.picked.cursor))
-  const drawn = $derived.by(() => {
-    const [line, end] = linesDrawn(lines, lineHeight, scrollTop, height)
-    const at = between(line * columns, Math.min(rows.length, end * columns))
-    if (cursorAt < 0 || at.includes(cursorAt)) return at
-    return [...at, cursorAt].sort((one, other) => one - other)
+  const long = new LongList({
+    items: () => rows,
+    key: (entry) => entry.name,
+    height: (row) => (grid ? TILE : row || 28),
+    row: (list) => (grid ? 0 : measuredRow(list)),
+    across: () => columns,
+    stays: () => [cursorAt],
   })
   const thumbs = new Thumbs()
   $effect(() => {
@@ -44,9 +42,8 @@
       untrack(() => thumbs.clear())
       return
     }
-    const wanted = drawn.flatMap((index) => {
-      const entry = rows[index]
-      if (!entry || entry.folder || entry.size > THUMB_MOST || !isPicturePath(entry.name)) return []
+    const wanted = long.drawn.flatMap(({ item: entry }) => {
+      if (entry.folder || entry.size > THUMB_MOST || !isPicturePath(entry.name)) return []
       const stamp = `${entry.size}:${entry.modified}:${entry.mark ?? ''}`
       return [{ path: view.pathOf(entry.name), name: entry.name, stamp }]
     })
@@ -71,17 +68,11 @@
     if (!holding || (now && now !== document.body)) return
     untrack(() => (shown.length ? focus() : scroller?.focus({ preventScroll: true })))
   })
-  function measure(node: HTMLElement) {
-    if (!node.classList.contains('tile') && node.offsetHeight > 0) rowHeight = node.offsetHeight
-  }
+  const rowAt = (index: number) => scroller?.querySelector<HTMLElement>(`[data-row="${index}"]`)
   function reach(index: number) {
-    const box = scroller
-    if (!box) return
-    const top = Math.floor(index / columns) * lineHeight
-    if (top < box.scrollTop) box.scrollTop = top
-    else if (top + lineHeight > box.scrollTop + box.clientHeight) box.scrollTop = top + lineHeight - box.clientHeight
+    long.reach(index)
     flushSync()
-    box.querySelector<HTMLElement>(`[data-index="${index}"]`)?.focus({ preventScroll: true })
+    rowAt(index)?.focus({ preventScroll: true })
   }
   function landOn(index: number, how: How) {
     const name = view.names[index]
@@ -94,7 +85,7 @@
     else void openFile(view.pathOf(entry.name))
   }
   function page(): number {
-    return Math.max(1, Math.floor((scroller?.clientHeight ?? lineHeight) / lineHeight) - 1)
+    return Math.max(1, Math.floor(long.room / long.tall()) - 1)
   }
   function onkey(event: KeyboardEvent) {
     const run = event.defaultPrevented ? null : keyed(event)
@@ -159,14 +150,12 @@
     band = { from, to, kept }
     if (Math.abs(to.y - from.y) < 4 && Math.abs(to.x - from.x) < 4) return
     banded = true
-    const crossed = (one: number, other: number, size: number, most: number) =>
-      between(
-        Math.max(0, Math.floor(Math.min(one, other) / size)),
-        Math.min(most, Math.floor(Math.max(one, other) / size) + 1),
-      )
-    const across = grid ? crossed(from.x, to.x, TILE, columns) : [0]
-    const names = crossed(from.y, to.y, lineHeight, lines).flatMap((line) =>
-      across.flatMap((column) => view.names[line * columns + column] ?? []),
+    const crossed = (one: number, other: number, size: number, at: number) =>
+      Math.min(one, other) < (at + 1) * size && at * size <= Math.max(one, other)
+    const names = view.names.filter(
+      (_, at) =>
+        crossed(from.y, to.y, long.tall(), Math.floor(at / columns)) &&
+        (!grid || crossed(from.x, to.x, TILE, at % columns)),
     )
     view.pickNames([...kept, ...names])
   }
@@ -178,7 +167,7 @@
   }
   export function menuHere() {
     const entry = rows[cursorAt]
-    const row = scroller?.querySelector<HTMLElement>(`[data-index="${cursorAt}"]`)
+    const row = rowAt(cursorAt)
     if (!entry || !row) return
     const box = row.getBoundingClientRect()
     menu.show(
@@ -269,9 +258,7 @@
     aria-multiselectable="true"
     aria-label={view.folder ?? 'File explorer'}
     bind:this={scroller}
-    bind:clientHeight={height}
     bind:clientWidth={width}
-    onscroll={() => (scrollTop = scroller?.scrollTop ?? 0)}
     onkeydown={onkey}
     onclick={pressEmpty}
     onpointerdown={bandStart}
@@ -288,7 +275,7 @@
     {:else if view.listing && !rows.length}
       <p class="said">This folder is empty.</p>
     {/if}
-    <div class="room" bind:this={room} style:height="{lines * lineHeight}px">
+    <div class="room" bind:this={room} {@attach long.follow} style:height="{long.heights.total}px">
       {#if band && banded}
         <div
           class="band"
@@ -296,78 +283,74 @@
           style:height="{Math.abs(band.to.y - band.from.y)}px"
         ></div>
       {/if}
-      {#each drawn as index (rows[index]?.name ?? index)}
-        {@const entry = rows[index]}
-        {#if entry}
-          <!-- svelte-ignore a11y_click_events_have_key_events -->
-          <div
-            class="orden-row entry"
-            class:tile={grid}
-            class:is-picked={view.picked.names.has(entry.name)}
-            class:is-taking={taking === entry.name}
-            class:is-quiet={entry.hidden}
-            role="option"
-            aria-selected={view.picked.names.has(entry.name)}
-            tabindex={index === entryAt ? 0 : -1}
-            data-index={index}
-            data-entry={index === entryAt ? '' : undefined}
-            style:top="{Math.floor(index / columns) * lineHeight}px"
-            style:inset-inline-start={grid ? `${(index % columns) * TILE}px` : undefined}
-            use:measure
-            onclick={(event) => press(event, entry)}
-            ondblclick={() => open(entry)}
-            oncontextmenu={(event) => menu.show('outside', event, rowMenu(view, entry))}
-            draggable={view.renaming !== entry.name}
-            ondragstart={(event) => dragFrom(event, entry)}
-            ondragend={endDrag}
-            use:dropOver={(event) => overRow(event, entry)}
-            ondragleave={() => taking === entry.name && takeOver(null)}
-            ondrop={(event) => dropOnRow(event, entry)}
-          >
-            {#if grid}
-              <span class="face">
-                {#if thumbs.shown.has(view.pathOf(entry.name))}
-                  <img src={thumbs.shown.get(view.pathOf(entry.name))} alt="" draggable="false" />
-                {:else}
-                  <EntryMark path={view.pathOf(entry.name)} folder={entry.folder} />
-                {/if}
-              </span>
-            {/if}
-            <span class="name">
-              {#if !grid}
+      {#each long.drawn as { item: entry, at: index, key, top } (key)}
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
+        <div
+          class="orden-row entry"
+          class:tile={grid}
+          class:is-picked={view.picked.names.has(entry.name)}
+          class:is-taking={taking === entry.name}
+          class:is-quiet={entry.hidden}
+          role="option"
+          aria-selected={view.picked.names.has(entry.name)}
+          tabindex={index === entryAt ? 0 : -1}
+          data-row={index}
+          data-entry={index === entryAt ? '' : undefined}
+          style:top="{top}px"
+          style:inset-inline-start={grid ? `${(index % columns) * TILE}px` : undefined}
+          onclick={(event) => press(event, entry)}
+          ondblclick={() => open(entry)}
+          oncontextmenu={(event) => menu.show('outside', event, rowMenu(view, entry))}
+          draggable={view.renaming !== entry.name}
+          ondragstart={(event) => dragFrom(event, entry)}
+          ondragend={endDrag}
+          use:dropOver={(event) => overRow(event, entry)}
+          ondragleave={() => taking === entry.name && takeOver(null)}
+          ondrop={(event) => dropOnRow(event, entry)}
+        >
+          {#if grid}
+            <span class="face">
+              {#if thumbs.shown.has(view.pathOf(entry.name))}
+                <img src={thumbs.shown.get(view.pathOf(entry.name))} alt="" draggable="false" />
+              {:else}
                 <EntryMark path={view.pathOf(entry.name)} folder={entry.folder} />
               {/if}
-              {#if view.renaming === entry.name}
-                <input
-                  class="orden-field rename"
-                  value={view.search ? nameOf(entry.name) : entry.name}
-                  aria-label="Rename"
-                  spellcheck="false"
-                  autocomplete="off"
-                  use:selectStem
-                  onkeydown={(event) => nameKey(event, entry)}
-                  onblur={(event) => {
-                    if (view.renaming !== entry.name) return
-                    named(entry, event.currentTarget.value)
-                    if (!event.relatedTarget) focus()
-                  }}
-                  onclick={(event) => event.stopPropagation()}
-                  ondblclick={(event) => event.stopPropagation()}
-                />
-              {:else}
-                <span class="orden-row-label" dir="auto">{view.search ? nameOf(entry.name) : entry.name}</span>
-                {#if view.search && folderOf(entry.name)}
-                  <span class="where orden-one-line" dir="auto">{folderOf(entry.name)}</span>
-                {/if}
-              {/if}
             </span>
+          {/if}
+          <span class="name">
             {#if !grid}
-              <span class="orden-row-meta modified">{when(entry.modified, 'short')}</span>
-              <span class="orden-row-meta size">{entry.folder ? '' : readableSize(entry.size)}</span>
-              <span class="orden-row-meta kind">{view.search ? folderOf(entry.name) : kindOf(entry)}</span>
+              <EntryMark path={view.pathOf(entry.name)} folder={entry.folder} />
             {/if}
-          </div>
-        {/if}
+            {#if view.renaming === entry.name}
+              <input
+                class="orden-field rename"
+                value={view.search ? nameOf(entry.name) : entry.name}
+                aria-label="Rename"
+                spellcheck="false"
+                autocomplete="off"
+                use:selectStem
+                onkeydown={(event) => nameKey(event, entry)}
+                onblur={(event) => {
+                  if (view.renaming !== entry.name) return
+                  named(entry, event.currentTarget.value)
+                  if (!event.relatedTarget) focus()
+                }}
+                onclick={(event) => event.stopPropagation()}
+                ondblclick={(event) => event.stopPropagation()}
+              />
+            {:else}
+              <span class="orden-row-label" dir="auto">{view.search ? nameOf(entry.name) : entry.name}</span>
+              {#if view.search && folderOf(entry.name)}
+                <span class="where orden-one-line" dir="auto">{folderOf(entry.name)}</span>
+              {/if}
+            {/if}
+          </span>
+          {#if !grid}
+            <span class="orden-row-meta modified">{when(entry.modified, 'short')}</span>
+            <span class="orden-row-meta size">{entry.folder ? '' : readableSize(entry.size)}</span>
+            <span class="orden-row-meta kind">{view.search ? folderOf(entry.name) : kindOf(entry)}</span>
+          {/if}
+        </div>
       {/each}
     </div>
   </div>

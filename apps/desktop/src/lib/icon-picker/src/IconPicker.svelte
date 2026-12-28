@@ -34,20 +34,17 @@
     siteMasks,
   } from '../../icons/src/api'
   import { fade, LAYER, scale } from '../../platform/src/api'
+  import { LongList } from '../../windows/src/api'
   import { sayNotice } from '@orden/contracts'
   import { untrack } from 'svelte'
   import { cubicOut } from 'svelte/easing'
 
   const POINTER_CELL = 38
   const TOUCH_CELL = 48
-  const MARGIN = 2
   const FOUND = 300
   const SITE_ROWS = 2
   let query = $state('')
-  let scroller = $state<HTMLElement>()
   let box = $state<DOMRectReadOnly>()
-  let height = $state(0)
-  let top = $state(0)
   let at = $state(0)
   let walked = $state(false)
   let tint = $state<string | null>(null)
@@ -127,10 +124,7 @@
     })
     return map
   })
-  const shown = $derived({
-    from: Math.max(0, Math.floor(top / cell) - MARGIN),
-    to: Math.min(rows.length, Math.ceil((top + height) / cell) + MARGIN),
-  })
+  const long = new LongList({ items: () => rows, key: (_, at) => String(at), height: () => cell })
   function toFirst() {
     at = 0
     walked = false
@@ -145,7 +139,7 @@
     if (set === EMOJI_OUTLINE) outlined = true
     else if (wears?.kind === 'emoji') outlined = false
     query = ''
-    top = 0
+    long.reach(0)
     tint = tintOf(asked)
     toFirst()
     if (iconLibrary.loaded[SITE_ICONS]) refreshSites()
@@ -174,7 +168,7 @@
     })
   })
   $effect(() => {
-    if (!wanted && held && height && top + height * 2 >= rows.length * cell) wanted = true
+    if (!wanted && held && long.room && long.top + long.room * 2 >= long.heights.total) wanted = true
   })
   $effect(() => layer('app', target !== null, () => iconChoice.close()))
   function chose(said: string | null) {
@@ -207,22 +201,13 @@
       event.preventDefault()
       if (walked) at = Math.min(cells.length - 1, Math.max(0, at + step))
       walked = true
-      reach(cells[at])
+      long.reach(rowOf.get(cells[at] ?? '') ?? -1)
       return
     }
     const here = cells[at]
     if (event.key === 'Enter' && here !== undefined) {
       event.preventDefault()
       chose(variant(here))
-    }
-  }
-  function reach(name: string | undefined) {
-    const row = name === undefined ? undefined : rowOf.get(name)
-    if (row === undefined || !scroller) return
-    const start = row * cell
-    if (start < scroller.scrollTop) scroller.scrollTop = start
-    else if (start + cell > scroller.scrollTop + scroller.clientHeight) {
-      scroller.scrollTop = start + cell - scroller.clientHeight
     }
   }
 </script>
@@ -280,13 +265,7 @@
       </div>
     {/if}
 
-    <div
-      class="grid"
-      bind:this={scroller}
-      bind:contentRect={box}
-      bind:clientHeight={height}
-      onscroll={() => (top = scroller?.scrollTop ?? 0)}
-    >
+    <div class="grid" bind:contentRect={box}>
       {#if absent}
         <p class="empty">That set is not here</p>
       {:else if !held}
@@ -297,15 +276,15 @@
           <p>Nothing found</p>
         </div>
       {:else}
-        <div class="tall" style:height="{rows.length * cell}px">
-          {#each rows.slice(shown.from, shown.to) as row, index (shown.from + index)}
-            <div class="row" style:top="{(shown.from + index) * cell}px">
-              {#if 'head' in row}
-                <span class="head">{row.head}</span>
-              {:else if 'note' in row}
-                <span class="note">{row.note}</span>
+        <div class="tall" {@attach long.follow} style:padding-block="{long.above}px {long.below}px">
+          {#each long.drawn as { item, key, row } (key)}
+            <div {...row} class="row">
+              {#if 'head' in item}
+                <span class="head">{item.head}</span>
+              {:else if 'note' in item}
+                <span class="note">{item.note}</span>
               {:else}
-                {#each row.names as written (written)}
+                {#each item.names as written (written)}
                   {@render choice(variant(written), words.get(written) ?? written, walked && cells[at] === written)}
                 {/each}
               {/if}
@@ -378,8 +357,6 @@
     position: relative;
   }
   .row {
-    position: absolute;
-    inset-inline: 0;
     height: var(--cell);
     display: flex;
     align-items: center;

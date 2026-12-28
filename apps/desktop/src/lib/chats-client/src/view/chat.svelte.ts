@@ -14,7 +14,7 @@ import { faceOf, nameOf } from './people'
 import { type Item, rowsOf } from './rows'
 import { quickReactions } from './quick-reactions.svelte'
 import { store } from './source.svelte'
-import type { Place } from './window'
+import type { Anchor } from '../../../windows/src/api'
 
 export type Doing =
   | { readonly t: 'quote'; readonly message: Message }
@@ -30,7 +30,7 @@ export class ChatPage {
   doing = $state.raw<Doing | null>(null)
   flashed = $state<string | null>(null)
   lit = $state<string | null>(null)
-  place = $state.raw<Place>('end')
+  place = $state.raw<Anchor | 'end'>('end')
   repliesAtEnd = $state(true)
   picking = $state.raw<{ at: Box; pick: (emoji: string) => void } | null>(null)
   looking = $state.raw<{ pictures: LargePicture[]; start: number } | null>(null)

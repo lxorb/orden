@@ -3,7 +3,7 @@
   import { type Entry, type Listing, listFolder, watchFolder } from './commands'
   import EntryMark from './EntryMark.svelte'
   import { under } from './follow'
-  import { between, linesDrawn } from './keys'
+  import { LongList } from '../../windows/src/api'
   import { openFile } from './open'
   import { ordered, sortShown } from './order'
   import { explorerPrefs } from './prefs.svelte'
@@ -31,14 +31,7 @@
     }
   })
   const rows = $derived(ordered(listing?.entries ?? [], sortShown(explorerPrefs.sort, false), explorerPrefs.hidden))
-  let scrollTop = $state(0)
-  let height = $state(0)
-  let rowHeight = $state(28)
-  let scroller = $state<HTMLElement>()
-  const drawn = $derived(between(...linesDrawn(rows.length, rowHeight, scrollTop, height)))
-  function measure(node: HTMLElement) {
-    if (node.offsetHeight > 0) rowHeight = node.offsetHeight
-  }
+  const long = new LongList({ items: () => rows, key: (entry) => entry.name, height: (row) => row || 28 })
   const pathOf = (entry: Entry) => under(listing?.path ?? folder, entry.name)
   function press(entry: Entry) {
     const path = pathOf(entry)
@@ -47,29 +40,21 @@
   }
 </script>
 
-<div
-  class="column"
-  bind:this={scroller}
-  bind:clientHeight={height}
-  onscroll={() => (scrollTop = scroller?.scrollTop ?? 0)}
->
-  <ul class="room orden-plain-list" style:height="{rows.length * rowHeight}px">
-    {#each drawn as index (rows[index]?.name ?? index)}
-      {@const entry = rows[index]}
-      {#if entry}
-        <li style:top="{index * rowHeight}px" use:measure>
-          <button
-            class="orden-row"
-            class:is-on={lit === entry.name}
-            class:is-quiet={entry.hidden}
-            tabindex="-1"
-            onclick={() => press(entry)}
-          >
-            <EntryMark path={pathOf(entry)} folder={entry.folder} />
-            <span class="orden-row-label">{entry.name}</span>
-          </button>
-        </li>
-      {/if}
+<div class="column">
+  <ul class="room orden-plain-list" {@attach long.follow} style:padding-block="{long.above}px {long.below}px">
+    {#each long.drawn as { item: entry, key, row } (key)}
+      <li {...row}>
+        <button
+          class="orden-row"
+          class:is-on={lit === entry.name}
+          class:is-quiet={entry.hidden}
+          tabindex="-1"
+          onclick={() => press(entry)}
+        >
+          <EntryMark path={pathOf(entry)} folder={entry.folder} />
+          <span class="orden-row-label">{entry.name}</span>
+        </button>
+      </li>
     {/each}
   </ul>
 </div>
@@ -85,9 +70,5 @@
   }
   .room {
     position: relative;
-  }
-  .room > li {
-    position: absolute;
-    inset-inline: 0;
   }
 </style>

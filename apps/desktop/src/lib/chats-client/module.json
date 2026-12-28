@@ -47,6 +47,7 @@
     "sync-store",
     "ui-controls",
     "ui-kit",
+    "windows",
     "workspace"
   ]
 }

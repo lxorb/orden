@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { growth, GROWS_AT_MOST } from '../../../../../../../scripts/growth'
-import { anchorAt, anchored, Heights } from './window'
+import { growth, GROWS_AT_MOST } from '../../../../../../scripts/growth'
+import { anchorAt, anchored, Heights } from '../src/api'
 
 describe('heights', () => {
   test('tops, totals and the row at a height are those of adding the rows up, rows of no height and measured ones too', () => {
@@ -8,7 +8,7 @@ describe('heights', () => {
     const below = (most: number) => (last = (last * 16_807) % 2_147_483_647) % most
     for (let round = 0; round < 200; round++) {
       const rows = Array.from({ length: 1 + below(40) }, () => below(4) * 10)
-      const list = new Heights(rows)
+      const list = new Heights(rows.length, (at) => rows[at] ?? 0)
       for (let measured = 0; measured < 5; measured++) {
         const index = below(rows.length)
         const height = below(5) * 10
@@ -24,16 +24,16 @@ describe('heights', () => {
     }
   })
   test('a span covers what is on screen and the overscan either side', () => {
-    const list = new Heights(Array.from({ length: 100 }, () => 20))
-    expect(list.span(400, 200, 0)).toEqual({ from: 20, to: 31 })
-    expect(list.span(400, 200, 100)).toEqual({ from: 15, to: 36 })
-    expect(list.span(0, 200, 100)).toEqual({ from: 0, to: 16 })
-    expect(list.span(1900, 200, 100)).toEqual({ from: 90, to: 100 })
-    expect(new Heights([]).span(0, 200, 100)).toEqual({ from: 0, to: 0 })
+    const list = new Heights(100, () => 20)
+    expect(list.span(400, 200, 0)).toEqual({ first: 20, last: 30, above: 400, below: 1380 })
+    expect(list.span(400, 200, 100)).toEqual({ first: 15, last: 35, above: 300, below: 1280 })
+    expect(list.span(0, 200, 100)).toEqual({ first: 0, last: 15, above: 0, below: 1680 })
+    expect(list.span(1900, 200, 100)).toEqual({ first: 90, last: 99, above: 1800, below: 0 })
+    expect(new Heights(0, () => 0).span(0, 200, 100)).toEqual({ first: 0, last: -1, above: 0, below: 0 })
   })
   test('a row set and found costs no more for a longer chat', () => {
     const walked = (count: number) => {
-      const list = new Heights(Array.from({ length: count }, (_, i) => 20 + (i % 7)))
+      const list = new Heights(count, (at) => 20 + (at % 7))
       for (let i = 0; i < count; i++) {
         const row = (i * 7919) % count
         list.set(row, 40)
@@ -44,14 +44,15 @@ describe('heights', () => {
   })
 })
 describe('the anchor', () => {
+  const of = (...rows: number[]) => new Heights(rows.length, (at) => rows[at] ?? 0)
   test('history arriving above keeps the row being read where it was', () => {
     const keys = ['c', 'd', 'e']
     const anchor = { key: 'd', offset: -10 }
-    expect(anchorAt(new Heights([30, 30, 30]), keys, 40)).toEqual(anchor)
-    expect(anchored(new Heights([25, 25, 30, 30, 30]), ['a', 'b', ...keys], anchor)).toBe(90)
+    expect(anchorAt(of(30, 30, 30), keys, 40)).toEqual(anchor)
+    expect(anchored(of(25, 25, 30, 30, 30), ['a', 'b', ...keys], anchor)).toBe(90)
   })
   test('a row that went leaves the scroll alone', () => {
-    expect(anchored(new Heights([10]), ['x'], { key: 'gone', offset: 0 })).toBeNull()
-    expect(anchorAt(new Heights([]), [], 0)).toBeNull()
+    expect(anchored(of(10), ['x'], { key: 'gone', offset: 0 })).toBeNull()
+    expect(anchorAt(of(), [], 0)).toBeNull()
   })
 })

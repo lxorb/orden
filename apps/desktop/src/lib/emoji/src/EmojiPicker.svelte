@@ -1,7 +1,7 @@
 <script lang="ts">
   import { quietly } from '../../platform/src/api'
   import { onMount } from 'svelte'
-  import { windowFor } from '../../windows/src/api'
+  import { LongList } from '../../windows/src/api'
   import { Mascot } from '../../mascot/src/api'
   import { viewport } from '../../ui-kit/src/api'
   import { emojiData, type EmojiData, findEmoji } from './data'
@@ -16,9 +16,6 @@
   let failed = $state(false)
   let query = $state('')
   let lit = $state(0)
-  let top = $state(0)
-  let room = $state(280)
-  let scroller = $state<HTMLElement>()
   let field = $state<HTMLInputElement>()
   let toning = $state(false)
   onMount(() => {
@@ -52,7 +49,7 @@
       ...data.groups.flatMap((group) => [{ head: group.label }, ...runs(group.emojis)]),
     ]
   })
-  const shown = $derived(windowFor({ count: rows.length, height: CELL, top, room, overscan: 4 }))
+  const long = new LongList({ items: () => rows, key: (_, at) => String(at), height: () => CELL })
   const words = $derived.by(() => {
     // eslint-disable-next-line svelte/prefer-svelte-reactivity -- built and thrown away inside the derived
     const map = new Map<string, string>()
@@ -82,12 +79,7 @@
       if (Math.abs(by) === 1 && query) return
       event.preventDefault()
       lit = Math.min(cells.length - 1, Math.max(0, lit + by))
-      const row = rowOf(lit)
-      if (scroller && row !== -1) {
-        const y = row * CELL
-        if (y < scroller.scrollTop) scroller.scrollTop = y
-        else if (y + CELL > scroller.scrollTop + room) scroller.scrollTop = y + CELL - room
-      }
+      long.reach(rowOf(lit))
     } else if (event.key === 'Enter') {
       event.preventDefault()
       const emoji = cells[lit]
@@ -137,13 +129,7 @@
       {/each}
     </div>
   {/if}
-  <div
-    class="grid"
-    bind:this={scroller}
-    bind:clientWidth={wide}
-    bind:clientHeight={room}
-    onscroll={() => (top = scroller?.scrollTop ?? 0)}
-  >
+  <div class="grid" bind:clientWidth={wide}>
     {#if failed}
       <p class="empty">That set is not here</p>
     {:else if !data}
@@ -154,26 +140,26 @@
         <p>Nothing found</p>
       </div>
     {:else}
-      <div style:height="{shown.above}px"></div>
-      {#each rows.slice(shown.first, shown.last + 1) as row, index (shown.first + index)}
-        {#if 'head' in row}
-          <p class="head">{row.head}</p>
-        {:else}
-          <div class="row">
-            {#each row.cells as emoji (emoji)}
-              <button
-                type="button"
-                class="cell"
-                class:lit={cells[lit] === emoji}
-                title={words.get(emoji) ?? emoji}
-                aria-label={words.get(emoji) ?? emoji}
-                onclick={() => pick(emoji)}>{toned(emoji)}</button
-              >
-            {/each}
-          </div>
-        {/if}
-      {/each}
-      <div style:height="{shown.below}px"></div>
+      <div class="rows" {@attach long.follow} style:padding-block="{long.above}px {long.below}px">
+        {#each long.drawn as { item, key, row } (key)}
+          {#if 'head' in item}
+            <p class="head">{item.head}</p>
+          {:else}
+            <div {...row} class="row">
+              {#each item.cells as emoji (emoji)}
+                <button
+                  type="button"
+                  class="cell"
+                  class:lit={cells[lit] === emoji}
+                  title={words.get(emoji) ?? emoji}
+                  aria-label={words.get(emoji) ?? emoji}
+                  onclick={() => pick(emoji)}>{toned(emoji)}</button
+                >
+              {/each}
+            </div>
+          {/if}
+        {/each}
+      </div>
     {/if}
   </div>
 </div>
@@ -217,6 +203,9 @@
     height: 280px;
     overflow-y: auto;
     padding: 0 var(--space-2) var(--space-2);
+  }
+  .rows {
+    position: relative;
   }
   .row {
     display: grid;
