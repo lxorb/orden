@@ -33,17 +33,18 @@ class Device implements PlaneSurface {
     device.join()
     return device
   }
-  static joining(room: Device, file: Canvas = emptyCanvas()): Device {
+  static joining(room: Device, file: Canvas = emptyCanvas(), was = emptyCanvas()): Device {
     const device = new Device(file)
     Y.applyUpdate(device.doc, Y.encodeStateAsUpdate(room.doc), 'room')
-    device.join()
+    device.join(was)
     return device
   }
   follow() {
     return undefined
   }
   arrived(canvas: Canvas) {
-    this.canvas = canvas
+    const { icon = null, iconColor = null } = this.canvas
+    this.canvas = { icon, iconColor, ...canvas }
     this.arrivals++
   }
   handsAre(hands: readonly Hand[]) {
@@ -73,8 +74,8 @@ class Device implements PlaneSurface {
   part() {
     this.binding?.part()
   }
-  private join() {
-    this.binding = new PlaneBinding(this.doc, this, () => undefined, emptyCanvas())
+  private join(was = emptyCanvas()) {
+    this.binding = new PlaneBinding(this.doc, this, () => undefined, was)
   }
 }
 function carry(from: Device, to: Device) {
@@ -382,3 +383,47 @@ function strokesOf(file: string): string[] {
   for (const match of file.matchAll(/"id": "([^"]+)"/g)) held.push(match[1] ?? '')
   return held
 }
+test('an icon goes into a room that never heard of it, reaches the other device, and is undone there too (lxorb/orden-issues#3267)', () => {
+  const file = withNodes(emptyCanvas(), [card('a')])
+  const room = Device.opening(file)
+  expect(room.inRoom.icon).toBeUndefined()
+  const here = Device.joining(room, { ...file, icon: 'star' })
+  carry(here, room)
+  expect(room.canvas.icon).toBe('star')
+  here.edit({ ...here.canvas, icon: 'rocket', iconColor: 'teal' })
+  carry(here, room)
+  expect(room.canvas).toMatchObject({ icon: 'rocket', iconColor: 'teal' })
+  room.edit({ ...room.canvas, nodes: [card('a'), card('b')] })
+  both(here, room)
+  here.undo()
+  carry(here, room)
+  expect(room.canvas).toMatchObject({ icon: 'star', iconColor: null })
+  here.edit({ ...here.canvas, icon: null })
+  carry(here, room)
+  expect(room.inRoom.icon).toBeNull()
+})
+test('an icon picked where nobody had one is undone and done again, and the room says so', () => {
+  const file = withNodes(emptyCanvas(), [card('a')])
+  const here = Device.opening(file)
+  here.edit({ ...here.canvas, icon: 'star' })
+  expect(here.canvas.icon).toBe('star')
+  here.undo()
+  expect([here.canvas.icon, here.inRoom.icon]).toEqual([null, null])
+  here.redo()
+  expect([here.canvas.icon, here.inRoom.icon]).toEqual(['star', 'star'])
+})
+test.each([
+  ['star', 'star', 'rocket', 'rocket'],
+  ['star', 'star', null, null],
+  ['star', null, 'star', null],
+] as const)(
+  'on a canvas with nothing on it, an icon that was %j, is %j here and %j in the room ends as %j',
+  (was, mine, theirs, ends) => {
+    const worn = (icon: string | null): Canvas => ({ ...emptyCanvas(), icon })
+    const room = Device.opening(emptyCanvas())
+    room.edit(worn('anchor'))
+    room.edit(worn(theirs))
+    const here = Device.joining(room, worn(mine), worn(was))
+    expect([here.canvas.icon, here.inRoom.icon]).toEqual([ends, ends])
+  },
+)

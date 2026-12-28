@@ -11,7 +11,7 @@ import {
 } from '@orden/markdown/canvas'
 import { merged } from '@orden/markdown/canvas-merge'
 import { stamped } from '@orden/markdown/canvas-stamp'
-import { EXTRAS, planeIsEmpty, planeOf, pushPlane, readPlane, seedExtras, seedPlane } from './plane'
+import { EXTRAS, planeIsEmpty, planeOf, pushPlane, readPlane, seedBeside, seedPlane } from './plane'
 
 type Step = (canvas: Canvas, side: string) => Canvas
 class Device {
@@ -282,7 +282,7 @@ describe('a plane holding what this app does not read', () => {
     const doc = new Y.Doc()
     const canvas = readCanvas(VAULT)
     seedPlane(doc, canvas)
-    seedExtras(doc, canvas)
+    seedBeside(doc, canvas)
     return doc
   }
   const written = (doc: Y.Doc) =>

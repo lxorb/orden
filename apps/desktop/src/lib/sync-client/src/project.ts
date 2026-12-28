@@ -104,6 +104,7 @@ async function projecting(core: Core, space: SpaceState, entry: EntryRow, doc: D
       return
     }
   }
+  if (was !== null && space.row.role !== 'read' && doc.learns(was)) return projecting(core, space, entry, doc, act)
   try {
     if (was?.trim() && !(await space.disk.keep(full, was))) {
       readRefused(core, entry)

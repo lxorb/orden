@@ -33,6 +33,19 @@ const BURIED = 'gone'
 const TAKEN = 'taken'
 export const EXTRAS = 'extras'
 const HELD = 'held'
+const CARRIED = {
+  nodes: 'things',
+  edges: 'things',
+  ink: 'things',
+  at: 'times',
+  gone: 'times',
+  moved: 'times',
+  extras: 'extras',
+  icon: 'look',
+  iconColor: 'look',
+} as const satisfies Record<keyof Canvas, 'things' | 'times' | 'extras' | 'look'>
+type Look = { [K in keyof Canvas]-?: (typeof CARRIED)[K] extends 'look' ? K : never }[keyof Canvas]
+const LOOKS = Object.entries(CARRIED).flatMap(([name, by]) => (by === 'look' ? [name as Look] : []))
 type ThingKind = 'node' | 'edge' | 'ink'
 const KIND = 'kind'
 const AT = 'at'
@@ -59,8 +72,29 @@ function putExtras(doc: Y.Doc, canvas: Canvas) {
   if (text === undefined) held.delete(HELD)
   else held.set(HELD, text)
 }
-export function seedExtras(doc: Y.Doc, canvas: Canvas) {
+export function seedBeside(doc: Y.Doc, canvas: Canvas) {
   if (holdsExtras(canvas.extras)) putExtras(doc, canvas)
+  putLook(doc, canvas)
+  putMoved(doc, canvas)
+}
+function putMoved(doc: Y.Doc, { moved = {} }: Canvas) {
+  for (const [id, when] of Object.entries(moved)) {
+    const record = planeOf(doc).get(id)
+    if (record && record.get(MOVED) !== when) record.set(MOVED, when)
+  }
+}
+const lookIn = (doc: Y.Doc): Y.Map<string | null> => doc.getMap(EXTRAS)
+export function putLook(doc: Y.Doc, after: Canvas, before: Partial<Canvas> = {}) {
+  for (const name of LOOKS)
+    if ((after[name] ?? null) !== (before[name] ?? null)) lookIn(doc).set(name, after[name] ?? null)
+}
+export function tellLook(doc: Y.Doc, was: Canvas, is: Canvas) {
+  if (knowsLook(doc) || LOOKS.every((name) => (is[name] ?? null) === (was[name] ?? null))) return
+  for (const name of LOOKS) lookIn(doc).set(name, was[name] ?? null)
+}
+export const knowsLook = (doc: Y.Doc): boolean => LOOKS.some((name) => lookIn(doc).has(name))
+function lookOf(doc: Y.Doc): Pick<Canvas, Look> {
+  return knowsLook(doc) ? Object.fromEntries(LOOKS.map((name) => [name, lookIn(doc).get(name) ?? null])) : {}
 }
 const isInk = (thing: Thing): thing is InkStroke => 'points' in thing
 const isEdge = (thing: Thing): thing is CanvasEdge => 'fromNode' in thing
@@ -245,15 +279,11 @@ export function pushPlane(doc: Y.Doc, before: Canvas, after: Canvas) {
     plane.delete(id)
   }
   for (const one of lists) restack(plane, one.list, one.hunks, fresh)
-  if (after.moved !== before.moved) {
-    for (const [id, when] of Object.entries(after.moved ?? {})) {
-      const record = plane.get(id)
-      if (record && record.get(MOVED) !== when) record.set(MOVED, when)
-    }
-  }
+  if (after.moved !== before.moved) putMoved(doc, after)
   for (const [id, when] of Object.entries(after.gone)) {
     if (!plane.has(id) && buried.get(id) !== when) buried.set(id, when)
   }
+  putLook(doc, after, before)
   if (after.extras !== before.extras && extrasIn(after) !== extrasIn(before)) putExtras(doc, after)
   for (const marks of [buried, taken]) for (const id of [...marks.keys()]) if (plane.has(id)) marks.delete(id)
 }
@@ -354,6 +384,8 @@ export function readPlane(doc: Y.Doc, previous?: Canvas, changed?: ReadonlySet<s
     gone,
     ...(Object.keys(moved).length ? { moved } : {}),
     ...extrasOf(doc, previous),
+    ...lookOf(doc),
   }
 }
-export const planeIsEmpty = (doc: Y.Doc): boolean => planeOf(doc).size === 0 && buriedOf(doc).size === 0
+export const planeIsEmpty = (doc: Y.Doc): boolean =>
+  planeOf(doc).size === 0 && buriedOf(doc).size === 0 && !knowsLook(doc)

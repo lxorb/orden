@@ -198,8 +198,20 @@ function settling(was: Canvas, { ours, theirs, both }: Since, words: Words): Set
     return samePlaced(made, kept) ? kept : made
   }
 }
-const joined = (was: Canvas, since: Since, words: Words, now: number): Canvas =>
-  merged(since.ours, since.theirs, now, settling(was, since, words))
+const sameLook = (one: Canvas, other: Canvas): boolean =>
+  (one.icon ?? null) === (other.icon ?? null) && (one.iconColor ?? null) === (other.iconColor ?? null)
+function joined(was: Canvas, since: Since, words: Words, now: number): Canvas {
+  const together = merged(since.ours, since.theirs, now, settling(was, since, words))
+  const heard = (side: Canvas) => (side.icon === undefined ? was : side)
+  const { icon = null, iconColor = null } = settledBy(
+    was,
+    heard(since.ours),
+    heard(since.theirs),
+    sameLook,
+    () => together,
+  )
+  return { ...together, icon, iconColor }
+}
 export const mergedOver = (was: Canvas, ours: Canvas, theirs: Canvas, words: Words, now = Date.now()): Canvas =>
   joined(was, changedSince(was, ours, theirs, now), words, now)
 export function mergeCanvasFiles(

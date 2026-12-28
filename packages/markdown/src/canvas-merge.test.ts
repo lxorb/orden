@@ -187,6 +187,26 @@ describe('merging two copies of a canvas, the same whichever side asks', () => {
   ])('an icon %o beside %o is kept with its own colour', (ours, theirs, kept) => {
     expect(either(plane(ours), plane({ ...theirs, nodes: [card('a')] }))).toMatchObject(kept)
   })
+  test('an icon that one side changed or took off is not brought back by the other, nor by one that never heard of it', () => {
+    const worn = (icon?: string | null) => {
+      const made: Canvas = { ...plane({ nodes: [card('a')] }), iconColor: null }
+      if (icon === undefined) delete made.icon
+      else made.icon = icon
+      return made
+    }
+    for (const [was, one, other, kept] of [
+      ['star', null, 'star', null],
+      ['star', 'rocket', 'star', 'rocket'],
+      ['star', 'star', undefined, 'star'],
+      ['star', null, undefined, null],
+      [null, 'star', undefined, 'star'],
+      ['star', null, 'rocket', 'rocket'],
+    ] as const) {
+      const sides = [worn(one), worn(other)] as const
+      expect(mergedOver(worn(was), ...sides, spoken, 300).icon).toBe(kept)
+      expect(mergedOver(worn(was), sides[1], sides[0], spoken, 300).icon).toBe(kept)
+    }
+  })
   test('hands back the side that holds something, and of two that hold nothing one and the same', () => {
     const ours = writeCanvas(shared)
     for (const nothing of ['', 'not json', '{}']) {

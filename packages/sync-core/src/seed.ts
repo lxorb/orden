@@ -1,5 +1,5 @@
 import type { Canvas } from '@orden/markdown/canvas'
-import { seedExtras, seedPlane as planted } from '@orden/rooms/plane'
+import { seedBeside, seedPlane as planted } from '@orden/rooms/plane'
 import { TEXT } from '@orden/rooms'
 import * as Y from 'yjs'
 
@@ -53,12 +53,10 @@ export function seedPlane(noteId: string, epoch: number, canvas: Canvas): Uint8A
   doc.transact(() => {
     planted(doc, content)
   })
-  if (canvas.extras) {
-    doc.clientID = hash32(noteId, epoch, 'extras')
-    doc.transact(() => {
-      seedExtras(doc, canvas)
-    })
-  }
+  doc.clientID = hash32(noteId, epoch, 'extras')
+  doc.transact(() => {
+    seedBeside(doc, content)
+  })
   const update = Y.encodeStateAsUpdateV2(doc)
   doc.destroy()
   return update

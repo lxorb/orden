@@ -177,7 +177,7 @@ export class NotePlane implements PlaneSurface {
   }
   arrived(canvas: Canvas) {
     const { icon = null, iconColor = null } = this.canvas
-    this.show({ ...canvas, icon, iconColor })
+    this.show({ icon, iconColor, ...canvas })
     if (this.shared) this.note.wentAhead(this.commit)
   }
   handsAre(hands: readonly Hand[]) {

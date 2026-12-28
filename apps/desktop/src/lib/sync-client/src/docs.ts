@@ -1,4 +1,6 @@
+import { readCanvas } from '@orden/markdown/canvas'
 import { MINE } from '@orden/rooms'
+import { knowsLook, putLook } from '@orden/rooms/plane'
 import { ancestorOf } from '@orden/sync-core'
 import * as Y from 'yjs'
 import { fileOf, fileOfUpdates, Said, type Shape, turn, unixLines } from './kinds'
@@ -254,6 +256,13 @@ export class Doc {
   write(change: (doc: Y.Doc) => void) {
     const doc = this.open()
     change(doc)
+  }
+  learns(file: string): boolean {
+    if (this.shape !== 'plane' || knowsLook(this.open())) return false
+    this.write((live) => {
+      live.transact(() => putLook(live, readCanvas(file)), MINE)
+    })
+    return this.flush()
   }
   becomes(from: string, to: string | Said) {
     this.write((live) => turn(this.shape, live, from, to, MINE, () => this.says()))

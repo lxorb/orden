@@ -2,7 +2,7 @@ import { holdsCanvas, readCanvas, writeCanvas } from '@orden/markdown/canvas'
 import { isCanvasTarget, isPagesTarget } from '@orden/markdown/links'
 import { TEXT } from '@orden/rooms'
 import { textops } from '@orden/rooms/textops'
-import { planeIsEmpty, pushPlane, readPlane, seedExtras, seedPlane } from '@orden/rooms/plane'
+import { planeIsEmpty, pushPlane, readPlane, seedBeside, seedPlane } from '@orden/rooms/plane'
 import type * as Y from 'yjs'
 
 export type RoomKind = 'words' | 'plane'
@@ -32,7 +32,7 @@ export function fill(kind: RoomKind, doc: Y.Doc, stored: string) {
   if (kind === 'plane') {
     const canvas = readCanvas(stored)
     seedPlane(doc, canvas)
-    seedExtras(doc, canvas)
+    seedBeside(doc, canvas)
     return
   }
   if (stored) doc.getText(TEXT).insert(0, unixLines(stored))

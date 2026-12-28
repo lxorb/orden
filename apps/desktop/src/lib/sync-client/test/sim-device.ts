@@ -673,10 +673,15 @@ export async function restarted(device: FreshDevice, engine: Engine): Promise<En
 export function feedThrough(account: Answers, device: string, body: unknown): Promise<unknown> {
   return askedThrough(account, device, 'feed', body)
 }
-export async function drawnDevice(path: string, written: string, hashes: (text: string) => void = () => undefined) {
+export async function drawnDevice(
+  path: string,
+  written: string,
+  hashes: (text: string) => void = () => undefined,
+  known = written,
+) {
   const name = nameOf(path)
-  const entry = entryRow({ id: 'c1', space_id: 'space', kind: 'canvas', name })
-  const seed = seedPlane('c1', 1, readCanvas(written))
+  const entry = entryRow({ id: 'c1', space_id: 'space', kind: name.split('.').at(-1) ?? '', name })
+  const seed = seedPlane('c1', 1, readCanvas(known))
   const rows = [...spaceRows('space', folderOf(path), 1), ...documentRows(entry, seed, written)]
   const [store, disk] = [await seededStore('d0', rows), new MemoryDisk()]
   await disk.typed(path, written)
