@@ -1,5 +1,5 @@
 import type { Entry, Took } from '@orden/contracts'
-import { joinPath, mustRead, nameOf, normalise } from '../../../platform/src/api'
+import { folderOf, joinPath, mustRead, nameOf, normalise } from '../../../platform/src/api'
 import type { Invoke } from '../../../crate/src/api'
 import type { Listing, Trashed } from '../web/store'
 import type { Piece } from './folder'
@@ -94,6 +94,10 @@ export async function internalInvoke<T>(command: string, args: Record<string, un
     }
     case 'held_at':
       return ((await mount.folder.at(at))?.key ? { root: mount.root, written: mount.root, path: args.path } : null) as T
+    case 'unshown_in':
+      return (await mount.folder.list()).flatMap(({ path, entry: { key, size, modified } }) =>
+        key && folderOf(path) === at ? [{ name: nameOf(path), size, mtime: modified, hidden: false }] : [],
+      ) as T
     case 'root_there':
       return (!at || (await mount.folder.at(at))?.key === null) as T
     case 'root_identity':

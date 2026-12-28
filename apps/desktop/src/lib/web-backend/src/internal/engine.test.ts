@@ -5,12 +5,13 @@ import { hash32 } from '@orden/sync-core'
 import { Clock, ReferenceAccount, SEEDED } from '@orden/sync-core/sim'
 import { Engine } from '../../../sync-client/src/engine'
 import { MemoryDisk } from '../../../sync-client/src/memory-disk'
-import type { Disk } from '../../../sync-client/src/world'
+import type { Disk, World } from '../../../sync-client/src/world'
 import { webInvoke } from '../web/commands'
 import { mountRows } from '../web/store'
 import { InternalFolder } from './folder'
 import { MemoryBytes } from './memory'
 import { mountRoot } from './roots'
+import { internalInvoke } from './route'
 import { internalRows } from './rows'
 import { noteOf } from '../../../sync-client/test/note-of'
 import { noteRows, seededStore } from '../../../sync-client/test/sim-device'
@@ -66,12 +67,19 @@ function commandsDisk(): Disk {
     goneFrom: (path, names) => webInvoke<string[]>('gone_from', { path, names }),
   }
 }
-async function device(account: ReferenceAccount, id: string, root: string, disk: Disk) {
+async function device(account: ReferenceAccount, id: string, root: string, disk: Disk, over: Partial<World> = {}) {
   const rows = noteRows(SPACE, root, SEEDED, (note) => hash32(id, note))
   const store = await seededStore(id, rows)
   for (const { name, text } of SEEDED) await disk.write(`${root}/${name}`, text, { kind: 'gone' })
-  const world = testWorld(disk, { account: through(account, id) })
+  const world = testWorld(disk, { account: through(account, id), ...over })
   return Engine.start(world, store.open())
+}
+async function watching(engine: Engine) {
+  const { watchFolders } = await import('../../../sync-client/src/watching')
+  const how = { ready: () => true, changed: () => undefined, hear: () => Promise.resolve(() => undefined) }
+  const watched = await watchFolders({ engine, tell: () => undefined, ...how })
+  await settled()
+  return watched
 }
 describe('the engine over a space Orden keeps', () => {
   test('moves nothing for a rename another device made: the index alone, the same key', async () => {
@@ -129,6 +137,30 @@ describe('the engine over a space Orden keeps', () => {
     expect(moves).toEqual([`${root}/Work -> ${root}/Done`])
     watched.stop()
   })
+  test('keeps a note a program gives the name of a copied picture, until its file is removed under its own name', async () => {
+    const account = new ReferenceAccount(new Clock(), SEEDED)
+    const root = '/internal-c'
+    const { folder } = await kept(root)
+    const here = await device(account, 'd0', root, commandsDisk(), {
+      rootIdentity: () => Promise.resolve('disk'),
+      unshownIn: (path) => internalInvoke('unshown_in', { path }),
+    })
+    Object.assign(here.placed(`${root}/Goals.md`)?.space ?? {}, { rootId: 'disk' })
+    const watched = await watching(here)
+    const plan = SEEDED[0]?.name ?? ''
+    const held = () => here.entryAt(`${root}/${plan}`)?.id
+    await folder.move(plan, `assets/${'a'.repeat(64)}.md`)
+    await settled()
+    expect(held()).toBe(SEEDED[0]?.id)
+    await folder.move(`assets/${'a'.repeat(64)}.md`, plan)
+    await settled()
+    expect(held()).toBe(SEEDED[0]?.id)
+    await here.pass(SPACE)
+    await folder.remove(plan)
+    await settled()
+    expect(held()).toBeUndefined()
+    watched.stop()
+  })
   test('is searched over its rows, and the held words follow every change', async () => {
     const { searchInternal } = await import('./search')
     const { parseQuery } = await import('@orden/scan/search/query')
@@ -152,7 +184,6 @@ describe('the engine over a space Orden keeps', () => {
     expect(await searchInternal('C:\\Elsewhere', parseQuery('ham'), [], 5, () => undefined, [])).toBeNull()
   })
   test("keeps the space's inbox as a document only its store holds: carried, never listed or walked", async () => {
-    const { watchFolders } = await import('../../../sync-client/src/watching')
     const { listInternal } = await import('./watch')
     const { searchInternal } = await import('./search')
     const { parseQuery } = await import('@orden/scan/search/query')
@@ -160,14 +191,7 @@ describe('the engine over a space Orden keeps', () => {
     const root = '/internal-i'
     const { folder, bytes } = await kept(root)
     const here = await device(account, 'd0', root, commandsDisk())
-    const watched = await watchFolders({
-      engine: here,
-      ready: () => true,
-      changed: () => undefined,
-      hear: () => Promise.resolve(() => undefined),
-      tell: () => undefined,
-    })
-    await settled()
+    const watched = await watching(here)
     await write(`${root}/.Inbox.md`, '- [ ] buy kumquats')
     await settled()
     const inbox = await folder.at('.Inbox.md')
@@ -191,18 +215,10 @@ describe('the engine over a space Orden keeps', () => {
     watched.stop()
   })
   test('does not have the crate scan a kept space the launch has not mounted yet', async () => {
-    const { watchFolders } = await import('../../../sync-client/src/watching')
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const root = '/spaces/.orden/Later/Later'
     const here = await device(account, 'd0', root, new MemoryDisk())
-    const watched = await watchFolders({
-      engine: here,
-      ready: () => true,
-      changed: () => undefined,
-      hear: () => Promise.resolve(() => undefined),
-      tell: () => undefined,
-    })
-    await settled()
+    const watched = await watching(here)
     expect(watch.scans).toEqual([])
     watched.stop()
   })

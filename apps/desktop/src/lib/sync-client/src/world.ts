@@ -1,7 +1,7 @@
 import { absurd, type Read } from '@orden/contracts'
 export { ChangedSince } from '@orden/contracts'
 import type { Framed } from '@orden/sync-core'
-import type { RootId } from '../../platform/src/api'
+import type { InFolder, RootId } from '../../platform/src/api'
 import type { Classify } from './classify'
 import type { Blobs } from './files'
 
@@ -11,12 +11,6 @@ export interface InList {
   path: string
   dir: boolean
   unlisted?: boolean | undefined
-}
-export interface InFolder {
-  readonly name: string
-  readonly size: number
-  readonly mtime: number
-  readonly hidden: boolean
 }
 export const UNREAD: Read = { kind: 'unread' }
 declare const kept: unique symbol
@@ -60,7 +54,7 @@ export interface World {
   drives?: boolean
   rootIdentity?(root: string): Promise<RootId | null>
   left?(path: string): Promise<boolean>
-  unshownIn?(root: string, folder: string): Promise<readonly InFolder[] | null>
+  unshownIn?(folder: string): Promise<readonly InFolder[] | null>
 }
 export async function wordsToKeep(disk: Pick<Disk, 'look'>, path: string): Promise<{ text?: string } | null> {
   const seen = await disk.look(path)

@@ -1,9 +1,9 @@
-import type { Read } from '@orden/contracts'
+import { ASIDE, type Read } from '@orden/contracts'
 import { Layout, nextStep, type Place, type Step, type Stuck } from '@orden/sync-core'
 import { log } from '../../platform/src/api'
 import { folderOf, hiddenName, joined, nameOf, type SpaceState } from './places'
 import type { Doing } from './records'
-import { ASIDE, type RootDisk } from './root-disk'
+import type { RootDisk } from './root-disk'
 import type { EntryRow } from './store'
 import { UNREAD } from './world'
 

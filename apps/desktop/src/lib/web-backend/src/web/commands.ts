@@ -457,6 +457,7 @@ const COMMANDS: Record<string, (args: Args) => unknown> = {
     const stand = await Promise.all((names as string[]).map((name) => held(`${path}/${name}`, raw)))
     return (names as string[]).filter((_, at) => !stand[at])
   },
+  unshown_in: () => [],
   held_at: async ({ path }) => {
     const root = spaceOf(normalise(path))
     return (await held(path, true)) ? { root, written: root, path } : null

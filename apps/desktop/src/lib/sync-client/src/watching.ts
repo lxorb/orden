@@ -1,4 +1,4 @@
-import { askSheet, type Listed, sameFile, untilLoaded } from '@orden/contracts'
+import { ASIDE, askSheet, type Listed, sameFile, untilLoaded } from '@orden/contracts'
 import { landedElsewhere, scanSpace, type SpaceChange, type SpaceNews } from '../../crate/src/api'
 import { keptMounts } from '../../web-backend/src/api'
 import { isPictureCopy, keptShaped, log, ONE, retrying, samePath } from '../../platform/src/api'
@@ -6,7 +6,6 @@ import { Alone, withAbove } from './alone'
 import type { Telling } from './app-world'
 import type { Engine as WholeEngine } from './engine'
 import { folderOf, hiddenPath, type SpaceState } from './places'
-import { ASIDE } from './root-disk'
 import { displaced, type Went, wentAway } from './went'
 import { holdsDocument } from './kinds'
 import { kindOfName } from './create'
@@ -239,7 +238,7 @@ async function changed(how: Omit<Watching, 'hear' | 'tell'>, change: SpaceChange
     if (there && !own && (await plain(engine, change))) return engine.moved(change.from, change.path)
     if (there && (await disk.lies(change.from))) lockedAlike(change.from, change.path)
     await gone(engine, change.from)
-    if (there) await engine.foreign(change.path, change.dir)
+    if (there) await engine.foreign(change.path, change.dir, change)
     return
   }
   if (!kept(engine, change.path, change.dir)) return

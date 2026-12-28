@@ -96,6 +96,21 @@ class Disk implements WorkDisk {
     const shown = [...this.dirs, ...this.files.keys()].filter((rel) => !this.hidden(rel))
     return shown.map((rel) => ({ ...this.listed(rel), ...(this.unread.has(rel) ? { unlisted: true as const } : {}) }))
   }
+  silent = false
+  unshownIn(folder: string) {
+    if (this.silent) return Promise.resolve(null)
+    const inIt = [...this.files].filter(([rel]) => rel.slice(0, Math.max(rel.lastIndexOf('/'), 0)) === folder)
+    const named = inIt.map(([rel, { bytes, mtime }]) => ({
+      rel,
+      name: rel.slice(rel.lastIndexOf('/') + 1),
+      bytes,
+      mtime,
+    }))
+    const hidden = named.filter(({ name }) => name.startsWith('.'))
+    return Promise.resolve(
+      hidden.map(({ name, bytes, mtime }) => ({ name, size: bytes.byteLength, mtime, hidden: true })),
+    )
+  }
   async read(rel: string) {
     await this.before?.('read', rel)
     return this.files.get(this.at(rel))?.bytes ?? null
@@ -783,6 +798,61 @@ describe('what changed on either side while nothing watched', () => {
     expect((await folder.list()).map((one) => one.path)).toEqual(['Plan.md'])
     expect(await folder.read('Plan.md')).toEqual(encode('\uFEFF# Plan\r\nwords\r\n'))
     expect(await folder.readText('Plan.md')).toBe('# Plan\r\nwords\r\n')
+  })
+})
+describe('a note whose file there gets a name Orden does not show (lxorb/orden-issues#3234)', () => {
+  const FILES = { 'Plan.md': 'ship it', 'Old.md': 'old', 'Z.md': 'z' }
+  test.each(['open', 'closed'])(
+    'stays in the store, and goes on under its name once that is back, with Orden %s',
+    async (when) => {
+      const { folder, mirror, disk } = await seeded(FILES)
+      let now = mirror
+      const act = async (change: () => unknown) => {
+        if (when === 'closed') await now.stop()
+        await change()
+        if (when === 'closed') now = (await started(folder, disk)).mirror
+        await idle(now)
+      }
+      await act(() => disk.move('Plan.md', '.Plan.md'))
+      expect(await insideOf(folder)).toEqual(FILES)
+      await act(() => {
+        disk.put('.Plan.md', 'ship it now')
+        disk.drop('Old.md')
+      })
+      await act(() => folder.write('Z.md', 'zz'))
+      expect(await insideOf(folder)).toEqual({ 'Plan.md': 'ship it', 'Z.md': 'zz' })
+      expect(disk.inside()).toEqual({ '.Plan.md': 'ship it now', 'Z.md': 'zz' })
+      await act(() => disk.move('.Plan.md', 'Plan.md'))
+      await alike({ folder, disk }, { 'Plan.md': 'ship it now', 'Z.md': 'zz' })
+      await act(() => disk.drop('Plan.md'))
+      await alike({ folder, disk }, { 'Z.md': 'zz' })
+    },
+  )
+  test('stays when it was edited just before, and when the folder does not say what else is in it', async () => {
+    const { folder, mirror, disk } = await seeded(FILES)
+    disk.put('Plan.md', 'ship it today')
+    disk.move('Plan.md', '.Plan.md')
+    disk.silent = true
+    disk.drop('Old.md')
+    await idle(mirror)
+    expect(Object.keys(await insideOf(folder))).toEqual(['Old.md', 'Plan.md', 'Z.md'])
+    disk.silent = false
+    disk.rescan()
+    await idle(mirror)
+    expect(Object.keys(await insideOf(folder))).toEqual(['Plan.md', 'Z.md'])
+    disk.move('.Plan.md', 'Plan.md')
+    await idle(mirror)
+    await alike({ folder, disk }, { 'Plan.md': 'ship it today', 'Z.md': 'z' })
+    disk.drop('Plan.md')
+    await idle(mirror)
+    await alike({ folder, disk }, { 'Z.md': 'z' })
+  })
+  test('goes when the file goes into a folder Orden does not show, or takes the name of the inbox', async () => {
+    const { folder } = await whileClosed(FILES, ({ disk }) => {
+      disk.move('Plan.md', '.trash/Plan.md')
+      disk.move('Old.md', '.Inbox.md')
+    })
+    expect(await insideOf(folder)).toEqual({ '.Inbox.md': 'old', 'Z.md': 'z' })
   })
 })
 test('a save on either side at any step of a pass is kept, with every version but the one it replaced, and both sides end alike', async () => {

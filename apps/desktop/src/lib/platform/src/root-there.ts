@@ -1,7 +1,7 @@
 import type { Entry } from '@orden/contracts'
 import { log } from './log'
 import { mustRead } from './on-disk'
-import { nameOf } from './space-paths'
+import { isPictureCopy, nameOf } from './space-paths'
 import { isNative } from './tauri'
 import { invokeArriving } from './writes'
 
@@ -64,6 +64,25 @@ export const absentFrom = (
   now: RootId | null,
   missed: Missed | null,
 ): Absent | null => (missed && stillThere(known, now, missed) ? ({} as Absent) : null)
+export interface InFolder {
+  readonly name: string
+  readonly size: number
+  readonly mtime: number
+  readonly hidden: boolean
+}
+export type Unshown = InFolder & { readonly path: string }
+export async function unshownBeside(
+  folder: string,
+  list: (folder: string) => Promise<readonly InFolder[] | null>,
+): Promise<Unshown[] | null> {
+  const out: Unshown[] = []
+  for (const at of [folder, folder ? `${folder}/assets` : 'assets']) {
+    const files = await list(at)
+    if (!files) return null
+    out.push(...files.map((one) => ({ ...one, path: at ? `${at}/${one.name}` : one.name })))
+  }
+  return out.filter((one) => one.hidden || isPictureCopy(one.path))
+}
 export interface SeenRoot {
   readonly rootId?: RootId | null
   readonly left?: RootId | undefined

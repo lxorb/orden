@@ -1,23 +1,23 @@
-import type { Read } from '@orden/contracts'
+import { ASIDE, outOfSight, type Read } from '@orden/contracts'
 import {
   type Absent,
   absentFrom,
   iCloud,
-  isPictureCopy,
   joinPath,
   lookedAt,
   type Missed,
   type RootId,
   RootLeft,
+  type Unshown,
+  unshownBeside,
   UNTOLD_ROOT,
   within,
 } from '../../platform/src/api'
 import type { Blobs } from './files'
-import { folderOf, joined } from './places'
+import { folderOf } from './places'
 import type { EntryRow } from './store'
-import { ChangedSince, type Disk, type FileKind, type InFolder, type InList, type Kept, type World } from './world'
+import { ChangedSince, type Disk, type FileKind, type InList, type Kept, type World } from './world'
 
-export const ASIDE = 'aside'
 export const LEFT: Read = { kind: 'unread' }
 export type Bare = Pick<World, 'disk' | 'blobs' | 'list' | 'drives' | 'rootIdentity' | 'left' | 'unshownIn'>
 export type Diskless = Omit<World, keyof Bare | 'account'> & { blobs?: Pick<Blobs, 'hash'> }
@@ -87,26 +87,19 @@ export class RootDisk implements Required<Omit<Disk, 'keep' | 'exists' | 'goneFr
     const { root } = this.space.row
     return this.told(root, async () => (this.bare.list ? await this.bare.list(root) : []), null)
   }
-  async unshown(folder: string): Promise<(InFolder & { path: string })[] | null> {
+  unshown(folder: string): Promise<Unshown[] | null> {
     const { root } = this.space.row
-    const out = []
-    for (const at of [folder, joined(folder, 'assets')]) {
-      const files = this.bare.unshownIn ? await this.bare.unshownIn(root, at ? joinPath(root, at) : root) : []
-      if (!files) return null
-      out.push(...files.map((one) => ({ ...one, path: joined(at, one.name) })))
-    }
-    return out.filter((one) => one.hidden || isPictureCopy(one.path))
+    const list = this.bare.unshownIn ?? (() => Promise.resolve([]))
+    return unshownBeside(folder, (at) => list(at ? joinPath(root, at) : root))
   }
-  private async left(path: string, unshown?: () => ReturnType<RootDisk['unshown']>): Promise<boolean> {
+  private async left(path: string, unshown = this.unshown.bind(this)): Promise<boolean> {
     if (await this.bare.left?.(path)) return true
     const at = within(this.space.row.root, path) ?? ''
     const entry = this.space.heldAt(at)
-    if (!entry || entry.mark === ASIDE) return entry !== null
-    if (entry.kind === 'folder' || entry.mtime === null) return false
-    const names = await (unshown?.() ?? this.unshown(folderOf(at)))
-    if (names && !names.some(({ size, mtime }) => size === entry.size && mtime === entry.mtime)) return false
-    if (names) this.space.put(entry, { mark: ASIDE })
-    return true
+    if (!entry || entry.kind === 'folder') return false
+    const aside = await outOfSight(entry, () => unshown(folderOf(at)))
+    if (aside && entry.mark !== ASIDE) this.space.put(entry, { mark: ASIDE })
+    return aside !== false
   }
   async absent(path: string, missed: Missed): Promise<Absent | null> {
     const before = await this.placesOf(path)

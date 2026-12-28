@@ -215,7 +215,7 @@ describe('a note renamed to a name Orden does not show', () => {
     at.list = shown
     Object.assign(world, {
       list: () => Promise.resolve(shown().map((one) => ({ ...one, path: one.path.slice(HERE.length + 1) }))),
-      unshownIn: (_root: string, folder: string) =>
+      unshownIn: (folder: string) =>
         Promise.resolve(
           all().flatMap(({ path, mtime, size }) => {
             const name = path.slice(folder.length + 1)

@@ -1,6 +1,6 @@
 import { diskPath, endedWith, ordenPath } from '@orden/markdown/disk-names'
 import { numbered } from '@orden/markdown/paths'
-import { ChangedSince, contentsOf, type Read, sameFile, wasOf } from '@orden/contracts'
+import { ASIDE, ChangedSince, contentsOf, outOfSight, type Read, sameFile, wasOf } from '@orden/contracts'
 import {
   absentFrom,
   deletedOver,
@@ -8,6 +8,7 @@ import {
   folderOf,
   heldForLife,
   holdIfFree,
+  type InFolder,
   isRecord,
   joinPath,
   keepOwn,
@@ -22,6 +23,7 @@ import {
   type RootId,
   rootIdentity,
   sha256,
+  unshownBeside,
   within,
   writeBytesOver,
 } from '../../../platform/src/api'
@@ -57,6 +59,7 @@ export interface Stamp {
   mark?: string | undefined
 }
 const stampOf = ({ size, mtime, mark }: Stamp): Stamp => ({ size, mtime, mark })
+type Renamed = Extract<SpaceChange, { kind: 'renamed' }>
 export type There = Stamp | 'dir' | 'unread' | null
 export interface WorkDisk {
   readonly root: string
@@ -64,6 +67,7 @@ export interface WorkDisk {
   read(rel: string): Promise<Uint8Array | null>
   write(rel: string, bytes: Uint8Array, over: Hash): Promise<unknown>
   look(rel: string): Promise<There>
+  unshownIn(folder: string): Promise<readonly InFolder[] | null>
   identity(): Promise<RootId | null>
   mkdir(rel: string): Promise<unknown>
   remove(rel: string, over: Hash): Promise<unknown>
@@ -170,7 +174,7 @@ export class Mirror {
     )
     this.stops.push(
       this.folder.heard((changes) => {
-        void this.queue(() => this.heard(changes, this.renamedInStore))
+        void this.queue(() => this.heard(changes, ({ from, path, dir }) => this.renamedInStore(from, path, dir)))
       }),
     )
     const inWork = (one: SpaceChange) => movedChange(one, (path) => within(this.disk.root, path) ?? '')
@@ -308,7 +312,9 @@ export class Mirror {
     if (!only) await this.align(work)
     const covered = (rel: string) => unread.some((one) => rel === one || rel.startsWith(`${one}/`))
     const held = Object.keys(this.seen).filter((rel) => store.has(rel))
-    const missing = held.filter((rel) => !work.has(rel) && !covered(rel))
+    const unlisted = () => held.filter((rel) => !work.has(rel) && !covered(rel))
+    unread.push(...(await this.left(unlisted())))
+    const missing = unlisted()
     const strange = unread.filter((rel) => this.seen[rel]?.dir ?? !this.seen[rel])
     const lost = await this.nowhere(missing, work, strange)
     const missed = missedBy(only ? 1 : this.files(lost), only ? 1 : this.files(held), strange)
@@ -340,6 +346,23 @@ export class Mirror {
     for (const rel of dirs.sort()) {
       await this.dir(rel, store.get(rel), work.get(rel), holding.has(rel)).catch(this.failed(rel))
     }
+  }
+  private async left(unlisted: readonly string[]): Promise<string[]> {
+    const out: string[] = []
+    const folders = new Map<string, ReturnType<typeof unshownBeside>>()
+    for (const rel of unlisted) {
+      const was = this.seen[rel]
+      if (!was || was.dir) continue
+      const above = folderOf(was.path)
+      const aside = await outOfSight(was, async () => {
+        const asked = folders.get(above) ?? unshownBeside(above, (folder) => this.disk.unshownIn(folder))
+        folders.set(above, asked)
+        return (await asked)?.filter(({ path }) => !carried(path)) ?? null
+      })
+      if (aside && was.mark !== ASIDE) this.put(rel, { ...was, mark: ASIDE }, this.laying[rel])
+      if (aside !== false) out.push(rel)
+    }
+    return out
   }
   private files(rels: readonly string[]): number {
     return rels.filter((rel) => !this.seen[rel]?.dir).length
@@ -454,14 +477,11 @@ export class Mirror {
       this.record(rel, null)
     }
   }
-  private async heard(
-    changes: readonly SpaceChange[],
-    renamed: (from: string, to: string, dir: boolean) => Promise<boolean>,
-  ) {
+  private async heard(changes: readonly SpaceChange[], renamed: (one: Renamed) => Promise<boolean>) {
     const touched = new Map<string, string>()
     let respelled = false
     for (const one of changes) {
-      if (one.kind === 'renamed' && (await renamed(one.from, one.path, one.dir))) continue
+      if (one.kind === 'renamed' && (await renamed(one))) continue
       const stored = one.dir ? (await this.folder.list()).map(({ path }) => path) : []
       for (const rel of one.kind === 'renamed' ? [one.path, one.from] : [one.path]) {
         if (!carried(rel)) continue
@@ -504,8 +524,14 @@ export class Mirror {
       await this.disk.rename(was.path, to)
       for (const one of going) this.put(this.key(one.path), one)
     })
-  private readonly renamedInWork = (from: string, to: string) =>
-    this.renamed(from, to, () => this.folder.move(from, to))
+  private readonly renamedInWork = async (one: Renamed) => {
+    const { from, path: to, dir } = one
+    if (await this.renamed(from, to, () => this.folder.move(from, to))) return true
+    const key = this.key(from)
+    const was = this.seen[key]
+    if (was && !was.dir && !dir) this.put(key, { ...was, ...stampOf(one), mark: '' }, this.laying[key])
+    return false
+  }
   private moveSeen(from: string, to: string) {
     for (const key of this.under(from)) {
       const [was, laying] = [this.seen[key], this.laying[key]]
@@ -545,6 +571,7 @@ function crateDisk(folder: string): WorkDisk {
       if (read.kind === 'gone' && (await taken(path))) return 'dir'
       return (await crate('file_there', { path }).catch(() => true)) ? 'unread' : null
     },
+    unshownIn: (folder) => crate('unshown_in', { path: at(folder) }).catch(() => null),
     identity: () => rootIdentity(root),
     mkdir: (rel) => crate('create_folder', { path: at(rel) }),
     remove: async (rel, over) => deletedOver(crate, at(rel), await holding(rel, over)),

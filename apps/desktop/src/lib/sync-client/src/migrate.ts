@@ -1,4 +1,4 @@
-import { isUntouchedWelcome } from '@orden/contracts'
+import { ASIDE, isUntouchedWelcome } from '@orden/contracts'
 import { holderOf } from '@orden/markdown/pages'
 import type { LeftNote, LeftSpace } from '../../sync-left/src/api'
 import { hashesOf, holdsDocuments, proofIn, UNPROVEN } from './arrived'
@@ -14,7 +14,7 @@ import { absentFrom, isRoot, judgeRoot, missedBy, rootBy, sayRoot } from '../../
 import { wrote } from './project'
 import type { EntryRow } from './store'
 import type { FeedItem } from '@orden/sync-core'
-import { ASIDE, type Looks } from './root-disk'
+import type { Looks } from './root-disk'
 import { Turn, unlessOver } from './turn'
 import { type InList, wordsToKeep } from './world'
 
