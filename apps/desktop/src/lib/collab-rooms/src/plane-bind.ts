@@ -8,11 +8,11 @@ import { mergedOn } from '@orden/sync-core'
 import { HERE } from './door'
 
 const JOINED = 'joined'
+const TOLD = 'told'
 const STACK = ['stack-item-added', 'stack-item-popped', 'stack-cleared'] as const
 export class PlaneBinding implements SharedPlane {
   private readonly history: Y.UndoManager
   private readonly watched: Y.Map<unknown>[]
-  private telling = false
   constructor(
     private readonly doc: Y.Doc,
     private readonly surface: PlaneSurface,
@@ -38,9 +38,10 @@ export class PlaneBinding implements SharedPlane {
   }
   push(before: Canvas, after: Canvas, how: Pushed = 'step') {
     if (how === 'step') this.history.stopCapturing()
-    this.telling = true
-    this.doc.transact(() => tellLook(this.doc, before, after), this.by)
-    this.telling = false
+    this.doc.transact((turn) => {
+      turn.meta.set(TOLD, true)
+      tellLook(this.doc, before, after)
+    }, this.by)
     this.doc.transact(() => pushPlane(this.doc, before, after), how === 'aside' ? this.by : HERE)
   }
   undo(): boolean {
@@ -60,7 +61,8 @@ export class PlaneBinding implements SharedPlane {
     this.surface.historyIs({ undo: this.history.canUndo(), redo: this.history.canRedo() })
   }
   private readonly heard = (events: Y.YEvent<Y.AbstractType<unknown>>[]) => {
-    if (this.telling || events[0]?.transaction.origin === HERE) return
+    const turn = events[0]?.transaction
+    if (turn?.origin === HERE || turn?.meta.has(TOLD)) return
     const ids = changedIn(events)
     if (ids.size) this.surface.arrived(readPlane(this.doc, this.surface.canvas, ids))
   }
