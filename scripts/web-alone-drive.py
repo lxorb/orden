@@ -49,11 +49,19 @@ STICKS = (
     "<script>addEventListener('keydown', (event) => { if (event.key !== 'b') return;"
     f" const end = performance.now() + {STUCK * 1000}; while (performance.now() < end); }}, {{ capture: true }})</script>"
 )
+PARTS = (
+    "<script>let next = ''; addEventListener('keydown', (event) => { if ('oca'.includes(event.key)) next = event.key }, { capture: true });"
+    "addEventListener('mousedown', () => { const now = next; next = ''; if (now === 'o') open('/green?opened'); if (now === 'a') open('/brief'); if (now === 'c') close() }, { capture: true })</script>"
+)
+BRIEF: list[str] = []
 def page(handler: http.server.BaseHTTPRequestHandler) -> tuple[int, dict[str, str], bytes]:
     name = handler.path.strip("/").split("?")[0]
+    if name == "brief":
+        BRIEF.append(name)
+        return 200, {"cache-control": "no-store"}, b"<!doctype html><script>close()</script>"
     r, g, b = COLOURS.get(name, (255, 255, 255))
     start = f"<!doctype html><title>{name}</title><body style='margin:0;height:100vh;background:rgb({r},{g},{b})'>"
-    return 200, {"cache-control": "no-store"}, (start + TELL.replace("NAME", json.dumps(name)) + STICKS + (BUSY if name in HEAVY else "")).encode()
+    return 200, {"cache-control": "no-store"}, (start + TELL.replace("NAME", json.dumps(name)) + STICKS + PARTS + (BUSY if name in HEAVY else "")).encode()
 def named(pixel: tuple[int, int, int]) -> str:
     for name, colour in COLOURS.items():
         if all(abs(one - other) <= 40 for one, other in zip(pixel, colour)):
@@ -492,6 +500,38 @@ class Drive:
             self.pointer.escape()
         print(f"in {len(lost)} of {rounds} rounds a busy page took the keys typed after another press", flush=True)
         self.wrong += lost
+    def count(self) -> int:
+        return self.app.eval("return orden.workspace.tabs.length")
+    def itself(self, rounds: int) -> None:
+        side = RIGHT[0]
+        for number in range(1, rounds + 1):
+            self.told(side)
+            pane = waited(lambda: self.typed()[:1] == [side] and self.focused(), ARRIVES, 0.05)
+            if not pane:
+                self.wrong.append(f"page closing itself {number}: no key typed reached {side}")
+                return
+            at, tabs = self.middle(pane, True), self.count()
+            self.pointer.tap("o")
+            self.click(at, STAYS)
+            if not waited(lambda: self.typed()[:1] == ["green"], ARRIVES, 0.05):
+                self.wrong.append(f"page closing itself {number}: a page opened by a press on {side} did not get the keyboard, the keys reached {self.typed() or 'no page'}")
+                return
+            self.pointer.tap("c")
+            self.click(at, STAYS)
+            if not waited(lambda: len((self.focused() or {}).get("tabs", [])) == len(pane["tabs"]), ARRIVES, 0.05):
+                self.wrong.append(f"page closing itself {number}: its tab stayed")
+            elif not waited(lambda: self.typed()[:1] == [side], ARRIVES, 0.05):
+                self.wrong.append(f"page closing itself {number}: its opener {side} did not get the keyboard, the keys reached {self.typed() or 'no page'}")
+            BRIEF.clear()
+            self.pointer.tap("a")
+            self.click(at, STAYS)
+            if not waited(lambda: BRIEF, ARRIVES, 0.05):
+                self.wrong.append(f"page closing itself {number}: a page that closes at once was never asked for")
+            elif not waited(lambda: self.count() == tabs, ARRIVES, 0.05):
+                self.wrong.append(f"page closing itself {number}: the tab of a page that closes at once stayed")
+            elif not waited(lambda: self.typed()[:1] == [side], ARRIVES, 0.05):
+                self.wrong.append(f"page closing itself {number}: after a page that closed at once the keys reached {self.typed() or 'no page'}, not {side}")
+        print(f"a page opened by a page closed itself {rounds} times after a press and {rounds} times at once, its tab with it", flush=True)
 def opened(app: App, url: str) -> dict[str, str]:
     tabs: dict[str, str] = {}
     def page(name: str) -> None:
@@ -528,6 +568,7 @@ def asked(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--wrongs", type=int, default=3)
     parser.add_argument("--presses", type=int, default=30)
     parser.add_argument("--late", type=int, default=5)
+    parser.add_argument("--itself", type=int, default=3)
 def walk(app: Driven, args: argparse.Namespace) -> None:
     url = app.site(page, HEARD).url
     app.start()
@@ -560,6 +601,8 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
         drive.soon(args.presses)
     if not drive.wrong:
         drive.late(args.late)
+    if not drive.wrong:
+        drive.itself(args.itself)
     app.wrong.extend(drive.wrong)
     failed = {name: said.get("failed") for _, name, said in HEARD if said.get("failed")}
     gaps = {}
