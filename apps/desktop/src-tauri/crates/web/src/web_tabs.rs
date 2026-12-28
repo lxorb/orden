@@ -67,10 +67,11 @@ const CHOSEN: Wire<Chosen> = Wire::new("orden://web-chosen");
 #[derive(Serialize)]
 struct Chosen {
     tab: String,
+    press: u64,
 }
-pub fn page_chosen(app: &AppHandle, window: &str, page: &str) {
+pub fn page_chosen(app: &AppHandle, window: &str, page: &str, press: u64) {
     if let Some(tab) = tab_of(page) {
-        let _ = CHOSEN.tell(app, window, &Chosen { tab });
+        let _ = CHOSEN.tell(app, window, &Chosen { tab, press });
     }
 }
 const OPENED: Wire<Opening> = Wire::new("orden://web-open");

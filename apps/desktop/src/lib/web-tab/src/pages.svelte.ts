@@ -1,6 +1,6 @@
 import { providePort, unawaited, untilLoaded } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
-import type { Gives, Wires } from '../../crate/src/api'
+import type { Chosen, Gives, Wires } from '../../crate/src/api'
 import { landed } from '../../theme/src/api'
 import { asks, replay } from '../../ui-kit/src/api'
 import {
@@ -14,6 +14,7 @@ import {
   invoke,
   isDesktop,
   keyboardAgain,
+  keyboardPressed,
 } from '../../platform/src/api'
 import { isExtensionPage, isWebAddress, keysOf } from '@orden/scan/web-address'
 import type { NotArrived } from './heard'
@@ -81,8 +82,9 @@ function layered(said: Gives<'web_open'>): void {
 export type Step = 'back' | 'forward' | 'reload' | 'fresh' | 'stop'
 export type Framing = 'card' | 'frame'
 type Opening = Wires['orden://web-open']
-export async function chooseTab(tab: string): Promise<void> {
+export async function chooseTab({ tab, press }: Chosen): Promise<void> {
   const { workspace } = await untilLoaded(() => import('../../workspace/src/api'))
+  keyboardPressed(press)
   const one = workspace.tabs.find((each) => each.id === tab)
   if (!one || workspace.showing(one.paneId)?.id !== tab) {
     keyboardAgain()
@@ -744,7 +746,7 @@ class Pages {
       await hear('orden://web-open', (_, said) => {
         if (opens(said)) void this.openAsked(said)
       })
-      await hear('orden://web-chosen', (_, { tab }) => void chooseTab(tab))
+      await hearHere('orden://web-chosen', (said) => void chooseTab(said))
       await hear('orden://web-blocked', (page, said) => {
         if (opens(said)) page.blocked = said.url
       })

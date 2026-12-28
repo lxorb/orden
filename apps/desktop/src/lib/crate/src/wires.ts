@@ -37,7 +37,7 @@ export type Changed = { folders: string[] }
 export type ChangesWrittenIn = { folder: string; under: string; more?: boolean | undefined }
 export type ChatsAskIn = { t: 'chats' } | { t: 'window'; chat: string; parent?: string | null | undefined; before?: number | null | undefined; after?: number | null | undefined; around?: number | null | undefined; limit: number } | { t: 'messages'; chat: string; ids: readonly string[] } | { t: 'search'; chats?: readonly string[] | undefined; words?: readonly string[] | undefined; phrases?: readonly string[] | undefined; has?: readonly string[] | undefined; authors?: readonly string[] | undefined; reply?: boolean | undefined; since?: number | null | undefined; until?: number | null | undefined; limit: number } | { t: 'unread'; chat: string; after: number; me: string } | { t: 'outbox' } | { t: 'drafts' }
 export type ChatsChangeIn = { t: 'chat'; id: string; space: string; seq: number; readSeq: number; oldest?: number | null | undefined; complete: boolean; row?: string | null | undefined } | { t: 'message'; chat: string; id: string; seq: number; at: number; author: string; parent?: string | null | undefined; main: boolean; deleted: boolean; body: string; has: string; upto: number; json: string; marks?: string | null | undefined } | { t: 'unmessage'; chat: string; id: string } | { t: 'queue'; id: string; chat: string; event: string; madeAt: number; tries: number; refused?: string | null | undefined } | { t: 'unqueue'; id: string } | { t: 'mark'; id: string; tries: number; refused?: string | null | undefined } | { t: 'draft'; chat: string; text: string; at: number } | { t: 'undraft'; chat: string } | { t: 'forget'; chat: string }
-export type Chosen = { tab: string }
+export type Chosen = { tab: string; press: number }
 export type ClashIn = 'replace' | 'skip' | 'keep'
 export type ClearingIn = { since: number; site: boolean; cache: boolean }
 export type Clipped = { url: string; title: string; html: string }
@@ -429,7 +429,7 @@ export interface Commands {
   kept_left: { args: {  }; gives: KeptKept | null }
   kept_taken: { args: {  }; gives: undefined }
   keyboard_into: { args: { tab: string; last: boolean }; gives: boolean }
-  keyboard_wants: { args: { tab?: string | null | undefined; layers: number; said: number }; gives: undefined }
+  keyboard_wants: { args: { tab?: string | null | undefined; layers: number; said: number; press?: number | null | undefined }; gives: undefined }
   launch_ahead: { args: {  }; gives: AheadAnswer | null }
   left_heard: { args: { lock: string }; gives: undefined }
   list_paper_texts: { args: {  }; gives: PaperFile[] }

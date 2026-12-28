@@ -519,6 +519,12 @@ mod grabbed {
             };
             std::iter::successors(Some(inner), above).take(16).collect()
         }
+        fn under_pointer(&self) -> Vec<u32> {
+            let inside = |at: &u32| {
+                Some(self.x.query_pointer(*at).ok()?.reply().ok()?.child).filter(|one| *one != 0)
+            };
+            std::iter::successors(Some(self.root), inside).take(16).collect()
+        }
         fn focus(&self) -> Option<u32> {
             Some(self.x.get_input_focus().ok()?.reply().ok()?.focus)
         }
@@ -585,6 +591,12 @@ mod grabbed {
                     }
                     Event::XinputRawKeyRelease(key) => {
                         self.heard(app, &key, false, grabbing.as_ref().map(|one| one.1.as_str()));
+                        continue;
+                    }
+                    Event::XinputRawButtonPress(press) => {
+                        if matches!(press.detail, 1..=3) {
+                            crate::keyboard::x11_pressed(app, &self.under_pointer());
+                        }
                         continue;
                     }
                     Event::FocusIn(focus) => {
@@ -683,7 +695,11 @@ mod grabbed {
         }
         let keys = xinput::EventMask {
             deviceid: Device::ALL_MASTER.into(),
-            mask: vec![XIEventMask::RAW_KEY_PRESS | XIEventMask::RAW_KEY_RELEASE],
+            mask: vec![
+                XIEventMask::RAW_KEY_PRESS
+                    | XIEventMask::RAW_KEY_RELEASE
+                    | XIEventMask::RAW_BUTTON_PRESS,
+            ],
         };
         x.xinput_xi_select_events(root, &[keys]).is_ok_and(|cookie| cookie.check().is_ok())
     }

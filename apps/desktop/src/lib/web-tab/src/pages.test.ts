@@ -1003,30 +1003,30 @@ describe('a page a person presses in or types into', () => {
     await built('b')
     fronts = { left: 'a', right: 'c' }
     const chosen = await hearing('orden://web-chosen')
-    chosen({ tab: 'b' })
+    chosen({ tab: 'b', press: 1 })
     await settle()
     expect(did).toEqual([])
   })
-  test('a page still standing after another tab of its pane was picked hands the keyboard to that one', async () => {
+  test('a page still standing after another tab of its pane was picked hands the keyboard to that one, in an answer to that press', async () => {
     keyboardFor('c')
     onTestFinished(() => keyboardFor(null))
     await built('b')
     fronts = { left: 'a', right: 'c' }
     inFront = 'c'
     const chosen = await hearing('orden://web-chosen')
-    chosen({ tab: 'b' })
-    await vi.waitFor(() => expect(last('keyboard_wants')).toMatchObject({ tab: 'c' }))
+    chosen({ tab: 'b', press: 7 })
+    await vi.waitFor(() => expect(last('keyboard_wants')).toMatchObject({ tab: 'c', press: 7 }))
     expect(did).toEqual([])
   })
   test('makes its tab, in the other pane, the one being worked in', async () => {
     await built('b')
     const chosen = await hearing('orden://web-chosen')
-    chosen({ tab: 'b' })
+    chosen({ tab: 'b', press: 1 })
     await vi.waitFor(() => expect(did).toEqual(['activate b']))
   })
   test('chooses no tab it does not hold', async () => {
     const chosen = await hearing('orden://web-chosen')
-    chosen({ tab: 'elsewhere' })
+    chosen({ tab: 'elsewhere', press: 1 })
     await settle()
     expect(did).toEqual([])
   })

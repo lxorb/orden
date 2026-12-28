@@ -193,7 +193,7 @@ test('a press on the page takes the keyboard from the address one was writing', 
   const { tab, field } = await opened()
   field.focus()
   field.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }))
-  world.hears.get('orden://web-chosen')?.({ tab: tab.id })
+  world.hears.get('orden://web-chosen')?.({ tab: tab.id, press: 1 })
   await frames()
   expect(asked.filter((one) => one.command === 'keyboard_wants').at(-1)?.args).toMatchObject({ tab: tab.id })
   expect(document.activeElement).not.toBe(field)
