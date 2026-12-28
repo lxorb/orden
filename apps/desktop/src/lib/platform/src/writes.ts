@@ -1,5 +1,4 @@
 import { portOf, type WriteGate, WriteRefused } from '@orden/contracts'
-import type { Gives, Invoke } from '../../crate/src/api'
 import { underWay } from '../../parting/src/api'
 import { readDisk } from './on-disk'
 import { placed } from './space-paths'
@@ -89,11 +88,10 @@ async function judgedFirst<T>(command: string, args?: Args): Promise<T> {
   if (refused) throw refused
   return handedOn<T>(command, args)
 }
-const reaching =
-  (send: typeof handedOn): Invoke =>
-  (command, ...sent) => {
-    const answer = send<Gives<typeof command>>(command, sent[0] as Args | undefined)
+const reaching = (send: typeof handedOn) =>
+  ((command: string, args?: Args) => {
+    const answer = send(command, args)
     return Object.hasOwn(WRITES, command) ? underWay(answer) : answer
-  }
+  }) as typeof native
 export const invokeArriving = reaching(handedOn)
 export const invoke = reaching(judgedFirst)

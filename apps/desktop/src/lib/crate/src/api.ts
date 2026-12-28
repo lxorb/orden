@@ -13,6 +13,7 @@ export type * from './wires'
 export {
   type Listed,
   landedElsewhere,
+  listFiles,
   scanSpace,
   scanWorking,
   type SpaceChange,

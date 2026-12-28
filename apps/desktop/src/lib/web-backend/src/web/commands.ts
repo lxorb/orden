@@ -34,6 +34,7 @@ import { keptForGood } from '../../../kept-for-good/src/api'
 import { markSeeded, markSeedSpace, wasSeeded } from '../../../seeded/src/api'
 import { staleSnapshots } from '../../../snapshots/src/api'
 import { listStamps, scanLinks, spaceList, tree } from './listing'
+import { unmarked } from './reads'
 import {
   dropSeen,
   lookAt,
@@ -48,7 +49,6 @@ import {
   TAKEN,
   TRASH,
   type Trashed,
-  unmarked,
 } from './store'
 
 const now = () => Date.now()

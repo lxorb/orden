@@ -1,18 +1,7 @@
 import { assetType, fromBase64, nameOf, normalise, parent, toBase64 } from '../../../platform/src/api'
 import { MOST_NOTE_BYTES } from '../web/commands'
-import {
-  asKept,
-  type Held,
-  KEEP,
-  readsAsText,
-  type Row,
-  rowAs,
-  type Rows,
-  shaped,
-  stillAs,
-  type Trashed,
-  unmarked,
-} from '../web/store'
+import { asKept, type Held, readsAsText, type Row, rowAs, type Rows, shaped, stillAs, type Trashed } from '../web/store'
+import { type FileRow, KEEP, unmarked } from '../web/reads'
 import type { KeptScan } from '../web/scans'
 import type { InternalEntry } from './difference'
 import type { Check, InternalFolder, InternalTrashed } from './folder'
@@ -109,9 +98,23 @@ export function internalRows(folder: InternalFolder, root: string): Rows {
       paths: async (from) =>
         (await listing(from)).filter(({ path, entry }) => !entry.key || readsAsText(path)).map(({ path }) => path),
       async at(paths) {
-        const rows: (Row | undefined)[] = []
-        for (const path of paths) rows.push(readsAsText(path) ? await at(path) : undefined)
-        return rows.flatMap((row) => (row && 'content' in row ? [row] : []))
+        const asked = await Promise.all(
+          paths.filter(readsAsText).map(async (path) => ({ path, entry: await folder.at(inSpace(path)) })),
+        )
+        const keys = asked.flatMap(({ entry }) => entry?.key ?? [])
+        const words = await folder.bytes.readTexts(keys)
+        const texts = new Map(keys.map((key, one) => [key, words[one]]))
+        const rows: FileRow[] = []
+        for (const { path, entry } of asked) {
+          const content = texts.get(entry?.key ?? '')
+          if (entry && typeof content === 'string') {
+            rows.push({ path, content, modified: entry.modified, created: entry.made })
+            continue
+          }
+          const row = await at(path)
+          if (row && 'content' in row) rows.push(row)
+        }
+        return rows
       },
     },
     pictures: async (from) =>

@@ -1,28 +1,24 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import type { Hit } from '@orden/scan/search/match'
-import type { Query } from '@orden/scan/search/query'
+import type { Ended, Query } from '@orden/scan/search/query'
+import type { Found } from '@orden/scan/search/walk'
 
-const asked = vi.hoisted(() => ({
-  excluded: null as string[] | null,
-  hits: [] as Hit[],
-  query: null as object | null,
-  early: 0,
-}))
-let told: ((said: { id: number; hits: Hit[] }) => void) | null = null
-vi.mock('../../platform/src/api', () => ({
-  isNative: true,
-  invoke: (command: string, args: { asked: { id: number }; excluded: string[]; query: object }) => {
-    if (command !== 'search_space') return Promise.resolve(null)
-    asked.excluded = args.excluded
-    asked.query = args.query
-    told?.({ id: args.asked.id, hits: asked.hits.slice(0, asked.early) })
-    return Promise.resolve({ ended: 'whole', hits: asked.hits, loose: [] })
-  },
-}))
-vi.mock('../../windows/src/api', () => ({
-  hearHere: (_event: string, then: typeof told) => {
-    told = then
-    return Promise.resolve(() => (told = null))
+const asked = vi.hoisted(() => ({ excluded: null as readonly string[] | null, goesOn: [] as (() => boolean)[] }))
+vi.mock('../../platform/src/api', () => ({ isNative: true, invoke: () => Promise.resolve(null) }))
+vi.mock('../../web-backend/src/api', () => ({
+  searchHere: (
+    root: string,
+    _query: Query,
+    _terms: readonly string[],
+    _limit: number,
+    onFound: (found: Found) => void,
+    excluded: readonly string[],
+    goesOn: () => boolean,
+  ): Promise<Ended> => {
+    asked.excluded = excluded
+    asked.goesOn.push(goesOn)
+    onFound({ hits: [hit(`${root}/Diary/a.md`), hit(`${root}/Plans.md`)], loose: [] })
+    return Promise.resolve('whole')
   },
 }))
 const { workspace } = await import('../../workspace/src/api')
@@ -30,21 +26,19 @@ const { unlocks } = await import('../../protect/src/api')
 const { searchSpace } = await import('./space')
 const ROOT = '/space'
 const hit = (path: string): Hit => ({ path, name: path, line: 1, text: 'tulip', ranges: [] })
-async function found(query: Query = { kind: 'text', text: 'tulip', fold: true }): Promise<string[]> {
+async function found(endsEarlier = false): Promise<string[]> {
   const out: string[] = []
-  const all = { root: ROOT, query, terms: [], limit: 50, excluded: [] }
+  const query = { kind: 'text', text: 'tulip', fold: true } as const
+  const all = { root: ROOT, query, terms: [], limit: 50, excluded: [], endsEarlier }
   await searchSpace(all, (batch) => out.push(...batch.hits.map((one) => one.path)))
   return out
 }
 beforeEach(() => {
   asked.excluded = null
-  asked.hits = [hit(`${ROOT}/Diary/a.md`), hit(`${ROOT}/Plans.md`)]
+  asked.goesOn = []
   workspace.protection.set(ROOT, `${ROOT}/Diary`, null)
   workspace.protection.set(ROOT, ROOT, null)
   unlocks.lockAll()
-})
-test('every hit is shown once, however many of them came before the answer', async () => {
-  for (asked.early of [0, 1, 2]) expect(await found()).toEqual([`${ROOT}/Diary/a.md`, `${ROOT}/Plans.md`])
 })
 describe('a search', () => {
   test('neither reads nor shows what is protected and shut', async () => {
@@ -62,26 +56,8 @@ describe('a search', () => {
     expect(await found()).toEqual([])
     expect(asked.excluded).toBeNull()
   })
-})
-describe('a pattern the web search refuses as too costly', () => {
-  test('is refused on desktop too, so its rows and replace-all agree', async () => {
-    const wild = { kind: 'regex', source: '(\\d+\\.?)+', fold: false } as const
-    const plain = { kind: 'regex', source: '\\d+', fold: false } as const
-    await found({ kind: 'all', of: [{ kind: 'not', of: wild }, plain] })
-    expect(asked.query).toEqual({
-      kind: 'all',
-      of: [{ kind: 'not', of: { ...wild, refused: true } }, plain],
-    })
-  })
-  test('and one that is no pattern finds nothing, as in the web search', async () => {
-    await found({ kind: 'regex', source: '([a-', fold: false })
-    expect(asked.query).toEqual({ kind: 'any', of: [] })
-  })
-  test.each([
-    ['in the Unicode mode it runs in', '(\\p{L}+)+;', false],
-    ['with the case it ignores', '(a|A)*b', true],
-  ])('judged %s', async (_how, source, fold) => {
-    await found({ kind: 'regex', source, fold })
-    expect(asked.query).toEqual({ kind: 'regex', source, fold, refused: true })
+  test('of the panel ends the one it asked before, and no other', async () => {
+    for (const panel of [true, false, true]) await found(panel)
+    expect(asked.goesOn.map((goes) => goes())).toEqual([false, true, true])
   })
 })

@@ -434,6 +434,15 @@ describe('a kept space whose index', () => {
     stop?.()
   })
 })
+test('a kept space is read once for the index and the search between them, its notes a load at a time', async () => {
+  const { internalInvoke, warmHere } = await import('../api')
+  const root = await made('Read')
+  for (const name of ['One', 'Two', 'Three']) await put(`${root}/${name}.md`, `see [[${name}]]`)
+  disk.calls.length = 0
+  const { notes } = await internalInvoke<{ notes: unknown[] }>('scan_links', { root })
+  expect([notes.length, await warmHere(root)]).toMatchObject([3, { notes: 3, warm: true }])
+  expect(disk.calls.map(({ command }) => command).filter((one) => /read|look/.test(one))).toEqual(['read_words'])
+})
 test('a file in a kept space that will not read for a moment is still there: nothing put onto its name writes over it', async () => {
   const root = await made('Plans')
   await put(`${root}/Plan.md`, 'plan')

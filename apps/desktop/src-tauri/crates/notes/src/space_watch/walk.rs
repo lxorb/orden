@@ -17,6 +17,8 @@ pub struct Found {
     pub dir: bool,
     pub size: u64,
     pub mtime: u64,
+    #[serde(skip)]
+    pub ctime: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mark: Option<FileMark>,
     pub id: Option<String>,
@@ -69,11 +71,13 @@ fn measured(root: &Path, rel: &Path) -> std::io::Result<Option<Found>> {
     if meta.file_type().is_symlink() {
         return Ok(None);
     }
+    let mtime = clock::of(meta.modified().ok());
     Ok(Some(Found {
         rel: rel.to_path_buf(),
         dir: meta.is_dir(),
         size: if meta.is_dir() { 0 } else { meta.len() },
-        mtime: clock::of(meta.modified().ok()),
+        mtime,
+        ctime: meta.created().map_or(mtime, clock::at),
         mark: (!meta.is_dir()).then_some(mark),
         ..Found::default()
     }))

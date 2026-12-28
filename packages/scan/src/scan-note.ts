@@ -40,7 +40,6 @@ export interface ScannedNote {
 }
 export interface SpaceLinks {
   notes: ScannedNote[]
-  webs?: { path: string; words: string; stamp: Stamp | null }[]
   files: string[]
   away?: string[]
 }

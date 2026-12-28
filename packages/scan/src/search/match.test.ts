@@ -161,6 +161,7 @@ describe('a property', () => {
     ['[due:>2026-11-15]', '[due:<2026-11-15 10:00]'],
   )
   said('a day against a time', front('due: 2026-11-15'), ['[due:>=2026-11-15 10:00]'], ['[due:>2026-11-15 10:00]'])
+  said('no day', front('due: 2026-11-15Z'), [], ['[due:=2026-11-15]'])
   said('a time in UTC', front('due: 2026-11-15T09:00:00Z'), ['[due:<2026-11-15 10:00]'], [])
   said('a time with an offset', front('due: 2026-11-15t11:30:00.250+02:00'), ['[due:>2026-11-15 10:00]'], [])
   for (const list of ['who:\n  - Herbert\n  # later\n  - Asimov', 'who: [Herbert, "Asimov"]']) {
@@ -198,9 +199,17 @@ describe('a regular expression', () => {
     ['/[^a]/', '😀', ['😀']],
     ['/a\\-b/', 'a-b', ['a-b']],
     ['/{x/', 'a{x', ['{x']],
+    ['/の./', 'のnoteのanotherのnote', ['のn', 'のa', 'のn']],
   ])('%s takes characters whole and reads loose escapes', (source, body, expected) => {
     expect(marked(source, body)).toEqual(expected)
   })
+  test.each(['/the.*zebra/', '/zebra(?!s)/', '/[\\s\\S]{0,4}zebra/', '/\\bzebra\\b/'])(
+    '%s finds its match at the end of a long note',
+    (source) => {
+      const body = `${`${'the cat sat on the mat '.repeat(20)}\n`.repeat(400)}the zebra\n`
+      expect([lines(source, body), answers(`-${source}`, body)]).toEqual([['the zebra'], false])
+    },
+  )
   test('leaves one very long line unread only where it would not end there', () => {
     const blob = `[font](data:font/woff2;base64,${'iVBORw0KGgo'.repeat(16_000)}TODO@b.c)`
     const body = `# Shots\n\nfix the TODO here\n\n${blob}\n\nmail me at me@example.com\n`
@@ -248,6 +257,8 @@ describe('a row', () => {
     ['content:GAMMA', undefined, ['Gamma was away.'], ['Gamma']],
     ['beta', undefined, ['Alpha met Beta on Monday.', 'Beta wrote it up. #done'], ['Beta', 'Beta']],
     ['beta', '   indented Beta here\n', ['indented Beta here'], ['Beta']],
+    ['beta', '\uFEFF\u{1f600} beta\u00a0\n', ['\u{1f600} beta'], ['beta']],
+    ['beta', '\u0085beta\n', ['\u0085beta'], ['beta']],
     ['file:Meeting', undefined, ['# Meeting notes #work/2026'], []],
     ['file:Meeting', '\nthe first words\n', ['the first words'], []],
     ['file:Meeting', '---\nstatus: done\n', ['---'], []],

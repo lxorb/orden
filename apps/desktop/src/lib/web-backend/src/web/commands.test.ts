@@ -11,7 +11,7 @@ import { keptAway, NOT_HERE } from '../../../away/src/api'
 import { seedSpaceRoot } from '../../../seeded/src/api'
 import { openerFor } from '../../../workspace/src/openers'
 import { carryScratchpad, MOST_NOTE_BYTES, seed, TOO_LARGE, webInvoke as wholly } from './commands'
-import { SCANNED_AT_ONCE } from './listing'
+import { AT_ONCE } from './reads'
 import { rowsAt } from './store'
 
 const desk = vi.hoisted(() => ({ yes: false, waits: true }))
@@ -486,7 +486,7 @@ test('a search finds what the store holds at that moment, after each note writte
   const { space } = await import('./space-cache')
   const found = async () => {
     const names: string[] = []
-    await space.each('/Notes', (note) => names.push(`${note.name} ${note.body}`) > 0)
+    await space.each(rowsAt('/Notes'), '/Notes', (note) => names.push(`${note.name} ${note.body}`) > 0)
     return names
   }
   for (const name of ['A', 'B', 'C']) await write(`/Notes/${name}.md`, 'one')
@@ -520,7 +520,7 @@ describe('reading a whole space for the link index', () => {
     let found: SpaceLinks = { notes: [], files: [] }
     const read = await chunks(async () => (found = await scan()))
     for (const rows of read.filter((one) => one.length > 1)) {
-      expect(rows.reduce((sum, row) => sum + row.content.length, 0)).toBeLessThanOrEqual(SCANNED_AT_ONCE)
+      expect(rows.reduce((sum, row) => sum + row.content.length, 0)).toBeLessThanOrEqual(AT_ONCE)
     }
     const notes = read.flat().filter((row) => row.path.endsWith('.md'))
     expect(notes.map((row) => row.path)).toEqual(Array.from({ length: 150 }, (_, at) => numbered(at)))

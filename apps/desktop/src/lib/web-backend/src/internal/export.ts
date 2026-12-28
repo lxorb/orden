@@ -3,7 +3,7 @@ import { diskPath } from '@orden/markdown/disk-names'
 import type { ItemMeta } from '@orden/sync-core'
 import { invoke as crate } from '../../../crate/src/api'
 import { invoke, joinPath, utf8Of } from '../../../platform/src/api'
-import { unmarked } from '../web/store'
+import { unmarked } from '../web/reads'
 import { below, type Found, freeIn, isTheirs, notRead } from './bytes'
 import { mountOf } from './roots'
 

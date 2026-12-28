@@ -28,9 +28,7 @@ export function parent(path: string): string {
 export const join = (dir: string, name: string): string => normalise(`${normalise(dir)}/${name}`)
 export function hiddenUnder(root: string, path: string): boolean {
   const base = normalise(root)
-  const at = normalise(path)
-  const inside = base === '/' ? at.slice(1) : at.slice(base.length + 1)
-  return inside.split('/').some((part) => part.startsWith('.'))
+  return normalise(path).includes('/.', base === '/' ? 0 : base.length)
 }
 export function under(root: string, path: string): boolean {
   const base = normalise(root)

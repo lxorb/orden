@@ -7,6 +7,7 @@ mod watching;
 pub(crate) use walk::folder_there;
 pub(crate) use walk::ignored;
 pub use walk::{space_files, Found, SpaceFiles};
+pub(crate) use watching::MOST_CHANGES;
 
 use orden_base::lane::off_the_runtime;
 use orden_base::trees::{trees_of, Trees};
@@ -25,7 +26,7 @@ use known::Seen;
 use orden_base::paths::{a_space, cannot, folded, in_spaces, openable, same_path, spaces_dir};
 use orden_base::pours;
 use walk::Walked;
-use watching::{armed, Root, Said, Sink, Watch, MOST_CHANGES};
+use watching::{armed, Root, Said, Sink, Watch};
 
 #[derive(Default)]
 pub struct Watching(Mutex<Option<Watch>>);

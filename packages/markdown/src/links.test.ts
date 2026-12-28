@@ -210,7 +210,7 @@ describe('finding the links in a note', () => {
       ['a.md', false],
     ])
   })
-  test('goes as far as the ceiling the crate keeps, and no further', () => {
+  test('goes as far as its ceiling, and no further', () => {
     expect(MOST_LINKS).toBe(5000)
     expect(findLinks('[[A]] '.repeat(8000))).toHaveLength(MOST_LINKS)
   })

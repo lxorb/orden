@@ -172,7 +172,6 @@ serde_json = "1"
 orden-base = { path = "crates/base" }
 orden-documents = { path = "crates/documents" }
 orden-notes = { path = "crates/notes" }
-orden-search = { path = "crates/search" }
 orden-store = { path = "crates/store" }
 tauri = { version = "2", features = ["protocol-asset", "unstable"] }
 tauri-plugin-opener.workspace = true

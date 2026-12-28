@@ -162,7 +162,7 @@ describe('the engine over a space Orden keeps', () => {
     watched.stop()
   })
   test('is searched over its rows, and the held words follow every change', async () => {
-    const { searchInternal } = await import('./search')
+    const { searchHere } = await import('./here')
     const { parseQuery } = await import('@orden/scan/search/query')
     const root = 'C:\\Orden\\Plans'
     const { folder } = await kept('/internal-s')
@@ -171,7 +171,7 @@ describe('the engine over a space Orden keeps', () => {
     const hits = async (words: string) => {
       const found: string[] = []
       const query = parseQuery(words)
-      await searchInternal(root, query, [], 50, ({ hits }) => found.push(...hits.map((hit) => hit.path)), [])
+      await searchHere(root, query, [], 50, ({ hits }) => found.push(...hits.map((hit) => hit.path)), [])
       return found
     }
     expect(await hits('eggs')).toEqual([`${root}\\Work\\Plan.md`])
@@ -181,11 +181,10 @@ describe('the engine over a space Orden keeps', () => {
     await webInvoke('rename_note', { from: '/internal-s/Work/Plan.md', to: '/internal-s/Ham.md' })
     await settled()
     expect(await hits('ham')).toEqual([`${root}\\Ham.md`])
-    expect(await searchInternal('C:\\Elsewhere', parseQuery('ham'), [], 5, () => undefined, [])).toBeNull()
   })
   test("keeps the space's inbox as a document only its store holds: carried, never listed or walked", async () => {
     const { listInternal } = await import('./watch')
-    const { searchInternal } = await import('./search')
+    const { searchHere } = await import('./here')
     const { parseQuery } = await import('@orden/scan/search/query')
     const account = new ReferenceAccount(new Clock(), SEEDED)
     const root = '/internal-i'
@@ -203,14 +202,7 @@ describe('the engine over a space Orden keeps', () => {
     const links = await webInvoke<{ notes: { path: string }[] }>('scan_links', { root })
     expect(links.notes.map((one) => one.path)).not.toContain('.Inbox.md')
     const walked: string[] = []
-    await searchInternal(
-      root,
-      parseQuery('kumquats'),
-      [],
-      9,
-      ({ hits }) => walked.push(...hits.map((one) => one.path)),
-      [],
-    )
+    await searchHere(root, parseQuery('kumquats'), [], 9, ({ hits }) => walked.push(...hits.map((one) => one.path)), [])
     expect(walked).toEqual([])
     watched.stop()
   })

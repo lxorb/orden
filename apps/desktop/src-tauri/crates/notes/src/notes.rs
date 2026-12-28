@@ -16,11 +16,10 @@ use orden_base::clock;
 use orden_base::gone::{is_gone, leads_nowhere, says_gone};
 use orden_base::mark::{look, FileMark, Looked};
 use orden_base::paths::{
-    at_most, at_most_stamped, below, below_spaces, cannot, chosen, claimed_as, copy_held,
-    drop_held, if_there, in_spaces, is_pdf, made, made_new, move_held, move_paper,
-    named_for_every_machine, openable, opened_file, opened_to_pour, own_path, paper_in_the_way,
-    picked_write, pour_into, replace_if, same_entry, slashed, spaces_dir, within_reach,
-    write_in_place, Put,
+    at_most, below, below_spaces, cannot, chosen, claimed_as, copy_held, drop_held, if_there,
+    in_spaces, is_pdf, made, made_new, move_held, move_paper, named_for_every_machine, openable,
+    opened_file, opened_to_pour, own_path, paper_in_the_way, picked_write, pour_into, replace_if,
+    same_entry, slashed, spaces_dir, within_reach, write_in_place, Put,
 };
 use orden_base::trees::trees_of;
 use sha2::{Digest as _, Sha256};
@@ -49,11 +48,6 @@ pub fn words_of(target: &Path) -> Result<String, String> {
     words_in(&bytes).ok_or_else(|| cannot("read", target, &NOT_TEXT))
 }
 const NOT_TEXT: &str = "it is not text";
-pub fn words_stamped(target: &Path) -> Result<(String, Looked), String> {
-    let (bytes, looked) = at_most_stamped(target, MOST_NOTE_BYTES)?.ok_or(TOO_LARGE)?;
-    let words = words_in(&bytes).ok_or_else(|| cannot("read", target, &NOT_TEXT))?;
-    Ok((words, looked))
-}
 #[derive(Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Look {
@@ -1302,10 +1296,6 @@ mod tests {
             .expect("a marked file");
         let read = super::words_of(std::path::Path::new(&target)).expect("the words");
         assert_eq!(read, "# Title\r\nwords\r\n");
-        assert_eq!(
-            super::words_stamped(std::path::Path::new(&target)).expect("the words").0,
-            "# Title\r\nwords\r\n"
-        );
         write_note(target.clone(), "# Title\nwords!\n".to_string()).expect("the write to land");
         assert_eq!(fs::read(&target).expect("the file back"), b"\xEF\xBB\xBF# Title\r\nwords!\r\n");
     }

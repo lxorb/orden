@@ -36,6 +36,7 @@ describe('a term against a line', () => {
   test('marks the letters it found, and nothing else', () => {
     expect(marked('rdm', 'read me')).toBe('rdm')
     expect(marked('read', 'read me')).toBe('read')
+    expect(marked('straße', 'DIE STRAẞE')).toBe('STRAẞE')
   })
   test('marks a letter outside the basic plane whole', () => {
     expect(fit('a𝒳b', 'a𝒳 b')?.ranges).toEqual([

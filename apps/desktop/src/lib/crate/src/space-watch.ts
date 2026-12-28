@@ -1,6 +1,6 @@
 import type { Listed, SpaceChange, SpaceNews } from '@orden/contracts'
 import { Channel, invoke } from './native'
-import type { News, SpaceWatchListing } from './wires'
+import type { FilesListing, News, SpaceFile, SpaceWatchListing } from './wires'
 
 export type { Listed, SpaceChange, SpaceNews }
 function hearing(heard: (news: SpaceNews) => void): Channel<News> {
@@ -21,6 +21,16 @@ function scanned(command: 'space_scan' | 'working_scan', root: string): Promise<
       if (done) resolve(all)
     }
     invoke(command, { root, listing }).catch(reject)
+  })
+}
+export function listFiles(root: string, heard: (file: SpaceFile) => void): Promise<FilesListing> {
+  return new Promise((resolve, reject) => {
+    const listing = new Channel<FilesListing>()
+    listing.onmessage = (some) => {
+      some.files.forEach(heard)
+      if (some.done) resolve(some)
+    }
+    invoke('list_files', { root, listing }).catch(reject)
   })
 }
 export const scanSpace = (root: string): Promise<Listed[]> => scanned('space_scan', root)

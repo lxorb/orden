@@ -1,6 +1,6 @@
 import type { HoldsSpaces } from './internal/convert'
 import type * as Export from './internal/export'
-import type * as Search from './internal/search'
+import type * as Here from './internal/here'
 import type * as Spaces from './internal/spaces'
 import type * as Watch from './internal/watch'
 import type * as Client from './web/search-client'
@@ -17,7 +17,7 @@ const NOTHING_KEPT: typeof Watch = {
 const commands = () => (__WEB_BACKEND__ ? import('./web/commands') : absent())
 const carry = () => (__WEB_BACKEND__ ? import('./web/carry-database') : absent())
 const client = () => (__WEB_BACKEND__ ? import('./web/search-client') : absent())
-const search = () => (__WEB_BACKEND__ ? import('./internal/search') : absent())
+const here = () => import('./internal/here')
 const spaces = () => (__WEB_BACKEND__ ? import('./internal/spaces') : null)
 const work = () => (__WEB_BACKEND__ ? import('./internal/work') : null)
 export const webInvoke = async <T>(command: string, args?: Record<string, unknown>): Promise<T> =>
@@ -34,11 +34,12 @@ export const searchInWorker = async (...asked: Parameters<typeof Client.searchIn
 export const warmSpace = async (...asked: Parameters<typeof Client.warmSpace>) => {
   ;(await client()).warmSpace(...asked)
 }
-export const searchInternal = async (...asked: Parameters<typeof Search.searchInternal>) =>
-  (await search()).searchInternal(...asked)
-export const warmInternal = async (root: string) => (await search()).warmInternal(root)
-export const internalInvoke = async <T>(command: string, args?: Record<string, unknown>): Promise<T> =>
-  __WEB_BACKEND__ ? (await import('./internal/route')).internalInvoke<T>(command, args) : absent()
+export const searchHere = async (...asked: Parameters<typeof Here.searchHere>) => (await here()).searchHere(...asked)
+export const warmHere = async (root: string) => (await here()).warmHere(root)
+export async function internalInvoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  if (command === 'scan_links') return (await here()).linksHere(String(args?.root)) as T
+  return __WEB_BACKEND__ ? (await import('./internal/route')).internalInvoke<T>(command, args) : absent()
+}
 export const keptMounts = (): Promise<typeof Watch> =>
   __WEB_BACKEND__ ? import('./internal/watch') : Promise.resolve(NOTHING_KEPT)
 export const listedWith = async (folders: readonly Space[]) => (await spaces())?.listedWith(folders) ?? [...folders]

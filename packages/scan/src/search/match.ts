@@ -288,7 +288,7 @@ function clip(one: Range, other: Range): Range | null {
   const to = Math.min(one.to, other.to)
   return from <= to ? { from, to } : null
 }
-export function compiled(source: string, flags: string): RegExp | null {
+function compiled(source: string, flags: string): RegExp | null {
   try {
     return new RegExp(source, `${flags}u`)
   } catch {

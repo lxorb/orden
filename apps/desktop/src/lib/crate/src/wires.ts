@@ -12,8 +12,7 @@ export type AiCliOpeningIn = { tool: ArgsToolIn; agent: BuiltinIn; mode?: AiAgen
 export type AiCliStatus = { program: string } & (RunSaid)
 export type AlwaysIn = 'site' | 'thread'
 export type AppKeyIn = { key: string; code: string; meta?: boolean | undefined; yields?: boolean | undefined } & (WebKeysHeldIn)
-export type AppleNotesNote = { path: string; title: string; text: string; created: number; modified: number }
-export type AppleNotesRead = { notes: AppleNotesNote[]; media: Media[]; locked: number; binned: number; drawn: number; tables: number; missing: number }
+export type AppleNotesRead = { notes: Note[]; media: Media[]; locked: number; binned: number; drawn: number; tables: number; missing: number }
 export type Approval = { id: string; agent: string; name: string; category: Category; summary: string; site?: string; tab?: string; verb: string; thread?: string; asked: number; answer: ApprovalAnswer }
 export type ApprovalAnswer = 'pending' | 'allowed' | 'denied' | 'expired' | 'done'
 export type ApprovalsCall = { run: number; of: string }
@@ -43,7 +42,6 @@ export type ClearingIn = { since: number; site: boolean; cache: boolean }
 export type Clipped = { url: string; title: string; html: string }
 export type Code = 'unsupported_on_this_engine' | 'bad_arguments' | 'not_granted' | 'site_denied' | 'no_such_tab' | 'no_such_ref' | 'stopped' | 'password_field' | 'limit' | 'timeout' | 'failed' | 'no_dialog' | 'denied'
 export type CommandsEngine = { version: string; installed: boolean; usable: boolean; bytes: number | null; source: string; background: boolean; downloading: boolean }
-export type CompareIn = 'has' | 'is' | 'null' | 'lt' | 'lte' | 'gt' | 'gte' | 'range'
 export type ConfigHost = { id: string; also: string[]; hostname?: string; user?: string; port?: number; group?: string }
 export type Copied = { checking: boolean; done: number; all: number }
 export type Count = { files: number; folders: number; bytes: number; cancelled: boolean }
@@ -51,7 +49,6 @@ export type Crumb = { at: number; what: string }
 export type CutIn = { all?: boolean | undefined; hollows?: readonly HollowIn[] | undefined }
 export type Destination = { user: string | null; hostname: string; port: number | null }
 export type Device = { os: string; arch: string; cores: number; memory: number | null }
-export type DeviceFit = 'fits' | 'platform' | 'cores' | 'memory'
 export type DeviceLink = { online: boolean | null; network: DeviceNetwork | null }
 export type DeviceNetwork = 'wired' | 'wifi' | 'cellular'
 export type DeviceState = { screen: boolean | null } & (Supply) & (DeviceLink)
@@ -76,15 +73,16 @@ export type ExtentIn = { width: number; height: number }
 export type FarIn = 'attach' | 'make' | 'plain'
 export type Fetching = { path: string; done: boolean }
 export type FileMark = string
+export type FilesListing = { files: SpaceFile[]; away: string[]; unread: boolean; done: boolean }
 export type Finding = { job: string; found: JobsFound[] }
 export type Fingers = { fingers: number }
+export type Fit = 'fits' | 'platform' | 'cores' | 'memory'
 export type FontsFamily = { name: string; mono: boolean }
 export type FootIn = number | readonly [number, number]
 export type FormKind = 'login' | 'username' | 'password' | 'totp' | 'signup' | 'change' | 'card' | 'identity'
 export type Former = { homes: OldHomeHome[]; waiting: boolean; dumped: boolean; after: string | null; left: string[] }
 export type Forms = { forms: PageForm[] }
 export type FoundServer = { name: string; transport: Transport; already: boolean; orden: boolean; needsInput: string[] }
-export type FuzzyHit = { path: string; name: string; line: number; text: string; ranges: Range[]; score: number }
 export type Gaps = { said: string[]; apis: string[] }
 export type Gone = { tab: string; id: number }
 export type GrantsChat = { mode: string; without?: string[]; only?: string[]; space?: string }
@@ -98,7 +96,6 @@ export type Head = { status: number; headers: [string, string][] }
 export type History = { cols: number; rows: number; at: number; text: string }
 export type HistoryIn = { cols: number; rows: number; at: number; text: string }
 export type HistorySnapshot = { taken_at: number; size: number; path: string }
-export type Hit = { path: string; name: string; line: number; text: string; ranges: Range[]; bare?: boolean }
 export type HollowIn = { x: number; y: number; width: number; height: number; radius?: number | undefined }
 export type HostState = 'off' | 'starting' | 'ready' | 'restarting'
 export type HostStatus = { state: HostState; port: number | null }
@@ -125,24 +122,20 @@ export type Limits = { tabs: number; calls: number; navigations: number; memory:
 export type LimitsIn = { tabs: number; calls: number; navigations: number; memory?: number | undefined }
 export type LinkAct = 'done' | 'open'
 export type LinkActIn = 'done' | 'open'
-export type LinkKind = 'wikilink' | 'markdown'
 export type LinkStore = 'chrome' | 'edge' | 'firefox'
-export type LinksLink = { kind: LinkKind; target: string; heading: string | null; block: string | null; alias: string | null; embed: boolean; line: number; text: string }
-export type LinksNote = { path: string; name: string; headings: string[]; blocks: string[]; links: LinksLink[]; tags: string[]; icon: string | null; iconColor: string | null; aliases: string[]; url: string | null; cover: string | null; bare: boolean; bases?: boolean; front: string | null; stamp: LinksStamp | null }
-export type LinksStamp = { size: number; mtime: number; ctime: number; mark: FileMark }
 export type ListingEntry = { name: string; kind: ListingKind; folder: boolean; size: number; modified: number; mark: FileMark; created: number; hidden: boolean }
 export type ListingFacts = { path: string; born: number | null; accessed: number | null; readonly: boolean; mode: string | null; link: string | null } & (ListingEntry)
 export type ListingKind = 'file' | 'folder' | 'link'
 export type ListingListing = { path: string; parent: string | null; entries: ListingEntry[]; own: boolean; cut: boolean; refused: ReachRefusal[] }
 export type ListingPlace = { kind: PlaceKind; path: string; name: string | null }
-export type Local = { device: Device; fit: DeviceFit; model: DictationOffered; installed: boolean }
+export type Local = { device: Device; fit: Fit; model: DictationOffered; installed: boolean }
 export type ManifestAbout = { name: string; icon: string | null; popup: string | null; options: string | null; action: boolean; permissions: string[] }
-export type MatcherEnded = 'whole' | 'unread' | 'slow'
 export type Media = { path: string; at: string }
 export type Menu = { id: number; x: number; y: number; zoom: number; link: string | null; image: string | null; keys: boolean; items: MenuItem[] }
 export type MenuItem = { command: number; label: string; kind: string; enabled: boolean; checked: boolean; does: string | null; name: string | null; items: MenuItem[] }
 export type Minted = { grant: GrantsGrant; token: string }
 export type News = { root: string; changes: SpaceWatchChange[]; scan: boolean; gone: boolean; unwatched?: WatchingUnwatched }
+export type Note = { path: string; title: string; text: string; created: number; modified: number }
 export type NotesLook = { kind: 'text'; text: string; token?: string } | { kind: 'unread'; token?: string } | { kind: 'gone' }
 export type NotesNamedIn = { path: string }
 export type NotesNothingIn = 'none'
@@ -181,8 +174,7 @@ export type PopupSaid = { kind: 'size'; width: number; height: number } | { kind
 export type PresetIn = 'approve' | 'auto' | 'full'
 export type Progress = { job: string; bytes: number; total: number; items: number; count: number; name: string }
 export type ProxyAnswer = { status: number; body: unknown }
-export type QueryQueryIn = { kind: 'all'; of: readonly QueryQueryIn[] } | { kind: 'any'; of: readonly QueryQueryIn[] } | { kind: 'not'; of: QueryQueryIn } | { kind: 'text'; text: string; fold: boolean } | { kind: 'content'; text: string; fold: boolean } | { kind: 'regex'; source: string; fold: boolean; refused?: boolean | undefined } | { kind: 'path'; text: string; fold: boolean } | { kind: 'file'; text: string; fold: boolean } | { kind: 'tag'; tag: string } | { kind: 'property'; name: string; value?: string | null | undefined; compare?: CompareIn | undefined; upto?: string | null | undefined } | { kind: 'scope'; unit: UnitIn; of: QueryQueryIn }
-export type Range = { from: number; to: number }
+export type QueryIn = { t: 'get'; table: string; key: string } | { t: 'scan'; table: string; space?: string | null | undefined }
 export type ReachRefusal = { path: string; said: string }
 export type RealHeld = { root: string | null; written: string | null; path: string }
 export type RectIn = { x: number; y: number; width: number; height: number }
@@ -204,8 +196,6 @@ export type RunEnded = { code: number | null; timedOut: boolean; stopped: boolea
 export type RunSaid = { out: string } & (RunEnded)
 export type Scope = 'context' | 'notes.read' | 'notes.write' | 'chats.read' | 'chats.write' | 'tree' | 'workspace' | 'workspace.focus' | 'browser' | 'browser.reader' | 'browser.script' | 'browser.network' | 'browser.storage' | 'settings' | 'terminal' | 'files' | 'processes' | 'network' | 'clipboard' | 'ask' | 'editor' | 'time' | 'agents'
 export type ScopeIn = 'context' | 'notes.read' | 'notes.write' | 'chats.read' | 'chats.write' | 'tree' | 'workspace' | 'workspace.focus' | 'browser' | 'browser.reader' | 'browser.script' | 'browser.network' | 'browser.storage' | 'settings' | 'terminal' | 'files' | 'processes' | 'network' | 'clipboard' | 'ask' | 'editor' | 'time' | 'agents'
-export type SearchAnswer = { ended: MatcherEnded; hits: Hit[]; loose: FuzzyHit[] }
-export type SearchBatch = { id: number; hits: Hit[] }
 export type Searched = { found: number; cut: boolean; cancelled: boolean }
 export type Sensed = { idleMs: number | null; front: boolean; app: string | null } & (Now) & (TimeSenseSlow)
 export type Server = { id: string; name: string; on: boolean; transport: Transport; tools: Record<string, TypesPermission>; from: string | null }
@@ -216,7 +206,7 @@ export type ShellsShell = { id: string; name: string }
 export type SignIn = 'none' | 'needed' | 'signedIn'
 export type SiteRule = 'allow' | 'agent-store' | 'deny'
 export type SiteRuleIn = 'allow' | 'agent-store' | 'deny'
-export type SpaceLinks = { notes: LinksNote[]; webs: Web[]; files: string[]; away: string[] }
+export type SpaceFile = { path: string; size: number; mtime: number; ctime: number; mark: FileMark }
 export type SpaceWatchChange = ({ kind: 'created' } & SpaceWatchListed) | ({ kind: 'modified' } & SpaceWatchListed) | { kind: 'removed'; path: string; dir: boolean; id: string | null } | { kind: 'renamed'; from: string } & (SpaceWatchListed)
 export type SpaceWatchListed = { path: string } & (WalkFound)
 export type SpaceWatchListing = { listed: SpaceWatchListed[]; done: boolean }
@@ -245,13 +235,11 @@ export type TransportIn = { kind: 'stdio'; command: string; args?: readonly stri
 export type TrashEntry = { id: string; kind: string; name: string; from: string; trashedAt: number; apart?: boolean; arrived?: boolean }
 export type TreeEntry = { name: string; path: string; is_dir: boolean; modified: number; created: number; children: TreeEntry[]; evicted?: boolean; unlisted?: boolean; paper?: boolean; drive?: string; mark?: FileMark }
 export type TreeOptionsIn = { showHidden?: boolean | undefined; papers?: boolean | undefined; every?: boolean | undefined; without?: readonly string[] | undefined }
-export type TurnAskedIn = { id: number; lane?: string | null | undefined }
 export type TypesFound = { source: string; sourceName: string; path: string; servers: FoundServer[] }
 export type TypesPermission = 'allow' | 'ask' | 'off'
 export type TypesPermissionIn = 'allow' | 'ask' | 'off'
 export type TypesSecretsIn = { env?: Record<string, string> | undefined; headers?: Record<string, string> | undefined }
 export type TypesState = 'off' | 'starting' | 'ready' | 'failed'
-export type UnitIn = 'line' | 'block' | 'section' | 'task' | 'task-todo' | 'task-done'
 export type Up = { id: string; lead: string }
 export type Usage = { cpu: number; memory: number; gpu?: number }
 export type Vault = { name: string; path: string }
@@ -263,10 +251,8 @@ export type VerbsPicture = { png: string; width: number; height: number }
 export type VerbsQuestion = { id: string; agent: string; thread?: string; kind: AskKind; message: string; choices: string[]; placeholder?: string }
 export type VerbsStore = 'reader' | 'agent' | 'space'
 export type WalkFound = { dir: boolean; size: number; mtime: number; mark?: FileMark; id: string | null; unlisted?: boolean; drive?: string }
-export type Warmth = { notes: number; of: number; characters: number; cap: number; dropped: number; read: number; warm: boolean }
 export type WasIn = { token?: string | null | undefined } | NotesNothingIn
 export type WatchingUnwatched = 'folders' | 'limit'
-export type Web = { path: string; words: string; stamp: LinksStamp | null }
 export type WebAsksAsked<T> = { tab: string } & (T)
 export type WebAsksDialog = { id: number; kind: string; message: string; default: string | null; origin: string | null; reload: boolean }
 export type WebAsksPermission = { id: number; origin: string; asks: string[] }
@@ -294,7 +280,6 @@ export type WebTabsPlaceIn = { x: number; y: number }
 export type WebTabsProfileIn = { store?: string | null | undefined; private?: boolean | undefined; pass?: boolean | undefined }
 export type WebTabsStepIn = 'back' | 'forward' | 'reload' | 'fresh' | 'stop'
 export type WindowDragPressedIn = { x: number; y: number }
-export type WireQueryIn = { t: 'get'; table: string; key: string } | { t: 'scan'; table: string; space?: string | null | undefined }
 export type WordsIn = { done: string; snooze: string; minutes: string; hour: string; tomorrow: string }
 export type WritingIn = { output: string; page: PdfPageIn }
 export interface Commands {
@@ -438,6 +423,7 @@ export interface Commands {
   keyboard_wants: { args: { tab?: string | null | undefined; layers: number; said: number; press?: number | null | undefined }; gives: undefined }
   launch_ahead: { args: {  }; gives: AheadAnswer | null }
   left_heard: { args: { lock: string }; gives: undefined }
+  list_files: { args: { root: string; listing: Channel<FilesListing> }; gives: undefined }
   list_paper_texts: { args: {  }; gives: PaperFile[] }
   list_snapshots: { args: { path: string }; gives: HistorySnapshot[] }
   list_spaces: { args: {  }; gives: SpacesSpace[] }
@@ -538,6 +524,7 @@ export interface Commands {
   read_snippets: { args: {  }; gives: string }
   read_theme: { args: { path: string }; gives: string }
   read_tree: { args: { root: string; options?: TreeOptionsIn | null | undefined }; gives: TreeEntry }
+  read_words: { args: { root: string; paths: readonly string[] }; gives: (string | null)[] }
   rehome_snapshots: { args: { from: string; to: string }; gives: number }
   remember_ground: { args: { colour: string; paint?: string | null | undefined }; gives: undefined }
   remember_launch: { args: { plan: AheadPlanIn }; gives: undefined }
@@ -563,8 +550,6 @@ export interface Commands {
   same_pdf: { args: { from: string; space: string }; gives: string | null }
   sandbox_allow: { args: {  }; gives: undefined }
   save_asset: { args: AssetsKeptIn & { bytes: Uint8Array }; gives: string }
-  scan_links: { args: { root: string }; gives: SpaceLinks }
-  search_space: { args: { root: string; query: QueryQueryIn; terms: readonly string[]; limit: number; asked: TurnAskedIn; excluded: readonly string[] }; gives: SearchAnswer }
   secret_copies_forget: { args: {  }; gives: undefined }
   secret_forget: { args: { name: string }; gives: undefined }
   secret_read: { args: { name: string }; gives: string | null }
@@ -589,7 +574,7 @@ export interface Commands {
   sync_store_device: { args: { account: string }; gives: string | null }
   sync_store_forget: { args: { account: string }; gives: undefined }
   sync_store_open: { args: { account: string; lead?: boolean | null | undefined; device?: string | null | undefined }; gives: StoreOpened }
-  sync_store_read: { args: { queries: readonly WireQueryIn[]; most: number }; gives: ArrayBuffer }
+  sync_store_read: { args: { queries: readonly QueryIn[]; most: number }; gives: ArrayBuffer }
   sync_store_read_on: { args: { more: number }; gives: ArrayBuffer }
   sync_store_write: { args: PassingPieceIn & { bytes: Uint8Array }; gives: number[] | null }
   system_update: { args: { channel: string; version: string }; gives: undefined }
@@ -614,7 +599,6 @@ export interface Commands {
   update_install: { args: { channel: string; closing: boolean }; gives: boolean }
   update_look: { args: { channel: string }; gives: string | null }
   update_settled: { args: {  }; gives: undefined }
-  warm_search: { args: { root: string }; gives: Warmth }
   wear_page_styles: { args: { css: string }; gives: undefined }
   web_certificate: { args: { tab: string; address: string }; gives: Certificate | null }
   web_clear: { args: { stores: readonly (string | null)[]; clearing: ClearingIn; sites?: readonly string[] | null | undefined }; gives: undefined }
@@ -694,7 +678,6 @@ export interface Wires {
   'orden://quit': null
   'orden://quit-hold': null
   'orden://reminder': null
-  'orden://search-hits': SearchBatch
   'orden://shortcuts-added': null
   'orden://touchpad': Fingers
   'orden://touchpad-pan': Pan

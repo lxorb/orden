@@ -24,6 +24,7 @@ export interface InternalTrashed extends Trashed {
 export type Reading = { kind: 'readable' } | { kind: 'unreadable'; why: string }
 export interface InternalBytes {
   readText(key: string): Promise<string | null>
+  readTexts(keys: readonly string[]): Promise<(string | null)[]>
   read(key: string, piece?: Piece): Promise<Uint8Array | null>
   write(key: string, bytes: Uint8Array): Promise<void>
   rewrite(from: string, key: string, text: string): Promise<number | null>

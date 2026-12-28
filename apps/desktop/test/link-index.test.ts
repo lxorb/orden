@@ -112,7 +112,7 @@ vi.mock('../src/lib/platform/src/tauri', async () => ({
   }),
 }))
 const { answeredCase, invoke } = await import('../src/lib/platform/src/api')
-providePort('backend.web', { invoke: invoke as never })
+providePort('backend.web', { invoke })
 vi.mock('../src/lib/sharing/src/api', () => ({
   canWriteAt: (path: string) => !odd.readOnly.has(path),
   canWriteWordsAt: (path: string) => !odd.readOnly.has(path),

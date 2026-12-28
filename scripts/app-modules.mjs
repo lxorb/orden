@@ -28,7 +28,7 @@ async function builtOf(app, platform = 'android') {
         if (renderedLength > 0) rendered.push(file)
         const name = /\/src\/lib\/([^/]+)\//.exec(file)?.[1]
         if (name && renderedLength > 0) held.set(name, (held.get(name) ?? 0) + renderedLength)
-        if (name && renderedLength > 0 && !file.endsWith(`/src/lib/${name}/src/api.ts`))
+        if (DOORS[name] && renderedLength > 0 && !DOORS[name].some((door) => file.endsWith(`/${name}/src/${door}.ts`)))
           behind.set(name, (behind.get(name) ?? 0) + renderedLength)
         const part = name ?? /node_modules\/(?:\.pnpm\/[^/]+\/node_modules\/)?((?:@[^/]+\/)?[^/]+)/.exec(file)?.[1]
         if (part) parts.set(part, (parts.get(part) ?? 0) + renderedLength)
@@ -51,7 +51,7 @@ const AI = [
   'agent-docs',
   'agent-protocol',
 ]
-const DOOR_ONLY = ['web-backend']
+const DOORS = { 'web-backend': ['api', 'internal/here', 'web/reads', 'web/scan', 'web/search', 'web/space-cache'] }
 const LEFT = JSON.parse(readFileSync(join(DESKTOP, 'left-out.json'), 'utf8'))
 const KEPT_OUT = Object.fromEntries(Object.entries(LEFT).map(([app, names]) => [app, [...AI, ...names]]))
 const ICON_SETS = JSON.parse(readFileSync(join(DESKTOP, 'icon-sets.json'), 'utf8'))
@@ -95,8 +95,8 @@ async function check(app) {
       .map((file) => `${app} ships ${file}; every webview loads woff2, so ship that alone`)
     return [
       ...kept.filter((name) => held.has(name)).map((name) => `${app} carries ${name} (${held.get(name)} bytes)`),
-      ...DOOR_ONLY.filter((name) => behind.has(name)).map(
-        (name) => `${app} carries ${name} past its api.ts (${behind.get(name)} bytes)`,
+      ...[...behind].map(
+        ([name, size]) => `${app} carries more of ${name} than ${DOORS[name].join(', ')} (${size} bytes)`,
       ),
       ...sets,
       ...weight,
@@ -115,7 +115,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       for (const problem of problems) console.error(problem)
       if (!problems.length) {
         console.log(
-          `${one} carries none of: ${KEPT_OUT[one].join(', ')}; and of ${DOOR_ONLY.join(', ')} its api.ts alone`,
+          `${one} carries none of: ${KEPT_OUT[one].join(', ')}; and of web-backend ${DOORS['web-backend'].join(', ')} alone`,
         )
       }
       failed ||= problems.length > 0

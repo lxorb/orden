@@ -7,6 +7,7 @@ pub mod notes;
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub mod outside;
 pub mod papers;
+pub mod reading;
 pub mod space_watch;
 pub mod spaces;
 #[cfg(test)]

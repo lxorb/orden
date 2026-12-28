@@ -1,22 +1,21 @@
-import type { Ended, Query } from '@orden/scan/search/query'
+import { type Ended, endedAs, type Query } from '@orden/scan/search/query'
 import { type Found, walkSearch } from '@orden/scan/search/walk'
-import { normalise } from '../../../platform/src/api'
+import type { Reads } from './reads'
 import { space } from './space-cache'
 
 export async function searchRows(
-  root: string,
+  reads: Reads,
+  base: string,
   query: Query,
   terms: readonly string[],
   limit: number,
   onFound: (found: Found) => void,
   excluded: readonly string[] = [],
-  onNote: (relative: string) => void = () => undefined,
+  goesOn: (relative: string) => boolean = () => true,
 ): Promise<Ended> {
-  const base = normalise(root)
-  const each = (visit: Parameters<typeof space.each>[1]) =>
-    space.each(base, (note) => {
-      onNote(note.relative)
-      return visit(note)
-    })
-  return walkSearch(each, query, terms, limit, onFound, excluded)
+  let read: Ended = 'whole'
+  const each = async (visit: Parameters<typeof space.each>[2]) => {
+    read = await space.each(reads, base, (note) => goesOn(note.relative) && visit(note))
+  }
+  return endedAs(await walkSearch(each, query, terms, limit, onFound, excluded), read)
 }

@@ -1,8 +1,8 @@
 import { unawaited } from '@orden/contracts'
 import { door } from '@orden/markdown/door'
-import { internal, invoke, isNative, mark, quietly } from '../../platform/src/api'
+import { isNative, mark, quietly } from '../../platform/src/api'
 import { startup } from '../../launch/src/api'
-import { warmInternal, warmSpace } from '../../web-backend/src/api'
+import { warmHere, warmSpace } from '../../web-backend/src/api'
 import { isWarmth, type PapersHeld, said, type Warmth } from '@orden/scan/search/warmth'
 
 class Warm {
@@ -26,8 +26,7 @@ class Warm {
     }
     if (!isNative) return warmSpace(root, heard)
     mark('warm_search asked')
-    const kept = internal.routed ? await warmInternal(root).catch(quietly) : null
-    heard(kept ?? (await invoke('warm_search', { root }).catch(quietly)))
+    heard(await warmHere(root).catch(quietly))
     mark('warm_search answered')
   }
 }

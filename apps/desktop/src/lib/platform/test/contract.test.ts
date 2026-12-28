@@ -651,6 +651,10 @@ describe('a write into a space asks the one gate first', () => {
         why: 'the internal backend, reached only behind the gated invoke',
         writes: true,
       },
+      'apps/desktop/src/lib/web-backend/src/web/reads.ts': {
+        why: 'reads the words of many notes at once, for the index and the search',
+        writes: false,
+      },
       'apps/desktop/src/lib/web-backend/src/internal/bytes.ts': {
         why: 'the internal backend’s own store, behind the gated invoke',
         writes: true,

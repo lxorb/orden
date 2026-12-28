@@ -57,7 +57,6 @@
   "apps/desktop/src-tauri/crates/reminders/src/reminders.rs": 4,
   "apps/desktop/src-tauri/crates/reminders/src/reminders/link.rs": 2,
   "apps/desktop/src-tauri/crates/reminders/src/reminders/macos.rs": 4,
-  "apps/desktop/src-tauri/crates/search/src/front_matter.rs": 1,
   "apps/desktop/src-tauri/crates/secrets/src/lib.rs": 1,
   "apps/desktop/src-tauri/crates/secrets/src/owner.rs": 3,
   "apps/desktop/src-tauri/crates/secrets/src/secrets.rs": 1,

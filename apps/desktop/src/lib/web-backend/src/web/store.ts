@@ -31,16 +31,11 @@ import {
 import { PDF_SIDECAR } from '@orden/markdown/links'
 import { assetWritten, showAssets } from './asset-blobs'
 import { carriedName } from './carry-database'
+import { type FileRow, KEEP, MARK, type Reads, type StatRow, unmarked } from './reads'
 import { scans } from './scans'
 import { allBelow, below } from './slices'
 
 const NAME = 'orden'
-export interface FileRow {
-  path: string
-  content: string
-  modified: number
-  created: number
-}
 export interface AssetRow {
   path: string
   type: string
@@ -56,14 +51,6 @@ export interface SnapshotRow {
   taken_at: number
   size: number
 }
-export interface StatRow {
-  path: string
-  modified: number
-  created: number
-  size?: number
-  turn?: string
-}
-export type Learnt = Required<Omit<StatRow, 'created'>>
 const database = heldDatabase(
   () => carriedName(NAME),
   2,
@@ -142,8 +129,6 @@ export function readsAsText(path: string): boolean {
     /\.(base|url|webloc|term|chat)$/i.test(path)
   )
 }
-const MARK = '\uFEFF'
-export const unmarked = (words: string): string => (words.startsWith(MARK) ? words.slice(1) : words)
 function wordsOf(base64: string): string | null {
   try {
     return utf8Of(fromBase64(base64))
@@ -361,7 +346,8 @@ class Change {
 }
 export type Item = Omit<Trashed, 'from'>
 export type Listing = Readonly<Record<string, number>>
-export interface Rows {
+export interface Rows extends Reads {
+  scans: NonNullable<Reads['scans']>
   at(path: string): Promise<Row | undefined>
   write(path: string, next: Held): Promise<void>
   swap(path: string, seen: Held | null, next: Held, folders?: boolean): Promise<Row | null>
@@ -372,15 +358,6 @@ export interface Rows {
   copy(from: string, to: string, beside: readonly string[]): Promise<boolean>
   remove(path: string, listing: Listing): Promise<boolean>
   holds(path: string): Promise<boolean>
-  stats(root?: string): Promise<StatRow[]>
-  learn(found: readonly Learnt[]): Promise<void>
-  scans: Omit<typeof scans, 'forget'>
-  version(): Promise<unknown>
-  words: {
-    paths(root?: string): Promise<string[]>
-    at(paths: readonly string[]): Promise<FileRow[]>
-  }
-  pictures(root?: string): Promise<string[]>
   trash: {
     take(path: string, item: Item, beside: readonly string[], seen?: Held): Promise<Trashed | null>
     words(path: string, content: string, item: Item): Promise<Trashed>
@@ -610,4 +587,3 @@ export const snapshots = {
       return old.length
     }),
 }
-export const KEEP = '.keep'

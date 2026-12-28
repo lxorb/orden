@@ -11,7 +11,7 @@ use tauri::{AppHandle, Manager};
 use crate::gone::{is_gone, says_gone};
 #[cfg(desktop)]
 use crate::kept::Word;
-use crate::mark::{look_at, FileMark, Looked};
+use crate::mark::{look_at, FileMark};
 use crate::{carry::raw, Held as _};
 
 pub const MARKDOWN: [&str; 4] = ["md", "markdown", "mdown", "mkd"];
@@ -928,7 +928,17 @@ fn opened(path: &Path, pour: bool) -> std::io::Result<fs::File> {
 }
 pub const MOST_PICTURE: u64 = 24 * 1024 * 1024;
 pub fn at_most(target: &Path, limit: u64) -> Result<Option<Vec<u8>>, String> {
-    Ok(at_most_stamped(target, limit)?.map(|(bytes, _)| bytes))
+    let read = || {
+        let file = opened_file(target)?;
+        let size = file.metadata()?.len();
+        if size > limit {
+            return Ok(None);
+        }
+        let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or_default());
+        file.take(limit.saturating_add(1)).read_to_end(&mut bytes)?;
+        Ok(u64::try_from(bytes.len()).is_ok_and(|read| read <= limit).then_some(bytes))
+    };
+    read().map_err(|error: std::io::Error| cannot("read", target, &error))
 }
 pub fn same_bytes(one: &Path, other: &Path) -> std::io::Result<bool> {
     let (mut one, mut other) = (fs::File::open(one)?, fs::File::open(other)?);
@@ -946,20 +956,6 @@ pub fn same_bytes(one: &Path, other: &Path) -> std::io::Result<bool> {
             return Ok(true);
         }
     }
-}
-pub fn at_most_stamped(target: &Path, limit: u64) -> Result<Option<(Vec<u8>, Looked)>, String> {
-    let file = opened_file(target).map_err(|error| cannot("read", target, &error))?;
-    let looked = crate::mark::opened(&file).map_err(|error| cannot("read", target, &error))?;
-    let size = looked.meta.len();
-    if size > limit {
-        return Ok(None);
-    }
-    let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or_default());
-    file.take(limit.saturating_add(1))
-        .read_to_end(&mut bytes)
-        .map_err(|error| cannot("read", target, &error))?;
-    let within = u64::try_from(bytes.len()).is_ok_and(|read| read <= limit);
-    Ok(within.then_some((bytes, looked)))
 }
 pub fn piece_of(target: &Path, start: u64, most: u64) -> Result<Vec<u8>, String> {
     let read = || {

@@ -1,5 +1,6 @@
 import { needPort, untilLoaded } from '@orden/contracts'
-import type { Invoke } from '../../crate/src/api'
+import type { SpaceLinks } from '@orden/scan/note'
+import type { Command, Gives, Sent } from '../../crate/src/api'
 import { assetPlace, placedAsset } from './asset-route'
 
 interface Host {
@@ -31,10 +32,12 @@ export const internal: {
   file: ((path: string) => string | null) | null
 } = { routed: null, file: null }
 const SPACE_COMMANDS = new Set(['list_spaces', 'create_space', 'rename_space'])
-export const invoke: Invoke = async (command, ...sent) => {
+export function invoke(command: 'scan_links', args: { root: string }): Promise<SpaceLinks>
+export function invoke<K extends Command>(command: K, ...sent: Sent<K>): Promise<Gives<K>>
+export async function invoke<K extends Command>(command: K | 'scan_links', ...sent: Sent<K>): Promise<unknown> {
   const args = sent[0] as Record<string, unknown> | undefined
   if (!isNative) return needPort('backend.web').invoke(command, args)
-  if (internal.routed?.(command, args) || (isDesktop && SPACE_COMMANDS.has(command))) {
+  if (command === 'scan_links' || internal.routed?.(command, args) || (isDesktop && SPACE_COMMANDS.has(command))) {
     return needPort('backend.internal').invoke(command, args)
   }
   const call = ++calls

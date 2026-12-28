@@ -1,5 +1,6 @@
 import type { Read, Was } from '@orden/contracts'
-import { shaped, unmarked } from '../web/store'
+import { unmarked } from '../web/reads'
+import { shaped } from '../web/store'
 import { nameOf, utf8Of as words } from '../../../platform/src/api'
 import { parentsOf } from './difference'
 import type { InternalBytes, InternalFolder, InternalWorld, Piece } from './folder'
@@ -14,6 +15,9 @@ export class MemoryBytes implements InternalBytes {
     const blob = this.blobs.get(key)
     const text = blob ? words(blob) : null
     return Promise.resolve(text === null ? null : unmarked(text))
+  }
+  readTexts(keys: readonly string[]) {
+    return Promise.all(keys.map((key) => this.readText(key)))
   }
   async rewrite(from: string, key: string, text: string) {
     const content = words(this.blobs.get(from) ?? new Uint8Array())
@@ -218,6 +222,11 @@ export class MemoryCrate {
         break
       case 'look_note':
         return this.now(path)
+      case 'read_words':
+        return (args.paths as string[]).map((one) => {
+          const there = this.files.get(`${String(args.root)}/${one}`)
+          return there === undefined ? null : words(bytesOf(there))
+        })
       case 'read_file':
         if (held === undefined) throw new Error('no such file')
         return bytesOf(held).slice().buffer

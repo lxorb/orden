@@ -3,6 +3,7 @@ import { HOUSEKEEPING_FOLDERS, isHousekeeping } from '@orden/markdown/housekeepi
 import { invoke } from '../../../crate/src/api'
 import { asRead, joinPath, mustRead, utf8Of } from '../../../platform/src/api'
 import { MOST_NOTE_BYTES } from '../web/commands'
+import { readWords } from '../web/reads'
 import { readsAsText } from '../web/store'
 import type { Arriving, InternalBytes, Piece } from './folder'
 
@@ -77,6 +78,7 @@ export function folderBytes(folder: string): InternalBytes {
       const read = await look(at(key))
       return read.kind === 'text' ? read.text : null
     },
+    readTexts: (keys) => readWords(joinPath(folder, '.entries'), keys),
     async rewrite(from, key, text) {
       await invoke('copy_path', { from: at(from), to: at(key) })
       const was = overOwn(wasOf(await look(at(key))))
