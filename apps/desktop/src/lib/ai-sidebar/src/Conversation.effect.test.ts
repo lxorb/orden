@@ -116,6 +116,8 @@ test('a long chat draws its last turns first, earlier ones as it is scrolled up,
   expect(texts('.said .bubble').at(-1)).toBe('Question 59')
   const first = new Set(drawnFor)
   expect(drawnFor).toHaveLength(20)
+  panel.turns = Array.from({ length: PAIRS }, (_, at) => pair(at)).flat()
+  flushSync()
   drawnFor.length = 0
   panel.running = ['c1']
   const before = panel.turns

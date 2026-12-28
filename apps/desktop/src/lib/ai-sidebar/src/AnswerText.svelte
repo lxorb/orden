@@ -35,6 +35,8 @@
     })
     return untrack(() => chatPaths(html, root))
   }
+  const made = $derived({ html: drawn(text) })
+  const html = $derived(made.html)
   function onfollow(event: MouseEvent) {
     if (followPath(event, root)) {
       onleave?.()
@@ -64,5 +66,5 @@
 {#if live}
   <LiveAnswer {text} draw={drawn} {onfollow} {onmenu} {onpicture} />
 {:else}
-  <Answer html={drawn(text)} {onfollow} {onmenu} {onpicture} />
+  <Answer {html} {onfollow} {onmenu} {onpicture} />
 {/if}
