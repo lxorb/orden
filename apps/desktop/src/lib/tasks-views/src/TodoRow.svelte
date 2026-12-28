@@ -6,7 +6,7 @@
   import { doWithAi, linksIn } from './acts'
   import { openNote } from './notes'
   import { rowMenu, type TodoRows } from './rows.svelte'
-  import { swipeRow } from './swipe'
+  import { type Swiped, swipeRow } from './swipe'
 
   const { todo, column, rows }: { todo: Todo; column: string; rows: TodoRows } = $props()
   const { host, carrying } = $derived(rows)
@@ -20,13 +20,13 @@
   const notes = $derived(linksIn(todo.description))
   const tone = $derived(priorityTone(todo.priority))
   const repeat = $derived(countedRule(todo.repeat ?? ''))
+  const touched = () => {
+    const seen = rows.meant(todo.id)
+    return (end: Swiped) => rows.swiped(todo, end, seen)
+  }
 </script>
 
-<div
-  class="swipe"
-  use:swipeRow={{ done: () => void rows.tick(todo.id, !todo.done), remove: () => void rows.remove([todo.id]) }}
-  use:carrying.card={{ todo, column }}
->
+<div class="swipe" use:swipeRow={touched} use:carrying.card={{ todo, column }}>
   <div class="under" aria-hidden="true">
     <span class="mark finish">
       <svg class="orden-stroked" viewBox="0 0 24 24"

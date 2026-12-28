@@ -18,19 +18,23 @@ export function swiped(dx: number, dy: number, wide: number, speed = 0): Swiped 
   return dx > 0 ? 'done' : 'delete'
 }
 const swipeReach = (dx: number, wide: number): number => (wide > 0 ? Math.min(1, Math.abs(dx) / (wide * ARM)) : 0)
-export interface SwipeActs {
-  done: () => void
-  remove: () => void
-}
-export function swipeRow(node: HTMLElement, acts: SwipeActs) {
-  let now = acts
+type Acts = (end: Swiped) => () => void
+type Touched = () => Acts
+export function swipeRow(node: HTMLElement, touched: Touched) {
+  let now = touched
+  let pressed: Acts | null = null
   let armed = false
-  let owed: Swiped | null = null
+  let moves: (() => void) | null = null
   let later: ReturnType<typeof setTimeout> | undefined
   const card = () => node.querySelector<HTMLElement>(':scope > .todo') ?? node
   const wait = (ms: number, then: () => void) => {
     clearTimeout(later)
     later = setTimeout(then, ms)
+  }
+  const moveOn = () => {
+    clearTimeout(later)
+    moves?.()
+    moves = null
   }
   const show = (x: number, wide: number) => {
     const side: Swiped = x > 0 ? 'done' : 'delete'
@@ -59,8 +63,7 @@ export function swipeRow(node: HTMLElement, acts: SwipeActs) {
     node.style.setProperty('--swipe-x', '0px')
     if (!ticked) node.style.setProperty('--swipe-p', '0')
     wait(dur(SETTLE), () => {
-      owed = null
-      if (ticked) now.done()
+      moveOn()
       clear()
     })
   }
@@ -69,25 +72,29 @@ export function swipeRow(node: HTMLElement, acts: SwipeActs) {
     node.dataset.leaving = ''
     node.style.setProperty('--swipe-x', `${String(-wide - 32)}px`)
     wait(dur(LEAVE), () => {
-      owed = null
-      now.remove()
+      moveOn()
       wait(STAY, () => settle(false))
     })
   }
-  const letGo = (end: Swiped | null, wide: number) => {
-    owed = end
+  const letGo = (acts: Acts, end: Swiped | null, wide: number) => {
+    moves = end && acts(end)
     if (end === 'delete') leave(wide)
     else settle(end === 'done')
   }
   const finger = drags(node, {
     slop: SLOP,
     along: 'x',
-    takes: ({ pointerType }) => pointerType === 'touch',
+    takes({ pointerType }) {
+      pressed = pointerType === 'touch' ? now() : null
+      return pressed !== null
+    },
     lift(down) {
+      const acts = pressed
+      if (!acts) return null
       const wide = card().offsetWidth
       const from = card().getBoundingClientRect().left - node.getBoundingClientRect().left - down.clientX
       let last = { x: down.clientX, at: down.timeStamp, speed: 0 }
-      clearTimeout(later)
+      moveOn()
       clear()
       node.dataset.dragging = ''
       return {
@@ -97,18 +104,18 @@ export function swipeRow(node: HTMLElement, acts: SwipeActs) {
           show(from + clientX, wide)
         },
         drop: ({ clientX, clientY }) =>
-          letGo(swiped(from + clientX, clientY - down.clientY, wide, last.speed) ?? owed, wide),
-        undone: () => letGo(owed, wide),
+          letGo(acts, swiped(from + clientX, clientY - down.clientY, wide, last.speed), wide),
+        undone: () => settle(false),
       }
     },
   })
   return {
-    update(next: SwipeActs) {
+    update(next: Touched) {
       now = next
     },
     destroy() {
       finger.destroy()
-      clearTimeout(later)
+      moveOn()
     },
   }
 }

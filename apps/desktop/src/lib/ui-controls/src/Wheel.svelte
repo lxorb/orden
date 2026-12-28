@@ -8,6 +8,7 @@
     onpick,
   }: { label: string; words: readonly string[]; at: number; onpick: (at: number) => void } = $props()
   let list = $state<HTMLElement>()
+  let lit = $state<number | null>(null)
   let resting: ReturnType<typeof setTimeout> | undefined
   const rowOf = () => list?.querySelector<HTMLElement>('[role=option]')?.offsetHeight ?? 0
   function centre(index: number, smooth: boolean) {
@@ -24,14 +25,15 @@
   $effect(() => () => clearTimeout(resting))
   function scrolled() {
     clearTimeout(resting)
-    resting = setTimeout(() => {
-      const row = rowOf()
-      if (!list || !row) return
-      const index = Math.max(0, Math.min(words.length - 1, Math.round(list.scrollTop / row)))
-      if (index !== at) onpick(index)
-    }, 90)
+    lit ??= at
+    resting = setTimeout(() => (lit = null), 90)
+    const row = rowOf()
+    if (!list || !row) return
+    const index = Math.max(0, Math.min(words.length - 1, Math.round(list.scrollTop / row)))
+    if (index !== at) onpick(index)
   }
   function chose(index: number) {
+    lit = null
     centre(index, true)
     if (index !== at) onpick(index)
   }
@@ -62,7 +64,7 @@
         type="button"
         role="option"
         class="word"
-        class:on={index === at}
+        class:on={index === (lit ?? at)}
         aria-selected={index === at}
         tabindex={index === at ? 0 : -1}
         onclick={() => chose(index)}>{word}</button

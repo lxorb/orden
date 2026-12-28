@@ -4,7 +4,7 @@ import { flushSync, mount, unmount } from 'svelte'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { BY_HAND, addTask, todos } from '../../tasks-model/src/api'
 import { menu, prompt } from '../../ui-kit/src/api'
-import { TodosBoard, TodosPanel } from '../src/api'
+import { shellWorld, Shown, TodosBoard, TodosPanel } from '../src/api'
 import { swiped } from '../src/swipe'
 import { undoToast } from '../../undo-toast/src/api'
 import { idle } from '../../../../test/effects/settle'
@@ -147,6 +147,77 @@ describe.each(VIEWS)('a todo row in the %s', (_, View) => {
     expect(swipe?.hasAttribute('data-ticked')).toBe(true)
     await vi.waitFor(() => expect(todos.todo(one.id)?.done).toBe(true))
   })
+  test.each([
+    ['done', [40, 170, 180]],
+    ['deleted', [250, 100, 60]],
+  ] as const)('is %s by a swipe although the list closes as the finger lets go', async (said, [from, over, to]) => {
+    const one = await made('Lock the shed')
+    const finger = fingerOn(shown(View).row(one.id))
+    finger('pointerdown', from)
+    finger('pointermove', over)
+    finger('pointerup', to)
+    close?.()
+    close = undefined
+    await (said === 'deleted' ? gone(one.id) : vi.waitFor(() => expect(todos.todo(one.id)?.done).toBe(true)))
+  })
+  test('is drawn as it was until a swipe has settled, whatever is stored by then', async () => {
+    const one = await made('Wind the clock')
+    const { row } = shown(View)
+    const finger = fingerOn(row(one.id))
+    finger('pointerdown', 40)
+    finger('pointermove', 170)
+    finger('pointerup', 180)
+    const swipe = row(one.id)?.closest<HTMLElement>('.swipe')
+    await vi.waitFor(() => expect(todos.todo(one.id)?.done).toBe(true), { interval: 5 })
+    flushSync()
+    expect(swipe?.hasAttribute('data-ticked')).toBe(true)
+    expect(row(one.id)?.classList.contains('done')).toBe(false)
+    await vi.waitFor(() => expect(swipe?.hasAttribute('data-ticked')).toBe(false))
+    flushSync()
+    expect(row(one.id)?.classList.contains('done')).toBe(true)
+  })
+  test('is taken as it is stored by a second swipe before the first has settled', async () => {
+    const one = await made('Fold the map')
+    const { row } = shown(View)
+    const finger = fingerOn(row(one.id))
+    const swipe = () => {
+      finger('pointerdown', 40)
+      finger('pointermove', 170)
+      flushSync()
+      const drawn = row(one.id)?.classList.contains('done')
+      finger('pointerup', 180)
+      return drawn
+    }
+    expect(swipe()).toBe(false)
+    await vi.waitFor(() => expect(todos.todo(one.id)?.done).toBe(true), { interval: 5 })
+    expect(swipe()).toBe(true)
+    await vi.waitFor(() => expect(todos.todo(one.id)?.done).toBe(false))
+  })
+  test('moves on by one date when a second swipe touches it before the first has settled', async () => {
+    const one = await made('Pay the gardener')
+    await todos.change(BY_HAND, one.id, { deadline: '2099-11-15', repeat: 'every month' })
+    const { row } = shown(View)
+    const finger = fingerOn(row(one.id))
+    const said = vi.fn<(words: string) => void>()
+    const taken = providePort('shell.notice', { say: said })
+    const swipe = () => {
+      finger('pointerdown', 40)
+      finger('pointermove', 170)
+      flushSync()
+      const drawn = row(one.id)?.querySelector<HTMLElement>('.deadline')?.dataset.deadline
+      finger('pointerup', 180)
+      return drawn
+    }
+    expect(swipe()).toBe('2099-11-15')
+    await vi.waitFor(() => expect(todos.todo(one.id)?.deadline).toBe('2099-12-15'), { interval: 5 })
+    expect(swipe()).toBe('2099-12-15')
+    await vi.waitFor(() => expect(said).toHaveBeenCalledWith(expect.stringContaining('is on 2099-12-15 now')))
+    taken()
+    expect(todos.todo(one.id)?.deadline).toBe('2099-12-15')
+    const same = todos.todos.filter(({ title }) => title === one.title)
+    expect(same.filter(({ done }) => done)).toHaveLength(1)
+    for (const { id } of same) await todos.remove(id)
+  })
   test('springs back and keeps the todo when let go early', async () => {
     const one = await made('Book the dentist')
     const { row } = shown(View)
@@ -231,6 +302,36 @@ function fingerOn(line: HTMLElement | null, part = 'button.body') {
     on.dispatchEvent(event)
   }
 }
+test('is drawn once in each of its columns when it settles with a swipe in both', async () => {
+  const one = await made('Oil the hinge')
+  await todos.change(BY_HAND, one.id, { labels: ['hall', 'shed'] })
+  const { target } = shown(TodosBoard)
+  const lines = () => [...target.querySelectorAll<HTMLElement>(`[data-todo="${one.id}"]`)]
+  for (const line of lines()) {
+    const finger = fingerOn(line)
+    finger('pointerdown', 40)
+    finger('pointermove', 170)
+    finger('pointerup', 180)
+    flushSync()
+  }
+  expect(lines()).toHaveLength(2)
+  await vi.waitFor(() => expect(lines().map((line) => line.classList.contains('done'))).toEqual([true, true]))
+})
+test('a list that outlives its board draws what is stored once the board has gone with a swipe settling', async () => {
+  const one = await made('Sweep the yard')
+  const list = new Shown(shellWorld(() => todos.todos))
+  const target = document.createElement('div')
+  document.body.append(target)
+  const view = mount(TodosBoard, { target, props: { shown: list } })
+  flushSync()
+  const finger = fingerOn(target.querySelector<HTMLElement>(`[data-todo="${one.id}"]`))
+  finger('pointerdown', 40)
+  finger('pointermove', 170)
+  finger('pointerup', 180)
+  void unmount(view)
+  await vi.waitFor(() => expect(todos.todo(one.id)?.done).toBe(true))
+  expect(list.todos.find(({ id }) => id === one.id)?.done).not.toBe(false)
+})
 test('a swipe acts past two fifths of the row or on a quick flick, and only when it is sideways', () => {
   expect(swiped(120, 4, 300)).toBe('done')
   expect(swiped(-120, 4, 300)).toBe('delete')

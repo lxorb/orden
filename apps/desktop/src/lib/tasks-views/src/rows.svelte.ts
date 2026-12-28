@@ -19,6 +19,7 @@ import { DIVIDER, menu, type MenuEntry } from '../../ui-kit/src/api'
 import { distinct, patchTodos, removeTodos, tickTodos } from './acts'
 import { Carrying, type ListsHost } from './carrying.svelte'
 import { listening } from './listening'
+import type { Swiped } from './swipe'
 
 export interface RowsHost extends ListsHost {
   readonly phone?: boolean
@@ -37,7 +38,7 @@ export class TodoRows {
   readonly picking = new Selection()
   readonly carrying: Carrying
   constructor(readonly host: RowsHost) {
-    this.carrying = new Carrying(host, (id) => this.drawn(this.picking.meant(id)))
+    this.carrying = new Carrying(host, (id) => this.meant(id))
   }
   private all(): Todo[] {
     return distinct(this.host.lists().flatMap((list) => list.todos))
@@ -66,13 +67,22 @@ export class TodoRows {
   private drawn(ids: readonly string[]): Todo[] {
     return this.all().filter((one) => ids.includes(one.id))
   }
+  meant(id: string): Todo[] {
+    return this.drawn(this.picking.meant(id))
+  }
   letGo() {
     this.picking.clear()
     const at = document.activeElement
     if (at instanceof HTMLElement && at.closest('[data-todo]')) at.blur()
   }
   tick(id: string, done: boolean): Promise<void> {
-    return tickTodos(this.host.shown, this.drawn(this.picking.meant(id)), done)
+    return tickTodos(this.host.shown, this.meant(id), done)
+  }
+  swiped(todo: Todo, end: Swiped, seen: readonly Todo[]): () => void {
+    const { shown } = this.host
+    const still = shown.still(end === 'done' ? this.meant(todo.id) : [todo])
+    void (end === 'done' ? tickTodos(shown, seen, !todo.done) : this.remove([todo.id]))
+    return still
   }
   async remove(ids: readonly string[]): Promise<void> {
     if (!(await removeTodos(ids))) return

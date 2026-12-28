@@ -22,6 +22,7 @@ import {
   type TodoList,
 } from '../../tasks-model/src/api'
 import { amend, asRecord, isString, stored, stringList } from '../../platform/src/api'
+import { distinct } from './acts'
 import { momentNow } from './now'
 
 export const SORT_NAMES: Readonly<Record<Sort, string>> = {
@@ -72,6 +73,7 @@ export class Shown implements TodoList {
   label = $state<string | null>(ALL_LABELS)
   sort = $state<Sort>('deadline')
   private staying = $state.raw<readonly { readonly id: string }[]>([])
+  private stills = $state.raw<readonly (readonly Todo[])[]>([])
   private day = $state<string | null>(null)
   private placed = $state.raw<Todo | null>(null)
   private panelDone = $state(false)
@@ -130,6 +132,16 @@ export class Shown implements TodoList {
     this.staying = [...this.staying, mine]
     return () => void setTimeout(() => (this.staying = this.staying.filter((one) => one !== mine)), LINGER)
   }
+  still(todos: readonly Todo[]): () => void {
+    this.stills = [...this.stills, todos]
+    return () => {
+      for (const { id } of todos) this.stay(id)()
+      this.stills = this.stills.filter((one) => one !== todos)
+    }
+  }
+  private get all(): readonly Todo[] {
+    return distinct([...this.world.todos(), ...this.stills.flat()])
+  }
   holdPlace(todo: Todo): void {
     if (this.placed?.id !== todo.id) this.placed = todo
   }
@@ -183,11 +195,10 @@ export class Shown implements TodoList {
   }
   get labels(): string[] {
     const everywhere = { label: ALL_LABELS, now: this.now, done: this.showDone, keep: this.kept }
-    return labelsOf(shownTodos(this.world.todos(), everywhere))
+    return labelsOf(shownTodos(this.all, everywhere))
   }
   get todos(): Todo[] {
-    const { filter, takes } = this
-    const all = this.world.todos()
+    const { all, filter, takes } = this
     const own = shownTodos(all, filter, takes)
     const keep = this.kept.filter((id) => !own.some((one) => one.id === id))
     const titleOf = (one: Todo) => (one.id === this.placed?.id ? this.placed.title : one.title)
