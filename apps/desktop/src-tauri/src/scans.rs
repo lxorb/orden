@@ -319,7 +319,9 @@ fn what_the_engine_hands_over_is_read_in_one_place_that_gives_it_back() {
         }
         let text = std::fs::read_to_string(&path).unwrap_or_default();
         for (at, line) in text.lines().enumerate() {
-            let code = line.replace("Option<&mut CefStringList>", "");
+            let unused = line.trim_start().starts_with('_');
+            let code =
+                if unused { line.replace(": Option<&mut CefStringList>", "") } else { line.into() };
             lent += usize::from(code != line);
             if reads.iter().chain(&raw).any(|one| code.contains(one)) {
                 found.push(format!("{name}:{}", at + 1));
