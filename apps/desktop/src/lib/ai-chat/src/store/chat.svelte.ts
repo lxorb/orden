@@ -5,7 +5,7 @@ import { onceLoaded, unawaited, untilLoaded, pressLoaded } from '@orden/contract
 import { prompt } from '../../../ui-kit/src/api'
 import { owes, writing } from '../../../parting/src/api'
 import { workspace, agentMarks } from '../../../workspace/src/api'
-import { answerFreed, claimAnswer, goalFreed } from '../chat/claims'
+import { answerFreed, goalFreed } from '../chat/claims'
 import { until } from '../chat/stopping'
 import { chosenIn } from '../chat/thread-file'
 import {
@@ -31,6 +31,8 @@ import {
   putFields,
   sayStopped,
   storedThread,
+  take,
+  renewals,
   takeBack,
 } from '../chat/threads'
 import {
@@ -61,7 +63,7 @@ import { tasks } from '../commands/tasks.svelte'
 import { chatsUnread, panelKeepsUnread } from '../unread.svelte'
 import { threadMarkdown } from './export'
 import { compactThread, readOutside, toldTurn } from '../chat/transcript'
-import { type Chat as Register, dropped, isAway, type Running, saidNow, type Turn as At, type Word } from '../chat/turn'
+import { type Chat as Register, dropped, type Running, saidNow, type Turn as At, type Word } from '../chat/turn'
 import { turns } from '../chat/turns.svelte'
 import { adoptOldAsk, findParentsOnce } from './adopted'
 import { ANSWER_BEAT, AnswerWrites, KEEP_AT_MOST, KEEP_QUIET } from './answer-writes'
@@ -121,6 +123,7 @@ class Chat implements Panel {
   private readonly draw = onceAFrame(() => this.redraw())
   constructor() {
     turns.drive = (id, was, now) => this.drive(id, was, now)
+    renewals.heard = (thread) => this.renewed(thread)
   }
   get thread(): Thread | null {
     return this.open
@@ -448,10 +451,10 @@ class Chat implements Panel {
     const read = await this.reads.read(id, () => storedThread(held.space, id))
     if (!read || isDeleted(id)) return
     if (turns.isHeld(id)) this.reads.wrote(id)
-    else {
-      if (this.open === held) this.showAgain(held)
-      if (this.watching.has(held)) this.watch(held)
-    }
+  }
+  private renewed(thread: Thread): void {
+    if (this.open === thread) this.showAgain(thread)
+    if (this.watching.has(thread)) this.watch(thread)
   }
   heardWritten(id: string): void {
     this.reads.wrote(id)
@@ -546,7 +549,7 @@ class Chat implements Panel {
     for (const one of dropped(was, now)) one.settle?.(endedBy('stopped'))
     if (turn === was.turn) return
     const thread = this.live.get(id)
-    if (thread && isAway(turn) && !isAway(was.turn)) leaveTo(thread)
+    if (thread && turn.at === 'lost') leaveTo(thread)
     if (thread && was.turn.at === 'asking') void this.changedHead(thread)
     if (turn.at === 'stopping' || !('run' in turn) || turn.at === 'lost') this.stoppers.get(id)?.abort()
     if (turn.at === 'elsewhere') void this.awaitFreed(id, turn)
@@ -564,7 +567,6 @@ class Chat implements Panel {
     }
     const follows = isNew(thread) && thread.provider === providerForNew()?.id
     this.saidEdit.end(id)
-    delete thread.archived
     if (thread === this.open && !word.work) this.trouble = null
     if (!word.work && !ai.provider(thread.provider)) {
       const ended = refused(new Error(NO_PROVIDER))
@@ -576,14 +578,16 @@ class Chat implements Panel {
     }
     word.once?.signal?.addEventListener('abort', stop, { once: true })
     if (word.once?.signal?.aborted) stop()
-    const release = await this.claimed(id, () => tell({ type: 'lost' }))
-    if (release) tell({ type: 'claimed' })
-    if (!release || now() !== 'answering') {
-      release?.()
+    const isClaiming = now() === 'claiming'
+    const taken = isClaiming ? await take(thread, () => tell({ type: 'lost' })).catch(() => null) : null
+    if (taken && turns.of(id).words.some((one) => one.id === word.id && one.at === 'going')) tell({ type: 'claimed' })
+    if (!taken || now() !== 'answering') {
+      taken?.release()
       tell({ type: 'refused' })
       tell({ type: 'settled' })
       return
     }
+    delete thread.archived
     hold(thread)
     unawaited(this.changedHead(thread))
     const stopper = new AbortController()
@@ -597,8 +601,9 @@ class Chat implements Panel {
     this.handBack(thread)
     delete thread.answering
     this.writes.over(thread)
-    if (now() !== 'lost') await this.ended(thread, ended, tell, follows)
-    release()
+    if (now() === 'lost') leaveTo(thread)
+    else await this.ended(thread, ended, tell, follows)
+    taken.release()
     tell({ type: 'settled' })
     word.settle?.(ended)
     this.everything = true
@@ -696,13 +701,6 @@ class Chat implements Panel {
       log('warn', `ai: what waited to be sent could not be read: ${String(error)}`)
       return 0
     }
-  }
-  private async claimed(id: string, lost: () => void): Promise<(() => void) | null> {
-    await this.reads.of(id)
-    const release = turns.of(id).turn.at === 'claiming' ? await claimAnswer(id, lost) : null
-    if (!release || this.reads.isFresh(id)) return release
-    release()
-    return null
   }
   private async due(id: string, turn: At): Promise<void> {
     const thread = await this.held(id)
@@ -864,12 +862,12 @@ class Chat implements Panel {
     void this.does(
       thread,
       (on) => {
-        const asked = checkpoints(thread.turns).at(-1)
-        if (!asked?.draft) return Promise.resolve(endedBy('end'))
-        lend(thread, { turns: thread.turns.slice(0, thread.turns.indexOf(asked)) })
+        const last = checkpoints(thread.turns).at(-1)
+        if (!last?.draft || last.id !== asked.id) return Promise.resolve(endedBy('end'))
+        lend(thread, { turns: thread.turns.slice(0, thread.turns.indexOf(last)) })
         this.everything = true
         this.redraw()
-        return this.sendDraft(thread, asked.draft, on, asked.at)
+        return this.sendDraft(thread, last.draft, on, last.at)
       },
       draft,
     )

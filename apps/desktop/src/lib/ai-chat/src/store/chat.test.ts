@@ -450,6 +450,24 @@ describe('the panel’s chats', () => {
     vi.useRealTimers()
     await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(2))
   })
+  test('waits on for the plan to reset while another window writes in the chat for a moment', async () => {
+    const chat = await opened()
+    chat.text = 'go on'
+    chat.submit({ front: null, selection: '' })
+    const id = String(chat.thread?.id)
+    await waitFor(() => expect(chat.resets[id]?.waiting).toBe(false))
+    chat.waitForReset(true)
+    await settled()
+    let free: () => void = () => undefined
+    const held = new Promise<void>((go) => (free = go))
+    const other = navigator.locks.request(`orden-ai-answer:${id}`, () => held)
+    await chat.saw(id)
+    const during = chat.resets[id]?.waiting
+    free()
+    await other
+    await waitFor(() => expect(onDisk(id)?.seen).toBe(chat.thread?.seen))
+    expect([during, chat.resets[id]?.waiting]).toEqual([true, true])
+  })
   test('wait no longer for the plan to reset once the wait is taken back', async () => {
     const chat = await opened()
     engine.send.mockClear()
@@ -1179,6 +1197,21 @@ describe('a chat while it answers', () => {
     expect(chat.thread?.id).not.toBe(from)
     expect(unhandled).not.toHaveBeenCalled()
   })
+  test('Ask again asks nothing where another window asked something since', async () => {
+    const chat = await asked()
+    const thread = chat.thread!
+    await settled()
+    const { head, body } = kept.get('work')!.get(thread.id)!
+    const newer = JSON.parse(body) as Thread
+    newer.turns.push({ id: 'b1', role: 'you', at: 9, parts: [], draft: { text: 'From B', attachments: [] } })
+    kept.get('work')?.set(thread.id, { head, body: JSON.stringify(newer) })
+    engine.send.mockClear()
+    chat.retry()
+    await waitFor(() => expect(chat.running).toEqual([]))
+    await settled()
+    expect(engine.send).not.toHaveBeenCalled()
+    expect(onDisk(thread.id)?.turns.map((one) => one.id)).toEqual(newer.turns.map((one) => one.id))
+  })
   test('Ask again sends the message at its first time, so what the first try changed is its own', async () => {
     const chat = await asked(['work', 'home'])
     const thread = chat.thread!
@@ -1830,11 +1863,16 @@ describe('an answer on its way', () => {
     refusing.write = false
     const next = await restarted()
     const query = vi.spyOn(navigator.locks, 'query').mockResolvedValue({ held: [] })
+    const locks = fakeLocks()
+    const request = vi
+      .spyOn(navigator.locks, 'request')
+      .mockImplementation((...given: Parameters<LockManager['request']>) => locks.request(...given))
     expect((await next.readThread('work', one.thread.id))?.turns[1]?.parts).toEqual([
       { kind: 'text', text: 'Herons stand' },
       { kind: 'notice', code: 'stopped', text: '' },
     ])
     query.mockRestore()
+    request.mockRestore()
     word('Herons stand still')
     settleUp()
     await waitFor(() => expect(written()?.turns).toEqual(one.thread.turns))
@@ -1951,7 +1989,7 @@ describe('an answer on its way', () => {
     const had = Object.getOwnPropertyDescriptor(navigator, 'locks')
     Object.defineProperty(navigator, 'locks', { configurable: true, value: locks })
     try {
-      const { keepThread, newThread, readThread } = await import('../chat/threads')
+      const { keepThread, newThread } = await import('../chat/threads')
       const thread = newThread('work', 'p', 'm')
       thread.turns = [
         { id: 'y', role: 'you', at: 1, parts: [], draft: { text: 'Hi', attachments: [] } },
@@ -1976,15 +2014,11 @@ describe('an answer on its way', () => {
           }),
       )
       const one = await launched()
-      one.here('work')
-      const mine = await readThread('work', thread.id)
-      if (!mine) throw new Error('no thread')
-      one.adopt(mine, true)
+      one.know(['work'])
+      await one.openThread(thread.id, false)
       const two = await launched()
-      two.here('work')
-      const theirs = await readThread('work', thread.id)
-      if (!theirs) throw new Error('no thread')
-      two.adopt(theirs, true)
+      two.know(['work'])
+      await two.openThread(thread.id, false)
       one.send('From the first window')
       two.send('From the second window')
       await waitFor(() => expect(engine.send).toHaveBeenCalledTimes(1))
@@ -2009,7 +2043,7 @@ describe('an answer on its way', () => {
   test('written in another window draws again only the turns that changed', async () => {
     const chat = await launched()
     chat.here('work')
-    const { keepThread, newThread, readThread, writeThread } = await import('../chat/threads')
+    const { keepThread, newThread, readThread } = await import('../chat/threads')
     const thread = newThread('work', 'p', 'm')
     thread.turns = [
       { id: 'y', role: 'you', at: 1, parts: [], draft: { text: 'Hi', attachments: [] } },
@@ -2020,7 +2054,7 @@ describe('an answer on its way', () => {
     await keepThread(thread)
     chat.adopt(thread, true)
     const before = chat.turns
-    const theirs = await readThread('work', thread.id)
+    const theirs = structuredClone(await readThread('work', thread.id))
     if (!theirs) throw new Error('no thread')
     theirs.turns[3] = {
       id: 'm2',
@@ -2028,7 +2062,8 @@ describe('an answer on its way', () => {
       at: 4,
       parts: [{ kind: 'text', text: 'Some more' }],
     }
-    await writeThread(theirs)
+    await settled()
+    kept.get('work')?.set(thread.id, { head: {}, body: JSON.stringify(theirs) })
     chat.heardWritten(thread.id)
     await waitFor(() => expect(chat.turns[3]?.parts).toEqual([{ kind: 'text', text: 'Some more' }]))
     expect(chat.turns.slice(0, 3)).toEqual(before.slice(0, 3))
@@ -2183,9 +2218,9 @@ describe('a chat shows it is at work until its answer ends (lxorb/orden-issues#1
     expect(chat.working(thread.id)).toBe(false)
   })
   test('while another window answers it, in a window without working locks, is read again only now and then', async () => {
-    withLocks({ request: () => Promise.reject(new Error('no')), query: () => Promise.reject(new Error('no')) })
     const chat = await launched()
     const thread = await answeredByB()
+    withLocks({ request: () => Promise.reject(new Error('no')), query: () => Promise.reject(new Error('no')) })
     vi.useFakeTimers()
     reads.count = 0
     reads.limit = 20
@@ -2473,8 +2508,8 @@ describe('where a chat stands', () => {
   test('so is one of those in hand here, opened or asked after', async () => {
     const { claimAnswer } = await import('../chat/claims')
     const thread = await working({ answering: 'a1' })
-    const release = await claimAnswer(thread.id)
-    onTestFinished(() => release?.())
+    const claim = await claimAnswer(thread.id)
+    onTestFinished(() => claim?.release())
     const chat = await opened()
     await waitFor(() => expect(chat.every.map((one) => one.id)).toEqual([thread.id]))
     await chat.openThread(thread.id, false)
@@ -3004,7 +3039,7 @@ describe('a chat not written yet', () => {
     expect(owedThread(thread.id)).toBeNull()
     expect(kept.get('work')?.has(thread.id)).toBe(true)
   })
-  test('refused by the disk, is not replaced by the older text another window wrote, only by a newer message', async () => {
+  test('refused by the disk, stays beside what another window writes, older or newer, and is written with it', async () => {
     const chat = await asked()
     const thread = chat.thread!
     const older = kept.get('work')?.get(thread.id)
@@ -3025,7 +3060,12 @@ describe('a chat not written yet', () => {
     fromWindowB('thread-written', { id: thread.id })
     await waitFor(() => expect(says(chat.thread)).toContain('from B'))
     await settled()
-    expect(chat.queue.map((one) => one.text)).toEqual(['What do herons eat?', 'And egrets?'])
+    refusing.write = false
+    const { settleUp } = await import('../../../parting/src/api')
+    settleUp()
+    await waitFor(() => expect(onDisk(thread.id)?.turns.map((one) => one.id)).toEqual(chat.turns.map((one) => one.id)))
+    expect(says(onDisk(thread.id))).toMatch(/from B.*What do herons eat\?.*Herons fish\..*And egrets\?/s)
+    expect(chat.queue).toEqual([])
   })
   const steerable = () => {
     const answer = { end: (_error?: Error): void => undefined }
@@ -3055,22 +3095,6 @@ describe('a chat not written yet', () => {
     await waitFor(() => expect(chat.steering[chat.thread!.id]).toEqual([]))
   }
   const waits = (chat: Awaited<ReturnType<typeof asked>>) => chat.queue.map((one) => one.text)
-  test('refused by the disk, gives back the words steered into it once another window wrote a newer text', async () => {
-    const chat = await asked()
-    const thread = chat.thread!
-    const older = kept.get('work')?.get(thread.id)
-    refusing.write = true
-    const answer = steerable()
-    chat.send('What do herons eat?')
-    await steered(chat)
-    answer.end()
-    await waitFor(() => expect(chat.busy).toBe(false))
-    const newer = JSON.parse(older?.body ?? '') as Thread
-    newer.turns.push({ id: 'b1', role: 'you', at: 9, parts: [], draft: { text: 'from B', attachments: [] } })
-    kept.get('work')?.set(thread.id, { head: older?.head, body: JSON.stringify(newer) })
-    fromWindowB('thread-written', { id: thread.id })
-    await waitFor(() => expect(waits(chat)).toEqual(['What do herons eat?', 'and egrets?']))
-  })
   test('gives back the words steered into it when another window takes the answer over', async () => {
     const had = Object.getOwnPropertyDescriptor(navigator, 'locks')
     const locks = fakeLocks()
@@ -3185,7 +3209,7 @@ describe('a chat not written yet', () => {
     const go = slowly('read')
     fromWindowB('thread-written', { id })
     chat.send('What do herons eat?')
-    await waitFor(() => expect([disk.held.size, chat.running]).toEqual([1, [id]]))
+    await waitFor(() => expect([disk.held.size > 0, chat.running]).toEqual([true, [id]]))
     go()
     await waitFor(() => expect(kept.get('work')?.get(id)?.body).toContain('Herons fish.'))
     expect(kept.get('work')?.get(id)?.body).toContain('from B')

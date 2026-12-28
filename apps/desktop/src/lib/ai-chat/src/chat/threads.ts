@@ -3,7 +3,6 @@ import {
   isRecord,
   isString,
   isNative,
-  found,
   inTurn,
   invoke,
   log,
@@ -21,8 +20,9 @@ import {
   type Mode,
   type Thread,
   type ThreadHead,
+  type Turn,
 } from '../../../ai-providers/src/api'
-import { answerFreed, claimAnswer, isPursued, stillAnswering, whoAnswers } from './claims'
+import { answerFreed, type Claim, claimAnswer, isPursued, whoAnswers } from './claims'
 import { forgetLeft, leaveDeleted, leaveThread, leftBefore, otherWindowLeft, withLeft } from './left'
 import { eachAlone, owes } from '../../../parting/src/api'
 import { aliveIn, answeredLately, asWritten, headIn, headOf, threadIn } from './thread-file'
@@ -42,14 +42,48 @@ export function isHere(thread: Thread): Thread {
   stands(theOne(thread) === thread, 'one object for each chat')
   return thread
 }
-function renewed(read: Thread, keptSince: boolean): Thread {
-  const one = theOne(read)
-  if (one === read || turns.isHeld(read.id) || keptSince) return one
-  if (owed.has(read.id) && read.turns.every((turn) => one.turns.some(({ id }) => id === turn.id))) return one
-  paid(read.id, false)
-  for (const name of Object.keys(one)) if (!(name in read)) Reflect.deleteProperty(one, name)
-  turns.step(read.id, { type: 'file', ids: askedIn(read), whole: true })
-  return Object.assign(one, read)
+interface Base {
+  text: string | null
+  elsewhere: boolean
+  goal: string | undefined
+  fields: Fields
+}
+const bases = new WeakMap<Thread, Base>()
+export const renewals = { heard: (_thread: Thread): void => undefined }
+const turnsIn = (value: unknown): Map<string, string> =>
+  new Map(threadIn(value, true)?.turns.map((turn) => [turn.id, JSON.stringify(turn)]))
+function bothTurns(one: Thread, { thread: read, value }: File, base: string | null): Turn[] {
+  const written = asWritten(one)
+  const [was, theirs, ours] = [turnsIn(parsed(base)), turnsIn(value), turnsIn(copied(written))]
+  const file = new Map(read.turns.map((turn) => [turn.id, turn]))
+  const isNewHere = ({ id }: Turn) => !was.has(id) && !theirs.has(id)
+  const isTheirs = ({ id }: Turn) => was.get(id) !== theirs.get(id)
+  const mine = written.turns.flatMap((turn) => {
+    if (isNewHere(turn)) return turn
+    return isTheirs(turn) || ours.get(turn.id) === was.get(turn.id) ? (file.get(turn.id) ?? []) : turn
+  })
+  const end = mine.map(isNewHere).lastIndexOf(false) + 1
+  const added = read.turns.filter((turn) => isTheirs(turn) && !ours.has(turn.id))
+  return [...mine.slice(0, end), ...added, ...mine.slice(end)]
+}
+function renew(one: Thread, file: File): void {
+  const { thread: read, text, elsewhere } = file
+  const base = bases.get(one)
+  const goal = read.goal?.state
+  if (base?.text === text && base.elsewhere === elsewhere && base.goal === goal) return
+  const isOwed = owed.has(one.id)
+  const both = isOwed && base?.text !== null ? bothTurns(one, file, base?.text ?? null) : read.turns
+  const fields = isOwed ? changedHere(one) : {}
+  const isWritten = JSON.stringify(both) === JSON.stringify(read.turns)
+  if (one !== read) {
+    for (const name of Object.keys(one)) if (!(name in read)) Reflect.deleteProperty(one, name)
+    Object.assign(one, read, { turns: both })
+  }
+  bases.set(one, { text, elsewhere, goal, fields: ownFields(one) })
+  putFields(one, fields)
+  if (isWritten && !Object.keys(changedHere(one)).length) paid(one.id, false)
+  turns.step(one.id, { type: 'file', ids: askedIn(read), whole: isWritten })
+  renewals.heard(one)
 }
 export function newThread(
   space: string,
@@ -108,13 +142,6 @@ function answerOthers(): void {
   })
 }
 type Fields = Record<string, unknown>
-interface Asked {
-  change: string
-  fields: Fields
-  kept: () => void
-  done: Promise<void>
-}
-const asked = new Map<string, Asked>()
 const CHOSEN = ['provider', 'model', 'effort', 'fast'] as const
 export function putFields(thread: Thread, fields: Fields): void {
   const held = thread.own?.provider === undefined ? null : thread.own
@@ -139,49 +166,6 @@ export function takeBack(thread: Thread): void {
   Object.assign(thread, thread.own)
   if (!thread.fast) delete thread.fast
   delete thread.own
-}
-function askFields({ id, space }: Thread, fields: Fields): void {
-  let one = asked.get(id)
-  if (!one) {
-    let kept = (): void => undefined
-    const done = new Promise<void>((resolve) => (kept = resolve))
-    one = { change: '', fields: {}, kept, done }
-    asked.set(id, one)
-    unawaited(untilKept(space, id, one))
-  }
-  one.change = crypto.randomUUID()
-  one.fields = { ...one.fields, ...fields }
-  tellFields(id, one)
-}
-function tellFields(id: string, { change, fields }: Asked): void {
-  void windows.ask('thread-fields', { id, fields }, change).then((kept) => {
-    if (kept && asked.get(id)?.change === change) fieldsKept(id)
-  })
-}
-async function untilKept(space: string, id: string, one: Asked): Promise<void> {
-  const waiting = () => asked.get(id) === one
-  const kept = async () => {
-    await Promise.race([one.done, answerFreed(id)])
-    const mine = waiting() && (await claimAnswer(id))
-    try {
-      const read = mine ? await readThread(space, id).catch(() => undefined) : undefined
-      if (!waiting()) return true
-      if (!mine || turns.isAway(id)) tellFields(id, one)
-      else if (read !== undefined) {
-        if (read) await keepThread(read).catch(() => undefined)
-        fieldsKept(id)
-        return true
-      }
-      return null
-    } finally {
-      if (mine) mine()
-    }
-  }
-  await found(kept, { waits: KEEP_WAITS })
-}
-function fieldsKept(id: string): void {
-  asked.get(id)?.kept()
-  asked.delete(id)
 }
 const heardOf = (kind: string) => (listener: (id: string) => void) =>
   windows.hear(kind, ({ id }) => {
@@ -208,13 +192,12 @@ export function otherWindowDeleted(listener: (id: string) => void): () => void {
 const HERE_ONLY = { own: undefined, answering: undefined }
 const ownFields = (thread: Thread): Fields => copied({ ...thread, ...thread.own, ...HERE_ONLY, turns: undefined })
 export function leaveTo(thread: Thread): void {
-  readHere.set(thread.id, ownFields(thread))
+  bases.set(thread, { text: null, elsewhere: false, goal: undefined, fields: ownFields(thread) })
+  paid(thread.id, false)
 }
-const readHere = new Map<string, Fields>()
 function changedHere(thread: Thread): Fields {
   const fields = ownFields(thread)
-  const read = readHere.get(thread.id) ?? fields
-  readHere.set(thread.id, fields)
+  const read = bases.get(thread)?.fields ?? {}
   const gone = Object.keys(read).filter((name) => !(name in fields))
   return Object.fromEntries([
     ...Object.entries(fields).filter(([name, value]) => JSON.stringify(value) !== JSON.stringify(read[name])),
@@ -229,27 +212,112 @@ interface Shelf {
 }
 export const askedIn = ({ turns, own }: Thread): string[] =>
   (own?.turns ?? turns).flatMap(({ draft }) => draft?.id ?? [])
-async function lay({ put }: Shelf, thread: Thread): Promise<void> {
-  const ids = askedIn(thread)
-  await put(thread.id, jsonOf(thread), [{ ...headOf(thread), ...aliveIn(thread) }])
-  turns.step(thread.id, { type: 'file', ids, whole: false })
+class Hand {
+  private constructor(
+    private readonly claim: Claim,
+    private readonly store: Shelf,
+    readonly text: string | null,
+  ) {}
+  static async on(store: Shelf, id: string, lost?: () => void): Promise<Hand | null> {
+    const claim = await claimAnswer(id, lost)
+    if (!claim) return null
+    try {
+      return new Hand(claim, store, (await store.read(id)) ?? null)
+    } catch (error) {
+      claim.release()
+      throw error
+    }
+  }
+  async put(given: Thread): Promise<boolean> {
+    if (!(await this.claim.still())) return false
+    const thread = asWritten(given)
+    const { id } = thread
+    const [ids, text, fields] = [askedIn(thread), jsonOf(thread), ownFields(given)]
+    await this.store.put(id, text, [{ ...headOf(thread), ...aliveIn(thread) }])
+    bases.set(given, { text, elsewhere: false, goal: thread.goal?.state, fields })
+    turns.step(id, { type: 'file', ids, whole: false })
+    return true
+  }
+  release(): void {
+    this.claim.release()
+  }
+}
+interface Share {
+  users: number
+  lost: Set<() => void>
+  hand: Promise<Hand | null>
+}
+const shares = new Map<string, Share>()
+async function handOn(thread: Thread, lost: () => void): Promise<Hand | null> {
+  const { id, space } = thread
+  const hand = await Hand.on(await shelf(space), id, lost)
+  try {
+    const base = bases.get(thread)
+    const isKnown = !hand?.text || (hand.text === base?.text && !base.elsewhere)
+    const file = isKnown ? null : await fileOf(space, id)
+    if (file) renew(thread, file)
+    if (!file?.elsewhere) return hand
+  } catch (error) {
+    hand?.release()
+    throw error
+  }
+  hand?.release()
+  return null
+}
+export interface Taken {
+  put: () => Promise<boolean>
+  release: () => void
+}
+export async function take(thread: Thread, lost: () => void = () => undefined): Promise<Taken | null> {
+  const { id } = isHere(thread)
+  const share = shares.get(id) ?? { users: 0, lost: new Set(), hand: Promise.resolve(null) }
+  if (!share.users) {
+    share.hand = handOn(thread, () => {
+      drop()
+      for (const run of share.lost) run()
+    })
+    shares.set(id, share)
+  }
+  const drop = () => shares.get(id) === share && shares.delete(id)
+  share.users++
+  share.lost.add(lost)
+  let hand: Hand | null = null
+  try {
+    hand = await share.hand
+  } finally {
+    if (!hand) drop()
+  }
+  let isOver = false
+  const release = () => {
+    if (isOver) return
+    isOver = true
+    share.lost.delete(lost)
+    if (--share.users) return
+    drop()
+    hand?.release()
+  }
+  return hand && { put: () => hand.put(thread), release }
 }
 async function landLeft(space: string, store: Shelf): Promise<void> {
-  const answering = await whoAnswers()
   for (const left of leftBefore()) {
     const { id, value } = left
-    if ((value.space ?? space) !== space || answering(id) === 'there') continue
-    if (value.deleted === true) {
-      await store.put(id, null, [])
-      removed.set(id, null)
-      windows.say('thread-deleted', { id, space })
-    } else {
-      const file = parsed((await store.read(id)) ?? null)
-      if (!file && !value.space) continue
-      const thread = threadIn(withLeft(file, left))
-      if (thread) await lay(store, thread)
+    const hand = (value.space ?? space) === space ? await Hand.on(store, id) : null
+    if (!hand) continue
+    try {
+      const file = parsed(hand.text)
+      if (value.deleted === true) {
+        await store.put(id, null, [])
+        removed.set(id, null)
+        windows.say('thread-deleted', { id, space })
+      } else if (!file && !value.space) continue
+      else {
+        const thread = threadIn(withLeft(file, left))
+        if (thread) await hand.put(thread)
+      }
+      left.over()
+    } finally {
+      hand.release()
     }
-    left.over()
   }
 }
 async function shelf(space: string): Promise<Shelf> {
@@ -369,16 +437,17 @@ async function fileOf(space: string, id: string): Promise<File | null> {
     const elsewhere = at === 'there' || (at === 'unknown' && answeredLately(value))
     if (!marked || elsewhere) {
       const thread = threadIn(value, elsewhere)
+      if (thread?.goal?.state === 'pursuing' && !(await isPursued(id))) thread.goal.state = 'paused'
       return thread && { thread, value, text, elsewhere }
     }
     over = text
   }
 }
 export async function threadCopy(space: string, id: string): Promise<Thread | null> {
-  const here = owedThread(id)
-  if (here) return copied(here)
+  const here = owed.get(id)?.thread
+  if (here && !turns.isAway(id)) return copied(here)
   const file = await fileOf(space, id)
-  if (file) putFields(file.thread, asked.get(id)?.fields ?? {})
+  if (file && here) putFields(file.thread, changedHere(here))
   return file?.thread ?? null
 }
 export async function readThread(space: string, id: string): Promise<Thread | null> {
@@ -389,13 +458,12 @@ export async function readThread(space: string, id: string): Promise<Thread | nu
     return null
   }
   const { thread, value, text, elsewhere } = file
-  if (thread.goal?.state === 'pursuing' && !(await isPursued(id))) thread.goal.state = 'paused'
+  const wasAway = turns.isAway(id)
   keeps.set(id, keeps.get(id) ?? 0)
-  const fields = ownFields(thread)
-  putFields(thread, asked.get(id)?.fields ?? {})
-  const one = renewed(thread, kept !== keeps.get(id))
+  const one = theOne(thread)
+  if (!shares.has(id) && kept === keeps.get(id)) renew(one, file)
   turns.step(id, { type: elsewhere ? 'taken' : 'freed' })
-  if (elsewhere) readHere.set(id, fields)
+  if (wasAway && !turns.isAway(id) && owed.has(id)) unawaited(keepThread(one).catch(() => undefined))
   carryAlways(value, text, one)
   return one
 }
@@ -424,14 +492,14 @@ function paid(id: string, written: boolean): void {
 }
 owes('end', () => {
   eachAlone(owed.values(), ({ thread }) => {
-    if (!removed.has(thread.id)) leaveThread(thread)
+    if (!removed.has(thread.id) && !turns.isAway(thread.id)) leaveThread(thread)
   })
   eachAlone(removed, ([id, going]) => {
     if (going) leaveDeleted(id, going.space)
   })
 })
 export function owedThread(id: string): Thread | null {
-  return owed.get(id)?.thread ?? null
+  return turns.isAway(id) ? null : (owed.get(id)?.thread ?? null)
 }
 export function onceKept(id: string, run: (written: boolean) => void): boolean {
   return !!owed.get(id)?.then.push(run)
@@ -444,14 +512,7 @@ export async function storedThread(space: string, id: string): Promise<Thread | 
   return readThread(space, id)
 }
 export function keepOwed(): Promise<void>[] {
-  return [
-    ...[...owed.values()].map(({ thread }) => writing.get(thread.id) ?? keepThread(thread)),
-    ...[...asked.values()].map((one) => one.done),
-  ]
-}
-export async function writeThread(given: Thread): Promise<void> {
-  const thread = asWritten(given)
-  await lay(await shelf(thread.space), thread)
+  return [...owed.values()].map(({ thread }) => writing.get(thread.id) ?? keepThread(thread))
 }
 const removed = new Map<string, { space: string; done: Promise<void> } | null>()
 export const isDeleted = (id: string): boolean => removed.has(id)
@@ -482,24 +543,43 @@ export function deleteThread(space: string, id: string): Promise<void> {
   return done
 }
 const writing = new Map<string, Promise<void>>()
+async function onceFreed({ space, id }: Thread): Promise<void> {
+  if (!(await answerFreed(id))) return
+  const one = await readThread(space, id)
+  if (one && owed.has(id) && !turns.isAway(id)) await keepThread(one)
+}
 async function writeOwed(thread: Thread): Promise<void> {
-  const { id } = thread
+  const { id, space } = thread
+  let taken: Taken | null = null
   try {
+    taken = await (turns.isAway(id) ? null : take(thread))
+    if (!taken) {
+      const look = () => readThread(space, id).catch(() => null)
+      await look()
+      const fields = changedHere(thread)
+      if (Object.keys(fields).length)
+        unawaited(windows.ask('thread-fields', { id, fields }).then((isKept) => (isKept ? look() : null)))
+      unawaited(onceFreed(thread).catch(() => undefined))
+      keeping.again()
+      return
+    }
     let at: number | undefined
-    let written: boolean
     do {
       at = keeps.get(id)
-      written = await stillAnswering(id)
-      if (!written) continue
-      await writeThread(owedThread(id) ?? thread)
+      if (!(await taken.put())) {
+        keeping.again()
+        return
+      }
       windows.say('thread-written', { id })
     } while (keeps.get(id) !== at && !removed.has(id))
     writing.delete(id)
-    if (keeps.get(id) === at) paid(id, written)
+    if (keeps.get(id) === at) paid(id, true)
   } catch (error) {
-    writing.delete(id)
     keeping.again()
     throw error
+  } finally {
+    writing.delete(id)
+    taken?.release()
   }
 }
 export function keepThread(thread: Thread): Promise<void> {
@@ -509,11 +589,6 @@ export function keepThread(thread: Thread): Promise<void> {
   }
   isHere(thread)
   answerOthers()
-  if (turns.isAway(thread.id)) {
-    const fields = changedHere(thread)
-    if (Object.keys(fields).length) askFields(thread, fields)
-    return Promise.resolve()
-  }
   owe(thread)
   const done = writing.get(thread.id) ?? writeOwed(thread)
   writing.set(thread.id, done)

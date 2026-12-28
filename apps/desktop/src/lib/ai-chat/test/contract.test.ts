@@ -356,23 +356,23 @@ function stepsOf(world: World): Step[] {
     if (turn.at === 'limited') go('wait', { type: 'wait' })
     if (turn.at === 'waiting') go('unwait', { type: 'unwait' })
     const isTaken = world.owner !== null && world.owner !== at
+    const read = one.owed ? union(world.file, memory) : world.file
+    const both = { memory: read, owed: read.length > world.file.length }
+    const file: TurnEvent = { type: 'file', ids: world.file, whole: !both.owed }
     if (!isHeld(turn) && turn.at !== 'lost') {
-      const keeps = one.owed && world.file.every((id) => memory.includes(id))
-      const file: TurnEvent[] = keeps ? [] : [{ type: 'file', ids: world.file, whole: true }]
-      const mine = keeps ? {} : { memory: world.file, owed: false }
-      if (isTaken) change('reads, marked', at, {}, mine, ...file, { type: 'taken' })
-      change('reads, unmarked', at, {}, mine, ...file, { type: 'freed' })
+      if (isTaken) change('reads, marked', at, {}, both, file, { type: 'taken' })
+      change('reads, unmarked', at, {}, both, file, { type: 'freed' })
     }
     if (turn.at === 'claiming' && world.faults)
       go('loses what it claims', { type: 'lost', run }, {}, { faults: world.faults - 1 })
     if (turn.at === 'claiming') {
-      const isFresh = world.file.every((id) => memory.includes(id))
-      if (isTaken || !isFresh) go('is refused', { type: 'refused', run })
+      const runs = words.find((word) => word.at === 'going')?.id ?? ''
+      if (isTaken || world.file.includes(runs)) go('is refused', { type: 'refused', run })
       else {
         law(one.runs === null, 'what a turn borrowed is back before the next')
-        const runs = words.find((word) => word.at === 'going')?.id ?? null
         const isAgain = world.said[Number(runs)] === 'again'
-        go('claims', { type: 'claimed', run }, { runs, old: isAgain ? memory : null }, { owner: at })
+        const mine = { ...both, runs, old: isAgain ? read : null }
+        change('claims and reads', at, { owner: at }, mine, file, { type: 'claimed', run })
       }
     }
     if (turn.at === 'withdrawn') go('lets the claim go', { type: 'settled', run })
@@ -396,21 +396,29 @@ function stepsOf(world: World): Step[] {
       go('ends', { type: 'end', run, until: null, ids: ours }, over, { told })
       go('is at its limit', { type: 'end', run, until: 7, ids: ours }, over, { told })
     }
-    if (turn.at === 'lost') go('settles without its lock', { type: 'settled', run }, over, { told })
+    if (turn.at === 'lost') go('settles without its lock', { type: 'settled', run }, { ...over, owed: false }, { told })
     if (isHeld(turn)) {
       law(world.owner === at, 'only the window with the lock writes')
-      const file = union(world.file, ours)
-      go('writes', { type: 'file', ids: file, whole: false }, { owed: false }, { file })
+      go('writes', { type: 'file', ids: ours, whole: false }, { owed: false }, { file: ours })
     }
     if (turn.at === 'ending') {
       go('settles', { type: 'settled', run }, { owed: !memory.every((id) => world.file.includes(id)) })
       if (world.faults) {
-        const file = union(world.file, memory)
-        go('writes and never hears', { type: 'settled', run }, { owed: true }, { file, faults: world.faults - 1 })
+        go(
+          'writes and never hears',
+          { type: 'settled', run },
+          { owed: true },
+          { file: memory, faults: world.faults - 1 },
+        )
       }
     }
-    if (one.owed && !isTaken && !isHeld(turn) && world.file.every((id) => memory.includes(id)))
-      go('writes what it owed', { type: 'file', ids: memory, whole: false }, { owed: false }, { file: memory })
+    if (one.owed && !isTaken && !isHeld(turn))
+      go(
+        'writes what it owed',
+        { type: 'file', ids: read, whole: false },
+        { memory: read, owed: false },
+        { file: read },
+      )
     if (!world.faults) continue
     const faults = world.faults - 1
     const owner = world.owner === at ? null : world.owner

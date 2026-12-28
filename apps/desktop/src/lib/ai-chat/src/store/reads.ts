@@ -5,12 +5,6 @@ export class Reads {
   private readonly stale = new Set<string>()
   private readonly underway = new Map<string, Read>()
   constructor(private readonly came: (thread: Thread) => void) {}
-  of(id: string): Read | undefined {
-    return this.underway.get(id)
-  }
-  isFresh(id: string): boolean {
-    return !this.stale.has(id) && !this.underway.has(id)
-  }
   wrote(id: string): void {
     this.stale.add(id)
   }

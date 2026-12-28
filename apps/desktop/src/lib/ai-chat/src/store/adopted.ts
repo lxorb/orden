@@ -1,5 +1,5 @@
 import { amend, inTurn, stored, type StoredKey, without } from '../../../platform/src/api'
-import { findParents, readThread, threadText, writeThread } from '../chat/threads'
+import { findParents, keepThread, readThread, threadText } from '../chat/threads'
 import { ANSWER_BEAT } from './answer-writes'
 import { OLD_KEY, oldSpaces, threadFromAsk } from './migrate'
 import { providerForNew } from './models.svelte'
@@ -13,7 +13,7 @@ export async function adoptOldAsk(space: string): Promise<void> {
     if (old === undefined || !provider) return
     const thread = threadFromAsk(old, space, provider.id, provider.model)
     const id = `ask-${space}`
-    if (thread && !(await threadText(space, id))) await writeThread({ ...thread, id })
+    if (thread && !(await threadText(space, id))) await keepThread({ ...thread, id })
     else if (thread && !(await readThread(space, id))) return
     amend(OLD_KEY, (was) => {
       const rest = without(oldSpaces(was()), space)
