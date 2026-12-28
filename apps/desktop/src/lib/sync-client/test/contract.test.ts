@@ -372,8 +372,7 @@ describe('how soon what changed here goes up (#2280)', () => {
     cadence.go()
     expect(runs).toHaveLength(1)
     runs[0]?.()
-    await new Promise((settled) => setTimeout(settled, 0))
-    expect(runs).toHaveLength(2)
+    await vi.waitFor(() => expect(runs).toHaveLength(2))
     cadence.stop()
   })
   test('while the account answers and the hub is not open, the next pass is never more than 5 s away', () => {

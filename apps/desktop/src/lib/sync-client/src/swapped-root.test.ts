@@ -4,9 +4,9 @@ import { Clock, ReferenceAccount } from '@orden/sync-core/sim'
 import { providePort } from '@orden/contracts'
 import { ONE, recentLog, rootIdentity, rootIdOf } from '../../platform/src/api'
 import type { RootDisk } from './root-disk'
+import { hearing } from '../test/hearing'
 import { noteOf } from '../test/note-of'
 import { firstPass, freshDevice, leftFrom, restarted, rootKey, saidIn, type LeftKnown } from '../test/sim-device'
-import { watchFolders } from './api'
 
 const LOCAL = 'local-1'
 
@@ -18,7 +18,6 @@ interface Drive {
 interface At {
   id: string | null
   list: () => unknown[]
-  heard: (news: unknown) => void
   after: number
   run: (() => void) | null
   refuses: 'nothing' | 'watch' | 'list'
@@ -26,7 +25,6 @@ interface At {
 const at = vi.hoisted((): At => ({
   id: 'drive',
   list: () => [],
-  heard: () => undefined,
   after: 0,
   run: null,
   refuses: 'nothing',
@@ -107,31 +105,13 @@ async function world(names: readonly string[] = NAMES, device = 'here', id = 'si
     step()
     return ask(route, body, space).then((answer) => (step(), answer))
   }
-  let once: () => void = () => undefined
-  const watch = async (one: typeof engine) => {
-    const watching = await watchFolders({
-      engine: one,
-      ready: () => true,
-      tell: () => undefined,
-      hear: (heard) => {
-        at.heard = (news) => heard(news as Parameters<typeof heard>[0])
-        return Promise.resolve(() => undefined)
-      },
-      changed: () => once(),
-    })
-    return { watching, heard: at.heard }
-  }
-  let watched = await watch(engine)
+  let watched = await hearing({ engine })
   const stop = () => {
-    watched.watching.stop()
+    watched.stop()
     engine.stop()
   }
   onTestFinished(stop)
-  const hear = (news: object) =>
-    new Promise<void>((done) => {
-      once = done
-      watched.heard({ root, changes: [], scan: false, gone: false, ...news })
-    })
+  const hear = (news: object) => watched.say({ root, ...news })
   const pass = async () => {
     if (at.refuses !== 'watch') await hear({ scan: true })
     for (let round = 0; round < 3; round += 1) await engine.pass(id)
@@ -139,7 +119,9 @@ async function world(names: readonly string[] = NAMES, device = 'here', id = 'si
   const restart = async () => {
     stop()
     engine = await restarted(here, engine)
-    watched = await watch(engine)
+    const { rootId } = space()
+    if (at.refuses !== 'watch') watched = await hearing({ engine })
+    return rootId
   }
   const space = () => {
     const found = engine.core.spaces.get(id)
@@ -670,8 +652,7 @@ describe('a root that was never written down, as after the update,', () => {
     if (!recorded) one.engine().core.owe('meta', rootKey('sim'))
     await one.engine().core.commit()
     at.refuses = refuses
-    await one.restart()
-    expect(one.space().rootId).toBe(recorded ? 'drive' : null)
+    expect(await one.restart()).toBe(recorded ? 'drive' : null)
     return one
   }
   test.each([

@@ -76,11 +76,16 @@ def worst(ground: Image.Image, ink: list[int], alpha: float) -> float:
             return found
     return 21.0
 def readable(page: Any, where: str, floor: float = 4.5) -> None:
-    still(page)
-    words = page.evaluate(WORDS)
-    bare = page.add_style_tag(content=WORDLESS)
-    picture = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
-    bare.evaluate("(one) => one.remove()")
+    for _ in range(20):
+        still(page)
+        words = page.evaluate(WORDS)
+        bare = page.add_style_tag(content=WORDLESS)
+        picture = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
+        bare.evaluate("(one) => one.remove()")
+        if page.evaluate(WORDS) == words:
+            break
+    else:
+        DRIVE.wrong(f"{where}: the words never came to rest")
     DRIVE.check(len(words) > 5, f"{where}: only {len(words)} words to read")
     faint = {}
     for one in words:

@@ -31,7 +31,7 @@ function engineWithOneSpace() {
   let open = true
   const store = {
     read: async (gets: readonly unknown[]) => {
-      await new Promise((settle) => setTimeout(settle, 5))
+      await Promise.resolve()
       if (!open) throw new Error('the sync store is not open')
       return gets.map(() => ({ key: 'first', value: 1 }))
     },

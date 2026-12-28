@@ -247,7 +247,7 @@ describe('one engine per browser', () => {
       second = true
       return leading
     })
-    await new Promise((settle) => setTimeout(settle, 30))
+    await vi.waitFor(async () => expect((await navigator.locks.query()).pending).toHaveLength(1))
     expect(second).toBe(false)
     first?.release()
     const leading = await waiting

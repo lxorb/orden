@@ -1,14 +1,14 @@
 import '../../sync-ports'
-import type { SpaceNews } from '@orden/contracts'
 import { hash32 } from '@orden/sync-core'
 import { Clock, ReferenceAccount } from '@orden/sync-core/sim'
 import { describe, expect, test, vi } from 'vitest'
+import { hearing } from '../test/hearing'
 import { freshDevice, leftFrom, type LeftKnown } from '../test/sim-device'
 import { firstPass } from './migrate'
 
 const at = vi.hoisted(() => ({ list: (): unknown[] => [] }))
 vi.mock('../../crate/src/api', () => ({ scanSpace: () => Promise.resolve(at.list()) }))
-const { scanned, watchFolders } = await import('./watching')
+const { scanned } = await import('./watching')
 const ROOT = '/fresh/here'
 type Way = 'will not stat' | 'will not list' | 'will not read'
 const under = (path: string, top: string) => path === top || path.startsWith(`${top}/`)
@@ -227,31 +227,11 @@ describe('a note renamed to a name Orden does not show', () => {
     })
     const how = { engine, ready: () => true, changed: () => undefined }
     const look = () => scanned(how, HERE)
-    let heard: (news: SpaceNews) => void = () => undefined
-    const tell = vi.fn()
-    const heardBy = async (hears: () => unknown) => {
-      tell.mockClear()
-      const done = await hears()
-      await vi.waitFor(() => {
-        expect(tell).toHaveBeenCalled()
-      })
-      return done
-    }
-    const hear = (hears: typeof heard) => {
-      heard = hears
-      return Promise.resolve(() => undefined)
-    }
-    const open = () => heardBy(() => watchFolders({ ...how, hear, tell }))
+    const open = () => hearing({ engine })
     const move = (from: string, to: string) => disk.move(`${HERE}/${from}`, `${HERE}/${to}`)
-    const batch = (changes: SpaceNews['changes']) =>
-      heardBy(() => {
-        heard({ root: HERE, changes, scan: false, gone: false })
-      })
-    const told = async (from: string, to: string, kind: 'renamed' | 'created') => {
+    const told = (from: string, to: string, kind: 'renamed' | 'created') => {
       const path = `${HERE}/${to}`
-      const one = stamped(path, disk.files.get(path) ?? '')
-      const change = kind === 'renamed' ? { ...one, kind, from: `${HERE}/${from}` } : { ...one, kind }
-      await batch([change])
+      return { ...stamped(path, disk.files.get(path) ?? ''), kind, from: `${HERE}/${from}` }
     }
     expect(await firstPass(engine.core, here.space(), null)).toBe(true)
     await engine.pass('sim')
@@ -263,7 +243,7 @@ describe('a note renamed to a name Orden does not show', () => {
     }
     await passes()
     const live = async () => (await account.view()).entries.map((one) => one.id)
-    return { account, here, there, disk, engine, look, open, move, told, batch, stamped, passes, live }
+    return { account, here, there, disk, engine, look, open, move, told, passes, live }
   }
   type Two = Awaited<ReturnType<typeof twoOf>>
   const WAYS: [string, (two: Two, from: string, to: string) => Promise<void>][] = [
@@ -277,9 +257,9 @@ describe('a note renamed to a name Orden does not show', () => {
     [
       'open',
       async ({ open, move, told }, from, to) => {
-        await open()
+        const { say } = await open()
         await move(from, to)
-        await told(from, to, from === 'a.md' ? 'renamed' : 'created')
+        await say({ changes: [told(from, to, from === 'a.md' ? 'renamed' : 'created')] })
       },
     ],
   ]
@@ -334,10 +314,10 @@ describe('a note renamed to a name Orden does not show', () => {
   )
   test('a note edited and renamed out of sight in one go is not deleted (lxorb/orden-issues#3032)', async () => {
     const { account, disk, open, move, told, passes, look } = await twoOf({ 'a.md': 'one' })
-    await open()
+    const { say } = await open()
     await disk.typed(`${HERE}/a.md`, 'one and more')
     await move('a.md', '.a.md')
-    await told('a.md', '.a.md', 'renamed')
+    await say({ changes: [told('a.md', '.a.md', 'renamed')] })
     await passes()
     await look()
     await passes()
@@ -431,17 +411,14 @@ describe('a note renamed to a name Orden does not show', () => {
     'a note told of as %s among changes that need a look at everything is not deleted (lxorb/orden-issues#3032)',
     async (kind) => {
       const two = await twoOf({ 'a.md': 'one', 'c.md': 'three' })
-      const { disk, open, move, batch, stamped, passes, live } = two
+      const { disk, open, move, told, passes, live } = two
       const notes = await live()
-      await open()
+      const { say } = await open()
       const now = kind === 'renamed' ? 'one and more' : 'one'
       await disk.typed(`${HERE}/a.md`, now)
       await move('a.md', '.a.md')
-      const gone = (name: string) => ({ kind: 'removed' as const, path: `${HERE}/${name}`, dir: false, id: null })
-      await batch([
-        gone('c.md'),
-        kind === 'renamed' ? { ...stamped(`${HERE}/.a.md`, now), kind, from: `${HERE}/a.md` } : gone('a.md'),
-      ])
+      const gone = (name: string) => ({ kind: 'removed', path: `${HERE}/${name}`, dir: false, id: null })
+      await say({ changes: [gone('c.md'), kind === 'renamed' ? told('a.md', '.a.md', kind) : gone('a.md')] })
       await passes()
       expect(await live()).toEqual(notes)
     },

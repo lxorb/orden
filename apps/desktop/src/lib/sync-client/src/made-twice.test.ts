@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { Engine } from './engine'
 import { localFirst, localSpaceId } from './local'
 import { MemoryDisk } from './memory-disk'
@@ -6,19 +6,12 @@ import { MemoryStore } from './memory-store'
 import { bytesOf, testWorld } from '../test/test-world'
 
 const ROOT = '/device/space'
-const later = () => new Promise((settle) => setTimeout(settle, 5))
 async function here(listed: () => { path: string; dir: boolean }[] = () => []) {
   const disk = new MemoryDisk()
   disk.folders.add(ROOT)
   const world = testWorld(disk, {
     list: () => Promise.resolve(listed()),
-    blobs: {
-      ...bytesOf(disk),
-      async read(path) {
-        await later()
-        return disk.readBytes(path)
-      },
-    },
+    blobs: bytesOf(disk),
   })
   const engine = await Engine.start(world, new MemoryStore('here').open())
   const space = localSpaceId(Math.random)
@@ -54,13 +47,18 @@ describe('a space read for the first time while a file lands in it', () => {
     const { disk, engine, state } = await here(() => (landed ? [{ path: 'Plan.md', dir: false }] : []))
     const path = `${ROOT}/Plan.md`
     await disk.typed(path, '# Plan\n')
-    const look = disk.look.bind(disk)
-    disk.look = async (at) => {
-      for (let turn = 0; turn < 4; turn += 1) await later()
-      return look(at)
-    }
+    let created: Promise<unknown> | undefined
+    const oneAt = vi.spyOn(engine.core, 'oneAt')
+    const look = vi.spyOn(disk, 'look').mockImplementationOnce(async (at) => {
+      created = engine.created(path, false)
+      await vi.waitUntil(() => oneAt.mock.calls.length === 2, { interval: 1 })
+      if (look.mock.calls.length > 1) await created
+      return disk.look(at)
+    })
     landed = true
-    await Promise.all([localFirst(engine.core, state, new Map()), later().then(() => engine.created(path, false))])
+    await localFirst(engine.core, state, new Map())
+    expect(created).toBeDefined()
+    await created
     const notes = [...state.entries.values()].filter((one) => one.kind === 'note')
     expect(notes.map((one) => [one.name, one.local_path])).toEqual([['Plan.md', 'Plan.md']])
   })

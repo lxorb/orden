@@ -5,7 +5,7 @@ import { providePort } from '@orden/contracts'
 import { rootIdentity } from '../../platform/src/api'
 import { keptOf, noneKept, removes } from '../test/early-acts'
 import { firstPass, freshDevice, leftFrom, restarted, type LeftKnown } from '../test/sim-device'
-import { watchFolders } from './api'
+import { hearing } from '../test/hearing'
 
 interface Drive {
   id: string | null
@@ -17,7 +17,6 @@ const at = vi.hoisted(() => ({
   stick: null as string | null,
   list: (): unknown[] => [],
   listing: null as (() => void) | null,
-  heard: (_news: unknown): void => undefined,
 }))
 providePort('backend.web', {
   invoke: <T>(command: string, { path }: { path?: string } = {}) =>
@@ -83,23 +82,9 @@ async function space(names: readonly string[]) {
   ]
   here.world.drives = true
   here.world.rootIdentity = rootIdentity
-  let scannedOnce: () => void = () => undefined
-  await watchFolders({
-    engine,
-    ready: () => true,
-    tell: () => undefined,
-    hear: (heard) =>
-      Promise.resolve(((at.heard = (news) => heard(news as Parameters<typeof heard>[0])), () => undefined)),
-    changed: () => scannedOnce(),
-  })
-  const { heard } = at
-  const scan = () =>
-    new Promise<void>((done) => {
-      scannedOnce = done
-      heard({ root, changes: [], scan: true, gone: false })
-    })
+  const { say } = await hearing({ engine })
   const pass = async () => {
-    await scan()
+    await say({ scan: true })
     for (let round = 0; round < 3; round += 1) await engine.pass('sim')
   }
   const live = async () =>

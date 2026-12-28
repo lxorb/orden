@@ -16,9 +16,7 @@ vi.mock('./app-world', async () => {
     },
   }
 })
-crate.opening = () => new Promise((opened) => setTimeout(opened, 5))
 vi.stubGlobal('BroadcastChannel', undefined)
-const settle = (ms = 50) => new Promise((done) => setTimeout(done, ms))
 async function aWindow() {
   vi.resetModules()
   await import('../../sync-ports')
@@ -31,8 +29,7 @@ async function aWindow() {
 type Window = Awaited<ReturnType<typeof aWindow>>
 function signIn(one: Window) {
   Object.assign(one.account, { user: { id: 'u1' } })
-  void one.runner.dropLocal()
-  void one.runner.start()
+  return Promise.all([one.runner.dropLocal(), one.runner.start()])
 }
 const wrong = () => crate.log.filter((line) => line.startsWith('WRONG'))
 vi.mock('../../platform/src/tauri', () => ({
@@ -80,14 +77,11 @@ describe('the hub asking the device id', () => {
     const b = await aWindow()
     const bHub = await import('./hub.svelte')
     void b.runner.startLocal()
-    await settle()
     expect(crate.held?.account).toBe('local')
     Object.assign(b.account, { user: { id: 'u1' } })
     const device = bHub.deviceId()
-    await settle(20)
-    signIn(a)
-    signIn(b)
-    await settle(200)
+    await vi.waitFor(() => expect(crate.log).toContain('look u1'))
+    await Promise.race([signIn(a), signIn(b)])
     const engine = a.runner.engine ?? b.runner.engine
     expect(engine).not.toBeNull()
     expect(await device).toBe(engine?.core.store.opened.device)
@@ -114,40 +108,50 @@ describe('the device id read beside the store', () => {
     const hub = await import('./hub.svelte')
     Object.assign(a.account, { user: { id: 'u1' }, token: 't' })
     const device = hub.deviceId()
-    await settle(100)
-    signIn(a)
-    await settle(300)
+    await signIn(a)
     expect(await device).toBe(deviceOfStore('u1'))
     expect(a.runner.engine?.core.store.opened.wasClean).toBe(true)
     expect(opens('u1')).toBe(1)
   })
 })
 describe('a start that a stop and a start overtake', () => {
-  for (const gap of [0, 1, 3, 6, 12, 30]) {
-    test(`leaves one engine, and a stop lets go of everything (S-1, ${gap} ms)`, async () => {
+  test.each(['asks for', 'opens', 'has opened'])(
+    'leaves one engine, and a stop lets go of everything, while the start %s the store (S-1)',
+    async (when) => {
       vi.stubGlobal('fetch', () => new Promise(() => undefined))
-      const a = await aWindow()
-      Object.assign(a.account, { user: { id: 'u1' }, token: 't' })
-      void a.runner.start()
-      if (gap) await settle(gap)
-      void a.runner.stop()
-      void a.runner.start()
-      await settle(300)
-      const b = await aWindow()
-      Object.assign(b.account, { user: { id: 'u1' }, token: 't' })
-      void b.runner.start()
-      await settle(300)
-      expect(a.runner.engine ?? b.runner.engine).not.toBeNull()
+      const window = async () => {
+        const one = await aWindow()
+        Object.assign(one.account, { user: { id: 'u1' }, token: 't' })
+        return one
+      }
+      const [a, b] = [await window(), await window()]
+      let opened: () => void = () => undefined
+      const opening = new Promise<void>((opens) => {
+        crate.opening = () => {
+          opens()
+          return new Promise<void>((done) => (opened = done))
+        }
+      })
+      const started = a.runner.start()
+      if (when !== 'asks for') await opening
+      crate.opening = () => Promise.resolve()
+      if (when === 'has opened') {
+        opened()
+        await started
+      }
+      const [stopped, again] = [a.runner.stop(), a.runner.start()]
+      opened()
+      await Promise.all([started, stopped, again])
+      expect(a.runner.engine).not.toBeNull()
+      const next = b.runner.start()
       await a.runner.stop()
+      await next
+      expect(b.runner.engine).not.toBeNull()
       await b.runner.stop()
-      const c = await aWindow()
-      Object.assign(c.account, { user: { id: 'u1' }, token: 't' })
-      void c.runner.start()
-      await vi.waitFor(() => expect(c.runner.engine).not.toBeNull())
-      await c.runner.stop()
+      expect(crate.held).toBeNull()
       expect(wrong()).toEqual([])
-    })
-  }
+    },
+  )
 })
 describe('one id for a device and an account', () => {
   test('signed in with no store yet, the hub has the id the store then takes (DEV-1)', async () => {
@@ -156,8 +160,7 @@ describe('one id for a device and an account', () => {
     const hub = await import('./hub.svelte')
     Object.assign(a.account, { user: { id: 'u1' }, token: 't' })
     const before = await hub.deviceId()
-    signIn(a)
-    await settle(300)
+    await signIn(a)
     expect(a.runner.engine?.core.store.opened.device).toBe(before)
     expect(await hub.deviceId()).toBe(before)
   })
@@ -167,8 +170,7 @@ describe('one id for a device and an account', () => {
     const a = await aWindow()
     const hub = await import('./hub.svelte')
     Object.assign(a.account, { user: { id: 'u1' }, token: 't' })
-    signIn(a)
-    await settle(300)
+    await signIn(a)
     expect(a.runner.engine?.core.store.opened.device).toBe(deviceOfStore('u1'))
     expect(await hub.deviceId()).toBe(deviceOfStore('u1'))
     Object.assign(a.account, { user: { id: 'u2' } })
@@ -177,28 +179,12 @@ describe('one id for a device and an account', () => {
     expect(await hub.deviceId()).not.toBe(other)
   })
 })
-describe('a stop and a start in one tick', () => {
-  test('the start comes after the stop, and the window keeps an engine (DEV-2)', async () => {
-    vi.stubGlobal('fetch', () => new Promise(() => undefined))
-    const a = await aWindow()
-    Object.assign(a.account, { user: { id: 'u1' }, token: 't' })
-    await a.runner.start()
-    await settle(100)
-    expect(a.runner.engine).not.toBeNull()
-    void a.runner.stop()
-    void a.runner.start()
-    await settle(500)
-    expect(a.runner.engine).not.toBeNull()
-    expect(wrong()).toEqual([])
-  })
-})
 describe('an engine kept while another account signs in', () => {
   test('never speaks with the token of the account that came after', async () => {
     vi.stubGlobal('fetch', () => new Promise(() => undefined))
     const a = await aWindow()
     Object.assign(a.account, { user: { id: 'u1' }, token: 'first' })
     await a.runner.start()
-    await settle(100)
     expect(a.runner.engine).not.toBeNull()
     const signIn = signIns.at(-1)
     expect(signIn?.()?.lend((token) => token)).toBe('first')

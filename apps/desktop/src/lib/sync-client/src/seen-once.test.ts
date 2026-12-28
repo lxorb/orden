@@ -2,14 +2,14 @@ import '../../sync-ports'
 import { hash32 } from '@orden/sync-core'
 import { Clock, ReferenceAccount } from '@orden/sync-core/sim'
 import { describe, expect, test, vi } from 'vitest'
+import { hearing } from '../test/hearing'
 import { type FreshDevice, freshDevice, restarted } from '../test/sim-device'
 import type { MemoryDisk } from './memory-disk'
 import { firstPass } from './migrate'
 
 const at = vi.hoisted(() => ({ list: (): { path: string }[] => [] }))
 vi.mock('../../crate/src/api', () => ({ scanSpace: () => Promise.resolve(at.list()) }))
-const { scanned, watchFolders } = await import('./watching')
-type How = Parameters<typeof watchFolders>[0]
+const { scanned } = await import('./watching')
 const [ROOT, PLAN] = ['/fresh/here', '/fresh/here/Plan.md']
 async function synced() {
   const account = new ReferenceAccount(new Clock(), [])
@@ -25,22 +25,15 @@ async function synced() {
 }
 async function told(change: (there: FreshDevice, disk: MemoryDisk) => Promise<void>, reads: boolean) {
   const { account, here, there, disk } = await synced()
-  let tell: (news: object) => void = () => undefined
-  const how = { engine: here.engine, ready: () => true, changed: () => undefined, tell: vi.fn() }
-  const hear: How['hear'] = (heard) => {
-    tell = heard as typeof tell
-    return Promise.resolve(() => undefined)
-  }
-  await watchFolders({ ...how, hear })
+  const how = { engine: here.engine, ready: () => true, changed: () => undefined }
+  const { say } = await hearing(how)
   await scanned(how, ROOT)
   await change(there, disk)
   await here.engine.pass('sim')
   const look = vi.spyOn(disk, 'look')
   if (!reads) look.mockResolvedValue({ kind: 'unread' })
   const event = at.list().find((one) => one.path === PLAN)
-  tell({ root: ROOT, changes: [{ ...event, kind: 'modified', id: null }], scan: false, gone: false })
-  const heard = expect.objectContaining({ changes: [expect.objectContaining({ path: PLAN })] })
-  await vi.waitFor(() => expect(how.tell).toHaveBeenCalledWith(heard))
+  await say({ changes: [{ ...event, kind: 'modified', id: null }] })
   look.mockRestore()
   const engine = await restarted(here, here.engine)
   const again = vi.spyOn(disk, 'look')

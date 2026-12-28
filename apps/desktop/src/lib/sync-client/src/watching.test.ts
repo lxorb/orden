@@ -2,7 +2,8 @@ import { providePort } from '@orden/contracts'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { ONE, rootIdentity } from '../../platform/src/api'
 import { type Bare, RootDisk } from './root-disk'
-import { kept, scanned as scan, watchFolders as watchAll, type Watching } from './watching'
+import { kept, scanned as scan, type Watching } from './watching'
+import { hearing as hearAll } from '../test/hearing'
 
 const withDisks = (how: Watching): Watching => {
   const world = how.engine.core.world as unknown as Bare
@@ -27,14 +28,13 @@ const withDisks = (how: Watching): Watching => {
   })
   return how
 }
-const watchFolders = (how: Watching) => watchAll(withDisks(how))
+const placedIn =
+  <Space>(space: Space) =>
+  (path: string) =>
+    path.startsWith(`${ROOT}/`) ? { space, path: path.slice(ROOT.length + 1) } : null
+const hearing = (how: unknown) => hearAll(withDisks(how as Watching))
 const scanned = (how: Watching, root: string) => scan(withDisks(how), root)
 
-const watch = vi.hoisted(() => ({ heard: (_news: unknown): void => undefined }))
-const hears: Watching['hear'] = (heard) => {
-  watch.heard = (news) => heard(news as Parameters<typeof heard>[0])
-  return Promise.resolve(() => undefined)
-}
 const listing = vi.hoisted(() => ({ answer: (): Promise<unknown[]> => Promise.resolve([]) }))
 beforeEach(() => {
   listing.answer = () => Promise.resolve([])
@@ -106,7 +106,7 @@ describe('a launch scan', () => {
       engine: {
         missing: removed,
         foreign: () => Promise.resolve(),
-        placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
+        placed: placedIn(space),
         ownWork: () => false,
         leavesOut: () => false,
         core: {
@@ -174,7 +174,7 @@ describe('a whole scan of a space that is there', () => {
       return Promise.resolve()
     }),
     foreign: vi.fn((_path: string, _dir?: boolean) => Promise.resolve()),
-    placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
+    placed: placedIn(space),
     heldAt: (path: string) => space.entries.get(path) ?? null,
     ownWork: () => false,
     leavesOut: () => false,
@@ -216,7 +216,6 @@ describe('a whole scan of a space that is there', () => {
 describe('what is heard while a first pass runs', () => {
   const started = async () => {
     const foreign = vi.fn(() => Promise.resolve())
-    const tell = vi.fn()
     const entries = new Map()
     const space = {
       id: 's',
@@ -228,10 +227,10 @@ describe('what is heard while a first pass runs', () => {
       paths: () => new Map(),
     }
     let ready = false
-    const watched = await watchFolders({
+    const { say, caughtUp, stop } = await hearing({
       engine: {
         foreign,
-        placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
+        placed: placedIn(space),
         heldAt: () => null,
         ownWork: () => false,
         leavesOut: () => false,
@@ -249,67 +248,61 @@ describe('what is heard while a first pass runs', () => {
         },
       },
       ready: () => ready,
-      changed: () => undefined,
-      hear: hears,
-      tell,
-    } as unknown as Watching)
-    const hear = async (news: object) => {
-      watch.heard({ root: ROOT, changes: [], scan: false, gone: false, ...news })
-      await new Promise((resolve) => setTimeout(resolve, 0))
+    })
+    const passed = () => {
+      ready = true
+      caughtUp('s')
     }
-    return { foreign, tell, watched, hear, passed: () => (ready = true) }
+    return { foreign, say, stop, passed }
   }
   const file = { path: `${ROOT}/late.md`, dir: false, size: 5, mtime: 1, id: null }
   test('is read once it is over, not at the next launch', async () => {
-    const { foreign, tell, watched, hear, passed } = await started()
-    await hear({ scan: true })
-    await hear({ changes: [{ kind: 'created', ...file }] })
+    const { foreign, say, stop, passed } = await started()
+    await say({ changes: [{ kind: 'created', ...file }] })
     expect(foreign).not.toHaveBeenCalled()
     listing.answer = () => Promise.resolve([file])
     passed()
-    tell.mockClear()
-    watched.caughtUp('s')
-    await vi.waitFor(() => expect(tell).toHaveBeenCalledWith({ root: ROOT, changes: [], scan: true, gone: false }))
+    await say()
     expect(foreign).toHaveBeenCalledWith(file.path, false, expect.objectContaining(file))
-    watched.stop()
+    stop()
   })
   test('a watch lost in the middle of it counts as well', async () => {
-    const { foreign, watched, hear, passed } = await started()
-    await hear({ scan: true })
+    const { foreign, say, stop, passed } = await started()
+    await say({ scan: true })
+    await say({ scan: true })
     listing.answer = () => Promise.resolve([file])
     passed()
-    watched.caughtUp('s')
-    await vi.waitFor(() => expect(foreign).toHaveBeenCalledTimes(1))
-    watched.stop()
+    await say()
+    expect(foreign).toHaveBeenCalledTimes(1)
+    stop()
   })
   test('a look that failed is owed, and made again without news (lxorb/orden-issues#2992)', async () => {
-    const { foreign, watched, hear, passed } = await started()
+    const { foreign, say, stop, passed } = await started()
     passed()
-    listing.answer = () => Promise.reject(new Error('would not list'))
+    listing.answer = () => {
+      listing.answer = () => Promise.resolve([file])
+      return Promise.reject(new Error('would not list'))
+    }
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     try {
-      const heard = hear({ scan: true })
-      await vi.advanceTimersByTimeAsync(100)
-      await heard
-      listing.answer = () => Promise.resolve([file])
+      const heard = say({ scan: true })
       await vi.advanceTimersByTimeAsync(10_000)
+      await heard
     } finally {
       vi.useRealTimers()
     }
     expect(foreign).toHaveBeenCalledWith(file.path, false, file)
-    watched.stop()
+    stop()
   })
   test('nothing heard but the start of the watch: the pass read all of that', async () => {
-    const { foreign, watched, hear, passed } = await started()
-    await hear({ changes: [] })
+    const { foreign, say, stop, passed } = await started()
     const asked = vi.fn(() => Promise.resolve([file]))
     listing.answer = asked
     passed()
-    watched.caughtUp('s')
-    await hear({ changes: [] })
+    await say()
     expect(asked).not.toHaveBeenCalled()
     expect(foreign).not.toHaveBeenCalled()
-    watched.stop()
+    stop()
   })
 })
 describe('a rename another program makes', () => {
@@ -326,10 +319,10 @@ describe('a rename another program makes', () => {
       heldAt: () => null,
       paths: () => new Map(),
     }
-    const watched = await watchFolders({
+    const { say, stop } = await hearing({
       engine: {
         foreign: () => Promise.resolve(),
-        placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
+        placed: placedIn(space),
         heldAt: () => null,
         ownWork: () => false,
         leavesOut: () => false,
@@ -346,19 +339,9 @@ describe('a rename another program makes', () => {
           },
         },
       },
-      ready: () => true,
-      changed: () => undefined,
-      hear: hears,
-      tell: () => undefined,
-    } as unknown as Watching)
-    watch.heard({
-      root: ROOT,
-      scan: false,
-      gone: false,
-      changes: [{ kind: 'renamed', from, path: to, dir: false, size: 1, mtime: 1, id: null }],
     })
-    await vi.waitFor(() => expect(copied).toHaveBeenCalled())
-    watched.stop()
+    await say({ changes: [{ kind: 'renamed', from, path: to, dir: false, size: 1, mtime: 1, id: null }] })
+    stop()
     return copied
   }
   test('with something new already at the old name gives the moved note the old name’s lock', async () => {
@@ -372,7 +355,7 @@ describe('a rename another program makes', () => {
 })
 describe('a note another program moves', () => {
   const OTHER = '/home/me/Spaces/Other'
-  const hear = async (changes: unknown[], there: string[], count: number) => {
+  const hear = async (changes: object[], there: string[]) => {
     const { providePort } = await import('@orden/contracts')
     const done: string[] = []
     const rootOf = (path: string) => (path.startsWith(OTHER) ? OTHER : ROOT)
@@ -391,14 +374,14 @@ describe('a note another program moves', () => {
       paths: () => new Map(),
     })
     const spaces = new Map([ROOT, OTHER].map((root) => [root, spaceAt(root)]))
-    const watched = await watchFolders({
+    const { say, stop } = await hearing({
       engine: {
         missing: (path: string) => void done.push(`removed ${path}`),
         moved: (from: string, to: string) => void done.push(`moved ${from} ${to}`),
         foreign: (path: string) => void done.push(`heard ${path}`),
         placed: (path: string) => {
-          const root = rootOf(path)
-          return { space: spaces.get(root), path: path.slice(root.length + 1) }
+          const root = [ROOT, OTHER].find((one) => path.startsWith(`${one}/`))
+          return root ? { space: spaces.get(root), path: path.slice(root.length + 1) } : null
         },
         heldAt: (path: string) => (there.includes(path) ? null : { id: path }),
         ownWork: () => false,
@@ -416,14 +399,9 @@ describe('a note another program moves', () => {
           },
         },
       },
-      ready: () => true,
-      changed: () => undefined,
-      hear: hears,
-      tell: () => undefined,
-    } as unknown as Watching)
-    watch.heard({ root: ROOT, scan: false, gone: false, changes })
-    await vi.waitFor(() => expect(done.length).toBeGreaterThanOrEqual(count))
-    watched.stop()
+    })
+    await say({ changes })
+    stop()
     return done
   }
   test('into a dotted folder gives it the lock before the note is let go of', async () => {
@@ -440,7 +418,6 @@ describe('a note another program moves', () => {
         },
       ],
       [`${ROOT}/.trash/Diary.md`],
-      2,
     )
     expect(done).toEqual([`copied ${ROOT}/Diary.md ${ROOT}/.trash/Diary.md`, `removed ${ROOT}/Diary.md`])
   })
@@ -451,7 +428,6 @@ describe('a note another program moves', () => {
         { kind: 'modified', path: `${ROOT}/Todo.md`, dir: false, size: 1, mtime: 1, id: 'a' },
       ],
       [`${ROOT}/Todo.md`],
-      3,
     )
     expect(done[0]).toBe(`copied ${ROOT}/Diary.md ${ROOT}/Todo.md`)
     expect(done).toContain(`removed ${ROOT}/Diary.md`)
@@ -470,7 +446,6 @@ describe('a note another program moves', () => {
         },
       ],
       [`${ROOT}/Diary.md`],
-      3,
     )
     expect(done).toEqual([
       `copied ${OTHER}/Diary.md ${ROOT}/Diary.md`,
@@ -482,7 +457,7 @@ describe('a note another program moves', () => {
 describe('a space whose folder is gone', () => {
   const files = ['Plan.md', 'Trip/Days.md'].map((rel) => `${ROOT}/${rel}`)
   const watched = async (goes: 'before its removals are read' | 'while its removals are read') => {
-    const on = { root: true, files: new Set(files), batches: 0 }
+    const on = { root: true, files: new Set(files) }
     roots.id = (root) => (root === ROOT && on.root ? 'disk' : null)
     const removed = vi.fn(() => Promise.resolve())
     const entries = new Map(
@@ -500,10 +475,10 @@ describe('a space whose folder is gone', () => {
       heldAt: (path: string) => entries.get(`${ROOT}/${path}`) ?? null,
       paths: () => new Map(),
     }
-    const watching = await watchFolders({
+    const { say, stop } = await hearing({
       engine: {
         missing: removed,
-        placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
+        placed: placedIn(space),
         heldAt: (path: string) => entries.get(path) ?? null,
         ownWork: () => false,
         leavesOut: () => false,
@@ -523,38 +498,29 @@ describe('a space whose folder is gone', () => {
           },
         },
       },
-      ready: () => true,
-      changed: () => (on.batches += 1),
-      hear: hears,
-      tell: () => undefined,
-    } as unknown as Watching)
-    const hear = async (news: object) => {
-      const before = on.batches
-      watch.heard({ root: ROOT, changes: [], scan: false, gone: false, ...news })
-      await vi.waitFor(() => expect(on.batches).toBeGreaterThan(before))
-    }
+    })
     const vanish = () => {
       on.files.clear()
       if (goes === 'before its removals are read') on.root = false
     }
-    return { on, removed, watching, hear, vanish }
+    return { on, removed, say, stop, vanish }
   }
   const removals = files.map((path) => ({ kind: 'removed', path, dir: false, id: null }))
   test('deletes nothing in the account whether it goes before or while its removals are read, and a scan once it is back deletes as before', async () => {
     for (const goes of ['before its removals are read', 'while its removals are read'] as const) {
-      const { on, removed, watching, hear, vanish } = await watched(goes)
+      const { on, removed, say, stop, vanish } = await watched(goes)
       vanish()
-      await hear({ changes: removals })
+      await say({ changes: removals })
       expect(on.root, goes).toBe(false)
       listing.answer = () => Promise.resolve([])
-      await hear({ scan: true })
+      await say({ scan: true })
       expect(removed, goes).not.toHaveBeenCalled()
       on.root = true
       on.files.add(files[0] ?? '')
       listing.answer = () => Promise.resolve([{ path: files[0], dir: false, size: 0, mtime: 0, id: null }])
-      await hear({ scan: true })
+      await say({ scan: true })
       expect(removed.mock.calls, goes).toEqual([[files[1], known]])
-      watching.stop()
+      stop()
     }
   })
 })
@@ -576,14 +542,14 @@ describe('a space whose folder came back', () => {
       heldAt: (path: string) => entries.get(`${ROOT}/${path}`) ?? null,
       paths: () => new Map(),
     }
-    const on = { batches: 0, there: new Set([files[0]]) }
+    const on = { there: new Set([files[0]]) }
     roots.id = () => 'disk'
     const removed = vi.fn(() => Promise.resolve())
-    const watching = await watchFolders({
+    const { say, caughtUp, stop } = await hearing({
       engine: {
         missing: removed,
         foreign: () => Promise.resolve(),
-        placed: (path: string) => ({ space, path: path.slice(ROOT.length + 1) }),
+        placed: placedIn(space),
         heldAt: (path: string) => entries.get(path) ?? null,
         ownWork: () => false,
         leavesOut: () => false,
@@ -601,38 +567,29 @@ describe('a space whose folder came back', () => {
         },
       },
       ready: () => ready.now,
-      changed: () => (on.batches += 1),
-      hear: hears,
-      tell: () => undefined,
-    } as unknown as Watching)
+    })
     listing.answer = () =>
       Promise.resolve([...on.there].map((path) => ({ path, dir: false, size: 0, mtime: 0, id: null })))
-    const hear = async (news: object) => {
-      const before = on.batches
-      watch.heard({ root: ROOT, changes: [], scan: false, gone: false, ...news })
-      await vi.waitFor(() => expect(on.batches).toBeGreaterThan(before))
-    }
-    return { space, on, removed, watching, hear }
+    return { removed, say, caughtUp, stop }
   }
   test('the same folder, put behind until the space is caught up or not listed at first, has its deletes sent once it is listed', async () => {
     const ready = { now: false }
-    const { on, removed, watching, hear } = await cameBack(ready)
-    await hear({ scan: true })
-    await hear({ scan: true })
+    const { removed, say, caughtUp, stop } = await cameBack(ready)
+    await say({ scan: true })
+    await say({ scan: true })
     expect(removed).not.toHaveBeenCalled()
     ready.now = true
     const { answer } = listing
     listing.answer = () => Promise.reject(new Error('would not list'))
-    const before = on.batches
-    watching.caughtUp('s')
-    await vi.waitFor(() => expect(on.batches).toBeGreaterThan(before))
+    caughtUp('s')
+    await say()
     expect(removed).not.toHaveBeenCalled()
     listing.answer = answer
-    await hear({ scan: true })
+    await say({ scan: true })
     expect(removed.mock.calls).toEqual([
       [files[1], known],
       [files[2], known],
     ])
-    watching.stop()
+    stop()
   })
 })

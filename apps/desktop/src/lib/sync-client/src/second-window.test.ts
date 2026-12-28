@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto'
 import '../../sync-ports'
+import { needPort } from '@orden/contracts'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { SpaceChange, SpaceNews } from '../../crate/src/api'
 import { owed } from '../../held-database/src/api'
@@ -52,8 +53,15 @@ const told = (kind: 'created' | 'removed', path: string): SpaceChange => ({
 })
 const files = new MemoryDisk()
 const hears = async (...changes: SpaceChange[]) => {
-  disk.heard({ root: '/s', changes, scan: false, gone: false })
-  await new Promise((done) => setTimeout(done, 30))
+  const outside = vi.spyOn(needPort('sync.workspace'), 'heardOutside')
+  const end = [told('created', '/said')]
+  for (const one of [changes, end]) disk.heard({ root: '/s', changes: one, scan: false, gone: false })
+  await vi.waitFor(async () => {
+    const { pending = [] } = await navigator.locks.query()
+    if (pending.some(({ name }) => name?.startsWith('orden:changing:'))) return
+    expect(outside).toHaveBeenCalledWith(expect.objectContaining({ changes: end }))
+  })
+  outside.mockRestore()
 }
 const note = { kind: 'file', root: '/s' } as const
 test('what another window does to a note keeps its id, however early the disk is heard of (lxorb/orden-issues#2670)', async () => {

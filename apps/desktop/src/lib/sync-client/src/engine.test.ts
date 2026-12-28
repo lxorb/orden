@@ -40,11 +40,12 @@ import {
   wantedRow,
 } from './records'
 import { ChangedSince, type World } from './world'
+import { hearing, overOrHeldUp } from '../test/hearing'
 import { noteOf } from '../test/note-of'
 import { pageSaves } from '../test/page-saves'
 import { noteRows, seededStore, spaceRow } from '../test/sim-device'
 import { bytesOf, testWorld, through } from '../test/test-world'
-import type { SpaceChange, SpaceNews } from '../../crate/src/api'
+import type { SpaceChange } from '../../crate/src/api'
 
 const onDisk = vi.hoisted(() => vi.fn<() => Promise<unknown[]>>(() => Promise.resolve([])))
 vi.mock('../../crate/src/api', () => ({
@@ -52,13 +53,6 @@ vi.mock('../../crate/src/api', () => ({
 }))
 const told = vi.hoisted(() => vi.fn())
 vi.mock('../../notify/src/api', () => ({ notify: told }))
-const { watchFolders } = await import('./watching')
-const hearsInto =
-  (into: ((news: SpaceNews) => void)[]): Parameters<typeof watchFolders>[0]['hear'] =>
-  (heard) => {
-    into.push(heard)
-    return Promise.resolve(() => undefined)
-  }
 const ROOT = '/device/space'
 const SPACE = 'sim'
 interface Device {
@@ -121,9 +115,6 @@ async function device(
   return made
 }
 const PLAN = 'n1'
-function settled(): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, 20))
-}
 async function textOn(account: ReferenceAccount, id: string): Promise<string> {
   return (await account.view()).texts[id] ?? ''
 }
@@ -812,7 +803,6 @@ describe('an open note held apart from its document (#543)', () => {
     const { one, note, part, mine } = await heldApart()
     note.edit([{ from: mine.length, to: mine.length, insert: 'Typed while asked.' }])
     await one.engine.held.answer(PLAN, 'mine')
-    await settled()
     const doc = await noteOf(one.engine, PLAN)
     expect(doc?.text()).toBe(`${mine}Typed while asked.`)
     note.edit([{ from: 0, to: 0, insert: '> ' }])
@@ -822,7 +812,6 @@ describe('an open note held apart from its document (#543)', () => {
   test('answered Keep theirs, the note takes the document, and they are one', async () => {
     const { one, note, part, theirs } = await heldApart()
     await one.engine.held.answer(PLAN, 'theirs')
-    await settled()
     expect(note.text.toString()).toBe(theirs)
     note.edit([{ from: theirs.length, to: theirs.length, insert: 'After.' }])
     expect((await noteOf(one.engine, PLAN))?.text()).toBe(`${theirs}After.`)
@@ -995,13 +984,14 @@ describe('a held note', () => {
       }
       const known = new Set(engine.core.spaces.get(SPACE)?.entries.keys())
       let heard: Promise<void> | undefined
+      let arrives: Promise<void> | undefined
       const [write, move, look] = [disk.write.bind(disk), disk.move.bind(disk), disk.look.bind(disk)]
       disk.look = async (path) => {
-        if (heard && path === `${ROOT}/Plan.md`) await settled()
+        if (path === `${ROOT}/Plan.md`) await arrives
         return look(path)
       }
       const hears = (path: string) => {
-        if (path === copied) heard = engine.foreign(path)
+        if (path === copied) arrives = overOrHeldUp(engine, () => (heard = engine.foreign(path)))
       }
       disk.write = (path, ...how) => write(path, ...how).finally(() => hears(path))
       disk.move = (from, to) => move(from, to).then(() => hears(to))
@@ -1631,8 +1621,7 @@ describe('a move to another space', () => {
     await here.engine.moving(old, to, async () => {
       await here.disk.move(old, to)
       expect(await here.engine.created(`${old}/New.md`, false, 'words mk5z')).toBeNull()
-      passing = here.engine.pass(SPACE)
-      await settled()
+      await overOrHeldUp(here.engine, () => (passing = here.engine.pass(SPACE)))
     })
     await passing
     await here.engine.moved(old, to)
@@ -1720,28 +1709,18 @@ describe('the folder watcher', () => {
     await there.engine.created(`${ROOT}/Work`, true)
     await there.engine.moved(`${ROOT}/Plan.md`, `${ROOT}/Work/Plan.md`)
     await there.engine.pass(SPACE)
-    const heard: ((news: SpaceNews) => void)[] = []
-    const watched = await watchFolders({
-      engine: here.engine,
-      ready: () => true,
-      changed: () => undefined,
-      hear: hearsInto(heard),
-      tell: () => undefined,
-    })
+    const { say, stop } = await hearing({ engine: here.engine })
     const mkdir = here.disk.mkdir.bind(here.disk)
     let echoed: Promise<void> = Promise.resolve()
     here.disk.mkdir = async (path) => {
       await mkdir(path)
       if (path !== `${ROOT}/Work`) return
-      const change = { kind: 'created', path, dir: true, size: 0, mtime: 0, id: null } as const
-      for (const hear of heard) hear({ root: ROOT, changes: [change], scan: false, gone: false })
-      echoed = new Promise((resolve) => setTimeout(resolve, 20))
-      await echoed
+      await overOrHeldUp(here.engine, () => (echoed = say({ changes: [{ ...created(path), dir: true }] })))
     }
     await here.engine.pass(SPACE)
     await echoed
     await here.engine.pass(SPACE)
-    watched.stop()
+    stop()
     const space = here.engine.core.spaces.get(SPACE)
     const folders = [...(space?.entries.values() ?? [])].filter((entry) => entry.kind === 'folder' && !entry.deleted)
     expect(folders.map((folder) => folder.local_path)).toEqual(['Work'])
@@ -1749,81 +1728,39 @@ describe('the folder watcher', () => {
   })
   test('makes a file it was told changed and has no entry for', async () => {
     const here = await device()
-    const heard: ((news: SpaceNews) => void)[] = []
-    const watched = await watchFolders({
-      engine: here.engine,
-      ready: () => true,
-      changed: () => undefined,
-      hear: hearsInto(heard),
-      tell: () => undefined,
-    })
+    const { say, stop } = await hearing({ engine: here.engine })
     await here.disk.typed(`${ROOT}/Late.md`, 'late\n')
     await here.disk.mkdir(`${ROOT}/Quiet`)
-    const told = (path: string, dir: boolean) => ({ kind: 'modified', path, dir, size: 1, mtime: 1, id: null }) as const
-    for (const hear of heard) {
-      hear({
-        root: ROOT,
-        changes: [told(`${ROOT}/Late.md`, false), told(`${ROOT}/Quiet`, true)],
-        scan: false,
-        gone: false,
-      })
-    }
-    await vi.waitFor(() => {
-      expect(here.engine.entryAt(`${ROOT}/Late.md`)).not.toBeNull()
-    })
-    watched.stop()
+    const told = (path: string, dir: boolean) => ({ kind: 'modified', path, dir, size: 1, mtime: 1, id: null })
+    await say({ changes: [told(`${ROOT}/Late.md`, false), told(`${ROOT}/Quiet`, true)] })
+    stop()
+    expect(here.engine.entryAt(`${ROOT}/Late.md`)).not.toBeNull()
     expect(here.engine.entryAt(`${ROOT}/Quiet`)).toBeFalsy()
   })
   test.each(['modified', 'created'])(
     'leaves a space alone until its first pass is done: a %s event makes nothing',
     async (kind) => {
       const here = await device()
-      const heard: ((news: SpaceNews) => void)[] = []
-      const watched = await watchFolders({
-        engine: here.engine,
-        ready: () => false,
-        changed: () => undefined,
-        hear: hearsInto(heard),
-        tell: () => undefined,
-      })
+      const { say, stop } = await hearing({ engine: here.engine, ready: () => false })
       await here.disk.typed(`${ROOT}/Late.md`, 'late\n')
-      const change = {
-        kind,
-        path: `${ROOT}/Late.md`,
-        dir: false,
-        size: 1,
-        mtime: 1,
-        id: null,
-      } as SpaceNews['changes'][number]
-      for (const hear of heard) hear({ root: ROOT, changes: [change], scan: false, gone: false })
-      await settled()
-      watched.stop()
+      await say({ changes: [{ ...created(`${ROOT}/Late.md`), kind }] })
+      stop()
       expect(here.engine.entryAt(`${ROOT}/Late.md`)).toBeFalsy()
     },
   )
   async function listening(engine: Engine) {
-    const heard: ((news: SpaceNews) => void)[] = []
     const moves: string[] = []
-    const watched = await watchFolders({
+    const { say, stop } = await hearing({
       engine,
-      ready: () => true,
-      changed: () => undefined,
-      hear: hearsInto(heard),
       tell: ({ changes }) => {
         for (const one of changes) if (one.kind === 'renamed') moves.push(`${one.from} -> ${one.path}`)
       },
     })
-    await settled()
-    const say = async (...changes: SpaceChange[]) => {
-      for (const hear of heard) hear({ root: ROOT, changes, scan: false, gone: false })
-      await settled()
-    }
-    const look = async (path: string) => {
+    const look = (path: string) => {
       onDisk.mockResolvedValueOnce([{ path, dir: false, size: 1, mtime: 1, id: null }])
-      for (const hear of heard) hear({ root: ROOT, changes: [], scan: true, gone: false })
-      await settled()
+      return say({ scan: true })
     }
-    return { say, look, moves, stop: () => watched.stop() }
+    return { say: (...changes: SpaceChange[]) => say({ changes }), look, moves, stop }
   }
   const removed = (path: string): SpaceChange => ({ kind: 'removed', path, dir: false, id: null })
   const created = (path: string) => ({
@@ -1840,7 +1777,7 @@ describe('the folder watcher', () => {
     const { say, stop } = await listening(here.engine)
     await here.engine.moving(`${ROOT}/Plan.md`, `${ROOT}/Goals.md`, async () => {
       await here.disk.move(`${ROOT}/Plan.md`, `${ROOT}/Goals.md`)
-      await say(removed(`${ROOT}/Plan.md`), created(`${ROOT}/Goals.md`))
+      await overOrHeldUp(here.engine, () => say(removed(`${ROOT}/Plan.md`), created(`${ROOT}/Goals.md`)))
     })
     await say(removed(`${ROOT}/Plan.md`), created(`${ROOT}/Goals.md`))
     await here.engine.pass(SPACE)
@@ -1865,10 +1802,10 @@ describe('the folder watcher', () => {
       await here.engine.created(taken, false, 'another note')
       await here.engine.making(taken, async () => {
         await here.disk.typed(beside, words)
-        await (how === 'a change' ? say(created(beside)) : look(beside))
+        await overOrHeldUp(here.engine, () => (how === 'a change' ? say(created(beside)) : look(beside)))
         await here.engine.restored(beside, 'trash-1')
       })
-      await settled()
+      await say()
       stop()
       expect(here.engine.entryAt(beside)?.id).toBe(PLAN)
     },
@@ -1921,18 +1858,17 @@ describe('the folder watcher', () => {
       await here.engine.pass(SPACE)
       await here.disk.typed(`${old}/New.md`, 'words mk3z')
       let told: Promise<unknown> | undefined
-      const tell = (now: string) => {
-        if (now === how) told = here.engine.created(`${old}/New.md`, false, 'words mk3z')
+      const tell = async (now: string) => {
+        if (now !== how) return
+        await overOrHeldUp(here.engine, () => (told = here.engine.created(`${old}/New.md`, false, 'words mk3z')))
       }
-      tell('told before the move')
+      await tell('told before the move')
       await here.engine.moving(old, fresh, async () => {
-        tell('told as the move begins')
-        await settled()
+        await tell('told as the move begins')
         await here.disk.move(old, fresh)
-        tell('told as the folder is moved')
-        await settled()
+        await tell('told as the folder is moved')
       })
-      tell('told after it')
+      await tell('told after it')
       if (how === 'told by the watcher') await here.engine.foreign(`${old}/New.md`)
       await told
       await here.engine.pass(SPACE)
@@ -1949,25 +1885,15 @@ describe('the folder watcher', () => {
     await here.engine.pass(SPACE)
     const space = here.engine.core.spaces.get(SPACE)
     if (!space) throw new Error('no space')
-    const busy = { going: true }
-    const elsewhere = (async () => {
-      for (let at = 0; busy.going; at++) {
-        await space.changes(
-          `:Other ${String(at)}`,
-          { t: 'make', to: `Other ${String(at)}` },
-          () => new Promise((resolve) => setTimeout(resolve, 1)),
-        )
-        if (at > 300) throw new Error('the new file waited for changes elsewhere')
-      }
-    })()
+    let end: () => void = () => undefined
+    const elsewhere = space.changes(
+      ':Other',
+      { t: 'make', to: 'Other' },
+      () => new Promise<void>((over) => (end = over)),
+    )
     await here.disk.typed(`${ROOT}/New.md`, 'words mk4z')
-    const exists = here.disk.exists.bind(here.disk)
-    here.disk.exists = async (path) => {
-      await new Promise((resolve) => setTimeout(resolve, 2))
-      return exists(path)
-    }
     expect(await here.engine.created(`${ROOT}/New.md`, false, 'words mk4z')).not.toBeNull()
-    busy.going = false
+    end()
     await elsewhere
   })
   test('reads a message that comes late against the disk as it is now (#1068)', async () => {
@@ -1997,7 +1923,7 @@ describe('the folder watcher', () => {
     const move = here.disk.move.bind(here.disk)
     here.disk.move = async (from: string, to: string) => {
       await move(from, to)
-      await say(removed(from), created(to))
+      await overOrHeldUp(here.engine, () => say(removed(from), created(to)))
     }
     await here.engine.pass(SPACE)
     await here.engine.pass(SPACE)
@@ -2147,11 +2073,11 @@ describe('the folder watcher', () => {
       here.disk.move = async (one: string, other: string) => {
         await move(one, other)
         await here.disk.typed(from, 'mk5z')
-        await say({ ...created(from), kind: 'modified' })
+        await overOrHeldUp(here.engine, () => say({ ...created(from), kind: 'modified' }))
       }
       await mover.engine.moving(from, to, () => mover.disk.move(from, to))
       for (const one of [mover, here, mover, there]) await one.engine.pass(SPACE)
-      await settled()
+      await say()
       for (const one of [here, there]) await one.engine.pass(SPACE)
       stop()
       expect(here.engine.entryAt(to)?.id).toBe(PLAN)
@@ -2187,27 +2113,32 @@ describe('the folder watcher', () => {
       const words = (await here.disk.read(path)) ?? ''
       await here.disk.remove(path)
       await here.engine.removed(path, 'trash-1')
-      let end: () => void = () => undefined
-      const other = when.includes('another')
-        ? here.engine.making(`${ROOT}/Other.md`, () => new Promise<void>((resolve) => (end = resolve)))
-        : null
+      let [end, read] = [(): void => undefined, (): void => undefined]
+      const ended = new Promise<void>((over) => (end = over))
+      const reading = new Promise<void>((begun) => (read = begun))
       const look = here.disk.look.bind(here.disk)
       here.disk.look = async (one) => {
         const seen = await look(one)
-        if (one === path) await settled()
+        if (one !== path) return seen
+        read()
+        await ended
         return seen
       }
+      const other = when.includes('another') ? here.engine.making(`${ROOT}/Other.md`, () => ended) : null
       if (!other) await here.disk.typed(path, words)
-      const heard = other ? say(created(path)) : here.engine.foreign(path)
-      await Promise.resolve()
+      let heard: Promise<void> | undefined
+      if (other) await overOrHeldUp(here.engine, () => (heard = say(created(path))))
+      else {
+        heard = here.engine.foreign(path)
+        await reading
+      }
       await here.engine.making(path, async () => {
         await here.disk.typed(path, words)
         end()
-        await settled()
+        await overOrHeldUp(here.engine, () => heard ?? ended)
         await here.engine.restored(path, 'trash-1')
       })
       await Promise.all([other, heard])
-      await settled()
       stop()
       expect(here.engine.entryAt(path)?.id).toBe(PLAN)
     },
@@ -2395,76 +2326,46 @@ describe('the folder watcher', () => {
   })
   test('hears the space’s own hidden inbox, and no other hidden file (#1044)', async () => {
     const here = await device()
-    const heard: ((news: SpaceNews) => void)[] = []
-    const watched = await watchFolders({
-      engine: here.engine,
-      ready: () => true,
-      changed: () => undefined,
-      hear: hearsInto(heard),
-      tell: () => undefined,
-    })
+    const { say, stop } = await hearing({ engine: here.engine })
     await here.disk.typed(`${ROOT}/.Inbox.md`, '- [ ] Call the bank\n')
     await here.disk.typed(`${ROOT}/.secret.md`, 'not for anybody')
-    const made = (path: string) => ({ kind: 'created', path, dir: false, size: 1, mtime: 1, id: null }) as const
-    for (const hear of heard) {
-      hear({
-        root: ROOT,
-        changes: [made(`${ROOT}/.Inbox.md`), made(`${ROOT}/.secret.md`)],
-        scan: false,
-        gone: false,
-      })
-    }
+    await say({ changes: [created(`${ROOT}/.Inbox.md`), created(`${ROOT}/.secret.md`)] })
     const space = here.engine.core.spaces.get(SPACE)
-    await vi.waitFor(() => expect(space?.knownAt('.Inbox.md')).toBeTruthy())
-    await settled()
+    expect(space?.knownAt('.Inbox.md')).toBeTruthy()
     expect(space?.knownAt('.secret.md')).toBeFalsy()
     await here.engine.pass(SPACE)
     const account = await here.account.view()
     const inbox = account.entries.find((one) => one.name === '.Inbox.md')
     expect(inbox && account.texts[inbox.id]).toBe('- [ ] Call the bank\n')
     expect(account.entries.some((one) => one.name === '.secret.md')).toBe(false)
-    watched.stop()
+    stop()
   })
   test('tells the reader once when the limit of watched folders is reached', async () => {
     const here = await device()
-    const heard: ((news: SpaceNews) => void)[] = []
     told.mockReset()
-    const watched = await watchFolders({
-      engine: here.engine,
-      ready: () => true,
-      changed: () => undefined,
-      hear: hearsInto(heard),
-      tell: () => undefined,
-    })
-    for (const hear of heard) hear({ root: ROOT, changes: [], scan: true, gone: false })
-    for (let once = 0; once < 2; once += 1) {
-      for (const hear of heard) {
-        hear({ root: ROOT, changes: [], scan: true, gone: false, unwatched: 'limit' })
-      }
-    }
+    const { say, stop } = await hearing({ engine: here.engine })
+    for (let once = 0; once < 2; once += 1) await say({ scan: true, unwatched: 'limit' })
     await vi.waitFor(() => expect(told).toHaveBeenCalledTimes(1))
     expect(told.mock.calls[0]?.[0]).toBe('Some changes may not be noticed')
     expect(String(told.mock.calls[0]?.[1])).toContain('fs.inotify.max_user_watches')
-    watched.stop()
+    stop()
   })
   test('scans a space paired after it started, once', async () => {
     const here = await device()
     const scanned: string[] = []
-    const watched = await watchFolders({
+    const { follow, say, stop } = await hearing({
       engine: here.engine,
-      ready: () => true,
-      changed: () => undefined,
-      hear: hearsInto([]),
       tell: ({ root }) => {
         scanned.push(root)
       },
     })
     here.engine.core.addSpace('later', '/device/later', 'owner')
-    watched.follow()
-    watched.follow()
+    follow()
+    follow()
+    await say()
     const both = [ROOT, '/device/later']
-    await vi.waitFor(() => expect(scanned).toEqual(both))
-    watched.stop()
+    expect(scanned).toEqual(both)
+    stop()
     expect(scanned).toEqual([...both, ...both])
   })
 })
@@ -2808,14 +2709,16 @@ describe('notes pushed together that are larger than one request may carry', () 
   })
 })
 describe('a note another device renames', () => {
-  async function typedAndSaved(engine: Engine): Promise<Promise<void>[]> {
+  async function typedAndSaved(engine: Engine, saves: Promise<void>[]) {
     await engine.core.use(async () => {
       const doc = await engine.core.doc(PLAN)
       doc?.write((live) => live.transact(() => live.getText(TEXT).insert(0, 'mk1z '), HERE))
     })
-    const saved = engine.pause()
-    await new Promise((resolve) => setTimeout(resolve, 0))
-    return [saved]
+    await overOrHeldUp(engine, () => {
+      const saved = engine.pause()
+      saves.push(saved)
+      return saved
+    })
   }
   test('is said to be placed once this device holds it at its new name, so an open note joins it again', async () => {
     const account = new ReferenceAccount(new Clock(), SEEDED)
@@ -2844,7 +2747,7 @@ describe('a note another device renames', () => {
       const move = here.disk.move.bind(here.disk)
       here.disk.move = async (...args) => {
         await move(...args)
-        saves.push(...(await typedAndSaved(here.engine)))
+        await typedAndSaved(here.engine, saves)
       }
       if (by === 'sync') {
         const there = await device(account, 'd1')
@@ -2906,7 +2809,7 @@ describe('a note another device renames', () => {
     const remove = here.disk.remove.bind(here.disk)
     here.disk.remove = async (...args) => {
       await remove(...args)
-      if (!saves.length) saves.push(...(await typedAndSaved(here.engine)))
+      if (!saves.length) await typedAndSaved(here.engine, saves)
     }
     for (let round = 0; round < 3; round += 1) await here.engine.pass(SPACE)
     await Promise.all(saves)

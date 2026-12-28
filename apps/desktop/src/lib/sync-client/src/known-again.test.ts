@@ -1,8 +1,9 @@
 import '../../sync-ports'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { Clock, ReferenceAccount } from '@orden/sync-core/sim'
-import { type Listed, type SpaceChange, type SpaceNews, WELCOME } from '@orden/contracts'
+import { type Listed, type SpaceChange, WELCOME } from '@orden/contracts'
 import { leftRecord } from '../../sync-left/src/api'
+import { hearing } from '../test/hearing'
 import { firstPass, freshDevice, type LeftKnown, restarted, rootKey, saidIn } from '../test/sim-device'
 
 const at = vi.hoisted(() => ({ list: (): unknown[] => [] }))
@@ -10,7 +11,6 @@ vi.mock('../../crate/src/api', () => ({
   landedElsewhere: () => new Map(),
   scanSpace: () => Promise.resolve(at.list()),
 }))
-const { watchFolders } = await import('./api')
 const { recordLeft } = await leftRecord()
 const [PLAN, TRIP] = ['Plan.md', 'Trip.md']
 const words = (name: string) => `words of ${name}\n`
@@ -56,16 +56,8 @@ async function world(stood = STOOD) {
         path === root ? [] : [{ path, dir, size: here.disk.files.get(path)?.length ?? 0, mtime: 1, id: null }],
       )
     at.list = () => [...listed(here.disk.folders, true), ...listed(here.disk.files.keys(), false)]
-    const hear = () => Promise.resolve(() => undefined)
-    let changed = (): void => undefined
-    const looked = new Promise<boolean>((resolve) => {
-      changed = () => {
-        resolve(true)
-      }
-    })
-    const watched = await watchFolders({ engine, ready: () => true, changed, hear, tell: () => undefined })
-    await looked
-    watched.stop()
+    const { stop } = await hearing({ engine })
+    stop()
   }
   return {
     put,
@@ -195,7 +187,6 @@ test('whatever became of the notes, taking the folder up deletes none on the acc
     }
   }
 }, 120_000)
-type Watched = Awaited<ReturnType<typeof watchFolders>>
 const wordsOf = (name: string) => `words of ${name}\n`
 const [A, B, C] = ['A.md', 'B.md', 'C.md']
 const THREE: Files = { [A]: wordsOf('A'), [B]: wordsOf('B'), [C]: wordsOf('C') }
@@ -233,26 +224,15 @@ async function outsideWorld(stood = THREE) {
   const tabs = new Map<string, string>()
   const told: { from: string; held: boolean }[] = []
   let held = false
-  let hear: (news: SpaceNews) => void = () => undefined
-  let watched: Watched | null = null
-  const settled = () => vi.waitFor(() => expect(over).toBe(true))
-  let over = true
+  let watched: Awaited<ReturnType<typeof hearing>> | null = null
   const moved = (from: string, to: string) => {
     for (const [tab, path] of tabs) if (under(path, from)) tabs.set(tab, to + path.slice(from.length))
   }
   const open = async () => {
-    over = false
-    watched = await watchFolders({
+    watched = await hearing({
       engine,
-      ready: () => true,
-      changed: () => undefined,
-      hear: (heard) => {
-        hear = heard
-        return Promise.resolve(() => undefined)
-      },
       tell: (news) => {
         for (const one of news.changes) if (one.kind === 'renamed') moved(one.from, one.path)
-        over ||= news.scan || news.changes.some((one) => one.path === full('.over'))
       },
       moved: (from, to) => {
         told.push({ from, held })
@@ -268,8 +248,7 @@ async function outsideWorld(stood = THREE) {
         await run().finally(() => (held = false))
       },
     })
-    stops.push(() => watched?.stop())
-    await settled()
+    stops.push(watched.stop)
   }
   expect(await firstPass(engine.core, space(), null)).toBe(true)
   for (let round = 0; round < 3; round += 1) await engine.pass('sim')
@@ -364,11 +343,8 @@ async function outsideWorld(stood = THREE) {
         await open()
       } else {
         await act(outside)
-        over = false
         news = says(was, stands())
-        const changes = [...news, { kind: 'removed' as const, path: full('.over'), dir: false, id: null }]
-        hear({ root, changes, scan: false, gone: false })
-        await settled()
+        await watched?.say({ changes: news })
       }
       for (let round = 0; round < 3; round += 1) await engine.pass('sim')
     },

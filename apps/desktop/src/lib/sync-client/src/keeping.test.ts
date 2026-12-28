@@ -15,6 +15,7 @@ import { Indexing } from './indexing'
 import type { Leaving } from './keeping'
 import type { Reading } from './transport'
 import type { World } from './world'
+import { overOrHeldUp } from '../test/hearing'
 import { pageSaves } from '../test/page-saves'
 import { seededStore, spaceRows } from '../test/sim-device'
 import { testWorld, through } from '../test/test-world'
@@ -284,8 +285,10 @@ describe('a browser that keeps only the words it uses', () => {
     await asked
     const passing = browser.engine.pass(SPACE)
     await wrote
-    answered()
-    await new Promise((go) => setTimeout(go, 0))
+    await overOrHeldUp(browser.engine, () => {
+      answered()
+      return fetching
+    })
     written()
     const here = await fetching
     await passing

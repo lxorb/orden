@@ -42,7 +42,6 @@ vi.mock('./app-world', async () => {
     },
   }
 })
-crate.opening = () => new Promise((opened) => setTimeout(opened, 5))
 const { get, MemoryStore, put, runner, scan } = await import('./api')
 const { entryRow, rootKey, rootOf, rootRow, spaceRow } = await import('../test/sim-device')
 const { account } = await import('../../accounts/src/account.svelte')
@@ -252,7 +251,6 @@ describe('the engine kept signed out', () => {
     workspace.changeSpaces(() => [{ id: 'w9', name: 'Notes', root: '/Spaces/Notes' }])
     try {
       await runner.startLocal()
-      await new Promise((settle) => setTimeout(settle, 50))
       const [row] = await local.open().read([get('spaces', 'local-9')])
       expect(row).toMatchObject({ space_id: 'local-9', root: '/Spaces/Notes' })
       expect(rootsMoved()).toEqual([])

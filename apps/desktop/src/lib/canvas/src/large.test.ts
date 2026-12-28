@@ -1,8 +1,9 @@
 import { describe, expect, test } from 'vitest'
-import { linearly } from '../../../../../../scripts/growth'
-import { aligned, distributed } from './arrange'
-import { hitAt, movedBy, reach, removed, subset } from '../../plane/src/api'
 import type { Canvas, CanvasNode, InkStroke } from '@orden/markdown/canvas'
+
+const { linearSteps } = await import('../../../../../../scripts/steps')
+const { aligned, distributed } = await import('./arrange')
+const { hitAt, movedBy, reach, removed, subset } = await import('../../plane/src/api')
 
 const planes = new Map<number, Canvas>()
 function plane(count: number): Canvas {
@@ -11,8 +12,8 @@ function plane(count: number): Canvas {
   const cards: CanvasNode[] = Array.from({ length: count }, (_, at) => ({
     id: `c${at}`,
     type: 'text',
-    x: (at % 50) * 300,
-    y: Math.floor(at / 50) * 200,
+    x: at * 300,
+    y: 0,
     width: 250,
     height: 150,
     text: `card ${at}`,
@@ -20,8 +21,8 @@ function plane(count: number): Canvas {
   const groups: CanvasNode[] = Array.from({ length: Math.ceil(count / 10) }, (_, at) => ({
     id: `g${at}`,
     type: 'group',
-    x: (at % 5) * 3000 - 10,
-    y: Math.floor(at / 5) * 200 - 10,
+    x: at * 3000 - 10,
+    y: -10,
     width: 2990,
     height: 180,
   }))
@@ -32,16 +33,16 @@ function plane(count: number): Canvas {
     size: 2,
     points: [
       {
-        x: (at % 50) * 300 + 20,
-        y: Math.floor(at / 50) * 200 + 20,
+        x: at * 300 + 20,
+        y: 20,
         pressure: 0.5,
         tiltX: 0,
         tiltY: 0,
         t: 0,
       },
       {
-        x: (at % 50) * 300 + 60,
-        y: Math.floor(at / 50) * 200 + 40,
+        x: at * 300 + 60,
+        y: 40,
         pressure: 0.5,
         tiltX: 0,
         tiltY: 0,
@@ -73,19 +74,19 @@ describe('a plane of thousands of cards, all picked, in groups', () => {
     expect(going.has('s0')).toBe(true)
     expect(going.has('c10')).toBe(false)
   })
-  test('moves in time that grows with the plane, not its square', () => {
-    linearly((count) => movedBy(plane(count), everything(plane(count)), 5, 5), 3200)
+  test('moves in steps that grow with the plane, not its square', () => {
+    linearSteps((count) => movedBy(plane(count), everything(plane(count)), 5, 5), 3200)
   })
-  test('lines up and spreads out in time that grows with the plane', () => {
-    linearly((count) => aligned(plane(count), everything(plane(count)), 'left'), 3200)
-    linearly((count) => distributed(plane(count), everything(plane(count)), 'x'), 3200)
+  test('lines up and spreads out in steps that grow with the plane', () => {
+    linearSteps((count) => aligned(plane(count), everything(plane(count)), 'left'), 3200)
+    linearSteps((count) => distributed(plane(count), everything(plane(count)), 'x'), 3200)
   })
-  test('is deleted and copied in time that grows with the plane', () => {
-    linearly((count) => removed(plane(count), everything(plane(count))), 3200)
-    linearly((count) => subset(plane(count), everything(plane(count))), 3200)
+  test('is deleted and copied in steps that grow with the plane', () => {
+    linearSteps((count) => removed(plane(count), everything(plane(count))), 3200)
+    linearSteps((count) => subset(plane(count), everything(plane(count))), 3200)
   })
-  test('answers the pointer in time that grows with the plane', () => {
-    linearly(
+  test('answers the pointer in steps that grow with the plane', () => {
+    linearSteps(
       (count) =>
         hitAt(
           {
