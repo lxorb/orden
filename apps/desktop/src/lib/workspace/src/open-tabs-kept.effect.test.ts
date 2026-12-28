@@ -1,5 +1,7 @@
-import { beforeEach, expect, test, vi } from 'vitest'
+import { beforeEach, expect, onTestFinished, test, vi } from 'vitest'
 import { Disk } from '../../../../test/disk'
+import { panesOf, type Session } from '../../session/src/api'
+import { settle } from '../../../../test/effects/settle'
 import { endLife, firstStart, nothingKept } from '../../../../test/window-lives'
 
 const disk = new Disk()
@@ -100,4 +102,23 @@ test('a closed Essential reopens as itself', async () => {
   workspace.close(workspace.active!.id)
   await workspace.reopenClosed()
   expect(workspace.active).toMatchObject({ path: B, essential: B })
+})
+test('a tab is written down when it opens, comes to the front or closes, and no timer has to run for it (lxorb/orden-issues#3124)', async () => {
+  const written = async () => {
+    await settle()
+    const { layout } = JSON.parse(localStorage.getItem('orden:workspace') ?? '{}') as Session
+    const { tabs = [], active } = layout ? (panesOf(layout.frame)[0] ?? {}) : {}
+    return { tabs: tabs.map(({ path }) => path), active }
+  }
+  await vi.waitFor(() => expect(workspace.restored).toBe(true))
+  vi.useFakeTimers()
+  onTestFinished(() => void vi.useRealTimers())
+  await workspace.open(A)
+  expect(await written()).toEqual({ tabs: [A], active: 0 })
+  await workspace.open(B)
+  expect(await written()).toEqual({ tabs: [A, B], active: 1 })
+  workspace.activate(workspace.tabs[0]!.id)
+  expect(await written()).toEqual({ tabs: [A, B], active: 0 })
+  workspace.close(workspace.tabs[1]!.id)
+  expect(await written()).toEqual({ tabs: [A], active: 0 })
 })

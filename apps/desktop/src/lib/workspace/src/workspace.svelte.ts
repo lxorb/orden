@@ -581,6 +581,13 @@ class Workspace {
     this.saving.hurry()
     this.writePutAway()
   })
+  private readonly openNow = $derived(
+    JSON.stringify([
+      this.panes.all.map(({ id, activeTabId }) => [id, activeTabId]),
+      this.panes.focusedId,
+      this.tabs.map(({ id, paneId, kind, path, essential }) => [id, paneId, kind, path, essential]),
+    ]),
+  )
   private writePutAway() {
     if (!viewport.touch) return
     const covered = viewport.drawer && this.panel !== null
@@ -685,6 +692,13 @@ class Workspace {
       })
       $effect(() => {
         if (account.who !== null || account.noAccountForSure) untrack(() => unawaited(this.sharedFor()))
+      })
+      $effect(() => {
+        if (this.openNow && this.restored)
+          untrack(() => {
+            this.scheduleSession()
+            this.session.flush()
+          })
       })
     })
     this.fileOps.follow((op) => {
