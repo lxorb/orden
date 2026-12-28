@@ -8,7 +8,7 @@ import random
 import sys
 import time
 from typing import Any
-from native_app import App, Driven, box, known, run, to_screen, waited
+from native_app import App, Driven, box, run, to_screen, waited
 import tab_press
 
 switch = importlib.import_module("web-switch-drive")
@@ -21,7 +21,7 @@ ARRIVES = 3.0
 STAYS = 0.3
 class Heard(list[tuple[float, str, dict[str, Any]]]):
     def append(self, said: Any) -> None:
-        super().append((time.monotonic(), said["name"], said))
+        super().append((time.perf_counter(), said["name"], said))
 HEARD = Heard()
 TELL = (
     "<script>const count = {}; let failed = 0; let n = 0;"
@@ -211,7 +211,7 @@ class Drive:
         self.pointer.move(*at)
         time.sleep(0.01)
         before = named(self.read(*at))
-        since = self.pressed_at = time.monotonic()
+        since = self.pressed_at = time.perf_counter()
         self.native = native_said(self.pid, at)
         self.pointer.press(True)
         time.sleep(0.02)
@@ -227,7 +227,7 @@ class Drive:
         ]
         state = self.app.eval(STATE, 5)
         if isinstance(state, dict):
-            state["heard"] = [one for one in state.get("heard", []) if isinstance(one, list) and one and one[0] > -((time.monotonic() - since) * 1000 + 1500)]
+            state["heard"] = [one for one in state.get("heard", []) if isinstance(one, list) and one and one[0] > -((time.perf_counter() - since) * 1000 + 1500)]
         now = native_said(self.pid, at)
         again = ""
         if at is not None:
@@ -334,10 +334,10 @@ class Drive:
                 return f"{story}, not painted since it showed"
         return None
     def typed(self) -> list[str]:
-        until = time.monotonic() + ARRIVES
+        until = time.perf_counter() + ARRIVES
         got: list[str] = []
-        while not got and time.monotonic() < until:
-            since = time.monotonic()
+        while not got and time.perf_counter() < until:
+            since = time.perf_counter()
             self.pointer.tap("j")
             got = self.heard(since, 0.3, "key", "j")
         return got
@@ -377,12 +377,12 @@ class Drive:
         if got[:1] != want:
             self.wrong.append(f"switch {number}, {how}: once its pages said what they show the pane showed {before} and a press reached {got or 'no page'}" + self.why(self.pressed_at, self.middle(pane, True), "press"))
     def settled(self, how: str, number: int) -> None:
-        stop = time.monotonic() + ARRIVES
+        stop = time.perf_counter() + ARRIVES
         agreed: float | None = None
         seen: list[dict[str, Any]] = []
         native: list[tuple[int, int, int, int]] = []
         bad: list[str] = []
-        while time.monotonic() < stop:
+        while time.perf_counter() < stop:
             seen = self.panes()
             native = engines(self.pid)
             bad = []
@@ -402,8 +402,8 @@ class Drive:
             if bad:
                 agreed = None
             elif agreed is None:
-                agreed = time.monotonic()
-            elif time.monotonic() - agreed >= STAYS:
+                agreed = time.perf_counter()
+            elif time.perf_counter() - agreed >= STAYS:
                 break
             time.sleep(0.05)
         if bad:
@@ -419,12 +419,12 @@ class Drive:
             what = f"the address over {side} pressed while {start} was in use"
             for name in (LEFT[0], RIGHT[0], start):
                 self.told(name)
-            since = time.monotonic()
+            since = time.perf_counter()
             if not waited(lambda: self.typed()[:1] == [start], ARRIVES, 0.05):
                 self.wrong.append(f"{what}: before it no key typed reached {start}" + self.why(since, None, "focus"))
                 continue
             pane = next(one for one in self.panes() if one["front"] == self.tabs[side])
-            since = time.monotonic()
+            since = time.perf_counter()
             self.click(self.screen(*self.app.eval(ADDRESS % json.dumps(pane["id"]))), self.luck.choice([0.02, 0.1, 0.4]))
             self.type_after(self.luck.choice([0.1, 0.3]), "k", "k", "k")
             words = waited(lambda: self.app.eval(WRITTEN % json.dumps(pane["id"])) or None, 1.0, 0.05)
@@ -449,16 +449,17 @@ class Drive:
                 (f"the address over {used} pressed after {other}", field, "the app"),
                 (f"{used} pressed after its address", self.middle(place[used], True), used),
             ):
-                since, wall = time.monotonic(), time.time() * 1000
+                self.app.eval("window.__driveHeard.length = 0; return true")
+                since = time.perf_counter()
                 self.click(at, self.luck.choice([0.004, 0.02]))
                 wait = self.luck.uniform(0.02, 0.06)
                 self.type_after(wait, "Left")
-                own = f"return __driveHeard.some((one) => one[0] >= {wall} && one[1] === 'key' && one[2] === 'ArrowLeft') || null"
+                own = "return __driveHeard.some((one) => one[1] === 'key' && one[2] === 'ArrowLeft') || null"
                 got = waited(lambda: (self.heard(since, 0.02, "key", "ArrowLeft") or [None])[0] or ("the app" if self.app.eval(own) is True else None), 1.0, 0.05)
                 if got != to:
                     lost.append(f"{what}: a key typed {round(wait * 1000)} ms later reached {got or 'nobody'}")
         print(f"{len(lost)} of {rounds * 4} keys typed right after a press were lost", flush=True)
-        self.lose(lost)
+        self.wrong += lost
     def late(self, rounds: int) -> None:
         lost: list[str] = []
         side = RIGHT[0]
@@ -467,16 +468,16 @@ class Drive:
             field = self.screen(*self.app.eval(ADDRESS % json.dumps(pane["id"])))
             self.told(side)
             waited(lambda: self.typed()[:1] == [side], ARRIVES, 0.05)
-            since = time.monotonic()
+            since = time.perf_counter()
             self.pointer.tap("b")
             if not self.heard(since, ARRIVES, "key", "b"):
                 self.wrong.append(f"busy page {number}: no key typed reached {side}" + self.why(since, None, "focus"))
                 return
-            since = time.monotonic()
+            since = time.perf_counter()
             self.click(self.middle(pane, True), 0.02)
             self.click(field, 0.02)
             typed = after = 0
-            while after < 8 and time.monotonic() - since < STUCK + ARRIVES:
+            while after < 8 and time.perf_counter() - since < STUCK + ARRIVES:
                 self.type_after(self.luck.uniform(0.04, 0.08), "k")
                 typed += 1
                 after += any(at >= since and name == side and said["kind"] == "press" for at, name, said in list(HEARD))
@@ -489,13 +490,7 @@ class Drive:
             self.pointer.escape()
             self.pointer.escape()
         print(f"in {len(lost)} of {rounds} rounds a busy page took the keys typed after another press", flush=True)
-        self.lose(lost)
-    def lose(self, lost: list[str]) -> None:
-        if sys.platform == "win32":
-            for one in lost:
-                known(3223, one)
-        else:
-            self.wrong += lost
+        self.wrong += lost
 def opened(app: App, url: str) -> dict[str, str]:
     tabs: dict[str, str] = {}
     def page(name: str) -> None:
