@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
-import { computed } from '../../../../test/effects/runes.svelte'
-import { links } from './links.svelte'
+import { computed } from './runes.svelte'
+import { links } from '../../src/lib/link-index/src/api'
 
 test('who was the first to ask for the index of another space hears of its notes', () => {
   links.clear()
