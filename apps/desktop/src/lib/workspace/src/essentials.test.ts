@@ -1,15 +1,6 @@
 import type { Bookmark } from '@orden/contracts'
 import { describe, expect, test } from 'vitest'
-import {
-  columnsOf,
-  essentialTab,
-  nearestTile,
-  pastMiddle,
-  placed,
-  released,
-  slotFor,
-  stepInGrid,
-} from './essentials.svelte'
+import { columnsOf, essentialTab, placed, released, slotFor, stepInGrid } from './essentials.svelte'
 import { faceOf, initialOf } from '../../marks/src/api'
 import { MOST_BOOKMARKS } from '@orden/sync-core'
 import { isTile } from '../../space-kept/src/api'
@@ -73,10 +64,6 @@ describe('where a tile let go of lands', () => {
     expect(slotFor(3, 1, false)).toBe(1)
     expect(slotFor(3, 1, true)).toBe(2)
   })
-  test('the far half of a tile is its right half', () => {
-    expect(pastMiddle(80, 0, 100)).toBe(true)
-    expect(pastMiddle(20, 0, 100)).toBe(false)
-  })
 })
 describe('a step up or down the grid', () => {
   test('goes to the tile in the same column', () => {
@@ -97,26 +84,6 @@ describe('how many tiles there are to a row', () => {
     expect(columnsOf([0, 0, 0, 0, 48, 48])).toBe(4)
     expect(columnsOf([0, 0])).toBe(2)
     expect(columnsOf([])).toBe(1)
-  })
-})
-describe('the tile a pointer between tiles is nearest', () => {
-  const boxes = [
-    { left: 0, right: 50, top: 0, bottom: 40 },
-    { left: 54, right: 104, top: 0, bottom: 40 },
-    { left: 0, right: 50, top: 44, bottom: 84 },
-  ]
-  test('is the tile it is on', () => {
-    expect(nearestTile(boxes, 60, 20)).toBe(1)
-  })
-  test('is the closer side of a gap', () => {
-    expect(nearestTile(boxes, 51, 20)).toBe(0)
-    expect(nearestTile(boxes, 53, 20)).toBe(1)
-  })
-  test('is the last tile in the empty end of the last row', () => {
-    expect(nearestTile(boxes, 90, 70)).toBe(2)
-  })
-  test('is none in a grid with no tiles', () => {
-    expect(nearestTile([], 0, 0)).toBe(-1)
   })
 })
 const tab = (id: string, essential: string | null, paneId = 'p1') => ({ id, essential, paneId })

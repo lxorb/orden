@@ -1,7 +1,9 @@
+import re
 from typing import Any
 import kit
 from harness import Drive
 from tree_kit import SHEET, SPACES, STILL, SWITCHER, choose, drag, files, go, holds, lift, menu, over, row, write
+from tabs_kit import WS, carry, middle, tab
 
 DRIVE = Drive(__file__)
 MANY = {"Alpha.md": "a\n", "Lark.md": "l\n", "Wren.md": "w\n", "Docs/Lore.md": "lore\n", "Docs/Orga.md": "orga\n"}
@@ -11,6 +13,18 @@ ADD_WORK = """async () => {
   await ws.addSpace('Work')
   await ws.showSpace(home)
 }"""
+KEEP_DOCS = """async () => {
+  const ws = window.ordenApp.workspace
+  const at = (name) => `${ws.activeSpace.root.replace(/\\/$/, '')}/${name}`
+  ws.bookmarks.toggle(ws.bookmarks.forEntry({ path: at('Docs'), is_dir: true }))
+  for (const name of ['Alpha.md', 'Plan.md']) {
+    await ws.openEntry(at(name), { activate: true })
+    ws.keep(ws.activeTabId)
+  }
+}"""
+def side(page: Any) -> tuple[float, float]:
+    pane = page.locator("[data-pane]").first.bounding_box()
+    return pane["x"] + pane["width"] - 20, pane["y"] + pane["height"] / 2
 ORDER = """() => [...document.querySelectorAll('aside .row[data-path]')]
   .sort((one, two) => one.getBoundingClientRect().top - two.getBoundingClientRect().top)
   .map((one) => one.dataset.path.split('/').pop())"""
@@ -66,6 +80,43 @@ def quick(page) -> None:
     at_once(heading.filter(has_text="Second"), heading.filter(has_text="First"))
     moved = "() => { const text = document.querySelector('.cm-content').innerText; return text.indexOf('Second') < text.indexOf('First') }"
     DRIVE.waited(page, moved, "a section let go of above another")
+@DRIVE.part(bare=True)
+def before_the_code(browser) -> None:
+    page = DRIVE.page(browser, **kit.DESK)
+    held: list[Any] = []
+    page.route(re.compile(r"/(carrying|essentials\.svelte|tree-lift)-[^/]+\.js$"), held.append)
+    DRIVE.open(page)
+    write(page, {**MANY, "Plan.md": "p\n"}, "Docs")
+    page.evaluate(KEEP_DOCS)
+    kept = page.locator(".bookmarks .list .row")
+    kept.wait_for()
+    DRIVE.wait_for(page, STILL, "the list to stand")
+    start = files(page)
+    page.evaluate(f"() => {{ {WS}.openUnsaved('note', '# Draft\\n\\nwords') }}")
+    page.locator(tab("Draft")).wait_for()
+    carry(page, middle(page, tab("Draft")), middle(page, "aside .row[data-path$='/Docs']"))
+    carry(page, middle(page, tab("Plan")), side(page))
+    drag(page, row(page, "Alpha.md"), kept)
+    drag(page, row(page, "Lark.md"), row(page, "Docs"))
+    x, y = middle(page, "aside .row[data-path$='/Wren.md']")
+    to = middle(page, "aside .row[data-path$='/Docs']")
+    touches = page.context.new_cdp_session(page)
+    def touch(kind: str, *points: tuple[float, float]) -> None:
+        touches.send("Input.dispatchTouchEvent", {"type": kind, "touchPoints": [{"x": x, "y": y} for x, y in points]})
+    touch("touchStart", (x, y))
+    page.locator(".row.carried").wait_for()
+    touch("touchMove", to)
+    touch("touchEnd")
+    names = {one.request.url.split("/")[-1].split("-")[0] for one in held}
+    DRIVE.check(names == {"carrying", "essentials.svelte", "tree"}, f"the drops came before their code: {names}")
+    holds(DRIVE, page, start, "nothing moved yet")
+    for one in held:
+        one.continue_()
+    want = [one for one in start if one not in ("Lark.md", "Wren.md")]
+    holds(DRIVE, page, [*want, "Docs/Draft.md", "Docs/Lark.md", "Docs/Wren.md"], "a tab, a row by mouse and one by finger, in the folder they were let go of on")
+    DRIVE.waited(page, f"{WS}.bookmarks.list.map((one) => one.path).join() === 'Alpha.md,Docs'", "a row kept beside the essential it was let go of on")
+    DRIVE.waited(page, f"{WS}.panes.count === 2 && {WS}.active?.shown === 'Plan'", "a tab let go of at the side, there")
+    page.close()
 @DRIVE.part(**kit.DESK)
 def spaces(page) -> None:
     write(page, {"Plan.md": "the plan\n", "Draft.md": "a draft\n", "Trip/Map.md": "the map\n"})

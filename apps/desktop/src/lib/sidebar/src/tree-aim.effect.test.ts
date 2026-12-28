@@ -16,7 +16,6 @@ providePort('backend.web', {
 const { Sidebar } = await import('./api')
 const { failed, workspace } = await import('../../workspace/src/api')
 HTMLElement.prototype.scrollIntoView = () => undefined
-document.elementsFromPoint = () => []
 let drawn: ReturnType<typeof mount>
 beforeEach(async () => {
   disk.reset()
@@ -83,6 +82,7 @@ test('a row lifted by a finger lands only in what is under the finger, never in 
     await elapse(300)
     for (const over of rows) {
       document.elementFromPoint = () => over
+      document.elementsFromPoint = () => [over]
       touch('pointermove', 20)
     }
     touch('pointerup', 20)

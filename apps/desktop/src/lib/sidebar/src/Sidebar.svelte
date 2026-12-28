@@ -107,7 +107,7 @@
   function dropOnRoot(event: DragEvent) {
     event.preventDefault()
     dropTarget.clear()
-    if (root) dropOnList(event, root)
+    if (root) dropOnList(event)(root)
   }
   const HOLD_MARK = 'M4.6 2h4M6.6 2v3.2M4 5.2h5.2M6.6 5.2v5.6'
   const FOLD_MARK = 'M4 2.5 6.5 5 9 2.5M4 10.5 6.5 8 9 10.5'

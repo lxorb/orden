@@ -1,8 +1,7 @@
 import type { Bookmark } from '@orden/contracts'
-import { workspace } from '../../workspace/src/api'
-import { keepable, keepUnsaved, landing, place } from '../../workspace/src/late'
+import { type Dropped, type Place, workspace } from '../../workspace/src/api'
+import { aim, keepable, keepUnsaved, landedBeside, landing, place } from '../../workspace/src/late'
 
-const ATTRIBUTE = 'data-bookmark-drop'
 const tabOf = (tabId: string) => workspace.tabs.find((one) => one.id === tabId)
 function markOf(tabId: string): Bookmark | null {
   const path = tabOf(tabId)?.path
@@ -12,23 +11,17 @@ function unsaved(tabId: string) {
   const tab = tabOf(tabId)
   return tab && keepable(tab) ? tab : null
 }
-export function overBookmarks(tabId: string, point: { x: number; y: number } | null): void {
-  const under = point ? document.elementFromPoint(point.x, point.y) : null
-  const zone = under?.closest<HTMLElement>(`[${ATTRIBUTE}]`)
-  if (!point || !zone || !(markOf(tabId) || unsaved(tabId))) {
-    landing.clear()
-    return
-  }
-  if (!landing.near(zone, point.x, point.y)) landing.over(workspace.bookmarks.list.length, false)
+export function overBookmarks(tabId: string, over: Place | null): void {
+  if (over?.kept?.inGrid && (markOf(tabId) || unsaved(tabId))) aim(over.kept, null)
+  else landing.clear()
 }
-export function droppedOnBookmarks(tabId: string): boolean {
-  const at = landing.at
-  const after = landing.after
-  landing.clear()
+export function droppedOnBookmarks(tabId: string, { kept }: Dropped): boolean {
   const mark = markOf(tabId)
   const tab = mark ? null : unsaved(tabId)
-  if (at === null || (!mark && !tab)) return false
-  if (mark) place([mark], after ? at + 1 : at)
-  else if (tab) void keepUnsaved(tab, after ? at + 1 : at)
+  const to = kept?.inGrid ? landedBeside(kept, null) : null
+  if (!to || (!mark && !tab)) return false
+  const at = to.after ? to.at + 1 : to.at
+  if (mark) place([mark], at)
+  else if (tab) void keepUnsaved(tab, at)
   return true
 }

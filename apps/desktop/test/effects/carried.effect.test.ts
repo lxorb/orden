@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest'
 import { Panes } from '../../src/lib/panes/src/api'
+import type { Dropped } from '../../src/lib/workspace/src/api'
 import { droppedOnSpace, followTreeDrag, leftSpaces, overSpaces } from '../../src/lib/tab-strip/src/space-drop'
 
 const moved = vi.hoisted((): string[] => [])
@@ -50,6 +51,7 @@ describe('a drag over the panes', () => {
 describe('carried onto the space switcher', () => {
   const TAB = { tab: 't1' }
   const ROWS = ['/work/Plan.md', '/work/Trip']
+  const lands = () => droppedOnSpace({ paths: ROWS }, { space: under } as Dropped)
   const SPANS = { switcher: [0, 20], list: [20, 200], work: [20, 100], home: [100, 200], pane: [400, 800] } as const
   const byId = (id: string) => document.getElementById(id)!
   let under: keyof typeof SPANS
@@ -94,19 +96,19 @@ describe('carried onto the space switcher', () => {
     over('pane')
     vi.advanceTimersByTime(500)
     expect(byId('list').hidden).toBe(true)
-    expect(droppedOnSpace(TAB)).toBe(false)
+    expect(droppedOnSpace(TAB, { space: under } as Dropped)).toBe(false)
     over('switcher')
     vi.advanceTimersByTime(500)
     expect(byId('list').hidden).toBe(false)
     expect(over('work')).toBe(false)
     expect(over('home')).toBe(true)
-    expect(droppedOnSpace(TAB)).toBe(true)
+    expect(droppedOnSpace(TAB, { space: under } as Dropped)).toBe(true)
     expect(moved).toEqual(['t1 to home'])
     expect(byId('list').hidden).toBe(true)
   })
   test('rows of the file list let go on a space move there, and the drop reaches nothing else', () => {
-    followTreeDrag(['/work/Gone.md'])
-    followTreeDrag(ROWS)
+    followTreeDrag(['/work/Gone.md'], lands)
+    followTreeDrag(ROWS, lands)
     expect(dragged('dragover', 'pane').defaultPrevented).toBe(false)
     dragged('dragover', 'switcher')
     vi.advanceTimersByTime(500)
@@ -119,7 +121,7 @@ describe('carried onto the space switcher', () => {
     expect(moved).toEqual([`${ROWS.join()} into /home`])
   })
   test('a drag of rows ended by Escape moves nothing and is followed no more', () => {
-    followTreeDrag(ROWS)
+    followTreeDrag(ROWS, lands)
     dragged('dragover', 'switcher')
     vi.advanceTimersByTime(500)
     dragged('dragend', 'home')

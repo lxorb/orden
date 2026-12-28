@@ -67,33 +67,35 @@ export function moving(change: () => void): void {
   change()
   listMotion.after(was)
 }
-export function dropOnList(event: DragEvent, folder: string) {
+export function dropOnList(event: DragEvent): (folder: string) => void {
   const transfer = event.dataTransfer
   const explorer = portOf('explorer.carry')
   if (transfer && isExplorerDrag(transfer) && !isTreeDrag(transfer) && explorer.ok) {
-    void explorer.value.carry(explorerDragged(transfer), folder, 'copy')
-    return
+    const rows = explorerDragged(transfer)
+    return (folder) => void explorer.value.carry(rows, folder, 'copy')
   }
   if (transfer && isFileDrop(transfer)) {
     const caught = caughtFiles(transfer)
-    void pressLoaded(controls)
-      .then(({ filesUnder }) => filesUnder(caught))
-      .then((files) => workspace.bringIn(files, folder))
-    return
+    return (folder) =>
+      void pressLoaded(controls)
+        .then(({ filesUnder }) => filesUnder(caught))
+        .then((files) => workspace.bringIn(files, folder))
   }
   const sites = portOf('web.sites')
   if (transfer && isLinkDrop(transfer) && sites.ok) {
-    void sites.value.dropped(folder, transfer.getData('text/uri-list'), transfer.getData('text/html'))
-    return
+    const [address, html] = [transfer.getData('text/uri-list'), transfer.getData('text/html')]
+    return (folder) => void sites.value.dropped(folder, address, html)
   }
-  const tile = landing(event, currentPlatform()) && bookmarkDrag.is(transfer)
-  const at = tile ? workspace.bookmarks.indexOf(bookmarkDrag.of(transfer)?.mark ?? null) : null
-  if (at !== null) {
-    void pressLoaded(essentials).then((one) => one.unkeepInto(at, folder))
-    return
+  const how = landing(event, currentPlatform())
+  const tile = how && bookmarkDrag.is(transfer)
+  const mark = tile ? bookmarkDrag.of(transfer)?.mark : null
+  if (mark && workspace.bookmarks.has(mark)) {
+    return (folder) => void pressLoaded(essentials).then((one) => one.unkeepInto(mark, folder))
   }
   const paths = dragged(transfer)
-  if (!paths.length) return
-  if (landing(event, currentPlatform()) === 'copy') void workspace.copyMany(paths, folder)
-  else void workspace.moveMany(paths, folder)
+  return (folder) => {
+    if (!paths.length) return
+    if (how === 'copy') void workspace.copyMany(paths, folder)
+    else void workspace.moveMany(paths, folder)
+  }
 }

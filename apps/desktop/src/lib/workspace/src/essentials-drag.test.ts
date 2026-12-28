@@ -31,6 +31,7 @@ const folder = (path: string, children: Entry[]): Entry => ({
   is_dir: true,
   children,
 })
+const tile = { kind: 'note' as const, path: 'a.md', text: '' }
 const kept = () => workspace.bookmarks.list.filter((one) => one.kind === 'note').map((one) => one.path)
 beforeEach(() => {
   sent.length = 0
@@ -65,8 +66,8 @@ describe('a file dragged into the Essentials', () => {
 })
 describe('a tile dragged into the list', () => {
   test('leaves the Essentials and lands in the folder it was let go of in, one step', async () => {
-    workspace.bookmarks.put('/space', [{ kind: 'note', path: 'a.md', text: '' }])
-    await unkeepInto(0, '/space/Work')
+    workspace.bookmarks.put('/space', [tile])
+    await unkeepInto(tile, '/space/Work')
     expect(kept()).toEqual([])
     expect(sent.find((one) => one.command === 'rename_note')).toMatchObject({
       from: '/space/a.md',
@@ -86,23 +87,24 @@ describe('a tile dragged into the list', () => {
     })
   })
   test('let go of in the folder it is in, only leaves the Essentials', async () => {
-    workspace.bookmarks.put('/space', [{ kind: 'note', path: 'a.md', text: '' }])
-    await unkeepInto(0, '/space')
+    workspace.bookmarks.put('/space', [tile])
+    await unkeepInto(tile, '/space')
     expect(kept()).toEqual([])
     expect(sent.some((one) => one.command === 'rename_note')).toBe(false)
     expect(workspace.undone.last?.kind).toBe('keep')
   })
   test('in a space shared to be read, stays a tile rather than going nowhere', async () => {
-    workspace.bookmarks.put('/space', [{ kind: 'note', path: 'a.md', text: '' }])
+    workspace.bookmarks.put('/space', [tile])
     readOnly.add('/space')
-    await unkeepInto(0, '/space/Work')
+    await unkeepInto(tile, '/space/Work')
     expect(kept()).toEqual(['a.md'])
     expect(sent.some((one) => one.command === 'rename_note')).toBe(false)
     expect(workspace.undone.stack).toEqual([])
   })
   test('takes nothing that is not a file', async () => {
-    workspace.bookmarks.put('/space', [{ kind: 'search', path: '', text: 'tag:x' }])
-    await unkeepInto(0, '/space/Work')
+    const search = { kind: 'search' as const, path: '', text: 'tag:x' }
+    workspace.bookmarks.put('/space', [search])
+    await unkeepInto(search, '/space/Work')
     expect(workspace.bookmarks.list).toHaveLength(1)
     expect(workspace.undone.stack).toEqual([])
   })

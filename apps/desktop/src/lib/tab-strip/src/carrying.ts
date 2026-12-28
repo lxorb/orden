@@ -1,28 +1,16 @@
 import { dropTarget, targetFor } from '../../tree/src/api'
 import { dur, samePath } from '../../platform/src/api'
-import { landingOver, workspace } from '../../workspace/src/api'
+import { type Dropped, type Place, placeAt, workspace } from '../../workspace/src/api'
 import { isUnsaved, type Tab } from '../../documents/src/api'
 import { canWriteAt, mayCarryBetween } from '../../sharing/src/api'
-import type { Landing } from '../../panes/src/api'
 import type { Bounds } from './layout'
-import { stripOf, type TabDrag } from './drag.svelte'
+import { landingAt, type TabDrag } from './drag.svelte'
 import { droppedOnBookmarks, overBookmarks } from './bookmark-drop'
 import { droppedOnChat } from './chat-drop'
 import { droppedOnSpace, overSpaces } from './space-drop'
 
 export { default as Chip } from './TabChip.svelte'
 
-function landingAt(x: number, y: number, tabId: string, paneId: string): Landing | null {
-  const under = document.elementFromPoint(x, y)
-  const other = under?.closest<HTMLElement>('[data-strip]')
-  if (other) {
-    const id = other.dataset.strip ?? ''
-    return id === paneId ? null : (stripOf(id)?.landingAt(x) ?? null)
-  }
-  const landing = landingOver(under, { clientX: x, clientY: y }, tabId)
-  if (landing?.zone !== 'middle') return landing
-  return landing.paneId === paneId || under?.closest('[data-chat-drop]') ? null : landing
-}
 export function follow(drag: TabDrag, paneId: string) {
   const tabId = drag.tabId
   if (!tabId) return
@@ -34,13 +22,7 @@ export function follow(drag: TabDrag, paneId: string) {
     workspace.panes.dragging = carried ? { tabId: carried } : null
   }
 }
-function folderAt(x: number, y: number): string | null {
-  const under = document.elementFromPoint(x, y)
-  const row = under?.closest<HTMLElement>('[data-path]')
-  const path = row?.dataset.path
-  if (path) return targetFor(path, row.hasAttribute('aria-expanded'))
-  return under?.closest('[data-space-rest]') ? (workspace.activeSpace?.root ?? null) : null
-}
+const folderAt = ({ row, rest, root }: Place) => (row ? targetFor(row.path, row.folder) : rest ? (root ?? null) : null)
 function theirs(tab: Tab): boolean {
   if (tab.path === null) return tab.note.shared !== null
   const here = workspace.activeSpace?.root
@@ -57,18 +39,22 @@ function filed(tabId: string) {
   return tab && (isUnsaved(tab.note) || theirs(tab)) ? tab : null
 }
 export function overList(tabId: string, point: { x: number; y: number } | null): void {
+  const place = point && placeAt(point)
   overSpaces({ tab: tabId }, point)
-  overBookmarks(tabId, point)
-  const folder = point && filed(tabId) ? folderAt(point.x, point.y) : null
+  overBookmarks(tabId, place)
+  const folder = place && filed(tabId) ? folderAt(place) : null
   if (folder !== null) dropTarget.over(folder)
   else if (dropTarget.folder !== null) dropTarget.clear()
 }
-export function droppedOnList(tabId: string, point: { x: number; y: number }): void {
-  const folder = dropTarget.folder
-  const tab = filed(tabId)
+function gone({ row, root }: Place): boolean {
+  return row !== null && samePath(workspace.rootHolding(row.path), root) && !workspace.entryAt(row.path)
+}
+export function droppedOnList(tabId: string, place: Dropped): void {
   dropTarget.clear()
-  if (droppedOnSpace({ tab: tabId }) || droppedOnBookmarks(tabId) || droppedOnChat(tabId, point)) return
-  if (folder === null || !tab) return
+  if (droppedOnSpace({ tab: tabId }, place) || droppedOnBookmarks(tabId, place) || droppedOnChat(tabId, place)) return
+  const folder = folderAt(place)
+  const tab = filed(tabId)
+  if (folder === null || !tab || gone(place)) return
   if (isUnsaved(tab.note)) void workspace.save(tab, folder)
   else void workspace.copyOwn(tab.note, folder)
 }

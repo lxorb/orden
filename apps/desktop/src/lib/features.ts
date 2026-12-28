@@ -376,7 +376,6 @@ export async function warmDoors(): Promise<void> {
     () => spacesMenu(),
     () => formatBar.warm(),
     __AI__ ? () => import('./ai-providers/src/api') : undefined,
-    () => import('./tab-strip/src/api').then((one) => one.tabCarrying()),
     previewCards,
     () => warmCalls(),
     () =>

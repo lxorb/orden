@@ -1,21 +1,18 @@
-import { untilLoaded } from '@orden/contracts'
 import type { Entry } from '@orden/contracts'
 import { tick } from 'svelte'
 import { dropTarget, entryAt, landsIn, placedBeside, shownNames, stepped, targetFor, trimmed } from '../../tree/src/api'
 import { dur, folderOf, nameOf } from '../../platform/src/api'
-import { spaceDropping } from '../../tab-strip/src/api'
-import { workspace } from '../../workspace/src/api'
+import { droppedOnSpace, leftSpaces, overSpaces } from '../../tab-strip/src/late'
+import { type Dropped, type Place, placeAt, workspace } from '../../workspace/src/api'
 
 type Band = 'before' | 'on' | 'after'
 const EDGE = 0.25
 const ARRIVING = 180
 const DWELL = 400
-let drop: Awaited<ReturnType<typeof spaceDropping>> | null = null
-void untilLoaded(spaceDropping).then((one) => (drop = one))
+export { followTreeDrag } from '../../tab-strip/src/late'
 export interface Held {
   rows: () => Iterable<HTMLElement>
   entryFor: (path: string) => Entry | null
-  carrying: () => readonly string[]
   edge: (at: number | null) => void
   box: () => HTMLElement | null
 }
@@ -27,12 +24,6 @@ export function aimFor(path: string, isFolder: boolean, along: number, opened: b
   const band = bandOf(along)
   return band === 'before' || (band === 'after' && !opened) ? folderOf(path) : targetFor(path, isFolder)
 }
-function alongIn(row: Element, y: number): number {
-  const box = row.getBoundingClientRect()
-  return box.height ? (y - box.top) / box.height : 0.5
-}
-export const aimed = (row: Element, y: number, entry: Entry): string =>
-  aimFor(entry.path, entry.is_dir, alongIn(row, y), entry.is_dir && workspace.isExpanded(entry.path))
 export async function arrive(held: Held, was: ReadonlySet<string>): Promise<void> {
   if (dur(ARRIVING) === 0) return
   await tick()
@@ -85,24 +76,25 @@ export function moveInOrder(path: string, by: number): boolean {
 }
 let dwelling: ReturnType<typeof setTimeout> | null = null
 let dwellOn: string | null = null
-function besideOf(held: Held, row: HTMLElement, y: number, entry: Entry): boolean {
-  const carrying = held.carrying()
-  if (!carrying.length) return false
-  if (workspace.arranged.dragging && carrying.includes(entry.path)) return true
-  const band = bandOf(alongIn(row, y))
-  return band !== 'on' && showArrange(carrying, entry.path, band === 'after')
+function besideOf(rows: readonly string[], along: number, entry: Entry): boolean {
+  if (!rows.length) return false
+  if (workspace.arranged.dragging && rows.includes(entry.path)) return true
+  const band = bandOf(along)
+  return band !== 'on' && showArrange(rows, entry.path, band === 'after')
 }
 export interface Over {
   how: 'move' | 'copy'
   paths: readonly string[]
-  ordering: boolean
+  rows: readonly string[]
 }
-export function aimOver(held: Held, row: HTMLElement, y: number, entry: Entry, over: Over): boolean {
-  if (over.ordering && besideOf(held, row, y, entry)) {
+export function aimAt(held: Held, { row }: Place, over: Over): boolean {
+  const entry = row && held.entryFor(row.path)
+  if (!entry) return false
+  if (besideOf(over.rows, row.along, entry)) {
     aimNowhere()
     return true
   }
-  const into = aimed(row, y, entry)
+  const into = aimFor(entry.path, entry.is_dir, row.along, entry.is_dir && workspace.isExpanded(entry.path))
   if (over.paths.includes(entry.path) || (over.paths.length && !landsIn(over.paths, into, over.how))) return false
   workspace.arranged.unshow()
   dropTarget.over(into)
@@ -125,28 +117,25 @@ function dwellOver(path: string | null, folder: boolean): void {
   }, DWELL)
 }
 export function letGo(): void {
-  drop?.leftSpaces()
+  leftSpaces()
   aimNowhere()
   workspace.arranged.unshow()
 }
-export function liftedOver(held: Held, x: number, y: number, under: Element | null): void {
-  const paths = held.carrying()
-  if (drop?.overSpaces({ paths }, { x, y })) {
+export function liftedOver(held: Held, point: { x: number; y: number }, over: Over): void {
+  if (overSpaces({ paths: over.rows }, point)) {
     workspace.arranged.unshow()
     aimNowhere()
     return
   }
   const box = held.box()
-  if (box) held.edge(y - box.getBoundingClientRect().top)
-  const row = under?.closest<HTMLElement>('.row[data-path]')
-  const entry = held.entryFor(row?.dataset.path ?? '')
-  if (!row || !entry || !aimOver(held, row, y, entry, { how: 'move', paths, ordering: true })) aimNowhere()
+  if (box) held.edge(point.y - box.getBoundingClientRect().top)
+  if (!aimAt(held, placeAt(point), over)) aimNowhere()
 }
-export function liftLanded(held: Held): void {
-  const landed = workspace.arranged.dragging
+export function landed(held: Held, place: Dropped, over: Over, put: (folder: string) => void): void {
+  if (droppedOnSpace({ paths: over.rows }, place)) return
+  const lands = aimAt(held, place, over)
   const folder = dropTarget.folder
-  const paths = [...held.carrying()]
-  if (landed) workspace.arranged.drop()
-  const onSpace = !landed && (drop?.droppedOnSpace({ paths }) ?? false)
-  if (!landed && !onSpace && folder && paths.length) void workspace.moveMany(paths, folder)
+  aimNowhere()
+  if (workspace.arranged.dragging) workspace.arranged.drop()
+  else if (lands && folder !== null) put(folder)
 }

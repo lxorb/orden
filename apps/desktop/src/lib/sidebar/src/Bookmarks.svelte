@@ -29,7 +29,16 @@
   import { dur, insideSpace, rowName, samePath, scale } from '../../platform/src/api'
   import { basesOn } from '../../gates/src/api'
   import { isTile } from '../../space-kept/src/api'
-  import { essentials, workspace, howFor, middleOpens, type TabAsk, tabAsk } from '../../workspace/src/api'
+  import {
+    essentials,
+    landsAt,
+    placeAt,
+    workspace,
+    howFor,
+    middleOpens,
+    type TabAsk,
+    tabAsk,
+  } from '../../workspace/src/api'
   import { tabLetters, tabUnloading } from '../../tab-strip/src/api'
 
   const {
@@ -116,19 +125,6 @@
     if (workspace.panes.dragging) reach()
   })
   const landing = $derived(hands?.landing ?? null)
-  function early(event: DragEvent) {
-    if (!isTreeDrag(event.dataTransfer)) return
-    event.preventDefault()
-    reach()
-  }
-  function late(event: DragEvent) {
-    if (!isTreeDrag(event.dataTransfer)) return
-    event.preventDefault()
-    const rows = carriedRows(event.dataTransfer)
-    const at = workspace.bookmarks.list.length
-    void reckoning().then((one) => one.keepRows(rows, at, (path) => byPath.get(path)))
-  }
-  let dragging = $state<number | null>(null)
   let grid = $state<HTMLUListElement>()
   let raised = $state(false)
   const empty = $derived(offered && !tiles.length)
@@ -193,27 +189,29 @@
   function startDrag(event: DragEvent, row: Row) {
     reach()
     bookmarkDrag.carry(event.dataTransfer, { mark: row.mark, tile: isTile(row.mark) })
-    dragging = row.at
   }
   function endDrag() {
     landing?.clear()
-    dragging = null
     carriedNothing()
   }
-  function over(event: DragEvent, row: Row) {
-    if (!hands?.takes(event)) return
-    landing?.over(row.at, dragging !== null && dragging < row.at)
-  }
-  function drop(event: DragEvent, row: Row) {
+  const pointOf = (event: DragEvent) => ({ x: event.clientX, y: event.clientY })
+  function over(event: DragEvent) {
+    const transfer = event.dataTransfer
+    const kept = bookmarkDrag.is(transfer)
+    if (!kept && !isTreeDrag(transfer)) return
     event.preventDefault()
-    const after = landing?.after ?? false
-    if (hands?.keepCarried(event, after ? row.at + 1 : row.at, (path) => byPath.get(path))) {
-      endDrag()
-      return
-    }
-    const from = workspace.bookmarks.indexOf(bookmarkDrag.of(event.dataTransfer)?.mark ?? null)
+    if (transfer) transfer.dropEffect = kept ? 'move' : 'copy'
+    const { kept: at } = placeAt(pointOf(event))
+    if (at) hands?.aim(at, bookmarkDrag.now()?.mark ?? null)
+  }
+  function drop(event: DragEvent) {
+    event.preventDefault()
+    const rows = carriedRows(event.dataTransfer)
+    const mark = bookmarkDrag.of(event.dataTransfer)?.mark ?? null
+    landsAt(hands ?? pressLoaded(essentials), pointOf(event), (one, place) =>
+      one.landed(place, { rows, mark }, (path) => byPath.get(path)),
+    )
     endDrag()
-    if (from !== null && workspace.bookmarks.list[from]) workspace.bookmarks.move(from, row.at)
   }
   async function showMenu(event: MouseEvent, row: Row) {
     const { mark, entry, own } = row
@@ -311,9 +309,9 @@
         data-bookmark-drop
         aria-label="Essentials"
         onkeydown={(event) => hands?.gridKey(event)}
-        use:dropOver={(event) => (hands ? hands.overGrid(event) : early(event))}
+        use:dropOver={over}
         ondragleave={(event) => hands?.leaving(event)}
-        ondrop={(event) => (hands ? hands.dropOnGrid(event, (path) => byPath.get(path)) : late(event))}
+        ondrop={drop}
       >
         {#each tiles as row (`${row.mark.kind}:${row.mark.path}`)}
           <li
@@ -343,9 +341,9 @@
               data-drop={slotOf(row)}
               use:middleOpens={(event) => pressed(row, tabAsk(event))}
               use:longPress={(event) => showMenu(event, row)}
-              use:dropOver={(event) => over(event, row)}
+              use:dropOver={over}
               ondragleave={(event) => hands?.leaving(event)}
-              ondrop={(event) => drop(event, row)}
+              ondrop={drop}
               {...acts(row)}
             >
               {#if row.entry}

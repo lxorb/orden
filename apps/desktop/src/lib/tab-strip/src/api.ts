@@ -1,6 +1,5 @@
 import { onceLoaded } from '@orden/contracts'
 export {
-  spaceDropping,
   stripMenus,
   tabCarrying,
   tabLetters,

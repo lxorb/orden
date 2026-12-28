@@ -24,7 +24,15 @@
   } from '../../ui-kit/src/api'
   import { onDestroy, onMount, tick, untrack } from 'svelte'
   import { quintOut } from 'svelte/easing'
-  import { agentMarks, tabOverview, workspace, middleOpens, tabAsk } from '../../workspace/src/api'
+  import {
+    agentMarks,
+    type Dropped,
+    landsAt,
+    tabOverview,
+    workspace,
+    middleOpens,
+    tabAsk,
+  } from '../../workspace/src/api'
   import { chrome } from '../../theme/src/api'
   import { rooms } from '../../collab/src/api'
   import { Avatar } from '../../faces/src/api'
@@ -33,7 +41,16 @@
   import { soundMark } from '../../spaces/src/api'
   import { TabMark, chosenIcon, initialOf } from '../../marks/src/api'
   import { askPlace } from '../../save-place/src/api'
-  import { arrival, handOver, picks, register, stripOf, TabDrag, THRESHOLD } from './drag.svelte'
+  import {
+    arrival,
+    handOver,
+    landingAt as landingOf,
+    picks,
+    register,
+    stripOf,
+    TabDrag,
+    THRESHOLD,
+  } from './drag.svelte'
   import {
     type Bounds,
     endOf,
@@ -398,8 +415,8 @@
     }, dur(210))
   }
   function released() {
-    const from = chip
-    const where = workspace.panes.landing
+    const from = carry && chip
+    const point = drag.pointer
     const ending = drag.release()
     workspace.panes.dropped()
     settle(ending.tabId)
@@ -409,14 +426,19 @@
       else if (ending.to !== ending.from) workspace.moveTab(ending.tabId, paneId, ending.to)
       return
     }
-    if (where) {
-      if (from) handOver(ending.tabId, from.left, from.top)
-      if (many) many.dropBlock(ending.ids, ending.tabId, where)
-      else workspace.dropTab(ending.tabId, where)
-    } else {
-      carry?.droppedOnList(ending.tabId, drag.pointer)
-      if (from) flyHome(ending.tabId, from)
+    const where = landingOf(point.x, point.y, ending.tabId, paneId)
+    if (!where) {
+      const home = () => from && flyHome(ending.tabId, from)
+      const listed = (one: Awaited<ReturnType<typeof tabCarrying>>, place: Dropped) => {
+        one.droppedOnList(ending.tabId, place)
+        home()
+      }
+      landsAt(carry ?? pressLoaded(tabCarrying), point, listed, home)
+      return
     }
+    if (from) handOver(ending.tabId, from.left, from.top)
+    if (many) many.dropBlock(ending.ids, ending.tabId, where)
+    else workspace.dropTab(ending.tabId, where)
   }
   function flyHome(tabId: string, from: { left: number; top: number }) {
     carry?.flyHome(
@@ -493,9 +515,10 @@
     event.stopPropagation()
     const where = landingAt(event.clientX)
     workspace.panes.dropped()
-    const mark = workspace.bookmarks.indexOf(bookmarkDrag.of(transfer)?.mark ?? null)
-    if (mark !== null) {
-      void here(pressLoaded(essentialDropping)).then(({ droppedEssential }) => droppedEssential(mark, where))
+    const mark = bookmarkDrag.of(transfer)?.mark
+    if (mark && workspace.bookmarks.has(mark)) {
+      const point = { x: event.clientX, y: event.clientY }
+      landsAt(pressLoaded(essentialDropping), point, (one) => void one.droppedEssential(mark, where))
       return
     }
     const asked = chatDrag.of(transfer)

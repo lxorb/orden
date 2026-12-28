@@ -50,7 +50,7 @@ export {
   revealPanel,
   stepRegionFocus,
 } from './focus'
-export { landingOver } from './landing'
+export { type Dropped, landingOver, landsAt, type Place, placeAt } from './landing'
 export { hasStatusBar } from './regions'
 export { followHref, followNote, followNoteFrom, MIDDLE, openHref, openOutside, opensLink, webHref } from './open-link'
 export { alone, swipeOpens } from './alone.svelte'

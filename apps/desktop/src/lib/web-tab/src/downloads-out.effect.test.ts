@@ -75,7 +75,7 @@ beforeEach(() => {
   })
   sidebar.addEventListener('drop', (event) => {
     event.preventDefault()
-    dropOnList(event, '/spaces/Work')
+    dropOnList(event)('/spaces/Work')
   })
   stops = [
     () => over && over.destroy?.(),

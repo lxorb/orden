@@ -4,7 +4,7 @@ const HOLD_TO_LIFT = 250
 export interface Lifting {
   start: () => boolean
   over: (x: number, y: number, under: Element | null) => void
-  land: () => void
+  land: (x: number, y: number) => void
   cancel: () => void
   upright?: boolean
 }
@@ -52,9 +52,9 @@ export function touchLift(node: HTMLElement, given: Lifting) {
           tell(under, { x, y })
           host.over(x, y, under)
         },
-        drop: () => {
+        drop: ({ clientX: x, clientY: y }) => {
           done()
-          host.land()
+          host.land(x, y)
         },
         undone: () => {
           done()

@@ -1,5 +1,6 @@
 import { without } from '../../platform/src/api'
 import type { Landing } from '../../panes/src/api'
+import { landingOver } from '../../workspace/src/api'
 import { clampedStart, gathered, moved, type Named, nearestSlot, reorderSlack } from './layout'
 
 export const THRESHOLD = 10
@@ -107,6 +108,17 @@ export function register(paneId: string, strip: Strip): () => void {
 }
 export function stripOf(paneId: string): Strip | undefined {
   return strips[paneId]
+}
+export function landingAt(x: number, y: number, tabId: string, paneId: string): Landing | null {
+  const [under] = document.elementsFromPoint(x, y)
+  const other = under?.closest<HTMLElement>('[data-strip]')
+  if (other) {
+    const id = other.dataset.strip ?? ''
+    return id === paneId ? null : (stripOf(id)?.landingAt(x) ?? null)
+  }
+  const landing = landingOver(under, { clientX: x, clientY: y }, tabId)
+  if (landing?.zone !== 'middle') return landing
+  return landing.paneId === paneId || under?.closest('[data-chat-drop]') ? null : landing
 }
 let arriving: { tabId: string; left: number; top: number } | null = null
 export function handOver(tabId: string, left: number, top: number) {

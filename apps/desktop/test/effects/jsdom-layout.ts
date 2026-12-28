@@ -73,3 +73,4 @@ afterEach(() => {
     for (const finish of [...unfinished]) finish()
   }
 })
+document.elementsFromPoint = () => []

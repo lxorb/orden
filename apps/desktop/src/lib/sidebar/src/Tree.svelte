@@ -1,6 +1,19 @@
+<script module lang="ts">
+  const lifting = onceLoaded(() => import('./tree-lift'))
+</script>
+
 <script lang="ts">
   import { protection } from '../../protect/src/api'
-  import { pressLoaded, unawaited, untilLoaded, webPages, type Entry, type OpenHow } from '@orden/contracts'
+  import {
+    onceLoaded,
+    pressLoaded,
+    unawaited,
+    untilLoaded,
+    webPages,
+    whenLoaded,
+    type Entry,
+    type OpenHow,
+  } from '@orden/contracts'
   import {
     asks,
     bookmarkDrag,
@@ -52,14 +65,15 @@
     listMotion,
     workspace,
     howFor,
+    landsAt,
     middleOpens,
+    placeAt,
     tabAsk,
     onTwist,
     treeStep,
     TREE_MOVES,
   } from '../../workspace/src/api'
   import NameField from './NameField.svelte'
-  import * as lift from './tree-lift'
   import { extensionOf, rowName, folderOf, samePath, dur } from '../../platform/src/api'
   import { canWriteAt, hasOwnLink } from '../../sharing/src/api'
   import { shortcuts } from '../../shortcuts/src/api'
@@ -76,7 +90,6 @@
     tokenFloor,
     tokenRow,
   } from '../../windows/src/api'
-  import { spaceDropping } from '../../tab-strip/src/api'
   import { inside } from '../../panes/src/api'
   import { keptAway } from '../../away/src/api'
   import { rowMenus } from '../../row-menu/src/api'
@@ -233,8 +246,8 @@
     { on: ['tree.extend-up'], needs: 'row', run: ({ here }) => stretch(here, -1) },
     { on: ['tree.toggle'], needs: 'row', run: ({ here }) => workspace.toggleSelect(here) },
     { on: ['tree.rename'], needs: 'both', run: ({ here }) => workspace.startRenaming(here) },
-    { on: ['tree.move-up'], needs: 'row', run: ({ here }) => lift.moveInOrder(here, -1) },
-    { on: ['tree.move-down'], needs: 'row', run: ({ here }) => lift.moveInOrder(here, 1) },
+    { on: ['tree.move-up'], needs: 'row', run: ({ here }) => inOrder(here, -1) },
+    { on: ['tree.move-down'], needs: 'row', run: ({ here }) => inOrder(here, 1) },
   ]
   function onKey(event: KeyboardEvent & { currentTarget: HTMLElement }) {
     if (event.target instanceof HTMLInputElement || keyElsewhere(event, event.currentTarget) || !host.own) return
@@ -304,8 +317,11 @@
     workspace.panes.dragged({ tabId: null }, endDrag)
     const paths = workspace.rowsMeant(path)
     carry(event.dataTransfer, paths)
-    load = { path, paths }
-    void untilLoaded(spaceDropping).then((drop) => drop.followTreeDrag(paths))
+    const mine = (load = { path, paths })
+    void untilLoaded(lifting).then((one) => {
+      if (load !== mine) return
+      one.followTreeDrag(paths, (point) => land(point, { how: 'move', paths, rows: paths }, () => undefined))
+    })
     webPages().carryIn(paths)
   }
   function endDrag() {
@@ -314,7 +330,7 @@
     letGo()
   }
   function letGo() {
-    lift.letGo()
+    lift?.letGo()
     load = null
     rollAt(null)
   }
@@ -323,19 +339,27 @@
   const held = {
     rows: () => list?.querySelectorAll<HTMLElement>('.row[data-path]') ?? [],
     entryFor,
-    carrying: () => carrying,
     edge: rollAt,
     box: () => where.box,
   }
-  const lifting = ({ path }: Entry): Lifting => ({
+  let lift = $state.raw<Awaited<ReturnType<typeof lifting>> | null>(null)
+  $effect(() => (host.own ? whenLoaded(lifting, (one) => (lift = one)) : undefined))
+  const inOrder = (path: string, by: number) => pressLoaded(lifting).then((one) => one.moveInOrder(path, by))
+  type Over = Parameters<NonNullable<typeof lift>['landed']>[2]
+  function land(point: { x: number; y: number }, over: Over, put: (folder: string) => void) {
+    landsAt(lift ?? pressLoaded(lifting), point, (one, place) => one.landed(held, place, over, put))
+  }
+  const byFinger = (): Over => ({ how: 'move', paths: carrying, rows: carrying })
+  const lifts = ({ path }: Entry): Lifting => ({
     upright: true,
     start: () => {
       if (host.own) load = { path, paths: workspace.rowsMeant(path) }
       return load !== null
     },
-    over: (x, y, under) => lift.liftedOver(held, x, y, under),
-    land: () => {
-      lift.liftLanded(held)
+    over: (x, y) => lift?.liftedOver(held, { x, y }, byFinger()),
+    land: (x, y) => {
+      const over = byFinger()
+      land({ x, y }, over, (folder) => void workspace.moveMany([...over.paths], folder))
       letGo()
     },
     cancel: letGo,
@@ -345,7 +369,7 @@
     if (!host.own) return
     listMotion.before = () => new Set([...held.rows()].map((row) => row.dataset.path ?? ''))
     listMotion.after = (was) => {
-      if (was) unawaited(lift.arrive(held, was))
+      if (was && lift) unawaited(lift.arrive(held, was))
     }
     return () => {
       listMotion.before = () => null
@@ -355,28 +379,29 @@
   function nesting(entry: Entry): boolean {
     return dropTarget.lit(entry.is_dir ? entry.path : folderFor(entry.path))
   }
-  function overRow(event: DragEvent & { currentTarget: HTMLElement }, entry: Entry) {
-    const how = landing(event, shortcuts.platform)
-    if (!how || !host.own) return
-    const ordering = how === 'move' && !bookmarkDrag.is(event.dataTransfer)
-    if (!lift.aimOver(held, event.currentTarget, event.clientY, entry, { how, paths: carried(), ordering })) return
+  function carriedOver(event: DragEvent): Over | null {
+    const how = host.own ? landing(event, shortcuts.platform) : null
+    if (!how) return null
+    const orders = how === 'move' && !bookmarkDrag.is(event.dataTransfer)
+    return { how, paths: carried(), rows: orders ? carrying : [] }
+  }
+  const pointOf = (event: DragEvent) => ({ x: event.clientX, y: event.clientY })
+  function overRow(event: DragEvent) {
+    const over = carriedOver(event)
+    if (!over || lift?.aimAt(held, placeAt(pointOf(event)), over) === false) return
     event.preventDefault()
-    if (event.dataTransfer) event.dataTransfer.dropEffect = how
+    if (event.dataTransfer) event.dataTransfer.dropEffect = over.how
   }
   function stillInside(event: DragEvent): boolean {
     const box = (event.currentTarget as HTMLElement).getBoundingClientRect()
     return inside(box, event.clientX, event.clientY)
   }
-  function drop(event: DragEvent & { currentTarget: HTMLElement }, entry: Entry) {
-    if (!host.own) return
+  function drop(event: DragEvent) {
+    const over = carriedOver(event)
+    if (!over) return
     event.preventDefault()
-    lift.aimNowhere()
-    if (workspace.arranged.dragging) {
-      workspace.arranged.drop()
-      load = null
-      return
-    }
-    dropOnList(event, lift.aimed(event.currentTarget, event.clientY, entry))
+    land(pointOf(event), over, dropOnList(event))
+    load = null
   }
   function showRowMenu(event: MouseEvent, entry: Entry, title: string) {
     event.preventDefault()
@@ -643,11 +668,11 @@
       use:middleOpens={(event) => onTwist(event) || void host.openRow(entry.path, howFor(tabAsk(event)))}
       oncontextmenu={(event) => showRowMenu(event, entry, name)}
       use:longPress={(event) => showRowMenu(event, entry, name)}
-      use:touchLift={lifting(entry)}
+      use:touchLift={lifts(entry)}
       ondragstart={(event) => startDrag(event, entry.path)}
-      use:dropOver={(event) => overRow(event, entry)}
+      use:dropOver={overRow}
       ondragleave={(event) => stillInside(event) || dropTarget.clear()}
-      ondrop={(event) => drop(event, entry)}
+      ondrop={drop}
       onpointerenter={() => entry.evicted && keptAway.ahead(entry.path)}
     >
       <FileMark

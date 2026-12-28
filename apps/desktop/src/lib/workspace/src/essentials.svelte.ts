@@ -1,5 +1,6 @@
 import type { Bookmark, Entry, OpenHow } from '@orden/contracts'
-import { bookmarkDrag, carriedRows, chorded, isTreeDrag } from '../../ui-kit/src/api'
+import { chorded } from '../../ui-kit/src/api'
+import type { Dropped, Kept } from './landing'
 import { moving } from './list-landing.svelte'
 import { workspace } from './workspace.svelte'
 import { canWriteAt } from '../../sharing/src/api'
@@ -16,28 +17,22 @@ class Landing {
     this.at = at
     this.after = after
   }
-  near(zone: HTMLElement, x: number, y: number): boolean {
-    const spot = landingNear(zone, x, y)
-    if (spot) this.over(spot.at, spot.after)
-    return spot !== null
-  }
   clear() {
     this.at = null
   }
 }
 export const landing = new Landing()
-export function takes(event: DragEvent): boolean {
-  const transfer = event.dataTransfer
-  if (!bookmarkDrag.is(transfer) && !isTreeDrag(transfer)) return false
-  event.preventDefault()
-  if (transfer) transfer.dropEffect = bookmarkDrag.is(transfer) ? 'move' : 'copy'
-  return true
+export function aim({ beside, after, inGrid }: Kept, mark: Bookmark | null) {
+  const from = workspace.bookmarks.indexOf(mark)
+  const at = beside ? workspace.bookmarks.indexOf(beside) : workspace.bookmarks.list.length
+  if (at === null) landing.clear()
+  else landing.over(at, inGrid ? after : from !== null && from < at)
 }
-export function overGrid(event: DragEvent) {
-  if (!takes(event)) return
-  if (!landing.near(event.currentTarget as HTMLElement, event.clientX, event.clientY)) {
-    landing.over(workspace.bookmarks.list.length, false)
-  }
+export function landedBeside(kept: Kept, mark: Bookmark | null): { at: number; after: boolean } | null {
+  aim(kept, mark)
+  const { at, after } = landing
+  landing.clear()
+  return at === null ? null : { at, after }
 }
 export function leaving(event: DragEvent) {
   const into = event.relatedTarget
@@ -45,12 +40,7 @@ export function leaving(event: DragEvent) {
     landing.clear()
   }
 }
-export function keepCarried(event: DragEvent, at: number, entry: (path: string) => Entry | undefined) {
-  if (!isTreeDrag(event.dataTransfer)) return false
-  keepRows(carriedRows(event.dataTransfer), at, entry)
-  return true
-}
-export function keepRows(rows: readonly string[], at: number, entry: (path: string) => Entry | undefined) {
+function keepRows(rows: readonly string[], at: number, entry: (path: string) => Entry | undefined) {
   const marks = rows
     .map(entry)
     .filter((one): one is Entry => one !== undefined)
@@ -58,15 +48,17 @@ export function keepRows(rows: readonly string[], at: number, entry: (path: stri
     .filter((mark): mark is Bookmark => mark !== null)
   place(marks, at)
 }
-export function dropOnGrid(event: DragEvent, entry: (path: string) => Entry | undefined) {
-  event.preventDefault()
-  const { at, after } = landing
-  landing.clear()
-  if (at === null || keepCarried(event, after ? at + 1 : at, entry)) return
-  const from = workspace.bookmarks.indexOf(bookmarkDrag.of(event.dataTransfer)?.mark ?? null)
-  const moving = from === null ? undefined : workspace.bookmarks.list[from]
-  if (from === null || !moving) return
-  workspace.bookmarks.move(from, slotFor(from, at, after))
+export function landed(
+  { kept }: Dropped,
+  { rows, mark }: { rows: readonly string[]; mark: Bookmark | null },
+  entry: (path: string) => Entry | undefined,
+) {
+  const to = kept && landedBeside(kept, mark)
+  if (!to) return
+  const { at, after } = to
+  const from = workspace.bookmarks.indexOf(mark)
+  if (from === null) keepRows(rows, after ? at + 1 : at, entry)
+  else workspace.bookmarks.move(from, slotFor(from, at, after))
 }
 export function placed(held: readonly Bookmark[], marks: readonly Bookmark[], at: number) {
   const coming = (one: Bookmark) => marks.some((mark) => sameBookmark(one, mark))
@@ -97,18 +89,16 @@ function keepAs(root: string, after: Bookmark[]) {
   moving(() => workspace.bookmarks.put(root, after))
   workspace.undone.record({ kind: 'keep', root, before, after })
 }
-export async function unkeepInto(at: number, folder: string) {
-  const root = workspace.activeSpace?.root
-  const held = root === undefined ? [] : workspace.bookmarks.of(root)
-  const mark = held[at]
-  if (root === undefined || mark?.kind !== 'note') return
+export async function unkeepInto(mark: Bookmark, folder: string) {
+  const root = workspace.rootHolding(folder)
+  if (root === null || mark.kind !== 'note') return
   const path = insideSpace(root, mark.path)
   const moves = !samePath(folderOf(path), folder)
   if (moves && !(canWriteAt(path) && canWriteAt(folder))) return
   await workspace.undone.batch(async () => {
     keepAs(
       root,
-      held.filter((_, index) => index !== at),
+      workspace.bookmarks.of(root).filter((one) => !sameBookmark(one, mark)),
     )
     if (moves) await workspace.move(path, folder)
   })
@@ -139,9 +129,6 @@ export function slotFor(from: number | null, target: number, after: boolean): nu
   const at = from !== null && target > from ? target - 1 : target
   return at + (after ? 1 : 0)
 }
-export function pastMiddle(x: number, left: number, right: number): boolean {
-  return x > (left + right) / 2
-}
 export function stepInGrid(at: number, count: number, columns: number, down: boolean): number | null {
   const next = at + (down ? columns : -columns)
   if (next >= 0 && next < count) return next
@@ -151,37 +138,6 @@ export function stepInGrid(at: number, count: number, columns: number, down: boo
 export function columnsOf(tops: readonly number[]): number {
   const [first] = tops
   return first === undefined ? 1 : Math.max(1, tops.filter((top) => top === first).length)
-}
-interface Box {
-  left: number
-  right: number
-  top: number
-  bottom: number
-}
-export function nearestTile(boxes: readonly Box[], x: number, y: number): number {
-  let best = -1
-  let nearest = { down: Infinity, across: Infinity }
-  for (const [at, box] of boxes.entries()) {
-    const down = Math.max(box.top - y, 0, y - box.bottom)
-    const across = Math.max(box.left - x, 0, x - box.right)
-    if (down < nearest.down || (down === nearest.down && across < nearest.across)) {
-      nearest = { down, across }
-      best = at
-    }
-  }
-  return best
-}
-function landingNear(zone: HTMLElement, x: number, y: number): { at: number; after: boolean } | null {
-  const all = [...zone.querySelectorAll<HTMLElement>('[data-at]')]
-  const boxes = all.map((one) => one.getBoundingClientRect())
-  const at = nearestTile(boxes, x, y)
-  const near = all[at]
-  const box = boxes[at]
-  if (!near || !box) return null
-  const after = near.classList.contains('tile')
-    ? pastMiddle(x, box.left, box.right)
-    : pastMiddle(y, box.top, box.bottom)
-  return { at: Number(near.dataset.at), after }
 }
 interface Held {
   essential: string | null

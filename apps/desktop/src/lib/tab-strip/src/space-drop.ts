@@ -1,6 +1,6 @@
 import { listenOver } from '../../ui-kit/src/api'
 import { untilDragOver } from '../../platform/src/api'
-import { type Space, workspace } from '../../workspace/src/api'
+import { type Dropped, type Space, workspace } from '../../workspace/src/api'
 import { spacesOf, spacesOfPaths, toSpace } from './to-space'
 
 export type Carried = { tab: string } | { paths: readonly string[] }
@@ -41,10 +41,9 @@ export function overSpaces(carried: Carried, point: { x: number; y: number } | n
   if (sprung && !(point && nearList(point, sprung))) close()
   return over !== null && said !== SWITCHER
 }
-export function droppedOnSpace(carried: Carried): boolean {
-  const space = over?.getAttribute(ATTRIBUTE) ?? null
+export function droppedOnSpace(carried: Carried, { space }: Dropped): boolean {
   leftSpaces()
-  if (space === null || space === SWITCHER) return false
+  if (space === null || !spacesFor(carried).some((one) => one.id === space)) return false
   if ('tab' in carried) {
     void toSpace([carried.tab], space)
     return true
@@ -59,7 +58,7 @@ export function leftSpaces(): void {
   close()
 }
 let following: (() => void) | null = null
-export function followTreeDrag(paths: readonly string[]): void {
+export function followTreeDrag(paths: readonly string[], dropped: (point: { x: number; y: number }) => void): void {
   const carried = { paths }
   following?.()
   const heard = new AbortController()
@@ -73,7 +72,9 @@ export function followTreeDrag(paths: readonly string[]): void {
     if (event.dataTransfer) event.dataTransfer.dropEffect = 'move'
   }
   const drop = (event: DragEvent) => {
-    if (!droppedOnSpace(carried)) return
+    const point = { x: event.clientX, y: event.clientY }
+    if (!overSpaces(carried, point)) return
+    dropped(point)
     following?.()
     event.preventDefault()
     event.stopPropagation()
