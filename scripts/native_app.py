@@ -402,7 +402,7 @@ def _close_on_windows(pid: int) -> int:
         user32.PostMessageW(hwnd, 0x0010, 0, 0)
     return len(found)
 def _close_on_linux(pid: int) -> int:
-    from Xlib import X, display, protocol
+    from Xlib import X, display, error, protocol
     shown = display.Display()
     deleting = shown.intern_atom("WM_DELETE_WINDOW")
     protocols = shown.intern_atom("WM_PROTOCOLS")
@@ -413,10 +413,13 @@ def _close_on_linux(pid: int) -> int:
     for window in (
         [shown.create_resource_object("window", one) for one in managed.value] if managed else root.query_tree().children
     ):
-        said = window.get_full_property(owner, X.AnyPropertyType)
-        if not said or pid not in said.value or window.get_attributes().map_state != X.IsViewable:
-            continue
-        if deleting not in (window.get_wm_protocols() or []):
+        try:
+            said = window.get_full_property(owner, X.AnyPropertyType)
+            if not said or pid not in said.value or window.get_attributes().map_state != X.IsViewable:
+                continue
+            if deleting not in (window.get_wm_protocols() or []):
+                continue
+        except error.BadWindow:
             continue
         window.send_event(protocol.event.ClientMessage(window=window, client_type=protocols, data=(32, [deleting, X.CurrentTime, 0, 0, 0])))
         closed += 1
