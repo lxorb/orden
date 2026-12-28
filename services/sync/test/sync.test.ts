@@ -26,6 +26,31 @@ describe('spaces', () => {
     expect(response.json.space.name).toBe('Ideas')
     expect(response.json.space.blog.enabled).toBe(false)
   })
+  test('one asked for twice by the same id is one space, also in a full account (lxorb/orden-issues#3224)', async () => {
+    const asked = { token, body: { name: 'Ideas', id: crypto.randomUUID() } }
+    const first = await call(env, '/v1/spaces', asked)
+    env.db
+      .prepare(
+        `insert into spaces (id, user_id, name, created_at, updated_at)
+         with recursive n(at) as (select 1 union all select at + 1 from n where at < 498)
+         select 'full-' || at, (select user_id from spaces where id = ?), 'Full', 0, 0 from n`,
+      )
+      .run(space)
+    const again = await call(env, '/v1/spaces', asked)
+    expect([first.status, first.json.space.id, again.status]).toEqual([201, asked.body.id, 200])
+    expect(again.json.space).toEqual(first.json.space)
+    const other = await call(env, '/v1/spaces', { token, body: { name: 'Ideas', id: crypto.randomUUID() } })
+    expect([other.status, other.json.space]).toEqual([409, undefined])
+  })
+  test('an id that is no id, of a deleted space or of somebody else’s is refused in the same words (lxorb/orden-issues#3224)', async () => {
+    const theirs = await signIn(env, 'c@d.dev')
+    const make = (by: string, id: string) => call(env, '/v1/spaces', { token: by, body: { name: 'Ideas', id } })
+    const foreign = await make(theirs, space)
+    await call(env, `/v1/spaces/${space}`, { method: 'DELETE', token })
+    const answers = [foreign, await make(token, space), await make(token, 'ideas'), await make(token, '')]
+    expect(answers.map((one) => one.status)).toEqual([400, 400, 400, 400])
+    expect(new Set(answers.map((one) => JSON.stringify(one.json))).size).toBe(1)
+  })
   test('a space needs a name', async () => {
     expect((await call(env, '/v1/spaces', { token, body: { name: '  ' } })).status).toBe(400)
   })

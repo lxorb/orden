@@ -50,6 +50,8 @@ function spaceName(given: string): string {
   return given.replace(/\p{Cc}/gu, '').replace(/^[\s\p{Cf}]+|[\s\p{Cf}]+$/gu, '')
 }
 const ID_LIMIT = 64
+const SPACE_ID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
+const NOT_A_NEW_ID = 'no space can be made with that id'
 const NOT_AN_ICON = 'that is not an icon: an icon name, an emoji, or a small PNG picture'
 const NOT_A_TINT = 'that is not a colour an icon is drawn in'
 const MOST_IN_ORDER = 500
@@ -142,12 +144,17 @@ spaces.post('/', async (context) => {
   const user = context.get('user')
   const body = await readBody(context)
   const name = body.text('name', SPACE_NAME_LIMIT)
+  const id = body.text('id', ID_LIMIT) ?? newId()
   if (body.problem) return context.json({ error: body.problem }, 400)
   const label = spaceName(name ?? '')
   if (!label) return context.json({ error: 'give the space a name' }, 400)
-  const space = await spaceMade(context.env, newId(), user.id, label).first<Space>()
-  if (!space) return context.json({ error: TOO_MANY_SPACES }, 409)
-  return context.json({ space: presentSpace(space, context.env) }, 201)
+  if (!SPACE_ID.test(id)) return context.json({ error: NOT_A_NEW_ID }, 400)
+  const made = await spaceMade(context.env, id, user.id, label).first<Space>()
+  if (made) return context.json({ space: presentSpace(made, context.env) }, 201)
+  const held = await context.env.DB.prepare('select * from spaces where id = ?').bind(id).first<Space>()
+  if (!held) return context.json({ error: TOO_MANY_SPACES }, 409)
+  if (held.user_id !== user.id || held.deleted) return context.json({ error: NOT_A_NEW_ID }, 400)
+  return context.json({ space: presentSpace(held, context.env) })
 })
 spaces.put('/order', async (context) => {
   const user = context.get('user')
