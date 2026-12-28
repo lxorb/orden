@@ -8,7 +8,7 @@ import random
 import sys
 import time
 from typing import Any
-from native_app import App, Driven, box, run, to_screen, waited
+from native_app import App, Driven, box, known, run, to_screen, waited
 import tab_press
 
 switch = importlib.import_module("web-switch-drive")
@@ -426,6 +426,36 @@ class Drive:
             self.pointer.escape()
             if (keys := self.typed())[:1] != [side]:
                 self.wrong.append(f"{what}: once it was left a key typed reached {keys or 'no page'}")
+    def soon(self, rounds: int) -> None:
+        lost: list[str] = []
+        for name in (LEFT[0], RIGHT[0]):
+            self.told(name)
+            waited(lambda name=name: self.typed()[:1] == [name], ARRIVES, 0.05)
+        for _ in range(rounds):
+            used, other = self.luck.sample([LEFT[0], RIGHT[0]], 2)
+            place = {self.name_of(one["front"]): one for one in self.panes()}
+            field = self.screen(*self.app.eval(ADDRESS % json.dumps(place[used]["id"])))
+            for what, at, to in (
+                (f"{used} pressed", self.middle(place[used], True), used),
+                (f"{other} pressed after {used}", self.middle(place[other], True), other),
+                (f"the address over {used} pressed after {other}", field, "the app"),
+                (f"{used} pressed after its address", self.middle(place[used], True), used),
+            ):
+                since, wall = time.monotonic(), time.time() * 1000
+                self.click(at, self.luck.choice([0.004, 0.02]))
+                wait = self.luck.uniform(0.02, 0.06)
+                time.sleep(wait)
+                self.pointer.tap("Left")
+                own = f"return __driveHeard.some((one) => one[0] >= {wall} && one[1] === 'key' && one[2] === 'ArrowLeft') || null"
+                got = waited(lambda: (self.heard(since, 0.02, "key", "ArrowLeft") or [None])[0] or ("the app" if self.app.eval(own) is True else None), 1.0, 0.05)
+                if got != to:
+                    lost.append(f"{what}: a key typed {round(wait * 1000)} ms later reached {got or 'nobody'}")
+        print(f"{len(lost)} of {rounds * 4} keys typed right after a press were lost", flush=True)
+        if sys.platform == "win32":
+            for one in lost:
+                known(3223, one)
+        else:
+            self.wrong += lost
 def opened(app: App, url: str) -> dict[str, str]:
     tabs: dict[str, str] = {}
     def page(name: str) -> None:
@@ -460,6 +490,7 @@ def asked(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--switches", type=int, default=80)
     parser.add_argument("--seed", type=int, default=2124)
     parser.add_argument("--wrongs", type=int, default=3)
+    parser.add_argument("--presses", type=int, default=30)
 def walk(app: Driven, args: argparse.Namespace) -> None:
     url = app.site(page, HEARD).url
     app.start()
@@ -488,6 +519,8 @@ def walk(app: Driven, args: argparse.Namespace) -> None:
             print(f"switch {number}: {how}, {len(drive.wrong)} wrong so far", flush=True)
     if not drive.wrong:
         drive.bars()
+    if not drive.wrong:
+        drive.soon(args.presses)
     app.wrong.extend(drive.wrong)
     failed = {name: said.get("failed") for _, name, said in HEARD if said.get("failed")}
     gaps = {}

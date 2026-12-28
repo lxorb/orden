@@ -325,8 +325,9 @@ jobs:
           drive=(scripts/web-alone-drive.py --exe "$EXE" --identifier "$IDENTIFIER")
           case "$RUNNER_OS" in
             Linux)
+              bash scripts/ci-apt.sh openbox
               python3 -m pip install --quiet --break-system-packages python-xlib
-              xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- python3 "${drive[@]}"
+              xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- bash -c 'openbox & exec "$0" "$@"' python3 "${drive[@]}"
               ;;
             *) python "${drive[@]}" ;;
           esac
