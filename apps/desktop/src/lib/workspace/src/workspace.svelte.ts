@@ -1697,7 +1697,7 @@ class Workspace {
   private inFront(tab: Tab) {
     this.showNote()
     this.panes.activate(tab.paneId, tab.id)
-    if (tab.paneId === this.panes.focusedId) this.keysAwait(tab.kind)
+    if (tab.paneId === this.panes.focusedId && !this.isPage(tab)) this.keysAwait(tab.kind)
   }
   newTab(paneId: string = this.panes.focusedId) {
     this.focusPane(paneId)
@@ -1719,6 +1719,9 @@ class Workspace {
   }
   isNewTab(tab: Tab): boolean {
     return tab.nowhere && !tab.inPrivate && !webPages().addressOf(tab.id)
+  }
+  isPage(tab: Tab): boolean {
+    return isDesktop && tab.kind === 'web' && !this.isNewTab(tab)
   }
   closeLeftBlank() {
     const here = this.activeTabId

@@ -409,8 +409,9 @@ class Drive:
             what = f"the address over {side} pressed while {start} was in use"
             for name in (LEFT[0], RIGHT[0], start):
                 self.told(name)
+            since = time.monotonic()
             if not waited(lambda: self.typed()[:1] == [start], ARRIVES, 0.05):
-                self.wrong.append(f"{what}: before it no key typed reached {start}")
+                self.wrong.append(f"{what}: before it no key typed reached {start}" + self.why(since, None, "focus"))
                 continue
             pane = next(one for one in self.panes() if one["front"] == self.tabs[side])
             since = time.monotonic()

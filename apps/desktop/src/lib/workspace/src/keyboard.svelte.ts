@@ -1,10 +1,10 @@
 import { untrack } from 'svelte'
-import { IN_A_PAGE, isDesktop, keyboardFor } from '../../platform/src/api'
+import { IN_A_PAGE, keyboardFor } from '../../platform/src/api'
 import { frontTakes, letFieldGo } from '../../ui-kit/src/api'
 import { workspace } from './workspace.svelte'
 
 export function pageInFront(tab = workspace.active): string | null {
-  return isDesktop && tab?.kind === 'web' && !workspace.isNewTab(tab) ? tab.id : null
+  return tab && workspace.isPage(tab) ? tab.id : null
 }
 class Keyboard {
   private app = $state(false)
