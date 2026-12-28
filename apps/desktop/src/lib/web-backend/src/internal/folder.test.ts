@@ -192,6 +192,26 @@ describe('a folder Orden keeps', () => {
     expect(few.lines.filter((one) => one > 300).length).toBe(1)
     expect(few.held).toBeLessThan(100_000)
   })
+  test('a line another window left half written while a grown index waits to be written anew is not written on', async () => {
+    const bytes = new MemoryBytes()
+    let turns = 0
+    const folder = await opened(bytes, {
+      exclusive: (_name, then) => {
+        turns += 1
+        if (turns === 3) bytes.slots[0] = `${bytes.slots[0] ?? ''}{"index":2,"gen":3,"pa`
+        return then()
+      },
+    })
+    await folder.write('Plan.md', 'plan')
+    const take = () => Promise.resolve({ bytes: new Uint8Array(1) })
+    await folder.bring(
+      'Many',
+      Array.from({ length: 1000 }, (_, at) => ({ rest: `/${String(at)}.md`, take })),
+    )
+    await folder.write('Mine.md', 'mine')
+    expect(turns).toBeGreaterThan(3)
+    expect(await (await opened(bytes)).readText('Mine.md')).toBe('mine')
+  })
   test('the two files an earlier build kept its index in become one at the first change, and the older one goes', async () => {
     const entry = (key: string) => ({ key, made: 1, modified: 1, size: 1 })
     const written = (gen: number, name: string) =>

@@ -249,7 +249,7 @@ export class InternalFolder {
   }
   private fold(): void {
     if (!this.grown()) return
-    void this.change(() => (this.log.whole = this.grown())).catch(() => undefined)
+    void this.change(() => this.grown() && (this.log.whole = true)).catch(() => undefined)
   }
   async retire(): Promise<void> {
     this.retired = true
