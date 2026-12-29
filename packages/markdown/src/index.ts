@@ -6,7 +6,7 @@ import { type Cover, coverFigure, coverOf } from './cover'
 import { stripFrontMatter } from './front-matter'
 import { newlines as linesIn, sourceLines } from './source-lines'
 import { attributeUrl, escape, escapeAll, pathHref, safeHref, safeSrc } from './html'
-import { htmlBlockCard, ownMarkup } from './html-block'
+import { ownMarkup } from './html-block'
 import {
   blockAnchorsDrawn,
   blockMarksOff,
@@ -220,7 +220,7 @@ function renderer(options: RenderOptions, headings: Heading[], embeds: Embeds): 
       const cards = tags.map((tag) => iframeCard(tag) ?? '').join('')
       if (text !== written && !text.trim()) return cards
       if (options.escapeHtml) return cards + (LINE_BREAK.test(text) ? '<br>' : (ownPicture(text) ?? escape(text)))
-      return cards + (htmlBlockCard(text) ?? ownMarkup(text))
+      return cards + ownMarkup(text)
     },
   }
   return drawing(drawers)

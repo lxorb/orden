@@ -369,14 +369,4 @@ def media_desk(page) -> None:
 @DRIVE.part(**{**kit.PHONE, "viewport": {"width": 390, "height": 3000}})
 def media_phone(page) -> None:
     media(page, True)
-@DRIVE.part(**kit.DESK)
-def html(page) -> None:
-    Note(DRIVE, page, '<div id="counted"></div>\n<script>document.getElementById("counted").textContent = "ran"</script>\n\n§end')
-    card = page.locator("#write .embed-web.embed-html")
-    card.wait_for()
-    check(not card.locator("iframe").count(), "a note's own HTML runs before anybody asks")
-    card.click()
-    card.locator("iframe").wait_for()
-    held = card.locator("iframe").get_attribute("sandbox") or ""
-    check("allow-scripts" in held and "allow-same-origin" not in held, f"a note's own HTML runs with {held!r}")
 raise SystemExit(DRIVE.play("every block is drawn where it is written, in both views, and nothing outside loads unasked"))

@@ -6,7 +6,6 @@ import { noteState } from '../test/notes'
 import { aiFenceAt } from './ai/run'
 import { fenceCaption, fenceCodeAt, fenceLanguage } from './fence'
 import { fenceLanguage as languageNamed, fenceLanguages } from './languages'
-import { runnableFenceAt } from './run/door'
 
 test.each([
   ['```js\nlet a = 1\n```', 'js', ''],
@@ -39,7 +38,6 @@ describe('the buttons of a fence find its code from its first line and from insi
       return [state, state.selection.main.head] as const
     }
     expect(fenceCodeAt(...at(marked))).toBe(code)
-    expect(runnableFenceAt(...at(marked))?.code ?? '').toBe(code)
     expect(aiFenceAt(...at(marked.replace('```js', '```ai')))?.prompt ?? '').toBe(code)
   })
   test('as the note says it now', () => {

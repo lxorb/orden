@@ -8,7 +8,6 @@ import { element } from '../element'
 import { glyph, iconElement } from '../icon'
 import { fenceCodeAt } from '../fence'
 import { pressed } from '../press'
-import { isRunnableLanguage, runFence, runnableFenceAt } from '../run/door'
 import { isAiLanguage } from '../ai/block'
 import { aiFenceAt, aiRuns, askAiFence, stopAskAt } from '../ai/run'
 import { later } from '../writing'
@@ -102,8 +101,7 @@ export class FenceHeaderWidget extends OrdenWidget {
       if (!view.state.readOnly) this.editLanguage(view, label, bar, opening() + this.lead)
     })
     controls.append(label)
-    if (isRunnableLanguage(this.language)) controls.append(this.runButton(view, opening))
-    else if (isAiLanguage(this.language) && aiRuns()) controls.append(this.askButton(view, opening))
+    if (isAiLanguage(this.language) && aiRuns()) controls.append(this.askButton(view, opening))
     const button = element('button', 'orden-fence-copy', { type: 'button' })
     const copy = copies(button, COPY_CODE)
     pressed(button, () => void copy(fenceCodeAt(view.state, opening())))
@@ -135,12 +133,6 @@ export class FenceHeaderWidget extends OrdenWidget {
     const button = element('button', 'orden-fence-run', { type: 'button', title, 'aria-label': spoken }, glyph([path]))
     pressed(button, press)
     return button
-  }
-  private runButton(view: EditorView, opening: () => number): HTMLElement {
-    return this.glyphButton('Run', 'Run the code', 'M4 2.6l7 4.4-7 4.4z', () => {
-      const fence = runnableFenceAt(view.state, opening())
-      if (fence) runFence(view, fence)
-    })
   }
   private askButton(view: EditorView, opening: () => number): HTMLElement {
     if (this.asking) return this.glyphButton('Stop', 'Stop', 'M4 4h6v6H4z', () => stopAskAt(view, opening()))

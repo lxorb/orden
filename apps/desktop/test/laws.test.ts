@@ -446,7 +446,6 @@ test('a layer a script hangs on the window marks itself as covering a native web
     'lib/ui-controls/src/choose-files.ts',
     'lib/ui-controls/src/clipboard.ts',
     'lib/ui-kit/src/portal.ts',
-    'packages/editor/src/run/run.ts',
   ]
   const bare = files
     .filter((one) => /document\.(?:body|documentElement)\.(?:append|appendChild|prepend|insertBefore)\(/.test(one.text))

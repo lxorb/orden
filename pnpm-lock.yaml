@@ -345,9 +345,6 @@ importers:
       '@lezer/highlight':
         specifier: ^1.2.3
         version: 1.2.3
-      '@lezer/javascript':
-        specifier: ^1.5.4
-        version: 1.5.4
       '@lezer/markdown':
         specifier: ^1.7.2
         version: 1.7.2(patch_hash=0f73396747f30ffe169378b5a18589b4abdf097c95c0182688afcff6e9591b28)
@@ -385,6 +382,9 @@ importers:
         specifier: ^11.17.2
         version: 11.17.2
     devDependencies:
+      '@lezer/javascript':
+        specifier: ^1.5.4
+        version: 1.5.4
       '@orden/lang-html':
         specifier: workspace:*
         version: link:../lang-html

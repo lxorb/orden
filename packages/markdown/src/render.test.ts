@@ -437,8 +437,8 @@ describe('the markup of a document that is the reader’s own', () => {
   })
   const BLOCK = '<div id="dial">nothing yet</div>\n<script>alert(1)</script>\n'
   draws([
-    [BLOCK, ['class="embed-web embed-html"', 'data-srcdoc='], ['<script', '<div id="dial"']],
-    [BLOCK, ['&lt;script&gt;'], ['embed-html', 'data-srcdoc='], published],
+    [BLOCK, ['<div id="dial">nothing yet</div>'], ['script', 'alert']],
+    [BLOCK, ['&lt;script&gt;'], ['<script', '<div id="dial"'], published],
   ])
 })
 describe('a note somebody else can reach', () => {

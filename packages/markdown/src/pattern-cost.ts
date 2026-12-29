@@ -26,7 +26,7 @@ interface Ahead {
   ended: boolean
   last?: boolean
 }
-export function patternJudge(longest = 2000, widest = 30) {
+function patternJudge(longest = 2000, widest = 30) {
   const PLAIN: Cost = {
     open: 0,
     ways: 1,

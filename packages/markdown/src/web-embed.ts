@@ -8,19 +8,17 @@ interface CardShell {
   data: string
   mark: 'play' | 'open'
   name: string
-  href: string | null
+  href: string
 }
-export function cardMarkup(shell: CardShell): string {
+function cardMarkup(shell: CardShell): string {
   const wide = shell.shape === 'video'
   const classes = ['embed-web', ...(wide ? ['embed-wide'] : []), ...(shell.extra ? [shell.extra] : [])]
   const shape = wide ? '' : ` style="--embed-height: ${shell.shape}px"`
   const label = iconMarkup(MARKS[shell.mark], 'embed-icon') + `<span class="embed-name">${escape(shell.name)}</span>`
   const inner =
-    shell.href === null
-      ? `<span class="embed-play" role="button" tabindex="0">${label}</span>`
-      : `<a class="embed-play" href="${attributeUrl(shell.href)}"` +
-        ' target="_blank" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer">' +
-        `${label}</a>`
+    `<a class="embed-play" href="${attributeUrl(shell.href)}"` +
+    ' target="_blank" rel="noopener noreferrer nofollow" referrerpolicy="no-referrer">' +
+    `${label}</a>`
   return `<span class="${classes.join(' ')}"${shape}${shell.data}>${inner}</span>`
 }
 function frameData(embed: WebEmbed): string {

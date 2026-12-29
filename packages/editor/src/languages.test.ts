@@ -5,11 +5,9 @@ import { describe, expect, test } from 'vitest'
 import { DIAGRAM_LANGUAGES } from '@orden/markdown/diagrams'
 import { SPELLINGS } from './language-spellings'
 import { fenceLanguages } from './languages'
-import { isRunnableLanguage } from './run/door'
 
 const languages = await fenceLanguages()
 const languageFor = (word: string) => LanguageDescription.matchLanguageName(languages, word, true)?.name ?? null
-const RUN = ['js', 'javascript', 'mjs', 'cjs']
 describe('the word a fence is opened with', () => {
   test.each([
     ['JavaScript', 'js javascript mjs cjs node'],
@@ -57,13 +55,8 @@ describe('the word a fence is opened with', () => {
       for (const word of words) expect(languageFor(word), word).toBe(name)
   })
 })
-test('the run button is on JavaScript alone', () => {
-  expect(RUN.every(isRunnableLanguage)).toBe(true)
-  expect(['ts', 'python', 'node'].some(isRunnableLanguage)).toBe(false)
-})
 test('a clipped page may not choose the two fences that act without a press', () => {
   const fenced = (language: string) => htmlToMarkdown(`<pre data-language="${language}"><code>x</code></pre>`)
   for (const word of ['query', 'ai']) expect(fenced(word), word).toBe('```\nx\n```')
-  for (const word of [...DIAGRAM_LANGUAGES, 'chart', ...RUN])
-    expect(fenced(word), word).toBe(`\`\`\`${word}\nx\n\`\`\``)
+  for (const word of [...DIAGRAM_LANGUAGES, 'chart', 'js']) expect(fenced(word), word).toBe(`\`\`\`${word}\nx\n\`\`\``)
 })

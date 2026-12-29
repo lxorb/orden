@@ -45,8 +45,8 @@ const looks = (marked: string, only: RegExp) =>
     const worn = (spec.class ?? '').split(' ').filter((one) => only.test(one))
     return worn.length ? worn.join(' ') : undefined
   })
-function boxed(marked: string, options: StateOptions = {}): string {
-  const state = noteOf(marked, options)
+function boxed(marked: string): string {
+  const state = noteOf(marked)
   const spans: Span[] = []
   for (const set of [buildDecorations(state).atomic, buildBlockDecorations(state)])
     set.between(0, state.doc.length, (from, to) => {
@@ -65,7 +65,6 @@ function boxed(marked: string, options: StateOptions = {}): string {
 }
 const plain = (row: string) => row.replace(/[⟦⟧]/gu, '')
 const TAG = '<iframe src="https://field.example.test/plan"></iframe>'
-const SCRIPT = '<div id="here"></div>\n<script>document.body.textContent = 1</script>'
 
 describe('what is hidden or drawn over, in ⟦⟧, while the caret is elsewhere', () => {
   test.each([
@@ -131,7 +130,7 @@ describe('what is hidden or drawn over, in ⟦⟧, while the caret is elsewhere'
     'Term\n⟦:⟧ a meaning',
     '⟦*[⟧HTML⟦]:⟧ Markup',
     'Note: prose',
-    SCRIPT,
+    '<div id="here"></div>\n<script>document.body.textContent = 1</script>',
   ])('%j', (row) => expect(boxed(plain(row))).toBe(row))
 })
 describe('what the caret is in shows as it is written', () => {
@@ -187,16 +186,6 @@ test('nothing is replaced across a line break, whatever was written', () => {
         if ((spec as Spec).class === undefined && from < to) expect(state.sliceDoc(from, to)).not.toContain('\n')
       })
     }
-})
-describe('a block of HTML with a script, in a note whose HTML is trusted', () => {
-  test.each([
-    `⟦${SCRIPT}⟧`,
-    '⟦<div>\n<script>\nlet a = 1\n</script>\n</div>⟧',
-    '<div class="card">\n  <p>Wind.</p>\n</div>',
-  ])('%j', (row) => expect(boxed(plain(row), { trustedMarkup: true })).toBe(row))
-  test('is source while the caret is in it', () => {
-    expect(boxed(SCRIPT.replace('id', '‸id'), { trustedMarkup: true })).toBe(SCRIPT)
-  })
 })
 describe('the look of a line', () => {
   test.each<[string, Record<number, string>]>([

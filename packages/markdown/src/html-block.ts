@@ -1,20 +1,6 @@
 import { attributeText, escape, escapeAll, safeHref, safeSrc } from './html'
-import { cardMarkup, iframeCard } from './web-embed'
+import { iframeCard } from './web-embed'
 
-const SCRIPTED = /<script\b[^>]*>[\s\S]*?<\/script\s*>/i
-const isInteractiveHtml = (html: string): boolean => SCRIPTED.test(html)
-const FIRST_HEIGHT = 180
-export function htmlBlockCard(html: string): string | null {
-  if (!isInteractiveHtml(html)) return null
-  return cardMarkup({
-    extra: 'embed-html',
-    shape: FIRST_HEIGHT,
-    data: ` data-srcdoc="${escapeAll(html)}"`,
-    mark: 'play',
-    name: 'HTML',
-    href: null,
-  })
-}
 const named = (names: string): ReadonlySet<string> => new Set(names.trim().split(/\s+/))
 const ELEMENTS = named(`
   a abbr acronym address article aside audio b bdi bdo big blockquote br caption center cite code col colgroup dd del
@@ -61,11 +47,11 @@ function attributesOf(element: string, written: string): string {
   return [...said.values()].join('')
 }
 const PIECE =
-  /<!--[^]*?(?:-->|$)|<[!?][^>]*(?:>|$)|<style(?=[\s>])([^<>]*)>([^<]*(?:<[\s\d=][^<]*)*)<\/style\s*>|<(\/?)([a-z][a-z\d]*)(?=[\s/>])([^<>"']*(?:(?:"[^"]*"|'[^']*')[^<>"']*)*)>|[^<]+|</gi
+  /<!--[^]*?(?:-->|$)|<script(?=[\s>])[^]*?(?:<\/script\s*>|$)|<[!?][^>]*(?:>|$)|<style(?=[\s>])([^<>]*)>([^<]*(?:<[\s\d=][^<]*)*)<\/style\s*>|<(\/?)([a-z][a-z\d]*)(?=[\s/>])([^<>"']*(?:(?:"[^"]*"|'[^']*')[^<>"']*)*)>|[^<]+|</gi
 export const ownMarkup = (html: string): string =>
   html.replace(PIECE, (whole: string, look?: string, rules?: string, slash?: string, tag?: string, rest?: string) => {
     if (rules !== undefined) return `<style${attributesOf('style', look ?? '')}>${rules}</style>`
-    if (tag === undefined) return /^<[!?]/.test(whole) ? '' : escape(whole)
+    if (tag === undefined) return /^<[!?]|<\/script\s*>$/i.test(whole) ? '' : escape(whole)
     const name = tag.toLowerCase()
     if (name === 'iframe') return iframeCard(whole) ?? ''
     if (!ELEMENTS.has(name)) return PASSED_OVER.has(name) ? '' : escape(whole)

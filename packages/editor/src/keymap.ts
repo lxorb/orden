@@ -56,7 +56,6 @@ import { imageBindings } from './live-preview/image/selection'
 import { itemStartBindings } from './live-preview/item-start'
 import { libraryKeymap } from './nodes'
 import { pastePlain } from './paste'
-import { runFenceAtCursor } from './run/door'
 import { redoEdit, undoEdit } from './shared'
 import type { Acts, BindingSpec, Rest } from './shortcuts'
 import { insertTableToEdit, tableBindings } from './table/keymap'
@@ -144,7 +143,6 @@ export const ordenBindings: BindingSpec[] = [
   acts('view.fold-all', 'Fold everything', null, foldHeadings),
   acts('view.fold-more', 'Fold more', null, foldMore),
   acts('view.fold-less', 'Fold less', null, foldLess),
-  acts('edit.run-fence', 'Run this code block', 'Mod-Enter', runFenceAtCursor, { preventDefault: false }),
   acts('paragraph.task', 'Tick the task', 'Mod-Enter', toggleTask, { preventDefault: false, contextual: true }),
   writes('edit.insert-line-above', 'Insert a line above', 'Mod-Shift-Enter', insertLineAbove),
   acts('edit.replace', 'Replace', 'Mod-h', openReplace, { mac: 'Mod-Alt-f', on: 'writable', asks: true }),

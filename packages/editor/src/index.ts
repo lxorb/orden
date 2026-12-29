@@ -78,7 +78,7 @@ export { intoText } from './note-title'
 export { type PreviewNote } from './wikilink/hover'
 export { renderNote } from './wikilink/preview'
 export { setBlocks, setListScrollbar, type SlashBlock } from './slash'
-export { embedClicks, htmlFrameDocument, loadEmbed } from './web-frame'
+export { embedClicks, loadEmbed } from './web-frame'
 export { setSnippets, snippets } from './snippets'
 export {
   modeEffects,

@@ -6,7 +6,6 @@ import { dragFreeze } from './dragging'
 import { footnoteReading } from './footnotes'
 import { imageExtension } from './image/frame'
 import { lineToWrite } from './line-to-write'
-import { runExtension } from '../run/door'
 import { dropSpacing, pointerSnap } from './snap'
 import { tableWrites } from '../table/navigation'
 import { tableTracking } from '../table/widget'
@@ -29,7 +28,6 @@ export function livePreview(): Extension {
     tableWrites,
     lineToWrite,
     imageExtension,
-    runExtension(),
   ]
 }
 export { blockDecorations }

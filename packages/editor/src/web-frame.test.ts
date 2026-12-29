@@ -1,6 +1,6 @@
 import { providers } from '@orden/markdown/providers'
 import { describe, expect, test } from 'vitest'
-import { FRAME_REFERRER, frameHeight, framePermissions, frameSandbox, framedPage, htmlFrameDocument } from './web-frame'
+import { FRAME_REFERRER, framePermissions, frameSandbox, framedPage } from './web-frame'
 
 describe('what a card may actually have', () => {
   test('every provider gets the sandbox its row asked for', () => {
@@ -23,50 +23,6 @@ describe('what a card may actually have', () => {
 describe('the referrer a frame sends', () => {
   test('is the origin, because no referrer at all is a video that will not play', () => {
     expect(FRAME_REFERRER).toBe('origin')
-  })
-})
-describe('the document a block of the note’s own HTML runs in', () => {
-  const SCRIPT = 'window.ranTheFrameScript = true'
-  test('carries the block as data, and runs nothing inline', () => {
-    const made = htmlFrameDocument('<div id="dial"></div>\n<script>run()</script>', SCRIPT)
-    const block = /<script type="application\/json" id="orden-block">([\s\S]*?)<\/script>/.exec(made)?.[1]
-    expect(JSON.parse(block ?? '""')).toBe('<div id="dial"></div>\n<script>run()</script>')
-    const scripts = [...made.matchAll(/<script([^>]*)>/g)].map((one) => one[1]?.trim())
-    expect(scripts).toEqual(['type="application/json" id="orden-block"', 'type="text/plain" id="orden-frame"', ''])
-  })
-  test('and the one program that says how tall it turned out', () => {
-    const made = htmlFrameDocument('<p>words</p>', SCRIPT)
-    expect(made).toContain('orden-html-frame')
-    expect(made).toContain('postMessage')
-  })
-  test('which no block can end early, whatever it writes', () => {
-    const made = htmlFrameDocument('</script><script>alert(1)</script><!--', SCRIPT)
-    expect(made.match(/<\/script>/g)).toHaveLength(3)
-    expect(made).not.toContain('alert(1)</script>')
-    expect(made).not.toContain('<!--')
-  })
-  test('and says nothing else about the block', () => {
-    const made = htmlFrameDocument('<p>words</p>', SCRIPT)
-    expect(made).not.toContain('<base')
-    expect(made).not.toContain('http')
-  })
-})
-describe('how tall an interactive block may say it is', () => {
-  const said = (height: unknown) => frameHeight({ orden: 'orden-html-frame', height })
-  test.each([
-    [320, 320],
-    [240.2, 241],
-    [0, 40],
-    [99999, 2400],
-  ])('%j', (input, wanted) => expect(said(input)).toEqual(wanted))
-  test('and nothing at all from a message that is not one of ours', () => {
-    expect(frameHeight({ height: 300 })).toBe(null)
-    expect(frameHeight({ orden: 'orden-run', height: 300 })).toBe(null)
-    expect(said('300')).toBe(null)
-    expect(said(Number.NaN)).toBe(null)
-    expect(said(Number.POSITIVE_INFINITY)).toBe(null)
-    expect(frameHeight(null)).toBe(null)
-    expect(frameHeight('orden-html-frame')).toBe(null)
   })
 })
 describe('the page a card may frame', () => {

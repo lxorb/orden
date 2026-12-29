@@ -20,7 +20,6 @@ import { mathsOf } from '../markdown/maths'
 import { oncePerTree, type Span } from '../nodes'
 import { readChart } from '@orden/markdown/chart-read'
 import { ANSWERED_LANGUAGES } from '@orden/markdown/diagrams'
-import { htmlBlockCard } from '@orden/markdown/html-block'
 import { leadOf } from '@orden/markdown/lead'
 import { iframeCard } from '@orden/markdown/web-embed'
 import { type EmbedKind, embedKind } from '@orden/markdown/links'
@@ -28,7 +27,6 @@ import { coverOf } from '@orden/markdown/cover'
 import { CoverWidget } from './cover'
 import { keptCover, keptCoverChanged } from './kept-cover'
 import { drawnAsLink, embedOfBlock, embedWidget } from '../wikilink/embed'
-import { trustChanged, trustsMarkup } from '../markup'
 import { noteIndex, type NoteIndex } from '../wikilink/notes'
 import { type Place, placeOf, selectedOver, standsAlone, tableWrite } from '../table/navigation'
 import { parseLedTable } from '../table/model'
@@ -209,7 +207,7 @@ function scan(state: EditorState, reveals: boolean, region: Span, equations: Equ
         case 'HTMLBlock': {
           if (!standsAlone(state, node.from)) return false
           const text = doc.sliceString(node.from, node.to)
-          const card = (trustsMarkup(state) ? htmlBlockCard(text) : null) ?? frameOverLines(text)
+          const card = frameOverLines(text)
           if (card === null) return false
           const span = found(node.from, node.to)
           if (span.revealed) return false
@@ -445,8 +443,7 @@ export function settingsChanged({ startState: before, state: after }: Pick<Trans
     before.facet(noReveal) !== after.facet(noReveal) ||
     before.facet(numberEquations) !== after.facet(numberEquations) ||
     keptCoverChanged(before, after) ||
-    before.facet(noteIndex) !== after.facet(noteIndex) ||
-    trustChanged(before, after)
+    before.facet(noteIndex) !== after.facet(noteIndex)
   )
 }
 export const openBlocksHere = StateEffect.define()

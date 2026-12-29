@@ -80,7 +80,7 @@ describe('the names a drive points at', () => {
     expect(classes.size).toBeGreaterThan(500)
     expect(ids).toContain('write')
     expect(data).toContain('callout')
-    expect(titles).toContain('Orden runner')
+    expect(titles).toContain('Set the language')
   })
   test('every drive points at names the app still writes', () => {
     const stale = drives.flatMap((name) => {

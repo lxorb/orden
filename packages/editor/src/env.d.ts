@@ -6,7 +6,3 @@ declare module 'turndown-plugin-gfm' {
   export const strikethrough: TurndownService.Plugin
   export const taskListItems: TurndownService.Plugin
 }
-declare module '*.js?raw' {
-  const text: string
-  export default text
-}
