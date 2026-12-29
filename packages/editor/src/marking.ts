@@ -1,10 +1,11 @@
 import { type ChangeSpec, EditorSelection, type EditorState, type StateCommand } from '@codemirror/state'
+import type { SyntaxNodeRef } from '@lezer/common'
 import { HIGHLIGHT_COLOURS, type HighlightColour, highlightTone, writeHighlight } from '@orden/markdown/highlights'
 import { headingMark, leadOf } from '@orden/markdown/lead'
 import { blockIdOf, ownLine } from '@orden/markdown/links'
 import { inVerbatimBlock, takesWords, verbatimLines } from './code'
 import { inside, openingEnd, spansLines } from './commands'
-import { linesIn, nodeAt, nodesAt, type Span } from './nodes'
+import { linesIn, nodeAt, nodesAt, type Span, treeTo } from './nodes'
 
 interface Mark {
   opening: string
@@ -38,12 +39,14 @@ function between(state: EditorState, { opens }: Mark, from: number, close: Span)
   const opening = opens.find((one) => words.startsWith(one))
   return opening === undefined ? null : { open: { from, to: from + opening.length }, close }
 }
-interface Ends {
-  outer: Carried | null
-  inner: Carried | null
-  either: Carried | null
-}
-function endsOf(state: EditorState, { from, to }: Span, mark: Mark, across: boolean): Ends {
+const fill = (runs: readonly Carried[], from: number, to: number): boolean =>
+  runs[0]?.open.from === from && runs.at(-1)?.close.to === to
+function endsOf(
+  state: EditorState,
+  { from, to }: Span,
+  mark: Mark,
+  across: boolean,
+): Record<'outer' | 'either', Carried[]> {
   const { opens, close } = mark
   const words = state.sliceDoc(from, to)
   const before = state.sliceDoc(state.doc.lineAt(from).from, from)
@@ -60,25 +63,49 @@ function endsOf(state: EditorState, { from, to }: Span, mark: Mark, across: bool
     after.startsWith(close) && (!across || stands(after, /^\*+/u)) ? { from: to, to: to + close.length } : null
   const within = closed ? { from: to - close.length, to } : null
   const start = ahead === undefined ? null : from - ahead.length
-  const pair = (open: number | null, end: Span | null) =>
-    open === null || end === null ? null : between(state, mark, open, end)
-  const first = opened ? from : null
-  return { outer: pair(start, outside), inner: pair(first, within), either: pair(first ?? start, within ?? outside) }
+  const pair = (open: number | null, end: Span | null, sure = true): Carried[] => {
+    const one = open === null || end === null ? null : between(state, mark, open, end)
+    if (!one) return []
+    const runs = runsIn(state, { from: one.open.from, to: one.close.to }, mark)
+    if (fill(runs, one.open.from, one.close.to)) return runs.length > 1 ? runs : [one]
+    return sure ? [one] : []
+  }
+  const whole = runsIn(state, { from, to }, mark)
+  return {
+    outer: pair(start, outside),
+    either: fill(whole, from, to) ? whole : pair(opened ? from : start, within ?? outside, across || opened === closed),
+  }
 }
 function runAt(state: EditorState, at: number, mark: Mark): Carried | null {
-  const kind = RUNS[mark.close]
-  if (!kind) return null
-  const size = mark.close.length
-  for (const { name, from, to } of nodesAt(state, at)) {
-    if (name !== kind.node || at < from + size || at > to - size) continue
-    const opens = state.sliceDoc(from, from + size)
-    const inner = state.sliceDoc(from + size, to - size)
-    if (state.sliceDoc(to - size, to) !== opens || !kind.marks.includes(opens)) continue
-    if (kind.node === 'InlineCode' && (inner.startsWith('`') || inner.endsWith('`'))) continue
-    const close = { from: to - size, to }
-    return between(state, mark, from, close) ?? { open: { from, to: from + size }, close }
+  for (const node of nodesAt(state, at)) {
+    const run = runOf(state, node, mark)
+    if (run && at >= node.from + mark.close.length && at <= run.close.from) return run
   }
   return null
+}
+function runOf(state: EditorState, { name, from, to }: SyntaxNodeRef, mark: Mark): Carried | null {
+  const kind = RUNS[mark.close]
+  if (name !== kind?.node) return null
+  const size = mark.close.length
+  const opens = state.sliceDoc(from, from + size)
+  const inner = state.sliceDoc(from + size, to - size)
+  if (state.sliceDoc(to - size, to) !== opens || !kind.marks.includes(opens)) return null
+  if (kind.node === 'InlineCode' && (inner.startsWith('`') || inner.endsWith('`'))) return null
+  const close = { from: to - size, to }
+  return between(state, mark, from, close) ?? { open: { from, to: from + size }, close }
+}
+function runsIn(state: EditorState, { from, to }: Span, mark: Mark): Carried[] {
+  const found: Carried[] = []
+  treeTo(state, to).iterate({
+    from,
+    to,
+    enter: (node) => {
+      const run = node.from >= from && node.to <= to ? runOf(state, node, mark) : null
+      if (run) found.push(run)
+      return run === null
+    },
+  })
+  return found
 }
 const SPACE = /^\s?$/u
 const PUNCTUATION = /^[\p{P}\p{S}]$/u
@@ -158,10 +185,8 @@ function marking(mark: Mark, adding = false): StateCommand {
         }
       }
       const parts = across ? partsOf(state, held) : [held]
-      const found = parts.map((part) =>
-        adding ? null : endsOf(state, part, mark, across)[across ? 'either' : 'outer'],
-      )
-      if (!across && !adding && !found[0]) {
+      const found = parts.map((part) => (adding ? [] : endsOf(state, part, mark, across)[across ? 'either' : 'outer']))
+      if (!across && !adding && !found[0]?.length) {
         const run = runAt(state, held.from, mark)
         const caret = held.from === held.to
         if (run && caret && held.from === run.close.from) return { range: EditorSelection.cursor(run.close.to) }
@@ -173,23 +198,28 @@ function marking(mark: Mark, adding = false): StateCommand {
             open === null ? run.close : { from: open, insert: state.sliceDoc(run.open.from, run.open.to) },
           ])
         }
-        found[0] = caret ? run : endsOf(state, held, mark, across).inner
+        found[0] = caret ? (run ? [run] : []) : endsOf(state, held, mark, across).either
       }
-      if (held.from === held.to && found[0] === null) {
+      if (held.from === held.to && found[0]?.length === 0) {
         return {
           changes: { from: held.from, insert: mark.opening + mark.close },
           range: EditorSelection.cursor(held.from + mark.opening.length),
         }
       }
-      const off = found.every((one) => one && isSame(one))
+      const apart = (run: Carried, next?: Carried) => next && state.sliceDoc(run.close.to, next.open.from).trim() !== ''
+      const off = found.every(
+        (runs) => runs.length && runs.every((one, at) => isSame(one) && !apart(one, runs[at + 1])),
+      )
       const changes = parts.flatMap((part, at): ChangeSpec[] => {
-        const one = found[at]
-        if (!one) return around(part, mark)
-        if (off) return [one.open, one.close]
-        return isSame(one) ? [] : [{ ...one.open, insert: mark.opening }]
+        const runs = found[at] ?? []
+        const [first] = runs
+        if (!first) return around(part, mark)
+        const marks = runs.flatMap(({ open, close }) => [open, close])
+        if (off) return marks
+        return [...(isSame(first) ? [] : [{ ...first.open, insert: mark.opening }]), ...marks.slice(1, -1)]
       })
-      const start = Math.max(held.from, found[0]?.open.to ?? 0)
-      return chosen(changes, start, Math.max(start, Math.min(held.to, found.at(-1)?.close.from ?? held.to)))
+      const start = Math.max(held.from, found[0]?.[0]?.open.to ?? 0)
+      return chosen(changes, start, Math.max(start, Math.min(held.to, found.at(-1)?.at(-1)?.close.from ?? held.to)))
     })
     dispatch(state.update(update, { scrollIntoView: true, userEvent: adding ? 'input.type' : 'input' }))
     return true

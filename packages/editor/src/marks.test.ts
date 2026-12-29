@@ -51,6 +51,38 @@ describe('bold', () => {
     ['«Intro\n\n`npm i` installs it»', '**Intro**\n\n**`npm i` installs it**'],
   ])
 })
+describe('marks at both ends that belong to two runs (lxorb/orden-issues#3351)', () => {
+  turns(italic, [
+    ['«*a* *a*»', '«a a»'],
+    ['*«a* *a»*', '«a a»'],
+    ['«_a_ *b* *c*»', 'a b c'],
+    ['«*a* b *c*»', '*a b c*'],
+    ['«*a **b*** *c*»', 'a **b** c'],
+    ['«*a* *a*\n\n*b*»', 'a a\n\nb'],
+    ['«*a* *a*\n\nb»', '*a a*\n\n*b*'],
+    ['«*a*» *b*', '«a» *b*'],
+    ['«*a* 2*»', 'a* 2'],
+    ['«_a_»', '«a»'],
+  ])
+  turns(strong, [
+    ['«**a** **b**»', 'a b'],
+    ['«**a** and **b**»', '**a and b**'],
+  ])
+  turns(toggleWrap('`'), [['«`a` `b`»', 'a b']])
+  turns(toggleHighlight(RED), [
+    ['«==🔴 a== ==🔴 b==»', 'a b'],
+    ['«==a== ==🔴 b==»', '==🔴 a b=='],
+  ])
+})
+describe('a run chosen with one of its marks', () => {
+  turns(strong, [
+    ['**«a**»', '«a»'],
+    ['«**a»**', '«a»'],
+    ['x **«a b**» y', 'x «a b» y'],
+  ])
+  turns(italic, [['*«a*»', '«a»']])
+  turns(toggleWrap('~~'), [['~~«a~~»', '«a»']])
+})
 describe('bold off a part of a run', () => {
   turns(strong, [
     ['a **very «important»** note', 'a **very** important note'],
