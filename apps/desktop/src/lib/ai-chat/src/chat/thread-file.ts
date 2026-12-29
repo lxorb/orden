@@ -112,7 +112,11 @@ const NOTICES: readonly NoticeCode[] = [
   'command',
   'tasks',
 ]
-const STATES: readonly ToolState[] = ['ok', 'error']
+const STATES: readonly ToolState[] = ['ok', 'error', 'running']
+const stateIn = (value: unknown, elsewhere: boolean): ToolState => {
+  const state = STATES.find((one) => one === value) ?? 'error'
+  return state === 'running' && !elsewhere ? 'error' : state
+}
 const outputIn = (value: Value): ToolOutput => ({
   text: text(value.text),
   images: list(value.images).flatMap((one) =>
@@ -123,7 +127,7 @@ const outputIn = (value: Value): ToolOutput => ({
 })
 const compactionOf = (value: unknown): Compaction | undefined =>
   isRecord(value) && isString(value.upTo) ? (value as unknown as Compaction) : undefined
-function partIn(value: unknown): Part | null {
+function partIn(value: unknown, elsewhere: boolean): Part | null {
   if (!isRecord(value)) return null
   const { kind, result, change, id, verb } = value
   if (kind === 'text') return isString(value.text) ? { kind, text: value.text } : null
@@ -142,7 +146,7 @@ function partIn(value: unknown): Part | null {
     id,
     verb,
     args: value.args ?? {},
-    state: STATES.find((one) => one === value.state) ?? 'error',
+    state: stateIn(value.state, elsewhere),
     ...fitting<{ at: number }>({ at: isNumber }, value),
     ...(isRecord(result) ? { result: outputIn(result) } : {}),
     ...(isRecord(change) && isString(change.path)
@@ -150,10 +154,10 @@ function partIn(value: unknown): Part | null {
       : {}),
   }
 }
-function turnIn(value: unknown): Turn | null {
+function turnIn(value: unknown, elsewhere: boolean): Turn | null {
   if (!isRecord(value) || !isString(value.id) || (value.role !== 'you' && value.role !== 'model')) return null
   const parts = list(value.parts)
-    .map(partIn)
+    .map((one) => partIn(one, elsewhere))
     .filter((one) => one !== null)
   const turn = { ...(value as unknown as Turn), parts, at: number(value.at) }
   if (!isString(turn.context)) delete turn.context
@@ -180,7 +184,7 @@ export function threadIn(value: unknown, elsewhere = false): Thread | null {
   const { id, space, provider, model, effort, mode, compaction } = value
   if (!isString(id) || !isString(space) || !isString(provider) || !isString(model)) return null
   const turns = list(value.turns)
-    .map(turnIn)
+    .map((one) => turnIn(one, elsewhere))
     .filter((one) => one !== null)
   if (isString(value.answering) && !elsewhere) cutOff(turns, value.answering)
   const old = compactionOf(compaction)

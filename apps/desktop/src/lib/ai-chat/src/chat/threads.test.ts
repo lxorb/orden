@@ -511,7 +511,8 @@ describe('a file another window is still answering in', () => {
   })
   test('is told by who holds the answer, so a tab made as a copy of that window does not cut it off', async () => {
     const thread = newThread('work', 'p', 'm')
-    thread.turns = [{ id: 'm1', role: 'model', at: 2, parts: [] }]
+    const step = { kind: 'tool', id: 'c', verb: 'bash', args: {} } as const
+    thread.turns = [{ id: 'm1', role: 'model', at: 2, parts: [{ ...step, state: 'running' }] }]
     thread.answering = 'm1'
     thread.state = 'running'
     await keepThread(thread)
@@ -519,13 +520,15 @@ describe('a file another window is still answering in', () => {
     const there = async () => {
       const [head] = (await listThreads('work')).filter((one) => one.id === thread.id)
       await readThread('work', thread.id)
-      return [head?.state, headOf(thread).state, thread.turns[0]?.parts.length]
+      return [head?.state, headOf(thread).state, thread.turns[0]?.parts]
     }
     const over = await held(thread.id)
-    expect(await there()).toEqual(['running', 'running', 0])
+    expect(await there()).toEqual(['running', 'running', [{ ...step, state: 'running' }]])
+    expect(branchThread(thread, 'm1').turns[0]?.parts).toEqual([{ ...step, state: 'error' }])
     over()
     await navigator.locks.request(`orden-ai-answer:${thread.id}`, () => undefined)
-    expect(await there()).toEqual(['interrupted', 'interrupted', 1])
+    const stopped = { kind: 'notice', code: 'stopped', text: '' }
+    expect(await there()).toEqual(['interrupted', 'interrupted', [{ ...step, state: 'error' }, stopped]])
   })
   test('says when it was written, and only while it is answering', async () => {
     const thread = newThread('work', 'p', 'm')

@@ -1351,6 +1351,21 @@ describe('where a chat stands', () => {
     await settled()
     expect(chat.thread?.goal?.state).toBe('paused')
   })
+  test('at work in the list while another window answers it, and interrupted once that window has closed, opened here or not (lxorb/orden-issues#3315)', async () => {
+    const at = { answering: 'a1', answeringAt: Date.now() }
+    const { id } = await working(at)
+    const over = await Promise.all([lockedByB(`orden-ai-answer:${id}`), lockedByB('orden:window:window-b')])
+    const chat = await opened()
+    await waitFor(() => expect(chat.states.get(id)).toBe('running'))
+    await settled()
+    vi.useFakeTimers()
+    fromWindowB('bye', {})
+    await elapse(5_000)
+    expect(chat.states.get(id)).toBe('running')
+    for (const free of over) free()
+    await elapse(5_000)
+    expect(chat.states.get(id)).toBe('interrupted')
+  })
   test('at work, not interrupted, while its answer is in hand here, opened or asked after', async () => {
     const { claimAnswer } = await import('../chat/claims')
     const { id } = await working({ answering: 'a1' })

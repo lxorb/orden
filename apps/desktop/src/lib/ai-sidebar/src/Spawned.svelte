@@ -21,7 +21,7 @@
         <button class="orden-row is-short" onclick={() => void chat.openThread(one.id)}>
           <span class="orden-row-label">{one.title || 'Untitled'}</span>
           {#if chat.states.get(one.id) === 'needs-input'}<StateMark state="needs-input" />
-          {:else if chat.running.includes(one.id)}<span class="dot"></span>{:else}<span class="orden-row-meta"
+          {:else if chat.states.get(one.id) === 'running'}<span class="dot"></span>{:else}<span class="orden-row-meta"
               >Open</span
             >{/if}
         </button>

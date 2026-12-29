@@ -2,7 +2,7 @@ import { untrack } from 'svelte'
 import { account } from '../../../accounts/src/api'
 import type { Ask } from '../../../agent-protocol/src/api'
 import { answerThreadSpaces } from '../../../automation/src/api'
-import { afterQuiet, atMoment, found, whenQuiet, invoke, onceAFrame, log } from '../../../platform/src/api'
+import { afterQuiet, atMoment, found, whenQuiet, windows, invoke, onceAFrame, log } from '../../../platform/src/api'
 import { onceLoaded, unawaited, pressLoaded } from '@orden/contracts'
 import { prompt } from '../../../ui-kit/src/api'
 import { owes, writing } from '../../../parting/src/api'
@@ -153,6 +153,7 @@ class Chat implements Panel {
     }
     this.started = true
     otherWindowWrote((id) => this.heardWritten(id))
+    windows.closed(this.headsSoon)
     hearDeleted()
     $effect.root(() => {
       $effect(() => {

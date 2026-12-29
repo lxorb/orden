@@ -6,8 +6,11 @@ vi.mock('../../ai-chat/src/store/chat.svelte', async () => ({ chat: (await impor
 const Spawned = (await import('./Spawned.svelte')).default
 test('the helpers of an answer each open their chat, say which waits for the reader, and past three wait behind Show all (lxorb/orden-issues#1743)', () => {
   panel.every = ['one', 'two', 'three', 'four'].map((id) => ({ id, title: id }))
-  panel.running = ['one', 'two']
-  panel.states = new Map([['two', 'needs-input']])
+  panel.states = new Map([
+    ['one', 'running'],
+    ['two', 'needs-input'],
+    ['three', 'interrupted'],
+  ])
   const { target, texts } = draw(Spawned, { threads: ['one', 'gone', 'two', 'three', 'four'] })
   expect(texts('title')).toEqual(['Needs input'])
   expect(target.querySelectorAll('.dot')).toHaveLength(1)

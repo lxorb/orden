@@ -117,7 +117,7 @@ function copied<T>(value: T): T {
 }
 export function branchThread(thread: Thread, upTo: string, title?: string): Thread {
   const left = { goal: undefined, helpers: undefined, parent: undefined }
-  const copy = copied<object>({ ...thread, ...thread.own, ...HERE_ONLY, ...left }) as Thread
+  const copy = threadIn(copied({ ...thread, ...thread.own, ...HERE_ONLY, ...left }))!
   const at = copy.turns.findIndex((one) => one.id === upTo)
   if (at >= 0) copy.turns = copy.turns.slice(0, at + 1)
   const now = Date.now()

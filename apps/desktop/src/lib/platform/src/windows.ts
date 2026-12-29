@@ -1,5 +1,5 @@
 import { underWay } from '../../parting/src/api'
-import { inTurn, lockManager, locksHere, TURN_HUNG_AFTER, type Turn } from './locks'
+import { freed, inTurn, lockManager, locksHere, TURN_HUNG_AFTER, type Turn } from './locks'
 import { log } from './log'
 import { pathKey } from './space-paths'
 import { oneAtATime, whenReached } from './timing'
@@ -135,6 +135,9 @@ export class Windows {
     this.hearing.set(kind, listeners)
     listeners.add(listener)
     return () => listeners.delete(listener)
+  }
+  closed(listener: () => void): () => void {
+    return this.hear('bye', ({ from }) => void freed(alive(String(from))).then(listener, listener))
   }
   private post(message: Said): void {
     try {
