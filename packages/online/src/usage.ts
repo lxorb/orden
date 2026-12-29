@@ -2,12 +2,6 @@ import type { Allowance } from './types'
 
 const GB = 1_000_000_000
 const HOUR = 3600
-export interface MachineSize {
-  vcpu: number
-  memGib: number
-  diskGb: number
-}
-export const SMALL: MachineSize = { vcpu: 0.5, memGib: 2, diskGb: 8 }
 export const FREE: Allowance = {
   awakeS: 20 * HOUR,
   cpuS: 10 * HOUR,
@@ -34,38 +28,13 @@ const PRICES = {
   egressGb: 0.025,
   objectGbS: 12.5 / 1_000_000,
   objectGb: 0.128,
-  storedGbMonth: 0.015,
 } as const
-export function accrue(usage: Usage, seconds: number, size: MachineSize, cpuS: number, egressBytes: number): Usage {
-  const awake = Math.max(0, seconds)
-  return {
-    awakeS: usage.awakeS + awake,
-    cpuS: usage.cpuS + Math.max(0, cpuS),
-    memGibS: usage.memGibS + awake * size.memGib,
-    diskGbS: usage.diskGbS + awake * size.diskGb,
-    egressBytes: usage.egressBytes + Math.max(0, egressBytes),
-  }
-}
-export const sum = (usages: readonly Usage[]): Usage =>
-  usages.reduce(
-    (total, one) => ({
-      awakeS: total.awakeS + one.awakeS,
-      cpuS: total.cpuS + one.cpuS,
-      memGibS: total.memGibS + one.memGibS,
-      diskGbS: total.diskGbS + one.diskGbS,
-      egressBytes: total.egressBytes + one.egressBytes,
-    }),
-    NONE,
-  )
-export const spend = (usage: Usage, storedBytes = 0): number =>
+export const spend = (usage: Usage): number =>
   usage.cpuS * PRICES.vcpuS +
   usage.memGibS * PRICES.memGibS +
   usage.diskGbS * PRICES.diskGbS +
   (usage.egressBytes / GB) * PRICES.egressGb +
-  usage.awakeS * PRICES.objectGb * PRICES.objectGbS +
-  (storedBytes / GB) * PRICES.storedGbMonth
-export const budgetLeft = (ceiling: number, usage: Usage, storedBytes = 0): number =>
-  ceiling - spend(usage, storedBytes)
+  usage.awakeS * PRICES.objectGb * PRICES.objectGbS
 export const usedOf = (usage: Usage, homeBytes: number): Allowance => ({
   awakeS: usage.awakeS,
   cpuS: usage.cpuS,

@@ -6,9 +6,6 @@ export type EventKind =
   | 'wake'
   | 'sleep'
   | 'stop'
-  | 'snapshot'
-  | 'backup'
-  | 'restore'
   | 'open'
   | 'close'
   | 'typing'
@@ -33,8 +30,6 @@ export type Detail =
   | 'stopped'
   | 'restart'
   | 'account'
-  | 'snapshot'
-  | 'backup'
   | 'fresh'
   | 'read'
   | 'write'
@@ -49,7 +44,7 @@ export type Detail =
   | number
   | null
 export type Failure = string & { readonly failure: unique symbol }
-export type Step = 'start' | 'link' | 'restore' | 'backup' | 'snapshot' | 'stop'
+export type Step = 'start' | 'link'
 const SAID_LIMIT = 160
 export function failureOf(step: Step, error: unknown): Failure {
   const named = error instanceof Error ? error : null

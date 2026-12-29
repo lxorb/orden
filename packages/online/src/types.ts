@@ -19,12 +19,6 @@ export interface Activity {
   homeBytes: number
   disk?: Disk
 }
-export interface Watcher {
-  who: string
-  device: string
-  active: boolean
-  onScreen: boolean
-}
 export interface Allowance {
   awakeS: number
   cpuS: number
@@ -32,7 +26,6 @@ export interface Allowance {
   egressBytes: number
 }
 export type SleepReason = 'idle' | 'allowance' | 'budget' | 'off'
-export type AwakeAnswer = { stay: true } | { stay: false; reason: SleepReason }
 export interface Typed {
   who: string
   at: number
@@ -41,15 +34,8 @@ export interface Typed {
 }
 export type SpaceRole = 'read' | 'write' | 'owner'
 export interface MachineHost {
-  start(id: string, image: string, env: Record<string, string>): Promise<void>
-  stop(id: string, grace: number): Promise<void>
-  running(id: string): Promise<boolean>
+  start(id: string, env: Record<string, string>): Promise<void>
   link(id: string): Promise<WebSocket>
-  snapshot(id: string): Promise<string>
-  backup(id: string, dir: string): Promise<string>
-  restore(id: string, from: { snapshot?: string; backup?: string }): Promise<void>
-  usage(id: string, since: number): Promise<{ cpuS: number; egressBytes: number }>
-  readonly alwaysOn?: boolean
-  reboot?(id: string): Promise<void>
-  remove?(id: string): Promise<void>
+  reboot(id: string): Promise<void>
+  remove(id: string): Promise<void>
 }

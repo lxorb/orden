@@ -717,7 +717,7 @@ describe('a machine', () => {
     const running = await machine(env, ID, user)
     const socket = await ownerIn(running)
     expect(await running.machine.state()).toBe('awake')
-    expect(running.host.calls).toEqual(['start machine', 'link'])
+    expect(running.host.calls).toEqual(['start', 'link'])
     expect(socket.of('machine').at(-1)).toEqual({ t: 'machine', state: 'awake' })
     expect(machineRow().state).toBe('awake')
     await say(running, socket, { t: 'hello', cols: 120, rows: 40 })
@@ -1029,108 +1029,28 @@ describe('a machine', () => {
     expect(reader.closedWith?.code).toBe(4403)
     expect(owner.closedWith).toBeNull()
   })
-  test('sleeps 15 idle minutes after the last sign of use, saving as it goes', async () => {
-    const running = await machine(env, ID, user)
-    const owner = await ownerIn(running)
-    await ordend(running, {
-      t: 'activity',
-      activity: { at: Date.now(), output: 10, cpu: 0.5, net: 0, homeBytes: 4096 },
-    })
-    for (let minute = 1; minute <= 15; minute++) {
-      await aMinute(running)
-      expect(await running.machine.state(), `minute ${String(minute)}`).toBe('awake')
-    }
-    await aMinute(running)
-    expect(await running.machine.state()).toBe('asleep')
-    expect(owner.of('machine').at(-1)).toEqual({ t: 'machine', state: 'asleep', reason: 'idle' })
-    expect(running.host.calls).toEqual(['start machine', 'link', 'snapshot', 'backup /home/nib', 'stop'])
-    const row = machineRow()
-    expect(row.snapshot).toBe('snap-1')
-    expect(row.backup_key).toBe('backup-1.tar.zst')
-    expect(row.home_bytes).toBe(4096)
-    const usage = env.db.prepare('select * from machine_usage where user_id = ?').get(user) as {
-      awake_s: number
-      cpu_s: number
-    }
-    expect(usage.awake_s).toBe(16 * 60)
-    expect(usage.cpu_s).toBeGreaterThan(0)
-    const kinds = (
-      env.db.prepare('select kind from machine_events where machine = ? order by id').all(ID) as {
-        kind: string
-      }[]
-    ).map((one) => one.kind)
-    expect(kinds).toEqual(expect.arrayContaining(['open', 'wake', 'backup', 'snapshot', 'sleep']))
-  })
-  test('every second awake is counted once, when a stop meets the minute and when the database is away', async () => {
-    const running = await machine(env, ID, user)
-    await ownerIn(running)
-    const used = () => env.db.prepare('select awake_s, cpu_s from machine_usage where user_id = ?').get(user)
-    const working = () =>
-      ordend(running, {
-        t: 'activity',
-        activity: { at: Date.now(), output: 10, cpu: 0.5, net: 0, homeBytes: 4096 },
-      })
-    await working()
-    await aMinute(running)
-    const one = used() as { awake_s: number; cpu_s: number }
-    expect(one).toEqual({ awake_s: 60, cpu_s: expect.any(Number) })
-    await working()
-    env.justBefore(/insert into machine_usage/, () => {
-      throw new Error('the database is away')
-    })
-    await aMinute(running)
-    expect(used()).toEqual(one)
-    await aMinute(running)
-    expect(used()).toEqual({ awake_s: 180, cpu_s: 2 * one.cpu_s })
-    const stopped: Promise<void>[] = []
-    const usage = running.host.usage.bind(running.host)
-    running.host.usage = async () => {
-      running.host.usage = usage
-      stopped.push(running.machine.sleep('stopped'))
-      for (let people = 0; people < 20; people++) await join(running, { who: idOf(READER), role: 'read' })
-      return await usage()
-    }
-    await aMinute(running)
-    await Promise.all(stopped)
-    expect(await running.machine.state()).toBe('asleep')
-    expect(used()).toEqual({ awake_s: 240, cpu_s: 2 * one.cpu_s })
-  })
-  test('wakes from its snapshot when it is good, and from the backup when it is not', async () => {
-    const running = await machine(env, ID, user)
-    await ownerIn(running)
-    await running.machine.sleep('stopped')
-    running.host.calls.length = 0
-    await running.machine.wake()
-    expect(running.host.calls).toEqual(['restore snapshot snap-1', 'start machine', 'link'])
-    await running.machine.sleep('stopped')
-    running.host.calls.length = 0
-    env.db.prepare('update machines set snapshot_at = ? where id = ?').run(Date.now() - 31 * 24 * 3600_000, ID)
-    await running.machine.wake()
-    expect(running.host.calls[0]).toBe('start machine')
-    expect(running.host.calls[1]).toMatch(/^restore backup .*backup-1/)
-  })
-  test('a start and a stop asked for at once end as the later one says, on the host too', async () => {
+  test('a start and a stop asked for at once end as the later one says', async () => {
     const running = await machine(env, ID, user)
     const { host } = running
-    const during = (at: 'start' | 'stop', other: () => Promise<void>) =>
-      new Promise<void>((done, failed) => {
-        const run = host[at].bind(host) as (...given: unknown[]) => Promise<void>
-        host[at] = async (...given: unknown[]) => {
-          host[at] = run
-          other().then(done, failed)
-          for (let people = 0; people < 5; people++) await join(running, { who: idOf(READER), role: 'read' })
-          await run(...given)
-        }
-      })
-    const sleeping = during('start', () => running.machine.sleep('stopped'))
+    const started = host.start.bind(host)
+    const sleeping = new Promise<void>((done, failed) => {
+      host.start = async (id, given) => {
+        host.start = started
+        running.machine.sleep('stopped').then(done, failed)
+        for (let people = 0; people < 5; people++) await join(running, { who: idOf(READER), role: 'read' })
+        await started(id, given)
+      }
+    })
     await running.machine.wake()
     await sleeping
-    expect([await running.machine.state(), host.up, host.link_?.closed]).toEqual(['asleep', false, true])
+    expect([await running.machine.state(), host.link_?.closed]).toEqual(['asleep', true])
     await running.machine.wake()
-    const waking = during('stop', () => running.machine.wake())
+    const waking = new Promise<void>((done, failed) => {
+      env.justBefore(/set slept_at/, () => void running.machine.wake().then(done, failed))
+    })
     await running.machine.sleep('stopped')
     await waking
-    expect([await running.machine.state(), host.up, host.link_?.closed]).toEqual(['awake', true, false])
+    expect([await running.machine.state(), host.link_?.closed]).toEqual(['awake', false])
   })
   const events = () =>
     env.db.prepare('select kind, detail from machine_events where machine = ? order by id').all(ID) as {
@@ -1142,12 +1062,12 @@ describe('a machine', () => {
     const owner = await ownerIn(running)
     await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
     await pass(QUIET_FOR * 2)
-    expect(running.host.calls).toEqual(['start machine', 'link'])
+    expect(running.host.calls).toEqual(['start', 'link'])
     const frozen = running.host.link_
     if (frozen) frozen.silent = true
     await pass(25_000)
     expect(frozen?.closed).toBe(true)
-    expect(running.host.calls).toEqual(['start machine', 'link', 'link'])
+    expect(running.host.calls).toEqual(['start', 'link', 'link'])
     expect(owner.of('link')).toEqual([
       { t: 'link', up: false },
       { t: 'link', up: true },
@@ -1189,35 +1109,7 @@ describe('a machine', () => {
     expect(await running.machine.state()).toBe('awake')
     expect(running.host.link_?.closed).toBe(false)
   })
-  test('a link that cannot be made again restarts the machine from a snapshot taken first', async () => {
-    const running = await machine(env, ID, user)
-    const owner = await ownerIn(running)
-    if (running.host.link_) running.host.link_.silent = true
-    running.host.failLinks = 1
-    await pass(QUIET_FOR + PING_EVERY)
-    expect(running.host.calls).toEqual([
-      'start machine',
-      'link',
-      'link',
-      'snapshot',
-      'stop',
-      'restore snapshot snap-1',
-      'start machine',
-      'link',
-    ])
-    expect(await running.machine.state()).toBe('awake')
-    const states = owner.of('machine').map((one) => one.state)
-    expect(states.slice(states.indexOf('awake') + 1)).toEqual(['starting', 'starting', 'awake'])
-    expect(owner.of('link')).toEqual([{ t: 'link', up: false }])
-    expect(events()).toEqual(
-      expect.arrayContaining([
-        { kind: 'failed', detail: 'link: Error ordend answered 401' },
-        { kind: 'sleep', detail: 'restart' },
-        { kind: 'wake', detail: 'snapshot' },
-      ]),
-    )
-  })
-  test('a failure whose audit cannot be written is logged, and the restart goes on', async () => {
+  test('a failure whose audit cannot be written is logged, and the machine is waited for', async () => {
     const running = await machine(env, ID, user)
     await ownerIn(running)
     if (running.host.link_) running.host.link_.silent = true
@@ -1228,14 +1120,15 @@ describe('a machine', () => {
     const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined)
     try {
       await pass(QUIET_FOR + PING_EVERY)
-      expect(running.host.calls.slice(-3)).toEqual(['restore snapshot snap-1', 'start machine', 'link'])
-      expect(await running.machine.state()).toBe('awake')
+      expect(await running.machine.state()).toBe('starting')
       expect(logged.mock.calls.map(([line]) => String(line))).toEqual(
         expect.arrayContaining([expect.stringContaining(`"failed":"machine ${ID} audit"`)]),
       )
     } finally {
       logged.mockRestore()
     }
+    await later(running, 10_000)
+    expect(await running.machine.state()).toBe('awake')
     expect(events()).not.toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'failed' })]))
   })
   test('a terminal opened while the link is gone makes it again at once', async () => {
@@ -1247,7 +1140,7 @@ describe('a machine', () => {
     await vi.waitFor(() => {
       expect(owner.of('link').at(-1)).toEqual({ t: 'link', up: true })
     })
-    expect(running.host.calls).toEqual(['start machine', 'link', 'link'])
+    expect(running.host.calls).toEqual(['start', 'link', 'link'])
     expect(owner.of('machine')).toEqual([{ t: 'machine', state: 'awake' }])
   })
   const typedInto = (running: Running) =>
@@ -1282,17 +1175,11 @@ describe('a machine', () => {
     await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
     const { host } = running
     const before = host.link_
-    let kept = (): void => undefined
-    const snapshot = host.snapshot.bind(host)
-    vi.spyOn(host, 'snapshot').mockImplementation(async () => {
-      const taken = await snapshot()
-      await new Promise<void>((settle) => (kept = settle))
-      return taken
-    })
+    if (before) before.onSleep = null
     const asleep = running.machine.sleep('idle')
-    await vi.waitFor(() => expect(host.calls).toContain('snapshot'))
+    await vi.waitFor(() => expect(before?.sent).toContainEqual({ t: 'sleep' }))
     await say(running, owner, { t: 'in', data: 'a' })
-    kept()
+    await ordend(running, { t: 'saved' })
     await asleep
     await vi.waitFor(() => expect(typedInto(running)).toEqual(['a']))
     expect(before?.sent.filter((frame) => frame.t === 'in')).toEqual([])
@@ -1467,17 +1354,7 @@ describe('a machine', () => {
       const goOn = () => {
         for (const settle of slow.splice(0)) settle()
       }
-      const restore = host.restore.bind(host)
-      vi.spyOn(host, 'restore').mockImplementation(async (id, from) => {
-        if (from.backup) await new Promise<void>((settle) => slow.push(settle))
-        await restore(id, from)
-      })
-      const snapshot = host.snapshot.bind(host)
-      vi.spyOn(host, 'snapshot').mockImplementation(async () => {
-        const taken = await snapshot()
-        await new Promise<void>((settle) => slow.push(settle))
-        return taken
-      })
+      host.onSleep = () => slow.push(() => void running.machine.fromOrdend({ t: 'saved' }))
       const links: NonNullable<typeof host.link_>[] = []
       const link = host.link.bind(host)
       vi.spyOn(host, 'link').mockImplementation(async () => {
@@ -1517,7 +1394,7 @@ describe('a machine', () => {
         sleep: () => void running.machine.sleep('idle'),
         goOn,
         noRoom: () => (host.failStart = true),
-        noSnapshot: () => env.db.exec('update machines set snapshot = null, backup = \'{"id":"b"}\''),
+        look: () => fire(running),
         rejoin: () => {
           owner.readyState = 3
           return arrive()
@@ -1526,7 +1403,6 @@ describe('a machine', () => {
           if (heard() !== typed || slow.length) return
           owner.readyState = 3
           running = { ...running, machine: new Machine(running.state as never, env, host) }
-          host.onSleep = () => void running.machine.fromOrdend({ t: 'saved' })
           return arrive()
         },
       }
@@ -1546,63 +1422,30 @@ describe('a machine', () => {
       for (let turn = 0; turn < 5; turn++) {
         await pass(1000)
         goOn()
+        await later(running, 10_000)
       }
       await pass(1000)
       expect(heard(), `seed ${String(seed)}: ${did.join(' ')}`).toBe(typed)
       owner.readyState = 3
     }
   }, 600_000)
-  test('a wake finds the instance a cut-short sleep left running and links to it as it is', async () => {
+  test('a removal that never answers holds no erase', async () => {
     const running = await machine(env, ID, user)
-    running.host.up = true
-    await ownerIn(running)
-    expect(await running.machine.state()).toBe('awake')
-    expect(running.host.calls).toEqual(['link'])
-    expect(events()).toEqual(expect.arrayContaining([{ kind: 'wake', detail: 'running' }]))
-  })
-  test('a restore that never answers holds neither the wake nor the machine, and a removal no erase', async () => {
-    const running = await machine(env, ID, user)
-    const leaving = await machine(env, 'machine-2', user)
-    leaving.host.remove = () => new Promise<void>(() => undefined)
-    const erased = tell(leaving, 'erase')
-    await ownerIn(running)
-    await running.machine.sleep('stopped')
-    env.db.prepare('update machines set snapshot = null where id = ?').run(ID)
-    running.host.calls.length = 0
-    running.host.hangRestore = true
-    const owner = await ownerIn(running)
-    await say(running, owner, { t: 'hello', cols: 80, rows: 24 })
-    expect(await running.machine.state()).toBe('awake')
-    expect(owner.of('machine').at(-1)).toEqual({ t: 'machine', state: 'awake' })
-    const second = await ownerIn(running)
-    expect(second.of('machine').map((one) => one.state)).toEqual(['starting', 'awake'])
-    expect(running.host.link_?.take().filter((one) => one.t === 'open')).toEqual([])
+    running.host.remove = () => new Promise<void>(() => undefined)
+    const erased = tell(running, 'erase')
     await pass(120_000)
     expect((await erased).status).toBe(503)
-    expect(owner.of('note')).toEqual([{ t: 'note', note: 'restore' }])
-    expect(running.host.link_?.take()).toEqual(
-      expect.arrayContaining([{ t: 'open', session: 'session-1', cols: 80, rows: 24 }]),
-    )
-    expect(events()).toEqual(
-      expect.arrayContaining([{ kind: 'failed', detail: 'restore: Error restore took longer than 120000 ms' }]),
-    )
   })
-  test('a backup that fails says why, without a word of the home', async () => {
+  test('a start that fails says why, without a word of the home', async () => {
     const running = await machine(env, ID, user)
+    running.host.start = () =>
+      Promise.reject(
+        Object.assign(new Error('no room at /home/nib/secret-plans.md'), { name: 'HetznerError', code: 'limit' }),
+      )
     await ownerIn(running)
-    running.host.failBackup = Object.assign(
-      new Error('sandbox-shim returned truncated control data at /home/nib/secret-plans.md'),
-      { name: 'SandboxProtocolError', code: 'SANDBOX_PROTOCOL_ERROR' },
-    )
-    await running.machine.sleep('stopped')
     expect(events().filter((one) => one.kind === 'failed')).toEqual([
-      {
-        kind: 'failed',
-        detail: 'backup: SandboxProtocolError SANDBOX_PROTOCOL_ERROR sandbox-shim returned truncated control data at ~',
-      },
+      { kind: 'failed', detail: 'start: HetznerError limit no room at ~' },
     ])
-    expect(running.host.calls.indexOf('snapshot')).toBeLessThan(running.host.calls.indexOf('backup /home/nib'))
-    expect(machineRow().snapshot).toBe('snap-1')
   })
   test.each([
     ['the service switched off', "update online_service set value = 'off' where key = 'online'"],
@@ -1616,21 +1459,6 @@ describe('a machine', () => {
     expect(await running.machine.state()).toBe('asleep')
     await running.machine.wake()
     expect(await running.machine.state()).toBe('asleep')
-  })
-  test('the budget breaker gives an awake machine ten minutes and a line, then sleeps it', async () => {
-    const running = await machine(env, ID, user)
-    const owner = await ownerIn(running)
-    env.db
-      .prepare("insert into machine_usage (user_id, month, awake_s, mem_gib_s) values ('someone', '2026-10', 1, 1e9)")
-      .run()
-    await aMinute(running)
-    expect(await running.machine.state()).toBe('awake')
-    expect(owner.of('machine').at(-1)).toEqual({ t: 'machine', state: 'awake', reason: 'budget' })
-    for (let minute = 0; minute < 10; minute++) {
-      await aMinute(running)
-    }
-    expect(await running.machine.state()).toBe('asleep')
-    expect(owner.of('machine').at(-1)).toEqual({ t: 'machine', state: 'asleep', reason: 'budget' })
   })
   test('Resume types the agent’s own continue command, for the owner alone', async () => {
     expect(resumeOf('claude')).toBe('claude --continue\r')
@@ -1791,11 +1619,7 @@ describe('a machine on a server of its own', () => {
     allow(OWNER)
     user = withSession(ID, ', host, server_id, price_month, price_currency', ", 'hetzner', 77, 14.5, 'EUR'")
   })
-  async function server() {
-    const running = await machine(env, ID, user)
-    running.host.alwaysOn = true
-    return running
-  }
+  const server = () => machine(env, ID, user)
   const events = () =>
     (
       env.db.prepare('select kind, detail from machine_events where machine = ? order by id').all(ID) as {
@@ -1803,17 +1627,18 @@ describe('a machine on a server of its own', () => {
         detail: string | null
       }[]
     ).map((one) => (one.detail ? `${one.kind} ${one.detail}` : one.kind))
-  test('never sleeps, and keeps no snapshot, backup or meter of its own', async () => {
+  test('never sleeps by itself, and what it says of its home is listed', async () => {
     const running = await server()
     const socket = await ownerIn(running)
     expect(await running.machine.state()).toBe('awake')
+    await busy(running)
     socket.close()
     for (let minute = 1; minute <= 60; minute++) {
       await aMinute(running)
     }
     expect(await running.machine.state()).toBe('awake')
-    expect(running.host.calls).toEqual(['start machine', 'link'])
-    expect(env.db.prepare('select * from machine_usage where user_id = ?').all(user)).toEqual([])
+    expect(running.host.calls).toEqual(['start', 'link'])
+    expect(env.db.prepare('select home_bytes from machines where id = ?').get(ID)).toEqual({ home_bytes: 1000 })
   })
   test('a kill switch unlinks it and leaves the server as it is', async () => {
     const running = await server()
@@ -1821,8 +1646,17 @@ describe('a machine on a server of its own', () => {
     env.db.prepare("update online_service set value = 'off' where key = 'online'").run()
     await aMinute(running)
     expect(await running.machine.state()).toBe('asleep')
-    expect(running.host.calls).toEqual(['start machine', 'link'])
+    expect(running.host.calls).toEqual(['start', 'link'])
     expect(running.host.link_?.closed).toBe(true)
+  })
+  test('is asked for with the one secret its server was made with', async () => {
+    const running = await server()
+    await running.machine.wake()
+    await running.machine.sleep('stopped')
+    await running.machine.wake()
+    const [made, again] = running.host.secrets
+    expect(made).toBeTruthy()
+    expect(again).toBe(made)
   })
   const databaseAwayAt = (sql: RegExp) => {
     env.justBefore(sql, () => {
@@ -1841,7 +1675,7 @@ describe('a machine on a server of its own', () => {
     expect(listed()).toEqual({ state: 'starting' })
     await aMinute(running)
     expect(listed()).toEqual({ state: 'awake' })
-    expect(running.host.calls).toEqual(['start machine', 'link', 'link'])
+    expect(running.host.calls).toEqual(['start', 'link', 'link'])
   })
   test('a minute the database missed is followed by the next', async () => {
     const running = await server()
@@ -1865,7 +1699,7 @@ describe('a machine on a server of its own', () => {
     }
     expect(await running.machine.state()).toBe('awake')
     expect(socket.of('machine').at(-1)).toEqual({ t: 'machine', state: 'awake' })
-    expect(running.host.calls).toEqual(['start machine', 'link', 'link', 'link', 'link'])
+    expect(running.host.calls).toEqual(['start', 'link', 'link', 'link', 'link'])
     expect(events()).toContain('wake fresh')
     expect(events().filter((one) => one.startsWith('failed'))).toEqual([])
   })
@@ -1905,12 +1739,12 @@ describe('a machine on a server of its own', () => {
     const first = running.host.link_
     if (first) first.silent = true
     await pass(QUIET_FOR + PING_EVERY)
-    expect(running.host.calls).toEqual(['start machine', 'link', 'link'])
+    expect(running.host.calls).toEqual(['start', 'link', 'link'])
     expect(running.host.link_?.sent.some((frame) => frame.t === 'restart')).toBe(false)
     const second = running.host.link_
     if (second) second.silent = true
     await pass(QUIET_FOR + PING_EVERY)
-    expect(running.host.calls).toEqual(['start machine', 'link', 'link', 'link'])
+    expect(running.host.calls).toEqual(['start', 'link', 'link', 'link'])
     expect(running.host.link_?.sent.some((frame) => frame.t === 'restart')).toBe(true)
     expect(events()).toEqual(expect.arrayContaining(['relink', 'restart silent']))
     expect(await running.machine.state()).toBe('awake')
@@ -1965,7 +1799,7 @@ describe('a machine on a server of its own', () => {
     await fire(running)
     expect(await running.machine.state()).toBe('awake')
     expect(socket.of('machine').at(-1)).toEqual({ t: 'machine', state: 'awake' })
-    expect(running.host.calls).toEqual(['start machine', 'link', 'link', 'link'])
+    expect(running.host.calls).toEqual(['start', 'link', 'link', 'link'])
   })
   test('looks for one that stays away less often as time goes on, and every ten seconds at most', async () => {
     const running = await server()
@@ -2010,8 +1844,6 @@ describe('a machine on a server of its own', () => {
     running.host.failLinks = 1000
     await pass(QUIET_FOR + PING_EVERY)
     expect(await running.machine.state()).toBe('starting')
-    expect(running.host.calls).not.toContain('snapshot')
-    expect(running.host.calls).not.toContain('stop')
     for (let tries = 0; tries < 18; tries++) {
       await later(running, 10_000)
     }
@@ -2146,7 +1978,6 @@ describe('a machine on a server of its own', () => {
     const answer = await tell(running, 'erase', { 'x-orden-id': ID })
     expect(answer.status).toBe(204)
     expect(running.host.calls.at(-1)).toBe('remove')
-    expect(running.host.calls).not.toContain('stop')
   })
   test('a server that cannot be deleted yet answers so, and is asked again', async () => {
     const running = await server()

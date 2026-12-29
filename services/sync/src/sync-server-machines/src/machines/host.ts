@@ -20,27 +20,15 @@ export class DevHost implements MachineHost {
   start(): Promise<void> {
     return Promise.resolve()
   }
-  stop(): Promise<void> {
-    return Promise.resolve()
-  }
-  running(): Promise<boolean> {
-    return Promise.resolve(false)
-  }
   async link(): Promise<WebSocket> {
     const headers = { upgrade: 'websocket', authorization: `Bearer ${this.secret}` }
     return await linked(() => fetch(new URL('/link', this.address), { headers }))
   }
-  snapshot(): Promise<string> {
-    return Promise.resolve('dev')
-  }
-  backup(): Promise<string> {
-    return Promise.reject(new Error('a dev machine keeps no backups'))
-  }
-  restore(): Promise<void> {
+  reboot(): Promise<void> {
     return Promise.resolve()
   }
-  usage(): Promise<{ cpuS: number; egressBytes: number }> {
-    return Promise.resolve({ cpuS: 0, egressBytes: 0 })
+  remove(): Promise<void> {
+    return Promise.resolve()
   }
 }
 export function hostOf(ctx: DurableObjectState, env: Env): MachineHost {

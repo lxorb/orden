@@ -116,7 +116,6 @@ function costOf(type: ServerType, location: string, pricing: Pricing) {
 }
 const specOf = (type: ServerType) => JSON.stringify({ cores: type.cores, memory: type.memory, disk: type.disk })
 export class HetznerHost implements MachineHost {
-  readonly alwaysOn = true
   constructor(
     private readonly env: Env,
     private readonly storage: Pick<DurableObjectStorage, 'get'>,
@@ -129,7 +128,7 @@ export class HetznerHost implements MachineHost {
   private names(id: string) {
     return namesOf(id, this.need().domain)
   }
-  async start(id: string, _image: string, env: Record<string, string>): Promise<void> {
+  async start(id: string, env: Record<string, string>): Promise<void> {
     const setup = this.need()
     const names = this.names(id)
     const tunnel = (await setup.tunnels.found(names.formerTunnel)) ?? (await setup.tunnels.tunnel(names.tunnel))
@@ -209,14 +208,6 @@ export class HetznerHost implements MachineHost {
       .bind(id, ...entries.map(([, value]) => value))
       .run()
   }
-  stop(): Promise<void> {
-    return Promise.resolve()
-  }
-  async running(id: string): Promise<boolean> {
-    if (!this.setup) return false
-    const server = await serverOfMachine(this.setup.hetzner, id)
-    return server?.status === 'running'
-  }
   async link(id: string): Promise<WebSocket> {
     const setup = this.need()
     const secret = await this.storage.get<string>(SECRET)
@@ -230,18 +221,6 @@ export class HetznerHost implements MachineHost {
       headers['cf-access-client-secret'] = setup.service.secret
     }
     return await linked(() => setup.fetcher(url, { headers }), LINK_TRIES, LINK_WAIT, [401, 403])
-  }
-  snapshot(): Promise<string> {
-    return Promise.reject(new Error('a machine that is always on keeps its own disk'))
-  }
-  backup(): Promise<string> {
-    return Promise.reject(new Error('a machine that is always on keeps its own disk'))
-  }
-  restore(): Promise<void> {
-    return Promise.resolve()
-  }
-  usage(): Promise<{ cpuS: number; egressBytes: number }> {
-    return Promise.resolve({ cpuS: 0, egressBytes: 0 })
   }
   async reboot(id: string): Promise<void> {
     const setup = this.need()

@@ -1,31 +1,6 @@
-export type {
-  Activity,
-  Allowance,
-  Disk,
-  MachineHost,
-  MachineState,
-  SpaceRole,
-  Term,
-  Typed,
-  Typing,
-  Watcher,
-} from './types'
-export { ACTIVITY_EVERY_MS, awake, OFF } from './awake'
+export type { Allowance, Disk, MachineHost, MachineState, SpaceRole, Term, Typed, Typing } from './types'
 export { diskFull, diskNear, diskShare } from './disk'
 export { sizeOf } from './size'
 export { mayType } from './typing'
 export { termOf } from './term'
-export {
-  accrue,
-  budgetLeft,
-  ALLOWANCE,
-  monthOf,
-  near,
-  NONE,
-  resetAt,
-  shares,
-  SMALL,
-  spend,
-  type Usage,
-  usedOf,
-} from './usage'
+export { ALLOWANCE, monthOf, near, NONE, resetAt, shares, spend, type Usage, usedOf } from './usage'

@@ -8,7 +8,6 @@ import {
   isObject,
   LATE,
   note,
-  objectIn,
   onAlarm,
   randomToken,
   SocketLock,
@@ -18,28 +17,20 @@ import {
   type Env,
 } from '../../../sync-server/src/api'
 import { audit, type Detail, failureOf, type Step } from './audit'
-import { budgetLeft } from './budget'
 import { whyNotWake } from './gate'
 import { HostRefused } from './hetzner-host'
 import { hostOf } from './host'
 import { SECRET } from './link'
-import { meter, usedOf } from './meter'
 import {
-  type Activity,
-  awake,
-  ALLOWANCE,
   type Disk,
   diskFull,
   type MachineHost,
   type MachineState,
   mayType,
-  OFF,
   sizeOf,
-  SMALL,
   type SpaceRole,
   type Typed,
   type Typing,
-  type Watcher,
 } from '@orden/online'
 import {
   type ClientFrame,
@@ -71,21 +62,10 @@ function aside(at: string, work: Promise<unknown>): void {
     note(at, error, null)
   })
 }
-const IMAGE = 'machine'
-const HOME = '/home/nib'
 const MINUTE = 60_000
-const ACTIVE_FOR = 5 * MINUTE
-const RECENT_FOR = 15 * MINUTE
-const BUDGET_GRACE = 10 * MINUTE
-const SNAPSHOT_KEPT = 30 * 24 * 60 * MINUTE
-const BACKUP_EVERY = 6 * 60 * MINUTE
 const SAVE_WAIT = 15_000
-const STOP_GRACE = 15_000
 const START_LIMIT = 90_000
-const RESTORE_LIMIT = 120_000
-const SAVE_LIMIT = 120_000
 const LINK_LIMIT = 20_000
-const RESTART_SAVE_LIMIT = 60_000
 const TYPING_FOR = 2_000
 const SEEN_EVERY = MINUTE
 const OPENS_A_MINUTE = 10
@@ -102,20 +82,10 @@ const ME = 'me'
 const PROVISION = 'provision'
 const STATE = 'state'
 const DOWN = 'down'
-const RECENT = 'recent'
-const METERED = 'metered'
-const GRACE = 'grace'
 const RESTORED = 'restored'
 const KEPT_ABOVE = 5
 const REFUSED_SOCKET = 'refused'
 const ENDING = 'ending'
-interface Booted {
-  server_id: number | null
-  snapshot: string | null
-  snapshot_at: number | null
-  snapshot_image: string | null
-  backup: string | null
-}
 export interface Viewer {
   who: string
   device: string
@@ -186,14 +156,12 @@ export class Machine implements DurableObject {
   private readonly lastDevice = new Map<string, string>()
   private opens = { minute: 0, count: 0 }
   private callbacks = { minute: 0, count: 0 }
-  private readonly pending = { cpuS: 0, egressBytes: 0 }
   private homeBytes: number | null = null
   private saved: (() => void) | null = null
   private readonly inTurn = turns()
   private changing = false
   private heard = 0
   private recovering: { lost: WebSocket | null; done: Promise<void> } | null = null
-  private restoring: Promise<void> | null = null
   private disk: Disk | null = null
   private diskSaid = false
   private relinked = 0
@@ -292,7 +260,6 @@ export class Machine implements DurableObject {
     const state = await this.state()
     this.tellRole(server, viewer)
     const reason = await this.down()
-    if (state === 'awake' && this.restoring) this.say(server, { t: 'machine', state: 'starting' })
     this.say(server, { t: 'machine', state, ...(reason ? { reason } : {}) })
     if (state === 'awake' && !this.link) this.say(server, { t: 'link', up: false })
     const news = this.news.get(viewer.session)
@@ -582,7 +549,7 @@ export class Machine implements DurableObject {
     if (maySocketType(viewer)) delete this.news.get(viewer.session)?.ended
   }
   private ensureOpen(viewer: Viewer): void {
-    if (this.link?.readyState !== OPEN || this.restoring || this.opened.has(viewer.session)) return
+    if (this.link?.readyState !== OPEN || this.opened.has(viewer.session)) return
     if (this.news.get(viewer.session)?.ended) return
     const size = this.sizeFor(viewer)
     if (!maySocketType(viewer)) {
@@ -684,7 +651,7 @@ export class Machine implements DurableObject {
     this.tell({ t: 'ping' })
   }
   private reopen(): void {
-    if (!this.link || this.restoring) return
+    if (!this.link) return
     const sessions = new Map<string, Viewer>()
     for (const { viewer } of this.viewers()) {
       const held = sessions.get(viewer.session)
@@ -741,7 +708,8 @@ export class Machine implements DurableObject {
         return
       }
       case 'activity':
-        await this.activity(frame.activity)
+        this.homeBytes = frame.activity.homeBytes
+        if (frame.activity.disk) this.diskIs(frame.activity.disk)
         return
       case 'saved':
         this.saved?.()
@@ -794,17 +762,6 @@ export class Machine implements DurableObject {
       this.next.set(socket, end)
     }
   }
-  private async activity(one: Activity): Promise<void> {
-    const recent = ((await this.ctx.storage.get<Activity[]>(RECENT)) ?? []).filter(
-      (old) => one.at - old.at <= RECENT_FOR,
-    )
-    recent.push({ ...one, at: Date.now() })
-    await this.ctx.storage.put(RECENT, recent, { allowUnconfirmed: true })
-    this.pending.cpuS += one.cpu * SMALL.vcpu * 30
-    this.pending.egressBytes += one.net
-    this.homeBytes = one.homeBytes
-    if (one.disk) this.diskIs(one.disk)
-  }
   private diskIs(disk: Disk): void {
     this.disk = disk
     const full = diskFull(disk)
@@ -847,13 +804,13 @@ export class Machine implements DurableObject {
     } catch (error) {
       await this.failed(me, 'link', error)
     }
-    await this.restart(me)
+    await this.waitFor('recover', false)
   }
   private async quietAgain(me: Me): Promise<void> {
     const now = Date.now()
     const again = now - this.relinked < SILENT_AGAIN
     this.relinked = now
-    if (!again || !this.host.alwaysOn) return
+    if (!again) return
     this.relinked = 0
     this.tell({ t: 'restart' })
     await audit(this.env, me.id, 'restart', { detail: 'silent' })
@@ -863,19 +820,6 @@ export class Machine implements DurableObject {
     if (!me || !this.link) return
     this.tell({ t: 'restart' })
     await audit(this.env, me.id, 'restart', { who, detail: 'stopped' })
-  }
-  private async restart(me: Me): Promise<void> {
-    if (this.host.alwaysOn) {
-      await this.waitFor('recover', false)
-      return
-    }
-    await this.setState('starting')
-    await this.keep(me, 'awake', { screens: false, backup: false, limit: RESTART_SAVE_LIMIT })
-    await audit(this.env, me.id, 'sleep', { detail: 'restart' })
-    await this.waken()
-    if ((await this.ctx.storage.get<MachineState>(STATE)) === 'starting') {
-      await this.setState('asleep', 'restart')
-    }
   }
   private async waitFor(why: Provision['why'], rebooted: boolean): Promise<void> {
     const now = Date.now()
@@ -921,10 +865,8 @@ export class Machine implements DurableObject {
     await this.ctx.storage.setAlarm(after + nextLook(waiting, after))
   }
   private async powerCycle(me: Me): Promise<void> {
-    const host = this.host
     try {
-      if (!host.reboot) throw new Error('this host cannot reboot a machine')
-      await capped(host.reboot(me.id), START_LIMIT, 'reboot')
+      await capped(this.host.reboot(me.id), START_LIMIT, 'reboot')
       await audit(this.env, me.id, 'reboot')
     } catch (error) {
       await this.failed(me, 'start', error)
@@ -933,7 +875,7 @@ export class Machine implements DurableObject {
   }
   private async reboot(): Promise<void> {
     const me = await this.me()
-    if (!me || !this.host.alwaysOn) return
+    if (!me) return
     this.dropLink(1000, 'reboot')
     this.everybody({ t: 'machine', state: 'starting' })
     await this.powerCycle(me)
@@ -962,19 +904,17 @@ export class Machine implements DurableObject {
       this.everybody({ t: 'refused', error: refused })
       return
     }
-    const row = await this.env.DB.prepare(
-      'select server_id, snapshot, snapshot_at, snapshot_image, backup from machines where id = ?',
-    )
+    const row = await this.env.DB.prepare('select server_id from machines where id = ?')
       .bind(me.id)
-      .first<Booted>()
-    const host = this.host
+      .first<{ server_id: number | null }>()
     await this.recheck()
     await this.setState('starting')
     const now = Date.now()
-    const at: { step: Step } = { step: 'start' }
-    let from: Detail
+    let step: Step = 'start'
     try {
-      from = await this.boot(me, row, now, at)
+      await capped(this.host.start(me.id, await this.bootEnv(me)), START_LIMIT, 'start')
+      step = 'link'
+      await this.attachLink()
     } catch (error) {
       this.link = null
       if (error instanceof HostRefused) {
@@ -982,76 +922,24 @@ export class Machine implements DurableObject {
         await this.setState('asleep', error.refusal === 'budget' ? 'budget' : 'restart')
         return
       }
-      if (host.alwaysOn && at.step === 'link') {
+      if (step === 'link') {
         await this.waitFor(row?.server_id ? 'recover' : 'boot', false)
         return
       }
-      await this.failed(me, at.step, error)
-      if (!host.alwaysOn) await host.stop(me.id, 0).catch(() => undefined)
+      await this.failed(me, step, error)
       await this.setState('asleep', 'restart')
       return
     }
-    await this.awoke(me, now, from)
+    await this.awoke(me, now, 'running')
   }
   private async awoke(me: Me, now: number, from: Detail): Promise<void> {
-    const { storage } = this.ctx
-    await Promise.all([storage.put(METERED, now), storage.delete(GRACE), storage.setAlarm(now + MINUTE)])
+    await this.ctx.storage.setAlarm(now + MINUTE)
     await this.setState('awake')
-    await this.env.DB.prepare(
-      `update machines set woke_at = ?2,
-         snapshot_at = case when ?3 = 'snapshot' then ?2 else snapshot_at end
-       where id = ?1`,
-    )
-      .bind(me.id, now, from)
-      .run()
+    await this.env.DB.prepare('update machines set woke_at = ?2 where id = ?1').bind(me.id, now).run()
     await audit(this.env, me.id, 'wake', { detail: from })
   }
-  private async boot(me: Me, row: Booted | null, now: number, at: { step: Step }): Promise<Detail> {
-    const host = this.host
-    if (host.alwaysOn) {
-      await capped(host.start(me.id, IMAGE, await this.bootEnv(me, host)), START_LIMIT, 'start')
-      at.step = 'link'
-      await this.attachLink()
-      return 'running'
-    }
-    if (await host.running(me.id)) {
-      try {
-        at.step = 'link'
-        await this.attachLink()
-        return 'running'
-      } catch (error) {
-        await this.failed(me, 'link', error)
-        await capped(host.stop(me.id, 0), STOP_GRACE, 'stop').catch(() => undefined)
-      }
-    }
-    at.step = 'start'
-    const env = await this.bootEnv(me, host)
-    let from: Detail = 'fresh'
-    const snapshot = row?.snapshot
-    const good =
-      snapshot && row.snapshot_image === IMAGE && row.snapshot_at !== null && now - row.snapshot_at < SNAPSHOT_KEPT
-    if (good) {
-      try {
-        await capped(host.restore(me.id, { snapshot }), RESTORE_LIMIT, 'snapshot restore')
-        await capped(host.start(me.id, IMAGE, env), START_LIMIT, 'start')
-        from = 'snapshot'
-      } catch (error) {
-        await this.failed(me, 'snapshot', error)
-      }
-    }
-    if (from !== 'snapshot') {
-      await capped(host.start(me.id, IMAGE, env), START_LIMIT, 'start')
-      if (row?.backup) {
-        from = 'backup'
-        this.restoring = this.restoreHome(me, row.backup)
-      }
-    }
-    at.step = 'link'
-    await this.attachLink()
-    return from
-  }
-  private async bootEnv(me: Me, host: MachineHost): Promise<Record<string, string>> {
-    const kept = host.alwaysOn ? await this.ctx.storage.get<string>(SECRET) : undefined
+  private async bootEnv(me: Me): Promise<Record<string, string>> {
+    const kept = await this.ctx.storage.get<string>(SECRET)
     const secret = kept ?? randomToken()
     if (!kept) await this.ctx.storage.put(SECRET, secret)
     const zone = await this.env.DB.prepare(
@@ -1061,18 +949,6 @@ export class Machine implements DurableObject {
       .bind(me.user)
       .first<{ zone: string }>()
     return { ORDEND_SECRET: secret, TZ: zone?.zone ?? 'UTC' }
-  }
-  private async restoreHome(me: Me, backup: string): Promise<void> {
-    try {
-      await capped(this.host.restore(me.id, { backup }), RESTORE_LIMIT, 'restore')
-      await audit(this.env, me.id, 'restore', { detail: 'backup' })
-    } catch (error) {
-      await this.failed(me, 'restore', error)
-      if (this.link) this.everybody({ t: 'note', note: 'restore' })
-    } finally {
-      this.restoring = null
-      this.reopen()
-    }
   }
   private async mayWake(): Promise<Refusal | null> {
     const me = await this.me()
@@ -1098,56 +974,26 @@ export class Machine implements DurableObject {
       await this.recover()
       if ((await this.state()) !== 'awake') return
     }
-    await this.change(() => this.meterNow())
+    await this.change(() => this.measured())
     await this.recheck()
-    const down = await this.decide(me, now)
+    const down = await this.decide(me)
     if (down) {
       await this.sleep(down)
       return
     }
     await this.ctx.storage.setAlarm(now + MINUTE)
   }
-  private async decide(me: Me, now: number): Promise<DownReason | null> {
+  private async decide(me: Me): Promise<DownReason | null> {
     const service = await serviceOf(this.env)
     const row = await this.env.DB.prepare(
-      `select u.online as online, m.held as held, m.keep_awake as keep, m.state as state
+      `select u.online as online, m.held as held, m.state as state
          from users u left join machines m on m.user_id = u.id where u.id = ?`,
     )
       .bind(me.user)
-      .first<{ online: number; held: string | null; keep: number | null; state: MachineState | null }>()
+      .first<{ online: number; held: string | null; state: MachineState | null }>()
     if (row?.state && row.state !== 'awake') await this.change(() => this.listed())
     if (row?.held) return row.held === 'flag' ? 'flag' : 'stopped'
-    const on = service.on && row?.online === 1
-    if (this.host.alwaysOn) return on ? null : 'off'
-    const recent = (await this.ctx.storage.get<Activity[]>(RECENT)) ?? []
-    const answer = awake(
-      now,
-      this.watchers(now),
-      recent,
-      row?.keep === 1,
-      await usedOf(this.env, me.user, now),
-      on ? ALLOWANCE : OFF,
-      await budgetLeft(this.env, service.ceiling, now),
-    )
-    if (answer.stay) {
-      await this.ctx.storage.delete(GRACE)
-      return null
-    }
-    if (answer.reason !== 'budget') return answer.reason
-    const grace = await this.ctx.storage.get<number>(GRACE)
-    if (grace === undefined) {
-      await this.ctx.storage.put(GRACE, now + BUDGET_GRACE)
-      this.everybody({ t: 'machine', state: 'awake', reason: 'budget' })
-      return null
-    }
-    return now >= grace ? 'budget' : null
-  }
-  private watchers(now: number): Watcher[] {
-    return this.viewers().flatMap(({ socket, viewer }) => {
-      if (socket.readyState !== OPEN) return []
-      const seen = Math.max(viewer.seen, this.lastKey.get(viewer.who) ?? 0)
-      return [{ who: viewer.who, device: viewer.device, active: now - seen < ACTIVE_FOR, onScreen: true }]
-    })
+    return service.on && row?.online === 1 ? null : 'off'
   }
   sleep(reason: DownReason): Promise<void> {
     return this.change(() => this.sleepNow(reason))
@@ -1157,20 +1003,8 @@ export class Machine implements DurableObject {
     const me = await this.me()
     if (!me || state === 'asleep') return
     await this.setState('stopping', reason)
-    await this.keep(me, state, { screens: true, backup: true, limit: SAVE_LIMIT })
-    await this.env.DB.prepare('update machines set slept_at = ?2 where id = ?1').bind(me.id, Date.now()).run()
-    await audit(this.env, me.id, 'sleep', { detail: reason })
-    await this.ctx.storage.delete(RECENT)
-    await this.ctx.storage.deleteAlarm()
-    await this.setState('asleep', reason)
-  }
-  private async keep(
-    me: Me,
-    state: MachineState,
-    how: { screens: boolean; backup: boolean; limit: number },
-  ): Promise<void> {
     const { link } = this
-    if (how.screens && link) {
+    if (link) {
       const saved = new Promise<void>((resolve) => {
         this.saved = resolve
         setTimeout(resolve, SAVE_WAIT)
@@ -1179,68 +1013,17 @@ export class Machine implements DurableObject {
       this.link = null
       await saved
       this.saved = null
+      this.dropLink(1000, 'asleep', link)
     }
-    const now = Date.now()
-    const host = this.host
-    const keeps = state === 'awake' && !host.alwaysOn
-    if (keeps) {
-      try {
-        const snapshot = await capped(host.snapshot(me.id), how.limit, 'snapshot')
-        await this.env.DB.prepare(
-          'update machines set snapshot = ?2, snapshot_at = ?3, snapshot_image = ?4 where id = ?1',
-        )
-          .bind(me.id, snapshot, now, IMAGE)
-          .run()
-        await audit(this.env, me.id, 'snapshot')
-      } catch (error) {
-        await this.failed(me, 'snapshot', error)
-      }
-    }
-    if (how.backup && keeps) {
-      try {
-        const row = await this.env.DB.prepare('select backup_at, backup_key from machines where id = ?')
-          .bind(me.id)
-          .first<{ backup_at: number | null; backup_key: string | null }>()
-        if ((row?.backup_at ?? 0) < now - BACKUP_EVERY) {
-          const record = await capped(host.backup(me.id, HOME), how.limit, 'backup')
-          const key = keyOf(record)
-          await this.env.DB.prepare('update machines set backup = ?2, backup_key = ?3, backup_at = ?4 where id = ?1')
-            .bind(me.id, record, key, now)
-            .run()
-          if (row?.backup_key && row.backup_key !== key) await this.env.HOMES?.delete(row.backup_key)
-          await audit(this.env, me.id, 'backup')
-        }
-      } catch (error) {
-        await this.failed(me, 'backup', error)
-      }
-    }
-    this.dropLink(1000, 'asleep', link)
-    try {
-      if (!host.alwaysOn) await capped(host.stop(me.id, STOP_GRACE), STOP_GRACE + 15_000, 'stop')
-    } catch (error) {
-      await this.failed(me, 'stop', error)
-    }
-    await this.meterNow()
-    await this.ctx.storage.delete(METERED)
+    await this.measured()
+    await this.env.DB.prepare('update machines set slept_at = ?2 where id = ?1').bind(me.id, Date.now()).run()
+    await audit(this.env, me.id, 'sleep', { detail: reason })
+    await this.ctx.storage.deleteAlarm()
+    await this.setState('asleep', reason)
   }
-  private async meterNow(): Promise<void> {
+  private async measured(): Promise<void> {
     const me = await this.me()
-    const from = await this.ctx.storage.get<number>(METERED)
-    if (!me || from === undefined) return
-    const now = Date.now()
-    const host = this.host
-    const said = await host.usage(me.id, from).catch(() => ({ cpuS: 0, egressBytes: 0 }))
-    const { cpuS, egressBytes } = this.pending
-    if (!host.alwaysOn) {
-      await meter(this.env, me.user, now, {
-        awakeS: Math.max(0, (now - from) / 1000),
-        cpuS: Math.max(said.cpuS, cpuS),
-        egressBytes: Math.max(said.egressBytes, egressBytes),
-      })
-    }
-    await this.ctx.storage.put(METERED, now)
-    this.pending.cpuS -= cpuS
-    this.pending.egressBytes -= egressBytes
+    if (!me) return
     await this.env.DB.prepare(
       `update machines set disk_used = coalesce(?2, disk_used), disk_total = coalesce(?3, disk_total),
          home_bytes = coalesce(?4, home_bytes) where id = ?1`,
@@ -1322,10 +1105,8 @@ export class Machine implements DurableObject {
     for (const socket of this.ctx.getWebSockets()) socket.close(1008, 'no longer a machine')
     this.dropLink(1000, 'erased')
     if (machine) {
-      const host = this.host
-      if (!host.alwaysOn) await capped(host.stop(machine, 0), STOP_GRACE, 'stop').catch(() => undefined)
       try {
-        await capped(host.remove?.(machine) ?? Promise.resolve(), START_LIMIT, 'remove')
+        await capped(this.host.remove(machine), START_LIMIT, 'remove')
       } catch (error) {
         note(`machine ${machine} erase`, error, null)
         return new Response('the server is still there', { status: 503 })
@@ -1468,8 +1249,4 @@ export function resumeOf(program: string | null): string | null {
   if (program === 'claude') return 'claude --continue\r'
   if (program === 'codex') return 'codex resume --last\r'
   return null
-}
-function keyOf(record: string): string | null {
-  const key = objectIn(record)?.key
-  return typeof key === 'string' ? key : null
 }

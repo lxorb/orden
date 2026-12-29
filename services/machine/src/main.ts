@@ -1,4 +1,3 @@
-import { ACTIVITY_EVERY_MS } from '@orden/online'
 import { existsSync } from 'node:fs'
 import { homedir, userInfo } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -10,6 +9,7 @@ import { watch } from './watchdog'
 
 const PORT = 7680
 const RESTART = 75
+const ACTIVITY_EVERY = 30_000
 const PASSED = [
   'PATH',
   'LANG',
@@ -61,7 +61,7 @@ function main(): void {
     env: sessionEnv,
     pidsMax,
     cgroups: root ? Cgroups.open(pidsMax) : null,
-    activityEvery: ACTIVITY_EVERY_MS,
+    activityEvery: ACTIVITY_EVERY,
     homeEvery: numberOf(said('HOME_MS'), 60 * 60_000),
     saveEvery: numberOf(said('SAVE_MS'), 5 * 60_000),
     holder: join(dirname(process.argv[1] ?? '.'), 'hold.cjs'),

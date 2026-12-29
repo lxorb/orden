@@ -43,8 +43,6 @@ const NOTED: readonly string[] = [
   `insert or ignore into leftovers (what, since) values ('hubs/' || ?1, ?3)`,
   `insert or ignore into leftovers (what, since)
      select 'machines/' || id, ?3 from machines where user_id = ?1`,
-  `insert or ignore into leftovers (what, since)
-     select 'homes/' || backup_key, ?3 from machines where user_id = ?1 and backup_key is not null`,
   `insert or ignore into leftovers (what, since) select 'chats/' || id, ?3 from (${OWNED_CHATS})`,
   `insert or ignore into leftovers (what, since)
      select 'issues/' || issue_number, ?3 from feedback

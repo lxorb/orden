@@ -41,16 +41,11 @@ class FakeLink {
 }
 class FakeHost implements MachineHost {
   readonly calls: string[] = []
-  up = false
+  readonly secrets: (string | undefined)[] = []
   link_: FakeLink | null = null
   onSleep: (() => void) | null = null
-  snapshots = 0
-  backups = 0
   failStart = false
   failLinks = 0
-  failBackup: Error | null = null
-  hangRestore = false
-  alwaysOn = false
   reboot(): Promise<void> {
     this.calls.push('reboot')
     return Promise.resolve()
@@ -59,22 +54,12 @@ class FakeHost implements MachineHost {
     this.calls.push('remove')
     return Promise.resolve()
   }
-  start(_id: string, image: string): Promise<void> {
-    this.calls.push(`start ${image}`)
-    if (this.failStart) {
-      this.failStart = false
-      return Promise.reject(new Error('no room'))
-    }
-    this.up = true
-    return Promise.resolve()
-  }
-  stop(): Promise<void> {
-    this.calls.push('stop')
-    this.up = false
-    return Promise.resolve()
-  }
-  running(): Promise<boolean> {
-    return Promise.resolve(this.up)
+  start(_id: string, env: Record<string, string>): Promise<void> {
+    this.calls.push('start')
+    this.secrets.push(env.ORDEND_SECRET)
+    if (!this.failStart) return Promise.resolve()
+    this.failStart = false
+    return Promise.reject(new Error('no room'))
   }
   link(): Promise<WebSocket> {
     this.calls.push('link')
@@ -85,26 +70,6 @@ class FakeHost implements MachineHost {
     this.link_ = new FakeLink()
     this.link_.onSleep = this.onSleep
     return Promise.resolve(this.link_ as unknown as WebSocket)
-  }
-  snapshot(): Promise<string> {
-    this.calls.push('snapshot')
-    return Promise.resolve(`snap-${String(++this.snapshots)}`)
-  }
-  backup(_id: string, dir: string): Promise<string> {
-    this.calls.push(`backup ${dir}`)
-    const failure = this.failBackup
-    this.failBackup = null
-    if (failure) return Promise.reject(failure)
-    const id = `backup-${String(++this.backups)}`
-    return Promise.resolve(JSON.stringify({ id, key: `${id}.tar.zst` }))
-  }
-  restore(_id: string, from: { snapshot?: string; backup?: string }): Promise<void> {
-    this.calls.push(from.snapshot ? `restore snapshot ${from.snapshot}` : `restore backup ${from.backup ?? ''}`)
-    if (from.backup && this.hangRestore) return new Promise<void>(() => undefined)
-    return Promise.resolve()
-  }
-  usage(): Promise<{ cpuS: number; egressBytes: number }> {
-    return Promise.resolve({ cpuS: 0, egressBytes: 0 })
   }
 }
 export const HETZNER = {

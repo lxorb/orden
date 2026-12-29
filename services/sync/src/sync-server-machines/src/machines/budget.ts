@@ -1,4 +1,4 @@
-import { budgetLeft as left, spend } from '@orden/online'
+import { spend } from '@orden/online'
 import type { Env } from '../../../sync-server/src/api'
 import { serviceMonth } from './meter'
 
@@ -14,12 +14,10 @@ async function fixedMonth(env: Env): Promise<number> {
   return results.reduce((total, one) => total + dollars(one.price, one.currency ?? 'EUR'), 0)
 }
 export async function spentThisMonth(env: Env, at: number): Promise<number> {
-  const { usage, storedBytes } = await serviceMonth(env, at)
-  return spend(usage, storedBytes) + (await fixedMonth(env))
+  return spend(await serviceMonth(env, at)) + (await fixedMonth(env))
 }
 export async function budgetLeft(env: Env, ceiling: number, at: number): Promise<number> {
-  const { usage, storedBytes } = await serviceMonth(env, at)
-  return left(ceiling, usage, storedBytes) - (await fixedMonth(env))
+  return ceiling - (await spentThisMonth(env, at))
 }
 export async function mayCost(
   env: Env,
