@@ -143,6 +143,20 @@ def spread(mask, least):
     return int(across[0]), int(down[0]), int(across[-1]) + 1, int(down[-1]) + 1
 
 
+def frame_of(image):
+    mask = cyan(image)
+    across = numpy.flatnonzero(mask.sum(0) >= 3)
+    if not len(across):
+        return None
+    runs = numpy.split(across, numpy.flatnonzero(numpy.diff(across) > 2 * RING) + 1)
+    longest = max(runs, key=lambda run: run[-1] - run[0])
+    if longest[-1] - longest[0] < 60:
+        return spread(mask, 6)
+    left, right = int(longest[0]), int(longest[-1]) + 1
+    box = spread(mask[:, left:right], 6)
+    return box and (box[0] + left, box[1], box[2] + left, box[3])
+
+
 class Check:
     def __init__(self, options):
         self.options, self.line = options, Line()
@@ -299,7 +313,7 @@ class Check:
             last = number
             seen += 1
             stamps.append(at)
-            ring = spread(cyan(image), 6)
+            ring = frame_of(image)
             if ring is None or ring[2] - ring[0] < 60:
                 lost += 1
                 continue
