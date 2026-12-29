@@ -58,7 +58,6 @@
   "apps/desktop/src/lib/fences/src/mermaid-looks.test.ts": 1,
   "apps/desktop/src/lib/files-out/src/phone-print.effect.test.ts": 1,
   "apps/desktop/src/lib/gates/src/kind-choice.explorer.test.ts": 1,
-  "apps/desktop/src/lib/glyphs/src/icon-library.test.ts": 1,
   "apps/desktop/src/lib/held-database/test/contract.test.ts": 1,
   "apps/desktop/src/lib/history/src/recovery.store.test.ts": 10,
   "apps/desktop/src/lib/hub/src/hub.test.ts": 11,

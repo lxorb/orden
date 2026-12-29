@@ -26,11 +26,9 @@ vi.mock('../../icons/src/api', () => {
 const { iconLibrary } = await import('./icon-library.svelte')
 const { startup } = await import('../../launch/src/api')
 void startup.shown()
-const settled = async () => {
-  for (let round = 0; round < 8; round++) {
-    await new Promise((done) => setTimeout(done, 0))
-    await vi.dynamicImportSettled()
-  }
+const answered = async (id: string) => {
+  await vi.waitFor(() => expect(iconLibrary.loading(id)).toBe(false), { interval: 1 })
+  await vi.dynamicImportSettled()
 }
 describe('asking for a set', () => {
   test('fetches it once however often it is asked for', async () => {
@@ -38,7 +36,7 @@ describe('asking for a set', () => {
     iconLibrary.load('flat-color-icons')
     iconLibrary.load('flat-color-icons')
     iconLibrary.load('flat-color-icons')
-    await settled()
+    await answered('flat-color-icons')
     expect(asked.filter((one) => one === 'flat-color-icons')).toHaveLength(1)
     expect(iconLibrary.loaded['flat-color-icons']).toBeDefined()
   })
@@ -46,22 +44,19 @@ describe('asking for a set', () => {
     asked = []
     expect(iconLibrary.loading('another')).toBe(true)
     iconLibrary.load('another')
-    await settled()
-    expect(iconLibrary.loading('another')).toBe(false)
+    await answered('another')
   })
   test('a set that will not load is absent rather than loading', async () => {
     asked = []
     iconLibrary.load('refuses')
-    await settled()
+    await answered('refuses')
     expect(iconLibrary.absent.refuses).toBe(true)
-    expect(iconLibrary.loading('refuses')).toBe(false)
   })
   test('and a set this build was made without is never asked for, and is absent (#2286)', async () => {
     asked = []
     iconLibrary.load('nothing-here')
-    await settled()
+    await answered('nothing-here')
     expect(asked).toEqual([])
-    expect(iconLibrary.loading('nothing-here')).toBe(false)
     expect(iconLibrary.absent['nothing-here']).toBe(true)
   })
 })
@@ -75,8 +70,7 @@ describe('what to draw for a written icon', () => {
   })
   test('a line icon comes out of the stroked set, in any spelling', async () => {
     iconLibrary.load()
-    await settled()
-    expect(iconLibrary.drawing({ kind: 'lucide', name: 'rocket' })?.kind).toBe('stroked')
+    await vi.waitFor(() => expect(iconLibrary.drawing({ kind: 'lucide', name: 'rocket' })?.kind).toBe('stroked'))
     expect(iconLibrary.drawing({ kind: 'lucide', name: 'LiRocket' })?.kind).toBe('stroked')
     expect(iconLibrary.setFor({ kind: 'lucide', name: 'rocket' })).toBe('lucide')
   })
@@ -96,7 +90,7 @@ describe('what to draw for a written icon', () => {
     'a set or line icon named %s, as anybody can write in a shared note, is nothing to draw',
     async (name) => {
       iconLibrary.load()
-      await settled()
+      await answered('lucide')
       expect(iconLibrary.drawing({ kind: 'set', set: name, name: 'x' })).toBeNull()
     },
   )
