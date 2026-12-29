@@ -96,8 +96,8 @@ export function pushedAside(
 }
 const sum = (all: readonly number[]) => all.reduce((one, more) => one + more, 0)
 const before = (all: readonly number[], gap: number) => all.map((_, i) => sum(all.slice(0, i)) + gap * i)
-export function inRows(sizes: readonly Size[], gap: number, room: Size): Point[] {
-  let best = { zoom: -1, at: [] as Point[] }
+export function inRows(sizes: readonly Size[], gap: number, room: Size, smallest = 0): Point[] {
+  let best = { zoom: -1, down: Infinity, at: [] as Point[] }
   for (let across = 1; across <= sizes.length; across++) {
     const down = Math.ceil(sizes.length / across)
     const wides = Array.from({ length: across }, (_, col) =>
@@ -108,8 +108,8 @@ export function inRows(sizes: readonly Size[], gap: number, room: Size): Point[]
     )
     const w = sum(wides) + gap * (across - 1)
     const h = sum(talls) + gap * (down - 1)
-    const zoom = Math.min(room.w / Math.max(w, 1), room.h / Math.max(h, 1))
-    if (zoom <= best.zoom + 1e-9) continue
+    const zoom = Math.min(room.w / Math.max(w, 1), Math.max(room.h / Math.max(h, 1), smallest))
+    if (zoom < best.zoom - 1e-9 || (zoom <= best.zoom + 1e-9 && down >= best.down)) continue
     const [lefts, tops] = [before(wides, gap), before(talls, gap)]
     const at = sizes.map((one, i) => {
       const [col, row] = [i % across, Math.floor(i / across)]
@@ -118,7 +118,7 @@ export function inRows(sizes: readonly Size[], gap: number, room: Size): Point[]
         y: (tops[row] ?? 0) + ((talls[row] ?? 0) - one.h) / 2,
       }
     })
-    best = { zoom, at }
+    best = { zoom, down, at }
   }
   return best.at
 }

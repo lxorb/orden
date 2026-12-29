@@ -27,7 +27,7 @@ export { longPress } from './longpress'
 export { penDown, withoutPalms } from './palm'
 export { drags, type Grip, isThumbCarrying } from './drags'
 export { spendClick } from './spent-click'
-export { type Lifting, touchLift } from './touch-lift'
+export { HOLD_TO_LIFT, type Lifting, touchLift } from './touch-lift'
 export * from './panel-marks'
 export { default as Twist } from './Twist.svelte'
 export const outlineKit = held(() => import('./outline-kit').then((kit) => ({ default: kit })))

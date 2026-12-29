@@ -29,6 +29,22 @@ test('what is looked at is centred and fills the room, never drawn larger than i
   }
   expect(lookingAt({ x: 0, y: 0, w: 10, h: 10 }, room).zoom).toBe(1)
 })
+test('what would get too small is looked at in part, from edge to edge, with the window in front in view', () => {
+  const room = { x: 20, y: 50, w: 350, h: 700 }
+  const long = { x: 0, y: 0, w: 350, h: 3000 }
+  const at = (y: number) => {
+    const camera = lookingAt(long, room, 0.9, { x: 0, y, w: 100, h: 80 })
+    return { all: boxOnScreen(camera, long), front: boxOnScreen(camera, { x: 0, y, w: 100, h: 80 }) }
+  }
+  for (const y of [0, 1400, 2920]) {
+    const { all, front } = at(y)
+    expect(all.h).toBeCloseTo(2700)
+    expect(front.y).toBeGreaterThanOrEqual(room.y - 0.01)
+    expect(front.y + front.h).toBeLessThanOrEqual(room.y + room.h + 0.01)
+    expect(all.y).toBeLessThanOrEqual(room.y + 0.01)
+    expect(all.y + all.h).toBeGreaterThanOrEqual(room.y + room.h - 0.01)
+  }
+})
 test('zooming keeps the point under the pointer, within what can be read', () => {
   const nearer = zoomedAt(still, { x: 300, y: 200 }, 1.5)
   expect(nearer.zoom).toBe(1.5)

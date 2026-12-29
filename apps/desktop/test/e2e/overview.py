@@ -1,6 +1,7 @@
 import io, json
 from PIL import Image, ImageChops
 from playwright.sync_api import Page
+import canvas_kit as ck
 from harness import Drive
 from kit import DESK
 from tabs_kit import WS, carry, file, opened, tree, write
@@ -328,4 +329,24 @@ def windows_and_spaces_on_the_canvas(page: Page) -> None:
     DRIVE.check(
         not page.evaluate(CROSSED), f"carried, windows of two spaces lie on each other: {page.evaluate(CROSSED)}"
     )
+@DRIVE.part(viewport={"width": 390, "height": 844}, has_touch=True)
+def a_finger_moves_the_overview_of_a_phone(page: Page) -> None:
+    page.evaluate(f"() => {{ for (let n = 0; n < 16; n++) {WS}.openBlank(`Sheet ${{n}}`, `# Sheet ${{n}}`) }}")
+    shown(page)
+    one, two = place(page, window("Sheet 9")), place(page, window("Sheet 8"))
+    wide = page.locator(window("Sheet 9")).bounding_box()
+    DRIVE.check(bool(wide) and wide["width"] > 85, f"with many tabs a window on a phone is {wide} small")
+    ck.fingers(page, (one, (one[0], one[1] - 150)))
+    DRIVE.check(page.evaluate(f"() => {OPEN}"), "a finger moved over the overview opened a tab")
+    went = [place(page, window(name))[1] - was[1] for name, was in (("Sheet 9", one), ("Sheet 8", two))]
+    DRIVE.check(went[0] < -120 and abs(went[0] - went[1]) < 3, f"a finger moved a window and not the overview: {went}")
+    one, two = place(page, window("Sheet 9")), place(page, window("Sheet 8"))
+    ck.touch(page, "touchStart", one)
+    until = page.evaluate("() => performance.now() + 300")
+    DRIVE.wait_for(page, f"performance.now() > {until}", "a finger held")
+    for step in range(1, 9):
+        ck.touch(page, "touchMove", (one[0], one[1] + step * 10))
+    held = place(page, window("Sheet 9"))[1] - one[1]
+    ck.touch(page, "touchEnd")
+    DRIVE.check(held > 40, f"a window under a held finger did not come along: {held}")
 raise SystemExit(DRIVE.play("the overview opens over anything, and what is moved in it is never lost"))

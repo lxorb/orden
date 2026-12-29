@@ -1,6 +1,6 @@
 <script lang="ts">
   import { tick as laidOut, untrack } from 'svelte'
-  import { chorded, layer, overlays, Cross, retried, quietly } from '../../ui-kit/src/api'
+  import { chorded, HOLD_TO_LIFT, layer, overlays, Cross, retried, quietly } from '../../ui-kit/src/api'
   import { resting as sprung, land, spring, step } from '../../springs/src/api'
   import { stillness, keep, storedText } from '../../platform/src/api'
   import { Motion } from '../../camera/src/api'
@@ -38,9 +38,8 @@
   import {
     around,
     type Box,
-    fitOf,
     lay,
-    least,
+    pageFor,
     paneSizes,
     type Point,
     seamPath,
@@ -48,13 +47,14 @@
     type Size,
     type Slot,
     WIDEST,
+    windowOf,
   } from './layout'
   import { marked, shownBox, tabsInStrips } from './mirror'
   import { boundsOf, boxOutline, holds, middleOf, moved as shifted, type Outline } from './outline'
   import { inRows, meets, packed, pushedAside } from './pack'
   import { places, showsAllAtFirst } from './places.svelte'
   import { walk, wayOf } from './walk'
-  import { atOnce, costOf, READ_SCALE, readsUp } from './warm'
+  import { atOnce, costOf, readBy, readsUp } from './warm'
   import WindowFace from './WindowFace.svelte'
 
   let phase = $state<'gone' | 'waiting' | 'flying' | 'still'>('gone')
@@ -62,7 +62,7 @@
   const out = $derived(tabOverview.open)
   let width = $state(window.innerWidth)
   let height = $state(window.innerHeight)
-  const MARGIN = 56
+  const margin = $derived(Math.min(56, width / 20))
   const ROW = 60
   let barBottom = $state(0)
   const barOf = () =>
@@ -74,10 +74,10 @@
   let asWindows = $state.raw<Readonly<Record<string, AsWindow>>>({})
   let strip = $state.raw<ReturnType<typeof tabsInStrips>>(new Map())
   const screenRoom = $derived.by((): Box => {
-    const y = (barBottom > 0 ? barBottom : ROW) + MARGIN / 2
-    return { x: MARGIN, y, w: Math.max(width - 2 * MARGIN, 200), h: Math.max(height - y - MARGIN, 160) }
+    const y = (barBottom > 0 ? barBottom : ROW) + margin / 2
+    return { x: margin, y, w: Math.max(width - 2 * margin, 200), h: Math.max(height - y - margin, 160) }
   })
-  const roomAt = ({ x, y }: Point): Box => ({ x, y, w: screenRoom.w, h: screenRoom.h })
+  const roomAt = ({ x, y }: Point): Box => ({ x, y, w: screenRoom.w, h: page.h })
   const ORIGIN = { x: 0, y: 0 }
   const spaceKey = $derived(workspace.activeSpaceId ?? 'global')
   const placeOf = (key: string): Box => places.at(key) ?? places.at(spaceKey) ?? roomAt(ORIGIN)
@@ -101,7 +101,12 @@
     camera = next
   }
   const wholeOf = (cells: readonly { outline: Outline }[]): Camera =>
-    lookingAt(around(cells.map(({ outline }) => boundsOf(outline))) ?? placeOf(spaceKey), screenRoom)
+    lookingAt(
+      around(cells.map(({ outline }) => boundsOf(outline))) ?? placeOf(spaceKey),
+      screenRoom,
+      smallest,
+      slotOf.get(workspace.activeTabId ?? ''),
+    )
   function lookAtAll() {
     trip = null
     camera = wholeOf(cells)
@@ -133,7 +138,7 @@
   const captioned = ({ x, y, w, h }: Box): Box => ({ x, y, w, h: h + CAPTION_ROOM })
   function standIn(place: Box): Box {
     const w = (place.w * WIDEST) / 2
-    const h = (w * place.h) / Math.max(place.w, 1)
+    const { h } = windowOf({ w, h: (w * place.h) / Math.max(place.w, 1) }, w)
     return { x: place.x + (place.w - w) / 2, y: place.y + (place.h - h) / 2, w, h }
   }
   const nameOf = (key: string) => workspace.spaces.find((space) => space.id === key)?.name ?? ''
@@ -178,6 +183,10 @@
   )
   const seen = (box: Size | null | undefined): box is Size => !!box && box.w > 0 && box.h > 0
   function sizeOf(paneId: string): Size | null {
+    const pane = paneOf(paneId)
+    return pane && windowOf(pane, width)
+  }
+  function paneOf(paneId: string): Size | null {
     const kept = panes[paneId]
     if (seen(kept)) return kept
     const measured = shownBox(paneId)
@@ -194,7 +203,16 @@
     return [front, ...strip]
   }
   const laying = { tabsOf, sizeOf }
-  const scale = $derived(least(frames.map(({ frame }) => fitOf(frame, roomAt(ORIGIN), laying))))
+  const page = $derived(
+    pageFor(
+      frames.map((one) => one.frame),
+      screenRoom,
+      laying,
+    ),
+  )
+  const scale = $derived(page.scale)
+  const SMALLEST_SEEN = 96
+  const smallest = $derived(SMALLEST_SEEN / Math.max(page.window, 1))
   const grids = $derived(
     frames.map(({ key, frame }) => ({ key, frame, slots: lay(frame, placeOf(key), laying, scale) })),
   )
@@ -206,12 +224,13 @@
     return settled(lying, new Set(Object.keys(put)))
   })
 
-  interface Press {
-    kind: 'press'
+  interface Finger extends Point {
     pointer: number
+    since: number
+  }
+  interface Press extends Finger {
+    kind: 'press'
     id: string
-    x: number
-    y: number
   }
   interface Drag {
     kind: 'drag'
@@ -225,17 +244,14 @@
     goes: readonly string[]
     landing: string | null
   }
-  interface Carry {
+  interface Carry extends Finger {
     kind: 'space'
-    pointer: number
     key: string
-    x: number
-    y: number
     aside: Readonly<Record<string, Point>> | null
   }
   interface Floor {
     kind: 'floor'
-    fingers: readonly (Point & { pointer: number })[]
+    fingers: readonly Finger[]
     moving: boolean
   }
   const FREE = { kind: 'free', dropped: false } as const
@@ -321,7 +337,7 @@
         const outline = outlineAlone(key)
         return outline ? [{ key, ...boundsOf(outline) }] : []
       })
-    const spots = inRows(boxes, CELLS_APART, screenRoom)
+    const spots = inRows(boxes, CELLS_APART, screenRoom, smallest)
     return Object.fromEntries(
       boxes.map(({ key, x, y }, i) => [key, roomAt({ x: (spots[i]?.x ?? 0) - x, y: (spots[i]?.y ?? 0) - y })]),
     )
@@ -395,7 +411,7 @@
   }
 
   function faceOf(slot: Slot, tab: Tab): Size {
-    const by = readZoom / READ_SCALE
+    const by = readBy(slot.w, readZoom)
     if (readsUp(tab)) return { w: slot.w * by, h: slot.h * by }
     const pane = panes[slot.paneId]
     const w = seen(pane) ? pane.w : slot.w * 3
@@ -586,8 +602,10 @@
     ring.style.setProperty('--flight-x', String(slot.w / Math.max(pose.w, 1)))
     ring.style.setProperty('--flight-y', String(slot.h / Math.max(pose.h, 1)))
     paintRider(card, pose, slot, drawnYet)
-    if (phase !== 'waiting') movePane(id, pose)
     const near = Math.max(0, 1 - offBy(pose, slot) / CAPTION_NEAR) * Math.max(0, 1 - pose.tab * 3) * pose.alpha
+    const cut = heldIds.has(id) ? 0 : Math.max(0, barBottom - (camera.y + pose.y * camera.zoom)) * near
+    frame.style.clipPath = cut > 0 ? `inset(${(cut * slot.h) / Math.max(pose.h * camera.zoom, 1)}px -100px -100px)` : ''
+    if (phase !== 'waiting') movePane(id, pose, cut)
     if (caption) caption.style.opacity = String(near)
     if (!closer) return
     const cornerY = camera.y + slot.y * camera.zoom
@@ -615,10 +633,10 @@
     if (heldIds.has(id)) return 'calc(var(--z-bar) - 1)'
     return id === workspace.activeTabId ? 'var(--z-float)' : 'var(--z-popover)'
   }
-  function movePane(id: string, pose: Pose) {
+  function movePane(id: string, pose: Pose, cut: number) {
     const one = asWindows[id]
     if (!one) return
-    Object.assign(one.node.style, paneDrawn(pose, camera, one, corner, opening.at), {
+    Object.assign(one.node.style, paneDrawn(pose, camera, one, corner, opening.at, cut), {
       transformOrigin: '0 0',
       zIndex: stackOf(id),
       pointerEvents: 'none',
@@ -808,28 +826,40 @@
     if (hand.kind === 'floor') return hand.fingers.every((one) => one.pointer === pointer)
     return hand.kind === 'free' || hand.kind === 'press' || hand.pointer === pointer
   }
+  function touched(event: PointerEvent, node: Element, alone: (finger: Finger) => Press | Carry | Floor) {
+    const finger = { pointer: event.pointerId, since: event.timeStamp, ...pointOf(event) }
+    const others = event.isPrimary ? [] : fingersOf(hand)
+    if (!others.length && !mayTake(event.pointerId)) return
+    node.setPointerCapture(event.pointerId)
+    hand = others.length ? { kind: 'floor', fingers: [...others, finger], moving: true } : alone(finger)
+  }
+  function fingersOf(one: typeof hand): readonly Finger[] {
+    if (one.kind === 'floor') return one.fingers
+    return one.kind === 'press' || (one.kind === 'space' && !one.aside) ? [one] : []
+  }
+  const scrolls = (event: PointerEvent, { x, y, since }: Finger) =>
+    event.pointerType === 'touch' &&
+    event.timeStamp - since < HOLD_TO_LIFT &&
+    isDrag(event.clientX - x, event.clientY - y)
   function pressed(event: PointerEvent, id: string) {
-    if (event.button !== 0 || !out || !mayTake(event.pointerId)) return
-    ;(event.currentTarget as HTMLElement).setPointerCapture(event.pointerId)
-    hand = { kind: 'press', pointer: event.pointerId, id, ...pointOf(event) }
+    if (event.button !== 0 || !out) return
+    touched(event, event.currentTarget as HTMLElement, (finger) => ({ kind: 'press', id, ...finger }))
     event.stopPropagation()
   }
   function grounded(event: PointerEvent) {
     if (!(event.target instanceof Element) || !event.target.closest('.floor')) return
-    const finger = { pointer: event.pointerId, ...pointOf(event) }
-    if (!mayTake(event.pointerId) && hand.kind !== 'floor') return
-    const fingers = hand.kind === 'floor' ? hand.fingers.filter((one) => one.pointer !== event.pointerId) : []
-    const key = out && event.button === 0 && !fingers.length ? bubbleAt(event) : null
+    const key = out && event.button === 0 ? bubbleAt(event) : null
     look(camera)
-    event.target.setPointerCapture(event.pointerId)
-    hand = key
-      ? { kind: 'space', key, aside: null, ...finger }
-      : { kind: 'floor', fingers: [...fingers, finger], moving: fingers.length > 0 }
+    touched(event, event.target, (finger) =>
+      key ? { kind: 'space', key, aside: null, ...finger } : { kind: 'floor', fingers: [finger], moving: false },
+    )
   }
   function moved(event: PointerEvent) {
+    const [finger] = fingersOf(hand)
     if (hand.kind === 'free') over = bubbleAt(event)
     else if (hand.kind === 'floor') pan(event, hand)
     else if (hand.pointer !== event.pointerId) return
+    else if (finger && scrolls(event, finger)) pan(event, { kind: 'floor', fingers: [finger], moving: true })
     else if (hand.kind === 'space') carried(event, hand)
     else if (hand.kind === 'drag') dragged(event, hand)
     else if (isDrag(event.clientX - hand.x, event.clientY - hand.y)) {
@@ -843,7 +873,8 @@
     if (was.kind === 'floor') {
       const fingers = was.fingers.filter((one) => one.pointer !== event.pointerId)
       if (fingers.length === was.fingers.length) return
-      hand = fingers.length ? { ...was, fingers } : FREE
+      const ended = was.moving && event.target instanceof Element && event.target.closest('.window') ? DROPPED : FREE
+      hand = fingers.length ? { ...was, fingers } : ended
       if (down && !fingers.length && !was.moving) close()
     } else if (was.kind !== 'free' && was.pointer === event.pointerId) {
       const lying = slots
@@ -855,7 +886,7 @@
   function pan(event: PointerEvent, { fingers, moving }: Floor) {
     const was = fingers.find((one) => one.pointer === event.pointerId)
     if (!was) return
-    const now = { pointer: was.pointer, ...pointOf(event) }
+    const now = { ...was, ...pointOf(event) }
     const [dx, dy] = [now.x - was.x, now.y - was.y]
     const next = fingers.map((one) => (one === was ? now : one))
     const pairOf = ([a, b]: typeof fingers): Pair | null => (a && b ? [a, b] : null)
@@ -1005,7 +1036,7 @@
 />
 
 {#if shown}
-  <div class="under" aria-hidden="true" bind:this={under}>
+  <div class="under" style:clip-path="inset({barBottom}px 0 0)" aria-hidden="true" bind:this={under}>
     <div
       class="world"
       style:transform="translate({camera.x}px, {camera.y}px) scale({camera.zoom})"

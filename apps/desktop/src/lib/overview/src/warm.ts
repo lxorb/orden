@@ -10,7 +10,9 @@ import type { Tab } from '../../documents/src/api'
 import { TAB_KINDS } from '../../tab-kinds/src/api'
 import type { Size } from './layout'
 
-export const READ_SCALE = 0.72
+const READ_SCALE = 0.72
+const READ_LEAST = 170
+export const readBy = (wide: number, zoom: number): number => Math.max(zoom / READ_SCALE, READ_LEAST / wide)
 const LINE_HIGH = 18
 const LINE = 120
 const GUESS = { w: 1100, h: 800 }

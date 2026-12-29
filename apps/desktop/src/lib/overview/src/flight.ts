@@ -68,16 +68,24 @@ export interface Laid {
   head: number
   corners: Corners
 }
-export function paneDrawn(pose: Pose, camera: Camera, { box, head, corners }: Laid, corner: number, open: number) {
+export function paneDrawn(
+  pose: Pose,
+  camera: Camera,
+  { box, head, corners }: Laid,
+  corner: number,
+  open: number,
+  cut = 0,
+) {
   const { x, y, w, h } = boxOnScreen(camera, pose)
   const scale = Math.max(w, 1) / Math.max(box.width, 1)
   const out = clamp(open)
   const below = Math.max(0, Math.max(box.height - head, 1) - Math.max(h, 1) / scale)
   const room = SHADOW_ROOM * (1 - out)
+  const from = cut > 0 ? head + cut / scale : head * out - room
   const round = corners.map((one) => `${one + (corner / scale - one) * out + room}px`).join(' ')
   return {
     transform: `translate(${x - box.x}px, ${y - box.y - scale * head}px) scale(${scale})`,
-    clipPath: `inset(${head * out - room}px ${-room}px ${below - room}px round ${round})`,
+    clipPath: `inset(${from}px ${-room}px ${below - room}px round ${round})`,
     opacity: String(clamp(pose.alpha)),
   }
 }

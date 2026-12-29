@@ -21,8 +21,11 @@ test('out on the canvas, what the pane shows lies on its window under the camera
   expect(scale * box.width).toBeCloseTo(160)
   const [top, , bottom = 0, , ...corners] = numbers(drawn.clipPath)
   expect(top).toBe(head)
+  expect(drawn.clipPath).toMatch(/^inset\((-?[\d.]+px ){3}round( [\d.]+px){4}\)$/)
   expect((box.height - head - bottom) * scale).toBeCloseTo(120)
   for (const one of corners) expect(one * scale).toBeCloseTo(10)
+  const [under = 0] = numbers(paneDrawn(pose, camera, { box, head, corners: CORNERS }, 10, 1, 30).clipPath)
+  expect((under - head) * scale).toBeCloseTo(30)
 })
 test('a window rests only where no eye sees it move the rest of the way, however far the canvas is zoomed out', () => {
   const pose = { x: 100, y: 100, w: 320, h: 240, tab: 0, alpha: 1 }

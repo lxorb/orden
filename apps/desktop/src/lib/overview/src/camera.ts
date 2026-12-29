@@ -24,11 +24,13 @@ export const boxOnScreen = (camera: Camera, box: Box): Box => ({
   w: box.w * camera.zoom,
   h: box.h * camera.zoom,
 })
-export function lookingAt(what: Box, room: Box): Camera {
-  const zoom = Math.min(1, room.w / Math.max(what.w, 1), room.h / Math.max(what.h, 1))
+export function lookingAt(what: Box, room: Box, smallest = 0, first: Box = what): Camera {
+  const zoom = Math.min(1, room.w / Math.max(what.w, 1), Math.max(room.h / Math.max(what.h, 1), smallest))
+  const spare = room.h - what.h * zoom
+  const wanted = room.h / 2 - (first.y + first.h / 2 - what.y) * zoom
   return {
     x: room.x + (room.w - what.w * zoom) / 2 - what.x * zoom,
-    y: room.y + (room.h - what.h * zoom) / 2 - what.y * zoom,
+    y: room.y + (spare < 0 ? Math.min(0, Math.max(spare, wanted)) : spare / 2) - what.y * zoom,
     zoom,
   }
 }

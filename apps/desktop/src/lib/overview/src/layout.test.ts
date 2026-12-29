@@ -1,6 +1,6 @@
 import { expect, test } from 'vitest'
 import { even, type Frame, joined, pane } from '../../panes/src/api'
-import { around, type Box, fitOf, gridFor, lay, paneSizes, seamPath, seamsAmong } from './layout'
+import { around, type Box, fitOf, gridFor, lay, pageFor, paneSizes, seamPath, seamsAmong, windowOf } from './layout'
 
 const room: Box = { x: 0, y: 0, w: 1200, h: 800 }
 const panes = (tabs: Record<string, string[]>) => ({
@@ -54,6 +54,30 @@ test('one above the other is two groups stacked, the seam across', () => {
 test('the grid chosen gives each window the most room', () => {
   expect(gridFor(4, 16 / 10, { w: 1000, h: 700 }, 1000).across).toBe(2)
   expect(gridFor(3, 16 / 10, { w: 2000, h: 300 }, 2000).across).toBe(3)
+})
+test('on a narrow screen two windows lie side by side, wider than tall, and use its whole width', () => {
+  for (const screen of [320, 360, 390, 430]) {
+    const tall = { x: 0, y: 0, w: screen * 0.9, h: 740 }
+    const size = windowOf({ w: screen, h: 800 }, screen)
+    const [a, b] = lay(pane('p'), tall, { tabsOf: () => ['a', 'b'], sizeOf: () => size })
+    if (!a || !b) throw new Error('not laid out')
+    expect(b.y).toBe(a.y)
+    expect(a.w).toBeGreaterThan(a.h)
+    expect(b.x + b.w - a.x).toBeGreaterThan(tall.w * 0.95)
+  }
+  expect(windowOf({ w: 400, h: 860 }, 1280)).toEqual({ w: 400, h: 860 })
+})
+test('with many tabs the page gets longer and no window gets smaller, until they fit the screen', () => {
+  const ids = (count: number) => Array.from({ length: count }, (_, i) => `${i}`)
+  const page = (count: number, screen: { w: number; h: number }) => {
+    const size = windowOf({ w: screen.w, h: screen.h }, screen.w)
+    return pageFor([pane('p')], screen, { tabsOf: () => ids(count), sizeOf: () => size })
+  }
+  const phone = { w: 350, h: 760 }
+  expect(page(2, phone).h).toBe(phone.h)
+  for (const count of [14, 40, 250]) expect(page(count, phone).window).toBeGreaterThanOrEqual(120)
+  expect(page(250, phone).h).toBeGreaterThan(phone.h)
+  expect(page(14, { w: 1168, h: 670 }).h).toBe(670)
 })
 test('windows moved anywhere still have a seam between a split’s sides, where there is a gap', () => {
   const frame = split(0.5)

@@ -1,6 +1,9 @@
 import { expect, test } from 'vitest'
-import { atOnce, topOf } from './warm'
+import { atOnce, readBy, topOf } from './warm'
 
+test('however small a window is, its page is wide enough for a word', () => {
+  for (const wide of [20, 60, 110, 162, 500]) expect(wide * readBy(wide, 0.3)).toBeGreaterThan(169)
+})
 test('the windows drawn on the first frame stop where their pictures would cost too much', () => {
   expect(atOnce([])).toBe(0)
   expect(atOnce([1000, 1000, 1000])).toBe(3)

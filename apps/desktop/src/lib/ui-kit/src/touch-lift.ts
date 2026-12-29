@@ -1,6 +1,6 @@
 import { drags, type Grip } from './drags'
 
-const HOLD_TO_LIFT = 250
+export const HOLD_TO_LIFT = 250
 export interface Lifting {
   start: () => boolean
   over: (x: number, y: number, under: Element | null) => void

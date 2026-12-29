@@ -120,5 +120,7 @@ test('in rows they take the shape of the room they are shown in', () => {
   expect(new Set(square.map((one) => one.y)).size).toBe(2)
   const wide = inRows(four, GAP, { w: 4800, h: 700 })
   expect(new Set(wide.map((one) => one.y)).size).toBe(1)
+  const many = inRows([...four, ...four], GAP, { w: 1050, h: 700 }, 0.9)
+  expect(new Set(many.map((one) => one.y)).size).toBe(8)
   expect(inRows([], GAP, { w: 1200, h: 700 })).toEqual([])
 })

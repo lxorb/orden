@@ -34,14 +34,17 @@ const ROW_GAP = 60
 const SEAM_GAP = 56
 export const WIDEST = 0.46
 const NARROWEST = 3 / 7
+const TALLEST = 3 / 4
+const widestIn = ({ w }: Size): number => Math.min(w * WIDEST, (w - GAP) / 2)
+export const windowOf = ({ w, h }: Size, screen: number): Size => ({ w, h: Math.min(h, screen * TALLEST) })
 export function gridFor(count: number, shape: number, room: Size, widest: number) {
-  let best = { across: 1, w: 0 }
+  let best = { across: 1, down: Infinity, w: 0 }
   for (let across = 1; across <= Math.max(count, 1); across++) {
     const down = Math.ceil(count / across)
     const byWidth = (room.w - (across - 1) * GAP) / across
     const byHeight = ((room.h - (down - 1) * ROW_GAP) / down) * shape
     const w = Math.min(byWidth, byHeight, widest)
-    if (w > best.w + 0.5) best = { across, w }
+    if (w > best.w + 0.5 || (w > best.w - 0.5 && down < best.down)) best = { across, down, w }
   }
   return best
 }
@@ -88,18 +91,29 @@ function roomsOf({ along, parts }: Split, room: Box, panes: Panes): { frame: Fra
     return { frame, room: box }
   })
 }
-export function fitOf(frame: Frame, room: Box, panes: Panes, widest = room.w * WIDEST): number {
+export function fitOf(frame: Frame, room: Box, panes: Panes, widest = widestIn(room)): number {
   if (frame.kind !== 'pane')
     return least(roomsOf(frame, room, panes).map((one) => fitOf(one.frame, one.room, panes, widest)))
   const { ids, real, w } = fitted(frame.id, room, panes, widest)
   return real && ids.length ? w / real.w : Infinity
+}
+const SMALLEST = 120
+export function pageFor(frames: readonly Frame[], screen: Size, panes: Panes) {
+  const fit = (h: number) => least(frames.map((frame) => fitOf(frame, { x: 0, y: 0, w: screen.w, h }, panes)))
+  const used = frames.flatMap((frame) => panesIn(frame)).filter((one) => panes.tabsOf(one.id).length > 0)
+  const widest = most(used.map((one) => panes.sizeOf(one.id)?.w ?? 0))
+  const wanted = Math.min(SMALLEST / Math.max(widest, 1), fit(1e6) * 0.99)
+  let h = screen.h
+  while (fit(h) < wanted) h *= 1.1
+  const scale = fit(h)
+  return { h, scale, window: Number.isFinite(scale) ? scale * widest : screen.w }
 }
 export function lay(
   frame: Frame,
   room: Box,
   panes: Panes,
   scale = fitOf(frame, room, panes),
-  widest = room.w * WIDEST,
+  widest = widestIn(room),
 ): Slot[] {
   if (frame.kind === 'pane') return grid(frame.id, room, panes, widest, scale)
   return roomsOf(frame, room, panes).flatMap((one) => lay(one.frame, one.room, panes, scale, widest))
