@@ -243,13 +243,14 @@
     const [height, panned] = [viewport.height, viewport.panned]
     if (!viewport.typing || !height || panned < 0) return
     const field = document.activeElement
-    if (field instanceof HTMLElement && field !== view?.contentDOM) {
+    const written = untrack(() => view)
+    if (field instanceof HTMLElement && field !== written?.contentDOM) {
       const bottom = height - viewport.covered
-      if (view?.contentDOM.contains(field)) showField(field, view.scrollDOM, bottom)
+      if (written?.contentDOM.contains(field)) showField(field, written.scrollDOM, bottom)
       else showFocused(bottom)
       return
     }
-    if (view) caretInSight(view)
+    if (written) caretInSight(written)
   })
   paintCodePalette()
   $effect(() => {

@@ -4,7 +4,7 @@ from typing import Any
 from playwright.sync_api import Page
 from harness import Drive, tab_press
 from kit import DESK, PHONE
-from tabs_kit import WS, front_is, opened, still
+from tabs_kit import WS, front_is, middle, opened, spot, still
 
 DRIVE = Drive(__file__)
 STEPS = 150
@@ -184,6 +184,37 @@ def three_side_by_side_on_a_wide_screen(page: Page) -> None:
     page.mouse.move(1700, 700, steps=5)
     DRIVE.waited(page, f"!{held}", "the divider let go of as its pane closed", 10)
     page.mouse.up()
+@DRIVE.part(**DESK)
+def no_way_into_a_pane_scrolls_it(page: Page) -> None:
+    lines = "\n\n".join(f"Line {at} runs on." for at in range(200))
+    DRIVE.seed(page, *(f"# {name}\n\n[a link](https://example.com)\n\n{lines}\n" for name in ("Left", "Right")))
+    DRIVE.open_note(page, "Left")
+    page.evaluate(f"() => {{ {WS}.toggleReading(); return {WS}.openAside({WS}.files.find((one) => one.name === 'Right.md').path) }}")
+    front_is(DRIVE, page, "Right", "opened beside")
+    left, right = page.evaluate(f"() => {WS}.panes.all.map((one) => one.id)")
+    beside, over = (middle(page, f'[data-pane="{pane}"]') for pane in (left, right))
+    box = f"[...document.querySelectorAll('[data-pane=\"{right}\"] :is(.cm-scroller, .read > .scroller)')].find((one) => one.checkVisibility())"
+    seen = f"() => [...{box}.querySelectorAll('.cm-line, p')].find((one) => one.textContent && one.getBoundingClientRect().top > {over[1]}).textContent"
+    for kind in ("note", "reading"):
+        if kind == "reading":
+            page.evaluate(f"() => {WS}.toggleReading()")
+            page.locator(f'[data-pane="{right}"] .read a').first.wait_for()
+        for what, go in {
+            "the mouse": lambda: page.mouse.move(*over, steps=5),
+            "the shortcut": lambda: page.keyboard.press("Alt+l"),
+            "its tab": lambda: page.mouse.click(*spot(page, "Right", 1)),
+        }.items():
+            page.mouse.click(*beside)
+            DRIVE.waited(page, f"{WS}.panes.focusedId === {json.dumps(left)}", f"the pane beside the {kind} in use", 10)
+            page.evaluate(f"() => {{ {box}.scrollTop = 2000 }}")
+            DRIVE.settled(page)
+            stood = page.evaluate(seen)
+            DRIVE.check(page.evaluate(f"() => {box}.scrollTop > 300"), f"the {kind} did not scroll to begin with")
+            go()
+            DRIVE.waited(page, f"document.activeElement.closest('[data-pane=\"{right}\"]')", f"the keyboard in the {kind} by {what}", 10)
+            DRIVE.settled(page)
+            now = page.evaluate(seen)
+            DRIVE.check(now == stood, f"{what} scrolled the {kind} from {stood!r} to {now!r}")
 @DRIVE.part(**PHONE)
 def never_side_by_side_on_a_phone(page: Page) -> None:
     DRIVE.seed(page, "# First\n\nWords.\n", "# Second\n\nWords.\n")

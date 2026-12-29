@@ -347,6 +347,7 @@
   <div
     class="scroller orden-host"
     tabindex="-1"
+    data-entry
     use:scrollbar={tab.id}
     bind:this={scroller}
     onscroll={moved}

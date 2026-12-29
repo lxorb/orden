@@ -71,7 +71,7 @@ function stopGoing(): void {
   if (going) cancelAnimationFrame(going.frame)
   going = null
 }
-function focusRegion(name: Region, panel?: Panel, still = false, pane?: string): boolean {
+function focusRegion(name: Region, panel?: Panel, pane?: string): boolean {
   stopGoing()
   const entry = entryOf(name, panel, pane)
   if (!entry) return false
@@ -82,7 +82,7 @@ function focusRegion(name: Region, panel?: Panel, still = false, pane?: string):
   }
   const view = views.of(pane ?? workspace.panes.focusedId)
   if (view?.contentDOM === entry) view.focus()
-  else entry.focus({ preventScroll: still })
+  else entry.focus({ preventScroll: name === 'editor' })
   if (name !== 'editor') staysOn(within(name, panel) ?? entry)
   return document.activeElement === entry
 }
@@ -101,7 +101,7 @@ if (typeof document !== 'undefined') workspace.sets.takes = editorTakes
 export function focusShown(): boolean {
   if (going !== null) return true
   const { id, activeTabId } = workspace.panes.keyed
-  if (pageInFront(workspace.tabById(activeTabId)) === null) return focusRegion('editor', undefined, true, id)
+  if (pageInFront(workspace.tabById(activeTabId)) === null) return focusRegion('editor', undefined, id)
   workspace.panes.activate(id, activeTabId)
   return true
 }
