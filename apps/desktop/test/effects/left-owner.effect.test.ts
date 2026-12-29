@@ -5,9 +5,9 @@ const KEYS = ['orden:left-record', 'orden:guests-became', 'orden:session', 'orde
 const refused = new Set<string>()
 const site: { me: object | null } = { me: null }
 vi.stubGlobal('fetch', (url: string) => {
+  if (url.includes('/v1/auth/signout/')) return Promise.resolve(Response.json({ ok: true }))
   if (!site.me) return new Promise(() => undefined)
-  const said = url.endsWith('/v1/me') ? site.me : { spaces: [], deleted: [] }
-  return Promise.resolve(new Response(JSON.stringify(said)))
+  return Promise.resolve(Response.json(url.endsWith('/v1/me') ? site.me : { spaces: [], deleted: [] }))
 })
 const { account, storeRenewed } = await import('../../src/lib/accounts/src/api')
 const { leftRecord } = await import('../../src/lib/sync-left/src/api')
@@ -15,7 +15,7 @@ const { leaveRecord, spacesLeft } = await leftRecord()
 
 const SPACE = { spaceId: 's', root: '/Here', cursor: 9, shared: true, notes: {} }
 const LEFT = { '/Here': SPACE }
-const PEOPLE = ['a', 'b']
+const PEOPLE = ['ann', 'bob']
 interface State {
   keys: (string | null)[]
   here: string | null
@@ -46,7 +46,7 @@ async function standAt({ keys, here }: State, isOnline = true) {
     if (here === 'guest:g') account.heardGuest({ id: 'g', name: 'Guest' })
     if (isOnline) await started
   }
-  expect(account.who).toBe(here)
+  if (account.who !== here) expect(account.who).toBe(here)
 }
 const entered = (state: State, who: string): State => ({
   ...state,
@@ -60,20 +60,29 @@ const writes = (state: State, before: string | null, wrote: State['wrote']): Sta
 async function heard(state: State, by: string): Promise<State> {
   await standAt({ ...state, keys: readKeys() }, false)
   await account.signOut()
-  return { ...state, here: null, wrote: { by, since: true }, stale: { a: true, b: true } }
+  return {
+    ...state,
+    here: null,
+    wrote: { by, since: true },
+    stale: Object.fromEntries(PEOPLE.map((one) => [one, true])),
+  }
 }
-type Step = readonly [name: string, run: (state: State) => Promise<State | null> | State | null]
+type Step = readonly [name: string, can: (state: State) => boolean, run: (state: State) => Promise<State> | State]
+const always = () => true
+const isGuest = (state: State) => state.here === 'guest:g'
+const isIn = (state: State) => state.here !== null
 const arrive = (who: string, was?: string) => account.arrive(account.question(), `session-${who}`, faceOf(who), { was })
 const STEPS: Step[] = [
   ...[...PEOPLE, 'guest:g'].flatMap((who) =>
     [[], ['orden:session'], KEYS].map((full): Step => [
       `${who} comes in${full.length ? `, storage taking no ${full.join(' ')}` : ''}`,
+      ({ here }) => here === null || (full.length > 0 && here !== who),
       async (state) => {
-        if (state.here !== null && (!full.length || state.here === who)) return null
         full.forEach((key) => refused.add(key))
         await arrive(who)
         const owner = (stored('orden:left-record') as { account?: string } | undefined)?.account
-        expect([undefined, owner], 'may sync').toContain(account.claim()?.who)
+        const syncs = account.claim()?.who
+        if (syncs !== undefined) expect(owner, 'may sync').toBe(syncs)
         refused.clear()
         const next = entered(state, who)
         const isKept = localStorage.getItem('orden:session') === `session-${who}`
@@ -84,14 +93,15 @@ const STEPS: Step[] = [
   ),
   ...PEOPLE.map((who): Step => [
     `the guest becomes ${who}`,
+    isGuest,
     async (state) => {
-      if (state.here !== 'guest:g') return null
       await arrive(who, 'guest:g')
       return { ...entered(state, who), guest: { became: who, since: false } }
     },
   ]),
   ...PEOPLE.map((who): Step => [
     `the record of ${who} is written, on time or late`,
+    always,
     (state) => {
       const before = localStorage.getItem('orden:left-record')
       leaveRecord(who, () => ({ '/Here': { ...SPACE, spaceId: `of ${who}` } }))
@@ -100,6 +110,7 @@ const STEPS: Step[] = [
   ]),
   ...PEOPLE.map((who): Step => [
     `what the guest left is handed to ${who}, on time or late`,
+    always,
     (state) => {
       const before = localStorage.getItem('orden:left-record')
       leaveRecord(who, (held) => ({ ...LEFT, ...held }), 'guest:g')
@@ -109,18 +120,20 @@ const STEPS: Step[] = [
   ]),
   [
     'the store of whoever is in is opened',
+    isIn,
     (state) => {
       const claimed = account.claim()
-      if (state.here === null || !claimed) return null
-      if (state.stale[state.here]) expect(claimed.isStoreStale).toBe(true)
+      const here = state.here ?? ''
+      if (!claimed) return state
+      if (state.stale[here]) expect(claimed.isStoreStale).toBe(true)
       storeRenewed(claimed)
-      return { ...state, stale: { ...state.stale, [state.here]: false } }
+      return { ...state, stale: { ...state.stale, [here]: false } }
     },
   ],
   ...PEOPLE.map((who): Step => [
     `the app is updated with the record of ${who}, hears of a guest before it knows who is in, and is closed`,
+    isGuest,
     (state) => {
-      if (state.here !== 'guest:g') return null
       localStorage.setItem('orden:left-record', JSON.stringify({ account: who, mirrors: LEFT }))
       localStorage.removeItem('orden:account-known')
       return heard(state, who)
@@ -128,16 +141,17 @@ const STEPS: Step[] = [
   ]),
   [
     'signed out, or cut off before a record',
+    isIn,
     async (state) => {
-      if (state.here === null) return null
       await account.signOut()
       return { ...state, here: null }
     },
   ],
-  ...[{ account: 'a', mirrors: LEFT }, { account: 'b', mirrors: LEFT }, LEFT].flatMap((left): Step[] => {
+  ...[...PEOPLE.map((account) => ({ account, mirrors: LEFT })), LEFT].flatMap((left): Step[] => {
     const by = 'account' in left ? left.account : 'nobody knows'
     return [true, false].map((isOnline): Step => [
-      `the app is updated with ${JSON.stringify(left).slice(0, 14)}, starts ${isOnline ? 'not knowing who is in' : 'offline'} and is signed out`,
+      `the app is updated with ${JSON.stringify(left).slice(0, 16)}, starts ${isOnline ? 'not knowing who is in' : 'offline'} and is signed out`,
+      always,
       async ({ here, ...state }) => {
         localStorage.setItem('orden:left-record', JSON.stringify(left))
         if (isOnline) localStorage.removeItem('orden:account-known')
@@ -150,6 +164,19 @@ const STEPS: Step[] = [
     ])
   }),
 ]
+const settled = (state: State): State => ({
+  ...state,
+  wrote: state.keys[0] === null ? null : state.wrote?.since ? { by: '', since: true } : state.wrote,
+})
+const idOf = (state: State) =>
+  [PEOPLE, [...PEOPLE].reverse()]
+    .map((order) =>
+      order.reduce(
+        (text, who, at) => text.replaceAll(who, `person ${at}`),
+        JSON.stringify([state.keys, state.here, state.wrote, state.guest, order.map((who) => !!state.stale[who])]),
+      ),
+    )
+    .sort()[0] ?? ''
 test('no account reads a record another one was here after, whatever happened in whatever order', async () => {
   const kept = localStorage
   const setItem = (key: string, value: string) => {
@@ -160,21 +187,20 @@ test('no account reads a record another one was here after, whatever happened in
   const seen = new Set<string>()
   const open: { state: State; path: string[] }[] = [{ state: START, path: [] }]
   for (let next = open.shift(); next; next = open.shift()) {
-    for (const [name, run] of STEPS) {
+    for (const [name, can, run] of STEPS) {
+      if (!can(next.state)) continue
       await standAt(next.state)
       site.me = {}
-      const state = await run(next.state)
-      if (!state) continue
-      state.keys = readKeys()
+      const state = settled({ ...(await run(next.state)), keys: readKeys() })
       const path = [...next.path, name]
       const { here, wrote } = state
       const reads = here !== null && Object.keys(spacesLeft(here)).length > 0
-      expect(reads && wrote?.since !== false, path.join(', ')).toBe(false)
-      const id = JSON.stringify(state)
+      if (reads && wrote?.since !== false) expect.unreachable(path.join(', '))
+      const id = idOf(state)
       if (seen.has(id)) continue
       seen.add(id)
       open.push({ state, path })
     }
   }
   expect(seen.size).toBeGreaterThan(50)
-}, 300_000)
+})
