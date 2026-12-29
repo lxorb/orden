@@ -9,7 +9,7 @@
   import type { Tab } from '../../documents/src/api'
   import Act from './Act.svelte'
   import AdoptSheet from './AdoptSheet.svelte'
-  import { asked, pass, PassUi, flagName } from '../../pass-sync/src/api'
+  import { asked, pass, PassUi } from '../../pass-sync/src/api'
   import ChangePassword from './ChangePassword.svelte'
   import Gate from './Gate.svelte'
   import Generator from './Generator.svelte'
@@ -36,8 +36,7 @@
   let recovery = $state<string | null>(null)
   const columns = $derived(width >= 900 ? 3 : width >= 600 ? 2 : 1)
   const page = $derived(ui.view.page)
-  const flagged = $derived(page === 'monitor' && ui.flag !== null)
-  const wide = $derived((page === 'monitor' && !flagged) || page === 'settings' || page === 'links')
+  const wide = $derived(page !== 'items' && ui.flagged === null)
   const item = $derived(ui.shownItem)
   onMount(() => {
     void pass.start()
@@ -98,7 +97,7 @@
   const goesBack = $derived.by(() => {
     if (columns < 3 && step === 'item') return () => ui.toList()
     if (ui.picked !== null && shows.list) return () => (ui.picked = null)
-    if (flagged && (columns > 1 || step !== 'side')) return () => ui.leaveFlag()
+    if (ui.flagged && (columns > 1 || step !== 'side')) return () => ui.goTo('monitor')
     if (columns > 1 || (step === 'list' && home)) return null
     if (page !== 'items') return () => ui.goTo('items')
     if (step !== 'list') return () => (ui.column = 'list')
@@ -120,7 +119,7 @@
     {#key ui.editing}
       <ItemEdit {ui} />
     {/key}
-  {:else if item && (page === 'items' || flagged)}
+  {:else if item && !wide}
     {#key item.id}
       <ItemView {ui} {item} stepped={columns < 3} />
     {/key}
@@ -169,12 +168,8 @@
           </aside>
         {/if}
         {#if shows.list}
-          <div class="column list" class:is-flagged={flagged}>
-            {#if flagged && ui.flag}
-              <PassList {ui} heading={{ title: flagName(ui.flag), ids: ui.flagged }} />
-            {:else}
-              <PassList {ui} stepped={columns === 1} />
-            {/if}
+          <div class="column list">
+            <PassList {ui} stepped={columns === 1} />
           </div>
         {/if}
         {#if shows.item}

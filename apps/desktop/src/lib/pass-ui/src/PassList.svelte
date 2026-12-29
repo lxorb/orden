@@ -36,31 +36,14 @@
     type PassUi,
   } from '../../pass-sync/src/api'
 
-  const {
-    ui,
-    stepped = false,
-    heading = null,
-  }: {
-    ui: PassUi
-    stepped?: boolean
-    heading?: { title: string; ids: readonly string[] } | null
-  } = $props()
+  const { ui, stepped = false }: { ui: PassUi; stepped?: boolean } = $props()
   const view = $derived(ui.view)
-  const trash = $derived(view.scope.kind === 'trash' && heading === null)
-  const source = $derived(heading === null ? pass.items : pass.items.filter((one) => heading.ids.includes(one.id)))
-  const shown = $derived(
-    listed(
-      source,
-      pass.vaults,
-      heading === null ? view.scope : { kind: 'all' },
-      heading === null ? view.filter : 'all',
-      view.sort,
-      ui.query,
-    ),
-  )
+  const trash = $derived(ui.scope.kind === 'trash')
+  const flagged = $derived(ui.scope.kind === 'flagged')
+  const shown = $derived(listed(pass.items, pass.vaults, ui.scope, view.filter, view.sort, ui.query))
   const rows = $derived(shown.rows)
-  const pinned = $derived(ui.query.trim() === '' && heading === null ? shown.pinned : [])
-  const title = $derived(heading?.title ?? scopeName(view.scope, pass.vaults))
+  const pinned = $derived(ui.query.trim() === '' ? shown.pinned : [])
+  const title = $derived(scopeName(ui.scope, pass.vaults))
   const picked = $derived(ui.picked?.filter((id) => pass.items.some((one) => one.id === id)) ?? null)
   const pickedSet = $derived(new Set(picked ?? []))
   let list = $state<HTMLElement>()
@@ -154,7 +137,7 @@
 
 <section class="list" aria-label={title}>
   <header class="head">
-    {#if heading !== null}
+    {#if flagged}
       <BackButton title="Back"><Glyph icon={ArrowLeft} /></BackButton>
     {:else if stepped}
       <Act icon={ArrowLeft} label="Back" onclick={() => (ui.column = 'side')} />
@@ -193,7 +176,7 @@
     </div>
   {:else}
     <div class="bar">
-      {#if heading === null}
+      {#if !flagged}
         <button class="orden-chip is-quiet is-shrinkable" type="button" onclick={showFilters}>
           <span class="chip-words">
             <Glyph icon={ListFilter} />
@@ -214,13 +197,13 @@
           >Empty trash</button
         >
       {/if}
-      {#if rows.length && heading === null}
+      {#if rows.length && !flagged}
         <Act icon={ListChecks} label="Select items" onclick={() => (ui.picked = [])} />
       {/if}
     </div>
   {/if}
 
-  {#if view.scope.kind === 'shared-with-me' && heading === null}
+  {#if ui.scope.kind === 'shared-with-me'}
     <InvitesList />
   {/if}
 
@@ -263,7 +246,7 @@
           <p>Nothing matches “{ui.query.trim()}”</p>
         {:else if trash}
           <p>The trash is empty</p>
-        {:else if heading}
+        {:else if flagged}
           <p>Nothing here</p>
         {:else}
           <p>Nothing here yet</p>

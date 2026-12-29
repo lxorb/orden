@@ -299,9 +299,9 @@ describe('the Pass tab', () => {
     await press('.side button', 'Monitor')
     for (const back of [() => history.back(), () => button('Back').click()]) {
       await press('[data-flag="weak"]', '')
-      await until(() => target.querySelector('.is-flagged') !== null, 'the list')
+      await until(() => target.querySelector('section.list') !== null, 'the list')
       back()
-      await until(() => target.querySelector('.is-flagged') === null, 'Monitor again')
+      await until(() => target.querySelector('.monitor') !== null, 'Monitor again')
     }
     wide.mockRestore()
     viewport.device = 'desktop'

@@ -1,9 +1,9 @@
-import { type Flag, report } from '@orden/pass/monitor'
+import { report } from '@orden/pass/monitor'
 import type { Content, Item } from '@orden/pass/types'
 import { reloading } from '../../ui-kit/src/api'
 import type { Tab } from '../../documents/src/api'
 import type { Picked } from './attachments'
-import type { Scope } from './list'
+import type { Flagged, Scope } from './list'
 import { newId } from './rows'
 import { mayEdit, mayEditItem } from './share-rules'
 import { pass, type Sealer } from './store.svelte'
@@ -52,8 +52,7 @@ export class PassUi {
   sheet = $state.raw<PassSheet>(null)
   picked = $state.raw<string[] | null>(null)
   column = $state<Column>('list')
-  flag = $state<Flag | null>(null)
-  flagged = $state.raw<string[]>([])
+  flagged = $state.raw<Flagged | null>(null)
   // eslint-disable-next-line svelte/prefer-svelte-reactivity -- replaced whole after each check, never changed in place
   compromised = $state.raw<ReadonlySet<string>>(new Set())
   readonly report = $derived(report(pass.items, this.compromised))
@@ -68,6 +67,9 @@ export class PassUi {
     this.tab = tab
     this.view = viewIn(tab?.doc ?? '')
     if (this.view.item !== null) this.column = 'item'
+  }
+  get scope(): Scope | Flagged {
+    return this.flagged ?? this.view.scope
   }
   get shownItem(): Item | null {
     const id = this.view.item
@@ -105,14 +107,14 @@ export class PassUi {
   }
   async choose(scope: Scope): Promise<void> {
     if (!(await this.leave())) return
-    this.flag = null
+    this.flagged = null
     this.picked = null
     this.show({ scope, page: 'items', item: null })
     this.column = 'list'
   }
   async goTo(page: Page, settingsTab?: SettingsTab): Promise<void> {
     if (!(await this.leave())) return
-    this.flag = null
+    this.flagged = null
     this.picked = null
     this.show({ page, item: null, ...(settingsTab ? { settingsTab } : {}) })
     this.column = 'list'
@@ -123,15 +125,12 @@ export class PassUi {
     this.show({ item: id })
     this.column = 'item'
   }
-  async leaveFlag(): Promise<void> {
-    if (await this.leave()) this.flag = null
-  }
   async toList(): Promise<void> {
     if (await this.leave()) this.column = 'list'
   }
   async newItem(content: Content): Promise<void> {
     if (!(await this.leave())) return
-    this.flag = null
+    this.flagged = null
     const { scope } = this.view
     const shown = scope.kind === 'vault' ? scope : { vault: null, folder: null }
     const vault = pass.vaultForNew(shown.vault) ?? pass.vaults.find(mayEdit)?.id ?? ''
@@ -148,7 +147,7 @@ export class PassUi {
     this.editing = editing
     this.dirty = editing.typed !== undefined
     this.column = 'item'
-    if (this.flag === null) this.show({ page: 'items' })
+    if (this.flagged === null) this.show({ page: 'items' })
   }
   get waiting(): boolean {
     return leftBehind.length > 0
