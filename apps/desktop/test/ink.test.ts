@@ -115,6 +115,14 @@ const STATES = [
   { state: 'hover', inks: answers(':hover'), veil: 'var(--surface-hover)' },
   { state: 'press', inks: answers(':active'), veil: 'var(--surface-press)' },
 ]
+test('a hover or a press lies over the ground of a control and never takes its place', () => {
+  const replaced = ['base.css', 'press.css'].flatMap((name) =>
+    rulesOf(sheet(name)).filter(
+      ({ head, body }) => /\.orden-.*:(hover|active)\b/.test(head) && /background(-color)?: var\(--surface/.test(body),
+    ),
+  )
+  expect(replaced.map(({ head }) => head.trim())).toEqual([])
+})
 const OWN = [...sheet('tokens.css').matchAll(/--own: (\d+%)/g)].map(([, much = '']) => much) as [string, string]
 test.each(THEMES)(
   'a ground and its ink are read at rest, hovered and pressed in $sheet, $scheme',
@@ -159,7 +167,7 @@ test.each(THEMES)(
             const page = painted(`var(${under})`, rest)
             if (!page) throw new Error(under)
             const filled = over(fill.rgb, fill.alpha, page.rgb)
-            const seen = ratio(words.rgb, lit && !own ? over(lit.rgb, lit.alpha, filled) : filled)
+            const seen = ratio(words.rgb, lit ? over(lit.rgb, lit.alpha, filled) : filled)
             if (seen < FLOOR)
               faint.add(`${ink} on ${ground} over ${under}, ${state}, ${id} ${seen.toFixed(2)} ${where}`)
           }

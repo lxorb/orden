@@ -129,7 +129,7 @@
     gap: var(--row-gap);
   }
   .row.lit {
-    background: var(--surface-hover);
+    --veil: var(--surface-hover);
   }
   .row.open {
     background: var(--surface-press);

@@ -26,7 +26,7 @@
 {#snippet dot(value: string | null, name: string, css: string | undefined)}
   <button
     type="button"
-    class="orden-dot dot"
+    class="orden-dot orden-reach dot"
     class:bare={!css}
     class:on={colour === value}
     title={name}
@@ -43,7 +43,7 @@
   {#if wheel}
     <button
       type="button"
-      class="orden-dot dot wheel"
+      class="orden-dot orden-reach dot wheel"
       class:on={picking}
       title="Another colour"
       aria-label="Another colour"
@@ -78,7 +78,6 @@
     display: grid;
     place-items: center;
     width: 100%;
-    height: 40px;
     padding: 0;
     border: none;
     background: none;

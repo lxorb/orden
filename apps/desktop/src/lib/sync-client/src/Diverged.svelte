@@ -214,7 +214,7 @@
     transform: none;
   }
   .both.is-pressing {
-    background: var(--surface-press);
+    --veil: var(--surface-press);
     color: var(--text-strong);
   }
   :global([data-touch]) .keep {

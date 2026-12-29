@@ -11,6 +11,7 @@
   background-image: linear-gradient(var(--veil), var(--veil)) !important;
 }
 .orden-dot {
+  aspect-ratio: 1;
   border-radius: 50%;
 }
 @layer reach {

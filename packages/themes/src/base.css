@@ -820,16 +820,14 @@ select option {
 }
 @media (hover: hover) {
   .orden-row:hover {
-    background: var(--surface-hover);
     color: var(--item-hover-text-color);
   }
 }
 .orden-row.is-lit {
-  background: var(--surface-hover);
+  --veil: var(--surface-hover);
   color: var(--item-hover-text-color);
 }
 .orden-row:active {
-  background: var(--surface-press);
   color: var(--text-strong);
 }
 .orden-row.is-on {
@@ -1042,12 +1040,10 @@ select option {
 }
 @media (hover: hover) {
   .orden-glyph:hover:not(:disabled) {
-    background: var(--surface-hover);
     color: var(--lit, var(--text-strong));
   }
 }
 .orden-glyph:active:not(:disabled) {
-  background: var(--surface-press);
   color: var(--lit, var(--text-strong));
 }
 .orden-glyph:where(.is-worded) {
@@ -1378,12 +1374,12 @@ select option {
   --moves: transform var(--dur-fast) var(--ease-spring);
 }
 @media (hover: hover) {
-  .orden-button:hover:not(:disabled) {
+  .orden-button:hover:not(:disabled, .is-quiet) {
     background: var(--accent-hover);
     transform: translateY(-1px);
   }
 }
-.orden-button:active:not(:disabled) {
+.orden-button:active:not(:disabled, .is-quiet) {
   background: var(--accent-press);
   transform: none;
 }
@@ -1394,17 +1390,6 @@ select option {
 .orden-button.is-quiet.is-soft {
   background: var(--surface-2);
   color: var(--text);
-}
-@media (hover: hover) {
-  .orden-button.is-quiet:hover:not(:disabled) {
-    background: var(--surface-hover);
-    color: var(--text-strong);
-    transform: none;
-  }
-}
-.orden-button.is-quiet:active:not(:disabled) {
-  background: var(--surface-press);
-  color: var(--text-strong);
 }
 .orden-button.is-round {
   width: var(--row-height);
@@ -1493,18 +1478,17 @@ select option {
 .orden-row.is-danger {
   color: var(--danger-word);
 }
+.orden-row.is-warning {
+  --surface-hover: var(--danger-soft);
+  --surface-press: color-mix(in srgb, var(--danger) 28%, transparent);
+}
 @media (hover: hover) {
   .orden-row.is-warning:hover:not(:disabled) {
-    background: var(--danger-soft);
     color: var(--danger-strong);
   }
 }
 .orden-row.is-warning:is(:focus, :active):not(:disabled) {
-  background: var(--danger-soft);
   color: var(--danger-strong);
-}
-.orden-row.is-warning:active:not(:disabled) {
-  background: color-mix(in srgb, var(--danger) 28%, transparent);
 }
 [data-touch] .orden-action {
   min-height: var(--touch-row);
@@ -1551,11 +1535,6 @@ select option {
   border-style: none;
   background: var(--surface-3);
 }
-@media (hover: hover) {
-  .orden-chip.is-filled:hover:not(:disabled, .is-on) {
-    background: var(--surface-press);
-  }
-}
 .orden-chip.is-shrinkable {
   flex: 0 1 auto;
   min-width: 0;
@@ -1597,6 +1576,8 @@ select option {
   font-family: var(--font-ui);
   font-size: var(--text-sm);
   cursor: default;
+  --surface-hover: var(--danger-soft);
+  --surface-press: color-mix(in srgb, var(--danger) 28%, transparent);
 }
 .orden-tag > svg {
   width: 8px;
@@ -1604,12 +1585,8 @@ select option {
   color: var(--muted);
   stroke-width: 1.4;
 }
-.orden-tag:active {
-  background: color-mix(in srgb, var(--danger) 28%, transparent);
-}
 @media (hover: hover) {
   .orden-tag:hover {
-    background: var(--danger-soft);
     color: var(--danger-strong);
   }
   .orden-tag:hover > svg {
@@ -1683,9 +1660,6 @@ textarea.orden-field {
   .orden-field:hover {
     border-color: var(--line-strong);
   }
-}
-button.orden-field:not(.orden-press):active:not(:disabled) {
-  background: var(--surface-press);
 }
 .orden-field.is-value {
   min-height: var(--row-height);
@@ -2800,7 +2774,15 @@ figure.query {
 ) {
   transition: var(--fades), var(--moves, translate 0s) !important;
 }
-.orden-pill.is-pressable {
+:is(
+  .orden-row,
+  .orden-glyph,
+  .orden-button.is-quiet,
+  .orden-chip,
+  .orden-tag,
+  button.orden-field,
+  .orden-pill.is-pressable
+) {
   background-image: linear-gradient(var(--veil), var(--veil)) !important;
 }
 @media (hover: hover) {

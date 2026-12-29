@@ -420,7 +420,7 @@
     color: var(--muted);
   }
   button:focus:not(:disabled) {
-    background: var(--surface-hover);
+    --veil: var(--surface-hover);
     color: var(--item-hover-text-color);
   }
   button.red:not(:disabled),

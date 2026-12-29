@@ -200,6 +200,7 @@ LIB = r"""
       const size = reach(el)
       const least = phone ? 44 : 20
       const r = box(el)
+      if (el.matches('.orden-dot') && Math.abs(r.width - r.height) > 0.75) out.push(told('not round', el, `${r.width.toFixed(1)} x ${r.height.toFixed(1)} px`))
       const cut = r.top < 0 || r.bottom > innerHeight || r.left < 0 || r.right > vw()
       if (size && !cut && Math.min(...size) < least) {
         let clip = false

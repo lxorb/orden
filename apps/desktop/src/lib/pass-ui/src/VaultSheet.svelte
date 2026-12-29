@@ -103,7 +103,7 @@
   .dot {
     display: grid;
     place-items: center;
-    height: 32px;
+    width: 100%;
     padding: 0;
     border: none;
     background: none;

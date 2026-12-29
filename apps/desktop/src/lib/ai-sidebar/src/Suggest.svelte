@@ -62,7 +62,7 @@
     text-align: start;
   }
   .row.lit {
-    background: var(--surface-hover);
+    --veil: var(--surface-hover);
     color: var(--text-strong);
   }
   .row.dim {
