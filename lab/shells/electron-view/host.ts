@@ -5,6 +5,7 @@ import type { Input, Place } from '../electron/wire.ts'
 const elements = new Map<PageId, HTMLElement>()
 let said = ''
 let ground = ''
+let active: Element | null = null
 
 const overlaps = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
 
@@ -33,6 +34,8 @@ function follow(): void {
   const now = JSON.stringify(places)
   if (now !== said) lab.tell('place', places)
   said = now
+  if (document.activeElement !== active && document.activeElement !== document.body) lab.tell('focused', null)
+  active = document.activeElement
   const colour = getComputedStyle(document.documentElement).getPropertyValue('--lab-ground')
   if (colour !== ground) lab.tell('ground', colour)
   ground = colour

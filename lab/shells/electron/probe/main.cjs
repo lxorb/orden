@@ -12,11 +12,11 @@ const fill = (contents) => contents.executeJavaScript('field.value = "kept"; scr
 const kept = (a, b) => !!b && a.born === b.born && a.origin === b.origin && b.field === 'kept' && !b.paused && b.count > a.count
 const prefs = { webviewTag: true, contextIsolation: false }
 
-async function interfaceIn(window) {
+async function interfaceIn(window, head = '') {
   const view = new WebContentsView({ webPreferences: prefs })
   window.contentView.addChildView(view)
   view.setBounds({ x: 0, y: 0, width: 800, height: 560 })
-  await view.webContents.loadURL('data:text/html,<body style="margin:0"><div id=one style="width:400px;height:500px"></div><div id=two></div>')
+  await view.webContents.loadURL('data:text/html,' + head + '<body style="margin:0"><div id=one style="width:400px;height:500px"></div><div id=two></div>')
   return view
 }
 
@@ -74,6 +74,51 @@ const steps = {
     window.destroy()
     return { keptWhenMoved: alive }
   },
+  async elementWithCallback() {
+    const window = new BaseWindow({ width: 820, height: 600 })
+    const view = await interfaceIn(window, '<script>HTMLElement.prototype.connectedMoveCallback = () => {}</script>')
+    const guest = await guestIn(view, `tag = document.createElement('webview'); tag.style = 'width:100%;height:100%'; tag.src = ${JSON.stringify(page)}; one.append(tag)`)
+    const id = guest.id
+    const before = await look(guest)
+    await view.webContents.executeJavaScript(`two.style = 'width:400px;height:500px;position:absolute;top:0;left:410px'; two.moveBefore(tag, null); 0`)
+    await wait(1000)
+    if (!webContents.fromId(id)) {
+      window.destroy()
+      return { kept: false }
+    }
+    const after = await look(guest)
+    window.destroy()
+    return { kept: kept(before, after), after }
+  },
+  async embed() {
+    if (!('getEmbedToken' in webContents.getAllWebContents()[0])) return { offered: false }
+    const [from, to] = [new BaseWindow({ width: 820, height: 600 }), new BaseWindow({ width: 820, height: 600, x: 300, y: 100 })]
+    const views = [await interfaceIn(from), await interfaceIn(to)]
+    const guest = webContents.create({ type: 'webview' })
+    const token = guest.getEmbedToken()
+    const show = (view) => view.webContents.executeJavaScript(`tag = document.createElement('embed'); tag.style = 'width:100%;height:100%'; tag.setAttribute('data-content-id', '${token}'); tag.type = 'application/x-chromium-surface-embed'; one.replaceChildren(tag); 0`)
+    await show(views[0])
+    await guest.loadURL(page)
+    await wait(1200)
+    await fill(guest)
+    await wait(200)
+    const before = await look(guest)
+    for (let turn = 0; turn < 11; turn++) {
+      await show(views[(turn + 1) % 2])
+      await wait(150)
+    }
+    await wait(500)
+    const after = await look(guest)
+    from.destroy()
+    await wait(500)
+    const alone = await look(guest)
+    const shot = (await views[1].webContents.capturePage({ x: 0, y: 0, width: 400, height: 500 })).toBitmap()
+    const colours = new Set()
+    for (let at = 0; at < shot.length; at += 4000) colours.add(shot.readUInt32LE(at))
+    to.destroy()
+    guest.close()
+    return { kept: kept(before, after) && kept(before, alone), colours: colours.size, before, after, alone }
+  },
   async slot() {
     const window = new BaseWindow({ width: 820, height: 600 })
     const view = await interfaceIn(window)
@@ -107,6 +152,8 @@ const steps = {
 
 app.on('window-all-closed', () => {})
 void app.whenReady().then(async () => {
+  const stay = new WebContentsView()
+  await stay.webContents.loadURL('about:blank')
   for (const [name, step] of Object.entries(steps)) {
     results[name] = await Promise.race([step(), wait(40000).then(() => ({ failed: 'time' }))]).catch((fault) => ({ failed: String(fault) }))
     console.log(`${name} ${JSON.stringify(results[name])}`)
