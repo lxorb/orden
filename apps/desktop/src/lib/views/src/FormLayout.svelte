@@ -5,7 +5,7 @@
   import { workspace } from '../../workspace/src/api'
   import { addNote } from './add'
   import { columnMenu } from './column-menu'
-  import { bare, editorOf, isNoteProperty, optionsAt, valueAt } from './columns'
+  import { bare, editorOf, isNoteProperty, optionsAt, typedAs, valueAt } from './columns'
   import type { Kit } from './kit'
   import { propertyName, wordChoices } from './words'
 
@@ -26,14 +26,12 @@
     const words = said.trim()
     if (!words) return null
     const kind = kindOf(field)
-    if (kind === 'number') return Number.isFinite(Number(words)) ? Number(words) : words
-    if (kind === 'date') return { kind: 'date', iso: words }
     if (kind === 'list')
       return words
         .split(',')
         .map((one) => one.trim())
         .filter(Boolean)
-    return base && kind === 'select' ? valueAt(base, live.rows, field, words) : words
+    return base && kind === 'select' ? valueAt(base, live.rows, field, words) : typedAs(kind, words)
   }
   async function send() {
     if (!base || sending || !kit.adds) return

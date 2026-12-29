@@ -115,6 +115,13 @@ export function valueAt(base: Base, rows: readonly Row[], property: string, key:
   const written = keyWritten(base, property, key, rows)
   return holdsLists(property, rows) ? [written] : written
 }
+export function typedAs(kind: Editor, said: string): Value | null {
+  const words = said.trim()
+  if (!words) return null
+  if (kind === 'number') return Number.isFinite(Number(words)) ? Number(words) : words
+  const [iso = words, time] = words.split(' ')
+  return kind === 'date' ? { kind: 'date', iso, ...(time && { time }) } : words
+}
 export interface Place {
   property: string
   key: Value

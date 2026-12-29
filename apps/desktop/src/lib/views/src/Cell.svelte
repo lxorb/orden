@@ -1,11 +1,20 @@
 <script lang="ts">
   import { type Row, type Value, onClock, rewritten, isDate, isDuration } from '@orden/bases'
   import { tick } from 'svelte'
-  import type { Property } from '@orden/markdown/properties'
   import { typedItem } from '@orden/markdown/property-edits'
   import PropertyValue from './PropertyValue.svelte'
   import { valueText, toneColour } from './chips'
-  import { bare, changeOf, type Editor, formatOf, holdsLists, optionAt, optionsAt, optionWritten } from './columns'
+  import {
+    bare,
+    changeOf,
+    type Editor,
+    formatOf,
+    holdsLists,
+    optionAt,
+    optionsAt,
+    optionWritten,
+    typedAs,
+  } from './columns'
   import { formatted } from './format'
   import { openOutside } from '../../workspace/src/api'
   import { layerHolds } from '../../ui-kit/src/api'
@@ -47,29 +56,11 @@
     editor === 'list' || (editor === 'select' && (Array.isArray(value) || holdsLists(property, kit.live.rows))),
   )
   const here = $derived(isDate(value) ? onClock(value) : null)
-  const asProperty = $derived.by((): Property => {
-    const items = members.map((one) => valueText(one, kit.live.today))
-    const kind = listed ? 'list' : editor === 'number' ? 'number' : editor === 'date' ? 'date' : 'text'
-    const said =
-      value === null
-        ? ''
-        : here
-          ? here.iso + (here.time ? ` ${here.time.slice(0, 5)}` : '')
-          : isDuration(value)
-            ? writeDuration(Math.round(value.ms / 60_000))
-            : typeof value === 'boolean' || typeof value === 'number'
-              ? String(value)
-              : Array.isArray(value)
-                ? ''
-                : shown
-    return {
-      key: bare(property),
-      kind,
-      value: said,
-      items,
-      from: 0,
-      to: 0,
-    }
+  const words = $derived.by(() => {
+    if (value === null || Array.isArray(value)) return ''
+    if (here) return here.iso + (here.time ? ` ${here.time.slice(0, 5)}` : '')
+    if (isDuration(value)) return writeDuration(Math.round(value.ms / 60_000))
+    return typeof value === 'boolean' || typeof value === 'number' ? String(value) : shown
   })
   const choices = $derived(kit.live.base ? optionsAt(kit.live.base, property).map((one) => one.value) : [])
   function added(said: string): Value {
@@ -78,16 +69,11 @@
   }
   function fromWords(words: string | null): Value | null {
     if (words === null || words === '') return null
-    if (editor === 'number') return Number.isFinite(Number(words)) ? Number(words) : words
-    if (editor === 'date') {
-      const [day, time] = words.split(' ')
-      const iso = day ?? words
-      if (!time) return { kind: 'date', iso }
-      return isDate(value) ? rewritten(value, { kind: 'date', iso, time }) : { kind: 'date', iso, time }
-    }
     const base = kit.live.base
     if (editor === 'select' && base) return optionWritten(base, property, value, kit.live.rows, words)
-    return words
+    if (editor !== 'number' && editor !== 'date') return words
+    const next = typedAs(editor, words)
+    return isDate(value) && isDate(next) && next.time ? rewritten(value, next) : next
   }
   function holds(editing: HTMLElement, node: Node): boolean {
     if (layerHolds(editing, node)) return true
@@ -119,8 +105,10 @@
     }}
   >
     <PropertyValue
-      property={asProperty}
-      writable
+      label={bare(property)}
+      kind={listed ? 'list' : editor}
+      {words}
+      items={members.map((one) => valueText(one, kit.live.today))}
       choices={choices.length ? choices : null}
       autofocus
       onwrite={(words: string | null) => write(fromWords(words))}

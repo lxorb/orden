@@ -1,20 +1,24 @@
 <script lang="ts">
-  import type { Property } from '@orden/markdown/properties'
   import { Cross, focusWhen } from '../../ui-kit/src/api'
   import { DateField, Select, TimeField } from '../../ui-controls/src/api'
+  import type { Editor } from './columns'
   import { wordChoices } from './words'
 
   const {
-    property,
-    writable,
+    label,
+    kind,
+    words,
+    items,
     choices = null,
     onwrite,
     onadd,
     onremove,
     autofocus = false,
   }: {
-    property: Property
-    writable: boolean
+    label: string
+    kind: Editor
+    words: string
+    items: readonly string[]
     choices?: readonly string[] | null
     onwrite: (value: string | null) => void
     onadd: (said: string) => void
@@ -22,84 +26,69 @@
     autofocus?: boolean
   } = $props()
   const uid = $props.id()
-  const offered = $derived(choices?.filter((one) => !property.items.includes(one)) ?? [])
+  const offered = $derived(choices?.filter((one) => !items.includes(one)) ?? [])
   function onFieldKey(event: KeyboardEvent & { currentTarget: HTMLInputElement }) {
-    if (event.key === 'Escape') event.currentTarget.value = property.value
+    if (event.key === 'Escape') event.currentTarget.value = words
     if (event.key !== 'Enter') return
     event.preventDefault()
     event.currentTarget.blur()
   }
-  const day = $derived(property.value.slice(0, 10))
-  const clock = $derived(property.value.slice(11, 16))
+  const day = $derived(words.slice(0, 10))
+  const clock = $derived(words.slice(11, 16))
   function addItem(field: HTMLInputElement) {
     const said = field.value.trim()
     field.value = ''
-    if (said && !property.items.includes(said)) onadd(said)
+    if (said && !items.includes(said)) onadd(said)
   }
 </script>
 
 <span class="value">
-  {#if property.kind === 'list'}
-    {#each property.items as item, at (`${at}:${item}`)}
+  {#if kind === 'list'}
+    {#each items as item, at (`${at}:${item}`)}
       <span class="chip">
         {item}
-        {#if writable}
-          <button class="chip-off" title="Remove" aria-label="Remove" onclick={() => onremove(at)}
-            ><Cross small /></button
-          >
-        {/if}
+        <button class="chip-off" title="Remove" aria-label="Remove" onclick={() => onremove(at)}><Cross small /></button
+        >
       </span>
     {/each}
-    {#if writable}
-      <input
-        class="field add"
-        placeholder="Add"
-        aria-label="Add"
-        list={offered.length ? `${uid}-offered` : undefined}
-        use:focusWhen={autofocus}
-        onkeydown={(event) => {
-          if (event.key === 'Escape') event.currentTarget.value = ''
-          if (event.key !== 'Enter') return
-          event.preventDefault()
-          addItem(event.currentTarget)
-        }}
-        onblur={(event) => addItem(event.currentTarget)}
-      />
-      {#if offered.length}
-        <datalist id="{uid}-offered">
-          {#each offered as one (one)}<option value={one}></option>{/each}
-        </datalist>
-      {/if}
-    {/if}
-  {:else if property.kind === 'checkbox'}
     <input
-      type="checkbox"
-      class="orden-checkbox"
-      checked={property.value.toLowerCase() === 'true'}
-      disabled={!writable}
-      aria-label={property.key}
+      class="field add"
+      placeholder="Add"
+      aria-label="Add"
+      list={offered.length ? `${uid}-offered` : undefined}
       use:focusWhen={autofocus}
-      onchange={(event) => onwrite(event.currentTarget.checked ? 'true' : 'false')}
+      onkeydown={(event) => {
+        if (event.key === 'Escape') event.currentTarget.value = ''
+        if (event.key !== 'Enter') return
+        event.preventDefault()
+        addItem(event.currentTarget)
+      }}
+      onblur={(event) => addItem(event.currentTarget)}
     />
-  {:else if choices && writable}
+    {#if offered.length}
+      <datalist id="{uid}-offered">
+        {#each offered as one (one)}<option value={one}></option>{/each}
+      </datalist>
+    {/if}
+  {:else if choices}
     <Select
-      label={property.key}
-      value={property.value}
-      options={wordChoices(choices, property.value)}
+      {label}
+      value={words}
+      options={wordChoices(choices, words)}
       {autofocus}
       onchange={(next: string) => onwrite(next || null)}
     />
-  {:else if property.kind === 'date' && writable}
+  {:else if kind === 'date'}
     <span class="when">
       <DateField
-        label={property.key}
+        {label}
         value={day}
         {autofocus}
-        onchange={(next: string) => onwrite(next ? next + property.value.slice(10) : null)}
+        onchange={(next: string) => onwrite(next ? next + words.slice(10) : null)}
       />
-      {#if property.value.length > 10}
+      {#if words.length > 10}
         <TimeField
-          label="{property.key} time"
+          label="{label} time"
           value={clock}
           onchange={(next: string) => onwrite(next ? `${day} ${next}` : day)}
         />
@@ -108,10 +97,9 @@
   {:else}
     <input
       class="field"
-      type={property.kind === 'number' ? 'number' : 'text'}
-      value={property.value}
-      readonly={!writable}
-      aria-label={property.key}
+      type={kind === 'number' ? 'number' : 'text'}
+      value={words}
+      aria-label={label}
       use:focusWhen={autofocus}
       onkeydown={onFieldKey}
       onchange={(event) => onwrite(event.currentTarget.value || null)}
@@ -152,7 +140,7 @@
     min-width: 0;
   }
   @media (hover: hover) {
-    .field:hover:not([readonly]) {
+    .field:hover {
       border-color: var(--line);
     }
   }

@@ -1,6 +1,6 @@
 import { answer, readBase } from '@orden/bases'
 import { describe, expect, test } from 'vitest'
-import { optionsAt } from './columns'
+import { optionsAt, typedAs } from './columns'
 import { forgottenGroup, renamedGroup, setManualOrder, setOptions } from './edit'
 import { noteRow } from '@orden/bases/fixtures/rows'
 import { propertyName } from './words'
@@ -48,4 +48,14 @@ describe('a column renamed, merged or deleted', () => {
     expect(orden?.hidden).toEqual([])
     expect(orden?.groups).toEqual(['b', 'c'])
   })
+})
+test.each([
+  ['number', '7.50', 7.5],
+  ['number', 'many', 'many'],
+  ['date', '2026-03-10', { kind: 'date', iso: '2026-03-10' }],
+  ['date', '2026-03-10 23:00', { kind: 'date', iso: '2026-03-10', time: '23:00' }],
+  ['text', ' two words ', 'two words'],
+  ['text', '  ', null],
+] as const)('a %s typed as "%s" is read as what it says', (kind, said, value) => {
+  expect(typedAs(kind, said)).toEqual(value)
 })
