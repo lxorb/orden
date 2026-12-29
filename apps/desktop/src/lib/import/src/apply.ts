@@ -11,7 +11,6 @@ import {
   isMarkdownPath,
   joinPath,
   KEPT_HOME,
-  landedAt,
   log,
   nameOf,
   nameOnDisk,
@@ -19,6 +18,7 @@ import {
   sha256,
   shownName,
   within,
+  writeStaged,
 } from '../../platform/src/api'
 import { broughtLinks, pathsAs } from '../../link-index/src/late'
 import { canWriteAt } from '../../sharing/src/api'
@@ -117,12 +117,8 @@ async function written(files: readonly Planned[], home: string, told: Telling): 
   return landed
 }
 async function put(file: Planned, wanted: string): Promise<string | null> {
-  const was = { fresh: wanted, taken: 'next' as const }
   const bytes = file.kind === 'note' ? new TextEncoder().encode(file.text) : await file.bytes()
-  const path =
-    file.kind === 'note'
-      ? landedAt(wanted, await invoke('write_note', { path: wanted, content: file.text, was }))
-      : landedAt(wanted, await invoke('write_bytes', { path: wanted, bytes, was }))
+  const path = await writeStaged(wanted, file.kind === 'note' ? file.text : bytes)
   if (path === null) return 'Could not be written.'
   if (file.times)
     await invoke('set_file_times', { path, ...file.times }).catch((error: unknown) => {

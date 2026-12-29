@@ -153,6 +153,11 @@ export async function writeNoteNew(path: string, content: string, taken: Taken):
   saidElsewhere(made, content)
   return made
 }
+export async function writeStaged(path: string, content: string | Uint8Array): Promise<string | null> {
+  const was = { fresh: path, taken: 'next' as const }
+  if (typeof content === 'string') return landedAt(path, await invoke('write_note', { path, content, was }))
+  return landedAt(path, await invoke('write_bytes', { path, bytes: content, was }))
+}
 export function landedAt(fresh: string, answer: Took): string | null {
   const took = tookOr(answer)
   if (!took) return null
