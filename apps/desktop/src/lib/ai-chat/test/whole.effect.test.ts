@@ -27,8 +27,16 @@ interface Asked {
   id: string
   opening: { whole?: Record<string, unknown> }
   output: { onmessage: (said: unknown) => void }
+  path?: string
+  say?: { kind: string; command?: string }
 }
-const program = { opened: [] as Asked[], closed: [] as string[], untrusted: false }
+const program = {
+  opened: [] as Asked[],
+  said: [] as Asked['say'][],
+  closed: [] as string[],
+  taken: '',
+  untrusted: false,
+}
 const theirs = new SvelteSet<string>()
 const LISTED = ['tidy', 'clear'].map((name) => ({ name, args: '[room]', description: 'Tidy up' }))
 vi.mock('../../workspace/src/api', () => ({ workspace: place }))
@@ -46,7 +54,7 @@ vi.mock('../../platform/src/api', () => ({
   isDesktop: true,
   invoke: (command: string, args: unknown) => {
     const asked = args as Asked
-    if (command === 'path_taken') return Promise.resolve(false)
+    if (command === 'path_taken') return Promise.resolve(asked.path === program.taken)
     if (command === 'ai_cli_commands') return Promise.resolve(LISTED)
     if (command === 'ai_threads_list') return Promise.resolve([])
     if (command === 'ai_cli_stop') program.closed.push(asked.id)
@@ -54,6 +62,7 @@ vi.mock('../../platform/src/api', () => ({
       if (program.untrusted && asked.opening.whole?.trust === null) return Promise.reject(new Error('trust'))
       program.opened.push(asked)
     }
+    if (command === 'ai_cli_say') program.said.push(asked.say)
     if (command === 'ai_cli_say')
       void Promise.resolve().then(() => {
         const open = program.opened.find((one) => one.id === asked.id)
@@ -102,6 +111,9 @@ afterEach(async () => {
 })
 test('a chat with its own setup works in the working folder of its space, and every folder of a space with something protected is shut (lxorb/orden-issues#3366)', async () => {
   expect(await wholeOf()).toEqual(mine)
+  program.taken = `${Work}/CLAUDE.md`
+  expect(await wholeOf()).toEqual({ ...mine, named: true })
+  program.taken = ''
   protection.set(Diary, `${Diary}/Dear.md`, 'password')
   theirs.add(Work)
   expect(await wholeOf()).toEqual({ ...mine, ...kept, shared: true })
@@ -136,14 +148,18 @@ test('a folder is asked about by the name of its space, and once', async () => {
   expect(prompt.open).toBe(false)
 })
 test('the commands of the setup are in the menu under names Orden has not taken, and one goes out as a command', async () => {
-  const send = vi.fn()
   const provider = ai.provider(ai.providers[0]?.id ?? '')
-  const panel = { provider, send, ensure: () => 'open' } as never
+  const send = chat.send.bind(chat)
+  const panel = { provider, send, ensure: () => chat.ensure() } as never
   const { ownCommands } = await chatCommands()
   const own = await ownCommands(panel, Work)
   expect(own.map((one) => [one.name, one.source])).toEqual([['tidy', 'claude-code']])
+  chat.newThread()
   await own[0]?.run({ args: 'the attic', attachments: [] } as never)
-  expect(send).toHaveBeenCalledWith('/tidy the attic', 'open', { command: true })
+  await vi.waitFor(() => expect(program.said.at(-1)).toMatchObject({ kind: 'command', command: '/tidy the attic' }))
+  chat.newThread()
+  send('/tidy the cellar', chat.ensure(), { effort: 'low' })
+  await vi.waitFor(() => expect(program.said.at(-1)).toMatchObject({ kind: 'turn' }))
   protection.set(Work, `${Work}/Plan.md`, 'password')
   expect(await ownCommands(panel, Work)).toEqual([])
 })
